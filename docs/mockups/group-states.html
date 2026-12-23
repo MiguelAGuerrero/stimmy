@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>States as one diagram</title>
-<meta name="claude:search" content="A playable phone mockup of a scene editor: a meadow of seven flowers whose states are one state diagram. Asleep and awake are nodes, and calm and excited sit inside awake; seven dots, one a flower, move along the arrows. Touching an arrow zooms to it and shows what takes it; touching a state shows what it does. Dark, like the app. A statechart editor.">
+<meta name="claude:search" content="A playable phone mockup of a scene editor: a meadow of seven flowers whose states are one state diagram to draw on. Every state change reads a component’s value, picked through a selector (this, parent, previous, nearest, biggest), and opens to an inspector that shows the value over the last ten seconds, its line and when it was taken. Dark, like the app.">
 <style>
 :root{color-scheme:dark;--panel:#0d0d15;--raised:#161824;--line:#23263a;--line2:#2f3350;--text:#e4e6f0;--dim:#9aa0b8;--accent:#8a9aff;--awake:#5fd6b0;--exc:#ff9d6b;--en:#f1e6a8;--sib:#e58cff}
 *{box-sizing:border-box;min-width:0;min-height:0}
@@ -66,6 +66,34 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radiu
 .who svg{width:58px;height:12px;stroke:none;fill:#4a5072}
 @media(min-width:600px){#page{border-radius:28px;overflow:hidden;border:1px solid var(--line2)}}
 @media(prefers-reduced-motion:reduce){#more,#dia .lit *{animation:none!important}}
+#trail{padding-right:6px}#trail b{white-space:nowrap}#trail input{flex:1;height:30px;width:60px;border:0;border-bottom:1px solid var(--line2);background:none;color:#fff;font:600 16px Inter,system-ui,sans-serif;padding:0;border-radius:0;-webkit-user-select:text;user-select:text}
+#trail .tools{margin-left:auto;display:flex}#trail .tools button{width:42px;height:44px;display:grid;place-items:center;color:var(--dim);padding:0}#trail .tools button:disabled{opacity:.3}
+#dia{touch-action:none}
+#dia .hit{fill:none;stroke:transparent;stroke-width:24;pointer-events:stroke}
+#dia .say{pointer-events:all}
+#dia .port circle{fill:#1f2440;stroke:var(--accent);stroke-width:1.5}#dia .port path{stroke:#fff;stroke-width:1.5}#dia .port .grab{fill:transparent;stroke:none}
+#dia .port{cursor:crosshair}#dia.zoomed .port{display:none}
+#dia .aim>.box{stroke:#fff;stroke-width:3}#dia .never .line{stroke-dasharray:5 5}
+#dia .draw{stroke:var(--accent);stroke-width:2.5;fill:none;pointer-events:none}#dia .ghost rect{fill:#1f2440;stroke:var(--accent);stroke-dasharray:5 4;stroke-width:1.5}#dia .ghost{pointer-events:none}
+#more{overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain}#more>*{flex:none}#more>canvas{flex:1 0 62px}
+#more h2{margin:0 0 -4px;font-size:13px;font-weight:400;color:var(--dim)}
+.kinds{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.kinds button{height:58px;border:1px solid var(--line2);border-radius:12px;background:var(--raised);display:grid;place-content:center;justify-items:center;gap:3px;font-size:13px;position:relative;overflow:hidden;white-space:nowrap}
+.kinds i{position:absolute;left:0;bottom:0;height:3px;width:100%;transform-origin:left;background:var(--c)}
+.kinds .new{border-style:dashed;border-color:var(--accent)}
+.row{display:flex;gap:6px;align-items:center}.row input[type=text]{flex:1;height:40px;border:1px solid var(--line2);border-radius:10px;background:var(--raised);color:#fff;font:16px Inter,system-ui,sans-serif;padding:0 10px;-webkit-user-select:text;user-select:text}
+.row b{flex:1;font-weight:500}
+.two{display:flex;border:1px solid var(--line2);border-radius:10px;overflow:hidden}.two button{height:38px;padding:0 13px;color:var(--dim)}.two [aria-pressed=true]{background:#262b4d;color:#fff}
+#more{top:var(--split,38%);gap:8px}#more>canvas{flex:1 0 104px;max-height:none;cursor:default}
+.pill .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;border:1.5px solid var(--dim);vertical-align:0}.pill .dot.yes{background:#fff;border-color:#fff}
+.from{flex:1;height:40px;display:flex;align-items:center;gap:7px;border:1px solid var(--line2);border-radius:10px;background:var(--raised);padding:0 10px;white-space:nowrap;overflow:hidden}.from[aria-expanded=true]{border-color:var(--accent)}
+.from i{color:var(--dim);font-style:normal}.from em{font-style:normal;color:var(--sib)}.from svg{width:16px;height:16px;color:var(--dim);margin-left:auto}
+.from output{margin-left:auto;color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}
+.two button{padding:0 11px;font-size:14px}.two.wide{flex:1}.two.wide button{flex:1}
+.pick{display:flex;flex:none;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px}
+.pick button{flex:none;min-width:74px;height:50px;border:1px solid var(--line2);border-radius:10px;display:grid;place-content:center;justify-items:center;gap:5px;font-size:13px;color:var(--dim)}
+.pick [aria-pressed=true]{border-color:var(--sib);color:#fff;background:color-mix(in oklab,var(--sib) 22%,#11131d)}.pick svg{width:58px;height:12px;stroke:none}
+.kinds [aria-pressed=true]{border-color:#fff}.pill[aria-label]{min-width:44px}@media(max-width:350px){.row .from output{display:none}}.times{color:var(--dim);font-style:normal;width:16px;text-align:center}
 </style>
 </head>
 <body>
@@ -85,163 +113,332 @@ const $=id=>document.getElementById(id),clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(tag==='button')e.type='button';e.append(...kids);return e};
 const still=matchMedia('(prefers-reduced-motion: reduce)').matches,N=7;
 
-/* ---- the diagram, as data ---- */
-const C={asleep:'#7f95d8',awake:'#5fd6b0',calm:'#8fb0ff',excited:'#ff9d6b'};
-const does={asleep:{energy:12},awake:{energy:6},calm:{},excited:{energy:-10,scale:30,glow:60}};
-const arrows={
-  'asleep awake':[{kind:'energy',test:'>',at:80}],
-  'awake asleep':[{kind:'energy',test:'<',at:10}],
-  'calm excited':[{kind:'tap',at:1}],
-  'excited calm':[{kind:'quiet',at:1.5}],
-};
-const WHO={previous:i=>[i-1],next:i=>[i+1],nearest:i=>[i-1,i+1],others:i=>[...Array(N).keys()].filter(j=>j!==i)};
-const picked=(who,i)=>WHO[who](i).filter(j=>j>=0&&j<N);
-const says=w=>w.kind==='tap'?(w.at===1?'tap':`${w.at} taps`):w.kind==='hold'?`hold ${w.at} s`:w.kind==='quiet'?`quiet ${w.at} s`:w.kind==='energy'?`energy ${w.test} ${w.at}%`:`${w.who} excited`;
+/* ---- the diagram, as data. A state in another belongs to the flowers, one in none to the meadow ----
+   An arrow is taken when what it reads is so: `of` is a selector, which finds components, `v` one of their values, `fold` makes several one.
+   What a state does moves a value by an amount, or by an amount of what `src`, the same kind of reading, gives. */
+const PAINT=[[190,.13,.78],[95,.15,.85],[350,.16,.75],[145,.14,.78],[300,.15,.72],[55,.15,.78]];
+const START='calm';
+let model={made:0,
+  values:{energy:{name:'energy',own:'meadow',start:95}},
+  states:[
+    {id:'awake',name:'awake',x:0,y:0,in:null,hue:[168,.12,.78],does:[{v:'energy',by:6}]},
+    {id:'asleep',name:'asleep',x:194,y:34,in:null,hue:[262,.05,.42],does:[{v:'energy',by:12}]},
+    {id:'calm',name:'calm',x:64,y:236,in:'awake',hue:[268,.12,.76],does:[{v:'size',by:-60,src:{of:'nearest',v:'size',fold:'most'}}]},
+    {id:'excited',name:'excited',x:324,y:236,in:'awake',hue:[45,.17,.77],does:[{v:'size',by:60},{v:'glow',by:60},{v:'energy',by:-10}]},
+  ],
+  arrows:[
+    {id:'a1',from:'asleep',to:'awake',when:[{of:'this',v:'energy',test:'>',at:80}]},
+    {id:'a2',from:'awake',to:'asleep',when:[{of:'this',v:'energy',test:'<',at:10}]},
+    {id:'a3',from:'calm',to:'excited',when:[{of:'this',v:'hit',test:'>',at:10}]},
+    {id:'a4',from:'excited',to:'calm',all:true,when:[{of:'this',v:'recent',test:'<',at:20},{of:'this',v:'time',test:'>',at:1}]},
+  ]};
+const INPUTS=['hit','held','recent','count'],LOOKS={size:1,glow:1,spin:1};
+const state=id=>model.states.find(s=>s.id===id),kidsOf=id=>model.states.filter(s=>s.in===id),arrowOf=id=>model.arrows.find(a=>a.id===id);
+const inner=()=>model.states.filter(s=>s.in!==null);
+const valueName=v=>v.startsWith('is:')?state(v.slice(3))?.name:model.values[v]?.name??v;
+const range=v=>v==='time'?[0,10]:v==='size'?[-100,100]:[0,100],unit=v=>v==='time'?' s':'%',stepOf=v=>v==='time'?.5:5;
+const fmt=(v,x)=>x===undefined?'none':v.startsWith('is:')&&(x===0||x===100)?(x?'on':'off'):`${v==='time'?x.toFixed(1).replace('.0',''):Math.round(x)}${unit(v)}`.replace('-','−');
+/* Selectors: from one component, seen in a moment of the scene, to others. 'm' is the meadow. */
+const FIND={this:{},meadow:{go:()=>['m']},previous:{go:i=>[i-1]},next:{go:i=>[i+1]},nearest:{go:i=>[i-1,i+1],many:true},others:{go:i=>[...Array(N).keys()].filter(j=>j!==i),many:true},flowers:{go:()=>[...Array(N).keys()],many:true},
+  biggest:{go:(i,snap)=>{let best;for(let j=0;j<N;j++)if(j!==i&&(best===undefined||snap.f[j].size>snap.f[best].size+.5))best=j;return[best]}}};
+const finds=meadow=>meadow?['this','flowers','biggest']:['this','meadow','previous','next','nearest','others','biggest'];
+const isMeadow=(of,meadow)=>of==='meadow'||of==='this'&&meadow;
+const resolve=(of,i,snap)=>of==='this'?[i]:FIND[of].go(i,snap).filter(j=>j==='m'||j>=0&&j<N);
+const valuesOf=meadow=>({inputs:meadow?[]:INPUTS,states:['time',...(meadow?kidsOf(null):inner()).map(s=>`is:${s.id}`)],properties:meadow?[]:Object.keys(LOOKS),values:Object.keys(model.values).filter(v=>model.values[v].own===(meadow?'meadow':'flower'))});
+const valid=(r,meadow)=>finds(meadow).includes(r.of)&&Object.values(valuesOf(isMeadow(r.of,meadow))).flat().includes(r.v);
+/* What a reading is, for a flower or the meadow, in a moment: a number, or nothing where the selector finds none. */
+function readAt(r,i,snap){
+  if(!snap)return;const got=resolve(r.of,i,snap).map(j=>(j==='m'?snap.m:snap.f[j])[r.v]).filter(x=>x!==undefined);if(!got.length)return;
+  return r.fold==='least'?Math.min(...got):r.fold==='average'?got.reduce((a,b)=>a+b)/got.length:Math.max(...got)}
+const so=(w,x)=>x!==undefined&&(w.test==='>'?x>w.at:x<w.at);
+const all=(a,ok)=>a.when.length>0&&(a.all?a.when.every(ok):a.when.some(ok));
+const whoSays=of=>of==='this'?'':`${of} `;
+const says=w=>w.v.startsWith('is:')&&w.fold!=='average'?`${whoSays(w.of)}${w.test==='<'?'not ':''}${valueName(w.v)}`:`${whoSays(w.of)}${valueName(w.v)} ${w.test} ${fmt(w.v,w.at)}`;
+const past=[];
+const keep=()=>{past.push(JSON.stringify(model));if(past.length>60)past.shift()};
 
-/* ---- the scene, run ---- */
-let t=0,E=.95,awake=true,awakeAmt=1,chosen=2,lastE=0;const trace=[],flash={};
-const F=Array.from({length:N},()=>({on:false,since:-9,turned:-9,amt:0,taps:[],touched:-9,hold:0,env:0,spin:0,walk:0}));
-const all=(list,f,i,was)=>list.some(w=>{
-  if(w.kind==='energy')return w.test==='>'?E*100>w.at:E*100<w.at;
-  if(w.kind==='tap')return f&&f.taps.filter(a=>a>f.since&&t-a<2).length>=w.at;
-  if(w.kind==='hold')return f&&f.hold&&t-f.hold>=w.at;
-  if(w.kind==='quiet')return f&&t-Math.max(f.touched,f.since)>=w.at;
-  return f&&picked(w.who,i).some(j=>{const at=was[j]+w.late;return at>t-1/50&&at<=t&&at>f.since});
-});
+/* ---- the scene, run. A finger only ever changes the inputs of what it is on; everything else reads values ---- */
+let t=0,cur='awake',since=0,chosen=2;const V={},flash={},log=[];let took=[],lastLog=0,peaks=Array(N).fill(0),nowIs;
+const F=Array.from({length:N},()=>({st:START,since:0,v:{},p:{size:0,glow:0,spin:0},hits:[],touched:-9,hit:0,hold:false,env:0,turn:0,col:[268,.12,.76],lit:.3,pos:null,from:null,way:1}));
+function look(){
+  const m={time:t-since},f=F.map(x=>{const o={hit:x.hit,held:x.hold?100:0,recent:x.hold?100:clamp(100-(t-x.touched)*50,0,100),count:Math.min(8,x.hits.filter(a=>t-a<4).length)/8*100,time:t-x.since,size:x.p.size*100,glow:x.p.glow*100,spin:x.p.spin*100};
+    for(const s of inner())o[`is:${s.id}`]=s.in===cur&&x.st===s.id?100:0;for(const v in x.v)o[v]=x.v[v];o.st=x.st&&state(x.st)?.in===cur?x.st:undefined;return o});
+  for(const s of kidsOf(null))m[`is:${s.id}`]=cur===s.id?100:0;for(const v in V)m[v]=V[v];m.st=cur;return{t,m,f}}
+const LOG=.05,KEEP=200;
+const ago=(w)=>w.ago?log[log.length-Math.round(w.ago/LOG)]:nowIs;
+function mend(){
+  for(const v in model.values){const it=model.values[v];if(it.own==='meadow')V[v]??=it.start;else for(const f of F)f.v[v]??=it.start}
+  const top=kidsOf(null);if(!top.some(s=>s.id===cur)){cur=top[0]?.id;since=t}
+  const kids=kidsOf(cur);for(const f of F)if(kids.length&&!kids.some(s=>s.id===f.st)||f.st&&!state(f.st)){f.st=kids[0]?.id??null;f.since=t}
+  nowIs=look();
+}
 function tick(dt){
-  t+=dt;const n=F.filter(f=>f.on).length;
-  E=clamp(E+dt/100*((awake?does.awake:does.asleep).energy+n*(does.excited.energy??0)+(N-n)*(does.calm.energy??0)),0,1);
-  if(all(arrows[awake?'awake asleep':'asleep awake'])){flash[awake?'awake asleep':'asleep awake']=t;awake=!awake}
-  awakeAmt+=((awake?1:0)-awakeAmt)*(1-Math.exp(-dt*5));
-  const was=F.map(f=>f.turned);
+  t+=dt;nowIs=look();F.forEach((f,i)=>{peaks[i]=Math.max(peaks[i],f.hit);if(f.hold)f.touched=t});
+  const top=state(cur),lively=kidsOf(cur).length>0,sum=F.map(()=>({}));
+  const act=(s,i)=>{for(const d of s.does){const of=d.src?readAt(d.src,i,nowIs):undefined,x=d.src?d.by*(of??0)/range(d.src.v)[1]:d.by;
+    if(d.v in LOOKS)for(const j of i==='m'?F.keys():[i])sum[j][d.v]=(sum[j][d.v]??0)+x;
+    else if(model.values[d.v]?.own==='meadow')V[d.v]=clamp((V[d.v]??0)+x*dt,0,100);
+    else if(model.values[d.v])for(const f of i==='m'?F:[F[i]])f.v[d.v]=clamp((f.v[d.v]??0)+x*dt,0,100)}};
+  act(top,'m');if(lively)F.forEach((f,i)=>f.st&&act(state(f.st),i));
+  const goes=(from,i)=>model.arrows.find(a=>a.from===from&&all(a,w=>so(w,readAt(w,i,ago(w)))));
+  const go=goes(cur,'m');
+  if(go){flash[go.id]=t;took.push([go.id,'m']);cur=go.to;since=t;const kids=kidsOf(cur);if(kids.length)for(const f of F){f.st=kids[0].id;f.since=t}}
   F.forEach((f,i)=>{
-    if(f.hold)f.touched=t;
-    if(!f.on){if(awake&&all(arrows['calm excited'],f,i,was)){f.on=true;f.since=f.turned=t;flash['calm excited']=t}}
-    else if(!awake||all(arrows['excited calm'],f,i,was)){f.on=false;f.since=t;if(awake)flash['excited calm']=t}
-    f.amt+=((f.on?1:0)-f.amt)*(1-Math.exp(-dt*8));f.walk=clamp(f.walk+(f.on?dt:-dt)/.35,0,1);
-    f.env=f.hold?Math.max(f.env,.9):f.env*Math.exp(-dt*5);f.spin+=dt*(.1+1.6*f.amt);
+    if(!go&&lively){const a=goes(f.st,i);if(a){f.st=a.to;f.since=t;flash[a.id]=t;took.push([a.id,i])}}
+    f.hit=0;const own=kidsOf(cur).length&&f.st?state(f.st):null,now=state(cur),k=1-Math.exp(-dt*8);
+    for(const n in LOOKS)f.p[n]+=(clamp((sum[i][n]??0)/100,n==='size'?-.7:0,1)-f.p[n])*k;
+    const hue=(own??now).hue;let d=((hue[0]-f.col[0]+540)%360)-180;f.col=[f.col[0]+d*k,f.col[1]+(hue[1]-f.col[1])*k,f.col[2]+(hue[2]-f.col[2])*k];f.lit+=((own?1:.35)-f.lit)*k;
+    f.env=f.hold?Math.max(f.env,.9):f.env*Math.exp(-dt*5);f.turn+=dt*(.1+5*f.p.spin+1.2*Math.max(0,f.p.size));
   });
-  if(t-lastE>.05){lastE=t;trace.push(E);if(trace.length>200)trace.shift()}
+  if(t-lastLog>=LOG){lastLog=t-(t-lastLog)%LOG;const s=look();s.f.forEach((f,i)=>f.hit=peaks[i]);s.took=took;took=[];peaks.fill(0);log.push(s);if(log.length>KEEP)log.shift()}
 }
 
 /* ---- the scene, drawn ---- */
-const sc=$('scene'),g=sc.getContext('2d');let W=0,H=0;
+const sc=$('scene'),g=sc.getContext('2d');let W=0,H=0,marking=null;
 const fit=(cv,c)=>{const r=cv.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);cv.width=r.width*d;cv.height=r.height*d;c.setTransform(d,0,0,d,0,0);return[r.width,r.height]};
 const ro=new ResizeObserver(()=>{[W,H]=fit(sc,g)});ro.observe(sc);
-const mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k),ok=([h,c,l],a=1)=>`oklch(${l.toFixed(3)} ${c.toFixed(3)} ${(h%360).toFixed(1)} / ${a.toFixed(3)})`;
+const ok=([h,c,l],a=1)=>`oklch(${l.toFixed(3)} ${c.toFixed(3)} ${((h%360+360)%360).toFixed(1)} / ${a.toFixed(3)})`;
 const place=i=>{const s=W/(N+.4);return[W/2+(i-(N-1)/2)*s,H*.5,s]};
 function petals(n,len,wide,from){for(let i=0;i<n;i++){g.save();g.rotate(from+i/n*2*Math.PI);g.beginPath();g.moveTo(0,0);g.bezierCurveTo(len*.25,-wide,len*.8,-wide*.9,len,0);g.bezierCurveTo(len*.8,wide*.9,len*.25,wide,0,0);g.fill();g.restore()}}
-let marking=null;
 function paint(){
-  g.clearRect(0,0,W,H);const big=(does.excited.scale??0)/100,shine=(does.excited.glow??0)/100;
-  F.forEach((f,i)=>{const[x,y,s]=place(i);let col=mix([262,.05,.4],[268,.12,.76],awakeAmt);col=mix(col,[405,.17,.77],f.amt);
-    const size=s*.36*(.86+.14*awakeAmt)*(1+big*f.amt+.2*f.env+(still?0:.03*awakeAmt*Math.sin(t*1.5+i))),r=size*2.4,a=.1*awakeAmt+shine*f.amt;
+  g.clearRect(0,0,W,H);
+  F.forEach((f,i)=>{const[x,y,s]=place(i),col=f.col,size=s*.36*(.8+.2*f.lit)*(1+f.p.size+.2*f.env+(still?0:.03*Math.sin(t*1.5+i))),r=size*2.4,a=.1*f.lit+f.p.glow;
     const gl=g.createRadialGradient(x,y,0,x,y,r);gl.addColorStop(0,ok(col,a));gl.addColorStop(.5,ok(col,a*.3));gl.addColorStop(1,ok(col,0));g.fillStyle=gl;g.fillRect(x-r,y-r,2*r,2*r);
-    g.save();g.translate(x,y);g.rotate(f.spin*.6);g.fillStyle=ok([col[0]-18,col[1],col[2]-.14],.8);petals(7,size*1.3,size*.38,.22);g.fillStyle=ok(col,.85);petals(7,size,size*.34,0);g.fillStyle=ok([col[0]+30,col[1]*.6,Math.min(col[2]+.16,.96)]);g.beginPath();g.arc(0,0,size*.25,0,7);g.fill();g.restore()});
-  if(marking){const[x,y,s]=place(chosen),r=s*.5;g.lineWidth=2;g.strokeStyle='#fff';g.beginPath();g.roundRect(x-r,y-r,2*r,2*r,8);g.stroke();
-    g.strokeStyle=g.fillStyle='#e58cff';const up=y-r-5;for(const j of picked(marking,chosen)){const[a]=place(j),h=Math.min(44,12+9*Math.abs(j-chosen));g.setLineDash([5,4]);g.beginPath();g.roundRect(a-r+2,y-r,2*r-4,2*r,8);g.stroke();
-      g.beginPath();g.moveTo(a,up);g.quadraticCurveTo((a+x)/2,up-h*1.4,x,up);g.stroke();g.setLineDash([])}
-    g.beginPath();g.moveTo(x,up+2);g.lineTo(x-5,up-6);g.lineTo(x+5,up-6);g.fill()}
+    g.save();g.translate(x,y);g.rotate(f.turn*.6);g.fillStyle=ok([col[0]-18,col[1],col[2]-.14],.8);petals(7,size*1.3,size*.38,.22);g.fillStyle=ok(col,.85);petals(7,size,size*.34,0);g.fillStyle=ok([col[0]+30,col[1]*.6,Math.min(col[2]+.16,.96)]);g.beginPath();g.arc(0,0,size*.25,0,7);g.fill();g.restore()});
+  if(marking){const me=marking.meadow?undefined:chosen,found=resolve(marking.of,marking.meadow?'m':chosen,nowIs).filter(j=>j!=='m'&&j!==me);
+    if(me!==undefined){const[x,y,s]=place(me),r=s*.5;g.lineWidth=2;g.strokeStyle='#fff';g.beginPath();g.roundRect(x-r,y-r,2*r,2*r,8);g.stroke()}
+    g.lineWidth=2;g.strokeStyle=g.fillStyle='#e58cff';for(const j of found){const[a,y,s]=place(j),r=s*.5,up=y-r-5;g.setLineDash([5,4]);g.beginPath();g.roundRect(a-r+2,y-r,2*r-4,2*r,8);g.stroke();
+      if(me!==undefined){const[x]=place(me),h=Math.min(44,12+9*Math.abs(j-me));g.beginPath();g.moveTo(a,up);g.quadraticCurveTo((a+x)/2,up-h*1.4,x,up);g.stroke()}g.setLineDash([])}
+    if(me!==undefined&&found.length){const[x,y,s]=place(me),up=y-s*.5-5;g.beginPath();g.moveTo(x,up+2);g.lineTo(x-5,up-6);g.lineTo(x+5,up-6);g.fill()}}
 }
 
-/* ---- the diagram, drawn: 366 by 300, zoomed to what is chosen ---- */
+/* ---- where things are in the diagram ---- */
+const seen={};
+const sizeOf=s=>s.in===null?[116,46]:[104,64];
+function rect(s,shown=false){
+  // A box stays as it was while one of its own is dragged, so it can be dragged out.
+  if(drag?.kind==='move'&&drag.box&&state(drag.id)?.in===s.id)return drag.box;
+  const kids=kidsOf(s.id),p=shown?seen[s.id]??s:s;if(!kids.length){const[w,h]=sizeOf(s);return{x:p.x,y:p.y,w,h}}
+  let l=1e9,r=-1e9,u=1e9,d=-1e9;for(const k of kids){const q=rect(k,shown);l=Math.min(l,q.x-q.w/2);r=Math.max(r,q.x+q.w/2);u=Math.min(u,q.y-q.h/2);d=Math.max(d,q.y+q.h/2)}
+  l-=12;r+=12;u-=46;d+=24;return{x:(l+r)/2,y:(u+d)/2,w:r-l,h:d-u}}
+const joined=(a,b)=>model.arrows.some(o=>o.from===a&&o.to===b||o.from===b&&o.to===a);
+const shift=(s,dx,dy)=>{s.x+=dx;s.y+=dy;for(const k of kidsOf(s.id))shift(k,dx,dy)};
+/* What lies over another in the same box is moved aside, and stays where it was put otherwise. */
+function settle(fixed){
+  for(const box of[...model.states.filter(s=>kidsOf(s.id).length).map(s=>s.id),null]){const list=kidsOf(box);
+    for(let n=0;n<40;n++){let moved=false;for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){const a=rect(list[i]),b=rect(list[j]),tied=joined(list[i].id,list[j].id),room=tied?Math.max(116,...model.arrows.filter(o=>[o.from,o.to].every(k=>k===list[i].id||k===list[j].id)).map(o=>label(o).length*7.2+24)):30,gx=(a.w+b.w)/2+room-Math.abs(a.x-b.x),gy=(a.h+b.h)/2+(tied?66:26)-Math.abs(a.y-b.y);if(gx<=0||gy<=0)continue;moved=true;
+      const wide=gx-(room-30)<gy,sx=wide?(b.x>=a.x?gx:-gx):0,sy=wide?0:(b.y>=a.y?gy:-gy);
+      if(list[i].id===fixed)shift(list[j],sx,sy);else if(list[j].id===fixed)shift(list[i],-sx,-sy);else{shift(list[i],-sx/2,-sy/2);shift(list[j],sx/2,sy/2)}}
+      // Nor on an arrow between two others.
+      for(const s of list){if(kidsOf(s.id).length)continue;const r=rect(s);for(const a of model.arrows){if(a.from===s.id||a.to===s.id||state(a.from).in!==box)continue;const A=rect(state(a.from)),B=rect(state(a.to)),dx=B.x-A.x,dy=B.y-A.y,len=Math.hypot(dx,dy)||1,along=((r.x-A.x)*dx+(r.y-A.y)*dy)/len;if(along<0||along>len)continue;
+        const nx=-dy/len,ny=dx/len,off=(r.x-A.x)*nx+(r.y-A.y)*ny,need=(r.w*Math.abs(nx)+r.h*Math.abs(ny))/2+44;if(Math.abs(off)<need-1){const way=off<0?-1:1;moved=true;shift(s,nx*way*(need-Math.abs(off)),ny*way*(need-Math.abs(off)))}}}
+      if(!moved)break}}
+  for(const s of model.states)if(kidsOf(s.id).length){const r=rect(s);s.x=r.x;s.y=r.y}
+}
+function bounds(){let l=1e9,r=-1e9,u=1e9,d=-1e9;for(const s of kidsOf(null)){const q=rect(s);l=Math.min(l,q.x-q.w/2);r=Math.max(r,q.x+q.w/2);u=Math.min(u,q.y-q.h/2);d=Math.max(d,q.y+q.h/2)}
+  for(const a of model.arrows)if(state(a.from).in===null){const q=run(a),x=(q.x1+q.x2)/2+q.nx*12,far=label(a).length*7.2;if(q.nx>.5)r=Math.max(r,x+far);if(q.nx<-.5)l=Math.min(l,x-far)}const w=Math.max(r-l+12,340);return[(l+r)/2-w/2,u-16,w,d-u+34]}
+/* From one edge to the other; a pair that goes both ways keeps apart. */
+function run(a){
+  const A=rect(state(a.from),true),B=rect(state(a.to),true);let dx=B.x-A.x,dy=B.y-A.y;
+  // Straight up or across where the two overlap that way.
+  const lapX=Math.min(A.x+A.w/2,B.x+B.w/2)-Math.max(A.x-A.w/2,B.x-B.w/2),lapY=Math.min(A.y+A.h/2,B.y+B.h/2)-Math.max(A.y-A.h/2,B.y-B.h/2);
+  let ax=A.x,ay=A.y,bx=B.x,by=B.y;
+  if(lapX>60&&lapX>=lapY){ax=bx=(Math.min(A.x+A.w/2,B.x+B.w/2)+Math.max(A.x-A.w/2,B.x-B.w/2))/2;dx=0}else if(lapY>36){ay=by=(Math.min(A.y+A.h/2,B.y+B.h/2)+Math.max(A.y-A.h/2,B.y-B.h/2))/2;dy=0}
+  const len=Math.hypot(dx,dy)||1,ux=dx/len,uy=dy/len,nx=uy,ny=-ux,pair=model.arrows.some(b=>b.from===a.to&&b.to===a.from),o=pair?11+11*Math.abs(uy):0;
+  ax+=nx*o;ay+=ny*o;bx+=nx*o;by+=ny*o;
+  const out=(R,x,y,sx,sy)=>Math.min(sx?((sx>0?R.x+R.w/2-x:x-R.x+R.w/2))/Math.abs(sx):1e9,sy?((sy>0?R.y+R.h/2-y:y-R.y+R.h/2))/Math.abs(sy):1e9);
+  const p=out(A,ax,ay,ux,uy)+2,q=out(B,bx,by,-ux,-uy)+3;
+  return{x1:ax+ux*p,y1:ay+uy*p,x2:bx-ux*q,y2:by-uy*q,ux,uy,nx,ny}}
+
+/* ---- the diagram, drawn ---- */
 const S=(tag,at={},...kids)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in at)e.setAttribute(k,at[k]);e.append(...kids);return e};
-const dia=S('svg',{id:'dia','aria-label':'States'}),full=[0,0,366,300];
-const VIEW={asleep:[0,-22,366,130],'asleep awake':[0,2,366,150],'awake asleep':[0,2,366,150],awake:[0,112,366,188],calm:[0,152,366,136],excited:[0,152,366,136],'calm excited':[0,152,366,136],'excited calm':[0,152,366,136]};
-const part={};let sel=null,on=0,adding=false,view=full.slice(),tall=1;
-function button(key,label,...kids){const b=S('g',{role:'button',tabindex:0,'aria-label':label},...kids);b.addEventListener('click',e=>{e.stopPropagation();choose(sel===key?null:key)});b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose(sel===key?null:key)}});part[key]={b};return b}
-function node(name,x,y,w,h){const f=S('rect',{class:'fill',x:x-w/2,y:y-h/2,width:w,height:h,rx:h/2}),b=button(name,name,S('rect',{class:'box',x:x-w/2,y:y-h/2,width:w,height:h,rx:h/2}),f,S('text',{x,y:name==='asleep'?y:y-9},name));b.style.setProperty('--c',C[name]);part[name].f=f;return b}
-function arrow(key,line,tip,hit,x,y,anchor='middle'){const say=S('text',{class:'say',x,y,style:`text-anchor:${anchor}`}),b=button(key,key.replace(' ',' to '),S('rect',{class:'hit',...hit}),S('path',{class:'line',d:line}),S('path',{class:'tip',d:tip}),say);b.style.setProperty('--c',C[key.split(' ')[1]]);part[key].say=say;return b}
-{
-  const box=S('rect',{class:'box',x:8,y:128,width:350,height:164,rx:26}),glow=S('rect',{class:'fill',x:8,y:128,width:350,height:164,rx:26});
-  const b=button('awake','awake',box,glow,S('text',{x:183,y:150},'awake'));b.style.setProperty('--c',C.awake);part.awake.f=glow;
-  dia.append(b,node('asleep',183,34,116,46),
-    arrow('asleep awake','M206 59V119','M206 128l-6-11h12z',{x:186,y:60,width:176,height:66},220,93,'start'),
-    arrow('awake asleep','M160 127V67','M160 58l-6 11h12z',{x:4,y:60,width:176,height:66},146,93,'end'),
-    node('calm',68,224,104,64),node('excited',298,224,104,64),
-    arrow('calm excited','M122 213H235','M244 213l-11-6v12z',{x:122,y:172,width:122,height:50},183,196),
-    arrow('excited calm','M244 235H131','M122 235l11-6v12z',{x:122,y:226,width:122,height:50},183,253));
+const dia=S('svg',{id:'dia','aria-label':'States'});$('view').append(dia);
+const SPLIT=.34;$('view').style.setProperty('--split',`${SPLIT*100}%`);
+let part={},sel=null,on=0,adding=false,view=null,tall=1,dots=[];
+const set=(e,at)=>{for(const k in at)e.setAttribute(k,typeof at[k]==='number'?at[k].toFixed(1):at[k])};
+function build(){
+  part={};dia.replaceChildren();
+  const tap=(id,label,b)=>{set(b,{role:'button',tabindex:'0','aria-label':label});b.dataset.id=id;b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose(sel===id?null:id)}});return b};
+  const node=s=>{const box=S('rect',{class:'box'}),fill=S('rect',{class:'fill'}),name=S('text');name.textContent=s.name;const b=tap(s.id,s.name,S('g',{},box,fill,name));b.style.setProperty('--c',ok(s.hue));part[s.id]={b,box,fill,name};return b};
+  const line=a=>{const l=S('path',{class:'line'}),tip=S('path',{class:'tip'}),hit=S('path',{class:'hit'}),say=S('text',{class:'say'});const b=tap(a.id,`${state(a.from).name} to ${state(a.to).name}`,S('g',{},hit,l,tip,say));b.style.setProperty('--c',ok(state(a.to).hue));part[a.id]={b,l,tip,hit,say};return b};
+  const boxes=kidsOf(null).filter(s=>kidsOf(s.id).length),rest=model.states.filter(s=>!boxes.includes(s));
+  dia.append(...boxes.map(node),...model.arrows.map(line),...rest.map(node));
+  dots=F.map(()=>S('circle',{r:3.6,'pointer-events':'none'}));dia.append(...dots);
+  for(const s of model.states){const p=S('g',{class:'port','aria-hidden':'true'},S('circle',{class:'grab',r:17}),S('circle',{r:7.5}),S('path',{d:'M-3.5 0H3.5M0-3.5V3.5'}));p.dataset.port=s.id;part[s.id].port=p;dia.append(p)}
 }
-const dots=F.map(()=>S('circle',{r:3.6,fill:'#fff','pointer-events':'none'}));dia.append(...dots);dia.addEventListener('click',()=>choose(null));
-$('view').append(dia);
+function target(){
+  const b=dia.getBoundingClientRect(),full=bounds();if(!sel)return full;
+  const w=$('view').clientWidth,h=$('view').clientHeight*SPLIT;let c,wide;
+  if(arrowOf(sel)){const r=run(arrowOf(sel));c=[(r.x1+r.x2)/2,(r.y1+r.y2)/2];wide=Math.max(340,Math.abs(r.x2-r.x1)+230,(Math.abs(r.y2-r.y1)+60)*w/h)}
+  else{const r=rect(state(sel));c=[r.x,r.y];wide=Math.max(300,r.w+20,(r.h+20)*w/h)}
+  return[c[0]-wide/2,c[1]-wide*h/w/2,wide,wide*h/w]}
 function diagram(dt){
-  const to=sel?VIEW[sel]:full,k=still?1:1-Math.exp(-dt*11);view=view.map((v,i)=>v+(to[i]-v)*k);tall+=((sel?.46:1)-tall)*k;
+  const k=still?1:1-Math.exp(-dt*12);
+  if(!drag||drag.kind!=='move')for(const s of model.states){const p=seen[s.id]??={x:s.x,y:s.y};p.x+=(s.x-p.x)*k;p.y+=(s.y-p.y)*k}
+  if(!drag){const to=target();view=view?view.map((v,i)=>v+(to[i]-v)*k):to}tall+=((sel?SPLIT:1)-tall)*k;
   dia.setAttribute('viewBox',view.map(v=>v.toFixed(2)).join(' '));dia.style.height=`${(tall*100).toFixed(2)}%`;
-  const few=F.reduce((a,f)=>a+f.amt,0)/N,now={asleep:1-awakeAmt,awake:awakeAmt*.55,calm:(1-few)*awakeAmt,excited:few};
-  for(const n in now)part[n].f.style.cssText=`fill-opacity:${(.42*now[n]).toFixed(3)};stroke-opacity:${now[n].toFixed(3)}`;
-  F.forEach((f,i)=>{const p=f.walk*f.walk*(3-2*f.walk),x0=68+(i-3)*11,x1=298+(i-3)*11,mid=Math.sin(p*Math.PI);dots[i].setAttribute('cx',(x0+(x1-x0)*p).toFixed(1));dots[i].setAttribute('cy',(237+(f.on?-24:-2)*mid).toFixed(1));dots[i].style.fill=f.on?C.excited:'#fff';dots[i].style.opacity=.35+.65*awakeAmt});
+  for(const s of model.states){const q=part[s.id],r=rect(s,true),box=kidsOf(s.id).length>0,at={x:r.x-r.w/2,y:r.y-r.h/2,width:r.w,height:r.h,rx:box?26:r.h/2};if(!q)continue;set(q.box,at);set(q.fill,at);
+    set(q.name,{x:r.x,y:box?r.y-r.h/2+24:s.in!==null?r.y-9:r.y});set(q.port,{transform:`translate(${r.x.toFixed(1)} ${(box?r.y+r.h/2:r.y-r.h/2).toFixed(1)})`});
+    const amount=s.in===null?(cur===s.id?box?.55:1:0):s.in===cur?F.filter(f=>f.st===s.id).length/N:0;q.live=(q.live??0)+(amount-(q.live??0))*(1-Math.exp(-dt*8));q.fill.style.cssText=`fill-opacity:${(.42*q.live).toFixed(3)};stroke-opacity:${q.live.toFixed(3)}`}
+  for(const a of model.arrows){const q=part[a.id],r=run(a),{ux,uy,nx,ny}=r,hx=r.x2-ux*11,hy=r.y2-uy*11,mx=(r.x1+r.x2)/2,my=(r.y1+r.y2)/2,side=Math.abs(nx)>.5;
+    q.l.setAttribute('d',`M${r.x1.toFixed(1)} ${r.y1.toFixed(1)}L${hx.toFixed(1)} ${hy.toFixed(1)}`);q.hit.setAttribute('d',`M${(r.x1+nx*8).toFixed(1)} ${(r.y1+ny*8).toFixed(1)}L${(r.x2+nx*8).toFixed(1)} ${(r.y2+ny*8).toFixed(1)}`);
+    q.tip.setAttribute('d',`M${r.x2.toFixed(1)} ${r.y2.toFixed(1)}L${(hx-uy*6).toFixed(1)} ${(hy+ux*6).toFixed(1)}L${(hx+uy*6).toFixed(1)} ${(hy-ux*6).toFixed(1)}z`);
+    const off=side?12:17+Math.abs(uy)*label(a).length*3.6;set(q.say,{x:mx+nx*off,y:my+ny*off});q.say.style.textAnchor=side?(nx>0?'start':'end'):'middle'}
+  F.forEach((f,i)=>{const s=f.st&&state(f.st);if(!s||s.in===null){dots[i].style.opacity=0;return}
+    if(f.at!==s.id){f.from=f.pos;f.way=0;f.at=s.id}const r=rect(s,true),x=r.x+(i-3)*11,y=r.y+13;f.way=Math.min(1,f.way+dt/.35);const p=f.way*f.way*(3-2*f.way),from=f.from??{x,y},d=Math.hypot(x-from.x,y-from.y)||1,arc=Math.sin(p*Math.PI)*Math.min(22,d/6);
+    f.pos={x:from.x+(x-from.x)*p+(y-from.y)/d*arc,y:from.y+(y-from.y)*p-(x-from.x)/d*arc};set(dots[i],{cx:f.pos.x,cy:f.pos.y});dots[i].style.fill=s.in===cur?ok([f.col[0],f.col[1]*.6,.9]):'#8a90a8';dots[i].style.opacity=s.in===cur?1:.35});
 }
+
+/* ---- drawn on: from a plus to a state or to nowhere, and a state moved ---- */
+let drag=null;const guide=S('path',{class:'draw'}),ghost=S('g',{class:'ghost'},S('rect',{x:-40,y:-18,width:80,height:36,rx:18}),S('path',{d:'M-6 0H6M0-6V6',stroke:'#fff','stroke-width':2}));
+const at=e=>{const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(dia.getScreenCTM().inverse());return[p.x,p.y]};
+const over=(x,y,skip,test)=>model.states.filter(s=>s.id!==skip&&test(s)).find(s=>{const r=rect(s,true);return Math.abs(x-r.x)<r.w/2+8&&Math.abs(y-r.y)<r.h/2+8});
+const aim=id=>{for(const s of model.states)part[s.id].b.classList.toggle('aim',s.id===id)};
+const fresh=(base,list)=>{let n=1,name=base;while(list.includes(name))name=`${base} ${++n}`;return name};
+dia.addEventListener('pointerdown',e=>{if(drag)return;const port=!sel&&e.target.closest('[data-port]'),b=e.target.closest('[data-id]');const[x,y]=at(e);
+  drag={kind:port?'arrow':'press',id:port?port.dataset.port:b?.dataset.id,x,y,cx:e.clientX,cy:e.clientY,pointer:e.pointerId};try{dia.setPointerCapture(e.pointerId)}catch{}
+  if(port){dia.append(guide,ghost);ghost.style.display='none';guide.setAttribute('d','')}});
+dia.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.pointer)return;const[x,y]=at(e),far=Math.hypot(e.clientX-drag.cx,e.clientY-drag.cy)>7;
+  if(drag.kind==='press'&&far){if(!sel&&drag.id&&state(drag.id)){keep();drag.kind='move';drag.box=state(drag.id).in&&rect(state(state(drag.id).in));drag.was={...drag}}else drag.kind='none'}
+  if(drag.kind==='arrow'){const s=state(drag.id),r=rect(s,true),y0=kidsOf(s.id).length?r.y+r.h/2:r.y-r.h/2;drag.far||=far;const to=over(x,y,s.id,o=>o.in===s.in);drag.to=to?.id;aim(to?.id);const q=to&&rect(to,true);
+    guide.setAttribute('d',`M${r.x} ${y0}L${q?q.x:x} ${q?q.y:y}`);ghost.style.display=!to&&drag.far?'':'none';ghost.setAttribute('transform',`translate(${x} ${y})`)}
+  if(drag.kind==='move'){const s=state(drag.id);const dx=x-drag.x,dy=y-drag.y;drag.x=x;drag.y=y;
+    const go=o=>{o.x+=dx;o.y+=dy;const p=seen[o.id]??={x:o.x,y:o.y};p.x=o.x;p.y=o.y;for(const k of kidsOf(o.id))go(k)};go(s);
+    const box=!kidsOf(s.id).length&&over(x,y,s.id,o=>o.in===null&&o.id!==s.id);drag.into=box?box.id:null;aim(box&&box.id!==s.in?box.id:null)}
+});
+const finish=e=>{if(!drag||e.pointerId!==drag.pointer)return;const d=drag;drag=null;guide.remove();ghost.remove();aim(null);
+  if(e.type==='pointercancel'){if(d.kind==='move')undo();return}
+  if(d.kind==='press'){choose(d.id&&d.id!==sel?d.id:null);return}
+  const[x,y]=at(e);
+  if(d.kind==='arrow'&&d.far){keep();let to=d.to;const s=state(d.id);
+    if(!to){const n=model.made++;to=`s${n}`;model.states.push({id:to,name:fresh('new',model.states.map(o=>o.name)),x,y,in:s.in,hue:PAINT[n%PAINT.length],does:[]});seen[to]={x,y};settle(to)}
+    let a=model.arrows.find(o=>o.from===s.id&&o.to===to);if(!a){a={id:`a_${model.made++}`,from:s.id,to,when:[]};model.arrows.push(a)}
+    settle(to);changed();choose(a.id);return}
+  if(d.kind==='move'){const s=state(d.id);if(!kidsOf(s.id).length&&d.into!==s.in){const alone=s.in===null&&kidsOf(null).length===1;if(!alone){
+      // An arrow joins two states of one box: those left across an edge go. What it reads that its new place has not goes too.
+      s.in=d.into;model.arrows=model.arrows.filter(a=>state(a.from).in===state(a.to).in);tidy()}}
+    settle(s.id);changed()}
+};
+dia.addEventListener('pointerup',finish);dia.addEventListener('pointercancel',finish);
+function tidy(){
+  model.arrows=model.arrows.filter(a=>state(a.from)&&state(a.to)&&state(a.from).in===state(a.to).in);
+  for(const a of model.arrows)a.when=a.when.filter(w=>valid(w,state(a.from).in===null));
+  for(const s of model.states){s.does=s.does.filter(d=>d.v in LOOKS||model.values[d.v]);for(const d of s.does)if(d.src&&!valid(d.src,s.in===null))delete d.src}}
+function changed(){settle();mend();build();draw()}
+function undo(){if(!past.length)return;model=JSON.parse(past.pop());sel=null;changed()}
+function remove(id){keep();if(arrowOf(id))model.arrows=model.arrows.filter(a=>a.id!==id);else{const gone=[id,...kidsOf(id).map(s=>s.id)];model.states=model.states.filter(s=>!gone.includes(s.id));model.arrows=model.arrows.filter(a=>!gone.includes(a.from)&&!gone.includes(a.to));tidy()}sel=null;changed()}
 
 /* ---- what is chosen, and nothing else ---- */
-let lane=null,lc=null,LW=0,LH=0,lined=null,refresh=()=>{};
-const num=(label,c,get,set,min,max,by,say)=>{const r=el('div','num'),i=el('input'),o=el('output');r.style.setProperty('--c',c);Object.assign(i,{type:'range',min,max,step:by});i.value=get();i.setAttribute('aria-label',label);const show=()=>o.textContent=say(get());show();i.oninput=()=>{set(+i.value);show();refresh()};r.append(el('span','',label),i,o);return r};
+let lane=null,lc=null,LW=0,LH=0,refresh=()=>{},live=[],opened=null,held_=null,cursor=null;
+const num=(label,c,get,put,min,max,by,say)=>{const r=el('div','num'),i=el('input'),o=el('output');r.style.setProperty('--c',c);Object.assign(i,{type:'range',min,max,step:by});i.value=get();i.setAttribute('aria-label',label);const show=()=>o.textContent=say(get());show();i.onpointerdown=keep;i.oninput=()=>{put(+i.value);show();refresh()};r.append(el('span','',label),i,o);return r};
 const pill=(label,is,c,act)=>{const b=el('button','pill',label);b.setAttribute('aria-pressed',is);b.style.setProperty('--c',c);b.onclick=act;return b};
-const ICON={tap:'<circle cx="10" cy="10" r="3"/><circle cx="10" cy="10" r="7"/>',hold:'<path d="M3 13h3V7h8v6h3"/>',quiet:'<path d="M2 10h4l1.500-5 2 8 1.500-3h7" opacity=".35"/><path d="M12 10h6"/>',energy:'<path d="M2 15l5-4 4 2 7-9"/><path d="M2 8h16" stroke-dasharray="2 3"/>',sibling:'<circle cx="4" cy="10" r="2.500"/><circle cx="16" cy="10" r="2.500"/><path d="M7.500 10h5M10.500 7.500 13 10l-2.500 2.500"/>',scale:'<path d="M4 16 16 4M10 4h6v6M10 16H4v-6"/>',glow:'<circle cx="10" cy="10" r="3.500"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.500 4.500l1.300 1.300M14.200 14.200l1.300 1.300M15.500 4.500l-1.300 1.300M5.800 14.200l-1.300 1.300"/>'};
+const ICON={hit:'<circle cx="10" cy="10" r="3"/><circle cx="10" cy="10" r="7"/>',held:'<path d="M3 13h3V7h8v6h3"/>',recent:'<path d="M3 16V4c2 7 6 11 14 12"/>',count:'<path d="M5 5v10M9 5v10M13 5v10M3 12l13-4"/>',time:'<circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/>',value:'<path d="M2 15l5-4 4 2 7-9"/>',is:'<rect x="3" y="6" width="14" height="8" rx="4"/>',size:'<path d="M4 16 16 4M10 4h6v6M10 16H4v-6"/>',glow:'<circle cx="10" cy="10" r="3.500"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.500 4.500l1.300 1.300M14.200 14.200l1.300 1.300M15.500 4.500l-1.300 1.300M5.800 14.200l-1.300 1.300"/>',spin:'<path d="M16 10a6 6 0 1 1-2-4.500M14 2v4h-4"/>',plus:'<path d="M10 4v12M4 10h12"/>',bin:'<path d="M4 6h12M8 6V4h4v2M6 6l.7 10h6.600L14 6"/>',undo:'<path d="M7 5 3 9l4 4M3 9h9a4 4 0 0 1 0 8H9"/>'};
 const svg=n=>`<svg viewBox="0 0 20 20">${ICON[n]}</svg>`;
-const HUE={tap:'#ff9d6b',hold:'#ff9d6b',quiet:'#ff9d6b',energy:'#f1e6a8',sibling:'#e58cff',scale:'#8fb0ff',glow:'#ffd98a'};
-const picture=who=>{const near=picked(who,3);return`<svg viewBox="0 0 58 12">${[...Array(7).keys()].map(i=>`<circle cx="${5+i*8}" cy="6" r="${i===3?3.6:3}" fill="${i===3?'#fff':near.includes(i)?'#e58cff':'#3a4060'}"/>`).join('')}</svg>`};
-const binned=(row,gone,label)=>{const b=el('button','bin');b.innerHTML='<svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M6 6l.7 10h6.600L14 6"/></svg>';b.setAttribute('aria-label',`Remove ${label}`);b.onclick=gone;return el('div','end',row,b)};
-const kinds=(names,add)=>{const k=el('div');k.id='kinds';for(const n of names){const b=el('button');b.innerHTML=svg(n);b.append(n);b.onclick=()=>add(n);k.append(b)}return k};
-function makeLane(w){
-  lined=w;lane=el('canvas');lane.tabIndex=0;lane.setAttribute('role','slider');lane.setAttribute('aria-label',`energy ${w.test==='>'?'over':'under'}`);lc=lane.getContext('2d');
-  const set=v=>{w.at=clamp(Math.round(v/5)*5,5,95);lane.setAttribute('aria-valuenow',w.at);refresh()};let down=false;set(w.at);
-  const val=e=>(1-(e.clientY-lane.getBoundingClientRect().top-10)/(LH-20))*100;
-  lane.onpointerdown=e=>{down=true;lane.setPointerCapture(e.pointerId);set(val(e))};lane.onpointermove=e=>{if(down)set(val(e))};lane.onpointerup=lane.onpointercancel=()=>down=false;
-  lane.onkeydown=e=>{const d={ArrowUp:5,ArrowDown:-5}[e.key];if(d){e.preventDefault();set(w.at+d)}};
-  const own=lane,lo=new ResizeObserver(()=>{if(own===lane&&own.isConnected)[LW,LH]=fit(own,lc)});lo.observe(own);return own}
+const HUE={hit:'#ff9d6b',held:'#ff9d6b',recent:'#ff9d6b',count:'#ff9d6b',time:'#c3c8dc',size:'#8fb0ff',glow:'#ffd98a',spin:'#8fe0c8'};
+const hueOf=v=>v.startsWith('is:')?ok(state(v.slice(3)).hue):HUE[v]??'#f1e6a8',iconOf=v=>v.startsWith('is:')?'is':ICON[v]?v:'value';
+const picture=(of,meadow)=>{const me=meadow?-1:3,near=of==='biggest'?[5]:of==='this'&&!meadow?[]:resolve(of,meadow?'m':3,nowIs);return near.includes('m')||of==='this'&&meadow?'<svg viewBox="0 0 58 12"><rect x="3" y="1.500" width="52" height="9" rx="4.500" fill="none" stroke="currentColor" stroke-width="1.500"/></svg>':`<svg viewBox="0 0 58 12">${[...Array(7).keys()].map(i=>`<circle cx="${5+i*8}" cy="6" r="${i===5&&of==='biggest'?5:i===me?3.6:3}" fill="${i===me?'#fff':near.includes(i)?'#e58cff':'#3a4060'}"/>`).join('')}</svg>`};
+const icon=(n,label,act)=>{const b=el('button','bin');b.innerHTML=svg(n);b.setAttribute('aria-label',label);b.onclick=act;return b};
+const declare=own=>{const id=`v${model.made++}`;model.values[id]={name:fresh('value',Object.values(model.values).map(v=>v.name)),own,start:0};return id};
+const subject=()=>{const o=sel&&(arrowOf(sel)?state(arrowOf(sel).from):state(sel));return o&&o.in===null?'m':chosen};
+/* A component found by a selector, then one of its values, each as it is now. */
+function picker(r,meadow,done){
+  let of=r?.of??'this';const box=el('div');box.style.cssText='display:grid;gap:8px';
+  const show=()=>{const at=isMeadow(of,meadow),strip=el('div','pick');marking={of,meadow};live=live.filter(x=>!x.tile);
+    for(const f of finds(meadow)){const b=el('button');b.innerHTML=picture(f,meadow);b.append(f==='this'&&meadow?'meadow':f);b.setAttribute('aria-pressed',f===of);b.onclick=()=>{const x=strip.scrollLeft;of=f;show();box.firstChild.scrollLeft=x};strip.append(b)}
+    const out=[strip],groups=valuesOf(at);for(const title in groups){const own=title==='values'&&of==='this';if(!groups[title].length&&!own)continue;out.push(el('h2','',title));const k=el('div','kinds');
+      for(const v of groups[title]){const b=el('button');b.innerHTML=svg(iconOf(v));b.append(valueName(v));b.style.setProperty('--c',hueOf(v));b.setAttribute('aria-pressed',r?.of===of&&r?.v===v);const m=el('i');b.append(m);const probe={of,v,fold:FIND[of].many?of==='flowers'?'average':'most':undefined},[lo,hi]=range(v);
+        const f=()=>m.style.transform=`scaleX(${clamp(((readAt(probe,subject(),nowIs)??lo)-lo)/(hi-lo),0,1).toFixed(3)})`;f.tile=true;live.push(f);b.onclick=()=>done(probe);k.append(b)}
+      if(own){const b=el('button','new');b.innerHTML=svg('plus');b.append('New value');b.onclick=()=>done(null);k.append(b)}out.push(k)}
+    box.replaceChildren(...out)};show();return box}
+/* A reading as it stands: the selector, the value, and what it is now. */
+const fromButton=(r,is,act)=>{const b=el('button','from');b.setAttribute('aria-expanded',is);if(r.of!=='this')b.append(el('em','',r.of),el('i','','›'));b.append(el('span','',valueName(r.v)));const o=el('output');live.push(()=>{const c=cursor!==null?held_?.[cursor]:null;const x=readAt(r,subject(),c??nowIs);o.textContent=r.fold==='average'&&x!==undefined?`${Math.round(x)}${unit(r.v)}`.replace('-','−'):fmt(r.v,x)});b.append(o);b.onclick=act;return b};
+const seg=(label,opts,is,act,wide)=>{const d=el('div',`two${wide?' wide':''}`);d.setAttribute('aria-label',label);for(const[k,l]of opts){const b=el('button','',l);b.setAttribute('aria-pressed',is===k);b.onclick=()=>{keep();act(k);draw()};d.append(b)}return d};
+const folds=r=>FIND[r.of].many?[seg('Of several',[['most','most'],['average','average'],['least','least']],r.fold,k=>r.fold=k,true)]:[];
+const nameOf=v=>{const it=model.values[v];if(!it||v==='energy')return[];const row=el('div','row'),n=el('input');n.type='text';n.value=it.name;n.maxLength=12;n.autocomplete='off';n.setAttribute('aria-label','Value’s name');n.onfocus=()=>{keep();n.select()};n.oninput=()=>{it.name=n.value.trim()||it.name;for(const o of model.arrows)part[o.id].say.textContent=label(o);refresh()};n.onkeydown=e=>{if(e.key==='Enter')n.blur()};n.onblur=()=>draw();row.append(n);return[row]};
+
+/* The arrow's last ten seconds: what it reads, against its line; under it the state it was in, and when the arrow was taken. */
+const STRIP=26;
+function makeLane(a,w){
+  lane=el('canvas');lane.w=w;lane.a=a;lane.tabIndex=0;lane.setAttribute('role','slider');lane.setAttribute('aria-label',`${valueName(w.v)} line`);lc=lane.getContext('2d');
+  const[lo,hi]=range(w.v),by=stepOf(w.v);const put=v=>{w.at=clamp(Math.round(v/by)*by,lo+by,hi-by);lane.setAttribute('aria-valuenow',w.at);refresh()};lane.setAttribute('aria-valuemin',lo);lane.setAttribute('aria-valuemax',hi);lane.setAttribute('aria-valuenow',w.at);let down=null;
+  const val=e=>lo+(1-(e.clientY-lane.getBoundingClientRect().top-10)/(LH-STRIP-20))*(hi-lo),back=e=>{cursor=clamp(Math.round((e.clientX-lane.getBoundingClientRect().left-4)/(LW-8)*(KEEP-1))-(KEEP-held_.length),0,held_.length-1)};
+  lane.onpointerdown=e=>{if(!log.length)return;lane.setPointerCapture(e.pointerId);if(e.clientY-lane.getBoundingClientRect().top>LH-STRIP-4){down='back';held_=[...log];back(e)}else{down='line';keep();put(val(e))}};
+  lane.onpointermove=e=>{if(down==='line')put(val(e));else if(down==='back')back(e)};lane.onpointerup=lane.onpointercancel=()=>{down=null;held_=cursor=null};
+  lane.onkeydown=e=>{const d={ArrowUp:by,ArrowDown:-by}[e.key];if(d){e.preventDefault();keep();put(w.at+d)}};
+  const own=lane,lo_=new ResizeObserver(()=>{if(own===lane&&own.isConnected)[LW,LH]=fit(own,lc)});lo_.observe(own);return own}
 function paintLane(){
-  if(!lane?.isConnected||!LH)return;const c=lc,Y=v=>10+(1-v)*(LH-20),X=j=>4+(200-trace.length+j)*(LW-8)/199,y=Y(lined.at/100),col=C[sel.split(' ')[1]];
-  c.clearRect(0,0,LW,LH);c.globalAlpha=.14;c.fillStyle=col;if(lined.test==='>')c.fillRect(0,0,LW,y);else c.fillRect(0,y,LW,LH-y);c.globalAlpha=1;
-  c.strokeStyle='#f1e6a8';c.lineWidth=2;c.beginPath();trace.forEach((v,j)=>c.lineTo(X(j),Y(v)));c.stroke();
+  if(!lane?.isConnected||!LH||!arrowOf(sel))return;const c=lc,{w,a}=lane,i=subject(),snaps=held_??log,back=Math.round((w.ago??0)/LOG),[lo,hi]=range(w.v),h=LH-STRIP,Y=v=>10+(1-clamp((v-lo)/(hi-lo),0,1))*(h-20),X=j=>4+(KEEP-snaps.length+j)*(LW-8)/(KEEP-1),y=Y(w.at),col=ok(state(a.to).hue);
+  const who=s=>i==='m'?s.m:s.f[i],read=j=>readAt(w,i,snaps[j-back]);
+  c.clearRect(0,0,LW,LH);c.globalAlpha=.13;c.fillStyle=col;if(w.test==='>')c.fillRect(0,0,LW,y);else c.fillRect(0,y,LW,h-y);c.globalAlpha=1;
+  // Bright while the state the arrow leaves is on, faint while it is not and nothing is asked.
+  c.lineWidth=2;c.strokeStyle=hueOf(w.v);let before;for(let j=1;j<snaps.length;j++){const p=read(j-1),q=read(j);if(p===undefined||q===undefined)continue;c.globalAlpha=who(snaps[j]).st===a.from?1:.28;c.beginPath();c.moveTo(X(j-1),Y(p));c.lineTo(X(j),Y(q));c.stroke()}c.globalAlpha=1;
+  snaps.forEach((s,j)=>{const st=who(s).st;if(before!==st||!j){before=st;runs_.push([j,st&&state(st)?st:null])}});
+  // Names on the strip where there is room for them.
+  c.font='600 12px Inter,system-ui,sans-serif';c.textBaseline='middle';runs_.forEach(([j,st],n)=>{const end=X(runs_[n+1]?.[0]??snaps.length-1),o=st&&state(st),l=o?o.name:'';c.globalAlpha=o&&st!==a.from?.45:1;c.fillStyle=o?ok(o.hue):'#23263a';c.fillRect(X(j),h+6,end-X(j),STRIP-10);c.globalAlpha=1;if(l&&end-X(j)>c.measureText(l).width+12){c.fillStyle='#0a0b12';c.fillText(l,X(j)+6,h+6+(STRIP-10)/2+.5)}});runs_.length=0;
+  c.strokeStyle=c.fillStyle='#fff';c.lineWidth=1.5;snaps.forEach((s,j)=>{if(!s.took?.some(([id,k])=>id===a.id&&k===i))return;c.globalAlpha=.8;c.setLineDash([2,3]);c.beginPath();c.moveTo(X(j),6);c.lineTo(X(j),h+4);c.stroke();c.setLineDash([]);c.globalAlpha=1;const v=read(Math.max(0,j-1))??read(j);if(v!==undefined){c.beginPath();c.arc(X(j),Y(v),4,0,7);c.fill()}});
   c.strokeStyle=c.fillStyle=col;c.lineWidth=3;c.beginPath();c.moveTo(4,y);c.lineTo(LW-4,y);c.stroke();
-  const say=`${lined.at}%`;c.font='600 13px Inter,system-ui,sans-serif';c.textBaseline='middle';const w=c.measureText(say).width+18;c.beginPath();c.roundRect(10,clamp(y,13,LH-13)-12,w,24,12);c.fill();c.fillStyle='#0a0b12';c.fillText(say,19,clamp(y,13,LH-13)+.5);
-}
-const START={tap:{at:1},hold:{at:.5},quiet:{at:1.5},energy:{at:50},sibling:{who:'previous',late:.15}};
-function choose(key,keep=false){
-  if(!keep){on=0;adding=false}sel=key;draw()}
+  const tag=(text,x,yy,bg)=>{c.font='600 13px Inter,system-ui,sans-serif';const tw=c.measureText(text).width+18;x=clamp(x,4,LW-4-tw);yy=clamp(yy,13,h-13);c.fillStyle=bg;c.beginPath();c.roundRect(x,yy-12,tw,24,12);c.fill();c.fillStyle='#0a0b12';c.fillText(text,x+9,yy+.5)};
+  tag(fmt(w.v,w.at),10,y,col);
+  if(cursor!==null){const x=X(cursor),v=read(cursor);c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.moveTo(x,2);c.lineTo(x,LH-2);c.stroke();tag(fmt(w.v,v),x+8,v===undefined?h/2:Y(v),'#fff')}}
+const runs_=[];
+function choose(id){on=0;adding=false;opened=null;held_=cursor=null;sel=id;draw()}
+const label=a=>a.when.length?says(a.when[0])+(a.when.length>1?` +${a.when.length-1}`:''):'never';
+const doesSay=d=>{const n=`${valueName(d.v)} ${d.by>0?'+':d.by<0?'−':''}${Math.abs(d.by)}%${d.v in LOOKS?'':'/s'}`;return d.src?`${n} × ${whoSays(d.src.of)}${valueName(d.src.v)}`:n};
 function draw(){
-  $('more')?.remove();lane=null;marking=null;
-  for(const k in arrows){part[k].say.textContent=arrows[k].length>1?`${says(arrows[k][0])} +${arrows[k].length-1}`:arrows[k].length?says(arrows[k][0]):'never'}
-  for(const k in part){const near=!sel||k===sel||sel.includes(' ')&&sel.split(' ').includes(k)||k==='awake'&&['calm','excited'].includes(sel.split(' ')[0]);part[k].b.classList.toggle('sel',k===sel);part[k].b.classList.toggle('fade',!near);part[k].b.setAttribute('aria-pressed',k===sel)}
-  const crumb=(n,go)=>{const b=el(go?'button':'b','',n);if(go)b.onclick=go;return b};
-  $('trail').replaceChildren(crumb('meadow'),...(sel?[]:[]));if(sel){$('trail').replaceChildren(crumb('meadow',()=>choose(null)),el('i','','›'),crumb(sel.replace(' ',' → ')))}
+  const at=$('more')?.scrollTop??0,same=$('more')?.dataset.of===[sel,on,adding,opened].join();$('more')?.remove();lane=null;marking=null;live=[];refresh=()=>{};dia.classList.toggle('zoomed',!!sel);
+  const a=sel&&arrowOf(sel),s=sel&&state(sel);
+  for(const o of model.arrows){part[o.id].say.textContent=label(o);part[o.id].b.classList.toggle('never',!o.when.length)}
+  for(const o of[...model.states,...model.arrows]){const near=!sel||o.id===sel||a&&(o.id===a.from||o.id===a.to||o.id===state(a.from).in)||s&&(o.id===s.in||o.in===s.id);part[o.id].b.classList.toggle('sel',o.id===sel);part[o.id].b.classList.toggle('fade',!near)}
+  const home=el(sel?'button':'b','','meadow');if(sel)home.onclick=()=>choose(null);const trail=[home];
+  if(sel)trail.push(el('i','','›'));
+  if(a)trail.push(el('b','',`${state(a.from).name} → ${state(a.to).name}`));
+  if(s){const n=el('input');n.type='text';n.value=s.name;n.maxLength=12;n.setAttribute('aria-label','Name');n.autocomplete='off';n.onfocus=()=>{keep();n.select()};n.oninput=()=>{s.name=n.value.trim()||s.name;part[s.id].name.textContent=s.name;for(const o of model.arrows)part[o.id].say.textContent=label(o)};n.onkeydown=e=>{if(e.key==='Enter')n.blur()};trail.push(n)}
+  const tools=el('span','tools');if(sel&&!(s&&s.in===null&&kidsOf(null).length===1))tools.append(icon('bin','Remove',()=>remove(sel)));const u=icon('undo','Undo',undo);u.disabled=!past.length;tools.append(u);$('trail').replaceChildren(...trail,tools);
   if(!sel)return;
-  const more=el('div');more.id='more';const chips=el('div','chips');more.append(chips);
-  if(sel.includes(' ')){
-    const list=arrows[sel],up=sel==='asleep awake'||sel==='awake asleep';
-    list.forEach((w,i)=>{const b=pill(says(w),!adding&&i===on,HUE[w.kind],()=>{on=i;adding=false;draw()});chips.append(b);if(i===on)refresh=()=>{b.textContent=says(w);part[sel].say.textContent=list.length>1?`${says(list[0])} +${list.length-1}`:says(list[0])}});
-    const can=(up?['energy']:['tap','hold','quiet','energy','sibling']).filter(k=>!list.some(w=>w.kind===k)&&!(k==='quiet'&&sel==='calm excited')&&!(sel==='excited calm'&&(k==='hold'||k==='sibling')));
-    if(can.length){const p=pill('＋',adding,'#8a9aff',()=>{adding=!adding;draw()});p.setAttribute('aria-label','Add what takes it');chips.append(p)}
-    if(adding)more.append(kinds(can,k=>{list.push({kind:k,...START[k],...(k==='energy'?{test:sel==='calm excited'?'>':'<'}:{})});on=list.length-1;adding=false;draw()}));
-    else if(list[on]){const w=list[on],bin=()=>{list.splice(on,1);on=0;draw()};
-      if(w.kind==='energy'){more.append(makeLane(w));if(!up)chips.append(binned('',bin,'energy').lastChild)}
-      else if(w.kind==='sibling'){marking=w.who;const row=el('div','who');for(const who in WHO){const b=el('button');b.innerHTML=picture(who);b.append(who);b.setAttribute('aria-pressed',w.who===who);b.onclick=()=>{w.who=who;draw()};row.append(b)}
-        more.append(row,binned(num('later by',HUE.sibling,()=>w.late,v=>w.late=v,.05,1,.05,v=>`${v} s`),bin,'sibling'))}
-      else{const[lo,hi,by,u]={tap:[1,8,1,''],hold:[.1,3,.1,' s'],quiet:[.3,5,.1,' s']}[w.kind];more.append(binned(num(w.kind==='tap'?'taps':w.kind,HUE[w.kind],()=>w.at,v=>w.at=v,lo,hi,by,v=>`${v}${u}`),bin,w.kind))}}
+  const more=el('div'),meadow=subject()==='m';more.id='more';more.dataset.of=[sel,on,adding,opened].join();const chips=el('div','chips');more.append(chips);
+  const plus=what=>{const p=pill('＋',adding,'#8a9aff',()=>{adding=!adding;opened=null;draw()});p.setAttribute('aria-label',what);chips.append(p)};
+  if(a){
+    const when=a.when;on=Math.min(on,Math.max(0,when.length-1));if(!when.length)adding=true;
+    when.forEach((w,i)=>{const b=pill('',!adding&&i===on,hueOf(w.v),()=>{on=i;adding=false;opened=null;draw()}),dot=el('span','dot'),tx=el('span','',says(w));b.append(dot,tx);chips.append(b);
+      live.push(()=>{const j=cursor,snap=j===null?ago(w):held_[j-Math.round((w.ago??0)/LOG)],me=j===null?nowIs:held_[j];dot.classList.toggle('yes',so(w,readAt(w,subject(),snap))&&(meadow?me.m:me.f[chosen]).st===a.from)});
+      if(i===on)refresh=()=>{tx.textContent=says(w);part[a.id].say.textContent=label(a)}});
+    plus('Add what it reads');if(when.length>1&&!adding){const b=pill(a.all?'all':'any',true,'#8a9aff',()=>{keep();a.all=!a.all;draw()});b.setAttribute('aria-label',a.all?'All must be so':'Any may be so');chips.append(b)};
+    const line=v=>v==='hit'||v==='held'?10:v==='time'?2:v==='size'?20:50;
+    const put=r=>{keep();let w;if(r)w={...r,test:'>',at:line(r.v)};else{const v=declare(meadow?'meadow':'flower');
+        // It moves at once: up in the state the arrow leaves, down in the one it goes to.
+        state(a.from).does.push({v,by:40});state(a.to).does.push({v,by:-30});w={of:'this',v,test:'>',at:50}}
+      if(adding){when.push(w);on=when.length-1}else when[on]={...w,...(r&&range(r.v)[1]===range(when[on].v)[1]&&r.v===when[on].v?{at:when[on].at,test:when[on].test}:{})};adding=false;opened=null;changed()};
+    if(adding)more.append(picker(null,meadow,put));
+    else{const w=when[on];marking={of:w.of,meadow};const row=el('div','row');row.append(fromButton(w,!!opened,()=>{opened=opened?null:'from';draw()}));
+      if(opened)more.append(row,picker(w,meadow,put));
+      else{row.append(seg('Which side',[['>','over'],['<','under']],w.test,k=>w.test=k),icon('bin',`Remove ${says(w)}`,()=>{keep();when.splice(on,1);on=0;changed()}));
+        more.append(makeLane(a,w),row,...folds(w),...(w.of==='this'&&!w.ago?[]:[num('sec ago','#e58cff',()=>w.ago??0,v=>w.ago=v,0,2,.05,v=>`${v} s`)]),...nameOf(w.v))}}
   }else{
-    const list=does[sel],names=Object.keys(list),signed=v=>`${v>0?'+':v<0?'−':''}${Math.abs(v)}%`,say=n=>`${n} ${signed(list[n])}${n==='energy'?'/s':''}`;
-    names.forEach((n,i)=>{const b=pill(say(n),!adding&&i===on,HUE[n],()=>{on=i;adding=false;draw()});chips.append(b);if(i===on)refresh=()=>b.textContent=say(n)});
-    const can=(sel==='excited'?['energy','scale','glow']:['energy']).filter(n=>!(n in list));
-    if(can.length){const p=pill('＋',adding,'#8a9aff',()=>{adding=!adding;draw()});p.setAttribute('aria-label','Add what it does');chips.append(p)}
-    const n=names[on];if(adding)more.append(kinds(can,k=>{list[k]=k==='energy'?(sel==='calm'?1:-10):30;on=Object.keys(list).indexOf(k);adding=false;draw()}));
-    else if(n){const row=num(n,HUE[n],()=>list[n],v=>list[n]=v,n==='energy'?(sel==='calm'?-5:-40):0,n==='energy'?(sel==='calm'?5:40):100,1,v=>signed(v)+(n==='energy'?'/s':''));more.append(sel==='calm'||sel==='excited'?binned(row,()=>{delete list[n];on=0;draw()},n):row)}
+    const does=s.does;on=Math.min(on,Math.max(0,does.length-1));if(!does.length)adding=true;
+    does.forEach((d,i)=>{const b=pill(doesSay(d),!adding&&i===on,hueOf(d.v),()=>{on=i;adding=false;opened=null;draw()});chips.append(b);if(i===on)refresh=()=>b.textContent=doesSay(d)});plus('Add what it does');
+    if(adding){const own=v=>Object.keys(model.values).filter(k=>model.values[k].own===v),k=el('div','kinds');
+      const add=(v,by)=>{does.push({v,by});on=does.length-1;adding=false;changed()};for(const v of[...Object.keys(LOOKS),...own('flower'),...own('meadow')].filter(v=>!does.some(d=>d.v===v&&!d.src))){const b=el('button');b.innerHTML=svg(iconOf(v));b.append(valueName(v));b.onclick=()=>{keep();add(v,v in LOOKS?40:10)};k.append(b)}
+      const b=el('button','new');b.innerHTML=svg('plus');b.append('New value');b.onclick=()=>{keep();add(declare(meadow?'meadow':'flower'),20)};k.append(b);more.append(k)}
+    else{const d=does[on],look=d.v in LOOKS,end=el('div','end');end.append(num(valueName(d.v),hueOf(d.v),()=>d.by,v=>d.by=v,look?-100:-60,look?100:60,look?5:1,v=>`${v>0?'+':v<0?'−':''}${Math.abs(v)}%${look?'':'/s'}`),icon('bin',`Remove ${valueName(d.v)}`,()=>{keep();does.splice(on,1);on=0;changed()}));more.append(end);
+      const row=el('div','row');row.append(el('i','times','×'));if(d.src){marking={of:d.src.of,meadow};row.append(fromButton(d.src,!!opened,()=>{opened=opened?null:'src';draw()}),icon('bin','Remove what it is times',()=>{keep();delete d.src;opened=null;changed()}))}else{const b=el('button','from');b.innerHTML=svg('plus');b.lastChild.style.margin='auto';b.setAttribute('aria-label','Times a value');b.onclick=()=>{opened=opened?null:'src';draw()};row.append(b)}
+      more.append(row);if(opened)more.append(picker(d.src,meadow,r=>{keep();if(!r){const v=declare(meadow?'meadow':'flower');r={of:'this',v}}d.src=r;opened=null;changed()}));else more.append(...(d.src?folds(d.src):[]),...nameOf(d.v))}
   }
-  $('view').append(more);if(lane)[LW,LH]=fit(lane,lc);
+  $('view').append(more);if(same)more.scrollTop=at;if(lane)[LW,LH]=fit(lane,lc);
 }
 const T={Transform:'<path d="M10 2v16M2 10h16M7.5 4.5 10 2l2.5 2.5M7.5 15.5 10 18l2.5-2.5M4.5 7.5 2 10l2.5 2.5M15.5 7.5 18 10l-2.5 2.5"/>',Appearance:'<path d="M10 2.5c3 4 5 6.5 5 9.5a5 5 0 0 1-10 0c0-3 2-5.5 5-9.5z"/>',Motions:'<path d="M2 15h4l3-11 3 11h6"/>',States:'<rect x="2" y="6" width="16" height="8" rx="4"/><circle cx="13.5" cy="10" r="2"/>',All:'<path d="M5 3v14M10 3v14M15 3v14M3 7h4M8 12h4M13 6h4"/>'};
 $('tabs').replaceChildren(...Object.entries(T).map(([n,p])=>{const b=el(n==='States'?'button':'span');b.innerHTML=`<svg viewBox="0 0 20 20">${p}</svg>`;b.append(n);if(n==='States'){b.setAttribute('role','tab');b.setAttribute('aria-selected',true);b.onclick=()=>choose(null)}return b}));
 
-/* ---- touch ---- */
+/* ---- the scene, touched ---- */
 const held=new Map();
-sc.addEventListener('pointerdown',e=>{const b=sc.getBoundingClientRect(),i=Math.round((e.clientX-b.left-W/2)/(W/(N+.4))+(N-1)/2);if(i<0||i>=N)return;try{sc.setPointerCapture(e.pointerId)}catch{}const f=F[i];chosen=i;f.taps.push(t);if(f.taps.length>8)f.taps.shift();f.touched=f.hold=t;f.env=1;held.set(e.pointerId,f)});
-for(const k of['pointerup','pointercancel'])sc.addEventListener(k,e=>{const f=held.get(e.pointerId);if(f)f.hold=0;held.delete(e.pointerId)});
+sc.addEventListener('pointerdown',e=>{const b=sc.getBoundingClientRect(),i=Math.round((e.clientX-b.left-W/2)/(W/(N+.4))+(N-1)/2);if(i<0||i>=N)return;try{sc.setPointerCapture(e.pointerId)}catch{}const f=F[i];chosen=i;f.hit=100;f.hits.push(t);if(f.hits.length>8)f.hits.shift();f.touched=t;f.hold=true;f.env=1;held.set(e.pointerId,f)});
+for(const k of['pointerup','pointercancel'])sc.addEventListener(k,e=>{const f=held.get(e.pointerId);if(f)f.hold=false;held.delete(e.pointerId)});
 sc.addEventListener('contextmenu',e=>e.preventDefault());
 
 let last=0;const lit={};
-function frame(now){const dt=Math.min((now-last)/1000,.1);last=now;const n=Math.max(1,Math.round(dt*60));for(let i=0;i<n;i++)tick(dt/n);paint();diagram(dt);paintLane();
-  for(const k in flash)if(flash[k]>(lit[k]??-1)+.4){lit[k]=flash[k];const b=part[k].b;b.classList.remove('lit');void b.getBoundingClientRect();b.classList.add('lit');setTimeout(()=>b.classList.remove('lit'),800)}
+function frame(now){const dt=Math.min((now-last)/1000,.1);last=now;const n=Math.max(1,Math.round(dt*60));for(let i=0;i<n;i++)tick(dt/n);paint();diagram(dt);paintLane();for(const m of live)m();
+  for(const k in flash)if(part[k]&&flash[k]>(lit[k]??-1)+.4){lit[k]=flash[k];const b=part[k].b;b.classList.remove('lit');void b.getBoundingClientRect();b.classList.add('lit');setTimeout(()=>b.classList.remove('lit'),800)}
   requestAnimationFrame(frame)}
-draw();requestAnimationFrame(n=>{last=n;requestAnimationFrame(frame)});
+settle();changed();requestAnimationFrame(n=>{last=n;requestAnimationFrame(frame)});
 }
 </script>
 </body>
