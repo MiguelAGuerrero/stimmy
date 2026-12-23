@@ -22,11 +22,15 @@
 // sound, and one state can shape both (docs/sound-component-plan.md). The
 // audio renderer (web/audio/voices.ts) plays it; the drawing leaves it out.
 //
+// A kind seen says how it is shaped in place, as formulas of its properties:
+// its `box`, and the `handles` a finger drags (web/ui/shape-box.ts). A new kind
+// that has them is moved, turned and shaped on the scene like the rest.
+//
 // Each property says which of the Inspector's sections it is in (Transform,
 // Shape, Appearance, Sound; Shape when not said), and whether it is rare
 // enough to fold under Advanced (docs/mockups/lanes.html).
 
-import type { ComponentKind, PropertyKind } from "../scene/index.ts";
+import type { ComponentKind, PropertyKind, ShapeHandle } from "../scene/index.ts";
 
 /** What every component has: where it sits relative to its entity, and how large. */
 export const PLACE: Readonly<Record<string, PropertyKind>> = {
@@ -43,28 +47,61 @@ const colour = (name: string, l: number, c: number, h: number): Record<string, P
   [`${name}.h`]: { type: "angle", rest: h, section: "appearance", about: `${name}: hue` },
 });
 
+/** How wide a shape is for its height: its width alone, multiplied. */
+const STRETCH: PropertyKind = { type: "number", rest: 1, range: { min: 0.05, max: 20 }, label: "width", about: "how wide it is for its height: 1 as wide as it is tall, 2 twice as wide" };
+
+/**
+ * The box and handles of a shape that reaches `edge` up and down and
+ * `edge * stretch` across: a corner keeps its proportions, a side changes its
+ * width or its height alone. `sized` gives the property that makes its edge
+ * so far out.
+ */
+function stretched(edge: string, sized: (edge: string) => Record<string, string>): Pick<ComponentKind, "box" | "handles"> {
+  const corner = (name: string, x: 1 | -1, y: 1 | -1): ShapeHandle => ({
+    name, x: `${x} * ${edge} * stretch`, y: `${y} * ${edge}`,
+    // The nearest point to the finger on the line from the middle out through the corner.
+    set: sized(`(${x} * x * stretch + ${y} * y) / (stretch * stretch + 1)`),
+  });
+  const across = (name: string, x: 1 | -1): ShapeHandle => ({ name, x: `${x} * ${edge} * stretch`, y: 0, set: { stretch: `clamp(${x} * x / max(${edge}, 0.01), 0.05, 20)` } });
+  // Its height changes and its width stays, so its stretch gives way.
+  const down = (name: string, y: 1 | -1): ShapeHandle => ({ name, x: 0, y: `${y} * ${edge}`, set: { ...sized(`${y} * y`), stretch: `clamp(${edge} * stretch / max(${y} * y, 1), 0.05, 20)` } });
+  return {
+    box: { left: `-1 * ${edge} * stretch`, right: `${edge} * stretch`, top: `-1 * ${edge}`, bottom: edge },
+    handles: [
+      across("left", -1), across("right", 1), down("top", -1), down("bottom", 1),
+      corner("top left", -1, -1), corner("top right", 1, -1), corner("bottom right", 1, 1), corner("bottom left", -1, 1),
+    ],
+  };
+}
+/** A shape as far out as its `radius`. */
+const ROUND = stretched("radius", (edge) => ({ radius: `max(${edge}, 1)` }));
+
 export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
   disc: {
     about: "a filled circle with a soft edge",
     properties: {
       radius: { type: "length", rest: 80, range: { min: 0, max: 1000 }, label: "size", about: "from its centre to its edge" },
+      stretch: STRETCH,
       ...colour("fill", 0.812, 0.086, 258.2),
     },
     reach: "radius",
     colours: ["fill"],
     colourLabels: { fill: "colour" },
+    ...ROUND,
     glyph: "●",
   },
   ring: {
     about: "a thin glowing outline",
     properties: {
       radius: { type: "length", rest: 80, range: { min: 0, max: 1000 }, label: "size", about: "from its centre to the line" },
+      stretch: STRETCH,
       alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", section: "appearance", about: "how visible it is" },
       ...colour("fill", 0.812, 0.086, 258.2),
     },
     reach: "radius",
     colours: ["fill"],
     colourLabels: { fill: "colour" },
+    ...ROUND,
     glyph: "○",
   },
   glow: {
@@ -73,11 +110,14 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
       radius: { type: "length", rest: 0, range: { min: 0, max: 1000 }, label: "starts at", advanced: true, about: "where its light starts to fade" },
       strength: { type: "amount", rest: 0, range: { min: 0, max: 1 }, label: "brightness", section: "appearance", about: "how bright it is" },
       spread: { type: "length", rest: 27, range: { min: 1, max: 500 }, about: "how far out it fades to a third" },
+      stretch: STRETCH,
       ...colour("fill", 0.812, 0.086, 258.2),
     },
     reach: "radius",
     colours: ["fill"],
     colourLabels: { fill: "colour" },
+    // Its light has no edge: its box is where it has faded to a third.
+    ...stretched("(radius + spread)", (edge) => ({ spread: `max(${edge} - radius, 1)` })),
     glyph: "✺",
   },
   line: {
@@ -91,12 +131,20 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     reach: "length",
     colours: ["fill"],
     colourLabels: { fill: "colour" },
+    box: { left: 0, right: "length", top: "-0.5 * width", bottom: "0.5 * width" },
+    handles: [
+      // Either end goes to the finger, the other staying where it is.
+      { name: "start", x: 0, y: 0, move: { x: "x", y: "y" }, set: { length: "sqrt(pow(length - x, 2) + y * y)" }, turn: "deg(atan2(-1 * y, length - x))" },
+      { name: "end", x: "length", y: 0, set: { length: "sqrt(x * x + y * y)" }, turn: "deg(atan2(y, x))" },
+      { name: "thickness", x: "length / 2", y: "0.5 * width", set: { width: "clamp(2 * abs(y), 0.5, 200)" } },
+    ],
     glyph: "╱",
   },
   polygon: {
     about: "a filled shape with straight sides: a triangle, a hexagon …; a star when its points are drawn in; at turn 0 a corner points up",
     properties: {
       radius: { type: "length", rest: 40, range: { min: 0, max: 1000 }, label: "size", about: "from its centre to a corner" },
+      stretch: STRETCH,
       sides: { type: "number", rest: 6, range: { min: 3, max: 12 }, about: "how many sides (corners, for a star): rounded to a whole number" },
       star: { type: "amount", rest: 0, range: { min: 0, max: 0.95 }, about: "how far between the corners are drawn in: 0 a polygon, toward 1 a sharp star" },
       alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", section: "appearance", about: "how visible it is" },
@@ -105,12 +153,14 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     reach: "radius",
     colours: ["fill"],
     colourLabels: { fill: "colour" },
+    ...ROUND,
     glyph: "⬡",
   },
   form: {
     about: "a filled shape drawn from one formula, the superformula (Gielis): its edge's distance at each angle. Its points, pinch and roundness make a circle, a flower, a star, a petal, a squircle, a gear and everything between; at turn 0 a point is up",
     properties: {
       radius: { type: "length", rest: 40, range: { min: 0, max: 1000 }, label: "size", about: "from its centre to its farthest point" },
+      stretch: STRETCH,
       points: { type: "number", rest: 6, range: { min: 0, max: 24 }, about: "how many lobes or corners: 0 a circle; rounded to a whole number" },
       pinch: { type: "number", rest: 1, range: { min: 0.2, max: 20 }, about: "low draws its points in sharp, high fills it out" },
       round: { type: "number", rest: 3, range: { min: 0.2, max: 20 }, about: "how round each lobe is: low pointed, high square" },
@@ -120,6 +170,7 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     reach: "radius",
     colours: ["fill"],
     colourLabels: { fill: "colour" },
+    ...ROUND,
     glyph: "✿",
   },
   voice: {

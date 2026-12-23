@@ -12,6 +12,7 @@
 // screen and its reach, from the entity's layout, as the renderer draws it.
 
 import { el } from "./dom.ts";
+import { turned, type Oval } from "./shape-box.ts";
 import { icon, componentIcon } from "./icons.ts";
 
 /** A component on screen: whose, which, where its centre is in the view's px, and how far it reaches. */
@@ -24,10 +25,21 @@ export interface Spot {
   readonly x: number;
   readonly y: number;
   readonly reach: number;
+  /** For one that is no circle about its place: the oval over it (ui/shape-box.ts), in the same px. */
+  readonly oval?: Oval;
 }
 
 /** A finger is this much bigger than a point, in px. */
 const SLOP = 12;
+
+/** How far (x, y) is from an oval's middle, and how far the oval reaches that way. */
+function overOval(x: number, y: number, oval: Oval): { d: number; reach: number } {
+  const p = turned({ x: x - oval.x, y: y - oval.y }, -oval.angle);
+  const d = Math.hypot(p.x, p.y);
+  // With a finger's slop all round it, so one as thin as a line is still touched along its length.
+  const out = Math.hypot(p.x / (oval.across + SLOP), p.y / (oval.down + SLOP));
+  return { d, reach: out === 0 ? Math.min(oval.across, oval.down) : d / out - SLOP };
+}
 
 /**
  * The components under (x, y): those whose reach, and a finger's slop, take
@@ -36,9 +48,9 @@ const SLOP = 12;
  */
 export function spotsAt(x: number, y: number, spots: readonly Spot[]): Spot[] {
   const near = spots
-    .map((spot) => ({ spot, d: Math.hypot(x - spot.x, y - spot.y) }))
-    .filter(({ spot, d }) => spot.reach > 0 && d <= spot.reach + SLOP);
-  near.sort((a, b) => Math.abs(a.d - a.spot.reach) - Math.abs(b.d - b.spot.reach));
+    .map((spot) => ({ spot, ...(spot.oval === undefined ? { d: Math.hypot(x - spot.x, y - spot.y), reach: spot.reach } : overOval(x, y, spot.oval)) }))
+    .filter(({ spot, d, reach }) => spot.reach > 0 && d <= reach + SLOP);
+  near.sort((a, b) => Math.abs(a.d - a.reach) - Math.abs(b.d - b.reach));
   return near.map(({ spot }) => spot);
 }
 
@@ -101,11 +113,16 @@ export function attachPick(view: HTMLElement, hooks: PickHooks): Pick {
   list.hidden = true;
   view.append(layer, banner, list);
 
+  /** A ring just outside a spot, or an oval if it is one. */
+  const around = (ring: HTMLElement, { x, y, reach, oval }: Spot) => {
+    const [w, h] = [2 * (oval?.across ?? reach) + 6, 2 * (oval?.down ?? reach) + 6];
+    ring.style.width = `${w}px`;
+    ring.style.height = `${h}px`;
+    ring.style.transform = `translate(${(oval?.x ?? x) - w / 2}px, ${(oval?.y ?? y) - h / 2}px) rotate(${oval?.angle ?? 0}deg)`;
+  };
   const outline = (spot: Spot, first: boolean) => {
     const ring = el("i", first ? "pick-ring first" : "pick-ring");
-    const size = 2 * spot.reach + 6;
-    ring.style.width = ring.style.height = `${size}px`;
-    ring.style.transform = `translate(${spot.x - size / 2}px, ${spot.y - size / 2}px)`;
+    around(ring, spot);
     layer.append(ring);
   };
   const clear = () => {
@@ -130,9 +147,7 @@ export function attachPick(view: HTMLElement, hooks: PickHooks): Pick {
     for (const spot of aimed?.targets?.() ?? hooks.spots()) {
       if (spot.reach <= 0) continue;
       const ring = el("i", "pick-ring target");
-      const size = 2 * spot.reach + 6;
-      ring.style.width = ring.style.height = `${size}px`;
-      ring.style.transform = `translate(${spot.x - size / 2}px, ${spot.y - size / 2}px)`;
+      around(ring, spot);
       layer.append(ring);
     }
   };

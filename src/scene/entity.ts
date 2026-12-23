@@ -34,6 +34,7 @@ import { compose, type Rack } from "./rack.ts";
 import { asHeard, checkReach, copyScope, ownOf, type Reached, type ReachedParts, type Spread } from "./reach.ts";
 import { checkEvents, type EventRule } from "./events.ts";
 import { buildExpression, checkWires, expressionOf, isExpressionUse, type ExpressionDefinition, type ExpressionUse } from "./expression.ts";
+import type { Formula } from "./formula.ts";
 import type { Shape } from "./inputs.ts";
 import type { GroupNode, GroupPhase, Link, Node, Patch, Property, Range, State, Switch } from "../core/index.ts";
 
@@ -281,6 +282,41 @@ export interface ComponentKind {
   readonly glyph?: string;
   /** Its colours in plain words, by name ("fill" is "colour"). */
   readonly colourLabels?: Readonly<Record<string, string>>;
+  /** The box round it, what an editor outlines and a finger drags to move it: with one, it can be moved and turned in place. */
+  readonly box?: ShapeBox;
+  /** What of it is shaped by dragging on the scene, besides its place and turn. */
+  readonly handles?: readonly ShapeHandle[];
+}
+
+/**
+ * The sides of a shape's box (docs/implementation-steps.md, step 224), each a
+ * formula of the kind's properties by name, as the shape is drawn: in its own
+ * frame, its place at 0, y down, before its scale and its turn.
+ */
+export interface ShapeBox {
+  readonly left: Formula;
+  readonly right: Formula;
+  readonly top: Formula;
+  readonly bottom: Formula;
+}
+
+/**
+ * A handle on a shape: where it sits, and what dragging it does, in the same
+ * frame and names as the box. What it does also reads `x` and `y`, where the
+ * finger has taken it, the properties staying as they were when it began.
+ */
+export interface ShapeHandle {
+  readonly name: string;
+  readonly x: Formula;
+  readonly y: Formula;
+  /** Each property it changes, and what to. */
+  readonly set?: Readonly<Record<string, Formula>>;
+  /** Where the shape's own place goes, if the handle carries it (a line's start). */
+  readonly move?: { readonly x: Formula; readonly y: Formula };
+  /** Degrees added to its turn. */
+  readonly turn?: Formula;
+  /** There only while this is above 0 (a corner past how many there are). */
+  readonly when?: Formula;
 }
 
 /**

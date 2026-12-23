@@ -28,12 +28,11 @@ test("every preset is within the form's ranges", () => {
   }
 });
 
-test("a form's row: the radius over its peak, and its points carrying its turn as a fraction", () => {
+test("a form's row: the radius over its peak, and its points a whole number", () => {
   const out = new Float32Array(ROW);
   const flower = FORMS.flower!;
   SHAPES.form!.pack({ "fill.l": 0.5, "fill.c": 0.1, "fill.h": 10, radius: 30, points: 6.2, pinch: flower.pinch, round: flower.round, alpha: 1, angle: 450 }, 0, 0, out, 0);
   assert.ok(Math.abs(out[8]! - 30 / formPeak(6, flower.pinch, flower.round)) < 1e-4);
-  assert.equal(Math.floor(out[9]!), 6, "points rounded");
-  assert.ok(Math.abs((out[9]! % 1) - 0.25) < 1e-5, `a quarter turn: ${out[9]}`);
+  assert.equal(out[9], 6, "points rounded");
   assert.equal(out[2], 32, "its square reaches its radius and a soft edge");
 });

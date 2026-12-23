@@ -38,6 +38,9 @@ import { propertyLabel as propertyName } from "./ui/components.ts";
 import { amountSpan, byUse, followSizes, freshRack, kindOf, link, linksOn, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type Uses } from "./ui/links.ts";
 import { expressionIcon, shapeIcon } from "./ui/icons.ts";
 import { dragging, whenSettled } from "./ui/number.ts";
+import { hueTowards, oklchToHex, type Oklch } from "./render/colour.ts";
+import { attachColourPad } from "./ui/colour-pad.ts";
+import { draggedTo, drawnValues, handlesOf, NO_CHANGE, ovalOf, previewed as previewedAs, sidesOf, snapped, turned, written, type Change, type HandleAt, type Oval, type Point, type Shaping, type Sides } from "./ui/shape-box.ts";
 import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
 import { aloneOf, framed, inCopy, joined, type Box } from "./ui/alone.ts";
 import { attachFocus, located, steppedInto, steppedOut, type EntityCard, type Focus, type FocusBar } from "./ui/focus.ts";
@@ -49,7 +52,7 @@ import { BUILT_IN, chosenScene, isMine, pickScene, rooted, sceneArriving, SCENES
 import { deleteMine, mineScenes, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
 import { madeCount, unmade, nestedCount, partLabel, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
-import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, slotsOf, type Slots, withControl, withProperty, controlName, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
+import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -1399,6 +1402,8 @@ interface KnobHandle {
   readonly copy: number;
   readonly at: GuidePoint;
   readonly label: string;
+  /** It only goes round (where a ring starts), as ↻ does. */
+  readonly wraps: boolean;
 }
 /** The root with one knob of step `index` set to `value`. */
 function withKnob(root: ArrangementRoot, index: number, knob: string, value: number): ArrangementRoot {
@@ -1446,7 +1451,7 @@ function knobHandles(root: ArrangementRoot, index: number): KnobHandle[] {
           const d = Math.hypot((after[i]?.x ?? c.x) - c.x, (after[i]?.y ?? c.y) - c.y);
           if (d > moved + 0.01 && found.every((h) => Math.hypot(h.at.x - c.x, h.at.y - c.y) > 24)) [best, moved] = [i, d];
         });
-        if (best >= 0 && moved > 0.5) found.push({ knob, copy: best, at: centres[best]!, label: `${spec.label ?? knob} ${+value.toFixed(spec.whole === true ? 0 : 2)}`, moved });
+        if (best >= 0 && moved > 0.5) found.push({ knob, copy: best, at: centres[best]!, label: `${spec.label ?? knob} ${+value.toFixed(spec.whole === true ? 0 : 2)}`, wraps: spec.wraps === true, moved });
       }
       out.push(...found.sort((a, b) => b.moved - a.moved).slice(0, 2));
     }
@@ -1516,8 +1521,8 @@ function guidesIn(root: ArrangementRoot, inner: readonly string[], chain = alone
 }
 function drawGuides(): void {
   const live = world.entities[selected];
-  const roots = live?.definition.arrangements;
-  const on = live !== undefined && roots !== undefined && shell.mode === "edit" && shell.showing("scene") && shownInScene(selected);
+  const roots = live?.definition.arrangements ?? {};
+  const on = live !== undefined && shell.mode === "edit" && shell.showing("scene") && shownInScene(selected);
   const focus: Focus = focusBar?.focus ?? { at: "none" };
   // Which groups' paths show (docs/mockups/focus-edit.html): the chosen one's, or, with nothing chosen, every one while the Scene panel's lanes show.
   const focusGroup = focus.at === "group" || focus.at === "applying" || focus.at === "filling" || focus.at === "step" || focus.at === "held" ? focus.group
@@ -1526,7 +1531,8 @@ function drawGuides(): void {
   // A shape by itself has none: they are of the copies it is one of.
   const lone = aloneView !== undefined && (focus.at === "part" || (focus.at === "held" && focus.over === undefined));
   const names = !on || lone ? [] : focusGroup !== undefined ? [focusGroup] : focus.at !== "none" ? [] : Object.keys(roots).filter((name) => shell.showing("inspector") || guidesFor(roots[name]!).slots.length > 0);
-  if (names.length === 0 && focus.at !== "part") {
+  const boxed = on ? boxNow(live!, focus) : undefined;
+  if (names.length === 0 && focus.at !== "part" && boxed === undefined) {
     // Cleared by what is there, not by the key: a rebuild forgets the key (taking a group away), and its marks must still go.
     if (guideMark.childElementCount > 0) guideMark.replaceChildren();
     guidesShown = "";
@@ -1534,14 +1540,12 @@ function drawGuides(): void {
   }
   const toScreen = onScreen();
   const places = layout(live!.definition, exposedValues(live!.entity, live!.state), LIBRARY);
-  const drawn: { name: string; lines: string; inner: string; slots: string[]; marks: string[]; first: string | undefined; acted: string[]; handles?: { ox: number; oy: number; turn: [number, number]; scale: [number, number] }; knobs: { spot: string; knob: string; copy: number; label: string }[]; count?: { spot: string; label: string }; nested?: { lines: string; here: string; x: number; y: number; turn: [number, number]; component: string }; near?: { x: number; y: number; r: number; scale: number } }[] = [];
+  const drawn: { name: string; lines: string; inner: string; slots: string[]; marks: string[]; first: string | undefined; acted: string[]; knobs: { spot: string; knob: string; copy: number; label: string; step: number }[]; count?: { spot: string; label: string }; nested?: { lines: string; here: string }; near?: { x: number; y: number; r: number; scale: number } }[] = [];
   for (const name of names) {
     const root = liveRoot(live!, name);
     const frame = root === undefined ? undefined : placeOf(live!, name, root, places);
     if (root === undefined || frame === undefined) continue;
     const { x: ox, y: oy } = frame;
-    const turn = (frame.angle * Math.PI) / 180;
-    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
     const at = (p: GuidePoint) => {
       const to = frame.at(p);
       return `${to.x.toFixed(1)} ${to.y.toFixed(1)}`;
@@ -1563,17 +1567,11 @@ function drawGuides(): void {
       // What a path's copies hold: every one, wherever its holders put them.
       acted = copiesAt(root, chosenInner).map(at);
     }
-    // The chosen group's handles: its middle moves it, the round one turns it, the square scales it.
-    let handles: (typeof drawn)[number]["handles"];
-    if ((focus.at === "group" || focus.at === "applying") && focus.group === name && chosenInner.length === 0 && places[pathName(name)] !== undefined) {
-      let reach = 0;
-      for (const p of [...lines.flat(), ...centres, ...slots]) reach = Math.max(reach, Math.hypot(p.x, p.y));
-      const r = Math.max(reach * frame.scale, 36) + 22;
-      handles = { ox, oy, turn: [ox + r * sin, oy - r * cos], scale: [ox + r * 0.72 * (cos - sin), oy + r * 0.72 * (sin + cos)] };
-    }
     // An opened step's knobs that move copies, on the copies they move; an opened count, a pill to drag sideways.
+    // With the group itself chosen, its layout's: what its path is reshaped by.
     const top = focus.at === "step" && focus.group === name && chosenInner.length === 0;
-    const knobs = top && typeof focus.step === "number" ? knobHandles(root, focus.step).map((h) => ({ spot: at(h.at), knob: h.knob, copy: h.copy, label: h.label })) : [];
+    const opened = top ? focus.step : focus.at === "group" && focus.group === name && chosenInner.length === 0 ? layoutStep(root) : undefined;
+    const knobs = typeof opened === "number" ? knobHandles(root, opened).filter((h) => top || !h.wraps).map((h) => ({ spot: at(h.at), knob: h.knob, copy: h.copy, label: top ? h.label : "", step: opened })) : [];
     let count: (typeof drawn)[number]["count"];
     if (top && focus.step === "count" && isArrangement(root) && typeof root.count === "number") {
       let reach = 0;
@@ -1581,22 +1579,15 @@ function drawGuides(): void {
       const r = Math.max(reach * frame.scale, 36) + 26;
       count = { spot: `${(ox + r * 0.7).toFixed(1)} ${(oy - r * 0.7).toFixed(1)}`, label: `×${root.count}` };
     }
-    // A nested path chosen: every copy of it drawn bright, the one touched brightest, with a handle that turns it (a tap links it).
+    // A nested path chosen: every copy of it drawn bright, the one touched brightest.
     let nested: (typeof drawn)[number]["nested"];
     if (chosenInner.length > 0 && focus.at !== "held" && "group" in focus && focus.group === name) {
       const own = paths.filter((p) => p.inner.join("\u0000") === chosenInner.join("\u0000"));
-      const here = own.find((p) => inCopy(aloneNow?.chain ?? touchedChain, p.chain)) ?? own[0];
+      const here = nestedHere(paths, chosenInner);
       if (here !== undefined) {
-        const middle = frame.at(here.frame);
-        let reach = 0;
-        for (const p of here.lines.flat()) reach = Math.max(reach, Math.hypot(p.x - here.frame.x, p.y - here.frame.y));
-        const r = Math.max(reach * frame.scale, 14) + 24;
-        const way = turn + (here.frame.angle * Math.PI) / 180;
         nested = {
           lines: own.map((p) => p.lines.map((line) => `M${line.map(at).join("L")}`).join("")).join(""),
           here: here.lines.map((line) => `M${line.map(at).join("L")}`).join(""),
-          x: middle.x, y: middle.y, turn: [middle.x + r * Math.sin(way), middle.y - r * Math.cos(way)],
-          component: controlName.path(name, chosenInner),
         };
       }
     }
@@ -1608,11 +1599,11 @@ function drawGuides(): void {
       near = { ...toScreen(playedAt), r: (nearPreview ?? Number(who.knobs?.reach ?? entryOf(who.use, LIBRARY).knobs!.reach!.default)) * frame.scale, scale: frame.scale };
     }
     const path = (list: readonly GuidePoint[][]) => list.map((line) => `M${line.map(at).join("L")}`).join("");
-    drawn.push({ name, lines: path(lines), inner: path(paths.flatMap((p) => p.lines)), slots: slots.map(at), marks: marks.slice(1), first: marks[0], acted, ...(handles === undefined ? {} : { handles }), knobs, ...(count === undefined ? {} : { count }), ...(nested === undefined ? {} : { nested }), ...(near === undefined ? {} : { near }) });
+    drawn.push({ name, lines: path(lines), inner: path(paths.flatMap((p) => p.lines)), slots: slots.map(at), marks: marks.slice(1), first: marks[0], acted, knobs, ...(count === undefined ? {} : { count }), ...(nested === undefined ? {} : { nested }), ...(near === undefined ? {} : { near }) });
   }
   // A part chosen: ringed where it is.
   let partRing: { at: string; r: number } | undefined;
-  if (focus.at === "part") {
+  if (focus.at === "part" && boxed === undefined) {
     const place = places[focus.component];
     if (place !== undefined && (!lone || (aloneView!.members!.size < 2 && unseenNow(focus.component, place)))) {
       const { x, y } = toScreen(place);
@@ -1620,7 +1611,7 @@ function drawGuides(): void {
     }
   }
   const bright = focus.at === "step";
-  const key = `${guideDragging ?? ""}|${focus.at}|${bright}|${partRing?.at ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.inner}|${d.slots.join()}|${d.first}|${d.marks.join()}|${d.acted.join()}|${d.handles?.turn ?? ""}${d.handles?.scale ?? ""}|${d.knobs.map((k) => k.spot + k.label).join()}|${d.count?.spot ?? ""}${d.count?.label ?? ""}|${d.nested?.lines ?? ""}${d.nested?.turn ?? ""}|${d.near === undefined ? "" : `${d.near.x} ${d.near.y} ${d.near.r}`}`).join(";");
+  const key = `${guideDragging ?? ""}|${focus.at}|${bright}|${partRing?.at ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.inner}|${d.slots.join()}|${d.first}|${d.marks.join()}|${d.acted.join()}|${d.knobs.map((k) => k.spot + k.label).join()}|${d.count?.spot ?? ""}${d.count?.label ?? ""}|${d.nested?.lines ?? ""}|${d.near === undefined ? "" : `${d.near.x} ${d.near.y} ${d.near.r}`}`).join(";") + (boxed === undefined ? "" : boxKey(boxed));
   if (key === guidesShown) return;
   guidesShown = key;
   const svg = (tag: string, attributes: Record<string, string>) => {
@@ -1635,18 +1626,17 @@ function drawGuides(): void {
   };
   /** A handle never out of sight: held within the scene, clear of its edges and of the tray along its foot. */
   const view = sceneView.getBoundingClientRect();
-  const inSight = (x: number, y: number): [number, number] => [Math.min(Math.max(x, 18), view.width - 18), Math.min(Math.max(y, 18), view.height - 66)];
-  /** ↻ on a path: dragged, it turns it; tapped, it asks what to link. In the colour of what turns it, if something does. */
-  const turnHandle = ([x, y]: readonly [number, number], name: string, component: string): Element[] => {
-    const tag = rowLinks.tags(`${component}.angle`)[0];
-    [x, y] = inSight(x, y);
-    const at = { transform: `translate(${x.toFixed(1)} ${y.toFixed(1)})` };
-    const knob = svg("circle", { ...at, class: "handle turn", r: "14", "data-arrangement": name, "data-handle": "turn", "data-component": component });
-    if (tag !== undefined) knob.setAttribute("style", `stroke:${tag.colour}`);
-    return [knob, svg("path", { ...at, class: "handle-turn", d: "M5.500 -2.500A6 6 0 1 0 6 1.500M6.500 -6.500V-2.500H2.500" })];
+  const over = scopeSwitch.hidden ? undefined : scopeSwitch.getBoundingClientRect();
+  const inSight = (x: number, y: number): [number, number] => {
+    [x, y] = [Math.min(Math.max(x, 18), view.width - 18), Math.min(Math.max(y, 18), view.height - 66)];
+    // Nor under the switch in the corner.
+    if (over !== undefined && x > over.left - view.left - 16 && y < over.bottom - view.top + 16) y = over.bottom - view.top + 16;
+    return [x, y];
   };
   const children: Element[] = [];
-  for (const { name, lines, inner, slots, marks, first, acted, handles, knobs, count, nested, near } of drawn) {
+  /** The layout's own handles, over the box: one near its side is still in reach. */
+  const reshape: Element[] = [];
+  for (const { name, lines, inner, slots, marks, first, acted, knobs, count, nested, near } of drawn) {
     const all = [...(first === undefined ? marks : [first, ...marks]), ...slots];
     // What a touch finds: the line, and each copy's centre (a layout drawn with no line, seeds, is touched there).
     const hit = svg("path", { class: "guide-hit", d: lines + inner + all.map((spot) => `M${spot}l0 0`).join(""), "data-arrangement": name });
@@ -1664,17 +1654,6 @@ function drawGuides(): void {
       group.append(svg("circle", { class: "acted", cx: x, cy: y, r: "9" }));
     }
     group.append(...marks.map((spot) => dot(spot, "copy")), ...(first === undefined ? [] : [dot(first, "first")]));
-    if (handles !== undefined) {
-      const { ox, oy, turn } = handles;
-      const scale = inSight(...handles.scale);
-      group.append(
-        svg("line", { class: "handle-arm", x1: String(ox), y1: String(oy), x2: String(turn[0]), y2: String(turn[1]) }),
-        svg("circle", { class: "handle move", cx: String(ox), cy: String(oy), r: "10", "data-arrangement": name, "data-handle": "move" }),
-        svg("path", { class: "handle-cross", d: `M${ox - 4} ${oy}h8M${ox} ${oy - 4}v8` }),
-        ...turnHandle(turn, name, pathName(name)),
-        svg("rect", { class: "handle scale", x: String(scale[0] - 7), y: String(scale[1] - 7), width: "14", height: "14", rx: "2", "data-arrangement": name, "data-handle": "scale" }),
-      );
-    }
     if (near !== undefined) {
       const [cx, cy] = [near.x.toFixed(1), near.y.toFixed(1)];
       // Its handle on whichever side has room.
@@ -1685,16 +1664,14 @@ function drawGuides(): void {
         svg("path", { class: "handle-cross", d: `M${hx - 5} ${hy}h10M${hx - 2} ${hy - 3}l-3 3l3 3M${hx + 2} ${hy - 3}l3 3l-3 3` }),
       );
     }
-    if (nested !== undefined) {
-      const { x, y, turn, component } = nested;
-      group.append(svg("line", { class: "handle-arm", x1: String(x), y1: String(y), x2: String(turn[0]), y2: String(turn[1]) }), ...turnHandle(turn, name, component));
-    }
     for (const k of knobs) {
       const [x, y] = xy(k.spot);
-      group.append(
-        svg("circle", { class: "handle knob", cx: x, cy: y, r: "11", "data-arrangement": name, "data-handle": "knob", "data-knob": k.knob, "data-copy": String(k.copy) }),
-        Object.assign(svg("text", { class: "handle-label", x, y: String(+y + 26), "text-anchor": "middle" }), { textContent: k.label }),
-      );
+      const at = { cx: x, cy: y, "data-arrangement": name, "data-handle": "knob", "data-knob": k.knob, "data-step": String(k.step), "data-copy": String(k.copy) };
+      const it = svg("g", { class: "guide" });
+      it.append(svg("circle", { ...at, class: "handle knob", r: k.label === "" ? "8" : "11" }));
+      if (k.label === "") it.append(svg("circle", { ...at, class: "box-hit", r: "15" }));
+      else it.append(Object.assign(svg("text", { class: "handle-label", x, y: String(+y + 26), "text-anchor": "middle" }), { textContent: k.label }));
+      reshape.push(it);
     }
     if (count !== undefined) {
       const [x, y] = xy(count.spot);
@@ -1709,7 +1686,457 @@ function drawGuides(): void {
     const [x, y] = xy(partRing.at);
     children.push(svg("circle", { class: "part-ring", cx: x, cy: y, r: String(partRing.r) }));
   }
-  guideMark.replaceChildren(...children);
+  if (boxed !== undefined) children.push(drawBox(boxed, svg, inSight));
+  guideMark.replaceChildren(...children, ...reshape);
+}
+/** The step that lays a group's copies out: its first layout that is on. */
+function layoutStep(root: ArrangementRoot): number | undefined {
+  if (!isArrangement(root)) return undefined;
+  const at = (root.steps ?? []).findIndex((step) => isEntryUse(step) && step.off !== true && entryOf(step.use, LIBRARY).group === "place");
+  return at < 0 ? undefined : at;
+}
+/** Of a nested path's copies, the one touched last, or shown by itself. */
+function nestedHere(paths: Guide["paths"], inner: readonly string[]): Guide["paths"][number] | undefined {
+  const own = paths.filter((p) => p.inner.join("\u0000") === inner.join("\u0000"));
+  return own.find((p) => inCopy(aloneNow?.chain ?? touchedChain, p.chain)) ?? own[0];
+}
+
+/**
+ * The box round what is chosen (ui/shape-box.ts): a shape's, from its kind's
+ * own handles, or a path's, round its copies. Dragged by its middle, corners,
+ * sides, ↻ and its colour's dot, in place of a form.
+ */
+interface Boxed {
+  /** Where its frame is on the screen, and its box and handles in it. */
+  readonly frame: { readonly x: number; readonly y: number; readonly angle: number; readonly scale: number };
+  readonly sides: Sides;
+  readonly handles: readonly HandleAt[];
+  /** What its properties are written to, and its own turn and scale in what holds it. */
+  readonly control: string;
+  readonly own: { readonly angle: number; readonly scale: number };
+  readonly shape?: { readonly shaping: Shaping; readonly kind: ComponentKind; readonly drawn: Readonly<Record<string, number>>; readonly colour?: string; /** Its middle is a handle: not where a touch puts copies in a group and out. */ readonly body: boolean };
+  readonly path?: { readonly group: string };
+}
+/** The box's names of what a path's corners and sides do. */
+const PATH_HANDLES = { corner: "scale", across: "wide", down: "tall" } as const;
+
+function boxNow(live: LiveEntity, focus: Focus): Boxed | undefined {
+  const { definition } = live;
+  const components = definition.components ?? {};
+  const { values } = live.state;
+  const ownOf_ = (control: string) => ({ angle: values[`${control}.angle`] ?? 0, scale: values[`${control}.scale`] || 1 });
+  let shaping: Shaping | undefined;
+  const places = layout(definition, exposedValues(live.entity, live.state), LIBRARY);
+  if (focus.at === "part") {
+    // A copy's properties are its group's to change.
+    if (components[focus.component]?.made === undefined) shaping = { shown: focus.component, control: focus.component, copies: [focus.component] };
+  } else if (focus.at === "group" || focus.at === "applying") {
+    const { group } = focus;
+    const inner = focus.inner ?? [];
+    if (places[pathName(group)] === undefined) {
+      // One shape, not copies along a path.
+      if (inner.length === 0 && components[group]?.made === group) shaping = { shown: group, control: group, copies: [group] };
+    } else {
+      const root = liveRoot(live, group);
+      const placed = root === undefined ? undefined : placeOf(live, group, root, places);
+      if (root === undefined || placed === undefined) return undefined;
+      let frame: Boxed["frame"] = placed;
+      let points: readonly GuidePoint[];
+      const guide = guidesFor(root);
+      if (inner.length === 0) points = [...guide.lines.flat(), ...guide.centres, ...guide.slots];
+      else {
+        const here = nestedHere(guide.paths, inner);
+        if (here === undefined) return undefined;
+        const at = here.frame;
+        frame = { ...placed.at(at), angle: placed.angle + at.angle, scale: placed.scale * at.scale };
+        const all = [...here.lines.flat(), ...copiesOf(root, inner).filter((copy) => inCopy(copy.chain, here.chain)).map((copy) => copy.at)];
+        points = all.map((p) => turned({ x: p.x - at.x, y: p.y - at.y }, -at.angle, 1 / (at.scale || 1)));
+      }
+      if (points.length === 0) return undefined;
+      const xs = points.map((p) => p.x);
+      const ys = points.map((p) => p.y);
+      const sides = { left: Math.min(...xs, 0), right: Math.max(...xs, 0), top: Math.min(...ys, 0), bottom: Math.max(...ys, 0) };
+      const control = controlName.path(group, inner);
+      const { left, right, top, bottom } = sides;
+      // A side is there where there is something to widen: a line across has no height.
+      const side = (name: string, x: number, y: number) => (Math.abs(x) + Math.abs(y) < 1 ? [] : [{ name, x, y }]);
+      const { corner, across, down } = PATH_HANDLES;
+      const handles = [
+        ...side(across, left, 0), ...side(across, right, 0), ...side(down, 0, top), ...side(down, 0, bottom),
+        ...side(corner, left, top), ...side(corner, right, top), ...side(corner, right, bottom), ...side(corner, left, bottom),
+      ];
+      return { frame, sides, handles, control, own: ownOf_(control), path: { group } };
+    }
+  } else if (focus.at === "held") {
+    const { group, key } = focus;
+    const inner = focus.inner ?? [];
+    const root = definition.arrangements?.[group];
+    const level = root === undefined ? undefined : inner.length === 0 ? root : pathAtRoot(root, inner);
+    if (root === undefined || level === undefined || !isArrangement(level)) return undefined;
+    const over = focus.over === undefined ? undefined : (level.each[key] as { over?: readonly Override[] } | undefined)?.over?.[focus.over];
+    const control = over === undefined ? controlName.each(group, inner, key) : controlName.over(group, inner, key, over);
+    if (components[control] === undefined || (focus.over !== undefined && over === undefined)) return undefined;
+    const copies = heldCopies(definition, root, group, inner, key, focus.over);
+    const chain = aloneNow?.chain ?? touchedChain;
+    const room = sceneView.getBoundingClientRect();
+    const to = onScreen();
+    // One in view, where the last touched is not: every copy is shaped alike.
+    const inView = ({ name }: { readonly name: string }) => {
+      const place = places[name];
+      const at = place === undefined ? undefined : to(place);
+      return at !== undefined && at.x > 30 && at.y > 30 && at.x < room.width - 30 && at.y < room.height - 80;
+    };
+    const touched = copies.filter((copy) => inCopy(copy.chain, chain));
+    const shown = (touched.find(inView) ?? (aloneView === undefined ? copies.find(inView) : undefined) ?? touched[0] ?? copies[0])?.name;
+    // A group that holds another shape has not the properties of the one its control stands for.
+    if (shown !== undefined && components[shown]!.kind === components[control]!.of) shaping = { shown, control, copies: copies.map((copy) => copy.name) };
+  }
+  if (shaping === undefined) return undefined;
+  const { shown, control } = shaping;
+  const use = components[shown]!;
+  const kind = componentKind(use, LIBRARY);
+  const place = places[shown];
+  if (place === undefined) return undefined;
+  const drawn = drawnValues(shown, use, kind, place, values, LIBRARY);
+  const sides = sidesOf(kind, drawn);
+  if (sides === undefined) return undefined;
+  const to = onScreen();
+  return {
+    frame: { ...to(place), angle: place.angle, scale: place.scale * to.scale },
+    sides, handles: handlesOf(kind, drawn), control, own: ownOf_(control),
+    shape: { shaping, kind, drawn, ...(kind.colours?.[0] === undefined ? {} : { colour: kind.colours[0] }), body: !(focus.at === "held" && focus.over !== undefined) },
+  };
+}
+/** Every shape that is `key` on a path's copies, by which copies it is in; with `over`, those that group of them picks. */
+const heldCache = new WeakMap<EntityDefinition, Map<string, readonly { readonly name: string; readonly chain: readonly number[] }[]>>();
+function heldCopies(definition: EntityDefinition, root: ArrangementRoot, group: string, inner: readonly string[], key: string, over: number | undefined): readonly { readonly name: string; readonly chain: readonly number[] }[] {
+  let byKey = heldCache.get(definition);
+  if (byKey === undefined) heldCache.set(definition, (byKey = new Map()));
+  const id = JSON.stringify([group, inner, key, over]);
+  let found = byKey.get(id);
+  if (found === undefined) {
+    const level = inner.length === 0 ? root : pathAtRoot(root, inner);
+    const picks = over === undefined || level === undefined || !isArrangement(level) ? undefined : (level.each[key] as { over?: readonly Override[] }).over?.[over];
+    const picked = picks === undefined ? undefined : new Set((slotsOf(root, LIBRARY, inner).copies ?? []).filter((copy) => groupsPicking([{ ...picks, off: false }], copy.scope, LIBRARY)[0] === true).map((copy) => copy.chain.join(".")));
+    found = Object.entries(definition.components ?? {}).flatMap(([name, use]) => {
+      if (use.made !== group || isUnseen(use.kind)) return [];
+      const at = located(root, group, name);
+      return at?.key === key && at.inner.join("\u0000") === inner.join("\u0000") && picked?.has(at.chain.join(".")) !== false ? [{ name, chain: at.chain }] : [];
+    });
+    byKey.set(id, found);
+  }
+  return found;
+}
+/** A nested path's copies and which each is in, in the group's frame, kept for the root they were worked out from. */
+const chainsCache = new WeakMap<ArrangementRoot, Map<string, readonly { readonly at: GuidePoint; readonly chain: readonly number[] }[]>>();
+function copiesOf(root: ArrangementRoot, inner: readonly string[]): readonly { readonly at: GuidePoint; readonly chain: readonly number[] }[] {
+  let byPath = chainsCache.get(root);
+  if (byPath === undefined) chainsCache.set(root, (byPath = new Map()));
+  const key = inner.join("\u0000");
+  let found = byPath.get(key);
+  if (found === undefined) {
+    const { slots, copies } = slotsOf(root, LIBRARY, inner);
+    byPath.set(key, (found = slots.map((at, k) => ({ at, chain: copies?.[k]?.chain ?? [] }))));
+  }
+  return found;
+}
+/** How far out of the box its handles sit, in px: a path's clear of the shapes on it. */
+const BOX_OUT = { shape: 10, path: 20 };
+/** The least a box is drawn, half across, in px, so its handles never sit on each other. */
+const BOX_LEAST = 30;
+/** Where a point of a box's frame is drawn: pushed out with the side it is on, so a small shape's handles are still apart. */
+function boxPoint(boxed: Boxed, p: Point, out = 0): Point {
+  const { sides, frame } = boxed;
+  const push = (v: number, low: number, high: number) => {
+    const half = ((high - low) / 2) * frame.scale;
+    const by = Math.max(boxed.path === undefined ? BOX_OUT.shape : BOX_OUT.path, BOX_LEAST - half);
+    const middle = (low + high) / 2;
+    if (high - low < 0.01 || Math.abs(v - middle) > (high - low) * 0.499) return v * frame.scale + (v > middle ? by : v < middle ? -by : 0);
+    return v * frame.scale;
+  };
+  const [x, y] = [push(p.x, sides.left, sides.right), push(p.y, sides.top, sides.bottom)];
+  const at = turned({ x, y: y + out }, frame.angle);
+  return { x: frame.x + at.x, y: frame.y + at.y };
+}
+/** What of a box is drawn, as text: the same, and it is not drawn again. */
+function boxKey(boxed: Boxed): string {
+  const { frame, sides, handles, control, shape } = boxed;
+  const n = (v: number) => v.toFixed(1);
+  const tint = shape?.colour === undefined ? "" : ["l", "c", "h"].map((k) => (shape.drawn[`${shape.colour}.${k}`] ?? 0).toFixed(2)).join();
+  return `|box ${control} ${n(frame.x)} ${n(frame.y)} ${n(frame.angle)} ${frame.scale.toFixed(3)} ${Object.values(sides).map(n).join()} ${handles.map((h) => `${n(h.x)},${n(h.y)}`).join()} ${tint}`;
+}
+/** The colour of what is boxed, as it is drawn. */
+function boxColour(shape: NonNullable<Boxed["shape"]>): Oklch {
+  const at = (k: string) => shape.drawn[`${shape.colour}.${k}`] ?? 0;
+  return { l: at("l"), c: at("c"), h: ((at("h") % 360) + 360) % 360 };
+}
+function drawBox(boxed: Boxed, svg: (tag: string, attributes: Record<string, string>) => Element, inSight: (x: number, y: number) => [number, number]): Element {
+  const { sides, frame, handles, shape } = boxed;
+  const { left, right, top, bottom } = sides;
+  const group = svg("g", { class: "shape-box" });
+  const corners = [[left, top], [right, top], [right, bottom], [left, bottom]] as const;
+  // Flat (a line): no box to outline, but its ends.
+  const flat = (right - left) * frame.scale < 0.5 || (bottom - top) * frame.scale < 0.5;
+  const d = `M${corners.map(([x, y]) => {
+    const p = boxPoint(boxed, { x: flat && right - left < 0.01 ? (x === left ? left : right) : x, y });
+    return `${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
+  }).join("L")}Z`;
+  if (shape?.body === true) group.append(svg("path", { class: "box-body", d, "data-box": "move" }));
+  if (shape?.kind.handles?.some((h) => h.move !== undefined) !== true) group.append(svg("path", { class: "box-line", d }));
+  const [mx, my] = [(left + right) / 2, (top + bottom) / 2];
+  const put = (spot: Point) => {
+    const [x, y] = inSight(spot.x, spot.y);
+    return `translate(${x.toFixed(1)} ${y.toFixed(1)})`;
+  };
+  const arm = (from: Point, to: Point) => svg("line", { class: "handle-arm", x1: String(from.x), y1: String(from.y), x2: String(to.x), y2: String(to.y) });
+  // ↻ past the top, the colour past the bottom: dragged, it turns; tapped, it asks what to link.
+  const up = boxPoint(boxed, { x: mx, y: top });
+  const turn = boxPoint(boxed, { x: mx, y: top }, -34);
+  const tag = rowLinks.tags(`${boxed.control}.angle`)[0];
+  const at = { transform: put(turn) };
+  const knob = svg("circle", { ...at, class: "handle turn", r: "14", "data-box": "turn" });
+  if (tag !== undefined) knob.setAttribute("style", `stroke:${tag.colour}`);
+  group.append(arm(up, turn), knob, svg("path", { ...at, class: "handle-turn", d: "M5.500 -2.500A6 6 0 1 0 6 1.500M6.500 -6.500V-2.500H2.500" }));
+  if (shape?.colour !== undefined) {
+    const down = boxPoint(boxed, { x: mx, y: bottom });
+    const swatch = boxPoint(boxed, { x: mx, y: bottom }, 34);
+    group.append(arm(down, swatch), svg("circle", { transform: put(swatch), class: "handle swatch", r: "13", "data-box": "colour", style: `fill:${oklchToHex(boxColour(shape))}` }));
+  }
+  const linked = (what: string): Record<string, string> => {
+    const tint = handleProperties(boxed, what).flatMap((property) => rowLinks.tags(property))[0]?.colour;
+    return tint === undefined ? {} : { style: `stroke:${tint}` };
+  };
+  {
+    // A path's middle is where it turns about; a shape's, the middle of what is seen of it.
+    const { x, y } = boxed.path !== undefined ? frame : boxPoint(boxed, { x: mx, y: my });
+    group.append(svg("circle", { class: "handle move", cx: String(x), cy: String(y), r: "11", "data-box": "place", ...linked("place") }), svg("path", { class: "handle-cross", d: `M${x - 4} ${y}h8M${x} ${y - 4}v8` }));
+  }
+  // One out of sight is left out, not brought in where it means nothing; unless all are (a shape larger than the view).
+  const within = (h: HandleAt) => {
+    const spot = boxPoint(boxed, h);
+    const [x, y] = inSight(spot.x, spot.y);
+    return Math.hypot(x - spot.x, y - spot.y) < 12;
+  };
+  const none = !handles.some(within);
+  handles.forEach((h, k) => {
+    if (!none && !within(h)) return;
+    const [side, level] = [Math.abs(h.x - mx) > (right - left) * 0.499 && right > left, Math.abs(h.y - my) > (bottom - top) * 0.499 && bottom > top];
+    const spot = { transform: `${put(boxPoint(boxed, h))} rotate(${frame.angle.toFixed(1)})` };
+    // A corner square, a side a bar along it.
+    const [w, high] = side && level ? [12, 12] : side ? [8, 20] : level ? [20, 8] : [14, 14];
+    group.append(
+      svg("circle", { ...spot, class: "box-hit", r: "20", "data-box": String(k) }),
+      svg("rect", { ...spot, ...linked(String(k)), class: "box-handle", x: String(-w / 2), y: String(-high / 2), width: String(w), height: String(high), rx: side !== level ? "4" : "3" }),
+    );
+  });
+  return group;
+}
+
+/** The properties a handle changes, by their full names: what a tap on it links. */
+function handleProperties(boxed: Boxed, what: string): string[] {
+  const { control, shape, handles } = boxed;
+  const on = (...keys: string[]) => keys.map((key) => `${control}.${key}`);
+  if (what === "place") return on("x", "y");
+  if (what === "turn") return on("angle");
+  if (what === "colour") return shape?.colour === undefined ? [] : on(`${shape.colour}.h`, `${shape.colour}.l`, `${shape.colour}.c`);
+  const name = handles[Number(what)]?.name;
+  if (name === undefined) return [];
+  if (shape === undefined) return on(name);
+  // The first it sets is what it is for: a side at the top changes the size, and the width gives way.
+  const declared = shape.kind.handles?.find((h) => h.name === name);
+  return on(...Object.keys(declared?.set ?? {}).slice(0, 1));
+}
+/** A handle tapped: what it does linked, by the driver in hand, or by the one the bar then asks for. */
+function linkHandle(properties: readonly string[]): void {
+  const usable = properties.filter((property) => rowLinks.armed(property) !== undefined);
+  if (tray?.current === undefined || usable.length > 1) return focusBar?.ask(properties);
+  if (usable.length === 0) return say(`${tray.current.label} cannot move that`);
+  const refused = rowLinks.link(usable[0]!);
+  if (refused !== undefined) say(refused);
+}
+
+/** A box's handle taken: dragged, it shapes what is chosen, seen at once and kept on letting go; tapped, what a tap there does. */
+function dragBox(event: PointerEvent, what: string): void {
+  const entity = selected;
+  const live = world.entities[entity]!;
+  const { definition } = live;
+  const boxed = boxNow(live, focusBar?.focus ?? { at: "none" });
+  if (boxed === undefined) return;
+  const { frame, own, shape, path, control } = boxed;
+  const box = guideMark.getBoundingClientRect();
+  if (what === "colour") {
+    // On letting go, so the pad never opens under a finger still down.
+    window.addEventListener("pointerup", () => openColour(entity, box), { once: true });
+    return;
+  }
+  const middle = { x: box.left + frame.x, y: box.top + frame.y };
+  const values = { ...live.state.values };
+  const start = { x: event.clientX, y: event.clientY };
+  const handle = boxed.handles[Number(what)];
+  const declared = handle === undefined ? undefined : shape?.kind.handles?.find((h) => h.name === handle.name);
+  /** A move on the screen, in the frame its place is in: what holds it, unturned and unscaled. */
+  const held = (dx: number, dy: number): Point => turned({ x: dx, y: dy }, own.angle - frame.angle, own.scale / (frame.scale || 1));
+  const around = (p: Point) => (Math.atan2(p.y - middle.y, p.x - middle.x) * 180) / Math.PI;
+  /** Two fingers on it: how it is held as the second came down. */
+  let pinch: { readonly other: number; at: Point; readonly span: number; readonly angle: number; readonly centre: Point } | undefined;
+  let finger: Point = start;
+  let change: Change = NO_CHANGE;
+  /** A path's settings as asked for: absolute. */
+  let settings: Record<string, number> = {};
+  const rests = componentProperties(definition.components![control]!, LIBRARY);
+  const small = path === undefined || madeCount(definition, path.group) <= KNOB_LIVE_UP_TO;
+
+  const asked = (): void => {
+    const [dx, dy] = [finger.x - start.x, finger.y - start.y];
+    if (shape !== undefined) {
+      if (pinch !== undefined) {
+        const span = Math.max(Math.hypot(pinch.at.x - finger.x, pinch.at.y - finger.y), 1) / pinch.span;
+        const turn = (Math.atan2(pinch.at.y - finger.y, pinch.at.x - finger.x) * 180) / Math.PI - pinch.angle;
+        const centre = { x: (pinch.at.x + finger.x) / 2, y: (pinch.at.y + finger.y) / 2 };
+        const moved = held(centre.x - pinch.centre.x, centre.y - pinch.centre.y);
+        // As a corner does, if it has one: its size, so its line stays as thin.
+        const corner = shape.kind.handles?.find((h) => h.name === "bottom right");
+        const at = corner === undefined ? undefined : boxed.handles.find((h) => h.name === corner.name);
+        const sized = corner === undefined || at === undefined ? { scale: own.scale * (span - 1) } : draggedTo(corner, shape.drawn, { x: at.x * span, y: at.y * span }, own).by;
+        change = { by: sized, dx: moved.x, dy: moved.y, turn: snapped(frame.angle + turn) - frame.angle };
+      } else if (what === "move" || what === "place") {
+        const moved = held(dx, dy);
+        change = { ...NO_CHANGE, dx: moved.x, dy: moved.y };
+      } else if (what === "turn") change = { ...NO_CHANGE, turn: snapped(frame.angle + around(finger) - around(start)) - frame.angle };
+      else if (declared !== undefined && handle !== undefined) {
+        const by = turned({ x: dx, y: dy }, -frame.angle, 1 / (frame.scale || 1));
+        change = draggedTo(declared, shape.drawn, { x: handle.x + by.x, y: handle.y + by.y }, own);
+      }
+      return;
+    }
+    const round = (v: number, by: number) => Math.round(v * by) / by;
+    if (what === "place") {
+      const moved = held(dx, dy);
+      settings = { x: round(rests.x!.rest + moved.x, 1), y: round(rests.y!.rest + moved.y, 1) };
+    } else if (what === "turn") {
+      const angle = rests.angle!.rest + snapped(frame.angle + around(finger) - around(start)) - frame.angle;
+      settings = { angle: Math.round((((angle + 180) % 360) + 360) % 360 - 180) };
+    } else if (handle !== undefined) {
+      const by = turned({ x: dx, y: dy }, -frame.angle, 1 / (frame.scale || 1));
+      const name = handle.name;
+      const [w, h] = [handle.x, handle.y];
+      const far = name === PATH_HANDLES.across ? (w + by.x) / w : name === PATH_HANDLES.down ? (h + by.y) / h : ((w + by.x) * w + (h + by.y) * h) / (w * w + h * h);
+      const { min, max } = rests[name]!.range ?? { min: 0.05, max: 20 };
+      settings = { [name]: round(Math.min(max, Math.max(min, 0.05, rests[name]!.rest * far)), 100) };
+    }
+  };
+  const withSettings = (from: EntityDefinition): EntityDefinition => {
+    for (const [key, rest] of Object.entries(settings)) from = withProperty(from, `${control}.${key}`, { ...(rests[key]!.range === undefined ? {} : { range: rests[key]!.range! }), rest }, LIBRARY);
+    return from;
+  };
+  const make = (next: EntityDefinition) => {
+    try {
+      rebuildSized(entity, { definition: next });
+    } catch (error) {
+      console.warn(error);
+    }
+  };
+  let waiting = false;
+  const show = () => {
+    if (shape !== undefined) dragPreview = { entity, values: previewedAs(definition, shape.shaping, change, values, LIBRARY) };
+    else if (control === pathName(path!.group) && Object.keys(settings).every((key) => ["x", "y", "angle", "scale"].includes(key))) {
+      // The group's own place carries every copy, nested in it: nothing is made again.
+      dragPreview = { entity, values: Object.fromEntries(Object.entries(settings).map(([key, value]) => [`${control}.${key}`, (values[`${control}.${key}`] ?? rests[key]!.rest) - rests[key]!.rest + value])) };
+    } else if (small) {
+      if (!waiting) {
+        waiting = true;
+        requestAnimationFrame(() => {
+          waiting = false;
+          if (guideDragging !== undefined) make(withSettings(world.entities[entity]!.definition));
+        });
+      }
+    } else knobPreview = { name: path!.group, root: withSettings(definition).arrangements![path!.group]! };
+    applyDragPreview();
+    guidesShown = "";
+    needsDraw = true;
+  };
+  let moved = false;
+  const move = (e: PointerEvent) => {
+    if (e.pointerId === pinch?.other) pinch.at = { x: e.clientX, y: e.clientY };
+    else if (e.pointerId === event.pointerId) finger = { x: e.clientX, y: e.clientY };
+    else return;
+    if (!moved && Math.hypot(finger.x - start.x, finger.y - start.y) < 6 && pinch === undefined) return;
+    moved = true;
+    guideDragging = path?.group ?? control;
+    asked();
+    show();
+  };
+  const second = (e: PointerEvent) => {
+    if (e.pointerId === event.pointerId || pinch !== undefined || shape === undefined || (what !== "move" && what !== "place")) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const at = { x: e.clientX, y: e.clientY };
+    // What it has moved so far stays: the middle of the two is taken that much back.
+    const centre = { x: (at.x + finger.x) / 2 - (finger.x - start.x), y: (at.y + finger.y) / 2 - (finger.y - start.y) };
+    pinch = { other: e.pointerId, at, span: Math.max(Math.hypot(at.x - finger.x, at.y - finger.y), 1), angle: (Math.atan2(at.y - finger.y, at.x - finger.x) * 180) / Math.PI, centre };
+  };
+  const up = (e: PointerEvent) => {
+    if (e.pointerId !== event.pointerId && e.pointerId !== pinch?.other) return;
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
+    window.removeEventListener("pointerdown", second, { capture: true });
+    dragPreview = undefined;
+    knobPreview = undefined;
+    guidesShown = "";
+    needsDraw = true;
+    if (moved) {
+      const now = world.entities[entity]!.definition;
+      make(shape === undefined ? withSettings(now) : written(now, shape.shaping, change, LIBRARY));
+      guideDragging = undefined;
+      return;
+    }
+    if (entity !== selected) return;
+    // A tap, not a drag: on a handle, what it does linked; within the box, as on the scene there.
+    if (what === "move") chooseAt(e.clientX, e.clientY);
+    else linkHandle(handleProperties(boxed, what));
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
+  window.addEventListener("pointerdown", second, { capture: true });
+}
+
+/** The colour of the shape chosen, changed on the scene: seen on every copy as the finger goes, one edit when it lets go, whatever the group's size. */
+function openColour(entity: string, view: DOMRect): void {
+  if (entity !== selected) return;
+  const boxed = boxNow(world.entities[entity]!, focusBar?.focus ?? { at: "none" });
+  if (boxed?.shape?.colour === undefined) return;
+  const { bottom } = boxed.sides;
+  const at = boxPoint(boxed, { x: (boxed.sides.left + boxed.sides.right) / 2, y: bottom }, 34);
+  const focus = JSON.stringify(focusBar!.focus);
+  /** As it was when the finger came down: what the changes are from. */
+  let from: { readonly shape: NonNullable<Boxed["shape"]>; readonly colour: Oklch; readonly values: Readonly<Record<string, number>>; readonly definition: EntityDefinition } | undefined;
+  colourPad.show(view.left + at.x, view.bottom, boxColour(boxed.shape), (colour, final) => {
+    const live = world.entities[entity];
+    // Something else was chosen, or it went.
+    if (live === undefined || entity !== selected || JSON.stringify(focusBar?.focus) !== focus) return colourPad.close();
+    if (from === undefined) {
+      const shape = boxNow(live, focusBar!.focus)?.shape;
+      if (shape?.colour === undefined) return colourPad.close();
+      from = { shape, colour: boxColour(shape), values: { ...live.state.values }, definition: live.definition };
+    }
+    const { shape } = from;
+    const was = from.colour;
+    const by = { [`${shape.colour}.l`]: colour.l - was.l, [`${shape.colour}.c`]: colour.c - was.c, [`${shape.colour}.h`]: hueTowards(was.h, colour.h) };
+    const change: Change = { ...NO_CHANGE, by };
+    if (!final) {
+      dragPreview = { entity, values: previewedAs(from.definition, shape.shaping, change, from.values, LIBRARY) };
+      applyDragPreview();
+    } else {
+      from = undefined;
+      dragPreview = undefined;
+      const refused = tryRebuild(entity, { definition: written(live.definition, shape.shaping, change, LIBRARY) });
+      if (refused !== undefined) console.warn(refused);
+    }
+    guidesShown = "";
+    needsDraw = true;
+  }, () => linkHandle(handleProperties(boxed, "colour")));
 }
 
 /**
@@ -1717,10 +2144,23 @@ function drawGuides(): void {
  * selects it, its group's folder opened; dragging moves the path, and every
  * copy with it. Live while the group is small enough to make afresh at once.
  */
+// A touch here is only ever read as a pointer: the click a browser makes of it afterwards would land on whatever has moved under the finger since.
+guideMark.addEventListener("touchstart", (event) => event.preventDefault(), { passive: false });
 guideMark.addEventListener("pointerdown", (event) => {
   const target = event.target as Element;
+  const boxHandle = target.getAttribute?.("data-box");
+  if (boxHandle !== null && boxHandle !== undefined) {
+    // Picking: the touch is its.
+    const boxed = boxNow(world.entities[selected]!, focusBar?.focus ?? { at: "none" });
+    if (boxed === undefined || (pickControl?.on === true && (tray?.current === undefined || boxHandle === "move"))) return;
+    event.preventDefault();
+    event.stopPropagation();
+    // A driver in hand: it goes on what the handle does.
+    if (tray?.current !== undefined) return linkHandle(handleProperties(boxed, boxHandle));
+    return dragBox(event, boxHandle);
+  }
   const name = target.getAttribute?.("data-arrangement");
-  const handle = (target.getAttribute?.("data-handle") ?? "line") as "line" | "move" | "turn" | "scale" | "knob" | "count" | "near";
+  const handle = (target.getAttribute?.("data-handle") ?? "line") as "line" | "knob" | "count" | "near";
   const live = world.entities[selected];
   const root = name === null || name === undefined ? undefined : live?.definition.arrangements?.[name];
   // Picking, or aiming a driver from the tray: the touch is theirs.
@@ -1731,21 +2171,15 @@ guideMark.addEventListener("pointerdown", (event) => {
   const start = { x: event.clientX, y: event.clientY };
   if (handle === "near") return dragNear(event, entity, name!);
   if (handle === "knob" || handle === "count") return dragKnob(event, entity, name!, root, handle, target);
-  // A nested path's ↻ turns that path on every copy; its lines are touched, not dragged: a drag there would move the whole group.
-  const component = target.getAttribute("data-component");
-  if (handle === "turn" && component !== null && component !== pathName(name!)) return dragNested(event, entity, name!, component);
-  const still = handle === "line" && focusBar !== undefined && "inner" in focusBar.focus && (focusBar.focus.inner ?? []).length > 0;
-  const from = { x: root.path?.x ?? 0, y: root.path?.y ?? 0, angle: root.path?.angle ?? 0, scale: root.path?.scale ?? 1 };
-  // Where the path's middle is on the screen: what a turn and a scale are about.
-  const box = guideMark.getBoundingClientRect();
+  // A nested path's lines are touched, not dragged: a drag there would move the whole group.
+  const still = focusBar !== undefined && "inner" in focusBar.focus && (focusBar.focus.inner ?? []).length > 0;
+  const from = { x: root.path?.x ?? 0, y: root.path?.y ?? 0 };
   const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
   const toScreen = onScreen();
-  const centre = toScreen(places[pathName(name!)] ?? { x: 0, y: 0 });
-  const middle = { x: box.left + centre.x, y: box.top + centre.y };
   // A move on the screen, in the frame the path sits in: its parent's turn and scale undone.
   const parent = root.parent === undefined ? undefined : places[root.parent];
   let moved = false;
-  const write = (path: { x?: number; y?: number; angle?: number; scale?: number }, final: boolean) => {
+  const write = (path: { x: number; y: number }, final: boolean) => {
     // While dragging, the path's place is shown as it goes, whatever the group's size: its values set over what the step gives,
     // every copy nested in it following at once (dragPreview). Let go, and the group is made again with it kept.
     if (!final) {
@@ -1766,14 +2200,6 @@ guideMark.addEventListener("pointerdown", (event) => {
     }
   };
   const next = (e: PointerEvent) => {
-    if (handle === "turn") {
-      const a = Math.atan2(e.clientY - middle.y, e.clientX - middle.x) - Math.atan2(start.y - middle.y, start.x - middle.x);
-      return { angle: Math.round(from.angle + (a * 180) / Math.PI) };
-    }
-    if (handle === "scale") {
-      const d = Math.hypot(e.clientX - middle.x, e.clientY - middle.y) / Math.max(Math.hypot(start.x - middle.x, start.y - middle.y), 1);
-      return { scale: Math.round(Math.min(Math.max(from.scale * d, 0.05), 20) * 100) / 100 };
-    }
     const [dx, dy] = [(e.clientX - start.x) / toScreen.scale, (e.clientY - start.y) / toScreen.scale];
     if (parent === undefined) return { x: Math.round(from.x + dx), y: Math.round(from.y + dy) };
     const turn = (-parent.angle * Math.PI) / 180;
@@ -1796,12 +2222,11 @@ guideMark.addEventListener("pointerdown", (event) => {
     guideDragging = undefined;
     guidesShown = "";
     if (moved) return write(next(e), true);
-    if (handle === "turn") focusBar?.ask();
     // A touch on the line, not a drag: as a touch on the scene there (a copy under it, its group or the copy).
-    if ((handle === "line" || handle === "move") && entity === selected) {
+    if (entity === selected) {
       const release = playTouched(e.clientX, e.clientY);
       if (release !== undefined) window.setTimeout(release, 80);
-      else if (handle === "line") chooseAt(e.clientX, e.clientY);
+      else chooseAt(e.clientX, e.clientY);
     }
     needsDraw = true;
   };
@@ -1809,51 +2234,6 @@ guideMark.addEventListener("pointerdown", (event) => {
   window.addEventListener("pointerup", up);
   window.addEventListener("pointercancel", up);
 });
-
-/** ↻ of a nested path dragged: its turn, the same on every copy, made afresh as it goes while the group is small; tapped, it asks what to link. */
-function dragNested(event: PointerEvent, entity: string, name: string, component: string): void {
-  const arm = guideMark.querySelector(".handle-arm");
-  if (arm === null) return;
-  const box = guideMark.getBoundingClientRect();
-  const middle = { x: box.left + Number(arm.getAttribute("x1")), y: box.top + Number(arm.getAttribute("y1")) };
-  const live = world.entities[entity]!;
-  const from = componentProperties(live.definition.components![component]!, LIBRARY).angle!.rest;
-  const small = madeCount(live.definition, name) <= KNOB_LIVE_UP_TO;
-  const start = Math.atan2(event.clientY - middle.y, event.clientX - middle.x);
-  let moved = false;
-  let angle = from;
-  let made = from;
-  let asked = false;
-  const keep = () => {
-    if (made === angle) return;
-    made = angle;
-    const refused = tryRebuild(entity, { definition: withProperty(world.entities[entity]!.definition, `${component}.angle`, { rest: angle }, LIBRARY) });
-    if (refused !== undefined) console.warn(refused);
-  };
-  const move = (e: PointerEvent) => {
-    if (!moved && Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) < 6) return;
-    moved = true;
-    const by = ((Math.atan2(e.clientY - middle.y, e.clientX - middle.x) - start) * 180) / Math.PI;
-    angle = Math.round(((((from + by + 180) % 360) + 360) % 360) - 180);
-    if (!small || asked) return;
-    asked = true;
-    requestAnimationFrame(() => {
-      asked = false;
-      keep();
-    });
-  };
-  const up = () => {
-    window.removeEventListener("pointermove", move);
-    window.removeEventListener("pointerup", up);
-    window.removeEventListener("pointercancel", up);
-    if (moved) keep();
-    else focusBar?.ask();
-    needsDraw = true;
-  };
-  window.addEventListener("pointermove", move);
-  window.addEventListener("pointerup", up);
-  window.addEventListener("pointercancel", up);
-}
 
 /** The ring round where the group was last played, dragged: how far "near" reaches (src/scene/reach.ts). */
 function dragNear(event: PointerEvent, entity: string, name: string): void {
@@ -1916,8 +2296,8 @@ function dragNear(event: PointerEvent, entity: string, name: string): void {
 const KNOB_LIVE_UP_TO = 150;
 function dragKnob(event: PointerEvent, entity: string, name: string, root: ArrangementRoot, handle: "knob" | "count", target: Element): void {
   const focus = focusBar?.focus;
-  if (focus?.at !== "step" || !isArrangement(root)) return;
-  const index = focus.step;
+  if (focus === undefined || !("group" in focus) || !isArrangement(root)) return;
+  const index = handle === "count" ? undefined : Number(target.getAttribute("data-step"));
   const knob = target.getAttribute("data-knob") ?? "";
   const copy = Number(target.getAttribute("data-copy") ?? 0);
   const live = world.entities[entity]!;
@@ -1954,7 +2334,10 @@ function dragKnob(event: PointerEvent, entity: string, name: string, root: Arran
     }
   };
   guideDragging = name;
+  let moved = false;
   const move = (e: PointerEvent) => {
+    if (!moved && Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) < 5) return;
+    moved = true;
     const changed = next(e);
     if (JSON.stringify(changed) === JSON.stringify(last)) return;
     last = changed;
@@ -1979,6 +2362,11 @@ function dragKnob(event: PointerEvent, entity: string, name: string, root: Arran
     guideDragging = undefined;
     knobPreview = undefined;
     if (last !== made) keep(last);
+    // Tapped, not dragged: that knob linked.
+    else if (last === root && index !== undefined) {
+      const key = stepKeys(root.steps ?? [])[index];
+      if (key !== undefined) linkHandle([`${pathName(name)}.${key}.${knob}`]);
+    }
     guidesShown = "";
     needsDraw = true;
     focusBar?.refresh();
@@ -2016,6 +2404,17 @@ function markSelection(): void {
   selectionMark.style.transform = `translate(${centre.x + at.x - size / 2}px, ${centre.y + at.y - size / 2}px)`;
 }
 
+/** The oval over a shape that is not as wide as it is tall, or not about its place (a line): what a touch and a frame go by, where a circle would be far off. */
+function ovalAt(live: LiveEntity, component: string, place: ComponentPlace, at: Parameters<typeof ovalOf>[1]): Oval | undefined {
+  const use = live.definition.components?.[component];
+  if (use === undefined || isUnseen(use.kind)) return undefined;
+  const kind = componentKind(use, LIBRARY);
+  // Only those two: every shape is asked at every touch.
+  if (kind.box === undefined || ((live.state.values[`${component}.stretch`] ?? 1) === 1 && kind.box.left !== 0)) return undefined;
+  const sides = sidesOf(kind, drawnValues(component, use, kind, place, live.state.values, LIBRARY));
+  return sides === undefined ? undefined : ovalOf(sides, at);
+}
+
 /** Every component in the scene as it shows now, for pick: its centre in the view's px and its reach. */
 function spots(): Spot[] {
   const centre = origin();
@@ -2028,7 +2427,9 @@ function spots(): Spot[] {
     const label = copy === undefined ? labelOf(name) : `${world.groups[copy.group]!.label ?? copy.group} · ${labelOf(name)}`;
     for (const [component, place] of Object.entries(layout(live.definition, exposedValues(live.entity, live.state), LIBRARY))) {
       if (aloneView?.members?.has(component) === false) continue;
-      out.push({ entity: name, component, label, kind: live.definition.components?.[component]?.kind ?? "", x: centre.x + (at.x + place.x) * scale, y: centre.y + (at.y + place.y) * scale, reach: place.reach * scale });
+      const on = { x: centre.x + (at.x + place.x) * scale, y: centre.y + (at.y + place.y) * scale, reach: place.reach * scale };
+      const oval = ovalAt(live, component, place, { ...on, angle: place.angle, scale: place.scale * scale });
+      out.push({ entity: name, component, label, kind: live.definition.components?.[component]?.kind ?? "", ...on, ...(oval === undefined ? {} : { oval }) });
     }
   }
   return out;
@@ -2046,7 +2447,7 @@ pickControl = attachPick(document.querySelector<HTMLElement>("#sceneView")!, {
     showPanels();
     needsDraw = true;
   },
-  through: (target) => tray?.element.contains(target) === true,
+  through: (target) => tray?.element.contains(target) === true || (tray?.current !== undefined && target instanceof Element && target.hasAttribute("data-box") && target.getAttribute("data-box") !== "move"),
   bottom: () => {
     const box = canvas.getBoundingClientRect();
     const drawer = shell.covering();
@@ -2058,6 +2459,7 @@ pickControl = attachPick(document.querySelector<HTMLElement>("#sceneView")!, {
 // strip under the scene. A chip arms it; a touch on a shape, or on a property
 // row in the Inspector, links it (ui/links.ts), and a toast says what was made.
 const sceneView = document.querySelector<HTMLElement>("#sceneView")!;
+const colourPad = attachColourPad();
 
 // The focus bar (ui/focus.ts, docs/mockups/focus-edit.html): in Edit, a touch
 // in the scene chooses what to edit, and the bar under the scene shows only
@@ -3116,7 +3518,12 @@ function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string
       const at = world.placed[name]!;
       boxes.push(round(at.x, at.y, reachNow(name)));
     }
-  } else for (const name of now.members) boxes.push(round(places[name]!.x, places[name]!.y, places[name]!.reach));
+  } else for (const name of now.members) {
+    const place = places[name]!;
+    const oval = ovalAt(live, name, place, place);
+    // An oval turned any way is within a circle as wide as it is.
+    boxes.push(oval === undefined ? round(place.x, place.y, place.reach) : round(oval.x, oval.y, Math.max(oval.across, oval.down)));
+  }
   // What holds it carries it: a place in that, now.
   const holder = now.holder === undefined ? undefined : places[now.holder];
   const turn = ((holder?.angle ?? 0) * Math.PI) / 180;

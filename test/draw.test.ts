@@ -8,7 +8,7 @@ import * as THREE from "three/webgpu";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, stepScene, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
 import { drawScene } from "../web/render/draw.ts";
-import { KINDS, ROW, SHAPES } from "../web/render/shapes.ts";
+import { KINDS, packFrame, ROW, SHAPES } from "../web/render/shapes.ts";
 import { TESSELLATION } from "../web/scenes/tessellation.ts";
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";
 
@@ -100,7 +100,8 @@ test("hue and turn reach the GPU wrapped into one turn", () => {
   const out = new Float32Array(ROW);
   SHAPES.polygon!.pack({ "fill.l": 0.5, "fill.c": 0.1, "fill.h": 725, radius: 10, sides: 6, star: 0, alpha: 1, angle: 765 }, 0, 0, out, 0);
   assert.ok(Math.abs(out[6]! - 5) < 1e-4, `hue ${out[6]}`);
-  assert.ok(Math.abs(out[11]! - Math.PI / 4) < 1e-5, `turn ${out[11]}`);
+  packFrame({ angle: 765 }, out, 0);
+  assert.ok(Math.abs(Math.atan2(out[14]!, out[13]!) - Math.PI / 4) < 1e-5, `turn ${out[13]} ${out[14]}`);
   SHAPES.disc!.pack({ "fill.l": 0.5, "fill.c": 0.1, "fill.h": -30, radius: 10 }, 0, 0, out, 0);
   assert.ok(Math.abs(out[6]! - 330) < 1e-4, `hue ${out[6]}`);
 });

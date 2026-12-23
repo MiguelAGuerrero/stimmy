@@ -338,6 +338,21 @@
       .guide-mark .slot { fill: none; stroke: #ffd27a; stroke-opacity: 0.8; stroke-width: 1.2; }
       /* Each copy's centre on the guide: a small dot with a thin dark edge, seen over light shapes; the first a little larger. */
       .guide-mark circle { fill: #ffd27a; stroke: #0b0c12; stroke-width: 0.75; paint-order: stroke; pointer-events: none; }
+      /* What is chosen, boxed (ui/shape-box.ts): its middle dragged, its corners and sides, ↻ and its colour. */
+      .guide-mark .box-line { fill: none; stroke: var(--accent); stroke-width: 1.4; stroke-opacity: 0.8; stroke-linejoin: round; pointer-events: none; }
+      .guide-mark .box-body { fill: transparent; pointer-events: all; cursor: move; touch-action: none; }
+      .guide-mark circle.box-hit { fill: transparent; stroke: none; pointer-events: all; cursor: grab; touch-action: none; }
+      .guide-mark .box-handle { fill: #fff; stroke: var(--accent); stroke-width: 1.8; pointer-events: none; }
+      .guide-mark .handle.swatch { stroke: #fff; stroke-width: 2.2; cursor: pointer; }
+      .colour-pad { position: fixed; z-index: 60; width: 232px; padding: 10px; display: grid; gap: 10px; border-radius: 14px; background: #141623; border: 1px solid #2c3050; box-shadow: 0 8px 28px #000a; touch-action: none; }
+      .colour-pad[hidden] { display: none; }
+      .colour-row { display: grid; grid-template-columns: 1fr 34px; gap: 8px; align-items: center; }
+      .colour-link { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border-radius: 9px; border: 1px solid #2c3050; background: #1d2036; color: var(--text); }
+      .colour-area { position: relative; }
+      .colour-area canvas { display: block; width: 100%; border-radius: 8px; cursor: crosshair; touch-action: none; }
+      .colour-field { height: 116px; }
+      .colour-strip { height: 26px; }
+      .colour-spot { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #0008; pointer-events: none; }
       /* The screen's safe edges, for scripts to read: an env() is only known once a style is worked out. */
       #safeArea { display: none; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
       .selection-mark { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 1.5px dashed #ffffff59; border-radius: 50%; pointer-events: none; }

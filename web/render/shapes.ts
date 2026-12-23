@@ -20,16 +20,17 @@
 // its own way. A shape's `angle` is its turn in degrees, clockwise on the
 // screen, as laid out (its parents' turns added).
 
-import { abs, atan, clamp, cos, dot, exp, float, floor, fract, length, max, min, PI, pow, sin, smoothstep, sqrt, TWO_PI, uniform, vec2, vec4 } from "three/tsl";
+import { abs, atan, clamp, cos, dot, exp, float, fract, length, max, min, PI, pow, sin, smoothstep, TWO_PI, uniform, vec2, vec4 } from "three/tsl";
 import { formPeak } from "../../src/library/index.ts";
 import type { Node } from "three/webgpu";
 
 /**
  * The floats in one instance's row: where (x, y up, extent, kind), colour
- * (OKLCH l, c, h, and alpha: converted in the shader, colour-node.ts), and
- * four of the kind's own.
+ * (OKLCH l, c, h, and alpha: converted in the shader, colour-node.ts), four
+ * of the kind's own, and its frame (its stretch, its turn's cosine and sine,
+ * and one spare), which `packFrame` writes for every kind.
  */
-export const ROW = 12;
+export const ROW = 16;
 
 /** A component's values as `pack` reads them: its own names, lengths scaled, its reach as laid out, its `angle`. */
 export type Values = Readonly<Record<string, number>>;
@@ -45,8 +46,24 @@ export interface ShapeKind {
    * and its own four numbers. The kind's number (out[o + 3]) is draw.ts's.
    */
   pack(values: Values, x: number, y: number, out: Float32Array, o: number): void;
-  /** Its premultiplied colour at `p` (pixels from its centre, y up), from its colour (linear RGB and alpha) and own numbers. */
-  shade(p: Node<"vec2">, colour: Node<"vec4">, own: Node<"vec4">): Node<"vec4">;
+  /**
+   * Its premultiplied colour at `p`, from its colour (linear RGB and alpha)
+   * and own numbers. `p` is in its own frame, unturned and unstretched: pixels
+   * from its centre, y up. One with a `stretch` measures its distances with
+   * `apart`, so its edge is as soft and its line as thick all the way round.
+   */
+  shade(p: Node<"vec2">, colour: Node<"vec4">, own: Node<"vec4">, stretch: Num): Node<"vec4">;
+}
+
+/** Write the frame `shade` is given its point in, from a component's values: its stretch and turn; its square widened to hold it. */
+export function packFrame(values: Values, out: Float32Array, o: number): void {
+  const stretch = Math.max(0.01, values.stretch ?? 1);
+  const turn = ((values.angle ?? 0) * Math.PI) / 180;
+  out[o + 2]! *= Math.max(1, stretch);
+  out[o + 12] = stretch;
+  out[o + 13] = Math.cos(turn);
+  out[o + 14] = Math.sin(turn);
+  out[o + 15] = 0;
 }
 
 /**
@@ -76,6 +93,18 @@ export const softness = uniform(1);
 /** 1 inside a distance field's edge, 0 outside, soft over 2 pixels. */
 const inside = (distance: Num): Num => smoothstep(softness, softness.negate(), distance);
 
+/**
+ * How far a point is from a shape's edge, on the screen, where it is `off`
+ * pixels past it along the ray from the centre: `off` over how steeply that
+ * changes there, once the shape is stretched. `lean` is how much the edge
+ * leans across the ray, clockwise: 0 on a circle.
+ */
+const apart = (off: Num, p: Node<"vec2">, stretch: Num, lean: Num = float(0)): Num => {
+  const out = p.div(max(length(p), 1e-6));
+  const steep = vec2(out.x.add(lean.mul(out.y)).div(stretch), out.y.sub(lean.mul(out.x)));
+  return off.div(max(length(steep), 1e-3));
+};
+
 /** A filled circle with a soft edge. Own: radius. */
 const disc: ShapeKind = {
   layer: 2,
@@ -83,8 +112,8 @@ const disc: ShapeKind = {
     head(out, o, x, y, values.radius! + 2, values, 1);
     out[o + 8] = values.radius!;
   },
-  shade(p, colour, own) {
-    return body(colour, inside(length(p).sub(own.x)));
+  shade(p, colour, own, stretch) {
+    return body(colour, inside(apart(length(p).sub(own.x), p, stretch)));
   },
 };
 
@@ -103,8 +132,8 @@ const glow: ShapeKind = {
     out[o + 8] = values.radius!;
     out[o + 9] = values.spread!;
   },
-  shade(p, colour, own) {
-    const distance = length(p).sub(own.x);
+  shade(p, colour, own, stretch) {
+    const distance = apart(length(p).sub(own.x), p, stretch);
     const within = inside(distance);
     const outward = colour.rgb.mul(exp(max(distance, 0).div(own.y).negate()));
     const lighten = colour.rgb.mul(-0.6).add(0.6);
@@ -119,8 +148,8 @@ const ring: ShapeKind = {
     head(out, o, x, y, values.radius! + 60, values, values.alpha!);
     out[o + 8] = values.radius!;
   },
-  shade(p, colour, own) {
-    const away = abs(length(p).sub(own.x));
+  shade(p, colour, own, stretch) {
+    const away = abs(apart(length(p).sub(own.x), p, stretch));
     const stroke = smoothstep(softness.mul(0.75).add(1.25), softness.mul(-0.75).add(1.25), away).add(exp(away.mul(-1 / 10)).mul(0.35));
     return light(colour.rgb.mul(stroke.mul(colour.a)));
   },
@@ -131,7 +160,7 @@ const ring: ShapeKind = {
  * side runs from a corner (at `radius`) to the point between two corners,
  * which a polygon has at its apothem and a star draws in by `star`. The
  * distance is measured along the ray from the centre: exact on the edge,
- * which is all a soft 1 px edge needs. Own: radius, sides, star, turn.
+ * which is all a soft 1 px edge needs. Own: radius, sides, star.
  */
 const polygon: ShapeKind = {
   layer: 2,
@@ -140,17 +169,16 @@ const polygon: ShapeKind = {
     out[o + 8] = values.radius!;
     out[o + 9] = Math.max(3, Math.round(values.sides!));
     out[o + 10] = Math.min(0.95, Math.max(0, values.star!));
-    out[o + 11] = wrap(((values.angle ?? 0) * Math.PI) / 180, 2 * Math.PI);
   },
-  shade(p, colour, own) {
+  shade(p, colour, own, stretch) {
     // A polygon shrunk to nothing would divide nothing by nothing: work it
     // out a thousandth of a pixel across, and fade it out below a pixel
     // (`fade`), so that at 0 it covers nothing, soft edge and all.
-    const [radius, sides, star, turn] = [max(own.x, 1e-3), own.y, own.z, own.w];
+    const [radius, sides, star] = [max(own.x, 1e-3), own.y, own.z];
     const fade = clamp(own.x, 0, 1);
-    // Clockwise from up, on a world whose y points up, less its own turn;
-    // nudged off the very centre, where the angle is undefined.
-    const theta = atan(p.x, p.y.add(1e-6)).sub(turn);
+    // Clockwise from up, on a world whose y points up; nudged off the very
+    // centre, where the angle is undefined.
+    const theta = atan(p.x, p.y.add(1e-6));
     const sector = TWO_PI.div(sides);
     const f = fract(theta.div(sector));
     // From the nearest corner, 0 to half a sector.
@@ -160,15 +188,18 @@ const polygon: ShapeKind = {
     // Where the ray at `a` meets the side from (radius, 0) to (inner, half), in the corner's frame.
     const across = inner.mul(sin(half));
     const edge = radius.mul(across).div(across.mul(cos(a)).sub(sin(a).mul(inner.mul(cos(half)).sub(radius))));
-    // The distance along the ray, made the distance to the side: times the
-    // cosine between the ray and the side's normal. Along a star's spike the
+    // The distance along the ray, made the distance to the side by how the
+    // side's normal leans from the ray (`apart`). Along a star's spike the
     // two differ most, and the soft edge would shrink below a pixel and
     // alias. (No derivatives: the shader branches by kind, and WGSL allows
     // them only where every pixel takes the same branch.)
     const side = vec2(inner.mul(cos(half)).sub(radius), inner.mul(sin(half)));
     const normal = vec2(side.y.negate(), side.x).div(max(length(side), 1e-6));
-    const facing = abs(dot(vec2(cos(a), sin(a)), normal));
-    const cover = inside(length(p).sub(edge).mul(facing)).mul(colour.a).mul(fade);
+    const facing = dot(vec2(cos(a), sin(a)), normal);
+    // How the side leans across the ray, `a` going clockwise in the first half of a sector and back in the second.
+    const across_ = dot(vec2(sin(a).negate(), cos(a)), normal).div(facing.abs().lessThan(1e-4).select(float(1e-4), facing));
+    const lean = across_.mul(f.lessThan(0.5).select(float(1), float(-1)));
+    const cover = inside(apart(length(p).sub(edge), p, stretch, lean)).mul(colour.a).mul(fade);
     return body(colour, cover);
   },
 };
@@ -177,7 +208,7 @@ const polygon: ShapeKind = {
  * A straight stroke from its place, `length` along its turn (0 points right,
  * clockwise on the screen), `width` thick with round ends, and a soft glow
  * about it; its light adds, so crossing lines mix like lights. Its square is
- * centred on its middle. Own: direction (x, y up), length, width.
+ * centred on its middle. Own: length, width.
  */
 const line: ShapeKind = {
   layer: 1,
@@ -186,32 +217,26 @@ const line: ShapeKind = {
     const [dx, dy] = [Math.cos(turn), Math.sin(turn)];
     const half = values.length! / 2;
     head(out, o, x + dx * half, y + dy * half, half + values.width! * 2 + 40, values, values.alpha!);
-    // The world's y points up.
-    out[o + 8] = dx;
-    out[o + 9] = -dy;
-    out[o + 10] = values.length!;
-    out[o + 11] = values.width!;
+    out[o + 8] = values.length!;
+    out[o + 9] = values.width!;
   },
   shade(p, colour, own) {
-    const direction = vec2(own.x, own.y);
-    // From its start, half its length behind the middle.
-    const from = p.add(direction.mul(own.z.mul(0.5)));
-    const along = clamp(dot(from, direction), 0, own.z);
-    const away = length(from.sub(direction.mul(along))).sub(own.w.mul(0.5));
-    const stroke = inside(away).add(exp(max(away, 0).div(own.w.mul(2).add(4)).negate()).mul(0.35));
+    // It runs across, half its length either side of the middle.
+    const half = own.x.mul(0.5);
+    const away = length(vec2(p.x.sub(clamp(p.x, half.negate(), half)), p.y)).sub(own.y.mul(0.5));
+    const stroke = inside(away).add(exp(max(away, 0).div(own.y.mul(2).add(4)).negate()).mul(0.35));
     return light(colour.rgb.mul(stroke.mul(colour.a)));
   },
 };
 
 /**
  * The superformula's shape (src/library/forms.ts): the edge's distance at
- * each angle, clockwise from up, less its own turn, normalised so its
+ * each angle, clockwise from up, normalised so its
  * farthest point is at `radius`. The distance to the edge is the distance
  * along the ray, divided by how steeply the edge runs across it there
  * (√(1 + (r′/r)²), r′ taken a little either side), so sharp points keep a
- * soft edge of about a pixel. Its numbers do not fit four floats with its
- * turn, so `points`, a whole number, carries the turn as its fraction.
- * Own: radius over the peak, points and turn, pinch, round.
+ * soft edge of about a pixel.
+ * Own: radius over the peak, points, pinch, round.
  */
 const form: ShapeKind = {
   layer: 2,
@@ -221,17 +246,16 @@ const form: ShapeKind = {
     const round = Math.max(0.2, values.round!);
     head(out, o, x, y, values.radius! + 2, values, values.alpha!);
     out[o + 8] = values.radius! / formPeak(points, pinch, round);
-    out[o + 9] = points + wrap(values.angle ?? 0, 360) / 360;
+    out[o + 9] = points;
     out[o + 10] = pinch;
     out[o + 11] = round;
   },
-  shade(p, colour, own) {
+  shade(p, colour, own, stretch) {
     const scale = max(own.x, 1e-3);
     const fade = clamp(own.x, 0, 1);
-    const m = floor(own.y);
-    const turn = fract(own.y).mul(TWO_PI);
+    const m = own.y;
     const [pinch, round] = [own.z, own.w];
-    const theta = atan(p.x, p.y.add(1e-6)).sub(turn);
+    const theta = atan(p.x, p.y.add(1e-6));
     const r = (at: Num): Num => {
       const q = m.mul(at).mul(0.25);
       const a = pow(max(abs(cos(q)), 1e-6), round);
@@ -241,8 +265,8 @@ const form: ShapeKind = {
     };
     const here = r(theta);
     const slope = r(theta.add(0.002)).sub(r(theta.sub(0.002))).div(0.004);
-    const steep = sqrt(slope.div(max(here, 1e-3)).pow(2).add(1));
-    const cover = inside(length(p).sub(here).div(steep)).mul(colour.a).mul(fade);
+    const lean = slope.div(max(here, 1e-3)).negate();
+    const cover = inside(apart(length(p).sub(here), p, stretch, lean)).mul(colour.a).mul(fade);
     return body(colour, cover);
   },
 };

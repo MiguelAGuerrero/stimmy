@@ -32,7 +32,7 @@ const near = (a: number, b: number, what: string) => assert.ok(Math.abs(a - b) <
 test("every level of a nest has a control, with its place and its own properties", () => {
   const controls = controlsOf("ring", RINGS, LIBRARY);
   assert.deepEqual(controls.map((c) => c.component), ["ring (path)", inner, dot, second]);
-  assert.deepEqual(controls[1]!.slots.map((s) => s.property).sort(), ["along", "angle", "ring.radius", "ring.start", "scale", "x", "y"]);
+  assert.deepEqual(controls[1]!.slots.map((s) => s.property).sort(), ["along", "angle", "ring.radius", "ring.start", "scale", "tall", "wide", "x", "y"]);
   const definition = expandRepeats(entityOf(), LIBRARY);
   assert.deepEqual([inner, dot, second].map((c) => partLabel(definition, c)), ["ring › ring", "ring › ring › dot", "ring › ring › dot · every 2nd"]);
 });
