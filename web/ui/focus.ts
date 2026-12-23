@@ -742,7 +742,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const strategies = (group: string, inner: readonly string[], level: Arrangement): HTMLElement => {
     const now = (level.steps ?? []).find((step) => isEntryUse(step) && entryOf(step.use, hooks.registry).group === "place") as EntryUse | undefined;
     const all = entriesIn(hooks.registry, "place");
-    const row = el("div", "focus-strategies scroll-x", ...[...all.filter(([, entry]) => entry.container === true), ...all.filter(([, entry]) => entry.container !== true)].map(([name]) => {
+    const row = el("div", "focus-strategies scroll-x", ...[...all.filter(([, entry]) => entry.container !== undefined), ...all.filter(([, entry]) => entry.container === undefined)].map(([name]) => {
       const b = chip(name, `Lay the copies out by ${name}`, () => {
         if (name !== now?.use) setLevel(group, inner, laidOutBy(level, name, hooks.registry) as ArrangementRoot, `laid out by ${name}`);
       }, name === now?.use ? "small on" : "small");
@@ -791,7 +791,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }
     // A row and a column share their length out among their copies.
     if (inPath && (parent.steps ?? []).some((step) => isEntryUse(step) && step.off !== true && (step.use === "row" || step.use === "column"))) {
-      rows_.push(slider("grow", made.grow ?? 1, { min: 0.1, max: 6 }, 1, (value) => put({ grow: value === 1 ? undefined : +value.toFixed(2) })));
+      rows_.push(slider("grow", made.grow ?? 1, { min: 0, max: 6 }, 1, (value) => put({ grow: value === 1 ? undefined : +value.toFixed(2) })));
     }
     return [section("Slot", ...rows_)];
   };
@@ -1024,7 +1024,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           if (at === undefined && first >= 0) {
             const use = steps[first] as EntryUse;
             // In a slot that gives it a room, it is as large as that.
-            const roomed = inner.length > 0 && level.fit !== undefined && entryOf(use.use, hooks.registry).container === true ? ["width", "height"] : [];
+            const roomed = inner.length > 0 && level.fit !== undefined && entryOf(use.use, hooks.registry).container !== undefined ? ["width", "height"] : [];
             layout.append(knobRows(use, linkable(controls, component, `${keys[first]}.`), (knobs) => keep({ ...level, steps: steps.map((s, i) => (i === first ? { ...use, knobs } : s)) } as ArrangementRoot), `focus:${group}/${inner.join("/")}/${first}`, roomed));
           }
           if (at !== "count") layout.append(...along);
@@ -1105,8 +1105,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const onIt = isEntryUse(level) ? `in ${groupLabel(definition, group, hooks.registry)}` : `on each of ${where}`;
         section("Yours", hooks.parts.offered().map(([name, entry]) => libChip(entry.label ?? name, entry.about, () => fill({ use: name }, `${entry.label} in ${isEntryUse(level) ? groupLabel(definition, group, hooks.registry) : where}`, partName(entry.label ?? name)))));
         section("Shapes", entriesIn(hooks.registry, "shape").map(([name, entry]) => libChip(name, entry.about, () => fill({ use: name }, `${name} ${onIt}`))));
-        section("Layouts", entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container === true).map(([name, entry]) => libChip(name, entry.about, () => fill(emptyPath(name, hooks.registry), `a ${name} in ${where}`, name), pathPreview(name, hooks.registry))));
-        section("Paths", entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container !== true).map(([name, entry]) => libChip(name, `An empty ${name} on each copy, to fill in turn: ${entry.about}`, () => fill(emptyPath(name), `a ${name} on each of ${where}`, name), pathPreview(name, hooks.registry))));
+        section("Layouts", entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container !== undefined).map(([name, entry]) => libChip(name, entry.about, () => fill(emptyPath(name, hooks.registry), `a ${name} in ${where}`, name), pathPreview(name, hooks.registry))));
+        section("Paths", entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container === undefined).map(([name, entry]) => libChip(name, `An empty ${name} on each copy, to fill in turn: ${entry.about}`, () => fill(emptyPath(name), `a ${name} on each of ${where}`, name), pathPreview(name, hooks.registry))));
         section("Compositions", entriesIn(hooks.registry, "composition").map(([name, entry]) => libChip(name, entry.about, () => fill({ use: name }, `${name} ${onIt}`))));
         // Groups already in the scene, moved in: each copy then holds that group, one thing edited once.
         if (replace === undefined) {

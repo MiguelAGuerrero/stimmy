@@ -10,9 +10,12 @@
 // angle, scale, "fill.h" ...). Angles in formulas are radians (`rad`, `deg`
 // convert); a component's `angle` is degrees, clockwise.
 
-import type { LibraryEntry } from "../scene/index.ts";
+import type { LibraryEntry, Step } from "../scene/index.ts";
 import { cornersTo } from "./corners.ts";
 import { FORMS } from "./forms.ts";
+
+/** Each copy in the middle of the room the layout gives it. */
+const ROOM: Step = { set: { x: "cell.x", y: "cell.y", "slot.w": "cell.w", "slot.h": "cell.h" } };
 
 const PLACE: Readonly<Record<string, LibraryEntry>> = {
   ring: {
@@ -71,44 +74,32 @@ const PLACE: Readonly<Record<string, LibraryEntry>> = {
   },
   row: {
     group: "place",
-    container: true,
+    container: "row",
     about: "side by side, sharing the width: evenly, or by how much each grows",
-    knobs: { width: { default: 300, min: 10, max: 2000 }, height: { default: 200, min: 10, max: 2000 }, gap: { default: 12, min: 0, max: 200 } },
-    makes: {
-      let: { across: "mix(width, room.w, step(0.001, room.w))", free: "max(across - gap * (n - 1), 1)", w: "free * share" },
-      set: { x: "free * before + gap * i + (w - across) / 2", "slot.w": "w", "slot.h": "mix(height, room.h, step(0.001, room.h))" },
-    },
+    knobs: { width: { default: 300, min: 10, max: 2000 }, height: { default: 200, min: 10, max: 2000 }, gap: { default: 12, min: 0, max: 200 }, padding: { default: 0, min: 0, max: 200 } },
+    makes: ROOM,
   },
   column: {
     group: "place",
-    container: true,
+    container: "column",
     about: "one under another, sharing the height: evenly, or by how much each grows",
-    knobs: { width: { default: 200, min: 10, max: 2000 }, height: { default: 240, min: 10, max: 2000 }, gap: { default: 12, min: 0, max: 200 } },
-    makes: {
-      let: { down: "mix(height, room.h, step(0.001, room.h))", free: "max(down - gap * (n - 1), 1)", h: "free * share" },
-      set: { y: "free * before + gap * i + (h - down) / 2", "slot.h": "h", "slot.w": "mix(width, room.w, step(0.001, room.w))" },
-    },
+    knobs: { width: { default: 200, min: 10, max: 2000 }, height: { default: 240, min: 10, max: 2000 }, gap: { default: 12, min: 0, max: 200 }, padding: { default: 0, min: 0, max: 200 } },
+    makes: ROOM,
   },
   cells: {
     group: "place",
-    container: true,
+    container: "cells",
     about: "a grid of rooms, all the same",
-    knobs: { columns: { default: 3, min: 1, max: 40, whole: true }, width: { default: 240, min: 10, max: 2000 }, height: { default: 240, min: 10, max: 2000 }, gap: { default: 12, min: 0, max: 200 } },
-    makes: {
-      let: {
-        across: "min(columns, n)", down: "ceil(n / across)",
-        w: "max((mix(width, room.w, step(0.001, room.w)) - gap * (across - 1)) / across, 1)", h: "max((mix(height, room.h, step(0.001, room.h)) - gap * (down - 1)) / down, 1)",
-      },
-      set: { x: "(i % across - (across - 1) / 2) * (w + gap)", y: "(floor(i / across) - (down - 1) / 2) * (h + gap)", "slot.w": "w", "slot.h": "h" },
-    },
+    knobs: { columns: { default: 3, min: 1, max: 40, whole: true }, width: { default: 240, min: 10, max: 2000 }, height: { default: 240, min: 10, max: 2000 }, gap: { default: 12, min: 0, max: 200 }, padding: { default: 0, min: 0, max: 200 } },
+    makes: ROOM,
   },
   stack: {
     group: "place",
-    container: true,
+    container: "stack",
     guide: false,
     about: "one on another, each the whole room",
-    knobs: { width: { default: 240, min: 10, max: 2000 }, height: { default: 240, min: 10, max: 2000 } },
-    makes: { set: { x: 0, y: 0, "slot.w": "mix(width, room.w, step(0.001, room.w))", "slot.h": "mix(height, room.h, step(0.001, room.h))" } },
+    knobs: { width: { default: 240, min: 10, max: 2000 }, height: { default: 240, min: 10, max: 2000 }, padding: { default: 0, min: 0, max: 200 } },
+    makes: ROOM,
   },
   wave: {
     group: "place",

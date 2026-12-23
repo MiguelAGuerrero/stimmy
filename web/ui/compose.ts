@@ -255,14 +255,14 @@ export function openAsComponents(definition: EntityDefinition, name: string): En
  */
 export function rootFor(entryName: string, entry: LibraryEntry): ArrangementRoot {
   if (entry.group === "shape" || entry.group === "composition" || entry.group === "component") return { use: entryName };
-  if (entry.container === true) return { ...withRule({ count: entryName === "cells" ? 9 : entryName === "stack" ? 2 : 3, steps: [{ use: entryName }], each: {} }, entryName === "cells" ? "all" : "one each") };
+  if (entry.container !== undefined) return { ...withRule({ count: entryName === "cells" ? 9 : entryName === "stack" ? 2 : 3, steps: [{ use: entryName }], each: {} }, entryName === "cells" ? "all" : "one each") };
   return { count: 12, steps: [{ use: entryName }], each: {} };
 }
 
 /** A path to nest in another's slots: a layout's copies, holding nothing yet. */
 export function emptyPath(entryName: string, registry?: Registry): Arrangement {
   const entry = registry?.entries?.[entryName];
-  if (entry?.container === true) return { ...(rootFor(entryName, entry) as Arrangement), fit: "fill" };
+  if (entry?.container !== undefined) return { ...(rootFor(entryName, entry) as Arrangement), fit: "fill" };
   return { count: 6, steps: [{ use: entryName }], each: {} };
 }
 
@@ -615,7 +615,7 @@ export function ruleOf(path: Arrangement): Rule | undefined {
 
 /** Whether a layout gives its copies rooms of their own: a row, a column, cells, a stack. */
 export const givesRooms = (path: Arrangement, registry: Registry): boolean =>
-  (path.steps ?? []).some((step) => isEntryUse(step) && step.off !== true && registry.entries?.[step.use]?.container === true);
+  (path.steps ?? []).some((step) => isEntryUse(step) && step.off !== true && registry.entries?.[step.use]?.container !== undefined);
 
 /** A path by `rule`: what it holds goes to its slots in turn, those left over empty. `without` one, whose slot is empty again. */
 export function withRule(path: Arrangement, rule: Rule | undefined, without?: string): Arrangement {
@@ -655,7 +655,7 @@ export function laidOutBy(path: Arrangement, layout: string, registry: Registry)
   const steps = path.steps ?? [];
   const at = steps.findIndex((step) => isEntryUse(step) && registry.entries?.[step.use]?.group === "place");
   const next: Arrangement = { ...path, steps: at < 0 ? [{ use: layout }, ...steps] : steps.map((step, k) => (k === at ? { use: layout } : step)) };
-  if (registry.entries?.[layout]?.container !== true) return next;
+  if (registry.entries?.[layout]?.container === undefined) return next;
   return { ...next, each: Object.fromEntries(Object.entries(next.each).map(([key, held]) => [key, held.fit === undefined ? ({ ...held, fit: "fit" } as Made) : held])) };
 }
 

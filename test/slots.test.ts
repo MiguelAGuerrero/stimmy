@@ -4,7 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { arrange, controlsOf, createScene, expandRepeats, layout, slotsLeft, slotsOf, stepScene, withComponents, type ArrangementRoot, type ComponentUse, type EntityDefinition, type LibraryEntry, type Made, type Registry } from "../src/scene/index.ts";
+import { arrange, controlsOf, createScene, expandRepeats, layout, roomsOf, slotsLeft, slotsOf, stepScene, withComponents, type ArrangementRoot, type ComponentUse, type EntityDefinition, type LibraryEntry, type Made, type Registry } from "../src/scene/index.ts";
+import { atRest, Sums } from "../src/scene/live.ts";
 
 const EYE: LibraryEntry = {
   group: "component", label: "Eye", about: "",
@@ -161,4 +162,22 @@ test("a group kept in a component answers as it did alone, in its order; what us
   assert.ok(a! >= 0 && Math.abs(b! - a! - 50) <= 1 && Math.abs(c! - a! - 100) <= 1, `${a} ${b} ${c}`);
   const over = starts({ ...line(2, { it: { use: "domino" } }), reach: { tap: { order: "u", over: 0.4 } } } as ArrangementRoot, ["g 1 it 1 line 3 d", "g 2 it 1 line 1 d"]);
   assert.ok(over[0]! >= 0 && Math.abs(over[1]! - over[0]! - 40) <= 1, over.join(" "));
+});
+
+test("a row's rooms may be what its things are long, inset by its padding, and move with a gap that moves", () => {
+  const row = (knobs: Record<string, number>, each: Record<string, Made>) => seen(entity({ g: { count: 2, steps: [{ use: "row", knobs: { width: 200, height: 100, gap: 0, ...knobs } }], each } }));
+  // The first no longer than it is, the second all that is left.
+  const [a, b] = row({}, { a: { use: "circle", knobs: { size: 10 }, fit: "own", grow: 0, where: "i == 0" }, b: { use: "circle", fit: "fill", where: "i == 1" } });
+  assert.deepEqual([a!.x, a!.w, b!.x, b!.w], [-90, 20, 10, 180]);
+  // Neither growing, they sit together in the middle.
+  assert.deepEqual(row({}, { a: { use: "circle", knobs: { size: 10 }, fit: "own", grow: 0 } }).map(({ x }) => x), [-10, 10]);
+  const [inset] = row({ padding: 10 }, { a: { use: "circle", fit: "fill" } });
+  assert.deepEqual([inset!.x, inset!.w, inset!.h], [-45, 90, 80]);
+  // Each room moves by half of what the gap gains, and nothing is laid out again.
+  const sums = new Sums((node) => JSON.stringify(node));
+  const [left] = roomsOf(LIBRARY.layOut!, { by: "row", width: 200, height: 100, gap: { ref: "hum", at: 10 }, padding: 0, columns: 1 }, [{ grow: 1 }, { grow: 1 }], sums);
+  assert.equal(atRest(left!.x), -52.5);
+  assert.match(JSON.stringify(left!.x), /-0\.25/);
+  assert.match(JSON.stringify(left!.w), /-0\.5/);
+  assert.equal(left!.h, 100);
 });

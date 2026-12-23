@@ -26,5 +26,6 @@ export * from "./expression.ts";
 export * from "./formula.ts";
 export * from "./arrange.ts";
 export * from "./component.ts";
+export * from "./flex.ts";
 export * from "./reach.ts";
 export type { Live, Val } from "./live.ts";

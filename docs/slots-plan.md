@@ -89,7 +89,17 @@ Each becomes a template whose slots are filled, by default, with what it holds t
 ### Layouts and relative sizes (the owner: "think CSS, where you can position its elements with a strategy")
 
 - **A layout is a path that gives rooms.** `row`, `column`, `cells` and `stack` (entries with `container: true`) set `slot.w` and `slot.h` for each copy. Inside another's slot they take its room in place of their own width and height, so nesting works to any depth. Other paths (a ring, a spiral) give each copy a square as wide as the way to its nearest neighbour.
-- **What is in a room says how it takes it**: `fit` (as large as goes in, its shape kept), `fill` (stretched to it, both ways) or `own` (its own size), a `share` of it, where in it (`align`), and in a row or a column how much of the length it has (`grow`, after flex). All are ratios, so they hold when the layout is resized. A formula in a component can read its room (`room.w`, `room.h`).
+- **Yoga lays them out** (the owner: "ensure we pull in any established libraries that can perform layout management in the way I'm asking before we handle our own implementation"). `src/library/flex.ts` is the one file that knows it; the engine asks through `LayOut` (`src/scene/flex.ts`), given in the registry. Compared on 23 December 2026, 1,000 nodes laid out again and read, in Node:
+
+  | | size, gzipped | laid out again | has | use |
+  |---|---|---|---|---|
+  | **yoga-layout 3.2.1** (chosen) | 50 KB | 1.4 ms | flexbox; CSS grid written, not yet on npm | 26 million downloads a week; React Native, PixiJS |
+  | taffy-layout 4.1.1 | 250 KB | 0.9 ms | flexbox, grid, block | 13,000 a week for its JavaScript build |
+  | flexily 0.8.5 | 15 KB | 1.4 ms | flexbox, no WebAssembly | 1,800 a week |
+
+  Taffy has grid today at five times the size, half as much again as the whole app. `cells` needs only equal cells, which are flex rows in a column. Tracks of their own widths wait for Yoga's grid. Rings, spirals and the other paths are no library's: they stay formulas.
+- **Laid out once, moved without it.** Yoga runs when a scene is put together, not per frame. Where a width, a gap or a padding is linked, how far each room goes for one more of it is found once, and the patch does the sums (`roomsOf`). What is in a room keeps the size it had at rest.
+- **What is in a room says how it takes it**: `fit` (as large as goes in, its shape kept), `fill` (stretched to it, both ways) or `own` (its own size), a `share` of it, where in it (`align`), and in a row or a column how much of the length it has (`grow`, after flex: 0 is only as long as it is). All are ratios, so they hold when the layout is resized. A formula in a component can read its room (`room.w`, `room.h`).
 - A component of loose parts set to fill is fitted: only a single shape or a layout can stretch without distorting.
 - The rooms are drawn, dashed, while the layout is edited.
 

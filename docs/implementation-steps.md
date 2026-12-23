@@ -3291,6 +3291,18 @@ The size was kept; the view framed itself anew round the larger part, which hid 
 
 Checked: type check, tests, build. In Chromium at an emulated iPhone 13 and on a desktop: a shape made larger and smaller by its corner, as large after letting go as before, alone, in the scene and in Play; one star of a ring fitted, scaled and let go of; a group. Not tried on a real phone.
 
+### Step 236: components of one's own, with slots, and layouts (the owner: "a component builder so that I can reuse different types of components as named references that I can effectively use as any shape"; "like think CSS, where you can position its elements with a strategy")
+
+Designed in `docs/slots-plan.md`, built from it:
+
+- **Save as component** keeps a group under a name, with the motions that are its alone. It is offered under Yours wherever a shape is, is used by reference, and **Edit** opens it as a scene of its own: a change there is a change everywhere it is used. New component starts an empty one. One in use is not deleted; the page says where it is used.
+- **Slots.** A path's copies hold the same thing, every other, the ends and the middle, or one each. What is left empty in a component is a slot, filled where it is used, with another component too, at any depth.
+- **Layouts**: row, column, cells and stack give each copy a room, drawn dashed in Edit, laid out by Yoga. What is in a room fits it, fills it or keeps its own size, in a share of it, to a side, and grows.
+
+Found while trying it: slots named by numbers alone came out of order (JavaScript puts such keys first); an empty layout inside another was shown by itself, so nothing was.
+
+Checked: type check, 782 tests, build, bench (no scene slower). In Chromium on an emulated iPhone 13: a row filled with a ring, a circle and a star, saved, used, its slot filled with itself, edited with a swell and back, played; rules and layouts changed; a row's padding linked and played on the built site; undo; rename and delete. A glance on a desktop. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

@@ -9,8 +9,8 @@
 //   i       its index, from 0          n       the count
 //   t       i / n, a share of a turn   u       i / (n − 1), 0 to 1 with both ends
 //   depth   how deeply it is nested    hash    a scatter of i, 0 up to 1
-//   before  what the copies before it take   share   what it takes, of a row's
-//           of a row's length, 0 to 1                length (`grow`): 1 / n
+//   cell.x, cell.y, cell.w, cell.h     in a row, a column, cells or a stack, its
+//                                      room's middle and size (flex.ts)
 //   parent.i, parent.t, …              the numbers of the copy it is in
 //
 // A step sets values: `x`, `y`, `angle` (degrees, clockwise) and `scale` place
@@ -51,6 +51,7 @@ import { atRest, isLive, restsOf, Sums, workOut, type Emit, type Live, type Val,
 import type { ComponentUse, PropertyKind, RackDefinition, Registry } from "./entity.ts";
 import { ownOf, type OrderMade, type Reach } from "./reach.ts";
 import { withComponents } from "./component.ts";
+import { roomsOf, type Container, type Item } from "./flex.ts";
 
 /** A knob of a library entry: its default and range, and whether it is a whole number (a count). */
 export interface KnobSpec {
@@ -271,8 +272,8 @@ export interface LibraryEntry {
   readonly makes: Step | Made | SelectMade | OrderMade;
   /** For a component of one's own: its motions, on what it holds (component.ts). */
   readonly racks?: Readonly<Record<string, RackDefinition>>;
-  /** For a layout that gives each copy a room of its own ("slot.w", "slot.h"), as CSS's do: a row, a column, a grid, a stack. */
-  readonly container?: true;
+  /** For a layout that gives each copy a room of its own ("slot.w", "slot.h"), as CSS's do: which, laid out by the registry's `layOut`, its copies reading theirs as "cell.x", "cell.y", "cell.w" and "cell.h". */
+  readonly container?: Container;
   /** False for a layout whose copies do not follow one another along a path (a sunflower's seeds): no guide is drawn for it. */
   readonly guide?: false;
 }
@@ -281,7 +282,7 @@ export interface LibraryEntry {
 export const ARRANGEMENT_BUDGET = 2000;
 
 /** The numbers every copy has; a step may not set them. */
-export const COPY_NUMBERS = ["i", "n", "t", "u", "depth", "hash", "before", "share"] as const;
+export const COPY_NUMBERS = ["i", "n", "t", "u", "depth", "hash", "cell.x", "cell.y", "cell.w", "cell.h"] as const;
 
 const FRAME = ["x", "y", "angle", "scale"] as const;
 
@@ -735,12 +736,12 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
   const all = making;
   const as = depth === 0 ? all.root : made.as;
   const own = as === undefined ? undefined : all.own?.get(as);
-  const flow = flowOf(made, count, env, making);
+  const cells = cellsOf(made, count, env, making);
   const spaced = roomOf(made, count, laid, env, making);
   for (let i = 0; i < count; i++) {
     if (own !== undefined && all.live !== undefined) making = { ...all, live: ownLive(all.live, as!, i, own) };
     const at_ = on === 0 ? i : sums.remainder(sums.add(i, on), count);
-    const numbers = { ...parent, i: at_, n: count, t: sums.divide(at_, count), u: count > 1 ? sums.divide(at_, count - 1) : 0, depth: depth - (env.base ?? 0), hash: hash(i + (depth - (env.base ?? 0)) * 7919 + atRest(env.numbers.i ?? 0) * 104729), before: flow.before[i]!, share: flow.share[i]! };
+    const numbers = { ...parent, i: at_, n: count, t: sums.divide(at_, count), u: count > 1 ? sums.divide(at_, count - 1) : 0, depth: depth - (env.base ?? 0), hash: hash(i + (depth - (env.base ?? 0)) * 7919 + atRest(env.numbers.i ?? 0) * 104729), ...cells(atRest(at_)) };
     const values: Record<string, Val> = { ...env.values, ...HOME };
     const copyEnv: Env = { ...env, numbers, values };
     const doing: Doing = { values, moves: Object.fromEntries(Object.entries(moves).map(([key, list]) => [key, [...list]])) };
@@ -822,17 +823,47 @@ function heldBy(made: Arrangement, i: number, env: Env, values: Readonly<Record<
   return out;
 }
 
-/** What each copy takes of its row's length, and those before it: by how much what it holds grows. */
-function flowOf(made: Arrangement, count: number, env: Env, making: Making): { readonly before: readonly number[]; readonly share: readonly number[] } {
-  const each = Object.values(made.each).filter((held) => held.grow !== undefined);
-  const weights = Array.from({ length: count }, (_, i) => {
-    if (each.length === 0) return 1;
-    const its = each.filter((held) => holdsHere(held, i, { ...env, numbers: { ...env.numbers, ...copyNumbers(i, count, hash(i)) } }, making));
-    return its.length === 0 ? 1 : Math.max(0.01, ...its.map((held) => held.grow!));
+/** The numbers a layout gives each copy, by its index (between two copies, in between): its room's middle and size; none but in a row, a column, cells or a stack. */
+type Cells = (at: number) => Readonly<Record<string, Val>>;
+const CELL = ["cell.x", "cell.y", "cell.w", "cell.h"] as const;
+const NO_CELLS: Cells = () => ({});
+
+function cellsOf(made: Arrangement, count: number, env: Env, making: Making): Cells {
+  const { registry, sums } = making;
+  const step = (made.steps ?? []).find((step): step is EntryUse => isEntryUse(step) && step.off !== true && registry.entries?.[step.use]?.container !== undefined);
+  if (step === undefined) return NO_CELLS;
+  if (registry.layOut === undefined) throw new Error(`"${step.use}" lays out rooms, and the registry has nothing to lay them out with`);
+  const entry = entryOf(step.use, registry);
+  const by = entry.container!;
+  const knobs = knobsOf(step, entry, { ...env, numbers: { ...env.numbers, ...copyNumbers(0, count, hash(0)) } }, making);
+  const [w, h] = [atRest(env.values["room.w"] ?? 0), atRest(env.values["room.h"] ?? 0)];
+  const box = { by, width: w > 0 ? w : knobs.width ?? 0, height: h > 0 ? h : knobs.height ?? 0, gap: knobs.gap ?? 0, padding: knobs.padding ?? 0, columns: atRest(knobs.columns ?? 1) };
+  const items = Array.from({ length: count }, (_, i): Item => {
+    if (by !== "row" && by !== "column") return { grow: 1 };
+    const its: Env = { ...env, numbers: { ...env.numbers, ...copyNumbers(i, count, hash(i)) } };
+    const held = Object.values(made.each).filter((one) => one.grow !== undefined && holdsHere(one, i, its, making));
+    const grow = held.length === 0 ? 1 : Math.max(...held.map((one) => one.grow!));
+    if (grow > 0) return { grow };
+    // Not growing at all, it is as long as what it holds is.
+    const lengths = held.map((one) => {
+      const its_ = filling(one, its);
+      const size = its_ === undefined ? undefined : sizeOf(its_.made, its_.env, making, true);
+      return size === undefined ? 0 : by === "row" ? size.w : size.h;
+    });
+    return { grow: 0, size: Math.max(...lengths) };
   });
-  const all = weights.reduce((sum, weight) => sum + weight, 0);
-  let had = 0;
-  return { share: weights.map((weight) => weight / all), before: weights.map((weight) => (had += weight) / all - weight / all) };
+  // Less than 1 between them would leave some of the box empty, as CSS has it.
+  const grown = items.reduce((sum, item) => sum + item.grow, 0);
+  const sharing = grown > 0 && grown < 1 ? items.map((item) => ({ ...item, grow: item.grow / grown })) : items;
+  const rooms = roomsOf(registry.layOut, box, sharing, sums).map(({ x, y, w, h }) => ({ "cell.x": x, "cell.y": y, "cell.w": w, "cell.h": h }));
+  return (at) => {
+    const from = Math.min(Math.max(Math.floor(at), 0), count - 1);
+    const past = at - from;
+    if (past === 0) return rooms[from]!;
+    // Past the last, on the way it was going.
+    const [a, b, t] = from + 1 < count ? [rooms[from]!, rooms[from + 1]!, past] : [rooms[Math.max(0, from - 1)]!, rooms[from]!, 1 + past];
+    return Object.fromEntries(CELL.map((key) => [key, sums.mix(a[key], b[key], t)]));
+  };
 }
 
 /** The mean distance from each point to its nearest other, over the first 200; 0 for fewer than two. */
@@ -853,9 +884,10 @@ function roomOf(made: Arrangement, count: number, laid: Laid, env: Env, making: 
   if (count < 2 || !Object.values(made.each).some((held) => held.fit !== undefined || (isHole(held) && filling(held, env)?.made.fit !== undefined))) return 0;
   const { env: still, making: aside } = atStill(env, making);
   const steps = (made.steps ?? []).filter((step) => step.off !== true && !isMoveStep(step));
+  const cells = cellsOf(made, count, still, aside);
   return spacing(Array.from({ length: Math.min(count, 200) }, (_, i) => {
     const values: Record<string, Val> = { ...still.values, ...HOME };
-    for (const step of steps) runStep(step, { ...still, numbers: { ...still.numbers, ...copyNumbers(i, count, hash(i)) }, values }, { values, moves: {} }, aside);
+    for (const step of steps) runStep(step, { ...still, numbers: { ...still.numbers, ...copyNumbers(i, count, hash(i)), ...cells(i) }, values }, { values, moves: {} }, aside);
     return { x: atRest(values.x!) * atRest(laid.wide), y: atRest(values.y!) * atRest(laid.tall) };
   }));
 }
@@ -884,7 +916,7 @@ function fitIn(made: Exclude<Made, Hole>, env: Env, room: { readonly w: number; 
   const [w, h] = [room.w * part, room.h * part];
   const given = { "room.w": w, "room.h": h };
   if (how === "fill" && readsRoom(made, making.registry)) return { given };
-  const size = sizeOf(made, env, making);
+  const size = sizeOf(made, env, making, how === "own");
   if (size === undefined) return { given };
   const over = (whole: number, its: number, to: number) => ((whole - its) / 2) * to;
   const at = (scale: number, more: Record<string, number> = {}) => ({ frame: { x: over(room.w, size.w * scale, align[0]) - size.x * scale, y: over(room.h, size.h * scale, align[1]) - size.y * scale, angle: 0, scale }, given: more });
@@ -908,7 +940,7 @@ function readsRoom(made: Made, registry: Registry): boolean {
   }
   if (!isArrangement(made)) return false;
   const names = namesRead(made.steps ?? [], registry);
-  return names.has("room.w") || names.has("room.h") || (made.open === true && Object.values(made.each).some((held) => held.fit === undefined && readsRoom(held, registry)));
+  return names.has("cell.w") || names.has("room.w") || names.has("room.h") || (made.open === true && Object.values(made.each).some((held) => held.fit === undefined && readsRoom(held, registry)));
 }
 
 /** Whether a thing is one shape whose width can be stretched, and says no stretch of its own. */
@@ -917,19 +949,19 @@ function stretches(made: Made, registry: Registry): boolean {
   return isShapeMade(made) && made.properties?.stretch === undefined && registry.components?.[made.kind]?.properties.stretch !== undefined;
 }
 
-/** The box round what `made` makes by itself, at rest, without where it was put or how large it was then made: those are over what fits. */
-function sizeOf(made: Exclude<Made, Hole>, env: Env, making: Making): Size | undefined {
+/** The box round what `made` makes by itself, at rest, without where it was put; nor how large a shape was then made, which is over what fits, unless `sized`. */
+function sizeOf(made: Exclude<Made, Hole>, env: Env, making: Making, sized = false): Size | undefined {
   let known = making.sizes.get(made);
   if (known === undefined) making.sizes.set(made, (known = new Map()));
   const aside = atStill(env, making);
-  const key = JSON.stringify([aside.env.knobs]);
+  const key = JSON.stringify([sized, aside.env.knobs]);
   if (known.has(key)) return known.get(key);
   let plain: Made;
   if (isShapeMade(made)) plain = { ...made, properties: Object.fromEntries(Object.entries(made.properties ?? {}).filter(([name]) => !(FRAME as readonly string[]).includes(name))) };
   else {
     const { path: _path, ...rest } = made as EntryUse | Arrangement;
     const { size: _size, ...knobs } = (rest as EntryUse).knobs ?? {};
-    plain = isEntryUse(made) && entryOf(made.use, making.registry).group === "shape" ? ({ ...rest, knobs } as Made) : (rest as Made);
+    plain = !sized && isEntryUse(made) && entryOf(made.use, making.registry).group === "shape" ? ({ ...rest, knobs } as Made) : (rest as Made);
   }
   make(plain, "it", { frame: HOME, anchor: undefined }, aside.env, {}, 1, aside.making);
   const size = boxRound(aside.making.out, making.registry);
@@ -1468,7 +1500,7 @@ function resolveArrangement(root: ArrangementRoot, registry: Registry, functions
 }
 
 /** A copy's numbers at index `at` (fractional between copies) of `count`, its `hash` given. */
-const copyNumbers = (at: number, count: number, hashed: number) => ({ i: at, n: count, t: at / count, u: count > 1 ? at / (count - 1) : 0, depth: 0, hash: hashed, before: at / count, share: 1 / count });
+const copyNumbers = (at: number, count: number, hashed: number) => ({ i: at, n: count, t: at / count, u: count > 1 ? at / (count - 1) : 0, depth: 0, hash: hashed });
 
 /** An arrangement's layout as a function of a copy's index, its entry uses resolved; undefined for fewer than two copies or what is not an arrangement. */
 function layoutPath(root: ArrangementRoot, registry: Registry, functions: Functions): { count: number; unguided: boolean; at: (index: number, hashed: number) => GuidePoint } | undefined {
@@ -1477,9 +1509,10 @@ function layoutPath(root: ArrangementRoot, registry: Registry, functions: Functi
   const { arrangement, knobs, count, making } = resolved;
   const steps = (arrangement.steps ?? []).filter((step) => step.off !== true && !isMoveStep(step));
   const unguided = steps.some((step) => isEntryUse(step) && registry.entries?.[step.use]?.guide === false);
+  const cells = cellsOf(arrangement, count, { numbers: {}, knobs, values: {} }, making);
   const at = (index: number, hashed: number): GuidePoint => {
     const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
-    const env = { numbers: copyNumbers(index, count, hashed), knobs, values };
+    const env = { numbers: { ...copyNumbers(index, count, hashed), ...restsOf(cells(index)) }, knobs, values };
     const doing: Doing = { values, moves: {} };
     for (const step of steps) runStep(step, env, doing, making);
     return { x: values.x! * (root.path?.wide ?? 1), y: values.y! * (root.path?.tall ?? 1) };
@@ -1503,10 +1536,11 @@ export function copiesActedOn(root: ArrangementRoot, index: number, registry: Re
   if (step === undefined) return undefined;
   if (step.off === true) return Array.from({ length: count }, () => false);
   const along = (root.path?.along ?? 0) * count;
+  const cells = cellsOf(arrangement, count, { numbers: {}, knobs, values: {} }, making);
   return Array.from({ length: count }, (_, i) => {
     const at_ = along === 0 ? i : (((i + along) % count) + count) % count;
     const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
-    const env = { numbers: copyNumbers(at_, count, hash(i)), knobs, values };
+    const env = { numbers: { ...copyNumbers(at_, count, hash(i)), ...restsOf(cells(at_)) }, knobs, values };
     const doing: Doing = { values, moves: {} };
     for (const before of steps.slice(0, index)) if (before.off !== true) runStep(before, env, doing, making);
     return acts(step, env, making) !== 0;
@@ -1547,9 +1581,10 @@ export function copiesAfter(root: ArrangementRoot, upto: number, registry: Regis
   const { arrangement, knobs, making } = resolved;
   const count = Math.min(resolved.count, ARRANGEMENT_BUDGET);
   const steps = (arrangement.steps ?? []).slice(0, upto).filter((step) => step.off !== true && !isMoveStep(step));
+  const cells = cellsOf({ ...arrangement, steps }, resolved.count, { numbers: {}, knobs, values: {} }, making);
   return Array.from({ length: count }, (_, i) => {
     const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
-    const env = { numbers: copyNumbers(i, resolved.count, hash(i)), knobs, values };
+    const env = { numbers: { ...copyNumbers(i, resolved.count, hash(i)), ...restsOf(cells(i)) }, knobs, values };
     const doing: Doing = { values, moves: {} };
     for (const step of steps) runStep(step, env, doing, making);
     return { x: values.x!, y: values.y!, angle: values.angle!, scale: values.scale!, values };
@@ -1695,9 +1730,9 @@ export function slotsOf(root: ArrangementRoot, registry: Registry, at?: readonly
     const steps = (arrangement.steps ?? []).filter((step) => step.off !== true && !isMoveStep(step));
     const parentNumbers = Object.fromEntries(Object.entries(env.numbers).map(([key, value]) => [`parent.${key}`, value]));
     const along = (settings?.along ?? 0) * count;
-    const flow = flowOf(arrangement, count, env, placing);
+    const cells = cellsOf(arrangement, count, env, placing);
     const local = (at_: number, hashed: number, by: Making): { frame: Frame; env: Env; values: Readonly<Record<string, Val>> } => {
-      const numbers = { ...parentNumbers, i: at_, n: count, t: at_ / count, u: count > 1 ? at_ / (count - 1) : 0, depth: depth - (env.base ?? 0), hash: hashed, before: flow.before[Math.round(at_)] ?? 1, share: flow.share[Math.round(at_)] ?? 1 / count };
+      const numbers = { ...parentNumbers, i: at_, n: count, t: at_ / count, u: count > 1 ? at_ / (count - 1) : 0, depth: depth - (env.base ?? 0), hash: hashed, ...cells(at_) };
       const values: Record<string, Val> = { ...env.values, x: 0, y: 0, angle: 0, scale: 1 };
       const copyEnv: Env = { ...env, numbers, values };
       for (const step of steps) runStep(step, copyEnv, { values, moves: {} }, by);
@@ -1707,7 +1742,7 @@ export function slotsOf(root: ArrangementRoot, registry: Registry, at?: readonly
     const empty = Object.keys(arrangement.each).length === 0;
     // Copies that hold only shapes have nothing to say here: none is worked out.
     const wanted = at === undefined ? empty : here(keys);
-    const roomy = !within_ && at === undefined && steps.some((step) => isEntryUse(step) && registry.entries?.[step.use]?.container === true);
+    const roomy = !within_ && at === undefined && steps.some((step) => isEntryUse(step) && registry.entries?.[step.use]?.container !== undefined);
     const within = Object.entries(arrangement.each).filter(([, child]) => isHole(child) || leadsToPath(child, registry));
     const spaced = within.length === 0 ? 0 : roomOf(arrangement, count, { along: 0, wide: settings?.wide ?? 1, tall: settings?.tall ?? 1 }, env, placing);
     for (let i = 0; wanted || roomy || within.length > 0 ? i < count : false; i++) {
@@ -1737,7 +1772,7 @@ export function slotsOf(root: ArrangementRoot, registry: Registry, at?: readonly
     // A nested path's guide, where this copy put it; the top one is the group's own guide.
     if (depth > 0 && !within_) {
       const guided = count >= 2 && !steps.some((step) => isEntryUse(step) && registry.entries?.[step.use]?.guide === false);
-      const lines = guided ? drawnAt(frame, `${settings?.wide} ${settings?.tall}`, steps, count, restsOf({ ...env.values, ...env.knobs, ...parentNumbers, depth }), (index) => local(index, 0.5, steady).frame) : [];
+      const lines = guided ? drawnAt(frame, `${settings?.wide} ${settings?.tall} ${cells === NO_CELLS ? "" : Array.from({ length: count }, (_, i) => JSON.stringify(cells(i))).join()}`, steps, count, restsOf({ ...env.values, ...env.knobs, ...parentNumbers, depth }), (index) => local(index, 0.5, steady).frame) : [];
       out.lines.push(...lines);
       out.paths.push({ inner: keys, chain, frame, lines });
     }

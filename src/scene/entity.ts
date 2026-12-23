@@ -35,6 +35,7 @@ import { compose, type Rack } from "./rack.ts";
 import { asHeard, checkReach, copyScope, ownOf, type Reach, type Reached, type ReachedParts, type Spread } from "./reach.ts";
 import { checkEvents, type EventRule } from "./events.ts";
 import { buildExpression, checkWires, expressionOf, isExpressionUse, type ExpressionDefinition, type ExpressionUse } from "./expression.ts";
+import type { LayOut } from "./flex.ts";
 import type { Formula } from "./formula.ts";
 import type { Shape } from "./inputs.ts";
 import type { GroupNode, GroupPhase, Link, Node, Patch, Property, Range, State, Switch } from "../core/index.ts";
@@ -488,6 +489,8 @@ export interface Registry {
   readonly place?: Readonly<Record<string, PropertyKind>>;
   /** Library entries, as data: named steps, shapes and compositions that arrangements use (src/scene/arrange.ts). */
   readonly entries?: Readonly<Record<string, LibraryEntry>>;
+  /** What lays out the rooms of a row, a column, cells and a stack (src/scene/flex.ts). */
+  readonly layOut?: LayOut;
 }
 
 function lookup<T>(kind: string, entries: Readonly<Record<string, Entry<T>>>, name: string, settings: Settings): T {

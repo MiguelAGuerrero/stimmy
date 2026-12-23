@@ -580,8 +580,8 @@ export function addPanel(context: ComponentsContext): HTMLElement {
   };
   group("Yours", (context.parts?.() ?? []).map(([name, entry]) => chip(entry.label ?? name, entry.about, "keep", () => add(name, rootFor(name, entry), partName(entry.label ?? name)))));
   group("Shapes", entriesIn(registry, "shape").map(([name, entry]) => chip(name, entry.about, componentIcon((entry.makes as ShapeMade).kind), () => add(name, rootFor(name, entry)))));
-  group("Layouts", entriesIn(registry, "place").filter(([, entry]) => entry.container === true).map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)))));
-  group("Paths", entriesIn(registry, "place").filter(([, entry]) => entry.container !== true).map(([name, entry]) => chip(name, `An empty path, ${entry.about}: fill it with shapes or other paths`, "arrange", () => add(name, rootFor(name, entry)))));
+  group("Layouts", entriesIn(registry, "place").filter(([, entry]) => entry.container !== undefined).map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)))));
+  group("Paths", entriesIn(registry, "place").filter(([, entry]) => entry.container === undefined).map(([name, entry]) => chip(name, `An empty path, ${entry.about}: fill it with shapes or other paths`, "arrange", () => add(name, rootFor(name, entry)))));
   group("Compositions", entriesIn(registry, "composition").map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)))));
   return box;
 }

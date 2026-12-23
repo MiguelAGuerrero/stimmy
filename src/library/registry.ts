@@ -14,6 +14,7 @@ import { ACCUMULATES, BREATHES, DRIVES, EASES, FOLLOWS, HOLD_MEMORY, PULSE, RAMP
 import { COMPONENTS, PLACE } from "./components.ts";
 import { EFFECTS } from "./effects.ts";
 import { ENTRIES } from "./entries.ts";
+import { layOut } from "./flex.ts";
 import { adsr, countWithin, cycle, gate, hold, limitRate, oscillator, ramp, steadyBeat, transition, wobble } from "./presets/index.ts";
 
 type Edges = { readonly on: Ref; readonly off: Ref };
@@ -23,6 +24,7 @@ const number = (value: unknown) => value as number;
 const optional = <T>(value: unknown) => value as T | undefined;
 
 export const LIBRARY: Registry = {
+  layOut,
   presets: {
     // Generators.
     oscillator: {

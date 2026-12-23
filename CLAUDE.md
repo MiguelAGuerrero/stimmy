@@ -40,7 +40,7 @@ A web-first app that gives a feel-good sensation for emotional regulation: hummi
 ## Layout
 
 ```
-src/                     the engine: pure TypeScript, no rendering, no dependencies
+src/                     the engine: pure TypeScript, no rendering, no dependencies but Yoga in library/flex.ts
   core/                  primitive nodes, patches, compile, step, State
   library/presets/       presets by how they work: generators, detectors, responses, phases
   library/racks/         library racks (breathing)
@@ -50,6 +50,7 @@ src/                     the engine: pure TypeScript, no rendering, no dependenc
   library/corners.ts     a free polygon's corners: each moved from its even place
   library/forms.ts       a form's presets (the superformula's numbers) and its peak
   library/entries.ts     library entries as data: place, turn, vary and motion steps, selectors, who and order, shapes, compositions (docs/components-plan.md, docs/stack-plan.md)
+  library/flex.ts        the layouts' rooms, worked out by Yoga (flexbox), the engine's one dependency
   library/registry.ts    LIBRARY: the names entity definitions use
   scene/                 entities (definitions as data, instantiate, surface), expressions, the scene and its step, routes, racks, events, pools, formulas, arrangements (what copies hold, slots, rooms), components put in place (component), and who among a group's copies hears an input and when (reach)
 web/                     the app: one consumer of the engine
@@ -78,7 +79,7 @@ Each folder of `src/` has an `index.ts`, its public entry. Code outside a folder
 
 - Build the least that works, then the next least. After each step, compare it with the reference design, add an **As built** note there, and add the step to `docs/implementation-steps.md`.
 - Ask clarifying questions when a request is underspecified; give one recommendation rather than a survey.
-- Keep the core pure: no dependencies, no clock, no globals, no randomness, no rendering knowledge in `src/`. Memory lives only in `State`.
+- Keep the core pure: no dependencies, no clock, no globals, no randomness, no rendering knowledge in `src/`. The one exception is Yoga, which lays out rows, columns, cells and stacks, known only to `src/library/flex.ts` and handed to the engine in the registry. Look for an established library before writing something of the kind (the owner, step 236). Memory lives only in `State`.
 - Express what entities do as plain-data primitive nodes. New ones are presets that write primitives; add a primitive only when no composition of existing ones will do.
 - Presets live in `src/library/presets/`, one file per category by how they work: generators (time → value), detectors (values → flag), responses (flag → value over time), plus the phases groups are built from. File a new preset by what it takes in and gives out.
 - An entity is defined as plain data (`EntityDefinition` in `src/scene/entity.ts`): presets, phases, states and racks are named with their settings, never called. `instantiate` builds it through a registry (`LIBRARY`). An entity file holds no functions; the circle, `web/entities/circle.ts`, is the model. A preset an entity needs gets a name in `src/library/registry.ts`. Write n copies of a block as a repeat (`repeats`, each copy reading `@index` and `@share`), copies placed by formulas as an arrangement (`arrangements`, using library entries), and n copies of an entity as a placement's `repeat` (hex, ring, grid), never as a loop in code. A new place, turn, vary, shape or composition is a library entry in `src/library/entries.ts`, written in formulas, not code.
