@@ -724,12 +724,19 @@
       .mix { position: fixed; z-index: 3; left: 0; right: 0; bottom: 0; top: 34%; box-sizing: border-box; padding: 8px calc(14px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));
         background: #0d0e16f7; border-top: 1px solid #262a3d; border-radius: 22px 22px 0 0; box-shadow: 0 -10px 40px #000a; color: #e4e6f0; }
       .mix[hidden] { display: none; }
-      @media (max-height: 500px) { .mix { top: 0; left: 42%; border-radius: 22px 0 0 0; border-left: 1px solid #262a3d; } }
+      /* Mix stands above the pad, which stays in hand, and the scene shows through it. */
+      .mix:not(.loop-editor) { top: auto; bottom: min(46vh, 440px); height: min(44vh, 100vh - min(46vh, 440px) - 56px - env(safe-area-inset-top)); padding-bottom: 8px; background: #0d0e16d9; border-bottom: 1px solid #262a3d; }
+      body:has(#looper.folded) .mix:not(.loop-editor) { bottom: var(--pad-folded, 76px); }
+      @media (max-height: 500px) {
+        .mix.loop-editor { top: 0; left: 42%; border-radius: 22px 0 0 0; border-left: 1px solid #262a3d; }
+        .mix:not(.loop-editor), body:has(#looper.folded) .mix:not(.loop-editor) { top: 0; bottom: 0; left: 0; right: min(46vw, 420px); height: auto; border-radius: 0 22px 0 0; border-right: 1px solid #262a3d; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+      }
       /* The loop editor (web/ui/loop-editor.ts, docs/mockups/loop-editor.html): a sheet as Mix is, taller. */
       .mix.loop-editor { top: 24%; }
       /* On a desktop, cards over the pad, the scene in view above them; the loop editor wider, for its grid. */
       @media (min-width: 800px) and (min-height: 501px) {
         .mix { left: 50%; right: auto; top: auto; bottom: 16px; width: min(100vw - 32px, 760px); height: min(46vh, 420px); transform: translateX(-50%); border: 1px solid #262a3d; border-radius: 22px; }
+        .mix:not(.loop-editor), body:has(#looper.folded) .mix:not(.loop-editor) { bottom: calc(24px + min(36vh, 300px)); height: min(46vh, 420px, 100vh - min(36vh, 300px) - 40px); padding-bottom: 10px; }
         .mix.loop-editor { top: auto; width: min(100vw - 32px, 1100px); height: min(48vh, 480px); }
       }
       .loop-editor:focus { outline: none; }
@@ -861,7 +868,8 @@
 
       /* The Hierarchy: the scene's entities, pinned at the top of the Inspector. A long tree scrolls in its own
          box, at most two fifths of the panel, so the selected entity always has the rest. */
-      #inspectorDock > #hierarchyRows { flex: none; max-height: 40%; padding: 0 var(--s4); border-bottom: 1px solid var(--line); }
+      #inspectorDock > #hierarchyRows { display: none; }
+      #inspectorDock > .focus-bar { border-top: 0; border-bottom: 1px solid var(--line); }
       .tree, .tree ul { margin: 0; padding: 0; list-style: none; }
       .tree { display: flex; flex-direction: column; gap: 2px; margin: var(--s1) 0; }
       .tree ul { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 0 var(--s3); padding-left: var(--s2); border-left: 1px solid var(--line); }
@@ -1812,16 +1820,19 @@
         /* Trim has Fit's place in the row: zooming out ends at the same. */
         .mark-bar .fit { display: none; }
         .mark-bar .edit-tools { display: none; }
-        .mark-bar [role="group"]:not(.job-actions) button { width: 34px; min-width: 0; height: 36px; min-height: 36px; padding: 0; }
+        /* Seven tools a thumb wide; Speed, Marker and Snap are behind the title's ⋯ (after iOS toolbars: 44 pt, the rest in More). */
+        .mark-bar :is(.speed, .marker, .snap) { display: none; }
+        .mark-bar .place-tools:not(:has(> button:not([hidden], .marker, .snap))) { display: none; }
+        .mark-bar [role="group"]:not(.job-actions) button { width: 44px; min-width: 0; height: 44px; min-height: 44px; padding: 0; }
         .mark-bar [role="group"]:not(.job-actions) .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
         .mark-bar .icon svg.icon { width: 20px; height: 20px; }
         /* Select and Hand: one switch, only one on. */
-        .mark-bar .wave-tools button { width: 32px; }
-        .mark-bar .wave-tools { margin: 0 4px; padding: 2px; height: 36px; border-radius: 8px; background: #0d0e16; }
+        .mark-bar .wave-tools button { width: 42px; height: 40px; min-height: 40px; }
+        .mark-bar .wave-tools { margin: 0 4px; padding: 2px; height: 40px; border-radius: 8px; background: #0d0e16; }
         /* A narrow phone (320 px): the row still fits on one line, Trim's ten tools included. */
         @media (max-width: 359px) {
           .mark-bar [role="group"] { padding: 0 1px; }
-          .mark-bar [role="group"]:not(.job-actions) button, .mark-bar .wave-tools button { width: 28px; }
+          .mark-bar [role="group"]:not(.job-actions) button, .mark-bar .wave-tools button { width: 38px; }
           .mark-bar .wave-tools { margin: 0 2px; padding: 1px; }
         }
         /* The job's own actions, in words, a row of their own. */
@@ -2016,7 +2027,10 @@
         .title-tools svg.icon { width: 20px; height: 20px; }
         .more-menu { position: absolute; top: 44px; right: 0; z-index: 5; min-width: 240px; padding: 6px; border-radius: 12px; background: #1c1f30; border: 1px solid #3a4066; box-shadow: 0 16px 40px #000c; }
         .sounds .clip-top .more-menu button { display: flex; width: 100%; height: 44px; justify-content: flex-start; gap: 10px; padding: 0 10px; color: #ff8c9a; font-size: 14px; }
-        .sounds .clip-top .more-menu .silence-item { color: var(--text); }
+        .sounds .clip-top .more-menu :is(.silence-item, .speed-item, .marker-item, .snap-item) { color: var(--text); }
+        .more-menu .snap-item > svg:last-child { margin-left: auto; color: var(--accent); }
+        .more-menu .snap-item[aria-pressed="false"] > svg:last-child { visibility: hidden; }
+        .more-menu .silence-item { border-top: 1px solid #3a4066; border-radius: 0; }
         .more-menu span { white-space: nowrap; }
         .more-menu small { margin-left: auto; padding-left: 8px; color: var(--dim); font-size: 11px; text-align: right; }
         .sounds .clip-top .more-menu button:disabled { color: #5d6380; opacity: 1; }

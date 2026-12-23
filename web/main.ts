@@ -2834,7 +2834,16 @@ focusBar = attachFocus({
     needsDraw = true;
   },
 });
-document.querySelector<HTMLElement>("#centre")!.append(focusBar.element);
+// The bar is the scene's one hierarchy: under the scene on a phone, and on a desktop at the head of the Scene
+// panel, where the tree was, so nothing stands under the canvas (after Figma and Unity: the canvas whole, what is chosen beside it).
+const seatFocus = () => {
+  if (focusBar === undefined) return;
+  if (phone.matches) document.querySelector<HTMLElement>("#centre")!.append(focusBar.element);
+  else document.querySelector<HTMLElement>("#crumbs")!.after(focusBar.element);
+  requestAnimationFrame(() => resize());
+};
+seatFocus();
+phone.addEventListener("change", seatFocus);
 sceneView.append(focusBar.actions, focusBar.choices);
 // The phone's Scene tab: from a drawer of its own (Sounds), back to where one was; there already, up to the scene.
 document.querySelector<HTMLElement>("[data-scene-tab]")!.addEventListener("click", () => {

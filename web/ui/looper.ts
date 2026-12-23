@@ -326,7 +326,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   container.append(grip, emptyPad, settings, zonesBox, mods);
   fold(foldedBefore);
 
-  // ---- Mix: a sheet of its own over the lower part, the scene live above ----
+  // ---- Mix: a sheet of its own over the scene, above the pad, which stays in hand (after GarageBand's Remix FX and Koala's Perform) ----
   const sheet = el("section", "mix sheet");
   sheet.hidden = true;
   sheet.setAttribute("aria-label", "Mix");
@@ -461,12 +461,10 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   };
   const openMix = (at: Tab = tab) => {
     sheet.hidden = false;
-    container.hidden = true;
     setTab(at);
   };
   const closeMix = () => {
     sheet.hidden = true;
-    container.hidden = false;
     trigsOpen = false;
     showAll();
   };

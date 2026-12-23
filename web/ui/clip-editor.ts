@@ -288,7 +288,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   const titleTools = document.createElement("div");
   titleTools.className = "title-tools";
   titleTools.innerHTML = `<button type="button" class="more" title="More" aria-label="More" aria-haspopup="menu" aria-expanded="false">${iconMarkup("more")}</button>
-    <div class="more-menu" role="menu" hidden><button type="button" role="menuitem" class="silence-item">${iconMarkup("silence")}<span>Trim silence</span></button><button type="button" role="menuitem" class="cut-rest-item">${iconMarkup("trim")}<span>Delete outside trim</span></button><button type="button" role="menuitem" class="clear-all-item">${iconMarkup("clear")}<span>Clear all edits</span></button></div>`;
+    <div class="more-menu" role="menu" hidden><button type="button" role="menuitem" class="speed-item">${iconMarkup("ago")}<span>Speed</span><small></small></button><button type="button" role="menuitem" class="marker-item">${iconMarkup("flag")}<span>Marker</span></button><button type="button" role="menuitem" class="snap-item" aria-pressed="false">${iconMarkup("magnet")}<span>Snap</span>${iconMarkup("check")}</button><button type="button" role="menuitem" class="silence-item">${iconMarkup("silence")}<span>Trim silence</span></button><button type="button" role="menuitem" class="cut-rest-item">${iconMarkup("trim")}<span>Delete outside trim</span></button><button type="button" role="menuitem" class="clear-all-item">${iconMarkup("clear")}<span>Clear all edits</span></button></div>`;
   const moreButton = titleTools.querySelector<HTMLButtonElement>(".more")!;
   const moreMenu = titleTools.querySelector<HTMLElement>(".more-menu")!;
   const clearItem = titleTools.querySelector<HTMLButtonElement>(".clear-all-item")!;
@@ -300,12 +300,23 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     moreMenu.hidden = !on;
     moreButton.setAttribute("aria-expanded", String(on));
     if (on) {
+      // Speed, Marker and Snap are behind ⋯ on a phone, so the row's tools are a thumb wide: each is its tool, pressed from here.
+      for (const [item, tool] of toolItems) {
+        item.disabled = tool.disabled;
+        if (tool.hasAttribute("aria-pressed") && item.hasAttribute("aria-pressed")) item.setAttribute("aria-pressed", tool.getAttribute("aria-pressed")!);
+      }
+      toolItems[0]![0].querySelector("small")!.textContent = toolItems[0]![1].querySelector(".icon")!.textContent;
       clearItem.disabled = clearButton.disabled;
       cutItem.disabled = record === undefined || recording !== undefined || record.part === undefined;
       silenceItem.disabled = silenceButton.disabled;
-      silenceItem.focus();
+      toolItems[0]![0].focus();
     }
   };
+  const toolItems = (["speed", "marker", "snap"] as const).map((name) => [titleTools.querySelector<HTMLButtonElement>(`.${name}-item`)!, $<HTMLButtonElement>(`.mark-bar .${name}`)] as const);
+  for (const [item, tool] of toolItems) item.addEventListener("click", () => {
+    showMore(false);
+    tool.click();
+  });
   moreButton.addEventListener("click", () => showMore(moreMenu.hidden !== false));
   clearItem.addEventListener("click", () => {
     showMore(false);
