@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Views on the canvas</title>
+<style>
+  :root { --bg: #0d0d15; --panel: #14161f; --raised: #1c1f30; --line: #2a2d3e; --line2: #3a3e58; --text: #e8eaf6; --dim: #9aa0bd; --accent: #8794ff; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; background: #05050a; color: var(--text); font: 14px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; overscroll-behavior: none; }
+  body { display: flex; justify-content: center; }
+  button { font: inherit; color: inherit; }
+  #phone { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 430px; height: 100%; max-height: 900px; background: var(--bg); overflow: hidden; user-select: none; -webkit-user-select: none; }
+  #top { flex: none; display: flex; align-items: center; justify-content: center; gap: 4px; height: 48px; border-bottom: 1px solid var(--line); }
+  #top button { height: 32px; padding: 0 12px; color: var(--dim); background: none; border: 1px solid transparent; border-radius: 16px; }
+  #top button[aria-pressed="true"] { color: var(--text); background: #2a3170; border-color: var(--accent); }
+  #scene { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
+  #scene > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .pill { position: absolute; z-index: 2; display: flex; background: #1c1f30f2; border: 1px solid var(--line2); border-radius: 20px; overflow: hidden; }
+  .pill button { display: grid; place-items: center; gap: 1px; min-width: 40px; height: 40px; padding: 0; background: none; border: 0; color: var(--dim); }
+  .pill button svg { position: static; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .pill button small { font-size: 9px; line-height: 1; }
+  .pill button[aria-pressed="true"] { color: #fff; background: #2a3170; }
+  .pill .gap { flex: none; background: var(--line2); }
+  /* The actions, a column at the canvas's edge, as today. */
+  #column { left: 8px; top: 8px; flex-direction: column; }
+  #column .gap { height: 1px; margin: 4px 8px; }
+  /* The views, by the shape: under its box, or over it where there is no room under. */
+  #by { height: 46px; }
+  #by button { min-width: 46px; height: 46px; padding: 0 3px; }
+  #by .gap { width: 1px; margin: 8px 2px; }
+  #box { position: absolute; border: 1.5px solid var(--accent); border-radius: 3px; pointer-events: none; }
+  #box i { position: absolute; width: 12px; height: 12px; margin: -6px; background: #fff; border: 1.5px solid #ff6b8b; border-radius: 3px; }
+  #tools { right: 8px; bottom: 8px; left: auto; }
+  #drawer { flex: none; display: flex; flex-direction: column; height: 224px; padding: 8px 12px 10px; background: var(--panel); border-top: 1px solid var(--line); }
+  #crumbs { flex: none; display: flex; align-items: center; gap: 6px; height: 36px; white-space: nowrap; }
+  #crumbs button { padding: 4px 2px; color: var(--accent); background: none; border: 0; }
+  #crumbs b { font-weight: 600; }
+  #crumbs i { color: var(--dim); font-style: normal; }
+  #body { flex: 1; min-height: 0; overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px; border-radius: 10px; color: var(--dim); }
+  .row.on { color: #fff; border: 1.5px solid var(--accent); }
+  .row span { flex: 1; }
+  .dot { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid currentColor; }
+  .chev { flex: none; width: 7px; height: 7px; margin-right: 4px; border: solid var(--dim); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); }
+  .chips { display: flex; gap: 6px; margin-top: 6px; overflow-x: auto; scrollbar-width: none; }
+  .chips button { flex: none; height: 36px; padding: 0 12px; color: var(--text); background: var(--raised); border: 1px solid var(--line2); border-radius: 18px; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .tile { display: flex; flex-direction: column; justify-content: center; gap: 2px; height: 52px; padding: 0 10px; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; }
+  .tile small { color: var(--dim); font-size: 11px; }
+  .tile b { font-weight: 500; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div id="phone">
+  <div id="top">
+    <button type="button" data-way="by" aria-pressed="true">By the shape</button>
+    <button type="button" data-way="column" aria-pressed="false">In the column</button>
+    <button type="button" data-way="drawer" aria-pressed="false">Today</button>
+  </div>
+  <div id="scene">
+    <svg viewBox="-195 -150 390 300" preserveAspectRatio="xMidYMid slice">
+      <rect x="-150" y="-150" width="300" height="300" fill="#000" stroke="#ffffff33"/>
+      <g opacity=".3">
+        <g id="petals"></g>
+        <circle cx="118" cy="-112" r="18" fill="#7fd1ae"/>
+      </g>
+      <g id="sun"><circle r="34" fill="#ffd36e"/><circle r="46" fill="none" stroke="#ffb14a" stroke-width="4"/></g>
+    </svg>
+    <div id="box"><i style="left:0;top:0"></i><i style="left:100%;top:0"></i><i style="left:0;top:100%"></i><i style="left:100%;top:100%"></i></div>
+    <div id="column" class="pill"></div>
+    <div id="by" class="pill"></div>
+  </div>
+  <div id="drawer">
+    <div id="crumbs"></div>
+    <div id="body"></div>
+  </div>
+</div>
+<script>
+const ICONS = {
+  Transform: '<path d="M10 2v16M2 10h16M10 2l-2.500 2.500M10 2l2.500 2.500M10 18l-2.500-2.500M10 18l2.500-2.500M2 10l2.500-2.500M2 10l2.500 2.500M18 10l-2.500-2.500M18 10l-2.500 2.500"/>',
+  Shape: '<circle cx="7.500" cy="12" r="5"/><rect x="9" y="3" width="8" height="8" rx="1"/>',
+  Appearance: '<path d="M10 2.500s5 5.500 5 9.500a5 5 0 0 1-10 0c0-4 5-9.500 5-9.500z"/>',
+  Layer: '<path d="M10 3l7 4-7 4-7-4zM3 11l7 4 7-4"/>',
+  History: '<circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/>',
+  States: '<circle cx="5" cy="10" r="3"/><circle cx="15" cy="10" r="3"/><path d="M8 10h4"/>',
+  All: '<path d="M3 5h14M3 10h14M3 15h14"/>',
+  Fit: '<path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/>',
+  Duplicate: '<rect x="3" y="3" width="10" height="10" rx="2"/><path d="M7 17h8a2 2 0 0 0 2-2V7"/>',
+  Inside: '<rect x="3" y="3" width="14" height="14" rx="2"/><rect x="7" y="7" width="6" height="6" rx="1"/>',
+  Save: '<path d="M10 2l7 4v8l-7 4-7-4V6zM3 6l7 4 7-4M10 10v8"/>',
+};
+const VIEWS = ["Transform", "Shape", "Appearance", "Layer", "History", "States", "All"];
+const ACTIONS = ["Fit", "Duplicate", "Inside", "Save"];
+const VALUES = {
+  Transform: [["x", "0"], ["y", "0"], ["scale", "1"], ["turn", "0°"]],
+  Shape: [["radius", "34"], ["stretch", "1"], ["corner", "0"]],
+  Appearance: [["colour", "#ffd36e"], ["stroke", "4"], ["shadow", "0"], ["glow", "0.4"]],
+  Layer: [["blend", "Normal"], ["opacity", "1"], ["clip", "Off"]],
+  History: [["taps", "12"], ["pace", "0.6"], ["recent", "0.2"]],
+  States: [["calm", "on"], ["excited", "off"]],
+  All: [["x", "0"], ["y", "0"], ["scale", "1"], ["turn", "0°"], ["radius", "34"], ["colour", "#ffd36e"]],
+};
+document.querySelector("#petals").innerHTML = Array.from({ length: 8 }, (_, i) => `<ellipse rx="14" ry="24" fill="#f48fb1" transform="rotate(${i * 45}) translate(0,-92)"/>`).join("");
+
+let way = "by", view, at = { x: 0, y: 0 };
+const scene = document.querySelector("#scene"), svg = scene.querySelector("svg"), sun = document.querySelector("#sun");
+const column = document.querySelector("#column"), by = document.querySelector("#by"), box = document.querySelector("#box");
+const crumbs = document.querySelector("#crumbs"), body = document.querySelector("#body");
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+function tool(name, words) {
+  const b = el("button", { type: "button", title: name, ariaLabel: name });
+  b.innerHTML = `<svg viewBox="0 0 20 20">${ICONS[name]}</svg>${words ? `<small>${name}</small>` : ""}`;
+  if (VIEWS.includes(name)) {
+    b.setAttribute("aria-pressed", String(view === name));
+    b.addEventListener("click", () => { view = view === name ? undefined : name; render(); });
+  }
+  return b;
+}
+function place() {
+  sun.setAttribute("transform", `translate(${at.x} ${at.y})`);
+  const frame = scene.getBoundingClientRect(), r = sun.getBoundingClientRect();
+  Object.assign(box.style, { left: `${r.left - frame.left - 4}px`, top: `${r.top - frame.top - 4}px`, width: `${r.width + 8}px`, height: `${r.height + 8}px` });
+  if (way !== "by") return;
+  // Under the shape, kept inside the scene; over it where there is no room under.
+  const w = by.offsetWidth, under = r.bottom - frame.top + 14;
+  by.style.left = `${Math.max(6, Math.min(frame.width - w - 6, r.left - frame.left + r.width / 2 - w / 2))}px`;
+  by.style.top = `${under + 46 > frame.height - 6 ? r.top - frame.top - 14 - 46 : under}px`;
+}
+function render() {
+  column.replaceChildren(...ACTIONS.map((name) => tool(name)));
+  if (way === "column") column.append(el("i", { className: "gap" }), ...VIEWS.map((name) => tool(name)));
+  by.hidden = way !== "by";
+  by.style.display = way === "by" ? "" : "none";
+  by.replaceChildren(...VIEWS.map((name) => tool(name, true)));
+  crumbs.replaceChildren(el("button", { type: "button", textContent: "Scene" }), el("i", { textContent: "›" }), view ? el("button", { type: "button", textContent: "sun", onclick: () => { view = undefined; render(); } }) : el("b", { textContent: "sun" }));
+  if (view) crumbs.append(el("i", { textContent: "›" }), el("b", { textContent: view }));
+  if (view) body.replaceChildren(el("div", { className: "tiles" }, ...VALUES[view].map(([name, value]) => el("div", { className: "tile" }, el("small", { textContent: name }), el("b", { textContent: value })))));
+  else {
+    body.replaceChildren(...["disc", "ring", "rays ×12"].map((name, i) => el("div", { className: i === 0 ? "row on" : "row" }, el("i", { className: "dot" }), el("span", { textContent: name }), ...(i === 2 ? [el("i", { className: "chev" })] : []))));
+    if (way === "drawer") body.append(el("div", { className: "chips" }, ...VIEWS.map((name) => el("button", { type: "button", textContent: name, onclick: () => { view = name; render(); } }))));
+  }
+  place();
+}
+// The shape is dragged about: what is by it goes with it.
+svg.addEventListener("pointerdown", (event) => {
+  const scale = 390 / scene.clientWidth > 300 / scene.clientHeight ? 300 / scene.clientHeight : 390 / scene.clientWidth;
+  const from = { x: event.clientX, y: event.clientY, ...{ ax: at.x, ay: at.y } };
+  const move = (e) => { at = { x: Math.max(-120, Math.min(120, from.ax + (e.clientX - from.x) * scale)), y: Math.max(-110, Math.min(110, from.ay + (e.clientY - from.y) * scale)) }; place(); };
+  const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+  window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+});
+for (const button of document.querySelectorAll("#top button")) button.addEventListener("click", () => {
+  way = button.dataset.way;
+  if (way === "drawer") view = undefined;
+  for (const other of document.querySelectorAll("#top button")) other.setAttribute("aria-pressed", String(other === button));
+  render();
+});
+window.addEventListener("resize", render);
+render();
+</script>
+</body>
+</html>
