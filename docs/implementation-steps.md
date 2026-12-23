@@ -3524,6 +3524,10 @@ Five things the audit had set aside as larger, each settled by how adjacent apps
 - **Mix stands above the pad.** It covered the pad, so nothing could be played while a loop was muted or the XY pad held. Now it stands over the scene, which shows through it, and the pad stays in hand (GarageBand's Remix FX, Koala's Perform); beside the pad in landscape, above it on a desktop. The loop editor still takes the pad's place.
 - **One hierarchy on a desktop.** The focus bar, which stood under the canvas and squeezed it to a strip, sits at the head of the Scene panel where the tree was (`seatFocus` in `web/main.ts`), so the canvas has the whole height and the scene is walked one way on every screen. The tree's markup stays, unseen.
 
+### Step 261: the scene holds still between Scene and Sounds (the owner: "Switching between sounds and scene causes a layout shift")
+
+On a phone the focus bar stood in the scene's own column and a drawer stood over it, and the two changed places a frame apart: for that frame the scene was a third of its height, or half as tall again, and was drawn so. The scene's box now ends where the drawer begins whichever stands there, or neither, and the focus bar is placed as a drawer is, with a drawer's edge (`web/index.html`). Held by watching the canvas frame by frame through four switches: one size throughout.
+
 ## Not built yet, or open
 
 | Item | Status |

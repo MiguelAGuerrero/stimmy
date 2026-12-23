@@ -599,7 +599,9 @@
       @media (max-width: 799px), (max-height: 500px) { #centre:has(#patch:not([hidden])) .canvas-actions { display: none; } }
       /* The scene ends where the drawer begins, whichever it is. */
       @media (max-width: 799px) and (min-height: 501px) {
-        body:not([data-mode="play"], [data-preview], [data-sound-open]):has(:is(#inspectorDock, #dock):not([hidden])) #centre { bottom: calc(var(--tabbar) + var(--drawer)); }
+        /* Whether a drawer or the focus bar stands there, or for a frame neither: the scene's size never waits on which (the owner: "Switching between sounds and scene causes a layout shift"). */
+        body:not([data-mode="play"], [data-preview], [data-sound-open]) #centre { bottom: calc(var(--tabbar) + var(--drawer)); }
+        .focus-bar { position: fixed; z-index: 2; left: 0; right: 0; bottom: var(--tabbar); border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5); }
       }
       /* A phone on its side: the drawer and its tabs are a column at the right, and the scene has the whole height beside it. */
       @media (max-height: 500px) {
