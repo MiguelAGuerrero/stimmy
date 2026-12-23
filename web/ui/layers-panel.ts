@@ -115,6 +115,8 @@ export function arrive(slide: HTMLElement, from: number, way: 1 | -1): void {
 
 /** How far aside, in px, goes to another level once let go of. */
 const GO = 24;
+/** How much of the row before the one pointed at shows over the band, in px. */
+const PEEK = 24;
 
 function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[], cells: readonly HTMLElement[], scrub: LayerScrub): void {
   const high = 44;
@@ -123,10 +125,16 @@ function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[
   let pointed = -1;
   let busy = false;
   // The band is at the list's top: what is pointed at first, what follows it under it.
-  const band = () => 2;
+  // Past the first, it is half a row lower and the one before shows over it: a row gone by is never out of sight with no sign of it.
+  const band = () => 2 + Math.min(Math.max(pos, 0), 1) * PEEK;
+  const frame = box.querySelector<HTMLElement>(".layer-band");
   const place = (smooth: boolean) => {
     track.style.transition = smooth ? "transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1)" : "none";
     track.style.transform = `translateY(${band() - pos * high}px)`;
+    if (frame !== null) {
+      frame.style.transition = smooth ? "top 0.2s cubic-bezier(0.2, 0.8, 0.2, 1)" : "none";
+      frame.style.top = `${band()}px`;
+    }
     const now = Math.max(0, Math.min(last, Math.round(pos)));
     if (now === pointed) return;
     pointed = now;

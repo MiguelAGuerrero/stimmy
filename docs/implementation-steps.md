@@ -3742,6 +3742,10 @@ Checked at phone size in a headless browser: the handles at each tab and mid-fad
 
 The small circle is an entity the circle holds. Its disc removed, the entity stayed: a row in the circle's list, a level with an empty band, and nothing on the scene to touch. A scene's entities cannot be removed while it runs, so one held by another with no shape, no group and nothing under it is no longer listed (`holdsNothing`, `cardsUnder` in `web/main.ts`), and removing the last shape of one goes up to what holds it (`web/ui/focus.ts`). It is kept in the scene's data, so Undo brings it back, listed again at once. Checked at phone size in a headless browser on the Circle scene; not tried on a phone. Not built: removing an entity from the scene's data, and a bin on an entity's row.
 
+### Step 290: the row before the one pointed at shows over the band (the owner: "The component tree broke. I can no longer navigate to the columns I have"; "I added this column to the root and yet it assigned it improperly")
+
+Nothing was misplaced: a row added to the circle is listed first, in front of the disc, and with the disc in the band at the list's top the row had gone by above it, out of sight with no sign. Removing the disc brought it back to the band, which read as the tree changing. Past the first row the band is now 24 px lower and the row before shows over it (`PEEK`, `scrubbed` in `web/ui/layers-panel.ts`). Checked at phone size in a headless browser on Garden; not tried on a phone.
+
 ## Not built yet, or open
 
 | Item | Status |
