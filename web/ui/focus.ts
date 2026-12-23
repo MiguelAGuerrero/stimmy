@@ -197,7 +197,7 @@ export interface FocusBar {
 
 export function attachFocus(hooks: FocusHooks): FocusBar {
   const element = el("section", "focus-bar sheet");
-  // A swipe to the left goes up a level, as ‹ does, and one to the right back to the view left (the list's own drag goes the same ways, ui/layers-panel.ts): across the drawer, not on what is itself dragged sideways (a slider, a row that scrolls back, a card's grip).
+  // A swipe to the right goes up a level, as ‹ does, and one to the left back to the view left (the list's own drag goes the same ways, ui/layers-panel.ts): across the drawer, not on what is itself dragged sideways (a slider, a row that scrolls back, a card's grip).
   let swipe: { readonly id: number; readonly x: number; readonly y: number } | undefined;
   /** The views a swipe went up from, the last first to go back to; anything else gone to empties it. */
   let forward: Crumb[] = [];
@@ -219,10 +219,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const [dx, dy] = [touch.clientX - from.x, touch.clientY - from.y];
     if (Math.abs(dx) < 64 || Math.abs(dy) > Math.abs(dx) / 2) return;
     const back = element.querySelector<HTMLButtonElement>(".focus-where .focus-back");
-    const again = dx > 0 ? forward.at(-1) : undefined;
-    if (dx < 0 ? back === null : again === undefined) return;
+    const again = dx < 0 ? forward.at(-1) : undefined;
+    if (dx > 0 ? back === null : again === undefined) return;
     swiping = true;
-    if (dx < 0) {
+    if (dx > 0) {
       forward.push({ label: "", entity: hooks.scene.chosen(), to: focus, ...(opened === undefined ? {} : { section: opened }), ...(valued === undefined ? {} : { value: valued }) });
       back!.click();
     } else {
@@ -1718,7 +1718,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     drawLevel(definition);
     // Gone to from the list: it comes in from the side the last one did not leave by.
     if (arriving !== undefined) {
-      body.animate([{ transform: `translateX(${-arriving * 100}%)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 180, easing: "ease-out" });
+      body.animate([{ transform: `translateX(${arriving * 100}%)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 180, easing: "ease-out" });
       arriving = undefined;
     }
     // A view of the level like its others, the first of them.

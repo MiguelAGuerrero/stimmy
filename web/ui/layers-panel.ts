@@ -64,7 +64,7 @@ export interface Pointed {
 
 /**
  * The list scrolled as a scrub (docs/mockups/scrub.html): its rows follow the finger, and the one that comes to the
- * band in its middle is pointed at, there and then. To the right, into it; to the left, back out; the level goes
+ * band in its middle is pointed at, there and then. To the left, into it; to the right, back out; the level goes
  * aside with the finger. A touch on a row is the same move.
  */
 export interface LayerScrub {
@@ -107,7 +107,7 @@ function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[
   /** To another level: this one goes off to the side, then the other is drawn. */
   const leave = (way: 1 | -1, then: () => void) => {
     busy = true;
-    aside(way * scrub.slide.clientWidth, true);
+    aside(-way * scrub.slide.clientWidth, true);
     setTimeout(() => {
       scrub.leaving(way);
       aside(0, false);
@@ -163,7 +163,7 @@ function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[
         place(false);
       } else if (lock === "across") {
         across = dx;
-        aside(can(dx) ? dx : dx * 0.3, false);
+        aside(can(-dx) ? dx : dx * 0.3, false);
       }
     };
     const up = (e: PointerEvent) => {
@@ -176,7 +176,8 @@ function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[
         pos = Math.max(0, Math.min(last, Math.round(pos + (performance.now() - seen.t < 80 ? speed * 0.18 : 0))));
         place(true);
       } else if (lock === "across") {
-        const way = across > 0 ? 1 : -1;
+        // To the left goes in, to the right back out, as pages are pushed and popped.
+        const way = across < 0 ? 1 : -1;
         if (e.type === "pointerup" && Math.abs(across) > GO && can(way)) {
           if (way > 0) leave(1, rows[pointed]!.go);
           else leave(-1, back!);
@@ -187,7 +188,7 @@ function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
   });
-  // A touch on a row brings it to the band and goes into it, as a drag to the right does.
+  // A touch on a row brings it to the band and goes into it, as a drag to the left does.
   cells.forEach((cell, k) => cell.querySelector<HTMLElement>(".layer-name")!.addEventListener("click", (event) => {
     event.stopImmediatePropagation();
     if (!busy) into(k);

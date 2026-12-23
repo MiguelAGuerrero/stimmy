@@ -1422,32 +1422,6 @@ const selectionMark = Object.assign(document.createElement("div"), { className: 
 let pointed: { readonly entity?: string | undefined; readonly only?: ReadonlySet<string> | undefined } | undefined;
 const pointMark = Object.assign(document.createElement("div"), { className: "point-mark", hidden: true });
 let pointShown = "";
-/** The views of what is chosen go by it: under its box and handles, over them where there is no room under, and at the scene's foot when nothing in it is chosen or neither fits. */
-let viewsAt = "";
-function placeViews(): void {
-  const pill = focusBar?.views;
-  if (pill === undefined || pill.hidden || pill.offsetWidth === 0) return void (viewsAt = "");
-  const frame = sceneView.getBoundingClientRect();
-  let around: { left: number; right: number; top: number; bottom: number } | undefined;
-  for (const handle of sceneView.querySelectorAll("[data-box]")) {
-    const box = handle.getBoundingClientRect();
-    if (box.width === 0) continue;
-    around = { left: Math.min(around?.left ?? Infinity, box.left), right: Math.max(around?.right ?? -Infinity, box.right), top: Math.min(around?.top ?? Infinity, box.top), bottom: Math.max(around?.bottom ?? -Infinity, box.bottom) };
-  }
-  pill.style.maxWidth = `${frame.width - 12}px`;
-  const [w, h] = [pill.offsetWidth, pill.offsetHeight];
-  // The view's tools keep the foot of the scene.
-  const foot = frame.height - 56 - (Number.parseFloat(sceneView.style.getPropertyValue("--lift")) || 0);
-  const middle = around === undefined ? frame.width / 2 : (around.left + around.right) / 2 - frame.left;
-  const under = around === undefined ? undefined : around.bottom - frame.top + 8;
-  const over = around === undefined ? undefined : around.top - frame.top - 8 - h;
-  const y = under !== undefined && under + h <= foot ? under : over !== undefined && over >= 6 ? over : foot - h;
-  const x = Math.max(6, Math.min(frame.width - w - 6, middle - w / 2));
-  const key = `${Math.round(x)} ${Math.round(y)}`;
-  if (key === viewsAt) return;
-  viewsAt = key;
-  pill.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
-}
 function markPointed(): void {
   const name = pointed?.entity ?? selected;
   const live = world.entities[name];
@@ -1843,8 +1817,11 @@ function drawGuides(): void {
   const view = sceneView.getBoundingClientRect();
   const over = bar?.getBoundingClientRect();
   const column = focusBar?.actions.lastElementChild == null ? undefined : { right: focusBar.actions.getBoundingClientRect().right, bottom: focusBar.actions.lastElementChild.getBoundingClientRect().bottom, height: focusBar.actions.offsetHeight };
+  // Nor under the bar at the foot: the view's tools, and the views over them.
+  const tools = document.querySelector<HTMLElement>("#sceneTools");
+  const footRoom = tools === null || tools.offsetHeight === 0 || sideways.matches ? 66 : tools.offsetHeight + 26;
   const inSight = (x: number, y: number): [number, number] => {
-    [x, y] = [Math.min(Math.max(x, 18), view.width - 18), Math.min(Math.max(y, 18), view.height - 66)];
+    [x, y] = [Math.min(Math.max(x, 18), view.width - 18), Math.min(Math.max(y, 18), view.height - footRoom)];
     // Nor under the column of actions at the left.
     if (column !== undefined && column.height > 0 && x < column.right - view.left + 16 && y < column.bottom - view.top + 16) x = column.right - view.left + 16;
     // Nor under what is at the top.
@@ -2657,7 +2634,6 @@ function markSelection(): void {
   placeTray();
   placeEdge();
   markPointed();
-  placeViews();
   // On a phone inspecting one component, the mark rings that component alone (docs/mockups/inspector-drill.html, 3).
   const component = phone.matches && shell.showing("inspector") ? focusBar?.scope : undefined;
   const on = shell.mode === "edit" && shell.showing("scene") && aloneView === undefined && selected !== world.root && shownInScene(selected) && (shapesCount() > 1 || component !== undefined);
@@ -2950,7 +2926,9 @@ const seatFocus = () => {
 };
 seatFocus();
 phone.addEventListener("change", seatFocus);
-sceneView.append(focusBar.actions, focusBar.choices, focusBar.views);
+sceneView.append(focusBar.actions, focusBar.choices);
+// The views of what is chosen are one bar with the view's tools, over them: a place that never moves (the owner, step 278).
+document.querySelector<HTMLElement>("#sceneTools")!.prepend(focusBar.views);
 // The phone's Scene tab: from a drawer of its own (Sounds), back to where one was; there already, up to the scene.
 document.querySelector<HTMLElement>("[data-scene-tab]")!.addEventListener("click", () => {
   const away = shell.covering() !== undefined && !shell.showing("inspector") || shell.showing("graph");
@@ -3877,8 +3855,11 @@ const playScale = (width: number, height: number): number => (phone.matches ? 1 
 function editRoom(): { width: number; height: number } {
   const box = canvas.getBoundingClientRect();
   const drawer = shell.covering();
-  return { width: box.width, height: drawer === undefined ? box.height : Math.max(Math.min(box.height, drawer.top - box.top), 0) };
+  const height = drawer === undefined ? box.height : Math.max(Math.min(box.height, drawer.top - box.top), 0);
+  // On a phone held upright the bar at the scene's foot has two rows (the views over the view's tools): the canvas is fitted over it, always, so nothing shifts as they come and go.
+  return { width: box.width, height: phone.matches && !sideways.matches ? Math.max(height - FOOT_ROOM, 0) : height };
 }
+const FOOT_ROOM = 48;
 /** The workspace round the canvas in Edit, in CSS pixels each side at most: room for the handles of what reaches its edge, and for what is past it. */
 const WORKSPACE = 48;
 /** A phone on its side, and the room kept each side of the canvas there for the controls that stand on the scene. */
@@ -3917,7 +3898,10 @@ function sceneOrigin(): { x: number; y: number } {
   let width = box.width;
   if (shell.mode === "play") ({ width, height } = playRoom(box));
   // In Edit the whole canvas is fitted in: its middle is the view's.
-  else if (!previewed()) return { x: width / 2 + viewPan.x, y: height / 2 + viewPan.y };
+  else if (!previewed()) {
+    const room = editRoom();
+    return { x: room.width / 2 + viewPan.x, y: room.height / 2 + viewPan.y };
+  }
   return keptIn(width, height, aloneView === undefined ? viewScale() : 1);
 }
 /** The middle of this much room, moved as little as keeps the selected entity in it. */

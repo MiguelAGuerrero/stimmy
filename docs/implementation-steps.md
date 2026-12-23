@@ -3655,6 +3655,13 @@ Checked: type check, tests (one more, in `test/slots.test.ts`), build; on an emu
 - Checked on an emulated iPhone 13: cells 2×2 and column ×3 filled from the scene and from the drawer's rows, a row put in a slot from the card.
 - Not yet: shapes and compositions are names in their tiles, without pictures (layouts and paths have theirs); the crumb does not name the slot.
 
+### Step 278: the views one bar with the view's tools, and the list's drags the other way (the owner: "The ribbon isn't looking very well"; "the ribbon is following the component. It isn't static"; "join the ribbon with the navigation and just have navigation itself be its own little separate compartment"; "Navigation, I mean the zoom and moving tools"; "the drags are backwards. When dragging from right to left, I expect to go down a level. When dragging from left to right, I expect to go up a level")
+
+- The views of step 275 went by the shape, placed from its handles: with a turn on it they followed it round, and with no room under or over they ran off the scene's edge and over the column and the switch. They are no longer placed at all: the pill is the first compartment of the bar at the scene's foot, `#sceneTools`, over the view's own tools (`.scene-nav`: pan, zoom, fit), a line between the two. `placeViews` is gone from `web/main.ts`.
+- On a phone held upright the bar is as wide as the scene whatever is in it, with the eye in its corner, and the canvas is fitted over its two rows always (`FOOT_ROOM` in `editRoom`), so nothing shifts as views come and go. The column of actions ends over it, and a handle is kept clear of it. On a phone on its side the views are a row along the foot beside the tools' column; on a wide screen the bar is as wide as what it holds, in the middle.
+- The list's drags and the drawer's swipes are the other way, as pages are pushed and popped: to the left goes into the row in the band, the level arriving from the right; to the right goes back out (`scrubbed` in `web/ui/layers-panel.ts`, the swipes in `web/ui/focus.ts`). The mockups (`docs/mockups/scrub.html`, `docs/mockups/views-on-canvas.html`) are as they were proposed.
+- Checked in a headless browser emulating a phone, upright and on its side: a new scene, cells 2×2 and a square in a slot, Garden and Orbitals; nothing off the scene, nothing over the column or the switch. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
