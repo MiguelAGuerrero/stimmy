@@ -89,7 +89,8 @@ function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[
   let pos = Math.max(0, rows.findIndex((row) => row.id === scrub.at));
   let pointed = -1;
   let busy = false;
-  const band = () => (box.clientHeight - high) / 2;
+  // The band is at the list's top: what is pointed at first, what follows it under it.
+  const band = () => 2;
   const place = (smooth: boolean) => {
     track.style.transition = smooth ? "transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1)" : "none";
     track.style.transform = `translateY(${band() - pos * high}px)`;

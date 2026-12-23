@@ -3683,6 +3683,12 @@ Checked: type check, tests (one more, in `test/slots.test.ts`), build; on an emu
 - "we can get rid of the history because history only makes sense for making expressions": no History view, for now; `web/ui/history.ts` is unused by the focus bar. States stays. "if we're going to have an all view, at least delineate and divide between the categories": All is each view's values under its name (`gatheredAll`, `.tiles-head`).
 - Checked in a headless browser emulating a phone: a new scene, cells 2×2, a square in a slot, its tabs, All, back, Vary some copies; Garden. Not tried on a real phone.
 
+### Step 282: the list fills the drawer, and a level with no list goes aside with the finger too (the owner: "the hierarchy or the layering system isn't utilizing all the space. And there is a navigation quirk where if you're at the leaf level, it's not a smooth drag transition")
+
+- The list's band was in its middle, so the first row began halfway down and what was over it was empty. The band is at the list's top (`band` in `scrubbed`, `.layer-band`): the row pointed at first, those after it under it, and the list as tall as the drawer has room for (`.layer-rows.scrub`).
+- A level that shows values and no list (a shape, a view gone into) had only the drawer's swipe, which did nothing until the finger lifted. The drawer's body follows the finger there as the list does (`aside` in `web/ui/focus.ts`), less far where there is nowhere to go, goes off the way it was dragged past 24px, and what is next comes in from the other side.
+- Checked in a headless browser emulating a phone: Garden, into wheel, flower and spoke, dragged back out and in again. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

@@ -211,25 +211,57 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (strip !== null && strip.scrollLeft > 0) return;
     swipe = { id: touch.identifier, x: touch.clientX, y: touch.clientY };
   }, { passive: true });
-  element.addEventListener("touchend", (event) => {
+  /** Where a swipe can go from here: up a level, or back to the view left. */
+  const ways = () => ({ back: element.querySelector<HTMLButtonElement>(".focus-where .focus-back"), again: forward.at(-1) });
+  /** The level goes aside with the finger, as the list's does (ui/layers-panel.ts): less far where there is nowhere to go. */
+  const aside = (x: number, smooth: boolean) => {
+    body.style.transition = smooth ? "transform 0.18s ease-out, opacity 0.18s" : "none";
+    body.style.transform = x === 0 ? "" : `translateX(${x}px)`;
+    body.style.opacity = x === 0 ? "" : String(Math.max(0, 1 - Math.abs(x) / body.clientWidth));
+  };
+  let across = false;
+  element.addEventListener("touchmove", (event) => {
     const from = swipe;
-    swipe = undefined;
     const touch = [...event.changedTouches].find((t) => t.identifier === from?.id);
     if (from === undefined || touch === undefined) return;
     const [dx, dy] = [touch.clientX - from.x, touch.clientY - from.y];
-    if (Math.abs(dx) < 64 || Math.abs(dy) > Math.abs(dx) / 2) return;
-    const back = element.querySelector<HTMLButtonElement>(".focus-where .focus-back");
-    const again = dx < 0 ? forward.at(-1) : undefined;
-    if (dx > 0 ? back === null : again === undefined) return;
-    swiping = true;
-    if (dx > 0) {
-      forward.push({ label: "", entity: hooks.scene.chosen(), to: focus, ...(opened === undefined ? {} : { section: opened }), ...(valued === undefined ? {} : { value: valued }) });
-      back!.click();
-    } else {
-      forward.pop();
-      visit(again!);
-    }
-    swiping = false;
+    if (!across && (Math.abs(dx) < 8 || Math.abs(dy) > Math.abs(dx))) return;
+    across = true;
+    const { back, again } = ways();
+    aside((dx > 0 ? back !== null : again !== undefined) ? dx : dx * 0.3, false);
+  }, { passive: true });
+  element.addEventListener("touchcancel", () => {
+    swipe = undefined;
+    across = false;
+    aside(0, true);
+  });
+  element.addEventListener("touchend", (event) => {
+    const from = swipe;
+    swipe = undefined;
+    const followed = across;
+    across = false;
+    const touch = [...event.changedTouches].find((t) => t.identifier === from?.id);
+    if (from === undefined || touch === undefined) return aside(0, true);
+    const [dx, dy] = [touch.clientX - from.x, touch.clientY - from.y];
+    const { back, again } = ways();
+    if (Math.abs(dx) < (followed ? 24 : 64) || Math.abs(dy) > Math.abs(dx) / 2 || (dx > 0 ? back === null : again === undefined)) return aside(0, true);
+    // It goes off the way it was dragged, and what is next comes in from the other side.
+    aside(Math.sign(dx) * body.clientWidth, true);
+    setTimeout(() => {
+      aside(0, false);
+      arriving = dx > 0 ? -1 : 1;
+      swiping = true;
+      if (dx > 0) {
+        forward.push({ label: "", entity: hooks.scene.chosen(), to: focus, ...(opened === undefined ? {} : { section: opened }), ...(valued === undefined ? {} : { value: valued }) });
+        back!.click();
+      } else {
+        forward.pop();
+        visit(again!);
+      }
+      swiping = false;
+      // Nothing drawn took it: the next level gone to is not this swipe's.
+      arriving = undefined;
+    }, 180);
   });
   element.setAttribute("aria-label", "What is chosen, and what is on it");
   const head = el("div", "focus-head");

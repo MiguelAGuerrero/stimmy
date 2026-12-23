@@ -278,8 +278,9 @@
       .focus-bar .layer-look > .num { grid-template-columns: 0 minmax(0, 1fr) 44px 0; }
       .focus-bar .layer-look .num-field { width: 44px; }
       /* The list as a scrub: its rows follow the finger under a band in its middle, and the one there is pointed at (ui/layers-panel.ts). */
-      .layer-rows.scrub { position: relative; flex: none; height: 162px; overflow: hidden; touch-action: none; }
-      .layer-band { position: absolute; left: 0; right: 0; top: calc(50% - 22px); height: 44px; box-sizing: border-box; border: 1.5px solid var(--accent); border-radius: 10px; pointer-events: none; }
+      /* It fills what room the drawer has, its band at the top: the row there first, those after it under it (the owner, step 282). */
+      .layer-rows.scrub { position: relative; flex: none; height: calc(var(--drawer) - 114px); min-height: 100px; overflow: hidden; touch-action: none; }
+      .layer-band { position: absolute; left: 0; right: 0; top: 2px; height: 44px; box-sizing: border-box; border: 1.5px solid var(--accent); border-radius: 10px; pointer-events: none; }
       .layer-rows.scrub .layer-row { border-bottom-color: transparent; background: none; }
       .layer-rows.scrub .layer-row:not(.pointed) .layer-name { color: var(--dim); }
       .focus-bar { overflow: hidden; }
