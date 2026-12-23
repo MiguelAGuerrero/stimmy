@@ -374,3 +374,14 @@ test("a library shape in a slot, given a property it has no knob for, is written
   const place = (it: EntityDefinition) => seen(it, LIBRARY).map(({ x, y, h }) => [x, y, h]);
   assert.deepEqual(place(entity({ g: next as unknown as ArrangementRoot })), place(entity({ g: root })));
 });
+
+test("a layout hands a colour, a stroke and a shadow down to all it holds, however deeply, but what has its own", () => {
+  const root = { count: 3, steps: [{ use: "row", knobs: { width: 300, height: 100 } }, { use: "colour", knobs: { hue: 40 } }, { use: "outline" }, { use: "shadow" }], each: {
+    a: { use: "square", where: "i == 0", fit: "fit" },
+    nest: { count: 2, where: "i == 1", fit: "fit", steps: [{ use: "column", knobs: { width: 50, height: 50 } }], each: { c: { use: "circle", fit: "fit" } } },
+    own: { kind: "free", properties: { "fill.h": 300, corners: 4 }, where: "i == 2", fit: "fit" },
+  } } as unknown as ArrangementRoot;
+  const made = Object.entries(expandRepeats(entity({ g: root }), LIBRARY).components!).filter(([, use]) => ["free", "form"].includes(use.kind)).map(([, use]) => use.properties as Record<string, { rest: number }>);
+  assert.deepEqual(made.map((p) => p["fill.h"]!.rest), [40, 40, 40, 300]);
+  assert.ok(made.every((p) => p["fill.l"]!.rest === 0.8 && p.strokeWidth!.rest === 3 && p.shadowAmount!.rest === 0.6));
+});

@@ -3668,6 +3668,13 @@ Checked: type check, tests (one more, in `test/slots.test.ts`), build; on an emu
 - To fit across a phone held upright, the views there are their pictures alone (each still named for a screen reader and by the crumb of the view opened), and the zoom is its readout, pressed to reset, with two fingers to zoom: − and + are there only where no views are (adding, and the Sounds tab) and on wider screens. The bar is as wide as the scene whatever it holds, the tools at its right end and the eye in its corner. The room step 278 kept under the canvas (`FOOT_ROOM`) is gone with the second row.
 - Checked in a headless browser emulating a phone, upright and on its side. Not tried on a real phone.
 
+### Step 280: a layout hands its colour, stroke and shadow down (the owner: "the layouts don't have the ability to pass down their properties")
+
+- The engine already hands down whatever a group's steps set (a shape takes a value named as one of its properties, however deeply it is nested, unless it has its own), but the library had only `hues` and `fade` to set any: nothing gave one colour to all a layout holds.
+- Three vary entries, as data (`src/library/entries.ts`): `colour` (lightness, chroma, hue), `outline` (width and the stroke's colour) and `shadow` (amount, across, down). Added in a group's Layout view as any step; their knobs are values, linked as any other, so a motion on a layout's hue moves everything in it.
+- Checked on an emulated iPhone 13: cells 2×2 of two squares, a circle and a triangle, `colour` added, all four take it.
+- Not yet: a slot's own tiles show the kind's rest, not what was handed down; these are steps under Layout, not an Appearance view of the layout with a colour picker; motions and effects handed down by a layout are as they were (a template's motion plays what fills it, step 243; an effect on a group covers it whole).
+
 ## Not built yet, or open
 
 | Item | Status |

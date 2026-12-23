@@ -173,6 +173,25 @@ const VARY: Readonly<Record<string, LibraryEntry>> = {
     knobs: { from: { default: 200, min: 0, max: 720 }, to: { default: 320, min: 0, max: 720 }, chroma: { default: 0.13, min: 0, max: 0.37 } },
     makes: { set: { "fill.h": "mix(from, to, u)", "fill.c": "chroma" } },
   },
+  // Handed down (docs/slots-plan.md, step 280): one value for all a path or a layout holds, however deeply, unless what is held has its own.
+  colour: {
+    group: "vary",
+    about: "one colour for all it holds, but what has its own",
+    knobs: { lightness: { default: 0.8, min: 0, max: 1 }, chroma: { default: 0.13, min: 0, max: 0.37 }, hue: { default: 200, min: 0, max: 360, wraps: true } },
+    makes: { set: { "fill.l": "lightness", "fill.c": "chroma", "fill.h": "hue" } },
+  },
+  outline: {
+    group: "vary",
+    about: "one stroke for all it holds, but what has its own",
+    knobs: { width: { default: 3, min: 0, max: 40 }, lightness: { default: 0.97, min: 0, max: 1 }, chroma: { default: 0.02, min: 0, max: 0.37 }, hue: { default: 258, min: 0, max: 360, wraps: true } },
+    makes: { set: { strokeWidth: "width", "stroke.l": "lightness", "stroke.c": "chroma", "stroke.h": "hue" } },
+  },
+  shadow: {
+    group: "vary",
+    about: "one shadow behind all it holds, but what has its own",
+    knobs: { amount: { default: 0.6, min: 0, max: 1 }, across: { default: 0, min: -60, max: 60 }, down: { default: 8, min: -60, max: 60 } },
+    makes: { set: { shadowAmount: "amount", shadowX: "across", shadowY: "down" } },
+  },
   fade: {
     group: "vary",
     about: "from clear to faint along the copies",
