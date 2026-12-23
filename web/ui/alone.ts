@@ -51,8 +51,10 @@ export function aloneOf(definition: EntityDefinition, focus: Focus, touched: rea
   const components = definition.components ?? {};
   const seen = (name: string) => {
     const kind = componentKind(components[name]!, registry);
-    return kind.heard !== true && kind.unseen !== true;
+    return kind.heard !== true && (kind.unseen !== true || kind.filter === true);
   };
+  /** A layer that changes what is beneath it is nothing by itself: the whole scene shows. */
+  const filters = (names: readonly string[]) => names.every((name) => componentKind(components[name]!, registry).filter === true);
   if (focus.at === "part") {
     const use = components[focus.component];
     if (use === undefined) return undefined;
@@ -60,7 +62,7 @@ export function aloneOf(definition: EntityDefinition, focus: Focus, touched: rea
     const own = componentProperties(use, registry);
     const faded = own.alpha?.rest === 0 || own[componentKind(use, registry).reach ?? ""]?.rest === 0;
     const held = !seen(focus.component) || faded ? Object.keys(components).filter((name) => seen(name) && isIn(definition, name, focus.component)) : [];
-    if (held.length === 0 && !seen(focus.component)) return undefined;
+    if (held.length === 0 && (!seen(focus.component) || filters([focus.component]))) return undefined;
     const root = use.made === undefined ? undefined : definition.arrangements?.[use.made];
     const found = root === undefined ? undefined : located(root, use.made!, focus.component);
     // A copy is the same part as what it is a copy of.
@@ -75,6 +77,7 @@ export function aloneOf(definition: EntityDefinition, focus: Focus, touched: rea
   const made = Object.keys(components).filter((name) => components[name]!.made === focus.group && seen(name));
   const id = idOf(focus.group, inner, key);
   if (inner.length === 0 && key === undefined) {
+    if (made.length > 0 && filters(made)) return undefined;
     return { id, members: new Set(made), ...holderOf(root.parent) };
   }
   // The components of every copy of it, and which copy each is in.
@@ -90,7 +93,7 @@ export function aloneOf(definition: EntityDefinition, focus: Focus, touched: rea
   const chain = copies.find((c) => touched.length >= depth && inCopy(touched, c.chain))?.chain ?? copies.find((c) => reach(c.name) >= most / 2)?.chain ?? inner.map((_, k) => touched[k] ?? 1);
   const members = copies.filter((c) => inCopy(c.chain, chain)).map((c) => c.name);
   // Nothing in it yet to see by itself: it shows where it is.
-  if (members.length === 0) return undefined;
+  if (filters(members)) return undefined;
   return { id, members: new Set(members), chain, ...holderOf(key === undefined ? holderOfPath(definition, focus.group, members) : components[members[0] ?? ""]?.parent) };
 }
 

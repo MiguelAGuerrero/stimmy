@@ -51,6 +51,12 @@ export function layersOf(definition: EntityDefinition, registry: Registry): Laye
   return within(undefined) as Layer[];
 }
 
+/** Whether a component is not drawn because it, or something it is nested in, is hidden. */
+export function isHidden(definition: EntityDefinition, component: string): boolean {
+  for (let at: string | undefined = component; at !== undefined; at = definition.components?.[at]?.parent) if (definition.components?.[at]?.hidden === true) return true;
+  return false;
+}
+
 /**
  * What the layer at `at` of `beside`, back to front, is clipped to if it is
  * clipped: the nearest beneath it that is not clipped itself. None where there

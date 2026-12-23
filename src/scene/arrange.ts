@@ -210,9 +210,11 @@ export interface Looks {
   readonly blend?: string | undefined;
   readonly clip?: Clip | undefined;
   readonly mask?: true | undefined;
+  /** Not drawn, nor what is in it or clipped to it. */
+  readonly hidden?: true | undefined;
 }
 /** Of what may say them, those said. */
-export const looksOf = ({ blend, clip, mask }: Looks): Pick<ComponentUse, keyof Looks> => ({ ...(blend === undefined ? {} : { blend }), ...(clip === undefined ? {} : { clip }), ...(mask === undefined ? {} : { mask }) });
+export const looksOf = ({ blend, clip, mask, hidden }: Looks): Pick<ComponentUse, keyof Looks> => ({ ...(blend === undefined ? {} : { blend }), ...(clip === undefined ? {} : { clip }), ...(mask === undefined ? {} : { mask }), ...(hidden === undefined ? {} : { hidden }) });
 
 /** What a select entry makes: the formula a step's `where` reads, with the entry's knobs. */
 export interface SelectMade {
@@ -1557,8 +1559,8 @@ export function withControl(name: string, root: ArrangementRoot, component: stri
 /** What a library shape's use says of it, said by the shape written out: its place among its properties. */
 function asShape(shape: ShapeMade, settings: PathSettings | undefined): Partial<ShapeMade> {
   if (settings === undefined) return {};
-  const { blend, clip, mask, ...place } = settings;
-  return { ...looksOf({ blend, clip, mask }), properties: { ...shape.properties, ...place } };
+  const { blend, clip, mask, hidden, ...place } = settings;
+  return { ...looksOf({ blend, clip, mask, hidden }), properties: { ...shape.properties, ...place } };
 }
 
 /** Where what a control says of how it meets the others is written: beside its opacity, for a shape written out, beside its properties. None for a group of copies over one. */
@@ -1595,7 +1597,7 @@ export function arrange(name: string, use: ArrangementRoot, registry: Registry):
 }
 
 /** Whether a node of an entity was made by an arrangement's moves (and is made afresh with it). */
-export const isMadeNode = (id: string): boolean => id.startsWith("~");
+export const isMadeNode = (id: unknown): boolean => typeof id === "string" && id.startsWith("~");
 
 /** A control's name (`controlName`) at the start of a reference to one of its properties. */
 const OF_CONTROL = /^.* \((?:path|each|.+, over)\)(?=\.)/;

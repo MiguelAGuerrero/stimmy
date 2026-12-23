@@ -48,6 +48,10 @@ const PATHS = {
   swap: '<path d="M4 7.5h11M12 4.500l3 3-3 3M16 13H5M8 10l-3 3 3 3"/>',
   inside: '<path d="M3 6.500V3h3.500M13.500 3H17v3.500M17 13.500V17h-3.500M6.500 17H3v-3.500"/><rect x="7" y="7" width="6" height="6" rx="1"/>',
   layers: '<path d="M10 3l7 3.700-7 3.700-7-3.700z"/><path d="M3 10.200l7 3.700 7-3.700M3 13.500l7 3.500 7-3.500" stroke-opacity="0.6"/>',
+  clip: '<path d="M14 4v6H5M8 7l-3 3 3 3"/>',
+  adjust: '<circle cx="10" cy="10" r="7"/><path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor"/>',
+  mask: '<rect x="2.500" y="4" width="15" height="12" rx="1.500"/><circle cx="10" cy="10" r="3.500" fill="currentColor"/>',
+  group: '<path d="M2.500 6V4.500h5l1.500 2h8.500v9h-15z"/>',
   blend: '<circle cx="7.500" cy="10" r="5"/><circle cx="12.500" cy="10" r="5"/>',
   component: '<path d="M10 2.500l6.500 3.750v7.500L10 17.500l-6.500-3.750v-7.500z"/><path d="M3.500 6.250L10 10l6.500-3.750M10 10v7.500"/>',
   add: '<path d="M10 4v12M4 10h12"/>',
@@ -137,6 +141,7 @@ export function componentIcon(kind: string): IconName {
   if (kind === "ring") return "halo";
   if (kind === "line" || kind === "polygon" || kind === "voice" || kind === "form") return kind;
   if (kind === "free") return "polygon";
+  if (kind === "adjust" || kind === "bloom" || kind === "trails" || kind === "kaleidoscope") return "adjust";
   return "entity";
 }
 

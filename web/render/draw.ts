@@ -32,7 +32,7 @@
 
 import * as THREE from "three/webgpu";
 import { attribute, clamp, floor, Fn, If, max, positionGeometry, varying, vec2, vec3, vec4 } from "three/tsl";
-import { baseAt, componentKind, exposedInto, isLive, layersOf, layout, type ComponentPlace, type Entity, type EntityDefinition, type Layer, type Position, type Registry, type Scene } from "../../src/scene/index.ts";
+import { baseAt, componentKind, componentProperties, exposedInto, isLive, layersOf, layout, type ComponentPlace, type Entity, type EntityDefinition, type Layer, type Position, type Registry, type Scene } from "../../src/scene/index.ts";
 import { BLENDS, EFFECTS, THROUGH } from "../../src/library/index.ts";
 import { oklchToLinearNode } from "./colour-node.ts";
 import { ADDS, AS_IT_IS, CORNER_ROW, COVERS, KINDS, laidAs, packFrame, ROW, SHAPES, type Cover, type ShapeKind } from "./shapes.ts";
@@ -208,6 +208,7 @@ function drawnFrom(entity: Entity, definition: EntityDefinition, registry: Regis
     beside.forEach((layer, k) => {
       const drawn = layer === null ? own() : from(layer);
       const clip = layer?.use.clip;
+      if (clip !== undefined && layer!.use.hidden === true) return;
       const base = clip === undefined ? undefined : baseAt(beside, k, (it) => ({ clip: it?.use.clip !== undefined, filter: it !== null && componentKind(it.use, registry).filter === true }));
       const at = base === undefined ? undefined : all.find((it) => it.layer === base);
       if (at === undefined) return void all.push({ layer, drawn });
@@ -219,7 +220,7 @@ function drawnFrom(entity: Entity, definition: EntityDefinition, registry: Regis
       }
       (clip === "outside" ? set.outside : set.inside).push(drawn);
     });
-    return all.map(({ drawn }) => drawn);
+    return all.filter(({ layer }) => layer?.use.hidden !== true).map(({ drawn }) => drawn);
   };
   const from = ({ component, use, seen, holds }: Layer): Node | Part | Filter => {
     const { blend } = use;
@@ -266,7 +267,16 @@ function drawnFrom(entity: Entity, definition: EntityDefinition, registry: Regis
   const layers = together(layersOf(definition, registry), () => {
     throw new Error("an entity draws nothing itself");
   });
-  return { parts, layers, blended, holders };
+  // With nothing blended or clipped, what is hidden is only left out.
+  const shown = (it: Held): readonly Part[] => (isNode(it) ? it.holds.flatMap(shown) : isFilter(it) || isClipped(it) ? [] : [it]);
+  return { parts: blended ? parts : layers.flatMap(shown), layers, blended, holders };
+}
+
+/** Each component's properties at rest: what one only tried on (web/render/previews.ts) is drawn with, as nothing runs it. */
+function atRest(definition: EntityDefinition, registry: Registry): Record<string, number> {
+  const rests: Record<string, number> = {};
+  for (const [name, use] of Object.entries(definition.components ?? {})) for (const [property, { rest }] of Object.entries(componentProperties(use, registry))) rests[`${name}.${property}`] = rest;
+  return rests;
 }
 
 /** The values one part is drawn with: its own, unprefixed; its other lengths scaled; its reach as laid out; its turn. */
@@ -429,7 +439,7 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
   const see = (key: string, entity: Entity, definition: EntityDefinition, seq: number): Drawn => {
     let seen = drawn.get(key);
     if (seen === undefined || seen.definition !== definition) {
-      seen = { key, definition, ...drawnFrom(entity, definition, registry), frame, seq, on: false, values: {}, places: {}, at: { x: 0, y: 0 } };
+      seen = { key, definition, ...drawnFrom(entity, definition, registry), frame, seq, on: false, values: atRest(definition, registry), places: {}, at: { x: 0, y: 0 } };
       drawn.set(key, seen);
       changed = true;
     }
@@ -622,7 +632,9 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
   };
   /** A layer's own blend, for what is laid as a picture. */
   const laying = (it: Node | Part): string => (it.blend === undefined || it.blend === THROUGH ? "normal" : it.blend);
-  const drawClipped = (seen: Drawn, { base, hidden, inside, outside }: Clipped, opacity: number, only: ReadonlySet<string> | undefined, whole: string | undefined) => {
+  const drawClipped = (seen: Drawn, { base, hidden, inside, outside }: Clipped, opacity: number, only: ReadonlySet<string> | undefined, whole: string | undefined): void => {
+    // The base alone: seen for itself, to be changed.
+    if (only !== undefined && isIn(base, only) && ![...inside, ...outside].some((it) => isIn(it, only))) return drawLayer(seen, base, opacity, only, whole);
     const opacityOf = (it: Node | Part | Filter) => (it.opacity === whole ? 1 : clamped(seen.values[it.opacity]));
     // By itself, or past what a frame can do: as if it were not clipped.
     if (!isIn(base, only) || reading >= MOST_READS) {
@@ -675,7 +687,7 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     for (const it of outside) masked(it, true);
   };
   /** Draw a layer, faded by `opacity` too. `whole` is the opacity of what holds it, that is already faded by it: its own drawing goes by the same name. */
-  const drawLayer = (seen: Drawn, it: Held, opacity: number, only: ReadonlySet<string> | undefined, whole?: string) => {
+  const drawLayer = (seen: Drawn, it: Held, opacity: number, only: ReadonlySet<string> | undefined, whole?: string): void => {
     if (isClipped(it)) return drawClipped(seen, it, opacity, only, whole);
     const own = it.opacity === whole ? 1 : clamped(seen.values[it.opacity]);
     if (own * opacity <= 0) return;
@@ -741,7 +753,7 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
         // The whole of it, its own opacity and blend.
         const whole = clamped(values.opacity);
         if (whole <= 0) continue;
-        if (seen.blended || whole < 1 || (blend !== undefined && blend !== "normal") || seen.holders.some((name) => values[name]! < 1)) {
+        if (seen.blended || whole < 1 || (blend !== undefined && blend !== THROUGH) || seen.holders.some((name) => values[name]! < 1)) {
           const all = (each: number) => {
             for (const layer of seen.layers) drawLayer(seen, layer, each, only);
           };

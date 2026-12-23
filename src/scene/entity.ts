@@ -365,6 +365,8 @@ export interface ComponentUse {
   readonly clip?: Clip;
   /** Not shown itself: a shape for what is clipped to it. */
   readonly mask?: true;
+  /** Not drawn, nor what is nested in it or clipped to it. */
+  readonly hidden?: true;
   /**
    * Events of its entity that strike it: a heard component plays a note at
    * each (a voice's pluck, web/audio/voices.ts). The engine does not read it.

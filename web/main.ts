@@ -58,7 +58,7 @@ import { deleteMine, mineScenes, newMine, renameMine, restoreMine, saveMine, sta
 import { madeCount, unmade, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { addPart, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
 import { deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
-import { isBehaviour, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
+import { isBehaviour, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -268,6 +268,8 @@ const drawing = drawScene(stage);
 const inset = createInset(stage);
 /** The scene in every blend mode, in small, while a Blend section is open. */
 const previews = createPreviews();
+/** Each layer by itself, in small, while the layers are listed. */
+const thumbs = createPreviews();
 
 // Events: entities announce them (their surfaces), and the scene's routes say
 // what they cause (scene.ts). They are listed in the Console and marked on the Timeline.
@@ -646,6 +648,8 @@ function frame(now: number): void {
   const drawn = needsDraw;
   advance(now);
   previews.tick(renderer, world, notHidden, drawn || timing.frames !== before);
+  // Drawn once: a list of layers is for telling them apart, and costs nothing while it is read.
+  thumbs.tick(renderer, world, notHidden, false);
 }
 
 function advance(now: number): void {
@@ -2563,7 +2567,7 @@ function spots(): Spot[] {
     const copy = world.copies[name];
     const label = copy === undefined ? labelOf(name) : `${world.groups[copy.group]!.label ?? copy.group} · ${labelOf(name)}`;
     for (const [component, place] of Object.entries(layout(live.definition, exposedValues(live.entity, live.state), LIBRARY))) {
-      if (aloneView?.members?.has(component) === false) continue;
+      if (aloneView?.members?.has(component) === false || isHidden(live.definition, component)) continue;
       const on = { x: centre.x + (at.x + place.x) * scale, y: centre.y + (at.y + place.y) * scale, reach: place.reach * scale };
       const oval = ovalAt(live, component, place, { ...on, angle: place.angle, scale: place.scale * scale });
       out.push({ entity: name, component, label, kind: live.definition.components?.[component]?.kind ?? "", ...on, ...(oval === undefined ? {} : { oval }) });
@@ -2732,7 +2736,8 @@ focusBar = attachFocus({
     }
   },
   announce: (text) => say(text),
-  preview: (choices) => previewBlends(choices),
+  preview: (choices) => previews.show(...inSmall(choices, false)),
+  thumbs: (pictures) => thumbs.show(...inSmall(pictures, true)),
   blending: () => {
     if (inScene) return;
     inScene = true;
@@ -2750,7 +2755,7 @@ focusBar = attachFocus({
       return "refused" in made ? made : { ...made, own };
     },
   },
-  remove: (name) => removeComponent(selected, name),
+  remove: (name, from) => removeComponent(selected, name, from),
   chooseEntity: (name) => select(name),
   history: () => {
     history_!.refresh(selected);
@@ -3484,13 +3489,13 @@ function ask(text: string, answers: readonly { label: string; run: () => void }[
   toast.classList.add("asking");
 }
 /** Take the component or group `name` of `entity` away, with what is nested in it and the links on it, and say so with Undo; a message if refused. */
-function removeComponent(entity: string, name: string): string | undefined {
+function removeComponent(entity: string, name: string, from?: EntityDefinition): string | undefined {
   const live = world.entities[entity]!;
   const before = { definition: live.definition, racks: [...live.racks] };
   const what = live.definition.components?.[name]?.made ?? name;
   const nested = what === name && live.definition.arrangements?.[name] === undefined ? nestedCount(live.definition, name) : 0;
   try {
-    const { definition, racks } = withoutComponent(live.definition, live.racks, name, LIBRARY);
+    const { definition, racks } = withoutComponent(from ?? live.definition, live.racks, name, LIBRARY);
     rebuild(entity, { definition, racks: [...racks] });
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
@@ -3770,7 +3775,7 @@ function watchAlone(): boolean {
   const places = on ? layout(live.definition, exposedValues(live.entity, live.state), LIBRARY) : {};
   const now = on ? shownAlone(live, places) : aloneNow;
   // Another part: by itself again, but for what the page opens on.
-  if (now?.id !== aloneNow?.id) [inScene, fitted] = [!aloneSeen, false];
+  if (now?.id !== aloneNow?.id) [inScene, fitted] = [!aloneSeen || focusBar?.layering === true, false];
   aloneSeen ||= on;
   aloneNow = now;
   // A drag on the scene is measured in the view it began in.
@@ -3851,24 +3856,24 @@ function withoutPlace(definition: EntityDefinition, group: string): EntityDefini
   const { shape } = pathSplit(path);
   return { ...definition, arrangements: { ...definition.arrangements, [group]: { ...root, ...(shape === undefined ? {} : { path: shape }) } as ArrangementRoot } };
 }
-/** The Blend section's pictures: the chosen entity as each has it, each cut round what is chosen. */
-function previewBlends(choices: readonly { readonly canvas: HTMLCanvasElement; readonly definition: () => EntityDefinition }[]): void {
-  if (choices.length === 0) return previews.show([]);
+/** The scene with the chosen entity as each of these has it, in small: all of it, or cut round what is chosen. */
+function inSmall(choices: readonly { readonly canvas: HTMLCanvasElement; readonly definition: () => EntityDefinition; readonly only?: ReadonlySet<string> }[], whole: boolean): Parameters<typeof previews.show> {
+  if (choices.length === 0) return [[]];
   const live = world.entities[selected]!;
   const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
-  const now = aloneOf(live.definition, focusBar?.focus ?? { at: "none" }, touchedChain, places, LIBRARY);
+  const now = whole ? undefined : aloneOf(live.definition, focusBar?.focus ?? { at: "none" }, touchedChain, places, LIBRARY);
   const boxes = now === undefined ? [] : filled(live, now, places);
   const at = world.placed[selected]!;
-  const box = boxes.length === 0 ? round(0, 0, 100) : boxes.reduce(joined);
+  const box = boxes.length === 0 ? round(0, 0, Math.max(reachNow(selected), 20)) : boxes.reduce(joined);
   // The tiles' proportions, with some of what is round it.
   const height = 1.25 * Math.max(box.bottom - box.top, ((box.right - box.left) * 100) / 128, 24);
   const width = (height * 128) / 100;
   const name = selected;
-  const ways = choices.map(({ canvas, definition }) => {
+  const ways = choices.map(({ canvas, definition, only }) => {
     let of: EntityDefinition | undefined;
-    return { canvas, scene: (scene: typeof world) => ({ ...scene, entities: { ...scene.entities, [name]: { ...scene.entities[name]!, definition: (of ??= expandRepeats(definition(), LIBRARY)) } } }) };
+    return { canvas, ...(only === undefined ? {} : { only: { entity: name, components: only } }), scene: (scene: typeof world) => ({ ...scene, entities: { ...scene.entities, [name]: { ...scene.entities[name]!, definition: (of ??= whole ? definition() : expandRepeats(definition(), LIBRARY)) } } }) };
   });
-  previews.show(ways, { left: at.x + (box.left + box.right - width) / 2, top: at.y + (box.top + box.bottom - height) / 2, width, height });
+  return [ways, { left: at.x + (box.left + box.right - width) / 2, top: at.y + (box.top + box.bottom - height) / 2, width, height }];
 }
 /** Where the scene's origin goes, and how large its pixel, for `now` to fill what shows of the view. */
 function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string, ComponentPlace>>): { x: number; y: number; scale: number } {

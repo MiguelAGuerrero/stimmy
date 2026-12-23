@@ -245,7 +245,7 @@ export function openAsComponents(definition: EntityDefinition, name: string): En
     else if (!isMadeNode(id)) nodes[id] = node;
   }
   // So do its controls' links: what followed a control follows it still.
-  const its = (link: Link) => link.from.startsWith(own) || (!isMadeNode(link.from) && definition.components?.[link.from.slice(0, link.from.indexOf("."))]?.made === name);
+  const its = (link: Link) => typeof (link.from as unknown) === "string" && (link.from.startsWith(own) || !isMadeNode(link.from) && definition.components?.[link.from.slice(0, link.from.indexOf("."))]?.made === name);
   const links: Link[] = definition.links.filter((link) => !isMadeLink(link, definition) || its(link)).map((link) => ({ ...link, from: rename(link.from) as string }));
   const arrangements = { ...(definition.arrangements ?? {}) };
   delete arrangements[name];
