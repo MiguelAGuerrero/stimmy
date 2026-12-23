@@ -3269,6 +3269,8 @@ Checked: type check, tests (`test/shape-box.test.ts` new), build, bench (tiles Ã
 - **As data:** the handles are formulas on the kind (`CORNERED`, `src/library/components.ts`), marked `between` so the page draws them smaller than a corner's. The box is still measured from the corners, so a side bent far out can cross its line.
 - Working the handles out costs about 0.5 ms a frame for a square and 1 ms for eight corners, measured on a server, and only while the shape is the one chosen in Edit.
 
+Checked: type check, 763 tests (a side held on its curve, bent to the finger), build, and the bench, no slower than before. On an emulated iPhone 13: a square's and a hexagon's sides bent in, one linked by a tap, and a square held by a ring bent on all six copies at once.
+
 ## Not built yet, or open
 
 | Item | Status |
