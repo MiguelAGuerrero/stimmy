@@ -407,6 +407,20 @@ function bringButton(className: string, iconName: Parameters<typeof icon>[0], te
   button.addEventListener("click", () => bringSound(by));
   return button;
 }
+/** The empty pad's pictures: a sound coming down into a tray, and a wave being shaped by its handles. Their colours are the card's. */
+const BRING_ART = {
+  import: `<g stroke-width="4"><path d="M22 28v8M31 20v24M40 11v42M49 22v20M58 6v52M67 18v28M76 25v14M85 14v36M94 24v16M103 29v6"/></g><path d="M16 58v8a8 8 0 0 0 8 8h76a8 8 0 0 0 8-8v-8" stroke-width="2.5" opacity=".55"/>`,
+  make: `<path d="M12 42h100" stroke-width="1.5" stroke-dasharray="2 5" opacity=".45"/><path d="M12 42C22 4 37 4 47 42S72 80 82 42 102 14 112 26" stroke-width="4"/><path d="M12 13.5h35M47 70.5h35" stroke-width="1.5" opacity=".55"/><g class="art-dots" stroke-width="2.5"><circle cx="29.5" cy="13.5" r="5"/><circle cx="64.5" cy="70.5" r="5"/></g><path d="M100 48l2.2 6.8 6.8 2.2-6.8 2.2-2.2 6.8-2.2-6.8-6.8-2.2 6.8-2.2z" stroke="none" fill="currentColor"/>`,
+} as const;
+/** A way to fill an empty pad: a picture, what it does, and from what. */
+function bringCard(text: string, from: string, by: "import" | "make"): HTMLButtonElement {
+  const card = Object.assign(document.createElement("button"), { type: "button", className: `bring-card ${by}` });
+  card.innerHTML = `<svg viewBox="0 0 124 84" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${BRING_ART[by]}</svg><b></b><small></small>`;
+  card.querySelector("b")!.textContent = text;
+  card.querySelector("small")!.textContent = from;
+  card.addEventListener("click", () => bringSound(by));
+  return card;
+}
 /** The way back to Edit, last in the pad's row: in Play the top bar is gone and the pad is the toolbar. */
 const padEdit = Object.assign(document.createElement("button"), { type: "button", className: "pad-edit", textContent: "Edit" });
 padEdit.setAttribute("aria-label", "Edit: show the editor");
@@ -423,7 +437,7 @@ const looper = attachLooper(looperElement, acts, {
     return things;
   },
   lead: bringButton("pad-bring", "add", "Sound", "import"),
-  empty: [bringButton("", "import", "Import a sound", "import"), bringButton("", "add", "Make your own", "make")],
+  empty: [bringCard("Import a sound", "File or library", "import"), bringCard("Make your own", "Notes and beats", "make")],
   trail: [padEdit],
   // The scene sits in what the pad leaves: folded, it takes the room back.
   folded: () => requestAnimationFrame(() => resize()),

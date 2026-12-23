@@ -3464,6 +3464,12 @@ Checked: type check, tests, build; on emulated phones 604 and 844 px tall, one o
 
 Checked: type check, tests, build; on an emulated phone a pan, a pinch, the buttons, the reset and a touch with Pan on and off; a desktop. Not tried on a real phone.
 
+### Step 254: the empty pad as two pictures (the owner: "Make this prettier, at least centered. Use images or icons, and maybe like a subscript")
+
+- Import a sound and Make your own are two cards in the middle of the pad, side by side: a picture drawn for each (a sound in a tray, a wave with handles), its own colour, its name, and under it what it is from or of ("File or library", "Notes and beats"), a name rather than a hint (`bringCard` in `web/main.ts`).
+
+Checked: type check, tests, build; on emulated phones 568 and 664 px tall, one on its side, and a desktop: both cards open what they say. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
