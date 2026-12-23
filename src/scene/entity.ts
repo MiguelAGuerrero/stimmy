@@ -313,6 +313,8 @@ export interface ShapeHandle {
   readonly name: string;
   /** A point of the shape itself, drawn right on it; the others are its box's, drawn a little out from it. */
   readonly own?: boolean;
+  /** Between two such points: drawn smaller than they are. */
+  readonly between?: boolean;
   readonly x: Formula;
   readonly y: Formula;
   /** Each property it changes, and what to. */

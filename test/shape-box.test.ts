@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { COMPONENTS, LIBRARY } from "../src/library/index.ts";
+import { COMPONENTS, cornerAt, LIBRARY, SIDE_CURVES, SIDE_HOLDS, sideOf, sideOffset } from "../src/library/index.ts";
 import { componentKind, controlName, evaluate, copyCentres, guideOf, isUnseen, layout, slotsOf, withProperty, arrange, controlsOf, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
 import { createScene } from "../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";
@@ -76,6 +76,38 @@ test("either end of a line goes to the finger, and the other stays, turned and s
     const to = turned({ x: 40, y: 60 }, 30, 2);
     near(after[2 - stays]!, 10 + to.x, `${name} at the finger`, 3); near(after[3 - stays]!, -20 + to.y, `${name} at the finger`, 3);
   }
+});
+
+test("a side is held on its curve, and bends to the finger, whatever it follows, wherever its corners are", () => {
+  SIDE_CURVES.forEach((name, curve) => {
+    for (const n of [1, 4]) {
+      const { drag, definition, values } = shapes("free", { radius: 50, corners: 4, curve, bend: 0.3, x2: 0.2, y4: -0.3, stretch: 1.5, angle: 25, [`bend${n}`]: 0.1 });
+      const kind = componentKind(definition.components!.it!, LIBRARY);
+      const drawnOf = (d: EntityDefinition, v: Record<string, number>) => drawnValues("it", d.components!.it!, kind, layout(d, v, LIBRARY).it!, v, LIBRARY);
+      const drawn = drawnOf(definition, values);
+      const place = (k: number) => { const c = cornerAt(4, k, drawn[`x${k}`]!, drawn[`y${k}`]!); return { x: c.x * 75, y: c.y * 50 }; };
+      const [a, b] = [place(n), place((n % 4) + 1)];
+      // Where the curve is, `along` and as far out as it is drawn.
+      const on = (v: Record<string, number>) => {
+        const side = sideOf(v, n);
+        const { along } = SIDE_HOLDS[curve]!;
+        const out = sideOffset(side, along);
+        return { x: a.x + (b.x - a.x) * along + (b.y - a.y) * out, y: a.y + (b.y - a.y) * along - (b.x - a.x) * out };
+      };
+      const held = handlesOf(kind, drawn).find((h) => h.name === `side ${n}`)!;
+      near(held.x, on(drawn).x, name); near(held.y, on(drawn).y, name);
+      for (const bend of [-0.7, 0.6]) {
+        // A finger where that bend would put it.
+        const to = on({ ...drawn, curve: curve || 1, bend: 0, [`bend${n}`]: bend });
+        const { next } = drag(`side ${n}`, to.x, to.y);
+        near(sideOf(drawnOf(next.definition, next.values), n).bend, bend, `${name} bent ${bend}`, 0.01);
+      }
+      // Near straight is straight.
+      const flat = on({ ...drawn, bend: 0, [`bend${n}`]: 0.02 });
+      const v = drag(`side ${n}`, flat.x, flat.y).next;
+      near(sideOffset(sideOf(drawnOf(v.definition, v.values), n), 0.5), 0, `${name} straight`, 1e-6);
+    }
+  });
 });
 
 const ring = (extra: Partial<ArrangementRoot> = {}): EntityDefinition => ({

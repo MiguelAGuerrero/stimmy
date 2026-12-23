@@ -34,7 +34,7 @@
 // enough to fold under Advanced (docs/mockups/lanes.html).
 
 import type { ComponentKind, PropertyKind, ShapeHandle } from "../scene/index.ts";
-import { CORNERS_LEAST, CORNERS_MOST, SIDE_CURVES } from "./corners.ts";
+import { CORNERS_LEAST, CORNERS_MOST, SIDE_CURVES, SIDE_HOLDS } from "./corners.ts";
 
 /** What every component has: where it sits relative to its entity, and how large. */
 export const PLACE: Readonly<Record<string, PropertyKind>> = {
@@ -119,14 +119,41 @@ const CORNERED = ((): Pick<ComponentKind, "box" | "handles"> => {
     const [w, t] = [`(stretch * ${reach[h]})`, reach[v]];
     return { name: `${v} ${h}`, x: sideAt[h], y: sideAt[v], set: { radius: `max((${out("x", h === "left" ? -1 : 1)} * ${w} + ${out("y", v === "top" ? -1 : 1)} * ${t}) / (${w} * ${w} + ${t} * ${t}), 1)` } };
   };
+  const corner = (n: number) => ({ x: `radius * stretch * (${even(n).x} + x${n})`, y: `radius * (${even(n).y} + y${n})` });
+  /** A side, held where its curve is out from the straight one (SIDE_HOLDS): out bends it out, in bends it in, and near straight is straight. */
+  const bend = (n: number): ShapeHandle => {
+    const from = corner(n);
+    // The next corner, or for the last side, the first.
+    const next = corner((n % CORNERS_MOST) + 1);
+    const first = corner(1);
+    const last = `(${count} == ${n})`;
+    const to = n === CORNERS_MOST ? first : { x: `(${last} * ${first.x} + (1 - ${last}) * ${next.x})`, y: `(${last} * ${first.y} + (1 - ${last}) * ${next.y})` };
+    const [ex, ey] = [`(${to.x} - ${from.x})`, `(${to.y} - ${from.y})`];
+    // What it follows: its own curve, or the shape's.
+    const own = `round(clamp(curve${n}, 0, ${SIDE_CURVES.length}))`;
+    const curve = `((${own} > 0) * (${own} - 1) + (${own} == 0) * round(clamp(curve, 0, ${SIDE_CURVES.length - 1})))`;
+    // A straight side's, and what each curve that differs has more: worked out every frame, so kept short.
+    const held = (what: "along" | "out") => `(${[SIDE_HOLDS[0]![what], ...SIDE_HOLDS.flatMap((hold, k) => (hold[what] === SIDE_HOLDS[0]![what] ? [] : [`(${curve} == ${k}) * (${hold[what] - SIDE_HOLDS[0]![what]})`]))].join(" + ")})`;
+    // The shape's bend is in it only if it follows a curve.
+    const every = `(${curve} > 0) * bend`;
+    const height = `${held("out")} * clamp(${every} + bend${n}, -1, 1)`;
+    const [ax, ay] = [`(${from.x} + ${ex} * ${held("along")})`, `(${from.y} + ${ey} * ${held("along")})`];
+    const asked = `clamp(((x - ${ax}) * ${ey} - (y - ${ay}) * ${ex}) / max(${ex} * ${ex} + ${ey} * ${ey}, 0.01) / ${held("out")}, -1, 1)`;
+    return {
+      name: `side ${n}`, when: there(n), own: true, between: true,
+      x: `${ax} + ${ey} * ${height}`, y: `${ay} - ${ex} * ${height}`,
+      set: { [`bend${n}`]: `(abs(${asked}) > 0.05) * ${asked} - ${every}` },
+    };
+  };
   return {
     box: { left, right, top, bottom },
     handles: [
       across("left", -1), across("right", 1), down("top", -1), down("bottom", 1),
       whole("top", "left"), whole("top", "right"), whole("bottom", "right"), whole("bottom", "left"),
+      ...all.map(bend),
       ...all.map((n): ShapeHandle => ({
         name: `corner ${n}`, when: there(n), own: true,
-        x: `radius * stretch * (${even(n).x} + x${n})`, y: `radius * (${even(n).y} + y${n})`,
+        ...corner(n),
         set: { [`x${n}`]: `clamp(x / max(radius * stretch, 0.01) - ${even(n).x}, -3, 3)`, [`y${n}`]: `clamp(y / max(radius, 0.01) - ${even(n).y}, -3, 3)` },
       })),
     ],

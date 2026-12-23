@@ -71,10 +71,12 @@ export interface Side {
 
 const held = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** Side `n` of a shape, from its values: its own curve if it chose one, else the shape's, with both bends. */
+/** Side `n` of a shape, from its values: its own curve if it chose one, else the shape's, with both bends. A straight side given a bend of its own is an arc of just that. */
 export function sideOf(values: Readonly<Record<string, number>>, n: number): Side {
   const own = held(Math.round(values[`curve${n}`]!), 0, SIDE_CURVES.length);
   const curve = own > 0 ? own - 1 : held(Math.round(values.curve!), 0, SIDE_CURVES.length - 1);
+  const its = values[`bend${n}`]!;
+  if (curve === STRAIGHT && its !== 0) return { curve: ROUND, bend: held(its, -1, 1) };
   return { curve, bend: held(values.bend! + values[`bend${n}`]!, -1, 1) };
 }
 
@@ -90,6 +92,18 @@ export function sideOffset({ curve, bend }: Side, t: number): number {
   }
   return bend * (CURVES[SIDE_CURVES[curve] as Curve](t) - t);
 }
+
+/**
+ * Where along each curve a side is taken hold of to bend it, and how far out it
+ * is there at a bend of 1, in lengths of the side: its middle, or for a curve
+ * that crosses the straight side there, a quarter of the way.
+ */
+export const SIDE_HOLDS: readonly { readonly along: number; readonly out: number }[] = SIDE_CURVES.map((_, curve) => {
+  // A straight side bends into an arc.
+  const as = { curve: curve === STRAIGHT ? ROUND : curve, bend: 1 };
+  const along = Math.abs(sideOffset(as, 0.5)) > 0.05 ? 0.5 : 0.25;
+  return { along, out: sideOffset(as, along) };
+});
 
 /** Steps a side is looked at in, for how far it reaches. */
 const LOOKS = 32;

@@ -1965,7 +1965,7 @@ function drawBox(boxed: Boxed, svg: (tag: string, attributes: Record<string, str
     const [side, level] = h.own === true ? [false, false] : [Math.abs(h.x - mx) > (right - left) * 0.499 && right > left, Math.abs(h.y - my) > (bottom - top) * 0.499 && bottom > top];
     const spot = { transform: `${put(boxPoint(boxed, h))} rotate(${frame.angle.toFixed(1)})` };
     // A corner square, a side a bar along it, a point of the shape's own round.
-    const [w, high] = side && level ? [12, 12] : side ? [8, 20] : level ? [20, 8] : [14, 14];
+    const [w, high] = side && level ? [12, 12] : side ? [8, 20] : level ? [20, 8] : h.between === true ? [9, 9] : [14, 14];
     group.append(
       svg("circle", { ...spot, class: "box-hit", r: "20", "data-box": String(k) }),
       svg("rect", { ...spot, ...linked(String(k)), class: "box-handle", x: String(-w / 2), y: String(-high / 2), width: String(w), height: String(high), rx: side !== level ? "4" : side ? "3" : "7" }),

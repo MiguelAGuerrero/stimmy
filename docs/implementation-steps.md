@@ -3221,7 +3221,7 @@ Checked: type check, tests (`test/delay.test.ts`; the compiled engine and lanes 
 - **How it is drawn** (`free` in `web/render/shapes.ts`): the piece between a side and its curve is turned inside out, which adds what is outside and takes away what is inside, so sides that cross still draw. A side is one float beside its corners, two more attributes in the buffer only such scenes have.
 - **`choices`** on a property kind: it is one of a few things rather than an amount, and the editor shows them to pick from, a curve as its picture (`choiceControl`, `web/ui/number.ts`).
 
-Not yet: a handle at a side's middle to bend it on the canvas.
+A handle on each side to bend it on the canvas: step 233.
 
 Checked: type check, tests, build. In Chromium at an emulated iPhone 13: every curve bent both ways, sides of their own, turned and crossed, in Play at full resolution; a curve picked for all sides in Look and for one side in All properties. Not tried on a real phone.
 
@@ -3261,6 +3261,13 @@ What is chosen in Edit has a box with handles, as in a photo editor:
 Not yet: drawing a path freehand (the owner: "Just reshaping for now").
 
 Checked: type check, tests (`test/shape-box.test.ts` new), build, bench (tiles ×1,951: a step 3.0 to 3.4 ms, packing 2.2 to 3.0 ms; the circle no different). In Chromium at an emulated iPhone 13 and at a desktop's size: a disc, a star, a line and a free polygon shaped; a ring, and a ring inside a ring, widened and turned; taps and the tray linking a turn, a width and a corner; a pinch; colour on a star and on 800 linked copies. Not tried on a real phone.
+
+### Step 233: a side bent where it is (the owner: a bend "would be a nice quality of life")
+
+- **A small handle on each side** of a `free` shape, between its corners' own, on the curve where it goes furthest out (`SIDE_HOLDS`, `src/library/corners.ts`: halfway for an arc and the even curves, a quarter along for those that overshoot). Dragged out or in, the side follows the finger and only its own bend changes; brought nearly back, it is straight again. Tapped, it links the bend, as any handle does (step 232).
+- **A straight side bent is an arc.** A side with no curve of its own, on a shape whose sides are straight, needs no curve picked first: a bend of its own rounds it.
+- **As data:** the handles are formulas on the kind (`CORNERED`, `src/library/components.ts`), marked `between` so the page draws them smaller than a corner's. The box is still measured from the corners, so a side bent far out can cross its line.
+- Working the handles out costs about 0.5 ms a frame for a square and 1 ms for eight corners, measured on a server, and only while the shape is the one chosen in Edit.
 
 ## Not built yet, or open
 

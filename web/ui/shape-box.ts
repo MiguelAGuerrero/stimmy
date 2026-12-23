@@ -32,6 +32,7 @@ export interface HandleAt extends Point {
   readonly name: string;
   /** On the shape itself, not its box. */
   readonly own?: boolean;
+  readonly between?: boolean;
 }
 
 /** What a drag asks for, as changes: of properties, of the place in the frame the shape is put in, and degrees of turn. */
@@ -67,7 +68,7 @@ export function sidesOf(kind: ComponentKind, drawn: Scope): Sides | undefined {
 
 /** Its handles, where they are; one whose `when` is not above 0 is not there. */
 export function handlesOf(kind: ComponentKind, drawn: Scope): HandleAt[] {
-  return (kind.handles ?? []).filter((h) => h.when === undefined || evaluate(h.when, drawn) > 0).map((h) => ({ name: h.name, x: evaluate(h.x, drawn), y: evaluate(h.y, drawn), ...(h.own === true ? { own: true } : {}) }));
+  return (kind.handles ?? []).filter((h) => h.when === undefined || evaluate(h.when, drawn) > 0).map((h) => ({ name: h.name, x: evaluate(h.x, drawn), y: evaluate(h.y, drawn), ...(h.own === true ? { own: true } : {}), ...(h.between === true ? { between: true } : {}) }));
 }
 
 /** What taking the handle to `to` asks for; `own` is the shape's turn and scale in the frame it is put in. */
