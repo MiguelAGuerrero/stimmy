@@ -1,7 +1,7 @@
 // The scenes the page can run, by name, and which one it runs: the one named
-// in the address (?scene=orbitals), else the last one picked, else the
-// circle. Picking one in the Project panel keeps it and reloads the page,
-// so every panel starts afresh on it (docs/visuals-gaps.md).
+// in the address (?scene=orbitals); none named, the launcher opens to pick
+// one (ui/launcher.ts, step 322). Picking one reloads the page on it, so every
+// panel starts afresh (docs/visuals-gaps.md), and is kept as the last opened.
 //
 // The circle is the scene the editor was built on. The next six are examples of
 // what a scene can be: voices, what a layout gives its slots, motions that play
@@ -72,13 +72,24 @@ export { isMine, rooted };
 
 const KEPT = "stimmy.scene";
 
-/** The scene to run: the address's, else the last picked, else the circle. */
-export function chosenScene(): string {
+/** The scene the address names, if there is one of that name. */
+export function askedScene(): string | undefined {
   const asked = new URLSearchParams(location.search).get("scene");
-  if (asked !== null && Object.hasOwn(SCENES, asked)) return asked;
+  return asked !== null && Object.hasOwn(SCENES, asked) ? asked : undefined;
+}
+
+/** The scene last opened, if there still is one of that name. */
+export function lastScene(): string | undefined {
   let kept: string | null = null;
-  try { kept = localStorage.getItem(KEPT); } catch { /* storage refused: the circle */ }
-  return kept !== null && Object.hasOwn(SCENES, kept) ? kept : "circle";
+  try { kept = localStorage.getItem(KEPT); } catch { /* storage refused: none */ }
+  return kept !== null && Object.hasOwn(SCENES, kept) ? kept : undefined;
+}
+
+/** Back to the launcher: the page with no scene named. */
+export function goHome(): void {
+  const url = new URL(location.href);
+  url.searchParams.delete("scene");
+  location.href = url.toString();
 }
 
 /** Run `name` from now on: kept, and the page reloaded on it. */

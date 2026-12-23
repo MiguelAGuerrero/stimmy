@@ -4025,6 +4025,19 @@ The owner: back in Import "closes out the sound panel"; its name and ‹ should 
 
 Checked: type check, tests, build. On an emulated iPhone 13: Import opened from the pad, scrolled, gone back by ‹ and by swipes both ways, a file imported from the pad, and the focus bar's own swipes. Not tried on a real phone.
 
+### Step 322: a launcher (the owner: "a standard launcher ... to open up a preset project or create your own rather than landing straight into the app")
+
+The app's own address, and its icon on a home screen, open a launcher (`web/ui/launcher.ts`) instead of the last scene:
+
+- **Last opened**, one touch from where one was; **Your scenes**, New scene first, then the last changed first; **Presets**, the built-in scenes. New scene opens in Edit on its library, as before.
+- **A card's picture** is the scene itself: run for a moment, touched once, drawn off the page as its card comes into view (`web/render/stills.ts`), so a preset or a scene of one's own that changes needs no picture kept.
+- **What opens** is the address's to say (`web/start.ts`): `?scene=lotus` opens the scene, so a reload stays in it and a link still works; none, or one there is not, the launcher. Each is loaded only when it is what opens.
+- **The way back**: ‹ in the top bar in Edit and in the scene's corner in Play. A scene deleted goes to the launcher too, where Undo is.
+
+Not yet: renaming or deleting from a card (both are in the scene's menu); kits and one's own components in the launcher.
+
+Checked: type check, tests, build. On an emulated iPhone 13 and at 1280 px: every still drawn, New scene, back, a scene of one's own opened, deleted and undone, a preset opened and left from Play, the browser's back, an address of no scene; the built site opened offline. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

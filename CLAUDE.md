@@ -74,7 +74,8 @@ web/                     the app: one consumer of the engine
   scene.ts               the page's scene, as plain data
   scenes/                the scenes the page can run (index.ts) and picks between: the circle, six examples of what a scene can be (Choir, Bars, Lotus, Quilt, Flywheel, Ribbon, step 319), six visual studies, Hum (the circle with a voice) Garden (compositions from the library) Kaleidoscope and Comets (effects on the whole picture), with the helpers they need (build.ts), and the person's own, made blank or by editing a built-in one, and kept on the device (mine.ts), a running scene written as data (written.ts), older ones brought forward as they are read (plain.ts)
   stepper.ts             the engine's clock: 120 fixed steps a second, the remainder carried
-  main.ts                the page: runs the scene, frame loop, editor wiring, debug panel
+  start.ts               what the page opens: the scene its address names, or the launcher (ui/launcher.ts, step 322)
+  main.ts                the page of a scene: runs the scene, frame loop, editor wiring, debug panel
 test/                    node --test, TypeScript run directly
 bench/                   npm run bench: what a step and a frame's drawing cost, by scene and at scale
 ```

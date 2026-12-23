@@ -63,9 +63,9 @@ import { changed, hasLanes } from "./ui/lanes.ts";
 import { GROUP_COLOURS, modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
-import { BUILT_IN, chosenScene, isMine, nowScene, pickScene, rooted, sceneArriving, SCENES } from "./scenes/index.ts";
+import { askedScene, BUILT_IN, goHome, isMine, nowScene, pickScene, rooted, sceneArriving, SCENES } from "./scenes/index.ts";
 import { forgetScene, saveSceneSounds, saveSceneTempo, sceneSounds, sceneTempo, scenesWith } from "./scenes/sounds.ts";
-import { CANVAS, copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
+import { CANVAS, copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, saveMine, stashDeleted } from "./scenes/mine.ts";
 import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
 import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { addPart, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
@@ -164,12 +164,12 @@ camera.position.z = 1;
 // The editor acts on one entity at a time, the selected one: a touch selects
 // what it lands on. It changes its racks and its definition while it runs
 // (see `rebuild`).
-// Which scene: the one picked in the Project panel, or named in the address (scenes/index.ts).
+// Which scene: the one the address names (scenes/index.ts); with none named, the launcher is what opened (start.ts).
 // One that cannot be opened (kept by an older version, or damaged) must not leave the page blank, since it
 // would be opened again every time: the circle opens instead, and says so (below, at the end).
 // Every scene has a root, so an effect can be added to any (scenes/mine.ts, `rooted`).
 const opened = ((): { name: string; scene: SceneDefinition; world: ReturnType<typeof createScene>; refused?: { name: string; why: string } } => {
-  const name = chosenScene();
+  const name = askedScene() ?? "circle";
   const open = (which: string) => {
     // A component is no scene: it has no effects on the whole picture to keep.
     const written = isPart(which) ? SCENES[which]!.scene : rooted(SCENES[which]!.scene);
@@ -633,7 +633,7 @@ scenePick.addEventListener("change", () => {
   if (asked === "~delete") return deleteScene();
   void choose(asked);
 });
-/** Delete a scene of the person's own, the one in view unless another is named, and open the circle, where Undo brings it back. */
+/** Delete a scene of the person's own, the one in view unless another is named, and go to the launcher, where Undo brings it back. */
 function deleteScene(name = sceneName): void {
   if (isPart(name)) {
     // Used somewhere: it says where, and stays.
@@ -649,7 +649,7 @@ function deleteScene(name = sceneName): void {
   }
   const gone = () => {
     deleteMine(name);
-    void choose("circle");
+    goHome();
   };
   // Only where it could not be kept for Undo is it asked first.
   if (stashDeleted(name)) gone();
@@ -658,6 +658,8 @@ function deleteScene(name = sceneName): void {
 const docDelete = document.querySelector<HTMLButtonElement>("#docDelete")!;
 docDelete.hidden = !mine;
 docDelete.addEventListener("click", () => deleteScene());
+// The way back to the launcher, in the top bar in Edit and in the scene's corner in Play: once an edit just made is kept.
+for (const home of document.querySelectorAll("[data-home]")) home.addEventListener("click", () => setTimeout(goHome, 20));
 const EDITED_FROM = "stimmy.partFrom";
 /** Where to go back to from the component open: the scenes and components gone through to it. */
 function partsBack(): string[] {
@@ -5047,17 +5049,5 @@ if (opened.refused !== undefined) {
   console.error(`the scene "${name}" could not be opened: ${why}`);
   say(`${SCENES[name]!.label} could not be opened: ${why}`, isMine(name) || isPart(name) ? [{ label: "Delete it", run: () => deleteScene(name) }] : [], 20000);
 }
-// A scene was just deleted: said here, with Undo to bring it back and open it.
-const deleted = takeDeleted();
-if (deleted !== undefined) say(`${deleted.entry.label} deleted`, [{ label: "Undo", run: () => void choose(restoreMine(deleted.name, deleted.entry)) }]);
-
-// Offline and installable: the service worker (public/sw.js) stores the page
-// and its files. Only in the built site: in development it would serve stale
-// files.
-if (import.meta.env.PROD && "serviceWorker" in navigator) {
-  // A newer worker is asked for on every opening: left to itself, a browser may put it off, and the old one's faults go on.
-  navigator.serviceWorker.register("./sw.js").then((worker) => (navigator.onLine ? worker.update() : undefined)).catch((error) => console.warn("no offline support:", error));
-}
-
 // Started: from here an error is the Console's, not the "could not start" panel's (index.html).
 document.documentElement.dataset.started = "";

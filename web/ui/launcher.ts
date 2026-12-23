@@ -1,0 +1,117 @@
+// The launcher: what the app opens on, before any scene (web/start.ts). The
+// scene last opened, the person's own with New scene first, then the presets
+// (the built-in scenes), each a card with a still of it (render/stills.ts).
+// Opening one is going to its address (scenes/index.ts); the scene's own way
+// back here is Scenes (`goHome`).
+
+import { LIBRARY } from "../library.ts";
+import { createStills } from "../render/stills.ts";
+import { BUILT_IN, lastScene, pickScene, rooted, SCENES } from "../scenes/index.ts";
+import { mineScenes, newMine, restoreMine, takeDeleted } from "../scenes/mine.ts";
+import { el } from "./dom.ts";
+import { icon } from "./icons.ts";
+
+/** The person's own scenes, the one last changed first. */
+export function mineByChanged(all: Readonly<Record<string, { readonly changed: number }>>): string[] {
+  return Object.entries(all).sort(([, a], [, b]) => (b.changed || 0) - (a.changed || 0)).map(([name]) => name);
+}
+
+export function openLauncher(container: HTMLElement): void {
+  /** The stills still to be drawn, by card. */
+  const waiting = new Map<Element, string>();
+  const still = (name: string) => {
+    const canvas = el("canvas", "launch-still");
+    canvas.setAttribute("aria-hidden", "true");
+    waiting.set(canvas, name);
+    return canvas;
+  };
+  const button = (className: string, run: () => void, ...children: (Node | string)[]) => {
+    const made = el("button", className, ...children);
+    made.type = "button";
+    made.addEventListener("click", run);
+    return made;
+  };
+  const card = (name: string) => {
+    const { label, about } = SCENES[name]!;
+    const made = button("launch-card", () => pickScene(name), still(name), el("span", "launch-name", label));
+    made.dataset.scene = name;
+    made.title = about;
+    return made;
+  };
+  const section = (title: string, ...cards: HTMLElement[]) => el("section", "", el("h2", "", title), el("div", "launch-grid", ...cards));
+
+  const note = el("p", "launch-note");
+  note.setAttribute("role", "status");
+  note.hidden = true;
+  const say = (text: string, ...actions: HTMLElement[]) => {
+    note.replaceChildren(el("span", "", text), ...actions);
+    note.hidden = false;
+  };
+  const fresh = button("launch-card launch-new", () => {
+    try {
+      pickScene(newMine(), { mode: "edit", add: true });
+    } catch (error) {
+      say(`No new scene could be kept: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }, el("span", "launch-still", icon("add")), el("span", "launch-name", "New scene"));
+
+  const last = lastScene();
+  const again = last === undefined ? [] : [button("launch-last", () => pickScene(last), still(last), el("span", "", el("small", "", "Last opened"), el("b", "", SCENES[last]!.label)), icon("chev"))];
+  container.replaceChildren(
+    el("div", "sheet-scroll", el("div", "launch-page", el("h1", "", "stimmy"), note, ...again,
+      section("Your scenes", fresh, ...mineByChanged(mineScenes()).filter((name) => Object.hasOwn(SCENES, name)).map(card)),
+      section("Presets", ...Object.keys(BUILT_IN).map(card)))),
+  );
+  container.hidden = false;
+
+  // A scene was deleted just before: said here, with Undo to bring it back and open it.
+  const deleted = takeDeleted();
+  if (deleted !== undefined) say(`${deleted.entry.label} deleted`, button("", () => pickScene(restoreMine(deleted.name, deleted.entry)), "Undo"));
+
+  // Gone back to by the browser, which kept the page as it was left: the scenes may have changed since.
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) location.reload();
+  });
+  void drawStills(waiting);
+}
+
+/** Draw the stills as their cards come into view, one at a time, so the page answers a touch between them. */
+async function drawStills(waiting: Map<Element, string>): Promise<void> {
+  let stills: Awaited<ReturnType<typeof createStills>>;
+  try {
+    stills = await createStills(LIBRARY);
+  } catch (error) {
+    // The names are enough to open one by.
+    return console.warn("no stills:", error);
+  }
+  const seen: Element[] = [];
+  let drawing = false;
+  const next = () => {
+    const canvas = seen.shift();
+    if (canvas === undefined) {
+      drawing = false;
+      if (waiting.size === 0) stills.dispose();
+      return;
+    }
+    drawing = true;
+    const name = waiting.get(canvas)!;
+    waiting.delete(canvas);
+    try {
+      stills.draw(rooted(SCENES[name]!.scene), canvas as HTMLCanvasElement);
+      canvas.classList.add("drawn");
+    } catch (error) {
+      // Kept by an older version, or damaged: opened, it says why (main.ts).
+      console.warn(`no still of ${name}:`, error);
+    }
+    setTimeout(next, 16);
+  };
+  const watch = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      if (!isIntersecting) continue;
+      watch.unobserve(target);
+      seen.push(target);
+    }
+    if (!drawing) next();
+  }, { rootMargin: "200px" });
+  for (const canvas of waiting.keys()) watch.observe(canvas);
+}

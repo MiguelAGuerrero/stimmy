@@ -1,0 +1,29 @@
+// What the page opens: the scene its address names (?scene=lotus), or, where
+// it names none, the launcher (ui/launcher.ts). The app's own address and its
+// icon on a home screen name none; a reload stays in the scene it is on.
+// Each is loaded only when it is what opens: main.ts runs its scene as it loads.
+
+import { askedScene } from "./scenes/index.ts";
+
+/** Whether the page shows the launcher or the scene: the rest is hidden by its styles (index.html). */
+const at = askedScene() === undefined ? "launcher" : "scene";
+document.documentElement.dataset.at = at;
+
+try {
+  if (at === "scene") await import("./main.ts");
+  else {
+    (await import("./ui/launcher.ts")).openLauncher(document.querySelector<HTMLElement>("#launcher")!);
+    document.documentElement.dataset.started = "";
+  }
+} catch (error) {
+  // As an error of the page's own, so the panel that says it could not start shows (index.html).
+  reportError(error);
+}
+
+// Offline and installable: the service worker (public/sw.js) stores the page
+// and its files. Only in the built site: in development it would serve stale
+// files.
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  // A newer worker is asked for on every opening: left to itself, a browser may put it off, and the old one's faults go on.
+  navigator.serviceWorker.register("./sw.js").then((worker) => (navigator.onLine ? worker.update() : undefined)).catch((error) => console.warn("no offline support:", error));
+}
