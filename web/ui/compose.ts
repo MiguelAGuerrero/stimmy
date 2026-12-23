@@ -7,7 +7,7 @@
 // take steps), a group repeated, a step moved, switched off or given a
 // selector. And taking a component or a group away with all that hangs on it.
 
-import { playedVoicesOf, voiceOf } from "./voices.ts";
+import { playedVoicesOf, strayVoices, voiceOf, voicesBy, wayTo } from "./voices.ts";
 import { isState, playedBy, tidied } from "./motion-links.ts";
 import { copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isHeld, isHole, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type PathSettings, type RackDefinition, type Registry, type Step, slotKey, spacing, slotsOfEntry, type Hole } from "../../src/scene/index.ts";
 import { unlisted } from "./stacking.ts";
@@ -55,7 +55,7 @@ export function goneWith(definition: EntityDefinition, name: string): { componen
   for (let size = -1; size !== components.size + arrangements.size; ) {
     size = components.size + arrangements.size;
     // A voice goes with what it is on.
-    for (const { name: voice, play: { on } } of playedVoicesOf(definition)) if (on !== undefined && (components.has(on) || arrangements.has(on))) components.add(voice);
+    for (const { name: voice, play: { on } } of playedVoicesOf(definition)) if (on !== undefined && (components.has(on) || arrangements.has(wayTo(on)[0]!))) components.add(voice);
     for (const [component, use] of Object.entries(all)) {
       if ((use.parent !== undefined && components.has(use.parent)) || (use.made !== undefined && arrangements.has(use.made))) components.add(component);
     }
@@ -186,7 +186,9 @@ export function withoutComponent(written: EntityDefinition, racks: readonly stri
  * fewer theirs. A behaviour or mapping left moving nothing goes, unless it
  * announces events. The same objects back when nothing was lost.
  */
-export function pruned(definition: EntityDefinition, racks: readonly string[], registry: Registry): { definition: EntityDefinition; racks: readonly string[] } {
+export function pruned(written: EntityDefinition, running: readonly string[], registry: Registry): { definition: EntityDefinition; racks: readonly string[] } {
+  // A voice goes with what it was on.
+  const { definition, racks } = strayVoices(written).reduce((now: { definition: EntityDefinition; racks: readonly string[] }, voice) => withoutComponent(now.definition, now.racks, voice, registry), { definition: written, racks: running });
   const all = expandRepeats(definition, registry);
   // What a motion may be on: a component, or on the scene's root an effect.
   const components: Readonly<Record<string, unknown>> = { ...all.components, ...all.effects };
@@ -815,6 +817,7 @@ export function wrappedIn(definition: EntityDefinition, group: string, at: reado
   const alone = whole && shaped;
   const to = (component: string) => (alone && component === group ? `${now} (each)` : component === was || component.startsWith(`${was} (`) || component.startsWith(`${was} › `) ? `${now}${component.slice(was.length)}` : component);
   const racks = definition.racks === undefined ? {} : { racks: Object.fromEntries(Object.entries(definition.racks).map(([rack, does]) => [rack, rackBy(does, to)])) };
+  definition = voicesBy(definition, (on) => (on === was || on.startsWith(`${was} › `) ? `${now}${on.slice(was.length)}` : on));
   if (!whole) return { definition: withArrangement({ ...definition, ...racks }, group, next), group, at: outside, next: emptySlots(next, outside, registry, true)[0] };
   const without = withArrangement({ ...definition, ...racks }, group, undefined);
   // In its place among the groups, and in front of what it was.

@@ -11,8 +11,8 @@
 import { componentProperties, exposedValues, layout, reachOf, type ComponentPlace, type EntityDefinition, type LiveEntity, type Registry, type Scene, type Signal } from "../src/scene/index.ts";
 import type { PlayedVoices, VoiceNow } from "./audio/played.ts";
 import type { Bindings } from "./bindings.ts";
-import type { Play, Touch } from "./sources/voice.ts";
-import { playedVoicesOf, VOICE_GIVES, voiceInput, type VoiceGives } from "./ui/voices.ts";
+import type { Play, Slot, Touch } from "./sources/voice.ts";
+import { playedVoicesOf, VOICE_GIVES, voiceInput, wayTo, type VoiceGives } from "./ui/voices.ts";
 import { wordOf } from "./vocabulary.ts";
 
 export interface VoiceTouchHooks {
@@ -33,8 +33,8 @@ export interface VoiceTouch {
   step(signals: readonly Signal[]): void;
   /** What each voice is sounding, for the links that hear it. */
   signals(): Signal[];
-  /** A voice played on its own pad, or let go. */
-  press(key: string, touch: Touch | undefined): void;
+  /** A voice played from its view, or let go: all of it, or one part alone (at rest, without a touch). */
+  press(key: string, touch: Touch | undefined, alone?: Slot): void;
   readonly active: boolean;
   /** Whether the scene has any to hear. */
   readonly any: boolean;
@@ -56,9 +56,13 @@ interface Target {
 /** `target` as it is laid out now: all a group made, or all a shape holds, as one. Undefined where nothing of it is seen. */
 export function targetIn(definition: EntityDefinition, target: string, places: Readonly<Record<string, ComponentPlace>>): Target | undefined {
   const { components = {}, arrangements = {} } = definition;
+  // What a group's copies hold: each is named by the copies down to it ("wheel 3 petal").
+  const way = Object.hasOwn(components, target) ? [target] : wayTo(target);
+  const held = way.length === 1 ? undefined : new RegExp(`^${way.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(" \\d+ ")}(?: |$)`);
   const within = (name: string | undefined): boolean => {
     if (name === undefined) return false;
     const made = components[name]?.made;
+    if (held !== undefined) return made === way[0] && held.test(name);
     return name === target || made === target || within(components[name]?.parent) || (made !== undefined && within(arrangements[made]?.parent));
   };
   const its = Object.entries(places).filter(([name, place]) => place.reach > 0 && within(name)).map(([, place]) => place);
@@ -81,6 +85,9 @@ export function createVoiceTouch(hooks: VoiceTouchHooks): VoiceTouch {
     return found;
   };
   let pad: { readonly key: string; readonly touch: Touch } | undefined;
+  /** The part last tried by itself: still it alone as it dies away. */
+  let tried: { readonly key: string; readonly alone: Slot; readonly rests: boolean } | undefined;
+  const triedOf = (key: string) => (hooks.playing() || tried?.key !== key ? undefined : tried);
   /** The shape each touch landed on, by entity and owner: it stays with it, however far it is then dragged. */
   const landed = new Map<string, Map<string, string | undefined>>();
 
@@ -134,7 +141,7 @@ export function createVoiceTouch(hooks: VoiceTouchHooks): VoiceTouch {
         owners.set(owner, { strength: strength || 1, speed, across: at === undefined ? 0 : share((at.x - (target?.x ?? 0)) / far), up: at === undefined ? 0 : share(((target?.y ?? 0) - at.y) / far) });
       }
       if (pad?.key === key) owners.set("voice pad", pad.touch);
-      played.touch(key, owners);
+      played.touch(key, owners, triedOf(key)?.alone);
     }
   };
 
@@ -150,7 +157,9 @@ export function createVoiceTouch(hooks: VoiceTouchHooks): VoiceTouch {
             const value = values[`${voice}.${key}`];
             return value === undefined ? [] : [[key, value]];
           }));
-          now.push({ key: voiceKey(name, voice), play, own, rests: hooks.playing() && now.length < MOST_RESTING });
+          const key = voiceKey(name, voice);
+          const only = triedOf(key);
+          now.push({ key, play, own, rests: only?.rests === true || (hooks.playing() && now.length < MOST_RESTING), ...(only === undefined ? {} : { alone: only.alone }) });
         }
       }
       played.sync(now);
@@ -162,11 +171,14 @@ export function createVoiceTouch(hooks: VoiceTouchHooks): VoiceTouch {
       const now = played.given(voiceKey(name, voice));
       return (Object.keys(VOICE_GIVES) as VoiceGives[]).map((gives): Signal => ({ input: voiceInput(voice, gives), value: now[gives], to: [name] }));
     })),
-    press(key, touch) {
+    press(key, touch, alone) {
       pad = touch === undefined ? undefined : { key, touch };
+      if (alone !== undefined) tried = { key, alone, rests: touch === undefined };
+      else if (touch !== undefined) tried = undefined;
+      else if (tried?.rests === true) tried = { ...tried, rests: false };
     },
     get active() {
-      return pad !== undefined || played.active;
+      return pad !== undefined || tried?.rests === true || played.active;
     },
     get any() {
       return Object.values(world.entities).some((live) => voicesIn(live.definition).length > 0);

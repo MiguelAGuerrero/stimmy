@@ -61,7 +61,7 @@ import { playedIn, withMotion } from "../parts.ts";
 import { measuredRows, measureOf, shownAs, SIDE_OF, sideOf, SIDES, sizeKey, type MeasuredRow, type Measuring, type Side } from "./measures.ts";
 import { counted, fallbackScale, heldIn, numberControl } from "./number.ts";
 import { reveal } from "./shell.ts";
-import { idleIn } from "./voices.ts";
+import { idleIn, wayOf } from "./voices.ts";
 import type { StatesAt } from "./states.ts";
 import { PLAYED_MOTIONS, playedSection, playing, withPlayed, type Heard } from "./reach.ts";
 import { ARRANGEMENT_BUDGET, blendOf, layerLook, layout, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, spacing, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step } from "../../src/scene/index.ts";
@@ -216,6 +216,8 @@ export interface FocusBar {
   readonly tall: boolean;
   /** The view open on what is chosen (Transform, Shape, Appearance ...), if any: the scene shows its handles and no others. */
   readonly view: string | undefined;
+  /** What the Voice view is on, while it is open: a touch on it in the scene plays its voice. */
+  readonly voice: { readonly on?: string; readonly voice?: string } | undefined;
   /** Fill `into` with the trail and the siblings, as All properties shows them: `leave` is called as a crumb goes back to the bar. */
   trail(into: HTMLElement, leave: () => void): void;
   /** Up to the scene, the top of the hierarchy. */
@@ -1623,7 +1625,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** Whose voice the level is about: a voice's own, that of a shape or a group, or the whole entity's; undefined where it has none (a copy, a hum that is not played). */
   const voiceAt = (definition: EntityDefinition): { readonly on?: string; readonly voice?: string } | undefined => {
     if (focus.at === "none") return {};
-    if (focus.at === "group") return (focus.inner ?? []).length > 0 ? undefined : { on: focus.group };
+    if (focus.at === "group") return { on: wayOf(focus.group, focus.inner ?? []) };
+    if (focus.at === "held") {
+      // A slot nothing fills, or some of the copies, has none of its own.
+      const held = focus.over === undefined ? madeAt(definition.arrangements![focus.group]!, [...(focus.inner ?? []), focus.key]) : undefined;
+      return held === undefined || isHole(held) ? undefined : { on: wayOf(focus.group, focus.inner ?? [], focus.key) };
+    }
     if (focus.at !== "part") return undefined;
     const use = definition.components?.[focus.component];
     if (use === undefined || use.made !== undefined || focus.own === true) return undefined;
@@ -3051,6 +3058,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     },
     get tall() {
       return rich && !element.hidden;
+    },
+    get voice() {
+      return element.hidden || opened !== VOICE ? undefined : voiceAt(hooks.definition());
     },
     get view() {
       return element.hidden || focus.at === "none" ? undefined : opened;

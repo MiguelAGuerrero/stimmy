@@ -51,4 +51,6 @@ The five things a touch bends are close to those of [expressive keyboards](https
 
 **As built** (step 312): 1 to 3 and 5. A voice is a `voice` component with its play as data (`plays`), and a slot's block and the bends are in its own view rather than as expressions and links in Motions (4). What the shape does by the steps is an ordinary link from the voice's loudness or pitch, so it is turned off per property as any link is.
 
+**As built** (step 314): one voice on each shape, group or scene, assigned a sound in a field; tried by made gestures, by each part alone, and by touching the shape while its Voice view is open; a shape a layout holds can have one.
+
 Not decided: whether a group's copies take a step each.

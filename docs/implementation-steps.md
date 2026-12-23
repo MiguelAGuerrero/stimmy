@@ -3930,6 +3930,16 @@ Not yet: the bends as links in Motions; behaviours of one's own kept in the libr
 
 A row that is an entity (the circle's small circle, a planet of Orbitals) had an eye and no bin: only shapes and groups did. It has one now. A scene's entities stay while it runs (step 289), so it is taken away by removing all it holds, and all that those under it hold, each as its own bin would (`rowsOf` in `web/ui/focus.ts`); one that holds nothing is not listed. Undo on the toast brings back the last thing removed from it. Checked at phone size in a headless browser: the small circle removed, kept over a reload, and undone; the sun removed from Orbitals. An entity's row still has no grip to reorder it.
 
+### Step 314: a voice tried by gestures and by its parts, and assigned (the owner: "we need a way to preview the voice"; "It should just be an assignment"; "I was able to add 2 voices and I wasn't able to remove any of them")
+
+- **Tries**, a bar always in view at the foot of the Voice view: Tap, Hold, Across, Up and Flick play a made touch (`GESTURES`, `web/sources/voice.ts`), then each part by itself, Rest, Touch, Held and Let go (`PART_GESTURES`, `slotAlone`). Pressed again, one stops. A behaviour or a sound chosen is heard at once, by the gesture last tried.
+- **The shape is the pad.** While its Voice view is open a finger on it in the scene plays its voice, held, dragged or flicked, rather than choosing or dragging the shape (`playVoiceAt`, `web/main.ts`). The pad in the drawer stays, and shows where the touch is.
+- **One voice on each thing, its sound a field**: None, Tone, the scene's sounds, the library's; with Import and a bin beside it. It was a row of chips with None the first, out of sight once a sound further along was chosen.
+- **Why none could be removed**: Add put another voice on the whole scene each time, the view showed the first of them, and None took that one, leaving another just like it. Add now goes to the one there is. A scene kept with more loses them all by None, or one by one by their bins.
+- **A voice is called by what it is on** (`circle voice`), and is kept with it: a shape made again brings a voice of its own and what it moves; put in a group or taken out, it keeps its voice, whose `on` names it by the way down to it (`row › circle`), so a shape in a layout can have one too; taken away, however, its voice goes (`strayVoices`, in `pruned`).
+
+Checked: type check, tests (6 new), build. By real taps on an emulated iPhone 13 and on a wide screen: made, assigned, imported, removed by None, by the bin in the view, by its row's and from its own level, each undone, and read again after a reload; on a shape, on a whole scene and on two shapes in a row; and every try heard. Not heard on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

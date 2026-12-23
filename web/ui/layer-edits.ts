@@ -10,6 +10,7 @@
 
 import { baseAt, controlName, expandRepeats, isArrangement, isEntryUse, isShapeMade, layersOf, looksOf, pathName, withLayerLook, type Arrangement, type ArrangementRoot, type Clip, type ComponentUse, type EntityDefinition, type EntryUse, type Layer, type Made, type PathSettings, type Registry } from "../../src/scene/index.ts";
 import { freshName, isFilter, madeAt, rackBy, ruleOf, withArrangement, withPathAt } from "./compose.ts";
+import { voicesBy } from "./voices.ts";
 import { stacked } from "./stacking.ts";
 
 /** Where layers are beside each other: the entity itself, or what a group's copies hold at `inner`. */
@@ -210,12 +211,12 @@ const movedTo = (made: Made, by: Frame): Made => {
 
 /** Motions and the rest that name a layer, or what is in it, by where it was, naming it where it is. */
 function renamed(definition: EntityDefinition, from: LayerAt, to: LayerAt, shape: boolean): EntityDefinition {
-  if (definition.racks === undefined) return definition;
   const way = ({ in: place, key }: LayerAt) => (place === undefined ? [key] : [place.group, ...place.inner, key]).join(" › ");
   const [was, now] = [way(from), way(to)];
   const alone = (at: LayerAt, name: string) => (at.in === undefined ? name : `${name} (each)`);
   const name = (component: string) => (shape && component === alone(from, was) ? alone(to, now) : component === was || component.startsWith(`${was} (`) || component.startsWith(`${was} › `) ? `${now}${component.slice(was.length)}` : component);
-  return { ...definition, racks: Object.fromEntries(Object.entries(definition.racks).map(([rack, does]) => [rack, rackBy(does, name)])) };
+  const next = voicesBy(definition, (on) => (on === was || on.startsWith(`${was} › `) ? `${now}${on.slice(was.length)}` : on));
+  return definition.racks === undefined ? next : { ...next, racks: Object.fromEntries(Object.entries(definition.racks).map(([rack, does]) => [rack, rackBy(does, name)])) };
 }
 
 /** Clips that have nothing to be clipped to any more, dropped. */

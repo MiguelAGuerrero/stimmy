@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createScene, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
+import { createScene, expandRepeats, exposedValues, layout, type BehaviourUse, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { BEHAVIOURS, behaviourOf, bentBy, checkPlay, createPerformer, HOWS, sketch, SKETCHED, UNBENT, voiceStep, type Behaviour, type Ground, type Pulls, type Shaped, type Touch, type VoiceStep } from "../web/sources/voice.ts";
+import { BEHAVIOURS, behaviourOf, bentBy, checkPlay, createPerformer, gestureAt, GESTURES, HOWS, PART_GESTURES, sketch, SKETCHED, slotAlone, SLOTS, UNBENT, voiceStep, type Behaviour, type Ground, type Pulls, type Shaped, type Touch, type VoiceStep } from "../web/sources/voice.ts";
 import { groundOf, toneSamples } from "../web/audio/played.ts";
 import { targetIn } from "../web/voice-touch.ts";
-import { withoutComponent } from "../web/ui/compose.ts";
-import { idleIn, playOf, voiceInput, voiceOf, voiceOn, withPlay, withVoice } from "../web/ui/voices.ts";
+import { byItself, pruned, rootFor, takenOffAt, withArrangement, withoutComponent } from "../web/ui/compose.ts";
+import { duplicated } from "../web/ui/duplicate.ts";
+import { grouped, movedLayer } from "../web/ui/layer-edits.ts";
+import { idleIn, playedVoicesOf, playOf, voiceInput, voiceOf, voiceOn, withPlay, withVoice } from "../web/ui/voices.ts";
 
 const GROUND: Ground = { part: { start: 0.1, end: 2 }, phases: { attack: 0.8, release: 1 }, peak: () => 1 };
 /** A sound that starts with its attack, as a drum does. */
@@ -134,20 +136,20 @@ const HEARS = ["hit", "note", "drag"];
 const sceneOf = (definition: EntityDefinition, racks: readonly string[]): SceneDefinition => ({ inputs: {}, entities: { a: { definition, racks: [...racks], position: { x: 0, y: 0 } } } }) as unknown as SceneDefinition;
 
 test("a voice added to a shape runs, makes its entity listen, and moves that shape", () => {
-  const made = withVoice(DISC, [], "disc", "boom", HEARS);
-  assert.equal(voiceOn(made.definition, "disc"), "voice");
-  assert.equal(playOf(made.definition, "voice")!.sound, "boom");
+  const made = withVoice(DISC, [], "disc", "boom", HEARS, LIBRARY);
+  assert.equal(voiceOn(made.definition, "disc"), "disc voice");
+  assert.equal(playOf(made.definition, "disc voice")!.sound, "boom");
   const live = createScene(sceneOf(made.definition, made.racks), LIBRARY).entities.a!;
-  for (const input of [...HEARS, voiceInput("voice", "level")]) assert.ok(live.hears.includes(input), input);
+  for (const input of [...HEARS, voiceInput("disc voice", "level")]) assert.ok(live.hears.includes(input), input);
   assert.deepEqual(voiceOf(voiceInput("voice 2", "pitch")), { voice: "voice 2", gives: "pitch" });
-  const again = withVoice(made.definition, made.racks, "ring", undefined, HEARS);
-  assert.equal(again.name, "voice 2");
-  assert.equal(voiceOn(again.definition, "ring"), "voice 2");
+  const again = withVoice(made.definition, made.racks, "ring", undefined, HEARS, LIBRARY);
+  assert.equal(again.name, "ring voice");
+  assert.equal(voiceOn(again.definition, "ring"), "ring voice");
 });
 
 test("taken away it takes its link with it, and goes with the shape it is on", () => {
-  const made = withVoice(DISC, [], "disc", undefined, HEARS);
-  const without = withoutComponent(made.definition, made.racks, "voice", LIBRARY);
+  const made = withVoice(DISC, [], "disc", undefined, HEARS, LIBRARY);
+  const without = withoutComponent(made.definition, made.racks, "disc voice", LIBRARY);
   assert.deepEqual([Object.keys(without.definition.components!), Object.keys(without.definition.racks ?? {}), without.racks], [["disc", "ring"], [], []]);
   const shapeGone = withoutComponent(made.definition, made.racks, "disc", LIBRARY);
   assert.deepEqual([Object.keys(shapeGone.definition.components!), shapeGone.racks], [["ring"], []]);
@@ -155,7 +157,7 @@ test("taken away it takes its link with it, and goes with the shape it is on", (
 });
 
 test("only the properties that do something for a voice as it is are shown", () => {
-  const { definition, name } = withVoice(DISC, [], "disc", undefined, HEARS);
+  const { definition, name } = withVoice(DISC, [], "disc", undefined, HEARS, LIBRARY);
   assert.ok(idleIn(definition, name).has("strike") && !idleIn(definition, name).has("wave"));
   assert.ok(idleIn(withPlay(definition, name, { ...playOf(definition, name)!, sound: "boom" }), name).has("wave"));
   assert.equal(idleIn(definition, "disc").size, 0);
@@ -168,4 +170,94 @@ test("a target is all a shape holds, and a touch is measured from its nearest ed
   const target = targetIn(definition, "group", places)!;
   assert.deepEqual([target.x, target.reach, target.from(0, 0)], [-50, 30, 20]);
   assert.equal(targetIn(definition, "gone", places), undefined);
+});
+
+// ---- Made, moved and lost with what it is on -------------------------------------
+
+const shapeOf = (name: string) => byItself(rootFor(name, LIBRARY.entries![name]!), LIBRARY);
+/** As the page keeps it: what its groups make, made. */
+const TWO = expandRepeats({ ...DISC, components: {}, arrangements: { circle: shapeOf("circle"), star: shapeOf("star") }, racks: {} } as unknown as EntityDefinition, LIBRARY);
+const voicedTwo = () => {
+  const one = withVoice(TWO, [], "circle", "boom", HEARS, LIBRARY);
+  return withVoice(one.definition, one.racks, "star", undefined, HEARS, LIBRARY);
+};
+const ons = (definition: EntityDefinition) => Object.fromEntries(playedVoicesOf(definition).map(({ name, play }) => [name, play.on]));
+/** It runs, and each voice's shape is found where it is laid out. */
+const runs = (definition: EntityDefinition, racks: readonly string[]) => {
+  const live = createScene(sceneOf(definition, racks), LIBRARY).entities.a!;
+  const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
+  for (const [voice, on] of Object.entries(ons(definition))) assert.ok(on === undefined || targetIn(live.definition, on, places) !== undefined, `${voice} on ${on}`);
+};
+
+test("a voice is called by what it is on", () => {
+  assert.deepEqual(ons(voicedTwo().definition), { "circle voice": "circle", "star voice": "star" });
+});
+
+test("a shape made again has a voice of its own, moved by that one", () => {
+  const { definition, racks } = voicedTwo();
+  const made = duplicated(definition, racks, { key: "circle" }, LIBRARY)!;
+  assert.deepEqual(ons(made.definition), { "circle voice": "circle", "star voice": "star", "circle voice 2": "circle 2" });
+  const copy = made.definition.racks!["circle voice moves 2"] as BehaviourUse;
+  assert.equal(copy.in!.value, voiceInput("circle voice 2", "level"));
+  assert.equal(copy.moves[0]!.to, "circle 2.scale");
+  runs(made.definition, made.racks);
+});
+
+test("put in a group and taken out again, a shape keeps its voice", () => {
+  const { definition, racks } = voicedTwo();
+  const inside = grouped(definition, { key: "circle" }, LIBRARY);
+  assert.equal(ons(inside.definition)["circle voice"], "group › circle");
+  runs(inside.definition, racks);
+  // Beside it there, another voice of its own.
+  const both = movedLayer(inside.definition, { key: "star" }, { group: "group", inner: [] }, 0, LIBRARY);
+  runs(both.definition, racks);
+  const twice = duplicated(both.definition, racks, { in: { group: "group", inner: [] }, key: "circle" }, LIBRARY)!;
+  assert.equal(ons(twice.definition)["circle voice 2"], "group › circle 2");
+  runs(twice.definition, twice.racks);
+  const out = movedLayer(both.definition, { in: { group: "group", inner: [] }, key: "circle" }, undefined, 0, LIBRARY);
+  assert.equal(ons(out.definition)["circle voice"], "circle");
+  runs(out.definition, racks);
+});
+
+test("a voice added on a shape in a group moves that shape alone", () => {
+  const inside = { definition: expandRepeats(grouped(TWO, { key: "circle" }, LIBRARY).definition, LIBRARY) };
+  const made = withVoice(inside.definition, [], "group › circle", undefined, HEARS, LIBRARY);
+  assert.equal(made.name, "circle voice");
+  assert.deepEqual((made.definition.racks!["circle voice moves"] as BehaviourUse).moves.map(({ to }) => to), ["group › circle (each).scale"]);
+  runs(made.definition, made.racks);
+  const group = withVoice(inside.definition, [], "group", undefined, HEARS, LIBRARY);
+  runs(group.definition, group.racks);
+});
+
+test("what a voice is on taken away takes it, and what it moved, however it went", () => {
+  const { definition, racks } = voicedTwo();
+  const inside = grouped(definition, { key: "circle" }, LIBRARY);
+  const root = inside.definition.arrangements!.group!;
+  const emptied = pruned(withArrangement(inside.definition, "group", takenOffAt(root, [], "circle")), racks, LIBRARY);
+  const group = withoutComponent(inside.definition, racks, "group", LIBRARY);
+  const shape = withoutComponent(definition, racks, "circle", LIBRARY);
+  for (const left of [emptied, group, shape]) {
+    assert.deepEqual(ons(left.definition), { "star voice": "star" });
+    assert.deepEqual(Object.keys(left.definition.racks!), ["star voice moves"]);
+    assert.deepEqual(left.racks, ["star voice moves"]);
+  }
+  // Nothing is lost by an edit of anything else.
+  assert.equal(pruned(definition, racks, LIBRARY).definition, definition);
+});
+
+// ---- Tried without a finger ------------------------------------------------------
+
+test("each part of a behaviour can be heard alone, and a gesture lets go in the end", () => {
+  for (const [name, it] of Object.entries(BEHAVIOURS)) for (const slot of SLOTS) {
+    const alone = slotAlone(it, slot);
+    const steps = sketch(alone, GROUND, 0.5);
+    assert.ok(steps.every((step) => step.slot === slot), `${name} ${slot}`);
+    assert.equal(steps.length > 0, it.slots[slot] !== undefined, `${name} ${slot}`);
+  }
+  for (const gesture of [...Object.values(GESTURES), PART_GESTURES.hold]) {
+    assert.ok(gestureAt(gesture, 0) !== undefined);
+    assert.equal(gestureAt(gesture, gesture.lasts), undefined);
+  }
+  assert.equal(gestureAt(GESTURES.Across, 0)!.across, -1);
+  assert.ok(Math.abs(gestureAt(GESTURES.Across, 0.9)!.across) < 1e-9);
 });

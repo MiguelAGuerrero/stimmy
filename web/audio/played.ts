@@ -13,7 +13,7 @@
 // touch lets the browser make sound, steps run silently on the page's clock,
 // so the shape moves all the same.
 
-import { createPerformer, type Ground, type Performer, type Play, type Shaped, type Slot, type Touch, type VoiceStep } from "../sources/voice.ts";
+import { createPerformer, slotAlone, type Ground, type Performer, type Play, type Shaped, type Slot, type Touch, type VoiceStep } from "../sources/voice.ts";
 import { findPhases, fitPhases, type Phases } from "../sources/phases.ts";
 import { volumeCurve } from "../sources/analyse.ts";
 import type { Part } from "../sources/trim.ts";
@@ -49,13 +49,15 @@ export interface VoiceNow {
   readonly own: Readonly<Record<string, number>>;
   /** Whether it may play what it does at rest, or only when touched. */
   readonly rests: boolean;
+  /** The one part of what it plays to be heard, while it is tried by itself. */
+  readonly alone?: Slot;
 }
 
 export interface PlayedVoices {
   /** Every voice there is to be heard, each frame. One that is not among them any more falls silent. */
   sync(voices: readonly VoiceNow[]): void;
-  /** Who touches a voice, each engine step, by owner: a new one plays it again, none lets it go. */
-  touch(key: string, owners: ReadonlyMap<string, Touch>): void;
+  /** Who touches a voice, each engine step, by owner: a new one plays it again, none lets it go; and the one part it is to play, if not all (`VoiceNow.alone`). */
+  touch(key: string, owners: ReadonlyMap<string, Touch>, alone?: Slot): void;
   /** How loud what it sounds now is, 0 to 1, and how high, -1 to 1 for two octaves either way. */
   given(key: string): { readonly level: number; readonly pitch: number };
   /** The steps of a voice that sounded in the last few seconds, and the time they are told by, for its picture. */
@@ -325,7 +327,7 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
         if (voice === undefined) {
           const made: Voice = {
             now, written, owners: new Set(), steps: [], level: 0, read: t,
-            performer: createPerformer({ play: () => made.now.play, ground: () => loadedOf(made.now.play.sound, made.now.own.wave)?.ground ?? wanting, period, own: () => shapedBy(made.now.own) }),
+            performer: createPerformer({ play: () => (made.now.alone === undefined ? made.now.play : slotAlone(made.now.play, made.now.alone)), ground: () => loadedOf(made.now.play.sound, made.now.own.wave)?.ground ?? wanting, period, own: () => shapedBy(made.now.own) }),
           };
           voices.set(now.key, (voice = made));
           // Read before it is first touched, so that touch is heard.
@@ -349,9 +351,12 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
       for (const id of kept.keys()) if (![...voices.values()].some((voice) => voice.now.play.sound === id)) kept.delete(id);
       wake();
     },
-    touch(key, owners) {
+    touch(key, owners, alone) {
       const voice = voices.get(key);
       if (voice === undefined || (owners.size === 0 && voice.owners.size === 0)) return;
+      // Known before the touch lands, not at the next frame.
+      const { alone: _was, ...now } = voice.now;
+      voice.now = alone === undefined ? now : { ...now, alone };
       const t = clock();
       const latest = [...owners.entries()];
       const fresh = latest.find(([owner]) => !voice.owners.has(owner));

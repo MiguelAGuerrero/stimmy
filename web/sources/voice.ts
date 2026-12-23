@@ -21,7 +21,7 @@ import type { Part } from "./trim.ts";
 
 export const SLOTS = ["rest", "touch", "hold", "go"] as const;
 export type Slot = (typeof SLOTS)[number];
-export const SLOT_LABELS: Readonly<Record<Slot, string>> = { rest: "Rest", touch: "Touch", hold: "Hold", go: "Let go" };
+export const SLOT_LABELS: Readonly<Record<Slot, string>> = { rest: "Rest", touch: "Touch", hold: "Held", go: "Let go" };
 
 /** The stretch of the sound a slot plays: a phase, its attack and release together, or all of it. */
 export const SPOTS = ["windup", "attack", "release", "hit", "all"] as const;
@@ -407,6 +407,31 @@ export function createPerformer(read: { readonly play: () => Behaviour; readonly
     },
   };
 }
+
+/** A touch made without a finger, to hear what a voice does with it: how long it is down, how fast it goes, and where from and to. */
+export interface Gesture {
+  readonly lasts: number;
+  readonly speed?: number;
+  readonly across?: readonly [number, number];
+  readonly up?: readonly [number, number];
+}
+export const GESTURES = {
+  Tap: { lasts: 0.08 },
+  Hold: { lasts: 1.8 },
+  Across: { lasts: 1.8, speed: 0.5, across: [-1, 1] },
+  Up: { lasts: 1.8, speed: 0.5, up: [-1, 1] },
+  Flick: { lasts: 0.18, speed: 1, across: [-0.6, 0.6] },
+} as const satisfies Readonly<Record<string, Gesture>>;
+/** The touch that makes each part of a voice heard, that part alone: at rest there is none, for as long. As fast as a sketch's, since a part may sound only by its speed. */
+export const PART_GESTURES: Readonly<Record<Slot, Gesture>> = { rest: { lasts: 2.4 }, touch: { lasts: 0.3, speed: 0.7 }, hold: { lasts: 1.8, speed: 0.7 }, go: { lasts: 0.08, speed: 0.7 } };
+/** Where a gesture's touch is `t` seconds in; undefined once it has let go. */
+export function gestureAt({ lasts, speed = 0, across, up }: Gesture, t: number): Touch | undefined {
+  if (t >= lasts) return undefined;
+  const on = (way: readonly [number, number] | undefined) => (way === undefined ? 0 : way[0] + (way[1] - way[0]) * clamp(t / lasts, 0, 1));
+  return { strength: 1, across: on(across), up: on(up), speed };
+}
+/** `play` with `slot` alone. */
+export const slotAlone = <P extends Behaviour>(play: P, slot: Slot): P => ({ ...play, slots: play.slots[slot] === undefined ? {} : { [slot]: play.slots[slot] } });
 
 /** Where a sketch's touch lands and lifts, and where it ends, in seconds. */
 export const SKETCHED = { down: 0.3, up: 1.9, end: 3.1 };
