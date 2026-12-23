@@ -3726,12 +3726,13 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       if (chosen !== undefined && (next.marks[chosen] === undefined || !inSight(next.marks[chosen]!))) chosen = undefined;
       $<HTMLElement>(".wave-name").textContent = next.name;
       // A sound is broadcast: every entity that listens to its marks hears it (docs/signals-plan.md).
-      const heard = host.heardBy(usedWords(next)).map(({ label }) => label);
+      const uses = usedWords(next);
+      const heard = host.heardBy(uses).map(({ label }) => label);
       showChips();
-      const drivesNow = heard.join(", ");
+      const drivesNow = uses.length === 0 ? "" : `Heard by ${heard.length === 0 ? "nothing" : heard.join(", ")}`;
       if (drivesNow !== drivesShown) {
         drivesShown = drivesNow;
-        drives.textContent = heard.length === 0 ? "Heard by nothing" : `Heard by ${drivesNow}`;
+        drives.textContent = drivesNow;
       }
       if (next.marks !== shownMarks || next.levels !== shownLevels) {
         shownMarks = next.marks;

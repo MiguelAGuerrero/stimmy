@@ -3539,6 +3539,18 @@ Checked: type check, tests, build; every kind drawn in a headless browser with e
 
 On a phone the focus bar stood in the scene's own column and a drawer stood over it, and the two changed places a frame apart: for that frame the scene was a third of its height, or half as tall again, and was drawn so. The scene's box now ends where the drawer begins whichever stands there, or neither, and the focus bar is placed as a drawer is, with a drawer's edge (`web/index.html`). Held by watching the canvas frame by frame through four switches: one size throughout.
 
+### Step 263: that nothing hears a sound, said only where it is edited (the owner: "I don't want that shown. That could be something that's shown when you actually scope in to edit the sound")
+
+Playing a sound no longer says "Nothing in the scene listens to …", and its row in the Sounds list no longer says "heard by nothing". The sound's editor says who hears it: "Heard by nothing", or by whom. On a desktop it left out that nothing did, and now says it.
+
+Checked: type check, tests, build; on an emulated phone and a desktop, a sound nothing hears played from the list, then opened. Not tried on a real phone.
+
+### Step 264: the tab bar never past the screen's edge (the owner: "The sounds have disappeared")
+
+On the owner's iPhone the bar showed Scene alone. Its icon stood at 213 of 393 px, the middle of half of 852, the phone's height: the bar was still as wide as on its side, so Sounds was past the right edge. This is read from the screenshot; it does not happen in Chromium, turned there and back in Edit, in Sounds and in Play. The bar is now never wider than the screen, and is laid out afresh when the screen turns and when the page comes back.
+
+Checked: type check, tests, build; on an emulated phone, turned both ways, and with the bar made 852 px wide by hand. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

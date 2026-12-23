@@ -587,9 +587,6 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         hooks.changed();
       }, from, overlap, loop, strength * amplitude(gainOf(record)), rate, space);
       hintSilent();
-      // A sound nothing listens to plays but moves nothing: say so (47.L4).
-      const words = wordsOf(record);
-      if (words.length > 0 && hooks.heardBy(words).length === 0) say(`Nothing in the scene listens to ${record.name}'s marks.`);
       hooks.changed();
     } catch {
       buffers.delete(record.id);
@@ -852,11 +849,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       name.textContent = label;
       name.setAttribute("aria-pressed", String(record.id === chosen));
       const levels = (record.levels ?? []).map((lane) => plainName(lane.word));
-      // Who hears it (47.L8): only whether anything does.
-      const words = wordsOf(record);
-      const heard = words.length === 0 ? [] : hooks.heardBy(words).map((entity) => entity.label);
-      // What it gives, not who hears it (the owner: a list of every tile was too long); only that nothing hears it is said.
-      const drives = words.length > 0 && heard.length === 0 ? " · heard by nothing" : "";
+      // What it gives, not who hears it, nor that nothing does: that is said where the sound is edited (clip-editor.ts).
       const heardMarks = marksIn(record.marks, partOf(record));
       const gives = [...(heardMarks.length > 0 ? [marksSummary(heardMarks)] : []), ...levels.map((level) => `${level} level`)].join(", ");
       // Its summary is a picture of it over time, and in words its length, its gain and what it gives.
@@ -865,13 +858,13 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       const length = record.part === undefined ? lengthText(record.length) : `${lengthText(part.end - part.start)} of ${lengthText(record.length)}`;
       const gain = gainOf(record);
       const evened = `${gain === 0 ? "" : ` · ${gain > 0 ? "+" : "−"}${Math.abs(gain).toFixed(1)} dB`}${record.dip === undefined ? "" : " · tamed"}`;
-      const said = `${length}${evened}${record.made === undefined ? "" : ` · made: ${record.made.kind}`} · ${marksSummary(heardMarks)}${levels.length > 0 ? ` · levels: ${levels.join(", ")}` : ""}${drives}${record.auto ? " · auto-marked" : ""}`;
+      const said = `${length}${evened}${record.made === undefined ? "" : ` · made: ${record.made.kind}`} · ${marksSummary(heardMarks)}${levels.length > 0 ? ` · levels: ${levels.join(", ")}` : ""}${record.auto ? " · auto-marked" : ""}`;
       const drawn = `${record.peaks.length} ${part.start} ${part.end}`;
       if (about.dataset.said !== said || about.dataset.drawn !== drawn) {
         about.dataset.said = said;
         about.dataset.drawn = drawn;
         about.innerHTML = `${summaryStrip(record)}<span class="strip-words"></span><span class="visually-hidden"></span>`;
-        about.querySelector(".strip-words")!.textContent = `${length}${evened}${gives === "" ? "" : ` · ${gives}`}${drives}`;
+        about.querySelector(".strip-words")!.textContent = `${length}${evened}${gives === "" ? "" : ` · ${gives}`}`;
         about.querySelector(".visually-hidden")!.textContent = said;
       }
       del.setAttribute("aria-label", `Take ${label} out of this scene`);
