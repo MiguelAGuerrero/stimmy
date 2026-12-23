@@ -3812,6 +3812,10 @@ Step 297 left three gaps. Looked at, only what a composition draws by itself (a 
 
 Checked at phone size in a headless browser: in a new scene, a square in cells 2×2 dragged by ✛ and turned by ↻, its tiles following; on Garden, the star, the spoke and the petal moved, turned and faded, kept over a reload; the crawl on five scenes. Not tried on a phone. Not built: what a template draws has no blend and no handles on the scene until one of its values is changed (it then is the person's, with both); a line and a ring have no box to drag by (`box` in their kinds).
 
+### Step 299: the Inspector's trail ends at the level, not at the value that was open (the owner: "I have an inspector on the scale, but I see things that a scale wouldn't aggregate")
+
+Opened while a value was open, the Scene drawer's trail read circle › scale › Inspector, though what it shows is the whole component. Its trail is now the level's, then Inspector (`trail` in `web/ui/focus.ts`): the view and the value that were open are left out. Checked at phone size in a headless browser on Circle, with scale open. Whether the Inspector stays at all is the owner's to say.
+
 ## Not built yet, or open
 
 | Item | Status |

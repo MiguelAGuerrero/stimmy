@@ -2763,8 +2763,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     },
     trail(into, leave) {
       const strip = into.querySelector<HTMLElement>(".focus-beside") ?? el("div", "focus-beside scroll-x");
-      const here = shown.at(-1);
-      into.replaceChildren(el("div", "focus-head", trailOf([...shown.slice(0, -1), ...(here === undefined ? [] : [{ ...here, to: focus, ...(opened === undefined ? {} : { section: opened }), ...(valued === undefined ? {} : { value: valued }) }]), { label: "Inspector" }], leave)), strip);
+      // The Inspector is of the whole level, never of the view or the value that was open (the owner, step 299: "I have an inspector on the scale").
+      const level = [...shown];
+      // The value open, and the colour it is a channel of.
+      if (valued !== undefined) level.pop();
+      while (level.at(-1)?.value !== undefined) level.pop();
+      // The view open, where it is a crumb of its own after the level's.
+      if (opened !== undefined && level.at(-1)?.label === opened && level.length > 1) level.pop();
+      const { section: _section, value: _value, ...here } = level.at(-1) ?? { label: "" };
+      into.replaceChildren(el("div", "focus-head", trailOf([...level.slice(0, -1), ...(level.length === 0 ? [] : [{ ...here, to: focus }]), { label: "Inspector" }], leave)), strip);
       fillBeside(strip);
     },
     home() {
