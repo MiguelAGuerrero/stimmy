@@ -3192,7 +3192,20 @@ The circle and Hum are as they were: their "excitement" is still a swing, which 
 
 Checked: type check, tests (`test/state.test.ts`), build. In Chromium as an iPhone 13: added, turned on by four steady taps and off after three seconds, set to a count and the next tap, renamed, linked to the disc's size, removed. Not tried on a real phone.
 
-### Step 228: sides that follow a curve (the owner: "we can use our curve functions to find the path thing between any 2 points on the polygon", and a bend as "a nice quality of life")
+### Step 228: an expression's card says its chain (the owner: "the driven by thing could just be better expressed within the expression summary. Much like we discussed before, that event, input, expression, output")
+
+A card said what drives it twice, and the two could disagree: "nothing › turn" over a "Driven by" section.
+
+- **The chain** (`chainOf`, `web/ui/behaviours.ts`), in place of the summary's line, Driven by, Moves and the expression's picker: `tap › pulse › size`. An input is named only when there is more than one: `pushed by hold`, `shoved by tap › drives › size`. Closed, it is one line of words.
+- **Each part is pressed to change it**: what plays it, with its amounts and what else could; the expression, by its picker; what it moves, and how far. One is open at a time, under the chain. An input nothing plays is a dashed part with a link; with a driver in hand, the parts it can play say Link.
+- **What is only set stays a number below.** Once something changes it, it joins the chain (`rests at amount`).
+- **Where a tap lands** is not said beside the tap that gives it.
+- `height`, and where a `goes there` goes and rests, have ranges, so they have sliders; `adds up` is `fed by` and `bumped by`.
+- After a link, the card is brought back to its top. The form that added a behaviour by hand, no longer opened from anywhere, is gone.
+
+Checked: type check, tests, build. In Chromium at 390 and 320 points and on a desktop: a pulse's tap taken off and linked again, from its part and from the tray; made a drives, a hold added; six other expressions. Not tried on a real phone.
+
+### Step 229: sides that follow a curve (the owner: "we can use our curve functions to find the path thing between any 2 points on the polygon", and a bend as "a nice quality of life")
 
 - **`curve`** on the `free` kind says what every side follows from one corner to the next: straight, round (an arc), or a curve a value takes over a phase (ease in, ease out, ease in out, back out, elastic out; `CURVES` in `src/core/graph.ts`, no copies of them). **`bend`** says how much: a square with round sides at 0.41 is a circle, at 0 it is a square again, and it links as any property does. Each side may have a curve of its own and add to the bend (`curve1`, `bend1` ... under All properties, Shape, Advanced).
 - **How it is drawn** (`free` in `web/render/shapes.ts`): the piece between a side and its curve is turned inside out, which adds what is outside and takes away what is inside, so sides that cross still draw. A side is one float beside its corners, two more attributes in the buffer only such scenes have.

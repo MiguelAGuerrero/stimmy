@@ -28,8 +28,8 @@ export const RAMP = {
   inputs: {
     start: "moment",
     from: "level",
-    to: { shape: "level", default: 1, about: "where it goes" },
-    rest: { shape: "level", default: 0, about: "what it holds before it first starts" },
+    to: { shape: "level", default: 1, min: -1, max: 1, about: "where it goes" },
+    rest: { shape: "level", default: 0, min: -1, max: 1, label: "rests at", about: "what it holds before it first starts" },
   },
   outputs: { amount: "level", active: "level", done: "moment" },
   knobs: {
@@ -68,7 +68,7 @@ export const PULSE = {
   label: "pulse",
   inputs: {
     beat: "moment",
-    height: { shape: "level", default: 1, about: "how high one at full strength takes it" },
+    height: { shape: "level", default: 1, min: 0, max: 2, about: "how high one at full strength takes it" },
     base: { shape: "level", default: 0, min: 0, max: 1, label: "rests at", about: "where it sits in between" },
   },
   outputs: { amount: "level" },
@@ -142,8 +142,8 @@ export const ACCUMULATES = {
   label: "adds up",
   takes: { by: "span" },
   inputs: {
-    by: { shape: "level", default: 0, about: "how much it gains a second" },
-    add: { shape: "level", default: 0, about: "how much it gains at once" },
+    by: { shape: "level", default: 0, label: "fed by", about: "how much it gains a second" },
+    add: { shape: "level", default: 0, label: "bumped by", about: "how much it gains at once" },
     drag: { shape: "level", default: 0, min: 0, max: 4, about: "how fast it leaks away; at 0 it keeps what it has" },
   },
   outputs: { amount: "level" },

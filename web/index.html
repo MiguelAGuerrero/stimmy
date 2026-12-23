@@ -1087,9 +1087,29 @@
       details.behaviour .switch:checked::after { left: 16px; background: var(--well); }
       details.behaviour[open] > summary { background: #11131e; }
       .behaviour-sec { padding: 0 var(--s3) var(--s2); background: #11131e; }
-      .behaviour-kind { display: flex; align-items: center; gap: var(--s2); padding-top: var(--s2); }
-      .behaviour-kind > svg.icon { color: var(--c); }
-      .behaviour-kind .pick { flex: 1; min-width: 0; }
+      /* What plays it › the expression › what it moves: open, each part is pressed; closed, it is one line. */
+      details.behaviour[open] .what small { display: none; }
+      .behaviour-chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px; }
+      .chain-step { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
+      .chain-step > svg.sep { flex: none; width: 12px; height: 12px; color: var(--faint); }
+      .chain-part { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; min-height: 36px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 18px; background: var(--raised); color: inherit; font: inherit; font-size: 13px; }
+      .chain-part > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .chain-part > em { color: var(--dim); font-style: normal; white-space: nowrap; }
+      .chain-part > svg.icon { flex: none; width: 14px; height: 14px; }
+      .chain-part.empty { border-style: dashed; background: none; color: var(--dim); }
+      .chain-part[aria-expanded="true"] { border-color: var(--accent); background: #1d2350; color: #fff; }
+      .chain-part.here { border-color: var(--c); background: var(--c); color: #0b0c14; font-weight: 600; }
+      .chain-part.here > em { color: inherit; }
+      .chain-kind { padding-right: 2px; border-color: color-mix(in srgb, var(--c) 50%, transparent); }
+      .chain-kind > svg.icon { color: var(--c); }
+      .chain-kind > select.pick { field-sizing: content; width: auto; min-width: 0; height: 34px; padding: 0 4px; border: 0; background: none; }
+      .chain-own { color: var(--dim); font-size: 13px; }
+      /* Behind a part: its links, without the row's own name, as the part says it. */
+      .behind > .linked-row:not(.ranged) > .num:first-child { display: none; }
+      /* What plays it, then what else could. */
+      .behind > .linked-row { display: flex; flex-direction: column; }
+      .behind > .linked-row > .num:first-child + .row-motions { order: 1; padding-top: 8px; }
+      .behind > .linked-row > select.pick { order: 2; }
       .behaviour-sec h5, .add-body h5 { margin: 0; padding: var(--s2) 0 var(--s1); font-size: var(--t-label); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
       .behaviour-sec .sent { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: var(--s1) 0; font-size: var(--t-body); }
       .behaviour-sec .sent em, .add-body .sent em { color: var(--faint); font-style: normal; font-size: var(--t-label); }
