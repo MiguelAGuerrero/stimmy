@@ -7,6 +7,7 @@
 import type { Mark } from "../sources/clip.ts";
 import type { Fill } from "../sources/fill.ts";
 import type { LevelLane } from "../sources/levels.ts";
+import type { Phases } from "../sources/phases.ts";
 import type { Part } from "../sources/trim.ts";
 import type { Made } from "../sources/phrase.ts";
 import type { DipPoint } from "../sources/tame.ts";
@@ -47,7 +48,9 @@ export interface SoundRecord {
    * applied to what is heard as it plays (web/sources/tame.ts). Missing: none.
    */
   readonly dip?: readonly DipPoint[];
-  /** What it was made from, if it was made in the synthesizer rather than imported: opened again to change it (docs/synth-plan.md). */
+  /** Its wind-up, attack and release, in the file's seconds, as set by hand for a sequence (web/sources/phases.ts). Missing: found when asked for. */
+  readonly phases?: Phases | undefined;
+  /** What it was made from, if it was made in the synthesizer, or as a sequence of another sound, rather than imported: opened again to change it (docs/synth-plan.md). */
   readonly made?: Made;
   /** Whether the marks are the wand's, untouched. */
   readonly auto: boolean;

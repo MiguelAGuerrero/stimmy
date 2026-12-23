@@ -1,0 +1,67 @@
+// Playing a sequence's steps (web/sources/sequence.ts): each a stretch of the
+// sound, at a speed, forwards or backwards, with a fade at each end so it
+// does not click. Live on the audio clock as it is edited, and offline into a
+// clip of its own (`bakeSequence`), as the synthesizer bakes a phrase.
+
+import type { Step } from "../sources/sequence.ts";
+import { BAKE_RATE, ceilingScale, foldTail } from "./synth.ts";
+
+/** A sound to read steps from: its audio, and the same reversed, which Web Audio cannot play itself. */
+export interface Source {
+  readonly forwards: AudioBuffer;
+  readonly backwards: AudioBuffer;
+}
+
+export function sourceOf(buffer: AudioBuffer): Source {
+  const backwards = new AudioBuffer({ length: buffer.length, numberOfChannels: buffer.numberOfChannels, sampleRate: buffer.sampleRate });
+  for (let c = 0; c < buffer.numberOfChannels; c++) backwards.copyToChannel(buffer.getChannelData(c).slice().reverse(), c);
+  return { forwards: buffer, backwards };
+}
+
+const FADE_IN = 0.0015;
+const FADE_OUT = 0.014;
+/** Where a step runs on from the one before, or into the next, there is hardly a fade: the two are one sound. */
+const JOIN = 0.0001;
+/** Grains overlap, so each is a little quieter. */
+const GRAIN_GAIN = 0.55;
+
+/** Put one step on the audio clock at `at`. */
+export function playStep(ctx: BaseAudioContext, out: AudioNode, source: Source, step: Step, at: number): void {
+  const { lasts, rate, grain } = step;
+  const node = ctx.createBufferSource();
+  node.buffer = step.reversed ? source.backwards : source.forwards;
+  node.playbackRate.value = rate;
+  const peak = step.strength * (grain ? GRAIN_GAIN : 1);
+  const rise = grain ? lasts / 2 : step.joins ? JOIN : FADE_IN;
+  const fall = grain ? lasts / 2 : step.joined ? JOIN : Math.min(FADE_OUT, lasts / 3);
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0, at);
+  gain.gain.linearRampToValueAtTime(peak, at + rise);
+  if (!grain) gain.gain.setValueAtTime(peak, Math.max(at + rise, at + lasts - fall));
+  gain.gain.linearRampToValueAtTime(0, at + lasts);
+  node.connect(gain).connect(out);
+  const read = lasts * rate;
+  node.start(at, Math.max(0, step.reversed ? source.forwards.duration - step.from - read : step.from));
+  node.stop(at + lasts + 0.01);
+  node.onended = () => gain.disconnect();
+}
+
+/** The steps baked into a clip `length` seconds long, offline, no louder than the ceiling. As a loop, what rings past its end is folded onto its start. */
+export async function bakeSequence(buffer: AudioBuffer, steps: readonly Step[], length: number, loop = false): Promise<AudioBuffer> {
+  const end = Math.max(length, ...steps.map((step) => step.at + step.lasts)) + 0.02;
+  const ctx = new OfflineAudioContext(buffer.numberOfChannels, Math.ceil(end * BAKE_RATE), BAKE_RATE);
+  const source = sourceOf(buffer);
+  for (const step of steps) playStep(ctx, ctx.destination, source, step, step.at);
+  let baked = await ctx.startRendering();
+  const channelsOf = (it: AudioBuffer) => Array.from({ length: it.numberOfChannels }, (_, c) => it.getChannelData(c));
+  if (loop) {
+    const keep = Math.max(1, Math.round(length * BAKE_RATE));
+    const folded = foldTail(channelsOf(baked), keep);
+    baked = new AudioBuffer({ length: keep, numberOfChannels: folded.length, sampleRate: BAKE_RATE });
+    folded.forEach((data, c) => baked.copyToChannel(data as Float32Array<ArrayBuffer>, c));
+  }
+  const channels = channelsOf(baked);
+  const scale = ceilingScale(channels);
+  if (scale < 1) for (const data of channels) for (let i = 0; i < data.length; i++) data[i]! *= scale;
+  return baked;
+}

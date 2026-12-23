@@ -1674,8 +1674,10 @@
       .sounds .sounds-bar .status:empty { display: none; }
       @media (max-width: 799px) { .sounds .sounds-bar .even { width: 32px; padding: 0; } .sounds .sounds-bar .even .label { display: none; } }
       .sounds:has(.empty:not([hidden])) .sounds-bar .make { display: none; }
-      .sounds .clip-top .remake { display: inline-grid; place-items: center; flex: none; width: 40px; min-height: 40px; padding: 0; }
-      .sounds .clip-top .remake[hidden] { display: none; }
+      .sounds .clip-top :is(.remake, .sequence) { display: inline-grid; place-items: center; flex: none; width: 40px; min-height: 40px; padding: 0; }
+      .sounds .clip-top :is(.remake, .sequence)[hidden] { display: none; }
+      /* On a larger screen the list stays, so of the title bar only what is made of the chosen sound shows. */
+      @media (min-width: 800px) and (min-height: 501px) { .sounds:not(:has(> .empty:not([hidden]))) .clip-top { display: flex; align-items: center; gap: var(--s2); } .sounds .clip-top > :not(.clip-title, .remake, .sequence) { display: none; } .sounds .clip-top .clip-title { font-weight: 600; } }
       .sounds:has(.empty:not([hidden])) .sounds-bar .import { display: none; }
       .sounds .empty { display: grid; justify-items: center; align-content: center; gap: var(--s2); padding: var(--s2) 0; text-align: center; }
       .sounds .empty[hidden] { display: none; }
@@ -1804,6 +1806,47 @@
       .synth-keep .keep-actions { display: grid; grid-template-columns: 1fr 2fr; gap: var(--s2); }
       .synth-keep .keep-actions button { height: 48px; border: 1px solid var(--line2); border-radius: var(--r2); background: var(--panel); }
       .synth-keep .keep-actions .add { border-color: var(--accent); background: #1d2140; font-weight: 600; }
+
+      /* The sequence editor (ui/sequencer.ts): the synthesizer's sheet, the sound and what is made of it held above what scrolls. */
+      .sequencer canvas { display: block; width: 100%; height: 100%; }
+      .sequencer .synth-top .icon-button { width: 40px; height: 40px; background: none; border: 0; }
+      .sequencer .seq-scene { padding: var(--s3) var(--s4) 0; }
+      .sequencer .seq-wave { position: relative; height: 64px; margin-bottom: var(--s2); border: 1px solid var(--line); border-radius: var(--r2); background: var(--well); touch-action: none; cursor: ew-resize; }
+      .sequencer .seq-wave i { position: absolute; top: 0; bottom: 0; width: 24px; margin-left: -12px; border-radius: var(--r1); }
+      .sequencer .seq-line { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: var(--s2); }
+      .sequencer .seq-line > button { display: grid; place-items: center; border: 1px solid var(--line2); border-radius: var(--r2); background: var(--raised); }
+      .sequencer .seq-line > button[aria-pressed="true"] { border-color: var(--accent); background: #2b3258; }
+      .sequencer .seq-lane { position: relative; height: 96px; border: 1px solid var(--line); border-radius: var(--r2); background: var(--well); overflow: hidden; }
+      .sequencer .seq-blocks button { position: absolute; padding: 0; border: 1px solid #ffffff22; border-radius: 6px; background: none; }
+      .sequencer .seq-blocks button[aria-pressed="true"] { border: 2px solid #fff; background: #ffffff12; }
+      .sequencer .synth-body { display: flex; flex-direction: column; gap: var(--s2); }
+      .sequencer .seq-presets { display: flex; gap: 6px; }
+      .sequencer .seq-card { flex: none; display: flex; flex-direction: column; width: 98px; height: 64px; padding: 5px var(--s2); border: 1px solid var(--line); border-radius: var(--r2); background: var(--raised); text-align: left; }
+      .sequencer .seq-card canvas { flex: 1; height: 0; }
+      .sequencer .seq-card[aria-pressed="true"] { border-color: var(--accent); background: #1d2140; }
+      .sequencer .seq-ops, .sequencer .seq-pair { display: flex; gap: 6px; }
+      .sequencer .seq-ops button { flex: 1; height: 44px; display: grid; place-items: center; border: 1px solid var(--line2); border-radius: var(--r2); background: var(--raised); }
+      .sequencer button:disabled { opacity: 0.3; }
+      .sequencer .seq-ops [data-op="bin"] { color: #ff8c9a; }
+      .sequencer .seg button { min-height: 44px; padding: 0 var(--s2); }
+      .sequencer .seq-phases button { color: var(--k); }
+      .sequencer .seq-phases button[aria-checked="true"] { color: #fff; background: color-mix(in srgb, var(--k) 32%, #141623); }
+      .sequencer .seq-tabs { min-width: 100%; width: max-content; }
+      .sequencer .seq-tabs button { position: relative; }
+      .sequencer .seq-tabs .on::after { content: ""; position: absolute; top: 5px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--c); }
+      .sequencer .seq-varies svg { display: block; width: 34px; height: 18px; margin: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .sequencer .stepper { flex: 1; display: flex; align-items: center; justify-content: space-between; height: 44px; border: 1px solid var(--line2); border-radius: var(--r2); background: var(--raised); font-variant-numeric: tabular-nums; }
+      .sequencer .stepper button { width: 44px; height: 42px; padding: 0; border: 0; background: none; font-size: 20px; }
+      .sequencer .seq-pane { position: relative; height: 128px; border: 1px solid var(--line2); border-radius: var(--r2); background: var(--well); touch-action: none; cursor: ns-resize; overflow: hidden; }
+      .sequencer .seq-pane i { position: absolute; top: 0; bottom: 0; width: 34px; outline-offset: -3px; }
+      .sequencer .seq-pane [data-end="to"] { right: 0; }
+      .sequencer .seq-pane output { position: absolute; top: 5px; left: 50%; transform: translateX(-50%); padding: 1px 8px; border-radius: 5px; background: #000c; font-variant-numeric: tabular-nums; pointer-events: none; }
+      .sequencer .seq-pane output[hidden] { display: none; }
+      .sequencer .seq-vary { display: flex; gap: var(--s3); height: 44px; align-items: center; }
+      .sequencer .seq-vary label { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s2); color: var(--dim); }
+      .sequencer .seq-vary input { flex: 1; min-width: 0; width: 0; height: 40px; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
+      /* A phone on its side: the pictures beside the controls. */
+      @media (max-height: 500px) { .sequencer .seq-wave { height: 44px; } .sequencer .seq-lane { height: 56px; } .sequencer .seq-scene { padding-top: var(--s2); } }
 
       /* Even out (ui/even-out.ts): the synthesizer's sheet, two pages; before and after side by side. */
       .even-page[hidden] { display: none; }
@@ -2179,7 +2222,7 @@
         body[data-sound-open] #dock { z-index: 25; }
         .sounds .clip-top .back { flex: none; white-space: nowrap; min-height: 40px; color: #8a9aff; background: none; border: 0; padding: 0 4px; font-size: 15px; }
         /* A narrow phone keeps the back chevron alone, so the sound's name has room beside the edit actions. */
-        @media (max-width: 429px) { .sounds .clip-top .back-word { display: none; } .sounds .clip-top .back { font-size: 22px; min-width: 40px; padding: 0 8px 0 0; text-align: left; } }
+        @media (max-width: 429px) { .sounds .clip-top .back-word { display: none; } .sounds .clip-top .preview .label { display: none; } .sounds .clip-top .preview { padding: 0; width: 40px; justify-content: center; } .sounds .clip-top .back { font-size: 22px; min-width: 40px; padding: 0 8px 0 0; text-align: left; } }
         .clip-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .clip .lane-name { display: none; }
         .clip .clip-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto !important; }

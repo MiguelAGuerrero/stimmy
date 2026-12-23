@@ -26,6 +26,9 @@ import { PHONE, reveal as revealIn, sheet } from "./shell.ts";
 import { bringCards } from "./bring-cards.ts";
 import { icon } from "./icons.ts";
 import { createSynth } from "./synth.ts";
+import { createSequencer } from "./sequencer.ts";
+import { findPhases, fitPhases } from "../sources/phases.ts";
+import { checkRecipe, sequenceMarks, type SequenceRecipe } from "../sources/sequence.ts";
 import { channelsToKeep } from "../audio/synth.ts";
 import { phraseMarks, shotMarks, type Made } from "../sources/phrase.ts";
 import { amplitude } from "../sources/loudness.ts";
@@ -240,7 +243,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     <div class="clip-top">
       <button type="button" class="back" aria-label="Back to Sounds">‹<span class="back-word"> Sounds</span></button>
       <span class="clip-title"></span>
-      <button type="button" class="remake" title="Remake" aria-label="Remake in the synthesizer" hidden></button>
+      <button type="button" class="remake" title="Remake" aria-label="Remake" hidden></button>
+      <button type="button" class="sequence" title="Sequence" aria-label="Make a sequence of it" hidden></button>
       <button type="button" class="preview" title="Preview"><span class="label">Preview</span></button>
     </div>
     <div class="clip" hidden></div>`;
@@ -468,12 +472,12 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
    * from. In place of `replace`, if given: its name and levels stay, its
    * audio, marks and part are new.
    */
-  const keepMade = async ({ name, buffer, made, loop, replace, quiet = false }: { name: string; buffer: AudioBuffer; made: Made; loop: boolean; replace?: string; quiet?: boolean }): Promise<string | undefined> => {
+  const keepMade = async ({ name, buffer, made, loop, replace, quiet = false, marks: given }: { name: string; buffer: AudioBuffer; made: Made; loop: boolean; replace?: string; quiet?: boolean; marks?: readonly Mark[] }): Promise<string | undefined> => {
     if (store === undefined) return undefined;
     const samples = monoSamples(buffer, buffer.duration);
     const length = buffer.duration;
     const words = markWords();
-    const marks = made.kind === "shot" ? shotMarks(made.voice, words) : phraseMarks(made.phrase, hooks.period(), words, length);
+    const marks = given ?? (made.kind === "shot" ? shotMarks(made.voice, words) : made.kind === "phrase" ? phraseMarks(made.phrase, hooks.period(), words, length) : []);
     const previous = replace === undefined ? undefined : sounds.find((sound) => sound.id === replace);
     const fresh = {
       // Stereo if the bake is (a layer with width), mono if its sides are the same.
@@ -488,7 +492,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     let record: SoundRecord;
     if (previous !== undefined) {
       // Its new audio is measured afresh: Even out's gain and dip were for the old.
-      const { part: _part, markers: _markers, loop: _loop, gain: _gain, dip: _dip, ...rest } = previous;
+      const { part: _part, markers: _markers, loop: _loop, gain: _gain, dip: _dip, phases: _phases, ...rest } = previous;
       record = { ...rest, ...fresh, name };
     } else record = { id: crypto.randomUUID(), name, ...fresh, added: Date.now() };
     try {
@@ -514,7 +518,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     if (fromPlay) return record.id;
     chosen = record.id;
     open(true);
-    say(`${name} ${previous === undefined ? "kept" : "changed"}, marked from its notes.`);
+    say(`${name} ${previous === undefined ? "kept" : "changed"}, marked from its ${made.kind === "sequence" ? "steps" : "notes"}.`);
     show();
     reveal();
     hooks.changed();
@@ -546,8 +550,55 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     if (record?.made === undefined) return;
     player.unlock();
     player.stop(record.id);
-    synth.open(record.made.kind, { made: record.made, id: record.id, name: record.name });
+    if (record.made.kind === "sequence") void sequence(record.made.from, { record, recipe: record.made });
+    else synth.open(record.made.kind, { made: record.made, id: record.id, name: record.name });
   });
+
+  // ---- Sequences (web/ui/sequencer.ts) -------------------------------------
+
+  const sequencer = createSequencer({
+    audio: () => {
+      const resumed = hooks.beforePlay();
+      if (resumed !== undefined) say(resumed.said);
+      return player.audio();
+    },
+    period: hooks.period,
+    phases: (id, phases) => {
+      const record = sounds.find((sound) => sound.id === id);
+      if (record !== undefined) save({ ...record, phases });
+    },
+    keep: async ({ name, buffer, recipe, played, loop, replace }) =>
+      (await keepMade({
+        name,
+        buffer,
+        made: { kind: "sequence", ...recipe },
+        loop,
+        marks: sequenceMarks(recipe.sequence, played, recipe.phases, markWords(), buffer.duration),
+        ...(replace === undefined ? {} : { replace }),
+      })) !== undefined,
+    closed: () => $<HTMLButtonElement>(".sequence").focus(),
+  });
+  /** Open the sequence editor on the sound `id`, as it is heard; or on `made`, a sequence of it, to change it. */
+  const sequence = async (id: string, made?: { record: SoundRecord; recipe: SequenceRecipe }) => {
+    const record = sounds.find((sound) => sound.id === id);
+    if (record === undefined) return void say("The sound it was made from was deleted.");
+    // Readied inside the touch, for iOS, before the sound is decoded.
+    player.unlock();
+    player.stop(id);
+    try {
+      const buffer = heardOf(await bufferOf(record), record.dip);
+      const part = partOf(record);
+      const phases = record.phases === undefined ? findPhases(volumeCurve(monoSamples(buffer, record.length), buffer.sampleRate), part) : fitPhases(record.phases, part);
+      const recipe = made === undefined ? undefined : checkRecipe(made.recipe, part);
+      const from = made === undefined || recipe === undefined ? undefined : { sequence: recipe.sequence, id: made.record.id, name: made.record.name, loop: made.record.loop ?? false };
+      sequencer.open({ id, name: record.name, buffer, part, phases: recipe?.phases ?? phases }, from);
+    } catch {
+      buffers.delete(id);
+      say(`Couldn't open ${record.name}.`);
+    }
+  };
+  $<HTMLButtonElement>(".sequence").append(icon("sequence"));
+  $<HTMLButtonElement>(".sequence").addEventListener("click", () => chosen !== undefined && void sequence(chosen));
 
   // ---- Playing and deleting --------------------------------------------
 
@@ -613,8 +664,10 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     if (document.hidden) flush();
   });
   /** Keep a changed sound. `live`: a drag's change, one of many; only the editor's lanes follow it, and it is written once the drag rests. */
-  const save = (record: SoundRecord, live = false) => {
-    const previous = sounds.find((sound) => sound.id === record.id);
+  const save = (given: SoundRecord, live = false) => {
+    const previous = sounds.find((sound) => sound.id === given.id);
+    // Its phases were read in its old audio: with new, they are found again.
+    const record = previous !== undefined && given.bytes !== previous.bytes ? { ...given, phases: undefined } : given;
     sounds = sounds.map((sound) => (sound.id === record.id ? record : sound));
     if (previous !== undefined && record.bytes !== previous.bytes) {
       // Trimmed, or a trim undone: the old audio's decoding is no longer it.
@@ -814,6 +867,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     if (chosen === undefined || !inView.has(chosen)) chosen = pad.at(-1);
     if (chosen === undefined) open(false);
     $<HTMLElement>(".clip-title").textContent = sounds.find((sound) => sound.id === chosen)?.name ?? "";
+    $<HTMLButtonElement>(".sequence").hidden = chosen === undefined;
     $<HTMLButtonElement>(".remake").hidden = sounds.find((sound) => sound.id === chosen)?.made === undefined;
     // Evening out needs a set: two sounds at least in the list.
     evenButton.hidden = evenSet().length < 2;

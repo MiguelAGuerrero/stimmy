@@ -10,6 +10,7 @@
 // start is a beat (the vocabulary's first moment), and each note held longer
 // than a step is a hold (its first span). Pure.
 
+import type { SequenceRecipe } from "./sequence.ts";
 import { hertz, layerHold, longestRelease, PRESETS, type Recipe, type Voicing } from "../audio/synth.ts";
 import type { Mark, MomentMark, SpanMark } from "./clip.ts";
 import { BEATS_PER_BAR, SIXTEENTH } from "./tempo.ts";
@@ -61,7 +62,8 @@ export interface Phrase {
 /** What a made sound was made from, kept beside its clip so it can be opened and changed again. */
 export type Made =
   | { readonly kind: "shot"; readonly voice: Recipe; readonly preset?: string }
-  | { readonly kind: "phrase"; readonly phrase: Phrase };
+  | { readonly kind: "phrase"; readonly phrase: Phrase }
+  | ({ readonly kind: "sequence" } & SequenceRecipe);
 
 /** A phrase to start from: a rising line, so ▶ does something at once. */
 export function newPhrase(voiceName = "Pluck"): Phrase {

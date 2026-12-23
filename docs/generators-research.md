@@ -158,3 +158,5 @@ The owner: "ensure that these are just presets to an overall system that can pro
 2. **The system, not the presets**: one pure function from a sequence to its steps, in `web/sources/`, tested by the presets, and the editor in the sound editor. A sequence is made into a new sound, as the synthesizer's phrases are: rendered ahead, its settings kept so it can be changed, its marks written from its own steps, so shapes follow it with nothing more to set. Rendering ahead also avoids the player's voices and late starts.
 3. **The same sequence over a group's copies.**
 4. **Live, on the pad** (the owner wants this next, once the rest is right): the same sequence held, its lanes under the fingers. It needs sounds started ahead on the audio clock (§3, step 4) and a player with more voices.
+
+**As built (step 310):** 1 and 2, as a sequence editor of any sound in the Sounds panel, whose phases are found and their edges dragged there. Not yet: 3, 4, and presets of one's own.

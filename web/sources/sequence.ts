@@ -1,0 +1,399 @@
+// A sequence (docs/generators-research.md §5, mockup docs/mockups/sequences.html):
+// a sound's phases played back in steps, as data.
+//
+//   a sequence  up to MOST_ROWS rows that play together
+//   a row       blocks, one after another
+//   a block     one phase of the sound, in `steps` steps, over `beats` beats,
+//               or for as long as the phase is (0)
+//
+// Six things are true of each step, and each is a lane of the same shape: a
+// slope (its value at the first step, at the last, and how it bends between)
+// and what varies it on the way: nothing, a pattern taken in turn, a wave, or
+// chance by a kept seed. Strength, gap and length are scaled by what varies
+// them; pitch, place and reverse are moved by it.
+//
+// The presets (PRESETS) are data and nothing else: `stepsOf` knows none of
+// them. Pure: what a sequence makes is a list of steps, which web/audio/
+// sequence.ts plays and bakes, and `sequenceMarks` marks.
+
+import type { Mark } from "./clip.ts";
+import { fitPhases, PHASES, phaseAt, regionOf, type Phase, type Phases } from "./phases.ts";
+import type { Part } from "./trim.ts";
+
+export const LANES = ["strength", "pitch", "place", "gap", "length", "reverse"] as const;
+export type LaneName = (typeof LANES)[number];
+export const VARIES = ["none", "pattern", "wave", "chance"] as const;
+export type Varies = (typeof VARIES)[number];
+
+/** What a lane's numbers are: its range, its value at rest, and whether what varies it scales it or moves it by up to `span`. */
+interface LaneKind {
+  readonly label: string;
+  readonly min: number;
+  readonly max: number;
+  readonly rest: number;
+  /** Moved by up to this either way; missing, scaled. */
+  readonly span?: number;
+  readonly whole?: boolean;
+}
+export const LANE_KINDS: Readonly<Record<LaneName, LaneKind>> = {
+  strength: { label: "Strength", min: 0, max: 1, rest: 1 },
+  /** Semitones. */
+  pitch: { label: "Pitch", min: -24, max: 24, rest: 0, span: 12, whole: true },
+  /** Where in the phase a step starts reading. */
+  place: { label: "Place", min: 0, max: 1, rest: 0, span: 0.5 },
+  /** How long until the next step, against an even share. */
+  gap: { label: "Gap", min: 0.05, max: 2, rest: 1 },
+  /** How long it sounds, against its gap: above 1 it overlaps the next. */
+  length: { label: "Length", min: 0.05, max: 4, rest: 1 },
+  /** How likely it plays backwards. */
+  reverse: { label: "Reverse", min: 0, max: 1, rest: 0, span: 1 },
+};
+
+export interface Lane {
+  readonly from: number;
+  readonly to: number;
+  /** -1.2 to 1.2: 0 is straight, above it the change comes late, below it early. */
+  readonly bend: number;
+  readonly varies: Varies;
+  /** The pattern's values, taken in turn: scaling, or added. */
+  readonly cells: readonly number[];
+  /** The wave's turns over the block, as it starts and as it ends. */
+  readonly rate: readonly [number, number];
+  /** How far a wave or chance goes, 0 to 1. */
+  readonly depth: number;
+}
+
+export interface Block {
+  readonly phase: Phase;
+  readonly steps: number;
+  /** 0: as long as the phase is. */
+  readonly beats: number;
+  /** What chance is drawn from: the same each time it plays. */
+  readonly seed: number;
+  readonly lanes: Readonly<Record<LaneName, Lane>>;
+}
+
+export interface Sequence {
+  readonly rows: readonly (readonly Block[])[];
+}
+
+export const MOST_ROWS = 3;
+export const MOST_BLOCKS = 8;
+export const STEP_CHOICES = [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 32, 48, 64, 96];
+export const BEAT_CHOICES = [0, 0.25, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 8];
+export const MOST_BEND = 1.2;
+export const MOST_CELLS = 16;
+export const MOST_RATE = 16;
+/** Seconds of sound a sequence may make, as an imported one. */
+export const LONGEST = 60;
+
+// ---- Writing one -----------------------------------------------------------
+
+type LaneGiven = Partial<Lane>;
+export function lane(name: LaneName, given: LaneGiven = {}): Lane {
+  const { rest, span } = LANE_KINDS[name];
+  return { from: rest, to: given.from ?? rest, bend: 0, varies: "none", cells: span === undefined ? [1, 0.5] : [0, 0], rate: [2, 2], depth: 0.5, ...given };
+}
+export function block(phase: Phase, steps = 1, beats = 0, lanes: Partial<Record<LaneName, LaneGiven>> = {}, seed = 1): Block {
+  return { phase, steps, beats, seed, lanes: Object.fromEntries(LANES.map((name) => [name, lane(name, lanes[name])])) as Record<LaneName, Lane> };
+}
+
+const still = (value: number): LaneGiven => ({ from: value, to: value });
+const slope = (from: number, to: number, more: LaneGiven = {}): LaneGiven => ({ from, to, ...more });
+const pattern = (cells: readonly number[], more: LaneGiven = {}): LaneGiven => ({ varies: "pattern", cells, ...more });
+const wave = (rate: readonly [number, number], depth: number): LaneGiven => ({ varies: "wave", rate, depth });
+const chance = (depth: number): LaneGiven => ({ varies: "chance", depth });
+
+const FIFTHS = [0, 7, 12, 19, 24, 19, 12, 7];
+const ACCENT = [1, 0.6, 0.8, 0.6];
+const RISE = { strength: slope(0.35, 1), pitch: slope(-5, 12), place: slope(0, 0.85), gap: slope(1, 0.08), length: still(1.25) };
+
+/** Sequences to start from: data, loaded into the editor as any other. */
+export const PRESETS: Readonly<Record<string, Sequence>> = {
+  Remix: { rows: [[
+    block("windup", 20, 4, RISE), block("attack", 4, 1, { length: still(0.85) }), block("attack", 4, 0.5, { length: still(0.8) }), block("attack"),
+    block("release", 12, 3, { pitch: pattern(FIFTHS), length: still(1.7), strength: pattern(ACCENT) }), block("release", 8, 4, { strength: slope(0.7, 0.05), length: still(0.8), gap: slope(0.85, 1.15) }),
+  ]] },
+  "As it is": { rows: [[block("windup"), block("attack"), block("release")]] },
+  Riser: { rows: [[block("windup", 20, 4, RISE), block("attack"), block("release")]] },
+  Swell: { rows: [[block("release", 48, 3, { place: slope(0.9, 0), reverse: still(1), length: still(3) }), block("attack"), block("release")]] },
+  Stutter: { rows: [[block("attack", 14, 4, { gap: slope(1, 0.25), length: still(0.85), pitch: slope(0, 7, { bend: 1 }) }), block("attack"), block("release")]] },
+  Arp: { rows: [[block("attack"), block("release", 16, 4, { pitch: pattern(FIFTHS), length: still(1.7), strength: slope(1, 0.7, pattern(ACCENT)) }), block("release")]] },
+  Bounce: { rows: [[block("attack", 14, 5, { gap: slope(1, 0.05), strength: slope(1, 0.12), length: still(0.95), pitch: slope(0, 5) })]] },
+  Euclid: { rows: [
+    [block("attack", 16, 4, { strength: pattern([1, 0, 0, 1, 0, 0, 1, 0]), length: still(2) }), block("release")],
+    [block("windup", 16, 4, { strength: pattern([0, 0.7, 0.6, 0, 0.7, 0.6, 0, 0.7]), place: pattern([0, 0.2, 0.4, 0.6, 0.8]), length: still(0.7) })],
+  ] },
+  Shuffle: { rows: [[block("all", 16, 4, { place: { ...still(0.45), ...chance(0.9) }, reverse: still(0.3), length: still(0.95) }, 2), block("release")]] },
+  Freeze: { rows: [[block("attack"), block("release", 96, 4, { place: { ...still(0.16), ...wave([2, 2], 0.2) }, length: still(3.5) }), block("release")]] },
+  Pulse: { rows: [[block("attack"), block("release", 96, 5, { place: slope(0, 0.5), length: still(3), strength: wave([1, 9], 1) })]] },
+};
+export const FIRST_PRESET = "Remix";
+
+// ---- What it makes ----------------------------------------------------------
+
+const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+
+/** The number `seed` gives, 0 to 1: the same each time (mulberry32's first). */
+export function drawn(seed: number): number {
+  const a = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(a ^ (a >>> 15), 1 | a);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+const PENTATONIC = [0, 3, 5, 7, 10, 12];
+/** Semitones to the nearest of a minor pentatonic scale, so chance is never sour. */
+function inScale(semitones: number): number {
+  const octave = Math.floor(semitones / 12) * 12;
+  return PENTATONIC.map((note) => octave + note).reduce((best, note) => (Math.abs(note - semitones) < Math.abs(best - semitones) ? note : best));
+}
+
+/** A lane's slope `u` of the way through its block, 0 to 1. */
+export const slopeAt = ({ from, to, bend }: Pick<Lane, "from" | "to" | "bend">, u: number): number => from + (to - from) * u ** (2 ** (bend * 2));
+
+/** What a block's lane is at step `i`: its slope, then what varies it. */
+export function valueAt(b: Block, name: LaneName, i: number): number {
+  const it = b.lanes[name];
+  const { min, max, span } = LANE_KINDS[name];
+  let value = slopeAt(it, b.steps > 1 ? i / (b.steps - 1) : 0);
+  if (it.varies === "pattern") {
+    const cell = it.cells[i % it.cells.length] ?? (span === undefined ? 1 : 0);
+    value = span === undefined ? value * cell : value + cell;
+  } else if (it.varies !== "none") {
+    const x = i / b.steps;
+    const [r0, r1] = it.rate;
+    const swing = it.varies === "wave" ? Math.cos(2 * Math.PI * (r0 * x + ((r1 - r0) * x * x) / 2)) : drawn(b.seed * 997 + LANES.indexOf(name) * 131 + i * 7) * 2 - 1;
+    if (span === undefined) value *= 1 - (it.depth * (1 - swing)) / 2;
+    else {
+      value += it.depth * span * swing;
+      if (name === "pitch" && it.varies === "chance") value = inScale(value);
+    }
+  }
+  return clamp(value, min, max);
+}
+
+/** One step: a stretch of the sound, when and how it is played. */
+export interface Step {
+  /** Which row, block and step of it made this. */
+  readonly row: number;
+  readonly block: number;
+  readonly index: number;
+  /** Seconds into the sequence, and how long it sounds. */
+  readonly at: number;
+  readonly lasts: number;
+  /** Where in the file it reads from, in seconds, and how fast: `lasts * rate` seconds are read. */
+  readonly from: number;
+  readonly rate: number;
+  readonly semitones: number;
+  readonly strength: number;
+  readonly reversed: boolean;
+  /** One of many overlapping, faded in and out over all of its length: a held tone, not a hit. */
+  readonly grain: boolean;
+  /** It carries on, unbroken, from the step before, or into the step after: no fade there. */
+  readonly joins: boolean;
+  readonly joined: boolean;
+}
+
+/** A block, where it plays. */
+export interface BlockSpan {
+  readonly row: number;
+  readonly block: number;
+  readonly start: number;
+  readonly end: number;
+}
+
+export interface Played {
+  readonly steps: readonly Step[];
+  readonly blocks: readonly BlockSpan[];
+  /** Where the last block ends, and where the last of its sound does. */
+  readonly length: number;
+  readonly end: number;
+}
+
+/** A step quieter than this, or shorter, is a rest. */
+const SILENT = 0.02;
+const SHORTEST_STEP = 0.008;
+/** A phase shorter than this is none. */
+const NOTHING = 0.02;
+/** From this many steps, each at least twice its gap long, they are grains. */
+const GRAINS = 24;
+/** Grains are read up to this many seconds either side of their place, so they do not buzz at one pitch. */
+const SHAKE = 0.006;
+export const isGrains = (b: Block): boolean => b.steps >= GRAINS && Math.min(b.lanes.length.from, b.lanes.length.to) >= 2;
+
+/** What a sequence plays of a sound, at a beat of `period` seconds. */
+export function stepsOf(sequence: Sequence, phases: Phases, part: Part, period: number): Played {
+  const steps: Step[] = [];
+  const blocks: BlockSpan[] = [];
+  sequence.rows.forEach((row, r) => {
+    let start = 0;
+    row.forEach((b, k) => {
+      const own = regionOf(b.phase, phases, part);
+      // A sound that starts with its attack has no wind-up: a block of steps winds up its attack instead.
+      const region = own.end - own.start < NOTHING && b.beats > 0 ? regionOf("attack", phases, part) : own;
+      const size = region.end - region.start;
+      const long = b.beats > 0 ? b.beats * period : size;
+      const gaps = Array.from({ length: b.steps }, (_, i) => valueAt(b, "gap", i));
+      const sum = gaps.reduce((total, gap) => total + gap, 0);
+      const grain = isGrains(b);
+      let at = start;
+      for (let i = 0; i < b.steps; i++) {
+        const gap = (gaps[i]! / sum) * long;
+        const semitones = valueAt(b, "pitch", i);
+        const rate = 2 ** (semitones / 12);
+        const strength = valueAt(b, "strength", i);
+        const shake = grain ? (drawn(b.seed * 31 + i * 2 + 1) * 2 - 1) * SHAKE : 0;
+        const from = clamp(region.start + size * Math.min(0.98, valueAt(b, "place", i)) + shake, part.start, region.end - 0.01);
+        const lasts = Math.min(gap * valueAt(b, "length", i), (region.end - from) / rate);
+        if (strength >= SILENT && lasts >= SHORTEST_STEP && at < LONGEST) {
+          const before = steps.at(-1);
+          const reversed = drawn(b.seed * 31 + i * 2) < valueAt(b, "reverse", i);
+          // Two that follow on in the sound as they do in time are one sound, uncut.
+          const joins = before !== undefined && before.row === r && !before.reversed && !reversed && !before.grain && !grain && before.rate === rate && before.strength === strength
+            && Math.abs(before.at + before.lasts - at) < 1e-4 && Math.abs(before.from + before.lasts * rate - from) < 1e-4;
+          if (joins) steps[steps.length - 1] = { ...before, joined: true };
+          steps.push({ row: r, block: k, index: i, at, lasts, from, rate, semitones, strength, reversed, grain, joins, joined: false });
+        }
+        at += gap;
+      }
+      blocks.push({ row: r, block: k, start, end: start + long });
+      start += long;
+    });
+  });
+  steps.sort((a, b) => a.at - b.at);
+  const length = Math.min(LONGEST, Math.max(0.1, ...blocks.map((b) => b.end)));
+  return { steps, blocks, length, end: Math.max(length, ...steps.map((step) => step.at + step.lasts)) };
+}
+
+/** How long it is as a loop: the whole beats that hold its blocks. */
+export const loopLength = ({ length }: Played, period: number): number => Math.max(1, Math.ceil((length - 0.02) / period)) * period;
+
+// ---- Its marks ---------------------------------------------------------------
+
+/** Two steps closer than this are one tap, as strong as the stronger. */
+const ONE_TAP = 0.03;
+
+/**
+ * A sequence's marks, so shapes react to what it plays: a tap at each step,
+ * as strong as it is (or where it reaches the attack, if it plays on through
+ * it), and a hold under each block that winds up or is grains, a held tone.
+ */
+export function sequenceMarks(sequence: Sequence, played: Played, phases: Phases, words: { readonly moment: string; readonly span: string }, length: number): Mark[] {
+  const marks: Mark[] = [];
+  const round = (t: number) => Math.min(length, +t.toFixed(3));
+  const isHeld = (b: Block) => b.phase === "windup" || isGrains(b);
+  if (words.moment !== "") {
+    const taps: { at: number; strength: number }[] = [];
+    for (const step of played.steps) {
+      const reaches = !step.reversed && step.from < phases.attack - 1e-6 && step.from + step.lasts * step.rate > phases.attack + 0.02;
+      const alone = sequence.rows[step.row]![step.block]!.steps === 1;
+      if (step.grain || (!reaches && ((step.joins && Math.abs(step.from - phases.attack) > 1e-4) || (alone && phaseAt(step.from, phases) === "windup")))) continue;
+      taps.push({ at: round(reaches ? step.at + (phases.attack - step.from) / step.rate : step.at), strength: step.strength });
+    }
+    const kept: { at: number; strength: number }[] = [];
+    for (const tap of taps.sort((a, b) => a.at - b.at)) {
+      const last = kept.at(-1);
+      if (last !== undefined && tap.at - last.at < ONE_TAP) last.strength = Math.max(last.strength, tap.strength);
+      else if (tap.at < length) kept.push({ ...tap });
+    }
+    for (const { at, strength } of kept) marks.push({ word: words.moment, at, strength: +strength.toFixed(3) });
+  }
+  if (words.span !== "") {
+    const holds = played.blocks
+      .filter((span) => isHeld(sequence.rows[span.row]![span.block]!))
+      .map((span) => ({ start: round(span.start), end: round(span.end), strength: +Math.max(0, ...played.steps.filter((step) => step.row === span.row && step.block === span.block).map((step) => step.strength)).toFixed(3) }))
+      .filter((hold) => hold.strength > 0 && hold.end - hold.start >= 0.05)
+      .sort((a, b) => a.start - b.start);
+    // Holds of one word may not overlap: those of two rows are one.
+    const merged: { start: number; end: number; strength: number }[] = [];
+    for (const hold of holds) {
+      const before = merged.at(-1);
+      if (before !== undefined && hold.start < before.end) {
+        before.end = Math.max(before.end, hold.end);
+        before.strength = Math.max(before.strength, hold.strength);
+      } else merged.push({ ...hold });
+    }
+    for (const hold of merged) marks.push({ word: words.span, ...hold });
+  }
+  return marks;
+}
+
+// ---- Editing it --------------------------------------------------------------
+
+/** `sequence` with the block at `row`, `at` changed. */
+export const withBlock = (sequence: Sequence, row: number, at: number, change: (b: Block) => Block): Sequence => ({
+  rows: sequence.rows.map((blocks, r) => (r === row ? blocks.map((b, k) => (k === at ? change(b) : b)) : blocks)),
+});
+/** A block with one lane changed. */
+export const withLane = (b: Block, name: LaneName, change: Partial<Lane>): Block => ({ ...b, lanes: { ...b.lanes, [name]: { ...b.lanes[name], ...change } } });
+
+/** Whether a lane does anything. */
+export const isAtRest = (name: LaneName, { from, to, varies }: Lane): boolean => from === LANE_KINDS[name].rest && to === from && varies === "none";
+
+/** A block thrown by dice: its phase, steps and length kept, its lanes drawn anew. `random` gives 0 to 1. */
+export function diced(b: Block, random: () => number): Block {
+  const pick = <T>(from: readonly T[]): T => from[Math.min(from.length - 1, Math.floor(random() * from.length))]!;
+  const between = (a: number, z: number) => +(a + (z - a) * random()).toFixed(2);
+  const steps = b.steps > 1 ? b.steps : pick([4, 6, 8, 12, 16]);
+  const beats = b.beats > 0 ? b.beats : pick([1, 2, 3, 4]);
+  const pitch = pick<() => LaneGiven>([
+    () => ({}), () => pattern(pick([FIFTHS, [0, 12], [0, 3, 7, 10], [0, 5, 7, 12, 7, 5]])), () => slope(pick([-12, -5, 0]), pick([0, 5, 7, 12])), () => chance(between(0.3, 1)),
+  ])();
+  const strength = pick<() => LaneGiven>([
+    () => slope(between(0.3, 0.6), 1), () => slope(1, between(0.1, 0.5)), () => pattern(pick([ACCENT, [1, 0, 0.7, 0], [1, 0, 0, 1, 0, 0, 1, 0]])), () => wave([between(1, 3), between(1, 8)], between(0.5, 1)),
+  ])();
+  const place = pick<() => LaneGiven>([() => ({}), () => slope(0, between(0.3, 0.85)), () => slope(between(0.3, 0.85), 0), () => ({ ...still(0.4), ...chance(between(0.3, 0.9)) })])();
+  const gap = pick<() => LaneGiven>([() => ({}), () => ({}), () => slope(1, between(0.1, 0.5)), () => slope(between(0.1, 0.5), 1)])();
+  const length = still(steps >= GRAINS ? between(2, 3.5) : between(0.6, 1.8));
+  const reverse = pick<() => LaneGiven>([() => ({}), () => ({}), () => still(between(0.2, 0.5)), () => still(1)])();
+  return block(b.phase, steps, beats, { pitch, strength, place, gap, length, reverse }, 1 + Math.floor(random() * 9999));
+}
+
+// ---- Read back from storage ---------------------------------------------------
+
+const numberOr = (value: unknown, or: number, min: number, max: number) => (typeof value === "number" && Number.isFinite(value) ? clamp(value, min, max) : or);
+const objectOf = (value: unknown): Record<string, unknown> => (typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {});
+
+function checkLane(name: LaneName, value: unknown): Lane {
+  const given = objectOf(value);
+  const { min, max, span } = LANE_KINDS[name];
+  const base = lane(name);
+  const cells = Array.isArray(given.cells) ? given.cells.slice(0, MOST_CELLS).map((cell) => numberOr(cell, span === undefined ? 1 : 0, min - max, max - Math.min(0, min))) : [];
+  const rate = Array.isArray(given.rate) ? given.rate : [];
+  return {
+    from: numberOr(given.from, base.from, min, max),
+    to: numberOr(given.to, base.to, min, max),
+    bend: numberOr(given.bend, 0, -MOST_BEND, MOST_BEND),
+    varies: VARIES.find((v) => v === given.varies) ?? "none",
+    cells: cells.length > 0 ? cells : base.cells,
+    rate: [numberOr(rate[0], 2, 0, MOST_RATE), numberOr(rate[1], 2, 0, MOST_RATE)],
+    depth: numberOr(given.depth, 0.5, 0, 1),
+  };
+}
+
+/** A sequence read back, made safe: what is out of range clamped, what is missing at rest, an empty one the first preset. */
+export function checkSequence(value: unknown): Sequence {
+  const rows = objectOf(value).rows;
+  const checked = (Array.isArray(rows) ? rows : []).slice(0, MOST_ROWS).map((row) => (Array.isArray(row) ? row : []).slice(0, MOST_BLOCKS).map((b): Block => {
+    const given = objectOf(b);
+    const lanes = objectOf(given.lanes);
+    return {
+      phase: PHASES.find((phase) => phase === given.phase) ?? "all",
+      steps: Math.round(numberOr(given.steps, 1, 1, STEP_CHOICES.at(-1)!)),
+      beats: numberOr(given.beats, 0, 0, BEAT_CHOICES.at(-1)!),
+      seed: Math.round(numberOr(given.seed, 1, 0, 1e6)),
+      lanes: Object.fromEntries(LANES.map((name) => [name, checkLane(name, lanes[name])])) as Record<LaneName, Lane>,
+    };
+  })).filter((row) => row.length > 0);
+  return checked.length > 0 ? { rows: checked } : PRESETS[FIRST_PRESET]!;
+}
+
+/** What a made sequence is kept with: the sound it is made from, and the phases it read, so it can be opened and changed again. */
+export interface SequenceRecipe {
+  readonly sequence: Sequence;
+  /** The sound's id. */
+  readonly from: string;
+  readonly phases: Phases;
+}
+export const checkRecipe = (recipe: SequenceRecipe, part: Part): SequenceRecipe => ({ from: recipe.from, sequence: checkSequence(recipe.sequence), phases: fitPhases(recipe.phases, part) });
