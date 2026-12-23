@@ -3411,6 +3411,14 @@ Adding a saved component was refused where one of its motions moved nothing in i
 
 Checked: type check, tests, build; on an emulated phone 664 and 844 px tall and a desktop. Not tried on a real phone.
 
+### Step 248: the canvas fitted into Edit, with its edge (the owner: "ensure that the preview panel is to scale and to fit ... I don't know if I'm seeing the entire canvas in view or I'm zoomed into a section of the canvas")
+
+- The canvas is what Play shows (`playedRoom`). Edit draws all of it, fitted into the view above the drawer and never larger than Play draws it (`editScale`), its middle the view's; a part by itself is on the same canvas, and Fit still frames the part.
+- Its edge is drawn, and what lies beyond it dimmed (`#sceneEdge`), so a shape cut off is past the canvas, not past the view. A readout in the corner says how large the view is beside Play's: 100% is as it plays (`#sceneZoom`).
+- The mark round what is chosen goes by the same scale.
+
+Checked: type check, tests, build; on emulated phones 604 and 844 px tall, one on its side, and a desktop. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

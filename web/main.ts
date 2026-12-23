@@ -2518,6 +2518,7 @@ function markSelection(): void {
   focusBar?.tick(world.entities[selected]!.state.values);
   drawGuides();
   placeTray();
+  placeEdge();
   // On a phone inspecting one component, the mark rings that component alone (docs/mockups/inspector-drill.html, 3).
   const component = phone.matches && shell.showing("inspector") ? focusBar?.scope : undefined;
   const on = shell.mode === "edit" && shell.showing("scene") && aloneView === undefined && selected !== world.root && shownInScene(selected) && (shapesCount() > 1 || component !== undefined);
@@ -2528,10 +2529,11 @@ function markSelection(): void {
   }
   const live = world.entities[selected]!;
   const place = component === undefined ? undefined : layout(live.definition, exposedValues(live.entity, live.state), LIBRARY)[component];
-  const radius = (place === undefined ? reachNow(selected) : place.reach) || 24;
+  const zoom = viewScale();
+  const radius = ((place === undefined ? reachNow(selected) : place.reach) || 24) * zoom;
   const centre = origin();
   const placed = world.placed[selected]!;
-  const at = place === undefined ? placed : { x: placed.x + place.x, y: placed.y + place.y };
+  const at = place === undefined ? { x: placed.x * zoom, y: placed.y * zoom } : { x: (placed.x + place.x) * zoom, y: (placed.y + place.y) * zoom };
   const size = Math.round(2 * (radius + 10));
   const key = `${Math.round(centre.x + at.x)} ${Math.round(centre.y + at.y)} ${size}`;
   if (key === markShown) return;
@@ -3679,13 +3681,26 @@ const LARGEST = 2;
  */
 function viewScale(): number {
   if (aloneView !== undefined) return aloneView.scale;
-  if (shell.mode !== "play") return 1;
+  if (shell.mode !== "play") return previewed() ? 1 : editScale();
   const { width, height } = playRoom(canvas.getBoundingClientRect());
   return playScale(width, height);
 }
 /** The same in Play, in this much room. */
 const playScale = (width: number, height: number): number => (phone.matches ? 1 : Math.min(Math.max(Math.min(width, height) / MADE_FOR, 1), LARGEST));
 
+/** How much of the canvas shows in Edit, above any drawer, in CSS pixels. */
+function editRoom(): { width: number; height: number } {
+  const box = canvas.getBoundingClientRect();
+  const drawer = shell.covering();
+  return { width: box.width, height: drawer === undefined ? box.height : Math.max(Math.min(box.height, drawer.top - box.top), 0) };
+}
+/** How large a scene pixel is in Edit: all that Play shows fitted into the view, never larger than Play draws it. */
+function editScale(): number {
+  const { width, height, scale } = playedRoom();
+  const room = editRoom();
+  if (room.width === 0 || room.height === 0) return scale;
+  return Math.min(scale, (room.width * scale) / width, (room.height * scale) / height);
+}
 /** Where the scene's origin is on the canvas, in CSS pixels, with a part by itself or the whole scene showing. */
 function origin(): { x: number; y: number } {
   return aloneView ?? sceneOrigin();
@@ -3697,6 +3712,8 @@ function sceneOrigin(): { x: number; y: number } {
   let height = drawer === undefined ? box.height : Math.max(Math.min(box.height, drawer.top - box.top), 0);
   let width = box.width;
   if (shell.mode === "play") ({ width, height } = playRoom(box));
+  // In Edit the whole canvas is fitted in: its middle is the view's.
+  else if (!previewed()) return { x: width / 2, y: height / 2 };
   return keptIn(width, height, aloneView === undefined ? viewScale() : 1);
 }
 /** The middle of this much room, moved as little as keeps the selected entity in it. */
@@ -3775,7 +3792,7 @@ function watchAlone(): boolean {
   aloneNow = now;
   // A drag on the scene is measured in the view it began in.
   if (before !== undefined && on && guideDragging !== undefined) return false;
-  aloneView = on && now !== undefined && !inScene ? { ...now, ...(fitted ? aloneFrame(live, now, places) : { ...sceneOrigin(), scale: 1 }) } : undefined;
+  aloneView = on && now !== undefined && !inScene ? { ...now, ...(fitted ? aloneFrame(live, now, places) : { ...sceneOrigin(), scale: editScale() }) } : undefined;
   scopeSwitch.hidden = !on || now === undefined;
   fitButton.hidden = aloneView === undefined;
   fitButton.setAttribute("aria-pressed", String(fitted));
@@ -3784,13 +3801,37 @@ function watchAlone(): boolean {
   return before !== undefined || aloneView !== undefined;
 }
 
-/** What Play shows of the scene, in the scene's units: the canvas a part is seen on. */
-function playedFrame(): Frame {
+/** The room Play gives the scene, in CSS pixels, and how large it draws a scene pixel there. */
+function playedRoom(): { width: number; height: number; scale: number } {
   // The pad's room there, as web/index.html gives it (#looper): beside the scene on a phone on its side, else under it.
   const aside = window.innerHeight <= 500;
   const width = aside ? window.innerWidth - Math.min(window.innerWidth * 0.46, 420) : window.innerWidth;
   const height = aside ? window.innerHeight : window.innerHeight - (phone.matches ? Math.min(window.innerHeight * 0.46, 440) : Math.min(window.innerHeight * 0.36, 300) + 16);
-  const scale = playScale(width, height);
+  return { width, height, scale: playScale(width, height) };
+}
+const sceneEdge = document.querySelector<HTMLElement>("#sceneEdge")!;
+const sceneZoom = document.querySelector<HTMLElement>("#sceneZoom")!;
+let edgeAt = "";
+/** The canvas's edge in Edit, what Play shows and no more, and how large the view is beside Play's: 100% is as it plays. */
+function placeEdge(): void {
+  const on = shell.mode === "edit" && shell.showing("scene") && !previewed();
+  const { width, height, scale: played } = playedRoom();
+  const scale = viewScale();
+  const { x, y } = origin();
+  const [w, h] = [(width / played) * scale, (height / played) * scale];
+  const key = on ? `${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} ${Math.round((scale / played) * 100)}` : "";
+  if (key === edgeAt) return;
+  edgeAt = key;
+  sceneEdge.hidden = sceneZoom.hidden = !on;
+  if (!on) return;
+  sceneEdge.style.width = `${w}px`;
+  sceneEdge.style.height = `${h}px`;
+  sceneEdge.style.transform = `translate(${x - w / 2}px, ${y - h / 2}px)`;
+  sceneZoom.textContent = `${Math.round((scale / played) * 100)}%`;
+}
+/** What Play shows of the scene, in the scene's units: the canvas a part is seen on. */
+function playedFrame(): Frame {
+  const { width, height, scale } = playedRoom();
   const { x, y } = keptIn(width, height, scale);
   return { left: -x / scale, top: -y / scale, width: width / scale, height: height / scale };
 }

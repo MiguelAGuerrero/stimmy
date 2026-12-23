@@ -106,7 +106,7 @@
       @media (max-width: 480px) { body:has(#docTools:not([hidden])) :is(.transport .clock, #topbar .selected) { display: none; } #topbar .doc-tools { margin-right: auto; } }
       @media (max-width: 359px) { #topbar .scene-menu { max-width: 28vw; } #topbar { gap: 6px; } #mode { padding: 0 10px; } .transport .clock { display: none; } }
       #centre { grid-area: centre; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-      #sceneView { position: relative; flex: 1; min-height: 0; }
+      #sceneView { position: relative; flex: 1; min-height: 0; overflow: clip; }
       /* The scene has voices, and the browser waits for a first touch to let them sound (web/audio/voices.ts). */
       /* Edit shows the scene plain; this shows its effects (docs/effects-plan.md). */
       #effectsShown { position: absolute; right: var(--s3); top: var(--s3); z-index: 2; display: flex; align-items: center; gap: var(--s2); min-height: 40px; padding: 0 var(--s3); font-size: var(--t-body); color: var(--dim); background: #1c1f30d9; border: 1px solid var(--line2); border-radius: 20px; }
@@ -125,6 +125,10 @@
       /* Fit the view to the part, or back to the canvas as it is. */
       #sceneFit { position: absolute; right: var(--s3); top: calc(var(--s3) + 48px); z-index: 2; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; color: var(--dim); background: #1c1f30d9; border: 1px solid var(--line2); border-radius: 50%; }
       #sceneFit[hidden], .picking #sceneFit { display: none; }
+      /* The canvas's edge in Edit: what Play shows, dimmed beyond it; and how large the view is beside Play's (main.ts, placeEdge). */
+      #sceneEdge { position: absolute; left: 0; top: 0; z-index: 1; box-sizing: border-box; border: 1px solid #ffffff33; box-shadow: 0 0 0 4000px #0d0d1599; pointer-events: none; }
+      #sceneZoom { position: absolute; right: var(--s3); bottom: var(--s2); z-index: 2; padding: 2px 8px; border-radius: 10px; background: #1c1f30cc; color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
+      #sceneEdge[hidden], #sceneZoom[hidden], .tray:not([hidden]) ~ #sceneZoom, .canvas-choices:not([hidden]) ~ #sceneZoom { display: none; }
       #sceneFit[aria-pressed="true"] { color: var(--text); border-color: var(--accent); background: #1d2350; }
       #sceneScope:not([hidden]) ~ #effectsShown { top: calc(var(--s3) + 48px); }
       #hearHint { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + var(--s4)); z-index: 2; transform: translateX(-50%); padding: var(--s2) var(--s3); font-size: var(--t-body); color: var(--text); background: #1c1f30d9; border: 1px solid var(--line2); border-radius: 999px; pointer-events: none; white-space: nowrap; }
@@ -1962,7 +1966,7 @@
         @media (max-height: 500px) { :root { --strip: 0px; } .sounds[data-open] { padding-top: env(safe-area-inset-top); border-radius: 0; border-top: 0; } }
         body[data-sound-open] #topbar { display: none; }
         /* The strip is the sound's preview, not a place to edit: no drivers, outlines or buttons over it, the whole scene fitted in it (web/main.ts, `framing`). */
-        body[data-sound-open] :is(.tray, .canvas-actions, .canvas-choices, #effectsShown, #sceneScope, #sceneFit, .selection-mark, .guide-mark) { display: none; }
+        body[data-sound-open] :is(.tray, #sceneEdge, #sceneZoom, .canvas-actions, .canvas-choices, #effectsShown, #sceneScope, #sceneFit, .selection-mark, .guide-mark) { display: none; }
         body[data-sound-open] #centre { top: 0; }
         .sounds[data-open] { top: var(--strip); padding-top: 0; border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5); }
         .sounds[data-open] .clip-top { border-radius: 14px 14px 0 0; }
@@ -2083,6 +2087,8 @@
           <button type="button" data-scope="alone" aria-pressed="true">Alone</button>
           <button type="button" data-scope="scene" aria-pressed="false">In scene</button>
         </div>
+        <div id="sceneEdge" hidden></div>
+        <output id="sceneZoom" aria-label="Zoom" hidden></output>
         <button type="button" id="sceneFit" aria-pressed="false" title="Fit" aria-label="Fit" data-icon="fit" hidden></button>
         <button type="button" id="effectsShown" aria-pressed="false" title="Effects" hidden></button>
         <canvas id="view" aria-label="The scene: in Edit, touch something to choose it and edit it; in Play, touch to play"></canvas>
