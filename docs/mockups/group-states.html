@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>States inside a group</title>
+<meta name="claude:search" content="A playable phone mockup of a scene editor: a meadow of seven flowers sharing one energy. The group's energy is drawn as a trace with two lines to drag, where its state awake turns on and off. The flowers' own state runs inside the group's, and can listen to a sibling picked by a small picture. Three buttons jump to each part. Dark, like the app.">
+<style>
+:root{color-scheme:dark;--panel:#0d0d15;--raised:#161824;--line:#23263a;--line2:#2f3350;--text:#e4e6f0;--dim:#9aa0b8;--accent:#8a9aff;--awake:#5fd6b0;--exc:#ff9d6b;--en:#f1e6a8;--sib:#e58cff}
+*{box-sizing:border-box;min-width:0;min-height:0}
+html,body{height:100%}
+body{margin:0;background:#000;color:var(--text);font:15px/1.3 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:grid;place-items:center}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+[hidden]{display:none!important}
+svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#page{width:100%;max-width:430px;height:100%;max-height:900px;display:flex;flex-direction:column}
+#jump{flex:none;display:grid;grid-template-columns:repeat(3,1fr);background:#e4e6f0;color:#3b4058}
+#jump button{height:44px;font-size:14px}
+#jump [aria-pressed=true]{background:#fff;color:#000;font-weight:600}
+main{flex:1;display:flex;flex-direction:column;overflow:hidden;background:#000}
+#scene{flex:1;height:0;width:100%;display:block;touch-action:none}
+#drawer{flex:none;height:61%;display:flex;flex-direction:column;background:var(--panel);border-top:1px solid var(--line2);border-radius:20px 20px 0 0}
+#trail{flex:none;display:flex;align-items:center;gap:8px;height:46px;padding:0 14px;color:var(--accent);font-size:16px}
+#trail button{height:44px;padding:0 2px}#trail i{color:var(--dim);font-style:normal}#trail b{color:#fff;font-weight:600}
+#tabs{flex:none;display:flex;justify-content:space-around;border-bottom:1px solid var(--line);color:var(--dim);font-size:12px}
+#tabs>*{display:grid;justify-items:center;gap:2px;padding:4px 6px 6px;border-bottom:2px solid transparent;min-height:44px}
+#tabs span{opacity:.45}
+#tabs [aria-selected=true]{color:#fff;border-color:var(--accent)}
+#view{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:10px 12px 20px;scrollbar-width:none}
+#view::-webkit-scrollbar{display:none}
+.card{border:1px solid var(--line2);border-radius:14px;background:#11131d;margin-bottom:10px;padding:8px 10px}
+.head{display:flex;align-items:center;gap:8px;height:28px}
+.head b{font-weight:600;flex:1}.head output{color:var(--en);font-variant-numeric:tabular-nums}
+#lane{display:block;width:100%;height:112px;touch-action:none;border-radius:8px;background:#0a0b12;cursor:ns-resize}
+.num{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) 62px;gap:8px;align-items:center;height:44px;font-size:14px}
+.num span{display:flex;align-items:center;gap:7px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.num span::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--c,var(--line2))}
+.num output{text-align:right;font-variant-numeric:tabular-nums;font-size:13px}
+input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:40px;margin:0;background:none;touch-action:pan-y}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:var(--line2)}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:var(--line2)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-8px;border-radius:50%;background:#fff}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:#fff}
+.dia{display:grid;grid-template-columns:42px minmax(0,1fr) 100px;gap:8px;align-items:center}
+.off{width:42px;height:42px;border-radius:50%;border:1px solid var(--line2);display:grid;place-items:center;color:var(--dim);font-size:13px}
+.node{height:46px;border-radius:23px;border:1px solid var(--c);position:relative;overflow:hidden;display:grid;place-items:center;font-weight:600}
+.node i{position:absolute;inset:0;background:var(--c);opacity:.5;transform-origin:left;transform:scaleX(0)}.node span{position:relative}
+.arrow{display:grid;align-items:center;width:100%;min-height:44px;font-size:13px;line-height:1.25;color:var(--dim);position:relative;text-align:center;padding:4px 4px}
+.arrow.on{padding-bottom:9px;align-items:end}.arrow.offs{padding-top:9px;align-items:start}
+.arrow::before{content:"";position:absolute;left:0;right:0;height:2px;background:currentColor;opacity:.75}
+.arrow::after{content:"";position:absolute;border:5px solid transparent}
+.arrow.on::before{bottom:3px}.arrow.on::after{bottom:-1px;right:-5px;border-left-color:currentColor}
+.arrow.offs::before{top:3px}.arrow.offs::after{top:-1px;left:-5px;border-right-color:currentColor}
+.arrow[aria-expanded=true]{color:#fff}
+.lit{animation:lit .9s ease-out}@keyframes lit{from,40%{color:var(--c)}}
+.nest{border:1.5px solid color-mix(in oklab,var(--awake) calc(var(--on,0)*100%),var(--line2));border-radius:18px;padding:0 7px 1px;margin-bottom:10px;background:color-mix(in oklab,var(--awake) calc(var(--on,0)*9%),transparent)}
+.nest.free{border-color:transparent;background:none;padding:0 0 1px}
+.nest>div:first-child{display:flex;align-items:center;gap:6px;height:50px;font-size:14px}
+.pill{height:36px;padding:0 13px;border:1px solid var(--line2);border-radius:18px;font-size:14px;color:var(--dim);white-space:nowrap}
+.pill[aria-pressed=true],.pill[aria-checked=true]{color:#fff;border-color:var(--c,var(--accent));background:color-mix(in oklab,var(--c,var(--accent)) 25%,#11131d)}
+.pill:disabled{opacity:.4}
+.does{border-top:1px solid var(--line);margin-top:8px}
+.pick{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--line2);border-radius:10px;overflow:hidden;margin-bottom:8px}
+.seg button{height:38px;font-size:14px;color:var(--dim)}
+.seg button+button{border-left:1px solid var(--line2)}
+.seg [aria-selected=true]{background:#262b4d;color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.who{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px}
+.who button{height:56px;border:1px solid var(--line2);border-radius:10px;display:grid;place-content:center;justify-items:center;gap:5px;font-size:13px;color:var(--dim)}
+.who [aria-pressed=true]{border-color:var(--sib);color:#fff;background:color-mix(in oklab,var(--sib) 22%,#11131d)}
+.who svg{width:58px;height:12px;stroke:none;fill:#4a5072}
+.chain{display:flex;align-items:center;gap:6px;color:var(--dim)}
+.chain>*{min-height:40px;border:1px solid var(--line2);border-radius:10px;padding:0 10px;display:grid;place-items:center;font-size:14px;color:var(--text);text-align:left}
+.chain>i{border:0;padding:0;font-style:normal;color:var(--dim)}
+.chain [aria-expanded=true]{border-color:var(--accent);background:#1f2440}
+@media(min-width:600px){#page{border-radius:28px;overflow:hidden;border:1px solid var(--line2)}}
+@media(prefers-reduced-motion:reduce){.lit{animation:none;color:var(--c)}}
+</style>
+</head>
+<body>
+<div id="page">
+<div id="jump" role="group" aria-label="The three parts"></div>
+<main>
+  <canvas id="scene" role="img" aria-label="Seven flowers: tap or hold one"></canvas>
+  <div id="drawer">
+    <nav id="trail" aria-label="Where you are"></nav>
+    <div id="tabs" role="tablist"></div>
+    <div id="view"></div>
+  </div>
+</main>
+</div>
+<script>
+{
+const $=id=>document.getElementById(id),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(tag==='button')e.type='button';e.append(...kids);return e};
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const N=7,LINK='<svg viewBox="0 0 20 20"><path d="M8 12l4-4M9 6l1.5-1.5a3.2 3.2 0 0 1 5 5L14 11M11 14l-1.5 1.5a3.2 3.2 0 0 1-5-5L6 9"/></svg>';
+
+/* ---- the scene, as data ---- */
+const meadow={energy:{fills:10,uses:8},awake:{over:80,under:10}};
+const flower={within:true,on:{taps:1},off:{quiet:1.5},sib:{who:'previous',late:.15},play:{tap:true},from:{who:'previous',late:.12,much:80}};
+const WHO={previous:i=>[i-1],next:i=>[i+1],nearest:i=>[i-1,i+1],others:i=>[...Array(N).keys()].filter(j=>j!==i)};
+const picked=(who,i)=>WHO[who](i).filter(j=>j>=0&&j<N);
+
+/* ---- the scene, run ---- */
+let t=0,E=1,awake=true,awakeAmt=1,chosen=2,lastE=0;const trace=[],flash={};
+const F=Array.from({length:N},()=>({on:false,since:-9,turned:-9,amt:0,taps:[],touched:-9,hold:0,env:0,out:0,past:[],spin:0}));
+const ago=(f,late)=>f.past[Math.max(0,f.past.length-1-Math.round(late*60))]??0;
+function tick(dt){
+  t+=dt;
+  const n=F.filter(f=>f.on).length;
+  E=clamp(E+dt/100*(meadow.energy.fills-n*meadow.energy.uses),0,1);
+  if(awake&&E*100<meadow.awake.under){awake=false;flash['awake off']=t}else if(!awake&&E*100>meadow.awake.over){awake=true;flash['awake on']=t}
+  awakeAmt+=((awake?1:0)-awakeAmt)*(1-Math.exp(-dt*5));
+  const runs=!flower.within||awake;
+  const was=F.map(f=>({on:f.on,turned:f.turned}));
+  F.forEach((f,i)=>{
+    if(f.hold)f.touched=t;
+    const o=flower.on,x=flower.off;
+    if(!f.on){
+      const heard=o.sib&&picked(flower.sib.who,i).some(j=>{const at=was[j].turned+flower.sib.late;return at>t-dt&&at<=t});
+      const go=o.taps&&f.taps.filter(a=>a>f.since&&t-a<2).length>=o.taps||o.hold&&f.hold&&t-f.hold>=o.hold||o.energy&&E*100>o.energy||heard;
+      if(runs&&go){f.on=true;f.since=f.turned=t;flash['excited on']=t}
+    }else{
+      const go=x.quiet&&t-Math.max(f.touched,f.since)>=x.quiet||x.taps&&f.taps.some(a=>a>f.since)||x.energy&&E*100<x.energy;
+      if(!runs||go){f.on=false;f.since=t;if(runs)flash['excited off']=t}
+    }
+    f.amt+=((f.on?1:0)-f.amt)*(1-Math.exp(-dt*8));
+    f.env=f.hold?Math.max(f.env,.9):f.env*Math.exp(-dt*5);
+    f.spin+=dt*(.1+1.6*f.amt);
+  });
+  F.forEach((f,i)=>{const p=flower.play;let v=0;if(p.tap)v=Math.max(v,f.env);if(p.energy)v=Math.max(v,E);if(p.awake)v=Math.max(v,awakeAmt);
+    if(p.sib)v=Math.max(v,...picked(flower.from.who,i).map(j=>ago(F[j],flower.from.late)*flower.from.much/100));f.out=v});
+  for(const f of F){f.past.push(f.out);if(f.past.length>90)f.past.shift()}
+  if(t-lastE>.05){lastE=t;trace.push([E,awake]);if(trace.length>200)trace.shift()}
+}
+
+/* ---- drawing ---- */
+const sc=$('scene'),g=sc.getContext('2d');let W=0,H=0;
+const fit=(cv,c)=>{const r=cv.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);cv.width=r.width*d;cv.height=r.height*d;c.setTransform(d,0,0,d,0,0);return[r.width,r.height]};
+const ro=new ResizeObserver(()=>{[W,H]=fit(sc,g)});ro.observe(sc);
+const mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k),ok=([h,c,l],a=1)=>`oklch(${l.toFixed(3)} ${c.toFixed(3)} ${(h%360).toFixed(1)} / ${a.toFixed(3)})`;
+const place=i=>{const s=W/(N+.4);return[W/2+(i-(N-1)/2)*s,H*.5,s]};
+function petals(n,len,wide,from){for(let i=0;i<n;i++){g.save();g.rotate(from+i/n*2*Math.PI);g.beginPath();g.moveTo(0,0);g.bezierCurveTo(len*.25,-wide,len*.8,-wide*.9,len,0);g.bezierCurveTo(len*.8,wide*.9,len*.25,wide,0,0);g.fill();g.restore()}}
+let marking=null;
+function paint(){
+  g.clearRect(0,0,W,H);
+  F.forEach((f,i)=>{const[x,y,s]=place(i);let col=mix([262,.05,.4],[268,.12,.76],awakeAmt);col=mix(col,[405,.17,.77],f.amt);
+    const size=s*.36*(.86+.14*awakeAmt)*(1+.3*f.amt+.45*f.out+(still?0:.03*awakeAmt*Math.sin(t*1.5+i))),r=size*2.4,a=.1*awakeAmt+.5*f.amt;
+    const gl=g.createRadialGradient(x,y,0,x,y,r);gl.addColorStop(0,ok(col,a));gl.addColorStop(.5,ok(col,a*.3));gl.addColorStop(1,ok(col,0));g.fillStyle=gl;g.fillRect(x-r,y-r,2*r,2*r);
+    g.save();g.translate(x,y);g.rotate(f.spin*.6);g.fillStyle=ok([col[0]-18,col[1],col[2]-.14],.8);petals(7,size*1.3,size*.38,.22);g.fillStyle=ok(col,.85);petals(7,size,size*.34,0);g.fillStyle=ok([col[0]+30,col[1]*.6,Math.min(col[2]+.16,.96)]);g.beginPath();g.arc(0,0,size*.25,0,7);g.fill();g.restore()});
+  if(marking){const[x,y,s]=place(chosen),r=s*.5;g.lineWidth=2;g.strokeStyle='#fff';g.beginPath();g.roundRect(x-r,y-r,2*r,2*r,8);g.stroke();
+    g.strokeStyle=g.fillStyle='#e58cff';for(const j of picked(marking,chosen)){const[a]=place(j);g.setLineDash([5,4]);g.beginPath();g.roundRect(a-r+2,y-r,2*r-4,2*r,8);g.stroke();
+      const up=y-r-5,h=Math.min(44,12+9*Math.abs(j-chosen));g.beginPath();g.moveTo(a,up);g.quadraticCurveTo((a+x)/2,up-h*1.4,x,up);g.stroke();g.setLineDash([])}
+    const up=y-r-3;g.beginPath();g.moveTo(x,up);g.lineTo(x-5,up-8);g.lineTo(x+5,up-8);g.fill()}
+}
+/* The group's value over the last ten seconds, with the two lines that turn its state. */
+let lane=null,lc=null,LW=0,LH=0,grabbed=null;
+const LY=v=>8+(1-v/100)*(LH-16);
+function paintLane(){
+  if(!lane?.isConnected)return;const c=lc,x1=LW-4,step=(LW-8)/199;c.clearRect(0,0,LW,LH);
+  const{over,under}=meadow.awake;
+  c.fillStyle='rgba(95,214,176,.14)';let from=null;const X=j=>4+(200-trace.length+j)*step;
+  trace.forEach(([,on],j)=>{if(on&&from===null)from=j;if((!on||j===trace.length-1)&&from!==null){c.fillRect(X(from),0,X(j)-X(from),LH);from=null}});
+  c.strokeStyle='#f1e6a8';c.lineWidth=2;c.beginPath();trace.forEach(([v],j)=>c.lineTo(X(j),LY(v*100)));c.stroke();
+  c.font='13px Inter,system-ui,sans-serif';c.textBaseline='middle';
+  for(const[k,v,say]of[['over',over,`on ${over}%`],['under',under,`off ${under}%`]]){const y=LY(v),hot=opened==='awake '+(k==='over'?'on':'off')||grabbed===k;
+    c.strokeStyle=c.fillStyle=k==='over'?'#5fd6b0':'#a9b0cc';c.lineWidth=hot?3:1.5;c.setLineDash(k==='over'?[]:[6,4]);c.beginPath();c.moveTo(4,y);c.lineTo(x1,y);c.stroke();c.setLineDash([]);
+    const w=c.measureText(say).width+16,ty=clamp(y,11,LH-11);c.beginPath();c.roundRect(8,ty-11,w,22,11);c.fill();c.fillStyle='#08110e';c.fillText(say,16,ty+.5)}
+}
+function makeLane(){
+  lane=el('canvas');lane.id='lane';lane.tabIndex=0;lane.setAttribute('role','img');lane.setAttribute('aria-label','Energy, and where awake turns on and off: drag a line, or use the arrow keys (with Shift for off)');lc=lane.getContext('2d');
+  const set=(k,v)=>{const a=meadow.awake;v=Math.round(v/5)*5;if(k==='over')a.over=clamp(v,a.under+5,95);else a.under=clamp(v,5,a.over-5)};
+  const val=e=>(1-(e.clientY-lane.getBoundingClientRect().top-8)/(LH-16))*100;
+  lane.onpointerdown=e=>{const v=val(e);grabbed=Math.abs(v-meadow.awake.over)<=Math.abs(v-meadow.awake.under)?'over':'under';lane.setPointerCapture(e.pointerId);set(grabbed,v)};
+  lane.onpointermove=e=>{if(grabbed)set(grabbed,val(e))};lane.onpointerup=lane.onpointercancel=()=>grabbed=null;
+  lane.onkeydown=e=>{const d={ArrowUp:5,ArrowDown:-5}[e.key];if(!d)return;e.preventDefault();const k=e.shiftKey?'under':'over';set(k,meadow.awake[k]+d)};
+  const own=lane,lo=new ResizeObserver(()=>{if(own===lane&&own.isConnected)[LW,LH]=fit(own,lc)});lo.observe(own);return own;
+}
+
+/* ---- the drawer ---- */
+let at='meadow',tab='States',opened=null,scope='flower',live=[],arrows={},jumped=0;
+const pct=v=>`${Math.round(v*100)}%`;
+const text=f=>{const s=el('span');live.push(()=>{const v=f();if(s.textContent!==v)s.textContent=v});s.textContent=f();return s};
+const num=(label,c,get,set,min,max,by,say)=>{const r=el('div','num'),n=el('span','',label),i=el('input'),o=el('output');r.style.setProperty('--c',c);Object.assign(i,{type:'range',min,max,step:by});i.value=get();i.setAttribute('aria-label',label);const show=()=>o.textContent=say(get());show();i.oninput=()=>{set(+i.value);show()};r.append(n,i,o);return r};
+const pill=(label,on,c,act,attr='aria-pressed')=>{const b=el('button','pill',label);b.setAttribute(attr,on);if(c)b.style.setProperty('--c',c);b.onclick=act;return b};
+const words=(o,sib)=>()=>{const a=[];if(o.taps)a.push(o.taps===1?'1 tap':`${o.taps} taps`);if(o.hold)a.push(`hold ${o.hold} s`);if(o.quiet)a.push(`quiet ${o.quiet} s`);if(o.energy)a.push(`energy ${sib?'>':'<'} ${o.energy}%`);if(o.sib)a.push(`${flower.sib.who} excited`);return a.join(' or ')||'never'};
+function diagram(name,c,say,amount){
+  const box=el('div','dia'),mid=el('div'),node=el('div','node'),fill=el('i');box.style.setProperty('--c',c);node.append(fill,el('span','',name));live.push(()=>fill.style.transform=`scaleX(${amount().toFixed(3)})`);
+  for(const[word,cls]of[['on','on'],['off','offs']]){const key=`${name} ${word}`,b=el('button',`arrow ${cls}`,text(say[word]));b.setAttribute('aria-expanded',opened===key);b.setAttribute('aria-label',`${name} turns ${word}`);b.onclick=()=>{opened=opened===key?null:key;scope='flower';draw()};arrows[key]=b;mid.append(b)}
+  box.append(el('div','off','off'),mid,node);return box}
+const segs=(list,now,set)=>{const s=el('div','seg');s.setAttribute('role','tablist');for(const n of list){const b=el('button','',n);b.setAttribute('role','tab');b.setAttribute('aria-selected',n===now);b.onclick=()=>set(n);s.append(b)}return s};
+const dots=who=>{const on=picked(who,3);return`<svg viewBox="0 0 58 12">${[...Array(7).keys()].map(i=>`<circle cx="${5+i*8}" cy="6" r="${i===3?3.6:3}" fill="${i===3?'#fff':on.includes(i)?'#e58cff':'#3a4060'}"/>`).join('')}</svg>`};
+const whoRow=(it,used,use)=>{const w=el('div','who');for(const who in WHO){const b=el('button');b.innerHTML=dots(who);b.append(who);const on=used&&it.who===who;b.setAttribute('aria-pressed',on);b.onclick=()=>{if(on)use(false);else{it.who=who;use(true)}draw()};w.append(b)}return w};
+const flip=(o,k,v)=>()=>{if(k in o)delete o[k];else o[k]=v;draw()};
+/* What turns the flowers' state: the flower's own, its group's, or a sibling's. */
+function arrowPick(word){
+  const o=flower[word],box=el('div','pick');box.append(segs(word==='on'?['flower','meadow','siblings']:['flower','meadow'],scope,n=>{scope=n;draw()}));
+  const c=el('div','chips');
+  if(scope==='flower'){
+    c.append(pill('tap','taps'in o,'#ff9d6b',flip(o,'taps',1)));
+    if(word==='on')c.append(pill('hold','hold'in o,'#ff9d6b',flip(o,'hold',.5)));else c.append(pill('quiet','quiet'in o,'#ff9d6b',flip(o,'quiet',1.5)));
+    box.append(c);
+    if('taps'in o&&word==='on')box.append(num('taps','#ff9d6b',()=>o.taps,v=>o.taps=v,1,8,1,v=>`${v}`));
+    if('hold'in o)box.append(num('hold','#ff9d6b',()=>o.hold,v=>o.hold=v,.1,3,.1,v=>`${v} s`));
+    if('quiet'in o)box.append(num('quiet','#ff9d6b',()=>o.quiet,v=>o.quiet=v,.5,5,.1,v=>`${v} s`));
+  }else if(scope==='meadow'){
+    c.append(pill('energy','energy'in o,'#f1e6a8',flip(o,'energy',word==='on'?90:40)));box.append(c);
+    if('energy'in o)box.append(num(word==='on'?'over':'under','#f1e6a8',()=>o.energy,v=>o.energy=v,5,95,5,v=>`${v}%`));
+  }else{
+    box.append(whoRow(flower.sib,'sib'in o,on=>{if(on)o.sib=true;else delete o.sib}));
+    if('sib'in o)box.append(num('excited, later by','#e58cff',()=>flower.sib.late,v=>flower.sib.late=v,.05,1,.05,v=>`${v} s`));
+  }
+  return box}
+function sourcePick(){
+  const p=flower.play,box=el('div','pick'),c=el('div','chips');box.append(segs(['flower','meadow','siblings'],scope,n=>{scope=n;draw()}));
+  if(scope==='flower'){c.append(pill('tap','tap'in p,'#ff9d6b',flip(p,'tap',true)));box.append(c)}
+  else if(scope==='meadow'){c.append(pill('energy','energy'in p,'#f1e6a8',flip(p,'energy',true)),pill('awake','awake'in p,'#5fd6b0',flip(p,'awake',true)));box.append(c)}
+  else{const f=flower.from;box.append(whoRow(f,'sib'in p,on=>{if(on)p.sib=true;else delete p.sib}));
+    if('sib'in p)box.append(num('its pulse, later by','#e58cff',()=>f.late,v=>f.late=v,.02,1,.02,v=>`${v} s`),num('amount','#e58cff',()=>f.much,v=>f.much=v,10,95,5,v=>`${v}%`))}
+  return box}
+const T={Transform:'<path d="M10 2v16M2 10h16M7.5 4.5 10 2l2.5 2.5M7.5 15.5 10 18l2.5-2.5M4.5 7.5 2 10l2.5 2.5M15.5 7.5 18 10l-2.5 2.5"/>',Appearance:'<path d="M10 2.5c3 4 5 6.5 5 9.5a5 5 0 0 1-10 0c0-3 2-5.5 5-9.5z"/>',Motions:'<path d="M2 15h4l3-11 3 11h6"/>',States:'<rect x="2" y="6" width="16" height="8" rx="4"/><circle cx="13.5" cy="10" r="2"/>',All:'<path d="M5 3v14M10 3v14M15 3v14M3 7h4M8 12h4M13 6h4"/>'};
+function draw(){
+  live=[];arrows={};lane=null;const top=$('view').scrollTop;
+  $('jump').replaceChildren(...['Group','Inside','Siblings'].map((n,i)=>{const b=el('button','',n);b.setAttribute('aria-pressed',jumped===i);b.onclick=()=>jump(i);return b}));
+  const crumb=(n,go)=>{if(!go)return el('b','',n);const b=el('button','',n);b.onclick=go;return b},to=(a)=>()=>{at=a;tab='States';opened=null;$('view').scrollTop=0;draw()},sep=()=>el('i','','›');
+  $('trail').replaceChildren(...(at==='meadow'?[crumb('meadow'),sep(),crumb('flower',to('flower'))]:[crumb('meadow',to('meadow')),sep(),crumb('flower')]));
+  $('tabs').replaceChildren(...Object.entries(T).map(([n,p])=>{const can=n==='States'||n==='Motions'&&at==='flower',b=el(can?'button':'span');b.innerHTML=`<svg viewBox="0 0 20 20">${p}</svg>`;b.append(n);if(can){b.setAttribute('role','tab');b.setAttribute('aria-selected',tab===n);b.onclick=()=>{tab=n;opened=null;$('view').scrollTop=0;draw()}}return b}));
+  const out=[],E_=meadow.energy;
+  if(at==='meadow'){
+    const v=el('div','card'),h=el('div','head',el('b','','energy')),o=el('output');live.push(()=>o.textContent=pct(E));h.append(o);
+    v.append(h,makeLane(),num('fills','#f1e6a8',()=>E_.fills,x=>E_.fills=x,0,40,1,x=>`+${x}%/s`),num('each excited','#ff9d6b',()=>E_.uses,x=>E_.uses=x,0,40,1,x=>`−${x}%/s`));
+    const s=el('div','card');s.append(diagram('awake','var(--awake)',{on:()=>`energy > ${meadow.awake.over}%`,off:()=>`energy < ${meadow.awake.under}%`},()=>awakeAmt));
+    const m=el('div','chips');for(const n of['＋ State','＋ Value']){const b=pill(n,false,null,null);b.disabled=true;b.removeAttribute('aria-pressed');m.append(b)}
+    out.push(v,s,m);
+  }else if(tab==='States'){
+    const nest=el('div',`nest${flower.within?'':' free'}`),bar=el('div');live.push(()=>nest.style.setProperty('--on',awakeAmt.toFixed(2)));
+    bar.append(pill('always',!flower.within,null,()=>{flower.within=false;draw()}),pill('while meadow is awake',flower.within,'#5fd6b0',()=>{flower.within=true;draw()}));
+    const s=el('div','card');s.append(diagram('excited','var(--exc)',{on:words(flower.on,true),off:words(flower.off,false)},()=>F[chosen].amt));
+    if(opened?.startsWith('excited'))s.append(arrowPick(opened.split(' ')[1]));
+    const d=el('div','does');d.append(num('meadow energy','#f1e6a8',()=>E_.uses,x=>E_.uses=x,0,40,1,x=>`−${x}%/s`));s.append(d);
+    nest.append(bar,s);out.push(nest);
+  }else{
+    const s=el('div','card'),c=el('div','chain'),b=el('button','',text(()=>{const p=flower.play,a=[];if(p.tap)a.push('tap');if(p.energy)a.push('energy');if(p.awake)a.push('awake');if(p.sib)a.push(`${flower.from.who}’s pulse`);return a.join(', ')||'nothing'}));
+    b.setAttribute('aria-expanded',opened==='source');b.onclick=()=>{opened=opened==='source'?null:'source';scope='flower';draw()};
+    c.append(b,el('i','','›'),el('span','','pulse'),el('i','','›'),el('span','','scale'));s.append(c);if(opened==='source')s.append(sourcePick());out.push(s);
+  }
+  $('view').replaceChildren(...out);$('view').scrollTop=top;if(lane)[LW,LH]=fit(lane,lc);
+  marking=at==='flower'&&scope==='siblings'?(opened==='excited on'&&flower.on.sib?flower.sib.who:opened==='source'&&flower.play.sib?flower.from.who:null):null;
+}
+function jump(i){jumped=i;tab='States';opened=null;scope='flower';$('view').scrollTop=0;
+  at=i?'flower':'meadow';if(i){E=Math.max(E,.95);if(!awake){awake=true;flash['awake on']=t}}if(i===1)flower.within=true;if(i===2){flower.on.sib=true;opened='excited on';scope='siblings'}draw()}
+
+/* ---- touch ---- */
+const held=new Map();
+sc.addEventListener('pointerdown',e=>{const b=sc.getBoundingClientRect(),i=Math.round((e.clientX-b.left-W/2)/(W/(N+.4))+(N-1)/2);if(i<0||i>=N)return;try{sc.setPointerCapture(e.pointerId)}catch{}const f=F[i];chosen=i;f.taps.push(t);if(f.taps.length>8)f.taps.shift();f.touched=f.hold=t;f.env=1;held.set(e.pointerId,f)});
+for(const k of['pointerup','pointercancel'])sc.addEventListener(k,e=>{const f=held.get(e.pointerId);if(f)f.hold=0;held.delete(e.pointerId)});
+sc.addEventListener('contextmenu',e=>e.preventDefault());
+
+let last=0;const lit={};
+function frame(now){const dt=Math.min((now-last)/1000,.1);last=now;const n=Math.max(1,Math.round(dt*60));for(let i=0;i<n;i++)tick(dt/n);paint();paintLane();for(const f of live)f();
+  for(const k in flash)if(arrows[k]&&flash[k]>(lit[k]??-1)+.5){lit[k]=flash[k];const b=arrows[k];b.style.setProperty('--c',k.startsWith('awake')?'#5fd6b0':'#ff9d6b');b.classList.remove('lit');void b.offsetWidth;b.classList.add('lit');setTimeout(()=>b.classList.remove('lit'),900)}
+  requestAnimationFrame(frame)}
+// It opens part way through a play: the meadow has tired once, and woken.
+for(let i=0;i<60*11.5;i++){if(i===60)for(const f of F.slice(1,6)){f.taps.push(t);f.touched=t+2.5}tick(1/60)}
+Object.assign(lit,flash);jump(0);requestAnimationFrame(n=>{last=n;requestAnimationFrame(frame)});
+}
+</script>
+</body>
+</html>
