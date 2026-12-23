@@ -37,7 +37,7 @@
   #rows.settle { transition: transform .16s; }
   .row { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 8px; color: var(--dim); }
   .row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .row.sel { color: var(--text); background: var(--raised); }
+  .row.sel { color: #fff; }
   .row.hover { color: #fff; background: #2a3170; outline: 1px solid var(--accent); }
   .row.hover .dot, .row.sel .dot { border-color: currentColor; }
 
@@ -49,13 +49,10 @@
   .card { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 96px; height: 60px; color: var(--dim); background: var(--raised); border: 1px solid var(--line); border-radius: 10px; }
   .card span { max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
   .card.hover { color: #fff; border-color: var(--line2); }
-  .card.sel { color: var(--text); }
+  .card.sel { color: #fff; border-color: var(--line2); }
   .peek { position: absolute; left: 0; right: 0; display: flex; justify-content: center; gap: 6px; height: 24px; color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; pointer-events: none; }
   .peek b { padding: 3px 8px; font-weight: 400; border: 1px solid var(--line); border-radius: 10px; }
-  /* The stick: where the finger went down, and where it is. */
-  .stick { position: fixed; left: 0; top: 0; z-index: 5; border-radius: 50%; pointer-events: none; }
-  .stick.rest { width: 20px; height: 20px; margin: -10px; border: 1.5px solid #ffffff99; }
-  .stick.tip { width: 10px; height: 10px; margin: -5px; background: #ffffffcc; }
+  #band { position: absolute; left: 0; right: 0; height: 34px; border: 1.5px solid var(--accent); border-radius: 8px; pointer-events: none; }
   #up { top: 4px; }
   #down { top: 110px; }
   .peek.near b { color: #fff; border-color: var(--accent); }
@@ -120,7 +117,7 @@ scene.innerHTML = `<svg viewBox="-180 -180 360 360"><defs><radialGradient id="gl
 const svg = scene.querySelector("svg");
 
 // What is chosen, the level whose parts are listed, and, during a drag, the part under the finger.
-let chosen = SCENE, level = SCENE, hover, way = "list";
+let chosen = SCENE.kids[0], level = SCENE, hover, way = "list";
 const crumbs = document.querySelector("#crumbs"), body = document.querySelector("#body");
 
 /** The scene shows what the finger is on (or what is chosen): it alone at full strength, an outline round each copy of it. */
@@ -144,7 +141,7 @@ function show() {
   trail.forEach((node, i) => {
     if (i > 0) crumbs.append(Object.assign(document.createElement("i"), { textContent: "›" }));
     const button = Object.assign(document.createElement("button"), { type: "button", textContent: node.name });
-    button.addEventListener("click", () => { level = node; chosen = node; render(); });
+    button.addEventListener("click", () => { if (node.kids.length === 0) return; chosen = level !== node && trailTo(level).includes(node) ? trailTo(level)[trailTo(level).indexOf(node) + 1] : node.kids[0]; level = node; render(); });
     crumbs.append(button);
   });
   const leafward = hover ?? (chosen !== level && parentOf.get(chosen) === level ? chosen : undefined);
@@ -156,62 +153,17 @@ function show() {
 const dot = (node) => Object.assign(document.createElement("i"), { className: `dot ${node.kind}` });
 const tick = () => navigator.vibrate?.(4);
 
-// The drag is a stick: where the finger went down is its rest, and how far it has gone from there is how fast the
-// parts go by, one at once on leaving the rest, then slowly near it and quickly far from it. Back at rest, it stops.
-const DEAD = 10, ACROSS = 52;
-const rateOf = (far) => Math.min(1.6 + far * 0.09, 14);
-const stick = [Object.assign(document.createElement("div"), { className: "stick rest" }), Object.assign(document.createElement("div"), { className: "stick tip" })];
-function stickAt(ax, ay, x, y) {
-  const put = (element, px, py) => { element.style.transform = `translate(${px}px, ${py}px)`; };
-  put(stick[0], ax, ay); put(stick[1], x, y);
-  if (!stick[0].isConnected) document.body.append(...stick);
-}
-/**
- * One drag: `along` and `across` read the finger's distance from its rest on each axis; `step` moves a part on,
- * `into` and `out` change the level, `paint` draws. A change of level makes where the finger is the rest again.
- */
-function drag(event, { along, across, paint, done }) {
-  let ax = event.clientX, ay = event.clientY, x = ax, y = ay, due = 0, going = false, last = performance.now(), live = true, moved = false;
-  const start = hover;
-  const kids = () => level.kids;
-  const move = (e) => { x = e.clientX; y = e.clientY; if (Math.hypot(x - ax, y - ay) > 6) moved = true; };
-  const frame = (now) => {
-    if (!live) return;
-    const dt = (now - last) / 1000; last = now;
-    const before = hover, beforeLevel = level;
-    const far = along(x - ax, y - ay), side = across(x - ax, y - ay);
-    if (side > ACROSS && hover.kids.length > 0) { level = hover; hover = level.kids[0]; }
-    else if (side < -ACROSS && parentOf.get(level)) { hover = level; level = parentOf.get(level); }
-    if (level !== beforeLevel) { ax = x; ay = y; going = false; due = 0; }
-    else if (Math.abs(far) > DEAD) {
-      due = going ? due + rateOf(Math.abs(far) - DEAD) * dt : 1;
-      going = true;
-      while (due >= 1) { due -= 1; hover = kids()[Math.max(0, Math.min(kids().length - 1, kids().indexOf(hover) + Math.sign(far)))]; }
-    } else { going = false; due = 0; }
-    if (hover !== before) tick();
-    paint(ax, ay, side);
-    if (hover !== before || level !== beforeLevel) show();
-    stickAt(ax, ay, x, y);
-    requestAnimationFrame(frame);
-  };
-  const up = () => {
-    live = false;
-    window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
-    for (const part of stick) part.remove();
-    // A tap on what is already chosen goes into it.
-    if (!moved && start === chosen && chosen.kids.length > 0) level = chosen;
-    chosen = hover; hover = undefined;
-    done(); show();
-  };
-  window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
-  show();
-  requestAnimationFrame(frame);
-}
+// Plain scrolling: the level's parts follow the finger, and the one that comes to the band is chosen, there and then.
+// Across the scroll, into the part in the band or back out; a tap on a part brings it to the band, and on the one there, goes in.
+const ROW = 34, STEP = 104, ACROSS = 52;
+let pos = 0;
+const inBand = () => (parentOf.get(chosen) === level ? chosen : level.kids[0]);
+function into() { if (chosen.kids.length === 0) return false; level = chosen; chosen = level.kids[0]; pos = 0; return true; }
+function out() { if (!parentOf.get(level)) return false; chosen = level; level = parentOf.get(level); pos = level.kids.indexOf(chosen); return true; }
+const band = () => body.clientHeight / 2;
 
-// A: the list. Down and up it, the parts go by under where the finger went down; right, into the one there; left, back out.
-const ROW = 34;
 let rowsOf;
-function renderList(shift = 0, smooth = false) {
+function renderList(lean = 0, smooth = false) {
   let rows = body.querySelector("#rows");
   if (!rows || rowsOf !== level) {
     rows = Object.assign(document.createElement("div"), { id: "rows" });
@@ -222,34 +174,17 @@ function renderList(shift = 0, smooth = false) {
       rows.append(row);
     }
     rowsOf = level;
-    body.replaceChildren(rows);
+    const frame = Object.assign(document.createElement("div"), { id: "band" });
+    frame.style.top = `${band() - ROW / 2}px`;
+    body.replaceChildren(rows, frame);
     smooth = false;
   }
-  level.kids.forEach((node, i) => {
-    rows.children[i].classList.toggle("hover", node === hover);
-    rows.children[i].classList.toggle("sel", hover === undefined && node === chosen);
-  });
+  level.kids.forEach((node, i) => rows.children[i].classList.toggle("sel", node === chosen));
   rows.classList.toggle("settle", smooth);
-  rows.style.transform = `translateY(${shift}px)`;
+  rows.style.transform = `translate(${lean * 0.3}px, ${band() - (pos + 0.5) * ROW}px)`;
 }
-function listDrag(event) {
-  const top = body.getBoundingClientRect().top;
-  hover = level.kids[Math.max(0, Math.min(level.kids.length - 1, Math.floor((event.clientY - top) / ROW)))];
-  renderList();
-  drag(event, {
-    along: (dx, dy) => dy,
-    across: (dx) => dx,
-    // The part the finger is on stays where the finger went down; the list moves under it.
-    paint: (ax, ay) => renderList(ay - top - (level.kids.indexOf(hover) + 0.5) * ROW, true),
-    done: () => { rowsOf = undefined; renderList(); },
-  });
-}
-
-// B: the wheel. The level's cards turn under a fixed frame; down goes into the one in it, up back out.
-const STEP = 104;
 let cardsOf;
 function renderWheel(lean = 0, smooth = false) {
-  const at = hover ?? (parentOf.get(chosen) === level ? chosen : level.kids[0]);
   let wheel = body.querySelector("#wheel");
   if (!wheel || cardsOf !== level) {
     wheel = Object.assign(document.createElement("div"), { id: "wheel" });
@@ -267,29 +202,54 @@ function renderWheel(lean = 0, smooth = false) {
   const [up, cards, down] = wheel.children;
   up.replaceChildren(); down.replaceChildren();
   if (parentOf.get(level)) up.append(Object.assign(document.createElement("b"), { textContent: `‹ ${parentOf.get(level).name}` }));
-  for (const kid of at.kids.slice(0, 4)) down.append(Object.assign(document.createElement("b"), { textContent: kid.name }));
+  for (const kid of inBand().kids.slice(0, 4)) down.append(Object.assign(document.createElement("b"), { textContent: kid.name }));
   up.classList.toggle("near", lean < -ACROSS / 2);
   down.classList.toggle("near", lean > ACROSS / 2);
-  level.kids.forEach((node, i) => {
-    cards.children[i].classList.toggle("hover", node === hover);
-    cards.children[i].classList.toggle("sel", node === at);
-  });
+  level.kids.forEach((node, i) => cards.children[i].classList.toggle("sel", node === chosen));
   cards.classList.toggle("settle", smooth);
-  cards.style.transform = `translate(${body.clientWidth / 2 - level.kids.indexOf(at) * STEP - 48}px, ${lean * 0.3}px)`;
+  cards.style.transform = `translate(${body.clientWidth / 2 - pos * STEP - 48}px, ${lean * 0.3}px)`;
 }
-function wheelDrag(event) {
-  hover = parentOf.get(chosen) === level ? chosen : level.kids[0];
-  renderWheel();
-  drag(event, {
-    along: (dx) => dx,
-    across: (dx, dy) => dy,
-    paint: (ax, ay, lean) => renderWheel(lean, true),
-    done: () => { cardsOf = undefined; renderWheel(); },
-  });
+const paint = (lean, smooth) => (way === "list" ? renderList : renderWheel)(lean, smooth);
+
+function drag(event) {
+  const wide = way === "wheel", size = wide ? STEP : ROW, box = body.getBoundingClientRect();
+  let x0 = event.clientX, y0 = event.clientY, p0 = pos, lock, tapped = true, speed = 0, last = { t: performance.now(), p: pos }, lean = 0;
+  const last1 = () => level.kids.length - 1;
+  const move = (e) => {
+    const along = wide ? e.clientX - x0 : e.clientY - y0, across = wide ? e.clientY - y0 : e.clientX - x0;
+    if (!lock && Math.hypot(along, across) > 8) tapped = false, lock = Math.abs(along) >= Math.abs(across) ? "along" : "across";
+    if (lock === "along") {
+      pos = Math.max(-0.4, Math.min(last1() + 0.4, p0 - along / size));
+      const now = performance.now();
+      if (now - last.t > 16) { speed = 0.6 * speed + 0.4 * ((pos - last.p) / (now - last.t)) * 1000; last = { t: now, p: pos }; }
+      const under = level.kids[Math.max(0, Math.min(last1(), Math.round(pos)))];
+      if (under !== chosen) { chosen = under; tick(); show(); }
+      paint(0, false);
+    } else if (lock === "across") {
+      lean = across;
+      if ((across > ACROSS && into()) || (across < -ACROSS && out())) { x0 = e.clientX; y0 = e.clientY; p0 = pos; lean = 0; lock = undefined; tick(); show(); }
+      paint(lean, false);
+    }
+  };
+  const up = (e) => {
+    window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+    if (tapped) {
+      // A tap: the part touched comes to the band; the one already there is gone into.
+      const from = wide ? (e.clientX - box.left - (body.clientWidth / 2 - pos * STEP - 48)) / STEP : (e.clientY - box.top - (band() - (pos + 0.5) * ROW)) / ROW;
+      const touched = level.kids[Math.floor(wide ? from + 4 / STEP : from)];
+      if (touched === chosen) into(); else if (touched) { chosen = touched; pos = level.kids.indexOf(touched); }
+    } else if (lock === "along") {
+      // Let go moving, it carries a little and comes to rest on a part.
+      pos = Math.max(0, Math.min(last1(), Math.round(pos + (performance.now() - last.t < 80 ? speed * 0.18 : 0))));
+      chosen = level.kids[pos];
+    }
+    paint(0, true); show();
+  };
+  window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
 }
 
-function render() { if (way === "list") renderList(); else renderWheel(); show(); }
-body.addEventListener("pointerdown", (event) => { event.preventDefault(); if (level.kids.length === 0) return; (way === "list" ? listDrag : wheelDrag)(event); });
+function render() { rowsOf = cardsOf = undefined; if (parentOf.get(chosen) !== level) chosen = level.kids[0]; pos = level.kids.indexOf(chosen); paint(0, false); show(); }
+body.addEventListener("pointerdown", (event) => { event.preventDefault(); if (level.kids.length > 0) drag(event); });
 for (const button of document.querySelectorAll("#top button")) button.addEventListener("click", () => {
   way = button.dataset.way;
   for (const other of document.querySelectorAll("#top button")) other.setAttribute("aria-pressed", String(other === button));
