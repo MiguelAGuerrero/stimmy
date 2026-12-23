@@ -3205,7 +3205,17 @@ A card said what drives it twice, and the two could disagree: "nothing › turn"
 
 Checked: type check, tests, build. In Chromium at 390 and 320 points and on a desktop: a pulse's tap taken off and linked again, from its part and from the tray; made a drives, a hold added; six other expressions. Not tried on a real phone.
 
-### Step 229: sides that follow a curve (the owner: "we can use our curve functions to find the path thing between any 2 points on the polygon", and a bend as "a nice quality of life")
+### Step 229: a state as a diagram (the owner: "In making state more digestible, it might be nice to have a state diagram")
+
+Each card in States (`web/ui/states.ts`) is a small state diagram: off and on as nodes, on called by the state's name (typed over to change it) and filled as far as it is on; an arrow each way that says what turns it ("steady", "4 taps", "quiet 3 s"). The node it is in is lit, and the arrow just taken lights and fades. An arrow touched opens what it waits for under the diagram, one at a time.
+
+An entity's states are apart from each other, each on or off, so each has its own diagram. Not yet: one machine of several states, with arrows drawn between any two.
+
+Also in, with nothing in the editor yet: **`delay`**, a primitive (`src/core/delay.ts`), a value as it was some seconds ago. No composition gave this: `history` keeps times, not values. It keeps a value only as it changes, so a still one costs nothing and the page can rest; a loop may pass through it, as through `previous`.
+
+Checked: type check, tests (`test/delay.test.ts`; the compiled engine and lanes held to the reference on it), build, bench. In Chromium at 390 and 320 points: two states, their arrows opened and changed, turned on by taps and off by quiet. Not tried on a real phone.
+
+### Step 230: sides that follow a curve (the owner: "we can use our curve functions to find the path thing between any 2 points on the polygon", and a bend as "a nice quality of life")
 
 - **`curve`** on the `free` kind says what every side follows from one corner to the next: straight, round (an arc), or a curve a value takes over a phase (ease in, ease out, ease in out, back out, elastic out; `CURVES` in `src/core/graph.ts`, no copies of them). **`bend`** says how much: a square with round sides at 0.41 is a circle, at 0 it is a square again, and it links as any property does. Each side may have a curve of its own and add to the bend (`curve1`, `bend1` ... under All properties, Shape, Advanced).
 - **How it is drawn** (`free` in `web/render/shapes.ts`): the piece between a side and its curve is turned inside out, which adds what is outside and takes away what is inside, so sides that cross still draw. A side is one float beside its corners, two more attributes in the buffer only such scenes have.

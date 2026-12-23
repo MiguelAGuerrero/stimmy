@@ -1,6 +1,7 @@
-// An entity's states (docs/mockups/event-history.html): each a card with its
-// name, how far on it is, a link button, and a row each for what turns it on
-// and off. A state is a rack like any other, the library's `state` played by
+// An entity's states (docs/mockups/event-history.html): each a small state
+// diagram, off and on as nodes, on called by the state's name and filled as
+// far as it is on, and what turns it as an arrow each way, lit as it is
+// taken. An arrow touched opens what it waits for, under the diagram. A state is a rack like any other, the library's `state` played by
 // the scene's tap and hold, so what it gives links to a property, a motion's
 // control or a link's amount; unlike others it stays when it moves nothing,
 // as a thing's state is there to be asked.
@@ -23,17 +24,19 @@ interface Turn {
   /** What it starts at. */
   readonly at: number;
   readonly number?: { readonly min: number; readonly max: number; readonly unit: string; readonly whole?: boolean };
+  /** What its arrow says, at `at`. */
+  readonly says: (at: string) => string;
 }
 export const TURNS_ON: readonly Turn[] = [
-  { knob: "steady", label: "steady", at: 1 },
-  { knob: "taps", label: "tap count", at: 4, number: { min: 1, max: 8, unit: "", whole: true } },
-  { knob: "pace", label: "tap pace", at: 3, number: { min: 0.5, max: FASTEST, unit: "/s" } },
-  { knob: "held", label: "hold length", at: 2, number: { min: 0.1, max: LONGEST, unit: "s" } },
+  { knob: "steady", label: "steady", at: 1, says: () => "steady" },
+  { knob: "taps", label: "tap count", at: 4, number: { min: 1, max: 8, unit: "", whole: true }, says: (at) => (at === "1" ? "1 tap" : `${at} taps`) },
+  { knob: "pace", label: "tap pace", at: 3, number: { min: 0.5, max: FASTEST, unit: "/s" }, says: (at) => `${at} taps/s` },
+  { knob: "held", label: "hold length", at: 2, number: { min: 0.1, max: LONGEST, unit: "s" }, says: (at) => `hold ${at} s` },
 ];
 export const TURNS_OFF: readonly Turn[] = [
-  { knob: "quiet", label: "quiet for", at: 3, number: { min: 0.1, max: 8, unit: "s" } },
-  { knob: "again", label: "next tap", at: 1 },
-  { knob: "holding", label: "hold length", at: 2, number: { min: 0.1, max: LONGEST, unit: "s" } },
+  { knob: "quiet", label: "quiet for", at: 3, number: { min: 0.1, max: 8, unit: "s" }, says: (at) => `quiet ${at} s` },
+  { knob: "again", label: "next tap", at: 1, says: () => "next tap" },
+  { knob: "holding", label: "hold length", at: 2, number: { min: 0.1, max: LONGEST, unit: "s" }, says: (at) => `hold ${at} s` },
 ];
 /** What a state's knobs are when it does not say: the library's. */
 const DEFAULTS: Readonly<Record<string, number>> = { steady: 1, quiet: 3 };
@@ -92,7 +95,10 @@ export interface States {
 
 export function createStates(hooks: StatesHooks): States {
   const element = el("div", "states");
-  let shown: { readonly rack: string; readonly card: HTMLElement; readonly bar: HTMLElement }[] = [];
+  let shown: { readonly rack: string; readonly card: HTMLElement; readonly bar: HTMLElement; readonly arrows: Readonly<Record<"on" | "off", HTMLElement>>; was: boolean | undefined }[] = [];
+  let opens: (() => void)[] = [];
+  /** The arrow open to change, as `rack word`. */
+  let opened: string | undefined;
   const turnRow = (rack: string, use: BehaviourUse, word: "on" | "off", turns: readonly Turn[]): HTMLElement => {
     const { turn, at } = turnOf(use, turns);
     const pick = el("select", "pick");
@@ -136,13 +142,35 @@ export function createStates(hooks: StatesHooks): States {
     bin.type = "button";
     bin.setAttribute("aria-label", `Remove ${rack}`);
     bin.addEventListener("click", () => hooks.remove(rack));
-    const card = el("div", `state-card${hooks.armed(rack) ? " armed" : ""}`, el("div", "state-top", name, el("div", "history-bar", bar), bin, link), turnRow(rack, use, "on", TURNS_ON), turnRow(rack, use, "off", TURNS_OFF));
-    shown.push({ rack, card, bar });
+    const card = el("div", `state-card${hooks.armed(rack) ? " armed" : ""}`);
+    const rows = { on: turnRow(rack, use, "on", TURNS_ON), off: turnRow(rack, use, "off", TURNS_OFF) };
+    const arrow = (word: "on" | "off", turns: readonly Turn[]): HTMLElement => {
+      const { turn, at } = turnOf(use, turns);
+      const it = el("button", `state-arrow ${word}`, el("span", "", turn.says(String(+at.toFixed(1)))));
+      it.type = "button";
+      it.setAttribute("aria-label", `${rack} turns ${word}: ${it.textContent}`);
+      it.addEventListener("click", () => {
+        opened = opened === `${rack} ${word}` ? undefined : `${rack} ${word}`;
+        for (const refresh of opens) refresh();
+      });
+      const refresh = () => {
+        const open = opened === `${rack} ${word}`;
+        it.setAttribute("aria-expanded", String(open));
+        rows[word].hidden = !open;
+      };
+      opens.push(refresh);
+      refresh();
+      return it;
+    };
+    const arrows = { on: arrow("on", TURNS_ON), off: arrow("off", TURNS_OFF) };
+    card.append(el("div", "state-diagram", el("div", "state-node", "off"), el("div", "state-arrows", arrows.on, arrows.off), el("div", "state-node named", bar, name), el("div", "state-tools", link, bin)), rows.on, rows.off);
+    shown.push({ rack, card, bar, arrows, was: undefined });
     return card;
   };
   return {
     render() {
       shown = [];
+      opens = [];
       const add = el("button", "focus-chip small", "＋ State");
       add.type = "button";
       add.addEventListener("click", hooks.add);
@@ -151,9 +179,18 @@ export function createStates(hooks: StatesHooks): States {
     },
     draw() {
       if (!element.isConnected || element.offsetParent === null) return;
-      for (const { rack, card, bar } of shown) {
+      for (const state of shown) {
+        const { rack, card, bar, arrows } = state;
         const { amount, on } = hooks.now(rack);
         card.classList.toggle("on", on);
+        // The arrow just taken lights, and fades.
+        if (state.was !== undefined && state.was !== on) {
+          const [taken, other] = on ? [arrows.on, arrows.off] : [arrows.off, arrows.on];
+          other.classList.remove("taken");
+          taken.classList.add("taken");
+          taken.addEventListener("animationend", () => taken.classList.remove("taken"), { once: true });
+        }
+        state.was = on;
         bar.style.width = `${Math.min(Math.max(amount, 0), 1) * 100}%`;
       }
     },

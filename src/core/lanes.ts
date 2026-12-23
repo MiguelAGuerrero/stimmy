@@ -16,6 +16,7 @@
 // Inputs are given a lane each: the caller writes `lanes.inputs[name][i]`
 // before a step (every input the patch reads has a column; unwritten, 0).
 
+import { delayed } from "./delay.ts";
 import { keepFinite } from "./finite.ts";
 import { CURVES, MATHS, SHAPES, NEVER, compile, type CompiledGroup, type CompiledNode, type Node, type Source } from "./graph.ts";
 import type { Patch } from "./link.ts";
@@ -36,6 +37,8 @@ export interface LaneNode {
   /** Recall nodes: the age, where `has` is 1. */
   readonly age?: Float64Array;
   readonly has?: Uint8Array;
+  /** Delay nodes: what each lane's value has been (delay.ts). */
+  readonly past?: readonly number[][];
   /** History nodes: `size` times a lane, newest first, and how many each holds. */
   readonly events?: Float64Array;
   readonly held?: Int32Array;
@@ -157,7 +160,7 @@ export function createLanes(patches: readonly Patch[], states?: readonly State[]
     const node = entry.node;
     const lane: { -readonly [K in keyof LaneNode]: LaneNode[K] } = { shared, output: column((ns) => ns.output) };
     if (node.op === "age") lane.flag = flags((ns) => (ns.reset === undefined ? 2 : ns.reset ? 1 : 0));
-    else if (node.op === "latch" || node.op === "previous") lane.flag = flags((ns) => (ns.changed ? 1 : 0));
+    else if (node.op === "latch" || node.op === "previous" || node.op === "delay") lane.flag = flags((ns) => (ns.changed ? 1 : 0));
     else if (node.op === "recall") {
       lane.age = column((ns) => ns.age ?? 0);
       lane.has = flags((ns) => (ns.age === undefined ? 0 : 1));
@@ -179,6 +182,7 @@ export function createLanes(patches: readonly Patch[], states?: readonly State[]
       // The level is the output.
       lane.output.set(Float64Array.from({ length: n }, (_, j) => of(j).group!.level));
     }
+    if (node.op === "delay") lane.past = Array.from({ length: n }, (_, j) => [...of(j).past!]);
     nodes[id] = lane;
   }
   const state: LaneState = {
@@ -286,6 +290,22 @@ function bindLanes(patches: readonly Patch[], state: LaneState, varying: Readonl
           for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) {
             const value = keepFinite(X[i * sx]!, out[i]!);
             flag[i] = value !== out[i] ? 1 : 0;
+            out[i] = value;
+          }
+        });
+        break;
+      }
+      case "delay": {
+        const { values: X, stride: sx } = col("x");
+        const flag = lane.flag!;
+        const past = lane.past!;
+        const { seconds } = node;
+        finish.push(() => {
+          const mask = clock.mask;
+          const times = state.times;
+          for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) {
+            const value = delayed(past[i]!, times[i]!, clock.dt, seconds, keepFinite(X[i * sx]!, out[i]!));
+            flag[i] = value !== out[i] || past[i]!.length > 2 ? 1 : 0;
             out[i] = value;
           }
         });
@@ -684,7 +704,7 @@ export function lanesSettled(lanes: Lanes): boolean {
     const n = lane.shared ? 1 : state.count;
     const node = entry.node;
     for (let i = 0; i < n; i++) {
-      if (node.op === "previous" && lane.flag![i] === 1) return false;
+      if ((node.op === "previous" || node.op === "delay") && lane.flag![i] === 1) return false;
       if (node.op === "group" && lane.holding![i] === 0) return false;
       if (node.op === "age" && lane.flag![i] !== 1 && lane.output[i]! < (node.limit ?? Infinity)) return false;
       if (node.op === "recall" && lane.has![i] === 1 && lane.age![i]! < (node.limit ?? Infinity)) return false;
@@ -713,6 +733,10 @@ function nodeAt(lanes: Lanes, entry: CompiledNode, lane: number): NodeState {
     case "latch":
     case "previous":
       ns.changed = ln.flag![i] === 1;
+      break;
+    case "delay":
+      ns.changed = ln.flag![i] === 1;
+      ns.past = [...ln.past![i]!];
       break;
     case "group":
       ns.group = groupAt(entry, ln, i);
