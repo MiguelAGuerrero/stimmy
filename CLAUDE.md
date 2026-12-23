@@ -43,8 +43,9 @@ src/                     the engine: pure TypeScript, no rendering, no dependenc
   library/presets/       presets by how they work: generators, detectors, responses, phases
   library/racks/         library racks (breathing)
   library/expressions/   built-in expressions as data (ramp, pulse, accumulates, spins, drives ...)
-  library/components.ts  component kinds (disc, ring, glow, line, polygon, form, and voice, heard): each property with its type, rest and range; every component's place
+  library/components.ts  component kinds (disc, ring, glow, line, polygon, free, form, and voice, heard): each property with its type, rest and range; every component's place
   library/effects.ts     effect kinds (kaleidoscope, trails, bloom): each knob a property, what is done to a picture once drawn (docs/effects-plan.md)
+  library/corners.ts     a free polygon's corners: each moved from its even place
   library/forms.ts       a form's presets (the superformula's numbers) and its peak
   library/entries.ts     library entries as data: place, turn, vary and motion steps, selectors, who and order, shapes, compositions (docs/components-plan.md, docs/stack-plan.md)
   library/registry.ts    LIBRARY: the names entity definitions use

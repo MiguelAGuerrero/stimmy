@@ -569,7 +569,7 @@ export function addPanel(context: ComponentsContext): HTMLElement {
     b.addEventListener("click", then);
     return b;
   };
-  group("Shapes", entriesIn(registry, "shape").map(([name, entry]) => chip(name, entry.about, "form", () => add(name, rootFor(name, entry)))));
+  group("Shapes", entriesIn(registry, "shape").map(([name, entry]) => chip(name, entry.about, componentIcon((entry.makes as ShapeMade).kind), () => add(name, rootFor(name, entry)))));
   group("Paths", entriesIn(registry, "place").map(([name, entry]) => chip(name, `An empty path, ${entry.about}: fill it with shapes or other paths`, "arrange", () => add(name, rootFor(name, entry)))));
   group("Compositions", entriesIn(registry, "composition").map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)))));
   return box;

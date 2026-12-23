@@ -3146,6 +3146,25 @@ Left as they are: the tempo and the metronome (a clock, not an expression), and 
 
 Checked: type check, tests (7 new, `test/swapped.test.ts`), build. In Chromium at 390 and 320 points and on a desktop: a tap linked to the disc's size, made a swell, an adds up and a drives; an effect's links and their cards; every scene opened. Not tried on a real phone.
 
+### Step 225: lines and polygons to pick, with corners that move (the owner: "right now we don't have support for things like polygons and lines")
+
+The `line` and `polygon` kinds had been drawn since step 102, by scenes written in code; nothing in the editor offered them. Now Add, Fill and Holds instead list, before the rounded shapes:
+
+| Shape | Kind |
+|---|---|
+| straight line ("line" is a layout's name) | `line` |
+| triangle, square, rectangle, polygon | `free` |
+| sharp star | `polygon`, drawn in |
+
+- **`free`**, a new kind: 3 to 8 corners, each its own to move. A corner is kept as how far it is from where an even shape has it (`src/library/corners.ts`), so regular and free polygons are one shape, a change of `corners` always gives something sensible, and a corner can be linked like any property. Dented and crossed shapes draw too.
+- **Its corners are too many for a row**, so they are in a second instance buffer (`web/render/draw.ts`), made, with the shader that reads it, only for a scene that has the kind.
+- A line's glow is no longer cut at the edge of its square.
+- Holds instead keeps a line's length as the new shape's size, as it did a radius.
+
+Dragging the corners on the canvas comes with the handles for every shape; until then they are under All properties, Shape, Advanced.
+
+Checked: type check, tests, build, bench (no steady difference beyond its noise). In Chromium at an emulated iPhone 13: a polygon and a line added to a new scene, a ring filled with rectangles, nine free shapes even, turned, dented and crossed, in Edit and in Play. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

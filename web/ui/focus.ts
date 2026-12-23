@@ -1082,7 +1082,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
             draw();
           }, pickingHolds ? "on" : "ghost"));
           if (pickingHolds) {
-            const size = shapeOf(held as Made, hooks.registry)?.shape.properties?.radius;
+            const now = shapeOf(held as Made, hooks.registry);
+            const size = now?.shape.properties?.[componentKind({ kind: now.shape.kind }, hooks.registry).reach ?? ""];
             for (const [name, entry] of entriesIn(hooks.registry, "shape")) {
               if (isEntryUse(held) && held.use === name) continue;
               swap.append(chip(name, entry.about, () => {
