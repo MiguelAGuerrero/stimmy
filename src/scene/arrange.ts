@@ -228,6 +228,11 @@ export interface SelectMade {
 export interface ShapeMade extends Held, Looks {
   readonly kind: string;
   readonly properties?: Readonly<Record<string, Formula>>;
+  /**
+   * For a shape in a room: the values of its own that come out just as large as the room gives. Without it they are
+   * those it has, so its size there is always the room's; with it, a size half of `fits`' is half of that.
+   */
+  readonly fits?: Readonly<Record<string, number>>;
   /** Held by a path's copies: what some copies change over it (`Override`). */
   readonly over?: readonly Override[];
 }
@@ -989,7 +994,7 @@ function fitIn(made: Exclude<Made, Hole>, env: Env, room: { readonly w: number; 
   if (how === "fill" && size.w > 0 && size.h > 0 && stretches(made, making.registry)) {
     const scale = h / size.h;
     const stretch = w / (size.w * scale);
-    return { frame: { x: over(room.w, w, align[0]) - size.x * scale * stretch, y: over(room.h, h, align[1]) - size.y * scale, angle: 0, scale: alone ? 1 : scale }, given: { stretch, ...(alone ? { "room.fit": scale } : {}) } };
+    return { frame: { x: over(room.w, w, align[0]) - size.x * scale * stretch, y: over(room.h, h, align[1]) - size.y * scale, angle: 0, scale: alone ? 1 : scale }, given: { "room.wide": stretch, ...(alone ? { "room.fit": scale } : {}) } };
   }
   const kind = loneKind(made, making.registry);
   if (how === "fill" && kind?.reach !== undefined && kind.thick !== undefined) {
@@ -1021,10 +1026,10 @@ function loneKind(made: Made, registry: Registry): ComponentKind | undefined {
   return isShapeMade(made) ? registry.components?.[made.kind] : undefined;
 }
 
-/** Whether a thing is one shape whose width can be stretched, and says no stretch of its own. */
+/** Whether a thing is one shape whose width can be stretched, and says no stretch of its own but for what `fits` it. */
 function stretches(made: Made, registry: Registry): boolean {
   for (let k = 0; k < 64 && isEntryUse(made); k++) made = (registry.entries?.[made.use]?.makes ?? { count: 1, each: {} }) as Made;
-  return isShapeMade(made) && made.properties?.stretch === undefined && registry.components?.[made.kind]?.properties.stretch !== undefined;
+  return isShapeMade(made) && (made.fits !== undefined || (made.properties?.stretch === undefined && made.properties?.tall === undefined)) && registry.components?.[made.kind]?.properties.stretch !== undefined;
 }
 
 /** The box round what `made` makes by itself, at rest, without where it was put; nor how large a shape was then made, which is over what fits, unless `sized`. */
@@ -1035,7 +1040,7 @@ function sizeOf(made: Exclude<Made, Hole>, env: Env, making: Making, sized = fal
   const key = JSON.stringify([sized, aside.env.knobs]);
   if (known.has(key)) return known.get(key);
   let plain: Made;
-  if (isShapeMade(made)) plain = { ...made, properties: Object.fromEntries(Object.entries(made.properties ?? {}).filter(([name]) => !(FRAME as readonly string[]).includes(name))) };
+  if (isShapeMade(made)) plain = { ...made, properties: Object.fromEntries(Object.entries({ ...made.properties, ...(sized ? {} : made.fits) }).filter(([name]) => !(FRAME as readonly string[]).includes(name))) };
   else {
     const { path: _path, ...rest } = made as EntryUse | Arrangement;
     const { size: _size, ...knobs } = (rest as EntryUse).knobs ?? {};
@@ -1180,7 +1185,7 @@ function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Rea
     if (value !== undefined) own[key] = value;
   }
   // Filling its room, a stroke is as long and as thick as that.
-  const { "room.long": long, "room.thick": thick, "room.fit": grown } = env.values;
+  const { "room.long": long, "room.thick": thick, "room.fit": grown, "room.wide": wider } = env.values;
   if (kind.reach !== undefined && kind.thick !== undefined && long !== undefined && thick !== undefined) [own[kind.reach], own[kind.thick]] = [long, thick];
   // A group's values are the copy's own, over the shape's: each mixed in by its weight, from what it had.
   for (const [key, layers] of Object.entries(overIn.layers)) {
@@ -1197,6 +1202,8 @@ function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Rea
   }
   // Made as large as its room.
   if (grown !== undefined && kind.reach !== undefined) own[kind.reach] = sums.multiply(own[kind.reach] ?? restOf(kind.reach), grown);
+  if (wider !== undefined) own.stretch = made.fits === undefined ? wider : sums.multiply(own.stretch ?? 1, wider);
+  const fitted = { ...(grown === undefined || kind.reach === undefined ? {} : { [kind.reach]: atRest(grown) }), ...(wider === undefined ? {} : { stretch: atRest(wider) }) };
   // What drives the shape, or a group of its copies: as far as it moves its control from rest, the copy's own moves.
   for (const { driven, weight } of [{ driven: overIn.driven ?? {}, weight: 1 as Val }, ...(overIn.groups ?? [])]) {
     for (const [key, by] of Object.entries(driven)) {
@@ -1218,6 +1225,7 @@ function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Rea
     properties,
     made: making.root,
     ...(at.anchor === undefined ? {} : { parent: at.anchor }),
+    ...(Object.keys(fitted).length === 0 ? {} : { fitted }),
     ...looksIn({ ...overIn.looks, ...looksOf(made) }, overIn),
   };
   // Moves handed down to it: those of its properties (a hue, a size); others are not its to take.
@@ -1555,13 +1563,45 @@ function setAt(value: unknown, at: readonly (string | number)[], next: unknown):
 export function withControl(name: string, root: ArrangementRoot, component: string, property: string, rest: number, registry: Registry): ArrangementRoot | undefined {
   const slot = controlsOf(name, root, registry).find((control) => control.component === component)?.slots.find((s) => s.property === property);
   if (slot === undefined) return undefined;
-  if (slot.opens === undefined) return setAt(root, slot.at, rest) as ArrangementRoot;
+  if (slot.opens === undefined) {
+    const written = setAt(root, slot.at, rest) as ArrangementRoot;
+    if (slot.of !== "values" || slot.at.at(-2) !== "properties") return written;
+    const holder = slot.at.slice(0, -2);
+    const at = (from: unknown) => holder.reduce<unknown>((within, one) => (within as Record<string | number, unknown> | undefined)?.[one], from) as Made;
+    const [was, is] = [at(root), at(written)];
+    const sized = sizedAsBefore(was, is, registry);
+    return sized === is ? written : (setAt(written, holder, sized) as ArrangementRoot);
+  }
   // A library shape's property it has no knob for: the shape written out, that property its own.
   const { at, shape } = slot.opens;
-  const opened = { ...shape, properties: { ...shape.properties, [property]: rest } };
+  const before = at.reduce<unknown>((within, one) => (within as Record<string | number, unknown> | undefined)?.[one], root) as Made;
+  const opened = sizedAsBefore(before, { ...shape, properties: { ...shape.properties, [property]: rest } }, registry);
   if (at.length > 0) return setAt(root, at, opened) as ArrangementRoot;
   const { parent, path, reach } = root;
   return { ...opened, ...(parent === undefined ? {} : { parent }), ...(path === undefined ? {} : { path }), ...(reach === undefined ? {} : { reach }) } as unknown as ArrangementRoot;
+}
+
+/**
+ * `after`, a change of the shape `before`, sized in its room as `before` was: a library shape written out keeps what
+ * fitted it (its entry's own size), and one written out before that was kept, the values it had. So a size changed in
+ * a room is a size there, not one the room takes back.
+ */
+export function sizedAsBefore(before: Made, after: Made, registry: Registry): Made {
+  const { fit } = before as Held;
+  if (fit === undefined || fit === "own" || !isShapeMade(after) || after.fits !== undefined || !(isEntryUse(before) || isShapeMade(before))) return after;
+  const { size: _size, ...knobs } = (before as EntryUse).knobs ?? {};
+  const plain = isEntryUse(before) ? openShape({ use: before.use, knobs }, registry)?.shape : before;
+  const kind = registry.components?.[after.kind];
+  if (plain === undefined || plain.kind !== after.kind || kind === undefined) return after;
+  const fits: Record<string, number> = {};
+  for (const key of [kind.reach, kind.sized, "stretch", "tall"]) {
+    if (key === undefined || kind.properties[key] === undefined) continue;
+    const value = plain.properties?.[key] ?? kind.properties[key]!.rest;
+    // A formula is the room's to work out.
+    if (typeof value !== "number") return after;
+    fits[key] = value;
+  }
+  return { ...after, fits };
 }
 
 /** Where a thing held is in what holds it (which copies, how it takes its room), kept by the shape written out in its place. */

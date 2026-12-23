@@ -196,7 +196,7 @@ export interface Rounded {
   readonly rounding: number;
 }
 
-/** A free polygon with its corners rounded by its `rounding`, from its values. */
+/** A free polygon (as drawn: its height in its `radius` already) with its corners rounded by its `rounding`, from its values. */
 export function roundedCorners(values: Readonly<Record<string, number>>): Rounded {
   const count = cornerCount(values.corners!);
   const across = values.radius! * Math.max(0.01, values.stretch ?? 1);

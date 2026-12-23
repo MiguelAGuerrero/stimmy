@@ -20,10 +20,11 @@
 // changes it as it is dragged for a small group, and when it is let go of for
 // a large one, since every copy is made again.
 
-import { ARRANGEMENT_BUDGET, componentKind, evaluate, isShapeMade, knobValues, entryOf, guideOf, pathName, isArrangement, isHole, isEntryUse, isMoveStep, looksOf, parseFormula, type Arrangement, type LibraryEntry, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
+import { ARRANGEMENT_BUDGET, componentKind, evaluate, isShapeMade, knobValues, entryOf, guideOf, pathName, isArrangement, isHole, isEntryUse, isMoveStep, looksOf, parseFormula, sizedAsBefore, type Arrangement, type LibraryEntry, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
-import { counted, fallbackScale, numberControl, type NumberControl } from "./number.ts";
+import { measuredRows, shownAs, type Measure, type Measuring } from "./measures.ts";
+import { counted, fallbackScale, numberControl, type NumberControl, type Scale } from "./number.ts";
 import { givesRooms, applyEntry, byItself, entriesIn, formulaOf, freshName, knobNumber, madeCount, movedStep, openAsComponents, repeatGroup, rollRoot, rootFor, STARTERS, starterRoot, selected, switched, withArrangement } from "./compose.ts";
 
 export interface ComponentsContext {
@@ -81,6 +82,9 @@ export interface Ui {
   readonly row?: (key: string, control: NumberControl) => HTMLElement;
   /** Whether a rare property has a row here all the same: it is linked, or being linked. */
   readonly wanted?: (key: string) => boolean;
+  /** What is known of the shape whose rows these are, to show its width and height in pixels (measures.ts), and what goes after them. */
+  readonly measuring?: Pick<Measuring, "free" | "fitted" | "edge" | "sized">;
+  readonly lock?: () => HTMLElement;
 }
 /** A slider as its row. */
 const rowOf = (ui: Ui, key: string, control: NumberControl) => ui.row?.(key, control) ?? control.element;
@@ -307,20 +311,43 @@ export function shapeRowsOf(of: ShapeOf, wanted: (key: string) => boolean = () =
 }
 
 /** One property's slider, or its formula when it is not a number. */
-function propertyRow(row: { key: string; label: string; rest: number; range: { min: number; max: number }; whole?: boolean; choices?: readonly string[] }, value: Formula, ui: Ui, write: (value: Formula) => string | undefined, key: string, head: Node[] = []): HTMLElement {
+function propertyRow(row: { key: string; label: string; rest: number; range: { min: number; max: number }; whole?: boolean; choices?: readonly string[]; measure?: Measure }, value: Formula, ui: Ui, write: (value: Formula) => string | undefined, key: string, head: Node[] = []): HTMLElement {
   if (typeof value !== "number") return formulaField(row.label, value, (formula) => write(formula));
-  return rowOf(ui, row.key, numberControl({
+  const { to, from } = shownAs(row);
+  const made = rowOf(ui, row.key, numberControl({
     label: row.label,
-    value,
-    // A wide range (a size up to 1000) narrowed to around the value, so a small one is not jammed at the start.
-    scale: counted(fallbackScale(value, row.range.min, row.range.max >= 500 ? Math.min(row.range.max, Math.max(60, Math.abs(value) * 4)) : row.range.max), row.whole),
-    home: row.rest,
+    value: to(value),
+    scale: rowScale(row, value),
+    home: to(row.rest),
     key,
     ...(row.choices === undefined ? {} : { choices: row.choices }),
     head: [...head, el("span", "knob-name", row.label)],
-    set: (v, final) => (final || ui.live ? write(v) : undefined),
+    set: (v, final) => (final || ui.live ? write(from(v)) : undefined),
   }));
+  return withLock(row, made, ui);
 }
+
+/** Where a property's slider goes: a wide range (a size up to 1000) narrowed to around the value, so a small one is not jammed at the start. */
+export function rowScale(row: { readonly range: { readonly min: number; readonly max: number }; readonly whole?: boolean; readonly measure?: Measure }, value: number): Scale {
+  const { to } = shownAs(row);
+  const [now, min, max] = [to(value), to(row.range.min), to(row.range.max)];
+  return counted(fallbackScale(now, min, max >= 500 ? Math.min(max, Math.max(60, Math.abs(now) * 4)) : max), row.whole);
+}
+
+/** A height with what locks it to its width after it. */
+export const withLock = (row: { readonly key: string; readonly measure?: Measure }, made: HTMLElement, ui: Ui): HTMLElement => (row.measure === undefined || row.key !== "tall" || ui.lock === undefined ? made : el("div", "measured", made, ui.lock()));
+
+/** The rows of a held shape, its width and height in pixels where the panel knows how large it comes out. */
+const rowsShown = (of: ShapeOf, ui: Ui) => {
+  const rows: (ReturnType<typeof shapeRowsOf>[number] & { sets?: string; measure?: Measure })[] = shapeRowsOf(of, ui.wanted);
+  return ui.measuring === undefined ? rows : measuredRows(rows, { ...ui.measuring, kind: componentKind({ kind: of.shape.kind }, ui.registry) });
+};
+
+/** Writes a held shape's property `key`: its knob's, for a library shape that has one, else the shape written out, as large in its room as it was. */
+const writer = (made: EntryUse | ShapeMade, of: ShapeOf, ui: Ui, set: (made: Made) => string | undefined, key: string) => (value: Formula): string | undefined => {
+  if (isEntryUse(made) && of.fromKnob[key] !== undefined && typeof value === "number") return set({ ...made, knobs: { ...(made.knobs ?? {}), [of.fromKnob[key]!]: value } });
+  return set(sizedAsBefore(made, { ...of.shape, properties: { ...(of.shape.properties ?? {}), [key]: value }, ...(made.over === undefined ? {} : { over: made.over }) }, ui.registry));
+};
 
 /**
  * A shape held by a path's copies, its base (docs/mockups/fill-groups.html, 1):
@@ -334,13 +361,7 @@ export function shapeBody(made: EntryUse | ShapeMade, ui: Ui, set: (made: Made) 
   const of = shapeOf(made, ui.registry);
   if (of === undefined) return undefined;
   const box = el("div", "made shape-body");
-  for (const row of shapeRowsOf(of, ui.wanted)) {
-    const write = (value: Formula): string | undefined => {
-      if (isEntryUse(made) && of.fromKnob[row.key] !== undefined && typeof value === "number") return set({ ...made, knobs: { ...(made.knobs ?? {}), [of.fromKnob[row.key]!]: value } });
-      return set({ ...of.shape, properties: { ...(of.shape.properties ?? {}), [row.key]: value }, ...(made.over === undefined ? {} : { over: made.over }) });
-    };
-    box.append(propertyRow(row, row.base, ui, write, `shape:${path}/${row.key}`));
-  }
+  for (const row of rowsShown(of, ui)) box.append(propertyRow(row, row.base, ui, writer(made, of, ui, set, row.sets ?? row.key), `shape:${path}/${row.key}`));
   return box;
 }
 
@@ -375,12 +396,8 @@ export function shapeSections(made: EntryUse | ShapeMade, ui: Ui, set: (made: Ma
   if (of === undefined) return undefined;
   const placed = placeRows(made, ui, set, path);
   const out = { transform: placed.transform, shape: [] as HTMLElement[], appearance: [] as HTMLElement[] };
-  const write = (key: string) => (value: Formula): string | undefined => {
-    if (isEntryUse(made) && of.fromKnob[key] !== undefined && typeof value === "number") return set({ ...made, knobs: { ...(made.knobs ?? {}), [of.fromKnob[key]!]: value } });
-    return set({ ...of.shape, properties: { ...(of.shape.properties ?? {}), [key]: value }, ...(made.over === undefined ? {} : { over: made.over }) });
-  };
   const sections = of.kind.properties as Readonly<Record<string, { readonly section?: string }>>;
-  for (const row of shapeRowsOf(of, ui.wanted)) (sections[row.key]?.section === "appearance" ? out.appearance : out.shape).push(propertyRow(row, row.base, ui, write(row.key), `shape:${path}/${row.key}`));
+  for (const row of rowsShown(of, ui)) (sections[row.key]?.section === "appearance" ? out.appearance : out.shape).push(propertyRow(row, row.base, ui, writer(made, of, ui, set, row.sets ?? row.key), `shape:${path}/${row.key}`));
   // Its opacity after its colours.
   out.appearance.push(...placed.opacity);
   return out;
@@ -398,8 +415,9 @@ export function groupBody(made: EntryUse | ShapeMade, index: number, ui: Ui, set
   if (of === undefined || group === undefined) return undefined;
   const withSet = (next: Readonly<Record<string, Formula>>) => set({ ...made, over: made.over!.map((g, k) => (k === index ? { ...g, set: next } : g)) });
   const box = el("div", "made shape-body group-body");
-  for (const row of shapeRowsOf(of, ui.wanted)) {
-    const sets = Object.hasOwn(group.set, row.key);
+  for (const row of rowsShown(of, ui)) {
+    const key = row.sets ?? row.key;
+    const sets = Object.hasOwn(group.set, key);
     const head: Node[] = [];
     if (sets) {
       head.push(Object.assign(el("span", "group-mark", "●"), { title: `${group.name} sets this` }));
@@ -408,12 +426,12 @@ export function groupBody(made: EntryUse | ShapeMade, index: number, ui: Ui, set
       back.title = back.ariaLabel = `Give ${row.label} back to the base`;
       back.addEventListener("click", (event) => {
         event.stopPropagation();
-        const { [row.key]: _gone, ...rest } = group.set;
+        const { [key]: _gone, ...rest } = group.set;
         withSet(rest);
       });
       head.push(back);
     }
-    const line = propertyRow(row, sets ? group.set[row.key]! : row.base, ui, (value) => withSet({ ...group.set, [row.key]: value }), `group:${path}/${index}/${row.key}`, head);
+    const line = propertyRow(row, sets ? group.set[key]! : row.base, ui, (value) => withSet({ ...group.set, [key]: value }), `group:${path}/${index}/${row.key}`, head);
     if (!sets) line.classList.add("from-base");
     box.append(line);
   }

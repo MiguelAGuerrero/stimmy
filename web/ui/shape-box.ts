@@ -55,7 +55,7 @@ export function turned(p: Point, degrees: number, scale = 1): Point {
 export function drawnValues(component: string, use: ComponentUse, kind: ComponentKind, place: ComponentPlace, values: Readonly<Record<string, number>>, registry: Registry): Record<string, number> {
   const out: Record<string, number> = {};
   for (const [key, spec] of Object.entries(componentProperties(use, registry))) out[key] = values[`${component}.${key}`] ?? spec.rest;
-  if (kind.reach !== undefined) out[kind.reach] = place.reach / (place.scale || 1);
+  if (kind.reach !== undefined) out[kind.reach] = place.reach / (place.scale || 1) / Math.max(0.01, out.tall ?? 1);
   return out;
 }
 
@@ -88,7 +88,8 @@ export function draggedTo(handle: ShapeHandle, drawn: Scope, to: Point, own: { r
   for (const [key, formula] of Object.entries(handle.set ?? {})) {
     const next = evaluate(formula, scope);
     // Nearly as wide as it is tall: just as wide.
-    by[key] = (key === "stretch" && Math.abs(next - 1) < 0.04 ? 1 : next) - (drawn[key] ?? 0);
+    const other = key === "stretch" ? drawn.tall : key === "tall" ? drawn.stretch : undefined;
+    by[key] = (other !== undefined && Math.abs(next / other - 1) < 0.04 ? other : next) - (drawn[key] ?? 0);
   }
   const moved = handle.move === undefined ? { x: 0, y: 0 } : turned({ x: evaluate(handle.move.x, scope), y: evaluate(handle.move.y, scope) }, own.angle, own.scale);
   return { by, dx: moved.x, dy: moved.y, turn: handle.turn === undefined ? 0 : evaluate(handle.turn, scope) };
@@ -144,7 +145,7 @@ export function written(definition: EntityDefinition, shaping: Shaping, change: 
   const { shown, control } = shaping;
   const specs = componentProperties(definition.components![control]!, registry);
   const next: Record<string, number> = {};
-  for (const [key, by] of Object.entries(change.by)) if (by !== 0) next[key] = restOf(definition, shown, key, registry) + by;
+  for (const [key, by] of Object.entries(change.by)) if (by !== 0) next[key] = (restOf(definition, shown, key, registry) + by) / (definition.components![shown]!.fitted?.[key] || 1);
   if (change.turn !== 0) next.angle = (((specs.angle!.rest + change.turn + 180) % 360) + 360) % 360 - 180;
   if (change.dx !== 0) next.x = specs.x!.rest + change.dx;
   if (change.dy !== 0) next.y = specs.y!.rest + change.dy;
@@ -152,7 +153,7 @@ export function written(definition: EntityDefinition, shaping: Shaping, change: 
     const spec = specs[key];
     if (spec === undefined) continue;
     const rest = key.endsWith(".h") ? ((value % 360) + 360) % 360 : value;
-    const to = rounded(rest, key.includes(".") || spec.advanced === true ? 0.001 : spec.type === "length" ? 0.1 : spec.type === "angle" ? 1 : 0.01);
+    const to = rounded(rest, key.includes(".") || spec.advanced === true ? 0.001 : spec.type === "length" ? (definition.components![shown]!.fitted === undefined ? 0.1 : 0.01) : spec.type === "angle" ? 1 : 0.01);
     // A range narrower than where it was taken widens to it, as for its slider.
     definition = withProperty(definition, `${control}.${key}`, { rest: to, ...(spec.range === undefined ? {} : { range: { min: Math.min(spec.range.min, to), max: Math.max(spec.range.max, to) } }) }, registry);
   }

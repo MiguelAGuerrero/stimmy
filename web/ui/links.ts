@@ -186,10 +186,13 @@ export function movesOn(behaviour: string, knob: Knob): BehaviourMove[] {
   return [{ to: knob.property, ...outputFor(behaviour, knob), scale: startingAmount(behaviour, knob) }];
 }
 
+/** What multiplies a size: a scale, a width or a height alone. */
+const TIMES = /\.(scale|stretch|tall)$/;
+
 /** What an amount on `knob` is a share of: its rest if it is a length that has one, a whole turn for an angle (once round, 1, for what else goes round), else its range. */
 function baseOf(knob: Knob): number {
   // Times, not lengths: a share of the size it is.
-  if (knob.property.endsWith(".scale")) return knob.rest > 0 ? knob.rest : 1;
+  if (TIMES.test(knob.property)) return knob.rest > 0 ? knob.rest : 1;
   // A place has no ends and is often 0: a share of a hand's breadth.
   if (knob.type === "length" && knob.max === undefined) return Math.max(Math.abs(knob.rest), 60);
   if (knob.type === "length" && knob.rest > 0) return knob.rest;
@@ -197,8 +200,8 @@ function baseOf(knob: Knob): number {
   return knob.type === "angle" ? 360 : 1;
 }
 
-/** Whether a property says how big something is: a length with ends (a place has none), or a scale. */
-const isSize = (property: string, { type, max }: { readonly type: string; readonly max?: number }) => property.endsWith(".scale") || (type === "length" && max !== undefined);
+/** Whether a property says how big something is: a length with ends (a place has none), or what multiplies one. */
+const isSize = (property: string, { type, max }: { readonly type: string; readonly max?: number }) => TIMES.test(property) || (type === "length" && max !== undefined);
 
 /** A link's starting amount on `knob`: a share of `baseOf`; a drive turns a whole turn a second at speed 1. */
 export function startingAmount(behaviour: string, knob: Knob): number {
@@ -345,7 +348,7 @@ export function followSizes(before: EntityDefinition, after: EntityDefinition, r
   const sizeIn = (definition: EntityDefinition, property: string): number | undefined => {
     const spec = specIn(definition, property);
     if (spec === undefined || !isSize(property, { type: spec.type, ...(spec.range === undefined ? {} : { max: spec.range.max }) })) return undefined;
-    return Math.max(spec.rest, property.endsWith(".scale") ? 0.01 : 1);
+    return Math.max(spec.rest, TIMES.test(property) ? 0.01 : 1);
   };
   const racks = { ...after.racks };
   let changed = false;

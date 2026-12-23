@@ -415,6 +415,9 @@
       .focus-body .value-tiles > :not(.value-tile) { grid-column: 1 / -1; }
       .focus-body .value-tiles .value-through { display: contents; }
       .focus-body .value-through > :not(.value-tile) { grid-column: 1 / -1; }
+      .size-lock[aria-pressed="true"] b { color: var(--accent); }
+      .size-lock svg { width: 18px; height: 18px; vertical-align: middle; }
+      .focus-body .value-rows .size-lock { justify-self: start; min-width: 96px; }
       .value-tile { position: relative; display: grid; align-content: center; gap: 2px; min-width: 0; min-height: 48px; padding: 3px 9px; overflow: hidden; text-align: left; background: var(--raised); color: var(--text); border: 1px solid var(--line2); border-radius: var(--r2); font: inherit; }
       .value-tile small { overflow: hidden; color: var(--dim); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
       .value-tile small span { color: var(--c); }

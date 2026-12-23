@@ -146,6 +146,9 @@ function wordLabel(input: string, parameter: boolean, name = input): HTMLElement
   return label;
 }
 
+/** A width or a height alone: here as it is kept, over the size (in pixels in the drawer, measures.ts). */
+const TIMES_SIZE = /\.(stretch|tall)$/;
+
 /** A small button that is only an icon, named for screen readers and as a tooltip. */
 function iconButton(name: IconName, label: string, className = "icon-button"): HTMLButtonElement {
   const button = el("button", className, icon(name));
@@ -679,7 +682,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     head.tabIndex = 0;
     const body = el("div", "sec-body");
     element.append(head, body);
-    const built = planned.map((p) => ({ plan: p, lane: buildLane(p.knob.property, p.knob, p.knob.label, p.knob.component) }));
+    const built = planned.map((p) => ({ plan: p, lane: buildLane(p.knob.property, p.knob, TIMES_SIZE.test(p.knob.property) && p.section === "shape" ? `${p.knob.label} ×` : p.knob.label, p.knob.component) }));
     // A rare property that moves or was changed is not rare here: it shows with the rest.
     const inline = built.filter((b) => !b.plan.advanced || b.lane.moving || b.lane.changed).map((b) => b.lane);
     const advanced = built.filter((b) => !inline.includes(b.lane)).map((b) => b.lane);

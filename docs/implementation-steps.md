@@ -3887,6 +3887,21 @@ Checked: type check, tests, build. On an emulated iPhone 13 and at 320 px: the c
 
 With seven tabs (a layout's: Transform, Layout, Played, Appearance, Motions, States, All) each was squeezed narrower than its name, and Appearance ran into Motions. A tab is now as wide as its name and the row scrolls (`.canvas-views > .level-action` in `web/index.html`); the view open is brought into the row (`inView` in `web/ui/focus.ts`). Fewer tabs still share the width. Checked at phone size in a headless browser: seven tabs 437 px in a 366 px row, none cut; five fill the row as before.
 
+### Step 310: a shape's width and height, in pixels (the owner: "There's size and there's width, but size almost confers width. More traditional component system use width and height")
+
+A shape had a size, from its centre to its edge or a corner, and a width that multiplied it: 0.44 beside 1. The owner chose width and height with a lock.
+
+- **Width and height are the box's, in pixels**, as on the scene (`web/ui/measures.ts`): a square's are its sides, a glow's are where it has faded to a third, a halo's go from the edge it is anchored to. A line keeps its length, and its width is called thickness.
+- **Locked together until told otherwise** (the tile after them): one set, the other follows, and a link on either moves both. Free, each is set and linked alone; a size that something moves keeps a row of its own beside them. A link on one side alone frees them. The lock is not kept when the page is loaded again.
+- **The size stays one property in the engine**, so scenes kept, presets and links on a size are as they were, and one link grows a shape evenly. What is new is `tall`, beside `stretch`: a height alone, in the reach (`layout`), the box, and the row drawn (`partValues`). The shader is as it was.
+- **A side dragged changes that side alone**, whatever the lock; a tap on the top or bottom handle links the height, where it linked the size.
+- **An amount on either is in pixels** (`measuredLinks` in `web/ui/focus.ts`), and starts as a share of what it moves, as a scale's does.
+- **Sizes in a layout's room**, two faults. A drag there wrote the size as drawn, which the room multiplied again (5 px at a corner made a circle five times as large): each copy now says what its room made it larger by (`fitted`), and an edit is divided by it. And a library shape written out in a room (given a colour) took its room's size whatever its own: it now keeps the values that fit (`fits`, `sizedAsBefore` in `src/scene/arrange.ts`), so half of them is half the room. Those written out before are as they were until they are changed.
+
+Checked: type check, tests (6 new), build, bench (the step and the packing as before, within their noise). On an emulated iPhone 13: a tile's height typed, locked and free; a square in a row dragged by a corner and two sides, its height linked to a breath; Circle's halo, Light show and Garden opened. Not tried on a real phone.
+
+Not yet: the second list under the docked Scene panel on a larger screen shows the size and, as "width ×" and "height ×", what multiplies it.
+
 ## Not built yet, or open
 
 | Item | Status |

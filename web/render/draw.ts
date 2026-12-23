@@ -306,6 +306,12 @@ function partValues(part: Part, values: Readonly<Record<string, number>>, place:
     for (const name of lengths) own[name]! *= place.scale;
   }
   own[part.reach] = place.reach;
+  // Its height alone is in its reach already: what is left is how wide it is for that.
+  if (own.tall !== undefined && own.tall !== 1) {
+    const tall = Math.max(0.01, own.tall);
+    own.stretch! /= tall;
+    if (own.spread !== undefined) own.spread *= tall;
+  }
   // Its turn as laid out: its parents' added to its own.
   own.angle = place.angle;
   return own;

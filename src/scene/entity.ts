@@ -279,6 +279,8 @@ export interface ComponentKind {
   readonly properties: Readonly<Record<string, PropertyKind>>;
   /** Its length that says how far it reaches from its centre ("radius"): what a touch, a frame and a nested component measure. A kind that is heard has none. */
   readonly reach?: string;
+  /** Its length that a corner of its box changes, its proportions kept, when not its reach (a glow's spread: its reach is only where it starts). */
+  readonly sized?: string;
   /** For one that lies along its turn from its place, `reach` long: its length that says how thick it is. */
   readonly thick?: string;
   /**
@@ -390,6 +392,8 @@ export interface ComponentUse {
   readonly made?: string;
   /** For an arrangement's control: it is inside a component, there for its own motions, and changed where the component is. */
   readonly inside?: true;
+  /** Made as large as its room (`fit`): what each of its properties was multiplied by, so an edit of what is seen can be written as what was asked for. */
+  readonly fitted?: Readonly<Record<string, number>>;
   /** For an arrangement's control (src/scene/arrange.ts, `controlsOf`): the kind whose properties it has, itself unseen. */
   readonly of?: string;
   /** Properties of its own, besides its kind's: a path's steps' knobs. */
@@ -875,7 +879,8 @@ export interface ComponentPlace {
 /**
  * Where each of an entity's components is, from the values it exposes
  * (a value missing is taken at its rest). A component's reach is its kind's
- * reach property times its scale. A nested component is placed in its
+ * reach property times its scale, and up and down, times its height alone
+ * (`tall`), if it has one. A nested component is placed in its
  * parent's frame, as in Unity and Unreal: its offset turned by the parent's
  * angle and scaled by its scale, and its own angle added to the parent's.
  * Pure: the renderer, a touch and a frame all read it, and none of them
@@ -904,7 +909,7 @@ export function layout(
     const angle = parent.angle + value("angle");
     const kind = componentKind(use, registry);
     const edge = use.anchor !== "edge" ? 0 : use.around === undefined ? parent.reach : out[use.around]?.reach ?? 0;
-    const reach = kind.reach === undefined ? 0 : edge + value(kind.reach) * scale;
+    const reach = kind.reach === undefined ? 0 : (edge + value(kind.reach) * scale) * (kind.properties.tall === undefined ? 1 : Math.max(0.01, value("tall")));
     const kept = into?.[name] as { -readonly [K in keyof ComponentPlace]: ComponentPlace[K] } | undefined;
     if (kept === undefined) out[name] = { x, y, scale, angle, reach };
     else {

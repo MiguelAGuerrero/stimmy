@@ -2288,8 +2288,7 @@ function handleProperties(boxed: Boxed, what: string): string[] {
   if (name === undefined) return [];
   if (shape === undefined) return on(name);
   const sets = Object.keys(shape.kind.handles?.find((h) => h.name === name)?.set ?? {});
-  // A side at the top changes the size, and the width only gives way.
-  return on(...(sets.length > 1 ? sets.filter((key) => key !== "stretch") : sets));
+  return on(...sets);
 }
 /** A handle tapped: what it does linked, by the driver in hand, or by the one the bar then asks for. */
 function linkHandle(properties: readonly string[]): void {
@@ -2783,7 +2782,7 @@ function ovalAt(live: LiveEntity, component: string, place: ComponentPlace, at: 
   if (use === undefined || isUnseen(use.kind)) return undefined;
   const kind = componentKind(use, LIBRARY);
   // Only those two: every shape is asked at every touch.
-  if (kind.box === undefined || ((live.state.values[`${component}.stretch`] ?? 1) === 1 && kind.box.left !== 0)) return undefined;
+  if (kind.box === undefined || ((live.state.values[`${component}.stretch`] ?? 1) === (live.state.values[`${component}.tall`] ?? 1) && kind.box.left !== 0)) return undefined;
   const sides = sidesOf(kind, drawnValues(component, use, kind, place, live.state.values, LIBRARY));
   return sides === undefined ? undefined : ovalOf(sides, at);
 }

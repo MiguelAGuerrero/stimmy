@@ -57,6 +57,8 @@ const PATHS = {
   add: '<path d="M10 4v12M4 10h12"/>',
   link: '<path d="M8.5 11.5l3-3"/><path d="M9 6l1.5-1.5a3 3 0 0 1 4.2 4.2L13 10.5"/><path d="M11 14l-1.5 1.5a3 3 0 0 1-4.2-4.2L7 9.5"/>',
   unlink: '<path d="M9 6l1.5-1.5a3 3 0 0 1 4.2 4.2L13 10.5"/><path d="M11 14l-1.5 1.5a3 3 0 0 1-4.2-4.2L7 9.5"/><path d="M4 4l12 12"/>',
+  locked: '<rect x="5" y="9" width="10" height="7.500" rx="1.500"/><path d="M7 9V6.500a3 3 0 0 1 6 0V9"/>',
+  unlocked: '<rect x="5" y="9" width="10" height="7.500" rx="1.500"/><path d="M7 9V5.500a3 3 0 0 1 5.800-1"/>',
   find: '<circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.5 12.5L17 17"/>',
   duplicate: '<rect x="3" y="3" width="10" height="10" rx="1.5"/><path d="M16 7.5a1.500 1.500 0 0 1 1 1.400V15.500a1.500 1.500 0 0 1-1.500 1.500H9a1.500 1.500 0 0 1-1.400-1"/>',
   faders: '<path d="M5 3v14M10 3v14M15 3v14" stroke-opacity=".5"/><path d="M3 13h4M8 7h4M13 11h4" stroke-width="2.500"/>',

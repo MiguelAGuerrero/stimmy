@@ -51,13 +51,13 @@ test("a side widens or heightens alone; a corner keeps the proportions; nearly r
   let v = drag("right", 150, 9).next.values;
   near(v["it.radius"]!, 50); near(v["it.stretch"]!, 3);
   v = drag("bottom", 4, 100).next.values;
-  near(v["it.radius"]!, 100); near(v["it.radius"]! * v["it.stretch"]!, 100, "its width stays");
+  near(v["it.radius"]!, 50); near(v["it.stretch"]!, 2, "its width stays"); near(v["it.tall"]!, 2);
   v = drag("top left", -200, -100).next.values;
   near(v["it.radius"]!, 100); near(v["it.stretch"]!, 2);
   assert.equal(drag("right", 51, 0).next.values["it.stretch"], 1);
   // Past the middle, never inside out.
   assert.ok(drag("right", -80, 0).next.values["it.stretch"]! > 0);
-  assert.ok(drag("bottom", 0, -80).next.values["it.radius"]! >= 1);
+  assert.ok(drag("bottom", 0, -80).next.values["it.tall"]! > 0);
 });
 
 test("either end of a line goes to the finger, and the other stays, turned and scaled as it is", () => {
@@ -198,7 +198,7 @@ test("a free polygon's corner goes to the finger, stretched or not; its box size
   v = drag("right", side * 3, 0).next.values;
   near(v["it.stretch"]!, 3); near(v["it.radius"]!, 100);
   v = drag("bottom", 0, side * 2).next.values;
-  near(v["it.radius"]!, 200); near(v["it.stretch"]!, 1);
+  near(v["it.radius"]!, 100); near(v["it.stretch"]!, 2); near(v["it.tall"]!, 2);
   v = drag("bottom right", side * 4, side * 2).next.values;
   near(v["it.radius"]!, 200); near(v["it.stretch"]!, 2);
 });

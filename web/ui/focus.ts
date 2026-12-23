@@ -40,7 +40,7 @@
 // within its own height, the scene above it.
 
 import { addedAt, fixedSize, byItself, emptyPath, emptySlots, entriesIn, filtersIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, wrappedIn, takenOffAt, withPathAt, movedInto, movedStep, partLabel, pathSplit, repeatGroup, rootFor, withArrangement } from "./compose.ts";
-import { type Ui, addPanel, partName, applyStrip, propertyLabel, groupBody, knobRows, madeBody, pathPreview, placeRows, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
+import { type Ui, addPanel, partName, applyStrip, propertyLabel, rowScale, withLock, groupBody, knobRows, madeBody, pathPreview, placeRows, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
 import { switched } from "./compose.ts";
 import { dial, placePad } from "./visual-controls.ts";
 import { blendStrip, previewTile, showChosen } from "./blend-section.ts";
@@ -58,11 +58,12 @@ import { lookAfter, reachOf, thumb } from "./thumbs.ts";
 import { componentIcon, icon, type IconName } from "./icons.ts";
 import { amountOf, linkedRow, type Picking, type RowLinks } from "./link-rows.ts";
 import { playedIn, withMotion } from "../parts.ts";
+import { measuredRows, measureOf, shownAs, SIDE_OF, sideOf, SIDES, sizeKey, type MeasuredRow, type Measuring, type Side } from "./measures.ts";
 import { counted, fallbackScale, heldIn, numberControl } from "./number.ts";
 import { reveal } from "./shell.ts";
 import type { StatesAt } from "./states.ts";
 import { PLAYED_MOTIONS, playedSection, playing, withPlayed, type Heard } from "./reach.ts";
-import { ARRANGEMENT_BUDGET, blendOf, layerLook, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, spacing, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step } from "../../src/scene/index.ts";
+import { ARRANGEMENT_BUDGET, blendOf, layerLook, layout, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, spacing, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step } from "../../src/scene/index.ts";
 import { BLENDS, THROUGH } from "../../src/library/index.ts";
 
 export type Focus =
@@ -401,7 +402,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   let picked: string | undefined;
   let asking: readonly string[] | undefined;
   /** The rows drawn: what each links, and those something moves, which follow it. */
-  let rows: { readonly property: string; readonly label: string; readonly element: HTMLElement; readonly now?: (value: number) => void }[] = [];
+  let rows: { readonly property: string; readonly label: string; readonly element: HTMLElement; readonly now?: (value: number) => void; /** What it shows, when not its property as it is. */ readonly read?: (values: Readonly<Record<string, number>>) => number }[] = [];
   /** The input the "Played" section shows, by group; the first that does something if not chosen. */
   const hearing = new Map<string, string>();
   /** The copy last touched in the scene, to go to it alone from what it is a copy of. */
@@ -1137,8 +1138,139 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // Drawn again, it is another row.
     reveal(rows.find((r) => r.property === property)?.element ?? row.element);
   };
+  /** Shapes whose width and height were set free of each other, until the page is loaded again; one that a link moves alone is free anyway. */
+  const freed = new Set<string>();
+  const lockKey = (component: string) => `${hooks.scene.chosen()} ${component}`;
+  /** The kind of shape `component` is, or stands for, with sides of its own. */
+  const sidedKind = (component: string): ComponentKind | undefined => {
+    const use = hooks.definition().components?.[component];
+    const kind = use === undefined ? undefined : use.of === undefined ? componentKind(use, hooks.registry) : hooks.registry.components?.[use.of];
+    return kind === undefined || sizeKey(kind) === undefined ? undefined : kind;
+  };
+  const sideAlone = (property: string) => /\.(stretch|tall)$/.test(property) && sidedKind(property.slice(0, property.lastIndexOf("."))) !== undefined;
+  const movedAlone = (component: string) => sidedKind(component) !== undefined && Object.values(SIDES).some((key) => hooks.links.tags(`${component}.${key}`).length > 0);
+  const isFree = (component: string) => freed.has(lockKey(component)) || movedAlone(component);
+  /** What its room made the copies of `component` larger by, from the first of them. */
+  const fits = new WeakMap<EntityDefinition, Map<string, Readonly<Record<string, number>> | undefined>>();
+  const fittedOf = (component: string): Readonly<Record<string, number>> | undefined => {
+    const definition = hooks.definition();
+    let known = fits.get(definition);
+    if (known === undefined) fits.set(definition, (known = new Map()));
+    if (known.has(component)) return known.get(component);
+    let found = definition.components?.[component]?.fitted;
+    // Only one that stands for copies has any to look among.
+    if (found === undefined && / \((?:each|.+, over)\)$/.test(component)) {
+      for (const [name, { fitted, made }] of Object.entries(definition.components ?? {})) {
+        const root = fitted === undefined || made === undefined ? undefined : definition.arrangements?.[made];
+        const at = root === undefined ? undefined : located(root, made!, name);
+        if (at?.key === undefined || !component.startsWith(controlName.each(made!, at.inner, at.key).slice(0, -"each)".length))) continue;
+        found = fitted;
+        break;
+      }
+    }
+    known.set(component, found);
+    return found;
+  };
+  /** How far from its centre its reach is measured, at rest: the edge it is anchored to. */
+  const edgeFrom = (component: string): number => {
+    const definition = hooks.definition();
+    const use = definition.components?.[component];
+    if (use?.anchor !== "edge") return 0;
+    const at = layout(definition, {}, hooks.registry)[component]!;
+    const properties = componentProperties(use, hooks.registry);
+    return at.reach / (at.scale || 1) / (properties.tall?.rest || 1) - (properties[componentKind(use, hooks.registry).reach ?? ""]?.rest ?? 0);
+  };
+  const measuringOf = (component: string): Pick<Measuring, "free" | "fitted" | "edge" | "sized"> => {
+    const kind = sidedKind(component);
+    const fitted = fittedOf(component);
+    return { free: isFree(component), edge: edgeFrom(component), sized: kind !== undefined && wanted(`${component}.${sizeKey(kind)!}`), ...(fitted === undefined ? {} : { fitted }) };
+  };
+  /** The property a row's links are on: a height locked to its width goes by the size, as that does. */
+  const heldBy = (name: string): string => {
+    const [property, ...rest] = name.split("\n");
+    const component = property!.slice(0, property!.lastIndexOf("."));
+    const kind = property!.endsWith(".tall") ? sidedKind(component) : undefined;
+    return kind === undefined || isFree(component) ? name : [`${component}.${sizeKey(kind)!}`, ...rest].join("\n");
+  };
+  /** The shape's values as drawn, from those of what stands for it: as its room made them, and what has moved them since. */
+  const drawnFrom = (component: string, kind: ComponentKind, values?: Readonly<Record<string, number>>): Record<string, number> => {
+    const fitted = fittedOf(component) ?? {};
+    const properties = componentProperties(hooks.definition().components![component]!, hooks.registry);
+    const edge = edgeFrom(component);
+    return Object.fromEntries(Object.keys(kind.properties).map((key) => {
+      const rest = properties[key]?.rest ?? kind.properties[key]!.rest;
+      return [key, rest * (fitted[key] ?? 1) + ((values?.[`${component}.${key}`] ?? rest) - rest) + (key === kind.reach ? edge : 0)];
+    }));
+  };
+  /** The side in pixels a row shows, if it does. */
+  const shownSide = (component: string, key: string): Side | undefined => {
+    const kind = sidedKind(component);
+    return kind === undefined ? undefined : SIDE_OF[key] ?? (key === sizeKey(kind) ? "width" : undefined);
+  };
+  const readOf = (component: string, key: string, label: string): ((values: Readonly<Record<string, number>>) => number) | undefined => {
+    const side = shownSide(component, key);
+    // Shown as it is written where it could not be measured (`measuredRows`).
+    if (side === undefined || (label !== side && label !== "size")) return undefined;
+    const kind = sidedKind(component)!;
+    return (values) => sideOf(kind, drawnFrom(component, kind, values), side);
+  };
+  /** How many pixels a link's amount of 1 on `name` (or on an amount there) comes to. */
+  const pixelsOf = (name: string): number => {
+    const property = name.split("\n")[0]!;
+    const dot = property.lastIndexOf(".");
+    const component = property.slice(0, dot);
+    const side = shownSide(component, property.slice(dot + 1));
+    if (side === undefined) return 1;
+    const kind = sidedKind(component)!;
+    const held = heldBy(property);
+    return measureOf(kind, drawnFrom(component, kind), held.slice(held.lastIndexOf(".") + 1), side).per || 1;
+  };
+  /** The page's links as the rows show them: a height locked to its width has its, and an amount on either is in pixels. */
+  const measuredLinks = (from: RowLinks): RowLinks => ({
+    ...from,
+    has: (name) => from.has(heldBy(name)),
+    tags: (name) => {
+      const by = pixelsOf(name);
+      const tags = from.tags(heldBy(name));
+      return by === 1 ? tags : tags.map(({ amount, span, now, ...tag }) => (tag.mixes ? { ...tag, amount, span, ...(now === undefined ? {} : { now }) } : {
+        ...tag, amount: amount * by, span: span * by,
+        ...(now === undefined ? {} : { now: () => {
+          const it = now();
+          return it === undefined ? undefined : it * by;
+        } }),
+      }));
+    },
+    others: (name) => from.others(heldBy(name)),
+    motions: (name) => from.motions(heldBy(name)),
+    ...(from.strip === undefined ? {} : { strip: (name: string) => from.strip!(heldBy(name)) }),
+    armed: (name) => from.armed(heldBy(name)),
+    link: (name, key) => from.link(heldBy(name), key),
+    setAmount: (name, tag, amount) => from.setAmount(heldBy(name), tag, amount / pixelsOf(name)),
+    unlink: (name, tag) => from.unlink(heldBy(name), tag),
+    ...(from.setAgo === undefined ? {} : { setAgo: (name: string, tag: string, seconds: number) => from.setAgo!(heldBy(name), tag, seconds) }),
+    ...(from.amounts === undefined ? {} : { amounts: measuredLinks(from.amounts) }),
+  });
+  /** Made when first asked for: the page has its links only once this is there. */
+  let linksMade: RowLinks | undefined;
+  const links = (): RowLinks => (linksMade ??= measuredLinks(hooks.links));
+  /** Whether a shape's width and height go together: a touch sets them free of each other, or locks them as they are. */
+  const lockOf = (component: string): HTMLElement => {
+    const free = isFree(component);
+    const button = el("button", "value-tile size-lock", el("small", "", "together"), el("b", "", icon(free ? "unlocked" : "locked")));
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(!free));
+    button.setAttribute("aria-label", "Width and height change together");
+    button.addEventListener("click", () => {
+      if (movedAlone(component)) return void (status.textContent = "A motion moves one side alone: unlink it to lock them");
+      if (free) freed.delete(lockKey(component));
+      else freed.add(lockKey(component));
+      picked = undefined;
+      draw();
+    });
+    return button;
+  };
   /** Whether a rare property shows here as well as under All: it is linked, or a handle asks to link it. */
-  const wanted = (property: string): boolean => picked === property || asking?.includes(property) === true || hooks.links.tags(property).length > 0;
+  const wanted = (property: string): boolean => picked === property || asking?.includes(property) === true || links().tags(property).length > 0;
   /**
    * How the sliders of `component` are built, each its property's row with
    * its links; `prefix` goes before a slider's own name (a step's knobs:
@@ -1146,18 +1278,20 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
    */
   const linkable = (ui: Ui, component: string, prefix = ""): Ui => ({
     ...ui,
+    ...(prefix === "" ? { measuring: measuringOf(component), lock: () => lockOf(component) } : {}),
     wanted: (key) => wanted(`${component}.${prefix}${key}`),
     row: (key, control) => {
       const property = `${component}.${prefix}${key}`;
-      if (!hooks.links.has(property)) return control.element;
+      if (!links().has(property)) return control.element;
       const { components, effects } = hooks.definition();
       const spec = (effects?.[component] !== undefined ? effectProperties(effects[component], hooks.registry) : componentProperties(components![component]!, hooks.registry))[`${prefix}${key}`]!;
       const label = control.element.querySelector(".knob-name")?.textContent ?? key;
       // What goes round comes back onto its track: a hue or a share from 0, a turn either way of it.
       const around = spec.type === "angle" ? 360 : spec.wraps === true ? 1 : undefined;
       const from = around === undefined || spec.section !== "transform" ? 0 : -around / 2;
-      const row = linkedRow(property, label, control, hooks.links, pickingOf(property), ui.live, around === undefined ? undefined : (v) => ((((v - from) % around) + around) % around) + from);
-      rows.push({ property, label, element: row.element, ...(row.now === undefined ? {} : { now: row.now }) });
+      const row = linkedRow(property, label, control, links(), pickingOf(property), ui.live, around === undefined ? undefined : (v) => ((((v - from) % around) + around) % around) + from);
+      const read = readOf(component, key, label);
+      rows.push({ property, label, element: row.element, ...(row.now === undefined ? {} : { now: row.now }), ...(read === undefined ? {} : { read }) });
       return row.element;
     },
   });
@@ -1181,8 +1315,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // Every value of the level in one grid, whichever section it is in.
     // Each view's under its name (the owner, step 281: "at least delineate and divide between the categories").
     const every = sections.filter(({ name }) => BY_VALUE.has(name)).map(({ name, element: it }) => ({ name, rows: valuesIn(it) }));
-    const moving = (row: ValueRow) => hooks.links.has(row.key) && hooks.links.tags(row.key).length > 0;
-    const passes = (row: ValueRow) => (filter === "all" || (filter === "moving" ? moving(row) : hooks.changed(row.key))) && row.label.toLowerCase().includes(find);
+    const moving = (row: ValueRow) => links().has(row.key) && links().tags(row.key).length > 0;
+    const passes = (row: ValueRow) => (filter === "all" || (filter === "moving" ? moving(row) : hooks.changed(heldBy(row.key)))) && row.label.toLowerCase().includes(find);
     const view = el("section", "level-section", ...every.flatMap(({ name, rows: its }) => {
       const rows = its.filter(passes).map((row) => row.element);
       return rows.length === 0 ? [] : [el("h4", "tiles-head", name), ...rows];
@@ -1193,7 +1327,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const bar = el("div", "all-filters");
     bar.setAttribute("role", "group");
     bar.setAttribute("aria-label", "Show");
-    for (const [key, label, count] of [["all", "All", flat.length], ["moving", "Moving", flat.filter(moving).length], ["changed", "Changed", flat.filter((row) => hooks.changed(row.key)).length]] as const) {
+    for (const [key, label, count] of [["all", "All", flat.length], ["moving", "Moving", flat.filter(moving).length], ["changed", "Changed", flat.filter((row) => hooks.changed(heldBy(row.key))).length]] as const) {
       const b = el("button", "focus-chip", `${label} ${count}`);
       b.type = "button";
       b.setAttribute("aria-pressed", String(filter === key));
@@ -1284,7 +1418,6 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** A section by its values: a tile each, or the one gone into, by itself, with ‹ › to those beside it. */
   const byValue = (view: HTMLElement, name: string, trail: readonly Crumb[]) => {
     const all = valuesIn(view);
-    const { links } = hooks;
     const here = { ...trail.at(-1)!, to: focus, section: name };
     // A colour's three numbers are one value, picked as a colour (the owner, step 257); each is still a value under it.
     const colours = new Map<string, { readonly label: string; readonly rows: Record<"l" | "c" | "h", ValueRow> }>();
@@ -1305,13 +1438,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const inColour = (key: string) => colours.has(key.slice(0, -2)) && /\.[lch]$/.test(key);
     const found = all.filter((row) => !inColour(row.key));
     const tileOf = (row: ValueRow) => {
-      const known = links.has(row.key);
-      const armed = known ? links.armed(row.key) : undefined;
+      const known = links().has(row.key);
+      const armed = known ? links().armed(row.key) : undefined;
       const tile = valueTile(row, {
-        movers: known ? links.tags(row.key) : [],
+        movers: known ? links().tags(row.key) : [],
         armed,
         // A driver in hand goes on it at once.
-        open: () => (armed === undefined ? go(focus, name, row.key) : void (status.textContent = links.link(row.key) ?? "")),
+        open: () => (armed === undefined ? go(focus, name, row.key) : void (status.textContent = links().link(row.key) ?? "")),
       });
       following.set(row.key, tile.now);
       return tile.element;
@@ -1385,13 +1518,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         rows.h.element.remove();
       }
       for (const row of found) {
-        const known = links.has(row.key);
-        const armed = known ? links.armed(row.key) : undefined;
+        const known = links().has(row.key);
+        const armed = known ? links().armed(row.key) : undefined;
         const tile = valueTile(row, {
-          movers: known ? links.tags(row.key) : [],
+          movers: known ? links().tags(row.key) : [],
           armed,
           // A driver in hand goes on it at once.
-          open: () => (armed === undefined ? go(focus, name, row.key) : void (status.textContent = links.link(row.key) ?? "")),
+          open: () => (armed === undefined ? go(focus, name, row.key) : void (status.textContent = links().link(row.key) ?? "")),
         });
         following.set(row.key, tile.now);
         // One grid of them, whatever they were grouped in.
@@ -1416,7 +1549,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         return b;
       }));
     }
-    const [mover] = links.has(it.key) ? links.tags(it.key) : [];
+    const [mover] = links().has(it.key) ? links().tags(it.key) : [];
     const alone = el("div", "value-alone", it.element);
     if (mover !== undefined) {
       const trace = valueTrace(it, mover.colour);
@@ -1431,7 +1564,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (use === undefined || kindOf(use).heard === true || kindOf(use).nowhere === true) return [];
     const properties = componentProperties(use, hooks.registry);
     const own = linkable(ui, component);
-    return [folding(el("section", "level-section", ...(["angle", "scale", "wide", "tall", "x", "y"] as const).filter((key) => properties[key] !== undefined).map((key) => {
+    return [folding(el("section", "level-section", ...(["angle", "scale", "wide", "tall", "x", "y"] as const).filter((key) => properties[key]?.section === "transform").map((key) => {
       const { rest, label } = properties[key]!;
       const reach = Math.max(100, 2 * Math.abs(rest));
       return own.row!(key, numberControl({
@@ -1487,20 +1620,28 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // What only goes with another (a stroke's colour) shows once that one does something, or may.
     const idle = (other: string | undefined) => other !== undefined && !(properties[other]!.rest > 0) && !wanted(`${component}.${other}`);
     const shown = Object.entries(properties).filter(([key, spec]) => !Object.hasOwn(hooks.registry.place ?? {}, key) && ((spec.advanced !== true && !idle(spec.with)) || opened === ALL || wanted(`${component}.${key}`)));
-    return (kind.heard === true ? (...rows: Node[]) => [section("Sound", ...rows)] : looked)(...shown.map(([key, spec]) => {
-      const { min, max } = spec.range ?? (spec.type === "angle" ? { min: 0, max: 360 } : { min: Math.min(0, spec.rest), max: Math.max(1, 2 * spec.rest) });
-      const label = propertyLabel(key, spec, kind.colourLabels ?? {});
-      return own.row!(key, numberControl({
+    const plain = shown.map(([key, spec]): MeasuredRow => ({
+      key, label: propertyLabel(key, spec, kind.colourLabels ?? {}), base: spec.rest, rest: kind.properties[key]?.rest ?? spec.rest,
+      range: spec.range ?? (spec.type === "angle" ? { min: 0, max: 360 } : { min: Math.min(0, spec.rest), max: Math.max(1, 2 * spec.rest) }),
+    }));
+    return (kind.heard === true ? (...rows: Node[]) => [section("Sound", ...rows)] : looked)(...measuredRows(plain, { ...own.measuring!, kind }).map((row) => {
+      const { key, label } = row;
+      const sets = row.sets ?? key;
+      const spec = properties[sets]!;
+      const { to, from } = shownAs(row);
+      return withLock(row, own.row!(key, numberControl({
         label,
-        value: spec.rest,
-        // A wide range (a size up to 1000) narrowed to around the value.
-        scale: counted(fallbackScale(spec.rest, min, max >= 500 ? Math.min(max, Math.max(60, Math.abs(spec.rest) * 4)) : max), spec.whole),
-        home: kind.properties[key]?.rest ?? spec.rest,
+        value: to(spec.rest),
+        scale: rowScale({ ...row, whole: spec.whole === true }, spec.rest),
+        home: to(row.rest),
         key: `level:${component}.${key}`,
         ...(spec.choices === undefined ? {} : { choices: spec.choices }),
         head: [el("span", "knob-name", label)],
-        set: (value) => edit(withProperty(hooks.definition(), `${component}.${key}`, { rest: value, ...(spec.range === undefined ? {} : { range: { min: Math.min(spec.range.min, value), max: Math.max(spec.range.max, value) } }) }, hooks.registry)),
-      }));
+        set: (shown) => {
+          const value = from(shown);
+          return edit(withProperty(hooks.definition(), `${component}.${sets}`, { rest: value, ...(spec.range === undefined ? {} : { range: { min: Math.min(spec.range.min, value), max: Math.max(spec.range.max, value) } }) }, hooks.registry));
+        },
+      })), own);
     }), ...more);
   };
   /**
@@ -2130,8 +2271,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const asked = (properties: readonly string[]): HTMLElement => el("div", "row-motions asking", ...rows.filter((row) => properties.includes(row.property)).map((row) => {
     const b = chip(row.label, `Link ${row.label}`, () => {
       // A driver in hand goes on it at once.
-      if (hooks.links.armed(row.property) === undefined) return picking.set(row.property);
-      status.textContent = hooks.links.link(row.property) ?? "";
+      if (links().armed(row.property) === undefined) return picking.set(row.property);
+      status.textContent = links().link(row.property) ?? "";
     });
     b.prepend(icon("link"));
     return b;
@@ -2442,7 +2583,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
               if (refused === undefined) hooks.play();
               return refused;
             },
-            open: (rack) => hooks.links.open(rack),
+            open: (rack) => links().open(rack),
             live: controls.live,
           }), "Played"));
         }
@@ -2736,7 +2877,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const holds = made === undefined ? contentsOf(hooks.scene.chosen(), component) : [];
         const kind = use === undefined ? undefined : componentKind(use, hooks.registry);
         // One of no size that only holds others (a pivot) has no shape to list.
-        const pivot = use !== undefined && kind?.reach !== undefined && componentProperties(use, hooks.registry)[kind.reach]?.rest === 0 && !hooks.links.tags(`${component}.${kind.reach}`).length;
+        const pivot = use !== undefined && kind?.reach !== undefined && componentProperties(use, hooks.registry)[kind.reach]?.rest === 0 && !links().tags(`${component}.${kind.reach}`).length;
         const group = holds.length > 0 && focus.own !== true;
         const self = holds.length > 0 && focus.own === true;
         // A group in the data (`apart`): its shape is one of what it holds already.
@@ -2823,8 +2964,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       }
     },
     ask(properties = rows.map((row) => row.property)) {
-      const here = properties.filter((property) => hooks.links.has(property));
+      const here = properties.filter((property) => links().has(property));
       if (here.length === 0) return;
+      // A side's own handle: that side alone.
+      for (const property of here) if (sideAlone(property)) freed.add(lockKey(property.slice(0, property.lastIndexOf("."))));
       // One property: its motions at once, or put away again.
       if (here.length === 1) return picking.set(picked === here[0] ? undefined : here[0]);
       asking = asking?.join() === here.join() ? undefined : here;
@@ -2832,7 +2975,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       draw();
     },
     get picking() {
-      return picked;
+      return picked === undefined ? undefined : heldBy(picked);
     },
     get hearing() {
       if (focus.at !== "group") return undefined;
@@ -2887,7 +3030,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         enrich(height === "high");
       }
       for (const row of rows) {
-        const value = row.now === undefined ? undefined : values[row.property];
+        const value = row.now === undefined ? undefined : row.read?.(values) ?? values[row.property];
         if (value === undefined) continue;
         row.now!(value);
         following.get(row.property)?.();
