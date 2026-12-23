@@ -52,10 +52,11 @@ import { hasLanes } from "./ui/lanes.ts";
 import { modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
-import { BUILT_IN, chosenScene, isMine, pickScene, rooted, sceneArriving, SCENES } from "./scenes/index.ts";
+import { BUILT_IN, chosenScene, isMine, nowScene, pickScene, rooted, sceneArriving, SCENES } from "./scenes/index.ts";
 import { saveSceneSounds, sceneSounds, scenesWith } from "./scenes/sounds.ts";
-import { deleteMine, mineScenes, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
-import { madeCount, unmade, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
+import { copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
+import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
+import { madeCount, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { addPart, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
 import { deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
 import { isBehaviour, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
@@ -169,7 +170,8 @@ const opened = ((): { name: string; scene: SceneDefinition; world: ReturnType<ty
     return { ...open("circle"), refused: { name, why: error instanceof Error ? error.message : String(error) } };
   }
 })();
-const sceneName = opened.name;
+/** The scene running: a built-in one edited is one of the person's own from then on (`ownCopy`). */
+let sceneName = opened.name;
 const SCENE = opened.scene;
 const world = opened.world;
 /** The scene with its repeats made: each entity's placement as written, for a reset, copies included. */
@@ -179,17 +181,11 @@ const PLACED = expandScene(SCENE, LIBRARY).entities;
 // back. An edit made by Undo or Redo is not a new one.
 /** The component being edited, when that is what the page is on (parts.ts). */
 const part = isPart(sceneName) ? sceneName : undefined;
-const mine = isMine(sceneName) || part !== undefined;
+let mine = isMine(sceneName) || part !== undefined;
 const saved = (scene: SceneDefinition): string | undefined => (part === undefined ? saveMine(sceneName, scene) : savePart(part, scene, LIBRARY));
-/** The scene as written, as it is now: each entity's definition without what its arrangements made. */
-function sceneNow(): string {
-  const entities = Object.fromEntries(Object.entries(SCENE.entities).filter(([name]) => world.entities[name] !== undefined).map(([name, placement]) => {
-    const live = world.entities[name]!;
-    return [name, { ...placement, definition: unmade(live.definition), racks: [...live.racks], position: live.position }];
-  }));
-  return JSON.stringify({ ...SCENE, entities });
-}
-const history = { states: mine ? [sceneNow()] : [], at: 0, last: 0, replaying: false, pending: false };
+/** The scene as written, as it is now. */
+const sceneNow = (): string => JSON.stringify(sceneWritten(SCENE, PLACED, world));
+const history = { states: [sceneNow()], at: 0, last: 0, replaying: false, pending: false };
 const docUndo = document.querySelector<HTMLButtonElement>("#docUndo")!;
 const docRedo = document.querySelector<HTMLButtonElement>("#docRedo")!;
 document.querySelector<HTMLElement>("#docTools")!.hidden = !mine;
@@ -199,7 +195,7 @@ function showHistory(): void {
 }
 /** An edit was made: kept, and one more step back (or the last one, if it came just after). */
 function edited(): void {
-  if (!mine || history.replaying || history.pending) return;
+  if (history.replaying || history.pending) return;
   history.pending = true;
   // Once the edit (and any made with it) is done.
   setTimeout(() => {
@@ -214,10 +210,35 @@ function edited(): void {
       history.at++;
     }
     history.last = performance.now();
-    const refused = saved(JSON.parse(now));
+    const refused = mine ? saved(JSON.parse(now)) : ownCopy(JSON.parse(now));
     if (refused !== undefined) say(refused);
     showHistory();
   });
+}
+/**
+ * A built-in scene was edited: from here on it is a copy of the person's own,
+ * kept, with its history, and running on as it was. The built-in one stays as
+ * made. A message if the copy could not be kept.
+ */
+function ownCopy(scene: SceneDefinition): string | undefined {
+  try {
+    const { name, entry } = copyBuiltIn(sceneName, SCENES[sceneName]!.label, scene, sceneSounds(sceneName));
+    SCENES[name] = { label: entry.label, about: "your own scene, kept on this device", scene, mine: true };
+    sceneName = name;
+  } catch (error) {
+    return `not saved: ${error instanceof Error ? error.message : String(error)}`;
+  }
+  mine = true;
+  nowScene(sceneName);
+  void sounds?.kits.sceneChosen(sceneName);
+  document.querySelector<HTMLElement>("#docTools")!.hidden = false;
+  docDelete.hidden = false;
+  listScenes();
+  project.scenes(sceneName, scenesAll());
+  focusBar?.refresh();
+  // What was done, and its Undo, is said already; else, whose scene this is now.
+  if (toast.hidden) say(SCENES[sceneName]!.label);
+  return undefined;
 }
 /** Back or on to the scene as it was at `at` in the history. */
 function replay(at: number): void {
@@ -228,9 +249,10 @@ function replay(at: number): void {
   document.querySelector<HTMLElement>(".link-toast")?.setAttribute("hidden", "");
   try {
     for (const [name, placement] of Object.entries(scene.entities)) {
-      if (world.entities[name] === undefined) continue;
-      rebuild(name, { definition: placement.definition, racks: [...placement.racks] });
-      moveEntity(world, name, placement.position);
+      const at = standsFor(world, SCENE, name);
+      if (at === undefined) continue;
+      rebuild(at, { definition: placement.definition, racks: [...placement.racks] });
+      moveEntity(world, at, placedAt(SCENE, PLACED, name, at, placement.position));
     }
     history.at = at;
     history.last = 0;
@@ -519,9 +541,11 @@ const timeline = createTimeline(document.querySelector<HTMLCanvasElement>("#time
 /** The entity and lanes the Timeline was last set up with: a new entity starts it afresh, new lanes keep those that survive. */
 let lanesShown = { name: "", lanes: "" };
 // The top bar's scene menu, beside the transport, does what the Project panel's list does.
-{
-  const pick = document.querySelector<HTMLSelectElement>("#scenePick")!;
-  // The built-in scenes, the person's own, then New scene, and for one's own, Rename and Delete.
+const scenePick = document.querySelector<HTMLSelectElement>("#scenePick")!;
+const sceneKind = part === undefined ? "scene" : "component";
+/** The built-in scenes, the person's own, then New scene, and for one's own, Rename and Delete. */
+function listScenes(): void {
+  scenePick.replaceChildren();
   const group = (label: string, entries: [string, { label: string; about: string }][]) => {
     if (entries.length === 0) return;
     const options = document.createElement("optgroup");
@@ -530,7 +554,7 @@ let lanesShown = { name: "", lanes: "" };
       const option = new Option(entry.label, name, false, name === sceneName);
       options.append(option);
     }
-    pick.append(options);
+    scenePick.append(options);
   };
   group("Scenes", Object.entries(BUILT_IN));
   group("Yours", Object.entries(SCENES).filter(([name]) => isMine(name)));
@@ -538,35 +562,36 @@ let lanesShown = { name: "", lanes: "" };
   const actions = document.createElement("optgroup");
   actions.label = "Make";
   actions.append(new Option("+ New scene", "~new"), new Option("+ New component", "~part"));
-  const it = part === undefined ? "scene" : "component";
-  if (mine) actions.append(new Option(`Rename this ${it} …`, "~rename"), new Option(`Delete this ${it} …`, "~delete"));
-  pick.append(actions);
-  pick.value = sceneName;
+  if (mine) actions.append(new Option(`Rename this ${sceneKind} …`, "~rename"), new Option(`Delete this ${sceneKind} …`, "~delete"));
+  scenePick.append(actions);
+  scenePick.value = sceneName;
   document.querySelector<HTMLElement>("#sceneLabel")!.textContent = SCENES[sceneName]!.label;
-  pick.addEventListener("change", () => {
-    const asked = pick.value;
-    pick.value = sceneName;
-    if (asked === "~new") return void choose(newMine(), true);
-    if (asked === "~part") {
-      const made = addPart("Component");
-      return "refused" in made ? say(made.refused) : openPart(made.key, true);
-    }
-    if (asked === "~rename") {
-      const label = prompt(`Call this ${it}`, SCENES[sceneName]!.label)?.trim();
-      if (label) {
-        const refused = part === undefined ? void renameMine(sceneName, label) : renamePart(part, label);
-        if (typeof refused === "string") return say(refused);
-        document.querySelector<HTMLElement>("#sceneLabel")!.textContent = label;
-        // The focus bar's first crumb is the scene's name.
-        focusBar?.refresh();
-        for (const option of pick.querySelectorAll("option")) if (option.value === sceneName) option.textContent = label;
-      }
-      return;
-    }
-    if (asked === "~delete") return deleteScene();
-    void choose(asked);
-  });
 }
+listScenes();
+scenePick.addEventListener("change", () => {
+  const asked = scenePick.value;
+  scenePick.value = sceneName;
+  if (asked === "~new") return void choose(newMine(), true);
+  if (asked === "~part") {
+    const made = addPart("Component");
+    return "refused" in made ? say(made.refused) : openPart(made.key, true);
+  }
+  if (asked === "~rename") {
+    const label = prompt(`Call this ${sceneKind}`, SCENES[sceneName]!.label)?.trim();
+    if (label) {
+      const refused = part === undefined ? void renameMine(sceneName, label) : renamePart(part, label);
+      if (typeof refused === "string") return say(refused);
+      SCENES[sceneName] = { ...SCENES[sceneName]!, label };
+      listScenes();
+      project.scenes(sceneName, scenesAll());
+      // The focus bar's first crumb is the scene's name.
+      focusBar?.refresh();
+    }
+    return;
+  }
+  if (asked === "~delete") return deleteScene();
+  void choose(asked);
+});
 /** Delete a scene of the person's own, the one in view unless another is named, and open the circle, where Undo brings it back. */
 function deleteScene(name = sceneName): void {
   if (isPart(name)) {
@@ -618,9 +643,12 @@ async function choose(name: string, fresh = false): Promise<void> {
   // The mode now carries over; a new scene opens in Edit with the library, to add to it.
   pickScene(name, fresh ? { mode: "edit", add: true } : { mode: shell.mode });
 }
+function scenesAll(): { name: string; label: string; about: string }[] {
+  return Object.entries(SCENES).map(([name, { label, about }]) => ({ name, label, about }));
+}
 const project = attachProject(document.querySelector<HTMLElement>("#project")!, LIBRARY, (name) => select(name), {
   current: sceneName,
-  all: Object.entries(SCENES).map(([name, entry]) => ({ name, label: entry.label, about: entry.about })),
+  all: scenesAll(),
   pick: (name) => void choose(name),
 });
 const console_ = createConsole(
@@ -1212,7 +1240,7 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
   period: () => metronome.settings.period!.value,
   kits: {
     scenes: Object.entries(SCENES).map(([name, entry]) => ({ name, label: entry.label })),
-    scene: sceneName,
+    get scene() { return sceneName; },
     ...(part === undefined ? { own: { read: () => sceneSounds(sceneName), keep: (pad) => saveSceneSounds(sceneName, pad) } } : {}),
     hasOwn: (name) => sceneSounds(name) !== undefined,
     shapes: () => shapeThings().map((thing) => thing.name),

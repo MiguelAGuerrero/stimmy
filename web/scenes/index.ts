@@ -47,7 +47,7 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
 };
 
 /** Every scene the page can run: the built-in ones, then the person's own (scenes/mine.ts), as kept when the page loaded. */
-export const SCENES: Readonly<Record<string, SceneEntry>> = {
+export const SCENES: Record<string, SceneEntry> = {
   ...BUILT_IN,
   ...Object.fromEntries(Object.entries(mineScenes()).map(([name, entry]) => [name, { label: entry.label, about: "your own scene, kept on this device", scene: entry.scene, mine: true }])),
   // Each component, by itself, to edit (parts.ts).
@@ -86,6 +86,14 @@ export function sceneArriving(): SceneArriving | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** The scene running is now called `name`: opened again, it is that one. */
+export function nowScene(name: string): void {
+  try { localStorage.setItem(KEPT, name); } catch { /* storage refused: the address carries it */ }
+  const url = new URL(location.href);
+  url.searchParams.set("scene", name);
+  window.history.replaceState(window.history.state, "", url);
 }
 
 export function pickScene(name: string, arriving?: SceneArriving): void {

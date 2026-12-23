@@ -18,6 +18,8 @@ export interface MineEntry {
   readonly changed: number;
   /** Kept since the list has been the order things are drawn in (listed.ts). */
   readonly listed?: true;
+  /** The built-in scene it is a copy of, made when that was edited (`copyBuiltIn`). */
+  readonly of?: string;
   /** Its own sounds (sounds.ts). Missing in scenes kept before step 239: never given any. */
   readonly sounds?: readonly KitPad[];
 }
@@ -84,7 +86,7 @@ export function mineScenes(): Record<string, MineEntry> {
     const kept = JSON.parse(localStorage.getItem(KEY) ?? "{}") as unknown;
     if (kept === null || typeof kept !== "object" || Array.isArray(kept)) return {};
     const registry = withParts();
-    return Object.fromEntries(Object.entries(kept as Record<string, MineEntry>).filter(([name, entry]) => isMine(name) && typeof entry?.label === "string" && typeof entry.scene === "object").map(([name, entry]) => [name, { ...entry, listed: true, scene: ((scene) => (entry.listed === true ? scene : sceneAsDrawn(scene, registry)))(rooted(plainly(broughtForward(entry.scene)))) }]));
+    return Object.fromEntries(Object.entries(kept as Record<string, MineEntry>).filter(([name, entry]) => isMine(name) && typeof entry?.label === "string" && typeof entry.scene === "object").map(([name, entry]) => [name, { ...entry, listed: true, scene: ((scene) => (entry.listed === true ? scene : sceneAsDrawn(scene, registry)))(rooted(entry.of === undefined ? plainly(broughtForward(entry.scene)) : broughtForward(entry.scene))) }]));
   } catch {
     return {};
   }
@@ -128,16 +130,40 @@ export function blankScene(): SceneDefinition {
   return rooted({ inputs: DEFAULT_INPUTS, entities: { canvas: { definition: CANVAS, racks: [], position: { x: 0, y: 0 } } } });
 }
 
+/** A name no scene has yet. */
+function freeName(all: Readonly<Record<string, MineEntry>>): string {
+  let n = 1;
+  while (Object.hasOwn(all, `mine-${n}`)) n++;
+  return `mine-${n}`;
+}
+
+/**
+ * The built-in scene `of`, called `label`, as it has been edited: kept as one
+ * of the person's own, "Circle 2", with the sounds it was given, and the
+ * built-in one left as it is. Its energy and heat are its own definition's,
+ * not what scenes were once made with, so they are read as written. Throws
+ * where storage is full or refused.
+ */
+export function copyBuiltIn(of: string, label: string, scene: SceneDefinition, sounds?: readonly KitPad[]): { readonly name: string; readonly entry: MineEntry } {
+  const all = mineScenes();
+  const labels = new Set(Object.values(all).map((entry) => entry.label));
+  let k = 2;
+  while (labels.has(`${label} ${k}`)) k++;
+  const name = freeName(all);
+  const entry: MineEntry = { label: `${label} ${k}`, of, scene, changed: Date.now(), listed: true, ...(sounds === undefined ? {} : { sounds }) };
+  keep({ ...all, [name]: entry });
+  return { name, entry };
+}
+
 /** A new blank scene, kept, and its name; "Scene 1", "Scene 2" … for its label. */
 export function newMine(): string {
   const all = mineScenes();
-  let n = 1;
-  while (Object.hasOwn(all, `mine-${n}`)) n++;
+  const name = freeName(all);
   const labels = new Set(Object.values(all).map((entry) => entry.label));
   let k = 1;
   while (labels.has(`Scene ${k}`)) k++;
-  keep({ ...all, [`mine-${n}`]: { label: `Scene ${k}`, scene: blankScene(), changed: Date.now(), sounds: [], listed: true } });
-  return `mine-${n}`;
+  keep({ ...all, [name]: { label: `Scene ${k}`, scene: blankScene(), changed: Date.now(), sounds: [], listed: true } });
+  return name;
 }
 
 /** Keep the scene `name` as it is now. A message if it could not be kept (storage full or refused). */

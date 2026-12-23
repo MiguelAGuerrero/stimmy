@@ -21,6 +21,8 @@ import { el } from "./dom.ts";
 export interface Project {
   /** Show the scene as it runs now, with `selected` marked. Cheap when nothing changed: call while it shows. */
   update(world: Scene, selected: string): void;
+  /** The scenes there are now, and the one running: a built-in one edited is a copy of the person's own. */
+  scenes(current: string, all: SceneChoice["all"]): void;
 }
 
 /** What an entity's racks line says: those assigned, then those offered and not. */
@@ -49,14 +51,16 @@ export function attachProject(container: HTMLElement, registry: Registry, select
     section(`${kind[0]!.toUpperCase()}${kind.slice(1)}s`, ...Object.entries(registry.presets).filter(([, entry]) => entry.kind === kind).map(([name, entry]) => item(name, kind, entry.settings.join(", ")))));
   const phases = section("Phases", ...Object.entries(registry.phases).map(([name, entry]) => item(name, "phase", entry.settings.join(", "))));
   // The scenes: picking one runs it, afresh.
-  const sceneList = el("section", "scenes", el("h4", "", "Scenes"), el("ul", "items", ...(scenes?.all ?? []).map((scene) => {
+  const sceneList = el("section", "scenes");
+  const listScenes = (current: string, all: SceneChoice["all"]) => sceneList.replaceChildren(el("h4", "", "Scenes"), el("ul", "items", ...all.map((scene) => {
     const pick = el("button", "", scene.label);
     pick.type = "button";
     pick.dataset.scene = scene.name;
-    if (scene.name === scenes!.current) pick.setAttribute("aria-current", "true");
+    if (scene.name === current) pick.setAttribute("aria-current", "true");
     else pick.addEventListener("click", () => scenes!.pick(scene.name));
-    return el("li", scene.name === scenes!.current ? "current" : "", pick);
+    return el("li", scene.name === current ? "current" : "", pick);
   })));
+  if (scenes !== undefined) listScenes(scenes.current, scenes.all);
   const entities = el("section", "", el("h4", "", "Entities"));
   const templates = el("section", "", el("h4", "", "Templates"));
   container.replaceChildren(
@@ -65,6 +69,7 @@ export function attachProject(container: HTMLElement, registry: Registry, select
 
   let shown = "";
   return {
+    scenes: listScenes,
     update(world, selected) {
       const lines = Object.entries(world.entities).map(([name, live]) => ({
         name,
