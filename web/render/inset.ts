@@ -1,0 +1,69 @@
+// The whole scene in small, while the view is fitted to a part (web/ui/alone.ts): the
+// canvas as Play shows it, live, so what is done to the part is seen where it
+// goes and how large it is there.
+//
+// Drawn off screen with a drawing of its own, then laid on the stage as one
+// picture: what is past the canvas's edge is cut there, as on the canvas.
+
+import * as THREE from "three/webgpu";
+import { drawScene, type Lit } from "./draw.ts";
+import { softness } from "./shapes.ts";
+import type { Scene } from "../../src/scene/index.ts";
+
+/** A rectangle: its top left, y down, and its size. */
+export interface Frame {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface Inset {
+  /**
+   * Draw what `canvas` holds of the scene into `at`, both in the scene's
+   * units; `pixels`, how many the picture is across. `lit` is widened to it.
+   */
+  show(renderer: THREE.WebGPURenderer, scene: Scene, shown: (entity: string) => boolean, canvas: Frame, at: Frame, pixels: number, lit: Lit): void;
+  hide(): void;
+}
+
+export function createInset(stage: THREE.Scene): Inset {
+  const own = new THREE.Scene();
+  const drawing = drawScene(own);
+  const camera = new THREE.OrthographicCamera();
+  camera.position.z = 1;
+  const target = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+  const material = new THREE.MeshBasicNodeMaterial({ map: target.texture, depthTest: false, depthWrite: false, transparent: true, blending: THREE.NoBlending });
+  const card = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
+  card.frustumCulled = false;
+  // Over every shape.
+  card.renderOrder = 1;
+  card.visible = false;
+  stage.add(card);
+  return {
+    show(renderer, scene, shown, canvas, at, pixels, lit) {
+      drawing.sync(scene, shown);
+      [camera.left, camera.right, camera.top, camera.bottom] = [canvas.left, canvas.left + canvas.width, -canvas.top, -canvas.top - canvas.height];
+      camera.updateProjectionMatrix();
+      const [width, height] = [Math.max(1, Math.round(pixels)), Math.max(1, Math.round((pixels * canvas.height) / canvas.width))];
+      if (target.width !== width || target.height !== height) target.setSize(width, height);
+      // Edges as soft as elsewhere, in the picture's own pixels.
+      const was = softness.value;
+      softness.value = canvas.width / width;
+      renderer.setRenderTarget(target);
+      renderer.render(own, camera);
+      renderer.setRenderTarget(null);
+      softness.value = was;
+      card.position.set(at.left + at.width / 2, -at.top - at.height / 2, 0);
+      card.scale.set(at.width, at.height, 1);
+      card.visible = true;
+      lit.left = Math.min(lit.left, at.left);
+      lit.right = Math.max(lit.right, at.left + at.width);
+      lit.top = Math.max(lit.top, -at.top);
+      lit.bottom = Math.min(lit.bottom, -at.top - at.height);
+    },
+    hide() {
+      card.visible = false;
+    },
+  };
+}
