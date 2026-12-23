@@ -3926,6 +3926,10 @@ Checked: type check, tests (14 new), build, bench. On an emulated iPhone 13 and 
 
 Not yet: the bends as links in Motions; behaviours of one's own kept in the library; a step for each of a group's copies; blocks' lanes edited on a voice as in the sequence editor.
 
+### Step 313: a bin on a row that is an entity (the owner: "A delete is missing")
+
+A row that is an entity (the circle's small circle, a planet of Orbitals) had an eye and no bin: only shapes and groups did. It has one now. A scene's entities stay while it runs (step 289), so it is taken away by removing all it holds, and all that those under it hold, each as its own bin would (`rowsOf` in `web/ui/focus.ts`); one that holds nothing is not listed. Undo on the toast brings back the last thing removed from it. Checked at phone size in a headless browser: the small circle removed, kept over a reload, and undone; the sun removed from Orbitals. An entity's row still has no grip to reorder it.
+
 ## Not built yet, or open
 
 | Item | Status |

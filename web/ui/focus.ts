@@ -2006,6 +2006,23 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         return [{ ...plain, shows: { entity: card.entity }, id: `entity ${card.entity}`, detail: laidOnAs(BLENDS[it.blend ?? ""]?.label, it.properties.opacity?.rest), hidden, holds: true, eye: () => {
           hooks.scene.setHidden(key, !hidden);
           draw();
+        }, remove: () => {
+          // A scene's entities stay while it runs: one is taken away by emptying it and all it holds, and one that holds nothing is not listed (step 289). Undo brings each back.
+          const here = hooks.scene.chosen();
+          const all = (name: string): string[] => [name, ...hooks.scene.under(name).flatMap((under) => all(under.name))];
+          let refused: string | undefined;
+          for (const name of all(card.entity!).reverse()) {
+            hooks.chooseEntity(name);
+            // Each thing it holds, as its own bin takes it: with what is nested in it and the links on it.
+            for (let n = 0; n < 200 && refused === undefined; n++) {
+              const now = hooks.definition();
+              const next = Object.keys(now.arrangements ?? {})[0] ?? Object.entries(now.components ?? {}).find(([component, use]) => component !== "" && use.made === undefined && use.parent === undefined)?.[0] ?? Object.keys(now.components ?? {}).find((component) => component !== "");
+              if (next === undefined) break;
+              refused = hooks.remove(next);
+            }
+          }
+          visit({ entity: here });
+          status.textContent = refused ?? "";
         } }];
       }
       if (to.at === "effect") {
