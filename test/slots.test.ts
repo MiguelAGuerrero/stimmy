@@ -385,3 +385,18 @@ test("a layout hands a colour, a stroke and a shadow down to all it holds, howev
   assert.deepEqual(made.map((p) => p["fill.h"]!.rest), [40, 40, 40, 300]);
   assert.ok(made.every((p) => p["fill.l"]!.rest === 0.8 && p.strokeWidth!.rest === 3 && p.shadowAmount!.rest === 0.6));
 });
+
+test("a size step: a share of its room each, or one size for all, and only on the copies it is told", () => {
+  const sizes = (step?: object) => {
+    const root = { count: 2, steps: [{ use: "row", knobs: { width: 300, height: 100, gap: 0 } }, ...(step === undefined ? [] : [step])], each: { a: { use: "circle", where: "i == 0", fit: "fit", grow: 2 }, b: { use: "circle", where: "i == 1", fit: "fit" } } } as unknown as ArrangementRoot;
+    return seen(entity({ g: root }), LIBRARY).map((one) => Math.round(one.w));
+  };
+  const [wide, narrow] = sizes() as [number, number];
+  assert.equal(wide, narrow);
+  const whole = sizes({ use: "size", knobs: { share: 1 } });
+  assert.deepEqual(sizes({ use: "size", knobs: { share: 0.5 } }), whole.map((r) => Math.round(r / 2)));
+  const [same, too] = sizes({ use: "same size", knobs: { size: 40 } }) as [number, number];
+  assert.equal(same, too);
+  assert.ok(same < wide);
+  assert.deepEqual(sizes({ use: "same size", knobs: { size: 40 }, where: "i == 0" }), [same, narrow]);
+});

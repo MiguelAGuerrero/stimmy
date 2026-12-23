@@ -818,6 +818,30 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     setLevel(group, inner, { ...level, each: { ...level.each, [key]: next } } as ArrangementRoot, `copy ${i + 1} ${members.includes(i) ? "into" : "out of"} ${chosen.name}`);
   };
 
+  /**
+   * A copy touched while a step is open (the owner, step 282: several slots changed together): it goes into or out of
+   * those the step acts on, kept as the step's `where` ("i == 0 or i == 2"). The first touch starts with that copy
+   * alone; the last one out, and the step acts on all again.
+   */
+  const stepTouched = (component: string, group: string, inner: readonly string[], index: number): boolean => {
+    const definition = hooks.definition();
+    if (definition.components?.[component]?.made !== group) return false;
+    const root = rootOf(group);
+    const level = root === undefined ? undefined : levelOf(root, inner);
+    const found = root === undefined ? undefined : located(root, group, component);
+    const step = level !== undefined && isArrangement(level) ? level.steps?.[index] : undefined;
+    // The copy of this level it is, or is in.
+    const copy = found === undefined || [...found.inner, ...(found.key === undefined ? [] : [found.key])].slice(0, inner.length).join("/") !== inner.join("/") ? undefined : found.chain[inner.length];
+    if (level === undefined || !isArrangement(level) || step === undefined || copy === undefined) return false;
+    const i = copy - 1;
+    const was = typeof step.where === "string" && /^i == \d+( or i == \d+)*$/.test(step.where) ? step.where.split(" or ").map((one) => Number(one.slice(5))) : [];
+    const members = was.includes(i) ? was.filter((m) => m !== i) : [...was, i].sort((a, b) => a - b);
+    const { where: _all, ...plain } = step;
+    const next = members.length === 0 ? plain : { ...plain, where: members.map((m) => `i == ${m}`).join(" or ") };
+    setLevel(group, inner, { ...level, steps: level.steps!.map((one, k) => (k === index ? next : one)) } as ArrangementRoot, members.length === 0 ? "on all" : `on ${members.map((m) => m + 1).join(", ")}`);
+    return true;
+  };
+
   const picking = {
     get property() {
       return picked;
@@ -2418,6 +2442,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     },
     touched(component) {
       lastCopy = component;
+      if (focus.at === "step" && typeof focus.step === "number") return stepTouched(component, focus.group, focus.inner ?? [], focus.step);
       if (focus.at !== "held" || focus.over === undefined) return false;
       const definition = hooks.definition();
       if (definition.components?.[component]?.made !== focus.group) return false;
