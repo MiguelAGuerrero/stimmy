@@ -36,6 +36,13 @@
   .views button[aria-pressed="true"]::after { content: ""; position: absolute; left: 22%; right: 22%; bottom: 0; height: 2px; border-radius: 2px; background: var(--accent); }
   .views small { font-size: 10px; line-height: 1; }
   .views svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .drawer.above .views { order: -1; border-bottom: 0; }
+  .drawer.above .grab { order: -2; }
+  .drawer.above .trail { border-bottom: 1px solid var(--line); height: 40px; }
+  .drawer.above .views { height: 44px; }
+  .where { margin-left: auto; display: flex; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; }
+  .where button { border: 0; background: none; color: var(--dim); font: inherit; font-size: 12px; height: 30px; padding: 0 10px; }
+  .where button[aria-pressed="true"] { background: var(--line2); color: #fff; }
   .body { flex: 1; min-height: 0; padding: 10px 12px; }
   .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
   .tile { border: 1px solid var(--line2); border-radius: 10px; padding: 6px 8px; border-bottom: 2px solid var(--accent); min-width: 0; }
@@ -59,7 +66,7 @@
 </head>
 <body>
 <div class="phone">
-  <div class="top"><b>Play</b><span>Scene 1</span></div>
+  <div class="top"><b>Play</b><span>Scene 1</span><div class="where" id="where" role="group" aria-label="Tabs"><button data-at="above">Tabs above</button><button data-at="below">Tabs below</button></div></div>
   <div class="scene" id="scene"><svg class="stage" id="stage"></svg><div class="bubble" id="bubble" hidden></div><div class="tray" id="tray" role="toolbar" aria-label="Drivers" hidden></div></div>
   <div class="drawer" id="drawer">
     <div class="grab" id="grab"><i></i></div>
@@ -307,6 +314,10 @@ window.addEventListener("pointerup", (e) => {
   else if (e.target.closest?.("#grab")) drawer.classList.toggle("open");
   from = undefined;
 });
+// The mockup's own switch: the tabs over the trail, by the canvas, or under it, by the values.
+function where(at) { drawer.classList.toggle("above", at === "above"); for (const b of document.querySelectorAll("#where button")) b.setAttribute("aria-pressed", String(b.dataset.at === at)); }
+for (const b of document.querySelectorAll("#where button")) b.addEventListener("click", () => where(b.dataset.at));
+where("above");
 window.addEventListener("resize", draw);
 // A touch on the scene itself is a tap: what is linked to tap answers it.
 stage.addEventListener("pointerdown", () => { tapped = performance.now() / 1000; if (picked !== undefined) { picked = undefined; choosing = false; bubble(); } });
