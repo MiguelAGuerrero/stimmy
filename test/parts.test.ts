@@ -138,3 +138,20 @@ test("a path is played before it is filled; kept as a template, a use may do oth
   assert.ok(Object.hasOwn(definitionOf(ownParts()[added.key]!, blank).definition.racks!, rack!));
   assert.equal(deletePart(added.key, []), undefined);
 });
+
+test("a component with a motion, the only thing there, is removed whole", async () => {
+  const { withArrangement, withoutComponent } = await import("../web/ui/compose.ts");
+  const blank = { nodes: {}, links: [], properties: {}, exposes: { properties: [], events: {}, parameters: {} }, components: {} } as unknown as EntityDefinition;
+  const ring = { count: 4, steps: [{ use: "ring" }], each: { star: { use: "star" } } };
+  const breathes = { behaviour: "breathes", on: "ring (path)", moves: [{ to: "ring (path).scale", scale: 0.2 }] };
+  const wrapped = wrappedIn({ ...blank, arrangements: { ring }, racks: { breathes } } as unknown as EntityDefinition, "ring", [], "row", LIBRARY);
+  const made = partFrom(wrapped.definition, ["breathes"], ["row"], LIBRARY);
+  const added = addPart("Rings", made.makes, made.racks);
+  assert.ok("key" in added);
+  const used = expandRepeats({ ...blank, arrangements: { row: { use: added.key } } } as unknown as EntityDefinition, LIBRARY);
+  assert.deepEqual(Object.keys(used.within ?? {}), ["row › breathes"]);
+  const gone = withoutComponent(used, [], "row", LIBRARY);
+  assert.doesNotThrow(() => createScene({ entities: { e: { definition: gone.definition, racks: [...gone.racks], position: { x: 0, y: 0 } } } } as never, LIBRARY));
+  assert.equal(withArrangement(used, "row", undefined).within, undefined);
+  assert.equal(deletePart(added.key, []), undefined);
+});

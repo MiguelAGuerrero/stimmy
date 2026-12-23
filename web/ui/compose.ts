@@ -33,7 +33,8 @@ export function withArrangement(definition: EntityDefinition, name: string, root
   // What moves made goes too: expanding makes it afresh for the arrangements left.
   const nodes = Object.fromEntries(Object.entries(definition.nodes).filter(([id]) => !isMadeNode(id)));
   const links = definition.links.filter((link) => !isMadeLink(link, definition));
-  const { arrangements: _old, ...rest } = root === undefined ? unlisted(definition, new Set([name])) : definition;
+  // And what its components brought, or it would outlive the last of them.
+  const { arrangements: _old, reached: _reached, within: _within, holding: _holding, ...rest } = root === undefined ? unlisted(definition, new Set([name])) : definition;
   return { ...rest, components, nodes, links, ...(Object.keys(arrangements).length === 0 ? {} : { arrangements }) };
 }
 

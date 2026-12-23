@@ -17,7 +17,7 @@ import type { Shape } from "../vocabulary.ts";
 export const WHO = ["touched", "near", "every other", "next", "random"] as const;
 export const ORDER = ["touch wave", "from middle", "inward", "around", "in turn", "scattered"] as const;
 /** What the copies can do, made in a touch. */
-export const DOES = ["swell", "flash", "colour", "jump", "leave"] as const;
+export const DOES = ["swell", "flash", "colour", "jump", "push", "leave"] as const;
 export type Does = (typeof DOES)[number];
 /** Those that pick one copy: in what order says nothing of one. */
 const LONE = new Set(["touched", "next"]);
@@ -88,7 +88,12 @@ function apart(definition: EntityDefinition, group: string, registry: Registry):
 }
 
 /** The properties a tile moves of whatever is held, and their rests. */
-const HELD_RESTS: Readonly<Record<string, number>> = { scale: 1, y: 0, "fill.l": 0, "fill.c": 0, "fill.h": 0, alpha: 1 };
+const HELD_RESTS: Readonly<Record<string, number>> = { scale: 1, y: 0, "fill.l": 0, "fill.c": 0, "fill.h": 0, alpha: 1, grow: 1 };
+/** Whether the group is a row or a column: its copies share its length, so one may take more of it. */
+function sharesLength(definition: EntityDefinition, group: string, registry: Registry): boolean {
+  const root = definition.arrangements?.[group];
+  return root !== undefined && isArrangement(root) && (root.steps ?? []).some((step) => isEntryUse(step) && step.off !== true && ["row", "column"].includes(entryOf(step.use, registry).container ?? ""));
+}
 
 /** What `does` moves of what the group's copies hold; none if there is nothing there it could move. With `any`, of whatever they hold, now or later. */
 export function movesOf(definition: EntityDefinition, group: string, does: Does, registry: Registry, any = hasSlots(definition, group)): BehaviourMove[] {
@@ -108,6 +113,9 @@ export function movesOf(definition: EntityDefinition, group: string, does: Does,
       return each("fill.h", () => ({ scale: 140 }));
     case "jump":
       return each("y", () => ({ scale: -24 }));
+    case "push":
+      // It takes room from its neighbours, as much again as it has.
+      return sharesLength(definition, group, registry) ? each("grow", () => ({ scale: 1 })) : [];
     case "leave": {
       const knob = apart(definition, group, registry);
       return knob === undefined ? [] : [{ to: knob.property, scale: +(knob.value || 40).toFixed(2) }, ...each("alpha", (rest) => ({ scale: +(-0.8 * rest).toFixed(2) }))];
@@ -304,17 +312,23 @@ function createTiles(own: readonly Scope[], registry: Registry) {
     g.clearRect(0, 0, WIDTH, HEIGHT);
     const since = still ? 0 : now - turn * EVERY - 0.1;
     const { does } = tile.shows;
-    copies.forEach((copy, i) => {
-      const wait = tile.waits[i]!;
+    // One that pushes is seen only where one answers and the rest do not: the one near the touch.
+    const lone = (turn * 5 + 1) % copies.length;
+    const levels = copies.map((_, i) => {
+      const wait = does === "push" ? (i === lone ? 0 : -1) : tile.waits[i]!;
       const on = since - wait;
       // Still, a tile shows who answers, and in what order by how bright.
-      const v = wait < 0 ? 0 : still ? 1 - (0.85 * wait) / ACROSS : on < 0 ? 0 : on < 0.08 ? on / 0.08 : Math.max(0, 1 - (on - 0.08) / 0.55) ** 2;
+      return wait < 0 ? 0 : still ? 1 - (0.85 * wait) / ACROSS : on < 0 ? 0 : on < 0.08 ? on / 0.08 : Math.max(0, 1 - (on - 0.08) / 0.55) ** 2;
+    });
+    copies.forEach((copy, i) => {
+      const v = levels[i]!;
       let [x, y, r, light, hue, alpha] = [WIDTH / 2 + (copy.x! - (left + right) / 2) * scale, HEIGHT / 2 + (copy.y! - (top + bottom) / 2) * scale, size, 0.5 + 0.45 * v, 275, 1];
       if (does !== undefined) light = 0.72;
       if (does === "swell" || does === undefined) r *= 1 + 0.6 * v;
       if (does === "flash") light = 0.5 + 0.5 * v;
       if (does === "colour") hue += 140 * v;
       if (does === "jump") y -= 7 * v;
+      if (does === "push") [x, r] = [x + Math.sign(copy.x! - copies[lone]!.x!) * 5 * levels[lone]!, r * (1 + 0.8 * v)];
       if (does === "leave") [x, y, alpha] = [x + ((x - WIDTH / 2) * v) / 2, y + ((y - HEIGHT / 2) * v) / 2, 1 - 0.75 * v];
       g.globalAlpha = alpha;
       g.fillStyle = `oklch(${light} 0.13 ${hue})`;

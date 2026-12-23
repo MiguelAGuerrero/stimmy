@@ -290,3 +290,35 @@ test("templates in a template pass it on, and a group of the entity's own may be
   assert.deepEqual(at({ a: { use: "circle" }, b: { use: "eye" } }), ["g › a (each).scale", "g › b (path).scale"]);
   assert.equal(expandRepeats(own({}), played).racks!.swell, swell, "written as it was");
 });
+
+// ---- slots that answer each other: the one played takes room from its neighbours
+
+test("played, a room in a row grows and its neighbours give way; all played alike, none moves", () => {
+  const push = { behaviour: "pulse", on: "g (path)", in: { beat: "tap" }, moves: [{ to: "g (held).grow", scale: 1 }] };
+  const row = (reach: object | undefined, each: Record<string, Made> = { a: { use: "circle", fit: "fit" } }) =>
+    ({ ...entity({ g: { ...line(3, each, [{ use: "row", knobs: { width: 300, height: 100, gap: 0 } }]), ...(reach === undefined ? {} : { reach: { tap: reach } }) } as ArrangementRoot }), racks: { push } });
+  const shifts = (definition: EntityDefinition, by: Registry = played) => {
+    const world = createScene({ inputs: { tap: { label: "tap", shape: "moment" as const } }, entities: { e: { definition, racks: Object.keys(definition.racks ?? {}), position: { x: 0, y: 0 } } } }, by);
+    const names = Object.keys(world.entities.e!.state.values).filter((key) => /^g \d[^›]*\.x$/.test(key) && !key.includes("(")).sort();
+    const read = () => names.map((name) => world.entities.e!.state.values[name]!);
+    const was = read();
+    let far = was.map(() => 0);
+    for (let k = 0; k < 60; k++) {
+      stepScene(world, k === 0 ? [{ input: "tap", value: 1, to: ["e"], place: { x: -100, y: 0 } }] : [], 0.01);
+      far = read().map((x, i) => (Math.abs(x - was[i]!) > Math.abs(far[i]!) ? x - was[i]! : far[i]!));
+    }
+    return { was, far: far.map((x) => Math.round(x) || 0) };
+  };
+  // The first, touched, is half the row at its most, the others a quarter each: their middles 25, 37.5 and 12.5 on.
+  const one = shifts(row({ who: { use: "touched" } }));
+  assert.deepEqual(one.was, [-100, 0, 100]);
+  [25, 37.5, 12.5].forEach((by, i) => assert.ok(Math.abs(one.far[i]! - by) <= 1.5, one.far.join(" ")));
+  assert.deepEqual(shifts(row(undefined)).far, [0, 0, 0]);
+  // In a template's slots the same, whatever fills them.
+  const template: LibraryEntry = { group: "component", label: "Row", about: "", makes: { count: 1, each: { row: { ...line(3, { slot: { slot: "slot", fit: "fit" } }, [{ use: "row", knobs: { width: 300, height: 100, gap: 0 } }]), reach: { tap: { who: { use: "touched" } } } } as Made } }, racks: { push: { ...push, on: "@ › row (path)", moves: [{ to: "@ › row (held).grow", scale: 1 }] } } };
+  const by = { ...played, entries: { ...played.entries, rowed: template } };
+  const world = expandRepeats(entity({ g: { use: "rowed", fill: { slot: { use: "eye" } } } }), by);
+  assert.deepEqual((world.within!["g › push"] as unknown as { moves: { to: string }[] }).moves.map(({ to }) => to), ["g › [slot] (path).grow"]);
+  // Not in a ring: there is no length to share.
+  assert.deepEqual((expandRepeats({ ...entity({ g: line(3, { a: { use: "circle" } }) }), racks: { push } }, played).holding!.push as unknown as { moves: unknown[] }).moves, []);
+});
