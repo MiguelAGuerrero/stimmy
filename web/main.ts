@@ -31,7 +31,8 @@ import { createTimeline, type TimelineProperty } from "./ui/timeline.ts";
 import { effectKnobs, knobPages, type Knob } from "./ui/entity-graph.ts";
 import { createConsole } from "./ui/console.ts";
 import { attachProject } from "./ui/project.ts";
-import { behavioursOn } from "./ui/behaviours.ts";
+import { behaviourCard, behavioursOn } from "./ui/behaviours.ts";
+import { addMapping, learn, mappingCard, mappingsIn } from "./ui/mappings.ts";
 import { focusComponent, openBehaviour, renderInspector, type ArmTarget, type Inspector } from "./ui/inspector.ts";
 import { createHistory, MEMORY_COLOURS, remembers, type History, type Remembered } from "./ui/history.ts";
 import { createStates, STATE_COLOUR, withoutState, withState, type States } from "./ui/states.ts";
@@ -50,8 +51,8 @@ import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } fr
 import { aloneOf, framed, inCopy, joined, type Box } from "./ui/alone.ts";
 import { attachFocus, located, steppedInto, type EntityCard, type Focus, type FocusBar } from "./ui/focus.ts";
 import { allApart } from "./ui/layer-edits.ts";
-import { hasLanes } from "./ui/lanes.ts";
-import { modulations } from "./ui/patch-graph.ts";
+import { changed, hasLanes } from "./ui/lanes.ts";
+import { GROUP_COLOURS, modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
 import { BUILT_IN, chosenScene, isMine, nowScene, pickScene, rooted, sceneArriving, SCENES } from "./scenes/index.ts";
@@ -495,6 +496,10 @@ const handNow: Record<string, number> = {};
 let history_: History | undefined;
 /** The cards of its states; made with the focus bar too. */
 let states: States | undefined;
+/** The cards of the focus bar's Motions view, kept live each frame. */
+let motionCards: { element: HTMLElement; update: (live: LiveEntity) => void }[] = [];
+/** The mapping cards open there. */
+const mappingsOpen = new Set<string>();
 /** The entity the history's pad was pressed for. */
 let padOn = "";
 
@@ -581,8 +586,12 @@ function listScenes(): void {
   const actions = document.createElement("optgroup");
   actions.label = "Make";
   actions.append(new Option("+ New scene", "~new"), new Option("+ New component", "~part"));
+  // The Graph and the Timeline, which the Inspector's Debug section opened (step 304).
+  const debug = document.createElement("optgroup");
+  debug.label = "Debug";
+  debug.append(new Option("Graph", "~graph"), new Option("Timeline", "~timeline"));
   if (mine) actions.append(new Option(`Rename this ${sceneKind} …`, "~rename"), new Option(`Delete this ${sceneKind} …`, "~delete"));
-  scenePick.append(actions);
+  scenePick.append(actions, debug);
   scenePick.value = sceneName;
   document.querySelector<HTMLElement>("#sceneLabel")!.textContent = SCENES[sceneName]!.label;
 }
@@ -590,6 +599,7 @@ listScenes();
 scenePick.addEventListener("change", () => {
   const asked = scenePick.value;
   scenePick.value = sceneName;
+  if (asked === "~graph" || asked === "~timeline") return void document.querySelector<HTMLElement>(`[data-debug="${asked.slice(1)}"]`)?.click();
   if (asked === "~new") return void choose(newMine(), true);
   if (asked === "~part") {
     const made = addPart("Component");
@@ -1343,6 +1353,7 @@ const f = (n: number): string => (n < 0 ? "" : " ") + n.toFixed(3);
 
 function showData(dt: number): void {
   if (shell.showing("inspector")) inspector?.update(world.entities[selected]!);
+  for (const card of motionCards) if (card.element.isConnected) card.update(world.entities[selected]!);
   if (shell.showing("inspector")) hierarchy?.update(world);
   const between = timing.gaps.length ? timing.gaps.reduce((a, b) => a + b, 0) / timing.gaps.length : 0;
   transport.update(world.time, { between, step: timing.step }, transport.paused);
@@ -2997,6 +3008,67 @@ focusBar = attachFocus({
     requestAnimationFrame(() => states!.draw());
     return states!.render();
   },
+  changed: (key) => PLACED[selected] !== undefined && changed(world.entities[selected]!.definition, PLACED[selected]!.definition, [key]),
+  motions: (scope, open, pick) => {
+    const name = selected;
+    const live = world.entities[name]!;
+    const groups = modulations(name, live, LIBRARY).groups;
+    const all = Object.entries(live.definition.racks ?? {}).filter((it): it is [string, BehaviourUse] => isBehaviour(it[1]) && (scope === undefined || it[1].on === scope));
+    const cards = all.filter(([rack]) => open === undefined || rack === open).map(([rack, use]) => behaviourCard(rack, use, {
+      live,
+      registry: LIBRARY,
+      colour: (group) => (groups.includes(group) ? GROUP_COLOURS[groups.indexOf(group) % GROUP_COLOURS.length]! : "#8a8f98"),
+      change: (definition, racks) => {
+        try {
+          rebuildSized(name, { definition, racks: [...racks] });
+          return undefined;
+        } catch (error) {
+          return error instanceof Error ? error.message : String(error);
+        }
+      },
+      isOpen: (card) => card === open,
+      setOpen: (card, on) => {
+        if (on !== (card === open)) pick(on ? card : undefined);
+      },
+      // One changed for another has another name: its level follows it.
+      show: (card) => {
+        if (card !== open) queueMicrotask(() => pick(card));
+      },
+      keep: (rack, label) => {
+        const refused = keepExpression(world.entities[name]!.definition, rack, label, heardAs);
+        if (refused === undefined) say(`${label} saved`);
+        return refused;
+      },
+      takes: (expression) => ownExpressions()[expression]?.takes,
+      controls: controlsLinked,
+    }));
+    const list = document.createElement("div");
+    list.className = "motion-list";
+    list.append(...cards.map((card) => card.element));
+    // The whole entity's mappings too, an input straight to its properties: a kind of motion (docs/mappings-plan.md).
+    if (scope === undefined && open === undefined) {
+      // Learning outlines the Inspector's lanes, which are not here: targets are picked on the card.
+      learn(name, undefined);
+      const context = {
+        name, live, registry: LIBRARY,
+        change: (definition: EntityDefinition, racks: readonly string[]) => {
+          try {
+            rebuildSized(name, { definition, racks: [...racks] });
+            return undefined;
+          } catch (error) {
+            return error instanceof Error ? error.message : String(error);
+          }
+        },
+        isOpen: (card: string) => mappingsOpen.has(card),
+        setOpen: (card: string, on: boolean) => void (on ? mappingsOpen.add(card) : mappingsOpen.delete(card)),
+      };
+      const mapped = mappingsIn(live.definition).map(([mapping, use]) => mappingCard(mapping, use, context));
+      cards.push(...mapped);
+      list.append(...mapped.map((card) => card.element), addMapping(context));
+    }
+    motionCards = cards;
+    return list;
+  },
   // Made below, with the tray.
   get links() {
     return barLinks;
@@ -3663,7 +3735,8 @@ function openMotion(entity: string, rack: string): void {
   const scope = focusBar?.scope;
   if (scope !== undefined && !behavioursOn(world.entities[entity]!.definition, scope).some(([on]) => on === rack)) focusBar?.set({ at: "none" });
   openBehaviour(entity, rack);
-  if (phone.matches) shell.open("inspector");
+  // On a phone its settings are a level of the bar, under Motions (step 304).
+  if (phone.matches) return void focusBar?.showMotion(rack);
   showPanels();
 }
 /**

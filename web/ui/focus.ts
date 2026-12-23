@@ -114,6 +114,10 @@ export interface FocusHooks {
   readonly history: () => HTMLElement;
   /** Its states, as cards, and their names. */
   readonly states: () => HTMLElement;
+  /** What moves `scope` (a component; the whole entity without one), a card each; with `open`, that one alone, opened on its settings. `pick` is called as one is opened or closed. */
+  readonly motions: (scope: string | undefined, open: string | undefined, pick: (rack: string | undefined) => void) => HTMLElement;
+  /** Whether the value at `key` is written otherwise than the entity started with. */
+  readonly changed: (key: string) => boolean;
   /** Links on the chosen entity's properties. */
   readonly links: RowLinks;
   /** Open the Scene drawer, every property, on this component (or the entity). */
@@ -194,6 +198,8 @@ export interface FocusBar {
   readonly picking: string | undefined;
   /** Something was linked: what was waiting for it waits no more, and what it moves is brought into view. */
   linked(property: string): void;
+  /** Open the settings of the motion `rack`, a level under Motions, where the bar is. */
+  showMotion(rack: string): void;
   /** The component All properties is on: what is chosen; undefined for a whole entity. */
   readonly scope: string | undefined;
   /** Whether a view of what is chosen is open: its values worked on, rather than the list gone through. */
@@ -413,7 +419,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   // Under the trail, over the values they switch (the owner, step 281: "that shows that you're modifying your place in the hierarchy").
   head.after(views);
   /** Each view's icon, by its name: one with none is its name alone. */
-  const VIEW_ICONS: Readonly<Record<string, IconName>> = { Transform: "move", Shape: "polygon", Appearance: "colour", Layer: "layers", Layout: "arrange", Played: "play", History: "ago", States: "state", Sound: "sound", Effect: "adjust", Slot: "inside", [ALL]: "faders", Inspector: "inspect" };
+  const VIEW_ICONS: Readonly<Record<string, IconName>> = { Transform: "move", Shape: "polygon", Appearance: "colour", Layer: "layers", Layout: "arrange", Played: "play", History: "ago", Motions: "pulse", States: "state", Sound: "sound", Effect: "adjust", Slot: "inside", [ALL]: "faders", Inspector: "inspect" };
   /** The views of the level, on the canvas, the one gone into pressed; what is added from is not a view of anything, and stays a row in the drawer. */
   const onCanvas = () => focus.at !== "adding";
   const showViews = (all: HTMLElement | null | undefined) => {
@@ -452,7 +458,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const found = viewsFound.get(key);
     if (found !== undefined) return found;
     let names: readonly string[];
-    if (entity !== hooks.scene.chosen()) names = viewsSeen.get(key) ?? (card.to.at === "none" ? ["Transform", "Appearance", "States", ALL, "Inspector"] : card.to.at === "effect" ? ["Effect"] : []);
+    if (entity !== hooks.scene.chosen()) names = viewsSeen.get(key) ?? (card.to.at === "none" ? ["Transform", "Appearance", MOTIONS, "States", ALL] : card.to.at === "effect" ? ["Effect"] : []);
     else {
       const read = peeked(card.to);
       if (read === undefined) return viewsSeen.get(key) ?? [];
@@ -471,7 +477,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       drawLevel(definition);
       const names = sections.map(({ name }) => name);
       if (!(focus.at === "part" && focus.own === true) && !names.includes("Appearance") && laidOn(definition) !== undefined) names.push("Appearance");
-      if ((focus.at === "none" || focus.at === "part" || focus.at === "group" || (focus.at === "held" && focus.over === undefined)) && hooks.scene.chosen() !== hooks.scene.root()) names.push("States");
+      if ((focus.at === "none" || focus.at === "part" || focus.at === "group" || (focus.at === "held" && focus.over === undefined)) && hooks.scene.chosen() !== hooks.scene.root()) names.push(MOTIONS, "States");
       if (body.querySelector("[data-all]") !== null) names.push(ALL, ...extras.map((it) => it.textContent ?? ""));
       return names;
     } catch {
@@ -492,6 +498,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
    * The views shown are those of the row in the band, each opening it there (the owner, step 295: "Tabs follow the
    * highlighted row"); with none in the band, the level's own ("when you deselect, you reference the component that you're in").
    */
+  /** A view of a row opened from the list it is in: the level it was opened at, and the list to go back to. */
+  let peek: { readonly key: string; readonly back: Crumb } | undefined;
+  const whereKey = () => `${hooks.scene.chosen()} ${levelKey(focus)}`;
   const showRowViews = (card: Card | undefined) => {
     if (!onCanvas()) return;
     // One with none of its own (a slot nothing fills) leaves the level's: the views never go.
@@ -503,8 +512,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       button.type = "button";
       button.setAttribute("aria-pressed", "false");
       button.addEventListener("click", () => {
-        visit({ ...(card.entity === undefined ? {} : { entity: card.entity }), to: card.to, ...(name === "Inspector" ? {} : { section: name }) });
-        if (name === "Inspector") hooks.openAll();
+        // Where the row is: ‹ comes back here, not to the row's own level (the owner, step 304: "When clicking states, it nests me in the child component").
+        const back: Crumb = { label: shown.at(-1)?.label ?? "", entity: hooks.scene.chosen(), to: focus };
+        visit({ ...(card.entity === undefined ? {} : { entity: card.entity }), to: card.to, section: name });
+        peek = { key: whereKey(), back };
+        draw();
       });
       return button;
     });
@@ -576,6 +588,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }
     focus = next;
     status.textContent = "";
+    // Gone anywhere but among that row's views: it is a level like any other again.
+    if (peek !== undefined && (whereKey() !== peek.key || opened === undefined)) peek = undefined;
     draw();
     hooks.moved(focus);
   };
@@ -661,7 +675,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // Where it is in view, however deep.
     requestAnimationFrame(() => (nav.scrollLeft = nav.scrollWidth));
     const box = el("div", "focus-title focus-where");
-    const above = items.at(-2);
+    const up = items.at(-2);
+    // From a view of a row, back to the list the row is in.
+    const above = up !== undefined && leave === undefined && peek !== undefined && peek.key === whereKey() && up.section === undefined && up.value === undefined && items === shown ? peek.back : up;
     if (above !== undefined) {
       const back = el("button", "focus-back", icon("back"));
       back.type = "button";
@@ -1143,17 +1159,55 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     sections.push({ name, element: it, button });
     return it;
   };
+  /** Which of All's values show: every one, those something moves, or those changed; and those whose name has `find` in it. */
+  let filter: "all" | "moving" | "changed" = "all";
+  let find = "";
   const gatheredAll = () => {
     // Every value of the level in one grid, whichever section it is in.
     // Each view's under its name (the owner, step 281: "at least delineate and divide between the categories").
-    const view = el("section", "level-section", ...sections.filter(({ name }) => BY_VALUE.has(name)).flatMap(({ name, element: it }) => {
-      const rows = valuesIn(it).map((row) => row.element);
+    const every = sections.filter(({ name }) => BY_VALUE.has(name)).map(({ name, element: it }) => ({ name, rows: valuesIn(it) }));
+    const moving = (row: ValueRow) => hooks.links.has(row.key) && hooks.links.tags(row.key).length > 0;
+    const passes = (row: ValueRow) => (filter === "all" || (filter === "moving" ? moving(row) : hooks.changed(row.key))) && row.label.toLowerCase().includes(find);
+    const view = el("section", "level-section", ...every.flatMap(({ name, rows: its }) => {
+      const rows = its.filter(passes).map((row) => row.element);
       return rows.length === 0 ? [] : [el("h4", "tiles-head", name), ...rows];
     }));
+    // What the Inspector's filters did (the owner, step 304): a DAW's "show only tracks with automation".
+    // A colour's three numbers are one value.
+    const flat = every.flatMap(({ rows: its }) => its).filter((row, i, all) => !/\.[ch]$/.test(row.key) || !all.some((other) => other.key === `${row.key.slice(0, -2)}.l`));
+    const bar = el("div", "all-filters");
+    bar.setAttribute("role", "group");
+    bar.setAttribute("aria-label", "Show");
+    for (const [key, label, count] of [["all", "All", flat.length], ["moving", "Moving", flat.filter(moving).length], ["changed", "Changed", flat.filter((row) => hooks.changed(row.key)).length]] as const) {
+      const b = el("button", "focus-chip", `${label} ${count}`);
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(filter === key));
+      b.addEventListener("click", () => {
+        filter = key;
+        draw();
+      });
+      bar.append(b);
+    }
+    const search = el("input", "all-find");
+    search.type = "search";
+    search.placeholder = "Find";
+    search.setAttribute("aria-label", "Find a value");
+    search.value = find;
+    search.addEventListener("input", () => {
+      find = search.value.trim().toLowerCase();
+      const at = search.selectionStart;
+      draw();
+      const again = body.querySelector<HTMLInputElement>(".all-find");
+      again?.focus();
+      if (at !== null) again?.setSelectionRange(at, at);
+    });
+    bar.append(search);
     view.setAttribute("aria-label", "All properties");
     showViews(body.querySelector<HTMLElement>("[data-all]"));
     body.replaceChildren(view);
-    return byValue(view, ALL, [...shown.slice(0, -1), { ...shown.at(-1)!, to: focus }, { label: ALL }]);
+    byValue(view, ALL, [...shown.slice(0, -1), { ...shown.at(-1)!, to: focus }, { label: ALL }]);
+    // Over the values, not over one gone into.
+    if (valued === undefined) body.prepend(bar);
   };
   /** The section gone into, by itself, its name the last crumb; else the level's sections as one row of buttons, All the last. */
   const gathered = () => {
@@ -1184,6 +1238,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         }
         return;
       }
+      // A motion gone into is a level of its own under its view.
+      if (open.name === MOTIONS && valued !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, { label: MOTIONS, to: focus, section: MOTIONS }, { label: valued }]));
       valued = undefined;
       head.replaceChildren(crumbs(trail));
       return;
@@ -2103,6 +2159,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // What it remembers, on every level of the entity but its choices; the scene's root has none.
     if ((focus.at === "none" || focus.at === "part" || focus.at === "group" || (focus.at === "held" && focus.over === undefined)) && hooks.scene.chosen() !== hooks.scene.root()) {
       // What it remembers (History) is for making expressions: not a view of a component, for now (the owner, step 281).
+      // What moves it, each with its own settings a level in (the owner, step 304: the Inspector retired on a phone, docs/mockups/inspector-retired.html).
+      const motion = opened === MOTIONS ? valued : undefined;
+      body.append(folding(el("section", "level-section motions-view", ...(opened === MOTIONS ? [hooks.motions(scope, motion, (rack) => go(focus, MOTIONS, rack))] : [])), MOTIONS));
       const states = folding(el("section", "level-section", hooks.states()), "States");
       body.append(states);
     }
@@ -2194,12 +2253,6 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
               },
             }).element;
           })));
-          // A whole entity has the Scene drawer too, behind "Inspector".
-          const inspector = el("button", "focus-chip level-action", "Inspector");
-          inspector.type = "button";
-          inspector.title = inspector.ariaLabel = "Inspector";
-          inspector.addEventListener("click", hooks.openAll);
-          extras = [inspector];
           body.append(el("div", "focus-tools", allLink()));
         }
         break;
@@ -2760,6 +2813,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       if (inner.length > 0) return undefined;
       return definition.arrangements?.[focus.group] === undefined ? undefined : heardFor(definition, focus.group).chosen.input;
     },
+    showMotion(rack) {
+      go(focus, MOTIONS, rack);
+    },
     linked(property) {
       picked = undefined;
       asking = undefined;
@@ -2866,6 +2922,7 @@ const plainly = ({ fit: _fit, ...made }: Arrangement): Arrangement => made;
 /** The sections whose numbers are a tile each, and one at a time. */
 /** The view of every value a level has. */
 const ALL = "All";
+const MOTIONS = "Motions";
 const BY_VALUE: ReadonlySet<string> = new Set(["Transform", "Shape", "Appearance", "Effect", "Sound", "Layout"]);
 
 /** An action on the canvas with its choices open: one that is a place gone to, or one by name. */

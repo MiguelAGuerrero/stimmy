@@ -232,11 +232,14 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
       apply();
     });
   }
+  /** Where a debug view was opened from on a phone, to go back to. */
+  let debugFrom: "inspector" | null = "inspector";
   /** Put away what Debug opened. On a phone, back to Debug, where its button is. */
   const closeDebug = (name: DebugPanel) => {
     if (name === "graph") centre = "scene";
     else dock = dockBefore;
-    if (phone.matches) drawer = "inspector";
+    // On a phone, back to where it was opened from: the Scene drawer's Debug section, or the scene (from the scene's menu).
+    if (phone.matches) drawer = debugFrom;
     apply();
     root.querySelector<HTMLElement>(`[data-debug="${name}"]`)?.focus({ preventScroll: true });
   };
@@ -249,7 +252,11 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
         if (dock !== "timeline") dockBefore = dock;
         dock = "timeline";
       }
-      if (phone.matches) drawer = name;
+      if (phone.matches) {
+        debugFrom = drawer === "inspector" ? "inspector" : null;
+        for (const back of root.querySelectorAll<HTMLElement>(".dock-back, .graph-sheet [data-close]")) if (back.textContent === "Debug" || back.textContent === "Scene") back.textContent = debugFrom === null ? "Scene" : "Debug";
+        drawer = name;
+      }
       apply();
       // On a phone the button is now hidden: from the keyboard, focus goes to the way back.
       if (phone.matches && event.detail === 0) panel(name === "graph" ? "graph" : "dock").querySelector<HTMLElement>("[data-close]")?.focus();

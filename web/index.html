@@ -442,6 +442,13 @@
       .canvas-views > .level-action[aria-pressed="true"]::after { content: ""; position: absolute; left: 22%; right: 22%; bottom: 0; height: 2px; border-radius: 2px; background: var(--accent); }
       .value-tiles > .tiles-head { grid-column: 1 / -1; margin: 6px 0 0; padding-bottom: 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); border-bottom: 1px solid var(--line); }
       .value-tiles > .tiles-head:first-child { margin-top: 0; }
+      /* All's filters: which values show, and a search by name (step 304). */
+      .focus-body .all-filters { display: flex; align-items: center; gap: 6px; padding: 0 0 8px; }
+      .focus-body .all-filters .focus-chip { flex: none; min-height: 32px; }
+      .focus-body .all-filters .focus-chip[aria-pressed="true"] { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+      .focus-body .all-find { flex: 1; min-width: 0; height: 32px; border-radius: 16px; border: 1px solid var(--line); background: var(--panel2, transparent); color: var(--text); font: inherit; font-size: 16px; padding: 0 12px; }
+      .focus-body .motions-view .motion-list > details.behaviour:first-of-type { margin-top: 0; border-top: 0; }
+      .focus-body .motion-list .learn-button { display: none; }
       .beside-values .layer-look > .num { display: none; }
       .beside-values { margin-top: 6px; }
       .canvas-views > .level-action svg { width: 18px; height: 18px; }

@@ -3837,6 +3837,19 @@ Checked: type check, 874 tests, build. On an emulated iPhone 13 at the three hei
 
 A shape that holds others (the circle's disc, with its halo and glow) had no Add at its level: only the entity's and a layout's did. It has one now, beside the trail: what is added there is nested in the group (`into` on the focus bar's `adding`, the new arrangement's `parent`), listed with what the group holds, and opened. Checked at phone size in a headless browser on Circle: row ×2 added to disc, listed there, kept.
 
+### Step 304: the Inspector retired on a phone, and a row's tab comes back to its list (the owner: "let's move forward with the inspector as drafted"; "When clicking states, it nests me in the child component")
+
+After `docs/mockups/inspector-retired.html` (step 300). What only the Inspector did on a phone, each given a place in the focus bar:
+
+- **Motions**, a view every level of an entity has, between Appearance and States: a card for each motion on what is chosen (all of the entity's at its own level), and one gone into is a level of its own under the trail (circle › Motions › pulse) with its chain, its knobs, Keep as expression and Remove (`motions` hook, `behaviourCard`; `showMotion`). A link's name on a value opens it there, no longer in the Scene drawer. The entity's mappings and + Mapping are under its motions; Learn is not offered there, since it outlines the Inspector's lanes: targets are picked on the card.
+- **All** has the Inspector's filters over its values: All, Moving, Changed, each with its count, and Find (`filter`, `find`, the `changed` hook).
+- **Graph and Timeline** open from the scene's menu at the top, under Debug, and close back to the scene (`debugFrom` in `web/ui/shell.ts`). There is no Project sheet on a phone, which the mockup drew.
+- **The Inspector tab is gone** from an entity's views. The docked Scene panel on a larger screen is as it was.
+
+And a fault of step 295: a tab pressed for the row in the band opened that view in the row's own level, and ‹ then went to that level's list, a level deeper than where the tab was pressed. ‹ (and the swipe) now goes back to the list the row is in, the row still in the band, from any of its views (`peek`); a value gone into still goes back to its view first.
+
+Checked: type check, 874 tests, build. On an emulated iPhone 13: Circle's motions listed and pulse opened and left; All filtered to what moves and by name; Graph and Timeline opened from the menu and closed to the scene; every tab of the row in the band on Circle and Orbitals opened and ‹ back to the list; the crawl of every level's tabs on Circle. Not tried on a real phone. Not built: a + in Motions (a motion is still made from a value's link), a count on the tab, and the trace on each row of All beyond what its tiles show.
+
 ## Not built yet, or open
 
 | Item | Status |
