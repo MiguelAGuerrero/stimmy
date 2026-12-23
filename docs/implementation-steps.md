@@ -3130,6 +3130,55 @@ In Edit, what is chosen is drawn alone and framed large, with one switch in the 
 
 Checked: type check, tests, build. In Chromium at an emulated iPhone 13 and on a desktop: a fill, a ring in a ring, a group moved, scaled and turned by its handles, a link made, a turning ring's star, entities and copies of one, All properties, Play and back, paused. Not tried on a real phone.
 
+### Step 224: every expression offered alike (the owner: "there's still concepts of beats and other presets being hard afforded by the user interface when they really are just expressions")
+
+What was left after step 212: the tray knew six expressions by name and hid the rest, each with wiring written for it; an effect had ready-made switches ("hold turns it"); the Debug panel knew the circle's excitement.
+
+- **The tray offers the whole library** (`MOTIONS` in `web/ui/links.ts` is the registry's own list), with `adds up`, `eases`, `goes there` and `follows` among them, and any expression added later. Colours, icons and names fall back to what the definition says.
+- **An expression says what plays it**: `takes` (`src/scene/expression.ts`) names the inputs a link fills, each by the shape of what it hears or a number. `useOf` reads it; there is no case per expression.
+- **A link's expression can be changed** on its card, by a picker of the ones that suit what it moves: `swapped` keeps what plays it, what it moves, by how much, and what listens to it. Its name follows if it was the one it was given.
+- **An effect's usual links are ordinary links**: it still starts with them, shown as rows on its knobs with an amount, a link of their own and a cross, and as cards in All properties. The switches are gone.
+- **Words**: an expression is named by what it does (`pulse`, `swell`, `adds up`), its input is `played by`, not a beat; Find beats is Find taps. The ports keep their names inside (`beat`, `hold`), so kept scenes open as they were.
+- **Debug** lists the states of any entity.
+- **Fixed on the way**: a card asked for was opened, then scrolled past, to the top of its folder.
+
+Left as they are: the tempo and the metronome (a clock, not an expression), and the tiles for what a group does when played (swell, flash, colour, jump, leave), which are library entries. What `suits` a property and a motion's usual share of it are still kept by name for the built-in ones, with a fallback for the rest. Memory and state as expressions are designed on their own.
+
+Checked: type check, tests (7 new, `test/swapped.test.ts`), build. In Chromium at 390 and 320 points and on a desktop: a tap linked to the disc's size, made a swell, an adds up and a drives; an effect's links and their cards; every scene opened. Not tried on a real phone.
+
+### Step 225: an event history (the owner: "Right now, there really is no way to use memory-based expressions, and there should be, and ideas of state"; "at the very least, an event history"; of its mockup, "History, states, then any past value")
+
+The first of three: what a thing remembers of its taps and holds, as drivers. Mockup `docs/mockups/event-history.html`.
+
+- **Eleven expressions** in the library (`src/library/expressions/index.ts`, "memory"), each with one output, so each is linked, named, swapped, saved and set as any other: tap count, pace, recent, strength, steady, across and up; hold length, count, recent and strength. Counts are full at eight, pace at six a second, a hold's length at four seconds. Those that look back a while have a knob, `within` (0.5 to 8 seconds). Written with the primitives there were (`history`, `recall`, `latch`, `age`): the core is unchanged.
+- **Where a tap lands** is two inputs its event gives with it, `hitAcross` and `hitUp` (`lands` on the word, `web/vocabulary.ts`). They are 0 between taps, so they are not offered on their own; tap across and tap up hold the last.
+- **History**, a section of the focus bar at an entity's own level, a part's and a group's (`web/ui/history.ts`): its last eight seconds on a strip, a pad to tap or hold, how far back it looks as a line dragged on the strip (for every link of that event on the entity), and a row for each thing remembered with its value now and a link button, which picks it up as a chip of the tray does. It shows what happened whether or not anything is linked.
+- `test/normalized.test.ts`: of the memories only strength goes half as far for half as strong a tap; the rest say how many, when, how long or where.
+- **Fixed on the way**: a tap that started and ended between two frames was lost, to the scene as well. The page looks at the hand once a frame to know whether anything changed, and that look cleared it before a step had read it (`read(..., peek)`, `web/ui/hand.ts`).
+
+Not yet: states switched by the history (next), and a link that reads a value of up to two seconds ago (after it). A sound's or a loop's taps count too, but have no place unless they were touched somewhere.
+
+Checked: type check, tests (`test/memory.test.ts`), build. In Chromium as an iPhone 13: taps and holds on the pad, in Play on the scene and on its zones; tap count linked to the disc's size from its row; the line dragged. Not tried on a real phone.
+
+### Step 226: lines and polygons to pick, with corners that move (the owner: "right now we don't have support for things like polygons and lines")
+
+The `line` and `polygon` kinds had been drawn since step 102, by scenes written in code; nothing in the editor offered them. Now Add, Fill and Holds instead list, before the rounded shapes:
+
+| Shape | Kind |
+|---|---|
+| straight line ("line" is a layout's name) | `line` |
+| triangle, square, rectangle, polygon | `free` |
+| sharp star | `polygon`, drawn in |
+
+- **`free`**, a new kind: 3 to 8 corners, each its own to move. A corner is kept as how far it is from where an even shape has it (`src/library/corners.ts`), so regular and free polygons are one shape, a change of `corners` always gives something sensible, and a corner can be linked like any property. Dented and crossed shapes draw too.
+- **Its corners are too many for a row**, so they are in a second instance buffer (`web/render/draw.ts`), made, with the shader that reads it, only for a scene that has the kind.
+- A line's glow is no longer cut at the edge of its square.
+- Holds instead keeps a line's length as the new shape's size, as it did a radius.
+
+Dragging the corners on the canvas comes with the handles for every shape; until then they are under All properties, Shape, Advanced.
+
+Checked: type check, tests, build, bench (no steady difference beyond its noise). In Chromium at an emulated iPhone 13: a polygon and a line added to a new scene, a ring filled with rectangles, nine free shapes even, turned, dented and crossed, in Edit and in Play. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

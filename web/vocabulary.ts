@@ -47,6 +47,8 @@ export interface Word extends InputDefinition {
   /** Whether a level comes from an event of its own: a rise from a start to an end, rather than a line over the whole sound. */
   readonly rises?: boolean;
   /** Where it is an event that moves (a drag): the inputs that say where it is, from the middle of the shape, and how fast it goes. */
+  /** Where it is an event that lands somewhere (a tap): the inputs that say where, from the middle of the shape. */
+  readonly lands?: { readonly across: string; readonly up: string };
   readonly path?: { readonly across: string; readonly up: string; readonly speed: string };
 }
 
@@ -63,7 +65,9 @@ const SLIDES = { preset: "limitRate", x: "signal", rate: 6, initial: 0 };
  * is: that slides, so a shape goes to the finger and back rather than jumps.
  */
 export const DEFAULT_INPUTS: Readonly<Record<string, Word>> = {
-  hit: { shape: "moment", meaning: "a touch let go at once", label: "tap" },
+  hit: { shape: "moment", meaning: "a touch let go at once", label: "tap", lands: { across: "hitAcross", up: "hitUp" } },
+  hitAcross: { shape: "direction", meaning: "where a tap lands, left to right: -1 and 1 at the shape's edges", label: "tap across" },
+  hitUp: { shape: "direction", meaning: "where a tap lands, down to up: -1 and 1 at the shape's edges", label: "tap up" },
   note: { shape: "span", meaning: "contact; its end is the release", label: "hold" },
   expression: { shape: "level", meaning: "how much", label: "amount" },
   mod: { shape: "level", meaning: "build-up", label: "build-up", rises: true },
@@ -110,7 +114,9 @@ export function wordOf(input: string): Word | undefined {
   if (found === undefined) return undefined;
   // A scene kept before build-ups were events (step 215) has its inputs without it: the default's.
   const rising = (found as Partial<Word>).rises ?? (Object.hasOwn(DEFAULT_INPUTS, input) && DEFAULT_INPUTS[input]!.rises);
-  return { ...found, label: found.label ?? input, meaning: found.meaning ?? "", ...(rising ? { rises: true } : {}) };
+  // Nor where a tap lands, before it was remembered (step 223).
+  const lands = (found as Partial<Word>).lands ?? (Object.hasOwn(DEFAULT_INPUTS, input) ? DEFAULT_INPUTS[input]!.lands : undefined);
+  return { ...found, label: found.label ?? input, meaning: found.meaning ?? "", ...(rising ? { rises: true } : {}), ...(lands === undefined ? {} : { lands }) };
 }
 
 /** The event that gives `input` in a sound, or undefined where none does: a level drawn over all of it. */
@@ -129,10 +135,15 @@ export function givenBy(word: string): string[] {
   const path = wordOf(word)?.path;
   return path === undefined ? [word] : [word, path.across, path.up, path.speed];
 }
+/** Whether `input` only says where another's event lands: nothing between them, so it is remembered (`tap across`), not linked as it is. */
+export const isLanding = (input: string): boolean => inputNames().some((name) => {
+  const lands = wordOf(name)?.lands;
+  return lands !== undefined && (lands.across === input || lands.up === input);
+});
 /** The inputs a sound may be given on their own: all but those another's event gives. */
 export function soundWords(shape?: Shape): string[] {
   const given = new Set(inputNames().flatMap((name) => givenBy(name).slice(1)));
-  return inputNames(shape).filter((name) => !given.has(name));
+  return inputNames(shape).filter((name) => !given.has(name) && !isLanding(name));
 }
 /** `word`'s colour and glyph where sounds are edited: its shape's, but a drag's its own, so it is not taken for a hold. */
 export const wordColour = (word: string): string => SHAPE_COLOURS[moves(word) ? "direction" : wordOf(word)?.shape ?? "level"];
@@ -142,6 +153,8 @@ export const wordGlyph = (word: string): string => (moves(word) ? "⤳" : SHAPE_
 export const rangeOf = rangeOfShape;
 
 /** The inputs sounds are marked with: the scene's first moment and first span. */
-export function markWords(): { moment: string; span: string } {
-  return { moment: inputNames("moment")[0] ?? "", span: inputNames("span")[0] ?? "" };
+export function markWords(): { moment: string; span: string; lands?: { across: string; up: string } } {
+  const moment = inputNames("moment")[0] ?? "";
+  const lands = wordOf(moment)?.lands;
+  return { moment, span: inputNames("span")[0] ?? "", ...(lands === undefined ? {} : { lands }) };
 }

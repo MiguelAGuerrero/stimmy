@@ -1,6 +1,7 @@
 // Edits to the effects on a scene's root (docs/effects-plan.md), as pure
-// functions of its definition: one added, taken off, switched off, moved in
-// the order, or its usual links put on and taken off. The focus bar
+// functions of its definition: one added, taken off, switched off, or moved in
+// the order. One is added with links that play it, which are ordinary ones:
+// changed and taken off on its knobs' rows. The focus bar
 // (ui/focus.ts) makes them.
 
 import type { Link } from "../../src/core/index.ts";
@@ -9,9 +10,8 @@ import { HELD, TAPPED, turnsBy } from "../scenes/build.ts";
 import { freshRack } from "./links.ts";
 import { playedBy } from "./motion-links.ts";
 
-/** A link an effect of some kind usually has, in words: what plays it, and the knob it moves. */
-export interface UsualLink {
-  readonly label: string;
+/** A link an effect of some kind starts with: what plays it, and the knob it moves. */
+interface UsualLink {
   /** A tap's pulse, a hold's swell, or a slow spin a hold's swell hurries. */
   readonly by: "tap" | "hold" | "turn";
   readonly knob: string;
@@ -19,18 +19,18 @@ export interface UsualLink {
 }
 
 /** What moves each kind when it is added: an effect is played, not only set. */
-export const USUAL_LINKS: Readonly<Record<string, readonly UsualLink[]>> = {
+const USUAL_LINKS: Readonly<Record<string, readonly UsualLink[]>> = {
   kaleidoscope: [
-    { label: "hold turns it", by: "turn", knob: "angle", scale: 360 },
-    { label: "tap zooms it", by: "tap", knob: "zoom", scale: 0.3 },
+    { by: "turn", knob: "angle", scale: 360 },
+    { by: "tap", knob: "zoom", scale: 0.3 },
   ],
   trails: [
-    { label: "hold lengthens them", by: "hold", knob: "length", scale: 1.2 },
-    { label: "tap throws them out", by: "tap", knob: "drift", scale: 1 },
+    { by: "hold", knob: "length", scale: 1.2 },
+    { by: "tap", knob: "drift", scale: 1 },
   ],
   bloom: [
-    { label: "hold brightens it", by: "hold", knob: "amount", scale: 0.6 },
-    { label: "tap flares it", by: "tap", knob: "amount", scale: 0.6 },
+    { by: "hold", knob: "amount", scale: 0.6 },
+    { by: "tap", knob: "amount", scale: 0.6 },
   ],
 };
 
@@ -40,10 +40,6 @@ const isBy = (use: RackDefinition, by: UsualLink["by"]): use is BehaviourUse =>
   isBehaviour(use) && (by === "turn" ? use.behaviour === "spins"
     : use.behaviour === PLAYS[by].behaviour && (by === "tap" ? use.in?.beat === TAPPED.in.beat : use.in?.hold === HELD.in.hold));
 const racksOf = (definition: EntityDefinition) => Object.entries(definition.racks ?? {});
-
-/** Whether the root's effect has this usual link. */
-export const hasLink = (definition: EntityDefinition, effect: string, usual: UsualLink): boolean =>
-  racksOf(definition).some(([, use]) => isBy(use, usual.by) && use.moves.some((move) => move.to === `${effect}.${usual.knob}`));
 
 /** `definition` with these racks, less the motions that neither move nor play anything: a clock left running would never let the page rest. */
 function withRacks(definition: EntityDefinition, racks: Readonly<Record<string, RackDefinition>>): EntityDefinition {
@@ -65,15 +61,12 @@ function played(definition: EntityDefinition, by: "tap" | "hold", effect: string
   return { definition: { ...definition, racks: { ...definition.racks, [rack]: { ...PLAYS[by], on: effect, moves: [] } } }, rack };
 }
 
-/** The definition with one of an effect's usual links put on, or taken off. */
-export function withLink(definition: EntityDefinition, effect: string, usual: UsualLink, on: boolean): EntityDefinition {
-  const to = `${effect}.${usual.knob}`;
-  const cut = Object.fromEntries(racksOf(definition).map(([name, use]) => [name, isBy(use, usual.by) ? { ...use, moves: use.moves.filter((move) => move.to !== to) } : use]));
-  if (!on) return withRacks(definition, cut);
-  const { definition: next, rack } = played({ ...definition, racks: cut }, usual.by === "turn" ? "hold" : usual.by, effect);
-  if (usual.by === "turn") return withRacks(next, { ...next.racks, [freshRack(next, "turn")]: turnsBy(effect, rack) });
+/** The definition with one of the links an effect starts with. */
+function withLink(definition: EntityDefinition, effect: string, usual: UsualLink): EntityDefinition {
+  const { definition: next, rack } = played(definition, usual.by === "turn" ? "hold" : usual.by, effect);
+  if (usual.by === "turn") return { ...next, racks: { ...next.racks, [freshRack(next, "turn")]: turnsBy(effect, rack) } };
   const use = next.racks![rack] as BehaviourUse;
-  return withRacks(next, { ...next.racks, [rack]: { ...use, moves: [...use.moves, { to, scale: usual.scale }] } });
+  return { ...next, racks: { ...next.racks, [rack]: { ...use, moves: [...use.moves, { to: `${effect}.${usual.knob}`, scale: usual.scale }] } } };
 }
 
 /** The definition with an effect of `kind` added last, its usual links on it, and its name: the kind's, numbered if taken. */
@@ -81,7 +74,7 @@ export function withEffect(definition: EntityDefinition, kind: string): { readon
   let name = kind;
   for (let n = 2; Object.hasOwn(definition.effects ?? {}, name); n++) name = `${kind} ${n}`;
   let next: EntityDefinition = { ...definition, effects: { ...definition.effects, [name]: { kind } } };
-  for (const usual of USUAL_LINKS[kind] ?? []) next = withLink(next, name, usual, true);
+  for (const usual of USUAL_LINKS[kind] ?? []) next = withLink(next, name, usual);
   return { definition: next, name };
 }
 

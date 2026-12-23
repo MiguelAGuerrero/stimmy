@@ -74,6 +74,8 @@ export interface Ui {
   readonly live: boolean;
   /** A slider's row, by what it sets (a knob, a property): given, it adds what links it (web/ui/link-rows.ts). */
   readonly row?: (key: string, control: NumberControl) => HTMLElement;
+  /** Whether a rare property has a row here all the same: it is linked, or being linked. */
+  readonly wanted?: (key: string) => boolean;
 }
 /** A slider as its row. */
 const rowOf = (ui: Ui, key: string, control: NumberControl) => ui.row?.(key, control) ?? control.element;
@@ -288,11 +290,11 @@ export function shapeOf(made: Made, registry: Registry): ShapeOf | undefined {
   }
 }
 
-/** The properties a held shape's sliders show: its kind's, the advanced left out. */
-export function shapeRowsOf(of: ShapeOf): { key: string; label: string; base: Formula; rest: number; range: { min: number; max: number } }[] {
+/** The properties a held shape's sliders show: its kind's, the advanced left out unless wanted. */
+export function shapeRowsOf(of: ShapeOf, wanted: (key: string) => boolean = () => false): { key: string; label: string; base: Formula; rest: number; range: { min: number; max: number } }[] {
   const labels = of.kind.colourLabels ?? {};
   return Object.entries(of.kind.properties)
-    .filter(([, spec]) => spec.advanced !== true)
+    .filter(([key, spec]) => spec.advanced !== true || wanted(key))
     .map(([key, spec]) => ({ key, label: propertyLabel(key, spec, labels), base: of.shape.properties?.[key] ?? spec.rest, rest: spec.rest, range: rangeOf(spec) }));
 }
 
@@ -323,7 +325,7 @@ export function shapeBody(made: EntryUse | ShapeMade, ui: Ui, set: (made: Made) 
   const of = shapeOf(made, ui.registry);
   if (of === undefined) return undefined;
   const box = el("div", "made shape-body");
-  for (const row of shapeRowsOf(of)) {
+  for (const row of shapeRowsOf(of, ui.wanted)) {
     const write = (value: Formula): string | undefined => {
       if (isEntryUse(made) && of.fromKnob[row.key] !== undefined && typeof value === "number") return set({ ...made, knobs: { ...(made.knobs ?? {}), [of.fromKnob[row.key]!]: value } });
       return set({ ...of.shape, properties: { ...(of.shape.properties ?? {}), [row.key]: value }, ...(made.over === undefined ? {} : { over: made.over }) });
@@ -345,7 +347,7 @@ export function groupBody(made: EntryUse | ShapeMade, index: number, ui: Ui, set
   if (of === undefined || group === undefined) return undefined;
   const withSet = (next: Readonly<Record<string, Formula>>) => set({ ...made, over: made.over!.map((g, k) => (k === index ? { ...g, set: next } : g)) });
   const box = el("div", "made shape-body group-body");
-  for (const row of shapeRowsOf(of)) {
+  for (const row of shapeRowsOf(of, ui.wanted)) {
     const sets = Object.hasOwn(group.set, row.key);
     const head: Node[] = [];
     if (sets) {
@@ -569,7 +571,7 @@ export function addPanel(context: ComponentsContext): HTMLElement {
     b.addEventListener("click", then);
     return b;
   };
-  group("Shapes", entriesIn(registry, "shape").map(([name, entry]) => chip(name, entry.about, "form", () => add(name, rootFor(name, entry)))));
+  group("Shapes", entriesIn(registry, "shape").map(([name, entry]) => chip(name, entry.about, componentIcon((entry.makes as ShapeMade).kind), () => add(name, rootFor(name, entry)))));
   group("Paths", entriesIn(registry, "place").map(([name, entry]) => chip(name, `An empty path, ${entry.about}: fill it with shapes or other paths`, "arrange", () => add(name, rootFor(name, entry)))));
   group("Compositions", entriesIn(registry, "composition").map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)))));
   return box;

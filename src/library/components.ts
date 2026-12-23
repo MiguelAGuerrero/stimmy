@@ -16,6 +16,9 @@
 // for circles, flowers, stars, petals, squircles and gears, its presets the
 // library's (FORMS, src/library/forms.ts).
 //
+// A `free` polygon has corners of its own, each moved from where an even shape
+// has it (src/library/corners.ts): regular until one is.
+//
 // A kind may be heard rather than seen: a `voice` is a sound that plays for
 // as long as its entity is in the scene, its pitch, loudness and brightness
 // properties like a disc's radius, so whatever moves the entity can move its
@@ -31,6 +34,7 @@
 // enough to fold under Advanced (docs/mockups/lanes.html).
 
 import type { ComponentKind, PropertyKind, ShapeHandle } from "../scene/index.ts";
+import { CORNERS_LEAST, CORNERS_MOST } from "./corners.ts";
 
 /** What every component has: where it sits relative to its entity, and how large. */
 export const PLACE: Readonly<Record<string, PropertyKind>> = {
@@ -75,6 +79,51 @@ function stretched(edge: string, sized: (edge: string) => Record<string, string>
 }
 /** A shape as far out as its `radius`. */
 const ROUND = stretched("radius", (edge) => ({ radius: `max(${edge}, 1)` }));
+/** A free polygon's corners: how far each is moved from its even place, in shares of the shape's radius. */
+const moved: Record<string, PropertyKind> = Object.fromEntries(
+  Array.from({ length: CORNERS_MOST }, (_, k) => k + 1).flatMap((n) => [
+    [`x${n}`, { type: "number", rest: 0, range: { min: -3, max: 3 }, label: `corner ${n} across`, advanced: true, about: `corner ${n}, moved across from its even place: 1 is the shape's size` }],
+    [`y${n}`, { type: "number", rest: 0, range: { min: -3, max: 3 }, label: `corner ${n} down`, advanced: true, about: `corner ${n}, moved down from its even place: 1 is the shape's size` }],
+  ] satisfies [string, PropertyKind][]),
+);
+
+/** A free polygon's box, round all its corners, and its handles: each corner its own, and the box's to size it whole. */
+const CORNERED = ((): Pick<ComponentKind, "box" | "handles"> => {
+  const all = Array.from({ length: CORNERS_MOST }, (_, k) => k + 1);
+  const count = `round(clamp(corners, ${CORNERS_LEAST}, ${CORNERS_MOST}))`;
+  // Where an even shape has it (src/library/corners.ts, evenCorner).
+  const at = (n: number) => `(pi + pi * ${2 * n - 1} / ${count})`;
+  const even = (n: number) => ({ x: `sin(${at(n)})`, y: `(-1 * cos(${at(n)}))` });
+  const there = (n: number) => `${count} >= ${n}`;
+  // How far the farthest corner is that way, in shares of its radius: never less than its centre.
+  const far = (axis: "x" | "y", sign: 1 | -1) => all.reduce((most, n) => `max(${most}, (${there(n)}) * ${sign} * (${even(n)[axis]} + ${axis}${n}))`, "0.05");
+  const reach = { left: far("x", -1), right: far("x", 1), top: far("y", -1), bottom: far("y", 1) };
+  const sideAt = { left: `(-1 * radius * stretch * ${reach.left})`, right: `(radius * stretch * ${reach.right})`, top: `(-1 * radius * ${reach.top})`, bottom: `(radius * ${reach.bottom})` };
+  const { left, right, top, bottom } = sideAt;
+  /** How far the finger is that way. */
+  const out = (axis: "x" | "y", sign: 1 | -1) => `max(${sign} * ${axis}, 1)`;
+  const across = (name: "left" | "right", sign: 1 | -1): ShapeHandle => ({ name, x: sideAt[name], y: `(${top} + ${bottom}) / 2`, set: { stretch: `clamp(${out("x", sign)} / max(radius * ${reach[name]}, 1), 0.05, 20)` } });
+  const down = (name: "top" | "bottom", sign: 1 | -1): ShapeHandle => {
+    const radius = `(${out("y", sign)} / ${reach[name]})`;
+    return { name, x: `(${left} + ${right}) / 2`, y: sideAt[name], set: { radius, stretch: `clamp(radius * stretch / max(${radius}, 1), 0.05, 20)` } };
+  };
+  const whole = (v: "top" | "bottom", h: "left" | "right"): ShapeHandle => {
+    const [w, t] = [`(stretch * ${reach[h]})`, reach[v]];
+    return { name: `${v} ${h}`, x: sideAt[h], y: sideAt[v], set: { radius: `max((${out("x", h === "left" ? -1 : 1)} * ${w} + ${out("y", v === "top" ? -1 : 1)} * ${t}) / (${w} * ${w} + ${t} * ${t}), 1)` } };
+  };
+  return {
+    box: { left, right, top, bottom },
+    handles: [
+      across("left", -1), across("right", 1), down("top", -1), down("bottom", 1),
+      whole("top", "left"), whole("top", "right"), whole("bottom", "right"), whole("bottom", "left"),
+      ...all.map((n): ShapeHandle => ({
+        name: `corner ${n}`, when: there(n), own: true,
+        x: `radius * stretch * (${even(n).x} + x${n})`, y: `radius * (${even(n).y} + y${n})`,
+        set: { [`x${n}`]: `clamp(x / max(radius * stretch, 0.01) - ${even(n).x}, -3, 3)`, [`y${n}`]: `clamp(y / max(radius, 0.01) - ${even(n).y}, -3, 3)` },
+      })),
+    ],
+  };
+})();
 
 export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
   disc: {
@@ -155,6 +204,22 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     colourLabels: { fill: "colour" },
     ...ROUND,
     glyph: "⬡",
+  },
+  free: {
+    about: "a filled shape with straight sides and corners of its own: even until one is moved, sitting on a flat side at turn 0; a triangle, a square, a rectangle, an arrow",
+    properties: {
+      radius: { type: "length", rest: 40, range: { min: 0, max: 1000 }, label: "size", about: "from its centre to a corner, when even: what its corners are moved in shares of" },
+      stretch: STRETCH,
+      corners: { type: "number", rest: 5, range: { min: CORNERS_LEAST, max: CORNERS_MOST }, about: "how many corners: rounded to a whole number" },
+      ...moved,
+      alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", section: "appearance", about: "how visible it is" },
+      ...colour("fill", 0.812, 0.086, 258.2),
+    },
+    reach: "radius",
+    colours: ["fill"],
+    colourLabels: { fill: "colour" },
+    ...CORNERED,
+    glyph: "◆",
   },
   form: {
     about: "a filled shape drawn from one formula, the superformula (Gielis): its edge's distance at each angle. Its points, pinch and roundness make a circle, a flower, a star, a petal, a squircle, a gear and everything between; at turn 0 a point is up",

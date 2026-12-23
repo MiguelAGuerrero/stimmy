@@ -307,6 +307,8 @@ export interface ShapeBox {
  */
 export interface ShapeHandle {
   readonly name: string;
+  /** A point of the shape itself, drawn right on it; the others are its box's, drawn a little out from it. */
+  readonly own?: boolean;
   readonly x: Formula;
   readonly y: Formula;
   /** Each property it changes, and what to. */

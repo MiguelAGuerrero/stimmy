@@ -39,7 +39,7 @@ import { addedAt, emptyPath, entriesIn, fitted, heldLabel, madeCount, pathAt, sp
 import { type Ui, addPanel, applyStrip, propertyLabel, groupBody, knobRows, madeBody, pathPreview, shapeBody, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
 import { switched } from "./compose.ts";
 import { el } from "./dom.ts";
-import { effectMoved, effectSwitched, hasLink, USUAL_LINKS, withEffect, withLink, withoutEffect } from "./effect-edits.ts";
+import { effectMoved, effectSwitched, withEffect, withoutEffect } from "./effect-edits.ts";
 import { lookAfter, reachOf, thumb } from "./thumbs.ts";
 import { componentIcon, icon } from "./icons.ts";
 import { linkedRow, type RowLinks } from "./link-rows.ts";
@@ -77,6 +77,8 @@ export interface FocusHooks {
   /** The scene as a hierarchy: what the bar goes through. */
   readonly scene: SceneTree;
   readonly chooseEntity: (name: string) => void;
+  /** What the chosen entity remembers, to link (ui/history.ts). */
+  readonly history: () => HTMLElement;
   /** Links on the chosen entity's properties. */
   readonly links: RowLinks;
   /** Open the Scene drawer, every property, on this component (or the entity). */
@@ -564,6 +566,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (fold?.classList.contains("folded") === true) fold.querySelector<HTMLElement>(".level-toggle")!.click();
     reveal(row.element);
   };
+  /** Whether a rare property shows here as well as under All properties: it is linked, or a handle asks to link it. */
+  const wanted = (property: string): boolean => picked === property || asking?.includes(property) === true || hooks.links.tags(property).length > 0;
   /**
    * How the sliders of `component` are built, each its property's row with
    * its links; `prefix` goes before a slider's own name (a step's knobs:
@@ -571,10 +575,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
    */
   const linkable = (ui: Ui, component: string, prefix = ""): Ui => ({
     ...ui,
+    wanted: (key) => wanted(`${component}.${prefix}${key}`),
     row: (key, control) => {
       const property = `${component}.${prefix}${key}`;
       if (!hooks.links.has(property)) return control.element;
-      const spec = componentProperties(hooks.definition().components![component]!, hooks.registry)[`${prefix}${key}`]!;
+      const { components, effects } = hooks.definition();
+      const spec = (effects?.[component] !== undefined ? effectProperties(effects[component], hooks.registry) : componentProperties(components![component]!, hooks.registry))[`${prefix}${key}`]!;
       const label = control.element.querySelector(".knob-name")?.textContent ?? key;
       // What goes round comes back onto its track: a hue or a share from 0, a turn either way of it.
       const around = spec.type === "angle" ? 360 : spec.wraps === true ? 1 : undefined;
@@ -636,7 +642,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const use = hooks.definition().components![component]!;
     const kind = componentKind(use, hooks.registry);
     const own = linkable(ui, component);
-    const shown = Object.entries(componentProperties(use, hooks.registry)).filter(([key, spec]) => !Object.hasOwn(hooks.registry.place ?? {}, key) && spec.advanced !== true);
+    const shown = Object.entries(componentProperties(use, hooks.registry)).filter(([key, spec]) => !Object.hasOwn(hooks.registry.place ?? {}, key) && (spec.advanced !== true || wanted(`${component}.${key}`)));
     return section(kind.heard === true ? "Sound" : "Look", ...shown.map(([key, spec]) => {
       const { min, max } = spec.range ?? (spec.type === "angle" ? { min: 0, max: 360 } : { min: Math.min(0, spec.rest), max: Math.max(1, 2 * spec.rest) });
       const label = propertyLabel(key, spec, kind.colourLabels ?? {});
@@ -704,6 +710,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // A step opened, or a sibling path's: its layout is what was asked for.
     if (focus.at === "step") unfold("Layout");
     drawLevel(definition);
+    // What it remembers, on every level of the entity but its choices; the scene's root has none.
+    if ((focus.at === "none" || focus.at === "part" || focus.at === "group") && hooks.scene.chosen() !== hooks.scene.root()) {
+      const remembered = folding(el("section", "level-section", el("h3", "level-name"), hooks.history()), "History");
+      const tools = [...body.children].filter((child) => child.classList.contains("focus-tools")).at(-1);
+      if (tools === undefined) body.append(remembered);
+      else tools.before(remembered);
+    }
     fillBeside(beside);
     if (asking !== undefined && rows.length > 0) body.prepend(asked(asking));
     body.scrollTop = scrolled;
@@ -1085,7 +1098,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
             draw();
           }, pickingHolds ? "on" : "ghost"));
           if (pickingHolds) {
-            const size = shapeOf(held as Made, hooks.registry)?.shape.properties?.radius;
+            const now = shapeOf(held as Made, hooks.registry);
+            const size = now?.shape.properties?.[componentKind({ kind: now.shape.kind }, hooks.registry).reach ?? ""];
             for (const [name, entry] of entriesIn(hooks.registry, "shape")) {
               if (isEntryUse(held) && held.use === name) continue;
               swap.append(chip(name, entry.about, () => {
@@ -1144,12 +1158,6 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         });
         head.append(onOff, drop);
         const row = el("div", "focus-chips");
-        for (const usual of USUAL_LINKS[use.kind] ?? []) {
-          const on = hasLink(definition, name, usual);
-          const it = chip(usual.label, on ? "On: tap to stop it" : "Off: tap to start it", () => void edit(withLink(hooks.definition(), name, usual, !on)), on ? "on" : "ghost");
-          it.setAttribute("aria-pressed", String(on));
-          row.append(it);
-        }
         if (names.length > 1) {
           const at = names.indexOf(name);
           for (const [by, label, title] of [[-1, "◂", "Do it earlier"], [1, "▸", "Do it later"]] as const) {
@@ -1159,13 +1167,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
             row.append(it);
           }
         }
-        body.append(row);
+        if (row.childElementCount > 0) body.append(row);
         const knobs: HTMLElement[] = [];
+        scope = name;
+        const linked = linkable(ui(name), name);
         for (const [key, spec] of Object.entries(effectProperties(use, hooks.registry))) {
           const label = spec.label ?? key;
           // Only the folds are counted; the rest run on.
           const whole = use.kind === "kaleidoscope" && key === "folds";
-          knobs.push(numberControl({
+          knobs.push(linked.row!(key, numberControl({
             label,
             value: spec.rest,
             scale: spec.range ?? (spec.type === "angle" ? { min: -180, max: 180 } : { min: Math.min(-200, spec.rest), max: Math.max(200, spec.rest) }),
@@ -1173,7 +1183,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
             key: `focus-effect:${name}/${key}`,
             head: [el("span", "knob-name", label)],
             set: (value) => edit(withProperty(hooks.definition(), `${name}.${key}`, { rest: whole ? Math.round(value) : value, ...(spec.range === undefined ? {} : { range: spec.range }) })),
-          }).element);
+          })));
         }
         body.append(section("Look", ...knobs));
         break;
@@ -1237,7 +1247,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       go(next);
     },
     ask(properties = rows.map((row) => row.property)) {
-      const here = properties.filter((property) => rows.some((row) => row.property === property));
+      const here = properties.filter((property) => hooks.links.has(property));
       if (here.length === 0) return;
       // One property: its motions at once, or put away again.
       if (here.length === 1) return picking.set(picked === here[0] ? undefined : here[0]);

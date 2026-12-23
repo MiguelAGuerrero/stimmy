@@ -11,6 +11,7 @@
 // convert); a component's `angle` is degrees, clockwise.
 
 import type { LibraryEntry } from "../scene/index.ts";
+import { cornersTo } from "./corners.ts";
 import { FORMS } from "./forms.ts";
 
 const PLACE: Readonly<Record<string, LibraryEntry>> = {
@@ -281,8 +282,48 @@ const SELECT: Readonly<Record<string, LibraryEntry>> = {
   },
 };
 
+/** The straight-sided shapes: a line, and polygons whose every corner can be moved. "line" is a layout's name, so the shape's is longer. */
+const STRAIGHT: Readonly<Record<string, LibraryEntry>> = {
+  "straight line": {
+    group: "shape",
+    about: "a stroke from its place outward, along its turn",
+    knobs: { size: { default: 24, min: 0, max: 500, label: "length" } },
+    makes: { kind: "line", properties: { length: "size" } },
+  },
+  triangle: {
+    group: "shape",
+    about: "three corners, each its own to move",
+    knobs: { size: { default: 12, min: 0, max: 500 } },
+    makes: { kind: "free", properties: { radius: "size", corners: 3 } },
+  },
+  square: {
+    group: "shape",
+    about: "four corners, each its own to move",
+    knobs: { size: { default: 12, min: 0, max: 500 } },
+    makes: { kind: "free", properties: { radius: "size", corners: 4 } },
+  },
+  rectangle: {
+    group: "shape",
+    about: "a square drawn wide, each corner its own to move",
+    knobs: { size: { default: 12, min: 0, max: 500 } },
+    makes: { kind: "free", properties: { radius: "size", ...cornersTo([{ x: -0.85, y: 0.53 }, { x: -0.85, y: -0.53 }, { x: 0.85, y: -0.53 }, { x: 0.85, y: 0.53 }]) } },
+  },
+  polygon: {
+    group: "shape",
+    about: "three to eight corners, each its own to move",
+    knobs: { size: { default: 12, min: 0, max: 500 } },
+    makes: { kind: "free", properties: { radius: "size", corners: 6 } },
+  },
+  "sharp star": {
+    group: "shape",
+    about: "a star with straight sides: how many points, and how far in they are drawn",
+    knobs: { size: { default: 12, min: 0, max: 500 } },
+    makes: { kind: "polygon", properties: { radius: "size", sides: 5, star: 0.53 } },
+  },
+};
+
 /** A form's presets, each a shape with a size knob. */
-const SHAPES: Record<string, LibraryEntry> = Object.fromEntries(
+const ROUNDED: Record<string, LibraryEntry> = Object.fromEntries(
   Object.entries(FORMS).map(([name, form]) => [
     name,
     {
@@ -430,7 +471,7 @@ const COMPOSITIONS: Readonly<Record<string, LibraryEntry>> = {
 /** Every entry, by name: one name, one entry, whatever it makes. */
 export const ENTRIES: Readonly<Record<string, LibraryEntry>> = (() => {
   const all: Record<string, LibraryEntry> = {};
-  for (const group of [PLACE, TURN, VARY, MOTION, REACH, SELECT, SHAPES, COMPOSITIONS]) {
+  for (const group of [PLACE, TURN, VARY, MOTION, REACH, SELECT, STRAIGHT, ROUNDED, COMPOSITIONS]) {
     for (const [name, entry] of Object.entries(group)) {
       if (Object.hasOwn(all, name)) throw new Error(`two library entries are called "${name}"`);
       all[name] = entry;

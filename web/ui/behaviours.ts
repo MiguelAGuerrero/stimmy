@@ -23,12 +23,12 @@ import {
   buildNodes, inputShape, isBehaviour, isWithin,
   type BehaviourMove, type BehaviourUse, type EntityDefinition, type ExpressionDefinition, type Json, type LiveEntity, type Registry, type Shape,
 } from "../../src/scene/index.ts";
-import { defaultDepth, knobPages, type Knob } from "./entity-graph.ts";
+import { defaultDepth, effectKnobs, knobPages, type Knob } from "./entity-graph.ts";
 import { el } from "./dom.ts";
-import { wordOf } from "../vocabulary.ts";
-import { outputFor } from "./links.ts";
+import { markWords, wordOf } from "../vocabulary.ts";
+import { heardShape, outputFor, suits, swapped } from "./links.ts";
 import { linkedRow, playedControl, type Picking, type RowLinks } from "./link-rows.ts";
-import { controlsOf, fedBy, playedBy, rackOf, setBase, tidied } from "./motion-links.ts";
+import { controlsOf, fedBy, playedBy, portLabel, rackOf, setBase, tidied } from "./motion-links.ts";
 import { fallbackScale, numberControl } from "./number.ts";
 import { expressionIcon, icon, propertyIcon, componentIcon, shapeIcon } from "./icons.ts";
 
@@ -64,6 +64,7 @@ export function sourcesOf(live: LiveEntity, registry: Registry): Source[] {
 
 /** The knobs (properties, a colour as one) a behaviour on `component` may move: the component's and what hangs off it. */
 export function targetsOf(live: LiveEntity, registry: Registry, component: string): Knob[] {
+  if (live.definition.effects?.[component] !== undefined) return effectKnobs(live.definition, registry).filter((knob) => knob.component === component);
   return knobPages(live, registry).filter((page) => isWithin(live.definition, component, page.component)).flatMap((page) => page.knobs);
 }
 
@@ -174,6 +175,8 @@ export interface BehaviourContext {
   readonly show: (name: string) => void;
   /** Keep the behaviour as an expression of the person's own, called so; a message if it could not be. */
   readonly keep: (name: string, label: string) => string | undefined;
+  /** What the inputs of one of the person's own expressions are played by at first; none for the library's. */
+  readonly takes: (expression: string) => Readonly<Record<string, Shape>> | undefined;
 }
 
 /** One behaviour's card; `update` keeps its trace live. */
@@ -204,7 +207,7 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
   if (ports.length === 0) line1.append("own clock");
   else if (played.length === 0) line1.append("nothing");
   // Each once, however many of its controls it plays.
-  const by = [...new Set(played.flatMap((port) => (fedBy(use, port).length === 0 ? [`${port}: –`] : fedBy(use, port).map(({ from }) => from))))];
+  const by = [...new Set(played.flatMap((port) => (fedBy(use, port).length === 0 ? [`${portLabel(use.behaviour, port, registry)}: –`] : fedBy(use, port).map(({ from }) => from))))];
   by.forEach((from, i) => {
     if (i > 0) line1.append(", ");
     if (from.endsWith(": –")) return line1.append(from);
@@ -247,6 +250,26 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
   const fill = () => {
     if (filled) return;
     filled = true;
+    // Which expression it is: any other in its place, what plays it and what it moves kept.
+    const all = [...knobPages(live, registry, true).flatMap((page) => page.knobs), ...effectKnobs(live.definition, registry)];
+    const onNow = all.filter((knob) => moves(use, knob));
+    const kinds = el("select", "pick");
+    kinds.setAttribute("aria-label", `${name}: expression`);
+    for (const [key, one] of Object.entries(registry.expressions ?? {})) if (key === use.behaviour || onNow.every((knob) => suits(key, knob))) kinds.append(new Option(one.label ?? key, key, false, key === use.behaviour));
+    kinds.addEventListener("change", () => {
+      const takes = context.takes(kinds.value);
+      const made = swapped(live.definition, live.racks, name, { kind: "motion", motion: kinds.value, ...(takes === undefined ? {} : { takes }) }, onNow, heardShape, markWords(), registry);
+      let refused = typeof made === "string" ? made : undefined;
+      if (typeof made !== "string") {
+        context.setOpen(made.rack, true);
+        context.show(made.rack);
+        refused = context.change(made.definition, made.racks);
+      }
+      if (refused === undefined) return;
+      status.textContent = refused;
+      kinds.value = use.behaviour;
+    });
+    card.append(el("div", "behaviour-sec behaviour-kind", icon(expressionIcon(use.behaviour)), kinds));
     // What drives it: a sentence with its picks, then its numbers.
     const driving = el("div", "behaviour-sec", el("h5", "", "Driven by"));
     if (expression === undefined || Object.keys(expression.inputs).length === 0) driving.append(el("p", "sent", "its own clock"));
@@ -518,7 +541,7 @@ export function addBehaviour(component: string, context: BehaviourContext): HTML
         });
         chips.append(chip);
       }
-      if (ports.length > 1) body.append(el("p", "sent", el("em", "", port)));
+      if (ports.length > 1) body.append(el("p", "sent", el("em", "", portLabel(picked, port, registry))));
       body.append(chips);
     }
     body.append(el("h5", "", "Moves"));

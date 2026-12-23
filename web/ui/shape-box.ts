@@ -30,6 +30,8 @@ export interface Sides {
 /** A handle where it sits in that frame. */
 export interface HandleAt extends Point {
   readonly name: string;
+  /** On the shape itself, not its box. */
+  readonly own?: boolean;
 }
 
 /** What a drag asks for, as changes: of properties, of the place in the frame the shape is put in, and degrees of turn. */
@@ -65,7 +67,7 @@ export function sidesOf(kind: ComponentKind, drawn: Scope): Sides | undefined {
 
 /** Its handles, where they are; one whose `when` is not above 0 is not there. */
 export function handlesOf(kind: ComponentKind, drawn: Scope): HandleAt[] {
-  return (kind.handles ?? []).filter((h) => h.when === undefined || evaluate(h.when, drawn) > 0).map((h) => ({ name: h.name, x: evaluate(h.x, drawn), y: evaluate(h.y, drawn) }));
+  return (kind.handles ?? []).filter((h) => h.when === undefined || evaluate(h.when, drawn) > 0).map((h) => ({ name: h.name, x: evaluate(h.x, drawn), y: evaluate(h.y, drawn), ...(h.own === true ? { own: true } : {}) }));
 }
 
 /** What taking the handle to `to` asks for; `own` is the shape's turn and scale in the frame it is put in. */
@@ -139,7 +141,7 @@ export function written(definition: EntityDefinition, shaping: Shaping, change: 
     const spec = specs[key];
     if (spec === undefined) continue;
     const rest = key.endsWith(".h") ? ((value % 360) + 360) % 360 : value;
-    const to = rounded(rest, key.includes(".") ? 0.001 : spec.type === "length" ? 0.1 : spec.type === "angle" ? 1 : 0.01);
+    const to = rounded(rest, key.includes(".") || spec.advanced === true ? 0.001 : spec.type === "length" ? 0.1 : spec.type === "angle" ? 1 : 0.01);
     // A range narrower than where it was taken widens to it, as for its slider.
     definition = withProperty(definition, `${control}.${key}`, { rest: to, ...(spec.range === undefined ? {} : { range: { min: Math.min(spec.range.min, to), max: Math.max(spec.range.max, to) } }) }, registry);
   }

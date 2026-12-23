@@ -151,3 +151,22 @@ test("a turn stops at eighths of a turn", () => {
   assert.equal(snapped(20.4), 20);
   assert.equal(evaluate("deg(atan2(1, 1))", {}), 45);
 });
+
+test("a free polygon's corner goes to the finger, stretched or not; its box sizes it whole, its corners kept", () => {
+  const { drag, definition } = shapes("free", { radius: 100, corners: 4, stretch: 2 });
+  const use = definition.components!.it!;
+  const of = componentKind(use, LIBRARY);
+  assert.equal(of.handles!.filter((h) => h.name.startsWith("corner") && evaluate(h.when!, { corners: 4 }) > 0).length, 4, "a handle for each corner there is");
+  const side = 100 * Math.SQRT1_2;
+  // Its third corner is the upper right.
+  let v = drag("corner 3", 180, -120).next.values;
+  near(v["it.x3"]!, 180 / 200 - Math.SQRT1_2, "across", 0.002);
+  near(v["it.y3"]!, -120 / 100 + Math.SQRT1_2, "down", 0.002);
+  assert.equal(v["it.radius"], 100);
+  v = drag("right", side * 3, 0).next.values;
+  near(v["it.stretch"]!, 3); near(v["it.radius"]!, 100);
+  v = drag("bottom", 0, side * 2).next.values;
+  near(v["it.radius"]!, 200); near(v["it.stretch"]!, 1);
+  v = drag("bottom right", side * 4, side * 2).next.values;
+  near(v["it.radius"]!, 200); near(v["it.stretch"]!, 2);
+});
