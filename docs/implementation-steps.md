@@ -3175,7 +3175,7 @@ The `line` and `polygon` kinds had been drawn since step 102, by scenes written 
 - A line's glow is no longer cut at the edge of its square.
 - Holds instead keeps a line's length as the new shape's size, as it did a radius.
 
-Dragging the corners on the canvas came with the handles for every shape (step 230).
+Dragging the corners on the canvas came with the handles for every shape (step 231).
 
 Checked: type check, tests, build, bench (no steady difference beyond its noise). In Chromium at an emulated iPhone 13: a polygon and a line added to a new scene, a ring filled with rectangles, nine free shapes even, turned, dented and crossed, in Edit and in Play. Not tried on a real phone.
 
@@ -3215,7 +3215,17 @@ Also in, with nothing in the editor yet: **`delay`**, a primitive (`src/core/del
 
 Checked: type check, tests (`test/delay.test.ts`; the compiled engine and lanes held to the reference on it), build, bench. In Chromium at 390 and 320 points: two states, their arrows opened and changed, turned on by taps and off by quiet. Not tried on a real phone.
 
-### Step 230: a shape moved, stretched, turned and coloured where it is (the owner: "you can just expand the width, move them, drag them, scale them, turn them in place without having to go through a form"; "This also includes color"; "ensure that we can quickly link based on the handles that the canvas gives to the user")
+### Step 230: sides that follow a curve (the owner: "we can use our curve functions to find the path thing between any 2 points on the polygon", and a bend as "a nice quality of life")
+
+- **`curve`** on the `free` kind says what every side follows from one corner to the next: straight, round (an arc), or a curve a value takes over a phase (ease in, ease out, ease in out, back out, elastic out; `CURVES` in `src/core/graph.ts`, no copies of them). **`bend`** says how much: a square with round sides at 0.41 is a circle, at 0 it is a square again, and it links as any property does. Each side may have a curve of its own and add to the bend (`curve1`, `bend1` ... under All properties, Shape, Advanced).
+- **How it is drawn** (`free` in `web/render/shapes.ts`): the piece between a side and its curve is turned inside out, which adds what is outside and takes away what is inside, so sides that cross still draw. A side is one float beside its corners, two more attributes in the buffer only such scenes have.
+- **`choices`** on a property kind: it is one of a few things rather than an amount, and the editor shows them to pick from, a curve as its picture (`choiceControl`, `web/ui/number.ts`).
+
+Not yet: a handle at a side's middle to bend it on the canvas.
+
+Checked: type check, tests, build. In Chromium at an emulated iPhone 13: every curve bent both ways, sides of their own, turned and crossed, in Play at full resolution; a curve picked for all sides in Look and for one side in All properties. Not tried on a real phone.
+
+### Step 231: a shape moved, stretched, turned and coloured where it is (the owner: "you can just expand the width, move them, drag them, scale them, turn them in place without having to go through a form"; "This also includes color"; "ensure that we can quickly link based on the handles that the canvas gives to the user")
 
 What is chosen in Edit has a box with handles, as in a photo editor:
 

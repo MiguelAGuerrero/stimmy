@@ -175,7 +175,8 @@ function material(cornered: boolean): THREE.MeshBasicNodeMaterial {
   // OKLCH to linear RGB once a corner, in the vertex stage, not once a pixel.
   const colour = vec4(varying(oklchToLinearNode(lcha.xyz)), lcha.w);
   const own = attribute<"vec4">("shapeOwn", "vec4");
-  const corners = !cornered ? [] : Array.from({ length: CORNER_ROW / 4 }, (_, k) => attribute<"vec4">(`shapeCorners${k}`, "vec4")).flatMap((two) => [two.xy, two.zw]);
+  const corners = !cornered ? [] : Array.from({ length: CORNER_ROW / 4 }, (_, k) => attribute<"vec4">(`shapeCorners${k}`, "vec4"));
+  const listed = corners.slice(0, corners.length * 2 / 3).flatMap((two) => [two.xy, two.zw]).map((at, k) => ({ at, side: corners[corners.length * 2 / 3 + Math.floor(k / 4)]![(["x", "y", "z", "w"] as const)[k % 4]!] }));
   // The square reaches `extent` each way from the row's centre.
   const offset = positionGeometry.xy.mul(where.z.mul(2));
   // Every shape is worked out in its own frame: the turn undone (clockwise, on a world whose y points up), then its stretch.
@@ -189,7 +190,7 @@ function material(cornered: boolean): THREE.MeshBasicNodeMaterial {
     KINDS.forEach((name, i) => {
       if (!cornered && SHAPES[name]!.corners !== undefined) return;
       const draw = () => {
-        out.assign(SHAPES[name]!.shade(p, colour, own, stretch, corners));
+        out.assign(SHAPES[name]!.shade(p, colour, own, stretch, listed));
       };
       const is = kind.lessThan(i + 0.5);
       chain = chain === undefined ? If(is, draw) : chain.ElseIf(is, draw);

@@ -20,8 +20,8 @@
 // its own way. A shape's `angle` is its turn in degrees, clockwise on the
 // screen, as laid out (its parents' turns added).
 
-import { abs, atan, clamp, cos, dot, exp, float, floor, fract, length, max, min, PI, pow, sin, smoothstep, sqrt, TWO_PI, uniform, vec2, vec4 } from "three/tsl";
-import { cornerAt, cornerCount, CORNERS_MOST, formPeak } from "../../src/library/index.ts";
+import { abs, atan, clamp, cos, dot, exp, float, floor, fract, If, length, max, min, PI, pow, sin, smoothstep, sqrt, TWO_PI, uniform, vec2, vec4 } from "three/tsl";
+import { cornerAt, cornerCount, CORNERS_MOST, formPeak, SIDE_CURVES, sideOf, sideReach } from "../../src/library/index.ts";
 import type { Node } from "three/webgpu";
 
 /**
@@ -32,13 +32,22 @@ import type { Node } from "three/webgpu";
  */
 export const ROW = 16;
 
-/** The floats a kind with `corners` has besides its row: x and y of each. */
-export const CORNER_ROW = CORNERS_MOST * 2;
+/** The floats a kind with `corners` has besides its row: x and y of each, then the side that ends at each (`sideCode`). */
+export const CORNER_ROW = CORNERS_MOST * 3;
+
+/** A side as one float: its curve times 4, and its bend, from -1 to 1. */
+const sideCode = (side: { curve: number; bend: number }): number => side.curve * 4 + side.bend;
 
 /** A component's values as `pack` reads them: its own names, lengths scaled, its reach as laid out, its `angle`. */
 export type Values = Readonly<Record<string, number>>;
 
 type Num = Node<"float">;
+
+/** A corner in the shader, and the side that ends at it, as `sideCode` writes it. */
+export interface Corner {
+  readonly at: Node<"vec2">;
+  readonly side: Num;
+}
 
 export interface ShapeKind {
   /** Where it is drawn among the others, unless its component says. */
@@ -52,7 +61,8 @@ export interface ShapeKind {
   /**
    * For a kind whose shape is a list of corners, too many for its row: write
    * them at `o` in `out`, in pixels from its centre, y up, stretched but not
-   * turned. Those it does not use repeat its last. draw.ts keeps them in
+   * turned, then the side ending at each. Corners it does not use repeat its
+   * last, their sides straight. draw.ts keeps them in
    * a buffer of their own, made only for a scene that has such a kind.
    */
   corners?(values: Values, out: Float32Array, o: number): void;
@@ -63,7 +73,7 @@ export interface ShapeKind {
    * `stretch` measures its distances with `apart`, so its edge is as soft and
    * its line as thick all the way round.
    */
-  shade(p: Node<"vec2">, colour: Node<"vec4">, own: Node<"vec4">, stretch: Num, corners: readonly Node<"vec2">[]): Node<"vec4">;
+  shade(p: Node<"vec2">, colour: Node<"vec4">, own: Node<"vec4">, stretch: Num, corners: readonly Corner[]): Node<"vec4">;
 }
 
 /** Write the frame `shade` is given its point in, from a component's values: its stretch and turn; its square widened to hold it. */
@@ -282,10 +292,26 @@ const form: ShapeKind = {
   },
 };
 
+/** The curve numbered `kind` in SIDE_CURVES at `t`, 0 to 1: CURVES (src/core/graph.ts), in the shader. */
+function eased(kind: Num, t: Num): Num {
+  const back = t.sub(1);
+  const at: Record<string, Num> = {
+    easeIn: t.mul(t).mul(t),
+    easeOut: back.mul(back).mul(back).add(1),
+    easeInOut: t.lessThan(0.5).select(t.mul(t).mul(t).mul(4), back.mul(back).mul(back).mul(4).add(1)),
+    backOut: back.mul(back).mul(back).mul(2.70158).add(back.mul(back).mul(1.70158)).add(1),
+    elasticOut: t.lessThanEqual(0).select(float(0), t.greaterThanEqual(1).select(float(1), exp(t.mul(-10 * Math.LN2)).mul(sin(t.mul(10).sub(0.75).mul((2 * Math.PI) / 3))).add(1))),
+  };
+  return SIDE_CURVES.reduce<Num>((rest, name, i) => (at[name] === undefined ? rest : kind.greaterThan(i - 0.5).select(at[name], rest)), t);
+}
+
 /**
  * A filled shape with corners of its own (src/library/corners.ts), any way
  * round, dented or crossing itself: the distance to its nearest side, signed
- * by how many sides a ray crosses (Inigo Quilez's polygon distance). A corner
+ * by how many sides a ray crosses (Inigo Quilez's polygon distance). A bent
+ * side is an arc, or a curve drawn as a graph over the straight side: the
+ * distance is to it, and the piece between it and the straight side is turned
+ * inside out, which adds what is outside and takes away what is inside. A corner
  * that repeats the one before makes a side of no length, which is never
  * crossed and no nearer than that corner. Own: radius.
  */
@@ -293,12 +319,16 @@ const free: ShapeKind = {
   layer: 2,
   pack(values, x, y, out, o) {
     const count = cornerCount(values.corners!);
+    const stretch = Math.max(0.01, values.stretch ?? 1);
+    // Where it is drawn: its sides bend out from the stretched corners.
+    const at = (n: number) => {
+      const corner = cornerAt(count, n, values[`x${n}`]!, values[`y${n}`]!);
+      return { x: corner.x * stretch, y: corner.y };
+    };
     let far = 0;
-    for (let n = 1; n <= count; n++) {
-      const at = cornerAt(count, n, values[`x${n}`]!, values[`y${n}`]!);
-      far = Math.max(far, Math.hypot(at.x, at.y));
-    }
-    head(out, o, x, y, values.radius! * far + 2, values, values.alpha!);
+    for (let n = 1; n <= count; n++) far = Math.max(far, sideReach(at(n), at((n % count) + 1), sideOf(values, n)));
+    // `packFrame` widens every square by its stretch, and this one has it.
+    head(out, o, x, y, (values.radius! * far + 2) / Math.max(1, stretch), values, values.alpha!);
     out[o + 8] = values.radius!;
   },
   corners(values, out, o) {
@@ -311,25 +341,70 @@ const free: ShapeKind = {
       out[o + k * 2] = at.x * across;
       // The world's y points up.
       out[o + k * 2 + 1] = -at.y * down;
+      // The side that ends here: the last, for the first corner; none for one that repeats.
+      const side = k === 0 ? count : k < count ? k : 0;
+      out[o + CORNERS_MOST * 2 + k] = side === 0 ? 0 : sideCode(sideOf(values, side));
     }
   },
-  shade(q, colour, own, stretch, corners) {
-    // Its corners are stretched already, so distances are the screen's.
-    const p = vec2(q.x.mul(stretch), q.y);
-    const nearest = dot(p.sub(corners[0]!), p.sub(corners[0]!)).toVar();
+  shade(framed, colour, own, stretch, corners) {
+    // Its corners are stretched already, so its sides' curves and distances are the screen's.
+    const p = vec2(framed.x.mul(stretch), framed.y);
+    const nearest = dot(p.sub(corners[0]!.at), p.sub(corners[0]!.at)).toVar();
     const sign = float(1).toVar();
-    corners.forEach((from, k) => {
-      const to = corners[(k + corners.length - 1) % corners.length]!;
+    // Which side of a line a point is on is asked a hair off it: a pixel exactly on a straight side that is bent would be told two answers.
+    const q = p.add(vec2(0.00131, 0.00173));
+    corners.forEach(({ at: from, side: code }, k) => {
+      const to = corners[(k + corners.length - 1) % corners.length]!.at;
       const side = to.sub(from);
       const off = p.sub(from);
-      const away = off.sub(side.mul(clamp(dot(off, side).div(max(dot(side, side), 1e-9)), 0, 1)));
-      nearest.assign(min(nearest, dot(away, away)));
+      const long = max(dot(side, side), 1e-9);
       // Crossed when the ray meets it: all three hold, or none does.
-      const above = p.y.greaterThanEqual(from.y);
-      const below = p.y.lessThan(to.y);
-      const left = side.x.mul(off.y).greaterThan(side.y.mul(off.x));
+      const above = q.y.greaterThanEqual(from.y);
+      const below = q.y.lessThan(to.y);
+      const left = side.x.mul(q.y.sub(from.y)).greaterThan(side.y.mul(q.x.sub(from.x)));
       const crossed = above.and(below).and(left).or(above.or(below).or(left).not());
       sign.assign(crossed.select(sign.negate(), sign));
+      const kind = floor(code.div(4).add(0.5));
+      const bend = code.sub(kind.mul(4));
+      const half = sqrt(long).mul(0.5);
+      const rise = abs(bend).mul(half);
+      const ends = min(dot(off, off), dot(p.sub(to), p.sub(to)));
+      If(kind.lessThan(0.5).or(rise.lessThan(0.05)), () => {
+        const straight = off.sub(side.mul(clamp(dot(off, side).div(long), 0, 1)));
+        nearest.assign(min(nearest, dot(straight, straight)));
+      })
+        .ElseIf(kind.lessThan(1.5), () => {
+          // An arc: a circle through both ends, `rise` out at the middle, its centre behind.
+          const round = half.mul(half).add(rise.mul(rise)).div(rise.mul(2));
+          const outward = vec2(side.y, side.x.negate()).div(half.mul(2)).mul(bend.lessThan(0).select(float(-1), float(1)));
+          const fromCentre = off.sub(side.mul(0.5)).sub(outward.mul(rise.sub(round)));
+          const beside = abs(dot(fromCentre, side)).div(half.mul(2));
+          const reach = length(fromCentre).sub(round);
+          // Beside the arc, the nearest of it is an end.
+          const facing = beside.mul(round.sub(rise)).lessThanEqual(dot(fromCentre, outward).mul(half));
+          nearest.assign(min(nearest, facing.select(reach.mul(reach), ends)));
+          const beyond = bend.lessThan(0).select(left, left.not());
+          sign.assign(beyond.and(reach.lessThan(0)).select(sign.negate(), sign));
+        })
+        .Else(() => {
+          // A graph over the side, from the corner it starts at (`to`): how far along, and how far out, in its lengths.
+          const along = dot(p.sub(to), side).div(long).negate();
+          const out = side.y.mul(off.x).sub(side.x.mul(off.y)).div(long);
+          const t = clamp(along, 0, 1);
+          const step = 0.002;
+          const before = eased(kind, clamp(t.sub(step), 0, 1));
+          const after = eased(kind, clamp(t.add(step), 0, 1));
+          const height = eased(kind, t).sub(t).mul(bend);
+          const slope = after.sub(before).div(clamp(t.add(step), 0, 1).sub(clamp(t.sub(step), 0, 1))).sub(1).mul(bend);
+          // The distance straight out, made the distance to the curve by how steep it is there.
+          const reach = out.sub(height).div(sqrt(slope.mul(slope).add(1))).mul(half.mul(2));
+          const over = along.greaterThan(0).and(along.lessThan(1));
+          nearest.assign(min(nearest, over.select(min(ends, reach.mul(reach)), ends)));
+          // Between the straight side and the curve: past one and not the other.
+          const within = out.lessThan(height);
+          const between = over.and(left.select(within.not(), within));
+          sign.assign(between.select(sign.negate(), sign));
+        });
     });
     const cover = inside(sqrt(nearest).mul(sign)).mul(colour.a).mul(clamp(own.x, 0, 1));
     return body(colour, cover);
