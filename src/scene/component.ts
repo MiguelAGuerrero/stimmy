@@ -34,9 +34,17 @@ function placed(racks: Readonly<Record<string, RackDefinition>>, prefix: string)
   return Object.fromEntries(Object.entries(racks).map(([name, rack]) => [`${prefix} › ${name}`, read(rack)]));
 }
 
+export interface Placed {
+  readonly root: ArrangementRoot;
+  readonly racks: Readonly<Record<string, RackDefinition>>;
+  /** The groups inside that say who answers and when, by what their controls are named by. */
+  readonly groups: Readonly<Record<string, Arrangement>>;
+}
+
 /** A group with every component it uses put in place of its use, and the motions they bring; the same group when it uses none. */
-export function withComponents(name: string, root: ArrangementRoot, registry: Registry): { readonly root: ArrangementRoot; readonly racks: Readonly<Record<string, RackDefinition>> } {
+export function withComponents(name: string, root: ArrangementRoot, registry: Registry): Placed {
   const racks: Record<string, RackDefinition> = {};
+  const groups: Record<string, Arrangement> = {};
   const all = <T extends Made>(held: Readonly<Record<string, T>>, within: readonly string[], prefix: string, keyOf: (key: string) => string): Readonly<Record<string, Made>> => {
     const out = Object.fromEntries(Object.entries(held).map(([key, made]) => [key, visit(made, `${prefix} › ${keyOf(key)}`, within)]));
     return Object.keys(held).some((key) => out[key] !== held[key]) ? out : held;
@@ -61,7 +69,12 @@ export function withComponents(name: string, root: ArrangementRoot, registry: Re
     if (!isEntryUse(made) || !isComponent(entry)) return !swapped && filled === fill ? made : ({ ...made, ...(swapped ? { over } : {}), ...(filled === undefined ? {} : { fill: filled }) } as Made);
     if (within.includes(made.use)) throw new Error(`"${entry!.label ?? made.use}" is inside itself`);
     Object.assign(racks, placed(entry!.racks ?? {}, prefix));
-    const inside = visit(entry!.makes as Arrangement, prefix, [...within, made.use]) as Arrangement;
+    const contents = visit(entry!.makes as Arrangement, prefix, [...within, made.use]) as Arrangement;
+    const inside = { ...contents, each: Object.fromEntries(Object.entries(contents.each).map(([key, held]) => {
+      if (!isArrangement(held) || held.reach === undefined) return [key, held];
+      const as = `${prefix} › ${key}`;
+      return [key, (groups[as] = { ...held, as })];
+    })) };
     return {
       ...inside, open: true,
       ...(filled === undefined ? {} : { fill: filled }),
@@ -75,8 +88,8 @@ export function withComponents(name: string, root: ArrangementRoot, registry: Re
   };
   const { parent, layer, path, reach, ...made } = root;
   const out = visit({ ...made, ...(path === undefined ? {} : { path }) } as Made, name, []);
-  if (Object.keys(racks).length === 0 && !usesComponent(made as Made, registry)) return { root, racks };
-  return { root: { ...(out as Arrangement), ...(parent === undefined ? {} : { parent }), ...(layer === undefined ? {} : { layer }), ...(reach === undefined ? {} : { reach }) }, racks };
+  if (Object.keys(racks).length === 0 && !usesComponent(made as Made, registry)) return { root, racks, groups };
+  return { root: { ...(out as Arrangement), ...(parent === undefined ? {} : { parent }), ...(layer === undefined ? {} : { layer }), ...(reach === undefined ? {} : { reach }) }, racks, groups };
 }
 
 /** The components `made` uses, straight or by those it uses. */

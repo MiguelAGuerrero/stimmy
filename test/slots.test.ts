@@ -140,3 +140,25 @@ test("cells and a stack give rooms too", () => {
   const stack = seen(entity({ g: { count: 2, steps: [{ use: "stack", knobs: { width: 200, height: 100 } }], each: { back: { use: "circle", where: "i == 0", fit: "fill" }, front: { use: "circle", where: "i == 1", fit: "fit", share: 0.5 } } } }));
   assert.deepEqual(stack.map(({ x, w, h }) => [x, w, h]), [[0, 200, 100], [0, 50, 50]]);
 });
+
+test("a group kept in a component answers as it did alone, in its order; what uses it may say otherwise", () => {
+  const DOMINO: LibraryEntry = {
+    group: "component", label: "Domino", about: "",
+    makes: { count: 1, each: { line: { ...line(3, { d: { use: "circle" } }), reach: { tap: { order: "u", over: 1 } } } as Made } },
+    racks: { pulse: { behaviour: "pulse", on: "@ › line › d (each)", in: { beat: "tap" }, moves: [{ to: "@ › line › d (each).scale", scale: 1 }] } },
+  };
+  const by: Registry = { ...registry, entries: { ...registry.entries, domino: DOMINO } };
+  const starts = (root: ArrangementRoot, names: string[]) => {
+    const world = createScene({ inputs: { tap: { label: "tap", shape: "moment" as const } }, entities: { e: { definition: entity({ g: root }), racks: [], position: { x: 0, y: 0 } } } }, by);
+    const at = names.map(() => -1);
+    for (let k = 0; k < 200; k++) {
+      stepScene(world, k === 0 ? [{ input: "tap", value: 1 }] : [], 0.01);
+      names.forEach((name, i) => { if (at[i]! < 0 && world.entities.e!.state.values[`${name}.scale`]! > 1.001) at[i] = k; });
+    }
+    return at;
+  };
+  const [a, b, c] = starts({ use: "domino" }, ["g 1 line 1 d", "g 1 line 2 d", "g 1 line 3 d"]);
+  assert.ok(a! >= 0 && Math.abs(b! - a! - 50) <= 1 && Math.abs(c! - a! - 100) <= 1, `${a} ${b} ${c}`);
+  const over = starts({ ...line(2, { it: { use: "domino" } }), reach: { tap: { order: "u", over: 0.4 } } } as ArrangementRoot, ["g 1 it 1 line 3 d", "g 2 it 1 line 1 d"]);
+  assert.ok(over[0]! >= 0 && Math.abs(over[1]! - over[0]! - 40) <= 1, over.join(" "));
+});

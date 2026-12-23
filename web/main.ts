@@ -53,8 +53,9 @@ import { createGraph } from "./ui/graph-view.ts";
 import { BUILT_IN, chosenScene, isMine, pickScene, rooted, sceneArriving, SCENES } from "./scenes/index.ts";
 import { deleteMine, mineScenes, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
 import { madeCount, unmade, nestedCount, partLabel, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
+import { addPart, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
 import { deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
-import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
+import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -154,7 +155,8 @@ camera.position.z = 1;
 const opened = ((): { name: string; scene: SceneDefinition; world: ReturnType<typeof createScene>; refused?: { name: string; why: string } } => {
   const name = chosenScene();
   const open = (which: string) => {
-    const scene = rooted(SCENES[which]!.scene);
+    // A component is no scene: it has no effects on the whole picture to keep.
+    const scene = isPart(which) ? SCENES[which]!.scene : rooted(SCENES[which]!.scene);
     return { name: which, scene, world: createScene(scene, LIBRARY) };
   };
   try {
@@ -172,7 +174,10 @@ const PLACED = expandScene(SCENE, LIBRARY).entities;
 // A scene of one's own (scenes/mine.ts): kept as it is edited, with an undo
 // history of its own. Edits close together (a slider dragged) are one step
 // back. An edit made by Undo or Redo is not a new one.
-const mine = isMine(sceneName);
+/** The component being edited, when that is what the page is on (parts.ts). */
+const part = isPart(sceneName) ? sceneName : undefined;
+const mine = isMine(sceneName) || part !== undefined;
+const saved = (scene: SceneDefinition): string | undefined => (part === undefined ? saveMine(sceneName, scene) : savePart(part, scene, LIBRARY));
 /** The scene as written, as it is now: each entity's definition without what its arrangements made. */
 function sceneNow(): string {
   const entities = Object.fromEntries(Object.entries(SCENE.entities).filter(([name]) => world.entities[name] !== undefined).map(([name, placement]) => {
@@ -206,7 +211,7 @@ function edited(): void {
       history.at++;
     }
     history.last = performance.now();
-    const refused = saveMine(sceneName, JSON.parse(now));
+    const refused = saved(JSON.parse(now));
     if (refused !== undefined) say(refused);
     showHistory();
   });
@@ -226,7 +231,7 @@ function replay(at: number): void {
     }
     history.at = at;
     history.last = 0;
-    saveMine(sceneName, scene);
+    saved(scene);
   } catch (error) {
     say(error instanceof Error ? error.message : String(error));
   } finally {
@@ -513,10 +518,12 @@ let lanesShown = { name: "", lanes: "" };
   };
   group("Scenes", Object.entries(BUILT_IN));
   group("Yours", Object.entries(SCENES).filter(([name]) => isMine(name)));
+  group("Components", Object.entries(SCENES).filter(([name]) => isPart(name)));
   const actions = document.createElement("optgroup");
   actions.label = "Make";
-  actions.append(new Option("+ New scene", "~new"));
-  if (isMine(sceneName)) actions.append(new Option("Rename this scene …", "~rename"), new Option("Delete this scene …", "~delete"));
+  actions.append(new Option("+ New scene", "~new"), new Option("+ New component", "~part"));
+  const it = part === undefined ? "scene" : "component";
+  if (mine) actions.append(new Option(`Rename this ${it} …`, "~rename"), new Option(`Delete this ${it} …`, "~delete"));
   pick.append(actions);
   pick.value = sceneName;
   document.querySelector<HTMLElement>("#sceneLabel")!.textContent = SCENES[sceneName]!.label;
@@ -524,10 +531,15 @@ let lanesShown = { name: "", lanes: "" };
     const asked = pick.value;
     pick.value = sceneName;
     if (asked === "~new") return void choose(newMine(), true);
+    if (asked === "~part") {
+      const made = addPart("Component");
+      return "refused" in made ? say(made.refused) : openPart(made.key, true);
+    }
     if (asked === "~rename") {
-      const label = prompt("Call this scene", SCENES[sceneName]!.label)?.trim();
+      const label = prompt(`Call this ${it}`, SCENES[sceneName]!.label)?.trim();
       if (label) {
-        renameMine(sceneName, label);
+        const refused = part === undefined ? void renameMine(sceneName, label) : renamePart(part, label);
+        if (typeof refused === "string") return say(refused);
         document.querySelector<HTMLElement>("#sceneLabel")!.textContent = label;
         // The focus bar's first crumb is the scene's name.
         focusBar?.refresh();
@@ -541,6 +553,16 @@ let lanesShown = { name: "", lanes: "" };
 }
 /** Delete a scene of the person's own, the one in view unless another is named, and open the circle, where Undo brings it back. */
 function deleteScene(name = sceneName): void {
+  if (isPart(name)) {
+    // Used somewhere: it says where, and stays.
+    const label = ownParts()[name]?.label ?? SCENES[name]!.label;
+    const users = partUsers(name, Object.values(mineScenes()));
+    if (users.length > 0) return say(`${label} is used in ${users.join(", ")}`);
+    if (!confirm(`Delete "${label}"? It cannot be brought back.`)) return;
+    const refused = deletePart(name, Object.values(mineScenes()));
+    if (refused !== undefined) return say(`${label} is ${refused}`);
+    return leavePart();
+  }
   // Only where it could not be kept for Undo is it asked first.
   if (!stashDeleted(name) && !confirm(`Delete "${SCENES[name]!.label}"? It cannot be brought back.`)) return;
   deleteMine(name);
@@ -549,6 +571,31 @@ function deleteScene(name = sceneName): void {
 const docDelete = document.querySelector<HTMLButtonElement>("#docDelete")!;
 docDelete.hidden = !mine;
 docDelete.addEventListener("click", () => deleteScene());
+const EDITED_FROM = "stimmy.partFrom";
+/** Where to go back to from the component open: the scenes and components gone through to it. */
+function partsBack(): string[] {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(EDITED_FROM) ?? "[]") as unknown;
+    return Array.isArray(kept) ? kept.filter((name): name is string => typeof name === "string" && Object.hasOwn(SCENES, name)) : [];
+  } catch {
+    return [];
+  }
+}
+function keepBack(back: readonly string[]): void {
+  try { sessionStorage.setItem(EDITED_FROM, JSON.stringify(back)); } catch { /* storage refused: back is the circle */ }
+}
+/** Open a component to edit it: once the edit before it is kept. */
+function openPart(name: string, fresh = false): void {
+  keepBack([...(part === undefined ? [] : partsBack()), sceneName]);
+  setTimeout(() => void (fresh ? choose(name, true) : pickScene(name, { mode: "edit" })), 20);
+}
+/** Back to where the component was opened from. */
+function leavePart(): void {
+  const back = partsBack();
+  const to = back.pop() ?? "circle";
+  keepBack(back);
+  setTimeout(() => pickScene(to, { mode: "edit" }), 20);
+}
 /** Run another scene: the loaded kit, if it is the person's, keeps it (web/ui/kits.ts). */
 async function choose(name: string, fresh = false): Promise<void> {
   await sounds?.kits.sceneChosen(name);
@@ -1340,6 +1387,7 @@ interface Guide {
   readonly slots: readonly GuidePoint[];
   /** The paths nested in its copies, each where its copy put it. */
   readonly paths: Slots["paths"];
+  readonly rooms: Slots["rooms"];
 }
 /** Marks past this many are left out: a field of thousands would bury the guide. */
 const MARKS_UP_TO = 400;
@@ -1348,10 +1396,10 @@ function guidesFor(root: ArrangementRoot): Guide {
   let guide = guideCache.get(root);
   if (guide === undefined) {
     try {
-      const { slots, paths } = slotsOf(root, LIBRARY);
-      guide = { lines: guideOf(root, LIBRARY), centres: copyCentres(root, LIBRARY).slice(0, MARKS_UP_TO), slots: slots.slice(0, MARKS_UP_TO), paths };
+      const { slots, paths, rooms } = slotsOf(root, LIBRARY);
+      guide = { lines: guideOf(root, LIBRARY), centres: copyCentres(root, LIBRARY).slice(0, MARKS_UP_TO), slots: slots.slice(0, MARKS_UP_TO), paths, rooms: rooms.slice(0, MARKS_UP_TO) };
     } catch {
-      guide = { lines: [], centres: [], slots: [], paths: [] };
+      guide = { lines: [], centres: [], slots: [], paths: [], rooms: [] };
     }
     guideCache.set(root, guide);
   }
@@ -1544,10 +1592,11 @@ function guidesIn(root: ArrangementRoot, inner: readonly string[], chain = alone
   const all = guidesFor(root);
   if (chain === undefined || inner.length === 0) return all;
   const level = pathAtRoot(root, inner);
+  const within = (p: { readonly inner: readonly string[]; readonly chain: readonly number[] }) => inner.every((n, k) => p.inner[k] === n) && inCopy(p.chain, chain);
   // Its own slots, if nothing is on it yet.
   const empty = level !== undefined && isArrangement(level) && Object.keys(level.each).length === 0;
   const own = empty ? slotsOf(root, LIBRARY, inner) : undefined;
-  return { ...all, lines: [], centres: [], slots: own?.slots.filter((_, k) => inCopy(own.copies![k]!.chain, chain)) ?? [], paths: all.paths.filter((p) => inner.every((n, k) => p.inner[k] === n) && inCopy(p.chain, chain)) };
+  return { ...all, lines: [], centres: [], rooms: all.rooms.filter(within), slots: own?.slots.filter((_, k) => inCopy(own.copies![k]!.chain, chain)) ?? [], paths: all.paths.filter(within) };
 }
 function drawGuides(): void {
   const live = world.entities[selected];
@@ -1570,7 +1619,7 @@ function drawGuides(): void {
   }
   const toScreen = onScreen();
   const places = layout(live!.definition, exposedValues(live!.entity, live!.state), LIBRARY);
-  const drawn: { name: string; lines: string; inner: string; slots: string[]; marks: string[]; first: string | undefined; acted: string[]; knobs: { spot: string; knob: string; copy: number; label: string; step: number }[]; count?: { spot: string; label: string }; nested?: { lines: string; here: string }; near?: { x: number; y: number; r: number; scale: number } }[] = [];
+  const drawn: { name: string; lines: string; inner: string; rooms: string; slots: string[]; marks: string[]; first: string | undefined; acted: string[]; knobs: { spot: string; knob: string; copy: number; label: string; step: number }[]; count?: { spot: string; label: string }; nested?: { lines: string; here: string }; near?: { x: number; y: number; r: number; scale: number } }[] = [];
   for (const name of names) {
     const root = liveRoot(live!, name);
     const frame = root === undefined ? undefined : placeOf(live!, name, root, places);
@@ -1581,7 +1630,7 @@ function drawGuides(): void {
       return `${to.x.toFixed(1)} ${to.y.toFixed(1)}`;
     };
     const chosenInner = "inner" in focus ? (focus.inner ?? []) : [];
-    const { lines, centres, slots, paths } = guidesIn(root, chosenInner);
+    const { lines, centres, slots, paths, rooms } = guidesIn(root, chosenInner);
     // Each copy's centre, where it lies on the path; the first larger, the path's way read from it.
     const marks = centres.map(at);
     if (lines.length === 0 && marks.length === 0 && slots.length === 0 && paths.length === 0) continue;
@@ -1629,7 +1678,7 @@ function drawGuides(): void {
       near = { ...toScreen(playedAt), r: (nearPreview ?? Number(who.knobs?.reach ?? entryOf(who.use, LIBRARY).knobs!.reach!.default)) * frame.scale, scale: frame.scale };
     }
     const path = (list: readonly GuidePoint[][]) => list.map((line) => `M${line.map(at).join("L")}`).join("");
-    drawn.push({ name, lines: path(lines), inner: path(paths.flatMap((p) => p.lines)), slots: slots.map(at), marks: marks.slice(1), first: marks[0], acted, knobs, ...(count === undefined ? {} : { count }), ...(nested === undefined ? {} : { nested }), ...(near === undefined ? {} : { near }) });
+    drawn.push({ name, lines: path(lines), inner: path(paths.flatMap((p) => p.lines)), rooms: rooms.map(({ corners }) => `M${corners.map(at).join("L")}Z`).join(""), slots: slots.map(at), marks: marks.slice(1), first: marks[0], acted, knobs, ...(count === undefined ? {} : { count }), ...(nested === undefined ? {} : { nested }), ...(near === undefined ? {} : { near }) });
   }
   // A part chosen: ringed where it is.
   let partRing: { at: string; r: number } | undefined;
@@ -1641,7 +1690,7 @@ function drawGuides(): void {
     }
   }
   const bright = focus.at === "step";
-  const key = `${guideDragging ?? ""}|${focus.at}|${bright}|${partRing?.at ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.inner}|${d.slots.join()}|${d.first}|${d.marks.join()}|${d.acted.join()}|${d.knobs.map((k) => k.spot + k.label).join()}|${d.count?.spot ?? ""}${d.count?.label ?? ""}|${d.nested?.lines ?? ""}|${d.near === undefined ? "" : `${d.near.x} ${d.near.y} ${d.near.r}`}`).join(";") + (boxed === undefined ? "" : boxKey(boxed));
+  const key = `${guideDragging ?? ""}|${focus.at}|${bright}|${partRing?.at ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.inner}|${d.rooms}|${d.slots.join()}|${d.first}|${d.marks.join()}|${d.acted.join()}|${d.knobs.map((k) => k.spot + k.label).join()}|${d.count?.spot ?? ""}${d.count?.label ?? ""}|${d.nested?.lines ?? ""}|${d.near === undefined ? "" : `${d.near.x} ${d.near.y} ${d.near.r}`}`).join(";") + (boxed === undefined ? "" : boxKey(boxed));
   // The bar along the top while a driver is in hand, or the switch in the corner: no handle goes under it.
   const bar = sceneView.querySelector<HTMLElement>(".pick-banner:not([hidden])") ?? (scopeSwitch.hidden ? undefined : scopeSwitch);
   const shownAs = `${key}|${bar?.className ?? ""}`;
@@ -1669,12 +1718,13 @@ function drawGuides(): void {
   const children: Element[] = [];
   /** The layout's own handles, over the box: one near its side is still in reach. */
   const reshape: Element[] = [];
-  for (const { name, lines, inner, slots, marks, first, acted, knobs, count, nested, near } of drawn) {
+  for (const { name, lines, inner, rooms, slots, marks, first, acted, knobs, count, nested, near } of drawn) {
     const all = [...(first === undefined ? marks : [first, ...marks]), ...slots];
     // What a touch finds: the line, and each copy's centre (a layout drawn with no line, seeds, is touched there).
     const hit = svg("path", { class: "guide-hit", d: lines + inner + all.map((spot) => `M${spot}l0 0`).join(""), "data-arrangement": name });
     const group = svg("g", { class: `guide${name === guideDragging ? " dragging" : ""}${bright ? " bright" : ""}` });
     group.append(hit, svg("path", { class: "guide-line", d: lines }));
+    if (rooms !== "") group.append(svg("path", { class: "guide-line room", d: rooms }));
     if (inner !== "") group.append(svg("path", { class: "guide-line inner", d: inner }));
     if (nested !== undefined) group.append(svg("path", { class: "guide-line chosen", d: nested.lines }), svg("path", { class: "guide-line chosen here", d: nested.here }));
     // Where nothing is yet: an empty path's slots, hollow, waiting to be filled.
@@ -1776,7 +1826,10 @@ function boxNow(live: LiveEntity, focus: Focus): Boxed | undefined {
       let frame: Boxed["frame"] = placed;
       let points: readonly GuidePoint[];
       const guide = guidesFor(root);
-      if (inner.length === 0) points = [...guide.lines.flat(), ...guide.centres, ...guide.slots];
+      const round = inner.length === 0 && isPartUse(root as Made, LIBRARY) ? sizeOfGroup(root, LIBRARY) : undefined;
+      // A component is round all it draws: its paths are its own.
+      if (round !== undefined) points = [{ x: round.x - round.w / 2, y: round.y - round.h / 2 }, { x: round.x + round.w / 2, y: round.y + round.h / 2 }];
+      else if (inner.length === 0) points = [...guide.lines.flat(), ...guide.centres, ...guide.slots, ...guide.rooms.flatMap((r) => r.corners)];
       else {
         const here = nestedHere(guide.paths, inner);
         if (here === undefined) return undefined;
@@ -2637,6 +2690,18 @@ focusBar = attachFocus({
     }
   },
   announce: (text) => say(text),
+  parts: {
+    offered: () => partsFor(part, LIBRARY),
+    editing: part,
+    open: (name) => openPart(name),
+    done: leavePart,
+    save: (group, label) => {
+      const live = world.entities[selected]!;
+      const { makes, racks, own } = partFrom(live.definition, live.racks, [group], LIBRARY);
+      const made = addPart(label, makes, racks);
+      return "refused" in made ? made : { ...made, own };
+    },
+  },
   remove: (name) => removeComponent(selected, name),
   chooseEntity: (name) => select(name),
   history: () => {
@@ -2790,7 +2855,7 @@ function pathsOnScreen(group: string, chosen: readonly string[]): { x: number; y
     const n = next === undefined ? 1 : Math.max(1, Math.ceil(Math.hypot(next.x - p.x, next.y - p.y) / 8));
     return Array.from({ length: n }, (_, i) => place.at(next === undefined ? p : { x: p.x + ((next.x - p.x) * i) / n, y: p.y + ((next.y - p.y) * i) / n }));
   }));
-  return { x: middle.x, y: middle.y, paths: [{ inner: [], chain: [], points: [...along(guide.lines), ...guide.centres.map(place.at), ...guide.slots.map(place.at)] }, ...guide.paths.map((p) => ({ inner: p.inner, chain: p.chain, points: along(p.lines) }))] };
+  return { x: middle.x, y: middle.y, paths: [{ inner: [], chain: [], points: [...along(guide.lines), ...guide.centres.map(place.at), ...guide.slots.map(place.at), ...guide.rooms.flatMap((r) => r.corners).map(place.at)] }, ...guide.paths.map((p) => ({ inner: p.inner, chain: p.chain, points: along(p.lines) }))] };
 }
 /** Which copy of the chosen nested path was touched: the one its turn handle is on. */
 let touchedChain: readonly number[] = [];
@@ -3688,7 +3753,7 @@ function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string
       const frame = root === undefined ? undefined : frameOf(focus.group, root, places);
       if (root !== undefined && frame !== undefined) {
         const guides = guidesIn(root, focus.inner ?? [], now.chain);
-        for (const p of [...guides.lines.flat(), ...guides.centres, ...guides.slots, ...guides.paths.flatMap((path) => path.lines.flat())]) {
+        for (const p of [...guides.lines.flat(), ...guides.centres, ...guides.slots, ...guides.rooms.flatMap((r) => r.corners), ...guides.paths.flatMap((path) => path.lines.flat())]) {
           const { x, y } = frame.at(p);
           boxes.push(round(x, y, 0));
         }
@@ -3923,7 +3988,7 @@ if (sceneArrived?.add === true && shell.mode === "edit") focusBar.set({ at: "add
 if (opened.refused !== undefined) {
   const { name, why } = opened.refused;
   console.error(`the scene "${name}" could not be opened: ${why}`);
-  say(`${SCENES[name]!.label} could not be opened: ${why}`, isMine(name) ? [{ label: "Delete it", run: () => deleteScene(name) }] : [], 20000);
+  say(`${SCENES[name]!.label} could not be opened: ${why}`, isMine(name) || isPart(name) ? [{ label: "Delete it", run: () => deleteScene(name) }] : [], 20000);
 }
 // A scene was just deleted: said here, with Undo to bring it back and open it.
 const deleted = takeDeleted();

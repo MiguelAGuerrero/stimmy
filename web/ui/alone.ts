@@ -87,6 +87,8 @@ export function aloneOf(definition: EntityDefinition, focus: Focus, touched: rea
   const most = copies.reduce((far, { name }) => Math.max(far, reach(name)), 0);
   const chain = copies.find((c) => touched.length >= depth && inCopy(touched, c.chain))?.chain ?? copies.find((c) => reach(c.name) >= most / 2)?.chain ?? inner.map((_, k) => touched[k] ?? 1);
   const members = copies.filter((c) => inCopy(c.chain, chain)).map((c) => c.name);
+  // Nothing in it yet to see by itself: it shows where it is.
+  if (members.length === 0) return undefined;
   return { id, members: new Set(members), chain, ...holderOf(key === undefined ? holderOfPath(definition, focus.group, members) : components[members[0] ?? ""]?.parent) };
 }
 

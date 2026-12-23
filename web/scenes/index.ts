@@ -20,6 +20,7 @@ import { GARDEN } from "./garden.ts";
 import { KALEIDOSCOPE } from "./kaleidoscope.ts";
 import { COMETS } from "./comets.ts";
 import { isMine, mineScenes, rooted } from "./mine.ts";
+import { ownParts, partScene } from "../parts.ts";
 
 export interface SceneEntry {
   readonly label: string;
@@ -49,6 +50,8 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
 export const SCENES: Readonly<Record<string, SceneEntry>> = {
   ...BUILT_IN,
   ...Object.fromEntries(Object.entries(mineScenes()).map(([name, entry]) => [name, { label: entry.label, about: "your own scene, kept on this device", scene: entry.scene, mine: true }])),
+  // Each component, by itself, to edit (parts.ts).
+  ...Object.fromEntries(Object.entries(ownParts()).map(([name, part]) => [name, { label: part.label, about: "a component of your own: a change here is a change everywhere it is used", scene: partScene(part), mine: true }])),
 };
 
 export { isMine, rooted };

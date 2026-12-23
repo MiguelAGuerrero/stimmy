@@ -218,6 +218,9 @@ export interface Arrangement extends Held {
   /** A component's contents, in place of its use (component.ts): it reads nothing of where it is but the values handed down, and `fill` fills its slots. */
   readonly open?: true;
   readonly fill?: Readonly<Record<string, Made>>;
+  /** A group kept in a component: who among its copies answers, and when, as it did alone; and once the component is put in place, what its controls are named by. */
+  readonly reach?: Readonly<Record<string, Reach>>;
+  readonly as?: string;
 }
 
 /** What a copy holds: a shape, an arrangement, an entry that makes one, or a slot left empty. */
@@ -430,8 +433,8 @@ interface Making {
   readonly live?: ReadonlyMap<object, Driven>;
   /** The size of what is fitted, by what it is and the knobs it reads, worked out once. */
   readonly sizes: Map<object, Map<string, Size | undefined>>;
-  /** Properties each of the root's copies has for itself (`ownOf`), in place of the control's: what a reach plays a copy at a time. */
-  own?: ReadonlySet<string>;
+  /** By group (the root, or one a component keeps, by its name): properties each of its copies has for itself (`ownOf`), in place of the control's: what a reach plays a copy at a time. */
+  own?: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 /** What is driven, as copy `i` reads it: its own version of what it has for itself. */
@@ -730,10 +733,12 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
   // Its copies moved on along its path: each placed where the copy `along` of the way on was, wrapping round.
   const on = sums.multiply(laid.along, count);
   const all = making;
+  const as = depth === 0 ? all.root : made.as;
+  const own = as === undefined ? undefined : all.own?.get(as);
   const flow = flowOf(made, count, env, making);
   const spaced = roomOf(made, count, laid, env, making);
   for (let i = 0; i < count; i++) {
-    if (depth === 0 && all.own !== undefined && all.live !== undefined) making = { ...all, live: ownLive(all.live, all.root, i, all.own) };
+    if (own !== undefined && all.live !== undefined) making = { ...all, live: ownLive(all.live, as!, i, own) };
     const at_ = on === 0 ? i : sums.remainder(sums.add(i, on), count);
     const numbers = { ...parent, i: at_, n: count, t: sums.divide(at_, count), u: count > 1 ? sums.divide(at_, count - 1) : 0, depth: depth - (env.base ?? 0), hash: hash(i + (depth - (env.base ?? 0)) * 7919 + atRest(env.numbers.i ?? 0) * 104729), before: flow.before[i]!, share: flow.share[i]! };
     const values: Record<string, Val> = { ...env.values, ...HOME };
@@ -862,7 +867,7 @@ function atStill(env: Env, making: Making): { env: Env; making: Making } {
 }
 
 /** A box round something: its middle and its size. */
-interface Size {
+export interface Size {
   readonly x: number;
   readonly y: number;
   readonly w: number;
@@ -930,6 +935,16 @@ function sizeOf(made: Exclude<Made, Hole>, env: Env, making: Making): Size | und
   const size = boxRound(aside.making.out, making.registry);
   known.set(key, size);
   return size;
+}
+
+/** The box round all a group makes, at rest, in its own frame; undefined when nothing in it has one. */
+export function sizeOfGroup(root: ArrangementRoot, registry: Registry): Size | undefined {
+  const { parent: _parent, layer: _layer, path: _path, reach: _reach, ...made } = root;
+  try {
+    return sizeOf(made as Exclude<Made, Hole>, { numbers: {}, knobs: {}, values: {} }, makingFor(registry, "size", root, FUNCTIONS));
+  } catch {
+    return undefined;
+  }
 }
 
 /** The box round components at rest; undefined when none has a box. */
@@ -1099,8 +1114,8 @@ export interface Arranged {
   readonly controls: Record<string, ComponentUse>;
   readonly nodes: Record<string, Node>;
   readonly links: readonly Link[];
-  /** What each copy has for itself, by the control's property it stands for (`ownOf`). */
-  readonly own: Readonly<Record<string, Property>>;
+  /** What each copy of a group has for itself, by the group, then the control's property it stands for (`ownOf`). */
+  readonly own: ReadonlyMap<string, Readonly<Record<string, Property>>>;
 }
 
 /**
@@ -1108,10 +1123,11 @@ export interface Arranged {
  * ..." for each copy, down to its shapes (and a pivot for each copy whose
  * place moves), and the nodes and links its moves run on. Every formula is
  * worked out here, once; the components' place and properties are rests.
- * Of what is `driven`, a copy reads its own version of what is `each`: any
- * control of its steps or of what it holds, but not the group's path itself.
+ * Of what is `driven`, a copy reads its own version of what `each` has for its
+ * group (the root by its name, or one a component keeps): any control of its
+ * steps or of what it holds, but not the group's path itself.
  */
-export function arrangeAll(name: string, use: ArrangementRoot, registry: Registry, driven: (property: string) => boolean = () => false, each: (property: string) => boolean = () => false): Arranged {
+export function arrangeAll(name: string, use: ArrangementRoot, registry: Registry, driven: (property: string) => boolean = () => false, each: ReadonlyMap<string, ReadonlySet<string>> = new Map()): Arranged {
   // The components it uses, put in their places; what of them has controls is only what their own motions are on.
   const written = use;
   use = withComponents(name, use, registry).root;
@@ -1119,12 +1135,12 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
   let made = madeOf(use);
   const controlled = (rootMade?: Made) => {
     const all = controlsOf(name, use, registry, rootMade);
-    return use === written ? all : seenControls(all, controlsOf(name, written, registry), driven);
+    return use === written ? all : seenControls(all, controlsOf(name, written, registry), driven, new Set([...each.keys()].map((group) => pathName(group))));
   };
   let controls = controlled();
   const moving = controls.some((control) => control.use !== undefined && control.slots.some((slot) => driven(`${control.component}.${slot.property}`)));
   let live: Map<object, Driven> | undefined;
-  const own_: Record<string, Property> = {};
+  const own_ = new Map<string, Record<string, Property>>();
   if (moving) {
     // Each part its own object, so what is driven is found by the part it is on.
     made = JSON.parse(JSON.stringify(made)) as Made;
@@ -1139,15 +1155,17 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
         part[slot.of][slot.key] = { ref, at: slot.kind.rest };
         live.set(slot.part, part);
         // The group's path, and the knobs of a composition it is, are the group's: worked out before there are copies.
-        if (slot.part !== made && each(ref)) {
+        const group = slot.part === made ? undefined : [...each].find(([as, has]) => has.has(ref) && (as === name || component.startsWith(`${as} › `) || (component === pathName(as) && (slot.part as Arrangement).as !== as)))?.[0];
+        if (group !== undefined) {
           const { type, rest, range } = slot.kind;
-          own_[ref] = { rest, ...(type === undefined ? {} : { type }), ...(range === undefined ? {} : { range }) } as Property;
+          if (!own_.has(group)) own_.set(group, {});
+          own_.get(group)![ref] = { rest, ...(type === undefined ? {} : { type }), ...(range === undefined ? {} : { range }) } as Property;
         }
       }
     }
   }
   const making = makingFor(registry, name, use, FUNCTIONS, live);
-  if (Object.keys(own_).length > 0) making.own = new Set(Object.keys(own_));
+  if (own_.size > 0) making.own = new Map([...own_].map(([group, has]) => [group, new Set(Object.keys(has))]));
   // A group of copies has a path, an unseen component they are nested in (docs/path-plan.md): one shape alone has none.
   const isPath = resolvesToArrangement(made, registry);
   const own = Object.fromEntries(controls.flatMap(({ component, use: control }) => (control === undefined ? [] : [[component, parent === undefined || control.parent !== undefined ? control : { ...control, parent }]])));
@@ -1159,10 +1177,10 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
 }
 
 /** The controls of a group whose components are put in place: those of the group as written, and of its components what their motions drive. */
-function seenControls(all: readonly Control[], written: readonly Control[], driven: (property: string) => boolean): Control[] {
+function seenControls(all: readonly Control[], written: readonly Control[], driven: (property: string) => boolean, kept: ReadonlySet<string>): Control[] {
   const own = new Map(written.map((control) => [control.component, new Set(control.slots.map((slot) => slot.property))]));
   const out: Control[] = [];
-  const needed = new Set<string>();
+  const needed = new Set(kept);
   for (const control of [...all].reverse()) {
     const slots = control.slots.filter((slot) => own.get(control.component)?.has(slot.property) === true || driven(`${control.component}.${slot.property}`));
     if (slots.length === 0 && !needed.has(control.component)) continue;
@@ -1621,6 +1639,8 @@ export interface Slots {
   readonly lines: GuidePoint[][];
   /** Every nested path, wherever a copy put it: the names down to it, the copies it is in (1 on, outer first), its frame and its own guide. */
   readonly paths: { readonly inner: readonly string[]; readonly chain: readonly number[]; readonly frame: Frame; readonly lines: GuidePoint[][] }[];
+  /** The room each copy of a layout like a row or a grid has, its four corners, in the group's frame. */
+  readonly rooms: { readonly inner: readonly string[]; readonly chain: readonly number[]; readonly corners: readonly GuidePoint[] }[];
 }
 
 /**
@@ -1634,7 +1654,7 @@ export interface Slots {
  */
 export function slotsOf(root: ArrangementRoot, registry: Registry, at?: readonly string[]): Slots {
   const { parent: _parent, layer: _layer, path, ...made } = root;
-  const out: Slots = { slots: [], lines: [], paths: [], ...(at === undefined ? {} : { copies: [] }) };
+  const out: Slots = { slots: [], lines: [], paths: [], rooms: [], ...(at === undefined ? {} : { copies: [] }) };
   const making = (functions: Functions): Making => makingFor(registry, "slots", root, functions);
   const placing = making(FUNCTIONS);
   const steady = making(STEADY);
@@ -1687,14 +1707,22 @@ export function slotsOf(root: ArrangementRoot, registry: Registry, at?: readonly
     const empty = Object.keys(arrangement.each).length === 0;
     // Copies that hold only shapes have nothing to say here: none is worked out.
     const wanted = at === undefined ? empty : here(keys);
+    const roomy = !within_ && at === undefined && steps.some((step) => isEntryUse(step) && registry.entries?.[step.use]?.container === true);
     const within = Object.entries(arrangement.each).filter(([, child]) => isHole(child) || leadsToPath(child, registry));
     const spaced = within.length === 0 ? 0 : roomOf(arrangement, count, { along: 0, wide: settings?.wide ?? 1, tall: settings?.tall ?? 1 }, env, placing);
-    for (let i = 0; wanted || within.length > 0 ? i < count : false; i++) {
+    for (let i = 0; wanted || roomy || within.length > 0 ? i < count : false; i++) {
       const at_ = along === 0 ? i : (((i + along) % count) + count) % count;
       const copy = local(at_, hash(i + (depth - (env.base ?? 0)) * 7919 + atRest(env.numbers.i ?? 0) * 104729), placing);
       if (wanted) {
         out.slots.push({ x: copy.frame.x, y: copy.frame.y });
         out.copies?.push({ chain: [...chain, i + 1], scope: restsOf(scopeOf(copy.env)) });
+      }
+      if (roomy) {
+        const [w, h] = [atRest(copy.values["slot.w"] ?? 0) / 2, atRest(copy.values["slot.h"] ?? 0) / 2];
+        if (w > 0 && h > 0) {
+          const corners = [[-w, -h], [w, -h], [w, h], [-w, h]].map(([x, y]) => compose(copy.frame, { x: x!, y: y!, angle: 0, scale: 1 })).map(({ x, y }) => ({ x, y }));
+          out.rooms.push({ inner: keys, chain, corners });
+        }
       }
       if (within.length === 0) continue;
       for (const { key, made: child, env: its, fit } of heldBy({ ...arrangement, each: Object.fromEntries(within) }, i, copy.env, copy.values, spaced, placing)) {

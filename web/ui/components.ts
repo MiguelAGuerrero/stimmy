@@ -20,7 +20,7 @@
 // changes it as it is dragged for a small group, and when it is let go of for
 // a large one, since every copy is made again.
 
-import { ARRANGEMENT_BUDGET, componentKind, evaluate, isShapeMade, knobValues, entryOf, guideOf, pathName, isArrangement, isHole, isEntryUse, isMoveStep, parseFormula, type Arrangement, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
+import { ARRANGEMENT_BUDGET, componentKind, evaluate, isShapeMade, knobValues, entryOf, guideOf, pathName, isArrangement, isHole, isEntryUse, isMoveStep, parseFormula, type Arrangement, type LibraryEntry, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
 import { fallbackScale, numberControl, type NumberControl } from "./number.ts";
@@ -35,7 +35,12 @@ export interface ComponentsContext {
   readonly announce?: (text: string, before?: EntityDefinition) => void;
   /** Open the folder of the arrangement `name` once the Inspector is built again. */
   readonly reveal: (name: string) => void;
+  /** The person's own components that may go here (web/parts.ts). */
+  readonly parts?: () => readonly (readonly [string, LibraryEntry])[];
 }
+
+/** A component's name as a group's: without what names inside a group are read by. */
+export const partName = (label: string): string => label.replace(/[.›()[\]@~"]/g, " ").replace(/\s+/g, " ").trim() || "component";
 
 /** The line a folder's head shows: what it is and how many it made. */
 export function arrangementLine(name: string, root: ArrangementRoot, definition: EntityDefinition): string {
@@ -89,10 +94,11 @@ export function uiFor(definition: EntityDefinition, name: string, registry: Regi
 const LIVE_UP_TO = 60;
 
 /** A row of controls for an entry's knobs, as a use gives them. */
-export function knobRows(use: EntryUse, ui: Ui, set: (knobs: Record<string, Formula>) => string | undefined, path: string): HTMLElement {
+export function knobRows(use: EntryUse, ui: Ui, set: (knobs: Record<string, Formula>) => string | undefined, path: string, without: readonly string[] = []): HTMLElement {
   const entry = entryOf(use.use, ui.registry);
   const box = el("div", "knobs");
   for (const [knob, spec] of Object.entries(entry.knobs ?? {})) {
+    if (without.includes(knob)) continue;
     const now = knobNumber(entry, use.knobs, knob);
     const write = (value: Formula) => set({ ...(use.knobs ?? {}), [knob]: value });
     if (now === undefined) {
@@ -547,15 +553,15 @@ export function arrangementPanel(name: string, root: ArrangementRoot, context: C
   return el("div", "arrangement-panel", status, layout, applying, tools);
 }
 
-/** The library to add from: shapes, arrangements (a place entry's copies) and compositions. */
+/** The library to add from: one's own components, shapes, layouts that give rooms, paths and compositions. */
 export function addPanel(context: ComponentsContext): HTMLElement {
   const { definition, registry } = context;
   const box = el("div", "add-body components-add");
   const status = el("p", "inspector-status");
   status.setAttribute("role", "status");
   box.append(status);
-  const add = (entryName: string, root: ArrangementRoot) => {
-    const name = freshName(definition, entryName);
+  const add = (entryName: string, root: ArrangementRoot, called = entryName) => {
+    const name = freshName(definition, called);
     // Marked open first: the change redraws the inspector at once.
     context.reveal(name);
     const refused = context.change(withArrangement(definition, name, root));
@@ -572,8 +578,10 @@ export function addPanel(context: ComponentsContext): HTMLElement {
     b.addEventListener("click", then);
     return b;
   };
+  group("Yours", (context.parts?.() ?? []).map(([name, entry]) => chip(entry.label ?? name, entry.about, "keep", () => add(name, rootFor(name, entry), partName(entry.label ?? name)))));
   group("Shapes", entriesIn(registry, "shape").map(([name, entry]) => chip(name, entry.about, componentIcon((entry.makes as ShapeMade).kind), () => add(name, rootFor(name, entry)))));
-  group("Paths", entriesIn(registry, "place").map(([name, entry]) => chip(name, `An empty path, ${entry.about}: fill it with shapes or other paths`, "arrange", () => add(name, rootFor(name, entry)))));
+  group("Layouts", entriesIn(registry, "place").filter(([, entry]) => entry.container === true).map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)))));
+  group("Paths", entriesIn(registry, "place").filter(([, entry]) => entry.container !== true).map(([name, entry]) => chip(name, `An empty path, ${entry.about}: fill it with shapes or other paths`, "arrange", () => add(name, rootFor(name, entry)))));
   group("Compositions", entriesIn(registry, "composition").map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)))));
   return box;
 }

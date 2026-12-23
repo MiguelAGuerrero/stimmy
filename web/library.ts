@@ -13,6 +13,7 @@ import { LIBRARY as BUILT_IN } from "../src/library/index.ts";
 import { buildAdds, inputShape, isBehaviour, type BehaviourAdd, type BehaviourUse, type EntityDefinition, type ExpressionDefinition, type ExpressionInput, type Json, type Knob, type NodeDefinition, type Registry, type Shape } from "../src/scene/index.ts";
 import { kindOf } from "./ui/links.ts";
 import { fedBy, rackOf } from "./ui/motion-links.ts";
+import { PART_ENTRIES } from "./parts.ts";
 import { broughtForward } from "./scenes/mine.ts";
 
 export interface OwnExpression {
@@ -135,8 +136,8 @@ function offer(): void {
 }
 offer();
 
-/** The engine's library with the person's own expressions. */
-export const LIBRARY: Registry = { ...BUILT_IN, expressions };
+/** The engine's library with the person's own expressions and components. */
+export const LIBRARY: Registry = { ...BUILT_IN, expressions, entries: PART_ENTRIES };
 
 /** The person's own expressions, by key, oldest first. */
 export const ownExpressions = (): Readonly<Record<string, OwnExpression>> => own;

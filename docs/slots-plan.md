@@ -84,9 +84,18 @@ Each becomes a template whose slots are filled, by default, with what it holds t
 5. **Behaviour**: a component's own motions kept with it, motions as slots, who and when over named slots, then answers and room.
 6. **Compositions as templates**, with their defaults, and the example designs as scenes to open.
 
+**As built** (step 236: steps 1 to 5 but for motions as slots, one slot answering another, and room given and taken live). `src/scene/arrange.ts` holds `where`, `fit`, `share`, `align`, `grow`, `Hole` and `fill`; `src/scene/component.ts` puts components in place; `web/parts.ts` keeps one's own. The focus bar (`web/ui/focus.ts`) shows a path's slots as cards, its rule as chips, and how each thing sits in its slot in a Slot section.
+
+### Layouts and relative sizes (the owner: "think CSS, where you can position its elements with a strategy")
+
+- **A layout is a path that gives rooms.** `row`, `column`, `cells` and `stack` (entries with `container: true`) set `slot.w` and `slot.h` for each copy. Inside another's slot they take its room in place of their own width and height, so nesting works to any depth. Other paths (a ring, a spiral) give each copy a square as wide as the way to its nearest neighbour.
+- **What is in a room says how it takes it**: `fit` (as large as goes in, its shape kept), `fill` (stretched to it, both ways) or `own` (its own size), a `share` of it, where in it (`align`), and in a row or a column how much of the length it has (`grow`, after flex). All are ratios, so they hold when the layout is resized. A formula in a component can read its room (`room.w`, `room.h`).
+- A component of loose parts set to fill is fitted: only a single shape or a layout can stretch without distorting.
+- The rooms are drawn, dashed, while the layout is edited.
+
 ## Settled here unless the owner says otherwise
 
-- One's own components are shared by all scenes on the device, as one's own expressions are. A scene keeps a copy of those it uses, so it still opens elsewhere.
-- Deleting a component in use writes its contents out where it was used.
+- One's own components are shared by all scenes on the device, as one's own expressions are. A scene keeping a copy of those it uses, so it still opens elsewhere, is not built.
+- Deleting a component in use is refused, saying where it is used (as built; the plan was to write its contents out there).
 - Links inside a component (a pulse on an Eye's pupil) travel with it.
 - The budget of 2,000 copies an entity stays, counted through every level.
