@@ -188,6 +188,8 @@ export interface FocusBar {
   readonly scope: string | undefined;
   /** Whether a view of what is chosen is open: its values worked on, rather than the list gone through. */
   readonly viewing: boolean;
+  /** Whether the drawer is at its highest, the scene left only a little room: what is chosen is shown as large as fits it. */
+  readonly tall: boolean;
   /** Fill `into` with the trail and the siblings, as All properties shows them: `leave` is called as a crumb goes back to the bar. */
   trail(into: HTMLElement, leave: () => void): void;
   /** Up to the scene, the top of the hierarchy. */
@@ -275,6 +277,96 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const status = el("p", "focus-status");
   status.setAttribute("role", "status");
   element.append(head, beside, status, body);
+  // The drawer's three heights (docs/mockups/canvas-first.html; the owner, step 286): the trail and the tabs alone, the scene with all the room; its values as tiles; and nearly all the screen, each value a control of its own in a list. Dragged by its grip, or stepped through by a touch on it; the scene is fitted to the room left as it goes.
+  type Height = "low" | "mid" | "high";
+  const HEIGHTS: readonly Height[] = ["low", "mid", "high"];
+  const kept = (() => {
+    try {
+      return localStorage.getItem("stimmy.drawer");
+    } catch {
+      return null;
+    }
+  })();
+  let height: Height = HEIGHTS.find((it) => it === kept) ?? "mid";
+  /** Each value a control in a list, where the drawer is at its highest; told as it is dragged, by which height it is nearer. */
+  let rich = height === "high";
+  const grab = el("button", "focus-grab");
+  grab.type = "button";
+  grab.setAttribute("aria-label", "Drawer height");
+  element.prepend(grab);
+  /** The three heights in px, as the page is now. */
+  const heights = (): Record<Height, number> => {
+    const foot = element.getBoundingClientRect().bottom;
+    const top = document.querySelector("#topbar")?.getBoundingClientRect().bottom ?? 0;
+    return { low: 118, mid: Math.min(272, window.innerHeight / 2), high: Math.max(280, foot - top - 150) };
+  };
+  const live = (px: number | undefined) => {
+    if (px === undefined) {
+      delete document.body.dataset.drawerLive;
+      document.body.style.removeProperty("--drawer-live");
+    } else {
+      document.body.dataset.drawerLive = "";
+      document.body.style.setProperty("--drawer-live", `${px}px`);
+    }
+  };
+  const enrich = (to: boolean) => {
+    if (to === rich) return;
+    rich = to;
+    draw();
+    // What it holds changes into the other, not at a stroke.
+    body.animate([{ opacity: 0, transform: `translateY(${to ? 10 : -10}px)` }, { opacity: 1, transform: "none" }], { duration: 200, easing: "ease-out" });
+  };
+  const settle = (to: Height, from?: number) => {
+    height = to;
+    try {
+      localStorage.setItem("stimmy.drawer", to);
+    } catch {
+      // Kept for the visit alone.
+    }
+    const end = () => {
+      document.body.dataset.drawer = to;
+      live(undefined);
+      enrich(to === "high");
+    };
+    if (from === undefined) return end();
+    const target = heights()[to];
+    const began = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - began) / 180);
+      live(from + (target - from) * (1 - (1 - t) ** 3));
+      if (t < 1) requestAnimationFrame(step);
+      else end();
+    };
+    requestAnimationFrame(step);
+  };
+  document.body.dataset.drawer = height;
+  grab.addEventListener("pointerdown", (event) => {
+    grab.setPointerCapture(event.pointerId);
+    const all = heights();
+    const [y0, h0] = [event.clientY, element.getBoundingClientRect().height];
+    let [at, moved] = [h0, false];
+    const move = (e: PointerEvent) => {
+      const dy = e.clientY - y0;
+      if (!moved && Math.abs(dy) < 6) return;
+      moved = true;
+      at = Math.max(all.low, Math.min(all.high, h0 - dy));
+      live(at);
+      enrich(at > (all.mid + all.high) / 2);
+    };
+    const up = () => {
+      grab.removeEventListener("pointermove", move);
+      grab.removeEventListener("pointerup", up);
+      grab.removeEventListener("pointercancel", up);
+      // A touch steps through them; a drag comes to rest on the nearest, or the next the way it went.
+      if (!moved) return settle(HEIGHTS[(HEIGHTS.indexOf(height) + 1) % 3]!, h0);
+      let near = HEIGHTS.reduce((best, it) => (Math.abs(all[it] - at) < Math.abs(all[best] - at) ? it : best), height);
+      if (near === height && Math.abs(at - h0) > 30) near = HEIGHTS[Math.max(0, Math.min(2, HEIGHTS.indexOf(height) + Math.sign(at - h0)))]!;
+      settle(near, at);
+    };
+    grab.addEventListener("pointermove", move);
+    grab.addEventListener("pointerup", up);
+    grab.addEventListener("pointercancel", up);
+  });
   let focus: Focus = { at: "none" };
   /** The property whose motions are open under its row; and whether the level asks which one to link. */
   let picked: string | undefined;
@@ -1027,6 +1119,27 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }
     const k = all.findIndex(({ key }) => key === valued);
     const it = all[k];
+    if (it === undefined && rich) {
+      // The drawer at its highest: every value its own control, in a list; a colour one square and its strip.
+      valued = undefined;
+      head.replaceChildren(crumbs(trail));
+      view.classList.add("value-rows");
+      for (const [prefix, { label, rows }] of colours) {
+        const areas = colourAreas(colourOf(prefix), (colour, final) => {
+          if (!final) return;
+          let next = hooks.definition();
+          for (const channel of ["l", "c", "h"] as const) next = withProperty(next, `${prefix}.${channel}`, { rest: +colour[channel].toFixed(channel === "h" ? 1 : 3) }, hooks.registry);
+          edit(next);
+        });
+        const pad = el("div", "value-colour", el("small", "", label.replace(/ colour$/, "")), areas.field, areas.strip);
+        pad.setAttribute("role", "group");
+        pad.setAttribute("aria-label", `${label}: hue across, lightness down, how vivid below`);
+        rows.l.element.replaceWith(pad);
+        rows.c.element.remove();
+        rows.h.element.remove();
+      }
+      return;
+    }
     if (it === undefined) {
       valued = undefined;
       head.replaceChildren(crumbs(trail));
@@ -2430,6 +2543,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     },
     get viewing() {
       return opened !== undefined;
+    },
+    get tall() {
+      return rich && !element.hidden;
     },
     trail(into, leave) {
       const strip = into.querySelector<HTMLElement>(".focus-beside") ?? el("div", "focus-beside scroll-x");

@@ -3987,7 +3987,7 @@ function watchAlone(): boolean {
   aloneNow = now;
   // A drag on the scene is measured in the view it began in.
   if (before !== undefined && on && guideDragging !== undefined) return false;
-  aloneView = on && now !== undefined && !inScene ? { ...now, ...(fitted ? aloneFrame(live, now, places) : { ...sceneOrigin(), scale: editScale() }) } : undefined;
+  aloneView = on && now !== undefined && !inScene ? { ...now, ...(fitted || focusBar?.tall === true ? aloneFrame(live, now, places) : { ...sceneOrigin(), scale: editScale() }) } : undefined;
   scopeSwitch.hidden = !on || now === undefined;
   fitButton.hidden = aloneView === undefined;
   fitButton.setAttribute("aria-pressed", String(fitted));

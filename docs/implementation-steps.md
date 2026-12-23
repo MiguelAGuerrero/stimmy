@@ -3711,6 +3711,17 @@ Between levels the drawer's body slid off for 180 ms, was drawn again, then slid
 - **Under the finger from where it began**: the 8 px that tell a drag across from a scroll are taken off, so the level does not jump as it starts; and it no longer fades as it goes.
 - **Checked** in a headless browser as a phone, on Garden: dragged 120 px to the left on the list and let go, the level left sits at -100 px with the next at 266 px, edge to edge, and both arrive together; back out to the right the same. Not tried on a real phone. What is next is not shown beside the level while it is still held: it is drawn only once let go.
 
+### Step 286: the drawer's three heights, the scene fitted to the room left (the owner: "when you move up the drawer, the canvas shrinks, and let's have another level of the drawer itself to be nearly full screen ... just enough to see the component scoped. And in this view, we can afford the more visual sliders and diagrams for each control in a list fashion"; "Build the three heights"; "The rich feature elements pop in making it jarring")
+
+Mocked first in `docs/mockups/canvas-first.html`, with handles on the canvas by view, linking from a handle or a row, and a compact list after a design tool's inspector beside the visual one (the owner chose the visual one).
+
+- **Three heights** (`web/ui/focus.ts`: `height`, `settle`; `web/index.html`: `body[data-drawer]`): low, the trail and the tabs alone (118 px); mid, as it was, its values as tiles; high, all but 150 px of the scene. A grip at the bar's top is dragged, the bar under the finger (`--drawer-live`), and comes to rest on the nearest, or the next the way it went; a touch on it steps through them. Kept on the device (`stimmy.drawer`). Only the focus bar's: Sounds and the other drawers keep the one size. On a phone upright only.
+- **The scene fitted** to what room is left: `--drawer` is what the scene ends at already, so it is drawn again at each size as the bar moves.
+- **At its highest, each value a control** (`rich`, `byValue`): the view's own rows, a slider, its number and its link each, one under another, scrolled; a colour one square and its strip (`colourAreas`); All the same under each view's name. What is chosen is shown as large as fits the room (`FocusBar.tall`, `aloneFrame`), with the scene's tools, the actions' column and the Alone switch put away.
+- **Changed into, not at a stroke**: the tiles become the list as the bar passes halfway between the two heights, under the finger, fading up into place over 200 ms.
+- **This changes a rule**: the drawer kept one size whatever was chosen. It still never changes by what is chosen, opened or added; it has three sizes the person picks between.
+- **Checked** in a headless browser as a phone: Garden's spoke and a new scene's square, dragged to high (rows, the scene 150 px), to low (118 px, the scene 442 px), stepped by a touch, kept over a reload. Not tried on a real phone. Not built from the mockup: handles by view on the canvas, linking from a handle, a dial and a pad for turn and place, blend as a row of choices. A copy in a group is not shown alone at the highest, as it is not at mid.
+
 ## Not built yet, or open
 
 | Item | Status |

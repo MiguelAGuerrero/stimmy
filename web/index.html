@@ -245,6 +245,12 @@
       .focus-bar { flex: none; box-sizing: border-box; height: var(--drawer); padding: 8px 12px 10px; background: var(--panel); border-top: 1px solid var(--line); }
       /* One size whatever is on it, so the scene over it never moves: three rows of values, or one with its motion, and the scene has the rest, more of it on a taller screen. */
       .focus-bar[hidden] { display: none; }
+      .focus-grab { display: none; }
+      /* At its highest, a view's values each a control of its own, one under another. */
+      .focus-body .value-rows > .tiles-head { margin: 10px 0 2px; padding-bottom: 4px; border-bottom: 1px solid var(--line); color: var(--dim); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+      .focus-body .value-rows .value-colour { margin: 6px 0 10px; }
+      .focus-body .value-rows .value-colour small { color: var(--dim); font-size: 12px; }
+      .focus-body .value-rows .value-colour .colour-field { height: 110px; }
       body[data-mode="play"] .focus-bar { display: none; }
       .focus-head { display: flex; align-items: center; gap: 8px; min-height: 40px; }
       .focus-head:empty { display: none; }
@@ -279,7 +285,7 @@
       .focus-bar .layer-look .num-field { width: 44px; }
       /* The list as a scrub: its rows follow the finger under a band in its middle, and the one there is pointed at (ui/layers-panel.ts). */
       /* It fills what room the drawer has, its band at the top: the row there first, those after it under it (the owner, step 283). */
-      .layer-rows.scrub { position: relative; flex: none; height: calc(var(--drawer) - 114px); min-height: 100px; overflow: hidden; touch-action: none; }
+      .layer-rows.scrub { position: relative; flex: none; height: calc(var(--drawer) - 124px); min-height: 100px; overflow: hidden; touch-action: none; }
       .layer-band { position: absolute; left: 0; right: 0; top: 2px; height: 44px; box-sizing: border-box; border: 1.5px solid var(--accent); border-radius: 10px; pointer-events: none; }
       .layer-rows.scrub .layer-row { border-bottom-color: transparent; background: none; }
       .layer-rows.scrub .layer-row:not(.pointed) .layer-name { color: var(--dim); }
@@ -653,6 +659,15 @@
         /* Whether a drawer or the focus bar stands there, or for a frame neither: the scene's size never waits on which (the owner: "Switching between sounds and scene causes a layout shift"). */
         body:not([data-mode="play"], [data-preview], [data-sound-open]) #centre { bottom: calc(var(--tabbar) + var(--drawer)); }
         .focus-bar { position: fixed; z-index: 2; left: 0; right: 0; bottom: var(--tabbar); border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5); }
+        /* Its three heights (ui/focus.ts; the owner, step 286): the trail and the tabs, its values, or nearly all the screen; as it is dragged, wherever the finger has it. Only the focus bar's: another drawer keeps the one size. */
+        body[data-drawer="low"]:has(.focus-bar:not([hidden])) { --drawer: 118px; }
+        body[data-drawer="high"]:has(.focus-bar:not([hidden])) { --drawer: max(280px, calc(100dvh - var(--top) - var(--tabbar) - 150px)); }
+        body[data-drawer-live]:has(.focus-bar:not([hidden])) { --drawer: var(--drawer-live); }
+        .focus-bar { padding-top: 0; }
+        /* In the little room left over it at its highest, the part alone and nothing over it. */
+        body[data-drawer="high"]:has(.focus-bar:not([hidden])) :is(#sceneTools, #sceneScope, .canvas-actions, #sceneEdge) { display: none; }
+        .focus-grab { display: grid; place-items: center; width: 100%; height: 18px; padding: 0; border: 0; background: none; touch-action: none; }
+        .focus-grab::before { content: ""; width: 40px; height: 4px; border-radius: 2px; background: var(--line2); }
       }
       /* A phone on its side: the drawer and its tabs are a column at the right, and the scene has the whole height beside it. */
       @media (max-height: 500px) {
