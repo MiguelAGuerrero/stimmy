@@ -4,6 +4,8 @@
 //   the row    its name, its slider, its number, and a link button
 //   picking    the button pressed: the motions that suit it, as chips, under it
 //   linked     each motion that moves it, under it: how far, and ✕
+//   ago        a link reads what drives it as it was, up to 2 seconds ago: a row
+//              under it while it does, or while its amount is being linked
 //   amount     each amount links the same way, what changes it under it, set in
 //   armed      a driver picked up from the tray first: the button says Link here
 //
@@ -11,6 +13,7 @@
 
 import { el } from "./dom.ts";
 import { icon, type IconName } from "./icons.ts";
+import { LONGEST_AGO } from "./links.ts";
 import { numberControl, type NumberControl } from "./number.ts";
 
 /** A motion that could move a property, as its chip shows it. */
@@ -29,6 +32,8 @@ export interface RowTag extends RowMotion {
   readonly mixes: boolean;
   /** The amount now, while something changes it. */
   readonly now?: () => number | undefined;
+  /** How long ago what drives it is read, in seconds. */
+  readonly ago?: number;
 }
 
 /** What the page knows and does about links, for the chosen entity. Each edit gives a message if it was refused. */
@@ -45,6 +50,8 @@ export interface RowLinks {
   readonly link: (property: string, key?: string) => string | undefined;
   readonly setAmount: (property: string, tag: string, amount: number) => string | undefined;
   readonly unlink: (property: string, tag: string) => string | undefined;
+  /** Read what drives the link `tag` as it was `seconds` ago. */
+  readonly setAgo?: (property: string, tag: string, seconds: number) => string | undefined;
   /** Open a motion's own settings. */
   readonly open: (tag: string) => void;
   /** The colour of the driver in hand, when it could play the motion `tag` itself, as a touch shoves a drive. */
@@ -133,7 +140,8 @@ export function linkedRow(property: string, label: string, control: NumberContro
     if (tag.now !== undefined) nows.push(() => amount.setNow(tag.now!()));
     amount.element.classList.add("row-tag");
     amount.element.style.setProperty("--c", tag.colour);
-    box.append(amount.element, ...(wires?.rows ?? []));
+    const late = (tag.ago ?? 0) > 0 || picking.property === amountKey(property, tag.key) ? agoRow(property, tag, label, links, done) : undefined;
+    box.append(amount.element, ...(late === undefined ? [] : [late]), ...(wires?.rows ?? []));
   }
   if (others.length > 0) box.append(el("div", "row-others", ...others.map((name) => el("span", "", name))));
   box.append(why);
@@ -143,6 +151,34 @@ export function linkedRow(property: string, label: string, control: NumberContro
       for (const now of nows) now();
     },
   }) };
+}
+
+/** How long ago the link `tag` reads what drives it. */
+function agoRow(property: string, tag: RowTag, label: string, links: RowLinks, done: (refused: string | undefined) => void): HTMLElement | undefined {
+  const { setAgo } = links;
+  if (setAgo === undefined || tag.ago === undefined) return undefined;
+  const row = numberControl({
+    label: `${tag.label} on ${label}: seconds ago`,
+    key: `row-ago:${tag.key}:${property}`,
+    value: tag.ago,
+    scale: { min: 0, max: LONGEST_AGO },
+    home: 0,
+    head: [el("span", "row-tag-name", icon("ago"), el("span", "", "sec ago"))],
+    set: (value, final) => {
+      if (value < 0 || value > LONGEST_AGO) return `0 to ${LONGEST_AGO}`;
+      return final ? setAgo(property, tag.key, value) : undefined;
+    },
+  });
+  if (tag.ago > 0) {
+    const cut = el("button", "row-link cut", icon("x"));
+    cut.type = "button";
+    cut.setAttribute("aria-label", `${tag.label} on ${label} as it is now`);
+    cut.addEventListener("click", () => done(setAgo(property, tag.key, 0)));
+    row.element.append(cut);
+  }
+  row.element.classList.add("row-tag", "row-wire");
+  row.element.style.setProperty("--c", tag.colour);
+  return row.element;
 }
 
 /** The button that links `key` (a property, or an amount), and while it is pressed what could move it, as chips. */

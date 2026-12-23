@@ -37,7 +37,7 @@ The owner: "paths or arrangements automatically infer a dot when that's not the 
 
 What a copy holds (step 180): a held shape is a level of its own, its base edited once for every copy, with groups of copies over it (`over`: a `where` and what it sets, later over earlier, as CSS), and a touched copy shows the cascade that gives its values (docs/mockups/fill-groups.html).
 
-Widened and heightened (step 231): a path has the same box of handles as a shape, and `wide` and `tall` beside its scale, which stretch where its copies are and not the copies; both can be linked.
+Widened and heightened (step 232): a path has the same box of handles as a shape, and `wide` and `tall` beside its scale, which stretch where its copies are and not the copies; both can be linked.
 
 Dragged live (step 178): a path dragged by its handles or line is shown as it goes at any size, its place written over the running values until it is let go.
 

@@ -3156,7 +3156,7 @@ The first of three: what a thing remembers of its taps and holds, as drivers. Mo
 - `test/normalized.test.ts`: of the memories only strength goes half as far for half as strong a tap; the rest say how many, when, how long or where.
 - **Fixed on the way**: a tap that started and ended between two frames was lost, to the scene as well. The page looks at the hand once a frame to know whether anything changed, and that look cleared it before a step had read it (`read(..., peek)`, `web/ui/hand.ts`).
 
-Not yet: states switched by the history (step 227), and a link that reads a value of up to two seconds ago (after it). A sound's or a loop's taps count too, but have no place unless they were touched somewhere.
+States came next (step 227), then links that read a value of up to two seconds ago (step 231). A sound's or a loop's taps count too, but have no place unless they were touched somewhere.
 
 Checked: type check, tests (`test/memory.test.ts`), build. In Chromium as an iPhone 13: taps and holds on the pad, in Play on the scene and on its zones; tap count linked to the disc's size from its row; the line dragged. Not tried on a real phone.
 
@@ -3175,7 +3175,7 @@ The `line` and `polygon` kinds had been drawn since step 102, by scenes written 
 - A line's glow is no longer cut at the edge of its square.
 - Holds instead keeps a line's length as the new shape's size, as it did a radius.
 
-Dragging the corners on the canvas came with the handles for every shape (step 231).
+Dragging the corners on the canvas came with the handles for every shape (step 232).
 
 Checked: type check, tests, build, bench (no steady difference beyond its noise). In Chromium at an emulated iPhone 13: a polygon and a line added to a new scene, a ring filled with rectangles, nine free shapes even, turned, dented and crossed, in Edit and in Play. Not tried on a real phone.
 
@@ -3225,7 +3225,20 @@ Not yet: a handle at a side's middle to bend it on the canvas.
 
 Checked: type check, tests, build. In Chromium at an emulated iPhone 13: every curve bent both ways, sides of their own, turned and crossed, in Play at full resolution; a curve picked for all sides in Look and for one side in All properties. Not tried on a real phone.
 
-### Step 231: a shape moved, stretched, turned and coloured where it is (the owner: "you can just expand the width, move them, drag them, scale them, turn them in place without having to go through a form"; "This also includes color"; "ensure that we can quickly link based on the handles that the canvas gives to the user")
+### Step 231: a value from a moment ago, and a property that moves another (the owner, of three steps: "History, states, then any past value")
+
+The last of the three, on the `delay` of step 229.
+
+- **A link reads what drives it as it was**, up to 2 seconds ago (`ago` on a behaviour's move, `src/scene/entity.ts`; `withAgo`, `web/ui/links.ts`): a motion, a memory or a state. Its row, *sec ago*, is under the link while it is late, and while the link's amount is being linked.
+- **A property that moves is a driver** for the others of its entity: "disc size", among the chips of a property's link button after the entity's own motions (`valuesFor`). It is a `follows`, which says how far the property is from its rest as a share of its range (its new knobs `middle` and `range`), so it drives like any input, and goes on from the new rest when that is changed (`followSizes`). It starts 0.3 seconds late: it is seen to follow, and two properties may follow each other. Two that do so with neither late are refused: "they move each other".
+- Only what a link looks back at is kept: recording every value for ten seconds would take up to 26 MB in a large scene; this takes nothing for a still value, and a few kilobytes for a moving one.
+- **Fixed on the way**: a state is kept when the shape it was made on is taken away.
+
+Not offered: what goes round (an angle has no end to be a share of) and colours. Not yet: a value of another entity, which entities do not share; a late input to a motion or to a link's amount.
+
+Checked: type check, tests (`test/ago.test.ts`), build. In Chromium at 390 and 320 points: the glow and the halo made to follow the disc's size, set to 1.2 seconds, set to now, and the disc taken away. Not tried on a real phone.
+
+### Step 232: a shape moved, stretched, turned and coloured where it is (the owner: "you can just expand the width, move them, drag them, scale them, turn them in place without having to go through a form"; "This also includes color"; "ensure that we can quickly link based on the handles that the canvas gives to the user")
 
 What is chosen in Edit has a box with handles, as in a photo editor:
 

@@ -135,6 +135,8 @@ export interface BehaviourMove {
   readonly scale?: number;
   /** What changes its amount (`scale`), added to it. */
   readonly by?: readonly BehaviourWire[];
+  /** Moves it by what `from` was this many seconds ago. */
+  readonly ago?: number;
   readonly blend?: Link["blend"];
   readonly toward?: number;
 }
@@ -291,7 +293,7 @@ export interface ComponentKind {
 }
 
 /**
- * The sides of a shape's box (docs/implementation-steps.md, step 231), each a
+ * The sides of a shape's box (docs/implementation-steps.md, step 232), each a
  * formula of the kind's properties by name, as the shape is drawn: in its own
  * frame, its place at 0, y down, before its scale and its turn.
  */
@@ -573,8 +575,13 @@ export function buildRack(definition: RackDefinition, registry: Registry, name =
     const links: Link[] = definition.moves.map((move, i) => {
       const from = move.from ?? outputs[0]!;
       if (!outputs.includes(from)) throw new Error(`the behaviour "${definition.behaviour}" has no output "${from}"`);
-      const wired = (move.by ?? []).length === 0 ? undefined : buildAmount(move, i, `${name}.${from}`, expressionOf(use, registry).grows?.includes(from) === true, name, amounts);
-      return { from: wired ?? `${name}.${from}`, to: move.to, scale: wired === undefined ? move.scale ?? 1 : 1, ...(move.blend === undefined ? {} : { blend: move.blend }), ...(move.toward === undefined ? {} : { toward: move.toward }) };
+      let source = `${name}.${from}`;
+      if (move.ago !== undefined && move.ago > 0) {
+        amounts[`${amountNode(name, move.to)}.ago`] = { op: "delay", x: source, seconds: move.ago };
+        source = `${amountNode(name, move.to)}.ago`;
+      }
+      const wired = (move.by ?? []).length === 0 ? undefined : buildAmount(move, i, source, expressionOf(use, registry).grows?.includes(from) === true, name, amounts);
+      return { from: wired ?? source, to: move.to, scale: wired === undefined ? move.scale ?? 1 : 1, ...(move.blend === undefined ? {} : { blend: move.blend }), ...(move.toward === undefined ? {} : { toward: move.toward }) };
     });
     return { nodes: { ...added.nodes, ...buildNodes({ [name]: use }, registry), ...amounts }, links, ...(definition.events === undefined ? {} : { events: definition.events }) };
   }
