@@ -46,10 +46,12 @@ export interface Word extends InputDefinition {
   readonly meaning: string;
   /** Whether a level comes from an event of its own: a rise from a start to an end, rather than a line over the whole sound. */
   readonly rises?: boolean;
-  /** Where it is an event that moves (a drag): the inputs that say where it is, from the middle of the shape, and how fast it goes. */
   /** Where it is an event that lands somewhere (a tap): the inputs that say where, from the middle of the shape. */
   readonly lands?: { readonly across: string; readonly up: string };
+  /** Where it is an event that moves (a drag): the inputs that say where it is, from the middle of the shape, and how fast it goes. */
   readonly path?: { readonly across: string; readonly up: string; readonly speed: string };
+  /** The same for every shape that listens, whichever one it began on: that there is one, and where it is from that shape's own middle, past its edges too. */
+  readonly finger?: { readonly on: string; readonly across: string; readonly up: string };
 }
 
 /** Where a drag is, given at most this fast, in the shape's radii a second: past FULL_SPEED (web/sources/path.ts), so only a jump is slowed. */
@@ -73,10 +75,13 @@ export const DEFAULT_INPUTS: Readonly<Record<string, Word>> = {
   mod: { shape: "level", meaning: "build-up", label: "build-up", rises: true },
   pressure: { shape: "level", meaning: "how hard, while a note is on", label: "pressure" },
   bend: { shape: "direction", meaning: "a lean", label: "lean" },
-  drag: { shape: "span", meaning: "moved over the shape; its end is letting go", label: "drag", path: { across: "dragAcross", up: "dragUp", speed: "dragSpeed" } },
+  drag: { shape: "span", meaning: "moved over the shape; its end is letting go", label: "drag", path: { across: "dragAcross", up: "dragUp", speed: "dragSpeed" }, finger: { on: "finger", across: "fingerAcross", up: "fingerUp" } },
   dragAcross: { shape: "direction", meaning: "where a drag is, left to right: -1 and 1 at the shape's edges", label: "drag across", shaping: SLIDES },
   dragUp: { shape: "direction", meaning: "where a drag is, down to up: -1 and 1 at the shape's edges", label: "drag up", shaping: SLIDES },
   dragSpeed: { shape: "level", meaning: "how fast a drag goes", label: "drag speed" },
+  finger: { shape: "span", meaning: "a finger moving anywhere in the scene", label: "finger" },
+  fingerAcross: { shape: "direction", meaning: "where it is, left to right, from the middle of what hears it", label: "finger across" },
+  fingerUp: { shape: "direction", meaning: "where it is, down to up, from the middle of what hears it", label: "finger up" },
 };
 
 /** The inputs the app reads: the running scene's, set once it is made. */
@@ -116,7 +121,9 @@ export function wordOf(input: string): Word | undefined {
   const rising = (found as Partial<Word>).rises ?? (Object.hasOwn(DEFAULT_INPUTS, input) && DEFAULT_INPUTS[input]!.rises);
   // Nor where a tap lands, before it was remembered (step 223).
   const lands = (found as Partial<Word>).lands ?? (Object.hasOwn(DEFAULT_INPUTS, input) ? DEFAULT_INPUTS[input]!.lands : undefined);
-  return { ...found, label: found.label ?? input, meaning: found.meaning ?? "", ...(rising ? { rises: true } : {}), ...(lands === undefined ? {} : { lands }) };
+  // Nor that a drag is followed from anywhere (step 329).
+  const finger = (found as Partial<Word>).finger ?? (Object.hasOwn(DEFAULT_INPUTS, input) ? DEFAULT_INPUTS[input]!.finger : undefined);
+  return { ...found, label: found.label ?? input, meaning: found.meaning ?? "", ...(rising ? { rises: true } : {}), ...(lands === undefined ? {} : { lands }), ...(finger === undefined ? {} : { finger }) };
 }
 
 /** The event that gives `input` in a sound, or undefined where none does: a level drawn over all of it. */
@@ -135,10 +142,10 @@ export function givenBy(word: string): string[] {
   const path = wordOf(word)?.path;
   return path === undefined ? [word] : [word, path.across, path.up, path.speed];
 }
-/** Whether `input` only says where another's event lands: nothing between them, so it is remembered (`tap across`), not linked as it is. */
+/** Whether `input` only says where another's event lands, or where its finger is: it is remembered (`tap across`) or gone to (follows finger), not linked as it is. */
 export const isLanding = (input: string): boolean => inputNames().some((name) => {
-  const lands = wordOf(name)?.lands;
-  return lands !== undefined && (lands.across === input || lands.up === input);
+  const { lands, finger } = wordOf(name)!;
+  return [...Object.values(lands ?? {}), ...Object.values(finger ?? {})].includes(input);
 });
 /** The inputs a sound may be given on their own: all but those another's event gives. */
 export function soundWords(shape?: Shape): string[] {

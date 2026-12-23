@@ -56,6 +56,8 @@ export interface DragFrame {
   readonly y: number;
   readonly across: number;
   readonly up: number;
+  /** How many of them a pixel of the scene is, where it is on the scene: then `Way.at` is given. */
+  readonly scale?: number;
 }
 
 /**
@@ -75,12 +77,12 @@ export function startDrag(frame: DragFrame, x: number, y: number, at: number, gi
       trail = [...trail.filter((p, i) => now - p.at <= SPEED_OVER || i === trail.length - 1), { x: nowX, y: nowY, at: now }];
       const from = trail[0]!;
       const speed = Math.hypot((nowX - from.x) / frame.across, (nowY - from.y) / frame.up) / Math.max(now - from.at, 1 / 60) / FULL_SPEED;
-      const way: Way = { across: clamp((nowX - frame.x) / frame.across), up: clamp((frame.y - nowY) / frame.up), speed: Math.min(1, speed) };
+      const way: Way = { across: clamp((nowX - frame.x) / frame.across), up: clamp((frame.y - nowY) / frame.up), speed: Math.min(1, speed), ...(frame.scale === undefined ? {} : { at: { x: (nowX - frame.x) / frame.scale, y: (nowY - frame.y) / frame.scale } }) };
       clearTimeout(rest);
       rest = setTimeout(() => {
         if (last !== undefined && last.speed > 0) tell({ ...last, speed: 0 });
       }, SPEED_OVER * 1000);
-      if (last !== undefined && Math.max(Math.abs(way.across - last.across), Math.abs(way.up - last.up), Math.abs(way.speed - last.speed)) < PLACE_STEP) return;
+      if (last !== undefined && Math.max(Math.abs(way.across - last.across), Math.abs(way.up - last.up), Math.abs(way.speed - last.speed)) < PLACE_STEP && Math.hypot((way.at?.x ?? 0) - (last.at?.x ?? 0), (way.at?.y ?? 0) - (last.at?.y ?? 0)) < 1) return;
       tell(way);
     },
     /** The finger lifted: nothing more is given. */
@@ -93,6 +95,8 @@ export function startDrag(frame: DragFrame, x: number, y: number, at: number, gi
 export interface GestureOptions {
   /** The entity under a point, in CSS pixels from the element's top left, if any. */
   readonly hit: (x: number, y: number) => string | undefined;
+  /** Where there is none: what follows a finger from anywhere, if anything does. It is dragged, and not tapped or held. */
+  readonly beside?: (x: number, y: number) => string | undefined;
   /** Told the entity a finger came down on, before it is tapped. */
   readonly onTouch?: (entity: string) => void;
   /** Where an entity is and how far it reaches, in CSS pixels from the element's top left, and how many of them a pixel of the scene is. */
@@ -117,12 +121,13 @@ export function attachGestures(element: HTMLElement, hand: Hand, options: Gestur
 
   element.addEventListener("pointerdown", (event) => {
     const landed = at(event);
-    const entity = options.hit(landed.x, landed.y);
+    const touched = options.hit(landed.x, landed.y);
+    const entity = touched ?? options.beside?.(landed.x, landed.y);
     // Only the main button, a finger or a pen: a right or middle click is not a tap (28.14).
     if (entity === undefined || event.button !== 0) return;
     event.preventDefault();
     element.setPointerCapture(event.pointerId);
-    options.onTouch?.(entity);
+    if (touched !== undefined) options.onTouch?.(entity);
     const { tap, hold, drag } = options.touch;
     const place = options.place(entity);
     const id = event.pointerId;
@@ -131,14 +136,15 @@ export function attachGestures(element: HTMLElement, hand: Hand, options: Gestur
     fingers.set(id, {
       entity,
       timer: setTimeout(() => {
+        if (touched === undefined) return;
         hand.set(entity, tap, owner(id), false);
         hand.set(entity, hold, owner(id), true, value, on);
       }, HOLD_AFTER * 1000),
-      drag: startDrag({ x: place.x, y: place.y, across: place.reach, up: place.reach }, landed.x, landed.y, event.timeStamp / 1000, (way) => {
+      drag: startDrag({ x: place.x, y: place.y, across: place.reach, up: place.reach, scale: place.scale }, landed.x, landed.y, event.timeStamp / 1000, (way) => {
         if (drag !== undefined) hand.set(entity, drag, owner(id), true, 1, on, way);
       }),
     });
-    hand.set(entity, tap, owner(id), true, value, on);
+    if (touched !== undefined) hand.set(entity, tap, owner(id), true, value, on);
   });
 
   element.addEventListener("pointermove", (event) => {

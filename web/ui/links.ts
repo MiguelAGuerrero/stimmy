@@ -22,16 +22,19 @@
 // All pure, for the tests: the tray and the Inspector (web/ui/tray.ts) build DOM.
 
 import { LIBRARY as BUILT_IN } from "../../src/library/index.ts";
-import { componentProperties, expandRepeats, inputShape, isBehaviour, isMapping, type BehaviourMove, type BehaviourUse, type EntityDefinition, type MappingUse, type Registry, type Shape } from "../../src/scene/index.ts";
+import { componentProperties, expandRepeats, inputShape, isBehaviour, isMapping, type BehaviourMove, type BehaviourUse, type EntityDefinition, type MappingUse, type Registry, type Shape, type TakenInput } from "../../src/scene/index.ts";
 import type { Knob } from "./entity-graph.ts";
 import { wordOf } from "../vocabulary.ts";
 import { remembers } from "./history.ts";
 import { VOICE_GIVES, voiceOf } from "./voices.ts";
-import { fedBy, givesOf, isState, playedBy, tidied } from "./motion-links.ts";
+import { besidePlace, fedBy, givesOf, isState, playedBy, tidied } from "./motion-links.ts";
+
+/** What each input of an expression is played by at first: a kind of input, a number, or one of the scene's inputs, which alone will do. */
+export type Takes = Readonly<Record<string, Shape | number | TakenInput>>;
 
 /** What a tray chip gives. */
 export type Driver =
-  | { readonly kind: "motion"; readonly motion: string; readonly by?: string; /** The shape of `by`. */ readonly shape?: Shape; /** For one of the person's own: what each of its inputs is played by at first (web/library.ts). */ readonly takes?: Readonly<Record<string, Shape>>; /** How far back one that remembers looks, in seconds. */ readonly within?: number }
+  | { readonly kind: "motion"; readonly motion: string; readonly by?: string; /** The shape of `by`. */ readonly shape?: Shape; /** For one of the person's own: what each of its inputs is played by at first (web/library.ts). */ readonly takes?: Takes; /** How far back one that remembers looks, in seconds. */ readonly within?: number }
   | { readonly kind: "input"; readonly input: string; readonly shape: Shape }
   | { readonly kind: "sound"; readonly input: string; readonly shape: Shape }
   /** A property of the same entity: how far it is from its rest, as a share of its range. */
@@ -63,20 +66,22 @@ export interface Defaults {
 }
 
 /** How far a motion moves a property at first: a share of its rest (a length) or of its range. */
-const SHARE: Readonly<Record<string, number>> = { spins: 0.1, breathes: 0.08, tremble: 0.05, pulse: 0.3, swell: 0.5, drives: 0.3, follows: 0.5, swing: 1, tint: 1 };
+const SHARE: Readonly<Record<string, number>> = { spins: 0.1, breathes: 0.08, tremble: 0.05, pulse: 0.3, swell: 0.5, drives: 0.3, follows: 0.5, swing: 1, tint: 1, charges: 0.4, leads: 0.2 };
 
 /**
  * What an expression is played by at first: what it says itself (`takes`), or
  * one of its own shape for each input it must be fed, a level by a hold.
  */
-export function takesOf(behaviour: string): Readonly<Record<string, Shape | number>> {
+export function takesOf(behaviour: string): Takes {
   const expression = BUILT_IN.expressions?.[behaviour];
   return expression?.takes ?? Object.fromEntries(Object.entries(expression?.inputs ?? {}).filter(([, input]) => typeof input === "string").map(([port, input]) => [port, inputShape(input) === "moment" ? "moment" : "span"]));
 }
 
 /** The input of an expression that something of `shape` plays: one taking its like (a moment, or what lasts), else its first. None if nothing plays it. */
-function playedOn(behaviour: string, takes: Readonly<Record<string, Shape | number>>, shape: Shape | undefined): string | undefined {
-  const all = Object.keys(takes);
+function playedOn(behaviour: string, takes: Takes, shape: Shape | undefined): string | undefined {
+  const all = Object.keys(takes).filter((port) => typeof takes[port] !== "object");
+  // Where a finger is, say, is played by that and nothing else.
+  if (all.length === 0 && Object.keys(takes).length > 0) return undefined;
   const ports = all.length === 0 ? Object.keys(BUILT_IN.expressions?.[behaviour]?.inputs ?? {}) : all.some((port) => typeof takes[port] === "string") ? all.filter((port) => typeof takes[port] === "string") : all;
   return ports.find((port) => (takes[port] === "moment") === (shape === "moment")) ?? ports[0];
 }
@@ -107,8 +112,8 @@ export function useOf(driver: Driver, defaults: Defaults): Pick<BehaviourUse, "b
   for (const [port, from] of Object.entries(takes)) {
     if (Object.hasOwn(fed, port)) continue;
     // What it need not be fed is left alone once something plays it.
-    if (!own && by !== undefined && !needs(port)) continue;
-    const given = typeof from === "number" ? from : from === "moment" ? defaults.moment : from === "span" ? defaults.span : undefined;
+    if (!own && by !== undefined && !needs(port) && typeof from !== "object") continue;
+    const given = typeof from === "object" ? from.input : typeof from === "number" ? from : from === "moment" ? defaults.moment : from === "span" ? defaults.span : undefined;
     if (given !== undefined) fed[port] = given;
     else if (needs(port)) return undefined;
   }
@@ -144,6 +149,9 @@ export function usualProperties(behaviour: string, component: string, kind: stri
     const turn = own.find((knob) => knob.type === "angle");
     if (turn !== undefined) return [turn];
   }
+  const expression = BUILT_IN.expressions?.[behaviour];
+  if (expression?.turns === true) return own.filter((knob) => knob.type === "angle").slice(0, 1);
+  if (expression?.place !== undefined) return own.filter((knob) => sideOf(knob) !== undefined).slice(0, 1);
   const name = (behaviour === "tremble" ? SHAKEN[kind] : undefined) ?? PRIMARY[kind];
   const first = own.find((knob) => knob.property === `${component}.${name}`) ?? own.find((knob) => knob.type !== "colour");
   const out = first === undefined ? [] : [first];
@@ -163,6 +171,7 @@ export const goesRound = (knob: Knob): boolean => knob.type === "angle" || knob.
 export function suits(behaviour: string, knob: Knob): boolean {
   behaviour = kindOf(behaviour);
   if (behaviour === "spins") return goesRound(knob);
+  if (BUILT_IN.expressions?.[behaviour]?.turns === true) return knob.type === "angle";
   if (behaviour === "swing") return knob.type === "angle" || knob.type === "colour";
   if (behaviour === "tint") return knob.type === "colour";
   return true;
@@ -173,7 +182,15 @@ export function suits(behaviour: string, knob: Knob): boolean {
  * grows for as long as it goes, which suits only a turn, as it goes round; what
  * has limits (a size, a glow) moves with its speed, so it settles back.
  */
-export const outputFor = (behaviour: string, knob: Knob): { from?: string } => (kindOf(behaviour) === "drives" && !goesRound(knob) ? { from: "speed" } : {});
+export const outputFor = (behaviour: string, knob: Knob): { from?: string } => {
+  const expression = BUILT_IN.expressions?.[kindOf(behaviour)];
+  const side = expression?.place === undefined ? undefined : sideOf(knob);
+  // A place has a side for each of a thing's; anything else goes with how fast it is gone to.
+  const from = kindOf(behaviour) === "drives" && !goesRound(knob) ? "speed" : side === undefined ? besidePlace(expression) : expression!.place![side];
+  return from === undefined ? {} : { from };
+};
+/** Which side of a thing's place a property is. */
+const sideOf = ({ type, property }: Knob): "across" | "up" | undefined => (type !== "length" ? undefined : property.endsWith(".x") ? "across" : property.endsWith(".y") ? "up" : undefined);
 
 /** The moves that make a motion move `knob` at its starting amount. */
 export function movesOn(behaviour: string, knob: Knob): BehaviourMove[] {
@@ -186,6 +203,12 @@ export function movesOn(behaviour: string, knob: Knob): BehaviourMove[] {
     const hue = h - red.h > 180 ? red.h + 360 : red.h - h > 180 ? red.h - 360 : red.h;
     const from = outputFor(behaviour, knob);
     return [{ to: knob.channels[0]!, ...from, blend: "mix", toward: red.l }, { to: knob.channels[1]!, ...from, blend: "mix", toward: red.c }, { to: knob.channels[2]!, ...from, blend: "mix", toward: +hue.toFixed(2) }];
+  }
+  const place = BUILT_IN.expressions?.[behaviour]?.place;
+  // Both sides of its place, and up is up.
+  if (place !== undefined && sideOf(knob) !== undefined) {
+    const thing = knob.property.slice(0, -1);
+    return [{ to: `${thing}x`, from: place.across, scale: place.far }, { to: `${thing}y`, from: place.up, scale: -place.far }];
   }
   return [{ to: knob.property, ...outputFor(behaviour, knob), scale: startingAmount(behaviour, knob) }];
 }
@@ -210,6 +233,7 @@ const isSize = (property: string, { type, max }: { readonly type: string; readon
 /** A link's starting amount on `knob`: a share of `baseOf`; a drive turns a whole turn a second at speed 1. */
 export function startingAmount(behaviour: string, knob: Knob): number {
   behaviour = kindOf(behaviour);
+  if (BUILT_IN.expressions?.[behaviour]?.turns === true) return 360;
   // Its swing is in degrees already.
   if (behaviour === "swing" && knob.type === "angle") return 1;
   // A breath on a size is slow, so it takes more of it to be seen.
@@ -238,6 +262,8 @@ export interface Linked {
   readonly moved: readonly string[];
 }
 
+/** `moves` without a second on a property that one moves already: each side of a place brings the other. */
+const onceEach = (moves: readonly BehaviourMove[]): BehaviourMove[] => moves.filter((move, i) => moves.findIndex((other) => other.to === move.to) === i);
 const keysOf = (knob: Knob) => knob.channels ?? [knob.property];
 
 /**
@@ -253,7 +279,7 @@ export function link(definition: EntityDefinition, racks: readonly string[], dri
     if (use === undefined || !isBehaviour(use)) return undefined;
     const fresh = knobs.filter((knob) => !keysOf(knob).some((key) => use.moves.some((move) => move.to === key)));
     if (fresh.length === 0) return undefined;
-    const moves = [...use.moves, ...fresh.flatMap((knob) => movesOn(use.behaviour, knob))];
+    const moves = onceEach([...use.moves, ...fresh.flatMap((knob) => movesOn(use.behaviour, knob))]);
     return {
       definition: { ...definition, racks: { ...definition.racks, [driver.rack]: { ...use, moves } } },
       racks: racks.includes(driver.rack) ? racks : [...racks, driver.rack],
@@ -266,8 +292,8 @@ export function link(definition: EntityDefinition, racks: readonly string[], dri
   const rack = freshRack(definition, name);
   // A property is followed a moment late, so it is seen to follow, and two may follow each other.
   const late = driver.kind === "value" ? { ago: VALUE_AGO } : {};
-  const use: BehaviourUse = { ...played, on: component, moves: knobs.flatMap((knob) => movesOn(played.behaviour, knob)).map((move) => ({ ...move, ...late })) };
-  return { definition: { ...definition, racks: { ...definition.racks, [rack]: use } }, racks: [...racks, rack], rack, moved: knobs.map((knob) => knob.property) };
+  const use: BehaviourUse = { ...played, on: component, moves: onceEach(knobs.flatMap((knob) => movesOn(played.behaviour, knob))).map((move) => ({ ...move, ...late })) };
+  return { definition: { ...definition, racks: { ...definition.racks, [rack]: use } }, racks: [...racks, rack], rack, moved: [...new Set([...knobs.map((knob) => knob.property), ...(BUILT_IN.expressions?.[kindOf(played.behaviour)]?.place === undefined ? [] : use.moves.map((move) => move.to))])] };
 }
 
 /** A behaviour move on a property, as its tag shows it. */
@@ -470,15 +496,17 @@ export function swapped(definition: EntityDefinition, racks: readonly string[], 
   if (was === undefined || !isBehaviour(was) || next === undefined) return `${rack} is not a link`;
   const has = (port: string) => Object.hasOwn(next.inputs, port);
   const takes = to.takes ?? takesOf(to.motion);
+  const had = takesOf(was.behaviour);
   // What plays it goes on the input it would be linked to.
   const into: Record<string, string | number> = {};
   const adds: Record<string, NonNullable<BehaviourUse["adds"]>[string]> = {};
   for (const port of Object.keys(registry.expressions?.[was.behaviour]?.inputs ?? {})) {
     const own = was.in?.[port];
     const from = fedBy(was, port)[0]?.from;
-    if (from === undefined) continue;
+    // Where a finger is plays only what goes to it.
+    if (from === undefined || typeof had[port] === "object") continue;
     // A control (how hard, how soon) stays on the one of its name, or goes.
-    const plays = Object.keys(takesOf(was.behaviour));
+    const plays = Object.keys(had);
     const at = plays.length > 0 && !plays.includes(port) ? (has(port) ? port : undefined) : playedOn(to.motion, takes, shapeOf(from) ?? "level");
     if (at === undefined || Object.hasOwn(into, at) || Object.hasOwn(adds, at)) continue;
     if (own !== undefined) into[at] = own;
@@ -486,7 +514,7 @@ export function swapped(definition: EntityDefinition, racks: readonly string[], 
   }
   const played = useOf(to, defaults);
   const free = Object.keys(into).length === 0 && Object.keys(adds).length === 0;
-  for (const [port, from] of Object.entries(played?.in ?? {})) if ((free || typeof next.inputs[port] === "string") && !Object.hasOwn(into, port) && !Object.hasOwn(adds, port)) into[port] = from;
+  for (const [port, from] of Object.entries(played?.in ?? {})) if ((free || typeof next.inputs[port] === "string" || typeof takes[port] === "object") && !Object.hasOwn(into, port) && !Object.hasOwn(adds, port)) into[port] = from;
   const unfed = Object.entries(next.inputs).find(([port, input]) => typeof input === "string" && !Object.hasOwn(into, port) && !Object.hasOwn(adds, port));
   if (unfed !== undefined) return `${next.label ?? to.motion} needs something to play it`;
 
@@ -494,13 +522,17 @@ export function swapped(definition: EntityDefinition, racks: readonly string[], 
   // One that looks back as another did goes on looking as far.
   const within = looksBack(to.motion) && looksBack(was.behaviour) ? was.knobs?.within : undefined;
 
-  const afresh = [was.behaviour, to.motion].some((behaviour) => kindOf(behaviour) === "swing");
-  const moves = was.moves.flatMap((move): BehaviourMove[] => {
+  // An amount in degrees, or in how far a place is, is that expression's own.
+  const afresh = (knob: Knob) => [was.behaviour, to.motion].some((behaviour) => {
+    const { turns, place } = registry.expressions?.[behaviour] ?? {};
+    return kindOf(behaviour) === "swing" || turns === true || (place !== undefined && sideOf(knob) !== undefined);
+  });
+  const moves = onceEach(was.moves.flatMap((move): BehaviourMove[] => {
     const knob = knobs.find((one) => keysOf(one).includes(move.to));
-    if (knob !== undefined && afresh) return keysOf(knob)[0] === move.to || !was.moves.some((m) => m.to === keysOf(knob)[0]) ? movesOn(to.motion, knob) : [];
+    if (knob !== undefined && afresh(knob)) return keysOf(knob)[0] === move.to || !was.moves.some((m) => m.to === keysOf(knob)[0]) ? movesOn(to.motion, knob) : [];
     const { from: _, ...rest } = move;
     return [{ ...rest, ...(knob === undefined ? {} : outputFor(to.motion, knob)) }];
-  });
+  }));
   const use: BehaviourUse = {
     behaviour: to.motion, on: was.on, moves, ...(within === undefined ? {} : { knobs: { within } }),
     ...(Object.keys(into).length === 0 ? {} : { in: into }), ...(Object.keys(adds).length === 0 ? {} : { adds }), ...(was.events === undefined ? {} : { events: was.events }),

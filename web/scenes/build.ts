@@ -17,6 +17,10 @@ export const TAPPED = { behaviour: "pulse", in: { beat: "hit", base: "expression
 /** Played by a hold: it builds while held, and springs back past rest once let go. */
 export const HELD = { behaviour: "swell", in: { hold: "note" } } as const;
 
+/** Played by where a finger is, for what goes to it (`followsFinger`) or turns to it (`looksAtFinger`). */
+export const FINGER = { finger: "finger", x: "fingerAcross", y: "fingerUp" } as const;
+export const FOLLOWS = { behaviour: "followsFinger", in: FINGER } as const;
+
 /**
  * `id`: a phase that turns `rate` cycles a second, adding up step by step, so
  * a change of rate changes its speed and never makes it jump. Built from an

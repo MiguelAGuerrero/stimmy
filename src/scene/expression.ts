@@ -82,6 +82,11 @@ export type Knobbed<T> = T extends number
       ? { readonly [K in keyof T]: Knobbed<T[K]> }
       : T;
 
+/** One of the scene's inputs, named. */
+export interface TakenInput {
+  readonly input: string;
+}
+
 export interface ExpressionDefinition {
   /** One line saying what it does, for an editor. */
   readonly about: string;
@@ -92,11 +97,20 @@ export interface ExpressionDefinition {
   /**
    * What its inputs are played by where it is first linked and nothing is
    * picked: a kind of input, or a number of its own. Missing, each input it
-   * must be fed is played by one of its shape, a level by a hold.
+   * must be fed is played by one of its shape, a level by a hold. Or one of
+   * the scene's inputs by name, where that alone will do (where the finger is).
    */
-  readonly takes?: Readonly<Record<string, Shape | number>>;
+  readonly takes?: Readonly<Record<string, Shape | number | TakenInput>>;
   /** Outputs that go on for as long as it plays (how far a wheel has gone): a changing amount changes how fast they go, not where they are. */
   readonly grows?: readonly string[];
+  /** Two outputs that are a place, and how many pixels 1 is: linked to a thing's place, each goes to its own side of it. */
+  readonly place?: { readonly across: string; readonly up: string; readonly far: number };
+  /** Its first output is in whole turns: only what goes round can be moved by it. */
+  readonly turns?: boolean;
+  /** Two inputs that are a place, from the middle of the entity, and how many pixels 1 is there: they are given from the middle of what it moves instead, where that is at rest. */
+  readonly measured?: { readonly across: string; readonly up: string; readonly far: number };
+  /** Each copy of a group plays its own, as they do not go alike: `true`, or a knob each has a number of its own for. */
+  readonly each?: true | string;
   readonly knobs?: Readonly<Record<string, Knob>>;
   /**
    * A state it has inside, for an editor to show as one: the states node, the

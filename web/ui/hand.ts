@@ -23,6 +23,8 @@ export interface Way {
   readonly across: number;
   readonly up: number;
   readonly speed: number;
+  /** Where it is in the scene's pixels, from the middle of what it is on, past its edges too. */
+  readonly at?: Place;
 }
 /** A place on an entity, from its middle, in the scene's pixels. */
 export interface Place {

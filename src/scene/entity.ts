@@ -614,30 +614,52 @@ export function buildNodes(definitions: Readonly<Record<string, NodeDefinition>>
  * is, for all it moves besides, and once a copy, hearing what that copy
  * hears and moving that copy's own properties.
  */
-function buildSpread(use: BehaviourUse, registry: Registry, name: string, spreads: readonly Spread[]): Rack {
+function buildSpread(use: BehaviourUse, registry: Registry, name: string, spreads: readonly Spread[], rests: (component: string) => ComponentPlace | undefined): Rack {
   const { events: _events, ...silent } = use;
-  const built = [buildRack({ ...use, moves: use.moves.filter((move) => !spreads.some((spread) => spread.own.has(move.to))) }, registry, name)];
+  const built = [buildRack({ ...use, moves: use.moves.filter((move) => !spreads.some((spread) => spread.own.has(move.to))) }, registry, name, movedAt(use, rests))];
   for (const spread of spreads) {
     const moves = use.moves.filter((move) => spread.own.has(move.to));
+    const path = rests(pathName(spread.arrangement));
     for (let i = 0; i < spread.copies; i++) {
       if (spread.plays?.[i] === false) continue;
       built.push(buildRack({
         ...silent,
         ...(use.in === undefined ? {} : { in: Object.fromEntries(Object.entries(use.in).map(([port, from]) => [port, asHeard(from, spread, i)])) }),
         ...(use.adds === undefined ? {} : { adds: Object.fromEntries(Object.entries(use.adds).map(([port, adds]) => [port, adds.map((add) => ({ ...add, from: asHeard(add.from, spread, i) }))])) }),
+        ...(spread.each === undefined ? {} : { knobs: { ...use.knobs, [spread.each]: Number(use.knobs?.[spread.each] ?? registry.expressions![use.behaviour]!.knobs![spread.each]!.default) + i } }),
         moves: moves.map((move) => ({ ...move, to: ownOf(spread.arrangement, i, move.to) })),
-      }, registry, ownOf(spread.arrangement, i, name)));
+      }, registry, ownOf(spread.arrangement, i, name), path === undefined ? undefined : from(path, spread.at[i]!)));
     }
   }
   return { nodes: Object.assign({}, ...built.map((rack) => rack.nodes)), links: built.flatMap((rack) => rack.links), ...(built[0]!.events === undefined ? {} : { events: built[0]!.events }) };
 }
 
-/** A rack definition, built; a behaviour's node is named `name`. */
-export function buildRack(definition: RackDefinition, registry: Registry, name = "behaviour"): Rack {
+/** `at`, in the frame of `place`, from the middle of the entity. */
+function from(place: ComponentPlace, at: { readonly x: number; readonly y: number }): { x: number; y: number } {
+  const turn = (place.angle * Math.PI) / 180;
+  const [x, y] = [at.x * place.scale, at.y * place.scale];
+  return { x: place.x + x * Math.cos(turn) - y * Math.sin(turn), y: place.y + x * Math.sin(turn) + y * Math.cos(turn) };
+}
+/** Where what a behaviour moves is at rest: the component of its first move, or the group it is in. */
+function movedAt(use: BehaviourUse, rests: (component: string) => ComponentPlace | undefined): ComponentPlace | undefined {
+  const to = use.moves[0]?.to;
+  return to === undefined ? undefined : rests(to.slice(0, to.indexOf("."))) ?? rests(use.on);
+}
+
+/** A rack definition, built; a behaviour's node is named `name`, and what it moves is `at` a place at rest. */
+export function buildRack(definition: RackDefinition, registry: Registry, name = "behaviour", at?: { readonly x: number; readonly y: number }): Rack {
   if (isMapping(definition)) return buildMapping(definition, name);
   if (isBehaviour(definition)) {
     const added = buildAdds(definition, registry, name);
-    const given = { ...definition.in, ...added.in };
+    const given: Record<string, string | number> = { ...definition.in, ...added.in };
+    // A place is heard from the middle of the entity, and is given from the middle of what is moved.
+    const { measured } = expressionOf({ expression: definition.behaviour }, registry);
+    if (measured !== undefined && at !== undefined) for (const [port, off] of [[measured.across, -at.x], [measured.up, at.y]] as const) {
+      if (off === 0 || typeof given[port] !== "string") continue;
+      const here = `${name}<${port}`;
+      added.nodes[here] = { op: "add", a: given[port], b: off / measured.far };
+      given[port] = here;
+    }
     const use: ExpressionUse = { expression: definition.behaviour, ...(Object.keys(given).length === 0 ? {} : { in: given }), ...(definition.knobs === undefined ? {} : { knobs: definition.knobs }) };
     const outputs = Object.keys(expressionOf(use, registry).outputs);
     const amounts: Record<string, Node> = {};
@@ -1049,12 +1071,14 @@ export function instantiate(written: EntityDefinition, assigned: readonly string
     exposes: { ...definition.exposes, properties: [...Object.keys(fromComponents), ...definition.exposes.properties] },
   };
   const chosen: Record<string, Rack> = {};
+  let places: ReturnType<typeof layout> | undefined;
+  const rests = (component: string) => (places ??= layout(definition, {}, registry))[component];
   for (const name of Object.keys(available)) {
     const rack = available[name]!;
     if (isBehaviour(rack)) checkBehaviour(definition, name, rack);
     if (!assigned.includes(name) && !Object.hasOwn(definition.within ?? {}, name)) continue;
     const spreads = reached !== undefined && Object.hasOwn(reached.racks, name) ? reached.racks[name]! : undefined;
-    chosen[name] = spreads !== undefined && isBehaviour(rack) ? buildSpread(rack, registry, name, spreads) : buildRack(rack, registry, name);
+    chosen[name] = spreads !== undefined && isBehaviour(rack) ? buildSpread(rack, registry, name, spreads, rests) : buildRack(rack, registry, name, isBehaviour(rack) && registry.expressions?.[rack.behaviour]?.measured !== undefined ? movedAt(rack, rests) : undefined);
   }
   const entity = assemble(base, chosen);
   checkEntity(entity);
@@ -1191,6 +1215,7 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
   const holding = Object.fromEntries(Object.entries(resolved).filter(([rack]) => !Object.hasOwn(brought, rack)));
   const offered = { ...definition.racks, ...holding, ...within };
   const driven = drivenBy({ ...definition, links, racks: offered });
+  const eachOf = (use: BehaviourUse) => registry.expressions?.[use.behaviour]?.each;
   const controls: Record<string, ComponentUse> = {};
   const inputs: Reached[] = [];
   const racks: Record<string, Spread[]> = {};
@@ -1208,7 +1233,7 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
     const groups = [[name, root, above] as const, ...Object.entries(placed[name]!.groups).map(([as, group]) => [as, group as ArrangementRoot, said(group.reach).filter(([input]) => !above.some(([one]) => one === input))] as const)]
       .map(([as, group, reach]) => {
         // The expressions that hear an input this group's copies hear for themselves, and what they move.
-        const playing = Object.entries(offered).filter((entry): entry is [string, BehaviourUse] => isBehaviour(entry[1]) && ((entry[1].slots !== undefined && entry[1].on === pathName(as)) || heardIn(entry[1]).some((input) => reach.some(([one]) => one === input))));
+        const playing = Object.entries(offered).filter((entry): entry is [string, BehaviourUse] => isBehaviour(entry[1]) && ((entry[1].slots !== undefined && entry[1].on === pathName(as)) || eachOf(entry[1]) !== undefined || heardIn(entry[1]).some((input) => reach.some(([one]) => one === input))));
         return { as, group, reach, playing, each: new Set(playing.flatMap(([, use]) => use.moves.map((move) => move.to))) };
       })
       .filter(({ reach, playing }) => reach.length > 0 || playing.length > 0);
@@ -1223,7 +1248,7 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
         if (own.size > 0) inputs.push({ arrangement: as, input, reach: one, path: pathName(as), copies });
       }
       for (const [rack, use] of playing) {
-        if (use.moves.some((move) => own.has(move.to))) (racks[rack] ??= []).push({ copies: copies.length, ...(use.slots === undefined || use.on !== pathName(as) ? {} : { plays: copies.map((copy) => evaluate(use.slots!, copy) !== 0) }), inputs: reach.map(([input]) => input), arrangement: as, own });
+        if (use.moves.some((move) => own.has(move.to))) (racks[rack] ??= []).push({ copies: copies.length, ...(use.slots === undefined || use.on !== pathName(as) ? {} : { plays: copies.map((copy) => evaluate(use.slots!, copy) !== 0) }), inputs: reach.map(([input]) => input), arrangement: as, own, ...(typeof eachOf(use) !== "string" ? {} : { each: eachOf(use) as string }), at: copies.map(({ x, y }) => ({ x: x!, y: y! })) });
       }
       for (const [ref, property] of Object.entries(its)) {
         copies.forEach((_, i) => {

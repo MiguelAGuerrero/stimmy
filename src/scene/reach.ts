@@ -82,6 +82,10 @@ export interface Spread {
   readonly arrangement: string;
   /** The properties each copy has for itself: a move of one goes to each copy's (`ownOf`). */
   readonly own: ReadonlySet<string>;
+  /** The knob each copy has a number of its own for (`ExpressionDefinition.each`). */
+  readonly each?: string;
+  /** Where each copy is at rest, in the frame of the group's path. */
+  readonly at: readonly { readonly x: number; readonly y: number }[];
 }
 
 /** What reaches add to a definition when it is expanded: made afresh each time, never kept. */

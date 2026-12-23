@@ -10,7 +10,7 @@
 // label, which may change without touching the scenes that use it.
 
 import { LIBRARY as BUILT_IN } from "../src/library/index.ts";
-import { buildAdds, inputShape, isBehaviour, type BehaviourAdd, type BehaviourUse, type EntityDefinition, type ExpressionDefinition, type ExpressionInput, type Json, type Knob, type NodeDefinition, type Registry, type Shape } from "../src/scene/index.ts";
+import { buildAdds, inputShape, isBehaviour, type BehaviourAdd, type BehaviourUse, type EntityDefinition, type ExpressionDefinition, type ExpressionInput, type Json, type Knob, type NodeDefinition, type Registry, type Shape, type TakenInput } from "../src/scene/index.ts";
 import { kindOf } from "./ui/links.ts";
 import { fedBy, rackOf } from "./ui/motion-links.ts";
 import { PART_ENTRIES } from "./parts.ts";
@@ -19,7 +19,7 @@ import { broughtForward } from "./scenes/mine.ts";
 export interface OwnExpression {
   readonly definition: ExpressionDefinition;
   /** The inputs something played as it was made, each with the shape of what did: what they are played by at first where it is used. */
-  readonly takes: Readonly<Record<string, Shape>>;
+  readonly takes: Readonly<Record<string, Shape | TakenInput>>;
 }
 
 /** What a scene's input is, for an expression that takes it: its shape and what a person calls it; undefined if it is none. */
@@ -29,7 +29,7 @@ export type Heard = (input: string) => { readonly shape: Shape; readonly label: 
 export function ownExpression(definition: EntityDefinition, rack: string, label: string, registry: Registry, heard: Heard): OwnExpression {
   const nodes: Record<string, NodeDefinition> = {};
   const inputs: Record<string, ExpressionInput> = {};
-  const takes: Record<string, Shape> = {};
+  const takes: Record<string, Shape | TakenInput> = {};
   /** The input made for each thing outside, by what it is called there: one tap that plays two of them is one input. */
   const ports = new Map<string, string>();
   const placed = new Map<string, string>();
@@ -55,7 +55,9 @@ export function ownExpression(definition: EntityDefinition, rack: string, label:
     ports.set(ref, name);
     // It must be played, by a beat or a hold; a level that nothing gives is at rest.
     inputs[name] = whole && typeof input !== "string" ? input : shape === "moment" || shape === "span" ? (whole ? input : shape) : { shape: whole ? inputShape(input) : shape, default: 0 };
-    if (word !== undefined) takes[name] = shape;
+    const only = whole ? base.takes?.[port] : undefined;
+    if (typeof only === "object" && only.input === ref) takes[name] = only;
+    else if (word !== undefined) takes[name] = shape;
     return name;
   };
 
@@ -102,7 +104,7 @@ export function ownExpression(definition: EntityDefinition, rack: string, label:
     ...(knob.starts === undefined || Object.hasOwn(base.inputs, knob.starts) ? {} : { starts: `${it}.${knob.starts}` }),
   }]));
   return {
-    definition: { about: base.about, label, inputs, outputs: base.outputs, ...(base.grows === undefined ? {} : { grows: base.grows }), ...(base.state === undefined ? {} : { state: { ...base.state, node: `${it}.${base.state.node}` } }), ...(Object.keys(knobs).length === 0 ? {} : { knobs }), nodes: nodes as ExpressionDefinition["nodes"] },
+    definition: { about: base.about, label, inputs, outputs: base.outputs, ...(base.grows === undefined ? {} : { grows: base.grows }), ...(base.place === undefined ? {} : { place: base.place }), ...(base.turns === undefined ? {} : { turns: base.turns }), ...(base.each === undefined ? {} : { each: base.each }), ...(base.measured === undefined ? {} : { measured: base.measured }), ...(base.state === undefined ? {} : { state: { ...base.state, node: `${it}.${base.state.node}` } }), ...(Object.keys(knobs).length === 0 ? {} : { knobs }), nodes: nodes as ExpressionDefinition["nodes"] },
     takes,
   };
 }
