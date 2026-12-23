@@ -109,43 +109,49 @@
 </div>
 
 <h2>A value worked out from the slot's place</h2>
-<p>A slot's value is given an expression the way every value is: its link, the tray, the card. What is new is what can drive it: the slot's place. A path and a layout are the same thing here: only what places the copies differs.</p>
+<p>A layout has two levels. An expression given to the layout itself moves it as one group. An expression given to its slots is broadcast: every slot gets its own copy, and each copy may read the slot it is in. A path and a layout are the same thing here.</p>
 <div class="stage">
   <div class="phone">
     <div class="canvas"><svg id="bars" viewBox="0 0 330 236"></svg></div>
     <div class="drawer" style="height:400px">
-      <div class="trail"><span>Scene 1 › </span><span>row ×<i id="n" style="font-style:normal">12</i></span> › <b>all slots</b></div>
-      <div class="tabs"><button aria-selected="false">Holds</button><button aria-selected="true">Slot</button><button aria-selected="false">Appearance</button></div>
-      <div class="value"><b>height</b><span class="tile" id="heightTile"></span><button id="linkBtn" class="linkb" aria-pressed="false" title="Link" aria-label="Link height">⛓</button></div>
-      <div id="tray" class="tray"></div>
-      <div id="worksBox">
-        <div class="chain" id="chain"></div>
-        <div id="exprStrip" class="tray"></div>
-        <div class="value" id="lowRow"><b>=</b><input id="formula" spellcheck="false" autocapitalize="off" style="flex:1;min-width:0;background:#0a0b12;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:13px ui-monospace,Menlo,monospace"></div>
-        <svg id="plot" viewBox="0 0 300 92" style="width:100%;display:block;margin:8px 0 2px"></svg>
-        <div id="worked" style="font:12.5px/1.7 ui-monospace,Menlo,monospace;color:var(--faint);padding:4px 0 8px;border-bottom:1px solid var(--line)"></div>
-        <div class="value"><b>amount</b><div class="seg" id="low"></div></div>
+      <div class="trail"><span>Scene 1 › </span><span id="rowCrumb">row ×<i id="n" style="font-style:normal">12</i></span><b id="eachCrumb"> › each slot</b></div>
+      <div class="tabs" id="levelTabs"></div>
+      <div id="groupBox">
+        <div class="value"><b>turn</b><div class="seg" id="turn"></div></div>
+        <div class="value"><b>scale</b><div class="seg" id="scale"></div></div>
+        <div class="value"><b>how many</b><div class="seg" id="count"></div></div>
       </div>
-      <div class="value"><b>how many</b><div class="seg" id="count"></div></div>
-      <div class="value"><b>holds</b><div class="seg" id="holds"></div><span class="from">every slot</span></div>
-      <div class="value"><b>played</b><div class="seg" id="who"></div></div>
+      <div id="eachBox">
+        <div class="value"><b>holds</b><div class="seg" id="holds"></div></div>
+        <div class="value"><b>height</b><span class="tile" id="heightTile"></span><button id="linkBtn" class="linkb" aria-pressed="false" title="Link" aria-label="Link height">⛓</button></div>
+        <div id="tray" class="tray"></div>
+        <div id="worksBox">
+          <div class="chain" id="chain"></div>
+          <div id="exprStrip" class="tray"></div>
+          <div class="value" id="lowRow"><b>=</b><input id="formula" spellcheck="false" autocapitalize="off" style="flex:1;min-width:0;background:#0a0b12;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:13px ui-monospace,Menlo,monospace"></div>
+          <svg id="plot" viewBox="0 0 300 92" style="width:100%;display:block;margin:8px 0 2px"></svg>
+          <div id="worked" style="font:12.5px/1.7 ui-monospace,Menlo,monospace;color:var(--faint);padding:4px 0 8px;border-bottom:1px solid var(--line)"></div>
+          <div class="value"><b>amount</b><div class="seg" id="low"></div></div>
+        </div>
+      </div>
     </div>
   </div>
   <div class="notes">
     <h2>Try it</h2>
     <ul class="try">
-      <li><b>Fill once.</b> "holds" puts one shape in every slot. Change how many and the new slots have it too.</li>
-      <li><b>Link it, as any value.</b> Press the link on height. The tray under the row offers what can drive it. Beside the inputs that are played (tap, hold) there is a new family, <b>Place</b>: how far along the slot is, every other, scatter. Pick <b>along</b>.</li>
-      <li><b>The same card.</b> The link is the usual chain: what drives it › the expression › what it moves. Press the expression to change it (ramp, arch, wave, steps, eases). Amount is how far the link takes the height, as for any link.</li>
-      <li><b>See it computed.</b> Tap a bar. The graph is the expression drawn across the row, one dot a slot. Under it is that slot's sum, a line at a time.</li>
-      <li><b>Open the expression.</b> The field is its inside, a formula of its input <b>x</b>. Change it and it is an expression of your own, as one made from a motion is today.</li>
-      <li><b>Played.</b> Tap the bars. "random" lights a few others each time; "touched" only the one under the finger.</li>
+      <li><b>Two levels.</b> <b>row ×12</b> is the layout as one thing: its Transform turns and scales all of it as a group. <b>each slot</b> is what every slot is given.</li>
+      <li><b>Broadcast.</b> In each slot, press the link on height. The tray is the usual one, the library's expressions. Pick <b>arch</b>: every slot gets its own copy of it, and each works it out from its own place.</li>
+      <li><b>The same card.</b> What plays it › the expression › what it moves. Press the expression to swap it. Pick <b>breathes</b>: it runs in time in every slot, each a little later than the one before, so it travels.</li>
+      <li><b>See it computed.</b> Tap a bar: its dot on the graph, and its own sum a line at a time.</li>
+      <li><b>Open the expression.</b> The field is its inside: <b>x</b> is the slot's place from 0 to 1, <b>t</b> the time, <b>i</b> its index. Change it and it is an expression of your own.</li>
+      <li><b>Then turn the row.</b> Back on row ×12, Transform turns the whole thing, bars and all.</li>
     </ul>
     <h2>What exists already</h2>
     <ul>
       <li>The engine does all of this today: one shape in every slot (the "all" chip), sizes on a curve (oval, grow, swell), and "random" for who answers a tap.</li>
-      <li>The only new thing in the model is the input: a slot's place is an input from 0 to 1, like a tap's strength. Expressions, links, amounts and the card are the ones already there, so an expression used for motion works on a place and the other way round.</li>
-      <li>A place does not change over time, so the engine works it out once, as it does a layout's formulas today. A link from tap or hold on the same value still moves it on top.</li>
+      <li>Nothing new to learn: the link, the tray, the card and the expressions are the ones every component has. A layout only adds where the expression lands: on the layout, it is the group's; on each slot, it is broadcast, one copy a slot.</li>
+      <li>What makes the copies differ is that an expression may read the slot it is in (its place, its index, its room), as a path's steps do today. An expression that reads none of them gives every slot the same.</li>
+      <li>One slot, or several picked, takes an expression the same way and wins over what is broadcast.</li>
     </ul>
   </div>
 </div>
@@ -290,54 +296,77 @@ function draw() {
   body.append(v);
 }
 
-// Bars: a value linked to the slot's place, as any value is linked.
-const PLACES = { along: ["u", (u) => u], "every other": ["i % 2", (u, i) => i % 2], scatter: ["hash(i)", (u, i) => NAMES.hash(i)] };
-const EXPRS = { ramp: "x", arch: "sin(x * pi)", wave: "0.5 - 0.5 * cos(x * 4 * pi)", steps: "floor(x * 4) / 3", eases: "x ^ 2" };
+// Bars: an expression broadcast to each slot; the layout's own transform moves it as a group.
+const EXPRS = { ramp: "x", arch: "sin(x * pi)", wave: "0.5 - 0.5 * cos(x * 4 * pi)", steps: "floor(x * 4) / 3", scatter: "hash(i)", breathes: "0.5 + 0.5 * sin(tau * (t / 2 - x))" };
 const NAMES = { sin: Math.sin, cos: Math.cos, abs: Math.abs, sqrt: Math.sqrt, min: Math.min, max: Math.max, floor: Math.floor, pi: Math.PI, tau: 2 * Math.PI, mix: (a, b, t) => a + (b - a) * t, hash: (x) => ((Math.sin(x * 127.1 + 3) * 43758.5453) % 1 + 1) % 1 };
-const bar = { n: 12, holds: "bar", driver: null, picking: false, swapping: false, formula: EXPRS.ramp, low: 0.2, who: "random", lit: [], at: 3 };
+const bar = { n: 12, holds: "bar", linked: false, picking: false, swapping: false, formula: EXPRS.arch, low: 0.2, at: 3, level: "each", turn: 0, scale: 1 };
 const fmt = (x) => String(Math.round(x * 100) / 100);
+const now = () => performance.now() / 1000;
 // The mockup's own reading of a formula: the app's are parsed into data, never run as code.
-function run(text, x) {
-  const t = text.replace(/\^/g, "**");
-  if (!/^[\w\s.+\-*/%(),]*$/.test(t)) return NaN;
-  try { return Function("x", ...Object.keys(NAMES), `"use strict"; return (${t});`)(x, ...Object.values(NAMES)); } catch { return NaN; }
+function run(text, x, i, t) {
+  const src = text.replace(/\^/g, "**");
+  if (!/^[\w\s.+\-*/%(),]*$/.test(src)) return NaN;
+  try { return Function("x", "i", "t", ...Object.keys(NAMES), `"use strict"; return (${src});`)(x, i, t, ...Object.values(NAMES)); } catch { return NaN; }
 }
-const inputOf = (i) => PLACES[bar.driver][1](bar.n === 1 ? 0.5 : i / (bar.n - 1), i);
-const heightOf = (x) => { const out = run(bar.formula, x); return Number.isFinite(out) ? 180 * (bar.low + (1 - bar.low) * Math.max(0, Math.min(1, out))) : NaN; };
-function workedOut(x) {
+const reads = (name) => new RegExp(`\\b${name}\\b`).test(bar.formula);
+const placeOf = (i) => (bar.n === 1 ? 0.5 : i / (bar.n - 1));
+const heightOf = (x, i, t) => { const out = run(bar.formula, x, i, t); return Number.isFinite(out) ? 180 * (bar.low + (1 - bar.low) * Math.max(0, Math.min(1, out))) : NaN; };
+function workedOut(x, i, t) {
   const lines = [];
-  let plain = bar.formula.replace(/\bpi\b/g, fmt(Math.PI)).replace(/\btau\b/g, fmt(2 * Math.PI)).replace(/\bx\b/g, fmt(x));
+  let plain = bar.formula.replace(/\bpi\b/g, fmt(Math.PI)).replace(/\btau\b/g, fmt(2 * Math.PI)).replace(/\bx\b/g, fmt(x)).replace(/\bi\b/g, String(i)).replace(/\bt\b/g, fmt(t));
   lines.push(plain);
   for (let k = 0; k < 6; k++) {
     const inner = /([a-z]+)?\(([^()]*)\)/.exec(plain);
     if (inner === null) break;
-    const value = run((inner[1] ?? "") + "(" + inner[2] + ")", 0);
+    const value = run((inner[1] ?? "") + "(" + inner[2] + ")", 0, 0, 0);
     if (!Number.isFinite(value)) break;
     plain = plain.slice(0, inner.index) + fmt(value) + plain.slice(inner.index + inner[0].length);
     lines.push(plain);
   }
-  const out = run(bar.formula, x);
+  const out = run(bar.formula, x, i, t);
   if (Number.isFinite(out) && lines.at(-1) !== fmt(out)) lines.push(fmt(out));
   return lines;
 }
-function drawPlot() {
-  const NS = "http://www.w3.org/2000/svg", s = $("plot"); s.innerHTML = "";
-  const add = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text) e.textContent = text; s.append(e); return e; };
+const NS = "http://www.w3.org/2000/svg";
+function drawPicture() {
+  const t = now(), s = $("bars"); s.innerHTML = "";
+  const all = document.createElementNS(NS, "g");
+  all.setAttribute("transform", `rotate(${bar.turn} 165 118) translate(165 118) scale(${bar.scale}) translate(-165 -118)`);
+  s.append(all);
+  const w = 300 / bar.n;
+  bar.at = Math.min(bar.at, bar.n - 1);
+  for (let i = 0; i < bar.n; i++) {
+    const worked = bar.linked ? heightOf(placeOf(i), i, t) : 126;
+    const h = Number.isFinite(worked) ? worked : 0, x = 15 + i * w;
+    const room = document.createElementNS(NS, "rect");
+    for (const [k, v] of Object.entries({ x, y: 28, width: w, height: 180, class: "room" })) room.setAttribute(k, v);
+    const it = document.createElementNS(NS, bar.holds === "dot" ? "circle" : "rect");
+    const look = bar.holds === "dot" ? { cx: x + w / 2, cy: 208 - h + Math.min(w, 20) / 2, r: Math.min(w, 20) / 2 - 1 } : { x: x + 2, y: 208 - h, width: w - 4, height: h, rx: 2 };
+    for (const [k, v] of Object.entries({ ...look, fill: "#a8c8ff", ...(i === bar.at && bar.linked && bar.level === "each" ? { stroke: "#ffd27a", "stroke-width": 2 } : {}) })) it.setAttribute(k, v);
+    room.onpointerdown = () => { bar.at = i; drawPicture(); };
+    all.append(it, room);
+  }
+  if (bar.level === "layout") { const box = document.createElementNS(NS, "rect"); for (const [k, v] of Object.entries({ x: 13, y: 26, width: 304, height: 184, fill: "none", stroke: "#7f95ff", "stroke-width": 1.5 })) box.setAttribute(k, v); all.append(box); }
+  if (!bar.linked || bar.level !== "each") return;
+  const p = $("plot"); p.innerHTML = "";
+  const add = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text) e.textContent = text; p.append(e); return e; };
   const X = (x) => 24 + x * 268, Y = (h) => 74 - (Math.max(0, Math.min(180, h)) / 180) * 64;
   add("path", { d: "M24 10V74H292", fill: "none", stroke: "#343753" });
   add("text", { x: 0, y: 14, fill: "#8b8ea6", "font-size": 9 }, "room");
-  add("text", { x: 24, y: 89, fill: "#ffd27a", "font-size": 9 }, `${bar.driver} = 0`);
-  add("text", { x: 286, y: 89, fill: "#ffd27a", "font-size": 9 }, "1");
+  add("text", { x: 24, y: 89, fill: "#ffd27a", "font-size": 9 }, "first slot");
+  add("text", { x: 256, y: 89, fill: "#ffd27a", "font-size": 9 }, "last slot");
   let d = "";
-  for (let k = 0; k <= 100; k++) { const h = heightOf(k / 100); if (Number.isFinite(h)) d += `${d === "" ? "M" : "L"}${X(k / 100).toFixed(1)} ${Y(h).toFixed(1)}`; }
-  add("path", { d, fill: "none", stroke: "#7f95ff", "stroke-width": 1.4, "stroke-opacity": 0.7 });
+  if (!reads("i")) for (let k = 0; k <= 100; k++) { const h = heightOf(k / 100, 0, t); if (Number.isFinite(h)) d += `${d === "" ? "M" : "L"}${X(k / 100).toFixed(1)} ${Y(h).toFixed(1)}`; }
+  if (d !== "") add("path", { d, fill: "none", stroke: "#7f95ff", "stroke-width": 1.4, "stroke-opacity": 0.7 });
   for (let i = 0; i < bar.n; i++) {
-    const x = inputOf(i), h = heightOf(x);
+    const x = placeOf(i), h = heightOf(x, i, t);
     if (!Number.isFinite(h)) continue;
     const on = i === bar.at;
     if (on) add("path", { d: `M${X(x)} 74V${Y(h)}H24`, fill: "none", stroke: "#ffd27a", "stroke-dasharray": "2 3" });
     add("circle", { cx: X(x), cy: Y(h), r: on ? 4.5 : 2.6, fill: on ? "#ffd27a" : "#a8c8ff" });
   }
+  const x = placeOf(bar.at), last = heightOf(x, bar.at, t), out = run(bar.formula, x, bar.at, t);
+  $("worked").innerHTML = `<b>slot ${bar.at + 1}</b>: <span class="u">x = ${fmt(x)}</span>, i = ${bar.at}${reads("t") ? `, t = ${fmt(t)}` : ""}<br>` + workedOut(x, bar.at, t).map((line) => `= ${line}`).join("<br>") + (Number.isFinite(last) ? `<br>height = ${bar.low * 100}% + ${100 - bar.low * 100}% × ${fmt(Math.max(0, Math.min(1, out)))} of 180 = <b class="h">${fmt(last)}</b>` : "");
 }
 function seg(id, options, key, label = String) {
   const box = $(id); box.innerHTML = "";
@@ -345,53 +374,41 @@ function seg(id, options, key, label = String) {
 }
 const pill = (text, cls, on, then) => { const b = el("button", `pillc ${cls}`, text); b.setAttribute("aria-pressed", on); b.onclick = then; return b; };
 function drawBars() {
-  const NS = "http://www.w3.org/2000/svg", s = $("bars"); s.innerHTML = "";
-  const w = 300 / bar.n, linked = bar.driver !== null;
-  bar.at = Math.min(bar.at, bar.n - 1);
-  for (let i = 0; i < bar.n; i++) {
-    const worked = linked ? heightOf(inputOf(i)) : 126;
-    const h = Number.isFinite(worked) ? worked : 0, x = 15 + i * w, lit = bar.lit.includes(i);
-    const room = document.createElementNS(NS, "rect");
-    for (const [k, v] of Object.entries({ x, y: 28, width: w, height: 180, class: "room" })) room.setAttribute(k, v);
-    const it = document.createElementNS(NS, bar.holds === "dot" ? "circle" : "rect");
-    const look = bar.holds === "dot" ? { cx: x + w / 2, cy: 208 - h + Math.min(w, 20) / 2, r: Math.min(w, 20) / 2 - 1 } : { x: x + 2, y: 208 - h, width: w - 4, height: h, rx: 2 };
-    for (const [k, v] of Object.entries({ ...look, fill: lit ? "#ffd27a" : "#a8c8ff", ...(i === bar.at && linked ? { stroke: "#ffd27a", "stroke-width": 2 } : {}) })) it.setAttribute(k, v);
-    room.onclick = () => {
-      bar.at = i;
-      bar.lit = bar.who === "touched" ? [i] : [...Array(bar.n).keys()].filter(() => Math.random() < 0.3);
-      drawBars(); setTimeout(() => { bar.lit = []; drawBars(); }, 350);
-    };
-    s.append(it, room);
-  }
   $("n").textContent = bar.n;
-  $("heightTile").textContent = linked ? `${bar.low * 100}% to 100% of its room` : "70% of its room";
-  const link = $("linkBtn");
-  link.setAttribute("aria-pressed", linked || bar.picking);
-  link.onclick = () => { if (linked) { bar.driver = null; bar.picking = false; } else bar.picking = !bar.picking; drawBars(); };
-  // The tray under the row being linked: what can drive it.
-  const tray = $("tray"); tray.innerHTML = "";
-  if (bar.picking && !linked) {
-    tray.append(el("small", "", "Place"), ...Object.keys(PLACES).map((name) => pill(name, "in", false, () => { bar.driver = name; bar.picking = false; drawBars(); })), el("small", "", "Played"), ...["tap", "hold"].map((name) => { const b = pill(name, "", false, () => {}); b.style.opacity = 0.5; return b; }));
+  $("eachCrumb").style.display = bar.level === "each" ? "" : "none";
+  $("rowCrumb").onclick = () => { bar.level = "layout"; drawBars(); };
+  const tabs = $("levelTabs"); tabs.innerHTML = "";
+  for (const [key, label] of bar.level === "layout" ? [["layout", "Transform"], ["each", "Each slot ›"]] : [["each", "Slot"], ["x", "Appearance"]]) {
+    const b = el("button", "", label); b.setAttribute("aria-selected", key === bar.level); b.onclick = () => { if (key !== "x") { bar.level = key; drawBars(); } }; tabs.append(b);
   }
-  $("worksBox").style.display = linked ? "" : "none";
-  if (linked) {
-    const named = Object.keys(EXPRS).find((name) => EXPRS[name] === bar.formula) ?? "yours";
+  $("groupBox").style.display = bar.level === "layout" ? "" : "none";
+  $("eachBox").style.display = bar.level === "each" ? "" : "none";
+  seg("turn", [0, 12, -20], "turn", (o) => `${o}°`); seg("scale", [1, 0.7], "scale"); seg("count", [5, 8, 12, 20], "n"); seg("holds", ["bar", "dot"], "holds");
+  const named = Object.keys(EXPRS).find((name) => EXPRS[name] === bar.formula) ?? "yours";
+  $("heightTile").textContent = bar.linked ? named : "70% of its room";
+  const link = $("linkBtn");
+  link.setAttribute("aria-pressed", bar.linked || bar.picking);
+  link.onclick = () => { if (bar.linked) { bar.linked = false; bar.picking = false; } else bar.picking = !bar.picking; drawBars(); };
+  // The usual tray, under the row being linked: the library's expressions.
+  const tray = $("tray"); tray.innerHTML = "";
+  if (bar.picking && !bar.linked) tray.append(...Object.keys(EXPRS).map((name) => pill(name, "", false, () => { bar.formula = EXPRS[name]; bar.linked = true; bar.picking = false; drawBars(); })));
+  $("worksBox").style.display = bar.linked ? "" : "none";
+  if (bar.linked) {
+    const plays = [reads("t") ? "time" : "", reads("x") ? "its place" : "", reads("i") ? "its index" : ""].filter(Boolean).join(" + ") || "nothing";
     const chain = $("chain"); chain.innerHTML = "";
-    chain.append(pill(bar.driver, "in", false, () => { bar.driver = null; bar.picking = true; drawBars(); }), "›", pill(`${named} ▾`, "", bar.swapping, () => { bar.swapping = !bar.swapping; drawBars(); }), "›", pill("height", "out", false, () => {}));
+    chain.append(pill(plays, "in", false, () => {}), "›", pill(`${named} ▾`, "", bar.swapping, () => { bar.swapping = !bar.swapping; drawBars(); }), "›", pill("height", "out", false, () => {}));
     const strip = $("exprStrip"); strip.innerHTML = "";
     if (bar.swapping) strip.append(...Object.keys(EXPRS).map((name) => pill(name, "", named === name, () => { bar.formula = EXPRS[name]; bar.swapping = false; drawBars(); })));
     const field = $("formula");
     if (document.activeElement !== field) field.value = bar.formula;
-    field.style.borderColor = Number.isFinite(run(bar.formula, 0.5)) ? "" : "#ff7a6b";
+    field.style.borderColor = Number.isFinite(run(bar.formula, 0.5, 1, 0)) ? "" : "#ff7a6b";
     field.oninput = () => { bar.formula = field.value; drawBars(); };
-    drawPlot();
-    const x = inputOf(bar.at), last = heightOf(x);
-    $("worked").innerHTML = `<b>slot ${bar.at + 1}</b>: <span class="u">${bar.driver} = ${PLACES[bar.driver][0]} = ${fmt(x)}</span><br>x = <span class="u">${fmt(x)}</span><br>` + workedOut(x).map((line) => `= ${line}`).join("<br>") + (Number.isFinite(last) ? `<br>height = ${bar.low * 100}% + ${100 - bar.low * 100}% × ${fmt(Math.max(0, Math.min(1, run(bar.formula, x))))} of 180 = <b class="h">${fmt(last)}</b>` : "");
     seg("low", [0, 0.2, 0.5], "low", (o) => `${o * 100}% to 100%`);
   }
-  seg("count", [5, 8, 12, 20], "n"); seg("holds", ["bar", "dot"], "holds"); seg("who", ["touched", "random"], "who");
+  drawPicture();
 }
 drawBars();
+(function tick() { if (bar.linked && reads("t")) drawPicture(); requestAnimationFrame(tick); })();
 $("tool").onclick = () => { tool = !tool; if (!tool && picked.length > 1) picked = []; inShape = false; tab = "list"; draw(); };
 draw();
 </script>
