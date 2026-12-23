@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { createScene, expandRepeats, instantiate, isEntryUse, replaceEntity, slotsOf, stepScene, withProperty, type EntityDefinition } from "../src/scene/index.ts";
-import { addedAt, applyEntry, emptied, emptyPath, entriesIn, filled, fitted, heldLabel, pathAt, spacing, takenOffAt, withPathAt, holdings, holdsNothing, movedInto, formulaOf, freshName, madeCount, movedStep, nestedCount, openAsComponents, repeatGroup, rolled, rollRoot, rootFor, selected, switched, unmade, withArrangement, withoutComponent } from "../web/ui/compose.ts";
+import { createScene, expandRepeats, instantiate, isEntryUse, replaceEntity, slotsOf, spacing, stepScene, withProperty, type EntityDefinition } from "../src/scene/index.ts";
+import { addedAt, applyEntry, emptied, emptyPath, entriesIn, filled, fitted, heldLabel, pathAt, takenOffAt, withPathAt, holdings, holdsNothing, movedInto, formulaOf, freshName, madeCount, movedStep, nestedCount, openAsComponents, repeatGroup, rolled, rollRoot, rootFor, selected, switched, unmade, withArrangement, withoutComponent } from "../web/ui/compose.ts";
 import { planLanes } from "../web/ui/lanes.ts";
 import { GARDEN_ENTITY } from "../web/scenes/garden.ts";
 import { SCENES } from "../web/scenes/index.ts";

@@ -69,6 +69,47 @@ const PLACE: Readonly<Record<string, LibraryEntry>> = {
     knobs: { length: { default: 200, min: 0, max: 2000 } },
     makes: { set: { x: "(u - 0.5) * length" } },
   },
+  row: {
+    group: "place",
+    container: true,
+    about: "side by side, sharing the width: evenly, or by how much each grows",
+    knobs: { width: { default: 300, min: 10, max: 2000 }, height: { default: 300, min: 10, max: 2000 }, gap: { default: 12, min: 0, max: 200 } },
+    makes: {
+      let: { across: "mix(width, room.w, step(0.001, room.w))", free: "max(across - gap * (n - 1), 1)", w: "free * share" },
+      set: { x: "free * before + gap * i + (w - across) / 2", "slot.w": "w", "slot.h": "mix(height, room.h, step(0.001, room.h))" },
+    },
+  },
+  column: {
+    group: "place",
+    container: true,
+    about: "one under another, sharing the height: evenly, or by how much each grows",
+    knobs: { width: { default: 300, min: 10, max: 2000 }, height: { default: 300, min: 10, max: 2000 }, gap: { default: 12, min: 0, max: 200 } },
+    makes: {
+      let: { down: "mix(height, room.h, step(0.001, room.h))", free: "max(down - gap * (n - 1), 1)", h: "free * share" },
+      set: { y: "free * before + gap * i + (h - down) / 2", "slot.h": "h", "slot.w": "mix(width, room.w, step(0.001, room.w))" },
+    },
+  },
+  cells: {
+    group: "place",
+    container: true,
+    about: "a grid of rooms, all the same",
+    knobs: { columns: { default: 3, min: 1, max: 40, whole: true }, width: { default: 300, min: 10, max: 2000 }, height: { default: 300, min: 10, max: 2000 }, gap: { default: 12, min: 0, max: 200 } },
+    makes: {
+      let: {
+        across: "min(columns, n)", down: "ceil(n / across)",
+        w: "max((mix(width, room.w, step(0.001, room.w)) - gap * (across - 1)) / across, 1)", h: "max((mix(height, room.h, step(0.001, room.h)) - gap * (down - 1)) / down, 1)",
+      },
+      set: { x: "(i % across - (across - 1) / 2) * (w + gap)", y: "(floor(i / across) - (down - 1) / 2) * (h + gap)", "slot.w": "w", "slot.h": "h" },
+    },
+  },
+  stack: {
+    group: "place",
+    container: true,
+    guide: false,
+    about: "one on another, each the whole room",
+    knobs: { width: { default: 300, min: 10, max: 2000 }, height: { default: 300, min: 10, max: 2000 } },
+    makes: { set: { x: 0, y: 0, "slot.w": "mix(width, room.w, step(0.001, room.w))", "slot.h": "mix(height, room.h, step(0.001, room.h))" } },
+  },
   wave: {
     group: "place",
     about: "along a line that waves",

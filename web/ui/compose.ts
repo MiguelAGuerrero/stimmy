@@ -485,7 +485,7 @@ export function selected(step: Step, where: Formula | EntryUse | undefined): Ste
 /** A definition as written, to keep: what its arrangements made, and the nodes and links their moves run on, left out (expanding makes them again). */
 export function unmade(definition: EntityDefinition): EntityDefinition {
   if (definition.arrangements === undefined) return definition;
-  const { reached: _reached, ...written } = definition;
+  const { reached: _reached, within: _within, ...written } = definition;
   return {
     ...written,
     components: Object.fromEntries(Object.entries(definition.components ?? {}).filter(([, use]) => use.made === undefined)),
@@ -504,19 +504,6 @@ export function emptied(root: ArrangementRoot): ArrangementRoot {
     return { ...at, each: {} };
   };
   return isArrangement(made) ? back(into(made) as Arrangement) : root;
-}
-
-/** How far apart points are: the mean distance to the nearest other, over the first 200; 0 for fewer than two. */
-export function spacing(points: readonly { readonly x: number; readonly y: number }[]): number {
-  const take = points.slice(0, 200);
-  if (take.length < 2) return 0;
-  let sum = 0;
-  for (const p of take) {
-    let best = Infinity;
-    for (const q of take) if (q !== p) best = Math.min(best, Math.hypot(p.x - q.x, p.y - q.y));
-    sum += Number.isFinite(best) ? best : 0;
-  }
-  return sum / take.length;
 }
 
 /**

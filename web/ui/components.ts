@@ -20,7 +20,7 @@
 // changes it as it is dragged for a small group, and when it is let go of for
 // a large one, since every copy is made again.
 
-import { ARRANGEMENT_BUDGET, componentKind, evaluate, isShapeMade, knobValues, entryOf, guideOf, pathName, isArrangement, isEntryUse, isMoveStep, parseFormula, type Arrangement, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
+import { ARRANGEMENT_BUDGET, componentKind, evaluate, isShapeMade, knobValues, entryOf, guideOf, pathName, isArrangement, isHole, isEntryUse, isMoveStep, parseFormula, type Arrangement, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
 import { fallbackScale, numberControl, type NumberControl } from "./number.ts";
@@ -422,7 +422,7 @@ function arrangementBody(arrangement: Arrangement, ui: Ui, set: (a: Arrangement)
     const holds = el("details", "holds");
     holds.open = openHolds.get(key) ?? isArrangement(inner);
     holds.addEventListener("toggle", () => openHolds.set(key, holds.open));
-    const line = isArrangement(inner) ? `${typeof inner.count === "number" ? inner.count : "…"} copies` : isEntryUse(inner) ? inner.use : inner.kind;
+    const line = isArrangement(inner) ? `${typeof inner.count === "number" ? inner.count : "…"} copies` : isEntryUse(inner) ? inner.use : isHole(inner) ? inner.slot : inner.kind;
     holds.append(el("summary", "holds-name", icon("down", "sec-chev"), icon(isArrangement(inner) ? "arrange" : "form"), el("b", "", child === "" ? "(unnamed)" : child), el("small", "", line)));
     holds.append(madeBody(inner, ui, (changed) => set({ ...arrangement, each: { ...arrangement.each, [child]: changed } }), key));
     box.append(holds);
