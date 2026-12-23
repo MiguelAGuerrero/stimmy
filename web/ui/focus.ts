@@ -46,6 +46,7 @@ import { effectMoved, effectSwitched, withEffect, withoutEffect } from "./effect
 import { lookAfter, reachOf, thumb } from "./thumbs.ts";
 import { componentIcon, icon } from "./icons.ts";
 import { linkedRow, type RowLinks } from "./link-rows.ts";
+import { playedIn, withMotion } from "../parts.ts";
 import { fallbackScale, numberControl } from "./number.ts";
 import { reveal } from "./shell.ts";
 import { PLAYED_MOTIONS, playedSection, playing, withPlayed, type Heard } from "./reach.ts";
@@ -568,12 +569,41 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     return b;
   };
   /** What can play `group`, and which of them its section shows. */
-  const heardFor = (definition: EntityDefinition, group: string): { readonly inputs: readonly Heard[]; readonly chosen: Heard } => {
-    const plays = (heard: Heard) => definition.arrangements?.[group]?.reach?.[heard.input] !== undefined || playing(definition, hooks.racks(), group, heard.input, hooks.registry).length > 0;
+  const heardFor = (definition: EntityDefinition, group: string, racks = hooks.racks(), at = group): { readonly inputs: readonly Heard[]; readonly chosen: Heard } => {
+    const plays = (heard: Heard) => definition.arrangements?.[group]?.reach?.[heard.input] !== undefined || playing(definition, racks, group, heard.input, hooks.registry).length > 0;
     const all = hooks.heard();
     // A tap and a hold always; another once something of the group hears it.
     const inputs = all.filter((heard, k) => k < 2 || plays(heard));
-    return { inputs, chosen: inputs.find((heard) => heard.input === hearing.get(group)) ?? inputs.find(plays) ?? inputs[0]! };
+    return { inputs, chosen: inputs.find((heard) => heard.input === hearing.get(at)) ?? inputs.find(plays) ?? inputs[0]! };
+  };
+
+  /** What a use of a component does when played: the component's own motion until it is changed here, and that again once reset. */
+  const usePlayed = (group: string, inner: readonly string[], use: EntryUse, live: boolean): HTMLElement[] => {
+    const plays = playedIn(use, hooks.registry);
+    if (plays === undefined) return [];
+    const at = `${group}/${inner.join("/")}`;
+    const put = (next: EntryUse) => {
+      const refused = setLevel(group, inner, next as ArrangementRoot);
+      if (refused === undefined) hooks.play();
+      return refused;
+    };
+    const its = playedSection(plays.definition, plays.group, {
+      registry: hooks.registry,
+      racks: plays.racks,
+      ...heardFor(plays.definition, plays.group, plays.racks, at),
+      choose: (input) => {
+        hearing.set(at, input);
+        draw();
+        hooks.moved(focus);
+      },
+      change: (played) => put(withMotion(use, played, hooks.registry)),
+      live,
+    });
+    if (use.motion !== undefined) {
+      const { motion: _own, ...rest } = use;
+      its.append(el("div", "focus-chips", chip("Reset", "What the component does", () => put(rest), "small")));
+    }
+    return [folding(its, "Played")];
   };
 
   /** Still names something: a group, step or part an edit or undo took away falls back to what holds it. */
@@ -1133,7 +1163,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           const apply = el("div", "focus-chips", chip("＋", "Apply a layout, a turn, a variation or a motion to it", () => go({ at: "applying", group, inner }), "add"));
           const saving = inner.length === 0 && its === undefined ? [saver(group)] : [];
           // A component is changed where it is edited: here, only what it is used in.
-          if (its !== undefined) body.append(el("div", "focus-tools", allLink(component)), ...(inner.length === 0 ? [section("Layout", apply), el("div", "focus-tools", putInside(group))] : []), ...blending(component, controls));
+          if (its !== undefined) body.append(...usePlayed(group, inner, level as EntryUse, controls.live), el("div", "focus-tools", allLink(component)), ...(inner.length === 0 ? [section("Layout", apply), el("div", "focus-tools", putInside(group))] : []), ...blending(component, controls));
           else body.append(section(shape === undefined ? "Layout" : "Look", knobs, ...along, apply), ...blending(component, controls), ...saving, el("div", "focus-tools", allLink(component)));
           break;
         }
@@ -1179,11 +1209,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           }
           if (at !== "count") layout.append(...along);
         }
-        const empty = Object.values(level.each).every(isHole);
         if (holds.length === 0 && at === undefined) body.prepend(el("div", "focus-chips", chip("＋ Fill", "Put a shape, another path or a group of the scene on each copy", () => go({ at: "filling", group, inner }), "fill")));
         body.append(layout);
         // Who answers what plays it, in what order, and what they do: the whole group's, so not a path's within it.
-        if (inner.length === 0 && at === undefined && !empty) {
+        // Holding nothing yet, whatever it is given.
+        if (inner.length === 0 && at === undefined) {
           body.append(folding(playedSection(definition, group, {
             registry: hooks.registry,
             racks: hooks.racks(),
@@ -1637,8 +1667,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       return picked;
     },
     get hearing() {
-      if (focus.at !== "group" || (focus.inner ?? []).length > 0) return undefined;
+      if (focus.at !== "group") return undefined;
       const definition = hooks.definition();
+      const { group, inner = [] } = focus;
+      const level = definition.arrangements?.[group] === undefined ? undefined : levelOf(definition.arrangements[group]!, inner);
+      const plays = level !== undefined && isEntryUse(level) ? playedIn(level, hooks.registry) : undefined;
+      if (plays !== undefined) return heardFor(plays.definition, plays.group, plays.racks, `${group}/${inner.join("/")}`).chosen.input;
+      if (inner.length > 0) return undefined;
       return definition.arrangements?.[focus.group] === undefined ? undefined : heardFor(definition, focus.group).chosen.input;
     },
     linked(property) {

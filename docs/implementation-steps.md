@@ -3368,6 +3368,15 @@ Checked: every composition makes exactly what it made before, component by compo
 
 Checked: type check, 802 tests, build. In Chromium on an emulated iPhone 13 and a desktop: the drawer measured on every view, every section in and back, a step added to and removed, undo, a scale typed, a motion put on the turn, the turn handle, a sibling, and a touch outside. Not tried on a real phone.
 
+### Step 243: motions fill slots (the owner: "how do we make these template systems more expressive besides just laying out shapes? What can we do about defining behaviors and expressions?")
+
+- **A template's motion plays whatever fills it.** A path can be played before it holds anything: what it does is put on "whatever it holds" (`row (held).scale`), and worked out as the entity is expanded (`resolveHeld`, `src/scene/component.ts`). A thing of many moves whole; its colour changes in every shape of it. Who answers, and in what order, are the template's.
+- **What is put in a slot keeps its own motion**: one that already answers the same input does that, and the template says when.
+- **Each use may do otherwise.** A use of a component has the Played section too: it shows the component's motion, and a change there is that use's own (`EntryUse.motion`, `playedIn` and `withMotion` in `web/parts.ts`). Reset goes back to the component's. A use inside another is changed the same way.
+- The Graph no longer fails on an entity whose components bring motions: it shows those written in the entity itself.
+
+Checked: type check, tests, build. In Chromium on an emulated iPhone 13: an empty row made to swell in turn, kept as Trio, filled with a star, a petal and a circle, made to jump in one use, reset, put in another Trio, reloaded; the drawer the same height throughout. Not tried on a real phone. Not yet: compositions (a mandala's petals), which keep no motions; a component with no path of copies has no Played section where it is used; one slot answering another.
+
 ## Not built yet, or open
 
 | Item | Status |

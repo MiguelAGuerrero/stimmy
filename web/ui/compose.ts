@@ -8,7 +8,7 @@
 // selector. And taking a component or a group away with all that hangs on it.
 
 import { isState, playedBy, tidied } from "./motion-links.ts";
-import { copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isHole, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type PathSettings, type RackDefinition, type Registry, type Step, slotKey, spacing, slotsOfEntry, type Hole } from "../../src/scene/index.ts";
+import { copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isHeld, isHole, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type PathSettings, type RackDefinition, type Registry, type Step, slotKey, spacing, slotsOfEntry, type Hole } from "../../src/scene/index.ts";
 import { unlisted } from "./stacking.ts";
 import type { Link } from "../../src/core/index.ts";
 
@@ -60,6 +60,9 @@ export function goneWith(definition: EntityDefinition, name: string): { componen
   return { components, arrangements };
 }
 
+/** The path that holds what `to` moves, whatever that is (`isHeld`). */
+const holderOf = (to: string): string => to.replace(/ \(held\)\..*$/, " (path)");
+
 /** How many shapes and sounds go with the component `name` when it is taken away, besides itself. */
 export function nestedCount(definition: EntityDefinition, name: string): number {
   return [...goneWith(definition, name).components].filter((c) => c !== name && !isUnseen(definition.components![c]!.kind)).length;
@@ -83,7 +86,7 @@ export function removeLabel(definition: EntityDefinition, name: string): string 
 export function withoutComponent(written: EntityDefinition, racks: readonly string[], name: string, registry: Registry): { definition: EntityDefinition; racks: readonly string[] } {
   const gone = goneWith(written, name);
   const rests = propertiesOfComponents(written, registry);
-  const isGone = (property: string) => Object.hasOwn(rests, property) && gone.components.has(property.split(".")[0]!);
+  const isGone = (property: string) => (isHeld(property) ? gone.components.has(holderOf(property)) : Object.hasOwn(rests, property) && gone.components.has(property.split(".")[0]!));
   let definition = unlisted(written, gone.components);
   for (const group of gone.arrangements) definition = withArrangement(definition, group, undefined);
   const components = Object.fromEntries(Object.entries(definition.components ?? {}).filter(([component]) => !gone.components.has(component)));
@@ -183,7 +186,7 @@ export function pruned(definition: EntityDefinition, racks: readonly string[], r
   const components: Readonly<Record<string, unknown>> = { ...all.components, ...all.effects };
   const properties = { ...propertiesOfComponents(all, registry), ...propertiesOfEffects(all, registry) };
   // A property of a component by name; an entity's own have no dot.
-  const lost = (property: string) => property.includes(".") && !Object.hasOwn(properties, property) && !Object.hasOwn(definition.properties, property);
+  const lost = (property: string) => isHeld(property) ? !Object.hasOwn(components, holderOf(property)) : property.includes(".") && !Object.hasOwn(properties, property) && !Object.hasOwn(definition.properties, property);
   const kept: Record<string, RackDefinition> = {};
   let cut = false;
   for (const [rack, use] of Object.entries(definition.racks ?? {})) {
@@ -532,7 +535,7 @@ export function selected(step: Step, where: Formula | EntryUse | undefined): Ste
 /** A definition as written, to keep: what its arrangements made, and the nodes and links their moves run on, left out (expanding makes them again). */
 export function unmade(definition: EntityDefinition): EntityDefinition {
   if (definition.arrangements === undefined) return definition;
-  const { reached: _reached, within: _within, ...written } = definition;
+  const { reached: _reached, within: _within, holding: _holding, ...written } = definition;
   return {
     ...written,
     components: Object.fromEntries(Object.entries(definition.components ?? {}).filter(([, use]) => use.made === undefined)),

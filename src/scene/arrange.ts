@@ -51,7 +51,7 @@ import { evaluate, FUNCTIONS, hash, type Formula, type Scope } from "./formula.t
 import { atRest, isLive, restsOf, Sums, workOut, type Emit, type Live, type Val, type Vals } from "./live.ts";
 import type { ComponentKind, ComponentUse, PropertyKind, RackDefinition, Registry } from "./entity.ts";
 import { ownOf, type OrderMade, type Reach } from "./reach.ts";
-import { withComponents } from "./component.ts";
+import { belongsTo, withComponents } from "./component.ts";
 import { roomsOf, type Container, type Item } from "./flex.ts";
 
 /** A knob of a library entry: its default and range, and whether it is a whole number (a count). */
@@ -92,11 +92,19 @@ export interface EntryUse extends StepOptions {
   readonly over?: readonly Override[];
   /** What its slots hold, by name (docs/slots-plan.md): one left out holds what the entry says, or nothing. */
   readonly fill?: Readonly<Record<string, Made>>;
+  /** Of a component: what it does here in place of its own motions; its own if absent. */
+  readonly motion?: Motion;
   /** How it takes the room each copy has (`Held`). */
   readonly fit?: Fit;
   readonly share?: number;
   readonly align?: Align;
   readonly grow?: number;
+}
+
+/** What a component does: its motions, on what it holds (component.ts), and for each of its groups who answers what, and when. */
+export interface Motion {
+  readonly racks: Readonly<Record<string, RackDefinition>>;
+  readonly reach?: Readonly<Record<string, Readonly<Record<string, Reach>>>>;
 }
 
 /** Where in its room a thing smaller than it sits, across and down: −1 at the start, 0 in the middle, 1 at the end. */
@@ -1221,6 +1229,7 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
   let live: Map<object, Driven> | undefined;
   const own_ = new Map<string, Record<string, Property>>();
   if (moving) {
+    const isIn = each.size === 0 ? () => false : belongsTo(name, made);
     // Each part its own object, so what is driven is found by the part it is on.
     made = JSON.parse(JSON.stringify(made)) as Made;
     controls = controlled(made);
@@ -1234,8 +1243,9 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
         part[slot.of][slot.key] = { ref, at: slot.kind.rest };
         live.set(slot.part, part);
         // The group's path, and the knobs of a composition it is, are the group's: worked out before there are copies.
-        const group = slot.part === made ? undefined : [...each].find(([as, has]) => has.has(ref) && (as === name || component.startsWith(`${as} › `) || (component === pathName(as) && (slot.part as Arrangement).as !== as)))?.[0];
-        if (group !== undefined) {
+        const groups = slot.part === made ? [] : [...each].filter(([as, has]) => has.has(ref) && (as === name || isIn(as, component) || (component === pathName(as) && (slot.part as Arrangement).as !== as))).map(([as]) => as);
+        // Of groups within each other, the outermost says; one slot shown in two apart, each its own.
+        for (const group of groups.filter((as) => !groups.some((other) => other !== as && (other === name || isIn(other, pathName(as)))))) {
           const { type, rest, range } = slot.kind;
           if (!own_.has(group)) own_.set(group, {});
           own_.get(group)![ref] = { rest, ...(type === undefined ? {} : { type }), ...(range === undefined ? {} : { range }) } as Property;
@@ -1308,6 +1318,8 @@ export interface Control {
 /** The names of a group's controls: a path nested in it by the names down to it, what a path's copies hold, and a group of copies over that. */
 export const controlName = {
   path: (group: string, inner: readonly string[] = []) => pathName([group, ...inner].join(" › ")),
+  /** Whatever a path's copies hold, now or once its slots are filled (`resolveHeld`). */
+  held: (group: string, inner: readonly string[] = []) => `${[group, ...inner].join(" › ")} (held)`,
   each: (group: string, inner: readonly string[], key: string) => `${[group, ...inner, key].join(" › ")} (each)`,
   over: (group: string, inner: readonly string[], key: string, over: Override) => `${[group, ...inner, key].join(" › ")} (${over.id ?? over.name}, over)`,
 };

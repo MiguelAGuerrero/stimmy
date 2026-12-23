@@ -9,8 +9,8 @@
 // component wherever it is used: "@ › eye › star (each).scale". One set of
 // them runs for each place it is used in, for all the copies there.
 
-import { isArrangement, isEntryUse, isHole, slotKey, type Arrangement, type ArrangementRoot, type EntryUse, type LibraryEntry, type Made, type Override } from "./arrange.ts";
-import type { RackDefinition, Registry } from "./entity.ts";
+import { controlsOf, isArrangement, isEntryUse, isHole, slotKey, type Arrangement, type ArrangementRoot, type EntryUse, type LibraryEntry, type Made, type Motion, type Override } from "./arrange.ts";
+import type { BehaviourMove, BehaviourUse, RackDefinition, Registry } from "./entity.ts";
 
 /** A component's own place in the names of its motions. */
 export const SELF = "@";
@@ -39,12 +39,26 @@ export interface Placed {
   readonly racks: Readonly<Record<string, RackDefinition>>;
   /** The groups nested in it that say who answers and when, by what their controls are named by. */
   readonly groups: Readonly<Record<string, Arrangement>>;
+  /** Those of the motions a use gave in place of its component's own: the component may have changed since. */
+  readonly given: ReadonlySet<string>;
+}
+
+/** What a component makes, its groups answering as `motion` says; as they do, where it says nothing. */
+export function answering(makes: Arrangement, motion: Motion | undefined): Arrangement {
+  if (motion === undefined) return makes;
+  return { ...makes, each: Object.fromEntries(Object.entries(makes.each).map(([key, made]) => {
+    if (!isArrangement(made)) return [key, made];
+    const { reach: _own, ...rest } = made;
+    const reach = motion.reach?.[key];
+    return [key, reach === undefined ? rest : { ...rest, reach }];
+  })) };
 }
 
 /** A group with every component it uses put in place of its use, and the motions they bring; the same group when it uses none. */
 export function withComponents(name: string, root: ArrangementRoot, registry: Registry): Placed {
   const racks: Record<string, RackDefinition> = {};
   const groups: Record<string, Arrangement> = {};
+  const given = new Set<string>();
   const all = <T extends Made>(held: Readonly<Record<string, T>>, within: readonly string[], prefix: string, keyOf: (key: string) => string): Readonly<Record<string, Made>> => {
     const out = Object.fromEntries(Object.entries(held).map(([key, made]) => [key, visit(made, `${prefix} › ${keyOf(key)}`, within)]));
     return Object.keys(held).some((key) => out[key] !== held[key]) ? out : held;
@@ -69,8 +83,10 @@ export function withComponents(name: string, root: ArrangementRoot, registry: Re
     const entry = isEntryUse(made) ? entryNamed(made.use, registry) : undefined;
     if (!isEntryUse(made) || !isComponent(entry)) return !swapped && filled === fill ? made : ({ ...made, ...(swapped ? { over } : {}), ...(filled === undefined ? {} : { fill: filled }) } as Made);
     if (within.includes(made.use)) throw new Error(`"${entry!.label ?? made.use}" is inside itself`);
-    Object.assign(racks, placed(entry!.racks ?? {}, prefix));
-    const contents = visit(entry!.makes as Arrangement, prefix, [...within, made.use]) as Arrangement;
+    const brought = placed(made.motion?.racks ?? entry!.racks ?? {}, prefix);
+    Object.assign(racks, brought);
+    if (made.motion !== undefined) for (const rack of Object.keys(brought)) given.add(rack);
+    const contents = visit(answering(entry!.makes as Arrangement, made.motion), prefix, [...within, made.use]) as Arrangement;
     return {
       ...contents, open: true,
       ...(filled === undefined ? {} : { fill: filled }),
@@ -84,8 +100,8 @@ export function withComponents(name: string, root: ArrangementRoot, registry: Re
   };
   const { parent, path, reach, ...made } = root;
   const out = visit({ ...made, ...(path === undefined ? {} : { path }) } as Made, name, []);
-  if (Object.keys(racks).length === 0 && Object.keys(groups).length === 0 && !usesComponent(made as Made, registry)) return { root, racks, groups };
-  return { root: { ...(out as Arrangement), ...(parent === undefined ? {} : { parent }), ...(reach === undefined ? {} : { reach }) }, racks, groups };
+  if (Object.keys(racks).length === 0 && Object.keys(groups).length === 0 && !usesComponent(made as Made, registry)) return { root, racks, groups, given };
+  return { root: { ...(out as Arrangement), ...(parent === undefined ? {} : { parent }), ...(reach === undefined ? {} : { reach }) }, racks, groups, given };
 }
 
 /** The components `made` uses, straight or by those it uses. */
@@ -135,4 +151,97 @@ export function standsIn(name: string, slot: string, registry: Registry): Made |
   };
   const entry = entryNamed(name, registry);
   return entry === undefined ? undefined : find(entry.makes as Made);
+}
+
+/** Whether what a control is named is in a group of a placed root: held by its copies, or by what they hold, a slot's filler among them. */
+export function belongsTo(name: string, root: Made): (group: string, component: string) => boolean {
+  const holds = contentsOf(name, root);
+  const inGroup = new Map<string, ReadonlySet<string>>();
+  const thingsIn = (group: string): ReadonlySet<string> => {
+    const had = inGroup.get(group);
+    if (had !== undefined) return had;
+    const out = new Set<string>();
+    const add = (thing: string) => {
+      if (out.has(thing)) return;
+      out.add(thing);
+      for (const [path, its] of holds) if (path === thing || path.startsWith(`${thing} › `)) its.forEach(add);
+    };
+    holds.get(group)?.forEach(add);
+    inGroup.set(group, out);
+    return out;
+  };
+  return (group, component) => component.startsWith(`${group} › `) || [...thingsIn(group)].some((thing) => component.startsWith(`${thing} (`) || component.startsWith(`${thing} › `));
+}
+
+/** Whether `to`, what a motion moves, is whatever a path holds ("row (held).scale"). */
+export const isHeld = (to: string): boolean => to.includes(" (held).");
+
+/** What the copies of every path in a placed group hold, each path and each thing by the start of its controls' names. */
+function contentsOf(name: string, root: Made): Map<string, string[]> {
+  interface Scope {
+    readonly fill: Readonly<Record<string, Made>>;
+    readonly name: string;
+    readonly outer: Scope | undefined;
+  }
+  const out = new Map<string, string[]>();
+  const visit = (made: Made, at: string, scope: Scope | undefined): string | undefined => {
+    if (isHole(made)) {
+      const filler = scope !== undefined && Object.hasOwn(scope.fill, made.slot) ? scope.fill[made.slot] : undefined;
+      if (filler !== undefined) return visit(filler, `${scope!.name} › ${slotKey(made.slot)}`, scope!.outer);
+      return made.else === undefined ? undefined : visit(made.else, at, scope);
+    }
+    if (isArrangement(made)) {
+      const inside = made.open === true ? { fill: made.fill ?? {}, name: at, outer: scope } : scope;
+      out.set(at, []);
+      out.set(at, Object.entries(made.each).flatMap(([key, held]) => visit(held, `${at} › ${key}`, inside) ?? []));
+    } else if (isEntryUse(made)) {
+      for (const [slot, held] of Object.entries(made.fill ?? {})) visit(held, `${at} › ${slotKey(slot)}`, scope);
+    }
+    return at;
+  };
+  visit(root, name, undefined);
+  return out;
+}
+
+/** What a behaviour hears, by name: all that feeds its inputs. */
+export const heardIn = (use: BehaviourUse): string[] =>
+  [...Object.values(use.in ?? {}), ...Object.values(use.adds ?? {}).flatMap((adds) => adds.map((add) => add.from))].filter((from): from is string => typeof from === "string");
+
+/**
+ * The motions among `racks` that move whatever a path holds, moving what it
+ * does hold: each thing itself, or, for a property only a shape has (its
+ * colour), every shape in it. A thing that has a motion of its own for the
+ * same input does that instead. Those a use gave its component are kept to
+ * what the component still has. Only those that change are given back.
+ */
+export function resolveHeld(racks: Readonly<Record<string, RackDefinition>>, placed: Readonly<Record<string, Placed>>, registry: Registry): Record<string, RackDefinition> {
+  const given = new Set(Object.values(placed).flatMap((one) => [...one.given]));
+  const asking = Object.entries(racks).filter((entry): entry is [string, BehaviourUse] => "behaviour" in entry[1] && (given.has(entry[0]) || (entry[1] as BehaviourUse).moves.some((move) => isHeld(move.to))));
+  if (asking.length === 0) return {};
+  const holds = new Map(Object.entries(placed).flatMap(([name, { root }]) => [...contentsOf(name, root)]));
+  const has = new Map(Object.entries(placed).flatMap(([name, { root }]) => controlsOf(name, root, registry).map(({ component, slots }) => [component, new Set(slots.map((slot) => slot.property))] as const)));
+  const brought = Object.values(placed).flatMap((one) => Object.entries(one.racks)).filter((entry): entry is [string, BehaviourUse] => "behaviour" in entry[1]);
+  return Object.fromEntries(asking.map(([rack, use]): [string, RackDefinition] => {
+    const heard = new Set(heardIn(use));
+    const doesItsOwn = (thing: string) => brought.some(([name, own]) => name !== rack && name.startsWith(`${thing} › `) && heardIn(own).some((input) => heard.has(input)));
+    const moves = new Map<string, BehaviourMove>();
+    for (const move of use.moves) {
+      const dot = move.to.indexOf(".");
+      const [component, property] = [move.to.slice(0, dot), move.to.slice(dot + 1)];
+      if (!isHeld(move.to)) {
+        if (!given.has(rack) || has.get(component)?.has(property) === true) moves.set(move.to, move);
+        continue;
+      }
+      for (const thing of holds.get(component.slice(0, -" (held)".length)) ?? []) {
+        if (doesItsOwn(thing)) continue;
+        const itself = [`${thing} (path)`, `${thing} (each)`].filter((name) => has.get(name)?.has(property) === true);
+        const within = itself.length > 0 ? itself : [...has].filter(([name, its]) => name.startsWith(`${thing} › `) && name.endsWith(" (each)") && its.has(property)).map(([name]) => name);
+        for (const name of within) moves.set(`${name}.${property}`, { ...move, to: `${name}.${property}` });
+      }
+    }
+    // On something it moves, or the group it is in: a component keeps only the insides its motions move.
+    const group = Object.entries(placed).find(([, one]) => Object.hasOwn(one.racks, rack))?.[0];
+    const on = group === undefined ? use.on : [...moves.keys()][0]?.split(".")[0] ?? `${group} (path)`;
+    return [rack, { ...use, on, moves: [...moves.values()] }];
+  }));
 }
