@@ -3523,7 +3523,7 @@ The pill (Pan, zoom, reset, Fit) was covered on the Sounds tab while its drawer 
 - **What only goes with another** (`with` on a property's kind) is shown once that one is above 0 or linked: Appearance has a stroke's colour once there is a stroke.
 - **The engine.** A property nothing moves is held to its range when compiled, not on every step, and a copy's is read once rather than on every frame (`moving`), which makes room for the nine to thirteen more a body has. 1,951 tiles: a step 2.8 to 4.1 ms, now 2.8 to 3.4; drawing 2.3 to 3.0 ms, now 2.5 to 4.4 (runs vary by as much).
 
-Checked: type check, tests, build; every kind drawn in a headless browser with each, turned, stretched, faded and clipped; on an emulated phone, each set in Circle, Tessellation and Garden, and a corner radius linked. Not tried on a real phone, nor on WebGPU (headless draws with WebGL).
+Checked: type check, tests, build; every kind drawn in a headless browser with each, turned, stretched, faded and clipped; on an emulated phone, a stroke and a shadow set in Circle, a corner radius set and linked in Tessellation, and five scenes played as before. Not tried on a real phone, nor on WebGPU (headless draws with WebGL).
 
 ## Not built yet, or open
 

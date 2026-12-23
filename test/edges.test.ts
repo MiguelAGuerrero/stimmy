@@ -6,9 +6,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three/webgpu";
 import { COMPONENTS, LIBRARY, roundedCorners } from "../src/library/index.ts";
-import { createScene, stepScene, type ComponentUse, type EntityDefinition } from "../src/scene/index.ts";
+import { arrange, createScene, stepScene, type ComponentUse, type EntityDefinition } from "../src/scene/index.ts";
 import { drawScene, isLaid } from "../web/render/draw.ts";
 import { ROW } from "../web/render/shapes.ts";
+import { shapeOf, shapeRowsOf } from "../web/ui/components.ts";
 import { planLanes } from "../web/ui/lanes.ts";
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";
 
@@ -117,4 +118,12 @@ test("what only goes with a stroke or a shadow is folded away until there is one
   };
   assert.deepEqual(folded({}), ["it.stroke.l", "it.shadowBlur"]);
   assert.deepEqual(folded({ strokeWidth: 2 }), ["it.shadowBlur"]);
+});
+
+test("a shape a group's copies hold offers the same, and each copy is given it", () => {
+  const keys = (properties: Record<string, number>) => shapeRowsOf(shapeOf({ kind: "polygon", properties }, LIBRARY)!).map((row) => row.key);
+  assert.ok(["rounding", "strokeWidth", "shadowAmount"].every((key) => keys({}).includes(key)));
+  assert.ok(!keys({}).includes("stroke.l") && keys({ strokeWidth: 2 }).includes("stroke.l"));
+  const made = arrange("g", { count: 3, steps: [{ use: "ring" }], each: { it: { kind: "polygon", properties: { strokeWidth: 2, shadowAmount: 1 } } } }, LIBRARY);
+  assert.equal(drawn(entity(made)).drawing.count, 6, "three copies, a shadow each");
 });
