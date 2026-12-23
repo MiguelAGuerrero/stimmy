@@ -9,7 +9,9 @@ import { createScene, exposedValues, replaceEntity, stepScene, withProperty, typ
 import { covering, DRAWN, effectsNow } from "../web/render/effects.ts";
 import { KALEIDOSCOPE } from "../web/scenes/kaleidoscope.ts";
 import { changed } from "../web/ui/lanes.ts";
-import { effectMoved, effectSwitched, hasLink, USUAL_LINKS, withEffect, withLink, withoutEffect } from "../web/ui/effect-edits.ts";
+import { effectMoved, effectSwitched, withEffect, withoutEffect } from "../web/ui/effect-edits.ts";
+import { effectKnobs } from "../web/ui/entity-graph.ts";
+import { linksOn, unlink } from "../web/ui/links.ts";
 import { blankScene, rooted } from "../web/scenes/mine.ts";
 import { BUILT_IN } from "../web/scenes/index.ts";
 import { isSceneSettled } from "../src/scene/index.ts";
@@ -107,7 +109,7 @@ test("an effect added to a scene of one's own runs, a hold turning it and a tap 
   assert.deepEqual(withoutEffect(withoutEffect(second.definition, "kaleidoscope"), "kaleidoscope 2"), blank);
 });
 
-test("an effect is switched off, moved in the order, and its links put on and off", () => {
+test("an effect is switched off, moved in the order, and its links are ordinary ones, taken off a knob at a time", () => {
   const { definition } = withEffect(withEffect(blankScene().entities.scene!.definition, "kaleidoscope").definition, "kaleidoscope");
   const values = Object.fromEntries(["kaleidoscope", "kaleidoscope 2"].flatMap((name) => Object.entries(LIBRARY.effects!.kaleidoscope!.properties).map(([key, kind]) => [`${name}.${key}`, kind.rest])));
   assert.equal(effectsNow(definition, values, at, LIBRARY).length, 2);
@@ -116,11 +118,10 @@ test("an effect is switched off, moved in the order, and its links put on and of
   assert.deepEqual(effectSwitched(off, "kaleidoscope", true), definition);
   assert.deepEqual(Object.keys(effectMoved(definition, "kaleidoscope", 1).effects!), ["kaleidoscope 2", "kaleidoscope"]);
   assert.deepEqual(Object.keys(effectMoved(definition, "kaleidoscope", -1).effects!), ["kaleidoscope", "kaleidoscope 2"]);
-  const [turns] = USUAL_LINKS.kaleidoscope!;
-  const still = withLink(definition, "kaleidoscope", turns!, false);
-  assert.ok(!hasLink(still, "kaleidoscope", turns!) && hasLink(still, "kaleidoscope 2", turns!));
-  assert.deepEqual(Object.keys(still.racks!).sort(), ["pulse", "swell", "turn 2"], "one tap and one hold between them, and the other still turns");
-  assert.deepEqual(Object.keys(withLink(still, "kaleidoscope 2", turns!, false).racks!), ["pulse"], "nothing left for a hold to play");
+  const angle = (effect: string) => effectKnobs(definition, LIBRARY).find((knob) => knob.property === `${effect}.angle`)!;
+  const [turn] = linksOn(definition, Object.keys(definition.racks!), angle("kaleidoscope"));
+  const still = unlink(definition, Object.keys(definition.racks!), turn!.rack, angle("kaleidoscope"));
+  assert.deepEqual(Object.keys(still.definition.racks!).sort(), ["pulse", "swell", "turn 2"], "one tap and one hold between them, and the other still turns");
 });
 
 test("trails fade by the scene's seconds, not by pictures drawn; paused, not at all", () => {

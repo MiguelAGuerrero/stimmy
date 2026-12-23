@@ -25,7 +25,7 @@ import { renderHierarchy, type Hierarchy } from "./ui/hierarchy.ts";
 import { attachTransport, clock } from "./ui/transport.ts";
 import { STEP, stepsFor } from "./stepper.ts";
 import { createTimeline, type TimelineProperty } from "./ui/timeline.ts";
-import { knobPages, type Knob } from "./ui/entity-graph.ts";
+import { effectKnobs, knobPages, type Knob } from "./ui/entity-graph.ts";
 import { createConsole } from "./ui/console.ts";
 import { attachProject } from "./ui/project.ts";
 import { behavioursOn } from "./ui/behaviours.ts";
@@ -842,6 +842,7 @@ function showPanels(): void {
     inputLabel: soundInputLabel,
     setInput: (input, value) => (given[selected]![input] = value),
     setDefinition: (definition) => rebuildSized(name, { definition }),
+    takes: (expression) => ownExpressions()[expression]?.takes,
     keepExpression: (rack, label) => {
       const refused = keepExpression(world.entities[name]!.definition, rack, label, heardAs);
       if (refused === undefined) {
@@ -1141,20 +1142,15 @@ function describeNode(lines: string[], entry: (typeof program.order)[number]): v
   }
 }
 
-/** The selected entity's insides: its mood phase, the beat it detected, and how long since. */
-function describeMood(): string[] {
-  const at = (node: string) => state.nodes[`excitement.${node}`];
-  if (!at("amount")) return ["  excitement not assigned: no mood"];
-  const mood = at("amount")!.group!;
-  const beat = at("tempo")!.output;
-  const since = at("since")!.output;
-  const steady = at("rhythm")!.output === 1;
-  const label = mood.phase === "settle" ? "settling" : mood.phase;
+/** The most states listed: a group of many copies has as many. */
+const MOST_STATES = 12;
+/** The selected entity's insides: every state it is in now, by the node that keeps it, and for how long. */
+function describeStates(): string[] {
+  const kept = Object.entries(state.nodes).filter(([, node]) => node.group !== undefined);
+  if (kept.length === 0) return ["  no states"];
   return [
-    `  state      ${label}`,
-    `  last 4     ${steady ? "steady" : "not steady"}`,
-    `  beat       ${beat.toFixed(2)} s  ${Math.round(60 / beat)} BPM`,
-    `  detected   ${since >= 3 ? "3+ s ago" : since.toFixed(1) + " s ago"}`,
+    ...kept.slice(0, MOST_STATES).map(([id, node]) => `  ${id.padEnd(28)}${node.group!.phase.padEnd(10)}${node.group!.age.toFixed(1)} s`),
+    ...(kept.length > MOST_STATES ? [`  and ${kept.length - MOST_STATES} more`] : []),
   ];
 }
 
@@ -1207,7 +1203,7 @@ function showData(dt: number): void {
     `  events      ${Object.keys(entity.exposes.events).join(", ")}`,
     "",
     `INSIDE ${selected.toUpperCase()} (debug only: not readable by the scene)`,
-    ...describeMood(),
+    ...describeStates(),
     "",
     ...Object.entries(world.templates).flatMap(([name, { pool, definition, entity }]) => [
       `TEMPLATE  ${name}, ${pool.instances.filter((one) => isLive(pool, one)).length} of ${pool.instances.length} live`,
@@ -2264,11 +2260,11 @@ function chooseTouched(hit: Touched): void {
   focusBar.set(steppedInto(from, hit.group, hit.path ?? [], hit.holds === true));
 }
 
-/** The colour of each motion's chip and tag. */
-const MOTION_COLOURS: Readonly<Record<string, string>> = { spins: "#7fd3ff", breathes: "#b08cff", tremble: "#ffc46b", pulse: "#ff8c9a", swell: "#6bdfb0", drives: "#ff9f5a", swing: "#7fb0ff", tint: "#ff7a6b" };
-/** What the tray calls a motion, and what a new one is named. */
-const MOTION_LABELS: Readonly<Record<string, string>> = { spins: "spins", breathes: "breathes", tremble: "trembles", pulse: "pulse", swell: "swell", drives: "drives", swing: "swing", tint: "tint" };
-const MOTION_RACKS: Readonly<Record<string, string>> = { spins: "spin", breathes: "breathing", tremble: "trembling", pulse: "pulse", swell: "swell", drives: "drive", swing: "swing", tint: "tint" };
+/** The colour of an expression's chip and tag: by its place in the library, one of the person's own as what it was made from. */
+const EXPRESSION_COLOURS = ["#7fd3ff", "#b08cff", "#ffc46b", "#ff8c9a", "#6bdfb0", "#ff9f5a", "#7fb0ff", "#ff7a6b", "#c9e265", "#e58cff", "#5fd0c5", "#a8b0c8"];
+const expressionColour = (behaviour: string): string => EXPRESSION_COLOURS[Math.max(0, MOTIONS.indexOf(kindOf(behaviour))) % EXPRESSION_COLOURS.length]!;
+/** What an expression is called, and what a link made of it is named. */
+const expressionLabel = (behaviour: string): string => LIBRARY.expressions?.[behaviour]?.label ?? behaviour;
 /** The sound's word a link hears: its first beat, else its first hold, else a level. */
 function soundWord(words: readonly string[]): { word: string; shape: NonNullable<ReturnType<typeof wordOf>>["shape"] } | undefined {
   const shaped = words.map((word) => ({ word, shape: wordOf(word)?.shape })).filter((w): w is { word: string; shape: NonNullable<typeof w.shape> } => w.shape !== undefined);
@@ -2279,15 +2275,15 @@ function trayChips(): TrayChip[] {
   const live = world.entities[selected]!;
   for (const [rack, use] of Object.entries(live.definition.racks ?? {})) {
     if (!isBehaviour(use) || !live.racks.includes(rack)) continue;
-    chips.push({ key: `here:${rack}`, label: rack, icon: expressionIcon(use.behaviour), colour: MOTION_COLOURS[kindOf(use.behaviour)] ?? "#b08cff", title: `${rack}, already on ${labelOf(selected)}: share it`, driver: { kind: "shared", rack }, group: "here" });
+    chips.push({ key: `here:${rack}`, label: rack, icon: expressionIcon(use.behaviour), colour: expressionColour(use.behaviour), title: `${rack}, already on ${labelOf(selected)}: share it`, driver: { kind: "shared", rack }, group: "here" });
   }
   for (const [key, { definition, takes }] of Object.entries(ownExpressions())) {
-    chips.push({ key: `own:${key}`, label: definition.label!, icon: expressionIcon(key), colour: MOTION_COLOURS[kindOf(key)] ?? "#b08cff", title: definition.about, driver: { kind: "motion", motion: key, takes }, group: "own" });
+    chips.push({ key: `own:${key}`, label: definition.label!, icon: expressionIcon(key), colour: expressionColour(key), title: definition.about, driver: { kind: "motion", motion: key, takes }, group: "own" });
   }
   for (const motion of MOTIONS) {
     const expression = LIBRARY.expressions?.[motion];
     if (expression === undefined) continue;
-    chips.push({ key: `motion:${motion}`, label: MOTION_LABELS[motion] ?? motion, icon: expressionIcon(motion), colour: MOTION_COLOURS[motion] ?? "#b08cff", title: expression.about, driver: { kind: "motion", motion }, group: "motion" });
+    chips.push({ key: `motion:${motion}`, label: expressionLabel(motion), icon: expressionIcon(motion), colour: expressionColour(motion), title: expression.about, driver: { kind: "motion", motion }, group: "motion" });
   }
   for (const input of inputNames()) {
     const word = wordOf(input)!;
@@ -2307,10 +2303,13 @@ let armedFrom = "";
 function rackName(armed: Armed): string {
   const driver = armed.driver;
   if (driver.kind === "motion") {
-    const base = MOTION_RACKS[driver.motion] ?? ownExpressions()[driver.motion]?.definition.label ?? driver.motion;
+    const base = expressionLabel(driver.motion);
     return driver.by === undefined ? base : `${base} by ${wordOf(driver.by)?.label ?? driver.by}`;
   }
-  if (driver.kind === "input" || driver.kind === "sound") return driver.shape === "moment" ? `${armed.chip.label} pulse` : driver.shape === "span" ? `${armed.chip.label} swell` : `follows ${armed.chip.label}`;
+  if (driver.kind === "input" || driver.kind === "sound") {
+    const label = expressionLabel(useOf(driver, {})!.behaviour);
+    return driver.shape === "moment" || driver.shape === "span" ? `${armed.chip.label} ${label}` : `${label} ${armed.chip.label}`;
+  }
   return armed.chip.label;
 }
 /** What the editor calls a component (`partLabel`): a group's path by its group ("ring"), the rest by name. */
@@ -2324,6 +2323,7 @@ function propertyLabel(live: LiveEntity, property: string): string {
 function knobOf(live: LiveEntity, property: string): Knob | undefined {
   const dot = property.indexOf(".");
   const component = property.slice(0, dot);
+  if (live.definition.effects?.[component] !== undefined) return effectKnobs(live.definition, LIBRARY).find((knob) => knob.property === property);
   const use = live.definition.components?.[component];
   const spec = use === undefined ? undefined : componentProperties(use, LIBRARY)[property.slice(dot + 1)];
   if (use === undefined || spec === undefined) return undefined;
@@ -2357,7 +2357,7 @@ const rowLinks: RowLinks = {
     const knob = knobOf(live, property);
     if (knob === undefined) return [];
     return linksOn(live.definition, live.racks, knob).map(({ rack, use, amount, mixes }) => ({
-      key: rack, label: rack, icon: expressionIcon(use.behaviour), colour: MOTION_COLOURS[kindOf(use.behaviour)] ?? "#b08cff", amount, mixes, span: amountSpan(knob, amount),
+      key: rack, label: rack, icon: expressionIcon(use.behaviour), colour: expressionColour(use.behaviour), amount, mixes, span: amountSpan(knob, amount),
       ...(wiresAt(use, { to: knob.channels ?? [knob.property, ...(colourOf(live, property)?.channels ?? [])] }).length === 0 ? {} : { now: () => world.entities[selected]?.state.nodes[`${amountNode(rack, property)}.now`]?.output }),
     }));
   },
@@ -2495,7 +2495,7 @@ function sourceTag(from: string): RowMotion {
   return {
     key: from, label: by ?? chip?.label ?? wordOf(from)?.label ?? propertyLabel(live, from),
     icon: behaviour !== undefined ? expressionIcon(behaviour) : chip?.icon ?? "param",
-    colour: (behaviour === undefined ? chip?.colour : MOTION_COLOURS[kindOf(behaviour)]) ?? "#b08cff",
+    colour: behaviour === undefined ? chip?.colour ?? "#b08cff" : expressionColour(behaviour),
   };
 }
 /** The settings of the motion a reference is an output of. */

@@ -1046,6 +1046,9 @@
       details.behaviour .switch:checked::after { left: 16px; background: var(--well); }
       details.behaviour[open] > summary { background: #11131e; }
       .behaviour-sec { padding: 0 var(--s3) var(--s2); background: #11131e; }
+      .behaviour-kind { display: flex; align-items: center; gap: var(--s2); padding-top: var(--s2); }
+      .behaviour-kind > svg.icon { color: var(--c); }
+      .behaviour-kind .pick { flex: 1; min-width: 0; }
       .behaviour-sec h5, .add-body h5 { margin: 0; padding: var(--s2) 0 var(--s1); font-size: var(--t-label); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
       .behaviour-sec .sent { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: var(--s1) 0; font-size: var(--t-body); }
       .behaviour-sec .sent em, .add-body .sent em { color: var(--faint); font-style: normal; font-size: var(--t-label); }

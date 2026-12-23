@@ -87,6 +87,12 @@ export interface ExpressionDefinition {
   readonly label?: string;
   readonly inputs: Readonly<Record<string, ExpressionInput>>;
   readonly outputs: Readonly<Record<string, Shape>>;
+  /**
+   * What its inputs are played by where it is first linked and nothing is
+   * picked: a kind of input, or a number of its own. Missing, each input it
+   * must be fed is played by one of its shape, a level by a hold.
+   */
+  readonly takes?: Readonly<Record<string, Shape | number>>;
   /** Outputs that go on for as long as it plays (how far a wheel has gone): a changing amount changes how fast they go, not where they are. */
   readonly grows?: readonly string[];
   readonly knobs?: Readonly<Record<string, Knob>>;

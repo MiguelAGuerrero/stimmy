@@ -15,7 +15,7 @@
 // link is which; the page reads live values through the indices it gives.
 
 import { createState, step, type Blend, type Patch } from "../../src/core/index.ts";
-import { buildAdds, buildNodes, coloursOf, isBehaviour, isWithin, componentKind, componentProperties, isExpressionUse, type EntityDefinition, type ExpressionDefinition, type ExpressionUse, type Feeds, type Json, type LiveEntity, type NodeDefinition, type PropertyType, type RackDefinition, type Registry, type Shape, type BehaviourUse } from "../../src/scene/index.ts";
+import { buildAdds, buildNodes, coloursOf, isBehaviour, isWithin, componentKind, componentProperties, effectProperties, isExpressionUse, type EntityDefinition, type ExpressionDefinition, type ExpressionUse, type Feeds, type Json, type LiveEntity, type NodeDefinition, type PropertyType, type RackDefinition, type Registry, type Shape, type BehaviourUse } from "../../src/scene/index.ts";
 
 /** Where something is written in a definition: keys and indices from its top. */
 export type Path = readonly (string | number)[];
@@ -500,6 +500,16 @@ export function knobPages(live: LiveEntity, registry: Registry, everyPlace = fal
     }
     return { component, kind: use.kind, knobs };
   });
+}
+
+/** The knobs of the entity's effects, a page each by the effect's name. */
+export function effectKnobs(definition: EntityDefinition, registry: Registry): Knob[] {
+  return Object.entries(definition.effects ?? {}).flatMap(([effect, use]) =>
+    Object.entries(effectProperties(use, registry)).map(([key, property]): Knob => ({
+      property: `${effect}.${key}`, component: effect, label: property.label ?? key, type: property.type, rest: property.rest,
+      ...(property.range === undefined ? {} : { min: property.range.min, max: property.range.max }),
+      ...(property.wraps === true ? { wraps: true } : {}),
+    })));
 }
 
 /** What the expression `rack` moves, as a person calls each: "size", "brightness"; a property on no page of `pages`, by its name. */

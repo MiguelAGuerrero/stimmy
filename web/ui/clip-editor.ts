@@ -200,7 +200,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
         ${tool("edit-lane", "edit", "Edit", "Edit", true)}
         ${tool("fill-tool", "run", "Span", "Span", true)}
         ${tool("clear-lane", "trash", "Clear", "Clear")}
-        ${tool("wand", "wand", "Find beats", "Find beats")}
+        ${tool("wand", "wand", "Find taps", "Find taps")}
         ${tool("record", "record", "Record", "Record marks", true)}
         ${tool("trim", "trim", "Trim", "Trim", true)}
         ${tool("trim-silence", "silence", "Silence", "Trim silence")}
@@ -466,7 +466,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
    * level traced (the follower). A direction lane has nothing to find.
    */
   const WAND: Record<string, { label: string } | undefined> = {
-    moment: { label: "Find beats" },
+    moment: { label: "Find taps" },
     span: { label: "Find holds" },
     level: { label: "Trace loudness" },
     rise: { label: "Trace loudness" },
@@ -654,7 +654,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const found = suggestMarks(volumeCurve(monoSamples(buffer, it.length), buffer.sampleRate), WORDS)
       .filter((mark) => isSpan(mark) === (shape === "span"))
       .map((mark) => ({ ...mark, word }));
-    const kind = shape === "span" ? "holds" : "beats";
+    const kind = shape === "span" ? "holds" : "taps";
     if (found.length === 0) return host.say(`No ${kind} found in ${it.name}: it is too quiet or too even.`);
     chosen = undefined;
     change([...it.marks.filter((mark) => mark.word !== word), ...found], it.auto, true);

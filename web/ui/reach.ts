@@ -9,7 +9,7 @@
 import { componentProperties, controlName, copyCentres, copyScope, entryOf, isArrangement, isBehaviour, isEntryUse, isShapeMade, pathName, REACH_OVER, stepKeys, waitsOf, type ArrangementRoot, type BehaviourMove, type BehaviourUse, type EntityDefinition, type EntryUse, type Made, type Reach, type Registry, type Scope } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
 import { withArrangement } from "./compose.ts";
-import { freshRack } from "./links.ts";
+import { freshRack, useOf } from "./links.ts";
 import { numberControl } from "./number.ts";
 import type { Shape } from "../vocabulary.ts";
 
@@ -110,9 +110,8 @@ export function movesOf(definition: EntityDefinition, group: string, does: Does,
 
 /** The expression a tile makes of `input`: a beat pulses, a hold builds, a level is followed. */
 function playedBy({ input, shape }: Heard): Pick<BehaviourUse, "behaviour" | "in" | "knobs"> {
-  if (shape === "moment") return { behaviour: "pulse", in: { beat: input } };
-  if (shape === "span") return { behaviour: "swell", in: { hold: input }, knobs: { build: 0.6 } };
-  return { behaviour: "follows", in: { value: input } };
+  const use = useOf({ kind: "input", input, shape }, {})!;
+  return shape === "span" ? { ...use, knobs: { build: 0.6 } } : use;
 }
 
 /** The expressions that hear `input` and move the group's copies, by name; `does`, the tile each is, if one. */

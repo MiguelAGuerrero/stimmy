@@ -32,8 +32,8 @@ function reach(use: { behaviour: string; in?: object; knobs?: object }, source: 
 }
 
 test("half as strong an input moves an expression half as far, whichever input it is", () => {
-  // Breathes hears nothing; a swing hears when beats come and a tint whether a line is passed, not how strongly.
-  const heard = MOTIONS.filter((motion) => !["breathes", "swing", "tint"].includes(motion));
+  // Breathes hears nothing; a swing and a ramp hear when they are played and a tint whether a line is passed, not how strongly.
+  const heard = MOTIONS.filter((motion) => !["breathes", "swing", "tint", "ramp"].includes(motion));
   for (const [source, { shape }] of Object.entries(SOURCES)) {
     const uses = [useOf({ kind: "input", input: "given", shape }, {})!, ...heard.map((motion) => useOf({ kind: "motion", motion, by: "given", shape }, {})!)];
     for (const use of uses) {

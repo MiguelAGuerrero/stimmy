@@ -39,7 +39,7 @@ import { addedAt, emptyPath, entriesIn, fitted, heldLabel, madeCount, pathAt, sp
 import { type Ui, addPanel, applyStrip, propertyLabel, groupBody, knobRows, madeBody, pathPreview, shapeBody, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
 import { switched } from "./compose.ts";
 import { el } from "./dom.ts";
-import { effectMoved, effectSwitched, hasLink, USUAL_LINKS, withEffect, withLink, withoutEffect } from "./effect-edits.ts";
+import { effectMoved, effectSwitched, withEffect, withoutEffect } from "./effect-edits.ts";
 import { lookAfter, reachOf, thumb } from "./thumbs.ts";
 import { componentIcon, icon } from "./icons.ts";
 import { linkedRow, type RowLinks } from "./link-rows.ts";
@@ -574,7 +574,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     row: (key, control) => {
       const property = `${component}.${prefix}${key}`;
       if (!hooks.links.has(property)) return control.element;
-      const spec = componentProperties(hooks.definition().components![component]!, hooks.registry)[`${prefix}${key}`]!;
+      const { components, effects } = hooks.definition();
+      const spec = (effects?.[component] !== undefined ? effectProperties(effects[component], hooks.registry) : componentProperties(components![component]!, hooks.registry))[`${prefix}${key}`]!;
       const label = control.element.querySelector(".knob-name")?.textContent ?? key;
       // What goes round comes back onto its track: a hue or a share from 0, a turn either way of it.
       const around = spec.type === "angle" ? 360 : spec.wraps === true ? 1 : undefined;
@@ -1140,12 +1141,6 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         });
         head.append(onOff, drop);
         const row = el("div", "focus-chips");
-        for (const usual of USUAL_LINKS[use.kind] ?? []) {
-          const on = hasLink(definition, name, usual);
-          const it = chip(usual.label, on ? "On: tap to stop it" : "Off: tap to start it", () => void edit(withLink(hooks.definition(), name, usual, !on)), on ? "on" : "ghost");
-          it.setAttribute("aria-pressed", String(on));
-          row.append(it);
-        }
         if (names.length > 1) {
           const at = names.indexOf(name);
           for (const [by, label, title] of [[-1, "◂", "Do it earlier"], [1, "▸", "Do it later"]] as const) {
@@ -1155,13 +1150,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
             row.append(it);
           }
         }
-        body.append(row);
+        if (row.childElementCount > 0) body.append(row);
         const knobs: HTMLElement[] = [];
+        scope = name;
+        const linked = linkable(ui(name), name);
         for (const [key, spec] of Object.entries(effectProperties(use, hooks.registry))) {
           const label = spec.label ?? key;
           // Only the folds are counted; the rest run on.
           const whole = use.kind === "kaleidoscope" && key === "folds";
-          knobs.push(numberControl({
+          knobs.push(linked.row!(key, numberControl({
             label,
             value: spec.rest,
             scale: spec.range ?? (spec.type === "angle" ? { min: -180, max: 180 } : { min: Math.min(-200, spec.rest), max: Math.max(200, spec.rest) }),
@@ -1169,7 +1166,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
             key: `focus-effect:${name}/${key}`,
             head: [el("span", "knob-name", label)],
             set: (value) => edit(withProperty(hooks.definition(), `${name}.${key}`, { rest: whole ? Math.round(value) : value, ...(spec.range === undefined ? {} : { range: spec.range }) })),
-          }).element);
+          })));
         }
         body.append(section("Look", ...knobs));
         break;

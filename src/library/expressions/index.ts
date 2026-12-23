@@ -19,8 +19,9 @@ import type { ExpressionDefinition } from "../../scene/index.ts";
  * `curve` are settings.
  */
 export const RAMP = {
-  about: "on start, moves to a value over a time, then says done",
-  label: "moves there",
+  about: "once started, goes to a value over a time and stays there",
+  label: "goes there",
+  takes: { start: "moment", from: 0 },
   inputs: {
     start: "moment",
     from: "level",
@@ -60,12 +61,12 @@ export const RAMP = {
  * how strong its input is; `height` is how high one at full strength goes.
  */
 export const PULSE = {
-  about: "on a beat, rises, then falls back",
-  label: "a pulse",
+  about: "each time it is played, rises, then falls back",
+  label: "pulse",
   inputs: {
     beat: "moment",
-    height: { shape: "level", default: 1, about: "how high a full beat takes it" },
-    base: { shape: "level", default: 0, min: 0, max: 1, label: "rests at", about: "where it sits between beats" },
+    height: { shape: "level", default: 1, about: "how high one at full strength takes it" },
+    base: { shape: "level", default: 0, min: 0, max: 1, label: "rests at", about: "where it sits in between" },
   },
   outputs: { amount: "level" },
   knobs: {
@@ -97,7 +98,7 @@ export const PULSE = {
  */
 export const SWELL = {
   about: "while held, builds toward how hard it is held; let go, it springs back",
-  label: "builds while held",
+  label: "swell",
   inputs: { hold: "span" },
   outputs: { amount: "level" },
   knobs: {
@@ -136,6 +137,7 @@ export const SWELL = {
 export const ACCUMULATES = {
   about: "adds up what it is given; its drag lets it leak away",
   label: "adds up",
+  takes: { by: "span" },
   inputs: {
     by: { shape: "level", default: 0, about: "how much it gains a second" },
     add: { shape: "level", default: 0, about: "how much it gains at once" },
@@ -211,6 +213,7 @@ export const EASES = {
 export const DRIVES = {
   about: "pushed, it speeds up; let go, it coasts to a stop",
   label: "drives",
+  takes: { by: "span", tap: "moment" },
   inputs: {
     by: { shape: "level", default: 0, label: "pushed by", about: "what pushes it, for as long as it lasts" },
     tap: { shape: "moment", default: 0, label: "shoved by", about: "a shove: as much speed as half a second of pushing, as hard as the tap" },
@@ -291,7 +294,7 @@ export const SPINS = {
 /** While a value is over a line, 1, eased in and out: a colour moved with it tints as the value crosses. */
 export const TINT = {
   about: "when a value crosses a line, eases toward a colour",
-  label: "tints past a line",
+  label: "tint",
   inputs: { value: "level" },
   outputs: { amount: "level" },
   knobs: {
@@ -312,6 +315,7 @@ export const TREMBLE = {
   about: "shakes as much as a value",
   label: "trembles",
   inputs: { by: "level" },
+  takes: { by: 1 },
   outputs: { amount: "level" },
   knobs: { period: { default: 0.16, min: 0.01, max: 2, about: "seconds for one shake" } },
   nodes: {
@@ -333,13 +337,13 @@ export const TREMBLE = {
  * each beat while excited.
  */
 export const SWING = {
-  about: "a steady beat of four swings it, until the beat stops",
-  label: "swings on a steady beat",
+  about: "played four times at an even pace, swings in time until it stops",
+  label: "swing",
   inputs: { beat: "moment" },
   outputs: { amount: "level", detected: "moment", tempo: "level", excited: "moment", calming: "moment", excitedBeat: "moment" },
   knobs: {
     depth: { default: 60, about: "how far it swings" },
-    lapse: { default: 3, min: 0.1, max: 20, about: "seconds without a steady beat before it settles" },
+    lapse: { default: 3, min: 0.1, max: 20, about: "seconds without an even pace before it settles" },
     settle: { default: 0.4, min: 0.001, max: 10, about: "seconds to settle" },
   },
   nodes: {

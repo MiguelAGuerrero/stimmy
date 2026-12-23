@@ -42,7 +42,7 @@ export const LIBRARY: Registry = {
     },
     steadyBeat: {
       kind: "detector",
-      label: "a steady beat",
+      label: "evenly spaced",
       settings: ["from", "tolerance", "fastest", "slowest"],
       build: (id, s) =>
         steadyBeat(id, s.from as string, {
@@ -98,7 +98,8 @@ export const LIBRARY: Registry = {
       build: (s) => breathing(s.id as string, { period: optional<number>(s.period), drives: s.drives as Drives }),
     },
   },
-  expressions: { ramp: RAMP, pulse: PULSE, swell: SWELL, accumulates: ACCUMULATES, eases: EASES, drives: DRIVES, breathes: BREATHES, spins: SPINS, tint: TINT, tremble: TREMBLE, swing: SWING, follows: FOLLOWS },
+  // In the order an editor offers them.
+  expressions: { spins: SPINS, breathes: BREATHES, tremble: TREMBLE, pulse: PULSE, swell: SWELL, drives: DRIVES, swing: SWING, tint: TINT, accumulates: ACCUMULATES, eases: EASES, ramp: RAMP, follows: FOLLOWS },
   components: COMPONENTS,
   effects: EFFECTS,
   entries: ENTRIES,
