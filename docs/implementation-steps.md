@@ -4152,6 +4152,12 @@ Each had two motions for a drag, one for each side of a place (`eases` of `dragA
 
 Checked: type check, tests, build; each dragged and let go on an emulated iPhone 13, with no page errors.
 
+### Step 331: a long list scrolls to its last row (the owner: "when looking at Vigil, I can't scroll down after a certain point. Like light, I can't select it")
+
+The list under the band counts its rows as 44 px each (`high` in `scrubbed`, `web/ui/layers-panel.ts`), but each was 45, a line under it left there unseen. The list fell behind by a pixel a row: in Vigil's seat, 45 rows, a whole row by the end, so the band stood on shock when light was the one pointed at, and nothing brought light up to it. The rows of a scrubbed list have no line now, so they are the 44 px they are counted as.
+
+Checked: type check, tests, build; on an emulated iPhone in Vigil's seat, scrolled to its end: light at 648 px with the band at 604 before, both at 604 after, and a tap on light opening it. Not tried on a real phone.
+
 ### Step 332: back to the launcher without loading the page again
 
 The owner: "opening scenes when exiting out a scene always loads ... are we showing loading indicators for the merriment of it?" Profiled (built site, an emulated iPhone 13 with the processor slowed 4x and 100 ms to the server): going back took about 1.0 s, of which building the launcher was 50 ms; the rest was loading the page again and the indicator's own fade. The built-in scenes are 190 KB in all.
