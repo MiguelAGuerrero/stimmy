@@ -3109,6 +3109,27 @@ The focus bar and the phone's Scene drawer were two views of the same things, ea
 
 Checked: type check, tests, build. In Chromium at an emulated iPhone 13 and on a desktop: rings in a ring gone into and back out of, siblings gone across in the bar and in All properties, an effect added, reached and taken off, a step opened, Sounds and back, a touch outside. Not tried on a real phone.
 
+### Step 223: the part being edited, by itself (the owner: "if I'm working on a fill, I want to just focus on the individual shape and then have a button or like a switch to see how that shape looks like in the broader canvas"; the switch "going back" to the part each time)
+
+In Edit, what is chosen is drawn alone and framed large, with one switch in the scene's corner, **Alone** or **In scene**. Another part chosen is alone again. What shows follows the focus (`web/ui/alone.ts`, tested in `test/alone.test.ts`):
+
+| Chosen | Shown alone |
+|---|---|
+| A part | that component; with what it holds, if it draws nothing itself |
+| What a path holds (a fill) | one copy, the one touched last |
+| A path inside another | one copy of it, with its guide |
+| A group | the group; its steps too |
+| A group of the copies (`over`) | every copy on that path, since which are in it is what is being chosen |
+| An entity of several | the entity, with what belongs to it |
+| The scene, or an effect | the whole scene, with no switch |
+
+- **The frame holds still**: it is set as the part is chosen, goes along with what holds the part (a star on a turning ring stays in the middle), and only ever widens, so a change of size or a motion is seen rather than cancelled by the framing. It is measured anew on the next choice, or with the switch.
+- **Edit has a scale now**: `origin()` and `viewScale()` say where the scene is and how large, and everything touched or drawn over it (guides, handles, spots, drags) goes through `onScreen()`. The scene's own extent, which motions read, is that of the whole scene still.
+- Edges stay sharp enlarged (`softness`, `web/render/shapes.ts`). Effects are not drawn on a part alone.
+- The page opens on the whole scene; a touch outside a part goes up a level, as before.
+
+Checked: type check, tests, build. In Chromium at an emulated iPhone 13 and on a desktop: a fill, a ring in a ring, a group moved, scaled and turned by its handles, a link made, a turning ring's star, entities and copies of one, All properties, Play and back, paused. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
