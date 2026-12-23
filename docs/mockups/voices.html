@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A shape with a voice</title>
+<meta name="claude:search" content="A playable shape with a voice. Touch, hold, drag or flick it and it plays a sound as a sequence of steps: one block at rest, one as it is touched, one while held, one on letting go. Time held, across, up, speed and strength each bend the steps' pitch, speed, loudness, brightness or place. Sixteen behaviours such as wind up, arp, scrub, bow and wheel. Dark, like an expressive instrument or sound toy.">
+<style>
+:root{color-scheme:dark;--panel:#0d0d15;--raised:#1c1f30;--line:#23263a;--line2:#2f3350;--text:#e4e6f0;--dim:#9aa0b8;--accent:#8a9aff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#000;color:var(--text);font:15px/1.3 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button,select{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button:disabled{opacity:.3}
+:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+[hidden]{display:none!important}
+svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+canvas{display:block;width:100%;height:100%}
+main{height:100%;display:flex;flex-direction:column}
+#top{flex:none;height:44%;display:flex;flex-direction:column}
+#shape{flex:1;width:100%;touch-action:none;display:block}
+#trace{flex:none;height:44px;margin:0 12px 8px;background:#0e0f18;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+#side{flex:1 1 0;overflow-y:auto;overscroll-behavior:contain;padding:10px 12px calc(16px + env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line2);display:flex;flex-direction:column;gap:10px}
+#side>*{flex:none}
+.scroll{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:0 12px;overscroll-behavior-x:contain}
+.scroll::-webkit-scrollbar{display:none}
+#cards button{flex:none;width:92px;height:60px;display:flex;flex-direction:column;text-align:left;padding:5px 8px;background:#12131f;border:1px solid var(--line);border-radius:10px;font-size:14px}
+#cards canvas{flex:1;height:0}
+#cards [aria-checked=true],#hows [aria-checked=true]{background:#1f2440;border-color:var(--accent)}
+.seg{display:flex;border:1px solid var(--line2);border-radius:10px;background:#0b0c14;overflow:hidden}
+.seg button{flex:1 1 auto;height:44px;color:var(--dim);font-size:14px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg [aria-checked=true]{color:#fff;background:#2b3258;box-shadow:inset 0 -3px var(--accent)}
+#when button{height:58px;flex:1 1 0;display:flex;flex-direction:column;align-items:center;padding:6px 6px 5px}
+#when canvas{flex:1;height:0}
+#parts button{color:var(--k)}#parts [aria-checked=true]{color:#fff;background:color-mix(in srgb,var(--k) 32%,#141623);box-shadow:inset 0 -3px var(--k)}
+#hows button{flex:none;height:40px;padding:0 14px;border:1px solid var(--line2);border-radius:20px;background:var(--raised);font-size:14px}
+.bend{display:grid;grid-template-columns:78px 106px 1fr 36px;align-items:center;gap:10px;min-height:44px}
+.bend>span{position:relative;padding:4px 0 8px;color:var(--dim)}
+.bend>span i{position:absolute;left:0;bottom:2px;height:3px;width:100%;border-radius:2px;background:var(--line2)}
+.bend>span i::after{content:"";position:absolute;inset:0;border-radius:2px;background:var(--accent);transform:scaleX(var(--v,0));transform-origin:var(--o,0)}
+.bend select{height:40px;padding:0 10px;font-size:16px;border:1px solid var(--line2);border-radius:10px;background:var(--raised);appearance:none;-webkit-appearance:none}
+.bend button{height:44px;font-size:20px;color:var(--dim)}.bend button:disabled{visibility:hidden}
+.bend.off select{color:var(--dim)}
+input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:44px;margin:0;background:none;touch-action:pan-y}
+input[type=range]:disabled{opacity:.25}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:var(--line2)}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:var(--line2)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-8px;border-radius:50%;background:#fff}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:#fff}
+@media(min-width:820px){main{flex-direction:row}#top{flex:1.2 1 0;height:auto}#side{border-top:0;border-left:1px solid var(--line2);max-width:460px;padding-top:12px}}
+</style>
+</head>
+<body>
+<main>
+  <div id="top">
+    <button id="shape" aria-label="The shape"><canvas aria-hidden="true"></canvas></button>
+    <div id="trace"><canvas aria-hidden="true"></canvas></div>
+  </div>
+  <div id="side">
+    <div class="scroll" id="cards" role="radiogroup" aria-label="Behaviour"></div>
+    <div class="seg" id="voices" role="radiogroup" aria-label="Voice"></div>
+    <div class="seg" id="when" role="radiogroup" aria-label="When"></div>
+    <div class="scroll" id="hows" role="radiogroup" aria-label="Steps"></div>
+    <div class="seg" id="parts" role="radiogroup" aria-label="Part"></div>
+    <div id="bends"></div>
+  </div>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const COL=['#ffd35a','#ff8c9a','#6fc3ff'],RATE=44100;
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* ---- four sounds, made here ---- */
+const make=(len,f)=>{const out=new Float32Array(Math.round(len*RATE));let s=1;const noise=()=>((s=(s*1103515245+12345)%2147483648)/1073741824-1);const st={};
+  for(let i=0;i<out.length;i++)out[i]=f(i/RATE,noise,st);
+  let p=0;for(const v of out)p=Math.max(p,Math.abs(v));for(let i=0;i<out.length;i++)out[i]*=.85/p*Math.min(1,(out.length-i)/900);return out};
+const T=2*Math.PI;
+const charge=()=>make(2.5,(t,n,m)=>{m.a??=0;m.b??=0;m.l??=0;m.h??=0;
+  if(t<1){const u=t;m.a+=(70+230*u*u)/RATE;const saw=2*(m.a%1)-1;m.l+=(saw-m.l)*(.02+.16*u*u);
+    return(.12+.38*u*u)*m.l*(.75+.25*Math.sin(T*(4+9*u)*u))+.05*u*u*n()}
+  const d=t-1;m.b+=(58+520*Math.exp(-d*20))/RATE;const x=n();m.h+=(x-m.h)*.35;
+  return 1.05*Math.sin(T*m.b)*Math.exp(-d*6)+.6*m.h*Math.exp(-d*22)
+    +(.2*Math.sin(T*523.25*t)+.14*Math.sin(T*783.99*t)+.1*Math.sin(T*1174.66*t))*Math.min(1,d*14)*Math.exp(-d*2.6)});
+const spring=()=>{const c=[];for(let t=.02;t<1.18;t+=1/(6+14*t))c.push(t);return make(2,(t,n,m)=>{m.h??=0;m.w??=0;
+  if(t<1.2){m.h+=T*(90+125*t)/RATE;let v=.12*(.3+t/1.2)*Math.sin(m.h);for(const k of c){const d=t-k;if(d>=0&&d<.012)v+=(.35+.35*k/1.2)*n()*Math.exp(-d*400)}return v}
+  const d=t-1.2;m.w+=T*(300+600*Math.exp(-d*8))/RATE;return .9*Math.exp(-d*5)*Math.sin(m.w)+(d<.01?.6*n()*(1-d/.01):0)})};
+const engine=()=>make(2.7,(t,n,m)=>{m.p??=0;m.l??=0;
+  const f=t<.8?45+75*Math.pow(t/.8,1.5):t<1.6?120:120-80*(1-Math.exp(-(t-1.6)*2.6)),g=t<.8?.15+.85*Math.pow(t/.8,1.6):t<1.6?1:Math.exp(-(t-1.6)*3.4);
+  m.p+=f/RATE;const s=2*(m.p%1)-1+.5*Math.sign(Math.sin(T*m.p*2.01))+.25*n();m.l+=(s-m.l)*(.05+.14*g);return g*m.l*(.85+.15*Math.sin(T*10*t))});
+
+const bell=()=>make(2.6,t=>{const tone=(k,a)=>a*Math.sin(T*523.25*k*t);
+  if(t<.5)return .3*(t/.5)**2*(tone(1,.8)+tone(2,.25)+tone(1.5,.15*t));
+  const d=t-.5;return tone(1,.8)*Math.exp(-d*2.4)+tone(2,.4)*Math.exp(-d*4)+tone(2.76,.35)*Math.exp(-d*9)+tone(5.4,.3)*Math.exp(-d*30)});
+const sounds=[['Bell',bell],['Charge',charge],['Spring',spring],['Engine',engine]].map(([name,f])=>({name,data:f(),rate:RATE}));
+
+/* ---- Find phases: read from the sound's volume ---- */
+function find(s){const hop=Math.round(s.rate*.01),raw=[];
+  for(let i=0;i<s.data.length;i+=hop){let e=0,k=0;for(let j=i;j<i+hop&&j<s.data.length;j++,k++)e+=s.data[j]**2;raw.push(Math.sqrt(e/k))}
+  const c=raw.map((_,i)=>{let e=0,k=0;for(let j=Math.max(0,i-2);j<=Math.min(raw.length-1,i+2);j++,k++)e+=raw[j];return e/k});
+  const P=Math.max(...c)||1;let best=0,at=0;
+  for(let i=1;i<c.length-3;i++){let m=0,k=0;for(let j=Math.max(0,i-15);j<i;j++,k++)m+=c[j];const v=(Math.max(c[i+1],c[i+2],c[i+3])-m/k)/P;if(v>best){best=v;at=i}}
+  let a;
+  if(best>.45){let top=0;a=at;for(let i=Math.max(1,at-3);i<=at+4&&i<raw.length;i++){const j=raw[i]-raw[i-1];if(j>top){top=j;a=i}}}
+  else a=c.findIndex(v=>v>=.8*P);
+  let q=a;for(let i=a;i<a+12&&i<c.length;i++)if(c[i]>c[q])q=i;
+  const lim=(best>.45?.33:.6)*c[q];let b=q;for(let i=q,low=0;i<c.length&&low<12;i++){if(c[i]>=lim){b=i;low=0}else low++}
+  return fit(s,[a*.01-.003,(b+1)*.01])}
+const dur=s=>s.data.length/s.rate;
+function fit(s,[a,b]){const d=dur(s),m=Math.min(.08,d/6);a=clamp(a,m,d-2*m);return[a,clamp(b,a+m,d-m)]}
+
+
+for(const s of sounds)s.cuts=find(s);
+
+
+const copy=v=>JSON.parse(JSON.stringify(v));
+
+/* ---- the steps, as in sequences.html: a block plays a part in steps, six lanes each a slope and a variation ---- */
+const ATTR={strength:{lo:0,hi:1,def:1,mul:1},pitch:{lo:-24,hi:24,def:0,span:12},place:{lo:0,hi:1,def:0,span:.5},gap:{lo:.05,hi:2,def:1,mul:1},length:{lo:.05,hi:4,def:1,mul:1},back:{lo:0,hi:1,def:0,span:1}};
+const KEYS=Object.keys(ATTR);
+const lane=(k,o={})=>({a:ATTR[k].def,b:o.a??ATTR[k].def,bend:0,kind:'none',cells:[1],rate:[2,2],depth:.5,...o});
+const block=(n=1,beats=0,o={})=>({n,beats,seed:1,round:!!o.round,...Object.fromEntries(KEYS.map(k=>[k,lane(k,o[k])]))});
+const to=(a,b,o)=>({a,b,...o}),all=a=>({a,b:a}),pattern=(cells,o)=>({kind:'pattern',cells,...o}),wave=(rate,depth,o)=>({kind:'wave',rate,depth,...o}),chance=(depth,o)=>({kind:'chance',depth,...o});
+const HOWS={
+  Once:block(),
+  Roll:block(8,2,{length:all(.9),strength:pattern([1,.6,.8,.6])}),
+  Rise:block(20,4,{strength:to(.35,1),pitch:to(-5,12),place:to(0,.85),gap:to(1.6,.35),length:all(1.25)}),
+  Fall:block(9,3,{strength:to(.9,.06),gap:to(1.5,.3),pitch:to(0,-5),length:all(.95)}),
+  Echo:block(5,3.5,{strength:to(.6,.08),length:all(1.6)}),
+  Arp:block(16,4,{pitch:pattern([0,7,12,19,24,19,12,7]),length:all(1.7),strength:pattern([1,.6,.8,.6])}),
+  Skip:block(16,4,{strength:pattern([1,0,0,1,0,0,1,0]),length:all(2)}),
+  Sparkle:block(16,3,{pitch:to(12,12,chance(1)),strength:to(.9,.9,chance(.9)),gap:chance(.7),length:all(2)}),
+  Freeze:block(96,4,{place:to(.16,.16,wave([2,2],.2)),length:all(3.5)}),
+  Pulse:block(96,5,{place:to(0,.5),length:all(3),strength:wave([1,9],1)}),
+  Rewind:block(64,3,{place:to(.95,0),back:all(1),length:all(3),round:1}),
+  Beat:block(8,2,{strength:pattern([1,.55,0,0,0,0,0,0]),length:all(3),round:1}),
+  Breathe:block(96,4,{place:to(.1,.1,wave([1,1],.2)),strength:to(.5,.5,wave([1,1],1)),length:all(3.5),round:1}),
+};
+/* when each block plays, by the touch; and what the touch bends */
+const WHEN=[['rest','Rest'],['down','Touch'],['held','Hold'],['go','Let go']];
+const FROM=[['held','Time held'],['across','Across'],['up','Up'],['speed','Speed'],['strength','Strength']];
+const TO=[['','None'],['loud','Loudness'],['pitch','Pitch'],['rate','Tempo'],['place','Place'],['bright','Brightness'],['length','Length'],['back','Reverse']];
+const use=(how,part)=>({how,part});
+/* parts: 0 wind-up, 1 attack, 2 release, 3 all, 4 hit (attack and release) */
+const PRESETS={
+  'Wind up':{held:use('Rise',0),go:use('Once',4),bends:{held:['loud',.4],up:['bright',.4]}},
+  'Pluck':{down:use('Once',4),bends:{strength:['loud',.8],across:['pitch',.5]}},
+  'Arp':{down:use('Once',1),held:use('Arp',2),go:use('Once',2),bends:{across:['pitch',.5],up:['rate',.4]}},
+  'Roll':{held:use('Roll',1),go:use('Once',4),bends:{up:['rate',.7],across:['pitch',.3]}},
+  'Bounce':{down:use('Once',1),go:use('Fall',1),bends:{held:['pitch',.5],strength:['loud',.6]}},
+  'Echo':{down:use('Once',4),go:use('Echo',4),bends:{across:['pitch',.5],held:['length',.5]}},
+  'Freeze':{down:use('Once',1),held:use('Freeze',2),go:use('Once',2),bends:{across:['place',.5],up:['pitch',.5]}},
+  'Scrub':{held:use('Freeze',3),bends:{across:['place',1],speed:['loud',.6],up:['pitch',.3]}},
+  'Bow':{held:use('Freeze',2),bends:{speed:['loud',1],across:['pitch',.5],up:['bright',.8]}},
+  'Wheel':{rest:use('Roll',1),held:use('Roll',1),bends:{speed:[['loud',1],['rate',.8]],up:['pitch',.3]}},
+  'Rewind':{held:use('Rewind',3),go:use('Once',4),bends:{up:['rate',.4],held:['loud',.4]}},
+  'Tremble':{down:use('Once',1),held:use('Pulse',2),go:use('Once',2),bends:{across:['pitch',.4],up:['bright',.6]}},
+  'Skip':{held:use('Skip',4),go:use('Once',4),bends:{across:['pitch',.5],up:['rate',.4],held:['length',-.4]}},
+  'Sparkle':{down:use('Once',1),held:use('Sparkle',2),go:use('Once',2),bends:{up:['rate',.5],across:['pitch',.3]}},
+  'Heartbeat':{rest:use('Beat',1),held:use('Beat',1),bends:{held:['rate',.4],up:['pitch',.3]}},
+  'Hum':{rest:use('Breathe',2),held:use('Freeze',2),go:use('Once',4),bends:{held:['pitch',.29],up:['bright',.6]}},
+};
+/* every link is a pair, what it changes and by how much; one part of the touch may have several */
+for(const p of Object.values(PRESETS))for(const k in p.bends)if(!Array.isArray(p.bends[k][0]))p.bends[k]=[p.bends[k]];
+let cur=0,name='Wind up',now_=copy(PRESETS[name]),slot='held',tempo=110;
+const S=()=>sounds[cur],q=()=>60/tempo;
+const random=seed=>{seed=(seed+0x6d2b79f5)|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const PENTA=[0,3,5,7,10],inScale=v=>{const o=Math.floor(v/12)*12;let best=o;for(const p of[...PENTA,12])if(Math.abs(v-o-p)<Math.abs(v-best))best=o+p;return best};
+/* A lane at step i, going on past its last step: the slope stays at its end, or starts again if the block goes round; what varies it carries on. */
+function valueAt(b,k,i){const l=b[k],A=ATTR[k],j=b.round?i%b.n:i,u=b.n>1?Math.min(1,j/(b.n-1)):0;let v=l.a+(l.b-l.a)*u**(2**(l.bend*2));
+  if(l.kind==='pattern'){const c=l.cells[i%l.cells.length];v=A.mul?v*c:v+c}
+  else if(l.kind!=='none'){const x=j/b.n,m=Math.min(1,x),w=l.kind==='wave'?Math.cos(2*Math.PI*(l.rate[0]*m+(l.rate[1]-l.rate[0])*m*m/2+l.rate[1]*(x-m))):random(b.seed*997+KEYS.indexOf(k)*131+i*7)*2-1;
+    if(A.mul)v*=1-l.depth*(1-w)/2;else{v+=l.depth*A.span*w;if(k==='pitch'&&l.kind==='chance')v=inScale(v)}}
+  return clamp(v,A.lo,A.hi)}
+/* What the touch does to a step. Across and up go both ways; what cannot go below nothing reads them from 0 to 1. */
+function bent(bends,src){const o={loud:1,pitch:0,rate:1,place:0,bright:1,length:1,back:0};
+  for(const[from,links]of Object.entries(bends))for(const[to_,amt]of links){if(!to_)continue;const x=src[from],two=from==='across'||from==='up',h=two?(x+1)/2:x,scale=amt>=0?1-amt+amt*h:1+amt*h;
+    if(to_==='loud')o.loud*=scale;else if(to_==='bright')o.bright*=scale;else if(to_==='pitch')o.pitch+=from==='across'?inScale(24*amt*x):24*amt*x;
+    else if(to_==='rate')o.rate*=2**(3*amt*x);else if(to_==='length')o.length*=2**(2*amt*x);else if(to_==='place')o.place+=amt*h;else o.back+=amt*h}
+  return o}
+/* one step (`lift`: what is quiet in the sound itself, a wind-up or a held tail, is brought up to be heard): what it reads, for how long, how loud, and when the next one comes */
+function stepOf(s,b,part,i,src,n_=now_){const D=dur(s),[a,z]=[[0,s.cuts[0]],s.cuts,[s.cuts[1],D],[0,D],[s.cuts[0],D]][part],L=z-a,by=bent(n_.bends,src);
+  const pitch=clamp(valueAt(b,'pitch',i)+by.pitch,-30,36),r=2**(pitch/12),soft=b.n>=24;
+  let gap=(b.beats?b.beats*q():L)/b.n*valueAt(b,'gap',i);if(b.n>1)gap=Math.max(soft?.014:.03,gap/by.rate);
+  const place=clamp(valueAt(b,'place',i)+by.place,0,1),lo=clamp(a+L*Math.min(.97,place)+(soft?(random(i*13+5)-.5)*.012:0),a,z-.03);
+  const long=b.n===1?(z-lo)/r*Math.min(1,by.length):Math.min((soft?Math.max(gap,.02):gap)*valueAt(b,'length',i)*by.length,(z-lo)/r);
+  return{a:lo,d:Math.max(.02,long),r,g:valueAt(b,'strength',i)*by.loud*(soft?.5:1),rev:random(i*17+3)<valueAt(b,'back',i)+by.back,pitch,soft,lift:soft||part===0?clamp(.75/Math.max(peak(s,lo),peak(s,lo+.03),.01),1,6):1,bright:by.bright,gap,i,
+    p:part<3?part:lo+Math.min(.05,long*r)/2<s.cuts[0]?0:lo<s.cuts[1]-.02?1:2}}
+
+/* ---- sound ---- */
+let ctx,out;const groups={};
+function audio(){if(!ctx){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}ctx=new(window.AudioContext||window.webkitAudioContext)();const m=ctx.createDynamicsCompressor();m.threshold.value=-12;m.ratio.value=6;m.attack.value=.002;m.release.value=.12;const v=ctx.createGain();v.gain.value=.65;m.connect(v).connect(ctx.destination);out=m}if(ctx.state!=='running')ctx.resume().catch(()=>{})}
+function buffers(s){if(s.buf)return s.buf;const f=ctx.createBuffer(1,s.data.length,s.rate),b=ctx.createBuffer(1,s.data.length,s.rate);f.copyToChannel(s.data,0);b.copyToChannel(s.data.slice().reverse(),0);return s.buf=[f,b]}
+const group=w=>{if(!groups[w]){groups[w]=ctx.createGain();groups[w].connect(out)}return groups[w]};
+const hush=(w,over=.03)=>{const g=groups[w];if(!g)return;delete groups[w];const t=ctx.currentTime;g.gain.setValueAtTime(1,t);g.gain.linearRampToValueAtTime(0,t+over);setTimeout(()=>g.disconnect(),over*1000+80)};
+let sounding=0;
+function sound(to_,s,e,t){if(e.g<.015||sounding>40)return;const n=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain(),span=e.d*e.r;n.buffer=buffers(s)[e.rev?1:0];n.playbackRate.value=e.r;f.type='lowpass';f.frequency.value=260*70**clamp(e.bright,0,1);
+  const inn=e.soft?e.d/2:.0015,off=e.soft?e.d/2:Math.min(.014,e.d/3);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(e.g*e.lift,t+inn);if(!e.soft)g.gain.setValueAtTime(e.g*e.lift,Math.max(t+inn,t+e.d-off));g.gain.linearRampToValueAtTime(0,t+e.d);
+  n.connect(f).connect(g).connect(to_);n.start(t,Math.max(0,e.rev?dur(s)-e.a-span:e.a));n.stop(t+e.d+.01);sounding++;n.onended=()=>{sounding--;g.disconnect()}}
+
+/* ---- the touch, and what it plays ---- */
+const src={strength:1,held:0,across:0,up:0,speed:0},runs={};let touch=null,last=[];
+const clock=()=>ctx&&ctx.state==='running'?ctx.currentTime:performance.now()/1000;
+const start=(w,t,snap)=>{const u=now_[w];if(!u){return}runs[w]={b:HOWS[u.how],part:u.part,i:0,next:t,snap}};
+const stop=(w,over)=>{delete runs[w];if(ctx)hush(w,over)};
+function down(across,up,strength){if(touch)return;audio();const t=clock();src.strength=strength;src.held=0;src.across=across;src.up=up;touch={at:t};stop('go');last=last.filter(e=>e.t<=t);
+  if(now_.held)stop('rest',.12);start('down',t+.003);if(now_.held)touch.hold=t+(now_.down?.2:.003);mark('down',t);pump()}
+function lift(){if(!touch)return;const t=clock();touch=null;stop('held',.05);if(now_.go){stop('down',.05);start('go',t+.003,{...src})}mark('up',t);if(now_.held)start('rest',t+.5);pump()}
+const marks=[];const mark=(k,t)=>{marks.push([k,t]);if(marks.length>60)marks.shift()};
+let tick0;
+function pump(){const t=clock(),dt=Math.min(.1,t-(tick0??t));tick0=t;
+  if(touch){src.held=Math.min(1,(t-touch.at)/2.5);if(touch.hold!==undefined&&t>=touch.hold-.03){start('held',Math.max(t+.003,touch.hold));delete touch.hold}
+    const v=touch.v??0;touch.v=v*Math.exp(-dt/.08);src.speed+=(v-src.speed)*(1-Math.exp(-dt/(v>src.speed?.03:.15)))}
+  else{src.speed*=Math.exp(-dt/1.1);if(src.speed<.01)src.speed=0;src.held*=Math.exp(-dt/1.2);src.across*=Math.exp(-dt/.6);src.up*=Math.exp(-dt/.6)}
+  for(const[w,r]of Object.entries(runs)){while(r.next<t+.05){const e=stepOf(S(),r.b,r.part,r.i,r.snap??(w==='rest'?{...src,strength:1}:src));
+      const x=Math.max(r.next,t+.002);if(ctx?.state==='running')sound(group(w),S(),e,x);if(e.g>=.015){last.push({t:x,...e,w});if(last.length>400)last.shift()}
+      r.i++;r.next=x+e.gap;if((w==='down'||w==='go')&&r.i>=r.b.n){delete runs[w];break}}}}
+setInterval(pump,15);
+const settle=()=>{for(const w of Object.keys(runs))stop(w);touch=null;if(now_.rest)start('rest',clock()+.02)};
+document.addEventListener('visibilitychange',()=>{if(document.hidden){for(const w of Object.keys(runs))stop(w);touch=null}else settle()});
+const C=$('shape');let finger=null;
+const where=e=>{const r=C.getBoundingClientRect(),k=Math.min(r.width,r.height)*.5;return[clamp((e.clientX-r.left-r.width/2)/(r.width*.46),-1,1),clamp((r.top+r.height/2-e.clientY)/(r.height*.46),-1,1),Math.hypot(e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2)/k]};
+C.addEventListener('pointerdown',e=>{if(finger!==null)return;const[a,u,far]=where(e);if(far>.9)return;finger=e.pointerId;C.setPointerCapture(finger);C.last=[e.clientX,e.clientY,e.timeStamp];down(a,u,clamp(1.1-far,.35,1))});
+C.addEventListener('pointermove',e=>{if(e.pointerId!==finger||!touch)return;const[a,u]=where(e);src.across=a;src.up=u;const[x,y,t]=C.last,dt=Math.max(4,e.timeStamp-t);touch.v=Math.max(touch.v??0,Math.min(1,Math.hypot(e.clientX-x,e.clientY-y)/dt/.6));C.last=[e.clientX,e.clientY,e.timeStamp]});
+const off=e=>{if(e.pointerId!==finger)return;finger=null;lift()};C.addEventListener('pointerup',off);C.addEventListener('pointercancel',off);
+C.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();down(0,0,1)}else if(touch&&e.key.startsWith('Arrow')){e.preventDefault();const d={ArrowLeft:['across',-1],ArrowRight:['across',1],ArrowUp:['up',1],ArrowDown:['up',-1]}[e.key];src[d[0]]=clamp(src[d[0]]+d[1]*.15,-1,1);touch.v=.6}});
+C.addEventListener('keyup',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();lift()}});C.addEventListener('blur',()=>{if(finger===null)lift()});
+
+/* ---- pictures ---- */
+function sized(c){const w=c.clientWidth,h=c.clientHeight,k=Math.min(3,devicePixelRatio||1);if(c.width!==Math.round(w*k)||c.height!==Math.round(h*k)){c.width=Math.round(w*k);c.height=Math.round(h*k)}const g=c.getContext('2d');g.setTransform(k,0,0,k,0,0);g.clearRect(0,0,w,h);return[g,w,h]}
+const N=500,peaks=s=>s.peaks??=(()=>{const st=s.data.length/N,o=[];for(let i=0;i<N;i++){let m=0;for(let j=Math.floor(i*st);j<(i+1)*st&&j<s.data.length;j++)m=Math.max(m,Math.abs(s.data[j]));o.push(m)}const p=Math.max(...o)||1;return o.map(v=>v/p)})();
+const peak=(s,t)=>peaks(s)[clamp(Math.floor(t/dur(s)*N),0,N-1)];
+/* what a touch would play: down at .3 s, held for 1.6, let go; with the finger where it leans */
+function sketch(n_,only){const s=S(),ev=[],T0=.3,T1=1.9,END=3.1,run=(u,t0,t1,at,once)=>{if(!u)return;const b=HOWS[u.how];for(let i=0,t=t0;t<t1&&i<300&&!(once&&i>=b.n);i++){const held=at??clamp((t-T0)/2.5,0,1),e=stepOf(s,b,u.part,i,{strength:1,held:t<T0?0:held,across:0,up:0,speed:.7},n_);if(e.g>.015)ev.push({t,...e});t+=e.gap}};
+  if(only){const once=only==='down'||only==='go';run(n_[only],0,once?99:2.2,.6,once);return[ev,once?Math.max(.3,...ev.map(e=>e.t+e.d)):2.2]}
+  if(n_.held)run(n_.rest,0,T0);else run(n_.rest,0,END);run(n_.down,T0,END,0,1);run(n_.held,T0+(n_.down?.2:0),T1);run(n_.go,T1,END,.64,1);return[ev,END]}
+function bars(g,w,h,ev,X,scale){for(const e of ev){const x=X(e.t),x1=Math.max(x+1.5,X(e.t+Math.min(e.d,e.soft?.03:e.d))-1);g.fillStyle=COL[e.p];g.globalAlpha=e.soft?.55:.85;const H=Math.max(1.5,Math.min(1,e.g*(e.soft?2:1))*(h*.62)),y=(h-H)*(1-clamp((e.pitch+14)/42,0,1));
+    if(e.soft||x1-x<4){g.fillRect(x,y,Math.min(2.5,x1-x),H);continue}
+    g.beginPath();g.moveTo(x,y+H);g.lineTo(x,y);g.lineTo(x1,y+H-1);g.lineTo(x1,y+H);g.fill()}g.globalAlpha=1}
+const petals=Array.from({length:12},()=>({v:0,o:0,p:1})),rings=[];let core=0,tint=1,turn=0,squeeze=0;
+function frame(){const t=clock()-(ctx?.outputLatency||0),s=S();
+  const[g,w,h]=sized(C.firstElementChild),R=Math.min(w,h)*.25,k=still?.35:1;
+  for(const e of last)if(t>=e.t&&t<e.t+Math.max(.03,e.d)){const v=e.g*(e.soft?1.7:1)*(.35+.65*peak(s,e.a+(t-e.t)*e.r)),p=petals[e.soft?Math.floor(e.i/8)%12:e.i%12];if(e.d<1.2||e.t>t-.06){p.v=Math.max(p.v,v);p.o=e.pitch;p.p=e.p}core=Math.max(core,v);tint=e.p;if(!e.seen){e.seen=1;if(!e.soft&&(e.w==='go'||e.w==='down'))rings.push({t,v:e.g,p:e.p})}}
+  squeeze+=((touch&&now_.held?src.held:0)-squeeze)*(touch?.2:.35);turn+=src.speed*.09*k;
+  const cx=w/2+src.across*R*.25*k,cy=h/2-src.up*R*.2*k;
+  for(let i=rings.length;i--;){const r=rings[i],u=(t-r.t)/.7;if(u>=1){rings.splice(i,1);continue}g.strokeStyle=COL[r.p];g.globalAlpha=(1-u)*r.v;g.lineWidth=2;g.beginPath();g.arc(cx,cy,R*(1+u*.9*k),0,7);g.stroke()}
+  g.globalAlpha=1;g.fillStyle=COL[tint];g.beginPath();const base=R*(1-.28*squeeze*k+.22*core*k);
+  for(let i=0;i<=120;i++){const th=i/120*2*Math.PI;let r=base;petals.forEach((p,j)=>{const d=Math.atan2(Math.sin(th-j/12*2*Math.PI),Math.cos(th-j/12*2*Math.PI));r+=R*p.v*(.22+clamp(p.o,-12,24)*.009)*Math.exp(-d*d*22)*k});g.lineTo(cx+Math.cos(th+turn-Math.PI/2)*r,cy+Math.sin(th+turn-Math.PI/2)*r)}
+  g.globalAlpha=.5+.5*Math.min(1,core);g.fill();g.globalAlpha=1;petals.forEach(p=>p.v*=.85);core*=.9;
+  {const[g,w,h]=sized($('trace').firstElementChild),SPAN=5,X=x=>w-(t-x)/SPAN*w;let from=null;g.fillStyle='#ffffff12';for(const[k_,x]of marks){if(k_==='down')from=x;else if(from!==null){g.fillRect(X(from),0,X(x)-X(from),h);from=null}}if(from!==null)g.fillRect(X(from),0,w,h);bars(g,w,h,last.filter(e=>e.t<=t&&e.t>t-SPAN-1),X)}
+  document.querySelectorAll('.bend[data-k]').forEach(e=>{const x=src[e.dataset.k];e.style.setProperty('--v',Math.abs(e.dataset.k==='across'||e.dataset.k==='up'?x/2:x));e.style.setProperty('--o',e.dataset.k==='across'||e.dataset.k==='up'?(x<0?'100%':'0'):'0')});
+  requestAnimationFrame(frame)}
+
+/* ---- the panel ---- */
+const radios=(id,items,on,pick)=>{const el=$(id),x=el.scrollLeft;el.replaceChildren(...items.map(([v,text,k,draw])=>{const b=document.createElement('button');b.textContent=text;b.setAttribute('role','radio');b.setAttribute('aria-checked',v===on);if(k)b.style.setProperty('--k',k);if(draw){const c=document.createElement('canvas');c.setAttribute('aria-hidden','true');b.append(c);b.paint=()=>draw(c)}b.onclick=()=>pick(v);return b}));el.scrollLeft=x;el.querySelectorAll('button').forEach(b=>b.paint?.())};
+const thumb=(n_,only)=>c=>{const[g,w,h]=sized(c),[ev,end]=sketch(n_,only);bars(g,w,h,ev,t=>t/end*w)};
+const edited=f=>{f();if(name)name='';draw();settle()};
+function draw(){
+  radios('cards',Object.entries(PRESETS).map(([k,v])=>[k,k,'',thumb(v)]),name,k=>{name=k;now_=copy(PRESETS[k]);if(!now_[slot])slot=['held','down','rest','go'].find(w=>now_[w]);draw();settle()});
+  radios('voices',sounds.map((s,i)=>[i,s.name]),cur,i=>{cur=i;audio();draw();settle()});
+  radios('when',WHEN.map(([k,n])=>[k,n,'',thumb(now_,k)]),slot,k=>{slot=k;draw()});
+  const u=now_[slot];
+  radios('hows',[['','None'],...Object.keys(HOWS).map(k=>[k,k])],u?.how??'',k=>edited(()=>{if(k)now_[slot]={how:k,part:u?.part??(slot==='held'?2:4)};else delete now_[slot]}));
+  radios('parts',[['0','Wind-up',COL[0]],['1','Attack',COL[1]],['2','Release',COL[2]],['4','Hit','#c3a6e8'],['3','All','#9ba4dc']],String(u?.part),v=>edited(()=>{now_[slot].part=+v}));
+  $('parts').querySelectorAll('button').forEach(b=>b.disabled=!u);
+}
+function bends(){$('bends').replaceChildren(...FROM.flatMap(([k,n])=>{const links=now_.bends[k]??[['',0]];return links.map((link,j)=>{const[to_,amt]=link,e=document.createElement('div');e.className='bend'+(to_?'':' off');if(!j)e.dataset.k=k;
+  e.innerHTML=`<span>${j?'':n+'<i></i>'}</span><select aria-label="${n} changes">${TO.map(([v,l])=>`<option value="${v}"${v===to_?' selected':''}>${l}</option>`).join('')}</select><input type="range" min="-1" max="1" step=".05" value="${amt}" aria-label="${n}, how much"${to_?'':' disabled'}><button aria-label="${n} changes one more thing"${to_&&j===links.length-1&&links.length<3?'':' disabled'}>+</button>`;
+  const[,sel,r,more]=e.children;sel.onchange=()=>{const all=[...links];if(sel.value)all[j]=[sel.value,amt||.5];else all.splice(j,1);if(all.length)now_.bends[k]=all;else delete now_.bends[k];name='';draw()};
+  r.oninput=()=>{if(Math.abs(+r.value)<.04)r.value=0;link[1]=+r.value};r.onchange=()=>{name='';draw()};
+  more.onclick=()=>{const free=TO.find(([v])=>v&&!links.some(l=>l[0]===v));now_.bends[k]=[...links,[free[0],.5]];name='';draw()};return e})}))}
+const drawAll=draw;draw=()=>{drawAll();bends()};
+addEventListener('resize',()=>draw());
+draw();settle();requestAnimationFrame(frame);
+if(location.hash==='#test')window.__t={get out(){return out},sounds,PRESETS,HOWS,stepOf,sketch,runs,src,get last(){return last},get ctx(){return ctx},pick:(p,c)=>{cur=c;name=p;now_=copy(PRESETS[p]);draw();settle()}};
+}
+</script>
+</body>
+</html>

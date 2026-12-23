@@ -1,0 +1,52 @@
+# A shape's voice, played by touch
+
+The owner's question: how expressions apply to sounds interactively, and if a voice is attached to a shape, what range of behaviours can shape it with the sequences (`docs/generators-research.md`, §5). Proposed, not built. Heard in `docs/mockups/voices.html`.
+
+## The idea
+
+A touch has the same parts as a sound: it lands, it is held, it lets go. So a behaviour gives each part of the touch a block of the sequence system, and lets the rest of the touch bend the steps as they are made.
+
+1. **When**: four slots, each empty or holding one block: **Rest** (nobody touches), **Touch**, **Hold** and **Let go**. A block is the same as in a sequence: a part of the voice, in steps, with its lanes. Held, a block goes on past its last step: its slopes stay where they ended (a wind-up stays wound) or start again, and its patterns and waves carry on.
+2. **What bends it**: time held, across, up, speed and strength, each linked by an amount to loudness, pitch, tempo, place, brightness, length or reverse. One may be linked to several. Speed keeps going after a flick and dies away, so a wheel spins on.
+3. **The shape and the voice share the steps.** A step is made once. The voice plays it and the shape moves by it, so neither follows the other.
+
+Every behaviour is these two tables filled in, as data. None has code of its own.
+
+| Behaviour | Rest | Touch | Hold | Let go | Bent by |
+|---|---|---|---|---|---|
+| Wind up | | | rise, wind-up | hit | time held: louder; up: brighter |
+| Pluck | | hit | | | strength: louder; across: pitch |
+| Arp | | attack | arp, release | release | across: pitch; up: tempo |
+| Roll | | | roll, attack | hit | up: tempo; across: pitch |
+| Bounce | | attack | | fall, attack | time held: pitch; strength: louder |
+| Echo | | hit | | echo, hit | across: pitch; time held: longer |
+| Freeze | | attack | freeze, release | release | across: place; up: pitch |
+| Scrub | | | freeze, all | | across: place; speed: louder; up: pitch |
+| Bow | | | freeze, release | | speed: louder; across: pitch; up: brighter |
+| Wheel | roll, attack | | roll, attack | | speed: louder and faster; up: pitch |
+| Rewind | | | rewind, all | hit | up: tempo; time held: louder |
+| Tremble | | attack | pulse, release | release | across: pitch; up: brighter |
+| Skip | | | skip, hit | hit | across: pitch; up: tempo; time held: shorter |
+| Sparkle | | attack | sparkle, release | release | up: tempo; across: pitch |
+| Heartbeat | beat, attack | | beat, attack | | time held: tempo; up: pitch |
+| Hum | breathe, release | | freeze, release | hit | time held: pitch; up: brighter |
+
+The five things a touch bends are close to those of [expressive keyboards](https://midi.org/roli-keyboards-feature-five-dimensions-of-touch), with time held and speed in place of what a phone's screen cannot feel, pressure and the speed of letting go.
+
+## Where it fits in the app
+
+- **A slot is played by an event** the shape already hears (`hit`, `note`), so a sound's marks or a loop can play a voice as a finger does.
+- **A sequence is an expression.** Its outputs are its steps' values (struck, strength, pitch, brightness, place), linked to the voice's properties and the shape's like any other. Its lanes' controls are inputs, so the links in step 2 are those a motion's controls have now (step 201), and breathing or momentum can bend a voice too.
+- **`voice` today** has loudness, pitch, brightness, wobble and a pluck, one tone. It needs a sound of the person's as its source, and **place** and **length** as properties.
+- **Timing.** The voice is brought up to date once a frame, too coarse for a roll. Steps have to be made a little ahead with their own times and started on [the audio clock](https://web.dev/articles/audio-scheduling); the mockup makes them 50 ms ahead, so a bend is heard up to 50 ms late, and the touch itself at once.
+- **Voices at once.** Freeze keeps about four grains sounding. The player keeps 6 a sound and 24 in all, so grains need a pool of their own.
+
+## Order
+
+1. Phases on a sound, and the sequence function (`docs/generators-research.md`, recommended 1 and 2): both this and making new sounds read them.
+2. A `voice` that plays one of the person's sounds, by its parts.
+3. The four slots and the behaviours above, played by touch.
+4. The bends as links in the Motions view.
+5. The same on the pad.
+
+Not decided: whether a shape's own steps can be turned off per property; whether a group's copies take a step each.
