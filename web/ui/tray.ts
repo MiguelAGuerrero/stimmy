@@ -1,7 +1,8 @@
-// The tray (docs/mockups/links.html): every driver one tap away in Edit, in a
-// strip under the scene, where Play puts its pad. A chip is a driver: the
-// motions already on the selected entity (to share one), the library's
-// motions, the scene's inputs and the sounds. A tap arms it, and the page
+// The tray (docs/mockups/links.html): what could move a value, in a strip right
+// under the row whose link was pressed (step 300), never over the scene. A chip
+// is a driver: the motions already on the selected entity (to share one), the
+// library's motions, the scene's inputs and the sounds. A tap links the row
+// waiting (web/main.ts). With none waiting a tap arms it, and the page
 // outlines what it can move; touching a shape or a property links it
 // (web/ui/links.ts). An input then a motion arms the motion played by that
 // input (hold, then trembles: a tremble while held). A tap on the armed chip,
@@ -40,6 +41,8 @@ export interface TrayHooks {
 
 export interface Tray {
   readonly element: HTMLElement;
+  /** The strip, drawn for what `row` names, to put under it: another row's starts afresh, the same row's stays as it was left. */
+  under(row: string): HTMLElement;
   /** Draw the chips again (the selection or the sounds changed). */
   render(): void;
   /** Pick up the chip `key`, or put it down if it is in hand. */
@@ -49,7 +52,7 @@ export interface Tray {
   readonly current: Armed | undefined;
 }
 
-export function attachTray(host: HTMLElement, hooks: TrayHooks): Tray {
+export function createTray(hooks: TrayHooks): Tray {
   const element = el("section", "tray");
   element.setAttribute("aria-label", "Drivers: tap one, then touch a shape or a property");
   const find = el("button", "tray-find", icon("find"));
@@ -60,9 +63,15 @@ export function attachTray(host: HTMLElement, hooks: TrayHooks): Tray {
   Object.assign(field, { type: "search", placeholder: "Find", autocomplete: "off", spellcheck: false });
   field.setAttribute("aria-label", "Find a driver");
   field.hidden = true;
-  const strip = el("div", "tray-chips");
+  const strip = el("div", "tray-chips scroll-x");
   element.append(find, field, strip);
-  host.append(element);
+  /** Whose row it is under, and how far along it was swiped: put in the page again, it would start over. */
+  let at: string | undefined;
+  let along = 0;
+  let restoring = false;
+  strip.addEventListener("scroll", () => {
+    if (element.isConnected && !restoring) along = strip.scrollLeft;
+  }, { passive: true });
 
   let armed: Armed | undefined;
   /** An input armed just before a motion is tapped plays it. */
@@ -128,6 +137,21 @@ export function attachTray(host: HTMLElement, hooks: TrayHooks): Tray {
   return {
     element,
     render,
+    under: (row) => {
+      if (row !== at) {
+        at = row;
+        along = 0;
+        field.value = "";
+        field.hidden = true;
+      }
+      render();
+      restoring = true;
+      requestAnimationFrame(() => {
+        strip.scrollLeft = along;
+        restoring = false;
+      });
+      return element;
+    },
     arm: (key) => {
       const chip = hooks.chips().find((c) => c.key === key);
       if (chip !== undefined) tap(chip);

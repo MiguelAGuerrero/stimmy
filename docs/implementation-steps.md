@@ -3812,6 +3812,15 @@ Step 297 left three gaps. Looked at, only what a composition draws by itself (a 
 
 Checked at phone size in a headless browser: in a new scene, a square in cells 2×2 dragged by ✛ and turned by ↻, its tiles following; on Garden, the star, the spoke and the petal moved, turned and faded, kept over a reload; the crawl on five scenes. Not tried on a phone. Not built: what a template draws has no blend and no handles on the scene until one of its values is changed (it then is the person's, with both); a line and a ring have no box to drag by (`box` in their kinds).
 
+### Step 300: what could move a value, under its row (the owner: "it makes more sense to have the expressions be co-located next to the link itself. It being in the canvas is a bit jarring")
+
+- **The tray is under the row whose link is pressed**, one line that swipes, no longer over the scene (step 247 had put it there). The same strip goes under a link's amount, and in the Inspector under the lane armed last (`under` in `web/ui/tray.ts`, `strip` in `web/ui/link-rows.ts` and `web/ui/inspector.ts`). It keeps its place when the row is edited, and offers only what does something to that value.
+- With the drawer at its highest, a list of values, a link opens in the list; it no longer goes to the value by itself. With the drawer at its lowest, asking for a link (a handle on the scene too) raises it to the middle.
+- A driver picked up from History or States is named in the banner over the scene, with no strip.
+- **A bug found on the way**: with the drawer left at its highest, the page did not start again ("Cannot access 'rowLinks' before initialization"): the drawer drew its list before the page had made what it reads. The list is now drawn once the page runs (`begun` in `web/ui/focus.ts`).
+
+Checked: type check, 874 tests, build. On an emulated iPhone 13 at the three heights of the drawer, and at 1400 px: a value linked, searched for, edited with the strip open, its amount linked; a handle on the scene; the Inspector's folders and lanes; a state in hand; the page started with the drawer at each height. Not tried on a phone.
+
 ## Not built yet, or open
 
 | Item | Status |
