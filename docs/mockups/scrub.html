@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Scrub through the hierarchy</title>
+<style>
+  :root { --bg: #0d0d15; --panel: #14161f; --raised: #1c1f30; --line: #2a2d3e; --line2: #3a3e58; --text: #e8eaf6; --dim: #9aa0bd; --accent: #8794ff; --drawer: 224px; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; background: #05050a; color: var(--text); font: 14px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; overscroll-behavior: none; }
+  body { display: flex; justify-content: center; }
+  #phone { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 430px; height: 100%; max-height: 900px; background: var(--bg); overflow: hidden; user-select: none; -webkit-user-select: none; }
+  #top { flex: none; display: flex; align-items: center; justify-content: center; gap: 4px; height: 48px; border-bottom: 1px solid var(--line); }
+  #top button { height: 32px; padding: 0 14px; color: var(--dim); background: none; border: 1px solid transparent; border-radius: 16px; font: inherit; }
+  #top button[aria-pressed="true"] { color: var(--text); background: #2a3170; border-color: var(--accent); }
+  #scene { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+  #scene svg { width: min(100%, 100vh - 300px); max-height: 100%; aspect-ratio: 1; background: #000; outline: 1px solid #ffffff33; }
+  /* What is under the finger stands out; the rest steps back. */
+  svg.pre [data-leaf] { opacity: .22; transition: opacity .08s; }
+  svg.pre .on[data-leaf], svg.pre .on [data-leaf] { opacity: 1; }
+  .mark { position: absolute; border: 1.5px solid var(--accent); border-radius: 3px; pointer-events: none; }
+  .mark.pending { border-style: dashed; border-color: #fff; }
+  #drawer { flex: none; display: flex; flex-direction: column; height: var(--drawer); padding: 8px 12px 10px; background: var(--panel); border-top: 1px solid var(--line); }
+  #crumbs { flex: none; display: flex; align-items: center; gap: 6px; height: 36px; overflow: hidden; white-space: nowrap; }
+  #crumbs button { padding: 4px 2px; color: var(--accent); background: none; border: 0; font: inherit; }
+  #crumbs button:last-of-type { color: var(--text); font-weight: 600; }
+  #crumbs .pending { color: #fff; opacity: .6; font-weight: 400; }
+  #crumbs i { color: var(--dim); font-style: normal; }
+  #body { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
+  .dot { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--dim); }
+  .dot.group { border-radius: 4px; }
+  .dot.path { border-style: dashed; }
+  .chev { flex: none; width: 7px; height: 7px; margin-right: 4px; border: solid var(--dim); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); }
+
+  /* A: the level's list. Along it, the part; across it, in and out. */
+  #rows { position: absolute; left: 0; right: 0; top: 0; }
+  #rows.settle { transition: transform .16s; }
+  .row { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 8px; color: var(--dim); }
+  .row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row.sel { color: var(--text); background: var(--raised); }
+  .row.hover { color: #fff; background: #2a3170; outline: 1px solid var(--accent); }
+  .row.hover .dot, .row.sel .dot { border-color: currentColor; }
+
+  /* B: the level's cards on a wheel. Along it, the part; down into it, up out of it. */
+  #wheel { position: absolute; inset: 0; }
+  #pointer { position: absolute; left: 50%; top: 34px; width: 104px; height: 68px; margin-left: -52px; border: 1.5px solid var(--accent); border-radius: 12px; pointer-events: none; }
+  #cards { position: absolute; left: 0; top: 38px; display: flex; gap: 8px; }
+  #cards.settle { transition: transform .16s; }
+  .card { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 96px; height: 60px; color: var(--dim); background: var(--raised); border: 1px solid var(--line); border-radius: 10px; }
+  .card span { max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .card.hover { color: #fff; border-color: var(--line2); }
+  .card.sel { color: var(--text); }
+  .peek { position: absolute; left: 0; right: 0; display: flex; justify-content: center; gap: 6px; height: 24px; color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; pointer-events: none; }
+  .peek b { padding: 3px 8px; font-weight: 400; border: 1px solid var(--line); border-radius: 10px; }
+  #up { top: 4px; }
+  #down { top: 110px; }
+  .peek.near b { color: #fff; border-color: var(--accent); }
+</style>
+</head>
+<body>
+<div id="phone">
+  <div id="top">
+    <button type="button" data-way="list" aria-pressed="true">List</button>
+    <button type="button" data-way="wheel" aria-pressed="false">Wheel</button>
+  </div>
+  <div id="scene"></div>
+  <div id="drawer">
+    <div id="crumbs"></div>
+    <div id="body"></div>
+  </div>
+</div>
+<script>
+// A nested scene, as data: groups, paths that repeat what they hold, and shapes.
+const leaf = (id, name, svg) => ({ id, name, kind: "shape", svg, kids: [] });
+const group = (id, name, kids, at = "") => ({ id, name, kind: "group", kids, at });
+const path = (id, name, count, radius, kid, at = "") => ({ id, name: `${name} ×${count}`, kind: "path", count, radius, kids: [kid], at });
+const SCENE = group("scene", "Scene", [
+  leaf("glow", "glow", '<circle r="170" fill="url(#gl)"/>'),
+  path("flower", "flower", 8, 92, group("petal", "petal", [
+    leaf("petal-leaf", "leaf", '<ellipse rx="15" ry="26" fill="#f48fb1"/>'),
+    leaf("petal-vein", "vein", '<path d="M0 22V-18" stroke="#ad3d68" stroke-width="2.5" stroke-linecap="round"/>'),
+    group("dew", "dew", [
+      leaf("dew-drop", "drop", '<circle cy="-36" r="6" fill="#b5ecff"/>'),
+      leaf("dew-ring", "ring", '<circle cy="-36" r="10" fill="none" stroke="#b5ecff" stroke-opacity=".7" stroke-width="1.5"/>'),
+    ]),
+  ])),
+  group("sun", "sun", [
+    leaf("sun-disc", "disc", '<circle r="34" fill="#ffd36e"/>'),
+    leaf("sun-ring", "ring", '<circle r="46" fill="none" stroke="#ffb14a" stroke-width="4"/>'),
+    path("rays", "rays", 12, 58, leaf("ray", "ray", '<path d="M0 5V-5" stroke="#ffe7a8" stroke-width="3" stroke-linecap="round"/>')),
+  ]),
+  group("planet", "planet", [
+    leaf("planet-disc", "disc", '<circle r="20" fill="#7fd1ae"/>'),
+    group("moon", "moon", [
+      leaf("moon-disc", "disc", '<circle r="7" fill="#e8eaf6"/>'),
+      leaf("moon-ring", "orbit", '<circle r="12" fill="none" stroke="#e8eaf6" stroke-opacity=".5" stroke-width="1.2"/>'),
+    ], "translate(30,-22)"),
+  ], "translate(128,-128)"),
+  path("stars", "stars", 5, 160, leaf("star", "star", '<circle r="3.5" fill="#fff"/>'), "rotate(20)"),
+]);
+const parentOf = new Map();
+(function walk(node) { for (const kid of node.kids) { parentOf.set(kid, node); walk(kid); } })(SCENE);
+const trailTo = (node) => { const trail = []; for (let at = node; at; at = parentOf.get(at)) trail.unshift(at); return trail; };
+
+function draw(node) {
+  if (node.kind === "shape") return `<g data-n="${node.id}" data-leaf>${node.svg}</g>`;
+  if (node.kind === "path") {
+    let copies = "";
+    for (let i = 0; i < node.count; i++) copies += `<g transform="rotate(${(360 / node.count) * i}) translate(0,${-node.radius})">${draw(node.kids[0])}</g>`;
+    return `<g data-n="${node.id}" transform="${node.at}">${copies}</g>`;
+  }
+  return `<g data-n="${node.id}" transform="${node.at}">${node.kids.map(draw).join("")}</g>`;
+}
+const scene = document.querySelector("#scene");
+scene.innerHTML = `<svg viewBox="-180 -180 360 360"><defs><radialGradient id="gl"><stop offset="0" stop-color="#3b2a66"/><stop offset="1" stop-color="#3b2a66" stop-opacity="0"/></radialGradient></defs>${draw(SCENE)}</svg>`;
+const svg = scene.querySelector("svg");
+
+// What is chosen, the level whose parts are listed, and, during a drag, the part under the finger.
+let chosen = SCENE, level = SCENE, hover, way = "list";
+const crumbs = document.querySelector("#crumbs"), body = document.querySelector("#body");
+
+/** The scene shows what the finger is on (or what is chosen): it alone at full strength, an outline round each copy of it. */
+function show() {
+  const node = hover ?? chosen;
+  for (const mark of scene.querySelectorAll(".mark")) mark.remove();
+  for (const on of svg.querySelectorAll(".on")) on.classList.remove("on");
+  svg.classList.toggle("pre", node !== SCENE);
+  const frame = scene.getBoundingClientRect();
+  for (const element of svg.querySelectorAll(`[data-n="${node.id}"]`)) {
+    element.classList.add("on");
+    if (node === SCENE) continue;
+    const box = element.getBoundingClientRect();
+    const mark = document.createElement("div");
+    mark.className = hover ? "mark pending" : "mark";
+    Object.assign(mark.style, { left: `${box.left - frame.left - 3}px`, top: `${box.top - frame.top - 3}px`, width: `${box.width + 6}px`, height: `${box.height + 6}px` });
+    scene.append(mark);
+  }
+  crumbs.replaceChildren();
+  const trail = trailTo(level);
+  trail.forEach((node, i) => {
+    if (i > 0) crumbs.append(Object.assign(document.createElement("i"), { textContent: "›" }));
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: node.name });
+    button.addEventListener("click", () => { level = node; chosen = node; render(); });
+    crumbs.append(button);
+  });
+  const leafward = hover ?? (chosen !== level && parentOf.get(chosen) === level ? chosen : undefined);
+  if (leafward) {
+    crumbs.append(Object.assign(document.createElement("i"), { textContent: "›" }));
+    crumbs.append(Object.assign(document.createElement("span"), { textContent: leafward.name, className: hover ? "pending" : "" }));
+  }
+}
+const dot = (node) => Object.assign(document.createElement("i"), { className: `dot ${node.kind}` });
+const tick = () => navigator.vibrate?.(4);
+
+// A: the list. A finger down and moved along it is on a part; moved right, into it; moved left, back out.
+const ROW = 34, ACROSS = 52;
+function renderList(shift = 0) {
+  const rows = Object.assign(document.createElement("div"), { id: "rows" });
+  for (const node of level.kids) {
+    const row = Object.assign(document.createElement("div"), { className: "row" });
+    row.classList.toggle("hover", node === hover);
+    row.classList.toggle("sel", hover === undefined && node === chosen);
+    row.append(dot(node), Object.assign(document.createElement("span"), { textContent: node.name }));
+    if (node.kids.length > 0) row.append(Object.assign(document.createElement("i"), { className: "chev" }));
+    rows.append(row);
+  }
+  rows.style.transform = `translateY(${shift}px)`;
+  body.replaceChildren(rows);
+}
+function listDrag(event) {
+  const top = body.getBoundingClientRect().top;
+  // The list rides under the finger, so the part entered or left is the one under it.
+  let shift = 0, anchor = event.clientX, moved = false;
+  const under = (y) => level.kids[Math.max(0, Math.min(level.kids.length - 1, Math.floor((y - top - shift) / ROW)))];
+  const put = (node, y) => { shift = y - top - (level.kids.indexOf(node) + 0.5) * ROW; };
+  hover = under(event.clientY);
+  const start = { x: event.clientX, y: event.clientY, node: hover };
+  renderList(); show();
+  const move = (e) => {
+    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) moved = true;
+    const before = hover, across = e.clientX - anchor;
+    if (across > ACROSS && hover.kids.length > 0) { level = hover; hover = level.kids[0]; put(hover, e.clientY); anchor = e.clientX; }
+    else if (across < -ACROSS && parentOf.get(level)) { hover = level; level = parentOf.get(level); put(hover, e.clientY); anchor = e.clientX; }
+    else { hover = under(e.clientY); if (across > ACROSS || across < -ACROSS) anchor = e.clientX - Math.sign(across) * ACROSS; }
+    if (hover !== before) tick();
+    renderList(shift); show();
+  };
+  const up = () => {
+    window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+    // A tap on what is already chosen goes into it.
+    if (!moved && start.node === chosen && chosen.kids.length > 0) level = chosen;
+    chosen = hover; hover = undefined;
+    renderList(shift); show();
+    requestAnimationFrame(() => { const rows = body.querySelector("#rows"); rows.classList.add("settle"); rows.style.transform = "translateY(0)"; });
+  };
+  window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+}
+
+// B: the wheel. The level's cards turn under a fixed frame; down goes into the one in it, up back out.
+const STEP = 104, DOWN = 44;
+function renderWheel(offset, lean = 0, settle = false) {
+  const at = hover ?? (parentOf.get(chosen) === level ? chosen : level.kids[0]);
+  const wheel = Object.assign(document.createElement("div"), { id: "wheel" });
+  const up = Object.assign(document.createElement("div"), { id: "up", className: "peek" });
+  if (parentOf.get(level)) up.append(Object.assign(document.createElement("b"), { textContent: `‹ ${parentOf.get(level).name}` }));
+  const down = Object.assign(document.createElement("div"), { id: "down", className: "peek" });
+  for (const kid of at.kids.slice(0, 4)) down.append(Object.assign(document.createElement("b"), { textContent: kid.name }));
+  up.classList.toggle("near", lean < -DOWN / 2);
+  down.classList.toggle("near", lean > DOWN / 2);
+  const cards = Object.assign(document.createElement("div"), { id: "cards", className: settle ? "settle" : "" });
+  for (const node of level.kids) {
+    const card = Object.assign(document.createElement("div"), { className: "card" });
+    card.classList.toggle("hover", node === hover);
+    card.classList.toggle("sel", node === at);
+    card.append(dot(node), Object.assign(document.createElement("span"), { textContent: node.name }));
+    cards.append(card);
+  }
+  const middle = body.clientWidth / 2;
+  const rest = middle - level.kids.indexOf(at) * STEP - 48;
+  cards.style.transform = `translate(${offset ?? rest}px, ${lean * 0.35}px)`;
+  wheel.append(up, cards, down, Object.assign(document.createElement("div"), { id: "pointer" }));
+  body.replaceChildren(wheel);
+  return rest;
+}
+function wheelDrag(event) {
+  hover = parentOf.get(chosen) === level ? chosen : level.kids[0];
+  let from = renderWheel(), x0 = event.clientX, y0 = event.clientY;
+  show();
+  const middle = body.clientWidth / 2;
+  const move = (e) => {
+    const before = hover, lean = e.clientY - y0;
+    let offset = from + (e.clientX - x0);
+    if (lean > DOWN && hover.kids.length > 0) { level = hover; hover = level.kids[0]; }
+    else if (lean < -DOWN && parentOf.get(level)) { hover = level; level = parentOf.get(level); }
+    if (hover !== before) {
+      // Another level: its cards start with the one in the frame, wherever the finger is.
+      from = renderWheel(); x0 = e.clientX; y0 = e.clientY; tick(); show();
+      return;
+    }
+    hover = level.kids[Math.max(0, Math.min(level.kids.length - 1, Math.round((middle - 48 - offset) / STEP)))];
+    if (hover !== before) tick();
+    renderWheel(offset, lean); show();
+  };
+  const up = () => {
+    window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+    chosen = hover; hover = undefined;
+    renderWheel(undefined, 0, true); show();
+  };
+  window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+}
+
+function render() { if (way === "list") renderList(); else renderWheel(); show(); }
+body.addEventListener("pointerdown", (event) => { event.preventDefault(); if (level.kids.length === 0) return; (way === "list" ? listDrag : wheelDrag)(event); });
+for (const button of document.querySelectorAll("#top button")) button.addEventListener("click", () => {
+  way = button.dataset.way;
+  for (const other of document.querySelectorAll("#top button")) other.setAttribute("aria-pressed", String(other === button));
+  render();
+});
+window.addEventListener("resize", render);
+render();
+</script>
+</body>
+</html>
