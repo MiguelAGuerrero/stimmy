@@ -3883,6 +3883,10 @@ Not yet: a state inside another expression is set in its motion, not on its arro
 
 Checked: type check, tests, build. On an emulated iPhone 13 and at 320 px: the circle's excited opened, turned on by steady taps and off by itself, its motion opened and back; a state added, renamed, linked to a scale, opened while on, removed. A state changing another motion is held by a test only. Not tried on a real phone.
 
+### Step 309: the tabs scroll sideways where they do not fit (the owner: "We should start allowing scrolling"; "Notice the chips")
+
+With seven tabs (a layout's: Transform, Layout, Played, Appearance, Motions, States, All) each was squeezed narrower than its name, and Appearance ran into Motions. A tab is now as wide as its name and the row scrolls (`.canvas-views > .level-action` in `web/index.html`); the view open is brought into the row (`inView` in `web/ui/focus.ts`). Fewer tabs still share the width. Checked at phone size in a headless browser: seven tabs 437 px in a 366 px row, none cut; five fill the row as before.
+
 ## Not built yet, or open
 
 | Item | Status |

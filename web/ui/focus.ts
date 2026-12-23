@@ -418,6 +418,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   let choice: Choice | undefined;
   const canvas = canvasActions();
   const views = el("div", "canvas-views scroll-x");
+  /** The view open, brought into the row where there are more than fit (the owner, step 309: "We should start allowing scrolling"). */
+  const inView = () => requestAnimationFrame(() => {
+    const on = views.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (on === null) return;
+    const [left, right] = [on.offsetLeft - views.offsetLeft, on.offsetLeft - views.offsetLeft + on.offsetWidth];
+    if (left < views.scrollLeft) views.scrollLeft = left;
+    else if (right > views.scrollLeft + views.clientWidth) views.scrollLeft = right - views.clientWidth;
+  });
   views.setAttribute("role", "toolbar");
   views.setAttribute("aria-label", "Views");
   // Under the trail, over the values they switch (the owner, step 281: "that shows that you're modifying your place in the hierarchy").
@@ -436,6 +444,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }
     const along = views.scrollLeft;
     views.replaceChildren(...buttons);
+    inView();
     views.hidden = buttons.length === 0;
     views.scrollLeft = along;
     ownViews = buttons;
@@ -525,6 +534,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       return button;
     });
     views.replaceChildren(...buttons);
+    inView();
     views.hidden = buttons.length === 0;
   };
   let actions: CanvasAction[] = [];
