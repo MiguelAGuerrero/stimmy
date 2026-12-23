@@ -40,7 +40,7 @@
 // within its own height, the scene above it.
 
 import { addedAt, fixedSize, byItself, emptyPath, emptySlots, entriesIn, filtersIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, wrappedIn, takenOffAt, withPathAt, movedInto, movedStep, partLabel, pathSplit, repeatGroup, rootFor, withArrangement } from "./compose.ts";
-import { type Ui, addPanel, partName, applyStrip, propertyLabel, groupBody, knobRows, madeBody, pathPreview, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
+import { type Ui, addPanel, partName, applyStrip, propertyLabel, groupBody, knobRows, madeBody, pathPreview, placeRows, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
 import { switched } from "./compose.ts";
 import { dial, placePad } from "./visual-controls.ts";
 import { blendStrip, previewTile, showChosen } from "./blend-section.ts";
@@ -485,7 +485,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
    */
   const showRowViews = (card: Card | undefined) => {
     if (!onCanvas()) return;
-    const names = card === undefined ? undefined : viewsOf(card);
+    // One with none of its own (a slot nothing fills) leaves the level's: the views never go.
+    const found = card === undefined ? undefined : viewsOf(card);
+    const names = found?.length === 0 ? undefined : found;
     const buttons = names === undefined || card === undefined ? ownViews : names.map((name) => {
       const face = VIEW_ICONS[name];
       const button = el("button", "focus-chip level-action", ...(face === undefined ? [name] : [icon(face), el("small", "", name)]));
@@ -2456,11 +2458,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           const found = only === undefined || definition.components?.[only]?.made !== group ? undefined : located(root, group, only);
           if (only !== undefined && found?.key === key && found.inner.join("/") === inner.join("/")) row.append(chip(`copy ${found.chain.join(".")}`, "This copy alone", () => go({ at: "part", component: only }), "ghost"));
           const shape = shapeBody(held, ui_, (next) => setHeld(next), `held:${group}/${inner.join("/")}/${key}`);
-          // A shape held has what every level has: its place in each copy, its form, how it looks.
-          const parts = its === undefined && shape !== undefined ? shapeSections(held, ui_, (next) => setHeld(next), `held:${group}/${inner.join("/")}/${key}`) : undefined;
+          // What a template draws there, not yet the person's (no control to link or drag by): still what every level has, its place in each copy, its form, how it looks.
+          const path_ = `held:${group}/${inner.join("/")}/${key}`;
+          const bare = its === undefined && definition.components?.[component] === undefined;
+          const parts = bare && shape !== undefined ? shapeSections(held, ui_, (next) => setHeld(next), path_) : undefined;
+          const placed = bare && shape === undefined ? placeRows(held as ShapeMade | EntryUse | Arrangement, ui_, (next) => setHeld(next), path_) : undefined;
           if (parts !== undefined) body.append(...(parts.transform.length === 0 ? [] : [section("Transform", ...parts.transform)]), ...(parts.shape.length === 0 ? [] : [section("Shape", ...parts.shape)]), ...(parts.appearance.length === 0 ? [] : [section("Appearance", ...parts.appearance)]));
+          else if (placed !== undefined) body.append(section("Transform", ...placed.transform), section("Layout", madeBody(held as Made, ui_, (next) => setHeld(next), path_)), section("Appearance", ...placed.opacity));
           else if (its !== undefined) body.append(...transform(component, ui(group), opacity));
-          else body.append(...transform(component, ui(group), shape === undefined ? opacity : []), ...(shape === undefined ? [section("Layout", madeBody(held as Made, ui_, (next) => setHeld(next), `held:${group}/${inner.join("/")}/${key}`))] : looked(shape, ...opacity)));
+          else body.append(...transform(component, ui(group), shape === undefined ? opacity : []), ...(shape === undefined ? [section("Layout", madeBody(held as Made, ui_, (next) => setHeld(next), path_))] : looked(shape, ...opacity)));
           body.append(el("div", "focus-tools", allLink(component)));
           break;
         }

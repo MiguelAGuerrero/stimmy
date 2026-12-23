@@ -3800,7 +3800,17 @@ Step 294 showed a shape with others nested in it as a group, but in the data the
 
 A shape held by a layout's copies (a flower's spoke, the sky's star) showed Shape and All only. It now has Transform (turn, scale, across, down: its place in each copy, over where the layout puts it), Shape, Appearance (its colours and its opacity), States and All (`shapeSections` in `web/ui/components.ts`, the `held` level in `web/ui/focus.ts`). The engine already read a held shape's place and opacity (`shape` in `src/scene/arrange.ts`); only the drawer did not offer them. As with any of its values, changing one of a library shape's writes it out as a shape of its own.
 
-Checked at phone size in a headless browser on Garden: the star of sky ×113 and the spoke of flower ×53 moved, turned and faded, kept over a reload; the crawl of step 295 on five scenes. Not tried on a phone. Not built: a blend on a held shape; handles on the scene for a held shape's place; a nested layout held by another (petal, a Layout) has Layout and All as before.
+Checked at phone size in a headless browser on Garden: the star of sky ×113 and the spoke of flower ×53 moved, turned and faded, kept over a reload; the crawl of step 295 on five scenes. Not tried on a phone.
+
+### Step 298: the same for a layout held by another, and a held shape's place kept where its handles write it
+
+Step 297 left three gaps. Looked at, only what a composition draws by itself (a slot of its template, not yet the person's) lacked anything: a shape the person placed in a layout already had its blend, Clip, Mask and Group under Appearance and ✛ and ↻ on the scene, since it has a control to link and drag by (`controlsOf`).
+
+- A layout held by another that a template draws (a flower's petal) has Transform (its path's place on each copy), Layout, Appearance (its opacity), States and All (`placeRows`, `web/ui/components.ts`).
+- Step 297 wrote a library shape's place among its properties, writing the shape out; the engine keeps it in the use's `path`, where the handles write it, so the tiles did not show what a drag had done. `placeRows` writes where `controlsOf` reads, and is used only for what has no control yet; what has one is edited as before (`transform`).
+- A row with no views of its own (a slot nothing fills) leaves the level's views, so the tabs never go and nothing shifts.
+
+Checked at phone size in a headless browser: in a new scene, a square in cells 2×2 dragged by ✛ and turned by ↻, its tiles following; on Garden, the star, the spoke and the petal moved, turned and faded, kept over a reload; the crawl on five scenes. Not tried on a phone. Not built: what a template draws has no blend and no handles on the scene until one of its values is changed (it then is the person's, with both); a line and a ring have no box to drag by (`box` in their kinds).
 
 ## Not built yet, or open
 
