@@ -1,6 +1,6 @@
 # Components with slots (plan)
 
-Proposed, not built. The live mockup, with twelve example designs, is `docs/mockups/slots.html`.
+Proposed, not built. The live mockup, with twenty example designs, is `docs/mockups/slots.html`.
 
 ## The owner's words
 
@@ -20,6 +20,35 @@ One kind of thing, a **component**: properties, contents, and slots. A template 
 - **A slot is a room.** It has a width and a height, and what goes in it is fitted, again whenever the layout changes.
 - **Properties pass down.** Colour, light and what plays it go from a component to what is in its slots. A slot's content may set its own, and hand it back.
 - **Used by name.** A use keeps the component's name, what fills its slots, and the properties it changes.
+
+## Behaviour
+
+The owner: "how do we make these template systems more expressive besides just laying out shapes? What can we do about defining behaviors and expressions?" Shown in the mockup, not built:
+
+- **A component carries its motions.** An Eye is saved with its pupil's swell; strength and length pass down like colour.
+- **A motion fills a slot**, as a shape does. Set on a template it plays whatever is inside; left out, whoever uses the template chooses.
+- **A template says who answers and when**: all or the one touched; together, in turn, from the middle, from the touch, scattered; on a tap, a hold or always. This is a group's `reach` (step 208) with named slots.
+- **Slots affect each other**: a slot plays in answer to the one beside it (a late link, step 231), or takes room from its neighbours, which the layout then places again (new: it needs rooms, step 2 below, worked out as it runs).
+- **Swap**: a layout of two slots, one shown at rest and one while played, for states.
+
+A motion set on a thing with slots moves what is in each; on a thing without, the thing. A slot's own motion takes the place of the one passed down.
+
+### Touches, today and with templates
+
+Five designs built from an empty scene, each played and seen to work, on an emulated iPhone 13: in the app at step 233, by the shortest way found, and in the mockup. A tap, a drag or a number typed is one touch.
+
+| Design | Today | Templates |
+|---|---|---|
+| Pond: 49 circles and flowers, a wave from the touch | 12 | 9 |
+| Domino: five shapes jump in turn | 25 | 10 |
+| Three winks: three Eyes, the one touched answers | 31 | 6 |
+| Bloom calls, Eye answers, 0.4 s later | 61 | 9 (3 from the saved template) |
+| Give and take: a held Eye pushes two pillars apart | 69 | 7 |
+| All five | 198 | 41, and 45 once for Eye (27), Pillar (11) and Bloom (7) |
+
+- Where one group does it all (Pond) the app is already nearly as short. The saving is in what is made of parts (an Eye) and used again.
+- Not like for like: the app's versions have no colours, a swell for the wink, and pillars slid by links rather than given less room. The mockup is not the finished app.
+- Some of the saving is not templates as such: slots size what fills them, and filling one goes on to the next empty one. Both could come first.
 
 ## What exists, and what does not (`src/scene/arrange.ts`)
 
@@ -52,7 +81,8 @@ Each becomes a template whose slots are filled, by default, with what it holds t
 2. **Rooms.** `w` and `h` from the place steps, and fitting as it is expanded. Kept scenes keep the sizes they have.
 3. **Holes and fill.** An entry with holes, a use that fills them, properties through it; loops refused. Columns, Rows, Frame, Orbit, Mirror and Layers as entries.
 4. **One's own components.** Save as component, Edit (alone, then everywhere it is used), the count of uses, kept on the device; offered wherever a shape is.
-5. **Compositions as templates**, with their defaults, and the example designs as scenes to open.
+5. **Behaviour**: a component's own motions kept with it, motions as slots, who and when over named slots, then answers and room.
+6. **Compositions as templates**, with their defaults, and the example designs as scenes to open.
 
 ## Settled here unless the owner says otherwise
 

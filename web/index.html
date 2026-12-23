@@ -113,10 +113,19 @@
       #effectsShown[hidden] { display: none; }
       #effectsShown[aria-pressed="true"] { color: var(--text); border-color: var(--accent); }
       /* What is chosen, by itself or in the scene (ui/alone.ts). */
+      /* The canvas in small, while the view is fitted to a part (render/inset.ts): its frame, and the part ringed on it. */
+      #sceneInset { position: absolute; left: 12px; top: 12px; z-index: 1; overflow: hidden; box-shadow: 0 0 0 1px var(--line2); pointer-events: none; }
+      #sceneInset[hidden], #sceneInset i[hidden] { display: none; }
+      #sceneInset i { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 1px solid var(--accent); border-radius: 2px; }
+      #sceneView:has(#sceneInset:not([hidden])) .link-toast.quiet { top: calc(var(--inset, 0px) + 20px); }
       #sceneScope { position: absolute; right: var(--s3); top: var(--s3); z-index: 2; display: flex; padding: 2px; background: #1c1f30d9; border: 1px solid var(--line2); border-radius: 20px; }
       #sceneScope[hidden], .picking #sceneScope { display: none; }
       #sceneScope button { min-height: 36px; padding: 0 var(--s3); font-size: var(--t-body); color: var(--dim); background: none; border: 0; border-radius: 18px; }
       #sceneScope button[aria-pressed="true"] { color: var(--text); background: var(--line2); }
+      /* Fit the view to the part, or back to the canvas as it is. */
+      #sceneFit { position: absolute; right: var(--s3); top: calc(var(--s3) + 48px); z-index: 2; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; color: var(--dim); background: #1c1f30d9; border: 1px solid var(--line2); border-radius: 50%; }
+      #sceneFit[hidden], .picking #sceneFit { display: none; }
+      #sceneFit[aria-pressed="true"] { color: var(--text); border-color: var(--accent); background: #1d2350; }
       #sceneScope:not([hidden]) ~ #effectsShown { top: calc(var(--s3) + 48px); }
       #hearHint { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + var(--s4)); z-index: 2; transform: translateX(-50%); padding: var(--s2) var(--s3); font-size: var(--t-body); color: var(--text); background: #1c1f30d9; border: 1px solid var(--line2); border-radius: 999px; pointer-events: none; white-space: nowrap; }
       #hearHint svg.icon { display: block; width: 24px; height: 24px; }
@@ -167,6 +176,8 @@
       body[data-mode="play"] .tray { display: none; }
       /* The focus bar (ui/focus.ts, docs/mockups/focus-edit.html): under the scene in Edit, only what is on what was touched. */
       .focus-bar { flex: none; max-height: min(48vh, 440px); padding: 8px 12px 10px; background: var(--panel); border-top: 1px solid var(--line); }
+      /* On a phone the scene keeps the larger part, with room for its handles. */
+      @media (max-width: 799px) { .focus-bar { max-height: 42vh; } }
       .focus-bar[hidden] { display: none; }
       body[data-mode="play"] .focus-bar { display: none; }
       .focus-head { display: flex; align-items: center; gap: 8px; }
@@ -262,16 +273,20 @@
       .focus-holding .focus-card { min-height: 48px; background: var(--raised); color: var(--text); }
       .focus-cell-card:has(.card-eye) .focus-card { padding-right: 44px; }
       .card-eye { position: absolute; right: 0; top: 0; bottom: 0; width: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--dim); }
-      .level-section { margin: 0; border-top: 1px solid var(--line); }
-      .level-head { margin: 0; font: inherit; }
-      .level-toggle { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; }
-      .level-toggle small { flex: 1; min-width: 0; overflow: hidden; color: var(--faint); font-size: 12px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
-      .level-section:not(.folded) > .level-head small { visibility: hidden; }
-      .level-section.folded > :not(.level-head) { display: none; }
-      .level-section.folded .level-toggle .sec-chev { transform: rotate(-90deg); }
-      /* A driver in hand: a closed section with a row it can go to is lit as that row is. */
-      .level-section.folded:has(.linked-row.can) > .level-head { background: #1a1630; box-shadow: inset 2px 0 0 #b08cff; }
-      .level-section.folded:has(.linked-row.can) .level-toggle { padding: 0 8px; }
+      /* A level's sections, one row of buttons that stays in reach; the one opened is under it. */
+      .level-actions { position: sticky; top: 0; z-index: 1; display: flex; gap: 4px; padding: 4px 0; background: var(--panel); scrollbar-width: none; }
+      .level-actions::-webkit-scrollbar { display: none; }
+      .level-actions[hidden], .level-section.folded { display: none; }
+      .level-section { scroll-margin-top: 48px; }
+      .level-action { flex: none; padding: 0 8px; font-size: 12.5px; }
+      .level-action[aria-expanded="true"] { border-color: var(--accent); background: #1d2350; }
+      /* A driver in hand: the button of a closed section with a row it can go to is lit as that row is. */
+      .focus-body:has(.level-section.folded[data-section="0"] .linked-row.can) .level-action[data-section="0"],
+      .focus-body:has(.level-section.folded[data-section="1"] .linked-row.can) .level-action[data-section="1"],
+      .focus-body:has(.level-section.folded[data-section="2"] .linked-row.can) .level-action[data-section="2"],
+      .focus-body:has(.level-section.folded[data-section="3"] .linked-row.can) .level-action[data-section="3"],
+      .focus-body:has(.level-section.folded[data-section="4"] .linked-row.can) .level-action[data-section="4"],
+      .focus-body:has(.level-section.folded[data-section="5"] .linked-row.can) .level-action[data-section="5"] { background: #1a1630; border-color: #b08cff; }
       :is(.focus-bar, .controls) .num { display: grid; grid-template-columns: 78px minmax(0, 1fr) 64px 40px; align-items: center; column-gap: 8px; margin: 0; min-height: 44px; }
       :is(.focus-bar, .controls) :is(.num-head, .num-track) { display: contents; }
       :is(.focus-bar, .controls) :is(.num-end, .num-gap, .num-arrow) { display: none; }
@@ -1877,7 +1892,7 @@
         @media (max-height: 500px) { :root { --strip: 0px; } .sounds[data-open] { padding-top: env(safe-area-inset-top); border-radius: 0; border-top: 0; } }
         body[data-sound-open] #topbar { display: none; }
         /* The strip is the sound's preview, not a place to edit: no drivers, outlines or buttons over it, the whole scene fitted in it (web/main.ts, `framing`). */
-        body[data-sound-open] :is(.tray, #effectsShown, #sceneScope, .selection-mark, .guide-mark) { display: none; }
+        body[data-sound-open] :is(.tray, #effectsShown, #sceneScope, #sceneFit, .selection-mark, .guide-mark) { display: none; }
         body[data-sound-open] #centre { top: 0; }
         .sounds[data-open] { top: var(--strip); padding-top: 0; border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5); }
         .sounds[data-open] .clip-top { border-radius: 14px 14px 0 0; }
@@ -1993,10 +2008,12 @@
       <div id="sceneView">
           <div id="hearHint" role="img" aria-label="Sound is off until you tap" data-icon="muted" hidden></div>
         <span id="safeArea" aria-hidden="true"></span>
+        <div id="sceneInset" aria-hidden="true" hidden><i></i></div>
         <div id="sceneScope" role="group" aria-label="What the scene shows" hidden>
           <button type="button" data-scope="alone" aria-pressed="true">Alone</button>
           <button type="button" data-scope="scene" aria-pressed="false">In scene</button>
         </div>
+        <button type="button" id="sceneFit" aria-pressed="false" title="Fit" aria-label="Fit" data-icon="fit" hidden></button>
         <button type="button" id="effectsShown" aria-pressed="false" title="Effects" hidden></button>
         <canvas id="view" aria-label="The scene: in Edit, touch something to choose it and edit it; in Play, touch to play"></canvas>
         <section id="looper" aria-label="The pad: play, loop and bend"></section>

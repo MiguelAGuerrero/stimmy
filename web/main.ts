@@ -14,6 +14,7 @@ import * as THREE from "three/webgpu";
 import type { Patch, State } from "../src/core/index.ts";
 import { compile, resolve, createState, step } from "../src/core/index.ts";
 import { drawScene } from "./render/draw.ts";
+import { createInset, type Frame } from "./render/inset.ts";
 import { softness } from "./render/shapes.ts";
 import { createPicture, effectsNow, type EffectNow } from "./render/effects.ts";
 import { createPace } from "./render/pace.ts";
@@ -32,7 +33,7 @@ import { attachProject } from "./ui/project.ts";
 import { behavioursOn } from "./ui/behaviours.ts";
 import { focusComponent, openBehaviour, renderInspector, type ArmTarget, type Inspector } from "./ui/inspector.ts";
 import { createHistory, MEMORY_COLOURS, remembers, type History, type Remembered } from "./ui/history.ts";
-import { createStates, STATE_COLOUR, statesOf, withoutState, withState, type States } from "./ui/states.ts";
+import { createStates, STATE_COLOUR, withoutState, withState, type States } from "./ui/states.ts";
 import { attachTray, type Armed, type TrayChip } from "./ui/tray.ts";
 import { amountOf, type Picking, type RowLinks, type RowMotion } from "./ui/link-rows.ts";
 import { addsTo, changesControls, controlAmount, controlsOf, controlSpan, cutFrom, fedBy, givesOf, isState, playPort, rackOf, setAdd, tidied, wireAmount, wiresAt, withWires, type LinkAt } from "./ui/motion-links.ts";
@@ -54,7 +55,7 @@ import { BUILT_IN, chosenScene, isMine, pickScene, rooted, sceneArriving, SCENES
 import { deleteMine, mineScenes, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
 import { madeCount, unmade, nestedCount, partLabel, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
-import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
+import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -256,6 +257,8 @@ let state = world.entities[selected]!.state;
 // invisible. A route spawns one on every excited tap (scene.ts).
 // Every entity and live instance drawn as the shape it names (render/).
 const drawing = drawScene(stage);
+/** The whole scene in small, while the view is fitted to a part. */
+const inset = createInset(stage);
 
 // Events: entities announce them (their surfaces), and the scene's routes say
 // what they cause (scene.ts). They are listed in the Console and marked on the Timeline.
@@ -594,6 +597,7 @@ function frame(now: number): void {
       applyDragPreview();
       if (watchAlone()) resize();
       drawing.sync(world, shownInScene, aloneView?.members);
+      drawInset();
       voices.sync(world, heardInScene);
       hearHint.hidden = !voices.waiting;
       picture.render(stage, camera, rootEffects(), drawing.lit);
@@ -655,6 +659,7 @@ function frame(now: number): void {
   applyDragPreview();
   if (watchAlone()) resize();
   drawing.sync(world, shownInScene, aloneView?.members);
+  drawInset();
   voices.sync(world, heardInScene);
   history_?.draw();
   states?.draw();
@@ -810,6 +815,10 @@ function shownInScene(name: string): boolean {
   if (shell.mode === "play") return true;
   // A part of an entity by itself, or an entity with what belongs to it.
   if (aloneView !== undefined && name !== selected && (aloneView.members !== undefined || !under(name, selected))) return false;
+  return notHidden(name);
+}
+/** Whether an entity shows on the whole canvas in Edit: neither it nor what it is under is hidden. */
+function notHidden(name: string): boolean {
   for (let at: string | undefined = name; at !== undefined; at = world.entities[at]!.parent) {
     // A copy is hidden with its group too.
     if (hidden.has(at) || (world.copies[at] !== undefined && hidden.has(world.copies[at]!.group))) return false;
@@ -2646,7 +2655,7 @@ focusBar = attachFocus({
   },
   states: () => {
     requestAnimationFrame(() => states!.draw());
-    return { element: states!.render(), line: statesOf(world.entities[selected]!.definition).map(([name]) => name).join(" · ") };
+    return states!.render();
   },
   // Made below, with the tray.
   get links() {
@@ -3547,14 +3556,16 @@ const LARGEST = 2;
 /**
  * How large a scene pixel is drawn: 1 in Edit and on a phone; in Play on a
  * desktop, as much larger as the room is than the one scenes are made for. A
- * part shown by itself is drawn as large as it fits (`watchAlone`).
+ * part the view is fitted to is drawn as large as it fits (`watchAlone`).
  */
 function viewScale(): number {
   if (aloneView !== undefined) return aloneView.scale;
-  if (shell.mode !== "play" || phone.matches) return 1;
+  if (shell.mode !== "play") return 1;
   const { width, height } = playRoom(canvas.getBoundingClientRect());
-  return Math.min(Math.max(Math.min(width, height) / MADE_FOR, 1), LARGEST);
+  return playScale(width, height);
 }
+/** The same in Play, in this much room. */
+const playScale = (width: number, height: number): number => (phone.matches ? 1 : Math.min(Math.max(Math.min(width, height) / MADE_FOR, 1), LARGEST));
 
 /** Where the scene's origin is on the canvas, in CSS pixels, with a part by itself or the whole scene showing. */
 function origin(): { x: number; y: number } {
@@ -3567,7 +3578,10 @@ function sceneOrigin(): { x: number; y: number } {
   let height = drawer === undefined ? box.height : Math.max(Math.min(box.height, drawer.top - box.top), 0);
   let width = box.width;
   if (shell.mode === "play") ({ width, height } = playRoom(box));
-  const scale = aloneView === undefined ? viewScale() : 1;
+  return keptIn(width, height, aloneView === undefined ? viewScale() : 1);
+}
+/** The middle of this much room, moved as little as keeps the selected entity in it. */
+function keptIn(width: number, height: number, scale: number): { x: number; y: number } {
   const at = { x: world.placed[selected]!.x * scale, y: world.placed[selected]!.y * scale };
   const margin = reach(selected) * scale;
   const keep = (centre: number, offset: number, size: number) =>
@@ -3584,25 +3598,32 @@ interface Shown {
 }
 /** What the chosen part is by itself, whether or not the switch shows it so. */
 let aloneNow: Shown | undefined;
-/** The view of it, while it shows by itself: where the scene's origin is, and how large its pixel. */
+/** The view of it, while it shows by itself: where the scene's origin is, and how large its pixel (1, on the canvas as it is). */
 let aloneView: (Shown & { readonly x: number; readonly y: number; readonly scale: number }) | undefined;
 /** The switch: whether the scene shows round the part. Off again for every other part; on as the page opens, on the scene. */
 let inScene = true;
+/** Whether the view is fitted to the part, rather than the canvas as it is. Off again for every other part. */
+let fitted = false;
 /** Whether Edit has shown yet. */
 let aloneSeen = false;
 /** What `aloneNow` was worked out from. */
 let aloneFrom: { readonly definition: EntityDefinition; readonly focus: Focus; readonly touched: readonly number[]; readonly selected: string } | undefined;
-/** What the view frames: where the part was in its holder as it was chosen, and the box about there it has filled since. */
-let aloneBox: { readonly of: string; readonly at: { readonly x: number; readonly y: number }; box: Box } | undefined;
+/** What the view frames: where the part was in its holder as it was chosen, and the box about there that it filled. */
+let aloneBox: { readonly of: string; readonly at: { readonly x: number; readonly y: number }; readonly box: Box } | undefined;
 const scopeSwitch = document.querySelector<HTMLElement>("#sceneScope")!;
 for (const button of scopeSwitch.querySelectorAll("button")) {
   button.addEventListener("click", () => {
     inScene = button.dataset.scope === "scene";
-    // Framed afresh, as it is now.
-    aloneBox = undefined;
     needsDraw = true;
   });
 }
+const fitButton = document.querySelector<HTMLButtonElement>("#sceneFit")!;
+fitButton.addEventListener("click", () => {
+  fitted = !fitted;
+  // Framed as it is now.
+  aloneBox = undefined;
+  needsDraw = true;
+});
 
 function shownAlone(live: LiveEntity, places: Readonly<Record<string, ComponentPlace>>): Shown | undefined {
   const focus: Focus = focusBar?.focus ?? { at: "none" };
@@ -3617,9 +3638,9 @@ function shownAlone(live: LiveEntity, places: Readonly<Record<string, ComponentP
 
 /**
  * The part being edited, by itself (ui/alone.ts): worked out before each
- * drawing, true if the view may have changed. It is framed as it is when
- * chosen, and goes along with what holds it; what it does itself is seen, and
- * the frame only ever widens, so the picture settles instead of shaking.
+ * drawing, true if the view may have changed. It is seen on the canvas as it
+ * is in the scene; or fitted, framed as it is when asked for, going along with
+ * what holds it. What is done to it is seen either way, for the frame stays.
  */
 function watchAlone(): boolean {
   const before = aloneView;
@@ -3628,33 +3649,66 @@ function watchAlone(): boolean {
   const places = on ? layout(live.definition, exposedValues(live.entity, live.state), LIBRARY) : {};
   const now = on ? shownAlone(live, places) : aloneNow;
   // Another part: by itself again, but for what the page opens on.
-  if (now?.id !== aloneNow?.id) inScene = !aloneSeen;
+  if (now?.id !== aloneNow?.id) [inScene, fitted] = [!aloneSeen, false];
   aloneSeen ||= on;
   aloneNow = now;
   // A drag on the scene is measured in the view it began in.
   if (before !== undefined && on && guideDragging !== undefined) return false;
-  aloneView = on && now !== undefined && !inScene ? { ...now, ...aloneFrame(live, now, places) } : undefined;
+  aloneView = on && now !== undefined && !inScene ? { ...now, ...(fitted ? aloneFrame(live, now, places) : { ...sceneOrigin(), scale: 1 }) } : undefined;
   scopeSwitch.hidden = !on || now === undefined;
+  fitButton.hidden = aloneView === undefined;
+  fitButton.setAttribute("aria-pressed", String(fitted));
   for (const button of scopeSwitch.querySelectorAll("button")) button.setAttribute("aria-pressed", String((button.dataset.scope === "scene") === inScene));
   if ((before === undefined) !== (aloneView === undefined)) placeEffectsButton();
   return before !== undefined || aloneView !== undefined;
 }
 
-/** Where the scene's origin goes, and how large its pixel, for `now` to fill what shows of the view. */
-function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string, ComponentPlace>>): { x: number; y: number; scale: number } {
-  const placed = world.placed[selected]!;
-  // The room: clear of the notch and the switch, of the tray along the foot, and of any drawer; and a margin its handles fit in.
-  const view = canvas.getBoundingClientRect();
-  const safe = parseFloat(getComputedStyle(document.querySelector("#safeArea")!).paddingTop);
-  const drawer = shell.covering();
-  const bottom = (drawer === undefined ? view.height : Math.min(view.height, drawer.top - view.top)) - 60;
-  const [top, middle] = [safe + 56, view.width / 2];
-  const roomFor = (margin: number): Box => {
-    const [w, h] = [Math.max(view.width / 2 - margin, 24), Math.max((bottom - top) / 2 - margin, 24)];
-    return { left: middle - w, right: middle + w, top: (top + bottom) / 2 - h, bottom: (top + bottom) / 2 + h };
-  };
-  const round = (x: number, y: number, r: number): Box => ({ left: x - r, right: x + r, top: y - r, bottom: y + r });
-  // Everything it draws, from the entity's middle; an entity of its own, from where it is.
+/** What Play shows of the scene, in the scene's units: the canvas a part is seen on. */
+function playedFrame(): Frame {
+  // The pad's room there, as web/index.html gives it (#looper): beside the scene on a phone on its side, else under it.
+  const aside = window.innerHeight <= 500;
+  const width = aside ? window.innerWidth - Math.min(window.innerWidth * 0.46, 420) : window.innerWidth;
+  const height = aside ? window.innerHeight : window.innerHeight - (phone.matches ? Math.min(window.innerHeight * 0.46, 440) : Math.min(window.innerHeight * 0.36, 300) + 16);
+  const scale = playScale(width, height);
+  const { x, y } = keptIn(width, height, scale);
+  return { left: -x / scale, top: -y / scale, width: width / scale, height: height / scale };
+}
+const insetFrame = document.querySelector<HTMLElement>("#sceneInset")!;
+const insetPart = insetFrame.querySelector("i")!;
+/** The canvas in small, in the scene's corner while the view is fitted to a part, the part ringed on it. */
+function drawInset(): void {
+  insetFrame.hidden = aloneView === undefined || !fitted;
+  if (aloneView === undefined || !fitted) return inset.hide();
+  const canvasNow = playedFrame();
+  const small = INSET / Math.min(canvasNow.width, canvasNow.height);
+  const [width, height] = [Math.round(canvasNow.width * small), Math.round(canvasNow.height * small)];
+  insetFrame.style.width = `${width}px`;
+  insetFrame.style.height = `${height}px`;
+  sceneView.style.setProperty("--inset", `${height}px`);
+  const { x, y, scale } = aloneView;
+  inset.show(renderer, world, notHidden, canvasNow, { left: (INSET_AT - x) / scale, top: (INSET_AT - y) / scale, width: width / scale, height: height / scale }, width * renderer.getPixelRatio(), drawing.lit);
+  const live = world.entities[selected]!;
+  const boxes = filled(live, aloneView, layout(live.definition, exposedValues(live.entity, live.state), LIBRARY));
+  const placed = aloneView.members === undefined ? { x: 0, y: 0 } : world.placed[selected]!;
+  insetPart.hidden = boxes.length === 0;
+  if (boxes.length === 0) return;
+  const box = boxes.reduce(joined);
+  const [left, top] = [(box.left + placed.x - canvasNow.left) * small - 2, (box.top + placed.y - canvasNow.top) * small - 2];
+  insetPart.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
+  insetPart.style.width = `${((box.right - box.left) * small + 4).toFixed(1)}px`;
+  insetPart.style.height = `${((box.bottom - box.top) * small + 4).toFixed(1)}px`;
+}
+/** The inset's shorter side, and how far in from the scene's corner it is, in px. */
+const INSET = 80;
+const INSET_AT = 12;
+/** The names of what a path holds, and what they hold. */
+function heldIn(made: Made): string {
+  return isArrangement(made) ? Object.entries(made.each).map(([key, held]) => `${key}(${heldIn(held)})`).join() : "";
+}
+/** The box `r` each way about a point. */
+const round = (x: number, y: number, r: number): Box => ({ left: x - r, right: x + r, top: y - r, bottom: y + r });
+/** The boxes of everything `now` draws, from the entity's middle; an entity's of its own, from the scene's. */
+function filled(live: LiveEntity, now: Shown, places: Readonly<Record<string, ComponentPlace>>): Box[] {
   const boxes: Box[] = [];
   if (now.members === undefined) {
     for (const name of Object.keys(world.entities)) {
@@ -3668,11 +3722,28 @@ function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string
     // An oval turned any way is within a circle as wide as it is.
     boxes.push(oval === undefined ? round(place.x, place.y, place.reach) : round(oval.x, oval.y, Math.max(oval.across, oval.down)));
   }
+  return boxes;
+}
+/** Where the scene's origin goes, and how large its pixel, for `now` to fill what shows of the view. */
+function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string, ComponentPlace>>): { x: number; y: number; scale: number } {
+  const placed = world.placed[selected]!;
+  // The room: clear of the notch and the switch, of the tray along the foot, and of any drawer; and a margin its handles fit in.
+  const view = canvas.getBoundingClientRect();
+  // The notch counts only as far as it reaches into the view: on a phone the bar over the scene is clear of it already.
+  const safe = Math.max(parseFloat(getComputedStyle(document.querySelector("#safeArea")!).paddingTop) - view.top, 0);
+  const drawer = shell.covering();
+  const bottom = (drawer === undefined ? view.height : Math.min(view.height, drawer.top - view.top)) - 60;
+  const [top, middle] = [safe + 48, view.width / 2];
+  const [w, h] = [Math.max(middle - 36, 24), Math.max((bottom - top) / 2 - 36, 24)];
+  const room: Box = { left: middle - w, right: middle + w, top: (top + bottom) / 2 - h, bottom: (top + bottom) / 2 + h };
+  const boxes = filled(live, now, places);
   // What holds it carries it: a place in that, now.
   const holder = now.holder === undefined ? undefined : places[now.holder];
   const turn = ((holder?.angle ?? 0) * Math.PI) / 180;
   const [cos, sin, size] = [Math.cos(turn), Math.sin(turn), holder?.scale || 1];
-  const of = `${now.id} ${now.chain?.join(".") ?? ""}`;
+  // Measured anew once something is put on a path, or taken off it.
+  const group = focusBar !== undefined && "group" in focusBar.focus ? live.definition.arrangements?.[focusBar.focus.group] : undefined;
+  const of = `${now.id} ${now.chain?.join(".") ?? ""} ${group === undefined ? "" : heldIn(group)}`;
   if (aloneBox?.of !== of) {
     // A path is framed with its guide: with nothing on it, that is all there is of it.
     const focus = focusBar!.focus;
@@ -3689,25 +3760,15 @@ function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string
     }
     const box = boxes.length === 0 ? round(0, 0, 8) : boxes.reduce(joined);
     const [cx, cy] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
-    const [w, h] = [Math.max((box.right - box.left) / 2, 8), Math.max((box.bottom - box.top) / 2, 8)];
+    const [w, h] = [Math.max((box.right - box.left) / 2, 2), Math.max((box.bottom - box.top) / 2, 2)];
     const [dx, dy] = [(cx - (holder?.x ?? 0)) / size, (cy - (holder?.y ?? 0)) / size];
     aloneBox = { of, at: { x: dx * cos + dy * sin, y: dy * cos - dx * sin }, box: { left: -w, right: w, top: -h, bottom: h } };
   }
   const { at } = aloneBox;
   const about = { x: (holder?.x ?? 0) + (at.x * cos - at.y * sin) * size, y: (holder?.y ?? 0) + (at.x * sin + at.y * cos) * size };
   const [ox, oy] = now.members === undefined ? [0, 0] : [placed.x, placed.y];
-  let fit = framed(aloneBox.box, roomFor(36));
-  if (boxes.length > 0) {
-    const box = boxes.reduce(joined);
-    const here: Box = { left: box.left - about.x, right: box.right - about.x, top: box.top - about.y, bottom: box.bottom - about.y };
-    // Out past the margin: the frame widens to it.
-    const room = roomFor(4);
-    const { x, y, scale } = fit;
-    if (x + here.left * scale < room.left || x + here.right * scale > room.right || y + here.top * scale < room.top || y + here.bottom * scale > room.bottom) {
-      aloneBox.box = joined(aloneBox.box, here);
-      fit = framed(aloneBox.box, roomFor(36));
-    }
-  }
+  // Never framed anew for what is done to it: made larger, it is seen larger.
+  const fit = framed(aloneBox.box, room);
   return { x: fit.x - (about.x + ox) * fit.scale, y: fit.y - (about.y + oy) * fit.scale, scale: fit.scale };
 }
 

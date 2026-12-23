@@ -44,7 +44,6 @@ import { lookAfter, reachOf, thumb } from "./thumbs.ts";
 import { componentIcon, icon } from "./icons.ts";
 import { linkedRow, type RowLinks } from "./link-rows.ts";
 import { fallbackScale, numberControl } from "./number.ts";
-import { placeLine } from "./lanes.ts";
 import { reveal } from "./shell.ts";
 import { PLAYED_MOTIONS, playedSection, playing, withPlayed, type Heard } from "./reach.ts";
 import { ARRANGEMENT_BUDGET, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isMoveStep, pathName, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type Registry, type Step } from "../../src/scene/index.ts";
@@ -80,7 +79,7 @@ export interface FocusHooks {
   /** What the chosen entity remembers, to link (ui/history.ts). */
   readonly history: () => HTMLElement;
   /** Its states, as cards, and their names. */
-  readonly states: () => { readonly element: HTMLElement; readonly line: string };
+  readonly states: () => HTMLElement;
   /** Links on the chosen entity's properties. */
   readonly links: RowLinks;
   /** Open the Scene drawer, every property, on this component (or the entity). */
@@ -164,8 +163,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const hearing = new Map<string, string>();
   /** The copy last touched in the scene, to go to it alone from what it is a copy of. */
   let lastCopy: string | undefined;
-  /** The sections open, by level: all closed until touched. */
-  const unfolded = new Map<string, Set<string>>();
+  /** The section open at each level: none until one is touched. */
+  const unfolded = new Map<string, string>();
+  /** The sections of the level drawn, each opened from its button in the level's row (`gathered`). */
+  let sections: { readonly name: string; readonly element: HTMLElement; readonly button: HTMLButtonElement }[] = [];
   /** The trail as last drawn, for All properties; and the component that is on. */
   let shown: readonly Crumb[] = [];
   let scope: string | undefined;
@@ -395,9 +396,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     });
     return out;
   };
-  const allLink = (label: string, component?: string) => {
-    const b = el("button", "focus-all", label, " ›");
+  /** Every property, in the Scene drawer: the last button of a level's row. */
+  const allLink = (component?: string) => {
+    const b = el("button", "focus-chip level-action", "All");
     b.type = "button";
+    b.dataset.all = "";
+    b.title = b.ariaLabel = "All properties";
     b.addEventListener("click", () => hooks.openAll(component));
     return b;
   };
@@ -564,8 +568,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const showRow = (property: string | undefined) => {
     const row = rows.find((r) => r.property === property);
     if (row === undefined) return;
-    const fold = row.element.closest<HTMLElement>(".level-section");
-    if (fold?.classList.contains("folded") === true) fold.querySelector<HTMLElement>(".level-toggle")!.click();
+    const fold = sections.find(({ element: it }) => it.contains(row.element));
+    if (fold !== undefined) {
+      unfold(fold.name);
+      sayOpen();
+    }
     reveal(row.element);
   };
   /** Whether a rare property shows here as well as under All properties: it is linked, or a handle asks to link it. */
@@ -592,39 +599,56 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       return row.element;
     },
   });
-  /** A section of a level: its name, then its rows; the same sections in the same order at every level. Closed until its name is touched. */
-  const section = (name: string, ...content: Node[]) => folding(el("section", "level-section", el("h3", "level-name", name), ...content), name);
-  /** A section made to open and close by its name, saying in a line what is in it while closed. */
-  const folding = (it: HTMLElement, name: string, line = ""): HTMLElement => {
-    const level = levelKey(focus);
-    const button = el("button", "level-toggle", el("span", "", name), el("small", "", line), icon("down", "sec-chev"));
+  /** A section of a level, opened from the level's row: what is in it, under `name`. */
+  const section = (name: string, ...content: Node[]) => folding(el("section", "level-section", ...content), name);
+  const folding = (it: HTMLElement, name: string): HTMLElement => {
+    const button = el("button", "focus-chip level-action", name);
     button.type = "button";
-    it.querySelector(":scope > .level-name")!.replaceWith(el("h3", "level-head", button));
-    const say = () => {
-      const open = unfolded.get(level)?.has(name) === true;
-      it.classList.toggle("folded", !open);
-      button.setAttribute("aria-expanded", String(open));
-    };
+    it.setAttribute("aria-label", name);
     button.addEventListener("click", () => {
-      const open = unfolded.get(level) ?? new Set<string>();
-      if (!open.delete(name)) open.add(name);
-      unfolded.set(level, open);
-      say();
-      if (open.has(name)) reveal(it);
+      const level = levelKey(focus);
+      if (unfolded.get(level) === name) unfolded.delete(level);
+      else unfolded.set(level, name);
+      sayOpen();
+      // Its row to the top, and what it opened right under it.
+      const row = button.parentElement!;
+      if (unfolded.has(level)) body.scrollTop += it.getBoundingClientRect().top - row.offsetHeight - body.getBoundingClientRect().top;
     });
-    say();
+    // Which button is whose, for the look of one that a driver in hand can go into (web/index.html).
+    it.dataset.section = button.dataset.section = String(sections.length);
+    sections.push({ name, element: it, button });
     return it;
   };
-  const unfold = (name: string) => unfolded.set(levelKey(focus), new Set([...(unfolded.get(levelKey(focus)) ?? []), name]));
+  /** One section open at a time, its button lit. */
+  const sayOpen = () => {
+    const open = unfolded.get(levelKey(focus));
+    for (const { name, element: it, button } of sections) {
+      it.classList.toggle("folded", name !== open);
+      button.setAttribute("aria-expanded", String(name === open));
+    }
+  };
+  const unfold = (name: string) => unfolded.set(levelKey(focus), name);
+  /** The level's sections as one row of buttons, All properties the last, and the open one under it. */
+  const gathered = () => {
+    const all = body.querySelector<HTMLElement>("[data-all]");
+    const tools = all?.parentElement;
+    const first = sections[0]?.element ?? tools;
+    if (first === undefined || first === null) return;
+    const row = el("div", "level-actions scroll-x", ...sections.map(({ button }) => button), ...(all === null ? [] : [all]));
+    first.before(row);
+    row.after(...sections.map(({ element: it }) => it));
+    if (tools?.childElementCount === 0) tools.remove();
+    // A step is of its layout, which is all there is: nothing to choose.
+    row.hidden = focus.at === "step";
+    sayOpen();
+  };
   /** Where `component` is, and how it is turned and scaled: the first section of every level; none for what is only heard. */
   const transform = (component: string, ui: Ui): HTMLElement[] => {
     const use = hooks.definition().components?.[component];
     if (use === undefined || componentKind(use, hooks.registry).heard === true) return [];
     const properties = componentProperties(use, hooks.registry);
     const own = linkable(ui, component);
-    const at = (key: string) => properties[key]?.rest ?? 0;
-    const line = placeLine({ x: at("x"), y: at("y"), angle: at("angle"), scale: properties.scale?.rest ?? 1 });
-    return [folding(el("section", "level-section", el("h3", "level-name"), ...(["angle", "scale", "wide", "tall", "x", "y"] as const).filter((key) => properties[key] !== undefined).map((key) => {
+    return [folding(el("section", "level-section", ...(["angle", "scale", "wide", "tall", "x", "y"] as const).filter((key) => properties[key] !== undefined).map((key) => {
       const { rest, label } = properties[key]!;
       const reach = Math.max(100, 2 * Math.abs(rest));
       return own.row!(key, numberControl({
@@ -637,7 +661,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         head: [el("span", "knob-name", label ?? key)],
         set: (value, final) => (final || ui.live ? edit(withProperty(hooks.definition(), `${component}.${key}`, { rest: value }, hooks.registry)) : undefined),
       }));
-    })), "Transform", line)];
+    })), "Transform")];
   };
   /** The look (or the sound) of a shape of the entity's own: its kind's properties, in order, the rare ones left to All properties. */
   const looks = (component: string, ui: Ui): HTMLElement => {
@@ -708,20 +732,21 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const scrolled = again && asking === undefined ? body.scrollTop : 0;
     // And each row of tiles stays where it was swiped to.
     const swiped = again ? [...body.querySelectorAll(".played-tiles")].map((row) => [row.previousElementSibling?.textContent, row.scrollLeft] as const) : [];
+    const along = again ? body.querySelector(".level-actions")?.scrollLeft ?? 0 : 0;
     drawnLevel = level;
     rows = [];
+    sections = [];
     // A step opened, or a sibling path's: its layout is what was asked for.
     if (focus.at === "step") unfold("Layout");
     drawLevel(definition);
     // What it remembers, on every level of the entity but its choices; the scene's root has none.
     if ((focus.at === "none" || focus.at === "part" || focus.at === "group") && hooks.scene.chosen() !== hooks.scene.root()) {
-      const remembered = folding(el("section", "level-section", el("h3", "level-name"), hooks.history()), "History");
-      const { element: cards, line } = hooks.states();
-      const states = folding(el("section", "level-section", el("h3", "level-name"), cards), "States", line);
-      const tools = [...body.children].filter((child) => child.classList.contains("focus-tools")).at(-1);
-      if (tools === undefined) body.append(remembered, states);
-      else tools.before(remembered, states);
+      const remembered = folding(el("section", "level-section", hooks.history()), "History");
+      const states = folding(el("section", "level-section", hooks.states()), "States");
+      body.append(remembered, states);
     }
+    gathered();
+    body.querySelector(".level-actions")?.scrollTo(along, 0);
     fillBeside(beside);
     if (asking !== undefined && rows.length > 0) body.prepend(asked(asking));
     body.scrollTop = scrolled;
@@ -751,7 +776,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         if (top && root !== undefined) head.append(chip("＋ Effect", "Add an effect on the whole scene", () => visit({ entity: root, to: { at: "adding" } }), "add"));
         body.append(holding(top ? sceneContents() : contentsOf(scene.chosen())));
         // The scene as a whole has no properties but its effects', which are theirs.
-        if (!atRoot) body.append(el("div", "focus-tools", allLink("All properties")));
+        if (!atRoot) body.append(el("div", "focus-tools", allLink()));
         break;
       }
       case "adding": {
@@ -821,12 +846,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           const shape = shapeBody(level as EntryUse | ShapeMade, linkable(controls, component), remake, `focus:${group}`);
           const knobs = shape ?? (isEntryUse(level) ? knobRows(level, linkable(controls, component), (next) => keep({ ...level, knobs: next }), `focus:${group}`) : madeBody(root as Made, controls, remake, `focus:${group}`));
           const apply = el("div", "focus-chips", chip("＋", "Apply a layout, a turn, a variation or a motion to it", () => go({ at: "applying", group, inner }), "add"));
-          body.append(section(shape === undefined ? "Layout" : "Look", knobs, ...along, apply), el("div", "focus-tools", allLink("All properties", component)));
+          body.append(section(shape === undefined ? "Layout" : "Look", knobs, ...along, apply), el("div", "focus-tools", allLink(component)));
           break;
         }
         const steps = level.steps ?? [];
         const keys = stepKeys(steps);
-        const layout = folding(el("section", "level-section", el("h3", "level-name"), stack(group, inner, level, at as number | "count" | "along" | undefined)), "Layout", [`×${typeof level.count === "number" ? level.count : "…"}`, ...steps.filter((s) => s.off !== true).map((s) => (isEntryUse(s) ? s.use : verbOf(s, hooks.registry)))].join(" · "));
+        const layout = folding(el("section", "level-section", stack(group, inner, level, at as number | "count" | "along" | undefined)), "Layout");
         const step = typeof at === "number" ? steps[at] : undefined;
         if (typeof at === "number" && step !== undefined) {
           const set = (changed: Step | undefined) => {
@@ -887,7 +912,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
             live: controls.live,
           }), "Played"));
         }
-        if (at === undefined) body.append(el("div", "focus-tools", allLink("All properties", component)));
+        if (at === undefined) body.append(el("div", "focus-tools", allLink(component)));
         break;
       }
       case "filling": {
@@ -1033,7 +1058,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           if (only !== undefined && found?.key === key && found.inner.join("/") === inner.join("/")) row.append(chip(`copy ${found.chain.join(".")}`, "This copy alone", () => go({ at: "part", component: only }), "ghost"));
           const shape = shapeBody(held, ui_, (next) => setHeld(next), `held:${group}/${inner.join("/")}/${key}`);
           body.append(...place, section(shape === undefined ? "Layout" : "Look", shape ?? madeBody(held as Made, ui_, (next) => setHeld(next), `held:${group}/${inner.join("/")}/${key}`)));
-          body.append(el("div", "focus-tools", allLink("All properties", component)));
+          body.append(el("div", "focus-tools", allLink(component)));
           break;
         }
         // Which copies: a pattern, and the copies as cells, tapped in or out.
@@ -1232,7 +1257,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           const own: Ui = { registry: hooks.registry, live: true };
           body.append(...transform(component, own), looks(component, own));
         }
-        const tools = el("div", "focus-tools", allLink("All properties", component));
+        const tools = el("div", "focus-tools", allLink(component));
         // One of several copies is made by its group, so it is the group that goes: said in words, not a bin beside the copy's name.
         if (made !== undefined && madeCount(definition, made) > 1) tools.append(removes(el("button", "focus-all danger", `Remove ${groupLabel(definition, made)}`), component));
         else head.append(bin(component, removeLabel(definition, component)));
