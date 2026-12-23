@@ -3156,11 +3156,30 @@ The first of three: what a thing remembers of its taps and holds, as drivers. Mo
 - `test/normalized.test.ts`: of the memories only strength goes half as far for half as strong a tap; the rest say how many, when, how long or where.
 - **Fixed on the way**: a tap that started and ended between two frames was lost, to the scene as well. The page looks at the hand once a frame to know whether anything changed, and that look cleared it before a step had read it (`read(..., peek)`, `web/ui/hand.ts`).
 
-Not yet: states switched by the history (step 226), and a link that reads a value of up to two seconds ago (after it). A sound's or a loop's taps count too, but have no place unless they were touched somewhere.
+Not yet: states switched by the history (step 227), and a link that reads a value of up to two seconds ago (after it). A sound's or a loop's taps count too, but have no place unless they were touched somewhere.
 
 Checked: type check, tests (`test/memory.test.ts`), build. In Chromium as an iPhone 13: taps and holds on the pad, in Play on the scene and on its zones; tap count linked to the disc's size from its row; the line dragged. Not tried on a real phone.
 
-### Step 226: states (the owner: "Part of me wants to use state as a general reference"; "Our original model had something like the excited state, which triggers when a steady rhythm was detected and dissipates after 3 seconds")
+### Step 226: lines and polygons to pick, with corners that move (the owner: "right now we don't have support for things like polygons and lines")
+
+The `line` and `polygon` kinds had been drawn since step 102, by scenes written in code; nothing in the editor offered them. Now Add, Fill and Holds instead list, before the rounded shapes:
+
+| Shape | Kind |
+|---|---|
+| straight line ("line" is a layout's name) | `line` |
+| triangle, square, rectangle, polygon | `free` |
+| sharp star | `polygon`, drawn in |
+
+- **`free`**, a new kind: 3 to 8 corners, each its own to move. A corner is kept as how far it is from where an even shape has it (`src/library/corners.ts`), so regular and free polygons are one shape, a change of `corners` always gives something sensible, and a corner can be linked like any property. Dented and crossed shapes draw too.
+- **Its corners are too many for a row**, so they are in a second instance buffer (`web/render/draw.ts`), made, with the shader that reads it, only for a scene that has the kind.
+- A line's glow is no longer cut at the edge of its square.
+- Holds instead keeps a line's length as the new shape's size, as it did a radius.
+
+Dragging the corners on the canvas comes with the handles for every shape; until then they are under All properties, Shape, Advanced.
+
+Checked: type check, tests, build, bench (no steady difference beyond its noise). In Chromium at an emulated iPhone 13: a polygon and a line added to a new scene, a ring filled with rectangles, nine free shapes even, turned, dented and crossed, in Edit and in Play. Not tried on a real phone.
+
+### Step 227: states (the owner: "Part of me wants to use state as a general reference"; "Our original model had something like the excited state, which triggers when a steady rhythm was detected and dissipates after 3 seconds")
 
 The second of three. An entity's state is on or off, has a name, and is linked as anything else.
 

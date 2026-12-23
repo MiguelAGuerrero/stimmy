@@ -16,6 +16,9 @@
 // for circles, flowers, stars, petals, squircles and gears, its presets the
 // library's (FORMS, src/library/forms.ts).
 //
+// A `free` polygon has corners of its own, each moved from where an even shape
+// has it (src/library/corners.ts): regular until one is.
+//
 // A kind may be heard rather than seen: a `voice` is a sound that plays for
 // as long as its entity is in the scene, its pitch, loudness and brightness
 // properties like a disc's radius, so whatever moves the entity can move its
@@ -27,6 +30,7 @@
 // enough to fold under Advanced (docs/mockups/lanes.html).
 
 import type { ComponentKind, PropertyKind } from "../scene/index.ts";
+import { CORNERS_LEAST, CORNERS_MOST } from "./corners.ts";
 
 /** What every component has: where it sits relative to its entity, and how large. */
 export const PLACE: Readonly<Record<string, PropertyKind>> = {
@@ -42,6 +46,14 @@ const colour = (name: string, l: number, c: number, h: number): Record<string, P
   [`${name}.c`]: { type: "number", rest: c, range: { min: 0, max: 0.37 }, section: "appearance", about: `${name}: chroma` },
   [`${name}.h`]: { type: "angle", rest: h, section: "appearance", about: `${name}: hue` },
 });
+
+/** A free polygon's corners: how far each is moved from its even place, in shares of the shape's radius. */
+const moved: Record<string, PropertyKind> = Object.fromEntries(
+  Array.from({ length: CORNERS_MOST }, (_, k) => k + 1).flatMap((n) => [
+    [`x${n}`, { type: "number", rest: 0, range: { min: -3, max: 3 }, label: `corner ${n} across`, advanced: true, about: `corner ${n}, moved across from its even place: 1 is the shape's size` }],
+    [`y${n}`, { type: "number", rest: 0, range: { min: -3, max: 3 }, label: `corner ${n} down`, advanced: true, about: `corner ${n}, moved down from its even place: 1 is the shape's size` }],
+  ] satisfies [string, PropertyKind][]),
+);
 
 export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
   disc: {
@@ -106,6 +118,20 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     colours: ["fill"],
     colourLabels: { fill: "colour" },
     glyph: "⬡",
+  },
+  free: {
+    about: "a filled shape with straight sides and corners of its own: even until one is moved, sitting on a flat side at turn 0; a triangle, a square, a rectangle, an arrow",
+    properties: {
+      radius: { type: "length", rest: 40, range: { min: 0, max: 1000 }, label: "size", about: "from its centre to a corner, when even: what its corners are moved in shares of" },
+      corners: { type: "number", rest: 5, range: { min: CORNERS_LEAST, max: CORNERS_MOST }, about: "how many corners: rounded to a whole number" },
+      ...moved,
+      alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", section: "appearance", about: "how visible it is" },
+      ...colour("fill", 0.812, 0.086, 258.2),
+    },
+    reach: "radius",
+    colours: ["fill"],
+    colourLabels: { fill: "colour" },
+    glyph: "◆",
   },
   form: {
     about: "a filled shape drawn from one formula, the superformula (Gielis): its edge's distance at each angle. Its points, pinch and roundness make a circle, a flower, a star, a petal, a squircle, a gear and everything between; at turn 0 a point is up",

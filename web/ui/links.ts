@@ -110,11 +110,11 @@ export function useOf(driver: Driver, defaults: Defaults): Pick<BehaviourUse, "b
 }
 
 /** Where a pulse and the rest act on a kind first: its size, or what stands for it. A path (a whole group) has none: which property is asked. */
-const PRIMARY: Readonly<Record<string, string>> = { disc: "radius", polygon: "radius", form: "radius", ring: "radius", line: "length", glow: "strength", voice: "level" };
+const PRIMARY: Readonly<Record<string, string>> = { disc: "radius", polygon: "radius", free: "radius", form: "radius", ring: "radius", line: "length", glow: "strength", voice: "level" };
 /** Where a tremble acts instead. */
 const SHAKEN: Readonly<Record<string, string>> = { line: "width", glow: "spread" };
 /** The kinds that look different turned; the others are round, or have no turn. */
-const TURNS = new Set(["line", "polygon", "form"]);
+const TURNS = new Set(["line", "polygon", "free", "form"]);
 const COLOURED = new Set(["swing", "tint"]);
 
 /**

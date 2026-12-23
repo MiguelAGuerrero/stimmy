@@ -129,6 +129,7 @@ export function componentIcon(kind: string): IconName {
   if (kind === "disc" || kind === "glow") return kind;
   if (kind === "ring") return "halo";
   if (kind === "line" || kind === "polygon" || kind === "voice" || kind === "form") return kind;
+  if (kind === "free") return "polygon";
   return "entity";
 }
 
@@ -138,7 +139,7 @@ export function propertyIcon(property: string, type?: string): IconName {
   const key = parts[parts.length - 1]!;
   if (type === "colour" || parts.includes("fill") || ["l", "c", "h"].includes(key)) return "colour";
   if (key === "angle") return "turn";
-  if (key === "sides" || key === "star") return "polygon";
+  if (key === "sides" || key === "star" || key === "corners") return "polygon";
   if (key === "points" || key === "pinch" || key === "round") return "form";
   if (key === "radius" || type === "length") return "size";
   if (key === "strength") return "bright";
