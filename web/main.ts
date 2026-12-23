@@ -2965,7 +2965,8 @@ focusBar = attachFocus({
     history.last = 0;
     say(text);
   },
-  preview: (choices) => previews.show(...inSmall(choices, false)),
+  // Opened with the drawer at its highest, the bar asks as it is made, before the page below is: shown once it is.
+  preview: (choices) => (focusBar === undefined ? queueMicrotask(() => previews.show(...inSmall(choices, false))) : previews.show(...inSmall(choices, false))),
   thumbs: (pictures) => (toDraw = pictures),
   blending: () => {
     if (scopeChoice === "scene") return;

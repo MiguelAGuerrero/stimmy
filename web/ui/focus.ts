@@ -210,10 +210,15 @@ export interface FocusBar {
   tick(values: Readonly<Record<string, number>>): void;
 }
 
+/** Whether a touch on `target` is for something with a drag of its own (a place's pad, a turn's dial): it, or what it is in up to `within`, takes every way a finger goes. */
+function dragsItself(target: Element, within: Element): boolean {
+  for (let on: Element | null = target; on !== null && on !== within; on = on.parentElement) if (getComputedStyle(on).touchAction === "none") return true;
+  return false;
+}
 
 export function attachFocus(hooks: FocusHooks): FocusBar {
   const element = el("section", "focus-bar sheet");
-  // A swipe to the right goes up a level, as ‹ does, and one to the left back to the view left (the list's own drag goes the same ways, ui/layers-panel.ts): across the drawer, not on what is itself dragged sideways (a slider, a row that scrolls back, a card's grip).
+  // A swipe to the right goes up a level, as ‹ does, and one to the left back to the view left (the list's own drag goes the same ways, ui/layers-panel.ts): across the drawer, not on what is itself dragged sideways (a slider, a pad or a dial, a row that scrolls back, a card's grip).
   let swipe: { readonly id: number; readonly x: number; readonly y: number } | undefined;
   /** The views a swipe went up from, the last first to go back to; anything else gone to empties it. */
   let forward: Crumb[] = [];
@@ -222,7 +227,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     swipe = undefined;
     const [touch] = event.touches;
     if (event.touches.length !== 1 || touch === undefined || !(event.target instanceof Element)) return;
-    if (event.target.closest(".num-rail, input, select, .colour-area, .card-grip, .stack-tile, .row-tag, .layer-rows, canvas, svg.strip") !== null) return;
+    if (event.target.closest(".num-rail, input, select, .colour-area, .card-grip, .stack-tile, .row-tag, .layer-rows, canvas, svg.strip") !== null || dragsItself(event.target, element)) return;
     const strip = event.target.closest<HTMLElement>(".scroll-x, .played-tiles");
     if (strip !== null && strip.scrollLeft > 0) return;
     swipe = { id: touch.identifier, x: touch.clientX, y: touch.clientY };

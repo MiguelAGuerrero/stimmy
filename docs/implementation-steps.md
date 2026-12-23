@@ -3820,6 +3820,12 @@ Opened while a value was open, the Scene drawer's trail read circle › scale �
 
 `docs/mockups/inspector-retired.html`: what only the Inspector does, each given a place. The Inspector tab goes; a Motions tab lists what moves the component, each a level of its own under the trail (what plays it › the expression › what it moves, its knobs, its mappings, Keep as expression); All gains the Moving and Changed filters, Find, a live trace on each row and the advanced values folded; Graph and Timeline open from Project. Open: where Keep as expression and Remove go, since operations are not buttons in the drawer.
 
+### Step 301: the drawer stays put under a pad or a dial, and opens where it was left (the owner: "the grid pad above is dragging the entire drawer around instead of locking in place")
+
+- **What drags itself is not a swipe.** The drawer's swipe between levels (step 285) left out sliders, colours and grips by name, and the pad and the dial of step 288 were not in the list: the drawer went aside with the finger that moved the dot, and stayed there. A touch on anything that takes every way a finger goes (`touch-action: none`) is now left to it (`dragsItself`, `web/ui/focus.ts`), so the next such control needs no name added.
+- **It starts with the drawer at its highest.** Left there, the page could not start again ("stimmy could not start"): the bar asked for its small pictures as it was made, before what draws them was. They wait until the page is made (`preview`, `web/main.ts`).
+- **Checked** with touches in a headless browser as a phone: before, the pad and the dial moved the drawer 72 px and left it there; after, it does not move while the dot and the needle do; a swipe on a row still goes; opened with the drawer at its highest, in Play and in Edit. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
