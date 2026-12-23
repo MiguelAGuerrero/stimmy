@@ -20,6 +20,8 @@ export const HELD = { behaviour: "swell", in: { hold: "note" } } as const;
 /** Played by where a finger is, for what goes to it (`followsFinger`) or turns to it (`looksAtFinger`). */
 export const FINGER = { finger: "finger", x: "fingerAcross", y: "fingerUp" } as const;
 export const FOLLOWS = { behaviour: "followsFinger", in: FINGER } as const;
+/** The same, led by a drag that began on it, and no farther than its edge: 1 is its own reach. */
+export const LED = { behaviour: "followsFinger", in: { finger: "drag", x: "dragAcross", y: "dragUp" } } as const;
 
 /**
  * `id`: a phase that turns `rate` cycles a second, adding up step by step, so

@@ -11,14 +11,14 @@
 import type { EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
 import { BEHAVIOURS } from "../sources/voice.ts";
-import { colour, HELD, played, TAPPED } from "./build.ts";
+import { colour, HELD, LED, played, TAPPED } from "./build.ts";
 
 const SIZE = 74;
 /** How far the finger leads it, in pixels. */
 const REACH = 165;
 /** The glass is a mask, a filter and a rim: all of it goes the same way. */
 const GLASS = ["glass", "folded", "rim", "shine"] as const;
-const goes = (way: "x" | "y", scale: number) => GLASS.map((part) => ({ to: `${part}.${way}`, scale }));
+const goes = (way: "x" | "y", scale: number, from = "amount") => GLASS.map((part) => ({ to: `${part}.${way}`, from, scale }));
 
 const FIELD = {
   components: {
@@ -52,13 +52,12 @@ const FIELD = {
     turning: { behaviour: "spins", on: "field (path)", in: { speed: 0.02 }, moves: [{ to: "field › leaf (each).angle", scale: 360 }] },
     opens: { ...HELD, on: "glass", knobs: { build: 1.2, release: 0.9 }, moves: [...["glass", "rim", "shine"].map((part) => ({ to: `${part}.radius`, scale: 46 })), { to: "folded.angle", scale: 120 }, { to: "shine.strength", scale: 0.25 }] },
     wave: { ...TAPPED, on: "field (path)", knobs: { rise: 0.1, fall: 0.6 }, moves: [{ to: "field › leaf (each).scale", scale: 0.55, blend: "multiply" }, { to: "field › leaf (each).fill.l", scale: 0.2 }] },
-    across: { behaviour: "eases", on: "glass", in: { to: "dragAcross" }, knobs: { time: 0.08 }, moves: goes("x", REACH) },
-    up: { behaviour: "eases", on: "glass", in: { to: "dragUp" }, knobs: { time: 0.08 }, moves: goes("y", -REACH) },
+    follows: { ...LED, on: "glass", knobs: { quick: 19, bounce: 0 }, moves: [...goes("x", REACH, "across"), ...goes("y", -REACH, "up")] },
   },
   exposes: { properties: [], events: {} },
 } as const satisfies EntityDefinition;
 
 export const LENS = {
   inputs: DEFAULT_INPUTS,
-  entities: { lens: { definition: FIELD, racks: ["drifts", "bobs", "turning", "opens", "wave", "across", "up"], position: { x: 0, y: 0 } } },
+  entities: { lens: { definition: FIELD, racks: ["drifts", "bobs", "turning", "opens", "wave", "follows"], position: { x: 0, y: 0 } } },
 } as const satisfies SceneDefinition;

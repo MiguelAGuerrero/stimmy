@@ -4146,6 +4146,12 @@ In a new scene, a shape that follows the finger is three touches: its across, th
 
 Checked: type check, tests (12 new in `test/finger.test.ts`), build, bench (Vigil's step costs the same within the noise). On an emulated iPhone 13: Vigil led and let go; a star in a new scene following and facing the finger, dragged on it and from beside it; no page errors.
 
+### Step 330: Lens, Eclipse and Moiré led by follows finger
+
+Each had two motions for a drag, one for each side of a place (`eases` of `dragAcross` and of `dragUp`); now one, `follows finger` (`LED` in `web/scenes/build.ts`). It is played by the drag that begins on them, not by a finger anywhere, so they are led only from themselves and no farther than before. Played beside the old with the same drag, each stays within 6 pixels of where it was, of 109 to 200 pixels gone, and comes to rest at the same place.
+
+Checked: type check, tests, build; each dragged and let go on an emulated iPhone 13, with no page errors.
+
 ## Not built yet, or open
 
 | Item | Status |
