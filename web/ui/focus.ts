@@ -231,9 +231,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const body = el("div", "focus-body sheet-scroll");
   const status = el("p", "focus-status");
   status.setAttribute("role", "status");
-  /** How the layer chosen is laid on: its blend and its opacity. */
-  const look = el("div", "layer-look");
-  element.append(head, look, beside, status, body);
+  element.append(head, beside, status, body);
   let focus: Focus = { at: "none" };
   /** The property whose motions are open under its row; and whether the level asks which one to link. */
   let picked: string | undefined;
@@ -1263,15 +1261,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const layerHere = (definition: EntityDefinition): LayerAt | undefined =>
     focus.at === "step" || (focus.at === "held" && focus.over !== undefined) || (focus.at === "part" && definition.components?.[focus.component]?.made !== undefined) ? undefined : layerNow(definition);
   /** How what is chosen is laid on what is beneath it, over what it holds, and what is done to it as a layer. */
-  const laidOn = (definition: EntityDefinition) => {
+  const laidOn = (definition: EntityDefinition): HTMLElement | undefined => {
     const at = layerHere(definition);
     const entity = wholeEntity();
     const masks = at !== undefined && maskedBy(definition, at, hooks.registry) !== undefined;
     const component = at === undefined || masks ? undefined : componentOf(definition, at, hooks.registry);
     const use = component === undefined ? undefined : definition.components?.[component];
     const shows = use !== undefined && componentProperties(use, hooks.registry).opacity !== undefined;
-    look.hidden = !entity && !shows;
-    if (look.hidden) return look.replaceChildren();
+    if (!entity && !shows) return undefined;
     // ---- its blend and its opacity
     const kind = use === undefined ? undefined : kindOf(use);
     const now = entity ? definition.blend ?? THROUGH : blendOf(definition, component!, hooks.registry);
@@ -1298,14 +1295,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         return edit(entity ? withEntityOpacity(hooks.definition(), to) : withProperty(hooks.definition(), `${component}.opacity`, { rest: to, range: { min: 0, max: 1 } }, hooks.registry));
       },
     });
-    look.replaceChildren(mode, opacity.element);
+    const look = el("section", "level-section", el("div", "layer-look", mode, opacity.element));
     // ---- what is done to it
-    if (at === undefined) return;
+    if (at === undefined) return look;
     const name = saidOf(at.key);
     const masked = maskOf(definition, at, hooks.registry);
     const clip = layerLook(definition, component!, "clip", hooks.registry);
     const tools = [
-      { name: "Clip to the layer below", icon: "clip", pressed: clip !== undefined && masked === undefined, disabled: !clippable(definition, at, hooks.registry), run: () => {
+      { name: "Clip", icon: "clip", pressed: clip !== undefined && masked === undefined, disabled: !clippable(definition, at, hooks.registry), run: () => {
         hooks.blending();
         edit(withClip(hooks.definition(), at, clip === undefined ? "inside" : undefined, hooks.registry), `${name} ${clip === undefined ? "clipped" : "whole again"}`, hooks.definition());
       } },
@@ -1317,14 +1314,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       { name: "Group", icon: "group", disabled: !movable(definition, at) || (clip !== undefined && masked === undefined) || (at.in !== undefined && !holdsLayers(definition, at.in)), run: () => void put(grouped(hooks.definition(), at, hooks.registry), `${name} grouped`) },
     ] satisfies CanvasAction[];
     look.append(el("div", "layer-tools", ...tools.map((tool) => {
-      const b = el("button", "layer-tool", icon(tool.icon));
+      const b = el("button", "focus-chip", icon(tool.icon), tool.name);
       b.type = "button";
-      b.title = b.ariaLabel = tool.name;
       b.disabled = tool.disabled;
       if ("pressed" in tool) b.setAttribute("aria-pressed", String(tool.pressed));
       b.addEventListener("click", tool.run);
       return b;
     })));
+    return look;
   };
   /** The components that are a layer's: a shape's with what is nested in it, or a group's own. */
   const mineOf = (definition: EntityDefinition, { in: place, key }: LayerAt) => {
@@ -1617,7 +1614,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     actions = [];
     following.clear();
     drawLevel(definition);
-    if (opened === undefined) laidOn(definition);
+    // A view of the level like its others, the first of them.
+    const laid = laidOn(definition);
+    if (laid !== undefined) {
+      const first = sections[0]?.element;
+      folding(laid, "Layer");
+      sections.unshift(sections.pop()!);
+      if (first === undefined) body.append(laid);
+      else first.before(laid);
+    }
     hooks.thumbs(faces);
     // What it remembers, on every level of the entity but its choices; the scene's root has none.
     if ((focus.at === "none" || focus.at === "part" || focus.at === "group") && hooks.scene.chosen() !== hooks.scene.root()) {
@@ -1644,7 +1649,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     hooks.preview(strips);
     body.querySelector(".level-actions")?.scrollTo(along, 0);
     // Beside a section is nothing: it is one thing at a time. Nor beside a layer: how it is laid on is there, and the list a step up.
-    if (opened === undefined && look.hidden) fillBeside(beside);
+    if (opened === undefined && laid === undefined) fillBeside(beside);
     else beside.hidden = true;
     if (asking !== undefined && rows.length > 0) body.prepend(asked(asking));
     body.scrollTop = scrolled;
@@ -1724,8 +1729,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         actions.push(...duplicating(definition));
         if (inner.length === 0 && its === undefined) actions.push(choosing("save", "Save as component", "component"));
         // What each copy holds, first: what a level is gone through for. Then its properties, closed.
-        if (at === undefined && isArrangement(level)) body.append(...rules(group, inner, level));
-        if (holds.length > 0 && at === undefined) body.append(layered(definition, holds, { group, inner }));
+        // Holding nothing yet, one empty row, filled by a touch as an empty slot is.
+        const listed: Card[] = holds.length > 0 || !isArrangement(level) ? holds : [{ label: "Fill", face: icon("add"), to: { at: "filling", group, inner }, empty: true }];
+        if (listed.length > 0 && at === undefined) body.append(layered(definition, listed, { group, inner }));
         if (at === undefined && inner.length > 0) body.append(...inSlot(group, inner));
         // With no look of its own, how much of it shows is with where it is.
         const opacity = opacityOf(component, controls);
@@ -1778,7 +1784,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
             },
           }, `focus:${group}/${inner.join("/")}/${at}`, true));
         } else {
-          if (at === undefined) layout.append(strategies(group, inner, level));
+          if (at === undefined) layout.append(strategies(group, inner, level), ...rules(group, inner, level));
           if (at !== "along") layout.append(countRow(group, inner, level, controls));
           // The layout its copies follow: its knobs at hand, the other steps' a tile away.
           const first = steps.findIndex((s) => isEntryUse(s) && s.off !== true && entryOf(s.use, hooks.registry).group === "place");
@@ -1790,10 +1796,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           }
           if (at !== "count") layout.append(...along);
         }
-        if (holds.length === 0 && at === undefined) body.prepend(el("div", "focus-chips", chip("＋ Fill", "Put a shape, another path or a group of the scene on each copy", () => go({ at: "filling", group, inner }), "fill")));
         body.append(layout);
         // Who answers what plays it, in what order, and what they do: the whole group's, so not a path's within it.
-        // Holding nothing yet, whatever it is given.
         if (inner.length === 0 && at === undefined) {
           body.append(folding(playedSection(definition, group, {
             registry: hooks.registry,
