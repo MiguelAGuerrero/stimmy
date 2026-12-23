@@ -89,9 +89,11 @@ export const SCENES: Record<string, SceneEntry> = {
   ...Object.fromEntries(Object.entries(ownParts()).map(([name, part]) => [name, { label: part.label, about: "a component of your own: a change here is a change everywhere it is used", scene: partScene(part), mine: true }])),
 };
 
-/** The person's own as they are kept now: edited or made since the page loaded. */
+/** The person's own as they are kept now: edited, made or deleted since the page loaded. */
 export function readMine(): void {
-  for (const [name, entry] of Object.entries(mineScenes())) SCENES[name] = { label: entry.label, about: "your own scene, kept on this device", scene: entry.scene, mine: true };
+  const kept = mineScenes();
+  for (const name of Object.keys(SCENES)) if (isMine(name) && !Object.hasOwn(kept, name)) delete SCENES[name];
+  for (const [name, entry] of Object.entries(kept)) SCENES[name] = { label: entry.label, about: "your own scene, kept on this device", scene: entry.scene, mine: true };
 }
 
 export { isMine, rooted };

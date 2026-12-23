@@ -64,7 +64,7 @@ import { changed, hasLanes } from "./ui/lanes.ts";
 import { GROUP_COLOURS, modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
-import { askedScene, BUILT_IN, goHome, isMine, keepMode, modeKept, nowScene, pickScene, rooted, sceneArriving, SCENES } from "./scenes/index.ts";
+import { askedScene, BUILT_IN, goHome, isMine, keepMode, modeKept, nowScene, pickScene, readMine, rooted, sceneArriving, SCENES } from "./scenes/index.ts";
 import { forgetScene, saveSceneSounds, saveSceneTempo, sceneSounds, sceneTempo, scenesWith } from "./scenes/sounds.ts";
 import { keepBehind } from "./behind.ts";
 import { forgetStill, keepPlace } from "./opening.ts";
@@ -5107,6 +5107,7 @@ if (opened.refused !== undefined) {
 keepSceneAt();
 keepBehind({
   name: () => sceneName,
+  kept: () => (part === undefined ? !isMine(sceneName) || Object.hasOwn(mineScenes(), sceneName) : Object.hasOwn(ownParts(), part)),
   leave() {
     keepSceneAt();
     letGo();
@@ -5120,6 +5121,12 @@ keepBehind({
     // The time away is not the scene's: it goes on from where it was held.
     lastFrame = undefined;
     needsDraw = true;
+    typed = false;
+    // Renamed or deleted from their cards meanwhile, this one or others.
+    readMine();
+    listScenes();
+    project.scenes(sceneName, scenesAll());
+    focusBar.refresh();
     resize();
     nextFrame = requestAnimationFrame(frame);
   },

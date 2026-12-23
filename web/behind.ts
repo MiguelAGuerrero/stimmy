@@ -10,6 +10,8 @@
 export interface Behind {
   /** Its name now: a built-in one edited becomes one of the person's own. */
   readonly name: () => string;
+  /** Whether there still is one of that name: it may be deleted from its card, or in another window. */
+  readonly kept: () => boolean;
   /** Hold it: let go of everything, and neither step, draw nor sound. */
   readonly leave: () => void;
   /** Go on from where it was held. */
@@ -36,7 +38,14 @@ export function keepBehind(scene: Behind, asked: () => string | undefined): void
     if (event.persisted && close !== undefined) location.reload();
   });
   // The editor's keys are not for a scene that is held.
-  for (const type of ["keydown", "keyup"]) window.addEventListener(type, (event) => close !== undefined && event.stopImmediatePropagation(), { capture: true });
+  const launcher = document.querySelector<HTMLElement>("#launcher")!;
+  for (const type of ["keydown", "keyup"]) {
+    window.addEventListener(type, (event) => {
+      if (close !== undefined && !(event.target instanceof Node && launcher.contains(event.target))) event.stopImmediatePropagation();
+    }, { capture: true });
+    // The launcher's own go no further than it.
+    launcher.addEventListener(type, (event) => close !== undefined && event.stopPropagation());
+  }
 }
 
 function cover(): boolean {
@@ -50,7 +59,7 @@ function cover(): boolean {
 }
 
 function uncover(): boolean {
-  if (behind === undefined) return false;
+  if (behind === undefined || !behind.kept()) return false;
   if (close === undefined) return true;
   close();
   close = undefined;
@@ -69,7 +78,7 @@ export function coverAt(url: URL): boolean {
 
 /** Go back to `name` at `url`, if it is the scene held behind the launcher; whether it was. */
 export function uncoverAt(name: string, url: URL): boolean {
-  if (close === undefined || behind?.name() !== name) return false;
+  if (close === undefined || behind?.name() !== name || !behind.kept()) return false;
   window.history.pushState(null, "", url);
   return uncover();
 }

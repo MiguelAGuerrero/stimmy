@@ -4034,7 +4034,7 @@ The app's own address, and its icon on a home screen, open a launcher (`web/ui/l
 - **What opens** is the address's to say (`web/start.ts`): `?scene=lotus` opens the scene, so a reload stays in it and a link still works; none, or one there is not, the launcher. Each is loaded only when it is what opens.
 - **The way back**: ‹ in the top bar in Edit and in the scene's corner in Play. A scene deleted goes to the launcher too, where Undo is.
 
-Not yet: renaming or deleting from a card (both are in the scene's menu); kits and one's own components in the launcher.
+Not yet: renaming or deleting from a card (both are in the scene's menu; built in step 332); kits and one's own components in the launcher.
 
 Checked: type check, tests, build. On an emulated iPhone 13 and at 1280 px: every still drawn, New scene, back, a scene of one's own opened, deleted and undone, a preset opened and left from Play, the browser's back, an address of no scene; the built site opened offline. Not tried on a real phone.
 
@@ -4158,7 +4158,19 @@ The list under the band counts its rows as 44 px each (`high` in `scrubbed`, `we
 
 Checked: type check, tests, build; on an emulated iPhone in Vigil's seat, scrolled to its end: light at 648 px with the band at 604 before, both at 604 after, and a tap on light opening it. Not tried on a real phone.
 
-### Step 332: back to the launcher without loading the page again
+### Step 332: one's own scenes managed from the launcher (the owner: "we should be able to delete and edit scenes from the homepage")
+
+Each card under Your scenes has a ⋯ beside its name (`own` in `web/ui/launcher.ts`):
+
+- **Edit** opens the scene in Edit, whatever mode the app was last in; a touch on the card still opens it in that mode.
+- **Rename** types the name where it is shown: Enter or a touch elsewhere keeps it, Escape leaves it.
+- **Delete** takes the card away at once, and Last opened if it was that one, with Undo in a line that stays at the top as the page scrolls. Undo is there until another scene is deleted or the page is left.
+
+The presets have no ⋯: they cannot be deleted, and one edited is kept as a scene of one's own already.
+
+Checked: type check, tests, build. On an emulated iPhone 13: renamed by Enter and left by Escape, deleted, undone, deleted and reloaded, the menu closed by a touch elsewhere, Edit from Play; the menu at 1280 px; no page errors. Not tried on a real phone.
+
+### Step 333: back to the launcher without loading the page again
 
 The owner: "opening scenes when exiting out a scene always loads ... are we showing loading indicators for the merriment of it?" Profiled (built site, an emulated iPhone 13 with the processor slowed 4x and 100 ms to the server): going back took about 1.0 s, of which building the launcher was 50 ms; the rest was loading the page again and the indicator's own fade. The built-in scenes are 190 KB in all.
 
@@ -4167,7 +4179,8 @@ Now (`web/behind.ts`) the launcher is laid over the scene, in the same page, wit
 - **The scene is held as it was:** nothing steps, draws or sounds, and what was pressed is let go of. Its card, or the browser's back, goes on from there, loops included. It is no longer a fresh start: a reload is.
 - **The address** says which shows, as when they were two pages.
 - **Presets' stills** are drawn once a page (`web/ui/launcher.ts`); one's own scenes are read and drawn again each time, as they may have been edited. A still's GPU context is now given back when done with (`web/render/stills.ts`).
-- **Still another page:** a different scene, a deleted one, and a scene opened from its launcher for the first time. A new version of the app arrives with the next of these, not on going back.
+- **Its card** (step 332): renamed there, it goes on under its new name; deleted there, it is gone for the browser's back too, and goes on if that is undone.
+- **Still another page:** a different scene, one deleted from its own menu, Edit on a card, and a scene opened from its launcher for the first time. A new version of the app arrives with the next of these, not on going back.
 
 By the same measure going back takes about 0.1 s and the same scene again about 0.07 s, to the second frame after the touch.
 
