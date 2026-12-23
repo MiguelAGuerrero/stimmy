@@ -57,7 +57,7 @@ import { BUILT_IN, chosenScene, isMine, nowScene, pickScene, rooted, sceneArrivi
 import { forgetScene, saveSceneSounds, saveSceneTempo, sceneSounds, sceneTempo, scenesWith } from "./scenes/sounds.ts";
 import { copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
 import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
-import { madeCount, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
+import { emptySlots, madeCount, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { addPart, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
 import { deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
 import { isBehaviour, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
@@ -1788,6 +1788,8 @@ function drawGuides(): void {
   const children: Element[] = [];
   /** The layout's own handles, over the box: one near its side is still in reach. */
   const reshape: Element[] = [];
+  /** The empty slots' touches, over everything: a slot is filled before anything at it is shaped. */
+  const fills: Element[] = [];
   for (const { name, lines, inner, rooms, slots, marks, first, acted, knobs, count, nested, near } of drawn) {
     const all = [...(first === undefined ? marks : [first, ...marks]), ...slots];
     // What a touch finds: the line, and each copy's centre (a layout drawn with no line, seeds, is touched there).
@@ -1800,7 +1802,13 @@ function drawGuides(): void {
     // Where nothing is yet: an empty path's slots, hollow, waiting to be filled.
     for (const spot of slots) {
       const [x, y] = xy(spot);
-      group.append(svg("circle", { class: "slot", cx: x, cy: y, r: "4.5" }));
+      // Touched, it is filled: its choices open in the strip.
+      const k = String(slots.indexOf(spot));
+      group.append(svg("circle", { class: "slot", cx: x, cy: y, r: "11" }), svg("path", { class: "slot-plus", d: `M${+x - 5} ${y}h10M${x} ${+y - 5}v10` }));
+      // Over the box, whose middle would take the touch.
+      const over = svg("g", { class: "guide" });
+      over.append(svg("circle", { class: "slot-hit", cx: x, cy: y, r: "18", "data-arrangement": name, "data-handle": "slot", "data-slot": k }));
+      fills.push(over);
     }
     for (const spot of acted) {
       const [x, y] = xy(spot);
@@ -1819,6 +1827,8 @@ function drawGuides(): void {
     }
     for (const k of knobs) {
       const [x, y] = xy(k.spot);
+      // An empty slot there is filled first: its plus, not the knob's handle.
+      if (slots.some((spot) => Math.hypot(+xy(spot)[0] - +x, +xy(spot)[1] - +y) < 20)) continue;
       const at = { cx: x, cy: y, "data-arrangement": name, "data-handle": "knob", "data-knob": k.knob, "data-step": String(k.step), "data-copy": String(k.copy) };
       const it = svg("g", { class: "guide" });
       it.append(svg("circle", { ...at, class: "handle knob", r: k.label === "" ? "8" : "11" }));
@@ -1840,7 +1850,7 @@ function drawGuides(): void {
     children.push(svg("circle", { class: "part-ring", cx: x, cy: y, r: String(partRing.r) }));
   }
   if (boxed !== undefined) children.push(drawBox(boxed, svg, inSight));
-  guideMark.replaceChildren(...children, ...reshape);
+  guideMark.replaceChildren(...children, ...reshape, ...fills);
 }
 /** The step that lays a group's copies out: its first layout that is on. */
 function layoutStep(root: ArrangementRoot): number | undefined {
@@ -2329,7 +2339,7 @@ guideMark.addEventListener("pointerdown", (event) => {
     return dragBox(event, boxHandle);
   }
   const name = target.getAttribute?.("data-arrangement");
-  const handle = (target.getAttribute?.("data-handle") ?? "line") as "line" | "knob" | "count" | "near";
+  const handle = (target.getAttribute?.("data-handle") ?? "line") as "line" | "knob" | "count" | "near" | "slot";
   const live = world.entities[selected];
   const root = name === null || name === undefined ? undefined : live?.definition.arrangements?.[name];
   // Picking, or aiming a driver from the tray: the touch is theirs.
@@ -2338,6 +2348,15 @@ guideMark.addEventListener("pointerdown", (event) => {
   event.stopPropagation();
   const entity = selected;
   const start = { x: event.clientX, y: event.clientY };
+  if (handle === "slot") {
+    // An empty room: the one of its slots this is, where each copy has its own; else what every copy holds.
+    const inner = focusBar !== undefined && "inner" in focusBar.focus && "group" in focusBar.focus && focusBar.focus.group === name ? focusBar.focus.inner ?? [] : [];
+    const empty = emptySlots(root, inner, LIBRARY);
+    const shown = guideMark.querySelectorAll(`[data-handle="slot"][data-arrangement="${CSS.escape(name!)}"]`).length;
+    const replace = empty.length === shown ? empty[Number(target.getAttribute("data-slot"))] : empty[0];
+    focusBar?.choicesAt(event.clientY);
+    return void focusBar?.set({ at: "filling", group: name!, inner, ...(replace === undefined ? {} : { replace }) });
+  }
   if (handle === "near") return dragNear(event, entity, name!);
   if (handle === "knob" || handle === "count") return dragKnob(event, entity, name!, root, handle, target);
   // A nested path's lines are touched, not dragged: a drag there would move the whole group.

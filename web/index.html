@@ -201,6 +201,8 @@
       .canvas-action[aria-expanded="true"] { background: var(--accent); color: #0b0c14; }
       .canvas-choices { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; display: flex; align-items: center; gap: 6px; min-height: 60px; padding: var(--s1) var(--s3); box-sizing: border-box; background: #0d0e16f2; border-top: 1px solid var(--line); }
       .canvas-choices[hidden] { display: none; }
+      .canvas-choices.beside { bottom: auto !important; border: 1px solid var(--line); border-width: 1px 0; }
+      .canvas-choices.by-action { right: var(--s2); min-height: 44px; padding: 0 var(--s2); border-width: 1px; border-radius: 22px; }
       .canvas-close { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; background: var(--raised); color: var(--dim); border: 1px solid var(--line2); border-radius: 20px; }
       .canvas-choice-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; scrollbar-width: none; }
       .canvas-choice-row::-webkit-scrollbar { display: none; }
@@ -515,6 +517,8 @@
       .guide-mark .guide-line.inner { stroke-opacity: 0.35; stroke-width: 0.8; }
       .guide-mark .guide-line.room { stroke-dasharray: 4 4; stroke-opacity: 0.45; }
       .guide-mark .slot { fill: none; stroke: #ffd27a; stroke-opacity: 0.8; stroke-width: 1.2; }
+      .guide-mark .slot-plus { fill: none; stroke: #ffd27a; stroke-width: 1.5; stroke-linecap: round; pointer-events: none; }
+      .guide-mark .slot-hit { fill: transparent; stroke: none; pointer-events: all; cursor: pointer; }
       /* Each copy's centre on the guide: a small dot with a thin dark edge, seen over light shapes; the first a little larger. */
       .guide-mark circle { fill: #ffd27a; stroke: #0b0c12; stroke-width: 0.75; paint-order: stroke; pointer-events: none; }
       /* What is chosen, boxed (ui/shape-box.ts): its middle dragged, its corners and sides, ↻ and its colour. */
@@ -1425,6 +1429,7 @@
       :is(.arrangement-panel, .focus-bar) .only-pick { min-width: 0; height: 36px; padding: 0 var(--s2); background: #0a0b12; color: var(--text); border: 1px solid var(--line2); border-radius: var(--r1); font: inherit; font-size: 13px; }
       .components-add { padding: var(--s1) var(--s3) var(--s3); }
       .components-add .chip svg.icon { color: var(--b1, #ffc46b); }
+      .components-add .chip svg.rooms rect { fill: none; stroke: currentColor; stroke-width: 1.2; }
       /* Inputs: pads for gestures, a slider for the rest. */
       .pad-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: var(--s1) 0 var(--s2); }
       #inspector .row { grid-template-columns: 7.5em minmax(0, 1fr) 3.5em; }

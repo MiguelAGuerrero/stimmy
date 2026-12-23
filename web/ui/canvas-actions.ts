@@ -22,6 +22,8 @@ export interface CanvasAction {
 export interface CanvasActions {
   readonly column: HTMLElement;
   readonly strip: HTMLElement;
+  /** Where on the screen the choices next shown were asked for, down from the top: they open by it, until they close. */
+  at(y: number | undefined): void;
   /** Whether an action's choices are open. */
   readonly choosing: boolean;
   /** Show these actions, and the choices of the one open, named `label`; `keep`, whether the strip stays where it was swiped to. */
@@ -36,12 +38,16 @@ export function canvasActions(): CanvasActions {
   const strip = el("div", "canvas-choices");
   strip.setAttribute("role", "group");
   let choosing = false;
+  let anchor: number | undefined;
   column.hidden = strip.hidden = true;
   return {
     column,
     strip,
     get choosing() {
       return choosing;
+    },
+    at(y) {
+      anchor = y;
     },
     show(actions, choices) {
       const focused = column.contains(document.activeElement) ? document.activeElement?.getAttribute("aria-label") : undefined;
@@ -69,6 +75,15 @@ export function canvasActions(): CanvasActions {
       strip.setAttribute("aria-label", choices.label);
       strip.replaceChildren(close, row);
       row.scrollLeft = was;
+      // Beside what was pressed: the action in the column, or the place on the scene `anchor` names; along the foot otherwise.
+      const pressed = column.querySelector<HTMLElement>('[aria-expanded="true"]');
+      const view = strip.offsetParent?.getBoundingClientRect();
+      const y = view === undefined ? undefined : pressed !== null ? pressed.getBoundingClientRect().top - view.top : anchor === undefined ? undefined : anchor - view.top + 26;
+      strip.classList.toggle("beside", y !== undefined);
+      strip.classList.toggle("by-action", pressed !== null);
+      if (pressed !== null) anchor = undefined;
+      strip.style.top = y === undefined || view === undefined ? "" : `${Math.max(0, Math.min(y, view.height - strip.offsetHeight))}px`;
+      strip.style.left = pressed === null || view === undefined ? "" : `${column.getBoundingClientRect().right - view.left + 6}px`;
     },
   };
 }

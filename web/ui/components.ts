@@ -24,7 +24,7 @@ import { ARRANGEMENT_BUDGET, componentKind, evaluate, isShapeMade, knobValues, e
 import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
 import { fallbackScale, numberControl, type NumberControl } from "./number.ts";
-import { givesRooms, applyEntry, byItself, entriesIn, formulaOf, freshName, knobNumber, madeCount, movedStep, openAsComponents, repeatGroup, rollRoot, rootFor, selected, switched, withArrangement } from "./compose.ts";
+import { givesRooms, applyEntry, byItself, entriesIn, formulaOf, freshName, knobNumber, madeCount, movedStep, openAsComponents, repeatGroup, rollRoot, rootFor, STARTERS, starterRoot, selected, switched, withArrangement } from "./compose.ts";
 
 export interface ComponentsContext {
   readonly definition: EntityDefinition;
@@ -581,9 +581,31 @@ export function addPanel(context: ComponentsContext): HTMLElement {
     b.addEventListener("click", then);
     return b;
   };
+  /** A layout's rooms in small: side by side, one under another, a grid, or one on another. */
+  const rooms = ({ use, count, columns }: (typeof STARTERS)[number]) => {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 20 20");
+    svg.setAttribute("class", "icon rooms");
+    svg.setAttribute("aria-hidden", "true");
+    const [across, down] = use === "row" ? [count, 1] : use === "column" ? [1, count] : use === "cells" ? [columns ?? 3, Math.ceil(count / (columns ?? 3))] : [1, 1];
+    const boxes = use === "stack"
+      ? Array.from({ length: count }, (_, k) => [3 + k * 3, 3 + k * 3, 14 - (count - 1) * 3, 14 - (count - 1) * 3])
+      : Array.from({ length: count }, (_, k) => [2 + (k % across) * (16 / across) + 0.75, 2 + Math.floor(k / across) * (16 / down) + 0.75, 16 / across - 1.5, 16 / down - 1.5]);
+    for (const [x, y, width, height] of boxes) {
+      const rect = document.createElementNS(NS, "rect");
+      for (const [name, value] of Object.entries({ x, y, width, height, rx: 1 })) rect.setAttribute(name, String(value));
+      svg.append(rect);
+    }
+    return svg;
+  };
   group("Yours", (context.parts?.() ?? []).map(([name, entry]) => chip(entry.label ?? name, entry.about, "keep", () => add(name, rootFor(name, entry), partName(entry.label ?? name)))));
+  group("Layouts", STARTERS.filter((starter) => registry.entries?.[starter.use]?.container !== undefined).map((starter) => {
+    const b = chip(starter.label, registry.entries![starter.use]!.about, "arrange", () => add(starter.use, starterRoot(starter)));
+    b.firstElementChild!.replaceWith(rooms(starter));
+    return b;
+  }));
   group("Shapes", entriesIn(registry, "shape").map(([name, entry]) => chip(name, entry.about, componentIcon((entry.makes as ShapeMade).kind), () => add(name, byItself(rootFor(name, entry), registry)))));
-  group("Layouts", entriesIn(registry, "place").filter(([, entry]) => entry.container !== undefined).map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)))));
   group("Paths", entriesIn(registry, "place").filter(([, entry]) => entry.container === undefined).map(([name, entry]) => chip(name, `An empty path, ${entry.about}: fill it with shapes or other paths`, "arrange", () => add(name, rootFor(name, entry)))));
   group("Compositions", entriesIn(registry, "composition").map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)))));
   return box;

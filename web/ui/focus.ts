@@ -158,6 +158,8 @@ export interface FocusBar {
   /** The column of actions and the strip of their choices, for the page to put over the scene. */
   readonly actions: HTMLElement;
   readonly choices: HTMLElement;
+  /** Where on the screen the choices next opened were asked for (a touch on the scene), down from the top: they open by it. */
+  choicesAt(y: number): void;
   readonly choosing: boolean;
   /** The section of it gone into, if any. */
   readonly section: string | undefined;
@@ -281,6 +283,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const go = (next: Focus, into?: string, value?: string) => {
     if (!swiping) forward = [];
     choice = undefined;
+    if (next.at !== "filling") canvas.at(undefined);
     // What fills it or goes round it is picked on the canvas; the drawer stays on what it is for.
     if (next.at === "filling" || next.at === "wrapping") {
       choice = next;
@@ -341,6 +344,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** Go to a crumb or a card: on another entity, that entity first. */
   const visit = (to: { readonly entity?: string; readonly to?: Focus; readonly section?: string; readonly value?: string }) => {
     if (to.entity !== undefined) hooks.chooseEntity(to.entity);
+    // Asked for in the drawer: its choices are not by a place on the scene.
+    canvas.at(undefined);
     go(to.to ?? { at: "none" }, to.section, to.value);
   };
   /**
@@ -1620,6 +1625,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const chosen = JSON.stringify([levelKey(focus), choice]);
     canvas.show(actions, open === undefined ? undefined : { ...open, keep: chosen === drawnChoice, close: () => {
       choice = undefined;
+      canvas.at(undefined);
       draw();
     } });
     if (choice === "blend" && chosen !== drawnChoice) {
@@ -2124,6 +2130,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     element,
     actions: canvas.column,
     choices: canvas.strip,
+    choicesAt: (y) => canvas.at(y),
     get choosing() {
       return canvas.choosing;
     },
