@@ -277,7 +277,7 @@ function hearsOf(definition: EntityDefinition, feed: Patch | undefined, patch: P
   for (const use of Object.values(definition.components ?? {})) for (const input of use.hears ?? []) heard.add(input);
   const own = [...patch.links.flatMap((link) => (typeof link.from === "string" ? [link.from] : [])), ...inputsRead(patch)];
   for (const name of own) {
-    if (/^~|[.=]/.test(name) || [patch.nodes, patch.properties, definition.racks].some((names) => names !== undefined && Object.hasOwn(names, name))) continue;
+    if (/^[~@]|[.=]/.test(name) || [patch.nodes, patch.properties, definition.racks].some((names) => names !== undefined && Object.hasOwn(names, name))) continue;
     heard.add(name);
   }
   return [...heard];
@@ -760,7 +760,7 @@ function seenFrom(scene: Scene, name: string, to: Signal["to"], place: Position)
 /** What each copy of the entity's groups hears for itself this step, into `heard` (src/scene/reach.ts). Raw: an input's shaping is the entity's. */
 function reachCopies(scene: Scene, name: string, reached: readonly Reached[], signals: readonly Signal[], heard: Record<string, number>, dt: number): void {
   const running = (scene.reaching[name] ??= {});
-  const keyOf = (one: Reached) => JSON.stringify([one.arrangement, one.input]);
+  const keyOf = (one: Reached) => JSON.stringify([one.arrangement, one.as ?? one.input]);
   for (const key in running) if (!reached.some((one) => keyOf(one) === key)) delete running[key];
   let places: ReturnType<typeof layout> | undefined;
   for (const one of reached) {

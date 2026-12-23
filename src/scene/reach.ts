@@ -27,6 +27,7 @@ import { mergeBy, type Shape } from "./inputs.ts";
 import { checkGiven, givenEach, type Given } from "./given.ts";
 import type { EntryUse } from "./arrange.ts";
 import type { Registry } from "./entity.ts";
+import type { Charted } from "./chart.ts";
 import type { Touching } from "./touched.ts";
 
 /** How one input reaches a group's copies. */
@@ -62,6 +63,8 @@ const TOUCHES = 16;
 export interface Reached {
   readonly arrangement: string;
   readonly input: string;
+  /** What each copy hears it as, when not by its own name (a chart's, src/scene/chart.ts). */
+  readonly as?: string;
   readonly reach: Reach;
   /** The group's path: a touch is worked out in its frame. */
   readonly path: string;
@@ -98,6 +101,8 @@ export interface ReachedParts {
   readonly links: readonly Link[];
   /** The layouts whose slots' looks follow the touch (touched.ts). */
   readonly touching: readonly Touching[];
+  /** The groups whose copies have states, or read each other. */
+  readonly charted?: readonly Charted[];
 }
 
 /** What copy `i` (from 0) of `arrangement` hears `input` as. */
@@ -244,7 +249,7 @@ export function travel(reached: Reached, running: Reaching, given: readonly Sent
       const was = touch.values[touch.age - wait - touch.from];
       if (was !== undefined) value = mergeBy(shape, value, was * touch.strengths[i]!);
     }
-    if (value !== undefined) heard[heardBy(reached.arrangement, i, reached.input)] = value;
+    if (value !== undefined) heard[heardBy(reached.arrangement, i, reached.as ?? reached.input)] = value;
   }
   for (let k = touches.length - 1; k >= 0; k--) {
     const touch = touches[k]!;
