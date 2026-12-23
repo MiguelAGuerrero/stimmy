@@ -20,6 +20,7 @@
 //   - a double tap on the thumb puts it back to `home`, if there is one.
 // Arrows move it by a hundredth of the track, with Shift a tenth; Home and End go to the ends.
 
+import { CURVES, type Curve } from "../../src/core/index.ts";
 import { el } from "./dom.ts";
 
 /** Where a slider's ends are, and whether its track is logarithmic (a time). */
@@ -122,6 +123,8 @@ export interface NumberOptions {
   readonly sign?: boolean;
   /** What goes before the field in the head: an icon and a name. */
   readonly head?: readonly (Node | string)[];
+  /** It is one of these, by number, rather than an amount: they are shown to pick from, in place of the slider. */
+  readonly choices?: readonly string[];
   /** A key for the field, so a rebuild can give it focus again. */
   readonly key?: string;
 }
@@ -158,8 +161,53 @@ function parse(text: string): number {
   return t === "" ? NaN : Number(t);
 }
 
+/** A choice's picture, for one that is a curve: drawn from the curve itself. */
+function curvePicture(name: string): SVGSVGElement | undefined {
+  const at = name === "straight" ? () => 0 : name === "round" ? (t: number) => Math.sqrt(1 - (2 * t - 1) ** 2) / 2 : undefined;
+  const graph = Object.hasOwn(CURVES, name) ? CURVES[name as Curve] : undefined;
+  if (at === undefined && graph === undefined) return undefined;
+  let d = "";
+  for (let k = 0; k <= 36; k++) d += `${k === 0 ? "M" : "L"}${4 + k} ${(graph === undefined ? 23 - 36 * at!(k / 36) : 24 - 15 * graph(k / 36)).toFixed(1)}`;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 44 28");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", d);
+  svg.append(path);
+  return svg;
+}
+
+/** A choice's name in plain words: "easeInOut" is "ease in out". */
+export const inWords = (name: string) => name.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`);
+
+/** A number that is one of a few things: a button each. */
+function choiceControl(options: NumberOptions, choices: readonly string[]): NumberControl {
+  const why = el("p", "num-why");
+  why.setAttribute("role", "status");
+  const buttons = choices.map((name, i) => {
+    const button = el("button", "", curvePicture(name) ?? inWords(name));
+    button.type = "button";
+    button.title = button.ariaLabel = inWords(name);
+    button.dataset.key = `${options.key ?? options.label}:${i}`;
+    button.addEventListener("click", () => {
+      const refused = options.set(i, true);
+      why.textContent = refused ?? "";
+      if (refused === undefined) show(i);
+    });
+    return button;
+  });
+  const show = (value: number) => buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === Math.round(value))));
+  show(options.value);
+  const row = el("div", "num-choices", ...buttons);
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", options.label);
+  const now = (value: number | undefined) => buttons.forEach((button, i) => button.classList.toggle("now", value !== undefined && i === Math.round(value)));
+  return { element: el("div", "num", el("div", "num-head", ...(options.head ?? []), el("span", "num-gap")), row, why), rail: el("div", ""), fraction: () => 0, setNow: now, setValue: show };
+}
+
 /** One number: a field on a slider. */
 export function numberControl(options: NumberOptions): NumberControl {
+  if (options.choices !== undefined) return choiceControl(options, options.choices);
   let scale = options.scale;
   let value = options.value;
   const root = el("div", "num");

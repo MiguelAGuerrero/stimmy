@@ -254,6 +254,8 @@ export interface PropertyKind extends Property {
   readonly advanced?: boolean;
   /** It goes round, as an angle does: a link may take it on and on. */
   readonly wraps?: boolean;
+  /** It is one of a few things rather than an amount: what each whole number from 0 stands for. An editor shows them to pick from. */
+  readonly choices?: readonly string[];
 }
 
 /** The Inspector's sections, in its order: where it is, its form, how it looks, how it sounds. */
@@ -745,7 +747,7 @@ const propertyKept = new WeakMap<PropertyKind, Property>();
 function propertyOf(kind: PropertyKind): Property {
   let kept = propertyKept.get(kind);
   if (kept === undefined) {
-    const { type: _, about: __, label: ___, section: ____, advanced: _____, wraps: ______, ...property } = kind;
+    const { type: _, about: __, label: ___, section: ____, advanced: _____, wraps: ______, choices: _______, ...property } = kind;
     propertyKept.set(kind, (kept = property));
   }
   return kept;

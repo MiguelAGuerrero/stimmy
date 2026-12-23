@@ -140,7 +140,7 @@ export function propertyIcon(property: string, type?: string): IconName {
   const key = parts[parts.length - 1]!;
   if (type === "colour" || parts.includes("fill") || ["l", "c", "h"].includes(key)) return "colour";
   if (key === "angle") return "turn";
-  if (key === "sides" || key === "star" || key === "corners") return "polygon";
+  if (key === "sides" || key === "star" || key === "corners" || /^(bend|curve)\d*$/.test(key)) return "polygon";
   if (key === "points" || key === "pinch" || key === "round") return "form";
   if (key === "radius" || type === "length") return "size";
   if (key === "strength") return "bright";

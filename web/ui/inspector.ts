@@ -28,12 +28,12 @@
 
 import { SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
 import { componentIcon, expressionIcon, icon, propertyIcon, shapeIcon, type IconName } from "./icons.ts";
-import { PATH, pathName, isBehaviour, isMapping, lookOf, rangeOfShape, withProperty, type Registry } from "../../src/scene/index.ts";
+import { componentProperties, PATH, pathName, isBehaviour, isMapping, lookOf, rangeOfShape, withProperty, type Registry } from "../../src/scene/index.ts";
 import type { Property, Range } from "../../src/core/index.ts";
 import type { EntityDefinition, LiveEntity, Position, Shape } from "../../src/scene/index.ts";
 import { GROUP_COLOURS, type Modulation } from "./patch-graph.ts";
 import { el } from "./dom.ts";
-import { fallbackScale, numberControl, type NumberControl } from "./number.ts";
+import { fallbackScale, inWords, numberControl, type NumberControl } from "./number.ts";
 import { amountSpan, linksOn, toMove, toSet, unlink, withAmount } from "./links.ts";
 import { amountRows, type Picking, type RowLinks } from "./link-rows.ts";
 import { behaviourCard, behavioursOn, type BehaviourContext } from "./behaviours.ts";
@@ -431,6 +431,11 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     if (final) setTimeout(() => hooks.setDefinition(edited));
     else hooks.setDefinition(edited);
   };
+  /** What a property of a component picks from, if it is one of a few things. */
+  const choicesOf = (property: string): readonly string[] | undefined => {
+    const component = Object.keys(definition.components ?? {}).find((name) => property.startsWith(`${name}.`) && !property.slice(name.length + 1).includes("."));
+    return component === undefined ? undefined : componentProperties(definition.components![component]!, hooks.registry)[property.slice(component.length + 1)]?.choices;
+  };
   /**
    * A property's rest on a slider between its min and max, the ends fields of
    * their own (docs/mockups/inspector-drill.html). A rest typed past an end
@@ -438,7 +443,9 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
    */
   const propertyControl = (property: string, spec: Property, head: readonly (Node | string)[]): NumberControl => {
     const range = spec.range;
+    const choices = choicesOf(property);
     return numberControl({
+      ...(choices === undefined ? {} : { choices }),
       label: property,
       key: `rest:${property}`,
       value: spec.rest,
@@ -639,6 +646,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     const ink = groups.length === 0 ? "#5a6080" : colour(groups[0]!);
     let shownValue = "";
     let frame = 0;
+    const choices = choicesOf(property);
     updates.push((now) => {
       if (lane.moving) history.push(now.state.values[traced] ?? 0);
       if (!lane.shown) return;
@@ -648,7 +656,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
         if (css !== shownValue) value.style.background = shownValue = css;
       } else {
         const v = now.state.values[property];
-        const text = v === undefined ? "" : v.toFixed(decimals(range));
+        const text = v === undefined ? "" : choices === undefined ? v.toFixed(decimals(range)) : inWords(choices[Math.round(v)] ?? "");
         if (text !== shownValue) value.textContent = shownValue = text;
       }
       if (lane.moving && (frame++ & 1) === 0) drawTrace(trace, history, least, ink);

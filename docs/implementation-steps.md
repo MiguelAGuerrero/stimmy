@@ -3156,7 +3156,7 @@ The first of three: what a thing remembers of its taps and holds, as drivers. Mo
 - `test/normalized.test.ts`: of the memories only strength goes half as far for half as strong a tap; the rest say how many, when, how long or where.
 - **Fixed on the way**: a tap that started and ended between two frames was lost, to the scene as well. The page looks at the hand once a frame to know whether anything changed, and that look cleared it before a step had read it (`read(..., peek)`, `web/ui/hand.ts`).
 
-States came next (step 227), then links that read a value of up to two seconds ago (step 230). A sound's or a loop's taps count too, but have no place unless they were touched somewhere.
+States came next (step 227), then links that read a value of up to two seconds ago (step 231). A sound's or a loop's taps count too, but have no place unless they were touched somewhere.
 
 Checked: type check, tests (`test/memory.test.ts`), build. In Chromium as an iPhone 13: taps and holds on the pad, in Play on the scene and on its zones; tap count linked to the disc's size from its row; the line dragged. Not tried on a real phone.
 
@@ -3215,7 +3215,17 @@ Also in, with nothing in the editor yet: **`delay`**, a primitive (`src/core/del
 
 Checked: type check, tests (`test/delay.test.ts`; the compiled engine and lanes held to the reference on it), build, bench. In Chromium at 390 and 320 points: two states, their arrows opened and changed, turned on by taps and off by quiet. Not tried on a real phone.
 
-### Step 230: a value from a moment ago, and a property that moves another (the owner, of three steps: "History, states, then any past value")
+### Step 230: sides that follow a curve (the owner: "we can use our curve functions to find the path thing between any 2 points on the polygon", and a bend as "a nice quality of life")
+
+- **`curve`** on the `free` kind says what every side follows from one corner to the next: straight, round (an arc), or a curve a value takes over a phase (ease in, ease out, ease in out, back out, elastic out; `CURVES` in `src/core/graph.ts`, no copies of them). **`bend`** says how much: a square with round sides at 0.41 is a circle, at 0 it is a square again, and it links as any property does. Each side may have a curve of its own and add to the bend (`curve1`, `bend1` ... under All properties, Shape, Advanced).
+- **How it is drawn** (`free` in `web/render/shapes.ts`): the piece between a side and its curve is turned inside out, which adds what is outside and takes away what is inside, so sides that cross still draw. A side is one float beside its corners, two more attributes in the buffer only such scenes have.
+- **`choices`** on a property kind: it is one of a few things rather than an amount, and the editor shows them to pick from, a curve as its picture (`choiceControl`, `web/ui/number.ts`).
+
+Not yet: a handle at a side's middle to bend it on the canvas, with the handles for every shape.
+
+Checked: type check, tests, build. In Chromium at an emulated iPhone 13: every curve bent both ways, sides of their own, turned and crossed, in Play at full resolution; a curve picked for all sides in Look and for one side in All properties. Not tried on a real phone.
+
+### Step 231: a value from a moment ago, and a property that moves another (the owner, of three steps: "History, states, then any past value")
 
 The last of the three, on the `delay` of step 229.
 
