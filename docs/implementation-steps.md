@@ -3623,6 +3623,13 @@ The drawer's list of what a level holds is scrolled under a band in its middle (
 - Not as the mockup: the two levels are not side by side under the finger; the one left goes off, then the other comes in. What a template draws in a slot nothing fills is found in the scene by the slot's name. A repeated entity's row marks the one copy watched. On a wide screen the list is the same three rows high.
 - The eye that hides the scene's tools goes to the left corner on a phone on its side, where the view's tools stand at the right (it covered the hand).
 
+### Step 274: a level's views on the canvas, by the shape (the owner: "the component pills that are in the drawer should actually just become part of the pills that are in the canvas. Much like how edit tools are co-located next to the component itself"; of `docs/mockups/views-on-canvas.html`, "By the shape"; "clean up the pill. It's a little tight with the text")
+
+The row of views under the list (Layer, Transform, Shape, Appearance, History, States, All) is a pill in the scene (`views` of the focus bar, `showViews` in `web/ui/focus.ts`; `placeViews` in `web/main.ts`): under the box and handles of what is chosen, over them where there is no room under, at the scene's foot over the view's tools when nothing in it is chosen. Each is its icon over its name. It stays while a view is open, that one pressed, so one view is gone to from another in a touch, and pressed again it is the level's list once more. The drawer holds the list, or the view opened, and nothing else. What Add offers (Shapes, Paths, Layouts ...) is not a view of anything and stays a row in the drawer. The eye that hides the scene's tools hides it; it is away on the Sounds tab and while a link or a choice is being made.
+
+- Figma, as far as recalled (its pages could not be opened from here): properties in sections in the panel, the selection's actions apart from them, and in FigJam a toolbar that floats by the selection, which this follows.
+- Not done: the pill does not step aside while a handle is dragged; on a wide screen it is by the shape too.
+
 ## Not built yet, or open
 
 | Item | Status |

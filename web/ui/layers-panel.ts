@@ -120,7 +120,9 @@ function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[
     leave(1, rows[k]!.go);
   };
   // The list is made again at every edit: its place in the band is found once it is in the page.
-  requestAnimationFrame(() => place(false));
+  requestAnimationFrame(() => {
+    if (box.isConnected) place(false);
+  });
   box.addEventListener("wheel", (event) => {
     event.preventDefault();
     pos = Math.max(0, Math.min(last, Math.round(pos) + Math.sign(event.deltaY)));
