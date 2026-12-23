@@ -24,7 +24,7 @@ import { ARRANGEMENT_BUDGET, componentKind, evaluate, isShapeMade, knobValues, e
 import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
 import { fallbackScale, numberControl, type NumberControl } from "./number.ts";
-import { applyEntry, entriesIn, formulaOf, freshName, knobNumber, madeCount, movedStep, openAsComponents, repeatGroup, rollRoot, rootFor, selected, switched, withArrangement } from "./compose.ts";
+import { applyEntry, byItself, entriesIn, formulaOf, freshName, knobNumber, madeCount, movedStep, openAsComponents, repeatGroup, rollRoot, rootFor, selected, switched, withArrangement } from "./compose.ts";
 
 export interface ComponentsContext {
   readonly definition: EntityDefinition;
@@ -520,7 +520,7 @@ export function arrangementPanel(name: string, root: ArrangementRoot, context: C
     if (refused === undefined) context.announce?.(`applied to ${name}`, definition);
     return refused;
   }, () => {
-    if (apply(repeatGroup(root)) === undefined) context.announce?.(`${name} repeated`, definition);
+    if (apply(repeatGroup(root, registry)) === undefined) context.announce?.(`${name} repeated`, definition);
   });
   const body = madeBody(made as Made, ui, keep, name);
   const tools = el("div", "chips arrangement-tools");
@@ -579,7 +579,7 @@ export function addPanel(context: ComponentsContext): HTMLElement {
     return b;
   };
   group("Yours", (context.parts?.() ?? []).map(([name, entry]) => chip(entry.label ?? name, entry.about, "keep", () => add(name, rootFor(name, entry), partName(entry.label ?? name)))));
-  group("Shapes", entriesIn(registry, "shape").map(([name, entry]) => chip(name, entry.about, componentIcon((entry.makes as ShapeMade).kind), () => add(name, rootFor(name, entry)))));
+  group("Shapes", entriesIn(registry, "shape").map(([name, entry]) => chip(name, entry.about, componentIcon((entry.makes as ShapeMade).kind), () => add(name, byItself(rootFor(name, entry), registry)))));
   group("Layouts", entriesIn(registry, "place").filter(([, entry]) => entry.container !== undefined).map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)))));
   group("Paths", entriesIn(registry, "place").filter(([, entry]) => entry.container === undefined).map(([name, entry]) => chip(name, `An empty path, ${entry.about}: fill it with shapes or other paths`, "arrange", () => add(name, rootFor(name, entry)))));
   group("Compositions", entriesIn(registry, "composition").map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)))));

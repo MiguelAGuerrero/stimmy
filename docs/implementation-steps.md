@@ -3248,7 +3248,7 @@ What is chosen in Edit has a box with handles, as in a photo editor:
 | a side | width or height alone | the size or the width |
 | a corner of the box | scales it, its proportions kept | the size |
 | ↻ | turns it, catching at each eighth | the turn |
-| the dot in its colour | | opens a colour pad under the scene, with a link button |
+| the drop in its colour (a dot until step 236) | | opens a colour pad under the scene, with a link button |
 | two fingers | scale, turn and move at once | |
 
 - **A tap links.** It opens that property's motions; with a driver in hand from the tray, it links it at once. A handle whose property something moves takes that motion's colour. A rare property (a corner's) has a row at its level only while it is linked or being linked.
@@ -3291,7 +3291,17 @@ The size was kept; the view framed itself anew round the larger part, which hid 
 
 Checked: type check, tests, build. In Chromium at an emulated iPhone 13 and on a desktop: a shape made larger and smaller by its corner, as large after letting go as before, alone, in the scene and in Play; one star of a ring fitted, scaled and let go of; a group. Not tried on a real phone.
 
-### Step 236: components of one's own, with slots, and layouts (the owner: "a component builder so that I can reuse different types of components as named references that I can effectively use as any shape"; "like think CSS, where you can position its elements with a strategy")
+### Step 236: the shape in sight under its handles (the owner: "this is very confusing. I click circle, but it's selecting something that isn't the circle")
+
+A new circle was 12 across from its middle, all of it under the ✛ at the box's middle, and the round dot of its colour below looked like the circle.
+
+- **Nothing sits over a shape**: ✛ is beside ↻, out of the box. Dragging the shape itself still moves it. A path's ✛ stays at its middle, where it turns about.
+- **The colour is a drop on a button**, as ↻ is one, in place of a dot.
+- **A shape added by itself starts at 60** (`byItself`, `web/ui/compose.ts`), in place of 12, which is a copy's size. Laid out or repeated, it is made smaller if its copies would run together.
+
+Checked: type check, tests (`test/compose.test.ts`), build. In Chromium at an emulated iPhone 13 and at a desktop's size: a circle of 12 and a star of 9 in sight in their boxes, moved, linked and coloured by the new handles; a circle added. Not tried on a real phone.
+
+### Step 237: components of one's own, with slots, and layouts (the owner: "a component builder so that I can reuse different types of components as named references that I can effectively use as any shape"; "like think CSS, where you can position its elements with a strategy")
 
 Designed in `docs/slots-plan.md`, built from it:
 

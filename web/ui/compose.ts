@@ -8,7 +8,7 @@
 // selector. And taking a component or a group away with all that hangs on it.
 
 import { isState, playedBy, tidied } from "./motion-links.ts";
-import { copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isHole, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type RackDefinition, type Registry, type Step, slotKey, slotsOfEntry, type Hole } from "../../src/scene/index.ts";
+import { copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isHole, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type RackDefinition, type Registry, type Step, slotKey, spacing, slotsOfEntry, type Hole } from "../../src/scene/index.ts";
 import type { Link } from "../../src/core/index.ts";
 
 /** How many shapes the arrangement `name` makes in this (expanded) definition: its pivots and its path, unseen, are not counted. */
@@ -493,13 +493,15 @@ export function applyEntry(root: ArrangementRoot, entryName: string, registry: R
   const { made, back } = unrooted(root);
   const step: Step = { use: entryName };
   if (isArrangement(made)) return back({ ...made, steps: [...(made.steps ?? []), step] });
-  return back({ count: entry.group === "place" ? 12 : 1, steps: [step], each: { [childName(made)]: made } });
+  const once: Arrangement = { count: entry.group === "place" ? 12 : 1, steps: [step], each: { [childName(made)]: made } };
+  return back({ ...once, each: { [childName(made)]: roomFor(made, spacing(copyCentres(once as ArrangementRoot, registry)), registry) } });
 }
 
 /** A group repeated: six of it round a ring, each holding the group as it was (nested, so its own steps still apply inside). */
-export function repeatGroup(root: ArrangementRoot): ArrangementRoot {
+export function repeatGroup(root: ArrangementRoot, registry: Registry): ArrangementRoot {
   const { made, back } = unrooted(root);
-  return back({ count: 6, steps: [{ use: "ring", knobs: { radius: 120 } }], each: { [childName(made)]: made } });
+  // Six round a ring are as far apart as it is from its middle.
+  return back({ count: 6, steps: [{ use: "ring", knobs: { radius: 120 } }], each: { [childName(made)]: roomFor(made, 120, registry) } });
 }
 
 /** A chain with the step at `index` moved `by` places (−1 up, 1 down), kept within the chain. */
@@ -545,6 +547,22 @@ export function emptied(root: ArrangementRoot): ArrangementRoot {
     return { ...at, each: {} };
   };
   return isArrangement(made) ? back(into(made) as Arrangement) : root;
+}
+
+/** How large a shape added by itself is: seen well on a phone, its handles clear of it. */
+const ALONE = 60;
+/** A shape as it is added by itself, not to a path: large enough to see and to take hold of; anything else, as it is. */
+export function byItself(root: ArrangementRoot, registry: Registry): ArrangementRoot {
+  if (!isEntryUse(root)) return root;
+  const entry = entryOf(root.use, registry);
+  return entry.group !== "shape" || entry.knobs?.size === undefined || root.knobs?.size !== undefined ? root : { ...root, knobs: { ...(root.knobs ?? {}), size: Math.min(ALONE, entry.knobs.size.max) } };
+}
+
+/** A shape that is to be repeated `room` apart, made smaller if its copies would run together. */
+function roomFor(made: Made, room: number, registry: Registry): Made {
+  if (!isEntryUse(made) || typeof made.knobs?.size !== "number") return made;
+  const next = fitted(made, room, registry) as EntryUse;
+  return (next.knobs?.size as number) < made.knobs.size ? next : made;
 }
 
 /**

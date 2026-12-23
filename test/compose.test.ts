@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, expandRepeats, instantiate, isEntryUse, replaceEntity, slotsOf, spacing, stepScene, withProperty, type EntityDefinition } from "../src/scene/index.ts";
-import { addedAt, applyEntry, emptied, emptyPath, entriesIn, filled, fitted, heldLabel, pathAt, takenOffAt, withPathAt, holdings, holdsNothing, movedInto, formulaOf, freshName, madeCount, movedStep, nestedCount, openAsComponents, repeatGroup, rolled, rollRoot, rootFor, selected, switched, unmade, withArrangement, withoutComponent } from "../web/ui/compose.ts";
+import { addedAt, applyEntry, byItself, emptied, emptyPath, entriesIn, filled, fitted, heldLabel, pathAt, takenOffAt, withPathAt, holdings, holdsNothing, movedInto, formulaOf, freshName, madeCount, movedStep, nestedCount, openAsComponents, repeatGroup, rolled, rollRoot, rootFor, selected, switched, unmade, withArrangement, withoutComponent } from "../web/ui/compose.ts";
 import { planLanes } from "../web/ui/lanes.ts";
 import { GARDEN_ENTITY } from "../web/scenes/garden.ts";
 import { SCENES } from "../web/scenes/index.ts";
@@ -97,7 +97,7 @@ test("applying to a group: a lone shape wrapped (twelve for a layout, one otherw
   const one = applyEntry({ use: "sunflower" }, "pulse", LIBRARY);
   assert.ok(!isEntryUse(one) && one.count === 1);
   assert.throws(() => applyEntry(ring, "every other", LIBRARY), /not a step/);
-  const repeated = repeatGroup(ring);
+  const repeated = repeatGroup(ring, LIBRARY);
   assert.ok(!isEntryUse(repeated) && repeated.count === 6 && repeated.parent === "wheel");
   assert.ok("group" in repeated.each && !("parent" in repeated.each.group!));
   const { parent: _parent, ...free } = repeated;
@@ -247,4 +247,17 @@ test("a path nested in a group is a level of its own: its copies filled beside w
   assert.equal(slotsOf(full, LIBRARY, ["spiral"]).slots.length, 72);
   assert.equal(slotsOf(full, LIBRARY, []).slots.length, 12);
   assert.equal(pathAt(full, ["star"]), undefined);
+});
+
+test("a shape added by itself is large enough to see; laid out, its copies stay apart; anything else is as it was", () => {
+  const circle = byItself({ use: "circle" }, LIBRARY);
+  assert.deepEqual(circle, { use: "circle", knobs: { size: 60 } });
+  assert.deepEqual(byItself({ use: "circle", knobs: { size: 5 } }, LIBRARY), { use: "circle", knobs: { size: 5 } });
+  assert.deepEqual(byItself({ use: "sunflower" }, LIBRARY), { use: "sunflower" });
+  const sizeIn = (root: unknown) => (root as { each: { circle: { knobs: { size: number } } } }).each.circle.knobs.size;
+  assert.equal(sizeIn(repeatGroup(circle, LIBRARY)), 42);
+  const ringed = applyEntry(circle, "ring", LIBRARY);
+  assert.ok(sizeIn(ringed) < 30, `${sizeIn(ringed)}`);
+  // One copy, as a turn is given: nothing to run into.
+  assert.equal(sizeIn(applyEntry(circle, "face out", LIBRARY)), 60);
 });

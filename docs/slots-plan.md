@@ -84,7 +84,7 @@ Each becomes a template whose slots are filled, by default, with what it holds t
 5. **Behaviour**: a component's own motions kept with it, motions as slots, who and when over named slots, then answers and room.
 6. **Compositions as templates**, with their defaults, and the example designs as scenes to open.
 
-**As built** (step 236: steps 1 to 5 but for motions as slots, one slot answering another, and room given and taken live). `src/scene/arrange.ts` holds `where`, `fit`, `share`, `align`, `grow`, `Hole` and `fill`; `src/scene/component.ts` puts components in place; `web/parts.ts` keeps one's own. The focus bar (`web/ui/focus.ts`) shows a path's slots as cards, its rule as chips, and how each thing sits in its slot in a Slot section.
+**As built** (step 237: steps 1 to 5 but for motions as slots, one slot answering another, and room given and taken live). `src/scene/arrange.ts` holds `where`, `fit`, `share`, `align`, `grow`, `Hole` and `fill`; `src/scene/component.ts` puts components in place; `web/parts.ts` keeps one's own. The focus bar (`web/ui/focus.ts`) shows a path's slots as cards, its rule as chips, and how each thing sits in its slot in a Slot section.
 
 ### Layouts and relative sizes (the owner: "think CSS, where you can position its elements with a strategy")
 

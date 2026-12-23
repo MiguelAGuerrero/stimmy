@@ -1131,7 +1131,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           if (refused === undefined) go(isArrangement(next) ? { at: "step", group, inner, step: (next.steps ?? []).length - 1 } : { at: "group", group, inner });
           return refused;
         }, () => {
-          if (setLevel(group, inner, repeatGroup(level), `${inner.at(-1) ?? group} repeated`) === undefined) go({ at: "group", group, inner });
+          if (setLevel(group, inner, repeatGroup(level, hooks.registry), `${inner.at(-1) ?? group} repeated`) === undefined) go({ at: "group", group, inner });
         }, (entry) => {
           // A motion a touch plays: who, order and an expression, each then to change.
           if (inner.length > 0 || !isArrangement(root) || !Object.hasOwn(PLAYED_MOTIONS, entry)) return false;
