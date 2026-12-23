@@ -127,6 +127,8 @@ function drag(target, move, prop) {
   if (prop !== undefined) target.dataset.prop = prop;
   target.addEventListener("pointerdown", (event) => {
     event.preventDefault(); event.stopPropagation();
+    // The handle is drawn again as it moves, so the touch is held by the stage, which stays.
+    try { stage.setPointerCapture(event.pointerId); } catch {}
     const from = { px: event.clientX, py: event.clientY, s: { ...S } };
     let moved = false;
     dragging = true;
