@@ -37,8 +37,8 @@ import { attachTray, type Armed, type TrayChip } from "./ui/tray.ts";
 import { amountOf, type Picking, type RowLinks, type RowMotion } from "./ui/link-rows.ts";
 import { addsTo, changesControls, controlAmount, controlsOf, controlSpan, cutFrom, fedBy, givesOf, isState, playPort, rackOf, setAdd, tidied, wireAmount, wiresAt, withWires, type LinkAt } from "./ui/motion-links.ts";
 import { propertyLabel as propertyName } from "./ui/components.ts";
-import { amountSpan, byUse, followSizes, freshRack, kindOf, link, linksOn, looksBack, renamed, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type Uses } from "./ui/links.ts";
-import { expressionIcon, shapeIcon } from "./ui/icons.ts";
+import { amountSpan, byUse, followSizes, freshRack, kindOf, link, linksOn, looksBack, renamed, valuesFor, withAgo, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type Uses } from "./ui/links.ts";
+import { expressionIcon, propertyIcon, shapeIcon } from "./ui/icons.ts";
 import { dragging, whenSettled } from "./ui/number.ts";
 import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
 import { aloneOf, framed, inCopy, joined, type Box } from "./ui/alone.ts";
@@ -2526,6 +2526,15 @@ function reaches(live: LiveEntity, driver: Driver, property: string): boolean {
   if (on === undefined || !suits(motion, on)) return false;
   return driver.kind !== "shared" || !linksOn(live.definition, live.racks, on).some((tag) => tag.rack === driver.rack);
 }
+/** The chosen entity's properties that move, to move `property` by. */
+function valueChips(property: string): TrayChip[] {
+  const live = world.entities[selected]!;
+  const knobs = knobPages(live, LIBRARY, true).flatMap((page) => page.knobs);
+  return valuesFor(live.definition, live.racks, knobs, property).map(({ knob, driver }) => {
+    const label = propertyLabel(live, knob.property);
+    return { key: `value:${knob.property}`, label, icon: propertyIcon(knob.property), colour: expressionColour("follows"), title: label, driver, group: "here" };
+  });
+}
 /** Links as a row shows and makes them (ui/link-rows.ts), for the chosen entity. */
 const rowLinks: RowLinks = {
   has: (property) => knobOf(world.entities[selected]!, property) !== undefined,
@@ -2533,8 +2542,8 @@ const rowLinks: RowLinks = {
     const live = world.entities[selected]!;
     const knob = knobOf(live, property);
     if (knob === undefined) return [];
-    return linksOn(live.definition, live.racks, knob).map(({ rack, use, amount, mixes }) => ({
-      key: rack, label: rack, icon: expressionIcon(use.behaviour), colour: expressionColour(use.behaviour), amount, mixes, span: amountSpan(knob, amount),
+    return linksOn(live.definition, live.racks, knob).map(({ rack, use, amount, mixes, ago }) => ({
+      key: rack, label: rack, icon: expressionIcon(use.behaviour), colour: expressionColour(use.behaviour), amount, mixes, ago, span: amountSpan(knob, amount),
       ...(wiresAt(use, { to: knob.channels ?? [knob.property, ...(colourOf(live, property)?.channels ?? [])] }).length === 0 ? {} : { now: () => world.entities[selected]?.state.nodes[`${amountNode(rack, property)}.now`]?.output }),
     }));
   },
@@ -2547,14 +2556,16 @@ const rowLinks: RowLinks = {
   },
   motions: (property) => {
     const live = world.entities[selected]!;
-    return trayChips().filter(({ driver }) => (driver.kind === "motion" || driver.kind === "shared") && reaches(live, driver, property));
+    const chips = trayChips();
+    const here = chips.filter(({ driver }) => driver.kind === "shared");
+    return [...here, ...valueChips(property), ...chips.filter(({ driver }) => driver.kind === "motion")].filter(({ driver }) => reaches(live, driver, property));
   },
   armed: (property) => {
     const armed = tray?.current;
     return armed !== undefined && reaches(world.entities[selected]!, armed.driver, property) ? armed.chip.colour : undefined;
   },
   link: (property, key) => {
-    const chip = key === undefined ? undefined : trayChips().find((c) => c.key === key);
+    const chip = key === undefined ? undefined : [...trayChips(), ...valueChips(property)].find((c) => c.key === key);
     const armed = chip === undefined ? tray?.current : { chip, driver: chip.driver, label: chip.label };
     return linkTo(selected, [{ component: property.slice(0, property.indexOf(".")), property, alone: true }], armed, selected);
   },
@@ -2570,6 +2581,13 @@ const rowLinks: RowLinks = {
     if (knob === undefined) return undefined;
     const left = unlink(live.definition, live.racks, rack, knob);
     return tryRebuild(selected, { definition: left.definition, racks: [...left.racks] });
+  },
+  setAgo: (property, rack, seconds) => {
+    const live = world.entities[selected]!;
+    const knob = linkedKnob(live, property, rack);
+    if (knob === undefined) return undefined;
+    // Two that follow each other go round for ever unless one looks back.
+    return tryRebuild(selected, { definition: withAgo(live.definition, rack, knob, seconds) })?.replace(/^.*part of a loop.*$/s, "they move each other");
   },
   open: (rack) => openMotion(selected, rack),
   plays: (rack) => {
