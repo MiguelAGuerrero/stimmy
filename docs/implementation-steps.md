@@ -3156,7 +3156,7 @@ The first of three: what a thing remembers of its taps and holds, as drivers. Mo
 - `test/normalized.test.ts`: of the memories only strength goes half as far for half as strong a tap; the rest say how many, when, how long or where.
 - **Fixed on the way**: a tap that started and ended between two frames was lost, to the scene as well. The page looks at the hand once a frame to know whether anything changed, and that look cleared it before a step had read it (`read(..., peek)`, `web/ui/hand.ts`).
 
-Not yet: states switched by the history (next), and a link that reads a value of up to two seconds ago (after it). A sound's or a loop's taps count too, but have no place unless they were touched somewhere.
+Not yet: states switched by the history (step 227), and a link that reads a value of up to two seconds ago (after it). A sound's or a loop's taps count too, but have no place unless they were touched somewhere.
 
 Checked: type check, tests (`test/memory.test.ts`), build. In Chromium as an iPhone 13: taps and holds on the pad, in Play on the scene and on its zones; tap count linked to the disc's size from its row; the line dragged. Not tried on a real phone.
 
@@ -3175,9 +3175,59 @@ The `line` and `polygon` kinds had been drawn since step 102, by scenes written 
 - A line's glow is no longer cut at the edge of its square.
 - Holds instead keeps a line's length as the new shape's size, as it did a radius.
 
-Dragging the corners on the canvas comes with the handles for every shape; until then they are under All properties, Shape, Advanced.
+Dragging the corners on the canvas came with the handles for every shape (step 229).
 
 Checked: type check, tests, build, bench (no steady difference beyond its noise). In Chromium at an emulated iPhone 13: a polygon and a line added to a new scene, a ring filled with rectangles, nine free shapes even, turned, dented and crossed, in Edit and in Play. Not tried on a real phone.
+
+### Step 227: states (the owner: "Part of me wants to use state as a general reference"; "Our original model had something like the excited state, which triggers when a steady rhythm was detected and dissipates after 3 seconds")
+
+The second of three. An entity's state is on or off, has a name, and is linked as anything else.
+
+- **`state`**, an expression (`src/library/expressions/index.ts`), of the primitives there were: a machine of two states over the history of step 225. On: steady taps, a tap count, a pace, or a hold's length; off: quiet for a while, the next tap, or a hold's length. Each is a knob, 0 not asked; on needs every one asked, off any one. Its `amount` goes from 0 to 1 and back over `ease`. As it comes it is the original: four steady taps, then three quiet seconds.
+- **What turned it is spent**: only what came since it turned counts, so one tap on, one tap off is a switch, and a hold that turned it off does not turn it back on.
+- **States**, a section of the focus bar after History (`web/ui/states.ts`): a card each, lit while it is on, with its name (typed over to change it), what turns it on and off, a bin and a link button. How far back it looks is the line on the history's strip. A state is a rack, so its name is read anywhere: `"excited.amount"`, `"excited.amount=on"`. Linked to a motion's control or a link's amount (steps 201 and 207), it makes a thing answer differently while it is on.
+- A state stays when it moves nothing (`isState`), where another motion goes with its last link. `renamed` (`web/ui/links.ts`) gives a rack another name wherever it is read.
+
+The circle and Hum are as they were: their "excitement" is still a swing, which finds its own beat. Not yet: a state of the whole scene, read by several entities, and more than two states in one.
+
+Checked: type check, tests (`test/state.test.ts`), build. In Chromium as an iPhone 13: added, turned on by four steady taps and off after three seconds, set to a count and the next tap, renamed, linked to the disc's size, removed. Not tried on a real phone.
+
+### Step 228: an expression's card says its chain (the owner: "the driven by thing could just be better expressed within the expression summary. Much like we discussed before, that event, input, expression, output")
+
+A card said what drives it twice, and the two could disagree: "nothing › turn" over a "Driven by" section.
+
+- **The chain** (`chainOf`, `web/ui/behaviours.ts`), in place of the summary's line, Driven by, Moves and the expression's picker: `tap › pulse › size`. An input is named only when there is more than one: `pushed by hold`, `shoved by tap › drives › size`. Closed, it is one line of words.
+- **Each part is pressed to change it**: what plays it, with its amounts and what else could; the expression, by its picker; what it moves, and how far. One is open at a time, under the chain. An input nothing plays is a dashed part with a link; with a driver in hand, the parts it can play say Link.
+- **What is only set stays a number below.** Once something changes it, it joins the chain (`rests at amount`).
+- **Where a tap lands** is not said beside the tap that gives it.
+- `height`, and where a `goes there` goes and rests, have ranges, so they have sliders; `adds up` is `fed by` and `bumped by`.
+- After a link, the card is brought back to its top. The form that added a behaviour by hand, no longer opened from anywhere, is gone.
+
+Checked: type check, tests, build. In Chromium at 390 and 320 points and on a desktop: a pulse's tap taken off and linked again, from its part and from the tray; made a drives, a hold added; six other expressions. Not tried on a real phone.
+
+### Step 229: a shape moved, stretched, turned and coloured where it is (the owner: "you can just expand the width, move them, drag them, scale them, turn them in place without having to go through a form"; "This also includes color"; "ensure that we can quickly link based on the handles that the canvas gives to the user")
+
+What is chosen in Edit has a box with handles, as in a photo editor:
+
+| Handle | Dragged | Tapped |
+|---|---|---|
+| ✛ and the shape itself | moves it | asks: across or down |
+| a side | width or height alone | the size or the width |
+| a corner of the box | scales it, its proportions kept | the size |
+| ↻ | turns it, catching at each eighth | the turn |
+| the dot in its colour | | opens a colour pad under the scene, with a link button |
+| two fingers | scale, turn and move at once | |
+
+- **A tap links.** It opens that property's motions; with a driver in hand from the tray, it links it at once. A handle whose property something moves takes that motion's colour. A rare property (a corner's) has a row at its level only while it is linked or being linked.
+- **Any kind says its own handles**, as data: `box` and `handles` on a component kind, formulas of its properties, and of `x` and `y` where the finger is (`src/library/components.ts`; `ShapeBox`, `ShapeHandle` in `src/scene/entity.ts`). The page names no kind. A line has its two ends and its thickness; a free polygon, a round handle on each corner (`own`: drawn right on the shape, clear of the box).
+- **Width is a property**, `stretch`, on every shape but the line, linkable like the rest. A row of the instance buffer grew from 12 floats to 16 for its frame: stretch, and the turn, now undone once in the vertex stage for every kind rather than in each. Edges and outlines stay as thick all round (`apart`, `web/render/shapes.ts`).
+- **A path has the same box** (`wide` and `tall` beside its scale, `PathSettings`): its copies' places stretch, the copies do not. It replaces the group's own turn and scale handles. Its layout's knobs keep theirs, over the box.
+- **Nothing is made again while a finger is down.** What a drag asks for is written over the running values (`previewed`) and the edit made once, on letting go (`written`, `web/ui/shape-box.ts`). A colour dragged over 800 linked copies stays at about 25 MB.
+- Where the scene is too short for ↻ and the colour above and below, they go to the sides.
+
+Not yet: drawing a path freehand (the owner: "Just reshaping for now").
+
+Checked: type check, tests (`test/shape-box.test.ts` new), build, bench (tiles ×1,951: a step 3.0 to 3.4 ms, packing 2.2 to 3.0 ms; the circle no different). In Chromium at an emulated iPhone 13 and at a desktop's size: a disc, a star, a line and a free polygon shaped; a ring, and a ring inside a ring, widened and turned; taps and the tray linking a turn, a width and a corner; a pinch; colour on a star and on 800 linked copies. Not tried on a real phone.
 
 ## Not built yet, or open
 

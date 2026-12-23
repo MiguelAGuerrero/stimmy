@@ -2,14 +2,14 @@
 // library expression added to one of an entity's components, like a
 // component in Unity's stack. Each is a card under its component:
 //
-//   closed   what drives it → what it moves, a trace of its last seconds, on/off
-//   opened   what drives it   a sentence with its picks and its numbers
+//   closed   what plays it › the expression › what it moves, a trace, on/off
+//   opened   the same chain, each part pressed to change it: what plays it and
+//            by how much, which expression, what it moves and how far
+//            its numbers
 //            how it works     a phase diagram: the expression run alone on an
 //                             example of what drives it (the engine is pure, so
 //                             it is the same calculation), what comes in and
 //                             what it answers
-//            what it moves    each target with how far; ✕ takes one off, and
-//                             "+ also move…" adds one
 //            remove
 //
 // "+ Add behaviour to <component>" offers the library, what can drive the one
@@ -25,10 +25,10 @@ import {
 } from "../../src/scene/index.ts";
 import { defaultDepth, effectKnobs, knobPages, type Knob } from "./entity-graph.ts";
 import { el } from "./dom.ts";
-import { markWords, wordOf } from "../vocabulary.ts";
+import { isLanding, markWords, wordOf } from "../vocabulary.ts";
 import { heardShape, outputFor, suits, swapped } from "./links.ts";
-import { linkedRow, playedControl, type Picking, type RowLinks } from "./link-rows.ts";
-import { controlsOf, fedBy, playedBy, portLabel, rackOf, setBase, tidied } from "./motion-links.ts";
+import { amountOf, linkedRow, playedControl, type Picking, type RowLinks } from "./link-rows.ts";
+import { controlsOf, fedBy, playedBy, rackOf, setBase, tidied } from "./motion-links.ts";
 import { fallbackScale, numberControl } from "./number.ts";
 import { expressionIcon, icon, propertyIcon, componentIcon, shapeIcon } from "./icons.ts";
 
@@ -157,6 +157,33 @@ export function runBehaviour(use: BehaviourUse, registry: Registry, sources: rea
 /** A number or curve written in plain words. */
 export const shortNumber = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : +v.toFixed(2) + "");
 
+/** An input of a behaviour in its chain: what it is called, what plays it, and whether it is there to be played rather than set. */
+export interface Slot {
+  readonly port: string;
+  readonly label: string;
+  readonly from: readonly string[];
+  readonly open: boolean;
+}
+
+/**
+ * What plays `use`, for its chain: every input that has no value of its own to
+ * set, played or not, and those that have one while something changes them.
+ * Where a tap lands comes with the tap, so it is not said beside it.
+ */
+export function chainOf(use: BehaviourUse, registry: Registry): Slot[] {
+  return controlsOf(use, registry).flatMap(({ port, label, range }) => {
+    const all = fedBy(use, port).map(({ from }) => from);
+    const from = all.filter((ref) => !isLanding(ref));
+    const open = range === undefined;
+    return (open ? all.length > 0 && from.length === 0 : from.length === 0) ? [] : [{ port, label, from, open }];
+  });
+}
+
+/** The key of a chain's end, where a port is named. */
+const ENDS = "›";
+/** Which part of a chain is open: a port's own, or its amounts'. */
+const opened = (picking: Picking): string | undefined => (picking.property === undefined ? undefined : amountOf(picking.property)?.property ?? picking.property);
+
 // ---------------------------------------------------------------- cards
 
 export interface BehaviourContext {
@@ -198,29 +225,24 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
   };
   const set = (next: BehaviourUse) => commit(withBehaviour(live.definition, name, next));
 
-  // Closed: what drives it → what it moves, a trace, on/off.
-  // In a few words and icons: what drives it › what it moves.
-  const line1 = el("small", "");
-  const ports = Object.keys(expression?.inputs ?? {});
-  // An input at its default, or set by hand, drives nothing: it is left out.
-  const played = ports.filter((port) => fedBy(use, port).length > 0 || (use.in?.[port] === undefined && typeof expression!.inputs[port] === "string"));
-  if (ports.length === 0) line1.append("own clock");
-  else if (played.length === 0) line1.append("nothing");
-  // Each once, however many of its controls it plays.
-  const by = [...new Set(played.flatMap((port) => (fedBy(use, port).length === 0 ? [`${portLabel(use.behaviour, port, registry)}: –`] : fedBy(use, port).map(({ from }) => from))))];
-  by.forEach((from, i) => {
-    if (i > 0) line1.append(", ");
-    if (from.endsWith(": –")) return line1.append(from);
+  // What happens, what it answers with and what that moves, in one line: event › input › expression › output.
+  const slots = chainOf(use, registry);
+  const iconOf = (from: string) => {
     const word = wordOf(from);
     const player = rackOf(live.definition, from);
     const played = player === undefined ? undefined : live.definition.racks![player]!;
-    line1.append(icon(sources.some((s) => s.ref === from && s.group === "property") ? propertyIcon(from) : played !== undefined && isBehaviour(played) ? expressionIcon(played.behaviour) : word !== undefined ? shapeIcon(word.shape) : "param"), labelOfRef(from));
-  });
-  line1.append(icon("chev", "sep"));
+    return icon(sources.some((s) => s.ref === from && s.group === "property") ? propertyIcon(from) : played !== undefined && isBehaviour(played) ? expressionIcon(played.behaviour) : word !== undefined ? shapeIcon(word.shape) : "param");
+  };
+  const title = expression?.label ?? use.behaviour;
   const moved = targets.filter((knob) => moves(use, knob));
   const plays = playedBy(live.definition, name);
-  line1.append(el("span", "to", [...moved.map((knob) => (knob.component === use.on ? knob.label : `${knob.component} ${knob.label}`)), ...plays.map((p) => `${p.rack} ${p.port ?? `on ${knobPages(live, registry, true).flatMap((page) => page.knobs).find((knob) => (knob.channels ?? [knob.property]).includes(p.to!))?.label ?? p.to}`}`)].join(", ") || "nothing"));
-  line1.title = `${expression?.label ?? use.behaviour}`;
+  const ends = [...moved.map((knob) => (knob.component === use.on ? knob.label : `${knob.component} ${knob.label}`)), ...plays.map((p) => `${p.rack} ${p.port ?? `on ${knobPages(live, registry, true).flatMap((page) => page.knobs).find((knob) => (knob.channels ?? [knob.property]).includes(p.to!))?.label ?? p.to}`}`)].join(", ");
+  const line1 = el("small", "");
+  // Each once, however many of its inputs it plays.
+  const by = [...new Set(slots.flatMap(({ from }) => from))];
+  if (by.length > 0) by.forEach((from, i) => line1.append(...(i > 0 ? [", "] : []), iconOf(from), labelOfRef(from)));
+  else line1.append(slots.some(({ open }) => open) ? icon("link") : "own clock");
+  line1.append(icon("chev", "sep"), title, icon("chev", "sep"), ends === "" ? icon("link") : el("span", "to", ends));
   const badge = el("span", "badge", icon(expressionIcon(use.behaviour)));
   const what = el("span", "what", el("b", "", name), line1);
   const trace = svg("svg", { class: "trace", viewBox: "0 0 64 24", preserveAspectRatio: "none", "aria-hidden": "true" });
@@ -269,12 +291,52 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
       status.textContent = refused;
       kinds.value = use.behaviour;
     });
-    card.append(el("div", "behaviour-sec behaviour-kind", icon(expressionIcon(use.behaviour)), kinds));
-    // What drives it: a sentence with its picks, then its numbers.
-    const driving = el("div", "behaviour-sec", el("h5", "", "Driven by"));
-    if (expression === undefined || Object.keys(expression.inputs).length === 0) driving.append(el("p", "sent", "its own clock"));
+    const { links: given, picking } = context.controls(name);
+    // What is linked shows in the chain, so the card is brought back to its top.
+    const links: RowLinks = {
+      ...given,
+      link: (port, key) => {
+        context.show(name);
+        return given.link(port, key);
+      },
+    };
+    /** A part of the chain: pressed, what is behind it opens under the chain, and closes. */
+    const part = (key: string, label: string, ...inside: (Node | string)[]) => {
+      const chip = el("button", "chain-part", ...inside);
+      const open = opened(picking) === key;
+      chip.type = "button";
+      chip.setAttribute("aria-label", label);
+      chip.setAttribute("aria-expanded", String(open));
+      chip.addEventListener("click", () => picking.set(open ? undefined : key));
+      return chip;
+    };
+    const chain = el("div", "behaviour-sec behaviour-chain");
+    for (const { port, label, from, open } of slots) {
+      const named = slots.length > 1 ? [el("em", "", label)] : [];
+      const armed = links.armed(port);
+      const chip = part(port, `${name}: ${label}`, ...named, ...(from.length === 0 ? [icon("link")] : from.flatMap((ref) => [iconOf(ref), el("span", "", labelOfRef(ref))])));
+      if (from.length === 0) chip.classList.add("empty");
+      // With a driver in hand, it is linked here instead.
+      if (open && armed !== undefined) {
+        const here = el("button", "chain-part here", ...named, icon("link"), "Link");
+        here.type = "button";
+        here.style.setProperty("--c", armed);
+        here.setAttribute("aria-label", `Link here: ${name} ${label}`);
+        here.addEventListener("click", () => (status.textContent = links.link(port) ?? ""));
+        chain.append(here);
+      } else chain.append(chip);
+    }
+    if (slots.length === 0) chain.append(el("span", "chain-own", "own clock"));
+    const ending = part(ENDS, `${name} moves ${ends === "" ? "nothing" : ends}`, ends === "" ? icon("link") : el("span", "", ends));
+    if (ends === "") ending.classList.add("empty");
+    // Each arrow stays with what it leads to where the chain wraps.
+    chain.append(el("span", "chain-step", icon("chev", "sep"), el("label", "chain-part chain-kind", icon(expressionIcon(use.behaviour)), kinds)), el("span", "chain-step", icon("chev", "sep"), ending));
+    card.append(chain);
+    /** What is behind the part pressed. */
+    const behind = el("div", "behaviour-sec behind controls");
+    // Its own numbers.
+    const driving = el("div", "behaviour-sec");
     const controls = el("div", "controls");
-    const { links, picking } = context.controls(name);
     for (const control of controlsOf(use, registry)) {
       const { port, label, value, range } = control;
       const row = linkedRow(port, `${name} ${port}`, range === undefined ? playedControl(label) : numberControl({
@@ -292,7 +354,11 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
         },
       }), links, picking, true);
       if (row.now !== undefined) nows.push([port, row.now]);
-      controls.append(row.element);
+      // What something plays is in the chain, and its row behind its part; the rest are its numbers.
+      if (range !== undefined) row.element.classList.add("ranged");
+      if (!slots.some((one) => one.port === port)) {
+        if (range !== undefined) controls.append(row.element);
+      } else if (opened(picking) === port) behind.append(row.element);
       // What else can feed it: the entity's own parameters and properties, beside the motions offered.
       const fed = use.in?.[port];
       const own = sources.some((s) => s.ref === fed);
@@ -315,7 +381,8 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
       });
       row.element.append(pick);
     }
-    driving.append(controls);
+    if (behind.childElementCount > 0) card.append(behind);
+    if (controls.childElementCount > 0) driving.append(controls);
     const knobs = el("div", "knobs");
     driving.append(knobs);
     for (const [key, knob] of Object.entries(expression?.knobs ?? {})) {
@@ -350,7 +417,7 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
       knobs.append(label);
     }
     if (knobs.childElementCount === 0) knobs.remove();
-    card.append(driving);
+    if (driving.childElementCount > 0) card.append(driving);
 
     // How it works: the expression alone, on an example.
     const working = el("div", "behaviour-sec", el("h5", "", "How it works"));
@@ -362,8 +429,8 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
     }
     card.append(working);
 
-    // What it moves.
-    const moving = el("div", "behaviour-sec", el("h5", "", "Moves"));
+    // What it moves, behind the chain's end.
+    const moving = el("div", "behaviour-sec behind");
     use.moves.forEach((move, i) => {
       const knob = targets.find((k) => (k.channels ?? [k.property]).includes(move.to));
       // A colour's three mixes show as one target, at its first channel.
@@ -422,7 +489,7 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
       });
       moving.append(also);
     }
-    card.append(moving);
+    if (opened(picking) === ENDS) chain.after(moving);
 
     const remove = el("button", "reset", icon("x"), "Remove");
     remove.type = "button";
@@ -485,103 +552,6 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
     line.setAttribute("d", samples.map((v, i) => `${i ? "L" : "M"}${(64 * (i + 240 - samples.length) / 239).toFixed(1)},${(22 - 20 * (v - lo) / (hi - lo)).toFixed(1)}`).join(""));
   };
   return { element: card, update };
-}
-
-/** "+ Add behaviour to <component>": the library, what drives it, what it moves. */
-export function addBehaviour(component: string, context: BehaviourContext): HTMLElement {
-  const { live, registry } = context;
-  const box = el("details", "add-behaviour");
-  box.dataset.add = component;
-  const summary = el("summary", "add", icon("add"), "Behaviour");
-  summary.setAttribute("aria-label", `Add a behaviour to ${component}`);
-  summary.dataset.key = `add:${component}`;
-  box.append(summary);
-  box.open = context.isOpen(`+${component}`);
-  box.addEventListener("toggle", () => context.setOpen(`+${component}`, box.open));
-
-  const library = Object.entries(registry.expressions ?? {}) as [string, ExpressionDefinition][];
-  const sources = sourcesOf(live, registry);
-  const targets = targetsOf(live, registry, component);
-  let picked: string | undefined;
-  const into: Record<string, string> = {};
-  const moving = new Set<string>();
-  const body = el("div", "add-body");
-  const status = el("p", "behaviour-status");
-  status.setAttribute("role", "status");
-  const draw = () => {
-    body.replaceChildren();
-    const list = el("div", "chips");
-    for (const [key, expression] of library) {
-      const chip = el("button", picked === key ? "chip lib on" : "chip lib", icon(expressionIcon(key)), el("span", "", expression.label ?? key));
-      chip.ariaDescription = expression.about;
-      chip.type = "button";
-      chip.setAttribute("aria-pressed", String(picked === key));
-      chip.addEventListener("click", () => {
-        picked = key;
-        for (const port of Object.keys(into)) delete into[port];
-        draw();
-      });
-      list.append(chip);
-    }
-    body.append(list);
-    if (picked === undefined) return;
-    const expression = registry.expressions![picked]!;
-    body.append(el("h5", "", "Driven by"));
-    const ports = Object.keys(expression.inputs);
-    if (ports.length === 0) body.append(el("p", "sent", "its own clock"));
-    for (const port of ports) {
-      const chips = el("div", "chips");
-      for (const s of sources) {
-        const chip = el("button", `chip ${s.group}${into[port] === s.ref ? " on" : ""}`, icon(s.group === "property" ? propertyIcon(s.ref) : "param"), s.label);
-        chip.type = "button";
-        chip.setAttribute("aria-pressed", String(into[port] === s.ref));
-        chip.addEventListener("click", () => {
-          into[port] = s.ref;
-          draw();
-        });
-        chips.append(chip);
-      }
-      if (ports.length > 1) body.append(el("p", "sent", el("em", "", portLabel(picked, port, registry))));
-      body.append(chips);
-    }
-    body.append(el("h5", "", "Moves"));
-    const chips = el("div", "chips");
-    for (const knob of targets) {
-      const on = moving.has(knob.property);
-      const chip = el("button", on ? "chip on" : "chip", icon(componentIcon(live.definition.components?.[knob.component]?.kind ?? "")), `${knob.component} ${knob.label}`);
-      chip.type = "button";
-      chip.setAttribute("aria-pressed", String(on));
-      chip.addEventListener("click", () => {
-        if (on) moving.delete(knob.property);
-        else moving.add(knob.property);
-        draw();
-      });
-      chips.append(chip);
-    }
-    body.append(chips);
-    const ready = ports.every((port) => into[port] !== undefined || typeof expression.inputs[port] !== "string") && moving.size > 0;
-    const done = el("button", "done", icon("add"), `Add ${expression.label ?? picked}`);
-    done.type = "button";
-    done.disabled = !ready;
-    done.addEventListener("click", () => {
-      const name = freshName(live.definition, picked!);
-      const use: BehaviourUse = {
-        behaviour: picked!,
-        on: component,
-        ...(ports.length === 0 ? {} : { in: { ...into } }),
-        moves: targets.filter((knob) => moving.has(knob.property)).flatMap((knob) => movesFor(knob).map((move) => ({ ...move, ...outputFor(picked!, knob) }))),
-      };
-      context.setOpen(`+${component}`, false);
-      context.setOpen(name, true);
-      context.show(name);
-      const refused = context.change(withBehaviour(live.definition, name, use), [...live.racks, name]);
-      if (refused !== undefined) status.textContent = refused;
-    });
-    body.append(done, status);
-  };
-  draw();
-  box.append(body);
-  return box;
 }
 
 // ---------------------------------------------------------------- drawing

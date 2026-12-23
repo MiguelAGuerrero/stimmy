@@ -7,7 +7,7 @@ import { LIBRARY } from "../src/library/index.ts";
 import { createScene, instantiate, type BehaviourUse } from "../src/scene/index.ts";
 import { SCENE } from "../web/scene.ts";
 import { CIRCLE } from "../web/entities/circle.ts";
-import { behavioursOn, freshName, movesFor, runBehaviour, sourcesOf, targetsOf, withBehaviour } from "../web/ui/behaviours.ts";
+import { behavioursOn, chainOf, freshName, movesFor, runBehaviour, sourcesOf, targetsOf, withBehaviour } from "../web/ui/behaviours.ts";
 
 const live = createScene(SCENE, LIBRARY).entities.circle!;
 
@@ -66,4 +66,16 @@ test("the card's example holds an input set by hand, or left at its default, and
   const example = runBehaviour(use, LIBRARY, sourcesOf(live, LIBRARY));
   assert.deepEqual(Object.keys(example.inputs), ["by"]);
   assert.ok(example.output.at(-1)! > 1, "with no drag, still at speed");
+});
+
+test("a chain says what plays an expression: inputs there to be played, and settings only once something changes them", () => {
+  const on = (behaviour: string, rest: Partial<BehaviourUse> = {}): BehaviourUse => ({ behaviour, on: "disc", moves: [], ...rest });
+  const said = (use: BehaviourUse) => chainOf(use, LIBRARY).map(({ label, from }) => [label, ...from]);
+  assert.deepEqual(said(on("pulse", { in: { beat: "hit" } })), [["played by", "hit"]]);
+  // Nothing plays it: the place to link it stays.
+  assert.deepEqual(said(on("swing", { in: { beat: 0 } })), [["played by"]]);
+  assert.deepEqual(said(on("drives", { in: { by: "note" }, adds: { drag: [{ from: "breathing.amount", amount: 1 }] } })), [["pushed by", "note"], ["shoved by"], ["drag", "breathing.amount"]]);
+  assert.deepEqual(said(on("breathes")), []);
+  // Where a tap lands comes with the tap.
+  assert.deepEqual(said(on("tapAcross", { in: { tap: "hit", x: "hitAcross" } })), [["played by", "hit"]]);
 });

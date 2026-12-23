@@ -289,7 +289,7 @@ export interface ComponentKind {
 }
 
 /**
- * The sides of a shape's box (docs/implementation-steps.md, step 224), each a
+ * The sides of a shape's box (docs/implementation-steps.md, step 229), each a
  * formula of the kind's properties by name, as the shape is drawn: in its own
  * frame, its place at 0, y down, before its scale and its turn.
  */

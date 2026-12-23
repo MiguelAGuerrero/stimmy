@@ -1,4 +1,4 @@
-// Shaping in place (docs/implementation-steps.md, step 224): what is chosen in
+// Shaping in place (docs/implementation-steps.md, step 229): what is chosen in
 // Edit has a box with handles, as in a photo editor. Its middle moves it, a
 // corner scales it, a side makes it wider or taller, ↻ turns it, a dot in its
 // colour changes the colour.
