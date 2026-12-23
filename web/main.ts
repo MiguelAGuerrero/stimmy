@@ -32,7 +32,7 @@ import { attachProject } from "./ui/project.ts";
 import { behavioursOn } from "./ui/behaviours.ts";
 import { focusComponent, openBehaviour, renderInspector, type ArmTarget, type Inspector } from "./ui/inspector.ts";
 import { createHistory, MEMORY_COLOURS, remembers, type History, type Remembered } from "./ui/history.ts";
-import { createStates, STATE_COLOUR, statesOf, withoutState, withState, type States } from "./ui/states.ts";
+import { createStates, STATE_COLOUR, withoutState, withState, type States } from "./ui/states.ts";
 import { attachTray, type Armed, type TrayChip } from "./ui/tray.ts";
 import { amountOf, type Picking, type RowLinks, type RowMotion } from "./ui/link-rows.ts";
 import { addsTo, changesControls, controlAmount, controlsOf, controlSpan, cutFrom, fedBy, givesOf, isState, playPort, rackOf, setAdd, tidied, wireAmount, wiresAt, withWires, type LinkAt } from "./ui/motion-links.ts";
@@ -54,7 +54,7 @@ import { BUILT_IN, chosenScene, isMine, pickScene, rooted, sceneArriving, SCENES
 import { deleteMine, mineScenes, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
 import { madeCount, unmade, nestedCount, partLabel, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
-import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint } from "../src/scene/index.ts";
+import { isBehaviour, layout, isLive, createScene, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -2646,7 +2646,7 @@ focusBar = attachFocus({
   },
   states: () => {
     requestAnimationFrame(() => states!.draw());
-    return { element: states!.render(), line: statesOf(world.entities[selected]!.definition).map(([name]) => name).join(" · ") };
+    return states!.render();
   },
   // Made below, with the tray.
   get links() {
@@ -3640,15 +3640,20 @@ function watchAlone(): boolean {
   return before !== undefined || aloneView !== undefined;
 }
 
+/** The names of what a path holds, and what they hold. */
+function heldIn(made: Made): string {
+  return isArrangement(made) ? Object.entries(made.each).map(([key, held]) => `${key}(${heldIn(held)})`).join() : "";
+}
 /** Where the scene's origin goes, and how large its pixel, for `now` to fill what shows of the view. */
 function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string, ComponentPlace>>): { x: number; y: number; scale: number } {
   const placed = world.placed[selected]!;
   // The room: clear of the notch and the switch, of the tray along the foot, and of any drawer; and a margin its handles fit in.
   const view = canvas.getBoundingClientRect();
-  const safe = parseFloat(getComputedStyle(document.querySelector("#safeArea")!).paddingTop);
+  // The notch counts only as far as it reaches into the view: on a phone the bar over the scene is clear of it already.
+  const safe = Math.max(parseFloat(getComputedStyle(document.querySelector("#safeArea")!).paddingTop) - view.top, 0);
   const drawer = shell.covering();
   const bottom = (drawer === undefined ? view.height : Math.min(view.height, drawer.top - view.top)) - 60;
-  const [top, middle] = [safe + 56, view.width / 2];
+  const [top, middle] = [safe + 48, view.width / 2];
   const roomFor = (margin: number): Box => {
     const [w, h] = [Math.max(view.width / 2 - margin, 24), Math.max((bottom - top) / 2 - margin, 24)];
     return { left: middle - w, right: middle + w, top: (top + bottom) / 2 - h, bottom: (top + bottom) / 2 + h };
@@ -3672,7 +3677,9 @@ function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string
   const holder = now.holder === undefined ? undefined : places[now.holder];
   const turn = ((holder?.angle ?? 0) * Math.PI) / 180;
   const [cos, sin, size] = [Math.cos(turn), Math.sin(turn), holder?.scale || 1];
-  const of = `${now.id} ${now.chain?.join(".") ?? ""}`;
+  // Measured anew once something is put on a path, or taken off it.
+  const group = focusBar !== undefined && "group" in focusBar.focus ? live.definition.arrangements?.[focusBar.focus.group] : undefined;
+  const of = `${now.id} ${now.chain?.join(".") ?? ""} ${group === undefined ? "" : heldIn(group)}`;
   if (aloneBox?.of !== of) {
     // A path is framed with its guide: with nothing on it, that is all there is of it.
     const focus = focusBar!.focus;
@@ -3689,7 +3696,7 @@ function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string
     }
     const box = boxes.length === 0 ? round(0, 0, 8) : boxes.reduce(joined);
     const [cx, cy] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
-    const [w, h] = [Math.max((box.right - box.left) / 2, 8), Math.max((box.bottom - box.top) / 2, 8)];
+    const [w, h] = [Math.max((box.right - box.left) / 2, 2), Math.max((box.bottom - box.top) / 2, 2)];
     const [dx, dy] = [(cx - (holder?.x ?? 0)) / size, (cy - (holder?.y ?? 0)) / size];
     aloneBox = { of, at: { x: dx * cos + dy * sin, y: dy * cos - dx * sin }, box: { left: -w, right: w, top: -h, bottom: h } };
   }

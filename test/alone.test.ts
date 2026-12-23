@@ -65,6 +65,6 @@ test("a box fills the room, in its middle, and a tiny one is not enlarged withou
   const view = framed({ left: 90, right: 110, top: -10, bottom: 10 }, room);
   assert.equal(view.scale, 5);
   assert.deepEqual([view.x + 100 * view.scale, view.y + 0], [120, 90]);
-  assert.equal(framed({ left: 0, right: 1, top: 0, bottom: 1 }, room).scale, 8);
+  assert.equal(framed({ left: 0, right: 1, top: 0, bottom: 1 }, room).scale, 32);
   assert.equal(framed({ left: -200, right: 200, top: 0, bottom: 1 }, room).scale, 0.5);
 });
