@@ -522,6 +522,8 @@ export interface Registry {
   readonly entries?: Readonly<Record<string, LibraryEntry>>;
   /** What lays out the rooms of a row, a column, cells and a stack (src/scene/flex.ts). */
   readonly layOut?: LayOut;
+  /** How large the scene is, where whoever draws it says: a group that fills it (`fit: "fill"`) is laid out in it, as CSS's root is the viewport. */
+  readonly room?: { readonly w: number; readonly h: number };
 }
 
 function lookup<T>(kind: string, entries: Readonly<Record<string, Entry<T>>>, name: string, settings: Settings): T {

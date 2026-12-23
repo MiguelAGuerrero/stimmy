@@ -57,9 +57,9 @@ import { BUILT_IN, chosenScene, isMine, nowScene, pickScene, rooted, sceneArrivi
 import { forgetScene, saveSceneSounds, saveSceneTempo, sceneSounds, sceneTempo, scenesWith } from "./scenes/sounds.ts";
 import { copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, restoreMine, saveMine, stashDeleted, takeDeleted } from "./scenes/mine.ts";
 import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
-import { emptySlots, madeCount, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
+import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { addPart, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
-import { deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
+import { ROOM, deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
 import { isBehaviour, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
@@ -2552,6 +2552,8 @@ function dragKnob(event: PointerEvent, entity: string, name: string, root: Arran
   if (focus === undefined || !("group" in focus) || !isArrangement(root)) return;
   const index = handle === "count" ? undefined : Number(target.getAttribute("data-step"));
   const knob = target.getAttribute("data-knob") ?? "";
+  // Its width or height dragged, a group that filled the scene is as large as it is made from here.
+  if (knob === "width" || knob === "height") root = fixedSize(root, ROOM, LIBRARY) as typeof root;
   const copy = Number(target.getAttribute("data-copy") ?? 0);
   const live = world.entities[entity]!;
   const box = guideMark.getBoundingClientRect();
@@ -2629,7 +2631,20 @@ function dragKnob(event: PointerEvent, entity: string, name: string, root: Arran
   window.addEventListener("pointercancel", up);
 }
 
+/** The scene's size told to the library (`ROOM`), as Play draws it; what fills the scene is laid out again when it changes, as a page is when its window does. */
+function fitRoom(): void {
+  const { width, height, scale } = playedRoom();
+  const [w, h] = [Math.round(width / scale), Math.round(height / scale)];
+  if (w === ROOM.w && h === ROOM.h) return;
+  [ROOM.w, ROOM.h] = [w, h];
+  for (const [name, live] of Object.entries(world.entities)) {
+    if (Object.values(live.definition.arrangements ?? {}).some((root) => root.fit === "fill")) rebuild(name, { definition: live.definition });
+  }
+}
+window.addEventListener("resize", () => fitRoom());
+
 function markSelection(): void {
+  fitRoom();
   placeFocus();
   focusBar?.tick(world.entities[selected]!.state.values);
   drawGuides();

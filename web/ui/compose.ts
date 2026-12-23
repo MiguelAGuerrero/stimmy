@@ -278,9 +278,18 @@ export const STARTERS: readonly { readonly label: string; readonly use: string; 
   { label: "stack ×2", use: "stack", count: 2, rule: "one each" },
 ];
 
+/** A group that filled the scene, as large as it says from now on: its layout's width and height the scene's, to start from. */
+export function fixedSize(root: ArrangementRoot, room: { readonly w: number; readonly h: number } | undefined, registry: Registry): ArrangementRoot {
+  if (!isArrangement(root) || root.fit !== "fill") return root;
+  const { fit: _fit, ...rest } = root;
+  const steps = (root.steps ?? []).map((step): Step => (isEntryUse(step) && registry.entries?.[step.use]?.container !== undefined && room !== undefined && room.w > 0 && room.h > 0 ? { ...step, knobs: { ...step.knobs, width: room.w, height: room.h } } : step));
+  return { ...rest, steps } as ArrangementRoot;
+}
+
 /** One of them, as a group to add. */
 export function starterRoot({ use, count, columns, rule }: (typeof STARTERS)[number]): ArrangementRoot {
-  return withRule({ count, steps: [columns === undefined ? { use } : { use, knobs: { columns } }], each: {} }, rule);
+  // In the scene it fills it, as a page's first box does: laid out again as the scene's size changes.
+  return { ...withRule({ count, steps: [columns === undefined ? { use } : { use, knobs: { columns } }], each: {} }, rule), fit: "fill" };
 }
 
 /** A path to nest in another's slots: a layout's copies, holding nothing yet. */

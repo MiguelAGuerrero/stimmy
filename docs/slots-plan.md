@@ -88,6 +88,8 @@ Each becomes a template whose slots are filled, by default, with what it holds t
 
 **As built** (step 237: steps 1 to 5 but for motions as slots, one slot answering another, and room given and taken live). `src/scene/arrange.ts` holds `where`, `fit`, `share`, `align`, `grow`, `Hole` and `fill`; `src/scene/component.ts` puts components in place; `web/parts.ts` keeps one's own. The focus bar (`web/ui/focus.ts`) shows a path's slots as cards, its rule as chips, and how each thing sits in its slot in a Slot section.
 
+**As built** (step 274): the scene is the first room: a layout added to it fills it (`fit: "fill"` on a group of the scene, `Registry.room`), laid out again as the scene's size changes, or is its own size.
+
 **As built** (step 267): Add opens on layouts to start from, each a picture of its rooms; every empty room on the scene has a plus that fills it, the choices opening by it.
 
 **As built** (step 249): a slot that nothing fills is gone into as anything else is, showing what the template draws there; replacing it is an action on the canvas. A number set there fills the slot with what was drawn, marked `template`, so it reads the template's numbers still.
