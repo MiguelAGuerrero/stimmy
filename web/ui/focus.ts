@@ -39,7 +39,7 @@
 // and siblings (`trail`, `scope`). The bar is a sheet (web/index.html, "Sheets"): it scrolls
 // within its own height, the scene above it.
 
-import { addedAt, byItself, emptyPath, emptySlots, entriesIn, filtersIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, wrappedIn, takenOffAt, withPathAt, movedInto, movedStep, partLabel, pathSplit, repeatGroup, rootFor, withArrangement } from "./compose.ts";
+import { addedAt, fixedSize, byItself, emptyPath, emptySlots, entriesIn, filtersIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, wrappedIn, takenOffAt, withPathAt, movedInto, movedStep, partLabel, pathSplit, repeatGroup, rootFor, withArrangement } from "./compose.ts";
 import { type Ui, addPanel, partName, applyStrip, propertyLabel, groupBody, knobRows, madeBody, pathPreview, shapeBody, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
 import { switched } from "./compose.ts";
 import { blendStrip, previewTile, showChosen } from "./blend-section.ts";
@@ -1821,7 +1821,21 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           if (at === undefined && first >= 0) {
             const use = steps[first] as EntryUse;
             // In a slot that gives it a room, it is as large as that.
-            const roomed = inner.length > 0 && level.fit !== undefined && entryOf(use.use, hooks.registry).container !== undefined ? ["width", "height"] : [];
+            const gives = entryOf(use.use, hooks.registry).container !== undefined;
+            const filling = inner.length === 0 && level.fit === "fill" && (hooks.registry.room?.w ?? 0) > 0;
+            const roomed = gives && ((inner.length > 0 && level.fit !== undefined) || filling) ? ["width", "height"] : [];
+            // In the scene: filling it, or as large as it says.
+            if (gives && inner.length === 0) {
+              const size = el("div", "slot-choice", el("span", "knob-name", "size"), ...([["fill", true], ["own", false]] as const).map(([name, fills]) => {
+                const b = el("button", `focus-pattern${fills === (level.fit === "fill") ? " on" : ""}`, name);
+                b.type = "button";
+                b.setAttribute("aria-label", `size: ${name}`);
+                b.setAttribute("aria-pressed", String(fills === (level.fit === "fill")));
+                b.addEventListener("click", () => keep(fills ? { ...level, fit: "fill" } as ArrangementRoot : fixedSize(level as ArrangementRoot, hooks.registry.room, hooks.registry)));
+                return b;
+              }));
+              layout.append(size);
+            }
             layout.append(knobRows(use, linkable(controls, component, `${keys[first]}.`), (knobs) => keep({ ...level, steps: steps.map((s, i) => (i === first ? { ...use, knobs } : s)) } as ArrangementRoot), `focus:${group}/${inner.join("/")}/${first}`, roomed));
           }
           if (at !== "count") layout.append(...along);

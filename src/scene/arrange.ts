@@ -498,6 +498,10 @@ function makingFor(registry: Registry, root: string, use: ArrangementRoot, funct
   return { registry, root, use, out: {}, nodes, links: [], shared, uses: 0, functions, sizes: new Map(), sums: new Sums(emit), emit, ...(live === undefined ? {} : { live }) };
 }
 
+/** The room a group of the scene has, where it fills it (`fit: "fill"`): the scene's own, which the registry says. None otherwise: it is as large as it says. */
+const sceneRoom = (root: ArrangementRoot, registry: Registry): Record<string, Val> =>
+  root.fit === "fill" && registry.room !== undefined ? { "room.w": registry.room.w, "room.h": registry.room.h } : {};
+
 /** The functions a formula may call, by name. */
 type Functions = Readonly<Record<string, { readonly fn: (...a: number[]) => number }>>;
 
@@ -1298,7 +1302,7 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
   const own = Object.fromEntries(controls.flatMap(({ component, use: control }) => (control === undefined ? [] : [[component, parent === undefined || control.parent !== undefined ? control : { ...control, parent }]])));
   let anchor = parent;
   if (isPath) making.out[(anchor = pathName(name))] = own[pathName(name)]!;
-  make(made, name, { frame: isPath ? HOME : frameOf(path), anchor }, { numbers: {}, knobs: {}, values: {} }, {}, 0, making, undefined, isPath || path === undefined ? undefined : { layers: {}, opacity: path.opacity, looks: looksOf(path) }, laidBy(path, live?.get(made)?.place));
+  make(made, name, { frame: isPath ? HOME : frameOf(path), anchor }, { numbers: {}, knobs: {}, values: sceneRoom(use, registry) }, {}, 0, making, undefined, isPath || path === undefined ? undefined : { layers: {}, opacity: path.opacity, looks: looksOf(path) }, laidBy(path, live?.get(made)?.place));
   const { [pathName(name)]: _path, ...inside } = own;
   return { components: making.out, controls: inside, nodes: making.nodes, links: making.links, own: own_ };
 }
@@ -1660,7 +1664,7 @@ function layoutPath(root: ArrangementRoot, registry: Registry, functions: Functi
   const { arrangement, knobs, count, making } = resolved;
   const steps = (arrangement.steps ?? []).filter((step) => step.off !== true && !isMoveStep(step));
   const unguided = steps.some((step) => isEntryUse(step) && registry.entries?.[step.use]?.guide === false);
-  const cells = cellsOf(arrangement, count, { numbers: {}, knobs, values: {} }, making);
+  const cells = cellsOf(arrangement, count, { numbers: {}, knobs, values: sceneRoom(root, registry) }, making);
   const at = (index: number, hashed: number): GuidePoint => {
     const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
     const env = { numbers: { ...copyNumbers(index, count, hashed), ...restsOf(cells(index)) }, knobs, values };
@@ -1687,7 +1691,7 @@ export function copiesActedOn(root: ArrangementRoot, index: number, registry: Re
   if (step === undefined) return undefined;
   if (step.off === true) return Array.from({ length: count }, () => false);
   const along = (root.path?.along ?? 0) * count;
-  const cells = cellsOf(arrangement, count, { numbers: {}, knobs, values: {} }, making);
+  const cells = cellsOf(arrangement, count, { numbers: {}, knobs, values: sceneRoom(root, registry) }, making);
   return Array.from({ length: count }, (_, i) => {
     const at_ = along === 0 ? i : (((i + along) % count) + count) % count;
     const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
@@ -1732,7 +1736,7 @@ export function copiesAfter(root: ArrangementRoot, upto: number, registry: Regis
   const { arrangement, knobs, making } = resolved;
   const count = Math.min(resolved.count, ARRANGEMENT_BUDGET);
   const steps = (arrangement.steps ?? []).slice(0, upto).filter((step) => step.off !== true && !isMoveStep(step));
-  const cells = cellsOf({ ...arrangement, steps }, resolved.count, { numbers: {}, knobs, values: {} }, making);
+  const cells = cellsOf({ ...arrangement, steps }, resolved.count, { numbers: {}, knobs, values: sceneRoom(root, registry) }, making);
   return Array.from({ length: count }, (_, i) => {
     const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
     const env = { numbers: { ...copyNumbers(i, resolved.count, hash(i)), ...restsOf(cells(i)) }, knobs, values };
@@ -1929,7 +1933,7 @@ export function slotsOf(root: ArrangementRoot, registry: Registry, at?: readonly
     }
   };
   try {
-    walk(made as Made, { x: 0, y: 0, angle: 0, scale: 1 }, { numbers: {}, knobs: {}, values: {} }, 0, []);
+    walk(made as Made, { x: 0, y: 0, angle: 0, scale: 1 }, { numbers: {}, knobs: {}, values: sceneRoom(root, registry) }, 0, []);
   } catch {
     // A group that does not make (its own refusal is shown where it is edited) has no slots.
   }

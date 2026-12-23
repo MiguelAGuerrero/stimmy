@@ -3623,6 +3623,16 @@ The drawer's list of what a level holds is scrolled under a band in its middle (
 - Not as the mockup: the two levels are not side by side under the finger; the one left goes off, then the other comes in. What a template draws in a slot nothing fills is found in the scene by the slot's name. A repeated entity's row marks the one copy watched. On a wide screen the list is the same three rows high.
 - The eye that hides the scene's tools goes to the left corner on a phone on its side, where the view's tools stand at the right (it covered the hand).
 
+### Step 274: a layout that fills the scene (the owner: "there's no way to create a layout that fills the container ... I don't want to drag each handle. I want it to actually be responsive, much like CSS and HTML"; asked whether one added to the scene starts filling it: "Let's make it a fill")
+
+A row, a column, cells or a stack added to the scene was a box of its own width and height in the middle, however large the scene.
+
+- **The scene is the first room.** The registry may say how large the scene is (`Registry.room`), and a group of the scene with `fit: "fill"` is laid out in it, its layout's own width and height set aside, as a path in a slot already is in its room (`sceneRoom` in `src/scene/arrange.ts`). The engine learns nothing of screens: the page says the size, what Play draws (`ROOM` in `web/library.ts`, `fitRoom` in `web/main.ts`), and lays what fills it out again when the window changes.
+- **Layouts start filling.** Those in Add are added so (`starterRoot`). In the Layout view, `size`: fill or own; own starts from the scene's size, and width and height are values again. Dragging a layout's width or height on the scene makes it its own size too (`fixedSize`).
+- Not yet: one side filling and the other not, a size that fits what is held, and a part of the scene's size (half of it).
+
+Checked: type check, tests (one more, in `test/slots.test.ts`), build; on an emulated iPhone 13: column ×3 added and filled, across the whole canvas in Edit and the whole scene in Play, made its own size and back.
+
 ## Not built yet, or open
 
 | Item | Status |

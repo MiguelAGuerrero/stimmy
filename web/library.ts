@@ -136,8 +136,11 @@ function offer(): void {
 }
 offer();
 
+/** How large the scene is, as the page draws it in Play: the page says, and what fills the scene is laid out in it. */
+export const ROOM = { w: 0, h: 0 };
+
 /** The engine's library with the person's own expressions and components. */
-export const LIBRARY: Registry = { ...BUILT_IN, expressions, entries: PART_ENTRIES };
+export const LIBRARY: Registry = { ...BUILT_IN, expressions, entries: PART_ENTRIES, room: ROOM };
 
 /** The person's own expressions, by key, oldest first. */
 export const ownExpressions = (): Readonly<Record<string, OwnExpression>> => own;

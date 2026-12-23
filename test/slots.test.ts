@@ -349,3 +349,16 @@ test("the layouts to start from: each a group of empty rooms, a slot each where 
     assert.doesNotThrow(() => expandRepeats(entity({ g: root }), LIBRARY));
   }
 });
+
+test("a layout that fills the scene is laid out in the scene's room, whatever its own size says; without it, or with no room said, as large as it says", () => {
+  const column = (fit?: "fill"): ArrangementRoot => ({ count: 2, steps: [{ use: "column", knobs: { width: 100, height: 100, gap: 0 } }], each: { box: { use: "circle", fit: "fill" } }, ...(fit === undefined ? {} : { fit }) });
+  const sized: Registry = { ...LIBRARY, room: { w: 400, h: 600 } };
+  const rooms = (root: ArrangementRoot, by: Registry) => slotsOf(root, by).rooms.map(({ corners }) => [Math.round(corners[1]!.x - corners[0]!.x), Math.round(corners[2]!.y - corners[1]!.y)]);
+  assert.deepEqual(rooms(column("fill"), sized), [[400, 300], [400, 300]]);
+  assert.deepEqual(rooms(column(), sized), [[100, 50], [100, 50]]);
+  assert.deepEqual(rooms(column("fill"), LIBRARY), [[100, 50], [100, 50]]);
+  // And what is drawn is as large as its room.
+  const tall = seen(entity({ g: column("fill") }), sized);
+  assert.equal(tall.length, 2);
+  assert.ok(tall.every(({ h }) => h > 100), JSON.stringify(tall));
+});
