@@ -384,11 +384,11 @@
       .focus-bar .chain-step { margin: 0; }
       /* The chosen group's handles, an opened step's copies and a chosen part (main.ts, drawGuides). */
       .guide-mark .handle { fill: #1d2350; stroke: var(--accent); stroke-width: 1.8; pointer-events: all; cursor: grab; touch-action: none; }
-      .guide-mark .handle.turn, .guide-mark .handle.scale { fill: #0b0c12; }
+      .guide-mark .handle.turn, .guide-mark .handle.scale, .guide-mark .shape-box .handle.move { fill: #0b0c12; }
       .guide-mark .handle-turn { fill: none; stroke: #e4e6ff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
       .guide-mark .guide-line.chosen { stroke-opacity: 0.8; stroke-width: 1.5; }
       .guide-mark .guide-line.chosen.here { stroke-opacity: 1; stroke-width: 2.5; }
-      .guide-mark .handle-cross { stroke: #e4e6ff; stroke-width: 1.4; pointer-events: none; }
+      .guide-mark .handle-cross { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke: #e4e6ff; stroke-width: 1.4; pointer-events: none; }
       .guide-mark .near-ring { fill: #ffd27a0d; stroke: #ffd27a; stroke-width: 1.5; stroke-dasharray: 5 5; pointer-events: none; }
       .guide-mark .handle.near { stroke: #ffd27a; cursor: ew-resize; }
       .guide-mark .handle-arm { stroke: var(--accent); stroke-opacity: 0.5; stroke-dasharray: 3 3; pointer-events: none; }
@@ -412,7 +412,8 @@
       .guide-mark .box-body { fill: transparent; pointer-events: all; cursor: move; touch-action: none; }
       .guide-mark circle.box-hit { fill: transparent; stroke: none; pointer-events: all; cursor: grab; touch-action: none; }
       .guide-mark .box-handle { fill: #fff; stroke: var(--accent); stroke-width: 1.8; pointer-events: none; }
-      .guide-mark .handle.swatch { stroke: #fff; stroke-width: 2.2; cursor: pointer; }
+      .guide-mark .handle.swatch { fill: #0b0c12; cursor: pointer; }
+      .guide-mark .swatch-drop { stroke: #ffffffb0; stroke-width: 1.2; stroke-linejoin: round; pointer-events: none; }
       .colour-pad { position: fixed; z-index: 60; width: 232px; padding: 10px; display: grid; gap: 10px; border-radius: 14px; background: #141623; border: 1px solid #2c3050; box-shadow: 0 8px 28px #000a; touch-action: none; }
       .colour-pad[hidden] { display: none; }
       .colour-row { display: grid; grid-template-columns: 1fr 34px; gap: 8px; align-items: center; }

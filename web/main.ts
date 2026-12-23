@@ -1940,9 +1940,12 @@ function drawBox(boxed: Boxed, svg: (tag: string, attributes: Record<string, str
   const [above, below] = [{ x: mx, y: top }, { x: mx, y: bottom }];
   const beside = !clear(boxPoint(boxed, above, -34)) || (shape?.colour !== undefined && !clear(boxPoint(boxed, below, 34)));
   const [turnEnd, colourEnd] = beside ? [{ x: right, y: my }, { x: left, y: my }] : [above, below];
-  const past = (end: Point, by: number) => (beside ? boxPoint(boxed, end, 0, by) : boxPoint(boxed, end, by));
+  /** Out from an end of the box, and along its side. */
+  const past = (end: Point, by: number, along = 0) => (beside ? boxPoint(boxed, end, along, by) : boxPoint(boxed, end, by, along));
   const up = boxPoint(boxed, turnEnd);
-  const turn = past(turnEnd, beside ? 34 : -34);
+  // A shape has ✛ beside ↻, never over it: a small one would be hidden. A path's is at its middle, where it turns about.
+  const apart = shape === undefined ? 0 : 18;
+  const turn = past(turnEnd, beside ? 34 : -34, apart);
   const tag = rowLinks.tags(`${boxed.control}.angle`)[0];
   const at = { transform: put(turn) };
   const knob = svg("circle", { ...at, class: "handle turn", r: "14", "data-box": "turn" });
@@ -1951,16 +1954,17 @@ function drawBox(boxed: Boxed, svg: (tag: string, attributes: Record<string, str
   if (shape?.colour !== undefined) {
     const down = boxPoint(boxed, colourEnd);
     const swatch = past(colourEnd, beside ? -34 : 34);
-    group.append(arm(down, swatch), svg("circle", { transform: put(swatch), class: "handle swatch", r: "13", "data-box": "colour", style: `fill:${oklchToHex(boxColour(shape))}` }));
+    // A drop of its colour on a button, as ↻ is one: a dot of it alone looks like another shape.
+    const spot = { transform: put(swatch) };
+    group.append(arm(down, swatch), svg("circle", { ...spot, class: "handle swatch", r: "14", "data-box": "colour" }), svg("path", { ...spot, class: "swatch-drop", d: "M0 -7.500C2.500 -4 5 -1.500 5 2A5 5 0 0 1 -5 2C-5 -1.500 -2.500 -4 0 -7.500Z", style: `fill:${oklchToHex(boxColour(shape))}` }));
   }
   const linked = (what: string): Record<string, string> => {
     const tint = handleProperties(boxed, what).flatMap((property) => rowLinks.tags(property))[0]?.colour;
     return tint === undefined ? {} : { style: `stroke:${tint}` };
   };
   {
-    // A path's middle is where it turns about; a shape's, the middle of what is seen of it.
-    const { x, y } = boxed.path !== undefined ? frame : boxPoint(boxed, { x: mx, y: my });
-    group.append(svg("circle", { class: "handle move", cx: String(x), cy: String(y), r: "11", "data-box": "place", ...linked("place") }), svg("path", { class: "handle-cross", d: `M${x - 4} ${y}h8M${x} ${y - 4}v8` }));
+    const spot = { transform: put(shape === undefined ? frame : past(turnEnd, beside ? 34 : -34, -apart)) };
+    group.append(svg("circle", { ...spot, class: "handle move", r: shape === undefined ? "11" : "14", "data-box": "place", ...linked("place") }), svg("path", { ...spot, class: "handle-cross", d: shape === undefined ? "M-4 0h8M0 -4v8" : "M-7 0H7M0 -7V7M-5 -2L-7 0L-5 2M5 -2L7 0L5 2M-2 -5L0 -7L2 -5M-2 5L0 7L2 5" }));
   }
   // One out of sight is left out, not brought in where it means nothing; unless all are (a shape larger than the view).
   const within = (h: HandleAt) => {
