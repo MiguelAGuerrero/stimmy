@@ -23,7 +23,7 @@ export const remembers = (behaviour: string): Remembered | undefined => (Object.
 /** The seconds the strip shows, and how near and far the line goes. */
 const SHOWN = 8;
 const [NEAR, FAR] = [0.5, 7.5];
-const COLOUR: Readonly<Record<Remembered, string>> = { tap: "#ff8c9a", hold: "#7fb0ff" };
+export const MEMORY_COLOURS: Readonly<Record<Remembered, string>> = { tap: "#ff8c9a", hold: "#7fb0ff" };
 
 /** What is heard now: how strong a tap and a hold are (0, none), and where the tap is. */
 export interface HeardNow {
@@ -148,7 +148,7 @@ export function createHistory(hooks: HistoryHooks): History {
       });
       return b;
     }));
-    element.style.setProperty("--c", COLOUR[event]);
+    element.style.setProperty("--c", MEMORY_COLOURS[event]);
     shown = [];
     rows.replaceChildren(...MEMORIES[event].map((name) => {
       const expression = hooks.registry.expressions![name]!;
@@ -220,7 +220,7 @@ export function createHistory(hooks: HistoryHooks): History {
       const [a, b] = [Math.max(x(from), 0), x(to ?? now)];
       if (b < 0) continue;
       g.globalAlpha = (event === "hold" ? 1 : 0.35) * (b >= edge ? 1 : 0.35);
-      g.fillStyle = COLOUR.hold;
+      g.fillStyle = MEMORY_COLOURS.hold;
       const tall = 5 + strength * 9;
       g.beginPath();
       g.roundRect(a, h - 5 - tall, Math.max(b - a, 4), tall, 3);
@@ -230,7 +230,7 @@ export function createHistory(hooks: HistoryHooks): History {
       const a = x(from);
       if (a < 0) continue;
       g.globalAlpha = (event === "tap" ? 1 : 0.35) * (a >= edge ? 1 : 0.35);
-      g.fillStyle = COLOUR.tap;
+      g.fillStyle = MEMORY_COLOURS.tap;
       const [foot, tall] = [h - 23, 6 + strength * (h - 40)];
       g.fillRect(a - 1, foot - tall, 2, tall);
       g.beginPath();

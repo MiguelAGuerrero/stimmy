@@ -102,7 +102,7 @@ test("a hold's length grows while it is held, and is kept once let go", () => {
 });
 
 test("a memory is linked as any motion: its tap, where it lands, and how far back it looks", () => {
-  const defaults = { moment: "hit", span: "note", lands: { across: "hitAcross", up: "hitUp" } };
+  const defaults = { moment: "hit", span: "note" };
   const use = (motion: string, more = {}) => useOf({ kind: "motion", motion, ...more }, defaults);
   assert.deepEqual(use("tapCount", { within: 2 }), { behaviour: "tapCount", in: { tap: "hit" }, knobs: { within: 2 } });
   assert.deepEqual(use("tapAcross", { within: 2 }), { behaviour: "tapAcross", in: { tap: "hit", x: "hitAcross" } });
@@ -111,6 +111,8 @@ test("a memory is linked as any motion: its tap, where it lands, and how far bac
   // Another beat's: it does not say where it lands.
   assert.deepEqual(use("tapAcross", { by: "kick", shape: "moment" }), { behaviour: "tapAcross", in: { tap: "kick" } });
   assert.equal(useOf({ kind: "motion", motion: "tapCount" }, {}), undefined);
+  // Only what a memory needs is asked of it.
+  assert.deepEqual(Object.keys(LIBRARY.expressions!.tapPace!.inputs), ["tap"]);
 });
 
 test("every memory gives from 0 to 1, or both ways where it has two sides, and only it says which event it remembers", () => {

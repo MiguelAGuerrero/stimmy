@@ -30,7 +30,7 @@ import { SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
 import { componentIcon, expressionIcon, icon, propertyIcon, shapeIcon, type IconName } from "./icons.ts";
 import { PATH, pathName, isBehaviour, isMapping, lookOf, rangeOfShape, withProperty, type Registry } from "../../src/scene/index.ts";
 import type { Property, Range } from "../../src/core/index.ts";
-import type { EntityDefinition, LiveEntity, Position } from "../../src/scene/index.ts";
+import type { EntityDefinition, LiveEntity, Position, Shape } from "../../src/scene/index.ts";
 import { GROUP_COLOURS, type Modulation } from "./patch-graph.ts";
 import { el } from "./dom.ts";
 import { fallbackScale, numberControl, type NumberControl } from "./number.ts";
@@ -76,6 +76,8 @@ export interface InspectorHooks {
   /** The routes this entity starts, as sentences ("excited tap → spawn ring"); a spawn with its live count now ("2 / 4"). */
   readonly routes: readonly { readonly text: string; readonly live?: () => string }[];
   /** Keep a motion as an expression of the person's own, called so; a message if it could not be. */
+  /** What the inputs of one of the person's own expressions are played by at first (web/library.ts). */
+  readonly takes: (expression: string) => Readonly<Record<string, Shape>> | undefined;
   readonly keepExpression: (rack: string, label: string) => string | undefined;
   /** The definition was edited: rebuild the entity from it. */
   readonly setDefinition: (definition: EntityDefinition) => void;
@@ -321,6 +323,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     setOpen: (card, on) => (on ? open.add(card) : open.delete(card)),
     show: (card) => (revealNext = card),
     keep: hooks.keepExpression,
+    takes: hooks.takes,
     controls: hooks.controls,
   };
 
@@ -357,7 +360,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       setOpen(folder.dataset.id, true);
       refresh();
     }
-    if (card.open) return reveal(card);
+    if (card.open) return void requestAnimationFrame(() => reveal(card));
     card.addEventListener("toggle", () => requestAnimationFrame(() => reveal(card)), { once: true });
     card.open = true;
   };
@@ -1015,6 +1018,12 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
       body.append(lane.element);
       return lane;
     });
+    // What plays its effects, as a component's are with it.
+    for (const effect of Object.keys(definition.effects ?? {})) for (const [behaviour, use] of behavioursOn(definition, effect)) {
+      const card = behaviourCard(behaviour, use, context);
+      built.body.append(card.element);
+      updates.push(card.update);
+    }
     built.body.append(section);
     list.append(built.element);
     const sec: Section = { element: section, lanes: own, advanced: [], id: "section:", open: () => true };
@@ -1219,6 +1228,8 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     }
   }
   refresh();
+  // A card asked for is what is looked at, not the folder it is in.
+  const showing = revealNext !== undefined;
   if (revealNext !== undefined) {
     const which = revealNext;
     revealNext = undefined;
@@ -1229,7 +1240,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     arrangementNext = undefined;
     if (folder !== null) requestAnimationFrame(() => reveal(folder));
   }
-  if (focus !== undefined) {
+  if (focus !== undefined && !showing) {
     const folder = container.querySelector<HTMLElement>(`section.folder[data-component="${CSS.escape(focus)}"]`);
     if (folder !== null) requestAnimationFrame(() => reveal(folder));
   }

@@ -40,3 +40,12 @@ test("each owner's hold is read by itself, with where it landed", () => {
   assert.deepEqual(hand.read("a", "tap").sort((a, b) => a.owner.localeCompare(b.owner)), [{ owner: "pointer 1", value: 1, place: { x: 5, y: -3 } }, { owner: "pointer 2", value: 0.4 }]);
   assert.deepEqual(hand.read("a", "tap"), [{ owner: "pointer 2", value: 0.4 }], "the first was let go");
 });
+
+test("a peek leaves a tap shorter than a frame for the read after it", () => {
+  const hand = createHand();
+  hand.set("circle", "hit", "finger", true, 0.5);
+  hand.set("circle", "hit", "finger", false);
+  assert.deepEqual(hand.read("circle", "hit", true).map((hold) => hold.value), [0.5]);
+  assert.deepEqual(hand.read("circle", "hit").map((hold) => hold.value), [0.5]);
+  assert.deepEqual(hand.read("circle", "hit"), []);
+});

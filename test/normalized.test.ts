@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { createState, step, type Patch } from "../src/core/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { buildNodes, type NodeDefinition, type Shape } from "../src/scene/index.ts";
+import { remembers } from "../web/ui/history.ts";
 import { MOTIONS, useOf } from "../web/ui/links.ts";
 
 const dt = 1 / 60;
@@ -32,13 +33,13 @@ function reach(use: { behaviour: string; in?: object; knobs?: object }, source: 
 }
 
 test("half as strong an input moves an expression half as far, whichever input it is", () => {
-  // Breathes hears nothing; a swing hears when beats come and a tint whether a line is passed, not how strongly.
-  const heard = MOTIONS.filter((motion) => !["breathes", "swing", "tint"].includes(motion));
+  // Breathes hears nothing; a swing and a ramp hear when they are played and a tint whether a line is passed, not how strongly. A memory says how many, when, how long or where; only its strength is how strongly.
+  const heard = MOTIONS.filter((motion) => !["breathes", "swing", "tint", "ramp"].includes(motion) && (remembers(motion) === undefined || motion.endsWith("Strength")));
   for (const [source, { shape }] of Object.entries(SOURCES)) {
     const uses = [useOf({ kind: "input", input: "given", shape }, {})!, ...heard.map((motion) => useOf({ kind: "motion", motion, by: "given", shape }, {})!)];
     for (const use of uses) {
       // A pulse is struck as a beat lands: a build-up lands at almost nothing.
-      if (use.behaviour === "pulse" && source === "build-up") continue;
+      if ((use.behaviour === "pulse" || use.behaviour === "tapStrength") && source === "build-up") continue;
       const output = Object.keys(LIBRARY.expressions![use.behaviour]!.outputs).at(use.behaviour === "drives" ? 1 : 0)!;
       const full = reach(use, source, 1, output);
       assert.ok(full > 0, `${use.behaviour} hears a ${source}`);

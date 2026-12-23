@@ -27,12 +27,20 @@ export interface Control {
 
 const inputsOf = (behaviour: string, registry: Registry): Readonly<Record<string, ExpressionInput>> => registry.expressions?.[behaviour]?.inputs ?? {};
 
+/** What a person calls an input: its label, or for the one input an expression must be fed, that it is what plays it; else its name. */
+export function portLabel(behaviour: string, port: string, registry: Registry): string {
+  const inputs = inputsOf(behaviour, registry);
+  const input = inputs[port];
+  if (typeof input !== "string") return input?.label ?? port;
+  return Object.values(inputs).filter((one) => typeof one === "string").length === 1 ? "played by" : port;
+}
+
 export function controlsOf(use: BehaviourUse, registry: Registry): Control[] {
   return Object.entries(inputsOf(use.behaviour, registry)).map(([port, input]) => {
     const own = use.in?.[port];
     const value = typeof own === "number" ? own : own !== undefined || typeof input === "string" ? 0 : input.default;
     const ranged = typeof input !== "string" && input.min !== undefined && input.max !== undefined;
-    return { port, label: (typeof input === "string" ? undefined : input.label) ?? port, shape: inputShape(input), value, ...(ranged ? { range: { min: input.min!, max: input.max!, home: input.default } } : {}) };
+    return { port, label: portLabel(use.behaviour, port, registry), shape: inputShape(input), value, ...(ranged ? { range: { min: input.min!, max: input.max!, home: input.default } } : {}) };
   });
 }
 

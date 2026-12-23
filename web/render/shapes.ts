@@ -20,7 +20,7 @@
 // its own way. A shape's `angle` is its turn in degrees, clockwise on the
 // screen, as laid out (its parents' turns added).
 
-import { abs, atan, clamp, cos, dot, exp, float, floor, fract, length, max, min, PI, pow, sin, smoothstep, sqrt, TWO_PI, vec2, vec4 } from "three/tsl";
+import { abs, atan, clamp, cos, dot, exp, float, floor, fract, length, max, min, PI, pow, sin, smoothstep, sqrt, TWO_PI, uniform, vec2, vec4 } from "three/tsl";
 import { formPeak } from "../../src/library/index.ts";
 import type { Node } from "three/webgpu";
 
@@ -71,8 +71,10 @@ function head(out: Float32Array, o: number, x: number, y: number, extent: number
 const body = (colour: Node<"vec4">, cover: Num): Node<"vec4"> => vec4(colour.rgb.mul(cover), cover);
 /** Light: added to what is beneath. */
 const light = (rgb: Node<"vec3">): Node<"vec4"> => vec4(rgb, 0);
+/** How far an edge is soft either side, in scene pixels: 1, or less where the scene is drawn enlarged, so that it stays as sharp on the screen. */
+export const softness = uniform(1);
 /** 1 inside a distance field's edge, 0 outside, soft over 2 pixels. */
-const inside = (distance: Num): Num => smoothstep(float(1), float(-1), distance);
+const inside = (distance: Num): Num => smoothstep(softness, softness.negate(), distance);
 
 /** A filled circle with a soft edge. Own: radius. */
 const disc: ShapeKind = {
@@ -119,7 +121,7 @@ const ring: ShapeKind = {
   },
   shade(p, colour, own) {
     const away = abs(length(p).sub(own.x));
-    const stroke = smoothstep(float(2), float(0.5), away).add(exp(away.mul(-1 / 10)).mul(0.35));
+    const stroke = smoothstep(softness.mul(0.75).add(1.25), softness.mul(-0.75).add(1.25), away).add(exp(away.mul(-1 / 10)).mul(0.35));
     return light(colour.rgb.mul(stroke.mul(colour.a)));
   },
 };

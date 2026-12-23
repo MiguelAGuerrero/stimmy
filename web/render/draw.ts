@@ -37,9 +37,10 @@ export interface Lit {
 export interface SceneDrawing {
   /**
    * Bring every shape up to date with the scene. An entity `shown` says no
-   * to is not drawn, nor are the template instances it spawned.
+   * to is not drawn, nor are the template instances it spawned. With `only`,
+   * nothing is drawn but components it holds, so no template instance is.
    */
-  sync(scene: Scene, shown?: (entity: string) => boolean): void;
+  sync(scene: Scene, shown?: (entity: string) => boolean, only?: ReadonlySet<string>): void;
   /** How many components the last sync drew. */
   readonly count: number;
   /** The box the last sync's shapes are in, in the scene's units, y up; empty (left past right) if it drew none. */
@@ -236,7 +237,7 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     get count() {
       return count;
     },
-    sync(scene, shown = () => true) {
+    sync(scene, shown = () => true, only) {
       frame++;
       seq = 0;
       registry = scene.registry;
@@ -247,7 +248,7 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
       for (const [name, template] of Object.entries(scene.templates)) {
         template.pool.instances.forEach((instance, i) => {
           const parent = template.parents[i];
-          const on = isLive(template.pool, instance) && (parent === undefined || shown(parent));
+          const on = only === undefined && isLive(template.pool, instance) && (parent === undefined || shown(parent));
           give(see(`template\u0000${name}\u0000${i}`, template.entity, template.definition), on, (into) => {
             for (const property of template.entity.exposes.properties) into[property] = instance.state.values[property]!;
             return into;
@@ -270,7 +271,7 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
       lit.right = lit.top = -Infinity;
       count = 0;
       for (const { drawn: seen, part } of order) {
-        if (seen.frame !== frame || !seen.on) continue;
+        if (seen.frame !== frame || !seen.on || only?.has(part.component) === false) continue;
         const place = seen.places[part.component]!;
         const o = count * ROW;
         part.shape.pack(partValues(part, seen.values, place), seen.at.x + place.x, seen.at.y + place.y, rows, o);

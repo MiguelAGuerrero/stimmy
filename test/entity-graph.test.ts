@@ -16,8 +16,8 @@ const graph = entityGraph(circle, LIBRARY);
 test("feed rows: each expression an input plays, with the inputs it comes from and the expressions it goes through", () => {
   const rows = feedRows(circle, LIBRARY);
   const of = (name: string) => rows.find((r) => r.name === name)!;
-  assert.deepEqual([of("pulse").causes, of("pulse").parts], [["hit", "expression"], [{ id: "pulse", name: "pulse", label: "a pulse" }]]);
-  assert.deepEqual([of("squeeze").causes, of("squeeze").parts.map((p) => p.label)], [["note"], ["builds while held"]]);
+  assert.deepEqual([of("pulse").causes, of("pulse").parts], [["hit", "expression"], [{ id: "pulse", name: "pulse", label: "pulse" }]]);
+  assert.deepEqual([of("squeeze").causes, of("squeeze").parts.map((p) => p.label)], [["note"], ["swell"]]);
   assert.deepEqual([of("shake").causes, of("shake").parts.map((p) => p.id)], [["note"], ["squeeze", "shake"]], "a hold squeezes it, and the squeeze shakes it");
   assert.ok(!rows.some((r) => r.name === "redness"), "what no input plays has no row");
   const off = feedRows({ ...circle, racks: circle.racks.filter((rack) => rack !== "squeeze") }, LIBRARY);

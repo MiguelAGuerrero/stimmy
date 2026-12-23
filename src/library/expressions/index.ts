@@ -8,7 +8,6 @@
 //   drives  pushed, it gains speed; let go, it coasts: its push eased, then two accumulates, speed then place
 //   spins  a steady rate added up: round and round
 //   follows  what drives it, as it is: an input linked straight to a property
-//   recalls  a building block: when something last happened, up to eight times, and how many are lately
 //   tap count, pace, recent, strength, steady, across, up  the taps lately, each as something to link
 //   hold length, count, recent, strength  the holds lately, the same
 
@@ -22,8 +21,9 @@ import type { ExpressionDefinition, NodeDefinition } from "../../scene/index.ts"
  * `curve` are settings.
  */
 export const RAMP = {
-  about: "on start, moves to a value over a time, then says done",
-  label: "moves there",
+  about: "once started, goes to a value over a time and stays there",
+  label: "goes there",
+  takes: { start: "moment", from: 0 },
   inputs: {
     start: "moment",
     from: "level",
@@ -63,12 +63,12 @@ export const RAMP = {
  * how strong its input is; `height` is how high one at full strength goes.
  */
 export const PULSE = {
-  about: "on a beat, rises, then falls back",
-  label: "a pulse",
+  about: "each time it is played, rises, then falls back",
+  label: "pulse",
   inputs: {
     beat: "moment",
-    height: { shape: "level", default: 1, about: "how high a full beat takes it" },
-    base: { shape: "level", default: 0, min: 0, max: 1, label: "rests at", about: "where it sits between beats" },
+    height: { shape: "level", default: 1, about: "how high one at full strength takes it" },
+    base: { shape: "level", default: 0, min: 0, max: 1, label: "rests at", about: "where it sits in between" },
   },
   outputs: { amount: "level" },
   knobs: {
@@ -100,7 +100,7 @@ export const PULSE = {
  */
 export const SWELL = {
   about: "while held, builds toward how hard it is held; let go, it springs back",
-  label: "builds while held",
+  label: "swell",
   inputs: { hold: "span" },
   outputs: { amount: "level" },
   knobs: {
@@ -139,6 +139,7 @@ export const SWELL = {
 export const ACCUMULATES = {
   about: "adds up what it is given; its drag lets it leak away",
   label: "adds up",
+  takes: { by: "span" },
   inputs: {
     by: { shape: "level", default: 0, about: "how much it gains a second" },
     add: { shape: "level", default: 0, about: "how much it gains at once" },
@@ -214,6 +215,7 @@ export const EASES = {
 export const DRIVES = {
   about: "pushed, it speeds up; let go, it coasts to a stop",
   label: "drives",
+  takes: { by: "span", tap: "moment" },
   inputs: {
     by: { shape: "level", default: 0, label: "pushed by", about: "what pushes it, for as long as it lasts" },
     tap: { shape: "moment", default: 0, label: "shoved by", about: "a shove: as much speed as half a second of pushing, as hard as the tap" },
@@ -294,7 +296,7 @@ export const SPINS = {
 /** While a value is over a line, 1, eased in and out: a colour moved with it tints as the value crosses. */
 export const TINT = {
   about: "when a value crosses a line, eases toward a colour",
-  label: "tints past a line",
+  label: "tint",
   inputs: { value: "level" },
   outputs: { amount: "level" },
   knobs: {
@@ -315,6 +317,7 @@ export const TREMBLE = {
   about: "shakes as much as a value",
   label: "trembles",
   inputs: { by: "level" },
+  takes: { by: 1 },
   outputs: { amount: "level" },
   knobs: { period: { default: 0.16, min: 0.01, max: 2, about: "seconds for one shake" } },
   nodes: {
@@ -336,13 +339,13 @@ export const TREMBLE = {
  * each beat while excited.
  */
 export const SWING = {
-  about: "a steady beat of four swings it, until the beat stops",
-  label: "swings on a steady beat",
+  about: "played four times at an even pace, swings in time until it stops",
+  label: "swing",
   inputs: { beat: "moment" },
   outputs: { amount: "level", detected: "moment", tempo: "level", excited: "moment", calming: "moment", excitedBeat: "moment" },
   knobs: {
     depth: { default: 60, about: "how far it swings" },
-    lapse: { default: 3, min: 0.1, max: 20, about: "seconds without a steady beat before it settles" },
+    lapse: { default: 3, min: 0.1, max: 20, about: "seconds without an even pace before it settles" },
     settle: { default: 0.4, min: 0.001, max: 10, about: "seconds to settle" },
   },
   nodes: {
@@ -394,46 +397,39 @@ export const FOLLOWS = {
 
 const LAST = 8;
 
-/** For each of the last eight: how long ago (`ago i`), whether it is lately (`in i`), how many so far (`n i`) and, between it and the one after, how long (`gap i`). */
-const lately: Record<string, NodeDefinition> = {};
-for (let i = 0; i < LAST; i++) {
-  lately[`ago ${i}`] = { op: "recall", from: "past", index: i, limit: "$within" as unknown as number };
-  lately[`in ${i}`] = { op: "compare", a: `ago ${i}`, test: "<", b: "$within" };
-  lately[`n ${i}`] = { op: "add", a: i === 0 ? 0 : `n ${i - 1}`, b: `in ${i}` };
-  if (i === 0) continue;
-  lately[`back ${i}`] = { op: "multiply", a: `ago ${i - 1}`, b: -1 };
-  lately[`since ${i}`] = { op: "add", a: `ago ${i}`, b: `back ${i}` };
-  lately[`gap ${i}`] = { op: "multiply", a: `since ${i}`, b: `in ${i}` };
-  lately[`sum ${i}`] = { op: "add", a: i === 1 ? 0 : `sum ${i - 1}`, b: `gap ${i}` };
-}
-
 /**
- * Remembers the last eight times `when` came, for `within` seconds: how many
- * (`many`), how recent the last is (`recent`: 1 as it comes, falling to 0),
- * how fast they come (`pace`, in ones a second) and whether the last four came
- * evenly (`steady`).
+ * The nodes that remember the last eight times `when` came, for `within`
+ * seconds, called by `p`: how many (`p many`), how recent the last is
+ * (`p recent`: 1 as it comes, falling to 0), how fast they come (`p pace`, in
+ * ones a second) and whether the last four came evenly (`p steady`).
  */
-export const RECALLS = {
-  about: "remembers when something happened",
-  label: "recalls",
-  inputs: { when: "moment" },
-  outputs: { many: "level", recent: "level", pace: "level", steady: "level" },
-  knobs: { within: { default: 4, min: 0.5, max: 8, about: "seconds it looks back" } },
-  nodes: {
-    past: { op: "history", when: "when", size: LAST },
-    ...lately,
-    many: { op: "add", a: `n ${LAST - 1}`, b: 0 },
-    gone: { op: "divide", a: "ago 0", b: "$within" },
-    less: { op: "multiply", a: "gone", b: -1 },
-    recent: { op: "add", a: 1, b: "less" },
+function recalled(p: string, when: string): Record<string, NodeDefinition> {
+  const nodes: Record<string, NodeDefinition> = { [p]: { op: "history", when, size: LAST } };
+  // For each: how long ago (`ago i`), whether it is lately (`in i`), how many so far (`n i`) and, between it and the one after, how long (`gap i`).
+  for (let i = 0; i < LAST; i++) {
+    nodes[`${p} ago ${i}`] = { op: "recall", from: p, index: i, limit: "$within" as unknown as number };
+    nodes[`${p} in ${i}`] = { op: "compare", a: `${p} ago ${i}`, test: "<", b: "$within" };
+    nodes[`${p} n ${i}`] = { op: "add", a: i === 0 ? 0 : `${p} n ${i - 1}`, b: `${p} in ${i}` };
+    if (i === 0) continue;
+    nodes[`${p} back ${i}`] = { op: "multiply", a: `${p} ago ${i - 1}`, b: -1 };
+    nodes[`${p} since ${i}`] = { op: "add", a: `${p} ago ${i}`, b: `${p} back ${i}` };
+    nodes[`${p} gap ${i}`] = { op: "multiply", a: `${p} since ${i}`, b: `${p} in ${i}` };
+    nodes[`${p} sum ${i}`] = { op: "add", a: i === 1 ? 0 : `${p} sum ${i - 1}`, b: `${p} gap ${i}` };
+  }
+  return {
+    ...nodes,
+    [`${p} many`]: { op: "add", a: `${p} n ${LAST - 1}`, b: 0 },
+    [`${p} gone`]: { op: "divide", a: `${p} ago 0`, b: "$within" },
+    [`${p} less`]: { op: "multiply", a: `${p} gone`, b: -1 },
+    [`${p} recent`]: { op: "add", a: 1, b: `${p} less` },
     // One fewer gaps than there are of them, over the time they took.
-    fewer: { op: "add", a: "many", b: -1 },
-    gaps: { op: "clamp", x: "fewer", min: 0, max: LAST },
-    pace: { op: "divide", a: "gaps", b: `sum ${LAST - 1}` },
-    even: { preset: "steadyBeat", from: "past" },
-    steady: { op: "multiply", a: "even", b: "in 0" },
-  },
-} as const satisfies ExpressionDefinition;
+    [`${p} fewer`]: { op: "add", a: `${p} many`, b: -1 },
+    [`${p} gaps`]: { op: "clamp", x: `${p} fewer`, min: 0, max: LAST },
+    [`${p} pace`]: { op: "divide", a: `${p} gaps`, b: `${p} sum ${LAST - 1}` },
+    [`${p} even`]: { preset: "steadyBeat", from: p },
+    [`${p} steady`]: { op: "multiply", a: `${p} even`, b: `${p} in 0` },
+  };
+}
 
 /** The fastest pace there is a difference to feel in, in taps a second: 1 as an output. */
 export const FASTEST = 6;
@@ -453,20 +449,20 @@ const TAPS = {
   knobs: { within: { default: 4, min: 0.5, max: 8, about: "seconds it looks back" } },
   nodes: {
     landed: { preset: "gate", input: "tap" },
-    past: { expression: "recalls", in: { when: "landed.on" }, knobs: { within: "$within" } },
-    share: { op: "divide", a: "past.many", b: LAST },
+    ...recalled("past", "landed.on"),
+    share: { op: "divide", a: "past many", b: LAST },
     counted: { expression: "eases", in: { to: "share" }, knobs: { time: 0.07 } },
     count: { op: "add", a: "counted.amount", b: 0 },
-    quick: { op: "divide", a: "past.pace", b: FASTEST },
+    quick: { op: "divide", a: "past pace", b: FASTEST },
     kept: { op: "clamp", x: "quick", min: 0, max: 1 },
     paced: { expression: "eases", in: { to: "kept" }, knobs: { time: 0.07 } },
     pace: { op: "add", a: "paced.amount", b: 0 },
-    recent: { op: "add", a: "past.recent", b: 0 },
+    recent: { op: "add", a: "past recent", b: 0 },
     hard: { op: "clamp", x: "tap", min: 0, max: 1 },
     struck: { op: "latch", value: "hard", when: "landed.on" },
     hit: { expression: "eases", in: { to: "struck" }, knobs: { time: 0.07 } },
     strength: { op: "add", a: "hit.amount", b: 0 },
-    evened: { expression: "eases", in: { to: "past.steady" } },
+    evened: { expression: "eases", in: { to: "past steady" } },
     steady: { op: "add", a: "evened.amount", b: 0 },
     atX: { op: "latch", value: "x", when: "landed.on" },
     atY: { op: "latch", value: "y", when: "landed.on" },
@@ -487,8 +483,8 @@ const HOLDS = {
   nodes: {
     on: { op: "compare", a: "hold", test: ">", b: 0 },
     edge: { preset: "gate", input: "hold" },
-    past: { expression: "recalls", in: { when: "edge.on" }, knobs: { within: "$within" } },
-    share: { op: "divide", a: "past.many", b: LAST },
+    ...recalled("past", "edge.on"),
+    share: { op: "divide", a: "past many", b: LAST },
     counted: { expression: "eases", in: { to: "share" }, knobs: { time: 0.07 } },
     count: { op: "add", a: "counted.amount", b: 0 },
     // Counted from when it was last free.
@@ -499,8 +495,8 @@ const HOLDS = {
     lengthened: { expression: "eases", in: { to: "long" }, knobs: { time: 0.07 } },
     length: { op: "add", a: "lengthened.amount", b: 0 },
     // Full while held; then falling from when it ended.
-    ended: { expression: "recalls", in: { when: "edge.off" }, knobs: { within: "$within" } },
-    recent: { op: "mix", a: "ended.recent", b: 1, t: "on" },
+    ...recalled("ended", "edge.off"),
+    recent: { op: "mix", a: "ended recent", b: 1, t: "on" },
     hard: { op: "clamp", x: "hold", min: 0, max: 1 },
     gripped: { op: "latch", value: "hard", when: "on" },
     firmed: { expression: "eases", in: { to: "gripped" }, knobs: { time: 0.07 } },
@@ -522,7 +518,7 @@ function alone(from: ExpressionDefinition, output: string, label: string, about:
   return {
     about,
     label,
-    inputs: Object.fromEntries(Object.entries(from.inputs).filter(([name]) => written.includes(`"${name}"`))),
+    inputs: Object.fromEntries(Object.entries(from.inputs).filter(([name]) => written.includes(`:"${name}"`))),
     outputs: { amount: from.outputs[output]! },
     knobs: written.includes("$within") ? from.knobs! : {},
     nodes: { ...rest, amount: gives! },
