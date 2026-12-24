@@ -5,6 +5,7 @@
 // each copy, what may be read there.
 
 import { ALONG_SHAPE, namesIn, parseFormula, type Expr, pointOf, arrange, CONSTANTS, controlsOf, evaluate, withOwn, COPY_WORDS, PATH_RESTS, type Made, EMITTED, THROWN_AT_MOST, isBehaviour, type Arrangement, type Emits, PARENT_WORDS, NEAR, NEIGHBOURS, FAR_WORDS, motionWords, playedInput, rackWords, wordsOfMotion, inputShape, SENSE_WORDS, SENSES_AT_REST, FUNCTIONS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type PathSettings, type Formula, type OwnFunction, type Registry } from "../../src/scene/index.ts";
+import { unitOf, type Unit } from "./formula-units.ts";
 
 /** A value that may be a formula: a property of what a group's copies hold. */
 export interface FormulaAt {
@@ -37,7 +38,9 @@ export interface FormulaAt {
   /** The motions linked on the entity, by the words a formula reads them by. */
   readonly racks: ReadonlyMap<string, string>;
   /** The shape's other values a formula may read, by key. */
-  readonly others: readonly { readonly key: string; readonly label: string }[];
+  readonly others: readonly { readonly key: string; readonly label: string; readonly unit: Unit }[];
+  /** What it is measured in. */
+  readonly unit: Unit;
 }
 
 /**
@@ -61,11 +64,12 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
   const slot = control?.slots.find((one) => one.property === key);
   if (control === undefined || slot === undefined) return undefined;
   const label = slot.kind.label ?? key;
+  const unit = unitOf(slot.kind);
   const kept = slot.opens === undefined ? readAt(root, slot.at) : undefined;
   const written: Formula = typeof kept === "number" || typeof kept === "string" ? kept : slot.kind.rest;
   const curves = registry.components?.[use.kind === "each" ? use.of ?? "" : use.kind]?.curves;
   const curve = curves?.[key] !== undefined ? { curve: Array.from({ length: curves[key]! }, (_, k) => pointOf(key, k + 1)) } : {};
-  const valuesOf = () => control.slots.filter((one) => one.property !== key && one.of === "values" && one.at[0] !== "path").map((one) => ({ key: one.property, label: one.property }));
+  const valuesOf = () => control.slots.filter((one) => one.property !== key && one.of === "values" && one.at[0] !== "path").map((one) => ({ key: one.property, label: one.property, unit: unitOf(one.kind) }));
   // A place, turn, scale or opacity of a group or of one shape: one number, whatever copy reads it.
   if (slot.opens === undefined && slot.at.at(-2) === "path") {
     const holder = readAt(root, slot.at.slice(0, -2)) as { readonly count?: unknown; readonly path?: PathSettings } | undefined;
@@ -74,10 +78,10 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
     const given: Record<string, number> = { ...PATH_RESTS, ...(typeof holder?.count === "number" ? { count: holder.count } : {}) };
     for (const [name, value] of Object.entries(holder?.path ?? {})) if (typeof value === "number") given[name] = value;
     delete given[slot.key];
-    const others = [...(typeof holder?.count === "number" ? [{ key: "count", label: "count" }] : []), ...beside.map((one) => ({ key: one.key, label: one.key }))];
+    const others = [...(typeof holder?.count === "number" ? [{ key: "count", label: "count", unit: "" as const }] : []), ...beside.map((one) => ({ key: one.key, label: one.key, unit: unitOf(one.kind) }))];
     // Held by the copies of a group, each works it out for itself.
     const { count: of, words, life } = heldIn(root, slot.at);
-    return { property, group, root, component, key, label, written: is ?? (typeof kept === "number" ? kept : slot.kind.rest), copies: of > 1 ? Array.from({ length: of }, (_, i) => String(i)) : [component], words: words.filter((word) => !Object.hasOwn(given, word)), context: "place", scene: SENSE_WORDS, racks, others, given, at: slot.at, ...(life === undefined ? {} : { life }) };
+    return { property, group, root, component, key, label, unit, written: is ?? (typeof kept === "number" ? kept : slot.kind.rest), copies: of > 1 ? Array.from({ length: of }, (_, i) => String(i)) : [component], words: words.filter((word) => !Object.hasOwn(given, word)), context: "place", scene: SENSE_WORDS, racks, others, given, at: slot.at, ...(life === undefined ? {} : { life }) };
   }
   if (use.kind === "each") {
     // One a library shape has no knob for is found too: written, the shape is written out, as a number set there does (`withControl`).
@@ -96,23 +100,23 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
     if (copies.length === 0) return undefined;
     // In a group that is itself a copy, which copy that one is can be read too.
     const words = copies.length > 1 ? [...COPY_WORDS, ...(emitsAt(root, slot.at) ? EMITTED : []), ...(parts.length > 1 ? PARENT_WORDS : [])] : [];
-    return { property, group, root, component, key, label, written, copies, words, context: "copies", racks, scene: copies.length > 1 ? [...SENSE_WORDS, NEAR, ...FAR_WORDS] : SENSE_WORDS, others: slot.at.at(-2) === "knobs" ? [] : valuesOf(), ...curve };
+    return { property, group, root, component, key, label, unit, written, copies, words, context: "copies", racks, scene: copies.length > 1 ? [...SENSE_WORDS, NEAR, ...FAR_WORDS] : SENSE_WORDS, others: slot.at.at(-2) === "knobs" ? [] : valuesOf(), ...curve };
   }
   if (use.kind === "path") {
     // A knob of a layout: every copy works it out for itself. How an emitter throws is one number for all it throws, and reads the others that are written as numbers.
     if (!isArrangement(root) || slot.of !== "knobs") return undefined;
     const { count, words, life } = heldIn(root, slot.at);
     const beside = control.slots.filter((one) => one.of === "knobs" && one.part === slot.part && one.key !== slot.key && (slot.at.at(-2) !== "emits" || typeof readAt(root, one.at) === "number"));
-    const others = beside.map((one) => ({ key: one.key, label: one.key }));
+    const others = beside.map((one) => ({ key: one.key, label: one.key, unit: unitOf(one.kind) }));
     const given = Object.fromEntries(beside.map((one) => [one.key, readAt(root, one.at) ?? one.kind.rest]).filter(([, value]) => typeof value === "number")) as Record<string, number>;
     // What lays out rooms does so once: it reads nothing that moves.
     const uses = readAt(root, slot.at.slice(0, -2)) as { readonly use?: string } | undefined;
     const still = uses?.use !== undefined && registry.entries?.[uses.use]?.container !== undefined;
-    return { racks, scene: still ? [] : SENSE_WORDS, given, at: slot.at, property, group, root, component, key, label, written, copies: Array.from({ length: count }, (_, i) => String(i)), words, ...(life === undefined ? {} : { life }), context: "layout", others };
+    return { racks, scene: still ? [] : SENSE_WORDS, given, at: slot.at, property, group, root, component, key, label, unit, written, copies: Array.from({ length: count }, (_, i) => String(i)), words, ...(life === undefined ? {} : { life }), context: "layout", others };
   }
   // One shape, the group's whole: its own values, or its library entry's knob.
   if (component !== group || isArrangement(root) || slot.of !== "values" || slot.at[0] === "path") return undefined;
-  return { property, group, root, component, key, label, written, copies: [component], words: [], context: "one", racks, scene: SENSE_WORDS, others: slot.at[0] === "knobs" ? [] : valuesOf(), ...curve };
+  return { property, group, root, component, key, label, unit, written, copies: [component], words: [], context: "one", racks, scene: SENSE_WORDS, others: slot.at[0] === "knobs" ? [] : valuesOf(), ...curve };
 }
 /** `root` with its layouts' knobs that are formulas left out, so each is found where a number would be. */
 function numbered(root: ArrangementRoot): ArrangementRoot {
