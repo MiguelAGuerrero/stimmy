@@ -20,7 +20,7 @@ The States view of whatever is chosen (changed in step 345, below). At rest it i
 
 Nothing in it is a new sort of link: the picker is the same for an arrow and for what a state's amount is by.
 
-States made before (the library's `state`, and machines written in an entity's nodes) stay as cards under the diagram, and work as they did.
+States made before (the library's `state`, and machines written in an entity's nodes) stay as cards under the diagram, and work as they did. Since step 407 only Vigil, and copies kept from before, have such machines.
 
 ## What it costs
 
@@ -52,3 +52,5 @@ A step with a chart on a group: 7 copies 0.03 ms, 60 copies 0.17 ms, 300 copies 
 - On a larger screen States has the whole side panel.
 
 Still not read: a separate entity, and one value against another.
+
+**As built (step 407).** The built-in scenes made before charts (Pebble, Locket, Seasons) have them. A memory may say how far back it looks (`tapCount(hit) in 0.75`). States of another part, or of the whole, are a row in the States view that goes there.

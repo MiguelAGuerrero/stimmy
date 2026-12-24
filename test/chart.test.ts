@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { chartRef, shareRef, controlName, createScene, foundFrom, ownOf, readingOf, replaceEntity, stepScene, written, type Chart, type ArrangementRoot, type BehaviourUse, type EntityDefinition, type Signal } from "../src/scene/index.ts";
+import { chartRef, shareRef, controlName, createScene, foundFrom, ownOf, memoryOf, memoryRead, readingOf, replaceEntity, stepScene, written, type Chart, type ArrangementRoot, type BehaviourUse, type EntityDefinition, type Signal } from "../src/scene/index.ts";
 
 const DT = 1 / 120;
 const COUNT = 7;
@@ -219,4 +219,22 @@ test("the ready-made machines do what they are called: a tap is one step, a hold
   const order = [];
   for (let k = 0; k < 40; k++) { run(sleep, 0.25); if (order.at(-1) !== inOf(sleep, 3)) order.push(inOf(sleep, 3)); }
   assert.deepEqual(order, [1, 2, 0], "awake, drowsy, asleep");
+});
+
+test("what is remembered may say how far back it looks, and becomes so only when it was not", () => {
+  assert.deepEqual(memoryOf("tapCount(hit) in 0.75"), { expression: "tapCount", input: "hit", within: 0.75 });
+  for (const read of ["tapCount(hit) in 0.75", "tapRecent(hit)"]) assert.equal(memoryRead(memoryOf(read)!), read);
+  const states = { rest: { name: "rest", ...at }, startled: { name: "startled", ...at } };
+  const after = (read: string, gap: number, rises?: true) => {
+    const world = sceneOf({ states, arrows: { a: { from: "rest", to: "startled", when: [{ read, test: ">", at: 2 / 8, ...(rises === undefined ? {} : { rises }) }] } } });
+    for (let i = 0; i < 3; i++) run(world, gap, [tapOn(3)]);
+    return out(world, ref("startled"));
+  };
+  assert.deepEqual([after("tapCount(hit) in 0.75", 0.2), after("tapCount(hit) in 0.75", 0.6), after("tapCount(hit)", 0.6)], [1, 0, 1]);
+  // Not tapped, from the start: that is not a tap let go.
+  const world = sceneOf({ states, arrows: { a: { from: "rest", to: "startled", when: [{ read: "hit", test: "<", at: 0.1, rises: true }] } } });
+  run(world, 1);
+  assert.equal(out(world, ref("startled")), 0);
+  run(world, 0.5, [tapOn(3)]);
+  assert.equal(out(world, ref("startled")), 1);
 });

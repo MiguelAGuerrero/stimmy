@@ -6,7 +6,7 @@ import { LIBRARY } from "../src/library/index.ts";
 import { createScene, exposedInto, isLive, stepScene, type Signal } from "../src/scene/index.ts";
 import * as THREE from "three/webgpu";
 import { drawScene } from "../web/render/draw.ts";
-import { layersOf } from "../src/scene/index.ts";
+import { layersOf, machineRef } from "../src/scene/index.ts";
 import { BUILT_IN } from "../web/scenes/index.ts";
 import { playedVoicesOf, strayVoices, voiceInput, voiceOf } from "../web/ui/voices.ts";
 
@@ -121,7 +121,8 @@ const fingers = (name: string) => {
   const { world, entity, run } = it;
   const tap = (then: number) => { run(0.05, [{ input: "hit", value: 1 }]); run(then); };
   const hold = (seconds: number) => { run(0.25, [{ input: "hit", value: 1 }]); run(seconds, [{ input: "note", value: 1 }]); };
-  const at = (machine: string) => world.entities[entity]!.state.nodes[machine]!.group!.phase;
+  /** The state the chart on `on` ("" for the whole) is in, or the one inside `box`. */
+  const at = (on = "", box?: string) => world.entities[entity]!.state.nodes[machineRef(on, box)]!.group!.phase;
   return { ...it, tap, hold, at };
 };
 
@@ -158,32 +159,32 @@ test("lens: the glass, what it does and its rim stay together wherever the finge
 
 test("pebble: what a touch does depends on the mood it lands in", () => {
   const { run, tap, hold, at } = fingers("pebble");
-  assert.equal(at("mood"), "asleep");
+  assert.equal(at(), "asleep");
   tap(2.5);
-  assert.equal(at("mood"), "asleep", "one tap only stirs it");
+  assert.equal(at(), "asleep", "one tap only stirs it");
   tap(0.5);
-  assert.equal(at("mood"), "stirring");
+  assert.equal(at(), "stirring");
   tap(1.2);
-  assert.equal(at("mood"), "awake");
+  assert.equal(at(), "awake");
   for (let i = 0; i < 4; i++) tap(0.45);
-  assert.equal(at("mood"), "dancing");
+  assert.equal(at(), "dancing");
   run(2);
-  assert.equal(at("mood"), "content");
+  assert.equal(at(), "content");
   for (let i = 0; i < 3; i++) tap(0.1);
-  assert.equal(at("mood"), "startled");
+  assert.equal(at(), "startled");
   run(2);
-  assert.equal(at("mood"), "wary");
+  assert.equal(at(), "wary");
   hold(1);
-  assert.equal(at("mood"), "soothed");
+  assert.equal(at(), "soothed");
   run(0.1);
-  assert.equal(at("mood"), "content");
+  assert.equal(at(), "content");
   hold(5);
-  assert.equal(at("mood"), "asleep", "held on, it falls asleep");
+  assert.equal(at(), "asleep", "held on, it falls asleep");
   run(1);
   tap(0.3);
   tap(0.1);
   run(14);
-  assert.equal(at("mood"), "asleep", "and left alone");
+  assert.equal(at(), "asleep", "and left alone");
 });
 
 test("locket: opened by its three touches in turn, and by no other order", () => {
@@ -191,37 +192,37 @@ test("locket: opened by its three touches in turn, and by no other order", () =>
   const three = () => { for (let i = 0; i < 3; i++) tap(0.3); };
   tap(0.3);
   tap(2);
-  assert.deepEqual([at("stage"), at("count")], ["sealed", "none"], "a pause, and it counts again");
+  assert.deepEqual([at(), at("", "sealed")], ["sealed", "none"], "a pause, and it counts again");
   hold(2);
   run(1);
-  assert.equal(at("stage"), "sealed", "the second's touch first");
+  assert.equal(at(), "sealed", "the second's touch first");
   three();
-  assert.equal(at("stage"), "warm");
+  assert.equal(at(), "warm");
   run(0.8);
   tap(1);
-  assert.equal(at("stage"), "sealed", "a tap where it wants a hold");
+  assert.equal(at(), "sealed", "a tap where it wants a hold");
   three();
   hold(1.7);
   run(0.8);
-  assert.equal(at("stage"), "tuned");
+  assert.equal(at(), "tuned");
   hold(0.3);
   run(1);
-  assert.equal(at("stage"), "warm", "back one ring, not to the start");
+  assert.equal(at(), "warm", "back one ring, not to the start");
   hold(1.7);
   run(0.8);
   for (let i = 0; i < 3; i++) tap(0.45);
-  assert.equal(at("stage"), "tuned");
+  assert.equal(at(), "tuned");
   tap(0.45);
-  assert.equal(at("stage"), "open");
+  assert.equal(at(), "open");
   run(20);
-  assert.equal(at("stage"), "open", "it stays");
+  assert.equal(at(), "open", "it stays");
   hold(1.2);
-  assert.equal(at("stage"), "sealed");
+  assert.equal(at(), "sealed");
 });
 
 test("seasons: season, weather and light each go their own way", () => {
   const { run, tap, hold, at, read } = fingers("seasons");
-  const all = () => [at("season"), at("weather"), at("light")];
+  const all = () => [at("leaves (path)"), at("trunk"), at("sky")];
   run(20);
   assert.deepEqual(all(), ["spring", "clear", "day"]);
   tap(1);

@@ -21,7 +21,7 @@
 //
 // It is kept between renders: the panel is drawn afresh, the diagram glides.
 
-import { isUnseen, CHART_OVER, chartAt, chartRef, controlsOf, copyCentres, copyScope, componentProperties, foundFrom, inputOf, isArrangement, machineRef, MANY, memoryOf, OFF, ownOf, ownRefs, pathName, refOf, SECTIONS, shareRef, statesInside, type BehaviourMove, type BehaviourUse, type Chart, type ChartArrow, type ChartState, type Condition, type EntityDefinition, type Fold, type PropertySection, type Reader, type Reading, type Registry, type Scope, type Selector } from "../../src/scene/index.ts";
+import { isUnseen, CHART_OVER, chartAt, chartRef, controlsOf, copyCentres, copyScope, componentProperties, foundFrom, inputOf, isArrangement, machineRef, MANY, memoryOf, memoryRead, OFF, ownOf, ownRefs, pathName, refOf, SECTIONS, shareRef, statesInside, type BehaviourMove, type BehaviourUse, type Chart, type ChartArrow, type ChartState, type Condition, type EntityDefinition, type Fold, type PropertySection, type Reader, type Reading, type Registry, type Scope, type Selector } from "../../src/scene/index.ts";
 import { dropMachine, keepMachine, keptMachines } from "../kept-machines.ts";
 import { amountOf, boundsOf, calledOf, chartOf, countedOf, distinct, fromCounted, joined, portable, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, readingFrom, recipeFits, RECIPES, rectOf, runOf, selectorsFor, sideShown, sourceOf, toCounted, withCalled, withCopied, withMoved, withoutArrow, withoutChartState, wordsAt, type Counted, type Points, type Rect } from "./chart-edits.ts";
 import { partLabel } from "./compose.ts";
@@ -97,6 +97,8 @@ export interface ChartAt {
   readonly pick: (key: string | undefined) => void;
   /** Go to a motion. */
   readonly motion: (rack: string) => void;
+  /** What is said where there are none; nothing if empty. */
+  readonly none: string;
 }
 export interface StateChart {
   /** The view, drawn for where it is; undefined where nothing can have states. */
@@ -238,7 +240,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
       if (memory.expression.endsWith("Recent")) return `since ${its}`;
       const label = hooks.registry.expressions?.[memory.expression]?.label ?? memory.expression;
       // What is remembered of a tap is named for it: of another input, that one's.
-      return label.replace(/^(tap|hold)\b/, its);
+      return `${label.replace(/^(tap|hold)\b/, its)}${memory.within === undefined ? "" : ` in ${memory.within} s`}`;
     }
     const input = inputOf(read);
     if (input !== undefined) return labelOf(input);
@@ -269,10 +271,16 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     const [min, max] = [knob.min ?? knob.rest - 2 * base, knob.max ?? knob.rest + 2 * base];
     return max - min > 6 * base && base > 0 ? { min: Math.max(min, knob.rest - 3 * base), max: Math.min(max, knob.rest + 3 * base) } : { min, max };
   };
+  /** How many seconds back a memory looks, and how far it may; undefined for what looks at none. */
+  const lookingBack = (read: string) => {
+    const memory = memoryOf(read);
+    const knob = memory === undefined ? undefined : hooks.registry.expressions?.[memory.expression]?.knobs?.within;
+    return memory === undefined || knob === undefined ? undefined : { memory, within: memory.within ?? Number(knob.default), usual: Number(knob.default), min: knob.min ?? 0.5, max: knob.max ?? 8 };
+  };
   const counted = (read: string): Counted => {
     if (read === "time") return { per: 1, unit: "s" };
     const knob = knobOf(read);
-    if (knob === undefined) return countedOf(memoryOf(read)?.expression, Number(hooks.registry.expressions?.tapRecent?.knobs?.within?.default ?? 4));
+    if (knob === undefined) return countedOf(memoryOf(read)?.expression, lookingBack(read)?.within ?? 4);
     return knob.type === "amount" ? { per: 100, unit: "%" } : { per: 1, unit: knob.type === "angle" || knob.channels?.[2] === read ? "°" : "" };
   };
   /** A number short enough to read at a glance. */
@@ -857,6 +865,11 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     const use = component === undefined ? undefined : definition().components?.[component];
     return use === undefined ? undefined : componentProperties(use, hooks.registry)[read.slice(component!.length + 1)]?.section ?? "shape";
   };
+  /** A reading as it is offered: however far back it looks. */
+  const plainRead = (read: string): string => {
+    const memory = memoryOf(read);
+    return memory === undefined ? read : memoryRead({ expression: memory.expression, input: memory.input });
+  };
   /** What is looked for among them. */
   let sought = "";
   /** The group of them shown: of what is read now, else the first. */
@@ -902,7 +915,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     const row = el("div", "chart-finds scroll-x", find);
     it.append(row);
     const all_ = offers(finds, inside);
-    if (shelf === undefined && now !== undefined) shelf = all_.find(([, its]) => its.some(({ read }) => read === now.read))?.[0];
+    if (shelf === undefined && now !== undefined) shelf = all_.find(([, its]) => its.some(({ read }) => read === plainRead(now.read)))?.[0];
     for (const [title, all] of all_) {
       const mineToo = title === "values" && finds === undefined && fresh !== undefined;
       if (all.length === 0 && !mineToo) continue;
@@ -917,7 +930,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
           value.textContent = is === undefined ? "" : shown(offer.read, is);
         });
         const tile = button("", undefined, () => done(reading, offer.rises), icon(offer.icon), el("span", "", `${part === undefined || readChart(offer.read) === undefined ? "" : `${part} `}${called(offer.read)}`), value, meter);
-        tile.setAttribute("aria-pressed", String(now?.read === offer.read && now.of === finds));
+        tile.setAttribute("aria-pressed", String(now !== undefined && plainRead(now.read) === offer.read && now.of === finds));
         return tile;
       });
       // A thing's own are under the names its views have, in their order.
@@ -1059,6 +1072,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
       })];
     }
     const one = arrow.when[on]!;
+    const looks = lookingBack(one.read);
     lane.setAttribute("aria-label", `${called(one.read)}: its line`);
     lane.setAttribute("aria-valuetext", shown(one.read, one.at));
     const value = valueOf(one.read);
@@ -1080,6 +1094,13 @@ export function createStateChart(hooks: ChartHooks): StateChart {
       ...(one.of === undefined && !one.ago ? [] : [amount("ago", one.ago ?? 0, { min: 0, max: 2 }, "s", (ago) => {
         const { ago: _ago, ...rest } = one;
         swap(on)(ago < 0.01 ? rest : { ...rest, ago: +ago.toFixed(2) });
+      })]),
+      ...(looks === undefined ? [] : [amount("looks back", looks.within, { min: looks.min, max: looks.max }, "s", (seconds) => {
+        const { within: _within, ...memory } = looks.memory;
+        const within = +clamp(seconds, looks.min, looks.max).toFixed(2);
+        const read = memoryRead(within === looks.usual ? memory : { ...memory, within });
+        // Its line stays where people read it: so many seconds since, not so much of how far back it looks.
+        swap(on)({ ...one, read, at: +clamp(fromCounted(counted(read), toCounted(counted(one.read), one.at)), 0, 1).toFixed(4) });
       })]),
       ...(value === undefined ? [] : [named(value.id)]),
       amount("takes", arrow.over ?? CHART_OVER, { min: 0, max: 5 }, "s", (over) => changed(withArrowSet(id, { ...arrow, over: +over.toFixed(2) }))),
@@ -1371,7 +1392,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     }, "Ready made", icon("chev"));
     fold.setAttribute("aria-expanded", String(ready));
     pads.append(
-      ...(empty ? [emptyLine("No states yet")] : []),
+      ...(empty && at.none !== "" ? [emptyLine(at.none)] : []),
       button("chart-item", undefined, () => addState(), icon("add"), "State"),
       fold,
       ...(!ready ? [] : [...Object.values(RECIPES).filter((recipe) => recipeFits(recipe, inputs)).map((recipe) =>

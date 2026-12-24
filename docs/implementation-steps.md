@@ -5059,3 +5059,16 @@ Checked: type check, tests, build; on an emulated iPhone 13, a motion removed an
 Not built: an emitter's copies as lanes, so past some 200 sparks a pool is cheaper, and Vigil keeps its own.
 
 Checked: type check, tests, build; on an emulated iPhone 13, Particles in Play, a fountain added to a new scene, its rate dragged and linked to a hold, and a tap burst added and tapped. Not tried on a real phone.
+
+### Step 407: one kind of state, and Pebble's moods made of it (the owner: "There seems to have been drift in the state management system. Pebble is showing mood")
+
+States became charts in step 334, but the scenes made before kept state machines in their nodes. The States view listed those as cards that could only be read, under "No states yet".
+
+- **Pebble, Locket and Seasons have charts** (`chartBy` and `looks`, `web/scenes/build.ts`): each state opened, changed, renamed and joined by arrows as any. Pebble's moods and Locket's rings are the whole entity's, Locket's count of taps inside its first; Seasons has three, on the leaves, the trunk and the sky. They play as before to a tenth or so of a second, with these differences: a hold soothes Pebble as it begins, not half a second in; dusk falls faster at first; a ring opens faster at first.
+- **What is remembered says how far back it looks**: `tapCount(hit) in 0.75` (`memoryOf`, `src/scene/chart.ts`), "looks back" on an arrow's condition. Three quick taps are a count over 2 in 0.75 s.
+- **`rises` at the start**: a condition that is so from the beginning has not become so. "Not tapped" took its arrow as a scene opened.
+- **The States view** (`web/ui/states.ts`): where the states are another part's or the whole's, a row says whose and which is on, and goes there (`elsewhere`). "No states yet" is said only where there are none. A state inside a motion (a swing's excited) says which motion it is in.
+
+Not done: Vigil keeps its machines, as its phases count strikes and time a pattern, which a chart cannot say yet; its cards, and those of copies of these scenes kept from before, are read only. A chart's states cross over by an ease, never by a curve.
+
+Checked: type check, tests, build; the three scenes run through the same touches before and after, side by side; on an emulated phone, body's States, the way to Pebble's, a mood opened and a condition changed, and Seasons; at 1300 px the diagrams. Not tried on a real phone.
