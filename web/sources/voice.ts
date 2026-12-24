@@ -16,7 +16,7 @@
 // them, and tells the shape of the same steps.
 
 import { block, drawn, inScale, valueAt, type Block, type Step } from "./sequence.ts";
-import type { Phases } from "./phases.ts";
+import { ofRole, ROLE_LABELS, wholeOf, type SoundPart, type Stretch } from "./parts.ts";
 import type { Part } from "./trim.ts";
 
 export const SLOTS = ["rest", "touch", "hold", "go"] as const;
@@ -26,7 +26,7 @@ export const SLOT_LABELS: Readonly<Record<Slot, string>> = { rest: "Rest", touch
 /** The stretch of the sound a slot plays: a phase, its attack and release together, or all of it. */
 export const SPOTS = ["windup", "attack", "release", "hit", "all"] as const;
 export type Spot = (typeof SPOTS)[number];
-export const SPOT_LABELS: Readonly<Record<Spot, string>> = { windup: "Wind-up", attack: "Attack", release: "Release", hit: "Hit", all: "All" };
+export const SPOT_LABELS: Readonly<Record<Spot, string>> = { ...ROLE_LABELS, hit: "Hit and tail" };
 
 /** How a slot plays: a block, the stretch of a sound it is best on, and whether its slopes start over once held past its last step. */
 interface How {
@@ -203,7 +203,7 @@ export function bentBy(bends: Play["bends"], pulls: Pulls): Shaped {
 /** The sound a voice plays, as its steps read it. */
 export interface Ground {
   readonly part: Part;
-  readonly phases: Phases;
+  readonly parts: readonly SoundPart[];
   /** How loud it is at `t` seconds, 0 to 1 against its loudest. */
   readonly peak: (t: number) => number;
 }
@@ -218,7 +218,7 @@ export interface VoiceStep extends Step {
 
 /** From this many steps, a block is grains: a held tone, not hits. */
 const GRAINS = 24;
-/** A stretch shorter than this is none: a sound that starts with its attack has no wind-up. */
+/** A stretch is read no closer to its end than this. */
 const NOTHING = 0.03;
 /** The least between two hits, and between two grains, however they are hurried. */
 const LEAST_GAP = 0.03;
@@ -226,13 +226,18 @@ const LEAST_GRAIN = 0.014;
 /** What is quiet in the sound itself (a wind-up, a held tail) is brought up to be heard, at most this many times. */
 const MOST_LIFT = 6;
 
-function stretchOf(spot: Spot, { phases, part }: Ground): Part {
-  const regions: Record<Spot, Part> = {
-    windup: { start: part.start, end: phases.attack }, attack: { start: phases.attack, end: phases.release }, release: { start: phases.release, end: part.end },
-    hit: { start: phases.attack, end: part.end }, all: part,
-  };
-  const own = regions[spot];
-  return own.end - own.start >= NOTHING ? own : regions.hit.end - regions.hit.start >= NOTHING ? regions.hit : part;
+/**
+ * The stretch of the sound a spot is: its first part of that kind; a hit and
+ * its tail together, where the one follows the other. Of a kind it has none
+ * of, a hit; and a sound with no hit is all of it.
+ */
+export function stretchOf(spot: Spot, { parts, part }: Pick<Ground, "parts" | "part">): Stretch {
+  const whole = wholeOf(part);
+  const hit = ofRole(parts, "attack")[0];
+  if (spot === "all") return whole;
+  if (spot !== "hit") return ofRole(parts, spot)[0] ?? hit ?? whole;
+  const tail = hit === undefined ? undefined : ofRole(parts, "release").find(({ start }) => Math.abs(start - hit.end) < NOTHING);
+  return hit === undefined ? whole : tail === undefined ? hit : { ...hit, end: tail.end };
 }
 
 /** Step `i` of a slot, at `at`: which stretch it reads, how, and when the next one comes. */

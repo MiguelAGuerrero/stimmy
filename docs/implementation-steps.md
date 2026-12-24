@@ -4445,7 +4445,18 @@ Checked: type check, tests, build; the pictures of 16 built-in scenes before and
 
 Checked: type check, tests (`test/simple-textures.test.ts`), build, bench (a step 0.9 to 1.1 ms for Fur, 0.3 to 0.4 for Lace, 0.1 to 0.2 for Warp; Vigil 1.0 to 1.1 in the same runs); on an emulated iPhone 13, each at rest, tapped, held, dragged and opened in Edit, no page errors. Not tried on a real phone. The voices were not listened to.
 
-### Step 359: a loading picture is the scene, where it will be (the owner: "the preview window and the canvas window sometimes misalign, and it creates a jarring jump. So ensure that whatever the preview window size is the same size as the canvas expected"; or "a smooth transition ... to ease the jump")
+### Step 359: a new sound from parts marked anywhere, templates with slots (the owner: "I didn't know what I was editing. I didn't know what wind-up, release, attack, referred to. And how the presets shape the output"; "its wind up, attack, and release aren't naturally in order in the waveform itself"; "the presets might have to be thought of as templates where you can slot in what you want"; "Build it")
+
+The sequence editor (step 310) made again, from the mockup `docs/mockups/sound-parts.html` (made before the slots and Plays, which are only in the app).
+
+- **Two sounds, named.** The original is above and the new sound below, with a ribbon from each piece up to the stretch it reads. A piece is named for what it does (Rise, Repeat, Melody), in the colour of what it plays. The panel shows only what is chosen, a level at a time: the templates, a slot, a part, a piece, and its six lanes under Fine tune.
+- **Parts, not phases** (`web/sources/parts.ts`): a sound's build-ups, hits and tails (wind-up, attack and release until now) are stretches of it marked anywhere, up to nine, in any order, several of a kind, over one another or with gaps. They are found from its loudness at first (`findPhases`), then dragged out on the wave, slid, their ends moved, called something else, copied or deleted. They are kept with the sound (`SoundRecord.parts`) and in a sequence's recipe; phases kept before are read as parts (`partsFrom`, `checkRecipe`). Voices read them too (`stretchOf`, `web/sources/voice.ts`).
+- **Templates with slots.** A preset asks for kinds of part, and each kind is a slot filled with any part or all of the sound (`Sequence.slots`, `sourcesOf`). Another template keeps them filled. A slot not filled plays the parts of its kind in turn. One piece may have a part of its own (`Block.part`), picked under Plays or on the wave.
+- **Moves** (`web/sources/moves.ts`): what a piece does, by name, with the two or three controls that matter for it. A block with no name is named by its lanes (`moveOf`), so the presets are the data they were. "As it is" is now In order, Arp is Melody and Euclid is Rhythm.
+
+Checked: type check, tests (`test/sequence.test.ts`), build. On an emulated iPhone 13, a spliced sample imported: its found parts deleted and three marked by dragging, out of order; Remix with its Hit slot filled with the tail, then Stutter, then Remix again; a piece's part, controls, lanes and tools; undo and redo; kept, and still there after a reload. A sequence kept with phases opened with its parts. Also a phone on its side and a 1280 px window. A voice given a sound whose parts are out of order picks from them where they are. Not tried on a real phone. Not built: parts of other sounds in one sequence.
+
+### Step 360: a loading picture is the scene, where it will be (the owner: "the preview window and the canvas window sometimes misalign, and it creates a jarring jump. So ensure that whatever the preview window size is the same size as the canvas expected"; or "a smooth transition ... to ease the jump")
 
 Three things made it jump, and each is gone:
 
