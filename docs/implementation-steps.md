@@ -5123,7 +5123,24 @@ Known: a layout's knob, a place that each copy works out, and a curve along a sh
 
 Checked: type check, tests (`test/formula-units.test.ts`), build; on an emulated iPhone 13 and at 320 px wide, a line's turn and length and a ring's circles, typed with `time`, scrolled and finished. Not tried on a real phone, nor with its keyboard up.
 
-### Step 413: an arrow's views are the drawer's (the owner: "the transition editor is a bit verbose. It should be laid out in a way where categories align with the toolbar. And the controls found in each of their views")
+### Step 413: every formula well formed (the owner: "that formula area is a case study for other potential points of failure. So just ensure that all of our functions are well formed")
+
+Step 409's fault was a formula nobody wrote, refused once something beside it was changed. Everything that brings a formula was tried the same way: every shape, layout, step, selector, composition and emitter, every group of the page's scenes, each kind's box and handles, each value at rest and at both its ends, and every word the formula editor offers, written where it offers it. What that found, mended:
+
+- **A shape whose size is a formula lost its controls** (`10 + 2 * index` on a circle in a ring): nothing of it could be changed again. Found in step 411 too, and mended there.
+- **A shape by itself lost its group's functions** when it was written out.
+- **Tapered, Iris and Saw blade** divided by a blade's size, refused at 0: now by no less than 1.
+- **Words offered, then refused**: `near`, `tap.far` and `finger.far` in a library shape's size are now worked out; `scale`, `angle` and `opacity` (and `x` and `y` of one shape) are what they are at rest where none is written; a circle's size no longer offers its other values, a group's place its line and fill where none is set, nor an emitter's rate a pace that is not written; motions that go by where a thing is (follows finger, looks at finger, goes to touch) are linked, so no longer offered as a call.
+- **An emitter's life by a formula** that comes to 0 when nobody plays (`hold`) is kept from 0.1 to 20 seconds, not refused.
+- **What moves by a formula left its group unreadable to the editor**: an emitter's life, and a composition's settings, written with `time` or a motion could not be read for the guide, the marks and the thumbnails. They are now read as with nobody playing (`lifeOf`, `resolveArrangement` in `src/scene/arrange.ts`).
+
+`test/well-formed.test.ts` keeps all of it: a new entry, scene or word that breaks one of these fails there.
+
+Not covered: what a person writes may still divide by nothing and is then refused with why, as they write it.
+
+Checked: type check, tests, build; on an emulated iPhone 13, a ring of strands sized by a formula opened, its size there to change, and a colour picked.
+
+### Step 414: an arrow's views are the drawer's (the owner: "the transition editor is a bit verbose. It should be laid out in a way where categories align with the toolbar. And the controls found in each of their views")
 
 An arrow between two states said what it waits for in rows of fields, and picked it from one long list with chips of its own over it. Now, while an arrow is open, the drawer's views are its own (`views` in `web/ui/state-chart.ts`, shown by `gathered` in `web/ui/focus.ts`):
 
