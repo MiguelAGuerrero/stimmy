@@ -4856,3 +4856,14 @@ A moment of the Voice view could play only what was marked as a build-up, a hit 
 - **Nested**: a path in another's slots has the same rows in its Appearance view. With a stroke or a fill it is a path on each copy, in place of the pivot, each drawn where it is; a motion linked to the stroke moves every copy's. Its line is as its layout was made: it does not follow the nested layout's own knobs as they move, as the group's own does.
 
 Checked: type check, tests, build, bench; on an emulated iPhone 13, a ring and a rose curve filled, the fill's colour and amount changed, `breathes` linked to a stroke of 0, and a spiral in each slot of a ring given a stroke and a motion on it. Not tried on a real phone, nor on WebGPU (headless draws with WebGL).
+
+### Step 389: every preset in the session (the owner: "The session should, for now, pull in all of our presets, not just a specified few ... make all the presets work in the session")
+
+- **All 40 built-in scenes** are gone through (`JOURNEY`, `web/session.ts`): the ten there were, in their order, then the rest with those alike kept apart, black and white after colour, a whole screen after a small thing. One added to the studio later joins at the end by itself. The person's own scenes are not in it.
+- **Nothing was missing for them to play**: a scene in a session is run, drawn, heard and touched as the studio's are (`web/play.ts`).
+- **A scene combed is not flicked away.** Pelt, Fur and the other textures are played by stroking them, which is what a flick is. A quick stroke within a second and a half of one that was no flick is the scene's (`PLAYING`). The first quick stroke across still goes on.
+- One without a closing of its own gathers into the light (`GATHERS`, `web/ceremony.ts`).
+
+Where this goes (the owner): sets of scenes designed for a session, and people publishing their own scenes into a set when they are ready. Not built.
+
+Checked: type check, tests, build; on an emulated iPhone 13, each of the 40 seen, tapped and held, and the next asked for: each answers, and the next is there within 50 ms (90 after Fault). All sound but the Circle, which has no voice; Pelt and Fur sound as they are stroked, as in the studio. Warp and Fault, which cover the whole screen, are drawn at 20 and 15 frames a second by this machine's software; not tried on a real phone.
