@@ -226,6 +226,8 @@
       #session canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
       #sessionStill, #sessionFirst { pointer-events: none; }
       #sessionFirst { position: absolute; inset: 0; width: 100%; height: 100%; }
+      /* What one scene ends in and the next begins from (web/ceremony.ts). */
+      #sessionLight { position: absolute; left: calc(50% - 210px); top: calc(50% - 210px); width: 420px; height: 420px; opacity: 0; pointer-events: none; will-change: opacity, transform; background: radial-gradient(circle, #fff6dc 0 1.4%, #ffdf9e70 4%, #d99a7a30 14%, #7a4a7a18 40%, #0000 70%); }
       #session button { position: absolute; z-index: 1000000; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: #fff; background: #0003; border: 0; border-radius: 22px; opacity: 0.45; touch-action: manipulation; }
       #session button:is(:hover, :focus-visible) { opacity: 1; }
       .session-studio { left: calc(var(--s2) + env(safe-area-inset-left)); top: calc(var(--s2) + env(safe-area-inset-top)); }
@@ -2892,6 +2894,7 @@
     <div id="session">
       <canvas id="sessionView" aria-label="A scene: touch to play"></canvas>
       <canvas id="sessionStill" aria-hidden="true" hidden></canvas>
+      <div id="sessionLight" aria-hidden="true"></div>
       <script>
         // The app's own address opens a session (web/start.ts): its first scene as it was first drawn the last time
         // (web/session.ts, keepFirst), before any script has come, until it is drawn again.

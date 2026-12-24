@@ -11,6 +11,7 @@ import { createPlayedVoices } from "./audio/played.ts";
 import { createVoices } from "./audio/voices.ts";
 import type { Player } from "./audio/player.ts";
 import { BINDINGS } from "./bindings.ts";
+import { perform, type Ceremony } from "./ceremony.ts";
 import { effectsNow, type Picture } from "./render/effects.ts";
 import type { SceneDrawing } from "./render/draw.ts";
 import { softness } from "./render/shapes.ts";
@@ -50,8 +51,8 @@ export interface Play {
   aim(): { x: number; y: number } | undefined;
   /** Compile what drawing it needs, before it is shown. What is drawn is another's: to be drawn again before it is seen. */
   ready(): Promise<void>;
-  /** `seconds` went by: it is run that far, drawn, and heard. */
-  frame(seconds: number): void;
+  /** `seconds` went by: it is run that far, drawn, and heard. `leaving`: how it closes, and how far of the way it is (0 whole, 1 gone). */
+  frame(seconds: number, leaving?: { readonly ceremony: Ceremony; readonly gone: number }): void;
   /** Only heard, as it was left: it is going. */
   fade(seconds: number): void;
   /** How loud it is to be, 0 to 1, going there by `rate` a second. */
@@ -155,13 +156,22 @@ export function* creatingPlay(definition: SceneDefinition, player: Player, drawn
       });
     },
     ready: () => drawn.picture().ready(arrange),
-    frame(seconds) {
+    frame(seconds, leaving) {
       useInputs(world.inputs);
       surfaces.fresh();
       const next = stepsFor(carry, seconds);
       carry = next.carry;
       for (let k = 0; k < next.steps; k++) step();
-      drawn.picture().render(...arrange(), seconds);
+      const [stage, camera, effects, drawing] = arrange();
+      let shown: Pick<SceneDrawing, "lit" | "ops"> = drawing;
+      if (leaving !== undefined) {
+        // About the middle of the window, wherever the scene's camera is.
+        const { width, height } = room();
+        const seen = view();
+        const middle = unturned(seen, { x: width / 2, y: height / 2 });
+        shown = perform(stage, drawing, leaving.ceremony, leaving.gone, { x: (middle.x - seen.x) / seen.scale, y: (seen.y - middle.y) / seen.scale });
+      }
+      drawn.picture().render(stage, camera, effects, shown, seconds);
       sound(seconds);
     },
     fade: sound,
