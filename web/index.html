@@ -728,7 +728,7 @@
       /* A thing's states as one diagram (web/ui/state-chart.ts): over the panel of what is open, which scrolls under it. */
       .states > .chart { justify-self: stretch; }
       .chart { position: relative; min-width: 0; }
-      .chart-board { position: sticky; top: 0; z-index: 2; display: block; width: 100%; height: clamp(116px, var(--room, 200px) - 52px, 400px); background: var(--panel); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: height 0.22s ease-out; }
+      .chart-board { position: sticky; top: 0; z-index: 2; display: block; width: 100%; height: clamp(64px, var(--room, 200px) - 52px, 400px); background: var(--panel); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: height 0.22s ease-out; }
       .chart.open .chart-board { height: clamp(64px, var(--room, 200px) * 0.36, 132px); }
       .chart-board text { fill: var(--text); font-size: 15px; dominant-baseline: central; pointer-events: none; }
       .chart-board .state text { text-anchor: middle; }
@@ -756,16 +756,10 @@
       .chart-board .ghost { pointer-events: none; }
       .chart-board .ghost rect { stroke-dasharray: 5 4; }
       .chart-pads { display: flex; align-items: center; gap: 8px; min-height: 48px; }
-      .chart-play { flex: 1; display: flex; gap: 4px; min-width: 0; }
-      .chart-pads.none .chart-play { display: none; }
       .chart-recipes { flex: 1; display: flex; gap: 6px; min-width: 0; }
       .chart-recipes > * { flex: none; }
       .chart-pads .focus-chip.mine { border-color: #e58cff; color: #f0c4ff; }
       .chart-recipes .chart-bin { margin-left: -4px; }
-      .chart-pad { flex: 1 0 38px; max-width: 96px; height: 40px; padding: 0; border: 1.5px solid var(--c, var(--line2)); border-radius: 20px; background: color-mix(in srgb, var(--c, var(--line2)) 18%, #11131d); color: var(--text); font: inherit; font-size: 13px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-      .chart-pad svg { width: 18px; height: 18px; vertical-align: middle; }
-      .chart-pad:active { background: color-mix(in srgb, var(--c, var(--line2)) 50%, #11131d); }
-      .chart.open .chart-pad[aria-current] { border-width: 3px; }
       .chart-pads .focus-chip { flex: none; }
       .chart-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-bottom: 8px; }
       .chart.short.open { display: flex; flex-direction: column; }
@@ -775,6 +769,18 @@
       .chart-lane { display: block; width: 100%; height: 132px; border-radius: 10px; background: #0a0b12; cursor: ns-resize; touch-action: none; }
       .chart-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
       .chart-row > .what { flex: 1; }
+      /* A state's view open: the drawer in its colour, under its name (docs/mockups/state-view.html). */
+      .state-band { flex: none; display: flex; align-items: center; gap: 6px; height: 40px; margin: 0 -12px; padding: 0 8px 0 12px; background: color-mix(in srgb, var(--c) 16%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--c) 55%, transparent); }
+      .focus-bar.in-state { box-shadow: inset 0 2px 0 var(--state), 0 -8px 30px rgba(0, 0, 0, 0.5); }
+      .state-chips { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; scrollbar-width: none; }
+      .state-chip { flex: none; height: 30px; padding: 0 11px; border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); border-radius: 15px; background: none; color: var(--dim); font: inherit; font-size: 13px; touch-action: manipulation; }
+      .state-chip[aria-current] { background: var(--c); border-color: var(--c); color: #0c0d14; font-weight: 600; }
+      .state-in { flex: none; display: grid; color: var(--dim); }
+      .state-in svg { width: 14px; height: 14px; }
+      .state-try { flex: none; height: 30px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 15px; background: none; color: var(--text); font: inherit; font-size: 13px; touch-action: manipulation; }
+      .state-try[aria-pressed="true"] { background: var(--text); color: #0c0d14; border-color: var(--text); font-weight: 600; }
+      .state-leave { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; background: none; color: var(--text); touch-action: manipulation; }
+      .state-leave svg { width: 18px; height: 18px; }
       .chart-way { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 10px; background: none; color: var(--text); font: inherit; text-align: left; }
       .chart-way svg { flex: none; width: 16px; height: 16px; color: var(--dim); }
       .chart-way .what { flex: none; }
@@ -994,7 +1000,7 @@
       }
       /* Play: the scene alone. */
       body[data-mode="play"] #centre { position: fixed; inset: 0; }
-      body[data-mode="play"] :is(#inspectorDock, #dock, #tabbar, #centre > .tabs, #topbar > :not(#mode)) { display: none !important; }
+      body[data-mode="play"] :is(#inspectorDock, #tabbar, #centre > .tabs, #topbar > :not(#mode)), body[data-mode="play"]:not([data-over-pad]) #dock { display: none !important; }
       body[data-mode="play"] #topbar { position: fixed; top: 0; left: auto; right: 0; z-index: 3; height: auto; padding: calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 0 0; background: none; border: 0; }
       /* Faint so the scene stays the point, but findable and big enough for a thumb (36.L4). */
       body[data-mode="play"] #mode { opacity: 0.6; background: #1c1f30aa; min-height: 44px; min-width: 64px; }
@@ -2225,6 +2231,16 @@
       .pad-empty:not([hidden]) ~ .pad-mods .pad-bring { display: none; }
       .pad-bring { flex: 0 1 64px; min-width: 0; min-height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0 4px; border-radius: 14px; background: #151724; border: 1px solid #262a3d; color: #e4e6f0; font-size: 12px; }
       @media (max-width: 360px), (max-height: 500px) { .pad-mods { gap: 5px; } .pad-bring { flex-basis: 48px; font-size: 11px; } .pad-mod { font-size: 12px; } }
+      /* Import begun on the pad (shell.ts, overPad): a sheet where the pad is, so the scene stays as it is and plays on. */
+      body[data-over-pad] #dock { position: fixed; z-index: 4; left: 0; right: 0; top: auto; bottom: 0; width: auto; height: min(46vh, 440px); box-sizing: border-box;
+        padding-bottom: env(safe-area-inset-bottom); border: 0; border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5); }
+      /* A pad wider than the sheet would show at its sides. Its room is kept, so the scene does not move. */
+      body[data-over-pad] #looper { visibility: hidden; }
+      body[data-over-pad] #dock > :is(.tabs, .split, .dock-back) { display: none; }
+      @media (max-height: 500px) { body[data-over-pad] #dock { left: auto; top: 0; width: min(46vw, 420px); height: auto; padding-top: env(safe-area-inset-top); border-top: 0; border-left: 1px solid #343a5c; border-radius: 0; } }
+      @media (min-width: 800px) and (min-height: 501px) {
+        body[data-over-pad] #dock { left: 50%; right: auto; bottom: 16px; width: min(100vw - 32px, 672px); height: min(46vh, 420px); transform: translateX(-50%); border: 1px solid var(--line2); border-radius: 22px; overflow: hidden; }
+      }
       /* On a desktop the pad floats centred under the scene, as wide as its zones need, no taller than a hand of them. */
       @media (min-width: 800px) and (min-height: 501px) {
         #looper { left: 50%; right: auto; bottom: 16px; width: min(100vw - 32px, max(720px, var(--zone-columns-wide, 1) * 210px)); height: min(36vh, 300px); padding: 10px 12px 12px;

@@ -36,6 +36,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .row .f[aria-pressed=true]{color:var(--mine);border-color:var(--mine)}
 .item{display:flex;align-items:center;justify-content:space-between;width:100%;height:52px;padding:0 14px;border:1px solid var(--line2);border-radius:12px}
 .item span{color:var(--dim)}
+.suggest{display:flex;gap:6px;height:34px;margin:6px -14px 0;padding:0 14px;overflow-x:auto;scrollbar-width:none}.suggest::-webkit-scrollbar{display:none}
+.sug{flex:none;height:30px;padding:0 10px;border:1px solid var(--line2);border-radius:15px;background:var(--raised);font:13px ui-monospace,Menlo,monospace;color:var(--text)}.sug.var{color:var(--accent)}.sug.val{color:#f1d36a}.sug.mine{border-color:var(--mine)}
 h5{margin:14px 0 6px;font:500 12px Inter,system-ui,sans-serif;color:var(--dim)}
 .strip{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px}
 .strip::-webkit-scrollbar{display:none}.strip>*{flex:none}
@@ -47,7 +49,13 @@ h5{margin:14px 0 6px;font:500 12px Inter,system-ui,sans-serif;color:var(--dim)}
 .field{display:flex;align-items:center;gap:8px;border:1px solid var(--line2);border-radius:12px;background:var(--raised);padding:0 6px 0 12px}
 .field:focus-within{border-color:var(--accent)}.field.bad{border-color:var(--bad)}
 .field label{color:var(--dim);font-size:13px;white-space:nowrap}
-.field input{flex:1;min-width:0;height:46px;border:0;background:none;color:#fff;font:16px ui-monospace,Menlo,monospace;outline:none}
+.field .typed{position:relative;flex:1;min-width:0;height:46px}
+.field input,.field .shown{position:absolute;inset:0;width:100%;height:46px;margin:0;padding:0;border:0;background:none;font:16px/46px ui-monospace,Menlo,monospace;letter-spacing:0;outline:none}
+.field input{color:transparent;caret-color:#fff}.field input::selection{background:rgba(138,154,255,.45)}
+.field .shown{color:#fff;white-space:pre;overflow:hidden;pointer-events:none}
+/* A name that is known is one thing: boxed, in the colour of its key, with no width of its own so the caret stays true. */
+.shown b{font-weight:400;border-radius:6px;background:var(--box);box-shadow:0 0 0 2px var(--box);color:var(--ink)}
+.shown b.c-var{--box:#1d2350;--ink:var(--accent)}.shown b.c-val{--box:#3a3113;--ink:#f1d36a}.shown b.c-mine{--box:#3a1d47;--ink:var(--mine)}.shown b.c-fn{--box:#1c2a2e;--ink:#8fe0d0}
 .field button{width:36px;height:36px;border-radius:9px;color:var(--mine);font:600 15px ui-monospace,monospace}
 .err{color:var(--bad);font-size:12px;min-height:16px;margin:3px 2px 0}
 #graph{display:block;width:100%;height:104px;border-radius:10px;background:#0a0b12;touch-action:none}
@@ -279,7 +287,40 @@ function insert(text,inside){
   const from=before.length+join.length+text.length+1+lead;
   f.focus({preventScroll:true});
   if(inside&&!sel)f.setSelectionRange(from,from+arg.length);else{const at=before.length+put.length-tail.length;f.setSelectionRange(at,at)}
-  state.set[chosen]=f.value;preset=undefined;check();palette();draw();
+  state.set[chosen]=f.value;preset=undefined;check();palette();draw();suggest();
+}
+// What can be read where the value is, by name: what the caret's word could become, as it is typed.
+function names(){
+  const inLayout=!ofRing(chosen);
+  return[
+    ...(inLayout?["index","count","around"]:[]).map(n=>({n,cls:"var"})),
+    ...(inLayout?VALUES.map(v=>v[0]):RING.map(p=>p.label)).filter(n=>n!==chosen&&n!==labelOf(chosen)).map(n=>({n,cls:"val"})),
+    ...state.fns.map(f=>({n:f.name,cls:"mine",fn:true})),
+    ...Object.keys(BUILT).map(n=>({n,fn:true})),
+    ...["pi","tau","golden"].map(n=>({n,cls:"var"})),
+  ];
+}
+// The field as it reads: what is typed, with each known name boxed.
+function chips(){
+  const f=$("formula"),to=$("shown");if(!f||!to)return;
+  const known=new Map(names().map(x=>[x.n,x.fn?(x.cls??"fn"):x.cls]));
+  to.replaceChildren(...f.value.split(/([A-Za-z_]\w*)/).map((part,k)=>k%2&&known.has(part)?el("b",`c-${known.get(part)??"fn"}`,part):document.createTextNode(part)));
+  to.scrollLeft=f.scrollLeft;
+}
+function suggest(){
+  chips();
+  const f=$("formula"),box=$("suggest");if(!f||!box)return;
+  const a=f.selectionStart??f.value.length,word=f.selectionEnd===a?(/[A-Za-z_]\w*$/.exec(f.value.slice(0,a))?.[0]??""):"";
+  const low=word.toLowerCase(),all=names();
+  const found=word?[...all.filter(x=>x.n.toLowerCase().startsWith(low)),...all.filter(x=>!x.n.toLowerCase().startsWith(low)&&x.n.toLowerCase().includes(low))].filter(x=>x.n!==word||x.fn):all.filter(x=>x.cls==="var"||x.cls==="val"||x.cls==="mine");
+  const rest=all.filter(x=>x.cls==="var"||x.cls==="val"||x.cls==="mine");
+  box.replaceChildren(...(found.length?found:rest).slice(0,12).map(x=>{
+    const b=el("button",`sug ${x.cls??""}`,x.fn?`${x.n}( )`:x.n);b.type="button";b.setAttribute("aria-label",`Complete ${x.n}`);
+    // The field keeps the keyboard: the word being typed becomes the name.
+    b.addEventListener("pointerdown",e=>e.preventDefault());
+    b.addEventListener("click",()=>{if(found.length)f.setRangeText("",a-word.length,a,"end");insert(x.n,x.fn)});
+    return b;
+  }));
 }
 function key(label,cls,run,picture){
   const b=el("button",`key ${cls}`);b.type="button";b.setAttribute("aria-label",`Insert ${label}`);
@@ -395,25 +436,39 @@ function render(){
     keep.hidden=ofRing(chosen);
     Object.assign(input,{value:state.set[chosen]??RESTS[chosen],autocomplete:"off",spellcheck:false,autocapitalize:"off"});input.setAttribute("autocorrect","off");
     keep.setAttribute("aria-label","Save as a function");
-    input.addEventListener("input",()=>{state.set[chosen]=input.value;preset=undefined;check();palette();draw()});
+    input.addEventListener("input",()=>{state.set[chosen]=input.value;preset=undefined;check();palette();draw();suggest()});
+    input.setAttribute("enterkeyhint","done");
+    // Return finishes: the keyboard goes and the value is seen whole.
+    input.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();input.blur()}});
+    for(const on of["keyup","click","focus"])input.addEventListener(on,suggest);
+    const sug=el("div","suggest");sug.id="suggest";sug.setAttribute("role","group");sug.setAttribute("aria-label","Complete");
     keep.addEventListener("click",()=>{
       let n=1;while(state.fns.some(f=>f.name===`f${n}`))n++;
       const fnBody=state.set[chosen].replace(/\bt\b/g,"x");
       try{parse(fnBody)}catch{return}
       state.fns.push({name:`f${n}`,params:["x"],body:fnBody});state.set[chosen]=`f${n}(around)`;preset=undefined;render();
     });
-    field.append(label,input,keep);
+    const shown=el("div","shown");shown.id="shown";shown.setAttribute("aria-hidden","true");
+    field.append(label,el("div","typed",shown,input),keep);
+    input.addEventListener("scroll",()=>{shown.scrollLeft=input.scrollLeft});
+    // A name is one unit: back selects all of it, and back again takes it.
+    input.addEventListener("beforeinput",e=>{
+      if(e.inputType!=="deleteContentBackward"||input.selectionStart!==input.selectionEnd)return;
+      const a=input.selectionStart,word=/[A-Za-z_]\w*$/.exec(input.value.slice(0,a))?.[0];
+      if(!word||/^\w/.test(input.value.slice(a))||!names().some(x=>x.n===word))return;
+      e.preventDefault();input.setSelectionRange(a-word.length,a);
+    });
     const err=el("div","err");err.id="err";err.setAttribute("role","alert");
     const g=el("canvas");g.id="graph";g.setAttribute("role","img");g.hidden=ofRing(chosen);
     const pal=el("div","palette");pal.id="palette";pal.setAttribute("role","group");pal.setAttribute("aria-label","Insert");
     const add=el("button","","＋ function");add.id="addfn";
     add.addEventListener("click",()=>{let n=1;while(state.fns.some(f=>f.name===`f${n}`))n++;state.fns.push({name:`f${n}`,params:["x"],body:"wave(x * 3)"});preset=undefined;render();[...body.querySelectorAll(".fn input")].at(-1)?.focus()});
-    body.replaceChildren(field,err,g,pal,el("h5","","Functions"),...functions(),add);
+    body.replaceChildren(field,sug,err,g,pal,el("h5","","Functions"),...functions(),add);
     const scrub=e=>{const r=g.getBoundingClientRect();held=Math.max(0,Math.min(state.n-1,Math.round((e.clientX-r.left-10)/(r.width-20)*(state.n-1))));draw()};
     g.addEventListener("pointerdown",e=>{g.setPointerCapture(e.pointerId);scrub(e)});
     g.addEventListener("pointermove",e=>e.buttons&&scrub(e));
     for(const end of["pointerup","pointercancel"])g.addEventListener(end,()=>{held=undefined;draw()});
-    check();palette();
+    check();palette();suggest();
   }
   draw();
 }

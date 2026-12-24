@@ -39,7 +39,9 @@ import { addMapping, learn, mappingCard, mappingsIn } from "./ui/mappings.ts";
 import { focusComponent, openBehaviour, renderInspector, type ArmTarget, type Inspector } from "./ui/inspector.ts";
 import { createHistory, MEMORY_COLOURS, remembers, type History, type Remembered } from "./ui/history.ts";
 import { machineAt } from "./ui/machines.ts";
-import { chartWord, createStateChart } from "./ui/state-chart.ts";
+import { chartWord, createStateChart, subjectOf } from "./ui/state-chart.ts";
+import { createStateBand } from "./ui/state-band.ts";
+import { heldIn as heldInState, holds, lensed, ownKnobs, unlensed, type Held } from "./ui/state-lens.ts";
 import { createStates, STATE_COLOUR, statesIn, withoutState, type States } from "./ui/states.ts";
 import { createTray, type Armed, type TrayChip } from "./ui/tray.ts";
 import { amountOf, type Picking, type RowLinks, type RowMotion } from "./ui/link-rows.ts";
@@ -449,10 +451,9 @@ function reachedCopies(live: LiveEntity): GuidePoint[] {
     return one.copies.map((copy) => ({ x: x + copy.x! * cos - copy.y! * sin, y: y + copy.x! * sin + copy.y! * cos }));
   });
 }
-/** Bring a sound in from Play: Import or the synthesizer, in the Sounds panel, and back to Play after. */
+/** Bring a sound in from Play: Import over the pad, or the synthesizer over everything. Play goes on under them. */
 function bringSound(by: "import" | "make"): void {
-  shell.setMode("edit");
-  shell.open("sounds");
+  if (by === "import") shell.overPad(true);
   sounds?.bring(by, "play");
 }
 function bringButton(className: string, iconName: Parameters<typeof icon>[0], text: string, by: "import" | "make"): HTMLButtonElement {
@@ -926,6 +927,59 @@ let program = compile(patch);
 const named = () => program.order.filter(({ id }) => !id.includes(".") && !id.startsWith("link ") && !(id in patch.properties));
 let shownNodes = named();
 
+/** The state whose view is open (docs/mockups/state-view.html): of which entity, and whether it is being tried, running as kept. */
+let holding: (Held & { readonly entity: string; readonly trying: boolean }) | undefined;
+/** The entity running held, as built. */
+let heldLive: unknown;
+/** A definition as the scene keeps it: its repeats and arrangements written out. */
+const expanded = (definition: EntityDefinition): EntityDefinition => (definition.repeats === undefined && definition.arrangements === undefined ? definition : expandRepeats(definition, LIBRARY));
+/** The values of a definition that are its own to say: a group's copies have theirs from the group. */
+const knobsIn = (name: string) => (written: EntityDefinition): readonly Knob[] => {
+  const definition = expanded(written);
+  return ownKnobs(definition, knobPages({ ...world.entities[name]!, definition }, LIBRARY, true).flatMap((page) => page.knobs));
+};
+let lensMemo: { readonly truth: EntityDefinition; readonly held: Held; readonly shown: EntityDefinition } | undefined;
+/** An entity's definition as its views show it: in the state open, its values those the state says. */
+function shownDefinition(name: string): EntityDefinition {
+  const truth = world.entities[name]!.definition;
+  if (holding?.entity !== name) return truth;
+  if (lensMemo?.truth !== truth || lensMemo.held !== holding) lensMemo = { truth, held: holding, shown: lensed(truth, holding, knobsIn(name)(truth), LIBRARY) };
+  return lensMemo.shown;
+}
+/** An edit of an entity as shown, as it is kept: in a state's view, what changed among its values is the state's. */
+function keptOf(name: string, definition: EntityDefinition): { definition: EntityDefinition; racks?: string[] } {
+  if (holding?.entity !== name) return { definition };
+  const kept = unlensed(world.entities[name]!.definition, world.entities[name]!.racks, expanded(definition), holding, knobsIn(name), LIBRARY);
+  return { definition: kept.definition, racks: [...kept.racks] };
+}
+/** Open a state's view, or leave it. */
+function holdState(next: Held | undefined, trying = false): void {
+  const was = holding;
+  holding = next === undefined || world.entities[selected] === undefined ? undefined : { ...next, entity: selected, trying };
+  for (const name of new Set([was?.entity, holding?.entity])) if (name !== undefined && world.entities[name] !== undefined) rebuild(name, { definition: world.entities[name]!.definition });
+  showBand();
+}
+/** The view open is still of what is chosen and where the drawer is: else it is left. */
+function checkHold(): void {
+  if (holding === undefined) return;
+  const live = world.entities[holding.entity];
+  const gone = live === undefined || holding.entity !== selected || !holds(live.definition, holding) || (focusBar !== undefined && (focusBar.scope === undefined || subjectOf(live.definition, focusBar.scope, LIBRARY).on !== holding.on));
+  if (gone) return holdState(undefined);
+  // Built again from what was kept (undo): held again.
+  if (!holding.trying && !Object.hasOwn(world.copies, holding.entity) && live !== heldLive) rebuild(holding.entity, { definition: live!.definition });
+  showBand();
+}
+const stateBand = createStateBand({
+  go: (held) => holdState(held, holding?.trying),
+  try: (on) => holding !== undefined && holdState(holding, on),
+  leave: () => holdState(undefined),
+});
+function showBand(): void {
+  const chart = holding === undefined ? undefined : world.entities[holding.entity]?.definition.charts?.[holding.on];
+  if (stateBand.element.parentElement === null && focusBar !== undefined) focusBar.element.querySelector(".focus-head")!.before(stateBand.element);
+  stateBand.show(holding === undefined || chart === undefined ? undefined : { chart, held: holding, trying: holding.trying });
+}
+
 /**
  * Rebuild the entity `name` while it runs, with new racks or a new definition:
  * the scene carries over the memory of every node that did not change. Then
@@ -934,7 +988,13 @@ let shownNodes = named();
  * on (review finding 38.H1).
  */
 function rebuild(name: string, change: { definition?: EntityDefinition; racks?: string[] }): void {
-  const live = replaceEntity(world, name, change);
+  // A state whose view is open is what runs, held; what is kept is the thing as it is (ui/state-lens.ts).
+  const truth = holding?.entity === name ? expanded(change.definition ?? world.entities[name]!.definition) : change.definition ?? world.entities[name]!.definition;
+  if (holding?.entity === name && !holds(truth, holding)) holding = undefined;
+  const held = holding !== undefined && holding.entity === name && !holding.trying && !Object.hasOwn(world.copies, name) ? holding : undefined;
+  const live = replaceEntity(world, name, held === undefined ? change : { ...change, definition: heldInState(truth, held) });
+  if (held !== undefined) (live as { definition: EntityDefinition }).definition = truth;
+  heldLive = held === undefined ? undefined : live;
   needsDraw = true;
   edited();
   guidesShown = "";
@@ -1443,6 +1503,8 @@ const shell = attachShell(document.body, sceneArrived?.mode ?? modeKept(), () =>
   if (shell.mode === "play" && transport.paused) transport.setPaused(false);
   if (shell.mode !== modeWas) {
     if (shell.mode === "play") {
+      // Played, the scene is as it is kept: no state held.
+      if (holding !== undefined) holdState(undefined);
       looper.enter();
       sounds?.played();
     }
@@ -1450,6 +1512,8 @@ const shell = attachShell(document.body, sceneArrived?.mode ?? modeKept(), () =>
     modeWas = shell.mode;
     keepMode(shell.mode);
   }
+  // Under the Sounds, the pad takes no focus or touch.
+  looperElement.inert = shell.mode === "play" && shell.showing("sounds");
   if (shell.mode === "play") {
     tray?.disarm();
     if (lanesArmed.targets.length > 0) armLanes("", []);
@@ -1510,7 +1574,12 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
   toPlay: () => {
     const wanted = bringingFor;
     bringingFor = undefined;
-    if (wanted === undefined) return shell.setMode("play");
+    if (wanted === undefined) {
+      shell.overPad(false);
+      // The keyboard goes back to where it was begun: the row's button, or the empty pad's first card.
+      [...looperElement.querySelectorAll<HTMLElement>(".pad-bring, .bring-card")].find((it) => it.offsetParent !== null)?.focus({ preventScroll: true });
+      return;
+    }
     // Begun from a voice: back to it, playing what was brought.
     shell.open(null);
     const brought = soundsOffered().filter(({ id }) => !wanted.had.includes(id)).at(-1)?.id;
@@ -2410,7 +2479,8 @@ function handlesNow(): { readonly set: HandleSet; readonly opacity: number } {
   const at = focusBar?.focus;
   const group = at?.at === "part" && at.own !== true && Object.values(world.entities[selected]?.definition.components ?? {}).some((use) => use.parent === at.component);
   const of: HandleSet = view === undefined ? "all" : HANDLES_OF[view] ?? "none";
-  const set: HandleSet = tray?.current !== undefined ? "all" : !group ? of : of === "all" || of === "place" ? "place" : "none";
+  // Tried, the scene is played: nothing on it to drag.
+  const set: HandleSet = holding?.trying === true && holding.entity === selected ? "none" : tray?.current !== undefined ? "all" : !group ? of : of === "all" || of === "place" ? "place" : "none";
   const key = `${set}|${focusBar?.tall === true}`;
   const now = performance.now();
   const passed = Math.min(now - handles.at, 50);
@@ -2554,8 +2624,9 @@ function linkHandle(properties: readonly string[]): void {
 /** A box's handle taken: dragged, it shapes what is chosen, seen at once and kept on letting go; tapped, what a tap there does. */
 function dragBox(event: PointerEvent, what: string): void {
   const entity = selected;
-  const live = world.entities[entity]!;
-  const { definition } = live;
+  // In a state's view, what is shaped is what the state says: its values as shown, and the edit the state's.
+  const definition = shownDefinition(entity);
+  const live = { ...world.entities[entity]!, definition };
   const boxed = boxNow(live, focusBar?.focus ?? { at: "none" });
   if (boxed === undefined) return;
   const { frame, own, shape, path, control } = boxed;
@@ -2627,7 +2698,7 @@ function dragBox(event: PointerEvent, what: string): void {
   };
   const make = (next: EntityDefinition) => {
     try {
-      rebuildSized(entity, { definition: next });
+      rebuildSized(entity, keptOf(entity, next));
     } catch (error) {
       console.warn(error);
     }
@@ -2643,7 +2714,7 @@ function dragBox(event: PointerEvent, what: string): void {
         waiting = true;
         requestAnimationFrame(() => {
           waiting = false;
-          if (guideDragging !== undefined) make(withSettings(world.entities[entity]!.definition));
+          if (guideDragging !== undefined) make(withSettings(shownDefinition(entity)));
         });
       }
     } else knobPreview = { name: path!.group, root: withSettings(definition).arrangements![path!.group]! };
@@ -2682,7 +2753,7 @@ function dragBox(event: PointerEvent, what: string): void {
     guidesShown = "";
     needsDraw = true;
     if (moved) {
-      const now = world.entities[entity]!.definition;
+      const now = shownDefinition(entity);
       make(shape === undefined ? withSettings(now) : written(now, shape.shaping, change, LIBRARY));
       guideDragging = undefined;
       return;
@@ -3280,11 +3351,8 @@ states = createStates({
     phase: (node) => world.entities[selected]!.state.nodes[node]?.group?.phase,
     time: () => world.time,
     change: (definition, racks) => editStates({ definition, racks }),
-    press: (down, path, copy) => {
-      const { values } = world.entities[selected]!.state;
-      const { x, y, scale } = { x: values[`${path}.x`] ?? 0, y: values[`${path}.y`] ?? 0, scale: values[`${path}.scale`] ?? 1 };
-      pressPad(down, copy === undefined ? undefined : { x: x + copy.x! * scale, y: y + copy.y! * scale });
-    },
+    view: () => (holding?.entity === selected ? holding : undefined),
+    enter: (held) => holdState(held, holding?.trying),
   }),
 });
 /** The history's pad: a tap of the chosen entity at once, a hold in its place if it stays down, as a finger's (ui/gestures.ts). */
@@ -3303,7 +3371,7 @@ function pressPad(down: boolean, place: { readonly x: number; readonly y: number
 }
 focusBar = attachFocus({
   registry: LIBRARY,
-  definition: () => world.entities[selected]!.definition,
+  definition: () => shownDefinition(selected),
   scene: {
     label: () => document.querySelector<HTMLElement>("#sceneLabel")?.textContent?.trim() || labelOf(selected),
     chosen: () => selected,
@@ -3339,6 +3407,11 @@ focusBar = attachFocus({
   },
   change: (definition, racks = world.entities[selected]!.racks) => {
     try {
+      // In a state's view, what changed among its values is the state's.
+      if (holding?.entity === selected) {
+        const kept = unlensed(world.entities[selected]!.definition, racks, expanded(definition), holding, knobsIn(selected), LIBRARY);
+        [definition, racks] = [kept.definition, [...kept.racks]];
+      }
       // What an edit takes away takes the links on it too.
       const left = pruned(allApart(definition), racks, LIBRARY);
       // A motion the edit brought runs from the start.
@@ -3469,6 +3542,8 @@ focusBar = attachFocus({
     needsDraw = true;
   },
   moved: (focus) => {
+    // A state's view is of where it was opened: gone from there, it is left.
+    queueMicrotask(checkHold);
     // All properties is on what is chosen: it follows.
     if (phone.matches && shell.showing("inspector")) showPanels();
     // Another group: not played yet, so its middle.
@@ -3506,6 +3581,7 @@ document.querySelector<HTMLElement>("[data-scene-tab]")!.addEventListener("click
 function refreshFocus(): void {
   if (focusBar === undefined) return;
   if (dragging()) return whenSettled(refreshFocus);
+  checkHold();
   focusBar.refresh();
   showTrail();
 }
@@ -3523,6 +3599,21 @@ function placeFocus(): void {
 // second touch in it the copy; a thing of its own, that thing; nothing, nothing. Playing is Play's.
 sceneView.addEventListener("pointerdown", (event) => {
   // Over a shape's outline too, which is dragged in its other views.
+  // Tried: a touch plays the thing where it lands, as a finger does in Play.
+  if (shell.mode === "edit" && holding?.trying === true && holding.entity === selected && event.target instanceof Element && (event.target === canvas || guideMark.contains(event.target)) && event.button === 0 && !panning) {
+    event.stopPropagation();
+    event.preventDefault();
+    const box = canvas.getBoundingClientRect();
+    const [scale, centre, placed] = [viewScale(), origin(), world.placed[selected]!];
+    pressPad(true, { x: (event.clientX - box.left - centre.x) / scale - placed.x, y: (event.clientY - box.top - centre.y) / scale - placed.y });
+    const up = (end: PointerEvent) => {
+      if (end.pointerId !== event.pointerId) return;
+      pressPad(false);
+      for (const type of ["pointerup", "pointercancel"] as const) window.removeEventListener(type, up);
+    };
+    for (const type of ["pointerup", "pointercancel"] as const) window.addEventListener(type, up);
+    return;
+  }
   if (shell.mode === "edit" && !panning && !listening() && !previewed() && pickControl?.on !== true && event.target instanceof Element && (event.target === canvas || guideMark.contains(event.target)) && playVoiceAt(event)) {
     event.stopPropagation();
     event.preventDefault();

@@ -108,6 +108,20 @@ Each becomes a template whose slots are filled, by default, with what it holds t
 
 **As built** (step 335), for radial designs: a reading `around`, once round the layout's own middle, clockwise from the top and closing on itself, so a turn of 360° along it faces outward, with how far each is tilted from that and how many times it goes round; and a curve `wave`, a sine between a point's value and the next's, so many times over. On a ring a curve starts along `around`. A stroke takes a slot's width as its length and its height as its thickness. `sunburst` is a composition of the same, written in formulas. The engine's formulas (`t * 360`) say these in a line; a slot's value typed as a formula of its index, these being ways to fill it in, is proposed, not built.
 
+**Proposed, with the formulas** (`docs/mockups/formula-values.html`; the owner): what a formula reads is named in words and offered only where it is there to read, as keys and as completions while typing.
+
+| Context | What it offers | In the engine |
+|---|---|---|
+| A layout | `index`, `count`, `around`, a share from first to last | `i`, `n`, `t`, `u` |
+| A grid or cells | the copy's cell: its column and row, its width and height | `cell.x`, `cell.y`, `cell.w`, `cell.h` |
+| A path | how far along it, its direction there, its length | `along`; direction and length not yet |
+| A layout in a layout | the parent copy's own numbers, and how deep | `parent.*`, `depth` |
+| A template's slot | the room it gives, which slot it is | `box.w`, `box.h` |
+| A touch | how far from the finger, and where | readings (`touched`), not variables |
+| Chance | one steady number a copy | `hash` |
+
+A value in no layout has none of these. A selector read in a formula (`previous`, `next`, `parent`, `nearest`, `others`, `copies`, as in a chart's arrows) is checked against what it would resolve to where it is written: siblings need a group, `parent` something to be inside, `nearest` another thing, and one that resolves to nothing is refused with the reason, as a value that reads itself is. At the ends `previous` and `next` wrap in a ring and give the copy's own value in a row. The designs to start from are compositions under Add, with the library's others.
+
 **As built** (step 243): motions fill slots. A template's motion plays whatever its slots hold (`(held)`), what fills one keeps its own motion for the same input, and a use may have a motion in place of the component's (`motion`), reset to go back. Room given and taken is built (step 245): `grow` is a property of what a row or a column holds, and Push in Played moves it, the one played taking room from its neighbours. One slot playing when another is, later, and contents resized with their rooms, are next.
 
 ### Layouts and relative sizes (the owner: "think CSS, where you can position its elements with a strategy")

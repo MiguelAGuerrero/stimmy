@@ -4235,6 +4235,28 @@ Checked: type check, tests, build, and on an emulated phone (402 by 874) a state
 
 Checked: type check, tests (`test/chart-edits.test.ts`), build, and on an emulated phone (390 by 780 and 320 by 568) Sleep, then Toggle beside it, saved, used again and forgotten. Not built: what a kept machine's states move is not kept with it; a kept machine renamed; an arrow's words can run past its box.
 
+### Step 340: a state as a view of the component (the owner: "all they are is just a description of the properties while that state is active. So in a way, we have to afford the same UI that we have for editing components")
+
+Built from `docs/mockups/state-view.html` and `docs/mockups/nested-states.html`, the first iteration.
+
+- **A state pressed is a view.** Pressing a state in the diagram puts the drawer in it: a band over the trail in the state's colour, with the states beside it as chips, Try and × (`web/ui/state-band.ts`). The component's own views (Transform, Shape, Appearance, All) then show the values as they are in that state, and a value changed there is that state's: `lensed` and `unlensed` in `web/ui/state-lens.ts` turn the edit into the state's `follows` motion (made if it had none, removed once it says nothing), the thing's own value left as it was. Inside a group's state, a state of the copies says the difference from it, so the deepest state open takes the edit.
+- **The scene is held in it.** While the view is open the entity runs with its chart starting in that state and no arrows (`heldIn`); what is kept, saved and undone is the thing as it is (`rebuild` in `web/main.ts`). Try runs it as kept and a touch on the scene plays it where it lands, the handles gone.
+- **Scoped.** The view is of where it was opened: anywhere in the group it stays, and gone from there (another thing, the scene's top, Play) it is left (`checkHold`).
+- **Nesting.** ＋ State pressed from something a group holds, while one of the group's states is open, adds the state inside that one (`in`), the copies' own while the group is in it.
+- **The numbered pads are gone.** Try and the scene replace them.
+
+A handle dragged on the scene in a state's view shapes what the state says too (`keptOf`, `dragBox`). A shape from the library, a group of one, has its values as its own (`ownKnobs`): the first cut left them out as a group's copies, so a state's view changed the shape itself (found by an audit, fixed the same day). Not yet: the larger screens' Inspector writes the thing's own value, not the state's; a single thing's nested shapes have no states of their own inside its state; two states that both move one value still add.
+
+Checked: type check, 1079 tests, build; at 390×780, 320×568 and 402×874 a group's `on` state given a width of 60 keeps the copies' own 36 and reads 60 in `on`, 36 in `off` and after leaving; a state added from a copy lands inside the group's state; undo and redo keep the view; Try toggles the copy touched.
+
+### Step 341: a sound brought in without leaving Play (the owner: "tapping sounds exits the play session")
+
+- The cause: ＋ Sound on the pad, and an empty pad's two cards, switched to Edit to show the Sounds panel, so loops faded out; and since step 321 ‹ in Import left one there.
+- **Import stands over the pad** (`overPad`, `web/ui/shell.ts`), a sheet where the pad is: the mode stays Play, the scene keeps its place, and loops keep looping. The synthesizer, which covers the screen, opens over Play as it is.
+- ‹ from Import's folders, a swipe back, Escape, or a file brought in goes back to the pad. Begun in Edit, ‹ still goes to the scene's sounds (step 321).
+
+Checked: type check, 1079 tests, build; at 390×664, 320×568, 750×342 and 1400×900 with a loop playing: a folder and a file brought in from the pad, ‹ and Escape, the loop still on its zone and the mode never leaving Play; on the phone a sound made in the synthesizer; Import from Edit going back to the scene's sounds. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
