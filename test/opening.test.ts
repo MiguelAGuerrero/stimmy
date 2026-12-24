@@ -2,11 +2,12 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ACROSS, forgetStill, keepPlace, keepStill, leaveFor, type Opening } from "../web/opening.ts";
+import { forgetStill, keepPlace, keepStill, leaveFor, stillArea, stillShort, type Opening } from "../web/opening.ts";
 
 test("a scene's picture is handed on where the scene will be; edited since, its name alone", () => {
   const kept = new Map<string, string>();
   const given = {
+    localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) },
     sessionStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) },
     location: { href: "" }, innerWidth: 390, innerHeight: 664, window: {}, addEventListener: () => {}, matchMedia: () => ({ matches: false }),
   };
@@ -18,15 +19,20 @@ test("a scene's picture is handed on where the scene will be; edited since, its 
       leaveFor(url, "Opening Lotus", { name: "lotus", mode: "play" });
       return JSON.parse(kept.get("stimmy.opening")!) as Opening;
     };
-    keepStill("lotus", { toDataURL: () => "data:," } as unknown as HTMLCanvasElement);
-    keepPlace("play", { left: 0, top: 0, width: 390, height: 360 }, 1.5);
+    keepStill("lotus", { toDataURL: () => "data:," } as unknown as HTMLCanvasElement, { width: 440, height: 500 });
+    keepPlace("play", { x: 195, y: 180, scale: 1.5, width: 390, height: 360, pad: "under" });
     const shown = leave();
     assert.equal(given.location.href, url.toString());
     assert.equal(shown.still, "data:,");
-    assert.deepEqual(shown.at, { left: -105, top: -120, size: ACROSS * 1.5, cut: [120, 105], settles: 1 });
-    // Smaller than its room, it fills it.
-    keepPlace("play", { left: 0, top: 0, width: 390, height: 500 }, 0.5);
-    assert.deepEqual(leave().at, { left: -55, top: 0, size: 500, cut: [0, 55], settles: 0.4 });
+    // Its middle where the scene's is, and its pixel as large: 440 by 500 of the scene, at 1.5.
+    assert.match(shown.at!, /^left:-135px;top:-195px;width:660px;height:750px;/);
+    // Cut to what shows of the scene, and as far under the pad as the pad's fade.
+    assert.match(shown.at!, /--top:195px;--right:135px;--bottom:171px;--left:135px;--foot:24px;--side:0px$/);
+    assert.equal(stillShort("lotus"), false);
+    // More room than it shows: it is to be drawn again.
+    keepPlace("play", { x: 195, y: 300, scale: 1, width: 390, height: 600, pad: "under" });
+    assert.deepEqual(stillArea(), { width: 438, height: 648 });
+    assert.equal(stillShort("lotus"), true);
     forgetStill("lotus");
     const bare = leave();
     assert.deepEqual([bare.says, bare.still, bare.at], ["Opening Lotus", undefined, undefined]);

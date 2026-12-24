@@ -5,13 +5,16 @@
 
 import * as THREE from "three/webgpu";
 import { createScene, exposedInto, stepScene, type Registry, type SceneDefinition } from "../../src/scene/index.ts";
-import { ACROSS } from "../opening.ts";
+import { ACROSS, type Area } from "../opening.ts";
 import { STEP } from "../stepper.ts";
 import { drawScene } from "./draw.ts";
 import { createPicture, effectsNow } from "./effects.ts";
+import { cameraNow, seenThrough, type View } from "./view.ts";
 
-/** A still's own pixels, each way. */
+/** A card's own pixels, each way. */
 const PIXELS = 360;
+/** The step a scene is seen at first, as its page opens: what stands for it then is drawn at it, so it goes on from there. */
+const OPENS = 2;
 /** Run before the touch, and after it, in steps. */
 const BEFORE = 120;
 const AFTER = 42;
@@ -19,21 +22,23 @@ const AFTER = 42;
 const DRAWN = 60;
 
 export interface Stills {
-  /** Draw `scene` on `canvas`. Throws if the scene cannot be made. */
-  draw(scene: SceneDefinition, canvas: HTMLCanvasElement): void;
+  /** Draw `scene` on `canvas`, its middle, doing what it does. Gives the scene as it opens, the whole of its area, until the next. Throws if it cannot be made. */
+  draw(scene: SceneDefinition, canvas: HTMLCanvasElement): HTMLCanvasElement;
   /** Done with: its GPU context is given back. */
   dispose(): void;
 }
 
-export async function createStills(registry: Registry): Promise<Stills> {
+/** `area`: how much of each scene is drawn, for the picture that stands for it as it opens; a card shows the middle of it. */
+export async function createStills(registry: Registry, area: Area): Promise<Stills> {
   // On a canvas of its own making: three gives back the GPU context, once disposed of, of no other.
   const renderer = new THREE.WebGPURenderer({ antialias: false, alpha: false });
   renderer.setClearColor(0x000000, 1);
   await renderer.init();
   renderer.setPixelRatio(PIXELS / ACROSS);
-  renderer.setSize(ACROSS, ACROSS, false);
-  const half = ACROSS / 2;
-  const camera = new THREE.OrthographicCamera(-half, half, half, -half);
+  const { width, height } = area;
+  renderer.setSize(width, height, false);
+  const all = document.createElement("canvas");
+  const camera = new THREE.OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2);
   camera.position.z = 1;
   return {
     draw(definition, canvas) {
@@ -48,18 +53,32 @@ export async function createStills(registry: Registry): Promise<Stills> {
       renderer.setScissorTest(false);
       void renderer.clear();
       const total = BEFORE + AFTER;
+      const rest: Record<string, number> = {};
+      let seen: View | undefined;
       try {
         for (let at = 1; at <= total; at++) {
           stepScene(world, at === BEFORE ? touch : [], STEP);
-          if (at !== total && (root === undefined || at < total - DRAWN || (total - at) % 4 !== 0)) continue;
+          if (at === OPENS && root !== undefined) exposedInto(world, root, rest);
+          if (at !== total && at !== OPENS && (root === undefined || at < total - DRAWN || (total - at) % 4 !== 0)) continue;
           const effects = root === undefined ? [] : effectsNow(world.entities[root]!.definition, exposedInto(world, root, {}), world.placed[root]!, registry);
-          if (at !== total && effects.length === 0) continue;
+          if (at !== total && at !== OPENS && effects.length === 0) continue;
           drawing.sync(world);
+          if (seen === undefined) {
+            // From where its camera rests, as it opens.
+            seen = seenThrough({ x: width / 2, y: height / 2, scale: 1 }, root === undefined ? undefined : cameraNow(world.entities[root]!.definition, rest, world.placed[root]!, registry));
+            [camera.left, camera.right, camera.top, camera.bottom] = [-seen.x / seen.scale, (width - seen.x) / seen.scale, seen.y / seen.scale, (seen.y - height) / seen.scale];
+            camera.rotation.z = seen.turn;
+            camera.updateProjectionMatrix();
+          }
           picture.render(stage, camera, effects, drawing, 4 * STEP);
+          // In the same turn as it was drawn: a page's canvas keeps its picture no longer.
+          if (at !== OPENS) continue;
+          [all.width, all.height] = [renderer.domElement.width, renderer.domElement.height];
+          all.getContext("2d")!.drawImage(renderer.domElement, 0, 0);
         }
         canvas.width = canvas.height = PIXELS;
-        // In the same turn as it was drawn: a page's canvas keeps its picture no longer.
-        canvas.getContext("2d")!.drawImage(renderer.domElement, 0, 0, PIXELS, PIXELS);
+        canvas.getContext("2d")!.drawImage(renderer.domElement, (all.width - PIXELS) / 2, (all.height - PIXELS) / 2, PIXELS, PIXELS, 0, 0, PIXELS, PIXELS);
+        return all;
       } finally {
         picture.dispose();
       }

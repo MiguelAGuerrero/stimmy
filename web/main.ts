@@ -75,6 +75,7 @@ import { askedScene, BUILT_IN, goHome, isMine, keepMode, modeKept, nowScene, pic
 import { forgetScene, saveSceneSounds, saveSceneTempo, sceneSounds, sceneTempo, scenesWith } from "./scenes/sounds.ts";
 import { keepBehind } from "./behind.ts";
 import { forgetStill, keepPlace } from "./opening.ts";
+import { playedRoom, playScale } from "./room.ts";
 import { CANVAS, copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, saveMine, stashDeleted } from "./scenes/mine.ts";
 import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
 import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
@@ -760,15 +761,22 @@ function blank(): string {
   return name;
 }
 /**
- * Where a scene is in the window: its room, and it in the middle, before the view is
- * moved or fitted to a part. Not `origin()`, which this scene's camera may
- * have moved: the picture is of another.
+ * Where a scene is in the window, before the view is moved or fitted to a
+ * part: its middle, how large its pixel, and what shows of it, all that is
+ * clear of the pad in Play, the canvas in Edit. Not `origin()`, which this
+ * scene's camera may have moved.
  */
 function keepSceneAt(): void {
   if (aloneView !== undefined || previewed() || viewZoom !== 1 || viewPan.x !== 0 || viewPan.y !== 0) return;
   const box = canvas.getBoundingClientRect();
-  const { width, height } = shell.mode === "play" ? playRoom(box) : editRoom();
-  keepPlace(shell.mode, { left: box.left, top: box.top, width, height }, stillScale());
+  const [scale, middle] = [stillScale(), sceneOrigin()];
+  const [x, y] = [box.left + middle.x, box.top + middle.y];
+  if (shell.mode === "play") {
+    const { width, height } = playRoom(box);
+    return keepPlace("play", { x, y, scale, width, height, pad: height < box.height ? "under" : width < box.width ? "beside" : "none" });
+  }
+  const { width, height, scale: played } = playedRoom();
+  keepPlace("edit", { x, y, scale, width: (width / played) * scale, height: (height / played) * scale, pad: "none" });
 }
 /** Run another scene. */
 function choose(name: string, fresh = false): void {
@@ -4687,9 +4695,6 @@ function playRoom(box: DOMRect): { width: number; height: number } {
   return { width: box.width, height: Math.max(Math.min(box.height, pad.top - box.top), 0) };
 }
 
-/** The room a scene is made for, in CSS pixels, and the most it is enlarged to fill more. */
-const MADE_FOR = 480;
-const LARGEST = 2;
 /**
  * How large a scene pixel is drawn: 1 in Edit and on a phone; in Play on a
  * desktop, as much larger as the room is than the one scenes are made for. A
@@ -4705,9 +4710,6 @@ function stillScale(): number {
   const { width, height } = playRoom(canvas.getBoundingClientRect());
   return playScale(width, height);
 }
-/** The same in Play, in this much room. */
-const playScale = (width: number, height: number): number => (phone.matches ? 1 : Math.min(Math.max(Math.min(width, height) / MADE_FOR, 1), LARGEST));
-
 /** How much of the canvas shows in Edit, above any drawer, in CSS pixels. */
 function editRoom(): { width: number; height: number } {
   const box = canvas.getBoundingClientRect();
@@ -4870,14 +4872,6 @@ function watchAlone(): boolean {
   return before !== undefined || aloneView !== undefined;
 }
 
-/** The room Play gives the scene, in CSS pixels, and how large it draws a scene pixel there. */
-function playedRoom(): { width: number; height: number; scale: number } {
-  // The pad's room there, as web/index.html gives it (#looper): beside the scene on a phone on its side, else under it.
-  const aside = window.innerHeight <= 500;
-  const width = aside ? window.innerWidth - Math.min(window.innerWidth * 0.46, 420) : window.innerWidth;
-  const height = aside ? window.innerHeight : window.innerHeight - (phone.matches ? Math.min(window.innerHeight * 0.46, 440) : Math.min(window.innerHeight * 0.36, 300) + 16);
-  return { width, height, scale: playScale(width, height) };
-}
 const sceneEdge = document.querySelector<HTMLElement>("#sceneEdge")!;
 const sceneZoom = document.querySelector<HTMLElement>("#sceneZoom")!;
 const sceneTools = document.querySelector<HTMLElement>("#sceneTools")!;

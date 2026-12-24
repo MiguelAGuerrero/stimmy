@@ -4445,6 +4445,18 @@ Checked: type check, tests, build; the pictures of 16 built-in scenes before and
 
 Checked: type check, tests (`test/simple-textures.test.ts`), build, bench (a step 0.9 to 1.1 ms for Fur, 0.3 to 0.4 for Lace, 0.1 to 0.2 for Warp; Vigil 1.0 to 1.1 in the same runs); on an emulated iPhone 13, each at rest, tapped, held, dragged and opened in Edit, no page errors. Not tried on a real phone. The voices were not listened to.
 
+### Step 359: a loading picture is the scene, where it will be (the owner: "the preview window and the canvas window sometimes misalign, and it creates a jarring jump. So ensure that whatever the preview window size is the same size as the canvas expected"; or "a smooth transition ... to ease the jump")
+
+Three things made it jump, and each is gone:
+
+- **Size.** Step 356 scaled a square picture up to fill the room, and it shrank to the scene's size as that arrived. The picture now shows as much of the scene as the window does (`stillArea` in `web/opening.ts`), so it fills the room at the scene's own scale: all that is clear of the pad in Play, and under its edge as far as its fade; the canvas, inside its edge, in Edit.
+- **Place.** The first scene opened in a window had its place guessed, 43 px too low on an iPhone. In Play it is now worked out by the same rule as the editor's canvas (`web/room.ts`), and what the last scene had is kept from visit to visit, a folded pad or a tall drawer included.
+- **What it shows.** The card's still is of the scene a second in and just tapped, so Garden's flowers shrank as it opened. The loading picture is now the scene's first frame, from where its camera rests; the card is as it was.
+
+The scene comes through its picture over 0.4 s, and where the picture was put anywhere else (Edit in a new window, its drawer changed since) it glides to the scene as it goes.
+
+Checked: type check, tests, build. The picture's middle and scale against the scene's, for Orbitals and Garden: within 0.02 px and the same scale on an emulated iPhone, upright and on its side, in Play with nothing known of the window, in Edit after one scene, and at 1280 by 800; the same with the pad folded. Edit with nothing known: put 53 px high, and glided there. All 35 presets' opening frames looked at. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
