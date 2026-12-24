@@ -157,6 +157,17 @@ const PROPS=[
   {key:"length",label:"length",view:"Shape",min:5,max:140},{key:"inner",label:"inner",view:"Shape",min:0,max:40},{key:"outer",label:"outer",view:"Shape",min:0,max:60},
   {key:"hue",label:"hue",view:"Appearance",min:0,max:360},
 ];
+// The ring's own values: it is in no layout, so a formula of them has no index, count or around to read.
+const RING=[{key:"spin",label:"turn",view:"ring",min:-180,max:180},{key:"size",label:"scale",view:"ring",min:0.2,max:1.5,step:0.05}];
+const RESTS={spin:"0",size:"1"};
+const ofRing=key=>RING.some(p=>p.key===key);
+function ring(name,doing=new Set()){
+  if(doing.has(name))throw new Error(`${labelOf(name)} reads itself`);
+  doing.add(name);
+  const v=run(parse(state.set[name]??RESTS[name]),n=>n!==name&&ofRing(n)?ring(n,doing):RING.find(p=>p.label===n&&p.key!==name)?ring(RING.find(p=>p.label===n).key,doing):undefined,state.fns);
+  if(!Number.isFinite(v))throw new Error(`${labelOf(name)} is no number`);
+  return v;
+}
 const PRESETS=[
   {name:"Sunburst",n:48,fns:[],set:{turn:"around * 360",radius:"26",length:"60 + 50 * wave(around * 8)",inner:"3",outer:"3",hue:"50 + 20 * wave(around * 8)"}},
   {name:"Tapered",n:16,fns:[{name:"gap",params:["r"],body:"2 * r * tan(pi / count)"}],set:{turn:"around * 360",radius:"0",length:"80 + 30 * pulse(index / 2)",inner:"gap(radius) * 0.8",outer:"gap(radius + length) * 0.8",hue:"200 + 80 * pulse(index / 2)"}},
@@ -188,17 +199,18 @@ function slot(i,n=state.n){
   for(const[name]of VALUES)read(name);
   return out;
 }
-function problem(name){try{parse(state.set[name]);for(const i of[0,1,state.n-1])slot(i);return""}catch(e){return e.message}}
+function problem(name){if(ofRing(name)){try{ring(name);return""}catch(e){return e.message}}try{parse(state.set[name]);for(const i of[0,1,state.n-1])slot(i);return""}catch(e){return e.message}}
 function paint(canvas,st,mark){
   const by=Math.min(devicePixelRatio||1,2),w=canvas.clientWidth,h=canvas.clientHeight;
   if(canvas.width!==Math.round(w*by)){canvas.width=Math.round(w*by);canvas.height=Math.round(h*by)}
   const g=canvas.getContext("2d");const was=state;state=st;let all;
   // A formula that cannot be read yet leaves the picture as it was.
-  try{all=Array.from({length:st.n},(_,i)=>slot(i))}catch{state=was;return}
+  let spin=0,size=1;
+  try{all=Array.from({length:st.n},(_,i)=>slot(i));spin=ring("spin");size=ring("size")}catch{state=was;return}
   state=was;g.setTransform(by,0,0,by,0,0);g.clearRect(0,0,w,h);
   const far=Math.max(40,...all.map(s=>Math.hypot(Math.abs(s.radius)+Math.abs(s.length),Math.max(Math.abs(s.inner),Math.abs(s.outer))/2)));
   const k=(Math.min(w,h)/2-6)/far;
-  g.translate(w/2,h/2);g.globalCompositeOperation="lighter";
+  g.translate(w/2,h/2);g.rotate(spin*Math.PI/180);g.scale(size,size);g.globalCompositeOperation="lighter";
   all.forEach((s,i)=>{
     const a=s.turn*Math.PI/180,dx=Math.sin(a),dy=-Math.cos(a),px=Math.cos(a),py=Math.sin(a);
     const [r0,r1]=[s.radius*k,(s.radius+s.length)*k],[w0,w1]=[Math.max(s.inner*k,0)/2,Math.max(s.outer*k,0)/2];
@@ -211,7 +223,7 @@ function paint(canvas,st,mark){
 // ---------------------------------------------------------------- the graph: the value in each slot
 function graph(){
   const c=$("graph"),by=Math.min(devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight;
-  if(!w)return;
+  if(!w||ofRing(chosen))return;
   c.width=Math.round(w*by);c.height=Math.round(h*by);
   const g=c.getContext("2d");g.setTransform(by,0,0,by,0,0);g.clearRect(0,0,w,h);
   let each,line;
@@ -283,8 +295,9 @@ function palette(){
   keyed=now;
   const p=$("palette");p.replaceChildren();
   // Named for what they are, each with what it runs over.
-  for(const[v,now]of[["index",`0…${state.n-1}`],["count",state.n],["around","0…1"]]){const b=key(v,"var",()=>insert(v));b.append(el("small","",String(now)));p.append(b)}
-  p.append(el("span","sep"));
+  const inLayout=!ofRing(chosen);
+  if(inLayout)for(const[v,now]of[["index",`0…${state.n-1}`],["count",state.n],["around","0…1"]]){const b=key(v,"var",()=>insert(v));b.append(el("small","",String(now)));p.append(b)}
+  if(inLayout)p.append(el("span","sep"));
   for(const f of state.fns)p.append(key(f.name,"mine",()=>insert(f.name,true),c=>sketch(c,x=>run(parse(f.body),n=>{const at=f.params.indexOf(n);return at===0?x:at>0?3:n==="n"||n==="count"?state.n:undefined},state.fns))));
   if(state.fns.length)p.append(el("span","sep"));
   const pic=(name,to=1)=>c=>sketch(c,BUILT[name][1],0,to);
@@ -296,19 +309,20 @@ function palette(){
   for(const name of["pow","mix","clamp","min","max","step"])p.append(key(name,"",()=>insert(name,true)));
   p.append(el("span","sep"));
   // The other values of the same slot: a taper reads where its bar begins and how long it is.
-  for(const[name]of VALUES)if(name!==chosen)p.append(key(labelOf(name),"val",()=>insert(name)));
+  for(const name of inLayout?VALUES.map(v=>v[0]):RING.map(p=>p.key))if(name!==chosen)p.append(key(labelOf(name),"val",()=>insert(inLayout?name:labelOf(name))));
 }
 
 // ---------------------------------------------------------------- the drawer
 const VIEWS=[["Transform",'<path d="M10 2v16M2 10h16M10 2l-2.500 2.500M10 2l2.500 2.500M10 18l-2.500-2.500M10 18l2.500-2.500M2 10l2.500-2.500M2 10l2.500 2.500M18 10l-2.500-2.500M18 10l-2.500 2.500"/>'],["Shape",'<path d="M10 2.500l6.500 3.750v7.500L10 17.500l-6.500-3.750v-7.500z"/>'],["Appearance",'<path d="M10 2.500c3 3.600 5 6 5 8.600a5 5 0 0 1-10 0c0-2.600 2-5 5-8.600z"/>']];
 const plainNumber=text=>/^\s*-?\d*\.?\d+\s*$/.test(text);
-const labelOf=key=>PROPS.find(p=>p.key===key).label;
+const labelOf=key=>[...PROPS,...RING].find(p=>p.key===key).label;
 function trail(){
   const crumb=(to,text,now)=>{if(now)return el("b","",text);const b=el("button","",text);b.addEventListener("click",to);return b};
-  const up=level==="value"?()=>{level="line";chosen=undefined;render()}:level==="line"?()=>{level="ring";render()}:undefined;
+  const onRing=level==="value"&&ofRing(chosen);
+  const up=level==="value"?()=>{level=onRing?"ring":"line";chosen=undefined;render()}:level==="line"?()=>{level="ring";render()}:undefined;
   const back=el("button","back","‹");back.setAttribute("aria-label","Back");back.disabled=!up;if(up)back.addEventListener("click",up);
   $("trail").replaceChildren(back,crumb(()=>{level="ring";chosen=undefined;render()},`ring ×${state.n}`,level==="ring"),
-    ...(level==="ring"?[]:[el("i","","›"),crumb(()=>{level="line";chosen=undefined;render()},"straight line",level==="line")]),
+    ...(level==="ring"||onRing?[]:[el("i","","›"),crumb(()=>{level="line";chosen=undefined;render()},"straight line",level==="line")]),
     ...(level==="value"?[el("i","","›"),el("b","",labelOf(chosen))]:[]));
 }
 function tabs(){
@@ -321,18 +335,18 @@ function tabs(){
 }
 // A property's row: a number with its slider, or its formula with what it gives across the copies. ƒ opens the value.
 function row(p){
-  const text=state.set[p.key],r=el("div","row"),label=el("label","",p.label);
+  const text=state.set[p.key]??RESTS[p.key],r=el("div","row"),label=el("label","",p.label);
   const f=el("button","f","ƒ");f.setAttribute("aria-label",`${p.label}: a formula`);f.setAttribute("aria-pressed",!plainNumber(text));
   const openIt=()=>{chosen=p.key;level="value";render()};f.addEventListener("click",openIt);
   if(plainNumber(text)){
     const input=el("input"),out=el("output","",String(+text)),num=el("div","num",input,out);
-    Object.assign(input,{type:"range",min:p.min,max:p.max,value:+text});input.setAttribute("aria-label",p.label);
+    Object.assign(input,{type:"range",min:p.min,max:p.max,step:p.step??1,value:+text});input.setAttribute("aria-label",p.label);
     input.addEventListener("input",()=>{state.set[p.key]=input.value;out.textContent=input.value;preset=undefined;draw()});
     r.append(label,num,f);
   }else{
     const c=el("canvas");c.width=128;c.height=56;
     const b=el("button",`fx${problem(p.key)?" bad":""}`,el("span","",text),c);b.setAttribute("aria-label",`${p.label} = ${text}`);b.addEventListener("click",openIt);
-    requestAnimationFrame(()=>sketch(c,x=>slot(x*(state.n-1))[p.key]/1000));
+    requestAnimationFrame(()=>sketch(c,ofRing(p.key)?()=>0:x=>slot(x*(state.n-1))[p.key]/1000));
     r.append(label,b,f);
   }
   return r;
@@ -361,7 +375,7 @@ function render(){
     Object.assign(input,{type:"range",min:3,max:96,value:state.n});input.setAttribute("aria-label","How many");
     input.addEventListener("input",()=>{state.n=+input.value;out.textContent=input.value;preset=undefined;trail();draw()});
     count.append(el("label","","copies"),el("div","num",input,out),el("span",""));
-    body.replaceChildren(item,count,el("h5","","Library"),el("div","strip",...PRESETS.map((p,k)=>{
+    body.replaceChildren(item,count,...RING.map(row),el("h5","","Library"),el("div","strip",...PRESETS.map((p,k)=>{
       const c=el("canvas"),b=el("button","tile",c,p.name);b.setAttribute("aria-pressed",k===preset);
       b.addEventListener("click",()=>{state=JSON.parse(JSON.stringify(p));preset=k;render()});
       requestAnimationFrame(()=>paint(c,p));return b;
@@ -371,7 +385,8 @@ function render(){
     // One value: its formula, what it gives each copy, what can be put in it, and the functions of one's own.
     const field=el("div","field"),label=el("label","",`${labelOf(chosen)} =`),input=el("input"),keep=el("button","","ƒ+");
     field.id="field";input.id="formula";label.htmlFor="formula";
-    Object.assign(input,{value:state.set[chosen],autocomplete:"off",spellcheck:false,autocapitalize:"off"});input.setAttribute("autocorrect","off");
+    keep.hidden=ofRing(chosen);
+    Object.assign(input,{value:state.set[chosen]??RESTS[chosen],autocomplete:"off",spellcheck:false,autocapitalize:"off"});input.setAttribute("autocorrect","off");
     keep.setAttribute("aria-label","Save as a function");
     input.addEventListener("input",()=>{state.set[chosen]=input.value;preset=undefined;check();palette();draw()});
     keep.addEventListener("click",()=>{
@@ -382,7 +397,7 @@ function render(){
     });
     field.append(label,input,keep);
     const err=el("div","err");err.id="err";err.setAttribute("role","alert");
-    const g=el("canvas");g.id="graph";g.setAttribute("role","img");
+    const g=el("canvas");g.id="graph";g.setAttribute("role","img");g.hidden=ofRing(chosen);
     const pal=el("div","palette");pal.id="palette";pal.setAttribute("role","group");pal.setAttribute("aria-label","Insert");
     const add=el("button","","＋ function");add.id="addfn";
     add.addEventListener("click",()=>{let n=1;while(state.fns.some(f=>f.name===`f${n}`))n++;state.fns.push({name:`f${n}`,params:["x"],body:"wave(x * 3)"});preset=undefined;render();[...body.querySelectorAll(".fn input")].at(-1)?.focus()});
