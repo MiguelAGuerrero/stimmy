@@ -88,12 +88,12 @@ sparks: {
 - **What its formulas read** besides a copy's own: `age`, `life` and `throw`. `t`, `u` and `position` are how far through its life it is, so any layout of the library lays it out by time: a ring is what they go round, a line what they go along, and the guide drawn in Edit is the way they go. `hash` is a new one at each throw. What a throw holds may be a layout of its own (a volley, a burst), which reads them too.
 - **The three ways to take a value** need no lists of names. By its age: read `age` or `t`. Follows: read anything that moves. As thrown: `thrown(x)`, what `x` was when this copy was thrown.
 - **`pace`** is how fast time goes for it and all it has thrown, at 0 not at all: Vigil's hold, and with it a life runs slower too, which was the fault left by step 328.
-- **`rate`** is held to `count / life`, so none is cut short; with none said it is that. `on` throws one each time a formula comes to be other than 0. One with a rate is already full as the scene opens; one played by a tap starts empty.
+- **`rate`** is held to `count / life`, so none is cut short; with none said it is that. `on` throws one each time a formula comes on: a tap, a hold, `wave(time) > 0.5`. One with a rate is already full as the scene opens; one played by a tap starts empty.
 - **`rate`, `life` and `pace` are properties of its path**, linked as any other.
 - **It is a layer, a group and a level** like any arrangement, as nothing else of the engine knows it is different.
 - **Library steps**: `flies` (thrown, falling), `winds` (each a little round from the last, and that little more each time: Vigil's rule), `falls` (from a line; bubbles go up), `comes and goes`. Their knobs are kept as they were at the throw, so a link turns what is thrown next.
 
-**In Edit**: Emitters in Add (fountain, sparks, wave, rain, bubbles, tap burst), a group each to change; under Layout, its first tile is `throws`: steadily or each tap, rate, life, pace, how many. A rate or a life raised, or a link on the rate, gets the copies it needs, up to 400 (`roomed` in `web/ui/formula-edits.ts`). Alone, what is thrown is shown by all its copies.
+**In Edit**: Emitters in Add (fountain, sparks, wave, rain, bubbles, tap burst), a group each to change; under Layout, its first tile is `throws`: steadily, each tap or `when` a formula comes on (step 411, which made every value of an emitter, and of any group's place, take one), rate, life, pace, how many. A rate or a life raised, linked or written as a formula, gets the copies the most of it needs, up to 400 (`roomed` in `web/ui/formula-edits.ts`). Alone, what is thrown is shown by all its copies.
 
 **Particles** is moved to it: its fountain's sparks were a template, a route and about 45 nodes by hand, and are now one group. Its step went from 0.42 to 0.60 ms and its drawing from 1.18 to 0.48 (Node, the build machine), with 40 sparks a second at most where there were 65.
 

@@ -40,7 +40,7 @@
 // within its own height, the scene above it.
 
 import { addedAt, EMITTERS, allAlike, inEverySlot, inRoom, fixedSize, byItself, emptyPath, emptySlots, entriesIn, filtersIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, wrappedIn, takenOffAt, withPathAt, movedInto, movedStep, partLabel, pathSplit, repeatGroup, rootFor, withArrangement } from "./compose.ts";
-import { formulaField, type Ui, addPanel, entryFace, partName, applyStrip, propertyLabel, rowScale, withLock, groupBody, knobRows, madeBody, pathPreview, placeRows, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
+import { asValue, formulaField, type Ui, addPanel, entryFace, partName, applyStrip, propertyLabel, rowScale, withLock, groupBody, knobRows, madeBody, pathPreview, placeRows, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
 import { switched } from "./compose.ts";
 import { dial, placePad, type Placing, type Standing } from "./visual-controls.ts";
 import { blendStrip, previewTile, showChosen } from "./blend-section.ts";
@@ -1932,39 +1932,40 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       set: (value, final) => (final || ui.live ? setLevel(group, inner, { ...level, count: Math.max(1, Math.round(value)) } as ArrangementRoot) : undefined),
     }).element;
   };
-  /** How an emitter throws: by itself or at each tap, and how many a second, how long each lives and how fast time goes for them. */
+  /** How an emitter throws: by itself, at each tap or whenever a formula comes on, and how many a second, how long each lives and how fast time goes for them. */
   const emitRows = (group: string, inner: readonly string[], component: string, level: Arrangement, ui: Ui): HTMLElement[] => {
     const { emits } = level;
     if (emits === undefined) return [];
     const at = `${group}/${inner.join("/")}`;
-    const taps = emits.on !== undefined;
-    const when = el("div", "slot-choice", el("span", "knob-name", "throws"), ...([["steadily", false], ["each tap", true]] as const).map(([name, on]) => {
-      const b = el("button", `focus-pattern${on === taps ? " on" : ""}`, name);
+    // By itself, at each tap, or whenever a formula comes on: that one is a value of its own, under it.
+    const now = emits.on === undefined ? "steadily" : emits.on === "tap" ? "each tap" : "when";
+    const when = el("div", "slot-choice", el("span", "knob-name", "throws"), ...([["steadily", undefined], ["each tap", "tap"], ["when", "hold"]] as const).map(([name, on]) => {
+      const b = el("button", `focus-pattern${name === now ? " on" : ""}`, name);
       b.type = "button";
       b.setAttribute("aria-label", `throws: ${name}`);
-      b.setAttribute("aria-pressed", String(on === taps));
+      b.setAttribute("aria-pressed", String(name === now));
       b.addEventListener("click", () => {
-        if (on === taps) return;
-        const { on: _on, rate: _rate, ...rest } = emits;
-        setLevel(group, inner, { ...level, emits: on ? { ...rest, on: "tap" } : rest } as ArrangementRoot);
+        if (name === now) return;
+        const { on: _on, rate, ...rest } = emits;
+        setLevel(group, inner, { ...level, emits: on === undefined ? rest : { ...rest, ...(emits.on === undefined || rate === undefined ? {} : { rate }), on } } as ArrangementRoot);
       });
       return b;
     }));
     const use = hooks.definition().components?.[component];
     const specs = use === undefined ? {} : componentProperties(use, hooks.registry);
-    const rows = (["rate", "life", "pace"] as const).flatMap((key) => {
+    const rows = (now === "when" ? ["on", "rate", "life", "pace"] as const : ["rate", "life", "pace"] as const).flatMap((key) => {
       const written = emits[key];
-      if (typeof written === "string") return [formulaField(key, written, (formula) => setLevel(group, inner, { ...level, emits: { ...emits, [key]: formula } } as ArrangementRoot))];
+      if (typeof written === "string") return [asValue(linkable(ui, component), key, formulaField(key === "on" ? "when" : key, written, (formula) => setLevel(group, inner, { ...level, emits: { ...emits, [key]: formula } } as ArrangementRoot)))];
       const spec = specs[key];
       if (spec === undefined) return [];
       const { min, max } = spec.range!;
       return [linkable(ui, component).row!(key, numberControl({
-        label: key,
+        label: key === "on" ? "when" : key,
         value: spec.rest,
         scale: { min, max },
         ...(key === "pace" ? { home: 1 } : {}),
         key: `focus-${key}:${at}`,
-        head: [el("span", "knob-name", key)],
+        head: [el("span", "knob-name", key === "on" ? "when" : key)],
         set: (value, final) => (final || ui.live ? edit(withProperty(hooks.definition(), `${component}.${key}`, { rest: +value.toFixed(2) }, hooks.registry)) : undefined),
       }))];
     });
@@ -2887,10 +2888,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         // The scene itself holds things, not shapes: one added to it is in a holder of its own, beside the others.
         head.append(chip("＋ Add", "Add a shape or a layout of copies from the library", atRoot ? scene.add : () => go({ at: "adding" }), "add"));
         if (hooks.parts.editing !== undefined) head.append(chip("Done", "Back to where this component was opened", hooks.parts.done, "fill"));
-        // Where the scene holds several things, one on the finished picture; else a layer in front of all there is.
-        if (atRoot && root !== undefined) head.append(chip("＋ Effect", "Add an effect on the whole scene", () => visit({ entity: root, to: { at: "adding" } }), "add"));
-        else head.append(effectChip());
         const held = top ? sceneContents() : contentsOf(scene.chosen());
+        // Nothing here is nothing to change the look of: an effect is offered once there is something (the owner).
+        if (held.length === 0) {
+          if (choice === "effect") choice = undefined;
+        }
+        // Where the scene holds several things, one on the finished picture; else a layer in front of all there is.
+        else if (atRoot && root !== undefined) head.append(chip("＋ Effect", "Add an effect on the whole scene", () => visit({ entity: root, to: { at: "adding" } }), "add"));
+        else head.append(effectChip());
         body.append(held.length > 0 ? layered(definition, held) : emptyView(hooks.parts.editing === undefined ? "This scene is empty" : "This component is empty", { label: "Add a shape", icon: "add", run: atRoot ? scene.add : () => go({ at: "adding" }) }));
         // The scene as a whole has no properties but its effects', which are theirs.
         // What every level has, whatever it is (the owner, step 295): its place first.
