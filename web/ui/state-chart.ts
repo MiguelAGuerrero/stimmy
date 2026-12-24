@@ -26,6 +26,7 @@ import type { Knob } from "./entity-graph.ts";
 import { icon, type IconName } from "./icons.ts";
 import { baseOf, movesOn } from "./links.ts";
 import { numberControl, type Scale } from "./number.ts";
+import { heldAt, type Held } from "./state-lens.ts";
 
 /** A state or an arrow gone into, as the States view's level: "chart:s3". */
 export const CHART = "chart:";
@@ -76,8 +77,9 @@ export interface ChartHooks {
   /** The scene's clock, in seconds. */
   readonly time: () => number;
   readonly change: (definition: EntityDefinition, racks: readonly string[]) => string | undefined;
-  /** Play it, a tap or a hold, on one of a group's copies. */
-  readonly press: (down: boolean, path?: string, copy?: Scope) => void;
+  /** The state whose view is open, and one pressed made it (web/ui/state-lens.ts). */
+  readonly view: () => Held | undefined;
+  readonly enter: (held: Held) => void;
 }
 export interface ChartAt {
   readonly open?: string;
@@ -92,6 +94,8 @@ export interface StateChart {
   draw(): void;
 }
 
+/** The colour a state is drawn in, wherever it is named. */
+export const stateColour = (chart: Chart, id: string): string => COLOURS[Math.max(0, Object.keys(chart.states).indexOf(id)) % COLOURS.length]!;
 const COLOURS = ["#8a9aff", "#ff9d6b", "#5fd6b0", "#e58cff", "#f1d36a", "#6fc7ff", "#ff8fb1", "#a9dd6c"];
 const SVG = "http://www.w3.org/2000/svg";
 function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Readonly<Record<string, string | number>> = {}, ...children: Node[]): SVGElementTagNameMap[K] {
@@ -242,6 +246,8 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   const open = (id: string | undefined) => {
     on = 0;
     picking = undefined;
+    // A state pressed is a view of the thing: its own views then show and change what that state says.
+    if (id !== undefined && chart.states[id] !== undefined) hooks.enter(heldAt(subject.on, chart, id));
     at.pick(id === undefined ? undefined : chartKey(id));
   };
   const opened = () => idOf(at?.open);
@@ -408,10 +414,6 @@ export function createStateChart(hooks: ChartHooks): StateChart {
       it.y = it.fromY + (y - it.fromY) * p - ((x - it.fromX) / far) * arc;
       set(dot, { cx: it.x, cy: it.y });
       dot.style.cssText = `opacity:1;fill:${i === copy && opened() !== undefined ? "#fff" : colourOf(phase)}`;
-    });
-    [...pads.querySelectorAll<HTMLElement>("[data-copy]")].forEach((pad) => {
-      const phase = subject.group === undefined ? hooks.phase(machine(undefined, undefined)) : copyIn(Number(pad.dataset.copy));
-      pad.style.setProperty("--c", phase === undefined || chart.states[phase] === undefined ? "var(--line2)" : colourOf(phase));
     });
   };
   /** The state copy `i` is in, of those inside the one the group is in. */
@@ -1090,30 +1092,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     panel.replaceChildren(...(arrow !== undefined ? arrowPanel(id!, arrow) : state !== undefined ? statePanel(id!, state) : []));
   };
   const renderPads = () => {
-    const several = subject.group === undefined ? [undefined] : subject.copies.map((_, i) => i);
-    pads.replaceChildren(el("div", "chart-play scroll-x", ...several.map((i) => {
-      const pad = el("button", "chart-pad", i === undefined ? icon("moment") : String(i + 1));
-      pad.type = "button";
-      pad.dataset.copy = String(i ?? 0);
-      pad.setAttribute("aria-label", i === undefined ? "Play it" : `Play copy ${i + 1}`);
-      if (i === copy && i !== undefined) pad.setAttribute("aria-current", "true");
-      let down = false;
-      const press = (is: boolean) => {
-        if (is === down) return;
-        down = is;
-        if (is && i !== undefined) {
-          copy = i;
-          for (const other of pads.querySelectorAll("[data-copy]")) other.toggleAttribute("aria-current", other === pad);
-        }
-        hooks.press(is, subject.group === undefined ? undefined : subject.on, i === undefined ? undefined : subject.copies[i]);
-      };
-      pad.addEventListener("pointerdown", () => press(true));
-      for (const end of ["pointerup", "pointercancel", "lostpointercapture", "pointerleave"]) pad.addEventListener(end, () => press(false));
-      pad.addEventListener("keydown", (event) => (event.key === " " || event.key === "Enter") && press(true));
-      pad.addEventListener("keyup", () => press(false));
-      pad.addEventListener("contextmenu", (event) => event.preventDefault());
-      return pad;
-    })));
+    pads.replaceChildren();
     if (opened() !== undefined) return;
     const empty = Object.keys(chart.states).length === 0;
     if (!empty && !choosing) {
@@ -1156,6 +1135,15 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   const addState = () => {
     const rects_ = Object.values(rects(pointsOf(chart)));
     const id = freshId(chart);
+    // In a group's state, from one of what it holds: the copies' own, inside that state (docs/mockups/nested-states.html).
+    const viewed = hooks.view();
+    const box = viewed !== undefined && viewed.on === subject.on && subject.group !== undefined && at?.scope !== undefined && at.scope !== subject.on && at.scope !== subject.group && chart.states[viewed.outer] !== undefined ? viewed.outer : undefined;
+    if (box !== undefined) {
+      const inside = statesInside(chart, box).length;
+      const { x, y } = chart.states[box]!;
+      if (changed(withStateSet(id, { name: freshCalled("state", Object.values(chart.states).map((state) => state.name)), in: box, x: x + inside * 150, y }))) open(id);
+      return;
+    }
     if (changed(withStateSet(id, { name: freshCalled("state", Object.values(chart.states).map((state) => state.name)), x: rects_.length === 0 ? 0 : Math.max(...rects_.map((r) => r.x + r.w / 2)) + 100, y: 0 }))) open(id);
   };
 
