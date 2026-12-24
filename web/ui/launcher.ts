@@ -6,7 +6,7 @@
 // Rename, and Delete with its Undo.
 
 import { LIBRARY } from "../library.ts";
-import { forgetStill, keepStill } from "../opening.ts";
+import { forgetStill, keepStill, stillArea, stillShort } from "../opening.ts";
 import { createStills } from "../render/stills.ts";
 import { BUILT_IN, lastScene, pickScene, readMine, rooted, SCENES } from "../scenes/index.ts";
 import { deleteMine, mineScenes, newMine, renameMine, restoreMine, takeDeleted } from "../scenes/mine.ts";
@@ -31,8 +31,8 @@ export function openLauncher(container: HTMLElement): () => void {
     const canvas = el("canvas", "launch-still");
     canvas.setAttribute("aria-hidden", "true");
     const drawn = drawnStills.get(name);
-    if (drawn === undefined) waiting.set(canvas, name);
-    else {
+    if (drawn === undefined || stillShort(name)) waiting.set(canvas, name);
+    if (drawn !== undefined) {
       [canvas.width, canvas.height] = [drawn.width, drawn.height];
       canvas.getContext("2d")!.drawImage(drawn, 0, 0);
       canvas.classList.add("drawn");
@@ -209,8 +209,9 @@ export function openLauncher(container: HTMLElement): () => void {
 /** Draw the stills as their cards come into view, one at a time, so the page answers a touch between them. */
 async function drawStills(waiting: Map<Element, string>, away: AbortSignal): Promise<void> {
   let stills: Awaited<ReturnType<typeof createStills>>;
+  const area = stillArea();
   try {
-    stills = await createStills(LIBRARY);
+    stills = await createStills(LIBRARY, area);
   } catch (error) {
     // The names are enough to open one by.
     return console.warn("no stills:", error);
@@ -239,10 +240,10 @@ async function drawStills(waiting: Map<Element, string>, away: AbortSignal): Pro
     const name = waiting.get(canvas)!;
     waiting.delete(canvas);
     try {
-      stills.draw(rooted(SCENES[name]!.scene), canvas as HTMLCanvasElement);
+      const all = stills.draw(rooted(SCENES[name]!.scene), canvas as HTMLCanvasElement);
       canvas.classList.add("drawn");
       if (Object.hasOwn(BUILT_IN, name)) drawnStills.set(name, canvas as HTMLCanvasElement);
-      keepStill(name, canvas as HTMLCanvasElement);
+      keepStill(name, all, area);
     } catch (error) {
       // Kept by an older version, or damaged: opened, it says why (main.ts).
       console.warn(`no still of ${name}:`, error);

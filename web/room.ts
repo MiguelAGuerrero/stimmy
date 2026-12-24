@@ -1,0 +1,24 @@
+// The room a scene has in the window in Play, and how large it is drawn there:
+// what the editor's canvas is the size of (main.ts), and what is known of a
+// scene before its page has loaded, for the picture that stands for it (opening.ts).
+
+/** A phone, upright or on its side. */
+export const PHONE = "(max-width: 799px), (max-height: 500px)";
+
+/** The room a scene is made for, in CSS pixels, and the most it is enlarged to fill more. */
+const MADE_FOR = 480;
+const LARGEST = 2;
+/** How large a scene pixel is drawn in Play, in this much room: 1 on a phone, larger where there is more. */
+export const playScale = (width: number, height: number): number => (matchMedia(PHONE).matches ? 1 : Math.min(Math.max(Math.min(width, height) / MADE_FOR, 1), LARGEST));
+
+/** Whether the pad is beside the scene, on a phone on its side, rather than under it. */
+export const padBeside = (): boolean => innerHeight <= 500;
+
+/** The room Play gives the scene, in CSS pixels, and how large it draws a scene pixel there. */
+export function playedRoom(): { width: number; height: number; scale: number } {
+  // The pad's room there, as web/index.html gives it (#looper): beside the scene on a phone on its side, else under it.
+  const aside = padBeside();
+  const width = aside ? innerWidth - Math.min(innerWidth * 0.46, 420) : innerWidth;
+  const height = aside ? innerHeight : innerHeight - (matchMedia(PHONE).matches ? Math.min(innerHeight * 0.46, 440) : Math.min(innerHeight * 0.36, 300) + 16);
+  return { width, height, scale: playScale(width, height) };
+}

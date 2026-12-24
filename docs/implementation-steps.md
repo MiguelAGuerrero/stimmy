@@ -4480,7 +4480,19 @@ What the five detailed textures had in common, each now one step in the library,
 
 Checked: type check, tests (`test/pieces.test.ts`), build, bench, and each played on an emulated iPhone 13 over a grid of 300 hairs: at rest, tapped, held and dragged.
 
-### Step 362: a ribbon, and long thin shapes drawn in a box as thin as they are ("Proceed with 2 and 3")
+### Step 362: a loading picture is the scene, where it will be (the owner: "the preview window and the canvas window sometimes misalign, and it creates a jarring jump. So ensure that whatever the preview window size is the same size as the canvas expected"; or "a smooth transition ... to ease the jump")
+
+Three things made it jump, and each is gone:
+
+- **Size.** Step 356 scaled a square picture up to fill the room, and it shrank to the scene's size as that arrived. The picture now shows as much of the scene as the window does (`stillArea` in `web/opening.ts`), so it fills the room at the scene's own scale: all that is clear of the pad in Play, and under its edge as far as its fade; the canvas, inside its edge, in Edit.
+- **Place.** The first scene opened in a window had its place guessed, 43 px too low on an iPhone. In Play it is now worked out by the same rule as the editor's canvas (`web/room.ts`), and what the last scene had is kept from visit to visit, a folded pad or a tall drawer included.
+- **What it shows.** The card's still is of the scene a second in and just tapped, so Garden's flowers shrank as it opened. The loading picture is now the scene's first frame, from where its camera rests; the card is as it was.
+
+The scene comes through its picture over 0.4 s, and where the picture was put anywhere else (Edit in a new window, its drawer changed since) it glides to the scene as it goes.
+
+Checked: type check, tests, build. The picture's middle and scale against the scene's, for Orbitals and Garden: within 0.02 px and the same scale on an emulated iPhone, upright and on its side, in Play with nothing known of the window, in Edit after one scene, and at 1280 by 800; the same with the pad folded. Edit with nothing known: put 53 px high, and glided there. All 35 presets' opening frames looked at. Not tried on a real phone.
+
+### Step 363: a ribbon, and long thin shapes drawn in a box as thin as they are ("Proceed with 2 and 3")
 
 - **A `ribbon` kind**: a band `size` either side of its place, whose `rise` (its height) and `width` (its thickness) are each a number or a formula of `along`, 0 at its left end and 1 at its right: `18 * sin(along * 7 + time)`. One formula and a count is a field of folding bands, which took eight corners, six arcs and three pieces a band before.
 - **How a curve is kept** (`src/scene/curved.ts`, the kind's `curves`): the formula worked out at a few points (14 of its height, 6 of its thickness), each a property of its own that no view lists (`inner`), so links, copies as lanes and the drawing needed nothing new. As many as fit where a free polygon's corners go: a phone passes the shader no more.
