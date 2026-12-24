@@ -796,11 +796,17 @@
       .voice-to { flex: none; height: 40px; min-width: 0; padding: 0 4px; border: 1px solid var(--line2); border-radius: 10px; background: var(--raised); color: var(--k); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; }
       .voice-strip > .voice-to { padding: 0 11px; }
       .voice-to[aria-pressed="true"] { border-color: transparent; background: var(--k); color: #0b0c14; }
-      .voice-card { --k: var(--text); flex: none; display: flex; flex-direction: column; width: 80px; height: 42px; min-width: 0; min-height: 0; padding: 3px 7px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); color: var(--k); font: inherit; font-size: 12.5px; line-height: 16px; text-align: left; overflow: hidden; }
+      .voice-card { --k: var(--text); position: relative; flex: none; display: flex; flex-direction: column; width: 80px; height: 42px; min-width: 0; min-height: 0; padding: 3px 7px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); color: var(--k); font: inherit; font-size: 12.5px; line-height: 16px; text-align: left; overflow: hidden; }
       .voice-card > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .voice-card canvas { flex: 1; width: 100%; height: 0; min-height: 0; }
-      .voice-card svg { width: 14px; height: 14px; color: var(--dim); }
+      .voice-card svg { position: absolute; top: 4px; right: 4px; width: 13px; height: 13px; color: var(--text); }
+      .voice-card:has(> svg) > span { max-width: calc(100% - 11px); }
       .voice-card[aria-pressed="true"] { border-color: #fff; background: #20243a; }
+      .voice-card.add { justify-content: center; border-style: dashed; border-color: var(--line2); color: #7fe0a8; font-weight: 600; text-align: center; }
+      .voice-card.add:disabled { opacity: 0.4; }
+      .voice-row.naming > .voice-tos { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.1fr) minmax(0, 0.7fr) minmax(0, 0.7fr); }
+      .voice-name { box-sizing: border-box; width: 100%; height: 40px; min-width: 0; padding: 0 8px; border: 1px solid var(--line2); border-radius: 10px; background: var(--raised); color: var(--k); font: inherit; font-size: 16px; }
+      .voice-name[data-on] { border-color: var(--k); }
       .voice-cards { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
       .voice-cards > .voice-card { width: auto; }
       .voice-sounds { flex: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
@@ -836,6 +842,7 @@
       .focus-bar[data-bar] .voice-sounds > small { display: none; }
       .focus-bar[data-bar] .voice-view :is(.voice-field, .voice-to) { flex: none; padding: 0 12px; max-width: 160px; }
       .focus-bar[data-bar] .voice-view .voice-card { width: 80px; }
+      .focus-bar[data-bar] .voice-view .voice-name { flex: none; width: 116px; }
       .focus-bar[data-bar] .voice-row + .voice-row { border-left: 1px solid var(--line2); padding-left: 7px; }
       @container (max-width: 340px) { .voice-moment { padding: 2px 5px; } .voice-moment strong, .voice-to { font-size: 12px; letter-spacing: -0.2px; } .voice-row { grid-template-columns: 60px minmax(0, 1fr); } }
       /* Beside the scene on a phone on its side. */
