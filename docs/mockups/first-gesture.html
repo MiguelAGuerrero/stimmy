@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>First gesture mockup</title>
+<meta name="claude:search" content="A playable mockup of a flower scene that shows its own gestures before it is touched. A soft fingertip taps and holds on the flower, which answers, until a person touches it. Dark, one phone-sized picture, with a switch between three versions. Also called an onboarding hint, coach mark or ghost touch.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--ink:#f4eef6;--dim:#b7a9bf;--bg:#1b1019;--line:#5b4058}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"SF Pro Text",Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:940px;margin:auto;padding:20px 16px 32px;display:grid;gap:20px;justify-items:center}
+#stage{position:relative;width:min(100%,390px);height:min(118vw,470px);border-radius:28px;overflow:hidden;background:#2a1626}
+canvas{display:block;width:100%;height:100%;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:pointer}
+section{width:min(100%,390px);display:grid;gap:12px;align-content:start}
+h1{font-size:32px;line-height:1.05;margin:0}
+p{margin:0;color:var(--dim)}
+#ways{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border-radius:16px;background:#0f080e}
+button{font:inherit;font-size:15px;min-height:44px;padding:6px 10px;border:0;border-radius:12px;background:none;color:var(--dim);cursor:pointer}
+button[aria-pressed=true]{background:#5a3a58;color:var(--ink);font-weight:600}
+#again{border:1px solid var(--line);color:var(--ink)}
+:focus-visible{outline:2px solid #ffd27a;outline-offset:2px}
+@media(min-width:760px){main{grid-template-columns:390px 390px;gap:48px;align-items:center;justify-content:center;min-height:100vh}}
+</style></head><body>
+<main>
+<div id="stage"><canvas id="scene" aria-label="Lotus: tap, or press and hold"></canvas></div>
+<section>
+<h1>Lotus shows how it is played</h1>
+<div id="ways" role="group" aria-label="Version">
+<button id="answers" aria-pressed="true">It answers</button><button id="finger" aria-pressed="false">Finger only</button><button id="today" aria-pressed="false">Today</button></div>
+<p id="what"></p>
+<button id="again">Open it again</button>
+<p>Touch the flower at any time. The finger goes at once, and stays away until the scene is opened again. The controls on this page are not part of the app.</p>
+</section>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id),cv=$('scene'),c=cv.getContext('2d'),calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SAYS={answers:'After a moment, a soft finger taps twice, then holds while its ring fills. The flower answers as it would to you, without sound.',finger:'The same finger, but the flower does not move until you touch it yourself.',today:'Nothing shows what the flower does.'};
+const RINGS=[[12,90,58,[[134,104,182],[158,96,158]]],[10,61,47,[[208,124,180],[190,134,208]]],[7,36,36,[[255,170,212],[255,184,186]]]];
+/* One round of the finger, in seconds: [starts, ends, holds]. */
+const ACTS=[[0,.18],[.75,.93],[2.1,5.3,1]],ROUND=11,WAIT=1.6,AT=[52,40];
+let way='answers',opened=0,met=false,down=false,since=0,close=0,gold=0,lights=[],last=0,was=-1,ghost=0;
+const open=()=>{opened=last;met=false;was=-1;lights=[];$('what').textContent=SAYS[way]};
+for(const id of Object.keys(SAYS))$(id).onclick=()=>{way=id;for(const k of Object.keys(SAYS))$(k).setAttribute('aria-pressed',k===id);open()};
+$('again').onclick=open;
+cv.onpointerdown=e=>{met=down=true;since=last;const r=cv.getBoundingClientRect();lights.push({t:last,x:e.clientX-r.left-r.width/2,y:e.clientY-r.top-r.height/2});try{cv.setPointerCapture(e.pointerId)}catch{}};
+cv.onpointerup=cv.onpointercancel=()=>down=false;
+const ease=(v,to,k,dt)=>v+(to-v)*(1-Math.exp(-dt/k)),mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k),rgb=(a,o=1)=>`rgba(${a.map(v=>Math.min(255,Math.round(v)))},${o})`;
+const petal=s=>{c.beginPath();c.moveTo(0,-s*1.25);c.bezierCurveTo(s*.3,-s*.8,s*.72,-s*.35,s*.62,s*.2);c.bezierCurveTo(s*.5,s*.85,-s*.5,s*.85,-s*.62,s*.2);c.bezierCurveTo(-s*.72,-s*.35,-s*.3,-s*.8,0,-s*1.25);c.fill()};
+const frame=ms=>{
+ const t=ms/1000,dt=Math.min(.05,t-last);last=t;
+ const w=cv.clientWidth,h=cv.clientHeight,d=Math.min(3,devicePixelRatio||1);
+ if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}
+ const into=t-opened-WAIT,at=into%ROUND,act=way==='today'||met||into<0?-1:ACTS.findIndex(([a,b])=>at>=a&&at<b);
+ if(act>=0&&act!==was&&way==='answers')lights.push({t,x:AT[0],y:AT[1]});
+ if(act>=0&&act!==was)since=t;
+ was=act;
+ const plays=act>=0&&way==='answers',held=down||(plays&&ACTS[act][2]);
+ close=ease(close,held?1:0,held?.7:.6,dt);gold=ease(gold,held&&t-since>2.6?1:0,held?.5:1.6,dt);
+ const showing=way!=='today'&&!met&&into>-.4&&at<5.8;ghost=ease(ghost,showing?1:0,met?.06:.18,dt);
+ c.setTransform(d,0,0,d,0,0);
+ let g=c.createRadialGradient(w/2,h/2,10,w/2,h/2,h*.62);g.addColorStop(0,rgb(mix([112,66,100],[140,88,34],gold)));g.addColorStop(1,'#241320');c.fillStyle=g;c.fillRect(0,0,w,h);
+ c.save();c.translate(w/2,h/2);
+ lights=lights.filter(l=>t-l.t<2.4);
+ const k=Math.min(w/350,h/380),breath=calm?.5:(1-Math.cos(t/10*2*Math.PI))/2,scale=k*(1-.22*close);c.scale(scale,scale);c.rotate(calm?0:t*.05);
+ const turn=calm?0:t*.05;
+ RINGS.forEach(([n,r,s,hues],ring)=>{const open=1+.12*breath;for(let i=0;i<n;i++){const a=i/n*2*Math.PI+ring*.31;
+  let lit=0;for(const l of lights){const x=Math.sin(a+turn)*r*k,y=-Math.cos(a+turn)*r*k,late=Math.hypot(x-l.x,y-l.y)/260,q=t-l.t-late;if(q>0)lit=Math.max(lit,Math.min(1,q/.1)*Math.exp(-q/.45))}
+  c.save();c.rotate(a);c.translate(0,-r*open);c.rotate(close*.8);c.scale(1-.48*close,1);
+  c.fillStyle=rgb(mix(mix(hues[i%2],[232,160,60],gold*.75),[255,246,236],lit*.6),.78);petal(s*open);c.restore()}});
+ g=c.createRadialGradient(0,0,4,0,0,48);g.addColorStop(0,'rgba(255,226,170,.85)');g.addColorStop(1,'rgba(255,210,150,0)');c.fillStyle=g;c.fillRect(-50,-50,100,100);
+ c.fillStyle='#fff2d6';c.beginPath();c.arc(0,0,17+4*breath,0,7);c.fill();c.restore();
+ if(ghost>.01){
+  const press=act>=0?1:0,x=w/2+AT[0],y=h/2+AT[1];frame.p=ease(frame.p||0,press,.06,dt);
+  const R=calm?22:26-5*frame.p;c.globalAlpha=ghost;
+  c.fillStyle=`rgba(255,255,255,${.2+.38*frame.p})`;c.beginPath();c.arc(x,y,R,0,7);c.fill();
+  c.strokeStyle='rgba(255,255,255,.85)';c.lineWidth=1.5;c.beginPath();c.arc(x,y,R,0,7);c.stroke();
+  if(act===2){c.lineWidth=4;c.lineCap='round';c.beginPath();c.arc(x,y,36,-Math.PI/2,-Math.PI/2+2*Math.PI*Math.min(1,(at-ACTS[2][0])/3));c.stroke()}
+  else if(act<0&&!calm)for(const [a,b,hold] of ACTS){const q=at-b;if(!hold&&q>0&&q<.5){c.globalAlpha=ghost*(1-q/.5);c.lineWidth=2;c.beginPath();c.arc(x,y,26+44*q,0,7);c.stroke()}}
+  c.globalAlpha=1}
+ requestAnimationFrame(frame)};
+open();requestAnimationFrame(t=>{last=opened=t/1000;frame(t)});
+}
+</script>
+</body></html>
