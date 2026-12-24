@@ -71,7 +71,7 @@ In the editor it is one more thing to Add beside a layout. Its level has Rate an
 
 Left out on purpose: sparks that know of each other or bounce off things, which Vigil never needed; and particles worked out on the graphics chip, which would hold tens of thousands but could not be heard, linked or announce anything.
 
-## As built: the emitter (step 403)
+## As built: the emitter (step 404)
 
 Since the proposal, a formula came to read what moves (`time`, `hold`, a motion by name), worked out for each copy as the scene runs. That made a simpler emitter possible than one over a pool: **an arrangement with `emits`**, whose copies are used again and again.
 

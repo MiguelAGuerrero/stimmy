@@ -62,13 +62,13 @@ import { emptyView } from "./ui/empty-view.ts";
 import { attachColourPad } from "./ui/colour-pad.ts";
 import { boundsOf, draggedTo, drawnValues, handlesOf, NO_CHANGE, ovalOf, previewed as previewedAs, sidesOf, snapped, turned, written, type Change, type HandleAt, type Oval, type Point, type Shaping, type Sides } from "./ui/shape-box.ts";
 import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
-import { aloneOf, between, framed, inCopy, joined, type Box, type Framing } from "./ui/alone.ts";
+import { aloneOf, between, framed, inCopy, joined, wholeOf, type Box, type Framing } from "./ui/alone.ts";
 import { ADD_MOTION, attachFocus, located, steppedInto, type EntityCard, type Focus, type FocusBar } from "./ui/focus.ts";
 import { allApart, groupedRound } from "./ui/layer-edits.ts";
 import { playedVoicesOf, playOf, VOICE_GIVES, voiceInput, voiceLabel, voiceOf, voiceOn, voicesOn, withPlay, withVoice, type VoiceGives } from "./ui/voices.ts";
 import { voiceView, type VoiceAt, type VoiceShown } from "./ui/voice-view.ts";
 import { createSurfaces } from "./surfaces.ts";
-import { createVoiceTouch, targetIn, voiceKey } from "./voice-touch.ts";
+import { componentsIn, createVoiceTouch, targetIn, voiceKey } from "./voice-touch.ts";
 import type { Slot, Touch } from "./sources/voice.ts";
 import { createPlayedVoices, measuresOf } from "./audio/played.ts";
 import { changed, hasLanes } from "./ui/lanes.ts";
@@ -545,7 +545,10 @@ function signalsNow(peek = false): Signal[] {
   const signals: Signal[] = [];
   for (const name in given) for (const [input, value] of Object.entries(given[name]!)) signals.push({ input, value, to: [name] });
   // The chosen entity's hand is read whatever it hears: what it remembers shows it (ui/history.ts).
-  signals.push(...sceneTouch.signals(peek, selected, (input, value) => (handNow[input] = value)));
+  const hands = sceneTouch.signals(peek, selected, (input, value) => (handNow[input] = value));
+  // Tried in Edit, a touch is for what is edited alone: the scene's root and what follows a finger elsewhere hear nothing of it.
+  const only = triedAlone();
+  signals.push(...(only === undefined ? hands : hands.flatMap((signal) => (signal.to?.includes(only) ? [{ ...signal, to: [only] }] : []))));
   signals.push(...voiceTouch.signals());
   const sounding = chordNow();
   if (sounding !== undefined) signals.push({ input: sounding.input, value: sounding.chord.lean });
@@ -927,10 +930,39 @@ let shownNodes = named();
 
 /** The state whose view is open (docs/mockups/state-view.html): of which entity, and whether it is being tried, running as kept. */
 let holding: (Held & { readonly entity: string; readonly trying: boolean; readonly scope: string | undefined }) | undefined;
-/** The entity played from its list of states, or from an arrow: no state is held there, and a touch plays it. */
-let tryingOf: string | undefined;
-/** Whether a touch on the scene in Edit plays the chosen entity. */
-const triedNow = (): boolean => (holding === undefined ? tryingOf === selected : holding.trying && holding.entity === selected);
+/** Try: in Edit, a touch on the scene plays what is being edited rather than choosing, until it is pressed again. */
+let trying = false;
+/** Whether it does now: not on the Sounds tab, nor with a driver in hand or a value being picked, which take the touch. */
+const triedNow = (): boolean => trying && shell.mode === "edit" && shell.showing("scene") && !listening() && !previewed() && tray?.current === undefined && pickControl?.on !== true;
+/** The entity tried: the one the list points at, else the chosen one. */
+const triedEntity = (): string => aloneEntity ?? selected;
+/** The one entity a touch plays in Edit; undefined where nothing is tried, or the whole scene is (its effects, its camera). */
+function triedAlone(): string | undefined {
+  const entity = triedEntity();
+  return !triedNow() || entity === world.root ? undefined : entity;
+}
+/** Whether `entity` is tried, and of a part of it by itself, whether what `inPart` says of its components is: nothing else sounds. */
+function triedHere(entity: string, inPart: (members: ReadonlySet<string>) => boolean = () => true): boolean {
+  if (!triedNow()) return false;
+  if (triedEntity() === world.root) return shownInScene(entity);
+  return entity === triedEntity() && (aloneView?.members === undefined || inPart(aloneView.members));
+}
+const tryButton = document.querySelector<HTMLButtonElement>("#sceneTry")!;
+tryButton.addEventListener("click", () => setTrying(!trying));
+function setTrying(on: boolean): void {
+  trying = on;
+  if (on) {
+    setPanning(false);
+    // Its voices may start in this touch, and nothing answers in a scene held still.
+    player.unlock();
+    if (transport.paused) transport.setPaused(false);
+  }
+  tryButton.setAttribute("aria-pressed", String(on));
+  stateChart.tools.querySelector('[aria-label="Try"]')?.setAttribute("aria-pressed", String(on));
+  // A state open is held while it is edited, and runs as it is kept while it is tried.
+  if (holding !== undefined) holdState(holding);
+  needsDraw = true;
+}
 /** Whether States was the view open, when last looked at. */
 let wasStating = false;
 /** The entity running held, as built. */
@@ -976,7 +1008,7 @@ function keptOf(name: string, definition: EntityDefinition): { definition: Entit
   return { definition: kept.definition, racks: [...kept.racks] };
 }
 /** Open a state's view, or leave it. */
-function holdState(next: Held | undefined, trying = false): void {
+function holdState(next: Held | undefined): void {
   const was = holding;
   // Another state of the same thing is still seen from where one is; the thing itself is where it was opened.
   const from = was?.entity === selected && was.on === next?.on ? was.scope : focusBar?.scope;
@@ -991,10 +1023,6 @@ function checkHold(): void {
   const stating = focusBar?.stating;
   const cameIn = stating !== undefined && !wasStating;
   wasStating = stating !== undefined;
-  if (tryingOf !== undefined && (tryingOf !== selected || stating === undefined || holding !== undefined)) {
-    tryingOf = undefined;
-    needsDraw = true;
-  }
   if (holding === undefined) return showBand();
   const live = world.entities[holding.entity];
   const gone = live === undefined || holding.entity !== selected || !holds(live.definition, holding) || (focusBar !== undefined && !stillIn(live.definition, holding.on));
@@ -1015,10 +1043,10 @@ const focusHead = (): HTMLElement => focusBar!.element.querySelector<HTMLElement
 const stateBand = createStateBand({
   go: (held) => {
     if (focusBar?.stating !== undefined) focusBar.showStates(chartKey(held.inner ?? held.outer));
-    holdState(held, holding?.trying);
+    holdState(held);
   },
   rename: (id, name) => stateChart.rename(id, name),
-  try: (on) => holding !== undefined && holdState(holding, on),
+  try: setTrying,
   back: () => {
     if (withinState()) return focusHead().querySelector<HTMLButtonElement>(".focus-where .focus-back")?.click();
     holdState(undefined);
@@ -1377,8 +1405,8 @@ const player = createPlayer();
 // The scene's voices, heard as its shapes are drawn: each frame, from what each entity exposes.
 const voices = createVoices(() => player.current());
 const hearHint = document.querySelector<HTMLElement>("#hearHint")!;
-/** Whether an entity's voices sound: in Play only, while the transport runs, and the entity shown (the owner's ask). */
-const heardInScene = (name: string) => shell.mode === "play" && !transport.paused && shownInScene(name);
+/** Whether an entity's voices sound: while the transport runs, in Play where the entity is shown (the owner's ask), and in Edit where it is tried, a part's own alone. */
+const heardInScene = (name: string, component?: string) => !transport.paused && (shell.mode === "play" ? shownInScene(name) : triedHere(name, (members) => component === undefined || members.has(component)));
 // A scene with voices waits for a first touch to sound: browsers start audio only in one.
 // iOS starts it as a finger lifts, not as it lands.
 for (const type of ["touchend", "pointerup", "click", "keydown"]) {
@@ -1398,9 +1426,10 @@ const voiceTouch = createVoiceTouch({
   playing: () => shell.mode === "play",
   paused: () => transport.paused,
   shown: shownInScene,
+  tried: (name, on) => triedHere(name, (members) => on === undefined || componentsIn(world.entities[name]!.definition, on, [...members]).length > 0),
 });
 /** Whether something is to be heard once a first touch lets it. */
-const voicesWait = () => voices.waiting || (player.current()?.state !== "running" && shell.mode === "play" && !transport.paused && voiceTouch.any);
+const voicesWait = () => voices.waiting || (player.current()?.state !== "running" && (shell.mode === "play" || triedNow()) && !transport.paused && voiceTouch.any);
 /** The voice a sound is being brought in for (Import, from its view): it plays it once it is in. */
 let bringingFor: { readonly entity: string; readonly target: string | undefined; readonly voice: string | undefined; readonly had: readonly string[] } | undefined;
 /** An edit of the chosen entity's voices; whether it was taken. */
@@ -3735,15 +3764,12 @@ const stateChart = createStateChart({
   phase: (node) => world.entities[selected]!.state.nodes[node]?.group?.phase,
   time: () => world.time,
   change: (definition, racks) => editStates({ definition, racks }),
-  tried: triedNow,
-  try: (on) => {
-    tryingOf = on ? selected : undefined;
-    needsDraw = true;
-  },
+  tried: () => trying,
+  try: setTrying,
   enter: (held) => {
     if (holding === undefined) focusBar?.showWhole();
     else if (focusBar?.stating !== undefined) focusBar.showStates(chartKey(held.inner ?? held.outer));
-    holdState(held, holding?.trying);
+    holdState(held);
   },
 });
 states = createStates({
@@ -4146,22 +4172,8 @@ function placeFocus(): void {
 // In Edit a touch in the scene chooses (docs/mockups/focus-edit.html): a group's copy chooses its group, a
 // second touch in it the copy; a thing of its own, that thing; nothing, nothing. Playing is Play's.
 sceneView.addEventListener("pointerdown", (event) => {
-  // Over a shape's outline too, which is dragged in its other views.
-  // Tried: a touch plays the thing where it lands, as a finger does in Play.
-  if (shell.mode === "edit" && triedNow() && event.target instanceof Element && (event.target === canvas || guideMark.contains(event.target)) && event.button === 0 && !panning) {
-    event.stopPropagation();
-    event.preventDefault();
-    const box = canvas.getBoundingClientRect();
-    const [scale, centre, placed] = [viewScale(), origin(), world.placed[selected]!];
-    pressPad(true, { x: (event.clientX - box.left - centre.x) / scale - placed.x, y: (event.clientY - box.top - centre.y) / scale - placed.y });
-    const up = (end: PointerEvent) => {
-      if (end.pointerId !== event.pointerId) return;
-      pressPad(false);
-      for (const type of ["pointerup", "pointercancel"] as const) window.removeEventListener(type, up);
-    };
-    for (const type of ["pointerup", "pointercancel"] as const) window.addEventListener(type, up);
-    return;
-  }
+  // Tried: the touch goes on to the gestures, as in Play. What is drawn over the scene is hidden (`.trying`, web/index.html).
+  if (triedNow()) return;
   if (shell.mode === "edit" && !panning && !listening() && !previewed() && pickControl?.on !== true && event.target instanceof Element && (event.target === canvas || guideMark.contains(event.target)) && playVoiceAt(event)) {
     event.stopPropagation();
     event.preventDefault();
@@ -5124,6 +5136,7 @@ function placeOver(): void {
   const lift = drawer === undefined ? 0 : Math.max(box.bottom - drawer.top, 0);
   const shown = shell.mode === "edit" && shell.showing("scene") && !previewed();
   sceneView.classList.toggle("listening", listening());
+  sceneView.classList.toggle("trying", triedNow());
   const key = `${Math.round(lift)} ${shown}`;
   if (key === liftedAt) return;
   liftedAt = key;
@@ -5327,12 +5340,14 @@ function watchAlone(): boolean {
   // Not in a shape that holds others: it is what is worked on there, and stays lit with what it holds.
   const point = dulled && now !== undefined && focusBar?.focus.at !== "part" ? pointed : undefined;
   aloneEntity = point?.entity !== undefined && point.entity !== selected && world.entities[point.entity] !== undefined ? point.entity : undefined;
+  // Tried, it is what the level is of, with all it holds, and not a row of it: what is touched is what is seen.
   const lit = point?.only !== undefined && point.entity === undefined ? { ...now!, members: point.only } : now;
-  aloneView = on && lit !== undefined && !inScene ? { ...lit, ...(fitted ? aloneFrame(live, lit, places) : raisedView(live, dulled ? levelOf(now!) : lit, places)) } : undefined;
+  const whole = dulled && lit !== undefined && aloneEntity === undefined && triedNow() ? wholeOf(live.definition, focusBar?.focus ?? { at: "none" }, now!, LIBRARY) : lit;
+  aloneView = on && whole !== undefined && lit !== undefined && !inScene ? { ...whole, ...(fitted ? aloneFrame(live, lit, places) : raisedView(live, dulled ? levelOf(now!) : lit, places)) } : undefined;
   scopeSwitch.hidden = !on || now === undefined;
   fitButton.hidden = aloneView === undefined;
   fitButton.setAttribute("aria-pressed", String(fitted));
-  for (const button of scopeSwitch.querySelectorAll("button")) button.setAttribute("aria-pressed", String((button.dataset.scope === "scene") === (inScene || dulled)));
+  for (const button of scopeSwitch.querySelectorAll("button")) button.setAttribute("aria-pressed", String((button.dataset.scope === "scene") === (inScene || (dulled && !triedNow()))));
   if ((before === undefined) !== (aloneView === undefined)) placeEffectsButton();
   return before !== undefined || aloneView !== undefined;
 }
@@ -5413,11 +5428,14 @@ snapButton.addEventListener("click", () => {
   snapButton.setAttribute("aria-pressed", String(snapping));
   try { localStorage.setItem("stimmy.snap", snapping ? "1" : "0"); } catch { /* storage refused: on next time */ }
 });
-panButton.addEventListener("click", () => {
-  panning = !panning;
-  panButton.setAttribute("aria-pressed", String(panning));
-  sceneView.classList.toggle("panning", panning);
-});
+/** Pan and Try each take a touch on the scene: one at a time. */
+function setPanning(on: boolean): void {
+  if (on && trying) setTrying(false);
+  panning = on;
+  panButton.setAttribute("aria-pressed", String(on));
+  sceneView.classList.toggle("panning", on);
+}
+panButton.addEventListener("click", () => setPanning(!panning));
 for (const [id, by] of [["#sceneOut", 1 / 1.25], ["#sceneIn", 1.25]] as const) {
   document.querySelector<HTMLButtonElement>(id)!.addEventListener("click", () => {
     const room = editRoom();
@@ -5433,7 +5451,7 @@ const panTouches = new Map<number, { x: number; y: number }>();
 sceneView.addEventListener("pointerdown", (event) => {
   if (!panning || shell.mode !== "edit" || previewed()) return;
   // The controls over the scene are still pressed; the scene, and the handles on it, are not.
-  if (event.target instanceof Element && event.target.closest(".canvas-views, #sceneTools, #sceneBare, #sceneScope, #sceneFit, #effectsShown, .canvas-actions, .canvas-choices") !== null) return;
+  if (event.target instanceof Element && event.target.closest(".canvas-views, #sceneTools, #sceneTry, #sceneBare, #sceneScope, #sceneFit, #effectsShown, .canvas-actions, .canvas-choices") !== null) return;
   event.stopPropagation();
   event.preventDefault();
   panTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -5485,7 +5503,7 @@ function placeEdge(): void {
   const key = on ? `${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} ${Math.round((scale / played) * 100)}` : "";
   if (key === edgeAt) return;
   edgeAt = key;
-  sceneEdge.hidden = sceneTools.hidden = bareButton.hidden = !on;
+  sceneEdge.hidden = sceneTools.hidden = bareButton.hidden = tryButton.hidden = !on;
   if (!on) return;
   sceneEdge.style.width = `${w}px`;
   sceneEdge.style.height = `${h}px`;
@@ -5506,8 +5524,8 @@ function onCanvas(box: Box): Box {
 }
 const insetFrame = document.querySelector<HTMLElement>("#sceneInset")!;
 const insetPart = insetFrame.querySelector("i")!;
-/** Whether what is not chosen shows too, dulled: not with the view fitted to what is chosen, which is then by itself. What is drawn and what a touch finds both go by it. */
-const restShows = () => aloneView !== undefined && dulled && !fitted;
+/** Whether what is not chosen shows too, dulled: not with the view fitted to what is chosen, nor while it is tried, when it is by itself. What is drawn and what a touch finds both go by it. */
+const restShows = () => aloneView !== undefined && dulled && !fitted && !triedNow();
 /** The whole scene behind what is chosen, dulled, while the list is gone through: it is seen where it is among the rest. */
 function drawBackdrop(): void {
   if (!restShows()) return backdrop.hide();
@@ -5792,16 +5810,20 @@ function select(name: string): void {
 
 // Gestures: a touch on an entity selects it and taps it; held, it holds
 // (ui/gestures.ts).
-attachGestures(canvas, acts.hand, {
+// Tried in Edit, it is what is edited that is touched, wherever the finger lands,
+// and it is no act: a loop never records it.
+const onScene = sceneTouch.onScreen(viewNow, shownInScene);
+attachGestures(canvas, { ...hand, set: (...hold) => (triedNow() ? hand : acts.hand).set(...hold) }, {
   point: straight,
   touch: BINDINGS.touch,
-  ...sceneTouch.onScreen(viewNow, shownInScene),
+  ...onScene,
+  hit: (x, y) => triedAlone() ?? onScene.hit(x, y),
   onTouch: (name) => {
     // The touch's pointerdown is held back from the page, so a half-typed
     // field would keep its focus and its text: commit it first (28.3).
     const active = document.activeElement;
     if (active instanceof HTMLInputElement || active instanceof HTMLSelectElement) active.blur();
-    select(name);
+    if (!triedNow()) select(name);
   },
 });
 // Keyboard: each bound key holds its input on the selected entity (web/bindings.ts),
@@ -5829,8 +5851,9 @@ window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
   const input = KEYS[key];
   if (input === undefined || event.repeat || keysDown.has(key) || event.metaKey || event.ctrlKey || event.altKey || typing(event)) return;
-  keysDown.set(key, selected);
-  acts.hand.set(selected, input, `key ${key}`, true);
+  const on = triedAlone() ?? selected;
+  keysDown.set(key, on);
+  acts.hand.set(on, input, `key ${key}`, true);
 });
 window.addEventListener("keyup", (event) => {
   const key = event.key.toLowerCase();

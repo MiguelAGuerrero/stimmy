@@ -126,6 +126,7 @@ const PATHS = {
   zoomIn: '<circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.5 12.5L17 17M6 8.5h5M8.5 6v5"/>',
   fit: '<path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/><path d="M7 10h6" stroke-opacity=".5"/>',
   select: '<rect x="3.5" y="5" width="13" height="10" rx="1" stroke-dasharray="2.2 1.8"/><path d="M10 3v14"/>',
+  touch: '<path d="M8.5 11.500V6.700a1.500 1.500 0 0 1 3 0V11l3.300.8a1.500 1.500 0 0 1 1.100 1.700l-.6 4H9.300l-3.300-4a1.200 1.200 0 0 1 1.700-1.700z"/><path d="M5.500 8.500a5 5 0 1 1 9 0"/>',
   hand: '<path d="M7 10V4.5a1.2 1.2 0 0 1 2.4 0V9M9.4 9V3.5a1.2 1.2 0 0 1 2.4 0V9M11.8 9V4.5a1.2 1.2 0 0 1 2.4 0V11c0 3.5-2 6-5 6-2 0-3-1-4.3-3L3.5 11a1.2 1.2 0 0 1 2-1.3L7 11.5"/>',
   trim: '<circle cx="5.5" cy="14.5" r="2.5"/><circle cx="14.5" cy="14.5" r="2.5"/><path d="M7.3 12.7L15 3M12.7 12.7L5 3"/>',
   silence: '<path d="M2 10h3M15 10h3M5 6v8M15 6v8"/><path d="M8 7v6M10 5v10M12 7v6"/>',
