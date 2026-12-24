@@ -99,3 +99,8 @@ test("offered only where they apply, and refused in words where they do not", ()
   assert.equal(refusal(at, "10 + 5 * hold + wave(tap.far / 90 - tap.ago)", LIBRARY), undefined);
   assert.deepEqual(across(at, "10 + 5 * hold", LIBRARY), Array(9).fill(10));
 });
+
+test("a formula that calls a function of the group's own is read like any other", () => {
+  const { run } = start(grid({ radius: "10 + twice(finger.on)" }, { functions: { twice: { params: ["v"], body: "2 * v" } } }));
+  near(run(3, finger(0, 0))["dots 1 dot.radius"]!, 12, 0.01);
+});
