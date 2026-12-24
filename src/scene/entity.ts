@@ -420,6 +420,8 @@ export interface ComponentUse {
 /** A kind of effect on a picture already drawn (a kaleidoscope): its knobs, as a component kind's properties (docs/effects-plan.md). */
 export interface EffectKind {
   readonly about: string;
+  /** What it changes is where the scene is seen from, not the picture once drawn (a camera): a scene has one, and it has no place in the order. */
+  readonly view?: true;
   readonly properties: Readonly<Record<string, PropertyKind>>;
 }
 

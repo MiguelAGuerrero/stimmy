@@ -21,7 +21,7 @@ import * as THREE from "three/webgpu";
 import { mix, texture, uniform, vec4 } from "three/tsl";
 import { blended, blendedInside, MODES, there } from "./blends.ts";
 import { insideOf, isFiltered, isLaid, isPlainInside, reads, type Filtered, type Lit, type Mask, type Op } from "./draw.ts";
-import { BRIGHTEST, createPasses, DRAWN, setPass, UNSEEN, type Pass } from "./passes.ts";
+import { BRIGHTEST, createPasses, DRAWN, seeFrom, setPass, UNSEEN, viewOf, type Pass, type ViewSeen } from "./passes.ts";
 
 type Vec4 = THREE.Node<"vec4">;
 
@@ -36,6 +36,19 @@ export function boxOn(camera: THREE.OrthographicCamera, width: number, height: n
   const y0 = Math.max(0, Math.floor(((camera.top - a.top) / down) * height) - 2);
   const y1 = Math.min(height, Math.ceil(((camera.top - a.bottom) / down) * height) + 2);
   return x1 > x0 && y1 > y0 ? [x0, y0, x1, y1] : [0, 0, 1, 1];
+}
+
+/** `a`, in the scene, as a camera turned by `turn` radians sees it: the box round it. */
+export function turnedBox(a: Lit, turn: number): Lit {
+  if (turn === 0 || !(a.right > a.left && a.top > a.bottom)) return a;
+  // One with no edge on some side has none once turned.
+  if (!Object.values(a).every(Number.isFinite)) return { left: -Infinity, right: Infinity, bottom: -Infinity, top: Infinity };
+  const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+  const [x, y] = [(a.left + a.right) / 2, (a.bottom + a.top) / 2];
+  const [w, h] = [(a.right - a.left) / 2, (a.top - a.bottom) / 2];
+  const [cx, cy] = [x * cos + y * sin, y * cos - x * sin];
+  const [wide, high] = [Math.abs(w * cos) + Math.abs(h * sin), Math.abs(w * sin) + Math.abs(h * cos)];
+  return { left: cx - wide, right: cx + wide, bottom: cy - high, top: cy + high };
 }
 
 const shared = (a: Box, b: Box): Box | undefined => {
@@ -60,6 +73,8 @@ interface Memory {
   spare: THREE.RenderTarget;
   left: number;
   seen: boolean;
+  /** The view `last` was drawn in. */
+  view?: ViewSeen;
 }
 
 export const picture = () => new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
@@ -183,27 +198,28 @@ export function createLayers(renderer: THREE.WebGPURenderer): Layers {
       outside.value = by.outside ? 1 : 0;
     };
     const filter = (op: Filtered) => {
-      const at = shared(box, boxOn(camera, target.width, target.height, op.box));
+      const at = shared(box, boxOn(camera, target.width, target.height, turnedBox(op.box, camera.rotation.z)));
       if (at === undefined) return;
       if (op.mask !== undefined) cutBy(op.mask, at, level);
       clear();
       // What reads other places than its own reads any.
       copy(op.filter === "adjust" ? at : box);
       const { pass, whole, masked } = filterOf(op.filter);
-      setPass(pass, op.values, op.at, pixelsAPoint);
+      setPass(pass, op.values, op.at, pixelsAPoint, camera.rotation.z);
       pass.source.value = beneath.texture;
       if (pass.remember !== undefined) {
         let memory = memories.get(op.key);
         if (memory === undefined) memories.set(op.key, (memory = { last: cleared(target), spare: cleared(target), left: 0, seen: true }));
         const dt = passes.seconds.value;
         memory.seen = true;
+        seeFrom(pass, memory.view, camera);
         pass.keep.value = DRAWN[op.filter]!.kept!.keep(op.values, dt);
         pass.last.value = memory.last.texture;
         pass.now.value = memory.spare.texture;
         onto(memory.spare, box);
         pass.remember.render(renderer);
         // Paused: shown, not remembered.
-        if (dt > 0) [memory.last, memory.spare] = [memory.spare, memory.last];
+        if (dt > 0) [memory.last, memory.spare, memory.view] = [memory.spare, memory.last, viewOf(camera)];
         memory.left = still ? memory.left * pass.keep.value : BRIGHTEST;
       }
       onto(target, at);
@@ -229,7 +245,7 @@ export function createLayers(renderer: THREE.WebGPURenderer): Layers {
         show(op);
         continue;
       }
-      const at = shared(box, boxOn(camera, target.width, target.height, op.box));
+      const at = shared(box, boxOn(camera, target.width, target.height, turnedBox(op.box, camera.rotation.z)));
       if (at === undefined) continue;
       const own = sized((levels[level] ??= picture()), target);
       paint(stage, op.ops, camera, own, at, level + 1);
@@ -253,10 +269,8 @@ export function createLayers(renderer: THREE.WebGPURenderer): Layers {
     draw(stage, ops, camera, target, box, dt = 0, ratio = 1, nothingMoved = false) {
       const { corner, size, seconds } = passes;
       const [width, height] = [camera.right - camera.left, camera.top - camera.bottom];
-      // What is remembered is where it was on the screen: with the view changed, it is nowhere.
-      const moved = corner.value.x !== camera.left || corner.value.y !== camera.bottom || size.value.x !== width || size.value.y !== height;
       for (const [key, memory] of [...memories]) {
-        if (moved || memory.last.width !== target.width || memory.last.height !== target.height) forget(key);
+        if (memory.last.width !== target.width || memory.last.height !== target.height) forget(key);
         else memory.seen = false;
       }
       corner.value.set(camera.left, camera.bottom);

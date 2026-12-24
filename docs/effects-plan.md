@@ -120,3 +120,13 @@ Later: mirror, tile, swirl, lens, hue shift, grade, colour fringing, grain, half
 
 - Whether the performance pad can play picture effects (a momentary kaleidoscope, like Roll). Knobs being properties, a mapping already reaches them; a pad control would be a surface for it.
 - Effects saved as library entries, with dice and mutate, as compositions are (`docs/components-plan.md`).
+
+## The camera
+
+**As built, step 352.** A `camera` is an effect of the root that is not done to the picture: it is where the scene is seen from (`view` on its kind, `web/render/view.ts`). Its knobs, across, down, zoom, turn and mix, are properties like any other, so motions, states and mappings move them. A scene has one, and it has no place in the order.
+
+- **What is at a place in the scene moves with it**, a kaleidoscope's centre included. Trails, on the scene or on a layer, are carried with the view (`seeFrom` in `web/render/passes.ts`), so what stands still leaves none as the camera moves.
+- **A touch lands on what is seen under it**, turned views included. A touch is measured in the view it began in, so a finger held still while the view moves is no drag.
+- **Focus is a motion**, `goesToTouch`: it goes to what is touched and home once left alone (`quiet`), with `amount` for the zoom. It is offered for anything that has a place, so a moth can go to the flower touched. What a touch finds is `web/found.ts`: the shape, or as much of what holds it as fits a nearer view; what is larger is behind everything, and sends the camera home.
+- **Seen in Play**, and in Edit while the root's effects show, within the canvas's edge, which stays. With Reduce Motion the view is still.
+- **Not built:** depth (far things moving less than near ones), an edge the view keeps within, a camera that follows something as it moves (it goes to where that was when touched).

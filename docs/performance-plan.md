@@ -239,7 +239,7 @@ Held to the reference: `test/lanes.test.ts` wakes instances of every template in
 The tiles are not slowed by the mask's check (within this container's noise, about 30%).
 
 
-## Case study (step 352): Orbitals, and where the pipeline is weak
+## Case study (step 353): Orbitals, and where the pipeline is weak
 
 The owner saw Orbitals drop frames on a phone while dragging a finger up and down, then Tessellation. The motion itself was smooth (its tilt, worked out frame by frame under a moving finger, changes evenly), so it was frames. The scene was left as it was: it is only a large one, 1 entity of 524 components, and what it showed is the pipeline's.
 
