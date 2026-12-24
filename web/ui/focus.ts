@@ -45,6 +45,7 @@ import { switched } from "./compose.ts";
 import { dial, placePad } from "./visual-controls.ts";
 import { blendStrip, previewTile, showChosen } from "./blend-section.ts";
 import { canvasActions, type CanvasAction } from "./canvas-actions.ts";
+import { inColumns, kindsIn } from "./add-columns.ts";
 import { valuesIn, valueTile, valueTrace, type ValueRow } from "./value-tiles.ts";
 import { colourAreas } from "./colour-pad.ts";
 import { oklchToHex } from "../render/colour.ts";
@@ -56,7 +57,7 @@ import { swipes } from "./swipe.ts";
 import { stacked } from "./stacking.ts";
 import { effectMoved, effectSwitched, withEffect, withoutEffect } from "./effect-edits.ts";
 import { lookAfter, reachOf, thumb } from "./thumbs.ts";
-import { componentIcon, icon, type IconName } from "./icons.ts";
+import { componentIcon, expressionIcon, icon, type IconName } from "./icons.ts";
 import { amountOf, linkedRow, type Picking, type RowLinks } from "./link-rows.ts";
 import { playedIn, withMotion } from "../parts.ts";
 import { liesFlat, measuredRows, measureOf, shownAs, SIDE_OF, sideOf, SIDES, sizeKey, type MeasuredRow, type Measuring, type Side } from "./measures.ts";
@@ -67,7 +68,7 @@ import { idleIn, voiceOn, wayOf } from "./voices.ts";
 import type { StatesAt } from "./states.ts";
 import { copiesOf, PLAYED_MOTIONS, playing, withPlayed, type Heard, type Played } from "./reach.ts";
 import { givenPage, givenTile, LOOK_OF, pictureOf, slotsView, withGiven, type PlayedHooks } from "./slots.ts";
-import { ARRANGEMENT_BUDGET, blendOf, layerLook, layout, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, spacing, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step, type Given, type Spot } from "../../src/scene/index.ts";
+import { isBehaviour, type BehaviourUse, ARRANGEMENT_BUDGET, blendOf, layerLook, layout, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, spacing, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step, type Given, type Spot } from "../../src/scene/index.ts";
 import { BLENDS, THROUGH } from "../../src/library/index.ts";
 
 export type Focus =
@@ -286,6 +287,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   let height: Height = HEIGHTS.find((it) => it === kept) ?? "mid";
   /** Each value a control in a list, where the drawer is at its highest; told as it is dragged, by which height it is nearer. */
   let rich = false;
+  /** One row of what there is, as a toolbar, where the drawer is at its lowest (docs/mockups/drawer-heights.html). */
+  let bare = false;
+  /** Only a phone upright has the three heights (web/index.html). */
+  const upright = window.matchMedia("(max-width: 799px) and (min-height: 501px)");
   /** The page runs: before that, what a drawer at its highest draws reads what the page has not made yet. */
   let begun = false;
   const grab = el("button", "focus-grab");
@@ -307,14 +312,20 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       document.body.style.setProperty("--drawer-live", `${px}px`);
     }
   };
-  const enrich = (to: boolean) => {
-    if (to === rich) return;
-    rich = to;
+  /** Laid out as the drawer is at `to`: a toolbar, chips, or a control for each value. */
+  const enrich = (to: Height) => {
+    if (upright.matches) element.dataset.lay = to;
+    else delete element.dataset.lay;
+    const [richer, barer] = [to === "high", to === "low" && upright.matches];
+    if (richer === rich && barer === bare) return;
+    const taller = richer || bare;
+    const left = rich && !richer;
+    [rich, bare] = [richer, barer];
     // A row waiting for a motion in the list is still the one waiting among the tiles: gone into.
-    if (!to && picked !== undefined) valued ??= amountOf(picked)?.property ?? picked;
+    if (left && picked !== undefined) valued ??= amountOf(picked)?.property ?? picked;
     draw();
     // What it holds changes into the other, not at a stroke.
-    body.animate([{ opacity: 0, transform: `translateY(${to ? 10 : -10}px)` }, { opacity: 1, transform: "none" }], { duration: 200, easing: "ease-out" });
+    body.animate([{ opacity: 0, transform: `translateY(${taller ? 10 : -10}px)` }, { opacity: 1, transform: "none" }], { duration: 200, easing: "ease-out" });
   };
   const settle = (to: Height, from?: number) => {
     height = to;
@@ -326,7 +337,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const end = () => {
       document.body.dataset.drawer = to;
       live(undefined);
-      enrich(to === "high");
+      enrich(to);
     };
     if (from === undefined) return end();
     const target = heights()[to];
@@ -351,7 +362,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       moved = true;
       at = Math.max(all.low, Math.min(all.high, h0 - dy));
       live(at);
-      enrich(at > (all.mid + all.high) / 2);
+      enrich(at > (all.mid + all.high) / 2 ? "high" : at < (all.low + all.mid) / 2 ? "low" : "mid");
     };
     const up = () => {
       grab.removeEventListener("pointermove", move);
@@ -1544,10 +1555,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       }
       return tile.element;
     };
-    const picked = valued === undefined ? undefined : colours.get(valued);
-    if (picked !== undefined && valued !== undefined) {
+    const hue = valued === undefined ? undefined : colours.get(valued);
+    if (hue !== undefined && valued !== undefined) {
       const prefix = valued;
-      head.replaceChildren(crumbs([...trail.slice(0, -1), here, { label: picked.label }]));
+      head.replaceChildren(crumbs([...trail.slice(0, -1), here, { label: hue.label }]));
       const areas = colourAreas(colourOf(prefix), (colour, final) => {
         if (!final) return;
         let next = hooks.definition();
@@ -1555,11 +1566,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         edit(next);
       });
       const taken = takenFrom(prefix);
-      if (taken !== undefined && !taken.own) return void body.replaceChildren(whose(taken), ...takenPage(taken), el("div", "value-tiles", ...(["l", "c"] as const).map((channel) => tileOf({ ...picked.rows[channel], label: { l: "lightness", c: "chroma" }[channel] }))));
+      if (taken !== undefined && !taken.own) return void body.replaceChildren(whose(taken), ...takenPage(taken), el("div", "value-tiles", ...(["l", "c"] as const).map((channel) => tileOf({ ...hue.rows[channel], label: { l: "lightness", c: "chroma" }[channel] }))));
       const pad = el("div", "value-colour", areas.field, areas.strip);
       pad.setAttribute("role", "group");
-      pad.setAttribute("aria-label", `${picked.label}: hue across, lightness down, how vivid below`);
-      body.replaceChildren(...(taken === undefined ? [] : [whose(taken)]), el("div", "value-alone", pad, ...unsaid(["l", "c", "h"].map((channel) => `${prefix}.${channel}`)), el("div", "value-tiles", ...(["l", "c", "h"] as const).map((channel) => tileOf({ ...picked.rows[channel], label: { l: "lightness", c: "chroma", h: "hue" }[channel] })))));
+      pad.setAttribute("aria-label", `${hue.label}: hue across, lightness down, how vivid below`);
+      body.replaceChildren(...(taken === undefined ? [] : [whose(taken)]), el("div", "value-alone", pad, ...unsaid(["l", "c", "h"].map((channel) => `${prefix}.${channel}`)), el("div", "value-tiles", ...(["l", "c", "h"] as const).map((channel) => tileOf({ ...hue.rows[channel], label: { l: "lightness", c: "chroma", h: "hue" }[channel] })))));
       return;
     }
     const k = all.findIndex(({ key }) => key === valued);
@@ -1604,9 +1615,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       }
       return;
     }
-    if (it === undefined) {
-      valued = undefined;
-      head.replaceChildren(crumbs(trail));
+    /** Every value a tile, the one open pressed: `spot` is where it was, once it has been taken out of the view. */
+    const tiled = (spot?: HTMLElement) => {
       for (const [prefix, { label, rows }] of colours) {
         const taken = takenFrom(prefix);
         const tile = el("button", "value-tile colour", el("small", "", label.replace(/ colour$/, ""), ...(taken === undefined || taken.own ? [] : [el("span", "slot-from", ` ${taken.from}`)])), taken === undefined || taken.own ? el("i", "value-swatch") : pictureOf("hue", taken.given, taken.spots) as unknown as HTMLElement);
@@ -1624,12 +1634,24 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       for (const row of found) {
         const taken = takenFrom(row.key);
         const tile = taken === undefined || taken.own ? tileOf(row) : givenTile(taken.look, taken.given, taken.spots, () => go(focus, name, row.key), { from: taken.from });
+        const was = row === it && spot !== undefined ? spot : row.element;
         // One grid of them, whatever they were grouped in.
-        for (let box = row.element.parentElement!; box !== view; box = box.parentElement!) box.classList.add("value-through");
+        for (let box = was.parentElement!; box !== view; box = box.parentElement!) box.classList.add("value-through");
         view.classList.add("value-tiles");
-        row.element.replaceWith(tile);
+        was.replaceWith(tile);
+        if (row === it) {
+          tile.setAttribute("aria-pressed", "true");
+          tile.addEventListener("click", (event) => {
+            event.stopImmediatePropagation();
+            go(focus, name);
+          }, { capture: true });
+        }
       }
-      return;
+    };
+    if (it === undefined) {
+      valued = undefined;
+      head.replaceChildren(crumbs(trail));
+      return tiled();
     }
     // One of a colour's numbers is under its colour.
     const under = inColour(it.key) ? colours.get(it.key.slice(0, -2)) : undefined;
@@ -1650,12 +1672,22 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (taken !== undefined && !taken.own) return void body.replaceChildren(whose(taken), ...takenPage(taken));
     const [mover] = links().has(it.key) ? links().tags(it.key) : [];
     // A value of a shape several copies hold may be a formula of which copy it is (ui/formula-view.ts).
+    const spot = el("span", "");
+    it.element.before(spot);
     const formula = hooks.formula?.view(it.key, it.element, measures.get(it.key));
     const alone = el("div", "value-alone", formula ?? it.element, ...unsaid([it.key]));
     if (mover !== undefined) {
       const trace = valueTrace(it, mover.colour);
       following.set(it.key, trace.now);
       alone.append(trace.element);
+    }
+    // At the drawer's usual height a plain number is set under the others, each a touch away; one that something moves, or that is a formula, has the room to itself.
+    if (upright.matches && !rich && !bare && mover === undefined && picked === undefined && taken === undefined && under === undefined && found.length > 1 && !isSaid(it.key) && (formula === undefined || formula.classList.contains("fx-plain"))) {
+      for (const nav of head.querySelectorAll(":scope > .focus-back")) nav.remove();
+      tiled(spot);
+      alone.classList.add("under-tiles");
+      body.replaceChildren(view, alone);
+      return;
     }
     body.replaceChildren(...(taken === undefined ? [] : [whose(taken)]), alone);
   };
@@ -2189,6 +2221,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const level = `${chosen} ${levelKey(focus)}`;
     listed = true;
     listLevel = level;
+    if (bare) return toolbar(list.map((row) => tool(row.label, row.go, el("span", "tool-face", row.face), row.hidden ? "off" : "")));
     const said = hooks.said();
     const things = new Set([...said.keys()].map((key) => key.slice(0, key.lastIndexOf("."))));
     const marked = said.size === 0 ? list : list.map((row): LayerRow => (row.shows !== undefined && "only" in row.shows && [...row.shows.only ?? []].some((name) => things.has(name)) ? { ...row, said: true } : row));
@@ -2207,6 +2240,77 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       slide: body,
       leaving: (way, from) => (arriving = { way, from }),
     });
+  };
+  /** The drawer at its lowest: what there is, one row of it. */
+  const toolbar = (tools: readonly HTMLElement[]): HTMLElement => {
+    const row = el("div", "low-bar scroll-x", ...tools);
+    row.setAttribute("role", "toolbar");
+    return row;
+  };
+  const tool = (label: string, then: () => void, face: Node, className = ""): HTMLButtonElement => {
+    const b = el("button", `low-tool ${className}`.trim(), face);
+    b.type = "button";
+    b.title = b.ariaLabel = label;
+    b.addEventListener("click", then);
+    return b;
+  };
+  /** The kind Add shows collapsed. */
+  let addKind: string | undefined;
+  /** The level drawn, as a toolbar where it can be: its list with what is added to it, a view's values or the one gone into, its motions, its states, Add a kind at a time. Whether it could; else the trail and the tabs are shown as ever. */
+  const lowered = (): boolean => {
+    if (choice !== undefined || element.classList.contains("in-state")) return false;
+    const panel = focus.at === "adding" ? body.querySelector<HTMLElement>(".components-add") : null;
+    if (panel !== null) {
+      const kinds = kindsIn(panel);
+      const shown = kinds.find(({ name }) => name === addKind) ?? kinds[0];
+      if (shown === undefined) return false;
+      views.replaceChildren(...kinds.map(({ name }) => {
+        const b = el("button", "level-action low-kind", name);
+        b.type = "button";
+        b.setAttribute("aria-pressed", String(name === shown.name));
+        b.addEventListener("click", () => {
+          addKind = name;
+          draw();
+        });
+        return b;
+      }));
+      views.hidden = false;
+      for (const item of shown.items) item.className = "low-tool";
+      body.replaceChildren(toolbar(shown.items));
+      return true;
+    }
+    if (opened === undefined) {
+      const list = body.querySelector<HTMLElement>(".low-bar");
+      if (list === null) return false;
+      // What is added here, at the end of the row: its buttons in the header have no room.
+      for (const add of head.querySelectorAll<HTMLButtonElement>(":scope > .focus-chip.add")) {
+        const label = (add.textContent ?? "").replace(/^＋ /, "");
+        add.title = add.ariaLabel = label;
+        add.className = "low-tool add";
+        add.replaceChildren(icon(label === "Effect" ? "wand" : "add"));
+        list.append(add);
+      }
+      body.replaceChildren(list);
+      return true;
+    }
+    if (opened === MOTIONS && valued === undefined) {
+      const moving = Object.entries(hooks.definition().racks ?? {}).filter((it): it is [string, BehaviourUse] => isBehaviour(it[1]) && (scope === undefined || it[1].on === scope));
+      body.replaceChildren(toolbar(moving.map(([rack, use]) => tool(rack, () => go(focus, MOTIONS, rack), icon(expressionIcon(use.behaviour)), "worded"))));
+      for (const b of body.querySelectorAll(".low-tool")) b.append(el("small", "", b.ariaLabel ?? ""));
+      return true;
+    }
+    if (opened === STATES && valued === undefined) {
+      const pills = new Map([...body.querySelectorAll<HTMLElement>(".chart-pill")].map((pill) => [pill.textContent, pill]));
+      const first = body.querySelector<HTMLElement>(".chart-item");
+      if (pills.size === 0 && first === null) return false;
+      body.replaceChildren(toolbar(pills.size === 0 ? [first!] : [...pills.values()]));
+      return true;
+    }
+    const alone = body.querySelector<HTMLElement>(":scope > .value-alone");
+    if (alone !== null) return alone.querySelector(":scope > :is(.num, .linked-row, .value-colour, .fx-plain)") !== null;
+    const tiles = body.querySelector<HTMLElement>(":scope > .value-tiles");
+    tiles?.classList.add("scroll-x");
+    return tiles !== null && tiles.querySelector(".value-tile") !== null;
   };
   /** Out of the path at `inside`: just in front of it, in what holds it. */
   const outOf = (definition: EntityDefinition, { group, inner }: Place): LayerOut | undefined => {
@@ -2468,6 +2572,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const again = level === drawnLevel;
     const scrolled = again && asking === undefined ? body.scrollTop : 0;
     // And each row of tiles stays where it was swiped to.
+    const barred = body.querySelector(".low-bar, .value-tiles.scroll-x")?.scrollLeft ?? 0;
     const swiped = again ? [...body.querySelectorAll(".played-tiles, .slot-chips")].map((row) => row.scrollLeft) : [];
     const along = again ? body.querySelector(".level-actions")?.scrollLeft ?? 0 : 0;
     drawnLevel = level;
@@ -2565,6 +2670,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (opened === undefined && laid === undefined) fillBeside(beside);
     else beside.hidden = true;
     if (asking !== undefined && rows.length > 0) body.prepend(asked(asking));
+    const inRow = bare && lowered();
+    element.toggleAttribute("data-bar", inRow);
+    // A view gone into that has no row of its own (a voice, the slots, a motion's settings, a formula) is given the room to show.
+    if (bare && !inRow && !again && opened !== undefined && !element.classList.contains("in-state") && (opened !== MOTIONS || valued !== undefined)) settle("mid", element.getBoundingClientRect().height);
+    const wide = body.querySelector(".low-bar, .value-tiles.scroll-x");
+    if (wide !== null && again) wide.scrollLeft = barred;
     body.scrollTop = scrolled;
     for (const row of body.querySelectorAll(".played-tiles, .slot-chips")) row.scrollLeft = swiped.shift() ?? 0;
     hooks.drawn();
@@ -2645,6 +2756,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           // What is added is chosen: its steps next.
           reveal: (name) => (focus = { at: "group", group: name }),
         }));
+        if (upright.matches && !bare) inColumns(body.querySelector<HTMLElement>(".components-add")!, rich);
         break;
       }
       case "group":
@@ -3211,7 +3323,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     tick(values) {
       if (!begun) {
         begun = true;
-        enrich(height === "high");
+        enrich(height);
+        upright.addEventListener("change", () => enrich(height));
       }
       for (const row of rows) {
         const value = row.now === undefined ? undefined : row.read?.(values) ?? values[row.property];

@@ -21,6 +21,7 @@
 // a large one, since every copy is made again.
 
 import { ARRANGEMENT_BUDGET, componentKind, evaluate, isShapeMade, knobValues, entryOf, guideOf, pathName, isArrangement, isHole, isEntryUse, isMoveStep, looksOf, parseFormula, sizedAsBefore, type Arrangement, type LibraryEntry, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
+import { entryPicture } from "./add-columns.ts";
 import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
 import { measuredRows, shownAs, type Measure, type Measuring } from "./measures.ts";
@@ -658,11 +659,15 @@ export function addPanel(context: ComponentsContext): HTMLElement {
     context.announce?.(`${name} added`, definition);
   };
   const group = (title: string, items: HTMLElement[]) => {
-    if (items.length > 0) box.append(el("div", "sub-h", title), el("div", "chips", ...items));
+    if (items.length === 0) return;
+    const kind = el("section", "add-kind", el("div", "sub-h", title), el("div", "chips", ...items));
+    kind.dataset.kind = title;
+    box.append(kind);
   };
-  const chip = (label: string, title: string, iconName: Parameters<typeof icon>[0], then: () => void) => {
-    const b = el("button", "chip lib", icon(iconName), label);
+  const chip = (label: string, title: string, iconName: Parameters<typeof icon>[0], then: () => void, root?: () => ArrangementRoot) => {
+    const b = el("button", "chip lib", root === undefined ? icon(iconName) : entryPicture(label, root, registry, icon(iconName)), el("span", "", label));
     b.type = "button";
+    b.title = b.ariaLabel = label;
     b.ariaDescription = title;
     b.addEventListener("click", then);
     return b;
@@ -693,10 +698,10 @@ export function addPanel(context: ComponentsContext): HTMLElement {
       b.firstElementChild!.replaceWith(rooms(starter));
       return b;
     }),
-    ...entriesIn(registry, "composition").map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)))),
+    ...entriesIn(registry, "composition").map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)), () => rootFor(name, entry))),
   ]);
-  group("Shapes", entriesIn(registry, "shape").map(([name, entry]) => chip(name, entry.about, componentIcon((entry.makes as ShapeMade).kind), () => add(name, byItself(rootFor(name, entry), registry)))));
+  group("Shapes", entriesIn(registry, "shape").map(([name, entry]) => chip(name, entry.about, componentIcon((entry.makes as ShapeMade).kind), () => add(name, byItself(rootFor(name, entry), registry)), () => rootFor(name, entry))));
   if (context.voice !== undefined) group("Sounds", [chip("voice", "A sound played by touch", "voice", context.voice)]);
-  group("Paths", entriesIn(registry, "place").filter(([, entry]) => entry.container === undefined).map(([name, entry]) => chip(name, `An empty path, ${entry.about}: fill it with shapes or other paths`, "arrange", () => add(name, rootFor(name, entry)))));
+  group("Paths", entriesIn(registry, "place").filter(([, entry]) => entry.container === undefined).map(([name, entry]) => chip(name, `An empty path, ${entry.about}: fill it with shapes or other paths`, "arrange", () => add(name, rootFor(name, entry)), () => rootFor(name, entry))));
   return box;
 }

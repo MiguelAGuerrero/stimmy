@@ -4358,6 +4358,19 @@ Checked: type check, 1121 tests (`test/radial.test.ts`: each design as its formu
 
 Checked: type check, tests, build; at 390×780: a circle's width as `40 * 2`, a ring's across as `-10 * count` following its count to 12, and a ring of rings' dots by `4 + 3 * parent.index + index`.
 
+### Step 350: the drawer laid out by its height, and Add in columns (the owner: "a mock-up of using vertical columns instead of horizontal columns. So that way I have access to all of the shapes or components in view without having to scroll down"; "the height of the drawer determines the layout. For the standard height, we can use chips. For the collapsed view, we can show something like the toolbar"; "Build")
+
+Mockups: `docs/mockups/add-columns.html`, `docs/mockups/drawer-heights.html`. On an upright phone only; larger screens and a phone on its side keep their layout.
+
+- **Low, a toolbar**: a level's views, its values, its motions, its states and what it holds are each one row of pictures that scrolls sideways (`lowered`, `web/ui/focus.ts`). A value pressed opens there, in the same row.
+- **Usual, chips**: a view's values are chips that wrap, each with its picture and its number (`valueIcon`, `web/ui/icons.ts`). A plain number opens under them, and its chip pressed again closes it. One with a motion, a formula or given by a layout still opens on a page of its own.
+- **High**: each value as a control, as before.
+- **Add in columns** (`web/ui/add-columns.ts`): layouts, shapes, paths, sounds and one's own side by side, the rows sized so that all of it is in view where it fits; at low, a kind at a time. Every entry's picture is worked out from what the entry makes (`pictureLines`), not drawn by hand.
+- The layout changes as the grip is dragged, not only when it is let go. A view with no row of its own (Voice, Slots, a motion's settings, a formula) raises a low drawer to its usual height.
+- Kept: the list of what a level holds stays the list gone through by scrolling, with its eye, bin and grip, at the usual height and the highest. A state's view at low is as it was. Blend, Clip, Mask and Group are not in the low toolbar.
+
+Checked: type check, tests, build; on an emulated phone at 402×778, 390×664 and 320×568, every view at the three heights, and at 1400×900 and 750×342. At 320×568 Add scrolls a little when the drawer is at its highest. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

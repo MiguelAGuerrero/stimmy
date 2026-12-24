@@ -104,6 +104,15 @@ const PATHS = {
   project: '<path d="M3 6a1 1 0 0 1 1-1h4l2 2h6a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
   scene: '<rect x="2.5" y="4" width="15" height="12" rx="2"/><circle cx="10" cy="10" r="3"/>',
   // The sound editor's toolbar (docs/mockups/sound-toolbar.html).
+  across: '<path d="M2.500 10h15M5.500 7l-3 3 3 3M14.500 7l3 3-3 3"/>',
+  updown: '<path d="M10 2.500v15M7 5.500l3-3 3 3M7 14.500l3 3 3-3"/>',
+  width: '<rect x="4" y="3" width="12" height="8" rx="1"/><path d="M3 15.500h14M5 13.500l-2 2 2 2M15 13.500l2 2-2 2"/>',
+  height: '<rect x="9" y="4" width="8" height="12" rx="1"/><path d="M4.500 3v14M2.500 5l2-2 2 2M2.500 15l2 2 2-2"/>',
+  points: '<path d="M10 2.500l2.200 5 5.300.6-4 3.600 1.100 5.300L10 14.300 5.400 17l1.100-5.300-4-3.600 5.300-.6z"/>',
+  pinch: '<path d="M3 4l5 6-5 6M17 4l-5 6 5 6"/>',
+  round: '<path d="M3 17v-7a7 7 0 0 1 7-7h7"/>',
+  stroke: '<circle cx="10" cy="10" r="6.500" stroke-width="3"/>',
+  shadow: '<circle cx="8.500" cy="8.500" r="5.500"/><path d="M15.500 9a6.500 6.500 0 0 1-6.500 7"/>',
   undo: '<path d="M7 4L3.5 7.5 7 11"/><path d="M3.5 7.5H12a4.5 4.5 0 0 1 0 9H8"/>',
   redo: '<path d="M13 4l3.5 3.5L13 11"/><path d="M16.5 7.5H8a4.5 4.5 0 0 0 0 9h4"/>',
   grip: '<path d="M4 7h12M4 10h12M4 13h12"/>',
@@ -179,6 +188,10 @@ export function propertyIcon(property: string, type?: string): IconName {
   if (key === "scale") return "scale";
   return "param";
 }
+
+/** What a value is called, where a picture says it: the drawer collapsed shows it in place of the name (ui/focus.ts). Any other value is shown by its name. */
+const VALUE_ICONS: Readonly<Record<string, IconName>> = { turn: "turn", scale: "scale", across: "across", down: "updown", width: "width", height: "height", size: "size", length: "size", points: "points", sides: "polygon", corners: "polygon", pinch: "pinch", round: "round", "corner radius": "round", shows: "eye", opacity: "alpha", stroke: "stroke", thickness: "stroke", shadow: "shadow", brightness: "bright", spread: "spread" };
+export const valueIcon = (label: string): IconName | undefined => (Object.hasOwn(VALUE_ICONS, label) ? VALUE_ICONS[label] : undefined);
 
 /** A library expression's icon, by its name. */
 export function expressionIcon(expression: string): IconName {

@@ -8,6 +8,7 @@
 // opened back.
 
 import { el } from "./dom.ts";
+import { icon, valueIcon } from "./icons.ts";
 
 /** A number's row in a view. */
 export interface ValueRow {
@@ -50,6 +51,13 @@ export function valueTile(row: ValueRow, { movers, armed, open }: TileOptions): 
   const [mover] = movers;
   if (mover !== undefined) name.append(el("span", "", ` ${mover.label}${movers.length > 1 ? ` +${movers.length - 1}` : ""}`));
   const element = el("button", `value-tile${armed === undefined ? "" : " can"}`, name, el("b", "", value), level);
+  // Its picture, shown in place of its name where the drawer is collapsed to a toolbar.
+  const face = valueIcon(row.label);
+  if (face !== undefined) {
+    element.prepend(icon(face, "value-face"));
+    element.classList.add("pictured");
+  }
+  element.classList.toggle("moved", mover !== undefined);
   element.type = "button";
   element.dataset.value = row.key;
   const colour = armed ?? mover?.colour;
