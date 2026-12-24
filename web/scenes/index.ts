@@ -38,6 +38,7 @@ import { LOCKET } from "./locket.ts";
 import { SEASONS } from "./seasons.ts";
 import { VIGIL } from "./vigil.ts";
 import { IRIS, ROSE, SAW, SHELL, SUNBURST, TAPERED } from "./radial.ts";
+import { FUR, LACE, WARP } from "./simple-textures.ts";
 import { isMine, mineScenes, rooted } from "./mine.ts";
 import { coverAt, uncoverAt } from "../behind.ts";
 import { leaveFor } from "../opening.ts";
@@ -61,6 +62,9 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   rose: { label: "Rose", about: "a curve drawn by the ends of its lines: tap to light it, hold to open one rose through another, drag to turn them", scene: ROSE },
   shell: { label: "Shell", about: "seeds that grow outward for ever: hold to send them back in, tap for light from where you touch", scene: SHELL },
   saw: { label: "Saw blade", about: "teeth that rise and fall as the wheel turns: hold to push it, tap for a shove, let go and it coasts", scene: SAW },
+  fur: { label: "Fur", about: "a coat of hairs with waves going through it: tap to turn them over, hold to bristle them, drag to lean them", scene: FUR },
+  lace: { label: "Lace", about: "two sheets of crosses that cancel where they meet: tap to spin them, hold to swell them through each other, drag to slide one over the other", scene: LACE },
+  warp: { label: "Warp", about: "stars one inside another, black and white, always twisting: tap for a twist outward, hold to sharpen them, drag to lead them", scene: WARP },
   choir: { label: "Choir", about: "six shapes, each with a voice of its own: tap, hold and drag each one", scene: CHOIR },
   bars: { label: "Bars", about: "a row of bars to play like keys: tap for a wave, hold for an arpeggio, drag to change its notes", scene: BARS },
   lotus: { label: "Lotus", about: "a flower to breathe with: hold to close its petals, three seconds or more for gold, tap for light", scene: LOTUS },

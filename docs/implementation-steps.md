@@ -4428,6 +4428,23 @@ Checked: type check, tests, build. On an emulated iPhone at 393 by 852 and by 66
 
 Checked: type check, tests, build; the pictures of 16 built-in scenes before and after, pixel by pixel, straight and turned, on WebGL and WebGPU. Not measured on a real phone.
 
+### Step 358: three living textures, made simply (the owner: "abstract geometries that feel wavy, synthetic, lots of curves, lines, harshness, interweaving and blending ... like living texture. And see to what extent that sort of aesthetic is achievable with our expression system"; "I'm aiming for simplicity and ease of achievement, not complexity")
+
+`web/scenes/simple-textures.ts`, after Saw blade in the launcher. Each is a layout or a formula, one shape and steps and motions of the library; no functions of its own and nothing new in the engine.
+
+| Scene | Made of | Played |
+|---|---|---|
+| Fur | 238 stretched circles: Grid, Jitter, Sway; turn, hue and lightness by `wave(position * 3)` and `wave(index * 0.382)` | a tap turns them over from where it lands, a hold bristles, a drag leans them |
+| Lace | two groups of 48 forms: Grid, Sway, Pulse; one laid over the other as Difference, half a cell off; no formulas | a tap spins them, a hold swells them through each other, a drag slides one over the other |
+| Warp | 24 seven-pointed forms, `21 * (count - index)` large, light by `index % 2`; Sway | a tap twists outward, a hold sharpens, a drag leads the middle |
+
+- **What makes them live is one step: Sway with a ripple.** Each copy rocks a little after the one before, and a pattern becomes a texture.
+- **Five more were made first by the longer way**, on `claude/project-thread-oakvep` and not in `main`: Current, Pelt, Tissue, Loom and Fault, whose copies share a field of waves, about 390 lines with 6 to 11 numbers each passed through a colour's hue because a formula cannot read a clock, a motion or a number of the scene's own. They go further (cords truly over and under, cells that keep their shared walls) and nobody would make them in Edit.
+- **What would bring that within reach**, in order: a formula reading a number of the scene's own; a ribbon shape with a curve; colour along a shape; a displacement effect on the whole picture; `noise(x, y)`.
+- **Tried and dropped**: sheets of long straight lines. A line glows, so forty of them are a haze; and a long thin shape is painted as a square as wide as it is long, a whole screen each. Warp has 24 forms and not 34 for the same reason.
+
+Checked: type check, tests (`test/simple-textures.test.ts`), build, bench (a step 0.9 to 1.1 ms for Fur, 0.3 to 0.4 for Lace, 0.1 to 0.2 for Warp; Vigil 1.0 to 1.1 in the same runs); on an emulated iPhone 13, each at rest, tapped, held, dragged and opened in Edit, no page errors. Not tried on a real phone. The voices were not listened to.
+
 ### Step 359: a new sound from parts marked anywhere, templates with slots (the owner: "I didn't know what I was editing. I didn't know what wind-up, release, attack, referred to. And how the presets shape the output"; "its wind up, attack, and release aren't naturally in order in the waveform itself"; "the presets might have to be thought of as templates where you can slot in what you want"; "Build it")
 
 The sequence editor (step 310) made again, from the mockup `docs/mockups/sound-parts.html` (made before the slots and Plays, which are only in the app).
