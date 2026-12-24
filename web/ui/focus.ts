@@ -2241,7 +2241,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const level = `${chosen} ${levelKey(focus)}`;
     listed = true;
     listLevel = level;
-    if (bare) return toolbar(list.map((row) => tool(row.label, row.go, el("span", "tool-face", row.face), row.hidden ? "off" : "")));
+    if (bare) return toolbar(list.map((row) => tool(row.label, row.go, el("span", "tool-face loads", row.face), row.hidden ? "off" : "")));
     const said = hooks.said();
     const things = new Set([...said.keys()].map((key) => key.slice(0, key.lastIndexOf("."))));
     const marked = said.size === 0 ? list : list.map((row): LayerRow => (row.shows !== undefined && "only" in row.shows && [...row.shows.only ?? []].some((name) => things.has(name)) ? { ...row, said: true } : row));

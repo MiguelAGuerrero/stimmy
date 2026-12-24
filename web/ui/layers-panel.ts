@@ -258,7 +258,7 @@ export function layerList(rows: readonly LayerRow[], out?: LayerOut, scrub?: Lay
   box.setAttribute("aria-label", "Layers");
   const cells = rows.map((row) => {
     const eye = row.eye === undefined ? el("span", "layer-eye") : button("layer-eye", `${row.hidden ? "Show" : "Hide"} ${row.label}`, icon(row.hidden ? "eyeOff" : "eye"), row.eye);
-    const name = button("layer-name", row.label, el("span", "layer-face", row.face), row.go);
+    const name = button("layer-name", row.label, el("span", "layer-face loads", row.face), row.go);
     name.append(el("span", "layer-words", el("b", "", row.label), ...(row.detail === "" ? [] : [el("small", "", row.detail)])));
     if (row.holds === true) name.append(icon("chev"));
     const cell = el("div", `layer-row${row.hidden ? " off" : ""}${row.said === true ? " said" : ""}`, eye);

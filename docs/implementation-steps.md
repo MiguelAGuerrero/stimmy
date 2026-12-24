@@ -4640,7 +4640,15 @@ Opened in Edit, the picture was put where the canvas would be, which with a high
 
 Checked: type check, tests, build. On an emulated iPhone at 393 by 852, Pebble opened in Edit with the drawer high and at its middle, and in Play, the ease stopped part way and at its end: its middle and scale are the scene's. Not tried on a real phone.
 
-### Step 374: the guides stay with what is dragged, upright on the canvas (the owner, of step 366 in Mandala: "This wasn't what I had in mind")
+### Step 374: pictures on their way (the owner: "if a thumbnail isn't loaded in time, it will just be a black square. There should be some more graceful skeletal loading"; "align it with ... industry patterns")
+
+- **A skeleton where a picture will be.** A launcher card, a row of the list of layers and a tile of the blend strip (`.loads` in `web/index.html`) are a lighter block, not black, with a light passing over it until their picture is drawn, which then fades in over 0.22 s (`web/render/arrived.ts`). The light is moved by `transform` alone, so it goes on while the page is busy drawing the pictures, and those shown together move together. With Reduce Motion there is no light passing. A picture there already does not fade in again.
+- **None to come:** the light stops, and a launcher card shows the scene icon.
+- **What is in view first.** The launcher drew cards in the order they were scrolled past, so a quick scroll down waited for all those above. It now draws the first in view, then the nearest (`firstToDraw`), and leaves one scrolled past until it is near again.
+
+Checked: type check, tests, build. On an emulated iPhone 13: the launcher as it loads, after a jump far down it, with no graphics to draw by, and with Reduce Motion; the layer rows and blend tiles of Eclipse. Not tried on a real phone.
+
+### Step 375: the guides stay with what is dragged, upright on the canvas (the owner, of step 366 in Mandala: "This wasn't what I had in mind")
 
 - **The scene holds still while something is moved by hand** (`moving` in `web/main.ts`), and goes on when it is let go. A ring that turned carried its petal off from under the finger and left the lines where the drag began.
 - **The lines are upright, always**: straight across and down on the screen, not turned with what holds the thing.
