@@ -4578,6 +4578,15 @@ Not yet: edges, equal gaps, a layout grid, middles of other entities (the built-
 
 Checked: type check, tests, build; on an emulated iPhone 13 by touch and by pointer, and at 1280 by 800: a shape on the canvas's middle and on another shape's, alone and in the scene, inside a group turned 20°, in a ring's slot, a line, a ring by its ✛ and by its line, and the magnet off. Not tried on a real phone.
 
+### Step 367: the pad's map where the shapes are (the owner: "In shell scene the gesture pad for it is spazzing out"; "Extrapolate from it potential other edge cases to look at")
+
+- **The cause.** The map drew each copy where it was made, turned with its group's path. Shell's seeds flow along their path while the path turns back by as much, so they go straight out; the map had the turn without the flow, and whirled more than once round a second. It was also fitted anew to its dots at each drawing, ten times a second.
+- **Where a copy is now** (`copiesNow`, `src/scene/where.ts`), from where its component is. The map reads it, and so does the engine as a touch lands: who answers, in what order and which copy is nearest go by the copies as they are seen. A copy's `x` and `y` in a reach's formulas are therefore where it is then, not at rest; the same for one that has not moved. Before, a touch reached the wrong copies in Shell, Sunburst, Lights, Ripples (koi), Garden (fireflies), Ribbon, and Tessellation as it is dragged.
+- **The map's room** (`web/ui/zone-map.ts`): out at once to hold every dot, in over twelve seconds, so one going from the edge to the middle does not move the rest. Drawn some thirty times a second.
+- **Reduce Motion.** It held Shell's turn and not its flow, so the scene itself whirled, twelve times the motion it has in full. A group whose path both flows and turns is now drawn as it is (`flowing`, `web/render/calm.ts`).
+
+Checked: every built-in scene at rest, held and dragged, its map against its shapes; tests (`test/zone-map.test.ts`, `test/calm.test.ts`), type check, build, bench (no difference). On an emulated iPhone 13, a dot of Shell's map moved 8 px a drawing before and 0.1 px after. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
