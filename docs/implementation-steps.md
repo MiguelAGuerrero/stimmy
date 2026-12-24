@@ -4456,6 +4456,42 @@ The sequence editor (step 310) made again, from the mockup `docs/mockups/sound-p
 
 Checked: type check, tests (`test/sequence.test.ts`), build. On an emulated iPhone 13, a spliced sample imported: its found parts deleted and three marked by dragging, out of order; Remix with its Hit slot filled with the tail, then Stutter, then Remix again; a piece's part, controls, lanes and tools; undo and redo; kept, and still there after a reload. A sequence kept with phases opened with its parts. Also a phone on its side and a 1280 px window. A voice given a sound whose parts are out of order picks from them where they are. Not tried on a real phone. Not built: parts of other sounds in one sequence.
 
+### Step 360: a formula reads the scene as it runs (the owner: "Investigate whether we lack a feature or is just complicated design work"; "Proceed with 2 and 3. And 1")
+
+The five detailed textures (step 358) each passed 9 to 11 numbers through a colour's hue, because a formula could read nothing that moves but a neighbour.
+
+- **Ten words**, read in any formula of a shape or a layout's knob: `time` in seconds; `hold`, 0 to 1, eased; `tap.ago` in seconds (60 before any), `tap.x`, `tap.y`; `finger.on`, `finger.x`, `finger.y`; and of a copy, `tap.far` and `finger.far`, how far it is from them. Pixels, in the group's own frame, wherever the group is moved, turned or scaled.
+- **What they are is data**: nodes in `src/library/senses.ts` (`Registry.senses`), brought in by `src/scene/senses.ts` only for the words a group reads, so a scene that reads none costs nothing and still rests.
+- **`x` and `y` of what a copy holds are where its layout put it**, which nothing could read before.
+- **A tap tells where it landed in pixels** (`tapAcross`, `tapUp`, the word's `spot`), as a finger does: `hitAcross` is a share of a reach that moves as the scene does.
+- **Offered only where they apply** (`scene` in `FormulaAt`, keys of their own colour): not to a place, worked out once, nor to a layout that gives rooms; `far` only among copies. The graph is as at rest.
+- In a group within a group, a place is in the outer group's frame.
+
+Checked: type check, tests (`test/senses.test.ts`), and in Edit on an emulated iPhone 13, a size written with `hold` and `time`.
+
+### Step 361: ready-made pieces for textures ("Proceed with 2 and 3")
+
+What the five detailed textures had in common, each now one step in the library, written with step 360's words (`src/library/entries.ts`):
+
+- **Motions**: `flow` (copies turned along slow waves that bend one another, as hair does), `billow` (carried by them, as cloth is), `tap push` and `finger push` (parted from the touch, or drawn in), `tap turn` (a ring that goes out from a tap, turning what it passes) and `slip` (slabs that jump sideways, each at its own time).
+- **A vary**: `sheen`, each copy lit by the way it lies, as silk is.
+- **They read where a copy is as the steps before left it**, so they stack in any order: a grid, `flow`, `sheen` is a coat of fur with a light passing over it.
+- **An entry's words are found as a shape's are**: `senses.ts` looks through the entries a group uses.
+
+Checked: type check, tests (`test/pieces.test.ts`), build, bench, and each played on an emulated iPhone 13 over a grid of 300 hairs: at rest, tapped, held and dragged.
+
+### Step 362: a loading picture is the scene, where it will be (the owner: "the preview window and the canvas window sometimes misalign, and it creates a jarring jump. So ensure that whatever the preview window size is the same size as the canvas expected"; or "a smooth transition ... to ease the jump")
+
+Three things made it jump, and each is gone:
+
+- **Size.** Step 356 scaled a square picture up to fill the room, and it shrank to the scene's size as that arrived. The picture now shows as much of the scene as the window does (`stillArea` in `web/opening.ts`), so it fills the room at the scene's own scale: all that is clear of the pad in Play, and under its edge as far as its fade; the canvas, inside its edge, in Edit.
+- **Place.** The first scene opened in a window had its place guessed, 43 px too low on an iPhone. In Play it is now worked out by the same rule as the editor's canvas (`web/room.ts`), and what the last scene had is kept from visit to visit, a folded pad or a tall drawer included.
+- **What it shows.** The card's still is of the scene a second in and just tapped, so Garden's flowers shrank as it opened. The loading picture is now the scene's first frame, from where its camera rests; the card is as it was.
+
+The scene comes through its picture over 0.4 s, and where the picture was put anywhere else (Edit in a new window, its drawer changed since) it glides to the scene as it goes.
+
+Checked: type check, tests, build. The picture's middle and scale against the scene's, for Orbitals and Garden: within 0.02 px and the same scale on an emulated iPhone, upright and on its side, in Play with nothing known of the window, in Edit after one scene, and at 1280 by 800; the same with the pad folded. Edit with nothing known: put 53 px high, and glided there. All 35 presets' opening frames looked at. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

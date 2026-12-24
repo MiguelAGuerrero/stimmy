@@ -48,6 +48,8 @@ export interface Word extends InputDefinition {
   readonly rises?: boolean;
   /** Where it is an event that lands somewhere (a tap): the inputs that say where, from the middle of the shape. */
   readonly lands?: { readonly across: string; readonly up: string };
+  /** The same however far the shape reaches, as a finger is told: from its middle, in shares of FINGER_FAR (a formula's `tap.x`, step 360). */
+  readonly spot?: { readonly across: string; readonly up: string };
   /** Where it is an event that moves (a drag): the inputs that say where it is, from the middle of the shape, and how fast it goes. */
   readonly path?: { readonly across: string; readonly up: string; readonly speed: string };
   /** The same for every shape that listens, whichever one it began on: that there is one, and where it is from that shape's own middle, past its edges too. */
@@ -69,9 +71,11 @@ const SLIDES = { preset: "limitRate", x: "signal", rate: 6, initial: 0 };
  * is: that slides, so a shape goes to the finger and back rather than jumps.
  */
 export const DEFAULT_INPUTS: Readonly<Record<string, Word>> = {
-  hit: { shape: "moment", meaning: "a touch let go at once", label: "tap", lands: { across: "hitAcross", up: "hitUp" }, finds: { on: "touched", thing: "touchedThing", across: "touchedAcross", up: "touchedUp" } },
+  hit: { shape: "moment", meaning: "a touch let go at once", label: "tap", lands: { across: "hitAcross", up: "hitUp" }, spot: { across: "tapAcross", up: "tapUp" }, finds: { on: "touched", thing: "touchedThing", across: "touchedAcross", up: "touchedUp" } },
   hitAcross: { shape: "direction", meaning: "where a tap lands, left to right: -1 and 1 at the shape's edges", label: "tap across" },
   hitUp: { shape: "direction", meaning: "where a tap lands, down to up: -1 and 1 at the shape's edges", label: "tap up" },
+  tapAcross: { shape: "direction", meaning: "where a tap lands, left to right, however large the shape is", label: "tap spot across" },
+  tapUp: { shape: "direction", meaning: "where a tap lands, down to up, however large the shape is", label: "tap spot up" },
   note: { shape: "span", meaning: "contact; its end is the release", label: "hold" },
   expression: { shape: "level", meaning: "how much", label: "amount" },
   mod: { shape: "level", meaning: "build-up", label: "build-up", rises: true },
@@ -127,11 +131,12 @@ export function wordOf(input: string): Word | undefined {
   const rising = (found as Partial<Word>).rises ?? (Object.hasOwn(DEFAULT_INPUTS, input) && DEFAULT_INPUTS[input]!.rises);
   // Nor where a tap lands, before it was remembered (step 223).
   const lands = (found as Partial<Word>).lands ?? (Object.hasOwn(DEFAULT_INPUTS, input) ? DEFAULT_INPUTS[input]!.lands : undefined);
+  const spot = (found as Partial<Word>).spot ?? (Object.hasOwn(DEFAULT_INPUTS, input) ? DEFAULT_INPUTS[input]!.spot : undefined);
   // Nor that a drag is followed from anywhere (step 329).
   const finger = (found as Partial<Word>).finger ?? (Object.hasOwn(DEFAULT_INPUTS, input) ? DEFAULT_INPUTS[input]!.finger : undefined);
   // Nor what a tap finds, before anything went to it.
   const finds = (found as Partial<Word>).finds ?? (Object.hasOwn(DEFAULT_INPUTS, input) ? DEFAULT_INPUTS[input]!.finds : undefined);
-  return { ...found, label: found.label ?? input, meaning: found.meaning ?? "", ...(rising ? { rises: true } : {}), ...(lands === undefined ? {} : { lands }), ...(finger === undefined ? {} : { finger }), ...(finds === undefined ? {} : { finds }) };
+  return { ...found, label: found.label ?? input, meaning: found.meaning ?? "", ...(rising ? { rises: true } : {}), ...(lands === undefined ? {} : { lands }), ...(spot === undefined ? {} : { spot }), ...(finger === undefined ? {} : { finger }), ...(finds === undefined ? {} : { finds }) };
 }
 
 /** The event that gives `input` in a sound, or undefined where none does: a level drawn over all of it. */

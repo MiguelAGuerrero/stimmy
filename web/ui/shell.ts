@@ -30,6 +30,7 @@
 //   [data-close]          closes the panel it is in: back to the scene, or to Debug from what Debug opened on a phone
 //   [data-split="side"]   a handle that resizes the right or bottom split
 
+import { PHONE } from "../room.ts";
 import { icon } from "./icons.ts";
 
 export type Mode = "edit" | "play";
@@ -55,7 +56,7 @@ export interface Shell {
 }
 
 /** The phone layout: narrow, or short (a phone on its side, 36.H1). */
-export const PHONE = "(max-width: 799px), (max-height: 500px)";
+export { PHONE };
 /** Splits, in CSS pixels: where each starts, and how far each may go. */
 /** The least the scene keeps across, or down, when splits are dragged, in CSS pixels. */
 const SCENE_LEAST = 240;
