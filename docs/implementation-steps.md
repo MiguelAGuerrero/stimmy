@@ -4979,7 +4979,19 @@ Not yet: caught on the middles of the things beside it; its numbers in the drawe
 
 Checked: type check, tests, build; on an emulated iPhone 13 with the drawer at its lowest, a scene of one thing and one of two: dragged by ✛ and by the box, caught on the middle, undone, and with the tools hidden. Not tried on a real phone.
 
-### Step 401: the emitter, a group whose copies are thrown (the owner: "Let's go ahead with the particle generator")
+### Step 401: a motion picked for any value (the owner: "There's a lot of presets, but there's nothing to target them at ... you can assign an expression on individual properties"; "we just have to allow targeting from an empty state")
+
+The motions of an empty Motions view (step 390) each went on what they usually move, chosen for the person and not said.
+
+- **Move**, a row over the motions, holds every value the thing has, its place first: touched, the next motion goes on it; several, on them all, as one motion. Only the motions that can move all that is picked are offered. In a view of several things, **On** picks which one first. The same row is in ＋ Add.
+- **None picked, as before**, and each motion's tile now says what it will move.
+- **Once added, what it moves is open** in its own level, with how far, unlink and + Target. + Target offers a thing's place, turn, scale and opacity too (it did not), leaves out what the motion cannot move, and starts at the amount a link on that value does.
+- **Downward from the top.** A motion put on a value already at the top of its range, as an opacity of 1, starts at an amount below 0: above, nothing showed. A link made from the value's own row does the same.
+- In the lowest drawer it is one control at the head of the row, for one value.
+
+Checked: type check, tests, build; on an emulated iPhone 13 and at 320 by 568, a circle breathing by its opacity and spun by its turn, a pulse on a star's turn and opacity from the whole scene's view and then its place, the lowest drawer, undo; a tint on a colour at 1280 by 800. Not tried on a real phone.
+
+### Step 402: the emitter, a group whose copies are thrown (the owner: "Let's go ahead with the particle generator")
 
 `docs/particles-plan.md`, steps 2 and 3, "As built". Proposed as a group over a pool; built as an arrangement whose copies are used again (`emits`, `src/scene/emit.ts`), as formulas now read what moves, so everything a group has (its layouts, slots, layers, levels, links) is an emitter's too.
 

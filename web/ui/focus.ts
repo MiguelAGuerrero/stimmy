@@ -2408,7 +2408,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const picks = opened === MOTIONS ? [...body.querySelectorAll<HTMLElement>(".motion-tile")] : [];
     if (picks.length > 0) {
       for (const pick of picks) pick.className = "low-tool worded motion-tile";
-      body.replaceChildren(toolbar(picks));
+      // What they are to move, first.
+      const aim = body.querySelector<HTMLElement>(".motion-aim-low")!;
+      aim.classList.add("low-tool", "worded");
+      body.replaceChildren(toolbar([aim, ...picks]));
       return true;
     }
     if (opened === MOTIONS && valued === undefined) {
