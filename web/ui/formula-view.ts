@@ -241,6 +241,7 @@ export function formulaView(hooks: FormulaHooks, property: string, plain: HTMLEl
     const library = new Map(all.filter((named) => named.of === "function").map((named) => [named.name, named]));
     keys.replaceChildren(
       ...all.filter((named) => named.of === "copy").map((named) => key(named)),
+      ...all.filter((named) => named.of === "scene").map((named) => key(named)),
       // A neighbour's value: one of each as a key, the rest found by typing.
       ...["previous.", "next."].flatMap((which) => all.filter((named) => named.of === "selector" && named.name.startsWith(which)).slice(0, 1)).map((named) => key(named)),
       sep(),

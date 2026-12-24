@@ -38,3 +38,4 @@ export * from "./given.ts";
 export * from "./touched.ts";
 export * from "./layers.ts";
 export type { Live, Val } from "./live.ts";
+export { FAR_WORDS, SENSE_WORDS, SENSES_AT_REST, type SensesDefinition } from "./senses.ts";

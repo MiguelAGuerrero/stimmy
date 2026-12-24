@@ -29,6 +29,7 @@
 // announced as an event ("excited"), so its insides can be renamed or rebuilt
 // without breaking anything that listens.
 
+import type { SensesDefinition } from "./senses.ts";
 import { arrangeAll, ARRANGEMENT_BUDGET, controlLook, copyCentres, isMadeLink, isMadeNode, pathName, withControl, withControlLook, type ArrangementRoot, type Clip, type LibraryEntry, type Looks } from "./arrange.ts";
 import { heardIn, resolveHeld, withComponents } from "./component.ts";
 import { compose, type Rack } from "./rack.ts";
@@ -553,6 +554,8 @@ export interface Registry {
   readonly place?: Readonly<Record<string, PropertyKind>>;
   /** Library entries, as data: named steps, shapes and compositions that arrangements use (src/scene/arrange.ts). */
   readonly entries?: Readonly<Record<string, LibraryEntry>>;
+  /** How a formula reads the running scene, as data: time, a hold, a tap, a finger (src/scene/senses.ts). */
+  readonly senses?: SensesDefinition;
   /** What lays out the rooms of a row, a column, cells and a stack (src/scene/flex.ts). */
   readonly layOut?: LayOut;
   /** How large the scene is, where whoever draws it says: a group that fills it (`fit: "fill"`) is laid out in it, as CSS's root is the viewport. */

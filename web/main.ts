@@ -563,6 +563,12 @@ function signalsNow(peek = false): Signal[] {
         const within = (v: number) => Math.min(1, Math.max(-1, v / reach));
         for (const { owner, place } of holds) if (place !== undefined) signals.push({ input: lands.across, value: within(place.x), to, by: owner, place }, { input: lands.up, value: within(-place.y), to, by: owner, place });
       }
+      // And in the scene's pixels, for a formula that reads them.
+      const spot = wordOf(input)?.spot;
+      if (spot !== undefined && (live.hears.includes(spot.across) || live.hears.includes(spot.up))) {
+        const far = (v: number) => Math.min(1, Math.max(-1, v / FINGER_FAR));
+        for (const { owner, place } of holds) if (place !== undefined) signals.push({ input: spot.across, value: far(place.x), to, by: owner, place }, { input: spot.up, value: far(-place.y), to, by: owner, place });
+      }
       // What is touched, for what goes to it wherever it is (found.ts): as long as the touch lasts, tapped or held.
       const { finds } = wordOf(input === BINDINGS.touch.hold ? BINDINGS.touch.tap : input) ?? {};
       if (finds !== undefined) {
