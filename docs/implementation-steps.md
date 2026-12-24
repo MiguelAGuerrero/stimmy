@@ -5073,7 +5073,13 @@ Not done: Vigil keeps its machines, as its phases count strikes and time a patte
 
 Checked: type check, tests, build; the three scenes run through the same touches before and after, side by side; on an emulated phone, body's States, the way to Pebble's, a mood opened and a condition changed, and Seasons; at 1300 px the diagrams. Not tried on a real phone.
 
-### Step 408: a strand and a ribbon can be edited (the owner: "I didn't even touch a formula")
+### Step 408: one box round a group (the owner: "the border boxes on all of the components is a bit hard on the eyes. Just show the bounding box over the entire group")
+
+A row in the list's band is boxed in the scene (step 273); a group of up to 24 copies had a box on each, which buried it. Now whatever the row holds has one box round all of it (`markPointed` in `web/main.ts`), measured from its shapes' own boxes (`filled`) rather than from how far each reaches, so it sits close round what is drawn.
+
+Checked: type check, tests, build; on an emulated iPhone 13, Tapered, Bars, Lotus and Garden, groups and single shapes. Not tried on a real phone.
+
+### Step 409: a strand and a ribbon can be edited (the owner: "I didn't even touch a formula")
 
 The first colour picked on a strand or a ribbon was refused: `the formula "size * 0.2 * sin(pi * (0 / 13))" reads "size", which is not known here`. A library shape edited is written out as a plain shape, its knobs worked out to numbers; a formula that reads `along` cannot be one number, and was left as written, reading a `size` that is only known inside the entry.
 

@@ -1236,8 +1236,7 @@
       /* The screen's safe edges, for scripts to read: an env() is only known once a style is worked out. */
       #safeArea { display: none; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
       .selection-mark { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 1.5px dashed #ffffff59; border-radius: 50%; pointer-events: none; }
-      .point-mark { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; }
-      .point-mark > i { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 1.5px dashed #fff; border-radius: 6px; }
+      .point-mark { position: absolute; left: 0; top: 0; z-index: 1; box-sizing: border-box; border: 1.5px dashed #fff; border-radius: 6px; pointer-events: none; }
       .point-mark[hidden], #sceneView.listening .point-mark { display: none; }
       /* Black behind it: only what is lit is drawn (render/effects.ts), and the rest of the canvas is clear. */
       canvas#view { position: absolute; inset: 0; display: block; background: #000; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
