@@ -53,7 +53,10 @@ export interface VoiceViewHooks {
   readonly sounds: Readonly<Record<"scene" | "library", readonly { readonly id: string; readonly name: string }[]>>;
   /** A sound was chosen: undefined, a tone. Where there is no voice, one is added. */
   readonly choose: (sound: string | undefined) => void;
-  readonly import: () => void;
+  /** Bring a sound for it to play: import one, or make one. */
+  readonly bring: (by: "import" | "make") => void;
+  /** The Sounds: the scene's list, or one of them open to edit. */
+  readonly manage: (sound?: string) => void;
   /** Take the voice away. */
   readonly remove: () => void;
   readonly set: (play: Play) => void;
@@ -226,7 +229,9 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
     return group("Sounds", "voice-sounds", [
       one("None", "x", play === undefined, () => play !== undefined && hooks.remove()),
       one("Tone", "voice", play !== undefined && play.sound === undefined, () => heard("Hold", () => hooks.choose(undefined))),
-      one("Import", "import", false, hooks.import),
+      one("Import", "import", false, () => hooks.bring("import")),
+      one("Make", "add", false, () => hooks.bring("make")),
+      ...(hooks.sounds.scene.length === 0 ? [] : [one("All sounds", "sound", false, () => hooks.manage())]),
       ...some(hooks.sounds.scene),
       ...(hooks.sounds.library.length === 0 ? [] : [el("small", "", "Library"), ...some(hooks.sounds.library)]),
     ]);
@@ -842,6 +847,8 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
       }, parts.length < MOST_PARTS),
       tool("Delete", "trash", () => marked(parts.filter(({ id }) => id !== part.id), undefined)),
     ]),
+    // What it plays, opened whole: its marks, its levels, its trim.
+    ...((open !== undefined && open !== SOUND) || play.sound === undefined || !hooks.sounds.scene.concat(hooks.sounds.library).some(({ id }) => id === play.sound) ? [] : [tool("Edit sound", "edit", () => hooks.manage(play.sound))]),
     ...(open === SOUND || open === BEHAVIOUR || (slot !== undefined && play.slots[slot] === undefined) ? [] : [
       tool("Hear", "play", () => (part !== undefined ? hearPart(part) : slot !== undefined ? alone(slot) : start(open === BLEND ? blendGesture() : GESTURES[gesture ?? "Hold"], performance.now()))),
     ]),
