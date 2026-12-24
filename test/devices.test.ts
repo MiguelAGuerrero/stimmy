@@ -3,9 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { instantiate } from "../src/scene/index.ts";
+import { createScene, instantiate } from "../src/scene/index.ts";
 import { CIRCLE } from "./circle.ts";
 import { deviceChain, setAt } from "../web/ui/devices.ts";
+import { PELT } from "../web/scenes/textures.ts";
 
 const chain = deviceChain("circle", CIRCLE, ["breathing"], LIBRARY, ["hit", "note"]);
 const find = (id: string) => chain.frames.flatMap((f) => f.devices).find((d) => d.id === id)!;
@@ -61,4 +62,14 @@ test("every path sets that number; an edit that makes no sense is refused when i
   const slower = setAt(CIRCLE, find("breathing").settings[0]!.path, 6);
   assert.equal((slower.racks!.breathing as unknown as { knobs: { period: number } }).knobs.period, 6);
   assert.equal(CIRCLE.racks.breathing.knobs.period, 4.5, "the original is untouched");
+});
+
+test("a field of hundreds of copies is read in well under a second, as its page opens", () => {
+  const { definition, racks, hears } = createScene(PELT, LIBRARY).entities.pelt!;
+  const from = performance.now();
+  const { frames } = deviceChain("pelt", definition, racks, LIBRARY, hears);
+  const took = performance.now() - from;
+  assert.ok(frames[0]!.devices.length > 10000, `${frames[0]!.devices.length} devices`);
+  // About 0.06 s; it took over ten while each node was looked for in what every other reads.
+  assert.ok(took < 2000, `${Math.round(took)} ms`);
 });

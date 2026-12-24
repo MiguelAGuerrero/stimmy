@@ -1,0 +1,2029 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>A voice and its parts</title>
+<meta name="claude:search" content="A playable phone mockup of the Voice view in the drawer. The four moments of a touch sit above the sound's wave, joined by ribbons to the parts they play. Tapping a moment opens it, and Plays and Does choose its part and what is done to it. Tapping a part on the wave opens the part, to hear, reshape or rename it, and shows which moments play it.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--panel:#0d0e16;--raised:#151725;--line:#23263a;--line2:#343956;--ink:#e9eaf2;--dim:#9aa0b8;--accent:#7f95ff}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:#000;color:var(--ink);font:14px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;overscroll-behavior:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+[hidden]{display:none!important}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button:disabled{opacity:.3}
+#app{position:relative;height:100%;max-width:430px;margin:auto;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;overflow:hidden}
+#scene{flex:1;position:relative;touch-action:none}
+#scene canvas{position:absolute;inset:0;width:100%;height:100%}
+#undos{position:absolute;right:8px;top:8px;display:flex}
+#undos button{width:44px;height:44px;display:grid;place-items:center;color:var(--dim)}
+#drawer{flex:none;height:296px;background:var(--panel);border-top:1px solid var(--line);border-radius:14px 14px 0 0;display:flex;flex-direction:column;padding:0 12px}
+#app[data-tall] #drawer{height:min(560px,calc(100% - 170px))}
+#grip{flex:none;height:18px;display:grid;place-items:center;width:100%}
+#grip::after{content:"";width:40px;height:4px;border-radius:2px;background:#5a6080}
+#trail{flex:none;display:flex;align-items:center;height:36px;gap:2px}
+#trail .up{color:#a9b6ff;height:44px;padding:0 4px 0 0;display:flex;align-items:center;gap:4px;white-space:nowrap}
+#trail i{font-style:normal;color:var(--dim);padding:0 5px}
+#trail b{flex:1;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#trail .tool{width:44px;height:40px;display:grid;place-items:center;color:var(--ink)}
+#body{flex:1;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:8px;padding-bottom:12px;overscroll-behavior:contain}
+.fields{flex:none;display:grid;grid-template-columns:1fr 1fr auto;gap:8px}
+.field{height:38px;display:flex;align-items:center;gap:8px;padding:0 10px;border:1px solid var(--line2);border-radius:11px;background:var(--raised);text-align:left}
+.field span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.field svg{width:15px;height:15px;color:var(--dim)}
+.field[aria-pressed=true]{border-color:#fff}
+/* the diagram: a touch above, the sound below, ribbons between */
+#map{flex:none;position:relative;height:138px;touch-action:none}
+#app[data-tall] #map{height:216px}
+#map>canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#slots{position:absolute;left:0;right:0;top:0;height:46px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#app[data-tall] #slots{height:78px}
+.slot{border-radius:10px;background:var(--raised);border:1px solid var(--line2);display:flex;flex-direction:column;align-items:flex-start;padding:4px 8px;line-height:18px;overflow:hidden;text-align:left}
+.slot small{font-size:12px;color:var(--dim)}
+.slot strong{font-size:13px;font-weight:600;color:var(--k);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.slot canvas{display:none;width:100%;flex:1;height:0}
+#app[data-tall] .slot canvas{display:block}
+.slot[aria-pressed=true]{background:#20243a;box-shadow:inset 0 0 0 1.5px #fff;border-color:#fff}
+.slot[aria-pressed=true] small{color:#fff}
+.slot.off{opacity:.45}
+.slot.lit{background:color-mix(in srgb,var(--k) 28%,var(--raised))}
+#labels button{position:absolute;height:28px;padding:0 5px;border-radius:7px;font-size:12.5px;font-weight:600;color:var(--k);transform:translateX(-50%);white-space:nowrap;z-index:1}
+#labels button.off{opacity:.4}
+#labels button[aria-pressed=true]{background:var(--k);color:#0b0c14;height:22px;margin-top:3px}
+.edge{position:absolute;width:32px;margin-left:-16px;z-index:2;touch-action:none;cursor:ew-resize}
+.edge::after{content:"";position:absolute;left:15px;top:0;bottom:0;width:2px;background:#fff}
+.edge::before{content:"";position:absolute;left:10px;bottom:-5px;width:12px;height:12px;border-radius:50%;background:#fff}
+/* what is chosen from */
+.row{flex:none;display:grid;grid-template-columns:68px 1fr;align-items:center}
+.row>span{color:var(--dim);font-size:13px}
+.strip{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-right:-12px;padding-right:12px}
+.strip::-webkit-scrollbar{display:none}
+.chip{flex:none;height:36px;padding:0 11px;border-radius:10px;border:1px solid var(--line2);background:var(--raised);font-size:13px;font-weight:600;color:var(--k,var(--ink));white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--k,#fff);color:#0b0c14;border-color:transparent}
+.does{flex:none;width:78px;height:50px;padding:4px 7px;border-radius:10px;border:1px solid var(--line);background:var(--raised);text-align:left;font-size:12.5px;display:flex;flex-direction:column}
+.does canvas{width:100%;flex:1;height:0}
+.does[aria-pressed=true]{border-color:#fff;background:#20243a}
+#app[data-tall] .strip.wrap{display:grid;grid-template-columns:repeat(3,1fr);margin:0;padding:0}
+#app[data-tall] .strip.wrap .does{width:auto;height:56px}
+#app[data-tall] .row:has(.wrap){align-items:start}
+.four{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.four .chip,.three .chip{padding:0}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.cards .does{width:auto}
+#toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:#262b45;padding:8px 14px;border-radius:18px;white-space:nowrap}
+</style></head><body>
+<div id="app">
+<section id="scene" aria-label="Scene"><canvas></canvas>
+<div id="undos"><button id="undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button><button id="redo" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg></button></div></section>
+<section id="drawer"><button id="grip" aria-label="Drawer height"></button><div id="trail"></div>
+<div id="body"><div id="map"><canvas></canvas><div id="slots" role="group" aria-label="A touch"></div><div id="labels" role="group" aria-label="Parts of the sound"></div>
+<div class="edge" id="e-start" role="slider" tabindex="0" aria-label="Part starts"></div><div class="edge" id="e-end" role="slider" tabindex="0" aria-label="Part ends"></div></div>
+<div class="fields"></div><div id="panel" style="display:contents"></div></div></section>
+<div id="toast" role="status" hidden></div><input id="file" type="file" accept="audio/*" hidden>
+</div>
+<script>
+/* The app's own voices and sequence engine, bundled as they are. */
+var Engine = (function(exports) {
+	Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
+	// web/sources/analyse.ts
+	/** Seconds per point of the volume curve. */
+	const HOP = .01;
+	/** The RMS of each HOP seconds of `samples`, recorded at `rate` samples a second. */
+	function volumeCurve(samples, rate) {
+		const size = Math.max(1, Math.round(rate * HOP));
+		const curve = [];
+		for (let at = 0; at < samples.length; at += size) {
+			let sum = 0;
+			const end = Math.min(at + size, samples.length);
+			for (let i = at; i < end; i++) sum += samples[i] * samples[i];
+			curve.push(Math.sqrt(sum / (end - at)));
+		}
+		return curve;
+	}
+	// web/sources/phases.ts
+	/** The least an attack or a release may be: 0.08 s, or a sixth of a very short sound. A wind-up may be nothing: a drum has none. */
+	const least = (part) => Math.min(.08, (part.end - part.start) / 6);
+	const clamp$2 = (v, min, max) => Math.max(min, Math.min(max, v));
+	/** Two edges kept inside the part that plays, in order and apart. */
+	function fitPhases({ attack, release }, part) {
+		const room = least(part);
+		const a = clamp$2(Number.isFinite(attack) ? attack : part.start, part.start, part.end - 2 * room);
+		return {
+			attack: a,
+			release: clamp$2(Number.isFinite(release) ? release : a, a + room, part.end - room)
+		};
+	}
+	/** A jump this large, as a share of the peak, is an attack; without one, the sound swells to it. */
+	const JUMP = .45;
+	/**
+	* The phases of a sound, from its volume curve (`volumeCurve`) and the part
+	* that plays. The attack starts at the largest jump in loudness; or, in a
+	* sound that only swells, where it is nearly at its loudest. It ends once the
+	* sound has stayed well below the attack's peak for a tenth of a second.
+	*/
+	function findPhases(curve, part) {
+		const raw = curve.slice(Math.floor(part.start / HOP), Math.max(Math.floor(part.start / HOP) + 1, Math.ceil(part.end / HOP)));
+		const smooth = raw.map((_, i) => {
+			const near = raw.slice(Math.max(0, i - 2), i + 3);
+			return near.reduce((sum, v) => sum + v, 0) / near.length;
+		});
+		const peak = Math.max(...smooth);
+		if (!(peak > 0)) return fitPhases({
+			attack: part.start,
+			release: part.start + (part.end - part.start) / 3
+		}, part);
+		let jump = 0;
+		let near = 0;
+		for (let i = 0; i < smooth.length - 1; i++) {
+			const before = smooth.slice(Math.max(0, i - 15), i);
+			const was = before.length === 0 ? 0 : before.reduce((sum, v) => sum + v, 0) / before.length;
+			const rise = (Math.max(smooth[i + 1] ?? 0, smooth[i + 2] ?? 0, smooth[i + 3] ?? 0) - was) / peak;
+			if (rise > jump) [jump, near] = [rise, i];
+		}
+		let attack = near;
+		if (jump > JUMP) {
+			let steepest = 0;
+			for (let i = Math.max(0, near - 3); i <= near + 4 && i < raw.length; i++) {
+				const step = raw[i] - (raw[i - 1] ?? 0);
+				if (step > steepest) [steepest, attack] = [step, i];
+			}
+		} else attack = smooth.findIndex((v) => v >= .8 * peak);
+		let top = attack;
+		for (let i = attack; i < attack + 12 && i < smooth.length; i++) if (smooth[i] > smooth[top]) top = i;
+		const low = (jump > JUMP ? .33 : .6) * smooth[top];
+		let release = top;
+		for (let i = top, quiet = 0; i < smooth.length && quiet < 12; i++) if (smooth[i] >= low) [release, quiet] = [i, 0];
+		else quiet++;
+		return fitPhases({
+			attack: attack <= 1 ? part.start : part.start + attack * HOP - .003,
+			release: part.start + (release + 1) * HOP
+		}, part);
+	}
+	// web/sources/parts.ts
+	const ROLES = [
+		"windup",
+		"attack",
+		"release"
+	];
+	const ROLE_LABELS = {
+		windup: "Build-up",
+		attack: "Hit",
+		release: "Tail",
+		all: "All of it"
+	};
+	const wholeOf = ({ start, end }) => ({
+		id: "all",
+		role: "all",
+		start,
+		end
+	});
+	const MOST_PARTS = 9;
+	/** The least a part may be, in seconds. */
+	const LEAST_PART = .04;
+	/** A phase shorter than this is none: a drum has no build-up. */
+	const NOTHING = .02;
+	const clamp$1 = (v, min, max) => Math.max(min, Math.min(max, v));
+	/** A part for each phase that is there. */
+	function partsFrom(phases, within) {
+		const { attack, release } = fitPhases(phases, within);
+		const spans = {
+			windup: [within.start, attack],
+			attack: [attack, release],
+			release: [release, within.end]
+		};
+		return ROLES.map((role) => ({
+			id: role,
+			role,
+			start: spans[role][0],
+			end: spans[role][1]
+		})).filter((it) => it.end - it.start > NOTHING);
+	}
+	/** The parts of a role, as they come in the sound. */
+	const ofRole = (parts, role) => parts.filter((it) => it.role === role).sort((a, b) => a.start - b.start);
+	/** What a part is called: its role, and which, where there are several. */
+	function partName(parts, { id, role }) {
+		const alike = ofRole(parts, role);
+		return `${ROLE_LABELS[role]}${alike.length > 1 ? ` ${alike.findIndex((it) => it.id === id) + 1}` : ""}`;
+	}
+	/** The part at `t`: the shortest there, so one inside another can be reached. */
+	const partAt = (parts, t) => parts.filter((it) => t >= it.start && t < it.end).sort((a, b) => a.end - a.start - (b.end - b.start))[0];
+	/** An id no part has. */
+	function newPartId(parts) {
+		let n = 1;
+		while (parts.some(({ id }) => id === `p${n}`)) n++;
+		return `p${n}`;
+	}
+	/** A part from `a` to `b`, either way round: of the first role there is none of yet, or a hit. */
+	function newPart(parts, a, b, within) {
+		const start = clamp$1(Math.min(a, b), within.start, within.end - LEAST_PART);
+		const role = [
+			"attack",
+			"windup",
+			"release"
+		].find((one) => ofRole(parts, one).length === 0) ?? "attack";
+		return {
+			id: newPartId(parts),
+			role,
+			start,
+			end: clamp$1(Math.max(a, b), start + LEAST_PART, within.end)
+		};
+	}
+	/** Where one more part goes when none is said: the widest stretch not marked, or the middle. */
+	function roomFor(parts, within) {
+		let best = {
+			start: within.start,
+			end: within.start
+		};
+		let to = within.start;
+		for (const { start, end } of [...[...parts].sort((a, b) => a.start - b.start), {
+			start: within.end,
+			end: within.end
+		}]) {
+			if (start - to > best.end - best.start) best = {
+				start: to,
+				end: start
+			};
+			to = Math.max(to, end);
+		}
+		const long = within.end - within.start;
+		return best.end - best.start > long / 20 ? best : {
+			start: within.start + long * .4,
+			end: within.start + long * .6
+		};
+	}
+	/** `parts` with one changed. */
+	const withPart = (parts, id, change) => parts.map((it) => it.id === id ? {
+		...it,
+		...change
+	} : it);
+	/** One end of a part moved to `t`: it stops at the other, and at the sound's ends. */
+	const withEnd = (parts, id, end, t, within) => parts.map((it) => it.id !== id ? it : end === "start" ? {
+		...it,
+		start: clamp$1(t, within.start, it.end - LEAST_PART)
+	} : {
+		...it,
+		end: clamp$1(t, it.start + LEAST_PART, within.end)
+	});
+	/** A part slid to start at `t`, as long as it was. */
+	const slidTo = (parts, id, t, within) => parts.map((it) => {
+		if (it.id !== id) return it;
+		const start = clamp$1(t, within.start, within.end - (it.end - it.start));
+		return {
+			...it,
+			start,
+			end: start + (it.end - it.start)
+		};
+	});
+	// web/sources/sequence.ts
+	const LANES = [
+		"strength",
+		"pitch",
+		"place",
+		"gap",
+		"length",
+		"reverse"
+	];
+	const LANE_KINDS = {
+		strength: {
+			label: "Strength",
+			min: 0,
+			max: 1,
+			rest: 1
+		},
+		/** Semitones. */
+		pitch: {
+			label: "Pitch",
+			min: -24,
+			max: 24,
+			rest: 0,
+			span: 12,
+			whole: true
+		},
+		/** Where in the phase a step starts reading. */
+		place: {
+			label: "Place",
+			min: 0,
+			max: 1,
+			rest: 0,
+			span: .5
+		},
+		/** How long until the next step, against an even share. */
+		gap: {
+			label: "Gap",
+			min: .05,
+			max: 2,
+			rest: 1
+		},
+		/** How long it sounds, against its gap: above 1 it overlaps the next. */
+		length: {
+			label: "Length",
+			min: .05,
+			max: 4,
+			rest: 1
+		},
+		/** How likely it plays backwards. */
+		reverse: {
+			label: "Reverse",
+			min: 0,
+			max: 1,
+			rest: 0,
+			span: 1
+		}
+	};
+	function lane(name, given = {}) {
+		const { rest, span } = LANE_KINDS[name];
+		return {
+			from: rest,
+			to: given.from ?? rest,
+			bend: 0,
+			varies: "none",
+			cells: span === void 0 ? [1, .5] : [0, 0],
+			rate: [2, 2],
+			depth: .5,
+			...given
+		};
+	}
+	function block(phase, steps = 1, beats = 0, lanes = {}, seed = 1) {
+		return {
+			phase,
+			steps,
+			beats,
+			seed,
+			lanes: Object.fromEntries(LANES.map((name) => [name, lane(name, lanes[name])]))
+		};
+	}
+	const still$1 = (value) => ({
+		from: value,
+		to: value
+	});
+	const slope$1 = (from, to, more = {}) => ({
+		from,
+		to,
+		...more
+	});
+	const pattern$1 = (cells, more = {}) => ({
+		varies: "pattern",
+		cells,
+		...more
+	});
+	const wave$1 = (rate, depth) => ({
+		varies: "wave",
+		rate,
+		depth
+	});
+	const chance$1 = (depth) => ({
+		varies: "chance",
+		depth
+	});
+	const FIFTHS = [
+		0,
+		7,
+		12,
+		19,
+		24,
+		19,
+		12,
+		7
+	];
+	const ACCENT = [
+		1,
+		.6,
+		.8,
+		.6
+	];
+	const RISE = {
+		strength: slope$1(.35, 1),
+		pitch: slope$1(-5, 12),
+		place: slope$1(0, .85),
+		gap: slope$1(1, .08),
+		length: still$1(1.25)
+	};
+	block("windup"), block("attack"), block("release"), block("windup", 20, 4, RISE), block("attack", 4, 1, { length: still$1(.85) }), block("attack", 4, .5, { length: still$1(.8) }), block("attack"), block("release", 12, 3, {
+		pitch: pattern$1(FIFTHS),
+		length: still$1(1.7),
+		strength: pattern$1(ACCENT)
+	}), block("release", 8, 4, {
+		strength: slope$1(.7, .05),
+		length: still$1(.8),
+		gap: slope$1(.85, 1.15)
+	}), block("windup", 20, 4, RISE), block("attack"), block("release"), block("release", 48, 3, {
+		place: slope$1(.9, 0),
+		reverse: still$1(1),
+		length: still$1(3)
+	}), block("attack"), block("release"), block("attack", 14, 4, {
+		gap: slope$1(1, .25),
+		length: still$1(.85),
+		pitch: slope$1(0, 7, { bend: 1 })
+	}), block("attack"), block("release"), block("attack"), block("release", 16, 4, {
+		pitch: pattern$1(FIFTHS),
+		length: still$1(1.7),
+		strength: slope$1(1, .7, pattern$1(ACCENT))
+	}), block("release"), block("attack", 14, 5, {
+		gap: slope$1(1, .05),
+		strength: slope$1(1, .12),
+		length: still$1(.95),
+		pitch: slope$1(0, 5)
+	}), block("attack", 16, 4, {
+		strength: pattern$1([
+			1,
+			0,
+			0,
+			1,
+			0,
+			0,
+			1,
+			0
+		]),
+		length: still$1(2)
+	}), block("release"), block("windup", 16, 4, {
+		strength: pattern$1([
+			0,
+			.7,
+			.6,
+			0,
+			.7,
+			.6,
+			0,
+			.7
+		]),
+		place: pattern$1([
+			0,
+			.2,
+			.4,
+			.6,
+			.8
+		]),
+		length: still$1(.7)
+	}), block("all", 16, 4, {
+		place: {
+			...still$1(.45),
+			...chance$1(.9)
+		},
+		reverse: still$1(.3),
+		length: still$1(.95)
+	}, 2), block("release"), block("attack"), block("release", 96, 4, {
+		place: {
+			...still$1(.16),
+			...wave$1([2, 2], .2)
+		},
+		length: still$1(3.5)
+	}), block("release"), block("attack"), block("release", 96, 5, {
+		place: slope$1(0, .5),
+		length: still$1(3),
+		strength: wave$1([1, 9], 1)
+	});
+	const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+	/** The number `seed` gives, 0 to 1: the same each time (mulberry32's first). */
+	function drawn(seed) {
+		const a = seed + 0x6d2b79f5 | 0;
+		let t = Math.imul(a ^ a >>> 15, 1 | a);
+		t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+		return ((t ^ t >>> 14) >>> 0) / 4294967296;
+	}
+	const PENTATONIC = [
+		0,
+		3,
+		5,
+		7,
+		10,
+		12
+	];
+	/** Semitones to the nearest of a minor pentatonic scale, so chance is never sour. */
+	function inScale(semitones) {
+		const octave = Math.floor(semitones / 12) * 12;
+		return PENTATONIC.map((note) => octave + note).reduce((best, note) => Math.abs(note - semitones) < Math.abs(best - semitones) ? note : best);
+	}
+	/** A lane's slope `u` of the way through its block, 0 to 1. */
+	const slopeAt = ({ from, to, bend }, u) => from + (to - from) * u ** 2 ** (bend * 2);
+	/**
+	* What a block's lane is at step `i`: its slope, then what varies it. A block
+	* that is held (web/sources/voice.ts) goes on past its last step: its slope
+	* stays where it ended, or starts over where `round`, and what varies it carries on.
+	*/
+	function valueAt(b, name, i, round = false) {
+		const it = b.lanes[name];
+		const { min, max, span } = LANE_KINDS[name];
+		const j = round ? i % b.steps : i;
+		let value = slopeAt(it, b.steps > 1 ? Math.min(1, j / (b.steps - 1)) : 0);
+		if (it.varies === "pattern") {
+			const cell = it.cells[i % it.cells.length] ?? (span === void 0 ? 1 : 0);
+			value = span === void 0 ? value * cell : value + cell;
+		} else if (it.varies !== "none") {
+			const x = j / b.steps;
+			const within = Math.min(1, x);
+			const [r0, r1] = it.rate;
+			const swing = it.varies === "wave" ? Math.cos(2 * Math.PI * (r0 * within + (r1 - r0) * within * within / 2 + r1 * (x - within))) : drawn(b.seed * 997 + LANES.indexOf(name) * 131 + i * 7) * 2 - 1;
+			if (span === void 0) value *= 1 - it.depth * (1 - swing) / 2;
+			else {
+				value += it.depth * span * swing;
+				if (name === "pitch" && it.varies === "chance") value = inScale(value);
+			}
+		}
+		return clamp(value, min, max);
+	}
+	/** A step quieter than this, or shorter, is a rest. */
+	const SILENT = .02;
+	const SHORTEST_STEP = .008;
+	/** From this many steps, each at least twice its gap long, they are grains. */
+	const GRAINS = 24;
+	/** Grains are read up to this many seconds either side of their place, so they do not buzz at one pitch. */
+	const SHAKE = .006;
+	const isGrains = (b) => b.steps >= GRAINS && Math.min(b.lanes.length.from, b.lanes.length.to) >= 2;
+	/** What is played in place of a kind of part the sound has none of. */
+	const INSTEAD = {
+		windup: ["attack", "release"],
+		attack: ["release", "windup"],
+		release: ["attack", "windup"]
+	};
+	/**
+	* What each block of a sequence reads: the part chosen for it, or what its slot
+	* is filled with, or the next of its kind in turn, so two hits marked are both heard. Of a kind the sound has
+	* none of, a block of steps plays another kind, and one that would play it
+	* through plays nothing. A sound with no parts is a hit, all of it.
+	*/
+	function sourcesOf(sequence, parts, within) {
+		const taken = /* @__PURE__ */ new Map();
+		return sequence.rows.map((row) => row.map((b) => {
+			for (const id of [b.part, sequence.slots?.[b.phase]]) {
+				if (id === "all") return wholeOf(within);
+				const chosen = parts.find((it) => it.id === id);
+				if (chosen !== void 0) return chosen;
+			}
+			if (b.phase === "all") return wholeOf(within);
+			if (parts.length === 0) return b.beats > 0 || b.phase === "attack" ? wholeOf(within) : void 0;
+			const role = [b.phase, ...b.beats > 0 ? INSTEAD[b.phase] : []].find((one) => ofRole(parts, one).length > 0);
+			if (role === void 0) return void 0;
+			const alike = ofRole(parts, role);
+			const n = taken.get(role) ?? 0;
+			taken.set(role, n + 1);
+			return alike[n % alike.length];
+		}));
+	}
+	/** What a sequence plays of a sound, at a beat of `period` seconds. */
+	function stepsOf(sequence, parts, part, period) {
+		const sources = sourcesOf(sequence, parts, part);
+		const steps = [];
+		const blocks = [];
+		sequence.rows.forEach((row, r) => {
+			let start = 0;
+			row.forEach((b, k) => {
+				const region = sources[r][k];
+				if (region === void 0) {
+					blocks.push({
+						row: r,
+						block: k,
+						start,
+						end: start
+					});
+					return;
+				}
+				const size = region.end - region.start;
+				const long = b.beats > 0 ? b.beats * period : size;
+				const gaps = Array.from({ length: b.steps }, (_, i) => valueAt(b, "gap", i));
+				const sum = gaps.reduce((total, gap) => total + gap, 0);
+				const grain = isGrains(b);
+				let at = start;
+				for (let i = 0; i < b.steps; i++) {
+					const gap = gaps[i] / sum * long;
+					const semitones = valueAt(b, "pitch", i);
+					const rate = 2 ** (semitones / 12);
+					const strength = valueAt(b, "strength", i);
+					const shake = grain ? (drawn(b.seed * 31 + i * 2 + 1) * 2 - 1) * SHAKE : 0;
+					const from = clamp(region.start + size * Math.min(.98, valueAt(b, "place", i)) + shake, part.start, region.end - .01);
+					const lasts = Math.min(gap * valueAt(b, "length", i), (region.end - from) / rate);
+					if (strength >= SILENT && lasts >= SHORTEST_STEP && at < 60) {
+						const before = steps.at(-1);
+						const reversed = drawn(b.seed * 31 + i * 2) < valueAt(b, "reverse", i);
+						const joins = before !== void 0 && before.row === r && !before.reversed && !reversed && !before.grain && !grain && before.rate === rate && before.strength === strength && Math.abs(before.at + before.lasts - at) < 1e-4 && Math.abs(before.from + before.lasts * rate - from) < 1e-4;
+						if (joins) steps[steps.length - 1] = {
+							...before,
+							joined: true
+						};
+						steps.push({
+							row: r,
+							block: k,
+							index: i,
+							at,
+							lasts,
+							from,
+							rate,
+							semitones,
+							strength,
+							reversed,
+							grain,
+							joins,
+							joined: false
+						});
+					}
+					at += gap;
+				}
+				blocks.push({
+					row: r,
+					block: k,
+					start,
+					end: start + long
+				});
+				start += long;
+			});
+		});
+		steps.sort((a, b) => a.at - b.at);
+		const length = Math.min(60, Math.max(.1, ...blocks.map((b) => b.end)));
+		return {
+			steps,
+			blocks,
+			sources,
+			length,
+			end: Math.max(length, ...steps.map((step) => step.at + step.lasts))
+		};
+	}
+	// web/sources/voice.ts
+	const SLOTS = [
+		"rest",
+		"touch",
+		"hold",
+		"go"
+	];
+	const SLOT_LABELS = {
+		rest: "Rest",
+		touch: "Touch",
+		hold: "Held",
+		go: "Let go"
+	};
+	({ ...ROLE_LABELS });
+	const still = (value) => ({
+		from: value,
+		to: value
+	});
+	const slope = (from, to) => ({
+		from,
+		to
+	});
+	const pattern = (cells) => ({
+		varies: "pattern",
+		cells
+	});
+	const wave = (rate, depth) => ({
+		varies: "wave",
+		rate,
+		depth
+	});
+	const chance = (depth) => ({
+		varies: "chance",
+		depth
+	});
+	/** The ways a slot can play. A block's own phase is not read: the slot says which stretch. */
+	const HOWS = {
+		Once: {
+			spot: "hit",
+			block: block("all")
+		},
+		Roll: {
+			spot: "attack",
+			block: block("all", 8, 2, {
+				length: still(.9),
+				strength: pattern([
+					1,
+					.6,
+					.8,
+					.6
+				])
+			})
+		},
+		Rise: {
+			spot: "windup",
+			block: block("all", 20, 4, {
+				strength: slope(.35, 1),
+				pitch: slope(-5, 12),
+				place: slope(0, .85),
+				gap: slope(1.6, .35),
+				length: still(1.25)
+			})
+		},
+		Fall: {
+			spot: "attack",
+			block: block("all", 9, 3, {
+				strength: slope(.9, .06),
+				gap: slope(1.5, .3),
+				pitch: slope(0, -5),
+				length: still(.95)
+			})
+		},
+		Echo: {
+			spot: "hit",
+			block: block("all", 5, 3.5, {
+				strength: slope(.6, .08),
+				length: still(1.6)
+			})
+		},
+		Arp: {
+			spot: "release",
+			block: block("all", 16, 4, {
+				pitch: pattern([
+					0,
+					7,
+					12,
+					19,
+					24,
+					19,
+					12,
+					7
+				]),
+				length: still(1.7),
+				strength: pattern([
+					1,
+					.6,
+					.8,
+					.6
+				])
+			})
+		},
+		Skip: {
+			spot: "hit",
+			block: block("all", 16, 4, {
+				strength: pattern([
+					1,
+					0,
+					0,
+					1,
+					0,
+					0,
+					1,
+					0
+				]),
+				length: still(2)
+			})
+		},
+		Sparkle: {
+			spot: "release",
+			block: block("all", 16, 3, {
+				pitch: {
+					...still(12),
+					...chance(1)
+				},
+				strength: {
+					...still(.9),
+					...chance(.9)
+				},
+				gap: chance(.7),
+				length: still(2)
+			})
+		},
+		Freeze: {
+			spot: "release",
+			block: block("all", 96, 4, {
+				place: {
+					...still(.16),
+					...wave([2, 2], .2)
+				},
+				length: still(3.5)
+			})
+		},
+		Pulse: {
+			spot: "release",
+			block: block("all", 96, 5, {
+				place: slope(0, .5),
+				length: still(3),
+				strength: wave([1, 9], 1)
+			})
+		},
+		Rewind: {
+			spot: "all",
+			block: block("all", 64, 3, {
+				place: slope(.95, 0),
+				reverse: still(1),
+				length: still(3)
+			}),
+			round: true
+		},
+		Beat: {
+			spot: "attack",
+			block: block("all", 8, 2, {
+				strength: pattern([
+					1,
+					.55,
+					0,
+					0,
+					0,
+					0,
+					0,
+					0
+				]),
+				length: still(3)
+			}),
+			round: true
+		},
+		Breathe: {
+			spot: "release",
+			block: block("all", 96, 4, {
+				place: {
+					...still(.1),
+					...wave([1, 1], .2)
+				},
+				strength: {
+					...still(.5),
+					...wave([1, 1], 1)
+				},
+				length: still(3.5)
+			}),
+			round: true
+		}
+	};
+	/** What suits each part of a touch, best first. */
+	const SUITS = {
+		rest: [
+			"Beat",
+			"Breathe",
+			"Roll"
+		],
+		touch: [
+			"Once",
+			"Echo",
+			"Roll",
+			"Fall",
+			"Rise"
+		],
+		hold: [
+			"Arp",
+			"Roll",
+			"Sparkle",
+			"Freeze",
+			"Pulse",
+			"Rise",
+			"Skip",
+			"Rewind",
+			"Beat"
+		],
+		go: [
+			"Once",
+			"Echo",
+			"Fall",
+			"Rise",
+			"Roll"
+		]
+	};
+	/** What a slot could play instead: every way there is, those that suit it first, each on the stretch it is best on, or on the one chosen by hand. */
+	function proposed(slot, now) {
+		const all = [...SUITS[slot], ...Object.keys(HOWS).filter((how) => !SUITS[slot].includes(how))];
+		const byHand = now !== void 0 && now.spot !== HOWS[now.how]?.spot;
+		return all.map((how) => ({
+			how,
+			spot: now !== void 0 && (byHand || now.how === how) ? now.spot : HOWS[how].spot
+		}));
+	}
+	const plays = (how, spot) => ({
+		how,
+		spot
+	});
+	const by = (...pulls) => pulls.map(([to, amount]) => ({
+		to,
+		amount
+	}));
+	/** Behaviours to start from, as data. */
+	const BEHAVIOURS = {
+		Pluck: {
+			slots: { touch: plays("Once", "hit") },
+			bends: {
+				strength: by(["loudness", .8]),
+				across: by(["pitch", .5])
+			}
+		},
+		"Wind up": {
+			slots: {
+				hold: plays("Rise", "windup"),
+				go: plays("Once", "hit")
+			},
+			bends: {
+				held: by(["loudness", .4]),
+				up: by(["brightness", .4])
+			}
+		},
+		Arp: {
+			slots: {
+				touch: plays("Once", "attack"),
+				hold: plays("Arp", "release"),
+				go: plays("Once", "release")
+			},
+			bends: {
+				across: by(["pitch", .5]),
+				up: by(["tempo", .4])
+			}
+		},
+		Roll: {
+			slots: {
+				hold: plays("Roll", "attack"),
+				go: plays("Once", "hit")
+			},
+			bends: {
+				up: by(["tempo", .7]),
+				across: by(["pitch", .3])
+			}
+		},
+		Bounce: {
+			slots: {
+				touch: plays("Once", "attack"),
+				go: plays("Fall", "attack")
+			},
+			bends: {
+				held: by(["pitch", .5]),
+				strength: by(["loudness", .6])
+			}
+		},
+		Echo: {
+			slots: {
+				touch: plays("Once", "hit"),
+				go: plays("Echo", "hit")
+			},
+			bends: {
+				across: by(["pitch", .5]),
+				held: by(["length", .5])
+			}
+		},
+		Freeze: {
+			slots: {
+				touch: plays("Once", "attack"),
+				hold: plays("Freeze", "release"),
+				go: plays("Once", "release")
+			},
+			bends: {
+				across: by(["place", .5]),
+				up: by(["pitch", .5])
+			}
+		},
+		Scrub: {
+			slots: { hold: plays("Freeze", "all") },
+			bends: {
+				across: by(["place", 1]),
+				speed: by(["loudness", .6]),
+				up: by(["pitch", .3])
+			}
+		},
+		Bow: {
+			slots: { hold: plays("Freeze", "release") },
+			bends: {
+				speed: by(["loudness", 1]),
+				across: by(["pitch", .5]),
+				up: by(["brightness", .8])
+			}
+		},
+		Wheel: {
+			slots: {
+				rest: plays("Roll", "attack"),
+				hold: plays("Roll", "attack")
+			},
+			bends: {
+				speed: by(["loudness", 1], ["tempo", .8]),
+				up: by(["pitch", .3])
+			}
+		},
+		Rewind: {
+			slots: {
+				hold: plays("Rewind", "all"),
+				go: plays("Once", "hit")
+			},
+			bends: {
+				up: by(["tempo", .4]),
+				held: by(["loudness", .4])
+			}
+		},
+		Tremble: {
+			slots: {
+				touch: plays("Once", "attack"),
+				hold: plays("Pulse", "release"),
+				go: plays("Once", "release")
+			},
+			bends: {
+				across: by(["pitch", .4]),
+				up: by(["brightness", .6])
+			}
+		},
+		Skip: {
+			slots: {
+				hold: plays("Skip", "hit"),
+				go: plays("Once", "hit")
+			},
+			bends: {
+				across: by(["pitch", .5]),
+				up: by(["tempo", .4]),
+				held: by(["length", -.4])
+			}
+		},
+		Sparkle: {
+			slots: {
+				touch: plays("Once", "attack"),
+				hold: plays("Sparkle", "release"),
+				go: plays("Once", "release")
+			},
+			bends: {
+				up: by(["tempo", .5]),
+				across: by(["pitch", .3])
+			}
+		},
+		Heartbeat: {
+			slots: {
+				rest: plays("Beat", "attack"),
+				hold: plays("Beat", "attack")
+			},
+			bends: {
+				held: by(["tempo", .4]),
+				up: by(["pitch", .3])
+			}
+		},
+		Hum: {
+			slots: {
+				rest: plays("Breathe", "release"),
+				hold: plays("Freeze", "release"),
+				go: plays("Once", "hit")
+			},
+			bends: {
+				held: by(["pitch", .29]),
+				up: by(["brightness", .6])
+			}
+		}
+	};
+	// web/audio/example.ts
+	const EXAMPLE_RATE = 22050;
+	/** The wind-up's samples, from -1 to 1. */
+	function windUpSamples(rate = EXAMPLE_RATE) {
+		const out = new Float32Array(Math.round(2 * rate));
+		let seed = 1;
+		const noise = () => (seed = (seed * 0x41c64e6d + 12345) % 0x80000000) / 0x40000000 - 1;
+		const clicks = [];
+		for (let t = .02; t < 1.18; t += 1 / (6 + 14 * t)) clicks.push(t);
+		let hum = 0;
+		let twang = 0;
+		for (let i = 0; i < out.length; i++) {
+			const t = i / rate;
+			let v = 0;
+			if (t < 1.2) {
+				hum += 2 * Math.PI * (90 + 125 * t) / rate;
+				v += .12 * (.3 + t / 1.2) * Math.sin(hum);
+				for (const c of clicks) {
+					const d = t - c;
+					if (d >= 0 && d < .012) v += (.35 + .35 * (c / 1.2)) * noise() * Math.exp(-d * 400);
+				}
+			} else {
+				const d = t - 1.2;
+				twang += 2 * Math.PI * (300 + 600 * Math.exp(-d * 8)) / rate;
+				v += .9 * Math.exp(-d * 5) * Math.sin(twang) + (d < .01 ? .6 * noise() * (1 - d / .01) : 0);
+			}
+			out[i] = Math.max(-1, Math.min(1, v));
+		}
+		return out;
+	}
+	// web/audio/synth.ts
+	/** The delay's times, in beats: 1/16, 1/8, a dotted 1/8, 1/4, a dotted 1/4, 1/2. */
+	const DELAY_BEATS = [
+		.25,
+		.5,
+		.75,
+		1,
+		1.5,
+		2
+	];
+	const DELAY_NAMES = [
+		"1/16",
+		"1/8",
+		"1/8 ·",
+		"1/4",
+		"1/4 ·",
+		"1/2"
+	];
+	/** No effects. */
+	const DRY = {
+		delayMix: 0,
+		delayTime: 2,
+		delayFeedback: .35,
+		reverbMix: 0,
+		reverbSize: 1.5,
+		chorusMix: 0,
+		chorusDepth: .5
+	};
+	const NAMES = [
+		"C",
+		"C♯",
+		"D",
+		"D♯",
+		"E",
+		"F",
+		"F♯",
+		"G",
+		"G♯",
+		"A",
+		"A♯",
+		"B"
+	];
+	/** A MIDI note's name: 60 is C4. */
+	const noteName = (midi) => NAMES[(midi % 12 + 12) % 12] + (Math.floor(midi / 12) - 1);
+	const seconds = (v) => v < 1 ? `${Math.round(v * 1e3)} ms` : `${v.toFixed(2)} s`;
+	const percent = (v) => `${Math.round(v * 100)}%`;
+	const KNOBS = {
+		bright: {
+			label: "Bright",
+			min: 150,
+			max: 12e3,
+			log: true,
+			show: (v) => v >= 1e3 ? `${(v / 1e3).toFixed(1)} k` : `${Math.round(v)}`
+		},
+		edge: {
+			label: "Edge",
+			min: .5,
+			max: 15,
+			show: (v) => v.toFixed(1)
+		},
+		sweep: {
+			label: "Sweep",
+			min: -4,
+			max: 4,
+			show: (v) => Math.abs(v) < .05 ? "off" : `${v > 0 ? "+" : ""}${v.toFixed(1)} oct`
+		},
+		sweepTime: {
+			label: "Settle",
+			min: .005,
+			max: 2,
+			log: true,
+			show: seconds
+		},
+		drive: {
+			label: "Drive",
+			min: 0,
+			max: 1,
+			show: (v) => v < .005 ? "off" : percent(v)
+		},
+		note: {
+			label: "Start",
+			min: 33,
+			max: 100,
+			whole: true,
+			show: (v) => noteName(Math.round(v))
+		},
+		offset: {
+			label: "Offset",
+			min: -36,
+			max: 36,
+			whole: true,
+			show: (v) => Math.round(v) === 0 ? "0" : `${v > 0 ? "+" : ""}${Math.round(v)} st`
+		},
+		fine: {
+			label: "Fine",
+			min: -50,
+			max: 50,
+			show: (v) => Math.round(v) === 0 ? "0" : `${v > 0 ? "+" : ""}${Math.round(v)} ¢`
+		},
+		voices: {
+			label: "Voices",
+			min: 1,
+			max: 7,
+			whole: true,
+			show: (v) => Math.round(v) === 1 ? "one" : `${Math.round(v)}`
+		},
+		spread: {
+			label: "Spread",
+			min: 0,
+			max: 100,
+			show: (v) => `${Math.round(v)} ¢`
+		},
+		width: {
+			label: "Width",
+			min: 0,
+			max: 1,
+			show: (v) => v < .005 ? "centre" : percent(v)
+		},
+		slide: {
+			label: "Slide",
+			min: -36,
+			max: 36,
+			whole: true,
+			show: (v) => `${v > 0 ? "+" : ""}${Math.round(v)} st`
+		},
+		slideTime: {
+			label: "Time",
+			min: .005,
+			max: 3,
+			log: true,
+			show: seconds
+		},
+		snap: {
+			label: "Snap",
+			min: 0,
+			max: 1,
+			show: (v) => v < .005 ? "even" : percent(v)
+		},
+		wobble: {
+			label: "Wobble",
+			min: 0,
+			max: 1,
+			show: (v) => v > 0 ? `±${v.toFixed(2)}` : "off"
+		},
+		rate: {
+			label: "Speed",
+			min: 1,
+			max: 24,
+			log: true,
+			show: (v) => `${v.toFixed(1)} Hz`
+		},
+		attack: {
+			label: "Attack",
+			min: .002,
+			max: 1,
+			log: true,
+			show: seconds
+		},
+		decay: {
+			label: "Decay",
+			min: .005,
+			max: 2,
+			log: true,
+			show: seconds
+		},
+		sustain: {
+			label: "Sustain",
+			min: 0,
+			max: 1,
+			show: percent
+		},
+		hold: {
+			label: "Hold",
+			min: 0,
+			max: 1.5,
+			show: seconds
+		},
+		release: {
+			label: "Release",
+			min: .01,
+			max: 2,
+			log: true,
+			show: seconds
+		},
+		level: {
+			label: "Level",
+			min: 0,
+			max: 1,
+			show: percent
+		},
+		delayMix: {
+			label: "Mix",
+			min: 0,
+			max: 1,
+			show: (v) => v < .005 ? "off" : percent(v)
+		},
+		delayTime: {
+			label: "Time",
+			min: 0,
+			max: DELAY_BEATS.length - 1,
+			whole: true,
+			show: (v) => DELAY_NAMES[Math.round(v)] ?? ""
+		},
+		delayFeedback: {
+			label: "Repeats",
+			min: 0,
+			max: .9,
+			show: percent
+		},
+		reverbMix: {
+			label: "Mix",
+			min: 0,
+			max: 1,
+			show: (v) => v < .005 ? "off" : percent(v)
+		},
+		reverbSize: {
+			label: "Size",
+			min: .3,
+			max: 6,
+			log: true,
+			show: seconds
+		},
+		chorusMix: {
+			label: "Mix",
+			min: 0,
+			max: 1,
+			show: (v) => v < .005 ? "off" : percent(v)
+		},
+		chorusDepth: {
+			label: "Depth",
+			min: 0,
+			max: 1,
+			show: percent
+		}
+	};
+	const FX_KNOBS = Object.values({
+		chorus: ["chorusMix", "chorusDepth"],
+		delay: [
+			"delayMix",
+			"delayTime",
+			"delayFeedback"
+		],
+		reverb: ["reverbMix", "reverbSize"]
+	}).flat();
+	Object.keys(KNOBS).filter((knob) => knob !== "note" && !FX_KNOBS.includes(knob));
+	const BASE = {
+		wave: "sine",
+		offset: 0,
+		fine: 0,
+		voices: 1,
+		spread: 20,
+		width: 0,
+		slide: 0,
+		slideTime: .005 + .2,
+		snap: 0,
+		wobble: 0,
+		rate: 6,
+		filter: "lowpass",
+		bright: 8e3,
+		edge: 1,
+		sweep: 0,
+		sweepTime: .2,
+		drive: 0,
+		attack: .005,
+		decay: .2,
+		sustain: 0,
+		hold: 0,
+		release: .1,
+		level: .6
+	};
+	/** The slide's time as it was before it had its own: the attack and decay. */
+	const envelopeSlideTime = (l) => Math.max(l.attack ?? BASE.attack, .002) + Math.max(l.decay ?? BASE.decay, .005);
+	/** A layer over the plain layer, its slide over its attack and decay unless it says otherwise. */
+	const layerOf = (layer) => ({
+		...BASE,
+		slideTime: envelopeSlideTime(layer),
+		...layer
+	});
+	/** A sound of one layer: `note` and the layer's knobs over the plain layer's. */
+	const one = (note, layer, fx = {}) => ({
+		note,
+		layers: [layerOf(layer)],
+		fx: {
+			...DRY,
+			...fx
+		}
+	});
+	/** A sound of several layers, each over the plain layer. */
+	const stack = (note, ...layers) => ({
+		note,
+		layers: layers.map(layerOf),
+		fx: DRY
+	});
+	/** A sound with effects. */
+	const withFx = (r, fx) => ({
+		...r,
+		fx: {
+			...r.fx,
+			...fx
+		}
+	});
+	/**
+	* The voices to start from, by family: short and soft feel-good sounds (one
+	* layer each, the first set), drums from layers of different lengths, and
+	* synths from layers and unison.
+	*/
+	const PRESET_FAMILIES = {
+		Soft: {
+			Blip: one(81, {
+				wave: "square",
+				slide: 12,
+				attack: .003,
+				decay: .07,
+				release: .04,
+				bright: 5e3,
+				level: .35
+			}),
+			Chime: one(88, {
+				decay: 1.1,
+				release: .4,
+				wobble: .12,
+				rate: 5
+			}),
+			Pop: one(62, {
+				slide: -24,
+				attack: .002,
+				decay: .06,
+				release: .03,
+				level: .8
+			}),
+			Bubble: one(70, {
+				slide: 19,
+				wobble: .6,
+				rate: 18,
+				decay: .14,
+				release: .05
+			}),
+			Whoosh: one(69, {
+				wave: "noise",
+				bright: 600,
+				slide: 30,
+				edge: 4,
+				attack: .25,
+				decay: .35,
+				release: .3,
+				level: .7
+			}),
+			Laser: one(91, {
+				wave: "sawtooth",
+				slide: -36,
+				attack: .002,
+				decay: .25,
+				release: .05,
+				bright: 6e3,
+				level: .35
+			}),
+			Pluck: one(69, {
+				wave: "triangle",
+				decay: .35,
+				release: .15,
+				bright: 3e3,
+				level: .7
+			}),
+			Pad: one(57, {
+				wave: "sawtooth",
+				attack: .25,
+				decay: .5,
+				sustain: .6,
+				hold: .4,
+				release: .7,
+				bright: 1400,
+				wobble: .08,
+				rate: 4,
+				level: .3
+			}),
+			Bass: one(45, {
+				wave: "square",
+				decay: .25,
+				sustain: .4,
+				hold: .1,
+				release: .1,
+				bright: 800,
+				edge: 4,
+				level: .4
+			})
+		},
+		Drums: {
+			Kick: stack(40, {
+				offset: 24,
+				slide: -24,
+				slideTime: .12,
+				snap: .7,
+				drive: .25,
+				attack: .002,
+				decay: .3,
+				release: .05,
+				level: .9
+			}, {
+				wave: "noise",
+				filter: "highpass",
+				bright: 2500,
+				attack: .002,
+				decay: .012,
+				release: .01,
+				level: .5
+			}),
+			"808": stack(36, {
+				offset: 12,
+				slide: -12,
+				slideTime: .05,
+				snap: .6,
+				drive: .5,
+				attack: .002,
+				decay: 1.4,
+				release: .2,
+				level: .9
+			}, {
+				wave: "triangle",
+				offset: 19,
+				slide: -19,
+				slideTime: .03,
+				snap: 1,
+				attack: .002,
+				decay: .03,
+				release: .01,
+				level: .45
+			}, {
+				wave: "square",
+				attack: .002,
+				decay: .7,
+				release: .15,
+				bright: 350,
+				level: .2
+			}),
+			Snare: withFx(stack(50, {
+				wave: "triangle",
+				slide: -5,
+				slideTime: .05,
+				snap: .5,
+				attack: .002,
+				decay: .09,
+				release: .03,
+				level: .6
+			}, {
+				wave: "noise",
+				filter: "highpass",
+				bright: 1500,
+				attack: .002,
+				decay: .2,
+				release: .05,
+				level: .55
+			}), {
+				reverbMix: .15,
+				reverbSize: .9
+			}),
+			Clap: withFx(stack(60, {
+				wave: "noise",
+				filter: "bandpass",
+				bright: 1200,
+				edge: 2,
+				attack: .003,
+				decay: .16,
+				release: .06,
+				level: 1
+			}, {
+				wave: "noise",
+				filter: "highpass",
+				bright: 3e3,
+				attack: .002,
+				decay: .025,
+				release: .01,
+				level: .5
+			}), {
+				reverbMix: .25,
+				reverbSize: .8
+			}),
+			Hat: stack(60, {
+				wave: "noise",
+				filter: "highpass",
+				bright: 7e3,
+				edge: .7,
+				attack: .002,
+				decay: .035,
+				release: .02,
+				level: .7
+			}, {
+				wave: "square",
+				offset: 36,
+				attack: .002,
+				decay: .03,
+				release: .02,
+				level: .2
+			}, {
+				wave: "square",
+				offset: 30,
+				fine: 37,
+				attack: .002,
+				decay: .03,
+				release: .02,
+				level: .16
+			})
+		},
+		Synths: {
+			Supersaw: withFx(stack(64, {
+				wave: "sawtooth",
+				voices: 7,
+				spread: 40,
+				width: .8,
+				bright: 4e3,
+				edge: 1.5,
+				attack: .01,
+				decay: .4,
+				sustain: .7,
+				hold: .5,
+				release: .3,
+				level: .35
+			}, {
+				wave: "sawtooth",
+				offset: 12,
+				voices: 5,
+				spread: 30,
+				width: .6,
+				bright: 4e3,
+				attack: .01,
+				decay: .4,
+				sustain: .7,
+				hold: .5,
+				release: .3,
+				level: .18
+			}, {
+				wave: "square",
+				offset: -12,
+				bright: 1200,
+				attack: .01,
+				decay: .4,
+				sustain: .7,
+				hold: .5,
+				release: .3,
+				level: .2
+			}), {
+				reverbMix: .25,
+				reverbSize: 2
+			}),
+			"Wide pad": withFx(stack(57, {
+				wave: "sawtooth",
+				voices: 5,
+				spread: 25,
+				width: .9,
+				bright: 1600,
+				sweep: -2,
+				sweepTime: 1.5,
+				wobble: .05,
+				rate: 4,
+				attack: .6,
+				decay: .8,
+				sustain: .7,
+				hold: .8,
+				release: 1.2,
+				level: .25
+			}, {
+				wave: "triangle",
+				offset: 12,
+				voices: 3,
+				spread: 15,
+				width: .7,
+				attack: .9,
+				decay: .8,
+				sustain: .7,
+				hold: .8,
+				release: 1.2,
+				level: .2
+			}, {
+				offset: -12,
+				attack: .6,
+				decay: .8,
+				sustain: .8,
+				hold: .8,
+				release: 1.2,
+				level: .2
+			}), {
+				reverbMix: .4,
+				reverbSize: 3.5,
+				chorusMix: .5,
+				chorusDepth: .5
+			}),
+			Sub: stack(36, {
+				attack: .004,
+				decay: .2,
+				sustain: .8,
+				hold: .3,
+				release: .12,
+				level: .7
+			}, {
+				wave: "sawtooth",
+				voices: 2,
+				spread: 10,
+				bright: 600,
+				edge: 2,
+				drive: .3,
+				attack: .004,
+				decay: .2,
+				sustain: .6,
+				hold: .3,
+				release: .12,
+				level: .25
+			}),
+			Acid: one(45, {
+				wave: "sawtooth",
+				bright: 300,
+				edge: 9,
+				sweep: 4,
+				sweepTime: .25,
+				drive: .35,
+				attack: .003,
+				decay: .3,
+				sustain: .5,
+				hold: .15,
+				release: .08,
+				level: .45
+			}, {
+				delayMix: .2,
+				delayTime: 2,
+				delayFeedback: .3
+			}),
+			Stab: withFx(stack(60, {
+				wave: "sawtooth",
+				voices: 5,
+				spread: 25,
+				width: .6,
+				bright: 900,
+				edge: 2,
+				sweep: 3,
+				sweepTime: .18,
+				attack: .003,
+				decay: .25,
+				sustain: .2,
+				hold: .05,
+				release: .15,
+				level: .6
+			}, {
+				wave: "sawtooth",
+				offset: 12,
+				voices: 3,
+				spread: 20,
+				bright: 900,
+				edge: 2,
+				sweep: 3,
+				sweepTime: .18,
+				attack: .003,
+				decay: .25,
+				sustain: .2,
+				hold: .05,
+				release: .15,
+				level: .3
+			}), {
+				delayMix: .3,
+				delayTime: 2,
+				delayFeedback: .4,
+				reverbMix: .15,
+				reverbSize: 1.5
+			}),
+			Keys: withFx(stack(57, {
+				wave: "triangle",
+				bright: 3e3,
+				attack: .004,
+				decay: .8,
+				sustain: .3,
+				hold: .3,
+				release: .6,
+				level: .55
+			}, {
+				offset: 12,
+				attack: .004,
+				decay: .4,
+				release: .4,
+				level: .25
+			}), {
+				chorusMix: .6,
+				chorusDepth: .6,
+				reverbMix: .3,
+				reverbSize: 2.5
+			}),
+			Reese: stack(38, {
+				wave: "sawtooth",
+				voices: 3,
+				spread: 30,
+				bright: 900,
+				edge: 3,
+				drive: .4,
+				attack: .01,
+				decay: .3,
+				sustain: .9,
+				hold: .5,
+				release: .2,
+				level: .35
+			}, {
+				offset: -12,
+				attack: .01,
+				decay: .3,
+				sustain: .9,
+				hold: .5,
+				release: .2,
+				level: .4
+			})
+		}
+	};
+	Object.assign({}, ...Object.values(PRESET_FAMILIES));
+	// web/audio/sequence.ts
+	function sourceOf(buffer) {
+		let backwards;
+		return {
+			forwards: buffer,
+			get backwards() {
+				if (backwards === void 0) {
+					backwards = new AudioBuffer({
+						length: buffer.length,
+						numberOfChannels: buffer.numberOfChannels,
+						sampleRate: buffer.sampleRate
+					});
+					for (let c = 0; c < buffer.numberOfChannels; c++) backwards.copyToChannel(buffer.getChannelData(c).slice().reverse(), c);
+				}
+				return backwards;
+			}
+		};
+	}
+	const FADE_IN = .0015;
+	const FADE_OUT = .014;
+	/** Where a step runs on from the one before, or into the next, there is hardly a fade: the two are one sound. */
+	const JOIN = 1e-4;
+	/** Grains overlap, so each is a little quieter. */
+	const GRAIN_GAIN = .55;
+	/** Put one step on the audio clock at `at`. What it returns is what plays, already started. */
+	function playStep(ctx, out, source, step, at) {
+		const { lasts, rate, grain } = step;
+		const node = ctx.createBufferSource();
+		node.buffer = step.reversed ? source.backwards : source.forwards;
+		node.playbackRate.value = rate;
+		const peak = step.strength * (grain ? GRAIN_GAIN : 1);
+		const rise = grain ? lasts / 2 : step.joins ? JOIN : FADE_IN;
+		const fall = grain ? lasts / 2 : step.joined ? JOIN : Math.min(FADE_OUT, lasts / 3);
+		const gain = ctx.createGain();
+		gain.gain.setValueAtTime(0, at);
+		gain.gain.linearRampToValueAtTime(peak, at + rise);
+		if (!grain) gain.gain.setValueAtTime(peak, Math.max(at + rise, at + lasts - fall));
+		gain.gain.linearRampToValueAtTime(0, at + lasts);
+		node.connect(gain).connect(out);
+		const read = lasts * rate;
+		node.start(at, Math.max(0, step.reversed ? source.forwards.duration - step.from - read : step.from));
+		node.stop(at + lasts + .01);
+		node.onended = () => gain.disconnect();
+		return node;
+	}
+	exports.BEHAVIOURS = BEHAVIOURS;
+	exports.EXAMPLE_RATE = EXAMPLE_RATE;
+	exports.HOWS = HOWS;
+	exports.MOST_PARTS = MOST_PARTS;
+	exports.ROLES = ROLES;
+	exports.ROLE_LABELS = ROLE_LABELS;
+	exports.SLOTS = SLOTS;
+	exports.SLOT_LABELS = SLOT_LABELS;
+	exports.findPhases = findPhases;
+	exports.newPart = newPart;
+	exports.ofRole = ofRole;
+	exports.partAt = partAt;
+	exports.partName = partName;
+	exports.partsFrom = partsFrom;
+	exports.playStep = playStep;
+	exports.proposed = proposed;
+	exports.roomFor = roomFor;
+	exports.slidTo = slidTo;
+	exports.sourceOf = sourceOf;
+	exports.stepsOf = stepsOf;
+	exports.volumeCurve = volumeCurve;
+	exports.windUpSamples = windUpSamples;
+	exports.withEnd = withEnd;
+	exports.withPart = withPart;
+	return exports;
+})({});
+
+</script>
+<script>
+{
+const E=Engine,$=s=>document.querySelector(s),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),COL={windup:"#ffd35a",attack:"#ff8c9a",release:"#6fc3ff",all:"#b7a6ff"},GREY="#7c83a3",PERIOD=.5;
+const LABEL=E.SLOT_LABELS,SLOTS=E.SLOTS,PAIR="pair";
+const svg=d=>`<svg viewBox="0 0 24 24">${d}</svg>`,I={play:svg('<path d="M8 5v14l11-7z" fill="currentColor"/>'),down:svg('<path d="m6 9 6 6 6-6"/>'),up:svg('<path d="m15 5-7 7 7 7"/>'),wave:svg('<path d="M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4"/>'),steps:svg('<path d="M4 18v-5h5V9h5V5h6"/>'),bin:svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),copy:svg('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>')};
+let ctx,buffer,long=1,peaks=[],source,pairAt=0,parts=[],slots={},bends={},name="",behaviour="Arp",at=null,past=[],future=[];
+/* at: null (the voice), {slot}, {part}, "sound" or "behaviour" */
+const audio=()=>{ctx??=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state!=="running")ctx.resume();return ctx};
+const within=()=>({start:0,end:long});
+const first=r=>E.ofRole(parts,r)[0];
+
+/* ---- sounds: a sample whose parts are out of order, the example, a tone, or one's own ---- */
+const RATE=E.EXAMPLE_RATE;
+function spliced(){const d=E.windUpSamples(),f=E.findPhases(E.volumeCurve(d,RATE),{start:0,end:d.length/RATE}),out=[],marks=[];
+ const put=(a,b,role,k=1)=>{const s=out.length/RATE,n=(b-a)*RATE/k;for(let i=0;i<n;i++)out.push((d[Math.floor(a*RATE+i*k)]||0)*Math.min(1,(n-i)/80));marks.push({role,start:s,end:out.length/RATE})},rest=t=>{for(let i=0;i<t*RATE;i++)out.push((Math.random()*2-1)*.03)};
+ rest(.04);put(f.release,Math.min(d.length/RATE,f.release+.55),"release");rest(.1);put(f.attack,f.release,"attack");rest(.12);put(0,f.attack,"windup");rest(.1);put(f.attack,f.release,"attack",1.5);rest(.06);return[Float32Array.from(out),marks]}
+function tone(){const d=new Float32Array(RATE*1.2);for(let i=0;i<d.length;i++){const t=i/RATE;d[i]=(Math.sin(6.283*220*t)+.3*Math.sin(6.283*440*t))*.6*Math.min(1,t*200)*Math.exp(-t*2.5)}return[d,[]]}
+function load(n,data,marks){name=n;buffer=data;long=data.length/data.sampleRate;const m=data.getChannelData(0),N=900;peaks=Array(N).fill(0);
+ for(let i=0;i<m.length;i++){const k=Math.min(N-1,i/m.length*N|0);peaks[k]=Math.max(peaks[k],Math.abs(m[i]))}const top=Math.max(...peaks)||1;peaks=peaks.map(v=>v/top);
+ parts=marks?marks.map((x,i)=>({id:"p"+i,...x})):[...E.partsFrom(E.findPhases(E.volumeCurve(m,data.sampleRate),within()),within())];splice()}
+const own=(n,[d,marks])=>{const b=new AudioBuffer({length:d.length,sampleRate:RATE,numberOfChannels:1});b.copyToChannel(d,0);load(n,b,marks)};
+const SOUNDS={"Spliced":()=>own("Spliced",spliced()),"Wind-up toy":()=>own("Wind-up toy",[E.windUpSamples(),undefined]),Tone:()=>own("Tone",tone())};
+/* The hit and the tail as one, wherever each is: read one after the other. */
+let pair;
+function splice(){const h=first("attack"),t=first("release"),r=buffer.sampleRate;pair=undefined;if(!h||!t){source=E.sourceOf(buffer);return}
+ const a=Math.floor(h.start*r),na=Math.floor((h.end-h.start)*r),b=Math.floor(t.start*r),nb=Math.floor((t.end-t.start)*r),n=buffer.length;
+ const x=new AudioBuffer({length:n+na+nb,sampleRate:r,numberOfChannels:buffer.numberOfChannels});
+ for(let c=0;c<buffer.numberOfChannels;c++){const d=buffer.getChannelData(c);x.copyToChannel(d,c,0);x.copyToChannel(d.subarray(a,a+na),c,n);x.copyToChannel(d.subarray(b,b+nb),c,n+na)}
+ pair={id:PAIR,role:"attack",start:n/r,end:(n+na+nb)/r,h,t,turn:(n+na)/r};source=E.sourceOf(x)}
+/* From where a step reads to where that is on the wave. */
+const real=s=>pair&&s>=pair.start?(s<pair.turn?s-pair.start+pair.h.start:s-pair.turn+pair.t.start):s;
+
+/* ---- what a moment plays: a part by name, the pair, or all of it ---- */
+const WHOLE=()=>({id:"all",role:"all",start:0,end:long});
+const regionOf=id=>id===PAIR?pair??first("attack")??first("release")??WHOLE():parts.find(p=>p.id===id)??WHOLE();
+const nameOf=id=>{const r=regionOf(id);return r.id===PAIR?`${E.partName(parts,r.h)} + ${E.partName(parts,r.t)}`:r.id==="all"?"All of it":E.partName(parts,r)};
+const colourOf=id=>COL[regionOf(id).role];
+const idFor=spot=>spot==="all"?"all":spot==="hit"?(pair?PAIR:first("attack")?.id??"all"):(first(spot)??first("attack")??WHOLE()).id;
+const partsOfSlot=id=>{const r=regionOf(id);return r.id===PAIR?[r.h,r.t]:[r]};
+const choices=()=>[...[...parts].sort((a,b)=>a.start-b.start).map(p=>p.id),...(pair?[PAIR]:[]),"all"];
+function take(b){behaviour=b;const it=E.BEHAVIOURS[b];bends=it.bends;slots=Object.fromEntries(Object.entries(it.slots).map(([k,{how,spot}])=>[k,{how,id:idFor(spot)}]))}
+const stepsFor=({how,id})=>{const r=regionOf(id);return E.stepsOf({rows:[[{...E.HOWS[how].block,part:"x"}]]},[{id:"x",role:"attack",start:r.start,end:r.end}],r,PERIOD)};
+
+/* ---- playing ---- */
+let voices=[],bend=0,level=0;
+function sound(slot,{loop=false,from=0,what=slots[slot]}={}){if(!what)return;const c=audio(),out=c.createGain();out.gain.value=.8;out.connect(c.destination);
+ const v={slot,what,it:stepsFor(what),out,start:c.currentTime+.03+from,next:0,loop,marks:[],until:Infinity};voices.push(v);pump();tick();return v}
+function hush(v,t=.05){if(!v||v.done)return;v.done=true;v.until=ctx.currentTime+t*3;v.out.gain.setTargetAtTime(0,ctx.currentTime,t);setTimeout(()=>v.out.disconnect(),t*6000)}
+const quiet=()=>voices.forEach(v=>hush(v,.015));
+const PENTA=[0,3,5,7,10];const scaled=s=>{const o=Math.floor(s/12);return o*12+PENTA.reduce((a,b)=>Math.abs(b-(s-o*12))<Math.abs(a-(s-o*12))?b:a)};
+function pump(){if(!ctx)return;const now=ctx.currentTime;for(const v of voices){while(!v.done){let s=v.it.steps[v.next];
+  if(!s){if(!v.loop){v.until=v.start+v.it.end;break}v.start+=Math.max(.1,v.it.length);v.next=0;continue}
+  const t=v.start+s.at;if(t>now+.12)break;v.next++;
+  const amount=(bends.across??[]).find(p=>p.to==="pitch")?.amount??0,semi=v.part?0:scaled(24*amount*bend),k=2**(semi/12);
+  const p={...s,rate:s.rate*k,semitones:s.semitones+semi,lasts:s.lasts/k};E.playStep(ctx,v.out,source,p,Math.max(now+.002,t));v.marks.push({at:Math.max(now,t),step:p})}
+  v.marks=v.marks.filter(m=>m.at+m.step.lasts>now-.1)}
+ voices=voices.filter(v=>now<v.until+.1)}
+setInterval(pump,25);
+let holding,resting,holdTimer;
+const rest=()=>{if(slots.rest&&!resting&&ctx&&!at?.part)resting=sound("rest",{loop:true,from:.6})};
+/* A touch on the shape: it lands, is held, lets go. */
+function down(x){stopTry();hush(resting);resting=undefined;bend=x;sound("touch");
+ const wait=slots.touch?.how==="Once"?Math.min(.3,stepsFor(slots.touch).end):slots.touch?.3:0;holdTimer=setTimeout(()=>holding=sound("hold",{loop:true}),wait*1000);pressed=true;tick()}
+function lift(){if(!pressed)return;pressed=false;clearTimeout(holdTimer);hush(holding);holding=undefined;voices.filter(v=>v.slot==="touch"&&slots.touch?.how!=="Once").forEach(v=>hush(v));sound("go");bend=0;rest()}
+let pressed=false,trying=[];
+const stopTry=()=>{trying.forEach(clearTimeout);trying=[]};
+/* One moment alone, or a whole touch, heard without a finger on the shape. */
+function hear(slot){stopTry();quiet();holding=resting=undefined;bend=0;if(slot){const v=sound(slot,{loop:slot==="hold"||slot==="rest"});if(v?.loop)trying.push(setTimeout(()=>hush(v),2600))}
+ else{down(0);trying.push(setTimeout(()=>{lift()},1500))}}
+function hearPart(p){stopTry();quiet();holding=resting=undefined;const v=sound("part",{what:{how:"Once",id:p.id}});v.part=true}
+document.addEventListener("visibilitychange",()=>{if(document.hidden){stopTry();quiet();holding=resting=undefined}});
+
+/* ---- edits ---- */
+const snap=()=>({parts,slots,bends,behaviour,at,name,buffer,peaks,long}),put=x=>{({parts,slots,bends,behaviour,at,name,buffer,peaks,long}=x);splice();quiet();resting=undefined;render()};
+const remember=(b=snap())=>{past.push(b);future=[]};
+$("#undo").onclick=()=>{future.push(snap());put(past.pop())};$("#redo").onclick=()=>{past.push(snap());put(future.pop())};
+const setSlot=(slot,next)=>{remember();const{[slot]:_,...others}=slots;slots=next?{...others,[slot]:next}:others;behaviour="Custom";render();next?hear(slot):quiet()};
+const toast=t=>{const e=$("#toast");e.textContent=t;e.hidden=false;clearTimeout(e.t);e.t=setTimeout(()=>e.hidden=true,1800)};
+const go=to=>{at=to;render()};
+$("#grip").onclick=()=>{$("#app").toggleAttribute("data-tall");render()};
+$("#file").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;try{const b=await audio().decodeAudioData(await f.arrayBuffer());remember();quiet();load(f.name.replace(/\.\w+$/,""),b);take(behaviour==="Custom"?"Arp":behaviour);go(null)}catch{toast("That file could not be read")}};
+
+/* ---- drawing ---- */
+function sized(c){const w=c.clientWidth,h=c.clientHeight,k=Math.min(3,devicePixelRatio||1);if(c.width!==Math.round(w*k)||c.height!==Math.round(h*k)){c.width=Math.round(w*k);c.height=Math.round(h*k)}const g=c.getContext("2d");g.setTransform(k,0,0,k,0,0);g.clearRect(0,0,w,h);return[g,w,h]}
+const loudest=(a,b)=>{let t=0;for(let i=Math.max(0,a/long*900|0);i<=Math.min(899,b/long*900);i++)t=Math.max(t,peaks[i]);return t};
+const colourAt=t=>COL[E.partAt(parts,t)?.role]??GREY;
+function face(c,what){const[g,w,h]=sized(c);if(!w||!h)return;const it=stepsFor(what),X=t=>t/it.end*w;let lo=0,hi=0;for(const s of it.steps){lo=Math.min(lo,s.semitones);hi=Math.max(hi,s.semitones)}const room=hi>lo?.4:0,bar=h*(1-room);
+ for(const s of it.steps){const a=X(s.at),b=Math.max(a+1.5,X(s.at+s.lasts)),cy=h-bar/2-(hi>lo?(s.semitones-lo)/(hi-lo):0)*h*room;g.globalAlpha=s.grain?.3:1;for(let q=a;q<b-.4;q+=2.4){const u=(q-a)/(b-a),r=real(s.from+(s.reversed?1-u:u)*s.lasts*s.rate),m=Math.max(.6,loudest(r,r+.012)*s.strength*(bar/2-1));g.fillStyle=colourAt(r);g.fillRect(q,cy-m,1.5,2*m)}}}
+/* Heights within the diagram, by the drawer's. */
+const geo=()=>{const tall=$("#app").hasAttribute("data-tall"),h=$("#map").clientHeight,s=tall?78:46,l=22,wave=tall?66:38;return{s,label:h-wave-l-7,y:h-wave-6,wave,h}};
+const ox=(t,w)=>t/long*w;
+const litSlots=()=>{const m=new Map();if(!ctx)return m;const now=ctx.currentTime-(ctx.outputLatency||0);for(const v of voices)if(!v.done)for(const{at:t,step}of v.marks)if(now>=t&&now<t+Math.max(.09,step.lasts))m.set(v.slot,[...(m.get(v.slot)??[]),real(step.reversed?step.from+step.lasts*step.rate-(now-t)*step.rate:step.from+(now-t)*step.rate)]);return m};
+function map(){const[g,w]=sized($("#map canvas"));if(!w)return;const{s,label,y,wave}=geo(),lit=litSlots(),cell=(w-18)/4;
+ const chosen=at?.slot,part=at?.part,onSlot=slots[chosen]&&partsOfSlot(slots[chosen].id).map(p=>p.id);
+ // ribbons: from each moment to the part it plays
+ SLOTS.forEach((slot,i)=>{const what=slots[slot];if(!what)return;const a=i*(cell+6)+10,b=a+cell-20,use=partsOfSlot(what.id);
+  use.forEach((p,j)=>{const x0=a+(b-a)*j/use.length,x1=a+(b-a)*(j+1)/use.length-(j<use.length-1?2:0),s0=ox(p.start,w),s1=ox(p.end,w),y0=s+1,y1=label+1,m=(y0+y1)/2;
+   const on=chosen?chosen===slot:part?p.id===part:undefined;g.globalAlpha=lit.has(slot)?.85:on===undefined?.38:on?.7:.07;g.fillStyle=COL[p.role];g.beginPath();g.moveTo(x0,y0);g.bezierCurveTo(x0,m,s0,m,s0,y1);g.lineTo(s1,y1);g.bezierCurveTo(s1,m,x1,m,x1,y0);g.closePath();g.fill()})});
+ // the sound, whole, and its parts
+ const strong=id=>chosen?!onSlot||onSlot.includes(id)||onSlot.includes("all"):part?id===part:true;
+ for(let q=0;q<w;q+=3){const t=q/w*long,p=E.partAt(parts,t),m=Math.max(.6,loudest(t,t+3/w*long)*(wave/2-3));g.globalAlpha=p?(strong(p.id)?1:.3):chosen&&onSlot?.includes("all")?1:.4;g.fillStyle=p?COL[p.role]:GREY;g.fillRect(q,y+wave/2-m,2,2*m)}
+ for(const p of parts){const on=(part===p.id)||(chosen&&onSlot?.includes(p.id)),a=ox(p.start,w),b=ox(p.end,w);g.fillStyle=g.strokeStyle=COL[p.role];g.globalAlpha=on?.2:.08;g.beginPath();g.roundRect(a+.5,y,Math.max(2,b-a-1),wave,6);g.fill();g.globalAlpha=on?1:strong(p.id)?.5:.2;g.lineWidth=on?1.6:1;g.stroke()}
+ g.globalAlpha=1;g.fillStyle="#fff";for(const heads of lit.values())for(const t of heads)g.fillRect(ox(t,w)-1,y,2,wave);
+ document.querySelectorAll(".slot").forEach((b,i)=>b.classList.toggle("lit",lit.has(SLOTS[i])))}
+let ring=0;
+function scene(){const[g,w,h]=sized($("#scene canvas")),lit=litSlots();let loud=0;for(const h of lit.values())for(const t of h)loud=Math.max(loud,loudest(t-.01,t+.03));level+=(loud-level)*.3;
+ const R=Math.min(w,h)*.27,r=R*(1+level*.16-(pressed?.05:0)),cx=w/2,cy=h/2;ring+=.004+level*.03;
+ g.globalAlpha=.35+level*.5;const glow=g.createRadialGradient(cx,cy,r*.8,cx,cy,r*2);glow.addColorStop(0,"#5a7cff66");glow.addColorStop(1,"#0000");g.fillStyle=glow;g.fillRect(0,0,w,h);g.globalAlpha=1;
+ g.fillStyle="#5f78c8";for(let i=0;i<26;i++){const a=ring+i*Math.PI*2/26,q=r*(1.1+level*.1);g.beginPath();g.ellipse(cx+Math.cos(a)*q,cy+Math.sin(a)*q,r*.12,r*.05,a,0,7);g.fill()}
+ const f=g.createRadialGradient(cx-r*.3,cy-r*.3,0,cx,cy,r);f.addColorStop(0,"#cfe0ff");f.addColorStop(1,"#8fb0ff");g.fillStyle=f;g.beginPath();g.arc(cx,cy,r,0,7);g.fill()}
+let raf=0;function tick(){if(raf)return;const f=()=>{raf=0;map();scene();if(voices.length||pressed||level>.01)raf=requestAnimationFrame(f)};raf=requestAnimationFrame(f)}
+
+/* ---- the drawer ---- */
+const el=(cls,html,label,on,run)=>{const b=document.createElement("button");b.type="button";b.className=cls;b.innerHTML=html;b.setAttribute("aria-label",label);if(on!==undefined)b.setAttribute("aria-pressed",on);b.onclick=run;return b};
+const esc=s=>s.replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
+const row=(title,cls,items)=>{const r=document.createElement("div");r.className="row";r.innerHTML=`<span>${title}</span>`;const s=document.createElement("div");s.className=cls;s.setAttribute("role","group");s.setAttribute("aria-label",title);s.append(...items);r.append(s);return r};
+const chip=(text,colour,on,run,label=text)=>{const b=el("chip",esc(text),label,on,run);if(colour)b.style.setProperty("--k",colour);return b};
+function render(){
+ const part=parts.find(p=>p.id===at?.part);if(at?.part&&!part)at=null;const w=$("#map").clientWidth,G=geo();
+ $("#undo").disabled=!past.length;$("#redo").disabled=!future.length;
+ const title=at?.slot?LABEL[at.slot]:part?E.partName(parts,part):at==="sound"?"Sound":at==="behaviour"?"Behaviour":"Voice";
+ const trail=$("#trail");trail.replaceChildren(el("up",I.up+(at?"Voice":"Disc"),at?"Back to Voice":"Back to Disc",undefined,()=>at?go(null):toast("In the app, this goes up to the shape")));trail.insertAdjacentHTML("beforeend",`<i>›</i><b>${title}</b>`);
+ if(part){trail.append(el("tool",I.copy,"Copy the part",undefined,()=>{if(parts.length>=E.MOST_PARTS)return toast("Nine parts at most");remember();const n=E.newPart(parts,part.start,part.end,within()),room=long-part.end,by=room>.1?Math.min(room,.12):-Math.min(part.start,.12);parts=[...parts,{...n,role:part.role,start:part.start+by,end:part.end+by}];splice();go({part:n.id})}),
+  el("tool",I.bin,"Delete the part",undefined,()=>{remember();const kin=parts.filter(p=>p.id!==part.id&&p.role===part.role)[0];parts=parts.filter(p=>p.id!==part.id);splice();slots=Object.fromEntries(Object.entries(slots).map(([k,v])=>[k,v.id===part.id?{...v,id:kin?.id??"all"}:v]));go(null)}))}
+ if(typeof at!=="string"&&!(at?.slot&&!slots[at.slot]))trail.append(el("tool",I.play,part?"Hear the part":at?"Hear it":"Hear a touch",undefined,()=>part?hearPart(part):hear(at?.slot)));
+ // what it plays, only at the voice's own level
+ const f=$(".fields");f.hidden=!!at;f.replaceChildren(el("field",I.wave+`<span>${esc(name)}</span>`+I.down,"Sound: "+name,undefined,()=>go("sound")),el("field",I.steps+`<span>${behaviour}</span>`+I.down,"Behaviour: "+behaviour,undefined,()=>go("behaviour")),el("field","+ Part","Add a part",undefined,()=>{if(parts.length>=E.MOST_PARTS)return toast("Nine parts at most");remember();const r=E.roomFor(parts,within()),n=E.newPart(parts,r.start,r.end,within());parts=[...parts,n];splice();go({part:n.id})}));
+ $("#map").hidden=typeof at==="string";
+ // the four moments of a touch
+ $("#slots").replaceChildren(...SLOTS.map(s=>{const what=slots[s],b=el("slot",`<small>${LABEL[s]}</small><strong>${what?nameOf(what.id):"+"}</strong><canvas></canvas>`,`${LABEL[s]}: ${what?nameOf(what.id)+", "+what.how:"nothing"}`,at?.slot===s,()=>{if(at?.slot===s)return go(null);go({slot:s});if(slots[s])hear(s)});b.style.setProperty("--k",what?colourOf(what.id):GREY);b.classList.toggle("off",part?!(what&&partsOfSlot(what.id).some(p=>p.id===part.id)):false);return b}));
+ // the parts, by name, over the wave: labels keep clear of each other
+ const sorted=[...parts].sort((a,b)=>a.start+a.end-b.start-b.end),names=sorted.map(p=>E.partName(parts,p)),wide=names.map(n=>n.length*6.7+12);let xs=sorted.map((p,i)=>clamp(ox((p.start+p.end)/2,w),wide[i]/2,w-wide[i]/2));
+ for(let k=0;k<30;k++)for(let i=1;i<xs.length;i++){const o=(wide[i-1]+wide[i])/2-(xs[i]-xs[i-1]);if(o>0){xs[i-1]=Math.max(wide[i-1]/2,xs[i-1]-o/2-.1);xs[i]=Math.min(w-wide[i]/2,xs[i]+o/2+.1)}}
+ const used=at?.slot&&slots[at.slot]?partsOfSlot(slots[at.slot].id).map(p=>p.id):undefined;
+ $("#labels").replaceChildren(...sorted.map((p,i)=>{const b=el("",names[i],names[i],p.id===part?.id,()=>openPart(p));b.style.cssText=`left:${xs[i]}px;top:${G.label-1}px;--k:${COL[p.role]}`;b.classList.toggle("off",part?p.id!==part.id:used?!used.includes(p.id)&&!used.includes("all"):false);return b}));
+ edges(part);
+ // what is chosen from, for what is open alone
+ const P=$("#panel");P.replaceChildren();
+ if(at?.slot){const s=at.slot,now=slots[s],id=now?.id,hows=E.proposed(s,now&&{how:now.how,spot:"all"});
+  const use=next=>setSlot(s,{how:now?.how??hows[0].how,id:next});
+  P.append(row("Plays","strip",choices().map(c=>chip(nameOf(c),colourOf(c),c===id,()=>use(c)))));
+  const does=hows.map(({how})=>{const what={how,id:id??idFor(E.HOWS[how].spot)};const b=el("does",`${how}<canvas></canvas>`,how,how===now?.how,()=>setSlot(s,what));b.what=what;return b});
+  if(now)does.push(el("does","None","None",false,()=>setSlot(s,undefined)));
+  P.append(row("Does","strip wrap",does))}
+ else if(part){
+  P.append(row("Played by","four",SLOTS.map(s=>{const on=!!slots[s]&&partsOfSlot(slots[s].id).some(p=>p.id===part.id);return chip(LABEL[s],COL[part.role],on,()=>setSlot(s,on?undefined:{how:slots[s]?.how??E.proposed(s)[0].how,id:part.id}))})));
+  P.append(row("Kind","three",E.ROLES.map(r=>chip(E.ROLE_LABELS[r],COL[r],r===part.role,()=>{remember();parts=E.withPart(parts,part.id,{role:r});splice();render()}))))}
+ else if(at==="sound"){const g=document.createElement("div");g.className="cards";g.style.gridTemplateColumns="repeat(2,1fr)";g.append(...Object.keys(SOUNDS).map(n=>el("field",I.wave+`<span>${n}</span>`,n,n===name,()=>{remember();quiet();SOUNDS[n]();take(behaviour==="Custom"?"Arp":behaviour);go(null);hear()})),el("field","<span>Import…</span>","Import",false,()=>$("#file").click()));P.append(g)}
+ else if(at==="behaviour"){const g=document.createElement("div");g.className="cards";g.append(...Object.keys(E.BEHAVIOURS).map(n=>{const it=E.BEHAVIOURS[n].slots,k=it.hold??it.touch??it.go,b=el("does",`${n}<canvas></canvas>`,n,n===behaviour,()=>{remember();take(n);go(null);hear()});b.what={how:k.how,id:idFor(k.spot)};return b}));P.append(g)}
+ requestAnimationFrame(()=>{document.querySelectorAll(".does").forEach(b=>b.what&&face(b.querySelector("canvas"),b.what));document.querySelectorAll(".slot").forEach((b,i)=>slots[SLOTS[i]]&&face(b.querySelector("canvas"),slots[SLOTS[i]]));
+  document.querySelectorAll(".strip").forEach(s=>{const on=s.querySelector("[aria-pressed=true]");if(on&&on.offsetLeft+on.offsetWidth>s.offsetLeft+s.clientWidth-12)s.scrollLeft=on.offsetLeft-s.offsetLeft-60})});
+ tick()}
+const openPart=p=>{if(at?.part===p.id)return go(null);go({part:p.id});hearPart(p)};
+function edges(part){const G=geo(),w=$("#map").clientWidth;for(const e of["start","end"]){const h=$("#e-"+e);h.hidden=!part;if(part){h.style.cssText=`left:${ox(part[e],w)}px;top:${G.y}px;height:${G.wave}px`;h.setAttribute("aria-valuenow",part[e].toFixed(2));h.setAttribute("aria-valuetext",part[e].toFixed(2)+" s")}}}
+
+/* ---- touches on the wave: a tap opens a part, never changes what a moment plays ---- */
+let drag;const M=$("#map"),timeAt=x=>clamp((x-M.getBoundingClientRect().left)/M.clientWidth*long,0,long);
+M.addEventListener("pointerdown",e=>{const edge=e.target.id==="e-start"?"start":e.target.id==="e-end"?"end":undefined,y=e.clientY-M.getBoundingClientRect().top;if(e.target.closest("button")||!edge&&y<geo().y-2)return;
+ const t=timeAt(e.clientX),p=parts.find(p=>p.id===at?.part),inside=p&&t>=p.start&&t<p.end;drag={edge,x:e.clientX,t,by:p?t-p.start:0,p:edge||inside?p:undefined,before:snap()};M.setPointerCapture(e.pointerId)});
+M.addEventListener("pointermove",e=>{if(!drag)return;if(!drag.moved&&Math.abs(e.clientX-drag.x)<5)return;drag.moved=true;const t=timeAt(e.clientX);
+ if(drag.edge)parts=E.withEnd(parts,drag.p.id,drag.edge,t,within());else if(drag.p)parts=E.slidTo(parts,drag.p.id,t-drag.by,within());else return;
+ edges(parts.find(p=>p.id===drag.p.id));tick()});
+const end=()=>{const d=drag;drag=undefined;if(!d)return;if(!d.moved){const p=E.partAt(parts,d.t);if(!d.edge)p?openPart(p):go(null);return}if(d.p){remember(d.before);splice();render();hearPart(parts.find(p=>p.id===d.p.id))}};
+M.addEventListener("pointerup",end);M.addEventListener("pointercancel",()=>{if(drag?.moved){parts=drag.before.parts;splice();render()}drag=undefined});
+for(const e of["start","end"])$("#e-"+e).onkeydown=k=>{const by={ArrowLeft:-.02,ArrowRight:.02}[k.key];const p=parts.find(p=>p.id===at?.part);if(!by||!p)return;k.preventDefault();remember();parts=E.withEnd(parts,p.id,e,p[e]+by,within());splice();render()};
+/* ---- touches on the shape ---- */
+const S=$("#scene"),lean=e=>clamp((e.clientX-S.getBoundingClientRect().left)/S.clientWidth*2-1,-1,1);let from=0;
+S.addEventListener("pointerdown",e=>{if(e.target.closest("button"))return;S.setPointerCapture(e.pointerId);from=lean(e);down(0)});
+S.addEventListener("pointermove",e=>{if(pressed&&S.hasPointerCapture?.(e.pointerId))bend=clamp(lean(e)-from,-1,1)});
+S.addEventListener("pointerup",lift);S.addEventListener("pointercancel",lift);
+addEventListener("resize",render);
+SOUNDS["Spliced"]();take("Arp");render();
+window.state=()=>({at,slots,parts:parts.map(p=>[p.id,p.role,+p.start.toFixed(2),+p.end.toFixed(2)]),behaviour,voices:voices.length});
+}
+</script></body></html>

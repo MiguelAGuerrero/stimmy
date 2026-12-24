@@ -4578,7 +4578,14 @@ Not yet: edges, equal gaps, a layout grid, middles of other entities (the built-
 
 Checked: type check, tests, build; on an emulated iPhone 13 by touch and by pointer, and at 1280 by 800: a shape on the canvas's middle and on another shape's, alone and in the scene, inside a group turned 20°, in a ring's slot, a line, a ring by its ✛ and by its line, and the magnet off. Not tried on a real phone.
 
-### Step 367: the pad's map where the shapes are (the owner: "In shell scene the gesture pad for it is spazzing out"; "Extrapolate from it potential other edge cases to look at")
+### Step 367: a card with another scene on it, and Pelt frozen as it opened (the owner: "opening two scenes join them"; "opening pelt after froze the app")
+
+- **A card's picture is wiped each time it is copied** (`wipe` in `web/render/stills.ts`). Scene 1's card had its ring in a black box, and Current's bands round it. A picture is drawn only where its scene is lit, on a canvas all the cards share; it was wiped once a scene, but since step 362 it is copied twice, and Safari appears to go on to another of the canvas's buffers after a copy, with an earlier scene still on it. The scenes themselves were never joined, nor what is kept of them.
+- **The device chain is looked up, not searched** (`web/ui/devices.ts`). For each node it looked through all the others for who reads it. The page does this for the chosen entity as a scene opens, in Play too, and Pelt's 324 hairs are 27,000 nodes: the page stood still for 14 seconds, on a container's processor. What each node gives and who reads it are now indexed once: 0.06 s for the same answer.
+
+Checked: type check, tests (`test/devices.test.ts`), build; the chain the same as before for 44 entities of the built-in scenes. On an emulated iPhone 13: a canvas made to change buffers after a copy, which gave Scene 1's card the leftovers before and none after; Pelt opened, its longest stall 0.5 s; Current, then the launcher, then Scene 1, with only its ring on it and what is kept of it unchanged. Not tried on a real phone, and headless Chromium does not change buffers so by itself.
+
+### Step 368: the pad's map where the shapes are (the owner: "In shell scene the gesture pad for it is spazzing out"; "Extrapolate from it potential other edge cases to look at")
 
 - **The cause.** The map drew each copy where it was made, turned with its group's path. Shell's seeds flow along their path while the path turns back by as much, so they go straight out; the map had the turn without the flow, and whirled more than once round a second. It was also fitted anew to its dots at each drawing, ten times a second.
 - **Where a copy is now** (`copiesNow`, `src/scene/where.ts`), from where its component is. The map reads it, and so does the engine as a touch lands: who answers, in what order and which copy is nearest go by the copies as they are seen. A copy's `x` and `y` in a reach's formulas are therefore where it is then, not at rest; the same for one that has not moved. Before, a touch reached the wrong copies in Shell, Sunburst, Lights, Ripples (koi), Garden (fireflies), Ribbon, and Tessellation as it is dragged.
