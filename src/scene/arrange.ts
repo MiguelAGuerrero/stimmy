@@ -49,7 +49,8 @@
 import type { Link, Node, Property, Shape } from "../core/index.ts";
 import { evaluate, FUNCTIONS, hash, namesIn, withOwn, type Formula, type OwnFunctions, type Scope } from "./formula.ts";
 import { atRest, isLive, restsOf, Sums, workOut, type Emit, type Live, type Val, type Vals } from "./live.ts";
-import { farFrom, sensed, sensesOf } from "./senses.ts";
+import { playerFor } from "./motions.ts";
+import { farFrom, NEAR, nearTo, sensed, sensesOf } from "./senses.ts";
 import type { ComponentKind, ComponentUse, PropertyKind, RackDefinition, Registry } from "./entity.ts";
 import { copyScope, ownOf, type OrderMade, type Reach } from "./reach.ts";
 import { belongsTo, withComponents } from "./component.ts";
@@ -1367,6 +1368,10 @@ function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Rea
         others[read] = farFrom(far as "tap" | "finger", env.numbers["at.x"], env.numbers["at.y"], scope, sums);
         continue;
       }
+      if (read === NEAR && env.numbers["at.x"] !== undefined && env.numbers["at.y"] !== undefined) {
+        others[read] = nearTo(env.numbers["at.x"], env.numbers["at.y"], scope, making.registry.senses!.near, sums);
+        continue;
+      }
       if (read === key || Object.hasOwn(env.numbers, read) || Object.hasOwn(env.knobs, read)) continue;
       const other = made.properties?.[read];
       if (other !== undefined) others[read] = ownFormula(read, other);
@@ -1491,7 +1496,7 @@ export interface Arranged {
  * group (the root by its name, or one a component keeps): any control of its
  * steps or of what it holds, but not the group's path itself.
  */
-export function arrangeAll(name: string, use: ArrangementRoot, registry: Registry, driven: (property: string) => boolean = () => false, each: ReadonlyMap<string, ReadonlySet<string>> = new Map()): Arranged {
+export function arrangeAll(name: string, use: ArrangementRoot, registry: Registry, driven: (property: string) => boolean = () => false, each: ReadonlyMap<string, ReadonlySet<string>> = new Map(), racks: ReadonlyMap<string, string> = new Map()): Arranged {
   // The components it uses, put in their places; what of them has controls is only what their own motions are on.
   const written = use;
   use = withComponents(name, use, registry).root;
@@ -1531,6 +1536,7 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
     }
   }
   const making = makingFor(registry, name, use, FUNCTIONS, live);
+  making.sums.play = playerFor(registry, name, making.emit);
   if (own_.size > 0) making.own = new Map([...own_].map(([group, has]) => [group, new Set(Object.keys(has))]));
   // A group of copies has a path, an unseen component they are nested in (docs/path-plan.md): one shape alone has none.
   const isPath = resolvesToArrangement(made, registry);
@@ -1538,7 +1544,7 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
   let anchor = parent;
   if (isPath) making.out[(anchor = pathName(name))] = own[pathName(name)]!;
   // What the scene is doing, where a formula reads it: places in the group's own frame, moving as that does.
-  const senses = sensesOf(use, registry, isPath ? { ...frameOf(path), ...live?.get(made)?.place } : {}, name, making.sums, making.emit);
+  const senses = sensesOf(use, registry, isPath ? { ...frameOf(path), ...live?.get(made)?.place } : {}, name, making.sums, making.emit, racks);
   make(made, name, { frame: isPath ? HOME : frameOf(path), anchor }, { numbers: senses, knobs: {}, values: sceneRoom(use, registry) }, {}, 0, making, undefined, isPath || path === undefined ? undefined : { layers: {}, opacity: path.opacity, looks: looksOf(path) }, laidBy(path, live?.get(made)?.place));
   const { [pathName(name)]: _path, ...inside } = own;
   return { components: making.out, controls: inside, nodes: making.nodes, links: making.links, own: own_, touching: making.touching };

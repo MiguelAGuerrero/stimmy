@@ -32,13 +32,14 @@ test("time goes on, in seconds, and a formula that does not read it costs no nod
   assert.ok(!Object.keys(still.world.entities.it!.state.nodes).some((id) => id.includes("/sense ")), "no node");
 });
 
-test("hold comes up while held and goes once let go, from 0 to 1", () => {
-  const { run } = start(grid({ radius: "10 + 10 * hold" }));
+test("hold is as it is held; swell(hold) comes up while it is and goes once let go", () => {
+  const { run } = start(grid({ radius: "10 + 10 * hold", stretch: "1 + swell(hold, build: 1)" }));
   near(run(0.5)["dots 1 dot.radius"]!, 10);
-  const early = run(0.2, [{ input: "note", value: 1 }])["dots 1 dot.radius"]!;
-  assert.ok(early > 12 && early < 18, `${early}`);
-  near(run(4, [{ input: "note", value: 1 }])["dots 1 dot.radius"]!, 20, 0.05);
-  near(run(4)["dots 1 dot.radius"]!, 10, 0.05);
+  const early = run(0.2, [{ input: "note", value: 1 }]);
+  near(early["dots 1 dot.radius"]!, 20);
+  assert.ok(early["dots 1 dot.stretch"]! > 1.2 && early["dots 1 dot.stretch"]! < 1.9, `${early["dots 1 dot.stretch"]}`);
+  near(run(4, [{ input: "note", value: 1 }])["dots 1 dot.stretch"]!, 2);
+  near(run(4)["dots 1 dot.stretch"]!, 1, 1e-3);
 });
 
 test("a tap: how long ago, where, and how far each copy is from it", () => {

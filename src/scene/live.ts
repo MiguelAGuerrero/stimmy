@@ -7,7 +7,7 @@
 // that works out the same thing.
 
 import { MATHS, type Node, type Ref } from "../core/index.ts";
-import { CONSTANTS, evaluate, FUNCTIONS, namesIn, parseFormula, type Expr, type Formula, type Scope } from "./formula.ts";
+import { CONSTANTS, evaluate, FUNCTIONS, motionsIn, namesIn, parseFormula, type Expr, type Formula, type Scope } from "./formula.ts";
 
 /** A value that moves: the node (or property) that gives it, and what it is at rest. */
 export interface Live {
@@ -30,11 +30,25 @@ const refOf = (v: Val): Ref => (typeof v === "number" ? v : v.ref);
 /** Writes a node, once for each thing worked out, and gives its name; under `id` if given. */
 export type Emit = (node: Node, id?: string) => string;
 
+/** A call to one of the library's expressions, what it is given worked out. */
+export interface Called {
+  readonly word: string;
+  readonly args: readonly Val[];
+  /** Its settings: a number, or a name where one is chosen by name (a curve). */
+  readonly named: Readonly<Record<string, Val | string>>;
+  readonly out?: string;
+  /** Which copy calls it, if one of several. */
+  readonly copy?: number;
+}
+export type Play = (called: Called) => Live;
+
 const MOST = Number.MAX_VALUE;
 
 /** Arithmetic on values: numbers stay numbers; anything that reads a live one is a node. */
 export class Sums {
   private readonly emit: Emit;
+  /** Plays one of the library's expressions where a formula calls it (src/scene/motions.ts); none where nothing moves. */
+  play?: Play;
   constructor(emit: Emit) {
     this.emit = emit;
   }
@@ -120,7 +134,8 @@ export class Sums {
 /** A formula's value in `scope`: a number when all it reads is still, else live. */
 export function workOut(formula: Formula, scope: Vals, sums: Sums, functions: Readonly<Record<string, { readonly fn: (...a: number[]) => number }>> = FUNCTIONS): Val {
   if (typeof formula === "number") return formula;
-  if (!readsOf(formula).some((name) => isLive(Object.hasOwn(scope, name) ? scope[name] : undefined))) return evaluate(formula, scope as Scope, functions);
+  const moves = sums.play !== undefined && playedIn(formula);
+  if (!moves && !readsOf(formula).some((name) => isLive(Object.hasOwn(scope, name) ? scope[name] : undefined))) return evaluate(formula, scope as Scope, functions);
   // At rest it must be a number, as any formula must.
   const at = evaluate(formula, restsOf(scope), functions);
   const value = walk(parseFormula(formula), scope, sums);
@@ -132,6 +147,13 @@ function readsOf(formula: string): readonly string[] {
   let names = reads.get(formula);
   if (names === undefined) reads.set(formula, (names = namesIn(formula)));
   return names;
+}
+
+const plays = new Map<string, boolean>();
+function playedIn(formula: string): boolean {
+  let is = plays.get(formula);
+  if (is === undefined) plays.set(formula, (is = motionsIn(formula).length > 0));
+  return is;
 }
 
 function walk(e: Expr, scope: Vals, sums: Sums): Val {
@@ -153,6 +175,11 @@ function walk(e: Expr, scope: Vals, sums: Sums): Val {
       case "or": return sums.truth(sums.add(sums.truth(a), sums.truth(b)));
       default: return sums.compare(a, e.op, b);
     }
+  }
+  if ("motion" in e) {
+    const copy = scope.index;
+    const named = Object.fromEntries(Object.entries(e.named).map(([key, value]) => [key, "name" in value && !Object.hasOwn(scope, value.name) && !Object.hasOwn(CONSTANTS, value.name) ? value.name : walk(value, scope, sums)]));
+    return sums.play!({ word: e.motion, args: e.args.map((arg) => walk(arg, scope, sums)), named, ...(e.out === undefined ? {} : { out: e.out }), ...(typeof copy === "number" ? { copy } : {}) });
   }
   const [a, b, c] = e.args.map((arg) => walk(arg, scope, sums)) as [Val, Val, Val];
   switch (e.call) {

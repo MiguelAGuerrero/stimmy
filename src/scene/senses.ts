@@ -9,12 +9,15 @@
 
 import { type Node } from "../core/index.ts";
 import { namesIn } from "./formula.ts";
+import type { Registry } from "./entity.ts";
 import { atRest, isLive, type Emit, type Live, type Sums, type Val, type Vals } from "./live.ts";
 
 /** The words, and what each is while nothing plays: a tap long ago, no finger, the first moment. */
 export const SENSES = {
   time: 0,
   hold: 0,
+  tap: 0,
+  drag: 0,
   "tap.ago": 60,
   "tap.x": 0,
   "tap.y": 0,
@@ -26,19 +29,32 @@ export type Sense = keyof typeof SENSES;
 export const SENSE_WORDS = Object.keys(SENSES) as Sense[];
 /** How far a copy is from a tap or from the finger, in pixels: only what sits somewhere in a layout has one. */
 export const FAR_WORDS = ["tap.far", "finger.far"] as const;
+/** How near a finger is, 1 under it and 0 a `near` away, for what has a far. */
+export const NEAR = "near";
+/** What a formula reads that is on the entity rather than of a copy: kept among a copy's numbers under a name of its own. */
+const RACK = "sense.rack:";
 
 /** How the words are worked out: nodes by name, reading each other and the scene's inputs, and which of them each word is. */
 export interface SensesDefinition {
   readonly nodes: Readonly<Record<string, Node>>;
   readonly words: Readonly<Record<Sense, string>>;
+  /** How far, in pixels, a finger is felt by what reads `near`. */
+  readonly near: number;
 }
 
 type Entries = Readonly<Record<string, { readonly makes: unknown }>>;
 
+/** What a group's formulas read: the words, and the entity's motions. */
+interface Read {
+  readonly senses: Set<Sense>;
+  readonly racks: Set<string>;
+}
+
 /** The words a group's formulas read, wherever they are written in it. */
-function readIn(thing: unknown, found: Set<Sense>, entries: Entries, seen: Set<string>): void {
+function readIn(thing: unknown, read: Read, racks: ReadonlyMap<string, string>, entries: Entries, seen: Set<string>): void {
+  const { senses: found } = read;
   if (typeof thing === "string") {
-    if (!/\b(time|hold|tap|finger)\b/.test(thing)) return;
+    if (racks.size === 0 && !/\b(time|hold|tap|drag|finger|near)\b/.test(thing)) return;
     let names: readonly string[];
     try {
       names = namesIn(thing);
@@ -46,6 +62,8 @@ function readIn(thing: unknown, found: Set<Sense>, entries: Entries, seen: Set<s
       return;
     }
     for (const name of names) {
+      if (racks.has(name)) read.racks.add(name);
+      if (name === NEAR) for (const word of ["finger.on", "finger.x", "finger.y"] as const) found.add(word);
       const far = /^(tap|finger)\.far$/.exec(name)?.[1];
       for (const word of far === undefined ? [name] : [`${far}.x`, `${far}.y`]) if (Object.hasOwn(SENSES, word)) found.add(word as Sense);
     }
@@ -54,9 +72,9 @@ function readIn(thing: unknown, found: Set<Sense>, entries: Entries, seen: Set<s
     const { use } = thing as { readonly use?: unknown };
     if (typeof use === "string" && !seen.has(use) && Object.hasOwn(entries, use)) {
       seen.add(use);
-      readIn(entries[use]!.makes, found, entries, seen);
+      readIn(entries[use]!.makes, read, racks, entries, seen);
     }
-    for (const [key, value] of Object.entries(thing)) if (key !== "racks" && key !== "reach") readIn(value, found, entries, seen);
+    for (const [key, value] of Object.entries(thing)) if (key !== "racks" && key !== "reach") readIn(value, read, racks, entries, seen);
   }
 }
 
@@ -64,11 +82,15 @@ function readIn(thing: unknown, found: Set<Sense>, entries: Entries, seen: Set<s
  * The words `use` reads, live, under names of their own among a copy's numbers (`sense.time`). `root` names the group, `frame` is where
  * its path is: a place is brought into it.
  */
-export function sensesOf(use: object, { senses, entries = {} }: { readonly senses?: SensesDefinition; readonly entries?: Entries }, frame: Vals, root: string, sums: Sums, emit: Emit): Vals {
+export function sensesOf(use: object, registry: Pick<Registry, "senses" | "entries">, frame: Vals, root: string, sums: Sums, emit: Emit, racks: ReadonlyMap<string, string> = new Map()): Vals {
+  const { senses, entries = {} } = registry;
   if (senses === undefined) return {};
-  const read = new Set<Sense>();
-  readIn(use, read, entries, new Set());
-  if (read.size === 0) return {};
+  const reads: Read = { senses: new Set(), racks: new Set() };
+  readIn(use, reads, racks, entries, new Set());
+  const read = reads.senses;
+  const others: Record<string, Val> = {};
+  for (const word of reads.racks) others[`${RACK}${word}`] = { ref: emit({ op: "previous", x: racks.get(word)! }), at: 0 };
+  if (read.size === 0) return others;
   const made = new Map<string, string>();
   // A node's name is known before it is written: a sum reads itself, a step ago.
   const write = (name: string): string => {
@@ -80,8 +102,8 @@ export function sensesOf(use: object, { senses, entries = {} }: { readonly sense
     return emit(node, id);
   };
   const live = (word: Sense): Live => ({ ref: write(senses.words[word]), at: SENSES[word] });
-  const out: Record<string, Val> = {};
-  for (const word of ["time", "hold", "tap.ago", "finger.on"] as const) if (read.has(word)) out[`sense.${word}`] = live(word);
+  const out: Record<string, Val> = others;
+  for (const word of ["time", "hold", "tap", "drag", "tap.ago", "finger.on"] as const) if (read.has(word)) out[`sense.${word}`] = live(word);
   for (const what of ["tap", "finger"] as const) {
     if (!read.has(`${what}.x`) && !read.has(`${what}.y`)) continue;
     const { x = 0, y = 0, angle = 0, scale = 1 } = frame;
@@ -103,6 +125,7 @@ export const SENSES_AT_REST: Readonly<Record<string, number>> = SENSES;
 /** The words as a formula reads them: as they are among a copy's numbers, else at rest. */
 export function sensed(numbers: Vals): Vals {
   const out: Record<string, Val> = { ...SENSES };
+  for (const key in numbers) if (key.startsWith(RACK)) out[key.slice(RACK.length)] = numbers[key]!;
   for (const word of SENSE_WORDS) {
     const live = numbers[`sense.${word}`];
     if (live !== undefined) out[word] = live;
@@ -115,3 +138,7 @@ export function farFrom(what: "tap" | "finger", x: Val, y: Val, scope: Vals, sum
   const square = (value: Val): Val => sums.multiply(value, value);
   return sums.maths("sqrt", sums.add(square(sums.subtract(scope[`${what}.x`]!, x)), square(sums.subtract(scope[`${what}.y`]!, y))));
 }
+
+/** How near a finger is to (`x`, `y`), felt as far as `reach`: 1 under it, 0 that far off or where there is none. */
+export const nearTo = (x: Val, y: Val, scope: Vals, reach: number, sums: Sums): Val =>
+  sums.multiply(sums.clamp(sums.subtract(1, sums.divide(farFrom("finger", x, y, scope, sums), reach)), 0, 1), scope["finger.on"]!);
