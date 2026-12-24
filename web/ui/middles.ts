@@ -26,13 +26,13 @@ export interface MiddleLine {
   readonly met: boolean;
 }
 
-/** `at` caught on the nearest middle within `reach`, across and down each by itself; what holds it wins a tie. */
-export function caught(middles: readonly Middle[], at: Point, reach: number): Point {
+/** `at` caught on the nearest middle within `reach`, across and down each by itself, its own for each where a pad is not as wide as high; what holds it wins a tie. */
+export function caught(middles: readonly Middle[], at: Point, reach: number | Point): Point {
   const on = (axis: "x" | "y"): number => {
     let best: number | undefined;
     for (const middle of [...middles].sort((a, b) => Number(b.holder) - Number(a.holder))) {
       const far = Math.abs(middle[axis] - at[axis]);
-      if (far <= reach && (best === undefined || far < Math.abs(best - at[axis]))) best = middle[axis];
+      if (far <= (typeof reach === "number" ? reach : reach[axis]) && (best === undefined || far < Math.abs(best - at[axis]))) best = middle[axis];
     }
     return best ?? at[axis];
   };

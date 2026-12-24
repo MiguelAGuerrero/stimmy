@@ -338,6 +338,13 @@
       .value-pad .pad-line { position: absolute; background: var(--accent); opacity: 0.35; pointer-events: none; }
       .value-pad .pad-line.across { left: 0; right: 0; height: 1px; }
       .value-pad .pad-line.down { top: 0; bottom: 0; width: 1px; }
+      .value-pad .pad-middle { position: absolute; border: 0 dashed #5fe0e6; opacity: 0.55; pointer-events: none; }
+      .value-pad .pad-middle.holder { border-color: #ff6fae; }
+      .value-pad .pad-middle.met { border-style: solid; opacity: 1; }
+      .value-pad .pad-middle.across { left: 0; right: 0; border-top-width: 1px; }
+      .value-pad .pad-middle.down { top: 0; bottom: 0; border-left-width: 1px; }
+      .value-pad .pad-middle.across.met { border-top-width: 2px; margin-top: -1px; }
+      .value-pad .pad-middle.down.met { border-left-width: 2px; margin-left: -1px; }
       .value-pad .pad-dot { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: #e4e6ff; border: 2px solid var(--accent); box-sizing: border-box; pointer-events: none; }
       .blend-rows { flex-wrap: nowrap; margin-bottom: 8px; }
       .guide-mark .box-tools { transition: none; }
@@ -1220,6 +1227,9 @@
         .focus-bar { padding-top: 0; }
         /* In the little room left over it at its highest, the part alone and nothing over it. */
         body[data-drawer="high"]:has(.focus-bar:not([hidden])) :is(#sceneTools, #sceneScope, .canvas-actions, #sceneEdge) { display: none; }
+        /* A place's pad catches as a drag on the scene does: its magnet alone, across from the eye. */
+        body[data-drawer="high"]:has(.focus-bar:not([hidden]) .value-pad) #sceneTools:not([hidden]) { display: flex; left: var(--s2); transform: none; }
+        body[data-drawer="high"]:has(.focus-bar:not([hidden]) .value-pad) #sceneTools :is(button:not(#sceneSnap), output, span) { display: none !important; }
         .focus-grab { display: grid; place-items: center; width: 100%; height: 18px; padding: 0; border: 0; background: none; touch-action: none; }
         .focus-grab::before { content: ""; width: 40px; height: 4px; border-radius: 2px; background: var(--line2); }
       }
