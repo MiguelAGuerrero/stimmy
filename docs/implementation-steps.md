@@ -4093,7 +4093,6 @@ Not yet: a machine is read, not edited; what takes a state on is called by its n
 
 Checked: type check, tests (`test/machines.test.ts`), build. On an emulated iPhone 13, each of the three scenes: its machines listed, a state opened and reached by Tap here (a tap, a hold, three taps), its motion opened and back, and the next state gone to. Not tried on a real phone.
 
-
 ### Step 327: Vigil, a scene of three trials, and what particles lack (the owner: "use the current system and those possibility of states to model something like a spell card battle ... phases have elaborate backgrounds, tessellations, and particles"; "see where the gaps are in creating particle systems or particle pools")
 
 `web/scenes/vigil.ts`, a preset, built with nothing new in the engine. After the form of a shooting game's boss fight; its shapes, colours and names are its own.
@@ -4371,11 +4370,19 @@ Mockups: `docs/mockups/add-columns.html`, `docs/mockups/drawer-heights.html`. On
 
 Checked: type check, tests, build; on an emulated phone at 402×778, 390×664 and 320×568, every view at the three heights, and at 1400×900 and 750×342. At 320×568 Add scrolls a little when the drawer is at its highest. Not tried on a real phone.
 
-### Step 351: a drag that keeps its frames (the owner: "investigate the orbital, I'm getting performance drops"; "use it as a case study for seeing where our rendering pipeline is weak")
+### Step 351: a scene's picture in the middle while it opens (the owner: "Preview open. Weird when loading.")
+
+The picture that stands for a scene while it opens (step 323) was put where the scene before had been drawn. Play moves a scene aside to keep what is chosen in it in view, so after one with something chosen off to a side, the next one's picture stood off to that side, cut by the screen's edge. It now goes to the middle of the scene's room (`keepSceneAt` in `web/main.ts`), and an open sound's preview, framed its own way, is no longer kept as that place.
+
+Not yet: a scene that itself opens moved aside still has its picture in the middle, and moves as it arrives.
+
+Checked: type check, tests, build. On an emulated iPhone 13, from a scene of one's own with its shape 160 px right of the middle, opening Orbitals in Play with its script held back: the picture's middle at 96 of 390 px before, 195 after; the same from Edit, in the middle.
+
+### Step 352: a drag that keeps its frames (the owner: "investigate the orbital, I'm getting performance drops"; "use it as a case study for seeing where our rendering pipeline is weak"; "Also tesselation has frame rate issues when being dragged")
 
 - While something was touched, the page laid out the whole entity up to three times an engine step to know what the finger was on. It is laid out **once a frame, for all that ask** (`web/surfaces.ts`), and `layout` keeps the names it reads (`layingOf`, `src/scene/entity.ts`).
 - **A plain shape clipped inside another is drawn straight onto it**, with no picture of its own and no copy (`insideOf`, `isPlainInside`, `web/render/draw.ts`). The same picture in every scene.
-- A frame of a drag in Orbitals: 55 ms of the page's work to 9, in the container. The scene is as it was. The rest of what it showed, ranked, is in `docs/performance-plan.md`, Case study.
+- A frame of a drag in Orbitals: 55 ms of the page's work to 9, and in Tessellation 31 to 9, in the container. The scene is as it was. The rest of what it showed, ranked, is in `docs/performance-plan.md`, Case study.
 
 Checked: type check, tests, build, bench; the pictures of the 16 built-in scenes that blend or clip, before and after, pixel by pixel; a drag in four scenes on an emulated iPhone 13. Not measured on a real phone.
 
