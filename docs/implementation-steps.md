@@ -4780,3 +4780,10 @@ Measured on an emulated iPhone 13, its processor slowed four times and drawing i
 Richer changes (an ending and a beginning of a scene's own, or one scene's parts becoming the next's) are being looked at apart from this.
 
 Checked: type check, tests, build; on an emulated iPhone 13, all ten scenes, flicks on and back, a change by itself after a minute, the finger and its silence, sound going on from scene to scene, and the studio as it was. Not tried on a real phone.
+
+### Step 384: a path's fill, a stroke raised from nothing, and a stroke on a nested path (the owner, of what step 381 left out: "If they make changing the style of path easier and more expressive then please build")
+- **Fill** (`fillAmount`, 0 at rest) and its colour on a path whose ends meet (a ring, a rose curve), offered only there: what it goes round, under its line. Drawn as slices from its middle to each piece of the line, soft at the line and cut hard where two meet (`wedge`, `web/render/shapes.ts`); fainter than whole, they are one picture. Its colour is `inside`, not `fill`, so what leans a thing's colours leaves a path alone.
+- **Raised from nothing**: a path draws itself when its stroke or fill is above 0 or something moves it. The engine says so as it makes the path (`traces` on the component, `drawsItself` in `src/scene/arrange.ts`), and `isSeen` reads that; `seenBy` is the kind's list of such properties.
+- **Nested**: a path in another's slots has the same rows in its Appearance view. With a stroke or a fill it is a path on each copy, in place of the pivot, each drawn where it is; a motion linked to the stroke moves every copy's. Its line is as its layout was made: it does not follow the nested layout's own knobs as they move, as the group's own does.
+
+Checked: type check, tests, build, bench; on an emulated iPhone 13, a ring and a rose curve filled, the fill's colour and amount changed, `breathes` linked to a stroke of 0, and a spiral in each slot of a ring given a stroke and a motion on it. Not tried on a real phone, nor on WebGPU (headless draws with WebGL).

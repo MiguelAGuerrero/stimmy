@@ -23,10 +23,10 @@ export interface Layer {
 /** What `order` calls a component: a group's own is the group's name. */
 export const layerName = (component: string, use: ComponentUse): string => (use.made !== undefined && component === pathName(use.made) ? use.made : component);
 
-/** Whether a component draws something itself: its kind is seen, or is while one of its properties rests above 0 (a path with a stroke). */
+/** Whether a component draws something itself: its kind is seen, or it is a path that draws its own line (`traces`). */
 export function isSeen(use: ComponentUse, registry: Registry): boolean {
   const kind = componentKind(use, registry);
-  return kind.heard !== true && (kind.unseen !== true || kind.filter === true || (kind.seenBy !== undefined && (componentProperties(use, registry)[kind.seenBy]?.rest ?? 0) > 0));
+  return kind.heard !== true && (kind.unseen !== true || kind.filter === true || (kind.seenBy !== undefined && use.traces !== undefined));
 }
 
 /** An entity's layers, back to front. What draws nothing and holds nothing is left out. */
