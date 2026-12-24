@@ -18,6 +18,7 @@
 import { block, drawn, inScale, valueAt, type Block, type Step } from "./sequence.ts";
 import { ofRole, ROLE_LABELS, wholeOf, type SoundPart, type Stretch } from "./parts.ts";
 import type { Part } from "./trim.ts";
+import { checkBlend, fadeInto, LEAST_FADE, type Blend } from "./blend.ts";
 
 export const SLOTS = ["rest", "touch", "hold", "go"] as const;
 export type Slot = (typeof SLOTS)[number];
@@ -102,6 +103,8 @@ export interface Play {
   readonly on?: string;
   readonly slots: Readonly<Partial<Record<Slot, Slotted>>>;
   readonly bends: Readonly<Partial<Record<Bend, readonly Pull[]>>>;
+  /** How its moments meet (web/sources/blend.ts); missing, each as it is. */
+  readonly blend?: Blend;
 }
 export type Behaviour = Pick<Play, "slots" | "bends">;
 
@@ -143,10 +146,11 @@ const objectOf = (value: unknown): Record<string, unknown> => (typeof value === 
 export function checkPlay(value: unknown): Play | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const given = objectOf(value);
-  const [slots, bends] = [objectOf(given.slots), objectOf(given.bends)];
+  const [slots, bends, blend] = [objectOf(given.slots), objectOf(given.bends), checkBlend(given.blend)];
   return {
     ...(typeof given.sound === "string" ? { sound: given.sound } : {}),
     ...(typeof given.on === "string" ? { on: given.on } : {}),
+    ...(blend === undefined ? {} : { blend }),
     slots: Object.fromEntries(SLOTS.flatMap((slot) => {
       const { how, spot } = objectOf(slots[slot]);
       return typeof how === "string" && Object.hasOwn(HOWS, how) ? [[slot, { how, spot: SPOTS.find((s) => s === spot) ?? "hit" }]] : [];
@@ -216,6 +220,8 @@ export interface VoiceStep extends Step {
   readonly brightness: number;
   /** Seconds until the next. */
   readonly gap: number;
+  /** Made by a slot that is fading under the next. */
+  readonly leaving?: true;
 }
 
 /** From this many steps, a block is grains: a held tone, not hits. */
@@ -284,12 +290,14 @@ export interface Touch {
 export interface Hush {
   readonly slot: Slot;
   readonly over: number;
+  /** It goes on under what comes next: down to this share of its loudness, to ring out there; or 0, still playing as it fades (its steps then say `leaving`). */
+  readonly under?: number;
 }
 
 /** Seconds a touch is held to be held all the way. */
 const HELD_FOR = 2.5;
 /** What is held starts this long after a touch that plays something itself. */
-const HOLD_AFTER = 0.2;
+export const HOLD_AFTER = 0.2;
 /** Resting again this long after letting go. */
 const REST_AFTER = 0.5;
 /** The shortest a touch is: a beat from a sound or the metronome lands and lifts in one step. */
@@ -314,9 +322,11 @@ export interface Performer {
 }
 
 /** One voice as it is played: what it plays, on what sound, at what beat and with what done to it, each read as steps are made. */
-export function createPerformer(read: { readonly play: () => Behaviour; readonly ground: () => Ground; readonly period: () => number; readonly own: () => Shaped }): Performer {
+export function createPerformer(read: { readonly play: () => Behaviour & Pick<Play, "blend">; readonly ground: () => Ground; readonly period: () => number; readonly own: () => Shaped }): Performer {
   const pulls: Record<Bend, number> = { held: 0, across: 0, up: 0, speed: 0, strength: 1 };
   const runs = new Map<Slot, { i: number; next: number; /** Let go: as the touch was then. */ readonly as?: Pulls }>();
+  /** What still plays as it fades, and until when. */
+  let left: { readonly slot: Slot; readonly slotted: Slotted; readonly run: { i: number; next: number; readonly as?: Pulls }; readonly until: number }[] = [];
   let hushes: Hush[] = [];
   let touch: { at: number; speed: number; hold?: number; lifting?: number } | undefined;
   let rests = false;
@@ -329,12 +339,28 @@ export function createPerformer(read: { readonly play: () => Behaviour; readonly
     runs.delete(slot);
     hushes.push({ slot, over });
   };
+  /** `slot` gives way to `into`: under a blend it goes on beneath it; without one it stops, over `cut` seconds, or where that is undefined is left to ring. */
+  const giveWay = (slot: Slot, into: Slot, now: number, cut?: number) => {
+    const { slots, blend } = read.play();
+    const slotted = slots[slot];
+    if (blend === undefined || slotted === undefined) return cut === undefined ? undefined : stop(slot, cut);
+    const over = Math.max(LEAST_FADE, fadeInto(into, blend));
+    const run = runs.get(slot);
+    runs.delete(slot);
+    // Played once, it is all made already: it rings on, quieter.
+    if ((slot === "touch" || slot === "go") && HOWS[slotted.how]!.block.steps === 1) return void hushes.push({ slot, over, ...(blend.over < 0.02 ? {} : { under: blend.over }) });
+    hushes.push({ slot, over, under: 0 });
+    if (run !== undefined) left.push({ slot, slotted, run, until: now + over });
+  };
   const lifted = (now: number) => {
     touch = undefined;
     const { slots } = read.play();
-    if (slots.hold !== undefined) stop("hold", 0.05);
+    if (slots.hold !== undefined) {
+      if (slots.go === undefined) stop("hold", 0.05);
+      else giveWay("hold", "go", now, 0.05);
+    }
     if (slots.go !== undefined) {
-      if (slots.touch !== undefined) stop("touch", 0.05);
+      if (slots.touch !== undefined) giveWay("touch", "go", now, 0.05);
       start("go", now, { ...pulls });
     }
     if (rests && !runs.has("rest")) start("rest", now + REST_AFTER);
@@ -343,12 +369,12 @@ export function createPerformer(read: { readonly play: () => Behaviour; readonly
   return {
     down(now, { strength, across, up, speed }) {
       const { slots } = read.play();
-      stop("go");
+      giveWay("go", slots.touch === undefined ? "hold" : "touch", now, 0.03);
       if (touch !== undefined) stop("hold");
       Object.assign(pulls, { strength, across, up, held: 0 });
       touch = { at: now, speed };
       if (slots.hold !== undefined) {
-        if (runs.has("rest")) stop("rest", 0.12);
+        if (runs.has("rest")) giveWay("rest", slots.touch === undefined ? "hold" : "touch", now, 0.12);
         touch.hold = now + (slots.touch === undefined ? 0 : HOLD_AFTER);
       }
       start("touch", now);
@@ -369,6 +395,7 @@ export function createPerformer(read: { readonly play: () => Behaviour; readonly
     },
     reset() {
       runs.clear();
+      left = [];
       touch = undefined;
       rests = false;
       last = undefined;
@@ -382,6 +409,9 @@ export function createPerformer(read: { readonly play: () => Behaviour; readonly
       if (touch !== undefined) {
         pulls.held = Math.min(1, (now - touch.at) / HELD_FOR);
         if (touch.hold !== undefined && now + ahead >= touch.hold) {
+          // A touch played once goes under what is held; any other goes on with it.
+          const { slots } = read.play();
+          if (slots.touch !== undefined && HOWS[slots.touch.how]!.block.steps === 1) giveWay("touch", "hold", now);
           start("hold", touch.hold);
           delete touch.hold;
         }
@@ -416,6 +446,13 @@ export function createPerformer(read: { readonly play: () => Behaviour; readonly
           }
         }
       }
+      for (const { slot, slotted, run, until } of left) while (run.next < Math.min(until, now + ahead)) {
+        const at = Math.max(run.next, now);
+        const step = voiceStep(slot, slotted, run.i++, at, bentBy(play.bends, run.as ?? pulls), read.own(), read.ground(), read.period());
+        if (step.strength >= SILENT) steps.push({ ...step, leaving: true });
+        run.next = at + step.gap;
+      }
+      left = left.filter(({ until, run }) => run.next < until && until > now);
       const hush = hushes;
       hushes = [];
       return { steps, hush };
@@ -424,7 +461,7 @@ export function createPerformer(read: { readonly play: () => Behaviour; readonly
       return touch !== undefined;
     },
     get busy() {
-      return touch !== undefined || runs.size > 0 || pulls.speed > 0;
+      return touch !== undefined || runs.size > 0 || left.length > 0 || pulls.speed > 0;
     },
   };
 }

@@ -75,7 +75,7 @@ export function kWeighting(rate: number): readonly [Biquad, Biquad] {
 }
 
 /** `samples` through the K-weighting, as a new array. */
-function weighted(samples: Float32Array, rate: number): Float64Array {
+export function weighted(samples: Float32Array, rate: number): Float64Array {
   const out = Float64Array.from(samples);
   for (const { b0, b1, b2, a1, a2 } of kWeighting(rate)) {
     let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
