@@ -58,3 +58,32 @@ test("a key leaves the formula whole: it multiplies what is before it, and a fun
   assert.equal(inserted("index", 0, 5, "sin", 1).text, "sin(index)");
   assert.equal(inserted("", 0, 0, "mix", 3).text, "mix(0, 1, position)");
 });
+
+test("one shape reads its own values and nothing of copies; a layout's knob is each copy's, a radius by index a spiral", () => {
+  const scene = (root: unknown) => open({ ...base, arrangements: { g: root as ArrangementRoot } } as unknown as EntityDefinition);
+  // A library shape: its knob, arithmetic only.
+  const dot = scene({ use: "circle", knobs: { size: 30 } });
+  const size = formulaAt(dot, "g.radius", LIBRARY)!;
+  assert.equal(size.context, "one");
+  assert.deepEqual(size.words, []);
+  assert.deepEqual(across(size, "15 * sqrt(4)", LIBRARY), [30]);
+  assert.match(refusal(size, "10 * index", LIBRARY)!, /index.*not known here/);
+  assert.equal((open(withFormula(dot, size, "15 * 2", LIBRARY)).components!.g!.properties!.radius as { rest: number }).rest, 30);
+  // Its place is the group's, which no copy reads.
+  assert.equal(formulaAt(dot, "g.x", LIBRARY), undefined);
+  // A layout's knob.
+  const ring = open(ring4());
+  const radius = formulaAt(ring, "ring (path).ring.radius", LIBRARY)!;
+  assert.equal(radius.context, "layout");
+  assert.deepEqual(radius.words, ["index", "count", "position"]);
+  assert.deepEqual(radius.others.map((one) => one.key), ["start"]);
+  assert.deepEqual(across(radius, "20 + 10 * index + start", LIBRARY), [20, 30, 40, 50]);
+  const spiral = open(withFormula(ring, radius, "20 + 10 * index", LIBRARY));
+  assert.deepEqual([1, 3].map((i) => Math.round((spiral.components![`ring ${i} bar`]!.properties!.x as { rest: number }).rest)), [20, -40]);
+  // Written as a formula it is still found, and goes back to a number.
+  const again = formulaAt(spiral, "ring (path).ring.radius", LIBRARY)!;
+  assert.equal(again.written, "20 + 10 * index");
+  assert.equal(formulaAt(open(withFormula(spiral, again, 50, LIBRARY)), "ring (path).ring.radius", LIBRARY)!.written, 50);
+  assert.equal(formulaAt(ring, "ring (path).x", LIBRARY), undefined);
+});
+const ring4 = () => ring(4);

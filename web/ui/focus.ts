@@ -2379,9 +2379,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const onIt = isEntryUse(level) ? `in ${groupLabel(definition, group, hooks.registry)}` : `on each of ${where}`;
     section("Yours", hooks.parts.offered().map(([name, entry]) => libChip(entry.label ?? name, entry.about, () => fill({ use: name }, `${entry.label} in ${isEntryUse(level) ? groupLabel(definition, group, hooks.registry) : where}`, partName(entry.label ?? name)))));
     section("Shapes", entriesIn(hooks.registry, "shape").map(([name, entry]) => libChip(name, entry.about, () => fill({ use: name }, `${name} ${onIt}`))));
-    section("Layouts", entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container !== undefined).map(([name, entry]) => libChip(name, entry.about, () => fill(emptyPath(name, hooks.registry), `a ${name} in ${where}`, name), pathPreview(name, hooks.registry))));
+    section("Layouts", [
+      ...entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container !== undefined).map(([name, entry]) => libChip(name, entry.about, () => fill(emptyPath(name, hooks.registry), `a ${name} in ${where}`, name), pathPreview(name, hooks.registry))),
+      // The designs, each a layout whose slots shape what is put in them (they were Compositions until step 343).
+      ...entriesIn(hooks.registry, "composition").map(([name, entry]) => libChip(name, entry.about, () => fill({ use: name }, `${name} ${onIt}`))),
+    ]);
     section("Paths", entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container === undefined).map(([name, entry]) => libChip(name, `An empty ${name} on each copy, to fill in turn: ${entry.about}`, () => fill(emptyPath(name), `a ${name} on each of ${where}`, name), pathPreview(name, hooks.registry))));
-    section("Compositions", entriesIn(hooks.registry, "composition").map(([name, entry]) => libChip(name, entry.about, () => fill({ use: name }, `${name} ${onIt}`))));
     // Groups already in the scene, moved in: each copy then holds that group, one thing edited once.
     if (replace === undefined) {
       const others = Object.keys(definition.arrangements ?? {}).filter((name) => name !== group);
@@ -2577,7 +2580,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const top = atRoot || scene.only() !== undefined;
         head.append(crumbs(roots()));
         // The scene itself holds things, not shapes: one added to it is in a holder of its own, beside the others.
-        head.append(chip("＋ Add", "Add a shape, a layout of copies or a composition from the library", atRoot ? scene.add : () => go({ at: "adding" }), "add"));
+        head.append(chip("＋ Add", "Add a shape or a layout of copies from the library", atRoot ? scene.add : () => go({ at: "adding" }), "add"));
         if (hooks.parts.editing !== undefined) head.append(chip("Done", "Back to where this component was opened", hooks.parts.done, "fill"));
         // Where the scene holds several things, one on the finished picture; else a layer in front of all there is.
         if (atRoot && root !== undefined) head.append(chip("＋ Effect", "Add an effect on the whole scene", () => visit({ entity: root, to: { at: "adding" } }), "add"));
@@ -3048,7 +3051,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         if (made === undefined) {
           const itself: Card = { label: SHAPE_NAMES[use?.kind ?? ""] ?? use?.kind ?? "shape", face: icon(componentIcon(use?.kind ?? "")), to: { at: "part", component, own: true }, own: true };
           head.append(crumbs([...downTo(definition, component), ...(self ? [{ label: component, to: { at: "part", component } as Focus }, { label: itself.label }] : [{ label: partLabel(definition, component) }])]));
-          if (group) head.append(chip("＋ Add", "Add a shape, a layout of copies or a composition to this group", () => go({ at: "adding", into: component }), "add"));
+          if (group) head.append(chip("＋ Add", "Add a shape or a layout of copies to this group", () => go({ at: "adding", into: component }), "add"));
           if (group) body.append(layered(definition, [...(pivot || real ? [] : [itself]), ...holds]));
         }
         else {

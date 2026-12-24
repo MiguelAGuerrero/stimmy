@@ -91,6 +91,15 @@ export interface Ui {
   readonly lock?: () => HTMLElement;
 }
 /** A slider as its row. */
+/** A formula's field as a value of its view, like any slider's row: found by the views (web/ui/value-tiles.ts) by the property it sets. */
+function asValue(ui: Ui, key: string, field: HTMLElement): HTMLElement {
+  const property = ui.property?.(key);
+  if (property === undefined) return field;
+  field.classList.add("num", "fx-row");
+  field.dataset.property = property;
+  field.querySelector(".formula-name")?.classList.add("knob-name");
+  return field;
+}
 const rowOf = (ui: Ui, key: string, control: NumberControl) => ui.row?.(key, control) ?? control.element;
 
 /** How a group's controls are built: live while it is small enough to make afresh as a slider moves. */
@@ -110,7 +119,7 @@ export function knobRows(use: EntryUse, ui: Ui, set: (knobs: Record<string, Form
     const now = knobNumber(entry, use.knobs, knob);
     const write = (value: Formula) => set({ ...(use.knobs ?? {}), [knob]: value });
     if (now === undefined) {
-      box.append(formulaField(knob, use.knobs![knob]!, write));
+      box.append(asValue(ui, knob, formulaField(spec.label ?? knob, use.knobs![knob]!, write)));
       continue;
     }
     const control = numberControl({
@@ -317,14 +326,7 @@ export function shapeRowsOf(of: ShapeOf, wanted: (key: string) => boolean = () =
 /** One property's slider, or its formula when it is not a number. */
 function propertyRow(row: { key: string; label: string; rest: number; range: { min: number; max: number }; whole?: boolean; choices?: readonly string[]; measure?: Measure }, value: Formula, ui: Ui, write: (value: Formula) => string | undefined, key: string, head: Node[] = []): HTMLElement {
   if (typeof value !== "number") {
-    const field = formulaField(row.label, value, (formula) => write(formula));
-    const property = ui.property?.(row.key);
-    if (property !== undefined) {
-      field.classList.add("num", "fx-row");
-      field.dataset.property = property;
-      field.querySelector(".formula-name")?.classList.add("knob-name");
-    }
-    return field;
+    return asValue(ui, row.key, formulaField(row.label, value, (formula) => write(formula)));
   }
   const { to, from } = shownAs(row);
   const made = rowOf(ui, row.key, numberControl({
@@ -636,7 +638,7 @@ export function arrangementPanel(name: string, root: ArrangementRoot, context: C
   return el("div", "arrangement-panel", status, layout, applying, tools);
 }
 
-/** The library to add from: one's own components, shapes, layouts that give rooms, paths and compositions. */
+/** The library to add from: one's own components, shapes, layouts that give rooms and paths (compositions were here until step 343: the owner). */
 export function addPanel(context: ComponentsContext): HTMLElement {
   const { definition, registry } = context;
   const box = el("div", "add-body components-add");
@@ -680,14 +682,17 @@ export function addPanel(context: ComponentsContext): HTMLElement {
     return svg;
   };
   group("Yours", (context.parts?.() ?? []).map(([name, entry]) => chip(entry.label ?? name, entry.about, "keep", () => add(name, rootFor(name, entry), partName(entry.label ?? name)))));
-  group("Layouts", STARTERS.filter((starter) => registry.entries?.[starter.use]?.container !== undefined).map((starter) => {
-    const b = chip(starter.label, registry.entries![starter.use]!.about, "arrange", () => add(starter.use, starterRoot(starter)));
-    b.firstElementChild!.replaceWith(rooms(starter));
-    return b;
-  }));
+  // Layouts: rooms to fill, and the designs (sunburst, mandala), each a layout whose slots shape what is put in them (the owner, step 343: they were Compositions).
+  group("Layouts", [
+    ...STARTERS.filter((starter) => registry.entries?.[starter.use]?.container !== undefined).map((starter) => {
+      const b = chip(starter.label, registry.entries![starter.use]!.about, "arrange", () => add(starter.use, starterRoot(starter)));
+      b.firstElementChild!.replaceWith(rooms(starter));
+      return b;
+    }),
+    ...entriesIn(registry, "composition").map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)))),
+  ]);
   group("Shapes", entriesIn(registry, "shape").map(([name, entry]) => chip(name, entry.about, componentIcon((entry.makes as ShapeMade).kind), () => add(name, byItself(rootFor(name, entry), registry)))));
   if (context.voice !== undefined) group("Sounds", [chip("voice", "A sound played by touch", "voice", context.voice)]);
   group("Paths", entriesIn(registry, "place").filter(([, entry]) => entry.container === undefined).map(([name, entry]) => chip(name, `An empty path, ${entry.about}: fill it with shapes or other paths`, "arrange", () => add(name, rootFor(name, entry)))));
-  group("Compositions", entriesIn(registry, "composition").map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)))));
   return box;
 }

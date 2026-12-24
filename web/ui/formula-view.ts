@@ -87,6 +87,7 @@ export function formulaView(hooks: FormulaHooks, property: string, plain: HTMLEl
   shown.setAttribute("aria-hidden", "true");
   const keep = el("button", "fx-keep", "ƒ+");
   keep.type = "button";
+  keep.hidden = !at.words.includes("position");
   keep.setAttribute("aria-label", "Save as a function");
   const field = el("div", "fx-field", el("label", "", `${at.label} =`), el("div", "fx-typed", shown, input), keep);
   const suggest = el("div", "fx-suggest scroll-x");
@@ -113,6 +114,7 @@ export function formulaView(hooks: FormulaHooks, property: string, plain: HTMLEl
 
   /** What the formula gives each copy. */
   const draw = () => {
+    graph.classList.toggle("one", at.copies.length < 2);
     const by = Math.min(devicePixelRatio || 1, 2);
     const [w, h] = [graph.clientWidth, graph.clientHeight];
     if (w === 0) return;
@@ -128,6 +130,16 @@ export function formulaView(hooks: FormulaHooks, property: string, plain: HTMLEl
     }
     pen.clearRect(0, 0, w, h);
     const n = each.length;
+    if (n < 2) {
+      // One shape: what it comes to, and nothing to compare it with.
+      const is = `= ${+(each[0] ?? 0).toFixed(3)}`;
+      pen.fillStyle = "#aab4ff";
+      pen.font = "600 20px ui-monospace, SFMono-Regular, Menlo, monospace";
+      pen.textAlign = "left";
+      pen.fillText(is, 10, h / 2 + 7);
+      graph.setAttribute("aria-label", `${at.label} ${is}`);
+      return;
+    }
     let [low, high] = [Math.min(0, ...each), Math.max(0, ...each)];
     if (high - low < 1e-9) high = low + 1;
     const [L, R, T, B] = [10, 10, 18, 18];
@@ -183,7 +195,7 @@ export function formulaView(hooks: FormulaHooks, property: string, plain: HTMLEl
     // The word being typed becomes the name, rather than what a function is given.
     if (word > 0) input.setRangeText("", (input.selectionStart ?? 0) - word, input.selectionStart ?? 0, "end");
     const [from, to] = [input.selectionStart ?? input.value.length, input.selectionEnd ?? input.value.length];
-    const next = inserted(input.value, from, to, named.name, named.takes);
+    const next = inserted(input.value, from, to, named.name, named.takes, at.words.includes("position") ? "position" : at.others[0]?.key ?? "1");
     input.value = next.text;
     input.focus({ preventScroll: true });
     input.setSelectionRange(next.from, next.to);
