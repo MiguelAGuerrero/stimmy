@@ -4850,12 +4850,19 @@ A moment of the Voice view could play only what was marked as a build-up, a hit 
 - **Cleared by a press**: what is chosen under Plays and under Does has a small ×. Chosen for again, the moment does the rest as before. None is gone from Does.
 - **Checked**: type check, tests, build; on emulated phones at 390×844, 320×568 and on its side. Not tried on a real phone.
 
-### Step 388: the motions in an empty Motions (the owner: "The motions empty state is ambiguous")
+### Step 388: a path's fill, a stroke raised from nothing, and a stroke on a nested path (the owner, of what step 381 left out: "If they make changing the style of path easier and more expressive then please build")
+- **Fill** (`fillAmount`, 0 at rest) and its colour on a path whose ends meet (a ring, a rose curve), offered only there: what it goes round, under its line. Drawn as slices from its middle to each piece of the line, soft at the line and cut hard where two meet (`wedge`, `web/render/shapes.ts`); fainter than whole, they are one picture. Its colour is `inside`, not `fill`, so what leans a thing's colours leaves a path alone.
+- **Raised from nothing**: a path draws itself when its stroke or fill is above 0 or something moves it. The engine says so as it makes the path (`traces` on the component, `drawsItself` in `src/scene/arrange.ts`), and `isSeen` reads that; `seenBy` is the kind's list of such properties.
+- **Nested**: a path in another's slots has the same rows in its Appearance view. With a stroke or a fill it is a path on each copy, in place of the pivot, each drawn where it is; a motion linked to the stroke moves every copy's. Its line is as its layout was made: it does not follow the nested layout's own knobs as they move, as the group's own does.
+
+Checked: type check, tests, build, bench; on an emulated iPhone 13, a ring and a rose curve filled, the fill's colour and amount changed, `breathes` linked to a stroke of 0, and a spiral in each slot of a ring given a stroke and a motion on it. Not tried on a real phone, nor on WebGPU (headless draws with WebGL).
+
+### Step 389: the motions in an empty Motions (the owner: "The motions empty state is ambiguous")
 
 With nothing moving a thing yet its Motions view was blank, with no way to add one: a motion was made only from a value's link (left open at step 305).
 
 - **Empty, the view is the motions themselves** (`web/ui/motion-picker.ts`): a picture each under what plays them, By itself, Tap, Hold and Finger, the person's own first. No sentence says what to do. Those that only work a number out for others (eases, tap count, state ...) are left to a value's link, and one with nothing to move here is not shown.
-- **One touched is on the thing at once**, on what it usually moves, and its own level opens to change it. A path is not asked about, as the tray does: it is moved by its scale, its turn or its place, and tinted only if it has a line (`movedOnWhole`, `web/ui/links.ts`).
+- **One touched is on the thing at once**, on what it usually moves, and its own level opens to change it. A path is not asked about, as the tray does: it is moved by its scale, its turn or its place, and tinted only if it has a line or a fill (`movedOnWhole`, `web/ui/links.ts`).
 - **With some, ＋ Add** beside the title opens the same tiles, a level under Motions. In the lowest drawer both are in its one row. The last one removed, the tiles are back.
 
 Checked: type check, tests, build. In Chromium on an emulated iPhone 13: every motion shown added to a ring and undone, several on a circle held in a ring, one removed and undone, the drawer at its lowest and tallest; and at 1280 by 800. No page errors. Not tried on a real phone.

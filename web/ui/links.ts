@@ -176,7 +176,9 @@ export function movedOnWhole(behaviour: string, component: string, kind: string,
   const own = knobs.filter((knob) => knob.component === component && suits(behaviour, knob));
   const expression = BUILT_IN.expressions?.[kindOf(behaviour)];
   const named = (name: string) => own.find((knob) => knob.property === `${component}.${name}`);
-  const first = kindOf(behaviour) === "tint" ? (kind === "path" && !knobs.some((knob) => knob.property === `${component}.strokeWidth` && knob.rest > 0) ? undefined : own[0]) // A path with no stroke has no colour to be seen.
+  // A path has a colour to be seen only where it has a line, or is filled.
+  const seen = (name: string) => kind !== "path" || knobs.some((knob) => knob.property === `${component}.${name}` && knob.rest > 0);
+  const first = kindOf(behaviour) === "tint" ? own.find((knob) => seen(knob.property.endsWith(".inside.l") ? "fillAmount" : "strokeWidth"))
     : expression?.place !== undefined ? named("x")
     : expression?.turns === true || ["spins", "swing", "drives"].includes(kindOf(behaviour)) ? named("angle")
     : named("scale");

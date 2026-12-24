@@ -381,15 +381,18 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
   // An arrangement's path (docs/path-plan.md): what its copies are laid along, a thing of its own. Its place, turn and
   // scale carry every copy; touching its guide selects it.
   path: {
-    about: "the path an arrangement lays its copies along: unseen but for its guide, unless it has a stroke, a line drawn along it; move, turn or scale it and every copy follows",
+    about: "the path an arrangement lays its copies along: unseen but for its guide, unless it has a stroke, a line drawn along it, or a fill; move, turn or scale it and every copy follows",
     properties: {
       strokeWidth: { type: "length", rest: 0, range: { min: 0, max: 40 }, label: "stroke", section: "appearance", about: "how thick a line is drawn along it: 0 none" },
       ...onlyWith("strokeWidth", colour("stroke", 0.812, 0.086, 258.2)),
+      fillAmount: { type: "amount", rest: 0, range: { min: 0, max: 1 }, label: "fill", section: "appearance", about: "how much of what it goes round is filled, where its ends meet: 0 none" },
+      // Not `fill`, a shape's own colour: what leans a thing's colours leaves a path's, which most have none of, alone.
+      ...onlyWith("fillAmount", colour("inside", 0.812, 0.086, 258.2)),
     },
-    colours: ["stroke"],
-    colourLabels: { stroke: "stroke colour" },
+    colours: ["stroke", "inside"],
+    colourLabels: { stroke: "stroke colour", inside: "fill colour" },
     unseen: true,
-    seenBy: "strokeWidth",
+    seenBy: ["strokeWidth", "fillAmount"],
     glyph: "∿",
   },
   // What a path's copies hold (docs/path-plan.md, stage 2): the shape's own properties, one set for every copy.

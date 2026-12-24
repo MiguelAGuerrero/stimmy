@@ -135,9 +135,10 @@ test("a link on a size follows it when the size is changed, there and back, and 
   assert.equal(at(followSizes(start, both, LIBRARY)), 5);
 });
 
-test("a motion picked for a thing as a whole: a path is moved by the like of what a shape is, and tinted only where it has a line", () => {
+test("a motion picked for a thing as a whole: a path is moved by the like of what a shape is, and tinted only where it has a line or a fill", () => {
   const knob = (name: string, more: Partial<Knob> = {}): Knob => ({ property: `ring.path.${name}`, component: "ring.path", label: name, type: "length", rest: 0, ...more });
-  const path = [knob("x"), knob("y"), knob("angle", { type: "angle" }), knob("scale", { type: "amount", rest: 1 }), knob("strokeWidth"), knob("stroke.l", { type: "colour", channels: ["ring.path.stroke.l", "ring.path.stroke.c", "ring.path.stroke.h"], rests: [0.8, 0.09, 258] })];
+  const path = [knob("x"), knob("y"), knob("angle", { type: "angle" }), knob("scale", { type: "amount", rest: 1 }), knob("strokeWidth"), knob("stroke.l", { type: "colour", channels: ["ring.path.stroke.l", "ring.path.stroke.c", "ring.path.stroke.h"], rests: [0.8, 0.09, 258] }),
+    knob("fillAmount"), knob("inside.l", { type: "colour", channels: ["ring.path.inside.l", "ring.path.inside.c", "ring.path.inside.h"], rests: [0.8, 0.09, 258] })];
   const moved = (motion: string, on = path) => movedOnWhole(motion, "ring.path", "path", on, []).map((k) => k.property.slice("ring.path.".length));
   assert.deepEqual(moved("breathes"), ["scale"]);
   assert.deepEqual(moved("pulse"), ["scale"]);
@@ -145,6 +146,7 @@ test("a motion picked for a thing as a whole: a path is moved by the like of wha
   assert.deepEqual(["drifts", "followsFinger"].flatMap((motion) => moved(motion)), ["x", "x"]);
   assert.deepEqual(moved("tint"), []);
   assert.deepEqual(moved("tint", path.map((k) => (k.label === "strokeWidth" ? { ...k, rest: 4 } : k))), ["stroke.l"]);
+  assert.deepEqual(moved("tint", path.map((k) => (k.label === "fillAmount" ? { ...k, rest: 1 } : k))), ["inside.l"]);
   assert.deepEqual(movedOnWhole("breathes", "disc", "disc", knobs, []).map((k) => k.property), ["disc.radius"], "a shape, as ever");
 });
 
