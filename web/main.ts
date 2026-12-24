@@ -1845,36 +1845,34 @@ function markPointed(): void {
   const name = pointed?.entity ?? selected;
   const live = world.entities[name];
   const at = world.placed[name];
-  // A box round each of them, while they are few enough to tell apart; round them all, past that.
-  let boxes: { x0: number; y0: number; x1: number; y1: number }[] = [];
+  // One box round all of what is pointed at: a group's copies together, never a box on each, which would bury them.
+  let box: Box | undefined;
   if (pointed !== undefined && live !== undefined && at !== undefined && shell.mode === "edit" && shell.showing("scene") && !listening() && name !== world.root && shownInScene(name)) {
-    if (pointed.only === undefined) {
-      const reach = reachNow(name) || 24;
-      boxes = [{ x0: at.x - reach, y0: at.y - reach, x1: at.x + reach, y1: at.y + reach }];
-    } else {
-      for (const [component, place] of Object.entries(layout(live.definition, exposedValues(live.entity, live.state), LIBRARY))) {
-        if (!pointed.only.has(component) || isUnseen(live.definition.components?.[component]?.kind ?? "")) continue;
-        const [x, y, reach] = [at.x + place.x, at.y + place.y, place.reach || 8];
-        boxes.push({ x0: x - reach, y0: y - reach, x1: x + reach, y1: y + reach });
+    if (pointed.only === undefined) box = round(at.x, at.y, reachNow(name) || 24);
+    else {
+      const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
+      const members = new Set([...pointed.only].filter((component) => places[component] !== undefined && !isUnseen(live.definition.components?.[component]?.kind ?? "")));
+      if (members.size > 0) {
+        const all = filled(live, { id: name, members }, places).reduce(joined);
+        // Something flat or gone small still has a box to see.
+        const [x, y] = [at.x + (all.left + all.right) / 2, at.y + (all.top + all.bottom) / 2];
+        const [w, h] = [Math.max(8, (all.right - all.left) / 2), Math.max(8, (all.bottom - all.top) / 2)];
+        box = { left: x - w, right: x + w, top: y - h, bottom: y + h };
       }
-      if (boxes.length > 24) boxes = [boxes.reduce((all, one) => ({ x0: Math.min(all.x0, one.x0), y0: Math.min(all.y0, one.y0), x1: Math.max(all.x1, one.x1), y1: Math.max(all.y1, one.y1) }))];
     }
   }
   const centre = origin();
   const zoom = viewScale();
-  const placed = boxes.map((box) => [centre.x + box.x0 * zoom - 3, centre.y + box.y0 * zoom - 3, (box.x1 - box.x0) * zoom + 6, (box.y1 - box.y0) * zoom + 6].map(Math.round) as [number, number, number, number]);
-  const key = placed.join(" ");
+  const placed = box === undefined ? undefined : [centre.x + box.left * zoom - 3, centre.y + box.top * zoom - 3, (box.right - box.left) * zoom + 6, (box.bottom - box.top) * zoom + 6].map(Math.round);
+  const key = placed?.join(" ") ?? "";
   if (key === pointShown) return;
   pointShown = key;
-  pointMark.hidden = placed.length === 0;
-  while (pointMark.childElementCount > placed.length) pointMark.lastElementChild!.remove();
-  while (pointMark.childElementCount < placed.length) pointMark.append(document.createElement("i"));
-  placed.forEach(([x, y, w, h], k) => {
-    const box = pointMark.children[k] as HTMLElement;
-    box.style.width = `${w}px`;
-    box.style.height = `${h}px`;
-    box.style.transform = `translate(${x}px, ${y}px)`;
-  });
+  pointMark.hidden = placed === undefined;
+  if (placed === undefined) return;
+  const [x, y, w, h] = placed;
+  pointMark.style.width = `${w}px`;
+  pointMark.style.height = `${h}px`;
+  pointMark.style.transform = `translate(${x}px, ${y}px)`;
 }
 selectionMark.setAttribute("aria-hidden", "true");
 canvas.after(selectionMark, pointMark);

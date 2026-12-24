@@ -4674,6 +4674,12 @@ With the drawer at its highest the view is fitted to what is chosen (step 304), 
 
 Checked: type check, 1366 tests, build; at 390×780, twelve lines scattered, a thickness of `2 + nearest.length / 6` from the suggestions.
 
+### Step 404: one box round a group (the owner: "the border boxes on all of the components is a bit hard on the eyes. Just show the bounding box over the entire group")
+
+A row in the list's band is boxed in the scene (step 273); a group of up to 24 copies had a box on each, which buried it. Now whatever the row holds has one box round all of it (`markPointed` in `web/main.ts`), measured from its shapes' own boxes (`filled`) rather than from how far each reaches, so it sits close round what is drawn.
+
+Checked: type check, tests, build; on an emulated iPhone 13, Tapered, Bars, Lotus and Garden, groups and single shapes. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
