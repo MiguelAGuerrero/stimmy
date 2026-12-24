@@ -89,7 +89,7 @@ test("a voice is dry unless it says how much of it is in the room, and how much 
 
 test("left alone, a voice plays a note now and then: none at first, most steps silent, no two runs of notes alike", () => {
   assert.ok(proposed("rest").some(({ how }) => how === "Muse"));
-  const ground: Ground = { part: { start: 0, end: 2 }, parts: partsFrom({ attack: 0.5, release: 0.6 }, { start: 0, end: 2 }), peak: () => 1 };
+  const ground: Ground = { part: { start: 0, end: 2 }, end: 2, parts: partsFrom({ attack: 0.5, release: 0.6 }, { start: 0, end: 2 }), peak: () => 1 };
   const steps = Array.from({ length: 64 }, (_, i) => voiceStep("rest", { how: "Muse", spot: "hit" }, i, 0, UNBENT, UNBENT, ground, 0.5));
   assert.ok(steps[0]!.strength === 0 && steps[1]!.strength === 0);
   const heard = steps.filter(({ strength }) => strength > 0.015);

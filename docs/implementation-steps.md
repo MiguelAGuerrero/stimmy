@@ -4612,6 +4612,16 @@ Checked: type check, tests (`test/harmony.test.ts`), build, bench (no difference
 
 Not built: richer tones for a scene's voice (it is one wave through one filter); a harmony chosen or edited in the app; a sustained voice (`voice` without `plays`) and a struck one drawn to the chord; the echo in time with the tempo; the other 37 scenes.
 
+### Step 371: a voice and the parts it plays (the owner: "every time I clicked it, it selected that region … so I understand more explicitly that I'm pulling in from parts"; "The drawer becomes more rich when given more space")
+
+The Voice view built from `docs/mockups/voice-parts.html`. The four moments of a touch stand over the sound's wave, a ribbon from each to the part it plays, all named and in the part's colour.
+
+- A moment opens two rows laid out alike: Plays, one of the sound's marked parts, a hit and its tail, or all of it; and Does, what is done to it. What it does changes without changing what it plays.
+- A tap on the wave opens the part there and never changes what a moment plays. A part is heard, slid, its ends dragged, its kind changed, copied, deleted, undone, and given to the moments that play it (Played by). It belongs to the sound: changed here, it is changed wherever that sound is. A tone's parts are its own, heard and chosen but not marked.
+- In the data a slot has an optional `part`, the id of the one picked, beside `spot`, its kind (`partsPlayed`). Scenes kept before play as they did, but for one thing: a hit and tail that are apart in the sound now both sound, laid together after its end (`joinedOf`, `laidTogether`), where before the hit was alone. An edit that would change which part is the first of its kind keeps each moment on the one it played.
+- By the drawer's height: low, one row; middle, rows that swipe; high, grids, sliders for the gestures used and for a part's ends, and the behaviours. On a large screen the view has the whole Scene panel while it is open, as states do.
+- Next, elsewhere: how the parts meet (Blend).
+
 ## Not built yet, or open
 
 | Item | Status |

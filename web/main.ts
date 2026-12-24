@@ -64,7 +64,7 @@ import { aloneOf, framed, inCopy, joined, type Box } from "./ui/alone.ts";
 import { attachFocus, located, steppedInto, type EntityCard, type Focus, type FocusBar } from "./ui/focus.ts";
 import { allApart, groupedRound } from "./ui/layer-edits.ts";
 import { playedVoicesOf, playOf, VOICE_GIVES, voiceInput, voiceLabel, voiceOf, voiceOn, voicesOn, withPlay, withVoice, type VoiceGives } from "./ui/voices.ts";
-import { voiceView, type VoiceAt } from "./ui/voice-view.ts";
+import { voiceView, type VoiceAt, type VoiceShown } from "./ui/voice-view.ts";
 import { createSurfaces } from "./surfaces.ts";
 import { createVoiceTouch, targetIn, voiceKey } from "./voice-touch.ts";
 import type { Slot, Touch } from "./sources/voice.ts";
@@ -1113,6 +1113,7 @@ function showBand(): void {
   stateBand.show(holding === undefined || chart === undefined ? undefined : { chart, held: holding, trying: holding.trying, within, beside: [...besideNow.buttons, ...tools] });
   if (holding === undefined || chart === undefined) head.append(...besideNow.buttons, ...tools);
   document.body.toggleAttribute("data-states", focusBar.stating !== undefined);
+  document.body.toggleAttribute("data-voice", focusBar.voice !== undefined);
 }
 
 /**
@@ -1490,7 +1491,9 @@ function voiceSound(voice: string, sound: string | undefined): void {
   const { definition, racks } = world.entities[selected]!;
   const play = playOf(definition, voice);
   if (play === undefined) return;
-  const { sound: _was, ...rest } = play;
+  const { sound: _was, ...kept } = play;
+  // The parts picked were of the sound before: the same kinds are played of this one.
+  const rest = sound === play.sound ? kept : { ...kept, slots: Object.fromEntries(Object.entries(play.slots).map(([slot, { part: _part, ...slotted }]) => [slot, slotted])) };
   editVoices({ definition: withPlay(definition, voice, sound === undefined ? rest : { ...rest, sound }), racks });
 }
 /** A voice played in Edit, from its view or on what it is on. */
@@ -1553,7 +1556,7 @@ function removeVoices(entity: string, names: readonly string[]): string | undefi
   return undefined;
 }
 /** The view of a voice of the chosen entity: `named`, or the one on `target`, or what to choose where there is none. */
-function voiceOfChosen(target: string | undefined, named: string | undefined, at: VoiceAt): HTMLElement {
+function voiceOfChosen(target: string | undefined, named: string | undefined, at: VoiceAt): VoiceShown {
   const entity = selected;
   const now = () => world.entities[entity]!;
   const voice = named ?? voiceOn(now().definition, target);
@@ -1584,6 +1587,14 @@ function voiceOfChosen(target: string | undefined, named: string | undefined, at
     period: () => metronome.settings.period!.value,
     press: (touch, alone) => pressVoice(key, touch, alone),
     trace: () => playedVoices.trace(key),
+    parts: () => (play?.sound === undefined ? undefined : sounds?.parts(play.sound)),
+    mark: play?.sound === undefined || sounds?.voice(play.sound) === undefined ? undefined : (parts) => sounds!.mark(play.sound!, parts),
+    hear: (stretch) => {
+      player.unlock();
+      if (transport.paused) transport.setPaused(false);
+      playedVoices.hear(key, stretch);
+      needsDraw = true;
+    },
   });
 }
 

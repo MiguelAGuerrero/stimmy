@@ -119,3 +119,18 @@ test("a tap while its sound is still being read is heard once it is, and a sound
   assert.equal(other.ctx.sources.length, 1);
   other.end();
 });
+
+test("a part heard by itself sounds that part once, and a touch takes over from it", async () => {
+  const it = voice("Pluck", () => Promise.resolve(LONG));
+  it.step(0.02);
+  await settled();
+  it.played.hear("v", LONG.parts![1]!);
+  assert.equal(it.ctx.sources.length, 1);
+  const [step] = it.played.trace("v").steps;
+  assert.deepEqual([step!.slot, step!.from], ["part", 1]);
+  it.touch(true);
+  it.step(0.1);
+  assert.ok(it.ctx.sources[0]!.ends <= it.ctx.currentTime, "it is stopped");
+  assert.equal(it.ctx.sources.length, 2);
+  it.end();
+});
