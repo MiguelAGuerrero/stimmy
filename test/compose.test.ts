@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { createScene, expandRepeats, instantiate, isEntryUse, replaceEntity, slotsOf, spacing, stepScene, withProperty, type EntityDefinition } from "../src/scene/index.ts";
-import { addedAt, applyEntry, byItself, emptied, emptyPath, entriesIn, filled, fitted, heldLabel, pathAt, takenOffAt, withPathAt, holdings, holdsNothing, movedInto, formulaOf, freshName, madeCount, movedStep, nestedCount, openAsComponents, repeatGroup, rolled, rollRoot, rootFor, selected, switched, unmade, withArrangement, withoutComponent } from "../web/ui/compose.ts";
+import { copyCentres, createScene, expandRepeats, instantiate, isEntryUse, replaceEntity, slotsOf, spacing, stepScene, withProperty, type Arrangement, type EntityDefinition } from "../src/scene/index.ts";
+import { addedAt, applyEntry, byItself, emptied, emptyPath, entriesIn, filled, fitted, heldLabel, pathAt, takenOffAt, withPathAt, holdings, holdsNothing, movedInto, formulaOf, freshName, madeCount, movedStep, nestedCount, openAsComponents, repeatGroup, rolled, rollRoot, rootFor, selected, switched, unmade, withArrangement, withoutComponent, roomIn } from "../web/ui/compose.ts";
 import { planLanes } from "../web/ui/lanes.ts";
 import { GARDEN_ENTITY } from "./wheel.ts";
 import { SCENES } from "../web/scenes/index.ts";
@@ -13,17 +13,18 @@ import { CIRCLE } from "./circle.ts";
 const empty: EntityDefinition = { properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } };
 const made = (definition: EntityDefinition) => expandRepeats(definition, LIBRARY);
 
-test("adding from the library: a composition or a shape as a use, a place as an empty path of twelve slots", () => {
+test("adding from the library: a composition or a shape as a use, a place as twelve copies of nothing yet, a line one as its line, any other as slots", () => {
   const sun = rootFor("sunflower", LIBRARY.entries!.sunflower!);
   assert.deepEqual(sun, { use: "sunflower" });
   const ring = rootFor("ring", LIBRARY.entries!.ring!);
   assert.ok(!isEntryUse(ring) && ring.count === 12);
   assert.ok(holdsNothing(ring));
   const def = made(withArrangement(empty, "ring", ring));
-  // Nothing drawn: only its path, unseen, and twelve slots where something can go.
+  // Nothing along it: a line has no slots (step 416), a grid twelve where something can go.
   assert.equal(madeCount(def, "ring"), 0);
   assert.ok(def.components?.["ring (path)"] !== undefined);
-  assert.equal(slotsOf(ring, LIBRARY).slots.length, 12);
+  assert.equal(slotsOf(ring, LIBRARY).slots.length, 0);
+  assert.equal(slotsOf(rootFor("grid", LIBRARY.entries!.grid!), LIBRARY).slots.length, 12);
   assert.equal(freshName(def, "ring"), "ring 2");
   assert.equal(freshName(def, "dot"), "dot");
 });
@@ -137,12 +138,12 @@ test("filling a path: a shape on each copy, another path nested, a group of the 
   assert.equal(madeCount(made(withArrangement(empty, "r", circles)), "r"), 12);
   assert.equal(slotsOf(circles, LIBRARY).slots.length, 0);
   assert.deepEqual(holdings(circles).map((level) => level.label), ["ring ×12", "circle"]);
-  // A path: a ring of empty spirals, its slots six on each, each spiral's guide drawn where its copy is.
+  // A path: a ring of empty spirals, no slots on them, each spiral's guide drawn where its copy is.
   const spirals = filled(ring, emptyPath("spiral"));
   assert.deepEqual(holdings(spirals).map((level) => level.label), ["ring ×12", "spiral ×6"]);
   assert.ok(holdsNothing(spirals));
   const { slots, lines } = slotsOf(spirals, LIBRARY);
-  assert.equal(slots.length, 72);
+  assert.equal(slots.length, 0);
   assert.equal(lines.length >= 12, true);
   // Filling again goes to the innermost path: 72 circles, a ring of spirals of circles.
   const full = filled(spirals, { use: "circle" });
@@ -158,22 +159,25 @@ test("filling a path: a shape on each copy, another path nested, a group of the 
 
 test("what fills a path is fitted to its slots: a shape's size, a nested path's places drawn in", () => {
   const ring = rootFor("ring", LIBRARY.entries!.ring!);
-  const room = spacing(slotsOf(ring, LIBRARY).slots);
+  // As far apart as they will be, though the ring is only its line yet.
+  const room = roomIn(ring, LIBRARY, []);
+  assert.equal(room, spacing(copyCentres(ring, LIBRARY)));
   assert.ok(room > 10);
   const star = fitted({ use: "star" }, room, LIBRARY);
   assert.deepEqual(star, { use: "star", knobs: { size: Math.round(room * 0.35) } });
   // A spiral on each copy: its copies' places scaled in by a last step, under half way to the next slot.
   const spiral = fitted(emptyPath("spiral"), room, LIBRARY);
   const full = filled(ring, spiral);
-  const inner = slotsOf(full, LIBRARY).slots;
-  const centres = slotsOf(ring, LIBRARY).slots;
+  const inner = slotsOf(filled(full, { use: "circle" }), LIBRARY, Object.keys((full as Arrangement).each)).slots;
+  assert.equal(inner.length, 72);
+  const centres = copyCentres(ring, LIBRARY);
   // Each spiral's six slots lie within under half the room of its copy's centre.
   for (let c = 0; c < 12; c++) for (let k = 0; k < 6; k++) {
     const p = inner[c * 6 + k]!;
     assert.ok(Math.hypot(p.x - centres[c]!.x, p.y - centres[c]!.y) <= room * 0.45 + 1e-6);
   }
-  // The slots, whatever fills them now: emptied gives them back.
-  assert.equal(slotsOf(emptied(filled(full, { use: "circle" })), LIBRARY).slots.length, 72);
+  // Whatever is on it taken off, it is a line again.
+  assert.ok(holdsNothing(emptied(filled(full, { use: "circle" }))));
 });
 
 test("any component of any built-in scene can be taken away, with all its racks running, and the scene still runs", () => {
@@ -235,7 +239,7 @@ test("a path nested in a group is a level of its own: its copies filled beside w
   // The spiral inside, filled: 72 circles and 12 stars.
   const full = addedAt(both, ["spiral"], { use: "circle" });
   assert.equal(madeCount(made(withArrangement(empty, "r", full)), "r"), 84);
-  assert.equal(heldLabel("spiral", pathAt(full, ["spiral"])!), "spiral ×6");
+  assert.equal(heldLabel("spiral", pathAt(full, ["spiral"])!, LIBRARY), "spiral ×6");
   // Its count changed where it is; the group around it kept.
   const fewer = withPathAt(full, ["spiral"], { ...pathAt(full, ["spiral"])!, count: 3 });
   assert.equal(madeCount(made(withArrangement(empty, "r", fewer)), "r"), 48);

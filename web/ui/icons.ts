@@ -19,6 +19,7 @@ const PATHS = {
   ribbon: '<path d="M2.5 8.5c3-5 5 -5 7.5 0s4.5 5 7.5 0v4c-3 5-5 5-7.5 0s-4.5-5-7.5 0z" fill="currentColor" fill-opacity=".25"/>',
   polygon: '<path d="M10 2.5l6.5 3.75v7.5L10 17.5l-6.5-3.75v-7.5z" fill="currentColor" fill-opacity=".25"/>',
   form: '<path d="M10 2.5c1.6 0 2 2.6 3.2 3.4s3.8 0 4.3 1.6-1.8 2.6-1.8 4 1.6 3.4.3 4.3-3.3-.6-4.6.1-1.5 3.3-3.1 3-1.4-2.6-2.6-3.3-3.8 0-4.3-1.6 1.8-2.6 1.8-4-1.6-3.4-.3-4.3 3.3.6 4.6-.1 1.5-3.1 2.5-3.1z" fill="currentColor" fill-opacity=".25"/>',
+  curve: '<path d="M3 14c2-9 6-9 7-4s5 5 7-4"/><circle cx="3" cy="14" r="1.5" fill="currentColor"/><circle cx="17" cy="6" r="1.5" fill="currentColor"/>',
   arrange: '<circle cx="10" cy="4" r="1.6"/><circle cx="15.2" cy="7" r="1.6"/><circle cx="15.2" cy="13" r="1.6"/><circle cx="10" cy="16" r="1.6"/><circle cx="4.8" cy="13" r="1.6"/><circle cx="4.8" cy="7" r="1.6"/>',
   voice: '<path d="M3 8h3l4-3.5v11L6 12H3z" fill="currentColor" fill-opacity=".25"/><path d="M13 7.5a3.5 3.5 0 0 1 0 5M15.5 5a7 7 0 0 1 0 10"/>',
   muted: '<path d="M3 8h3l4-3.5v11L6 12H3z" fill="currentColor" fill-opacity=".25"/><path d="M13 7.5l5 5M18 7.5l-5 5"/>',

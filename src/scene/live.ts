@@ -187,6 +187,12 @@ function walk(e: Expr, scope: Vals, sums: Sums): Val {
     const named = Object.fromEntries(Object.entries(e.named).map(([key, value]) => [key, "name" in value && !Object.hasOwn(scope, value.name) && !Object.hasOwn(CONSTANTS, value.name) ? value.name : walk(value, scope, sums)]));
     return sums.play!({ word: e.motion, args: e.args.map((arg) => walk(arg, scope, sums)), named, ...(e.out === undefined ? {} : { out: e.out }), ...(typeof copy === "number" ? { copy } : {}) });
   }
+  if (e.call === "pick") {
+    const n = sums.maths("floor", sums.add(walk(e.args[0]!, scope, sums), 0.5));
+    // Which it is held still, that one alone; else each by whether it is the one.
+    if (!isLive(n)) return e.args[n] === undefined || n < 1 ? 0 : walk(e.args[n]!, scope, sums);
+    return e.args.slice(1).reduce<Val>((sum, arg, k) => sums.add(sum, sums.multiply(sums.compare(n, "==", k + 1), walk(arg, scope, sums))), 0);
+  }
   const [a, b, c] = e.args.map((arg) => walk(arg, scope, sums)) as [Val, Val, Val];
   switch (e.call) {
     case "sin": case "cos": case "sqrt": case "floor": case "hash": return sums.maths(e.call, a);

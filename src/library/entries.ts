@@ -10,22 +10,100 @@
 // angle, scale, "fill.h" ...). Angles in formulas are radians (`rad`, `deg`
 // convert); a component's `angle` is degrees, clockwise.
 
-import type { LibraryEntry, Made, Step } from "../scene/index.ts";
+import type { KnobSpec, LibraryEntry, Made, Step } from "../scene/index.ts";
 import { cornersTo } from "./corners.ts";
 import { FORMS } from "./forms.ts";
 
 /** Each copy in the middle of the room the layout gives it. */
 const ROOM: Step = { set: { x: "cell.x", y: "cell.y", "slot.w": "cell.w", "slot.h": "cell.h" } };
 
+/** The most points a free curve has. */
+export const CURVE_POINTS = 8;
+/** Where a new one's points are: the rest wait in the middle until there are as many. */
+const CURVE_FROM = [[-110, 45], [-40, -55], [40, 55], [110, -45]] as const;
+
+/**
+ * A smooth line through points of its own (`x1`, `y1` ...), one after another, and back to the first where its ends
+ * meet. `want` is how far along it a copy is, by the straight lines between the points, so copies are about as far
+ * apart whatever the points are; between two of them it is a Hermite curve whose slope at each leans to the ones either side.
+ */
+function throughPoints(): LibraryEntry {
+  const all = Array.from({ length: CURVE_POINTS }, (_, k) => k + 1);
+  const at = (index: string, of: (m: number) => string) => `pick(${index}, ${all.map(of).join(", ")})`;
+  const far = (a: string, b: string) => `sqrt((x${b} - x${a}) ^ 2 + (y${b} - y${a}) ^ 2)`;
+  const spots = { a: "k - 1 + (k == 1) * mix(1, points, meets)", b: "k", c: "k % points + 1", d: "mix(min(k + 2, points), (k + 1) % points + 1, meets)" };
+  const sides = Object.keys(spots);
+  const curved = (axis: "x" | "y") => `${axis}b + (${axis}c - ${axis}b) * f + bend * (${axis}from * (f ^ 3 - 2 * f ^ 2 + f) + ${axis}to * (f ^ 3 - f ^ 2) + (${axis}c - ${axis}b) * (3 * f ^ 2 - 2 * f ^ 3 - f))`;
+  // How far along the piece it is at `f`, by how fast it goes at its ends and its middle, brought to `share` of it: so copies do not crowd where it bends.
+  const nearer = (f: string) => `clamp(${f} - (${f} * (v0 + ${f} * (v1 + ${f} * v2)) - share * (v0 + v1 + v2)) / max(v0 + ${f} * (2 * v1 + ${f} * 3 * v2), 0.1), 0, 1)`;
+  const point = (n: number, axis: "x" | "y", rest: number): [string, KnobSpec] => [`${axis}${n}`, { default: rest, min: -400, max: 400, point: n, label: `point ${n} ${axis === "x" ? "across" : "down"}` }];
+  return {
+    group: "place",
+    line: 12,
+    about: "along a curve of one's own, through points put anywhere",
+    knobs: {
+      bend: { default: 1, min: 0, max: 1, about: "how round it goes through its points: 0 straight from one to the next" },
+      meets: { default: 0, min: 0, max: 1, whole: true, label: "ends meet", about: "whether it goes on from its last point to its first" },
+      points: { default: CURVE_FROM.length, min: 2, max: CURVE_POINTS, whole: true },
+      ...Object.fromEntries(all.flatMap((n) => [point(n, "x", CURVE_FROM[n - 1]?.[0] ?? 0), point(n, "y", CURVE_FROM[n - 1]?.[1] ?? 0)])),
+    },
+    makes: {
+      let: {
+        // How far it is from each point to the next, and to each from the start.
+        ...Object.fromEntries(all.map((m) => [`d${m}`, `${m < CURVE_POINTS ? `(${m} < points) * ${far(String(m), String(m + 1))} + ` : ""}(${m} == points) * meets * ${far(String(m), "1")}`])),
+        ...Object.fromEntries(all.map((m) => [`c${m}`, m === 1 ? "d1" : `c${m - 1} + d${m}`])),
+        want: `mix(u, fract(t), meets) * c${CURVE_POINTS}`,
+        // The point it has last gone through.
+        k: `1 + ${all.slice(0, -1).map((m) => `(want >= c${m} and ${m} < points - 1 + meets)`).join(" + ")}`,
+        far: at("k", (m) => `d${m}`),
+        share: `(want - (${at("k", (m) => `c${m}`)}) + far) / max(far, 0.001)`,
+        ...Object.fromEntries(sides.map((side) => [`i${side}`, spots[side as keyof typeof spots]])),
+        ...Object.fromEntries(sides.flatMap((side) => (["x", "y"] as const).map((axis) => [`${axis}${side}`, at(`i${side}`, (m) => `${axis}${m}`)]))),
+        ab: far("a", "b"),
+        cd: far("c", "d"),
+        // Its slope as it leaves the one point and comes to the next, leaning to the ones either side.
+        ...Object.fromEntries((["x", "y"] as const).flatMap((axis) => [[`${axis}from`, `(${axis}c - ${axis}a) * far / max(ab + far, 0.001)`], [`${axis}to`, `(${axis}d - ${axis}b) * far / max(far + cd, 0.001)`]])),
+        s0: "mix(far, sqrt(xfrom ^ 2 + yfrom ^ 2), bend)",
+        s1: "mix(far, sqrt(xto ^ 2 + yto ^ 2), bend)",
+        sm: "mix(far, sqrt((1.5 * (xc - xb) - (xfrom + xto) / 4) ^ 2 + (1.5 * (yc - yb) - (yfrom + yto) / 4) ^ 2), bend)",
+        v0: "s0",
+        v1: "(4 * sm - 3 * s0 - s1) / 2",
+        v2: "(2 * s0 - 4 * sm + 2 * s1) / 3",
+        f1: nearer("share"),
+        f2: nearer("f1"),
+        f: nearer("f2"),
+      },
+      set: { x: curved("x"), y: curved("y") },
+    },
+  };
+}
+
 const PLACE: Readonly<Record<string, LibraryEntry>> = {
+  curve: throughPoints(),
   ring: {
     group: "place",
+    line: true,
     about: "copies evenly round a circle",
     knobs: { radius: { default: 80, min: 0, max: 800, about: "from the middle" }, start: { default: 0, min: 0, max: 1, wraps: true, about: "where the first sits, a share of a turn from the right" } },
     makes: { let: { a: "(t + start) * tau" }, set: { x: "radius * cos(a)", y: "radius * sin(a)" } },
   },
+  // By how far round and out it goes, so it is as long however many sit on it (the owner, step 416).
+  coil: {
+    group: "place",
+    line: true,
+    label: "spiral",
+    about: "one curve winding out from the middle",
+    knobs: {
+      radius: { default: 110, min: 0, max: 800, about: "how far out it ends" },
+      turns: { default: 3, min: 0.25, max: 12, about: "how many times round it goes" },
+      inner: { default: 8, min: 0, max: 400, about: "how far out it starts" },
+    },
+    makes: { let: { r: "sqrt(inner ^ 2 + (radius ^ 2 - inner ^ 2) * u)", a: "turns * tau * (r - inner) / (radius - inner + (radius == inner) * 0.001)" }, set: { x: "r * sin(a)", y: "-r * cos(a)" } },
+  },
   spiral: {
     group: "place",
+    line: true,
+    former: true,
     about: "one curve winding out from the middle: each copy turned a little from the last and a little farther out",
     knobs: {
       turn: { default: 40, min: 1, max: 180, about: "the turn from one to the next, in degrees" },
@@ -68,6 +146,7 @@ const PLACE: Readonly<Record<string, LibraryEntry>> = {
   },
   line: {
     group: "place",
+    line: true,
     about: "evenly along a line, across",
     knobs: { length: { default: 200, min: 0, max: 2000 } },
     makes: { set: { x: "(u - 0.5) * length" } },
@@ -103,6 +182,7 @@ const PLACE: Readonly<Record<string, LibraryEntry>> = {
   },
   wave: {
     group: "place",
+    line: true,
     about: "along a line that waves",
     knobs: { length: { default: 300, min: 0, max: 2000 }, height: { default: 40, min: 0, max: 400 }, cycles: { default: 1, min: 0, max: 8 } },
     makes: { set: { x: "(u - 0.5) * length", y: "height * sin(u * cycles * tau)" } },
@@ -115,6 +195,7 @@ const PLACE: Readonly<Record<string, LibraryEntry>> = {
   },
   "rose curve": {
     group: "place",
+    line: true,
     about: "along a rose curve: petals of a flower drawn in one line",
     knobs: { radius: { default: 140, min: 0, max: 800 }, petals: { default: 3.5, min: 0.5, max: 12 }, wraps: { default: 2, min: 1, max: 12, whole: true } },
     makes: { let: { a: "t * tau * wraps", r: "radius * cos(a * petals)" }, set: { x: "r * cos(a)", y: "r * sin(a)" } },
@@ -178,6 +259,14 @@ const TURN: Readonly<Record<string, LibraryEntry>> = {
     about: "each copy turned to face away from the middle",
     knobs: { offset: { default: 90, min: -180, max: 180, about: "added, in degrees: 90 points a form's or polygon's tip outward" } },
     makes: { set: { angle: "deg(atan2(y, x)) + offset" } },
+  },
+  // With the line it is on, as a train on its track (step 416).
+  "face along": {
+    group: "turn",
+    needs: "line",
+    about: "each copy turned the way the path goes there",
+    knobs: { offset: { default: 0, min: -180, max: 180, about: "added, in degrees" } },
+    makes: { set: { angle: "deg(atan2(way.y, way.x)) + offset" } },
   },
   spin: {
     group: "turn",

@@ -9,7 +9,7 @@
 // dots along it.
 
 import { cornerAt, cornerCount, formPeak, RIBBON_POINTS, superformula } from "../../src/library/index.ts";
-import { arrange, copiesAfter, isUnseen, pointOf, type ArrangementRoot, type ComponentUse, type Registry } from "../../src/scene/index.ts";
+import { arrange, copiesAfter, guideOf, isCurve, isUnseen, pointOf, type ArrangementRoot, type ComponentUse, type Registry } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
 
 interface Picture {
@@ -71,6 +71,16 @@ const restsOf = (use: ComponentUse): Record<string, number> => Object.fromEntrie
 export function pictureLines(root: ArrangementRoot, registry: Registry): Picture | undefined {
   const made = arrange("it", root, registry);
   const values = Object.fromEntries(Object.entries(made).map(([name, use]) => [name, restsOf(use)]));
+  // A path is its line, with nothing on it.
+  if (isCurve(root, registry)) {
+    const line = guideOf(root, registry, 8);
+    const all = line.flat();
+    if (all.length < 2) return undefined;
+    const [left, right, top, bottom] = [Math.min(...all.map((p) => p.x)), Math.max(...all.map((p) => p.x)), Math.min(...all.map((p) => p.y)), Math.max(...all.map((p) => p.y))];
+    const k = 16 / Math.max(right - left, bottom - top, 1e-6);
+    const at = ({ x, y }: Point) => `${(10 + (x - (left + right) / 2) * k).toFixed(1)} ${(10 + (y - (top + bottom) / 2) * k).toFixed(1)}`;
+    return { filled: "", open: line.map((one) => `M${one.map(at).join("L")}`).join(""), look: "bold" };
+  }
   const seen = Object.entries(made).filter(([, use]) => !isUnseen(use.kind));
   const placed = (name: string | undefined, p: Point): Point => {
     if (name === undefined || made[name] === undefined) return p;
