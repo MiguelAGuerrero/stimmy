@@ -481,7 +481,7 @@ export function knobPages(live: LiveEntity, registry: Registry, everyPlace = fal
     const knobs: Knob[] = [];
     const done = new Set<string>();
     for (const [key, property] of Object.entries(properties)) {
-      if (done.has(key)) continue;
+      if (done.has(key) || property.inner === true) continue;
       const dot = key.lastIndexOf(".");
       const colour = dot > 0 && colours.has(key.slice(0, dot)) ? key.slice(0, dot) : undefined;
       if (colour !== undefined) {

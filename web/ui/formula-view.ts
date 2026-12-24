@@ -9,7 +9,7 @@
 
 import { CONSTANTS, FUNCTIONS, readFunction, writtenFunction, type EntityDefinition, type Formula, type Registry } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
-import { across, formulaAt, inserted, keptAs, shownAs, type Shown, namesAt, refusal, said, tidied, withFormula, withFunction, type FormulaAt, type Named } from "./formula-edits.ts";
+import { across, formulaAt, isCurve, inserted, keptAs, shownAs, type Shown, namesAt, refusal, said, tidied, withFormula, withFunction, type FormulaAt, type Named } from "./formula-edits.ts";
 import { icon } from "./icons.ts";
 
 export interface FormulaHooks {
@@ -119,7 +119,7 @@ export function formulaView(hooks: FormulaHooks, property: string, plain: HTMLEl
 
   /** What the formula gives each copy. */
   const draw = () => {
-    graph.classList.toggle("one", at.copies.length < 2);
+    graph.classList.toggle("one", at.copies.length < 2 && at.curve === undefined);
     const by = Math.min(devicePixelRatio || 1, 2);
     const [w, h] = [graph.clientWidth, graph.clientHeight];
     if (w === 0) return;
@@ -128,8 +128,10 @@ export function formulaView(hooks: FormulaHooks, property: string, plain: HTMLEl
     if (pen === null) return;
     pen.setTransform(by, 0, 0, by, 0, 0);
     let each: number[];
+    let ends: readonly [string, string];
     try {
       each = across(at, typedNow(), hooks.registry).map(inMeasure);
+      ends = isCurve(at, typedNow()) ? ["along 0", "along 1"] : ["index 0", `index ${each.length - 1}`];
     } catch {
       return;
     }
@@ -168,10 +170,10 @@ export function formulaView(hooks: FormulaHooks, property: string, plain: HTMLEl
     pen.font = "11px Inter, system-ui, sans-serif";
     pen.textAlign = "left";
     pen.fillText(say(high), L, 11);
-    pen.fillText("index 0", L, h - 4);
+    pen.fillText(ends[0], L, h - 4);
     pen.textAlign = "right";
     pen.fillText(say(low), w - R, 11);
-    pen.fillText(`index ${n - 1}`, w - R, h - 4);
+    pen.fillText(ends[1], w - R, h - 4);
     graph.setAttribute("aria-label", `${label} for each copy, from ${say(Math.min(...each))} to ${say(Math.max(...each))}`);
   };
 

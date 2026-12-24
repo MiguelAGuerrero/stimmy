@@ -18,8 +18,8 @@
 // its own way. A shape's `angle` is its turn in degrees, clockwise on the
 // screen, as laid out (its parents' turns added).
 
-import { abs, atan, clamp, cos, dot, exp, float, floor, fract, If, length, Loop, max, min, mix, PI, pow, sin, smoothstep, sqrt, TWO_PI, uniform, vec2, vec4 } from "three/tsl";
-import { cornerAt, cornerCount, CORNERS_MOST, formPeak, roundedCorners, SIDE_CURVES, sideOf, sideReach } from "../../src/library/index.ts";
+import { abs, atan, clamp, cos, dot, exp, float, floor, fract, If, length, Loop, max, min, mix, PI, pow, sign as signs, sin, smoothstep, sqrt, step, TWO_PI, uniform, vec2, vec4 } from "three/tsl";
+import { cornerAt, cornerCount, CORNERS_MOST, formPeak, RIBBON_POINTS, roundedCorners, SIDE_CURVES, sideOf, sideReach } from "../../src/library/index.ts";
 import type { Node } from "three/webgpu";
 
 /**
@@ -28,7 +28,8 @@ import type { Node } from "three/webgpu";
  * of the kind's own, its frame (its stretch, its turn's cosine and sine,
  * and how it is laid down, `laidAs`), which `packFrame` writes for every kind,
  * its edge (how round its corners are, how thick its stroke is, how far it is
- * blurred), and its stroke's colour (OKLCH), each with one to spare.
+ * blurred, and how tall the box it is drawn in is, for its width), and its
+ * stroke's colour (OKLCH), with one to spare.
  */
 export const ROW = 24;
 
@@ -63,6 +64,7 @@ export interface ShapeKind {
    * Write its row at `o` in `out`: x and y (scene pixels, y down: the row
    * holds y up), the extent of its square from its centre, colour and alpha,
    * and its own four numbers. The kind's number (out[o + 3]) is draw.ts's.
+   * One that may be long and thin says how far it goes by itself (`within`), and is drawn in a box no larger.
    */
   pack(values: Values, x: number, y: number, out: Float32Array, o: number): void;
   /**
@@ -83,11 +85,27 @@ export interface ShapeKind {
   shade(p: Node<"vec2">, colour: Node<"vec4">, own: Node<"vec4">, stretch: Num, edge: Edge, corners: readonly Corner[]): Node<"vec4">;
 }
 
+/** Say how far a shape itself goes, across and down from its centre before its stretch: the rest of its extent is a margin round it. After `head`. */
+function within(out: Float32Array, o: number, across: number, down: number): void {
+  out[o + 23] = across;
+  out[o + 19] = down;
+}
+
 /** Write the frame `shade` is given its point in, from a component's values: its stretch and turn; its square widened to hold it. */
 export function packFrame(values: Values, out: Float32Array, o: number): void {
   const stretch = Math.max(0.01, values.stretch ?? 1);
   const turn = ((values.angle ?? 0) * Math.PI) / 180;
-  out[o + 2]! *= Math.max(1, stretch);
+  // Its square, or a box as wide and as tall as it is: a long thin shape is not painted over a square of its length.
+  if (out[o + 19]! >= 0) {
+    const margin = out[o + 2]! - out[o + 23]!;
+    const [wide, tall] = [out[o + 23]! * stretch + margin, out[o + 19]! + margin];
+    out[o + 2] = Math.max(wide, tall);
+    out[o + 19] = tall / wide;
+  } else {
+    out[o + 2]! *= Math.max(1, stretch);
+    out[o + 19] = 1;
+  }
+  out[o + 23] = 0;
   out[o + 12] = stretch;
   out[o + 13] = Math.cos(turn);
   out[o + 14] = Math.sin(turn);
@@ -144,6 +162,8 @@ function head(out: Float32Array, o: number, x: number, y: number, extent: number
   out[o + 7] = alpha;
   // Sharp corners; a kind that rounds them says so after.
   out[o + 16] = 0;
+  // A square, unless it says it needs less (`within`).
+  out[o + 19] = -1;
 }
 
 /** Light: added to what is beneath. */
@@ -179,6 +199,7 @@ const apart = (off: Num, p: Node<"vec2">, stretch: Num, lean: Num = float(0), ou
 const disc: ShapeKind = {
   pack(values, x, y, out, o) {
     head(out, o, x, y, values.radius! + 2, values, 1);
+    within(out, o, values.radius!, values.radius!);
     out[o + 8] = values.radius!;
   },
   shade(p, colour, own, stretch, edge) {
@@ -233,6 +254,7 @@ const ring: ShapeKind = {
 const polygon: ShapeKind = {
   pack(values, x, y, out, o) {
     head(out, o, x, y, values.radius! + 2, values, values.alpha!);
+    within(out, o, values.radius!, values.radius!);
     out[o + 8] = values.radius!;
     out[o + 9] = Math.max(3, Math.round(values.sides!));
     out[o + 10] = Math.min(0.95, Math.max(0, values.star!));
@@ -294,6 +316,7 @@ const line: ShapeKind = {
     const [dx, dy] = [Math.cos(turn), Math.sin(turn)];
     const half = values.length! / 2;
     head(out, o, x + dx * half, y + dy * half, half + values.width! / 2 + (values.width! * 2 + 4) * 6, values, values.alpha!);
+    within(out, o, half, 0);
     out[o + 8] = values.length!;
     out[o + 9] = values.width!;
   },
@@ -325,6 +348,7 @@ const form: ShapeKind = {
     const pinch = Math.max(0.2, values.pinch!);
     const round = Math.max(0.2, values.round!);
     head(out, o, x, y, values.radius! + 2, values, values.alpha!);
+    within(out, o, values.radius!, values.radius!);
     out[o + 8] = values.radius! / formPeak(points, pinch, round);
     out[o + 9] = points;
     out[o + 10] = pinch;
@@ -496,8 +520,77 @@ const free: ShapeKind = {
   },
 };
 
+/** A ribbon's value `name` at its point `k`, from 1. */
+const ribbonAt = (values: Values, name: "rise" | "width", k: number): number => values[name]! + values[`${name}${k}`]!;
+/** Where its two curves are in what is written of it: each its points, and one more past either end, going on as the curve was. */
+const CURVES = { rise: { from: 0, points: RIBBON_POINTS.rise }, width: { from: RIBBON_POINTS.rise + 2, points: RIBBON_POINTS.width } } as const;
+
+/**
+ * A band across, `radius` either side of its middle: its height and its
+ * thickness are each a smooth curve through points evenly apart (Catmull and
+ * Rom's), written where a free polygon's corners are. The distance to it is
+ * straight up or down to its edge, by how steep that is there: its edges are
+ * as soft, and its stroke as thick, on a slope as on the level. Own: radius.
+ */
+const ribbon: ShapeKind = {
+  pack(values, x, y, out, o) {
+    head(out, o, x, y, values.radius! + 2, values, values.alpha!);
+    let [far, step, thick] = [0, 0, 0];
+    for (let k = 1; k <= RIBBON_POINTS.rise; k++) {
+      const rise = ribbonAt(values, "rise", k);
+      far = Math.max(far, Math.abs(rise));
+      if (k > 1) step = Math.max(step, Math.abs(rise - ribbonAt(values, "rise", k - 1)));
+    }
+    for (let k = 1; k <= RIBBON_POINTS.width; k++) thick = Math.max(thick, ribbonAt(values, "width", k));
+    // Between two points a curve goes a little past them: at most an eighth of the steps beside it.
+    within(out, o, values.radius!, far + step / 4 + thick * 0.625);
+    out[o + 8] = values.radius!;
+  },
+  corners(values, out, o) {
+    for (const name of ["rise", "width"] as const) {
+      const { from, points } = CURVES[name];
+      const at = o + from;
+      // Down is up in the world.
+      const way = name === "rise" ? -1 : 1;
+      for (let k = 1; k <= points; k++) out[at + k] = way * ribbonAt(values, name, k);
+      out[at] = 2 * out[at + 1]! - out[at + 2]!;
+      out[at + points + 1] = 2 * out[at + points]! - out[at + points - 1]!;
+    }
+  },
+  shade(p, colour, own, _stretch, edge, corners) {
+    const half = max(own.x, 1e-3);
+    const along = clamp(p.x.div(half), -1, 1).add(1).div(2).toVar();
+    const floats = [...corners.flatMap(({ at }) => [at.x, at.y]), ...corners.map(({ side }) => side)];
+    /** A curve where the point is, and how steep it is there. */
+    const curve = ({ from, points }: { readonly from: number; readonly points: number }): readonly [value: Num, slope: Num] => {
+      // Where between its points, counted from the one before the first.
+      const s = along.mul(points - 1).add(1);
+      let [value, slope]: [Num, Num] = [float(0), float(0)];
+      for (let k = 0; k < points + 2; k += 4) {
+        const [a, b, c, d] = floats.slice(from + k, from + k + 4) as [Num, Num, Num, Num];
+        // How much each point counts here: by one cubic within one of it, by another within two, not at all past that.
+        const off = vec4(s, s, s, s).sub(vec4(k, k + 1, k + 2, k + 3)).toVar();
+        const away = abs(off).toVar();
+        const [close, about] = [step(away, vec4(1)), step(away, vec4(2))];
+        value = value.add(dot(vec4(a, b, c, d), mix(away.mul(-0.5).add(2.5).mul(away).sub(4).mul(away).add(2).mul(about), away.mul(1.5).sub(2.5).mul(away).mul(away).add(1), close)));
+        slope = slope.add(dot(vec4(a, b, c, d), mix(away.mul(-1.5).add(5).mul(away).sub(4).mul(about), away.mul(4.5).sub(5).mul(away), close).mul(signs(off))));
+      }
+      return [value.toVar(), slope.mul((points - 1) / 2).div(half).toVar()];
+    };
+    const [rise, lean] = curve(CURVES.rise);
+    const [width, widens] = curve(CURVES.width);
+    const thick = max(width, 0);
+    const over = p.y.sub(rise);
+    // To its upper edge, and to its lower.
+    const upper = over.sub(thick.div(2)).div(length(vec2(1, lean.add(widens.div(2)))));
+    const lower = over.negate().sub(thick.div(2)).div(length(vec2(1, lean.sub(widens.div(2)))));
+    // Thinner than a pixel, it is fainter instead.
+    return body(colour, max(max(upper, lower), abs(p.x).sub(half)), edge, clamp(thick, 0, 1));
+  },
+};
+
 /** How each component kind is drawn, by its name. */
-export const SHAPES: Readonly<Record<string, ShapeKind>> = { disc, ring, glow, line, polygon, form, free };
+export const SHAPES: Readonly<Record<string, ShapeKind>> = { disc, ring, glow, line, polygon, form, free, ribbon };
 
 /** The kinds in the shader's order: a row's fourth number is a kind's place here. */
 export const KINDS: readonly string[] = Object.keys(SHAPES);

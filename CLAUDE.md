@@ -51,7 +51,7 @@ src/                     the engine: pure TypeScript, no rendering, no dependenc
   library/presets/       presets by how they work: generators, detectors, responses, phases
   library/racks/         library racks (breathing)
   library/expressions/   built-in expressions as data (ramp, pulse, accumulates, spins, drives, follows finger, looks at finger, drifts, charges, leads ...)
-  library/components.ts  component kinds (disc, ring, glow, line, polygon, free, form, and voice, heard): each property with its type, rest and range; every body's stroke and shadow; every component's place
+  library/components.ts  component kinds (disc, ring, glow, line, polygon, free, form, ribbon, and voice, heard): each property with its type, rest and range; every body's stroke and shadow; every component's place
   library/effects.ts     effect kinds (camera, kaleidoscope, trails, bloom): each knob a property, what is done to a picture once drawn (docs/effects-plan.md)
   library/blends.ts      blend modes by name and family: how a layer meets what is beneath it (docs/layers-plan.md)
   library/corners.ts     a free polygon's corners: each moved from its even place
@@ -59,7 +59,7 @@ src/                     the engine: pure TypeScript, no rendering, no dependenc
   library/entries.ts     library entries as data: place, turn, vary and motion steps, selectors, who and order, shapes, compositions (docs/components-plan.md, docs/stack-plan.md)
   library/flex.ts        the layouts' rooms, worked out by Yoga (flexbox), the engine's one dependency
   library/registry.ts    LIBRARY: the names entity definitions use
-  scene/                 entities (definitions as data, instantiate, surface), expressions, the scene and its step, routes, racks, events, pools, formulas, arrangements (what copies hold, slots, rooms), components put in place (component), curves (curves) and the values a layout gives its slots along them (given), those that follow the touch (touched), states as charts (chart), and who among a group's copies hears an input and when (reach)
+  scene/                 entities (definitions as data, instantiate, surface), what a formula reads of the running scene (senses), a value along a shape (curved), expressions, the scene and its step, routes, racks, events, pools, formulas, arrangements (what copies hold, slots, rooms), components put in place (component), curves (curves) and the values a layout gives its slots along them (given), those that follow the touch (touched), states as charts (chart), and who among a group's copies hears an input and when (reach)
 web/                     the app: one consumer of the engine
   entities/              the circle and the ring, as plain data
   vocabulary.ts          the inputs the scene defines, read at run time; the defaults (hit, note, expression, drag ...) as data (docs/signals-plan.md)

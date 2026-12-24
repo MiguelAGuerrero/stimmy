@@ -4480,6 +4480,16 @@ What the five detailed textures had in common, each now one step in the library,
 
 Checked: type check, tests (`test/pieces.test.ts`), build, bench, and each played on an emulated iPhone 13 over a grid of 300 hairs: at rest, tapped, held and dragged.
 
+### Step 362: a ribbon, and long thin shapes drawn in a box as thin as they are ("Proceed with 2 and 3")
+
+- **A `ribbon` kind**: a band `size` either side of its place, whose `rise` (its height) and `width` (its thickness) are each a number or a formula of `along`, 0 at its left end and 1 at its right: `18 * sin(along * 7 + time)`. One formula and a count is a field of folding bands, which took eight corners, six arcs and three pieces a band before.
+- **How a curve is kept** (`src/scene/curved.ts`, the kind's `curves`): the formula worked out at a few points (14 of its height, 6 of its thickness), each a property of its own that no view lists (`inner`), so links, copies as lanes and the drawing needed nothing new. As many as fit where a free polygon's corners go: a phone passes the shader no more.
+- **How it is drawn**: a smooth curve through the points, and the distance straight up or down to it by how steep it is there. Two or three waves along it come out smooth; many more do not.
+- **In Edit** `along` is a key on those two values, and the view draws the curve from end to end. `ribbon` and `strand` (a hair drawn to a point) are in Add's Shapes.
+- **A shape is drawn in a box, turned with it, and not a square of its length** (`within` in `web/render/shapes.ts`): lines, stretched discs, polygons and forms, and ribbons. Fur paints 1.0 phone screens a frame where it painted 5.5; Sunburst 8.2 where it painted 12.3. A free polygon, a ring and a glow keep their square.
+
+Checked: type check, tests (`test/ribbon.test.ts`), build, bench, and on an emulated iPhone 13: a field of 24 ribbons in Play, one with a stroke and a shadow, stretched discs and a line, and a ribbon's formula typed in Edit. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
