@@ -42,14 +42,12 @@
       #noStart button { min-width: 180px; min-height: 44px; border: 1px solid #2f3350; border-radius: 10px; background: #141623; }
       /* What shows while a scene opens (web/opening.ts): its picture where it will be, and a ring with its name. */
       #opening { position: fixed; inset: 0; z-index: 90; overflow: hidden; background: #000; }
-      #opening.done { opacity: 0; pointer-events: none; transition: opacity 0.28s; }
+      #opening.done { opacity: 0; pointer-events: none; transition: opacity 0.4s ease-in-out; }
       /* Not asked for by a touch (a reload, the app started): only if it takes a while. */
       #opening.unasked { background: #07070c; }
       #opening.unasked .foot { animation: opening-in 0.2s 0.4s both; }
-      /* Cut to the scene's room, and faded into the black under it; gone, it settles to the scene's own size. */
-      #opening img { position: absolute; max-width: none; transform-origin: 0 0; clip-path: inset(var(--down) var(--across)); -webkit-mask: linear-gradient(to top, #0000 var(--down), #000 calc(var(--down) + 8%)); mask: linear-gradient(to top, #0000 var(--down), #000 calc(var(--down) + 8%)); }
-      #opening.done img { transform-origin: 50% 50%; transform: scale(var(--settles)); transition: transform 0.28s; }
-      @media (prefers-reduced-motion: reduce) { #opening.done img { transform: none; } }
+      /* Where the scene will be, pixel for pixel, cut to what will show of it, and fading under the pad as the scene does. */
+      #opening img { --fade: linear-gradient(to top, #0000 var(--bottom), #000 calc(var(--bottom) + var(--foot))), linear-gradient(to left, #0000 var(--right), #000 calc(var(--right) + var(--side))); position: absolute; max-width: none; clip-path: inset(var(--top) var(--right) var(--bottom) var(--left)); -webkit-mask: var(--fade); -webkit-mask-composite: source-in; mask: var(--fade); mask-composite: intersect; }
       body:has(#noStart) #opening .foot { display: none; }
       #opening .foot { position: absolute; left: 16px; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom)); height: 104px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
       #opening .pill { display: flex; align-items: center; gap: 10px; box-sizing: border-box; max-width: 100%; min-height: 44px; padding: 0 18px 0 14px; border-radius: 22px; background: #1c1f30; font-size: 15px; }
@@ -2775,7 +2773,8 @@
           var picture = make("img", "", root);
           picture.alt = "";
           picture.src = what.still;
-          picture.style.cssText = "left:" + what.at.left + "px;top:" + what.at.top + "px;width:" + what.at.size + "px;height:" + what.at.size + "px;--down:" + what.at.cut[0] + "px;--across:" + what.at.cut[1] + "px;--settles:" + what.at.settles;
+          picture.style.cssText = what.at;
+          if (what.area) { picture.dataset.width = what.area.width; picture.dataset.height = what.area.height; }
         }
         var foot = make("div", "foot", root), pill = make("div", "pill", foot);
         pill.setAttribute("role", "status");

@@ -1,4 +1,4 @@
-// A ribbon (step 362): its height and thickness as formulas along it, at a few points; and the box a long thin shape is drawn in.
+// A ribbon (step 363): its height and thickness as formulas along it, at a few points; and the box a long thin shape is drawn in.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
