@@ -4979,7 +4979,19 @@ Not yet: caught on the middles of the things beside it; its numbers in the drawe
 
 Checked: type check, tests, build; on an emulated iPhone 13 with the drawer at its lowest, a scene of one thing and one of two: dragged by ✛ and by the box, caught on the middle, undone, and with the tools hidden. Not tried on a real phone.
 
-### Step 401: Try, what is being edited played as it is edited (the owner: "editing mode, there should still be a way to interact with the canvas in order to test out behaviors and responses in a quick iterative fashion ... play plays the entire scene, whereas the interaction is scoped to the component under edit")
+### Step 401: a motion picked for any value (the owner: "There's a lot of presets, but there's nothing to target them at ... you can assign an expression on individual properties"; "we just have to allow targeting from an empty state")
+
+The motions of an empty Motions view (step 390) each went on what they usually move, chosen for the person and not said.
+
+- **Move**, a row over the motions, holds every value the thing has, its place first: touched, the next motion goes on it; several, on them all, as one motion. Only the motions that can move all that is picked are offered. In a view of several things, **On** picks which one first. The same row is in ＋ Add.
+- **None picked, as before**, and each motion's tile now says what it will move.
+- **Once added, what it moves is open** in its own level, with how far, unlink and + Target. + Target offers a thing's place, turn, scale and opacity too (it did not), leaves out what the motion cannot move, and starts at the amount a link on that value does.
+- **Downward from the top.** A motion put on a value already at the top of its range, as an opacity of 1, starts at an amount below 0: above, nothing showed. A link made from the value's own row does the same.
+- In the lowest drawer it is one control at the head of the row, for one value.
+
+Checked: type check, tests, build; on an emulated iPhone 13 and at 320 by 568, a circle breathing by its opacity and spun by its turn, a pulse on a star's turn and opacity from the whole scene's view and then its place, the lowest drawer, undo; a tint on a colour at 1280 by 800. Not tried on a real phone.
+
+### Step 402: Try, what is being edited played as it is edited (the owner: "editing mode, there should still be a way to interact with the canvas in order to test out behaviors and responses in a quick iterative fashion ... play plays the entire scene, whereas the interaction is scoped to the component under edit")
 
 Edit's touches choose; only an entity's States had a way to play it. **Try**, a button in the scene's corner across from the eye (`#sceneTry`; `triedNow` in `web/main.ts`), makes a touch on the scene play instead, and stays on while values, tabs and rows are changed, until it is pressed again.
 
@@ -4992,3 +5004,4 @@ Edit's touches choose; only an entity's States had a way to play it. **Try**, a 
 Known: a motion is an entity's, so where one part is tried the others answer too, unseen. What an entity announces still reaches others by the scene's routes.
 
 Checked: type check, tests (`test/alone.test.ts`), build; on an emulated iPhone 13, Circle, Hum, Mandala, Comets and Garden, whole and by a part: who hears a hold, in Try and in Play, and the sound measured; a width changed with Try on and held again; a state held and tried; 320 px wide, on its side, and at 1280 by 800. Not listened to, and not tried on a real phone.
+
