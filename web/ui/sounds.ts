@@ -178,7 +178,7 @@ export interface SoundsHooks {
   readonly own: LibraryHooks["own"];
   /** The scene's sounds changed: the pad shows them. */
   ownChanged(): void;
-  /** Import or Make, begun in Play, is done or was left: back to Play. */
+  /** Import or Make is done or was left: back to the pad, or to the voice it was begun in. */
   toPlay(): void;
   /** The scenes with a sound among their own, by label: said as it is deleted. */
   scenesWith(sound: string): readonly string[];
@@ -224,7 +224,7 @@ export interface Sounds {
   fadeOut(seconds: number, id?: string): void;
   /** The scene's own sounds, in the pad's order. */
   scene(): readonly string[];
-  /** Open Import, or the synthesizer. Once a sound is brought it goes back to where it was begun; ‹ in Import goes to the scene's sounds. */
+  /** Open Import, or the synthesizer. Once a sound is brought, or by ‹, it goes back to where it was begun. */
   bring(by: "import" | "make", from: Begun): void;
   /** Play was entered: what was begun there is over. */
   played(): void;
@@ -1021,9 +1021,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     opened: (on) => {
       container.toggleAttribute("data-importing", on);
       if (on) return say("");
-      // ‹ goes to the scene's sounds, wherever it was begun; a voice is waiting for what was brought.
-      if (begun === "voice") backToBegun();
-      begun = undefined;
+      // ‹ goes to where it was begun: the pad, which has the scene's sounds; a voice, waiting for what was brought; or the scene's sounds here.
+      backToBegun();
     },
     changed: () => {
       show();

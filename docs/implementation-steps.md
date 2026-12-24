@@ -4249,6 +4249,14 @@ A handle dragged on the scene in a state's view shapes what the state says too (
 
 Checked: type check, 1079 tests, build; at 390×780, 320×568 and 402×874 a group's `on` state given a width of 60 keeps the copies' own 36 and reads 60 in `on`, 36 in `off` and after leaving; a state added from a copy lands inside the group's state; undo and redo keep the view; Try toggles the copy touched.
 
+### Step 341: a sound brought in without leaving Play (the owner: "tapping sounds exits the play session")
+
+- The cause: ＋ Sound on the pad, and an empty pad's two cards, switched to Edit to show the Sounds panel, so loops faded out; and since step 321 ‹ in Import left one there.
+- **Import stands over the pad** (`overPad`, `web/ui/shell.ts`), a sheet where the pad is: the mode stays Play, the scene keeps its place, and loops keep looping. The synthesizer, which covers the screen, opens over Play as it is.
+- ‹ from Import's folders, a swipe back, Escape, or a file brought in goes back to the pad. Begun in Edit, ‹ still goes to the scene's sounds (step 321).
+
+Checked: type check, 1079 tests, build; at 390×664, 320×568, 750×342 and 1400×900 with a loop playing: a folder and a file brought in from the pad, ‹ and Escape, the loop still on its zone and the mode never leaving Play; on the phone a sound made in the synthesizer; Import from Edit going back to the scene's sounds. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
