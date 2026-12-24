@@ -4594,6 +4594,13 @@ Checked: type check, tests (`test/devices.test.ts`), build; the chain the same a
 
 Checked: every built-in scene at rest, held and dragged, its map against its shapes; tests (`test/zone-map.test.ts`, `test/calm.test.ts`), type check, build, bench (no difference). On an emulated iPhone 13, a dot of Shell's map moved 8 px a drawing before and 0.1 px after. Not tried on a real phone.
 
+### Step 369: the pictures in a group's Add, and a row's picture of one copy (the owner: "We lost the preview"; "And they became dark"; "For some reason a circle shape shows a filled ring path")
+
+- **Add inside a group shows the same pictures as Add in the scene.** Step 350 gave pictures to the scene's Add only. Inside a group shapes and designs had none, and paths had their old outlines, which that list had no style for, so they were filled black, or blank where there was nothing to fill. Every list that offers an entry now asks one function for its picture (`entryFace`, `web/ui/components.ts`): Add in a group, the card on the scene, and Put inside. An outline is a line wherever it is shown (`.path-preview`, said once in `web/index.html`).
+- **What a group holds is pictured as one copy of it, close up.** A circle on a ring of twelve was pictured as the twelve, the same picture as the ring. The copy is the one Alone would show (`aloneOf`), and each picture may have a frame of its own (`Preview.frame`, `web/render/previews.ts`). Where the group has only one of it, it is pictured where it stands, as before.
+
+Checked: type check, tests, build; on an emulated iPhone 13, a ring of twelve: every entry of Shapes, Layouts and Paths has a picture in the drawer and on the card, and a circle, a petal and a ring of stars in it each have their own. Put inside was not looked at. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
