@@ -2,14 +2,29 @@
 // (docs/implementation-steps.md, step 232). One field, hue across and lightness
 // down, and under it a strip for how vivid. A finger on either shows the
 // colour as it goes; the edit is made on letting go. A touch outside closes it.
+// The colour is one dot, on the field; how vivid is a slider, its handle a bar
+// (step 391).
 
 import { oklchToHex, type Oklch } from "../render/colour.ts";
 import { el } from "./dom.ts";
 import { icon } from "./icons.ts";
 
+const held = (v: number) => Math.min(1, Math.max(0, v));
+
 /** The most vivid a screen shows, and the lightnesses the field goes through: its ends would all be black or white. */
 const VIVID = 0.3;
 const [LIGHTEST, DARKEST] = [0.97, 0.2];
+
+/** How far in from an edge the field and the strip begin, in pixels: their handles never leave them. */
+const EDGE = 12;
+/** Fainter than this, a colour is near enough a grey: the field would be grey all over, so it shows, and gives, colours this vivid. */
+const [FAINT, COLOURED] = [0.04, 0.12];
+
+/** How vivid the colours of the field are, for a colour of chroma `c`. */
+export const fieldChroma = (c: number): number => (c < FAINT ? COLOURED : c);
+
+/** How far along `length` pixels a touch at `at` is, 0 to 1, the ends held `EDGE` in. */
+export const alongField = (at: number, length: number): number => held((at - EDGE) / Math.max(1, length - 2 * EDGE));
 
 export interface ColourPad {
   readonly open: boolean;
@@ -18,19 +33,21 @@ export interface ColourPad {
   close(): void;
 }
 
-const held = (v: number) => Math.min(1, Math.max(0, v));
-
 /** The field and the strip, as they are in the pad and in the drawer: `set` is told the colour as a finger goes, and once more as it lets go. */
 export function colourAreas(from: Oklch, set: (colour: Oklch, final: boolean) => void): { readonly field: HTMLElement; readonly strip: HTMLElement; show(colour: Oklch): void } {
   const field = Object.assign(el("canvas", "colour-field"), { width: 48, height: 20 });
   const strip = Object.assign(el("canvas", "colour-strip"), { width: 48, height: 1 });
-  const [spot, notch] = [el("i", "colour-spot"), el("i", "colour-spot")];
+  const [spot, notch] = [el("i", "colour-spot"), el("i", "colour-notch")];
   let colour = from;
   const paint = () => {
     const f = field.getContext("2d")!;
+    const c = fieldChroma(colour.c);
+    // As a touch reads it; not laid out yet, it is painted again once it is.
+    const across = (x: number) => (field.clientWidth === 0 ? x / (field.width - 1) : alongField(((x + 0.5) / field.width) * field.clientWidth, field.clientWidth));
+    const down = (y: number) => (field.clientHeight === 0 ? y / (field.height - 1) : alongField(((y + 0.5) / field.height) * field.clientHeight, field.clientHeight));
     for (let x = 0; x < field.width; x++) {
       for (let y = 0; y < field.height; y++) {
-        f.fillStyle = oklchToHex({ h: (x / (field.width - 1)) * 360, l: LIGHTEST + (DARKEST - LIGHTEST) * (y / (field.height - 1)), c: Math.max(colour.c, 0.02) });
+        f.fillStyle = oklchToHex({ h: across(x) * 360, l: LIGHTEST + (DARKEST - LIGHTEST) * down(y), c });
         f.fillRect(x, y, 1, 1);
       }
     }
@@ -41,19 +58,20 @@ export function colourAreas(from: Oklch, set: (colour: Oklch, final: boolean) =>
       s.fillStyle = oklchToHex({ ...colour, c: (x / (strip.width - 1)) * VIVID });
       s.fillRect(x, 0, 1, 1);
     }
-    const hue = ((colour.h % 360) + 360) % 360;
-    spot.style.left = `${(hue / 360) * 100}%`;
-    spot.style.top = `${held((colour.l - LIGHTEST) / (DARKEST - LIGHTEST)) * 100}%`;
-    notch.style.left = `${held(colour.c / VIVID) * 100}%`;
-    notch.style.top = "50%";
-    spot.style.background = notch.style.background = oklchToHex(colour);
+    // A whole turn stays at the far end, where the finger put it.
+    const hue = colour.h === 360 ? 360 : ((colour.h % 360) + 360) % 360;
+    const place = (t: number) => `calc(${EDGE}px + (100% - ${2 * EDGE}px) * ${t.toFixed(4)})`;
+    spot.style.left = place(hue / 360);
+    spot.style.top = place(held((colour.l - LIGHTEST) / (DARKEST - LIGHTEST)));
+    notch.style.left = place(held(colour.c / VIVID));
+    spot.style.background = oklchToHex(colour);
   };
   const follow = (area: HTMLCanvasElement, read: (x: number, y: number) => Oklch, done: () => void = () => {}) => {
     area.addEventListener("pointerdown", (event) => {
       event.preventDefault();
       const box = area.getBoundingClientRect();
       const take = (e: PointerEvent, final: boolean) => {
-        colour = read(held((e.clientX - box.left) / box.width), held((e.clientY - box.top) / box.height));
+        colour = read(alongField(e.clientX - box.left, box.width), alongField(e.clientY - box.top, box.height));
         mark();
         set(colour, final);
       };
@@ -76,7 +94,7 @@ export function colourAreas(from: Oklch, set: (colour: Oklch, final: boolean) =>
       take(event, false);
     });
   };
-  follow(field, (x, y) => ({ ...colour, h: x * 360, l: LIGHTEST + (DARKEST - LIGHTEST) * y }));
+  follow(field, (x, y) => ({ c: fieldChroma(colour.c), h: x * 360, l: LIGHTEST + (DARKEST - LIGHTEST) * y }));
   follow(strip, (x) => ({ ...colour, c: x * VIVID }), paint);
   const show = (next: Oklch) => {
     colour = next;
@@ -84,6 +102,7 @@ export function colourAreas(from: Oklch, set: (colour: Oklch, final: boolean) =>
     mark();
   };
   show(from);
+  new ResizeObserver(paint).observe(field);
   return { field: el("div", "colour-area", field, spot), strip: el("div", "colour-area", strip, notch), show };
 }
 

@@ -3060,6 +3060,32 @@ function dragBox(event: PointerEvent, what: string): void {
   window.addEventListener("pointerdown", second, { capture: true });
 }
 
+/** The running values as a finger came down on a colour's field in the drawer: what its changes are from. */
+let tintFrom: { readonly entity: string; readonly prefix: string; readonly values: Readonly<Record<string, number>> } | undefined;
+/** A colour in the drawer seen in the scene as the finger goes, on every copy of the shape chosen; the drawer makes the edit. */
+function tinting(prefix: string, colour: Oklch | undefined): void {
+  const live = world.entities[selected];
+  needsDraw = true;
+  if (colour === undefined || live === undefined) {
+    tintFrom = undefined;
+    dragPreview = undefined;
+    return;
+  }
+  if (tintFrom?.entity !== selected || tintFrom.prefix !== prefix) tintFrom = { entity: selected, prefix, values: { ...live.state.values } };
+  const component = prefix.slice(0, prefix.indexOf("."));
+  const key = prefix.slice(component.length + 1);
+  const definition = live.definition;
+  const own = definition.components?.[component];
+  if (own === undefined) return;
+  const rests = componentProperties(own, LIBRARY);
+  const rest = (channel: string) => rests[`${key}.${channel}`]?.rest ?? 0;
+  const shaping = boxNow(live, focusBar?.focus ?? { at: "none" })?.shape?.shaping;
+  const copies = shaping !== undefined && [shaping.shown, shaping.control, ...shaping.copies].includes(component) ? shaping.copies : [component];
+  const by = { [`${key}.l`]: colour.l - rest("l"), [`${key}.c`]: colour.c - rest("c"), [`${key}.h`]: colour.h - rest("h") };
+  dragPreview = { entity: selected, values: previewedAs(definition, { shown: component, control: component, copies }, { ...NO_CHANGE, by }, tintFrom.values, LIBRARY) };
+  applyDragPreview();
+}
+
 /** The colour of the shape chosen, changed on the scene: seen on every copy as the finger goes, one edit when it lets go, whatever the group's size. */
 function openColour(entity: string, view: DOMRect): void {
   if (entity !== selected) return;
@@ -3754,6 +3780,7 @@ focusBar = attachFocus({
   registry: LIBRARY,
   definition: () => shownDefinition(selected),
   placing,
+  tinting,
   expression: {
     // In a state, a value is the number it adds to whatever it is.
     text: (property, measure) => holding !== undefined ? undefined : formulaText(world.entities[selected]!.definition, property, LIBRARY, measure),

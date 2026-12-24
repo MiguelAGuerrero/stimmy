@@ -4874,3 +4874,13 @@ With nothing moving a thing yet its Motions view was blank, with no way to add o
 - **With some, ＋ Add** beside the title opens the same tiles, a level under Motions. In the lowest drawer both are in its one row. The last one removed, the tiles are back.
 
 Checked: type check, tests, build. In Chromium on an emulated iPhone 13: every motion shown added to a ring and undone, several on a circle held in a ring, one removed and undone, the drawer at its lowest and tallest; and at 1280 by 800. No page errors. Not tried on a real phone.
+
+### Step 391: a colour is one dot, and the scene follows it (the owner: "The color chooser is awkward", "And it has two dots")
+
+- **One dot.** In the lowest drawer the strip for how vivid was hidden but its handle was not: half a second dot showed under the field. It is gone, and at the other heights the strip's handle is a bar, a slider's, so the dot is the colour's alone.
+- **Room.** The field is the whole of the lowest drawer's row (34 px in a pill before, 48 now), and 200 px at the highest. Its dot stays inside it: the ends are 12 px in, and the field is painted as a touch reads it (`alongField`, `web/ui/colour-pad.ts`).
+- **Seen as the finger goes**: the scene takes the colour while a finger is on the drawer's field or strip, as it did from the pad on the scene (`tinting`, `web/main.ts`); before, only on letting go. One edit still, on letting go.
+- **A grey has somewhere to go**: its field was grey all over. It shows colours, and gives them (`fieldChroma`); how vivid at 0 makes it grey again.
+- Not in the lowest drawer: how vivid. The drawer raised, or the drop on the scene, has it.
+
+Checked: type check, tests, build; on an emulated iPhone 13 a circle at the three heights and one held in a row, a colour dragged, made grey and coloured again; at 1280 by 800, and the pad on the scene. Not tried on a real phone.
