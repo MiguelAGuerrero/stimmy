@@ -54,11 +54,13 @@ export const HOWS: Readonly<Record<string, How>> = {
   Pulse: { spot: "release", block: block("all", 96, 5, { place: slope(0, 0.5), length: still(3), strength: wave([1, 9], 1) }) },
   Rewind: { spot: "all", block: block("all", 64, 3, { place: slope(0.95, 0), reverse: still(1), length: still(3) }), round: true },
   Beat: { spot: "attack", block: block("all", 8, 2, { strength: pattern([1, 0.55, 0, 0, 0, 0, 0, 0]), length: still(3) }), round: true },
+  // Left alone: a note now and then, never the same twice running, none for the first few seconds.
+  Muse: { spot: "hit", block: block("all", 8, 32, { strength: pattern([0, 0, 0.8, 0, 0.5, 0, 0, 0.65, 0, 0.45, 0, 0, 0.7, 0, 0.4, 0]), pitch: { ...still(7), ...chance(1) }, gap: chance(0.5), length: still(2) }) },
   Breathe: { spot: "release", block: block("all", 96, 4, { place: { ...still(0.1), ...wave([1, 1], 0.2) }, strength: { ...still(0.5), ...wave([1, 1], 1) }, length: still(3.5) }), round: true },
 };
 /** What suits each part of a touch, best first. */
 const SUITS: Readonly<Record<Slot, readonly string[]>> = {
-  rest: ["Beat", "Breathe", "Roll"],
+  rest: ["Beat", "Breathe", "Muse", "Roll"],
   touch: ["Once", "Echo", "Roll", "Fall", "Rise"],
   hold: ["Arp", "Roll", "Sparkle", "Freeze", "Pulse", "Rise", "Skip", "Rewind", "Beat"],
   go: ["Once", "Echo", "Fall", "Rise", "Roll"],

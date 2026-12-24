@@ -59,4 +59,6 @@ The five things a touch bends are close to those of [expressive keyboards](https
 
 Not decided: whether a group's copies take a step each.
 
-**As built** (step 370; mockup `docs/mockups/voice-parts.html`): the Voice view joins the four moments of a touch to the sound's parts by ribbons, each named. A slot keeps which part it plays (`part`, an id) beside the kind (`spot`): a scene kept before has only the kind, and plays the first of it, as does one whose part was deleted. A hit and its tail that are apart in the sound are laid together after its end and read as one. The parts are the sound's own, so marking one here marks it for every voice and sequence of that sound. The bends as links are still not built.
+**As built** (step 370): a seventeenth way to play, `Muse`, for the rest slot: left alone, a note now and then. In a scene with a harmony (`web/sources/harmony.ts`) every step is made at the note of the chord of the moment nearest its own.
+
+**As built** (step 371; mockup `docs/mockups/voice-parts.html`): the Voice view joins the four moments of a touch to the sound's parts by ribbons, each named. A slot keeps which part it plays (`part`, an id) beside the kind (`spot`): a scene kept before has only the kind, and plays the first of it, as does one whose part was deleted. A hit and its tail that are apart in the sound are laid together after its end and read as one. The parts are the sound's own, so marking one here marks it for every voice and sequence of that sound. The bends as links are still not built.

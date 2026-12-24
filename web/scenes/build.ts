@@ -132,6 +132,12 @@ export const played = (plays: Behaviour, on: string | undefined, rests: Readonly
   properties: Object.fromEntries(Object.entries(rests).map(([name, rest]) => [name, { rest }])),
 });
 
+/** The input a played voice gives its entity: how loud what it sounds now is, 0 to 1 (web/ui/voices.ts, `voiceInput`). */
+export const soundOf = (voice: string): string => `level of voice ${voice}`;
+
+/** Left alone, it plays a note now and then (web/sources/voice.ts, `Muse`): what a voice's rest slot holds, in a scene that plays itself. */
+export const MUSES = { how: "Muse", spot: "hit" } as const;
+
 /**
  * What moves while a state machine is in one of its states, eased in and out
  * over `time`: `node` is the machine and `state` one of its states. The
