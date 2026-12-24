@@ -4407,11 +4407,24 @@ Checked: type check, tests, build, bench; the pictures of the 16 built-in scenes
 
 Checked: type check, tests, build; a ring of 12 circles on an emulated iPhone 13, before and after, and its radius dragged.
 
-### Step 355: fewer pictures for blends (next in the case study of step 353)
+### Step 355: the launcher's missing pictures (the owner: "Also vigil and some other scenes have no thumbnail")
+
+Circle, Flywheel, Vigil, Light show, Hum and Mandala had no picture on their cards where the page draws by WebGPU, as an iPhone's Safari can. A picture of layers is emptied by drawing nothing on it (`empties` in `web/render/layers.ts`), by a bare `THREE.Camera`, which three cannot make ready for WebGPU: the first time threw, and a still makes its layers anew for each scene, so any that began by emptying one had none. The scene itself lost only a frame. The camera is now an orthographic one. One's own scenes are drawn the same way, so those with such layers were missing theirs too.
+
+The checks before this ran on WebGL alone. Headless Chromium draws by WebGPU with `--enable-unsafe-webgpu --use-webgpu-adapter=swiftshader --enable-features=Vulkan,VulkanFromANGLE,DefaultANGLEVulkan --use-angle=vulkan --use-vulkan=swiftshader --disable-vulkan-surface`.
+
+Checked: type check, tests (`test/layers-first-draw.test.ts`, which fails with the old camera), build. On an emulated iPhone 13 by WebGPU: the stills of 26 of the 32 presets were made before, all 32 after; Vigil opened with no page error. That browser shows any WebGPU canvas as black, so the six were looked at by reading back the picture of layers itself. Not tried on a real phone.
+
+### Step 356: a loading picture fills the scene's room (the owner: "The thumbnail previews when you're loading up a scene are sometimes inconsistent in size and how they fill the preview window. So just scale it to fill")
+
+The picture shown while a scene opens was as large as the scene would be: 400 of its pixels across, which on a tall phone left black above and below in Play, and in Edit, where the scene is drawn smaller, all round. It is now never smaller than the room the scene has, cut to that room, with no fade but at its foot (`placeOf` in `web/opening.ts`). As the scene takes its place it settles to the scene's own size, over the same 0.28 s; with Reduce Motion it only fades.
+
+Checked: type check, tests, build. On an emulated iPhone at 393 by 852 and by 664, in Play and in Edit, Orbitals opened from the launcher with its script held back.
+
+### Step 357: fewer pictures for blends (next in the case study of step 353)
 
 - Blended scenes make a picture only for what needs one: groups that cover whole are drawn straight on, a blended shape by itself is met with the copy of what is beneath it, layers side by side share a picture, and what follows one another is one pass (`flatOf`, `isSimple`, `web/render/layers.ts`; `meeting`, `Laid.sole`, `web/render/draw.ts`). Light show 51 passes a frame to 6, Orbitals 21 to 6, Mandala 66 to 44.
 - The blends themselves are as they were: worked out as the screen holds colours, which the graphics chip cannot do by itself. The case study said it could; it is put right.
-- On WebGPU, the first picture emptied in some scenes threw an error (since step 324), as its camera was of a kind that cannot be drawn with. It is one that can.
 
 Checked: type check, tests, build; the pictures of 16 built-in scenes before and after, pixel by pixel, straight and turned, on WebGL and WebGPU. Not measured on a real phone.
 

@@ -257,13 +257,13 @@ What was weak, the costliest first:
 1. **The scene was laid out again for every question about it** (fixed). To know what the finger was on and how far a drag had gone, the page copied every property of the entity into a new object and laid out every component: up to three times an engine step, so six a frame or more, and only while something was touched. That was nine tenths of a step. It also fed itself: a late frame has more steps to catch up on (up to 12), and each did it again. Now it is worked out once a frame and shared (`web/surfaces.ts`): a finger moves no more often.
 2. **Laying out built its names each time** (fixed). `layout` joined `"disc" + "." + "radius"` for six properties of each component, each frame, for the renderer too. They are kept by definition now: 0.84 ms to 0.06 for Orbitals, and the renderer's `pack` about half in the larger scenes.
 3. **Each clipped shape took a picture, a copy and a pass** (fixed for plain shapes). A night on a world was drawn on a picture of its own, the world copied, and the two read and written back. The graphics chip can weigh what it draws by what is there, so a plain shape clipped inside another is drawn straight onto it (`insideOf`, `web/render/draw.ts`). Orbitals: 33 changes of picture a frame to 15, 4.3 million pixels filled to 2.0; Circle 14 to 8. The same picture in every scene, to 0.0005.
-4. **A picture and passes for layers that needed none** (fixed, step 355; see below). Mandala changed picture 62 times a frame, Light show 33.
+4. **A picture and passes for layers that needed none** (fixed, step 357; see below). Mandala changed picture 62 times a frame, Light show 33.
 5. **A copy's motion is stepped 120 times a second whoever sees it** (not fixed). Now the largest part of a step: 18,520 nodes in Orbitals, 1.1 ms. A control rate (E, above) would cut it: a twinkle does not need 120 a second.
 6. **Nothing says so on the phone** (not fixed). The debug panel is in the Inspector, which Play does not show. A reading in Play would have shown this at once.
 
 `npm run bench` missed the first: it times the engine and the drawing, not what the page does between them with a finger down. `test/surfaces.test.ts` holds 1 and 3.
 
-### As built (step 355): fewer pictures, the same blends
+### As built (step 357): fewer pictures, the same blends
 
 The blends are worked out on colours as the screen holds them (sRGB), as photo editors do; the pictures hold light. So the graphics chip cannot do Screen or Multiply by itself without changing how scenes look, and none of them is handed to it. What went was waste round them (`web/render/layers.ts`):
 
