@@ -1038,6 +1038,18 @@
       .guide-mark circle { fill: #ffd27a; stroke: #0b0c12; stroke-width: 0.75; paint-order: stroke; pointer-events: none; }
       /* What is chosen, boxed (ui/shape-box.ts): its middle dragged, its corners and sides, ↻ and its colour. */
       .guide-mark .box-line { fill: none; stroke: var(--accent); stroke-width: 1.4; stroke-opacity: 0.8; stroke-linejoin: round; pointer-events: none; }
+      /* Centre guides, while something is dragged: the middle of what holds it, and of what is beside it (main.ts, drawMiddles). */
+      .guide-mark .middles { pointer-events: none; }
+      /* Over the dimming past the canvas: a name there is still read. */
+      .guide-mark:has(> .middles) { z-index: 1; }
+      .guide-mark .middle { fill: none; stroke: #5fe0e6; stroke-width: 1; stroke-dasharray: 3 4; stroke-opacity: 0.55; }
+      .guide-mark .middle.holder { stroke: #ff6fae; }
+      .guide-mark .middle.met { stroke-width: 1.5; stroke-dasharray: none; stroke-opacity: 1; }
+      .guide-mark .middle-of { fill: none; stroke: #5fe0e6; stroke-opacity: 0.6; stroke-dasharray: 3 4; }
+      .guide-mark .middle-tag { fill: #5fe0e6; }
+      .guide-mark .middle-tag.holder { fill: #ff6fae; }
+      .guide-mark .middle-name { fill: #0a0a10; font-size: 12px; font-weight: 600; }
+      .guide-mark circle.middle-dot { fill: #fff; stroke: none; }
       .guide-mark .box-body { fill: transparent; pointer-events: all; cursor: move; touch-action: none; }
       .guide-mark circle.box-hit { fill: transparent; stroke: none; pointer-events: all; cursor: grab; touch-action: none; }
       .guide-mark .box-handle { fill: #fff; stroke: var(--accent); stroke-width: 1.8; pointer-events: none; }
@@ -2838,6 +2850,7 @@
           <button type="button" id="sceneZoom" title="Reset view" aria-label="Reset view"></button>
           <button type="button" id="sceneIn" title="Zoom in" aria-label="Zoom in">+</button>
           <button type="button" id="sceneFit" aria-pressed="false" title="Fit" aria-label="Fit" data-icon="fit" hidden></button>
+          <button type="button" id="sceneSnap" aria-pressed="true" title="Snap" aria-label="Snap to middles" data-icon="magnet"></button>
           </div>
         </div>
         <button type="button" id="sceneBare" aria-pressed="false" title="Hide tools" aria-label="Hide tools" hidden></button>

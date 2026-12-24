@@ -78,6 +78,7 @@ import { forgetStill, keepPlace } from "./opening.ts";
 import { playedRoom, playScale } from "./room.ts";
 import { CANVAS, copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, saveMine, stashDeleted } from "./scenes/mine.ts";
 import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
+import { caught, lineLabel, linesAt, spanOf, type Middle, type MiddleLine } from "./ui/middles.ts";
 import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { addPart, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
 import { FINGER_FAR } from "../src/library/index.ts";
@@ -2230,7 +2231,8 @@ function drawGuides(): void {
   const key = `${JSON.stringify(fillingNow ?? "")}|${guideDragging ?? ""}|${focus.at}|${bright}|${partRing?.at ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.inner}|${d.rooms}|${d.slots.join()}|${d.first}|${d.marks.join()}|${d.acted.join()}|${d.knobs.map((k) => k.spot + k.label).join()}|${d.count?.spot ?? ""}${d.count?.label ?? ""}|${d.nested?.lines ?? ""}|${d.near === undefined ? "" : `${d.near.x} ${d.near.y} ${d.near.r}`}|${d.tops === undefined ? "" : d.tops.line + d.tops.dots.join()}`).join(";") + (boxed === undefined ? "" : boxKey(boxed));
   // The bar along the top while a driver is in hand, or the switch in the corner: no handle goes under it.
   const bar = sceneView.querySelector<HTMLElement>(".pick-banner:not([hidden])") ?? (scopeSwitch.hidden ? undefined : scopeSwitch);
-  const shownAs = `${key}|${bar?.className ?? ""}`;
+  const met = middleLines === undefined ? "" : JSON.stringify([middleLines.on.frame, middleLines.at]);
+  const shownAs = `${key}|${bar?.className ?? ""}|${met}`;
   if (shownAs === guidesShown) return;
   guidesShown = shownAs;
   const svg = (tag: string, attributes: Record<string, string>) => {
@@ -2337,6 +2339,8 @@ function drawGuides(): void {
     children.push(svg("circle", { class: "part-ring", cx: x, cy: y, r: String(partRing.r) }));
   }
   if (boxed !== undefined) children.push(drawBox(boxed, svg, inSight));
+  // Being moved, it has the lines it can meet and no handles over them.
+  if (middleLines !== undefined) return guideMark.replaceChildren(...children, drawMiddles(middleLines, svg, view, tools === null || sideways.matches ? 0 : tools.offsetHeight + 8));
   guideMark.replaceChildren(...children, ...reshape, ...fills);
 }
 /** The curve of a group's heights or widths, while it is what is open in the focus bar (web/ui/slot-tops.ts). */
@@ -2713,7 +2717,7 @@ function drawBox(boxed: Boxed, svg: (tag: string, attributes: Record<string, str
   });
   // The corners over the edges they end.
   tools.append(...edges, ...dots);
-  group.append(tools);
+  if (middleLines === undefined) group.append(tools);
   return group;
 }
 
@@ -2737,6 +2741,149 @@ function linkHandle(properties: readonly string[]): void {
   if (usable.length === 0) return say(`${tray.current.label} cannot move that`);
   const refused = rowLinks.link(usable[0]!);
   if (refused !== undefined) say(refused);
+}
+
+/** How near a middle catches what is dragged, and how near one beside it shows, in px on the screen. */
+const MIDDLE = { catch: 7, near: 26 };
+/** The middles what is dragged can meet, in the frame of what holds it, and where that frame is on the screen. */
+interface Middles {
+  readonly frame: { readonly x: number; readonly y: number; readonly angle: number; readonly scale: number };
+  readonly middles: readonly Middle[];
+  /** Where it is as the drag begins, by its own middle, and how far it goes from there. */
+  readonly from: Point;
+  readonly half: Sides;
+}
+/** The lines showing while something is dragged (docs/mockups/centre-guides.html). */
+let middleLines: { readonly on: Middles; readonly at: Point; readonly lines: readonly MiddleLine[] } | undefined;
+/** Whether a drag is caught on them: the magnet, kept on the device. */
+let snapping = (() => { try { return localStorage.getItem("stimmy.snap") !== "0"; } catch { return true; } })();
+/** What the box is round, dragged from where it is: the middle of what holds it and of each thing beside it. */
+function middlesOf(entity: string, definition: EntityDefinition, boxed: Boxed): Middles {
+  const { control, frame, own, sides } = boxed;
+  const components = definition.components ?? {};
+  const live = world.entities[entity]!;
+  const { values } = live.state;
+  const rested = (name: string): Point => {
+    const properties = componentProperties(components[name]!, LIBRARY);
+    return { x: properties.x?.rest ?? 0, y: properties.y?.rest ?? 0 };
+  };
+  const holds = { angle: frame.angle - own.angle, scale: frame.scale / (own.scale || 1) };
+  const moved = turned({ x: values[`${control}.x`] ?? rested(control).x, y: values[`${control}.y`] ?? rested(control).y }, holds.angle, holds.scale);
+  const frameThere = { x: frame.x - moved.x, y: frame.y - moved.y, ...holds };
+  // By its place, where it turns and what its values say; a line, laid from its end, by its middle.
+  const laidFromEnd = (s: Sides) => Math.min(-s.left, s.right) < 0.01 * (s.right - s.left);
+  const middleOf = (s: Sides, at: { readonly angle: number; readonly scale: number }): Point => (laidFromEnd(s) ? turned({ x: (s.left + s.right) / 2, y: (s.top + s.bottom) / 2 }, at.angle, at.scale) : { x: 0, y: 0 });
+  const aside = boxed.shape === undefined ? { x: 0, y: 0 } : middleOf(sides, own);
+  const place = rested(control);
+  const from = { x: place.x + aside.x, y: place.y + aside.y };
+  const round = boundsOf(sides, { x: place.x, y: place.y, ...own });
+  const half = { left: round.left - from.x, right: round.right - from.x, top: round.top - from.y, bottom: round.bottom - from.y };
+  const made = components[control]?.made;
+  // Held by a path's copies: what holds it is its slot, which has nothing else in it to meet.
+  if (made !== undefined && control !== pathName(made) && control !== made) {
+    const box = { left: Math.min(round.left, half.left), right: Math.max(round.right, half.right), top: Math.min(round.top, half.top), bottom: Math.max(round.bottom, half.bottom) };
+    return { frame: frameThere, middles: [{ label: "slot", x: 0, y: 0, box, holder: true }], from, half };
+  }
+  const parent = components[control]?.parent;
+  const places = layout(definition, exposedValues(live.entity, live.state), LIBRARY);
+  const within = parent === undefined ? { x: 0, y: 0, angle: 0, scale: 1 } : places[parent]!;
+  /** Which of what is beside it each component is in, or is. */
+  const inside = new Map<string, string | undefined>();
+  const boxes = new Map<string, Sides>();
+  const wider = (a: Sides | undefined, b: Sides): Sides => (a === undefined ? b : { left: Math.min(a.left, b.left), right: Math.max(a.right, b.right), top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom) });
+  for (const [name, use] of Object.entries(components)) {
+    const beside = use.parent === parent ? name : use.parent === undefined ? undefined : inside.get(use.parent);
+    inside.set(name, beside);
+    const kind = componentKind(use, LIBRARY);
+    const at = places[name];
+    if (beside === undefined || at === undefined || kind.heard === true || isUnseen(use.kind)) continue;
+    const shape = sidesOf(kind, drawnValues(name, use, kind, at, values, LIBRARY));
+    if (shape === undefined) continue;
+    const spot = turned({ x: at.x - within.x, y: at.y - within.y }, -within.angle, 1 / (within.scale || 1));
+    boxes.set(beside, wider(boxes.get(beside), boundsOf(shape, { ...spot, angle: at.angle - within.angle, scale: at.scale / (within.scale || 1) })));
+  }
+  const labelled = (name: string) => {
+    const label = partLabel(definition, name);
+    return components[name]?.kind === "pivot" ? label.replace(/ group$/, "") : label;
+  };
+  const beside: Middle[] = [...boxes].flatMap(([name, box]) => {
+    const use = components[name]!;
+    if (name === control || (use.made !== undefined && name !== use.made && name !== pathName(use.made))) return [];
+    const at = rested(name);
+    const kind = componentKind(use, LIBRARY);
+    const shape = isUnseen(use.kind) ? undefined : sidesOf(kind, drawnValues(name, use, kind, places[name]!, values, LIBRARY));
+    const off = shape === undefined ? { x: 0, y: 0 } : middleOf(shape, { angle: values[`${name}.angle`] ?? 0, scale: values[`${name}.scale`] || 1 });
+    return [{ label: labelled(name), x: at.x + off.x, y: at.y + off.y, box, holder: false }];
+  });
+  let holder: Middle;
+  if (parent === undefined) {
+    // The canvas: what Play shows, wherever on it the entity is.
+    const { left, top, width, height } = playedFrame();
+    const { x, y } = world.placed[entity]!;
+    holder = { label: SCENES[sceneName]?.label ?? "the scene", x: -x, y: -y, box: { left: left - x, right: left + width - x, top: top - y, bottom: top + height - y }, holder: true };
+  } else {
+    // A group is as large as its own shape, at its middle; one without, as all it holds.
+    const kind = componentKind(components[parent]!, LIBRARY);
+    const its = isUnseen(components[parent]!.kind) ? undefined : sidesOf(kind, drawnValues(parent, components[parent]!, kind, places[parent]!, values, LIBRARY));
+    const shape = beside.filter((it) => Math.hypot(it.x, it.y) < 0.05).map((it) => it.box);
+    const all = its !== undefined ? [boundsOf(its, { x: 0, y: 0, angle: 0, scale: 1 })] : shape.length > 0 ? shape : [...boxes.values()];
+    holder = { label: labelled(parent), x: 0, y: 0, box: all.reduce<Sides | undefined>(wider, undefined) ?? round, holder: true };
+  }
+  // At the middle of what holds it both ways, one says no more than that does: its own shape, most often.
+  const middles = [holder, ...beside.filter((it) => Math.hypot(it.x - holder.x, it.y - holder.y) >= 0.05)];
+  return { frame: frameThere, middles, from, half };
+}
+/** A drag by `moved`, in the frame of what holds the thing: caught on a middle that is close, its lines shown. */
+function metMiddles(on: Middles, moved: Point): Point & { readonly caught: { readonly x: boolean; readonly y: boolean } } {
+  const free = { x: on.from.x + moved.x, y: on.from.y + moved.y };
+  const at = snapping ? caught(on.middles, free, MIDDLE.catch / on.frame.scale) : free;
+  const lines = linesAt(on.middles, at, MIDDLE.near / on.frame.scale);
+  const met = (from: readonly MiddleLine[]) => from.filter((line) => line.met).map((line) => `${line.axis}${line.at}`).join();
+  if (met(lines) !== "" && met(lines) !== met(middleLines?.lines ?? [])) navigator.vibrate?.(8);
+  middleLines = { on, at, lines };
+  return { x: at.x - on.from.x, y: at.y - on.from.y, caught: { x: at.x !== free.x, y: at.y !== free.y } };
+}
+/** The lines, with what each is the middle of: faint where only near, whole where met. */
+function drawMiddles({ on, at, lines }: NonNullable<typeof middleLines>, svg: (tag: string, attributes: Record<string, string>) => Element, view: { readonly width: number; readonly height: number }, foot: number): Element {
+  const { frame, half } = on;
+  const to = (x: number, y: number): Point => {
+    const p = turned({ x, y }, frame.angle, frame.scale);
+    return { x: frame.x + p.x, y: frame.y + p.y };
+  };
+  const dragged = { left: at.x + half.left, right: at.x + half.right, top: at.y + half.top, bottom: at.y + half.bottom };
+  const n = (v: number) => v.toFixed(1);
+  const group = svg("g", { class: "middles" });
+  const tags: Element[] = [];
+  const over = 10 / frame.scale;
+  const between = (v: number, low: number, high: number) => Math.max(low, Math.min(v, high));
+  for (const line of [...lines].sort((a, b) => Number(a.met) - Number(b.met))) {
+    const [low, high] = spanOf(line, dragged);
+    const [a, b] = line.axis === "x" ? [to(line.at, low - over), to(line.at, high + over)] : [to(low - over, line.at), to(high + over, line.at)];
+    const kind = `${line.of.some((middle) => middle.holder) ? "holder" : "beside"}${line.met ? " met" : ""}`;
+    group.append(svg("line", { class: `middle ${kind}`, x1: n(a.x), y1: n(a.y), x2: n(b.x), y2: n(b.y) }));
+    if (!line.met) continue;
+    for (const { holder, x, y, box } of line.of) {
+      if (holder) continue;
+      // Where it is, whether or not it shows (a part by itself).
+      const corners = [to(box.left, box.top), to(box.right, box.top), to(box.right, box.bottom), to(box.left, box.bottom)];
+      const p = to(x, y);
+      group.append(svg("path", { class: "middle-of", d: `M${corners.map((c) => `${n(c.x)} ${n(c.y)}`).join("L")}Z` }), svg("path", { class: `middle ${kind}`, d: `M${n(p.x - 4)} ${n(p.y - 4)}l8 8m0 -8l-8 8` }));
+    }
+    const text = lineLabel(line);
+    const wide = text.length * 6.7 + 16;
+    // At its end that is lower, or further right, and always in sight.
+    const upright = Math.abs(b.y - a.y) > Math.abs(b.x - a.x);
+    const end = upright ? (b.y > a.y ? b : a) : b.x > a.x ? b : a;
+    const x = between(upright ? end.x - wide / 2 : end.x, 6, view.width - wide - 6);
+    const y = between(upright ? end.y : end.y - 11, 6, view.height - foot - 24);
+    tags.push(svg("rect", { class: `middle-tag ${kind}`, x: n(x), y: n(y), width: n(wide), height: "22", rx: "11" }), Object.assign(svg("text", { class: "middle-name", x: n(x + wide / 2), y: n(y + 15), "text-anchor": "middle" }), { textContent: text }));
+  }
+  if (lines.some((line) => line.met)) {
+    const { x, y } = to(at.x, at.y);
+    group.append(svg("circle", { class: "middle-dot", cx: n(x), cy: n(y), r: "3.5" }));
+  }
+  group.append(...tags);
+  return group;
 }
 
 /** A box's handle taken: dragged, it shapes what is chosen, seen at once and kept on letting go; tapped, what a tap there does. */
@@ -2770,11 +2917,13 @@ function dragBox(event: PointerEvent, what: string): void {
   let settings: Record<string, number> = {};
   const rests = componentProperties(definition.components![control]!, LIBRARY);
   const small = path === undefined || madeCount(definition, path.group) <= KNOB_LIVE_UP_TO;
+  const middles = what === "move" || what === "place" ? middlesOf(entity, definition, boxed) : undefined;
 
   const asked = (): void => {
     const [dx, dy] = [finger.x - start.x, finger.y - start.y];
     if (shape !== undefined) {
       if (pinch !== undefined) {
+        middleLines = undefined;
         const span = Math.max(Math.hypot(pinch.at.x - finger.x, pinch.at.y - finger.y), 1) / pinch.span;
         const turn = (Math.atan2(pinch.at.y - finger.y, pinch.at.x - finger.x) * 180) / Math.PI - pinch.angle;
         const centre = { x: (pinch.at.x + finger.x) / 2, y: (pinch.at.y + finger.y) / 2 };
@@ -2785,7 +2934,7 @@ function dragBox(event: PointerEvent, what: string): void {
         const sized = corner === undefined || at === undefined ? { scale: own.scale * (span - 1) } : draggedTo(corner, shape.drawn, { x: at.x * span, y: at.y * span }, own).by;
         change = { by: sized, dx: moved.x, dy: moved.y, turn: snapped(frame.angle + turn) - frame.angle };
       } else if (what === "move" || what === "place") {
-        const moved = held(dx, dy);
+        const moved = metMiddles(middles!, held(dx, dy));
         change = { ...NO_CHANGE, dx: moved.x, dy: moved.y };
       } else if (what === "turn") change = { ...NO_CHANGE, turn: snapped(frame.angle + around(finger) - around(start)) - frame.angle };
       else if (declared !== undefined && handle !== undefined) {
@@ -2796,8 +2945,8 @@ function dragBox(event: PointerEvent, what: string): void {
     }
     const round = (v: number, by: number) => Math.round(v * by) / by;
     if (what === "place") {
-      const moved = held(dx, dy);
-      settings = { x: round(rests.x!.rest + moved.x, 1), y: round(rests.y!.rest + moved.y, 1) };
+      const moved = metMiddles(middles!, held(dx, dy));
+      settings = { x: round(rests.x!.rest + moved.x, moved.caught.x ? 10 : 1), y: round(rests.y!.rest + moved.y, moved.caught.y ? 10 : 1) };
     } else if (what === "turn") {
       const angle = rests.angle!.rest + snapped(frame.angle + around(finger) - around(start)) - frame.angle;
       settings = { angle: Math.round((((angle + 180) % 360) + 360) % 360 - 180) };
@@ -2868,6 +3017,7 @@ function dragBox(event: PointerEvent, what: string): void {
     window.removeEventListener("pointerdown", second, { capture: true });
     dragPreview = undefined;
     knobPreview = undefined;
+    middleLines = undefined;
     guidesShown = "";
     needsDraw = true;
     if (moved) {
@@ -2974,6 +3124,8 @@ guideMark.addEventListener("pointerdown", (event) => {
   const toScreen = onScreen();
   // A move on the screen, in the frame the path sits in: its parent's turn and scale undone.
   const parent = root.parent === undefined ? undefined : places[root.parent];
+  const boxed = still ? undefined : boxNow(live, { at: "group", group: name! });
+  const middles = boxed?.path === undefined ? undefined : middlesOf(entity, live.definition, boxed);
   let moved = false;
   const write = (path: { x: number; y: number }, final: boolean) => {
     // While dragging, the path's place is shown as it goes, whatever the group's size: its values set over what the step gives,
@@ -2997,10 +3149,11 @@ guideMark.addEventListener("pointerdown", (event) => {
   };
   const next = (e: PointerEvent) => {
     const [dx, dy] = [(e.clientX - start.x) / toScreen.scale, (e.clientY - start.y) / toScreen.scale];
-    if (parent === undefined) return { x: Math.round(from.x + dx), y: Math.round(from.y + dy) };
-    const turn = (-parent.angle * Math.PI) / 180;
-    const [cos, sin] = [Math.cos(turn) / parent.scale, Math.sin(turn) / parent.scale];
-    return { x: Math.round(from.x + dx * cos - dy * sin), y: Math.round(from.y + dx * sin + dy * cos) };
+    const by = parent === undefined ? { x: dx, y: dy } : turned({ x: dx, y: dy }, -parent.angle, 1 / parent.scale);
+    if (middles === undefined) return { x: Math.round(from.x + by.x), y: Math.round(from.y + by.y) };
+    const met = metMiddles(middles, by);
+    const round = (v: number, whole: boolean) => (whole ? Math.round(v) : Math.round(v * 10) / 10);
+    return { x: round(from.x + met.x, !met.caught.x), y: round(from.y + met.y, !met.caught.y) };
   };
   const move = (e: PointerEvent) => {
     if (still || (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6)) return;
@@ -3017,7 +3170,9 @@ guideMark.addEventListener("pointerdown", (event) => {
     window.removeEventListener("pointercancel", up);
     guideDragging = undefined;
     guidesShown = "";
-    if (moved) return write(next(e), true);
+    const to = moved ? next(e) : undefined;
+    middleLines = undefined;
+    if (to !== undefined) return write(to, true);
     // A touch on the line, not a drag: as a touch on the scene there (a copy under it, its group or the copy).
     if (entity === selected) {
       const release = playTouched(e.clientX, e.clientY);
@@ -4928,6 +5083,13 @@ bareButton.addEventListener("click", () => {
   const bare = !sceneView.classList.contains("bare");
   setBare(bare);
   try { localStorage.setItem(BARE_KEPT, bare ? "1" : "0"); } catch { /* storage refused: shown next time */ }
+});
+const snapButton = document.querySelector<HTMLButtonElement>("#sceneSnap")!;
+snapButton.setAttribute("aria-pressed", String(snapping));
+snapButton.addEventListener("click", () => {
+  snapping = !snapping;
+  snapButton.setAttribute("aria-pressed", String(snapping));
+  try { localStorage.setItem("stimmy.snap", snapping ? "1" : "0"); } catch { /* storage refused: on next time */ }
 });
 panButton.addEventListener("click", () => {
   panning = !panning;

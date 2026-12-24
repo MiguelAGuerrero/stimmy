@@ -4552,6 +4552,20 @@ Checked: type check, tests (`test/ribbon.test.ts`), build, bench, and on an emul
 
 Current, Pelt, Tissue, Loom and Fault, 394 lines before and about 145 now, each a layout, library steps, a shape or two and formulas; no nodes, links or numbers passed through a hue. Pelt is six library steps and one shape. Tissue's cells are hexagons that jostle, and no longer share their corners; Loom is two sets of ribbons and the pieces of one laid back over the other. Painted each frame, in phone screens: Pelt 1.1 (10.2 before), Current 4.4 (7.6), Tissue 1.4 (2.2), Loom 6.0 (6.7), Fault 6.5 (7.0).
 
+### Step 365: centre guides (the owner: "the ability to know where the center is relative to a container or a component. Vertically and horizontally"; "Build")
+
+The mockup `docs/mockups/centre-guides.html` built, without its two Centre buttons (an operation is never a button in the drawer).
+
+- **While something is dragged**, by its middle, ✛ or a path's line, the middle of what holds it shows as a line across and one down, faint; one beside it shows when near (26 px). Within 7 px it is caught, each way by itself: the line is whole and says "middle of card", and what it met is outlined, so it is seen with the part alone too. The handles are gone until it is let go.
+- **What holds it**: the canvas, a group (as large as its own shape), or a copy's slot. The lines turn with it.
+- **The middle of a thing is its place**, where it turns and what across and down at 0 say; a line, laid from its end, has its box's.
+- **The magnet**, last in the view's tools, turns the catching off and on, as the sound editor's does; the lines still show. Kept on the device. A later grid's size would be a value of the scene, in the drawer, and the magnet still only a switch.
+- `web/ui/middles.ts` is the arithmetic (`test/middles.test.ts`); `middlesOf`, `metMiddles` and `drawMiddles` in `web/main.ts` find, catch and draw.
+
+Not yet: edges, equal gaps, a layout grid, middles of other entities (the built-in scenes of several), and the drawer's place pad.
+
+Checked: type check, tests, build; on an emulated iPhone 13 by touch and by pointer, and at 1280 by 800: a shape on the canvas's middle and on another shape's, alone and in the scene, inside a group turned 20°, in a ring's slot, a line, a ring by its ✛ and by its line, and the magnet off. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
