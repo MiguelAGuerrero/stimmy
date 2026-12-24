@@ -7,6 +7,7 @@
 
 import { LIBRARY } from "../library.ts";
 import { forgetStill, keepStill, stillArea, stillShort } from "../opening.ts";
+import { arrived, missing } from "../render/arrived.ts";
 import { createStills } from "../render/stills.ts";
 import { BUILT_IN, lastScene, pickScene, readMine, rooted, SCENES } from "../scenes/index.ts";
 import { deleteMine, mineScenes, newMine, renameMine, restoreMine, takeDeleted } from "../scenes/mine.ts";
@@ -26,18 +27,20 @@ const drawnStills = new Map<string, HTMLCanvasElement>();
 export function openLauncher(container: HTMLElement): () => void {
   readMine();
   /** The stills still to be drawn, by card. */
-  const waiting = new Map<Element, string>();
+  const waiting = new Map<HTMLCanvasElement, string>();
   const still = (name: string) => {
-    const canvas = el("canvas", "launch-still");
-    canvas.setAttribute("aria-hidden", "true");
+    const canvas = el("canvas", "");
+    // What is seen in its place if it cannot be drawn.
+    const place = el("span", "launch-still loads", canvas, icon("scene"));
+    place.setAttribute("aria-hidden", "true");
     const drawn = drawnStills.get(name);
     if (drawn === undefined || stillShort(name)) waiting.set(canvas, name);
     if (drawn !== undefined) {
       [canvas.width, canvas.height] = [drawn.width, drawn.height];
       canvas.getContext("2d")!.drawImage(drawn, 0, 0);
-      canvas.classList.add("drawn");
+      arrived(canvas, false);
     }
-    return canvas;
+    return place;
   };
   const button = (className: string, run: () => void, ...children: (Node | string)[]) => {
     const made = el("button", className, ...children);
@@ -206,19 +209,27 @@ export function openLauncher(container: HTMLElement): () => void {
   };
 }
 
+/** Of these places down the page, in the order they came, the one to draw first: the first in view, or else the nearest to it. */
+export function firstToDraw(places: readonly { readonly top: number; readonly bottom: number }[], height: number): number {
+  const away = places.map(({ top, bottom }) => Math.max(0, -bottom, top - height));
+  return away.indexOf(Math.min(...away));
+}
+
 /** Draw the stills as their cards come into view, one at a time, so the page answers a touch between them. */
-async function drawStills(waiting: Map<Element, string>, away: AbortSignal): Promise<void> {
+async function drawStills(waiting: Map<HTMLCanvasElement, string>, away: AbortSignal): Promise<void> {
   let stills: Awaited<ReturnType<typeof createStills>>;
   const area = stillArea();
   try {
     stills = await createStills(LIBRARY, area);
   } catch (error) {
     // The names are enough to open one by.
+    for (const canvas of waiting.keys()) missing(canvas);
     return console.warn("no stills:", error);
   }
   // Put away while the renderer was being made.
   if (away.aborted) return stills.dispose();
-  const seen: Element[] = [];
+  /** In view or nearly, and not drawn yet. */
+  const seen = new Set<HTMLCanvasElement>();
   let drawing = false;
   let disposed = false;
   /** All drawn, or put away: the renderer's GPU context is given back, once. */
@@ -230,7 +241,8 @@ async function drawStills(waiting: Map<Element, string>, away: AbortSignal): Pro
   };
   const next = () => {
     if (away.aborted) return;
-    const canvas = seen.shift();
+    const near = [...seen];
+    const canvas = near[firstToDraw(near.map((it) => it.getBoundingClientRect()), innerHeight)];
     if (canvas === undefined) {
       drawing = false;
       if (waiting.size === 0) done();
@@ -239,22 +251,25 @@ async function drawStills(waiting: Map<Element, string>, away: AbortSignal): Pro
     drawing = true;
     const name = waiting.get(canvas)!;
     waiting.delete(canvas);
+    seen.delete(canvas);
+    watch.unobserve(canvas);
     try {
-      const all = stills.draw(rooted(SCENES[name]!.scene), canvas as HTMLCanvasElement);
-      canvas.classList.add("drawn");
-      if (Object.hasOwn(BUILT_IN, name)) drawnStills.set(name, canvas as HTMLCanvasElement);
+      const all = stills.draw(rooted(SCENES[name]!.scene), canvas);
+      arrived(canvas);
+      if (Object.hasOwn(BUILT_IN, name)) drawnStills.set(name, canvas);
       keepStill(name, all, area);
     } catch (error) {
       // Kept by an older version, or damaged: opened, it says why (main.ts).
       console.warn(`no still of ${name}:`, error);
+      missing(canvas);
     }
     setTimeout(next, 16);
   };
   const watch = new IntersectionObserver((entries) => {
     for (const { target, isIntersecting } of entries) {
-      if (!isIntersecting) continue;
-      watch.unobserve(target);
-      seen.push(target);
+      // Scrolled past before its turn: the ones in view now go first.
+      if (isIntersecting) seen.add(target as HTMLCanvasElement);
+      else seen.delete(target as HTMLCanvasElement);
     }
     if (!drawing) next();
   }, { rootMargin: "200px" });

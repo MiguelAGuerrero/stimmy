@@ -4634,6 +4634,14 @@ Not built: what the owner asked next, better detection of hits and of a sound's 
 
 Checked: type check, 1,276 tests (`test/blend.test.ts`; `test/played-voices.test.ts` with each touch-up), build. On an emulated iPhone 13 with an imported sound of a build-up, a loud hit and a quiet tail, Arp, and the page's output recorded: a tap's hit cut, the tail then 14 dB under it, as it is; within 3 dB with Even and Smooth, 6 with Melt. A join dragged to 0.44 s, a remix taken, the sliders; the view at 320 px and on its side loaded with no page errors. Not listened to, and not tried on a real phone.
 
+### Step 373: pictures on their way (the owner: "if a thumbnail isn't loaded in time, it will just be a black square. There should be some more graceful skeletal loading"; "align it with ... industry patterns")
+
+- **A skeleton where a picture will be.** A launcher card, a row of the list of layers and a tile of the blend strip (`.loads` in `web/index.html`) are a lighter block, not black, with a light passing over it until their picture is drawn, which then fades in over 0.22 s (`web/render/arrived.ts`). The light is moved by `transform` alone, so it goes on while the page is busy drawing the pictures, and those shown together move together. With Reduce Motion there is no light passing. A picture there already does not fade in again.
+- **None to come:** the light stops, and a launcher card shows the scene icon.
+- **What is in view first.** The launcher drew cards in the order they were scrolled past, so a quick scroll down waited for all those above. It now draws the first in view, then the nearest (`firstToDraw`), and leaves one scrolled past until it is near again.
+
+Checked: type check, tests, build. On an emulated iPhone 13: the launcher as it loads, after a jump far down it, with no graphics to draw by, and with Reduce Motion; the layer rows and blend tiles of Eclipse. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

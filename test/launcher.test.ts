@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { askedScene } from "../web/scenes/index.ts";
-import { mineByChanged } from "../web/ui/launcher.ts";
+import { firstToDraw, mineByChanged } from "../web/ui/launcher.ts";
 
 test("an address that names a scene opens it; none, or one there is not, opens the launcher", () => {
   const was = Object.getOwnPropertyDescriptor(globalThis, "location");
@@ -24,4 +24,12 @@ test("an address that names a scene opens it; none, or one there is not, opens t
 
 test("one's own scenes: the last changed first", () => {
   assert.deepEqual(mineByChanged({ "mine-1": { changed: 5 }, "mine-2": { changed: 9 }, "mine-3": { changed: 1 } }), ["mine-2", "mine-1", "mine-3"]);
+});
+
+test("of the cards waiting for their pictures, the first in view is drawn first, then the nearest", () => {
+  const at = (top: number) => ({ top, bottom: top + 150 });
+  assert.equal(firstToDraw([at(-400), at(900), at(100), at(300)], 800), 2);
+  assert.equal(firstToDraw([at(-400), at(900)], 800), 1);
+  assert.equal(firstToDraw([at(-100), at(100)], 800), 0);
+  assert.equal(firstToDraw([], 800), -1);
 });

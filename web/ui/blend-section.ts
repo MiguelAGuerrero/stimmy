@@ -8,7 +8,7 @@ import { el } from "./dom.ts";
 /** A tile of a strip: a picture of the scene in small, and what it is. */
 export function previewTile(label: string, on: boolean | undefined, run: () => void): { element: HTMLButtonElement; canvas: HTMLCanvasElement } {
   const canvas = el("canvas", "");
-  const element = el("button", `played-tile${on === true ? " on" : ""}`, canvas, label);
+  const element = el("button", `played-tile${on === true ? " on" : ""}`, el("span", "tile-face loads", canvas), label);
   element.type = "button";
   if (on !== undefined) element.setAttribute("aria-pressed", String(on));
   element.addEventListener("click", run);

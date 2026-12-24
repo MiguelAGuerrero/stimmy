@@ -7,6 +7,7 @@
 
 import * as THREE from "three/webgpu";
 import { texture, vec3, vec4, clamp, mix, pow, step } from "three/tsl";
+import { arrived, missing } from "./arrived.ts";
 import { drawScene, type SceneDrawing } from "./draw.ts";
 import { createLayers, picture, type Layers } from "./layers.ts";
 import { softness } from "./shapes.ts";
@@ -100,7 +101,8 @@ export function createPreviews(): Previews {
         const up = (renderer.backend as { isWebGLBackend?: boolean }).isWebGLBackend === true;
         for (let y = 0; y < HEIGHT; y++) image.data.set(pixels.subarray(y * WIDTH * 4, (y + 1) * WIDTH * 4), (up ? HEIGHT - 1 - y : y) * WIDTH * 4);
         canvas.getContext("2d")!.putImageData(image, 0, 0);
-      }).catch(() => {}).finally(() => reading--);
+        arrived(canvas);
+      }).catch(() => missing(canvas)).finally(() => reading--);
     },
   };
 }
