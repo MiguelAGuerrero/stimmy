@@ -51,6 +51,8 @@ export const MAX_PLUCKS_EACH = 4;
 export const PLUCK_APART = 0.008;
 /** Seconds a stolen pluck takes to fade, so it does not click. */
 const STEAL_FADE = 0.012;
+/** Milliseconds a strike waits for sound to be allowed, at most: later than that, it is not what was played. */
+const EARLY = 1000;
 
 /** Seconds a value takes to glide most of the way to a new one. */
 export const GLIDE = 0.03;
@@ -242,6 +244,8 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
     };
     ringing.push({ key, at, ends, env, source });
   };
+  /** The last strikes made before sound was allowed, by entity and event, and when, on the page's clock. */
+  const early = new Map<string, { readonly at: number; readonly event: SceneEvent }>();
   const strikes = new WeakMap<EntityDefinition, Map<string, string[]>>();
   /** For each event name, the voices of `definition` it strikes. */
   const struckBy = (definition: EntityDefinition, scene: Scene): Map<string, string[]> => {
@@ -256,10 +260,13 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
     return map;
   };
 
-  return {
+  const voices: SceneVoices = {
     strike(scene, event, heardBy = () => true) {
-      if (ctx === undefined || ctx.state !== "running" || master === undefined) return;
       if (event.instance !== undefined || !heardBy(event.entity)) return;
+      if (ctx === undefined || ctx.state !== "running" || master === undefined) {
+        early.set(`${event.entity}\u0000${event.name}`, { at: performance.now(), event });
+        return;
+      }
       const live = scene.entities[event.entity];
       if (live === undefined) return;
       const struck = struckBy(live.definition, scene).get(event.name);
@@ -304,6 +311,12 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
           }
         }
       }
+      // A phone lets a page sound only as the finger lifts: the tap that let it is heard then.
+      if (early.size > 0 && ctx?.state === "running") {
+        const missed = [...early.values()];
+        early.clear();
+        for (const { at, event } of missed) if (performance.now() - at <= EARLY) voices.strike(scene, event, shown);
+      }
       for (const name in scene.entities) {
         const live = scene.entities[name]!;
         let names = definitions.get(live.definition);
@@ -336,4 +349,5 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
       }
     },
   };
+  return voices;
 }

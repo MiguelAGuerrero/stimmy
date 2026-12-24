@@ -185,7 +185,15 @@ export function nowScene(name: string): void {
   window.history.replaceState(window.history.state, "", url);
 }
 
-/** Go to the scene `name`; `from`, the picture of it that was touched. The one held behind the launcher goes on; another is another page. */
+/** Opens a scene in this page, where none has run in it yet (start.ts); called in the touch that asks for it. */
+type OpensHere = (name: string, url: URL) => () => void;
+let opensHere: OpensHere | undefined;
+/** The page is the launcher's alone: the first scene opened to play runs in it, as `opens` has it. */
+export function openHere(opens: OpensHere): void {
+  opensHere = opens;
+}
+
+/** Go to the scene `name`; `from`, the picture of it that was touched. The one held behind the launcher goes on, and the first one opened to play runs in the launcher's own page; another is another page. */
 export function pickScene(name: string, arriving?: SceneArriving, from?: Element): void {
   try { localStorage.setItem(KEPT, name); } catch { /* storage refused: the address carries it */ }
   const there = new URL(location.href);
@@ -196,5 +204,7 @@ export function pickScene(name: string, arriving?: SceneArriving, from?: Element
   } catch { /* storage refused: the page opens as it would */ }
   // One just made is not among those there were as the page loaded.
   const label = SCENES[name]?.label ?? mineScenes()[name]?.label ?? "";
-  leaveFor(there, `Opening ${label}`.trimEnd(), { name, mode: arriving?.mode ?? modeKept(), from });
+  const open = arriving === undefined && modeKept() === "play" ? opensHere?.(name, there) : undefined;
+  if (open !== undefined) opensHere = undefined;
+  leaveFor(there, `Opening ${label}`.trimEnd(), { name, mode: arriving?.mode ?? modeKept(), from }, open);
 }

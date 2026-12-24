@@ -122,13 +122,13 @@ function styleAt({ x, y, scale, width, height, pad }: Place, area: Area): string
   return `left:${px(x - w / 2)};top:${px(y - h / 2)};width:${px(w)};height:${px(h)};--top:${px(down)};--right:${px(across - side)};--bottom:${px(down - foot)};--left:${px(across)};--foot:${px(foot)};--side:${px(side)}`;
 }
 
-/** Go to `url`, showing what opens there. `name`, a scene with a still to show, in the mode it opens in; `from`, the picture touched, which grows into place first. */
-export function leaveFor(url: URL, says: string, scene?: { readonly name: string; readonly mode: Mode; readonly from?: Element | undefined }): void {
+/** Go to `url`, showing what opens there. `name`, a scene with a still to show, in the mode it opens in; `from`, the picture touched, which grows into place first; `open`, what opens it in this page, with none to load. */
+export function leaveFor(url: URL, says: string, scene?: { readonly name: string; readonly mode: Mode; readonly from?: Element | undefined }, open?: () => void): void {
   const kept = scene === undefined ? undefined : stillOf(scene.name);
   const place = loadingPlace(scene?.mode ?? "play");
   const what: Opening = { says, since: Date.now(), ...(kept === undefined ? {} : { ...kept, at: styleAt(place, kept.area) }) };
-  try { sessionStorage.setItem(HANDED, JSON.stringify(what)); } catch { /* storage refused or full: the next page shows the ring alone */ }
-  const go = () => (location.href = url.toString());
+  if (open === undefined) try { sessionStorage.setItem(HANDED, JSON.stringify(what)); } catch { /* storage refused or full: the next page shows the ring alone */ }
+  const go = open ?? (() => (location.href = url.toString()));
   const shown = window.showOpening?.(what);
   // Gone back to by the browser, which kept this page as it was left.
   addEventListener("pageshow", (event) => {

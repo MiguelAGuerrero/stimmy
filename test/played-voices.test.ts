@@ -139,3 +139,25 @@ test("a part heard by itself sounds that part once, and a touch takes over from 
   assert.equal(it.ctx.sources.length, 2);
   it.end();
 });
+
+test("the tap that lets a phone sound is heard as it lifts, and one held still is played afresh", async (t) => {
+  let page = 0;
+  t.mock.method(performance, "now", () => page);
+  for (const [lifts, after, sounds] of [[true, 100, true], [false, 100, true], [true, 3000, false]] as const) {
+    page = 0;
+    const it = voice("Pluck", () => Promise.resolve(LONG));
+    it.ctx.state = "suspended";
+    it.step(0.02);
+    await settled();
+    it.played.touch("v", DOWN);
+    assert.equal(it.ctx.sources.length, 0, "not allowed yet");
+    page = after;
+    // The lift starts the audio before the step that tells of it.
+    it.ctx.state = "running";
+    it.played.given("v");
+    it.played.touch("v", lifts ? UP : DOWN);
+    await new Promise((done) => setTimeout(done, 40));
+    assert.equal(it.ctx.sources.length > 0, sounds, `lifts ${lifts}, after ${after} ms`);
+    it.end();
+  }
+});
