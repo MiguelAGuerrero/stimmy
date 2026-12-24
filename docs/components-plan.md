@@ -195,6 +195,8 @@ This sits with the drill-down Inspector (`docs/mockups/inspector-drill.html`) an
 
 **As built (step 226):** straight shapes in the library beside the form's presets: straight line, triangle, square, rectangle, polygon and sharp star. All but the line and the star are one kind, `free`: 3 to 8 corners, each kept as how far it is moved from where an even shape has it (`src/library/corners.ts`), so any corner can be moved and any count is sensible.
 
+**As built (step 420):** square and rectangle are one, **box**: either could be made the other by a side or a corner, so the names told nothing. It is added square and fills the room it is put in. The two are kept for scenes that use them (`former`), and offered no more.
+
 **As built (step 230):** a `free` shape's sides follow a curve from corner to corner: an arc, or one of the core's curves (`CURVES`, `src/core`) drawn as a graph over the straight side, scaled by a bend. One choice for every side, and each side's own.
 
 **As built (step 233):** each side has a handle on the canvas that bends it, and a straight side bent becomes an arc without a curve picked first.

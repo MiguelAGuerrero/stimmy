@@ -5216,7 +5216,16 @@ Known: a formula and a curve are one or the other for a value; past five slots, 
 
 Checked: type check, tests (`test/slot-pictures.test.ts`), build, bench; on an emulated iPhone 13, a row, a column, cells and a hex dragged, typed, varied and linked, and a row at 1280 wide. Not tried on a real phone.
 
-### Step 420: going on and back, off the scene (the owner: "explicit next and previous could be like a gesture in a specifically dedicated gesture panel outside the scene canvas")
+### Step 420: one box, not a square and a rectangle (the owner: "squares and rectangles can be manipulated such that the square loses its invariance of having all its sides equal. So you might as well just have one box type of component")
+
+- **`box`** (`src/library/entries.ts`) is the shape offered in Add, in a slot and in "Holds instead": four corners, added square, as wide and as tall as it is dragged or typed, each corner still its own to move. Put in a layout's slot it fills it, as the rectangle did.
+- **Square and rectangle are kept, and offered no more** (`former`, left out by `shapesIn` in `web/ui/compose.ts`): a scene that uses one opens and looks as it did, under the name it had.
+
+Not changed: the squircle, a form with round corners of its own.
+
+Checked: type check, tests (`test/compose.test.ts`), build; on an emulated iPhone 13, a box added, a side dragged wide, one put in a row's slots, and a scene with a square and a rectangle opened. Not tried on a real phone.
+
+### Step 421: going on and back, off the scene (the owner: "explicit next and previous could be like a gesture in a specifically dedicated gesture panel outside the scene canvas")
 
 In a session a quick stroke across went to another scene, and the textures are played by just that stroke. There was a way on and none back.
 

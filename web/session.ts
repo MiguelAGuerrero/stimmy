@@ -2,7 +2,7 @@
 // screen, already moving, with nothing to choose. Every minute or so it gives
 // way to the next, and a scene that is touched stays. Every touch on it plays
 // it: going on sooner, or back, is asked for in a strip of its own under it, by
-// its two buttons or a swipe along it (step 420). The finger that shows what a
+// its two buttons or a swipe along it (step 421). The finger that shows what a
 // touch does comes once, in the first.
 //
 // One scene is run at a time (play.ts), on one renderer. As it gives way, its
