@@ -328,17 +328,14 @@ export function namesIn(formula: Formula): string[] {
   return [...out];
 }
 
-/** A formula with some of the names it reads written out as what they are, a number or a formula; the rest as they were. */
-export function withValues(formula: Formula, values: Readonly<Record<string, Formula>>): Formula {
-  if (typeof formula === "number") return formula;
-  const whole = formula.trim();
-  if (Object.hasOwn(values, whole)) return values[whole]!;
-  return formula.replace(/(?<![\w.@])[A-Za-z_]\w*(?![\w.]|\s*[(:])/g, (name) => {
-    if (!Object.hasOwn(values, name)) return name;
-    const value = values[name]!;
-    if (typeof value === "string") return `(${value})`;
-    const short = +value.toFixed(4);
-    return short < 0 ? `(${short})` : String(short);
+/** A formula with some of the names it reads written as their numbers, or as the formulas they are, the rest as they were. */
+export function withNumbers(text: string, numbers: Readonly<Record<string, Formula>>): string {
+  return text.replace(/(?<![\w.@])[A-Za-z_]\w*(?![\w.]|\s*[(:])/g, (name) => {
+    if (!Object.hasOwn(numbers, name)) return name;
+    const given = numbers[name]!;
+    if (typeof given === "string") return `(${given})`;
+    const value = +given.toFixed(4);
+    return value < 0 ? `(${value})` : String(value);
   });
 }
 

@@ -7,7 +7,7 @@ import { arrange, createScene, exposedInto, stepScene, type ArrangementRoot, typ
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";
 import { CORNER_ROW, packFrame, packShadow, ROW, SHAPES } from "../web/render/shapes.ts";
 import { across, formulaAt, namesAt, refusal } from "../web/ui/formula-edits.ts";
-import { expandRepeats, withValues, type Made } from "../src/scene/index.ts";
+import { expandRepeats, withNumbers, type Made } from "../src/scene/index.ts";
 import { shapeOf } from "../web/ui/components.ts";
 
 const near = (a: number, b: number, by = 0.001) => assert.ok(Math.abs(a - b) <= by, `${a} is not ${b}`);
@@ -88,6 +88,6 @@ test("a library shape written out (its colour picked) is the shape it was: what 
   assert.equal(shapeOf({ use: "strand", knobs: { size: 40 } }, LIBRARY)!.shape.properties!.rise, "40 * 0.2 * sin(pi * along)");
 });
 
-test("names written out as what they are: only whole names, never what is called or what is read off another", () => {
-  assert.equal(withValues("size * sizes + tap.size + size(2) - along", { size: -3, along: 0.5 }), "(-3) * sizes + tap.size + size(2) - 0.5");
+test("names written as their numbers: only whole names, never what is called or what is read off another", () => {
+  assert.equal(withNumbers("size * sizes + tap.size + size(2) - along", { size: -3, along: 0.5 }), "(-3) * sizes + tap.size + size(2) - 0.5");
 });

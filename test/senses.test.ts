@@ -92,8 +92,9 @@ test("offered only where they apply, and refused in words where they do not", ()
   assert.deepEqual(scene("dots (path).grid.gap"), SENSE_WORDS);
   const row = made({ ...grid({}), arrangements: { dots: { count: 3, steps: [{ use: "row", knobs: { width: 300, gap: 12 } }], each: { dot: { kind: "disc", properties: { radius: 10 } } } } } } as unknown as EntityDefinition);
   assert.deepEqual(scene("dots (path).row.gap", row), [], "rooms are laid out once");
-  assert.deepEqual(scene("dots (path).x"), [], "a place is worked out once");
-  assert.match(refusal(formulaAt(definition, "dots (path).x", LIBRARY)!, "time", LIBRARY)!, /time.* is not known here/);
+  assert.deepEqual(scene("dots (path).x"), SENSE_WORDS, "where the group is moves with the scene too");
+  assert.equal(refusal(formulaAt(definition, "dots (path).x", LIBRARY)!, "time", LIBRARY), undefined);
+  assert.match(refusal(formulaAt(definition, "dots (path).x", LIBRARY)!, "index", LIBRARY)!, /index.* is not known here/);
   assert.match(refusal(formulaAt(definition, "dots (path).grid.gap", LIBRARY)!, "tap.far", LIBRARY)!, /is not known here/);
   const at = formulaAt(definition, "dots › dot (each).radius", LIBRARY)!;
   assert.equal(refusal(at, "10 + 5 * hold + wave(tap.far / 90 - tap.ago)", LIBRARY), undefined);

@@ -5096,14 +5096,28 @@ With nothing in a scene, or in a component, there is nothing for an effect to ch
 
 Checked: type check, tests, build; on an emulated iPhone 13, a blank scene, a circle added, and undone with the effects open.
 
-### Step 411: every formula well formed (the owner: "that formula area is a case study for other potential points of failure. So just ensure that all of our functions are well formed")
+### Step 411: an emitter works with any formula (the owner: "Iterate on the particle generator. So that it works with any expression, or formula, rather")
+
+Every value of an emitter was tried with every kind of formula. What refused one, or lost it:
+
+- **Places** (across, down, turn, scale, opacity, along, width, height), of any group and not only an emitter, read numbers alone. They now read the scene, motions, and what they are held by: a particle fades by `1 - t`, an emitter follows `finger.x` (`writtenIn`, `movedPath` in `src/scene/arrange.ts`). A link on one goes on from its formula; dragged by hand, it is a number again.
+- **A layout inside a particle** (a burst's ring) had no formula on its settings: each is now a value like any other, with its copies' words and its holder's (`heldIn` in `web/ui/formula-edits.ts`).
+- **A library shape's values**: its colour, stretch and the like could not take a formula until one had been changed to a number, and a formula on its size took the shape's values out of the drawer (`openShape`).
+- **When it throws** was steadily or each tap. **when** is any formula: one is thrown each time it comes on, `hold`, `wave(time) > 0.5` (`on`). A tenth is on, so a spring settling is not a second throw, and a second hold is.
+- **Rate and life as formulas** throw as many as they say: the copies are made for the most they may come to (`rangeOf`, `roomed`).
+
+Following the finger, looking at it and going to a touch are still linked, not written in a formula: they go by where a thing is.
+
+Checked: type check, tests (each value of each emitter offered takes a formula, keeps it and runs), build; on an emulated iPhone 13, a fountain thrown by `wave(time) > 0.5`, placed by `0.5 * finger.x + 80 * wave(time)`, its sparks sized by `t` and a swell. Not tried on a real phone.
+
+### Step 412: every formula well formed (the owner: "that formula area is a case study for other potential points of failure. So just ensure that all of our functions are well formed")
 
 Step 409's fault was a formula nobody wrote, refused once something beside it was changed. Everything that brings a formula was tried the same way: every shape, layout, step, selector, composition and emitter, every group of the page's scenes, each kind's box and handles, each value at rest and at both its ends, and every word the formula editor offers, written where it offers it. What that found, mended:
 
-- **A shape whose size is a formula lost its controls** (`10 + 2 * index` on a circle in a ring): nothing of it could be changed again. `openShape` now keeps a knob's formula as it is written, and puts it, in brackets, into what else reads that knob (`withValues`, which was `withNumbers`).
+- **A shape whose size is a formula lost its controls** (`10 + 2 * index` on a circle in a ring): nothing of it could be changed again. Found in step 411 too, and mended there.
 - **A shape by itself lost its group's functions** when it was written out.
 - **Tapered, Iris and Saw blade** divided by a blade's size, refused at 0: now by no less than 1.
-- **Words offered, then refused**: `near`, `tap.far` and `finger.far` in a library shape's size are now worked out; `scale`, `angle` and `opacity` (and `x` and `y` of one shape) are what they are at rest where none is written; a circle's size no longer offers its other values, a group's place its line and fill where none is set, nor an emitter's rate its life; motions that go by where a thing is (follows finger, looks at finger, goes to touch) are linked, so no longer offered as a call.
+- **Words offered, then refused**: `near`, `tap.far` and `finger.far` in a library shape's size are now worked out; `scale`, `angle` and `opacity` (and `x` and `y` of one shape) are what they are at rest where none is written; a circle's size no longer offers its other values, a group's place its line and fill where none is set, nor an emitter's rate a pace that is not written; motions that go by where a thing is (follows finger, looks at finger, goes to touch) are linked, so no longer offered as a call.
 - **An emitter's life by a formula** that comes to 0 when nobody plays (`hold`) is kept from 0.1 to 20 seconds, not refused.
 
 `test/well-formed.test.ts` keeps all of it: a new entry, scene or word that breaks one of these fails there.
