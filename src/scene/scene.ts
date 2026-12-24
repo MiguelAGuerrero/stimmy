@@ -51,6 +51,7 @@ import { heardAnywhere, mergeBy, rangeOfShape, reaches, shapingPatch, SHAPES, SI
 import type { Patch } from "../core/index.ts";
 import { buildNodes, layout } from "./entity.ts";
 import { travel, type Sent, type Reached, type Reaching } from "./reach.ts";
+import { copiesNow, within } from "./where.ts";
 import { isStill, lean, leaning, type Leaning, type Touching } from "./touched.ts";
 
 /** A point in the scene, in CSS pixels; y points down. */
@@ -730,13 +731,6 @@ const placesNow = (scene: Scene, name: string): ReturnType<typeof layout> => {
   const { definition, state } = scene.entities[name]!;
   return layout(definition, state.values, scene.registry);
 };
-/** A place, in a frame it is outside of. */
-function within(place: Position, frame: { readonly x: number; readonly y: number; readonly angle: number; readonly scale: number } | undefined): Position {
-  const [x, y] = [place.x - (frame?.x ?? 0), place.y - (frame?.y ?? 0)];
-  const turn = (-(frame?.angle ?? 0) * Math.PI) / 180;
-  const scale = frame?.scale || 1;
-  return { x: (x * Math.cos(turn) - y * Math.sin(turn)) / scale, y: (x * Math.sin(turn) + y * Math.cos(turn)) / scale };
-}
 /** The looks of the entity's layouts that follow the touch, into `heard` (src/scene/touched.ts): any tap or hold with a place is one. */
 function leanCopies(scene: Scene, name: string, touching: readonly Touching[], signals: readonly Signal[], heard: Record<string, number>, dt: number): void {
   if (touching.length === 0) return void delete scene.leaning[name];
@@ -746,7 +740,9 @@ function leanCopies(scene: Scene, name: string, touching: readonly Touching[], s
   const places = touches.length === 0 ? {} : placesNow(scene, name);
   for (const one of touching) {
     const given = touches.map(({ input, value, by, place, to }) => ({ input, value, by: by ?? "", at: within(within(seenFrom(scene, name, to, place!), one.on === undefined ? undefined : places[one.on]), one.frame) }));
-    lean((running[one.name] ??= leaning(one)), one, given, heard, dt, scene.registry);
+    // Which of its copies each is nearest goes by where they are now.
+    const copies = given.length === 0 ? one.copies : copiesNow(one, scene.entities[name]!.definition, places, scene.registry);
+    lean((running[one.name] ??= leaning(one)), one, given, copies, heard, dt, scene.registry);
   }
 }
 
@@ -776,7 +772,9 @@ function reachCopies(scene: Scene, name: string, reached: readonly Reached[], si
       given.push({ by: signal.by ?? "", value: signal.value, ...(at === undefined ? {} : { at }) });
     }
     if (given.length === 0 && going.touches.length === 0) continue;
-    travel(one, going, given, Object.hasOwn(scene.inputs, one.input) ? scene.inputs[one.input]!.shape : undefined, heard, dt, scene.registry);
+    // Where its copies are now, for a touch that says where it landed.
+    const copies = places === undefined || !given.some(({ at }) => at !== undefined) ? one.copies : copiesNow({ name: one.arrangement, on: one.path, copies: one.copies }, scene.entities[name]!.definition, places, scene.registry);
+    travel(one, going, given, copies, Object.hasOwn(scene.inputs, one.input) ? scene.inputs[one.input]!.shape : undefined, heard, dt, scene.registry);
   }
 }
 

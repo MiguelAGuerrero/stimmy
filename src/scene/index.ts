@@ -14,6 +14,7 @@
 //   arrange.ts    arrangements: copies placed by formulas; library entries
 //   component.ts  components of one's own: put in place of their uses, with their motions
 //   reach.ts      which of a group's copies hear an input, and when
+//   where.ts      where a group's copies are now, as they move
 //   chart.ts      states: what turns a thing from one to another, read through selectors
 //   curved.ts     a value along a shape, worked out at a few points of it
 //   curves.ts     curves through a few points, each naming how it goes to the next
@@ -38,6 +39,7 @@ export * from "./chart.ts";
 export * from "./curves.ts";
 export * from "./given.ts";
 export * from "./touched.ts";
+export { copiesNow } from "./where.ts";
 export * from "./layers.ts";
 export type { Live, Val } from "./live.ts";
 export { FAR_WORDS, SENSE_WORDS, SENSES_AT_REST, type SensesDefinition } from "./senses.ts";

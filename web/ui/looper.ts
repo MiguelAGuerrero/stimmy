@@ -65,6 +65,7 @@ import { createLoopEditor, LONG_PRESS } from "./loop-editor.ts";
 import { busy, createFx, dueTimed, ECHO_FEEDBACK, ECHO_GAP, echoOut, endRepeat, endRepeats, forgetEchoes, hear, hearEcho, hearRoll, passes, pending, retune, ROLL, setRoll, type Given } from "../sources/fx.ts";
 import { alignAdaptive, BEATS_PER_BAR, bpm, tapTempo, TAP_RESET, toleranceAt } from "../sources/tempo.ts";
 import { moves, plainName, wordColour, wordGlyph, wordOf } from "../vocabulary.ts";
+import { fitIn, roomFor, type MapFit, type MapRoom } from "./zone-map.ts";
 
 /** Each grid's colour on a ring's beat dots: eighths plain, sixteenths and triplets told apart. */
 const GRID_COLOURS: Readonly<Record<string, string>> = { "1/8": "#8a9aff", "1/16": "#6bdfb0", "1/3": "#ffc46b" };
@@ -594,7 +595,9 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     readonly presses: Map<string, number | undefined>;
     /** Its copies drawn where they are, for a thing with a map; `fit` is how its places lie on it (`onZone`). */
     readonly map: SVGSVGElement;
-    fit?: { readonly scale: number; readonly x: number; readonly y: number };
+    fit?: MapFit;
+    /** The room its copies take, and when that was worked out, in milliseconds. */
+    room?: { readonly of: MapRoom; readonly at: number };
     /** Where each finger landed on the thing, for a hold to give too. */
     readonly landed: Map<string, Place>;
     /** After its loop was let go: how to bring it back, for a while. */
@@ -659,17 +662,16 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     const points = "map" in zone.thing ? zone.thing.map?.() : undefined;
     zone.element.classList.toggle("mapped", points !== undefined);
     if (points === undefined || points.length === 0) {
-      zone.fit = undefined;
+      zone.fit = zone.room = undefined;
       zone.map.replaceChildren();
       return;
     }
     const [width, height] = [zone.element.clientWidth, zone.element.clientHeight];
     if (width === 0) return;
-    const [xs, ys] = [points.map((p) => p.x), points.map((p) => p.y)];
-    const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const scale = Math.min((width - 32) / Math.max(right - left, 1), (height - 28) / Math.max(bottom - top, 1), 4);
-    zone.fit = { scale, x: width / 2 - ((left + right) / 2) * scale, y: height / 2 - ((top + bottom) / 2) * scale };
-    const d = points.map((p) => `M${(p.x * scale + zone.fit!.x).toFixed(1)} ${(p.y * scale + zone.fit!.y).toFixed(1)}h0`).join("");
+    const at = performance.now();
+    zone.room = { of: roomFor(points, zone.room?.of, (at - (zone.room?.at ?? at)) / 1000), at };
+    const { scale, x, y } = (zone.fit = fitIn(zone.room.of, width, height));
+    const d = points.map((p) => `M${(p.x * scale + x).toFixed(1)} ${(p.y * scale + y).toFixed(1)}h0`).join("");
     let dots = zone.map.querySelector("path");
     if (dots === null) zone.map.append((dots = document.createElementNS(SVG, "path")));
     if (dots.getAttribute("d") !== d) dots.setAttribute("d", d);
@@ -765,12 +767,14 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   /** The zones as the things are now: made, kept or taken away, in order. */
   let thingsLook = "";
   let mappedAt = 0;
+  /** Milliseconds between two drawings of the maps: often enough that a dot moves rather than jumps. */
+  const MAP_EVERY = 30;
   const showZones = () => {
     const things = hooks.things();
     const look = things.map((t) => `${t.key}\u0000${t.name}\u0000${"sound" in t ? t.sound : t.entities.length}`).join("\u0001");
     // Where its copies are now: a group may turn, or the zone change its size.
     const at = performance.now();
-    if (look !== thingsLook || at - mappedAt > 100) {
+    if (look !== thingsLook || at - mappedAt > MAP_EVERY) {
       mappedAt = at;
       for (const thing of things) {
         const zone = zones.get(thing.key);
