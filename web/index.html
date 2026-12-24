@@ -687,8 +687,23 @@
       /* The motions to add, a picture each under what plays them (ui/motion-picker.ts). */
       .motion-picker .sub-h { margin: var(--s3) 0 var(--s1); color: var(--dim); font-size: var(--t-label); font-weight: 600; }
       .motion-picker > :first-child .sub-h { margin-top: var(--s1); }
+      /* What the next one is to move, over them: its thing where there are several, then that one's values. */
+      .motion-aim { display: flex; align-items: center; gap: 6px; margin: var(--s2) 0; scrollbar-width: none; }
+      .motion-aim::-webkit-scrollbar { display: none; }
+      .motion-aim-name { position: sticky; left: 0; z-index: 1; flex: none; align-self: stretch; display: grid; place-items: center start; min-width: 40px; padding-right: 6px; background: var(--panel); color: var(--dim); font-size: 13px; }
+      .motion-aim .focus-chip { flex: none; min-height: 34px; padding: 0 10px; }
+      .motion-aim .focus-chip svg.icon { width: 16px; height: 16px; color: var(--dim); }
+      .motion-aim .focus-chip[aria-pressed="true"] { border-color: var(--accent); background: #1d2350; }
+      .motion-aim .focus-chip[aria-pressed="true"] svg.icon { color: inherit; }
+      .motion-aim-low:not(.low-tool) { display: none; }
+      .low-tool.motion-aim-low { position: relative; flex: none; max-width: 110px; min-width: 60px; padding: 0 10px; }
+      .motion-aim-low b { max-width: 100%; overflow: hidden; color: var(--accent); font-size: 13px; font-weight: 600; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+      .motion-aim-low select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+      .motion-aim-low:focus-within { outline: 2px solid var(--accent); }
+      .motion-tile small.moves { color: var(--dim); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+      .low-tool .moves { display: none; }
       .motion-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
-      .motion-tile:not(.low-tool) { display: grid; place-items: center; place-content: center; gap: 4px; min-width: 0; height: 60px; padding: 0 2px; border: 0; border-radius: 10px; background: var(--raised); color: var(--text); font: inherit; }
+      .motion-tile:not(.low-tool) { display: grid; place-items: center; place-content: center; gap: 4px; min-width: 0; height: 68px; padding: 0 2px; border: 0; border-radius: 10px; background: var(--raised); color: var(--text); font: inherit; }
       .motion-tile:not(.low-tool) small { font-size: 11px; line-height: 1.1; white-space: nowrap; }
       .low-tool.worded.motion-tile { flex: 1 0 auto; max-width: none; padding: 0 8px; }
       .motion-tile svg.icon { width: 24px; height: 24px; color: var(--c); }

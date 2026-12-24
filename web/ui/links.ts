@@ -275,7 +275,9 @@ export function startingAmount(behaviour: string, knob: Knob): number {
   // A breath on a size is slow, so it takes more of it to be seen.
   if (remembers(behaviour) !== undefined && /(Across|Up)$/.test(behaviour)) return baseOf(knob);
   const share = behaviour === "drives" && goesRound(knob) ? 1 : behaviour === "breathes" && isSize(knob.property, knob) ? 0.2 : SHARE[behaviour] ?? (remembers(behaviour) === undefined ? 0.25 : 0.5);
-  const amount = share * baseOf(knob);
+  // At the top of its range already (an opacity of 1), it has only down to go.
+  const full = knob.type !== "colour" && !goesRound(knob) && knob.max !== undefined && knob.rest >= knob.max;
+  const amount = (full ? -share : share) * baseOf(knob);
   return +amount.toPrecision(2);
 }
 

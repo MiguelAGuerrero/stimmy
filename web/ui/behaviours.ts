@@ -27,7 +27,7 @@ import { defaultDepth, effectKnobs, knobPages, type Knob } from "./entity-graph.
 import { el } from "./dom.ts";
 import { isLanding, markWords, wordOf } from "../vocabulary.ts";
 import { voiceLabel } from "./voices.ts";
-import { heardShape, outputFor, suits, swapped } from "./links.ts";
+import { heardShape, movesOn, suits, swapped } from "./links.ts";
 import { amountOf, linkedRow, playedControl, type Picking, type RowLinks } from "./link-rows.ts";
 import { controlsOf, fedBy, playedBy, rackOf, setBase, tidied } from "./motion-links.ts";
 import { counted, fallbackScale, numberControl } from "./number.ts";
@@ -66,7 +66,7 @@ export function sourcesOf(live: LiveEntity, registry: Registry): Source[] {
 /** The knobs (properties, a colour as one) a behaviour on `component` may move: the component's and what hangs off it. */
 export function targetsOf(live: LiveEntity, registry: Registry, component: string): Knob[] {
   if (live.definition.effects?.[component] !== undefined) return effectKnobs(live.definition, registry).filter((knob) => knob.component === component);
-  return knobPages(live, registry).filter((page) => isWithin(live.definition, component, page.component)).flatMap((page) => page.knobs);
+  return knobPages(live, registry, true).filter((page) => isWithin(live.definition, component, page.component)).flatMap((page) => page.knobs);
 }
 
 /** The moves that make `use` move `knob`: one, or a mix of each channel toward the colour opposite its rest. */
@@ -181,7 +181,7 @@ export function chainOf(use: BehaviourUse, registry: Registry): Slot[] {
 }
 
 /** The key of a chain's end, where a port is named. */
-const ENDS = "›";
+export const ENDS = "›";
 /** Which part of a chain is open: a port's own, or its amounts'. */
 const opened = (picking: Picking): string | undefined => (picking.property === undefined ? undefined : amountOf(picking.property)?.property ?? picking.property);
 
@@ -478,7 +478,7 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
       row.append(remove);
       moving.append(row);
     });
-    const others = targets.filter((knob) => !moves(use, knob));
+    const others = targets.filter((knob) => !moves(use, knob) && suits(use.behaviour, knob));
     if (others.length > 0) {
       const also = el("select", "pick also");
       also.setAttribute("aria-label", `${name}: also move`);
@@ -486,7 +486,8 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
       for (const knob of others) also.append(new Option(`${knob.component} ${knob.label}`, knob.property));
       also.addEventListener("change", () => {
         const knob = others.find((k) => k.property === also.value);
-        if (knob !== undefined) set({ ...use, moves: [...use.moves, ...movesFor(knob).map((move) => ({ ...move, ...outputFor(use.behaviour, knob) }))] });
+        // As a link on it would start; one side of a place brings the other, unless that is moved already.
+        if (knob !== undefined) set({ ...use, moves: [...use.moves, ...movesOn(use.behaviour, knob).filter((move) => !use.moves.some(({ to }) => to === move.to))] });
       });
       moving.append(also);
     }
