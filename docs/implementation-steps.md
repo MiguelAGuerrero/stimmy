@@ -4277,7 +4277,7 @@ Checked: type check, 1088 tests, build, bench; at 390×780 and 320×568 on a rin
 
 Checked: type check, 1090 tests, build; at 390×780: a circle's size as `15 * sqrt(4)`, `index` refused there, a ring's radius as a spiral and by `tri(position * 4) + start`, return and the value's view kept, Add's Layouts with the designs, sunburst added and its slot gone into.
 
-### Step 344: a simpler States view, and a state as the whole thing in it (the owner: "Build all of it"; "there's really no sense of editing the entire composition"; "how and where state transitions happen is not clear"; conditions "seemed very hard-coded and not expressible for any arbitrary condition"; primitives "shouldn't be first class")
+### Step 345: a simpler States view, and a state as the whole thing in it (the owner: "Build all of it"; "there's really no sense of editing the entire composition"; "how and where state transitions happen is not clear"; conditions "seemed very hard-coded and not expressible for any arbitrary condition"; primitives "shouldn't be first class")
 
 - **A state pressed opens the whole thing in that state**: its list or its first values, held in it, for a component, a group and the whole entity (whose band used to be left at once). What the state says is marked in its colour on rows, tabs and values, with Reset by the value; the States tab has no values in it.
 - **One header row** (`web/ui/state-band.ts`): the band stands in place of the trail, with ‹, Try and ⋯. ＋ and ⋯ of the view are in the header too.
@@ -4287,7 +4287,7 @@ Checked: type check, 1090 tests, build; at 390×780: a circle's size as `15 * sq
 - A formula (step 342) stays one when a state changes the value (`unlensed`); in a state the value is a number.
 - Not built: one value against another, a separate entity's values, an arrow from any state.
 
-Checked: type check, 1092 tests, build; on an emulated phone at 402×874 and 320×640, and at 1280×800: a circle, two shapes with states of the whole, a sunflower of 300; a condition on scale typed, a second with any; a value changed in a state and reset; Try. Picking from 300 copies went from 2 s to under 0.2 s. Not tried on a real phone.
+Checked: type check, 1097 tests, build; on an emulated phone at 402×874 and 320×640, and at 1280×800: a circle, two shapes with states of the whole, a sunflower of 300; a condition on scale typed, a second with any; a value changed in a state and reset; Try. Picking from 300 copies went from 2 s to under 0.2 s. Not tried on a real phone.
 
 ## Not built yet, or open
 
