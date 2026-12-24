@@ -1739,6 +1739,27 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       set: (value, final) => (final || ui.live ? edit(withProperty(hooks.definition(), `${component}.opacity`, { rest: Math.min(1, Math.max(0, value)), range: { min: 0, max: 1 } }, hooks.registry)) : undefined),
     }))];
   };
+  /** The line drawn along a group's own path: how thick it is, and once there is one, its colour. */
+  const strokeOf = (component: string, ui: Ui): HTMLElement[] => {
+    const use = hooks.definition().components?.[component];
+    const by = use === undefined ? undefined : kindOf(use).seenBy;
+    if (use === undefined || by === undefined || use.knobs?.[by] === undefined) return [];
+    const properties = componentProperties(use, hooks.registry);
+    const own = linkable(ui, component);
+    return Object.entries(kindOf(use).properties).filter(([key, spec]) => key === by || spec.with !== by || properties[by]!.rest > 0).map(([key, kind]) => {
+      const spec = properties[key]!;
+      const scale = spec.range ?? (key.endsWith(".h") ? { min: 0, max: 360 } : { min: 0, max: 1 });
+      return own.row!(key, numberControl({
+        label: propertyLabel(key, spec, {}),
+        value: spec.rest,
+        scale,
+        home: kind.rest,
+        key: `level:${component}.${key}`,
+        head: [el("span", "knob-name", propertyLabel(key, spec, {}))],
+        set: (value, final) => (final || ui.live ? edit(withProperty(hooks.definition(), `${component}.${key}`, { rest: value }, hooks.registry)) : undefined),
+      }));
+    });
+  };
   /** Whether how `component` blends can be chosen: it is seen, by itself or in what it holds. */
   const blends = (component: string): boolean => {
     const use = hooks.definition().components?.[component];
@@ -2829,13 +2850,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         if (at === undefined && inner.length > 0) body.append(...inSlot(group, inner));
         // With no look of its own, how much of it shows is with where it is.
         const opacity = opacityOf(component, controls);
+        // A line along its path is how the group looks: with its blend and opacity.
+        const stroke = at === undefined ? strokeOf(component, controls) : [];
         const filter = filters(component);
         if (filter) actions = [];
         const edge = edgeOf(definition, inner.length === 0 ? { key: group } : { in: { group, inner: inner.slice(0, -1) }, key: inner.at(-1)! });
         if (edge.length > 0) actions = [];
         head.append(...edge);
         const looksIt = !isArrangement(level) && partOf(level) === undefined && shapeOf(level as Made, hooks.registry) !== undefined;
-        body.append(...(at === undefined ? transform(component, controls, looksIt ? [] : opacity) : []));
+        body.append(...(at === undefined ? transform(component, controls, looksIt || stroke.length > 0 ? [] : opacity) : []));
         const along = alongRow(`${group}/${inner.join("/")}`, component, controls);
         if (!isArrangement(level)) {
           // One thing from the library: a shape's own look, or a composition's knobs.
@@ -2845,7 +2868,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           const apply = el("div", "focus-chips", chip("＋", "Apply a layout, a turn, a variation or a motion to it", () => go({ at: "applying", group, inner }), "add"));
           // A component is changed where it is edited: here, only what it is used in.
           if (its !== undefined) body.append(...usePlayed(group, inner, level as EntryUse, controls.live), el("div", "focus-tools", allLink(component)), ...(inner.length === 0 ? [section("Layout", apply)] : []));
-          else if (shape === undefined) body.append(section("Layout", knobs, ...along, ...(looksIt ? opacity : []), apply), givesView(definition, group, inner, level, controls.live), el("div", "focus-tools", allLink(component)));
+          else if (shape === undefined) body.append(section("Layout", knobs, ...along, ...(looksIt ? opacity : []), apply), ...(stroke.length > 0 ? [section("Appearance", ...stroke, ...opacity)] : []), givesView(definition, group, inner, level, controls.live), el("div", "focus-tools", allLink(component)));
           else body.append(...looked(knobs, ...along, ...(looksIt ? opacity : []), apply), el("div", "focus-tools", allLink(component)));
           break;
         }
@@ -2906,6 +2929,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           if (at !== "count") layout.append(...along);
         }
         body.append(layout);
+        if (stroke.length > 0) body.append(section("Appearance", ...stroke, ...opacity));
         // What it gives each of its slots; and for the whole group, when and how strongly each answers, and what it does.
         if (at === undefined) body.append(givesView(definition, group, inner, level, controls.live));
         if (at === undefined) body.append(el("div", "focus-tools", allLink(component)));

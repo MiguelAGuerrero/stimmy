@@ -17,7 +17,7 @@
 // left out. What there is to draw it with, the page knows (web/main.ts); this
 // only says what, and how to frame a box.
 
-import { componentKind, componentProperties, pathName, type ComponentPlace, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
+import { componentKind, componentProperties, isSeen, pathName, type ComponentPlace, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
 import { located, type Focus } from "./focus.ts";
 
 export interface Alone {
@@ -50,8 +50,7 @@ export const inCopy = (chain: readonly number[], within: readonly number[]): boo
 export function aloneOf(definition: EntityDefinition, focus: Focus, touched: readonly number[], places: Readonly<Record<string, ComponentPlace>>, registry: Registry): Alone | undefined {
   const components = definition.components ?? {};
   const seen = (name: string) => {
-    const kind = componentKind(components[name]!, registry);
-    return kind.heard !== true && (kind.unseen !== true || kind.filter === true);
+    return isSeen(components[name]!, registry);
   };
   /** A layer that changes what is beneath it is nothing by itself: the whole scene shows. */
   const filters = (names: readonly string[]) => names.every((name) => componentKind(components[name]!, registry).filter === true);

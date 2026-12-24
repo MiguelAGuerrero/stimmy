@@ -27,7 +27,7 @@ function drawn(definition: EntityDefinition) {
 
 test("every body has a stroke and a shadow, light has neither, and what has corners rounds them", () => {
   const having = (property: string) => Object.entries(COMPONENTS).filter(([, kind]) => kind.properties[property] !== undefined).map(([name]) => name);
-  assert.deepEqual(having("strokeWidth"), ["disc", "polygon", "free", "ribbon", "form"]);
+  assert.deepEqual(having("strokeWidth"), ["disc", "polygon", "free", "ribbon", "form", "path"], "and a path, which is drawn by its stroke alone");
   assert.deepEqual(having("shadowAmount"), ["disc", "polygon", "free", "ribbon", "form"]);
   assert.deepEqual(having("fillAmount"), ["disc", "polygon", "free", "ribbon", "form"]);
   assert.deepEqual(having("rounding"), ["polygon", "free"]);

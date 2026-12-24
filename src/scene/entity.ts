@@ -305,6 +305,8 @@ export interface ComponentKind {
   readonly light?: boolean;
   /** Neither drawn nor heard: a point others nest in (a pivot), with no reach. */
   readonly unseen?: boolean;
+  /** An unseen kind that is drawn all the same while this property of it rests above 0: a path with a stroke. */
+  readonly seenBy?: string;
   /** Unseen, and a layer all the same: what is beneath it is changed by its properties (an effect, src/library/effects.ts). */
   readonly filter?: true;
   /** Where it is changes nothing: it has no place, turn or scale to set. */

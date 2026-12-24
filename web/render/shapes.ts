@@ -341,6 +341,31 @@ const line: ShapeKind = {
   },
 };
 
+/**
+ * A stretch of a path's stroke (draw.ts lays one from each point of the path
+ * to the next): a line with round ends, half its length either side of its
+ * place, covering what is beneath it. Its ends go half its thickness past the
+ * points, so stretches that meet at a point make one round corner there.
+ * Own: its length, its thickness. Its colour is its stroke's.
+ */
+const path: ShapeKind = {
+  pack(values, x, y, out, o) {
+    const half = values.length! / 2;
+    head(out, o, x, y, half + values.strokeWidth! / 2 + 2, values, 1);
+    within(out, o, half, 0);
+    out[o + 4] = values["stroke.l"]!;
+    out[o + 5] = values["stroke.c"]!;
+    out[o + 6] = wrap(values["stroke.h"]!, 360);
+    out[o + 8] = values.length!;
+    out[o + 9] = values.strokeWidth!;
+  },
+  shade(p, colour, own) {
+    const half = own.x.mul(0.5);
+    const cover = inside(length(vec2(p.x.sub(clamp(p.x, half.negate(), half)), p.y)).sub(own.y.mul(0.5))).mul(colour.a);
+    return vec4(colour.rgb.mul(cover), cover);
+  },
+};
+
 /** The lines half a lobe's edge is measured to as. */
 const FORM_LINES = 20;
 
@@ -602,7 +627,7 @@ const ribbon: ShapeKind = {
 };
 
 /** How each component kind is drawn, by its name. */
-export const SHAPES: Readonly<Record<string, ShapeKind>> = { disc, ring, glow, line, polygon, form, free, ribbon };
+export const SHAPES: Readonly<Record<string, ShapeKind>> = { disc, ring, glow, line, polygon, form, free, ribbon, path };
 
 /** The kinds in the shader's order: a row's fourth number is a kind's place here. */
 export const KINDS: readonly string[] = Object.keys(SHAPES);

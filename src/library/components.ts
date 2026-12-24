@@ -381,9 +381,15 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
   // An arrangement's path (docs/path-plan.md): what its copies are laid along, a thing of its own. Its place, turn and
   // scale carry every copy; touching its guide selects it.
   path: {
-    about: "the path an arrangement lays its copies along: unseen but for its guide; move, turn or scale it and every copy follows",
-    properties: {},
+    about: "the path an arrangement lays its copies along: unseen but for its guide, unless it has a stroke, a line drawn along it; move, turn or scale it and every copy follows",
+    properties: {
+      strokeWidth: { type: "length", rest: 0, range: { min: 0, max: 40 }, label: "stroke", section: "appearance", about: "how thick a line is drawn along it: 0 none" },
+      ...onlyWith("strokeWidth", colour("stroke", 0.812, 0.086, 258.2)),
+    },
+    colours: ["stroke"],
+    colourLabels: { stroke: "stroke colour" },
     unseen: true,
+    seenBy: "strokeWidth",
     glyph: "∿",
   },
   // What a path's copies hold (docs/path-plan.md, stage 2): the shape's own properties, one set for every copy.
