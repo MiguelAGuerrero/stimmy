@@ -93,6 +93,8 @@ export function startDrag(frame: DragFrame, x: number, y: number, at: number, gi
 }
 
 export interface GestureOptions {
+  /** A point of the element, as `hit` and `place` see it: where the view is turned, turned back. */
+  readonly point?: (at: { readonly x: number; readonly y: number }) => { x: number; y: number };
   /** The entity under a point, in CSS pixels from the element's top left, if any. */
   readonly hit: (x: number, y: number) => string | undefined;
   /** Where there is none: what follows a finger from anywhere, if anything does. It is dragged, and not tapped or held. */
@@ -116,7 +118,8 @@ export function attachGestures(element: HTMLElement, hand: Hand, options: Gestur
   const owner = (id: number) => `pointer ${id}`;
   const at = (event: PointerEvent) => {
     const rect = element.getBoundingClientRect();
-    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    const there = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    return options.point?.(there) ?? there;
   };
 
   element.addEventListener("pointerdown", (event) => {

@@ -40,6 +40,7 @@ import { SEASONS } from "./seasons.ts";
 import { VIGIL } from "./vigil.ts";
 import { IRIS, ROSE, SAW, SHELL, SUNBURST, TAPERED } from "./radial.ts";
 import { CURRENT, FAULT_SCENE, LOOM_SCENE, PELT, TISSUE } from "./textures.ts";
+import { FUR, LACE, WARP } from "./simple-textures.ts";
 import { isMine, mineScenes, rooted } from "./mine.ts";
 import { coverAt, uncoverAt } from "../behind.ts";
 import { leaveFor } from "../opening.ts";
@@ -68,6 +69,9 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   tissue: { label: "Tissue", about: "cells that share their walls, always shifting: tap to swell them, hold to light their cores, drag and they look at you", scene: TISSUE },
   loom: { label: "Loom", about: "cords woven over and under: tap to pluck them, hold to draw them thin, drag to snag them", scene: LOOM_SCENE },
   fault: { label: "Fault", about: "hard pleats that slip, and shards that turn them inside out: tap for a jolt, hold to grind them, drag to shear them", scene: FAULT_SCENE },
+  fur: { label: "Fur", about: "a coat of hairs with waves going through it: tap to turn them over, hold to bristle them, drag to lean them", scene: FUR },
+  lace: { label: "Lace", about: "two sheets of crosses that cancel where they meet: tap to spin them, hold to swell them through each other, drag to slide one over the other", scene: LACE },
+  warp: { label: "Warp", about: "stars one inside another, black and white, always twisting: tap for a twist outward, hold to sharpen them, drag to lead them", scene: WARP },
   choir: { label: "Choir", about: "six shapes, each with a voice of its own: tap, hold and drag each one", scene: CHOIR },
   bars: { label: "Bars", about: "a row of bars to play like keys: tap for a wave, hold for an arpeggio, drag to change its notes", scene: BARS },
   lotus: { label: "Lotus", about: "a flower to breathe with: hold to close its petals, three seconds or more for gold, tap for light", scene: LOTUS },

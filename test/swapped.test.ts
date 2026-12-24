@@ -38,8 +38,8 @@ test("a link swapped for any other expression that suits it still runs, played b
     instantiate(it.definition, it.racks, LIBRARY);
     const use = it.definition.racks![it.rack] as unknown as { in?: Record<string, unknown>; moves: { to: string; scale: number }[] };
     const { inputs, takes = {} } = LIBRARY.expressions![motion]!;
-    // What goes to a finger is played by where it is, and by nothing else.
-    if (Object.values(takes).some((from) => typeof from === "object")) assert.deepEqual(use.in, { finger: "finger", x: "fingerAcross", y: "fingerUp" });
+    // What goes to a finger, or to what is touched, is played by where it is, and by nothing else.
+    if (Object.values(takes).some((from) => typeof from === "object")) assert.deepEqual(use.in, Object.fromEntries(Object.entries(takes).map(([name, from]) => [name, (from as { input: string }).input])));
     else if (Object.keys(inputs).length > 0) assert.ok(Object.values(use.in!).includes("hit"), motion);
     assert.deepEqual([use.moves[0]!.to, use.moves[0]!.scale], ["disc.radius", scale], motion);
   }

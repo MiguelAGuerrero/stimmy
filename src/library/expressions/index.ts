@@ -510,6 +510,51 @@ export const FOLLOWS_FINGER = {
   },
 } as const satisfies ExpressionDefinition;
 
+/**
+ * Goes to what was touched, wherever in the scene it is, and home once nothing
+ * has been touched for `quiet` seconds, or what was touched is nothing to go to
+ * (the sky behind). Its way there is `followsFinger`'s, with no bounce unless
+ * asked: it sets off and lands softly. `amount` goes with it, 0 at home and 1
+ * there, for what comes nearer or lights up meanwhile.
+ */
+export const GOES_TO_TOUCH = {
+  about: "goes to what is touched, and home once it is left alone",
+  label: "goes to touch",
+  measured: { across: "x", up: "y", far: FINGER_FAR },
+  takes: { touch: { input: "touched" }, thing: { input: "touchedThing" }, x: { input: "touchedAcross" }, y: { input: "touchedUp" } },
+  inputs: {
+    touch: "span",
+    thing: { shape: "level", default: 1, label: "on a thing", about: "whether what is touched is something to go to" },
+    x: { shape: "direction", default: 0, label: "across", about: "where it is, left to right" },
+    y: { shape: "direction", default: 0, label: "up", about: "where it is, down to up" },
+  },
+  outputs: { across: "direction", up: "direction", amount: "level" },
+  place: { across: "across", up: "up", far: FINGER_FAR },
+  knobs: {
+    quick: { default: 4, min: 0.5, max: 30, about: "how quickly it goes; low is slow" },
+    bounce: { default: 0, min: 0, max: 0.9, about: "how far it goes past" },
+    quiet: { default: 8, min: 0, max: 60, about: "seconds left alone before it goes home; at 0 it stays" },
+  },
+  nodes: {
+    landed: { preset: "gate", input: "touch" },
+    on: { op: "latch", value: "thing", when: "landed.on" },
+    toX: { op: "latch", value: "x", when: "landed.on" },
+    toY: { op: "latch", value: "y", when: "landed.on" },
+    // Counted from the end of a touch: held, it is not left alone.
+    alone: { op: "age", reset: "touch", limit: 61 },
+    stays: { op: "compare", a: "$quiet", test: "<=", b: 0 },
+    lately: { op: "compare", a: "alone", test: "<", b: "$quiet" },
+    minded: { op: "add", a: "stays", b: "lately" },
+    asked: { op: "multiply", a: "minded", b: "on" },
+    there: { op: "compare", a: "asked", test: ">", b: 0 },
+    way: { expression: "followsFinger", in: { finger: "there", x: "toX", y: "toY" }, knobs: { quick: "$quick", bounce: "$bounce" } },
+    nears: { expression: "followsFinger", in: { finger: "there", x: "there", y: 0 }, knobs: { quick: "$quick", bounce: "$bounce" } },
+    across: { op: "add", a: "way.across", b: 0 },
+    up: { op: "add", a: "way.up", b: 0 },
+    amount: { op: "add", a: "nears.across", b: 0 },
+  },
+} as const satisfies ExpressionDefinition;
+
 /** Turns to face the finger, the short way round: 1 is a whole turn, 0 is up. Let go, it turns back, or at `stays` 1 goes on facing where it was. */
 export const LOOKS_AT_FINGER = {
   about: "turns to face the finger",

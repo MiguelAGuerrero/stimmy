@@ -300,7 +300,7 @@ test("vigil: the turn from one volley to the next grows by the same each time, a
 
 test("garden: a tap wakes the flower it lands on for a while, and no other", () => {
   const world = createScene(BUILT_IN.garden!.scene, LIBRARY);
-  const names = Object.keys(world.entities).filter((name) => name !== "sky");
+  const names = Object.keys(world.entities).filter((name) => name !== "sky" && name !== world.root);
   assert.equal(names.length, 5);
   const run = (seconds: number, to?: string) => {
     for (let k = 0; k < Math.round(seconds / DT); k++) stepScene(world, [{ input: "hit", value: to !== undefined && k === 0 ? 1 : 0, by: "one", to: names.filter((name) => name === to) }], DT);

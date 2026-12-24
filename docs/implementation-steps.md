@@ -4093,7 +4093,6 @@ Not yet: a machine is read, not edited; what takes a state on is called by its n
 
 Checked: type check, tests (`test/machines.test.ts`), build. On an emulated iPhone 13, each of the three scenes: its machines listed, a state opened and reached by Tap here (a tap, a hold, three taps), its motion opened and back, and the next state gone to. Not tried on a real phone.
 
-
 ### Step 327: Vigil, a scene of three trials, and what particles lack (the owner: "use the current system and those possibility of states to model something like a spell card battle ... phases have elaborate backgrounds, tessellations, and particles"; "see where the gaps are in creating particle systems or particle pools")
 
 `web/scenes/vigil.ts`, a preset, built with nothing new in the engine. After the form of a shooting game's boss fight; its shapes, colours and names are its own.
@@ -4371,7 +4370,7 @@ Mockups: `docs/mockups/add-columns.html`, `docs/mockups/drawer-heights.html`. On
 
 Checked: type check, tests, build; on an emulated phone at 402×778, 390×664 and 320×568, every view at the three heights, and at 1400×900 and 750×342. At 320×568 Add scrolls a little when the drawer is at its highest. Not tried on a real phone.
 
-### Step 351: five textures, and how far the look goes (the owner: "some scenes with abstract geometries that feel wavy, synthetic, lots of curves, lines, harshness, interweaving and blending in a way that kind of models like living texture. And see to what extent that sort of aesthetic is achievable with our expression system")
+### Five textures, not in main (made before step 358), and how far the look goes (the owner: "some scenes with abstract geometries that feel wavy, synthetic, lots of curves, lines, harshness, interweaving and blending in a way that kind of models like living texture. And see to what extent that sort of aesthetic is achievable with our expression system")
 
 `web/scenes/textures.ts`, after Saw blade in the launcher. Each fills the screen, has no middle, and is one or two shapes repeated, their values formulas of where the copy is. Nothing in the engine or the renderer was changed.
 
@@ -4415,6 +4414,80 @@ Held, a step here (the container, one scene a run, the mean of three), beside tw
 **What would open the look most**, in order: numbers of the scene's own in a formula (small); a ribbon, a stroke along points or a formula, painted no wider than it is (medium to large; it would replace the chains and most of their cost); a colour along or across a shape (medium); a displacement effect on the whole picture (medium); still numbers of a shape left out of the step (medium); `noise(x, y)` and a hold's place (small).
 
 Checked: type check, 1163 tests (`test/textures.test.ts`), build, bench. On an emulated iPhone 13: each scene in Play and opened in Edit with no errors; each at rest, tapped, held and dragged, drawn frame by frame from the same engine and renderer. Flashing, over four seconds of taps and a drag: at most 8% of the screen (Current) changes light and back more than three times in a second, and the light of the whole moves by under 5% from one fifteenth of a second to the next. With the pad folded away, Pelt, Tissue and Loom leave a dark edge above and below. Not tried on a real phone.
+### Step 351: a scene's picture in the middle while it opens (the owner: "Preview open. Weird when loading.")
+
+The picture that stands for a scene while it opens (step 323) was put where the scene before had been drawn. Play moves a scene aside to keep what is chosen in it in view, so after one with something chosen off to a side, the next one's picture stood off to that side, cut by the screen's edge. It now goes to the middle of the scene's room (`keepSceneAt` in `web/main.ts`), and an open sound's preview, framed its own way, is no longer kept as that place.
+
+Not yet: a scene that itself opens moved aside still has its picture in the middle, and moves as it arrives.
+
+Checked: type check, tests, build. On an emulated iPhone 13, from a scene of one's own with its shape 160 px right of the middle, opening Orbitals in Play with its script held back: the picture's middle at 96 of 390 px before, 195 after; the same from Edit, in the middle.
+
+### Step 352: a camera for scenes, and Garden's goes to the flower touched (the owner: "when I click the orange flower, it actually zoomed in on it, like in a videographic way. And I'm curious to what extent we should implement something like a camera"; "Proceed. Build as drafted.")
+
+What was seen was an accident: the view kept the chosen entity within it, a rule of the editor's that held in Play too, so a touch on the orange or the white flower moved the whole scene some 150 px in one frame as the flower opened.
+
+- **Nothing chosen or touched moves the view any more**: it is the middle of what shows (`sceneOrigin`; `keptIn` is gone).
+- **`camera`**, an effect of the whole scene, added with ＋ Effect: across, down, zoom, turn and mix, moved by motions and states as any value is (docs/effects-plan.md, "The camera"; `web/render/view.ts`).
+- **`goes to touch`**, a motion: to what is touched, softly, and home once left alone. It is how a camera is played when it is added, and is offered for shapes too. What there is to go to is found in `web/found.ts`.
+- **Garden**: the view eases to the flower touched, half as near again, and comes home after nine seconds, or as something too large to go to is touched.
+- **Trails keep their place in the scene** as the view moves, where a moved view used to wipe them.
+- Reduce Motion: the view is still.
+- A scene of one thing has its camera in the strip ＋ Effect opens, first, as it has no list of the whole scene to add to.
+- Not built: depth, cuts, a second camera, 3D.
+
+Checked: type check, tests (`test/view.test.ts`), build. On an emulated iPhone 13: Garden's orange and pink flowers tapped, one flower to the next, and with Reduce Motion; Comets and Lens with a camera moving and turned; the camera's knobs in Edit, and one added to Pebble and played. Garden at rest at 1280 px. Not tried on a real phone.
+
+### Step 353: a drag that keeps its frames (the owner: "investigate the orbital, I'm getting performance drops"; "use it as a case study for seeing where our rendering pipeline is weak"; "Also tesselation has frame rate issues when being dragged")
+
+- While something was touched, the page laid out the whole entity up to three times an engine step to know what the finger was on. It is laid out **once a frame, for all that ask** (`web/surfaces.ts`), and `layout` keeps the names it reads (`layingOf`, `src/scene/entity.ts`).
+- **A plain shape clipped inside another is drawn straight onto it**, with no picture of its own and no copy (`insideOf`, `isPlainInside`, `web/render/draw.ts`). The same picture in every scene.
+- A frame of a drag in Orbitals: 55 ms of the page's work to 9, and in Tessellation 31 to 9, in the container. The scene is as it was. The rest of what it showed, ranked, is in `docs/performance-plan.md`, Case study.
+
+Checked: type check, tests, build, bench; the pictures of the 16 built-in scenes that blend or clip, before and after, pixel by pixel; a drag in four scenes on an emulated iPhone 13. Not measured on a real phone.
+
+### Step 354: a layout's handle that shows the copy under it (the owner: "one of the circles in the fill being dark, despite it not even being selected or having any modifications to it")
+
+- The dark circle was the handle of the ring's radius (step 179): a dark disc as large as the copy it sat on, with no name when the group itself is chosen. It is now **small and white, as the box's handles are**, with the copy showing round it, for every layout's knobs. What a finger finds is as large as it was, and in an opened step a little larger.
+
+Checked: type check, tests, build; a ring of 12 circles on an emulated iPhone 13, before and after, and its radius dragged.
+
+### Step 355: the launcher's missing pictures (the owner: "Also vigil and some other scenes have no thumbnail")
+
+Circle, Flywheel, Vigil, Light show, Hum and Mandala had no picture on their cards where the page draws by WebGPU, as an iPhone's Safari can. A picture of layers is emptied by drawing nothing on it (`empties` in `web/render/layers.ts`), by a bare `THREE.Camera`, which three cannot make ready for WebGPU: the first time threw, and a still makes its layers anew for each scene, so any that began by emptying one had none. The scene itself lost only a frame. The camera is now an orthographic one. One's own scenes are drawn the same way, so those with such layers were missing theirs too.
+
+The checks before this ran on WebGL alone. Headless Chromium draws by WebGPU with `--enable-unsafe-webgpu --use-webgpu-adapter=swiftshader --enable-features=Vulkan,VulkanFromANGLE,DefaultANGLEVulkan --use-angle=vulkan --use-vulkan=swiftshader --disable-vulkan-surface`.
+
+Checked: type check, tests (`test/layers-first-draw.test.ts`, which fails with the old camera), build. On an emulated iPhone 13 by WebGPU: the stills of 26 of the 32 presets were made before, all 32 after; Vigil opened with no page error. That browser shows any WebGPU canvas as black, so the six were looked at by reading back the picture of layers itself. Not tried on a real phone.
+
+### Step 356: a loading picture fills the scene's room (the owner: "The thumbnail previews when you're loading up a scene are sometimes inconsistent in size and how they fill the preview window. So just scale it to fill")
+
+The picture shown while a scene opens was as large as the scene would be: 400 of its pixels across, which on a tall phone left black above and below in Play, and in Edit, where the scene is drawn smaller, all round. It is now never smaller than the room the scene has, cut to that room, with no fade but at its foot (`placeOf` in `web/opening.ts`). As the scene takes its place it settles to the scene's own size, over the same 0.28 s; with Reduce Motion it only fades.
+
+Checked: type check, tests, build. On an emulated iPhone at 393 by 852 and by 664, in Play and in Edit, Orbitals opened from the launcher with its script held back.
+
+### Step 357: fewer pictures for blends (next in the case study of step 353)
+
+- Blended scenes make a picture only for what needs one: groups that cover whole are drawn straight on, a blended shape by itself is met with the copy of what is beneath it, layers side by side share a picture, and what follows one another is one pass (`flatOf`, `isSimple`, `web/render/layers.ts`; `meeting`, `Laid.sole`, `web/render/draw.ts`). Light show 51 passes a frame to 6, Orbitals 21 to 6, Mandala 66 to 44.
+- The blends themselves are as they were: worked out as the screen holds colours, which the graphics chip cannot do by itself. The case study said it could; it is put right.
+
+Checked: type check, tests, build; the pictures of 16 built-in scenes before and after, pixel by pixel, straight and turned, on WebGL and WebGPU. Not measured on a real phone.
+
+### Step 358: three living textures, made simply (the owner: "abstract geometries that feel wavy, synthetic, lots of curves, lines, harshness, interweaving and blending ... like living texture. And see to what extent that sort of aesthetic is achievable with our expression system"; "I'm aiming for simplicity and ease of achievement, not complexity")
+
+`web/scenes/simple-textures.ts`, after Saw blade in the launcher. Each is a layout or a formula, one shape and steps and motions of the library; no functions of its own and nothing new in the engine.
+
+| Scene | Made of | Played |
+|---|---|---|
+| Fur | 238 stretched circles: Grid, Jitter, Sway; turn, hue and lightness by `wave(position * 3)` and `wave(index * 0.382)` | a tap turns them over from where it lands, a hold bristles, a drag leans them |
+| Lace | two groups of 48 forms: Grid, Sway, Pulse; one laid over the other as Difference, half a cell off; no formulas | a tap spins them, a hold swells them through each other, a drag slides one over the other |
+| Warp | 24 seven-pointed forms, `21 * (count - index)` large, light by `index % 2`; Sway | a tap twists outward, a hold sharpens, a drag leads the middle |
+
+- **What makes them live is one step: Sway with a ripple.** Each copy rocks a little after the one before, and a pattern becomes a texture.
+- **Five more were made first by the longer way**, on `claude/project-thread-oakvep` and not in `main`: Current, Pelt, Tissue, Loom and Fault, whose copies share a field of waves, about 390 lines with 6 to 11 numbers each passed through a colour's hue because a formula cannot read a clock, a motion or a number of the scene's own. They go further (cords truly over and under, cells that keep their shared walls) and nobody would make them in Edit.
+- **What would bring that within reach**, in order: a formula reading a number of the scene's own; a ribbon shape with a curve; colour along a shape; a displacement effect on the whole picture; `noise(x, y)`.
+- **Tried and dropped**: sheets of long straight lines. A line glows, so forty of them are a haze; and a long thin shape is painted as a square as wide as it is long, a whole screen each. Warp has 24 forms and not 34 for the same reason.
+
+Checked: type check, tests (`test/simple-textures.test.ts`), build, bench (a step 0.9 to 1.1 ms for Fur, 0.3 to 0.4 for Lace, 0.1 to 0.2 for Warp; Vigil 1.0 to 1.1 in the same runs); on an emulated iPhone 13, each at rest, tapped, held, dragged and opened in Edit, no page errors. Not tried on a real phone. The voices were not listened to.
 
 ## Not built yet, or open
 

@@ -63,6 +63,7 @@ import { attachFocus, located, steppedInto, type EntityCard, type Focus, type Fo
 import { allApart, groupedRound } from "./ui/layer-edits.ts";
 import { playedVoicesOf, playOf, VOICE_GIVES, voiceInput, voiceLabel, voiceOf, voiceOn, voicesOn, withPlay, withVoice, type VoiceGives } from "./ui/voices.ts";
 import { voiceView, type VoiceAt } from "./ui/voice-view.ts";
+import { createSurfaces } from "./surfaces.ts";
 import { createVoiceTouch, targetIn, voiceKey } from "./voice-touch.ts";
 import type { Slot, Touch } from "./sources/voice.ts";
 import { createPlayedVoices } from "./audio/played.ts";
@@ -86,6 +87,8 @@ import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
 import { givenBy, inputNames, isLanding, markWords, SHAPE_COLOURS, useInputs, wordOf, type Word } from "./vocabulary.ts";
 import { createActs, soundSource } from "./acts.ts";
+import { foundIn } from "./found.ts";
+import { cameraNow, cameraRest, seenAt, seenThrough, unturned, type View } from "./render/view.ts";
 import { parseSoundSource } from "./sources/slices.ts";
 import { attachLooper, type Thing } from "./ui/looper.ts";
 import { createPlayer } from "./audio/player.ts";
@@ -397,6 +400,8 @@ const fromSoundKey = (key: string) => {
   return match === null ? undefined : { id: match[1]!, word: match[2]! };
 };
 
+/** Where each thing's components are this frame, worked out once for all that ask. */
+const surfaces = createSurfaces(world, LIBRARY);
 /** What fingers and keys are holding, per entity. */
 const hand = createHand();
 /**
@@ -433,7 +438,7 @@ function shapeThings(): Thing[] {
     if (!live.hears.includes(tap) && !live.hears.includes(hold) && !followsTouch(live)) continue;
     const copy = world.copies[name];
     if (copy === undefined) {
-      things.push({ key: `entity:${name}`, name: live.label ?? name, entities: [name], ...(live.definition.reached === undefined ? {} : { map: () => reachedCopies(live) }) });
+      things.push({ key: `entity:${name}`, name: live.label ?? name, entities: [name], ...(live.definition.reached === undefined ? {} : { map: () => reachedCopies(name) }) });
       continue;
     }
     if (groups.has(copy.group)) continue;
@@ -444,8 +449,9 @@ function shapeThings(): Thing[] {
   return things;
 }
 /** Where the copies are that hear a touch by who and order, from the entity's middle: a pad zone's map (src/scene/reach.ts). */
-function reachedCopies(live: LiveEntity): GuidePoint[] {
-  const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
+function reachedCopies(name: string): GuidePoint[] {
+  const places = surfaces.places(name);
+  const live = world.entities[name]!;
   const { inputs = [], touching = [] } = live.definition.reached ?? {};
   const groups = new Map([...touching.filter((one) => one.on === pathName(one.name)).map((one) => [one.name, { path: pathName(one.name), copies: one.copies }] as const), ...inputs.map((one) => [one.arrangement, one] as const)]);
   return [...groups.values()].flatMap((one) => {
@@ -539,7 +545,7 @@ function signalsNow(peek = false): Signal[] {
       // What others hear of a hand on this one: what the scene hears anywhere, and where a finger is.
       const { finger } = wordOf(input) ?? {};
       const following = finger === undefined ? [] : hearing(finger);
-      const elsewhere = following.length > 0 || said.some((one) => heardAnywhere(one, world.inputs) && Object.values(world.entities).some((entity) => entity.hears.includes(one)));
+      const elsewhere = following.length > 0 || goesTo(input) || said.some((one) => heardAnywhere(one, world.inputs) && Object.values(world.entities).some((entity) => entity.hears.includes(one)));
       const root = world.root !== undefined && heardBy(world.entities[world.root]!);
       // The chosen entity's hand is read whatever it hears: what it remembers shows it (ui/history.ts).
       if (!heardBy(live) && !root && !elsewhere && name !== selected) continue;
@@ -555,6 +561,12 @@ function signalsNow(peek = false): Signal[] {
         const reach = Math.max(reachNow(name), 1);
         const within = (v: number) => Math.min(1, Math.max(-1, v / reach));
         for (const { owner, place } of holds) if (place !== undefined) signals.push({ input: lands.across, value: within(place.x), to, by: owner, place }, { input: lands.up, value: within(-place.y), to, by: owner, place });
+      }
+      // What is touched, for what goes to it wherever it is (found.ts): as long as the touch lasts, tapped or held.
+      const { finds } = wordOf(input === BINDINGS.touch.hold ? BINDINGS.touch.tap : input) ?? {};
+      if (finds !== undefined) {
+        const going = holds.length === 0 ? [] : hearing(finds);
+        for (const { owner, place } of going.length === 0 ? [] : holds) signals.push(...foundBy(finds, name, owner, place ?? { x: 0, y: 0 }, going));
       }
       // A drag gives where it is and how fast it goes too, as far as it is strong (a loop fading).
       const path = wordOf(input)?.path;
@@ -584,8 +596,27 @@ function signalsNow(peek = false): Signal[] {
   });
   return signals;
 }
-/** The entities that hear where a finger is. */
-const hearing = (finger: NonNullable<Word["finger"]>): string[] => Object.keys(world.entities).filter((name) => [finger.on, finger.across, finger.up].some((input) => world.entities[name]!.hears.includes(input)));
+/** Whether anything goes to what a tap or a hold touches. */
+const goesTo = (input: string): boolean => {
+  const { finds } = input === BINDINGS.touch.tap || input === BINDINGS.touch.hold ? wordOf(BINDINGS.touch.tap) ?? {} : {};
+  return finds !== undefined && hearing(finds).length > 0;
+};
+/** What a touch at `place` on `name` finds, as each of `going` hears it: from its own middle, or, for the scene's camera, from where that rests. */
+function foundBy(finds: NonNullable<Word["finds"]>, name: string, by: string, place: { readonly x: number; readonly y: number }, going: readonly string[]): Signal[] {
+  const live = world.entities[name]!;
+  const found = foundIn(live.definition, place, surfaces.places(name), LIBRARY);
+  return going.flatMap((to) => {
+    const on: Signal = { input: finds.on, value: 1, to: [to], by };
+    if (found === undefined) return [on];
+    const rest = to === world.root ? cameraRest(world.entities[to]!.definition, LIBRARY) : { x: 0, y: 0 };
+    const far = (v: number) => Math.min(1, Math.max(-1, v / FINGER_FAR));
+    const x = world.placed[name]!.x + found.x - world.placed[to]!.x - rest.x;
+    const y = world.placed[name]!.y + found.y - world.placed[to]!.y - rest.y;
+    return [on, { input: finds.thing, value: 1, to: [to], by }, { input: finds.across, value: far(x), to: [to], by }, { input: finds.up, value: far(-y), to: [to], by }];
+  });
+}
+/** The entities that hear where a finger is, or what is touched. */
+const hearing = (where: { readonly on: string; readonly across: string; readonly up: string }): string[] => Object.keys(world.entities).filter((name) => [where.on, where.across, where.up].some((input) => world.entities[name]!.hears.includes(input)));
 /** A finger at (`x`, `y`) from the middle of `name`, in the scene's pixels, as it hears it. */
 function fingerAt(finger: NonNullable<Word["finger"]>, name: string, by: string, value: number, x: number, y: number): Signal[] {
   const far = (v: number) => Math.min(1, Math.max(-1, v / FINGER_FAR));
@@ -728,11 +759,16 @@ function blank(): string {
   forgetStill(name);
   return name;
 }
-/** Where the scene is in the window, as it is before the view is moved or fitted to a part. */
+/**
+ * Where a scene is in the window: its room, and it in the middle, before the view is
+ * moved or fitted to a part. Not `origin()`, which this scene's camera may
+ * have moved: the picture is of another.
+ */
 function keepSceneAt(): void {
-  if (aloneView !== undefined || viewZoom !== 1 || viewPan.x !== 0 || viewPan.y !== 0) return;
-  const [box, at] = [canvas.getBoundingClientRect(), origin()];
-  keepPlace(shell.mode, box.left + at.x, box.top + at.y, viewScale());
+  if (aloneView !== undefined || previewed() || viewZoom !== 1 || viewPan.x !== 0 || viewPan.y !== 0) return;
+  const box = canvas.getBoundingClientRect();
+  const { width, height } = shell.mode === "play" ? playRoom(box) : editRoom();
+  keepPlace(shell.mode, { left: box.left, top: box.top, width, height }, stillScale());
 }
 /** Run another scene. */
 function choose(name: string, fresh = false): void {
@@ -785,6 +821,7 @@ function frame(now: number): void {
 }
 
 function advance(now: number): void {
+  surfaces.fresh();
   // Paused: nothing steps and the hand is not read, so a touch waits for play;
   // the picture is still redrawn when it needs to be. A step asked for runs one STEP.
   const stepping = transport.paused && transport.takeStep();
@@ -796,7 +833,7 @@ function advance(now: number): void {
     if (needsDraw) {
       needsDraw = false;
       applyDragPreview();
-      if (watchAlone()) resize();
+      if (watchAlone() || cameraMoves()) resize();
       drawing.calm = lessMotion.matches && shell.mode === "play";
   drawing.sync(world, shownInScene, aloneView?.members);
       drawInset();
@@ -861,7 +898,8 @@ function advance(now: number): void {
   const t1 = performance.now();
   // Each shape reads only what its entity exposes, where it is placed.
   applyDragPreview();
-  if (watchAlone()) resize();
+  // Its camera may have moved too: nothing is laid out where the view is the same.
+  if (watchAlone() || cameraMoves()) resize();
   drawing.calm = lessMotion.matches && shell.mode === "play";
   drawing.sync(world, shownInScene, aloneView?.members);
   drawInset();
@@ -1386,6 +1424,7 @@ const playedVoices = createPlayedVoices(() => player.current(), (id) => sounds?.
 const voiceTouch = createVoiceTouch({
   world,
   registry: LIBRARY,
+  surfaces,
   played: playedVoices,
   touch: BINDINGS.touch,
   playing: () => shell.mode === "play",
@@ -1779,8 +1818,7 @@ function reach(name: string): number {
 
 /** How far an entity reaches from its centre now. */
 function reachNow(name: string): number {
-  const live = world.entities[name]!;
-  return reachOf(live.definition, exposedValues(live.entity, live.state), LIBRARY);
+  return surfaces.reach(name);
 }
 
 /**
@@ -1929,10 +1967,9 @@ function frameOf(group: string, root: ArrangementRoot, places: Readonly<Record<s
 }
 /** From a place on the chosen entity to the screen, and how large its pixel is there. */
 function onScreen(): { (p: { readonly x: number; readonly y: number }): { x: number; y: number }; readonly scale: number } {
-  const centre = origin();
-  const scale = viewScale();
+  const view = viewNow();
   const placed = world.placed[selected]!;
-  return Object.assign((p: { readonly x: number; readonly y: number }) => ({ x: centre.x + (placed.x + p.x) * scale, y: centre.y + (placed.y + p.y) * scale }), { scale });
+  return Object.assign((p: { readonly x: number; readonly y: number }) => seenAt(view, { x: placed.x + p.x, y: placed.y + p.y }), { scale: view.scale });
 }
 /** Where a group's path is on the screen, and `at`, a point in its frame there. */
 function placeOf(live: LiveEntity, group: string, root: ArrangementRoot, places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY)): PlacedFrame | undefined {
@@ -2257,9 +2294,9 @@ function drawGuides(): void {
       if (slots.some((spot) => Math.hypot(+xy(spot)[0] - +x, +xy(spot)[1] - +y) < 20)) continue;
       const at = { cx: x, cy: y, "data-arrangement": name, "data-handle": "knob", "data-knob": k.knob, "data-step": String(k.step), "data-copy": String(k.copy) };
       const it = svg("g", { class: "guide" });
-      it.append(svg("circle", { ...at, class: "handle knob", r: k.label === "" ? "8" : "11" }));
-      if (k.label === "") it.append(svg("circle", { ...at, class: "box-hit", r: "15" }));
-      else it.append(Object.assign(svg("text", { class: "handle-label", x, y: String(+y + 26), "text-anchor": "middle" }), { textContent: k.label }));
+      // Small and white, as the box's are: the copy it is on still shows round it, and is not taken for a dark one.
+      it.append(svg("circle", { ...at, class: "handle knob", r: "5" }), svg("circle", { ...at, class: "box-hit", r: "15" }));
+      if (k.label !== "") it.append(Object.assign(svg("text", { class: "handle-label", x, y: String(+y + 26), "text-anchor": "middle" }), { textContent: k.label }));
       reshape.push(it);
     }
     if (tops !== undefined) {
@@ -3232,8 +3269,8 @@ function ovalAt(live: LiveEntity, component: string, place: ComponentPlace, at: 
 
 /** Every component in the scene as it shows now, for pick: its centre in the view's px and its reach. */
 function spots(): Spot[] {
-  const centre = origin();
-  const scale = viewScale();
+  const view = viewNow();
+  const { scale } = view;
   const out: Spot[] = [];
   for (const [name, live] of Object.entries(world.entities)) {
     // What is dulled is still there to be touched.
@@ -3243,8 +3280,8 @@ function spots(): Spot[] {
     const label = copy === undefined ? labelOf(name) : `${world.groups[copy.group]!.label ?? copy.group} · ${labelOf(name)}`;
     for (const [component, place] of Object.entries(layout(live.definition, exposedValues(live.entity, live.state), LIBRARY))) {
       if ((!dulled && aloneView?.members?.has(component) === false) || isHidden(live.definition, component)) continue;
-      const on = { x: centre.x + (at.x + place.x) * scale, y: centre.y + (at.y + place.y) * scale, reach: place.reach * scale };
-      const oval = ovalAt(live, component, place, { ...on, angle: place.angle, scale: place.scale * scale });
+      const on = { ...seenAt(view, { x: at.x + place.x, y: at.y + place.y }), reach: place.reach * scale };
+      const oval = ovalAt(live, component, place, { ...on, angle: place.angle + (view.turn * 180) / Math.PI, scale: place.scale * scale });
       out.push({ entity: name, component, label, kind: live.definition.components?.[component]?.kind ?? "", ...on, ...(oval === undefined ? {} : { oval }) });
     }
   }
@@ -4659,6 +4696,10 @@ const LARGEST = 2;
  * part the view is fitted to is drawn as large as it fits (`watchAlone`).
  */
 function viewScale(): number {
+  return viewNow().scale;
+}
+/** The same, before the scene's camera. */
+function stillScale(): number {
   if (aloneView !== undefined) return aloneView.scale;
   if (shell.mode !== "play") return previewed() ? 1 : editScale();
   const { width, height } = playRoom(canvas.getBoundingClientRect());
@@ -4701,9 +4742,30 @@ let viewPan = { x: 0, y: 0 };
 let panning = false;
 /** Where the scene's origin is on the canvas, in CSS pixels, with a part by itself or the whole scene showing. */
 function origin(): { x: number; y: number } {
-  return aloneView ?? sceneOrigin();
+  return viewNow();
 }
-/** Where it is with the whole scene showing: the selected entity kept in what shows. */
+const cameraValues: Record<string, number> = {};
+/**
+ * The view the scene is drawn in: as it stands, or through its camera
+ * (render/view.ts), in Play and in Edit where the root's effects show. A part
+ * by itself is seen as it is, and with Reduce Motion the view is still.
+ */
+function viewNow(): View {
+  if (aloneView !== undefined) return { ...aloneView, turn: 0 };
+  const root = world.root;
+  const none = root === undefined || previewed() || !shownInScene(root) || (lessMotion.matches && shell.mode === "play");
+  return seenThrough({ ...sceneOrigin(), scale: stillScale() }, none ? undefined : cameraNow(world.entities[root]!.definition, exposedInto(world, root, cameraValues), world.placed[root]!, LIBRARY));
+}
+/** Whether the scene has a camera, or had one as it was last drawn: only then may the view have moved by itself. */
+let hadCamera = false;
+function cameraMoves(): boolean {
+  const had = hadCamera;
+  hadCamera = world.root !== undefined && Object.values(world.entities[world.root]!.definition.effects ?? {}).some((use) => LIBRARY.effects![use.kind]?.view === true);
+  return had || hadCamera;
+}
+/** A point of the scene view, as it would be were the view not turned. */
+const straight = (at: { readonly x: number; readonly y: number }) => unturned(viewNow(), at);
+/** Where it is with the whole scene showing, before its camera: the middle of what shows. */
 function sceneOrigin(): { x: number; y: number } {
   const box = canvas.getBoundingClientRect();
   const drawer = shell.covering();
@@ -4715,17 +4777,8 @@ function sceneOrigin(): { x: number; y: number } {
     const room = editRoom();
     return { x: room.width / 2 + viewPan.x, y: room.height / 2 + viewPan.y };
   }
-  return keptIn(width, height, aloneView === undefined ? viewScale() : 1);
-}
-/** The middle of this much room, moved as little as keeps the selected entity in it. */
-function keptIn(width: number, height: number, scale: number): { x: number; y: number } {
-  // The whole scene is nowhere of its own: the middle.
-  if (selected === world.root) return { x: width / 2, y: height / 2 };
-  const at = { x: world.placed[selected]!.x * scale, y: world.placed[selected]!.y * scale };
-  const margin = reach(selected) * scale;
-  const keep = (centre: number, offset: number, size: number) =>
-    size < 2 * margin ? centre : Math.min(Math.max(centre, margin - offset), size - margin - offset);
-  return { x: keep(width / 2, at.x, width), y: keep(height / 2, at.y, height) };
+  // The same whatever is touched or chosen: only the scene's camera moves the view (`viewNow`).
+  return { x: width / 2, y: height / 2 };
 }
 
 /** What is chosen, by itself: a part (ui/alone.ts), or an entity of several, which has no `members`. Undefined for the whole scene. */
@@ -4941,8 +4994,9 @@ let edgeAt = "";
 function placeEdge(): void {
   const on = shell.mode === "edit" && shell.showing("scene") && !previewed();
   const { width, height, scale: played } = playedRoom();
-  const scale = viewScale();
-  const { x, y } = origin();
+  // The screen's edge, not the scene's: the camera moves the scene within it.
+  const scale = stillScale();
+  const { x, y } = aloneView ?? sceneOrigin();
   const [w, h] = [(width / played) * scale, (height / played) * scale];
   const key = on ? `${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} ${Math.round((scale / played) * 100)}` : "";
   if (key === edgeAt) return;
@@ -4957,7 +5011,7 @@ function placeEdge(): void {
 /** What Play shows of the scene, in the scene's units: the canvas a part is seen on. */
 function playedFrame(): Frame {
   const { width, height, scale } = playedRoom();
-  const { x, y } = keptIn(width, height, scale);
+  const [x, y] = [width / 2, height / 2];
   return { left: -x / scale, top: -y / scale, width: width / scale, height: height / scale };
 }
 const insetFrame = document.querySelector<HTMLElement>("#sceneInset")!;
@@ -5130,8 +5184,8 @@ function watchReach(now: number): void {
  * everything the scene places is fitted into what shows, clear of the notch,
  * and never drawn larger than it is.
  */
-function framing(width: number, height: number): { x: number; y: number; scale: number } {
-  if (!previewed()) return { ...origin(), scale: viewScale() };
+function framing(width: number, height: number): View {
+  if (!previewed()) return viewNow();
   const safe = getComputedStyle(document.querySelector("#safeArea")!);
   const [top, left, right] = [parseFloat(safe.paddingTop), parseFloat(safe.paddingLeft), parseFloat(safe.paddingRight)];
   const drawer = shell.covering();
@@ -5150,7 +5204,7 @@ function framing(width: number, height: number): { x: number; y: number; scale: 
   const margin = 8;
   const [w, h] = [Math.max(width - left - right - 2 * margin, 1), Math.max(bottom - top - 2 * margin, 1)];
   const scale = Math.min(1, w / Math.max(x1 - x0, 1), h / Math.max(y1 - y0, 1));
-  return { x: left + margin + w / 2 - ((x0 + x1) / 2) * scale, y: top + margin + h / 2 - ((y0 + y1) / 2) * scale, scale };
+  return { x: left + margin + w / 2 - ((x0 + x1) / 2) * scale, y: top + margin + h / 2 - ((y0 + y1) / 2) * scale, scale, turn: 0 };
 }
 // A sound opened, closed or previewed over the whole scene: framed afresh, though the canvas may keep its size.
 new MutationObserver(() => resize()).observe(document.body, { attributes: true, attributeFilter: ["data-sound-open", "data-preview"] });
@@ -5165,21 +5219,22 @@ function resize(): void {
   const height = canvas.clientHeight;
   if (width === 0 || height === 0) return;
   // One unit is one CSS pixel, with the origin at `origin()`; larger in Play on a desktop and with a part by itself, smaller in a sound's preview.
-  const { x, y, scale } = framing(width, height);
+  const { x, y, scale, turn } = framing(width, height);
   // Another size of window, or screen: whether the device keeps up is found out again.
   const windowNow = `${width} ${height} ${window.devicePixelRatio}`;
   if (windowNow !== pacedFor) pace.reset();
   pacedFor = windowNow;
-  const layout = `${windowNow} ${x} ${y} ${scale} ${pace.scale}`;
+  const layout = `${windowNow} ${x} ${y} ${scale} ${turn} ${pace.scale}`;
   if (layout === laidOut) return;
   laidOut = layout;
   camera.left = -x / scale;
   camera.right = (width - x) / scale;
   camera.top = y / scale;
   camera.bottom = (y - height) / scale;
+  camera.rotation.z = turn;
   camera.updateProjectionMatrix();
-  // Enlarged for a part by itself, its edges stay as sharp as they were.
-  softness.value = aloneView === undefined ? 1 : Math.min(1, 1 / scale);
+  // Enlarged for a part by itself, or by the camera, its edges stay as sharp as they were.
+  softness.value = aloneView === undefined ? stillScale() / scale : Math.min(1, 1 / scale);
   needsDraw = true;
   // The view alone moved: the canvas keeps its size.
   const size = `${windowNow} ${pace.scale}`;
@@ -5223,6 +5278,7 @@ function select(name: string): void {
 // Gestures: a touch on an entity selects it and taps it; held, it holds
 // (ui/gestures.ts).
 attachGestures(canvas, acts.hand, {
+  point: straight,
   touch: BINDINGS.touch,
   // Where an entity is on screen, and how far it reaches: for how near its centre a touch landed.
   place: (name) => {

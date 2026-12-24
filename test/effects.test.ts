@@ -64,7 +64,8 @@ test("an effect's knob is edited where it is written", () => {
 });
 
 test("every effect kind is drawn, and has a mix; one mixed to 0 is not done", () => {
-  assert.deepEqual(Object.keys(DRAWN).sort(), Object.keys(LIBRARY.effects!).sort());
+  // A camera is not done to the picture: it is where the scene is seen from (test/view.test.ts).
+  assert.deepEqual(Object.keys(DRAWN).sort(), Object.entries(LIBRARY.effects!).filter(([, kind]) => kind.view !== true).map(([name]) => name).sort());
   for (const [name, kind] of Object.entries(LIBRARY.effects!)) assert.ok(kind.properties.mix !== undefined, `${name} has a mix`);
   const world = createScene(scene(), LIBRARY);
   stepScene(world, [], 1 / 120);

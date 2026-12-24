@@ -4,15 +4,17 @@
 // are laid out alike: a daisy and a poppy are rings, a dahlia is a sunflower's
 // spiral of petals, an allium one of stars, a lily two rings in turn.
 //
-//   a tap     the flower wakes and opens; left for nine seconds, it sleeps
+//   a tap     the flower wakes and opens, and the view goes to it; left for
+//             nine seconds, it sleeps, and the view comes home
 //   a hold    it drinks: taller, brighter, and its light goes out over the rest
 //   a drag    it leans to the finger
-//   the sky   a tap sends the fireflies up, and its stars twinkle from there
+//   the sky   a tap sends the fireflies up, its stars twinkle from there, and
+//             the view comes home
 
 import type { ArrangementRoot, EntityDefinition, Made, SceneDefinition } from "../../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
 import { BEHAVIOURS } from "../sources/voice.ts";
-import { colour, HELD, LED, played, TAPPED } from "./build.ts";
+import { colour, focuses, HELD, LED, played, TAPPED } from "./build.ts";
 
 /** Where the ground is, down from the middle. */
 const GROUND = 158;
@@ -122,13 +124,25 @@ const SKY = {
   exposes: { properties: [], events: {} },
 } as const satisfies EntityDefinition;
 
+/** The whole scene: its camera goes to the flower that is touched, and comes home as it sleeps. */
+const WHOLE = {
+  effects: { camera: { kind: "camera" } },
+  properties: {},
+  nodes: {},
+  links: [],
+  racks: { "goes to touch": focuses("camera", 0.5, { quick: 3.5, quiet: 9 }) },
+  exposes: { properties: [], events: {} },
+} as const satisfies EntityDefinition;
+
 export const GARDEN: SceneDefinition = {
   inputs: DEFAULT_INPUTS,
+  root: "scene",
   entities: {
     sky: { definition: SKY, racks: ["twinkles", "rises", "drifting", "glowing"], position: MOON },
     ...Object.fromEntries(Object.entries(FLOWERS).map(([name, its]) => {
       const definition = flower(name, its);
       return [name, { definition, racks: Object.keys(definition.racks!), position: { x: its.at, y: GROUND - its.tall } }];
     })),
+    scene: { definition: WHOLE, racks: Object.keys(WHOLE.racks), position: { x: 0, y: 0 }, label: "whole scene" },
   },
 };

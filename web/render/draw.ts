@@ -34,7 +34,7 @@
 // looked up once, when it is first drawn, not on every frame.
 
 import * as THREE from "three/webgpu";
-import { attribute, clamp, floor, Fn, If, max, positionGeometry, varying, vec2, vec3, vec4 } from "three/tsl";
+import { attribute, clamp, Discard, floor, Fn, If, max, positionGeometry, varying, vec2, vec3, vec4 } from "three/tsl";
 import { baseAt, componentKind, componentProperties, exposedInto, isLive, layersOf, layout, type ComponentPlace, type Entity, type EntityDefinition, type Layer, type Position, type Registry, type Scene } from "../../src/scene/index.ts";
 import { BLENDS, EFFECTS, THROUGH } from "../../src/library/index.ts";
 import { calmed, stillsOf, type Still } from "./calm.ts";
@@ -83,6 +83,12 @@ export interface Laid {
   readonly box: Lit;
   /** Laid only on what is there, whose edge it keeps: it is clipped inside it. */
   readonly inside?: boolean;
+  /** It holds shapes that cover, and one light at most: each laid inside by itself is all of it laid inside. */
+  readonly apart?: boolean;
+  /** It is one shape, or several that meet nowhere: no two of them are ever on one pixel. */
+  readonly sole?: boolean;
+  /** As far as its shapes reach, before it was cut to what it is inside of; missing where that is `box`. */
+  readonly whole?: Lit;
   readonly mask?: Mask;
 }
 /** What is drawn so far, changed (src/library/effects.ts, `FILTERS`). */
@@ -140,6 +146,8 @@ interface Node {
   /** All it holds is light, added. */
   readonly light: boolean;
 }
+/** Whether nothing it holds is light. */
+const bodies = (it: Held): boolean => (isNode(it) ? it.holds.every(bodies) : isClipped(it) || isFilter(it) ? false : !it.light);
 /** A filter: it changes what is beneath it, as far as its picture goes. */
 interface Filter {
   readonly filter: string;
@@ -362,6 +370,42 @@ function batch(capacity: number, cornered: boolean): Batch {
 }
 
 const shared = new Map<boolean, THREE.MeshBasicNodeMaterial>();
+const inside = new WeakMap<THREE.Material, THREE.MeshBasicNodeMaterial>();
+/**
+ * The same shader, laid only on what is there, whose cover it keeps: "over",
+ * each side weighed by what is beneath, which the graphics chip does by
+ * itself. So a shape clipped inside another needs no picture of its own and
+ * no copy of what it is laid on.
+ */
+export function insideOf(material: THREE.MeshBasicNodeMaterial): THREE.MeshBasicNodeMaterial {
+  let made = inside.get(material);
+  if (made === undefined) {
+    made = material.clone();
+    made.blendSrc = THREE.DstAlphaFactor;
+    made.blendSrcAlpha = THREE.ZeroFactor;
+    made.blendDstAlpha = THREE.OneFactor;
+    inside.set(material, made);
+  }
+  return made;
+}
+/**
+ * The same shader, its colour met with what is beneath by `meets`, which reads
+ * that from a copy: a blended shape by itself needs no picture of its own.
+ */
+export function meeting(material: THREE.MeshBasicNodeMaterial, meets: (source: THREE.Node<"vec4">) => THREE.Node<"vec4">): THREE.MeshBasicNodeMaterial {
+  const made = material.clone();
+  const shape = vec4(material.colorNode as THREE.Node<"vec3">, material.opacityNode as THREE.Node<"float">);
+  made.fragmentNode = Fn(() => {
+    const source = shape.toVar();
+    // Its square's corners may be on another shape of the same layer.
+    Discard(max(source.a, max(source.r, max(source.g, source.b))).lessThanEqual(0));
+    return meets(source as unknown as THREE.Node<"vec4">);
+  })();
+  made.blending = THREE.NoBlending;
+  return made;
+}
+/** Whether a layer clipped inside another is only shapes laid on it as they are: drawn one by one there, it is the same. */
+export const isPlainInside = (op: Laid): boolean => op.inside === true && op.apart === true && op.mask === undefined && op.blend === "normal" && op.opacity >= 1 && op.ops.every((it) => !isLaid(it) && !isFiltered(it));
 
 /** The shader every kind shares, made once, and once more with the kinds drawn from corners: a row's square in the vertex stage, its kind's shape in the fragment stage. */
 function material(cornered: boolean): THREE.MeshBasicNodeMaterial {
@@ -597,16 +641,21 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     rows = 0;
   };
   /** What `inside` draws, as one picture laid on what is there. */
-  const lay = (blend: string, opacity: number, inside: () => void, how: { readonly inside?: Lit; readonly mask?: Mask } = {}) => {
+  const lay = (blend: string, opacity: number, inside: () => void, how: { readonly inside?: Lit; readonly apart?: boolean; readonly mask?: Mask } = {}) => {
     close();
     laid = true;
     const [outerOps, outerBox] = [ops, box];
-    const one: Laid = { ops: (ops = []), blend, opacity, box: (box = nowhere()), ...(how.inside === undefined ? {} : { inside: true }), ...(how.mask === undefined ? {} : { mask: how.mask }) };
+    const one: { -readonly [K in keyof Laid]: Laid[K] } = { ops: (ops = []), blend, opacity, box: (box = nowhere()), ...(how.inside === undefined ? {} : { inside: true, apart: how.apart === true }), ...(how.mask === undefined ? {} : { mask: how.mask }) };
     inside();
     close();
     [ops, box] = [outerOps, outerBox];
     const within = how.inside ?? (how.mask?.outside === false ? how.mask.box : undefined);
-    if (within !== undefined) cutTo(one.box, within);
+    if (within !== undefined) {
+      one.whole = { ...one.box };
+      cutTo(one.box, within);
+    }
+    const [first] = one.ops;
+    if (one.ops.length === 1 && !isLaid(first!) && !isFiltered(first!) && (first!.geometry as THREE.InstancedBufferGeometry).instanceCount === 1) one.sole = true;
     if (one.ops.length === 0 || isEmpty(one.box)) return;
     ops.push(one);
     widen(box, one.box);
@@ -747,7 +796,11 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
           if (isFilter(it)) drawFilter(seen, it, all, only);
           else if (all > 0) {
             reading++;
-            lay(laying(it), all, () => drawPlain(seen, it, 1, only), { inside: where });
+            // A light by itself covers as far as it is bright, as its picture would (blends.ts, `there`).
+            const light = !isNode(it) && it.light && only?.has(it.component) !== false;
+            // One shape is faded as it is drawn; more than one, as the picture they make.
+            const [each, together] = isNode(it) ? [1, all] : [all, 1];
+            lay(laying(it), together, () => (light ? put(seen, it, COVERS, each) : drawPlain(seen, it, each, only)), { inside: where, apart: light || bodies(it) });
           }
         }
         ({ shadows } = were);
