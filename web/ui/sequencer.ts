@@ -19,7 +19,7 @@
 import { bakeSequence, playStep, sourceOf, type Source } from "../audio/sequence.ts";
 import { masterOf } from "../audio/master.ts";
 import { KNOBS, moveOf, MOVES, PLAIN, surprised, withMove, type KnobName } from "../sources/moves.ts";
-import { MOST_PARTS, newPart, newPartId, partAt, partName, ROLE_LABELS, ROLES, ofRole, roomFor, slidTo, WHOLE, wholeOf, withEnd, withPart, type SoundPart, type Stretch } from "../sources/parts.ts";
+import { MOST_PARTS, named, withPart, newPart, newPartId, partAt, partName, ROLE_LABELS, ROLES, ofRole, roomFor, slidTo, WHOLE, wholeOf, withEnd, type SoundPart, type Stretch } from "../sources/parts.ts";
 import type { Phase } from "../sources/phases.ts";
 import {
   block, FIRST_PRESET, LANE_KINDS, LANES, loopLength, MOST_BEND, MOST_BLOCKS, MOST_CELLS, MOST_RATE, MOST_ROWS, PRESETS, slopeAt, slotsOf, stepsOf, valueAt, VARIES, withBlock, withLane, withSlots,
@@ -58,7 +58,7 @@ export interface Sequencer {
   isOpen(): boolean;
 }
 
-const COLOURS: Record<Phase, string> = { windup: "#ffd35a", attack: "#ff8c9a", release: "#6fc3ff", all: "#b7a6ff" };
+const COLOURS: Record<Phase | "region", string> = { region: "#7fe0a8", windup: "#ffd35a", attack: "#ff8c9a", release: "#6fc3ff", all: "#b7a6ff" };
 /** What of the sound is in no part. */
 const UNMARKED = "#7c83a3";
 const LANE_LABELS: Record<LaneName, string> = { strength: "Loudness", pitch: "Pitch", place: "Starts at", gap: "Spacing", length: "Length", reverse: "Backwards" };
@@ -785,7 +785,7 @@ export function createSequencer(hooks: SequencerHooks): Sequencer {
     }));
     return it;
   };
-  const crumbs = (back: string, title: string, kind: Phase | undefined, goBack: () => void, ...more: HTMLElement[]) => {
+  const crumbs = (back: string, title: string, kind: Phase | "region" | undefined, goBack: () => void, ...more: HTMLElement[]) => {
     const it = made(`<div class="seq-crumbs"><button type="button" class="up">‹ ${back}</button><b>${kind === undefined ? title : `<i style="color:${COLOURS[kind]}">${title}</i>`}</b></div>`);
     it.querySelector("button")!.addEventListener("click", goBack);
     it.append(...more);
@@ -871,8 +871,8 @@ export function createSequencer(hooks: SequencerHooks): Sequencer {
   ];
   const partPanel = (it: SoundPart) => [
     crumbs("Templates", partName(parts, it), it.role, () => choose(undefined), small("play", "Play this part", true, () => playStretch(it))),
-    grid(ROLES.map((role) => card(ROLE_LABELS[role], role === it.role, (canvas) => drawStretch(canvas, { ...it, role }), () => {
-      if (role !== it.role) setParts(withPart(parts, it.id, { role }));
+    grid(ROLES.map((role) => card(ROLE_LABELS[role], role === it.role && it.name === undefined, (canvas) => drawStretch(canvas, { ...it, role }), () => {
+      if (role !== it.role || it.name !== undefined) setParts(parts.map((one) => (one.id === it.id ? named({ ...one, role }, "") : one)));
       draw();
       playStretch(it);
     }, COLOURS[role]))),

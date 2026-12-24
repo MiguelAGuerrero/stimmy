@@ -13,14 +13,15 @@
 //
 // Each is a level of the trail (`at`), and going into one is hearing it. A tap
 // on the wave opens the part there and never changes what a moment plays. Any
-// choice made is heard at once. The more room the drawer has, the more is in
+// choice made is heard at once. A drag on the wave marks a region of one's own,
+// and in a moment that moment plays it. The more room the drawer has, the more is in
 // sight: a toolbar, then rows, then everything as grids and sliders.
 //
 // Its loudness, pitch and brightness are values like any other, in its Sound view.
 
 import type { Loaded } from "../audio/played.ts";
 import { BEHAVIOURS, behaviourOf, BENT, BENT_LABELS, blockOf, GESTURE_BENDS, gestureAt, GESTURES, HOWS, MOST_PULLS, PART_GESTURES, partsPlayed, placeOf, proposed, sketch, SLOT_LABELS, SLOTS, type Gesture, type GestureName, type Ground, type Play, type Pull, type Slot, type Slotted, type Spot, type Touch, type VoiceStep } from "../sources/voice.ts";
-import { MOST_PARTS, newPart, newPartId, partAt, partName, ROLE_LABELS, ROLES, roomFor, slidTo, withEnd, withPart, type SoundPart, type Stretch } from "../sources/parts.ts";
+import { MOST_PARTS, named, newPart, newPartId, partAt, partName, ROLE_LABELS, ROLES, roomFor, slidTo, withEnd, type SoundPart, type Stretch } from "../sources/parts.ts";
 import { BLENDED, BLENDED_LABELS, fadeInto, FIRST_TOUCHUP, MOST_FADE, TOUCHUPS, touchupOf, UNBLENDED, type Blend } from "../sources/blend.ts";
 import { EVERY, JUMP, jumpsIn, remixes, whole, type Measures, type Whole } from "../sources/blended.ts";
 import { decibels } from "../sources/loudness.ts";
@@ -71,7 +72,7 @@ export interface VoiceViewHooks {
   readonly trace: () => { readonly steps: readonly VoiceStep[]; readonly now: number };
 }
 
-const SPOT_COLOURS: Record<Spot, string> = { windup: "#ffd35a", attack: "#ff8c9a", release: "#6fc3ff", hit: "#c3a6e8", all: "#9ba4dc" };
+const SPOT_COLOURS: Record<Spot, string> = { region: "#7fe0a8", windup: "#ffd35a", attack: "#ff8c9a", release: "#6fc3ff", hit: "#c3a6e8", all: "#9ba4dc" };
 const SOUND = "Sound";
 const BEHAVIOUR = "Behaviour";
 const BLEND = "Blend";
@@ -87,8 +88,10 @@ const DRAGGED = 5;
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 const sum = (list: readonly number[]) => list.reduce((a, b) => a + b, 0);
 
+/** Milliseconds a moment waits to be heard once a part was changed: the sound is read again with it first. */
+const READ_AGAIN = 160;
 /** What is to be heard by the view made next: a gesture, a moment alone, or a part of the sound. */
-let toHear: GestureName | Slot | Stretch | Gesture | undefined;
+let toHear: GestureName | Slot | Stretch | Gesture | { readonly soon: Slot } | undefined;
 /** The touch a blend is shown and heard by: a tap, whose hit may outlast it, or a hold. */
 let tapping = false;
 const blendGesture = (): Gesture => ({ lasts: tapping ? 0.12 : 1.5, speed: 0.5 });
@@ -97,9 +100,11 @@ const remixed = new Map<string, readonly Play["slots"][]>();
 const draws = new Map<string, number>();
 /** Numbers from 0 to 1, the same for the same seed. */
 const drawnFrom = (seed: number) => () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
-/** A sound's parts as they were before each change made here, the last one last, to undo. */
-const before = new Map<string, (readonly SoundPart[])[]>();
+/** A sound's parts as they were before each change made here, the last one last, to undo, with what it changed of the moments of the voice (`key`) it was made in. */
+const before = new Map<string, { readonly parts: readonly SoundPart[]; readonly key: string; readonly slots: readonly { readonly slot: Slot; readonly was: Slotted | undefined; readonly now: Slotted | undefined }[] }[]>();
 const MOST_UNDONE = 30;
+/** What each moment played when it was cleared here, by voice and moment: chosen for again, it does the rest as it did. */
+const cleared = new Map<string, Slotted>();
 /** The view whose touch the voice is under, so that one taken off the page lets go of its own alone. */
 let playedBy: HTMLElement | undefined;
 /** Where each row was swiped to, by voice, so an edit does not send it back to its start. */
@@ -253,21 +258,22 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
   const nameOf = (slotted: Pick<Slotted, "spot" | "part">) => played(slotted).map((it) => partName(parts, it)).join(" + ") || ROLE_LABELS.all;
   const colourOf = (slotted: Pick<Slotted, "spot" | "part">) => SPOT_COLOURS[played(slotted)[0]?.role ?? "all"];
   const uses = (it: Slot, id: string) => play.slots[it] !== undefined && played(play.slots[it]).some((one) => one.id === id);
-  /** The sound's parts changed: kept with it, each moment still playing what it did where that is there, and heard. */
-  const marked = (next: readonly SoundPart[], go: string | undefined, by?: typeof toHear, was: readonly SoundPart[] = parts, undoing = false) => {
+  /** The sound's parts changed: kept with it, each moment still playing what it did where that is there (a region that is gone, nothing), or what `given` says, and heard. */
+  const marked = (next: readonly SoundPart[], go: string | undefined, by?: typeof toHear, was: readonly SoundPart[] = parts, given: Play["slots"] = {}, undoing = false) => {
     if (mark === undefined) return;
-    if (!undoing) before.set(known, [...(before.get(known) ?? []), was].slice(-MOST_UNDONE));
-    const pinned = Object.fromEntries(SLOTS.flatMap((it) => {
+    const pinned: Play["slots"] = Object.fromEntries(SLOTS.flatMap((it) => {
       const slotted = play.slots[it];
       if (slotted === undefined) return [];
-      // Undone, everything plays as it did.
-      if (undoing) return [[it, slotted]];
       const [now, then] = [was, next].map((list) => partsPlayed(slotted, { parts: list }));
       const its = now![0];
+      if (its?.role === "region" && !next.some(({ id }) => id === its.id)) return [];
       return [[it, now!.length === 1 && then![0]?.id !== its!.id && next.some(({ id }) => id === its!.id) ? { ...slotted, part: its!.id } : slotted]];
     }));
+    const slots = undoing ? given : { ...pinned, ...given };
+    const same = (a: Slotted | undefined, b: Slotted | undefined) => JSON.stringify(a) === JSON.stringify(b);
+    if (!undoing) before.set(known, [...(before.get(known) ?? []), { parts: was, key: hooks.key, slots: SLOTS.filter((it) => !same(slots[it], play.slots[it])).map((it) => ({ slot: it, was: play.slots[it], now: slots[it] })) }].slice(-MOST_UNDONE));
     mark(next);
-    if (JSON.stringify(pinned) !== JSON.stringify(play.slots)) hooks.set({ ...play, slots: pinned });
+    if (SLOTS.some((it) => !same(slots[it], play.slots[it]))) hooks.set({ ...play, slots });
     if (by === undefined) at.go(go);
     else heard(by, () => at.go(go));
   };
@@ -464,12 +470,22 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
   const wave = el("div", "voice-wave");
   const sorted = [...parts].sort((a, b) => a.start + a.end - b.start - b.end);
   const playing = slot === undefined || play.slots[slot] === undefined ? undefined : played(play.slots[slot]).map(({ id }) => id);
+  /** The part that is shaped on the wave: the one open, or what the moment open plays, if no other plays it too. */
+  const shaped = mark === undefined ? undefined : part ?? (playing?.length !== 1 || SLOTS.some((it) => it !== slot && uses(it, playing[0]!)) ? undefined : parts.find(({ id }) => id === playing[0]));
+  /** A new region, by its two ends: played by the moment open, or opened itself. */
+  const region = (from: number, to: number, was: readonly SoundPart[] = parts) => {
+    const made = newPart(was, from, to, within, "region");
+    const next = [...was, made];
+    if (slot === undefined) return marked(next, partOpen(made.id), made, was);
+    const how = play.slots[slot]?.how ?? cleared.get(`${hooks.key} ${slot}`)?.how ?? proposed(slot)[0]!.how;
+    marked(next, at.open, { soon: slot }, was, { [slot]: { how, spot: "region", part: made.id } });
+  };
   const labels = sorted.map((it) => {
     const b = button("voice-label", partName(parts, it), it.id === part?.id, into(partOpen(it.id), it), partName(parts, it));
     if (part !== undefined ? part.id !== it.id : playing !== undefined && playing.length > 0 && !playing.includes(it.id)) b.classList.add("off");
     return coloured(b, SPOT_COLOURS[it.role]);
   });
-  const edges = part === undefined || mark === undefined ? [] : (["start", "end"] as const).map((end) => {
+  const edges = shaped === undefined ? [] : (["start", "end"] as const).map((end) => {
     const it = el("div", "voice-edge");
     it.tabIndex = 0;
     it.dataset.end = end;
@@ -479,12 +495,14 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
       const by = event.key === "ArrowRight" ? 0.02 : event.key === "ArrowLeft" ? -0.02 : 0;
       if (by === 0) return;
       event.preventDefault();
-      marked(withEnd(parts, part.id, end, part[end] + by, within), at.open);
+      marked(withEnd(parts, shaped.id, end, shaped[end] + by, within), at.open);
       document.querySelector<HTMLElement>(`.voice-edge[data-end="${end}"]`)?.focus();
     });
     return it;
   });
   const map = el("div", "voice-map", canvas, group("A touch", "voice-moments", [...moments.values()]), ...(open === BLEND ? [group("Joins", "voice-joins", joins.map(({ it }) => it))] : [group("Parts of the sound", "voice-labels", labels), wave, ...edges]));
+  /** The region being marked, by its id. */
+  let making: string | undefined;
   /** Where `t` is on the map, in pixels. */
   const across = (t: number, w: number) => ((t - within.start) / long) * w;
   /** The names over their parts, kept clear of each other, and the ends of the one open. */
@@ -506,7 +524,7 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
     }
     labels.forEach((it, i) => Object.assign(it.style, { left: `${xs[i]}px`, top: `${label - 1}px` }));
     Object.assign(wave.style, { top: `${top}px`, height: `${high}px` });
-    const open = parts.find(({ id }) => id === part?.id);
+    const open = parts.find(({ id }) => id === shaped?.id);
     if (open !== undefined) for (const it of edges) {
       const t = open[it.dataset.end as "start" | "end"];
       Object.assign(it.style, { left: `${across(t, w)}px`, top: `${top}px`, height: `${high}px` });
@@ -569,7 +587,7 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
       g.fillRect(x, top + high / 2 - half, 2, 2 * half);
     }
     for (const it of parts) {
-      const chosen = it.id === part?.id || playing?.includes(it.id) === true;
+      const chosen = it.id === making || it.id === part?.id || playing?.includes(it.id) === true;
       const [left, right] = [across(it.start, w), across(it.end, w)];
       g.fillStyle = g.strokeStyle = SPOT_COLOURS[it.role];
       g.globalAlpha = chosen ? 0.2 : 0.08;
@@ -594,7 +612,7 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
     paintMap(sounding());
   };
 
-  // A tap on the wave opens the part there, or leaves the one open; a drag on the one open slides it, or an end of it.
+  // A tap on the wave opens the part there, or leaves the one open; a drag on the one shaped slides it, or an end of it; anywhere else it marks a region.
   let drag: { readonly pointer: number; readonly x: number; readonly t: number; readonly end: "start" | "end" | undefined; readonly slides: SoundPart | undefined; readonly was: readonly SoundPart[]; moved: boolean } | undefined;
   const timeAt = (event: PointerEvent) => {
     const { left, width } = map.getBoundingClientRect();
@@ -605,15 +623,19 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
       if (event.button !== 0 || drag !== undefined || loaded === undefined) return;
       const t = timeAt(event);
       it.setPointerCapture(event.pointerId);
-      drag = { pointer: event.pointerId, x: event.clientX, t, end: it.dataset.end as "start" | "end" | undefined, slides: mark !== undefined && part !== undefined && t >= part.start && t < part.end ? part : undefined, was: parts, moved: false };
+      drag = { pointer: event.pointerId, x: event.clientX, t, end: it.dataset.end as "start" | "end" | undefined, slides: shaped !== undefined && t >= shaped.start && t < shaped.end ? shaped : undefined, was: parts, moved: false };
     });
     it.addEventListener("pointermove", (event) => {
       if (drag?.pointer !== event.pointerId || (!drag.moved && Math.abs(event.clientX - drag.x) < DRAGGED)) return;
       drag.moved = true;
       const t = timeAt(event);
-      if (drag.end !== undefined) parts = withEnd(drag.was, part!.id, drag.end, t, within);
-      else if (drag.slides !== undefined) parts = slidTo(drag.was, part!.id, drag.slides.start + t - drag.t, within);
-      else return;
+      if (drag.end !== undefined) parts = withEnd(drag.was, shaped!.id, drag.end, t, within);
+      else if (drag.slides !== undefined) parts = slidTo(drag.was, shaped!.id, drag.slides.start + t - drag.t, within);
+      else if (mark !== undefined && drag.was.length < MOST_PARTS) {
+        const made = newPart(drag.was, drag.t, t, within, "region");
+        making = made.id;
+        parts = [...drag.was, made];
+      } else return;
       place();
       paintMap(sounding());
     });
@@ -622,18 +644,21 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
       const { moved, end, t, was } = drag;
       drag = undefined;
       if (moved) {
-        if (parts !== was) marked(parts, at.open, parts.find(({ id }) => id === part!.id), was);
+        const made = making === undefined ? undefined : parts.find(({ id }) => id === making);
+        making = undefined;
+        if (made !== undefined) region(made.start, made.end, was);
+        else if (parts !== was) marked(parts, at.open, slot === undefined ? parts.find(({ id }) => id === shaped!.id) : { soon: slot }, was);
         return;
       }
       if (end !== undefined) return;
       const its = partAt(parts, t);
       if (its !== undefined) into(partOpen(its.id), its)();
-      else if (at.open !== undefined) at.go(undefined);
+      else if (part !== undefined) at.go(undefined);
     });
     it.addEventListener("pointercancel", (event) => {
       if (drag?.pointer !== event.pointerId) return;
       parts = drag.was;
-      drag = undefined;
+      drag = making = undefined;
       paint();
     });
   }
@@ -686,27 +711,57 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
     remixCards(more.querySelector<HTMLElement>(".voice-strip")!);
   } else if (slot !== undefined) {
     const now = play.slots[slot];
-    const how = now?.how ?? proposed(slot)[0]!.how;
+    const past = cleared.get(`${hooks.key} ${slot}`);
+    const how = now?.how ?? past?.how ?? proposed(slot)[0]!.how;
+    /** What is chosen, pressed again: the moment plays nothing. */
+    const clear = () => {
+      cleared.set(`${hooks.key} ${slot}`, now!);
+      setSlot(slot, undefined);
+    };
+    /** What is chosen says that a press takes it away. */
+    const choice = (it: HTMLElement, on: boolean) => {
+      if (on) it.append(icon("x"));
+      return it;
+    };
     const choices: Pick<Slotted, "spot" | "part">[] = [
       ...[...parts].sort((a, b) => a.start - b.start).map(({ id, role }) => ({ spot: role as Spot, part: id })),
       ...(played({ spot: "hit" }).length === 2 ? [{ spot: "hit" as const }] : []),
       { spot: "all" as const },
     ];
     const id = (it: Pick<Slotted, "spot" | "part">) => played(it).map((one) => one.id).join();
-    box.append(map, strip("Plays", choices.map((it) => {
+    const add = button("voice-card add", "New region", undefined, () => {
+      const free = roomFor(parts, within);
+      region(free.start, free.end);
+    }, "+ Region");
+    add.disabled = parts.length >= MOST_PARTS;
+    box.append(map, strip("Plays", [...(mark === undefined ? [] : [add]), ...choices.map((it) => {
       const on = now !== undefined && id(it) === id(now);
-      return card(nameOf(it), on, () => (on ? heard(slot, () => at.go(at.open)) : setSlot(slot, { how, ...it })), pictured(slot, { how: "Once", ...it }), colourOf(it));
-    })), strip("Does", [
-      ...proposed(slot, now).map((it) => card(it.how, it.how === now?.how, () => setSlot(slot, it), pictured(slot, it))),
-      ...(now === undefined ? [] : [card("None", false, () => setSlot(slot, undefined), icon("x"))]),
-    ]));
+      return choice(card(nameOf(it), on, () => (on ? clear() : setSlot(slot, { how, ...it })), pictured(slot, { how: "Once", ...it }), colourOf(it)), on);
+    })]), strip("Does", proposed(slot, now ?? past).map((it) => {
+      const on = it.how === now?.how;
+      return choice(card(it.how, on, () => (on ? clear() : setSlot(slot, it)), pictured(slot, it)), on);
+    })));
   } else if (part !== undefined) {
     const colour = SPOT_COLOURS[part.role];
     box.append(map, chips("Played by", SLOTS.map((it) => {
       const on = uses(it, part.id);
       return chip(SLOT_LABELS[it], on, () => setSlot(it, on ? undefined : { how: play.slots[it]?.how ?? proposed(it)[0]!.how, spot: part.role, part: part.id }), colour);
     })));
-    if (mark !== undefined) box.append(chips("Kind", ROLES.map((role) => chip(ROLE_LABELS[role], role === part.role, () => role !== part.role && marked(withPart(parts, part.id, { role }), at.open, part), SPOT_COLOURS[role]))));
+    if (mark !== undefined) {
+      // Called by its kind, or by any name of one's own.
+      const called = (it: Omit<SoundPart, "name"> & { readonly name?: string }) => marked(parts.map((one) => (one.id === part.id ? it : one)), at.open, it);
+      const own = coloured(el("input", "voice-name"), colour);
+      const now = part.name ?? (part.role === "region" ? partName(parts, part) : "");
+      Object.assign(own, { type: "text", value: now, placeholder: "Name", maxLength: 24, autocomplete: "off", enterKeyHint: "done" });
+      own.setAttribute("aria-label", "Name");
+      own.toggleAttribute("data-on", now !== "");
+      own.addEventListener("focus", () => own.select());
+      own.addEventListener("keydown", (event) => event.key === "Enter" && own.blur());
+      own.addEventListener("change", () => own.value.trim() !== now && called(named(part, own.value)));
+      const row = chips("Name", [own, ...ROLES.map((role) => chip(ROLE_LABELS[role], role === part.role && part.name === undefined, () => (role !== part.role || part.name !== undefined) && called(named({ ...part, role }, "")), SPOT_COLOURS[role]))]);
+      row.classList.add("naming");
+      box.append(row);
+    }
     if (mark !== undefined && room === "high") box.append(coloured(group("Edges", "voice-amounts", (["start", "end"] as const).map((end) => {
       const label = end === "start" ? "Starts" : "Ends";
       const moved = (v: number) => withEnd(parts, part.id, end, within.start + v, within);
@@ -729,11 +784,10 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
   } else {
     const all = [...hooks.sounds.scene, ...hooks.sounds.library];
     const name = play.sound === undefined ? "Tone" : all.find(({ id }) => id === play.sound)?.name ?? "Missing";
-    const add = button("voice-field add", "Add a part", undefined, () => {
+    const add = button("voice-field add", "New region", undefined, () => {
       const free = roomFor(parts, within);
-      const made = newPart(parts, free.start, free.end, within);
-      marked([...parts, made], partOpen(made.id), made);
-    }, "+ Part");
+      region(free.start, free.end);
+    }, "+ Region");
     add.disabled = parts.length >= MOST_PARTS;
     box.append(map, el("div", "voice-fields", field(SOUND, name, play.sound === undefined ? "voice" : "sound"), ...(room === "high" ? [] : [field(BEHAVIOUR, chosen ?? "Custom", "sequence")]), ...(mark === undefined ? [] : [add])));
     const bends = (it: GestureName) => pullsOf(it).map(({ to }) => BENT_LABELS[to]);
@@ -767,16 +821,22 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
       }, tap ? "Tap" : "Hold");
       return it;
     })),
-    ...(mark === undefined || past.length === 0 || (open !== undefined && part === undefined) ? [] : [tool("Undo", "undo", () => {
-      const was = past.at(-1)!;
+    ...(mark === undefined || past.length === 0 || (open !== undefined && part === undefined && slot === undefined) ? [] : [tool("Undo", "undo", () => {
+      const { parts: was, key, slots } = past.at(-1)!;
       before.set(known, past.slice(0, -1));
-      marked(was, part === undefined || was.some(({ id }) => id === part.id) ? at.open : undefined, undefined, parts, true);
+      // What it changed of the moments goes back too, but for one changed again since.
+      const back = key !== hooks.key ? [] : slots.filter((it) => JSON.stringify(play.slots[it.slot]) === JSON.stringify(it.now));
+      const kept = Object.fromEntries(SLOTS.flatMap((it) => {
+        const its = back.some((one) => one.slot === it) ? back.find((one) => one.slot === it)!.was : play.slots[it];
+        return its === undefined ? [] : [[it, its]];
+      }));
+      marked(was, part === undefined || was.some(({ id }) => id === part.id) ? at.open : undefined, undefined, parts, kept, true);
     })]),
     ...(part === undefined || mark === undefined ? [] : [
       tool("Copy", "duplicate", () => {
         const free = within.end - part.end;
         const by = free > 0.1 ? Math.min(free, 0.12) : -Math.min(part.start - within.start, 0.12);
-        const copy = { ...part, id: newPartId(parts), start: part.start + by, end: part.end + by };
+        const copy = { ...named(part, ""), id: newPartId(parts), start: part.start + by, end: part.end + by };
         marked([...parts, copy], partOpen(copy.id), copy);
       }, parts.length < MOST_PARTS),
       tool("Delete", "trash", () => marked(parts.filter(({ id }) => id !== part.id), undefined)),
@@ -796,8 +856,8 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
     trying = { gesture: it, from, ...(only === undefined ? {} : { alone: only }) };
     if (from <= performance.now()) press(only === "rest" ? undefined : gestureAt(it, 0), only);
   }
-  function alone(it: Slot): void {
-    if (play!.slots[it] !== undefined) start(PART_GESTURES[it], performance.now(), it);
+  function alone(it: Slot, after = 0): void {
+    if (play!.slots[it] !== undefined) start(PART_GESTURES[it], performance.now() + after, it);
   }
   function hearPart(it: Stretch): void {
     if (trying !== undefined) press(undefined);
@@ -848,7 +908,8 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
   // At once, while the press that chose it may still let the page sound.
   const by = toHear;
   toHear = undefined;
-  if (typeof by === "object") "lasts" in by ? start(by, performance.now()) : hearPart(by);
+  if (typeof by === "object" && "soon" in by) alone(by.soon, READ_AGAIN);
+  else if (typeof by === "object") "lasts" in by ? start(by, performance.now()) : hearPart(by);
   else if (by !== undefined) {
     const only = SLOTS.find((it) => it === by);
     if (only !== undefined) alone(only);
