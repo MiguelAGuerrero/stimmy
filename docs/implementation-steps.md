@@ -4634,6 +4634,12 @@ Not built: what the owner asked next, better detection of hits and of a sound's 
 
 Checked: type check, 1,276 tests (`test/blend.test.ts`; `test/played-voices.test.ts` with each touch-up), build. On an emulated iPhone 13 with an imported sound of a build-up, a loud hit and a quiet tail, Arp, and the page's output recorded: a tap's hit cut, the tail then 14 dB under it, as it is; within 3 dB with Even and Smooth, 6 with Melt. A join dragged to 0.44 s, a remix taken, the sliders; the view at 320 px and on its side loaded with no page errors. Not listened to, and not tried on a real phone.
 
+### Step 373: a loading picture is large, and eases into the canvas (the owner: "it's a little jarring to be that small. I liked it how it filled ... a decent part of the loading window, and then it transitioned into the canvas size rather than jumping straight into the canvas view")
+
+Opened in Edit, the picture was put where the canvas would be, which with a high drawer is a quarter of the window's width. While it loads it is now as large as in Play, whichever it opens in (`loadingPlace` in `web/opening.ts`). Once the scene has drawn, the editor comes up round it as it eases down into the canvas over 0.42 s, cut to the room the scene has there, and then the scene comes through it over 0.3 s (`easeIn`). It goes to where the scene really is, asked of the page then (`sceneHere` in `web/main.ts`), a shape fitted to under a high drawer included, so the kept place of Edit is gone. In Play it is there already, and only fades; with Reduce Motion it only fades in both.
+
+Checked: type check, tests, build. On an emulated iPhone at 393 by 852, Pebble opened in Edit with the drawer high and at its middle, and in Play, the ease stopped part way and at its end: its middle and scale are the scene's. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
