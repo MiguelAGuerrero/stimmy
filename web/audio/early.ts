@@ -4,15 +4,13 @@
 // for the scene's own first touch, a hold included, which on an iPhone may not
 // start any itself until the finger lifts.
 
-import { sessionHost } from "../session-host.ts";
-
 let early: AudioContext | undefined;
 
-/** An audio context as the page wants it: on an iPhone, "playback" plays through the silent switch. In a session, the one its scenes share; `stuck`, one that no longer sounds. */
-export function newAudio(stuck?: AudioContext): AudioContext {
+/** An audio context as the page wants it: on an iPhone, "playback" plays through the silent switch. */
+export function newAudio(): AudioContext {
   const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
   if (session !== undefined) session.type = "playback";
-  return sessionHost()?.audio(stuck) ?? new AudioContext();
+  return new AudioContext();
 }
 
 /** One silent sample, played in a gesture: older iOS starts audio only for something played in it. */
@@ -31,9 +29,9 @@ export function startEarly(): void {
   silence(early);
 }
 
-/** The audio started early, if any was, by this page or the session it is in: the player's from now on. */
+/** The audio started early, if any was: the player's from now on. */
 export function takeEarly(): AudioContext | undefined {
-  const it = early ?? sessionHost()?.sounding();
+  const it = early;
   early = undefined;
   return it;
 }

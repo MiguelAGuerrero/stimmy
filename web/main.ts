@@ -24,8 +24,7 @@ import { decorateIcons, icon } from "./ui/icons.ts";
 import { withReach } from "./ui/reach.ts";
 import { heightAt, topsOf, type Tops } from "./ui/slot-tops.ts";
 import { movedPoint, VALUES, withGiven } from "./ui/slots.ts";
-import { HOLD_AFTER, attachGestures, startDrag, type GestureOptions } from "./ui/gestures.ts";
-import { createFirstGesture, SHOWN_BY } from "./ui/first-gesture.ts";
+import { HOLD_AFTER, attachGestures, startDrag } from "./ui/gestures.ts";
 import { attachSurfaces } from "./ui/surfaces.ts";
 import { attachShell, PHONE } from "./ui/shell.ts";
 import { renderHierarchy, type Hierarchy } from "./ui/hierarchy.ts";
@@ -77,8 +76,6 @@ import { createGraph } from "./ui/graph-view.ts";
 import { askedScene, BUILT_IN, goHome, isMine, keepMode, modeKept, nowScene, pickScene, readMine, rooted, sceneArriving, SCENES } from "./scenes/index.ts";
 import { forgetScene, saveSceneSounds, saveSceneTempo, sceneSounds, sceneTempo, scenesWith } from "./scenes/sounds.ts";
 import { keepBehind } from "./behind.ts";
-import { sessionHost, tellTouches } from "./session-host.ts";
-import { loudTo } from "./audio/master.ts";
 import { forgetStill, keepPlace, sceneIsAt, type Here } from "./opening.ts";
 import { playedRoom, playScale } from "./room.ts";
 import { CANVAS, copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, saveMine, stashDeleted } from "./scenes/mine.ts";
@@ -87,17 +84,16 @@ import { caught, lineLabel, linesAt, spanOf, type Middle, type MiddleLine } from
 import type { Placing } from "./ui/visual-controls.ts";
 import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { addPart, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
-import { FINGER_FAR } from "../src/library/index.ts";
 import { ROOM, deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
 import { heardAnywhere, isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesNow, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
-import { BINDINGS, played } from "./bindings.ts";
+import { BINDINGS } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
 import { givenBy, harmonyOf, inputNames, isLanding, markWords, SHAPE_COLOURS, useInputs, wordOf, type Word } from "./vocabulary.ts";
 import { chordAt } from "./sources/harmony.ts";
 import { createActs, soundSource } from "./acts.ts";
-import { foundIn } from "./found.ts";
-import { cameraNow, cameraRest, seenAt, seenThrough, unturned, type View } from "./render/view.ts";
+import { createSceneTouch, followsTouch, GESTURES } from "./scene-touch.ts";
+import { cameraNow, seenAt, seenThrough, unturned, type View } from "./render/view.ts";
 import { parseSoundSource } from "./sources/slices.ts";
 import { attachLooper, type Thing } from "./ui/looper.ts";
 import { createPlayer } from "./audio/player.ts";
@@ -340,8 +336,6 @@ let toDraw: Parameters<typeof inSmall>[0] | undefined;
 
 // Events: entities announce them (their surfaces), and the scene's routes say
 // what they cause (scene.ts). They are listed in the Console and marked on the Timeline.
-/** Inputs given by the hand, as bound (web/bindings.ts); every other input on an entity's surface gets a slider. */
-const GESTURES = played(BINDINGS);
 /** What the inspector's sliders give each entity, by input. */
 const given: Record<string, Record<string, number>> = {};
 for (const [name, live] of Object.entries(world.entities)) {
@@ -413,6 +407,9 @@ const fromSoundKey = (key: string) => {
 const surfaces = createSurfaces(world, LIBRARY);
 /** What fingers and keys are holding, per entity. */
 const hand = createHand();
+/** What a touch is on, and what the hand gives (scene-touch.ts). */
+const sceneTouch = createSceneTouch(world, LIBRARY, surfaces, hand);
+const { hearing, fingerAt } = sceneTouch;
 /**
  * What the person does passes through here: holds on the hand, and sources
  * started or stopped (web/acts.ts), so a loop can record it. A source is
@@ -434,8 +431,6 @@ const acts = createActs(hand, (name, down, value, effect, echo) => {
 });
 /** Loops of what the person did, in Play (ui/looper.ts): stepped with the scene. */
 const looperElement = document.querySelector<HTMLElement>("#looper")!;
-/** Whether a layout of it gives its slots a look by where it is touched (src/scene/touched.ts). */
-const followsTouch = (live: LiveEntity): boolean => (live.definition.reached?.touching.length ?? 0) > 0;
 /** The shapes the pad plays: each that hears a tap or a hold, a group's copies as one. */
 function shapeThings(): Thing[] {
   const things: Thing[] = [];
@@ -542,67 +537,12 @@ const mappingsOpen = new Set<string>();
 /** The entity the history's pad was pressed for. */
 let padOn = "";
 
-/** The words a hand's `input` gives, and which entities hear any. */
-function handHeard(input: string): { readonly said: readonly string[]; readonly heardBy: (entity: LiveEntity) => boolean } {
-  const said = [...givenBy(input), ...Object.values(wordOf(input)?.lands ?? {})];
-  return { said, heardBy: (entity) => followsTouch(entity) || said.some((one) => entity.hears.includes(one)) };
-}
-
 /** This frame's signals: aimed at one entity (a slider, a finger, a key) or broadcast (a source, a sound). A `peek` leaves a tap as short as a frame for the step to hear. */
 function signalsNow(peek = false): Signal[] {
   const signals: Signal[] = [];
-  for (const [name, live] of Object.entries(world.entities)) {
-    for (const [input, value] of Object.entries(given[name]!)) signals.push({ input, value, to: [name] });
-    // What it hears: its parameters, and what its feeds read (a tap, a hold).
-    for (const input of GESTURES) {
-      const { said, heardBy } = handHeard(input);
-      // What others hear of a hand on this one: what the scene hears anywhere, and where a finger is.
-      const { finger } = wordOf(input) ?? {};
-      const following = finger === undefined ? [] : hearing(finger);
-      const elsewhere = following.length > 0 || goesTo(input) || said.some((one) => heardAnywhere(one, world.inputs) && Object.values(world.entities).some((entity) => entity.hears.includes(one)));
-      const root = world.root !== undefined && heardBy(world.entities[world.root]!);
-      // The chosen entity's hand is read whatever it hears: what it remembers shows it (ui/history.ts).
-      if (!heardBy(live) && !root && !elsewhere && name !== selected) continue;
-      const holds = hand.read(name, input, peek);
-      if (name === selected) handNow[input] = Math.max(0, ...holds.map((hold) => hold.value));
-      // The root stands for the whole scene, so it hears a hand anywhere in it.
-      const to = root && name !== world.root ? [name, world.root!] : [name];
-      if (holds.length === 0) signals.push({ input, value: 0, to });
-      for (const { owner, value, place } of holds) signals.push({ input, value, to, by: owner, ...(place === undefined ? {} : { place }) });
-      // A tap gives where it landed: from the middle of what it is on to its edge.
-      const lands = wordOf(input)?.lands;
-      if (lands !== undefined) {
-        const reach = Math.max(reachNow(name), 1);
-        const within = (v: number) => Math.min(1, Math.max(-1, v / reach));
-        for (const { owner, place } of holds) if (place !== undefined) signals.push({ input: lands.across, value: within(place.x), to, by: owner, place }, { input: lands.up, value: within(-place.y), to, by: owner, place });
-      }
-      // And in the scene's pixels, for a formula that reads them.
-      const spot = wordOf(input)?.spot;
-      if (spot !== undefined && (live.hears.includes(spot.across) || live.hears.includes(spot.up))) {
-        const far = (v: number) => Math.min(1, Math.max(-1, v / FINGER_FAR));
-        for (const { owner, place } of holds) if (place !== undefined) signals.push({ input: spot.across, value: far(place.x), to, by: owner, place }, { input: spot.up, value: far(-place.y), to, by: owner, place });
-      }
-      // What is touched, for what goes to it wherever it is (found.ts): as long as the touch lasts, tapped or held.
-      const { finds } = wordOf(input === BINDINGS.touch.hold ? BINDINGS.touch.tap : input) ?? {};
-      if (finds !== undefined) {
-        const going = holds.length === 0 ? [] : hearing(finds);
-        for (const { owner, place } of going.length === 0 ? [] : holds) signals.push(...foundBy(finds, name, owner, place ?? { x: 0, y: 0 }, going));
-      }
-      // A drag gives where it is and how fast it goes too, as far as it is strong (a loop fading).
-      const path = wordOf(input)?.path;
-      if (path !== undefined) for (const { owner, value, place, way } of holds) {
-        if (way === undefined) continue;
-        const from = { to, by: owner, ...(place === undefined ? {} : { place }) };
-        signals.push({ input: path.across, value: way.across * value, ...from }, { input: path.up, value: way.up * value, ...from }, { input: path.speed, value: way.speed * value, ...from });
-        if (finger === undefined) continue;
-        const { x, y } = way.at ?? { x: way.across * reachNow(name), y: -way.up * reachNow(name) };
-        for (const other of following) {
-          const off = { x: world.placed[name]!.x - world.placed[other]!.x, y: world.placed[name]!.y - world.placed[other]!.y };
-          signals.push(...fingerAt(finger, other, owner, value, x + off.x, y + off.y));
-        }
-      }
-    }
-  }
+  for (const name in given) for (const [input, value] of Object.entries(given[name]!)) signals.push({ input, value, to: [name] });
+  // The chosen entity's hand is read whatever it hears: what it remembers shows it (ui/history.ts).
+  signals.push(...sceneTouch.signals(peek, selected, (input, value) => (handNow[input] = value)));
   signals.push(...voiceTouch.signals());
   const sounding = chordNow();
   if (sounding !== undefined) signals.push({ input: sounding.input, value: sounding.chord.lean });
@@ -617,32 +557,6 @@ function signalsNow(peek = false): Signal[] {
     }
   });
   return signals;
-}
-/** Whether anything goes to what a tap or a hold touches. */
-const goesTo = (input: string): boolean => {
-  const { finds } = input === BINDINGS.touch.tap || input === BINDINGS.touch.hold ? wordOf(BINDINGS.touch.tap) ?? {} : {};
-  return finds !== undefined && hearing(finds).length > 0;
-};
-/** What a touch at `place` on `name` finds, as each of `going` hears it: from its own middle, or, for the scene's camera, from where that rests. */
-function foundBy(finds: NonNullable<Word["finds"]>, name: string, by: string, place: { readonly x: number; readonly y: number }, going: readonly string[]): Signal[] {
-  const live = world.entities[name]!;
-  const found = foundIn(live.definition, place, surfaces.places(name), LIBRARY);
-  return going.flatMap((to) => {
-    const on: Signal = { input: finds.on, value: 1, to: [to], by };
-    if (found === undefined) return [on];
-    const rest = to === world.root ? cameraRest(world.entities[to]!.definition, LIBRARY) : { x: 0, y: 0 };
-    const far = (v: number) => Math.min(1, Math.max(-1, v / FINGER_FAR));
-    const x = world.placed[name]!.x + found.x - world.placed[to]!.x - rest.x;
-    const y = world.placed[name]!.y + found.y - world.placed[to]!.y - rest.y;
-    return [on, { input: finds.thing, value: 1, to: [to], by }, { input: finds.across, value: far(x), to: [to], by }, { input: finds.up, value: far(-y), to: [to], by }];
-  });
-}
-/** The entities that hear where a finger is, or what is touched. */
-const hearing = (where: { readonly on: string; readonly across: string; readonly up: string }): string[] => Object.keys(world.entities).filter((name) => [where.on, where.across, where.up].some((input) => world.entities[name]!.hears.includes(input)));
-/** A finger at (`x`, `y`) from the middle of `name`, in the scene's pixels, as it hears it. */
-function fingerAt(finger: NonNullable<Word["finger"]>, name: string, by: string, value: number, x: number, y: number): Signal[] {
-  const far = (v: number) => Math.min(1, Math.max(-1, v / FINGER_FAR));
-  return [{ input: finger.on, value, to: [name], by }, { input: finger.across, value: far(x) * value, to: [name], by }, { input: finger.up, value: far(-y) * value, to: [name], by }];
 }
 /** What the chosen entity is given now of what it remembers, heard by its links or not. */
 function heardNow(signals: readonly Signal[]): { tap: number; hold: number; x: number; y: number } {
@@ -787,7 +701,7 @@ function keepSceneAt(): void {
   const box = canvas.getBoundingClientRect();
   const { width, height } = playRoom(box);
   const middle = sceneOrigin();
-  if (session === undefined) keepPlace({ x: box.left + middle.x, y: box.top + middle.y, scale: stillScale(), width, height, pad: height < box.height ? "under" : width < box.width ? "beside" : "none" });
+  keepPlace({ x: box.left + middle.x, y: box.top + middle.y, scale: stillScale(), width, height, pad: height < box.height ? "under" : width < box.width ? "beside" : "none" });
 }
 /** Where it is now, a part by itself or fitted to included, for its picture to ease to as it opens. */
 function sceneHere(): Here {
@@ -876,7 +790,6 @@ function advance(now: number): void {
     }
     return;
   }
-  if (lastFrame !== undefined) firstGesture.step((now - lastFrame) / 1000);
   let changed = needsDraw || stepping;
   // Sources and sounds are read below, once the step is known: only aimed signals tell a change here.
   soundsNow = [];
@@ -979,8 +892,7 @@ function stepOnce(behind: number): void {
   // larger lean wins.
   soundsNow = sounds?.frame(behind) ?? [];
   const signals = signalsNow();
-  // The finger that shows what a touch does plays no voice.
-  voiceTouch.step(signals.filter(({ by }) => by !== SHOWN_BY));
+  voiceTouch.step(signals);
   history_?.step(heardNow(signals), dt);
   inputs = gather(world, signals);
   // The scene delivers each signal to the entities that listen and it reaches.
@@ -1654,13 +1566,10 @@ document.addEventListener("contextmenu", (event) => {
   const target = event.target as Element | null;
   if (target?.closest?.("input, textarea, select, [contenteditable], #console, .selectable") == null) event.preventDefault();
 });
-/** The session this scene is shown in, with nothing over it, if it is (session.ts). */
-const session = sessionHost();
-if (session !== undefined) document.body.dataset.session = "";
-const sceneArrived = session !== undefined ? undefined : sceneArriving();
+const sceneArrived = sceneArriving();
 /** The mode when last looked at: only a change of it leaves or enters Play. */
 let modeWas: "edit" | "play" | undefined;
-const shell = attachShell(document.body, session !== undefined ? "play" : sceneArrived?.mode ?? modeKept(), () => {
+const shell = attachShell(document.body, sceneArrived?.mode ?? modeKept(), () => {
   // Play is the experience: it never starts paused.
   if (shell.mode === "play" && transport.paused) transport.setPaused(false);
   if (shell.mode !== modeWas) {
@@ -5636,42 +5545,10 @@ function select(name: string): void {
 
 // Gestures: a touch on an entity selects it and taps it; held, it holds
 // (ui/gestures.ts).
-const onScene: Pick<GestureOptions, "hit" | "place"> = {
-  // Where an entity is on screen, and how far it reaches: for how near its centre a touch landed.
-  place: (name) => {
-    const centre = origin();
-    const scale = viewScale();
-    const at = world.placed[name]!;
-    return { x: centre.x + at.x * scale, y: centre.y + at.y * scale, reach: Math.max(reachNow(name) * scale, 1), scale };
-  },
-  hit: (x, y) => {
-    // Where each entity is on screen: the scene's origin plus its position. A
-    // small one is still easy to touch. Where two overlap, the nearer centre wins.
-    const centre = origin();
-    const scale = viewScale();
-    let hit: string | undefined;
-    let nearest = Infinity;
-    for (const [name, live] of Object.entries(world.entities)) {
-      if (name === world.root || !shownInScene(name)) continue;
-      const reach = Math.max(reachNow(name) * scale + 12, 44);
-      const at = world.placed[name]!;
-      const distance = Math.hypot(x - centre.x - at.x * scale, y - centre.y - at.y * scale);
-      if (distance <= reach && distance < nearest) [hit, nearest] = [name, distance];
-    }
-    return hit;
-  },
-};
 attachGestures(canvas, acts.hand, {
-  ...onScene,
   point: straight,
   touch: BINDINGS.touch,
-  // Beside everything, a finger is still one to follow: the nearest that does.
-  beside: (x, y) => {
-    const { finger } = wordOf(BINDINGS.touch.drag ?? "") ?? {};
-    const [centre, scale] = [origin(), viewScale()];
-    const far = (name: string) => Math.hypot(x - centre.x - world.placed[name]!.x * scale, y - centre.y - world.placed[name]!.y * scale);
-    return finger === undefined ? undefined : hearing(finger).filter((name) => name !== world.root && shownInScene(name)).sort((a, b) => far(a) - far(b))[0];
-  },
+  ...sceneTouch.onScreen(viewNow, shownInScene),
   onTouch: (name) => {
     // The touch's pointerdown is held back from the page, so a half-typed
     // field would keep its focus and its text: commit it first (28.3).
@@ -5680,43 +5557,6 @@ attachGestures(canvas, acts.hand, {
     select(name);
   },
 });
-/** Which of a tap and a hold on it do anything. */
-function firstAnswers(name: string): { tap: boolean; hold: boolean } {
-  const does = (input: string) => {
-    const { said, heardBy } = handHeard(input);
-    return heardBy(world.entities[name]!) || (world.root !== undefined && heardBy(world.entities[world.root]!)) || goesTo(input) || said.some((one) => heardAnywhere(one, world.inputs) && Object.values(world.entities).some((entity) => entity.hears.includes(one)));
-  };
-  return { tap: does(BINDINGS.touch.tap), hold: does(BINDINGS.touch.hold) };
-}
-// What a touch does, shown until there is one (ui/first-gesture.ts): in a session's first scene, never to someone here to build.
-const firstGesture = createFirstGesture(document.querySelector<HTMLElement>("#firstGesture")!, hand, {
-  ...onScene,
-  point: straight,
-  touch: BINDINGS.touch,
-  calm: () => lessMotion.matches,
-  quiet: (quiet, atOnce) => {
-    voices.hush(quiet, atOnce);
-    playedVoices.hush(quiet);
-  },
-  answers: firstAnswers,
-  // Beside the middle of what is nearest the middle, so what answers is not hidden under it.
-  aim: () => {
-    const { width, height } = playRoom(canvas.getBoundingClientRect());
-    const off = (at: { x: number; y: number }) => Math.hypot(at.x - width / 2, at.y - height / 2);
-    const view = viewNow();
-    return Object.keys(world.entities).filter((name) => name !== world.root && shownInScene(name)).map((name) => {
-      const middle = seenAt(view, world.placed[name]!);
-      const share = Math.min(1, (reachNow(name) * view.scale) / 130);
-      return { middle, at: { x: middle.x + 52 * share, y: middle.y + 40 * share } };
-    }).sort((a, b) => off(a.middle) - off(b.middle)).map(({ at }) => at).find((at) => {
-      const landed = straight(at);
-      const name = at.x > 40 && at.x < width - 40 && at.y > 60 && at.y < height - 40 ? onScene.hit(landed.x, landed.y) : undefined;
-      const does = name === undefined ? undefined : firstAnswers(name);
-      return does !== undefined && (does.tap || does.hold);
-    });
-  },
-});
-for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, () => firstGesture.stop(), { capture: true, passive: true });
 // Keyboard: each bound key holds its input on the selected entity (web/bindings.ts),
 // so a tap and a hold can be used at once. A key held down does not repeat;
 // keys typed into a field are not gestures.
@@ -5785,7 +5625,7 @@ if (opened.refused !== undefined) {
 // Where the scene is, for the picture that stands for the next one while it opens (opening.ts).
 keepSceneAt();
 sceneIsAt(sceneHere);
-if (session === undefined) keepBehind({
+keepBehind({
   name: () => sceneName,
   kept: () => (part === undefined ? !isMine(sceneName) || Object.hasOwn(mineScenes(), sceneName) : Object.hasOwn(ownParts(), part)),
   leave() {
@@ -5811,33 +5651,5 @@ if (session === undefined) keepBehind({
     nextFrame = requestAnimationFrame(frame);
   },
 }, askedScene);
-else {
-  tellTouches(session);
-  // Once it is drawn: the frame asked for first comes before this one.
-  requestAnimationFrame(() => requestAnimationFrame(() => session.ready({
-    hold() {
-      letGo();
-      held = true;
-      cancelAnimationFrame(nextFrame);
-    },
-    go(shows) {
-      if (shows) firstGesture.start();
-      // Sound was allowed while this one waited: it has it too.
-      if (session.sounding() !== undefined) player.unlock();
-      if (!held) return;
-      held = false;
-      lastFrame = undefined;
-      needsDraw = true;
-      nextFrame = requestAnimationFrame(frame);
-    },
-    loud: (to, seconds) => loudTo(player.current(), to, seconds),
-    end() {
-      held = true;
-      cancelAnimationFrame(nextFrame);
-      voices.sync(world, () => false);
-      playedVoices.sync([]);
-    },
-  })));
-}
 // Started: from here an error is the Console's, not the "could not start" panel's (index.html).
 document.documentElement.dataset.started = "";

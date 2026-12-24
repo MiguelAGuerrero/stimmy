@@ -4759,3 +4759,24 @@ The app as it was is the **studio**: the launcher and its scenes, to study and t
 - **One audio for them all**, the session's: a page on an iPhone may not sound until touched, and each new scene would have been silent until then. What tells a node by its class cannot, as they are another page's classes (`pluck` in `web/audio/voices.ts`).
 
 Checked: type check, tests, build; on an emulated iPhone 13: the finger and its silence, the first tap heard, flicks on and back, melting by itself after a minute, and a tap sounding in Ripples, Mandala, Dawn and Comets with no touch needed first. Measured, not listened to. Not tried on a real phone, where that the shared audio plays on from frame to frame is still to be seen, and two scenes at once may be heavy.
+
+### Step 383: a session runs one scene at a time, in one page (the owner: "when opening up Stimmy and transitioning between scenes, there's some performance issues")
+
+Measured on an emulated iPhone 13, its processor slowed four times and drawing in software, so by the ratios:
+
+| | Each scene a page in a frame (step 382) | One page, one scene at a time |
+|---|---|---|
+| The page loads | two copies of the whole editor | no editor |
+| First scene in view (not slowed) | 1.1 to 2 s | 0.9 s |
+| While the next was made ready | stalls of 0.6 to 1.1 s in the scene on show | nothing is made then |
+| A frame during a change | 167 ms | 33 ms |
+| A frame in between | 50 to 117 ms | 33 to 50 ms |
+
+- **`web/play.ts`: a scene played, and no more**: run, drawn, touched and heard, with nothing of the editor. A session makes one for each scene and lets go of the last. They share one renderer, one drawing (so its shaders are made once) and one audio. The frames and `session-host.ts` are gone.
+- **A change**: the last picture is kept over the canvas, the next scene is made and drawn once under it, and only then does the picture fade, by CSS. The one leaving stands still as it fades and is heard going. What there is to wait is under the picture: 60 to 230 ms not slowed, and up to half a second the first time a scene needs a shader no other has (Mandala's corners).
+- **`web/scene-touch.ts`**: what a touch is on and what the hand gives, taken out of main.ts, which reads it from there, so the studio and a session cannot part ways.
+- How loud a scene is is its voices' own (`loud` in `web/audio/voices.ts` and `web/audio/played.ts`), for a change and for the finger that shows a touch.
+
+Richer changes (an ending and a beginning of a scene's own, or one scene's parts becoming the next's) are being looked at apart from this.
+
+Checked: type check, tests, build; on an emulated iPhone 13, all ten scenes, flicks on and back, a change by itself after a minute, the finger and its silence, sound going on from scene to scene, and the studio as it was. Not tried on a real phone.

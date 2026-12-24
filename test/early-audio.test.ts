@@ -66,9 +66,9 @@ test("a scene hushed strikes nothing, then or once it is heard again", async () 
     voices.strike(scene, { entity: Object.keys(scene.entities).find((name) => scene.entities[name]!.definition.components?.voice !== undefined)!, name: "hit", time: 0, values: {} });
     return oscillators - before;
   };
-  voices.hush(true);
+  voices.loud(0);
   assert.equal(strike(), 0);
-  voices.hush(false);
+  voices.loud(1);
   const before = oscillators;
   voices.sync(scene);
   assert.equal(oscillators, before);

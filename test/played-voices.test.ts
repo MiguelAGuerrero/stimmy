@@ -172,13 +172,13 @@ test("hushed, all of it goes on unheard, and is heard again after", async () => 
   const silenced = () => it.ctx.params.some((param) => param.value > 0 && param.goes === 0);
   assert.equal(silenced(), false);
   const before = it.ctx.sources.length;
-  it.played.hush(true);
+  it.played.loud(0);
   it.step(0.1);
   assert.equal(silenced(), true);
   it.touch(false);
   it.touch(true);
   assert.ok(it.ctx.sources.length > before);
-  it.played.hush(false);
+  it.played.loud(1);
   it.step(0.1);
   assert.equal(silenced(), false);
   it.end();

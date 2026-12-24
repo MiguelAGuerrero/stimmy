@@ -5,7 +5,6 @@
 
 import { startEarly } from "./audio/early.ts";
 import { opened } from "./opening.ts";
-import { sessionHost } from "./session-host.ts";
 import { askedScene, inStudio, openHere, SCENES } from "./scenes/index.ts";
 import { sounds } from "./scenes/heard.ts";
 
@@ -16,7 +15,7 @@ document.documentElement.dataset.at = at;
 try {
   if (at === "scene") await import("./main.ts");
   else if (at === "session") {
-    (await import("./session.ts")).openSession(document.querySelector<HTMLElement>("#session")!);
+    await (await import("./session.ts")).openSession(document.querySelector<HTMLElement>("#session")!);
     document.documentElement.dataset.started = "";
   }
   else {
@@ -54,7 +53,7 @@ try {
 // Offline and installable: the service worker (public/sw.js) stores the page
 // and its files. Only in the built site: in development it would serve stale
 // files.
-if (import.meta.env.PROD && sessionHost() === undefined && "serviceWorker" in navigator) {
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
   // A newer worker is asked for on every opening: left to itself, a browser may put it off, and the old one's faults go on.
   navigator.serviceWorker.register("./sw.js").then((worker) => (navigator.onLine ? worker.update() : undefined)).catch((error) => console.warn("no offline support:", error));
 }

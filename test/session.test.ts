@@ -1,8 +1,7 @@
 // A session: several scenes, each melting into the next.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { due, JOURNEY, LINGERS, placeFrom, STAYS } from "../web/session.ts";
-import { flicked } from "../web/session-host.ts";
+import { due, flicked, JOURNEY, LINGERS, placeFrom, STAYS } from "../web/session.ts";
 import { SCENES } from "../web/scenes/index.ts";
 import { sounds } from "../web/scenes/heard.ts";
 

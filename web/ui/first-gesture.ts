@@ -70,8 +70,8 @@ export interface FirstGestureOptions extends Pick<GestureOptions, "hit" | "place
   readonly answers: (entity: string) => Answers;
   /** Reduce Motion: nothing grows or shrinks. */
   readonly calm: () => boolean;
-  /** Told whether what the scene does now is the finger's doing, not to be heard; `atOnce` where a person's touch ends it. */
-  readonly quiet: (quiet: boolean, atOnce?: boolean) => void;
+  /** Told whether what the scene does now is the finger's doing, not to be heard. */
+  readonly quiet: (quiet: boolean) => void;
 }
 
 export interface FirstGesture {
@@ -112,8 +112,8 @@ export function createFirstGesture(element: HTMLElement, hand: Hand, options: Fi
     hand.set(entity, tap, SHOWN_BY, false);
     pressed = { number, down: t, held: false, lift: () => hand.set(entity, hold, SHOWN_BY, false), ...(holds ? { hold: () => hand.set(entity, hold, SHOWN_BY, true, value, on) } : {}) };
   };
-  const hush = (now: boolean, atOnce?: boolean) => {
-    if (now !== quiet) options.quiet((quiet = now), atOnce);
+  const hush = (now: boolean) => {
+    if (now !== quiet) options.quiet((quiet = now));
   };
   const draw = (now: Moment) => {
     element.dataset.shown = String(now.shown);
@@ -150,7 +150,7 @@ export function createFirstGesture(element: HTMLElement, hand: Hand, options: Fi
       if (over) return;
       over = true;
       letGo();
-      hush(false, true);
+      hush(false);
       draw(GONE);
     },
     start() {

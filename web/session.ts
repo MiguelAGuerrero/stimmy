@@ -1,14 +1,23 @@
 // A session: the app to experience, not to build in. One scene fills the
-// screen, already moving, with nothing to choose. Every minute or so it melts
-// into the next; a flick goes on sooner, or back, and a scene that is touched
+// screen, already moving, with nothing to choose. Every minute or so it gives
+// way to the next; a flick goes on sooner, or back, and a scene that is touched
 // stays. The finger that shows what a touch does comes once, in the first.
 //
-// Each scene is its own page in a frame (session-host.ts), run as in Play with
-// nothing over it. The next is loaded behind the one showing and held, so it is
-// there when it is asked for.
+// One scene is run at a time (play.ts), on one renderer. As it gives way, its
+// last picture is kept over the canvas, the next scene is made and drawn under
+// it, and only then does the picture fade: nothing is made while a scene is
+// played, and no two are run at once (step 383).
 
-import type { SessionHost, SessionScene } from "./session-host.ts";
-import { studioAt } from "./scenes/index.ts";
+import * as THREE from "three/webgpu";
+import { createPlayer } from "./audio/player.ts";
+import { BINDINGS } from "./bindings.ts";
+import { createPlay, type Play } from "./play.ts";
+import { drawScene } from "./render/draw.ts";
+import { createPicture } from "./render/effects.ts";
+import { createPace } from "./render/pace.ts";
+import { rooted, SCENES, studioAt } from "./scenes/index.ts";
+import { createFirstGesture } from "./ui/first-gesture.ts";
+import { attachGestures } from "./ui/gestures.ts";
 import { icon } from "./ui/icons.ts";
 
 /** The scenes gone through, in order, and round again: a calm one first. */
@@ -17,11 +26,11 @@ export const JOURNEY = ["lotus", "ripples", "mandala", "dawn", "comets", "garden
 /** Seconds a scene has, and seconds it has at least from when it was last touched. */
 export const STAYS = 60;
 export const LINGERS = 30;
-/** Milliseconds the first scene has to start in: past that it shows as it is, with what went wrong. */
-const STARTS_IN = 15000;
-/** Seconds one scene takes to melt into the next: by itself, and asked to. */
-const MELTS = 3;
-const SKIPS = 0.9;
+/** Seconds one scene takes to fade into the next: by itself, and asked to. */
+const MELTS = 2;
+const SKIPS = 0.7;
+/** Phones are limited by pixel count, so never draw above twice base resolution. */
+const MAX_PIXEL_RATIO = 2;
 
 /** Whether the scene showing gives way to the next, `now`, all in seconds: not under a finger, nor soon after one. */
 export function due(now: number, { shown, touched, down }: { readonly shown: number; readonly touched: number | undefined; readonly down: boolean }): boolean {
@@ -31,96 +40,175 @@ export function due(now: number, { shown, touched, down }: { readonly shown: num
 /** Which scene is `by` from `at`, round the ends. */
 export const placeFrom = (at: number, by: number, of: number = JOURNEY.length): number => (((at + by) % of) + of) % of;
 
-interface Shown {
-  readonly at: number;
-  readonly frame: HTMLIFrameElement;
-  scene?: SessionScene;
+/** The least a finger goes to flick on to another scene, in CSS pixels, and the longest it takes, in ms: slower, it drags what it is on. */
+const FLICK = 70;
+const FLICK_IN = 350;
+/** Which way a finger that went (`x`, `y`) in `ms` flicked: on to the next, back, or neither. */
+export function flicked(x: number, y: number, ms: number): 1 | -1 | undefined {
+  return ms > FLICK_IN || Math.abs(x) < FLICK || Math.abs(x) < 2 * Math.abs(y) ? undefined : x < 0 ? 1 : -1;
 }
 
-export function openSession(container: HTMLElement): void {
-  let context: AudioContext | undefined;
-  let current: Shown | undefined;
-  /** Loaded, or loading, to be next. */
-  let coming: Shown | undefined;
-  /** The scene asked for shows as soon as it is there, melting in over so long. */
-  let asked: number | undefined;
-  let melting = false;
-  /** How many have been shown: each is over those before it. */
-  let over = 0;
-  /** Seconds the session has been in view. */
-  let now = 0;
-  let [shown, touched, down] = [0, undefined as number | undefined, false];
+export async function openSession(container: HTMLElement): Promise<void> {
+  const canvas = container.querySelector<HTMLCanvasElement>("#sessionView")!;
+  /** The scene that gave way, as it was last drawn. */
+  const still = container.querySelector<HTMLCanvasElement>("#sessionStill")!;
+  const lessMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const player = createPlayer();
 
-  const load = (at: number): Shown => {
-    const frame = document.createElement("iframe");
-    const url = new URL(location.href);
-    url.search = "";
-    url.searchParams.set("scene", JOURNEY[at]!);
-    frame.src = url.href;
-    frame.allow = "autoplay";
-    frame.title = JOURNEY[at]!;
-    container.append(frame);
-    return { at, frame };
+  // ---- drawing, as main.ts has it: one renderer, one drawing, whatever the scene
+  const makeRenderer = (): THREE.WebGPURenderer => {
+    const made = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false });
+    made.setClearColor(0x000000, 1);
+    made.onDeviceLost = (info: { api: string }) => void recover(made, info.api);
+    return made;
   };
-  const drop = (it: Shown | undefined) => {
-    it?.scene?.end();
-    it?.frame.remove();
-  };
-  const show = () => {
-    if (coming?.scene === undefined || asked === undefined || melting) return;
-    const [from, to, seconds] = [current, coming, asked];
-    [current, coming, asked, melting] = [to, undefined, undefined, true];
-    [shown, touched, down] = [now, undefined, false];
-    to.scene!.go(from === undefined);
-    to.scene!.loud(1, seconds);
-    from?.scene?.loud(0, seconds);
-    if (from !== undefined) from.frame.inert = true;
-    // The new one comes up over the old, which is there under it to the end. A frame moved in the page would load again.
-    to.frame.style.zIndex = String(++over);
-    to.frame.focus({ preventScroll: true });
-    to.frame.style.transitionDuration = `${seconds}s`;
-    // Laid out at none first, so that it is seen to come.
-    void to.frame.offsetWidth;
-    to.frame.classList.add("shown");
-    setTimeout(() => {
-      drop(from);
-      melting = false;
-      if (coming === undefined) coming = load(placeFrom(to.at, 1));
-    }, seconds * 1000 + 50);
-  };
-  const move = (by: 1 | -1, seconds = SKIPS) => {
-    // One at a time: a flick while one melts into another waits for no more than that.
-    if (current === undefined || melting) return;
-    const at = placeFrom(current.at, by);
-    if (coming?.at !== at) {
-      drop(coming);
-      coming = load(at);
+  /** Phones drop a page's GPU while it is away: another is made on the same canvas. */
+  const recover = async (lost: THREE.WebGPURenderer, api: string) => {
+    if (lost !== renderer) return;
+    drawable = false;
+    if (api === "WebGL") await new Promise((resolve) => canvas.addEventListener("webglcontextrestored", resolve, { once: true }));
+    try {
+      picture.dispose();
+      lost.dispose();
+    } catch {
+      // Its context is gone: there may be nothing left to free.
     }
-    asked = seconds;
-    show();
+    const made = makeRenderer();
+    await made.init();
+    [renderer, picture, sized, drawable] = [made, createPicture(made), "", true];
+  };
+  let renderer = makeRenderer();
+  let picture = createPicture(renderer);
+  let drawable = true;
+  const stage = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera();
+  camera.position.z = 1;
+  const drawing = drawScene(stage);
+  const pace = createPace();
+  let sized = "";
+  let pacedFor = "";
+  const resize = () => {
+    const { width, height } = room();
+    const windowNow = `${width} ${height} ${devicePixelRatio}`;
+    if (windowNow !== pacedFor) pace.reset();
+    pacedFor = windowNow;
+    const size = `${windowNow} ${pace.scale}`;
+    if (size === sized || width === 0 || height === 0) return;
+    sized = size;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, MAX_PIXEL_RATIO) * pace.scale);
+    renderer.setSize(width, height, false);
+  };
+  const room = () => ({ width: canvas.clientWidth, height: canvas.clientHeight });
+  await renderer.init();
+
+  // ---- the scenes
+  const make = (at: number): Play => createPlay(rooted(SCENES[JOURNEY[at]!]!.scene), player, { stage, camera, drawing, picture: () => picture }, room, () => lessMotion.matches);
+  let at = 0;
+  let play = make(at);
+  container.dataset.scene = JOURNEY[at];
+  /** The one before, still heard as it goes. */
+  let going: { readonly play: Play; left: number } | undefined;
+  /** Seconds the session has been in view, and when the scene showing came and was last touched. */
+  let now = 0;
+  let [shown, touched] = [0, undefined as number | undefined];
+  /** Which scene to go to with the next frame, and how long that takes. */
+  let asked: { readonly by: 1 | -1; readonly seconds: number } | undefined;
+  const drop = () => {
+    going?.play.end();
+    going = undefined;
+  };
+  const change = (by: 1 | -1, seconds: number) => {
+    // Kept in the turn it was drawn in: a page's canvas has no picture later.
+    [still.width, still.height] = [canvas.width, canvas.height];
+    still.getContext("2d")!.drawImage(canvas, 0, 0);
+    still.getAnimations().forEach((one) => one.cancel());
+    still.hidden = false;
+    drop();
+    finger.stop();
+    play.hand.releaseAll();
+    play.loud(0, 1 / seconds);
+    going = { play, left: seconds + 0.2 };
+    at = placeFrom(at, by);
+    [shown, touched] = [now, undefined];
+    // Once the picture is over it, or the wait for the next would be seen.
+    waiting = true;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      play = make(at);
+      container.dataset.scene = JOURNEY[at];
+      play.loud(1, 1 / seconds);
+      drawNext = seconds;
+      waiting = false;
+    }));
+  };
+  /** The next scene is being made. */
+  let waiting = false;
+  /** Its first picture is to be drawn, and the last one's then fades over so long. */
+  let drawNext: number | undefined;
+  const reveal = (seconds: number) => {
+    const fades = still.animate([{ opacity: 1 }, { opacity: 0 }], { duration: seconds * 1000, easing: "ease-in-out", fill: "forwards" });
+    fades.onfinish = () => (still.hidden = true);
   };
 
-  const host: SessionHost = {
-    audio(stuck) {
-      if (context === undefined || context === stuck || context.state === "closed") context = new AudioContext();
-      return context;
+  // ---- touch
+  const down = new Map<number, { readonly x: number; readonly y: number; readonly at: number }>();
+  const finger = createFirstGesture(container.querySelector<HTMLElement>("#firstGesture")!, { set: (...of) => play.hand.set(...of), read: (...of) => play.hand.read(...of), isHeld: (...of) => play.hand.isHeld(...of), releaseAll: () => play.hand.releaseAll() }, {
+    touch: BINDINGS.touch,
+    hit: (x, y) => play.on.hit(x, y),
+    place: (name) => play.on.place(name),
+    point: (where) => play.point(where),
+    aim: () => play.aim(),
+    answers: (name) => play.touch.answers(name),
+    calm: () => lessMotion.matches,
+    quiet: (quiet) => play.loud(quiet ? 0 : 1, quiet ? undefined : 1000),
+  });
+  for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, () => finger.stop(), { capture: true, passive: true });
+  // iOS lets a page sound as a finger lifts, not as it lands.
+  for (const type of ["touchend", "pointerup", "click", "keydown"]) document.addEventListener(type, () => play.waits && player.unlock(), { capture: true, passive: true });
+  /** Each finger's own scene: one that lifts after a change lets go of what it held. */
+  const hands = new Map<string, Play>();
+  attachGestures(canvas, {
+    set(entity, input, owner, held, ...rest) {
+      const its = held ? hands.get(owner) ?? play : hands.get(owner);
+      if (held) hands.set(owner, its!);
+      if (its === play) play.hand.set(entity, input, owner, held, ...rest);
     },
-    sounding: () => (context?.state === "closed" ? undefined : context),
-    touched(fingers) {
-      down = fingers > 0;
-      touched = now;
-    },
-    move: (by) => move(by),
-    ready(scene) {
-      if (coming === undefined) return;
-      coming.scene = scene;
-      scene.loud(0, 0);
-      scene.hold();
-      show();
-    },
+    read: (...of) => play.hand.read(...of),
+    isHeld: (...of) => play.hand.isHeld(...of),
+    releaseAll: () => play.hand.releaseAll(),
+  }, {
+    point: (where) => play.point(where),
+    touch: BINDINGS.touch,
+    hit: (x, y) => play.on.hit(x, y),
+    place: (name) => play.on.place(name),
+    beside: (x, y) => play.on.beside(x, y),
+  });
+  const ask = (by: 1 | -1, seconds = SKIPS) => {
+    if (!waiting && drawNext === undefined) asked = { by, seconds };
   };
-  window.stimmySession = host;
-
+  canvas.addEventListener("pointerdown", (event) => {
+    down.set(event.pointerId, { x: event.clientX, y: event.clientY, at: event.timeStamp });
+    touched = now;
+  });
+  for (const type of ["pointerup", "pointercancel"] as const) window.addEventListener(type, (event) => {
+    const from = down.get(event.pointerId);
+    hands.delete(`pointer ${event.pointerId}`);
+    if (from === undefined) return;
+    down.delete(event.pointerId);
+    touched = now;
+    // One finger alone: two are playing.
+    const by = type === "pointerup" && down.size === 0 ? flicked(event.clientX - from.x, event.clientY - from.y, event.timeStamp - from.at) : undefined;
+    if (by !== undefined) ask(by);
+  });
+  window.addEventListener("blur", () => {
+    down.clear();
+    hands.clear();
+    play.hand.releaseAll();
+  });
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft") ask(event.key === "ArrowRight" ? 1 : -1);
+  });
+  // The page never zooms (main.ts).
+  for (const type of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(type, (event) => event.preventDefault(), { passive: false });
   const button = (name: string, label: string, glyph: Parameters<typeof icon>[0], press: () => void) => {
     const it = document.createElement("button");
     it.type = "button";
@@ -131,20 +219,40 @@ export function openSession(container: HTMLElement): void {
     it.addEventListener("click", press);
     container.append(it);
   };
-  button("session-studio", "Studio", "faders", () => {
-    location.href = studioAt().href;
-  });
-  button("session-next", "Next scene", "chev", () => move(1));
+  button("session-studio", "Studio", "faders", () => (location.href = studioAt().href));
+  button("session-next", "Next scene", "chev", () => ask(1));
 
-  asked = 1.6;
-  const first = (coming = load(0));
-  setTimeout(() => current === undefined && first.frame.classList.add("shown"), STARTS_IN);
-  let last = performance.now();
-  setInterval(() => {
-    const at = performance.now();
-    // Away, its time stands still.
-    if (!document.hidden) now += Math.min(1, (at - last) / 1000);
-    last = at;
-    if (current !== undefined && !melting && asked === undefined && coming?.scene !== undefined && due(now, { shown, touched, down })) move(1, MELTS);
-  }, 250);
+  // ---- each frame
+  let last: number | undefined;
+  const frame = (time: number) => {
+    requestAnimationFrame(frame);
+    // Away, or late for making a scene: the time is not the scene's.
+    const gap = last === undefined ? 0 : (time - last) / 1000;
+    const seconds = Math.min(0.1, gap);
+    last = time;
+    now += seconds;
+    if (going !== undefined) {
+      going.left -= seconds;
+      if (going.left <= 0) drop();
+      else going.play.fade(seconds);
+    }
+    if (waiting || !drawable) return;
+    if (drawNext === undefined && pace.frame(gap * 1000)) sized = "";
+    resize();
+    finger.step(seconds);
+    play.frame(seconds);
+    if (drawNext !== undefined) {
+      reveal(drawNext);
+      drawNext = undefined;
+    } else if (asked !== undefined || due(now, { shown, touched, down: down.size > 0 })) {
+      const { by, seconds: over } = asked ?? { by: 1 as const, seconds: MELTS };
+      asked = undefined;
+      change(by, over);
+    }
+  };
+  resize();
+  play.frame(0);
+  finger.start();
+  canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1200, easing: "ease-out" });
+  requestAnimationFrame(frame);
 }

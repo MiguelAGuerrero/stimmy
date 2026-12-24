@@ -223,14 +223,12 @@
       #session { display: none; }
       html[data-at="session"] #session { display: block; position: fixed; inset: 0; isolation: isolate; overflow: hidden; background: #000; }
       html[data-at="session"] :is(#launcher, #opening) { display: none; }
-      #session iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; background: #000; transition: opacity 1s ease-in-out; }
-      #session iframe:not(.shown) { pointer-events: none; }
-      #session iframe.shown { opacity: 1; }
+      #session canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+      #sessionStill { pointer-events: none; }
       #session button { position: absolute; z-index: 1000000; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: #fff; background: #0003; border: 0; border-radius: 22px; opacity: 0.45; touch-action: manipulation; }
       #session button:is(:hover, :focus-visible) { opacity: 1; }
       .session-studio { left: calc(var(--s2) + env(safe-area-inset-left)); top: calc(var(--s2) + env(safe-area-inset-top)); }
       .session-next { right: calc(var(--s2) + env(safe-area-inset-right)); bottom: calc(var(--s3) + env(safe-area-inset-bottom)); }
-      body[data-session] :is(#looper, #sceneHome, #hearHint, #opening) { display: none !important; }
       /* The finger that shows what a touch does (ui/first-gesture.ts): light with a dark edge, for scenes of either. */
       #firstGesture { position: absolute; left: 0; top: 0; z-index: 1; width: 0; height: 0; pointer-events: none; opacity: 0; transition: opacity 0.06s; }
       #firstGesture[data-shown="true"] { opacity: 1; transition-duration: 0.35s; }
@@ -2882,7 +2880,11 @@
   </head>
   <body data-mode="edit">
     <div id="opening" hidden></div>
-    <div id="session"></div>
+    <div id="session">
+      <canvas id="sessionView" aria-label="A scene: touch to play"></canvas>
+      <canvas id="sessionStill" aria-hidden="true" hidden></canvas>
+      <div id="firstGesture" aria-hidden="true"><i></i><svg viewBox="-40 -40 80 80"><circle r="36" pathLength="1" /></svg></div>
+    </div>
     <script>
       // What stands for a scene while it opens (web/opening.ts): shown by the page left, and by this one before
       // its own script has arrived. Plain and inline, so nothing has to load for it.
@@ -2966,7 +2968,6 @@
         <button type="button" id="effectsShown" aria-pressed="false" title="Effects" hidden></button>
         <button type="button" id="sceneHome" data-home aria-label="All scenes" title="All scenes" data-icon="back"></button>
         <canvas id="view" aria-label="The scene: in Edit, touch something to choose it and edit it; in Play, touch to play"></canvas>
-        <div id="firstGesture" aria-hidden="true"><i></i><svg viewBox="-40 -40 80 80"><circle r="36" pathLength="1" /></svg></div>
         <section id="looper" aria-label="The pad: play, loop and bend"></section>
         <section id="patch" class="graph-sheet" data-panel="graph" aria-label="Graph" hidden></section>
       </div>
