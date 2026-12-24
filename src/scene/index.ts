@@ -44,4 +44,4 @@ export { copiesNow } from "./where.ts";
 export * from "./layers.ts";
 export type { Live, Val } from "./live.ts";
 export { asWord, motionWords, playedInput, rackWords, wordsOfMotion } from "./motions.ts";
-export { FAR_WORDS, NEAR, SENSE_WORDS, SENSES_AT_REST, type SensesDefinition } from "./senses.ts";
+export { FAR_WORDS, NEAR, SENSE_WORDS, SENSES_AT_REST, type Sense, type SensesDefinition } from "./senses.ts";

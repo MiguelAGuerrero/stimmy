@@ -7,17 +7,21 @@
 //                  settings, what plays it, what multiplies it, a name of its own
 //   the picture    what each copy has now
 //   the line       all of it written; touched, it is typed in, every name known
-//                  one unit, boxed, with what the word being typed could become
-//                  and keys for what may be read and called
+//                  one unit, boxed. The field and what it comes to stay at the
+//                  top while what may be put in scrolls under them: a row each
+//                  for the properties, inputs, copies, motions and maths, or
+//                  while a word is typed, what it could become
+//   what it is     its result in its own unit, and how fast that is changing
 //
 // What is typed is kept as it is typed while it can be worked out (the scene
 // follows), and whatever cannot is said under the field and not kept. What is
 // written where is web/ui/expression-edits.ts.
 
-import { CONSTANTS, FUNCTIONS, playedInput, readFunction, writtenFunction, type BehaviourUse, type EntityDefinition, type Json, type Registry } from "../../src/scene/index.ts";
+import { componentProperties, CONSTANTS, FUNCTIONS, playedInput, readFunction, writtenFunction, type BehaviourUse, type EntityDefinition, type Json, type Registry, type Sense } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
 import { calledPart, callOfUse, EVENT_INPUTS, expressionOf, isNamed, movesInside, racksByWord, shapedAs, shapedText, withBase, withPart, type Expression, type Part, type Shaped, type Value } from "./expression-edits.ts";
-import { across, formulaAt, isCurve, inserted, keptAs, shownAs, type Shown, motionNames, namesAt, tidied, withFunction, type Named } from "./formula-edits.ts";
+import { across, formulaAt, isCurve, inserted, keptAs, shownAs, type Shown, motionNames, namesAt, tidied, withFunction, type FormulaAt, type Named } from "./formula-edits.ts";
+import { inUnit, isSeconds, meantBy, Pace, paceSaid, rangeOf, unitOf, type Unit } from "./formula-units.ts";
 import { icon, type IconName } from "./icons.ts";
 import { linkedRow, type Picking, type RowLinks } from "./link-rows.ts";
 import { fallbackScale, numberControl } from "./number.ts";
@@ -38,6 +42,8 @@ export interface ExpressionHooks {
   readonly open: (rack: string) => void;
   /** What could be added to a value, or multiply a part of it (`timesKey`), to put under its row. */
   readonly strip: (key: string) => HTMLElement;
+  /** Seconds the scene has run: a speed is told by it. */
+  readonly clock: () => number;
   readonly look: (behaviour: string) => { readonly icon: IconName; readonly colour: string };
   /** Keep an edit of the group's functions. */
   readonly change: (definition: EntityDefinition) => string | undefined;
@@ -123,8 +129,8 @@ export function expressionView(hooks: ExpressionHooks, property: string, plain: 
   if (writing !== undefined && writing !== property) writing = undefined;
   const picture = value.at === undefined ? undefined : pictureOf(hooks, value, label);
   if (writing === property) {
-    const { element, under } = fieldOf(hooks, value, expression, label, picture);
-    return { element, under, plain: false, pictured: picture !== undefined, now: (values) => picture?.now(values) };
+    const { element, now } = fieldOf(hooks, value, expression, label, picture);
+    return { element, under: [], plain: false, pictured: picture !== undefined, now };
   }
   const { parts } = expression;
   const { element, moving } = rowsOf(hooks, value, expression, label, plain, links, picking);
@@ -138,8 +144,11 @@ export function expressionView(hooks: ExpressionHooks, property: string, plain: 
   });
   const pictured = picture !== undefined && picture.many && parts.length > 0;
   if (pictured) picture.draw(expression.text);
-  return { element, under: [...(pictured ? [picture.element] : []), line], plain: parts.length === 0, pictured, now: (values) => {
+  // What is only a number says so in its own row.
+  const result = parts.length === 0 && typeof value.at?.written !== "string" ? undefined : resultOf(hooks, value, label);
+  return { element, under: [...(pictured ? [picture.element] : []), line, ...(result === undefined ? [] : [result.element])], plain: parts.length === 0, pictured, now: (values) => {
     if (pictured) picture.now(values);
+    result?.now(values);
     moving?.();
   } };
 }
@@ -341,6 +350,69 @@ function settingsOf(hooks: ExpressionHooks, value: Value, expression: Expression
   return box;
 }
 
+/** What `value` is measured in, as its row shows it. */
+function measuredIn({ definition, registry, property, at, measure }: Value): Unit {
+  if (measure !== undefined) return "px";
+  if (at !== undefined) return at.unit;
+  const component = Object.keys(definition.components ?? {}).filter((name) => property.startsWith(`${name}.`)).sort((a, b) => b.length - a.length)[0];
+  const kind = component === undefined ? undefined : componentProperties(definition.components![component]!, registry)[property.slice(component.length + 1)];
+  return kind === undefined ? "" : unitOf(kind);
+}
+
+/** The properties of the scene that show `key` of what `at` is on, one for each copy: none for what is only counted, a layout's knob or a place each copy works out. */
+const shownBy = (at: FormulaAt, key: string): string[] => (at.context === "layout" || (at.context === "place" && at.copies[0] !== at.component) ? [] : at.copies.map((name) => `${name}.${key}`));
+
+interface Result {
+  readonly element: HTMLElement;
+  /** What is written changed, to `text`. */
+  readonly write: (text: string | number) => void;
+  readonly now: (values: Readonly<Record<string, number>>) => void;
+}
+/** What a value comes to as the scene runs, "= 12.4°", and how fast it changes, "+1° each second"; what no property shows (a layout's knob, a curve) as it is at rest. */
+function resultOf(hooks: ExpressionHooks, value: Value, label: string): Result {
+  const { property, measure } = value;
+  const unit = measuredIn(value);
+  const is = el("b", "");
+  const goes = el("span", "");
+  const element = el("p", "fx-is", is, goes);
+  const pace = new Pace();
+  let read: readonly string[] = [];
+  const say = (what: string, how = "") => {
+    if (is.textContent !== what) is.textContent = what;
+    if (goes.textContent !== how) goes.textContent = how;
+  };
+  const write = (text: string | number) => {
+    pace.clear();
+    const at = hooks.value(property, measure)?.at ?? value.at;
+    if (at === undefined) return void (read = [property]);
+    try {
+      const formula = keptAs(tidied(String(text)), measure);
+      const curve = isCurve(at, formula);
+      read = curve ? [] : shownBy(at, at.key);
+      if (read.length === 0) say(`= ${rangeOf(across(at, formula, hooks.registry).map((one) => (measure === undefined ? one : measure.base + measure.per * one)), unit)}`, curve ? "along it, at rest" : "at rest");
+    } catch {
+      read = [];
+      say("");
+    }
+  };
+  let shown = 0;
+  const now = (values: Readonly<Record<string, number>>) => {
+    const each = read.map((name) => values[name]);
+    if (each.length === 0 || each.some((one) => one === undefined)) return;
+    const numbers = each.map((one) => (measure === undefined ? one! : measure.base + measure.per * one!));
+    pace.hear(hooks.clock(), numbers);
+    // Slow enough to be read.
+    const at = performance.now();
+    if (at - shown < 100) return;
+    shown = at;
+    const speed = pace.now;
+    say(`= ${rangeOf(numbers, unit)}`, speed === undefined ? "" : paceSaid(speed, unit));
+  };
+  element.setAttribute("aria-label", `What ${label} is now`);
+  write(expressionOf(value).text);
+  return { element, write, now };
+}
+
 interface Picture {
   readonly element: HTMLCanvasElement;
   /** Whether there is more than one thing to compare. */
@@ -370,16 +442,8 @@ function pictureOf(hooks: ExpressionHooks, value: Value, label: string): Picture
     pen.setTransform(by, 0, 0, by, 0, 0);
     pen.clearRect(0, 0, w, h);
     const n = each.length;
-    if (n < 2) {
-      // One shape: what it comes to, and nothing to compare it with.
-      const is = `= ${+(each[0] ?? 0).toFixed(3)}`;
-      pen.fillStyle = "#aab4ff";
-      pen.font = "600 20px ui-monospace, SFMono-Regular, Menlo, monospace";
-      pen.textAlign = "left";
-      pen.fillText(is, 10, h / 2 + 7);
-      graph.setAttribute("aria-label", `${label} ${is}`);
-      return;
-    }
+    // One shape has nothing to compare: its result says it.
+    if (n < 2) return;
     let [low, high] = [Math.min(limits[0], ...each), Math.max(limits[1], ...each)];
     if (high - low < 1e-9) high = low + 1;
     const [L, R, T, B] = [10, 10, 18, 18];
@@ -420,7 +484,7 @@ function pictureOf(hooks: ExpressionHooks, value: Value, label: string): Picture
     } catch {
       return;
     }
-    graph.classList.toggle("one", shown.length < 2);
+    graph.hidden = shown.length < 2;
     paint(shown);
   };
   new ResizeObserver(() => paint(shown)).observe(graph);
@@ -443,7 +507,7 @@ function pictureOf(hooks: ExpressionHooks, value: Value, label: string): Picture
 }
 
 /** The value as a field: what is written, typed in. */
-function fieldOf(hooks: ExpressionHooks, value: Value, expression: Expression, label: string, picture: Picture | undefined): { readonly element: HTMLElement; readonly under: readonly HTMLElement[] } {
+function fieldOf(hooks: ExpressionHooks, value: Value, expression: Expression, label: string, picture: Picture | undefined): Pick<ExpressionView, "element" | "now"> {
   const { property, measure } = value;
   const { registry } = hooks;
   let at = value;
@@ -457,15 +521,15 @@ function fieldOf(hooks: ExpressionHooks, value: Value, expression: Expression, l
   const keep = el("button", "fx-keep", "f(x)");
   keep.type = "button";
   keep.setAttribute("aria-label", "Save as a function");
-  const field = el("div", "fx-field", el("div", "fx-typed", shown, input), keep);
-  const suggest = el("div", "fx-suggest scroll-x");
-  suggest.setAttribute("role", "group");
-  suggest.setAttribute("aria-label", "Complete");
+  const done = el("button", "fx-done", icon("check"));
+  done.type = "button";
+  done.setAttribute("aria-label", "Done");
+  const field = el("div", "fx-field", el("div", "fx-typed", shown, input), keep, done);
+  const result = resultOf(hooks, value, label);
+  const suggest = el("div", "fx-suggest");
   const why = el("p", "fx-why");
   why.setAttribute("role", "alert");
-  const keys = el("div", "fx-keys scroll-x");
-  keys.setAttribute("role", "group");
-  keys.setAttribute("aria-label", "Insert");
+  const keys = el("div", "fx-keys");
   const own = el("div", "fx-functions");
 
   const names = (): Named[] => namesOf(at, registry);
@@ -487,6 +551,7 @@ function fieldOf(hooks: ExpressionHooks, value: Value, expression: Expression, l
     const refused = text === kept ? undefined : hooks.write(value, text);
     why.textContent = refused ?? "";
     field.classList.toggle("bad", refused !== undefined);
+    result.element.hidden = refused !== undefined;
     if (refused !== undefined) return;
     kept = text;
     at = hooks.value(property, measure) ?? at;
@@ -497,6 +562,7 @@ function fieldOf(hooks: ExpressionHooks, value: Value, expression: Expression, l
     chips();
     commit();
     picture?.draw(input.value);
+    if (!field.classList.contains("bad")) result.write(input.value);
     completions();
   };
 
@@ -512,52 +578,93 @@ function fieldOf(hooks: ExpressionHooks, value: Value, expression: Expression, l
     typed();
   };
 
-  /** What the word at the caret could become. */
+  /** What each key says under its name, as the scene runs. */
+  let telling: { readonly says: HTMLElement; readonly now: (values: Readonly<Record<string, number>>) => string | undefined }[] = [];
+  /** What `named` gives, in a word or two under its name: what it is measured in, or what it is now. */
+  const meaning = (named: Named): { readonly text: string; readonly now?: (values: Readonly<Record<string, number>>) => string | undefined } | undefined => {
+    const { name, of } = named;
+    const where = at.at;
+    if (of === "value") {
+      const other = where?.others.find(({ key }) => key === name);
+      if (where === undefined || other === undefined) return undefined;
+      const given = where.given?.[name];
+      const names = shownBy(where, name);
+      return {
+        text: given !== undefined ? inUnit(given, other.unit) : other.unit === "" ? "a number" : other.unit,
+        now: (values) => {
+          const each = names.map((one) => values[one]).filter((one) => one !== undefined);
+          return each.length === 0 ? undefined : rangeOf(each, other.unit);
+        },
+      };
+    }
+    if (of === "copy" || of === "scene") {
+      const text = meantBy(name, where?.copies.length);
+      const node = registry.senses?.words[name as Sense];
+      // It runs only once something reads it: until then, what it is measured in.
+      if (text !== undefined && where !== undefined && node !== undefined && isSeconds(name)) return { text, now: (values) => {
+        const seconds = values[`~${where.group}/sense ${node}`];
+        return seconds === undefined ? text : inUnit(seconds, "s");
+      } };
+      return text === undefined ? undefined : { text };
+    }
+    if (of === "constant") return { text: inUnit(CONSTANTS[name]!, "") };
+    if (of === "selector") return { text: `the ${name.slice(0, name.indexOf("."))} copy's` };
+    if (of === "motion") {
+      const by = /\((.+)\)$/.exec(named.text ?? "")?.[1];
+      return { text: by === undefined ? "by itself" : `by ${by}` };
+    }
+    return undefined;
+  };
+  const keyOf = (named: Named, press: () => void, says: string): HTMLElement => {
+    const wave = named.of === "function" ? WAVES[named.name] : undefined;
+    const means = meaning(named);
+    const under = el("small", "", means?.text ?? "");
+    const it = el("button", `fx-key ${classOf(named)}`, ...(wave === undefined ? [] : [sketch(FUNCTIONS[named.name]!.fn, wave, "#8fe0d0")]), el("span", "", named.name), ...(means === undefined ? [] : [under]));
+    it.type = "button";
+    it.setAttribute("aria-label", `${says} ${named.name}`);
+    if (means?.now !== undefined) telling.push({ says: under, now: means.now });
+    // The field keeps the keyboard.
+    it.addEventListener("pointerdown", (event) => event.preventDefault());
+    it.addEventListener("click", press);
+    return it;
+  };
+  /** A row of keys under what they all are; none where it would be empty. */
+  const rowOf = (title: string, of: Named["of"], keys: readonly HTMLElement[]): HTMLElement[] => {
+    if (keys.length === 0) return [];
+    const strip = el("div", "fx-strip scroll-x", ...keys);
+    const row = el("div", `fx-row fx-${of}`, el("span", "fx-row-name", title), strip);
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", title);
+    return [row];
+  };
+
+  /** What the word being typed could become, in place of the rows; with no word, the rows. */
   function completions(): void {
     const caret = input.selectionStart ?? input.value.length;
     const word = input.selectionEnd === caret ? new RegExp(`${WORD.source}$`).exec(input.value.slice(0, caret))?.[0] ?? "" : "";
     const low = word.toLowerCase();
     const all = names();
-    const near = all.filter((named) => named.of === "copy" || named.of === "named" || named.of === "value" || named.of === "own");
     const starts = all.filter((named) => named.name.toLowerCase().startsWith(low));
-    const found = word === "" ? [] : [...starts, ...all.filter((named) => !starts.includes(named) && named.name.toLowerCase().includes(low))].filter((named) => named.name !== word || named.takes !== undefined || named.text !== undefined);
-    suggest.replaceChildren(...(found.length > 0 ? found : near).slice(0, 12).map((named) => {
-      const chip = el("button", `fx-sug ${classOf(named)}`, named.takes === undefined && named.text === undefined ? named.name : `${named.name}( )`);
-      chip.type = "button";
-      chip.setAttribute("aria-label", `Complete ${named.name}`);
-      // The field keeps the keyboard.
-      chip.addEventListener("pointerdown", (event) => event.preventDefault());
-      chip.addEventListener("click", () => put(named, found.length > 0 ? word.length : 0));
-      return chip;
-    }));
+    // One written whole is chosen already.
+    const found = word === "" || all.some((named) => named.name === word) ? [] : [...starts, ...all.filter((named) => !starts.includes(named) && named.name.toLowerCase().includes(low))];
+    telling = telling.filter(({ says }) => keys.contains(says));
+    suggest.replaceChildren(...rowOf("Matches", "constant", found.slice(0, 12).map((named) => keyOf(named, () => put(named, word.length), "Complete"))));
+    keys.hidden = found.length > 0;
   }
 
   const palette = () => {
-    const key = (named: Named, picture?: HTMLCanvasElement) => {
-      const it = el("button", `fx-key ${classOf(named)}`, ...(picture === undefined ? [] : [picture]), named.name);
-      it.type = "button";
-      it.setAttribute("aria-label", `Insert ${named.name}`);
-      it.addEventListener("pointerdown", (event) => event.preventDefault());
-      it.addEventListener("click", () => put(named));
-      return it;
-    };
     const all = names();
-    const sep = () => el("span", "fx-sep");
-    const library = new Map(all.filter((named) => named.of === "function").map((named) => [named.name, named]));
+    const some = (of: Named["of"], keep: (named: Named) => boolean = () => true) => all.filter((named) => named.of === of && keep(named));
+    const row = (title: string, of: Named["of"], named: readonly Named[]) => rowOf(title, of, named.map((one) => keyOf(one, () => put(one), "Insert")));
+    const library = new Map(some("function").map((named) => [named.name, named]));
+    telling = [];
     keys.replaceChildren(
-      ...all.filter((named) => named.of === "copy").map((named) => key(named)),
-      ...all.filter((named) => named.of === "scene").map((named) => key(named)),
-      ...all.filter((named) => named.of === "named" && !named.name.includes(".")).map((named) => key(named)),
-      ...all.filter((named) => named.of === "motion").map((named) => key(named)),
+      ...row("Properties", "value", some("value")),
+      ...row("Inputs", "scene", some("scene")),
       // A neighbour's value: one of each as a key, the rest found by typing.
-      ...["previous.", "next.", "nearest."].flatMap((which) => all.filter((named) => named.of === "selector" && named.name.startsWith(which)).slice(0, 1)).map((named) => key(named)),
-      sep(),
-      ...all.filter((named) => named.of === "own").map((named) => key(named)),
-      ...KEYS.filter((name) => library.has(name)).map((name) => key(library.get(name)!, WAVES[name] === undefined ? undefined : sketch(FUNCTIONS[name]!.fn, WAVES[name]!, "#8fe0d0"))),
-      sep(),
-      ...Object.keys(CONSTANTS).filter((name) => name !== "e").map((name) => key({ name, of: "constant" })),
-      sep(),
-      ...all.filter((named) => named.of === "value").map((named) => key(named)),
+      ...row("Copies", "copy", [...some("copy"), ...["previous.", "next.", "nearest."].flatMap((which) => some("selector", ({ name }) => name.startsWith(which)).slice(0, 1))]),
+      ...row("Motions", "motion", [...some("named", ({ name }) => !name.includes(".")), ...some("motion")]),
+      ...row("Maths", "function", [...some("own"), ...KEYS.flatMap((name) => library.get(name) ?? []), ...Object.keys(CONSTANTS).filter((name) => name !== "e").map((name): Named => ({ name, of: "constant" }))]),
     );
   };
 
@@ -651,8 +758,6 @@ function fieldOf(hooks: ExpressionHooks, value: Value, expression: Expression, l
     event.preventDefault();
     input.setSelectionRange(caret - word.length, caret);
   });
-  const done = el("button", "fx-done", "Done");
-  done.type = "button";
   // The first touch finishes, rather than only putting the keyboard away.
   done.addEventListener("pointerdown", (event) => event.preventDefault());
   done.addEventListener("click", finish);
@@ -670,5 +775,19 @@ function fieldOf(hooks: ExpressionHooks, value: Value, expression: Expression, l
     input.focus({ preventScroll: true });
     input.setSelectionRange(input.value.length, input.value.length);
   });
-  return { element: el("div", "fx", field, suggest, why, ...(picture === undefined ? [] : [picture.element]), keys, own, done), under: [] };
+  let told = 0;
+  return {
+    element: el("div", "fx", el("div", "fx-top", field, result.element, why), suggest, keys, ...(picture === undefined ? [] : [picture.element]), own),
+    now: (values) => {
+      picture?.now(values);
+      result.now(values);
+      const time = performance.now();
+      if (time - told < 100) return;
+      told = time;
+      for (const { says, now } of telling) {
+        const text = now(values);
+        if (text !== undefined && text !== says.textContent) says.textContent = text;
+      }
+    },
+  };
 }

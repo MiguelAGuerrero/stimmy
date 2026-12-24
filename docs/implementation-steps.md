@@ -5109,3 +5109,16 @@ Every value of an emitter was tried with every kind of formula. What refused one
 Following the finger, looking at it and going to a touch are still linked, not written in a formula: they go by where a thing is.
 
 Checked: type check, tests (each value of each emitter offered takes a formula, keeps it and runs), build; on an emulated iPhone 13, a fountain thrown by `wave(time) > 0.5`, placed by `0.5 * finger.x + 80 * wave(time)`, its sparks sized by `t` and a swell. Not tried on a real phone.
+
+### Step 412: a formula's keys in named rows, its field kept in view, and its units (the owner: "not very obvious in terms of what the difference between the top row and the bottom row is", "you lose the input field when scrolling down", "there is no notion of units on any of these")
+
+The formula editor had two rows that looked alike: the shape's other values as pills, then everything there is in one long row, those values among them.
+
+- **A row for each kind of thing**, named at its left in its colour: Properties, Inputs, Copies (only where there are some), Motions, Maths. Nothing is in two of them. While a word is typed, one row of Matches takes their place. Properties are white, as they were too near the inputs' orange.
+- **The field stays**: it, what it comes to or why it is refused, and Done (now a tick in the field) are stuck to the top of the drawer; the rows scroll under them.
+- **Units**: each key says under its name what it gives: `time` seconds, `hold` 0 to 1, `tap.x` px, a property what it is now ("60 px"), a motion what plays it. Once a formula reads `time`, its key counts. `web/ui/formula-units.ts` has them, a property's told from its kind (`unitOf`).
+- **What it comes to, live**: `= 12.4°` and `+1° each second`, so what `time` alone does is read rather than guessed; under the line when it is not being typed too. It was worked out at rest before, and stood still at `= 60` as the shape grew. Copies are told from the least to the most, with a speed where they share one. The speed is told over half a second of the scene's own clock, so a pause keeps it (`Pace`).
+
+Known: a layout's knob, a place that each copy works out, and a curve along a shape are shown nowhere in the scene as one number, so they are told at rest and say so. Properties go by the names a formula reads them by (`fill.l`), not their labels.
+
+Checked: type check, tests (`test/formula-units.test.ts`), build; on an emulated iPhone 13 and at 320 px wide, a line's turn and length and a ring's circles, typed with `time`, scrolled and finished. Not tried on a real phone, nor with its keyboard up.
