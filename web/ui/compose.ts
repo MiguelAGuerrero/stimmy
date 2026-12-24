@@ -10,7 +10,7 @@
 import { playedVoicesOf, strayVoices, voiceOf, voicesBy, wayTo } from "./voices.ts";
 import { chartsTidied } from "./chart-edits.ts";
 import { isState, playedBy, tidied } from "./motion-links.ts";
-import { chartsBy, copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isHeld, isHole, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, readBy, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type PathSettings, type RackDefinition, type Registry, type Step, slotKey, spacing, slotsOfEntry, type Hole } from "../../src/scene/index.ts";
+import { chartsBy, copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isCurve, isEntryUse, isHeld, isHole, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, readBy, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type PathSettings, type RackDefinition, type Registry, type Step, slotKey, slotsOf, spacing, slotsOfEntry, type Hole } from "../../src/scene/index.ts";
 import { unlisted } from "./stacking.ts";
 import type { Link } from "../../src/core/index.ts";
 
@@ -321,9 +321,27 @@ export function starterRoot({ use, count, columns, rule }: (typeof STARTERS)[num
   return { ...withRule({ count, steps: [columns === undefined ? { use } : { use, knobs: { columns } }], each: {} }, rule), fit: "fill" };
 }
 
+/** How thick a new path is drawn. */
+export const CURVE_STROKE = 6;
+/** A path as it is added: its line drawn, and nothing along it until something is put there (the owner, step 416: "sometimes I just want to create a curve"). */
+export const curveOf = (entryName: string): Arrangement => ({ count: 12, steps: [{ use: entryName }], each: {}, path: { strokeWidth: CURVE_STROKE } });
+/** With nothing along it: its line, drawn again if it was not. */
+export function clearedCurve(path: Arrangement): Arrangement {
+  const { gives: _gives, ...rest } = path;
+  const drawn = (path.path?.strokeWidth ?? 0) > 0 || (path.path?.fillAmount ?? 0) > 0;
+  return { ...rest, each: {}, ...(drawn ? {} : { path: { ...path.path, strokeWidth: CURVE_STROKE } }) };
+}
+/** The layouts that are a line, to add as paths. */
+export const pathsIn = (registry: Registry): [string, LibraryEntry][] => entriesIn(registry, "place").filter(([, entry]) => entry.line !== undefined && entry.former !== true);
+/** Those that only say where copies go (a grid, seeds), with no line and no rooms. */
+export const spreadsIn = (registry: Registry): [string, LibraryEntry][] => entriesIn(registry, "place").filter(([, entry]) => entry.line === undefined && entry.container === undefined && entry.needs !== "emits");
+/** What an entry is called. */
+export const entryLabel = (name: string, registry: Registry): string => registry.entries?.[name]?.label ?? name;
+
 /** A path to nest in another's slots: a layout's copies, holding nothing yet. */
 export function emptyPath(entryName: string, registry?: Registry): Arrangement {
   const entry = registry?.entries?.[entryName];
+  if (entry?.line !== undefined) return { ...curveOf(entryName), count: 6 };
   if (entry?.container !== undefined) return { ...(rootFor(entryName, entry) as Arrangement), fit: "fill" };
   return { count: 6, steps: [{ use: entryName }], each: {} };
 }
@@ -486,10 +504,11 @@ export function takenOffAt(root: ArrangementRoot, keys: readonly string[], name:
 }
 
 /** How a thing held reads as a chip: a path its layout and count, else its name. */
-export function heldLabel(name: string, made: Made): string {
+export function heldLabel(name: string, made: Made, registry: Registry): string {
   if (!isArrangement(made)) return name;
   const layout = (made.steps ?? []).find((step) => isEntryUse(step) && step.off !== true) as EntryUse | undefined;
-  return `${layout?.use ?? name} ×${typeof made.count === "number" ? made.count : "…"}`;
+  const called = layout === undefined ? name : entryLabel(layout.use, registry);
+  return isCurve(made, registry) ? called : `${called} ×${typeof made.count === "number" ? made.count : "…"}`;
 }
 
 /** The library's entries in a group, by name, in the library's order. */
@@ -751,6 +770,12 @@ export function inRoom(made: Made, level: Made, registry: Registry): Made {
   return { ...made, fit: how, ...(by === "row" ? { align: [0, 1] } : by === "column" ? { align: [-1, 0] } : {}) } as Made;
 }
 
+/** How far apart what a level holds is, or would be: a plain curve's copies are nowhere yet, so as if there were some. */
+export function roomIn(root: ArrangementRoot, registry: Registry, inner: readonly string[]): number {
+  const level = inner.length === 0 ? root : pathAt(root, inner);
+  const held = isCurve(level, registry) ? { ...(level as Arrangement), each: { dot: { kind: "disc" } } } as Arrangement : undefined;
+  return spacing(slotsOf(held === undefined ? root : inner.length === 0 ? held as ArrangementRoot : withPathAt(root, inner, held), registry, inner).slots);
+}
 /** The slots at `keys` nothing fills yet, by the names they are filled by: a path's, or a component's. */
 export function emptySlots(root: ArrangementRoot, keys: readonly string[], registry: Registry, bare = false): string[] {
   const made = madeAt(root, keys);

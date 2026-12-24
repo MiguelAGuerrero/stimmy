@@ -5164,3 +5164,18 @@ Checked: type check, tests, build; on an emulated iPhone 13, Pebble (each view, 
 Known: on the pad a finger's px is some 2 units; the sliders are finer. A copy's own place in a layout that drifts is said as it was when the pad was last laid out.
 
 Checked: type check, tests (`test/number.test.ts`, `test/place-pad.test.ts`), build; on an emulated iPhone 13, a line moved past 1,200 by its slider, Back and the pressed value, a line in a scene moved aside, a row turned 90 degrees, Garden's fireflies and one of them; at 1300 px, Circle's beads. Not tried on a real phone.
+
+### Step 416: a path is a curve first (the owner: "sometimes I just want to create a curve. The placement of components within a path has to be opt-in by default")
+
+A path added came with twelve empty slots to fill, though a curve was often all that was wanted. The owner chose the journey as mocked up (`docs/mockups/plain-curves.html`): a line, and things on it only from Place.
+
+- **A path arrives drawn** (`curveOf`, `web/ui/compose.ts`): a stroke of 6, nothing in `each`, no slots, no ×12, open on its **Curve** view, which has its line's kind and knobs. Nothing marks it as a curve: a layout that is a line (`line` on its library entry) with nothing along it is one (`isCurve`, `src/scene/arrange.ts`), so an older scene's empty path becomes one too, and what already holds something is as it was.
+- **Place** is a view of its own, empty until a shape is picked in it: then how many, along, its size and colour, **face along**, the line on or off, and **Take off**, which leaves the line, drawn. The Slots view is there only once there is something along it.
+- **A free curve** (`curve`, `src/library/entries.ts`): two to eight points, dragged on the scene, one put in by a tap on the line, one tapped to be removed; `bend`, and ends that meet. Its copies are about evenly apart along it, found by formulas alone, so its points can be linked. `pick(n, a, b ...)` is new in formulas for it.
+- **face along**, a turn step: each copy the way the line goes there, for any path, from a little before it to a little after (`headingOf`).
+- **spiral** is a new one (`coil`): as long however many go on it, by its turns and its radius. The one before grew with its count; scenes that use it keep it, and it is offered no more (`former`).
+- **Grid, hex, seeds, scatter and jitter** are among Add's Layouts: they are no line. Paths in Add are drawn as their lines.
+
+Known: a nested path's points are numbers in its Curve view, not handles, as they are on every copy. A free curve's middle pieces cost more to trace than the others'.
+
+Checked: type check, tests (`test/curve.test.ts`), build, bench; on an emulated iPhone 13, a curve added, a point dragged, added and removed, its ends joined, lines put along it, faced along, its line hidden, all taken off and undone. Not tried on a real phone.

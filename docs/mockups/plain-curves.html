@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A curve first</title>
+<meta name="claude:search" content="A pressable phone mockup of a scene editor where adding a path gives a plain drawn curve. The person picks a curve, ring, spiral, line, wave or rose, reshapes it on the canvas, sets its stroke and fill, and only if they open Place puts shapes along it, which can be taken off again. Dark interface with a live scene above a drawer.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{color-scheme:dark;--panel:#0d0d15;--raised:#141623;--line:#23263a;--line2:#2f3350;--text:#e4e6f0;--dim:#9aa0b8;--accent:#8a9aff;--path:#f1c76a}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:#050508;color:var(--text);font:15px/1.35 Inter,system-ui,sans-serif;overscroll-behavior:none}
+body{display:flex;justify-content:center}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+:is(button,input):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;width:20px;height:20px;flex:none}
+#page{position:relative;width:100%;max-width:430px;height:100%;max-height:900px;display:flex;flex-direction:column;overflow:hidden;padding-top:env(safe-area-inset-top)}
+#top{flex:none;display:flex;align-items:center;gap:4px;height:52px;padding:0 10px;border-bottom:1px solid var(--line);background:var(--panel)}
+#play{display:flex;align-items:center;height:36px;padding:0 16px;border-radius:9px;background:var(--accent);color:#0a0d22;font-weight:600}
+#name{flex:1;padding-left:10px;font-weight:500}
+#top .tool{width:44px;height:44px;display:grid;place-items:center}
+#top .tool:disabled{opacity:.3}
+#stage{position:relative;flex:1;min-height:150px;user-select:none;-webkit-user-select:none}
+#scene{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#drawer{flex:none;height:316px;display:flex;flex-direction:column;background:var(--panel);border-top:1px solid var(--line2);border-radius:20px 20px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+#trail{flex:none;display:flex;align-items:center;height:50px;padding:0 8px 0 12px;gap:2px;white-space:nowrap}
+#trail button{height:44px;padding:0 6px;color:var(--accent)}#trail i{font-style:normal;color:var(--dim)}#trail b{flex:1;padding:0 6px;font-weight:600}
+#trail .bin{width:44px;display:grid;place-items:center;color:var(--dim)}
+#body{flex:1;overflow-y:auto;padding:2px 12px 10px;scrollbar-width:none;overscroll-behavior:contain}
+:is(#body,#views,.row)::-webkit-scrollbar{display:none}
+#views{flex:none;display:flex;margin:0 10px 10px;padding:4px;border:1px solid var(--line2);border-radius:16px;background:var(--raised)}
+#views button{flex:1;height:50px;border-radius:12px;color:var(--dim);font-size:11px;display:grid;justify-items:center;align-content:center;gap:4px}
+#views [aria-selected=true]{background:#2a3170;color:#fff}
+.lib{display:grid;grid-template-columns:3fr 3fr 3fr;gap:14px}
+.lib h2{margin:0 0 6px;font:600 13px Inter,system-ui,sans-serif;color:var(--dim)}
+.lib div{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.lib :is(button,span){height:52px;border-radius:10px;background:var(--raised);display:grid;justify-items:center;align-content:center;gap:1px;font-size:11px}
+.lib button{border:1px solid var(--line2)}.lib button svg{color:var(--path);stroke-width:1.9;width:26px;height:26px}
+.lib span{color:#666c86}.lib span svg{width:22px;height:22px}
+.pills{display:flex;flex-wrap:wrap;gap:7px}
+.pill{display:inline-flex;align-items:center;gap:7px;height:44px;padding:0 14px;border:1px solid var(--line2);border-radius:22px;background:var(--raised);color:var(--dim);font-size:14px}
+.pill b{color:#fff;font-variant-numeric:tabular-nums}.pill i{width:26px;height:16px;border-radius:6px;background:var(--h)}
+.pill svg{color:var(--path)}
+.pill[aria-pressed=true]{border-color:var(--accent);background:#262b4d;color:#fff}
+.turn{display:grid;grid-template-columns:62px minmax(0,1fr);gap:14px;align-items:center;margin-bottom:8px}
+.turn output{height:44px;border:1px solid var(--line2);border-radius:10px;display:grid;place-items:center;font-weight:600;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--accent);touch-action:pan-y}
+.sw{display:flex;margin-bottom:8px}.sw button{flex:1;height:44px;display:grid;place-items:center}.sw i{width:26px;height:26px;border-radius:50%;background:var(--h)}.sw [aria-pressed=true] i{outline:2px solid #fff;outline-offset:3px}
+.ask{margin:2px 0 10px;color:var(--dim);font-size:14px}
+.row{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;margin:0 -12px 8px;padding:0 12px}
+.thing{flex:none;width:62px;height:62px;border:1px solid var(--line2);border-radius:12px;background:var(--raised);color:var(--dim);font-size:12px;display:grid;justify-items:center;align-content:center;gap:3px}
+.thing svg{width:26px;height:26px;color:#7fc4ff}.thing[aria-pressed=true]{border-color:var(--accent);background:#262b4d;color:#fff}
+.held{display:flex;align-items:center;gap:10px;width:100%;height:56px;padding:0 14px;border:1px solid var(--line2);border-radius:12px;background:var(--raised)}.held svg:first-child{color:var(--path)}.held b{flex:1;text-align:left;font-weight:500}.held svg+b~svg{color:#7fc4ff}
+@media(max-width:360px){#views button{font-size:10px}}
+.playing :is(#drawer,#top .tool){display:none}
+@media(min-width:600px){#page{border:1px solid var(--line2);border-radius:28px;margin:auto}}
+</style>
+</head>
+<body>
+<div id="page">
+  <div id="top"><button id="play">Play</button><span id="name">Scene 1</span>
+    <button class="tool" id="undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button></div>
+  <div id="stage"><canvas id="scene" role="img" aria-label="The scene"></canvas></div>
+  <div id="drawer"><div id="trail"></div><div id="body"></div><div id="views" role="tablist"></div></div>
+</div>
+<script>
+"use strict";
+{
+const TAU=2*Math.PI,$=i=>document.getElementById(i),clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.append(...kids);return e};
+const icon=(d,box=24)=>{const s=document.createElementNS("http://www.w3.org/2000/svg","svg"),p=document.createElementNS(s.namespaceURI,"path");s.setAttribute("viewBox",`0 0 ${box} ${box}`);s.setAttribute("aria-hidden","true");p.setAttribute("d",d);s.append(p);return s};
+
+// ---- the curves: each a line in the plane, u from 0 to 1, with its own knobs and nothing about copies
+const smooth=(pts,closed,bend,u)=>{
+  const n=pts.length,m=closed?n:n-1,s=clamp(u,0,1)*m,k=Math.min(m-1,Math.floor(s)),f=s-k,p=j=>closed?pts[(j+n)%n]:pts[clamp(j,0,n-1)];
+  const [a,b,c,d]=[p(k-1),p(k),p(k+1),p(k+2)],h=i=>{const t1=(c[i]-a[i])/2*bend,t2=(d[i]-b[i])/2*bend,lin=b[i]+(c[i]-b[i])*f;
+    const cur=(2*f**3-3*f**2+1)*b[i]+(f**3-2*f**2+f)*t1+(3*f**2-2*f**3)*c[i]+(f**3-f**2)*t2;return lin+(cur-lin)*bend};
+  return[h(0),h(1)]};
+const CURVES={
+  curve:{knobs:{bend:[1,0,1,.01]},points:()=>[[-110,45],[-40,-55],[40,55],[110,-45]],at:(u,d)=>smooth(d.points,d.meets,d.set.bend,u),closed:d=>d.meets},
+  ring:{knobs:{radius:[90,10,160,1]},at:(u,{set:s})=>[s.radius*Math.sin(u*TAU),-s.radius*Math.cos(u*TAU)],closed:()=>true},
+  spiral:{knobs:{radius:[110,10,160,1],turns:[3,.5,8,.1],inner:[8,0,100,1]},at:(u,{set:s})=>{const r=s.inner+(s.radius-s.inner)*u,a=u*s.turns*TAU;return[r*Math.sin(a),-r*Math.cos(a)]},closed:()=>false},
+  line:{knobs:{length:[240,20,340,1]},at:(u,{set:s})=>[(u-.5)*s.length,0],closed:()=>false},
+  wave:{knobs:{length:[260,20,340,1],height:[40,0,120,1],cycles:[2,.5,8,.5]},at:(u,{set:s})=>[(u-.5)*s.length,-s.height*Math.sin(u*s.cycles*TAU)],closed:()=>false},
+  rose:{knobs:{radius:[120,10,160,1],petals:[5,2,9,1]},at:(u,{set:s})=>{const k=s.petals,a=u*(k%2?Math.PI:TAU),r=s.radius*Math.cos(k*a);return[r*Math.sin(a),-r*Math.cos(a)]},closed:()=>true},
+};
+const star=(n,r)=>Array.from({length:n*2},(_,k)=>{const q=k%2?r:9,a=k*Math.PI/n;return`${k?"L":"M"}${(10+q*Math.sin(a)).toFixed(2)} ${(10-q*Math.cos(a)).toFixed(2)}`}).join("")+"Z";
+const THINGS={circle:"M18 10a8 8 0 1 1-16 0a8 8 0 1 1 16 0Z",petal:"M1 10Q10 0 19 10Q10 20 1 10Z",star:star(5,4),square:"M3 3H17V17H3Z",drop:"M19 10C12 3 3 4 3 10S12 17 19 10Z"};
+const HUES=["#9fb4ff","#5fd0ff","#4fe0c8","#8fe08a","#f1c76a","#ffa070","#ff8f9d","#f09ae0"];
+const VIEWS={
+  Transform:"M12 3v18M3 12h18M12 3l-2.5 2.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5",
+  Curve:"M3 17C8 17 7 6 12 6s4 11 9 11",
+  Appearance:"M12 3c4 5 6 7.500 6 11a6 6 0 0 1-12 0c0-3.500 2-6 6-11Z",
+  Place:"M3.500 17h.01M7.500 12h.01M12 7h.01M16.500 12h.01M20.500 17h.01",
+  Motions:"M3 14h4l3-9 4 14 3-8h4"};
+const fresh=name=>({name,set:Object.fromEntries(Object.entries(CURVES[name].knobs).map(([k,v])=>[k,v[0]])),points:CURVES[name].points?.(),meets:false,x:0,y:0,turn:0,scale:1,stroke:6,colour:0,fill:false,inside:1,opacity:1,place:null,motion:[]});
+
+let doc=null,view="Add",open=null,picked=null,playing=false;const past=[];
+const keep=()=>{past.push(JSON.stringify(doc));if(past.length>60)past.shift();$("undo").disabled=false};
+const curve=()=>CURVES[doc.name];
+
+/** The curve as points an even way apart, so what is placed is evenly spaced on any of them. */
+function trace(d,n=400){
+  const c=CURVES[d.name],p=Array.from({length:n+1},(_,k)=>c.at(k/n,d)),len=[0];
+  for(let k=1;k<=n;k++)len.push(len[k-1]+Math.hypot(p[k][0]-p[k-1][0],p[k][1]-p[k-1][1]));
+  return{p,len,total:len[n],spot(s){const want=clamp(s,0,1)*len[n];let lo=0,hi=n;while(hi-lo>1){const m=(lo+hi)>>1;if(len[m]<=want)lo=m;else hi=m}
+    const f=(want-len[lo])/Math.max(1e-6,len[hi]-len[lo]),[a,b]=[p[lo],p[hi]];return{x:a[0]+(b[0]-a[0])*f,y:a[1]+(b[1]-a[1])*f,a:Math.atan2(b[1]-a[1],b[0]-a[0])}}}}
+const linePicture=name=>{const d=fresh(name),p=trace(d,120).p,xs=p.map(q=>q[0]),ys=p.map(q=>q[1]),[l,r,t,b]=[Math.min(...xs),Math.max(...xs),Math.min(...ys),Math.max(...ys)],k=18/Math.max(r-l,b-t);
+  return icon(p.map((q,i)=>`${i?"L":"M"}${(12+(q[0]-(l+r)/2)*k).toFixed(1)} ${(12+(q[1]-(t+b)/2)*k).toFixed(1)}`).join(""))};
+
+// ---- the scene
+const canvas=$("scene"),g=canvas.getContext("2d");let W=0,H=0,zoom=1;
+const still=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const size=()=>{const r=canvas.getBoundingClientRect(),q=devicePixelRatio||1;W=r.width;H=r.height;canvas.width=W*q;canvas.height=H*q;g.setTransform(q,0,0,q,0,0);zoom=Math.min(W,H)/340};
+const sizes=new ResizeObserver(size);sizes.observe(canvas);
+let now=0;
+const live=()=>{const m=doc.motion;return{scale:doc.scale*(m.includes("breathes")?1+.07*Math.sin(now*1.6):1),turn:doc.turn+(m.includes("turns")?now*20%360:0),along:m.includes("flows")?now*.04%1:0}};
+const editing=()=>({scale:doc.scale,turn:doc.turn});
+const toScreen=([x,y],v)=>{const a=v.turn*Math.PI/180,k=v.scale*zoom;return[W/2+doc.x*zoom+(x*Math.cos(a)-y*Math.sin(a))*k,H/2+doc.y*zoom+(x*Math.sin(a)+y*Math.cos(a))*k]};
+const toCurve=([px,py],v)=>{const a=-v.turn*Math.PI/180,k=v.scale*zoom,x=(px-W/2-doc.x*zoom)/k,y=(py-H/2-doc.y*zoom)/k;return[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)]};
+const box=()=>{const p=trace(doc,120).p,pad=(doc.place?Math.max(doc.stroke,doc.place.size):doc.stroke)/2+6,xs=p.map(q=>q[0]),ys=p.map(q=>q[1]);return[Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)+pad,Math.max(...ys)+pad]};
+const corners=()=>{const[l,t,r,b]=box();return[[l,t],[r,t],[r,b],[l,b]]};
+const pointsShown=()=>doc?.name==="curve"&&view==="Curve";
+const boxShown=()=>doc&&(view==="Transform"||(view==="Curve"&&doc.name!=="curve"));
+function copies(t,along){const {n}=doc.place,closed=curve().closed(doc),each=closed?n:Math.max(1,n-1);
+  return Array.from({length:n},(_,k)=>{let s=k/each+along;if(closed||along)s%=1;return t.spot(n===1&&!closed?.5+0*s:s)})}
+function frame(ms){
+  now=still?0:ms/1000;g.fillStyle="#000";g.fillRect(0,0,W,H);
+  if(doc){
+    const v=playing?live():{...live(),...(drag?editing():{})},t=trace(doc),k=v.scale*zoom,on=t.p.map(p=>toScreen(p,v));
+    g.lineJoin=g.lineCap="round";g.globalAlpha=doc.opacity;g.beginPath();on.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));if(curve().closed(doc))g.closePath();
+    if(doc.fill&&curve().closed(doc)){g.fillStyle=HUES[doc.inside];g.globalAlpha=doc.opacity*.55;g.fill("evenodd");g.globalAlpha=doc.opacity}
+    if(doc.stroke>0&&(!doc.place||doc.place.line)){g.strokeStyle=HUES[doc.colour];g.lineWidth=doc.stroke*k;g.stroke()}
+    else if(!playing){g.strokeStyle="#f1c76a88";g.lineWidth=1;g.setLineDash([3,4]);g.stroke();g.setLineDash([])}
+    if(doc.place){const shape=new Path2D(THINGS[doc.place.what]);g.fillStyle=HUES[doc.place.colour];
+      for(const c of copies(t,v.along)){const[x,y]=toScreen([c.x,c.y],v),z=doc.place.size/20*k;g.save();g.translate(x,y);g.rotate((v.turn*Math.PI/180)+(doc.place.face?c.a:0));g.scale(z,z);g.translate(-10,-10);g.fill(shape);g.restore()}}
+    g.globalAlpha=1;
+    if(!playing){
+      if(boxShown()){const q=corners().map(p=>toScreen(p,v));g.strokeStyle="#8a9aff";g.lineWidth=1.500;g.beginPath();q.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.stroke();g.fillStyle="#fff";for(const[x,y]of q){g.beginPath();g.roundRect(x-6,y-6,12,12,3);g.fill()}}
+      if(pointsShown())doc.points.forEach((p,i)=>{const[x,y]=toScreen(p,v);g.beginPath();g.arc(x,y,picked===i?10:8,0,TAU);g.fillStyle=picked===i?"#8a9aff":"#fff";g.fill();g.lineWidth=2.500;g.strokeStyle=picked===i?"#fff":"#8a9aff";g.stroke()})}
+  }
+  requestAnimationFrame(frame)}
+
+let drag=null;
+const where=e=>{const r=canvas.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+canvas.onpointerdown=e=>{
+  if(!doc||playing)return;const at=where(e),v=live(),near=p=>{const[x,y]=toScreen(p,v);return Math.hypot(x-at[0],y-at[1])};canvas.setPointerCapture(e.pointerId);
+  const best=(list,reach)=>{let k=-1,d=reach;list.forEach((p,i)=>{const q=near(p);if(q<d){d=q;k=i}});return k};
+  if(pointsShown()){const k=best(doc.points,26);if(k>=0){drag={kind:"point",k,at,moved:false};picked=k;draw();return}}
+  if(boxShown()){const k=best(corners(),26);if(k>=0){const m=toScreen([0,0],v);drag={kind:"scale",m,from:Math.hypot(at[0]-m[0],at[1]-m[1]),was:doc.scale,at,moved:false};return}}
+  const t=trace(doc,200),j=best(t.p,24);
+  drag={kind:"move",at,x:doc.x,y:doc.y,moved:false,on:j<0?null:j/200};
+};
+canvas.onpointermove=e=>{
+  if(!drag)return;const at=where(e);if(!drag.moved){if(Math.hypot(at[0]-drag.at[0],at[1]-drag.at[1])<4)return;drag.moved=true;keep()}
+  if(drag.kind==="point")doc.points[drag.k]=toCurve(at,editing()).map(Math.round);
+  if(drag.kind==="scale")doc.scale=clamp(drag.was*Math.hypot(at[0]-drag.m[0],at[1]-drag.m[1])/Math.max(20,drag.from),.2,3);
+  if(drag.kind==="move"){doc.x=Math.round(drag.x+(at[0]-drag.at[0])/zoom);doc.y=Math.round(drag.y+(at[1]-drag.at[1])/zoom)}
+  if(view==="Transform")draw()};
+canvas.onpointerup=canvas.onpointercancel=e=>{
+  if(drag&&!drag.moved&&drag.kind==="move"&&e.type==="pointerup"&&pointsShown()){
+    if(drag.on!==null&&doc.points.length<12){keep();const n=doc.points.length,m=doc.meets?n:n-1,k=Math.min(m-1,Math.floor(drag.on*m))+1;doc.points.splice(k,0,CURVES.curve.at(drag.on,doc).map(Math.round));picked=k}else picked=null}
+  drag=null;draw()};
+
+// ---- the drawer
+const round=(v,step)=>step>=1?String(Math.round(v)):String(+v.toFixed(step<.1?2:1));
+/** A value: a pill; touched, its slider over the pills. */
+const pill=(key,label,value,flip)=>{const b=el("button","pill",label,...(value===undefined?[]:[value instanceof Node?value:el("b","",value)]));b.id="pill-"+key.replace(/\W/g,"");b.setAttribute("aria-pressed",String(flip?flip.on:open===key));b.onclick=()=>{if(flip){keep();flip.turn()}else open=open===key?null:key;draw()};return b};
+const number=(of,key,label,[,min,max,step])=>({key,node:()=>pill(key,label,round(of[key],step)),turn:()=>{
+  const o=el("output","",round(of[key],step)),s=el("input");Object.assign(s,{type:"range",min,max,step,value:of[key],id:"slide-"+key});s.setAttribute("aria-label",label);s.onpointerdown=s.onkeydown=keep;
+  s.oninput=()=>{of[key]=+s.value;o.textContent=round(of[key],step);const b=$("pill-"+key)?.querySelector("b");if(b)b.textContent=o.textContent};return el("div","turn",o,s)}});
+const hue=(of,key,label)=>({key,node:()=>{const i=el("i");i.style.setProperty("--h",HUES[of[key]]);return pill(key,label,i)},turn:()=>{const row=el("div","sw");HUES.forEach((h,k)=>{const b=el("button","",el("i"));b.style.setProperty("--h",h);b.setAttribute("aria-label",`${label} ${k+1}`);b.setAttribute("aria-pressed",String(of[key]===k));b.onclick=()=>{keep();of[key]=k;draw()};row.append(b)});return row}});
+const flag=(of,key,label)=>({key,node:()=>pill(key,label,of[key]?"on":"off",{on:of[key],turn:()=>{of[key]=!of[key]}})});
+const act=(key,label,run)=>({key,node:()=>{const b=el("button","pill",label);b.id="act-"+key;b.onclick=()=>{keep();run();draw()};return b}});
+const values=list=>[...list.filter(v=>v.key===open&&v.turn).map(v=>v.turn()),el("div","pills",...list.map(v=>v.node()))];
+
+function things(){const row=el("div","row");row.setAttribute("role","group");row.setAttribute("aria-label","What sits along the curve");
+  for(const[name,d]of Object.entries(THINGS)){const b=el("button","thing",icon(d,20),name);b.id="thing-"+name;b.setAttribute("aria-pressed",String(doc.place?.what===name));
+    b.onclick=()=>{keep();if(doc.place)doc.place.what=name;else{doc.place={what:name,n:12,size:Math.max(26,Math.round(Math.min(80,doc.stroke*2.4))),colour:5,face:name!=="circle",line:true};open="n"}draw()};row.append(b)}
+  return row}
+const views={
+  Scene:()=>{const b=el("button","held",linePicture(doc.name),el("b","",doc.name),...(doc.place?[icon(THINGS[doc.place.what],20),el("span","",`×${doc.place.n}`)]:[]));b.id="held";b.onclick=()=>{view="Curve";draw()};return[b]},
+  Transform:()=>values([number(doc,"x","x",[0,-170,170,1]),number(doc,"y","y",[0,-170,170,1]),number(doc,"turn","turn",[0,-180,180,1]),number(doc,"scale","scale",[1,.2,3,.01])]),
+  Curve:()=>values([...Object.entries(curve().knobs).map(([k,v])=>number(doc.set,k,k,v)),...(doc.name==="curve"?[flag(doc,"meets","ends meet"),...(picked!==null&&doc.points.length>2?[act("less","Remove point",()=>{doc.points.splice(picked,1);picked=null})]:[])]:[])]),
+  Appearance:()=>values([number(doc,"stroke","stroke",[6,0,40,1]),hue(doc,"colour","stroke colour"),...(curve().closed(doc)?[flag(doc,"fill","fill"),...(doc.fill?[hue(doc,"inside","fill colour")]:[])]:[]),number(doc,"opacity","opacity",[1,0,1,.01])]),
+  Place:()=>doc.place?[things(),...values([number(doc.place,"n","how many",[12,1,48,1]),number(doc.place,"size","size",[26,4,80,1]),hue(doc.place,"colour","colour"),flag(doc.place,"face","face along"),flag(doc.place,"line","line"),act("off","Take off",()=>{doc.place=null;doc.motion=doc.motion.filter(m=>m!=="flows");open=null})])]
+    :[el("p","ask","Put something along this curve"),things()],
+  Motions:()=>{const row=el("div","pills");for(const m of["breathes","turns",...(doc.place?["flows"]:[])]){const on=doc.motion.includes(m);row.append(pill("m"+m,m,undefined,{on,turn:()=>{doc.motion=on?doc.motion.filter(x=>x!==m):[...doc.motion,m]}}))}return[row]},
+};
+function add(){
+  const lib=el("div","lib"),column=(title,...kids)=>lib.append(el("section","",el("h2","",title),el("div","",...kids)));
+  column("Paths",...Object.keys(CURVES).map(n=>{const b=el("button","",linePicture(n),n);b.id="add-"+n;b.onclick=()=>{keep();doc=fresh(n);view="Curve";open=n==="curve"?null:Object.keys(CURVES[n].knobs)[0];picked=null;draw()};return b}));
+  const quiet=(n,d,b)=>el("span","",icon(d,b),n);
+  column("Shapes",...Object.entries(THINGS).map(([n,d])=>quiet(n,d,20)),quiet("polygon","M10 2l7 4v8l-7 4-7-4V6Z",20));
+  const dots=l=>l.map(([x,y])=>`M${x} ${y}h.01`).join("");
+  column("Layouts",quiet("row","M3 4h6v12H3ZM11 4h6v12h-6Z",20),quiet("column","M3 3h14v6H3ZM3 11h14v6H3Z",20),quiet("grid",dots([4,10,16].flatMap(x=>[4,10,16].map(y=>[x,y]))),20),quiet("hex",dots([[10,10],[4,10],[16,10],[7,5],[13,5],[7,15],[13,15]]),20),quiet("seeds",dots(Array.from({length:14},(_,i)=>{const a=i*2.4,r=2.1*Math.sqrt(i+.5);return[+(10+r*Math.cos(a)).toFixed(1),+(10+r*Math.sin(a)).toFixed(1)]})),20),quiet("scatter",dots([[4,6],[9,3],[16,5],[12,9],[5,13],[10,16],[17,13]]),20));
+  return[lib]}
+function draw(){
+  if(!doc)view="Add";
+  const top=$("body").scrollTop,side=$("body").querySelector(".row")?.scrollLeft??0,focus=document.activeElement?.id;
+  const trail=$("trail");
+  if(view==="Add"||view==="Scene")trail.replaceChildren(el("b","",view==="Add"?"Add":"Scene 1"));
+  else{const back=el("button","","Scene 1");back.onclick=()=>{view="Scene";open=picked=null;draw()};
+    const bin=el("button","bin",icon("M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"));bin.setAttribute("aria-label",`Remove this ${doc.name}`);bin.onclick=()=>{keep();doc=null;draw()};
+    trail.replaceChildren(back,el("i","","›"),el("b","",doc.place?`${doc.name} · ${doc.place.n} ${doc.place.what}${doc.place.n===1?"":"s"}`:doc.name),bin)}
+  $("body").replaceChildren(...(view==="Add"?add():views[view]()));$("body").scrollTop=top;const r=$("body").querySelector(".row");if(r)r.scrollLeft=side;
+  $("views").hidden=view==="Add"||view==="Scene";
+  $("views").replaceChildren(...Object.entries(VIEWS).map(([n,d])=>{const b=el("button","",icon(d),n);if(n==="Place")b.firstChild.style.strokeWidth=3.4;b.id="view-"+n;b.setAttribute("role","tab");b.setAttribute("aria-selected",String(view===n));b.onclick=()=>{view=n;open=n==="Appearance"?"stroke":n==="Place"&&doc.place?"n":null;picked=null;draw();$("body").scrollTop=0};return b}));
+  if(focus)$(focus)?.focus({preventScroll:true});
+  $("undo").disabled=past.length===0}
+$("undo").onclick=()=>{const was=past.pop();if(was===undefined)return;const had=doc;doc=JSON.parse(was);picked=null;if(doc&&(!had||view==="Add"))view="Curve";draw()};
+$("play").onclick=()=>{playing=!playing;$("play").textContent=playing?"Edit":"Play";$("page").classList.toggle("playing",playing)};
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({doc,view}));
+const boot=d=>{if(d?.doc?.name in CURVES&&(d.view in views)){doc=d.doc;view=d.view}size();draw();requestAnimationFrame(frame)};
+if(hot?.ready)hot.ready(boot);else boot(hot?.data);
+}
+</script>
+</body>
+</html>

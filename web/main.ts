@@ -22,6 +22,7 @@ import { createPace } from "./render/pace.ts";
 import { createHand } from "./ui/hand.ts";
 import { decorateIcons, icon } from "./ui/icons.ts";
 import { withReach } from "./ui/reach.ts";
+import { hasPoints, pointsOf, relaid, withPoint, withPointAt } from "./ui/curve.ts";
 import { heightAt, topsOf, type Tops } from "./ui/slot-tops.ts";
 import { movedPoint, VALUES, withGiven } from "./ui/slots.ts";
 import { HOLD_AFTER, attachGestures, startDrag } from "./ui/gestures.ts";
@@ -87,7 +88,7 @@ import { isAside, type Placing, type Standing } from "./ui/visual-controls.ts";
 import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { addPart, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
 import { ROOM, deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
-import { SECTIONS, heardAnywhere, isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesNow, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
+import { isCurve, linedBy, SECTIONS, heardAnywhere, isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesNow, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -1929,7 +1930,8 @@ function guidesFor(root: ArrangementRoot): Guide {
   if (guide === undefined) {
     try {
       const { slots, paths, rooms } = slotsOf(root, LIBRARY);
-      guide = { lines: guideOf(root, LIBRARY), centres: copyCentres(root, LIBRARY).slice(0, MARKS_UP_TO), slots: slots.slice(0, MARKS_UP_TO), paths, rooms: rooms.slice(0, MARKS_UP_TO) };
+      // A path with nothing along it has no copies to mark: its line is all there is.
+      guide = { lines: guideOf(root, LIBRARY), centres: isCurve(root, LIBRARY) ? [] : copyCentres(root, LIBRARY).slice(0, MARKS_UP_TO), slots: slots.slice(0, MARKS_UP_TO), paths, rooms: rooms.slice(0, MARKS_UP_TO) };
     } catch {
       guide = { lines: [], centres: [], slots: [], paths: [], rooms: [] };
     }
@@ -2031,6 +2033,8 @@ function knobNow(root: ArrangementRoot, index: number, knob: string): number | u
   if (given === undefined) return entryOf(step.use, LIBRARY).knobs?.[knob]?.default;
   return typeof given === "number" ? given : undefined;
 }
+/** The knob a free curve's point is dragged by: this, then which. */
+const POINT = "point:";
 const knobCache = new WeakMap<ArrangementRoot, Map<number, KnobHandle[]>>();
 /**
  * The chosen step's knobs that move copies, two at most, each on the copy a
@@ -2045,7 +2049,10 @@ function knobHandles(root: ArrangementRoot, index: number): KnobHandle[] {
   const out: KnobHandle[] = [];
   try {
     const step = isArrangement(root) ? (root.steps ?? [])[index] : undefined;
-    if (step !== undefined && isEntryUse(step) && step.off !== true) {
+    if (step !== undefined && isEntryUse(step) && step.off !== true && hasPoints(step, LIBRARY)) {
+      // A free curve: a handle on each of its points (web/ui/curve.ts).
+      for (const [k, at] of pointsOf(step, LIBRARY).entries()) if (at !== undefined) out.push({ knob: `${POINT}${k + 1}`, copy: k + 1, at, label: "", wraps: false });
+    } else if (step !== undefined && isEntryUse(step) && step.off !== true) {
       const centres = copyCentres(root, LIBRARY).slice(0, MARKS_UP_TO);
       const found: (KnobHandle & { moved: number })[] = [];
       for (const [knob, spec] of Object.entries(entryOf(step.use, LIBRARY).knobs ?? {})) {
@@ -2129,6 +2136,8 @@ function guidesIn(root: ArrangementRoot, inner: readonly string[], chain = alone
   const own = empty ? slotsOf(root, LIBRARY, inner) : undefined;
   return { ...all, lines: [], centres: [], rooms: all.rooms.filter(within), slots: own?.slots.filter((_, k) => inCopy(own.copies![k]!.chain, chain)) ?? [], paths: all.paths.filter(within) };
 }
+/** Whether a path is drawn, so its guide need not be. */
+const drawsItself = (root: ArrangementRoot): boolean => (root.path?.strokeWidth ?? 0) > 0 || (root.path?.fillAmount ?? 0) > 0;
 function drawGuides(): void {
   const live = world.entities[selected];
   const roots = live?.definition.arrangements ?? {};
@@ -2140,7 +2149,7 @@ function drawGuides(): void {
   // An empty path always shows in Edit: with nothing drawn on it, its guide is all there is to touch.
   // A shape by itself has none: they are of the copies it is one of.
   const lone = aloneView !== undefined && (focus.at === "part" || (focus.at === "held" && focus.over === undefined));
-  const names = !on || lone ? [] : focusGroup !== undefined ? [focusGroup] : focus.at !== "none" ? [] : Object.keys(roots).filter((name) => shell.showing("inspector") || guidesFor(roots[name]!).slots.length > 0);
+  const names = !on || lone ? [] : focusGroup !== undefined ? [focusGroup] : focus.at !== "none" ? [] : Object.keys(roots).filter((name) => shell.showing("inspector") || guidesFor(roots[name]!).slots.length > 0 || (isCurve(roots[name], LIBRARY) && !drawsItself(roots[name]!)));
   const boxed = on ? boxNow(live!, focus) : undefined;
   if (names.length === 0 && focus.at !== "part" && boxed === undefined) {
     // Cleared by what is there, not by the key: a rebuild forgets the key (taking a group away), and its marks must still go.
@@ -2184,7 +2193,7 @@ function drawGuides(): void {
     // With the group itself chosen, its layout's: what its path is reshaped by.
     const top = focus.at === "step" && focus.group === name && chosenInner.length === 0;
     const opened = top ? focus.step : focus.at === "group" && focus.group === name && chosenInner.length === 0 && focusBar?.view !== "Slots" ? layoutStep(root) : undefined;
-    const knobs = typeof opened === "number" ? knobHandles(root, opened).filter((h) => top || !h.wraps).map((h) => ({ spot: at(h.at), knob: h.knob, copy: h.copy, label: top ? h.label : "", step: opened })) : [];
+    const knobs = typeof opened === "number" ? knobHandles(root, opened).filter((h) => (h.knob.startsWith(POINT) ? focusBar?.view === "Curve" : top || !h.wraps)).map((h) => ({ spot: at(h.at), knob: h.knob, copy: h.copy, label: top ? h.label : "", step: opened })) : [];
     let count: (typeof drawn)[number]["count"];
     if (top && focus.step === "count" && isArrangement(root) && typeof root.count === "number") {
       let reach = 0;
@@ -2228,7 +2237,7 @@ function drawGuides(): void {
   }
   const bright = focus.at === "step";
   const fillingNow = focusBar?.filling;
-  const key = `${JSON.stringify(fillingNow ?? "")}|${guideDragging ?? ""}|${focus.at}|${bright}|${partRing?.at ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.inner}|${d.rooms}|${d.slots.join()}|${d.first}|${d.marks.join()}|${d.acted.join()}|${d.knobs.map((k) => k.spot + k.label).join()}|${d.count?.spot ?? ""}${d.count?.label ?? ""}|${d.nested?.lines ?? ""}|${d.near === undefined ? "" : `${d.near.x} ${d.near.y} ${d.near.r}`}|${d.tops === undefined ? "" : d.tops.line + d.tops.dots.join()}`).join(";") + (boxed === undefined ? "" : boxKey(boxed));
+  const key = `${JSON.stringify(fillingNow ?? "")}|${guideDragging ?? ""}|${focus.at}|${bright}|${partRing?.at ?? ""}|${focusBar?.point ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.inner}|${d.rooms}|${d.slots.join()}|${d.first}|${d.marks.join()}|${d.acted.join()}|${d.knobs.map((k) => k.spot + k.label).join()}|${d.count?.spot ?? ""}${d.count?.label ?? ""}|${d.nested?.lines ?? ""}|${d.near === undefined ? "" : `${d.near.x} ${d.near.y} ${d.near.r}`}|${d.tops === undefined ? "" : d.tops.line + d.tops.dots.join()}`).join(";") + (boxed === undefined ? "" : boxKey(boxed));
   // The bar along the top while a driver is in hand, or the switch in the corner: no handle goes under it.
   const bar = sceneView.querySelector<HTMLElement>(".pick-banner:not([hidden])") ?? (scopeSwitch.hidden ? undefined : scopeSwitch);
   const met = middleLines === undefined ? "" : JSON.stringify([middleLines.on.frame, middleLines.at]);
@@ -2274,8 +2283,10 @@ function drawGuides(): void {
     const all = [...(first === undefined ? marks : [first, ...marks]), ...slots];
     // What a touch finds: the line, and each copy's centre (a layout drawn with no line, seeds, is touched there).
     const hit = svg("path", { class: "guide-hit", d: lines + inner + all.map((spot) => `M${spot}l0 0`).join(""), "data-arrangement": name });
+    const its = world.entities[selected]?.definition.arrangements?.[name];
+    const drawnItself = its !== undefined && isCurve(its, LIBRARY) && drawsItself(its);
     const group = svg("g", { class: `guide${name === guideDragging ? " dragging" : ""}${bright ? " bright" : ""}` });
-    group.append(hit, svg("path", { class: "guide-line", d: lines }));
+    group.append(hit, svg("path", { class: "guide-line", d: drawnItself ? "" : lines }));
     if (rooms !== "") group.append(svg("path", { class: "guide-line room", d: rooms }));
     if (inner !== "") group.append(svg("path", { class: "guide-line inner", d: inner }));
     if (nested !== undefined) group.append(svg("path", { class: "guide-line chosen", d: nested.lines }), svg("path", { class: "guide-line chosen here", d: nested.here }));
@@ -2312,7 +2323,7 @@ function drawGuides(): void {
       const at = { cx: x, cy: y, "data-arrangement": name, "data-handle": "knob", "data-knob": k.knob, "data-step": String(k.step), "data-copy": String(k.copy) };
       const it = svg("g", { class: "guide" });
       // Small and white, as the box's are: the copy it is on still shows round it, and is not taken for a dark one.
-      it.append(svg("circle", { ...at, class: "handle knob", r: "5" }), svg("circle", { ...at, class: "box-hit", r: "15" }));
+      it.append(svg("circle", { ...at, class: `handle knob${k.knob === `${POINT}${focusBar?.point ?? 0}` ? " on" : ""}`, r: k.knob.startsWith(POINT) ? "7" : "5" }), svg("circle", { ...at, class: "box-hit", r: "15" }));
       if (k.label !== "") it.append(Object.assign(svg("text", { class: "handle-label", x, y: String(+y + 26), "text-anchor": "middle" }), { textContent: k.label }));
       reshape.push(it);
     }
@@ -3420,6 +3431,8 @@ guideMark.addEventListener("pointerdown", (event) => {
     moving = false;
     middleLines = undefined;
     if (to !== undefined) return write(to, true);
+    // On a free curve's line while it is shaped: a point there.
+    if (entity === selected && !still && focusBar?.view === "Curve" && addPointAt(entity, name!, e)) return;
     // A touch on the line, not a drag: as a touch on the scene there (a copy under it, its group or the copy).
     if (entity === selected) {
       const release = playTouched(e.clientX, e.clientY);
@@ -3432,6 +3445,31 @@ guideMark.addEventListener("pointerdown", (event) => {
   window.addEventListener("pointerup", up);
   window.addEventListener("pointercancel", up);
 });
+
+/** A point put into a free curve where its line is touched; false where it is no such curve, or has as many as it can. */
+function addPointAt(entity: string, name: string, event: PointerEvent): boolean {
+  const live = world.entities[entity]!;
+  const root = live.definition.arrangements?.[name];
+  const use = root === undefined ? undefined : linedBy(root, LIBRARY);
+  if (root === undefined || !hasPoints(use, LIBRARY)) return false;
+  const box = guideMark.getBoundingClientRect();
+  const frame = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY)[pathName(name)] ?? { x: 0, y: 0, angle: 0, scale: 1 };
+  const toScreen = onScreen();
+  const middle = toScreen(frame);
+  const scale = frame.scale * toScreen.scale;
+  const at = turned({ x: (event.clientX - box.left - middle.x) / scale, y: (event.clientY - box.top - middle.y) / scale }, -frame.angle);
+  const added = withPointAt(use, guidesFor(root).lines.flat(), at, LIBRARY);
+  if (added === undefined) return false;
+  try {
+    rebuildSized(entity, { definition: withArrangement(live.definition, name, relaid(root, LIBRARY, () => added.use)) });
+  } catch (error) {
+    console.warn(error);
+    return false;
+  }
+  focusBar!.point = added.n;
+  needsDraw = true;
+  return true;
+}
 
 /** A point of the slots' height or width curve, dragged on the scene: up and down what it stands in, as on its lane. */
 function dragTop(event: PointerEvent, entity: string, name: string, index: number): void {
@@ -3574,6 +3612,7 @@ function dragKnob(event: PointerEvent, entity: string, name: string, root: Arran
   const next = (e: PointerEvent): ArrangementRoot => {
     if (handle === "count") return { ...root, count: Math.max(1, Math.min(ARRANGEMENT_BUDGET, fromCount + Math.round((e.clientX - event.clientX) / 14))) } as ArrangementRoot;
     if (typeof index !== "number") return root;
+    if (knob.startsWith(POINT)) return relaid(root, LIBRARY, (use) => withPoint(use, copy, inFrame(e)));
     const value = knobFor(root, index, knob, copy, inFrame(e));
     return value === undefined ? root : withKnob(root, index, knob, value);
   };
@@ -3614,8 +3653,10 @@ function dragKnob(event: PointerEvent, entity: string, name: string, root: Arran
     guideDragging = undefined;
     knobPreview = undefined;
     if (last !== made) keep(last);
-    // Tapped, not dragged: that knob linked.
-    else if (last === root && index !== undefined) {
+    // Tapped, not dragged: a curve's point picked, to take away; any other knob linked.
+    else if (knob.startsWith(POINT)) {
+      if (focusBar !== undefined) focusBar.point = copy;
+    } else if (last === root && index !== undefined) {
       const key = stepKeys(root.steps ?? [])[index];
       if (key !== undefined) linkHandle([`${pathName(name)}.${key}.${knob}`]);
     }

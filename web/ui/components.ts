@@ -20,13 +20,13 @@
 // changes it as it is dragged for a small group, and when it is let go of for
 // a large one, since every copy is made again.
 
-import { ARRANGEMENT_BUDGET, componentKind, isShapeMade, entryOf, guideOf, pathName, isArrangement, isHole, isEntryUse, isMoveStep, openShape, parseFormula, sizedAsBefore, type Arrangement, type LibraryEntry, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
+import { ARRANGEMENT_BUDGET, componentKind, isShapeMade, entryOf, guideOf, pathName, isArrangement, isHole, isEntryUse, linedBy, isMoveStep, openShape, parseFormula, sizedAsBefore, type Arrangement, type LibraryEntry, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
 import { entryPicture } from "./add-columns.ts";
 import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
 import { measuredRows, shownAs, type Measure, type Measuring } from "./measures.ts";
 import { counted, fallbackScale, numberControl, placeScale, type NumberControl, type Scale } from "./number.ts";
-import { givesRooms, applyEntry, byItself, EMITTERS, entriesIn, formulaOf, freshName, knobNumber, madeCount, movedStep, openAsComponents, repeatGroup, rollRoot, rootFor, STARTERS, starterRoot, selected, switched, withArrangement } from "./compose.ts";
+import { givesRooms, applyEntry, byItself, curveOf, EMITTERS, entriesIn, entryLabel, pathsIn, spreadsIn, formulaOf, freshName, knobNumber, madeCount, movedStep, openAsComponents, repeatGroup, rollRoot, rootFor, STARTERS, starterRoot, selected, switched, withArrangement } from "./compose.ts";
 
 export interface ComponentsContext {
   readonly definition: EntityDefinition;
@@ -36,7 +36,7 @@ export interface ComponentsContext {
   /** Say what an edit did, with Undo back to `before` if given. */
   readonly announce?: (text: string, before?: EntityDefinition) => void;
   /** Open the folder of the arrangement `name` once the Inspector is built again. */
-  readonly reveal: (name: string) => void;
+  readonly reveal: (name: string, root: ArrangementRoot) => void;
   /** The person's own components that may go here (web/parts.ts). */
   readonly parts?: () => readonly (readonly [string, LibraryEntry])[];
   /** Add a voice, a sound played by touch (ui/voices.ts), where one can be. */
@@ -390,13 +390,19 @@ export function placeRows(made: ShapeMade | EntryUse | Arrangement, ui: Ui, set:
  * A held shape's values as every level's are: its place in each copy (Transform), its form (Shape) and how it looks,
  * its opacity with it (Appearance).
  */
-export function shapeSections(made: EntryUse | ShapeMade, ui: Ui, set: (made: Made) => string | undefined, path: string): { readonly transform: HTMLElement[]; readonly shape: HTMLElement[]; readonly appearance: HTMLElement[] } | undefined {
+export function shapeSections(made: EntryUse | ShapeMade, ui: Ui, set: (made: Made) => string | undefined, path: string): { readonly transform: HTMLElement[]; readonly shape: HTMLElement[]; readonly appearance: HTMLElement[]; /** Of those, its first colour. */ readonly colour: HTMLElement[] } | undefined {
   const of = shapeOf(made, ui.registry);
   if (of === undefined) return undefined;
   const placed = placeRows(made, ui, set, path);
-  const out = { transform: placed.transform, shape: [] as HTMLElement[], appearance: [] as HTMLElement[] };
+  const out = { transform: placed.transform, shape: [] as HTMLElement[], appearance: [] as HTMLElement[], colour: [] as HTMLElement[] };
+  let first: string | undefined;
   const sections = of.kind.properties as Readonly<Record<string, { readonly section?: string }>>;
-  for (const row of rowsShown(of, ui)) (sections[row.key]?.section === "appearance" ? out.appearance : out.shape).push(propertyRow(row, row.base, ui, writer(made, of, ui, set, row.sets ?? row.key), `shape:${path}/${row.key}`));
+  for (const row of rowsShown(of, ui)) {
+    const line = propertyRow(row, row.base, ui, writer(made, of, ui, set, row.sets ?? row.key), `shape:${path}/${row.key}`);
+    (sections[row.key]?.section === "appearance" ? out.appearance : out.shape).push(line);
+    const colour = /^(.+)\.[lch]$/.exec(row.key)?.[1];
+    if (colour !== undefined && colour === (first ??= colour)) out.colour.push(line);
+  }
   // Its opacity after its colours.
   out.appearance.push(...placed.opacity);
   return out;
@@ -499,10 +505,10 @@ function arrangementBody(arrangement: Arrangement, ui: Ui, set: (a: Arrangement)
 
 /** Apply: a row of chips for each kind of step; a touch adds it to the group (a lone shape wrapped so it can take it). */
 /** A layout's path in little, drawn on its chip (docs/stack-plan.md, Guides): the shape its copies follow, before it is applied. */
-export function pathPreview(name: string, registry: Registry): SVGSVGElement | undefined {
+export function pathPreview(name: string, registry: Registry, root = { count: 12, steps: [{ use: name }], each: { dot: { kind: "disc" } } } as unknown as ArrangementRoot): SVGSVGElement | undefined {
   let lines;
   try {
-    lines = guideOf({ count: 12, steps: [{ use: name }], each: { dot: { kind: "disc" } } } as unknown as ArrangementRoot, registry, 8);
+    lines = guideOf(root, registry, 8);
   } catch {
     return undefined;
   }
@@ -536,6 +542,7 @@ export function applyStrip(root: ArrangementRoot, ui: Ui, apply: (next: Arrangem
     for (const [name, entry] of entriesIn(ui.registry, group)) {
       if (!some && BY_SLOTS.includes(name)) continue;
       if (entry.needs === "rooms" && !(isArrangement(root) && givesRooms(root, ui.registry))) continue;
+      if (entry.former === true || (entry.needs === "line" && linedBy(root, ui.registry) === undefined)) continue;
       if (entry.needs === "emits" && !(isArrangement(root) && root.emits !== undefined)) continue;
       const chip = smallButton(name, `${label}: ${entry.about}`, () => void (instead(name) || apply(applyEntry(root, name, ui.registry))), "chip apply-chip");
       if (group === "place") {
@@ -660,7 +667,7 @@ export function addPanel(context: ComponentsContext): HTMLElement {
   const add = (entryName: string, root: ArrangementRoot, called = entryName) => {
     const name = freshName(definition, called);
     // Marked open first: the change redraws the inspector at once.
-    context.reveal(name);
+    context.reveal(name, root);
     const refused = context.change(withArrangement(definition, name, root));
     if (refused !== undefined) return void (status.textContent = refused);
     context.announce?.(`${name} added`, definition);
@@ -671,8 +678,8 @@ export function addPanel(context: ComponentsContext): HTMLElement {
     kind.dataset.kind = title;
     box.append(kind);
   };
-  const chip = (label: string, title: string, iconName: Parameters<typeof icon>[0], then: () => void, root?: () => ArrangementRoot) => {
-    const b = el("button", "chip lib", root === undefined ? icon(iconName) : entryPicture(label, root, registry, icon(iconName)), el("span", "", label));
+  const chip = (label: string, title: string, iconName: Parameters<typeof icon>[0], then: () => void, root?: () => ArrangementRoot, key = label) => {
+    const b = el("button", "chip lib", root === undefined ? icon(iconName) : entryPicture(key, root, registry, icon(iconName)), el("span", "", label));
     b.type = "button";
     b.title = b.ariaLabel = label;
     b.ariaDescription = title;
@@ -688,10 +695,14 @@ export function addPanel(context: ComponentsContext): HTMLElement {
       return b;
     }),
     ...entriesIn(registry, "composition").map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)), () => rootFor(name, entry))),
+    ...spreadsIn(registry).map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)), () => rootFor(name, entry))),
   ]);
   group("Shapes", entriesIn(registry, "shape").map(([name, entry]) => chip(name, entry.about, componentIcon((entry.makes as ShapeMade).kind), () => add(name, byItself(rootFor(name, entry), registry)), () => rootFor(name, entry))));
   group("Emitters", EMITTERS.map(({ label, about, root }) => chip(label, about, "arrange", () => add(label, root), () => root)));
   if (context.voice !== undefined) group("Sounds", [chip("voice", "A sound played by touch", "voice", context.voice)]);
-  group("Paths", entriesIn(registry, "place").filter(([, entry]) => entry.container === undefined && entry.needs !== "emits").map(([name, entry]) => chip(name, `An empty path, ${entry.about}: fill it with shapes or other paths`, "arrange", () => add(name, rootFor(name, entry)), () => rootFor(name, entry))));
+  group("Paths", pathsIn(registry).map(([name, entry]) => {
+    const called = entryLabel(name, registry);
+    return chip(called, entry.about, "arrange", () => add(called, curveOf(name) as ArrangementRoot), () => curveOf(name) as ArrangementRoot, `path ${name}`);
+  }));
   return box;
 }

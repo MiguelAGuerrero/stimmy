@@ -39,13 +39,14 @@
 // and siblings (`trail`, `scope`). The bar is a sheet (web/index.html, "Sheets"): it scrolls
 // within its own height, the scene above it.
 
-import { addedAt, EMITTERS, allAlike, inEverySlot, inRoom, fixedSize, byItself, emptyPath, emptySlots, entriesIn, filtersIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, wrappedIn, takenOffAt, withPathAt, movedInto, movedStep, partLabel, pathSplit, repeatGroup, rootFor, withArrangement } from "./compose.ts";
+import { roomIn, clearedCurve, CURVE_STROKE, curveOf, entryLabel, pathsIn, spreadsIn, addedAt, EMITTERS, allAlike, inEverySlot, inRoom, fixedSize, byItself, emptyPath, emptySlots, entriesIn, filtersIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, wrappedIn, takenOffAt, withPathAt, movedInto, movedStep, partLabel, pathSplit, repeatGroup, rootFor, withArrangement } from "./compose.ts";
 import { asValue, formulaField, type Ui, addPanel, entryFace, partName, applyStrip, propertyLabel, rowScale, withLock, groupBody, knobRows, madeBody, pathPreview, placeRows, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
 import { switched } from "./compose.ts";
 import { dial, placePad, type Placing, type Standing } from "./visual-controls.ts";
 import { blendStrip, previewTile, showChosen } from "./blend-section.ts";
 import { canvasActions, type CanvasAction } from "./canvas-actions.ts";
-import { emptyView } from "./empty-view.ts";
+import { hasPoints, pointsOf, withoutPoint } from "./curve.ts";
+import { emptyLine, emptyView } from "./empty-view.ts";
 import { entryPicture, inColumns, kindsIn } from "./add-columns.ts";
 import { valuesIn, valueTile, valueTrace, type ValueRow } from "./value-tiles.ts";
 import type { ExpressionView } from "./expression-view.ts";
@@ -72,7 +73,7 @@ import { subjectOf } from "./state-chart.ts";
 import type { StatesAt } from "./states.ts";
 import { copiesOf, PLAYED_MOTIONS, playing, withPlayed, type Heard, type Played } from "./reach.ts";
 import { givenPage, givenTile, LOOK_OF, pictureOf, slotsView, withGiven, type PlayedHooks } from "./slots.ts";
-import { isBehaviour, type BehaviourUse, ARRANGEMENT_BUDGET, blendOf, layerLook, layout, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, spacing, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, guideOf, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step, type Given, type Spot } from "../../src/scene/index.ts";
+import { isCurve, linedBy, isBehaviour, type BehaviourUse, ARRANGEMENT_BUDGET, blendOf, layerLook, layout, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, guideOf, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step, type Given, type Spot } from "../../src/scene/index.ts";
 import { BLENDS, THROUGH } from "../../src/library/index.ts";
 
 export type Focus =
@@ -209,6 +210,8 @@ export interface FocusBar {
   readonly choosing: boolean;
   /** The section of it gone into, if any. */
   readonly section: string | undefined;
+  /** The point of a free curve last touched, from 1, while its Curve view is open. */
+  point: number | undefined;
   set(focus: Focus): void;
   /** Up a level, as a touch outside goes: out of a section first. */
   out(): void;
@@ -437,7 +440,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   // Under the trail, over the values they switch (the owner, step 281: "that shows that you're modifying your place in the hierarchy").
   head.after(views);
   /** Each view's icon, by its name: one with none is its name alone. */
-  const VIEW_ICONS: Readonly<Record<string, IconName>> = { Transform: "move", Shape: "polygon", Appearance: "colour", Layer: "layers", Layout: "arrange", [SLOTS]: "slots", History: "ago", Motions: "pulse", States: "state", Voice: "voice", Sound: "sound", Effect: "adjust", Slot: "inside", [ALL]: "faders", Inspector: "inspect" };
+  const VIEW_ICONS: Readonly<Record<string, IconName>> = { Transform: "move", Shape: "polygon", Appearance: "colour", Layer: "layers", Layout: "arrange", [CURVE]: "curve", [PLACE]: "arrange", [SLOTS]: "slots", History: "ago", Motions: "pulse", States: "state", Voice: "voice", Sound: "sound", Effect: "adjust", Slot: "inside", [ALL]: "faders", Inspector: "inspect" };
   /** The views of the level, on the canvas, the one gone into pressed; what is added from is not a view of anything, and stays a row in the drawer. */
   const onCanvas = () => focus.at !== "adding";
   const showViews = (all: HTMLElement | null | undefined) => {
@@ -604,6 +607,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     opened = into;
     valued = value;
     if (into !== MOTIONS || value !== via?.rack) via = undefined;
+    if (levelKey(next) !== levelKey(focus) || into !== CURVE) point = undefined;
     if (levelKey(next) !== levelKey(focus)) {
       picked = undefined;
       asking = undefined;
@@ -671,7 +675,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     return trailOf(items);
   };
   /** A group's layout, a step's level up. */
-  const layoutCrumb = (group: string, inner: readonly string[]): Crumb => ({ label: "Layout", to: { at: "group", group, inner }, section: "Layout" });
+  const layoutCrumb = (group: string, inner: readonly string[]): Crumb => {
+    const label = layoutView(levelOf(rootOf(group)!, inner));
+    return { label, to: { at: "group", group, inner }, section: label };
+  };
+  /** The view a level's copies are laid out in: for a path, what is put along it. */
+  const layoutView = (level: ArrangementRoot | undefined): string => (linedBy(level, hooks.registry) === undefined ? "Layout" : PLACE);
   const trailOf = (items: readonly Crumb[], leave?: () => void) => {
     const nav = el("nav", "focus-crumbs scroll-x");
     nav.setAttribute("aria-label", "Where you are");
@@ -727,7 +736,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   };
   const madeCard = (label: string, made: Made, definition: EntityDefinition, to: Focus): Card => {
     const shape = isArrangement(made) ? undefined : shapeOf(made, hooks.registry);
-    return { label, face: isArrangement(made) ? copiesFace(made) : icon(shape === undefined ? "arrange" : componentIcon(shape.shape.kind)), to };
+    const line = linedBy(made, hooks.registry);
+    return { label, face: line !== undefined && isCurve(made, hooks.registry) ? pathPreview(line.use, hooks.registry, made as ArrangementRoot) ?? icon("curve") : isArrangement(made) ? copiesFace(made) : icon(shape === undefined ? "arrange" : componentIcon(shape.shape.kind)), to };
   };
   /** What the scene holds: its effects, then its entities (the one it has is the scene, so what that holds). */
   const sceneContents = (): Card[] => {
@@ -779,7 +789,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       }
       const label = isArrangement(level) ? madeName(made, hooks.registry, key) : madeName(made, hooks.registry, isEntryUse(made) ? made.use : name);
       return isLevel(made)
-        ? madeCard(heldLabel(label, made), made, definition, { at: "group", group, inner: [...inner, key] })
+        ? madeCard(heldLabel(label, made, hooks.registry), made, definition, { at: "group", group, inner: [...inner, key] })
         : madeCard(label, made, definition, { at: "held", group, inner, key });
     };
     // Where every copy holds them all, those listed later are in front: front first, each with a grip.
@@ -886,7 +896,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const out: Crumb[] = [...downTo(definition, group), { label: groupLabel(definition, group, hooks.registry), to: { at: "group", group } }];
     inner.forEach((key, k) => {
       const path = root === undefined ? undefined : madeAt(root, inner.slice(0, k + 1));
-      out.push({ label: path === undefined ? key : heldLabel(madeName(path, hooks.registry, key.replace(/^\[(.*)\]$/, "$1")), path), to: { at: "group", group, inner: inner.slice(0, k + 1) } });
+      out.push({ label: path === undefined ? key : heldLabel(madeName(path, hooks.registry, key.replace(/^\[(.*)\]$/, "$1")), path, hooks.registry), to: { at: "group", group, inner: inner.slice(0, k + 1) } });
     });
     return out;
   };
@@ -992,7 +1002,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const own = made.own?.includes(look) === true;
     return {
       look, given, own,
-      from: heldLabel(at.inner.at(-1) ?? at.group, level!),
+      from: heldLabel(at.inner.at(-1) ?? at.group, level!, hooks.registry),
       spots: spotsOf(level!),
       key: `${hooks.scene.chosen()}/${at.group}/${at.inner.join("/")}`,
       give: (next: Given | undefined) => {
@@ -1102,7 +1112,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       return b;
     };
     row.append(tile([el("span", "stack-count", `×${typeof level.count === "number" ? level.count : "…"}`)], level.emits === undefined ? "how many" : "throws", level.emits === undefined ? "How many copies" : "How many it throws, and how long each lives", () => go({ at: "step", group, inner, step: "count" }), chosen === "count" ? "on" : ""));
+    const line = linedBy(level, hooks.registry);
     steps.forEach((step, index) => {
+      // Its line is the path's own, in the Curve view.
+      if (step === line) return;
       const name = isEntryUse(step) ? step.use : verbOf(step, hooks.registry);
       const about = isEntryUse(step) ? entryOf(step.use, hooks.registry).about : verbOf(step, hooks.registry);
       const b = tile([thumb(looks[index + 1] ?? [], reach, isMoveStep(step))], name, `${name}: ${about}`, () => go({ at: "step", group, inner, step: index }), `${chosen === index ? "on" : ""}${step.off === true ? " off" : ""}`);
@@ -2003,12 +2016,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }))];
   };
   /** The layouts a path's copies may be placed by, the one it has lit. */
-  const strategies = (group: string, inner: readonly string[], level: Arrangement): HTMLElement => {
+  const strategies = (group: string, inner: readonly string[], level: Arrangement, wanted: (entry: LibraryEntry) => boolean = () => true): HTMLElement => {
     const now = (level.steps ?? []).find((step) => isEntryUse(step) && entryOf(step.use, hooks.registry).group === "place") as EntryUse | undefined;
-    const all = entriesIn(hooks.registry, "place").filter(([, entry]) => entry.needs !== "emits" || level.emits !== undefined);
+    const all = entriesIn(hooks.registry, "place").filter(([name, entry]) => name === now?.use || (wanted(entry) && entry.former !== true && (entry.needs !== "emits" || level.emits !== undefined)));
     const row = el("div", "focus-strategies scroll-x", ...[...all.filter(([, entry]) => entry.container !== undefined), ...all.filter(([, entry]) => entry.container === undefined)].map(([name]) => {
-      const b = chip(name, `Lay the copies out by ${name}`, () => {
-        if (name !== now?.use) setLevel(group, inner, laidOutBy(level, name, hooks.registry) as ArrangementRoot, `laid out by ${name}`);
+      const called = entryLabel(name, hooks.registry);
+      const b = chip(called, `Lay the copies out by ${called}`, () => {
+        if (name !== now?.use) setLevel(group, inner, laidOutBy(level, name, hooks.registry) as ArrangementRoot, `laid out by ${called}`);
       }, name === now?.use ? "small on" : "small");
       const preview = pathPreview(name, hooks.registry);
       if (preview !== undefined) b.prepend(preview);
@@ -2577,6 +2591,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   };
   /** The kind of thing last picked to fill a place: the next place opens on it. */
   let fillKind: string | undefined;
+  /** The point of a free curve last touched on the scene, from 1. */
+  let point: number | undefined;
   /** Whether what is picked for a slot of a layout whose slots are all still empty goes in every one of them. */
   let everySlot = true;
   /** Every slot, or the one touched: asked where a layout has a slot each and nothing in any. */
@@ -2645,7 +2661,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const slotted = !isArrangement(level) || givesRooms(level, hooks.registry) || (replace !== undefined && level.each[replace]?.fit !== undefined);
     const vacant = replace !== undefined && emptySlots(root, inner, hooks.registry).includes(replace);
     // What fills it sized to its copies (`fitted`): how far apart they are.
-    const room = spacing(slotsOf(root, hooks.registry, inner).slots);
+    const room = roomIn(root, hooks.registry, inner);
     // In a room of its own it fits that, again as the room changes; so does a component, wherever it goes.
     const fit = (made: Made): Made => (made.fit !== undefined && slotted ? made : slotted || partOf(made) !== undefined ? inRoom(made, level, hooks.registry) : fitted(isArrangement(made) ? plainly(made) : made, room, hooks.registry));
     const fill = (made: Made, said: string, name?: string) => {
@@ -2660,6 +2676,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       }
       const next = addedAt(root, inner, fit(made), name, replace);
       if (setRoot(group, next, said) !== undefined) return;
+      // The first thing along a path: how many, and how they sit on it, are where it was picked.
+      if (isCurve(level, hooks.registry) && !isLevel(made)) {
+        go({ at: "group", group, inner }, PLACE);
+        return void (body.scrollTop = 0);
+      }
       // On to the next slot nothing fills: what was put in, if it has any, else beside it.
       const added = isLevel(made) ? Object.keys(isArrangement(level) ? (madeAt(next, inner) as Arrangement).each : {}).find((key) => isArrangement(level) && !Object.hasOwn(level.each, key)) ?? replace : undefined;
       if (added !== undefined && isLevel(madeAt(next, [...inner, added]))) return go({ at: "group", group, inner: [...inner, added] });
@@ -2680,7 +2701,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       b.addEventListener("click", then);
       return b;
     };
-    const where = heldLabel(inner.at(-1) ?? group, level);
+    const where = heldLabel(inner.at(-1) ?? group, level, hooks.registry);
     const onIt = isEntryUse(level) ? `in ${groupLabel(definition, group, hooks.registry)}` : `on each of ${where}`;
     section("Yours", hooks.parts.offered().map(([name, entry]) => libChip(entry.label ?? name, entry.about, () => fill({ use: name }, `${entry.label} in ${isEntryUse(level) ? groupLabel(definition, group, hooks.registry) : where}`, partName(entry.label ?? name)), entryFace(name, entry, hooks.registry))));
     section("Shapes", entriesIn(hooks.registry, "shape").map(([name, entry]) => libChip(name, entry.about, () => fill({ use: name }, `${name} ${onIt}`), entryFace(name, entry, hooks.registry))));
@@ -2688,9 +2709,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       ...entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container !== undefined).map(([name, entry]) => libChip(name, entry.about, () => fill(emptyPath(name, hooks.registry), `a ${name} in ${where}`, name), entryFace(name, entry, hooks.registry))),
       // The designs, each a layout whose slots shape what is put in them (they were Compositions until step 343).
       ...entriesIn(hooks.registry, "composition").map(([name, entry]) => libChip(name, entry.about, () => fill({ use: name }, `${name} ${onIt}`), entryFace(name, entry, hooks.registry))),
+      ...spreadsIn(hooks.registry).map(([name, entry]) => libChip(name, entry.about, () => fill(emptyPath(name, hooks.registry), `a ${name} on each of ${where}`, name), entryFace(name, entry, hooks.registry))),
     ]);
     section("Emitters", EMITTERS.map(({ label, about, root }) => libChip(label, about, () => fill(root, `${label} ${onIt}`, label), entryPicture(label, () => root, hooks.registry, icon("arrange")))));
-    section("Paths", entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container === undefined && entry.needs !== "emits").map(([name, entry]) => libChip(name, `An empty ${name} on each copy, to fill in turn: ${entry.about}`, () => fill(emptyPath(name), `a ${name} on each of ${where}`, name), entryFace(name, entry, hooks.registry))));
+    section("Paths", pathsIn(hooks.registry).map(([name, entry]) => {
+      const called = entryLabel(name, hooks.registry);
+      return libChip(called, entry.about, () => fill(emptyPath(name, hooks.registry), `a ${called} on each of ${where}`, called), entryPicture(`path ${name}`, () => curveOf(name) as ArrangementRoot, hooks.registry, icon("arrange")));
+    }));
     // Groups already in the scene, moved in: each copy then holds that group, one thing edited once.
     if (replace === undefined) {
       const others = Object.keys(definition.arrangements ?? {}).filter((name) => name !== group);
@@ -2723,9 +2748,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       }));
     };
     // The designs are layouts too, as in Add (step 343).
-    into("Layouts", [...entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container !== undefined), ...entriesIn(hooks.registry, "composition")]);
+    into("Layouts", [...entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container !== undefined), ...entriesIn(hooks.registry, "composition"), ...spreadsIn(hooks.registry)]);
     into("Yours", hooks.parts.offered().filter(([name]) => slotsOfEntry(name, hooks.registry).length > 0));
-    into("Paths", entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container === undefined && entry.needs !== "emits"));
+    into("Paths", pathsIn(hooks.registry));
     return box;
   };
   /** How far along its path the copies of `component` sit: once round is 1, and it goes round. */
@@ -2761,7 +2786,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const entity = hooks.scene.chosen();
     if (levelKey(focus) !== was || (drawnEntity !== undefined && entity !== drawnEntity)) [opened, choice] = [undefined, undefined];
     drawnEntity = entity;
-    if (focus.at === "step") opened = "Layout";
+    if (focus.at === "step") opened = layoutView(levelOf(rootOf(focus.group)!, focus.inner ?? []));
     // One removed, or an edit undone: back to the list of them.
     if (opened === STATES && valued !== undefined && hooks.stateName(valued) === undefined) valued = undefined;
     // A motion taken off: what is left, or the ones to pick from.
@@ -2964,7 +2989,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
             if (made !== undefined) go({ at: "part", component: made }, VOICE);
           },
           // What is added is chosen: its steps next.
-          reveal: (name) => (focus = { at: "group", group: name }),
+          reveal: (name, root) => {
+            focus = { at: "group", group: name };
+            // A path's own shape, to draw it with.
+            if (isCurve(root, hooks.registry)) [opened, valued] = [CURVE, undefined];
+          },
         }));
         if (upright.matches && !bare) inColumns(body.querySelector<HTMLElement>(".components-add")!, rich);
         break;
@@ -2985,16 +3014,18 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const its = partOf(level);
         if (its !== undefined) head.append(chip("Edit", `Edit ${madeName(level, hooks.registry, its)}, everywhere it is used`, () => hooks.parts.open(its), "small"));
         const holds = heldCards(definition, group, inner);
+        const line = linedBy(level, hooks.registry);
+        const bare = isCurve(level, hooks.registry);
         // What every copy holds is a list as the scene's is, added to the same way; what is dealt out to them is filled on the canvas.
         const lists = holds.length > 0 && at === undefined && holdsLayers(definition, { group, inner });
         if (lists) head.append(chip("＋ Add", "Put a shape, another path or a group of the scene on each copy", () => go({ at: "filling", group, inner }), "add"), effectChip());
-        else if (isArrangement(level)) actions.push(choosingAt({ at: "filling", group, inner }, "Fill", "add"));
+        else if (isArrangement(level) && !bare) actions.push(choosingAt({ at: "filling", group, inner }, "Fill", "add"));
         actions.push(choosingAt({ at: "wrapping", group, inner }, "Put inside", "inside"));
         actions.push(...duplicating(definition));
         if (inner.length === 0 && its === undefined) actions.push(choosing("save", "Save as component", "component"));
         // What each copy holds, first: what a level is gone through for. Then its properties, closed.
         // Holding nothing yet, one empty row, filled by a touch as an empty slot is.
-        const listed: Card[] = holds.length > 0 || !isArrangement(level) ? holds : [{ label: "Fill", face: icon("add"), to: { at: "filling", group, inner }, empty: true }];
+        const listed: Card[] = holds.length > 0 || !isArrangement(level) || bare ? holds : [{ label: "Fill", face: icon("add"), to: { at: "filling", group, inner }, empty: true }];
         if (listed.length > 0 && at === undefined) body.append(layered(definition, listed, { group, inner }));
         if (at === undefined && inner.length > 0) body.append(...inSlot(group, inner));
         // With no look of its own, how much of it shows is with where it is.
@@ -3023,12 +3054,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         }
         const steps = level.steps ?? [];
         const keys = stepKeys(steps);
-        const layout = folding(el("section", "level-section", stack(group, inner, level, at as number | "count" | "along" | undefined)), "Layout");
+        // Its own shape before what goes along it.
+        const shape = line !== undefined && at === undefined ? section(CURVE) : undefined;
+        const layout = folding(el("section", "level-section", stack(group, inner, level, at as number | "count" | "along" | undefined)), layoutView(level));
         const step = typeof at === "number" ? steps[at] : undefined;
         if (typeof at === "number" && step !== undefined) {
           const set = (changed: Step | undefined) => {
             const refused = keep({ ...level, steps: changed === undefined ? steps.filter((_, i) => i !== at) : steps.map((s, i) => (i === at ? changed : s)) } as ArrangementRoot);
-            if (refused === undefined && changed === undefined) go({ at: "group", group, inner }, "Layout");
+            if (refused === undefined && changed === undefined) go({ at: "group", group, inner }, layoutView(level));
             return refused;
           };
           // The stack above says which and shows it; its name, off and remove, then only its knobs.
@@ -3051,11 +3084,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
             },
           }, `focus:${group}/${inner.join("/")}/${at}`, true));
         } else {
-          if (at === undefined) layout.append(strategies(group, inner, level), ...rules(group, inner, level));
+          if (line !== undefined && at === undefined) layout.append(...rules(group, inner, level));
+          else if (at === undefined) layout.append(strategies(group, inner, level), ...rules(group, inner, level));
           if (at !== "along") layout.append(...emitRows(group, inner, component, level, controls), countRow(group, inner, level, controls));
           // The layout its copies follow: its knobs at hand, the other steps' a tile away.
           const first = steps.findIndex((s) => isEntryUse(s) && s.off !== true && entryOf(s.use, hooks.registry).group === "place");
-          if (at === undefined && first >= 0) {
+          if (at === undefined && first >= 0 && line === undefined) {
             const use = steps[first] as EntryUse;
             // In a slot that gives it a room, it is as large as that.
             const gives = entryOf(use.use, hooks.registry).container !== undefined;
@@ -3076,11 +3110,70 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
             layout.append(knobRows(use, linkable(controls, component, `${keys[first]}.`), (knobs) => keep({ ...level, steps: steps.map((s, i) => (i === first ? { ...use, knobs } : s)) } as ArrangementRoot), `focus:${group}/${inner.join("/")}/${first}`, roomed));
           }
           if (at !== "count") layout.append(...along);
+          if (line !== undefined && at === undefined) {
+            // What is on it: its size and its colour, the rest a level in. Then whether they turn with it, and whether it is drawn.
+            const only = Object.entries(level.each);
+            const [key, made] = only.length === 1 ? only[0]! : [];
+            if (key !== undefined && !isHole(made!) && shapeOf(made as Made, hooks.registry) !== undefined) {
+              const its = shapeSections(made as EntryUse | ShapeMade, linkable(controls, controlName.each(group, inner, key)), (next) => keep({ ...level, each: { [key]: next } } as ArrangementRoot), `place:${group}/${inner.join("/")}/${key}`);
+              layout.append(...(its?.shape.slice(0, 1) ?? []), ...(its?.colour ?? []));
+            }
+            const choice = (name: string, now: boolean, pick: (on: boolean) => void) => el("div", "slot-choice", el("span", "knob-name", name), ...([["on", true], ["off", false]] as const).map(([word, on]) => {
+              const b = el("button", `focus-pattern${on === now ? " on" : ""}`, word);
+              b.type = "button";
+              b.setAttribute("aria-label", `${name}: ${word}`);
+              b.setAttribute("aria-pressed", String(on === now));
+              b.addEventListener("click", () => (on === now ? undefined : pick(on)));
+              return b;
+            }));
+            const drawn = (level.path?.strokeWidth ?? 0) > 0;
+            const faces = (step: Step) => isEntryUse(step) && step.use === FACES;
+            const others = steps.filter((step) => !faces(step));
+            const facing = steps.some((step) => faces(step) && step.off !== true);
+            layout.append(
+              choice("face along", facing, (on) => keep({ ...level, steps: on ? others.flatMap((step) => (step === line ? [step, { use: FACES }] : [step])) : others } as ArrangementRoot)),
+              choice("line", drawn, (on) => keep({ ...level, path: { ...level.path, strokeWidth: on ? CURVE_STROKE : 0 } } as ArrangementRoot)),
+              el("div", "focus-tools", chip("Take off", "Take everything off this path", () => {
+              const now = hooks.definition();
+              const from = Object.keys(level.each).reduce((next, key) => beforeGone(next, { in: { group, inner }, key }, hooks.registry), now);
+              const root_ = from.arrangements![group]!;
+              const cleared = clearedCurve(levelOf(root_, inner) as Arrangement);
+              const next = inner.length === 0 ? cleared as ArrangementRoot : withPathAt(root_, inner, cleared);
+              if (edit(withArrangement(from, group, next), "taken off", now) === undefined) go({ at: "group", group, inner }, PLACE);
+            }, "small")));
+          }
         }
+        if (line !== undefined && at === undefined) {
+          const set = (use: EntryUse) => keep({ ...level, steps: steps.map((s) => (s === line ? use : s)) } as ArrangementRoot);
+          const its = entryOf(line.use, hooks.registry).knobs ?? {};
+          const points = hasPoints(line, hooks.registry);
+          // The points of the group's own are on the scene; a nested one's, on every copy, are numbers.
+          const without = !points ? [] : ["meets", "points", ...Object.keys(its).filter((name) => its[name]!.point !== undefined && (inner.length === 0 || its[name]!.point! > pointsOf(line, hooks.registry).length))];
+          // With things along it, it may be laid out any other way.
+          shape!.append(strategies(group, inner, level, (entry) => !bare || entry.line !== undefined), knobRows(line, linkable(controls, component, `${keys[steps.indexOf(line)]}.`), (knobs) => set({ ...line, knobs }), `focus:${group}/${inner.join("/")}/${steps.indexOf(line)}`, without));
+          if (points) {
+            const meets = Number(line.knobs?.meets ?? its.meets!.default) === 1;
+            shape!.append(el("div", "slot-choice", el("span", "knob-name", its.meets!.label!), ...([["off", 0], ["on", 1]] as const).map(([name, value]) => {
+              const b = el("button", `focus-pattern${(value === 1) === meets ? " on" : ""}`, name);
+              b.type = "button";
+              b.setAttribute("aria-label", `${its.meets!.label}: ${name}`);
+              b.setAttribute("aria-pressed", String((value === 1) === meets));
+              b.addEventListener("click", () => ((value === 1) === meets ? undefined : set({ ...line, knobs: { ...line.knobs, meets: value } })));
+              return b;
+            })));
+            if (point !== undefined && inner.length === 0 && point <= pointsOf(line, hooks.registry).length && pointsOf(line, hooks.registry).length > 2) shape!.append(el("div", "focus-tools", chip("Remove point", `Remove point ${point}`, () => {
+              const gone = point!;
+              point = undefined;
+              set(withoutPoint(line, gone, hooks.registry));
+            }, "small")));
+          }
+          body.append(shape!);
+        }
+        if (bare && at === undefined) layout.replaceChildren(...(opened === PLACE ? [emptyLine("Nothing along this path yet"), picker(fillChoices(definition, { at: "filling", group, inner }), true)] : []));
         body.append(layout);
         if (stroke.length > 0) body.append(section("Appearance", ...stroke, ...opacity));
         // What it gives each of its slots; and for the whole group, when and how strongly each answers, and what it does.
-        if (at === undefined) body.append(givesView(definition, group, inner, level, controls.live));
+        if (at === undefined && !bare) body.append(givesView(definition, group, inner, level, controls.live));
         if (at === undefined) body.append(el("div", "focus-tools", allLink(component)));
         break;
       }
@@ -3442,6 +3535,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     get focus() {
       return focus;
     },
+    get point() {
+      return opened === CURVE && !element.hidden ? point : undefined;
+    },
+    set point(n) {
+      point = n;
+      draw();
+    },
     get section() {
       return opened;
     },
@@ -3607,6 +3707,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
 function groupLabel(definition: EntityDefinition, group: string, registry: Registry): string {
   const root = definition.arrangements?.[group];
   if (root !== undefined && isEntryUse(root) && registry.entries?.[root.use]?.group === "component") return madeName(root, registry, group);
+  if (isCurve(root, registry)) return group;
   const count = root !== undefined && isArrangement(root) && typeof root.count === "number" ? root.count : madeCount(definition, group);
   return count > 1 ? `${group} ×${count}` : group;
 }
@@ -3621,12 +3722,17 @@ const plainly = ({ fit: _fit, ...made }: Arrangement): Arrangement => made;
 const ALL = "All";
 /** What a layout gives each of its slots (web/ui/slots.ts). */
 const SLOTS = "Slots";
+/** A path's own shape, and what is put along it: the two halves of a layout that is a line (step 416). */
+const CURVE = "Curve";
+const PLACE = "Place";
+/** The step that turns what is along a path the way it goes. */
+const FACES = "face along";
 const MOTIONS = "Motions";
 /** Under Motions, in place of a motion's name: the ones to add. */
 export const ADD_MOTION = "＋";
 const STATES = "States";
 const VOICE = "Voice";
-const BY_VALUE: ReadonlySet<string> = new Set(["Transform", "Shape", "Appearance", "Effect", "Sound", "Layout"]);
+const BY_VALUE: ReadonlySet<string> = new Set(["Transform", "Shape", "Appearance", "Effect", "Sound", "Layout", CURVE, PLACE]);
 
 /** An action on the canvas with its choices open: one that is a place gone to, or one by name. */
 type Choice = (Focus & { at: "filling" | "wrapping" }) | "effect" | "blend" | "save";

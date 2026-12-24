@@ -79,6 +79,8 @@ export interface KnobSpec {
   readonly about?: string;
   /** It goes round: past its end is its start again, so a link may take it on and on (where a ring starts). */
   readonly wraps?: boolean;
+  /** One of the numbers of a point of its own, which one: dragged on the scene, not listed among the others. */
+  readonly point?: number;
 }
 
 /** What any step in a chain may carry: switched off, or acting only on the copies its `where` selects. */
@@ -362,10 +364,14 @@ export interface LibraryEntry {
   readonly container?: Container;
   /** For a shape: how it first takes the room it is put in, when not fitted to it. */
   readonly fit?: Fit;
-  /** For a step that reads the rooms a layout gives, or an emitter's times: it is offered only on one that does. */
-  readonly needs?: "rooms" | "emits";
+  /** For a step that reads the rooms a layout gives, an emitter's times, or which way the line it is on goes there ("way.x", "way.y"): it is offered only on one that does. */
+  readonly needs?: "rooms" | "emits" | "line";
   /** False for a layout whose copies do not follow one another along a path (a sunflower's seeds): no guide is drawn for it. */
   readonly guide?: false;
+  /** For a layout that is one line whatever sits on it: a path, drawn by itself, and things put along it only when asked (step 416). A number: how many pieces it is traced in at least, where it need not be `TRACED_THROUGH`. */
+  readonly line?: true | number;
+  /** Kept for the scenes that use it, and offered no more: another took its place. */
+  readonly former?: true;
 }
 
 /** The most components one entity's arrangements may make: the bench's largest measured scene (docs/performance-plan.md). */
@@ -632,6 +638,8 @@ type Functions = Readonly<Record<string, { readonly fn: (...a: number[]) => numb
 interface Doing {
   readonly values: Record<string, Val>;
   readonly moves: Record<string, Move[]>;
+  /** The line it was put along, and what that read: which way it goes there is asked of it (`needs: "line"`). */
+  line?: { readonly step: Step; readonly env: Env };
 }
 
 /** How much a step acts on this copy: 0 if switched off, else 1 where its `where` (if any) holds; live where that moves. */
@@ -657,7 +665,7 @@ function runStep(step: Step, env: Env, doing: Doing, making: Making): void {
   if (!isLive(how)) return doStep(step, env, doing, making);
   // Which copies it acts on moves: what it would do, taken on by as much as it acts now.
   const values = { ...env.values };
-  const done: Doing = { values, moves: {} };
+  const done: Doing = { values, moves: {}, ...(doing.line === undefined ? {} : { line: doing.line }) };
   doStep(step, { ...env, values }, done, making);
   for (const [name, after] of Object.entries(values)) {
     const before = env.values[name];
@@ -669,6 +677,20 @@ function runStep(step: Step, env: Env, doing: Doing, making: Making): void {
   for (const [name, moves] of Object.entries(done.moves)) (doing.moves[name] ??= []).push(...moves.map((move) => ({ ...move, amount: making.sums.multiply(move.amount, how) })));
 }
 
+/** Which way a line goes where a copy is put on it: from a little before to a little after, as `way.x` and `way.y`. */
+function headingOf(line: { readonly step: Step; readonly env: Env }, making: Making): Vals {
+  const { numbers } = line.env;
+  const { sums } = making;
+  const beside = (by: number) => {
+    const values: Record<string, Val> = {};
+    const further = (name: string, much: Val) => (numbers[name] === undefined ? {} : { [name]: sums.add(numbers[name], much) });
+    runStep(line.step, { ...line.env, numbers: { ...numbers, ...further("t", by), ...further("u", by), ...further("i", numbers.n === undefined ? by : sums.multiply(numbers.n, by)) }, values }, { values, moves: {} }, making);
+    return values;
+  };
+  const [before, after] = [beside(-0.002), beside(0.002)];
+  const way = (axis: "x" | "y") => sums.add(after[axis] ?? 0, sums.multiply(before[axis] ?? 0, -1));
+  return { "way.x": way("x"), "way.y": way("y") };
+}
 function doStep(step: Step, env: Env, doing: Doing, making: Making): void {
   if (isEntryUse(step)) {
     const entry = entryOf(step.use, making.registry);
@@ -676,14 +698,25 @@ function doStep(step: Step, env: Env, doing: Doing, making: Making): void {
     // Nothing to do where the layout before it gives no rooms: a ring put in place of a row.
     if (entry.needs === "rooms" && env.values["slot.w"] === undefined) return;
     if (entry.needs === "emits" && env.numbers.age === undefined) return;
+    if (entry.needs === "line" && doing.line === undefined) return;
     if (++making.uses > 64) throw new Error(`the entry "${step.use}" uses entries 64 deep: it may use itself`);
-    runStep(entry.makes as Step, { numbers: env.numbers, knobs: knobsOf(step, entry, env, making), values: env.values }, doing, making);
+    const its: Env = { numbers: entry.needs === "line" ? { ...env.numbers, ...headingOf(doing.line!, making) } : env.numbers, knobs: knobsOf(step, entry, env, making), values: env.values };
+    runStep(entry.makes as Step, its, doing, making);
+    if (entry.group === "place") {
+      delete doing.line;
+      if (entry.line !== undefined) doing.line = { step: entry.makes as Step, env: its };
+    }
     making.uses--;
     return;
   }
   const { sums, functions } = making;
   const own: Record<string, Val> = {};
-  for (const [name, formula] of Object.entries(step.let ?? {})) own[name] = workOut(formula, scopeOf(env, own), sums, functions);
+  // One scope for the whole step, each value put in it as it is worked out: a copy's numbers win over a step's own names, and those and the knobs over what is set.
+  const known: Record<string, Val> = { ...scopeOf(env) };
+  for (const [name, formula] of Object.entries(step.let ?? {})) {
+    own[name] = workOut(formula, known, sums, functions);
+    if (!Object.hasOwn(env.numbers, name)) known[name] = own[name]!;
+  }
   const taken = (name: string) => {
     if ((COPY_NUMBERS as readonly string[]).includes(name) || (EMITTED as readonly string[]).includes(name) || name.startsWith("parent.")) throw new Error(`a step ${isMoveStep(step) ? "moves" : "sets"} "${name}", one of a copy's own numbers`);
   };
@@ -702,7 +735,8 @@ function doStep(step: Step, env: Env, doing: Doing, making: Making): void {
   }
   for (const [name, formula] of Object.entries(step.set)) {
     taken(name);
-    env.values[name] = workOut(formula, scopeOf(env, own), sums, functions);
+    env.values[name] = workOut(formula, known, sums, functions);
+    if (!Object.hasOwn(own, name) && !Object.hasOwn(env.knobs, name) && !Object.hasOwn(env.numbers, name)) known[name] = env.values[name]!;
   }
 }
 
@@ -1860,6 +1894,7 @@ function knobKind(knob: string, spec: KnobSpec, rest: number, of?: string): Prop
     rest,
     ...(spec.wraps === true ? { wraps: true } : { range: { min: spec.min, max: spec.max } }),
     label: `${of === undefined ? "" : `${of} `}${spec.label ?? knob}`,
+    ...(spec.point === undefined ? {} : { advanced: true }),
     ...(spec.about === undefined ? {} : { about: spec.about }),
     section: "shape",
   };
@@ -2294,9 +2329,27 @@ export function copiesAfter(root: ArrangementRoot, upto: number, registry: Regis
  * to see, are left out: a lone shape, or a group of one, has no guide.
  */
 export function guideOf(root: ArrangementRoot, registry: Registry, samples = 16): GuidePoint[][] {
-  const path = layoutPath(root, registry, STEADY);
+  const path = layoutPath(isArrangement(root) && typeof root.count === "number" ? { ...root, count: tracedThrough(root, root.count, registry) } : root, registry, STEADY);
   if (path === undefined || path.unguided) return [];
   return linesThrough((index) => path.at(index, 0.5), path.count, samples);
+}
+
+/** The step that lays an arrangement along a line, if it is a path: the first that places its copies, one that throws nothing. */
+export function linedBy(made: Made | ArrangementRoot | undefined, registry: Registry): EntryUse | undefined {
+  if (made === undefined || !isArrangement(made as Made) || (made as Arrangement).emits !== undefined) return undefined;
+  const placing = (made as Arrangement).steps?.find((step): step is EntryUse & Step => step.off !== true && isEntryUse(step) && registry.entries?.[step.use]?.group === "place");
+  return placing !== undefined && registry.entries![placing.use]!.line !== undefined ? placing : undefined;
+}
+/** Whether something is a path with nothing along it: a curve, and no more. */
+export const isCurve = (made: Made | ArrangementRoot | undefined, registry: Registry): boolean => linedBy(made, registry) !== undefined && Object.keys((made as Arrangement).each).length === 0;
+/** How many copies its line is traced through at least: a path is as smooth with one thing on it, or none, as with many. */
+const TRACED_THROUGH = 24;
+function tracedThrough(made: Arrangement, count: number, registry: Registry): number {
+  const by = linedBy(made, registry);
+  // Only where nothing else says where its copies are, by which of them they are.
+  const alone = by !== undefined && registry.entries![by.use]!.former !== true && (made.steps ?? []).every((step) => step === by || step.off === true || isMoveStep(step) || (isEntryUse(step) && registry.entries?.[step.use]?.group !== "place"));
+  const { line } = by === undefined ? {} : registry.entries![by.use]!;
+  return alone ? Math.max(count, typeof line === "number" ? line : TRACED_THROUGH) : count;
 }
 
 /** The lines a layout traces through its copies `at(0)` to `at(count - 1)`, sampled between them, closed when it comes back round, broken where it jumps. */
@@ -2424,15 +2477,16 @@ export function slotsOf(root: ArrangementRoot, registry: Registry, at?: readonly
     const life = lifeOf(arrangement, scopeOf(env), FUNCTIONS, root.functions);
     const along = (settings?.along ?? 0) * count;
     const cells = cellsOf(arrangement, count, env, placing);
-    const local = (at_: number, hashed: number, by: Making): { frame: Frame; env: Env; values: Readonly<Record<string, Val>> } => {
-      const numbers = { ...parentNumbers, i: at_, n: count, t: at_ / count, u: count > 1 ? at_ / (count - 1) : 0, depth: depth - (env.base ?? 0), hash: hashed, ...(life === undefined ? {} : restThrown(at_, count, life)), ...cells(at_) };
+    const local = (at_: number, hashed: number, by: Making, count_ = count): { frame: Frame; env: Env; values: Readonly<Record<string, Val>> } => {
+      const numbers = { ...parentNumbers, i: at_, n: count_, t: at_ / count_, u: count_ > 1 ? at_ / (count_ - 1) : 0, depth: depth - (env.base ?? 0), hash: hashed, ...(life === undefined ? {} : restThrown(at_, count, life)), ...cells(at_) };
       const values: Record<string, Val> = { ...env.values, x: 0, y: 0, angle: 0, scale: 1 };
       const copyEnv: Env = { ...env, numbers, values };
       for (const step of steps) runStep(step, copyEnv, { values, moves: {} }, by);
       const placed = compose(frame, { x: atRest(values.x!) * (settings?.wide ?? 1), y: atRest(values.y!) * (settings?.tall ?? 1), angle: atRest(values.angle!), scale: atRest(values.scale!) });
       return { frame: placed, env: { ...env, numbers, values: handedDown(values) }, values };
     };
-    const empty = Object.keys(arrangement.each).length === 0;
+    // A path with nothing along it is a curve, with nothing waiting to be filled.
+    const empty = Object.keys(arrangement.each).length === 0 && !isCurve(arrangement, registry);
     // Copies that hold only shapes have nothing to say here: none is worked out.
     const wanted = at === undefined ? empty : here(keys);
     const roomy = !within_ && at === undefined && steps.some((step) => isEntryUse(step) && registry.entries?.[step.use]?.container !== undefined);
@@ -2464,8 +2518,9 @@ export function slotsOf(root: ArrangementRoot, registry: Registry, at?: readonly
     }
     // A nested path's guide, where this copy put it; the top one is the group's own guide.
     if (depth > 0 && !within_) {
-      const guided = count >= 2 && !steps.some((step) => isEntryUse(step) && registry.entries?.[step.use]?.guide === false);
-      const lines = guided ? drawnAt(frame, `${settings?.wide} ${settings?.tall} ${cells === NO_CELLS ? "" : Array.from({ length: count }, (_, i) => JSON.stringify(cells(i))).join()}`, steps, count, restsOf({ ...env.values, ...env.knobs, ...parentNumbers, depth }), (index) => local(index, 0.5, steady).frame) : [];
+      const through = tracedThrough(arrangement, count, registry);
+      const guided = through >= 2 && !steps.some((step) => isEntryUse(step) && registry.entries?.[step.use]?.guide === false);
+      const lines = guided ? drawnAt(frame, `${settings?.wide} ${settings?.tall} ${cells === NO_CELLS ? "" : Array.from({ length: count }, (_, i) => JSON.stringify(cells(i))).join()}`, steps, through, restsOf({ ...env.values, ...env.knobs, ...parentNumbers, depth }), (index) => local(index, 0.5, steady, through).frame) : [];
       out.lines.push(...lines);
       out.paths.push({ inner: keys, chain, frame, lines });
     }
