@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, exposedValues, layout, pathName, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
-import { aloneOf, between, framed, wholeOf } from "../web/ui/alone.ts";
+import { aloneOf, between, framed, isWithin, wholeOf } from "../web/ui/alone.ts";
 import type { Focus } from "../web/ui/focus.ts";
 
 const RINGS: ArrangementRoot = {
@@ -88,4 +88,15 @@ test("tried from its list, a shape is tried with all it holds, and an entity who
   assert.deepEqual([...tried({ at: "part", component: "body" }).members!].sort(), ["body", "eye", "glint"]);
   assert.deepEqual([...tried({ at: "part", component: "body", own: true }).members!], ["body"]);
   assert.equal(tried({ at: "none" }).members, undefined);
+});
+
+test("the component editor stays on what is in the thing it opened on, and on nothing else", () => {
+  const rings = alone({ at: "group", group: "rings" })!;
+  const star = alone({ at: "held", group: "rings", key: "star" })!;
+  assert.equal(isWithin(star, rings), true);
+  assert.equal(isWithin(rings, star), false);
+  assert.equal(isWithin(alone({ at: "part", component: "body" })!, rings), false);
+  // A whole entity has all of its own in it, and is in none of its parts.
+  assert.equal(isWithin(star, { id: "e" }), true);
+  assert.equal(isWithin({ id: "e" }, star), false);
 });
