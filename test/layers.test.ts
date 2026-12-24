@@ -10,6 +10,7 @@ import { BLENDS, LIBRARY, THROUGH } from "../src/library/index.ts";
 import { blendOf, controlName, createScene, expandRepeats, layersOf, pathName, withBlend, withProperty, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
 import { MODES, REFERENCE, type Rgb } from "../web/render/blends.ts";
 import { drawScene, isLaid, MOST_READS, type Op } from "../web/render/draw.ts";
+import { flatOf, isSimple } from "../web/render/layers.ts";
 import { ROW } from "../web/render/shapes.ts";
 import { asDrawn, sceneAsDrawn } from "../web/scenes/listed.ts";
 import { partFrom } from "../web/parts.ts";
@@ -90,6 +91,28 @@ test("what a group holds blends on its own, each copy", () => {
   const first = withBlend(FACE, held, "screen", LIBRARY);
   assert.equal(blendOf(first, held, LIBRARY), "screen");
   assert.ok(Object.values(again(first).components!).filter((use) => use.blend === "screen").length >= 3);
+});
+
+test("a picture is made only for what needs one: a group that covers whole is drawn straight on, a blend over nothing is itself, one shape is met where it goes", () => {
+  const group = (more: object, inside: object) => ({ components: { g: { kind: "pivot", properties: {}, ...more }, ...inside } });
+  const only = (definition: object) => {
+    const laid = drawn(entity({ ...definition })).ops!.filter(isLaid);
+    assert.equal(laid.length, 1);
+    return laid[0]!;
+  };
+  const beam = { d: at("disc", 0, { parent: "g", blend: "screen" }) };
+  const kept = only(group({ blend: "normal" }, beam));
+  assert.equal(flatOf(kept, false)?.length, 1, "a blend by itself in a group");
+  const two = only(group({ blend: "normal" }, { ...beam, e: at("disc", 5, { parent: "g", blend: "screen" }) }));
+  assert.equal(flatOf(two, false), undefined, "the second reads the first");
+  const faint = only(group({ blend: "normal", properties: { opacity: { rest: 0.5 } } }, { d: at("disc", 0, { parent: "g" }), e: at("disc", 5, { parent: "g" }) }));
+  assert.equal(flatOf(faint, false), undefined, "faded as one");
+  assert.ok(isSimple(faint), "but one pass makes its picture, so it can share one");
+  const [first, second] = drawn(entity({ components: { back: at("disc", 0), ...discs("multiply", [0, 5]) } })).ops!.filter(isLaid);
+  assert.ok(first!.sole && second!.sole, "each one shape");
+  assert.equal(flatOf(first!, false), undefined);
+  assert.equal(flatOf(first!, true)?.length, 1, "over nothing it is itself");
+  assert.notEqual(only({ components: { back: at("disc", 0), g: { kind: "pivot", properties: {}, blend: "multiply" }, d: at("disc", 0, { parent: "g" }), e: at("disc", 5, { parent: "g" }) } }).sole, true, "two that overlap are a picture first");
 });
 
 test("past the most a frame may read, the rest are laid on as they are, and none is lost", () => {

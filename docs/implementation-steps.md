@@ -4401,6 +4401,14 @@ Checked: type check, tests (`test/view.test.ts`), build. On an emulated iPhone 1
 
 Checked: type check, tests, build, bench; the pictures of the 16 built-in scenes that blend or clip, before and after, pixel by pixel; a drag in four scenes on an emulated iPhone 13. Not measured on a real phone.
 
+### Step 354: fewer pictures for blends (next in the case study of step 353)
+
+- Blended scenes make a picture only for what needs one: groups that cover whole are drawn straight on, a blended shape by itself is met with the copy of what is beneath it, layers side by side share a picture, and what follows one another is one pass (`flatOf`, `isSimple`, `web/render/layers.ts`; `meeting`, `Laid.sole`, `web/render/draw.ts`). Light show 51 passes a frame to 6, Orbitals 21 to 6, Mandala 66 to 44.
+- The blends themselves are as they were: worked out as the screen holds colours, which the graphics chip cannot do by itself. The case study said it could; it is put right.
+- On WebGPU, the first picture emptied in some scenes threw an error (since step 324), as its camera was of a kind that cannot be drawn with. It is one that can.
+
+Checked: type check, tests, build; the pictures of 16 built-in scenes before and after, pixel by pixel, straight and turned, on WebGL and WebGPU. Not measured on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

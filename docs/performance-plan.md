@@ -257,8 +257,21 @@ What was weak, the costliest first:
 1. **The scene was laid out again for every question about it** (fixed). To know what the finger was on and how far a drag had gone, the page copied every property of the entity into a new object and laid out every component: up to three times an engine step, so six a frame or more, and only while something was touched. That was nine tenths of a step. It also fed itself: a late frame has more steps to catch up on (up to 12), and each did it again. Now it is worked out once a frame and shared (`web/surfaces.ts`): a finger moves no more often.
 2. **Laying out built its names each time** (fixed). `layout` joined `"disc" + "." + "radius"` for six properties of each component, each frame, for the renderer too. They are kept by definition now: 0.84 ms to 0.06 for Orbitals, and the renderer's `pack` about half in the larger scenes.
 3. **Each clipped shape took a picture, a copy and a pass** (fixed for plain shapes). A night on a world was drawn on a picture of its own, the world copied, and the two read and written back. The graphics chip can weigh what it draws by what is there, so a plain shape clipped inside another is drawn straight onto it (`insideOf`, `web/render/draw.ts`). Orbitals: 33 changes of picture a frame to 15, 4.3 million pixels filled to 2.0; Circle 14 to 8. The same picture in every scene, to 0.0005.
-4. **Any other blend still takes a copy and a pass each** (not fixed). Mandala changes picture 62 times a frame, and Light show fills 21 million pixels, ten times Orbitals. Screen, which its beams use, can be weighed by the chip as covering is, with no copy; several layers that do not overlap could share one picture.
+4. **A picture and passes for layers that needed none** (fixed, step 354; see below). Mandala changed picture 62 times a frame, Light show 33.
 5. **A copy's motion is stepped 120 times a second whoever sees it** (not fixed). Now the largest part of a step: 18,520 nodes in Orbitals, 1.1 ms. A control rate (E, above) would cut it: a twinkle does not need 120 a second.
 6. **Nothing says so on the phone** (not fixed). The debug panel is in the Inspector, which Play does not show. A reading in Play would have shown this at once.
 
 `npm run bench` missed the first: it times the engine and the drawing, not what the page does between them with a finger down. `test/surfaces.test.ts` holds 1 and 3.
+
+### As built (step 354): fewer pictures, the same blends
+
+The blends are worked out on colours as the screen holds them (sRGB), as photo editors do; the pictures hold light. So the graphics chip cannot do Screen or Multiply by itself without changing how scenes look, and none of them is handed to it. What went was waste round them (`web/render/layers.ts`):
+
+- **A layer that covers whole and reads nothing is drawn straight on** (`flatOf`). Each beam of Light show was a group of one shape: a picture in a picture, 18 in all.
+- **A blended shape by itself is met with what is beneath where it goes** (`meeting`), reading the copy as it is drawn: no picture first.
+- **Layers side by side share one picture** (`isSimple`, `reachOf`): Orbitals' worlds and Quilt's patches.
+- **What follows one another is one pass**, shapes, shapes clipped inside and squares of the shared picture alike.
+
+Passes a frame, counted on WebGPU (a software one, in the container), before and after: Light show 51 to 6, Orbitals 21 to 6, Mandala 66 to 44, Lattice 53 to 36, Eclipse 17 to 13, Circle 12 to 9. The colours of the 16 built-in scenes that blend, clip or filter are the same to 0.001, straight and with the view turned, on WebGL and WebGPU, but for up to 8 pixels of Lattice that differ by 0.012.
+
+What is left costs what blending does: a copy and a pass for each layer over another blended one, as Mandala's petals are, 12 in a ring, each over the last. Fewer needs another way of drawing it, not a shortcut.
