@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { chartRef, controlName, expandRepeats, instantiate, shareRef, written, type BehaviourUse, type Chart, type ChartArrow, type EntityDefinition } from "../src/scene/index.ts";
 import * as edits from "../web/ui/chart-edits.ts";
-import { amountOf, chartOf, countedOf, fromCounted, sideShown, toCounted, withCopied, recipeFits, RECIPES, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, rectOf, runOf, withMoved, withoutArrow, withoutChartState, type Rect } from "../web/ui/chart-edits.ts";
+import { amountOf, chartOf, countedOf, distinct, fromCounted, sideShown, toCounted, withCalled, withCopied, recipeFits, RECIPES, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, rectOf, runOf, withMoved, withoutArrow, withoutChartState, type Rect } from "../web/ui/chart-edits.ts";
 import { withoutComponent } from "../web/ui/compose.ts";
 import type { Knob } from "../web/ui/entity-graph.ts";
 import { chartWord, subjectOf } from "../web/ui/state-chart.ts";
@@ -163,4 +163,16 @@ test("a state copied moves what the first moves, under its own name, and is join
   assert.deepEqual(its[0]![1].moves, movedByState(made.definition, "disc", "s2")[0]![1].moves);
   assert.ok(made.racks.includes(its[0]![0]));
   instantiate(made.definition, made.racks, LIBRARY);
+});
+
+test("a state is called what is typed, and left as it is where nothing is", () => {
+  assert.equal(withCalled(first, "s1", "  resting ").states.s1!.name, "resting");
+  assert.deepEqual({ ...withCalled(first, "s1", "resting").states.s1, name: "calm" }, first.states.s1);
+  for (const [id, name] of [["s1", "  "], ["s1", "calm"], ["none", "x"]] as const) assert.equal(withCalled(first, id, name), first);
+});
+
+test("no two things to read from are called the same", () => {
+  assert.deepEqual(distinct(["circle", "ring", "ring › petal"]), ["circle", "ring", "petal"]);
+  assert.deepEqual(distinct(["circle", "ring", "ring › circle"]), ["circle", "ring", "ring › circle"]);
+  assert.deepEqual(distinct(["circle", "circle"]), ["circle", "circle 2"]);
 });

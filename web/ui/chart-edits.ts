@@ -10,6 +10,18 @@ import { chartAt, chartRef, inputOf, isBehaviour, readingOf, shareRef, sourcesOf
 import type { Knob } from "./entity-graph.ts";
 import { freshRack } from "./links.ts";
 
+/** The state `id` called `name`; as it was, where that is nothing or what it is called already. */
+export function withCalled(chart: Chart, id: string, name: string): Chart {
+  const [state, called] = [chart.states[id], name.trim()];
+  return state === undefined || called === "" || called === state.name ? chart : { ...chart, states: { ...chart.states, [id]: { ...state, name: called } } };
+}
+/** Names along a trail ("ring › circle") as short as still tells them apart: the last of each, the whole trail where that is another's too, a number where even that is. */
+export function distinct(trails: readonly string[]): string[] {
+  const shared = (all: readonly string[], one: string) => all.filter((other) => other === one).length > 1;
+  const last = trails.map((trail) => trail.split(" › ").at(-1)!);
+  const names = trails.map((trail, k) => (shared(last, last[k]!) ? trail : last[k]!));
+  return names.map((name, k) => (names.indexOf(name) === k ? name : `${name} ${names.slice(0, k + 1).filter((other) => other === name).length}`));
+}
 /** An id no state, arrow or value of `chart` has. */
 export function freshId(chart: Chart): string {
   const taken = { ...chart.states, ...chart.arrows, ...chart.values };
