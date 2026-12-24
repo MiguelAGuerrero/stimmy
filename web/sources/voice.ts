@@ -63,11 +63,10 @@ const SUITS: Readonly<Record<Slot, readonly string[]>> = {
   hold: ["Arp", "Roll", "Sparkle", "Freeze", "Pulse", "Rise", "Skip", "Rewind", "Beat"],
   go: ["Once", "Echo", "Fall", "Rise", "Roll"],
 };
-/** What a slot could play instead: every way there is, those that suit it first, each on the stretch it is best on, or on the one chosen by hand. */
+/** What could be done instead in a slot: every way there is, those that suit it first, each on what the slot plays now, or, where it plays nothing, on the stretch it is best on. */
 export function proposed(slot: Slot, now?: Slotted): Slotted[] {
   const all = [...SUITS[slot], ...Object.keys(HOWS).filter((how) => !SUITS[slot].includes(how))];
-  const byHand = now !== undefined && now.spot !== HOWS[now.how]?.spot;
-  return all.map((how) => ({ how, spot: now !== undefined && (byHand || now.how === how) ? now.spot : HOWS[how]!.spot }));
+  return all.map((how) => (now === undefined ? { how, spot: HOWS[how]!.spot } : { ...now, how }));
 }
 
 /** What of a touch bends the steps: time held, speed and strength from 0 to 1, across and up from -1 to 1. */
@@ -91,6 +90,8 @@ export interface Slotted {
   /** One of HOWS. */
   readonly how: string;
   readonly spot: Spot;
+  /** The one part it plays, by id, where it was picked: without it, or once that part is gone, the first of the spot's kind. */
+  readonly part?: string;
 }
 /** What a voice plays when it is touched: kept as plain data on its component (`ComponentUse.plays`, src/scene/entity.ts). */
 export interface Play {
@@ -127,7 +128,7 @@ export const BEHAVIOURS: Readonly<Record<string, Behaviour>> = {
 };
 export const FIRST_BEHAVIOUR = "Pluck";
 
-/** The behaviour a voice has now, by name; undefined once it is changed by hand. */
+/** The behaviour a voice has now, by name; undefined once it is changed by hand. Which hit, or which tail, fills it is no change: a behaviour says only the kind. */
 export function behaviourOf(play: Behaviour): string | undefined {
   const written = (it: Behaviour) => JSON.stringify([SLOTS.map((slot) => [it.slots[slot]?.how, it.slots[slot]?.spot]), BENDS.map((bend) => (it.bends[bend] ?? []).map(({ to, amount }) => [to, amount]))]);
   const now = written(play);
@@ -146,8 +147,8 @@ export function checkPlay(value: unknown): Play | undefined {
     ...(typeof given.sound === "string" ? { sound: given.sound } : {}),
     ...(typeof given.on === "string" ? { on: given.on } : {}),
     slots: Object.fromEntries(SLOTS.flatMap((slot) => {
-      const { how, spot } = objectOf(slots[slot]);
-      return typeof how === "string" && Object.hasOwn(HOWS, how) ? [[slot, { how, spot: SPOTS.find((s) => s === spot) ?? "hit" }]] : [];
+      const { how, spot, part } = objectOf(slots[slot]);
+      return typeof how === "string" && Object.hasOwn(HOWS, how) ? [[slot, { how, spot: SPOTS.find((s) => s === spot) ?? "hit", ...(typeof part === "string" ? { part } : {}) }]] : [];
     })),
     bends: Object.fromEntries(BENDS.flatMap((bend) => {
       const pulls = (Array.isArray(bends[bend]) ? (bends[bend] as unknown[]) : []).flatMap((pull) => {
@@ -206,11 +207,14 @@ export interface Ground {
   readonly parts: readonly SoundPart[];
   /** How loud it is at `t` seconds, 0 to 1 against its loudest. */
   readonly peak: (t: number) => number;
+  /** Where the whole of its audio ends: a hit and a tail that are apart in it are laid together after this (`joinedOf`). */
+  readonly end: number;
 }
 
 /** A step made by a voice, `at` the clock's seconds. */
 export interface VoiceStep extends Step {
-  readonly slot: Slot;
+  /** Which moment of a touch plays it; or a part of the sound, heard by itself. */
+  readonly slot: Slot | "part";
   readonly brightness: number;
   /** Seconds until the next. */
   readonly gap: number;
@@ -227,23 +231,49 @@ const LEAST_GRAIN = 0.014;
 const MOST_LIFT = 6;
 
 /**
- * The stretch of the sound a spot is: its first part of that kind; a hit and
- * its tail together, where the one follows the other. Of a kind it has none
- * of, a hit; and a sound with no hit is all of it.
+ * The parts a slot plays: the one picked; else the first of its kind; for a hit
+ * and its tail both, the tail that follows the hit before any other. Of a kind
+ * there is none of, a hit. None where it plays all of the sound.
  */
-export function stretchOf(spot: Spot, { parts, part }: Pick<Ground, "parts" | "part">): Stretch {
-  const whole = wholeOf(part);
+export function partsPlayed({ spot, part }: Pick<Slotted, "spot" | "part">, { parts }: Pick<Ground, "parts">): readonly SoundPart[] {
+  const picked = part === undefined ? undefined : parts.find(({ id }) => id === part);
+  if (picked !== undefined) return [picked];
+  if (spot === "all") return [];
   const hit = ofRole(parts, "attack")[0];
-  if (spot === "all") return whole;
-  if (spot !== "hit") return ofRole(parts, spot)[0] ?? hit ?? whole;
-  const tail = hit === undefined ? undefined : ofRole(parts, "release").find(({ start }) => Math.abs(start - hit.end) < NOTHING);
-  return hit === undefined ? whole : tail === undefined ? hit : { ...hit, end: tail.end };
+  if (spot !== "hit") return [ofRole(parts, spot)[0] ?? hit].filter((it) => it !== undefined);
+  if (hit === undefined) return [];
+  const tails = ofRole(parts, "release");
+  const tail = tails.find((it) => follows(hit, it)) ?? tails[0];
+  return tail === undefined ? [hit] : [hit, tail];
+}
+const follows = (hit: SoundPart, tail: SoundPart) => Math.abs(tail.start - hit.end) < NOTHING;
+
+/** A hit and its tail where they are apart in the sound: as one, after its end, where they are laid together (audio/played.ts), and where in it the one turns into the other. */
+export function joinedOf(ground: Pick<Ground, "parts" | "end">): { readonly hit: SoundPart; readonly tail: SoundPart; readonly start: number; readonly turn: number; readonly end: number } | undefined {
+  const [hit, tail] = partsPlayed({ spot: "hit" }, ground);
+  if (hit === undefined || tail === undefined || follows(hit, tail)) return undefined;
+  const turn = ground.end + hit.end - hit.start;
+  return { hit, tail, start: ground.end, turn, end: turn + tail.end - tail.start };
+}
+/** Where in the sound itself `t` is read from, which may be after its end (`joinedOf`). */
+export function placeOf(ground: Pick<Ground, "parts" | "end">, t: number): number {
+  const joined = t < ground.end ? undefined : joinedOf(ground);
+  return joined === undefined ? t : t < joined.turn ? joined.hit.start + t - joined.start : joined.tail.start + t - joined.turn;
+}
+
+/** The stretch of the sound a slot plays: `partsPlayed` as one. */
+export function stretchOf(slotted: Pick<Slotted, "spot" | "part">, ground: Pick<Ground, "parts" | "part" | "end">): Stretch {
+  const [one, tail] = partsPlayed(slotted, ground);
+  if (one === undefined) return wholeOf(ground.part);
+  if (tail === undefined) return one;
+  const { start, end } = joinedOf(ground) ?? { start: one.start, end: tail.end };
+  return { ...one, start, end };
 }
 
 /** Step `i` of a slot, at `at`: which stretch it reads, how, and when the next one comes. */
-export function voiceStep(slot: Slot, { how, spot }: Slotted, i: number, at: number, by: Shaped, own: Shaped, ground: Ground, period: number): VoiceStep {
-  const { block: b, round } = HOWS[how] ?? HOWS.Once!;
-  const { start, end } = stretchOf(spot, ground);
+export function voiceStep(slot: VoiceStep["slot"], slotted: Slotted, i: number, at: number, by: Shaped, own: Shaped, ground: Ground, period: number): VoiceStep {
+  const { block: b, round } = HOWS[slotted.how] ?? HOWS.Once!;
+  const { start, end, role } = stretchOf(slotted, ground);
   const size = end - start;
   const value = (name: Parameters<typeof valueAt>[1]) => valueAt(b, name, i, round);
   const grain = b.steps >= GRAINS;
@@ -259,14 +289,25 @@ export function voiceStep(slot: Slot, { how, spot }: Slotted, i: number, at: num
   const long = by.length * own.length;
   const left = (end - from) / rate;
   const lasts = Math.max(0.01, once ? left * Math.min(1, long) : Math.min((grain ? Math.max(gap, 0.02) : gap) * value("length") * long, left));
-  const near = Math.max(ground.peak(from), ground.peak(from + NOTHING), 0.01);
-  const lift = grain || spot === "windup" ? clamp(0.75 / near, 1, MOST_LIFT) : 1;
+  const near = Math.max(ground.peak(placeOf(ground, from)), ground.peak(placeOf(ground, from + NOTHING)), 0.01);
+  const lift = grain || role === "windup" || slotted.spot === "windup" ? clamp(0.75 / near, 1, MOST_LIFT) : 1;
   return {
     row: 0, block: 0, index: i, at, lasts, from, rate, semitones, grain, joins: false, joined: false,
     strength: value("strength") * by.loudness * own.loudness * lift,
     reversed: drawn(i * 17 + 3) < value("reverse") + by.reverse + own.reverse,
     slot, brightness: clamp(by.brightness * own.brightness, 0, 1), gap,
   };
+}
+
+/** What a slot plays by itself, once through and with nothing bending it: its picture. */
+export function blockOf(slot: VoiceStep["slot"], slotted: Slotted, ground: Ground, period: number): VoiceStep[] {
+  const steps: VoiceStep[] = [];
+  for (let i = 0, at = 0; i < (HOWS[slotted.how] ?? HOWS.Once!).block.steps; i++) {
+    const step = voiceStep(slot, slotted, i, at, UNBENT, UNBENT, ground, period);
+    steps.push(step);
+    at += step.gap;
+  }
+  return steps;
 }
 
 // ---- Playing -------------------------------------------------------------------

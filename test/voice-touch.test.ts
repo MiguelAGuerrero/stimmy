@@ -2,18 +2,18 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createScene, expandRepeats, exposedValues, layout, type BehaviourUse, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { BEHAVIOURS, behaviourOf, bentBy, checkPlay, createPerformer, gestureAt, GESTURES, HOWS, PART_GESTURES, proposed, sketch, SKETCHED, slotAlone, SLOTS, UNBENT, voiceStep, type Behaviour, type Ground, type Pulls, type Shaped, type Touch, type VoiceStep } from "../web/sources/voice.ts";
-import { groundOf, toneSamples } from "../web/audio/played.ts";
-import { partsFrom } from "../web/sources/parts.ts";
+import { BEHAVIOURS, behaviourOf, bentBy, checkPlay, createPerformer, gestureAt, GESTURES, HOWS, joinedOf, PART_GESTURES, partsPlayed, placeOf, proposed, sketch, SKETCHED, slotAlone, SLOTS, stretchOf, UNBENT, voiceStep, type Behaviour, type Ground, type Pulls, type Shaped, type Touch, type VoiceStep } from "../web/sources/voice.ts";
+import { groundOf, laidTogether, toneSamples } from "../web/audio/played.ts";
+import { partsFrom, type SoundPart } from "../web/sources/parts.ts";
 import { targetIn } from "../web/voice-touch.ts";
 import { byItself, pruned, rootFor, takenOffAt, withArrangement, withoutComponent } from "../web/ui/compose.ts";
 import { duplicated } from "../web/ui/duplicate.ts";
 import { grouped, movedLayer } from "../web/ui/layer-edits.ts";
 import { idleIn, playedVoicesOf, playOf, voiceInput, voiceOf, voiceOn, withPlay, withVoice } from "../web/ui/voices.ts";
 
-const GROUND: Ground = { part: { start: 0.1, end: 2 }, parts: partsFrom({ attack: 0.8, release: 1 }, { start: 0.1, end: 2 }), peak: () => 1 };
+const GROUND: Ground = { part: { start: 0.1, end: 2 }, end: 2, parts: partsFrom({ attack: 0.8, release: 1 }, { start: 0.1, end: 2 }), peak: () => 1 };
 /** A sound that starts with its attack, as a drum does. */
-const DRUM: Ground = { part: { start: 0, end: 0.5 }, parts: partsFrom({ attack: 0, release: 0.08 }, { start: 0, end: 0.5 }), peak: () => 0.1 };
+const DRUM: Ground = { part: { start: 0, end: 0.5 }, end: 0.5, parts: partsFrom({ attack: 0, release: 0.08 }, { start: 0, end: 0.5 }), peak: () => 0.1 };
 const TOUCH: Touch = { strength: 1, across: 0, up: 0, speed: 0 };
 const PULLS: Pulls = { held: 0, across: 0, up: 0, speed: 0, strength: 1 };
 
@@ -267,7 +267,43 @@ test("a part of a touch is proposed every sequence, those that suit it first, on
   for (const slot of SLOTS) assert.deepEqual(proposed(slot).map(({ how }) => how).sort(), Object.keys(HOWS).sort());
   assert.deepEqual(proposed("hold")[0], { how: "Arp", spot: "release" });
   assert.deepEqual(proposed("go")[0], { how: "Once", spot: "hit" });
-  // The stretch chosen by hand stays, whatever is chosen on it; one that was only proposed does not.
-  assert.ok(proposed("hold", { how: "Arp", spot: "all" }).every(({ spot }) => spot === "all"));
-  assert.equal(proposed("hold", { how: "Arp", spot: "release" }).find(({ how }) => how === "Roll")!.spot, "attack");
+  // What it plays stays, whatever is done to it.
+  assert.ok(proposed("hold", { how: "Arp", spot: "attack", part: "p1" }).every(({ spot, part }) => spot === "attack" && part === "p1"));
+});
+
+/** A spliced sample: its tail first, then a hit, its build-up, and another hit. */
+const SPLICED: readonly SoundPart[] = [
+  { id: "t", role: "release", start: 0, end: 0.5 },
+  { id: "h1", role: "attack", start: 0.6, end: 0.8 },
+  { id: "w", role: "windup", start: 0.9, end: 1.5 },
+  { id: "h2", role: "attack", start: 1.6, end: 1.8 },
+];
+const PIECES: Ground = { part: { start: 0, end: 2 }, end: 2, parts: SPLICED, peak: (t) => t / 2 };
+
+test("a slot plays the part picked for it, and the first of its kind once that is gone", () => {
+  const from = (slotted: { readonly how: string; readonly spot: "attack" | "hit" | "all"; readonly part?: string }, ground = PIECES) => voiceStep("touch", slotted, 0, 0, UNBENT, UNBENT, ground, 0.5).from;
+  assert.equal(from({ how: "Once", spot: "attack" }), 0.6);
+  assert.equal(from({ how: "Once", spot: "attack", part: "h2" }), 1.6);
+  assert.equal(from({ how: "Once", spot: "attack", part: "h2" }, { ...PIECES, parts: SPLICED.slice(0, 3) }), 0.6);
+  // Kept with a scene, and still the behaviour it was: that says only the kind.
+  const plays = { slots: { touch: { how: "Once", spot: "hit", part: "h2" } }, bends: BEHAVIOURS.Pluck!.bends };
+  assert.deepEqual(checkPlay(plays), plays);
+  assert.equal(behaviourOf(checkPlay(plays)!), "Pluck");
+});
+
+test("a hit and a tail apart in the sound are read as one, laid together after its end", () => {
+  assert.deepEqual(partsPlayed({ spot: "hit" }, PIECES).map(({ id }) => id), ["h1", "t"]);
+  assert.deepEqual(partsPlayed({ spot: "all" }, PIECES), []);
+  const { start, end } = stretchOf({ spot: "hit" }, PIECES);
+  assert.deepEqual([start, +end.toFixed(6)], [2, 2.7]);
+  assert.ok(Math.abs(placeOf(PIECES, 2.1) - 0.7) < 1e-9 && Math.abs(placeOf(PIECES, 2.3) - 0.1) < 1e-9 && placeOf(PIECES, 1) === 1);
+  const rate = 1000;
+  const samples = Float32Array.from({ length: 2000 }, (_, i) => i);
+  const [laid] = laidTogether([samples], rate, PIECES);
+  assert.equal(laid!.length, 2700);
+  assert.deepEqual([laid![1999], laid![2100], laid![2300]], [1999, 700, 100]);
+  // One after the other already, there is nothing to lay.
+  assert.equal(joinedOf(GROUND), undefined);
+  const channels = [samples];
+  assert.equal(laidTogether(channels, rate, { ...GROUND, end: 2 }), channels);
 });

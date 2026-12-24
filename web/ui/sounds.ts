@@ -29,7 +29,7 @@ import { icon } from "./icons.ts";
 import { createSynth } from "./synth.ts";
 import { createSequencer } from "./sequencer.ts";
 import { findPhases } from "../sources/phases.ts";
-import { fitParts, partsFrom } from "../sources/parts.ts";
+import { fitParts, partsFrom, type SoundPart } from "../sources/parts.ts";
 import { checkRecipe, sequenceMarks, type SequenceRecipe } from "../sources/sequence.ts";
 import { channelsToKeep } from "../audio/synth.ts";
 import { phraseMarks, shotMarks, type Made } from "../sources/phrase.ts";
@@ -220,6 +220,10 @@ export interface Sounds {
   playSlice(id: string, n: number, strength?: number, echo?: number): void;
   /** A sound for a voice to play (web/audio/played.ts): its audio as it is heard, what plays of it and its parts. `key` is another once it is changed; undefined for one that is gone. */
   voice(id: string): { readonly key: object; readonly load: () => Promise<VoiceSound> } | undefined;
+  /** The parts marked in a sound; undefined where they are to be found in it, or it is gone. */
+  parts(id: string): readonly SoundPart[] | undefined;
+  /** Mark a sound's parts: every voice and every sequence of it plays them as they are now. */
+  mark(id: string, parts: readonly SoundPart[]): void;
   stop(id: string): void;
   /** Fade out what plays of a sound, or of every sound, over `seconds`: Play was left. What starts after is not touched. */
   fadeOut(seconds: number, id?: string): void;
@@ -578,6 +582,11 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
 
   // ---- Sequences (web/ui/sequencer.ts) -------------------------------------
 
+  const markParts = (id: string, parts: readonly SoundPart[]) => {
+    const record = sounds.find((sound) => sound.id === id);
+    if (record !== undefined) save({ ...record, parts, phases: undefined });
+  };
+
   const sequencer = createSequencer({
     audio: () => {
       const resumed = hooks.beforePlay();
@@ -585,10 +594,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       return player.audio();
     },
     period: hooks.period,
-    parts: (id, parts) => {
-      const record = sounds.find((sound) => sound.id === id);
-      if (record !== undefined) save({ ...record, parts, phases: undefined });
-    },
+    parts: (id, parts) => markParts(id, parts),
     keep: async ({ name, buffer, recipe, played, loop, replace }) =>
       (await keepMade({
         name,
@@ -1299,6 +1305,11 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         }),
       };
     },
+    parts(id) {
+      const record = sounds.find((sound) => sound.id === id);
+      return record === undefined ? undefined : keptParts(record);
+    },
+    mark: markParts,
     stop(id) {
       player.stop(id);
       show();
