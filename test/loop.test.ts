@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createActs, type Act } from "../web/acts.ts";
 import { createHand, type Hand } from "../web/ui/hand.ts";
-import { advance, asPlayFades, close, fitBars, resize, letGo, marksOf, play, record, SHORTEST_LOOP, startRecording } from "../web/sources/loop.ts";
+import { advance, asPlayFades, close, fitBars, resize, letGo, marksOf, play, record, setDecay, SHORTEST_LOOP, startRecording } from "../web/sources/loop.ts";
 
 const tap = (down: boolean, owner = "pointer 1"): Act => ({ target: { entity: "circle", input: "hit" }, down, owner });
 const pad = (down: boolean): Act => ({ target: { source: "sound:a" }, down, owner: "pad" });
@@ -400,4 +400,21 @@ test("as Play fades out, loops and effects start softer, then loops start nothin
   const key: Act = { target: { entity: "circle", input: "hit" }, down: true, owner: "key f" };
   assert.equal(asPlayFades(key, 0), key);
   assert.equal(asPlayFades({ ...hit, owner: "pad echo 1", effect: true }, 0.5)?.value, 0.4, "an echo of the pad fades too");
+});
+
+test("a loop the XY pad fades lasts: silent, letting go of what it holds, and whole again when put back", () => {
+  const tap = { target: { entity: "circle", input: "hit" }, owner: "touch" };
+  const p = play({ acts: [{ ...tap, down: true, value: 1, at: 0.9 }], length: 1, origin: 0 }, 1);
+  p.lasts = true;
+  setDecay(p, 0.9);
+  advance(p, 0.95);
+  advance(p, 0.1);
+  advance(p, 0.9);
+  const silent = advance(p, 0.2);
+  assert.equal(p.faded, false, "it is not to be removed");
+  assert.ok(silent.some((a) => !a.down), "what it held is let go");
+  for (let i = 0; i < 20; i++) assert.deepEqual(advance(p, 0.5), [], "it gives nothing");
+  setDecay(p, 0);
+  p.lasts = false;
+  assert.ok([...advance(p, 0.6), ...advance(p, 0.6)].some((a) => a.down && a.value === 1));
 });

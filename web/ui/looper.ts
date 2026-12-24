@@ -1660,6 +1660,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     xyPointer = event.pointerId;
     xy.setPointerCapture(event.pointerId);
     xyBefore = new Map(targets().map((ring) => [ring, { decay: ring.play.decay, pass: ring.play.pass, rate: ring.play.rate }]));
+    // The pad may fade a loop to silence, never away.
+    for (const ring of xyBefore.keys()) ring.play.lasts = true;
     xyAt(event);
   });
   xy.addEventListener("pointermove", (event) => {
@@ -1668,7 +1670,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   const xyLift = (event: PointerEvent) => {
     if (event.pointerId !== xyPointer) return;
     xyPointer = undefined;
-    xyPuck.hidden = true;
+    // Kept, it shows where.
+    xyPuck.hidden = !xyKeep;
     if (xyKeep && xyBefore !== undefined) for (const [ring, was] of xyBefore) if (!xyKept.has(ring)) xyKept.set(ring, was);
     if (!xyKeep && xyBefore !== undefined) {
       for (const [ring, was] of xyBefore) {
@@ -1676,6 +1679,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
         ring.play.decay = was.decay;
         ring.play.pass = was.pass;
         ring.play.rate = was.rate;
+        ring.play.lasts = false;
         // Back in step: where the shared clock says it would be.
         if (was.rate === 1) reshapeRing(ring, ring.play.loop);
       }
@@ -1691,11 +1695,13 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     keep.setAttribute("aria-pressed", String(xyKeep));
     // No longer kept: each loop as it was before the pad moved it, in step again.
     if (!xyKeep) {
+      xyPuck.hidden = true;
       for (const [ring, was] of xyKept) {
         if (!alive(ring)) continue;
         ring.play.decay = was.decay;
         ring.play.pass = was.pass;
         ring.play.rate = was.rate;
+        ring.play.lasts = false;
         reshapeRing(ring, ring.play.loop);
       }
       xyKept.clear();

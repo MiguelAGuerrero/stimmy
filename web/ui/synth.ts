@@ -10,6 +10,10 @@
 // Keep bakes it offline into a clip, marked from its notes, and hands it to
 // the Sounds panel with its recipe, so it can be opened again and kept again.
 //
+// Left without Keep, what is being made is there when it is opened again
+// (ui/drafts.ts); each change is a step back; the browser's back closes it
+// (ui/sheet-back.ts).
+//
 // It fills the screen on a phone and stands at the right on a larger one, a
 // sheet by the sheet contract (ui/shell.ts).
 
@@ -17,6 +21,8 @@ import { bake, clampRecipe, dice, envelopeAt, GROUPS, hertz, keyName, KNOBS, kno
 import { BAR_CHOICES, midiOf, newPhrase, noteAt, phraseBars, phraseLength, phraseNotes, placeNote, ROWS, SCALES, setStrength, stepSeconds, stepsOf, stretchNote, withBars, GATE, type Bars, type Made, type Note, type Phrase, type Scale } from "../sources/phrase.ts";
 import { icon, iconMarkup } from "./icons.ts";
 import { sheet } from "./shell.ts";
+import { draftBox } from "./drafts.ts";
+import { backCloses } from "./sheet-back.ts";
 import { masterOf } from "../audio/master.ts";
 
 /** Steps shown at once: half a bar, so cells are big enough for a finger. */
@@ -44,6 +50,9 @@ export interface Synth {
   close(): void;
   isOpen(): boolean;
 }
+
+/** Steps back held at most, as in the sequence editor. */
+const MOST_UNDO = 80;
 
 const WAVE_LABELS: Record<Wave, string> = { sine: "Sine", triangle: "Tri", square: "Square", sawtooth: "Saw", noise: "Noise" };
 /** Each filter's name, and what its cutoff knob is called with it: brightness for a low-pass, where the band sits for a band-pass. */
@@ -82,8 +91,10 @@ export function createSynth(hooks: SynthHooks): Synth {
   root.setAttribute("aria-label", "Make a sound");
   root.innerHTML = `
     <div class="synth-top">
-      <button type="button" class="back">‹ Sounds</button>
+      <button type="button" class="back">‹ Back</button>
       <span class="synth-title"></span>
+      <button type="button" class="undo icon-button" aria-label="Undo" title="Undo">${iconMarkup("undo")}</button>
+      <button type="button" class="redo icon-button" aria-label="Redo" title="Redo">${iconMarkup("redo")}</button>
       <button type="button" class="play icon-button" aria-label="Play"></button>
       <button type="button" class="keep">Keep</button>
     </div>
@@ -162,6 +173,52 @@ export function createSynth(hooks: SynthHooks): Synth {
   /** The made sound being changed, if any: Keep replaces it. */
   let editing: { id: string; name: string } | undefined;
 
+  // ---- Undo, and the draft --------------------------------------------------
+
+  interface Now { readonly kind: SynthKind; readonly shot: Recipe; readonly presetName?: string | undefined; readonly layer: number; readonly phrase: Phrase }
+  const now = (): Now => ({ kind, shot, presetName, layer, phrase });
+  let past: Now[] = [];
+  let future: Now[] = [];
+  /** What is being made as of its last whole change: a slider's drag, or a note's, is one. */
+  let settled = now();
+  const undoButton = $<HTMLButtonElement>(".undo");
+  const redoButton = $<HTMLButtonElement>(".redo");
+  const settle = () => {
+    // Another kind or layer looked at is no change.
+    if (shot !== settled.shot || phrase !== settled.phrase) {
+      past.push(settled);
+      if (past.length > MOST_UNDO) past.shift();
+      future = [];
+    }
+    settled = now();
+    undoButton.disabled = past.length === 0;
+    redoButton.disabled = future.length === 0;
+  };
+  /** Show `it`, as it was: no change of its own. */
+  const put = (it: Now) => {
+    const other = it.kind !== kind;
+    ({ kind, shot, presetName, layer, phrase } = { presetName: undefined, ...it });
+    settled = now();
+    if (other) setKind(kind);
+    else if (kind === "shot") syncShot();
+    else phraseChanged();
+  };
+  const step = (from: Now[], to: Now[]) => {
+    const it = from.pop();
+    if (it === undefined) return;
+    to.push(now());
+    put(it);
+    if (kind === "shot") playShot();
+  };
+  undoButton.addEventListener("click", () => step(past, future));
+  redoButton.addEventListener("click", () => step(future, past));
+  /** Whose draft it is: the made sound's being changed, or the new one's. */
+  const draftOf = () => editing?.id ?? "new";
+  const saveDraft = () => {
+    if (!root.hidden && (past.length > 0 || future.length > 0)) drafts.keep(draftOf(), now());
+  };
+  const drafts = draftBox<Now>("stimmy.soundDrafts", saveDraft);
+
   // ---- The shot ------------------------------------------------------------
 
   const knobs: (() => void)[] = [];
@@ -178,9 +235,10 @@ export function createSynth(hooks: SynthHooks): Synth {
       if (kind === "shot") presetName = undefined;
       output.textContent = KNOBS[knob].show(read());
       if (kind === "shot") shotChanged();
-      else phraseChanged();
+      else phraseChanged(true);
     });
     input.addEventListener("change", () => {
+      settle();
       if (kind === "shot") playShot();
     });
     knobs.push(() => {
@@ -390,6 +448,7 @@ export function createSynth(hooks: SynthHooks): Synth {
     root.querySelectorAll<HTMLElement>("[data-wave]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.wave === current().wave)));
     root.querySelectorAll<HTMLElement>("[data-filter]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.filter === current().filter)));
     shotChanged();
+    settle();
   };
 
   // ---- The phrase ----------------------------------------------------------
@@ -561,7 +620,8 @@ export function createSynth(hooks: SynthHooks): Synth {
     $<SVGPathElement>(".phrase-wave").setAttribute("d", wavePath(buffer, 260));
     $<HTMLElement>(".phrase-len").textContent = `${phraseBars(phrase, period).toFixed(1)} s + ${(longestRelease(phrase.voice) + effectsTail(phrase.voice.fx, period)).toFixed(1)} s tail`;
   });
-  const phraseChanged = () => {
+  /** `moving`: a slider is still being dragged. */
+  const phraseChanged = (moving = false) => {
     for (const set of knobs) set();
     showFx();
     voiceSelect.value = phrase.voiceName;
@@ -573,6 +633,7 @@ export function createSynth(hooks: SynthHooks): Synth {
     title();
     drawGrid();
     drawPhraseWave();
+    if (!moving) settle();
   };
 
   // ---- Playing: the shot once, the phrase round and round ------------------
@@ -676,7 +737,12 @@ export function createSynth(hooks: SynthHooks): Synth {
         const buffer = kind === "shot" ? await bake(shot, shotNotes(shot), shotLength(shot) + 0.05, { period }) : await bake(phrase.voice, phraseNotes(phrase, period), phraseLength(phrase, period, loop), { period, loop });
         const made: Made = kind === "shot" ? { kind, voice: shot, ...(presetName === undefined ? {} : { preset: presetName }) } : { kind, phrase };
         const kept = await hooks.keep({ name: nameInput.value.trim() || "made", buffer, made, loop, ...(editing === undefined ? {} : { replace: editing.id }) });
-        if (kept) close();
+        if (kept) {
+          drafts.forget(draftOf());
+          past = [];
+          future = [];
+          close();
+        }
       } finally {
         add.disabled = false;
         add.textContent = "Add to Sounds";
@@ -686,6 +752,8 @@ export function createSynth(hooks: SynthHooks): Synth {
 
   const close = () => {
     if (root.hidden) return;
+    settle();
+    saveDraft();
     stop();
     if (liveFx !== undefined) stopEffects(liveFx.input, liveFx.ctx.currentTime + LONGEST_TAIL);
     liveFx = undefined;
@@ -693,7 +761,9 @@ export function createSynth(hooks: SynthHooks): Synth {
     root.hidden = true;
     delete document.body.dataset.synthOpen;
     hooks.closed();
+    back.closed();
   };
+  const back = backCloses(close);
   $<HTMLButtonElement>(".back").addEventListener("click", close);
   root.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
@@ -714,11 +784,27 @@ export function createSynth(hooks: SynthHooks): Synth {
         if (phrase.voiceName === SHOT_VOICE) shot = phrase.voice;
       } else if (next === "phrase") phrase = newPhrase(phrase.voiceName === SHOT_VOICE ? "Pluck" : phrase.voiceName);
       page = 0;
+      past = [];
+      future = [];
+      kind = next;
+      settled = now();
+      // Left before it was kept, it is as it was left; a made sound's own is a step back.
+      const draft = drafts.of(draftOf());
+      if (draft !== undefined) {
+        if (editing !== undefined) past.push(settled);
+        kind = draft.kind === "phrase" ? "phrase" : "shot";
+        shot = clampRecipe(draft.shot);
+        layer = 0;
+        presetName = draft.presetName;
+        phrase = { ...draft.phrase, voice: clampRecipe(draft.phrase.voice) };
+        settled = now();
+      }
       form.hidden = true;
       root.hidden = false;
       document.body.dataset.synthOpen = "";
-      setKind(next);
-      $<HTMLButtonElement>(`[data-kind="${next}"]`).focus();
+      setKind(kind);
+      $<HTMLButtonElement>(`[data-kind="${kind}"]`).focus();
+      back.opened();
     },
     close,
     isOpen: () => !root.hidden,

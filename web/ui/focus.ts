@@ -1510,7 +1510,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const own = new Set<Element>(sections.map(({ element: it }) => it));
     const tools_ = body.querySelector<HTMLElement>("[data-all]")?.parentElement;
     const leaf = !listed && onCanvas() && focus.at !== "step" && sections.length > 0 && [...body.children].every((it) => own.has(it) || it === tools_);
-    if (leaf && !sections.some(({ name }) => name === opened) && opened !== ALL) opened = (sections.find(({ name }) => name === "Transform") ?? sections[0]!).name;
+    if (leaf && !sections.some(({ name }) => name === opened) && opened !== ALL) opened = (sections.find(({ name }) => name === (effectIn() ? "Appearance" : "Transform")) ?? sections[0]!).name;
     if (opened === ALL && leaf) return gatheredAll();
     // Opened on by itself, a voice's view is made only now.
     const said = opened === VOICE ? sections.find(({ name }) => name === VOICE)?.element : undefined;
@@ -2150,6 +2150,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     },
   });
   const kindOf = (use: ComponentUse): ComponentKind => (use.of === undefined ? componentKind(use, hooks.registry) : hooks.registry.components![use.of]!);
+  /** Whether what the bar is on is an effect laid in the list, whose own values are its Appearance. */
+  const effectIn = (): boolean => (focus.at === "part" ? filters(focus.component) : focus.at === "group" && (focus.inner ?? []).length === 0 && (filters(focus.group) || filters(pathName(focus.group))));
   /** Whether `component` draws nothing and changes what is beneath it. */
   const filters = (component: string): boolean => {
     const use = hooks.definition().components?.[component];
@@ -3061,7 +3063,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           // A component is changed where it is edited: here, only what it is used in.
           if (its !== undefined) body.append(...usePlayed(group, inner, level as EntryUse, controls.live), el("div", "focus-tools", allLink(component)), ...(inner.length === 0 ? [section("Layout", apply)] : []));
           else if (shape === undefined) body.append(section("Layout", knobs, ...along, ...(looksIt ? opacity : []), apply), ...(stroke.length > 0 ? [section("Appearance", ...stroke, ...opacity)] : []), givesView(definition, group, inner, level, controls.live), el("div", "focus-tools", allLink(component)));
-          else body.append(...looked(knobs, ...along, ...(looksIt ? opacity : []), apply), el("div", "focus-tools", allLink(component)));
+          else body.append(...looked(knobs, ...along, ...(looksIt ? opacity : []), ...(filter ? [] : [apply])), el("div", "focus-tools", allLink(component)));
           break;
         }
         const steps = level.steps ?? [];

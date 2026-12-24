@@ -126,6 +126,8 @@ export interface LoopPlay {
   pass: number;
   /** Faded out by its decay: it gives nothing more, and is to be removed. */
   faded: boolean;
+  /** Its fade stops at silence and it goes on, giving nothing: Mix's XY pad has it, and may bring it back. */
+  lasts?: boolean;
   /** Stems muted: the targets (`targetKey`) whose acts it does not do, the rest playing on. */
   readonly silenced: Set<string>;
   /** When each mark plays, by mark; missing, always. */
@@ -310,8 +312,10 @@ export function advance(play: LoopPlay, dt: number): Act[] {
   const { acts, length } = play.loop;
   const from = play.position;
   let to = from + dt * play.rate;
+  const silent = () => play.decay > 0 && levelOf(play) < FADED;
   const due: Act[] = [];
   const take = (a: number, b: number, end: boolean) => {
+    if (silent()) return;
     // Its gain is not its decay: a quiet orb never fades out by itself.
     const level = levelOf(play) * play.gain;
     for (const act of acts) if (act.at >= a && (act.at < b || (end && act.at <= b)) && !play.silenced.has(targetKey(act.target)) && plays(play, act)) due.push(as(play, act, level));
@@ -325,9 +329,9 @@ export function advance(play: LoopPlay, dt: number): Act[] {
     play.count++;
     if (play.decay > 0) play.pass++;
     // Faded below hearing: what it holds is let go, and it ends.
-    if (play.decay > 0 && levelOf(play) < FADED) {
+    if (silent()) {
       play.position = to;
-      play.faded = true;
+      play.faded = play.lasts !== true;
       if (play.muted) return [];
       for (const act of due) track(play, act);
       return [...due, ...letGo(play)];
