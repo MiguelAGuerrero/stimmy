@@ -6,9 +6,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { arrange, controlsOf, controlWritten, createScene, evaluate, expandRepeats, exposedInto, isArrangement, isEntryUse, stepScene, withControl, type ArrangementRoot, type EntityDefinition, type Formula, type Made } from "../src/scene/index.ts";
+import { arrange, controlsOf, controlWritten, copiesAfter, copyCentres, createScene, evaluate, expandRepeats, exposedInto, guideOf, isArrangement, isEntryUse, sizeOfGroup, slotsOf, stepScene, withControl, type ArrangementRoot, type EntityDefinition, type Formula, type Made } from "../src/scene/index.ts";
 import { byItself, EMITTERS, filled, rootFor, STARTERS, starterRoot } from "../web/ui/compose.ts";
-import { formulaAt, inserted, motionNames, namesAt, refusal } from "../web/ui/formula-edits.ts";
+import { formulaAt, inserted, motionNames, namesAt, refusal, withFormula } from "../web/ui/formula-edits.ts";
 import { SCENES } from "../web/scenes/index.ts";
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";
 
@@ -162,4 +162,36 @@ test("a size with a motion in it keeps the motion once its colour is picked", ()
   const coloured = withControl("g", ring(strand("40 + 20 * swell(hold)")), "g › it (each)", "fill.h", 200, LIBRARY)!;
   assert.equal(controlWritten("g", coloured, "g › it (each)", "radius", LIBRARY), "40 + 20 * swell(hold)");
   comes("g", coloured);
+});
+
+test("a value that moves by a formula leaves the group's drawer, its guide and its marks to be drawn", () => {
+  const bad = failures();
+  const groups = [
+    ...entries.filter(([, { group }]) => ["shape", "composition", "place"].includes(group)).map(([name, entry]): [string, ArrangementRoot] => {
+      const root = byItself(rootFor(name, entry), LIBRARY);
+      return [name, isArrangement(root) ? filled(root, { use: "circle" }) : root];
+    }),
+    ...EMITTERS.map(({ label, root }): [string, ArrangementRoot] => [label, root]),
+  ];
+  const reads: Record<string, (root: ArrangementRoot) => unknown> = {
+    controls: (root) => assert.equal(controlsOf("g", root, LIBRARY).length > 0, true, "nothing of it is left to change"),
+    guide: (root) => guideOf(root, LIBRARY),
+    marks: (root) => copyCentres(root, LIBRARY),
+    thumbnail: (root) => copiesAfter(root, 1, LIBRARY),
+    size: (root) => sizeOfGroup(root, LIBRARY),
+    slots: (root) => slotsOf(root, LIBRARY),
+  };
+  for (const [name, root] of groups) {
+    const definition = holding("g", root);
+    const all = expandRepeats(definition, LIBRARY);
+    for (const { component, slots } of controlsOf("g", root, LIBRARY)) for (const [k, { property }] of slots.entries()) {
+      const at = LOOK.test(property) ? undefined : formulaAt(all, `${component}.${property}`, LIBRARY);
+      // Turn about: what the scene is doing, and a motion.
+      const formula = k % 2 === 0 ? "2 + time" : "2 + swell(hold)";
+      if (at === undefined || refusal(at, formula, LIBRARY) !== undefined) continue;
+      const next = withFormula(definition, at, formula, LIBRARY).arrangements!.g!;
+      for (const [what, read] of Object.entries(reads)) bad.try(`${name}, ${component}.${property} = ${formula}, its ${what}`, () => void read(next));
+    }
+  }
+  bad.none();
 });

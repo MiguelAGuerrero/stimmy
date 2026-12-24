@@ -5132,6 +5132,7 @@ Step 409's fault was a formula nobody wrote, refused once something beside it wa
 - **Tapered, Iris and Saw blade** divided by a blade's size, refused at 0: now by no less than 1.
 - **Words offered, then refused**: `near`, `tap.far` and `finger.far` in a library shape's size are now worked out; `scale`, `angle` and `opacity` (and `x` and `y` of one shape) are what they are at rest where none is written; a circle's size no longer offers its other values, a group's place its line and fill where none is set, nor an emitter's rate a pace that is not written; motions that go by where a thing is (follows finger, looks at finger, goes to touch) are linked, so no longer offered as a call.
 - **An emitter's life by a formula** that comes to 0 when nobody plays (`hold`) is kept from 0.1 to 20 seconds, not refused.
+- **What moves by a formula left its group unreadable to the editor**: an emitter's life, and a composition's settings, written with `time` or a motion could not be read for the guide, the marks and the thumbnails. They are now read as with nobody playing (`lifeOf`, `resolveArrangement` in `src/scene/arrange.ts`).
 
 `test/well-formed.test.ts` keeps all of it: a new entry, scene or word that breaks one of these fails there.
 
