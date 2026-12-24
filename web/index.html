@@ -791,6 +791,7 @@
       .fx-own { --box: #3a1d47; --ink: var(--mine); }
       .fx-function { --box: #1c2a2e; --ink: #8fe0d0; }
       .fx-constant { --box: #23263a; --ink: var(--text); }
+      .fx-keep[hidden] { display: none; }
       .fx-keep { flex: none; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--mine); font: 600 15px ui-monospace, monospace; touch-action: manipulation; }
       .fx-suggest { display: flex; gap: 6px; height: 34px; scrollbar-width: none; }
       .fx-sug { flex: none; height: 32px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 16px; background: var(--raised); color: var(--ink, var(--text)); font: 13px ui-monospace, Menlo, monospace; touch-action: manipulation; }
@@ -798,6 +799,7 @@
       .fx-why { margin: 0; min-height: 16px; color: #ff9a8a; font-size: 12px; }
       .fx-why:empty { display: none; }
       .fx-graph { display: block; width: 100%; height: 104px; }
+      .fx-graph.one { height: 34px; }
       .fx-keys { display: flex; align-items: stretch; gap: 6px; padding-bottom: 2px; scrollbar-width: none; }
       .fx-key { flex: none; display: grid; justify-items: center; align-content: center; gap: 1px; min-width: 52px; height: 50px; padding: 3px 8px 4px; border: 1px solid var(--line2); border-radius: 10px; background: var(--raised); color: var(--ink, var(--text)); font: 13px ui-monospace, Menlo, monospace; touch-action: manipulation; }
       .fx-key canvas { width: 38px; height: 18px; }

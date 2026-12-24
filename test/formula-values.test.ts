@@ -53,3 +53,11 @@ test("a shape's property is a number or a formula of which copy it is, by words,
   assert.throws(() => made(withControl("row", withControl("row", ROW, EACH, "length", "width + 1", LIBRARY)!, EACH, "width", "length + 1", LIBRARY)!), /reads itself/);
   assert.throws(() => made(withControl("row", ROW, EACH, "length", "nothing * 2", LIBRARY)!), /not known here/);
 });
+
+test("a layout's knob as a formula calls the group's functions and reads its other knobs", () => {
+  const root = { count: 3, functions: { twice: { params: ["x"], body: "2 * x" } }, steps: [{ use: "ring", knobs: { radius: "twice(10) + start", start: 0.25 } }], each: { petal: { kind: "line", properties: { length: 30 } } } } as never;
+  const world = createScene({ inputs: {}, entities: { e: { definition: { ...base, arrangements: { row: root } } as unknown as EntityDefinition, racks: [], position: { x: 0, y: 0 } } }, routes: [] }, LIBRARY);
+  const { x, y } = world.entities.e!.definition.components!["row 1 petal"]!.properties as unknown as Record<string, { rest: number }>;
+  assert.equal(Math.round(Math.hypot(x!.rest, y!.rest) * 100) / 100, 20.25);
+  assert.throws(() => createScene({ inputs: {}, entities: { e: { definition: { ...base, arrangements: { row: { count: 3, steps: [{ use: "ring", knobs: { radius: "start", start: "radius" } }], each: {} } } } as unknown as EntityDefinition, racks: [], position: { x: 0, y: 0 } } }, routes: [] }, LIBRARY), /reads itself/);
+});
