@@ -4942,3 +4942,11 @@ Every view that can hold nothing was opened in a blank scene. Several were blank
 In the lowest drawer the words and the button are side by side. Found on the way: Mix's Slices drew nothing at all, not even its "No beats", as what it had drawn last was marked the same as nothing.
 
 Checked: type check, tests, build. In Chromium on an emulated iPhone 13, nearly all of the table on screen and its buttons pressed; the Inspector at 1280 by 800. Not tried on a real phone; the loop editor's and the removed expression's were not opened.
+
+### Step 397: a whole thing has its handle on the scene (the owner: "When selecting the move tool, I don't see like a handle to move the thing anymore ... it's in an inconsistent state")
+
+Transform open on a whole entity (a scene's one holder of several shapes, or a thing in it) gave its x and y in the drawer and nothing on the scene: only a shape, a copy or a group had a box. It has one now (`Boxed.whole`, `sidesOfWhole` and `dragWhole` in `web/main.ts`; `placingWhole` in `web/ui/focus.ts`): round all that is seen of it and of what belongs to it, with ✛ at its place. Dragged by ✛ or anywhere in the box, it goes with the finger, catches on the canvas's middle where Snap is on, and is one edit on letting go; tapped, the shape there is chosen. Only while Transform is open, as nothing else of it is shaped on the scene. No ↻ or corners: an entity has a place, and no turn or scale.
+
+Not yet: caught on the middles of the things beside it; its numbers in the drawer change on letting go, not on the way.
+
+Checked: type check, tests, build; on an emulated iPhone 13 with the drawer at its lowest, a scene of one thing and one of two: dragged by ✛ and by the box, caught on the middle, undone, and with the tools hidden. Not tried on a real phone.
