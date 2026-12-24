@@ -4277,6 +4277,15 @@ Checked: type check, 1088 tests, build, bench; at 390×780 and 320×568 on a rin
 
 Checked: type check, 1090 tests, build; at 390×780: a circle's size as `15 * sqrt(4)`, `index` refused there, a ring's radius as a spiral and by `tri(position * 4) + start`, return and the value's view kept, Add's Layouts with the designs, sunburst added and its slot gone into.
 
+### Step 344: selectors in a formula, `previous` and `next` (the owner: "Ensure that the selector expressions also are validated against what they reference")
+
+- **`previous.length` is the value the copy before has, as it is written there**: its number, or its formula worked out for that copy; `next` the one after. The first's previous is the last, round and round, in every layout (a row's ends giving their own value, as proposed, is not built). `neighbour` in `shape`, `NEIGHBOUR` and `NEIGHBOURS` in `src/scene/arrange.ts`.
+- **Accepted only where there is something to read**, with the reason where not: a shape that is not one of several copies ("not one of several copies"), a value the kind does not have ("a line has no radius"), and a value that itself reads a neighbour, since neither could be worked out first.
+- **Offered only there too** (`namesAt`, `of: "selector"`): to a shape among several copies, for the shape's other values, never its place (the layout gives that) and never to one shape or a layout's knob. One key each (`previous.length`, `next.length`), the rest found by typing; a chip of its own colour.
+- As written, not as it moves: a neighbour's value while something drives it is not read (live selectors next). `parent`, `first`, `last` and `nearest` are not built.
+
+Checked: type check, tests, build; at 390×780 on a ring of 16: `2 + previous.length / 8` from a suggestion, its chip, and the two refusals.
+
 ### Step 345: a simpler States view, and a state as the whole thing in it (the owner: "Build all of it"; "there's really no sense of editing the entire composition"; "how and where state transitions happen is not clear"; conditions "seemed very hard-coded and not expressible for any arbitrary condition"; primitives "shouldn't be first class")
 
 - **A state pressed opens the whole thing in that state**: its list or its first values, held in it, for a component, a group and the whole entity (whose band used to be left at once). What the state says is marked in its colour on rows, tabs and values, with Reset by the value; the States tab has no values in it.
@@ -4287,7 +4296,7 @@ Checked: type check, 1090 tests, build; at 390×780: a circle's size as `15 * sq
 - A formula (step 342) stays one when a state changes the value (`unlensed`); in a state the value is a number.
 - Not built: one value against another, a separate entity's values, an arrow from any state.
 
-Checked: type check, 1097 tests, build; on an emulated phone at 402×874 and 320×640, and at 1280×800: a circle, two shapes with states of the whole, a sunflower of 300; a condition on scale typed, a second with any; a value changed in a state and reset; Try. Picking from 300 copies went from 2 s to under 0.2 s. Not tried on a real phone.
+Checked: type check, 1096 tests, build; on an emulated phone at 402×874 and 320×640, and at 1280×800: a circle, two shapes with states of the whole, a sunflower of 300; a condition on scale typed, a second with any; a value changed in a state and reset; Try. Picking from 300 copies went from 2 s to under 0.2 s. Not tried on a real phone.
 
 ## Not built yet, or open
 
