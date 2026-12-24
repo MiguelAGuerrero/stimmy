@@ -133,3 +133,23 @@ export function framed(box: Box, room: Box): { x: number; y: number; scale: numb
   const scale = Math.min(LARGEST, (room.right - room.left) / Math.max(box.right - box.left, 0.1), (room.bottom - room.top) / Math.max(box.bottom - box.top, 0.1));
   return { x: (room.left + room.right) / 2 - ((box.left + box.right) / 2) * scale, y: (room.top + room.bottom) / 2 - ((box.top + box.bottom) / 2) * scale, scale };
 }
+
+/** A view of the scene: where its origin is on the screen, and how large its pixel. */
+export interface Framing {
+  readonly x: number;
+  readonly y: number;
+  readonly scale: number;
+}
+
+/**
+ * The view `t` of the way from `from` to `to`, for `point` of the scene to go
+ * straight from where one has it to where the other does, larger or smaller by
+ * as many times at every step: never past either.
+ */
+export function between(from: Framing, to: Framing, point: { readonly x: number; readonly y: number }, t: number): Framing {
+  if (t <= 0) return from;
+  if (t >= 1) return to;
+  const scale = from.scale * (to.scale / from.scale) ** t;
+  const along = (a: number, b: number, p: number) => (a + p * from.scale) * (1 - t) + (b + p * to.scale) * t - p * scale;
+  return { x: along(from.x, to.x, point.x), y: along(from.y, to.y, point.y), scale };
+}
