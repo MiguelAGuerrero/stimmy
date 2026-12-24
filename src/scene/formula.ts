@@ -53,6 +53,9 @@ export const FUNCTIONS: Readonly<Record<string, { readonly arity: number; readon
   clamp: { arity: 3, fn: (x, lo, hi) => Math.min(hi, Math.max(lo, x)), about: "clamp(x, low, high)" },
   mix: { arity: 3, fn: (a, b, t) => a + (b - a) * t, about: "mix(a, b, t): from a at t = 0 to b at t = 1" },
   wave: { arity: 1, fn: (x) => 0.5 - 0.5 * Math.cos(x * 2 * Math.PI), about: "a smooth wave over turns: 0 at 0, 1 at a half, 0 at 1" },
+  tri: { arity: 1, fn: (x) => 1 - Math.abs(2 * fract(x) - 1), about: "a triangle over turns: 0 at 0, straight up to 1 at a half, straight back to 0 at 1" },
+  saw: { arity: 1, fn: fract, about: "a saw over turns: from 0 up to 1, then at once back to 0" },
+  pulse: { arity: 1, fn: (x) => (fract(x) < 0.5 ? 1 : 0), about: "on and off over turns: 1 for the first half of each, 0 for the second" },
   step: { arity: 2, fn: (edge, x) => (x < edge ? 0 : 1), about: "step(edge, x): 0 below the edge, 1 from it" },
   hash: { arity: 1, fn: hash, about: "a scatter of its argument into 0 up to 1, always the same for the same argument" },
   deg: { arity: 1, fn: (x) => (x * 180) / Math.PI, about: "radians as degrees" },
@@ -67,6 +70,71 @@ export const CONSTANTS: Readonly<Record<string, number>> = {
   // The golden angle, in degrees: seeds turned by it never line up.
   golden: 180 * (3 - Math.sqrt(5)),
 };
+
+/** A function of one's own: what it takes by name, and a formula of those (and of whatever is known where it is called). */
+export interface OwnFunction {
+  readonly params: readonly string[];
+  readonly body: string;
+}
+export type OwnFunctions = Readonly<Record<string, OwnFunction>>;
+
+/** A function as it is written, `gap(r) = 2 * r * tan(pi / count)`, read into its name and what it is; throws, saying why, if it cannot be. */
+export function readFunction(text: string): { readonly name: string; readonly fn: OwnFunction } {
+  const [, name, params, body] = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)\s*=\s*([\s\S]+)$/.exec(text) ?? [];
+  if (name === undefined || body === undefined) throw new Error("a function is written name(x) = formula");
+  if (Object.hasOwn(FUNCTIONS, name) || Object.hasOwn(CONSTANTS, name)) throw new Error(`"${name}" is already a name`);
+  const taken = params!.split(",").map((one) => one.trim()).filter((one) => one !== "");
+  for (const one of taken) if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(one)) throw new Error(`"${one}" cannot name what it takes`);
+  if (new Set(taken).size !== taken.length) throw new Error("it takes the same name twice");
+  return { name, fn: { params: taken, body: body.trim() } };
+}
+export const writtenFunction = (name: string, fn: OwnFunction): string => `${name}(${fn.params.join(", ")}) = ${fn.body}`;
+
+/**
+ * A formula with its calls to functions of one's own written out: each call
+ * becomes the function's formula, in parentheses, with what it takes put in
+ * place of the names it takes them by. So what reads the result needs to know
+ * nothing of them, and a function may read whatever is known where it is
+ * called (`count`, another value). One that calls itself, however far round,
+ * is refused.
+ */
+export function withOwn(text: string, own: OwnFunctions | undefined, calling: readonly string[] = []): string {
+  if (own === undefined || Object.keys(own).length === 0) return text;
+  let out = "";
+  let at = 0;
+  const name = /[A-Za-z_@][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*/g;
+  for (let found = name.exec(text); found !== null; found = name.exec(text)) {
+    const open = /^\s*\(/.exec(text.slice(found.index + found[0].length));
+    if (open === null || !Object.hasOwn(own, found[0])) continue;
+    const fn = own[found[0]]!;
+    if (calling.includes(found[0])) throw new Error(`the function "${found[0]}" calls itself`);
+    // What it is given, split where its own commas are.
+    const from = found.index + found[0].length + open[0].length;
+    const args: string[] = [];
+    let [depth, start, k] = [1, from, from];
+    for (; k < text.length && depth > 0; k++) {
+      const ch = text[k]!;
+      if (ch === "(") depth++;
+      else if (ch === ")") depth--;
+      else if (ch === "," && depth === 1) {
+        args.push(text.slice(start, k));
+        start = k + 1;
+      }
+    }
+    if (depth > 0) throw new Error(`the formula "${text}" cannot be read: a call to "${found[0]}" is not closed`);
+    const last = text.slice(start, k - 1);
+    if (args.length > 0 || last.trim() !== "") args.push(last);
+    if (args.length !== fn.params.length) throw new Error(`"${found[0]}" takes ${fn.params.length} argument${fn.params.length === 1 ? "" : "s"}, not ${args.length}`);
+    const given = args.map((arg) => withOwn(arg, own, calling));
+    const body = withOwn(fn.body, own, [...calling, found[0]]).replace(/[A-Za-z_@][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*/g, (word) => {
+      const which = fn.params.indexOf(word);
+      return which < 0 ? word : `(${given[which]})`;
+    });
+    out += `${text.slice(at, found.index)}(${body})`;
+    at = name.lastIndex = k;
+  }
+  return out + text.slice(at);
+}
 
 const parsed = new Map<string, Expr>();
 
