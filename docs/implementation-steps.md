@@ -4458,6 +4458,17 @@ The five detailed textures (step 358) each passed 9 to 11 numbers through a colo
 
 Checked: type check, tests (`test/senses.test.ts`), and in Edit on an emulated iPhone 13, a size written with `hold` and `time`.
 
+### Step 360: ready-made pieces for textures ("Proceed with 2 and 3")
+
+What the five detailed textures had in common, each now one step in the library, written with step 359's words (`src/library/entries.ts`):
+
+- **Motions**: `flow` (copies turned along slow waves that bend one another, as hair does), `billow` (carried by them, as cloth is), `tap push` and `finger push` (parted from the touch, or drawn in), `tap turn` (a ring that goes out from a tap, turning what it passes) and `slip` (slabs that jump sideways, each at its own time).
+- **A vary**: `sheen`, each copy lit by the way it lies, as silk is.
+- **They read where a copy is as the steps before left it**, so they stack in any order: a grid, `flow`, `sheen` is a coat of fur with a light passing over it.
+- **An entry's words are found as a shape's are**: `senses.ts` looks through the entries a group uses.
+
+Checked: type check, tests (`test/pieces.test.ts`), build, bench, and each played on an emulated iPhone 13 over a grid of 300 hairs: at rest, tapped, held and dragged.
+
 ## Not built yet, or open
 
 | Item | Status |

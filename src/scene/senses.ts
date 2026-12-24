@@ -33,8 +33,10 @@ export interface SensesDefinition {
   readonly words: Readonly<Record<Sense, string>>;
 }
 
+type Entries = Readonly<Record<string, { readonly makes: unknown }>>;
+
 /** The words a group's formulas read, wherever they are written in it. */
-function readIn(thing: unknown, found: Set<Sense>): void {
+function readIn(thing: unknown, found: Set<Sense>, entries: Entries, seen: Set<string>): void {
   if (typeof thing === "string") {
     if (!/\b(time|hold|tap|finger)\b/.test(thing)) return;
     let names: readonly string[];
@@ -48,7 +50,13 @@ function readIn(thing: unknown, found: Set<Sense>): void {
       for (const word of far === undefined ? [name] : [`${far}.x`, `${far}.y`]) if (Object.hasOwn(SENSES, word)) found.add(word as Sense);
     }
   } else if (typeof thing === "object" && thing !== null) {
-    for (const [key, value] of Object.entries(thing)) if (key !== "racks" && key !== "reach") readIn(value, found);
+    // What a library entry it uses reads, once.
+    const { use } = thing as { readonly use?: unknown };
+    if (typeof use === "string" && !seen.has(use) && Object.hasOwn(entries, use)) {
+      seen.add(use);
+      readIn(entries[use]!.makes, found, entries, seen);
+    }
+    for (const [key, value] of Object.entries(thing)) if (key !== "racks" && key !== "reach") readIn(value, found, entries, seen);
   }
 }
 
@@ -56,10 +64,10 @@ function readIn(thing: unknown, found: Set<Sense>): void {
  * The words `use` reads, live, under names of their own among a copy's numbers (`sense.time`). `root` names the group, `frame` is where
  * its path is: a place is brought into it.
  */
-export function sensesOf(use: object, senses: SensesDefinition | undefined, frame: Vals, root: string, sums: Sums, emit: Emit): Vals {
+export function sensesOf(use: object, { senses, entries = {} }: { readonly senses?: SensesDefinition; readonly entries?: Entries }, frame: Vals, root: string, sums: Sums, emit: Emit): Vals {
   if (senses === undefined) return {};
   const read = new Set<Sense>();
-  readIn(use, read);
+  readIn(use, read, entries, new Set());
   if (read.size === 0) return {};
   const made = new Map<string, string>();
   // A node's name is known before it is written: a sum reads itself, a step ago.

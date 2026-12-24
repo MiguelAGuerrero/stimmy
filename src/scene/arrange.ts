@@ -1538,7 +1538,7 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
   let anchor = parent;
   if (isPath) making.out[(anchor = pathName(name))] = own[pathName(name)]!;
   // What the scene is doing, where a formula reads it: places in the group's own frame, moving as that does.
-  const senses = sensesOf(use, registry.senses, isPath ? { ...frameOf(path), ...live?.get(made)?.place } : {}, name, making.sums, making.emit);
+  const senses = sensesOf(use, registry, isPath ? { ...frameOf(path), ...live?.get(made)?.place } : {}, name, making.sums, making.emit);
   make(made, name, { frame: isPath ? HOME : frameOf(path), anchor }, { numbers: senses, knobs: {}, values: sceneRoom(use, registry) }, {}, 0, making, undefined, isPath || path === undefined ? undefined : { layers: {}, opacity: path.opacity, looks: looksOf(path) }, laidBy(path, live?.get(made)?.place));
   const { [pathName(name)]: _path, ...inside } = own;
   return { components: making.out, controls: inside, nodes: making.nodes, links: making.links, own: own_, touching: making.touching };
