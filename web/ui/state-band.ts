@@ -1,5 +1,5 @@
 // The drawer's one header row while a state's view is open (docs/mockups/state-view.html,
-// docs/mockups/nested-states.html), in place of its trail (step 343): back, what of
+// docs/mockups/nested-states.html), in place of its trail (step 344): back, what of
 // the thing is open where that is not the state itself, the states to go to, the
 // values beside the one open, and Try, to play the thing as it is kept.
 

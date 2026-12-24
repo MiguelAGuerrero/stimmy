@@ -14,7 +14,7 @@
 //   a state       what it moves, and the values it fills and drains, then
 //                 where it goes
 //   ＋ and ⋯       in the drawer's own header (`tools`): what is added, and
-//                 what is done to what is open (step 343)
+//                 what is done to what is open (step 344)
 //
 // What is read is picked in two steps, whose and which: a selector, then one
 // of the values of what it finds. Nothing here asks for an event.
@@ -304,7 +304,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   const withArrowSet = (id: string, arrow: ChartArrow): Chart => ({ ...chart, arrows: { ...chart.arrows, [id]: arrow } });
   const withStateSet = (id: string, state: ChartState): Chart => ({ ...chart, states: { ...chart.states, [id]: state } });
   const open = (id: string | undefined) => {
-    // A state pressed is the whole thing in that state, in the views it always has (the owner, step 343): what it is there is changed where anything is.
+    // A state pressed is the whole thing in that state, in the views it always has (the owner, step 344): what it is there is changed where anything is.
     if (id !== undefined && chart.states[id] !== undefined) return hooks.enter(heldAt(subject.on, chart, id));
     at.pick(id === undefined ? undefined : chartKey(id));
   };

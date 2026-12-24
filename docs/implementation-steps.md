@@ -4267,7 +4267,7 @@ Checked: type check, 1079 tests, build; at 390×664, 320×568, 750×342 and 1400
 
 Checked: type check, 1088 tests, build, bench; at 390×780 and 320×568 on a ring of 16 lines: ƒ, a suggestion taken, a trailing space, return, ƒ+, a function typed and used, a name not known, the tile, and back to a number.
 
-### Step 343: a simpler States view, and a state as the whole thing in it (the owner: "Build all of it"; "there's really no sense of editing the entire composition"; "how and where state transitions happen is not clear"; conditions "seemed very hard-coded and not expressible for any arbitrary condition"; primitives "shouldn't be first class")
+### Step 344: a simpler States view, and a state as the whole thing in it (the owner: "Build all of it"; "there's really no sense of editing the entire composition"; "how and where state transitions happen is not clear"; conditions "seemed very hard-coded and not expressible for any arbitrary condition"; primitives "shouldn't be first class")
 
 - **A state pressed opens the whole thing in that state**: its list or its first values, held in it, for a component, a group and the whole entity (whose band used to be left at once). What the state says is marked in its colour on rows, tabs and values, with Reset by the value; the States tab has no values in it.
 - **One header row** (`web/ui/state-band.ts`): the band stands in place of the trail, with ‹, Try and ⋯. ＋ and ⋯ of the view are in the header too.
