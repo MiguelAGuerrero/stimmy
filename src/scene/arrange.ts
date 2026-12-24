@@ -400,12 +400,27 @@ const STILL = new Sums(() => {
 });
 
 /** `knobValues`, any of them live where what gives it is. */
-function knobVals(name: string, entry: LibraryEntry, given: Readonly<Record<string, Formula>> | undefined, scope: Vals, sums: Sums, functions: Functions): Record<string, Val> {
+function knobVals(name: string, entry: LibraryEntry, given: Readonly<Record<string, Formula>> | undefined, scope: Vals, sums: Sums, functions: Functions, own?: OwnFunctions): Record<string, Val> {
   const knobs = entry.knobs ?? {};
   for (const key of Object.keys(given ?? {})) if (!Object.hasOwn(knobs, key)) throw new Error(`the entry "${name}" has no knob "${key}"`);
+  // A knob written as a formula may call the group's functions and read the entry's other knobs, where nothing nearer
+  // has the name (a composition's own knob of that name comes first, so `radius: "radius"` hands it down).
+  const reading: string[] = [];
+  const written = (key: string): Val => {
+    const formula = given !== undefined && Object.hasOwn(given, key) ? given[key]! : knobs[key]!.default;
+    if (typeof formula === "number") return formula;
+    if (reading.includes(key)) throw new Error(`the knob "${key}" of "${name}" reads itself`);
+    reading.push(key);
+    const text = withOwn(formula, own);
+    const others: Record<string, Val> = {};
+    for (const read of namesIn(text)) if (read !== key && !Object.hasOwn(scope, read) && Object.hasOwn(knobs, read)) others[read] = written(read);
+    const value = workOut(text, Object.keys(others).length === 0 ? scope : { ...scope, ...others }, sums, functions);
+    reading.pop();
+    return value;
+  };
   const out: Record<string, Val> = {};
   for (const [key, spec] of Object.entries(knobs)) {
-    let value: Val = given !== undefined && Object.hasOwn(given, key) ? workOut(given[key]!, scope, sums, functions) : spec.default;
+    let value: Val = written(key);
     if (isLive(value)) {
       if (spec.whole) value = sums.maths("floor", sums.add(value, 0.5));
       out[key] = spec.wraps === true ? value : sums.clamp(value, spec.min, spec.max);
@@ -419,7 +434,7 @@ function knobVals(name: string, entry: LibraryEntry, given: Readonly<Record<stri
 
 /** A use's knobs where it is used, those something drives live. */
 function knobsOf(use: EntryUse, entry: LibraryEntry, env: Env, making: Making): Vals {
-  const out = knobVals(use.use, entry, use.knobs, scopeOf(env), making.sums, making.functions);
+  const out = knobVals(use.use, entry, use.knobs, scopeOf(env), making.sums, making.functions, making.use.functions);
   return { ...out, ...making.live?.get(use)?.knobs };
 }
 

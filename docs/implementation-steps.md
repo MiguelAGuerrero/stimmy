@@ -4267,6 +4267,16 @@ Checked: type check, 1079 tests, build; at 390×664, 320×568, 750×342 and 1400
 
 Checked: type check, 1088 tests, build, bench; at 390×780 and 320×568 on a ring of 16 lines: ƒ, a suggestion taken, a trailing space, return, ƒ+, a function typed and used, a name not known, the tile, and back to a number.
 
+### Step 343: formulas on one shape and on a layout's knobs; the designs among the layouts (the owner: "Let's remove compositions too. From the add tool"; "Those should have been layouts. As in pre-filled templates that already will shape their fills to fit that design. You just have to slot in the shapes that you want")
+
+- **Compositions is no longer a section of Add.** Sunflower, sunburst, mandala and the rest are listed under **Layouts**, in the scene's Add and in a slot's: each was already a layout with slots that fit what is put in them (step 241), so one added shows its slot (`ray`) with its ＋ to fill. Their definitions are unchanged; Put inside still names them Compositions.
+- **ƒ on one shape's values** (a library shape or one written out): arithmetic, the functions, the shape's other values, and nothing of copies, for it is not one. `index` there is refused as not known. The graph is one number, `= 30`.
+- **ƒ on a layout's knobs** (a ring's radius, its start): every copy works the knob out for itself, so `20 + 6 * index` on a radius is a spiral. A knob may now call the group's functions and read the layout's other knobs (`knobVals` in `src/scene/arrange.ts`; one that reads itself is refused). A knob written as a formula is no property of the group's path (nothing can drive it), so the editor finds it as it would a number (`numbered` in `web/ui/formula-edits.ts`).
+- `FormulaAt` says which of the three it is (`context`: copies, layout, one) and which words are there (`words`); keys, suggestions and ƒ+ follow from that.
+- Not built: a group's place, turn, scale and opacity as formulas (no copy reads them; nested groups reading their parent's index is the case for it), and a circle's ƒ is in the engine's size (its radius) while its row shows width in pixels.
+
+Checked: type check, 1090 tests, build; at 390×780: a circle's size as `15 * sqrt(4)`, `index` refused there, a ring's radius as a spiral and by `tri(position * 4) + start`, return and the value's view kept, Add's Layouts with the designs, sunburst added and its slot gone into.
+
 ### Step 344: the older scenes made again (the owner: "revamp some of the older scenes to use our current implementations ... to see how much more polished and developed they could be with the current feature set")
 
 Made in place, under the same names, so what was kept of one's own from them stays as it was. Each now has a voice played by touch, a drag that does something, and a touch that travels.

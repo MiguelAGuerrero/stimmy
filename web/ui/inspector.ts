@@ -1019,7 +1019,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     folders.push({ element: built.element, id, sections: [], sectionsCount: 0, foot: true });
   }
   if (holdsShapes) {
-    const built = buildFolder("arr:+", "add", "Add from the library", false, { line: "shapes, arrangements, compositions" });
+    const built = buildFolder("arr:+", "add", "Add from the library", false, { line: "shapes, arrangements" });
     built.element.classList.add("arrangement-folder");
     built.body.append(addPanel(composing));
     addFolder = built.element;

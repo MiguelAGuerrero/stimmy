@@ -110,7 +110,7 @@ Each becomes a template whose slots are filled, by default, with what it holds t
 
 **Proposed, with the formulas** (`docs/mockups/formula-values.html`; the owner): what a formula reads is named in words and offered only where it is there to read, as keys and as completions while typing.
 
-**As built** (step 342): a formula on any value of a shape a group's copies hold, reading `index`, `count`, `position` (the mockup's `around`), the shape's other values and the group's own functions; ƒ on the value's view with chips, suggestions, keys and a graph (`web/ui/formula-view.ts`, `web/ui/formula-edits.ts`). The other contexts in the table above, and selectors, are not built.
+**As built** (step 342): a formula on any value of a shape a group's copies hold, reading `index`, `count`, `position` (the mockup's `around`), the shape's other values and the group's own functions; ƒ on the value's view with chips, suggestions, keys and a graph (`web/ui/formula-view.ts`, `web/ui/formula-edits.ts`). Step 343: one shape's own values (no copy words) and a layout's knobs (each copy's own: a radius by `index` is a spiral) too. A group's place and selectors are not built.
 
 | Context | What it offers | In the engine |
 |---|---|---|

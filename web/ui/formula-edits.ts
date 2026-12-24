@@ -4,7 +4,7 @@
 // functions. Data in and data out: where a value is written, what it gives
 // each copy, what may be read there.
 
-import { arrange, CONSTANTS, controlsOf, controlWritten, COPY_WORDS, copyCentres, FUNCTIONS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type Formula, type OwnFunction, type Registry } from "../../src/scene/index.ts";
+import { arrange, CONSTANTS, controlName, controlsOf, evaluate, withOwn, controlWritten, COPY_WORDS, copyCentres, FUNCTIONS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type Formula, type OwnFunction, type Registry } from "../../src/scene/index.ts";
 
 /** A value that may be a formula: a property of what a group's copies hold. */
 export interface FormulaAt {
@@ -20,31 +20,83 @@ export interface FormulaAt {
   readonly written: Formula;
   /** The components that are its copies, in order. */
   readonly copies: readonly string[];
+  /** What a copy knows of itself there (`index`, `count`, `position`): none for a shape that is not one of several. */
+  readonly words: readonly string[];
+  /** How it is worked out: a shape's value a copy at a time, a layout's knob (read by every copy), or one shape's own. */
+  readonly context: "copies" | "layout" | "one";
+  /** For a layout's knob, where it is written, down from the group's root. */
+  readonly at?: readonly (string | number)[];
+  /** For a layout's knob, its other knobs that are numbers, as they are. */
+  readonly given?: Readonly<Record<string, number>>;
   /** The shape's other values a formula may read, by key. */
   readonly others: readonly { readonly key: string; readonly label: string }[];
 }
 
-/** `property` as a value that may be a formula; undefined for one that is not of a shape several copies hold. */
+/**
+ * `property` as a value that may be a formula, with what is there to read: a value of a shape a group's copies hold
+ * (each copy's own numbers, the shape's other values), a knob of a group's layout (the copy's numbers, the layout's
+ * other knobs: a radius by `index` is a spiral), or a value of one shape (its other values, and nothing of copies,
+ * for it is not one). Undefined for anything else: a group's place, which no copy reads.
+ */
 export function formulaAt(definition: EntityDefinition, property: string, registry: Registry): FormulaAt | undefined {
   const components = definition.components ?? {};
   const component = Object.keys(components).filter((name) => property.startsWith(`${name}.`)).sort((a, b) => b.length - a.length)[0];
   const use = component === undefined ? undefined : components[component];
-  if (component === undefined || use?.kind !== "each" || use.made === undefined) return undefined;
+  if (component === undefined || use?.made === undefined) return undefined;
   const group = use.made;
   const root = definition.arrangements?.[group];
-  if (root === undefined || !isArrangement(root)) return undefined;
+  if (root === undefined) return undefined;
   const key = property.slice(component.length + 1);
-  const control = controlsOf(group, root, registry).find((one) => one.component === component);
+  // A layout's knob written as a formula is no property of the group's path (nothing can drive it, for each copy has its own): found as it would be were it a number.
+  const control = controlsOf(group, use.kind === "path" ? numbered(root) : root, registry).find((one) => one.component === component);
   const slot = control?.slots.find((one) => one.property === key);
-  if (control === undefined || slot === undefined || slot.opens !== undefined || slot.of !== "values") return undefined;
-  // The copies of the shape itself, by the names an arrangement gives them.
-  const [, part] = new RegExp(`^${escaped(group)} › (.+) \\(each\\)$`).exec(component) ?? [];
-  const count = copyCentres(root, registry).length;
-  const copies = part === undefined || part.includes(" › ") ? [] : Array.from({ length: count }, (_, i) => `${group} ${i + 1} ${part}`).filter((name) => Object.hasOwn(components, name));
-  if (copies.length < 2) return undefined;
-  const others = control.slots.filter((one) => one.property !== key && one.of === "values" && one.opens === undefined).map((one) => ({ key: one.property, label: one.property }));
-  return { property, group, root, component, key, label: slot.kind.label ?? key, written: controlWritten(group, root, component, key, registry) ?? slot.kind.rest, copies, others };
+  if (control === undefined || slot === undefined) return undefined;
+  const label = slot.kind.label ?? key;
+  const kept = slot.opens === undefined ? readAt(root, slot.at) : undefined;
+  const written: Formula = typeof kept === "number" || typeof kept === "string" ? kept : slot.kind.rest;
+  const valuesOf = () => control.slots.filter((one) => one.property !== key && one.of === "values" && one.at[0] !== "path").map((one) => ({ key: one.property, label: one.property }));
+  if (use.kind === "each") {
+    if (!isArrangement(root) || slot.opens !== undefined || slot.of !== "values") return undefined;
+    // The copies of the shape itself, by the names an arrangement gives them.
+    const [, part] = new RegExp(`^${escaped(group)} › (.+) \\(each\\)$`).exec(component) ?? [];
+    const count = copyCentres(root, registry).length;
+    const copies = part === undefined || part.includes(" › ") ? [] : Array.from({ length: count }, (_, i) => `${group} ${i + 1} ${part}`).filter((name) => Object.hasOwn(components, name));
+    if (copies.length === 0) return undefined;
+    return { property, group, root, component, key, label, written, copies, words: copies.length > 1 ? COPY_WORDS : [], context: "copies", others: valuesOf() };
+  }
+  if (use.kind === "path") {
+    // A knob of the layout, at the top of the group: every copy works it out for itself.
+    if (!isArrangement(root) || slot.of !== "knobs" || component !== controlName.path(group)) return undefined;
+    const count = copyCentres(root, registry).length;
+    const beside = control.slots.filter((one) => one.of === "knobs" && one.part === slot.part && one.key !== slot.key);
+    const others = beside.map((one) => ({ key: one.key, label: one.key }));
+    const given = Object.fromEntries(beside.map((one) => [one.key, readAt(root, one.at) ?? one.kind.rest]).filter(([, value]) => typeof value === "number")) as Record<string, number>;
+    return { given, at: slot.at, property, group, root, component, key, label, written, copies: Array.from({ length: count }, (_, i) => String(i)), words: count > 1 ? COPY_WORDS : [], context: "layout", others };
+  }
+  // One shape, the group's whole: its own values, or its library entry's knob.
+  if (component !== group || isArrangement(root) || slot.of !== "values" || slot.at[0] === "path") return undefined;
+  return { property, group, root, component, key, label, written, copies: [component], words: [], context: "one", others: slot.at[0] === "knobs" ? [] : valuesOf() };
 }
+/** `root` with its layouts' knobs that are formulas left out, so each is found where a number would be. */
+function numbered(root: ArrangementRoot): ArrangementRoot {
+  if (!isArrangement(root) || root.steps === undefined) return root;
+  const steps = root.steps.map((step) => {
+    const { knobs } = step as { readonly knobs?: Readonly<Record<string, Formula>> };
+    return knobs === undefined ? step : { ...step, knobs: Object.fromEntries(Object.entries(knobs).filter(([, value]) => typeof value === "number")) };
+  });
+  return { ...root, steps } as ArrangementRoot;
+}
+const readAt = (from: unknown, at: readonly (string | number)[]): unknown => at.reduce<unknown>((within, one) => (within as Record<string | number, unknown> | undefined)?.[one], from);
+function writtenAt(from: unknown, at: readonly (string | number)[], value: unknown): unknown {
+  const [first, ...rest] = at;
+  if (first === undefined) return value;
+  const next = writtenAt((from as Record<string | number, unknown> | undefined)?.[first], rest, value);
+  if (Array.isArray(from)) return from.map((one, i) => (i === first ? next : one));
+  return { ...(from as object | undefined), [first]: next };
+}
+/** The group's root with `formula` written at `at`. */
+const rootWith = (at: FormulaAt, root: ArrangementRoot, formula: Formula, registry: Registry): ArrangementRoot | undefined =>
+  at.at !== undefined ? (writtenAt(root, at.at, formula) as ArrangementRoot) : withControl(at.group, root, at.component, at.key, formula, registry);
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** What is typed, as it is kept: a plain number a number, anything else a formula, spaces a keyboard puts in for its own reasons gone. */
@@ -55,20 +107,24 @@ export function tidied(text: string): Formula {
 
 /** `definition` with the value at `at` written as `formula`. */
 export function withFormula(definition: EntityDefinition, at: FormulaAt, formula: Formula, registry: Registry): EntityDefinition {
-  const root = withControl(at.group, definition.arrangements![at.group]!, at.component, at.key, formula, registry);
+  const root = rootWith(at, definition.arrangements![at.group]!, formula, registry);
   return root === undefined ? definition : { ...definition, arrangements: { ...definition.arrangements, [at.group]: root } };
 }
 
-/** What `formula` at `at` gives each copy, worked out as the scene would; throws, saying why, where it cannot be. */
+/** What `formula` at `at` gives each copy (one number for a shape that is not one of several), worked out as the scene would; throws, saying why, where it cannot be. */
 export function across(at: FormulaAt, formula: Formula, registry: Registry, functions: ArrangementRoot["functions"] = at.root.functions): number[] {
   if (typeof formula === "string" && formula.trim() === "") throw new Error("nothing is written");
-  const { functions: _had, ...bare } = withControl(at.group, at.root, at.component, at.key, formula, registry)!;
+  const { functions: _had, ...bare } = rootWith(at, at.root, formula, registry)!;
   const root = (functions === undefined ? bare : { ...bare, functions }) as ArrangementRoot;
   const made = arrange(at.group, root, registry);
-  return at.copies.map((name) => {
-    const value = made[name]?.properties?.[at.key];
-    return typeof value === "number" ? value : (value as { readonly rest?: number } | undefined)?.rest ?? 0;
-  });
+  const restOf = (value: unknown): number => (typeof value === "number" ? value : (value as { readonly rest?: number } | undefined)?.rest ?? 0);
+  if (at.context !== "layout") return at.copies.map((name) => restOf(made[name]?.properties?.[at.key]));
+  // A layout's knob is not kept on anything made: worked out here as a copy would, from its numbers and the other knobs.
+  if (typeof formula === "number") return at.copies.map(() => formula);
+  const text = withOwn(formula, functions);
+  const others = at.given ?? {};
+  const count = at.copies.length;
+  return at.copies.map((_, i) => evaluate(text, { ...others, i, n: count, t: i / count, u: count > 1 ? i / (count - 1) : 0, index: i, count, position: i / count }));
 }
 
 /** Why `formula` cannot be a value at `at`, in a few words; undefined where it can. */
@@ -96,7 +152,7 @@ export interface Named {
 /** Every name known at `at`, those nearest to hand first: the copy's, the shape's other values, one's own functions, the library's, the constants. */
 export function namesAt(at: FormulaAt): Named[] {
   return [
-    ...COPY_WORDS.map((name) => ({ name, of: "copy" as const })),
+    ...at.words.map((name) => ({ name, of: "copy" as const })),
     ...at.others.map(({ key }) => ({ name: key, of: "value" as const })),
     ...Object.entries(at.root.functions ?? {}).map(([name, fn]) => ({ name, of: "own" as const, takes: fn.params.length })),
     ...Object.entries(FUNCTIONS).map(([name, fn]) => ({ name, of: "function" as const, takes: fn.arity })),
@@ -127,13 +183,13 @@ export function callOf(name: string, takes: number, first: string): { readonly t
  * `text` with `name` put in at the selection `from` to `to`, so the formula is whole after every press: after a value it
  * multiplies, and a function comes with something in every place, the first selected (or what was selected, wrapped).
  */
-export function inserted(text: string, from: number, to: number, name: string, takes?: number): { readonly text: string; readonly from: number; readonly to: number } {
+export function inserted(text: string, from: number, to: number, name: string, takes?: number, first = "position"): { readonly text: string; readonly from: number; readonly to: number } {
   const [before, chosen, after] = [text.slice(0, from), text.slice(from, to), text.slice(to)];
   const join = /[\w.)]\s*$/.test(before) ? (/\s$/.test(before) ? "* " : " * ") : "";
   const tail = /^\s*[\w.(]/.test(after) ? " * " : "";
   const start = before.length + join.length;
   if (takes === undefined) return { text: before + join + name + tail + after, from: start + name.length, to: start + name.length };
-  const call = callOf(name, takes, chosen === "" ? "position" : chosen);
+  const call = callOf(name, takes, chosen === "" ? first : chosen);
   const end = start + call.text.length;
   return { text: before + join + call.text + tail + after, ...(chosen === "" ? { from: start + call.from, to: start + call.to } : { from: end, to: end }) };
 }
