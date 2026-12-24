@@ -2898,7 +2898,7 @@ function middlesOf(entity: string, definition: EntityDefinition, boxed: Boxed): 
   const middles = [holder, ...(holder === whole ? [] : [{ ...whole, holder: false }]), ...beside.filter((it) => !same(it, holder))];
   // Its numbers are from the middle of the nearest thing it is in: a copy's, else what holds it, else the whole.
   const direct = components[boxed.shape?.shaping.shown ?? control]?.parent;
-  const inside_ = direct === undefined ? `the middle of ${wholeLabel(entity)}` : direct === parent ? `the middle of ${labelled(direct)}` : "its own place in the layout";
+  const inside_ = direct === undefined ? `${wholeLabel(entity)}'s own middle` : direct === parent ? `the middle of ${labelled(direct)}` : "its own place in the layout";
   return { frame: there, middles, from, half, place, holder: inside_ };
 }
 /** What an entity is called where it is what a place is in: as the scene, where it is all there is. */
@@ -2918,7 +2918,7 @@ function standing(component: string): Standing | undefined {
     if (component !== `entity:${entity}`) return undefined;
     const { position, parent } = world.entities[entity]!;
     const origin = { x: placed.x - position.x, y: placed.y - position.y };
-    return { canvas, origin, angle: 0, scale: 1, box: boxed.sides, from: parent === undefined ? "the middle of the canvas" : `the middle of ${wholeLabel(parent)}` };
+    return { canvas, origin, angle: 0, scale: 1, box: boxed.sides, from: parent === undefined ? "the middle of the canvas" : `${wholeLabel(parent)}'s own middle` };
   }
   if (boxed.control !== component || definition.components?.[component] === undefined) return undefined;
   const { frame, own } = boxed;

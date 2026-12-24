@@ -16,7 +16,7 @@ test("the pad holds the whole canvas, and what is off it, about the canvas's mid
 });
 
 test("what a place is measured from is said, with where that is when it is not the canvas's middle", () => {
-  assert.equal(measuredFrom({ origin: { x: 0, y: 0.1 }, from: "the middle of Scene 1" }), "Measured from the middle of the canvas");
-  assert.equal(measuredFrom({ origin: { x: -99, y: 0 }, from: "the middle of Scene 1" }), "Measured from the middle of Scene 1, 99 to the left of the canvas's middle");
+  assert.equal(measuredFrom({ origin: { x: 0, y: 0.1 }, from: "Scene 1's own middle" }), "Measured from the middle of the canvas");
+  assert.equal(measuredFrom({ origin: { x: -99, y: 0 }, from: "Scene 1's own middle" }), "Measured from Scene 1's own middle, 99 to the left of the canvas's middle");
   assert.equal(isAside({ origin: { x: 0, y: -3 } }), true);
 });

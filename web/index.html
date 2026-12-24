@@ -1223,7 +1223,7 @@
       /* Centre guides, while something is dragged: the middle of what holds it, and of what is beside it (main.ts, drawMiddles). */
       .guide-mark .middles { pointer-events: none; }
       /* Over the dimming past the canvas: a name there is still read. */
-      .guide-mark:has(> .middles) { z-index: 1; }
+      .guide-mark:has(> .middles, > .origin) { z-index: 1; }
       .guide-mark .middle { fill: none; stroke: #5fe0e6; stroke-width: 1; stroke-dasharray: 3 4; stroke-opacity: 0.55; }
       .guide-mark .middle.holder { stroke: #ff6fae; }
       .guide-mark .middle.met { stroke-width: 1.5; stroke-dasharray: none; stroke-opacity: 1; }
