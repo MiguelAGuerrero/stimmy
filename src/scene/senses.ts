@@ -8,7 +8,6 @@
 // `tap.x - x` is how far a copy is from the tap, across.
 
 import { type Node } from "../core/index.ts";
-import { namesIn } from "./formula.ts";
 import { atRest, isLive, type Emit, type Live, type Sums, type Val, type Vals } from "./live.ts";
 
 /** The words, and what each is while nothing plays: a tap long ago, no finger, the first moment. */
@@ -38,14 +37,8 @@ type Entries = Readonly<Record<string, { readonly makes: unknown }>>;
 /** The words a group's formulas read, wherever they are written in it. */
 function readIn(thing: unknown, found: Set<Sense>, entries: Entries, seen: Set<string>): void {
   if (typeof thing === "string") {
-    if (!/\b(time|hold|tap|finger)\b/.test(thing)) return;
-    let names: readonly string[];
-    try {
-      names = namesIn(thing);
-    } catch {
-      return;
-    }
-    for (const name of names) {
+    // By its names alone: it may call the group's own functions, which are read where they are written.
+    for (const name of thing.match(/[A-Za-z_][\w.]*/g) ?? []) {
       const far = /^(tap|finger)\.far$/.exec(name)?.[1];
       for (const word of far === undefined ? [name] : [`${far}.x`, `${far}.y`]) if (Object.hasOwn(SENSES, word)) found.add(word as Sense);
     }

@@ -4488,6 +4488,8 @@ Checked: type check, tests (`test/pieces.test.ts`), build, bench, and each playe
 - **In Edit** `along` is a key on those two values, and the view draws the curve from end to end. `ribbon` and `strand` (a hair drawn to a point) are in Add's Shapes.
 - **A shape is drawn in a box, turned with it, and not a square of its length** (`within` in `web/render/shapes.ts`): lines, stretched discs, polygons and forms, and ribbons. Fur paints 1.0 phone screens a frame where it painted 5.5; Sunburst 8.2 where it painted 12.3. A free polygon, a ring and a glow keep their square.
 
+- **Fixed**: a formula that called a function of the group's own did not hear the time, the hold, the tap or the finger it read beside it (step 360).
+
 Checked: type check, tests (`test/ribbon.test.ts`), build, bench, and on an emulated iPhone 13: a field of 24 ribbons in Play, one with a stroke and a shadow, stretched discs and a line, and a ribbon's formula typed in Edit. Not tried on a real phone.
 
 ## Not built yet, or open
