@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Sound editor, clearer</title>
-<meta name="claude:search" content="A playable phone mockup of a sound editor. The original sound sits on top, cut into build-up, hit and tail; the new sound sits below, and ribbons join each piece to the part it was cut from. Pick a preset, tap a piece, change what it plays and does, and listen. Dark, coloured waveforms.">
+<meta name="claude:search" content="A playable phone mockup of a sound editor. The original sound sits on top, with its build-ups, hits and tails marked anywhere on it, in any order; the new sound sits below, and ribbons join each piece to the part it was cut from. Pick a preset, tap a piece, change what it plays and does, and listen. Dark, coloured waveforms.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{color-scheme:dark;--bg:#0a0b12;--panel:#0d0e16;--raised:#151725;--line:#23263a;--line2:#343956;--ink:#e9eaf2;--dim:#9aa0b8;--accent:#7f95ff;--c:#9ba4dc}
@@ -19,16 +19,17 @@ header select option{background:var(--raised)}
 svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 button:disabled{opacity:.3}
 #save{height:36px;padding:0 14px;border-radius:9px;background:var(--accent);color:#0b0c14;font-weight:600}
-#stage{flex:none;position:relative;height:278px;margin:0 12px;touch-action:pan-y}
+#stage{flex:none;position:relative;height:278px;margin:0 12px;touch-action:none}
 #stage canvas{position:absolute;inset:0;width:100%;height:100%}
 .head{position:absolute;left:0;right:0;height:34px;display:flex;align-items:center;gap:6px;font-weight:600;font-size:14px}
 .head small{font-weight:400;font-size:13px;color:var(--dim);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .head button{height:32px;min-width:44px;display:grid;place-items:center;border-radius:8px;background:var(--raised);border:1px solid var(--line2);font-weight:400;font-size:13px;padding:0 10px}
 .head button svg{width:17px;height:17px}
 .head button[aria-pressed=true]{background:var(--accent);color:#0b0c14;border-color:var(--accent)}
-#parts button{position:absolute;top:34px;height:26px;padding:0 6px;transform:translateX(-50%);font-size:13px;font-weight:600;color:var(--k);white-space:nowrap}
-#parts button[aria-pressed=false]{opacity:.45}
-.edge{position:absolute;top:58px;width:36px;height:56px;margin-left:-18px;touch-action:none;cursor:ew-resize}
+#parts button{border-radius:7px;position:absolute;top:34px;height:26px;padding:0 6px;transform:translateX(-50%);font-size:13px;font-weight:600;color:var(--k);white-space:nowrap}
+#parts button[aria-pressed=false]{opacity:.5}
+#parts button[aria-pressed=true]{background:var(--k);color:#0b0c14}
+.edge{z-index:2;position:absolute;top:58px;width:36px;height:56px;margin-left:-18px;touch-action:none;cursor:ew-resize}
 .edge::after{content:"";position:absolute;left:17px;top:2px;bottom:2px;width:2px;background:#fff}
 .edge::before{content:"";position:absolute;left:12px;bottom:-4px;width:12px;height:12px;border-radius:50%;background:#fff}
 #pieces button{position:absolute;border-radius:7px;text-align:left;font-size:13px;font-weight:600;color:var(--k);padding:3px 6px;display:flex;align-items:flex-start;white-space:nowrap;overflow:hidden}
@@ -62,16 +63,16 @@ button:disabled{opacity:.3}
 </style></head><body>
 <div id="app">
 <header>
-  <select id="sound" aria-label="Sound"><option value="0">Example sound</option><option value="1">Steady song</option><option value="import">Import a sound…</option></select>
+  <select id="sound" aria-label="Sound"><option value="2">Spliced sample</option><option value="0">Example sound</option><option value="1">Steady song</option><option value="import">Import a sound…</option></select>
   <button class="ic" id="undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>
   <button class="ic" id="redo" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg></button>
   <button id="save">Save</button><input id="file" type="file" accept="audio/*" hidden>
 </header>
 <section id="stage" aria-label="Sound">
   <canvas></canvas>
-  <div class="head" style="top:0">Original<small></small><button id="whole">Use all of it</button><button id="playO" aria-label="Play original"></button></div>
+  <div class="head" style="top:0">Original<small></small><button id="add">+ Part</button><button id="whole">Use all of it</button><button id="playO" aria-label="Play original"></button></div>
   <div id="parts"></div>
-  <div class="edge" id="e-attack" role="slider" tabindex="0" aria-label="Hit starts"></div><div class="edge" id="e-release" role="slider" tabindex="0" aria-label="Tail starts"></div>
+  <div class="edge" id="e-start" role="slider" tabindex="0" aria-label="Part starts"></div><div class="edge" id="e-end" role="slider" tabindex="0" aria-label="Part ends"></div>
   <div id="pieces"></div>
   <div class="head" style="bottom:4px">New sound<small id="which"></small><button id="loop" aria-label="Loop" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 11a7 7 0 0 1 12-4l3 3M19 5v5h-5M20 13a7 7 0 0 1-12 4l-3-3M5 19v-5h5"/></svg></button><button id="playN" aria-label="Play new sound"></button></div>
 </section>
@@ -1683,30 +1684,46 @@ const KNOBS={
 const make=(move,phase,seed=1)=>{const m=MOVES[move];return{...E.block(phase,m.n,m.b,m.set,seed),move}};
 const named=(key,names)=>({rows:E.PRESETS[key].rows.map((r,i)=>r.map((b,k)=>({...b,move:names[i][k]})))});
 const P="Plain",PRESETS={
- "As it is":named("As it is",[[P,P,P]]),Riser:named("Riser",[["Rise",P,P]]),Remix:named("Remix",[["Rise","Repeat","Repeat",P,"Melody","Fade"]]),
+ "In order":named("As it is",[[P,P,P]]),Riser:named("Riser",[["Rise",P,P]]),Remix:named("Remix",[["Rise","Repeat","Repeat",P,"Melody","Fade"]]),
  Stutter:named("Stutter",[["Repeat",P,P]]),Melody:named("Arp",[[P,"Melody",P]]),Bounce:named("Bounce",[["Bounce"]]),
  Rhythm:named("Euclid",[["Rhythm",P],["Rhythm"]]),Shuffle:named("Shuffle",[["Shuffle",P]]),Freeze:named("Freeze",[[P,"Freeze",P]]),
  Pulse:named("Pulse",[[P,"Pulse"]]),Swell:named("Swell",[["Swell",P,P]])};
 const LANE={strength:"Loudness",pitch:"Pitch",place:"Starts at",gap:"Spacing",length:"Length",reverse:"Backwards"};
 const sayLane=(n,v)=>n==="pitch"?semis(v):n==="gap"||n==="length"?"×"+v.toFixed(1):pct(v);
-/* What a piece really plays: with no build-up to play, the engine takes the hit. */
-const partOf=b=>{if(b.phase==="all"||!b.beats)return b.phase;const r=E.regionOf(b.phase,phases,part);return r.end-r.start<.02?"attack":b.phase};
-const nameOf=b=>b.move===P?PART[partOf(b)]:b.move;
+/* The parts: stretches of the sound, each a build-up, a hit or a tail, anywhere, in any order, over one another if need be.
+   A piece asks for a role and gets the next part of that role in turn, unless one was picked for it (src). */
+const ALL=()=>({id:"all",role:"all",start:0,end:buffer.duration}),FALL={windup:["attack","release"],attack:["release","windup"],release:["attack","windup"]};
+const ofRole=r=>parts.filter(p=>p.role===r).sort((a,b)=>a.start-b.start);
+const label=p=>{const l=ofRole(p.role);return PART[p.role]+(l.length>1?" "+(l.findIndex(q=>q.id===p.id)+1):"")};
+function sources(q){const n={};return q.rows.map(r=>r.map(b=>{if(b.src==="all"||b.phase==="all"&&!b.src)return ALL();const own=parts.find(p=>p.id===b.src);if(own)return own;
+ let role=b.phase;if(!ofRole(role).length){if(!b.beats)return null;role=FALL[role].find(x=>ofRole(x).length);if(!role)return ALL()}const l=ofRole(role);n[role]=(n[role]??-1)+1;return l[n[role]%l.length]}))}
+/* Each piece goes through the app's engine on its own part, then they are laid end to end. */
+function played(q){const src=sources(q),steps=[],blocks=[];q.rows.forEach((row,r)=>{let t=0,last;row.forEach((b,k)=>{const R=src[r][k];let long=0;
+ if(R){const it=E.stepsOf({rows:[[{...b,phase:"all"}]]},{attack:R.start,release:R.end},R,PERIOD);long=it.blocks[0].end;
+  it.steps.forEach((x,i)=>{const y={...x,row:r,block:k,at:x.at+t,part:R};if(!i&&last&&!y.reversed&&!last.reversed&&!y.grain&&!last.grain&&last.rate===y.rate&&last.strength===y.strength&&Math.abs(last.at+last.lasts-y.at)<1e-4&&Math.abs(last.from+last.lasts*last.rate-y.from)<1e-4){y.joins=true;last.joined=true}steps.push(y);last=y})}
+ blocks.push({row:r,block:k,start:t,end:t+long});t+=long})});steps.sort((a,b)=>a.at-b.at);const length=Math.min(60,Math.max(.1,...blocks.map(b=>b.end)));return{steps,blocks,length,end:Math.max(length,...steps.map(x=>x.at+x.lasts)),src}}
+const cur=()=>at&&sources(seq)[at[0]][at[1]]||ALL();
+const nameOf=(b,R)=>b.move===P?(R?label(R):PART[b.phase]):b.move;
+const colourAt=(t,R)=>R&&R.role!=="all"?COL[R.role]:COL[parts.find(p=>t>=p.start&&t<p.end)?.role]||GREY;
+const GREY="#7c83a3";
 const I={play:'<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>',stop:'<svg viewBox="0 0 24 24"><path d="M7 7h10v10H7z" fill="currentColor"/></svg>'};
 
-let ctx,buffer,source,peaks,phases,part,seq=PRESETS["As it is"],preset="As it is",at=null,fine=false,lane="strength",past=[],future=[],run=null,looping=false,grow=null;
+let ctx,buffer,source,peaks,parts=[],pt=null,part,ids=1,seq=PRESETS["In order"],preset="In order",at=null,fine=false,lane="strength",past=[],future=[],run=null,looping=false,grow=null;
 const audio=()=>{ctx??=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state!=="running")ctx.resume();return ctx};
-const played=q=>E.stepsOf(q,phases,part,PERIOD);
 const block=()=>at&&seq.rows[at[0]]?.[at[1]];
 
 /* ---- sounds ---- */
 function steady(){const r=22050,n=r*6,d=new Float32Array(n);const ch=[[220,277,330],[196,247,294],[175,220,262],[196,247,330]];
  for(let i=0;i<n;i++){const t=i/r,c=ch[Math.floor(t/1.5)%4],k=t%.5,e=t%.25;let v=0;c.forEach((f,j)=>{v+=Math.sin(6.283*f*t)*.13+Math.sin(6.283*f*2.003*t)*.05});
  v+=Math.sin(6.283*(50*k+6*(1-Math.exp(-k*30))))*Math.exp(-k*9)*.45+(Math.random()*2-1)*Math.exp(-e*60)*.12;d[i]=v}return[d,r]}
-function load(buf){halt();buffer=buf;source=E.sourceOf(buf);part={start:0,end:buf.duration};
+/* The example, spliced: its tail first, then its hit, a stray noise, and its build-up last. */
+function spliced(){const d=E.windUpSamples(),r=E.EXAMPLE_RATE,f=E.findPhases(E.volumeCurve(d,r),{start:0,end:d.length/r}),out=[],marks=[];const put=(a,b,role)=>{const s0=out.length/r;for(let i=a*r|0;i<(b*r|0);i++)out.push(d[i]||0);marks.push({role,start:s0,end:out.length/r})};
+ const rest=(t,n=0)=>{for(let i=0;i<t*r;i++)out.push((Math.random()*2-1)*n*Math.sin(Math.PI*i/(t*r)))};
+ put(f.release,d.length/r,"release");rest(.12);put(f.attack,f.release,"attack");rest(.3,.25);put(0,f.attack,"windup");return[Float32Array.from(out),r,marks]}
+function load(buf,marks){halt();buffer=buf;source=E.sourceOf(buf);part={start:0,end:buf.duration};
  const m=buf.getChannelData(0),N=600;peaks=Array(N).fill(0);for(let i=0;i<m.length;i++){const k=Math.min(N-1,i/m.length*N|0);peaks[k]=Math.max(peaks[k],Math.abs(m[i]))}
- const top=Math.max(...peaks)||1;peaks=peaks.map(v=>v/top);phases=E.findPhases(E.volumeCurve(m,buf.sampleRate),part);past=[];future=[];grow=performance.now();render()}
-function sample(i){const[d,r]=i==1?steady():[E.windUpSamples(),E.EXAMPLE_RATE];const b=new AudioBuffer({length:d.length,sampleRate:r,numberOfChannels:1});b.copyToChannel(d,0);load(b)}
+ const top=Math.max(...peaks)||1;peaks=peaks.map(v=>v/top);pt=null;at=null;fine=false;if(!marks){const f=E.findPhases(E.volumeCurve(m,buf.sampleRate),part);marks=[{role:"windup",start:0,end:f.attack},{role:"attack",start:f.attack,end:f.release},{role:"release",start:f.release,end:buf.duration}].filter(x=>x.end-x.start>.02)}parts=marks.map(x=>({...x,id:"p"+ids++}));past=[];future=[];grow=performance.now();render()}
+function sample(i){const[d,r,marks]=i==2?spliced():i==1?steady():[E.windUpSamples(),E.EXAMPLE_RATE];const b=new AudioBuffer({length:d.length,sampleRate:r,numberOfChannels:1});b.copyToChannel(d,0);load(b,marks)}
 $("#sound").onchange=e=>{if(e.target.value==="import"){$("#file").click()}else sample(+e.target.value)};
 $("#file").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const b=await audio().decodeAudioData(await f.arrayBuffer());const o=$("#sound").querySelector("[value=mine]")||new Option("", "mine");o.textContent=f.name.replace(/\.\w+$/,"");$("#sound").prepend(o);$("#sound").value="mine";load(b)}catch{toast("That file could not be read")}e.target.value=""};
 
@@ -1717,26 +1734,26 @@ function play(kind,it,from=0,to=it.end){halt();const c=audio(),out=c.createGain(
 function pump(){if(!run)return;const now=ctx.currentTime;for(;;){const st=run.it.steps[run.next];
  if(!st||run.start+st.at>1e9){if(run.kind==="new"&&looping){const again=run.start+E.loopLength(run.it,PERIOD);if(again>now+.15)return;run.start=again;run.next=0;run.it=played(seq);run.to=run.it.end;continue}if(now>run.start+run.to+.1)halt();return}
  if(run.start+st.at>now+.15)return;run.next++;E.playStep(ctx,run.out,source,st,Math.max(now+.002,run.start+st.at))}}
-const playOriginal=ph=>{const it=E.stepsOf({rows:[[E.block(ph)]]},phases,part,PERIOD);play(ph,it)};
+const playPart=R=>play(R.id,E.stepsOf({rows:[[E.block("all")]]},{attack:R.start,release:R.end},R,PERIOD));
 /* A piece alone: only its own steps. */
 function playPiece(){const it=played(seq),sp=it.blocks.find(b=>b.row===at[0]&&b.block===at[1]);
  const steps=it.steps.filter(x=>x.row===at[0]&&x.block===at[1]);play("piece",{...it,steps},sp.start,Math.max(sp.end,...steps.map(x=>x.at+x.lasts)))}
 const hear=()=>{if(run&&run.kind==="new"&&looping){run.it=played(seq);const h=ctx.currentTime+.15-run.start,k=run.it.steps.findIndex(x=>x.at>h);run.next=k<0?run.it.steps.length:k}else at?playPiece():play("new",played(seq))};
 const buttons=()=>{const o=run&&run.kind!=="new"&&run.kind!=="piece",n=run&&!o;$("#playO").innerHTML=o?I.stop:I.play;$("#playN").innerHTML=n?I.stop:I.play;$("#playO").setAttribute("aria-pressed",!!o);$("#playN").setAttribute("aria-pressed",!!n)};
-$("#playO").onclick=()=>run&&run.kind==="all"?halt():playOriginal("all");
+$("#playO").onclick=()=>run&&run.kind==="all"?halt():playPart(ALL());
 $("#playN").onclick=()=>run&&(run.kind==="new"||run.kind==="piece")?halt():play("new",played(seq));
 $("#loop").onclick=e=>{looping=!looping;$("#loop").setAttribute("aria-pressed",looping);if(looping&&run?.kind!=="new")play("new",played(seq))};
 document.addEventListener("visibilitychange",()=>document.hidden&&halt());
 
 /* ---- edits ---- */
-const snap=()=>({seq,preset,at,phases}),put=x=>{({seq,preset,at,phases}=x);fine=fine&&!!at;render()};
+const snap=()=>({seq,preset,at,parts,pt}),put=x=>{({seq,preset,at,parts,pt}=x);fine=fine&&!!at;render()};
 const remember=(b=snap())=>{past.push(b);future=[]};
 function edit(next,where=at,name=preset.replace(/, changed$/,"")+", changed"){remember();seq=next;at=where;preset=name;render();hear()}
 const change=f=>edit(E.withBlock(seq,at[0],at[1],f));
 $("#undo").onclick=()=>{future.push(snap());put(past.pop())};$("#redo").onclick=()=>{past.push(snap());put(future.pop())};
 const toast=t=>{$("#toast").textContent=t;$("#toast").hidden=false;setTimeout(()=>$("#toast").hidden=true,2000)};
 $("#save").onclick=()=>toast("In the app, this joins your Sounds");
-const pick=(w,f=false)=>{at=w;fine=f;render()};
+const pick=(w,f=false)=>{at=w;fine=f;pt=null;render()},pickPart=id=>{at=null;fine=false;pt=id;render()};
 
 /* ---- drawing ---- */
 function sized(c){const w=c.clientWidth,h=c.clientHeight,k=Math.min(3,devicePixelRatio||1);if(c.width!==Math.round(w*k)||c.height!==Math.round(h*k)){c.width=Math.round(w*k);c.height=Math.round(h*k)}const g=c.getContext("2d");g.setTransform(k,0,0,k,0,0);g.clearRect(0,0,w,h);return[g,w,h]}
@@ -1747,24 +1764,26 @@ function steps(g,list,x0,x1,t0,t1,y,h,head){const X=t=>x0+(t-t0)/(t1-t0)*(x1-x0)
  const room=hi>lo?.42:0,bar=h*(1-room),px0=h<40?2:2.5;
  for(const p of list){const a=X(p.at),b=Math.max(a+1.5,X(p.at+p.lasts)),cy=y+h-bar/2-(hi>lo?(p.semitones-lo)/(hi-lo):0)*h*room;const on=head===undefined||head>=p.at&&head<p.at+p.lasts;
   const al=g.globalAlpha;g.globalAlpha=al*(p.grain?.3:on?1:.55);
-  for(let q=a;q<b-.4;q+=px0){const u=(q-a)/(b-a),r=p.from+(p.reversed?1-u:u)*p.lasts*p.rate,m=Math.max(.6,loudest(r,r+px0*(t1-t0)/Math.max(1,x1-x0)*p.rate)*p.strength*(bar/2-1));g.fillStyle=COL[E.phaseAt(r,phases)];g.fillRect(q,cy-m,px0*.6,2*m)}
+  for(let q=a;q<b-.4;q+=px0){const u=(q-a)/(b-a),r=p.from+(p.reversed?1-u:u)*p.lasts*p.rate,m=Math.max(.6,loudest(r,r+px0*(t1-t0)/Math.max(1,x1-x0)*p.rate)*p.strength*(bar/2-1));g.fillStyle=colourAt(r,p.part);g.fillRect(q,cy-m,px0*.6,2*m)}
   g.globalAlpha=al}}
 const readOf=(list)=>[Math.min(...list.map(p=>p.from)),Math.max(...list.map(p=>p.from+p.lasts*p.rate))];
 const ease=x=>1-(1-x)**3;
 const calm=matchMedia("(prefers-reduced-motion: reduce)").matches;
-function layout(it,w){const rows=seq.rows.length;return it.blocks.map(b=>({...b,x0:b.start/it.end*w,x1:b.end/it.end*w-2,y:NY+b.row*(NH/rows),h:NH/rows-(rows>1?3:0),list:it.steps.filter(p=>p.row===b.row&&p.block===b.block),b:seq.rows[b.row][b.block]}))}
+function layout(it,w){const rows=seq.rows.length;return it.blocks.map(b=>({...b,x0:b.start/it.end*w,x1:b.end/it.end*w-2,y:NY+b.row*(NH/rows),h:NH/rows-(rows>1?3:0),list:it.steps.filter(p=>p.row===b.row&&p.block===b.block),b:seq.rows[b.row][b.block],src:it.src[b.row][b.block]}))}
 function stage(){const[g,w]=sized($("#stage canvas")),it=played(seq),head=run?ctx.currentTime-(ctx.outputLatency||0)-run.start:undefined,sel=block();
  const nh=run&&(run.kind==="new"||run.kind==="piece")&&head>=run.from?head:undefined;
  // the original
- for(let q=0;q<w;q+=3){const t=part.start+q/w*(part.end-part.start),ph=E.phaseAt(t,phases),m=Math.max(.6,loudest(t,t+3/w*(part.end-part.start))*(OH/2-2));g.globalAlpha=sel&&sel.phase!=="all"&&partOf(sel)!==ph?.22:.95;g.fillStyle=COL[ph];g.fillRect(q,OY+OH/2-m,2,2*m)}
+ const act=sel?cur():parts.find(p=>p.id===pt);
+ for(let q=0;q<w;q+=3){const t=part.start+q/w*(part.end-part.start),inA=act&&t>=act.start&&t<act.end,R=inA?act:parts.filter(p=>t>=p.start&&t<p.end).sort((a,b)=>a.end-a.start-b.end+b.start)[0],m=Math.max(.6,loudest(t,t+3/w*(part.end-part.start))*(OH/2-2));g.globalAlpha=act&&!inA?.28:R?.95:.6;g.fillStyle=R?colourAt(t,R):GREY;g.fillRect(q,OY+OH/2-m,2,2*m)}
+ for(const p of parts){const a=ox(p.start,w),b=ox(p.end,w),on=act&&act.id===p.id;g.fillStyle=g.strokeStyle=COL[p.role];g.globalAlpha=on?.2:act?.04:.1;g.beginPath();g.roundRect(a+.5,OY-1,Math.max(2,b-a-1),OH+2,5);g.fill();g.globalAlpha=on?1:act?.25:.55;g.lineWidth=on?1.5:1;g.stroke()}
  let moving=false;
  layout(it,w).forEach((p,i)=>{if(!p.list.length)return;
   const chosen=at&&at[0]===p.row&&at[1]===p.block,k=grow&&!calm?clamp((performance.now()-grow-i*70)/480,0,1):1;if(k<1)moving=true;const e=ease(k);
   const[r0,r1]=readOf(p.list),s0=ox(r0,w),s1=Math.max(s0+3,ox(Math.min(part.end,r1),w)),lit=nh!==undefined&&p.list.some(q=>nh>=q.at&&nh<q.at+q.lasts);
-  const a=s0+(p.x0-s0)*e,b=s1+(p.x1-s1)*e,y=OY+(p.y-OY)*e,h=OH+(p.h-OH)*e,col=COL[E.phaseAt((r0+r1)/2,phases)];
+  const a=s0+(p.x0-s0)*e,b=s1+(p.x1-s1)*e,y=OY+(p.y-OY)*e,h=OH+(p.h-OH)*e,col=p.src.role==="all"?COL.all:COL[p.src.role];
   // the ribbon: what of the original this piece is cut from
-  if(e>.1){const y0=OY+OH+3,y1=p.row===0?y-3:NY-3,m=(y0+y1)/2;g.beginPath();g.moveTo(s0,y0);g.bezierCurveTo(s0,m,a,m,a,y1);g.lineTo(b,y1);g.bezierCurveTo(b,m,s1,m,s1,y0);g.closePath();g.fillStyle=col;g.globalAlpha=(at?chosen?.6:.05:lit?.6:.2)*e;g.fill()}
-  g.globalAlpha=at&&!chosen?.35:1;g.fillStyle="#ffffff0d";g.beginPath();g.roundRect(a,y,b-a,h,7);g.fill();
+  if(e>.1){const y0=OY+OH+3,y1=p.row===0?y-3:NY-3,m=(y0+y1)/2;g.beginPath();g.moveTo(s0,y0);g.bezierCurveTo(s0,m,a,m,a,y1);g.lineTo(b,y1);g.bezierCurveTo(b,m,s1,m,s1,y0);g.closePath();g.fillStyle=col;g.globalAlpha=(at?chosen?.6:.05:pt?p.src.id===pt?.6:.05:lit?.6:.22)*e;g.fill()}
+  g.globalAlpha=at&&!chosen||pt&&p.src.id!==pt?.35:1;g.fillStyle="#ffffff0d";g.beginPath();g.roundRect(a,y,b-a,h,7);g.fill();
   if(chosen){g.strokeStyle="#fff";g.lineWidth=2;g.stroke()}
   g.save();g.beginPath();g.rect(a,y,b-a+1,h);g.clip();const top=18*e;steps(g,p.list,a,b,p.start,p.end,y+top,h-top-3,nh);g.restore()});
  g.globalAlpha=1;g.fillStyle="#fff";
@@ -1777,38 +1796,59 @@ let raf=0;function tick(){if(raf)return;const f=()=>{raf=0;const m=stage();if(fi
 const mt=document.createElement("canvas").getContext("2d");mt.font="600 13px system-ui";
 const el=(html)=>{const t=document.createElement("template");t.innerHTML=html.trim();return t.content.firstChild};
 function overlay(){const w=$("#stage").clientWidth,sel=block();
- const ps=["windup","attack","release"].filter(p=>{const r=E.regionOf(p,phases,part);return r.end-r.start>.02}).map(p=>{const r=E.regionOf(p,phases,part);return{p,half:mt.measureText(PART[p]).width/2+7,x:(ox(r.start,w)+ox(r.end,w))/2}});
+ let ps=parts.map(p=>({p,n:label(p),x:(ox(p.start,w)+ox(p.end,w))/2})).sort((a,b)=>a.x-b.x);const size=()=>ps.reduce((n,q)=>n+2*(q.half=mt.measureText(q.n).width/2+7),0);if(size()>w){ps.forEach(q=>q.n=q.n.replace(/^(\w)[\w-]*/,"$1"));size()}
  let min=0;for(const q of ps){q.x=Math.max(min+q.half,q.x);min=q.x+q.half}let max=w;for(const q of[...ps].reverse()){q.x=Math.min(max-q.half,q.x);max=q.x-q.half}
- $("#parts").replaceChildren(...ps.map(q=>{const b=el(`<button style="left:${q.x}px;--k:${COL[q.p]}">${PART[q.p]}</button>`);b.setAttribute("aria-label",sel?"Use the "+PART[q.p]:"Play the "+PART[q.p]);if(sel)b.setAttribute("aria-pressed",partOf(sel)===q.p||sel.phase==="all");b.onclick=()=>usePart(q.p);return b}));
- for(const e of["attack","release"]){$("#e-"+e).style.left=clamp(ox(phases[e],w),2,w-2)+"px";$("#e-"+e).setAttribute("aria-valuenow",phases[e].toFixed(2))}
- $("#whole").hidden=!sel;$("#whole").setAttribute("aria-pressed",sel?.phase==="all");$("#playO").hidden=!!sel;
- $("#pieces").replaceChildren(...layout(played(seq),w).filter(p=>p.end-p.start>.02).map(p=>{const n=nameOf(p.b),fits=mt.measureText(n).width+12<p.x1-p.x0,b=el(`<button style="left:${p.x0}px;width:${p.x1-p.x0}px;top:${p.y}px;height:${p.h}px;--k:${COL[partOf(p.b)]}">${fits?n:""}</button>`);b.setAttribute("aria-label",`${PART[partOf(p.b)]}, ${p.b.move}`);b.onclick=()=>{const same=at&&at[0]===p.row&&at[1]===p.block;pick(same?null:[p.row,p.block]);if(!same)playPiece()};return b}));
+ const act=sel?cur().id:pt;
+ $("#parts").replaceChildren(...ps.map(q=>{const b=el(`<button style="left:${q.x}px;--k:${COL[q.p.role]}">${q.n}</button>`);b.setAttribute("aria-label",(sel?"Use ":"Edit ")+label(q.p));if(act)b.setAttribute("aria-pressed",act===q.p.id);b.onclick=()=>usePart(q.p);return b}));
+ const mine=parts.find(p=>p.id===pt);for(const e of["start","end"]){const h=$("#e-"+e);h.hidden=!mine;if(mine){h.style.left=clamp(ox(mine[e],w),2,w-2)+"px";h.setAttribute("aria-valuenow",mine[e].toFixed(2))}}
+ $("#whole").hidden=!sel;$("#whole").setAttribute("aria-pressed",act==="all");$("#playO").hidden=$("#add").hidden=!!sel;$("#add").disabled=parts.length>=9;
+ $("#pieces").replaceChildren(...layout(played(seq),w).filter(p=>p.end-p.start>.02).map(p=>{const n=nameOf(p.b,p.src),fits=mt.measureText(n).width+12<p.x1-p.x0,b=el(`<button style="left:${p.x0}px;width:${p.x1-p.x0}px;top:${p.y}px;height:${p.h}px;--k:${COL[p.src.role]}">${fits?n:""}</button>`);b.setAttribute("aria-label",`${label(p.src)}, ${p.b.move}`);b.onclick=()=>{const same=at&&at[0]===p.row&&at[1]===p.block;pick(same?null:[p.row,p.block]);if(!same)playPiece()};return b}));
  $("#which").textContent=preset}
-const usePart=p=>block()?change(b=>({...b,phase:p})):playOriginal(p);
-$("#whole").onclick=()=>usePart("all");
-/* Tap the wave itself, between the handles. */
-$("#stage").addEventListener("click",e=>{if(e.target.tagName!=="CANVAS")return;const r=$("#stage").getBoundingClientRect(),y=e.clientY-r.top;if(y>=OY-2&&y<=OY+OH+4)usePart(E.phaseAt((e.clientX-r.left)/r.width*(part.end-part.start)+part.start,phases));else if(at)pick(null)});
-for(const n of["attack","release"]){const h=$("#e-"+n);let was;
+const usePart=R=>{if(block())return change(b=>({...b,src:R.id}));if(pt===R.id)return pickPart(null);pickPart(R.id);playPart(R)};
+$("#whole").onclick=()=>usePart(ALL());
+const LEAST=.04,fresh=(a,b)=>({id:"p"+ids++,role:["attack","windup","release"].find(r=>!ofRole(r).length)||"attack",start:a,end:b});
+/* A new part goes in the widest stretch not marked yet, or the middle. */
+$("#add").onclick=()=>{remember();let t=0,best=[0,0];for(const p of[...parts].sort((a,b)=>a.start-b.start).concat({start:part.end,end:part.end})){if(p.start-t>best[1]-best[0])best=[t,p.start];t=Math.max(t,p.end)}
+ if(best[1]-best[0]<part.end/20)best=[part.end*.4,part.end*.6];const n=fresh(...best);parts=[...parts,n];pickPart(n.id);playPart(n)};
+const movePart=(id,f)=>{parts=parts.map(p=>p.id===id?f(p):p)};
+const setEdge=(id,e,t)=>movePart(id,p=>({...p,[e]:e==="start"?clamp(t,0,p.end-LEAST):clamp(t,p.start+LEAST,part.end)}));
+/* On the wave: a tap picks the part there, a drag marks a new one, or slides the one picked. */
+{const c=$("#stage canvas"),T=e=>{const r=c.getBoundingClientRect();return clamp((e.clientX-r.left)/r.width,0,1)*part.end};let d;
+ c.onpointerdown=e=>{const y=e.clientY-c.getBoundingClientRect().top;if(y<OY-4||y>OY+OH+6){d={off:true};return}c.setPointerCapture(e.pointerId);const t=T(e),m=parts.find(p=>p.id===pt);d={t,x:e.clientX,was:snap(),slide:m&&t>=m.start&&t<m.end?m:null}};
+ c.onpointermove=e=>{if(!d||d.off)return;if(!d.go&&Math.abs(e.clientX-d.x)<7)return;const t=T(e);
+  if(d.slide){const n=d.slide.end-d.slide.start,a=clamp(d.slide.start+t-d.t,0,part.end-n);movePart(pt,p=>({...p,start:a,end:a+n}))}
+  else{const a=Math.min(t,d.t),b=Math.max(a+LEAST,Math.max(t,d.t));if(!d.go){if(parts.length>=9){d.off=true;return}const n=fresh(a,b);d.id=n.id;parts=[...parts,n];if(block())seq=E.withBlock(seq,at[0],at[1],q=>({...q,src:n.id}));else pt=n.id}else movePart(d.id,p=>({...p,start:a,end:b}))}
+  d.go=true;overlay();tick()};
+ c.onpointercancel=()=>{if(d?.go)put(d.was);d=null};
+ c.onpointerup=e=>{const q=d;d=null;if(!q)return;if(q.go){remember(q.was);render();at?hear():playPart(parts.find(p=>p.id===pt));return}
+  if(!q.off){const R=parts.filter(p=>q.t>=p.start&&q.t<p.end).sort((a,b)=>a.end-a.start-b.end+b.start)[0];if(R)return usePart(R)}if(at||pt)pick(null)}}
+for(const n of["start","end"]){const h=$("#e-"+n);let was;
  h.onpointerdown=e=>{h.setPointerCapture(e.pointerId);was=snap()};
- h.onpointermove=e=>{if(!was)return;const r=$("#stage").getBoundingClientRect();phases=E.moveEdge(phases,n,part.start+(e.clientX-r.left)/r.width*(part.end-part.start),part);overlay();tick()};
- h.onpointerup=h.onpointercancel=()=>{if(!was)return;const moved=was.phases!==phases;if(moved)remember(was);was=null;if(moved){render();playOriginal(n)}};
- h.onkeydown=e=>{const d={ArrowLeft:-.02,ArrowRight:.02}[e.key];if(d){e.preventDefault();remember();phases=E.moveEdge(phases,n,phases[n]+d,part);render()}}}
+ h.onpointermove=e=>{if(!was)return;const r=$("#stage").getBoundingClientRect();setEdge(pt,n,(e.clientX-r.left)/r.width*part.end);overlay();tick()};
+ h.onpointerup=h.onpointercancel=()=>{if(!was)return;const moved=was.parts!==parts;if(moved)remember(was);was=null;if(moved){render();playPart(parts.find(p=>p.id===pt))}};
+ h.onkeydown=e=>{const d={ArrowLeft:-.02,ArrowRight:.02}[e.key];if(d){e.preventDefault();remember();setEdge(pt,n,parts.find(p=>p.id===pt)[n]+d);render()}}}
 
 /* ---- the panel: presets, a piece, its fine tuning ---- */
 const card=(name,on,seqOf,click)=>{const c=el(`<button class="card">${name}<canvas></canvas></button>`);c.setAttribute("aria-pressed",on);c.onclick=click;c.draw=()=>{const[g,w,h]=sized(c.lastChild);const it=played(seqOf);const R=seqOf.rows.length;for(let r=0;r<R;r++)steps(g,it.steps.filter(p=>p.row===r),0,w,0,it.end,h/R*r,h/R-1)};return c};
 const VP={none:["Smooth","M3 9h28"],pattern:["Pattern","M5 16V6M11 16v-5M17 16V3M23 16V9M29 16V6"],wave:["Wave","M3 9c3.500-9 6-9 9 0s6 9 9.500 0S27 1 31 8"],chance:["Random","M5 12h.01M10 5h.01M15 14h.01M20 7h.01M25 11h.01M30 4h.01"]};
 const TOOLS=[["Earlier","M14 6l-6 6 6 6"],["Later","M10 6l6 6-6 6"],["Copy","M8 8h11v11H8zM5 16V5h11"],["Layer","M4 8h16M4 16h9M18 13v6M15 16h6"],["Surprise","M5 5h14v14H5zM9 9h.01M15 9h.01M9 15h.01M15 15h.01M12 12h.01"],["Delete","M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"]];
-function panel(){const m=$("#panel"),sel=block(),keep=m.dataset.v===String([!!sel,fine])?m.scrollTop:0;m.dataset.v=[!!sel,fine];
- $("#app").style.setProperty("--c",sel?COL[partOf(sel)]:"#9ba4dc");
+function panel(){const m=$("#panel"),sel=block(),keep=m.dataset.v===String([!!sel,fine,pt])?m.scrollTop:0;m.dataset.v=[!!sel,fine,pt];
+ $("#app").style.setProperty("--c",sel?COL[cur().role]:"#9ba4dc");
+ const mine=!sel&&parts.find(p=>p.id===pt);
+ if(mine){const bar=el(`<div class="bar"><button class="to">‹ Presets</button><b><i style="color:${COL[mine.role]}">${label(mine)}</i></b><button class="ic" aria-label="Play this part">${I.play}</button></div>`);bar.querySelector(".to").onclick=()=>pick(null);bar.querySelector(".ic").onclick=()=>playPart(mine);
+  const g=el('<div class="grid"></div>'),cs=["windup","attack","release"].map(q=>{const c=el(`<button class="card" style="color:${COL[q]};font-weight:600">${PART[q]}<canvas></canvas></button>`);c.setAttribute("aria-pressed",q===mine.role);c.onclick=()=>{remember();movePart(pt,p=>({...p,role:q}));render();playPart(parts.find(p=>p.id===pt))};c.draw=()=>{const[x,w,h]=sized(c.lastChild),n=mine.end-mine.start;for(let i=0;i<w;i+=2.5){const t=mine.start+i/w*n,k=Math.max(.6,loudest(t,t+2.5/w*n)*(h/2-1));x.fillStyle=COL[q];x.fillRect(i,h/2-k,1.6,2*k)}};return c});g.append(...cs);
+  const tools=el(`<div class="tools" style="margin-top:12px"><button><svg viewBox="0 0 24 24"><path d="${TOOLS[2][1]}"/></svg>Copy</button><button><svg viewBox="0 0 24 24"><path d="${TOOLS[5][1]}"/></svg>Delete</button></div>`),[cp,del]=tools.children;cp.disabled=parts.length>=9;
+  cp.onclick=()=>{remember();const n={...mine,id:"p"+ids++},d=Math.min(part.end-n.end,(n.end-n.start)*.3);n.start+=d;n.end+=d;parts=[...parts,n];pickPart(n.id)};del.onclick=()=>{remember();parts=parts.filter(p=>p.id!==pt);pick(null)};
+  m.replaceChildren(bar,g,tools);cs.forEach(c=>c.draw());return}
  if(!sel){const g=el('<div class="grid"></div>');const cs=Object.entries(PRESETS).map(([n,q])=>card(n,n===preset,q,()=>{halt();grow=performance.now();edit(q,null,n)}));g.append(...cs);m.replaceChildren(el('<div class="bar"><b>Presets</b></div>'),g);cs.forEach(c=>c.draw());m.scrollTop=keep;return}
  const [r,k]=at,row=seq.rows[r];
- const bar=el(`<div class="bar"><button class="to">‹ ${fine?nameOf(sel):"Presets"}</button><b></b>${fine?"":'<button class="ic" aria-label="Previous piece"><svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg></button><button class="ic" aria-label="Next piece"><svg viewBox="0 0 24 24"><path d="M10 6l6 6-6 6"/></svg></button>'}<button class="ic" aria-label="Play this piece">${I.play}</button></div>`);
- bar.querySelector("b").innerHTML=fine?"Fine tune":`<i>${PART[partOf(sel)]}</i>${sel.move===P?"":" · "+sel.move}`;
+ const bar=el(`<div class="bar"><button class="to">‹ ${fine?nameOf(sel,cur()):"Presets"}</button><b></b>${fine?"":'<button class="ic" aria-label="Previous piece"><svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg></button><button class="ic" aria-label="Next piece"><svg viewBox="0 0 24 24"><path d="M10 6l6 6-6 6"/></svg></button>'}<button class="ic" aria-label="Play this piece">${I.play}</button></div>`);
+ bar.querySelector("b").innerHTML=fine?"Fine tune":`<i>${label(cur())}</i>${sel.move===P?"":" · "+sel.move}`;
  bar.querySelector(".to").onclick=()=>fine?pick(at):pick(null);
  const bs=[...bar.querySelectorAll(".ic")];bs.pop().onclick=playPiece;
  if(bs.length){const all=played(seq).blocks.filter(x=>x.end-x.start>.02).map(x=>[x.row,x.block]),n=all.findIndex(x=>x[0]===r&&x[1]===k);[-1,1].forEach((d,i)=>{bs[i].disabled=!all[n+d];bs[i].onclick=()=>{pick(all[n+d]);playPiece()}})}
  if(fine)return finePanel(m,bar,sel);
- const g=el('<div class="grid four"></div>'),cs=Object.keys(MOVES).map(n=>card(n,n===sel.move,{rows:[[make(n,sel.phase)]]},()=>change(b=>({...make(n,b.phase,b.seed)}))));g.append(...cs);
+ const g=el('<div class="grid four"></div>'),cs=Object.keys(MOVES).map(n=>card(n,n===sel.move,{rows:[[{...make(n,sel.phase),src:cur().id}]]},()=>change(b=>({...make(n,b.phase,b.seed),src:b.src}))));g.append(...cs);
  const ks=el('<div id="knobs"></div>');ks.append(...MOVES[sel.move].knobs.map(id=>knob(KNOBS[id],id)));
  const tools=el('<div class="tools"></div>');tools.append(...TOOLS.map(([n,d])=>{const b=el(`<button><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${n}</button>`);
   const set=(x,w)=>edit({rows:seq.rows.map((o,i)=>i===r?x:o)},w);
@@ -1816,7 +1856,7 @@ function panel(){const m=$("#panel"),sel=block(),keep=m.dataset.v===String([!!se
   b.onclick=()=>{if(n==="Earlier"||n==="Later"){const t=k+(n==="Later"?1:-1),x=[...row];[x[k],x[t]]=[x[t],x[k]];set(x,[r,t])}
    else if(n==="Copy")set([...row.slice(0,k+1),sel,...row.slice(k+1)],[r,k+1]);
    else if(n==="Layer")edit({rows:[...seq.rows,[make("Rhythm","attack")]]},[seq.rows.length,0]);
-   else if(n==="Surprise"){const names=Object.keys(MOVES).filter(x=>x!==P&&x!==sel.move),mv=names[Math.random()*names.length|0];change(b=>{let x=make(mv,b.phase,1+Math.random()*9999|0);for(const id of MOVES[mv].knobs){if(id==="tune"||id==="beats")continue;const K=KNOBS[id];x=K.set(x,K.list?K.list[3+Math.random()*10|0]:K.min+Math.round(Math.random()*(K.max-K.min)/K.step)*K.step)}return x})}
+   else if(n==="Surprise"){const names=Object.keys(MOVES).filter(x=>x!==P&&x!==sel.move),mv=names[Math.random()*names.length|0];change(b=>{let x={...make(mv,b.phase,1+Math.random()*9999|0),src:b.src};for(const id of MOVES[mv].knobs){if(id==="tune"||id==="beats")continue;const K=KNOBS[id];x=K.set(x,K.list?K.list[3+Math.random()*10|0]:K.min+Math.round(Math.random()*(K.max-K.min)/K.step)*K.step)}return x})}
    else if(row.length>1)set(row.filter((_,i)=>i!==k),null);else edit({rows:seq.rows.filter((_,i)=>i!==r)},null)};return b}));
  const more=el('<button class="more">Fine tune<span>›</span></button>');more.onclick=()=>pick(at,true);
  m.replaceChildren(bar,g,ks,tools,more);cs.forEach(c=>c.draw());m.scrollTop=keep}
@@ -1827,7 +1867,7 @@ function knob(K,id){const b=block(),v=K.get(b),list=K.list,near=list?list.reduce
 const PE=30;
 const yOf=(n,v,h)=>{const K=E.LANE_KINDS[n];return h-12-(v-K.min)/(K.max-K.min)*(h-24)};
 function curve(g,b,n,x0,w,h,small){const K=E.LANE_KINDS[n],z=small?h-2:yOf(n,clamp(0,K.min,K.max),h),Y=v=>small?h-2-(v-K.min)/(K.max-K.min)*(h-4):yOf(n,v,h),zz=small?Y(clamp(0,K.min,K.max)):z,each=w/b.steps;
- g.fillStyle=COL[partOf(b)];g.globalAlpha=.65;for(let i=0;i<b.steps;i++){const y=Y(E.valueAt(b,n,i));g.fillRect(x0+i*each+(each>5?1:0),Math.min(y,zz)-1,Math.max(1,each-(each>5?2:0)),Math.abs(zz-y)+2)}g.globalAlpha=1}
+ g.fillStyle=COL[cur().role];g.globalAlpha=.65;for(let i=0;i<b.steps;i++){const y=Y(E.valueAt(b,n,i));g.fillRect(x0+i*each+(each>5?1:0),Math.min(y,zz)-1,Math.max(1,each-(each>5?2:0)),Math.abs(zz-y)+2)}g.globalAlpha=1}
 function pane(){const c=$("#pane canvas"),b=block();if(!c||!b)return;const[g,w,h]=sized(c),q=b.lanes[lane];curve(g,b,lane,PE,w-2*PE,h);g.strokeStyle="#fff";g.lineWidth=1.5;g.beginPath();for(let i=0;i<=40;i++)g.lineTo(PE+(w-2*PE)*i/40,yOf(lane,E.slopeAt(q,i/40),h));g.stroke();g.fillStyle="#fff";for(const[x,v]of[[PE/2,q.from],[w-PE/2,q.to]]){g.beginPath();g.arc(x,yOf(lane,v,h),8,0,7);g.fill()}}
 function finePanel(m,bar,b){const g=el('<div class="grid"></div>'),cs=E.LANES.map(n=>{const c=el(`<button class="card" style="height:54px">${LANE[n]}<canvas></canvas></button>`);c.setAttribute("aria-pressed",n===lane);c.onclick=()=>{lane=n;render()};c.draw=()=>{const[q,w,h]=sized(c.lastChild);curve(q,block(),n,0,w,h,true)};return c});g.append(...cs);
  const p=el('<div id="pane"><canvas></canvas><output></output></div>');let was,end;
@@ -1840,8 +1880,8 @@ function finePanel(m,bar,b){const g=el('<div class="grid"></div>'),cs=E.LANES.ma
  m.replaceChildren(bar,g,p,v);cs.forEach(c=>c.draw());pane()}
 function render(){$("#undo").disabled=!past.length;$("#redo").disabled=!future.length;buttons();overlay();panel();tick()}
 const ro=new ResizeObserver(()=>buffer&&render());ro.observe($("#stage"));
-const start=d=>{sample(d.sound||0);if(d.sound)$("#sound").value=d.sound;if(d.seq){({seq,preset,phases}=d);render()}};
-const hot=window.claude?.hot;hot?.snapshot?.(()=>$("#sound").value==="mine"?{}:{seq,preset,phases,sound:$("#sound").value});
+const start=d=>{sample(d.sound||2);if(d.sound)$("#sound").value=d.sound;if(d.seq){({seq,preset,parts}=d);ids=100;render()}};
+const hot=window.claude?.hot;hot?.snapshot?.(()=>$("#sound").value==="mine"?{}:{seq,preset,parts,sound:$("#sound").value});
 hot?.ready?hot.ready(start):start(hot?.data??{});
 }
 </script></body></html>
