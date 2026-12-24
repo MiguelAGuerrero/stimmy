@@ -21,6 +21,13 @@ const AFTER = 42;
 /** Trails are made of the frames before: this many steps are drawn, one in four. */
 const DRAWN = 60;
 
+/** Nothing left on the renderer's canvas. */
+function wipe(renderer: THREE.WebGPURenderer): void {
+  renderer.setRenderTarget(null);
+  renderer.setScissorTest(false);
+  void renderer.clear();
+}
+
 export interface Stills {
   /** Draw `scene` on `canvas`, its middle, doing what it does. Gives the scene as it opens, the whole of its area, until the next. Throws if it cannot be made. */
   draw(scene: SceneDefinition, canvas: HTMLCanvasElement): HTMLCanvasElement;
@@ -48,10 +55,6 @@ export async function createStills(registry: Registry, area: Area): Promise<Stil
       const picture = createPicture(renderer);
       const touch = Object.keys(world.entities).filter((name) => name !== world.root).map((name) => ({ input: "hit", value: 1, by: "still", place: { x: 0, y: 0 }, to: [name] }));
       const root = world.root;
-      // A picture draws only where its scene is lit: the last scene's is wiped first.
-      renderer.setRenderTarget(null);
-      renderer.setScissorTest(false);
-      void renderer.clear();
       const total = BEFORE + AFTER;
       const rest: Record<string, number> = {};
       let seen: View | undefined;
@@ -70,6 +73,10 @@ export async function createStills(registry: Registry, area: Area): Promise<Stil
             camera.rotation.z = seen.turn;
             camera.updateProjectionMatrix();
           }
+          // A picture draws only where its scene is lit, and the canvas it is copied from may still hold another scene
+          // everywhere else: wiped before each that is copied. Once is not enough, since Safari goes on to another of
+          // the canvas's buffers once one has been copied, with whatever was drawn on that one last.
+          if (at === OPENS || at === total) wipe(renderer);
           picture.render(stage, camera, effects, drawing, 4 * STEP);
           // In the same turn as it was drawn: a page's canvas keeps its picture no longer.
           if (at !== OPENS) continue;

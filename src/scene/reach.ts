@@ -16,7 +16,7 @@
 // they are: `delay`, the seconds each waits, and `strength`, how much of the
 // input it hears, none for one that does not answer. Each says over the old.
 //
-//   the copy    x y (where it is at rest), i n t u hash, and `far`, how far
+//   the copy    x y (where it is as the touch lands), i n t u hash, and `far`, how far
 //               the farthest copy is from the middle
 //   the touch   tx ty (where it landed: the middle if nowhere), `tap` (how
 //               many came before it) and `nearest` (the copy it is nearest)
@@ -216,9 +216,10 @@ export interface Sent {
 
 /**
  * One step: what is `given` now begins or goes on travelling, and `heard`
- * gets what each copy hears of it, under its own name (`heardBy`).
+ * gets what each copy hears of it, under its own name (`heardBy`). `copies`
+ * are its copies where they are now (where.ts).
  */
-export function travel(reached: Reached, running: Reaching, given: readonly Sent[], shape: Shape | undefined, heard: Record<string, number>, dt: number, registry: Registry): void {
+export function travel(reached: Reached, running: Reaching, given: readonly Sent[], copies: readonly Scope[], shape: Shape | undefined, heard: Record<string, number>, dt: number, registry: Registry): void {
   const { touches } = running;
   const now = new Map<string, Sent>();
   for (const one of given) {
@@ -236,7 +237,7 @@ export function travel(reached: Reached, running: Reaching, given: readonly Sent
     }
   }
   for (const [by, one] of now) {
-    const hears = hearsOf(reached.reach, reached.copies, { x: one.at?.x ?? 0, y: one.at?.y ?? 0, tap: running.count++ }, registry);
+    const hears = hearsOf(reached.reach, copies, { x: one.at?.x ?? 0, y: one.at?.y ?? 0, tap: running.count++ }, registry);
     const waits = hears.waits.map((wait) => (wait < 0 ? -1 : Math.round(wait / dt)));
     touches.push({ by, waits, strengths: hears.strengths, longest: Math.max(0, ...waits), values: [one.value], from: 0, age: 0, ended: false });
     if (touches.length > TOUCHES) touches.shift();

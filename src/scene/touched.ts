@@ -37,6 +37,8 @@ const GLIDE = 0.08;
 interface Coming {
   readonly by: string;
   readonly at: Touched;
+  /** Where the copies were as it landed. */
+  readonly spots: readonly Spot[];
   readonly waits: readonly number[];
   readonly strengths: readonly number[];
   age: number;
@@ -50,7 +52,7 @@ export interface Leaning {
   /** How many touches have come, by input. */
   readonly count: Record<string, number>;
   /** The touch each copy last heard, and how much of it. */
-  heard: ({ readonly at: Touched; readonly strength: number } | undefined)[];
+  heard: ({ readonly at: Touched; readonly spots: readonly Spot[]; readonly strength: number } | undefined)[];
   /** How far off its rest each copy is now, and is going, by look. */
   now: Record<string, number[]>;
   to: Record<string, number[]>;
@@ -68,19 +70,19 @@ export function leaning(of: Touching): Leaning {
 function aim(running: Leaning): void {
   const { of, heard } = running;
   const spots = spotsOf(of.copies);
-  const touches = new Set(heard.flatMap((one) => (one === undefined ? [] : [one.at])));
+  const touches = new Map(heard.flatMap((one) => (one === undefined ? [] : [[one.at, one.spots] as const])));
   running.to = {};
   for (const [look, curve] of Object.entries(of.looks) as [Look, Across][]) {
     const rest = givenEach(curve, spots, LOOKS[look]);
-    const by = new Map([...touches].map((at) => [at, givenEach(curve, spots, LOOKS[look], at)]));
+    const by = new Map([...touches].map(([at, then]) => [at, givenEach(curve, then, LOOKS[look], at)]));
     running.to[look] = heard.map((one, i) => (one === undefined ? 0 : (by.get(one.at)![i]! - rest[i]!) * one.strength));
     running.now[look] ??= spots.map(() => 0);
   }
   running.moving = true;
 }
 
-/** One step: `given`, each a touch by its input, in the layout's frame; `out` gets how far each copy is off its rest. */
-export function lean(running: Leaning, of: Touching, given: readonly (Sent & { readonly input: string })[], out: Record<string, number>, dt: number, registry: Registry): void {
+/** One step: `given`, each a touch by its input, in the layout's frame; `copies` its copies where they are now; `out` gets how far each copy is off its rest. */
+export function lean(running: Leaning, of: Touching, given: readonly (Sent & { readonly input: string })[], copies: readonly Scope[], out: Record<string, number>, dt: number, registry: Registry): void {
   if (running.of !== of) {
     // Changed as it runs: it goes on from where it is, unless its copies are others.
     if (running.heard.length !== of.copies.length) Object.assign(running, leaning(of));
@@ -99,8 +101,8 @@ export function lean(running: Leaning, of: Touching, given: readonly (Sent & { r
     const tap = running.count[input] ?? 0;
     running.count[input] = tap + 1;
     const landed = { ...at, tap };
-    const { waits, strengths } = hearsOf(of.reach[input] ?? {}, of.copies, landed, registry);
-    running.coming.push({ by: key, at: landed, waits, strengths, age: 0 });
+    const { waits, strengths } = hearsOf(of.reach[input] ?? {}, copies, landed, registry);
+    running.coming.push({ by: key, at: landed, spots: spotsOf(copies), waits, strengths, age: 0 });
   }
   running.held = held;
   if (running.coming.length > 0) {
@@ -109,7 +111,7 @@ export function lean(running: Leaning, of: Touching, given: readonly (Sent & { r
       touch.waits.forEach((wait, i) => {
         // Heard once, on the step its wait is over.
         if (wait < 0 || wait > touch.age + dt / 2 || (touch.age > 0 && wait <= touch.age - dt / 2)) return;
-        running.heard[i] = { at: touch.at, strength: touch.strengths[i]! };
+        running.heard[i] = { at: touch.at, spots: touch.spots, strength: touch.strengths[i]! };
         heard = true;
       });
       touch.age += dt;
