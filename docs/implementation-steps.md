@@ -4257,6 +4257,16 @@ Checked: type check, 1079 tests, build; at 390×780, 320×568 and 402×874 a gro
 
 Checked: type check, 1079 tests, build; at 390×664, 320×568, 750×342 and 1400×900 with a loop playing: a folder and a file brought in from the pad, ‹ and Escape, the loop still on its zone and the mode never leaving Play; on the phone a sound made in the synthesizer; Import from Edit going back to the scene's sounds. Not tried on a real phone.
 
+### Step 342: a value as a formula (the owner: "They should just be emergent from a set of properties that we offer to any component"; "Let's build this and iterate from that")
+
+- **Any value of a shape that a group's copies hold is a number or a formula** (`docs/mockups/formula-values.html`). The engine already worked a formula out a copy at a time; now it reads words, `index` (from 0), `count` and `position` (how far round or along, 0 to 1; it was `around` in the mockup, which the owner could not place), the shape's other values by name (`width`, or the kind's rest where none is written) and functions of one's own. One that reads itself, or a name not there, is refused with the reason (`ownFormula`, `COPY_WORDS`, `controlWritten` in `src/scene/arrange.ts`).
+- **Functions of one's own** are the group's, data on its arrangement (`functions`), written `gap(r) = 2 * r * tan(pi / count)` and written out where they are called (`readFunction`, `withOwn` in `src/scene/formula.ts`); one may call another, never itself. `tri`, `saw` and `pulse` join `wave` as curves over turns.
+- **ƒ on the value's own view** (`web/ui/formula-view.ts`; its edits, pure, `web/ui/formula-edits.ts`): the field in place of the slider, known names drawn as chips (backspace takes one whole: a press selects it, the next removes it), suggestions under the field as a name is typed, return finishes, keys for everything known there (a key leaves the formula whole: it multiplies what is before it, a function comes filled, its first place selected), a graph of what each copy gets, ƒ+ to keep what is written as a function, and the group's functions as rows. What is typed is tidied (`tidied`: a keyboard's odd spaces, spaces inside brackets, × ÷ and long dashes), so a space never makes a formula unreadable. A formula that cannot be read leaves the scene as it was and says why.
+- A formula's tile shows it, and while its view is open the scene shows every copy, not one alone (`asFormula`).
+- Not built: formulas on a single shape or on a group's own values (nothing there to read yet), selectors in formulas (`previous.length`), functions kept in the library across scenes, and a taper for a line (a `free` shape's corners can be formulas, by hand).
+
+Checked: type check, 1088 tests, build, bench; at 390×780 and 320×568 on a ring of 16 lines: ƒ, a suggestion taken, a trailing space, return, ƒ+, a function typed and used, a name not known, the tile, and back to a number.
+
 ## Not built yet, or open
 
 | Item | Status |

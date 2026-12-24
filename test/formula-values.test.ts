@@ -1,0 +1,55 @@
+// A formula on any property of a shape in a group (docs/mockups/formula-values.html).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { LIBRARY } from "../src/library/index.ts";
+import { controlName, controlWritten, createScene, evaluate, readFunction, withControl, withOwn, writtenFunction, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
+
+const base = { properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } } as const;
+const ROW: ArrangementRoot = { count: 4, steps: [{ use: "ring", knobs: { radius: 80 } }], each: { petal: { kind: "line", properties: { length: 30 } } } } as never;
+const EACH = controlName.each("row", [], "petal");
+const made = (root: ArrangementRoot) => {
+  const world = createScene({ inputs: {}, entities: { e: { definition: { ...base, arrangements: { row: root } } as unknown as EntityDefinition, racks: [], position: { x: 0, y: 0 } } }, routes: [] }, LIBRARY);
+  const components = world.entities.e!.definition.components ?? {};
+  return (key: string) => [1, 2, 3, 4].map((i) => (components[`row ${i} petal`]!.properties![key] as { rest: number }).rest);
+};
+
+test("waves over turns: a triangle, a saw, on and off", () => {
+  assert.deepEqual([0, 0.25, 0.5, 0.75, 1.25].map((x) => evaluate("tri(x)", { x })), [0, 0.5, 1, 0.5, 0.5]);
+  assert.deepEqual([0, 0.25, 0.99, 1.5].map((x) => +evaluate("saw(x)", { x }).toFixed(2)), [0, 0.25, 0.99, 0.5]);
+  assert.deepEqual([0, 0.49, 0.5, 0.99, 1.2].map((x) => evaluate("pulse(x)", { x })), [1, 1, 0, 0, 1]);
+});
+
+test("a function of one's own is written out where it is called, and reads what is known there", () => {
+  const own = { gap: { params: ["r"], body: "2 * r * tan(pi / count)" }, twice: { params: ["a", "b"], body: "gap(a) + gap(b)" } };
+  assert.equal(withOwn("gap(radius + length) * 0.8", own), "(2 * (radius + length) * tan(pi / count)) * 0.8");
+  assert.equal(evaluate(withOwn("twice(1, max(2, 3))", own), { count: 4 }), 2 * Math.tan(Math.PI / 4) + 6 * Math.tan(Math.PI / 4));
+  assert.equal(withOwn("sin(x) + 1", own), "sin(x) + 1");
+  assert.throws(() => withOwn("gap(1, 2)", own), /takes 1 argument, not 2/);
+  assert.throws(() => withOwn("loop(1)", { loop: { params: ["x"], body: "loop(x) + 1" } }), /calls itself/);
+  assert.throws(() => withOwn("gap(1", own), /not closed/);
+  const read = readFunction("gap(r) = 2 * r * tan(pi / count)");
+  assert.deepEqual(read, { name: "gap", fn: own.gap });
+  assert.equal(writtenFunction(read.name, read.fn), "gap(r) = 2 * r * tan(pi / count)");
+  assert.throws(() => readFunction("sin(x) = x"), /already a name/);
+  assert.throws(() => readFunction("nothing"), /name\(x\) = formula/);
+});
+
+test("a shape's property is a number or a formula of which copy it is, by words, of its other values and of the group's functions", () => {
+  let root = withControl("row", ROW, EACH, "length", "10 + gap(index) * count", LIBRARY)!;
+  root = withControl("row", root, EACH, "width", "length / 10", LIBRARY)!;
+  root = withControl("row", root, EACH, "angle", "position * 360", LIBRARY)!;
+  root = { ...root, functions: { gap: { params: ["r"], body: "2 * r" } } };
+  assert.equal(controlWritten("row", root, EACH, "length", LIBRARY), "10 + gap(index) * count");
+  assert.equal(controlWritten("row", ROW, EACH, "length", LIBRARY), 30);
+  assert.equal(controlWritten("row", root, EACH, "alpha", LIBRARY), undefined);
+  const values = made(root);
+  assert.deepEqual(values("length"), [10, 18, 26, 34]);
+  assert.deepEqual(values("width"), [1, 1.8, 2.6, 3.4]);
+  assert.deepEqual(values("angle"), [0, 90, 180, 270]);
+  // Back to a number, it is one number for them all.
+  assert.deepEqual(made(withControl("row", root, EACH, "length", 44, LIBRARY)!)("length"), [44, 44, 44, 44]);
+  // A value it does not say is read as the kind has it; one that reads itself is refused, as is a name nothing has.
+  assert.deepEqual(made(withControl("row", ROW, EACH, "length", "width * 10", LIBRARY)!)("length"), [20, 20, 20, 20]);
+  assert.throws(() => made(withControl("row", withControl("row", ROW, EACH, "length", "width + 1", LIBRARY)!, EACH, "width", "length + 1", LIBRARY)!), /reads itself/);
+  assert.throws(() => made(withControl("row", ROW, EACH, "length", "nothing * 2", LIBRARY)!), /not known here/);
+});
