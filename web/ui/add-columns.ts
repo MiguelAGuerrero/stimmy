@@ -1,0 +1,171 @@
+// Add's library laid out by the height of the phone's drawer (docs/mockups/add-columns.html;
+// the owner: "using vertical columns instead of horizontal ... access to all of the
+// shapes or components in view without having to scroll"): in columns, a kind in
+// a column or more of its own, with their names where the drawer is tall and as
+// pictures alone at its usual height; collapsed, one kind in a row, the kinds as tabs.
+//
+// Each picture is worked out from its entry, so a new one in the library has its
+// own: what it makes, expanded, each thing's outline where it stands; a path, as
+// dots along it.
+
+import { cornerAt, cornerCount, formPeak, superformula } from "../../src/library/index.ts";
+import { arrange, copiesAfter, isUnseen, type ArrangementRoot, type ComponentUse, type Registry } from "../../src/scene/index.ts";
+import { el } from "./dom.ts";
+
+interface Picture {
+  /** What is filled, and what is only a line. */
+  readonly filled: string;
+  readonly open: string;
+  /** How it is drawn: dots, or lines finer the more there are. */
+  readonly look: "dots" | "bold" | "thin" | "fine";
+}
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+/** How many dots stand for a path. */
+const DOTS = 16;
+/** Past this many things, each is drawn with few points: they are specks in a picture this small. */
+const MANY = 60;
+
+/** The outline of a component of `kind`, about its own place, and whether it closes. */
+function outline(kind: string, values: Readonly<Record<string, number>>, points: number): { readonly line: readonly Point[]; readonly closed: boolean; readonly hollow?: boolean } {
+  const { radius = 1, stretch = 1, tall = 1 } = values;
+  const round = (n: number, at: (theta: number, k: number) => number): Point[] => Array.from({ length: n }, (_, k) => {
+    // Clockwise from up, as the shapes are.
+    const theta = (k / n) * 2 * Math.PI;
+    const r = at(theta, k) * radius;
+    return { x: Math.sin(theta) * r * stretch, y: -Math.cos(theta) * r * tall };
+  });
+  if (kind === "line") return { line: [{ x: 0, y: 0 }, { x: values.length ?? 1, y: 0 }], closed: false };
+  if (kind === "free") {
+    const count = cornerCount(values.corners ?? 4);
+    return { line: Array.from({ length: count }, (_, k) => cornerAt(count, k + 1, values[`x${k + 1}`] ?? 0, values[`y${k + 1}`] ?? 0)).map(({ x, y }) => ({ x: x * radius * stretch, y: y * radius * tall })), closed: true };
+  }
+  if (kind === "polygon") {
+    const [sides, star] = [Math.max(3, Math.round(values.sides ?? 6)), values.star ?? 1];
+    return { line: star < 1 ? round(sides * 2, (_, k) => (k % 2 === 0 ? 1 : star)) : round(sides, () => 1), closed: true };
+  }
+  if (kind === "form") {
+    const [n, pinch, soft] = [values.points ?? 0, values.pinch ?? 1, values.round ?? 1];
+    const peak = formPeak(n, pinch, soft);
+    return { line: round(points, (theta) => superformula(n, pinch, soft, theta) / peak), closed: true };
+  }
+  // A ring is its line: what is inside it is seen through.
+  return { line: round(points, () => 1), closed: true, hollow: kind === "ring" };
+}
+
+const restsOf = (use: ComponentUse): Record<string, number> => Object.fromEntries(Object.entries(use.properties ?? {}).flatMap(([key, { rest }]) => (typeof rest === "number" ? [[key, rest]] : [])));
+
+/** What `root` makes, as the lines of a picture in a 20 by 20 box; undefined where it makes nothing seen. */
+export function pictureLines(root: ArrangementRoot, registry: Registry): Picture | undefined {
+  const made = arrange("it", root, registry);
+  const values = Object.fromEntries(Object.entries(made).map(([name, use]) => [name, restsOf(use)]));
+  const seen = Object.entries(made).filter(([, use]) => !isUnseen(use.kind));
+  const placed = (name: string | undefined, p: Point): Point => {
+    if (name === undefined || made[name] === undefined) return p;
+    const { x = 0, y = 0, angle = 0, scale = 1 } = values[name]!;
+    const [cos, sin] = [Math.cos((angle * Math.PI) / 180) * scale, Math.sin((angle * Math.PI) / 180) * scale];
+    return placed(made[name]!.parent, { x: x + p.x * cos - p.y * sin, y: y + p.x * sin + p.y * cos });
+  };
+  const dots = seen.length === 0;
+  let lines: { line: readonly Point[]; closed: boolean; hollow?: boolean }[];
+  if (dots) {
+    const copies = copiesAfter({ ...root, count: DOTS } as ArrangementRoot, 1, registry);
+    lines = copies.map(({ x, y }) => ({ line: [{ x, y }], closed: false }));
+  } else {
+    lines = seen.map(([name, use]) => {
+      const { line, ...how } = outline(use.kind, values[name]!, seen.length > MANY ? 8 : 64);
+      return { line: line.map((p) => placed(name, p)), ...how };
+    });
+  }
+  const all = lines.flatMap(({ line }) => line).filter(({ x, y }) => Number.isFinite(x) && Number.isFinite(y));
+  if (all.length < 2) return undefined;
+  const [left, right, top, bottom] = [Math.min(...all.map((p) => p.x)), Math.max(...all.map((p) => p.x)), Math.min(...all.map((p) => p.y)), Math.max(...all.map((p) => p.y))];
+  const k = 16 / Math.max(right - left, bottom - top, 1e-6);
+  const at = ({ x, y }: Point) => `${(10 + (x - (left + right) / 2) * k).toFixed(1)} ${(10 + (y - (top + bottom) / 2) * k).toFixed(1)}`;
+  const drawing = (some: typeof lines) => some.map(({ line, closed }) => (dots ? `M${at(line[0]!)}h0` : `M${line.map(at).join("L")}${closed ? "Z" : ""}`)).join("");
+  const solid = lines.filter(({ closed, hollow }) => closed && hollow !== true);
+  return { filled: drawing(solid), open: drawing(lines.filter((line) => !solid.includes(line))), look: dots ? "dots" : lines.length > MANY ? "fine" : lines.length > 6 ? "thin" : "bold" };
+}
+
+const SVG = "http://www.w3.org/2000/svg";
+/** Those worked out already, by what they are of: an entry is the same every time. */
+const drawn = new Map<string, Picture | undefined>();
+const waiting: (() => void)[] = [];
+/** Pictures not yet worked out, a few a frame, so the drawer opens at once. */
+function work(): void {
+  const began = performance.now();
+  while (waiting.length > 0 && performance.now() - began < 6) waiting.shift()!();
+  if (waiting.length > 0) requestAnimationFrame(work);
+}
+
+/** A picture of what `root` makes; `face` stands where there is none. */
+export function entryPicture(key: string, root: () => ArrangementRoot, registry: Registry, face: SVGSVGElement): SVGSVGElement {
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("viewBox", "0 0 20 20");
+  svg.setAttribute("class", "icon entry-picture");
+  svg.setAttribute("aria-hidden", "true");
+  const show = () => {
+    const picture = drawn.get(key);
+    if (picture === undefined) return void svg.replaceChildren(...face.childNodes);
+    svg.replaceChildren(...(["filled", "open"] as const).filter((part) => picture[part] !== "").map((part) => {
+      const path = document.createElementNS(SVG, "path");
+      path.setAttribute("d", picture[part]);
+      path.setAttribute("class", `${picture.look} ${part}`);
+      return path;
+    }));
+  };
+  if (drawn.has(key)) show();
+  else {
+    waiting.push(() => {
+      if (!drawn.has(key)) {
+        let picture;
+        try {
+          picture = pictureLines(root(), registry);
+        } catch {
+          // Its own icon, then: what it makes cannot be worked out by itself.
+        }
+        drawn.set(key, picture);
+      }
+      show();
+    });
+    if (waiting.length === 1) requestAnimationFrame(work);
+  }
+  return svg;
+}
+
+/** Which kinds stand in which stack of columns, tall and at the usual height: any other kind is under the last. */
+const TALL = [{ kinds: ["Layouts", "Sounds"], across: 2 }, { kinds: ["Shapes", "Yours"], across: 2 }, { kinds: ["Paths"], across: 1 }];
+const USUAL = [{ kinds: ["Layouts"], across: 3 }, { kinds: ["Shapes"], across: 3 }, { kinds: ["Paths"], across: 2 }, { kinds: ["Sounds", "Yours"], across: 1 }];
+
+/** The kinds in `panel` (`addPanel`), by name. */
+export const kindsIn = (panel: HTMLElement): { readonly name: string; readonly items: HTMLElement[] }[] =>
+  [...panel.querySelectorAll<HTMLElement>(".add-kind")].map((kind) => ({ name: kind.dataset.kind!, items: [...kind.querySelectorAll<HTMLElement>(".chip")] }));
+
+/** How many rows each stack is, its headings but the first among them. */
+export function rowsOf(stacks: readonly { readonly across: number; readonly counts: readonly number[] }[]): number[] {
+  return stacks.map(({ across, counts }) => counts.reduce((sum, count, k) => sum + Math.ceil(count / across) + (k === 0 ? 0 : 1), 0));
+}
+
+/** The kinds in `panel` in columns, all of them in view where they fit. */
+export function inColumns(panel: HTMLElement, tall: boolean): void {
+  const kinds = kindsIn(panel);
+  const plan = tall ? TALL : USUAL;
+  const known = new Set(plan.flatMap((stack) => stack.kinds));
+  const stacks = plan.map(({ kinds: names, across }, k) => ({
+    across,
+    kinds: [...names.flatMap((name) => kinds.find((kind) => kind.name === name) ?? []), ...(k === plan.length - 1 ? kinds.filter(({ name }) => !known.has(name)) : [])],
+  }));
+  // One's own may be many: they never make the rest smaller, and are scrolled to.
+  const rows = rowsOf(stacks.map(({ across, kinds: its }) => ({ across, counts: its.filter(({ name }) => name !== "Yours").map(({ items }) => items.length) })));
+  const box = el("div", `add-columns${tall ? " named" : ""}`, ...stacks.filter((stack) => stack.kinds.length > 0).map((stack) => {
+    const column = el("div", "add-stack", ...stack.kinds.flatMap(({ name, items }) => [el("div", "sub-h", name), ...items]));
+    column.style.setProperty("--across", String(stack.across));
+    return column;
+  }));
+  box.style.setProperty("--rows", String(Math.max(...rows, 1)));
+  box.style.gridTemplateColumns = stacks.filter((stack) => stack.kinds.length > 0).map(({ across }) => `minmax(0, ${across}fr)`).join(" ");
+  for (const kind of panel.querySelectorAll(".add-kind")) kind.remove();
+  panel.append(box);
+}

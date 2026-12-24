@@ -1,0 +1,29 @@
+// Add's library in columns (web/ui/add-columns.ts): a picture of each entry worked out from what it makes, and rows that let all of it be seen.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { LIBRARY } from "../src/library/index.ts";
+import { pictureLines, rowsOf } from "../web/ui/add-columns.ts";
+import { entriesIn, rootFor } from "../web/ui/compose.ts";
+
+test("every shape, design and path of the library has a picture, inside its box", () => {
+  for (const group of ["shape", "composition", "place"] as const) {
+    for (const [name, entry] of entriesIn(LIBRARY, group).filter(([, it]) => it.container === undefined)) {
+      const picture = pictureLines(rootFor(name, entry), LIBRARY);
+      assert.ok(picture !== undefined, name);
+      const numbers = `${picture.filled}${picture.open}`.replace(/h0/g, "").match(/-?\d+(\.\d+)?/g)!.map(Number);
+      assert.ok(numbers.every((n) => n >= 1.9 && n <= 18.1), name);
+      assert.equal(picture.look === "dots", group === "place", name);
+    }
+  }
+});
+
+test("no two shapes have the same picture", () => {
+  const all = entriesIn(LIBRARY, "shape").map(([name, entry]) => JSON.stringify(pictureLines(rootFor(name, entry), LIBRARY)));
+  assert.equal(new Set(all).size, all.length);
+});
+
+test("a stack's rows count its headings after the first", () => {
+  assert.deepEqual(rowsOf([{ across: 2, counts: [15, 1] }, { across: 2, counts: [14] }, { across: 1, counts: [10] }]), [10, 7, 10]);
+});

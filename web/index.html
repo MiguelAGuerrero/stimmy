@@ -520,6 +520,89 @@
       .value-colour { display: grid; gap: 8px; touch-action: none; }
       .value-colour .colour-field { height: 64px; }
       .value-colour .colour-strip { height: 22px; }
+      /* Laid out by the drawer's height on a phone (ui/focus.ts, `enrich`; docs/mockups/drawer-heights.html): `data-lay` low, mid or high. */
+      .value-face { display: none; }
+      /* At its usual height, chips: a value's name and its number on one line, filled as far as it is along its track. */
+      .focus-bar[data-lay="mid"] .value-tiles { display: flex; flex-wrap: wrap; }
+      .focus-bar[data-lay="mid"] .value-tiles > :not(.value-tile), .focus-bar[data-lay="mid"] .value-through > :not(.value-tile) { flex: 1 0 100%; }
+      .focus-bar[data-lay="mid"] .value-tile { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: 40px; padding: 0 12px; border-radius: 20px; }
+      .focus-bar[data-lay="mid"] .value-tile > :is(small, b) { position: relative; z-index: 1; }
+      .focus-bar[data-lay="mid"] .value-tile small { font-size: 13px; }
+      .focus-bar[data-lay="mid"] .value-tile b { font-size: 14px; }
+      .focus-bar[data-lay="mid"] .value-tile .value-level { height: 100%; opacity: 0.16; }
+      .focus-bar[data-lay="mid"] .value-tile .value-swatch { width: 26px; height: 16px; }
+      .focus-bar[data-lay="mid"] .value-tile.moved { border-color: color-mix(in srgb, var(--c) 60%, transparent); }
+      .focus-bar[data-lay="mid"] .value-tile .slot-picture { width: 48px; }
+      .value-tile[aria-pressed="true"] { border-color: var(--accent); background: #1d2350; }
+      .value-alone.under-tiles { position: sticky; bottom: 0; margin-top: 6px; background: var(--panel); }
+      .focus-bar .under-tiles .num { grid-template-columns: 78px minmax(0, 1fr) 64px 40px !important; }
+      .focus-bar .under-tiles .num > .num-head > .knob-name { display: block !important; }
+      .focus-bar .under-tiles .num .num-field { grid-column: 3 !important; width: 64px !important; height: 36px !important; font-size: 16px !important; }
+      .focus-bar .under-tiles .num > .row-link { grid-column: 4 !important; }
+      /* Collapsed: the views as icons, and one toolbar of what the one open holds. */
+      .focus-bar[data-bar]:not([hidden], .in-state) { display: grid; grid-template: 18px 42px 48px / auto minmax(0, 1fr); align-content: start; padding-bottom: 8px; }
+      .focus-bar[data-bar]:not(.in-state) > .focus-grab { grid-area: 1 / 1 / 2 / 3; }
+      .focus-bar[data-bar]:not(.in-state) > .focus-head { grid-area: 2 / 1; min-width: 0; min-height: 0; }
+      .focus-bar[data-bar]:not(.in-state) > .canvas-views { grid-area: 2 / 2; height: 42px; margin: 0; padding: 0; border: 0; }
+      .focus-bar[data-bar]:not(.in-state) > .focus-body { grid-area: 3 / 1 / 4 / 3; padding: 0; overflow: hidden; }
+      .focus-bar[data-bar]:not(.in-state) > .focus-beside { display: none; }
+      .focus-bar[data-bar]:not(.in-state) > .focus-status { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0; padding: 6px 12px; background: var(--panel); }
+      .focus-bar[data-bar]:not(.in-state):has(> .canvas-views[hidden]) > .focus-head { grid-column: 1 / 3; }
+      .focus-bar[data-bar]:not(.in-state):has(> .canvas-views:not([hidden])) > .focus-head > :not(.focus-where, .fill), .focus-bar[data-bar]:not(.in-state):has(> .canvas-views:not([hidden])) .focus-crumbs { display: none; }
+      .focus-bar[data-bar]:not(.in-state) .level-action { flex: 1 0 40px; min-width: 40px; height: 42px; padding: 0 4px; }
+      .focus-bar[data-bar]:not(.in-state) .level-action:has(svg) small, .focus-bar[data-bar]:not(.in-state) .level-action::after { display: none; }
+      .focus-bar[data-bar]:not(.in-state) .level-action[aria-pressed="true"] { color: var(--accent); }
+      .focus-bar[data-bar] .level-action svg { width: 20px; height: 20px; }
+      .focus-bar[data-bar]:not(.in-state) .focus-body > :is(.low-bar, .value-tiles, .value-alone) { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; box-sizing: border-box; height: 48px; padding: 0 6px; border: 1px solid var(--line2); border-radius: 24px; background: var(--raised); scrollbar-width: none; }
+      .focus-bar[data-bar] .focus-body > *::-webkit-scrollbar { display: none; }
+      .focus-bar[data-bar]:not(.in-state) .focus-body > :not(.low-bar, .value-tiles, .value-alone) { display: none; }
+      .low-tool, .focus-bar[data-bar] .value-tile { display: grid; place-items: center; place-content: center; gap: 3px; flex: 1 0 46px; min-width: 46px; max-width: none; height: 44px; min-height: 0; padding: 0 3px; border: 0; border-radius: 20px; background: none; color: var(--text); font: inherit; font-size: 11px; text-align: center; }
+      .low-tool svg { width: 26px; height: 26px; color: var(--b1, #ffc46b); }
+      .low-tool span:not(.tool-face) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .low-bar > .low-tool:not(.worded) { max-width: 72px; }
+      .low-tool.off { opacity: 0.4; }
+      .low-tool.add svg { width: 20px; height: 20px; color: var(--accent); }
+      .low-tool.worded { max-width: 110px; }
+      .low-tool.worded svg { width: 20px; height: 20px; }
+      .low-tool small { max-width: 100%; overflow: hidden; font-size: 11px; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
+      .tool-face { display: grid; place-items: center; width: 42px; height: 34px; overflow: hidden; border-radius: 6px; color: var(--dim); }
+      .tool-face canvas { width: 100%; height: 100%; }
+      .low-bar > .chart-pill { flex: 1 0 74px; width: auto; }
+      .low-kind { font-size: 12.5px; }
+      .focus-bar[data-bar] .value-face { display: block; width: 20px; height: 20px; color: var(--dim); }
+      .focus-bar[data-bar] .value-tile.moved .value-face { color: var(--c); }
+      .focus-bar[data-bar] .value-tile:is(.pictured, .colour, .size-lock) small, .focus-bar[data-bar] .value-tile small > span, .focus-bar[data-bar] .value-tile .value-level, .focus-bar[data-bar] .value-through > :not(.value-tile, .value-through), .focus-bar[data-bar] .value-tiles > :not(.value-tile, .value-through) { display: none; }
+      .focus-bar[data-bar] .value-tile b { max-width: 100%; font-size: 11.5px; line-height: 1.1; font-weight: 500; }
+      .focus-bar[data-bar] .value-tile small { max-width: 60px; font-size: 11px; }
+      .focus-bar[data-bar] .value-tile .value-swatch { width: 26px; height: 16px; }
+      .focus-bar[data-bar] .value-alone { overflow: hidden; }
+      .focus-bar[data-bar] .value-alone > * { flex: 1; min-width: 0; }
+      .focus-bar[data-bar] .value-alone > :not(:first-child), .focus-bar[data-bar] .value-alone > .linked-row > :not(.num:first-child), .focus-bar[data-bar] .value-alone .fx-toggle { display: none; }
+      .focus-bar[data-bar] .value-alone > .fx-plain { grid-template-columns: minmax(0, 1fr); }
+      .focus-bar[data-bar] .value-alone .num { grid-template-columns: 72px minmax(0, 1fr) 54px 36px !important; min-height: 44px; padding-left: 8px; }
+      .focus-bar[data-bar] .value-alone .num > .num-head > .knob-name { display: block !important; }
+      .focus-bar[data-bar] .value-alone .num .num-field { grid-column: 3 !important; width: 54px !important; height: 32px !important; font-size: 16px !important; }
+      .focus-bar[data-bar] .value-alone .num > .row-link { grid-column: 4 !important; }
+      .focus-bar[data-bar] .value-colour { padding: 0 10px; }
+      .focus-bar[data-bar] .value-colour .colour-field { height: 34px; }
+      .focus-bar[data-bar] .value-colour .colour-strip { display: none; }
+      /* Add in columns, a kind in each (ui/add-columns.ts). */
+      .add-columns { --row: max(31px, calc((var(--drawer) - 92px) / var(--rows))); display: grid; gap: 0 4px; align-items: start; }
+      .focus-bar .components-add:has(.add-columns) { padding: 0; }
+      .add-stack { display: grid; grid-template-columns: repeat(var(--across), minmax(0, 1fr)); grid-auto-rows: var(--row); gap: 0 2px; }
+      .focus-bar .add-stack .sub-h { grid-column: 1 / -1; align-self: center; margin: 0; padding-left: 2px; overflow: hidden; letter-spacing: 0; text-transform: none; white-space: nowrap; }
+      .add-stack { grid-template-rows: 18px; }
+      .focus-bar .add-stack .chip.lib { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; min-height: 0; margin: 1px 0; padding: 0; overflow: hidden; border: 0; border-radius: 8px; background: var(--raised); font-size: 11px; line-height: 12px; white-space: nowrap; }
+      .focus-bar .add-stack .chip.lib:active { background: #1d2350; }
+      .focus-bar .add-stack .chip.lib svg { flex: none; width: 26px; height: 26px; }
+      .focus-bar .add-columns.named .chip.lib svg { width: 24px; height: min(24px, calc(var(--row) - 16px)); }
+      .add-stack .chip.lib span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+      .add-columns:not(.named) .chip.lib span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .entry-picture path { fill: currentColor; fill-opacity: 0.2; stroke: currentColor; stroke-width: 1; }
+      .entry-picture path.open { fill: none; }
+      .entry-picture path.thin { stroke-width: 0.5; }
+      .entry-picture path.fine { fill-opacity: 0.85; stroke-width: 0.3; }
+      .entry-picture path.dots { stroke-width: 2.6; stroke-linecap: round; }
       .value-level { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--c, var(--accent)); }
       .value-tile.can { background: #1a1630; border-color: var(--c); }
       .value-alone { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1); }
