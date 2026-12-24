@@ -80,8 +80,8 @@ export function voicesOf(definition: EntityDefinition, scene: Scene): string[] {
 }
 
 export interface SceneVoices {
-  /** Bring every voice up to date with the scene. An entity `shown` says no to is silent. */
-  sync(scene: Scene, shown?: (entity: string) => boolean): void;
+  /** Bring every voice up to date with the scene. An entity `shown` says no to is silent, and a component of one. */
+  sync(scene: Scene, shown?: (entity: string, component?: string) => boolean): void;
   /** How many voices sounded at the last sync. */
   readonly count: number;
   /** Whether the scene has voices the browser will not yet let sound: it waits for a first touch. */
@@ -91,7 +91,7 @@ export interface SceneVoices {
    * the voice's pitch and brightness now, as loud as the event's `strength`
    * if it carries one. Not if the entity is not `heard`.
    */
-  strike(scene: Scene, event: SceneEvent, heard?: (entity: string) => boolean): void;
+  strike(scene: Scene, event: SceneEvent, heard?: (entity: string, component?: string) => boolean): void;
   /** From the next sync on, all of it this loud, 0 to 1: a scene comes and goes (web/session.ts). At 0 it strikes nothing. */
   loud(to: number): void;
 }
@@ -267,7 +267,7 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
     loud(to) {
       loudness = to;
     },
-    strike(scene, event, heardBy = () => true) {
+    strike(scene, event, heardBy: (entity: string, component?: string) => boolean = () => true) {
       if (loudness === 0 || event.instance !== undefined || !heardBy(event.entity)) return;
       if (ctx === undefined || ctx.state !== "running" || master === undefined) {
         early.set(`${event.entity}\u0000${event.name}`, { at: performance.now(), event });
@@ -282,6 +282,7 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
       exposedInto(scene, event.entity, values);
       const strength = event.values.strength ?? 1;
       for (const component of struck) {
+        if (!heardBy(event.entity, component)) continue;
         const prefix = `${component}.`;
         const its: Record<string, number> = {};
         for (const full in values) if (full.startsWith(prefix)) its[full.slice(prefix.length)] = values[full]!;
@@ -294,7 +295,7 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
     get waiting() {
       return wanted && (ctx === undefined || ctx.state !== "running");
     },
-    sync(scene, shown = () => true) {
+    sync(scene, shown: (entity: string, component?: string) => boolean = () => true) {
       frame++;
       count = 0;
       wanted = false;
@@ -336,6 +337,7 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
         const at = ctx.currentTime;
         for (const component of names) {
           if (count >= MAX_VOICES) break;
+          if (!shown(name, component)) continue;
           const key = `${name}\u0000${component}`;
           let voice = playing.get(key);
           if (voice === undefined) playing.set(key, (voice = make(ctx)));

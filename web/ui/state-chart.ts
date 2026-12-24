@@ -1304,7 +1304,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     const play = button("chart-bin", "Try", () => {
       hooks.try(!hooks.tried());
       renderTools();
-    }, icon("play"));
+    }, icon("touch"));
     play.setAttribute("aria-pressed", String(hooks.tried()));
     tools.replaceChildren(...(empty || (id !== undefined && chart.states[id] !== undefined) ? [] : [play]), ...kinds.map(([kind, face, label]) => {
       const it = button("chart-bin", label, () => {

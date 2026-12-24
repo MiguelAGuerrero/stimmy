@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, exposedValues, layout, pathName, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
-import { aloneOf, between, framed } from "../web/ui/alone.ts";
+import { aloneOf, between, framed, wholeOf } from "../web/ui/alone.ts";
 import type { Focus } from "../web/ui/focus.ts";
 
 const RINGS: ArrangementRoot = {
@@ -80,4 +80,12 @@ test("between two views, what is looked at goes straight from one to the other, 
   const steps = Array.from({ length: 21 }, (_, k) => at(k / 20));
   steps.slice(1).forEach((step, k) => assert.ok(step.scale > steps[k]!.scale));
   assert.ok(Math.abs(at(0.5).x - (at(0).x + at(1).x) / 2) < 1e-9 && Math.abs(at(0.5).y - (at(0).y + at(1).y) / 2) < 1e-9);
+});
+
+test("tried from its list, a shape is tried with all it holds, and an entity whole", () => {
+  const definition = { ...written, arrangements: {}, components: { body: { kind: "disc", properties: {} }, eye: { kind: "disc", properties: {}, parent: "body" }, glint: { kind: "disc", properties: {}, parent: "eye" }, other: { kind: "disc", properties: {} } } } as EntityDefinition;
+  const tried = (focus: Focus) => wholeOf(definition, focus, { id: "it", members: new Set(["body"]) }, LIBRARY) as { members?: ReadonlySet<string> };
+  assert.deepEqual([...tried({ at: "part", component: "body" }).members!].sort(), ["body", "eye", "glint"]);
+  assert.deepEqual([...tried({ at: "part", component: "body", own: true }).members!], ["body"]);
+  assert.equal(tried({ at: "none" }).members, undefined);
 });

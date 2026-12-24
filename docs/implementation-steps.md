@@ -4969,3 +4969,17 @@ Transform open on a whole entity (a scene's one holder of several shapes, or a t
 Not yet: caught on the middles of the things beside it; its numbers in the drawer change on letting go, not on the way.
 
 Checked: type check, tests, build; on an emulated iPhone 13 with the drawer at its lowest, a scene of one thing and one of two: dragged by ✛ and by the box, caught on the middle, undone, and with the tools hidden. Not tried on a real phone.
+
+### Step 401: Try, what is being edited played as it is edited (the owner: "editing mode, there should still be a way to interact with the canvas in order to test out behaviors and responses in a quick iterative fashion ... play plays the entire scene, whereas the interaction is scoped to the component under edit")
+
+Edit's touches choose; only an entity's States had a way to play it. **Try**, a button in the scene's corner across from the eye (`#sceneTry`; `triedNow` in `web/main.ts`), makes a touch on the scene play instead, and stays on while values, tabs and rows are changed, until it is pressed again.
+
+- **As in Play**: a tap, a hold, a drag and several fingers go through the same gestures (`web/ui/gestures.ts`), as strong as where they land; F and J too. The finger may land anywhere on the scene.
+- **For what is edited alone**: the entity chosen, or the one lit in the scene's own list (`triedAlone`); the rest of the scene, its camera and what follows a finger elsewhere hear nothing of it. What shows is that by itself: a shape with all it holds (`wholeOf` in `web/ui/alone.ts`), or with a value open that shape alone; In scene still shows the rest. With the scene's effects chosen, it is the whole scene.
+- **Heard**: voices sound for what is tried, and of a part only those on it, in it or on the whole entity by touch (`triedHere`, `tried` in `web/voice-touch.ts`). A loop records none of it.
+- **Nothing drawn over it** to drag. Pan and Try put each other off; a driver in hand still takes the touch, to be linked. It is there with the drawer at its highest, where values are tuned.
+- States' own Try is the same switch.
+
+Known: a motion is an entity's, so where one part is tried the others answer too, unseen. What an entity announces still reaches others by the scene's routes.
+
+Checked: type check, tests (`test/alone.test.ts`), build; on an emulated iPhone 13, Circle, Hum, Mandala, Comets and Garden, whole and by a part: who hears a hold, in Try and in Play, and the sound measured; a width changed with Try on and held again; a state held and tried; 320 px wide, on its side, and at 1280 by 800. Not listened to, and not tried on a real phone.
