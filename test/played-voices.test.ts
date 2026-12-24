@@ -6,7 +6,7 @@ import { TOUCHUPS, type Blend } from "../web/sources/blend.ts";
 import { BEHAVIOURS, type Touch } from "../web/sources/voice.ts";
 
 class Param { value = 1; changes = 0; setValueAtTime() {} linearRampToValueAtTime() {} setTargetAtTime() { this.changes++; } }
-class Node { connect<T>(next: T): T { return next; } disconnect() {} addEventListener() {} start() {} }
+class Node { context?: unknown; connect<T>(next: T): T { return next; } disconnect() {} addEventListener() {} start() {} }
 class Source extends Node {
   playbackRate = new Param();
   detune = new Param();
@@ -24,9 +24,12 @@ class Context {
   sources: Source[] = [];
   params: Param[] = [];
   param() { const it = new Param(); this.params.push(it); return it; }
-  createGain() { return Object.assign(new Node(), { gain: this.param() }); }
+  createGain() { return Object.assign(new Node(), { context: this, gain: this.param() }); }
   createOscillator() { return Object.assign(new Node(), { frequency: this.param(), stop() {} }); }
-  createBiquadFilter() { return Object.assign(new Node(), { type: "", frequency: this.param(), Q: this.param() }); }
+  createBiquadFilter() { return Object.assign(new Node(), { type: "", frequency: this.param(), Q: this.param(), gain: this.param() }); }
+  createConvolver() { return Object.assign(new Node(), { buffer: undefined }); }
+  createDelay() { return Object.assign(new Node(), { delayTime: this.param() }); }
+  createBuffer(_channels: number, length: number) { return { getChannelData: () => new Float32Array(length) }; }
   createAnalyser() { return Object.assign(new Node(), { fftSize: 0, getFloatTimeDomainData: (into: Float32Array) => void into.fill(0.1) }); }
   createDynamicsCompressor() { return Object.assign(new Node(), { threshold: this.param(), knee: this.param(), ratio: this.param(), attack: this.param(), release: this.param() }); }
   createBufferSource() { const it = new Source(); this.sources.push(it); return it; }

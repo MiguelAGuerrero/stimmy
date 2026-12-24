@@ -1,6 +1,6 @@
 # Blend: how a voice's moments meet
 
-Proposed, not built. Mockup: `docs/mockups/voice-blend.html`, on a copy of the Voice view's mockup.
+Built, step 372 (`web/sources/blend.ts`, `web/sources/blended.ts`, `web/audio/played.ts`, `web/ui/voice-view.ts`). **As built:** moments are mixed into samples in code rather than rendered offline by Web Audio, so measuring is pure and tested; the pitch is measured on the moment as played. Mockup: `docs/mockups/voice-blend.html`, on a copy of the Voice view's mockup.
 
 The owner: "If across the voice there's sudden jumps it might be jarring. Like touch ups so each part coheres", "or offer some transitioning so that the suddenness in volume isn't too hard".
 
