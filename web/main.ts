@@ -76,7 +76,7 @@ import { createGraph } from "./ui/graph-view.ts";
 import { askedScene, BUILT_IN, goHome, isMine, keepMode, modeKept, nowScene, pickScene, readMine, rooted, sceneArriving, SCENES } from "./scenes/index.ts";
 import { forgetScene, saveSceneSounds, saveSceneTempo, sceneSounds, sceneTempo, scenesWith } from "./scenes/sounds.ts";
 import { keepBehind } from "./behind.ts";
-import { forgetStill, keepPlace } from "./opening.ts";
+import { forgetStill, keepPlace, sceneIsAt, type Here } from "./opening.ts";
 import { playedRoom, playScale } from "./room.ts";
 import { CANVAS, copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, saveMine, stashDeleted } from "./scenes/mine.ts";
 import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
@@ -772,23 +772,22 @@ function blank(): string {
   forgetStill(name);
   return name;
 }
-/**
- * Where a scene is in the window, before the view is moved or fitted to a
- * part: its middle, how large its pixel, and what shows of it, all that is
- * clear of the pad in Play, the canvas in Edit. Not `origin()`, which this
- * scene's camera may have moved.
- */
+/** Where a scene is in the window in Play: its middle, how large its pixel, and what shows of it clear of the pad. Not `origin()`, which this scene's camera may have moved. */
 function keepSceneAt(): void {
-  if (aloneView !== undefined || previewed() || viewZoom !== 1 || viewPan.x !== 0 || viewPan.y !== 0) return;
+  if (shell.mode !== "play") return;
   const box = canvas.getBoundingClientRect();
-  const [scale, middle] = [stillScale(), sceneOrigin()];
-  const [x, y] = [box.left + middle.x, box.top + middle.y];
-  if (shell.mode === "play") {
-    const { width, height } = playRoom(box);
-    return keepPlace("play", { x, y, scale, width, height, pad: height < box.height ? "under" : width < box.width ? "beside" : "none" });
-  }
-  const { width, height, scale: played } = playedRoom();
-  keepPlace("edit", { x, y, scale, width: (width / played) * scale, height: (height / played) * scale, pad: "none" });
+  const { width, height } = playRoom(box);
+  const middle = sceneOrigin();
+  keepPlace({ x: box.left + middle.x, y: box.top + middle.y, scale: stillScale(), width, height, pad: height < box.height ? "under" : width < box.width ? "beside" : "none" });
+}
+/** Where it is now, a part by itself or fitted to included, for its picture to ease to as it opens. */
+function sceneHere(): Here {
+  const box = canvas.getBoundingClientRect();
+  const { x, y, scale } = aloneView ?? { ...sceneOrigin(), scale: stillScale() };
+  const at = { x: box.left + x, y: box.top + y, scale };
+  if (shell.mode === "play") return at;
+  const { width, height } = editRoom();
+  return { ...at, room: { left: box.left, top: box.top, right: box.left + width, bottom: box.top + height } };
 }
 /** Run another scene. */
 function choose(name: string, fresh = false): void {
@@ -5661,6 +5660,7 @@ if (opened.refused !== undefined) {
 }
 // Where the scene is, for the picture that stands for the next one while it opens (opening.ts).
 keepSceneAt();
+sceneIsAt(sceneHere);
 keepBehind({
   name: () => sceneName,
   kept: () => (part === undefined ? !isMine(sceneName) || Object.hasOwn(mineScenes(), sceneName) : Object.hasOwn(ownParts(), part)),

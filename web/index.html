@@ -40,13 +40,17 @@
       #noStart { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; background: #07070cd9; text-align: center; }
       #noStart p { margin: 0; max-width: 34em; color: #8a90a8; overflow-wrap: anywhere; }
       #noStart button { min-width: 180px; min-height: 44px; border: 1px solid #2f3350; border-radius: 10px; background: #141623; }
-      /* What shows while a scene opens (web/opening.ts): its picture where it will be, and a ring with its name. */
-      #opening { position: fixed; inset: 0; z-index: 90; overflow: hidden; background: #000; }
-      #opening.done { opacity: 0; pointer-events: none; transition: opacity 0.4s ease-in-out; }
+      /* What shows while a scene opens (web/opening.ts): its picture, as large as in Play, and a ring with its name. */
+      #opening { position: fixed; inset: 0; z-index: 90; overflow: hidden; }
+      #opening::before { content: ""; position: absolute; inset: 0; background: #000; }
+      /* Gone: what is behind it first, while its picture eases into the canvas (--eases), then the picture. */
+      #opening.done { pointer-events: none; }
+      #opening.done::before, #opening.done .foot { opacity: 0; transition: opacity 0.3s ease-in-out; }
+      #opening.done img { opacity: 0; transition: opacity 0.3s ease-in-out var(--eases, 0ms); }
       /* Not asked for by a touch (a reload, the app started): only if it takes a while. */
-      #opening.unasked { background: #07070c; }
+      #opening.unasked::before { background: #07070c; }
       #opening.unasked .foot { animation: opening-in 0.2s 0.4s both; }
-      /* Where the scene will be, pixel for pixel, cut to what will show of it, and fading under the pad as the scene does. */
+      /* As the scene is in Play, cut to what shows of it there, and fading under the pad as the scene does. */
       #opening img { --fade: linear-gradient(to top, #0000 var(--bottom), #000 calc(var(--bottom) + var(--foot))), linear-gradient(to left, #0000 var(--right), #000 calc(var(--right) + var(--side))); position: absolute; max-width: none; clip-path: inset(var(--top) var(--right) var(--bottom) var(--left)); -webkit-mask: var(--fade); -webkit-mask-composite: source-in; mask: var(--fade); mask-composite: intersect; }
       body:has(#noStart) #opening .foot { display: none; }
       #opening .foot { position: absolute; left: 16px; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom)); height: 104px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
