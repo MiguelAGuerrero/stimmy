@@ -2357,6 +2357,30 @@ interface Boxed {
   readonly own: { readonly angle: number; readonly scale: number };
   readonly shape?: { readonly shaping: Shaping; readonly kind: ComponentKind; readonly drawn: Readonly<Record<string, number>>; readonly colour?: string; /** Its middle is a handle: not where a touch puts copies in a group and out. */ readonly body: boolean };
   readonly path?: { readonly group: string };
+  /** The whole entity, by its place in the scene: moved, and no more. */
+  readonly whole?: true;
+}
+/** Round all that is seen of the entity `name` and of what belongs to it, from its own middle; nothing seen, just there. */
+function sidesOfWhole(name: string): Sides {
+  const from = world.placed[name]!;
+  let round: Sides | undefined;
+  for (const [each, { definition, entity, state, parent }] of Object.entries(world.entities)) {
+    let up: string | undefined = each;
+    if (each !== name) for (up = parent; up !== undefined && up !== name; ) up = world.entities[up]!.parent;
+    if (up === undefined || !shownInScene(each)) continue;
+    const places = layout(definition, exposedValues(entity, state), LIBRARY);
+    const [dx, dy] = [world.placed[each]!.x - from.x, world.placed[each]!.y - from.y];
+    for (const [component, use] of Object.entries(definition.components ?? {})) {
+      const kind = componentKind(use, LIBRARY);
+      const at = places[component];
+      if (at === undefined || kind.heard === true || isUnseen(use.kind)) continue;
+      const own = sidesOf(kind, drawnValues(component, use, kind, at, state.values, LIBRARY));
+      if (own === undefined) continue;
+      const box = boundsOf(own, { ...at, x: at.x + dx, y: at.y + dy });
+      round = round === undefined ? box : { left: Math.min(round.left, box.left), right: Math.max(round.right, box.right), top: Math.min(round.top, box.top), bottom: Math.max(round.bottom, box.bottom) };
+    }
+  }
+  return round ?? { left: 0, right: 0, top: 0, bottom: 0 };
 }
 /** The box's names of what a path's corners and sides do. */
 const PATH_HANDLES = { corner: "scale", across: "wide", down: "tall" } as const;
@@ -2367,6 +2391,12 @@ function boxNow(live: LiveEntity, focus: Focus): Boxed | undefined {
   const { values } = live.state;
   const ownOf_ = (control: string) => ({ angle: values[`${control}.angle`] ?? 0, scale: values[`${control}.scale`] || 1 });
   let shaping: Shaping | undefined;
+  // The whole of it, while its place is what is open: moved on the scene as its numbers move it.
+  if (focus.at === "none") {
+    if (focusBar?.placingWhole !== true || selected === world.root) return undefined;
+    const to = onScreen();
+    return { frame: { ...to({ x: 0, y: 0 }), angle: 0, scale: to.scale }, sides: sidesOfWhole(selected), handles: [], control: "", own: { angle: 0, scale: 1 }, whole: true };
+  }
   const places = layout(definition, exposedValues(live.entity, live.state), LIBRARY);
   if (focus.at === "part") {
     // A copy's properties are its group's to change.
@@ -2604,7 +2634,7 @@ function drawBox(boxed: Boxed, svg: (tag: string, attributes: Record<string, str
     const p = boxPoint(boxed, { x: flat && right - left < 0.01 ? (x === left ? left : right) : x, y });
     return `${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
   }).join("L")}Z`;
-  if (shape?.body === true) group.append(svg("path", { class: "box-body", d, "data-box": "move" }));
+  if (shape?.body === true || (boxed.whole === true && set !== "none")) group.append(svg("path", { class: "box-body", d, "data-box": "move" }));
   if (shape?.kind.handles?.some((h) => h.move !== undefined) !== true) group.append(svg("path", { class: "box-line", d }));
   const [mx, my] = [(left + right) / 2, (top + bottom) / 2];
   const put = (spot: Point) => {
@@ -2630,7 +2660,7 @@ function drawBox(boxed: Boxed, svg: (tag: string, attributes: Record<string, str
   const at = { transform: put(turn) };
   const knob = svg("circle", { ...at, class: "handle turn", r: "14", "data-box": "turn" });
   if (tag !== undefined) knob.setAttribute("style", `stroke:${tag.colour}`);
-  if (shows("place")) tools.append(arm(up, turn), knob, svg("path", { ...at, class: "handle-turn", d: "M5.500 -2.500A6 6 0 1 0 6 1.500M6.500 -6.500V-2.500H2.500" }));
+  if (shows("place") && boxed.whole !== true) tools.append(arm(up, turn), knob, svg("path", { ...at, class: "handle-turn", d: "M5.500 -2.500A6 6 0 1 0 6 1.500M6.500 -6.500V-2.500H2.500" }));
   if (shape?.colour !== undefined && shows("look")) {
     const down = boxPoint(boxed, colourEnd);
     const swatch = past(colourEnd, beside ? -34 : 34);
@@ -2643,8 +2673,9 @@ function drawBox(boxed: Boxed, svg: (tag: string, attributes: Record<string, str
     return tint === undefined ? {} : { style: `stroke:${tint}` };
   };
   if (shows("place")) {
+    const crossed = shape === undefined && boxed.whole !== true;
     const spot = { transform: put(shape === undefined ? frame : past(turnEnd, beside ? 34 : -34, -apart)) };
-    tools.append(svg("circle", { ...spot, class: "handle move", r: shape === undefined ? "11" : "14", "data-box": "place", ...linked("place") }), svg("path", { ...spot, class: "handle-cross", d: shape === undefined ? "M-4 0h8M0 -4v8" : "M-7 0H7M0 -7V7M-5 -2L-7 0L-5 2M5 -2L7 0L5 2M-2 -5L0 -7L2 -5M-2 5L0 7L2 5" }));
+    tools.append(svg("circle", { ...spot, class: "handle move", r: crossed ? "11" : "14", "data-box": "place", ...linked("place") }), svg("path", { ...spot, class: "handle-cross", d: crossed ? "M-4 0h8M0 -4v8" : "M-7 0H7M0 -7V7M-5 -2L-7 0L-5 2M5 -2L7 0L5 2M-2 -5L0 -7L2 -5M-2 5L0 7L2 5" }));
   }
   // One out of sight is left out, not brought in where it means nothing; unless all are (a shape larger than the view).
   const within = (h: HandleAt) => {
@@ -2693,6 +2724,8 @@ function drawBox(boxed: Boxed, svg: (tag: string, attributes: Record<string, str
 /** The properties a handle changes, by their full names: what a tap on it links. */
 function handleProperties(boxed: Boxed, what: string): string[] {
   const { control, shape, handles } = boxed;
+  // Its place in the scene is not a property: nothing drives it.
+  if (boxed.whole === true) return [];
   const on = (...keys: string[]) => keys.map((key) => `${control}.${key}`);
   if (what === "place") return on("x", "y");
   if (what === "turn") return on("angle");
@@ -2728,6 +2761,12 @@ let middleLines: { readonly on: Middles; readonly at: Point; readonly lines: rea
 let moving = false;
 /** Whether a drag is caught on them: the magnet, kept on the device. */
 let snapping = (() => { try { return localStorage.getItem("stimmy.snap") !== "0"; } catch { return true; } })();
+/** The middle of the canvas, what Play shows, from the entity's own, wherever on it that is. */
+function canvasMiddle(entity: string): Middle {
+  const { left, top, width, height } = playedFrame();
+  const { x, y } = world.placed[entity]!;
+  return { label: SCENES[sceneName]?.label ?? "the scene", x: -x, y: -y, box: { left: left - x, right: left + width - x, top: top - y, bottom: top + height - y }, holder: true };
+}
 /** What the box is round, dragged from where it is: the middle of what holds it and of each thing beside it. */
 function middlesOf(entity: string, definition: EntityDefinition, boxed: Boxed): Middles {
   const { control, frame, own, sides } = boxed;
@@ -2754,10 +2793,7 @@ function middlesOf(entity: string, definition: EntityDefinition, boxed: Boxed): 
   const from = { x: place.x + aside.x, y: place.y + aside.y };
   const round = boundsOf(sides, { ...place, ...own_ });
   const half = { left: round.left - from.x, right: round.right - from.x, top: round.top - from.y, bottom: round.bottom - from.y };
-  // The canvas: what Play shows, wherever on it the entity is.
-  const { left, top, width, height } = playedFrame();
-  const { x: ex, y: ey } = world.placed[entity]!;
-  const whole: Middle = { label: SCENES[sceneName]?.label ?? "the scene", x: -ex, y: -ey, box: { left: left - ex, right: left + width - ex, top: top - ey, bottom: top + height - ey }, holder: true };
+  const whole = canvasMiddle(entity);
   // What a layout's copies hold is in a room of its own, if the layout gives them.
   const made = components[control]?.made;
   const root = made === undefined || control === made || control === pathName(made) ? undefined : liveRoot(live, made);
@@ -2917,6 +2953,44 @@ function drawMiddles({ on, at, lines }: NonNullable<typeof middleLines>, svg: (t
   return group;
 }
 
+/** The whole entity dragged by its box: it goes with the finger, caught on the canvas's middle, and is one edit on letting go; tapped, what is there is chosen. */
+function dragWhole(event: PointerEvent, boxed: Boxed, what: string): void {
+  const entity = selected;
+  const from = world.entities[entity]!.position;
+  const start = { x: event.clientX, y: event.clientY };
+  const to = onScreen();
+  const middles: Middles = { frame: boxed.frame, middles: [canvasMiddle(entity)], from: { x: 0, y: 0 }, half: boxed.sides };
+  let moved = false;
+  moving = true;
+  const move = (e: PointerEvent) => {
+    if (e.pointerId !== event.pointerId || !Object.hasOwn(world.entities, entity)) return;
+    const by = { x: e.clientX - start.x, y: e.clientY - start.y };
+    if (!moved && Math.hypot(by.x, by.y) < 6) return;
+    moved = true;
+    const met = metMiddles(middles, by);
+    const round = (v: number) => (met.caught ? Math.round(v * 10) / 10 : Math.round(v));
+    moveEntity(world, entity, { x: round(from.x + met.x / to.scale), y: round(from.y + met.y / to.scale) });
+    guidesShown = "";
+    needsDraw = true;
+  };
+  const up = (e: PointerEvent) => {
+    if (e.pointerId !== event.pointerId) return;
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
+    moving = false;
+    middleLines = undefined;
+    guidesShown = "";
+    needsDraw = true;
+    if (moved) {
+      edited();
+      focusBar?.refresh();
+    } else if (what === "move" && entity === selected && e.type === "pointerup") chooseAt(e.clientX, e.clientY);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
+}
 /** A box's handle taken: dragged, it shapes what is chosen, seen at once and kept on letting go; tapped, what a tap there does. */
 function dragBox(event: PointerEvent, what: string): void {
   const entity = selected;
@@ -2925,6 +2999,7 @@ function dragBox(event: PointerEvent, what: string): void {
   const live = { ...world.entities[entity]!, definition };
   const boxed = boxNow(live, focusBar?.focus ?? { at: "none" });
   if (boxed === undefined) return;
+  if (boxed.whole === true) return dragWhole(event, boxed, what);
   const { frame, own, shape, path, control } = boxed;
   const box = guideMark.getBoundingClientRect();
   if (what === "colour") {
