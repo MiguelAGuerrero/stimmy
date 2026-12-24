@@ -11,7 +11,8 @@
 // to its target over a few milliseconds, so a property that steps does not
 // click. An entity hidden in the editor, or gone, falls silent. The sound is
 // held with the transport's pause, as every sound is: the player suspends the
-// audio (web/audio/player.ts).
+// audio (web/audio/player.ts). As much of it as its `space` and `echo` say
+// sounds in the scene's room and is repeated (web/audio/space.ts).
 //
 // `heard` is pure: what a voice's properties mean in hertz and gain. The rest
 // needs Web Audio.
@@ -19,6 +20,7 @@
 import { componentKind, exposedInto, type EntityDefinition, type Scene, type SceneEvent } from "../../src/scene/index.ts";
 import { hertz, WAVES, type Wave } from "./synth.ts";
 import { masterOf } from "./master.ts";
+import { sendsFrom, sendsOf, spaceOf, type Sends } from "./space.ts";
 
 /** What a voice sounds like, in Web Audio's terms. */
 export interface Heard {
@@ -99,6 +101,7 @@ interface Playing {
   readonly out: GainNode;
   readonly lfo: OscillatorNode;
   readonly depth: GainNode;
+  readonly sends: Sends;
   wave: Wave;
   frame: number;
 }
@@ -146,16 +149,20 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
     osc.start();
     noise.start();
     lfo.start();
-    return { osc, noise, tone, hiss, filter, out, lfo, depth, wave: "sine", frame };
+    return { osc, noise, tone, hiss, filter, out, lfo, depth, sends: sendsFrom(out), wave: "sine", frame };
   };
   const end = (voice: Playing) => {
     if (ctx === undefined || ctx.state === "closed") return;
     const now = ctx.currentTime;
     voice.out.gain.setTargetAtTime(0, now, GLIDE);
     for (const node of [voice.osc, voice.noise, voice.lfo]) node.stop(now + GLIDE * 8);
-    voice.osc.onended = () => voice.out.disconnect();
+    voice.osc.onended = () => {
+      voice.out.disconnect();
+      voice.sends.disconnect();
+    };
   };
-  const shape = (voice: Playing, h: Heard, now: number) => {
+  const shape = (voice: Playing, h: Heard, now: number, own: Readonly<Record<string, number>>) => {
+    voice.sends.set(own, GLIDE);
     voice.osc.frequency.setTargetAtTime(h.frequency, now, GLIDE);
     voice.filter.frequency.setTargetAtTime(h.cutoff, now, GLIDE);
     voice.filter.Q.setTargetAtTime(h.q, now, GLIDE);
@@ -184,7 +191,7 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
     }
   };
   /** Pluck one note: the voice's wave through its own filter, from a quick attack to silence over its ring. At most MAX_PLUCKS_EACH of `key` and MAX_PLUCKS in all, the oldest stolen. */
-  const pluck = (key: string, h: Heard, strength: number) => {
+  const pluck = (key: string, h: Heard, strength: number, own: Readonly<Record<string, number>>) => {
     const c = ctx!;
     const at = c.currentTime;
     for (let k = ringing.length - 1; k >= 0; k--) if (ringing[k]!.ends <= at) ringing.splice(k, 1);
@@ -216,10 +223,23 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
     // To a thousandth over `ring`: a time constant a sixth of it.
     env.gain.setTargetAtTime(0, at + 0.005, h.ring / 6.9);
     source.connect(filter).connect(env).connect(master!);
+    // A struck note is in the room as it is struck: it does not move while it rings.
+    const sends = sendsOf(own);
+    const far: GainNode[] = [];
+    for (const which of ["room", "echo"] as const) {
+      if (sends[which] === 0) continue;
+      const send = c.createGain();
+      send.gain.value = sends[which];
+      env.connect(send).connect(spaceOf(c)[which]);
+      far.push(send);
+    }
     source.start(at);
     const ends = at + 0.005 + h.ring * 1.2;
     source.stop(ends);
-    source.onended = () => env.disconnect();
+    source.onended = () => {
+      env.disconnect();
+      for (const send of far) send.disconnect();
+    };
     ringing.push({ key, at, ends, env, source });
   };
   const strikes = new WeakMap<EntityDefinition, Map<string, string[]>>();
@@ -252,7 +272,7 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
         const prefix = `${component}.`;
         const its: Record<string, number> = {};
         for (const full in values) if (full.startsWith(prefix)) its[full.slice(prefix.length)] = values[full]!;
-        pluck(`${event.entity}\u0000${component}`, heard(its), strength);
+        pluck(`${event.entity}\u0000${component}`, heard(its), strength, its);
       }
     },
     get count() {
@@ -304,7 +324,7 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
           const prefix = `${component}.`;
           for (const property in own) delete own[property];
           for (const full in values) if (full.startsWith(prefix)) own[full.slice(prefix.length)] = values[full]!;
-          shape(voice, heard(own), at);
+          shape(voice, heard(own), at, own);
           count++;
         }
       }

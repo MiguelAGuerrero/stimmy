@@ -58,3 +58,5 @@ The five things a touch bends are close to those of [expressive keyboards](https
 **As built** (step 325; the owner: "make this view more compact and simplified"; mockup `docs/mockups/voice-simple.html`): at rest the Voice view is its sound, its behaviour, one picture of a touch in four phases, and five gestures. What is chosen from shows only for the part pressed, a level of the trail: a phase plays and proposes sequences that suit it, on the sound chosen, over the sound's wave to say which part it reads; a gesture plays and shows what it changes, so a try and a bend are one control. The shape in the scene is the pad.
 
 Not decided: whether a group's copies take a step each.
+
+**As built** (step 370): a seventeenth way to play, `Muse`, for the rest slot: left alone, a note now and then. In a scene with a harmony (`web/sources/harmony.ts`) every step is made at the note of the chord of the moment nearest its own.

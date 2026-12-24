@@ -89,7 +89,8 @@ import { heardAnywhere, isBehaviour, curveAt, layout, isLive, createScene, expan
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS, played } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
-import { givenBy, inputNames, isLanding, markWords, SHAPE_COLOURS, useInputs, wordOf, type Word } from "./vocabulary.ts";
+import { givenBy, harmonyOf, inputNames, isLanding, markWords, SHAPE_COLOURS, useInputs, wordOf, type Word } from "./vocabulary.ts";
+import { chordAt } from "./sources/harmony.ts";
 import { createActs, soundSource } from "./acts.ts";
 import { foundIn } from "./found.ts";
 import { cameraNow, cameraRest, seenAt, seenThrough, unturned, type View } from "./render/view.ts";
@@ -594,6 +595,8 @@ function signalsNow(peek = false): Signal[] {
     }
   }
   signals.push(...voiceTouch.signals());
+  const sounding = chordNow();
+  if (sounding !== undefined) signals.push({ input: sounding.input, value: sounding.chord.lean });
   for (const source of sources) if (source.state) signals.push({ input: source.drives, value: source.value });
   soundsNow.forEach((values, i) => {
     for (const [input, value] of Object.entries(values)) signals.push({ input, value });
@@ -937,12 +940,22 @@ function advance(now: number): void {
   timing.panel = performance.now() - t2;
 }
 
+/** Beats the scene has run for: what its harmony goes by, so it stops with the transport and keeps the tempo. */
+let harmonyBeats = 0;
+/** The scene's harmony as it is now (web/sources/harmony.ts): the input that gives it, its key and the chord sounding. None in a scene without one. */
+function chordNow(): { readonly input: string; readonly key: number; readonly chord: NonNullable<ReturnType<typeof chordAt>> } | undefined {
+  const its = harmonyOf();
+  const chord = its === undefined ? undefined : chordAt(its.harmony, harmonyBeats);
+  return its === undefined || chord === undefined ? undefined : { input: its.input, key: its.harmony.key, chord };
+}
+
 /**
  * One engine step of everything: sources, sounds (read at the step's own time,
  * `behind` seconds before this frame), the scene, and what its events did.
  */
 function stepOnce(behind: number): void {
   const dt = STEP;
+  harmonyBeats += dt / Math.max(0.05, metronome.settings.period!.value);
   // Loops do what the person did, on the scene's clock, before anything is read.
   looper.step(dt, behind);
   for (const source of sources) {
@@ -1437,7 +1450,7 @@ for (const type of ["touchend", "pointerup", "click", "keydown"]) {
 
 // The voices played by touch, attached to a shape, a group or a whole entity
 // (docs/voices-plan.md): sounded by audio/played.ts, told who touches them by voice-touch.ts.
-const playedVoices = createPlayedVoices(() => player.current(), (id) => sounds?.voice(id), () => metronome.settings.period!.value);
+const playedVoices = createPlayedVoices(() => player.current(), (id) => sounds?.voice(id), () => metronome.settings.period!.value, () => chordNow());
 const voiceTouch = createVoiceTouch({
   world,
   registry: LIBRARY,

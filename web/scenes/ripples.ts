@@ -9,15 +9,20 @@
 //   a hold    rain, harder the longer
 //   a drag    the koi comes, and the water is stirred behind it
 //   build-up  the rings spread wider
+//   left alone  a drop now and then, heard as a note and seen as rings
+//
+// It has a harmony (web/sources/harmony.ts): what it plays goes to the chord
+// of the moment, and the water leans bluer and greener with it. Its voices
+// sound in the scene's room, and its notes are repeated (web/audio/space.ts).
 //
 // Relationships tried: spawning at a place, a wave felt by what floats on it (a
 // delay by distance), a body made of delays, and depth by what is over what.
 
 import type { EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
 import { FORMS } from "../../src/library/index.ts";
-import { DEFAULT_INPUTS } from "../vocabulary.ts";
+import { DEFAULT_INPUTS, HARMONY } from "../vocabulary.ts";
 import { BEHAVIOURS } from "../sources/voice.ts";
-import { colour, every, FOLLOWS, HELD, played, scatter, TAPPED } from "./build.ts";
+import { colour, every, FOLLOWS, HELD, MUSES, played, scatter, soundOf, TAPPED } from "./build.ts";
 
 /** How far out a touch at the pond's edge is, and what a tap's place is a share of. */
 const EDGE = 190;
@@ -44,7 +49,9 @@ export const POND = {
     // The moon on it, broken by whatever moves the water.
     moon: { kind: "disc", properties: { radius: { rest: 25 }, x: { rest: 92 }, y: { rest: -104 }, opacity: { rest: 0.55 }, ...colour("fill", 0.93, 0.05, 100) } },
     "moon light": { kind: "glow", properties: { spread: { rest: 40 }, strength: { rest: 0.22 }, x: { rest: 92 }, y: { rest: -104 }, ...colour("fill", 0.8, 0.07, 110) } },
-    voice: played({ slots: { touch: { how: "Echo", spot: "hit" }, hold: { how: "Sparkle", spot: "release" } }, bends: BEHAVIOURS.Echo!.bends }, undefined, { level: 0.5, note: 67, wave: 0, bright: 5200 }),
+    voice: played({ slots: { rest: MUSES, touch: { how: "Echo", spot: "hit" }, hold: { how: "Sparkle", spot: "release" } }, bends: BEHAVIOURS.Echo!.bends }, undefined, { level: 0.5, note: 67, wave: 0, bright: 5200, space: 0.8, echo: 0.5 }),
+    // The night round it: low and soft, coming and going.
+    night: { kind: "voice", properties: { level: { rest: 0.12 }, note: { rest: 45 }, wave: { rest: 1 }, bright: { rest: 480 }, wobble: { rest: 0.05 }, rate: { rest: 0.25 }, space: { rest: 0.8 } } },
   },
   order: ["water", "deep", "moon light", "moon", "koi", "lilies", "edge"],
   arrangements: {
@@ -115,6 +122,14 @@ export const POND = {
     stirs: { op: "multiply", a: "stir", b: "stirring" },
     wakeX: { op: "multiply", a: "dragAcross", b: EDGE },
     wakeY: { op: "multiply", a: "dragUp", b: -EDGE },
+    // Left alone, each note it plays is a drop: not while it is touched, nor for a few seconds after.
+    sung: { preset: "gate", input: soundOf("voice"), threshold: 0.04 },
+    hands: { op: "add", a: "note", b: "drag" },
+    touched: { op: "add", a: "hands", b: "hit" },
+    since: { op: "age", reset: "touched", limit: 10 },
+    alone: { op: "compare", a: "since", test: ">", b: 3 },
+    plinks: { op: "multiply", a: "sung.on", b: "alone" },
+    plink: { op: "constant", value: 0.5 },
   },
   links: [],
   racks: {
@@ -123,6 +138,8 @@ export const POND = {
     breathing: { behaviour: "breathes", on: "moon", knobs: { period: 5 }, moves: [{ to: "moon.stretch", scale: 0.12 }, { to: "moon.y", scale: 4 }] },
     // The rings pass under the lilies, the nearest first, and each rocks.
     rocks: { ...TAPPED, on: "lilies (path)", knobs: { rise: 0.18, fall: 1.1 }, moves: [{ to: "lilies › pad (each).scale", scale: 0.16 }, { to: "lilies › pad (each).fill.l", scale: 0.14 }, { to: "lilies › flower (path).scale", scale: 0.45 }] },
+    hushes: { behaviour: "breathes", on: "water", knobs: { period: 16 }, moves: [{ to: "night.level", scale: 0.12 }, { to: "night.bright", scale: 220 }] },
+    tints: { behaviour: "follows", on: "water", in: { value: "harmony" }, moves: [{ to: "water.fill.h", scale: 24 }, { to: "deep.fill.h", scale: 30 }] },
     floats: { behaviour: "breathes", on: "lilies (path)", knobs: { period: 14 }, moves: [{ to: "lilies (path).angle", scale: 4 }] },
     comes: { ...FOLLOWS, on: "koi (path)", knobs: { quick: 5, bounce: 0 }, moves: ["fin", "body"].flatMap((part) => [{ to: `koi › ${part} (each).x`, from: "across", scale: 400 }, { to: `koi › ${part} (each).y`, from: "up", scale: -400 }]) },
     // Coming to it, it leaves its loop.
@@ -134,6 +151,7 @@ export const POND = {
       stone: { when: "landed.on", carry: { x: "stoneX", y: "stoneY", strength: "hard", reach: "reachOut" } },
       drop: { when: "drop", carry: { x: "dropX", y: "dropY", strength: "soft", reach: "dropReach" } },
       wake: { when: "stirs", carry: { x: "wakeX", y: "wakeY", strength: "soft", reach: "soft" } },
+      plink: { when: "plinks", carry: { x: "dropX", y: "dropY", strength: "plink", reach: "dropReach" } },
     },
   },
 } as const satisfies EntityDefinition;
@@ -204,8 +222,8 @@ export const RIPPLE = {
 } as const satisfies EntityDefinition;
 
 export const RIPPLES = {
-  inputs: DEFAULT_INPUTS,
+  inputs: { ...DEFAULT_INPUTS, ...HARMONY },
   entities: { pond: { definition: POND, racks: Object.keys(POND.racks), position: { x: 0, y: 0 } } },
   templates: { ripple: { definition: RIPPLE, racks: [], position: { x: 0, y: 0 }, size: 28, life: LIFE } },
-  routes: (["stone", "drop", "wake"] as const).map((on) => ({ from: "pond", on, spawn: "ripple" })),
+  routes: (["stone", "drop", "wake", "plink"] as const).map((on) => ({ from: "pond", on, spawn: "ripple" })),
 } as const satisfies SceneDefinition;

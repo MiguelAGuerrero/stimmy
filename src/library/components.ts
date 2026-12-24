@@ -355,6 +355,8 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
       rate: { type: "number", rest: 5, range: { min: 0.2, max: 24 }, section: "sound", advanced: true, label: "wobble speed", about: "the wobble's speed, in hertz" },
       wave: { type: "number", rest: 1, range: { min: 0, max: 4 }, whole: true, section: "sound", advanced: true, about: "its tone: 0 sine, 1 triangle, 2 square, 3 sawtooth, 4 noise; rounded to a whole number" },
       strike: { type: "amount", rest: 0.8, range: { min: 0, max: 1 }, section: "sound", advanced: true, label: "pluck", about: "how loud a struck note is: the voice is struck by the events its use names (`strikes`), at its pitch and brightness" },
+      space: { type: "amount", rest: 0, range: { min: 0, max: 1 }, section: "sound", about: "how much of it sounds in the scene's room, ringing on after it: 0, dry" },
+      echo: { type: "amount", rest: 0, range: { min: 0, max: 1 }, section: "sound", about: "how much of it is repeated, each time quieter, darker and further off: 0, none" },
       ring: { type: "number", rest: 0.6, range: { min: 0.05, max: 4 }, section: "sound", advanced: true, about: "seconds a struck note takes to fade" },
       // Read by one that is played by touch (`ComponentUse.plays`), as each of its steps is made.
       place: { type: "amount", rest: 0, range: { min: 0, max: 1 }, section: "sound", advanced: true, about: "how much further into its sound a touch plays from" },

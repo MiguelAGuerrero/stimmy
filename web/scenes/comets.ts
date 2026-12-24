@@ -7,18 +7,25 @@
 //   a hold    the trails lengthen, and the lights hurry
 //   a drag    all of them are led, their streaks bending after the finger
 //   build-up  the lights draw in
+//   left alone  a note now and then over a low drone, the middle lit by each
+//
+// It has a harmony (web/sources/harmony.ts): what it plays goes to the chord
+// of the moment, and the lights' colours go round a little with it. Its
+// voices sound in the scene's room, and its notes are repeated (web/audio/space.ts).
 
 import type { EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
-import { DEFAULT_INPUTS } from "../vocabulary.ts";
+import { DEFAULT_INPUTS, HARMONY } from "../vocabulary.ts";
 import { BEHAVIOURS } from "../sources/voice.ts";
-import { colour, HELD, LED, played, TAPPED, turning } from "./build.ts";
+import { colour, HELD, LED, MUSES, played, soundOf, TAPPED, turning } from "./build.ts";
 
 const COMETS_ROUND = 7;
 const LIGHTS = {
   components: {
     // A faint middle for what circles it.
     core: { kind: "glow", properties: { spread: { rest: 44 }, strength: { rest: 0.2 }, ...colour("fill", 0.75, 0.13, 290) } },
-    voice: played(BEHAVIOURS.Echo!, undefined, { level: 0.5, note: 57, wave: 2, bright: 3400 }),
+    voice: played({ slots: { ...BEHAVIOURS.Echo!.slots, rest: MUSES }, bends: BEHAVIOURS.Echo!.bends }, undefined, { level: 0.5, note: 57, wave: 2, bright: 3400, space: 0.7, echo: 0.6 }),
+    // Under it all, low and soft, coming and going.
+    drone: { kind: "voice", properties: { level: { rest: 0.12 }, note: { rest: 45 }, wave: { rest: 1 }, bright: { rest: 520 }, wobble: { rest: 0.06 }, rate: { rest: 0.3 }, space: { rest: 0.8 } } },
   },
   arrangements: {
     stars: {
@@ -53,6 +60,7 @@ const LIGHTS = {
         { from: "mod", to: "light.x", scale: -40 },
         { from: "flare.amount", to: "light.radius", scale: 4 },
         { from: "@index", to: "light.fill.h", scale: 45 },
+        { from: "harmony", to: "light.fill.h", scale: 38 },
       ],
     },
   },
@@ -68,6 +76,9 @@ const LIGHTS = {
   racks: {
     flare: { ...TAPPED, on: "comet 1 light", moves: [{ to: "core.strength", scale: 0.45 }, { to: "shoal (path).scale", scale: 0.7 }] },
     chase: { ...HELD, on: "comet 1 light", moves: [{ to: "shoal (path).scale", scale: -0.5 }, { to: "core.spread", scale: 40 }] },
+    sung: { behaviour: "follows", on: "core", in: { value: soundOf("voice") }, moves: [{ to: "core.strength", scale: 0.3 }, { to: "core.spread", scale: 14 }] },
+    tints: { behaviour: "follows", on: "core", in: { value: "harmony" }, moves: [{ to: "core.fill.h", scale: 38 }] },
+    swells: { behaviour: "breathes", on: "core", knobs: { period: 13 }, moves: [{ to: "drone.level", scale: 0.12 }, { to: "drone.bright", scale: 260 }] },
     counter: { behaviour: "spins", on: "shoal (path)", in: { speed: 0.16 }, moves: [{ to: "shoal (path).angle", scale: -360 }] },
     led: { ...LED, on: "core", knobs: { quick: 7, bounce: 0.3 }, moves: ["core", "shoal (path)", ...Array.from({ length: COMETS_ROUND }, (_, i) => `comet ${i + 1} arm`)].flatMap((to) => [{ to: `${to}.x`, from: "across", scale: 220 }, { to: `${to}.y`, from: "up", scale: -220 }]) },
   },
@@ -90,7 +101,7 @@ const WHOLE = {
 } as const satisfies EntityDefinition;
 
 export const COMETS = {
-  inputs: DEFAULT_INPUTS,
+  inputs: { ...DEFAULT_INPUTS, ...HARMONY },
   root: "scene",
   entities: {
     lights: { definition: LIGHTS, racks: Object.keys(LIGHTS.racks), position: { x: 0, y: 0 } },
