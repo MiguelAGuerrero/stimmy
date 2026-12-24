@@ -812,7 +812,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     it.setAttribute("aria-label", label);
     return it;
   };
-  const bin = (label: string, run: () => void) => button("chart-bin", label, run, icon("trash"));
+  const bin = (label: string, run: () => void) => button("chart-bin danger", label, run, icon("trash"));
   /** A picture of whose value it is: this one white, those found lit. */
   const face = (of: Selector | undefined, inside: boolean) => {
     if (of === "group" || (of === undefined && !inside)) return svg("svg", { viewBox: "0 0 58 12", class: "chart-who" }, svg("rect", { x: 3, y: 1.5, width: 52, height: 9, rx: 4.5, class: "all" }));
@@ -1030,9 +1030,6 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     return it;
   };
   const arrowPanel = (id: string, arrow: ChartArrow): Node[] => {
-    if (menu === "more") return [menuOf(removal(`Remove ${chart.states[arrow.from]!.name} to ${chart.states[arrow.to]!.name}`, () => {
-      if (changed(withoutArrow(chart, id))) open(undefined);
-    }))];
     const box = chart.states[arrow.from]!.in;
     const inside = box !== undefined;
     on = clamp(on, 0, Math.max(0, arrow.when.length - 1));
@@ -1144,6 +1141,14 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   };
   let turning: string | undefined;
 
+  /** Take the state `id` away, with those inside it and what they move; whether it was. */
+  const removed = (id: string): boolean => {
+    const all = [id, ...statesInside(chart, id)];
+    return changed(withoutChartState(chart, id), (now, racks) => {
+      const played = new Set(all.flatMap((one) => movedByState(now, subject.on, one).map(([rack]) => rack)));
+      return { definition: { ...now, racks: Object.fromEntries(Object.entries(now.racks ?? {}).filter(([rack]) => !played.has(rack))) }, racks: racks.filter((rack) => !played.has(rack)) };
+    });
+  };
   const statePanel = (id: string, state: ChartState): Node[] => {
     const inside = state.in !== undefined;
     const moved = movedByState(definition(), subject.on, id);
@@ -1160,11 +1165,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
           if (changed(made.definition.charts![subject.on]!, () => made)) open(made.id);
         })]),
         removal(`Remove ${state.name}`, () => {
-          const done = changed(withoutChartState(chart, id), (now, racks) => {
-            const played = new Set(all.flatMap((one) => movedByState(now, subject.on, one).map(([rack]) => rack)));
-            return { definition: { ...now, racks: Object.fromEntries(Object.entries(now.racks ?? {}).filter(([rack]) => !played.has(rack))) }, racks: racks.filter((rack) => !played.has(rack)) };
-          });
-          if (done) open(undefined);
+          if (removed(id)) open(undefined);
         }))];
     }
     if (picking === "add") {
@@ -1257,13 +1258,21 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     });
     return line;
   };
+  /** Takes the arrow `id` away, at the end of its row or over it opened. */
+  const arrowBin = (id: string) => {
+    const { from, to } = chart.arrows[id]!;
+    return bin(`Remove ${chart.states[from]!.name} to ${chart.states[to]!.name}`, () => {
+      if (changed(withoutArrow(chart, id)) && opened() === id) open(undefined);
+    });
+  };
   /** The arrows out of each of `ids`, a row each between the two they join; of one alone, those into it too, and one more to add. */
   const ways = (ids: readonly string[], all = false): HTMLElement[] => {
-    const row = (id: string, first: boolean) => el("div", "chart-row-way", first ? pillOf(chart.arrows[id]!.from) : el("span", "chart-again"), wayOf(id), pillOf(chart.arrows[id]!.to));
+    const row = (id: string, first: boolean) => el("div", "chart-row-way", first ? pillOf(chart.arrows[id]!.from) : el("span", "chart-again"), wayOf(id), pillOf(chart.arrows[id]!.to), arrowBin(id));
     const [only] = ids;
     const out = ids.flatMap((id) => {
       const its = Object.keys(chart.arrows).filter((arrow) => chart.arrows[arrow]!.from === id);
-      return its.length === 0 ? (all ? [el("div", "chart-row-way", pillOf(id))] : []) : its.map((arrow, k) => row(arrow, k === 0));
+      // Listed, a state is a row of its own with its bin, and its arrows under it with theirs (step 405).
+      return all ? [el("div", "chart-row-way", pillOf(id), el("span", ""), el("span", ""), bin(`Remove ${chart.states[id]!.name}`, () => void removed(id))), ...its.map((arrow) => row(arrow, false))] : its.map((arrow, k) => row(arrow, k === 0));
     });
     if (all || only === undefined) return out;
     const more_ = button("chart-line add", "Goes to another", () => {
@@ -1299,7 +1308,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   const renderTools = () => {
     const id = opened();
     const empty = Object.keys(chart.states).length === 0;
-    const kinds: readonly (readonly ["add" | "more", IconName, string])[] = id !== undefined ? [["more", "more", "More"]] : empty ? [] : [["add", "add", "Add a state"], ["more", "more", "More"]];
+    const kinds: readonly (readonly ["add" | "more", IconName, string])[] = id !== undefined ? (chart.states[id] === undefined ? [] : [["more", "more", "More"]]) : empty ? [] : [["add", "add", "Add a state"], ["more", "more", "More"]];
     // Played from here; a state's own view has it in its band (ui/state-band.ts).
     const play = button("chart-bin", "Try", () => {
       hooks.try(!hooks.tried());
@@ -1315,7 +1324,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
       }, icon(face));
       it.setAttribute("aria-expanded", String(menu === kind));
       return it;
-    }));
+    }), ...(id !== undefined && chart.arrows[id] !== undefined ? [arrowBin(id)] : []));
   };
   const renderAll = () => {
     const empty = statesInside(chart).length === 0;
@@ -1348,11 +1357,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
         keepMachine({ label: calledOf(chart, Object.values(mine).map((machine) => machine.label)), on: subject.on, chart });
         [menu, ready] = ["add", true];
         renderAll();
-      }),
-      ...Object.entries(mine).map(([key, machine]) => removal(`Forget ${machine.label}`, () => {
-        dropMachine(key);
-        renderAll();
-      }))));
+      })));
     if (!empty && menu !== "add") return;
     // Machines ready made and one's own: one chosen is put beside what is there, a diagram like any other, to be joined by arrows.
     const inputs = { tap: hooks.tap()?.input, hold: hooks.hold()?.input };
@@ -1371,7 +1376,11 @@ export function createStateChart(hooks: ChartHooks): StateChart {
       fold,
       ...(!ready ? [] : [...Object.values(RECIPES).filter((recipe) => recipeFits(recipe, inputs)).map((recipe) =>
         button("focus-chip small", undefined, () => put(chartOf(recipe, inputs, subject.group === undefined ? undefined : recipe.label.toLowerCase())), recipe.label)),
-      ...Object.values(mine).map((machine) => button("focus-chip small mine", undefined, () => put((machine.on === subject.on ? machine : portable(machine)).chart, machine.on), machine.label))]),
+      // One's own, each with its bin.
+      ...Object.entries(mine).map(([key, machine]) => el("span", "chart-kept", button("focus-chip small mine", undefined, () => put((machine.on === subject.on ? machine : portable(machine)).chart, machine.on), machine.label), bin(`Forget ${machine.label}`, () => {
+        dropMachine(key);
+        renderAll();
+      })))]),
     );
   };
   // One state, with nothing joined to it, opened to be named: what it is and what leads to it are the person's to say.

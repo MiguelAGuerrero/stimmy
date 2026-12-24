@@ -19,6 +19,7 @@
 
 import { isMapping, type EntityDefinition, type LiveEntity, type MappingMode, type MappingTarget, type MappingUse, type Registry } from "../../src/scene/index.ts";
 import { knobPages, type Knob } from "./entity-graph.ts";
+import { rowBin } from "./behaviours.ts";
 import { el } from "./dom.ts";
 import { counted, fallbackScale, numberControl, pairControl } from "./number.ts";
 import { icon, shapeIcon, propertyIcon } from "./icons.ts";
@@ -111,6 +112,8 @@ export interface MappingContext {
   readonly change: (definition: EntityDefinition, racks: readonly string[]) => string | undefined;
   readonly isOpen: (card: string) => boolean;
   readonly setOpen: (card: string, open: boolean) => void;
+  /** Say what was removed, with what there was before it, to put back. */
+  readonly announce?: ((text: string, before: { readonly definition: EntityDefinition; readonly racks: readonly string[] }) => void) | undefined;
 }
 
 const MODE_TITLES: Readonly<Record<MappingMode, string>> = {
@@ -161,7 +164,11 @@ export function mappingCard(mapping: string, use: MappingUse, context: MappingCo
     const racks = toggle.checked ? offered.filter((r) => r === mapping || live.racks.includes(r)) : live.racks.filter((r) => r !== mapping);
     commit(live.definition, racks);
   });
-  const summary = el("summary", "", badge, what, modeBadge, toggle);
+  const summary = el("summary", "", badge, what, modeBadge, toggle, rowBin(mapping, () => {
+    const refused = context.change(withMapping(live.definition, mapping, undefined), live.racks.filter((r) => r !== mapping));
+    if (refused !== undefined) return void (status.textContent = refused);
+    context.announce?.(`${wordName(use.map)} removed`, { definition: live.definition, racks: [...live.racks] });
+  }));
   summary.dataset.key = `mapping:${mapping}`;
   card.append(summary);
   card.open = context.isOpen(`map:${mapping}`);
@@ -297,10 +304,7 @@ export function mappingCard(mapping: string, use: MappingUse, context: MappingCo
 
     // Now: where it is in its ranges.
     const nowSec = el("div", "behaviour-sec", el("h5", "", "Now"), now);
-    const removeAll = el("button", "reset", icon("trash"), "Remove");
-    removeAll.type = "button";
-    removeAll.addEventListener("click", () => commit(withMapping(live.definition, mapping, undefined), live.racks.filter((r) => r !== mapping)));
-    card.append(from, how, to, nowSec, el("div", "behaviour-foot", removeAll), status);
+    card.append(from, how, to, nowSec, status);
   };
   if (card.open) fill();
 
