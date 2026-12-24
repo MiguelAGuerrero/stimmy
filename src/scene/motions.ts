@@ -1,6 +1,6 @@
-// The library's expressions called where a value is written: "40 + 45 *
+// The library's motions called where a value is written: "40 + 45 *
 // swell(hold, build: 2)". A call is played by what is written first in it, and
-// its settings follow by name; it is built as any use of an expression is
+// its settings follow by name; it is built as any use of a motion is
 // (src/scene/expression.ts), once for each thing it comes to, so copies that
 // call it alike share it and copies that give it numbers of their own each
 // have their own.
@@ -21,11 +21,11 @@ export const asWord = (name: string): string => {
   return /^\d/.test(word) ? `_${word}` : word;
 };
 
-/** The words an expression is called by: what a person calls it, and its name in the registry. */
+/** The words a motion is called by: what a person calls it, and its name in the registry. */
 export const wordsOfMotion = (name: string, { label }: ExpressionDefinition): readonly string[] => [...new Set([asWord(label ?? name), asWord(name)])];
 
 const known = new WeakMap<object, ReadonlyMap<string, string>>();
-/** The registry's expressions by the words they are called by. */
+/** The registry's motions by the words they are called by. */
 export function motionWords(registry: Pick<Registry, "expressions">): ReadonlyMap<string, string> {
   const { expressions } = registry;
   if (expressions === undefined) return new Map();

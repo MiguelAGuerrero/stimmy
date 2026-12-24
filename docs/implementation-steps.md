@@ -4991,7 +4991,18 @@ The motions of an empty Motions view (step 390) each went on what they usually m
 
 Checked: type check, tests, build; on an emulated iPhone 13 and at 320 by 568, a circle breathing by its opacity and spun by its turn, a pulse on a star's turn and opacity from the whole scene's view and then its place, the lowest drawer, undo; a tint on a colour at 1280 by 800. Not tried on a real phone.
 
-### Step 402: Try, what is being edited played as it is edited (the owner: "editing mode, there should still be a way to interact with the canvas in order to test out behaviors and responses in a quick iterative fashion ... play plays the entire scene, whereas the interaction is scoped to the component under edit")
+### Step 402: formula, motion and value (the owner: "I might have to rename expressions to be formulas, because if expressions map input to output, then by definition they're formulas"; "Go ahead with formula")
+
+"Expression" meant two things: a piece of the library, and the one line on a value (step 365). Now each has its own word, and "expression" is neither.
+
+- A **formula** is the line on a property that turns what it reads into its output. A **motion** is a named, ready-made piece it can call (pulse, breathes, one of the person's own). A **value** is anything resolved that a formula can read: a component's position now, a tap's strength, time.
+- **In the UI**: Save motion, "This motion was removed", "back to the motion's own", "a formula …" among a step's selectors. The rest said motion already.
+- Messages, comments and `CLAUDE.md` say the same. Step 365's rule, say "expression" and never "formula", is taken back.
+- **Not renamed**: the code's names (`ExpressionDefinition`, `web/ui/expression-view.ts`), and `expression` in a scene as it is kept, so everything saved on a device still opens. The input called expression (the pedal) keeps its name. Older steps, plans and mockups are left as they were written.
+
+Checked: type check, tests, build; on an emulated iPhone 13, a motion opened and its button read. Not tried on a real phone.
+
+### Step 403: Try, what is being edited played as it is edited (the owner: "editing mode, there should still be a way to interact with the canvas in order to test out behaviors and responses in a quick iterative fashion ... play plays the entire scene, whereas the interaction is scoped to the component under edit")
 
 Edit's touches choose; only an entity's States had a way to play it. **Try**, a button in the scene's corner across from the eye (`#sceneTry`; `triedNow` in `web/main.ts`), makes a touch on the scene play instead, and stays on while values, tabs and rows are changed, until it is pressed again.
 

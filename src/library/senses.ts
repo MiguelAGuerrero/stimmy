@@ -1,6 +1,6 @@
 // The words a formula reads the running scene by (src/scene/senses.ts), as
 // nodes: `time`, `hold`, `tap.ago` and where it landed, and a finger. Data, as
-// expressions are. A place arrives as a share of FINGER_FAR.
+// motions are. A place arrives as a share of FINGER_FAR.
 
 import type { SensesDefinition } from "../scene/index.ts";
 import { FINGER_FAR } from "./expressions/index.ts";

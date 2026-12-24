@@ -39,7 +39,7 @@ export const MANY: ReadonlySet<Selector> = new Set(["nearest", "others", "copies
 
 /**
  * A value, and whose. `read` is a property ("disc.radius"), one of the scene's
- * inputs ("hit"), what is remembered of one ("tapRecent(hit)", an expression of
+ * inputs ("hit"), what is remembered of one ("tapRecent(hit)", a motion of
  * one input), a state or a value of a chart (`chartRef`), or "time": seconds
  * since the state it is in came on.
  */

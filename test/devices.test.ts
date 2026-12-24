@@ -16,7 +16,7 @@ test("frames: the entity's own, then each rack it offers, assigned or not", () =
 });
 
 test("each device has its kind, what it is, what it reads, and its settings", () => {
-  // A behaviour is one device: its expression, what drives it, its knobs.
+  // A behaviour is one device: its motion, what drives it, its knobs.
   const redness = find("redness");
   assert.equal(redness.kind, "behaviour");
   assert.equal(redness.what, "tint");

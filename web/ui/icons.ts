@@ -5,7 +5,7 @@
 //   icon(name)          one, as an <svg> to place
 //   componentIcon(kind) a component kind's (disc, glow, ring, line, polygon, voice)
 //   propertyIcon(key)   a property's, by what it is (size, colour, brightness)
-//   expressionIcon(id)  a library expression's, by its name
+//   expressionIcon(id)  a library motion's, by its name
 //   shapeIcon(shape)    an input shape's (moment, span, level)
 
 import type { Shape } from "../../src/scene/index.ts";
@@ -198,7 +198,7 @@ export function propertyIcon(property: string, type?: string): IconName {
 const VALUE_ICONS: Readonly<Record<string, IconName>> = { turn: "turn", scale: "scale", across: "across", down: "updown", width: "width", height: "height", size: "size", length: "size", points: "points", sides: "polygon", corners: "polygon", pinch: "pinch", round: "round", "corner radius": "round", shows: "eye", opacity: "alpha", stroke: "stroke", thickness: "stroke", shadow: "shadow", brightness: "bright", spread: "spread" };
 export const valueIcon = (label: string): IconName | undefined => (Object.hasOwn(VALUE_ICONS, label) ? VALUE_ICONS[label] : undefined);
 
-/** A library expression's icon, by its name. */
+/** A library motion's icon, by its name. */
 export function expressionIcon(expression: string): IconName {
   expression = expression.split("#")[0]!;
   return expression in PATHS ? (expression as IconName) : expression === "breathes" ? "breathes" : "expression";

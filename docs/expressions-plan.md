@@ -1,5 +1,7 @@
 # Expressions: composing behaviour as functions (plan)
 
+> **Renamed** (step 402): what this plan calls an expression is now a **motion**; the line written on a value is its **formula**. The plan is left as it was written.
+
 Proposed. The mockup is `docs/mockups/expressions.html` (and `expressions.png`).
 
 ## The owner's words, distilled

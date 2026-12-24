@@ -6,7 +6,7 @@
 //   { preset: "gate", ... }     a named preset with its settings
 //   { states: {...}, initial }  states, compiled into a group node
 //   { expression: "pulse", in: {...}, knobs: {...} }
-//                               a named expression, used (expression.ts)
+//                               a named motion, used (expression.ts)
 //
 // Its racks, the ones that can be assigned to it, are named too: a
 // library rack with its settings ({ rack: "breathing", ... }), or the
@@ -151,7 +151,7 @@ export interface BehaviourMove {
 }
 
 /**
- * A behaviour: an expression from the library added to one of the entity's
+ * A behaviour: a motion from the library added to one of the entity's
  * components (`on`), with what drives each of its inputs (a scene's input, a
  * parameter, another property, a node; none for one that runs on its own
  * clock), its knobs, and what it moves: properties of that component or of
@@ -527,7 +527,7 @@ export interface EntityDefinition {
  * tap, a hold, a sound's marks), and the node that gives each parameter.
  * Stepped before the entity, each step, with its own memory; what it gives is
  * merged with any signal for the same parameter. No scene of
- * the page uses them: what a tap plays is an expression on the entity (step 212).
+ * the page uses them: what a tap plays is a motion on the entity (step 212).
  */
 export interface Feeds {
   /** One line saying what it does, for an editor. */
@@ -557,7 +557,7 @@ export interface Registry {
   readonly presets: Readonly<Record<string, Entry<(id: string, settings: Settings, registry: Registry) => Record<string, Node>>>>;
   readonly phases: Readonly<Record<string, Entry<(settings: Settings, registry: Registry) => GroupPhase>>>;
   readonly racks: Readonly<Record<string, Entry<(settings: Settings, registry: Registry) => Rack>>>;
-  /** Expressions, as data: groups of nodes with their own inputs, outputs and knobs. */
+  /** Motions, as data: groups of nodes with their own inputs, outputs and knobs. */
   readonly expressions?: Readonly<Record<string, ExpressionDefinition>>;
   /** Component kinds, as data: what an entity can be made of. */
   readonly components?: Readonly<Record<string, ComponentKind>>;
@@ -1259,7 +1259,7 @@ const COPY_VALUES = ["@index", "@share", "@count"] as const;
 
 /**
  * Fields whose text is a name from the library or the core, not a reference
- * to a node: an op, a preset, a phase, an expression, a curve, a wave's
+ * to a node: an op, a preset, a phase, a motion, a curve, a wave's
  * shape, a comparison, a link's blend, and a state machine's first state.
  * A repeat leaves them as written, whatever a block calls its nodes.
  */
@@ -1335,7 +1335,7 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
         // Its states, if it has them: what each copy has of its own is played by each.
         const chart = definition.charts?.[pathName(as)];
         const its = new Set(chart === undefined ? [] : ownRefs(pathName(as), chart));
-        // The expressions that hear an input this group's copies hear for themselves, and what they move.
+        // The motions that hear an input this group's copies hear for themselves, and what they move.
         const playing = Object.entries(offered).filter((entry): entry is [string, BehaviourUse] => isBehaviour(entry[1]) && ((entry[1].slots !== undefined && entry[1].on === pathName(as)) || eachOf(entry[1]) !== undefined || heardIn(entry[1]).some((input) => reach.some(([one]) => one === input)) || sourcesOf(entry[1]).some((from) => its.has(from) || readingOf(from)?.group === as)));
         const readings = [...new Set(playing.flatMap(([, use]) => sourcesOf(use)).filter((from) => readingOf(from)?.group === as))];
         return { as, group, reach, playing, chart, its: [...its, ...readings], readings, each: new Set(playing.flatMap(([, use]) => use.moves.map((move) => move.to))) };

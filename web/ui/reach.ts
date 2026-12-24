@@ -3,7 +3,7 @@
 // (web/ui/slots.ts), as it is drawn from here.
 //
 // The edits are pure (`withReach`, `toggled`). What the copies do is ordinary
-// expressions on what they hold, the same as a link on a row makes
+// motions on what they hold, the same as a link on a row makes
 // (web/ui/links.ts): each tile is one made in a touch, found again by what
 // hears the input and what it moves, so it can be opened and changed as any.
 
@@ -119,13 +119,13 @@ export function movesOf(definition: EntityDefinition, group: string, does: Does,
   }
 }
 
-/** The expression a tile makes of `input`: a beat pulses, a hold builds, a level is followed. */
+/** The motion a tile makes of `input`: a beat pulses, a hold builds, a level is followed. */
 function playedBy({ input, shape }: Heard): Pick<BehaviourUse, "behaviour" | "in" | "knobs"> {
   const use = useOf({ kind: "input", input, shape }, {})!;
   return shape === "span" ? { ...use, knobs: { build: 0.6 } } : use;
 }
 
-/** The expressions that hear `input` and move the group's copies, by name; `does`, the tile each is, if one. */
+/** The motions that hear `input` and move the group's copies, by name; `does`, the tile each is, if one. */
 export function playing(definition: EntityDefinition, racks: readonly string[], group: string, input: string, registry: Registry): { readonly rack: string; readonly use: BehaviourUse; readonly does?: Does }[] {
   const mine = [`${pathName(group)}.`, `${controlName.held(group)}.`, `${group} › `];
   const known = [false, true].flatMap((any) => DOES.map((does) => [does, movesOf(definition, group, does, registry, any).map((move) => move.to).sort().join("\u0000")] as const)).filter(([, to]) => to !== "");

@@ -7,10 +7,10 @@
 //   pool.ts       pools of pre-made instances, for templates
 //   routes.ts     routes: what events cause (spawn, give, clear)
 //   inputs.ts     inputs defined with the scene, signals, shapes
-//   expression.ts expressions: groups of nodes with inputs, outputs and knobs
+//   expression.ts motions: groups of nodes with inputs, outputs and knobs
 //   scene.ts      the scene as data: entities, templates, routes; one step of it all
 //   formula.ts    formulas: arithmetic as text, parsed to data and worked out
-//   motions.ts    the library's expressions called where a value is written
+//   motions.ts    the library's motions called where a value is written
 //   live.ts       values worked out once, or live where something drives them
 //   arrange.ts    arrangements: copies placed by formulas; library entries
 //   component.ts  components of one's own: put in place of their uses, with their motions

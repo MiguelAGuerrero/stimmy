@@ -1,4 +1,4 @@
-// Expressions for what took many nodes (step 329): follows finger, looks at
+// Motions for what took many nodes (step 329): follows finger, looks at
 // finger, drifts, charges and leads; and where a finger is, heard anywhere.
 
 import { test } from "node:test";
@@ -12,7 +12,7 @@ import { knobPages } from "../web/ui/entity-graph.ts";
 import { ownExpression } from "../web/library.ts";
 
 const DT = 1 / 120;
-/** An expression playing alone, its inputs given by name. */
+/** A motion playing alone, its inputs given by name. */
 function play(expression: string, knobs: object = {}) {
   const { inputs } = LIBRARY.expressions![expression]!;
   const nodes = { it: { expression, in: Object.fromEntries(Object.keys(inputs).filter((port) => expression !== "drifts" || port !== "by").map((port) => [port, port])), knobs } as NodeDefinition };

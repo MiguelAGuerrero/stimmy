@@ -1,4 +1,4 @@
-// Built-in expressions, as plain data (docs/expressions-plan.md): groups of
+// Built-in motions, as plain data (docs/expressions-plan.md): groups of
 // nodes with their own inputs, outputs and knobs, named in the registry.
 //
 //   ramp   a building block: on start, from where it is to a value, then done
@@ -64,7 +64,7 @@ export const RAMP = {
  * up whose done starts a ramp down. A beat while it moves starts it again from where it is;
  * one that lasts counts once, as it lands. `base` is where it sits between
  * beats, and the pulse is on top of that: an amount and a beat, as one.
- * The beat's strength, 0 to 1, is taken as it lands, as every expression takes
+ * The beat's strength, 0 to 1, is taken as it lands, as every motion takes
  * how strong its input is; `height` is how high one at full strength goes.
  */
 export const PULSE = {
@@ -264,7 +264,7 @@ export const DRIVES = {
 
 // ---------------------------------------------------------------- behaviours
 //
-// Expressions made to be added to a component as a behaviour (BehaviourUse,
+// Motions made to be added to a component as a behaviour (BehaviourUse,
 // src/scene/entity.ts): each says what it needs to be driven by, and its
 // first output is what it moves properties with.
 
@@ -409,7 +409,7 @@ export const FOLLOWS = {
 
 /** Pixels of the scene that 1 is, for where a finger is (`fingerAcross`, web/vocabulary.ts). */
 export const FINGER_FAR = 400;
-/** What the expressions that hear the finger are played by. */
+/** What the motions that hear the finger are played by. */
 const FINGER = {
   measured: { across: "x", up: "y", far: FINGER_FAR },
   takes: { finger: { input: "finger" }, x: { input: "fingerAcross" }, y: { input: "fingerUp" } },
@@ -844,7 +844,7 @@ const HOLDS = {
   },
 } as const satisfies ExpressionDefinition;
 
-/** `output` of `from` as an expression of its own, called `label`, with only the nodes it needs: so it is linked, named, set and saved as any other. */
+/** `output` of `from` as a motion of its own, called `label`, with only the nodes it needs: so it is linked, named, set and saved as any other. */
 function alone(from: ExpressionDefinition, output: string, label: string, about: string): ExpressionDefinition {
   const nodes: Record<string, NodeDefinition> = {};
   const take = (id: string): void => {
@@ -865,7 +865,7 @@ function alone(from: ExpressionDefinition, output: string, label: string, about:
   };
 }
 
-/** What an entity remembers of its taps, each an expression. */
+/** What an entity remembers of its taps, each a motion. */
 export const TAP_MEMORY = {
   tapCount: alone(TAPS, "count", "tap count", "how many taps there were lately: full at eight"),
   tapPace: alone(TAPS, "pace", "tap pace", "how fast the taps came: full at six a second"),
@@ -876,7 +876,7 @@ export const TAP_MEMORY = {
   tapUp: alone(TAPS, "up", "tap up", "where the last tap landed, down to up"),
 } as const;
 
-/** What an entity remembers of its holds, each an expression. */
+/** What an entity remembers of its holds, each a motion. */
 export const HOLD_MEMORY = {
   holdLength: alone(HOLDS, "length", "hold length", "how long the last hold was: full at four seconds"),
   holdCount: alone(HOLDS, "count", "hold count", "how many holds there were lately: full at eight"),

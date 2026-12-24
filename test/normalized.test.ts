@@ -1,4 +1,4 @@
-// Every expression takes its inputs on one scale, 0 to 1, however they are
+// Every motion takes its inputs on one scale, 0 to 1, however they are
 // given: half as strong an input moves it half as far, so one can be swapped
 // for another without retuning. Linking picks where each shape goes in
 // (`useOf`), so each is tried as it is linked.
@@ -32,7 +32,7 @@ function reach(use: { behaviour: string; in?: object; knobs?: object }, source: 
   return most;
 }
 
-test("half as strong an input moves an expression half as far, whichever input it is", () => {
+test("half as strong an input moves a motion half as far, whichever input it is", () => {
   // Breathes hears nothing; a swing and a ramp hear when they are played and a tint whether a line is passed, a state whether it was played enough, not how strongly; what goes to the finger, or to a touch, hears where it is, and leads, when it is tapped. A memory says how many, when, how long or where; only its strength is how strongly.
   const heard = MOTIONS.filter((motion) => !["breathes", "swing", "tint", "ramp", "state", "followsFinger", "looksAtFinger", "goesToTouch", "leads"].includes(motion) && (remembers(motion) === undefined || motion.endsWith("Strength")));
   for (const [source, { shape }] of Object.entries(SOURCES)) {

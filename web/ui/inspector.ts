@@ -76,13 +76,13 @@ export interface InspectorHooks {
   readonly modulation: { readonly groups: readonly string[]; readonly links: readonly Modulation[] };
   /** The routes this entity starts, as sentences ("excited tap → spawn ring"); a spawn with its live count now ("2 / 4"). */
   readonly routes: readonly { readonly text: string; readonly live?: () => string }[];
-  /** Keep a motion as an expression of the person's own, called so; a message if it could not be. */
-  /** What the inputs of one of the person's own expressions are played by at first (web/library.ts). */
+  /** Keep a motion as one of the person's own, called so; a message if it could not be. */
+  /** What the inputs of one of the person's own motions are played by at first (web/library.ts). */
   readonly takes: (expression: string) => Readonly<Record<string, Shape | TakenInput>> | undefined;
   readonly keepExpression: (rack: string, label: string) => string | undefined;
   /** The definition was edited: rebuild the entity from it. */
   readonly setDefinition: (definition: EntityDefinition) => void;
-  /** The names the definition uses: its behaviours' expressions and its components' kinds. */
+  /** The names the definition uses: its behaviours' motions and its components' kinds. */
   readonly registry: Registry;
   /** Rebuild the entity with this definition and these racks running; a message if it was refused. */
   readonly change: (definition: EntityDefinition, racks: readonly string[]) => string | undefined;
@@ -1063,7 +1063,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     list.append(built.element);
     folders.push({ element: built.element, id: "foot:mappings", sections: [], sectionsCount: 0, foot: true });
   }
-  // What it hears: the scene's inputs its expressions read, and what a template is given as it is spawned. Sliders, and pads for gestures.
+  // What it hears: the scene's inputs its motions read, and what a template is given as it is spawned. Sliders, and pads for gestures.
   const parameters = live.entity.exposes.parameters ?? {};
   const inputs = live.hears.map((input): [string, Range] => [input, Object.hasOwn(parameters, input) ? parameters[input]! : rangeOfInput(input)]);
   {

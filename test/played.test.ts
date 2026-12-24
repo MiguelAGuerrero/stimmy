@@ -45,7 +45,7 @@ test("each thing the copies can do moves them, by a tap and by a hold, and is ta
   }
 });
 
-test("two things at once, on copies answering in turn; one tap's expressions are not a hold's", () => {
+test("two things at once, on copies answering in turn; one tap's motions are not a hold's", () => {
   let now = toggled(group({ d: { use: "circle" } }), [], "g", TAP, "swell", LIBRARY);
   now = toggled(now.definition, now.racks, "g", TAP, "colour", LIBRARY);
   now = toggled(now.definition, now.racks, "g", HOLD, "swell", LIBRARY);
@@ -86,7 +86,7 @@ test("a reach taken away leaves the group as it was", () => {
   assert.deepEqual(withReach(with_, "g", "hit", undefined).arrangements, start.arrangements);
 });
 
-test("a tap's first expression answers as a wave: the copy touched, then a growing circle, wherever it is touched", () => {
+test("a tap's first motion answers as a wave: the copy touched, then a growing circle, wherever it is touched", () => {
   const start = group({ d: { use: "circle" } }, [{ use: "line", knobs: { length: 500 } }]);
   const on = toggled(start, [], "g", TAP, "swell", LIBRARY);
   const starts = (x: number) => {

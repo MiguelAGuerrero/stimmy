@@ -1,4 +1,4 @@
-// The library's expressions called where a value is written: swell(hold), pulse(tap, fall: 1) (src/scene/motions.ts).
+// The library's motions called where a value is written: swell(hold), pulse(tap, fall: 1) (src/scene/motions.ts).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
