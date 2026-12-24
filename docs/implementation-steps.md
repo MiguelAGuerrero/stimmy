@@ -4219,6 +4219,14 @@ Six, as data (`RECIPES`, `web/ui/chart-edits.ts`), each a useful structure by wh
 
 Checked: type check, tests (`test/chart.test.ts`: each does what it is called; `test/chart-edits.test.ts`), build, and on an emulated phone (390 by 780 and 320 by 568) the chips in one row that scrolls, Charge and Sleep made on a row of seven, a held pad taking its copy to charging. Not built: recipes of one's own, and the parts they are made of offered singly (a timed return, a counter).
 
+### Step 338: the diagram arrives, and a state says what leads from it (the owner: "the viewer bugged out. Also there's no way to inspect each state for what they define")
+
+- **The diagram stopped half way.** Its view and its states glide to where they are going as the page draws, and the page rests once its scene has settled: with a state closed again while nothing moved, the diagram stayed where it had got to, cut off at an edge. It now goes on by itself until it has arrived (`arrived`, `web/ui/state-chart.ts`), and is drawn once it is shown whether the scene runs or not.
+- **A touch whose end never came** (taken by the system) left the board deaf to the next: it is over when its capture is lost or another begins (`dropAll`).
+- **A state opened** (a tap on it) showed its name alone when it moved nothing. It lists what leads from it and to it too, each row opening its arrow.
+
+Checked: type check, tests, build, and on an emulated phone (402 by 874) a state opened and closed with the scene settled, the view back to the whole diagram within a quarter of a unit.
+
 ## Not built yet, or open
 
 | Item | Status |

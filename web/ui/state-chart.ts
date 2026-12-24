@@ -434,7 +434,9 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     for (const [one, { node }] of Object.entries(drawn)) node.classList.toggle("aim", one === id);
   };
   board.addEventListener("pointerdown", (event) => {
-    if (drag !== undefined || !event.isPrimary) return;
+    if (!event.isPrimary) return;
+    // A touch whose end never came (taken by the system, the board gone from under it) is over once another begins.
+    if (drag !== undefined) dropAll();
     const target_ = event.target as Element;
     const port = opened() === undefined ? target_.closest<SVGElement>("[data-port]") : null;
     const [x, y] = point(event);
@@ -480,6 +482,13 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     drag.x = x;
     drag.y = y;
   });
+  const dropAll = () => {
+    guide.remove();
+    ghost.remove();
+    aim(undefined);
+    drag = undefined;
+    draft = undefined;
+  };
   const dropped = (event: PointerEvent) => {
     if (drag === undefined || event.pointerId !== drag.pointer) return;
     const { kind, id, onto, far } = drag;
@@ -516,6 +525,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   };
   board.addEventListener("pointerup", dropped);
   board.addEventListener("pointercancel", dropped);
+  board.addEventListener("lostpointercapture", (event) => drag !== undefined && event.pointerId === drag.pointer && dropAll());
 
   // ------------------------------------------------------------ the past
 
@@ -1047,7 +1057,16 @@ export function createStateChart(hooks: ChartHooks): StateChart {
           changed(doing(made.chart, id, made.id, 0.2));
         }, "fresh")))];
     }
+    // What leads from it and to it: each opens its arrow.
+    const way = (arrow: string, { from, to }: ChartArrow) => {
+      const out = from === id;
+      const it = button("chart-way", undefined, () => open(arrow), icon(out ? "chev" : "back"), el("span", "what", chart.states[out ? to : from]!.name), el("span", "unit", saysAll(chart.arrows[arrow]!)));
+      it.setAttribute("aria-label", `${out ? "To" : "From"} ${chart.states[out ? to : from]!.name}: ${saysAll(chart.arrows[arrow]!)}`);
+      return it;
+    };
+    const ways = Object.entries(chart.arrows).filter(([, arrow]) => arrow.from === id || arrow.to === id).sort(([, a], [, b]) => +(b.from === id) - +(a.from === id));
     return [head,
+      ...ways.map(([arrow, one]) => way(arrow, one)),
       ...moved.flatMap(([rack, use]) => moveRow(rack, use, inside)),
       ...Object.entries(state.does ?? {}).filter(([value]) => chart.values?.[value] !== undefined).map(([value, rate]) => {
         const row = amount(chart.values![value]!.name, Math.round(rate * 100), { min: -100, max: 100 }, "%/s", (next) => changed(doing(chart, id, value, Math.round(next) / 100)), bin(`Leave ${chart.values![value]!.name} be`, () => {
@@ -1118,7 +1137,15 @@ export function createStateChart(hooks: ChartHooks): StateChart {
 
   let built: Chart | undefined;
   let drawnAt = 0;
-  return {
+  let again: number | undefined;
+  /** Whether the diagram is where it is going. */
+  const arrived = (): boolean => {
+    if (drag !== undefined) return true;
+    const to = target();
+    if (view === undefined || to.some((v, i) => Math.abs(v - view![i]!) > 0.25)) return false;
+    return Object.entries(pointsOf(chart)).every(([id, at_]) => gliding[id] !== undefined && Math.abs(gliding[id]!.x - at_.x) + Math.abs(gliding[id]!.y - at_.y) < 0.25);
+  };
+  const chartNow: StateChart = {
     render(where) {
       at = where;
       const now = definition();
@@ -1147,6 +1174,11 @@ export function createStateChart(hooks: ChartHooks): StateChart {
       } else mark();
       renderPads();
       renderPanel();
+      // Drawn once it is on the page, whether or not the scene is running.
+      if (again === undefined) again = requestAnimationFrame(() => {
+        again = undefined;
+        chartNow.draw();
+      });
       return element;
     },
     draw() {
@@ -1172,8 +1204,14 @@ export function createStateChart(hooks: ChartHooks): StateChart {
       place(dt);
       paintLane();
       for (const one of live) one();
+      // The page rests once its scene has settled: what is still gliding here goes on by itself.
+      if (!arrived() && again === undefined) again = requestAnimationFrame(() => {
+        again = undefined;
+        chartNow.draw();
+      });
     },
   };
+  return chartNow;
 }
 /** `hue`, the short way round from `own`. */
 const nearHue = (hue: number, own: number): number => own + ((((hue - own) % 360) + 540) % 360) - 180;
