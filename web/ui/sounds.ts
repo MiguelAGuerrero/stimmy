@@ -29,6 +29,7 @@ import { icon } from "./icons.ts";
 import { createSynth } from "./synth.ts";
 import { createSequencer } from "./sequencer.ts";
 import { findPhases } from "../sources/phases.ts";
+import { findHits } from "../sources/hits.ts";
 import { fitParts, partsFrom, type SoundPart } from "../sources/parts.ts";
 import { checkRecipe, sequenceMarks, type SequenceRecipe } from "../sources/sequence.ts";
 import { channelsToKeep } from "../audio/synth.ts";
@@ -414,7 +415,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       length,
       peaks: peaksOf(samples),
       // The wand marks it, so it does something at once; the marks can be changed.
-      marks: marks ?? suggestMarks(curve, markWords()),
+      marks: marks ?? suggestMarks(curve, markWords(), undefined, findHits(samples, buffer.sampleRate)),
       auto: marks === undefined,
       ...(typeof part === "string" ? {} : { part }),
       added: Date.now(),
@@ -618,7 +619,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     try {
       const buffer = heardOf(await bufferOf(record), record.dip);
       const part = partOf(record);
-      const parts = keptParts(record) ?? partsFrom(findPhases(volumeCurve(monoSamples(buffer, record.length), buffer.sampleRate), part), part);
+      const parts = keptParts(record) ?? partsFrom(findPhases(volumeCurve(monoSamples(buffer, record.length), buffer.sampleRate), part, findHits(monoSamples(buffer, record.length), buffer.sampleRate)), part);
       const recipe = made === undefined ? undefined : checkRecipe(made.recipe, part);
       const from = made === undefined || recipe === undefined ? undefined : { sequence: recipe.sequence, id: made.record.id, name: made.record.name, loop: made.record.loop ?? false };
       sequencer.open({ id, name: record.name, buffer, part, parts: recipe?.parts ?? parts }, from);

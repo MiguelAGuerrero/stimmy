@@ -54,6 +54,7 @@ import { snapTo, toggleMarker } from "../sources/markers.ts";
 import { trimDip, type DipPoint } from "../sources/tame.ts";
 import { cutSamples, hasEdits, inPart, partOf, setPart, SHORTEST_SOUND, trimLevels, trimMarks, withoutQuiet, type Part } from "../sources/trim.ts";
 import { HOP, suggestMarks, volumeCurve } from "../sources/analyse.ts";
+import { findHits } from "../sources/hits.ts";
 import { checkMarks, isSpan, type Mark, type MomentMark, type SpanMark } from "../sources/clip.ts";
 import { ACROSS, addPathPoint, dragAt, drawnPath, movePathPoint, placeAt, removePathPoint, type PathPoint } from "../sources/path.ts";
 import { fillsOf, trimFills, whatIsLeft, type Fill } from "../sources/fill.ts";
@@ -662,7 +663,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     // Another sound chosen while this one decoded: its marks are not written onto that one (46.L4).
     if (record?.id !== it.id) return;
     // Only the lane in focus is marked again: beats leave holds alone, and the other way round.
-    const found = suggestMarks(volumeCurve(monoSamples(buffer, it.length), buffer.sampleRate), WORDS)
+    const found = suggestMarks(volumeCurve(monoSamples(buffer, it.length), buffer.sampleRate), WORDS, undefined, findHits(monoSamples(buffer, it.length), buffer.sampleRate))
       .filter((mark) => isSpan(mark) === (shape === "span"))
       .map((mark) => ({ ...mark, word }));
     const kind = shape === "span" ? "holds" : "taps";
@@ -1470,7 +1471,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     hits: async () => {
       const it = record!;
       const buffer = await host.buffer(it);
-      return suggestMarks(volumeCurve(monoSamples(buffer, it.length), buffer.sampleRate), WORDS).flatMap((mark) => (isSpan(mark) ? [] : [mark.at]));
+      return suggestMarks(volumeCurve(monoSamples(buffer, it.length), buffer.sampleRate), WORDS, undefined, findHits(monoSamples(buffer, it.length), buffer.sampleRate)).flatMap((mark) => (isSpan(mark) ? [] : [mark.at]));
     },
     commit: (next) => {
       push(now_());

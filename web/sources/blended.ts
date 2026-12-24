@@ -9,6 +9,7 @@
 import { MOST, LEAST, amplitude, decibels, weighted } from "./loudness.ts";
 import { fadeInto, LEAST_FADE, type Blend } from "./blend.ts";
 import { createPerformer, HOLD_AFTER, HOWS, slotAlone, SLOTS, UNBENT, type Behaviour, type Ground, type Slot, type Slotted, type VoiceStep } from "./voice.ts";
+import { flatness } from "./hits.ts";
 
 /** Seconds of a moment that are measured, and between two readings of its loudness. */
 export const WINDOW = 1.6;
@@ -33,7 +34,24 @@ export interface Measured {
   readonly bright: number;
   /** Its pitch in semitones from A3; none where it is noise. */
   readonly note?: number;
+  /** How surely that is its pitch, 0 to 1: how well it repeats there. */
+  readonly sure: number;
+  /** Seconds it takes to climb from a tenth to nine tenths of its peak. */
+  readonly attack: number;
+  /** How far it has fallen a fifth of a second after its first peak, in dB. */
+  readonly falls: number;
+  /** How like noise it is: 0 a pure tone, about 0.56 white noise (`flatness`). */
+  readonly noisy: number;
+  /** Whether it begins where the sound itself begins something: the sound is under half as loud just before. A cut from inside a ringing stretch starts at once too, and is no hit. */
+  readonly begins: boolean;
 }
+
+/** A moment that begins with a hit: up in under 30 ms and well down again soon after. Such a one is never faded in. */
+export const isHit = (it: Measured): boolean => it.begins && it.attack < 0.03 && it.falls >= 6;
+/** Noisier than this has no pitch to match. */
+const NOISE = 0.3;
+/** How far a pitch is trusted, 0 to 1: nothing under the least that counts as a pitch, all of it where it repeats nearly exactly. */
+export const trusted = (it: Measured): number => (it.note === undefined || it.noisy > NOISE ? 0 : clamp((it.sure - 0.75) / 0.15, 0, 1));
 
 /** Quieter than this is silence. */
 const FLOOR = -60;
@@ -79,6 +97,10 @@ function mixed(steps: readonly VoiceStep[], { channel, rate, gain }: Heard, to: 
 
 /** The pitch of a sound, by how it repeats where it is loudest; undefined where that is not clear. */
 export function pitchOf(samples: Float32Array, rate: number): number | undefined {
+  return pitched(samples, rate)?.note;
+}
+/** The pitch, and how well the sound repeats there. */
+export function pitched(samples: Float32Array, rate: number): { readonly note: number; readonly sure: number } | undefined {
   const size = Math.round(rate * 0.02);
   const windows: [number, number][] = [];
   for (let i = 0; i + size <= samples.length; i += size) {
@@ -88,6 +110,7 @@ export function pitchOf(samples: Float32Array, rate: number): number | undefined
   }
   const [least, most] = [Math.floor(rate / 900), Math.floor(rate / 70)];
   const notes: number[] = [];
+  const sures: number[] = [];
   for (const [sum, i] of windows.sort((a, b) => b[0] - a[0]).slice(0, 6)) {
     const n = Math.min(samples.length - i, Math.round(rate * 0.045));
     if (sum < 1e-6) continue;
@@ -108,17 +131,28 @@ export function pitchOf(samples: Float32Array, rate: number): number | undefined
     // The shortest way it repeats nearly as well: longer ones are octaves under it.
     for (let lag = least + 1; lag < alike.length; lag++) if (alike[lag]! > best * 0.94 && alike[lag]! >= alike[lag - 1]! && alike[lag]! >= (alike[lag + 1] ?? 0)) {
       notes.push(12 * Math.log2(rate / lag / 220));
+      sures.push(best);
       break;
     }
   }
   notes.sort((a, b) => a - b);
-  return notes.length > 2 && notes.at(-2)! - notes[1]! < 2 ? notes[notes.length >> 1] : undefined;
+  sures.sort((a, b) => a - b);
+  return notes.length > 2 && notes.at(-2)! - notes[1]! < 2 ? { note: notes[notes.length >> 1]!, sure: sures[sures.length >> 1]! } : undefined;
 }
 
 /** One moment, played by itself. */
 export function measured(slot: Slot, play: Behaviour, sound: Heard): Measured {
   const to = sound.rate / Math.max(1, Math.round(sound.rate / 22050));
-  const samples = mixed(stepsOf(slot, play, sound), sound, to);
+  const steps = stepsOf(slot, play, sound);
+  const samples = mixed(steps, sound, to);
+  const opens = steps.reduce<VoiceStep | undefined>((first, step) => (first === undefined || step.at < first.at ? step : first), undefined);
+  const level = (from: number, until: number) => {
+    let sum = 0;
+    const [a, b] = [Math.max(0, Math.round(from * sound.rate)), Math.min(sound.channel.length, Math.round(until * sound.rate))];
+    for (let i = a; i < b; i++) sum += sound.channel[i]! ** 2;
+    return b > a ? Math.sqrt(sum / (b - a)) : 0;
+  };
+  const begins = opens !== undefined && !opens.reversed && !opens.grain && level(opens.from - 0.03, opens.from) < 0.5 * level(opens.from, opens.from + 0.03);
   const ears = weighted(samples, to);
   const size = Math.round(EVERY * to);
   const env: number[] = [];
@@ -136,8 +170,33 @@ export function measured(slot: Slot, play: Behaviour, sound: Heard): Measured {
   }
   let loud = 0;
   for (let i = 0; i + 10 <= env.length; i++) loud = Math.max(loud, env.slice(i, i + 10).reduce((sum, v) => sum + v * v, 0) / 10);
-  const note = pitchOf(samples, to);
-  return { env, loud: db(Math.sqrt(loud)), peak: db(peak), bright: Math.log2(energy > 1e-9 ? Math.max(50, (to / (2 * Math.PI)) * Math.sqrt(change / energy)) : 1000), ...(note === undefined ? {} : { note }) };
+  const pitch = pitched(samples, to);
+  // How fast it comes up, in the samples as they are, 2 ms at a time.
+  const fine = Math.max(1, Math.round(0.002 * to));
+  const tops: number[] = [];
+  for (let i = 0; i < samples.length; i += fine) {
+    let top = 0;
+    for (let j = i; j < Math.min(samples.length, i + fine); j++) top = Math.max(top, Math.abs(samples[j]!));
+    tops.push(top);
+  }
+  const [tenth, most] = [tops.findIndex((v) => v >= 0.1 * peak), tops.findIndex((v) => v >= 0.9 * peak)];
+  // Its first peak, in the first tenth of a second it sounds, and where it is a fifth of a second on.
+  const first = env.findIndex((v) => v > 0.05 * Math.max(...env, 1e-9));
+  const early = Math.max(0, ...env.slice(Math.max(0, first), Math.max(0, first) + 5));
+  const later = env.slice(Math.max(0, first) + 9, Math.max(0, first) + 13);
+  const falls = early <= 0 || later.length === 0 ? 0 : db(early) - db(later.reduce((sum, v) => sum + v, 0) / later.length);
+  return {
+    env,
+    loud: db(Math.sqrt(loud)),
+    peak: db(peak),
+    bright: Math.log2(energy > 1e-9 ? Math.max(50, (to / (2 * Math.PI)) * Math.sqrt(change / energy)) : 1000),
+    ...(pitch === undefined ? {} : { note: pitch.note }),
+    sure: pitch?.sure ?? 0,
+    attack: peak <= 0 || most < 0 ? 0 : Math.max(0, most - Math.max(0, tenth)) * (fine / to),
+    falls,
+    noisy: flatness(samples, to),
+    begins,
+  };
 }
 
 /** Measures kept for one sound: the same moment is asked for by every picture. */
@@ -173,12 +232,15 @@ export function dressed(play: Behaviour, blend: Blend | undefined, measures: Mea
   if (blend === undefined || all.length === 0) return out;
   const mean = (of: (it: Measured) => number) => all.reduce((sum, { it }) => sum + of(it), 0) / all.length;
   const [meet, tone] = [mean((it) => it.loud), mean((it) => it.bright)];
-  const lead = (["hold", "touch", "go", "rest"] as const).map((slot) => all.find((one) => one.slot === slot)?.it.note).find((note) => note !== undefined);
+  // The key is the first moment whose pitch can be trusted at all.
+  const key = (["hold", "touch", "go", "rest"] as const).map((slot) => all.find((one) => one.slot === slot)?.it).find((it) => it !== undefined && trusted(it) > 0);
+  const lead = key?.note;
   for (const { slot, it } of all) {
     const away = lead === undefined || it.note === undefined ? 0 : ((((lead - it.note + 6) % 12) + 12) % 12) - 6;
     out[slot] = {
       gain: clamp((meet - it.loud) * blend.match, LEAST, clamp(-1 - it.peak, 0, MOST)),
-      pitch: Math.abs(away) <= NEAR_KEY ? away * blend.pitch : 0,
+      // Moved only as far as both pitches are sure: a drum or a breath is left where it is.
+      pitch: Math.abs(away) <= NEAR_KEY ? away * blend.pitch * Math.min(trusted(it), key === undefined ? 0 : trusted(key)) : 0,
       shelf: clamp(-6 * (it.bright - tone) * blend.tone, -12, 6),
     };
   }
@@ -188,7 +250,7 @@ export function dressed(play: Behaviour, blend: Blend | undefined, measures: Mea
 /** How loud a moment starts, in dB. */
 export const startsAt = (it: Measured): number => db(Math.max(...it.env.slice(0, 8)));
 /** How far from its own loudness a moment comes in, in dB, where `before` was heard: at what it met, but never silent, so a touch is answered at once. */
-export const enters = (slot: Slot, before: number, own: number): number => (before < -45 ? (slot === "hold" ? -14 : 0) : clamp(before - own, -14, 6));
+export const enters = (slot: Slot, before: number, own: number, hit = false): number => (hit ? 0 : before < -45 ? (slot === "hold" ? -14 : 0) : clamp(before - own, -14, 6));
 export const ease = (u: number): number => (u >= 1 ? 1 : u <= 0 ? 0 : u * u * (3 - 2 * u));
 /** How loud what leaves still is, `u` of the way through its fade. */
 export const leaving = (u: number): number => (u <= 0 ? 1 : u >= 1 ? 0 : u < 0.5 ? 1 - 1.3 * u : 0.7 * (1 - u));
@@ -237,7 +299,7 @@ export function whole(play: Behaviour, blend: Blend | undefined, measures: Measu
     const rings = (slot === "touch" || slot === "go") && isOnce(play.slots[slot]);
     const before = db(Math.max(0, ...all.slice(Math.max(0, start - 10), start)));
     const over = blend !== undefined && k > 0 && fadeInto(slot, blend) > LEAST_FADE ? fadeInto(slot, blend) : 0;
-    const off = over === 0 ? 0 : enters(slot, before, startsAt(it) + dress[slot].gain);
+    const off = over === 0 ? 0 : enters(slot, before, startsAt(it) + dress[slot].gain, isHit(it));
     // When it is taken away; a part played once rings on under what comes next instead, unless there is no blend.
     const out = slot === "rest" ? (next === undefined ? end : spans[next]![0]) : slot === "hold" || (slot === "touch" && (!rings || blend === undefined)) ? lift : Infinity;
     const under = blend !== undefined && rings && next !== undefined ? spans[next]![0] : Infinity;

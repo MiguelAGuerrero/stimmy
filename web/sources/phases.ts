@@ -6,6 +6,7 @@
 
 import { HOP } from "./analyse.ts";
 import type { Part } from "./trim.ts";
+import type { Hit } from "./hits.ts";
 
 export interface Phases {
   /** Where the attack starts: the wind-up is before it. */
@@ -38,7 +39,7 @@ const JUMP = 0.45;
  * sound that only swells, where it is nearly at its loudest. It ends once the
  * sound has stayed well below the attack's peak for a tenth of a second.
  */
-export function findPhases(curve: readonly number[], part: Part): Phases {
+export function findPhases(curve: readonly number[], part: Part, hits?: readonly Hit[]): Phases {
   const raw = curve.slice(Math.floor(part.start / HOP), Math.max(Math.floor(part.start / HOP) + 1, Math.ceil(part.end / HOP)));
   // Smoothed over five hops, so a rattle in the wind-up is not read as an attack.
   const smooth = raw.map((_, i) => {
@@ -65,6 +66,16 @@ export function findPhases(curve: readonly number[], part: Part): Phases {
       if (step > steepest) [steepest, attack] = [step, i];
     }
   } else attack = smooth.findIndex((v) => v >= 0.8 * peak);
+  // Where the sound is known to change (`findHits`): a jump in loudness is put on the change beside it, and a sound
+  // that never jumps has its hit on its sharpest change after its start, a pluck over a pad, if it has one.
+  const inside = (hits ?? []).map((hit) => ({ ...hit, i: Math.round((hit.at - part.start) / HOP) })).filter((hit) => hit.i >= 0 && hit.i < raw.length);
+  if (jump > JUMP) {
+    const beside = inside.filter((hit) => Math.abs(hit.i - attack) <= 3).sort((a, b) => Math.abs(a.i - attack) - Math.abs(b.i - attack))[0];
+    if (beside !== undefined) attack = beside.i;
+  } else {
+    const sharpest = inside.filter((hit) => hit.i > 5 && hit.strength >= 0.5).sort((a, b) => b.strength - a.strength)[0];
+    if (sharpest !== undefined) attack = sharpest.i;
+  }
   let top = attack;
   for (let i = attack; i < attack + 12 && i < smooth.length; i++) if (smooth[i]! > smooth[top]!) top = i;
   const low = (jump > JUMP ? 0.33 : 0.6) * smooth[top]!;

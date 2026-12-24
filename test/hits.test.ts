@@ -78,3 +78,16 @@ test("silence and nothing have no hits", () => {
   assert.deepEqual(findHits(new Float32Array(RATE), RATE), []);
   assert.deepEqual(findHits(new Float32Array(0), RATE), []);
 });
+
+test("the wand marks the hits found, and a sound's hit is put on a pluck no louder than its pad", async () => {
+  const { findPhases } = await import("../web/sources/phases.ts");
+  const at = [0, 0.3, 0.6, 0.9, 1.2];
+  const x = make(1.5, (t) => 0.7 * shaped(t, 0, 0.01, 2) * tone(60, t) + at.slice(1).reduce((s, a) => s + 0.12 * shaped(t, a, 0.001, 0.03) * noise(), 0));
+  const marks = suggestMarks(volumeCurve(x, RATE), { moment: "hit", span: "note" } as never, undefined, findHits(x, RATE)).flatMap((m) => ("at" in m ? [m] : []));
+  assert.equal(heard(marks.map((m) => m.at), at), 5);
+  assert.ok(marks.every((m) => m.strength > 0 && m.strength <= 1));
+  const pad = make(2, (t) => 0.4 * Math.min(1, t / 0.6) * (1 - 0.6 * Math.min(1, Math.max(0, t - 1) / 0.05)) * tone(220, t) + 0.3 * shaped(t, 1, 0.003, 0.5) * (tone(660, t) + 0.5 * tone(1320, t) + 0.3 * tone(1980, t)));
+  const curve = volumeCurve(pad, RATE);
+  assert.ok(Math.abs(findPhases(curve, { start: 0, end: 2 }).attack - 1) > 0.2, "by loudness alone it is missed");
+  assert.ok(Math.abs(findPhases(curve, { start: 0, end: 2 }, findHits(pad, RATE)).attack - 1) < 0.05);
+});

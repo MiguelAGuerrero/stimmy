@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { groundOf } from "../web/audio/played.ts";
 import { windUpSamples } from "../web/audio/example.ts";
 import { checkBlend, FIRST_TOUCHUP, TOUCHUPS, touchupOf, UNBLENDED } from "../web/sources/blend.ts";
-import { createMeasures, dressed, JUMP, jumpsIn, pitchOf, remixes, whole } from "../web/sources/blended.ts";
+import { createMeasures, dressed, enters, isHit, JUMP, jumpsIn, pitchOf, remixes, trusted, whole } from "../web/sources/blended.ts";
+import { flatness } from "../web/sources/hits.ts";
 import { BEHAVIOURS, checkPlay, createPerformer, UNBENT, type Hush, type Play, type VoiceStep } from "../web/sources/voice.ts";
 
 const RATE = 22050;
@@ -95,4 +96,28 @@ test("remixes are heard in every moment, each held another way, and the same for
   assert.ok(found.length >= 3);
   assert.equal(new Set(found.map(({ hold }) => hold!.how)).size, found.length);
   assert.deepEqual(draw(), found);
+});
+
+test("a moment that plays the hit is a hit, a tail cut from the ringing is not, and a hit comes in whole", () => {
+  const arp = BEHAVIOURS.Arp!;
+  assert.ok(isHit(measures("touch", arp)!), "the hit");
+  assert.ok(!isHit(measures("go", arp)!), "its tail starts at once, and begins nothing");
+  assert.ok(!isHit(measures("hold", BEHAVIOURS.Freeze!)!), "a frozen stretch");
+  assert.equal(enters("go", -20, -6, true), 0);
+  assert.ok(enters("go", -20, -6) < 0, "what is no hit still comes in under what it meets");
+});
+
+test("a pitch is matched only as far as it is sure, and noise not at all", () => {
+  const rate = 22050;
+  const tone = Float32Array.from({ length: rate }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 220 * i) / rate));
+  let seed = 3;
+  const hiss = Float32Array.from({ length: rate }, () => 0.5 * ((seed = (seed * 1103515245 + 12345) % 2147483648) / 1073741824 - 1));
+  assert.ok(flatness(tone, rate) < 0.05);
+  assert.ok(flatness(hiss, rate) > 0.3);
+  const it = measures("hold", BEHAVIOURS.Freeze!)!;
+  assert.equal(trusted({ ...it, note: 0, sure: 1, noisy: 0 }), 1);
+  assert.equal(trusted({ ...it, note: 0, sure: 0.75, noisy: 0 }), 0);
+  assert.equal(trusted({ ...it, note: 0, sure: 1, noisy: 0.5 }), 0);
+  const { note: _none, ...unpitched } = it;
+  assert.equal(trusted(unpitched), 0);
 });

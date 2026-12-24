@@ -12,6 +12,7 @@
 
 import type { Mark, MomentMark, SpanMark } from "./clip.ts";
 import type { MarkWords } from "./marks.ts";
+import type { Hit } from "./hits.ts";
 
 /** Seconds per point of the volume curve. */
 export const HOP = 0.01;
@@ -49,7 +50,7 @@ export const WAND: WandSettings = { jump: 0.25, window: 0.1, apart: 0.08, sustai
 const round = (seconds: number) => Math.round(seconds * 100) / 100;
 
 /** The marks the wand suggests for a sound whose volume curve is `curve`: hits as `words.moment`, notes as `words.span`. */
-export function suggestMarks(curve: readonly number[], words: MarkWords, settings: WandSettings = WAND): Mark[] {
+export function suggestMarks(curve: readonly number[], words: MarkWords, settings: WandSettings = WAND, found?: readonly Hit[]): Mark[] {
   let peak = 0;
   for (const v of curve) if (v > peak) peak = v;
   if (peak === 0) return [];
@@ -72,6 +73,20 @@ export function suggestMarks(curve: readonly number[], words: MarkWords, setting
     if (rise >= settings.jump && top && at - last >= settings.apart) {
       hits.push({ word: words.moment, at: round(at), strength: Math.min(1, round(rise / 0.5) || 0.01) });
       last = at;
+    }
+  }
+
+  // Hits found by how the spectrum changes (`findHits`) stand in for those: as strong as the sound got louder there, or as sharply as it changed.
+  if (found !== undefined) {
+    hits.length = 0;
+    for (const hit of found) {
+      const i = Math.round(hit.at / HOP);
+      let [was, after] = [0, 0];
+      for (let j = Math.max(0, i - back); j < i - 1; j++) was += curve[j]! / back;
+      for (let j = Math.max(0, i - 1); j < Math.min(curve.length, i + 5); j++) after = Math.max(after, curve[j]!);
+      const at = round(Math.max(hit.at, HOP));
+      if (hits.length > 0 && at - hits[hits.length - 1]!.at < 0.02) continue;
+      hits.push({ word: words.moment, at, strength: Math.min(1, Math.max(0.05, round((after - was) / peak / 0.5), round(hit.strength * 0.3))) });
     }
   }
 

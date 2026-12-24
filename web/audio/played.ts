@@ -20,13 +20,14 @@ import { createPerformer, joinedOf, placeOf, slotAlone, UNBENT, voiceStep, type 
 import { findPhases } from "../sources/phases.ts";
 import { fitParts, partsFrom, type SoundPart, type Stretch } from "../sources/parts.ts";
 import { volumeCurve } from "../sources/analyse.ts";
+import { findHits } from "../sources/hits.ts";
 import type { Part } from "../sources/trim.ts";
 import { masterOf } from "./master.ts";
 import { sendsFrom, type Sends } from "./space.ts";
 import { playStep, sourceOf, type Source } from "./sequence.ts";
 import { hertz, WAVES } from "./synth.ts";
 import { fadeInto, LEAST_FADE } from "../sources/blend.ts";
-import { createMeasures, dressed, ease, enters, leaving, startsAt, type Dress, type Measures } from "../sources/blended.ts";
+import { createMeasures, dressed, ease, enters, isHit, leaving, startsAt, type Dress, type Measures } from "../sources/blended.ts";
 import { amplitude, decibels } from "../sources/loudness.ts";
 import { tuned, type Chord } from "../sources/harmony.ts";
 
@@ -155,7 +156,7 @@ export function groundOf(channels: readonly Float32Array[], rate: number, part: 
   return {
     part,
     end: length / rate,
-    parts: parts === undefined ? partsFrom(findPhases(volumeCurve(mono, rate), part), part) : fitParts(parts, part),
+    parts: parts === undefined ? partsFrom(findPhases(volumeCurve(mono, rate), part, findHits(mono, rate)), part) : fitParts(parts, part),
     peak: (t) => (peaks[clamp(Math.floor((t * rate) / size), 0, peaks.length - 1)] ?? 0) / loudest,
   };
 }
@@ -416,7 +417,7 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
     // A first touch, or one tapped again, is struck as hard as ever: only what follows another moment comes in under it.
     const meets = slot === "go" || (slot === "hold" ? slots.touch !== undefined || slots.rest !== undefined : slot === "touch" && nodes.left.has("rest"));
     const measured = its.measures(slot, voice.now.play);
-    const off = !meets || over <= LEAST_FADE || measured === undefined ? 0 : enters(slot, nodes.ears.loud(on!.currentTime), startsAt(measured) + gain);
+    const off = !meets || over <= LEAST_FADE || measured === undefined ? 0 : enters(slot, nodes.ears.loud(on!.currentTime), startsAt(measured) + gain, isHit(measured));
     level.gain.setValueAtTime(amplitude(gain + off), at);
     if (off !== 0) for (let k = 1; k <= 8; k++) level.gain.linearRampToValueAtTime(amplitude(gain + off * (1 - ease(k / 8))), at + (over * k) / 8);
     return into;

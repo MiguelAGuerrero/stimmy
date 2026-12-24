@@ -118,3 +118,31 @@ export function hitsIn(curve: readonly number[], settings: HitSettings = HITS): 
 export function findHits(samples: ArrayLike<number>, rate: number, settings: HitSettings = HITS): Hit[] {
   return hitsIn(changeCurve(samples, rate), settings);
 }
+
+/**
+ * How like noise a sound is, from 0 (a pure tone) to about 0.56 (white noise): how flat its
+ * spectrum is between 100 Hz and 8 kHz, the loud stretches counting for more.
+ */
+export function flatness(samples: ArrayLike<number>, rate: number): number {
+  const [low, high] = [Math.max(1, Math.ceil((100 * SIZE) / rate)), Math.min(SIZE / 2 - 1, Math.floor((8000 * SIZE) / rate))];
+  const window = Float64Array.from({ length: SIZE }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / SIZE));
+  let [sum, weight] = [0, 0];
+  for (let at = 0; at + SIZE <= samples.length || at === 0; at += SIZE / 2) {
+    const re = new Float64Array(SIZE), im = new Float64Array(SIZE);
+    for (let i = 0; i < SIZE; i++) re[i] = (samples[at + i] ?? 0) * window[i]!;
+    transform(re, im);
+    let [logs, mean] = [0, 0];
+    for (let k = low; k <= high; k++) {
+      const power = re[k]! * re[k]! + im[k]! * im[k]!;
+      logs += Math.log(power + 1e-12);
+      mean += power;
+    }
+    const n = high - low + 1;
+    mean /= n;
+    if (mean > 1e-9) {
+      sum += mean * (Math.exp(logs / n) / mean);
+      weight += mean;
+    }
+  }
+  return weight > 0 ? sum / weight : 0;
+}
