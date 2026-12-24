@@ -41,6 +41,8 @@ h5{margin:14px 0 6px;font:500 12px Inter,system-ui,sans-serif;color:var(--dim)}
 .strip::-webkit-scrollbar{display:none}.strip>*{flex:none}
 .tile{width:84px;padding:6px 4px 8px;border:1px solid var(--line2);border-radius:12px;display:grid;justify-items:center;gap:4px;font-size:12px;color:var(--text)}
 .tile canvas{width:64px;height:64px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px}.grid .tile{width:auto}
+#trail .add{margin-left:auto;height:32px;padding:0 12px;border:1px dashed var(--line2);border-radius:16px;font-size:13px}
 .tile[aria-pressed=true]{border-color:var(--accent);background:#1d2350}
 .field{display:flex;align-items:center;gap:8px;border:1px solid var(--line2);border-radius:12px;background:var(--raised);padding:0 6px 0 12px}
 .field:focus-within{border-color:var(--accent)}.field.bad{border-color:var(--bad)}
@@ -319,11 +321,13 @@ const labelOf=key=>[...PROPS,...RING].find(p=>p.key===key).label;
 function trail(){
   const crumb=(to,text,now)=>{if(now)return el("b","",text);const b=el("button","",text);b.addEventListener("click",to);return b};
   const onRing=level==="value"&&ofRing(chosen);
-  const up=level==="value"?()=>{level=onRing?"ring":"line";chosen=undefined;render()}:level==="line"?()=>{level="ring";render()}:undefined;
+  const up=level==="add"?()=>{level="ring";render()}:level==="value"?()=>{level=onRing?"ring":"line";chosen=undefined;render()}:level==="line"?()=>{level="ring";render()}:undefined;
   const back=el("button","back","‹");back.setAttribute("aria-label","Back");back.disabled=!up;if(up)back.addEventListener("click",up);
   $("trail").replaceChildren(back,crumb(()=>{level="ring";chosen=undefined;render()},`ring ×${state.n}`,level==="ring"),
-    ...(level==="ring"||onRing?[]:[el("i","","›"),crumb(()=>{level="line";chosen=undefined;render()},"straight line",level==="line")]),
-    ...(level==="value"?[el("i","","›"),el("b","",labelOf(chosen))]:[]));
+    ...(level==="ring"||level==="add"||onRing?[]:[el("i","","›"),crumb(()=>{level="line";chosen=undefined;render()},"straight line",level==="line")]),
+    ...(level==="value"?[el("i","","›"),el("b","",labelOf(chosen))]:[]),
+    ...(level==="add"?[el("i","","›"),el("b","","Add")]:[]),
+    ...(level==="ring"?[(()=>{const b=el("button","add","＋ Add");b.addEventListener("click",()=>{level="add";render()});return b})()]:[]));
 }
 function tabs(){
   $("tabs").replaceChildren(...(level==="line"?VIEWS:[]).map(([name,path])=>{
@@ -375,9 +379,12 @@ function render(){
     Object.assign(input,{type:"range",min:3,max:96,value:state.n});input.setAttribute("aria-label","How many");
     input.addEventListener("input",()=>{state.n=+input.value;out.textContent=input.value;preset=undefined;trail();draw()});
     count.append(el("label","","copies"),el("div","num",input,out),el("span",""));
-    body.replaceChildren(item,count,...RING.map(row),el("h5","","Library"),el("div","strip",...PRESETS.map((p,k)=>{
+    body.replaceChildren(item,count,...RING.map(row));
+  }else if(level==="add"){
+    // The app's own library, under ＋ Add: the radial designs are compositions there like any other, and only write ordinary properties.
+    body.replaceChildren(el("h5","","Compositions"),el("div","grid",...PRESETS.map((p,k)=>{
       const c=el("canvas"),b=el("button","tile",c,p.name);b.setAttribute("aria-pressed",k===preset);
-      b.addEventListener("click",()=>{state=JSON.parse(JSON.stringify(p));preset=k;render()});
+      b.addEventListener("click",()=>{state=JSON.parse(JSON.stringify(p));preset=k;level="ring";render()});
       requestAnimationFrame(()=>paint(c,p));return b;
     })));
   }else if(level==="line")body.replaceChildren(...PROPS.filter(p=>p.view===view).map(row));
