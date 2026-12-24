@@ -234,6 +234,8 @@ export interface FocusBar {
   readonly viewing: boolean;
   /** Whether the drawer is at its highest, the scene left only a little room: what is chosen is shown as large as fits it. */
   readonly tall: boolean;
+  /** Where the drawer is between its middle height and its highest, 0 to 1, as it is dragged and as it comes to rest; and how many px it is over each. */
+  readonly raised: { readonly t: number; readonly overMid: number; readonly overHigh: number };
   /** The view open on what is chosen (Transform, Shape, Appearance ...), if any: the scene shows its handles and no others. */
   readonly view: string | undefined;
   /** The value open in that view by itself, if one is. */
@@ -307,7 +309,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const top = document.querySelector("#topbar")?.getBoundingClientRect().bottom ?? 0;
     return { low: 118, mid: Math.min(272, window.innerHeight / 2), high: Math.max(280, foot - top - 150) };
   };
+  /** The height it is dragged to, or on its way to rest at, in px. */
+  let living: number | undefined;
   const live = (px: number | undefined) => {
+    living = px;
     if (px === undefined) {
       delete document.body.dataset.drawerLive;
       document.body.style.removeProperty("--drawer-live");
@@ -347,7 +352,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const target = heights()[to];
     const began = performance.now();
     const step = (now: number) => {
-      const t = Math.min(1, (now - began) / 180);
+      // A frame's time may be a little before it was asked for: never back past where it began.
+      const t = Math.min(1, Math.max(0, (now - began) / 180));
       live(from + (target - from) * (1 - (1 - t) ** 3));
       if (t < 1) requestAnimationFrame(step);
       else end();
@@ -3376,6 +3382,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     },
     get tall() {
       return rich && !element.hidden;
+    },
+    get raised() {
+      if (living === undefined || element.hidden) return { t: rich && !element.hidden ? 1 : 0, overMid: 0, overHigh: 0 };
+      const { mid, high } = heights();
+      return { t: Math.min(1, Math.max(0, (living - mid) / Math.max(high - mid, 1))), overMid: living - mid, overHigh: living - high };
     },
     get value() {
       return element.hidden || focus.at === "none" ? undefined : valued;
