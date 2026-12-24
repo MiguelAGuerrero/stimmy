@@ -45,6 +45,19 @@ export function heldIn(definition: EntityDefinition, held: Held): EntityDefiniti
   return { ...definition, charts: { ...definition.charts, [held.on]: { ...chart, states, arrows: {} } } };
 }
 
+/**
+ * The values of an expanded definition that are its own to say. One of several
+ * copies has its values from its group's `each`; a group of one thing (a shape
+ * from the library) is that thing, and its values are its own.
+ */
+export function ownKnobs(definition: EntityDefinition, knobs: readonly Knob[]): readonly Knob[] {
+  const shared = new Set(Object.values(definition.components ?? {}).filter((use) => use.kind === "each").map((use) => use.made));
+  return knobs.filter((knob) => {
+    const use = definition.components?.[knob.component];
+    return use?.made === undefined || use.kind === "each" || use.kind === "path" || !shared.has(use.made);
+  });
+}
+
 const SMALL = 1e-9;
 /** The states open, the outer first, each with what it moves. */
 const levels = (definition: EntityDefinition, { on, outer, inner }: Held): { readonly state: string; readonly moved: [string, BehaviourUse][] }[] =>

@@ -41,7 +41,7 @@ import { createHistory, MEMORY_COLOURS, remembers, type History, type Remembered
 import { machineAt } from "./ui/machines.ts";
 import { chartWord, createStateChart, subjectOf } from "./ui/state-chart.ts";
 import { createStateBand } from "./ui/state-band.ts";
-import { heldIn as heldInState, holds, lensed, unlensed, type Held } from "./ui/state-lens.ts";
+import { heldIn as heldInState, holds, lensed, ownKnobs, unlensed, type Held } from "./ui/state-lens.ts";
 import { createStates, STATE_COLOUR, statesIn, withoutState, type States } from "./ui/states.ts";
 import { createTray, type Armed, type TrayChip } from "./ui/tray.ts";
 import { amountOf, type Picking, type RowLinks, type RowMotion } from "./ui/link-rows.ts";
@@ -937,11 +937,7 @@ const expanded = (definition: EntityDefinition): EntityDefinition => (definition
 /** The values of a definition that are its own to say: a group's copies have theirs from the group. */
 const knobsIn = (name: string) => (written: EntityDefinition): readonly Knob[] => {
   const definition = expanded(written);
-  const copied = (component: string) => {
-    const use = definition.components?.[component];
-    return use?.made !== undefined && use.kind !== "each" && use.kind !== "path";
-  };
-  return knobPages({ ...world.entities[name]!, definition }, LIBRARY, true).flatMap((page) => page.knobs).filter((knob) => !copied(knob.component));
+  return ownKnobs(definition, knobPages({ ...world.entities[name]!, definition }, LIBRARY, true).flatMap((page) => page.knobs));
 };
 let lensMemo: { readonly truth: EntityDefinition; readonly held: Held; readonly shown: EntityDefinition } | undefined;
 /** An entity's definition as its views show it: in the state open, its values those the state says. */

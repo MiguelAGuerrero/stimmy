@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { chartRef, controlName, createScene, replaceEntity, stepScene, type ArrangementRoot, type Chart, type EntityDefinition } from "../src/scene/index.ts";
 import { knobPages, type Knob } from "../web/ui/entity-graph.ts";
-import { heldAt, heldIn, holds, lensed, saidBy, unlensed, type Held } from "../web/ui/state-lens.ts";
+import { heldAt, heldIn, holds, lensed, ownKnobs, saidBy, unlensed, type Held } from "../web/ui/state-lens.ts";
 import { movedByState } from "../web/ui/chart-edits.ts";
 import { withProperty } from "../src/scene/index.ts";
 
@@ -106,4 +106,23 @@ test("in a group: the copies' values for the group's state, and for a state of t
   assert.ok(sizeIn(awake).includes(26) && !sizeIn(awake).includes(40));
   assert.ok(!sizeIn({ on: PATH, outer: "s1" }).includes(26));
   void chartRef;
+});
+
+test("a shape from the library, a group of one: its values are its own, and a state's view changes them as any other's", () => {
+  const truth = { ...base, components: {}, arrangements: { circle: { use: "circle", knobs: { size: 60 } } }, charts: { circle: CHART } } as unknown as EntityDefinition;
+  const world = sceneOf(truth);
+  const knobsOf = (definition: EntityDefinition) => ownKnobs(definition, knobsIn(world)(definition));
+  const now = world.entities.e!.definition;
+  assert.equal(knob(knobsOf(now), "circle.scale")?.rest, 1);
+  const held: Held = { on: "circle", outer: "s2" };
+  const made = unlensed(now, [], withProperty(lensed(now, held, knobsOf(now), LIBRARY), "circle.scale", { rest: 1.8 }, LIBRARY), held, knobsOf, LIBRARY);
+  assert.deepEqual(movedByState(made.definition, "circle", "s2").map(([, use]) => use.moves.map((move) => [move.to, move.scale])), [[["circle.scale", 0.8]]]);
+  replaceEntity(world, "e", { definition: made.definition, racks: [...made.racks] });
+  const after = world.entities.e!.definition;
+  assert.equal(knob(knobsOf(after), "circle.scale").rest, 1, "its own scale is as it was");
+  assert.equal(knob(knobsOf(lensed(after, held, knobsOf(after), LIBRARY)), "circle.scale").rest, 1.8);
+  // In a group of several, the copies' values are the group's to say.
+  const row = sceneOf({ ...base, arrangements: { row: { count: 3, steps: [{ set: { x: "i * 50" } }], each: { petal: { kind: "disc", properties: { radius: 20 } } } } } } as unknown as EntityDefinition);
+  const all = knobPages(row.entities.e!, LIBRARY, true).flatMap((page) => page.knobs);
+  assert.deepEqual(ownKnobs(row.entities.e!.definition, all).filter((one) => one.property.endsWith(".radius")).map((one) => one.property), [`${controlName.each("row", [], "petal")}.radius`]);
 });
