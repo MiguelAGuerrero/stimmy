@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { chartRef, controlName, createScene, replaceEntity, stepScene, type ArrangementRoot, type Chart, type EntityDefinition } from "../src/scene/index.ts";
 import { knobPages, type Knob } from "../web/ui/entity-graph.ts";
+import { formulaAt } from "../web/ui/formula-edits.ts";
 import { heldAt, heldIn, holds, lensed, ownKnobs, saidBy, unlensed, type Held } from "../web/ui/state-lens.ts";
 import { movedByState } from "../web/ui/chart-edits.ts";
 import { withProperty } from "../src/scene/index.ts";
@@ -125,4 +126,18 @@ test("a shape from the library, a group of one: its values are its own, and a st
   const row = sceneOf({ ...base, arrangements: { row: { count: 3, steps: [{ set: { x: "i * 50" } }], each: { petal: { kind: "disc", properties: { radius: 20 } } } } } } as unknown as EntityDefinition);
   const all = knobPages(row.entities.e!, LIBRARY, true).flatMap((page) => page.knobs);
   assert.deepEqual(ownKnobs(row.entities.e!.definition, all).filter((one) => one.property.endsWith(".radius")).map((one) => one.property), [`${controlName.each("row", [], "petal")}.radius`]);
+});
+
+test("a value written as a formula stays one when a state changes it: the state adds to what each copy gets", () => {
+  const [PATH, EACH] = [controlName.path("row", []), controlName.each("row", [], "petal")];
+  const truth = { ...base, components: {}, arrangements: { row: { count: 5, steps: [{ set: { x: "i * 50" } }], each: { petal: { kind: "disc", properties: { radius: "10 + index" } } } } }, charts: { [PATH]: CHART } } as unknown as EntityDefinition;
+  const world = sceneOf(truth);
+  const knobsOf = (definition: EntityDefinition) => ownKnobs(definition, knobsIn(world)(definition));
+  const now = world.entities.e!.definition;
+  const size = `${EACH}.radius`;
+  const held: Held = { on: PATH, outer: "s2" };
+  const shown = lensed(now, held, knobsOf(now), LIBRARY);
+  const made = unlensed(now, [], withProperty(shown, size, { rest: knob(knobsOf(shown), size).rest + 8 }, LIBRARY), held, knobsOf, LIBRARY);
+  assert.equal(formulaAt(made.definition, size, LIBRARY)?.written, "10 + index");
+  assert.deepEqual(movedByState(made.definition, PATH, "s2").map(([, use]) => use.moves[0]!.scale), [8]);
 });

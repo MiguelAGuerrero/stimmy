@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { chartRef, controlName, expandRepeats, instantiate, shareRef, written, type BehaviourUse, type Chart, type ChartArrow, type EntityDefinition } from "../src/scene/index.ts";
 import * as edits from "../web/ui/chart-edits.ts";
-import { amountOf, chartOf, recipeFits, RECIPES, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, rectOf, runOf, withMoved, withoutArrow, withoutChartState, type Rect } from "../web/ui/chart-edits.ts";
+import { amountOf, chartOf, countedOf, fromCounted, sideShown, toCounted, withCopied, recipeFits, RECIPES, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, rectOf, runOf, withMoved, withoutArrow, withoutChartState, type Rect } from "../web/ui/chart-edits.ts";
 import { withoutComponent } from "../web/ui/compose.ts";
 import type { Knob } from "../web/ui/entity-graph.ts";
 import { chartWord, subjectOf } from "../web/ui/state-chart.ts";
@@ -129,4 +129,38 @@ test("a machine put beside another keeps what it reads of itself, with ids and n
   assert.deepEqual(Object.values(elsewhere.arrows)[0]!.when.map((one) => one.read), ["hit", `ring states.${Object.keys(elsewhere.values!)[0]}`]);
   assert.equal(calledOf(piece, ["low +1"]), "low +1 2");
   assert.equal(calledOf(chartOf(RECIPES.sleep!, { tap: "hit" }, "sleep"), []), "sleep");
+});
+
+test("an arrow may read anything the entity has: another's value, a colour, a state of another, any input", () => {
+  const reading = (read: string): EntityDefinition => ({
+    ...base, components: { a: { kind: "disc" }, b: { kind: "disc" } },
+    charts: { a: { ...first, arrows: { s3: { from: "s1", to: "s2", when: [{ read, test: ">", at: 0.5 }] } } }, b: first },
+  }) as unknown as EntityDefinition;
+  for (const read of ["b.scale", "b.fill.h", chartRef("b", "s2"), "drag", "expression", "time", "tapPace(hit)", "holdCount(hold)"]) instantiate(reading(read), [], LIBRARY);
+  // And for each copy of a group, a value of something beside it.
+  const beside = { ...ROW, components: { b: { kind: "disc" } }, charts: { [PATH]: { ...inner, arrows: { s3: { from: "s1", to: "s2", when: [{ read: "b.scale", test: ">", at: 1.2 }] } } } } } as unknown as EntityDefinition;
+  instantiate(expandRepeats(beside, LIBRARY), [], LIBRARY);
+});
+
+test("what is remembered is shown as people count it, and given back as it is kept", () => {
+  const since = countedOf("tapRecent", 4);
+  assert.deepEqual([toCounted(since, 0.6), sideShown(since, "<"), since.unit], [1.6, ">", "s"]);
+  for (const name of [undefined, "tapRecent", "holdLength", "tapCount", "tapPace"]) {
+    const as = countedOf(name, 4);
+    for (const value of [0, 0.25, 0.9]) assert.ok(Math.abs(fromCounted(as, toCounted(as, value)) - value) < 1e-9, String(name));
+  }
+});
+
+test("a state copied moves what the first moves, under its own name, and is joined to nothing", () => {
+  const plain = { ...base, components: { disc: { kind: "disc" } }, charts: { disc: first } } as unknown as EntityDefinition;
+  const knob = { property: "disc.scale", component: "disc", label: "scale", type: "amount", rest: 1 } as unknown as Knob;
+  const moved = withMoved(plain, [], "disc", "s2", knob, [{ to: "disc.scale", scale: 0.8 }]);
+  const made = withCopied(moved.definition, moved.racks, "disc", "s2");
+  const chart = made.definition.charts!.disc!;
+  assert.deepEqual([chart.states[made.id]!.name, Object.keys(chart.arrows)], ["excited 2", ["s3", "s4"]]);
+  const its = movedByState(made.definition, "disc", made.id);
+  assert.equal(its.length, 1);
+  assert.deepEqual(its[0]![1].moves, movedByState(made.definition, "disc", "s2")[0]![1].moves);
+  assert.ok(made.racks.includes(its[0]![0]));
+  instantiate(made.definition, made.racks, LIBRARY);
 });
