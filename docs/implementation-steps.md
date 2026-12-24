@@ -5059,3 +5059,14 @@ Checked: type check, tests, build; on an emulated iPhone 13, a motion removed an
 Not built: an emitter's copies as lanes, so past some 200 sparks a pool is cheaper, and Vigil keeps its own.
 
 Checked: type check, tests, build; on an emulated iPhone 13, Particles in Play, a fountain added to a new scene, its rate dragged and linked to a hold, and a tap burst added and tapped. Not tried on a real phone.
+
+### Step 407: a strand and a ribbon can be edited (the owner: "I didn't even touch a formula")
+
+The first colour picked on a strand or a ribbon was refused: `the formula "size * 0.2 * sin(pi * (0 / 13))" reads "size", which is not known here`. A library shape edited is written out as a plain shape, its knobs worked out to numbers; a formula that reads `along` cannot be one number, and was left as written, reading a `size` that is only known inside the entry.
+
+- **Its knobs put in**: such a formula stays one, with the knobs it reads written as their numbers, `60 * 0.2 * sin(pi * along)` (`withNumbers` in `src/scene/formula.ts`, used by `openShape`). `shapeOf` in `web/ui/components.ts` was a second copy of the same code and now uses `openShape`.
+- Nothing kept was harmed: the refused edit was never saved.
+
+Known, as for every library shape written out: what was a share of its size is then a number of its own, so a size changed later does not carry the thickness and rise with it.
+
+Checked: type check, tests (`test/ribbon.test.ts`: six library shapes written out are the shapes they were), build; on an emulated iPhone 13, a strand and a ribbon added to a new scene and a colour picked, refused before and taken after, and the scene reopened.
