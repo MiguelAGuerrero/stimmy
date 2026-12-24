@@ -4979,7 +4979,7 @@ Not yet: caught on the middles of the things beside it; its numbers in the drawe
 
 Checked: type check, tests, build; on an emulated iPhone 13 with the drawer at its lowest, a scene of one thing and one of two: dragged by ✛ and by the box, caught on the middle, undone, and with the tools hidden. Not tried on a real phone.
 
-### Step 401: formula, motion and value (the owner: "I might have to rename expressions to be formulas, because if expressions map input to output, then by definition they're formulas"; "Go ahead with formula")
+### Step 402: formula, motion and value (the owner: "I might have to rename expressions to be formulas, because if expressions map input to output, then by definition they're formulas"; "Go ahead with formula")
 
 "Expression" meant two things: a piece of the library, and the one line on a value (step 365). Now each has its own word, and "expression" is neither.
 
