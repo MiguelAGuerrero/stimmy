@@ -290,8 +290,9 @@
       .canvas-choice-row::-webkit-scrollbar { display: none; }
       .canvas-choice-row > * { flex: none; }
       .canvas-choice-row .chip { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 var(--s3); background: var(--raised); color: var(--text); border: 1px solid var(--line2); border-radius: 20px; font: inherit; font-size: 12.5px; white-space: nowrap; }
-      .canvas-choice-row .path-preview { width: 20px; height: 20px; }
-      .canvas-choice-row .path-preview path { fill: none; stroke: #8fa2ff; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+      .canvas-choice-row .chip :is(.entry-picture, .rooms) { width: 20px; height: 20px; flex: none; color: var(--b1, #ffc46b); }
+      /* A line wherever it is shown: unsaid, an SVG's path is filled black. */
+      .path-preview path { fill: none; stroke: #8fa2ff; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
       .canvas-family { color: var(--faint); font-size: var(--t-label); }
       .canvas-choice-row .canvas-action { width: 40px; height: 40px; border-width: 1px; border-radius: 20px; }
       .canvas-choice-row .canvas-action:disabled { opacity: 0.3; }
@@ -1011,13 +1012,11 @@
       .focus-strategies { display: flex; gap: 6px; margin-bottom: 8px; }
       .focus-strategies .focus-chip { flex: none; }
       .focus-strategies .path-preview { width: 16px; height: 16px; margin-right: 5px; vertical-align: -3px; }
-      .focus-strategies .path-preview path { fill: none; stroke: #8fa2ff; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
       .slot-choice { display: flex; align-items: center; gap: 6px; min-height: 44px; }
       .slot-choice .knob-name { flex: 1; }
       .part-name { flex: 1; min-width: 0; min-height: 36px; padding: 0 10px; border: 1px solid var(--line2); border-radius: var(--r2); background: var(--raised); color: inherit; font: inherit; font-size: 16px; }
       .focus-chip.fill { color: #0b0c12; background: #ffd27a; border-color: #ffd27a; font-weight: 600; }
       .focus-bar .add-body .chip .path-preview { width: 18px; height: 18px; flex: none; }
-      .focus-bar .add-body .chip .path-preview path { fill: none; stroke: #8fa2ff; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
       .focus-all { min-height: 32px; padding: 0; background: none; border: 0; color: var(--accent); font: inherit; font-size: 13px; }
       .focus-all.danger { color: #ff9a8a; }
       /* What the bar opens, laid out as in the Scene panel: the stack's card, Apply's rows, the library. */
@@ -1981,7 +1980,6 @@
       :is(.arrangement-panel, .focus-bar) .apply { display: flex; flex-direction: column; gap: 4px; }
       :is(.arrangement-panel, .focus-bar) .apply-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-bottom: 2px; }
       :is(.arrangement-panel, .focus-bar) .apply-chip .path-preview { width: 18px; height: 18px; margin-right: 6px; vertical-align: -4px; }
-      :is(.arrangement-panel, .focus-bar) .apply-chip .path-preview path { fill: none; stroke: #8fa2ff; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
       :is(.arrangement-panel, .focus-bar) .apply-name { flex: 0 0 100%; color: var(--faint); font-size: var(--t-label); text-transform: uppercase; letter-spacing: 0.06em; }
       :is(.arrangement-panel, .focus-bar) .apply-chip { flex: 0 0 auto; display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s3); background: var(--raised); color: inherit; border: 1px solid var(--line2); border-radius: 18px; font: inherit; font-size: 12.5px; white-space: nowrap; }
       :is(.arrangement-panel, .focus-bar) .apply-chip:active { background: #26305e; border-color: var(--accent); }
@@ -2003,7 +2001,7 @@
       :is(.arrangement-panel, .focus-bar) .only-pick { min-width: 0; height: 36px; padding: 0 var(--s2); background: #0a0b12; color: var(--text); border: 1px solid var(--line2); border-radius: var(--r1); font: inherit; font-size: 13px; }
       .components-add { padding: var(--s1) var(--s3) var(--s3); }
       .components-add .chip svg.icon { color: var(--b1, #ffc46b); }
-      .components-add .chip svg.rooms rect { fill: none; stroke: currentColor; stroke-width: 1.2; }
+      svg.rooms rect { fill: none; stroke: currentColor; stroke-width: 1.2; }
       /* Inputs: pads for gestures, a slider for the rest. */
       .pad-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: var(--s1) 0 var(--s2); }
       #inspector .row { grid-template-columns: 7.5em minmax(0, 1fr) 3.5em; }

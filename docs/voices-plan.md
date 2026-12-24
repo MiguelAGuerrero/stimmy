@@ -59,4 +59,4 @@ The five things a touch bends are close to those of [expressive keyboards](https
 
 Not decided: whether a group's copies take a step each.
 
-**As built** (step 369): a seventeenth way to play, `Muse`, for the rest slot: left alone, a note now and then. In a scene with a harmony (`web/sources/harmony.ts`) every step is made at the note of the chord of the moment nearest its own.
+**As built** (step 370): a seventeenth way to play, `Muse`, for the rest slot: left alone, a note now and then. In a scene with a harmony (`web/sources/harmony.ts`) every step is made at the note of the chord of the moment nearest its own.

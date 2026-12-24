@@ -5315,7 +5315,7 @@ function withoutPlace(definition: EntityDefinition, group: string): EntityDefini
   return { ...definition, arrangements: { ...definition.arrangements, [group]: { ...root, ...(shape === undefined ? {} : { path: shape }) } as ArrangementRoot } };
 }
 /** The scene with the chosen entity as each of these has it, in small: all of it, or cut round what is chosen. */
-function inSmall(choices: readonly { readonly canvas: HTMLCanvasElement; readonly definition: () => EntityDefinition; readonly only?: ReadonlySet<string> }[], whole: boolean): Parameters<typeof previews.show> {
+function inSmall(choices: readonly { readonly canvas: HTMLCanvasElement; readonly definition: () => EntityDefinition; readonly only?: ReadonlySet<string>; readonly held?: Focus }[], whole: boolean): Parameters<typeof previews.show> {
   if (choices.length === 0) return [[]];
   const live = world.entities[selected]!;
   const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
@@ -5324,14 +5324,21 @@ function inSmall(choices: readonly { readonly canvas: HTMLCanvasElement; readonl
   const at = world.placed[selected]!;
   const box = boxes.length === 0 ? round(0, 0, Math.max(reachNow(selected), 20)) : boxes.reduce(joined);
   // The tiles' proportions, with some of what is round it.
-  const height = 1.25 * Math.max(box.bottom - box.top, ((box.right - box.left) * 100) / 128, 24);
-  const width = (height * 128) / 100;
+  const frameRound = (box: Box, least: number) => {
+    const height = 1.25 * Math.max(box.bottom - box.top, ((box.right - box.left) * 100) / 128, least);
+    const width = (height * 128) / 100;
+    return { left: at.x + (box.left + box.right - width) / 2, top: at.y + (box.top + box.bottom - height) / 2, width, height };
+  };
   const name = selected;
-  const ways = choices.map(({ canvas, definition, only }) => {
+  const ways = choices.map(({ canvas, definition, only, held }) => {
     let of: EntityDefinition | undefined;
-    return { canvas, ...(only === undefined ? {} : { only: { entity: name, components: only } }), scene: (scene: typeof world) => ({ ...scene, entities: { ...scene.entities, [name]: { ...scene.entities[name]!, definition: (of ??= whole ? definition() : expandRepeats(definition(), LIBRARY)) } } }) };
+    // On many copies, a thing is one of them, close up: all of them would be a picture of the group.
+    const one = held === undefined ? undefined : aloneOf(live.definition, held, [], places, LIBRARY);
+    const its = one === undefined || one.members.size === 0 || one.members.size >= (only?.size ?? 0) ? undefined : filled(live, one, places);
+    const components = its === undefined ? only : one!.members;
+    return { canvas, ...(its === undefined ? {} : { frame: frameRound(its.reduce(joined), 0.1) }), ...(components === undefined ? {} : { only: { entity: name, components } }), scene: (scene: typeof world) => ({ ...scene, entities: { ...scene.entities, [name]: { ...scene.entities[name]!, definition: (of ??= whole ? definition() : expandRepeats(definition(), LIBRARY)) } } }) };
   });
-  return [ways, { left: at.x + (box.left + box.right - width) / 2, top: at.y + (box.top + box.bottom - height) / 2, width, height }];
+  return [ways, frameRound(box, 24)];
 }
 /** Where the scene's origin goes, and how large its pixel, for `now` to fill what shows of the view. */
 function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string, ComponentPlace>>): { x: number; y: number; scale: number } {

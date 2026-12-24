@@ -16,7 +16,7 @@ The owner's aim: a relationship between audio and visual, not audio simply feedi
 
 **As built (step 126), plucked notes:** a voice may be struck. Its use names the events of its entity that strike it (`strikes: ["hit"]`, read by the renderer only, as `layer` is), and at each one the audio renderer plucks a note: the voice's wave, at its pitch and brightness at that moment, through its own filter, from a 5 ms attack to silence over `ring` seconds, as loud as `strike` (and the event's `strength`, if it carries one). Its held tone is still `level`, so a voice at level 0 is only plucked. In Hum, a chime an octave above the hum is plucked by every tap, and the circle's state tunes it: a hold lowers it a fifth and darkens it, excitement swings it.
 
-**As built (step 369), a room, an echo and a harmony:** a voice has `space` and `echo`, how much of it sounds in the scene's room and is repeated (`web/audio/space.ts`), 0 at rest. A scene may have a harmony (`web/sources/harmony.ts`): the notes its played voices make go to the chord of the moment, and the chord's lean is an input its colours follow.
+**As built (step 370), a room, an echo and a harmony:** a voice has `space` and `echo`, how much of it sounds in the scene's room and is repeated (`web/audio/space.ts`), 0 at rest. A scene may have a harmony (`web/sources/harmony.ts`): the notes its played voices make go to the chord of the moment, and the chord's lean is an input its colours follow.
 
 Not yet: a voice in a template instance or a repeated placement's copies beyond the 8; pan from its place; a sustained voice drawn to the harmony.
 
