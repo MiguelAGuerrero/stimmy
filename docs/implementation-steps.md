@@ -4401,6 +4401,12 @@ Checked: type check, tests (`test/view.test.ts`), build. On an emulated iPhone 1
 
 Checked: type check, tests, build, bench; the pictures of the 16 built-in scenes that blend or clip, before and after, pixel by pixel; a drag in four scenes on an emulated iPhone 13. Not measured on a real phone.
 
+### Step 354: a layout's handle that shows the copy under it (the owner: "one of the circles in the fill being dark, despite it not even being selected or having any modifications to it")
+
+- The dark circle was the handle of the ring's radius (step 179): a dark disc as large as the copy it sat on, with no name when the group itself is chosen. It is now **small and white, as the box's handles are**, with the copy showing round it, for every layout's knobs. What a finger finds is as large as it was, and in an opened step a little larger.
+
+Checked: type check, tests, build; a ring of 12 circles on an emulated iPhone 13, before and after, and its radius dragged.
+
 ## Not built yet, or open
 
 | Item | Status |
