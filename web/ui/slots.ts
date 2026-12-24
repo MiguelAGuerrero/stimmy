@@ -1,23 +1,24 @@
-// The Slots view (docs/slots-plan.md, "What the parent gives"): what a layout
-// gives each of its slots, a tile a value. A value the same in every slot is a
-// number; one that differs is a curve along a reading of where the slots are
-// (src/scene/given.ts), drawn on a lane as a sound's levels are: dots dragged,
-// the stretch between two given one of the curves by its diamond, a wave
-// among them, so many times over. How late
-// and how strongly each slot hears what plays the group, and which motion each
-// takes, are values like the others.
+// What a layout gives each of its slots (docs/slots-plan.md, "What the parent
+// gives"), its edits and its curves. A value the same in every slot is a number,
+// or a formula of which slot it is; one that differs is a curve along a reading
+// of where the slots are (src/scene/given.ts), drawn on a lane as a sound's
+// levels are: dots dragged, the stretch between two given one of the curves by
+// its diamond, a wave among them, so many times over. How late and how strongly
+// each slot hears what plays the group, and which motion each takes, are values
+// like the others. The Slots view itself, two pictures, is web/ui/slot-pictures.ts.
 //
 // It reads a layout only by where its copies are, so any layout has it. The
 // edits are pure functions over the group; the drawing is the lane and its rows.
 
-import { WAVES, curveAt, curveOf, CURVES, givenEach, LOOKS, pathName, readings, REACH_OVER, waitsOf, WOBBLE, type Across, type Along, type BehaviourUse, type Curve, type CurvePoint, type EntityDefinition, type Given, type Gives, type Look, type Reach, type Registry, type Scope, type Spot } from "../../src/scene/index.ts";
+import { WAVES, curveAt, curveOf, CURVES, givenEach, LOOKS, pathName, readings, REACH_OVER, waitsOf, checkGiven, withOwn, type Formula, type OwnFunctions, WOBBLE, type Across, type Along, type BehaviourUse, type Curve, type CurvePoint, type EntityDefinition, type Given, type Gives, type Look, type Reach, type Registry, type Scope, type Spot } from "../../src/scene/index.ts";
 import { slotsBy, type Rule } from "./compose.ts";
 import { CURVE_NAMES, CURVE_PICTURES } from "./curve-pictures.ts";
 import { el } from "./dom.ts";
+import { keptAs, said as refusalSaid, shownAs, tidied } from "./formula-edits.ts";
 import { icon } from "./icons.ts";
-import { freshRack, kindOf, MOTIONS, outputFor, useOf } from "./links.ts";
+import { freshRack, outputFor, useOf } from "./links.ts";
 import { grab, numberControl } from "./number.ts";
-import { DOES, movesOf, playing, toggled, withReach, type Does, type Heard, type Played } from "./reach.ts";
+import { movesOf, playing, toggled, withReach, type Does, type Heard, type Played } from "./reach.ts";
 
 /** A value a slot is given: how it looks, or how it hears what plays the group. */
 export type Value = Look | "delay" | "strength";
@@ -45,7 +46,7 @@ export const VALUES: Readonly<Record<Value, Shown>> = {
   strength: { min: 0, max: 1, rest: 1, per: 100, unit: "%", start: hill(0.3, 1) },
 };
 /** The turn that faces what is at the top outward: none, or a quarter back for what lies pointing right. */
-const facing = (lies: boolean) => (lies ? -90 : 0);
+export const facing = (lies: boolean) => (lies ? -90 : 0);
 /** What a value starts from along a reading: one that goes out from somewhere is the most there, and falls away; a turn going round faces outward, `lies` what is in the slots, longer than it is high. */
 export function startFor(value: Value, along: Along, lies = false): Across {
   const { start } = VALUES[value];
@@ -59,7 +60,7 @@ export const alongOther = (value: Value, given: Across, along: Along, lies = fal
 /** Whether a value goes round as its reading does, so its two ends are one: a turn, around. */
 const closes = (value: Value, along: Along) => along === "around" && value === "turn";
 /** A curve that is one so: waves come back by themselves. */
-const isClosed = (value: Value, given: Across) => closes(value, given.along) && !given.points.some((p, k) => k < given.points.length - 1 && curveOf(p) === "wave");
+export const isClosed = (value: Value, given: Across) => closes(value, given.along) && !given.points.some((p, k) => k < given.points.length - 1 && curveOf(p) === "wave");
 /** How many times round a value that closes goes, once round the slots. */
 const turnsOf = (points: readonly CurvePoint[]) => Math.round(((points.at(-1)!.value - points[0]!.value) / 360) * 2) / 2;
 /** One that closes going round `turns` times instead, from where it starts. */
@@ -84,18 +85,17 @@ const goesRound = (spots: readonly Spot[]): boolean => {
   return at.length > 2 && at.every((v, k) => (k === 0 ? v + 1 - at.at(-1)! : v - at[k - 1]!) < 0.5 - 1e-6);
 };
 /** How far a value's lane goes: a delay's to a second, and to all of it once a point of it is that late. */
-const spanOf = (value: Value, given: Across): Shown => (isClosed(value, given) ? closedSpan(given.points) : value === "delay" && given.points.every((p) => p.value < 1) ? { ...VALUES.delay, max: 1 } : VALUES[value]);
+export const spanOf = (value: Value, given: Across): Shown => (isClosed(value, given) ? closedSpan(given.points) : value === "delay" && given.points.every((p) => p.value < 1) ? { ...VALUES.delay, max: 1 } : VALUES[value]);
 /** A turn that goes round has room for where it starts as well as for all of that. */
 const closedSpan = (points: readonly CurvePoint[]): Shown => {
   const by = 360 * turnsOf(points);
   return { ...VALUES.turn, min: -270 + Math.min(0, by), max: 270 + Math.max(0, by) };
 };
-const LOOK_NAMES = Object.keys(LOOKS) as Look[];
 /** What a motion moves, as the value it is a motion of. */
-const MOVES: Readonly<Partial<Record<Value, Does>>> = { height: "height", width: "width", turn: "turn", scale: "swell", hue: "colour", opacity: "opacity" };
-const DOES_NAMES: Readonly<Partial<Record<Does, string>>> = { swell: "scale", colour: "hue" };
+export const MOVES: Readonly<Partial<Record<Value, Does>>> = { height: "height", width: "width", turn: "turn", scale: "swell", hue: "colour", opacity: "opacity" };
+export const DOES_NAMES: Readonly<Partial<Record<Does, string>>> = { swell: "scale", colour: "hue" };
 
-const ALONG_NAMES: Readonly<Record<Along, { readonly label: string; readonly ends?: readonly [string, string] }>> = {
+export const ALONG_NAMES: Readonly<Record<Along, { readonly label: string; readonly ends?: readonly [string, string] }>> = {
   order: { label: "order", ends: ["first", "last"] },
   touch: { label: "from touch", ends: ["touched", "farthest"] },
   around: { label: "around", ends: ["top", "top"] },
@@ -137,9 +137,9 @@ export function withGiven(gives: Gives | undefined, look: Look, given: Given | u
 
 /** The closest two points may be. */
 const APART = 0.02;
-const kept = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+export const kept = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 /** A value to three places of what it may span. */
-const round = (v: number, { min, max }: { readonly min: number; readonly max: number }) => {
+export const round = (v: number, { min, max }: { readonly min: number; readonly max: number }) => {
   const step = 10 ** (Math.ceil(Math.log10(max - min)) - 3);
   return +(Math.round(v / step) * step).toFixed(6);
 };
@@ -218,7 +218,7 @@ export function withHeard(definition: EntityDefinition, group: string, input: st
 /** Which slots take which motion: all of them the same, every other one, or the ends and the rest. */
 export type MotionRule = Exclude<Rule, "one each">;
 export const MOTION_RULES: readonly MotionRule[] = ["all", "every other", "ends"];
-const placesOf = (rule: MotionRule): readonly { readonly slot: string; readonly where?: string }[] => (rule === "all" ? [{ slot: "" }] : slotsBy(rule, 2));
+export const placesOf = (rule: MotionRule): readonly { readonly slot: string; readonly where?: string }[] => (rule === "all" ? [{ slot: "" }] : slotsBy(rule, 2));
 
 type Playing = ReturnType<typeof playing>[number];
 /** The rule a group's motions are by; undefined where they follow none of them. */
@@ -226,7 +226,7 @@ export function motionRule(all: readonly Playing[]): MotionRule | undefined {
   const wheres = all.map(({ use }) => use.slots);
   return MOTION_RULES.find((rule) => wheres.every((where) => placesOf(rule).some((place) => place.where === where)));
 }
-const setRack = ({ definition, racks }: Played, rack: string, use: BehaviourUse | undefined): Played => {
+export const setRack = ({ definition, racks }: Played, rack: string, use: BehaviourUse | undefined): Played => {
   const { [rack]: _was, ...others } = definition.racks ?? {};
   if (use === undefined) return { definition: { ...definition, racks: others }, racks: racks.filter((one) => one !== rack) };
   return { definition: { ...definition, racks: { ...definition.racks, [rack]: use } }, racks: racks.includes(rack) ? racks : [...racks, rack] };
@@ -285,6 +285,8 @@ export interface SlotsHooks {
   readonly gives?: Gives | undefined;
   /** Keep what it gives; a message if refused. None for what is no layout itself. */
   readonly give?: (gives: Gives | undefined) => string | undefined;
+  /** Functions of the group's own, for its formulas. */
+  readonly functions?: OwnFunctions | undefined;
   /** The hue of what is held, until one is given. */
   readonly hue?: number;
   /** What the slots hold is longer than it is high, so to point outward it is turned on its end. */
@@ -308,38 +310,101 @@ export interface PlayedHooks extends Played {
   readonly motion?: (rack: string) => void;
 }
 
-const MOTION = "motion";
+/** A value as it is read and typed, in what its row counts in ("%"): a number or a formula. */
+export const inUnits = (value: Value, given: number | string): Formula => shownAs(given, { per: VALUES[value].per, base: 0 });
+/** What is typed so, as it is kept. */
+export const fromUnits = (value: Value, typed: Formula): number | string => keptAs(typed, { per: VALUES[value].per, base: 0 });
+/** What each slot is given; what it is at rest where its formula cannot be worked out here. */
+export function eachGiven(value: Value, given: Given, spots: readonly Spot[], functions?: OwnFunctions): number[] {
+  const span = typeof given === "object" ? spanOf(value, given) : VALUES[value];
+  try {
+    return givenEach(typeof given === "string" ? withOwn(given, functions) : given, spots, span);
+  } catch {
+    return spots.map(() => span.rest ?? span.min);
+  }
+}
+/** What a value starts as once it differs from slot to slot: round a ring it goes round it (a turn faces outward); a formula, the curve nearest to it. */
+export function firstCurve(value: Value, given: Given | undefined, { spots, lies, functions }: Pick<SlotsHooks, "spots" | "lies" | "functions">): Across {
+  if (typeof given === "string" && spots.length > 1) {
+    const all = eachGiven(value, given, spots, functions);
+    return { along: "order", points: some(all.length, 9).map((i, k, these) => ({ at: +(i / (all.length - 1)).toFixed(4), value: +all[i]!.toFixed(4), ...(k < these.length - 1 ? { curve: "linear" as const } : {}) })) };
+  }
+  const { start } = VALUES[value];
+  return isRound(spots) && start.along === "order" ? startFor(value, "around", lies) : start;
+}
+/** Where a value is typed: a number, or a formula of which slot it is. `refuse` says why not. */
+export function valueField(value: Value, given: number | string, set: (typed: Formula) => string | undefined): HTMLInputElement {
+  const field = el("input", `num-field slot-field${typeof given === "string" ? " written" : ""}`);
+  field.type = "text";
+  field.autocapitalize = "off";
+  field.spellcheck = false;
+  field.setAttribute("autocorrect", "off");
+  field.ariaLabel = value;
+  const now = inUnits(value, given);
+  const { min, max, per } = VALUES[value];
+  const at = String(typeof now === "number" ? +now.toFixed((max - min) * per > 20 ? 0 : 2) : now);
+  field.value = at;
+  field.addEventListener("input", () => field.classList.add("written"));
+  field.addEventListener("focus", () => field.select());
+  field.addEventListener("change", () => {
+    if (field.value.trim() === "" || field.value === at) return void (field.value = at);
+    const refused = set(tidied(field.value));
+    field.setAttribute("aria-invalid", String(refused !== undefined));
+    field.title = refused ?? "";
+  });
+  field.addEventListener("keydown", (event) => {
+    event.stopPropagation();
+    if (event.key === "Enter") field.blur();
+  });
+  return field;
+}
+/** What is typed for a value, if a slot can be given it; else why not. */
+export function typedGiven(value: Value, typed: Formula, spots: readonly Spot[], functions?: OwnFunctions): { readonly given: number | string } | { readonly refused: string } {
+  const { min, max } = VALUES[value];
+  const given = fromUnits(value, typed);
+  if (typeof given === "number") return { given: kept(given, min, max) };
+  try {
+    checkGiven(value, given);
+    givenEach(withOwn(given, functions), spots, { min, max });
+    return { given };
+  } catch (error) {
+    return { refused: refusalSaid(error instanceof Error ? error.message : String(error)) };
+  }
+}
+/** What is given now for a kind of input a group hears. */
+export const heardNow = (value: "delay" | "strength", { definition, group, chosen, copies }: PlayedHooks, registry: Registry): Given => heardAs(definition.arrangements![group]!.reach?.[chosen.input], value, copies, registry);
+
 /** What a value is, in words. */
 export const said = (value: Value, v: number): string => {
   const { per, unit, min, max } = VALUES[value];
   const shown = v * per;
   return `${+shown.toFixed(unit === "%" || unit === "°" || (max - min) * per > 20 ? 0 : 2)}${unit}`;
 };
-const button = (className: string, label: string, then: () => void, ...content: (Node | string)[]) => {
+export const button = (className: string, label: string, then: () => void, ...content: (Node | string)[]) => {
   const b = el("button", className, ...(content.length === 0 ? [label] : content));
   b.type = "button";
   b.ariaLabel = label;
   b.addEventListener("click", then);
   return b;
 };
-const chip = (label: string, on: boolean, then: () => void) => {
+export const chip = (label: string, on: boolean, then: () => void) => {
   const b = button(`focus-chip${on ? " on" : ""}`, label, then);
   b.setAttribute("aria-pressed", String(on));
   return b;
 };
 const NS = "http://www.w3.org/2000/svg";
-const draw = (tag: string, attributes: Readonly<Record<string, string | number>>, ...children: (Node | string)[]) => {
+export const draw = (tag: string, attributes: Readonly<Record<string, string | number>>, ...children: (Node | string)[]) => {
   const it = document.createElementNS(NS, tag);
   for (const [key, value] of Object.entries(attributes)) it.setAttribute(key, String(value));
   it.append(...children);
   return it;
 };
 /** Which of many slots a small picture shows. */
-const some = (count: number, most: number) => Array.from({ length: Math.min(count, most) }, (_, k) => (count <= most ? k : Math.round((k * (count - 1)) / (most - 1))));
+export const some = (count: number, most: number) => Array.from({ length: Math.min(count, most) }, (_, k) => (count <= most ? k : Math.round((k * (count - 1)) / (most - 1))));
 
 /** A value over the slots, a bar each. */
 export function pictureOf(value: Value, given: Given, spots: readonly Spot[]): SVGElement {
-  const all = givenEach(given, spots, VALUES[value]);
+  const all = eachGiven(value, given, spots);
   const { min, max } = typeof given === "object" ? spanOf(value, given) : VALUES[value];
   const shown = some(all.length, 24);
   const wide = 70 / Math.max(1, shown.length);
@@ -356,67 +421,35 @@ export function givenTile(value: Value, given: Given | undefined, spots: readonl
   const at = given ?? VALUES[value].rest ?? hue;
   const name = el("small", "", value);
   if (from !== undefined) name.append(el("span", "slot-from", ` ${from}`));
-  const face = typeof at === "object" ? pictureOf(value, at, spots) : el("b", "", at === undefined ? "–" : said(value, at));
-  const tile = button("value-tile", [value, ...(from === undefined ? [] : [from]), typeof at === "object" ? ALONG_NAMES[at.along].label : at === undefined ? "" : said(value, at)].filter((s) => s !== "").join(", "), then, name, face);
+  const face = typeof at === "object" || typeof at === "string" ? pictureOf(value, at, spots) : el("b", "", at === undefined ? "–" : said(value, at));
+  const tile = button("value-tile", [value, ...(from === undefined ? [] : [from]), typeof at === "object" ? ALONG_NAMES[at.along].label : at === undefined ? "" : typeof at === "string" ? String(inUnits(value, at)) : said(value, at)].filter((s) => s !== "").join(", "), then, name, face);
   tile.dataset.value = value;
   return tile;
 }
 
-/** The Slots view: a tile a value, or the one gone into. */
-export function slotsView(hooks: SlotsHooks): HTMLElement {
-  const { open, played, spots } = hooks;
-  const view = el("div", "slots-view");
-  if (open === MOTION && played !== undefined) return view.append(...motionPage(played, hooks.registry)), view;
-  if (open !== undefined && Object.hasOwn(VALUES, open)) return view.append(...valuePage(open as Value, hooks)), view;
-  if (played !== undefined && played.inputs.length > 0) {
-    view.append(el("div", "slot-chips scroll-x", ...played.inputs.map((heard) => chip(heard.label, heard.input === played.chosen.input, () => played.choose(heard.input)))));
-  }
-  const tiles = el("div", "value-tiles");
-  if (hooks.give !== undefined) tiles.append(...LOOK_NAMES.map((look) => givenTile(look, hooks.gives?.[look], spots, () => hooks.go(look), { hue: look === "hue" ? hooks.hue : undefined })));
-  if (played !== undefined) {
-    tiles.append(...(["delay", "strength"] as const).map((value) => givenTile(value, heardNow(value, played, hooks.registry), spots, () => hooks.go(value))));
-    const on = playing(played.definition, played.racks, played.group, played.chosen.input, hooks.registry);
-    const names = [...new Set(on.map(({ use }) => kindOf(use.behaviour)))];
-    const tile = button("value-tile", `motion, ${names.join(", ") || "none"}`, () => hooks.go(MOTION), el("small", "", MOTION), el("b", "slot-motion", names.join(", ") || "none"));
-    tile.dataset.value = MOTION;
-    tiles.append(tile);
-  }
-  return view.append(tiles), view;
-}
-const heardNow = (value: "delay" | "strength", { definition, group, chosen, copies }: PlayedHooks, registry: Registry) => heardAs(definition.arrangements![group]!.reach?.[chosen.input], value, copies, registry);
-
-/** One value: its number, or its curve; and the motions of the group that move it. */
-function valuePage(value: Value, hooks: SlotsHooks): HTMLElement[] {
-  const { played, spots } = hooks;
-  if (value === "delay" || value === "strength") {
-    if (played === undefined) return [];
-    return givenPage(value, heardNow(value, played, hooks.registry), {
-      ...hooks,
-      set: (given, final) => played.change({ definition: withHeard(played.definition, played.group, played.chosen.input, value, given ?? VALUES[value].rest!), racks: played.racks }, final),
-    });
-  }
-  const { give } = hooks;
-  if (give === undefined) return [];
-  return [
-    ...givenPage(value, hooks.gives?.[value], { ...hooks, spots, set: (given) => give(withGiven(hooks.gives, value, given)) }),
-    ...(played === undefined ? [] : motionsOf(value, played, hooks.registry)),
-  ];
-}
-
-export interface GivenHooks extends Pick<SlotsHooks, "spots" | "key" | "live" | "hue" | "lies"> {
+export interface GivenHooks extends Pick<SlotsHooks, "spots" | "key" | "live" | "hue" | "lies" | "functions"> {
   readonly set: (given: Given | undefined, final: boolean) => string | undefined;
 }
 /** A value as a number for every slot, or as a curve over them, and the button between the two. */
 export function givenPage(value: Value, given: Given | undefined, hooks: GivenHooks): HTMLElement[] {
-  const { min, max, rest, per, unit, start } = VALUES[value];
-  // Round a ring, a value goes round it: a turn faces outward.
-  const first = isRound(hooks.spots) && start.along === "order" ? startFor(value, "around", hooks.lies) : start;
+  const { min, max, rest, per, unit } = VALUES[value];
+  const first = firstCurve(value, given, hooks);
   const spread = (on: boolean) => {
     const b = button(`slot-spread${on ? " on" : ""}`, "Curve", () => void hooks.set(on ? undefined : first, true), icon("slots"));
     b.setAttribute("aria-pressed", String(on));
     return b;
   };
   if (typeof given === "object") return lanePage(value, given, hooks, spread(true));
+  if (typeof given === "string") {
+    const why = el("p", "num-why");
+    const field = valueField(value, given, (typed) => {
+      const one = typedGiven(value, typed, hooks.spots, hooks.functions);
+      const refused = "refused" in one ? one.refused : hooks.set(one.given, true);
+      why.textContent = refused ?? "";
+      return refused;
+    });
+    return [el("div", "slot-head", el("b", "", value), field, spread(false)), why];
+  }
   const at = given ?? rest ?? hooks.hue ?? min;
   const control = numberControl({
     label: value,
@@ -439,7 +472,8 @@ const [SIDE, TOP, FOOT] = [14, 14, 18];
 /** How near a finger is to a dot, or a diamond, to have it. */
 const NEAR = 20;
 
-function lanePage(value: Value, given: Across, hooks: GivenHooks, spread: HTMLElement): HTMLElement[] {
+/** A value's curve on its lane, with what it goes along over it; without `spread`, the lane and its curves alone. */
+export function lanePage(value: Value, given: Across, hooks: GivenHooks, spread?: HTMLElement): HTMLElement[] {
   const span = spanOf(value, given);
   const key = `${hooks.key}/${value}`;
   const chosen = () => (inHand?.key === key ? inHand : { key, piece: 0 });
@@ -586,74 +620,8 @@ function lanePage(value: Value, given: Across, hooks: GivenHooks, spread: HTMLEl
   const counts = closed
     ? [count("tilt", ((points[0]!.value - out + 540) % 360) - 180, { min: -180, max: 180 }, 0, (v) => points.map((p) => ({ ...p, value: +(p.value + kept(v, -180, 180) + out - points[0]!.value).toFixed(1) }))), count("times round", turnsOf(points), { min: -3, max: 3 }, 1, (v) => turning(points, Math.round(v * 2) / 2))]
     : waving >= 0 ? [count("waves", points[waving]!.waves ?? WAVES, { min: 1, max: Math.max(2, Math.floor(hooks.spots.length / 2)), whole: true }, WAVES, (v) => points.map((p, k) => (k === waving ? { ...p, waves: Math.round(v) } : p)))] : [];
+  if (spread === undefined) return [lane as unknown as HTMLElement, ...counts, el("div", "slot-head", curves, drop)];
   return [el("div", "slot-head", row, drop, spread), lane as unknown as HTMLElement, ...counts, curves];
-}
-
-/** The motions of the group that move `value`, each with how much; and one more. */
-function motionsOf(value: Look, played: PlayedHooks, registry: Registry): HTMLElement[] {
-  const does = MOVES[value]!;
-  if (movesOf(played.definition, played.group, does, registry).length === 0) return [];
-  const all = playing(played.definition, played.racks, played.group, played.chosen.input, registry);
-  const its = all.filter((one) => one.does === does);
-  const span = value === "turn" || value === "hue" ? 360 : 100;
-  const per = value === "turn" || value === "hue" ? 1 : 100;
-  const rows = its.map(({ rack, use }) => {
-    const control = numberControl({
-      label: `${kindOf(use.behaviour)} amount`,
-      value: +((use.moves[0]!.scale ?? 1) * per).toFixed(1),
-      scale: { min: use.moves[0]!.fills === true ? 0 : -span, max: span, whole: true },
-      key: `slots:${played.group}/${rack}`,
-      head: [button("focus-chip small slot-motion", rack, () => played.motion?.(rack), kindOf(use.behaviour))],
-      set: (v, final) => (final ? played.change(setRack(played, rack, { ...use, moves: use.moves.map((move) => ({ ...move, scale: v / per })) })) : undefined),
-    }).element;
-    control.append(button("slot-spread danger", `Remove ${rack}`, () => void played.change(setRack(played, rack, undefined)), icon("trash")));
-    return control;
-  });
-  if (its.length > 0) return rows;
-  const wheres = placesOf(motionRule(all) ?? "all");
-  return [el("div", "slot-chips", button("focus-chip add", "Add motion", () => void played.change(wheres.reduce((next: Played, { where }) => withMotionOn(next, played.group, played.chosen, does, where, registry), played)), icon("add"), "motion"))];
-}
-
-/** Which slots take which motion: a rule, and for each kind of slot what plays it and what it moves. */
-function motionPage(played: PlayedHooks, registry: Registry): HTMLElement[] {
-  const { group, chosen } = played;
-  const all = playing(played.definition, played.racks, group, chosen.input, registry);
-  const rule = motionRule(all);
-  const can = DOES.filter((does) => movesOf(played.definition, group, does, registry).length > 0);
-  const rules = el("div", "slot-chips", ...MOTION_RULES.map((one) => chip(one, one === rule, () => {
-    if (one !== rule) played.change(ruled(played, group, chosen.input, one, registry));
-  })));
-  const pick = (label: string, options: readonly (readonly [string, string])[], now: string, set: (to: string) => void) => {
-    const it = el("select", "pick");
-    it.setAttribute("aria-label", label);
-    for (const [key, name] of options) it.append(new Option(name, key, key === now, key === now));
-    it.addEventListener("change", () => set(it.value));
-    return it;
-  };
-  const expressions = (own: string) => {
-    const usable = MOTIONS.filter((motion) => Object.values(useOf({ kind: "motion", motion, by: chosen.input, shape: chosen.shape }, {})?.in ?? {}).includes(chosen.input));
-    return [...(usable.includes(own) ? [] : [own]), ...usable].map((name) => [name, registry.expressions?.[name]?.label ?? kindOf(name)] as const);
-  };
-  const chain = ({ rack, use, does }: Playing) => el("div", "slot-chain",
-    el("span", "slot-plays", chosen.label), icon("chev"),
-    pick("Motion", expressions(use.behaviour), use.behaviour, (motion) => {
-      const next = withExpression(played, rack, chosen, motion);
-      if (next !== undefined) played.change(next);
-    }), icon("chev"),
-    pick("Moves", [...(does === undefined ? [["", "…"] as const] : []), ...can.map((one) => [one, DOES_NAMES[one] ?? one] as const)], does ?? "", (to) => void played.change(withDoes(played, group, rack, to as Does, registry))),
-    button("slot-spread danger", `Remove ${rack}`, () => void played.change(setRack(played, rack, undefined)), icon("trash")),
-  );
-  const add = (where: string | undefined, its: readonly Playing[]) => {
-    const fresh = can.filter((does) => !its.some((one) => one.does === does));
-    if (fresh.length === 0) return [];
-    return [button("focus-chip add small", "Add motion", () => void played.change(withMotionOn(played, group, chosen, fresh[0]!, where, registry)), icon("add"), "motion")];
-  };
-  // Motions that follow no rule are shown as they are, each its own.
-  const places = rule === undefined ? [...new Set(all.map(({ use }) => use.slots))].map((where) => ({ slot: String(where ?? "all"), where: where === undefined ? undefined : String(where) })) : placesOf(rule);
-  return [rules, ...places.map(({ slot, where }) => {
-    const its = all.filter(({ use }) => use.slots === where);
-    return el("div", "slot-takes", ...(slot === "" ? [] : [el("small", "", slot)]), ...its.map(chain), ...add(where, its));
-  })];
 }
 
 /** The looks a held shape's own properties stand for: what it may take from its layout, or have itself. */

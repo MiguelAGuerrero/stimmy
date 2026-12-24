@@ -3,7 +3,8 @@
 // it stands, how it is turned, how large, what hue, how much of it shows; and,
 // for what plays the group (reach.ts), how late and how strongly each hears it.
 //
-// A value is one number for every slot, or a curve along one reading of them.
+// A value is one number for every slot, a formula each works out from which it
+// is ("0.4 + 0.6 * wave(position)"), or a curve along one reading of them.
 // Readings go by where a layout's copies are, never by which layout it is, so
 // a row, a grid, a ring, a spiral and a layout inside another are all alike:
 //
@@ -25,7 +26,7 @@
 // (touched.ts).
 
 import { curveAt, type CurvePoint } from "./curves.ts";
-import { hash } from "./formula.ts";
+import { evaluate, hash, motionsIn } from "./formula.ts";
 import type { Val } from "./live.ts";
 
 export type Along = "order" | "across" | "down" | "around" | "middle" | "every other" | "chance" | "touch" | "next";
@@ -36,7 +37,8 @@ export interface Across {
   readonly along: Along;
   readonly points: readonly CurvePoint[];
 }
-export type Given = number | Across;
+/** One number for every slot, a curve over them, or a formula of which slot it is: `index`, `position`, `count`. */
+export type Given = number | string | Across;
 
 /** What a slot is given of how what is in it looks. */
 export type Look = "height" | "width" | "turn" | "scale" | "hue" | "opacity";
@@ -116,6 +118,7 @@ export function readings(along: Along, spots: readonly Spot[], touched?: Touched
 /** A given value for each copy, kept from `min` to `max`. */
 export function givenEach(given: Given, spots: readonly Spot[], { min, max }: { readonly min: number; readonly max: number }, touched?: Touched): number[] {
   if (typeof given === "number") return spots.map(() => kept(given, min, max));
+  if (typeof given === "string") return spots.map((_, index) => kept(evaluate(given, { index, count: spots.length, position: index / spots.length }), min, max));
   return readings(given.along, spots, touched).map((at) => kept(curveAt(given.points, at) ?? min, min, max));
 }
 
@@ -123,6 +126,11 @@ export function givenEach(given: Given, spots: readonly Spot[], { min, max }: { 
 export function checkGiven(name: string, given: Given): void {
   if (typeof given === "number") {
     if (!Number.isFinite(given)) throw new Error(`"${name}" is given ${given}, which is no number`);
+    return;
+  }
+  if (typeof given === "string") {
+    // It is worked out once, so a motion in it would never move: that is a link's to do.
+    if (motionsIn(given).length > 0) throw new Error(`"${name}" has a motion in its formula, which a slot's cannot play`);
     return;
   }
   if (!ALONG.includes(given.along)) throw new Error(`"${name}" goes along "${given.along}", which is no reading of a layout's slots`);

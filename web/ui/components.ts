@@ -26,7 +26,7 @@ import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
 import { measuredRows, shownAs, type Measure, type Measuring } from "./measures.ts";
 import { counted, fallbackScale, numberControl, placeScale, type NumberControl, type Scale } from "./number.ts";
-import { givesRooms, applyEntry, byItself, curveOf, EMITTERS, entriesIn, entryLabel, pathsIn, spreadsIn, formulaOf, freshName, knobNumber, madeCount, movedStep, openAsComponents, repeatGroup, rollRoot, rootFor, STARTERS, starterRoot, selected, switched, withArrangement } from "./compose.ts";
+import { givesRooms, applyEntry, byItself, curveOf, EMITTERS, entriesIn, entryLabel, pathsIn, shapesIn, spreadsIn, formulaOf, freshName, knobNumber, madeCount, movedStep, openAsComponents, repeatGroup, rollRoot, rootFor, STARTERS, starterRoot, selected, switched, withArrangement } from "./compose.ts";
 
 export interface ComponentsContext {
   readonly definition: EntityDefinition;
@@ -697,7 +697,7 @@ export function addPanel(context: ComponentsContext): HTMLElement {
     ...entriesIn(registry, "composition").map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)), () => rootFor(name, entry))),
     ...spreadsIn(registry).map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)), () => rootFor(name, entry))),
   ]);
-  group("Shapes", entriesIn(registry, "shape").map(([name, entry]) => chip(name, entry.about, componentIcon((entry.makes as ShapeMade).kind), () => add(name, byItself(rootFor(name, entry), registry)), () => rootFor(name, entry))));
+  group("Shapes", shapesIn(registry).map(([name, entry]) => chip(name, entry.about, componentIcon((entry.makes as ShapeMade).kind), () => add(name, byItself(rootFor(name, entry), registry)), () => rootFor(name, entry))));
   group("Emitters", EMITTERS.map(({ label, about, root }) => chip(label, about, "arrange", () => add(label, root), () => root)));
   if (context.voice !== undefined) group("Sounds", [chip("voice", "A sound played by touch", "voice", context.voice)]);
   group("Paths", pathsIn(registry).map(([name, entry]) => {

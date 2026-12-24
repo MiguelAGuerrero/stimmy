@@ -11,12 +11,12 @@ import { addedPoint, alongFor, alongOther, curvedPoint, heardAs, motionRule, mov
 const TAP: Heard = { input: "hit", label: "tap", shape: "moment" };
 const span = { min: 0, max: 1 };
 const made = (root: object): EntityDefinition => expandRepeats({ components: {}, properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} }, arrangements: { g: root as ArrangementRoot } } as unknown as EntityDefinition, LIBRARY);
-const row = (more: object = {}) => made({ count: 6, steps: [{ use: "row", knobs: { width: 240, height: 200 } }], each: { d: { use: "rectangle", fit: "fill" } }, ...more });
+const row = (more: object = {}) => made({ count: 6, steps: [{ use: "row", knobs: { width: 240, height: 200 } }], each: { d: { use: "box", fit: "fill" } }, ...more });
 
 test("one thing fills every slot of a starter whose slots are all empty, and the count is still its own", () => {
   const root = starterRoot(STARTERS.find(({ label }) => label === "row ×3")!) as Arrangement;
   assert.ok(allAlike(root));
-  const { root: filled, key } = inEverySlot(root, [], inRoom({ use: "rectangle" }, root, LIBRARY));
+  const { root: filled, key } = inEverySlot(root, [], inRoom({ use: "box" }, root, LIBRARY));
   assert.ok(isArrangement(filled));
   assert.deepEqual(Object.keys(filled.each), [key]);
   assert.equal(allAlike(filled as Arrangement), false);
@@ -25,7 +25,7 @@ test("one thing fills every slot of a starter whose slots are all empty, and the
 });
 
 test("a bar stands on the foot of its room in a row, and by its side in a column", () => {
-  const align = (label: string) => (inRoom({ use: "rectangle" }, starterRoot(STARTERS.find((one) => one.label === label)!) as Arrangement, LIBRARY) as { align?: readonly number[] }).align;
+  const align = (label: string) => (inRoom({ use: "box" }, starterRoot(STARTERS.find((one) => one.label === label)!) as Arrangement, LIBRARY) as { align?: readonly number[] }).align;
   assert.deepEqual(align("row ×3"), [0, 1]);
   assert.deepEqual(align("column ×3"), [-1, 0]);
 });

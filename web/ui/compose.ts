@@ -516,6 +516,9 @@ export function entriesIn(registry: Registry, group: EntryGroup): [string, Libra
   return Object.entries(registry.entries ?? {}).filter(([, entry]) => entry.group === group && !isFilter(entry.makes, registry));
 }
 
+/** The shapes offered: all but those another took the place of. */
+export const shapesIn = (registry: Registry): [string, LibraryEntry][] => entriesIn(registry, "shape").filter(([, entry]) => entry.former !== true);
+
 /** Whether something made draws nothing and changes what is beneath it (docs/layers-plan.md): a layer like a shape, and listed apart. */
 export function isFilter(made: LibraryEntry["makes"] | undefined, registry: Registry): boolean {
   if (made === undefined) return false;
