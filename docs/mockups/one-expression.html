@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>One expression per value</title>
+<meta name="claude:search" content="A pressable phone mockup of a scene editor where a ring of rays is played by touch. Each value of the rays has one expression, shown as rows with sliders or as a single line to type; motions, touch and which copy it is are all parts of it. Dark interface with a live scene above a drawer.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{color-scheme:dark;--panel:#0d0d15;--raised:#141623;--well:#0b0c13;--line:#23263a;--line2:#2f3350;--text:#e4e6f0;--dim:#9aa0b8;--accent:#8a9aff;--touch:#5fe0a8;--clock:#b48cff;--copy:#f1c76a;--mine:#ff9ac8;--bad:#ff8d7a}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:#050508;color:var(--text);font:15px/1.3 Inter,system-ui,sans-serif;overscroll-behavior:none}
+body{display:flex;justify-content:center}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+#page{position:relative;width:100%;max-width:430px;height:100%;max-height:900px;display:flex;flex-direction:column;overflow:hidden;padding-top:env(safe-area-inset-top)}
+#stage{position:relative;flex:1;min-height:150px}
+#scene{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer}
+#hint{position:absolute;left:0;right:0;bottom:8px;text-align:center;color:var(--dim);font-size:13px;pointer-events:none}
+#undo{position:absolute;right:10px;top:10px;width:44px;height:44px;border:1px solid var(--line2);border-radius:12px;background:var(--raised);color:var(--text);display:grid;place-items:center}
+#undo:disabled{opacity:.35}
+svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;width:20px;height:20px}
+#drawer{flex:none;height:61%;display:flex;flex-direction:column;background:var(--panel);border-top:1px solid var(--line2);border-radius:20px 20px 0 0}
+#page.typing #drawer{height:66%}
+#trail{flex:none;display:flex;align-items:center;height:44px;padding:0 4px 0 16px;color:var(--accent);white-space:nowrap}
+#trail i{font-style:normal;color:var(--dim);margin:0 7px}#trail b{color:#fff}
+#trail span{flex:1}#trail button{width:44px;height:44px;color:var(--dim);display:grid;place-items:center}
+#values{flex:none;display:flex;gap:6px;padding:0 12px 8px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+#values button{flex:none;height:44px;padding:0 13px;border:1px solid var(--line2);border-radius:20px;background:var(--raised);color:var(--dim);font-size:14px;display:flex;align-items:center;gap:7px}
+#values button[aria-pressed=true]{border-color:var(--accent);background:#1d2350;color:#fff}
+#values i{width:6px;height:6px;border-radius:3px;background:var(--c)}
+#body{flex:1;overflow-y:auto;overflow-x:hidden;padding:8px 12px calc(20px + env(safe-area-inset-bottom));scrollbar-width:none;overscroll-behavior:contain}
+.row{display:grid;grid-template-columns:104px minmax(0,1fr) 58px 40px;align-items:center;gap:8px;min-height:52px;--c:var(--accent)}
+.row.part{background:color-mix(in srgb,var(--c) 9%,transparent);border-radius:12px;margin-top:6px}
+.row .name{height:48px;padding-left:10px;text-align:left;color:var(--c);display:grid;align-content:center;font-size:15px}
+.row .name small{color:var(--dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row input[type=number]{width:58px;height:36px;border:1px solid var(--line2);border-radius:9px;background:var(--well);color:#fff;font:600 16px Inter,system-ui,sans-serif;text-align:right;padding:0 6px;appearance:textfield;-moz-appearance:textfield}
+input::-webkit-inner-spin-button{display:none}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--c);touch-action:pan-y}
+.icon{width:40px;height:44px;display:grid;place-items:center;color:var(--dim)}
+.icon[aria-pressed=true]{color:#fff;background:#2b2059;border-radius:22px}
+.open{border:1px solid color-mix(in srgb,var(--c) 40%,transparent);border-top:0;border-radius:0 0 12px 12px;padding:6px 10px 10px;margin-top:-6px;padding-top:12px}
+.open h5{margin:6px 0 5px;font:500 13px Inter,system-ui,sans-serif;color:var(--dim)}
+.set{display:grid;grid-template-columns:88px minmax(0,1fr) 46px;gap:8px;align-items:center;min-height:44px;font-size:14px;color:var(--dim)}
+.set output{text-align:right;color:var(--text);font-variant-numeric:tabular-nums}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:4px 12px}
+.open .chips{margin:0 -10px;padding:2px 10px}
+#values::-webkit-scrollbar,.chips::-webkit-scrollbar,#body::-webkit-scrollbar{display:none}
+.chip{flex:none;height:44px;padding:0 13px;border:1px solid var(--line2);border-radius:22px;background:var(--raised);color:var(--text);font-size:14px;display:flex;align-items:center;gap:8px}
+.chip svg{color:var(--c);width:22px;height:16px}
+.chip[aria-pressed=true]{border-color:var(--c);background:color-mix(in srgb,var(--c) 20%,var(--raised))}
+.chip.word{font-family:ui-monospace,Menlo,monospace;color:var(--c)}
+.gap{flex:none;width:1px;background:var(--line2);margin:8px 3px}
+.acts{display:flex;gap:6px;margin-top:8px}.acts button{flex:1;height:44px;border:1px solid var(--line2);border-radius:11px;font-size:14px}
+.acts input{flex:1;height:44px;border:1px solid var(--mine);border-radius:11px;background:var(--well);color:var(--mine);font:16px ui-monospace,Menlo,monospace;padding:0 10px}
+.used{font-size:13px;color:var(--dim);margin:6px 0 0}
+#graph{display:block;width:100%;height:58px;margin-top:10px;border-radius:10px;background:var(--well)}
+.written{display:grid;grid-template-columns:minmax(0,1fr) 40px;align-items:center;width:100%;min-height:48px;margin-top:8px;padding:7px 0 7px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--raised);text-align:left;font:14px/1.55 ui-monospace,Menlo,monospace}
+.written svg{color:var(--dim);justify-self:center}
+.w{font-weight:400;border-radius:5px;color:var(--c);background:color-mix(in srgb,var(--c) 17%,transparent)}
+.field{position:relative;border:1px solid var(--accent);border-radius:12px;background:var(--raised);padding:10px 12px}
+.field.bad{border-color:var(--bad)}
+.field textarea,.field .shown{display:block;width:100%;margin:0;padding:0;border:0;background:none;font:16px/26px ui-monospace,Menlo,monospace;letter-spacing:0;white-space:pre-wrap;overflow-wrap:break-word;resize:none;outline:none;overflow:hidden}
+.field textarea{position:absolute;inset:10px 12px;width:calc(100% - 24px);height:calc(100% - 20px);color:transparent;caret-color:#fff}
+.field textarea::selection{background:rgba(138,154,255,.45)}
+.field .shown{min-height:52px;color:#fff;pointer-events:none}
+.why{color:var(--bad);font-size:13px;min-height:18px;margin:4px 2px 0}
+.done{width:100%;height:46px;margin-top:10px;border-radius:12px;background:var(--accent);color:#0a0d22;font-weight:600}
+@media(min-width:600px){#page{border:1px solid var(--line2);border-radius:28px;margin:auto}}
+</style>
+</head>
+<body>
+<div id="page">
+  <div id="stage"><canvas id="scene" role="img" aria-label="A ring of rays: tap it, hold it, drag on it"></canvas>
+    <button id="undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+    <div id="hint">Tap, hold or drag on the rays</div></div>
+  <div id="drawer"><div id="trail"></div><div id="values"></div><div id="body"></div></div>
+</div>
+<script>
+"use strict";
+{
+// ------------------------------------------------------------ the language
+// One kind of thing: an expression. Arithmetic, what it reads (a touch, the clock, which copy it is), and
+// functions, some of which remember (swell, pulse). A setting is written by its name: swell(hold, build: 2).
+const fract=x=>x-Math.floor(x),hash=x=>fract(Math.sin(x*127.1+311.7)*43758.5453),clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const TAU=2*Math.PI;
+const MATHS={wave:[1,x=>.5-.5*Math.cos(x*TAU)],tri:[1,x=>1-Math.abs(2*fract(x)-1)],saw:[1,fract],sin:[1,Math.sin],cos:[1,Math.cos],tan:[1,Math.tan],abs:[1,Math.abs],sqrt:[1,x=>Math.sqrt(Math.max(0,x))],floor:[1,Math.floor],hash:[1,hash],min:[2,Math.min],max:[2,Math.max],pow:[2,Math.pow],mix:[3,(a,b,t)=>a+(b-a)*t],clamp:[3,clamp]};
+const elastic=t=>t<=0?0:t>=1?1:Math.pow(2,-10*t)*Math.sin((t*10-.75)*TAU/3)+1;
+const MOTIONS={
+  swell:{takes:1,by:"hold",about:"builds while held",knobs:{build:[1.2,.1,6,"s"],release:[.8,.1,4,"s"]},run(s,x,k,dt){
+    if(x!==s.to){s.from=s.v??0;s.up=x>(s.v??0);s.to=x;s.t=0}s.t+=dt;
+    const t=clamp(s.t/(s.up?k.build:k.release),0,1);return s.from+(s.to-s.from)*(s.up?1-(1-t)**3:elastic(t))}},
+  pulse:{takes:1,by:"tap",about:"jumps, falls back",knobs:{rise:[.06,.01,1,"s"],fall:[.6,.05,4,"s"]},run(s,x,k,dt){
+    if(x>0&&!(s.was>0)){s.t=0;s.amp=x;s.from=s.v??0}s.was=x;if(s.t===undefined)return 0;s.t+=dt;
+    if(s.t<k.rise)return s.from+(s.amp-s.from)*s.t/k.rise;return s.amp*(1-clamp((s.t-k.rise)/k.fall,0,1))**2}},
+  drives:{takes:1,by:"hold",about:"speeds up, coasts",knobs:{push:[.5,.05,3,""],drag:[.8,.05,4,""]},run(s,x,k,dt){s.speed=(s.speed??0)+(k.push*x-k.drag*(s.speed??0))*dt;return(s.v??0)+s.speed*dt}},
+  eases:{takes:1,by:"near",about:"goes after it, smoothly",knobs:{time:[.25,.02,3,"s"]},run(s,x,k,dt){return(s.v??0)+(x-(s.v??0))*(1-Math.exp(-dt/k.time))}},
+  trembles:{takes:1,by:"hold",about:"shakes",knobs:{speed:[9,1,20,""]},run(s,x,k,dt,at){s.t=(s.t??0)+dt*k.speed;return x*Math.sin(s.t*3.1+at.i*9)*Math.cos(s.t*1.7+at.i*4)}},
+  breathes:{takes:0,about:"rises and falls",knobs:{seconds:[5,.5,20,"s"]},run(s,x,k,dt){s.t=(s.t??0)+dt/k.seconds;return .5-.5*Math.cos(s.t*TAU)}},
+  spins:{takes:0,about:"goes round",knobs:{seconds:[10,.5,60,"s"]},run(s,x,k,dt){return(s.v??0)+dt/k.seconds}},
+  drifts:{takes:0,about:"wanders by itself",knobs:{seconds:[8,.5,40,"s"]},run(s,x,k,dt,at){s.t=(s.t??hash(at.i)*9)+dt/k.seconds;return .5*Math.sin(s.t*TAU)+.5*Math.sin(s.t*TAU*1.618+at.i)}},
+};
+const READS={tap:"touch",hold:"touch",drag:"touch",near:"touch",time:"clock",index:"copy",position:"copy",count:"copy"};
+const CONST={pi:Math.PI,tau:TAU,golden:180*(3-Math.sqrt(5))};
+const cache=new Map();
+function parse(text){
+  if(cache.has(text))return cache.get(text);
+  let at=0,calls=0;
+  const fail=m=>{throw new Error(m)};
+  const space=()=>{while(/\s/.test(text[at]??""))at++};
+  const eat=c=>{space();if(text.startsWith(c,at)){at+=c.length;return true}return false};
+  const atom=()=>{
+    space();const s=at,rest=text.slice(at);
+    let m=/^-?\s*(\d+\.?\d*|\.\d+)/.exec(rest);
+    if(m){at+=m[0].length;return{num:Number(m[0].replace(/\s/g,"")),s,e:at}}
+    if(eat("-")){const a=atom();return{op:"*",a:{num:-1,s,e:s},b:a,s,e:at,minus:true}}
+    m=/^[A-Za-z_]\w*/.exec(rest);
+    if(m){at+=m[0].length;if(!eat("("))return{name:m[0],s,e:s+m[0].length};
+      const node={call:m[0],args:[],named:{},id:calls++,s};
+      if(!eat(")")){do{space();const k=/^([A-Za-z_]\w*)\s*:/.exec(text.slice(at));if(k){at+=k[0].length;node.named[k[1]]=sum()}else node.args.push(sum())}while(eat(","));if(!eat(")"))fail("a bracket is not closed")}
+      node.e=at;return node}
+    if(eat("(")){const a=sum();if(!eat(")"))fail("a bracket is not closed");return{...a,s,e:at,wrapped:true}}
+    fail(at>=text.length?"it ends too soon":`"${text[at]}" is not expected here`)};
+  const power=()=>{const a=atom();return eat("^")?(b=>({op:"^",a,b,s:a.s,e:b.e}))(power()):a};
+  const product=()=>{let a=power();for(;;){const op=["*","/","%"].find(eat);if(!op)return a;const b=power();a={op,a,b,s:a.s,e:b.e}}};
+  const sum=()=>{let a=product();for(;;){space();const p=at,op=["+","-"].find(eat);if(!op)return a;const b=product();a={op,a,b,s:a.s,e:b.e,p}}};
+  const tree=sum();space();if(at<text.length)fail(`"${text[at]}" is not expected here`);
+  cache.set(text,tree);return tree;
+}
+// ------------------------------------------------------------ what is written
+const N=36;
+const VALUES=[
+  {key:"length",min:0,max:120,unit:""},{key:"width",min:1,max:14,unit:""},{key:"turn",min:-180,max:180,unit:"°"},{key:"radius",min:0,max:90,unit:""},{key:"hue",min:0,max:360,unit:""},
+];
+let doc={set:{length:"40 + 24 * wave(position * 6) + 45 * swell(hold)",width:"4",turn:"0",radius:"34",hue:"225 + 40 * wave(position * 6)"},own:{}};
+const past=[];
+let at={value:"length",open:-1,add:false,times:-1,write:false};
+const keep=()=>{past.push(JSON.stringify(doc));if(past.length>80)past.shift();undo.disabled=false};
+let mem=new Map(),frame=0;
+const live={tap:0,hold:0,drag:0,x:0,y:0,down:false,time:0};
+let nears=[];
+function run(n,cx){
+  if("num" in n)return n.num;
+  if("name" in n){
+    if(cx.args&&n.name in cx.args)return cx.args[n.name];
+    switch(n.name){case"tap":return live.tap;case"hold":return live.hold;case"drag":return live.drag;case"time":return live.time;case"near":return nears[cx.i]??0;case"index":return cx.i;case"position":return cx.i/N;case"count":return N}
+    if(n.name in CONST)return CONST[n.name];
+    if(n.name in doc.own){if(cx.depth>8)throw new Error(`${n.name} reads itself`);return run(parse(doc.own[n.name]),{...cx,src:"own "+n.name,depth:cx.depth+1})}
+    throw new Error(`"${n.name}" is not known`)}
+  if(n.op){const a=run(n.a,cx),b=run(n.b,cx);return n.op==="+"?a+b:n.op==="-"?a-b:n.op==="*"?a*b:n.op==="/"?(b?a/b:0):n.op==="%"?a-b*Math.floor(a/b):Math.pow(a,b)}
+  const args=n.args.map(a=>run(a,cx));
+  const m=MOTIONS[n.call];
+  if(m){
+    if(args.length!==m.takes)throw new Error(m.takes?`${n.call} needs what plays it, as ${n.call}(${m.by})`:`${n.call} takes only its settings`);
+    const k={};for(const key in m.knobs)k[key]=m.knobs[key][0];
+    for(const key in n.named){if(!(key in k))throw new Error(`${n.call} has no "${key}"`);k[key]=Math.max(.001,run(n.named[key],cx))}
+    const id=`${cx.src}/${n.id}/${n.call}/${cx.i}`;let s=mem.get(id);if(!s)mem.set(id,s={});
+    if(s.frame!==frame){s.v=m.run(s,args[0]??0,k,cx.dt,cx);s.frame=frame}
+    return s.v}
+  const f=MATHS[n.call];if(!f)throw new Error(`there is no "${n.call}"`);
+  if(args.length!==f[0]||Object.keys(n.named).length)throw new Error(`${n.call} takes ${f[0]}`);
+  return f[1](...args)}
+const valueOf=(key,i,dt)=>run(parse(doc.set[key]),{i,dt,src:key,depth:0});
+function check(text){const was=mem;mem=new Map();try{const t=parse(text);for(const i of[0,1]){const v=run(t,{i,dt:.016,src:"?",depth:0});if(!Number.isFinite(v))throw new Error("it does not come to a number")}return""}catch(e){return e.message}finally{mem=was}}
+// ------------------------------------------------------------ its parts
+// A sum is its rows: the number it rests at, then a row for each thing added, an amount times what moves it.
+function parts(text){
+  const out=[];(function go(n,sign,p){if((n.op==="+"||n.op==="-")&&!n.wrapped){go(n.a,sign,p);out.push({n:n.b,sign:n.op==="-"?-1:1,p:n.p})}else out.push({n,sign,p})})(parse(text),1,-1);
+  const rows=out.map(t=>{const f=[];(function go(n){if(n.op==="*"&&!n.wrapped&&!n.minus){go(n.a);go(n.b)}else f.push(n)})(t.n);
+    const c=f.find(x=>"num" in x);return{...t,amount:t.sign*(c?c.num:1),coef:c,factors:f.filter(x=>x!==c)}});
+  const base=rows.find(r=>r.factors.length===0);
+  return{base,rows:rows.filter(r=>r!==base)}}
+const splice=(text,s,e,by)=>text.slice(0,s)+by+text.slice(e);
+const num=v=>String(+(+v).toFixed(Math.abs(v)<10?2:Math.abs(v)<100?1:0));
+function withAmount(text,row,v){
+  const mag=row.p<0?num(v):num(Math.abs(v));
+  text=row.coef?splice(text,row.coef.s,row.coef.e,mag):splice(text,row.n.s,row.n.s,mag+" * ");
+  return row.p<0?text:splice(text,row.p,row.p+1,v<0?"-":"+")}
+const without=(text,row)=>row.p<0?splice(text,row.n.s,row.n.e,"0"):splice(text,row.p,row.n.e,"").replace(/\s+$/," ").trim();
+const mains=n=>"call" in n?n.call:"name" in n?n.name:"";
+const kindOf=n=>{const seen=[];(function go(x){if(x.name){if(x.name in doc.own)seen.push("mine");else if(READS[x.name])seen.push(READS[x.name])}if(x.call){if(MOTIONS[x.call]&&!MOTIONS[x.call].takes)seen.push("clock");x.args.forEach(go)}if(x.op){go(x.a);go(x.b)}})(n);return["mine","touch","clock","copy"].find(k=>seen.includes(k))??"accent"};
+const colour=k=>`var(--${k})`;
+// ------------------------------------------------------------ the drawer
+const $=id=>document.getElementById(id),body=$("body"),undo=$("undo");
+const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(tag==="button")e.type="button";e.append(...kids);return e};
+const svg=(d,box="0 0 24 24")=>{const s=document.createElementNS("http://www.w3.org/2000/svg","svg");s.setAttribute("viewBox",box);s.setAttribute("aria-hidden","true");const p=document.createElementNS(s.namespaceURI,"path");p.setAttribute("d",d);s.append(p);return s};
+const LINK="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1",X="M6 6l12 12M18 6 6 18",PEN="M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3",LEFT="m15 5-7 7 7 7",RIGHT="m9 5 7 7-7 7";
+const FACES={swell:"M1 14C8 13 8 3 21 2",pulse:"M1 14h5l3-12 3 12h9",drives:"M1 14C8 14 12 8 21 2",eases:"M1 14C6 3 10 2 21 2",trembles:"M1 8l3-5 3 10 3-10 3 10 3-10 3 7",breathes:"M1 8C5-1 8-1 11 8s6 9 10 0",spins:"M1 14 11 2v12L21 2",drifts:"M1 9c4-9 6 6 10 1s5-9 10 0",wave:"M1 14C4 14 4 2 7 2s4 12 7 12 3-12 7-12",position:"M1 14 21 2",other:"M1 14h4V3h4v11h4V3h4v11h4",hash:"M3 5v0M7 12v0M11 3v0M15 10v0M19 6v0"};
+// The one list of what could move a value: motions a touch plays, ones that go by themselves, and which copy it is.
+const OFFERS=[
+  {label:"swell",text:"swell(hold)",face:"swell"},{label:"pulse",text:"pulse(tap)",face:"pulse"},{label:"near finger",text:"eases(near)",face:"eases"},{label:"drives",text:"drives(hold)",face:"drives"},{label:"trembles",text:"trembles(hold)",face:"trembles"},null,
+  {label:"breathes",text:"breathes()",face:"breathes"},{label:"spins",text:"spins()",face:"spins"},{label:"drifts",text:"drifts()",face:"drifts"},null,
+  {label:"wave",text:"wave(position * 3)",face:"wave"},{label:"along",text:"position",face:"position"},{label:"every other",text:"index % 2",face:"other"},{label:"scatter",text:"hash(index)",face:"hash"},
+];
+const def=()=>VALUES.find(v=>v.key===at.value);
+const setText=(t,quiet)=>{doc.set[at.value]=t;if(!quiet)draw()};
+function shownText(text,into){
+  into.replaceChildren(...text.split(/([A-Za-z_]\w*)/).map((w,i)=>{if(i%2===0)return document.createTextNode(w);
+    const k=w in doc.own?"mine":READS[w]??(MOTIONS[w]?(MOTIONS[w].takes?"touch":"clock"):MATHS[w]||w in CONST?"copy":"");
+    if(!k)return document.createTextNode(w);const b=el("b","w",w);b.style.setProperty("--c",colour(k));return b}))}
+function strip(pick){
+  const box=el("div","chips");box.setAttribute("role","group");box.setAttribute("aria-label","What moves it");
+  const chip=(label,face,kind,text)=>{const b=el("button","chip",svg(FACES[face]??FACES.wave,"0 0 22 16"),label);b.style.setProperty("--c",colour(kind));b.onclick=()=>pick(text);return b};
+  for(const name in doc.own)box.append(chip(name,mains(parse(doc.own[name])),"mine",name));
+  if(Object.keys(doc.own).length)box.append(el("i","gap"));
+  for(const o of OFFERS)box.append(o?chip(o.label,o.face,kindOf(parse(o.text)),o.text):el("i","gap"));
+  return box}
+function slider(min,max,v,label,input,step){const r=el("input");r.type="range";r.min=min;r.max=max;r.step=step??(max-min)/200;r.value=v;r.setAttribute("aria-label",label);r.addEventListener("pointerdown",keep);r.oninput=()=>input(+r.value);r.onchange=()=>draw();return r}
+function line(name,small,v,min,max,input,end){
+  const field=el("input");field.type="number";field.step="any";field.value=num(v);field.setAttribute("aria-label",`${name} amount`);
+  const r=slider(min,max,v,name,x=>{field.value=num(x);input(x)});
+  field.onfocus=keep;field.onchange=()=>{input(+field.value||0);draw()};
+  return el("div","row",name instanceof Node?name:el("button","name",el("span","",name),...(small?[el("small","",small)]:[])),r,field,end)}
+let writtenBox=null;
+const refresh=()=>writtenBox&&shownText(doc.set[at.value],writtenBox);
+// The settings of one thing that moves it: what it reads, and its own.
+function settings(node,get,set){
+  const out=[];
+  const text=get();
+  const chips=(title,names,now,s,e)=>{const box=el("div","chips");for(const n of names){const b=el("button","chip word",n);b.style.setProperty("--c",colour(READS[n]??"clock"));b.setAttribute("aria-pressed",String(n===now));b.onclick=()=>{keep();set(splice(get(),s,e,n==="spins"?"spins()":n));draw()};box.append(b)}out.push(el("h5","",title),box)};
+  const inner=n=>{ // what it reads, times a number
+    if(n.name)return{x:n};if(n.call==="spins")return{x:n};
+    if(n.op==="*"){if("num" in n.b&&(n.a.name||n.a.call))return{x:n.a,by:n.b};if("num" in n.a&&(n.b.name||n.b.call))return{x:n.b,by:n.a}}return undefined};
+  if(MOTIONS[node.call]){
+    const m=MOTIONS[node.call];
+    if(m.takes&&inner(node.args[0]))chips("Played by",["hold","tap","drag","near"],node.args[0].name,node.args[0].s,node.args[0].e);
+    const knobs=el("div","");
+    for(const key in m.knobs){const[rest,min,max,unit]=m.knobs[key],given=node.named[key];
+      if(given&&!("num" in given)){knobs.append(el("div","set",key,el("span","",get().slice(given.s,given.e)),""));continue}
+      const o=el("output","",num(given?given.num:rest)+(unit?` ${unit}`:""));
+      knobs.append(el("div","set",key,slider(min,max,given?given.num:rest,key,v=>{o.textContent=num(v)+(unit?` ${unit}`:"");
+        const now=find(parse(get()),node.id),g=now.named[key];set(g?splice(get(),g.s,g.e,num(v)):splice(get(),now.e-1,now.e-1,`${now.args.length||Object.keys(now.named).length?", ":""}${key}: ${num(v)}`));refresh()}),o))}
+    out.push(knobs)
+  }else if(node.call&&node.args.length===1){
+    const r=inner(node.args[0]);
+    if(r){chips("Reads",["position","index","time","spins"],r.x.name??r.x.call,r.x.s,r.x.e);
+      if(r.by){const o=el("output","",num(r.by.num));out.push(el("div","set","times",slider(0,12,r.by.num,"times",v=>{o.textContent=num(v);const now=find(parse(get()),node.id),q=inner(now.args[0]);set(splice(get(),q.by.s,q.by.e,num(v)));refresh()},.5),o))}}
+  }
+  return out}
+const find=(n,id)=>{let hit;(function go(x){if(x.call){if(x.id===id)hit=x;x.args.forEach(go);Object.values(x.named).forEach(go)}if(x.op){go(x.a);go(x.b)}})(n);return hit};
+function rename(from,to){const w=new RegExp(`\\b${from}\\b`,"g");for(const k in doc.set)doc.set[k]=doc.set[k].replace(w,to);const own={};for(const k in doc.own)own[k===from?to:k]=doc.own[k].replace(w,to);doc.own=own}
+function opened(row,i){
+  const box=el("div","open");box.style.setProperty("--c",colour(kindOf(row.factors[0])));
+  const text=()=>doc.set[at.value];
+  row.factors.forEach((f,k)=>{
+    if(row.factors.length>1){box.append(el("h5","",k===0?"":"times "+(mains(f)||text().slice(f.s,f.e))))}
+    if(f.name&&f.name in doc.own){
+      const name=f.name,field=el("input");Object.assign(field,{value:name,autocapitalize:"off",spellcheck:false});field.setAttribute("aria-label","Its name");
+      field.onchange=()=>{const to=field.value.trim();if(/^[A-Za-z_]\w*$/.test(to)&&!(to in doc.own)&&!READS[to]&&!MOTIONS[to]&&!MATHS[to]&&!(to in CONST)){keep();rename(name,to)}draw()};
+      const go=el("button","",`Undo naming`);go.onclick=()=>{keep();const w=new RegExp(`\\b${name}\\b`,"g"),b=doc.own[name];for(const k in doc.set)doc.set[k]=doc.set[k].replace(w,b);for(const k in doc.own)doc.own[k]=doc.own[k].replace(w,b);delete doc.own[name];draw()};
+      box.append(...settings(parse(doc.own[name]),()=>doc.own[name],t=>{doc.own[name]=t}),el("div","acts",field,go),
+        el("p","used",`Moves ${VALUES.filter(v=>new RegExp(`\\b${name}\\b`).test(doc.set[v.key])).map(v=>v.key).join(", ")}. Change it here and they all follow.`));
+    }else box.append(...settings(f,text,t=>{doc.set[at.value]=t}))});
+  const times=el("button","","× by…");times.setAttribute("aria-label","Multiply it by something else");times.onclick=()=>{at.times=at.times===i?-1:i;draw()};
+  const acts=el("div","acts",times);
+  if(row.factors.length===1&&!(row.factors[0].name in doc.own)&&!READS[row.factors[0].name]){const b=el("button","","Name it");b.onclick=()=>{keep();const f=row.factors[0],t=text();let name=f.call==="swell"?"squeeze":f.call==="pulse"?"kick":"mine";while(name in doc.own)name+="2";doc.own[name]=t.slice(f.s,f.e);setText(splice(t,f.s,f.e,name))};acts.append(b)}
+  box.append(acts);
+  if(at.times===i)box.append(strip(t=>{keep();at.times=-1;setText(splice(text(),row.n.e,row.n.e,` * ${/[%+]/.test(t)?`(${t})`:t}`))}));
+  return box}
+function rowsView(){
+  const d=def(),text=doc.set[d.key],{base,rows}=parts(text),out=[];
+  const link=el("button","icon",svg(LINK));link.setAttribute("aria-label","Move it with…");link.setAttribute("aria-pressed",String(at.add));link.onclick=()=>{at.add=!at.add;draw()};
+  const name=el("div","name",el("span","",d.key));name.style.color="var(--text)";
+  out.push(line(name,"",base?base.amount:0,d.min,d.max,v=>{const t=doc.set[d.key],b=parts(t).base;doc.set[d.key]=b?withAmount(t,b,v):`${num(v)} + ${t}`;refresh()},link));
+  if(at.add)out.push(strip(t=>{keep();at.add=false;const amount=t.startsWith("spins")||t.startsWith("drives")?(d.key==="turn"||d.key==="hue"?360:(d.max-d.min)/2):(d.max-d.min)/3;at.open=-1;setText(`${doc.set[d.key]} + ${num(amount)} * ${/%/.test(t)?`(${t})`:t}`)}));
+  rows.forEach((r,i)=>{
+    const f=r.factors,called=x=>mains(x)||text.slice(x.s,x.e).replace(/^\((.*)\)$/,"$1"),title=called(f[0]);
+    const small=f.length>1?"× "+f.slice(1).map(called).join(" × "):f.map(x=>x.name in doc.own?doc.own[x.name]:x.call?text.slice(x.args[0]?.s??x.e,x.args.at(-1)?.e??x.e):"").filter(Boolean).join(", ");
+    const bin=el("button","icon",svg(X));bin.setAttribute("aria-label",`Remove ${title}`);bin.onclick=()=>{keep();at.open=-1;const t=doc.set[d.key];setText(without(t,parts(t).rows[i]))};
+    const span=Math.max(d.max-d.min,Math.abs(r.amount));
+    const row=line(title,small,r.amount,-span,span,v=>{const t=doc.set[d.key];doc.set[d.key]=withAmount(t,parts(t).rows[i],v);refresh()},bin);
+    row.classList.add("part");row.style.setProperty("--c",colour(kindOf(r.n)));
+    const label=row.querySelector(".name");label.setAttribute("aria-expanded",String(at.open===i));label.onclick=()=>{at.open=at.open===i?-1:i;at.times=-1;draw()};
+    out.push(row);if(at.open===i)out.push(opened(r,i))});
+  const w=el("button","written");writtenBox=el("span");w.append(writtenBox,svg(PEN));w.setAttribute("aria-label","Write it");w.onclick=()=>{at.write=true;keep();draw();document.querySelector("textarea")?.focus()};shownText(text,writtenBox);
+  return[...out,graph,w]}
+function writeView(){
+  const d=def(),area=el("textarea"),shown=el("div","shown"),field=el("div","field",shown,area),why=el("p","why"),hints=el("div","chips"),keys=el("div","chips");
+  Object.assign(area,{value:doc.set[d.key],spellcheck:false,autocapitalize:"off"});area.setAttribute("autocorrect","off");area.setAttribute("aria-label",`${d.key} =`);area.setAttribute("enterkeyhint","done");why.setAttribute("role","alert");
+  const all=()=>[...Object.keys(doc.own),...Object.keys(READS),...Object.keys(MOTIONS),...Object.keys(MATHS),...Object.keys(CONST)];
+  const put=(name,cut)=>{const takes=MOTIONS[name]?`${name}(${MOTIONS[name].takes?MOTIONS[name].by:""})`:MATHS[name]?`${name}(${MATHS[name][0]===1?"position":Array(MATHS[name][0]).fill("1").join(", ")})`:name;
+    const s=area.selectionStart-cut;const before=area.value.slice(0,s);const lead=cut===0&&/[\w)]\s*$/.test(before)?" * ":"";area.setRangeText(lead+takes,s,area.selectionEnd,"end");area.focus();typed()};
+  const word=name=>{const k=name in doc.own?"mine":READS[name]??(MOTIONS[name]?(MOTIONS[name].takes?"touch":"clock"):"copy");const b=el("button","chip word",name);b.style.setProperty("--c",colour(k));b.onpointerdown=e=>e.preventDefault();return b};
+  const near=()=>{const w=/[A-Za-z_]\w*$/.exec(area.value.slice(0,area.selectionStart))?.[0]??"";const f=w?all().filter(n=>n!==w&&n.toLowerCase().startsWith(w.toLowerCase())):[];hints.hidden=f.length===0;keys.hidden=f.length>0;hints.replaceChildren(...f.map(n=>{const b=word(n);b.onclick=()=>put(n,w.length);return b}))};
+  function typed(){const clean=area.value.replace(/[\u00a0\n]/g," ").replace(/×/g,"*").replace(/÷/g,"/").replace(/[–—−]/g,"-");if(clean!==area.value){const c=area.selectionStart;area.value=clean;area.setSelectionRange(c,c)}
+    shownText(area.value,shown);const bad=check(area.value);why.textContent=bad;field.classList.toggle("bad",!!bad);if(!bad)doc.set[d.key]=area.value.trim();near()}
+  keys.append(...all().map(n=>{const b=word(n);b.onclick=()=>put(n,0);return b}));
+  const finish=()=>{at.write=false;at.open=-1;draw()};
+  area.oninput=typed;area.onclick=near;area.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();finish()}};
+  const done=el("button","done","Done");done.onclick=finish;typed();
+  return[field,why,hints,keys,graph,done]}
+const graph=el("canvas");graph.id="graph";graph.setAttribute("role","img");graph.setAttribute("aria-label","What each ray has now");
+function draw(){
+  const d=def(),top=body.scrollTop;$("page").classList.toggle("typing",at.write);
+  const step=by=>{const b=el("button","",svg(by<0?LEFT:RIGHT));b.setAttribute("aria-label",by<0?"The value before":"The next value");b.onclick=()=>{go(VALUES[(VALUES.indexOf(d)+by+VALUES.length)%VALUES.length].key)};return b};
+  $("trail").replaceChildren(el("span","","ring",el("i","","›"),"line",el("i","","›"),el("b","",d.key)),step(-1),step(1));
+  $("values").replaceChildren(...VALUES.map(v=>{const p=parts(doc.set[v.key]).rows,b=el("button","",v.key,...p.slice(0,3).map(r=>{const i=el("i");i.style.setProperty("--c",colour(kindOf(r.n)));return i}));b.setAttribute("aria-pressed",String(v===d));b.onclick=()=>go(v.key);return b}));
+  body.replaceChildren(...(at.write?writeView():rowsView()));body.scrollTop=top}
+const go=key=>{at={value:key,open:-1,add:false,times:-1,write:false};body.scrollTop=0;draw()};
+undo.onclick=()=>{let was;do was=past.pop();while(was===JSON.stringify(doc)&&past.length);if(was)doc=JSON.parse(was);undo.disabled=!past.length;at.open=-1;at.write=false;draw()};
+// ------------------------------------------------------------ the scene
+const scene=$("scene");let W=0,H=0,downAt=0,from=[0,0];
+const fit=()=>{const b=Math.min(devicePixelRatio||1,2);for(const c of[scene,graph]){if(!c.clientWidth)continue;const w=Math.round(c.clientWidth*b),h=Math.round(c.clientHeight*b);if(c.width!==w||c.height!==h){c.width=w;c.height=h}}W=scene.clientWidth;H=scene.clientHeight;return b};
+const place=e=>{const r=scene.getBoundingClientRect();live.x=e.clientX-r.left-W/2;live.y=e.clientY-r.top-H/2};
+let tapped=false;
+scene.addEventListener("pointerdown",e=>{scene.setPointerCapture(e.pointerId);$("hint").hidden=true;place(e);from=[live.x,live.y];live.down=true;live.hold=1;downAt=performance.now()});
+scene.addEventListener("pointermove",e=>{if(live.down){place(e);live.drag=clamp((live.x-from[0])/(W/2),-1,1)}});
+const up=()=>{if(!live.down)return;live.down=false;live.hold=0;live.drag=0;if(performance.now()-downAt<260)tapped=true};
+scene.addEventListener("pointerup",up);scene.addEventListener("pointercancel",up);
+scene.addEventListener("contextmenu",e=>e.preventDefault());
+let last=performance.now(),nearing=0;
+const now={};
+function tick(t){
+  const dt=clamp((t-last)/1000,0,.05);last=t;frame++;live.time+=dt;live.tap=tapped?1:0;if(tapped)nearing=.35;tapped=false;nearing-=dt;
+  const b=fit(),k=Math.min(W,H)/2/150,pen=scene.getContext("2d");
+  nears=Array.from({length:N},(_,i)=>{if(!live.down&&nearing<=0)return 0;const a=i/N*TAU-Math.PI/2+(now.turn?.[i]??0)*Math.PI/180,r=((now.radius?.[i]??0)+(now.length?.[i]??0)/2)*k;return clamp(1-Math.hypot(Math.cos(a)*r-live.x,Math.sin(a)*r-live.y)/(85*k),0,1)});
+  for(const v of VALUES){const was=now[v.key];try{now[v.key]=Array.from({length:N},(_,i)=>valueOf(v.key,i,dt))}catch{now[v.key]=was??Array(N).fill(0)}}
+  pen.setTransform(b,0,0,b,0,0);pen.clearRect(0,0,W,H);pen.translate(W/2,H/2);pen.lineCap="round";
+  for(let i=0;i<N;i++){const a=(i/N)*TAU-Math.PI/2+now.turn[i]*Math.PI/180,r=now.radius[i]*k,e=(now.radius[i]+Math.max(0,now.length[i]))*k;pen.strokeStyle=`hsl(${now.hue[i]} 85% 72%)`;pen.lineWidth=Math.max(.5,now.width[i]*k);pen.beginPath();pen.moveTo(Math.cos(a)*r,Math.sin(a)*r);pen.lineTo(Math.cos(a)*e,Math.sin(a)*e);pen.stroke()}
+  if(graph.isConnected){const g=graph.getContext("2d"),w=graph.clientWidth,h=graph.clientHeight,d=def(),v=now[d.key];g.setTransform(b,0,0,b,0,0);g.clearRect(0,0,w,h);
+    const lo=Math.min(0,d.min,...v),hi=Math.max(d.max,...v),Y=x=>h-4-(x-lo)/(hi-lo)*(h-8),bw=(w-16)/N;g.fillStyle="#6f7ff0";v.forEach((x,i)=>g.fillRect(8+i*bw+1,Math.min(Y(x),Y(0)),bw-2,Math.max(1.5,Math.abs(Y(x)-Y(0)))))}
+  requestAnimationFrame(tick)}
+draw();requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>

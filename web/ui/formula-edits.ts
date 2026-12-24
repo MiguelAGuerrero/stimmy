@@ -4,7 +4,7 @@
 // functions. Data in and data out: where a value is written, what it gives
 // each copy, what may be read there.
 
-import { ALONG_SHAPE, namesIn, pointOf, arrange, CONSTANTS, controlName, controlsOf, evaluate, withOwn, controlWritten, COPY_WORDS, PARENT_WORDS, NEIGHBOURS, FAR_WORDS, SENSE_WORDS, SENSES_AT_REST, copyCentres, FUNCTIONS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type PathSettings, type Formula, type OwnFunction, type Registry } from "../../src/scene/index.ts";
+import { ALONG_SHAPE, namesIn, pointOf, arrange, CONSTANTS, controlName, controlsOf, evaluate, withOwn, controlWritten, COPY_WORDS, PARENT_WORDS, NEAR, NEIGHBOURS, FAR_WORDS, motionWords, playedInput, rackWords, wordsOfMotion, inputShape, SENSE_WORDS, SENSES_AT_REST, copyCentres, FUNCTIONS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type PathSettings, type Formula, type OwnFunction, type Registry } from "../../src/scene/index.ts";
 
 /** A value that may be a formula: a property of what a group's copies hold. */
 export interface FormulaAt {
@@ -32,6 +32,8 @@ export interface FormulaAt {
   readonly scene: readonly string[];
   /** Where it may be a curve along the shape (`ComponentKind.curves`), reading `along`: the properties it is kept as, from end to end. */
   readonly curve?: readonly string[];
+  /** The motions linked on the entity, by the words a formula reads them by. */
+  readonly racks: ReadonlyMap<string, string>;
   /** The shape's other values a formula may read, by key. */
   readonly others: readonly { readonly key: string; readonly label: string }[];
 }
@@ -51,6 +53,7 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
   const root = definition.arrangements?.[group];
   if (root === undefined) return undefined;
   const key = property.slice(component.length + 1);
+  const racks = rackWords(definition.racks ?? {}, registry);
   // A layout's knob written as a formula is no property of the group's path (nothing can drive it, for each copy has its own): found as it would be were it a number.
   const control = controlsOf(group, use.kind === "path" ? numbered(root) : root, registry).find((one) => one.component === component);
   const slot = control?.slots.find((one) => one.property === key);
@@ -70,7 +73,7 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
     for (const [name, value] of Object.entries(holder?.path ?? {})) if (typeof value === "number") given[name] = value;
     delete given[slot.key];
     const others = [...(typeof holder?.count === "number" ? [{ key: "count", label: "count" }] : []), ...beside.map((one) => ({ key: one.key, label: one.key }))];
-    return { property, group, root, component, key, label, written: is ?? (typeof kept === "number" ? kept : slot.kind.rest), copies: [component], words: [], context: "place", scene: [], others, given, at: slot.at };
+    return { property, group, root, component, key, label, written: is ?? (typeof kept === "number" ? kept : slot.kind.rest), copies: [component], words: [], context: "place", scene: [], racks, others, given, at: slot.at };
   }
   if (use.kind === "each") {
     if (!isArrangement(root) || slot.opens !== undefined || slot.of !== "values") return undefined;
@@ -88,7 +91,7 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
     if (copies.length === 0) return undefined;
     // In a group that is itself a copy, which copy that one is can be read too.
     const words = copies.length > 1 ? [...COPY_WORDS, ...(parts.length > 1 ? PARENT_WORDS : [])] : [];
-    return { property, group, root, component, key, label, written, copies, words, context: "copies", scene: copies.length > 1 ? [...SENSE_WORDS, ...FAR_WORDS] : SENSE_WORDS, others: valuesOf(), ...curve };
+    return { property, group, root, component, key, label, written, copies, words, context: "copies", racks, scene: copies.length > 1 ? [...SENSE_WORDS, NEAR, ...FAR_WORDS] : SENSE_WORDS, others: valuesOf(), ...curve };
   }
   if (use.kind === "path") {
     // A knob of the layout, at the top of the group: every copy works it out for itself.
@@ -100,11 +103,11 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
     // What lays out rooms does so once: it reads nothing that moves.
     const uses = readAt(root, slot.at.slice(0, -2)) as { readonly use?: string } | undefined;
     const still = uses?.use !== undefined && registry.entries?.[uses.use]?.container !== undefined;
-    return { scene: still ? [] : SENSE_WORDS, given, at: slot.at, property, group, root, component, key, label, written, copies: Array.from({ length: count }, (_, i) => String(i)), words: count > 1 ? COPY_WORDS : [], context: "layout", others };
+    return { racks, scene: still ? [] : SENSE_WORDS, given, at: slot.at, property, group, root, component, key, label, written, copies: Array.from({ length: count }, (_, i) => String(i)), words: count > 1 ? COPY_WORDS : [], context: "layout", others };
   }
   // One shape, the group's whole: its own values, or its library entry's knob.
   if (component !== group || isArrangement(root) || slot.of !== "values" || slot.at[0] === "path") return undefined;
-  return { property, group, root, component, key, label, written, copies: [component], words: [], context: "one", scene: SENSE_WORDS, others: slot.at[0] === "knobs" ? [] : valuesOf(), ...curve };
+  return { property, group, root, component, key, label, written, copies: [component], words: [], context: "one", racks, scene: SENSE_WORDS, others: slot.at[0] === "knobs" ? [] : valuesOf(), ...curve };
 }
 /** `root` with its layouts' knobs that are formulas left out, so each is found where a number would be. */
 function numbered(root: ArrangementRoot): ArrangementRoot {
@@ -213,7 +216,7 @@ export function across(at: FormulaAt, formula: Formula, registry: Registry, func
   if (at.context === "place") return [typeof formula === "number" ? formula : placeGives(formula, at.given ?? {}, functions)];
   const { functions: _had, ...bare } = rootWith(at, at.root, formula, registry)!;
   const root = (functions === undefined ? bare : { ...bare, functions }) as ArrangementRoot;
-  const made = arrange(at.group, root, registry);
+  const made = arrange(at.group, root, registry, at.racks);
   const restOf = (value: unknown): number => (typeof value === "number" ? value : (value as { readonly rest?: number } | undefined)?.rest ?? 0);
   // A curve: what it is along the shape, for the copy in the middle.
   if (isCurve(at, formula, functions)) {
@@ -226,7 +229,7 @@ export function across(at: FormulaAt, formula: Formula, registry: Registry, func
   const text = withOwn(formula, functions);
   const others = at.given ?? {};
   const count = at.copies.length;
-  return at.copies.map((_, i) => evaluate(text, { ...SENSES_AT_REST, ...others, i, n: count, t: i / count, u: count > 1 ? i / (count - 1) : 0, index: i, count, position: i / count }));
+  return at.copies.map((_, i) => evaluate(text, { ...SENSES_AT_REST, ...Object.fromEntries([...at.racks.keys()].map((word) => [word, 0])), ...others, i, n: count, t: i / count, u: count > 1 ? i / (count - 1) : 0, index: i, count, position: i / count }));
 }
 
 /** Why `formula` cannot be a value at `at`, in a few words; undefined where it can. */
@@ -248,8 +251,10 @@ export const said = (message: string): string =>
 /** A name a formula may use at `at`: what it is, and for a function how many values it takes. */
 export interface Named {
   readonly name: string;
-  readonly of: "copy" | "scene" | "value" | "selector" | "own" | "function" | "constant";
+  readonly of: "copy" | "scene" | "value" | "selector" | "own" | "motion" | "named" | "function" | "constant";
   readonly takes?: number;
+  /** What it is written as where it is put in, if not its name: a motion with what plays it. */
+  readonly text?: string;
 }
 /** A copy's place is the layout's to give, not a value written on the shape: a neighbour's is not read. */
 const PLACES: readonly string[] = ["x", "y", "angle", "scale", "opacity"];
@@ -263,9 +268,29 @@ export function namesAt(at: FormulaAt): Named[] {
     // A neighbour's values, where there is one: a copy among several, reading what the shape has.
     ...(at.context === "copies" && at.words.length > 0 ? NEIGHBOURS.flatMap((which) => at.others.filter(({ key }) => !PLACES.includes(key)).map(({ key }) => ({ name: `${which}.${key}`, of: "selector" as const }))) : []),
     ...Object.entries(at.root.functions ?? {}).map(([name, fn]) => ({ name, of: "own" as const, takes: fn.params.length })),
+    ...(at.scene.length === 0 ? [] : [...at.racks].filter(([name, ref]) => !name.includes(".") || at.racks.get(name.split(".")[0]!) !== ref).map(([name]) => ({ name, of: "named" as const }))),
     ...Object.entries(FUNCTIONS).map(([name, fn]) => ({ name, of: "function" as const, takes: fn.arity })),
     ...Object.keys(CONSTANTS).map((name) => ({ name, of: "constant" as const })),
   ];
+}
+
+/** Every motion of the library as a name to write: its word, and what it is first written as, `swell(hold)`. */
+export function motionNames(registry: Registry): Named[] {
+  const seen = new Set<string>();
+  return [...motionWords(registry).values()].flatMap((name) => {
+    // A state is made with its arrows, never written.
+    if (seen.has(name) || name === "state") return [];
+    seen.add(name);
+    return [{ name: wordsOfMotion(name, registry.expressions![name]!)[0]!, of: "motion" as const, text: firstCall(name, registry) }];
+  });
+}
+/** The motion `behaviour` as it is first written, played by what suits it: `swell(hold)`. */
+export function firstCall(behaviour: string, registry: Registry): string {
+  const one = registry.expressions![behaviour]!;
+  const port = playedInput(one);
+  const takes = port === undefined ? undefined : one.takes?.[port];
+  const plays = port !== undefined && (typeof one.inputs[port] === "string" || typeof takes === "string");
+  return `${wordsOfMotion(behaviour, one)[0]}(${!plays ? "" : (typeof takes === "string" ? takes : inputShape(one.inputs[port]!)) === "moment" ? "tap" : "hold"})`;
 }
 
 /** The group's functions with `name` as `fn`, or without it. */

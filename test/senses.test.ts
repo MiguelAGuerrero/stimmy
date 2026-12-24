@@ -87,7 +87,7 @@ test("offered only where they apply, and refused in words where they do not", ()
   const made = (definition: EntityDefinition) => expandRepeats(definition, LIBRARY);
   const definition = made(grid({ radius: 10 }));
   const scene = (property: string, from = definition) => namesAt(formulaAt(from, property, LIBRARY)!).filter((named) => named.of === "scene").map((named) => named.name);
-  assert.deepEqual(scene("dots › dot (each).radius"), [...SENSE_WORDS, "tap.far", "finger.far"]);
+  assert.deepEqual(scene("dots › dot (each).radius"), [...SENSE_WORDS, "near", "tap.far", "finger.far"]);
   assert.ok(namesAt(formulaAt(definition, "dots › dot (each).radius", LIBRARY)!).some((named) => named.name === "x"));
   assert.deepEqual(scene("dots (path).grid.gap"), SENSE_WORDS);
   const row = made({ ...grid({}), arrangements: { dots: { count: 3, steps: [{ use: "row", knobs: { width: 300, gap: 12 } }], each: { dot: { kind: "disc", properties: { radius: 10 } } } } } } as unknown as EntityDefinition);

@@ -27,7 +27,7 @@ import type { Knob } from "./entity-graph.ts";
 import { wordOf } from "../vocabulary.ts";
 import { remembers } from "./history.ts";
 import { VOICE_GIVES, voiceOf } from "./voices.ts";
-import { besidePlace, fedBy, givesOf, isState, playedBy, tidied } from "./motion-links.ts";
+import { besidePlace, fedBy, formulasRead, formulasRenamed, givesOf, isState, playedBy, tidied } from "./motion-links.ts";
 
 /** What each input of an expression is played by at first: a kind of input, a number, or one of the scene's inputs, which alone will do. */
 export type Takes = Readonly<Record<string, Shape | number | TakenInput>>;
@@ -40,6 +40,8 @@ export type Driver =
   /** A property of the same entity: how far it is from its rest, as a share of its range. */
   | { readonly kind: "value"; readonly property: string; readonly middle: number; readonly range: number }
   | { readonly kind: "shared"; readonly rack: string }
+  /** What a copy reads of itself, as it is written: "wave(position)". No motion: only a value's expression takes it (web/ui/expression-edits.ts). */
+  | { readonly kind: "reading"; readonly text: string }
   /** A motion of another entity, copied: entities do not share nodes, so a motion touched onto another is its own. */
   | { readonly kind: "copy"; readonly use: Pick<BehaviourUse, "behaviour" | "in" | "adds" | "knobs"> };
 
@@ -97,7 +99,7 @@ export const looksBack = (behaviour: string): boolean => remembers(behaviour) !=
 
 /** A behaviour's expression, its inputs and its knobs, for a driver on `component`; undefined where it cannot be played. */
 export function useOf(driver: Driver, defaults: Defaults): Pick<BehaviourUse, "behaviour" | "in" | "adds" | "knobs"> | undefined {
-  if (driver.kind === "shared") return undefined;
+  if (driver.kind === "shared" || driver.kind === "reading") return undefined;
   if (driver.kind === "copy") return driver.use;
   if (driver.kind === "value") return { behaviour: "follows", in: { value: driver.property }, knobs: { middle: driver.middle, range: driver.range } };
   if (driver.kind === "input" || driver.kind === "sound") return useOf({ kind: "motion", motion: PLAYS[driver.shape], by: driver.input, shape: driver.shape }, defaults);
@@ -416,8 +418,8 @@ export function unlink(definition: EntityDefinition, racks: readonly string[], r
   const keys = keysOf(knob);
   const moves = use.moves.filter((move) => !keys.includes(move.to));
   const all = { ...definition.racks };
-  // Moving nothing, it stays while it plays another motion, and a state always.
-  if (moves.length > 0 || isState(use) || playedBy(definition, rack).some((played) => played.rack !== rack)) return { definition: { ...definition, racks: { ...all, [rack]: { ...use, moves } } }, racks };
+  // Moving nothing, it stays while it plays another motion or a formula reads it, and a state always.
+  if (moves.length > 0 || isState(use) || formulasRead(definition, rack) || playedBy(definition, rack).some((played) => played.rack !== rack)) return { definition: { ...definition, racks: { ...all, [rack]: { ...use, moves } } }, racks };
   delete all[rack];
   return tidied(definition, { ...definition, racks: all }, racks.filter((r) => r !== rack));
 }
@@ -591,5 +593,5 @@ export function renamed(definition: EntityDefinition, racks: readonly string[], 
     return value !== null && typeof value === "object" ? (Object.fromEntries(Object.entries(value).map(([key, item]) => [key, heard(item)])) as T) : value;
   };
   const all = Object.fromEntries(Object.entries(definition.racks ?? {}).map(([key, use]) => [key === rack ? name : key, heard(use)]));
-  return { definition: { ...definition, nodes: heard(definition.nodes), links: heard(definition.links), exposes: heard(definition.exposes), racks: all }, racks: racks.map((one) => (one === rack ? name : one)) };
+  return { definition: { ...definition, ...formulasRenamed(definition, rack, name), nodes: heard(definition.nodes), links: heard(definition.links), exposes: heard(definition.exposes), racks: all }, racks: racks.map((one) => (one === rack ? name : one)) };
 }

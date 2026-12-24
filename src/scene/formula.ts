@@ -1,5 +1,6 @@
-// Formulas: arithmetic written as text ("radius * cos(t * tau)"), parsed into
-// plain data and worked out against named numbers (docs/components-plan.md).
+// What an expression is written as: arithmetic as text ("radius * cos(t * tau)"), parsed into
+// plain data and worked out against named numbers (docs/components-plan.md). It may call the library's
+// expressions too, those with a memory of their own: "40 + 45 * swell(hold, build: 2)" (src/scene/motions.ts).
 // An arrangement's steps are formulas over a copy's numbers and its knobs;
 // everything named in the library is written in them.
 //
@@ -23,7 +24,22 @@ export type Expr =
   | { readonly neg: Expr }
   | { readonly not: Expr }
   | { readonly op: "+" | "-" | "*" | "/" | "%" | "^" | Comparison | "and" | "or"; readonly a: Expr; readonly b: Expr }
-  | { readonly call: string; readonly args: readonly Expr[] };
+  | { readonly call: string; readonly args: readonly Expr[] }
+  | MotionCall;
+
+/**
+ * A call to one of the library's expressions, which remembers: what plays it, then its settings by name, and which of
+ * its outputs is read if not the first ("drives(hold, drag: 1).speed").
+ */
+export interface MotionCall {
+  readonly motion: string;
+  readonly args: readonly Expr[];
+  readonly named: Readonly<Record<string, Expr>>;
+  readonly out?: string;
+}
+
+/** What a person does, by the words it is read by: `pulse` of one of these is the motion, of anything else the square wave. */
+export const EVENTS = ["tap", "hold", "drag", "near"] as const;
 
 /** A comparison: 1 when it holds, 0 when not. */
 export type Comparison = "<" | "<=" | ">" | ">=" | "==" | "!=";
@@ -126,7 +142,7 @@ export function withOwn(text: string, own: OwnFunctions | undefined, calling: re
     if (args.length > 0 || last.trim() !== "") args.push(last);
     if (args.length !== fn.params.length) throw new Error(`"${found[0]}" takes ${fn.params.length} argument${fn.params.length === 1 ? "" : "s"}, not ${args.length}`);
     const given = args.map((arg) => withOwn(arg, own, calling));
-    const body = withOwn(fn.body, own, [...calling, found[0]]).replace(/[A-Za-z_@][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*/g, (word) => {
+    const body = withOwn(fn.body, own, [...calling, found[0]]).replace(/[A-Za-z_@][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*(?!\s*:)\b/g, (word) => {
       const which = fn.params.indexOf(word);
       return which < 0 ? word : `(${given[which]})`;
     });
@@ -259,13 +275,25 @@ class Parser {
     if (name !== null) {
       this.at += name[0].length;
       if (this.eat("(")) {
-        const fn = FUNCTIONS[name[0]];
-        if (fn === undefined || !Object.hasOwn(FUNCTIONS, name[0])) this.fail(`there is no function "${name[0]}"`);
         const args: Expr[] = [];
+        const named: Record<string, Expr> = {};
         if (!this.eat(")")) {
-          do args.push(this.either());
-          while (this.eat(","));
+          do {
+            this.space();
+            const key = /^([A-Za-z_][A-Za-z0-9_]*)\s*:/.exec(this.text.slice(this.at));
+            if (key !== null) this.at += key[0].length;
+            const value = this.either();
+            if (key !== null) named[key[1]!] = value;
+            else args.push(value);
+          } while (this.eat(","));
           if (!this.eat(")")) this.fail(`a call to "${name[0]}" is not closed`);
+        }
+        const out = /^\.([A-Za-z_][A-Za-z0-9_]*)/.exec(this.text.slice(this.at));
+        const fn = Object.hasOwn(FUNCTIONS, name[0]) ? FUNCTIONS[name[0]] : undefined;
+        // Whether the library has it is known where it is worked out.
+        if (fn === undefined || out !== null || Object.keys(named).length > 0 || (name[0] === "pulse" && args.some(playsIt))) {
+          if (out !== null) this.at += out[0].length;
+          return { motion: name[0], args, named, ...(out === null ? {} : { out: out[1]! }) };
         }
         if (args.length !== fn.arity) this.fail(`"${name[0]}" takes ${fn.arity} argument${fn.arity === 1 ? "" : "s"}, not ${args.length}`);
         return { call: name[0], args };
@@ -281,6 +309,11 @@ class Parser {
   }
 }
 
+/** The parts a part of a formula is made of. */
+export const partsOf = (e: Expr): readonly Expr[] => ("neg" in e ? [e.neg] : "not" in e ? [e.not] : "op" in e ? [e.a, e.b] : "call" in e ? e.args : "motion" in e ? [...e.args, ...Object.values(e.named)] : []);
+/** Whether what is given reads something a person does. */
+const playsIt = (e: Expr): boolean => ("name" in e ? (EVENTS as readonly string[]).includes(e.name) : partsOf(e).some(playsIt));
+
 /** Every name a formula reads, besides the constants. */
 export function namesIn(formula: Formula): string[] {
   if (typeof formula === "number") return [];
@@ -288,12 +321,19 @@ export function namesIn(formula: Formula): string[] {
   const walk = (e: Expr): void => {
     if ("name" in e) {
       if (!Object.hasOwn(CONSTANTS, e.name)) out.add(e.name);
-    } else if ("neg" in e) walk(e.neg);
-    else if ("not" in e) walk(e.not);
-    else if ("op" in e) {
-      walk(e.a);
-      walk(e.b);
-    } else if ("call" in e) e.args.forEach(walk);
+    } else partsOf(e).forEach(walk);
+  };
+  walk(parseFormula(formula));
+  return [...out];
+}
+
+/** The library's expressions a formula calls, by the words it calls them by. */
+export function motionsIn(formula: Formula): string[] {
+  if (typeof formula === "number") return [];
+  const out = new Set<string>();
+  const walk = (e: Expr): void => {
+    if ("motion" in e) out.add(e.motion);
+    partsOf(e).forEach(walk);
   };
   walk(parseFormula(formula));
   return [...out];
@@ -358,6 +398,11 @@ function walk(e: Expr, scope: Scope, text: string, functions: Readonly<Record<st
       case "or":
         return a !== 0 || b !== 0 ? 1 : 0;
     }
+  }
+  if ("motion" in e) {
+    // At rest a motion adds nothing; what it is given must still be known. Whether there is one of the name is asked where it is played.
+    for (const arg of e.args) walk(arg, scope, text, functions);
+    return 0;
   }
   return functions[e.call]!.fn(...e.args.map((arg) => walk(arg, scope, text, functions)));
 }
