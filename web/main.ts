@@ -5459,9 +5459,9 @@ function watchAlone(): boolean {
   const now = on ? shownAlone(live, places) : aloneNow;
   // Another part: by itself again, but for what the page opens on.
   if (now?.id !== aloneNow?.id) [scopeChoice, fitted] = [undefined, false];
-  // Going through the list, what is chosen is in the scene with the rest dulled; its values worked on, it is alone. The switch says otherwise until something else is chosen.
+  // What is chosen is in its place in the scene with the rest dulled, other copies of it too, through the list and as its values are worked on: by itself it would look like a view of it alone. The switch says otherwise until something else is chosen.
   // A value written as a formula is of every copy: they are all seen while it is.
-  const want = scopeChoice ?? (focusBar?.viewing === true ? (asFormula(live.definition, focusBar.value, LIBRARY) ? "scene" : "alone") : "dulled");
+  const want = scopeChoice ?? (focusBar?.viewing === true && asFormula(live.definition, focusBar.value, LIBRARY) ? "scene" : "dulled");
   inScene = want === "scene";
   dulled = want === "dulled";
   aloneSeen ||= on;
@@ -5470,7 +5470,7 @@ function watchAlone(): boolean {
   if (before !== undefined && on && guideDragging !== undefined) return false;
   // Going through the list, it is the row in its band that is lit, and the rest of the level dulled with everything else (the owner, step 293).
   // Not in a shape that holds others: it is what is worked on there, and stays lit with what it holds.
-  const point = dulled && now !== undefined && focusBar?.focus.at !== "part" ? pointed : undefined;
+  const point = dulled && now !== undefined && focusBar?.viewing !== true && focusBar?.focus.at !== "part" ? pointed : undefined;
   aloneEntity = point?.entity !== undefined && point.entity !== selected && world.entities[point.entity] !== undefined ? point.entity : undefined;
   // Tried, it is what the level is of, with all it holds, and not a row of it: what is touched is what is seen.
   const lit = point?.only !== undefined && point.entity === undefined ? { ...now!, members: point.only } : now;
@@ -5672,7 +5672,7 @@ const insetFrame = document.querySelector<HTMLElement>("#sceneInset")!;
 const insetPart = insetFrame.querySelector("i")!;
 /** Whether what is not chosen shows too, dulled: not with the view fitted to what is chosen, nor while it is tried, when it is by itself. What is drawn and what a touch finds both go by it. */
 const restShows = () => aloneView !== undefined && dulled && !fitted && !triedNow();
-/** The whole scene behind what is chosen, dulled, while the list is gone through: it is seen where it is among the rest. */
+/** The whole scene behind what is chosen, dulled: it is seen where it is among the rest. */
 function drawBackdrop(): void {
   if (!restShows()) return backdrop.hide();
   const view = { left: camera.left, top: -camera.top, width: camera.right - camera.left, height: camera.top - camera.bottom };
