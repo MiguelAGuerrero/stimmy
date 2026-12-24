@@ -248,7 +248,7 @@ const SHAKE = 0.006;
 export const isGrains = (b: Block): boolean => b.steps >= GRAINS && Math.min(b.lanes.length.from, b.lanes.length.to) >= 2;
 
 /** What is played in place of a kind of part the sound has none of. */
-const INSTEAD: Readonly<Record<Role, readonly Role[]>> = { windup: ["attack", "release"], attack: ["release", "windup"], release: ["attack", "windup"] };
+const INSTEAD: Readonly<Record<Exclude<Role, "region">, readonly Role[]>> = { windup: ["attack", "release"], attack: ["release", "windup"], release: ["attack", "windup"] };
 
 /**
  * What each block of a sequence reads: the part chosen for it, or what its slot

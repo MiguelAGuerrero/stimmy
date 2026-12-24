@@ -4838,7 +4838,19 @@ What had been lost: step 345 moved a state's name from the first thing in its pa
 
 Checked: type check, tests, build; on an emulated phone at 402×778 and at 1280×800: a state renamed, one added and gone to, a condition picked and a second, the picker with a circle beside a ring of circles. Not tried on a real phone.
 
-### Step 387: the motions in an empty Motions (the owner: "The motions empty state is ambiguous")
+### Step 387: any region of a sound played by a moment, called anything, and a moment cleared by pressing what is chosen (the owner: "I should be able to mark any regions that I like", "quickly assign none")
+
+A moment of the Voice view could play only what was marked as a build-up, a hit or a tail, and clearing it meant scrolling to a None card at the end of Does.
+
+- **Marked where it is used**: with a moment open, a drag on the wave marks a region, over other parts or not, and that moment plays it at once. ＋ Region, first under Plays, marks one in the widest stretch with nothing on it. With no moment open, a drag marks one and opens it.
+- **A region is no kind of part** (`region`, a role in `web/sources/parts.ts` and a spot in `web/sources/voice.ts`), so no template's slot takes it for a hit. Up to 16 parts a sound.
+- **Any part may have a name of its own** (`name`, `named`), typed in its Name row, where Kind was: Build-up, Hit and Tail are names to press there. It is the sound's, so the sequence editor says it too.
+- **Shaped where it is used**: a part that only the moment open plays has its ends and slides there; one that others play too is opened first, so none is changed unseen.
+- **Undo** in a moment too, taking back the mark and what it changed of the moments. A region deleted leaves the moments that played it empty, until undone.
+- **Cleared by a press**: what is chosen under Plays and under Does has a small ×. Chosen for again, the moment does the rest as before. None is gone from Does.
+- **Checked**: type check, tests, build; on emulated phones at 390×844, 320×568 and on its side. Not tried on a real phone.
+
+### Step 388: the motions in an empty Motions (the owner: "The motions empty state is ambiguous")
 
 With nothing moving a thing yet its Motions view was blank, with no way to add one: a motion was made only from a value's link (left open at step 305).
 

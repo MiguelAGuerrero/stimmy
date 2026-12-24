@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { volumeCurve } from "../web/sources/analyse.ts";
 import { checkMarks } from "../web/sources/clip.ts";
 import { KNOBS, moveOf, MOVES, surprised, withMove } from "../web/sources/moves.ts";
-import { fitParts, newPart, partAt, partName, partsFrom, roomFor, slidTo, withEnd, WHOLE, type SoundPart } from "../web/sources/parts.ts";
+import { fitParts, named, newPart, partAt, partName, partsFrom, roomFor, slidTo, withEnd, WHOLE, type SoundPart } from "../web/sources/parts.ts";
 import { findPhases, fitPhases } from "../web/sources/phases.ts";
 import { block, checkRecipe, checkSequence, drawn, loopLength, MOST_ROWS, PRESETS, sequenceMarks, slotsOf, stepsOf, valueAt, withLane, withSlots, type Sequence } from "../web/sources/sequence.ts";
 import { windUpSamples, EXAMPLE_RATE } from "../web/audio/example.ts";
@@ -213,4 +213,19 @@ test("a sequence read back is made safe", () => {
   assert.equal(safe.rows[0]![0]!.phase, "all");
   assert.equal(safe.rows[0]![0]!.lanes.pitch.to, 24);
   assert.deepEqual(checkSequence(undefined), PRESETS["In order"]);
+});
+
+test("a region is no kind of part, may have any name, and is kept with both", () => {
+  const within = { start: 0, end: 2 };
+  const parts: SoundPart[] = [{ id: "attack", role: "attack", start: 0, end: 0.2 }];
+  const one = newPart(parts, 1.4, 0.6, within, "region");
+  assert.deepEqual([one.role, one.start, one.end], ["region", 0.6, 1.4]);
+  const two = { ...one, id: "p2", start: 1.5, end: 1.9 };
+  assert.deepEqual([partName([...parts, one], one), partName([...parts, one, two], two)], ["Region", "Region 2"]);
+  const breath = named(two, "  my   breath ");
+  assert.equal(partName([...parts, one, breath], breath), "my breath");
+  // One with a name of its own is not counted among those of its kind.
+  assert.equal(partName([...parts, one, breath], one), "Region");
+  assert.deepEqual(fitParts([...parts, one, breath], within), [...parts, one, breath]);
+  assert.deepEqual(named(breath, " "), two);
 });
