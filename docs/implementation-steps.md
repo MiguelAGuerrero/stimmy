@@ -4298,7 +4298,15 @@ Checked: type check, tests, build; at 390×780 on a ring of 16: `2 + previous.le
 
 Checked: type check, 1096 tests, build; on an emulated phone at 402×874 and 320×640, and at 1280×800: a circle, two shapes with states of the whole, a sunflower of 300; a condition on scale typed, a second with any; a value changed in a state and reset; Try. Picking from 300 copies went from 2 s to under 0.2 s. Not tried on a real phone.
 
-### Step 346: six radial scenes written as formulas (the owner: "There were supposed to be scenes added to show the expressive power of the functions feature")
+### Step 346: a neighbour read as it moves
+
+- **`previous.length` follows the neighbour while the scene runs**, where something moves that value on the copies: a link on the shape for every copy, a group's, or a step's move. It is then the neighbour's own property, read a step late (`{ ref: "ring 3 bar.length" }`, a `Live`; `beside` in `Env` names the copy), so whatever moves the neighbour is in it: its link, its delay, its group. A formula round it (`2 + previous.length / 10`) is nodes for the part that moves, as any live formula (step 196).
+- Nothing moving it, it stays a number worked out once, and no node or link is made.
+- Not read live: a link the person made to one copy alone, and copies of a group whose `along` is shifted (`on`), which read as written. A value that itself reads a neighbour is still refused, live or not, so a change is not yet passed down a row from copy to copy.
+
+Checked: type check, 1093 tests (a ring of four, length linked to a level, width reading it plainly and inside a formula), build. Engine only: nothing in the editor changed.
+
+### Step 347: six radial scenes written as formulas (the owner: "There were supposed to be scenes added to show the expressive power of the functions feature")
 
 `web/scenes/radial.ts`: the designs of `docs/mockups/formula-values.html` as scenes to play, after Circle in the launcher. Each is one shape held by a group (Rose, two groups of a line and a bead), its values formulas of `index`, `count` and `position`. The mockup's tapered line is a `free` shape here, its corners written as formulas.
 
