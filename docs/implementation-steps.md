@@ -5090,7 +5090,13 @@ Known, as for every library shape written out: what was a share of its size is t
 
 Checked: type check, tests (`test/ribbon.test.ts`: six library shapes written out are the shapes they were), build; on an emulated iPhone 13, a strand and a ribbon added to a new scene and a colour picked, refused before and taken after, and the scene reopened.
 
-### Step 410: every formula well formed (the owner: "that formula area is a case study for other potential points of failure. So just ensure that all of our functions are well formed")
+### Step 410: an empty scene offers no effect (the owner: "Special case for an empty scene, the add an effect shouldn't be there")
+
+With nothing in a scene, or in a component, there is nothing for an effect to change: ＋ Effect is not in the header until something is added, and goes again if the last thing is taken out.
+
+Checked: type check, tests, build; on an emulated iPhone 13, a blank scene, a circle added, and undone with the effects open.
+
+### Step 411: every formula well formed (the owner: "that formula area is a case study for other potential points of failure. So just ensure that all of our functions are well formed")
 
 Step 409's fault was a formula nobody wrote, refused once something beside it was changed. Everything that brings a formula was tried the same way: every shape, layout, step, selector, composition and emitter, every group of the page's scenes, each kind's box and handles, each value at rest and at both its ends, and every word the formula editor offers, written where it offers it. What that found, mended:
 

@@ -2856,10 +2856,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         // The scene itself holds things, not shapes: one added to it is in a holder of its own, beside the others.
         head.append(chip("＋ Add", "Add a shape or a layout of copies from the library", atRoot ? scene.add : () => go({ at: "adding" }), "add"));
         if (hooks.parts.editing !== undefined) head.append(chip("Done", "Back to where this component was opened", hooks.parts.done, "fill"));
-        // Where the scene holds several things, one on the finished picture; else a layer in front of all there is.
-        if (atRoot && root !== undefined) head.append(chip("＋ Effect", "Add an effect on the whole scene", () => visit({ entity: root, to: { at: "adding" } }), "add"));
-        else head.append(effectChip());
         const held = top ? sceneContents() : contentsOf(scene.chosen());
+        // Nothing here is nothing to change the look of: an effect is offered once there is something (the owner).
+        if (held.length === 0) {
+          if (choice === "effect") choice = undefined;
+        }
+        // Where the scene holds several things, one on the finished picture; else a layer in front of all there is.
+        else if (atRoot && root !== undefined) head.append(chip("＋ Effect", "Add an effect on the whole scene", () => visit({ entity: root, to: { at: "adding" } }), "add"));
+        else head.append(effectChip());
         body.append(held.length > 0 ? layered(definition, held) : emptyView(hooks.parts.editing === undefined ? "This scene is empty" : "This component is empty", { label: "Add a shape", icon: "add", run: atRoot ? scene.add : () => go({ at: "adding" }) }));
         // The scene as a whole has no properties but its effects', which are theirs.
         // What every level has, whatever it is (the owner, step 295): its place first.
