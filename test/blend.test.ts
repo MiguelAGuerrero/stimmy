@@ -6,7 +6,7 @@ import { windUpSamples } from "../web/audio/example.ts";
 import { checkBlend, FIRST_TOUCHUP, TOUCHUPS, touchupOf, UNBLENDED } from "../web/sources/blend.ts";
 import { createMeasures, dressed, enters, isHit, JUMP, jumpsIn, pitchOf, remixes, trusted, whole } from "../web/sources/blended.ts";
 import { flatness } from "../web/sources/hits.ts";
-import { BEHAVIOURS, checkPlay, createPerformer, UNBENT, type Hush, type Play, type VoiceStep } from "../web/sources/voice.ts";
+import { BEHAVIOURS, checkPlay, createPerformer, UNBENT, voiceStep, type Hush, type Play, type VoiceStep } from "../web/sources/voice.ts";
 
 const RATE = 22050;
 const channel = windUpSamples(RATE);
@@ -70,8 +70,8 @@ function played(play: Play, lasts: number, until = 2.5) {
   return { steps, hushes, busy: performer.busy };
 }
 
-test("a hit that outlasts its tap goes under the tail, or out; without a blend it is cut as before", () => {
-  const under = (play: Play) => played(play, 0.12).hushes.filter(({ slot }) => slot === "touch");
+test("a hit that outlasts its touch goes under what is held, or out; without a blend it is cut as before", () => {
+  const under = (play: Play) => played(play, 0.5).hushes.filter(({ slot }) => slot === "touch").slice(0, 1);
   assert.deepEqual(under(BEHAVIOURS.Arp!).map(({ over, under }) => [over, under]), [[0.05, undefined]]);
   assert.deepEqual(under({ ...BEHAVIOURS.Arp!, blend: TOUCHUPS.Smooth }).map(({ over, under }) => [over, under]), [[0.3, 0.4]]);
   assert.deepEqual(under({ ...BEHAVIOURS.Arp!, blend: { ...TOUCHUPS.Smooth, over: 0 } }).map(({ over, under }) => [over, under]), [[0.3, undefined]]);
@@ -120,4 +120,37 @@ test("a pitch is matched only as far as it is sure, and noise not at all", () =>
   assert.equal(trusted({ ...it, note: 0, sure: 1, noisy: 0.5 }), 0);
   const { note: _none, ...unpitched } = it;
   assert.equal(trusted(unpitched), 0);
+});
+
+test("a sustain is one unbroken sound for as long as it is held, where grains and steps rise and fall", () => {
+  const rate = 22050;
+  const sound = Float32Array.from({ length: rate * 3 }, (_, i) => {
+    const t = i / rate;
+    return t < 0.2 ? 0.9 * Math.exp(-t * 20) * Math.sin(2 * Math.PI * 330 * t) : 0.5 * Math.exp(-(t - 0.2) * 0.8) * Math.sin(2 * Math.PI * 220 * t);
+  });
+  const parts = [{ id: "a", role: "attack" as const, start: 0, end: 0.2 }, { id: "r", role: "release" as const, start: 0.2, end: 3 }];
+  const held = createMeasures({ channel: sound, rate, ground: groundOf([sound], rate, { start: 0, end: 3 }, parts), gain: 1, period: 0.5 });
+  const ripple = (name: string) => {
+    const env = held("hold", BEHAVIOURS[name]!)!.env.slice(5, 75);
+    return 20 * Math.log10(Math.max(...env) / Math.max(Math.min(...env), 1e-6));
+  };
+  assert.ok(ripple("Sustain") < 1, `${ripple("Sustain")} dB`);
+  assert.ok(ripple("Freeze") > 6 && ripple("Arp") > 6);
+});
+
+test("a tap plays its touch and nothing after it: letting go is heard only after a hold", () => {
+  for (const play of [BEHAVIOURS.Arp!, BEHAVIOURS.Echo!, BEHAVIOURS.Sustain!, { ...BEHAVIOURS.Arp!, blend: TOUCHUPS.Smooth }]) {
+    const tapped = played(play, 0.08);
+    assert.ok(tapped.steps.length > 0 && tapped.steps.every(({ slot }) => slot === "touch"), tapped.steps.map(({ slot }) => slot).join());
+    assert.ok(!tapped.hushes.some(({ slot, at }) => slot === "touch" && at > 0.05), "what it struck rings out");
+    assert.ok(played(play, 0.4).steps.some(({ slot }) => slot === "go"));
+  }
+});
+
+test("played higher, a step still lasts until the next: it goes round the later part of its stretch", () => {
+  const up = (pitch: number) => voiceStep("hold", BEHAVIOURS.Arp!.slots.hold!, 0, 0, UNBENT, { ...UNBENT, pitch }, ground, 0.5);
+  assert.equal(up(0).round, undefined);
+  const high = up(24);
+  assert.ok(high.lasts >= high.gap, `${high.lasts} of ${high.gap}`);
+  assert.ok(high.round !== undefined && high.round[0] >= high.from && high.round[1] > high.round[0]);
 });
