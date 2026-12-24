@@ -4371,6 +4371,14 @@ Mockups: `docs/mockups/add-columns.html`, `docs/mockups/drawer-heights.html`. On
 
 Checked: type check, tests, build; on an emulated phone at 402×778, 390×664 and 320×568, every view at the three heights, and at 1400×900 and 750×342. At 320×568 Add scrolls a little when the drawer is at its highest. Not tried on a real phone.
 
+### Step 351: a drag that keeps its frames (the owner: "investigate the orbital, I'm getting performance drops"; "use it as a case study for seeing where our rendering pipeline is weak")
+
+- While something was touched, the page laid out the whole entity up to three times an engine step to know what the finger was on. It is laid out **once a frame, for all that ask** (`web/surfaces.ts`), and `layout` keeps the names it reads (`layingOf`, `src/scene/entity.ts`).
+- **A plain shape clipped inside another is drawn straight onto it**, with no picture of its own and no copy (`insideOf`, `isPlainInside`, `web/render/draw.ts`). The same picture in every scene.
+- A frame of a drag in Orbitals: 55 ms of the page's work to 9, in the container. The scene is as it was. The rest of what it showed, ranked, is in `docs/performance-plan.md`, Case study.
+
+Checked: type check, tests, build, bench; the pictures of the 16 built-in scenes that blend or clip, before and after, pixel by pixel; a drag in four scenes on an emulated iPhone 13. Not measured on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
