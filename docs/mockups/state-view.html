@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>A state as a view of the component</title>
+<style>
+:root{color-scheme:dark;--panel:#0d0d15;--raised:#161824;--line:#23263a;--line2:#2f3350;--text:#e4e6f0;--dim:#9aa0b8;--accent:#8a9aff;--c:transparent}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:#000;color:var(--text);font:15px/1.3 Inter,system-ui,sans-serif;overscroll-behavior:none}
+body{display:flex;justify-content:center}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+[hidden]{display:none!important}
+#page{width:100%;max-width:430px;height:100%;max-height:900px;display:flex;flex-direction:column;background:#000}
+#scene{flex:1;min-height:0;width:100%;display:block;touch-action:none}
+#drawer{flex:none;height:56%;display:flex;flex-direction:column;background:var(--panel);border:1.5px solid var(--line2);border-bottom:0;border-radius:20px 20px 0 0;min-height:0;transition:border-color .2s,box-shadow .2s}
+/* In a state: the drawer wears its colour and its name, whatever view is open. */
+#drawer.in{border-color:var(--c);box-shadow:0 -6px 28px -8px var(--c)}
+#band{flex:none;display:flex;align-items:center;gap:6px;height:44px;padding:0 8px 0 14px;border-radius:18px 18px 0 0;background:color-mix(in srgb,var(--c) 22%,var(--panel));transition:background .2s}
+#drawer:not(.in) #band{background:none}
+#trail{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--accent);font-size:15px}
+#trail b{color:#fff;font-weight:600}#trail i{color:var(--dim);font-style:normal;margin:0 6px}
+#configs{display:flex;gap:4px}
+#configs button{height:30px;padding:0 11px;border-radius:15px;border:1.5px solid var(--k);color:var(--text);font-size:13px;display:flex;align-items:center;gap:6px}
+#configs button::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--k)}
+#configs button[aria-pressed=true]{background:var(--k);color:#0a0b12;font-weight:600}#configs button[aria-pressed=true]::before{background:#0a0b12}
+#done{width:36px;height:36px;color:#fff;font-size:18px}
+#tabs{flex:none;display:flex;border-bottom:1px solid var(--line)}
+#tabs button{flex:1;height:46px;color:var(--dim);font-size:11px;display:grid;justify-items:center;align-content:center;gap:3px;border-bottom:2px solid transparent;position:relative}
+#tabs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#tabs [aria-selected=true]{color:#fff;border-color:var(--accent)}
+#drawer.in #tabs [aria-selected=true]{border-color:var(--c)}
+#tabs .mark{position:absolute;top:6px;right:calc(50% - 16px);width:7px;height:7px;border-radius:50%;background:var(--c)}
+#body{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;padding:10px 14px 14px;overscroll-behavior:contain}
+.row{display:grid;grid-template-columns:86px 1fr 52px 32px;align-items:center;gap:8px;min-height:46px}
+.row label{color:var(--dim);font-size:14px;display:flex;align-items:center;gap:6px}
+.row label::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:transparent}
+.row.own label{color:#fff}.row.own label::before{background:var(--c)}
+.row input{width:100%;height:36px;accent-color:var(--accent);touch-action:pan-y}
+.row.own input{accent-color:var(--c)}
+.row output{text-align:right;font-variant-numeric:tabular-nums;font-size:14px}
+.row .back{width:32px;height:32px;border-radius:8px;color:var(--dim);font-size:16px;visibility:hidden}
+.row.own .back{visibility:visible}
+.row .was{grid-column:2/3;height:0;position:relative;top:-9px;pointer-events:none}
+.row .was i{position:absolute;top:0;width:2px;height:10px;margin-left:-1px;background:var(--dim);border-radius:1px}
+#chart{display:block;width:100%;height:150px;touch-action:manipulation}
+#chart text{fill:var(--text);font-size:15px;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+#chart .words{fill:var(--dim);font-size:13px}
+#chart .state rect{fill:#11131d;stroke:var(--k);stroke-width:1.5}
+#chart .state.on rect{fill:color-mix(in srgb,var(--k) 38%,#11131d)}
+#chart .state.chosen rect{stroke:#fff;stroke-width:2.5}
+#chart .state{cursor:pointer}
+#chart .line{fill:none;stroke:#7d84a3;stroke-width:2}#chart .tip{fill:#7d84a3}
+#chart .dots circle{fill:var(--k)}
+h5{margin:10px 0 2px;font:500 12px Inter,system-ui,sans-serif;color:var(--dim)}
+@media(min-width:600px){#page{border:1px solid var(--line2);border-radius:28px;overflow:hidden}}
+</style>
+</head>
+<body>
+<div id="page">
+  <canvas id="scene" role="img" aria-label="The scene: a ring of lines, each tapped to try its states"></canvas>
+  <div id="drawer">
+    <div id="band">
+      <div id="trail"></div>
+      <div id="configs" role="group" aria-label="The state being edited"></div>
+      <button id="done" aria-label="Leave the state" hidden>×</button>
+    </div>
+    <div id="tabs" role="tablist"></div>
+    <div id="body"></div>
+  </div>
+</div>
+<script>
+"use strict";
+// The component: a line, twelve of them in a ring. Its properties, by the view they are in.
+const PROPS=[
+  {key:"out",label:"distance",view:"Transform",min:0,max:90,unit:"",rest:34},
+  {key:"turn",label:"turn",view:"Transform",min:-90,max:90,unit:"°",rest:0},
+  {key:"scale",label:"scale",view:"Transform",min:40,max:200,unit:"%",rest:100},
+  {key:"length",label:"length",view:"Shape",min:10,max:120,unit:"",rest:52},
+  {key:"thick",label:"thickness",view:"Shape",min:2,max:30,unit:"",rest:9},
+  {key:"round",label:"rounding",view:"Shape",min:0,max:100,unit:"%",rest:100},
+  {key:"hue",label:"hue",view:"Appearance",min:0,max:360,unit:"°",rest:232},
+  {key:"bright",label:"brightness",view:"Appearance",min:20,max:100,unit:"%",rest:78},
+  {key:"opacity",label:"opacity",view:"Appearance",min:0,max:100,unit:"%",rest:85},
+];
+// A state is the values it gives while it is on, and nothing else: the rest are the component's own.
+const STATES={
+  calm:{name:"calm",colour:"#f0a070",sets:{}},
+  excited:{name:"excited",colour:"#6fd3ff",sets:{length:92,thick:14,hue:318,bright:92,turn:24}},
+};
+const VIEWS=[["Transform",'<path d="M10 2v16M2 10h16M10 2l-2.5 2.5M10 2l2.5 2.5M10 18l-2.5-2.5M10 18l2.5-2.5M2 10l2.5-2.5M2 10l2.5 2.5M18 10l-2.5-2.5M18 10l-2.5 2.5"/>'],["Shape",'<path d="M10 2.5l6.5 3.75v7.5L10 17.5l-6.5-3.75v-7.5z"/>'],["Appearance",'<path d="M10 2.5c3 3.6 5 6 5 8.6a5 5 0 0 1-10 0c0-2.600 2-5 5-8.600z"/>'],["States",'<rect x="2" y="6" width="16" height="8" rx="4"/><circle cx="13.500" cy="10" r="2" fill="currentColor"/>']];
+const N=12;
+let view="States",editing;                 // the state whose view of the component is open, if any
+const copies=Array.from({length:N},()=>({share:0,until:0}));   // how far each copy is into excited, and until when
+const $=id=>document.getElementById(id),el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.append(...kids);return e};
+const valueIn=(state,key)=>STATES[state]?.sets[key]??PROPS.find(p=>p.key===key).rest;
+
+// ---------------------------------------------------------------- the scene
+const scene=$("scene");
+function paint(now){
+  const by=Math.min(devicePixelRatio||1,2),w=scene.clientWidth,h=scene.clientHeight;
+  if(scene.width!==Math.round(w*by)||scene.height!==Math.round(h*by)){scene.width=Math.round(w*by);scene.height=Math.round(h*by)}
+  const g=scene.getContext("2d");g.setTransform(by,0,0,by,0,0);g.clearRect(0,0,w,h);
+  const k=Math.min(w,h)/330;g.translate(w/2,h/2);g.globalCompositeOperation="lighter";
+  copies.forEach((copy,i)=>{
+    // In a state's view, every copy is held in it: what is seen is that configuration.
+    const to=editing!==undefined?(editing==="excited"?1:0):now<copy.until?1:0;
+    copy.share+=(to-copy.share)*(editing!==undefined?.3:to?.25:.05);
+    const s=copy.share,v=key=>valueIn("calm",key)+(valueIn("excited",key)-valueIn("calm",key))*s;
+    const a=i/N*2*Math.PI,size=v("scale")/100;
+    g.save();g.rotate(a);g.translate(0,-(v("out")+v("length")*size/2)*k);g.rotate(v("turn")*Math.PI/180);
+    const [lw,lh]=[v("thick")*size*k,v("length")*size*k];
+    g.beginPath();g.roundRect(-lw/2,-lh/2,lw,lh,Math.min(lw,lh)/2*v("round")/100);
+    g.fillStyle=`oklch(${v("bright")/100} .15 ${v("hue")} / ${v("opacity")/100})`;g.fill();g.restore();
+  });
+  g.globalCompositeOperation="source-over";
+  dots();
+  requestAnimationFrame(paint);
+}
+// A copy is tried where it is: a touch on it in the scene is its tap.
+scene.addEventListener("pointerdown",e=>{
+  if(editing!==undefined)return;
+  const r=scene.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;
+  const i=((Math.round(Math.atan2(x,-y)/(2*Math.PI)*N)%N)+N)%N;
+  copies[i].until=performance.now()+1600;
+});
+
+// ---------------------------------------------------------------- the drawer
+function band(){
+  const drawer=$("drawer"),st=editing&&STATES[editing];
+  drawer.classList.toggle("in",!!st);drawer.style.setProperty("--c",st?st.colour:"transparent");
+  $("trail").replaceChildren(...(st?[el("b","","straight line")]:["Scene 1",el("i","","›"),"ring ×12",el("i","","›"),el("b","","straight line")]));
+  $("configs").replaceChildren(...(st?Object.entries(STATES).map(([id,s])=>{
+    const b=el("button","",s.name);b.style.setProperty("--k",s.colour);b.setAttribute("aria-pressed",id===editing);
+    b.addEventListener("click",()=>{editing=id;render()});return b}):[]));
+  $("done").hidden=!st;
+}
+function tabs(){
+  $("tabs").replaceChildren(...VIEWS.map(([name,path])=>{
+    const b=el("button","");b.setAttribute("role","tab");b.setAttribute("aria-selected",name===view);
+    b.innerHTML=`<svg viewBox="0 0 20 20" aria-hidden="true">${path}</svg>`;b.append(name);
+    // A dot on the views where this state says something of its own.
+    if(editing&&PROPS.some(p=>p.view===name&&p.key in STATES[editing].sets))b.append(el("span","mark"));
+    b.addEventListener("click",()=>{view=name;render()});return b;
+  }));
+}
+function row(p){
+  const st=editing&&STATES[editing],own=!!st&&p.key in st.sets;
+  const value=st?valueIn(editing,p.key):p.rest;
+  const r=el("div",`row${own?" own":""}`),label=el("label","",p.label),input=el("input"),out=el("output","",`${Math.round(value)}${p.unit}`),back=el("button","back","↺");
+  Object.assign(input,{type:"range",min:p.min,max:p.max,value});input.setAttribute("aria-label",st?`${p.label} while ${st.name}`:p.label);
+  back.setAttribute("aria-label",`${p.label}: as the component has it`);
+  input.addEventListener("input",()=>{
+    // In a state, a value changed is that state's; out of one, it is the component's own.
+    if(st)st.sets[p.key]=+input.value;else p.rest=+input.value;
+    out.textContent=`${input.value}${p.unit}`;
+    if(st&&!r.classList.contains("own")){r.classList.add("own");tabs();mark()}
+  });
+  const was=el("div","was"),tick=el("i","");was.append(tick);
+  const mark=()=>{tick.style.left=`${(p.rest-p.min)/(p.max-p.min)*100}%`;was.hidden=!r.classList.contains("own")};
+  back.addEventListener("click",()=>{delete st.sets[p.key];render()});
+  r.append(label,input,out,back,was);mark();return r;
+}
+// The diagram: a state pressed opens its view of the component.
+const BOX={calm:[70,62],excited:[290,62]};
+function chart(){
+  const NS="http://www.w3.org/2000/svg",s=(tag,attrs,...kids)=>{const e=document.createElementNS(NS,tag);for(const[k,v]of Object.entries(attrs))e.setAttribute(k,v);e.append(...kids);return e};
+  const svg=s("svg",{id:"chart",viewBox:"0 0 360 124",role:"group","aria-label":"States"});
+  svg.append(
+    s("path",{class:"line",d:"M124 52H228"}),s("path",{class:"tip",d:"M236 52l-10-5v10z"}),s("text",{class:"words",x:180,y:36},"tap"),
+    s("path",{class:"line",d:"M236 74H132"}),s("path",{class:"tip",d:"M124 74l10-5v10z"}),s("text",{class:"words",x:180,y:92},"tap recent < 50%"));
+  for(const[id,st]of Object.entries(STATES)){
+    const [x,y]=BOX[id],g=s("g",{class:`state${id===editing?" chosen":""}`,"data-id":id,role:"button",tabindex:0,"aria-label":`${st.name}: open its view`});
+    g.style.setProperty("--k",st.colour);
+    g.append(s("rect",{x:x-54,y:y-26,width:108,height:52,rx:26}),s("text",{x,y:y-6},st.name),s("g",{class:"dots",transform:`translate(${x} ${y+12})`}));
+    g.addEventListener("click",()=>{editing=id;render()});
+    svg.append(g);
+  }
+  return svg;
+}
+// A dot in a state for each copy that is in it now.
+function dots(){
+  const svg=$("chart");if(!svg)return;
+  const inExcited=copies.filter(c=>c.share>.5).length,count={calm:N-inExcited,excited:inExcited};
+  for(const g of svg.querySelectorAll(".state")){
+    const n=editing!==undefined?(g.dataset.id===editing?N:0):count[g.dataset.id],d=g.querySelector(".dots");
+    g.classList.toggle("on",n>0);
+    if(d.childElementCount!==n)d.innerHTML=Array.from({length:n},(_,i)=>`<circle cx="${(i-(n-1)/2)*7}" cy="0" r="2.2"/>`).join("");
+  }
+}
+function render(){
+  band();tabs();
+  const body=$("body");
+  if(view==="States"){
+    const st=editing&&STATES[editing];
+    // In a state, under the diagram: all that it says, wherever it is said.
+    body.replaceChildren(chart(),...(st?PROPS.filter(p=>p.key in st.sets).map(row):[]));
+  }else body.replaceChildren(...PROPS.filter(p=>p.view===view).map(row));
+  dots();
+}
+$("done").addEventListener("click",()=>{editing=undefined;render()});
+render();requestAnimationFrame(paint);
+</script>
+</body>
+</html>
