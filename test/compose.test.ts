@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { copyCentres, createScene, expandRepeats, instantiate, isEntryUse, replaceEntity, slotsOf, spacing, stepScene, withProperty, type Arrangement, type EntityDefinition } from "../src/scene/index.ts";
-import { addedAt, applyEntry, byItself, emptied, emptyPath, entriesIn, filled, fitted, heldLabel, pathAt, takenOffAt, withPathAt, holdings, holdsNothing, movedInto, formulaOf, freshName, madeCount, movedStep, nestedCount, openAsComponents, repeatGroup, rolled, rollRoot, rootFor, selected, switched, unmade, withArrangement, withoutComponent, roomIn } from "../web/ui/compose.ts";
+import { arrange, copyCentres, createScene, expandRepeats, instantiate, isEntryUse, replaceEntity, slotsOf, spacing, stepScene, withProperty, type Arrangement, type EntityDefinition } from "../src/scene/index.ts";
+import { addedAt, applyEntry, byItself, emptied, emptyPath, entriesIn, filled, fitted, heldLabel, inRoom, pathAt, takenOffAt, withPathAt, holdings, holdsNothing, movedInto, formulaOf, freshName, madeCount, movedStep, nestedCount, openAsComponents, repeatGroup, rolled, rollRoot, rootFor, shapesIn, selected, switched, unmade, withArrangement, withoutComponent, roomIn } from "../web/ui/compose.ts";
 import { planLanes } from "../web/ui/lanes.ts";
 import { GARDEN_ENTITY } from "./wheel.ts";
 import { SCENES } from "../web/scenes/index.ts";
@@ -264,4 +264,17 @@ test("a shape added by itself is large enough to see; laid out, its copies stay 
   assert.ok(sizeIn(ringed) < 30, `${sizeIn(ringed)}`);
   // One copy, as a turn is given: nothing to run into.
   assert.equal(sizeIn(applyEntry(circle, "face out", LIBRARY)), 60);
+});
+
+test("one box is offered, not a square and a rectangle, which still open where they are used", () => {
+  const offered = shapesIn(LIBRARY).map(([name]) => name);
+  assert.ok(offered.includes("box") && !offered.includes("square") && !offered.includes("rectangle"));
+  for (const use of ["square", "rectangle"]) assert.equal(Object.keys(arrange("g", { use }, LIBRARY)).length, 1, use);
+  // Square as it is added, and as large as the square was.
+  const shape = (use: string) => arrange("g", { use, knobs: { size: 40 } }, LIBRARY);
+  assert.deepEqual(shape("box"), shape("square"));
+  // In a room it takes the shape of the room.
+  const root = { count: 3, steps: [{ use: "row", knobs: { width: 240, height: 200, gap: 0 } }], each: { it: inRoom({ use: "box" }, { count: 3, steps: [{ use: "row" }], each: {} }, LIBRARY) } };
+  const properties = Object.values(arrange("g", root, LIBRARY)).find((use) => use.kind === "free")!.properties!;
+  assert.ok(Math.abs((properties.tall?.rest ?? 1) / (properties.stretch?.rest ?? 1) - 200 / 80) < 0.01);
 });

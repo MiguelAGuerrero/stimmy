@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { LIBRARY } from "../src/library/index.ts";
 import { isCurve } from "../src/scene/index.ts";
 import { pictureLines, rowsOf } from "../web/ui/add-columns.ts";
-import { entriesIn, rootFor } from "../web/ui/compose.ts";
+import { entriesIn, rootFor, shapesIn } from "../web/ui/compose.ts";
 
 test("every shape, design and path of the library has a picture, inside its box", () => {
   for (const group of ["shape", "composition", "place"] as const) {
@@ -22,7 +22,7 @@ test("every shape, design and path of the library has a picture, inside its box"
 });
 
 test("no two shapes have the same picture", () => {
-  const all = entriesIn(LIBRARY, "shape").map(([name, entry]) => JSON.stringify(pictureLines(rootFor(name, entry), LIBRARY)));
+  const all = shapesIn(LIBRARY).map(([name, entry]) => JSON.stringify(pictureLines(rootFor(name, entry), LIBRARY)));
   assert.equal(new Set(all).size, all.length);
 });
 
