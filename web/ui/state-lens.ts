@@ -13,6 +13,7 @@
 import { withProperty, type BehaviourMove, type BehaviourUse, type Chart, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
 import { movedByState, moveBy, withMoved } from "./chart-edits.ts";
 import type { Knob } from "./entity-graph.ts";
+import { formulaAt, withFormula } from "./formula-edits.ts";
 import { movesOn } from "./links.ts";
 
 /** The state whose view is open: one of the chart on `on`, and inside it one of its own, if any. */
@@ -174,6 +175,13 @@ export function unlensed(truth: EntityDefinition, racks: readonly string[], next
         assigned = assigned.filter((one) => one !== rack);
       }
     }
+  }
+  // One written as a formula is still that: the state adds to what each copy gets of it.
+  for (const knob of own) for (const key of keysOf(knob)) {
+    const at = formulaAt(truth, key, registry);
+    if (typeof at?.written !== "string") continue;
+    const now = formulaAt(made, key, registry);
+    if (now !== undefined && now.written !== at.written) made = withFormula(made, now, at.written, registry);
   }
   return { definition: made, racks: assigned };
 }

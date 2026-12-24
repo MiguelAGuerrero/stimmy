@@ -4257,6 +4257,28 @@ Checked: type check, 1079 tests, build; at 390×780, 320×568 and 402×874 a gro
 
 Checked: type check, 1079 tests, build; at 390×664, 320×568, 750×342 and 1400×900 with a loop playing: a folder and a file brought in from the pad, ‹ and Escape, the loop still on its zone and the mode never leaving Play; on the phone a sound made in the synthesizer; Import from Edit going back to the scene's sounds. Not tried on a real phone.
 
+### Step 342: a value as a formula (the owner: "They should just be emergent from a set of properties that we offer to any component"; "Let's build this and iterate from that")
+
+- **Any value of a shape that a group's copies hold is a number or a formula** (`docs/mockups/formula-values.html`). The engine already worked a formula out a copy at a time; now it reads words, `index` (from 0), `count` and `position` (how far round or along, 0 to 1; it was `around` in the mockup, which the owner could not place), the shape's other values by name (`width`, or the kind's rest where none is written) and functions of one's own. One that reads itself, or a name not there, is refused with the reason (`ownFormula`, `COPY_WORDS`, `controlWritten` in `src/scene/arrange.ts`).
+- **Functions of one's own** are the group's, data on its arrangement (`functions`), written `gap(r) = 2 * r * tan(pi / count)` and written out where they are called (`readFunction`, `withOwn` in `src/scene/formula.ts`); one may call another, never itself. `tri`, `saw` and `pulse` join `wave` as curves over turns.
+- **ƒ on the value's own view** (`web/ui/formula-view.ts`; its edits, pure, `web/ui/formula-edits.ts`): the field in place of the slider, known names drawn as chips (backspace takes one whole: a press selects it, the next removes it), suggestions under the field as a name is typed, return finishes, keys for everything known there (a key leaves the formula whole: it multiplies what is before it, a function comes filled, its first place selected), a graph of what each copy gets, ƒ+ to keep what is written as a function, and the group's functions as rows. What is typed is tidied (`tidied`: a keyboard's odd spaces, spaces inside brackets, × ÷ and long dashes), so a space never makes a formula unreadable. A formula that cannot be read leaves the scene as it was and says why.
+- A formula's tile shows it, and while its view is open the scene shows every copy, not one alone (`asFormula`).
+- Not built: formulas on a single shape or on a group's own values (nothing there to read yet), selectors in formulas (`previous.length`), functions kept in the library across scenes, and a taper for a line (a `free` shape's corners can be formulas, by hand).
+
+Checked: type check, 1088 tests, build, bench; at 390×780 and 320×568 on a ring of 16 lines: ƒ, a suggestion taken, a trailing space, return, ƒ+, a function typed and used, a name not known, the tile, and back to a number.
+
+### Step 343: a simpler States view, and a state as the whole thing in it (the owner: "Build all of it"; "there's really no sense of editing the entire composition"; "how and where state transitions happen is not clear"; conditions "seemed very hard-coded and not expressible for any arbitrary condition"; primitives "shouldn't be first class")
+
+- **A state pressed opens the whole thing in that state**: its list or its first values, held in it, for a component, a group and the whole entity (whose band used to be left at once). What the state says is marked in its colour on rows, tabs and values, with Reset by the value; the States tab has no values in it.
+- **One header row** (`web/ui/state-band.ts`): the band stands in place of the trail, with ‹, Try and ⋯. ＋ and ⋯ of the view are in the header too.
+- **Transitions are lines between two states** (`wayOf`, `web/ui/state-chart.ts`), what takes them written on them, filling as that nears and flashing as they are taken. Rows at the usual height, the diagram pulled up.
+- **A condition is a value, a side and a number**, on one row: any property in the entity, a colour's three, any chart's states and values, time, every input and all that is remembered. Picked from groups or found by name. Counted as people count (`countedOf`, `web/ui/chart-edits.ts`).
+- Ready made machines are behind a fold. A state can be duplicated (`withCopied`). On a larger screen States has the whole side panel.
+- A formula (step 342) stays one when a state changes the value (`unlensed`); in a state the value is a number.
+- Not built: one value against another, a separate entity's values, an arrow from any state.
+
+Checked: type check, 1092 tests, build; on an emulated phone at 402×874 and 320×640, and at 1280×800: a circle, two shapes with states of the whole, a sunflower of 300; a condition on scale typed, a second with any; a value changed in a state and reset; Try. Picking from 300 copies went from 2 s to under 0.2 s. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

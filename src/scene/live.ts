@@ -171,6 +171,13 @@ function walk(e: Expr, scope: Vals, sums: Sums): Val {
     // 0 at 0, 1 at a half: a cosine, upside down.
     case "wave": return sums.subtract(0.5, sums.multiply(sums.maths("cos", sums.multiply(a, 2 * Math.PI)), 0.5));
     case "step": return sums.compare(b, ">=", a);
+    case "saw": return sums.subtract(a, sums.maths("floor", a));
+    // 1 − |2 · fract(x) − 1|
+    case "tri": {
+      const within = sums.subtract(sums.multiply(sums.subtract(a, sums.maths("floor", a)), 2), 1);
+      return sums.subtract(1, sums.max(within, sums.multiply(within, -1)));
+    }
+    case "pulse": return sums.compare(sums.subtract(a, sums.maths("floor", a)), "<", 0.5);
     case "deg": return sums.multiply(a, 180 / Math.PI);
     case "rad": return sums.multiply(a, Math.PI / 180);
     default: throw new Error(`"${e.call}" cannot be worked out as the scene runs`);

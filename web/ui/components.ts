@@ -82,6 +82,8 @@ export interface Ui {
   readonly live: boolean;
   /** A slider's row, by what it sets (a knob, a property): given, it adds what links it (web/ui/link-rows.ts). */
   readonly row?: (key: string, control: NumberControl) => HTMLElement;
+  /** The property a key sets, as the views name it: given, a value written as a formula is a value of its view like any other (web/ui/formula-view.ts). */
+  readonly property?: (key: string) => string;
   /** Whether a rare property has a row here all the same: it is linked, or being linked. */
   readonly wanted?: (key: string) => boolean;
   /** What is known of the shape whose rows these are, to show its width and height in pixels (measures.ts), and what goes after them. */
@@ -314,7 +316,16 @@ export function shapeRowsOf(of: ShapeOf, wanted: (key: string) => boolean = () =
 
 /** One property's slider, or its formula when it is not a number. */
 function propertyRow(row: { key: string; label: string; rest: number; range: { min: number; max: number }; whole?: boolean; choices?: readonly string[]; measure?: Measure }, value: Formula, ui: Ui, write: (value: Formula) => string | undefined, key: string, head: Node[] = []): HTMLElement {
-  if (typeof value !== "number") return formulaField(row.label, value, (formula) => write(formula));
+  if (typeof value !== "number") {
+    const field = formulaField(row.label, value, (formula) => write(formula));
+    const property = ui.property?.(row.key);
+    if (property !== undefined) {
+      field.classList.add("num", "fx-row");
+      field.dataset.property = property;
+      field.querySelector(".formula-name")?.classList.add("knob-name");
+    }
+    return field;
+  }
   const { to, from } = shownAs(row);
   const made = rowOf(ui, row.key, numberControl({
     label: row.label,

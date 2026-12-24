@@ -47,7 +47,7 @@
 // properties are set by them.
 
 import type { Link, Node, Property, Shape } from "../core/index.ts";
-import { evaluate, FUNCTIONS, hash, type Formula, type Scope } from "./formula.ts";
+import { evaluate, FUNCTIONS, hash, namesIn, withOwn, type Formula, type OwnFunctions, type Scope } from "./formula.ts";
 import { atRest, isLive, restsOf, Sums, workOut, type Emit, type Live, type Val, type Vals } from "./live.ts";
 import type { ComponentKind, ComponentUse, PropertyKind, RackDefinition, Registry } from "./entity.ts";
 import { copyScope, ownOf, type OrderMade, type Reach } from "./reach.ts";
@@ -272,6 +272,8 @@ export type ArrangementRoot = (Arrangement | EntryUse) & {
   readonly path?: PathSettings;
   /** For each input its expressions hear, which copies hear it and when (src/scene/reach.ts): all of them at once unless said. */
   readonly reach?: Readonly<Record<string, Reach>>;
+  /** Functions of one's own, which the formulas of its shapes' properties may call (formula.ts, `withOwn`). */
+  readonly functions?: OwnFunctions;
 };
 
 /**
@@ -371,7 +373,14 @@ interface Env {
   readonly base?: number;
 }
 
-const scopeOf = (env: Env, extra: Vals = {}): Vals => ({ "room.w": 0, "room.h": 0, ...env.values, ...env.knobs, ...extra, ...env.numbers });
+/**
+ * A copy's numbers by the words a person reads them by (`COPY_WORDS`): which copy it is, how many there are, and how
+ * far through them it is, 0 at the first and all but 1 at the last, so once round a ring. Known only in a layout; a
+ * value or a knob of the same name is that instead.
+ */
+const wordsOf = ({ i, n, t }: Vals): Vals => (i === undefined || n === undefined || t === undefined ? {} : { index: i, count: n, position: t });
+export const COPY_WORDS = ["index", "count", "position"] as const;
+const scopeOf = (env: Env, extra: Vals = {}): Vals => ({ "room.w": 0, "room.h": 0, ...wordsOf(env.numbers), ...env.values, ...env.knobs, ...extra, ...env.numbers });
 
 /** The registry's entry `name`, or a refusal naming it. */
 export function entryOf(name: string, registry: Registry): LibraryEntry {
@@ -1263,9 +1272,31 @@ function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Rea
   const { sums } = making;
   const isPlace = (key: string) => (PLACED as readonly string[]).includes(key);
   /** A property before any group: the shape's own formula, else what steps handed down, else (for its place) where it sits. */
+  // A formula of the shape's own may call the group's functions and read the shape's other values: a taper reads
+  // how long its bar is. Each is worked out once, whatever reads it, and one that comes round to itself is refused.
+  const formulas = new Map<string, Val>();
+  const reading: string[] = [];
+  const ownFormula = (key: string, given: Formula): Val => {
+    if (typeof given === "number") return given;
+    if (formulas.has(key)) return formulas.get(key)!;
+    if (reading.includes(key)) throw new Error(`"${key}" of "${name}" reads itself, by way of ${[...reading.slice(reading.indexOf(key) + 1), key].map((one) => `"${one}"`).join(", ")}`);
+    reading.push(key);
+    const text = withOwn(given, making.use.functions);
+    const others: Record<string, Val> = {};
+    for (const read of namesIn(text)) {
+      if (read === key || Object.hasOwn(env.numbers, read) || Object.hasOwn(env.knobs, read)) continue;
+      const other = made.properties?.[read];
+      if (other !== undefined) others[read] = ownFormula(read, other);
+      else if (!Object.hasOwn(scope, read) && Object.hasOwn(kind.properties, read)) others[read] = kind.properties[read]!.rest;
+    }
+    const value = workOut(text, Object.keys(others).length === 0 ? scope : { ...scope, ...others }, sums);
+    reading.pop();
+    formulas.set(key, value);
+    return value;
+  };
   const base = (key: string): Val | undefined => {
     const given = made.properties?.[key];
-    if (given !== undefined) return workOut(given, scope, sums);
+    if (given !== undefined) return ownFormula(key, given);
     if (key !== "opacity" && isPlace(key)) return overIn.place?.[key as keyof Frame];
     if (key === "opacity" && overIn.opacity !== undefined) return overIn.opacity;
     return Object.hasOwn(env.values, key) ? env.values[key]! : undefined;
@@ -1672,8 +1703,16 @@ function setAt(value: unknown, at: readonly (string | number)[], next: unknown):
   return { ...from, [key!]: setAt(from[key!], rest, next) };
 }
 
-/** The group `name` with the property `property` of its control `component` at `rest`, written where it is kept; undefined if it has none. */
-export function withControl(name: string, root: ArrangementRoot, component: string, property: string, rest: number, registry: Registry): ArrangementRoot | undefined {
+/** What the control `component` of the arrangement `name` has written for `property`: a number, or a formula of its copy's numbers; undefined where nothing is written for it. */
+export function controlWritten(name: string, root: ArrangementRoot, component: string, property: string, registry: Registry): Formula | undefined {
+  const slot = controlsOf(name, root, registry).find((control) => control.component === component)?.slots.find((s) => s.property === property);
+  if (slot === undefined || slot.opens !== undefined) return undefined;
+  const written = slot.at.reduce<unknown>((within, one) => (within as Record<string | number, unknown> | undefined)?.[one], root);
+  return typeof written === "number" || typeof written === "string" ? written : undefined;
+}
+
+/** The group `name` with the property `property` of its control `component` at `rest`, written where it is kept: a number, or for a shape's own property a formula each copy works out for itself; undefined if it has none. */
+export function withControl(name: string, root: ArrangementRoot, component: string, property: string, rest: Formula, registry: Registry): ArrangementRoot | undefined {
   const slot = controlsOf(name, root, registry).find((control) => control.component === component)?.slots.find((s) => s.property === property);
   if (slot === undefined) return undefined;
   if (slot.opens === undefined) {

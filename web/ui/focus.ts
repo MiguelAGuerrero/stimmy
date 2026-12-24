@@ -88,6 +88,8 @@ export interface FocusHooks {
   readonly definition: () => EntityDefinition;
   /** Rebuild the chosen entity from this definition, and with these racks on, if given; a message if it was refused. */
   readonly change: (definition: EntityDefinition, racks?: readonly string[]) => string | undefined;
+  /** A value as a formula: its text for a tile, and its own view with `plain` its number's row; undefined for one that cannot be (ui/formula-view.ts). */
+  readonly formula?: { readonly text: (property: string) => string | undefined; readonly view: (property: string, plain: HTMLElement) => HTMLElement | undefined };
   /** The racks on the chosen entity. */
   readonly racks: () => readonly string[];
   /** The bar was drawn: its header is new. */
@@ -1344,6 +1346,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     ...ui,
     ...(prefix === "" ? { measuring: measuringOf(component), lock: () => lockOf(component) } : {}),
     wanted: (key) => wanted(`${component}.${prefix}${key}`),
+    property: (key) => `${component}.${prefix}${key}`,
     row: (key, control) => {
       const property = `${component}.${prefix}${key}`;
       if (!links().has(property)) return control.element;
@@ -1531,6 +1534,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       });
       following.set(row.key, tile.now);
       tile.element.classList.toggle("said", isSaid(row.key));
+      const formula = hooks.formula?.text(row.key);
+      if (formula !== undefined) {
+        tile.element.classList.add("fx-tile");
+        tile.element.querySelector("b")!.textContent = formula;
+      }
       return tile.element;
     };
     const picked = valued === undefined ? undefined : colours.get(valued);
@@ -1638,7 +1646,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const taken = takenFrom(it.key);
     if (taken !== undefined && !taken.own) return void body.replaceChildren(whose(taken), ...takenPage(taken));
     const [mover] = links().has(it.key) ? links().tags(it.key) : [];
-    const alone = el("div", "value-alone", it.element, ...unsaid([it.key]));
+    // A value of a shape several copies hold may be a formula of which copy it is (ui/formula-view.ts).
+    const formula = hooks.formula?.view(it.key, it.element);
+    const alone = el("div", "value-alone", formula ?? it.element, ...unsaid([it.key]));
     if (mover !== undefined) {
       const trace = valueTrace(it, mover.colour);
       following.set(it.key, trace.now);

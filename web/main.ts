@@ -42,6 +42,7 @@ import { machineAt } from "./ui/machines.ts";
 import { chartKey, chartWord, createStateChart, subjectOf } from "./ui/state-chart.ts";
 import { createStateBand } from "./ui/state-band.ts";
 import { movedByState } from "./ui/chart-edits.ts";
+import { asFormula, formulaText, formulaView, type FormulaHooks } from "./ui/formula-view.ts";
 import { heldIn as heldInState, holds, lensed, ownKnobs, saidBy, unlensed, type Held } from "./ui/state-lens.ts";
 import { createStates, STATE_COLOUR, statesIn, withoutState, type States } from "./ui/states.ts";
 import { createTray, type Armed, type TrayChip } from "./ui/tray.ts";
@@ -3447,11 +3448,35 @@ function pressPad(down: boolean, place: { readonly x: number; readonly y: number
     }, HOLD_AFTER * 1000);
   } else for (const input of [tap, hold]) hand.set(padOn, input, "history pad", false);
 }
+/** A formula being typed: what is around its field is left as it is until it is done. */
+let typingFormula = false;
+const formulaHooks: FormulaHooks = {
+  registry: LIBRARY,
+  definition: () => world.entities[selected]!.definition,
+  change: (definition) => {
+    const refused = tryRebuild(selected, { definition: followSizes(world.entities[selected]!.definition, definition, LIBRARY) });
+    return refused;
+  },
+  typing: (on) => {
+    if (typingFormula === on) return;
+    typingFormula = on;
+    if (!on) refreshFocus();
+  },
+  again: () => {
+    typingFormula = false;
+    refreshFocus();
+  },
+};
 focusBar = attachFocus({
   drawn: showBand,
   said: saidNow,
   registry: LIBRARY,
   definition: () => shownDefinition(selected),
+  formula: {
+    // In a state, a value is the number it adds to whatever it is.
+    text: (property) => holding !== undefined ? undefined : formulaText(world.entities[selected]!.definition, property, LIBRARY),
+    view: (property, plain) => holding !== undefined ? undefined : formulaView(formulaHooks, property, plain),
+  },
   scene: {
     label: () => document.querySelector<HTMLElement>("#sceneLabel")?.textContent?.trim() || labelOf(selected),
     chosen: () => selected,
@@ -3662,6 +3687,7 @@ document.querySelector<HTMLElement>("[data-scene-tab]")!.addEventListener("click
 function refreshFocus(): void {
   if (focusBar === undefined) return;
   if (dragging()) return whenSettled(refreshFocus);
+  if (typingFormula) return;
   checkHold();
   focusBar.refresh();
   showTrail();
@@ -4767,7 +4793,8 @@ function watchAlone(): boolean {
   // Another part: by itself again, but for what the page opens on.
   if (now?.id !== aloneNow?.id) [scopeChoice, fitted] = [undefined, false];
   // Going through the list, what is chosen is in the scene with the rest dulled; its values worked on, it is alone. The switch says otherwise until something else is chosen.
-  const want = scopeChoice ?? (focusBar?.viewing === true ? "alone" : "dulled");
+  // A value written as a formula is of every copy: they are all seen while it is.
+  const want = scopeChoice ?? (focusBar?.viewing === true ? (asFormula(live.definition, focusBar.value, LIBRARY) ? "scene" : "alone") : "dulled");
   inScene = want === "scene";
   dulled = want === "dulled";
   aloneSeen ||= on;
