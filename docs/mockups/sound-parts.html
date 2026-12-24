@@ -1,0 +1,1847 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Sound editor, clearer</title>
+<meta name="claude:search" content="A playable phone mockup of a sound editor. The original sound sits on top, cut into build-up, hit and tail; the new sound sits below, and ribbons join each piece to the part it was cut from. Pick a preset, tap a piece, change what it plays and does, and listen. Dark, coloured waveforms.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--bg:#0a0b12;--panel:#0d0e16;--raised:#151725;--line:#23263a;--line2:#343956;--ink:#e9eaf2;--dim:#9aa0b8;--accent:#7f95ff;--c:#9ba4dc}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:#06070c;color:var(--ink);font:15px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+[hidden]{display:none!important}
+#app{height:100%;max-width:430px;margin:auto;background:var(--bg);display:flex;flex-direction:column;user-select:none;-webkit-user-select:none}
+header{flex:none;display:flex;align-items:center;gap:4px;height:50px;padding:0 12px;border-bottom:1px solid var(--line)}
+header select{flex:1;font:600 16px system-ui,sans-serif;color:var(--ink);background:none;border:0;height:44px;text-overflow:ellipsis}
+header select option{background:var(--raised)}
+.ic{width:40px;height:44px;display:grid;place-items:center}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+button:disabled{opacity:.3}
+#save{height:36px;padding:0 14px;border-radius:9px;background:var(--accent);color:#0b0c14;font-weight:600}
+#stage{flex:none;position:relative;height:278px;margin:0 12px;touch-action:pan-y}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.head{position:absolute;left:0;right:0;height:34px;display:flex;align-items:center;gap:6px;font-weight:600;font-size:14px}
+.head small{font-weight:400;font-size:13px;color:var(--dim);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.head button{height:32px;min-width:44px;display:grid;place-items:center;border-radius:8px;background:var(--raised);border:1px solid var(--line2);font-weight:400;font-size:13px;padding:0 10px}
+.head button svg{width:17px;height:17px}
+.head button[aria-pressed=true]{background:var(--accent);color:#0b0c14;border-color:var(--accent)}
+#parts button{position:absolute;top:34px;height:26px;padding:0 6px;transform:translateX(-50%);font-size:13px;font-weight:600;color:var(--k);white-space:nowrap}
+#parts button[aria-pressed=false]{opacity:.45}
+.edge{position:absolute;top:58px;width:36px;height:56px;margin-left:-18px;touch-action:none;cursor:ew-resize}
+.edge::after{content:"";position:absolute;left:17px;top:2px;bottom:2px;width:2px;background:#fff}
+.edge::before{content:"";position:absolute;left:12px;bottom:-4px;width:12px;height:12px;border-radius:50%;background:#fff}
+#pieces button{position:absolute;border-radius:7px;text-align:left;font-size:13px;font-weight:600;color:var(--k);padding:3px 6px;display:flex;align-items:flex-start;white-space:nowrap;overflow:hidden}
+#panel{flex:1;overflow-y:auto;border-top:1px solid var(--line);background:var(--panel);padding:0 12px 20px}
+.bar{display:flex;align-items:center;height:48px;gap:4px;font-weight:600}
+.bar b{flex:1;font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar b i{font-style:normal;color:var(--c)}
+.bar .to{color:var(--accent);height:44px;padding-right:10px;font-weight:400}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.grid.four{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.card{height:66px;padding:6px 8px;border-radius:10px;background:var(--raised);border:1px solid var(--line);text-align:left;font-size:13px;display:flex;flex-direction:column;gap:3px}
+.four .card{height:56px;padding:5px 6px}
+.card canvas{width:100%;flex:1;height:0}
+.card[aria-pressed=true]{border-color:#fff;background:#20243a}
+.knob{display:grid;grid-template-columns:84px 1fr 78px;align-items:center;gap:10px;height:44px;font-size:14px}
+.knob output{text-align:right;color:var(--dim);font-variant-numeric:tabular-nums;font-size:13px}
+.knob input{width:100%;height:44px;accent-color:var(--c);margin:0}
+#knobs{margin:8px 0}
+.tools{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.tools button,.vary button{height:54px;border-radius:10px;display:grid;justify-items:center;align-content:center;gap:3px;font-size:12px;color:var(--dim)}
+.tools button{background:var(--raised)}
+.tools svg{color:var(--ink)}
+.more{width:100%;height:44px;display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);margin-top:10px}
+#pane{position:relative;height:130px;margin:10px 0;border:1px solid var(--line);border-radius:10px;background:#08090f;touch-action:none}
+#pane canvas{width:100%;height:100%;display:block}
+#pane output{position:absolute;top:6px;left:50%;transform:translateX(-50%);font-size:13px;color:var(--ink)}
+.vary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.vary button[aria-pressed=true]{background:#20243a;color:var(--ink)}
+.vary svg{width:34px;height:18px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#262b45;padding:10px 16px;border-radius:20px;font-size:14px;white-space:nowrap}
+</style></head><body>
+<div id="app">
+<header>
+  <select id="sound" aria-label="Sound"><option value="0">Example sound</option><option value="1">Steady song</option><option value="import">Import a sound…</option></select>
+  <button class="ic" id="undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>
+  <button class="ic" id="redo" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg></button>
+  <button id="save">Save</button><input id="file" type="file" accept="audio/*" hidden>
+</header>
+<section id="stage" aria-label="Sound">
+  <canvas></canvas>
+  <div class="head" style="top:0">Original<small></small><button id="whole">Use all of it</button><button id="playO" aria-label="Play original"></button></div>
+  <div id="parts"></div>
+  <div class="edge" id="e-attack" role="slider" tabindex="0" aria-label="Hit starts"></div><div class="edge" id="e-release" role="slider" tabindex="0" aria-label="Tail starts"></div>
+  <div id="pieces"></div>
+  <div class="head" style="bottom:4px">New sound<small id="which"></small><button id="loop" aria-label="Loop" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 11a7 7 0 0 1 12-4l3 3M19 5v5h-5M20 13a7 7 0 0 1-12 4l-3-3M5 19v-5h5"/></svg></button><button id="playN" aria-label="Play new sound"></button></div>
+</section>
+<main id="panel"></main>
+</div>
+<div id="toast" role="status" hidden></div>
+<script>
+/* The app's own sequence engine (web/sources/sequence.ts, phases.ts, web/audio/sequence.ts), bundled as it is. */
+var Engine = (function(exports) {
+	Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
+	// web/sources/analyse.ts
+	/** Seconds per point of the volume curve. */
+	const HOP = .01;
+	/** The RMS of each HOP seconds of `samples`, recorded at `rate` samples a second. */
+	function volumeCurve(samples, rate) {
+		const size = Math.max(1, Math.round(rate * HOP));
+		const curve = [];
+		for (let at = 0; at < samples.length; at += size) {
+			let sum = 0;
+			const end = Math.min(at + size, samples.length);
+			for (let i = at; i < end; i++) sum += samples[i] * samples[i];
+			curve.push(Math.sqrt(sum / (end - at)));
+		}
+		return curve;
+	}
+	// web/sources/phases.ts
+	/** The parts a sequence's block may play: a phase, or the whole sound. */
+	const PHASES = [
+		"windup",
+		"attack",
+		"release",
+		"all"
+	];
+	/** The least an attack or a release may be: 0.08 s, or a sixth of a very short sound. A wind-up may be nothing: a drum has none. */
+	const least = (part) => Math.min(.08, (part.end - part.start) / 6);
+	const clamp$1 = (v, min, max) => Math.max(min, Math.min(max, v));
+	/** Two edges kept inside the part that plays, in order and apart. */
+	function fitPhases({ attack, release }, part) {
+		const room = least(part);
+		const a = clamp$1(Number.isFinite(attack) ? attack : part.start, part.start, part.end - 2 * room);
+		return {
+			attack: a,
+			release: clamp$1(Number.isFinite(release) ? release : a, a + room, part.end - room)
+		};
+	}
+	/** One edge moved to `at`: it stops at the other, and at the sound's ends. */
+	function moveEdge(phases, edge, at, part) {
+		const room = least(part);
+		return edge === "attack" ? {
+			...phases,
+			attack: clamp$1(at, part.start, phases.release - room)
+		} : {
+			...phases,
+			release: clamp$1(at, phases.attack + room, part.end - room)
+		};
+	}
+	/** Where a phase is, in the file's seconds. */
+	function regionOf(phase, { attack, release }, part) {
+		if (phase === "windup") return {
+			start: part.start,
+			end: attack
+		};
+		if (phase === "attack") return {
+			start: attack,
+			end: release
+		};
+		if (phase === "release") return {
+			start: release,
+			end: part.end
+		};
+		return part;
+	}
+	/** Which phase the moment `at` is in. */
+	const phaseAt = (at, { attack, release }) => at < attack ? "windup" : at < release ? "attack" : "release";
+	/** A jump this large, as a share of the peak, is an attack; without one, the sound swells to it. */
+	const JUMP = .45;
+	/**
+	* The phases of a sound, from its volume curve (`volumeCurve`) and the part
+	* that plays. The attack starts at the largest jump in loudness; or, in a
+	* sound that only swells, where it is nearly at its loudest. It ends once the
+	* sound has stayed well below the attack's peak for a tenth of a second.
+	*/
+	function findPhases(curve, part) {
+		const raw = curve.slice(Math.floor(part.start / HOP), Math.max(Math.floor(part.start / HOP) + 1, Math.ceil(part.end / HOP)));
+		const smooth = raw.map((_, i) => {
+			const near = raw.slice(Math.max(0, i - 2), i + 3);
+			return near.reduce((sum, v) => sum + v, 0) / near.length;
+		});
+		const peak = Math.max(...smooth);
+		if (!(peak > 0)) return fitPhases({
+			attack: part.start,
+			release: part.start + (part.end - part.start) / 3
+		}, part);
+		let jump = 0;
+		let near = 0;
+		for (let i = 0; i < smooth.length - 1; i++) {
+			const before = smooth.slice(Math.max(0, i - 15), i);
+			const was = before.length === 0 ? 0 : before.reduce((sum, v) => sum + v, 0) / before.length;
+			const rise = (Math.max(smooth[i + 1] ?? 0, smooth[i + 2] ?? 0, smooth[i + 3] ?? 0) - was) / peak;
+			if (rise > jump) [jump, near] = [rise, i];
+		}
+		let attack = near;
+		if (jump > JUMP) {
+			let steepest = 0;
+			for (let i = Math.max(0, near - 3); i <= near + 4 && i < raw.length; i++) {
+				const step = raw[i] - (raw[i - 1] ?? 0);
+				if (step > steepest) [steepest, attack] = [step, i];
+			}
+		} else attack = smooth.findIndex((v) => v >= .8 * peak);
+		let top = attack;
+		for (let i = attack; i < attack + 12 && i < smooth.length; i++) if (smooth[i] > smooth[top]) top = i;
+		const low = (jump > JUMP ? .33 : .6) * smooth[top];
+		let release = top;
+		for (let i = top, quiet = 0; i < smooth.length && quiet < 12; i++) if (smooth[i] >= low) [release, quiet] = [i, 0];
+		else quiet++;
+		return fitPhases({
+			attack: attack <= 1 ? part.start : part.start + attack * HOP - .003,
+			release: part.start + (release + 1) * HOP
+		}, part);
+	}
+	// web/sources/sequence.ts
+	const LANES = [
+		"strength",
+		"pitch",
+		"place",
+		"gap",
+		"length",
+		"reverse"
+	];
+	const VARIES = [
+		"none",
+		"pattern",
+		"wave",
+		"chance"
+	];
+	const LANE_KINDS = {
+		strength: {
+			label: "Strength",
+			min: 0,
+			max: 1,
+			rest: 1
+		},
+		/** Semitones. */
+		pitch: {
+			label: "Pitch",
+			min: -24,
+			max: 24,
+			rest: 0,
+			span: 12,
+			whole: true
+		},
+		/** Where in the phase a step starts reading. */
+		place: {
+			label: "Place",
+			min: 0,
+			max: 1,
+			rest: 0,
+			span: .5
+		},
+		/** How long until the next step, against an even share. */
+		gap: {
+			label: "Gap",
+			min: .05,
+			max: 2,
+			rest: 1
+		},
+		/** How long it sounds, against its gap: above 1 it overlaps the next. */
+		length: {
+			label: "Length",
+			min: .05,
+			max: 4,
+			rest: 1
+		},
+		/** How likely it plays backwards. */
+		reverse: {
+			label: "Reverse",
+			min: 0,
+			max: 1,
+			rest: 0,
+			span: 1
+		}
+	};
+	const MOST_ROWS = 3;
+	const MOST_BLOCKS = 8;
+	const STEP_CHOICES = [
+		1,
+		2,
+		3,
+		4,
+		5,
+		6,
+		7,
+		8,
+		10,
+		12,
+		14,
+		16,
+		20,
+		24,
+		32,
+		48,
+		64,
+		96
+	];
+	const BEAT_CHOICES = [
+		0,
+		.25,
+		.5,
+		1,
+		1.5,
+		2,
+		3,
+		4,
+		5,
+		6,
+		8
+	];
+	const MOST_BEND = 1.2;
+	const MOST_CELLS = 16;
+	const MOST_RATE = 16;
+	/** Seconds of sound a sequence may make, as an imported one. */
+	const LONGEST = 60;
+	function lane(name, given = {}) {
+		const { rest, span } = LANE_KINDS[name];
+		return {
+			from: rest,
+			to: given.from ?? rest,
+			bend: 0,
+			varies: "none",
+			cells: span === void 0 ? [1, .5] : [0, 0],
+			rate: [2, 2],
+			depth: .5,
+			...given
+		};
+	}
+	function block(phase, steps = 1, beats = 0, lanes = {}, seed = 1) {
+		return {
+			phase,
+			steps,
+			beats,
+			seed,
+			lanes: Object.fromEntries(LANES.map((name) => [name, lane(name, lanes[name])]))
+		};
+	}
+	const still = (value) => ({
+		from: value,
+		to: value
+	});
+	const slope = (from, to, more = {}) => ({
+		from,
+		to,
+		...more
+	});
+	const pattern = (cells, more = {}) => ({
+		varies: "pattern",
+		cells,
+		...more
+	});
+	const wave = (rate, depth) => ({
+		varies: "wave",
+		rate,
+		depth
+	});
+	const chance = (depth) => ({
+		varies: "chance",
+		depth
+	});
+	const FIFTHS = [
+		0,
+		7,
+		12,
+		19,
+		24,
+		19,
+		12,
+		7
+	];
+	const ACCENT = [
+		1,
+		.6,
+		.8,
+		.6
+	];
+	const RISE = {
+		strength: slope(.35, 1),
+		pitch: slope(-5, 12),
+		place: slope(0, .85),
+		gap: slope(1, .08),
+		length: still(1.25)
+	};
+	/** Sequences to start from: data, loaded into the editor as any other. */
+	const PRESETS = {
+		Remix: { rows: [[
+			block("windup", 20, 4, RISE),
+			block("attack", 4, 1, { length: still(.85) }),
+			block("attack", 4, .5, { length: still(.8) }),
+			block("attack"),
+			block("release", 12, 3, {
+				pitch: pattern(FIFTHS),
+				length: still(1.7),
+				strength: pattern(ACCENT)
+			}),
+			block("release", 8, 4, {
+				strength: slope(.7, .05),
+				length: still(.8),
+				gap: slope(.85, 1.15)
+			})
+		]] },
+		"As it is": { rows: [[
+			block("windup"),
+			block("attack"),
+			block("release")
+		]] },
+		Riser: { rows: [[
+			block("windup", 20, 4, RISE),
+			block("attack"),
+			block("release")
+		]] },
+		Swell: { rows: [[
+			block("release", 48, 3, {
+				place: slope(.9, 0),
+				reverse: still(1),
+				length: still(3)
+			}),
+			block("attack"),
+			block("release")
+		]] },
+		Stutter: { rows: [[
+			block("attack", 14, 4, {
+				gap: slope(1, .25),
+				length: still(.85),
+				pitch: slope(0, 7, { bend: 1 })
+			}),
+			block("attack"),
+			block("release")
+		]] },
+		Arp: { rows: [[
+			block("attack"),
+			block("release", 16, 4, {
+				pitch: pattern(FIFTHS),
+				length: still(1.7),
+				strength: slope(1, .7, pattern(ACCENT))
+			}),
+			block("release")
+		]] },
+		Bounce: { rows: [[block("attack", 14, 5, {
+			gap: slope(1, .05),
+			strength: slope(1, .12),
+			length: still(.95),
+			pitch: slope(0, 5)
+		})]] },
+		Euclid: { rows: [[block("attack", 16, 4, {
+			strength: pattern([
+				1,
+				0,
+				0,
+				1,
+				0,
+				0,
+				1,
+				0
+			]),
+			length: still(2)
+		}), block("release")], [block("windup", 16, 4, {
+			strength: pattern([
+				0,
+				.7,
+				.6,
+				0,
+				.7,
+				.6,
+				0,
+				.7
+			]),
+			place: pattern([
+				0,
+				.2,
+				.4,
+				.6,
+				.8
+			]),
+			length: still(.7)
+		})]] },
+		Shuffle: { rows: [[block("all", 16, 4, {
+			place: {
+				...still(.45),
+				...chance(.9)
+			},
+			reverse: still(.3),
+			length: still(.95)
+		}, 2), block("release")]] },
+		Freeze: { rows: [[
+			block("attack"),
+			block("release", 96, 4, {
+				place: {
+					...still(.16),
+					...wave([2, 2], .2)
+				},
+				length: still(3.5)
+			}),
+			block("release")
+		]] },
+		Pulse: { rows: [[block("attack"), block("release", 96, 5, {
+			place: slope(0, .5),
+			length: still(3),
+			strength: wave([1, 9], 1)
+		})]] }
+	};
+	const FIRST_PRESET = "Remix";
+	const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+	/** The number `seed` gives, 0 to 1: the same each time (mulberry32's first). */
+	function drawn(seed) {
+		const a = seed + 0x6d2b79f5 | 0;
+		let t = Math.imul(a ^ a >>> 15, 1 | a);
+		t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+		return ((t ^ t >>> 14) >>> 0) / 4294967296;
+	}
+	const PENTATONIC = [
+		0,
+		3,
+		5,
+		7,
+		10,
+		12
+	];
+	/** Semitones to the nearest of a minor pentatonic scale, so chance is never sour. */
+	function inScale(semitones) {
+		const octave = Math.floor(semitones / 12) * 12;
+		return PENTATONIC.map((note) => octave + note).reduce((best, note) => Math.abs(note - semitones) < Math.abs(best - semitones) ? note : best);
+	}
+	/** A lane's slope `u` of the way through its block, 0 to 1. */
+	const slopeAt = ({ from, to, bend }, u) => from + (to - from) * u ** 2 ** (bend * 2);
+	/**
+	* What a block's lane is at step `i`: its slope, then what varies it. A block
+	* that is held (web/sources/voice.ts) goes on past its last step: its slope
+	* stays where it ended, or starts over where `round`, and what varies it carries on.
+	*/
+	function valueAt(b, name, i, round = false) {
+		const it = b.lanes[name];
+		const { min, max, span } = LANE_KINDS[name];
+		const j = round ? i % b.steps : i;
+		let value = slopeAt(it, b.steps > 1 ? Math.min(1, j / (b.steps - 1)) : 0);
+		if (it.varies === "pattern") {
+			const cell = it.cells[i % it.cells.length] ?? (span === void 0 ? 1 : 0);
+			value = span === void 0 ? value * cell : value + cell;
+		} else if (it.varies !== "none") {
+			const x = j / b.steps;
+			const within = Math.min(1, x);
+			const [r0, r1] = it.rate;
+			const swing = it.varies === "wave" ? Math.cos(2 * Math.PI * (r0 * within + (r1 - r0) * within * within / 2 + r1 * (x - within))) : drawn(b.seed * 997 + LANES.indexOf(name) * 131 + i * 7) * 2 - 1;
+			if (span === void 0) value *= 1 - it.depth * (1 - swing) / 2;
+			else {
+				value += it.depth * span * swing;
+				if (name === "pitch" && it.varies === "chance") value = inScale(value);
+			}
+		}
+		return clamp(value, min, max);
+	}
+	/** A step quieter than this, or shorter, is a rest. */
+	const SILENT = .02;
+	const SHORTEST_STEP = .008;
+	/** A phase shorter than this is none. */
+	const NOTHING = .02;
+	/** From this many steps, each at least twice its gap long, they are grains. */
+	const GRAINS = 24;
+	/** Grains are read up to this many seconds either side of their place, so they do not buzz at one pitch. */
+	const SHAKE = .006;
+	const isGrains = (b) => b.steps >= GRAINS && Math.min(b.lanes.length.from, b.lanes.length.to) >= 2;
+	/** What a sequence plays of a sound, at a beat of `period` seconds. */
+	function stepsOf(sequence, phases, part, period) {
+		const steps = [];
+		const blocks = [];
+		sequence.rows.forEach((row, r) => {
+			let start = 0;
+			row.forEach((b, k) => {
+				const own = regionOf(b.phase, phases, part);
+				const region = own.end - own.start < NOTHING && b.beats > 0 ? regionOf("attack", phases, part) : own;
+				const size = region.end - region.start;
+				const long = b.beats > 0 ? b.beats * period : size;
+				const gaps = Array.from({ length: b.steps }, (_, i) => valueAt(b, "gap", i));
+				const sum = gaps.reduce((total, gap) => total + gap, 0);
+				const grain = isGrains(b);
+				let at = start;
+				for (let i = 0; i < b.steps; i++) {
+					const gap = gaps[i] / sum * long;
+					const semitones = valueAt(b, "pitch", i);
+					const rate = 2 ** (semitones / 12);
+					const strength = valueAt(b, "strength", i);
+					const shake = grain ? (drawn(b.seed * 31 + i * 2 + 1) * 2 - 1) * SHAKE : 0;
+					const from = clamp(region.start + size * Math.min(.98, valueAt(b, "place", i)) + shake, part.start, region.end - .01);
+					const lasts = Math.min(gap * valueAt(b, "length", i), (region.end - from) / rate);
+					if (strength >= SILENT && lasts >= SHORTEST_STEP && at < 60) {
+						const before = steps.at(-1);
+						const reversed = drawn(b.seed * 31 + i * 2) < valueAt(b, "reverse", i);
+						const joins = before !== void 0 && before.row === r && !before.reversed && !reversed && !before.grain && !grain && before.rate === rate && before.strength === strength && Math.abs(before.at + before.lasts - at) < 1e-4 && Math.abs(before.from + before.lasts * rate - from) < 1e-4;
+						if (joins) steps[steps.length - 1] = {
+							...before,
+							joined: true
+						};
+						steps.push({
+							row: r,
+							block: k,
+							index: i,
+							at,
+							lasts,
+							from,
+							rate,
+							semitones,
+							strength,
+							reversed,
+							grain,
+							joins,
+							joined: false
+						});
+					}
+					at += gap;
+				}
+				blocks.push({
+					row: r,
+					block: k,
+					start,
+					end: start + long
+				});
+				start += long;
+			});
+		});
+		steps.sort((a, b) => a.at - b.at);
+		const length = Math.min(60, Math.max(.1, ...blocks.map((b) => b.end)));
+		return {
+			steps,
+			blocks,
+			length,
+			end: Math.max(length, ...steps.map((step) => step.at + step.lasts))
+		};
+	}
+	/** How long it is as a loop: the whole beats that hold its blocks. */
+	const loopLength = ({ length }, period) => Math.max(1, Math.ceil((length - .02) / period)) * period;
+	/** Two steps closer than this are one tap, as strong as the stronger. */
+	const ONE_TAP = .03;
+	/**
+	* A sequence's marks, so shapes react to what it plays: a tap at each step,
+	* as strong as it is (or where it reaches the attack, if it plays on through
+	* it), and a hold under each block that winds up or is grains, a held tone.
+	*/
+	function sequenceMarks(sequence, played, phases, words, length) {
+		const marks = [];
+		const round = (t) => Math.min(length, +t.toFixed(3));
+		const isHeld = (b) => b.phase === "windup" || isGrains(b);
+		if (words.moment !== "") {
+			const taps = [];
+			for (const step of played.steps) {
+				const reaches = !step.reversed && step.from < phases.attack - 1e-6 && step.from + step.lasts * step.rate > phases.attack + .02;
+				const alone = sequence.rows[step.row][step.block].steps === 1;
+				if (step.grain || !reaches && (step.joins && Math.abs(step.from - phases.attack) > 1e-4 || alone && phaseAt(step.from, phases) === "windup")) continue;
+				taps.push({
+					at: round(reaches ? step.at + (phases.attack - step.from) / step.rate : step.at),
+					strength: step.strength
+				});
+			}
+			const kept = [];
+			for (const tap of taps.sort((a, b) => a.at - b.at)) {
+				const last = kept.at(-1);
+				if (last !== void 0 && tap.at - last.at < ONE_TAP) last.strength = Math.max(last.strength, tap.strength);
+				else if (tap.at < length) kept.push({ ...tap });
+			}
+			for (const { at, strength } of kept) marks.push({
+				word: words.moment,
+				at,
+				strength: +strength.toFixed(3)
+			});
+		}
+		if (words.span !== "") {
+			const holds = played.blocks.filter((span) => isHeld(sequence.rows[span.row][span.block])).map((span) => ({
+				start: round(span.start),
+				end: round(span.end),
+				strength: +Math.max(0, ...played.steps.filter((step) => step.row === span.row && step.block === span.block).map((step) => step.strength)).toFixed(3)
+			})).filter((hold) => hold.strength > 0 && hold.end - hold.start >= .05).sort((a, b) => a.start - b.start);
+			const merged = [];
+			for (const hold of holds) {
+				const before = merged.at(-1);
+				if (before !== void 0 && hold.start < before.end) {
+					before.end = Math.max(before.end, hold.end);
+					before.strength = Math.max(before.strength, hold.strength);
+				} else merged.push({ ...hold });
+			}
+			for (const hold of merged) marks.push({
+				word: words.span,
+				...hold
+			});
+		}
+		return marks;
+	}
+	/** `sequence` with the block at `row`, `at` changed. */
+	const withBlock = (sequence, row, at, change) => ({ rows: sequence.rows.map((blocks, r) => r === row ? blocks.map((b, k) => k === at ? change(b) : b) : blocks) });
+	/** A block with one lane changed. */
+	const withLane = (b, name, change) => ({
+		...b,
+		lanes: {
+			...b.lanes,
+			[name]: {
+				...b.lanes[name],
+				...change
+			}
+		}
+	});
+	/** Whether a lane does anything. */
+	const isAtRest = (name, { from, to, varies }) => from === LANE_KINDS[name].rest && to === from && varies === "none";
+	/** A block thrown by dice: its phase, steps and length kept, its lanes drawn anew. `random` gives 0 to 1. */
+	function diced(b, random) {
+		const pick = (from) => from[Math.min(from.length - 1, Math.floor(random() * from.length))];
+		const between = (a, z) => +(a + (z - a) * random()).toFixed(2);
+		const steps = b.steps > 1 ? b.steps : pick([
+			4,
+			6,
+			8,
+			12,
+			16
+		]);
+		const beats = b.beats > 0 ? b.beats : pick([
+			1,
+			2,
+			3,
+			4
+		]);
+		const pitch = pick([
+			() => ({}),
+			() => pattern(pick([
+				FIFTHS,
+				[0, 12],
+				[
+					0,
+					3,
+					7,
+					10
+				],
+				[
+					0,
+					5,
+					7,
+					12,
+					7,
+					5
+				]
+			])),
+			() => slope(pick([
+				-12,
+				-5,
+				0
+			]), pick([
+				0,
+				5,
+				7,
+				12
+			])),
+			() => chance(between(.3, 1))
+		])();
+		const strength = pick([
+			() => slope(between(.3, .6), 1),
+			() => slope(1, between(.1, .5)),
+			() => pattern(pick([
+				ACCENT,
+				[
+					1,
+					0,
+					.7,
+					0
+				],
+				[
+					1,
+					0,
+					0,
+					1,
+					0,
+					0,
+					1,
+					0
+				]
+			])),
+			() => wave([between(1, 3), between(1, 8)], between(.5, 1))
+		])();
+		const place = pick([
+			() => ({}),
+			() => slope(0, between(.3, .85)),
+			() => slope(between(.3, .85), 0),
+			() => ({
+				...still(.4),
+				...chance(between(.3, .9))
+			})
+		])();
+		const gap = pick([
+			() => ({}),
+			() => ({}),
+			() => slope(1, between(.1, .5)),
+			() => slope(between(.1, .5), 1)
+		])();
+		const length = still(steps >= GRAINS ? between(2, 3.5) : between(.6, 1.8));
+		const reverse = pick([
+			() => ({}),
+			() => ({}),
+			() => still(between(.2, .5)),
+			() => still(1)
+		])();
+		return block(b.phase, steps, beats, {
+			pitch,
+			strength,
+			place,
+			gap,
+			length,
+			reverse
+		}, 1 + Math.floor(random() * 9999));
+	}
+	const numberOr = (value, or, min, max) => typeof value === "number" && Number.isFinite(value) ? clamp(value, min, max) : or;
+	const objectOf = (value) => typeof value === "object" && value !== null ? value : {};
+	function checkLane(name, value) {
+		const given = objectOf(value);
+		const { min, max, span } = LANE_KINDS[name];
+		const base = lane(name);
+		const cells = Array.isArray(given.cells) ? given.cells.slice(0, 16).map((cell) => numberOr(cell, span === void 0 ? 1 : 0, min - max, max - Math.min(0, min))) : [];
+		const rate = Array.isArray(given.rate) ? given.rate : [];
+		return {
+			from: numberOr(given.from, base.from, min, max),
+			to: numberOr(given.to, base.to, min, max),
+			bend: numberOr(given.bend, 0, -1.2, MOST_BEND),
+			varies: VARIES.find((v) => v === given.varies) ?? "none",
+			cells: cells.length > 0 ? cells : base.cells,
+			rate: [numberOr(rate[0], 2, 0, 16), numberOr(rate[1], 2, 0, 16)],
+			depth: numberOr(given.depth, .5, 0, 1)
+		};
+	}
+	/** A sequence read back, made safe: what is out of range clamped, what is missing at rest, an empty one the first preset. */
+	function checkSequence(value) {
+		const rows = objectOf(value).rows;
+		const checked = (Array.isArray(rows) ? rows : []).slice(0, 3).map((row) => (Array.isArray(row) ? row : []).slice(0, 8).map((b) => {
+			const given = objectOf(b);
+			const lanes = objectOf(given.lanes);
+			return {
+				phase: PHASES.find((phase) => phase === given.phase) ?? "all",
+				steps: Math.round(numberOr(given.steps, 1, 1, STEP_CHOICES.at(-1))),
+				beats: numberOr(given.beats, 0, 0, BEAT_CHOICES.at(-1)),
+				seed: Math.round(numberOr(given.seed, 1, 0, 1e6)),
+				lanes: Object.fromEntries(LANES.map((name) => [name, checkLane(name, lanes[name])]))
+			};
+		})).filter((row) => row.length > 0);
+		return checked.length > 0 ? { rows: checked } : PRESETS[FIRST_PRESET];
+	}
+	const checkRecipe = (recipe, part) => ({
+		from: recipe.from,
+		sequence: checkSequence(recipe.sequence),
+		phases: fitPhases(recipe.phases, part)
+	});
+	// web/audio/example.ts
+	const EXAMPLE_RATE = 22050;
+	/** The wind-up's samples, from -1 to 1. */
+	function windUpSamples(rate = EXAMPLE_RATE) {
+		const out = new Float32Array(Math.round(2 * rate));
+		let seed = 1;
+		const noise = () => (seed = (seed * 0x41c64e6d + 12345) % 0x80000000) / 0x40000000 - 1;
+		const clicks = [];
+		for (let t = .02; t < 1.18; t += 1 / (6 + 14 * t)) clicks.push(t);
+		let hum = 0;
+		let twang = 0;
+		for (let i = 0; i < out.length; i++) {
+			const t = i / rate;
+			let v = 0;
+			if (t < 1.2) {
+				hum += 2 * Math.PI * (90 + 125 * t) / rate;
+				v += .12 * (.3 + t / 1.2) * Math.sin(hum);
+				for (const c of clicks) {
+					const d = t - c;
+					if (d >= 0 && d < .012) v += (.35 + .35 * (c / 1.2)) * noise() * Math.exp(-d * 400);
+				}
+			} else {
+				const d = t - 1.2;
+				twang += 2 * Math.PI * (300 + 600 * Math.exp(-d * 8)) / rate;
+				v += .9 * Math.exp(-d * 5) * Math.sin(twang) + (d < .01 ? .6 * noise() * (1 - d / .01) : 0);
+			}
+			out[i] = Math.max(-1, Math.min(1, v));
+		}
+		return out;
+	}
+	// web/audio/synth.ts
+	/** The delay's times, in beats: 1/16, 1/8, a dotted 1/8, 1/4, a dotted 1/4, 1/2. */
+	const DELAY_BEATS = [
+		.25,
+		.5,
+		.75,
+		1,
+		1.5,
+		2
+	];
+	const DELAY_NAMES = [
+		"1/16",
+		"1/8",
+		"1/8 ·",
+		"1/4",
+		"1/4 ·",
+		"1/2"
+	];
+	/** No effects. */
+	const DRY = {
+		delayMix: 0,
+		delayTime: 2,
+		delayFeedback: .35,
+		reverbMix: 0,
+		reverbSize: 1.5,
+		chorusMix: 0,
+		chorusDepth: .5
+	};
+	const NAMES = [
+		"C",
+		"C♯",
+		"D",
+		"D♯",
+		"E",
+		"F",
+		"F♯",
+		"G",
+		"G♯",
+		"A",
+		"A♯",
+		"B"
+	];
+	/** A MIDI note's name: 60 is C4. */
+	const noteName = (midi) => NAMES[(midi % 12 + 12) % 12] + (Math.floor(midi / 12) - 1);
+	const seconds = (v) => v < 1 ? `${Math.round(v * 1e3)} ms` : `${v.toFixed(2)} s`;
+	const percent = (v) => `${Math.round(v * 100)}%`;
+	const KNOBS = {
+		bright: {
+			label: "Bright",
+			min: 150,
+			max: 12e3,
+			log: true,
+			show: (v) => v >= 1e3 ? `${(v / 1e3).toFixed(1)} k` : `${Math.round(v)}`
+		},
+		edge: {
+			label: "Edge",
+			min: .5,
+			max: 15,
+			show: (v) => v.toFixed(1)
+		},
+		sweep: {
+			label: "Sweep",
+			min: -4,
+			max: 4,
+			show: (v) => Math.abs(v) < .05 ? "off" : `${v > 0 ? "+" : ""}${v.toFixed(1)} oct`
+		},
+		sweepTime: {
+			label: "Settle",
+			min: .005,
+			max: 2,
+			log: true,
+			show: seconds
+		},
+		drive: {
+			label: "Drive",
+			min: 0,
+			max: 1,
+			show: (v) => v < .005 ? "off" : percent(v)
+		},
+		note: {
+			label: "Start",
+			min: 33,
+			max: 100,
+			whole: true,
+			show: (v) => noteName(Math.round(v))
+		},
+		offset: {
+			label: "Offset",
+			min: -36,
+			max: 36,
+			whole: true,
+			show: (v) => Math.round(v) === 0 ? "0" : `${v > 0 ? "+" : ""}${Math.round(v)} st`
+		},
+		fine: {
+			label: "Fine",
+			min: -50,
+			max: 50,
+			show: (v) => Math.round(v) === 0 ? "0" : `${v > 0 ? "+" : ""}${Math.round(v)} ¢`
+		},
+		voices: {
+			label: "Voices",
+			min: 1,
+			max: 7,
+			whole: true,
+			show: (v) => Math.round(v) === 1 ? "one" : `${Math.round(v)}`
+		},
+		spread: {
+			label: "Spread",
+			min: 0,
+			max: 100,
+			show: (v) => `${Math.round(v)} ¢`
+		},
+		width: {
+			label: "Width",
+			min: 0,
+			max: 1,
+			show: (v) => v < .005 ? "centre" : percent(v)
+		},
+		slide: {
+			label: "Slide",
+			min: -36,
+			max: 36,
+			whole: true,
+			show: (v) => `${v > 0 ? "+" : ""}${Math.round(v)} st`
+		},
+		slideTime: {
+			label: "Time",
+			min: .005,
+			max: 3,
+			log: true,
+			show: seconds
+		},
+		snap: {
+			label: "Snap",
+			min: 0,
+			max: 1,
+			show: (v) => v < .005 ? "even" : percent(v)
+		},
+		wobble: {
+			label: "Wobble",
+			min: 0,
+			max: 1,
+			show: (v) => v > 0 ? `±${v.toFixed(2)}` : "off"
+		},
+		rate: {
+			label: "Speed",
+			min: 1,
+			max: 24,
+			log: true,
+			show: (v) => `${v.toFixed(1)} Hz`
+		},
+		attack: {
+			label: "Attack",
+			min: .002,
+			max: 1,
+			log: true,
+			show: seconds
+		},
+		decay: {
+			label: "Decay",
+			min: .005,
+			max: 2,
+			log: true,
+			show: seconds
+		},
+		sustain: {
+			label: "Sustain",
+			min: 0,
+			max: 1,
+			show: percent
+		},
+		hold: {
+			label: "Hold",
+			min: 0,
+			max: 1.5,
+			show: seconds
+		},
+		release: {
+			label: "Release",
+			min: .01,
+			max: 2,
+			log: true,
+			show: seconds
+		},
+		level: {
+			label: "Level",
+			min: 0,
+			max: 1,
+			show: percent
+		},
+		delayMix: {
+			label: "Mix",
+			min: 0,
+			max: 1,
+			show: (v) => v < .005 ? "off" : percent(v)
+		},
+		delayTime: {
+			label: "Time",
+			min: 0,
+			max: DELAY_BEATS.length - 1,
+			whole: true,
+			show: (v) => DELAY_NAMES[Math.round(v)] ?? ""
+		},
+		delayFeedback: {
+			label: "Repeats",
+			min: 0,
+			max: .9,
+			show: percent
+		},
+		reverbMix: {
+			label: "Mix",
+			min: 0,
+			max: 1,
+			show: (v) => v < .005 ? "off" : percent(v)
+		},
+		reverbSize: {
+			label: "Size",
+			min: .3,
+			max: 6,
+			log: true,
+			show: seconds
+		},
+		chorusMix: {
+			label: "Mix",
+			min: 0,
+			max: 1,
+			show: (v) => v < .005 ? "off" : percent(v)
+		},
+		chorusDepth: {
+			label: "Depth",
+			min: 0,
+			max: 1,
+			show: percent
+		}
+	};
+	const FX_KNOBS = Object.values({
+		chorus: ["chorusMix", "chorusDepth"],
+		delay: [
+			"delayMix",
+			"delayTime",
+			"delayFeedback"
+		],
+		reverb: ["reverbMix", "reverbSize"]
+	}).flat();
+	Object.keys(KNOBS).filter((knob) => knob !== "note" && !FX_KNOBS.includes(knob));
+	const BASE = {
+		wave: "sine",
+		offset: 0,
+		fine: 0,
+		voices: 1,
+		spread: 20,
+		width: 0,
+		slide: 0,
+		slideTime: .005 + .2,
+		snap: 0,
+		wobble: 0,
+		rate: 6,
+		filter: "lowpass",
+		bright: 8e3,
+		edge: 1,
+		sweep: 0,
+		sweepTime: .2,
+		drive: 0,
+		attack: .005,
+		decay: .2,
+		sustain: 0,
+		hold: 0,
+		release: .1,
+		level: .6
+	};
+	/** The slide's time as it was before it had its own: the attack and decay. */
+	const envelopeSlideTime = (l) => Math.max(l.attack ?? BASE.attack, .002) + Math.max(l.decay ?? BASE.decay, .005);
+	/** A layer over the plain layer, its slide over its attack and decay unless it says otherwise. */
+	const layerOf = (layer) => ({
+		...BASE,
+		slideTime: envelopeSlideTime(layer),
+		...layer
+	});
+	/** A sound of one layer: `note` and the layer's knobs over the plain layer's. */
+	const one = (note, layer, fx = {}) => ({
+		note,
+		layers: [layerOf(layer)],
+		fx: {
+			...DRY,
+			...fx
+		}
+	});
+	/** A sound of several layers, each over the plain layer. */
+	const stack = (note, ...layers) => ({
+		note,
+		layers: layers.map(layerOf),
+		fx: DRY
+	});
+	/** A sound with effects. */
+	const withFx = (r, fx) => ({
+		...r,
+		fx: {
+			...r.fx,
+			...fx
+		}
+	});
+	/**
+	* The voices to start from, by family: short and soft feel-good sounds (one
+	* layer each, the first set), drums from layers of different lengths, and
+	* synths from layers and unison.
+	*/
+	const PRESET_FAMILIES = {
+		Soft: {
+			Blip: one(81, {
+				wave: "square",
+				slide: 12,
+				attack: .003,
+				decay: .07,
+				release: .04,
+				bright: 5e3,
+				level: .35
+			}),
+			Chime: one(88, {
+				decay: 1.1,
+				release: .4,
+				wobble: .12,
+				rate: 5
+			}),
+			Pop: one(62, {
+				slide: -24,
+				attack: .002,
+				decay: .06,
+				release: .03,
+				level: .8
+			}),
+			Bubble: one(70, {
+				slide: 19,
+				wobble: .6,
+				rate: 18,
+				decay: .14,
+				release: .05
+			}),
+			Whoosh: one(69, {
+				wave: "noise",
+				bright: 600,
+				slide: 30,
+				edge: 4,
+				attack: .25,
+				decay: .35,
+				release: .3,
+				level: .7
+			}),
+			Laser: one(91, {
+				wave: "sawtooth",
+				slide: -36,
+				attack: .002,
+				decay: .25,
+				release: .05,
+				bright: 6e3,
+				level: .35
+			}),
+			Pluck: one(69, {
+				wave: "triangle",
+				decay: .35,
+				release: .15,
+				bright: 3e3,
+				level: .7
+			}),
+			Pad: one(57, {
+				wave: "sawtooth",
+				attack: .25,
+				decay: .5,
+				sustain: .6,
+				hold: .4,
+				release: .7,
+				bright: 1400,
+				wobble: .08,
+				rate: 4,
+				level: .3
+			}),
+			Bass: one(45, {
+				wave: "square",
+				decay: .25,
+				sustain: .4,
+				hold: .1,
+				release: .1,
+				bright: 800,
+				edge: 4,
+				level: .4
+			})
+		},
+		Drums: {
+			Kick: stack(40, {
+				offset: 24,
+				slide: -24,
+				slideTime: .12,
+				snap: .7,
+				drive: .25,
+				attack: .002,
+				decay: .3,
+				release: .05,
+				level: .9
+			}, {
+				wave: "noise",
+				filter: "highpass",
+				bright: 2500,
+				attack: .002,
+				decay: .012,
+				release: .01,
+				level: .5
+			}),
+			"808": stack(36, {
+				offset: 12,
+				slide: -12,
+				slideTime: .05,
+				snap: .6,
+				drive: .5,
+				attack: .002,
+				decay: 1.4,
+				release: .2,
+				level: .9
+			}, {
+				wave: "triangle",
+				offset: 19,
+				slide: -19,
+				slideTime: .03,
+				snap: 1,
+				attack: .002,
+				decay: .03,
+				release: .01,
+				level: .45
+			}, {
+				wave: "square",
+				attack: .002,
+				decay: .7,
+				release: .15,
+				bright: 350,
+				level: .2
+			}),
+			Snare: withFx(stack(50, {
+				wave: "triangle",
+				slide: -5,
+				slideTime: .05,
+				snap: .5,
+				attack: .002,
+				decay: .09,
+				release: .03,
+				level: .6
+			}, {
+				wave: "noise",
+				filter: "highpass",
+				bright: 1500,
+				attack: .002,
+				decay: .2,
+				release: .05,
+				level: .55
+			}), {
+				reverbMix: .15,
+				reverbSize: .9
+			}),
+			Clap: withFx(stack(60, {
+				wave: "noise",
+				filter: "bandpass",
+				bright: 1200,
+				edge: 2,
+				attack: .003,
+				decay: .16,
+				release: .06,
+				level: 1
+			}, {
+				wave: "noise",
+				filter: "highpass",
+				bright: 3e3,
+				attack: .002,
+				decay: .025,
+				release: .01,
+				level: .5
+			}), {
+				reverbMix: .25,
+				reverbSize: .8
+			}),
+			Hat: stack(60, {
+				wave: "noise",
+				filter: "highpass",
+				bright: 7e3,
+				edge: .7,
+				attack: .002,
+				decay: .035,
+				release: .02,
+				level: .7
+			}, {
+				wave: "square",
+				offset: 36,
+				attack: .002,
+				decay: .03,
+				release: .02,
+				level: .2
+			}, {
+				wave: "square",
+				offset: 30,
+				fine: 37,
+				attack: .002,
+				decay: .03,
+				release: .02,
+				level: .16
+			})
+		},
+		Synths: {
+			Supersaw: withFx(stack(64, {
+				wave: "sawtooth",
+				voices: 7,
+				spread: 40,
+				width: .8,
+				bright: 4e3,
+				edge: 1.5,
+				attack: .01,
+				decay: .4,
+				sustain: .7,
+				hold: .5,
+				release: .3,
+				level: .35
+			}, {
+				wave: "sawtooth",
+				offset: 12,
+				voices: 5,
+				spread: 30,
+				width: .6,
+				bright: 4e3,
+				attack: .01,
+				decay: .4,
+				sustain: .7,
+				hold: .5,
+				release: .3,
+				level: .18
+			}, {
+				wave: "square",
+				offset: -12,
+				bright: 1200,
+				attack: .01,
+				decay: .4,
+				sustain: .7,
+				hold: .5,
+				release: .3,
+				level: .2
+			}), {
+				reverbMix: .25,
+				reverbSize: 2
+			}),
+			"Wide pad": withFx(stack(57, {
+				wave: "sawtooth",
+				voices: 5,
+				spread: 25,
+				width: .9,
+				bright: 1600,
+				sweep: -2,
+				sweepTime: 1.5,
+				wobble: .05,
+				rate: 4,
+				attack: .6,
+				decay: .8,
+				sustain: .7,
+				hold: .8,
+				release: 1.2,
+				level: .25
+			}, {
+				wave: "triangle",
+				offset: 12,
+				voices: 3,
+				spread: 15,
+				width: .7,
+				attack: .9,
+				decay: .8,
+				sustain: .7,
+				hold: .8,
+				release: 1.2,
+				level: .2
+			}, {
+				offset: -12,
+				attack: .6,
+				decay: .8,
+				sustain: .8,
+				hold: .8,
+				release: 1.2,
+				level: .2
+			}), {
+				reverbMix: .4,
+				reverbSize: 3.5,
+				chorusMix: .5,
+				chorusDepth: .5
+			}),
+			Sub: stack(36, {
+				attack: .004,
+				decay: .2,
+				sustain: .8,
+				hold: .3,
+				release: .12,
+				level: .7
+			}, {
+				wave: "sawtooth",
+				voices: 2,
+				spread: 10,
+				bright: 600,
+				edge: 2,
+				drive: .3,
+				attack: .004,
+				decay: .2,
+				sustain: .6,
+				hold: .3,
+				release: .12,
+				level: .25
+			}),
+			Acid: one(45, {
+				wave: "sawtooth",
+				bright: 300,
+				edge: 9,
+				sweep: 4,
+				sweepTime: .25,
+				drive: .35,
+				attack: .003,
+				decay: .3,
+				sustain: .5,
+				hold: .15,
+				release: .08,
+				level: .45
+			}, {
+				delayMix: .2,
+				delayTime: 2,
+				delayFeedback: .3
+			}),
+			Stab: withFx(stack(60, {
+				wave: "sawtooth",
+				voices: 5,
+				spread: 25,
+				width: .6,
+				bright: 900,
+				edge: 2,
+				sweep: 3,
+				sweepTime: .18,
+				attack: .003,
+				decay: .25,
+				sustain: .2,
+				hold: .05,
+				release: .15,
+				level: .6
+			}, {
+				wave: "sawtooth",
+				offset: 12,
+				voices: 3,
+				spread: 20,
+				bright: 900,
+				edge: 2,
+				sweep: 3,
+				sweepTime: .18,
+				attack: .003,
+				decay: .25,
+				sustain: .2,
+				hold: .05,
+				release: .15,
+				level: .3
+			}), {
+				delayMix: .3,
+				delayTime: 2,
+				delayFeedback: .4,
+				reverbMix: .15,
+				reverbSize: 1.5
+			}),
+			Keys: withFx(stack(57, {
+				wave: "triangle",
+				bright: 3e3,
+				attack: .004,
+				decay: .8,
+				sustain: .3,
+				hold: .3,
+				release: .6,
+				level: .55
+			}, {
+				offset: 12,
+				attack: .004,
+				decay: .4,
+				release: .4,
+				level: .25
+			}), {
+				chorusMix: .6,
+				chorusDepth: .6,
+				reverbMix: .3,
+				reverbSize: 2.5
+			}),
+			Reese: stack(38, {
+				wave: "sawtooth",
+				voices: 3,
+				spread: 30,
+				bright: 900,
+				edge: 3,
+				drive: .4,
+				attack: .01,
+				decay: .3,
+				sustain: .9,
+				hold: .5,
+				release: .2,
+				level: .35
+			}, {
+				offset: -12,
+				attack: .01,
+				decay: .3,
+				sustain: .9,
+				hold: .5,
+				release: .2,
+				level: .4
+			})
+		}
+	};
+	Object.assign({}, ...Object.values(PRESET_FAMILIES));
+	// web/audio/sequence.ts
+	function sourceOf(buffer) {
+		let backwards;
+		return {
+			forwards: buffer,
+			get backwards() {
+				if (backwards === void 0) {
+					backwards = new AudioBuffer({
+						length: buffer.length,
+						numberOfChannels: buffer.numberOfChannels,
+						sampleRate: buffer.sampleRate
+					});
+					for (let c = 0; c < buffer.numberOfChannels; c++) backwards.copyToChannel(buffer.getChannelData(c).slice().reverse(), c);
+				}
+				return backwards;
+			}
+		};
+	}
+	const FADE_IN = .0015;
+	const FADE_OUT = .014;
+	/** Where a step runs on from the one before, or into the next, there is hardly a fade: the two are one sound. */
+	const JOIN = 1e-4;
+	/** Grains overlap, so each is a little quieter. */
+	const GRAIN_GAIN = .55;
+	/** Put one step on the audio clock at `at`. What it returns is what plays, already started. */
+	function playStep(ctx, out, source, step, at) {
+		const { lasts, rate, grain } = step;
+		const node = ctx.createBufferSource();
+		node.buffer = step.reversed ? source.backwards : source.forwards;
+		node.playbackRate.value = rate;
+		const peak = step.strength * (grain ? GRAIN_GAIN : 1);
+		const rise = grain ? lasts / 2 : step.joins ? JOIN : FADE_IN;
+		const fall = grain ? lasts / 2 : step.joined ? JOIN : Math.min(FADE_OUT, lasts / 3);
+		const gain = ctx.createGain();
+		gain.gain.setValueAtTime(0, at);
+		gain.gain.linearRampToValueAtTime(peak, at + rise);
+		if (!grain) gain.gain.setValueAtTime(peak, Math.max(at + rise, at + lasts - fall));
+		gain.gain.linearRampToValueAtTime(0, at + lasts);
+		node.connect(gain).connect(out);
+		const read = lasts * rate;
+		node.start(at, Math.max(0, step.reversed ? source.forwards.duration - step.from - read : step.from));
+		node.stop(at + lasts + .01);
+		node.onended = () => gain.disconnect();
+		return node;
+	}
+	exports.BEAT_CHOICES = BEAT_CHOICES;
+	exports.EXAMPLE_RATE = EXAMPLE_RATE;
+	exports.FIRST_PRESET = FIRST_PRESET;
+	exports.LANES = LANES;
+	exports.LANE_KINDS = LANE_KINDS;
+	exports.LONGEST = LONGEST;
+	exports.MOST_BEND = MOST_BEND;
+	exports.MOST_BLOCKS = MOST_BLOCKS;
+	exports.MOST_CELLS = MOST_CELLS;
+	exports.MOST_RATE = MOST_RATE;
+	exports.MOST_ROWS = MOST_ROWS;
+	exports.PRESETS = PRESETS;
+	exports.STEP_CHOICES = STEP_CHOICES;
+	exports.VARIES = VARIES;
+	exports.block = block;
+	exports.checkRecipe = checkRecipe;
+	exports.checkSequence = checkSequence;
+	exports.diced = diced;
+	exports.drawn = drawn;
+	exports.findPhases = findPhases;
+	exports.inScale = inScale;
+	exports.isAtRest = isAtRest;
+	exports.isGrains = isGrains;
+	exports.lane = lane;
+	exports.loopLength = loopLength;
+	exports.moveEdge = moveEdge;
+	exports.phaseAt = phaseAt;
+	exports.playStep = playStep;
+	exports.regionOf = regionOf;
+	exports.sequenceMarks = sequenceMarks;
+	exports.slopeAt = slopeAt;
+	exports.sourceOf = sourceOf;
+	exports.stepsOf = stepsOf;
+	exports.valueAt = valueAt;
+	exports.volumeCurve = volumeCurve;
+	exports.windUpSamples = windUpSamples;
+	exports.withBlock = withBlock;
+	exports.withLane = withLane;
+	return exports;
+})({});
+
+</script>
+<script>
+{
+const E=Engine,$=s=>document.querySelector(s),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const PART={windup:"Build-up",attack:"Hit",release:"Tail",all:"All of it"},COL={windup:"#ffd35a",attack:"#ff8c9a",release:"#6fc3ff",all:"#b7a6ff"};
+const PERIOD=.5,FIFTHS=[0,7,12,19,24,19,12,7],ACC=[1,.6,.8,.6];
+const s=(a,b=a,m={})=>({from:a,to:b,...m}),pat=(cells,m={})=>({varies:"pattern",cells,...m});
+/* What a piece does to its part. `set` is the engine's lanes; `knobs` the few that matter. */
+const MOVES={
+ "Plain":{n:1,b:0,set:{},knobs:["loud","tune"]},
+ "Rise":{n:20,b:4,set:{strength:s(.35,1),pitch:s(-5,12),place:s(0,.85),gap:s(1,.08),length:s(1.25)},knobs:["climb","beats","times"]},
+ "Repeat":{n:4,b:1,set:{length:s(.85)},knobs:["times","beats","speed"]},
+ "Melody":{n:16,b:4,set:{pitch:pat(FIFTHS),length:s(1.7),strength:s(1,.7,pat(ACC))},knobs:["notes","times","beats"]},
+ "Fade":{n:8,b:4,set:{strength:s(.7,.05),length:s(.8),gap:s(.85,1.15)},knobs:["fade","times","beats"]},
+ "Bounce":{n:14,b:5,set:{gap:s(1,.05),strength:s(1,.12),length:s(.95),pitch:s(0,5)},knobs:["times","beats","climb"]},
+ "Rhythm":{n:16,b:4,set:{strength:pat([1,0,0,1,0,0,1,0]),length:s(2)},knobs:["times","beats","tune"]},
+ "Shuffle":{n:16,b:4,set:{place:s(.45,.45,{varies:"chance",depth:.9}),reverse:s(.3),length:s(.95)},knobs:["jumps","times","beats"]},
+ "Freeze":{n:96,b:4,set:{place:s(.16,.16,{varies:"wave",rate:[2,2],depth:.2}),length:s(3.5)},knobs:["spot","beats","tune"]},
+ "Pulse":{n:96,b:5,set:{place:s(0,.5),length:s(3),strength:{varies:"wave",rate:[1,9],depth:1}},knobs:["pulses","beats","tune"]},
+ "Swell":{n:48,b:3,set:{place:s(.9,0),reverse:s(1),length:s(3)},knobs:["beats","tune"]}};
+const semis=v=>(v>0?"+":"")+Math.round(v),beats=v=>v?({.25:"¼",.5:"½",1.5:"1½"}[v]||v)+(v>1?" beats":" beat"):"Own length",pct=v=>Math.round(v*100)+"%";
+const L=(b,n,c)=>E.withLane(b,n,c);
+const TUNES=[[0,12],[0,7,12],[0,3,7,10],FIFTHS];
+const KNOBS={
+ times:{label:"Times",list:E.STEP_CHOICES,get:b=>b.steps,set:(b,v)=>({...b,steps:v}),say:v=>v+"×"},
+ beats:{label:"Lasts",list:E.BEAT_CHOICES,get:b=>b.beats,set:(b,v)=>({...b,beats:v}),say:beats},
+ climb:{label:"Pitch climbs",min:-12,max:24,step:1,get:b=>b.lanes.pitch.to,set:(b,v)=>L(b,"pitch",{to:v}),say:semis},
+ tune:{label:"Pitch",min:-24,max:24,step:1,get:b=>b.lanes.pitch.from,set:(b,v)=>L(b,"pitch",{from:v,to:v}),say:semis},
+ loud:{label:"Loudness",min:.05,max:1,step:.05,get:b=>b.lanes.strength.from,set:(b,v)=>L(b,"strength",{from:v,to:v}),say:pct},
+ speed:{label:"Speeds up",min:0,max:.95,step:.05,get:b=>1-Math.min(1,b.lanes.gap.to),set:(b,v)=>L(b,"gap",{to:1-v}),say:pct},
+ fade:{label:"Fades to",min:0,max:1,step:.05,get:b=>b.lanes.strength.to,set:(b,v)=>L(b,"strength",{to:v}),say:pct},
+ notes:{label:"Notes",min:0,max:3,step:1,get:b=>Math.max(0,TUNES.findIndex(t=>t.length===b.lanes.pitch.cells.length)),set:(b,v)=>L(b,"pitch",{cells:TUNES[v]}),say:v=>TUNES[v].length+" notes"},
+ jumps:{label:"Jumps about",min:0,max:1,step:.05,get:b=>b.lanes.place.depth,set:(b,v)=>L(b,"place",{depth:v}),say:pct},
+ spot:{label:"Frozen at",min:0,max:.95,step:.05,get:b=>b.lanes.place.from,set:(b,v)=>L(b,"place",{from:v,to:v}),say:pct},
+ pulses:{label:"Speeds to",min:0,max:16,step:1,get:b=>b.lanes.strength.rate[1],set:(b,v)=>L(b,"strength",{rate:[b.lanes.strength.rate[0],v]}),say:v=>v+" pulses"}};
+const make=(move,phase,seed=1)=>{const m=MOVES[move];return{...E.block(phase,m.n,m.b,m.set,seed),move}};
+const named=(key,names)=>({rows:E.PRESETS[key].rows.map((r,i)=>r.map((b,k)=>({...b,move:names[i][k]})))});
+const P="Plain",PRESETS={
+ "As it is":named("As it is",[[P,P,P]]),Riser:named("Riser",[["Rise",P,P]]),Remix:named("Remix",[["Rise","Repeat","Repeat",P,"Melody","Fade"]]),
+ Stutter:named("Stutter",[["Repeat",P,P]]),Melody:named("Arp",[[P,"Melody",P]]),Bounce:named("Bounce",[["Bounce"]]),
+ Rhythm:named("Euclid",[["Rhythm",P],["Rhythm"]]),Shuffle:named("Shuffle",[["Shuffle",P]]),Freeze:named("Freeze",[[P,"Freeze",P]]),
+ Pulse:named("Pulse",[[P,"Pulse"]]),Swell:named("Swell",[["Swell",P,P]])};
+const LANE={strength:"Loudness",pitch:"Pitch",place:"Starts at",gap:"Spacing",length:"Length",reverse:"Backwards"};
+const sayLane=(n,v)=>n==="pitch"?semis(v):n==="gap"||n==="length"?"×"+v.toFixed(1):pct(v);
+/* What a piece really plays: with no build-up to play, the engine takes the hit. */
+const partOf=b=>{if(b.phase==="all"||!b.beats)return b.phase;const r=E.regionOf(b.phase,phases,part);return r.end-r.start<.02?"attack":b.phase};
+const nameOf=b=>b.move===P?PART[partOf(b)]:b.move;
+const I={play:'<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>',stop:'<svg viewBox="0 0 24 24"><path d="M7 7h10v10H7z" fill="currentColor"/></svg>'};
+
+let ctx,buffer,source,peaks,phases,part,seq=PRESETS["As it is"],preset="As it is",at=null,fine=false,lane="strength",past=[],future=[],run=null,looping=false,grow=null;
+const audio=()=>{ctx??=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state!=="running")ctx.resume();return ctx};
+const played=q=>E.stepsOf(q,phases,part,PERIOD);
+const block=()=>at&&seq.rows[at[0]]?.[at[1]];
+
+/* ---- sounds ---- */
+function steady(){const r=22050,n=r*6,d=new Float32Array(n);const ch=[[220,277,330],[196,247,294],[175,220,262],[196,247,330]];
+ for(let i=0;i<n;i++){const t=i/r,c=ch[Math.floor(t/1.5)%4],k=t%.5,e=t%.25;let v=0;c.forEach((f,j)=>{v+=Math.sin(6.283*f*t)*.13+Math.sin(6.283*f*2.003*t)*.05});
+ v+=Math.sin(6.283*(50*k+6*(1-Math.exp(-k*30))))*Math.exp(-k*9)*.45+(Math.random()*2-1)*Math.exp(-e*60)*.12;d[i]=v}return[d,r]}
+function load(buf){halt();buffer=buf;source=E.sourceOf(buf);part={start:0,end:buf.duration};
+ const m=buf.getChannelData(0),N=600;peaks=Array(N).fill(0);for(let i=0;i<m.length;i++){const k=Math.min(N-1,i/m.length*N|0);peaks[k]=Math.max(peaks[k],Math.abs(m[i]))}
+ const top=Math.max(...peaks)||1;peaks=peaks.map(v=>v/top);phases=E.findPhases(E.volumeCurve(m,buf.sampleRate),part);past=[];future=[];grow=performance.now();render()}
+function sample(i){const[d,r]=i==1?steady():[E.windUpSamples(),E.EXAMPLE_RATE];const b=new AudioBuffer({length:d.length,sampleRate:r,numberOfChannels:1});b.copyToChannel(d,0);load(b)}
+$("#sound").onchange=e=>{if(e.target.value==="import"){$("#file").click()}else sample(+e.target.value)};
+$("#file").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const b=await audio().decodeAudioData(await f.arrayBuffer());const o=$("#sound").querySelector("[value=mine]")||new Option("", "mine");o.textContent=f.name.replace(/\.\w+$/,"");$("#sound").prepend(o);$("#sound").value="mine";load(b)}catch{toast("That file could not be read")}e.target.value=""};
+
+/* ---- playing ---- */
+function halt(){if(!run)return;clearInterval(run.timer);const o=run.out;o.gain.setTargetAtTime(0,ctx.currentTime,.006);setTimeout(()=>o.disconnect(),100);run=null;buttons()}
+function play(kind,it,from=0,to=it.end){halt();const c=audio(),out=c.createGain();out.connect(c.destination);out.gain.value=.8;
+ run={kind,it,from,to,out,start:c.currentTime+.06-from,next:0,timer:setInterval(pump,25)};pump();buttons();tick()}
+function pump(){if(!run)return;const now=ctx.currentTime;for(;;){const st=run.it.steps[run.next];
+ if(!st||run.start+st.at>1e9){if(run.kind==="new"&&looping){const again=run.start+E.loopLength(run.it,PERIOD);if(again>now+.15)return;run.start=again;run.next=0;run.it=played(seq);run.to=run.it.end;continue}if(now>run.start+run.to+.1)halt();return}
+ if(run.start+st.at>now+.15)return;run.next++;E.playStep(ctx,run.out,source,st,Math.max(now+.002,run.start+st.at))}}
+const playOriginal=ph=>{const it=E.stepsOf({rows:[[E.block(ph)]]},phases,part,PERIOD);play(ph,it)};
+/* A piece alone: only its own steps. */
+function playPiece(){const it=played(seq),sp=it.blocks.find(b=>b.row===at[0]&&b.block===at[1]);
+ const steps=it.steps.filter(x=>x.row===at[0]&&x.block===at[1]);play("piece",{...it,steps},sp.start,Math.max(sp.end,...steps.map(x=>x.at+x.lasts)))}
+const hear=()=>{if(run&&run.kind==="new"&&looping){run.it=played(seq);const h=ctx.currentTime+.15-run.start,k=run.it.steps.findIndex(x=>x.at>h);run.next=k<0?run.it.steps.length:k}else at?playPiece():play("new",played(seq))};
+const buttons=()=>{const o=run&&run.kind!=="new"&&run.kind!=="piece",n=run&&!o;$("#playO").innerHTML=o?I.stop:I.play;$("#playN").innerHTML=n?I.stop:I.play;$("#playO").setAttribute("aria-pressed",!!o);$("#playN").setAttribute("aria-pressed",!!n)};
+$("#playO").onclick=()=>run&&run.kind==="all"?halt():playOriginal("all");
+$("#playN").onclick=()=>run&&(run.kind==="new"||run.kind==="piece")?halt():play("new",played(seq));
+$("#loop").onclick=e=>{looping=!looping;$("#loop").setAttribute("aria-pressed",looping);if(looping&&run?.kind!=="new")play("new",played(seq))};
+document.addEventListener("visibilitychange",()=>document.hidden&&halt());
+
+/* ---- edits ---- */
+const snap=()=>({seq,preset,at,phases}),put=x=>{({seq,preset,at,phases}=x);fine=fine&&!!at;render()};
+const remember=(b=snap())=>{past.push(b);future=[]};
+function edit(next,where=at,name=preset.replace(/, changed$/,"")+", changed"){remember();seq=next;at=where;preset=name;render();hear()}
+const change=f=>edit(E.withBlock(seq,at[0],at[1],f));
+$("#undo").onclick=()=>{future.push(snap());put(past.pop())};$("#redo").onclick=()=>{past.push(snap());put(future.pop())};
+const toast=t=>{$("#toast").textContent=t;$("#toast").hidden=false;setTimeout(()=>$("#toast").hidden=true,2000)};
+$("#save").onclick=()=>toast("In the app, this joins your Sounds");
+const pick=(w,f=false)=>{at=w;fine=f;render()};
+
+/* ---- drawing ---- */
+function sized(c){const w=c.clientWidth,h=c.clientHeight,k=Math.min(3,devicePixelRatio||1);if(c.width!==Math.round(w*k)||c.height!==Math.round(h*k)){c.width=Math.round(w*k);c.height=Math.round(h*k)}const g=c.getContext("2d");g.setTransform(k,0,0,k,0,0);g.clearRect(0,0,w,h);return[g,w,h]}
+const loudest=(a,b)=>{let t=0;const D=buffer.duration;for(let i=Math.max(0,a/D*600|0);i<=Math.min(599,b/D*600);i++)t=Math.max(t,peaks[i]);return t};
+const OY=60,OH=52,NY=152,NH=86;
+const ox=(t,w)=>(t-part.start)/(part.end-part.start)*w;
+function steps(g,list,x0,x1,t0,t1,y,h,head){const X=t=>x0+(t-t0)/(t1-t0)*(x1-x0);let lo=0,hi=0;for(const p of list){lo=Math.min(lo,p.semitones);hi=Math.max(hi,p.semitones)}
+ const room=hi>lo?.42:0,bar=h*(1-room),px0=h<40?2:2.5;
+ for(const p of list){const a=X(p.at),b=Math.max(a+1.5,X(p.at+p.lasts)),cy=y+h-bar/2-(hi>lo?(p.semitones-lo)/(hi-lo):0)*h*room;const on=head===undefined||head>=p.at&&head<p.at+p.lasts;
+  const al=g.globalAlpha;g.globalAlpha=al*(p.grain?.3:on?1:.55);
+  for(let q=a;q<b-.4;q+=px0){const u=(q-a)/(b-a),r=p.from+(p.reversed?1-u:u)*p.lasts*p.rate,m=Math.max(.6,loudest(r,r+px0*(t1-t0)/Math.max(1,x1-x0)*p.rate)*p.strength*(bar/2-1));g.fillStyle=COL[E.phaseAt(r,phases)];g.fillRect(q,cy-m,px0*.6,2*m)}
+  g.globalAlpha=al}}
+const readOf=(list)=>[Math.min(...list.map(p=>p.from)),Math.max(...list.map(p=>p.from+p.lasts*p.rate))];
+const ease=x=>1-(1-x)**3;
+const calm=matchMedia("(prefers-reduced-motion: reduce)").matches;
+function layout(it,w){const rows=seq.rows.length;return it.blocks.map(b=>({...b,x0:b.start/it.end*w,x1:b.end/it.end*w-2,y:NY+b.row*(NH/rows),h:NH/rows-(rows>1?3:0),list:it.steps.filter(p=>p.row===b.row&&p.block===b.block),b:seq.rows[b.row][b.block]}))}
+function stage(){const[g,w]=sized($("#stage canvas")),it=played(seq),head=run?ctx.currentTime-(ctx.outputLatency||0)-run.start:undefined,sel=block();
+ const nh=run&&(run.kind==="new"||run.kind==="piece")&&head>=run.from?head:undefined;
+ // the original
+ for(let q=0;q<w;q+=3){const t=part.start+q/w*(part.end-part.start),ph=E.phaseAt(t,phases),m=Math.max(.6,loudest(t,t+3/w*(part.end-part.start))*(OH/2-2));g.globalAlpha=sel&&sel.phase!=="all"&&partOf(sel)!==ph?.22:.95;g.fillStyle=COL[ph];g.fillRect(q,OY+OH/2-m,2,2*m)}
+ let moving=false;
+ layout(it,w).forEach((p,i)=>{if(!p.list.length)return;
+  const chosen=at&&at[0]===p.row&&at[1]===p.block,k=grow&&!calm?clamp((performance.now()-grow-i*70)/480,0,1):1;if(k<1)moving=true;const e=ease(k);
+  const[r0,r1]=readOf(p.list),s0=ox(r0,w),s1=Math.max(s0+3,ox(Math.min(part.end,r1),w)),lit=nh!==undefined&&p.list.some(q=>nh>=q.at&&nh<q.at+q.lasts);
+  const a=s0+(p.x0-s0)*e,b=s1+(p.x1-s1)*e,y=OY+(p.y-OY)*e,h=OH+(p.h-OH)*e,col=COL[E.phaseAt((r0+r1)/2,phases)];
+  // the ribbon: what of the original this piece is cut from
+  if(e>.1){const y0=OY+OH+3,y1=p.row===0?y-3:NY-3,m=(y0+y1)/2;g.beginPath();g.moveTo(s0,y0);g.bezierCurveTo(s0,m,a,m,a,y1);g.lineTo(b,y1);g.bezierCurveTo(b,m,s1,m,s1,y0);g.closePath();g.fillStyle=col;g.globalAlpha=(at?chosen?.6:.05:lit?.6:.2)*e;g.fill()}
+  g.globalAlpha=at&&!chosen?.35:1;g.fillStyle="#ffffff0d";g.beginPath();g.roundRect(a,y,b-a,h,7);g.fill();
+  if(chosen){g.strokeStyle="#fff";g.lineWidth=2;g.stroke()}
+  g.save();g.beginPath();g.rect(a,y,b-a+1,h);g.clip();const top=18*e;steps(g,p.list,a,b,p.start,p.end,y+top,h-top-3,nh);g.restore()});
+ g.globalAlpha=1;g.fillStyle="#fff";
+ if(nh!==undefined&&nh<=it.end)g.fillRect(nh/it.end*w-1,NY,2,NH);
+ if(run)for(const p of run.it.steps)if(head>=p.at&&head<p.at+p.lasts){const i=(head-p.at)*p.rate;g.fillRect(ox(p.reversed?p.from+p.lasts*p.rate-i:p.from+i,w)-1,OY,2,OH)}
+ if(!moving)grow=null;return moving}
+let raf=0;function tick(){if(raf)return;const f=()=>{raf=0;const m=stage();if(fine)pane();if(m||run)raf=requestAnimationFrame(f)};raf=requestAnimationFrame(f)}
+
+/* ---- controls over the picture ---- */
+const mt=document.createElement("canvas").getContext("2d");mt.font="600 13px system-ui";
+const el=(html)=>{const t=document.createElement("template");t.innerHTML=html.trim();return t.content.firstChild};
+function overlay(){const w=$("#stage").clientWidth,sel=block();
+ const ps=["windup","attack","release"].filter(p=>{const r=E.regionOf(p,phases,part);return r.end-r.start>.02}).map(p=>{const r=E.regionOf(p,phases,part);return{p,half:mt.measureText(PART[p]).width/2+7,x:(ox(r.start,w)+ox(r.end,w))/2}});
+ let min=0;for(const q of ps){q.x=Math.max(min+q.half,q.x);min=q.x+q.half}let max=w;for(const q of[...ps].reverse()){q.x=Math.min(max-q.half,q.x);max=q.x-q.half}
+ $("#parts").replaceChildren(...ps.map(q=>{const b=el(`<button style="left:${q.x}px;--k:${COL[q.p]}">${PART[q.p]}</button>`);b.setAttribute("aria-label",sel?"Use the "+PART[q.p]:"Play the "+PART[q.p]);if(sel)b.setAttribute("aria-pressed",partOf(sel)===q.p||sel.phase==="all");b.onclick=()=>usePart(q.p);return b}));
+ for(const e of["attack","release"]){$("#e-"+e).style.left=clamp(ox(phases[e],w),2,w-2)+"px";$("#e-"+e).setAttribute("aria-valuenow",phases[e].toFixed(2))}
+ $("#whole").hidden=!sel;$("#whole").setAttribute("aria-pressed",sel?.phase==="all");$("#playO").hidden=!!sel;
+ $("#pieces").replaceChildren(...layout(played(seq),w).filter(p=>p.end-p.start>.02).map(p=>{const n=nameOf(p.b),fits=mt.measureText(n).width+12<p.x1-p.x0,b=el(`<button style="left:${p.x0}px;width:${p.x1-p.x0}px;top:${p.y}px;height:${p.h}px;--k:${COL[partOf(p.b)]}">${fits?n:""}</button>`);b.setAttribute("aria-label",`${PART[partOf(p.b)]}, ${p.b.move}`);b.onclick=()=>{const same=at&&at[0]===p.row&&at[1]===p.block;pick(same?null:[p.row,p.block]);if(!same)playPiece()};return b}));
+ $("#which").textContent=preset}
+const usePart=p=>block()?change(b=>({...b,phase:p})):playOriginal(p);
+$("#whole").onclick=()=>usePart("all");
+/* Tap the wave itself, between the handles. */
+$("#stage").addEventListener("click",e=>{if(e.target.tagName!=="CANVAS")return;const r=$("#stage").getBoundingClientRect(),y=e.clientY-r.top;if(y>=OY-2&&y<=OY+OH+4)usePart(E.phaseAt((e.clientX-r.left)/r.width*(part.end-part.start)+part.start,phases));else if(at)pick(null)});
+for(const n of["attack","release"]){const h=$("#e-"+n);let was;
+ h.onpointerdown=e=>{h.setPointerCapture(e.pointerId);was=snap()};
+ h.onpointermove=e=>{if(!was)return;const r=$("#stage").getBoundingClientRect();phases=E.moveEdge(phases,n,part.start+(e.clientX-r.left)/r.width*(part.end-part.start),part);overlay();tick()};
+ h.onpointerup=h.onpointercancel=()=>{if(!was)return;const moved=was.phases!==phases;if(moved)remember(was);was=null;if(moved){render();playOriginal(n)}};
+ h.onkeydown=e=>{const d={ArrowLeft:-.02,ArrowRight:.02}[e.key];if(d){e.preventDefault();remember();phases=E.moveEdge(phases,n,phases[n]+d,part);render()}}}
+
+/* ---- the panel: presets, a piece, its fine tuning ---- */
+const card=(name,on,seqOf,click)=>{const c=el(`<button class="card">${name}<canvas></canvas></button>`);c.setAttribute("aria-pressed",on);c.onclick=click;c.draw=()=>{const[g,w,h]=sized(c.lastChild);const it=played(seqOf);const R=seqOf.rows.length;for(let r=0;r<R;r++)steps(g,it.steps.filter(p=>p.row===r),0,w,0,it.end,h/R*r,h/R-1)};return c};
+const VP={none:["Smooth","M3 9h28"],pattern:["Pattern","M5 16V6M11 16v-5M17 16V3M23 16V9M29 16V6"],wave:["Wave","M3 9c3.500-9 6-9 9 0s6 9 9.500 0S27 1 31 8"],chance:["Random","M5 12h.01M10 5h.01M15 14h.01M20 7h.01M25 11h.01M30 4h.01"]};
+const TOOLS=[["Earlier","M14 6l-6 6 6 6"],["Later","M10 6l6 6-6 6"],["Copy","M8 8h11v11H8zM5 16V5h11"],["Layer","M4 8h16M4 16h9M18 13v6M15 16h6"],["Surprise","M5 5h14v14H5zM9 9h.01M15 9h.01M9 15h.01M15 15h.01M12 12h.01"],["Delete","M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"]];
+function panel(){const m=$("#panel"),sel=block(),keep=m.dataset.v===String([!!sel,fine])?m.scrollTop:0;m.dataset.v=[!!sel,fine];
+ $("#app").style.setProperty("--c",sel?COL[partOf(sel)]:"#9ba4dc");
+ if(!sel){const g=el('<div class="grid"></div>');const cs=Object.entries(PRESETS).map(([n,q])=>card(n,n===preset,q,()=>{halt();grow=performance.now();edit(q,null,n)}));g.append(...cs);m.replaceChildren(el('<div class="bar"><b>Presets</b></div>'),g);cs.forEach(c=>c.draw());m.scrollTop=keep;return}
+ const [r,k]=at,row=seq.rows[r];
+ const bar=el(`<div class="bar"><button class="to">‹ ${fine?nameOf(sel):"Presets"}</button><b></b>${fine?"":'<button class="ic" aria-label="Previous piece"><svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg></button><button class="ic" aria-label="Next piece"><svg viewBox="0 0 24 24"><path d="M10 6l6 6-6 6"/></svg></button>'}<button class="ic" aria-label="Play this piece">${I.play}</button></div>`);
+ bar.querySelector("b").innerHTML=fine?"Fine tune":`<i>${PART[partOf(sel)]}</i>${sel.move===P?"":" · "+sel.move}`;
+ bar.querySelector(".to").onclick=()=>fine?pick(at):pick(null);
+ const bs=[...bar.querySelectorAll(".ic")];bs.pop().onclick=playPiece;
+ if(bs.length){const all=played(seq).blocks.filter(x=>x.end-x.start>.02).map(x=>[x.row,x.block]),n=all.findIndex(x=>x[0]===r&&x[1]===k);[-1,1].forEach((d,i)=>{bs[i].disabled=!all[n+d];bs[i].onclick=()=>{pick(all[n+d]);playPiece()}})}
+ if(fine)return finePanel(m,bar,sel);
+ const g=el('<div class="grid four"></div>'),cs=Object.keys(MOVES).map(n=>card(n,n===sel.move,{rows:[[make(n,sel.phase)]]},()=>change(b=>({...make(n,b.phase,b.seed)}))));g.append(...cs);
+ const ks=el('<div id="knobs"></div>');ks.append(...MOVES[sel.move].knobs.map(id=>knob(KNOBS[id],id)));
+ const tools=el('<div class="tools"></div>');tools.append(...TOOLS.map(([n,d])=>{const b=el(`<button><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${n}</button>`);
+  const set=(x,w)=>edit({rows:seq.rows.map((o,i)=>i===r?x:o)},w);
+  b.disabled=n==="Earlier"?k===0:n==="Later"?k===row.length-1:n==="Copy"?row.length>=E.MOST_BLOCKS:n==="Layer"?seq.rows.length>=E.MOST_ROWS:n==="Delete"?seq.rows.length===1&&row.length===1:false;
+  b.onclick=()=>{if(n==="Earlier"||n==="Later"){const t=k+(n==="Later"?1:-1),x=[...row];[x[k],x[t]]=[x[t],x[k]];set(x,[r,t])}
+   else if(n==="Copy")set([...row.slice(0,k+1),sel,...row.slice(k+1)],[r,k+1]);
+   else if(n==="Layer")edit({rows:[...seq.rows,[make("Rhythm","attack")]]},[seq.rows.length,0]);
+   else if(n==="Surprise"){const names=Object.keys(MOVES).filter(x=>x!==P&&x!==sel.move),mv=names[Math.random()*names.length|0];change(b=>{let x=make(mv,b.phase,1+Math.random()*9999|0);for(const id of MOVES[mv].knobs){if(id==="tune"||id==="beats")continue;const K=KNOBS[id];x=K.set(x,K.list?K.list[3+Math.random()*10|0]:K.min+Math.round(Math.random()*(K.max-K.min)/K.step)*K.step)}return x})}
+   else if(row.length>1)set(row.filter((_,i)=>i!==k),null);else edit({rows:seq.rows.filter((_,i)=>i!==r)},null)};return b}));
+ const more=el('<button class="more">Fine tune<span>›</span></button>');more.onclick=()=>pick(at,true);
+ m.replaceChildren(bar,g,ks,tools,more);cs.forEach(c=>c.draw());m.scrollTop=keep}
+function knob(K,id){const b=block(),v=K.get(b),list=K.list,near=list?list.reduce((x,y,i)=>Math.abs(y-v)<Math.abs(list[x]-v)?i:x,0):v;
+ const e=el(`<label class="knob">${K.label}<input id="k-${id}" type="range" min="${list?0:K.min}" max="${list?list.length-1:K.max}" step="${list?1:K.step}"><output></output></label>`),i=e.querySelector("input"),o=e.querySelector("output");i.value=near;o.textContent=K.say(v);let was;
+ i.oninput=()=>{was??=snap();const x=list?list[+i.value]:+i.value;seq=E.withBlock(seq,at[0],at[1],q=>K.set(q,x));o.textContent=K.say(x);overlay();tick()};
+ i.onchange=()=>{if(was){remember(was);preset=preset.replace(/, changed$/,"")+", changed";was=null}render();hear();$("#k-"+id)?.focus({preventScroll:true})};return e}
+const PE=30;
+const yOf=(n,v,h)=>{const K=E.LANE_KINDS[n];return h-12-(v-K.min)/(K.max-K.min)*(h-24)};
+function curve(g,b,n,x0,w,h,small){const K=E.LANE_KINDS[n],z=small?h-2:yOf(n,clamp(0,K.min,K.max),h),Y=v=>small?h-2-(v-K.min)/(K.max-K.min)*(h-4):yOf(n,v,h),zz=small?Y(clamp(0,K.min,K.max)):z,each=w/b.steps;
+ g.fillStyle=COL[partOf(b)];g.globalAlpha=.65;for(let i=0;i<b.steps;i++){const y=Y(E.valueAt(b,n,i));g.fillRect(x0+i*each+(each>5?1:0),Math.min(y,zz)-1,Math.max(1,each-(each>5?2:0)),Math.abs(zz-y)+2)}g.globalAlpha=1}
+function pane(){const c=$("#pane canvas"),b=block();if(!c||!b)return;const[g,w,h]=sized(c),q=b.lanes[lane];curve(g,b,lane,PE,w-2*PE,h);g.strokeStyle="#fff";g.lineWidth=1.5;g.beginPath();for(let i=0;i<=40;i++)g.lineTo(PE+(w-2*PE)*i/40,yOf(lane,E.slopeAt(q,i/40),h));g.stroke();g.fillStyle="#fff";for(const[x,v]of[[PE/2,q.from],[w-PE/2,q.to]]){g.beginPath();g.arc(x,yOf(lane,v,h),8,0,7);g.fill()}}
+function finePanel(m,bar,b){const g=el('<div class="grid"></div>'),cs=E.LANES.map(n=>{const c=el(`<button class="card" style="height:54px">${LANE[n]}<canvas></canvas></button>`);c.setAttribute("aria-pressed",n===lane);c.onclick=()=>{lane=n;render()};c.draw=()=>{const[q,w,h]=sized(c.lastChild);curve(q,block(),n,0,w,h,true)};return c});g.append(...cs);
+ const p=el('<div id="pane"><canvas></canvas><output></output></div>');let was,end;
+ const mv=e=>{const r=p.getBoundingClientRect(),K=E.LANE_KINDS[lane],v=clamp(K.min+(r.height-12-(e.clientY-r.top))/(r.height-24)*(K.max-K.min),K.min,K.max),q=block().lanes[lane];
+  let c;if(end==="bend"){const t=(v-q.from)/((q.to-q.from)||1);c={bend:clamp(Math.log2(Math.log(clamp(t,.02,.98))/Math.log(.5))/2,-1.2,1.2)}}else c={[end]:K.whole?Math.round(v):v};
+  seq=E.withBlock(seq,at[0],at[1],x=>L(x,lane,c));p.querySelector("output").textContent=end==="bend"?"":sayLane(lane,v);overlay();cs.forEach(x=>x.draw());pane();tick()};
+ p.onpointerdown=e=>{p.setPointerCapture(e.pointerId);was=snap();const x=(e.clientX-p.getBoundingClientRect().left)/p.clientWidth;end=x<.3?"from":x>.7?"to":"bend";mv(e)};p.onpointermove=e=>was&&mv(e);
+ p.onpointerup=p.onpointercancel=()=>{if(!was)return;remember(was);was=null;preset=preset.replace(/, changed$/,"")+", changed";render();hear()};
+ const v=el('<div class="vary"></div>');v.append(...Object.entries(VP).map(([n,[t,d]])=>{const x=el(`<button><svg viewBox="0 0 34 18"><path d="${d}"/></svg>${t}</button>`);x.setAttribute("aria-pressed",b.lanes[lane].varies===n);x.onclick=()=>change(q=>L(q,lane,{varies:n}));return x}));
+ m.replaceChildren(bar,g,p,v);cs.forEach(c=>c.draw());pane()}
+function render(){$("#undo").disabled=!past.length;$("#redo").disabled=!future.length;buttons();overlay();panel();tick()}
+const ro=new ResizeObserver(()=>buffer&&render());ro.observe($("#stage"));
+const start=d=>{sample(d.sound||0);if(d.sound)$("#sound").value=d.sound;if(d.seq){({seq,preset,phases}=d);render()}};
+const hot=window.claude?.hot;hot?.snapshot?.(()=>$("#sound").value==="mine"?{}:{seq,preset,phases,sound:$("#sound").value});
+hot?.ready?hot.ready(start):start(hot?.data??{});
+}
+</script></body></html>
