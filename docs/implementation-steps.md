@@ -4838,7 +4838,19 @@ What had been lost: step 345 moved a state's name from the first thing in its pa
 
 Checked: type check, tests, build; on an emulated phone at 402×778 and at 1280×800: a state renamed, one added and gone to, a condition picked and a second, the picker with a circle beside a ring of circles. Not tried on a real phone.
 
-### Step 387: a path's fill, a stroke raised from nothing, and a stroke on a nested path (the owner, of what step 381 left out: "If they make changing the style of path easier and more expressive then please build")
+### Step 387: any region of a sound played by a moment, called anything, and a moment cleared by pressing what is chosen (the owner: "I should be able to mark any regions that I like", "quickly assign none")
+
+A moment of the Voice view could play only what was marked as a build-up, a hit or a tail, and clearing it meant scrolling to a None card at the end of Does.
+
+- **Marked where it is used**: with a moment open, a drag on the wave marks a region, over other parts or not, and that moment plays it at once. ＋ Region, first under Plays, marks one in the widest stretch with nothing on it. With no moment open, a drag marks one and opens it.
+- **A region is no kind of part** (`region`, a role in `web/sources/parts.ts` and a spot in `web/sources/voice.ts`), so no template's slot takes it for a hit. Up to 16 parts a sound.
+- **Any part may have a name of its own** (`name`, `named`), typed in its Name row, where Kind was: Build-up, Hit and Tail are names to press there. It is the sound's, so the sequence editor says it too.
+- **Shaped where it is used**: a part that only the moment open plays has its ends and slides there; one that others play too is opened first, so none is changed unseen.
+- **Undo** in a moment too, taking back the mark and what it changed of the moments. A region deleted leaves the moments that played it empty, until undone.
+- **Cleared by a press**: what is chosen under Plays and under Does has a small ×. Chosen for again, the moment does the rest as before. None is gone from Does.
+- **Checked**: type check, tests, build; on emulated phones at 390×844, 320×568 and on its side. Not tried on a real phone.
+
+### Step 388: a path's fill, a stroke raised from nothing, and a stroke on a nested path (the owner, of what step 381 left out: "If they make changing the style of path easier and more expressive then please build")
 - **Fill** (`fillAmount`, 0 at rest) and its colour on a path whose ends meet (a ring, a rose curve), offered only there: what it goes round, under its line. Drawn as slices from its middle to each piece of the line, soft at the line and cut hard where two meet (`wedge`, `web/render/shapes.ts`); fainter than whole, they are one picture. Its colour is `inside`, not `fill`, so what leans a thing's colours leaves a path alone.
 - **Raised from nothing**: a path draws itself when its stroke or fill is above 0 or something moves it. The engine says so as it makes the path (`traces` on the component, `drawsItself` in `src/scene/arrange.ts`), and `isSeen` reads that; `seenBy` is the kind's list of such properties.
 - **Nested**: a path in another's slots has the same rows in its Appearance view. With a stroke or a fill it is a path on each copy, in place of the pivot, each drawn where it is; a motion linked to the stroke moves every copy's. Its line is as its layout was made: it does not follow the nested layout's own knobs as they move, as the group's own does.
