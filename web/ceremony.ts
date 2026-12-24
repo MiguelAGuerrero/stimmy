@@ -51,6 +51,65 @@ export const CEREMONIES: Readonly<Record<string, Ceremony>> = {
   kaleidoscope: { first: "outside", to: 0, turn: 120, size: 0.15 },
   // Shuts like an eye.
   lens: { first: "outside", to: 0, turn: 0, size: 0.05 },
+  // Draws its petals under it, then itself in.
+  circle: { first: "outside", to: 0, turn: 30, size: 0.05 },
+  hum: { first: "outside", to: 0, turn: 30, size: 0.05 },
+  // Burns down, turning.
+  sunburst: { first: "outside", to: 0, turn: 90, size: 0.1 },
+  // Its blades fan shut, one onto the next.
+  tapered: { first: "around", to: 0.1, turn: 120, size: 0.1 },
+  // Closes, as an iris does.
+  iris: { first: "outside", to: 0, turn: 160, size: 0.05 },
+  // Runs down, still turning.
+  saw: { first: "outside", to: 0, turn: 300, size: 0.1 },
+  // The singers leave one at a time.
+  choir: { first: "left", to: 1, turn: 0, size: 0 },
+  // Played out, from the first bar to the last.
+  bars: { first: "left", to: 1, turn: 0, size: 0 },
+  // Its tiles are taken up, all the way round.
+  quilt: { first: "around", to: 0.6, turn: 30, size: 0 },
+  // Coasts to a stop.
+  flywheel: { first: "outside", to: 0, turn: 360, size: 0.1 },
+  // Coils up.
+  ribbon: { first: "around", to: 0, turn: 180, size: 0.2 },
+  // Its inks come together.
+  eclipse: { first: "outside", to: 0, turn: 40, size: 0.15 },
+  // Both sets of rings close, straight in.
+  moire: { first: "outside", to: 0, turn: 0, size: 0.1 },
+  // Folds, petal over petal.
+  lattice: { first: "outside", to: 0, turn: 100, size: 0.1 },
+  // Tucks itself in.
+  pebble: { first: "outside", to: 0, turn: 0, size: 0.05 },
+  // Is locked again.
+  locket: { first: "outside", to: 0, turn: 180, size: 0.1 },
+  // Its little world goes far off.
+  seasons: { first: "outside", to: 0, turn: 0, size: 0.05 },
+  // Its arms wind in.
+  vigil: { first: "outside", to: 0, turn: 200, size: 0.1 },
+  // The worlds fall into their sun.
+  orbitals: { first: "outside", to: 0, turn: 240, size: 0.1 },
+  // The last sparks fall.
+  particles: { first: "inside", to: 1, turn: 0, size: 0.4, sinks: 300 },
+  // The beams go out along the row.
+  lights: { first: "left", to: 1, turn: 0, size: 0.6 },
+  // Its tiles go, in a ring from the middle.
+  tessellation: { first: "inside", to: 1.15, turn: 0, size: 0 },
+  // Its bands thin away, from the lowest up.
+  current: { first: "bottom", to: 1, turn: 0, size: 0 },
+  // Brushed away, all the way round.
+  pelt: { first: "around", to: 1, turn: 0, size: 0 },
+  // Its cells close, from the middle out.
+  tissue: { first: "inside", to: 1, turn: 0, size: 0 },
+  // Its cords are drawn out of one another.
+  loom: { first: "inside", to: 3.2, turn: 0, size: 1 },
+  // Breaks up, and its pieces fly.
+  fault: { first: "inside", to: 2.2, turn: 30, size: 0.3 },
+  // Stroked away, from one side to the other.
+  fur: { first: "left", to: 1, turn: 0, size: 0 },
+  // Unpicked, from its edge in.
+  lace: { first: "outside", to: 1, turn: 0, size: 0 },
+  // Twists shut.
+  warp: { first: "outside", to: 0, turn: 240, size: 0.02 },
 };
 
 /** The share of a closeout between the first part's start and the last one's. */
@@ -141,7 +200,11 @@ function put(row: Row, { first, to, turn, size, sinks = 0 }: Ceremony, gone: num
   const { rows, o } = row;
   const isGlow = rows[o + 3] === GLOW;
   // A wide light with no body is the scene's ground: it stays where it is, and goes last.
-  if (isGlow && rows[o + 2]! > 1.7 * EDGE && rows[o + 8]! < 30) return faded(row, 1 - eased(share((gone - 0.45) / 0.55)));
+  if (isGlow && rows[o + 2]! > 1.7 * EDGE && rows[o + 8]! < 30) {
+    // What it does inside a body, where it lightens, goes with the body, or a dark spot is left there.
+    rows[o + 8]! *= 1 - eased(share(gone / APART));
+    return faded(row, 1 - eased(share((gone - 0.45) / 0.55)));
+  }
   const [x, y] = [rows[o]! - middle.x, rows[o + 1]! - middle.y];
   const t = eased(share((gone - turnOf(first, x, y) * APART) / (1 - APART)));
   if (t === 0) return;
