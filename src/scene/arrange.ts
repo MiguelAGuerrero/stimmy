@@ -301,6 +301,11 @@ export interface PathSettings extends Looks {
   readonly "stroke.l"?: number;
   readonly "stroke.c"?: number;
   readonly "stroke.h"?: number;
+  /** What it goes round filled, this much, where its ends meet, and its colour. */
+  readonly fillAmount?: number;
+  readonly "inside.l"?: number;
+  readonly "inside.c"?: number;
+  readonly "inside.h"?: number;
   /**
    * Those of its numbers written as formulas, each with what it gave: kept for whoever edits it, which works the
    * number out again as what the formula reads changes (web/ui/formula-edits.ts, `settled`). Nothing here reads them:
@@ -825,8 +830,16 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
       laid = { along: its.along, wide: making.sums.multiply(its.wide, laid.wide), tall: making.sums.multiply(its.tall, laid.tall) };
       // So is one that is faded or blended: what it holds is one picture on each copy.
       const opacity = driven?.place.opacity ?? path?.opacity ?? 1;
-      if (FRAME.some((key) => isLive(place[key])) || opacity !== 1 || over.whole === true || Object.keys(looksOf(path ?? {})).length > 0) at = { frame: HOME, anchor: pivotAt(`${name} (pivot)`, composeLive(at.frame, place, making.sums), at.anchor, making, opacity, looksIn(path, over)) };
+      const draws = drawsItself(making.registry, path, driven?.place);
+      if (draws || FRAME.some((key) => isLive(place[key])) || opacity !== 1 || over.whole === true || Object.keys(looksOf(path ?? {})).length > 0) at = { frame: HOME, anchor: pivotAt(`${name} (pivot)`, composeLive(at.frame, place, making.sums), at.anchor, making, opacity, looksIn(path, over)) };
       else at = { frame: compose(at.frame as Frame, place as Frame), anchor: at.anchor };
+      if (draws) {
+        // One with a line of its own is a path on each copy, drawn there.
+        const pivot = at.anchor!;
+        const was = making.out[pivot]!;
+        const own = Object.entries(making.registry.components![PATH]!.properties).map(([key, kind]) => [key, settle(pivot, key, driven?.place[key] ?? ((path as Readonly<Record<string, unknown>> | undefined)?.[key] as number | undefined) ?? kind.rest, making)]);
+        making.out[pivot] = { ...was, kind: PATH, properties: { ...was.properties, ...Object.fromEntries(own) }, traces: made };
+      }
     } else if (path !== undefined) over = { ...over, place: frameOf(path), opacity: path.opacity, looks: looksOf(path) };
   }
   if (isHole(made)) {
@@ -1238,6 +1251,11 @@ function looksIn(looks: Looks | undefined, { unclipped }: Overridden): Looks {
 }
 
 /** An unseen pivot at `placed`, for what it holds to nest in; its name. */
+/** Whether a path draws itself: a stroke or a fill of its own above nothing, or one that something moves. */
+function drawsItself(registry: Registry, path: PathSettings | undefined, driven?: Readonly<Record<string, Live>>): boolean {
+  return (registry.components?.[PATH]?.seenBy ?? []).some((key) => driven?.[key] !== undefined || ((path as Readonly<Record<string, unknown>> | undefined)?.[key] as number | undefined ?? 0) > 0);
+}
+
 function pivotAt(pivot: string, placed: LiveFrame, anchor: string | undefined, making: Making, opacity: Val = 1, looks: Looks = {}): string {
   if (Object.hasOwn(making.out, pivot)) throw new Error(`the arrangement "${making.root}" makes "${pivot}" twice`);
   const properties = Object.fromEntries(FRAME.map((key) => [key, settle(pivot, key, placed[key], making)]));
@@ -1550,7 +1568,7 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
   const isPath = resolvesToArrangement(made, registry);
   const own = Object.fromEntries(controls.flatMap(({ component, use: control }) => (control === undefined ? [] : [[component, parent === undefined || control.parent !== undefined ? control : { ...control, parent }]])));
   let anchor = parent;
-  if (isPath) making.out[(anchor = pathName(name))] = own[pathName(name)]!;
+  if (isPath) making.out[(anchor = pathName(name))] = drawsItself(registry, path, live?.get(made)?.place) ? { ...own[pathName(name)]!, traces: use } : own[pathName(name)]!;
   // What the scene is doing, where a formula reads it: places in the group's own frame, moving as that does.
   const senses = sensesOf(use, registry, isPath ? { ...frameOf(path), ...live?.get(made)?.place } : {}, name, making.sums, making.emit, racks);
   make(made, name, { frame: isPath ? HOME : frameOf(path), anchor }, { numbers: senses, knobs: {}, values: sceneRoom(use, registry) }, {}, 0, making, undefined, isPath || path === undefined ? undefined : { layers: {}, opacity: path.opacity, looks: looksOf(path) }, laidBy(path, live?.get(made)?.place));
@@ -1719,8 +1737,8 @@ export function controlsOf(name: string, root: ArrangementRoot, registry: Regist
     const slots: Slot[] = [...placeSlots(made, settings, at), { property: "along", kind: { ...ALONG, rest: settings?.along ?? 0 }, part: made, of: "place", key: "along", at: [...at, "path", "along"] },
       ...(["wide", "tall"] as const).map((key): Slot => ({ property: key, kind: { ...LAID[key], rest: settings?.[key] ?? 1 }, part: made, of: "place", key, at: [...at, "path", key] }))];
     if (grows !== undefined) slots.push(grown(made, at, grows));
-    // What its kind has of its own, its stroke: the group's own path only, which is the one drawn.
-    if (inner.length === 0) for (const [key, kind] of Object.entries(registry.components?.[PATH]?.properties ?? {})) slots.push({ property: key, kind: { ...kind, rest: (settings as Readonly<Record<string, unknown>> | undefined)?.[key] as number | undefined ?? kind.rest }, part: made, of: "place", key, at: [...at, "path", key] });
+    // What its kind has of its own: its stroke and its fill.
+    for (const [key, kind] of Object.entries(registry.components?.[PATH]?.properties ?? {})) slots.push({ property: key, kind: { ...kind, rest: (settings as Readonly<Record<string, unknown>> | undefined)?.[key] as number | undefined ?? kind.rest }, part: made, of: "place", key, at: [...at, "path", key] });
     if (isEntryUse(made)) slots.push(...knobSlots(made, at, ""));
     else {
       const steps = made.steps ?? [];

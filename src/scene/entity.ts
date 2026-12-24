@@ -306,8 +306,8 @@ export interface ComponentKind {
   readonly light?: boolean;
   /** Neither drawn nor heard: a point others nest in (a pivot), with no reach. */
   readonly unseen?: boolean;
-  /** An unseen kind that is drawn all the same while this property of it rests above 0: a path with a stroke. */
-  readonly seenBy?: string;
+  /** An unseen kind that is drawn all the same while any of these properties of it is above 0: a path with a stroke or a fill. */
+  readonly seenBy?: readonly string[];
   /** Unseen, and a layer all the same: what is beneath it is changed by its properties (an effect, src/library/effects.ts). */
   readonly filter?: true;
   /** Where it is changes nothing: it has no place, turn or scale to set. */
@@ -419,6 +419,8 @@ export interface ComponentUse {
    * it is changed through the arrangement, not by itself.
    */
   readonly made?: string;
+  /** For a path that draws itself, with a stroke or a fill: the layout whose line it is (`guideOf`). Made with it, never written. */
+  readonly traces?: object;
   /** For an arrangement's control: it is inside a component, there for its own motions, and changed where the component is. */
   readonly inside?: true;
   /** Made as large as its room (`fit`): what each of its properties was multiplied by, so an edit of what is seen can be written as what was asked for. */
