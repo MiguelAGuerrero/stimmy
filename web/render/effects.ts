@@ -23,8 +23,8 @@
 import * as THREE from "three/webgpu";
 import { texture, vec4 } from "three/tsl";
 import type { Lit, SceneDrawing } from "./draw.ts";
-import { boxOn, createLayers, picture, type Box } from "./layers.ts";
-import { BRIGHTEST, createPasses, DRAWN, GLOW_REACH, quadOf, setPass, UNSEEN, type Pass } from "./passes.ts";
+import { boxOn, createLayers, picture, turnedBox, type Box } from "./layers.ts";
+import { BRIGHTEST, createPasses, DRAWN, GLOW_REACH, quadOf, seeFrom, setPass, turnedAt, UNSEEN, viewOf, type Pass, type ViewSeen } from "./passes.ts";
 export type { Box } from "./layers.ts";
 export { DRAWN } from "./passes.ts";
 import { effectProperties, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
@@ -41,7 +41,7 @@ export interface EffectNow {
 export function effectsNow(definition: EntityDefinition, values: Readonly<Record<string, number>>, at: EffectNow["at"], registry: Registry): EffectNow[] {
   const out: EffectNow[] = [];
   for (const [name, use] of Object.entries(definition.effects ?? {})) {
-    if (use.off === true) continue;
+    if (use.off === true || registry.effects![use.kind]?.view === true) continue;
     const own = Object.fromEntries(Object.keys(effectProperties(use, registry)).map((key) => [key, values[`${name}.${key}`]!]));
     if (own.mix! > 0) out.push({ name, kind: use.kind, values: own, at });
   }
@@ -79,6 +79,8 @@ interface Memory {
   older: Lit;
   /** How many times what was there at the last turn has halved since. */
   halvings: number;
+  /** The view `last` was drawn in. */
+  view?: ViewSeen;
 }
 
 const nowhere = (): Lit => ({ left: Infinity, right: -Infinity, bottom: Infinity, top: -Infinity });
@@ -151,7 +153,10 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
   };
 
   return {
-    render(stage, camera, effects, { lit, ops }, dt = 0, still = false) {
+    render(stage, camera, effects, { lit: litThere, ops }, dt = 0, still = false) {
+      // From here on, points are as the camera sees them: the scene's, turned as it is.
+      const turn = camera.rotation.z;
+      const lit = turnedBox(litThere, turn);
       // One not done now has nothing to remember when it is done again.
       for (const name of [...memories.keys()]) if (!effects.some((effect) => effect.name === name)) forget(name);
       const [width, height] = [camera.right - camera.left, camera.top - camera.bottom];
@@ -181,13 +186,12 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
       }
       const resized = pictures[0].width !== pixels.x || pictures[0].height !== pixels.y;
       if (resized) for (const each of pictures) each.setSize(pixels.x, pixels.y);
-      // What is remembered is where it was on the screen: with the view changed, it is nowhere.
-      if (resized || corner.value.x !== camera.left || corner.value.y !== camera.bottom || size.value.x !== width || size.value.y !== height) for (const name of [...memories.keys()]) forget(name);
+      if (resized) for (const name of [...memories.keys()]) forget(name);
       corner.value.set(camera.left, camera.bottom);
       size.value.set(width, height);
       seconds.value = dt;
       const chain = chainOf(effects.map((effect) => effect.kind));
-      chain.passes.forEach((pass, i) => setPass(pass, effects[i]!.values, effects[i]!.at, ratio));
+      chain.passes.forEach((pass, i) => setPass(pass, effects[i]!.values, effects[i]!.at, ratio, turn));
       /** The picture so far, and where it may be lit. */
       let shown: THREE.Texture = pictures[0].texture;
       let seen: Lit = lit;
@@ -200,11 +204,15 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
       }
       let spare = 1;
       chain.passes.forEach((pass, i) => {
-        const { name, kind, values, at } = effects[i]!;
+        const { name, kind, values } = effects[i]!;
+        const at = turnedAt(effects[i]!.at, turn);
         const last = i === chain.passes.length - 1;
         pass.source.value = shown;
         if (pass.remember !== undefined) {
           const memory = memoryOf(name);
+          // What it remembers is where it was in the scene, however the view has moved since; turned, it may be anywhere.
+          if (memory.view !== undefined && memory.view.turn !== turn) memory.recent = memory.older = everywhere;
+          seeFrom(pass, memory.view, camera);
           pass.keep.value = DRAWN[kind]!.kept!.keep(values, dt);
           pass.last.value = memory.last.texture;
           pass.now.value = memory.spare.texture;
@@ -220,7 +228,7 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
           only(memory.spare, seen);
           pass.remember.render(renderer);
           // Paused: shown, not remembered, so a shape dragged meanwhile leaves no smear.
-          if (dt > 0) [memory.last, memory.spare] = [memory.spare, memory.last];
+          if (dt > 0) [memory.last, memory.spare, memory.view] = [memory.spare, memory.last, viewOf(camera)];
           memory.left = still ? memory.left * pass.keep.value : BRIGHTEST;
           // All trail: what it remembers is the picture, with no pass to copy it.
           if (!last && values.mix! >= 1) {

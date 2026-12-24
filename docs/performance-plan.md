@@ -238,3 +238,27 @@ Held to the reference: `test/lanes.test.ts` wakes instances of every template in
 
 The tiles are not slowed by the mask's check (within this container's noise, about 30%).
 
+
+## Case study (step 353): Orbitals, and where the pipeline is weak
+
+The owner saw Orbitals drop frames on a phone while dragging a finger up and down, then Tessellation. The motion itself was smooth (its tilt, worked out frame by frame under a moving finger, changes evenly), so it was frames. The scene was left as it was: it is only a large one, 1 entity of 524 components, and what it showed is the pipeline's.
+
+A frame of a drag, the page's own work in a headless browser in the container, for the two steps a 60 Hz screen asks for (17 ms allowed). A phone differs, but the shares carry over:
+
+| Scene | Before | After |
+|---|---|---|
+| Orbitals | 55 ms | 9 ms |
+| Tessellation | 31 ms | 9 ms |
+| Garden | 15 ms | 7 ms |
+| Light show | 14 ms | 7 ms |
+
+What was weak, the costliest first:
+
+1. **The scene was laid out again for every question about it** (fixed). To know what the finger was on and how far a drag had gone, the page copied every property of the entity into a new object and laid out every component: up to three times an engine step, so six a frame or more, and only while something was touched. That was nine tenths of a step. It also fed itself: a late frame has more steps to catch up on (up to 12), and each did it again. Now it is worked out once a frame and shared (`web/surfaces.ts`): a finger moves no more often.
+2. **Laying out built its names each time** (fixed). `layout` joined `"disc" + "." + "radius"` for six properties of each component, each frame, for the renderer too. They are kept by definition now: 0.84 ms to 0.06 for Orbitals, and the renderer's `pack` about half in the larger scenes.
+3. **Each clipped shape took a picture, a copy and a pass** (fixed for plain shapes). A night on a world was drawn on a picture of its own, the world copied, and the two read and written back. The graphics chip can weigh what it draws by what is there, so a plain shape clipped inside another is drawn straight onto it (`insideOf`, `web/render/draw.ts`). Orbitals: 33 changes of picture a frame to 15, 4.3 million pixels filled to 2.0; Circle 14 to 8. The same picture in every scene, to 0.0005.
+4. **Any other blend still takes a copy and a pass each** (not fixed). Mandala changes picture 62 times a frame, and Light show fills 21 million pixels, ten times Orbitals. Screen, which its beams use, can be weighed by the chip as covering is, with no copy; several layers that do not overlap could share one picture.
+5. **A copy's motion is stepped 120 times a second whoever sees it** (not fixed). Now the largest part of a step: 18,520 nodes in Orbitals, 1.1 ms. A control rate (E, above) would cut it: a twinkle does not need 120 a second.
+6. **Nothing says so on the phone** (not fixed). The debug panel is in the Inspector, which Play does not show. A reading in Play would have shown this at once.
+
+`npm run bench` missed the first: it times the engine and the drawing, not what the page does between them with a finger down. `test/surfaces.test.ts` holds 1 and 3.

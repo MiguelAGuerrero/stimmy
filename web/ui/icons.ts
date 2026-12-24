@@ -47,6 +47,8 @@ const PATHS = {
   ramp: '<path d="M3 15h3l8-10h3"/>',
   followsFinger: '<circle cx="13" cy="7" r="4" fill="currentColor" fill-opacity=".25"/><path d="M2 18c1-4 3-6 7-8"/>',
   looksAtFinger: '<path d="M2 10c4-6 12-6 16 0-4 6-12 6-16 0z"/><circle cx="12.5" cy="9.5" r="2.2" fill="currentColor"/>',
+  camera: '<rect x="2" y="5.5" width="11" height="9" rx="1.5"/><path d="M13 9l5-3v8l-5-3z"/>',
+  goesToTouch: '<path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/><circle cx="10" cy="10" r="2.5" fill="currentColor"/>',
   drifts: '<path d="M10 10c3-6 8-4 8 0s-5 6-8 0-8-4-8 0 5 6 8 0z"/>',
   charges: '<circle cx="10" cy="10" r="2.5" fill="currentColor"/><path d="M10 1v4M10 15v4M1 10h4M15 10h4M4 4l2.5 2.5M13.5 13.5L16 16M4 16l2.5-2.5M13.5 6.5L16 4"/>',
   leads: '<path d="M1 10c.7-6 1.8-6 2.5 0s1.8 6 2.5 0C7 3 9 3 10.5 10s4 7 8.5 0"/>',

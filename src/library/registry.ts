@@ -10,7 +10,7 @@
 import type { Curve, Envelope, Ref, Shape } from "../core/index.ts";
 import { buildPhase, type Drives, type PhaseUse, type Registry } from "../scene/index.ts";
 import { breathing } from "./racks/index.ts";
-import { ACCUMULATES, BREATHES, CHARGES, DRIFTS, DRIVES, EASES, FOLLOWS, FOLLOWS_FINGER, HOLD_MEMORY, LEADS, LOOKS_AT_FINGER, PULSE, RAMP, SPINS, STATE, SWELL, SWING, TAP_MEMORY, TINT, TREMBLE } from "./expressions/index.ts";
+import { ACCUMULATES, BREATHES, CHARGES, DRIFTS, DRIVES, EASES, FOLLOWS, FOLLOWS_FINGER, GOES_TO_TOUCH, HOLD_MEMORY, LEADS, LOOKS_AT_FINGER, PULSE, RAMP, SPINS, STATE, SWELL, SWING, TAP_MEMORY, TINT, TREMBLE } from "./expressions/index.ts";
 import { COMPONENTS, PLACE } from "./components.ts";
 import { EFFECTS, FILTER_ENTRIES, FILTERS } from "./effects.ts";
 import { ENTRIES } from "./entries.ts";
@@ -101,7 +101,7 @@ export const LIBRARY: Registry = {
     },
   },
   // In the order an editor offers them.
-  expressions: { spins: SPINS, breathes: BREATHES, tremble: TREMBLE, pulse: PULSE, swell: SWELL, followsFinger: FOLLOWS_FINGER, looksAtFinger: LOOKS_AT_FINGER, drifts: DRIFTS, charges: CHARGES, leads: LEADS, drives: DRIVES, swing: SWING, tint: TINT, accumulates: ACCUMULATES, eases: EASES, ramp: RAMP, follows: FOLLOWS, ...TAP_MEMORY, ...HOLD_MEMORY, state: STATE },
+  expressions: { spins: SPINS, breathes: BREATHES, tremble: TREMBLE, pulse: PULSE, swell: SWELL, followsFinger: FOLLOWS_FINGER, looksAtFinger: LOOKS_AT_FINGER, goesToTouch: GOES_TO_TOUCH, drifts: DRIFTS, charges: CHARGES, leads: LEADS, drives: DRIVES, swing: SWING, tint: TINT, accumulates: ACCUMULATES, eases: EASES, ramp: RAMP, follows: FOLLOWS, ...TAP_MEMORY, ...HOLD_MEMORY, state: STATE },
   components: { ...COMPONENTS, ...FILTERS },
   effects: EFFECTS,
   entries: { ...ENTRIES, ...FILTER_ENTRIES },

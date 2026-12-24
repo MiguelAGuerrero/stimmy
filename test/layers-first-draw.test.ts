@@ -1,6 +1,6 @@
 // The first thing drawn onto a picture of layers, on WebGPU: three makes each
 // camera ready as it first draws by it, and one it could not left the scene
-// without its picture in the launcher (step 352).
+// without its picture in the launcher (step 354).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

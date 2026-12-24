@@ -4378,7 +4378,30 @@ Not yet: a scene that itself opens moved aside still has its picture in the midd
 
 Checked: type check, tests, build. On an emulated iPhone 13, from a scene of one's own with its shape 160 px right of the middle, opening Orbitals in Play with its script held back: the picture's middle at 96 of 390 px before, 195 after; the same from Edit, in the middle.
 
-### Step 352: the launcher's missing pictures (the owner: "Also vigil and some other scenes have no thumbnail")
+### Step 352: a camera for scenes, and Garden's goes to the flower touched (the owner: "when I click the orange flower, it actually zoomed in on it, like in a videographic way. And I'm curious to what extent we should implement something like a camera"; "Proceed. Build as drafted.")
+
+What was seen was an accident: the view kept the chosen entity within it, a rule of the editor's that held in Play too, so a touch on the orange or the white flower moved the whole scene some 150 px in one frame as the flower opened.
+
+- **Nothing chosen or touched moves the view any more**: it is the middle of what shows (`sceneOrigin`; `keptIn` is gone).
+- **`camera`**, an effect of the whole scene, added with ＋ Effect: across, down, zoom, turn and mix, moved by motions and states as any value is (docs/effects-plan.md, "The camera"; `web/render/view.ts`).
+- **`goes to touch`**, a motion: to what is touched, softly, and home once left alone. It is how a camera is played when it is added, and is offered for shapes too. What there is to go to is found in `web/found.ts`.
+- **Garden**: the view eases to the flower touched, half as near again, and comes home after nine seconds, or as something too large to go to is touched.
+- **Trails keep their place in the scene** as the view moves, where a moved view used to wipe them.
+- Reduce Motion: the view is still.
+- A scene of one thing has its camera in the strip ＋ Effect opens, first, as it has no list of the whole scene to add to.
+- Not built: depth, cuts, a second camera, 3D.
+
+Checked: type check, tests (`test/view.test.ts`), build. On an emulated iPhone 13: Garden's orange and pink flowers tapped, one flower to the next, and with Reduce Motion; Comets and Lens with a camera moving and turned; the camera's knobs in Edit, and one added to Pebble and played. Garden at rest at 1280 px. Not tried on a real phone.
+
+### Step 353: a drag that keeps its frames (the owner: "investigate the orbital, I'm getting performance drops"; "use it as a case study for seeing where our rendering pipeline is weak"; "Also tesselation has frame rate issues when being dragged")
+
+- While something was touched, the page laid out the whole entity up to three times an engine step to know what the finger was on. It is laid out **once a frame, for all that ask** (`web/surfaces.ts`), and `layout` keeps the names it reads (`layingOf`, `src/scene/entity.ts`).
+- **A plain shape clipped inside another is drawn straight onto it**, with no picture of its own and no copy (`insideOf`, `isPlainInside`, `web/render/draw.ts`). The same picture in every scene.
+- A frame of a drag in Orbitals: 55 ms of the page's work to 9, and in Tessellation 31 to 9, in the container. The scene is as it was. The rest of what it showed, ranked, is in `docs/performance-plan.md`, Case study.
+
+Checked: type check, tests, build, bench; the pictures of the 16 built-in scenes that blend or clip, before and after, pixel by pixel; a drag in four scenes on an emulated iPhone 13. Not measured on a real phone.
+
+### Step 354: the launcher's missing pictures (the owner: "Also vigil and some other scenes have no thumbnail")
 
 Circle, Flywheel, Vigil, Light show, Hum and Mandala had no picture on their cards where the page draws by WebGPU, as an iPhone's Safari can. A picture of layers is emptied by drawing nothing on it (`empties` in `web/render/layers.ts`), by a bare `THREE.Camera`, which three cannot make ready for WebGPU: the first time threw, and a still makes its layers anew for each scene, so any that began by emptying one had none. The scene itself lost only a frame. The camera is now an orthographic one. One's own scenes are drawn the same way, so those with such layers were missing theirs too.
 

@@ -105,6 +105,8 @@ export interface Pass {
   /** Draws what it remembers, from what it did. */
   readonly remember?: THREE.QuadMesh;
   readonly last: { value: THREE.Texture };
+  /** The view `last` was drawn in: its corner, its size, and how far it is turned from this one, as a cosine and a sine. */
+  readonly was: { readonly corner: { readonly value: THREE.Vector2 }; readonly size: { readonly value: THREE.Vector2 }; readonly turn: { readonly value: THREE.Vector2 } };
   readonly now: { value: THREE.Texture };
   readonly blooms: readonly Glow[];
   readonly output: Vec4;
@@ -151,13 +153,42 @@ export interface Passes {
   passOf(kind: string, from: THREE.Texture): Pass;
 }
 
-/** Give `pass` its knobs for now: `values`, centred at `at`, y down, on a screen of `ratio` pixels a point. */
-export function setPass({ knobs, centre, blooms }: Pass, values: Readonly<Record<string, number>>, at: { readonly x: number; readonly y: number }, ratio: number): void {
+/** A place in the scene, y down, as a camera turned by `turn` radians sees it. */
+export function turnedAt(at: { readonly x: number; readonly y: number }, turn: number): { x: number; y: number } {
+  const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+  return { x: at.x * cos - at.y * sin, y: at.x * sin + at.y * cos };
+}
+
+/** The view a picture was drawn in: the scene's units at its corners, y up, and how far the camera was turned, in radians. */
+export interface ViewSeen {
+  readonly left: number;
+  readonly bottom: number;
+  readonly width: number;
+  readonly height: number;
+  readonly turn: number;
+}
+export const viewOf = (camera: THREE.OrthographicCamera): ViewSeen => ({ left: camera.left, bottom: camera.bottom, width: camera.right - camera.left, height: camera.top - camera.bottom, turn: camera.rotation.z });
+
+/** Tell `pass` the view what it remembers was drawn in (`was`; none yet: as now), so it stays where it was in the scene as the camera moves. */
+export function seeFrom({ was: { corner, size, turn } }: Pass, was: ViewSeen | undefined, camera: THREE.OrthographicCamera): void {
+  const now = viewOf(camera);
+  const { left, bottom, width, height, turn: turned } = was ?? now;
+  corner.value.set(left, bottom);
+  size.value.set(width, height);
+  turn.value.set(Math.cos(now.turn - turned), Math.sin(now.turn - turned));
+}
+
+/** Give `pass` its knobs for now: `values`, centred at `at`, y down, on a screen of `ratio` pixels a point, seen by a camera turned by `turn` radians. */
+export function setPass({ knobs, centre, blooms }: Pass, values: Readonly<Record<string, number>>, at: { readonly x: number; readonly y: number }, ratio: number, turn = 0): void {
   for (const name in values) knobs[name]!.value = values[name]!;
   // Placed in the frame of what carries it.
-  if ("x" in values) knobs.x!.value = values.x! + at.x;
-  if ("y" in values) knobs.y!.value = values.y! + at.y;
-  centre.value.set(at.x, -at.y);
+  if ("x" in values && "y" in values) {
+    const { x, y } = turnedAt({ x: values.x! + at.x, y: values.y! + at.y }, turn);
+    [knobs.x!.value, knobs.y!.value] = [x, y];
+    if ("angle" in values) knobs.angle!.value = values.angle! + (turn * 180) / Math.PI;
+  }
+  const { x, y } = turnedAt(at, turn);
+  centre.value.set(x, -y);
   // As wide on any screen: blurred at so many pixels a point.
   for (const node of blooms) node.setResolutionScale(GLOW_PIXELS / ratio);
 }
@@ -168,8 +199,8 @@ export function createPasses(): Passes {
   const seconds = uniform(0) as Uniform;
   // From a picture's top left, y down, to the scene's units, y up.
   const here = corner.add(vec2(uv().x, uv().y.oneMinus()).mul(size)) as unknown as Vec2;
-  const at = (from: Read) => (point: Vec2) => {
-    const share = point.sub(corner).div(size);
+  const at = (from: Read, itsCorner: THREE.Node<"vec2"> = corner, itsSize: THREE.Node<"vec2"> = size) => (point: Vec2) => {
+    const share = point.sub(itsCorner).div(itsSize);
     const place = vec2(share.x, share.y.oneMinus());
     const within = step(0, place.x).mul(step(place.x, 1)).mul(step(0, place.y)).mul(step(place.y, 1));
     return from.sample(place).mul(within) as unknown as Vec4;
@@ -187,6 +218,10 @@ export function createPasses(): Passes {
     // Which of its memory's two pictures each reads is set as it is drawn.
     const last: Read = texture(from);
     const now: Read = texture(from);
+    const was = { corner: uniform(new THREE.Vector2()), size: uniform(new THREE.Vector2(1, 1)), turn: uniform(new THREE.Vector2(1, 0)) };
+    const lastIn = at(last, was.corner, was.size);
+    /** What it remembers of a point of this view: where that point was in the view it was drawn in. */
+    const lastAt = (point: Vec2) => lastIn(vec2(point.x.mul(was.turn.x).sub(point.y.mul(was.turn.y)), point.x.mul(was.turn.y).add(point.y.mul(was.turn.x))) as unknown as Vec2);
     const blooms: Glow[] = [];
     const given: Given = { here, pictureAt: at(source), picture: source as unknown as Vec4, knobs, centre: centre as unknown as Vec2, dt: seconds };
     const glow = (strength: Float, spread: Float, threshold: Float) => {
@@ -198,8 +233,8 @@ export function createPasses(): Passes {
     };
     const output = draw.output({ ...given, kept: now as unknown as Vec4, glow });
     return {
-      source, knobs, centre, keep, last, now, blooms, output,
-      ...(draw.kept === undefined ? {} : { remember: quadOf(draw.kept.draw({ ...given, lastAt: at(last), keep })) }),
+      source, knobs, centre, keep, last, was, now, blooms, output,
+      ...(draw.kept === undefined ? {} : { remember: quadOf(draw.kept.draw({ ...given, lastAt, keep })) }),
     };
   };
   return { corner, size, seconds, passOf };

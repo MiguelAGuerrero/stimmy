@@ -709,7 +709,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const root = scene.root();
     const only = scene.only();
     return [
-      ...Object.entries(root === undefined ? {} : scene.definition(root).effects ?? {}).map(([name, use]): Card => ({ label: name, face: icon("wand"), entity: root!, to: { at: "effect", effect: name }, off: use.off === true })),
+      ...Object.entries(root === undefined ? {} : scene.definition(root).effects ?? {}).map(([name, use]): Card => ({ label: name, face: icon(use.kind === "camera" ? "camera" : "wand"), entity: root!, to: { at: "effect", effect: name }, off: use.off === true })),
       ...(only === undefined ? scene.under(undefined).map(entityCard) : contentsOf(only)),
     ];
   };
@@ -2341,7 +2341,20 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const effectChoices = (definition: EntityDefinition): HTMLElement[] => {
     const level = focus.at === "group" ? madeAt(definition.arrangements![focus.group]!, focus.inner ?? []) as Arrangement : undefined;
     const at: LayerAt | undefined = level === undefined || focus.at !== "group" ? undefined : { in: { group: focus.group, inner: focus.inner ?? [] }, key: Object.keys(level.each).at(-1)! };
-    return filtersIn(hooks.registry).map(([entry, { label = entry }]) => {
+    // A scene of one thing has no list of its own to add to: what moves the view is offered here, beside what changes the picture.
+    const root = hooks.scene.root();
+    const views = focus.at !== "none" || root === undefined || hooks.scene.only() === undefined ? [] : effectKinds(hooks.scene.definition(root)).filter((kind) => hooks.registry.effects![kind]!.view === true);
+    const viewTiles = views.map((kind) => {
+      const b = el("button", "played-tile", el("span", "tile-icon", icon(kind === "camera" ? "camera" : "wand")), kind);
+      b.type = "button";
+      b.addEventListener("click", () => {
+        choice = undefined;
+        visit({ entity: root!, to: { at: "adding" } });
+        addEffect(kind);
+      });
+      return b;
+    });
+    return [...viewTiles, ...filtersIn(hooks.registry).map(([entry, { label = entry }]) => {
       const made = () => putBeside(definition, at, { use: entry }, label, hooks.registry).definition;
       const { element: tile, canvas } = previewTile(label, undefined, () => {
         choice = undefined;
@@ -2349,7 +2362,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       });
       strips = [...strips, { canvas, definition: made }];
       return tile;
-    });
+    })];
+  };
+  /** The effects the whole scene, `definition`, may still be given: it has one camera. */
+  const effectKinds = (definition: EntityDefinition): string[] =>
+    Object.entries(hooks.registry.effects ?? {}).filter(([kind, { view }]) => view !== true || !Object.values(definition.effects ?? {}).some((use) => use.kind === kind)).map(([kind]) => kind);
+  /** An effect on the whole scene, which is chosen: added, and gone to. */
+  const addEffect = (kind: string) => {
+    const made = withEffect(hooks.definition(), kind);
+    if (edit(made.definition, `${made.name} added to the whole scene`) === undefined) go({ at: "effect", effect: made.name });
   };
   /** The modes a whole entity can blend by, each in small. */
   const entityBlends = (definition: EntityDefinition): HTMLElement => {
@@ -2729,14 +2750,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         // On the scene's root, which holds no shapes: an effect on the finished picture (docs/effects-plan.md).
         if (definition.effects !== undefined) {
           head.append(crumbs([...roots(), { label: "Effect" }]));
-          body.append(holding(Object.keys(hooks.registry.effects ?? {}).map((kind): Card => ({
+          body.append(holding(effectKinds(definition).map((kind): Card => ({
             label: kind,
-            face: icon("wand"),
+            face: icon(kind === "camera" ? "camera" : "wand"),
             to: focus,
-            run: () => {
-              const made = withEffect(hooks.definition(), kind);
-              if (edit(made.definition, `${made.name} added to the whole scene`) === undefined) go({ at: "effect", effect: made.name });
-            },
+            run: () => addEffect(kind),
           }))));
           break;
         }
@@ -3108,7 +3126,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       case "effect": {
         const name = focus.effect;
         const use = definition.effects![name]!;
-        const names = Object.keys(definition.effects!);
+        // What is not done to the picture has no place in the order.
+        const names = hooks.registry.effects![use.kind]!.view === true ? [name] : Object.keys(definition.effects!);
         head.append(crumbs([...roots(), { label: name }]));
         const off = use.off === true;
         const onOff = chip(off ? "off" : "on", off ? "Switch it on" : "Switch it off", () => void edit(effectSwitched(hooks.definition(), name, off)), `small${off ? " off" : ""}`);
