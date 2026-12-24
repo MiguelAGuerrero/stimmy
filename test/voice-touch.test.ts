@@ -295,8 +295,8 @@ test("a slot plays a region of the person's own, whatever else is there", () => 
   const ground: Ground = { ...PIECES, parts: [...SPLICED, { id: "mine", role: "region", name: "Breath", start: 0.3, end: 0.9 }] };
   const slotted = { how: "Once", spot: "region", part: "mine" } as const;
   assert.deepEqual(partsPlayed(slotted, ground).map(({ id }) => id), ["mine"]);
-  assert.equal(voiceStep("release", slotted, 0, 0, UNBENT, UNBENT, ground, 0.5).from, 0.3);
-  const plays = { slots: { release: slotted }, bends: {} };
+  assert.equal(voiceStep("go", slotted, 0, 0, UNBENT, UNBENT, ground, 0.5).from, 0.3);
+  const plays = { slots: { go: slotted }, bends: {} };
   assert.deepEqual(checkPlay(plays)?.slots, plays.slots);
 });
 
