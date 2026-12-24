@@ -114,6 +114,8 @@ An expression used inside another is instantiated by name through the registry, 
 6. **The phone.** The entity as a list of cause → expression → effect rows, each opening to its sentence, knobs and parts. Wiring stays on the desktop at first.
 7. **The library's own page**: every expression, its documentation, where it is used, and managing your own.
 
+**As built (step 365):** formulas and expressions are one thing. A value has one expression, its number, what each copy reads and the motions that play it in one line, `40 + 24 * wave(position) + 45 * swell(hold)`; the rows in the drawer and the line are the same (`docs/mockups/one-expression.html`, `src/scene/motions.ts`, `web/ui/expression-edits.ts`).
+
 ## For the owner
 
 1. **Decided:** an entity is a game object: components with physical properties (what you see), inputs as named concepts (what you can do to it), expressions between them. Anything feeds its inputs, from outside. "Rack" stops being a separate idea in the editor.

@@ -43,7 +43,9 @@ import { chartKey, chartWord, createStateChart, subjectOf } from "./ui/state-cha
 import { createStateBand } from "./ui/state-band.ts";
 import { movedByState } from "./ui/chart-edits.ts";
 import { settled } from "./ui/formula-edits.ts";
-import { asFormula, formulaText, formulaView, type FormulaHooks } from "./ui/formula-view.ts";
+import { asFormula, expressionView, formulaText, timesOf, type ExpressionHooks } from "./ui/expression-view.ts";
+import { expressionOf, firstAmount, racksByWord, READINGS, termOf, unnamed, valueAt, withExpression, withNamed, withPart, withTerm, type Value, type Written } from "./ui/expression-edits.ts";
+import { said, type Shown as Measured } from "./ui/formula-edits.ts";
 import { heldIn as heldInState, holds, lensed, ownKnobs, saidBy, unlensed, type Held } from "./ui/state-lens.ts";
 import { createStates, STATE_COLOUR, statesIn, withoutState, type States } from "./ui/states.ts";
 import { createTray, type Armed, type TrayChip } from "./ui/tray.ts";
@@ -3655,15 +3657,42 @@ function pressPad(down: boolean, place: { readonly x: number; readonly y: number
     }, HOLD_AFTER * 1000);
   } else for (const input of [tap, hold]) hand.set(padOn, input, "history pad", false);
 }
-/** A formula being typed: what is around its field is left as it is until it is done. */
+/** An expression being typed: what is around its field is left as it is until it is done. */
 let typingFormula = false;
-const formulaHooks: FormulaHooks = {
+/** The measure of the value open, for what is added to it from the tray. */
+let valueMeasure: { readonly property: string; readonly measure: Measured | undefined } | undefined;
+/** `property` of the chosen entity as its one expression (ui/expression-edits.ts). */
+function valueOf(property: string, measure: Measured | undefined = valueMeasure?.property === property ? valueMeasure.measure : undefined): Value | undefined {
+  const live = world.entities[selected]!;
+  return valueAt(live.definition, live.racks, property, LIBRARY, knobOf(live, property), measure);
+}
+const keepWritten = (made: Written | string): string | undefined => (typeof made === "string" ? made : tryRebuild(selected, { definition: made.definition, racks: [...made.racks] }));
+const expressionHooks: ExpressionHooks = {
   registry: LIBRARY,
-  definition: () => world.entities[selected]!.definition,
-  change: (definition) => {
-    const refused = tryRebuild(selected, { definition: followSizes(world.entities[selected]!.definition, definition, LIBRARY) });
-    return refused;
+  value: valueOf,
+  write: (value, text) => {
+    const refused = keepWritten(withExpression(value, text));
+    return refused === undefined ? undefined : said(refused);
   },
+  motion: (rack, change) => editMotion(rack, change),
+  named: (value, k, f, then) => {
+    const { rack, factors } = expressionOf(value).parts[k]!;
+    const named = rack ?? [...racksByWord(value)].find(([word]) => word === factors[f])?.[1];
+    askName("Name", named ?? "", (name) => {
+      const { definition, racks } = world.entities[selected]!;
+      const refused = keepWritten(named === undefined ? withNamed(value, k, f, name) : renamed(definition, racks, named, name));
+      if (refused !== undefined) say(refused);
+      else then(name);
+    });
+  },
+  unname: (rack) => {
+    const { definition, racks } = world.entities[selected]!;
+    return keepWritten(renamed(definition, racks, rack, unnamed(definition, motionAt(rack)!, LIBRARY)));
+  },
+  open: (rack) => openMotion(selected, rack),
+  strip: (key) => tray!.under(key),
+  look: (behaviour) => ({ icon: expressionIcon(behaviour), colour: expressionColour(behaviour) }),
+  change: (definition) => tryRebuild(selected, { definition }),
   typing: (on) => {
     if (typingFormula === on) return;
     typingFormula = on;
@@ -3674,15 +3703,42 @@ const formulaHooks: FormulaHooks = {
     refreshFocus();
   },
 };
+/** What could be a part of `property`'s expression though it is no motion linked to it: what a copy reads, and any motion where the value is only ever written. */
+function termChips(property: string, times: boolean): TrayChip[] {
+  const value = valueOf(property);
+  if (value?.at === undefined) return [];
+  const readings = !value.at.words.includes("position") ? [] : READINGS.map(({ label, text }): TrayChip => ({ key: `copy:${text}`, label, icon: "arrange", colour: "#f1d36a", title: `${label}, from copy to copy`, driver: { kind: "reading", text }, group: "copy" }));
+  if (!times && value.knob !== undefined) return readings;
+  return [...(times ? readings : []), ...(value.at.scene.length === 0 ? [] : trayChips().filter(({ driver }) => termOf(driver, value, markWords()) !== undefined)), ...(times ? [] : readings)];
+}
+/** What is in hand made a part of `property`'s expression, or what multiplies its part `k`. A message if it cannot be. */
+function addTerm(property: string, armed: Armed, k?: number): string | undefined {
+  const value = valueOf(property);
+  const text = value === undefined ? undefined : termOf(armed.driver, value, markWords());
+  if (value === undefined || text === undefined) return `${armed.label} cannot move it`;
+  const expression = expressionOf(value);
+  const part = k === undefined ? undefined : expression.parts[k];
+  const next = part === undefined ? withTerm(expression, { amount: firstAmount(value), factors: [text] }) : withPart(expression, k!, { amount: part.amount, factors: [...part.factors, text] });
+  const refused = expressionHooks.write(value, String(next));
+  if (refused !== undefined) return refused;
+  if (armed.chip.group !== "here") used(armed.chip.key);
+  tray!.disarm();
+  focusBar?.linked(property);
+  return undefined;
+}
 focusBar = attachFocus({
   drawn: showBand,
   said: saidNow,
   registry: LIBRARY,
   definition: () => shownDefinition(selected),
-  formula: {
+  expression: {
     // In a state, a value is the number it adds to whatever it is.
     text: (property, measure) => holding !== undefined ? undefined : formulaText(world.entities[selected]!.definition, property, LIBRARY, measure),
-    view: (property, plain, measure) => holding !== undefined ? undefined : formulaView(formulaHooks, property, plain, measure),
+    view: (property, plain, links, picking, measure) => {
+      if (holding !== undefined) return undefined;
+      valueMeasure = { property, measure };
+      return expressionView(expressionHooks, property, plain, links, picking, measure);
+    },
   },
   scene: {
     label: () => document.querySelector<HTMLElement>("#sceneLabel")?.textContent?.trim() || labelOf(selected),
@@ -4736,12 +4792,14 @@ tray = createTray({
   chips: () => {
     const waiting = focusBar?.picking;
     if (waiting === undefined) return trayChips();
+    const times = timesOf(waiting);
+    if (times !== undefined) return termChips(times.property, true);
     if (amountOf(waiting) !== undefined) {
       const able = new Set(propertyAmounts.motions(waiting).map(({ key }) => key));
       return trayChips().filter(({ key }) => able.has(key));
     }
     const live = world.entities[selected]!;
-    return [...trayChips(), ...valueChips(waiting)].filter(({ driver }) => reaches(live, driver, waiting));
+    return [...[...trayChips(), ...valueChips(waiting)].filter(({ driver }) => reaches(live, driver, waiting)), ...termChips(waiting, false)];
   },
   armed: (armed) => {
     armedFrom = selected;
@@ -4749,7 +4807,8 @@ tray = createTray({
     // A row is waiting for a motion: this one.
     const waiting = armed === undefined ? undefined : focusBar?.picking;
     if (armed !== undefined && waiting !== undefined) {
-      const refused = amountOf(waiting) !== undefined ? propertyAmounts.link(waiting) : linkTo(selected, [{ component: waiting.slice(0, waiting.indexOf(".")), property: waiting, alone: true }], armed);
+      const times = timesOf(waiting);
+      const refused = times !== undefined ? addTerm(times.property, armed, times.k) : armed.driver.kind === "reading" || knobOf(world.entities[selected]!, waiting) === undefined ? addTerm(waiting, armed) : amountOf(waiting) !== undefined ? propertyAmounts.link(waiting) : linkTo(selected, [{ component: waiting.slice(0, waiting.indexOf(".")), property: waiting, alone: true }], armed);
       if (refused !== undefined) say(refused);
       tray!.disarm();
       return;

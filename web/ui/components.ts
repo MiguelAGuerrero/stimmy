@@ -83,7 +83,7 @@ export interface Ui {
   readonly live: boolean;
   /** A slider's row, by what it sets (a knob, a property): given, it adds what links it (web/ui/link-rows.ts). */
   readonly row?: (key: string, control: NumberControl) => HTMLElement;
-  /** The property a key sets, as the views name it: given, a value written as a formula is a value of its view like any other (web/ui/formula-view.ts). */
+  /** The property a key sets, as the views name it: given, a value written as a formula is a value of its view like any other (web/ui/expression-view.ts). */
   readonly property?: (key: string) => string;
   /** Told the measure a row is shown in (its pixels), by what it sets: a formula on it is typed in that too. */
   readonly measured?: (key: string, measure: Measure | undefined, label: string) => void;
@@ -160,7 +160,7 @@ function onlyRow(step: Step, ui: Ui, set: (step: Step) => string | undefined, pa
     const option = new Option(name, name, false, typeof where === "object" && where.use === name);
     pick.append(option);
   }
-  pick.append(new Option("a formula …", "~", false, where !== undefined && typeof where !== "object"));
+  pick.append(new Option("an expression …", "~", false, where !== undefined && typeof where !== "object"));
   if (where === undefined) pick.value = "";
   pick.addEventListener("change", () => {
     if (pick.value === "") set(selected(step, undefined));

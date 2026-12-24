@@ -10,6 +10,7 @@
 //   expression.ts expressions: groups of nodes with inputs, outputs and knobs
 //   scene.ts      the scene as data: entities, templates, routes; one step of it all
 //   formula.ts    formulas: arithmetic as text, parsed to data and worked out
+//   motions.ts    the library's expressions called where a value is written
 //   live.ts       values worked out once, or live where something drives them
 //   arrange.ts    arrangements: copies placed by formulas; library entries
 //   component.ts  components of one's own: put in place of their uses, with their motions
@@ -40,4 +41,5 @@ export * from "./given.ts";
 export * from "./touched.ts";
 export * from "./layers.ts";
 export type { Live, Val } from "./live.ts";
-export { FAR_WORDS, SENSE_WORDS, SENSES_AT_REST, type SensesDefinition } from "./senses.ts";
+export { asWord, motionWords, playedInput, rackWords, wordsOfMotion } from "./motions.ts";
+export { FAR_WORDS, NEAR, SENSE_WORDS, SENSES_AT_REST, type SensesDefinition } from "./senses.ts";

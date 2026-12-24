@@ -11,7 +11,7 @@
 // All pure, for the tests: the rows are web/ui/link-rows.ts, the page's edits
 // in web/main.ts.
 
-import { inputShape, isBehaviour, wiresOf, type BehaviourAdd, type BehaviourUse, type BehaviourWire, type EntityDefinition, type ExpressionDefinition, type ExpressionInput, type RackDefinition, type Registry, type Shape } from "../../src/scene/index.ts";
+import { asWord, inputShape, isBehaviour, wiresOf, type BehaviourAdd, type BehaviourUse, type BehaviourWire, type EntityDefinition, type ExpressionDefinition, type ExpressionInput, type RackDefinition, type Registry, type Shape } from "../../src/scene/index.ts";
 import { kindOf } from "./links.ts";
 
 /** One input of a motion, as its row shows it. */
@@ -116,6 +116,30 @@ export function playedBy(definition: EntityDefinition, rack: string): { readonly
   ]));
 }
 
+/** What in a group is a name of something else, never a formula. */
+const NAMES: readonly string[] = ["use", "kind", "of", "parent", "label", "about", "blend", "racks", "reach"];
+/** `thing`, a group as it is written, with each word `change` knows in its formulas as it says; itself where nothing is. */
+function reworded<T>(thing: T, change: (word: string) => string): T {
+  // A word before ":" is a setting's name and one before "(" a function's.
+  if (typeof thing === "string") return thing.replace(/[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*(?!\w*\s*[:(])/g, change) as T;
+  if (Array.isArray(thing)) return thing.map((one) => reworded(one, change)) as T;
+  if (thing === null || typeof thing !== "object") return thing;
+  return Object.fromEntries(Object.entries(thing).map(([key, one]) => [key, NAMES.includes(key) ? one : reworded(one, change)])) as T;
+}
+/** Whether a formula of the entity reads the motion `rack`, by its name. */
+export function formulasRead(definition: EntityDefinition, rack: string): boolean {
+  const word = asWord(rack);
+  let read = false;
+  reworded(definition.arrangements, (one) => {
+    if (one.split(".")[0] === word) read = true;
+    return one;
+  });
+  return read;
+}
+/** The entity's groups with the motion `rack` read as `name` in their formulas. */
+export const formulasRenamed = (definition: EntityDefinition, rack: string, name: string): Pick<EntityDefinition, "arrangements"> =>
+  !formulasRead(definition, rack) ? {} : { arrangements: reworded(definition.arrangements, (one) => (one.split(".")[0] === asWord(rack) ? asWord(name) + one.slice(asWord(rack).length) : one))! };
+
 /** `use` with only the sources that `stays` lets stay; itself if all do. */
 export function withSources(use: BehaviourUse, stays: (from: string) => boolean): BehaviourUse {
   if (wiresOf(use).every((wire) => stays(wire.from))) return use;
@@ -176,7 +200,7 @@ export function tidied(before: EntityDefinition, after: EntityDefinition, racks:
     for (const [rack, use] of Object.entries(kept)) {
       if (!isBehaviour(use) || use.moves.length > 0 || use.events !== undefined || isState(use)) continue;
       const others = (definition: EntityDefinition) => playedBy(definition, rack).filter((p) => p.rack !== rack).length;
-      const read = JSON.stringify([after.nodes, after.links, after.exposes.events, Object.entries(kept).filter(([other]) => other !== rack)]).includes(`"${rack}.`);
+      const read = formulasRead(after, rack) || JSON.stringify([after.nodes, after.links, after.exposes.events, Object.entries(kept).filter(([other]) => other !== rack)]).includes(`"${rack}.`);
       if (others(before) === 0 || read) continue;
       const { [rack]: _, ...rest } = kept;
       kept = rest;

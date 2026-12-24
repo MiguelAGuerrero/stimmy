@@ -1,7 +1,7 @@
 // Six radial scenes, each one shape held by a ring and written as formulas of
 // which copy it is (docs/mockups/formula-values.html): `index`, `count` and
 // `position`, the shape's other values, and functions of the scene's own. Open
-// one in Edit, choose its shape, and any value with ƒ shows what it is made of.
+// one in Edit, choose its shape, and any value open shows what it is made of.
 //
 //   sunburst   a wave in the rays' lengths, and it travels
 //   tapered    blades cut to fit, whatever their lengths, that trade places
