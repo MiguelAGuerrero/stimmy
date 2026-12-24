@@ -368,3 +368,44 @@ export function boundsOf(rects: readonly Rect[], runs: readonly { readonly run: 
   const w = Math.max(right - left + 12, 340);
   return [(left + right) / 2 - w / 2, top - 12, w, bottom - top + 24];
 }
+
+/**
+ * How a reading is shown and given: what is kept (from 0 to 1, or a property's own
+ * number) as people count it. `falls` is one that is kept falling as what is shown
+ * rises (how recent a tap is, shown as how long since), so over and under change places.
+ */
+export interface Counted {
+  readonly per: number;
+  readonly unit: string;
+  readonly falls?: true;
+}
+const LONGEST_HOLD = 4;
+const MOST_TIMES = 8;
+const FASTEST_PACE = 6;
+/** How what is remembered of an input, or a value from 0 to 1, is counted; `within` is how far back `recent` looks, in seconds. */
+export function countedOf(expression: string | undefined, within: number): Counted {
+  if (expression?.endsWith("Recent") === true) return { per: within, unit: "s", falls: true };
+  if (expression?.endsWith("Length") === true) return { per: LONGEST_HOLD, unit: "s" };
+  if (expression?.endsWith("Count") === true) return { per: MOST_TIMES, unit: "" };
+  if (expression?.endsWith("Pace") === true) return { per: FASTEST_PACE, unit: "/s" };
+  return { per: 100, unit: "%" };
+}
+export const toCounted = ({ per, falls }: Counted, value: number): number => (falls === true ? 1 - value : value) * per;
+export const fromCounted = ({ per, falls }: Counted, shown: number): number => (falls === true ? 1 - shown / per : shown / per);
+/** The side of its line a reading is on as it is shown. */
+export const sideShown = ({ falls }: Counted, test: ">" | "<"): ">" | "<" => (falls !== true ? test : test === ">" ? "<" : ">");
+
+/** `definition` with a second state like `id` beside it: what it moves and fills, and no arrows. What is inside it is not copied. */
+export function withCopied(definition: EntityDefinition, racks: readonly string[], on: string, id: string): Edit & { readonly id: string } {
+  const chart = definition.charts![on]!;
+  const [made, state] = [freshId(chart), chart.states[id]!];
+  const name = freshCalled(state.name, Object.values(chart.states).map((one) => one.name));
+  let next: EntityDefinition = { ...definition, charts: { ...definition.charts, [on]: { ...chart, states: { ...chart.states, [made]: { ...state, name, y: state.y + 90 } } } } };
+  const more: string[] = [];
+  for (const [rack, use] of movedByState(definition, on, id)) {
+    const called = freshRack(next, rack.startsWith(state.name) ? `${name}${rack.slice(state.name.length)}` : `${name} ${rack}`);
+    next = { ...next, racks: { ...next.racks, [called]: { ...use, in: { ...use.in, value: shareRef(on, made) } } } };
+    if (racks.includes(rack)) more.push(called);
+  }
+  return { definition: next, racks: [...racks, ...more], id: made };
+}
