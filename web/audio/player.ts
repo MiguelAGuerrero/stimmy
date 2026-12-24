@@ -10,6 +10,7 @@
 // round, without a seam, until stopped. Every voice and the reverb go out
 // through the master bus and its limiter (master.ts).
 
+import { newAudio, silence, takeEarly } from "./early.ts";
 import { masterOf } from "./master.ts";
 
 export interface Playing {
@@ -114,12 +115,12 @@ export function createPlayer(): Player {
   /** Whether the page's own listeners are in place: once, whatever audio they serve. */
   let listening = false;
   // Created on first use, which is always a touch or a click: browsers start
-  // audio only from one. On an iPhone, "playback" plays through the silent switch.
+  // audio only from one. The touch that opened the scene may have made it already (early.ts).
+  let early = takeEarly();
   const audio = () => {
     if (context === undefined) {
-      const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
-      if (session !== undefined) session.type = "playback";
-      const made = new AudioContext();
+      const made = early ?? newAudio();
+      early = undefined;
       context = made;
       made.addEventListener("statechange", () => {
         if (made.state === "running") asked = undefined;
@@ -160,13 +161,6 @@ export function createPlayer(): Player {
       reverb = { ctx, input: convolver };
     }
     return reverb.input;
-  };
-  /** One silent sample, played in a gesture: older iOS starts audio only for something played in it. */
-  const silence = (ctx: AudioContext) => {
-    const node = ctx.createBufferSource();
-    node.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
-    node.connect(ctx.destination);
-    node.start();
   };
   /**
    * Switch the audio on inside a gesture, if it is off and the transport does
@@ -285,6 +279,7 @@ export function createPlayer(): Player {
     return playing;
   }
 
+  if (early !== undefined) audio();
   return {
     audio: () => {
       const ctx = audio();

@@ -251,6 +251,8 @@ interface Voice {
   steps: VoiceStep[];
   /** The last touch that landed before sound was allowed, or its sound was read, and when, on the page's clock. */
   early?: { readonly at: number; readonly touch: Touch };
+  /** That touch, sound now allowed, until it is known whether it has lifted. */
+  owed?: Touch;
   level: number;
   read: number;
 }
@@ -285,16 +287,23 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
       // Steps made for one clock mean nothing on another: whoever still touches plays again on it.
       on = running;
       for (const voice of voices.values()) {
-        const missed = voice.owners.size === 0 ? voice.early : undefined;
+        const [missed, held] = [voice.early, voice.owners.size > 0];
         silent(voice);
         delete voice.early;
         // A phone lets a page sound only as the finger lifts: the tap that let it is heard then.
         if (running === undefined || missed === undefined || performance.now() / 1000 - missed.at > EARLY) continue;
-        voice.performer.down(running.currentTime, missed.touch);
-        voice.performer.lift(running.currentTime);
+        // The lift itself may not have been told yet: the next step says whether it is held still, and so played afresh.
+        if (held) voice.owed = missed.touch;
+        else late(voice, running.currentTime, missed.touch);
       }
     }
     return running === undefined ? performance.now() / 1000 : running.currentTime;
+  };
+
+  /** A tap heard late: down and up at once. */
+  const late = (voice: Voice, t: number, touch: Touch) => {
+    voice.performer.down(t, touch);
+    voice.performer.lift(t);
   };
 
   const tones = new Map<number, Loaded>();
@@ -593,7 +602,15 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
     },
     touch(key, owners, alone) {
       const voice = voices.get(key);
-      if (voice === undefined || (owners.size === 0 && voice.owners.size === 0)) return;
+      if (voice === undefined) return;
+      const { owed } = voice;
+      delete voice.owed;
+      if (owners.size === 0 && voice.owners.size === 0) {
+        if (owed === undefined) return;
+        late(voice, clock(), owed);
+        pump();
+        return wake();
+      }
       // Known before the touch lands, not at the next frame.
       const { alone: _was, ...now } = voice.now;
       voice.now = alone === undefined ? now : { ...now, alone };

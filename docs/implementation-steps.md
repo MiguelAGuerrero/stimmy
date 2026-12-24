@@ -4727,3 +4727,14 @@ Not built: the moment leaving giving way faster to a hit; decay deciding how lon
 - **"solid ring"** under Shapes, beside the circle: a circle with no fill and a stroke a quarter of its size. "ring" is a path's name.
 
 Checked: type check, tests, build, bench; seven built-in scenes and every kind with a stroke and a shadow drawn pixel for pixel as before; every body drawn hollow, stretched and shadowed; on an emulated iPhone 13, a circle given a stroke and its fill taken away, and a solid ring added. Not tried on a real phone, nor on WebGPU (headless draws with WebGL).
+
+### Step 380: the first touch is heard (the owner, of a product review: "stage these incrementally and let's work through them ... I'm not sure to what extent that's a limitation of the web browser")
+
+Part of it is the browser's. An iPhone lets a page sound only from a touch that has lifted, a click or a key, and every page starts again with none. So a page that has just loaded cannot sound a finger that is still down. The rest was ours:
+
+- **The first scene opens in the launcher's own page** (`openHere` in `web/scenes/index.ts`, `web/start.ts`), where opening one to play was always another page. The touch on its card is one that allows sound: where the scene has a voice (`web/scenes/heard.ts`) the audio is started in it (`web/audio/early.ts`) and the player takes it, so the first tap and the first hold sound as they land. A scene with a hum is heard as it opens. Edit, and every scene after the first, is still another page.
+- **A tap that comes before sound is allowed is heard as the finger lifts.** Voices played by touch had this, but lost it where the audio started before the step that told of the lift, which is nearly always (`owed` in `web/audio/played.ts`). A scene's own struck voices did not have it (`early` in `web/audio/voices.ts`).
+
+Still the browser's: a scene gone to from another, reloaded or opened from a link is a new page, and a hold there is silent until its first lift.
+
+Checked: type check, tests, build; on an emulated iPhone with audio refused except from a lifted touch, a click or a key: the first tap in Mandala, Bars and Sunburst and the first hold in Lotus sound from the launcher, the first taps of a page opened at Mandala and Bars sound as they lift, and the browser's back, forward and reload go where they did. Measured, not listened to. Not tried on a real phone.
