@@ -951,6 +951,12 @@ function shownDefinition(name: string): EntityDefinition {
   if (lensMemo?.truth !== truth || lensMemo.held !== holding) lensMemo = { truth, held: holding, shown: lensed(truth, holding, knobsIn(name)(truth), LIBRARY) };
   return lensMemo.shown;
 }
+/** An edit of an entity as shown, as it is kept: in a state's view, what changed among its values is the state's. */
+function keptOf(name: string, definition: EntityDefinition): { definition: EntityDefinition; racks?: string[] } {
+  if (holding?.entity !== name) return { definition };
+  const kept = unlensed(world.entities[name]!.definition, world.entities[name]!.racks, expanded(definition), holding, knobsIn(name), LIBRARY);
+  return { definition: kept.definition, racks: [...kept.racks] };
+}
 /** Open a state's view, or leave it. */
 function holdState(next: Held | undefined, trying = false): void {
   const was = holding;
@@ -2616,8 +2622,9 @@ function linkHandle(properties: readonly string[]): void {
 /** A box's handle taken: dragged, it shapes what is chosen, seen at once and kept on letting go; tapped, what a tap there does. */
 function dragBox(event: PointerEvent, what: string): void {
   const entity = selected;
-  const live = world.entities[entity]!;
-  const { definition } = live;
+  // In a state's view, what is shaped is what the state says: its values as shown, and the edit the state's.
+  const definition = shownDefinition(entity);
+  const live = { ...world.entities[entity]!, definition };
   const boxed = boxNow(live, focusBar?.focus ?? { at: "none" });
   if (boxed === undefined) return;
   const { frame, own, shape, path, control } = boxed;
@@ -2689,7 +2696,7 @@ function dragBox(event: PointerEvent, what: string): void {
   };
   const make = (next: EntityDefinition) => {
     try {
-      rebuildSized(entity, { definition: next });
+      rebuildSized(entity, keptOf(entity, next));
     } catch (error) {
       console.warn(error);
     }
@@ -2705,7 +2712,7 @@ function dragBox(event: PointerEvent, what: string): void {
         waiting = true;
         requestAnimationFrame(() => {
           waiting = false;
-          if (guideDragging !== undefined) make(withSettings(world.entities[entity]!.definition));
+          if (guideDragging !== undefined) make(withSettings(shownDefinition(entity)));
         });
       }
     } else knobPreview = { name: path!.group, root: withSettings(definition).arrangements![path!.group]! };
@@ -2744,7 +2751,7 @@ function dragBox(event: PointerEvent, what: string): void {
     guidesShown = "";
     needsDraw = true;
     if (moved) {
-      const now = world.entities[entity]!.definition;
+      const now = shownDefinition(entity);
       make(shape === undefined ? withSettings(now) : written(now, shape.shaping, change, LIBRARY));
       guideDragging = undefined;
       return;

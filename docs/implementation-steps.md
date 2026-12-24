@@ -4245,7 +4245,7 @@ Built from `docs/mockups/state-view.html` and `docs/mockups/nested-states.html`,
 - **Nesting.** ＋ State pressed from something a group holds, while one of the group's states is open, adds the state inside that one (`in`), the copies' own while the group is in it.
 - **The numbered pads are gone.** Try and the scene replace them.
 
-Not yet: handles dragged on the scene and the larger screens' Inspector write the thing's own value, not the state's; a single thing's nested shapes have no states of their own inside its state; two states that both move one value still add.
+A handle dragged on the scene in a state's view shapes what the state says too (`keptOf`, `dragBox`). Not yet: the larger screens' Inspector writes the thing's own value, not the state's; a single thing's nested shapes have no states of their own inside its state; two states that both move one value still add.
 
 Checked: type check, 1079 tests, build; at 390×780, 320×568 and 402×874 a group's `on` state given a width of 60 keeps the copies' own 36 and reads 60 in `on`, 36 in `off` and after leaving; a state added from a copy lands inside the group's state; undo and redo keep the view; Try toggles the copy touched.
 
