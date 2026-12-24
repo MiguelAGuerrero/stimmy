@@ -28,6 +28,7 @@ test("a behaviour is driven by a property, and moves its component and what hang
 });
 
 test("a colour is moved by a mix of each channel; a new name does not clash", () => {
+  assert.ok(["glow.x", "glow.angle", "glow.opacity"].every((property) => targetsOf(live, LIBRARY, "glow").some((k) => k.property === property)), "its place too");
   const colour = targetsOf(live, LIBRARY, "glow").find((k) => k.type === "colour")!;
   const moves = movesFor(colour);
   assert.equal(moves.length, 3);

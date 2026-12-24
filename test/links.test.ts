@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { instantiate, withProperty, type EntityDefinition } from "../src/scene/index.ts";
+import { toggled } from "../web/ui/motion-picker.ts";
 import { byUse, followSizes, link, linksOn, motionsByPlayer, movedOnWhole, movesOn, soundInput, toMove, toSet, unlink, useOf, usualProperties, withAmount } from "../web/ui/links.ts";
 import type { Knob } from "../web/ui/entity-graph.ts";
 
@@ -156,4 +157,20 @@ test("the motions to pick from, by what plays them: none that only works a numbe
   assert.ok(by.get("tap")!.includes("pulse") && by.get("hold")!.includes("swell") && by.get("finger")!.includes("followsFinger"));
   const all = [...by.values()].flat();
   assert.ok(!all.includes("state") && !all.includes("eases") && !all.includes("tapCount"));
+});
+
+test("a motion starts downward on a value at the top of its range, where up would show nothing", () => {
+  const opacity: Knob = { property: "disc.opacity", component: "disc", label: "opacity", type: "amount", rest: 1, min: 0, max: 1 };
+  assert.ok(movesOn("pulse", opacity)[0]!.scale! < 0);
+  assert.ok(movesOn("pulse", { ...opacity, rest: 0.4 })[0]!.scale! > 0);
+  assert.ok(movesOn("pulse", { ...opacity, type: "angle" })[0]!.scale! > 0, "what goes round has no top");
+});
+
+test("what a motion is aimed at: several values of one thing, each picked and let go of; another thing starts afresh", () => {
+  const one = toggled({ values: [] }, "disc", "disc.opacity");
+  assert.deepEqual(one, { thing: "disc", values: ["disc.opacity"] });
+  const two = toggled(one, "disc", "disc.x");
+  assert.deepEqual(two.values, ["disc.opacity", "disc.x"]);
+  assert.deepEqual(toggled(two, "disc", "disc.opacity").values, ["disc.x"]);
+  assert.deepEqual(toggled(two, "glow", "glow.x"), { thing: "glow", values: ["glow.x"] });
 });
