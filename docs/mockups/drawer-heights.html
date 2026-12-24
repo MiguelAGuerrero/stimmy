@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Drawer by height</title>
+<meta name="claude:search" content="A phone mockup of a scene editor whose drawer lays every view out by its height: collapsed a toolbar of icons, standard a set of chips, tall the full controls. Drag the handle to change it; go through the list, Transform, Shape, Appearance, Motions, States, All and Add.">
+<style>
+:root{color-scheme:dark;--panel:#0d0d15;--raised:#161824;--line:#23263a;--line2:#2f3350;--text:#e4e6f0;--dim:#9aa0b8;--accent:#8a9aff;--pic:#ffc46b;--on:#1d2350}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:#000;color:var(--text);font:14px/1.2 Inter,system-ui,sans-serif;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+body{display:flex;justify-content:center}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+svg{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+svg path,svg rect{vector-effect:non-scaling-stroke}
+.s{fill:currentColor;fill-opacity:.25}.d{fill:currentColor;stroke:none}.fill{stroke-width:.8}
+#page{position:relative;width:100%;max-width:430px;height:100%;max-height:900px;display:flex;flex-direction:column;overflow:hidden;padding-top:env(safe-area-inset-top)}
+#top{flex:none;height:48px;display:flex;align-items:center;gap:10px;padding:0 14px;background:var(--panel);border-bottom:1px solid var(--line);font-size:15px;font-weight:600}
+#scene{flex:1;min-height:0;display:grid;place-items:center;background:#08080d;padding:8px}
+#scene svg{height:100%;width:100%}
+#drawer{flex:none;display:flex;flex-direction:column;min-height:0;background:var(--panel);border-top:1px solid var(--line2);border-radius:14px 14px 0 0;overflow:hidden}
+#drawer.easing{transition:height .18s ease-out}
+@media (prefers-reduced-motion:reduce){#drawer.easing{transition:none}}
+#grip{flex:none;height:18px;display:grid;place-items:center;touch-action:none}
+#grip::before{content:"";width:40px;height:4px;border-radius:2px;background:var(--line2)}
+#trail{flex:none;display:flex;align-items:center;height:36px;padding:0 12px 0 4px;white-space:nowrap}
+.back{flex:none;width:36px;height:40px;color:var(--dim);font-size:20px}
+#trail .up{color:var(--accent);height:36px}#trail i{color:var(--dim);font-style:normal;margin:0 8px}#trail b{font-weight:600}
+#trail .add{margin-left:auto;height:32px;padding:0 12px;border:1px dashed var(--line2);border-radius:16px;color:var(--accent);font-size:13px}
+#tabs{flex:none;display:flex;min-width:0;border-bottom:1px solid var(--line)}
+#tabs button{flex:1;min-width:0;height:46px;display:grid;justify-items:center;align-content:center;gap:3px;color:var(--dim);font-size:10.5px;border-bottom:2px solid transparent}
+#tabs svg{width:20px;height:20px}
+#tabs [aria-selected=true]{color:#fff;border-color:var(--accent)}
+#body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:10px 12px}
+#open{flex:none;padding:0 12px 6px}
+[hidden]{display:none!important}
+/* Collapsed: one row of the level's views, and one toolbar of what the view holds. */
+.low #trail,.low #open{display:none}
+.low #tabs{border:0;padding-right:8px}.low #tabs button{height:42px;border:0}.low #tabs span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.low #tabs .back{font-size:20px}.low #tabs button[aria-selected=true]{color:var(--accent)}
+.low #body{overflow:hidden;padding:0 10px 8px}
+.bar{display:flex;align-items:center;gap:2px;height:48px;padding:0 6px;border:1px solid var(--line2);border-radius:24px;background:var(--raised);overflow-x:auto;scrollbar-width:none;overscroll-behavior:contain}
+.bar::-webkit-scrollbar,#body::-webkit-scrollbar{display:none}
+.tool{flex:1 0 46px;height:44px;border-radius:20px;display:grid;justify-items:center;align-content:center;gap:2px;font-size:10.5px;color:var(--text);font-variant-numeric:tabular-nums}
+.tool svg{width:20px;height:20px;color:var(--dim)}.tool.pic svg{width:26px;height:26px;color:var(--c,var(--pic))}
+.tool.linked svg{color:var(--pic)}.tool[aria-pressed=true]{background:var(--on)}.tool[aria-pressed=true] svg{color:var(--accent)}
+/* Standard: chips. */
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:0 11px;border:1px solid var(--line2);border-radius:19px;background:var(--raised);font-size:13px;color:var(--dim);white-space:nowrap}
+.chip b{font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}
+.chip svg{flex:none;width:18px;height:18px;color:var(--c,var(--dim))}
+.chip.linked{border-color:#6b5a2a}.chip.linked b{color:var(--pic)}
+.chip[aria-pressed=true]{border-color:var(--accent);background:var(--on)}
+.chip.new{border-style:dashed;color:var(--accent)}
+.sw{width:22px;height:14px;border-radius:4px;background:var(--c)}
+h2{margin:12px 0 6px;font-size:11px;font-weight:600;color:var(--dim)}h2:first-child{margin-top:0}
+/* Tall: every value its own control. */
+.row{display:grid;grid-template-columns:62px minmax(0,1fr) 44px 36px;align-items:center;gap:8px;min-height:46px}
+.row.brief{grid-template-columns:auto minmax(0,1fr) 40px 36px 32px}
+.bar.opened{padding:0 4px 0 14px;overflow:hidden}.bar.opened .row{flex:1}
+.row label{color:var(--dim);font-size:13px}
+.row input{width:100%;height:36px;margin:0;accent-color:var(--accent);touch-action:pan-y}
+.row.hue input{appearance:none;-webkit-appearance:none;background:linear-gradient(90deg,red,#ff0,lime,cyan,blue,#f0f,red) center/100% 10px no-repeat;border-radius:5px}
+.row output{text-align:right;font-variant-numeric:tabular-nums}
+.ic{width:36px;height:40px;display:grid;place-items:center;color:var(--dim)}.ic svg{width:18px;height:18px}.ic[aria-pressed=true]{color:var(--pic)}
+.pad{position:relative;height:120px;margin:4px 0 8px;border:1px solid var(--line2);border-radius:12px;background:linear-gradient(var(--line),var(--line)) center/100% 1px no-repeat,linear-gradient(var(--line),var(--line)) center/1px 100% no-repeat,var(--raised);touch-action:none}
+.pad.colour{background:linear-gradient(#fff,transparent 50%,#000),linear-gradient(90deg,red,#ff0,lime,cyan,blue,#f0f,red)}
+.pad i{position:absolute;width:20px;height:20px;margin:-10px;border-radius:50%;background:#e4e6f0;border:2px solid var(--accent);pointer-events:none}
+.dial{display:block;width:92px;height:92px;margin:4px auto;border-radius:50%;border:1px solid var(--line2);background:var(--raised);touch-action:none;position:relative}
+.dial i{position:absolute;left:50%;top:50%;width:2px;height:36px;margin-left:-1px;margin-top:-36px;background:var(--accent);transform-origin:50% 100%}
+.line{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;border-bottom:1px solid var(--line);text-align:left}
+.line>button:first-child{flex:1;display:flex;align-items:center;gap:12px;min-height:52px;text-align:left}
+.line .p{width:32px;height:32px;color:var(--c,var(--pic))}
+.line small{color:var(--dim);font-size:12.5px}
+.trace{width:90px;height:26px;color:var(--pic)}
+.chart{width:100%;height:190px}.chart text{fill:var(--text);stroke:none;font-size:13px;text-anchor:middle}.chart .st{fill:var(--raised);cursor:pointer}.chart .st.now{fill:var(--on);stroke:var(--accent)}.chart .lab{fill:var(--dim);font-size:11px}
+/* Add, tall: names in five columns. Standard: all of it as pictures. */
+.cols{display:grid;height:100%}
+.kind{display:grid;grid-template-rows:subgrid;grid-template-columns:subgrid;min-width:0;min-height:0}
+.kind h2{grid-column:1/-1;margin:0;padding-left:4px;align-self:center;white-space:nowrap}
+.item{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;min-height:0;border-radius:8px;font-size:11px;line-height:12px;margin:1px;background:var(--raised);white-space:nowrap}
+.item:active{background:var(--on)}
+.item svg{color:var(--pic);min-height:12px}
+.high .adding #body,.mid .adding #body{padding:0 6px 8px}
+.high .cols{grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:18px repeat(10,minmax(0,1fr))}
+.high .item svg{flex:0 1 24px;width:24px}
+.high .layouts{grid-area:1/1/10/3}.high .shapes{grid-area:1/3/9/5}.high .paths{grid-area:1/5/12/6}.high .sound{grid-area:10/1/12/3}.high .yours{grid-area:9/3/11/5}
+.mid .cols{grid-template-columns:repeat(9,minmax(0,1fr));grid-template-rows:18px repeat(5,minmax(0,1fr))}
+.mid .item svg{flex:0 1 26px;width:26px}
+.mid .item span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.mid .layouts{grid-area:1/1/7/4}.mid .shapes{grid-area:1/4/7/7}.mid .paths{grid-area:1/7/7/9}.mid .sound{grid-area:1/9/3/10}.mid .yours{grid-area:3/9/6/10}
+.kinds{display:flex}.kinds button{flex:1;min-width:0;height:42px;color:var(--dim);font-size:12.5px}.kinds [aria-selected=true]{color:var(--accent);font-weight:600}
+#foot{flex:none;height:calc(52px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);display:flex;border-top:1px solid var(--line);background:var(--panel);color:var(--dim);font-size:12px}
+#foot div{flex:1;display:grid;place-items:center}#foot div:first-child{color:var(--text);border-top:2px solid var(--accent);margin-top:-1px}
+@media (max-width:360px){.high .item{font-size:10px;letter-spacing:-.03em}#tabs button{font-size:9.5px}.kinds button{font-size:11px}}
+</style>
+</head>
+<body class="mid">
+<div id="page">
+  <div id="top">Scene 1</div>
+  <div id="scene"><svg viewBox="-150 -150 300 300" role="img" aria-label="The scene"></svg></div>
+  <div id="drawer">
+    <button id="grip" type="button" aria-label="Drawer height"></button>
+    <div id="trail"></div>
+    <div id="tabs" role="tablist"></div>
+    <div id="body"></div>
+    <div id="open"></div>
+  </div>
+  <div id="foot" aria-hidden="true"><div>Scene</div><div>Sounds</div></div>
+</div>
+<script>
+// Pictures worked out from the app's own library: each shape's outline, each path's places.
+const PIC={"straight line":"<path d=\"M4 16L16 4\"/>","triangle":"<path class=\"s\" d=\"M10.0 3.1L18.0 16.9L2.0 16.9Z\"/>","square":"<path class=\"s\" d=\"M18.0 18.0L2.0 18.0L2.0 2.0L18.0 2.0Z\"/>","rectangle":"<path class=\"s\" d=\"M2.0 15.0L2.0 5.0L18.0 5.0L18.0 15.0Z\"/>","polygon":"<path class=\"s\" d=\"M10.0 2.0L16.9 6.0L16.9 14.0L10.0 18.0L3.1 14.0L3.1 6.0Z\"/>","sharp star":"<path class=\"s\" d=\"M10.0 2.4L12.6 7.2L18.0 8.2L14.2 12.2L14.9 17.6L10.0 15.3L5.1 17.6L5.8 12.2L2.0 8.2L7.4 7.2Z\"/>","circle":"<path class=\"s\" d=\"M10.0 2.0L10.6 2.0L11.1 2.1L11.7 2.2L12.2 2.3L12.7 2.5L13.3 2.7L13.8 2.9L14.2 3.2L14.7 3.5L15.1 3.9L15.6 4.2L15.9 4.6L16.3 5.1L16.6 5.5L16.9 6.0L17.2 6.5L17.4 7.0L17.6 7.5L17.8 8.1L17.9 8.6L18.0 9.2L18.0 9.7L18.0 10.3L18.0 10.8L17.9 11.4L17.8 11.9L17.6 12.5L17.4 13.0L17.2 13.5L16.9 14.0L16.6 14.5L16.3 14.9L15.9 15.4L15.6 15.8L15.1 16.1L14.7 16.5L14.2 16.8L13.8 17.1L13.3 17.3L12.7 17.5L12.2 17.7L11.7 17.8L11.1 17.9L10.6 18.0L10.0 18.0L9.4 18.0L8.9 17.9L8.3 17.8L7.8 17.7L7.3 17.5L6.7 17.3L6.2 17.1L5.8 16.8L5.3 16.5L4.9 16.1L4.4 15.8L4.1 15.4L3.7 14.9L3.4 14.5L3.1 14.0L2.8 13.5L2.6 13.0L2.4 12.5L2.2 11.9L2.1 11.4L2.0 10.8L2.0 10.3L2.0 9.7L2.0 9.2L2.1 8.6L2.2 8.1L2.4 7.5L2.6 7.0L2.8 6.5L3.1 6.0L3.4 5.5L3.7 5.1L4.1 4.6L4.4 4.2L4.9 3.9L5.3 3.5L5.8 3.2L6.2 2.9L6.7 2.7L7.3 2.5L7.8 2.3L8.3 2.2L8.9 2.1L9.4 2.0Z\"/>","flower":"<path class=\"s\" d=\"M10.0 4.3L10.4 4.2L10.8 4.0L11.3 3.8L11.9 3.4L12.5 3.1L13.2 2.9L13.8 2.9L14.2 3.2L14.6 3.7L14.7 4.4L14.8 5.1L14.7 5.7L14.7 6.3L14.8 6.8L14.9 7.2L15.2 7.5L15.6 7.7L16.1 8.0L16.6 8.3L17.2 8.7L17.7 9.2L18.0 9.7L18.0 10.3L17.7 10.8L17.2 11.3L16.6 11.7L16.1 12.0L15.6 12.3L15.2 12.5L14.9 12.8L14.8 13.2L14.7 13.7L14.7 14.3L14.8 14.9L14.7 15.6L14.6 16.3L14.2 16.8L13.8 17.1L13.2 17.1L12.5 16.9L11.9 16.6L11.3 16.2L10.8 16.0L10.4 15.8L10.0 15.7L9.6 15.8L9.2 16.0L8.7 16.2L8.1 16.6L7.5 16.9L6.8 17.1L6.2 17.1L5.8 16.8L5.4 16.3L5.3 15.6L5.2 14.9L5.3 14.3L5.3 13.7L5.2 13.2L5.1 12.8L4.8 12.5L4.4 12.3L3.9 12.0L3.4 11.7L2.8 11.3L2.3 10.8L2.0 10.3L2.0 9.7L2.3 9.2L2.8 8.7L3.4 8.3L3.9 8.0L4.4 7.7L4.8 7.5L5.1 7.2L5.2 6.8L5.3 6.3L5.3 5.7L5.2 5.1L5.3 4.4L5.4 3.7L5.8 3.2L6.2 2.9L6.8 2.9L7.5 3.1L8.1 3.4L8.7 3.8L9.2 4.0L9.6 4.2Z\"/>","star":"<path class=\"s\" d=\"M10.0 2.4L10.4 4.9L10.7 5.7L11.0 6.2L11.2 6.6L11.4 6.9L11.6 7.2L11.8 7.4L12.0 7.6L12.2 7.8L12.4 7.9L12.7 8.0L12.9 8.2L13.2 8.3L13.6 8.4L14.0 8.5L14.6 8.5L15.5 8.6L18.0 8.2L15.8 9.4L15.1 9.9L14.6 10.3L14.3 10.7L14.1 10.9L13.9 11.2L13.8 11.5L13.7 11.7L13.6 12.0L13.5 12.2L13.4 12.5L13.4 12.8L13.4 13.1L13.4 13.5L13.5 13.9L13.6 14.5L13.8 15.4L14.9 17.6L13.2 15.9L12.4 15.4L11.9 15.1L11.5 14.9L11.1 14.7L10.8 14.7L10.5 14.6L10.3 14.6L10.0 14.6L9.7 14.6L9.5 14.6L9.2 14.7L8.9 14.7L8.5 14.9L8.1 15.1L7.6 15.4L6.8 15.9L5.1 17.6L6.2 15.4L6.4 14.5L6.5 13.9L6.6 13.5L6.6 13.1L6.6 12.8L6.6 12.5L6.5 12.2L6.4 12.0L6.3 11.7L6.2 11.5L6.1 11.2L5.9 10.9L5.7 10.7L5.4 10.3L4.9 9.9L4.2 9.4L2.0 8.2L4.5 8.6L5.4 8.5L6.0 8.5L6.4 8.4L6.8 8.3L7.1 8.2L7.3 8.0L7.6 7.9L7.8 7.8L8.0 7.6L8.2 7.4L8.4 7.2L8.6 6.9L8.8 6.6L9.0 6.2L9.3 5.7L9.6 4.9Z\"/>","petal":"<path class=\"s\" d=\"M10.0 2.0L10.5 3.0L10.9 3.5L11.3 4.0L11.6 4.4L11.9 4.7L12.2 5.1L12.4 5.4L12.7 5.7L12.9 6.0L13.1 6.3L13.3 6.6L13.4 6.9L13.6 7.2L13.7 7.5L13.8 7.8L13.9 8.1L14.0 8.4L14.1 8.7L14.1 9.0L14.2 9.3L14.2 9.6L14.2 9.9L14.2 10.1L14.2 10.4L14.2 10.7L14.1 11.0L14.1 11.3L14.0 11.6L13.9 11.9L13.8 12.2L13.7 12.5L13.6 12.8L13.4 13.1L13.3 13.4L13.1 13.7L12.9 14.0L12.7 14.3L12.4 14.6L12.2 14.9L11.9 15.3L11.6 15.6L11.3 16.0L10.9 16.5L10.5 17.0L10.0 18.0L9.5 17.0L9.1 16.5L8.7 16.0L8.4 15.6L8.1 15.3L7.8 14.9L7.6 14.6L7.3 14.3L7.1 14.0L6.9 13.7L6.7 13.4L6.6 13.1L6.4 12.8L6.3 12.5L6.2 12.2L6.1 11.9L6.0 11.6L5.9 11.3L5.9 11.0L5.8 10.7L5.8 10.4L5.8 10.1L5.8 9.9L5.8 9.6L5.8 9.3L5.9 9.0L5.9 8.7L6.0 8.4L6.1 8.1L6.2 7.8L6.3 7.5L6.4 7.2L6.6 6.9L6.7 6.6L6.9 6.3L7.1 6.0L7.3 5.7L7.6 5.4L7.8 5.1L8.1 4.7L8.4 4.4L8.7 4.0L9.1 3.5L9.5 3.0Z\"/>","squircle":"<path class=\"s\" d=\"M10.0 2.0L10.6 2.0L11.1 2.0L11.7 2.0L12.3 2.0L12.9 2.0L13.6 2.0L14.3 2.0L15.0 2.0L15.8 2.0L16.6 2.1L17.4 2.3L17.8 2.9L18.0 3.8L18.0 4.6L18.0 5.4L18.0 6.1L18.0 6.8L18.0 7.4L18.0 8.0L18.0 8.6L18.0 9.2L18.0 9.7L18.0 10.3L18.0 10.8L18.0 11.4L18.0 12.0L18.0 12.6L18.0 13.2L18.0 13.9L18.0 14.6L18.0 15.4L18.0 16.2L17.8 17.1L17.4 17.7L16.6 17.9L15.8 18.0L15.0 18.0L14.3 18.0L13.6 18.0L12.9 18.0L12.3 18.0L11.7 18.0L11.1 18.0L10.6 18.0L10.0 18.0L9.4 18.0L8.9 18.0L8.3 18.0L7.7 18.0L7.1 18.0L6.4 18.0L5.7 18.0L5.0 18.0L4.2 18.0L3.4 17.9L2.6 17.7L2.2 17.1L2.0 16.2L2.0 15.4L2.0 14.6L2.0 13.9L2.0 13.2L2.0 12.6L2.0 12.0L2.0 11.4L2.0 10.8L2.0 10.3L2.0 9.7L2.0 9.2L2.0 8.6L2.0 8.0L2.0 7.4L2.0 6.8L2.0 6.1L2.0 5.4L2.0 4.6L2.0 3.8L2.2 2.9L2.6 2.3L3.4 2.1L4.2 2.0L5.0 2.0L5.7 2.0L6.4 2.0L7.1 2.0L7.7 2.0L8.3 2.0L8.9 2.0L9.4 2.0Z\"/>","gear":"<path class=\"s\" d=\"M10.0 4.2L10.4 3.7L11.0 2.5L11.7 2.0L11.9 3.3L12.0 4.4L12.4 4.6L13.1 4.1L14.2 3.2L14.6 3.6L14.2 5.0L14.1 5.8L14.5 5.9L15.7 5.6L16.8 5.4L16.4 6.3L15.5 7.3L15.4 7.8L16.1 8.0L17.5 8.1L18.0 8.6L16.8 9.3L15.9 9.8L15.9 10.2L16.8 10.7L18.0 11.4L17.5 11.9L16.1 12.0L15.4 12.2L15.5 12.7L16.4 13.7L16.8 14.6L15.7 14.4L14.5 14.1L14.1 14.2L14.2 15.0L14.6 16.4L14.2 16.8L13.1 15.9L12.4 15.4L12.0 15.6L11.9 16.7L11.7 18.0L11.0 17.5L10.4 16.3L10.0 15.8L9.6 16.3L9.0 17.5L8.3 18.0L8.1 16.7L8.0 15.6L7.6 15.4L6.9 15.9L5.8 16.8L5.4 16.4L5.8 15.0L5.9 14.2L5.5 14.1L4.3 14.4L3.2 14.6L3.6 13.7L4.5 12.7L4.6 12.2L3.9 12.0L2.5 11.9L2.0 11.4L3.2 10.7L4.1 10.2L4.1 9.8L3.2 9.3L2.0 8.6L2.5 8.1L3.9 8.0L4.6 7.8L4.5 7.3L3.6 6.3L3.2 5.4L4.3 5.6L5.5 5.9L5.9 5.8L5.8 5.0L5.4 3.6L5.8 3.2L6.9 4.1L7.6 4.6L8.0 4.4L8.1 3.3L8.3 2.0L9.0 2.5L9.6 3.7Z\"/>","blob":"<path class=\"s\" d=\"M10.0 3.1L10.3 3.1L10.7 3.1L11.1 3.1L11.4 3.1L11.8 3.1L12.2 3.0L12.7 3.0L13.2 3.0L13.7 2.9L14.3 2.9L15.0 2.8L15.8 2.8L16.6 2.9L17.4 3.1L17.9 3.5L18.0 4.2L17.8 4.9L17.4 5.6L17.0 6.3L16.7 6.9L16.3 7.4L16.0 7.8L15.7 8.3L15.5 8.6L15.2 9.0L15.0 9.3L14.8 9.6L14.6 9.9L14.4 10.2L14.3 10.5L14.1 10.8L13.9 11.1L13.8 11.4L13.6 11.8L13.4 12.1L13.2 12.5L13.0 12.9L12.8 13.4L12.6 13.9L12.3 14.4L12.0 15.0L11.6 15.7L11.2 16.4L10.6 16.9L10.0 17.2L9.4 16.9L8.8 16.4L8.4 15.7L8.0 15.0L7.7 14.4L7.4 13.9L7.2 13.4L7.0 12.9L6.8 12.5L6.6 12.1L6.4 11.8L6.2 11.4L6.1 11.1L5.9 10.8L5.7 10.5L5.6 10.2L5.4 9.9L5.2 9.6L5.0 9.3L4.8 9.0L4.5 8.6L4.3 8.3L4.0 7.8L3.7 7.4L3.3 6.9L3.0 6.3L2.6 5.6L2.2 4.9L2.0 4.2L2.1 3.5L2.6 3.1L3.4 2.9L4.2 2.8L5.0 2.8L5.7 2.9L6.3 2.9L6.8 3.0L7.3 3.0L7.8 3.0L8.2 3.1L8.6 3.1L8.9 3.1L9.3 3.1L9.7 3.1Z\"/>","drop":"<path class=\"s\" d=\"M10.0 2.0L10.6 4.6L11.2 5.5L11.6 6.1L12.0 6.7L12.4 7.2L12.8 7.6L13.1 8.0L13.4 8.5L13.6 8.9L13.8 9.2L14.0 9.6L14.2 10.0L14.4 10.4L14.5 10.8L14.6 11.2L14.7 11.5L14.8 11.9L14.8 12.3L14.8 12.6L14.8 13.0L14.8 13.3L14.8 13.6L14.7 14.0L14.6 14.3L14.5 14.6L14.4 14.9L14.3 15.2L14.2 15.5L14.0 15.8L13.8 16.0L13.6 16.3L13.4 16.5L13.2 16.7L13.0 16.9L12.8 17.1L12.5 17.3L12.3 17.4L12.0 17.6L11.7 17.7L11.4 17.8L11.2 17.9L10.9 17.9L10.6 18.0L10.3 18.0L10.0 18.0L9.7 18.0L9.4 18.0L9.1 17.9L8.8 17.9L8.6 17.8L8.3 17.7L8.0 17.6L7.7 17.4L7.5 17.3L7.2 17.1L7.0 16.9L6.8 16.7L6.6 16.5L6.4 16.3L6.2 16.0L6.0 15.8L5.8 15.5L5.7 15.2L5.6 14.9L5.5 14.6L5.4 14.3L5.3 14.0L5.2 13.6L5.2 13.3L5.2 13.0L5.2 12.6L5.2 12.3L5.2 11.9L5.3 11.5L5.4 11.2L5.5 10.8L5.6 10.4L5.8 10.0L6.0 9.6L6.2 9.2L6.4 8.9L6.6 8.5L6.9 8.0L7.2 7.6L7.6 7.2L8.0 6.7L8.4 6.1L8.8 5.5L9.4 4.6Z\"/>","ring":"<circle class=\"d\" cx=\"17.4\" cy=\"10.0\" r=\"1.4\"/><circle class=\"d\" cx=\"16.0\" cy=\"14.3\" r=\"1.4\"/><circle class=\"d\" cx=\"12.3\" cy=\"17.0\" r=\"1.4\"/><circle class=\"d\" cx=\"7.7\" cy=\"17.0\" r=\"1.4\"/><circle class=\"d\" cx=\"4.0\" cy=\"14.3\" r=\"1.4\"/><circle class=\"d\" cx=\"2.6\" cy=\"10.0\" r=\"1.4\"/><circle class=\"d\" cx=\"4.0\" cy=\"5.7\" r=\"1.4\"/><circle class=\"d\" cx=\"7.7\" cy=\"3.0\" r=\"1.4\"/><circle class=\"d\" cx=\"12.3\" cy=\"3.0\" r=\"1.4\"/><circle class=\"d\" cx=\"16.0\" cy=\"5.7\" r=\"1.4\"/>","spiral":"<circle class=\"d\" cx=\"11.5\" cy=\"11.1\" r=\"1.1\"/><circle class=\"d\" cx=\"11.5\" cy=\"12.3\" r=\"1.1\"/><circle class=\"d\" cx=\"10.5\" cy=\"13.3\" r=\"1.1\"/><circle class=\"d\" cx=\"8.8\" cy=\"13.5\" r=\"1.1\"/><circle class=\"d\" cx=\"7.2\" cy=\"12.2\" r=\"1.1\"/><circle class=\"d\" cx=\"6.8\" cy=\"9.9\" r=\"1.1\"/><circle class=\"d\" cx=\"8.1\" cy=\"7.6\" r=\"1.1\"/><circle class=\"d\" cx=\"10.9\" cy=\"6.7\" r=\"1.1\"/><circle class=\"d\" cx=\"14.0\" cy=\"7.9\" r=\"1.1\"/><circle class=\"d\" cx=\"15.6\" cy=\"11.1\" r=\"1.1\"/><circle class=\"d\" cx=\"14.7\" cy=\"14.9\" r=\"1.1\"/><circle class=\"d\" cx=\"11.2\" cy=\"17.4\" r=\"1.1\"/><circle class=\"d\" cx=\"6.7\" cy=\"17.0\" r=\"1.1\"/><circle class=\"d\" cx=\"3.3\" cy=\"13.6\" r=\"1.1\"/><circle class=\"d\" cx=\"2.9\" cy=\"8.5\" r=\"1.1\"/><circle class=\"d\" cx=\"6.0\" cy=\"4.0\" r=\"1.1\"/><circle class=\"d\" cx=\"11.6\" cy=\"2.6\" r=\"1.1\"/><circle class=\"d\" cx=\"17.1\" cy=\"5.3\" r=\"1.1\"/>","seeds":"<circle class=\"d\" cx=\"11.3\" cy=\"10.3\" r=\"0.9\"/><circle class=\"d\" cx=\"8.7\" cy=\"11.6\" r=\"0.9\"/><circle class=\"d\" cx=\"10.4\" cy=\"7.8\" r=\"0.9\"/><circle class=\"d\" cx=\"12.0\" cy=\"12.6\" r=\"0.9\"/><circle class=\"d\" cx=\"6.9\" cy=\"9.7\" r=\"0.9\"/><circle class=\"d\" cx=\"13.3\" cy=\"8.3\" r=\"0.9\"/><circle class=\"d\" cx=\"9.1\" cy=\"14.1\" r=\"0.9\"/><circle class=\"d\" cx=\"8.2\" cy=\"6.4\" r=\"0.9\"/><circle class=\"d\" cx=\"14.5\" cy=\"11.8\" r=\"0.9\"/><circle class=\"d\" cx=\"5.7\" cy=\"12.1\" r=\"0.9\"/><circle class=\"d\" cx=\"12.3\" cy=\"5.6\" r=\"0.9\"/><circle class=\"d\" cx=\"11.8\" cy=\"15.3\" r=\"0.9\"/><circle class=\"d\" cx=\"5.4\" cy=\"7.5\" r=\"0.9\"/><circle class=\"d\" cx=\"15.8\" cy=\"9.0\" r=\"0.9\"/><circle class=\"d\" cx=\"6.7\" cy=\"15.2\" r=\"0.9\"/><circle class=\"d\" cx=\"9.4\" cy=\"4.1\" r=\"0.9\"/><circle class=\"d\" cx=\"15.1\" cy=\"14.4\" r=\"0.9\"/><circle class=\"d\" cx=\"3.6\" cy=\"10.5\" r=\"0.9\"/><circle class=\"d\" cx=\"15.0\" cy=\"5.5\" r=\"0.9\"/><circle class=\"d\" cx=\"9.8\" cy=\"17.2\" r=\"0.9\"/><circle class=\"d\" cx=\"5.6\" cy=\"4.8\" r=\"0.9\"/><circle class=\"d\" cx=\"17.4\" cy=\"11.2\" r=\"0.9\"/><circle class=\"d\" cx=\"4.0\" cy=\"14.5\" r=\"0.9\"/><circle class=\"d\" cx=\"11.8\" cy=\"2.8\" r=\"0.9\"/><circle class=\"d\" cx=\"14.0\" cy=\"17.0\" r=\"0.9\"/><circle class=\"d\" cx=\"2.6\" cy=\"7.8\" r=\"0.9\"/>","grid":"<circle class=\"d\" cx=\"2.6\" cy=\"4.5\" r=\"1.1\"/><circle class=\"d\" cx=\"6.3\" cy=\"4.5\" r=\"1.1\"/><circle class=\"d\" cx=\"10.0\" cy=\"4.5\" r=\"1.1\"/><circle class=\"d\" cx=\"13.7\" cy=\"4.5\" r=\"1.1\"/><circle class=\"d\" cx=\"17.4\" cy=\"4.5\" r=\"1.1\"/><circle class=\"d\" cx=\"2.6\" cy=\"8.2\" r=\"1.1\"/><circle class=\"d\" cx=\"6.3\" cy=\"8.2\" r=\"1.1\"/><circle class=\"d\" cx=\"10.0\" cy=\"8.2\" r=\"1.1\"/><circle class=\"d\" cx=\"13.7\" cy=\"8.2\" r=\"1.1\"/><circle class=\"d\" cx=\"17.4\" cy=\"8.2\" r=\"1.1\"/><circle class=\"d\" cx=\"2.6\" cy=\"11.8\" r=\"1.1\"/><circle class=\"d\" cx=\"6.3\" cy=\"11.8\" r=\"1.1\"/><circle class=\"d\" cx=\"10.0\" cy=\"11.8\" r=\"1.1\"/><circle class=\"d\" cx=\"13.7\" cy=\"11.8\" r=\"1.1\"/><circle class=\"d\" cx=\"17.4\" cy=\"11.8\" r=\"1.1\"/><circle class=\"d\" cx=\"2.6\" cy=\"15.6\" r=\"1.1\"/>","hex":"<circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"1.1\"/><circle class=\"d\" cx=\"13.7\" cy=\"10.0\" r=\"1.1\"/><circle class=\"d\" cx=\"11.8\" cy=\"13.2\" r=\"1.1\"/><circle class=\"d\" cx=\"8.2\" cy=\"13.2\" r=\"1.1\"/><circle class=\"d\" cx=\"6.3\" cy=\"10.0\" r=\"1.1\"/><circle class=\"d\" cx=\"8.1\" cy=\"6.8\" r=\"1.1\"/><circle class=\"d\" cx=\"11.8\" cy=\"6.8\" r=\"1.1\"/><circle class=\"d\" cx=\"17.4\" cy=\"10.0\" r=\"1.1\"/><circle class=\"d\" cx=\"15.6\" cy=\"13.2\" r=\"1.1\"/><circle class=\"d\" cx=\"13.7\" cy=\"16.4\" r=\"1.1\"/><circle class=\"d\" cx=\"10.0\" cy=\"16.4\" r=\"1.1\"/><circle class=\"d\" cx=\"6.3\" cy=\"16.4\" r=\"1.1\"/><circle class=\"d\" cx=\"4.5\" cy=\"13.2\" r=\"1.1\"/><circle class=\"d\" cx=\"2.6\" cy=\"10.0\" r=\"1.1\"/><circle class=\"d\" cx=\"4.4\" cy=\"6.8\" r=\"1.1\"/><circle class=\"d\" cx=\"6.3\" cy=\"3.6\" r=\"1.1\"/><circle class=\"d\" cx=\"10.0\" cy=\"3.6\" r=\"1.1\"/><circle class=\"d\" cx=\"13.7\" cy=\"3.6\" r=\"1.1\"/><circle class=\"d\" cx=\"15.6\" cy=\"6.8\" r=\"1.1\"/>","line":"<circle class=\"d\" cx=\"2.6\" cy=\"10.0\" r=\"1.4\"/><circle class=\"d\" cx=\"6.3\" cy=\"10.0\" r=\"1.4\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"1.4\"/><circle class=\"d\" cx=\"13.7\" cy=\"10.0\" r=\"1.4\"/><circle class=\"d\" cx=\"17.4\" cy=\"10.0\" r=\"1.4\"/>","wave":"<circle class=\"d\" cx=\"2.6\" cy=\"10.0\" r=\"1.4\"/><circle class=\"d\" cx=\"4.5\" cy=\"11.4\" r=\"1.4\"/><circle class=\"d\" cx=\"6.3\" cy=\"12.0\" r=\"1.4\"/><circle class=\"d\" cx=\"8.2\" cy=\"11.4\" r=\"1.4\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"1.4\"/><circle class=\"d\" cx=\"11.8\" cy=\"8.6\" r=\"1.4\"/><circle class=\"d\" cx=\"13.7\" cy=\"8.0\" r=\"1.4\"/><circle class=\"d\" cx=\"15.6\" cy=\"8.6\" r=\"1.4\"/><circle class=\"d\" cx=\"17.4\" cy=\"10.0\" r=\"1.4\"/>","scatter":"<circle class=\"d\" cx=\"10.0\" cy=\"11.4\" r=\"1.1\"/><circle class=\"d\" cx=\"9.4\" cy=\"4.7\" r=\"1.1\"/><circle class=\"d\" cx=\"7.6\" cy=\"3.3\" r=\"1.1\"/><circle class=\"d\" cx=\"7.2\" cy=\"6.3\" r=\"1.1\"/><circle class=\"d\" cx=\"16.2\" cy=\"11.1\" r=\"1.1\"/><circle class=\"d\" cx=\"12.7\" cy=\"11.6\" r=\"1.1\"/><circle class=\"d\" cx=\"2.6\" cy=\"6.7\" r=\"1.1\"/><circle class=\"d\" cx=\"12.9\" cy=\"8.0\" r=\"1.1\"/><circle class=\"d\" cx=\"10.4\" cy=\"6.7\" r=\"1.1\"/><circle class=\"d\" cx=\"8.5\" cy=\"5.5\" r=\"1.1\"/><circle class=\"d\" cx=\"15.4\" cy=\"5.8\" r=\"1.1\"/><circle class=\"d\" cx=\"12.9\" cy=\"4.1\" r=\"1.1\"/><circle class=\"d\" cx=\"17.4\" cy=\"11.6\" r=\"1.1\"/><circle class=\"d\" cx=\"14.2\" cy=\"16.7\" r=\"1.1\"/>","rose curve":"<circle class=\"d\" cx=\"17.4\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"5.4\" cy=\"4.2\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"8.4\" cy=\"17.2\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"16.7\" cy=\"6.8\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"3.3\" cy=\"6.8\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"11.6\" cy=\"17.2\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"14.6\" cy=\"4.2\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"2.6\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"14.6\" cy=\"15.8\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"11.6\" cy=\"2.8\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"3.3\" cy=\"13.2\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"16.7\" cy=\"13.2\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"8.4\" cy=\"2.8\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"5.4\" cy=\"15.8\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/>","jitter":"<circle class=\"d\" cx=\"4.7\" cy=\"2.6\" r=\"1.4\"/><circle class=\"d\" cx=\"10.4\" cy=\"13.4\" r=\"1.4\"/><circle class=\"d\" cx=\"13.5\" cy=\"7.0\" r=\"1.4\"/><circle class=\"d\" cx=\"13.8\" cy=\"3.0\" r=\"1.4\"/><circle class=\"d\" cx=\"12.0\" cy=\"15.0\" r=\"1.4\"/><circle class=\"d\" cx=\"7.4\" cy=\"14.7\" r=\"1.4\"/><circle class=\"d\" cx=\"14.2\" cy=\"7.9\" r=\"1.4\"/><circle class=\"d\" cx=\"16.5\" cy=\"15.2\" r=\"1.4\"/><circle class=\"d\" cx=\"3.2\" cy=\"17.4\" r=\"1.4\"/><circle class=\"d\" cx=\"16.8\" cy=\"12.0\" r=\"1.4\"/><circle class=\"d\" cx=\"3.3\" cy=\"12.1\" r=\"1.4\"/><circle class=\"d\" cx=\"4.2\" cy=\"10.8\" r=\"1.4\"/>"};
+// A layout is places: where each is, how wide and long, how it is turned. What fills it is shaped to them.
+const TAU=Math.PI*2,many=(n,f)=>Array.from({length:n},(_,k)=>f(k,k/n));
+const out=(t,r,w,h)=>({x:10+Math.sin(t*TAU)*r,y:10-Math.cos(t*TAU)*r,w,h,a:t*360});
+const rooms=(across,down)=>many(across*down,k=>({x:2+(k%across+.5)*16/across,y:2+(Math.floor(k/across)+.5)*16/down,w:16/across-1.5,h:16/down-1.5,a:0}));
+const golden=(n,r,f)=>many(n,k=>{const u=Math.sqrt((k+.5)/n);return{...out(k*.381966,u*r,f(u),f(u)),a:0}});
+const dots=name=>[...PIC[name].matchAll(/cx="([\d.]+)" cy="([\d.]+)"/g)].map(m=>({x:+m[1],y:+m[2],w:2.6,h:2.6,a:0}));
+const EMPTY={"row ×2":rooms(2,1),"row ×3":rooms(3,1),"column ×2":rooms(1,2),"column ×3":rooms(1,3),"cells 2×2":rooms(2,2),"cells 3×3":rooms(3,3),"stack ×2":[{x:8.5,y:8.5,w:11,h:11,a:0},{x:11.5,y:11.5,w:11,h:11,a:0}]};
+// Designs: layouts that come filled, each with the shape it holds until another is put in.
+const DESIGNS={
+  sunflower:["circle",golden(60,8,u=>.7+1.1*u)],
+  sunburst:["straight line",many(24,(k,t)=>{const l=k%2?3.4:5.4;return out(t,2.6+l/2,1,l)})],
+  mandala:["petal",[...many(10,(k,t)=>out(t,6.4,2.6,4.2)),...many(10,(k,t)=>out(t+.05,3.4,1.6,2.8)),out(0,0,2.4,2.4)]],
+  bloom:["petal",[...many(8,(k,t)=>out(t,5.2,4.4,6.6)),...many(8,(k,t)=>out(t+.0625,2.8,2.6,4))]],
+  tunnel:["square",many(6,k=>({x:10,y:10,w:16*.72**k,h:16*.72**k,a:k*9}))],
+  constellation:["circle",many(16,k=>{const s=.7+(k*7%5)*.45;return{x:2.5+(k*.618034%1)*15,y:2.5+(k*.754878%1)*15,w:s,h:s,a:0}})],
+  rose:["circle",many(36,(k,t)=>{const r=Math.cos(t*TAU*2)*7.6;return{...out(t,r,1.4,1.4),a:0}})],
+  tiles:["polygon",[-2,-1,0,1,2].flatMap(q=>[-2,-1,0,1,2].filter(p=>Math.abs(p+q)<3).map(p=>({x:10+(p+q/2)*3.3,y:10+q*2.86,w:3.5,h:3.5,a:0})))]};
+const UP={"straight line":'<path d="M10 2V18"/>'};
+const laid=(places,name)=>places.map(p=>`<g class="fill" transform="translate(${p.x.toFixed(2)} ${p.y.toFixed(2)}) rotate(${p.a.toFixed(1)}) scale(${(p.w/16).toFixed(3)} ${(p.h/16).toFixed(3)}) translate(-10 -10)">${UP[name]??PIC[name]}</g>`).join("");
+const boxes=places=>places.map(p=>`<rect x="${(p.x-p.w/2).toFixed(2)}" y="${(p.y-p.h/2).toFixed(2)}" width="${p.w.toFixed(2)}" height="${p.h.toFixed(2)}" rx=".8"/>`).join("");
+const PATHS=["ring","spiral","seeds","grid","hex","line","wave","scatter","rose curve","jitter"],LAYS={};
+for(const n of PATHS)LAYS[n]=[undefined,dots(n)];
+for(const n in EMPTY){LAYS[n]=[undefined,EMPTY[n]];PIC[n]=boxes(EMPTY[n])}
+for(const n in DESIGNS){LAYS[n]=DESIGNS[n];PIC[n]=laid(DESIGNS[n][1],DESIGNS[n][0])}
+Object.assign(PIC,{voice:'<path class="s" d="M3 8h3l4-3.5v11L6 12H3z"/><path d="M13 7.5a3.5 3.5 0 0 1 0 5M15.5 5a7 7 0 0 1 0 10"/>',
+  "part 1":laid(DESIGNS.mandala[1].slice(0,10),"petal"),"part 2":PIC.ring+'<circle class="d" cx="10" cy="10" r="3"/>'});
+const KINDS=[
+  ["layouts","Layouts",[...Object.keys(EMPTY),...Object.keys(DESIGNS)]],
+  ["shapes","Shapes",["straight line","triangle","square","rectangle","polygon","sharp star","circle","flower","star","petal","squircle","gear","blob","drop"]],
+  ["paths","Paths",PATHS],
+  ["sound","Sound",["voice"]],
+  ["yours","Yours",["part 1","part 2"]]];
+function superformula(points, pinch, round, theta) {
+  const m = Math.round(points);
+  if (m <= 0) return 1;
+  const a = Math.max(Math.abs(Math.cos((m * theta) / 4)), 1e-6);
+  const b = Math.max(Math.abs(Math.sin((m * theta) / 4)), 1e-6);
+  return Math.pow(Math.pow(a, round) + Math.pow(b, round), -1 / pinch);
+}
+const $=s=>document.querySelector(s);
+const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(tag==="button")e.type="button";e.append(...kids.filter(k=>k!=null));return e};
+const svg=(inner,cls="",box="0 0 20 20")=>{const t=document.createElement("template");t.innerHTML=`<svg class="${cls}" viewBox="${box}" aria-hidden="true">${inner}</svg>`;return t.content.firstChild};
+const button=(cls,name,then,...kids)=>{const b=el("button",cls,...kids);b.setAttribute("aria-label",name);b.addEventListener("click",then);return b};
+const ICON={
+  Transform:'<path d="M10 2.5v15M2.5 10h15M7.5 5L10 2.5 12.5 5M7.5 15l2.5 2.5 2.5-2.5M5 7.5L2.5 10 5 12.5M15 7.5l2.5 2.5-2.5 2.5"/>',Shape:'<path class="s" d="M10 2.5l6.5 3.75v7.5L10 17.5l-6.5-3.75v-7.5z"/>',Appearance:'<path d="M10 2.5c3 3.6 5 6 5 8.800a5 5 0 0 1-10 0c0-2.800 2-5.200 5-8.800z"/>',Motions:'<path d="M2 15h4l3-10 3 10h6"/>',States:'<rect x="2.500" y="6" width="15" height="8" rx="4"/><circle class="d" cx="13.500" cy="10" r="2.400"/>',All:'<path d="M3 5h14M3 10h14M3 15h14"/><circle class="d" cx="7" cy="5" r="2"/><circle class="d" cx="13" cy="10" r="2"/><circle class="d" cx="8" cy="15" r="2"/>',
+  turn:'<path d="M15.500 7A6.500 6.500 0 1 0 16.500 11M16 3v4h-4"/>',scale:'<rect x="3" y="9" width="8" height="8" rx="1"/><path d="M11 3h6v6M17 3l-6 6"/>',across:'<path d="M2.500 10h15M5.500 7l-3 3 3 3M14.500 7l3 3-3 3"/>',down:'<path d="M10 2.500v15M7 5.500l3-3 3 3M7 14.500l3 3 3-3"/>',
+  width:'<rect x="4" y="3" width="12" height="8" rx="1"/><path d="M3 15.500h14M5 13.500l-2 2 2 2M15 13.500l2 2-2 2"/>',height:'<rect x="9" y="4" width="8" height="12" rx="1"/><path d="M4.500 3v14M2.500 5l2-2 2 2M2.500 15l2 2 2-2"/>',points:'<path d="M10 2.500l2.200 5 5.300.6-4 3.600 1.100 5.300L10 14.300 5.400 17l1.100-5.300-4-3.600 5.300-.6z"/>',pinch:'<path d="M3 4l5 6-5 6M17 4l-5 6 5 6"/>',round:'<path d="M3 17V10a7 7 0 0 1 7-7h7"/>',
+  shows:'<path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z"/><circle cx="10" cy="10" r="2.300"/>',colour:"",stroke:'<circle cx="10" cy="10" r="6.500" stroke-width="3"/>',shadow:'<circle cx="8.500" cy="8.500" r="5.500"/><path d="M15.500 9a6.500 6.500 0 0 1-6.500 7"/>',opacity:'<circle cx="10" cy="10" r="7"/><path class="d" d="M10 3a7 7 0 0 1 0 14z"/>',
+  link:'<path d="M8.500 11.500l3-3M9 6l1.500-1.500a3.500 3.500 0 0 1 5 5L14 11M11 14l-1.500 1.500a3.500 3.500 0 0 1-5-5L6 9"/>',bin:'<path d="M4 5.500h12M8 5.500V3.500h4v2M5.500 5.500l.7 11h7.600l.7-11"/>',plus:'<path d="M10 4v12M4 10h12"/>',eye:'<path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z"/><circle cx="10" cy="10" r="2.300"/>'};
+// Each value: least, most, how fine.
+const V={turn:[-180,180,1],scale:[0,2,.01],across:[-150,150,1],down:[-150,150,1],width:[0,280,1],height:[0,280,1],points:[0,12,1],pinch:[.3,3,.01],round:[.5,8,.1],shows:[0,1,.01],colour:[0,360,1],stroke:[0,20,.5],shadow:[0,40,1],opacity:[0,1,.01]};
+const REST={turn:0,scale:1,across:0,down:0,width:120,height:120,points:6,pinch:1,round:3,shows:1,colour:215,light:.8,stroke:0,shadow:0,opacity:1};
+const make=(name,over={},motions=[])=>({name,v:{...REST,...over},motions,states:["off","on"],now:"off"});
+let things=[make("flower",{},[{name:"pulse",to:"scale"}]),make("ring",{width:240,height:240,colour:40}),make("petal",{across:88,down:-88,width:50,height:50,colour:330})];
+let at,view="Transform",picked,height="mid",kind="layouts",adding=false;
+const VIEWS=["Transform","Shape","Appearance","Motions","States","All"];
+const keysOf=(t,v)=>v==="Transform"?["turn","scale","across","down"]:v==="Shape"?["width","height",...(t.name==="flower"?["points","pinch","round"]:[])]:v==="Appearance"?["shows","colour","stroke","shadow","opacity"]:v==="All"?["Transform","Shape","Appearance"].flatMap(x=>keysOf(t,x)):[];
+const colour=t=>`hsl(${t.v.colour} 85% ${Math.round(t.v.light*100)}%)`;
+const say=(t,k)=>String(+t.v[k].toFixed(2));
+const linked=(t,k)=>t.motions.some(m=>m.to===k);
+function look(t){
+  if(t.name!=="flower")return PIC[t.name]??PIC.circle;
+  const{points,pinch,round}=t.v,r=Array.from({length:160},(_,i)=>superformula(points,pinch,round,i/160*Math.PI*2)),most=Math.max(...r);
+  return `<path class="s" d="M${r.map((q,i)=>{const a=i/160*Math.PI*2-Math.PI/2;return`${(10+Math.cos(a)*q/most*8).toFixed(2)} ${(10+Math.sin(a)*q/most*8).toFixed(2)}`}).join("L")}Z"/>`;
+}
+const pic=(t,cls)=>{const s=svg(look(t),cls);s.style.setProperty("--c",colour(t));return s};
+function draw(){
+  $("#scene svg").innerHTML='<rect x="-149" y="-149" width="298" height="298" fill="#000" stroke="#333"/>'+things.map(t=>{const v=t.v,big=v.scale*(t.now==="on"?1.3:1);
+    return `<g opacity="${v.shows*v.opacity*(at&&at!==t?.35:1)}" style="color:${colour(t)};${v.shadow?`filter:drop-shadow(0 0 ${v.shadow/3}px currentColor)`:""}" stroke-width="${1.5+v.stroke}" transform="translate(${v.across} ${v.down}) rotate(${v.turn}) scale(${v.width/16*big} ${v.height/16*big}) translate(-10 -10)">${look(t)}</g>`}).join("");
+}
+function set(t,k,value){t.v[k]=+value;for(const o of document.querySelectorAll(`[data-out="${k}"]`))o.textContent=say(t,k);for(const i of document.querySelectorAll(`[data-in="${k}"]`))i.value=value;for(const c of document.querySelectorAll("[data-c]"))c.style.setProperty("--c",colour(t));for(const f of moved)f();draw()}
+let moved=[];
+const reads=(t,k,tag="output")=>{const o=el(tag,"",say(t,k));o.dataset.out=k;return o};
+const swatch=t=>{const s=el("span","sw");s.dataset.c="";s.style.setProperty("--c",colour(t));return s};
+/** A value's whole control: in the tall drawer one a row; opened from a chip or the toolbar, the same one with a way to close it. */
+function row(t,k,brief){
+  const input=el("input");Object.assign(input,{type:"range",min:V[k][0],max:V[k][1],step:V[k][2],value:t.v[k]});input.dataset.in=k;input.setAttribute("aria-label",k);
+  input.addEventListener("input",()=>set(t,k,input.value));
+  const link=button("ic",`Link ${k}`,()=>{t.motions=linked(t,k)?t.motions.filter(m=>m.to!==k):[...t.motions,{name:"pulse",to:k}];render()},svg(ICON.link));link.setAttribute("aria-pressed",linked(t,k));
+  return el("div",`row${brief?" brief":""}${k==="colour"?" hue":""}`,el("label","",k),input,k==="colour"?swatch(t):reads(t,k),link,brief?button("ic","Close",()=>{picked=undefined;render()},"✕"):null);
+}
+function held(box,then){const go=e=>{const r=box.getBoundingClientRect();then(Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),Math.min(1,Math.max(0,(e.clientY-r.top)/r.height)))};box.addEventListener("pointerdown",e=>{box.setPointerCapture(e.pointerId);go(e)});box.addEventListener("pointermove",e=>e.buttons&&go(e))}
+function pad(name,place,then,cls=""){const dot=el("i"),box=el("div",`pad ${cls}`,dot);box.setAttribute("aria-label",name);const f=()=>{const[x,y]=place();dot.style.left=`${x*100}%`;dot.style.top=`${y*100}%`};f();moved.push(f);held(box,then);return box}
+function dial(t){const hand=el("i"),box=el("div","dial",hand),f=()=>{hand.style.transform=`rotate(${t.v.turn}deg)`};f();moved.push(f);held(box,(x,y)=>set(t,"turn",Math.round(Math.atan2(x-.5,.5-y)*180/Math.PI)));return box}
+const full=(t,k)=>k==="turn"?[dial(t),row(t,k)]:k==="across"?[pad("Place",()=>[(t.v.across+150)/300,(t.v.down+150)/300],(x,y)=>{t.v.down=Math.round(y*300-150);set(t,"down",t.v.down);set(t,"across",Math.round(x*300-150))}),row(t,k)]:k==="colour"?[pad("Colour",()=>[t.v.colour/360,1-t.v.light],(x,y)=>{t.v.light=1-y;set(t,"colour",Math.round(x*360))},"colour"),row(t,k)]:[row(t,k)];
+const pick=k=>()=>{picked=picked===k?undefined:k;render()};
+const tool=(t,k)=>{const b=button(`tool${linked(t,k)?" linked":""}`,k,pick(k),k==="colour"?swatch(t):svg(ICON[k]),k==="colour"?null:reads(t,k,"span"));return b};
+const chip=(t,k)=>{const b=button(`chip${linked(t,k)?" linked":""}`,k,pick(k),k,k==="colour"?swatch(t):reads(t,k,"b"));b.setAttribute("aria-pressed",picked===k);return b};
+const bar=(...kids)=>el("div","bar",...kids),chips=(...kids)=>el("div","chips",...kids);
+const enter=t=>()=>{at=t;picked=undefined;render()};
+const toAdd=()=>{adding=true;at=undefined;render()};
+const wave='<path d="M1 20C10 20 10 4 18 4S28 20 38 20 46 4 54 4 64 20 74 20 82 4 89 4"/>';
+const RECIPES={Toggle:["off","on"],Hold:["rest","held"],Cycle:["one","two","three"]};
+const newState=t=>{t.states=[...t.states,`state ${t.states.length+1}`];render()};
+/** What a view holds, at the three heights. */
+const SHOW={
+  list:{low:()=>[bar(...things.map(t=>button("tool pic",t.name,enter(t),pic(t))),button("tool","Add",toAdd,svg(ICON.plus)))],
+    mid:()=>[chips(...things.map(t=>button("chip",t.name,enter(t),pic(t),el("b","",t.name))))],
+    high:()=>things.map(t=>el("div","line",button("",t.name,enter(t),pic(t,"p"),t.name),button("ic",`Show ${t.name}`,()=>{t.v.shows=t.v.shows?0:1;render()},svg(ICON.eye)),button("ic",`Delete ${t.name}`,()=>{things=things.filter(x=>x!==t);render()},svg(ICON.bin))))},
+  values:{low:t=>[picked?el("div","bar opened",row(t,picked,true)):bar(...keysOf(t,view).map(k=>tool(t,k)))],
+    mid:t=>view==="All"?["Transform","Shape","Appearance"].flatMap(v=>[el("h2","",v),chips(...keysOf(t,v).map(k=>chip(t,k)))]):[chips(...keysOf(t,view).map(k=>chip(t,k)))],
+    high:t=>view==="All"?["Transform","Shape","Appearance"].flatMap(v=>[el("h2","",v),...keysOf(t,v).flatMap(k=>full(t,k))]):keysOf(t,view).flatMap(k=>full(t,k))},
+  Motions:{low:t=>[bar(...t.motions.map(m=>button("tool linked",`${m.name} moves ${m.to}`,()=>{},svg(ICON[m.to]||ICON.Motions),m.to)),button("tool","Add a motion",()=>{t.motions=[...t.motions,{name:"pulse",to:"turn"}];render()},svg(ICON.plus)))],
+    mid:t=>[chips(...t.motions.map(m=>button("chip linked",`${m.name} moves ${m.to}`,()=>{},svg(ICON.Motions),m.name,"›",el("b","",m.to))),button("chip new","Add a motion",()=>{t.motions=[...t.motions,{name:"pulse",to:"turn"}];render()},"＋ Motion"))],
+    high:t=>[...t.motions.map(m=>el("div","line",button("",`${m.name} moves ${m.to}`,()=>{},svg(wave,"trace","0 0 90 26"),el("span","",m.name," ",el("small","",`› ${m.to}`))),button("ic","Remove",()=>{t.motions=t.motions.filter(x=>x!==m);render()},svg(ICON.bin)))),el("p","",button("chip new","Add a motion",()=>{t.motions=[...t.motions,{name:"pulse",to:"turn"}];render()},"＋ Motion"))]},
+  States:{low:t=>[bar(...t.states.map(s=>{const b=button("tool",s,()=>{t.now=s;render()},el("b","",s));b.setAttribute("aria-pressed",t.now===s);return b}),button("tool","Add a state",()=>newState(t),svg(ICON.plus)))],
+    mid:t=>[chips(...t.states.map(s=>{const b=button("chip",s,()=>{t.now=s;render()},el("b","",s));b.setAttribute("aria-pressed",t.now===s);return b}),button("chip new","Add a state",()=>newState(t),"＋ State")),el("h2","","Start from"),chips(...Object.keys(RECIPES).map(r=>button("chip",r,()=>{t.states=RECIPES[r];t.now=t.states[0];render()},r)))],
+    high:t=>{
+      const n=t.states.length,w=Math.min(84,300/n-26),x=k=>170+(k-(n-1)/2)*(w+30);
+      const c=svg(t.states.map((s,k)=>`<g data-s="${k}"><rect class="st ${t.now===s?"now":""}" x="${x(k)-w/2}" y="66" width="${w}" height="48" rx="12"/><text x="${x(k)}" y="95">${s}</text></g>${k<n-1?`<path d="M${x(k)+w/2+4} 90h20m-5-5l5 5-5 5"/>`:""}`).join("")+(n>1?`<path d="M${x(n-1)} 118C${x(n-1)} 164 ${x(0)} 164 ${x(0)} 120m-5 6l5-6 5 6"/><text class="lab" x="170" y="172">tap</text>`:"")+`<g data-new><rect x="286" y="8" width="46" height="36" rx="12" fill="transparent" stroke-dasharray="3 3"/><path d="M309 20v12M303 26h12"/></g>`,"chart","0 0 340 190");
+      c.removeAttribute("aria-hidden");c.querySelector("[data-new]").addEventListener("click",()=>newState(t));for(const g of c.querySelectorAll("[data-s]"))g.addEventListener("click",()=>{t.now=t.states[g.dataset.s];render()});
+      return[c,...SHOW.States.mid(t).slice(1)]}},
+  add:{low:()=>[bar(...KINDS.find(k=>k[0]===kind)[2].map(n=>button("tool pic",n,()=>put(n),svg(PIC[n]))))],
+    mid:()=>[columns()],high:()=>[columns()]}};
+function columns(){return el("div","cols",...KINDS.map(([key,title,names])=>el("section",`kind ${key}`,el("h2","",title),...names.map(n=>button("item",n,()=>put(n),svg(PIC[n]),el("span","",n))))))}
+function put(n){const t=make(n,{width:140,height:140,colour:(things.length*70+40)%360});things=[...things,t];adding=false;at=t;view="Transform";picked=undefined;render()}
+function up(){if(at)at=undefined;else adding=false;picked=undefined;render()}
+function render(){
+  document.body.className=height;$("#drawer").className=adding?"adding":"";moved=[];
+  const deep=at||adding,here=adding?"Add":at?.name;
+  $("#trail").replaceChildren(deep?button("back","Back",up,"‹"):el("span","back"),...(deep?[button("up","Scene 1",up,"Scene 1"),el("i","","›"),el("b","",here)]:[el("b","","Scene 1"),button("add","Add",toAdd,"＋ Add")]));
+  const tabs=$("#tabs");tabs.hidden=!at&&!(height==="low");tabs.className="";
+  const low=height==="low",tab=(name,on,then,...kids)=>{const b=button("",name,then,...kids);b.setAttribute("role","tab");b.setAttribute("aria-selected",on);return b};
+  const back=low&&deep?[button("back","Back",up,"‹")]:[];if(back[0])back[0].style.flex="0 0 40px";
+  if(at)tabs.replaceChildren(...back,...VIEWS.map(v=>tab(v,v===view,()=>{view=v;picked=undefined;render()},svg(ICON[v]),el("span","",v))));
+  else if(adding){tabs.className="kinds";tabs.replaceChildren(...back,...KINDS.map(k=>tab(k[1],k[0]===kind,()=>{kind=k[0];render()},k[1])));tabs.hidden=!low}
+  else if(low){const n=el("b","","Scene 1");n.style.cssText="padding:12px 14px;height:42px";tabs.replaceChildren(n)}
+  const what=adding?"add":!at?"list":SHOW[view]?view:"values";
+  $("#body").replaceChildren(...SHOW[what][height](at));
+  $("#open").replaceChildren(...(height==="mid"&&at&&picked&&what==="values"?[row(at,picked,true)]:[]));
+  draw();
+}
+// The handle: the drawer goes with the finger, laid out by the height it is nearest, and settles there; a touch steps through the three.
+const drawer=$("#drawer"),grip=$("#grip"),ORDER=["low","mid","high"];
+const sizes=()=>{const all=$("#page").clientHeight-100;return{low:118,mid:Math.min(272,all/2+20),high:Math.max(280,all-150)}};
+const settle=to=>{height=to;drawer.style.height=`${sizes()[to]}px`;render();drawer.classList.add("easing")};
+let from;
+grip.addEventListener("pointerdown",e=>{dragged=false;from={y:e.clientY,h:drawer.offsetHeight,moved:false};grip.setPointerCapture(e.pointerId)});
+grip.addEventListener("pointermove",e=>{if(!from)return;const by=from.y-e.clientY;if(!from.moved&&Math.abs(by)<6)return;from.moved=true;const s=sizes(),h=Math.min(s.high,Math.max(s.low,from.h+by));drawer.classList.remove("easing");drawer.style.height=`${h}px`;const near=ORDER.reduce((a,b)=>Math.abs(s[b]-h)<Math.abs(s[a]-h)?b:a);if(near!==height){height=near;render()}});
+const next=()=>settle(ORDER[(ORDER.indexOf(height)+1)%3]);
+// A touch steps on its click, not as the finger lifts: the drawer would move and the click land on what is then under it.
+let dragged=false;
+for(const end of["pointerup","pointercancel"])grip.addEventListener(end,()=>{if(!from)return;dragged=from.moved;from=undefined;if(dragged)settle(height)});
+grip.addEventListener("click",()=>{if(!dragged)next();dragged=false});
+addEventListener("resize",()=>settle(height));
+at=things[0];settle("mid");
+</script>
+</body>
+</html>

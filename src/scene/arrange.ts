@@ -378,6 +378,10 @@ interface Env {
  * far through them it is, 0 at the first and all but 1 at the last, so once round a ring. Known only in a layout; a
  * value or a knob of the same name is that instead.
  */
+/** A selector in a formula: the copy before or after, and the value of it that is read. */
+export const NEIGHBOUR = /^(previous|next)\.(.+)$/;
+/** The selectors a copy among several may read through. */
+export const NEIGHBOURS = ["previous", "next"] as const;
 const wordsOf = ({ i, n, t }: Vals): Vals => (i === undefined || n === undefined || t === undefined ? {} : { index: i, count: n, position: t });
 export const COPY_WORDS = ["index", "count", "position"] as const;
 const scopeOf = (env: Env, extra: Vals = {}): Vals => ({ "room.w": 0, "room.h": 0, ...wordsOf(env.numbers), ...env.values, ...env.knobs, ...extra, ...env.numbers });
@@ -1291,6 +1295,34 @@ function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Rea
   // how long its bar is. Each is worked out once, whatever reads it, and one that comes round to itself is refused.
   const formulas = new Map<string, Val>();
   const reading: string[] = [];
+  /**
+   * A selector: `previous.length`, the value the copy before this one has, as it is written there (its formula worked
+   * out for that copy), and `next` the one after; the first's previous is the last, round and round. Accepted only where
+   * there is one to read: a shape that is one of several, and a value its kind has. What is read may not itself read a
+   * neighbour, or nothing would ever be worked out.
+   */
+  const neighbour = (which: "previous" | "next", property: string, seen: readonly string[]): Val => {
+    const { i, n } = env.numbers;
+    if (typeof i !== "number" || typeof n !== "number" || n < 2) throw new Error(`"${which}" has nothing to read here: "${name}" is not one of several copies`);
+    const j = (((i + (which === "next" ? 1 : -1)) % n) + n) % n;
+    const there: Vals = { ...scope, i: j, t: j / n, u: n > 1 ? j / (n - 1) : 0, index: j, position: j / n };
+    const valueOf = (read: string, chain: readonly string[]): Val => {
+      const written = made.properties?.[read];
+      if (written === undefined) {
+        if (!Object.hasOwn(kind.properties, read)) throw new Error(`"${which}.${property}" cannot be read: a ${made.kind} has no "${read}"`);
+        return kind.properties[read]!.rest;
+      }
+      if (typeof written === "number") return written;
+      if (chain.includes(read)) throw new Error(`"${read}" of "${name}" reads itself`);
+      const text = withOwn(written, making.use.functions);
+      const names = namesIn(text);
+      if (names.some((one) => NEIGHBOUR.test(one))) throw new Error(`"${which}.${property}" cannot be read: "${read}" itself reads a neighbour, so neither could be worked out first`);
+      const others: Record<string, Val> = {};
+      for (const one of names) if (one !== read && !Object.hasOwn(there, one) && (made.properties?.[one] !== undefined || Object.hasOwn(kind.properties, one))) others[one] = valueOf(one, [...chain, read]);
+      return workOut(text, { ...there, ...others }, sums);
+    };
+    return valueOf(property, seen);
+  };
   const ownFormula = (key: string, given: Formula): Val => {
     if (typeof given === "number") return given;
     if (formulas.has(key)) return formulas.get(key)!;
@@ -1299,6 +1331,11 @@ function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Rea
     const text = withOwn(given, making.use.functions);
     const others: Record<string, Val> = {};
     for (const read of namesIn(text)) {
+      const beside = NEIGHBOUR.exec(read);
+      if (beside !== null) {
+        others[read] = neighbour(beside[1] as "previous" | "next", beside[2]!, []);
+        continue;
+      }
       if (read === key || Object.hasOwn(env.numbers, read) || Object.hasOwn(env.knobs, read)) continue;
       const other = made.properties?.[read];
       if (other !== undefined) others[read] = ownFormula(read, other);

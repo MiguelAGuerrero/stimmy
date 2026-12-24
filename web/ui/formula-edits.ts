@@ -4,7 +4,7 @@
 // functions. Data in and data out: where a value is written, what it gives
 // each copy, what may be read there.
 
-import { arrange, CONSTANTS, controlName, controlsOf, evaluate, withOwn, controlWritten, COPY_WORDS, copyCentres, FUNCTIONS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type Formula, type OwnFunction, type Registry } from "../../src/scene/index.ts";
+import { arrange, CONSTANTS, controlName, controlsOf, evaluate, withOwn, controlWritten, COPY_WORDS, NEIGHBOURS, copyCentres, FUNCTIONS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type Formula, type OwnFunction, type Registry } from "../../src/scene/index.ts";
 
 /** A value that may be a formula: a property of what a group's copies hold. */
 export interface FormulaAt {
@@ -146,14 +146,18 @@ export const said = (message: string): string =>
 /** A name a formula may use at `at`: what it is, and for a function how many values it takes. */
 export interface Named {
   readonly name: string;
-  readonly of: "copy" | "value" | "own" | "function" | "constant";
+  readonly of: "copy" | "value" | "selector" | "own" | "function" | "constant";
   readonly takes?: number;
 }
+/** A copy's place is the layout's to give, not a value written on the shape: a neighbour's is not read. */
+const PLACES: readonly string[] = ["x", "y", "angle", "scale", "opacity"];
 /** Every name known at `at`, those nearest to hand first: the copy's, the shape's other values, one's own functions, the library's, the constants. */
 export function namesAt(at: FormulaAt): Named[] {
   return [
     ...at.words.map((name) => ({ name, of: "copy" as const })),
     ...at.others.map(({ key }) => ({ name: key, of: "value" as const })),
+    // A neighbour's values, where there is one: a copy among several, reading what the shape has.
+    ...(at.context === "copies" && at.words.length > 0 ? NEIGHBOURS.flatMap((which) => at.others.filter(({ key }) => !PLACES.includes(key)).map(({ key }) => ({ name: `${which}.${key}`, of: "selector" as const }))) : []),
     ...Object.entries(at.root.functions ?? {}).map(([name, fn]) => ({ name, of: "own" as const, takes: fn.params.length })),
     ...Object.entries(FUNCTIONS).map(([name, fn]) => ({ name, of: "function" as const, takes: fn.arity })),
     ...Object.keys(CONSTANTS).map((name) => ({ name, of: "constant" as const })),

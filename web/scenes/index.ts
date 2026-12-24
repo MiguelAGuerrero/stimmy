@@ -8,7 +8,7 @@
 // one another (step 319), and five more of layers and blend modes and three
 // of states: moods, a sequence, and machines side by side (step 324), and a fight of three phases thrown in particles (step 327). The others began
 // as studies of visual relationships made of discs, rings and glows, and were
-// made again with what has been built since (step 344).
+// made again with what has been built since (step 345).
 
 import type { SceneDefinition } from "../../src/scene/index.ts";
 import { SCENE } from "../scene.ts";

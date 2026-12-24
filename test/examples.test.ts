@@ -296,7 +296,7 @@ test("vigil: the turn from one volley to the next grows by the same each time, a
   for (const speed of speeds()) assert.ok(Math.abs(speed - 112) < 1e-6, "and let go, they all go on");
 });
 
-// The older scenes, made again (step 344): the same promises, kept by what they are made of now.
+// The older scenes, made again (step 345): the same promises, kept by what they are made of now.
 
 test("garden: a tap wakes the flower it lands on for a while, and no other", () => {
   const world = createScene(BUILT_IN.garden!.scene, LIBRARY);

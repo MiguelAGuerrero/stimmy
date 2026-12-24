@@ -87,3 +87,13 @@ test("one shape reads its own values and nothing of copies; a layout's knob is e
   assert.equal(formulaAt(ring, "ring (path).x", LIBRARY), undefined);
 });
 const ring4 = () => ring(4);
+
+test("a neighbour's values are offered to a copy among several, never to one shape or a layout's knob", () => {
+  const ringed = open(ring(8));
+  const names = (property: string, definition = ringed) => namesAt(formulaAt(definition, property, LIBRARY)!).filter((one) => one.of === "selector").map((one) => one.name);
+  assert.ok(names(LENGTH).includes("previous.width") && names(LENGTH).includes("next.width"));
+  assert.ok(!names(LENGTH).includes("previous.length") && !names(LENGTH).includes("previous.x"));
+  assert.deepEqual(names("ring (path).ring.radius"), []);
+  assert.deepEqual(names("g.radius", open({ ...base, arrangements: { g: { use: "circle", knobs: { size: 30 } } } } as unknown as EntityDefinition)), []);
+  assert.deepEqual(across(formulaAt(open(ring(4)), LENGTH, LIBRARY)!, "previous.width + index", LIBRARY), [6, 7, 8, 9]);
+});
