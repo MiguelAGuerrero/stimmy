@@ -4548,6 +4548,10 @@ Checked: type check, tests, build. The picture's middle and scale against the sc
 
 Checked: type check, tests (`test/ribbon.test.ts`), build, bench, and on an emulated iPhone 13: a field of 24 ribbons in Play, one with a stroke and a shadow, stretched discs and a line, and a ribbon's formula typed in Edit. Not tried on a real phone.
 
+### Step 364: the five detailed textures made again with steps 360 to 363 (on `claude/project-thread-oakvep`)
+
+Current, Pelt, Tissue, Loom and Fault, 394 lines before and about 145 now, each a layout, library steps, a shape or two and formulas; no nodes, links or numbers passed through a hue. Pelt is six library steps and one shape. Tissue's cells are hexagons that jostle, and no longer share their corners; Loom is two sets of ribbons and the pieces of one laid back over the other. Painted each frame, in phone screens: Pelt 1.1 (10.2 before), Current 4.4 (7.6), Tissue 1.4 (2.2), Loom 6.0 (6.7), Fault 6.5 (7.0).
+
 ## Not built yet, or open
 
 | Item | Status |
