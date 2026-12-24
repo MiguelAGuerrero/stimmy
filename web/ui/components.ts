@@ -20,7 +20,7 @@
 // changes it as it is dragged for a small group, and when it is let go of for
 // a large one, since every copy is made again.
 
-import { ARRANGEMENT_BUDGET, componentKind, isShapeMade, entryOf, guideOf, openShape, pathName, isArrangement, isHole, isEntryUse, isMoveStep, parseFormula, sizedAsBefore, type Arrangement, type LibraryEntry, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
+import { ARRANGEMENT_BUDGET, componentKind, isShapeMade, entryOf, guideOf, pathName, isArrangement, isHole, isEntryUse, isMoveStep, openShape, parseFormula, sizedAsBefore, type Arrangement, type LibraryEntry, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
 import { entryPicture } from "./add-columns.ts";
 import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";

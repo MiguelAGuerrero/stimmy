@@ -56,7 +56,7 @@
 // properties are set by them.
 
 import type { Link, Node, Property, Shape } from "../core/index.ts";
-import { CONSTANTS, evaluate, FUNCTIONS, hash, namesIn, withOwn, type Formula, type OwnFunctions, type Scope } from "./formula.ts";
+import { CONSTANTS, evaluate, FUNCTIONS, hash, namesIn, withNumbers, withOwn, type Formula, type OwnFunctions, type Scope } from "./formula.ts";
 import { curved } from "./curved.ts";
 import { type Emitting, emitted, thrownBy } from "./emit.ts";
 import { atRest, isLive, restsOf, Sums, workOut, type Emit, type Live, type Val, type Vals } from "./live.ts";
@@ -1822,19 +1822,19 @@ export function openShape(made: Made, registry: Registry): { shape: ShapeMade; f
     return undefined;
   }
   const put: Readonly<Record<string, Formula>> = { ...knobs, ...Object.fromEntries(written) };
-  const inKnobs = (formula: string) => formula.replace(/[A-Za-z_][\w.]*(?!\s*[\w.(])/g, (name) => (Object.hasOwn(put, name) ? `(${put[name]})` : name));
   const properties: Record<string, Formula> = {};
   for (const [key, formula] of Object.entries(makes.properties ?? {})) {
     const knob = typeof formula === "string" && Object.hasOwn(knobs, formula.trim()) ? formula.trim() : undefined;
     if (knob !== undefined) fromKnob[key] = knob;
     if (typeof formula === "string" && namesIn(formula).some((name) => written.some(([knob]) => knob === name))) {
-      properties[key] = knob === undefined ? inKnobs(formula) : made.knobs![knob]!;
+      properties[key] = knob === undefined ? withNumbers(formula, put) : made.knobs![knob]!;
       continue;
     }
     try {
       properties[key] = typeof formula === "number" ? formula : +evaluate(formula, knobs).toFixed(4);
     } catch {
-      properties[key] = formula;
+      // One that reads more than its knobs (a ribbon's `along`) stays a formula, its knobs put in: out of its entry, nothing else knows them.
+      properties[key] = withNumbers(String(formula), knobs);
     }
   }
   return { shape: { kind: makes.kind, properties, ...looksOf(makes) }, fromKnob };

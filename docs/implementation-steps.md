@@ -5079,7 +5079,18 @@ A row in the list's band is boxed in the scene (step 273); a group of up to 24 c
 
 Checked: type check, tests, build; on an emulated iPhone 13, Tapered, Bars, Lotus and Garden, groups and single shapes. Not tried on a real phone.
 
-### Step 409: an emitter works with any formula (the owner: "Iterate on the particle generator. So that it works with any expression, or formula, rather")
+### Step 409: a strand and a ribbon can be edited (the owner: "I didn't even touch a formula")
+
+The first colour picked on a strand or a ribbon was refused: `the formula "size * 0.2 * sin(pi * (0 / 13))" reads "size", which is not known here`. A library shape edited is written out as a plain shape, its knobs worked out to numbers; a formula that reads `along` cannot be one number, and was left as written, reading a `size` that is only known inside the entry.
+
+- **Its knobs put in**: such a formula stays one, with the knobs it reads written as their numbers, `60 * 0.2 * sin(pi * along)` (`withNumbers` in `src/scene/formula.ts`, used by `openShape`). `shapeOf` in `web/ui/components.ts` was a second copy of the same code and now uses `openShape`.
+- Nothing kept was harmed: the refused edit was never saved.
+
+Known, as for every library shape written out: what was a share of its size is then a number of its own, so a size changed later does not carry the thickness and rise with it.
+
+Checked: type check, tests (`test/ribbon.test.ts`: six library shapes written out are the shapes they were), build; on an emulated iPhone 13, a strand and a ribbon added to a new scene and a colour picked, refused before and taken after, and the scene reopened.
+
+### Step 410: an emitter works with any formula (the owner: "Iterate on the particle generator. So that it works with any expression, or formula, rather")
 
 Every value of an emitter was tried with every kind of formula. What refused one, or lost it:
 
