@@ -16,7 +16,7 @@ Everything is read as it was a step ago, or longer, so charts that read one anot
 
 ## In the editor
 
-The States view of whatever is chosen. At rest it is the diagram alone, with a pad for each copy to play it. An arrow is drawn by dragging the plus on a state to another, or to nowhere for a new one; a state dragged into another is inside it. An arrow opens on its last ten seconds: what it reads against its line, the states it was in under it, and where the arrow was taken; the line is dragged, the strip looks back. A low drawer shows what is open alone, the trail saying which.
+The States view of whatever is chosen (changed in step 343, below). At rest it is the diagram alone, with a pad for each copy to play it. An arrow is drawn by dragging the plus on a state to another, or to nowhere for a new one; a state dragged into another is inside it. An arrow opens on its last ten seconds: what it reads against its line, the states it was in under it, and where the arrow was taken; the line is dragged, the strip looks back. A low drawer shows what is open alone, the trail saying which.
 
 Nothing in it is a new sort of link: the picker is the same for an arrow and for what a state's amount is by.
 
@@ -41,3 +41,14 @@ A step with a chart on a group: 7 copies 0.03 ms, 60 copies 0.17 ms, 300 copies 
 **As built (steps 338 and 339).** A machine is added beside what a diagram has (`joined`) and joined to it by arrows or put inside a state; a diagram is kept as a machine of one's own (Save, `web/kept-machines.ts`), the diagram alone, not yet what its states move. A state opened lists what leads from it and to it.
 
 **As built (step 340).** A state is a view of the component (`docs/mockups/state-view.html`, `docs/mockups/nested-states.html`): a state pressed marks the drawer with it (`web/ui/state-band.ts`), the component's own views show and change what that state says (`web/ui/state-lens.ts`: `lensed`, `unlensed`), and the scene is held in it (`heldIn`) until it is left, by ×, by going elsewhere or by Play. Try plays it by touching the scene, in place of the numbered pads. A state added from what a group holds while a state of the group is open is the copies' own inside it. A handle dragged on the scene in that view is the state's too. Not yet: a single thing's nested shapes having states of their own.
+
+**As built (step 343).** After an audit of the States view for space and progressive disclosure, and the owner's answers to it.
+
+- **A state is the whole thing in that state.** A state pressed opens the thing as it is opened anywhere, its list or its first values, held in that state; what it is there is changed where it always is. The whole entity's states too: its band stays through every shape in it. What the state says is marked in the state's colour, on the row, the tab and the value; Reset beside a value takes it back, and All's Changed is what the state changes. The States tab has no values in it, only where the state goes, what it fills, and what goes by another value.
+- **One header row.** While a state is open its band stands in place of the trail: ‹, what is open in it, the states, Try, and in States ⋯ (name, by a value, duplicate, remove).
+- **A transition is a line from one state to the next**, what takes it written on it. The line fills as that nears and flashes as it is taken. At the usual height these rows are the view; pulled up, the diagram. An arrow is added from a state's own rows, to another or to a new one.
+- **A condition is any value, a side and a number**: any property of anything in the entity, a colour's three, a state or a value of any chart in it, the time in the state, any input and what is remembered of a tap or a hold. Several are taken with any or all. What is remembered is counted as people count it (`countedOf`: *since tap*, over 1.6 s, kept as `tapRecent` under 0.6).
+- **Ready made machines** are behind a fold, a state first.
+- On a larger screen States has the whole side panel.
+
+Still not read: a separate entity, and one value against another.

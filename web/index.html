@@ -728,63 +728,93 @@
       /* A thing's states as one diagram (web/ui/state-chart.ts): over the panel of what is open, which scrolls under it. */
       .states > .chart { justify-self: stretch; }
       .chart { position: relative; min-width: 0; }
-      .chart-board { position: sticky; top: 0; z-index: 2; display: block; width: 100%; height: clamp(64px, var(--room, 200px) - 52px, 400px); background: var(--panel); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: height 0.22s ease-out; }
-      .chart.open .chart-board { height: clamp(64px, var(--room, 200px) * 0.36, 132px); }
+      .chart-board { position: sticky; top: 0; z-index: 2; display: block; width: 100%; height: clamp(64px, var(--room, 200px) - 16px, 440px); background: var(--panel); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
       .chart-board text { fill: var(--text); font-size: 15px; dominant-baseline: central; pointer-events: none; }
       .chart-board .state text { text-anchor: middle; }
       .chart-board .words { fill: var(--dim); font-size: 14px; pointer-events: all; }
       .chart-board [role="button"] { cursor: pointer; outline: none; }
-      .chart-board .state, .chart-board .arrow { transition: opacity 0.2s; }
-      .chart-board .far { opacity: 0.28; }
       .chart-board .box { fill: #11131d; stroke: var(--line2); stroke-width: 1.5; }
       .chart-board .fill { fill: var(--c); stroke: var(--c); stroke-width: 1.5; pointer-events: none; }
       .chart-board .line { fill: none; stroke: #7d84a3; stroke-width: 2; }
       .chart-board .tip { fill: #7d84a3; }
       .chart-board .never .line { stroke-dasharray: 5 5; }
       .chart-board .hit { fill: none; stroke: transparent; stroke-width: 24; pointer-events: stroke; }
-      .chart-board .chosen .line, .chart-board .arrow:focus-visible .line { stroke: #fff; stroke-width: 3; }
-      .chart-board .chosen .tip, .chart-board .chosen .words { fill: #fff; }
-      .chart-board .state.chosen .box, .chart-board .state:focus-visible .box { stroke: #fff; }
+      .chart-board .arrow:focus-visible .line { stroke: #fff; stroke-width: 3; }
+      .chart-board .state:focus-visible .box { stroke: #fff; }
       .chart-board .aim .box { stroke: #fff; stroke-width: 3; }
       .chart-board .dot { pointer-events: none; }
       .chart-board .port { cursor: crosshair; }
       .chart-board .port circle, .chart-board .ghost rect { fill: #1f2440; stroke: var(--accent); stroke-width: 1.5; }
       .chart-board .port path, .chart-board .ghost path { stroke: #fff; stroke-width: 1.5; }
       .chart-board .port .grab { fill: transparent; stroke: none; }
-      .chart.open .port { display: none; }
       .chart-board .guide { fill: none; stroke: var(--accent); stroke-width: 2.5; pointer-events: none; }
       .chart-board .ghost { pointer-events: none; }
       .chart-board .ghost rect { stroke-dasharray: 5 4; }
-      .chart-pads { display: flex; align-items: center; gap: 8px; min-height: 48px; }
-      .chart-recipes { flex: 1; display: flex; gap: 6px; min-width: 0; }
-      .chart-recipes > * { flex: none; }
-      .chart-pads .focus-chip.mine { border-color: #e58cff; color: #f0c4ff; }
-      .chart-recipes .chart-bin { margin-left: -4px; }
+      /* The drawer up, the diagram; as it usually is, the same states a row each; what is open or asked for, alone. */
+      .chart:is(.short, .open) .chart-board, .chart:is(:not(.short), .open) .chart-list { display: none; }
+      .chart-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+      /* An arrow as it runs: from one state along a line to the next. */
+      .chart-row-way { display: grid; grid-template-columns: 88px minmax(0, 1fr) 88px; align-items: center; min-width: 0; }
+      .chart-again { justify-self: end; align-self: stretch; width: 44px; margin-top: -26px; margin-bottom: 19px; border: solid var(--line2); border-width: 0 0 2px 2px; border-bottom-left-radius: 10px; }
+      .chart-line { position: relative; height: 40px; padding: 0 14px 6px 8px; overflow: hidden; border: 0; background: none; color: var(--text); font: inherit; font-size: 13px; text-align: center; touch-action: manipulation; }
+      .chart-line span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .chart-line::before, .chart-line i { content: ""; position: absolute; left: 0; right: 7px; bottom: 11px; height: 2px; background: var(--line2); }
+      .chart-line i { background: var(--c); transform: scaleX(0); transform-origin: left; }
+      .chart-line::after { content: ""; position: absolute; right: 1px; bottom: 7px; border: 5px solid transparent; border-left: 7px solid var(--c, var(--line2)); border-right: 0; }
+      .chart-line.add { display: grid; place-items: center; padding-bottom: 14px; color: var(--dim); }
+      .chart-line.add svg { width: 16px; height: 16px; }
+      .chart-line.add::before { background: none; border-top: 2px dashed var(--line2); }
+      .chart-pill { position: relative; flex: none; display: flex; align-items: center; justify-content: center; width: 100%; min-width: 0; height: 36px; padding: 0 8px; overflow: hidden; border: 1.5px solid var(--c); border-radius: 20px; background: #11131d; color: var(--text); font: inherit; font-size: 13px; font-weight: 600; touch-action: manipulation; }
+      .chart-pill i { position: absolute; inset: 0; background: color-mix(in srgb, var(--c) 45%, transparent); transform: scaleX(0); transform-origin: left; }
+      .chart-pill span { position: relative; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .chart-tools { flex: none; display: flex; }
+      .chart-tools:empty { display: none; }
+      .chart-bin[aria-expanded="true"] { background: #262b4d; color: #fff; }
+      .chart-pads { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+      .chart-pads:empty { display: none; }
       .chart-pads .focus-chip { flex: none; }
+      .chart-pads .focus-chip.mine { border-color: #e58cff; color: #f0c4ff; }
+      .chart-menu { display: flex; flex-wrap: wrap; gap: 6px; }
+      .chart-menu .chart-name { flex: 1 1 100%; }
+      .chart-item { display: flex; align-items: center; gap: 7px; height: 40px; padding: 0 13px; border: 1px solid var(--line2); border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 14px; touch-action: manipulation; }
+      .chart-item svg { width: 16px; height: 16px; color: var(--dim); }
+      .chart-item[aria-pressed="true"] { background: #262b4d; }
+      .chart-item.danger, .chart-item.danger svg { color: #ff8b8b; }
+      .chart-condition.chosen { border-radius: 10px; box-shadow: 0 0 0 1.5px var(--accent); }
+      .chart-side { flex: none; min-width: 56px; height: 42px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 14px; touch-action: manipulation; }
+      .chart-at { flex: none; box-sizing: border-box; width: 60px; height: 42px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 10px; background: none; color: #fff; font: inherit; font-size: 16px; font-variant-numeric: tabular-nums; text-align: right; }
+      .chart-condition .unit { flex: none; width: 16px; color: var(--dim); font-size: 13px; }
+      .chart-reads i { flex: none; width: 8px; height: 8px; box-sizing: border-box; border: 1.5px solid var(--dim); border-radius: 50%; }
+      .chart-reads i.yes { border-color: #fff; background: #fff; }
+      .chart-reads i.off { opacity: 0.4; }
+      .chart-more { justify-self: start; display: flex; align-items: center; gap: 5px; height: 40px; padding: 0 8px 0 2px; border: 0; background: none; color: var(--dim); font: inherit; font-size: 14px; touch-action: manipulation; }
+      .chart-more svg { width: 14px; height: 14px; }
+      .chart-more[aria-expanded="true"] svg { transform: rotate(90deg); }
       .chart-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-bottom: 8px; }
-      .chart.short.open { display: flex; flex-direction: column; }
-      .chart.short.open .chart-board { display: none; }
-      .chart.short.open .chart-pads { order: 1; }
       .chart.short .chart-lane { height: 100px; }
       .chart-lane { display: block; width: 100%; height: 132px; border-radius: 10px; background: #0a0b12; cursor: ns-resize; touch-action: none; }
       .chart-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
       .chart-row > .what { flex: 1; }
       /* A state's view open: the drawer in its colour, under its name (docs/mockups/state-view.html). */
-      .state-band { flex: none; display: flex; align-items: center; gap: 6px; height: 40px; margin: 0 -12px; padding: 0 8px 0 12px; background: color-mix(in srgb, var(--c) 16%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--c) 55%, transparent); }
+      .state-band { flex: none; display: flex; align-items: center; gap: 6px; height: 40px; margin: 0 -12px; padding: 0 12px; background: color-mix(in srgb, var(--c) 16%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--c) 55%, transparent); }
       .focus-bar.in-state { box-shadow: inset 0 2px 0 var(--state), 0 -8px 30px rgba(0, 0, 0, 0.5); }
       .state-chips { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; scrollbar-width: none; }
       .state-chip { flex: none; height: 30px; padding: 0 11px; border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); border-radius: 15px; background: none; color: var(--dim); font: inherit; font-size: 13px; touch-action: manipulation; }
       .state-chip[aria-current] { background: var(--c); border-color: var(--c); color: #0c0d14; font-weight: 600; }
       .state-in { flex: none; display: grid; color: var(--dim); }
       .state-in svg { width: 14px; height: 14px; }
-      .state-try { flex: none; height: 30px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 15px; background: none; color: var(--text); font: inherit; font-size: 13px; touch-action: manipulation; }
-      .state-try[aria-pressed="true"] { background: var(--text); color: #0c0d14; border-color: var(--text); font-weight: 600; }
-      .state-leave { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; background: none; color: var(--text); touch-action: manipulation; }
-      .state-leave svg { width: 18px; height: 18px; }
-      .chart-way { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 10px; background: none; color: var(--text); font: inherit; text-align: left; }
-      .chart-way svg { flex: none; width: 16px; height: 16px; color: var(--dim); }
-      .chart-way .what { flex: none; }
-      .chart-way .unit { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 13px; }
+      .state-try[aria-pressed="true"] { background: var(--text); color: #0c0d14; }
+      .state-within { flex: none; max-width: 40%; overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+      .in-state > .focus-head { display: none; }
+      /* What the state open says, where it is among everything else: in the state's colour. */
+      .value-tile.said { border-color: var(--state); }
+      .value-tile.said .value-level { background: var(--state); }
+      .level-action.said::before, .layer-row.said .layer-words b::after { content: ""; flex: none; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--state); }
+      .level-action.said { position: relative; }
+      .level-action.said::before { position: absolute; top: 5px; right: 10px; }
+      .layer-row.said .layer-words b::after { margin-left: 7px; vertical-align: middle; }
+      .value-unsaid { justify-self: start; display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--state) 60%, transparent); border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 14px; touch-action: manipulation; }
+      .value-unsaid svg { width: 16px; height: 16px; }
       .chart-chips, .chart-finds { display: flex; align-items: center; gap: 6px; scrollbar-width: none; }
       .chart-chips > *, .chart-finds > * { flex: none; }
       .chart-chips .gap { flex: 1; }
@@ -792,8 +822,6 @@
       .chart-chip[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 25%, #11131d); color: #fff; }
       .chart-chip.add { flex: none; display: grid; place-items: center; padding: 0; }
       .chart-chip.add svg { width: 16px; height: 16px; }
-      .chart-chip i { display: inline-block; width: 8px; height: 8px; margin-right: 7px; box-sizing: border-box; border: 1.5px solid var(--dim); border-radius: 50%; }
-      .chart-chip i.yes { border-color: #fff; background: #fff; }
       .chart-oneof { flex: none; display: flex; overflow: hidden; border: 1px solid var(--line2); border-radius: 10px; }
       .chart-oneof button { flex: 1; height: 40px; padding: 0 11px; border: 0; background: none; color: var(--dim); font: inherit; font-size: 14px; }
       .chart-oneof [aria-pressed="true"] { background: #262b4d; color: #fff; }
@@ -807,9 +835,12 @@
       .chart-reads output { margin-left: auto; color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }
       .chart-name { flex: 1; min-width: 0; height: 40px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 10px; background: none; color: #fff; font: inherit; font-size: 16px; }
       .chart-picker { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+      .chart-picker .chart-finds .chart-name { flex: 0 0 92px; }
       .chart-picker h5 { margin: 2px 2px -2px; color: var(--dim); font-size: 13px; font-weight: 400; }
       .chart-finds button { display: grid; place-content: center; justify-items: center; gap: 5px; min-width: 74px; height: 50px; border: 1px solid var(--line2); border-radius: 10px; background: none; color: var(--dim); font: inherit; font-size: 13px; }
       .chart-finds [aria-pressed="true"] { border-color: #e58cff; background: color-mix(in srgb, #e58cff 22%, #11131d); color: #fff; }
+      .chart-finds .chart-chip { display: block; min-width: 44px; height: 40px; border-radius: 20px; font-size: 14px; }
+      .chart-finds .chart-chip[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 25%, #11131d); }
       .chart-who { width: 58px; height: 12px; fill: #4a5072; }
       .chart-who .this, .chart-who .all { fill: #fff; }
       .chart-who .found { fill: #e58cff; }
@@ -827,7 +858,6 @@
       .chart-amount .what { grid-column: 1; grid-row: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .chart-amount .unit { grid-column: 4; grid-row: 1; color: var(--dim); font-size: 13px; white-space: nowrap; }
       .chart-amount.hue .num-rail { background: linear-gradient(90deg in oklch longer hue, oklch(0.7 0.15 0), oklch(0.7 0.15 360)); border-radius: 6px; }
-      @media (prefers-reduced-motion: reduce) { .chart-board, .chart-board .state, .chart-board .arrow { transition: none; } }
       .step-tools { display: flex; align-items: center; gap: 8px; min-height: 36px; }
       .step-tools b { flex: 1; font-size: 13px; font-weight: 600; }
       /* What a group's copies hold, level by level (focus.ts): nested paths, then Fill or what fills it. */
@@ -1266,6 +1296,11 @@
          box, at most two fifths of the panel, so the selected entity always has the rest. */
       #inspectorDock > #hierarchyRows { display: none; }
       #inspectorDock > .focus-bar { border-top: 0; border-bottom: 1px solid var(--line); }
+      /* A thing's states have the whole panel while they are open: the diagram needs the room. */
+      @media (min-width: 800px) and (min-height: 501px) {
+        body[data-states]:not([data-mode="play"]) #inspectorDock > .body { display: none; }
+        body[data-states] #inspectorDock > .focus-bar { flex: 1; height: auto; min-height: 0; border-bottom: 0; }
+      }
       .tree, .tree ul { margin: 0; padding: 0; list-style: none; }
       .tree { display: flex; flex-direction: column; gap: 2px; margin: var(--s1) 0; }
       .tree ul { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 0 var(--s3); padding-left: var(--s2); border-left: 1px solid var(--line); }
