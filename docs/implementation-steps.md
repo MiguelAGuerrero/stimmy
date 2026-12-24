@@ -4805,3 +4805,15 @@ On an emulated iPhone 13, not slowed, drawing in software:
 The first change to Mandala, Dawn and Comets still holds a frame or two for longer (170 to 280 ms, from 150 to 450) under the still picture, as this machine first draws with their shaders; a phone's chip does that otherwise.
 
 Checked: type check, tests, build; on an emulated iPhone 13: all of a journey, six quick flicks on and three back, the picture and the scene matching as one gives way to the other, and the service worker with a new version on a fast network, on a slow one, and offline. Not tried on a real phone, whose own times are not known.
+
+### Step 385: a state named where its name is, and what takes an arrow offered plainly (the owner: "The state editor regressed"; "This isn't an intuitive UI"; "And you can't rename states")
+
+What had been lost: step 345 moved a state's name from the first thing in its panel to a ⋯ shown only on its States tab, and put the properties before the inputs in the picker of an arrow's condition; steps since then (width and height, fill, stroke, shadow) made those properties a wall of some 24 clipped tiles, with no word of what was asked.
+
+- **A state's name is changed where it is shown**: the open state's chip in the band (`web/ui/state-band.ts`) has a pencil; pressed, it is a field. Enter or a touch elsewhere keeps it, Escape does not. From any view of the state. ⋯ still has it too (`withCalled`).
+- **The picker says what it is for** ("Goes to state 2 when", "Or when", "Read instead"), and opens on the inputs, as it did before step 345; then states, values and each thing's own.
+- **What can be read is a chip with its whole name and what it is now**, as a view's values are, a thing's own under Transform, Shape and Appearance.
+- **Two things called the same are told apart** (`distinct`): a circle, and "ring › circle". They had one name and lit together, both their lists shown.
+- States left after a state is added shows the states, not the Add menu it was added from.
+
+Checked: type check, tests, build; on an emulated phone at 402×778 and at 1280×800: a state renamed, one added and gone to, a condition picked and a second, the picker with a circle beside a ring of circles. Not tried on a real phone.
