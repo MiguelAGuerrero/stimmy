@@ -388,6 +388,8 @@ export function boundsOf(rects: readonly Rect[], runs: readonly { readonly run: 
  */
 export interface Counted {
   readonly per: number;
+  /** What it is shown as at 0, where that is not 0: a width in pixels. */
+  readonly base?: number;
   readonly unit: string;
   readonly falls?: true;
 }
@@ -402,8 +404,8 @@ export function countedOf(expression: string | undefined, within: number): Count
   if (expression?.endsWith("Pace") === true) return { per: FASTEST_PACE, unit: "/s" };
   return { per: 100, unit: "%" };
 }
-export const toCounted = ({ per, falls }: Counted, value: number): number => (falls === true ? 1 - value : value) * per;
-export const fromCounted = ({ per, falls }: Counted, shown: number): number => (falls === true ? 1 - shown / per : shown / per);
+export const toCounted = ({ per, base = 0, falls }: Counted, value: number): number => (falls === true ? 1 - value : value) * per + base;
+export const fromCounted = ({ per, base = 0, falls }: Counted, shown: number): number => (falls === true ? 1 - (shown - base) / per : (shown - base) / per);
 /** The side of its line a reading is on as it is shown. */
 export const sideShown = ({ falls }: Counted, test: ">" | "<"): ">" | "<" => (falls !== true ? test : test === ">" ? "<" : ">");
 
