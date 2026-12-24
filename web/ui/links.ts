@@ -166,6 +166,38 @@ export function usualProperties(behaviour: string, component: string, kind: stri
   return out;
 }
 
+/**
+ * What a motion picked for a thing as a whole moves on it, with nobody asked: what it usually moves on a shape
+ * (`usualProperties`), and on a path, or on what a path's copies hold, the like of it that they have: their turn, their
+ * place, their colour, or how large they are.
+ */
+export function movedOnWhole(behaviour: string, component: string, kind: string, knobs: readonly Knob[], children: readonly { component: string; kind: string }[]): Knob[] {
+  if (Object.hasOwn(PRIMARY, kind)) return usualProperties(behaviour, component, kind, knobs, children).filter((knob) => suits(behaviour, knob));
+  const own = knobs.filter((knob) => knob.component === component && suits(behaviour, knob));
+  const expression = BUILT_IN.expressions?.[kindOf(behaviour)];
+  const named = (name: string) => own.find((knob) => knob.property === `${component}.${name}`);
+  const first = kindOf(behaviour) === "tint" ? (kind === "path" && !knobs.some((knob) => knob.property === `${component}.strokeWidth` && knob.rest > 0) ? undefined : own[0]) // A path with no stroke has no colour to be seen.
+    : expression?.place !== undefined ? named("x")
+    : expression?.turns === true || ["spins", "swing", "drives"].includes(kindOf(behaviour)) ? named("angle")
+    : named("scale");
+  return first === undefined ? [] : [first];
+}
+
+/** What plays a motion as it is picked: nothing, a tap, a hold, or where the finger is. */
+export type PlayedBy = "itself" | "tap" | "hold" | "finger";
+/** Those that work a number out for others to use rather than move a thing to be seen: found where a value is linked. */
+const WORKINGS = new Set(["accumulates", "eases", "ramp", "follows", "state"]);
+/** The library's motions that show on a thing as soon as they are put on it, by what plays them. */
+export function motionsByPlayer(): ReadonlyMap<PlayedBy, readonly string[]> {
+  const by = new Map<PlayedBy, string[]>([["itself", []], ["tap", []], ["hold", []], ["finger", []]]);
+  for (const motion of MOTIONS) {
+    if (WORKINGS.has(motion) || remembers(motion) !== undefined) continue;
+    const takes = Object.values(takesOf(motion));
+    by.get(takes.some((it) => typeof it === "object") ? "finger" : takes.includes("span") ? "hold" : takes.includes("moment") ? "tap" : "itself")!.push(motion);
+  }
+  return by;
+}
+
 /** Whether a property goes round: a motion may take it on for ever, and it comes back to where it was. */
 export const goesRound = (knob: Knob): boolean => knob.type === "angle" || knob.wraps === true;
 

@@ -1485,7 +1485,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const from = open.name === MOTIONS && via !== undefined && via.rack === valued ? hooks.stateName(via.state) : undefined;
       const states: Crumb = { label: STATES, to: focus, section: STATES };
       if (from !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, states, { ...states, label: from, value: via!.state }, { label: valued === from ? "settings" : valued! }]));
-      if (open.name === MOTIONS && valued !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, { label: MOTIONS, to: focus, section: MOTIONS }, { label: valued }]));
+      if (open.name === MOTIONS && valued !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, { label: MOTIONS, to: focus, section: MOTIONS }, { label: valued === ADD_MOTION ? "Add" : valued }]));
       // And so is a state.
       if (open.name === VOICE && voiceShown !== undefined) {
         // One that is gone (a part of the sound, deleted) is not gone into.
@@ -1496,7 +1496,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       if (open.name === SLOTS && valued !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, { label: SLOTS, to: focus, section: SLOTS }, { label: valued }]));
       if (open.name === STATES && valued !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, states, { label: hooks.stateName(valued)! }]));
       valued = undefined;
-      head.replaceChildren(crumbs(trail));
+      // With none, the view is itself the ones to add.
+      const more = open.name === MOTIONS && open.element.querySelector(".motion-picker") === null ? [chip("＋ Add", "Add a motion", () => go(focus, MOTIONS, ADD_MOTION), "add")] : [];
+      head.replaceChildren(crumbs(trail), ...more);
       return;
     }
     valued = undefined;
@@ -2336,10 +2338,23 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       body.replaceChildren(list);
       return true;
     }
+    const picks = opened === MOTIONS ? [...body.querySelectorAll<HTMLElement>(".motion-tile")] : [];
+    if (picks.length > 0) {
+      for (const pick of picks) pick.className = "low-tool worded motion-tile";
+      body.replaceChildren(toolbar(picks));
+      return true;
+    }
     if (opened === MOTIONS && valued === undefined) {
       const moving = Object.entries(hooks.definition().racks ?? {}).filter((it): it is [string, BehaviourUse] => isBehaviour(it[1]) && (scope === undefined || it[1].on === scope));
       body.replaceChildren(toolbar(moving.map(([rack, use]) => tool(rack, () => go(focus, MOTIONS, rack), icon(expressionIcon(use.behaviour)), "worded"))));
       for (const b of body.querySelectorAll(".low-tool")) b.append(el("small", "", b.ariaLabel ?? ""));
+      const add = head.querySelector<HTMLButtonElement>(":scope > .focus-chip.add");
+      if (add !== null) {
+        add.className = "low-tool add";
+        add.ariaLabel = add.title;
+        add.replaceChildren(icon("add"));
+        body.querySelector(".low-bar")!.append(add);
+      }
       return true;
     }
     if (opened === STATES && valued === undefined) {
@@ -2630,6 +2645,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (focus.at === "step") opened = "Layout";
     // One removed, or an edit undone: back to the list of them.
     if (opened === STATES && valued !== undefined && hooks.stateName(valued) === undefined) valued = undefined;
+    // A motion taken off: what is left, or the ones to pick from.
+    if (opened === MOTIONS && valued !== undefined && valued !== ADD_MOTION && !Object.hasOwn(hooks.definition().racks ?? {}, valued)) valued = undefined;
     // An edit draws the same level again: it stays where it was scrolled to.
     const level = `${levelKey(focus)} ${opened ?? ""} ${valued ?? ""}`;
     const again = level === drawnLevel;
@@ -3462,6 +3479,8 @@ const ALL = "All";
 /** What a layout gives each of its slots (web/ui/slots.ts). */
 const SLOTS = "Slots";
 const MOTIONS = "Motions";
+/** Under Motions, in place of a motion's name: the ones to add. */
+export const ADD_MOTION = "＋";
 const STATES = "States";
 const VOICE = "Voice";
 const BY_VALUE: ReadonlySet<string> = new Set(["Transform", "Shape", "Appearance", "Effect", "Sound", "Layout"]);

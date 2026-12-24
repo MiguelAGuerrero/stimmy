@@ -4665,6 +4665,16 @@ With the drawer at its highest the view is fitted to what is chosen (step 304), 
 - A row's values opened, that row fills the room, as before; gone back, the level again. Fit, while the list is gone through, goes to each row in turn.
 - **Checked**: type check, tests, build; on an emulated phone at 393×852, the list gone through row by row in Sunburst and Choir, a value opened and closed again, into a group, and Lotus, Quilt and Garden as they open; on its side, and with the drawer at its middle. Not tried on a real phone.
 
+### Step 386: the motions in an empty Motions (the owner: "The motions empty state is ambiguous")
+
+With nothing moving a thing yet its Motions view was blank, with no way to add one: a motion was made only from a value's link (left open at step 305).
+
+- **Empty, the view is the motions themselves** (`web/ui/motion-picker.ts`): a picture each under what plays them, By itself, Tap, Hold and Finger, the person's own first. No sentence says what to do. Those that only work a number out for others (eases, tap count, state ...) are left to a value's link, and one with nothing to move here is not shown.
+- **One touched is on the thing at once**, on what it usually moves, and its own level opens to change it. A path is not asked about, as the tray does: it is moved by its scale, its turn or its place, and tinted only if it has a line (`movedOnWhole`, `web/ui/links.ts`).
+- **With some, ＋ Add** beside the title opens the same tiles, a level under Motions. In the lowest drawer both are in its one row. The last one removed, the tiles are back.
+
+Checked: type check, tests, build. In Chromium on an emulated iPhone 13: every motion shown added to a ring and undone, several on a circle held in a ring, one removed and undone, the drawer at its lowest and tallest; and at 1280 by 800. No page errors. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

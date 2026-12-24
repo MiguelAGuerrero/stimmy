@@ -49,10 +49,11 @@ import { said, type Shown as Measured } from "./ui/formula-edits.ts";
 import { heldIn as heldInState, holds, lensed, ownKnobs, saidBy, unlensed, type Held } from "./ui/state-lens.ts";
 import { createStates, STATE_COLOUR, statesIn, withoutState, type States } from "./ui/states.ts";
 import { createTray, type Armed, type TrayChip } from "./ui/tray.ts";
+import { motionPicker, type MotionTile } from "./ui/motion-picker.ts";
 import { amountOf, type Picking, type RowLinks, type RowMotion } from "./ui/link-rows.ts";
 import { addsTo, changesControls, controlAmount, controlsOf, controlSpan, cutFrom, fedBy, givesOf, isState, playPort, rackOf, setAdd, tidied, wireAmount, wiresAt, withWires, type LinkAt } from "./ui/motion-links.ts";
 import { propertyLabel as propertyName } from "./ui/components.ts";
-import { amountSpan, byUse, followSizes, freshRack, kindOf, link, linksOn, looksBack, renamed, valuesFor, withAgo, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type Uses } from "./ui/links.ts";
+import { amountSpan, byUse, followSizes, freshRack, kindOf, link, linksOn, looksBack, motionsByPlayer, movedOnWhole, renamed, valuesFor, withAgo, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type PlayedBy, type Uses } from "./ui/links.ts";
 import { expressionIcon, propertyIcon, shapeIcon } from "./ui/icons.ts";
 import { dragging, whenSettled } from "./ui/number.ts";
 import { hueTowards, oklchToHex, type Oklch } from "./render/colour.ts";
@@ -61,7 +62,7 @@ import { attachColourPad } from "./ui/colour-pad.ts";
 import { boundsOf, draggedTo, drawnValues, handlesOf, NO_CHANGE, ovalOf, previewed as previewedAs, sidesOf, snapped, turned, written, type Change, type HandleAt, type Oval, type Point, type Shaping, type Sides } from "./ui/shape-box.ts";
 import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
 import { aloneOf, framed, inCopy, joined, type Box } from "./ui/alone.ts";
-import { attachFocus, located, steppedInto, type EntityCard, type Focus, type FocusBar } from "./ui/focus.ts";
+import { ADD_MOTION, attachFocus, located, steppedInto, type EntityCard, type Focus, type FocusBar } from "./ui/focus.ts";
 import { allApart, groupedRound } from "./ui/layer-edits.ts";
 import { playedVoicesOf, playOf, VOICE_GIVES, voiceInput, voiceLabel, voiceOf, voiceOn, voicesOn, withPlay, withVoice, type VoiceGives } from "./ui/voices.ts";
 import { voiceView, type VoiceAt, type VoiceShown } from "./ui/voice-view.ts";
@@ -3860,6 +3861,15 @@ focusBar = attachFocus({
     const live = world.entities[name]!;
     const groups = modulations(name, live, LIBRARY).groups;
     const all = Object.entries(live.definition.racks ?? {}).filter((it): it is [string, BehaviourUse] => isBehaviour(it[1]) && (scope === undefined || it[1].on === scope || it[0] === open));
+    // Nothing moves it yet, or one more is asked for: the motions themselves, never an empty room.
+    if (open === ADD_MOTION || (open === undefined && all.length === 0 && (scope !== undefined || mappingsIn(live.definition).length === 0))) {
+      motionCards = [];
+      return motionPicker(motionsFor(live, scope), (motion) => {
+        const made = addMotion(name, scope, motion);
+        if ("refused" in made) say(made.refused);
+        else pick(made.rack);
+      });
+    }
     const cards = all.filter(([rack]) => open === undefined || rack === open).map(([rack, use]) => behaviourCard(rack, use, {
       live,
       registry: LIBRARY,
@@ -4691,6 +4701,37 @@ function linkTo(entity: string, targets: readonly ArmTarget[], armed: Armed | un
     },
   ]);
   return undefined;
+}
+/** What `motion` would move of `scope`, or of everything the entity holds by itself. */
+function movedBy(live: LiveEntity, scope: string | undefined, motion: string): Knob[] {
+  const components = live.definition.components ?? {};
+  const pages = knobPages(live, LIBRARY, true);
+  const knobs = pages.flatMap((page) => page.knobs);
+  const on = scope === undefined ? pages.map((page) => page.component).filter((component) => components[component]!.parent === undefined && components[component]!.kind !== "voice") : [scope];
+  return on.flatMap((component) => movedOnWhole(motion, component, components[component]?.kind ?? "", knobs, Object.entries(components).filter(([, use]) => use.parent === component).map(([child, use]) => ({ component: child, kind: use.kind }))));
+}
+const PLAYER_NAMES: Readonly<Record<PlayedBy, string>> = { itself: "By itself", tap: "Tap", hold: "Hold", finger: "Finger" };
+/** The motions to pick from for `scope`, by what plays them, the person's own first: those with something there to move, and something to play them. */
+function motionsFor(live: LiveEntity, scope: string | undefined): { name: string; tiles: MotionTile[] }[] {
+  const chips = new Map(trayChips().flatMap((chip) => (chip.driver.kind === "motion" ? [[chip.driver.motion, chip] as const] : [])));
+  const tiles = (motions: readonly string[]) => motions.flatMap((motion): MotionTile[] => {
+    const chip = chips.get(motion);
+    if (chip === undefined || useOf(chip.driver, markWords()) === undefined || movedBy(live, scope, motion).length === 0) return [];
+    return [{ key: motion, label: chip.label, icon: chip.icon, colour: chip.colour, about: chip.title }];
+  });
+  return [{ name: "Yours", tiles: tiles(Object.keys(ownExpressions())) }, ...[...motionsByPlayer()].map(([by, motions]) => ({ name: PLAYER_NAMES[by], tiles: tiles(motions) }))];
+}
+/** Put `motion` on `scope`, on what it usually moves: the rack made. */
+function addMotion(entity: string, scope: string | undefined, motion: string): { readonly rack: string } | { readonly refused: string } {
+  const live = world.entities[entity]!;
+  const chip = trayChips().find(({ driver }) => driver.kind === "motion" && driver.motion === motion);
+  const knobs = movedBy(live, scope, motion);
+  const made = chip === undefined || knobs.length === 0 ? undefined : link(live.definition, live.racks, chip.driver, scope ?? knobs[0]!.component, knobs, rackName({ chip, driver: chip.driver, label: chip.label }), markWords());
+  if (made === undefined) return { refused: `${expressionLabel(motion)} has nothing to move here` };
+  const refused = tryRebuild(entity, { definition: made.definition, racks: [...made.racks] });
+  if (refused !== undefined) return { refused };
+  used(chip!.key);
+  return { rack: made.rack };
 }
 // What was made, along the scene's top, with Change to open it.
 const toast = Object.assign(document.createElement("div"), { className: "link-toast", hidden: true });

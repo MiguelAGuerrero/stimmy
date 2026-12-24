@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { instantiate, withProperty, type EntityDefinition } from "../src/scene/index.ts";
-import { byUse, followSizes, link, linksOn, movesOn, soundInput, toMove, toSet, unlink, useOf, usualProperties, withAmount } from "../web/ui/links.ts";
+import { byUse, followSizes, link, linksOn, motionsByPlayer, movedOnWhole, movesOn, soundInput, toMove, toSet, unlink, useOf, usualProperties, withAmount } from "../web/ui/links.ts";
 import type { Knob } from "../web/ui/entity-graph.ts";
 
 const size: Knob = { property: "disc.radius", component: "disc", label: "size", type: "length", rest: 80, min: 0, max: 1000 };
@@ -133,4 +133,25 @@ test("a link on a size follows it when the size is changed, there and back, and 
   assert.ok(Math.abs(at(sized(sized(big, 0), 80)) - at(start)) < 1e-6, "to nothing and back");
   const both = withAmount(withProperty(start, "disc.radius", { rest: 160 }, LIBRARY), "breathing", size, 5);
   assert.equal(at(followSizes(start, both, LIBRARY)), 5);
+});
+
+test("a motion picked for a thing as a whole: a path is moved by the like of what a shape is, and tinted only where it has a line", () => {
+  const knob = (name: string, more: Partial<Knob> = {}): Knob => ({ property: `ring.path.${name}`, component: "ring.path", label: name, type: "length", rest: 0, ...more });
+  const path = [knob("x"), knob("y"), knob("angle", { type: "angle" }), knob("scale", { type: "amount", rest: 1 }), knob("strokeWidth"), knob("stroke.l", { type: "colour", channels: ["ring.path.stroke.l", "ring.path.stroke.c", "ring.path.stroke.h"], rests: [0.8, 0.09, 258] })];
+  const moved = (motion: string, on = path) => movedOnWhole(motion, "ring.path", "path", on, []).map((k) => k.property.slice("ring.path.".length));
+  assert.deepEqual(moved("breathes"), ["scale"]);
+  assert.deepEqual(moved("pulse"), ["scale"]);
+  assert.deepEqual(["spins", "drives", "swing", "looksAtFinger"].flatMap((motion) => moved(motion)), ["angle", "angle", "angle", "angle"]);
+  assert.deepEqual(["drifts", "followsFinger"].flatMap((motion) => moved(motion)), ["x", "x"]);
+  assert.deepEqual(moved("tint"), []);
+  assert.deepEqual(moved("tint", path.map((k) => (k.label === "strokeWidth" ? { ...k, rest: 4 } : k))), ["stroke.l"]);
+  assert.deepEqual(movedOnWhole("breathes", "disc", "disc", knobs, []).map((k) => k.property), ["disc.radius"], "a shape, as ever");
+});
+
+test("the motions to pick from, by what plays them: none that only works a number out", () => {
+  const by = motionsByPlayer();
+  assert.deepEqual(by.get("itself"), ["spins", "breathes", "tremble", "drifts"]);
+  assert.ok(by.get("tap")!.includes("pulse") && by.get("hold")!.includes("swell") && by.get("finger")!.includes("followsFinger"));
+  const all = [...by.values()].flat();
+  assert.ok(!all.includes("state") && !all.includes("eases") && !all.includes("tapCount"));
 });
