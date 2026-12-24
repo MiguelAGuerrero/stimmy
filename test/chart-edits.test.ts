@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { chartRef, controlName, expandRepeats, instantiate, shareRef, written, type BehaviourUse, type Chart, type ChartArrow, type EntityDefinition } from "../src/scene/index.ts";
+import * as edits from "../web/ui/chart-edits.ts";
 import { amountOf, chartOf, recipeFits, RECIPES, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, rectOf, runOf, withMoved, withoutArrow, withoutChartState, type Rect } from "../web/ui/chart-edits.ts";
 import { withoutComponent } from "../web/ui/compose.ts";
 import type { Knob } from "../web/ui/entity-graph.ts";
@@ -105,4 +106,27 @@ test("each ready-made machine runs, alone and in a group, with the scene's own i
   }
   assert.deepEqual(Object.keys(RECIPES).filter((name) => recipeFits(RECIPES[name]!, { tap: "hit" })), ["excite", "toggle", "cycle", "sleep"]);
   assert.deepEqual(Object.keys(RECIPES).filter((name) => recipeFits(RECIPES[name]!, {})), []);
+});
+
+test("a machine put beside another keeps what it reads of itself, with ids and names of its own; kept from elsewhere, it reads only what every thing has", () => {
+  const { joined, portable, calledOf } = edits;
+  const piece: Chart = {
+    states: { s1: { name: "low", x: 0, y: 0 }, s2: { name: "high", x: 230, y: 0, does: { s4: 0.2 } } },
+    arrows: { s3: { from: "s1", to: "s2", when: [{ read: "hit", test: ">", at: 0.1, rises: true }, { read: "disc states.s4", test: ">", at: 0.5 }, { read: "disc.radius", test: ">", at: 30 }] } },
+    values: { s4: { name: "energy", start: 0 } },
+  };
+  const twice = joined(joined({ states: {}, arrows: {} }, piece, "disc"), piece, "disc");
+  assert.deepEqual(Object.keys(twice.states).length + Object.keys(twice.arrows).length + Object.keys(twice.values!).length, 8);
+  assert.deepEqual(Object.values(twice.states).map((state) => state.name), ["low", "high", "low 2", "high 2"]);
+  const [, second] = Object.values(twice.arrows);
+  const value = Object.keys(twice.values!)[1]!;
+  assert.equal(second!.when[1]!.read, `disc states.${value}`);
+  assert.deepEqual(twice.states[second!.to]!.does, { [value]: 0.2 });
+  assert.ok(twice.states[second!.from]!.x > twice.states.s2!.x, "to the right of the first");
+  instantiate({ ...base, components: { disc: { kind: "disc" } }, charts: { disc: twice } } as unknown as EntityDefinition, [], LIBRARY);
+
+  const elsewhere = joined({ states: {}, arrows: {} }, portable({ label: "m", on: "disc", chart: piece }).chart, "ring", "disc");
+  assert.deepEqual(Object.values(elsewhere.arrows)[0]!.when.map((one) => one.read), ["hit", `ring states.${Object.keys(elsewhere.values!)[0]}`]);
+  assert.equal(calledOf(piece, ["low +1"]), "low +1 2");
+  assert.equal(calledOf(chartOf(RECIPES.sleep!, { tap: "hit" }, "sleep"), []), "sleep");
 });

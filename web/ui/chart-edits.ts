@@ -72,6 +72,57 @@ export function chartOf(recipe: ChartRecipe, inputs: { readonly tap?: string; re
   };
 }
 
+/** A diagram kept to be used again: the chart, and what it was on, so that what it reads of itself can be found. */
+export interface KeptMachine {
+  readonly label: string;
+  readonly on: string;
+  readonly chart: Chart;
+}
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/**
+ * `chart` with `piece` beside it: another machine in the same diagram, to be
+ * joined by arrows or moved inside a state. The piece's states, arrows and values
+ * get ids of their own, and what it read of itself (on `from`) reads those.
+ */
+export function joined(chart: Chart, piece: Chart, on: string, from: string = on): Chart {
+  const ids: Record<string, string> = {};
+  let grown: Chart = chart;
+  for (const id of [...Object.keys(piece.states), ...Object.keys(piece.arrows), ...Object.keys(piece.values ?? {})]) {
+    ids[id] = freshId(grown);
+    grown = { ...grown, states: { ...grown.states, [ids[id]!]: { name: "", x: 0, y: 0 } } };
+  }
+  const own = new RegExp(`${escaped(chartRef(from, ""))}(${Object.keys(ids).map(escaped).join("|")})(?![\\w])`, "g");
+  const reads = (read: string) => read.replace(own, (_, id: string) => chartRef(on, ids[id]!));
+  // To the right of what is there, level with it.
+  const had = Object.values(chart.states).filter((state) => state.in === undefined);
+  const mine = Object.values(piece.states).filter((state) => state.in === undefined);
+  const dx = had.length === 0 ? 0 : Math.max(...had.map((state) => state.x)) + 260 - Math.min(...mine.map((state) => state.x));
+  const names = Object.values(chart.states).map((state) => state.name);
+  const values = Object.values(chart.values ?? {}).map((value) => value.name);
+  return {
+    states: { ...chart.states, ...Object.fromEntries(Object.entries(piece.states).map(([id, state]) => [ids[id]!, {
+      ...state,
+      name: state.in === undefined ? freshCalled(state.name, names) : state.name,
+      x: state.x + dx,
+      ...(state.in === undefined ? {} : { in: ids[state.in]! }),
+      ...(state.does === undefined ? {} : { does: Object.fromEntries(Object.entries(state.does).filter(([value]) => ids[value] !== undefined).map(([value, rate]) => [ids[value]!, rate])) }),
+    }])) },
+    arrows: { ...chart.arrows, ...Object.fromEntries(Object.entries(piece.arrows).map(([id, arrow]) => [ids[id]!, { ...arrow, from: ids[arrow.from]!, to: ids[arrow.to]!, when: arrow.when.map((one) => ({ ...one, read: reads(one.read) })) }])) },
+    ...(chart.values === undefined && piece.values === undefined ? {} : { values: { ...chart.values, ...Object.fromEntries(Object.entries(piece.values ?? {}).map(([id, value]) => [ids[id]!, { ...value, name: freshCalled(value.name, values) }])) } }),
+  };
+}
+/** `piece` reading only what every thing has: an input, what is remembered of one, the time, and itself. For a thing it was not made on. */
+export function portable({ label, on, chart }: KeptMachine): KeptMachine {
+  const mine = chartRef(on, "");
+  const stays = ({ read }: Condition) => read === "time" || read.startsWith(mine) || inputOf(read) !== undefined;
+  return { label, on, chart: { ...chart, arrows: Object.fromEntries(Object.entries(chart.arrows).map(([id, arrow]) => [id, { ...arrow, when: arrow.when.filter(stays) }])) } };
+}
+/** What a diagram is called when kept: its one outer state's name, or its first and how many more. */
+export function calledOf(chart: Chart, taken: readonly string[]): string {
+  const outer = statesInside(chart).map((id) => chart.states[id]!.name);
+  return freshCalled(outer.length === 1 ? outer[0]! : `${outer[0]} +${outer.length - 1}`, taken);
+}
+
 const without = <T>(all: Readonly<Record<string, T>>, gone: (id: string) => boolean): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([id]) => !gone(id)));
 /** `chart` without the state `id`, what is inside it and every arrow on those. */
 export function withoutChartState(chart: Chart, id: string): Chart {

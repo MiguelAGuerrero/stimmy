@@ -37,3 +37,5 @@ A step with a chart on a group: 7 copies 0.03 ms, 60 copies 0.17 ms, 300 copies 
 - Groups nested in a group: the copies of the outermost are the ones with states.
 
 **As built (steps 336 and 337).** A first state is one state, opened to be named, with nothing joined to it. Machines ready made (Excite, Toggle, Hold, Charge, Cycle, Sleep) are data, `RECIPES` in `web/ui/chart-edits.ts`, chosen from chips beside ＋ State while the diagram is empty and then changed as any diagram.
+
+**As built (steps 338 and 339).** A machine is added beside what a diagram has (`joined`) and joined to it by arrows or put inside a state; a diagram is kept as a machine of one's own (Save, `web/kept-machines.ts`), the diagram alone, not yet what its states move. A state opened lists what leads from it and to it.

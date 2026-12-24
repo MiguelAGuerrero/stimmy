@@ -4227,6 +4227,14 @@ Checked: type check, tests (`test/chart.test.ts`: each does what it is called; `
 
 Checked: type check, tests, build, and on an emulated phone (402 by 874) a state opened and closed with the scene settled, the view back to the whole diagram within a quarter of a unit.
 
+### Step 339: machines put together, and kept (the owner: "Ensure there's composability. Model a complex system by chaining these primitive states together, and then we should have the ability to save our state machines")
+
+- **A machine added to a diagram that has states** goes beside what is there (`joined`, `web/ui/chart-edits.ts`): its states, arrows and values get ids of their own, what it read of itself reads those, and a name taken gets a number. The two are joined by an arrow drawn from one to the other, or one is dragged inside a state of the other, as any state is. On a group each is a state that holds its own, so an arrow between two machines is the group's and what is inside each copy's.
+- **＋ Machine**, beside ＋ State once there are states, shows the machines in place of the pads, with × to go back; with none yet they are there from the start.
+- **Save** keeps the diagram as a machine of one's own, on the device (`web/kept-machines.ts`, `stimmy.machines`), named by its one outer state or its first and how many more (`calledOf`). It is offered with the others, in every scene, with a bin to forget it. Used on another thing it reads only what every thing has: inputs, what is remembered of them, the time and itself (`portable`).
+
+Checked: type check, tests (`test/chart-edits.test.ts`), build, and on an emulated phone (390 by 780 and 320 by 568) Sleep, then Toggle beside it, saved, used again and forgotten. Not built: what a kept machine's states move is not kept with it; a kept machine renamed; an arrow's words can run past its box.
+
 ## Not built yet, or open
 
 | Item | Status |

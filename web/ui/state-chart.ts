@@ -18,7 +18,8 @@
 // It is kept between renders: the panel is drawn afresh, the diagram glides.
 
 import { CHART_OVER, chartAt, chartRef, controlsOf, copyCentres, copyScope, foundFrom, inputOf, isArrangement, machineRef, MANY, memoryOf, OFF, ownOf, ownRefs, pathName, refOf, shareRef, statesInside, type BehaviourMove, type BehaviourUse, type Chart, type ChartArrow, type ChartState, type Condition, type EntityDefinition, type Fold, type Reader, type Reading, type Registry, type Scope, type Selector } from "../../src/scene/index.ts";
-import { amountOf, boundsOf, chartOf, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, readingFrom, recipeFits, RECIPES, rectOf, runOf, selectorsFor, sourceOf, withMoved, withoutArrow, withoutChartState, wordsAt, type Points, type Rect } from "./chart-edits.ts";
+import { dropMachine, keepMachine, keptMachines } from "../kept-machines.ts";
+import { amountOf, boundsOf, calledOf, chartOf, joined, portable, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, readingFrom, recipeFits, RECIPES, rectOf, runOf, selectorsFor, sourceOf, withMoved, withoutArrow, withoutChartState, wordsAt, type Points, type Rect } from "./chart-edits.ts";
 import { partLabel } from "./compose.ts";
 import { el } from "./dom.ts";
 import type { Knob } from "./entity-graph.ts";
@@ -142,6 +143,8 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   let on = 0;
   /** What the picker is open for. */
   let picking: "add" | "from" | undefined;
+  /** Whether the machines to add are shown in place of the pads. */
+  let choosing = false;
   let finds: Selector | undefined;
 
   // ------------------------------------------------------------ reading what is there
@@ -1112,12 +1115,42 @@ export function createStateChart(hooks: ChartHooks): StateChart {
       return pad;
     })));
     if (opened() !== undefined) return;
-    pads.append(button("focus-chip small", undefined, addState, "＋ State"));
-    // With nothing drawn yet, the machines ready made: one chosen is a diagram like any other.
-    if (Object.keys(chart.states).length > 0) return;
+    const empty = Object.keys(chart.states).length === 0;
+    if (!empty && !choosing) {
+      pads.append(button("focus-chip small", undefined, addState, "＋ State"), button("focus-chip small", undefined, () => {
+        choosing = true;
+        renderPads();
+      }, "＋ Machine"));
+      return;
+    }
+    // Machines ready made and one's own: one chosen is put beside what is there, a diagram like any other, to be joined by arrows.
     const inputs = { tap: hooks.tap()?.input, hold: hooks.hold()?.input };
-    pads.append(el("div", "chart-recipes scroll-x", ...Object.values(RECIPES).filter((recipe) => recipeFits(recipe, inputs)).map((recipe) =>
-      button("focus-chip small", undefined, () => changed(chartOf(recipe, inputs, subject.group === undefined ? undefined : recipe.label.toLowerCase())), recipe.label))));
+    const put = (piece: Chart, from?: string) => {
+      choosing = false;
+      if (!changed(joined(chart, piece, subject.on, from))) renderPads();
+    };
+    const mine = keptMachines();
+    const chips = el("div", "chart-recipes scroll-x",
+      ...Object.values(RECIPES).filter((recipe) => recipeFits(recipe, inputs)).map((recipe) =>
+        button("focus-chip small", undefined, () => put(chartOf(recipe, inputs, subject.group === undefined ? undefined : recipe.label.toLowerCase())), recipe.label)),
+      ...Object.entries(mine).flatMap(([key, machine]) => [
+        button("focus-chip small mine", undefined, () => put((machine.on === subject.on ? machine : portable(machine)).chart, machine.on), machine.label),
+        bin(`Forget ${machine.label}`, () => {
+          dropMachine(key);
+          renderPads();
+        }),
+      ]));
+    pads.replaceChildren(
+      empty ? button("focus-chip small", undefined, addState, "＋ State") : button("chart-bin", "Close", () => {
+        choosing = false;
+        renderPads();
+      }, icon("x")),
+      chips,
+      ...(empty ? [] : [button("focus-chip small mine", undefined, () => {
+        keepMachine({ label: calledOf(chart, Object.values(mine).map((machine) => machine.label)), on: subject.on, chart });
+        renderPads();
+      }, "Save")]),
+    );
   };
   // One state, with nothing joined to it, opened to be named: what it is and what leads to it are the person's to say.
   const addState = () => {
