@@ -5001,3 +5001,15 @@ Checked: type check, tests, build; on an emulated iPhone 13 and at 320 by 568, a
 - **Not renamed**: the code's names (`ExpressionDefinition`, `web/ui/expression-view.ts`), and `expression` in a scene as it is kept, so everything saved on a device still opens. The input called expression (the pedal) keeps its name. Older steps, plans and mockups are left as they were written.
 
 Checked: type check, tests, build; on an emulated iPhone 13, a motion opened and its button read. Not tried on a real phone.
+
+### Step 404: the views at the drawer's foot, and no tab bar (the owner: "my thumb doesn't like to go up where the ribbon is"; "let's get rid of the scenes and sounds and have sounds be something that's surfaced when we're interacting with voices instead ... we take back the bottom space")
+
+On a phone, upright or on its side:
+
+- **The views** (Transform, Shape, Voice ...) are a tray of their own at the drawer's foot at every height, under what they switch, the one open a filled tile (`.canvas-views` in `web/index.html`; before and after in `docs/mockups/drawer-tools.png`). At its lowest the toolbar is over the tray, and ‹ beside it. On a larger screen they stay under the trail.
+- **No tab bar**: Scene and Sounds are gone, and the scene has their 56 px. The drawer ends at the screen's foot, over the home indicator's strip (`--inset`).
+- **Sounds from a voice**: what a voice plays is chosen among None, Tone, Import, Make, All sounds and the sounds themselves; All sounds opens the scene's list, with Even out, Make and Import, and its ‹ goes back to the voice. A pencil in a voice's head opens the sound it plays to edit, its ‹ back to the voice too (`bring`, `manage` in `web/ui/voice-view.ts` and `web/ui/sounds.ts`). In Play, + Sound on the pad is as it was. On a larger screen the dock keeps its Sounds tab.
+
+Not yet: from the drawer at its lowest, the pencil is not shown (the head has no room).
+
+Checked: type check, 1,368 tests, build. On an emulated iPhone 13 at the three heights, on its side, and at 1300 px: a tone added, drums imported from a voice and played by it, that sound opened and left, the list opened and left, Make opened, a state held, Play and back; no page errors.

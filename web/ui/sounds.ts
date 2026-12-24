@@ -182,6 +182,8 @@ export interface SoundsHooks {
   ownChanged(): void;
   /** Import or Make is done or was left: back to the pad, or to the voice it was begun in. */
   toPlay(): void;
+  /** Left by ‹ on a phone: back to where they were opened. */
+  leave(): void;
   /** The scenes with a sound among their own, by label: said as it is deleted. */
   scenesWith(sound: string): readonly string[];
 }
@@ -232,6 +234,8 @@ export interface Sounds {
   scene(): readonly string[];
   /** Open Import, or the synthesizer. Once a sound is brought, or by ‹, it goes back to where it was begun. */
   bring(by: "import" | "make", from: Begun): void;
+  /** The scene's sounds, as a list, or `id` open to edit, ‹ then going back to where that was asked for. */
+  manage(id?: string): void;
   /** Play was entered: what was begun there is over. */
   played(): void;
 }
@@ -239,6 +243,7 @@ export interface Sounds {
 export function attachSounds(container: HTMLElement, opening: Promise<SoundStore>, player: Player, hooks: SoundsHooks): Sounds {
   container.innerHTML = `
     <div class="sounds-bar">
+      <button type="button" class="sounds-back" title="Back" aria-label="Back to the voice"></button><b>Sounds</b>
       <button type="button" class="even" title="Even out" aria-label="Even out" hidden><span class="label">Even out</span></button>
       <button type="button" class="make" title="Make a sound" aria-label="Make a sound"><span class="label">Make</span></button>
       <button type="button" class="import" title="Import"><span class="label">Import</span></button>
@@ -806,8 +811,17 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     }
     fill();
   };
+  /** Whether the open sound was asked for by itself, not from the list. */
+  let direct = false;
+  const leave = $<HTMLButtonElement>(".sounds-back");
+  leave.append(icon("back"));
+  leave.addEventListener("click", () => hooks.leave());
   $<HTMLButtonElement>(".back").addEventListener("click", () => {
     open(false);
+    if (direct) {
+      direct = false;
+      return hooks.leave();
+    }
     list.querySelector<HTMLElement>(".chosen .name")?.focus();
   });
 
@@ -1329,6 +1343,17 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       if (by === "import") return library.open();
       player.unlock();
       synth.open("shot");
+    },
+    manage(id) {
+      begun = undefined;
+      library.close();
+      direct = id !== undefined;
+      $<HTMLElement>(".back").setAttribute("aria-label", direct ? "Back to the voice" : "Back to Sounds");
+      $<HTMLElement>(".back-word").textContent = direct ? " Voice" : " Sounds";
+      if (id !== undefined) chosen = id;
+      open(id !== undefined);
+      show();
+      if (id !== undefined) reveal();
     },
     played() {
       begun = undefined;

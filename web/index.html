@@ -78,7 +78,7 @@
       select, #console button, .selectable button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
       button { font: inherit; color: inherit; }
       [hidden] { display: none !important; }
-      :root { --top: calc(48px + env(safe-area-inset-top)); --tabbar: calc(56px + env(safe-area-inset-bottom)); --line: #23263a; --panel: #0d0d15;
+      :root { --top: calc(48px + env(safe-area-inset-top)); --inset: env(safe-area-inset-bottom, 0px); --line: #23263a; --panel: #0d0d15;
         /* A phone's drawer, the same for every tab: the scene over it never changes size. */
         --drawer: min(272px, 50vh); }
       /* The grid (docs/mockups/ui-cleanup.html): every gap, padding and row height a multiple
@@ -1070,7 +1070,7 @@
       .value-tile.fx-tile b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mine, #e58cff); font: 12px ui-monospace, Menlo, monospace; }
       /* A state's view open: the drawer in its colour, under its name (docs/mockups/state-view.html). */
       .state-band { flex: none; display: flex; align-items: center; gap: 6px; height: 40px; margin: 0 -12px; padding: 0 12px; background: color-mix(in srgb, var(--c) 16%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--c) 55%, transparent); }
-      .focus-bar.in-state { box-shadow: inset 0 2px 0 var(--state), 0 -8px 30px rgba(0, 0, 0, 0.5); }
+      .focus-bar.in-state { box-shadow: inset 0 2px 0 var(--state), 0 var(--inset) 0 var(--panel), 0 -8px 30px rgba(0, 0, 0, 0.5); }
       .state-chips { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; scrollbar-width: none; }
       .state-chip { flex: none; height: 30px; padding: 0 11px; border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); border-radius: 15px; background: none; color: var(--dim); font: inherit; font-size: 13px; touch-action: manipulation; }
       .state-chip[aria-current] { background: var(--c); border-color: var(--c); color: #0c0d14; font-weight: 600; }
@@ -1258,7 +1258,6 @@
       #inspectorDock { grid-area: right; border-left: 1px solid var(--line); }
       #dock { grid-area: dock; border-top: 1px solid var(--line); }
       #dock > .body > [data-panel="project"] { max-width: 1200px; }
-      #tabbar { display: none; }
       .split { position: absolute; z-index: 1; touch-action: none; }
       .split:hover, .split:active { background: rgba(85, 104, 216, 0.4); }
       #inspectorDock > .split { top: 0; bottom: 0; left: -3px; width: 6px; cursor: col-resize; }
@@ -1269,31 +1268,46 @@
         /* A sound open: room for its wave and first lanes, unless the dock was sized by hand. */
         body[data-mode="edit"][data-sound-open]:has(#dock [data-panel="sounds"]:not([hidden])) { grid-template-rows: var(--top) minmax(0, 1fr) var(--bottom, clamp(240px, 46vh, 440px)); }
       }
-      /* Phone: the scene under a top bar, a tab bar below, panels as drawers. */
+      /* Phone: the scene under a top bar, panels as drawers. */
       @media (max-width: 799px), (max-height: 500px) {
         #topbar { position: fixed; top: 0; left: 0; right: 0; z-index: 3; }
-        #centre { position: fixed; top: var(--top); bottom: var(--tabbar); left: 0; right: 0; }
+        #centre { position: fixed; top: var(--top); bottom: var(--inset); left: 0; right: 0; }
         #centre > .tabs, .split, #dock > .tabs, .transport .tempo, .transport .frame-time { display: none; }
-        #inspectorDock, #dock { position: fixed; left: 0; right: 0; bottom: var(--tabbar); z-index: 2; box-sizing: border-box; height: var(--drawer); border: 0;
-          border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5); background: var(--panel); }
+        #inspectorDock, #dock { position: fixed; left: 0; right: 0; bottom: var(--inset); z-index: 2; box-sizing: border-box; height: var(--drawer); border: 0;
+          border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 var(--inset) 0 var(--panel), 0 -8px 30px rgba(0, 0, 0, 0.5); background: var(--panel); }
         .panel .body { padding-left: calc(var(--s4) + env(safe-area-inset-left)); padding-right: calc(var(--s4) + env(safe-area-inset-right)); }
-        /* Never wider than the screen, so no tab is past its edge, however the bar was last laid out (shell.ts, layTabs). */
-        #tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; box-sizing: border-box; max-width: 100vw; height: var(--tabbar);
-          padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--panel); border-top: 1px solid var(--line); }
-        #tabbar button { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 0 2px; font-size: 11px; background: none; border: 0; border-top: 2px solid transparent; color: var(--faint); }
-        #tabbar button svg.icon { width: 20px; height: 20px; }
-        #tabbar button.open { border-top-color: var(--accent); color: var(--text); }
+      }
+      /* The views at the drawer's foot on a phone, within a thumb's reach whatever its height (docs/mockups/drawer-tools.png; the owner:
+         "my thumb doesn't like to go up where the ribbon is"): a tray of their own under what they switch. */
+      @media (max-width: 799px), (max-height: 500px) {
+        .focus-bar { padding-bottom: 0; }
+        .focus-bar > .canvas-views { order: 9; height: 52px; margin: 6px 0 8px; padding: 3px; gap: 2px; border: 1px solid var(--line2); border-radius: 16px; background: var(--raised); }
+        .canvas-views > .level-action { height: 44px; border-radius: 12px; }
+        .canvas-views > .level-action[aria-pressed="true"] { background: #303a75; }
+        .canvas-views > .level-action[aria-pressed="true"]::after { display: none; }
+        /* As a toolbar: what there is over the tray, and ‹ beside it. */
+        .focus-bar[data-bar]:not([hidden], .in-state) { grid-template-rows: 16px 46px 48px; padding-bottom: 8px; }
+        .focus-bar[data-bar]:not(.in-state) > .focus-body { grid-area: 2 / 1 / 3 / 3; }
+        .focus-bar[data-bar]:not(.in-state) .focus-body > :is(.low-bar, .value-tiles, .value-alone) { height: 46px; border-color: transparent; background: none; }
+        .focus-bar[data-bar]:not(.in-state) > .focus-head { grid-row: 3; align-self: end; height: 44px; }
+        .focus-bar[data-bar]:not(.in-state) > .canvas-views { grid-area: 3 / 2; align-self: end; height: 44px; margin: 0; padding: 2px; border: 1px solid var(--line2); }
+        .focus-bar[data-bar]:not(.in-state) .canvas-views > .level-action { height: 38px; }
+        .focus-bar[data-bar]:not(.in-state) .canvas-views > .level-action[aria-pressed="true"] { color: #fff; }
+        /* At its lowest with no toolbar to show, the trail and the tray alone. */
+        .focus-bar[data-lay="low"]:not([data-bar]) > .canvas-views { height: 46px; margin: auto 0 6px; }
+        .focus-bar[data-lay="low"]:not([data-bar]) > .canvas-views > .level-action { height: 38px; }
+        .focus-bar[data-lay="low"]:not([data-bar], .in-state):has(> .canvas-views:not([hidden])) > :is(.focus-body, .focus-beside) { display: none; }
       }
       /* The Graph stands over the scene there, and what is on the scene goes with it. */
       @media (max-width: 799px), (max-height: 500px) { #centre:has(#patch:not([hidden])) .canvas-actions { display: none; } }
       /* The scene ends where the drawer begins, whichever it is. */
       @media (max-width: 799px) and (min-height: 501px) {
         /* Whether a drawer or the focus bar stands there, or for a frame neither: the scene's size never waits on which (the owner: "Switching between sounds and scene causes a layout shift"). */
-        body:not([data-mode="play"], [data-preview], [data-sound-open]) #centre { bottom: calc(var(--tabbar) + var(--drawer)); }
-        .focus-bar { position: fixed; z-index: 2; left: 0; right: 0; bottom: var(--tabbar); border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5); }
+        body:not([data-mode="play"], [data-preview], [data-sound-open]) #centre { bottom: calc(var(--inset) + var(--drawer)); }
+        .focus-bar { position: fixed; z-index: 2; left: 0; right: 0; bottom: var(--inset); border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 var(--inset) 0 var(--panel), 0 -8px 30px rgba(0, 0, 0, 0.5); }
         /* Its three heights (ui/focus.ts; the owner, step 286): the trail and the tabs, its values, or nearly all the screen; as it is dragged, wherever the finger has it. Only the focus bar's: another drawer keeps the one size. */
         body[data-drawer="low"]:has(.focus-bar:not([hidden])) { --drawer: 118px; }
-        body[data-drawer="high"]:has(.focus-bar:not([hidden])) { --drawer: max(280px, calc(100dvh - var(--top) - var(--tabbar) - 150px)); }
+        body[data-drawer="high"]:has(.focus-bar:not([hidden])) { --drawer: max(280px, calc(100dvh - var(--top) - var(--inset) - 150px)); }
         body[data-drawer-live]:has(.focus-bar:not([hidden])) { --drawer: var(--drawer-live); }
         .focus-bar { padding-top: 0; }
         /* In the little room left over it at its highest, the part alone and nothing over it. */
@@ -1304,16 +1318,13 @@
         .focus-grab { display: grid; place-items: center; width: 100%; height: 18px; padding: 0; border: 0; background: none; touch-action: none; }
         .focus-grab::before { content: ""; width: 40px; height: 4px; border-radius: 2px; background: var(--line2); }
       }
-      /* A phone on its side: the drawer and its tabs are a column at the right, and the scene has the whole height beside it. */
+      /* A phone on its side: the drawer is a column at the right, and the scene has the whole height beside it. */
       @media (max-height: 500px) {
-        :root { --tabbar: calc(44px + env(safe-area-inset-bottom)); --side: calc(clamp(240px, 32vw, 300px) + env(safe-area-inset-right)); }
+        :root { --side: calc(clamp(240px, 32vw, 300px) + env(safe-area-inset-right)); }
         body:not([data-mode="play"], [data-preview], :has(#patch:not([hidden]))) #centre { left: env(safe-area-inset-left); right: var(--side); bottom: env(safe-area-inset-bottom); }
-        #inspectorDock, #dock, .focus-bar { position: fixed; left: auto; right: 0; top: var(--top); bottom: var(--tabbar); width: var(--side); height: auto; border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+        #inspectorDock, #dock, .focus-bar { position: fixed; left: auto; right: 0; top: var(--top); bottom: var(--inset); width: var(--side); height: auto; border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: 0 var(--inset) 0 var(--panel); }
         .focus-bar { padding-right: calc(12px + env(safe-area-inset-right)); }
         :is(#inspectorDock, #dock) > .body { padding-left: var(--s4); }
-        #tabbar { left: auto; width: var(--side); padding-left: 0; border-left: 1px solid var(--line); }
-        #tabbar button { flex-direction: row; gap: 8px; }
-        body:has(#patch:not([hidden])) #tabbar { width: 100%; border-left: 0; }
         /* The scene is as tall as the screen allows there, so what stands on it stands at its sides: the actions down the left,
            the switch and the view's tools down the right (the owner: "the panels are taking up more space than the preview itself"; main.ts, editScale). */
         .canvas-actions { bottom: var(--s2); }
@@ -1327,7 +1338,7 @@
       }
       /* Play: the scene alone. */
       body[data-mode="play"] #centre { position: fixed; inset: 0; }
-      body[data-mode="play"] :is(#inspectorDock, #tabbar, #centre > .tabs, #topbar > :not(#mode)), body[data-mode="play"]:not([data-over-pad]) #dock { display: none !important; }
+      body[data-mode="play"] :is(#inspectorDock, #centre > .tabs, #topbar > :not(#mode)), body[data-mode="play"]:not([data-over-pad]) #dock { display: none !important; }
       body[data-mode="play"] #topbar { position: fixed; top: 0; left: auto; right: 0; z-index: 3; height: auto; padding: calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 0 0; background: none; border: 0; }
       /* Faint so the scene stays the point, but findable and big enough for a thumb (36.L4). */
       body[data-mode="play"] #mode { opacity: 0.6; background: #1c1f30aa; min-height: 44px; min-width: 64px; }
@@ -2285,6 +2296,9 @@
          right, one size and look, Make the main one; what it says on a row of its own under it. */
       .sounds-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0; }
       .sounds .sounds-bar :is(.even, .make, .import) { order: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 32px; height: 32px; padding: 0 10px; background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r1); color: var(--text); font-size: var(--t-body); }
+      .sounds .sounds-bar .sounds-back { order: 0; display: none; place-items: center; width: 40px; height: 40px; margin-left: -10px; padding: 0; background: none; border: 0; color: var(--dim); }
+      @media (max-width: 799px), (max-height: 500px) { .sounds .sounds-bar .sounds-back { display: grid; } .sounds-bar .sounds-back + b { order: 0; font-size: var(--t-title); } }
+      @media (min-width: 800px) and (min-height: 501px) { .sounds-bar .sounds-back + b { display: none; } }
       .sounds .sounds-bar .import { background: #232850; border-color: var(--accent); font-weight: 600; }
       .sounds .sounds-bar .even { margin-left: auto; }
       .sounds .sounds-bar .even[hidden] { display: none; }
@@ -2871,7 +2885,7 @@
         .more-menu span { white-space: nowrap; }
         .more-menu small { margin-left: auto; padding-left: 8px; color: var(--dim); font-size: 11px; text-align: right; }
         .sounds .clip-top .more-menu button:disabled { color: #5d6380; opacity: 1; }
-        body[data-preview] :is(#inspectorDock, #dock, #tabbar) { display: none !important; }
+        body[data-preview] :is(#inspectorDock, #dock) { display: none !important; }
         /* The drawer holding an open sound comes above the top bar, so the sound has the whole screen. */
         body[data-sound-open] #dock { z-index: 25; }
         .sounds .clip-top .back { flex: none; white-space: nowrap; min-height: 40px; color: #8a9aff; background: none; border: 0; padding: 0 4px; font-size: 15px; }
@@ -3092,10 +3106,6 @@
       </div>
       <div class="split" data-split="bottom" aria-hidden="true"></div>
     </section>
-    <nav id="tabbar" aria-label="Panels">
-      <button type="button" data-scene-tab data-icon="inspect">Scene</button>
-      <button type="button" data-drawer="sounds" data-icon="sound">Sounds</button>
-    </nav>
     <script type="module" src="./start.ts"></script>
   </body>
 </html>

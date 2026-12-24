@@ -121,7 +121,7 @@ attachSurfaces();
 
 // The page itself never scrolls: its panels do. iOS scrolls it anyway to show
 // a field above the keyboard, and can leave it scrolled when the keyboard
-// goes, so the fixed tab bar sits above a blank strip. Once no field has the
+// goes, so the fixed drawer sits above a blank strip. Once no field has the
 // keyboard, the page goes back to the top.
 const unscroll = () => {
   const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement;
@@ -1508,10 +1508,14 @@ function voiceOfChosen(target: string | undefined, named: string | undefined, at
     // The scene's own first, then the rest of the library.
     sounds: { scene: own, library: all.filter((sound) => !own.some(({ id }) => id === sound.id)) },
     choose: (sound) => void (voice === undefined ? addVoice(target, sound) : voiceSound(voice, sound)),
-    import: () => {
+    bring: (by) => {
       bringingFor = { entity, target, voice, had: own.map(({ id }) => id) };
       shell.open("sounds");
-      sounds?.bring("import", "voice");
+      sounds?.bring(by, "voice");
+    },
+    manage: (sound) => {
+      shell.open("sounds");
+      sounds?.manage(sound);
     },
     remove: () => {
       // All that is on it: none is left behind it, unseen.
@@ -1672,6 +1676,7 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
     if (wanted.voice === undefined) addVoice(wanted.target, brought);
     else voiceSound(wanted.voice, brought);
   },
+  leave: () => shell.open(null),
   changed: showSounds,
   scenesWith: (sound) => scenesWith(sound).map((name) => SCENES[name]?.label ?? name),
 });
@@ -4118,12 +4123,6 @@ seatFocus();
 phone.addEventListener("change", seatFocus);
 // The column of actions at the scene's edge is retired (the owner, step 287): it is made still, and not put in the page, until its actions have a place.
 sceneView.append(focusBar.choices);
-// The phone's Scene tab: from a drawer of its own (Sounds), back to where one was; there already, up to the scene.
-document.querySelector<HTMLElement>("[data-scene-tab]")!.addEventListener("click", () => {
-  const away = shell.covering() !== undefined && !shell.showing("inspector") || shell.showing("graph");
-  shell.open(null);
-  if (!away) focusBar?.home();
-});
 /** The bar drawn again after an edit or an undo, once no slider is held. */
 function refreshFocus(): void {
   if (focusBar === undefined) return;
@@ -5663,7 +5662,7 @@ function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string
 }
 
 /** Whether a sound is open over the scene on a phone: what shows of the scene is that sound's preview, only watched. */
-/** On a phone's Sounds tab the scene is a preview: the whole of it, nothing in it chosen or shaped; its view still moved. */
+/** With a phone's Sounds open the scene is a preview: the whole of it, nothing in it chosen or shaped; its view still moved. */
 const listening = () => phone.matches && shell.mode === "edit" && shell.showing("sounds");
 const previewed = () => phone.matches && shell.mode === "edit" && shell.showing("sounds") && document.body.dataset.soundOpen !== undefined;
 
