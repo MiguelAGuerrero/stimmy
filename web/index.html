@@ -218,6 +218,13 @@
       #sceneBare { position: absolute; right: var(--s2); bottom: calc(var(--s2) + var(--lift, 0px)); z-index: 2; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; color: var(--dim); background: #1c1f30e6; border: 1px solid var(--line2); border-radius: 20px; }
       #sceneBare[aria-pressed="true"] { background: #1c1f3080; border-color: transparent; }
       #sceneBare[hidden], .picking #sceneBare { display: none; }
+      /* Try, across from the eye: pressed, a touch on the scene plays what is being edited, and nothing is drawn over it (main.ts, triedNow). */
+      #sceneTry { position: absolute; left: var(--s2); bottom: calc(var(--s2) + var(--lift, 0px)); z-index: 2; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; color: var(--dim); background: #1c1f30e6; border: 1px solid var(--line2); border-radius: 20px; }
+      #sceneTry[aria-pressed="true"] { background: var(--text); border-color: transparent; color: #0c0d14; }
+      #sceneTry[hidden], .picking #sceneTry, #sceneView.listening #sceneTry, #sceneView.bare #sceneTry[aria-pressed="false"], #sceneView:has(> .canvas-choices:not([hidden])) #sceneTry { display: none; }
+      /* A narrow phone: the tools between Try and the eye, clear of both. */
+      @media (max-width: 370px) { #sceneTools .scene-nav > button { min-width: 0; width: 32px; padding: 0; } #sceneTools .scene-nav > #sceneZoom { min-width: 0; width: 40px; } }
+      #sceneView.trying :is(.guide-mark, .selection-mark, .point-mark) { display: none; }
       #sceneView.listening :is(.canvas-actions, .canvas-choices, #sceneScope, #effectsShown, .selection-mark, .guide-mark) { display: none; }
       #sceneView.bare :is(#sceneTools, .canvas-actions, #sceneScope, #effectsShown) { display: none; }
       #sceneScope:not([hidden]) ~ #effectsShown { top: calc(var(--s3) + 48px); }
@@ -1310,10 +1317,10 @@
         body[data-drawer="high"]:has(.focus-bar:not([hidden])) { --drawer: max(280px, calc(100dvh - var(--top) - var(--inset) - 150px)); }
         body[data-drawer-live]:has(.focus-bar:not([hidden])) { --drawer: var(--drawer-live); }
         .focus-bar { padding-top: 0; }
-        /* In the little room left over it at its highest, the part alone and nothing over it. */
+        /* In the little room left over it at its highest, the part alone, and Try over it: values are tuned there. */
         body[data-drawer="high"]:has(.focus-bar:not([hidden])) :is(#sceneTools, #sceneScope, .canvas-actions, #sceneEdge) { display: none; }
-        /* A place's pad catches as a drag on the scene does: its magnet alone, across from the eye. */
-        body[data-drawer="high"]:has(.focus-bar:not([hidden]) .value-pad) #sceneTools:not([hidden]) { display: flex; left: var(--s2); transform: none; }
+        /* A place's pad catches as a drag on the scene does: its magnet, beside Try. */
+        body[data-drawer="high"]:has(.focus-bar:not([hidden]) .value-pad) #sceneTools:not([hidden]) { display: flex; left: calc(var(--s2) + 48px); transform: none; }
         body[data-drawer="high"]:has(.focus-bar:not([hidden]) .value-pad) #sceneTools :is(button:not(#sceneSnap), output, span) { display: none !important; }
         .focus-grab { display: grid; place-items: center; width: 100%; height: 18px; padding: 0; border: 0; background: none; touch-action: none; }
         .focus-grab::before { content: ""; width: 40px; height: 4px; border-radius: 2px; background: var(--line2); }
@@ -1335,6 +1342,7 @@
         #sceneTools .scene-nav > button { width: 40px; min-width: 0; height: 36px; padding: 0; font-size: 12px; }
         /* The view's tools stand at the right there: the eye goes to the other corner. */
         #sceneBare { right: auto; left: var(--s2); }
+        #sceneTry { left: calc(var(--s2) + 48px); }
       }
       /* Play: the scene alone. */
       body[data-mode="play"] #centre { position: fixed; inset: 0; }
@@ -2865,7 +2873,7 @@
         @media (max-height: 500px) { :root { --strip: 0px; } .sounds[data-open] { padding-top: env(safe-area-inset-top); border-radius: 0; border-top: 0; } }
         body[data-sound-open] #topbar { display: none; }
         /* The strip is the sound's preview, not a place to edit: no drivers, outlines or buttons over it, the whole scene fitted in it (web/main.ts, `framing`). */
-        body[data-sound-open] :is(.point-mark, .canvas-views, #sceneEdge, #sceneTools, #sceneBare, .canvas-actions, .canvas-choices, #effectsShown, #sceneScope, #sceneFit, .selection-mark, .guide-mark) { display: none; }
+        body[data-sound-open] :is(.point-mark, .canvas-views, #sceneEdge, #sceneTools, #sceneTry, #sceneBare, .canvas-actions, .canvas-choices, #effectsShown, #sceneScope, #sceneFit, .selection-mark, .guide-mark) { display: none; }
         body[data-sound-open] #centre { top: 0; }
         .sounds[data-open] { top: var(--strip); padding-top: 0; border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5); }
         .sounds[data-open] .clip-top { border-radius: 14px 14px 0 0; }
@@ -3065,6 +3073,7 @@
           <button type="button" id="sceneSnap" aria-pressed="true" title="Snap" aria-label="Snap to middles" data-icon="magnet"></button>
           </div>
         </div>
+        <button type="button" id="sceneTry" aria-pressed="false" title="Try" aria-label="Try" data-icon="touch" hidden></button>
         <button type="button" id="sceneBare" aria-pressed="false" title="Hide tools" aria-label="Hide tools" hidden></button>
         <button type="button" id="effectsShown" aria-pressed="false" title="Effects" hidden></button>
         <button type="button" id="sceneHome" data-home aria-label="All scenes" title="All scenes" data-icon="back"></button>

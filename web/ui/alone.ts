@@ -31,6 +31,19 @@ export interface Alone {
   readonly holder?: string;
 }
 
+/**
+ * What is tried while `focus` is what is chosen and its list is gone through:
+ * a shape with all it holds, or the whole entity, which has no members;
+ * anything else is `alone`, as it is by itself.
+ */
+export function wholeOf<T extends { readonly id: string; readonly members?: ReadonlySet<string> }>(definition: EntityDefinition, focus: Focus, alone: T, registry: Registry): T | { readonly id: string } {
+  if (focus.at === "none") return { id: alone.id };
+  if (focus.at !== "part" || focus.own === true) return alone;
+  const components = definition.components ?? {};
+  const held = Object.keys(components).filter((name) => isSeen(components[name]!, registry) && isIn(definition, name, focus.component));
+  return { ...alone, members: new Set([...(alone.members ?? []), ...held]) };
+}
+
 /** A box round some of the scene, y down. */
 export interface Box {
   readonly left: number;

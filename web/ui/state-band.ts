@@ -93,7 +93,7 @@ export function createStateBand(hooks: BandHooks): StateBand {
       back.type = "button";
       back.setAttribute("aria-label", within === undefined ? `Leave ${chart.states[open]!.name}` : "Back");
       back.addEventListener("click", hooks.back);
-      const play = el("button", "chart-bin state-try", icon("play"));
+      const play = el("button", "chart-bin state-try", icon("touch"));
       play.type = "button";
       play.setAttribute("aria-label", "Try");
       play.setAttribute("aria-pressed", String(trying));

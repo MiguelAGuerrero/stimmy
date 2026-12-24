@@ -1,7 +1,7 @@
 // Which voices a touch plays (docs/voices-plan.md): every played voice of the
 // scene (web/ui/voices.ts), brought up to date each frame, and told each step
-// who touches it. In Play those shown are heard; in Edit, only the one played
-// from its view (web/ui/voice-view.ts).
+// who touches it. In Play those shown are heard; in Edit, the one played from
+// its view (web/ui/voice-view.ts), and those of what is tried.
 //
 // A finger, a pad and a loop say where they are, so of the voices on one
 // entity's shapes the one on the shape nearest the touch answers, and any on
@@ -27,6 +27,8 @@ export interface VoiceTouchHooks {
   readonly playing: () => boolean;
   readonly paused: () => boolean;
   readonly shown: (entity: string) => boolean;
+  /** In Edit, whether a voice of `entity` on `on` (the whole of it, if not given) is of what is tried: played by a touch, as in Play. */
+  readonly tried?: (entity: string, on: string | undefined) => boolean;
 }
 
 export interface VoiceTouch {
@@ -63,14 +65,15 @@ export function targetIn(definition: EntityDefinition, target: string, places: R
   let byTarget = inTarget.get(definition);
   if (byTarget === undefined) inTarget.set(definition, (byTarget = new Map()));
   let names = byTarget.get(target);
-  if (names === undefined) byTarget.set(target, (names = namesIn(definition, target, Object.keys(places))));
+  if (names === undefined) byTarget.set(target, (names = componentsIn(definition, target, Object.keys(places))));
   const its = names.map((name) => places[name]!).filter((place) => place.reach > 0);
   if (its.length === 0) return undefined;
   const [x0, x1] = [Math.min(...its.map((p) => p.x - p.reach)), Math.max(...its.map((p) => p.x + p.reach))];
   const [y0, y1] = [Math.min(...its.map((p) => p.y - p.reach)), Math.max(...its.map((p) => p.y + p.reach))];
   return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, reach: Math.max(1, (x1 - x0) / 2, (y1 - y0) / 2), from: (x, y) => Math.min(...its.map((p) => Math.hypot(x - p.x, y - p.y) - p.reach)) };
 }
-function namesIn(definition: EntityDefinition, target: string, names: readonly string[]): string[] {
+/** Those of `names` that are `target`, or in it. */
+export function componentsIn(definition: EntityDefinition, target: string, names: readonly string[]): string[] {
   const { components = {}, arrangements = {} } = definition;
   // What a group's copies hold: each is named by the copies down to it ("wheel 3 petal").
   const way = Object.hasOwn(components, target) ? [target] : wayTo(target);
@@ -126,10 +129,12 @@ export function createVoiceTouch(hooks: VoiceTouchHooks): VoiceTouch {
   };
 
   const stepOne = (name: string, live: LiveEntity, signals: readonly Signal[]) => {
-    const its = voicesIn(live.definition);
-    if (its.length === 0) return;
+    const all = voicesIn(live.definition);
+    if (all.length === 0) return;
+    // Those a touch plays: another's shape is not one it may land on.
+    const its = hooks.playing() ? all : all.filter(({ play }) => hooks.tried?.(name, play.on) === true);
     const reach = () => Math.max(1, surfaces.reach(name));
-    const touches = hooks.playing() && !hooks.paused() ? touchesOf(name, reach, signals) : new Map<string, never>();
+    const touches = its.length > 0 && !hooks.paused() ? touchesOf(name, reach, signals) : new Map<string, never>();
     const targets = new Map<string, Target>();
     if (touches.size > 0 && its.some(({ play }) => play.on !== undefined)) {
       const places = surfaces.places(name);
@@ -141,12 +146,16 @@ export function createVoiceTouch(hooks: VoiceTouchHooks): VoiceTouch {
     const onto = landed.get(name) ?? new Map<string, string | undefined>();
     landed.set(name, onto);
     for (const owner of onto.keys()) if (!touches.has(owner)) onto.delete(owner);
+    // A touch plays all of a voice again, after a part of it by itself.
+    if (!hooks.playing() && [...touches.keys()].some((owner) => !onto.has(owner))) tried = undefined;
     for (const [owner, { at }] of touches) if (!onto.has(owner)) onto.set(owner, at === undefined ? undefined : [...targets].map(([target, it]) => [target, it.from(at.x, at.y)] as const).sort((a, b) => a[1] - b[1])[0]?.[0]);
-    for (const { name: voice, play: { on } } of its) {
+    for (const { name: voice, play: { on } } of all) {
       const key = voiceKey(name, voice);
       const target = on === undefined ? undefined : targets.get(on);
       const owners = new Map<string, Touch>();
+      const plays = its.some((one) => one.name === voice);
       for (const [owner, { strength, at, speed }] of touches) {
+        if (!plays) break;
         const to = onto.get(owner);
         if (target !== undefined && to !== undefined && to !== on) continue;
         const far = target?.reach ?? reach();
@@ -171,7 +180,7 @@ export function createVoiceTouch(hooks: VoiceTouchHooks): VoiceTouch {
           }));
           const key = voiceKey(name, voice);
           const only = triedOf(key);
-          now.push({ key, play, own, rests: only?.rests === true || (hooks.playing() && now.length < MOST_RESTING), ...(only === undefined ? {} : { alone: only.alone }) });
+          now.push({ key, play, own, rests: only?.rests === true || ((hooks.playing() || hooks.tried?.(name, play.on) === true) && now.length < MOST_RESTING), ...(only === undefined ? {} : { alone: only.alone }) });
         }
       }
       played.sync(now);
