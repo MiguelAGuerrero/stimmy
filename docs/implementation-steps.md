@@ -4674,17 +4674,6 @@ With the drawer at its highest the view is fitted to what is chosen (step 304), 
 
 Checked: type check, 1366 tests, build; at 390×780, twelve lines scattered, a thickness of `2 + nearest.length / 6` from the suggestions.
 
-### Step 413: a place has no ends, Back in words, and the move pad is the canvas in small (the owner: "there's an arbitrary cap to the position tool"; "there's no way to go back"; "the middle of the pad of the scene isn't the middle of the move pad"; "there has to be some way of telling the user that you're moving it relative to something else")
-
-- **No ends to a place** (`open` on a `Scale`, `placeScale`, `web/ui/number.ts`): across and down had a track of 100 either way, and a whole entity's never grew. Its track is now 200 either way; dragged past its end it goes on, and let go of, the track doubles until the value is clear of its ends. Everywhere a place is set: a part, a group's path, what a copy holds, a whole entity, and the Inspector. A whole entity's x and y are called across and down, as a part's are.
-- **The way out of a value**, with the drawer at its lowest: ‹ alone beside the views was not read as it. The tray holds **Back**, in words, then the values beside the one open, its own pressed (`besides` in `web/ui/focus.ts`); pressed again it is let go of too. The views come back with the level. No tick or Done: changes are live.
-- **The pad is the canvas in small** (`placePad`, `web/ui/visual-controls.ts`): it was drawn about 0, 0 of the numbers, each way at its own scale. Now the canvas's middle is the pad's, both ways at one scale, and the dot is the thing's own middle on the canvas, in a turned group too; what is off the canvas has the pad drawn smaller. While it is held the whole canvas shows above, not the close view the thing would leave.
-- **What a place is measured from** (`standing` in `web/main.ts`): said under the pad ("Measured from Scene 1's own middle, 99 to the left of the canvas's middle"), and where it is not the canvas's middle, a ring there tethered to the thing, on the pad, and on the scene while across or down is open or the pad is held (`drawOrigin`). The centre guide of the canvas is called "canvas", as the scene's name is also that of what it holds.
-
-Known: on the pad a finger's px is some 2 units; the sliders are finer. A copy's own place in a layout that drifts is said as it was when the pad was last laid out.
-
-Checked: type check, tests (`test/number.test.ts`, `test/place-pad.test.ts`), build; on an emulated iPhone 13, a line moved past 1,200 by its slider, Back and the pressed value, a line in a scene moved aside, a row turned 90 degrees, Garden's fireflies and one of them; at 1300 px, Circle's beads. Not tried on a real phone.
-
 ## Not built yet, or open
 
 | Item | Status |
@@ -5149,3 +5138,14 @@ Step 409's fault was a formula nobody wrote, refused once something beside it wa
 Not covered: what a person writes may still divide by nothing and is then refused with why, as they write it.
 
 Checked: type check, tests, build; on an emulated iPhone 13, a ring of strands sized by a formula opened, its size there to change, and a colour picked.
+
+### Step 414: a place has no ends, Back in words, and the move pad is the canvas in small (the owner: "there's an arbitrary cap to the position tool"; "there's no way to go back"; "the middle of the pad of the scene isn't the middle of the move pad"; "there has to be some way of telling the user that you're moving it relative to something else")
+
+- **No ends to a place** (`open` on a `Scale`, `placeScale`, `web/ui/number.ts`): across and down had a track of 100 either way, and a whole entity's never grew. Its track is now 200 either way; dragged past its end it goes on, and let go of, the track doubles until the value is clear of its ends. Everywhere a place is set: a part, a group's path, what a copy holds, a whole entity, and the Inspector. A whole entity's x and y are called across and down, as a part's are.
+- **The way out of a value**, with the drawer at its lowest: ‹ alone beside the views was not read as it. The tray holds **Back**, in words, then the values beside the one open, its own pressed (`besides` in `web/ui/focus.ts`); pressed again it is let go of too. The views come back with the level. No tick or Done: changes are live.
+- **The pad is the canvas in small** (`placePad`, `web/ui/visual-controls.ts`): it was drawn about 0, 0 of the numbers, each way at its own scale. Now the canvas's middle is the pad's, both ways at one scale, and the dot is the thing's own middle on the canvas, in a turned group too; what is off the canvas has the pad drawn smaller. While it is held the whole canvas shows above, not the close view the thing would leave.
+- **What a place is measured from** (`standing` in `web/main.ts`): said under the pad ("Measured from Scene 1's own middle, 99 to the left of the canvas's middle"), and where it is not the canvas's middle, a ring there tethered to the thing, on the pad, and on the scene while across or down is open or the pad is held (`drawOrigin`). The centre guide of the canvas is called "canvas", as the scene's name is also that of what it holds.
+
+Known: on the pad a finger's px is some 2 units; the sliders are finer. A copy's own place in a layout that drifts is said as it was when the pad was last laid out.
+
+Checked: type check, tests (`test/number.test.ts`, `test/place-pad.test.ts`), build; on an emulated iPhone 13, a line moved past 1,200 by its slider, Back and the pressed value, a line in a scene moved aside, a row turned 90 degrees, Garden's fireflies and one of them; at 1300 px, Circle's beads. Not tried on a real phone.
