@@ -241,6 +241,8 @@ export interface FocusBar {
   readonly raised: { readonly t: number; readonly overMid: number; readonly overHigh: number };
   /** The view open on what is chosen (Transform, Shape, Appearance ...), if any: the scene shows its handles and no others. */
   readonly view: string | undefined;
+  /** Whether the place of the whole entity is what is open: the scene shows it boxed, to be moved. */
+  readonly placingWhole: boolean;
   /** The value open in that view by itself, if one is. */
   readonly value: string | undefined;
   /** What the Voice view is on, while it is open: a touch on it in the scene plays its voice. */
@@ -3424,6 +3426,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     },
     get view() {
       return element.hidden || focus.at === "none" ? undefined : opened;
+    },
+    get placingWhole() {
+      return !element.hidden && focus.at === "none" && opened === "Transform";
     },
     trail(into, leave) {
       const strip = into.querySelector<HTMLElement>(".focus-beside") ?? el("div", "focus-beside scroll-x");
