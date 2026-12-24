@@ -30,6 +30,7 @@
 // without breaking anything that listens.
 
 import type { SensesDefinition } from "./senses.ts";
+import { rackWords } from "./motions.ts";
 import { arrangeAll, ARRANGEMENT_BUDGET, controlLook, copyCentres, isMadeLink, isMadeNode, pathName, withControl, withControlLook, type ArrangementRoot, type Clip, type LibraryEntry, type Looks } from "./arrange.ts";
 import { heardIn, resolveHeld, withComponents } from "./component.ts";
 import { compose, type Rack } from "./rack.ts";
@@ -1290,6 +1291,7 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
   const offered = { ...definition.racks, ...holding, ...within };
   const driven = drivenBy({ ...definition, links, racks: offered });
   const eachOf = (use: BehaviourUse) => registry.expressions?.[use.behaviour]?.each;
+  const words = rackWords(offered, registry);
   const controls: Record<string, ComponentUse> = {};
   const inputs: Reached[] = [];
   const racks: Record<string, Spread[]> = {};
@@ -1316,7 +1318,7 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
         return { as, group, reach, playing, chart, its: [...its, ...readings], readings, each: new Set(playing.flatMap(([, use]) => use.moves.map((move) => move.to))) };
       })
       .filter(({ reach, playing, chart }) => reach.length > 0 || playing.length > 0 || chart !== undefined);
-    const out = arrangeAll(name, root, registry, (property) => driven.has(property), new Map(groups.map(({ as, each }) => [as, each])));
+    const out = arrangeAll(name, root, registry, (property) => driven.has(property), new Map(groups.map(({ as, each }) => [as, each])), words);
     for (const { as, group, reach, playing, chart, its: refs, readings } of groups) {
       const its = out.own.get(as) ?? {};
       const own = new Set(Object.keys(its));

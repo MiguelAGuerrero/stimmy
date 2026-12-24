@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Centre guides</title>
+<meta name="claude:search" content="A phone mockup of a scene editor with centre snap guides, as in Figma. Drag a shape and lines show the middle of the box that holds it and of the shapes beside it, across and down; the shape catches on a line when it is close. A magnet turns the catching off, and two buttons centre a shape without dragging.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{color-scheme:dark;--panel:#0d0d15;--raised:#161824;--line:#23263a;--line2:#2f3350;--text:#e4e6f0;--dim:#9aa0b8;--accent:#8a9aff;--on:#1d2350;--holder:#ff6fae;--beside:#5fe0e6}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:#000;color:var(--text);font:14px/1.2 Inter,system-ui,sans-serif;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+body{display:flex;justify-content:center}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,#stage:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#stage:focus:not(:focus-visible){outline:0}
+button:disabled{opacity:.35;cursor:default}
+.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#page{position:relative;width:100%;max-width:430px;height:100%;max-height:900px;display:flex;flex-direction:column;overflow:hidden;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#top{flex:none;height:48px;display:flex;align-items:center;padding:0 6px 0 16px;background:var(--panel);border-bottom:1px solid var(--line);font-size:16px;font-weight:600}
+#top button{width:44px;height:44px;display:grid;place-items:center;color:var(--dim)}
+#top #undo{margin-left:auto}
+#view{position:relative;flex:1;min-height:0;background:#08080d}
+#stage{display:block;width:100%;height:100%;touch-action:none;cursor:default}
+#stage [data-name]{cursor:grab}
+#hint{position:absolute;top:10px;left:0;right:0;text-align:center;font-size:13px;color:var(--dim);pointer-events:none}
+#tools{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;align-items:center;border:1px solid var(--line2);border-radius:23px;background:var(--raised);padding:0 5px;color:var(--dim)}
+#tools button{width:44px;height:44px;display:grid;place-items:center;border-radius:22px}
+#tools output{width:46px;text-align:center;font-variant-numeric:tabular-nums}
+#snap{border-left:1px solid var(--line2)}
+#snap[aria-pressed=true]{color:var(--accent)}
+#drawer{flex:none;height:232px;background:var(--panel);border-top:1px solid var(--line2);border-radius:14px 14px 0 0;padding:8px 12px}
+#trail{display:flex;align-items:center;height:44px;white-space:nowrap;font-size:15px}
+#trail button{height:44px;color:var(--accent)}#trail i{font-style:normal;color:var(--dim);margin:0 8px}
+#body{display:grid;gap:10px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 14px;border:1px solid var(--line2);border-radius:22px;background:var(--raised);color:var(--dim)}
+.chip b{font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}
+.chip.mid{border-color:#7a3a59}.chip.mid b{color:var(--holder)}
+button.chip{color:var(--text)}button.chip .i{color:var(--holder)}
+.h{font-size:13px;color:var(--dim)}
+.tag{font-size:12px;font-weight:600;fill:#0a0a10}
+</style>
+</head>
+<body>
+<main id="page">
+  <header id="top"><span>Scene 1</span>
+    <button id="undo" aria-label="Undo"><svg class="i" viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4 12h10a5 5 0 0 1 0 10h-3" transform="translate(0 -3)"/></svg></button>
+    <button id="redo" aria-label="Redo"><svg class="i" viewBox="0 0 24 24"><path d="m15 7 5 5-5 5M20 12H10a5 5 0 0 0 0 10h3" transform="translate(0 -3)"/></svg></button>
+  </header>
+  <div id="view">
+    <svg id="stage" tabindex="0" role="application" aria-label="The scene. Drag a shape, or move the chosen one with the arrow keys."></svg>
+    <div id="hint">Drag any shape, or the card itself</div>
+    <div id="tools">
+      <button id="out" aria-label="Zoom out"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+      <output id="zoom">100%</output>
+      <button id="in" aria-label="Zoom in"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
+      <button id="snap" aria-label="Snap to middles" aria-pressed="true"><svg class="i" viewBox="0 0 24 24"><path d="M5 4v8a7 7 0 0 0 14 0V4h-4v8a3 3 0 0 1-6 0V4zM5 8h4M15 8h4"/></svg></button>
+    </div>
+  </div>
+  <section id="drawer" aria-label="What is chosen"><nav id="trail"></nav><div id="body"></div></section>
+</main>
+<script>
+{
+// Places are from the middle of what holds each thing, as `across` and `down` are in the app.
+const things = {
+  scene: { label: "Scene 1", w: 320, h: 320 },
+  card: { label: "card", in: "scene", x: 24, y: -52, w: 216, h: 132, fill: "#20243c" },
+  star: { label: "star", in: "card", x: -62, y: 22, w: 48, h: 48, fill: "#ffc46b" },
+  circle: { label: "circle", in: "card", x: 0, y: -14, w: 52, h: 52, fill: "#a2c6fb" },
+  hexagon: { label: "hexagon", in: "scene", x: -84, y: 92, w: 64, h: 60, fill: "#b79bff" },
+};
+const names = ["card", "star", "circle", "hexagon"];
+/** How near, in pixels on the screen, a middle catches; and how near one beside shows itself. */
+const CATCH = 7, NEAR = 26;
+const $ = (id) => document.getElementById(id);
+const stage = $("stage");
+let chosen = "circle", zoom = 1, snapping = true, guides = [], timer = 0;
+const past = [], next = [];
+
+const at = (name) => { const t = things[name]; if (!t.in) return { x: 0, y: 0 }; const h = at(t.in); return { x: h.x + t.x, y: h.y + t.y }; };
+const beside = (name) => names.filter((n) => n !== name && things[n].in === things[name].in);
+
+/** The middles a thing can meet on one axis, in what holds it: the holder's own first, so it wins a tie. */
+const middles = (name, axis) => [{ of: things[name].in, v: 0 }, ...beside(name).map((n) => ({ of: n, v: things[n][axis] }))];
+
+/** `v` caught on the nearest middle within reach. */
+const caught = (name, axis, v) => {
+  let best;
+  for (const m of middles(name, axis)) { const d = Math.abs(v - m.v); if (d * scale() <= CATCH && (!best || d < best.d)) best = { d, v: m.v }; }
+  return best ? best.v : Math.round(v);
+};
+
+/** Lines to draw for `name` where it is: the holder's always, one beside when near; `on` when they meet. */
+const guidesFor = (name) => ["x", "y"].flatMap((axis) => {
+  const v = things[name][axis], all = middles(name, axis);
+  const met = all.filter((m) => Math.abs(m.v - v) < 0.01);
+  const rest = all.filter((m) => !met.includes(m) && (m.of === things[name].in || Math.abs(m.v - v) * scale() < NEAR));
+  return [...rest.map((m) => ({ axis, v: m.v, of: [m.of], on: false })), ...(met.length ? [{ axis, v, of: met.map((m) => m.of), on: true }] : [])];
+});
+
+let size = { w: 390, h: 400 };
+const fit = () => Math.min((size.w - 32) / 320, (size.h - 100) / 320);
+const scale = () => fit() * zoom;
+/** A place in the scene, on the screen. */
+const px = (x, y) => [size.w / 2 + x * scale(), (size.h - 24) / 2 + y * scale()];
+
+const shapeOf = (name) => {
+  const t = things[name], p = at(name), [x, y] = px(p.x, p.y), w = t.w * scale(), h = t.h * scale();
+  const poly = (n, r) => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2 - Math.PI / 2 * (n === 6 ? 0 : 1), k = r(i); return `${x + Math.cos(a) * k},${y + Math.sin(a) * k}`; }).join(" ");
+  const attrs = `data-name="${name}" fill="${t.fill}"`;
+  if (name === "card") return `<rect ${attrs} x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="${16 * scale()}" stroke="#3a4068"/>`;
+  if (name === "circle") return `<circle ${attrs} cx="${x}" cy="${y}" r="${w / 2}"/>`;
+  return `<polygon ${attrs} points="${name === "star" ? poly(10, (i) => (i % 2 ? 0.45 : 1) * w / 2) : poly(6, () => w / 2)}"/>`;
+};
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const drawGuide = (g, name) => {
+  const holder = things[name].in, h = at(holder), hb = things[holder], along = g.axis === "x" ? "y" : "x", long = along === "y" ? "h" : "w";
+  const held = g.of.includes(holder), colour = held ? "var(--holder)" : "var(--beside)";
+  // The holder's runs through the whole of it; one beside, through the two that meet.
+  const spans = held ? [[h[along] - hb[long] / 2, h[along] + hb[long] / 2]] : [...g.of, name].map((n) => { const p = at(n)[along]; return [p - things[n][long] / 2, p + things[n][long] / 2]; });
+  const over = 10 / scale(), from = Math.min(...spans.map((s) => s[0])) - over, to = Math.max(...spans.map((s) => s[1])) + over;
+  const v = h[g.axis] + g.v;
+  const [x1, y1] = g.axis === "x" ? px(v, from) : px(from, v), [x2, y2] = g.axis === "x" ? px(v, to) : px(to, v);
+  let out = `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${colour}" ${g.on ? 'stroke-width="1.5"' : 'stroke-width="1" stroke-dasharray="3 4" opacity=".55"'}/>`;
+  if (!g.on) return out;
+  for (const n of g.of) if (n !== holder) { const [cx, cy] = px(at(n).x, at(n).y); out += `<path d="M${cx - 4} ${cy - 4}l8 8m0-8l-8 8" stroke="${colour}" stroke-width="1.5"/>`; }
+  const text = `middle of ${g.of.map((n) => things[n].label).join(" and ")}`, w = text.length * 6.7 + 14;
+  const tx = g.axis === "x" ? clamp(x2 - w / 2, 6, size.w - w - 6) : clamp(x2, 6, size.w - w - 6), ty = g.axis === "x" ? clamp(y2, 30, size.h - 86) : y2 - 11;
+  return out + `<rect x="${tx}" y="${ty}" width="${w}" height="22" rx="11" fill="${colour}"/><text class="tag" x="${tx + w / 2}" y="${ty + 15}" text-anchor="middle">${text}</text>`;
+};
+
+const draw = () => {
+  const [l, t] = px(-160, -160), s = 320 * scale();
+  let out = `<rect x="${l}" y="${t}" width="${s}" height="${s}" fill="#000" stroke="#3b3e50"/>` + names.map(shapeOf).join("");
+  if (chosen) {
+    const p = at(chosen), b = things[chosen], [x, y] = px(p.x, p.y), w = b.w * scale() / 2 + 6, h = b.h * scale() / 2 + 6;
+    out += `<rect x="${x - w}" y="${y - h}" width="${2 * w}" height="${2 * h}" fill="none" stroke="var(--accent)" stroke-width="1.5" pointer-events="none"/>`;
+    if (guides.length) {
+      out += `<g pointer-events="none" fill="none">${[...guides].sort((a, b) => a.on - b.on).map((g) => drawGuide(g, chosen)).join("")}</g>`;
+      if (guides.some((g) => g.on)) out += `<circle cx="${x}" cy="${y}" r="3.5" fill="#fff" pointer-events="none"/>`;
+    }
+  }
+  stage.innerHTML = out;
+  $("zoom").textContent = `${Math.round(zoom * 100)}%`;
+  $("undo").disabled = !past.length;
+  $("redo").disabled = !next.length;
+};
+
+const centreIcon = (axis) => `<svg class="i" viewBox="0 0 24 24"><g${axis === "y" ? ' transform="rotate(90 12 12)"' : ""}><path d="M12 3v3M12 18v3M12 11v2"/><rect x="5" y="6" width="14" height="5" rx="1"/><rect x="8" y="13" width="8" height="5" rx="1"/></g></svg>`;
+const panel = () => {
+  const path = [];
+  for (let n = chosen ?? "scene"; n; n = things[n].in) path.unshift(n);
+  $("trail").innerHTML = path.map((n, i) => i === path.length - 1 ? `<b>${things[n].label}</b>` : `<button data-pick="${n}">${things[n].label}</button><i>›</i>`).join("");
+  if (!chosen) { $("body").innerHTML = `<div class="row">${names.map((n) => `<button class="chip" data-pick="${n}">${things[n].label}</button>`).join("")}</div>`; return; }
+  const t = things[chosen], where = things[t.in].label;
+  const place = (word, axis) => `<span class="chip${t[axis] === 0 ? " mid" : ""}">${word} <b>${t[axis] === 0 ? "middle" : Math.round(t[axis])}</b></span>`;
+  $("body").innerHTML = `<div class="h">From the middle of ${where}</div><div class="row">${place("across", "x")}${place("down", "y")}</div>
+    <div class="row"><button class="chip" data-centre="x">${centreIcon("x")}Centre across</button><button class="chip" data-centre="y">${centreIcon("y")}Centre down</button></div>`;
+};
+const show = () => { draw(); panel(); };
+
+const places = () => JSON.stringify(names.map((n) => [things[n].x, things[n].y]));
+const put = (saved) => JSON.parse(saved).forEach(([x, y], i) => Object.assign(things[names[i]], { x, y }));
+const keep = (before) => { if (before !== places()) { past.push(before); next.length = 0; } };
+/** The guides shown a moment, for a move made without a finger on the scene. */
+const flash = () => { guides = guidesFor(chosen).filter((g) => g.on); clearTimeout(timer); timer = setTimeout(() => { guides = []; draw(); }, 1200); };
+const back = (from, to) => { if (!from.length) return; to.push(places()); put(from.pop()); guides = []; show(); };
+
+let drag;
+stage.addEventListener("pointerdown", (e) => {
+  if (drag) return;
+  clearTimeout(timer);
+  $("hint").hidden = true;
+  const name = e.target.closest?.("[data-name]")?.dataset.name;
+  chosen = name;
+  guides = [];
+  if (name) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from: { x: things[name].x, y: things[name].y }, before: places(), moved: false }; stage.setPointerCapture(e.pointerId); }
+  show();
+});
+stage.addEventListener("pointermove", (e) => {
+  if (e.pointerId !== drag?.id) return;
+  const [dx, dy] = [e.clientX - drag.x, e.clientY - drag.y];
+  if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+  drag.moved = true;
+  const t = things[chosen], h = things[t.in], was = guides.filter((g) => g.on).map((g) => g.axis + g.v).join();
+  for (const [axis, d, side] of [["x", dx, "w"], ["y", dy, "h"]]) {
+    const v = clamp(drag.from[axis] + d / scale(), -h[side] / 2, h[side] / 2);
+    t[axis] = snapping ? caught(chosen, axis, v) : Math.round(v);
+  }
+  guides = guidesFor(chosen);
+  const now = guides.filter((g) => g.on).map((g) => g.axis + g.v).join();
+  if (now && now !== was) navigator.vibrate?.(8);
+  show();
+});
+const up = (e) => { if (e.pointerId !== drag?.id) return; keep(drag.before); drag = undefined; guides = []; show(); };
+stage.addEventListener("pointerup", up);
+stage.addEventListener("pointercancel", up);
+stage.addEventListener("keydown", (e) => {
+  const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!by || !chosen) return;
+  e.preventDefault();
+  const before = places(), t = things[chosen], h = things[t.in], n = e.shiftKey ? 10 : 1;
+  t.x = clamp(t.x + by[0] * n, -h.w / 2, h.w / 2); t.y = clamp(t.y + by[1] * n, -h.h / 2, h.h / 2);
+  keep(before); flash(); show();
+});
+$("drawer").addEventListener("click", (e) => {
+  const pick = e.target.closest("[data-pick]")?.dataset.pick, axis = e.target.closest("[data-centre]")?.dataset.centre;
+  if (pick) { chosen = pick === "scene" ? undefined : pick; guides = []; show(); }
+  if (axis) { const before = places(); things[chosen][axis] = 0; keep(before); flash(); show(); $("drawer").querySelector(`[data-centre=${axis}]`).focus({ preventScroll: true }); }
+});
+$("undo").onclick = () => back(past, next);
+$("redo").onclick = () => back(next, past);
+$("in").onclick = () => { zoom = Math.min(2, zoom + 0.25); draw(); };
+$("out").onclick = () => { zoom = Math.max(0.5, zoom - 0.25); draw(); };
+$("snap").onclick = () => { snapping = !snapping; $("snap").setAttribute("aria-pressed", snapping); };
+const sized = new ResizeObserver(([entry]) => { size = { w: entry.contentRect.width, h: entry.contentRect.height }; draw(); });
+sized.observe($("view"));
+// It opens as if a finger held the circle, so the guides are seen before anything is touched.
+guides = guidesFor(chosen);
+show();
+}
+</script>
+</body>
+</html>
