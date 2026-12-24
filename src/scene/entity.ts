@@ -941,40 +941,92 @@ export function layout(
   /** Places to write into, kept by a caller that lays out every frame (the renderer), so nothing is made. */
   into?: Record<string, ComponentPlace>,
 ): Record<string, ComponentPlace> {
-  const out: Record<string, ComponentPlace> = into ?? {};
-  for (const [name, use] of Object.entries(definition.components ?? {})) {
-    const properties = componentProperties(use, registry);
-    const value = (key: string) => values[`${name}.${key}`] ?? properties[key]?.rest ?? 0;
-    const parent = use.parent === undefined ? { x: 0, y: 0, scale: 1, angle: 0, reach: 0 } : out[use.parent];
-    if (parent === undefined) throw new Error(`the component "${name}" is nested in "${use.parent}", which is not an earlier component`);
-    const scale = parent.scale * value("scale");
+  const out = (into ?? {}) as Record<string, Placing>;
+  for (const it of layingOf(definition, registry)) {
+    const parent = it.parent === undefined ? NOWHERE : out[it.parent];
+    if (parent === undefined) throw new Error(`the component "${it.name}" is nested in "${it.parent}", which is not an earlier component`);
+    const scale = parent.scale * (values[it.scale] ?? it.rests.scale);
+    const dx = (values[it.x] ?? it.rests.x) * parent.scale;
+    const dy = (values[it.y] ?? it.rests.y) * parent.scale;
     // Clockwise on the screen, whose y points down.
     const turn = (parent.angle * Math.PI) / 180;
-    const [cos, sin] = parent.angle === 0 ? [1, 0] : [Math.cos(turn), Math.sin(turn)];
-    const [dx, dy] = [value("x") * parent.scale, value("y") * parent.scale];
+    const cos = parent.angle === 0 ? 1 : Math.cos(turn);
+    const sin = parent.angle === 0 ? 0 : Math.sin(turn);
+    const edge = !it.edged ? 0 : it.around === undefined ? parent.reach : out[it.around]?.reach ?? 0;
+    const reach = it.reach === undefined ? 0 : (edge + (values[it.reach] ?? it.rests.reach) * scale) * (it.tall === undefined ? 1 : Math.max(0.01, values[it.tall] ?? it.rests.tall));
+    const kept = (out[it.name] ??= { x: 0, y: 0, scale: 1, angle: 0, reach: 0 });
     const x = parent.x + dx * cos - dy * sin;
     const y = parent.y + dx * sin + dy * cos;
-    const angle = parent.angle + value("angle");
-    const kind = componentKind(use, registry);
-    const edge = use.anchor !== "edge" ? 0 : use.around === undefined ? parent.reach : out[use.around]?.reach ?? 0;
-    const reach = kind.reach === undefined ? 0 : (edge + value(kind.reach) * scale) * (kind.properties.tall === undefined ? 1 : Math.max(0.01, value("tall")));
-    const kept = into?.[name] as { -readonly [K in keyof ComponentPlace]: ComponentPlace[K] } | undefined;
-    if (kept === undefined) out[name] = { x, y, scale, angle, reach };
-    else {
-      kept.x = x;
-      kept.y = y;
-      kept.scale = scale;
-      kept.angle = angle;
-      kept.reach = reach;
-    }
+    const angle = parent.angle + (values[it.angle] ?? it.rests.angle);
+    kept.x = x;
+    kept.y = y;
+    kept.scale = scale;
+    kept.angle = angle;
+    kept.reach = reach;
   }
   return out;
 }
 
+type Placing = { -readonly [K in keyof ComponentPlace]: ComponentPlace[K] };
+const NOWHERE: ComponentPlace = { x: 0, y: 0, scale: 1, angle: 0, reach: 0 };
+/** What laying out one component reads: the full names of its values, and what each is where none is given. */
+interface Laying {
+  readonly name: string;
+  readonly parent: string | undefined;
+  readonly around: string | undefined;
+  /** Its reach is measured from an edge. */
+  readonly edged: boolean;
+  readonly x: string;
+  readonly y: string;
+  readonly scale: string;
+  readonly angle: string;
+  readonly reach: string | undefined;
+  readonly tall: string | undefined;
+  readonly rests: Readonly<Record<"x" | "y" | "scale" | "angle" | "reach" | "tall", number>>;
+}
+const layingKept = new WeakMap<Registry, WeakMap<object, readonly Laying[]>>();
+/** The same for every component of a definition, worked out once: it is laid out every frame, hundreds of components at a time. */
+function layingOf({ components }: EntityDefinition, registry: Registry): readonly Laying[] {
+  if (components === undefined) return [];
+  let byComponents = layingKept.get(registry);
+  if (byComponents === undefined) layingKept.set(registry, (byComponents = new WeakMap()));
+  let kept = byComponents.get(components);
+  if (kept === undefined) {
+    kept = Object.entries(components).map(([name, use]): Laying => {
+      const kind = componentKind(use, registry);
+      const properties = componentProperties(use, registry);
+      const rest = (key: string | undefined) => (key === undefined ? 0 : properties[key]?.rest ?? 0);
+      return {
+        name,
+        parent: use.parent,
+        around: use.around,
+        edged: use.anchor === "edge",
+        x: `${name}.x`,
+        y: `${name}.y`,
+        scale: `${name}.scale`,
+        angle: `${name}.angle`,
+        reach: kind.reach === undefined ? undefined : `${name}.${kind.reach}`,
+        tall: kind.properties.tall === undefined ? undefined : `${name}.tall`,
+        rests: { x: rest("x"), y: rest("y"), scale: rest("scale"), angle: rest("angle"), reach: rest(kind.reach), tall: rest("tall") },
+      };
+    });
+    byComponents.set(components, kept);
+  }
+  return kept;
+}
+
 /** How far an entity reaches from its centre: the farthest of its components' reaches, 0 if it has none. */
 export function reachOf(definition: EntityDefinition, values: Readonly<Record<string, number>>, registry: Registry): number {
+  return reachIn(layout(definition, values, registry));
+}
+
+/** The same, of components already laid out. */
+export function reachIn(places: Readonly<Record<string, ComponentPlace>>): number {
   let most = 0;
-  for (const place of Object.values(layout(definition, values, registry))) most = Math.max(most, Math.hypot(place.x, place.y) + place.reach);
+  for (const name in places) {
+    const { x, y, reach } = places[name]!;
+    most = Math.max(most, Math.hypot(x, y) + reach);
+  }
   return most;
 }
 

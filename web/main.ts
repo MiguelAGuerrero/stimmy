@@ -63,6 +63,7 @@ import { attachFocus, located, steppedInto, type EntityCard, type Focus, type Fo
 import { allApart, groupedRound } from "./ui/layer-edits.ts";
 import { playedVoicesOf, playOf, VOICE_GIVES, voiceInput, voiceLabel, voiceOf, voiceOn, voicesOn, withPlay, withVoice, type VoiceGives } from "./ui/voices.ts";
 import { voiceView, type VoiceAt } from "./ui/voice-view.ts";
+import { createSurfaces } from "./surfaces.ts";
 import { createVoiceTouch, targetIn, voiceKey } from "./voice-touch.ts";
 import type { Slot, Touch } from "./sources/voice.ts";
 import { createPlayedVoices } from "./audio/played.ts";
@@ -397,6 +398,8 @@ const fromSoundKey = (key: string) => {
   return match === null ? undefined : { id: match[1]!, word: match[2]! };
 };
 
+/** Where each thing's components are this frame, worked out once for all that ask. */
+const surfaces = createSurfaces(world, LIBRARY);
 /** What fingers and keys are holding, per entity. */
 const hand = createHand();
 /**
@@ -433,7 +436,7 @@ function shapeThings(): Thing[] {
     if (!live.hears.includes(tap) && !live.hears.includes(hold) && !followsTouch(live)) continue;
     const copy = world.copies[name];
     if (copy === undefined) {
-      things.push({ key: `entity:${name}`, name: live.label ?? name, entities: [name], ...(live.definition.reached === undefined ? {} : { map: () => reachedCopies(live) }) });
+      things.push({ key: `entity:${name}`, name: live.label ?? name, entities: [name], ...(live.definition.reached === undefined ? {} : { map: () => reachedCopies(name) }) });
       continue;
     }
     if (groups.has(copy.group)) continue;
@@ -444,8 +447,9 @@ function shapeThings(): Thing[] {
   return things;
 }
 /** Where the copies are that hear a touch by who and order, from the entity's middle: a pad zone's map (src/scene/reach.ts). */
-function reachedCopies(live: LiveEntity): GuidePoint[] {
-  const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
+function reachedCopies(name: string): GuidePoint[] {
+  const places = surfaces.places(name);
+  const live = world.entities[name]!;
   const { inputs = [], touching = [] } = live.definition.reached ?? {};
   const groups = new Map([...touching.filter((one) => one.on === pathName(one.name)).map((one) => [one.name, { path: pathName(one.name), copies: one.copies }] as const), ...inputs.map((one) => [one.arrangement, one] as const)]);
   return [...groups.values()].flatMap((one) => {
@@ -785,6 +789,7 @@ function frame(now: number): void {
 }
 
 function advance(now: number): void {
+  surfaces.fresh();
   // Paused: nothing steps and the hand is not read, so a touch waits for play;
   // the picture is still redrawn when it needs to be. A step asked for runs one STEP.
   const stepping = transport.paused && transport.takeStep();
@@ -1386,6 +1391,7 @@ const playedVoices = createPlayedVoices(() => player.current(), (id) => sounds?.
 const voiceTouch = createVoiceTouch({
   world,
   registry: LIBRARY,
+  surfaces,
   played: playedVoices,
   touch: BINDINGS.touch,
   playing: () => shell.mode === "play",
@@ -1779,8 +1785,7 @@ function reach(name: string): number {
 
 /** How far an entity reaches from its centre now. */
 function reachNow(name: string): number {
-  const live = world.entities[name]!;
-  return reachOf(live.definition, exposedValues(live.entity, live.state), LIBRARY);
+  return surfaces.reach(name);
 }
 
 /**

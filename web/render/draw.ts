@@ -83,6 +83,8 @@ export interface Laid {
   readonly box: Lit;
   /** Laid only on what is there, whose edge it keeps: it is clipped inside it. */
   readonly inside?: boolean;
+  /** It holds shapes that cover, and one light at most: each laid inside by itself is all of it laid inside. */
+  readonly apart?: boolean;
   readonly mask?: Mask;
 }
 /** What is drawn so far, changed (src/library/effects.ts, `FILTERS`). */
@@ -140,6 +142,8 @@ interface Node {
   /** All it holds is light, added. */
   readonly light: boolean;
 }
+/** Whether nothing it holds is light. */
+const bodies = (it: Held): boolean => (isNode(it) ? it.holds.every(bodies) : isClipped(it) || isFilter(it) ? false : !it.light);
 /** A filter: it changes what is beneath it, as far as its picture goes. */
 interface Filter {
   readonly filter: string;
@@ -362,6 +366,26 @@ function batch(capacity: number, cornered: boolean): Batch {
 }
 
 const shared = new Map<boolean, THREE.MeshBasicNodeMaterial>();
+const inside = new WeakMap<THREE.Material, THREE.MeshBasicNodeMaterial>();
+/**
+ * The same shader, laid only on what is there, whose cover it keeps: "over",
+ * each side weighed by what is beneath, which the graphics chip does by
+ * itself. So a shape clipped inside another needs no picture of its own and
+ * no copy of what it is laid on.
+ */
+export function insideOf(material: THREE.MeshBasicNodeMaterial): THREE.MeshBasicNodeMaterial {
+  let made = inside.get(material);
+  if (made === undefined) {
+    made = material.clone();
+    made.blendSrc = THREE.DstAlphaFactor;
+    made.blendSrcAlpha = THREE.ZeroFactor;
+    made.blendDstAlpha = THREE.OneFactor;
+    inside.set(material, made);
+  }
+  return made;
+}
+/** Whether a layer clipped inside another is only shapes laid on it as they are: drawn one by one there, it is the same. */
+export const isPlainInside = (op: Laid): boolean => op.inside === true && op.apart === true && op.mask === undefined && op.blend === "normal" && op.opacity >= 1 && op.ops.every((it) => !isLaid(it) && !isFiltered(it));
 
 /** The shader every kind shares, made once, and once more with the kinds drawn from corners: a row's square in the vertex stage, its kind's shape in the fragment stage. */
 function material(cornered: boolean): THREE.MeshBasicNodeMaterial {
@@ -597,11 +621,11 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     rows = 0;
   };
   /** What `inside` draws, as one picture laid on what is there. */
-  const lay = (blend: string, opacity: number, inside: () => void, how: { readonly inside?: Lit; readonly mask?: Mask } = {}) => {
+  const lay = (blend: string, opacity: number, inside: () => void, how: { readonly inside?: Lit; readonly apart?: boolean; readonly mask?: Mask } = {}) => {
     close();
     laid = true;
     const [outerOps, outerBox] = [ops, box];
-    const one: Laid = { ops: (ops = []), blend, opacity, box: (box = nowhere()), ...(how.inside === undefined ? {} : { inside: true }), ...(how.mask === undefined ? {} : { mask: how.mask }) };
+    const one: Laid = { ops: (ops = []), blend, opacity, box: (box = nowhere()), ...(how.inside === undefined ? {} : { inside: true, apart: how.apart === true }), ...(how.mask === undefined ? {} : { mask: how.mask }) };
     inside();
     close();
     [ops, box] = [outerOps, outerBox];
@@ -747,7 +771,11 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
           if (isFilter(it)) drawFilter(seen, it, all, only);
           else if (all > 0) {
             reading++;
-            lay(laying(it), all, () => drawPlain(seen, it, 1, only), { inside: where });
+            // A light by itself covers as far as it is bright, as its picture would (blends.ts, `there`).
+            const light = !isNode(it) && it.light && only?.has(it.component) !== false;
+            // One shape is faded as it is drawn; more than one, as the picture they make.
+            const [each, together] = isNode(it) ? [1, all] : [all, 1];
+            lay(laying(it), together, () => (light ? put(seen, it, COVERS, each) : drawPlain(seen, it, each, only)), { inside: where, apart: light || bodies(it) });
           }
         }
         ({ shadows } = were);

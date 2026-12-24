@@ -8,16 +8,19 @@
 // the whole of it; what says no place (a key, a sound's marks, the metronome)
 // plays them all.
 
-import { componentProperties, exposedValues, layout, reachOf, type ComponentPlace, type EntityDefinition, type LiveEntity, type Registry, type Scene, type Signal } from "../src/scene/index.ts";
+import { componentProperties, type ComponentPlace, type EntityDefinition, type LiveEntity, type Registry, type Scene, type Signal } from "../src/scene/index.ts";
 import type { PlayedVoices, VoiceNow } from "./audio/played.ts";
 import type { Bindings } from "./bindings.ts";
 import type { Play, Slot, Touch } from "./sources/voice.ts";
+import type { Surfaces } from "./surfaces.ts";
 import { playedVoicesOf, VOICE_GIVES, voiceInput, wayTo, type VoiceGives } from "./ui/voices.ts";
 import { wordOf } from "./vocabulary.ts";
 
 export interface VoiceTouchHooks {
   readonly world: Scene;
   readonly registry: Registry;
+  /** Where its shapes are, this frame. */
+  readonly surfaces: Surfaces;
   readonly played: PlayedVoices;
   readonly touch: Bindings["touch"];
   /** Whether the scene is played, rather than edited; and whether it is held. */
@@ -53,8 +56,21 @@ interface Target {
   readonly reach: number;
   readonly from: (x: number, y: number) => number;
 }
+/** The components of `definition` that are `target`, or in it: the same for as long as it is not edited. */
+const inTarget = new WeakMap<EntityDefinition, Map<string, readonly string[]>>();
 /** `target` as it is laid out now: all a group made, or all a shape holds, as one. Undefined where nothing of it is seen. */
 export function targetIn(definition: EntityDefinition, target: string, places: Readonly<Record<string, ComponentPlace>>): Target | undefined {
+  let byTarget = inTarget.get(definition);
+  if (byTarget === undefined) inTarget.set(definition, (byTarget = new Map()));
+  let names = byTarget.get(target);
+  if (names === undefined) byTarget.set(target, (names = namesIn(definition, target, Object.keys(places))));
+  const its = names.map((name) => places[name]!).filter((place) => place.reach > 0);
+  if (its.length === 0) return undefined;
+  const [x0, x1] = [Math.min(...its.map((p) => p.x - p.reach)), Math.max(...its.map((p) => p.x + p.reach))];
+  const [y0, y1] = [Math.min(...its.map((p) => p.y - p.reach)), Math.max(...its.map((p) => p.y + p.reach))];
+  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, reach: Math.max(1, (x1 - x0) / 2, (y1 - y0) / 2), from: (x, y) => Math.min(...its.map((p) => Math.hypot(x - p.x, y - p.y) - p.reach)) };
+}
+function namesIn(definition: EntityDefinition, target: string, names: readonly string[]): string[] {
   const { components = {}, arrangements = {} } = definition;
   // What a group's copies hold: each is named by the copies down to it ("wheel 3 petal").
   const way = Object.hasOwn(components, target) ? [target] : wayTo(target);
@@ -65,15 +81,11 @@ export function targetIn(definition: EntityDefinition, target: string, places: R
     if (held !== undefined) return made === way[0] && held.test(name);
     return name === target || made === target || within(components[name]?.parent) || (made !== undefined && within(arrangements[made]?.parent));
   };
-  const its = Object.entries(places).filter(([name, place]) => place.reach > 0 && within(name)).map(([, place]) => place);
-  if (its.length === 0) return undefined;
-  const [x0, x1] = [Math.min(...its.map((p) => p.x - p.reach)), Math.max(...its.map((p) => p.x + p.reach))];
-  const [y0, y1] = [Math.min(...its.map((p) => p.y - p.reach)), Math.max(...its.map((p) => p.y + p.reach))];
-  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, reach: Math.max(1, (x1 - x0) / 2, (y1 - y0) / 2), from: (x, y) => Math.min(...its.map((p) => Math.hypot(x - p.x, y - p.y) - p.reach)) };
+  return names.filter(within);
 }
 
 export function createVoiceTouch(hooks: VoiceTouchHooks): VoiceTouch {
-  const { world, registry, played } = hooks;
+  const { world, registry, surfaces, played } = hooks;
   const kept = new WeakMap<EntityDefinition, readonly { name: string; play: Play; properties: readonly string[] }[]>();
   /** A definition's voices, read once for as long as it is not edited. */
   const voicesIn = (definition: EntityDefinition) => {
@@ -116,11 +128,11 @@ export function createVoiceTouch(hooks: VoiceTouchHooks): VoiceTouch {
   const stepOne = (name: string, live: LiveEntity, signals: readonly Signal[]) => {
     const its = voicesIn(live.definition);
     if (its.length === 0) return;
-    const reach = () => Math.max(1, reachOf(live.definition, exposedValues(live.entity, live.state), registry));
+    const reach = () => Math.max(1, surfaces.reach(name));
     const touches = hooks.playing() && !hooks.paused() ? touchesOf(name, reach, signals) : new Map<string, never>();
     const targets = new Map<string, Target>();
     if (touches.size > 0 && its.some(({ play }) => play.on !== undefined)) {
-      const places = layout(live.definition, exposedValues(live.entity, live.state), registry);
+      const places = surfaces.places(name);
       for (const { play: { on } } of its) {
         const target = on === undefined ? undefined : targetIn(live.definition, on, places);
         if (target !== undefined) targets.set(on!, target);
@@ -151,7 +163,7 @@ export function createVoiceTouch(hooks: VoiceTouchHooks): VoiceTouch {
       if (!hooks.paused()) for (const [name, live] of Object.entries(world.entities)) {
         const its = voicesIn(live.definition);
         if (its.length === 0 || (hooks.playing() && !hooks.shown(name))) continue;
-        const values = exposedValues(live.entity, live.state);
+        const { values } = live.state;
         for (const { name: voice, play, properties } of its) {
           const own = Object.fromEntries(properties.flatMap((key) => {
             const value = values[`${voice}.${key}`];

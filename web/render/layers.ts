@@ -8,7 +8,9 @@
 //             beneath, so that is copied first (a picture cannot be read and
 //             drawn on at once). One clipped inside another is laid on that
 //             one's picture, only where it is; one cut by a mask has that
-//             drawn on a picture too
+//             drawn on a picture too. Plain shapes clipped inside another,
+//             the common case, are drawn straight onto it, as the chip
+//             can weigh them by what is there (`insideOf`)
 //   a filter  what is there, copied, and laid down again changed (passes.ts)
 //
 // Every picture is as large as the one drawn onto, so a pixel is the same
@@ -18,7 +20,7 @@
 import * as THREE from "three/webgpu";
 import { mix, texture, uniform, vec4 } from "three/tsl";
 import { blended, blendedInside, MODES, there } from "./blends.ts";
-import { isFiltered, isLaid, reads, type Filtered, type Lit, type Mask, type Op } from "./draw.ts";
+import { insideOf, isFiltered, isLaid, isPlainInside, reads, type Filtered, type Lit, type Mask, type Op } from "./draw.ts";
 import { BRIGHTEST, createPasses, DRAWN, setPass, UNSEEN, type Pass } from "./passes.ts";
 
 type Vec4 = THREE.Node<"vec4">;
@@ -209,6 +211,16 @@ export function createLayers(renderer: THREE.WebGPURenderer): Layers {
       (op.mask === undefined ? whole : masked).render(renderer);
     };
     for (const op of ops) {
+      if (isLaid(op) && isPlainInside(op)) {
+        // Over nothing there is nothing to be inside of.
+        if (!empty) for (const it of op.ops as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicNodeMaterial>[]) {
+          const { material } = it;
+          it.material = insideOf(material);
+          show(it);
+          it.material = material;
+        }
+        continue;
+      }
       if (isFiltered(op)) {
         filter(op);
         continue;
