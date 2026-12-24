@@ -34,7 +34,7 @@ button:disabled{opacity:.3}
 .field svg{width:15px;height:15px;color:var(--dim)}
 .field[aria-pressed=true]{border-color:#fff}
 /* the diagram: a touch above, the sound below, ribbons between */
-#map{flex:none;position:relative;height:138px;touch-action:none}
+#map{flex:none;position:relative;height:130px;touch-action:none}
 #app[data-tall] #map{height:216px}
 #map>canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #slots{position:absolute;left:0;right:0;top:0;height:46px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
@@ -57,19 +57,18 @@ button:disabled{opacity:.3}
 /* what is chosen from */
 .row{flex:none;display:grid;grid-template-columns:68px 1fr;align-items:center}
 .row>span{color:var(--dim);font-size:13px}
-.strip{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-right:-12px;padding-right:12px}
+.strip{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
 .strip::-webkit-scrollbar{display:none}
 .chip{flex:none;height:36px;padding:0 11px;border-radius:10px;border:1px solid var(--line2);background:var(--raised);font-size:13px;font-weight:600;color:var(--k,var(--ink));white-space:nowrap}
 .chip[aria-pressed=true]{background:var(--k,#fff);color:#0b0c14;border-color:transparent}
-.does{flex:none;width:78px;height:50px;padding:4px 7px;border-radius:10px;border:1px solid var(--line);background:var(--raised);text-align:left;font-size:12.5px;display:flex;flex-direction:column}
+.does{flex:none;width:80px;height:42px;padding:3px 7px;border-radius:10px;border:1px solid var(--line);background:var(--raised);text-align:left;font-size:12.5px;line-height:16px;white-space:nowrap;overflow:hidden;display:flex;flex-direction:column;color:var(--k,var(--ink))}
 .does canvas{width:100%;flex:1;height:0}
 .does[aria-pressed=true]{border-color:#fff;background:#20243a}
-#app[data-tall] .strip.wrap{display:grid;grid-template-columns:repeat(3,1fr);margin:0;padding:0}
-#app[data-tall] .strip.wrap .does{width:auto;height:56px}
-#app[data-tall] .row:has(.wrap){align-items:start}
+#app[data-tall] .row{grid-template-columns:1fr;gap:5px;margin-top:4px}
+#app[data-tall] .strip{display:grid;grid-template-columns:repeat(4,1fr);margin:0;padding:0}
+#app[data-tall] .strip .does{width:auto;height:56px}
 .four{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.three{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.four .chip,.three .chip{padding:0}
+.four .chip{padding:0;height:42px}
 .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .cards .does{width:auto}
 #toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:#262b45;padding:8px 14px;border-radius:18px;white-space:nowrap}
@@ -1992,13 +1991,13 @@ function render(){
  const P=$("#panel");P.replaceChildren();
  if(at?.slot){const s=at.slot,now=slots[s],id=now?.id,hows=E.proposed(s,now&&{how:now.how,spot:"all"});
   const use=next=>setSlot(s,{how:now?.how??hows[0].how,id:next});
-  P.append(row("Plays","strip",choices().map(c=>chip(nameOf(c),colourOf(c),c===id,()=>use(c)))));
+  P.append(row("Plays","strip",choices().map(c=>{const b=el("does",`${nameOf(c)}<canvas></canvas>`,nameOf(c),c===id,()=>use(c));b.style.setProperty("--k",colourOf(c));b.what={how:"Once",id:c};return b})));
   const does=hows.map(({how})=>{const what={how,id:id??idFor(E.HOWS[how].spot)};const b=el("does",`${how}<canvas></canvas>`,how,how===now?.how,()=>setSlot(s,what));b.what=what;return b});
   if(now)does.push(el("does","None","None",false,()=>setSlot(s,undefined)));
-  P.append(row("Does","strip wrap",does))}
+  P.append(row("Does","strip",does))}
  else if(part){
   P.append(row("Played by","four",SLOTS.map(s=>{const on=!!slots[s]&&partsOfSlot(slots[s].id).some(p=>p.id===part.id);return chip(LABEL[s],COL[part.role],on,()=>setSlot(s,on?undefined:{how:slots[s]?.how??E.proposed(s)[0].how,id:part.id}))})));
-  P.append(row("Kind","three",E.ROLES.map(r=>chip(E.ROLE_LABELS[r],COL[r],r===part.role,()=>{remember();parts=E.withPart(parts,part.id,{role:r});splice();render()}))))}
+  P.append(row("Kind","four",E.ROLES.map(r=>chip(E.ROLE_LABELS[r],COL[r],r===part.role,()=>{remember();parts=E.withPart(parts,part.id,{role:r});splice();render()}))))}
  else if(at==="sound"){const g=document.createElement("div");g.className="cards";g.style.gridTemplateColumns="repeat(2,1fr)";g.append(...Object.keys(SOUNDS).map(n=>el("field",I.wave+`<span>${n}</span>`,n,n===name,()=>{remember();quiet();SOUNDS[n]();take(behaviour==="Custom"?"Arp":behaviour);go(null);hear()})),el("field","<span>Import…</span>","Import",false,()=>$("#file").click()));P.append(g)}
  else if(at==="behaviour"){const g=document.createElement("div");g.className="cards";g.append(...Object.keys(E.BEHAVIOURS).map(n=>{const it=E.BEHAVIOURS[n].slots,k=it.hold??it.touch??it.go,b=el("does",`${n}<canvas></canvas>`,n,n===behaviour,()=>{remember();take(n);go(null);hear()});b.what={how:k.how,id:idFor(k.spot)};return b}));P.append(g)}
  requestAnimationFrame(()=>{document.querySelectorAll(".does").forEach(b=>b.what&&face(b.querySelector("canvas"),b.what));document.querySelectorAll(".slot").forEach((b,i)=>slots[SLOTS[i]]&&face(b.querySelector("canvas"),slots[SLOTS[i]]));
