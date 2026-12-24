@@ -4378,6 +4378,21 @@ Not yet: a scene that itself opens moved aside still has its picture in the midd
 
 Checked: type check, tests, build. On an emulated iPhone 13, from a scene of one's own with its shape 160 px right of the middle, opening Orbitals in Play with its script held back: the picture's middle at 96 of 390 px before, 195 after; the same from Edit, in the middle.
 
+### Step 352: a camera for scenes, and Garden's goes to the flower touched (the owner: "when I click the orange flower, it actually zoomed in on it, like in a videographic way. And I'm curious to what extent we should implement something like a camera"; "Proceed. Build as drafted.")
+
+What was seen was an accident: the view kept the chosen entity within it, a rule of the editor's that held in Play too, so a touch on the orange or the white flower moved the whole scene some 150 px in one frame as the flower opened.
+
+- **Nothing chosen or touched moves the view any more**: it is the middle of what shows (`sceneOrigin`; `keptIn` is gone).
+- **`camera`**, an effect of the whole scene, added with ＋ Effect: across, down, zoom, turn and mix, moved by motions and states as any value is (docs/effects-plan.md, "The camera"; `web/render/view.ts`).
+- **`goes to touch`**, a motion: to what is touched, softly, and home once left alone. It is how a camera is played when it is added, and is offered for shapes too. What there is to go to is found in `web/found.ts`.
+- **Garden**: the view eases to the flower touched, half as near again, and comes home after nine seconds, or as something too large to go to is touched.
+- **Trails keep their place in the scene** as the view moves, where a moved view used to wipe them.
+- Reduce Motion: the view is still.
+- A scene of one thing has its camera in the strip ＋ Effect opens, first, as it has no list of the whole scene to add to.
+- Not built: depth, cuts, a second camera, 3D.
+
+Checked: type check, tests (`test/view.test.ts`), build. On an emulated iPhone 13: Garden's orange and pink flowers tapped, one flower to the next, and with Reduce Motion; Comets and Lens with a camera moving and turned; the camera's knobs in Edit, and one added to Pebble and played. Garden at rest at 1280 px. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

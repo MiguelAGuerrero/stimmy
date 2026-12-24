@@ -7,6 +7,7 @@
 // (`repeats`), and a placement repeats in a pattern (`repeat`), step 101.
 
 import type { BehaviourUse, ComponentUse, NodeDefinition } from "../../src/scene/index.ts";
+import { FINGER_FAR } from "../../src/library/index.ts";
 import type { Behaviour } from "../sources/voice.ts";
 
 type Nodes = Record<string, NodeDefinition>;
@@ -22,6 +23,15 @@ export const FINGER = { finger: "finger", x: "fingerAcross", y: "fingerUp" } as 
 export const FOLLOWS = { behaviour: "followsFinger", in: FINGER } as const;
 /** The same, led by a drag that began on it, and no farther than its edge: 1 is its own reach. */
 export const LED = { behaviour: "followsFinger", in: { finger: "drag", x: "dragAcross", y: "dragUp" } } as const;
+
+/** What a camera is played by: it goes to what is touched and comes nearer by `closer`, and home once left alone. Down it goes less far, so the ground stays in view. */
+export const focuses = (camera: string, closer = 0.6, knobs: Readonly<Record<string, number>> = {}) => ({
+  behaviour: "goesToTouch",
+  on: camera,
+  in: { touch: "touched", thing: "touchedThing", x: "touchedAcross", y: "touchedUp" },
+  ...(Object.keys(knobs).length === 0 ? {} : { knobs }),
+  moves: [{ to: `${camera}.x`, from: "across", scale: FINGER_FAR }, { to: `${camera}.y`, from: "up", scale: -0.7 * FINGER_FAR }, { to: `${camera}.zoom`, from: "amount", scale: closer }],
+}) as const;
 
 /**
  * `id`: a phase that turns `rate` cycles a second, adding up step by step, so

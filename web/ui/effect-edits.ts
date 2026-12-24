@@ -6,7 +6,7 @@
 
 import type { Link } from "../../src/core/index.ts";
 import { isBehaviour, isMapping, type BehaviourUse, type EffectUse, type EntityDefinition, type RackDefinition } from "../../src/scene/index.ts";
-import { HELD, TAPPED, turnsBy } from "../scenes/build.ts";
+import { focuses, HELD, TAPPED, turnsBy } from "../scenes/build.ts";
 import { freshRack } from "./links.ts";
 import { playedBy } from "./motion-links.ts";
 
@@ -20,6 +20,8 @@ interface UsualLink {
 
 /** What moves each kind when it is added: an effect is played, not only set. */
 const USUAL_LINKS: Readonly<Record<string, readonly UsualLink[]>> = {
+  // Played by what is touched (`focuses`).
+  camera: [],
   kaleidoscope: [
     { by: "turn", knob: "angle", scale: 360 },
     { by: "tap", knob: "zoom", scale: 0.3 },
@@ -75,6 +77,7 @@ export function withEffect(definition: EntityDefinition, kind: string): { readon
   for (let n = 2; Object.hasOwn(definition.effects ?? {}, name); n++) name = `${kind} ${n}`;
   let next: EntityDefinition = { ...definition, effects: { ...definition.effects, [name]: { kind } } };
   for (const usual of USUAL_LINKS[kind] ?? []) next = withLink(next, name, usual);
+  if (kind === "camera") next = { ...next, racks: { ...next.racks, [freshRack(next, "goes to touch")]: focuses(name) } };
   return { definition: next, name };
 }
 

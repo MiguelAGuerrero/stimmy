@@ -10,6 +10,17 @@
 import type { ComponentKind, EffectKind, LibraryEntry, PropertyKind } from "../scene/index.ts";
 
 export const EFFECTS: Readonly<Record<string, EffectKind>> = {
+  camera: {
+    about: "where the scene is seen from: moved, closer or farther, and turned",
+    view: true,
+    properties: {
+      x: { type: "length", rest: 0, label: "across", about: "what is in the middle of the view, across from the scene's" },
+      y: { type: "length", rest: 0, label: "down", about: "what is in the middle of the view, down from the scene's" },
+      zoom: { type: "number", rest: 1, range: { min: 0.25, max: 5 }, about: "how near: 2, everything twice as large" },
+      angle: { type: "angle", rest: 0, label: "turn", about: "how far the scene is turned about the middle of the view, in degrees, clockwise" },
+      mix: { type: "amount", rest: 1, range: { min: 0, max: 1 }, about: "how far all of it is from the scene as it stands: 0, not at all" },
+    },
+  },
   adjust: {
     about: "the picture's contrast, brightness and colours changed",
     properties: {
@@ -56,7 +67,7 @@ export const EFFECTS: Readonly<Record<string, EffectKind>> = {
  * opacity is its mix, and the kaleidoscope's centre, turn and zoom are its
  * place, turn and scale.
  */
-export const FILTERS: Readonly<Record<string, ComponentKind>> = Object.fromEntries(Object.entries(EFFECTS).map(([name, { about, properties }]) => {
+export const FILTERS: Readonly<Record<string, ComponentKind>> = Object.fromEntries(Object.entries(EFFECTS).filter(([, { view }]) => view !== true).map(([name, { about, properties }]) => {
   const placed = "x" in properties;
   const own = Object.entries(properties).filter(([key]) => key !== "mix" && !(placed && ["x", "y", "angle", "zoom"].includes(key)));
   return [name, {
