@@ -4277,6 +4277,25 @@ Checked: type check, 1088 tests, build, bench; at 390×780 and 320×568 on a rin
 
 Checked: type check, 1090 tests, build; at 390×780: a circle's size as `15 * sqrt(4)`, `index` refused there, a ring's radius as a spiral and by `tri(position * 4) + start`, return and the value's view kept, Add's Layouts with the designs, sunburst added and its slot gone into.
 
+### Step 344: six radial scenes written as formulas (the owner: "There were supposed to be scenes added to show the expressive power of the functions feature")
+
+`web/scenes/radial.ts`: the designs of `docs/mockups/formula-values.html` as scenes to play, after Circle in the launcher. Each is one shape held by a group (Rose, two groups of a line and a bead), its values formulas of `index`, `count` and `position`. The mockup's tapered line is a `free` shape here, its corners written as formulas.
+
+| Scene | Its formulas | Played |
+|---|---|---|
+| Sunburst | length, thickness, lightness and hue all by `wave(position * 8)` | a tap leaps from where it lands; a hold runs the wave faster |
+| Tapered | `gap(r) = 2 * r * tan(pi / count)` cuts each blade to fit, long and short by `wave(index / 2)` | a tap and they trade places; a hold and they go on trading |
+| Iris | blades hung from a ring, each at `position * 360 + 200` | a hold closes them, a tap blinks round, a drag turns them |
+| Rose | `petal(x, k) = abs(cos(k * x * pi))`, a rose of five and one of eight | a hold opens one through the other; a tap lights the beads; a drag turns them |
+| Shell | each `index * golden` round and `3 * pow(1.044, index)` out | it grows for ever; a hold sends it back; a tap lights it from there |
+| Saw blade | teeth `tri(position * 6)` high, their roots `gap(72)` wide | a hold pushes it, and it coasts |
+
+- **A design that moves while its shapes stay** (`flows`): moving a group `along` makes `index` and `position` go on, so every formula that reads them is worked out as the scene runs; the group turned back by as much keeps each copy where it is. So Sunburst's wave goes round still rays, and Shell's seeds go straight out. Nothing new in the engine.
+- **A function's name was drawn over the rest of the formula** in the ƒ field: a chip for one of one's own took the style of the list of functions below (both `fx-own`). The list is `fx-functions` now.
+- Found, and left: a formula cannot read what a motion moves on its own shape, nor a number of the scene's own, so nothing can yet play how many petals a rose has.
+
+Checked: type check, 1121 tests (`test/radial.test.ts`: each design as its formulas say, at rest and played), build. On an emulated iPhone 13: each scene at rest, tapped and held, and in Edit a value of Sunburst, Rose and Shell opened as its formula. A step costs under 0.6 ms for the largest, Rose; Vigil is 0.9 in the same run. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
