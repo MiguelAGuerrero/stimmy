@@ -301,7 +301,8 @@ function write(value: Value, typed: Formula): Written | string {
   const fresh: { readonly term: Term; readonly use: NonNullable<ReturnType<typeof useOfCall>>; rack?: string }[] = [];
   for (const term of terms) {
     const [only, ...others] = term.factors;
-    const as = others.length > 0 || knob === undefined || at?.context === "layout" ? undefined : were.find((one) => one.factors[0] === only && !amounts.has(one.rack))?.rack ?? names.get(only!);
+    // A layout's knob reads a motion in its formula; one it is linked to already stays a link.
+    const as = others.length > 0 || knob === undefined ? undefined : were.find((one) => one.factors[0] === only && !amounts.has(one.rack))?.rack ?? (at?.context === "layout" ? undefined : names.get(only!));
     if (as !== undefined) {
       const use = value.definition.racks![as] as BehaviourUse;
       if (were.some(({ rack }) => rack === as) || suits(use.behaviour, knob!)) {

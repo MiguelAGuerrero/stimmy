@@ -4978,3 +4978,18 @@ Transform open on a whole entity (a scene's one holder of several shapes, or a t
 Not yet: caught on the middles of the things beside it; its numbers in the drawer change on letting go, not on the way.
 
 Checked: type check, tests, build; on an emulated iPhone 13 with the drawer at its lowest, a scene of one thing and one of two: dragged by ✛ and by the box, caught on the middle, undone, and with the tools hidden. Not tried on a real phone.
+
+### Step 401: the emitter, a group whose copies are thrown (the owner: "Let's go ahead with the particle generator")
+
+`docs/particles-plan.md`, steps 2 and 3, "As built". Proposed as a group over a pool; built as an arrangement whose copies are used again (`emits`, `src/scene/emit.ts`), as formulas now read what moves, so everything a group has (its layouts, slots, layers, levels, links) is an emitter's too.
+
+- **`emits: {life, rate, on, pace}`** on an arrangement: `count` the most at once. Its copies' formulas read `age`, `life` and `throw`; `t` is how far through its life each is, so any layout lays it out by time; `thrown(x)` is what `x` was at the throw.
+- **`pace` slows all of it, lives included**, so a long hold no longer ends sparks close to where they began.
+- **Library steps** `flies`, `winds`, `falls`, `comes and goes`, offered only on an emitter.
+- **In Edit**: Emitters in Add, six to start from; `throws` under Layout, with rate, life and pace to link; the copies a rate, or a link on it, needs are made (`roomed`).
+- **Particles**' fountain is one, in place of a template and a route.
+- A link on a layout's knob, written again as the same expression, stays a link (`write` in `web/ui/expression-edits.ts`): it became a formula.
+
+Not built: an emitter's copies as lanes, so past some 200 sparks a pool is cheaper, and Vigil keeps its own.
+
+Checked: type check, tests, build; on an emulated iPhone 13, Particles in Play, a fountain added to a new scene, its rate dragged and linked to a hold, and a tap burst added and tapped. Not tried on a real phone.

@@ -39,8 +39,8 @@
 // and siblings (`trail`, `scope`). The bar is a sheet (web/index.html, "Sheets"): it scrolls
 // within its own height, the scene above it.
 
-import { addedAt, allAlike, inEverySlot, inRoom, fixedSize, byItself, emptyPath, emptySlots, entriesIn, filtersIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, wrappedIn, takenOffAt, withPathAt, movedInto, movedStep, partLabel, pathSplit, repeatGroup, rootFor, withArrangement } from "./compose.ts";
-import { type Ui, addPanel, entryFace, partName, applyStrip, propertyLabel, rowScale, withLock, groupBody, knobRows, madeBody, pathPreview, placeRows, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
+import { addedAt, EMITTERS, allAlike, inEverySlot, inRoom, fixedSize, byItself, emptyPath, emptySlots, entriesIn, filtersIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, wrappedIn, takenOffAt, withPathAt, movedInto, movedStep, partLabel, pathSplit, repeatGroup, rootFor, withArrangement } from "./compose.ts";
+import { formulaField, type Ui, addPanel, entryFace, partName, applyStrip, propertyLabel, rowScale, withLock, groupBody, knobRows, madeBody, pathPreview, placeRows, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
 import { switched } from "./compose.ts";
 import { dial, placePad, type Placing } from "./visual-controls.ts";
 import { blendStrip, previewTile, showChosen } from "./blend-section.ts";
@@ -1093,7 +1093,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       b.addEventListener("click", then);
       return b;
     };
-    row.append(tile([el("span", "stack-count", `×${typeof level.count === "number" ? level.count : "…"}`)], "how many", "How many copies", () => go({ at: "step", group, inner, step: "count" }), chosen === "count" ? "on" : ""));
+    row.append(tile([el("span", "stack-count", `×${typeof level.count === "number" ? level.count : "…"}`)], level.emits === undefined ? "how many" : "throws", level.emits === undefined ? "How many copies" : "How many it throws, and how long each lives", () => go({ at: "step", group, inner, step: "count" }), chosen === "count" ? "on" : ""));
     steps.forEach((step, index) => {
       const name = isEntryUse(step) ? step.use : verbOf(step, hooks.registry);
       const about = isEntryUse(step) ? entryOf(step.use, hooks.registry).about : verbOf(step, hooks.registry);
@@ -1901,6 +1901,44 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       set: (value, final) => (final || ui.live ? setLevel(group, inner, { ...level, count: Math.max(1, Math.round(value)) } as ArrangementRoot) : undefined),
     }).element;
   };
+  /** How an emitter throws: by itself or at each tap, and how many a second, how long each lives and how fast time goes for them. */
+  const emitRows = (group: string, inner: readonly string[], component: string, level: Arrangement, ui: Ui): HTMLElement[] => {
+    const { emits } = level;
+    if (emits === undefined) return [];
+    const at = `${group}/${inner.join("/")}`;
+    const taps = emits.on !== undefined;
+    const when = el("div", "slot-choice", el("span", "knob-name", "throws"), ...([["steadily", false], ["each tap", true]] as const).map(([name, on]) => {
+      const b = el("button", `focus-pattern${on === taps ? " on" : ""}`, name);
+      b.type = "button";
+      b.setAttribute("aria-label", `throws: ${name}`);
+      b.setAttribute("aria-pressed", String(on === taps));
+      b.addEventListener("click", () => {
+        if (on === taps) return;
+        const { on: _on, rate: _rate, ...rest } = emits;
+        setLevel(group, inner, { ...level, emits: on ? { ...rest, on: "tap" } : rest } as ArrangementRoot);
+      });
+      return b;
+    }));
+    const use = hooks.definition().components?.[component];
+    const specs = use === undefined ? {} : componentProperties(use, hooks.registry);
+    const rows = (["rate", "life", "pace"] as const).flatMap((key) => {
+      const written = emits[key];
+      if (typeof written === "string") return [formulaField(key, written, (formula) => setLevel(group, inner, { ...level, emits: { ...emits, [key]: formula } } as ArrangementRoot))];
+      const spec = specs[key];
+      if (spec === undefined) return [];
+      const { min, max } = spec.range!;
+      return [linkable(ui, component).row!(key, numberControl({
+        label: key,
+        value: spec.rest,
+        scale: { min, max },
+        ...(key === "pace" ? { home: 1 } : {}),
+        key: `focus-${key}:${at}`,
+        head: [el("span", "knob-name", key)],
+        set: (value, final) => (final || ui.live ? edit(withProperty(hooks.definition(), `${component}.${key}`, { rest: +value.toFixed(2) }, hooks.registry)) : undefined),
+      }))];
+    });
+    return [when, ...rows];
+  };
   /** How a path's copies take turns at what they hold: a chip a rule. */
   const rules = (group: string, inner: readonly string[], level: Arrangement): HTMLElement[] => {
     const offered = rulesFor(level);
@@ -1919,7 +1957,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** The layouts a path's copies may be placed by, the one it has lit. */
   const strategies = (group: string, inner: readonly string[], level: Arrangement): HTMLElement => {
     const now = (level.steps ?? []).find((step) => isEntryUse(step) && entryOf(step.use, hooks.registry).group === "place") as EntryUse | undefined;
-    const all = entriesIn(hooks.registry, "place");
+    const all = entriesIn(hooks.registry, "place").filter(([, entry]) => entry.needs !== "emits" || level.emits !== undefined);
     const row = el("div", "focus-strategies scroll-x", ...[...all.filter(([, entry]) => entry.container !== undefined), ...all.filter(([, entry]) => entry.container === undefined)].map(([name]) => {
       const b = chip(name, `Lay the copies out by ${name}`, () => {
         if (name !== now?.use) setLevel(group, inner, laidOutBy(level, name, hooks.registry) as ArrangementRoot, `laid out by ${name}`);
@@ -2600,7 +2638,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       // The designs, each a layout whose slots shape what is put in them (they were Compositions until step 343).
       ...entriesIn(hooks.registry, "composition").map(([name, entry]) => libChip(name, entry.about, () => fill({ use: name }, `${name} ${onIt}`), entryFace(name, entry, hooks.registry))),
     ]);
-    section("Paths", entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container === undefined).map(([name, entry]) => libChip(name, `An empty ${name} on each copy, to fill in turn: ${entry.about}`, () => fill(emptyPath(name), `a ${name} on each of ${where}`, name), entryFace(name, entry, hooks.registry))));
+    section("Emitters", EMITTERS.map(({ label, about, root }) => libChip(label, about, () => fill(root, `${label} ${onIt}`, label), entryPicture(label, () => root, hooks.registry, icon("arrange")))));
+    section("Paths", entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container === undefined && entry.needs !== "emits").map(([name, entry]) => libChip(name, `An empty ${name} on each copy, to fill in turn: ${entry.about}`, () => fill(emptyPath(name), `a ${name} on each of ${where}`, name), entryFace(name, entry, hooks.registry))));
     // Groups already in the scene, moved in: each copy then holds that group, one thing edited once.
     if (replace === undefined) {
       const others = Object.keys(definition.arrangements ?? {}).filter((name) => name !== group);
@@ -2635,7 +2674,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // The designs are layouts too, as in Add (step 343).
     into("Layouts", [...entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container !== undefined), ...entriesIn(hooks.registry, "composition")]);
     into("Yours", hooks.parts.offered().filter(([name]) => slotsOfEntry(name, hooks.registry).length > 0));
-    into("Paths", entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container === undefined));
+    into("Paths", entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container === undefined && entry.needs !== "emits"));
     return box;
   };
   /** How far along its path the copies of `component` sit: once round is 1, and it goes round. */
@@ -2953,7 +2992,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           }, `focus:${group}/${inner.join("/")}/${at}`, true));
         } else {
           if (at === undefined) layout.append(strategies(group, inner, level), ...rules(group, inner, level));
-          if (at !== "along") layout.append(countRow(group, inner, level, controls));
+          if (at !== "along") layout.append(...emitRows(group, inner, component, level, controls), countRow(group, inner, level, controls));
           // The layout its copies follow: its knobs at hand, the other steps' a tile away.
           const first = steps.findIndex((s) => isEntryUse(s) && s.off !== true && entryOf(s.use, hooks.registry).group === "place");
           if (at === undefined && first >= 0) {
@@ -3554,7 +3593,7 @@ export function steppedInto(focus: Focus, group: string, path: readonly string[]
 
 /** What an opened step is called in the trail. */
 function stepLabel(level: ArrangementRoot, step: number | "count" | "use" | "along"): string {
-  if (step === "count") return "how many";
+  if (step === "count") return isArrangement(level) && level.emits !== undefined ? "throws" : "how many";
   if (typeof step === "string") return step;
   const it = isArrangement(level) ? level.steps?.[step] : undefined;
   return it !== undefined && isEntryUse(it) ? it.use : "step";

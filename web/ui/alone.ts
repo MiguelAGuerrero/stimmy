@@ -87,14 +87,19 @@ export function aloneOf(definition: EntityDefinition, focus: Focus, touched: rea
     if (key !== undefined && (at.key !== key || at.inner.length !== inner.length)) return [];
     return [{ name, chain: at.chain.slice(0, depth) }];
   });
+  const thrown = [...inner.keys(), inner.length].slice(0, depth).some((k) => (levelAt(root, inner.slice(0, k)) as { readonly emits?: unknown } | undefined)?.emits !== undefined);
   const reach = (name: string) => places[name]?.reach ?? 0;
   const most = copies.reduce((far, { name }) => Math.max(far, reach(name)), 0);
   const chain = copies.find((c) => touched.length >= depth && inCopy(touched, c.chain))?.chain ?? copies.find((c) => reach(c.name) >= most / 2)?.chain ?? inner.map((_, k) => touched[k] ?? 1);
-  const members = copies.filter((c) => inCopy(c.chain, chain)).map((c) => c.name);
+  // What is thrown comes and goes: one copy of it would be nowhere half the time, so all of them stand for it.
+  const members = copies.filter((c) => thrown || inCopy(c.chain, chain)).map((c) => c.name);
   // Nothing in it yet to see by itself: it shows where it is.
   if (filters(members)) return undefined;
   return { id, members: new Set(members), chain, ...holderOf(key === undefined ? holderOfPath(definition, focus.group, members) : components[members[0] ?? ""]?.parent) };
 }
+
+/** What is at `inner`, down from a group's root. */
+const levelAt = (root: object, inner: readonly string[]): unknown => inner.reduce<unknown>((at, key) => (at as { readonly each?: Readonly<Record<string, unknown>> } | undefined)?.each?.[key], root);
 
 /** Whether a component is nested in `holder`, at any depth. */
 function isIn(definition: EntityDefinition, name: string, holder: string): boolean {

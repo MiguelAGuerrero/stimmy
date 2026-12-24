@@ -15,8 +15,7 @@ import { LIBRARY } from "../src/library/index.ts";
 import { createPool, createScene, stepPool, stepScene, wake, type Scene, type SceneDefinition } from "../src/scene/index.ts";
 import { drawScene } from "../web/render/draw.ts";
 import { SCENES } from "../web/scenes/index.ts";
-import { TESSELLATION } from "../test/field.ts";
-import { PARTICLES } from "../web/scenes/particles.ts";
+import { SPARK, TESSELLATION } from "../test/field.ts";
 
 const STEP = 1 / 120;
 /** A step's share of a second at 120 steps a second, in ms. */
@@ -71,9 +70,9 @@ console.log(["scene".padEnd(14), "copies".padStart(6), "nodes".padStart(8), "bui
 for (const [name, entry] of Object.entries(SCENES)) measure(name, entry.scene, 200);
 for (const rings of quick ? [12] : [12, 18, 25]) measure(`tiles ×${3 * rings * (rings + 1) + 1}`, field(rings), rings > 12 ? 30 : 100);
 
-/** A template's pool at scale: the particles' spark, `size` of them, every one live, stepped as the scene steps a pool. */
+/** A template's pool at scale: a spark, `size` of them, every one live, stepped as the scene steps a pool. */
 function measurePool(size: number, times: number): void {
-  const scene = createScene(PARTICLES, LIBRARY);
+  const scene = createScene({ inputs: {}, entities: {}, templates: { spark: { definition: SPARK, racks: [], position: { x: 0, y: 0 }, size: 1, life: 1.9 } } }, LIBRARY);
   const pool = createPool(scene.templates.spark!.pool.patch, size, 1e9);
   for (let i = 0; i < size; i++) wake(pool, { aim: (i % 13) / 13, speed: (i % 7) / 7, h: (i * 37) % 360 });
   const step = time(() => stepPool(pool, STEP), times);

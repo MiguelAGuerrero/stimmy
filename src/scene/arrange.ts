@@ -21,6 +21,15 @@
 // ("fill.h", "radius") as that property's rest. Its own `properties` are
 // formulas too, and win.
 //
+// An emitter (docs/particles-plan.md) is an arrangement whose copies have a
+// time instead of a place (`emits`): each is thrown, lives, and is thrown
+// again, and how far through its copies it is, `t`, is how far through its
+// life. The same steps lay it out, so a line is what its copies go along. Its
+// copies' numbers move, as live values (emit.ts), and besides the others are:
+//
+//   age     seconds since it was thrown    life    how many it has
+//   throw   which throw it is, from 0      hash    a scatter of that
+//
 // Counts are fixed: a count is worked out once, when the definition is
 // expanded, and every formula here gives a constant. What an arrangement makes
 // is plain components (`made` names the arrangement), so the engine, the
@@ -49,6 +58,7 @@
 import type { Link, Node, Property, Shape } from "../core/index.ts";
 import { evaluate, FUNCTIONS, hash, namesIn, withOwn, type Formula, type OwnFunctions, type Scope } from "./formula.ts";
 import { curved } from "./curved.ts";
+import { type Emitting, emitted, thrownBy } from "./emit.ts";
 import { atRest, isLive, restsOf, Sums, workOut, type Emit, type Live, type Val, type Vals } from "./live.ts";
 import { playerFor } from "./motions.ts";
 import { farFrom, NEAR, nearTo, sensed, sensesOf } from "./senses.ts";
@@ -247,9 +257,26 @@ export interface ShapeMade extends Held, Looks {
   readonly over?: readonly Override[];
 }
 
+/**
+ * What makes an arrangement an emitter: its copies are thrown one after
+ * another, and its `count` is the most there are at once. Each is a number or
+ * a formula of what the group knows (never of one copy), so a hold may pour.
+ */
+export interface Emits {
+  /** Seconds each lives. */
+  readonly life: Formula;
+  /** How many a second: as many as keep every copy in the air if absent, unless `on` throws them; never more than that, so none is cut short. */
+  readonly rate?: Formula;
+  /** Throws one each time it comes to be other than 0: "tap". */
+  readonly on?: Formula;
+  /** How fast time goes for it, and all it has thrown: 1 unless it says, and at 0 they hang where they are. */
+  readonly pace?: Formula;
+}
+
 /** `count` copies, each placed by `steps`, each holding `each`. */
 export interface Arrangement extends Held {
   readonly count: Formula;
+  readonly emits?: Emits;
   readonly steps?: readonly Step[];
   readonly each: Readonly<Record<string, Made>>;
   /** What each copy gives whatever is on it, by where the copy is (given.ts): how high and wide it stands, its turn, its size, its hue, how much of it shows. */
@@ -334,8 +361,8 @@ export interface LibraryEntry {
   readonly container?: Container;
   /** For a shape: how it first takes the room it is put in, when not fitted to it. */
   readonly fit?: Fit;
-  /** For a step that reads the rooms a layout gives: it is offered only on one that does. */
-  readonly needs?: "rooms";
+  /** For a step that reads the rooms a layout gives, or an emitter's times: it is offered only on one that does. */
+  readonly needs?: "rooms" | "emits";
   /** False for a layout whose copies do not follow one another along a path (a sunflower's seeds): no guide is drawn for it. */
   readonly guide?: false;
 }
@@ -344,6 +371,8 @@ export interface LibraryEntry {
 export const ARRANGEMENT_BUDGET = 2000;
 
 /** The numbers every copy has; a step may not set them. */
+/** The numbers a copy of an emitter has besides. */
+export const EMITTED = ["age", "life", "throw"] as const;
 export const COPY_NUMBERS = ["i", "n", "t", "u", "depth", "hash", "cell.x", "cell.y", "cell.w", "cell.h", "box.w", "box.h"] as const;
 
 const FRAME = ["x", "y", "angle", "scale"] as const;
@@ -531,6 +560,8 @@ interface Making {
   readonly shared: Map<string, string>;
   /** How many entries deep the expansion is, to refuse an entry that uses itself. */
   uses: number;
+  /** Something in it is an emitter. */
+  emits?: true;
   /** The functions formulas call: the library's, or for a guide, with `hash` held steady. */
   readonly functions: Functions;
   /** Arithmetic on values that may be live, its nodes written into `nodes`. */
@@ -634,6 +665,7 @@ function doStep(step: Step, env: Env, doing: Doing, making: Making): void {
     if (!makesStep(entry.makes) && !isEntryUse(entry.makes)) throw new Error(`"${step.use}" makes ${isSelectMade(entry.makes) ? "a selector" : `a ${isShapeMade(entry.makes) ? "shape" : "composition"}`}, not a step: ${isSelectMade(entry.makes) ? "use it in a step's \"where\"" : "hold it in \"each\""}`);
     // Nothing to do where the layout before it gives no rooms: a ring put in place of a row.
     if (entry.needs === "rooms" && env.values["slot.w"] === undefined) return;
+    if (entry.needs === "emits" && env.numbers.age === undefined) return;
     if (++making.uses > 64) throw new Error(`the entry "${step.use}" uses entries 64 deep: it may use itself`);
     runStep(entry.makes as Step, { numbers: env.numbers, knobs: knobsOf(step, entry, env, making), values: env.values }, doing, making);
     making.uses--;
@@ -643,7 +675,7 @@ function doStep(step: Step, env: Env, doing: Doing, making: Making): void {
   const own: Record<string, Val> = {};
   for (const [name, formula] of Object.entries(step.let ?? {})) own[name] = workOut(formula, scopeOf(env, own), sums, functions);
   const taken = (name: string) => {
-    if ((COPY_NUMBERS as readonly string[]).includes(name) || name.startsWith("parent.")) throw new Error(`a step ${isMoveStep(step) ? "moves" : "sets"} "${name}", one of a copy's own numbers`);
+    if ((COPY_NUMBERS as readonly string[]).includes(name) || (EMITTED as readonly string[]).includes(name) || name.startsWith("parent.")) throw new Error(`a step ${isMoveStep(step) ? "moves" : "sets"} "${name}", one of a copy's own numbers`);
   };
   if (isMoveStep(step)) {
     for (const [name, spec] of Object.entries(step.move)) {
@@ -871,9 +903,10 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
   const count = Math.round(counted);
   if (!(count >= 1)) throw new Error(`the arrangement "${name}" is made ${counted} times: it must come out 1 or more`);
   if (Object.keys(making.out).length + count > ARRANGEMENT_BUDGET) throw new Error(`the arrangement "${making.root}" makes more than ${ARRANGEMENT_BUDGET} components`);
-  const parent = Object.fromEntries(Object.entries(env.numbers).map(([key, value]) => [key.startsWith("sense.") ? key : `parent.${key}`, value]));
+  const parent = handedNumbers(env.numbers);
+  const emitting = made.emits === undefined ? undefined : emittingOf(made, made.emits, count, env, making);
   // Its copies moved on along its path: each placed where the copy `along` of the way on was, wrapping round.
-  const on = sums.multiply(laid.along, count);
+  const on = made.emits === undefined ? sums.multiply(laid.along, count) : 0;
   const all = making;
   const as = depth === 0 ? all.root : made.as;
   const own = as === undefined ? undefined : all.own?.get(as);
@@ -884,12 +917,17 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
   for (let i = 0; i < count; i++) {
     if (own !== undefined && all.live !== undefined) making = { ...all, live: liveFor(i)! };
     const at_ = on === 0 ? i : sums.remainder(sums.add(i, on), count);
-    const numbers = { ...parent, i: at_, n: count, t: sums.divide(at_, count), u: count > 1 ? sums.divide(at_, count - 1) : 0, depth: depth - (env.base ?? 0), hash: hash(i + (depth - (env.base ?? 0)) * 7919 + atRest(env.numbers.i ?? 0) * 104729), ...cells(atRest(at_)) };
+    const deep = depth - (env.base ?? 0);
+    const seed = deep * 7919 + atRest(env.numbers.i ?? 0) * 104729;
+    const thrown = emitting === undefined ? undefined : thrownBy(emitting, i, laid.along, seed, sums, making.emit);
+    // What a throw holds is scattered again each time it is thrown.
+    const again = env.numbers.throw;
+    const numbers: Record<string, Val> = { ...parent, i: at_, n: count, t: sums.divide(at_, count), u: count > 1 ? sums.divide(at_, count - 1) : 0, depth: deep, hash: again === undefined ? hash(i + seed) : sums.maths("hash", sums.add(sums.multiply(again, 104729), i + deep * 7919)), ...cells(atRest(at_)), ...thrown?.numbers };
     const values: Record<string, Val> = { ...env.values, ...HOME };
     const copyEnv: Env = { ...env, numbers, values };
     const doing: Doing = { values, moves: Object.fromEntries(Object.entries(moves).map(([key, list]) => [key, [...list]])) };
     for (const step of made.steps ?? []) runStep(step, copyEnv, doing, making);
-    const local: LiveFrame = { x: sums.multiply(values.x!, laid.wide), y: sums.multiply(values.y!, laid.tall), angle: values.angle!, scale: values.scale! };
+    const local: LiveFrame = { x: sums.multiply(values.x!, laid.wide), y: sums.multiply(values.y!, laid.tall), angle: values.angle!, scale: thrown === undefined ? values.scale! : sums.multiply(values.scale!, thrown.lives) };
     const handed = handedDown(values);
     if (gives?.[i]?.hue !== undefined) handed["given.hue"] = gives[i]!.hue!;
     const holding = heldBy(made, i, { ...env, numbers: { ...numbers, "at.x": local.x, "at.y": local.y }, values: handed }, values, spaced, making, gives?.[i]);
@@ -930,6 +968,38 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
 }
 
 // ---------------------------------------------------------------- slots
+
+/** An arrangement's copies' numbers as what they hold reads them: `parent.` before each, but for what the scene is doing and an emitter's times, which are its own until it is an emitter itself. */
+const handedNumbers = (numbers: Vals): Record<string, Val> =>
+  Object.fromEntries(Object.entries(numbers).flatMap(([key, value]): [string, Val][] => (key.startsWith("sense.") ? [[key, value]] : THROWN.includes(key) ? [[key, value], [`parent.${key}`, value]] : [[`parent.${key}`, value]])));
+const THROWN: readonly string[] = [...EMITTED, "throw.now"];
+
+/** An emitter's clock and how long its copies live, from what the group knows. */
+function emittingOf(made: Arrangement, emits: Emits, count: number, env: Env, making: Making): Emitting {
+  const driven = making.live?.get(emits)?.knobs;
+  const read = (key: keyof Emits): Val | undefined => driven?.[key] ?? (emits[key] === undefined ? undefined : workOut(withOwnIn(emits[key]!, making), scopeOf(env), making.sums, making.functions));
+  const life = read("life")!;
+  making.emits = true;
+  if (!(atRest(life) > 0)) throw new Error(`what "${making.root}" throws lives ${atRest(life)} seconds: it must be more than 0`);
+  return emitted({ count, life, rate: read("rate"), on: read("on"), pace: read("pace") }, making.sums, making.emit);
+}
+/** Leave out the nodes nothing comes to read: an emitter's copies have numbers their formulas may not ask for, each worked out every step. */
+function prune({ nodes, links }: Making): void {
+  const read = new Set<string>();
+  const next = links.map((link) => link.from);
+  for (let id = next.pop(); id !== undefined; id = next.pop()) {
+    if (read.has(id) || !Object.hasOwn(nodes, id)) continue;
+    read.add(id);
+    // Every name it holds: a setting that is no node's name leads nowhere.
+    const names = (part: unknown): void => {
+      if (typeof part === "string") next.push(part);
+      else if (typeof part === "object" && part !== null) Object.values(part).forEach(names);
+    };
+    names(nodes[id]);
+  }
+  for (const id of Object.keys(nodes)) if (!read.has(id)) delete nodes[id];
+}
+const withOwnIn = (formula: Formula, making: Making): Formula => (typeof formula === "string" ? withOwn(formula, making.use.functions) : formula);
 
 /** What the steps set that is handed on to what a copy holds: all but its place and its room. */
 const handedDown = (values: Readonly<Record<string, Val>>): Record<string, Val> => Object.fromEntries(Object.entries(values).filter(([key]) => !(FRAME as readonly string[]).includes(key) && !key.startsWith("room.") && !key.startsWith("slot.")));
@@ -1113,10 +1183,11 @@ function spotsOf(made: Arrangement, count: number, laid: Laid, env: Env, making:
   const steps = (made.steps ?? []).filter((step) => step.off !== true && !isMoveStep(step));
   const cells = cellsOf(made, count, still, aside);
   const on = atRest(laid.along) * count;
+  const life = lifeOf(made, scopeOf(still), making.functions);
   return Array.from({ length: Math.min(count, most) }, (_, i) => {
     const at = on === 0 ? i : (((i + on) % count) + count) % count;
     const values: Record<string, Val> = { ...still.values, ...HOME };
-    const numbers = { ...still.numbers, ...copyNumbers(at, count, hash(i)), ...cells(at) };
+    const numbers = { ...still.numbers, ...copyNumbers(at, count, hash(i), life), ...cells(at) };
     for (const step of steps) runStep(step, { ...still, numbers, values }, { values, moves: {} }, aside);
     return { x: atRest(values.x!) * atRest(laid.wide), y: atRest(values.y!) * atRest(laid.tall), u: numbers.u };
   });
@@ -1602,6 +1673,7 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
   const senses = sensesOf(use, registry, isPath ? { ...frameOf(path), ...live?.get(made)?.place } : {}, name, making.sums, making.emit, racks);
   make(made, name, { frame: isPath ? HOME : frameOf(path), anchor }, { numbers: senses, knobs: {}, values: sceneRoom(use, registry) }, {}, 0, making, undefined, isPath || path === undefined ? undefined : { layers: {}, opacity: path.opacity, looks: looksOf(path) }, laidBy(path, live?.get(made)?.place));
   const { [pathName(name)]: _path, ...inside } = own;
+  if (making.emits === true) prune(making);
   return { components: making.out, controls: inside, nodes: making.nodes, links: making.links, own: own_, touching: making.touching };
 }
 
@@ -1723,6 +1795,14 @@ const LAID: Readonly<Record<"wide" | "tall", PropertyKind>> = {
   tall: { type: "number", rest: 1, range: { min: 0, max: 10 }, label: "height", about: "the path's height alone, multiplied: its copies keep their shape", section: "transform" },
 };
 
+/** What an emitter has besides, on its path: how many a second, how long each lives, and how fast time goes for them all. */
+const EMITS: Readonly<Record<"rate" | "life" | "pace", PropertyKind>> = {
+  rate: { type: "number", rest: 0, range: { min: 0, max: 60 }, label: "rate", about: "how many it throws a second", section: "shape" },
+  life: { type: "number", rest: 2, range: { min: 0.1, max: 20 }, label: "life", about: "seconds each lives", section: "shape" },
+  pace: { type: "number", rest: 1, range: { min: 0, max: 4 }, label: "pace", about: "how fast time goes for it and all it has thrown", section: "shape" },
+};
+const atCount = (made: Arrangement): number => (typeof made.count === "number" ? made.count : 1);
+
 /**
  * Every control of the group `name`, its own path first: a component for each
  * path, each thing a path's copies hold and each group over it, with where
@@ -1770,6 +1850,11 @@ export function controlsOf(name: string, root: ArrangementRoot, registry: Regist
     for (const [key, kind] of Object.entries(registry.components?.[PATH]?.properties ?? {})) slots.push({ property: key, kind: { ...kind, rest: (settings as Readonly<Record<string, unknown>> | undefined)?.[key] as number | undefined ?? kind.rest }, part: made, of: "place", key, at: [...at, "path", key] });
     if (isEntryUse(made)) slots.push(...knobSlots(made, at, ""));
     else {
+      const { emits } = made;
+      if (emits !== undefined) for (const [key, own] of Object.entries(EMITS)) {
+        const written = emits[key as keyof Emits] ?? (key === "rate" ? (emits.on === undefined && typeof emits.life === "number" ? +(atCount(made) / emits.life).toFixed(2) : 0) : own.rest);
+        if (typeof written === "number") slots.push({ property: key, kind: { ...own, rest: written }, part: emits, of: "knobs", key, at: [...at, "emits", key] });
+      }
       const steps = made.steps ?? [];
       const keys = stepKeys(steps);
       steps.forEach((step, k) => {
@@ -1865,6 +1950,11 @@ export function withControl(name: string, root: ArrangementRoot, component: stri
   if (slot === undefined) return undefined;
   if (slot.opens === undefined) {
     const written = setAt(root, slot.at, rest) as ArrangementRoot;
+    if (slot.at.at(-2) === "emits") {
+      const holder = slot.at.slice(0, -2);
+      const at = (from: unknown) => holder.reduce<unknown>((within, one) => (within as Record<string | number, unknown> | undefined)?.[one], from) as Arrangement;
+      return setAt(written, [...holder, "count"], enough(at(root), at(written))) as ArrangementRoot;
+    }
     if (slot.of !== "values" || slot.at.at(-2) !== "properties") return written;
     const holder = slot.at.slice(0, -2);
     const at = (from: unknown) => holder.reduce<unknown>((within, one) => (within as Record<string | number, unknown> | undefined)?.[one], from) as Made;
@@ -1879,6 +1969,16 @@ export function withControl(name: string, root: ArrangementRoot, component: stri
   if (at.length > 0) return setAt(root, at, opened) as ArrangementRoot;
   const { parent, path, reach } = root;
   return { ...opened, ...(parent === undefined ? {} : { parent }), ...(path === undefined ? {} : { path }), ...(reach === undefined ? {} : { reach }) } as unknown as ArrangementRoot;
+}
+
+/** The most an emitter may come to be made to have at once by its rate and its life alone. */
+export const THROWN_AT_MOST = 400;
+/** The count of `is`, an emitter `was` with its rate or its life changed: as many as those two now ask for, and no fewer than there were unless it had just enough. */
+function enough(was: Arrangement, is: Arrangement): Formula {
+  const asks = ({ emits }: Arrangement) => (typeof emits?.rate === "number" && typeof emits.life === "number" ? Math.min(THROWN_AT_MOST, Math.max(1, Math.ceil(emits.rate * emits.life - 1e-6))) : undefined);
+  const [had, now] = [asks(was), asks(is)];
+  if (typeof is.count !== "number" || now === undefined) return is.count;
+  return had === is.count ? now : Math.max(is.count, now);
 }
 
 /**
@@ -2001,7 +2101,11 @@ function resolveArrangement(root: ArrangementRoot, registry: Registry, functions
 }
 
 /** A copy's numbers at index `at` (fractional between copies) of `count`, its `hash` given. */
-const copyNumbers = (at: number, count: number, hashed: number) => ({ i: at, n: count, t: at / count, u: count > 1 ? at / (count - 1) : 0, depth: 0, hash: hashed });
+const copyNumbers = (at: number, count: number, hashed: number, life?: number) => ({ i: at, n: count, t: at / count, u: count > 1 ? at / (count - 1) : 0, depth: 0, hash: hashed, ...(life === undefined ? {} : restThrown(at, count, life)) });
+/** An emitter's copy at rest: as far through its life as it is through the copies, so its guide is the way they go. */
+const restThrown = (at: number, count: number, life: number) => ({ age: (at / count) * life, life, throw: Math.floor(at), u: at / count });
+/** Seconds what an arrangement throws lives, at rest; undefined for one that is no emitter. */
+const lifeOf = (made: Arrangement, scope: Vals, functions: Functions): number | undefined => (made.emits === undefined ? undefined : evaluate(made.emits.life, restsOf(scope), functions));
 
 /** An arrangement's layout as a function of a copy's index, its entry uses resolved; undefined for fewer than two copies or what is not an arrangement. */
 function layoutPath(root: ArrangementRoot, registry: Registry, functions: Functions): { count: number; unguided: boolean; at: (index: number, hashed: number) => GuidePoint } | undefined {
@@ -2011,9 +2115,10 @@ function layoutPath(root: ArrangementRoot, registry: Registry, functions: Functi
   const steps = (arrangement.steps ?? []).filter((step) => step.off !== true && !isMoveStep(step));
   const unguided = steps.some((step) => isEntryUse(step) && registry.entries?.[step.use]?.guide === false);
   const cells = cellsOf(arrangement, count, { numbers: {}, knobs, values: sceneRoom(root, registry) }, making);
+  const life = lifeOf(arrangement, knobs, functions);
   const at = (index: number, hashed: number): GuidePoint => {
     const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
-    const env = { numbers: { ...copyNumbers(index, count, hashed), ...restsOf(cells(index)) }, knobs, values };
+    const env = { numbers: { ...copyNumbers(index, count, hashed, life), ...restsOf(cells(index)) }, knobs, values };
     const doing: Doing = { values, moves: {} };
     for (const step of steps) runStep(step, env, doing, making);
     return { x: values.x! * (root.path?.wide ?? 1), y: values.y! * (root.path?.tall ?? 1) };
@@ -2041,7 +2146,7 @@ export function copiesActedOn(root: ArrangementRoot, index: number, registry: Re
   return Array.from({ length: count }, (_, i) => {
     const at_ = along === 0 ? i : (((i + along) % count) + count) % count;
     const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
-    const env = { numbers: { ...copyNumbers(at_, count, hash(i)), ...restsOf(cells(at_)) }, knobs, values };
+    const env = { numbers: { ...copyNumbers(at_, count, hash(i), lifeOf(arrangement, knobs, FUNCTIONS)), ...restsOf(cells(at_)) }, knobs, values };
     const doing: Doing = { values, moves: {} };
     for (const before of steps.slice(0, index)) if (before.off !== true) runStep(before, env, doing, making);
     return acts(step, env, making) !== 0;
@@ -2085,7 +2190,7 @@ export function copiesAfter(root: ArrangementRoot, upto: number, registry: Regis
   const cells = cellsOf({ ...arrangement, steps }, resolved.count, { numbers: {}, knobs, values: sceneRoom(root, registry) }, making);
   return Array.from({ length: count }, (_, i) => {
     const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
-    const env = { numbers: { ...copyNumbers(i, resolved.count, hash(i)), ...restsOf(cells(i)) }, knobs, values };
+    const env = { numbers: { ...copyNumbers(i, resolved.count, hash(i), lifeOf(arrangement, knobs, FUNCTIONS)), ...restsOf(cells(i)) }, knobs, values };
     const doing: Doing = { values, moves: {} };
     for (const step of steps) runStep(step, env, doing, making);
     return { x: values.x!, y: values.y!, angle: values.angle!, scale: values.scale!, values };
@@ -2229,11 +2334,12 @@ export function slotsOf(root: ArrangementRoot, registry: Registry, at?: readonly
     if (!(count >= 1) || (visited += count) > ARRANGEMENT_BUDGET) return;
     const arrangement = held;
     const steps = (arrangement.steps ?? []).filter((step) => step.off !== true && !isMoveStep(step));
-    const parentNumbers = Object.fromEntries(Object.entries(env.numbers).map(([key, value]) => [`parent.${key}`, value]));
+    const parentNumbers = handedNumbers(env.numbers);
+    const life = lifeOf(arrangement, scopeOf(env), FUNCTIONS);
     const along = (settings?.along ?? 0) * count;
     const cells = cellsOf(arrangement, count, env, placing);
     const local = (at_: number, hashed: number, by: Making): { frame: Frame; env: Env; values: Readonly<Record<string, Val>> } => {
-      const numbers = { ...parentNumbers, i: at_, n: count, t: at_ / count, u: count > 1 ? at_ / (count - 1) : 0, depth: depth - (env.base ?? 0), hash: hashed, ...cells(at_) };
+      const numbers = { ...parentNumbers, i: at_, n: count, t: at_ / count, u: count > 1 ? at_ / (count - 1) : 0, depth: depth - (env.base ?? 0), hash: hashed, ...(life === undefined ? {} : restThrown(at_, count, life)), ...cells(at_) };
       const values: Record<string, Val> = { ...env.values, x: 0, y: 0, angle: 0, scale: 1 };
       const copyEnv: Env = { ...env, numbers, values };
       for (const step of steps) runStep(step, copyEnv, { values, moves: {} }, by);

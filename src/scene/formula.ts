@@ -74,6 +74,7 @@ export const FUNCTIONS: Readonly<Record<string, { readonly arity: number; readon
   pulse: { arity: 1, fn: (x) => (fract(x) < 0.5 ? 1 : 0), about: "on and off over turns: 1 for the first half of each, 0 for the second" },
   step: { arity: 2, fn: (edge, x) => (x < edge ? 0 : 1), about: "step(edge, x): 0 below the edge, 1 from it" },
   hash: { arity: 1, fn: hash, about: "a scatter of its argument into 0 up to 1, always the same for the same argument" },
+  thrown: { arity: 1, fn: (x) => x, about: "in an emitter: as it was when this copy was thrown, kept for its life" },
   deg: { arity: 1, fn: (x) => (x * 180) / Math.PI, about: "radians as degrees" },
   rad: { arity: 1, fn: (x) => (x * Math.PI) / 180, about: "degrees as radians" },
 };
