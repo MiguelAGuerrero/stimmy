@@ -307,3 +307,18 @@ test("a hit and a tail apart in the sound are read as one, laid together after i
   const channels = [samples];
   assert.equal(laidTogether(channels, rate, { ...GROUND, end: 2 }), channels);
 });
+
+test("a tone's overtones, each worked out from its last two samples, stay in tune to its end", () => {
+  const samples = toneSamples("sawtooth");
+  const step = (2 * Math.PI * 220) / 44100;
+  // Late in it, where a drift would be largest: how loud it is there, taken from its first overtones as they should be.
+  const from = Math.round(2 * 44100);
+  let [up, own] = [0, 0];
+  let across = 0;
+  for (let i = from; i < from + 4410; i++) {
+    let v = 0;
+    for (let n = 1; n <= 20; n++) v += (0.5 / n) * Math.sin(step * n * i);
+    [up, own, across] = [up + v * v, own + samples[i]! ** 2, across + v * samples[i]!];
+  }
+  assert.ok(across / Math.sqrt(up * own) > 0.99, String(across / Math.sqrt(up * own)));
+});

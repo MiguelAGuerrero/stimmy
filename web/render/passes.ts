@@ -130,6 +130,10 @@ class Glow extends BloomNode {
     const made = (BloomNode.prototype as unknown as { _getSeparableBlurMaterial(context: unknown, reach: number): THREE.NodeMaterial })._getSeparableBlurMaterial;
     return made.call(this, context, reach * GLOW_PIXELS);
   }
+  /** Whether its blurs are made: as what reads it is first compiled. */
+  get made(): boolean {
+    return (this as unknown as { _highPassFilterMaterial: unknown })._highPassFilterMaterial !== null;
+  }
 }
 
 /** The most light a picture is taken to hold, and the least that is seen: under one step of 8 bits, in linear light. */

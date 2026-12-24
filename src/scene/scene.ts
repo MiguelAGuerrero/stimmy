@@ -42,8 +42,8 @@
 // No entity reads another during a step, so the order of phase 2 never
 // changes the result.
 
-import { carryLanes, carryState, compile, createLanes, createState, finiteInput, isSettled, laneOutput, lanesSettled, LanesDiffer, laneView, step, stepLanes, type Lanes, type Source, type State } from "../core/index.ts";
-import { buildRack, expandRepeats, instantiate, eventRules, type Entity, type EntityDefinition, type Feeds, type Parameter, type Registry } from "./entity.ts";
+import { carryLanes, carryState, compile, createLanes, createState, finiteInput, finish, isSettled, laneOutput, lanesSettled, LanesDiffer, laneView, step, stepLanes, type Lanes, type Pieces, type Source, type State } from "../core/index.ts";
+import { buildRack, expandRepeats, instantiate, instantiating, eventRules, type Entity, type EntityDefinition, type Feeds, type Parameter, type Registry } from "./entity.ts";
 import { collectEvents, type EventRule } from "./events.ts";
 import { clear, createPool, isLive, nextToWake, stepPool, wake, type Pool } from "./pool.ts";
 import { CLEARED, ENDED, givenValue, WAKE, type Route, type Routed, type SceneEvent, type SpawnRoute } from "./routes.ts";
@@ -285,8 +285,14 @@ function hearsOf(definition: EntityDefinition, feed: Patch | undefined, patch: P
 }
 
 function live(written: Placement, registry: Registry, state?: (patch: Entity["patch"]) => State, feedState?: (patch: Patch) => State, name = "an entity"): LiveEntity {
+  return finish(living(written, registry, state, feedState, name));
+}
+/** The same, a piece at a time. */
+function* living(written: Placement, registry: Registry, state?: (patch: Entity["patch"]) => State, feedState?: (patch: Patch) => State, name = "an entity"): Pieces<LiveEntity> {
   const placement = written.definition.repeats === undefined && written.definition.arrangements === undefined ? written : { ...written, definition: expandRepeats(written.definition, registry) };
-  const entity = instantiate(placement.definition, placement.racks, registry);
+  yield;
+  const entity = yield* instantiating(placement.definition, placement.racks, registry);
+  yield;
   const feeds = feedsOf(placement);
   let feed: LiveEntity["feed"];
   if (feeds !== undefined) {
@@ -507,9 +513,15 @@ export interface SceneOptions {
 
 /** The scene `definition`, running: every entity built and given a fresh state, every pool made. */
 export function createScene(written: SceneDefinition, registry: Registry, options: SceneOptions = {}): Scene {
+  return finish(creatingScene(written, registry, options));
+}
+
+/** The same, a piece at a time: for a page that is drawing another meanwhile. */
+export function* creatingScene(written: SceneDefinition, registry: Registry, options: SceneOptions = {}): Pieces<Scene> {
   checkRoot(written);
   // Repeats made first: from here on every placement and definition is plain.
   const definition = expandScene(written, registry);
+  yield;
   // Names first: a name that is both would otherwise be misread by the checks below.
   checkNames(definition);
   checkTree(definition.entities);
@@ -523,10 +535,10 @@ export function createScene(written: SceneDefinition, registry: Registry, option
   for (const route of definition.routes ?? []) checkRoute(route, named, eventsOf, registry);
   checkInputs(definition, registry);
   const entities: Record<string, LiveEntity> = {};
-  for (const [name, placement] of Object.entries(definition.entities)) entities[name] = live(placement, registry, undefined, undefined, name);
+  for (const [name, placement] of Object.entries(definition.entities)) entities[name] = yield* living(placement, registry, undefined, undefined, name);
   const templates: Record<string, LiveTemplate> = {};
   for (const [name, template] of Object.entries(definition.templates ?? {})) {
-    const entity = instantiate(template.definition, template.racks, registry);
+    const entity = yield* instantiating(template.definition, template.racks, registry);
     const pool = createPool(entity.patch, template.size, template.life);
     templates[name] = {
       definition: template.definition,
@@ -542,6 +554,7 @@ export function createScene(written: SceneDefinition, registry: Registry, option
     };
   }
   const scene: Scene = { registry, entities, templates, groups: {}, copies: {}, routes: definition.routes ?? [], inputs: definition.inputs ?? {}, pending: [], shaped: {}, reaching: {}, leaning: {}, cut: [], time: 0, placed: {}, ...(definition.root === undefined ? {} : { root: definition.root }) };
+  yield;
   if (options.lanes !== false) {
     for (const [name, placement] of Object.entries(written.entities)) {
       if (placement.repeat === undefined) continue;

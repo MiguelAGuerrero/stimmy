@@ -55,6 +55,12 @@ export interface Picture {
    * remembers as it was. `still`: nothing in the scene has moved since.
    */
   render(stage: THREE.Scene, camera: THREE.OrthographicCamera, effects: readonly EffectNow[], drawing: Pick<SceneDrawing, "lit" | "ops">, dt?: number, still?: boolean): void;
+  /**
+   * Compile what drawing what `arrange` gives would need, drawing nothing: a scene that is to come,
+   * whose first picture would else wait for it. Done a little at a time, by three, a pass after another,
+   * so it is arranged again for each: what is drawn meanwhile uses the same shapes.
+   */
+  ready(arrange: () => Readonly<Parameters<Picture["render"]>>): Promise<void>;
   /** Whether something remembered would still be seen to change, though the scene is still. */
   readonly fading: boolean;
   dispose(): void;
@@ -152,7 +158,32 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
     return memory;
   };
 
-  return {
+  const it: Picture = {
+    async ready(arrange) {
+      for (let pass = 0; ; pass++) {
+        let at = 0;
+        let compiled: Promise<void> | undefined;
+        // Every pass ends in the renderer's own `render`, so what each would draw is known by asking for it all.
+        renderer.render = (scene, camera) => {
+          // One that only empties a picture draws nothing.
+          if ((scene as THREE.Object3D).children.length === 0 && !(scene instanceof THREE.Mesh)) return;
+          if (at++ === pass) compiled = renderer.compileAsync(scene, camera);
+        };
+        try {
+          const drawn = arrange();
+          it.render(...drawn);
+          // A bloom draws its blurs by itself, just before the pass that reads it, with what is made as that is compiled.
+          for (const { blooms } of chainOf(drawn[2].map(({ kind }) => kind)).passes) for (const bloom of blooms) if (bloom.made) bloom.updateBefore({ renderer } as unknown as THREE.NodeFrame);
+        } finally {
+          delete (renderer as { render?: unknown }).render;
+          renderer.setRenderTarget(null);
+        }
+        if (compiled === undefined) return;
+        await compiled;
+        // In a frame of its own, before the scene showing is drawn over it.
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+    },
     render(stage, camera, effects, { lit: litThere, ops }, dt = 0, still = false) {
       // From here on, points are as the camera sees them: the scene's, turned as it is.
       const turn = camera.rotation.z;
@@ -270,4 +301,5 @@ export function createPicture(renderer: THREE.WebGPURenderer): Picture {
       chains.clear();
     },
   };
+  return it;
 }

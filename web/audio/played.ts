@@ -128,6 +128,8 @@ export function toneSamples(wave: (typeof WAVES)[number]): Float32Array<ArrayBuf
     if (n % 2 === 0) return [];
     return [[n, wave === "square" ? 0.8 / n : wave === "triangle" ? (n % 4 === 1 ? 0.9 : -0.9) / (n * n) : 1]];
   });
+  // Each overtone's sine from its last two, so nothing is worked out twice: a tone is made as a scene comes, and is not to be waited for.
+  const sines = partials.map(([n, high]) => ({ high: high!, turn: 2 * Math.cos(step * n!), now: 0, last: -Math.sin(step * n!) }));
   let seed = 22222;
   for (let i = 0; i < out.length; i++) {
     const t = i / TONE_RATE;
@@ -136,7 +138,12 @@ export function toneSamples(wave: (typeof WAVES)[number]): Float32Array<ArrayBuf
     if (wave === "noise") {
       seed = (seed * 1103515245 + 12345) % 2147483648;
       v = seed / 1073741824 - 1;
-    } else for (const [n, high] of partials) v += high! * Math.sin(step * n! * i);
+    } else for (const sine of sines) {
+      v += sine.high * sine.now;
+      const next = sine.turn * sine.now - sine.last;
+      sine.last = sine.now;
+      sine.now = next;
+    }
     out[i] = v * loud * 0.8;
   }
   return out;

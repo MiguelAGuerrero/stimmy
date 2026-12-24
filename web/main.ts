@@ -1013,6 +1013,7 @@ const stateBand = createStateBand({
     if (focusBar?.stating !== undefined) focusBar.showStates(chartKey(held.inner ?? held.outer));
     holdState(held, holding?.trying);
   },
+  rename: (id, name) => stateChart.rename(id, name),
   try: (on) => holding !== undefined && holdState(holding, on),
   back: () => {
     if (withinState()) return focusHead().querySelector<HTMLButtonElement>(".focus-where .focus-back")?.click();

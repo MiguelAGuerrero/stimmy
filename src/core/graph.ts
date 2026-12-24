@@ -29,6 +29,7 @@
 // category: generators, detectors, responses and states. Links' envelopes and
 // transitions are shorthand for the responses adsr and transition.
 
+import { finish, type Pieces } from "./pieces.ts";
 import type { Curve, Patch } from "./link.ts";
 import { adsr, limitRate, transition } from "../library/presets/index.ts";
 
@@ -346,8 +347,17 @@ function sortByDependency(waitsFor: ReadonlyMap<string, readonly string[]>, loop
  * not be changed after first use.
  */
 export function compile(patch: Patch): Compiled {
+  return finish(compiling(patch));
+}
+
+/** How many properties or nodes are gone through between one place it can be left and the next. */
+const AT_ONCE = 128;
+/** The same, a piece at a time. */
+export function* compiling(patch: Patch): Pieces<Compiled> {
   const cached = compiled.get(patch);
   if (cached !== undefined) return cached;
+  let gone = 0;
+  const enough = () => ++gone % AT_ONCE === 0;
 
   for (const [name, property] of Object.entries(patch.properties)) {
     const range = property.range;
@@ -429,7 +439,9 @@ export function compile(patch: Patch): Compiled {
     if (into === undefined) linksTo.set(to, [i]);
     else into.push(i);
   });
+  yield;
   for (const [name, property] of Object.entries(patch.properties)) {
+    if (enough()) yield;
     let sum: Ref = property.rest;
     const blended = (blend: string) => (linksTo.get(name) ?? []).filter((i) => (patch.links[i]!.blend ?? "add") === blend);
     blended("set").forEach((i) => {
@@ -545,6 +557,7 @@ export function compile(patch: Patch): Compiled {
   const compiledNodes = new Map<string, CompiledNode>();
   const waitsFor = new Map<string, string[]>();
   for (const [id, node] of nodes) {
+    if (enough()) yield;
     const sources = sourcesOf(node, resolveOuter);
     const entry: CompiledNode = node.op === "group" ? { id, node, sources, group: compileGroup(id, node) } : { id, node, sources };
     compiledNodes.set(id, entry);
@@ -564,6 +577,7 @@ export function compile(patch: Patch): Compiled {
     waitsFor.set(id, deps);
   }
 
+  yield;
   const loop = (id: string) => `Node "${id}" is part of a loop; a loop must pass through "previous"`;
   const order = sortByDependency(waitsFor, loop).map((id) => compiledNodes.get(id)!);
 
