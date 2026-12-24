@@ -13,29 +13,28 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 [hidden]{display:none!important}
 svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 button:disabled{opacity:.3}
-#app{position:relative;height:100%;max-width:430px;margin:auto;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;overflow:hidden}
+#app{position:relative;height:100%;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;overflow:hidden}
 #scene{flex:1;position:relative;touch-action:none}
 #scene canvas{position:absolute;inset:0;width:100%;height:100%}
 #undos{position:absolute;right:8px;top:8px;display:flex}
 #undos button{width:44px;height:44px;display:grid;place-items:center;color:var(--dim)}
 #drawer{flex:none;height:296px;background:var(--panel);border-top:1px solid var(--line);border-radius:14px 14px 0 0;display:flex;flex-direction:column;padding:0 12px}
-#app[data-tall] #drawer{height:min(560px,calc(100% - 170px))}
-#grip{flex:none;height:18px;display:grid;place-items:center;width:100%}
+#grip{touch-action:none;cursor:ns-resize;flex:none;height:18px;display:grid;place-items:center;width:100%}
 #grip::after{content:"";width:40px;height:4px;border-radius:2px;background:#5a6080}
 #trail{flex:none;display:flex;align-items:center;height:36px;gap:2px}
 #trail .up{color:#a9b6ff;height:44px;padding:0 4px 0 0;display:flex;align-items:center;gap:4px;white-space:nowrap}
 #trail i{font-style:normal;color:var(--dim);padding:0 5px}
 #trail b{flex:1;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #trail .tool{width:44px;height:40px;display:grid;place-items:center;color:var(--ink)}
-#body{flex:1;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:8px;padding-bottom:12px;overscroll-behavior:contain}
+#body{flex:1;container-type:inline-size;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:8px;padding-bottom:12px;overscroll-behavior:contain}
 .fields{flex:none;display:grid;grid-template-columns:1fr 1fr auto;gap:8px}
+.fields[data-one]{grid-template-columns:1fr auto}
 .field{height:38px;display:flex;align-items:center;gap:8px;padding:0 10px;border:1px solid var(--line2);border-radius:11px;background:var(--raised);text-align:left}
 .field span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .field svg{width:15px;height:15px;color:var(--dim)}
 .field[aria-pressed=true]{border-color:#fff}
 /* the diagram: a touch above, the sound below, ribbons between */
-#map{flex:none;position:relative;height:130px;touch-action:none}
-#app[data-tall] #map{height:216px}
+#map{flex:none;position:relative;height:var(--map,130px);touch-action:none}
 #map>canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #slots{position:absolute;left:0;right:0;top:0;height:46px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 #app[data-tall] #slots{height:78px}
@@ -54,6 +53,34 @@ button:disabled{opacity:.3}
 .edge{position:absolute;width:32px;margin-left:-16px;z-index:2;touch-action:none;cursor:ew-resize}
 .edge::after{content:"";position:absolute;left:15px;top:0;bottom:0;width:2px;background:#fff}
 .edge::before{content:"";position:absolute;left:10px;bottom:-5px;width:12px;height:12px;border-radius:50%;background:#fff}
+/* beside the scene, where the screen is wide or on its side */
+@media (min-width:700px),(orientation:landscape) and (max-height:500px){
+#app{flex-direction:row}
+#app #drawer{height:100%!important;width:clamp(340px,46%,600px);border:0;border-left:1px solid var(--line);border-radius:0;padding-top:6px}
+#grip{display:none}}
+/* low: the drawer as a toolbar, one row */
+#app[data-low] #body{overflow:hidden;padding-bottom:0}
+#app[data-low] #map>canvas,#app[data-low] #labels,#app[data-low] .edge,#app[data-low] .fields{display:none}
+#app[data-low] #map{height:46px}
+#app[data-low] #panel{display:flex!important;overflow-x:auto;scrollbar-width:none;gap:6px;height:46px;align-items:center;flex:none}
+#app[data-low] #panel:empty{display:none!important}
+#app[data-low] .row{display:flex;flex:none;gap:6px}
+#app[data-low] .row>span{display:none}
+#app[data-low] .row+.row{border-left:1px solid var(--line2);padding-left:7px}
+#app[data-low] .row>div{display:flex;overflow:visible}
+#app[data-low] .four .chip{padding:0 12px}
+#app[data-low] .cards{display:flex;gap:6px}
+#app[data-low] .cards>*{flex:none;width:auto;min-width:80px}
+/* what a gesture changes */
+.gestures{flex:none;display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.gesture{height:46px;border-radius:10px;border:1px solid var(--line);background:var(--raised);font-size:12.5px;line-height:17px}
+.gesture small{display:block;font-size:11.5px;color:#a9b6ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 3px}
+.knobs{display:grid;gap:2px}
+.knob{display:grid;grid-template-columns:86px 1fr 52px;gap:10px;align-items:center;height:40px;font-size:13px}
+.knob button{text-align:left;height:40px;line-height:17px;white-space:nowrap}
+.knob small{display:block;color:#a9b6ff;font-size:12px}
+.knob input{width:100%;height:40px;margin:0;accent-color:var(--k,var(--accent));touch-action:pan-y}
+.knob output{text-align:right;color:var(--dim);font-variant-numeric:tabular-nums}
 /* what is chosen from */
 .row{flex:none;display:grid;grid-template-columns:68px 1fr;align-items:center}
 .row>span{color:var(--dim);font-size:13px}
@@ -71,6 +98,7 @@ button:disabled{opacity:.3}
 .four .chip{padding:0;height:42px}
 .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .cards .does{width:auto}
+@container (max-width:330px){.slot,.does{padding-left:5px;padding-right:4px}.slot strong,.does{font-size:11.5px;letter-spacing:-.2px}.row{grid-template-columns:60px 1fr}.four .chip{font-size:12px}}
 #toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:#262b45;padding:8px 14px;border-radius:18px;white-space:nowrap}
 </style></head><body>
 <div id="app">
@@ -104,14 +132,14 @@ var Engine = (function(exports) {
 	// web/sources/phases.ts
 	/** The least an attack or a release may be: 0.08 s, or a sixth of a very short sound. A wind-up may be nothing: a drum has none. */
 	const least = (part) => Math.min(.08, (part.end - part.start) / 6);
-	const clamp$2 = (v, min, max) => Math.max(min, Math.min(max, v));
+	const clamp$3 = (v, min, max) => Math.max(min, Math.min(max, v));
 	/** Two edges kept inside the part that plays, in order and apart. */
 	function fitPhases({ attack, release }, part) {
 		const room = least(part);
-		const a = clamp$2(Number.isFinite(attack) ? attack : part.start, part.start, part.end - 2 * room);
+		const a = clamp$3(Number.isFinite(attack) ? attack : part.start, part.start, part.end - 2 * room);
 		return {
 			attack: a,
-			release: clamp$2(Number.isFinite(release) ? release : a, a + room, part.end - room)
+			release: clamp$3(Number.isFinite(release) ? release : a, a + room, part.end - room)
 		};
 	}
 	/** A jump this large, as a share of the peak, is an attack; without one, the sound swells to it. */
@@ -183,7 +211,7 @@ var Engine = (function(exports) {
 	const LEAST_PART = .04;
 	/** A phase shorter than this is none: a drum has no build-up. */
 	const NOTHING = .02;
-	const clamp$1 = (v, min, max) => Math.max(min, Math.min(max, v));
+	const clamp$2 = (v, min, max) => Math.max(min, Math.min(max, v));
 	/** A part for each phase that is there. */
 	function partsFrom(phases, within) {
 		const { attack, release } = fitPhases(phases, within);
@@ -216,7 +244,7 @@ var Engine = (function(exports) {
 	}
 	/** A part from `a` to `b`, either way round: of the first role there is none of yet, or a hit. */
 	function newPart(parts, a, b, within) {
-		const start = clamp$1(Math.min(a, b), within.start, within.end - LEAST_PART);
+		const start = clamp$2(Math.min(a, b), within.start, within.end - LEAST_PART);
 		const role = [
 			"attack",
 			"windup",
@@ -226,7 +254,7 @@ var Engine = (function(exports) {
 			id: newPartId(parts),
 			role,
 			start,
-			end: clamp$1(Math.max(a, b), start + LEAST_PART, within.end)
+			end: clamp$2(Math.max(a, b), start + LEAST_PART, within.end)
 		};
 	}
 	/** Where one more part goes when none is said: the widest stretch not marked, or the middle. */
@@ -260,15 +288,15 @@ var Engine = (function(exports) {
 	/** One end of a part moved to `t`: it stops at the other, and at the sound's ends. */
 	const withEnd = (parts, id, end, t, within) => parts.map((it) => it.id !== id ? it : end === "start" ? {
 		...it,
-		start: clamp$1(t, within.start, it.end - LEAST_PART)
+		start: clamp$2(t, within.start, it.end - LEAST_PART)
 	} : {
 		...it,
-		end: clamp$1(t, it.start + LEAST_PART, within.end)
+		end: clamp$2(t, it.start + LEAST_PART, within.end)
 	});
 	/** A part slid to start at `t`, as long as it was. */
 	const slidTo = (parts, id, t, within) => parts.map((it) => {
 		if (it.id !== id) return it;
-		const start = clamp$1(t, within.start, within.end - (it.end - it.start));
+		const start = clamp$2(t, within.start, within.end - (it.end - it.start));
 		return {
 			...it,
 			start,
@@ -473,7 +501,7 @@ var Engine = (function(exports) {
 		length: still$1(3),
 		strength: wave$1([1, 9], 1)
 	});
-	const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+	const clamp$1 = (v, min, max) => Math.max(min, Math.min(max, v));
 	/** The number `seed` gives, 0 to 1: the same each time (mulberry32's first). */
 	function drawn(seed) {
 		const a = seed + 0x6d2b79f5 | 0;
@@ -520,7 +548,7 @@ var Engine = (function(exports) {
 				if (name === "pitch" && it.varies === "chance") value = inScale(value);
 			}
 		}
-		return clamp(value, min, max);
+		return clamp$1(value, min, max);
 	}
 	/** A step quieter than this, or shorter, is a rest. */
 	const SILENT = .02;
@@ -590,7 +618,7 @@ var Engine = (function(exports) {
 					const rate = 2 ** (semitones / 12);
 					const strength = valueAt(b, "strength", i);
 					const shake = grain ? (drawn(b.seed * 31 + i * 2 + 1) * 2 - 1) * SHAKE : 0;
-					const from = clamp(region.start + size * Math.min(.98, valueAt(b, "place", i)) + shake, part.start, region.end - .01);
+					const from = clamp$1(region.start + size * Math.min(.98, valueAt(b, "place", i)) + shake, part.start, region.end - .01);
 					const lasts = Math.min(gap * valueAt(b, "length", i), (region.end - from) / rate);
 					if (strength >= SILENT && lasts >= SHORTEST_STEP && at < 60) {
 						const before = steps.at(-1);
@@ -871,6 +899,34 @@ var Engine = (function(exports) {
 			spot: now !== void 0 && (byHand || now.how === how) ? now.spot : HOWS[how].spot
 		}));
 	}
+	/** What of a touch bends the steps: time held, speed and strength from 0 to 1, across and up from -1 to 1. */
+	const BENDS = [
+		"held",
+		"across",
+		"up",
+		"speed",
+		"strength"
+	];
+	/** What it bends. */
+	const BENT = [
+		"loudness",
+		"pitch",
+		"tempo",
+		"place",
+		"brightness",
+		"length",
+		"reverse"
+	];
+	const BENT_LABELS = {
+		loudness: "Loudness",
+		pitch: "Pitch",
+		tempo: "Tempo",
+		place: "Place",
+		brightness: "Brightness",
+		length: "Length",
+		reverse: "Reverse"
+	};
+	const MOST_PULLS = 3;
 	const plays = (how, spot) => ({
 		how,
 		spot
@@ -1041,6 +1097,79 @@ var Engine = (function(exports) {
 			}
 		}
 	};
+	const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+	const UNBENT = {
+		loudness: 1,
+		tempo: 1,
+		length: 1,
+		pitch: 0,
+		place: 0,
+		brightness: 1,
+		reverse: 0
+	};
+	/** What a touch does to a step. Across and up go both ways; what cannot go below nothing reads them from 0 to 1. */
+	function bentBy(bends, pulls) {
+		const out = { ...UNBENT };
+		for (const bend of BENDS) {
+			const x = pulls[bend];
+			const share = bend === "across" || bend === "up" ? (x + 1) / 2 : x;
+			for (const { to, amount } of bends[bend] ?? []) {
+				const scale = amount >= 0 ? 1 - amount + amount * share : 1 + amount * share;
+				if (to === "loudness" || to === "brightness") out[to] *= scale;
+				else if (to === "pitch") out.pitch += bend === "across" ? inScale(24 * amount * x) : 24 * amount * x;
+				else if (to === "tempo") out.tempo *= 2 ** (3 * amount * x);
+				else if (to === "length") out.length *= 2 ** (2 * amount * x);
+				else out[to] += amount * share;
+			}
+		}
+		return out;
+	}
+	/** One for each thing that bends a voice, made so that what it bends is heard: a tap is soft, then hard. */
+	const GESTURES = {
+		Tap: {
+			lasts: .08,
+			strength: .3,
+			then: {
+				after: .5,
+				lasts: .08
+			}
+		},
+		Hold: { lasts: 2.4 },
+		Across: {
+			lasts: 1.8,
+			speed: .5,
+			across: [-1, 1]
+		},
+		Up: {
+			lasts: 1.8,
+			speed: .5,
+			up: [-1, 1]
+		},
+		Flick: {
+			lasts: .18,
+			speed: 1,
+			across: [-.6, .6]
+		}
+	};
+	/** What each is the gesture of. */
+	const GESTURE_BENDS = {
+		Tap: "strength",
+		Hold: "held",
+		Across: "across",
+		Up: "up",
+		Flick: "speed"
+	};
+	/** Where a gesture's touch is `t` seconds in; undefined once it has let go. */
+	function gestureAt({ lasts, speed = 0, across, up, strength = 1 }, t) {
+		if (t >= lasts) return void 0;
+		const on = (way) => way === void 0 ? 0 : way[0] + (way[1] - way[0]) * clamp(t / lasts, 0, 1);
+		return {
+			strength,
+			across: on(across),
+			up: on(up),
+			speed
+		};
+	}
 	// web/audio/example.ts
 	const EXAMPLE_RATE = 22050;
 	/** The wind-up's samples, from -1 to 1. */
@@ -1824,14 +1953,22 @@ var Engine = (function(exports) {
 		return node;
 	}
 	exports.BEHAVIOURS = BEHAVIOURS;
+	exports.BENT = BENT;
+	exports.BENT_LABELS = BENT_LABELS;
 	exports.EXAMPLE_RATE = EXAMPLE_RATE;
+	exports.GESTURES = GESTURES;
+	exports.GESTURE_BENDS = GESTURE_BENDS;
 	exports.HOWS = HOWS;
 	exports.MOST_PARTS = MOST_PARTS;
+	exports.MOST_PULLS = MOST_PULLS;
 	exports.ROLES = ROLES;
 	exports.ROLE_LABELS = ROLE_LABELS;
 	exports.SLOTS = SLOTS;
 	exports.SLOT_LABELS = SLOT_LABELS;
+	exports.UNBENT = UNBENT;
+	exports.bentBy = bentBy;
 	exports.findPhases = findPhases;
+	exports.gestureAt = gestureAt;
 	exports.newPart = newPart;
 	exports.ofRole = ofRole;
 	exports.partAt = partAt;
@@ -1895,31 +2032,37 @@ function take(b){behaviour=b;const it=E.BEHAVIOURS[b];bends=it.bends;slots=Objec
 const stepsFor=({how,id})=>{const r=regionOf(id);return E.stepsOf({rows:[[{...E.HOWS[how].block,part:"x"}]]},[{id:"x",role:"attack",start:r.start,end:r.end}],r,PERIOD)};
 
 /* ---- playing ---- */
-let voices=[],bend=0,level=0;
-function sound(slot,{loop=false,from=0,what=slots[slot]}={}){if(!what)return;const c=audio(),out=c.createGain();out.gain.value=.8;out.connect(c.destination);
- const v={slot,what,it:stepsFor(what),out,start:c.currentTime+.03+from,next:0,loop,marks:[],until:Infinity};voices.push(v);pump();tick();return v}
-function hush(v,t=.05){if(!v||v.done)return;v.done=true;v.until=ctx.currentTime+t*3;v.out.gain.setTargetAtTime(0,ctx.currentTime,t);setTimeout(()=>v.out.disconnect(),t*6000)}
+let voices=[],level=0,pulls={held:0,across:0,up:0,speed:0,strength:1},hand,downAt=0;
+function sound(slot,{loop=false,from=0,what=slots[slot]}={}){if(!what)return;const c=audio(),out=c.createGain(),low=c.createBiquadFilter();out.gain.value=.8;low.frequency.value=18000;out.connect(low);low.connect(c.destination);
+ const v={slot,what,it:stepsFor(what),r:regionOf(what.id),out,low,clock:c.currentTime+.03+from,pos:0,next:0,loop,marks:[],until:Infinity};voices.push(v);pump();tick();return v}
+function hush(v,t=.05){if(!v||v.done)return;v.done=true;v.until=ctx.currentTime+t*3;v.out.gain.setTargetAtTime(0,ctx.currentTime,t);setTimeout(()=>v.low.disconnect(),t*6000)}
 const quiet=()=>voices.forEach(v=>hush(v,.015));
-const PENTA=[0,3,5,7,10];const scaled=s=>{const o=Math.floor(s/12);return o*12+PENTA.reduce((a,b)=>Math.abs(b-(s-o*12))<Math.abs(a-(s-o*12))?b:a)};
-function pump(){if(!ctx)return;const now=ctx.currentTime;for(const v of voices){while(!v.done){let s=v.it.steps[v.next];
-  if(!s){if(!v.loop){v.until=v.start+v.it.end;break}v.start+=Math.max(.1,v.it.length);v.next=0;continue}
-  const t=v.start+s.at;if(t>now+.12)break;v.next++;
-  const amount=(bends.across??[]).find(p=>p.to==="pitch")?.amount??0,semi=v.part?0:scaled(24*amount*bend),k=2**(semi/12);
-  const p={...s,rate:s.rate*k,semitones:s.semitones+semi,lasts:s.lasts/k};E.playStep(ctx,v.out,source,p,Math.max(now+.002,t));v.marks.push({at:Math.max(now,t),step:p})}
+/* What the rest of the touch does, as the app does it: read each time, bent into every step. */
+let was=0;
+function feel(now){const dt=Math.min(.1,now-was);was=now;if(hand){pulls.across=hand.across;pulls.up=hand.up;pulls.strength=hand.strength;pulls.held=Math.min(1,(now-downAt)/2.5);pulls.speed+=(hand.speed-pulls.speed)*(1-Math.exp(-dt/(hand.speed>pulls.speed?.03:.15)))}else{pulls.held*=Math.exp(-dt/1.2);pulls.speed*=Math.exp(-dt/1.1)}}
+function pump(){if(!ctx)return;const now=ctx.currentTime;feel(now);const bent=E.bentBy(bends,pulls);for(const v of voices){const by=v.part?E.UNBENT:bent;v.low.frequency.setTargetAtTime(by.brightness>.98?18000:260*70**by.brightness,now,.03);
+ while(!v.done){const s=v.it.steps[v.next];
+  if(!s){if(!v.loop){if(!v.over)v.until=Math.max(now,...v.marks.map(m=>m.at+m.step.lasts));v.over=true;break}v.clock+=Math.max(.06,v.it.length-v.pos)/by.tempo;v.pos=0;v.next=0;continue}
+  const t=v.clock+(s.at-v.pos)/by.tempo;if(t>now+.12)break;v.clock=t;v.pos=s.at;v.next++;
+  const rate=s.rate*2**(by.pitch/12),from=clamp(s.from+by.place*(v.r.end-v.r.start),v.r.start,v.r.end-.02);
+  const p={...s,rate,from,semitones:s.semitones+by.pitch,strength:s.strength*by.loudness,reversed:s.reversed||Math.random()<by.reverse,lasts:Math.max(.01,Math.min(s.lasts*by.length*s.rate/rate,(v.r.end-from)/rate))};
+  if(p.strength<.02)continue;E.playStep(ctx,v.out,source,p,Math.max(now+.002,t));v.marks.push({at:Math.max(now,t),step:p})}
   v.marks=v.marks.filter(m=>m.at+m.step.lasts>now-.1)}
  voices=voices.filter(v=>now<v.until+.1)}
 setInterval(pump,25);
 let holding,resting,holdTimer;
 const rest=()=>{if(slots.rest&&!resting&&ctx&&!at?.part)resting=sound("rest",{loop:true,from:.6})};
 /* A touch on the shape: it lands, is held, lets go. */
-function down(x){stopTry();hush(resting);resting=undefined;bend=x;sound("touch");
+function down(touch){hush(resting);resting=undefined;hand={across:0,up:0,speed:0,strength:1,...touch};downAt=audio().currentTime;pulls={...pulls,held:0,across:hand.across,up:hand.up,strength:hand.strength};sound("touch");
  const wait=slots.touch?.how==="Once"?Math.min(.3,stepsFor(slots.touch).end):slots.touch?.3:0;holdTimer=setTimeout(()=>holding=sound("hold",{loop:true}),wait*1000);pressed=true;tick()}
-function lift(){if(!pressed)return;pressed=false;clearTimeout(holdTimer);hush(holding);holding=undefined;voices.filter(v=>v.slot==="touch"&&slots.touch?.how!=="Once").forEach(v=>hush(v));sound("go");bend=0;rest()}
+function lift(){if(!pressed)return;pressed=false;clearTimeout(holdTimer);hush(holding);holding=undefined;voices.filter(v=>v.slot==="touch"&&slots.touch?.how!=="Once").forEach(v=>hush(v));sound("go");hand=undefined;rest()}
 let pressed=false,trying=[];
-const stopTry=()=>{trying.forEach(clearTimeout);trying=[]};
+const stopTry=()=>{trying.forEach(clearTimeout);trying.forEach(clearInterval);trying=[];if(pressed)lift()};
 /* One moment alone, or a whole touch, heard without a finger on the shape. */
-function hear(slot){stopTry();quiet();holding=resting=undefined;bend=0;if(slot){const v=sound(slot,{loop:slot==="hold"||slot==="rest"});if(v?.loop)trying.push(setTimeout(()=>hush(v),2600))}
- else{down(0);trying.push(setTimeout(()=>{lift()},1500))}}
+function hear(slot){stopTry();quiet();pressed=false;holding=resting=undefined;hand=undefined;pulls={held:0,across:0,up:0,speed:0,strength:1};if(slot){const v=sound(slot,{loop:slot==="hold"||slot==="rest"});if(v?.loop)trying.push(setTimeout(()=>hush(v),2600))}
+ else gesture({lasts:1.5})}
+function gesture(g){const start=performance.now();down(E.gestureAt(g,0));const run=setInterval(()=>{const now=E.gestureAt(g,(performance.now()-start)/1000);if(now)return void(hand=now);clearInterval(run);lift();if(g.then)trying.push(setTimeout(()=>gesture(g.then),g.then.after*1000))},25);trying.push(run)}
+function hearGesture(name){stopTry();quiet();holding=resting=undefined;pressed=false;gesture(E.GESTURES[name])}
 function hearPart(p){stopTry();quiet();holding=resting=undefined;const v=sound("part",{what:{how:"Once",id:p.id}});v.part=true}
 document.addEventListener("visibilitychange",()=>{if(document.hidden){stopTry();quiet();holding=resting=undefined}});
 
@@ -1929,8 +2072,15 @@ const remember=(b=snap())=>{past.push(b);future=[]};
 $("#undo").onclick=()=>{future.push(snap());put(past.pop())};$("#redo").onclick=()=>{past.push(snap());put(future.pop())};
 const setSlot=(slot,next)=>{remember();const{[slot]:_,...others}=slots;slots=next?{...others,[slot]:next}:others;behaviour="Custom";render();next?hear(slot):quiet()};
 const toast=t=>{const e=$("#toast");e.textContent=t;e.hidden=false;clearTimeout(e.t);e.t=setTimeout(()=>e.hidden=true,1800)};
-const go=to=>{at=to;render()};
-$("#grip").onclick=()=>{$("#app").toggleAttribute("data-tall");render()};
+const go=to=>{at=to;if(size==="low"&&at?.gesture)setSize("mid");render()};
+/* Three heights, and every one between while it is dragged. */
+let size="mid";const HEIGHTS=()=>{const h=innerHeight;return{low:118,mid:Math.min(296,h-120),high:Math.max(296,Math.min(700,h-(h<640?120:170)))}};
+const setSize=s=>{size=s;$("#drawer").style.height=HEIGHTS()[s]+"px";$("#grip").setAttribute("aria-label","Drawer height: "+s)};
+{const g=$("#grip");let d;g.onpointerdown=e=>{g.setPointerCapture(e.pointerId);d={y:e.clientY,h:$("#drawer").offsetHeight}};
+ g.onpointermove=e=>{if(!d||!d.on&&Math.abs(e.clientY-d.y)<6)return;d.on=true;const H=HEIGHTS();$("#drawer").style.height=clamp(d.h+d.y-e.clientY,H.low,H.high)+"px"};
+ g.onpointerup=g.onpointercancel=()=>{if(!d)return;const on=d.on;d=undefined;if(!on)return;const h=$("#drawer").offsetHeight,H=HEIGHTS();setSize(Object.keys(H).reduce((a,b)=>Math.abs(H[b]-h)<Math.abs(H[a]-h)?b:a));g.dragged=true;setTimeout(()=>g.dragged=false,50)};
+ g.onclick=()=>{if(!g.dragged)setSize({low:"mid",mid:"high",high:"low"}[size])}}
+addEventListener("resize",()=>setSize(size));
 $("#file").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;try{const b=await audio().decodeAudioData(await f.arrayBuffer());remember();quiet();load(f.name.replace(/\.\w+$/,""),b);take(behaviour==="Custom"?"Arp":behaviour);go(null)}catch{toast("That file could not be read")}};
 
 /* ---- drawing ---- */
@@ -1940,7 +2090,7 @@ const colourAt=t=>COL[E.partAt(parts,t)?.role]??GREY;
 function face(c,what){const[g,w,h]=sized(c);if(!w||!h)return;const it=stepsFor(what),X=t=>t/it.end*w;let lo=0,hi=0;for(const s of it.steps){lo=Math.min(lo,s.semitones);hi=Math.max(hi,s.semitones)}const room=hi>lo?.4:0,bar=h*(1-room);
  for(const s of it.steps){const a=X(s.at),b=Math.max(a+1.5,X(s.at+s.lasts)),cy=h-bar/2-(hi>lo?(s.semitones-lo)/(hi-lo):0)*h*room;g.globalAlpha=s.grain?.3:1;for(let q=a;q<b-.4;q+=2.4){const u=(q-a)/(b-a),r=real(s.from+(s.reversed?1-u:u)*s.lasts*s.rate),m=Math.max(.6,loudest(r,r+.012)*s.strength*(bar/2-1));g.fillStyle=colourAt(r);g.fillRect(q,cy-m,1.5,2*m)}}}
 /* Heights within the diagram, by the drawer's. */
-const geo=()=>{const tall=$("#app").hasAttribute("data-tall"),h=$("#map").clientHeight,s=tall?78:46,l=22,wave=tall?66:38;return{s,label:h-wave-l-7,y:h-wave-6,wave,h}};
+const geo=()=>{const tall=$("#app").hasAttribute("data-tall"),h=$("#map").clientHeight,s=tall?78:46,l=22,h0=h,wave=tall?Math.round(h*.3):Math.round(h*.29);return{s,label:h-wave-l-7,y:h-wave-6,wave,h}};
 const ox=(t,w)=>t/long*w;
 const litSlots=()=>{const m=new Map();if(!ctx)return m;const now=ctx.currentTime-(ctx.outputLatency||0);for(const v of voices)if(!v.done)for(const{at:t,step}of v.marks)if(now>=t&&now<t+Math.max(.09,step.lasts))m.set(v.slot,[...(m.get(v.slot)??[]),real(step.reversed?step.from+step.lasts*step.rate-(now-t)*step.rate:step.from+(now-t)*step.rate)]);return m};
 function map(){const[g,w]=sized($("#map canvas"));if(!w)return;const{s,label,y,wave}=geo(),lit=litSlots(),cell=(w-18)/4;
@@ -1968,17 +2118,26 @@ const el=(cls,html,label,on,run)=>{const b=document.createElement("button");b.ty
 const esc=s=>s.replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
 const row=(title,cls,items)=>{const r=document.createElement("div");r.className="row";r.innerHTML=`<span>${title}</span>`;const s=document.createElement("div");s.className=cls;s.setAttribute("role","group");s.setAttribute("aria-label",title);s.append(...items);r.append(s);return r};
 const chip=(text,colour,on,run,label=text)=>{const b=el("chip",esc(text),label,on,run);if(colour)b.style.setProperty("--k",colour);return b};
+const box=(cls,items)=>{const d=document.createElement("div");d.className=cls;d.append(...items);return d};
+const titled=(t,d)=>{const r=box("row",[]);r.innerHTML=`<span>${t}</span>`;d.setAttribute("role","group");d.setAttribute("aria-label",t);r.append(d);return r};
+const behaviours=()=>Object.keys(E.BEHAVIOURS).map(n=>{const it=E.BEHAVIOURS[n].slots,k=it.hold??it.touch??it.go,b=el("does",`${n}<canvas></canvas>`,n,n===behaviour,()=>{remember();take(n);go(null);hear()});b.what={how:k.how,id:idFor(k.spot)};return b});
+/* A value as a control: moved it changes at once, let go it is kept and heard. */
+function knob(head,{value,min,max,step,say,label,colour,live,done}){const o=document.createElement("output"),i=document.createElement("input"),k=box("knob",[head,i,o]);Object.assign(i,{type:"range",min,max,step,value});i.setAttribute("aria-label",label);if(colour)k.style.setProperty("--k",colour);o.textContent=say(value);let before;
+ i.oninput=()=>{before??=snap();o.textContent=say(+i.value);live(+i.value)};i.onchange=()=>{if(before){remember(before);before=undefined}render();done()};return k}
+const withPull=(bend,to,amount)=>{bends={...bends,[bend]:bends[bend].map(p=>p.to===to?{to,amount}:p)};behaviour="Custom"};
+const amount=(bend,p,name,head)=>knob(head,{value:p.amount,min:-1,max:1,step:.05,label:`${name}, ${E.BENT_LABELS[p.to]}`,say:v=>(v>0?"+":"")+Math.round(v*100)+"%",live:v=>withPull(bend,p.to,v),done:()=>hearGesture(name)});
+const setBend=(bend,next,name)=>{remember();const{[bend]:_,...o}=bends;bends=next.length?{...o,[bend]:next}:o;behaviour="Custom";render();hearGesture(name)};
 function render(){
  const part=parts.find(p=>p.id===at?.part);if(at?.part&&!part)at=null;const w=$("#map").clientWidth,G=geo();
  $("#undo").disabled=!past.length;$("#redo").disabled=!future.length;
- const title=at?.slot?LABEL[at.slot]:part?E.partName(parts,part):at==="sound"?"Sound":at==="behaviour"?"Behaviour":"Voice";
+ const title=at?.slot?LABEL[at.slot]:part?E.partName(parts,part):at==="sound"?"Sound":at==="behaviour"?"Behaviour":at?.gesture??"Voice";
  const trail=$("#trail");trail.replaceChildren(el("up",I.up+(at?"Voice":"Disc"),at?"Back to Voice":"Back to Disc",undefined,()=>at?go(null):toast("In the app, this goes up to the shape")));trail.insertAdjacentHTML("beforeend",`<i>›</i><b>${title}</b>`);
  if(part){trail.append(el("tool",I.copy,"Copy the part",undefined,()=>{if(parts.length>=E.MOST_PARTS)return toast("Nine parts at most");remember();const n=E.newPart(parts,part.start,part.end,within()),room=long-part.end,by=room>.1?Math.min(room,.12):-Math.min(part.start,.12);parts=[...parts,{...n,role:part.role,start:part.start+by,end:part.end+by}];splice();go({part:n.id})}),
   el("tool",I.bin,"Delete the part",undefined,()=>{remember();const kin=parts.filter(p=>p.id!==part.id&&p.role===part.role)[0];parts=parts.filter(p=>p.id!==part.id);splice();slots=Object.fromEntries(Object.entries(slots).map(([k,v])=>[k,v.id===part.id?{...v,id:kin?.id??"all"}:v]));go(null)}))}
- if(typeof at!=="string"&&!(at?.slot&&!slots[at.slot]))trail.append(el("tool",I.play,part?"Hear the part":at?"Hear it":"Hear a touch",undefined,()=>part?hearPart(part):hear(at?.slot)));
+ if(typeof at!=="string"&&!(at?.slot&&!slots[at.slot]))trail.append(el("tool",I.play,part?"Hear the part":at?"Hear it":"Hear a touch",undefined,()=>part?hearPart(part):at?.gesture?hearGesture(at.gesture):hear(at?.slot)));
  // what it plays, only at the voice's own level
  const f=$(".fields");f.hidden=!!at;f.replaceChildren(el("field",I.wave+`<span>${esc(name)}</span>`+I.down,"Sound: "+name,undefined,()=>go("sound")),el("field",I.steps+`<span>${behaviour}</span>`+I.down,"Behaviour: "+behaviour,undefined,()=>go("behaviour")),el("field","+ Part","Add a part",undefined,()=>{if(parts.length>=E.MOST_PARTS)return toast("Nine parts at most");remember();const r=E.roomFor(parts,within()),n=E.newPart(parts,r.start,r.end,within());parts=[...parts,n];splice();go({part:n.id})}));
- $("#map").hidden=typeof at==="string";
+ const tall=$("#app").hasAttribute("data-tall"),low=$("#app").hasAttribute("data-low");$("#map").hidden=typeof at==="string"||low&&!!at;f.toggleAttribute("data-one",tall);if(tall)f.children[1].remove();
  // the four moments of a touch
  $("#slots").replaceChildren(...SLOTS.map(s=>{const what=slots[s],b=el("slot",`<small>${LABEL[s]}</small><strong>${what?nameOf(what.id):"+"}</strong><canvas></canvas>`,`${LABEL[s]}: ${what?nameOf(what.id)+", "+what.how:"nothing"}`,at?.slot===s,()=>{if(at?.slot===s)return go(null);go({slot:s});if(slots[s])hear(s)});b.style.setProperty("--k",what?colourOf(what.id):GREY);b.classList.toggle("off",part?!(what&&partsOfSlot(what.id).some(p=>p.id===part.id)):false);return b}));
  // the parts, by name, over the wave: labels keep clear of each other
@@ -1997,11 +2156,19 @@ function render(){
   P.append(row("Does","strip",does))}
  else if(part){
   P.append(row("Played by","four",SLOTS.map(s=>{const on=!!slots[s]&&partsOfSlot(slots[s].id).some(p=>p.id===part.id);return chip(LABEL[s],COL[part.role],on,()=>setSlot(s,on?undefined:{how:slots[s]?.how??E.proposed(s)[0].how,id:part.id}))})));
-  P.append(row("Kind","four",E.ROLES.map(r=>chip(E.ROLE_LABELS[r],COL[r],r===part.role,()=>{remember();parts=E.withPart(parts,part.id,{role:r});splice();render()}))))}
+  P.append(row("Kind","four",E.ROLES.map(r=>chip(E.ROLE_LABELS[r],COL[r],r===part.role,()=>{remember();parts=E.withPart(parts,part.id,{role:r});splice();render()}))));
+  if(tall)P.append(titled("Edges",box("knobs",["start","end"].map(e=>knob(box("",[e==="start"?"Starts":"Ends"]),{value:part[e],min:0,max:long,step:.01,label:e==="start"?"Starts":"Ends",colour:COL[part.role],say:v=>v.toFixed(2)+" s",live:v=>{parts=E.withEnd(parts,part.id,e,v,within());edges(parts.find(p=>p.id===part.id));tick()},done:()=>{splice();render();const p=parts.find(p=>p.id===part.id);p&&hearPart(p)}})))))}
+ else if(at?.gesture){const bend=E.GESTURE_BENDS[at.gesture],on=bends[bend]??[];
+  P.append(row("Changes","strip",E.BENT.map(to=>{const has=on.some(p=>p.to===to);return chip(E.BENT_LABELS[to],"#a9b6ff",has,()=>setBend(bend,has?on.filter(p=>p.to!==to):[...on.slice(1-E.MOST_PULLS),{to,amount:.5}],at.gesture))})));
+  P.append(box("knobs",on.map(p=>amount(bend,p,at.gesture,el("",E.BENT_LABELS[p.to],E.BENT_LABELS[p.to],undefined,()=>hearGesture(at.gesture))))))}
+ else if(!at&&!low){const names=Object.keys(E.GESTURES);
+  if(!tall)P.append(box("gestures",names.map(n=>{const on=(bends[E.GESTURE_BENDS[n]]??[]).map(p=>E.BENT_LABELS[p.to]);return el("gesture",`${n}<small>${on.length>1?on[0]+" +"+(on.length-1):on[0]??""}</small>`,[n,...on].join(", "),undefined,()=>{go({gesture:n});hearGesture(n)})})));
+  else{const k=box("knobs",names.flatMap(n=>{const bend=E.GESTURE_BENDS[n],on=bends[bend]??[],head=to=>el("",`${n}<small>${to}</small>`,`${n}: ${to}`,undefined,()=>{go({gesture:n});hearGesture(n)});return on.map(p=>amount(bend,p,n,head(E.BENT_LABELS[p.to])))})),off=names.filter(n=>!bends[E.GESTURE_BENDS[n]]?.length);
+   k.append(box("four",off.map(n=>chip(n+" +",undefined,undefined,()=>{go({gesture:n});hearGesture(n)},`${n}: nothing`))));P.append(titled("Gestures",k),titled("Behaviour",box("strip",behaviours())))}}
  else if(at==="sound"){const g=document.createElement("div");g.className="cards";g.style.gridTemplateColumns="repeat(2,1fr)";g.append(...Object.keys(SOUNDS).map(n=>el("field",I.wave+`<span>${n}</span>`,n,n===name,()=>{remember();quiet();SOUNDS[n]();take(behaviour==="Custom"?"Arp":behaviour);go(null);hear()})),el("field","<span>Import…</span>","Import",false,()=>$("#file").click()));P.append(g)}
- else if(at==="behaviour"){const g=document.createElement("div");g.className="cards";g.append(...Object.keys(E.BEHAVIOURS).map(n=>{const it=E.BEHAVIOURS[n].slots,k=it.hold??it.touch??it.go,b=el("does",`${n}<canvas></canvas>`,n,n===behaviour,()=>{remember();take(n);go(null);hear()});b.what={how:k.how,id:idFor(k.spot)};return b}));P.append(g)}
+ else if(at==="behaviour"){P.append(box("cards",behaviours()))}
  requestAnimationFrame(()=>{document.querySelectorAll(".does").forEach(b=>b.what&&face(b.querySelector("canvas"),b.what));document.querySelectorAll(".slot").forEach((b,i)=>slots[SLOTS[i]]&&face(b.querySelector("canvas"),slots[SLOTS[i]]));
-  document.querySelectorAll(".strip").forEach(s=>{const on=s.querySelector("[aria-pressed=true]");if(on&&on.offsetLeft+on.offsetWidth>s.offsetLeft+s.clientWidth-12)s.scrollLeft=on.offsetLeft-s.offsetLeft-60})});
+  document.querySelectorAll(".strip,#app[data-low] #panel").forEach(s=>{const on=s.querySelector("[aria-pressed=true]");if(on&&on.offsetLeft+on.offsetWidth>s.offsetLeft+s.clientWidth-12)s.scrollLeft=on.offsetLeft-s.offsetLeft-60})});
  tick()}
 const openPart=p=>{if(at?.part===p.id)return go(null);go({part:p.id});hearPart(p)};
 function edges(part){const G=geo(),w=$("#map").clientWidth;for(const e of["start","end"]){const h=$("#e-"+e);h.hidden=!part;if(part){h.style.cssText=`left:${ox(part[e],w)}px;top:${G.y}px;height:${G.wave}px`;h.setAttribute("aria-valuenow",part[e].toFixed(2));h.setAttribute("aria-valuetext",part[e].toFixed(2)+" s")}}}
@@ -2017,12 +2184,14 @@ const end=()=>{const d=drag;drag=undefined;if(!d)return;if(!d.moved){const p=E.p
 M.addEventListener("pointerup",end);M.addEventListener("pointercancel",()=>{if(drag?.moved){parts=drag.before.parts;splice();render()}drag=undefined});
 for(const e of["start","end"])$("#e-"+e).onkeydown=k=>{const by={ArrowLeft:-.02,ArrowRight:.02}[k.key];const p=parts.find(p=>p.id===at?.part);if(!by||!p)return;k.preventDefault();remember();parts=E.withEnd(parts,p.id,e,p[e]+by,within());splice();render()};
 /* ---- touches on the shape ---- */
-const S=$("#scene"),lean=e=>clamp((e.clientX-S.getBoundingClientRect().left)/S.clientWidth*2-1,-1,1);let from=0;
-S.addEventListener("pointerdown",e=>{if(e.target.closest("button"))return;S.setPointerCapture(e.pointerId);from=lean(e);down(0)});
-S.addEventListener("pointermove",e=>{if(pressed&&S.hasPointerCapture?.(e.pointerId))bend=clamp(lean(e)-from,-1,1)});
+const S=$("#scene");let from;
+S.addEventListener("pointerdown",e=>{if(e.target.closest("button"))return;S.setPointerCapture(e.pointerId);stopTry();from={x:e.clientX,y:e.clientY,px:e.clientX,py:e.clientY,t:e.timeStamp};down({})});
+S.addEventListener("pointermove",e=>{if(!pressed||!from||!hand)return;const w=Math.min(S.clientWidth,S.clientHeight*1.4)*.45,dt=Math.max(1,e.timeStamp-from.t),v=Math.hypot(e.clientX-from.px,e.clientY-from.py)/dt;Object.assign(from,{px:e.clientX,py:e.clientY,t:e.timeStamp});hand={...hand,across:clamp((e.clientX-from.x)/w,-1,1),up:clamp((from.y-e.clientY)/w,-1,1),speed:Math.min(1,v/1.2)}});
 S.addEventListener("pointerup",lift);S.addEventListener("pointercancel",lift);
-addEventListener("resize",render);
-SOUNDS["Spliced"]();take("Arp");render();
-window.state=()=>({at,slots,parts:parts.map(p=>[p.id,p.role,+p.start.toFixed(2),+p.end.toFixed(2)]),behaviour,voices:voices.length});
+/* Laid out by the room there is: grids and larger pictures where the drawer is high enough, rows where it is not. */
+function fit(){const h=$("#body").clientHeight,low=h<120,tall=h>=350;$("#app").toggleAttribute("data-tall",tall);$("#app").toggleAttribute("data-low",low);$("#map").style.setProperty("--map",(low?46:tall?Math.min(280,Math.max(200,h*.42)):Math.min(190,Math.max(130,h-114)))+"px");render()}
+new ResizeObserver(fit).observe($("#body"));
+SOUNDS["Spliced"]();take("Arp");setSize("mid");fit();
+window.state=()=>({at,slots,parts:parts.map(p=>[p.id,p.role,+p.start.toFixed(2),+p.end.toFixed(2)]),behaviour,bends,size,pulls,voices:voices.length});
 }
 </script></body></html>
