@@ -574,7 +574,8 @@
       .value-swatch { display: block; height: 20px; border-radius: 6px; background: var(--swatch); box-shadow: inset 0 0 0 1px #ffffff26; }
       .value-colour { display: grid; gap: 8px; touch-action: none; }
       .value-colour .colour-field { height: 64px; }
-      .value-colour .colour-strip { height: 22px; }
+      .value-colour .colour-strip { height: 28px; }
+      .focus-bar[data-lay="high"] .value-alone .value-colour .colour-field { height: 200px; }
       /* Laid out by the drawer's height on a phone (ui/focus.ts, `enrich`; docs/mockups/drawer-heights.html): `data-lay` low, mid or high. */
       .value-face { display: none; }
       /* At its usual height, chips: a value's name and its number on one line, filled as far as it is along its track. */
@@ -637,9 +638,10 @@
       .focus-bar[data-bar] .value-alone .num > .num-head > .knob-name { display: block !important; }
       .focus-bar[data-bar] .value-alone .num .num-field { grid-column: 3 !important; width: 54px !important; height: 32px !important; font-size: 16px !important; }
       .focus-bar[data-bar] .value-alone .num > .row-link { grid-column: 4 !important; }
-      .focus-bar[data-bar] .value-colour { padding: 0 10px; }
-      .focus-bar[data-bar] .value-colour .colour-field { height: 34px; }
-      .focus-bar[data-bar] .value-colour .colour-strip { display: none; }
+      /* A colour is its field, the whole row of it; how vivid is with the drawer higher. */
+      .focus-bar[data-bar]:not(.in-state) .focus-body > .value-alone:has(> .value-colour) { padding: 0; border: 0; border-radius: 14px; background: none; }
+      .focus-bar[data-bar] .value-colour .colour-field { height: 48px; border-radius: 14px; }
+      .focus-bar[data-bar] .value-colour .colour-area:has(> .colour-strip) { display: none; }
       /* Add in columns, a kind in each (ui/add-columns.ts). */
       .add-columns { --row: max(31px, calc((var(--drawer) - 92px) / var(--rows))); display: grid; gap: 0 4px; align-items: start; }
       .focus-bar .components-add:has(.add-columns) { padding: 0; }
@@ -1202,7 +1204,8 @@
       .colour-area canvas { display: block; width: 100%; border-radius: 8px; cursor: crosshair; touch-action: none; }
       .colour-field { height: 116px; }
       .colour-strip { height: 26px; }
-      .colour-spot { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #0008; pointer-events: none; }
+      .colour-notch { position: absolute; top: 3px; bottom: 3px; width: 6px; margin-left: -3px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1px #0008; pointer-events: none; }
+      .colour-spot { position: absolute; width: 20px; height: 20px; margin: -12px 0 0 -12px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #0008; pointer-events: none; }
       /* The screen's safe edges, for scripts to read: an env() is only known once a style is worked out. */
       #safeArea { display: none; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
       .selection-mark { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 1.5px dashed #ffffff59; border-radius: 50%; pointer-events: none; }

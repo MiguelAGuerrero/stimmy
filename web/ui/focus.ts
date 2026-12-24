@@ -51,7 +51,7 @@ import { valuesIn, valueTile, valueTrace, type ValueRow } from "./value-tiles.ts
 import type { ExpressionView } from "./expression-view.ts";
 import type { Shown } from "./formula-edits.ts";
 import { colourAreas } from "./colour-pad.ts";
-import { oklchToHex } from "../render/colour.ts";
+import { oklchToHex, type Oklch } from "../render/colour.ts";
 import { el } from "./dom.ts";
 import { canDuplicate, duplicated } from "./duplicate.ts";
 import { beforeGone, groupedRound, clippable, componentOf, grouped, holdsLayers, maskable, maskedBy, maskOf, movable, movedLayer, onlyLayer, putBeside, withClip, withEntityOpacity, withMask, withoutMask, type LayerAt, type Place } from "./layer-edits.ts";
@@ -96,6 +96,8 @@ export interface FocusHooks {
   readonly expression?: { readonly text: (property: string, measure?: Shown) => string | undefined; readonly view: (property: string, plain: HTMLElement, links: RowLinks, picking: Picking, measure?: Shown) => ExpressionView | undefined };
   /** A component's place taken on its pad, caught on the middles it can meet; undefined where there are none to find. */
   readonly placing?: (component: string) => Placing | undefined;
+  /** The colour at `prefix` (`circle.fill`) as a finger goes over its field, shown in the scene until it is made or let go of (undefined). */
+  readonly tinting?: (prefix: string, colour: Oklch | undefined) => void;
   /** The racks on the chosen entity. */
   readonly racks: () => readonly string[];
   /** The bar was drawn: its header is new. */
@@ -1568,6 +1570,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const rest = (channel: string) => properties[`${prefix.slice(component.length + 1)}.${channel}`]?.rest ?? 0;
       return { l: rest("l"), c: rest("c"), h: rest("h") };
     };
+    /** A colour's field and strip: the scene shows it as the finger goes, and the edit is made as it lets go. */
+    const colourPicking = (prefix: string) =>
+      colourAreas(colourOf(prefix), (colour, final) => {
+        hooks.tinting?.(prefix, final ? undefined : colour);
+        if (!final) return;
+        let next = hooks.definition();
+        for (const channel of ["l", "c", "h"] as const) next = withProperty(next, `${prefix}.${channel}`, { rest: +colour[channel].toFixed(channel === "h" ? 1 : 3) }, hooks.registry);
+        edit(next);
+      });
     const inColour = (key: string) => colours.has(key.slice(0, -2)) && /\.[lch]$/.test(key);
     const found = all.filter((row) => !inColour(row.key));
     const tileOf = (row: ValueRow) => {
@@ -1592,12 +1603,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (hue !== undefined && valued !== undefined) {
       const prefix = valued;
       head.replaceChildren(crumbs([...trail.slice(0, -1), here, { label: hue.label }]));
-      const areas = colourAreas(colourOf(prefix), (colour, final) => {
-        if (!final) return;
-        let next = hooks.definition();
-        for (const channel of ["l", "c", "h"] as const) next = withProperty(next, `${prefix}.${channel}`, { rest: +colour[channel].toFixed(channel === "h" ? 1 : 3) }, hooks.registry);
-        edit(next);
-      });
+      const areas = colourPicking(prefix);
       const taken = takenFrom(prefix);
       if (taken !== undefined && !taken.own) return void body.replaceChildren(whose(taken), ...takenPage(taken), el("div", "value-tiles", ...(["l", "c"] as const).map((channel) => tileOf({ ...hue.rows[channel], label: { l: "lightness", c: "chroma" }[channel] }))));
       const pad = el("div", "value-colour", areas.field, areas.strip);
@@ -1614,12 +1620,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       head.replaceChildren(crumbs(trail));
       view.classList.add("value-rows");
       for (const [prefix, { label, rows }] of colours) {
-        const areas = colourAreas(colourOf(prefix), (colour, final) => {
-          if (!final) return;
-          let next = hooks.definition();
-          for (const channel of ["l", "c", "h"] as const) next = withProperty(next, `${prefix}.${channel}`, { rest: +colour[channel].toFixed(channel === "h" ? 1 : 3) }, hooks.registry);
-          edit(next);
-        });
+        const areas = colourPicking(prefix);
         const pad = el("div", "value-colour", el("small", "", label.replace(/ colour$/, "")), areas.field, areas.strip);
         pad.setAttribute("role", "group");
         pad.setAttribute("aria-label", `${label}: hue across, lightness down, how vivid below`);

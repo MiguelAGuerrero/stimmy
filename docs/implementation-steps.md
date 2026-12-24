@@ -4909,7 +4909,17 @@ The ring and its name stood a fixed way up from the window's foot, on the page l
 - The page left hands on where they stand, from the top (`foot` in `web/opening.ts`), as it does the picture; the next puts them there, kept inside the window if that is turned meanwhile.
 - **Checked**: type check, tests, build; on an emulated phone with the new page's window made 59 px short as it arrives, the ring was 59 px higher before and does not move now, in Play and in Edit; opened from the studio in the same page and in another, and from the studio reached from a session, it never moves. The cause is worked out from that, not seen on a real iPhone.
 
-### Step 395: what an empty view says, and what to press (the owner: "Extrapolate from the motions tab other potential empty views and provision a reasonable message and CTA")
+### Step 395: a colour is one dot, and the scene follows it (the owner: "The color chooser is awkward", "And it has two dots")
+
+- **One dot.** In the lowest drawer the strip for how vivid was hidden but its handle was not: half a second dot showed under the field. It is gone, and at the other heights the strip's handle is a bar, a slider's, so the dot is the colour's alone.
+- **Room.** The field is the whole of the lowest drawer's row (34 px in a pill before, 48 now), and 200 px at the highest. Its dot stays inside it: the ends are 12 px in, and the field is painted as a touch reads it (`alongField`, `web/ui/colour-pad.ts`).
+- **Seen as the finger goes**: the scene takes the colour while a finger is on the drawer's field or strip, as it did from the pad on the scene (`tinting`, `web/main.ts`); before, only on letting go. One edit still, on letting go.
+- **A grey has somewhere to go**: its field was grey all over. It shows colours, and gives them (`fieldChroma`); how vivid at 0 makes it grey again.
+- Not in the lowest drawer: how vivid. The drawer raised, or the drop on the scene, has it.
+
+Checked: type check, tests, build; on an emulated iPhone 13 a circle at the three heights and one held in a row, a colour dragged, made grey and coloured again; at 1280 by 800, and the pad on the scene. Not tried on a real phone.
+
+### Step 396: what an empty view says, and what to press (the owner: "Extrapolate from the motions tab other potential empty views and provision a reasonable message and CTA")
 
 Every view that can hold nothing was opened in a blank scene. Several were blank, some said a word or two ("No loops", "nothing") and none but the sounds' cards had a way on. Each now says in a few words what is not there yet, over one button that puts it there (`emptyView`, `web/ui/empty-view.ts`). This is the one place the UI has a sentence: elsewhere still no explanatory text (step 191).
 
@@ -4931,4 +4941,4 @@ Every view that can hold nothing was opened in a blank scene. Several were blank
 
 In the lowest drawer the words and the button are side by side. Found on the way: Mix's Slices drew nothing at all, not even its "No beats", as what it had drawn last was marked the same as nothing.
 
-Checked: type check, tests, build. In Chromium on an emulated iPhone 13, nearly all of the table on screen and its buttons pressed; the Inspector at 1280 by 800. Not tried on a real phone; the loop editor's, the removed expression's and a searched tray's were not opened.
+Checked: type check, tests, build. In Chromium on an emulated iPhone 13, nearly all of the table on screen and its buttons pressed; the Inspector at 1280 by 800. Not tried on a real phone; the loop editor's and the removed expression's were not opened.
