@@ -220,6 +220,8 @@ export interface Ground {
   readonly peak: (t: number) => number;
   /** Where the whole of its audio ends: a hit and a tail that are apart in it are laid together after this (`joinedOf`). */
   readonly end: number;
+  /** Seconds one cycle of the sound lasts at `t`, where it has a pitch: grains are read whole cycles apart, so they add up and do not cancel. */
+  readonly cycle?: (t: number) => number | undefined;
 }
 
 /** A step made by a voice, `at` the clock's seconds. */
@@ -288,7 +290,7 @@ export function stretchOf(slotted: Pick<Slotted, "spot" | "part">, ground: Pick<
 }
 
 /** Step `i` of a slot, at `at`: which stretch it reads, how, and when the next one comes. */
-export function voiceStep(slot: VoiceStep["slot"], slotted: Slotted, i: number, at: number, by: Shaped, own: Shaped, ground: Ground, period: number): VoiceStep {
+export function voiceStep(slot: VoiceStep["slot"], slotted: Slotted, i: number, at: number, by: Shaped, own: Shaped, ground: Ground, period: number, turned?: number): VoiceStep {
   const { block: b, round, sustain } = HOWS[slotted.how] ?? HOWS.Once!;
   const { start, end, role } = stretchOf(slotted, ground);
   const size = end - start;
@@ -304,6 +306,16 @@ export function voiceStep(slot: VoiceStep["slot"], slotted: Slotted, i: number, 
   // Grains are read from a little either side of their place, so they do not buzz at one pitch.
   const shake = grain ? (drawn(i * 13 + 5) - 0.5) * 0.012 : 0;
   let from = clamp(start + size * Math.min(0.97, place) + shake, start, Math.max(start, end - NOTHING));
+  // Grains whose waves are in step add up to a held tone, where grains from anywhere cancel and add by chance,
+  // 48 times a second, and it sounds rough: each is read from the nearest place that is in step with the rest.
+  const cycle = grain && !sustain ? ground.cycle?.(placeOf(ground, from)) : undefined;
+  if (cycle !== undefined && cycle > 0) {
+    // Where the wave is as this grain starts: by how far the grains before it have read, each at its own speed, so
+    // they stay in step as the pitch glides; with none to go by, from the clock all the grains share.
+    const phase = ((((turned ?? at * rate)) % cycle) + cycle) % cycle;
+    const whole = start + phase + Math.round((from - start - phase) / cycle) * cycle;
+    from = whole < start ? whole + cycle : whole > Math.max(start, end - NOTHING) ? whole - cycle : whole;
+  }
   if (sustain) {
     // Each step starts where the last one was a gap on, so where two overlap they read the same sound, and as one fades
     // out and the other in they add up to it unbroken. Once through, then round its later part: one join a round.
@@ -388,9 +400,9 @@ export interface Performer {
 /** One voice as it is played: what it plays, on what sound, at what beat and with what done to it, each read as steps are made. */
 export function createPerformer(read: { readonly play: () => Behaviour & Pick<Play, "blend">; readonly ground: () => Ground; readonly period: () => number; readonly own: () => Shaped }): Performer {
   const pulls: Record<Bend, number> = { held: 0, across: 0, up: 0, speed: 0, strength: 1 };
-  const runs = new Map<Slot, { i: number; next: number; /** Let go: as the touch was then. */ readonly as?: Pulls }>();
+  const runs = new Map<Slot, { i: number; next: number; /** How far the sound has been read through by the steps before, in its own seconds (`voiceStep`). */ turned?: number; /** Let go: as the touch was then. */ readonly as?: Pulls }>();
   /** What still plays as it fades, and until when. */
-  let left: { readonly slot: Slot; readonly slotted: Slotted; readonly run: { i: number; next: number; readonly as?: Pulls }; readonly until: number }[] = [];
+  let left: { readonly slot: Slot; readonly slotted: Slotted; readonly run: { i: number; next: number; turned?: number; readonly as?: Pulls }; readonly until: number }[] = [];
   let hushes: Hush[] = [];
   let touch: { at: number; speed: number; hold?: number; lifting?: number } | undefined;
   let rests = false;
@@ -503,7 +515,8 @@ export function createPerformer(read: { readonly play: () => Behaviour & Pick<Pl
           // Late (the page was busy): from now on, not all that was missed at once.
           const at = Math.max(run.next, now);
           const by = bentBy(play.bends, run.as ?? (slot === "rest" ? { ...pulls, strength: 1 } : pulls));
-          const step = voiceStep(slot, slotted, run.i, at, by, read.own(), read.ground(), read.period());
+          const step = voiceStep(slot, slotted, run.i, at, by, read.own(), read.ground(), read.period(), run.turned ?? 0);
+          run.turned = (run.turned ?? 0) + step.gap * step.rate;
           if (step.strength >= SILENT) steps.push(step);
           run.i++;
           run.next = at + step.gap;
@@ -515,7 +528,8 @@ export function createPerformer(read: { readonly play: () => Behaviour & Pick<Pl
       }
       for (const { slot, slotted, run, until } of left) while (run.next < Math.min(until, now + ahead)) {
         const at = Math.max(run.next, now);
-        const step = voiceStep(slot, slotted, run.i++, at, bentBy(play.bends, run.as ?? pulls), read.own(), read.ground(), read.period());
+        const step = voiceStep(slot, slotted, run.i++, at, bentBy(play.bends, run.as ?? pulls), read.own(), read.ground(), read.period(), run.turned ?? 0);
+        run.turned = (run.turned ?? 0) + step.gap * step.rate;
         if (step.strength >= SILENT) steps.push({ ...step, leaving: true });
         run.next = at + step.gap;
       }

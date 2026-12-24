@@ -4942,3 +4942,14 @@ Every view that can hold nothing was opened in a blank scene. Several were blank
 In the lowest drawer the words and the button are side by side. Found on the way: Mix's Slices drew nothing at all, not even its "No beats", as what it had drawn last was marked the same as nothing.
 
 Checked: type check, tests, build. In Chromium on an emulated iPhone 13, nearly all of the table on screen and its buttons pressed; the Inspector at 1280 by 800. Not tried on a real phone; the loop editor's and the removed expression's were not opened.
+
+### Step 397: grains in step with one another (the owner: "Held is choppy and not continuous like a real sustain"; "Proceed with next action items")
+
+The research's next items were checked against the code before anything was built, and two fell away. A moment's loudness is already its loudest fifth of a second, not its average, so a hit is not read low as the research supposed. And where two moments meet is not known ahead (what is held is wherever it is when the finger lifts), so how alike they are there cannot be measured: by chance they add as powers, which is what the fades already assume. A rise shaped to that was tried and changed no join in the model, so it was left out.
+
+What measuring did find: a held Freeze of a plain tone wavered 15 dB from one 20 ms to the next. Its grains are read from places a little apart, so their waves met by chance, adding here and cancelling there, 48 times a second.
+
+- **A part's cycle** (`Ground.cycle`, `groundOf`): how long one cycle of the sound lasts in each part that has a pitch (`pitched`, the measure Blend already uses), worked out when first asked; none for noise.
+- **Each grain is read from the nearest place in step with the rest** (`voiceStep`, its `turned`): where the wave is as a grain starts is how far the grains before it have read, each at its own speed, kept by the performer for each run; the grain's place is moved by less than a cycle to match. So they stay in step as the pitch glides. Freeze on a decaying tone: 14.7 dB of waver to 0.2; Hum's hold, whose pitch falls as it is held: 17.8 to 0.4. A sound with no pitch plays as before. Sustain reads on unbroken and needs none of this.
+
+Not built: a tail whose level follows how long the hold lasted (a moment let go already comes in at the loudness heard then), room made by band. Not listened to.
