@@ -18,6 +18,8 @@ export interface Opening {
   readonly still?: string;
   readonly area?: Area;
   readonly at?: string;
+  /** Where the ring and its name are, in CSS pixels from the window's top: the next page's window may be short for its first frame (index.html, #opening .foot). */
+  readonly foot?: number;
   /** When it was asked for, in ms since 1970. */
   readonly since: number;
 }
@@ -127,9 +129,10 @@ export function leaveFor(url: URL, says: string, scene?: { readonly name: string
   const kept = scene === undefined ? undefined : stillOf(scene.name);
   const place = loadingPlace(scene?.mode ?? "play");
   const what: Opening = { says, since: Date.now(), ...(kept === undefined ? {} : { ...kept, at: styleAt(place, kept.area) }) };
-  if (open === undefined) try { sessionStorage.setItem(HANDED, JSON.stringify(what)); } catch { /* storage refused or full: the next page shows the ring alone */ }
   const go = open ?? (() => (location.href = url.toString()));
   const shown = window.showOpening?.(what);
+  const foot = shown?.querySelector(".foot")?.getBoundingClientRect().top;
+  if (open === undefined) try { sessionStorage.setItem(HANDED, JSON.stringify({ ...what, ...(foot === undefined ? {} : { foot }) })); } catch { /* storage refused or full: the next page shows the ring alone */ }
   // Gone back to by the browser, which kept this page as it was left.
   addEventListener("pageshow", (event) => {
     if (event.persisted && shown !== undefined) shown.hidden = true;

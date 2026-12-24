@@ -4837,3 +4837,10 @@ What had been lost: step 345 moved a state's name from the first thing in its pa
 - States left after a state is added shows the states, not the Add menu it was added from.
 
 Checked: type check, tests, build; on an emulated phone at 402×778 and at 1280×800: a state renamed, one added and gone to, a condition picked and a second, the picker with a circle beside a ring of circles. Not tried on a real phone.
+
+### Step 387: the loading ring stays where it is (the owner: "the loading indicator might jump up for like a frame and resolve itself back")
+
+The ring and its name stood a fixed way up from the window's foot, on the page left and on the one that opens. Installed on an iPhone, a new page can start a status bar short until its layout is known (WebKit bug 301108, `web/index.html`), so for that long they stood that much higher.
+
+- The page left hands on where they stand, from the top (`foot` in `web/opening.ts`), as it does the picture; the next puts them there, kept inside the window if that is turned meanwhile.
+- **Checked**: type check, tests, build; on an emulated phone with the new page's window made 59 px short as it arrives, the ring was 59 px higher before and does not move now, in Play and in Edit; opened from the studio in the same page and in another, and from the studio reached from a session, it never moves. The cause is worked out from that, not seen on a real iPhone.

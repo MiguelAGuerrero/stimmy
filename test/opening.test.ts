@@ -39,6 +39,9 @@ test("a scene's picture is handed on where the scene will be; edited since, its 
     forgetStill("lotus");
     const bare = leave();
     assert.deepEqual([bare.says, bare.still, bare.at], ["Opening Lotus", undefined, undefined]);
+    // The ring stands where it stood on the page left, from the top: the next page's window may be short at first.
+    Object.assign(given.window, { showOpening: () => ({ querySelector: (of: string) => (of === ".foot" ? { getBoundingClientRect: () => ({ top: 484 }) } : null) }) });
+    assert.equal(leave().foot, 484);
   } finally {
     for (const [name, descriptor] of was) {
       if (descriptor === undefined) delete (globalThis as Record<string, unknown>)[name];
