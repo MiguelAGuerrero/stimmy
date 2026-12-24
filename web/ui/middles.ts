@@ -2,8 +2,8 @@
 // the scene, the middle of what holds it, and of each thing beside it, is a
 // line across and a line down that it catches on when it comes close.
 //
-// This is the arithmetic, apart from the page, all in the frame of what holds
-// the thing dragged, y down: which middles there are, where a drag is caught,
+// This is the arithmetic, apart from the page, all on the entity, upright, y
+// down: which middles there are, where a drag is caught,
 // and which lines to draw. The page finds them, draws and listens (web/main.ts).
 
 import type { Point, Sides } from "./shape-box.ts";

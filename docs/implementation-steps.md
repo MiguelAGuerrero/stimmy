@@ -4634,6 +4634,37 @@ Not built: what the owner asked next, better detection of hits and of a sound's 
 
 Checked: type check, 1,276 tests (`test/blend.test.ts`; `test/played-voices.test.ts` with each touch-up), build. On an emulated iPhone 13 with an imported sound of a build-up, a loud hit and a quiet tail, Arp, and the page's output recorded: a tap's hit cut, the tail then 14 dB under it, as it is; within 3 dB with Even and Smooth, 6 with Melt. A join dragged to 0.44 s, a remix taken, the sliders; the view at 320 px and on its side loaded with no page errors. Not listened to, and not tried on a real phone.
 
+### Step 373: a loading picture is large, and eases into the canvas (the owner: "it's a little jarring to be that small. I liked it how it filled ... a decent part of the loading window, and then it transitioned into the canvas size rather than jumping straight into the canvas view")
+
+Opened in Edit, the picture was put where the canvas would be, which with a high drawer is a quarter of the window's width. While it loads it is now as large as in Play, whichever it opens in (`loadingPlace` in `web/opening.ts`). Once the scene has drawn, the editor comes up round it as it eases down into the canvas over 0.42 s, cut to the room the scene has there, and then the scene comes through it over 0.3 s (`easeIn`). It goes to where the scene really is, asked of the page then (`sceneHere` in `web/main.ts`), a shape fitted to under a high drawer included, so the kept place of Edit is gone. In Play it is there already, and only fades; with Reduce Motion it only fades in both.
+
+Checked: type check, tests, build. On an emulated iPhone at 393 by 852, Pebble opened in Edit with the drawer high and at its middle, and in Play, the ease stopped part way and at its end: its middle and scale are the scene's. Not tried on a real phone.
+
+### Step 374: pictures on their way (the owner: "if a thumbnail isn't loaded in time, it will just be a black square. There should be some more graceful skeletal loading"; "align it with ... industry patterns")
+
+- **A skeleton where a picture will be.** A launcher card, a row of the list of layers and a tile of the blend strip (`.loads` in `web/index.html`) are a lighter block, not black, with a light passing over it until their picture is drawn, which then fades in over 0.22 s (`web/render/arrived.ts`). The light is moved by `transform` alone, so it goes on while the page is busy drawing the pictures, and those shown together move together. With Reduce Motion there is no light passing. A picture there already does not fade in again.
+- **None to come:** the light stops, and a launcher card shows the scene icon.
+- **What is in view first.** The launcher drew cards in the order they were scrolled past, so a quick scroll down waited for all those above. It now draws the first in view, then the nearest (`firstToDraw`), and leaves one scrolled past until it is near again.
+
+Checked: type check, tests, build. On an emulated iPhone 13: the launcher as it loads, after a jump far down it, with no graphics to draw by, and with Reduce Motion; the layer rows and blend tiles of Eclipse. Not tried on a real phone.
+
+### Step 375: the guides stay with what is dragged, upright on the canvas (the owner, of step 366 in Mandala: "This wasn't what I had in mind")
+
+- **The scene holds still while something is moved by hand** (`moving` in `web/main.ts`), and goes on when it is let go. A ring that turned carried its petal off from under the finger and left the lines where the drag began.
+- **The lines are upright, always**: straight across and down on the screen, not turned with what holds the thing.
+- **What they are the middle of is what is seen**: the canvas, for everything; a group or a layout, where its middle is not the canvas's; a room, for what is in a layout that gives rooms. A ring's slot, a point nobody sees, is gone.
+
+Checked: type check, tests, build; on an emulated iPhone 13, a petal of Mandala's turning lotus dragged for three seconds, under the finger throughout, and caught on the canvas's middle; what step 366 checked, again. Not tried on a real phone.
+
+### Step 376: a scene opens whole with the drawer at its highest (the owner: "Scoping gets weird in load")
+
+With the drawer at its highest the view is fitted to what is chosen (step 304), and a scene opens on its list with the first row in the band: Sunburst opened on its heart alone, twice as large as in Play, its rays past every edge. Going on to another row kept the first one's frame.
+
+- **The level is what is framed** while its list is gone through, whichever row is lit (`levelOf` in `web/main.ts`): the view holds still, and the scene is seen whole as it opens. Among the scene's own things, all of them are. Measured anew once something is added or taken away.
+- **No wider than the canvas** (`onCanvas`): a glow that reaches past it would have the rest tiny.
+- A row's values opened, that row fills the room, as before; gone back, the level again. Fit, while the list is gone through, goes to each row in turn.
+- **Checked**: type check, tests, build; on an emulated phone at 393×852, the list gone through row by row in Sunburst and Choir, a value opened and closed again, into a group, and Lotus, Quilt and Garden as they open; on its side, and with the drawer at its middle. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

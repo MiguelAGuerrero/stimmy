@@ -20,7 +20,7 @@ test("a scene's picture is handed on where the scene will be; edited since, its 
       return JSON.parse(kept.get("stimmy.opening")!) as Opening;
     };
     keepStill("lotus", { toDataURL: () => "data:," } as unknown as HTMLCanvasElement, { width: 440, height: 500 });
-    keepPlace("play", { x: 195, y: 180, scale: 1.5, width: 390, height: 360, pad: "under" });
+    keepPlace({ x: 195, y: 180, scale: 1.5, width: 390, height: 360, pad: "under" });
     const shown = leave();
     assert.equal(given.location.href, url.toString());
     assert.equal(shown.still, "data:,");
@@ -29,8 +29,11 @@ test("a scene's picture is handed on where the scene will be; edited since, its 
     // Cut to what shows of the scene, and as far under the pad as the pad's fade.
     assert.match(shown.at!, /--top:195px;--right:135px;--bottom:171px;--left:135px;--foot:24px;--side:0px$/);
     assert.equal(stillShort("lotus"), false);
+    // Opened in Edit, whose canvas is small there, it is as large as Play's while it loads.
+    leaveFor(url, "Opening Lotus", { name: "lotus", mode: "edit" });
+    assert.match((JSON.parse(kept.get("stimmy.opening")!) as Opening).at!, /width:440px;height:500px;/);
     // More room than it shows: it is to be drawn again.
-    keepPlace("play", { x: 195, y: 300, scale: 1, width: 390, height: 600, pad: "under" });
+    keepPlace({ x: 195, y: 300, scale: 1, width: 390, height: 600, pad: "under" });
     assert.deepEqual(stillArea(), { width: 438, height: 648 });
     assert.equal(stillShort("lotus"), true);
     forgetStill("lotus");
