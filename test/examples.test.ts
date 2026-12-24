@@ -24,7 +24,7 @@ const start = (name: string) => {
 };
 
 test("every voice is on something that is there, and every motion a voice plays has its voice", () => {
-  for (const name of ["choir", "bars", "lotus", "quilt", "flywheel", "ribbon", "eclipse", "dawn", "lens", "moire", "lattice", "pebble", "locket", "seasons"]) {
+  for (const name of ["choir", "bars", "lotus", "quilt", "flywheel", "ribbon", "eclipse", "dawn", "lens", "moire", "lattice", "pebble", "locket", "seasons", "orbitals", "particles", "lights", "tessellation", "ripples", "mandala", "garden", "kaleidoscope", "comets"]) {
     const { definition } = start(name);
     const voices = playedVoicesOf(definition).map((it) => it.name);
     assert.ok(voices.length > 0, name);
@@ -294,4 +294,55 @@ test("vigil: the turn from one volley to the next grows by the same each time, a
   assert.ok(seen > 20);
   go(1);
   for (const speed of speeds()) assert.ok(Math.abs(speed - 112) < 1e-6, "and let go, they all go on");
+});
+
+// The older scenes, made again (step 347): the same promises, kept by what they are made of now.
+
+test("garden: a tap wakes the flower it lands on for a while, and no other", () => {
+  const world = createScene(BUILT_IN.garden!.scene, LIBRARY);
+  const names = Object.keys(world.entities).filter((name) => name !== "sky");
+  assert.equal(names.length, 5);
+  const run = (seconds: number, to?: string) => {
+    for (let k = 0; k < Math.round(seconds / DT); k++) stepScene(world, [{ input: "hit", value: to !== undefined && k === 0 ? 1 : 0, by: "one", to: names.filter((name) => name === to) }], DT);
+  };
+  const asleep = (name: string) => world.entities[name]!.state.nodes["awake.amount"]!.output as number;
+  run(1);
+  for (const name of names) assert.ok(asleep(name) < 0.05, `${name} is a bud`);
+  run(3, names[0]);
+  assert.ok(asleep(names[0]!) > 0.9, "awake");
+  for (const name of names.slice(1)) assert.ok(asleep(name) < 0.05, `${name} sleeps on`);
+  run(14);
+  assert.ok(asleep(names[0]!) < 0.05, "and asleep again");
+});
+
+test("ripples: a stone lands where the tap does, a hold rains, and the koi's tail is behind its head", () => {
+  const world = createScene(BUILT_IN.ripples!.scene, LIBRARY);
+  const run = (seconds: number, signals: readonly Omit<Signal, "to">[] = []) => {
+    const events = [];
+    for (let k = 0; k < Math.round(seconds / DT); k++) events.push(...stepScene(world, signals.map((signal) => ({ ...signal, to: ["pond"] })), DT).events);
+    return events;
+  };
+  run(1);
+  const values = exposedInto(world, "pond", {}) as Record<string, number>;
+  const apart = (a: number, b: number) => Math.hypot(values[`koi ${a} (pivot).x`]! - values[`koi ${b} (pivot).x`]!, values[`koi ${a} (pivot).y`]! - values[`koi ${b} (pivot).y`]!);
+  assert.ok(apart(1, 30) > 30, "a body, not a dot");
+  assert.ok(apart(1, 2) < 10, "and whole");
+  assert.equal(run(1).length, 0, "nothing lands by itself");
+  const [stone] = run(DT, [{ input: "hit", value: 1 }, { input: "hitAcross", value: 0.5 }, { input: "hitUp", value: 0.2 }]);
+  assert.equal(stone!.name, "stone");
+  assert.ok(Math.abs(stone!.values.x! - 95) < 1 && Math.abs(stone!.values.y! + 38) < 1, "where the tap did");
+  const drops = run(4, [{ input: "note", value: 1 }]).filter(({ name }) => name === "drop");
+  assert.ok(drops.length > 8 && new Set(drops.map(({ values: { x } }) => Math.round(x!))).size > 4, "all over the pond");
+});
+
+test("tessellation: a tap's wave reaches the far tiles after the near", () => {
+  const { read, run, tap, entity } = start("tessellation");
+  run(1);
+  const before = read();
+  tap(0, 0);
+  run(0.15);
+  const now = read();
+  const turned = (k: number) => Math.abs(now[`field ${k} star.angle`]! - before[`field ${k} star.angle`]!);
+  assert.ok(turned(1) > 5, `${entity}'s middle has begun`);
+  assert.ok(turned(91) < 0.5, "its edge has not");
 });

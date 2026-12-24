@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SCENE } from "../web/scene.ts";
+import { SCENE } from "./circle.ts";
 import { createScene } from "../src/scene/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { DEFAULT_INPUTS, inputNames, rangeOf, useInputs, wordOf } from "../web/vocabulary.ts";

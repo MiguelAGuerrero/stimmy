@@ -4,7 +4,7 @@ import { compose, instantiate } from "../src/scene/index.ts";
 import { breathing, LIBRARY } from "../src/library/index.ts";
 import type { Patch } from "../src/core/index.ts";
 import { carryState, createState, step } from "../src/core/index.ts";
-import { CIRCLE } from "../web/entities/circle.ts";
+import { CIRCLE } from "./circle.ts";
 import { everyNode } from "./every-node.ts";
 
 const circleWith = (names: readonly string[]) => instantiate(CIRCLE, names, LIBRARY);

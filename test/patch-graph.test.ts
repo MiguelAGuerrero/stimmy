@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { compile } from "../src/core/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, type EntityDefinition } from "../src/scene/index.ts";
-import { SCENE } from "../web/scene.ts";
+import { SCENE } from "./circle.ts";
 import { PAIR } from "./small.ts";
 import { patchGraph } from "../web/ui/patch-graph.ts";
 

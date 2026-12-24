@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LIBRARY } from "../src/library/index.ts";
 import { instantiate, layersOf, layout, type EntityDefinition } from "../src/scene/index.ts";
-import { CIRCLE } from "../web/entities/circle.ts";
+import { CIRCLE } from "./circle.ts";
 import { apart, groupName, groupedRound, separable } from "../web/ui/layer-edits.ts";
 
 const circle = CIRCLE as unknown as EntityDefinition;

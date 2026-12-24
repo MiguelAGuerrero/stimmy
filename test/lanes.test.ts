@@ -9,7 +9,7 @@ import { carryLanes, createLanes, createState, laneSnapshot, laneView, lanesSett
 import { createPool, createScene, isLive, isSceneSettled, moveEntity, replaceEntity, stepPool, stepScene, wake } from "../src/scene/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { SCENES } from "../web/scenes/index.ts";
-import { TESSELLATION } from "../web/scenes/tessellation.ts";
+import { TESSELLATION } from "./field.ts";
 import { everyNode } from "./every-node.ts";
 
 function random(seed: number): () => number {

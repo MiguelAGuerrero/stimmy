@@ -100,7 +100,7 @@ export function formulaView(hooks: FormulaHooks, property: string, plain: HTMLEl
   const keys = el("div", "fx-keys scroll-x");
   keys.setAttribute("role", "group");
   keys.setAttribute("aria-label", "Insert");
-  const own = el("div", "fx-own");
+  const own = el("div", "fx-functions");
 
   const names = (): Named[] => namesAt(at);
   const classOf = (named: Named) => `fx-${named.of}`;

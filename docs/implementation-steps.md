@@ -4298,6 +4298,55 @@ Checked: type check, tests, build; at 390×780 on a ring of 16: `2 + previous.le
 
 Checked: type check, 1096 tests, build; on an emulated phone at 402×874 and 320×640, and at 1280×800: a circle, two shapes with states of the whole, a sunflower of 300; a condition on scale typed, a second with any; a value changed in a state and reset; Try. Picking from 300 copies went from 2 s to under 0.2 s. Not tried on a real phone.
 
+### Step 346: a neighbour read as it moves
+
+- **`previous.length` follows the neighbour while the scene runs**, where something moves that value on the copies: a link on the shape for every copy, a group's, or a step's move. It is then the neighbour's own property, read a step late (`{ ref: "ring 3 bar.length" }`, a `Live`; `beside` in `Env` names the copy), so whatever moves the neighbour is in it: its link, its delay, its group. A formula round it (`2 + previous.length / 10`) is nodes for the part that moves, as any live formula (step 196).
+- Nothing moving it, it stays a number worked out once, and no node or link is made.
+- Not read live: a link the person made to one copy alone, and copies of a group whose `along` is shifted (`on`), which read as written. A value that itself reads a neighbour is still refused, live or not, so a change is not yet passed down a row from copy to copy.
+
+Checked: type check, 1093 tests (a ring of four, length linked to a level, width reading it plainly and inside a formula), build. Engine only: nothing in the editor changed.
+
+### Step 347: the older scenes made again (the owner: "revamp some of the older scenes to use our current implementations ... to see how much more polished and developed they could be with the current feature set")
+
+Made in place, under the same names, so what was kept of one's own from them stays as it was. Each now has a voice played by touch, a drag that does something, and a touch that travels.
+
+- **Circle.** The disc has light and shade clipped to it, and a corona of 36 petals behind it: a tap goes round them from where it lands, a drag leads it, and four even beats open it. Its data is still only data (`web/entities/circle.ts`). **Hum** inherits all of it; its petals show how loud it is.
+- **Mandala.** Seven rings that breathe one after another (`ago`); a hold rounds its petals into circles, a drag twists the rings against each other.
+- **Garden.** Five flowers, each an entity with a state of its own: a bud until tapped, awake about nine seconds. A sky with a clipped crescent, hills and fireflies.
+- **Particles.** A fountain, fireworks where the tap lands, a shell let go by a hold, trails and bloom on the scene.
+- **Orbitals.** Worlds with day and night (a clipped disc set off from the sun), rings, moons and a belt; a drag tips the whole system.
+- **Light show.** A ball of clipped mirrors and beams that add (Screen); it takes up the beat. A build-up throbs twice a second: a faster strobe, tried first, was over the three flashes a second that can harm.
+- **Tessellation.** One entity of 91 tiles rather than a repeated one: a tiling that goes between stars, hexagons and triangles by the numbers its copies share.
+- **Ripples.** Lilies that rock as the rings reach them, and a koi made of thirty discs, each where the first was a little earlier.
+- **Kaleidoscope** and **Comets**, a lighter hand: more for the folds to work on, bloom, a shoal and stars, and a drag.
+
+What it cost: a step takes up to about 1.4 ms on the container for Garden, Orbitals and Tessellation, near Vigil's 1.0 (they were at 0.1), most of it motions played once for each copy because each hears the touch at its own time. A motion with a detector in it (`opens`, 151 nodes) is worth keeping off copies.
+
+What they showed is missing: `clip` is to the layer beneath and not to a shape by name, a layout's values cannot be a formula of a turning place, and rings of a pond still do not interfere.
+
+The circle, the garden and the tiles as they were are kept for the tests that hold the engine by them (`test/circle.ts`, `test/wheel.ts`, `test/field.ts`). The comparison with the reference step runs fewer steps over a patch of thousands of nodes, which repeats the same few for each copy.
+
+Checked: type check, tests, build; each scene at rest, tapped, held, dragged and tapped in time, and opened in Edit, on an emulated iPhone 13. Not tried on a real phone, where the frame rate of the heaviest is still to be seen.
+
+### Step 348: six radial scenes written as formulas (the owner: "There were supposed to be scenes added to show the expressive power of the functions feature")
+
+`web/scenes/radial.ts`: the designs of `docs/mockups/formula-values.html` as scenes to play, after Circle in the launcher. Each is one shape held by a group (Rose, two groups of a line and a bead), its values formulas of `index`, `count` and `position`. The mockup's tapered line is a `free` shape here, its corners written as formulas.
+
+| Scene | Its formulas | Played |
+|---|---|---|
+| Sunburst | length, thickness, lightness and hue all by `wave(position * 8)` | a tap leaps from where it lands; a hold runs the wave faster |
+| Tapered | `gap(r) = 2 * r * tan(pi / count)` cuts each blade to fit, long and short by `wave(index / 2)` | a tap and they trade places; a hold and they go on trading |
+| Iris | blades hung from a ring, each at `position * 360 + 200` | a hold closes them, a tap blinks round, a drag turns them |
+| Rose | `petal(x, k) = abs(cos(k * x * pi))`, a rose of five and one of eight | a hold opens one through the other; a tap lights the beads; a drag turns them |
+| Shell | each `index * golden` round and `3 * pow(1.044, index)` out | it grows for ever; a hold sends it back; a tap lights it from there |
+| Saw blade | teeth `tri(position * 6)` high, their roots `gap(72)` wide | a hold pushes it, and it coasts |
+
+- **A design that moves while its shapes stay** (`flows`): moving a group `along` makes `index` and `position` go on, so every formula that reads them is worked out as the scene runs; the group turned back by as much keeps each copy where it is. So Sunburst's wave goes round still rays, and Shell's seeds go straight out. Nothing new in the engine.
+- **A function's name was drawn over the rest of the formula** in the ƒ field: a chip for one of one's own took the style of the list of functions below (both `fx-own`). The list is `fx-functions` now.
+- Found, and left: a formula cannot read what a motion moves on its own shape, nor a number of the scene's own, so nothing can yet play how many petals a rose has.
+
+Checked: type check, 1121 tests (`test/radial.test.ts`: each design as its formulas say, at rest and played), build. On an emulated iPhone 13: each scene at rest, tapped and held, and in Edit a value of Sunburst, Rose and Shell opened as its formula. A step costs under 0.6 ms for the largest, Rose; Vigil is 0.9 in the same run. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

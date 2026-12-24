@@ -5,7 +5,7 @@ import { createState, isSettled, step, type Patch } from "../src/core/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { buildNodes, instantiate, type BehaviourUse, type EntityDefinition, type NodeDefinition } from "../src/scene/index.ts";
 import type { Knob } from "../web/ui/entity-graph.ts";
-import { CIRCLE } from "../web/entities/circle.ts";
+import { CIRCLE } from "./circle.ts";
 import { ownExpression } from "../web/library.ts";
 import { withoutComponent } from "../web/ui/compose.ts";
 import { link, renamed, unlink } from "../web/ui/links.ts";

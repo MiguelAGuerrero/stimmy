@@ -4,7 +4,7 @@ import { assemble, checkEntity, colourOf, coloursOf, glyphOf, layout, reachOf, e
 import { compile, createState, step, type Link } from "../src/core/index.ts";
 import { gate, LIBRARY } from "../src/library/index.ts";
 import { readFileSync } from "node:fs";
-import { CIRCLE } from "../web/entities/circle.ts";
+import { CIRCLE } from "./circle.ts";
 import { colourChange, hexToOklch } from "../web/render/colour.ts";
 
 const circleWith = (names: readonly string[]) => instantiate(CIRCLE, names, LIBRARY);

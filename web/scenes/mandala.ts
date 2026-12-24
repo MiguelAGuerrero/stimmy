@@ -1,105 +1,78 @@
-// Mandala: three rings of petals round a glowing heart, each ring turning
-// the other way from the one inside it, with spokes between, the whole
-// breathing slowly. Each ring is a repeat: an arm turned by its share of a
-// turn, nested in the ring's wheel, and a petal out along the arm. Turning a
-// wheel turns its whole ring.
+// Mandala: rings within rings, seen from the middle out. Every ring is a layout
+// round one middle, and the same few motions go through all of them, each ring
+// a little after the one inside it (`ago`): a breath, a tap's light, a hold.
+// What a hold does is to the shapes and not to their places: its petals fill
+// out from leaves to circles, and the flower becomes a figure of circles that
+// cross. Where petals of a ring overlap they light each other (Screen).
 //
-//   a tap     it blooms: the rings open out and the petals swell
-//   a hold    it closes in on itself and warms; let go and it opens past rest
-//   build-up  the rings turn faster
-//
-// Relationships tried: radial symmetry (a repeat, each copy a share of a
-// turn round), counter-rotation (wheels turning at opposite rates from one
-// clock), spinning in place (the middle ring's stars turn on their own as
-// they go round), breathing of the whole (one value pushing every petal
-// out), and layering (lines, polygons and glows, inner to outer).
+//   a tap     a ring of light goes out through it, ring by ring
+//   a hold    the petals round out until they are circles; let go, leaves again
+//   a drag    turns the rings against each other
+//   in time   four even taps and all of it opens, until they stop
 
-import type { Link } from "../../src/core/index.ts";
-import type { ComponentUse, EntityDefinition, NodeDefinition, RepeatDefinition, SceneDefinition } from "../../src/scene/index.ts";
+import type { ArrangementRoot, EntityDefinition, Made, SceneDefinition } from "../../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
-import { colour, HELD, TAPPED, turning } from "./build.ts";
+import { BEHAVIOURS } from "../sources/voice.ts";
+import { colour, HELD, played, TAPPED } from "./build.ts";
 
-/** A ring of `count` petals on `wheel`, `out` px from the middle: each an arm turned by its share, and a petal of `shape` along it. */
-const ring = (count: number, wheel: string, out: number, petal: ComponentUse, size: number, links: readonly Link[] = [], nodes: Readonly<Record<string, NodeDefinition>> = {}): RepeatDefinition => ({
+const LEAF = { points: 2, pinch: 0.7, round: 0.7 } as const;
+/** A ring of `count` at `radius`, its hue going from one to the other and back `waves` times round. */
+const ring = (count: number, radius: number, held: Made, hues: readonly [number, number], waves: number, more: Partial<ArrangementRoot> = {}): ArrangementRoot => ({
+  parent: "wheel",
   count,
-  components: {
-    arm: { kind: "disc", parent: wheel, properties: { radius: { rest: 0 } } },
-    petal: { ...petal, parent: "arm", properties: { ...petal.properties, x: { rest: 0, range: { min: -400, max: 400 } } } },
-  },
-  nodes: { at: { op: "multiply", a: "@share", b: 360 }, ...nodes },
-  links: [
-    { from: "at", to: "arm.angle", scale: 1 },
-    { from: "open", to: "petal.x", scale: out },
-    { from: "bloom.amount", to: "petal.radius", scale: size * 0.5 },
-    { from: "close.amount", to: "petal.fill.h", scale: -70 },
-    { from: "breath", to: "petal.fill.l", scale: 0.08 },
-    ...links,
-  ],
-});
+  steps: [{ use: "ring", knobs: { radius, start: 0.75 } }, { use: "face out" }],
+  each: { petal: held },
+  gives: { hue: { along: "around", points: [{ at: 0, value: hues[0], curve: "wave", waves }, { at: 1, value: hues[1] }] } },
+  ...more,
+} as ArrangementRoot);
+const leaf = (radius: number, l: number, c: number, more: object = {}): Made => ({ kind: "form", properties: { radius, ...LEAF, "fill.l": l, "fill.c": c, ...more } });
+
+/** From the middle out, and how long after the heart each hears all that happens. */
+const RINGS = { seeds: 0.05, inner: 0.12, stars: 0.24, lotus: 0.34, dots: 0.46, crown: 0.55, rim: 0.68 } as const;
+type Ring = keyof typeof RINGS;
+const each = (name: Ring, property: string) => `${name} › petal (each).${property}`;
+const path = (name: Ring, property: string) => `${name} (path).${property}`;
+/** One move for every ring, each as far as it says and as late as it is out. */
+const through = (property: (name: Ring) => string, by: Partial<Record<Ring, number>>) => (Object.entries(by) as [Ring, number][]).map(([name, scale]) => ({ to: property(name), scale, ago: RINGS[name] }));
 
 export const MANDALA_ENTITY = {
-  // The spokes behind, and the heart's light over the petals.
-  order: ["middleWheel", "innerWheel", "outerWheel", "heart"],
   components: {
-    heart: { kind: "disc", properties: { radius: { rest: 20, range: { min: 4, max: 80 } }, ...colour("fill", 0.92, 0.09, 60) } },
-    heartGlow: { kind: "glow", parent: "heart", anchor: "edge", properties: { strength: { rest: 0.5, maxRate: 4 }, spread: { rest: 50 }, ...colour("fill", 0.8, 0.14, 40) } },
-    // The wheels: nothing to see, each turning its ring.
-    innerWheel: { kind: "disc", properties: { radius: { rest: 0 } } },
-    middleWheel: { kind: "disc", properties: { radius: { rest: 0 } } },
-    outerWheel: { kind: "disc", properties: { radius: { rest: 0 } } },
+    // Unseen: what turns and carries all of it.
+    wheel: { kind: "pivot" },
+    halo: { kind: "glow", parent: "wheel", properties: { radius: { rest: 70 }, spread: { rest: 80 }, strength: { rest: 0.13 }, ...colour("fill", 0.6, 0.16, 305) } },
+    heart: { kind: "form", parent: "wheel", properties: { radius: { rest: 17 }, points: { rest: 8 }, pinch: { rest: 1.6 }, round: { rest: 3 }, ...colour("fill", 0.95, 0.09, 90) } },
+    light: { kind: "glow", parent: "heart", anchor: "edge", properties: { strength: { rest: 0.25, maxRate: 4 }, spread: { rest: 15 }, ...colour("fill", 0.88, 0.13, 75) } },
+    voice: played(BEHAVIOURS.Echo!, undefined, { level: 0.6, note: 57, wave: 1, bright: 4200 }),
   },
-  repeats: {
-    // Spokes on the middle wheel, faint, from just outside the heart.
-    spokes: {
-      count: 12,
-      components: { spoke: { kind: "line", parent: "middleWheel", properties: { length: { rest: 0 }, width: { rest: 1.5 }, alpha: { rest: 0.35 }, x: { rest: 0, range: { min: -100, max: 100 } }, ...colour("fill", 0.8, 0.08, 200) } } },
-      nodes: { at: { op: "multiply", a: "@share", b: 360 } },
-      links: [
-        { from: "at", to: "spoke.angle", scale: 1 },
-        { from: "open", to: "spoke.length", scale: 110 },
-        { from: "bloom.amount", to: "spoke.alpha", scale: 0.4 },
-      ],
-    },
-    // Triangles pointing out (a corner points up at turn 0; a quarter turn points it along the arm).
-    inner: ring(8, "innerWheel", 52, { kind: "polygon", properties: { radius: { rest: 11 }, sides: { rest: 3 }, angle: { rest: 90 }, ...colour("fill", 0.75, 0.15, 300) } }, 11),
-    // Five-pointed stars, each spinning on its own as the ring turns.
-    middle: ring(12, "middleWheel", 96, { kind: "polygon", properties: { radius: { rest: 12 }, sides: { rest: 5 }, star: { rest: 0.5 }, alpha: { rest: 0.9 }, ...colour("fill", 0.8, 0.12, 200) } }, 12, [{ from: "selfSpin", to: "petal.angle", scale: 1 }]),
-    // Diamonds.
-    outer: ring(16, "outerWheel", 142, { kind: "polygon", properties: { radius: { rest: 8 }, sides: { rest: 4 }, ...colour("fill", 0.78, 0.14, 160) } }, 8),
+  order: ["halo", "rim", "crown", "lotus", "dots", "stars", "inner", "seeds", "heart", "light"],
+  arrangements: {
+    // Fine and far: a hem of dots, large and small by turns.
+    rim: ring(48, 163, { kind: "disc", properties: { radius: 3, "fill.l": 0.86, "fill.c": 0.1 } }, [60, 20], 8, { gives: { hue: { along: "around", points: [{ at: 0, value: 60, curve: "wave", waves: 8 }, { at: 1, value: 330 }] }, scale: { along: "every other", points: [{ at: 0, value: 1 }, { at: 1, value: 0.5 }] } } }),
+    crown: ring(24, 132, leaf(25, 0.58, 0.15, { stretch: 0.95, strokeWidth: 1.2, "stroke.l": 0.8, "stroke.c": 0.12, "stroke.h": 200 }), [285, 220], 6),
+    lotus: ring(12, 92, { ...leaf(48, 0.55, 0.19, { stretch: 1.25 }), blend: "screen" } as Made, [350, 310], 3),
+    dots: ring(12, 118, { kind: "polygon", properties: { radius: 7, sides: 4, "fill.l": 0.9, "fill.c": 0.1 } }, [95, 60], 6, { steps: [{ use: "ring", knobs: { radius: 118, start: 0.75 + 1 / 24 } }, { use: "face out" }] }),
+    stars: ring(12, 66, leaf(20, 0.86, 0.12, { stretch: 0.8 }), [200, 165], 3, { steps: [{ use: "ring", knobs: { radius: 66, start: 0.75 + 1 / 24 } }, { use: "face out" }] }),
+    inner: ring(8, 40, { ...leaf(25, 0.6, 0.18, { stretch: 1.2 }), blend: "screen" } as Made, [40, 10], 4),
+    seeds: ring(16, 23, { kind: "disc", properties: { radius: 2, "fill.l": 0.97, "fill.c": 0.05 } }, [95, 80], 4),
   },
   properties: {},
-  nodes: {
-    // A slow breath: 0 to 1 every 6 s.
-    breath: { preset: "oscillator", low: 0, high: 1, period: 6 },
-    // How open it is: 1, plus a breath of 0.06, plus 0.35 of the bloom, less 0.45 of the close.
-    breathes: { op: "multiply", a: "breath", b: 0.06 },
-    blooms: { op: "multiply", a: "bloom.amount", b: 0.35 },
-    closes: { op: "multiply", a: "close.amount", b: -0.45 },
-    open1: { op: "add", a: "breathes", b: "blooms" },
-    open2: { op: "add", a: "open1", b: "closes" },
-    open: { op: "add", a: "open2", b: 1 },
-    // One clock: 0.04 turns a second, up to 0.2 with build-up. Each wheel turns at its own rate of it, in degrees.
-    hurry: { op: "multiply", a: "mod", b: 0.16 },
-    pace: { op: "add", a: "hurry", b: 0.04 },
-    ...turning("clock", "pace"),
-    innerTurn: { op: "multiply", a: "clock", b: 360 },
-    middleTurn: { op: "multiply", a: "clock", b: -216 },
-    outerTurn: { op: "multiply", a: "clock", b: 126 },
-    selfSpin: { op: "multiply", a: "clock", b: 900 },
-  },
-  links: [
-    { from: "innerTurn", to: "innerWheel.angle", scale: 1 },
-    { from: "middleTurn", to: "middleWheel.angle", scale: 1 },
-    { from: "outerTurn", to: "outerWheel.angle", scale: 1 },
-  ],
+  nodes: {},
+  links: [],
   racks: {
-    bloom: { ...TAPPED, on: "heart", moves: [{ to: "heart.radius", scale: 10 }, { to: "heartGlow.strength", scale: 0.4 }] },
-    close: { ...HELD, on: "heart", moves: [{ to: "heart.fill.h", scale: -40 }] },
+    turning: { behaviour: "spins", on: "wheel", in: { speed: 0.008 }, adds: { speed: [{ from: "mod", amount: 0.1 }] }, moves: [{ to: path("rim", "angle"), scale: 360 }, { to: path("crown", "angle"), scale: -360 }, { to: path("lotus", "angle"), scale: 360 }, { to: path("dots", "angle"), scale: 360 }, { to: path("stars", "angle"), scale: -720 }, { to: path("inner", "angle"), scale: 720 }, { to: "heart.angle", scale: -720 }] },
+    breathing: { behaviour: "breathes", on: "wheel", knobs: { period: 8 }, moves: [{ to: "heart.radius", scale: 3 }, { to: "light.strength", scale: 0.2 }, { to: "halo.strength", scale: 0.08 }, ...through((name) => path(name, "scale"), { seeds: 0.12, inner: 0.1, stars: 0.08, lotus: 0.07, dots: 0.06, crown: 0.05, rim: 0.03 })] },
+    // The light a tap sends out.
+    lit: { ...TAPPED, on: "wheel", knobs: { rise: 0.07, fall: 0.55 }, moves: [{ to: "heart.radius", scale: 8 }, { to: "light.strength", scale: 0.5 }, ...through((name) => each(name, "scale"), { seeds: 0.8, inner: 0.22, stars: 0.35, lotus: 0.14, dots: 0.7, crown: 0.28, rim: 0.9 }), ...through((name) => each(name, "fill.l"), { inner: 0.2, stars: 0.12, lotus: 0.18, crown: 0.24 })] },
+    // Leaves to circles.
+    rounds: { ...HELD, on: "wheel", knobs: { build: 2.2, release: 1.4 }, moves: [...(["inner", "stars", "lotus", "crown"] as const).flatMap((name) => [{ to: each(name, "pinch"), scale: 1.3, ago: RINGS[name] }, { to: each(name, "round"), scale: 1.3, ago: RINGS[name] }]), { to: each("lotus", "stretch"), scale: -0.25 }, { to: each("inner", "stretch"), scale: -0.2 }, { to: each("stars", "stretch"), scale: 0.2 }, { to: each("lotus", "fill.h"), scale: 60 }, { to: each("crown", "fill.h"), scale: -60 }, { to: path("lotus", "scale"), scale: -0.12 }, { to: "halo.strength", scale: 0.2 }, { to: "halo.fill.h", scale: -60 }] },
+    twist: { behaviour: "eases", on: "wheel", in: { to: "dragAcross" }, knobs: { time: 0.25 }, moves: [{ to: path("rim", "angle"), scale: -30 }, { to: path("crown", "angle"), scale: 45 }, { to: path("lotus", "angle"), scale: -30 }, { to: path("dots", "angle"), scale: -30 }, { to: path("stars", "angle"), scale: 60 }, { to: path("inner", "angle"), scale: -90 }] },
+    // Played in time, it opens.
+    opens: { behaviour: "state", on: "wheel", in: { tap: "hit" }, knobs: { steady: 1, quiet: 3, ease: 0.9 }, moves: [...(["inner", "stars", "lotus", "crown"] as const).map((name) => ({ to: each(name, "tall"), scale: 0.22, ago: RINGS[name] })), { to: each("dots", "scale"), scale: 0.6 }, { to: each("lotus", "fill.h"), scale: 50 }, { to: "halo.strength", scale: 0.3 }, { to: "light.spread", scale: 14 }] },
   },
   exposes: { properties: [], events: {} },
 } as const satisfies EntityDefinition;
 
 export const MANDALA = {
   inputs: DEFAULT_INPUTS,
-  entities: { mandala: { definition: MANDALA_ENTITY, racks: ["bloom", "close"], position: { x: 0, y: 0 } } },
+  entities: { mandala: { definition: MANDALA_ENTITY, racks: ["turning", "breathing", "lit", "rounds", "twist", "opens"], position: { x: 0, y: 0 } } },
 } as const satisfies SceneDefinition;

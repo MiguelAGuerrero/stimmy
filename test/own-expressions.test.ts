@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createState, step } from "../src/core/index.ts";
 import { instantiate, type BehaviourUse, type EntityDefinition } from "../src/scene/index.ts";
-import { CIRCLE } from "../web/entities/circle.ts";
+import { CIRCLE } from "./circle.ts";
 import { deleteExpression, keepExpression, LIBRARY, ownExpression, ownExpressions, renameExpression, usesExpression, type Heard } from "../web/library.ts";
 import { kindOf, usualProperties, useOf } from "../web/ui/links.ts";
 import { wordOf } from "../web/vocabulary.ts";
