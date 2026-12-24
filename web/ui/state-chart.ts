@@ -18,7 +18,7 @@
 // It is kept between renders: the panel is drawn afresh, the diagram glides.
 
 import { CHART_OVER, chartAt, chartRef, controlsOf, copyCentres, copyScope, foundFrom, inputOf, isArrangement, machineRef, MANY, memoryOf, OFF, ownOf, ownRefs, pathName, refOf, shareRef, statesInside, type BehaviourMove, type BehaviourUse, type Chart, type ChartArrow, type ChartState, type Condition, type EntityDefinition, type Fold, type Reader, type Reading, type Registry, type Scope, type Selector } from "../../src/scene/index.ts";
-import { amountOf, boundsOf, FIRST, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, readingFrom, rectOf, runOf, selectorsFor, sourceOf, withMoved, withoutArrow, withoutChartState, wordsAt, type Points, type Rect } from "./chart-edits.ts";
+import { amountOf, boundsOf, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, readingFrom, rectOf, runOf, selectorsFor, sourceOf, withMoved, withoutArrow, withoutChartState, wordsAt, type Points, type Rect } from "./chart-edits.ts";
 import { partLabel } from "./compose.ts";
 import { el } from "./dom.ts";
 import type { Knob } from "./entity-graph.ts";
@@ -1094,16 +1094,11 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     })));
     if (opened() === undefined) pads.append(button("focus-chip small", undefined, addState, "＋ State"));
   };
+  // One state, with nothing joined to it, opened to be named: what it is and what leads to it are the person's to say.
   const addState = () => {
-    if (statesInside(chart).length === 0) {
-      const first = FIRST(hooks.tap()?.input);
-      // A group's copies each have their own from the start.
-      changed(subject.group === undefined ? first : { ...first, states: { s0: { name: "awake", x: 115, y: 0 }, ...Object.fromEntries(Object.entries(first.states).map(([id, state]) => [id, { ...state, in: "s0" }])) } });
-      return;
-    }
-    const right = Math.max(...Object.values(rects(pointsOf(chart))).map((r) => r.x + r.w / 2));
+    const rects_ = Object.values(rects(pointsOf(chart)));
     const id = freshId(chart);
-    changed(withStateSet(id, { name: freshCalled("new", Object.values(chart.states).map((state) => state.name)), x: right + 100, y: 0 }));
+    if (changed(withStateSet(id, { name: freshCalled("state", Object.values(chart.states).map((state) => state.name)), x: rects_.length === 0 ? 0 : Math.max(...rects_.map((r) => r.x + r.w / 2)) + 100, y: 0 }))) open(id);
   };
 
   // As tall as the drawer has room for, over its pads.

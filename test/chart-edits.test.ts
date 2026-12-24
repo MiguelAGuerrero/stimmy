@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { chartRef, controlName, expandRepeats, instantiate, shareRef, written, type BehaviourUse, type Chart, type ChartArrow, type EntityDefinition } from "../src/scene/index.ts";
-import { amountOf, FIRST, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, rectOf, runOf, withMoved, withoutArrow, withoutChartState, type Rect } from "../web/ui/chart-edits.ts";
+import { amountOf, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, rectOf, runOf, withMoved, withoutArrow, withoutChartState, type Rect } from "../web/ui/chart-edits.ts";
 import { withoutComponent } from "../web/ui/compose.ts";
 import type { Knob } from "../web/ui/entity-graph.ts";
 import { chartWord, subjectOf } from "../web/ui/state-chart.ts";
@@ -11,16 +11,20 @@ import { chartWord, subjectOf } from "../web/ui/state-chart.ts";
 const PATH = controlName.path("row", []);
 const EACH = controlName.each("row", [], "petal");
 const base = { properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } } as const;
-const first = FIRST("hit");
+const first: Chart = {
+  states: { s1: { name: "calm", x: 0, y: 0 }, s2: { name: "excited", x: 230, y: 0 } },
+  arrows: { s3: { from: "s1", to: "s2", when: [{ read: "hit", test: ">", at: 0.1, rises: true }] }, s4: { from: "s2", to: "s1", when: [{ read: "tapRecent(hit)", test: "<", at: 0.5 }] } },
+};
 const inner: Chart = { ...first, states: { s0: { name: "awake", x: 0, y: 0 }, s1: { ...first.states.s1!, in: "s0" }, s2: { ...first.states.s2!, in: "s0" } } };
 const ROW = { ...base, arrangements: { row: { count: 5, steps: [{ set: { x: "i * 50" } }], each: { petal: { kind: "disc" } } } }, charts: { [PATH]: inner } } as unknown as EntityDefinition;
 const says = (arrow: ChartArrow) => arrow.when.map((one) => one.read).join();
 const apart = (a: Rect, b: Rect) => Math.abs(a.x - b.x) >= (a.w + b.w) / 2 || Math.abs(a.y - b.y) >= (a.h + b.h) / 2;
 
-test("the first states of a thing alone and of a group both run", () => {
+test("states of a thing alone and of a group both run, and one state alone does", () => {
   instantiate({ ...base, components: { disc: { kind: "disc" } }, charts: { disc: first } } as unknown as EntityDefinition, [], LIBRARY);
   instantiate(expandRepeats(ROW, LIBRARY), [], LIBRARY);
-  assert.deepEqual(FIRST(undefined).arrows, {});
+  for (const on of ["disc"]) instantiate({ ...base, components: { disc: { kind: "disc" } }, charts: { [on]: { states: { s1: { name: "state", x: 0, y: 0 } }, arrows: {} } } } as unknown as EntityDefinition, [], LIBRARY);
+  instantiate(expandRepeats({ ...ROW, charts: { [PATH]: { states: { s1: { name: "state", x: 0, y: 0 } }, arrows: {} } } } as unknown as EntityDefinition, LIBRARY), [], LIBRARY);
 });
 
 test("anywhere in a group, the states are the group's; alone, the thing's", () => {

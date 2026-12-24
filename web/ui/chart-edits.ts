@@ -23,15 +23,6 @@ export function freshCalled(base: string, names: readonly string[]): string {
   return name;
 }
 
-/** The first two states of a thing that has none: one, and the one a tap turns it to until it has been let be a while. */
-export const FIRST = (tap: string | undefined): Chart => ({
-  states: { s1: { name: "calm", x: 0, y: 0 }, s2: { name: "excited", x: 230, y: 0 } },
-  arrows: tap === undefined ? {} : {
-    s3: { from: "s1", to: "s2", when: [{ read: tap, test: ">", at: 0.1, rises: true }] },
-    s4: { from: "s2", to: "s1", when: [{ read: `tapRecent(${tap})`, test: "<", at: 0.5 }] },
-  },
-});
-
 const without = <T>(all: Readonly<Record<string, T>>, gone: (id: string) => boolean): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([id]) => !gone(id)));
 /** `chart` without the state `id`, what is inside it and every arrow on those. */
 export function withoutChartState(chart: Chart, id: string): Chart {

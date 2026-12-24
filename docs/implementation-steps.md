@@ -4207,6 +4207,12 @@ The owner: that it took so long means there is a lack of elegant expression. The
 
 Checked: type check, tests (`test/sunburst.test.ts`), build, and on an emulated phone (390 by 780 and 320 by 568) a ring of lines turned outward, tilted to a pinwheel, their lengths waved, and a sunburst added.
 
+### Step 336: a first state is one state (the owner: "I have no idea how they got there, what they mean, and how to make them")
+
+＋ State on a thing with none dropped in two, calm and excited, with an arrow each way, and nothing said where they came from. It now adds one state with nothing joined to it, opened to be named (`addState`, `web/ui/state-chart.ts`); `FIRST` is gone. The owner: ready-made machines such as idle to excited are useful, chosen on purpose and then changed, never the default; those are next, as data.
+
+Checked: type check, tests, build, and on an emulated phone (390 by 780) a row's first state added: one state, no arrows, its name in the field.
+
 ## Not built yet, or open
 
 | Item | Status |
