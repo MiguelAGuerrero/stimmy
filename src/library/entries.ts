@@ -119,6 +119,51 @@ const PLACE: Readonly<Record<string, LibraryEntry>> = {
     knobs: { radius: { default: 140, min: 0, max: 800 }, petals: { default: 3.5, min: 0.5, max: 12 }, wraps: { default: 2, min: 1, max: 12, whole: true } },
     makes: { let: { a: "t * tau * wraps", r: "radius * cos(a * petals)" }, set: { x: "r * cos(a)", y: "r * sin(a)" } },
   },
+  // An emitter's own (docs/particles-plan.md): where each is by how long ago it was thrown. What a knob was as it was thrown it
+  // keeps, so a link on one turns or hurries what is thrown from then on, not what is already in the air.
+  flies: {
+    group: "place",
+    needs: "emits",
+    about: "each thrown from the middle, straight on, or falling as it goes",
+    knobs: {
+      speed: { default: 120, min: 0, max: 1000, about: "pixels a second" },
+      aim: { default: 0, min: -360, max: 360, wraps: true, about: "which way, in degrees from straight up" },
+      spread: { default: 360, min: 0, max: 360, about: "how far apart they may go, in degrees" },
+      uneven: { default: 0.4, min: 0, max: 1, about: "how much slower the slowest is" },
+      fall: { default: 0, min: -1000, max: 1000, about: "pixels a second faster down, each second" },
+    },
+    makes: {
+      let: { way: "rad(thrown(aim) + (hash(throw * 7 + 1) - 0.5) * spread)", v: "thrown(speed) * (1 - uneven * hash(throw * 7 + 2))" },
+      set: { x: "v * age * sin(way)", y: "age * (fall * age / 2 - v * cos(way))", angle: "deg(atan2(fall * age - v * cos(way), v * sin(way))) + 90" },
+    },
+  },
+  winds: {
+    group: "place",
+    needs: "emits",
+    about: "each thrown a little round from the last, and that little more each time: arms, then scatter, then arms",
+    knobs: {
+      speed: { default: 100, min: 0, max: 1000, about: "pixels a second" },
+      turn: { default: 0, min: -180, max: 180, about: "degrees from one to the next, at first" },
+      grows: { default: 0.3, min: -5, max: 5, about: "how many degrees more, each time" },
+    },
+    makes: {
+      let: { way: "rad((throw * turn + grows * throw * (throw + 1) / 2) % 360)", out: "thrown(speed) * age" },
+      set: { x: "out * sin(way)", y: "-out * cos(way)", angle: "deg(way)" },
+    },
+  },
+  falls: {
+    group: "place",
+    needs: "emits",
+    about: "each let go somewhere along a line, and down from there",
+    knobs: {
+      speed: { default: 160, min: -1000, max: 1000, about: "pixels a second down" },
+      width: { default: 360, min: 0, max: 2000, about: "how wide the line is" },
+      height: { default: 320, min: -2000, max: 2000, about: "how far above the middle it is" },
+      sway: { default: 0, min: 0, max: 200, about: "how far each goes from side to side" },
+      uneven: { default: 0.4, min: 0, max: 1, about: "how much slower the slowest is" },
+    },
+    makes: { set: { x: "(hash(throw * 7 + 1) - 0.5) * width + sway * sin(tau * (age / 3 + hash(throw * 7 + 3)))", y: "speed * (1 - uneven * hash(throw * 7 + 2)) * age - height" } },
+  },
   jitter: {
     group: "place",
     about: "each copy moved a little, a scattered way",
@@ -163,6 +208,13 @@ const VARY: Readonly<Record<string, LibraryEntry>> = {
     about: "all one size, whatever their rooms",
     knobs: { size: { default: 60, min: 1, max: 1000 } },
     makes: { set: { "slot.w": "size", "slot.h": "size" } },
+  },
+  "comes and goes": {
+    group: "vary",
+    needs: "emits",
+    about: "each small as it is thrown, whole, and small again as its life ends",
+    knobs: { in: { default: 0.1, min: 0, max: 1, about: "how much of its life it takes to come" }, out: { default: 0.4, min: 0, max: 1, about: "and to go" } },
+    makes: { set: { scale: "scale * min(1, t / max(in, 0.001)) * min(1, (1 - t) / max(out, 0.001))" } },
   },
   grow: {
     group: "vary",

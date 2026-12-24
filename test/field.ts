@@ -55,3 +55,74 @@ export const TESSELLATION = {
   inputs: DEFAULT_INPUTS,
   entities: { tile: { definition: TILE, racks: ["pop", "sink"], position: { x: 0, y: 0 }, repeat: { layout: "hex", rings: 4, gap: GAP } } },
 } as const satisfies SceneDefinition;
+
+/** Seconds a spark lives, how far down it starts, and how hard it falls. */
+const LIFE = 1.9;
+const SPOUT = 128;
+const GRAVITY = 330;
+/** A spark as a template, written node by node: Particles' until its fountain became an emitter; the bench's pool. */
+export const SPARK = {
+  components: {
+    spark: { kind: "polygon", properties: { radius: { rest: 0 }, sides: { rest: 4 }, star: { rest: 0.45 }, x: { rest: 0, range: { min: -800, max: 800 } }, y: { rest: SPOUT, range: { min: -800, max: 800 } }, ...colour("fill", 0.9, 0.12, 0) } },
+    // A streak behind it, along the way it goes, as long as it is fast.
+    streak: { kind: "line", parent: "spark", properties: { length: { rest: 0 }, width: { rest: 1.4 }, alpha: { rest: 0.7 }, ...colour("fill", 0.8, 0.16, 0) } },
+  },
+  properties: {},
+  nodes: {
+    // Seconds since it was woken.
+    t: { op: "age", reset: "wake" },
+    progress: { op: "divide", a: "t", b: LIFE },
+    gone: { op: "multiply", a: "progress", b: -1 },
+    left: { op: "add", a: 1, b: "gone" },
+    remaining: { op: "clamp", x: "left", min: 0, max: 1 },
+    shown: { op: "curve", x: "remaining", curve: "easeOut" },
+    // Which way, in radians from straight up: as the spout leans, give or take 0.075 of a turn.
+    aside: { op: "add", a: "aim", b: -0.5 },
+    tilt: { op: "multiply", a: "aside", b: 0.15 },
+    way: { op: "add", a: "tilt", b: "lean" },
+    turned: { op: "multiply", a: "way", b: Math.PI * 2 },
+    across: { op: "math", fn: "sin", a: "turned" },
+    up: { op: "math", fn: "cos", a: "turned" },
+    // Its speed: 230 to 400 px a second, faster with build-up and as it pours.
+    pace: { op: "multiply", a: "speed", b: 170 },
+    boost: { op: "multiply", a: "lift", b: 130 },
+    paced: { op: "add", a: "pace", b: "boost" },
+    velocity: { op: "add", a: "paced", b: 230 },
+    // Across it goes on as it went; up it slows, and falls.
+    vx: { op: "multiply", a: "velocity", b: "across" },
+    vup: { op: "multiply", a: "velocity", b: "up" },
+    rising: { op: "multiply", a: "vup", b: -1 },
+    fallen: { op: "multiply", a: "t", b: GRAVITY },
+    vy: { op: "add", a: "rising", b: "fallen" },
+    x: { op: "multiply", a: "vx", b: "t" },
+    risen: { op: "multiply", a: "rising", b: "t" },
+    fell: { op: "multiply", a: "fallen", b: "t" },
+    dropped: { op: "multiply", a: "fell", b: 0.5 },
+    y: { op: "add", a: "risen", b: "dropped" },
+    // Back along the way it goes, in degrees.
+    heading: { op: "math", fn: "atan2", a: "vy", b: "vx" },
+    headed: { op: "multiply", a: "heading", b: 180 / Math.PI },
+    behind: { op: "add", a: "headed", b: 180 },
+  },
+  links: [
+    { from: "x", to: "spark.x", scale: 1 },
+    { from: "y", to: "spark.y", scale: 1 },
+    { from: "shown", to: "spark.radius", scale: 4.6 },
+    { from: "h", to: "spark.fill.h", scale: 1 },
+    { from: "behind", to: "streak.angle", scale: 1 },
+    { from: "remaining", to: "streak.length", scale: 17 },
+    { from: "h", to: "streak.fill.h", scale: 1 },
+  ],
+  exposes: {
+    properties: [],
+    events: {},
+    parameters: {
+      aim: { min: 0, max: 1 },
+      speed: { min: 0, max: 1 },
+      h: { min: 0, max: 720 },
+      lift: { min: 0, max: 2 },
+      lean: { min: -1, max: 1 },
+      wake: { min: 0, max: 1 },
+    },
+  },
+} as const satisfies EntityDefinition;

@@ -116,6 +116,10 @@ export class Sums {
     if (!isLive(a) && !isLive(b)) return at;
     return this.node({ op: "math", fn, a: refOf(a), ...(b === 0 ? {} : { b: refOf(b) }) }, at);
   }
+  /** `x` as it was the last time `when` was not 0. */
+  keep(x: Live, when: Live): Live {
+    return this.node({ op: "latch", value: x.ref, when: when.ref, initial: x.at }, x.at);
+  }
   /** What is left of `a` after whole `b`s: 0 or more, below `b`. */
   remainder(a: Val, b: Val): Val {
     if (!isLive(a) && !isLive(b)) return ((a % b) + b) % b;
@@ -207,6 +211,11 @@ function walk(e: Expr, scope: Vals, sums: Sums): Val {
       return sums.subtract(1, sums.max(within, sums.multiply(within, -1)));
     }
     case "pulse": return sums.compare(sums.subtract(a, sums.maths("floor", a)), "<", 0.5);
+    // Kept from the step its copy was thrown on; where nothing is thrown, as it is.
+    case "thrown": {
+      const now = scope["throw.now"];
+      return isLive(a) && isLive(now) ? sums.keep(a, now) : a;
+    }
     case "deg": return sums.multiply(a, 180 / Math.PI);
     case "rad": return sums.multiply(a, Math.PI / 180);
     default: throw new Error(`"${e.call}" cannot be worked out as the scene runs`);

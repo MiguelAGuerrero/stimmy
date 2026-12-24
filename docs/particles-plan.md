@@ -1,6 +1,6 @@
 # Particles: an emitter beside a layout
 
-Status: **the first step built** (step 328: `follows` and `clear` on routes, `src/scene/routes.ts`); **the emitter proposed, not built.** The owner, on the scene Vigil (step 327): "see where the gaps are in creating particle systems or particle pools. And what does that look like? Because particle generators could reasonably be thought of as layouts or paths, but this one seems particular because they are pooling a whole bunch of objects whose properties may not necessarily be inherited but be specified."
+Status: **built** (step 328: `follows` and `clear` on routes, `src/scene/routes.ts`; step 403: the emitter, `emits` on an arrangement, `src/scene/emit.ts`, and its controls in Edit: "As built" at the end, which differs from the proposal below). The owner, on the scene Vigil (step 327): "see where the gaps are in creating particle systems or particle pools. And what does that look like? Because particle generators could reasonably be thought of as layouts or paths, but this one seems particular because they are pooling a whole bunch of objects whose properties may not necessarily be inherited but be specified."
 
 Mockup, to play with: `docs/mockups/emitter.html`.
 
@@ -70,3 +70,33 @@ In the editor it is one more thing to Add beside a layout. Its level has Rate an
 3. **The editor**: Add, Rate, Life, the switch.
 
 Left out on purpose: sparks that know of each other or bounce off things, which Vigil never needed; and particles worked out on the graphics chip, which would hold tens of thousands but could not be heard, linked or announce anything.
+
+## As built: the emitter (step 406)
+
+Since the proposal, a formula came to read what moves (`time`, `hold`, a motion by name), worked out for each copy as the scene runs. That made a simpler emitter possible than one over a pool: **an arrangement with `emits`**, whose copies are used again and again.
+
+```ts
+sparks: {
+  count: 76,                                   // the most at once
+  emits: { life: 1.9, rate: 5 },               // and on: "tap", pace: "1 - 0.7 * hold"
+  steps: [{ use: "flies", knobs: { speed: 400, spread: 54, fall: 330 } }],
+  each: { spark: { kind: "polygon", properties: { radius: "4.6 * (1 - t)", "fill.h": "thrown(360 * hold)" } } },
+}
+```
+
+- **A copy is thrown, lives, and is thrown again**: throw `k` is copy `k % count`. One clock counts throws for the whole of it; each copy works out from it which throw it is and how long ago that was.
+- **What its formulas read** besides a copy's own: `age`, `life` and `throw`. `t`, `u` and `position` are how far through its life it is, so any layout of the library lays it out by time: a ring is what they go round, a line what they go along, and the guide drawn in Edit is the way they go. `hash` is a new one at each throw. What a throw holds may be a layout of its own (a volley, a burst), which reads them too.
+- **The three ways to take a value** need no lists of names. By its age: read `age` or `t`. Follows: read anything that moves. As thrown: `thrown(x)`, what `x` was when this copy was thrown.
+- **`pace`** is how fast time goes for it and all it has thrown, at 0 not at all: Vigil's hold, and with it a life runs slower too, which was the fault left by step 328.
+- **`rate`** is held to `count / life`, so none is cut short; with none said it is that. `on` throws one each time a formula comes to be other than 0. One with a rate is already full as the scene opens; one played by a tap starts empty.
+- **`rate`, `life` and `pace` are properties of its path**, linked as any other.
+- **It is a layer, a group and a level** like any arrangement, as nothing else of the engine knows it is different.
+- **Library steps**: `flies` (thrown, falling), `winds` (each a little round from the last, and that little more each time: Vigil's rule), `falls` (from a line; bubbles go up), `comes and goes`. Their knobs are kept as they were at the throw, so a link turns what is thrown next.
+
+**In Edit**: Emitters in Add (fountain, sparks, wave, rain, bubbles, tap burst), a group each to change; under Layout, its first tile is `throws`: steadily or each tap, rate, life, pace, how many. A rate or a life raised, or a link on the rate, gets the copies it needs, up to 400 (`roomed` in `web/ui/formula-edits.ts`). Alone, what is thrown is shown by all its copies.
+
+**Particles** is moved to it: its fountain's sparks were a template, a route and about 45 nodes by hand, and are now one group. Its step went from 0.42 to 0.60 ms and its drawing from 1.18 to 0.48 (Node, the build machine), with 40 sparks a second at most where there were 65.
+
+**What it costs, and where a pool is still better.** Every copy is worked out each step, in the air or not, about 45 small sums a spark: some 0.8 ms a step for 200, against 0.2 for a pool's (measured on the build machine). So Vigil, three patterns of which one flies at a time and 858 sparks in all, stays on pools; so do Particles' shells and Ripples. Making an emitter's copies lanes of one program would close that, and is what to do next if larger ones are wanted.
+
+Not built: clearing (a scale or an opacity that follows does it), several thrown by one tap but as a layout of them, sparks spawned by sparks.

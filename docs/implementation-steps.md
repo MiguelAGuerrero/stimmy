@@ -5045,7 +5045,22 @@ Left as they are: a layout's step and a group of copies (chips; the one pressed 
 
 Checked: type check, tests, build; on an emulated iPhone 13, a motion removed and undone, a state, an arrow and a saved machine removed, a loop removed in Mix, a motion on a slot's height removed; at 1280 by 800 the Motions tab. Mappings' bin is the same code, not pressed. Not tried on a real phone.
 
-### Step 406: one box round a group (the owner: "the border boxes on all of the components is a bit hard on the eyes. Just show the bounding box over the entire group")
+### Step 406: the emitter, a group whose copies are thrown (the owner: "Let's go ahead with the particle generator")
+
+`docs/particles-plan.md`, steps 2 and 3, "As built". Proposed as a group over a pool; built as an arrangement whose copies are used again (`emits`, `src/scene/emit.ts`), as formulas now read what moves, so everything a group has (its layouts, slots, layers, levels, links) is an emitter's too.
+
+- **`emits: {life, rate, on, pace}`** on an arrangement: `count` the most at once. Its copies' formulas read `age`, `life` and `throw`; `t` is how far through its life each is, so any layout lays it out by time; `thrown(x)` is what `x` was at the throw.
+- **`pace` slows all of it, lives included**, so a long hold no longer ends sparks close to where they began.
+- **Library steps** `flies`, `winds`, `falls`, `comes and goes`, offered only on an emitter.
+- **In Edit**: Emitters in Add, six to start from; `throws` under Layout, with rate, life and pace to link; the copies a rate, or a link on it, needs are made (`roomed`).
+- **Particles**' fountain is one, in place of a template and a route.
+- A link on a layout's knob, written again as the same formula, stays a link (`write` in `web/ui/expression-edits.ts`): it became a formula.
+
+Not built: an emitter's copies as lanes, so past some 200 sparks a pool is cheaper, and Vigil keeps its own.
+
+Checked: type check, tests, build; on an emulated iPhone 13, Particles in Play, a fountain added to a new scene, its rate dragged and linked to a hold, and a tap burst added and tapped. Not tried on a real phone.
+
+### Step 407: one box round a group (the owner: "the border boxes on all of the components is a bit hard on the eyes. Just show the bounding box over the entire group")
 
 A row in the list's band is boxed in the scene (step 273); a group of up to 24 copies had a box on each, which buried it. Now whatever the row holds has one box round all of it (`markPointed` in `web/main.ts`), measured from its shapes' own boxes (`filled`) rather than from how far each reaches, so it sits close round what is drawn.
 
