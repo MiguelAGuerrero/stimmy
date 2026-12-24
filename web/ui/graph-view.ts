@@ -8,7 +8,7 @@
 //               does: on a desktop a modulation matrix (a row per parameter,
 //               own node or rack; a column per property; a link in a cell),
 //               on a phone a card per row with its links as chips
-//   expression  a use of an expression: what it takes (fed, or its default),
+//   motion      a use of a motion: what it takes (fed, or its default),
 //               its settings, what it gives, and the parts of its inside
 //
 // At the entity level, edits are made in place (ui/modulation-view.ts): the
@@ -406,9 +406,9 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
     return wrap;
   }
 
-  // ---------------------------------------------------------------- an expression
+  // ---------------------------------------------------------------- a motion
 
-  /** The use of an expression written at `path`: a node, or one of its behaviours. */
+  /** The use of a motion written at `path`: a node, or one of its behaviours. */
   function useAt(definition: EntityDefinition, path: Path): ExpressionUse | undefined {
     const written = valueAt(definition as unknown as Json, path);
     const rack = written as unknown as RackDefinition | undefined;
@@ -421,7 +421,7 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
     const use = useAt(entity.definition, path);
     const definition = use === undefined ? undefined : expressionNamed(use.expression, hooks.registry);
     if (use === undefined || definition === undefined) {
-      main.append(emptyView("This expression was removed", { label: "Back", icon: "back", run: () => go({ at: "entity" }) }));
+      main.append(emptyView("This motion was removed", { label: "Back", icon: "back", run: () => go({ at: "entity" }) }));
       return;
     }
     const id = String(path[path.length - 1]);

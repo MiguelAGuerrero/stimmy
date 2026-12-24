@@ -1,6 +1,6 @@
-// What an expression is written as: arithmetic as text ("radius * cos(t * tau)"), parsed into
+// What a formula is written as: arithmetic as text ("radius * cos(t * tau)"), parsed into
 // plain data and worked out against named numbers (docs/components-plan.md). It may call the library's
-// expressions too, those with a memory of their own: "40 + 45 * swell(hold, build: 2)" (src/scene/motions.ts).
+// motions too, those with a memory of their own: "40 + 45 * swell(hold, build: 2)" (src/scene/motions.ts).
 // An arrangement's steps are formulas over a copy's numbers and its knobs;
 // everything named in the library is written in them.
 //
@@ -28,7 +28,7 @@ export type Expr =
   | MotionCall;
 
 /**
- * A call to one of the library's expressions, which remembers: what plays it, then its settings by name, and which of
+ * A call to one of the library's motions, which remembers: what plays it, then its settings by name, and which of
  * its outputs is read if not the first ("drives(hold, drag: 1).speed").
  */
 export interface MotionCall {
@@ -327,7 +327,7 @@ export function namesIn(formula: Formula): string[] {
   return [...out];
 }
 
-/** The library's expressions a formula calls, by the words it calls them by. */
+/** The library's motions a formula calls, by the words it calls them by. */
 export function motionsIn(formula: Formula): string[] {
   if (typeof formula === "number") return [];
   const out = new Set<string>();

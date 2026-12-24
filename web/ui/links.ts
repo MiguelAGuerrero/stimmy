@@ -3,9 +3,9 @@
 // behaviour, the rack the engine already has (src/scene/entity.ts,
 // `BehaviourUse`):
 //
-//   a motion       the library's expression (breathes, trembles, ...), played on
+//   a motion       one of the library's (breathes, trembles, ...), played on
 //                  its own or by an input picked just before it
-//   an input       starts as the expression that suits its shape (a moment, a
+//   an input       starts as the motion that suits its shape (a moment, a
 //                  pulse; what lasts, a swell; a level, follows), and is
 //                  swapped for any other (`swapped`)
 //   a sound        as an input, but one only that sound gives (`soundInput`)
@@ -29,7 +29,7 @@ import { remembers } from "./history.ts";
 import { VOICE_GIVES, voiceOf } from "./voices.ts";
 import { besidePlace, fedBy, formulasRead, formulasRenamed, givesOf, isState, playedBy, tidied } from "./motion-links.ts";
 
-/** What each input of an expression is played by at first: a kind of input, a number, or one of the scene's inputs, which alone will do. */
+/** What each input of a motion is played by at first: a kind of input, a number, or one of the scene's inputs, which alone will do. */
 export type Takes = Readonly<Record<string, Shape | number | TakenInput>>;
 
 /** What a tray chip gives. */
@@ -40,15 +40,15 @@ export type Driver =
   /** A property of the same entity: how far it is from its rest, as a share of its range. */
   | { readonly kind: "value"; readonly property: string; readonly middle: number; readonly range: number }
   | { readonly kind: "shared"; readonly rack: string }
-  /** What a copy reads of itself, as it is written: "wave(position)". No motion: only a value's expression takes it (web/ui/expression-edits.ts). */
+  /** What a copy reads of itself, as it is written: "wave(position)". No motion: only a value's formula takes it (web/ui/expression-edits.ts). */
   | { readonly kind: "reading"; readonly text: string }
   /** A motion of another entity, copied: entities do not share nodes, so a motion touched onto another is its own. */
   | { readonly kind: "copy"; readonly use: Pick<BehaviourUse, "behaviour" | "in" | "adds" | "knobs"> };
 
-/** The library's expressions, in its order: every one is offered, none is kept back. */
+/** The library's motions, in its order: every one is offered, none is kept back. */
 export const MOTIONS: readonly string[] = Object.keys(BUILT_IN.expressions ?? {});
 
-/** The library expression a motion is, or was made from: one of the person's own is "pulse#1" (web/library.ts). */
+/** Which of the library's motions one is, or was made from: one of the person's own is "pulse#1" (web/library.ts). */
 export const kindOf = (behaviour: string): string => behaviour.split("#")[0]!;
 
 /** The private input one sound gives a word on, so a link can hear that sound alone. */
@@ -71,7 +71,7 @@ export interface Defaults {
 const SHARE: Readonly<Record<string, number>> = { spins: 0.1, breathes: 0.08, tremble: 0.05, pulse: 0.3, swell: 0.5, drives: 0.3, follows: 0.5, swing: 1, tint: 1, charges: 0.4, leads: 0.2 };
 
 /**
- * What an expression is played by at first: what it says itself (`takes`), or
+ * What a motion is played by at first: what it says itself (`takes`), or
  * one of its own shape for each input it must be fed, a level by a hold.
  */
 export function takesOf(behaviour: string): Takes {
@@ -79,7 +79,7 @@ export function takesOf(behaviour: string): Takes {
   return expression?.takes ?? Object.fromEntries(Object.entries(expression?.inputs ?? {}).filter(([, input]) => typeof input === "string").map(([port, input]) => [port, inputShape(input) === "moment" ? "moment" : "span"]));
 }
 
-/** The input of an expression that something of `shape` plays: one taking its like (a moment, or what lasts), else its first. None if nothing plays it. */
+/** The input of a motion that something of `shape` plays: one taking its like (a moment, or what lasts), else its first. None if nothing plays it. */
 function playedOn(behaviour: string, takes: Takes, shape: Shape | undefined): string | undefined {
   const all = Object.keys(takes).filter((port) => typeof takes[port] !== "object");
   // Where a finger is, say, is played by that and nothing else.
@@ -97,7 +97,7 @@ function landing(behaviour: string, fed: Readonly<Record<string, string | number
 /** Whether a motion looks back a while (its `within`), rather than at the last one alone. */
 export const looksBack = (behaviour: string): boolean => remembers(behaviour) !== undefined && "within" in (BUILT_IN.expressions?.[kindOf(behaviour)]?.knobs ?? {});
 
-/** A behaviour's expression, its inputs and its knobs, for a driver on `component`; undefined where it cannot be played. */
+/** A behaviour's motion, its inputs and its knobs, for a driver on `component`; undefined where it cannot be played. */
 export function useOf(driver: Driver, defaults: Defaults): Pick<BehaviourUse, "behaviour" | "in" | "adds" | "knobs"> | undefined {
   if (driver.kind === "shared" || driver.kind === "reading") return undefined;
   if (driver.kind === "copy") return driver.use;
@@ -519,8 +519,8 @@ export function toMove(definition: EntityDefinition, racks: readonly string[], r
 export type Swap = Extract<Driver, { kind: "motion" }>;
 
 /**
- * `rack` made another expression, everything round it kept: what plays it,
- * what it moves and by how much (every expression takes its inputs and gives
+ * `rack` made another motion, everything round it kept: what plays it,
+ * what it moves and by how much (every motion takes its inputs and gives
  * its output on one scale), and what hears it. Its own settings start afresh,
  * and so does an amount in degrees (`swing`). Named after what it now is, if it
  * was named after what it was. `knobs` are the properties it moves. A message
@@ -558,7 +558,7 @@ export function swapped(definition: EntityDefinition, racks: readonly string[], 
   // One that looks back as another did goes on looking as far.
   const within = looksBack(to.motion) && looksBack(was.behaviour) ? was.knobs?.within : undefined;
 
-  // An amount in degrees, or in how far a place is, is that expression's own.
+  // An amount in degrees, or in how far a place is, is that motion's own.
   const afresh = (knob: Knob) => [was.behaviour, to.motion].some((behaviour) => {
     const { turns, place } = registry.expressions?.[behaviour] ?? {};
     return kindOf(behaviour) === "swing" || turns === true || (place !== undefined && sideOf(knob) !== undefined);

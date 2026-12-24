@@ -1,4 +1,4 @@
-// Links between expressions (docs/mockups/drives.html): a motion added to
+// Links between motions (docs/mockups/drives.html): a motion added to
 // another's controls by an amount, and the edits that make, change and undo it.
 import { test } from "node:test";
 import assert from "node:assert/strict";

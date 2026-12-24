@@ -4,7 +4,7 @@
 // A group (an arrangement) may say, for each input it hears, *who* answers it
 // and in what *order*. Each copy then hears the input for itself: not at all
 // if it is not picked, else later by its place in the order. What a copy does
-// with what it hears is its expressions' business: they play as they would
+// with what it hears is its motions' business: they play as they would
 // for the whole group, one of each a copy, and cannot tell they were picked
 // or delayed. A lighting console's phase spread over a selection.
 //
@@ -75,7 +75,7 @@ export interface Reached {
 /** Whether a reach says anything of who answers or when: one that does not is as none, its copies playing as the group. */
 export const says = (reach: Reach): boolean => reach.who !== undefined || reach.order !== undefined || reach.delay !== undefined || reach.strength !== undefined;
 
-/** An expression played a copy at a time: which copies' inputs it hears, and where each of its moves goes. */
+/** A motion played a copy at a time: which copies' inputs it hears, and where each of its moves goes. */
 export interface Spread {
   readonly copies: number;
   /** For one only some copies play (`BehaviourUse.slots`): whether each does. */

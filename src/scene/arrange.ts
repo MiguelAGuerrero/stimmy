@@ -273,7 +273,7 @@ export type ArrangementRoot = (Arrangement | EntryUse) & {
   readonly parent?: string;
   /** Its path's place, turn and scale, and how far along it the copies sit (docs/path-plan.md). */
   readonly path?: PathSettings;
-  /** For each input its expressions hear, which copies hear it and when (src/scene/reach.ts): all of them at once unless said. */
+  /** For each input its motions hear, which copies hear it and when (src/scene/reach.ts): all of them at once unless said. */
   readonly reach?: Readonly<Record<string, Reach>>;
   /** Functions of one's own, which the formulas of its shapes' properties may call (formula.ts, `withOwn`). */
   readonly functions?: OwnFunctions;

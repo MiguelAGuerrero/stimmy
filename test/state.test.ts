@@ -142,7 +142,7 @@ test("the circle's excited is found inside its swing, lit by its own machine", (
   assert.deepEqual(turnedOnBy(CIRCLE, states[0]!, LIBRARY, (property) => property.split(".")[0]! + " colour").map(({ title, says }) => [title, says]), [["disc colour, glow colour, halo colour, beads › bead (each) colour, beads (path) colour", "excitement › swing"]]);
 });
 
-test("a state kept as an expression of one's own is still found by its machine", () => {
+test("a state kept as a motion of one's own is still found by its machine", () => {
   const { definition } = ownExpression(CIRCLE, "excitement", "mine", LIBRARY, () => undefined);
   const registry = { ...LIBRARY, expressions: { ...LIBRARY.expressions, "swing#1": definition } };
   const entity = { ...CIRCLE, racks: { mood: { ...CIRCLE.racks.excitement, behaviour: "swing#1", events: {} } } } as unknown as EntityDefinition;

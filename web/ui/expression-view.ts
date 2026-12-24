@@ -1,4 +1,4 @@
-// A value's one expression (docs/mockups/one-expression.html), as rows and as
+// A value's one formula (docs/mockups/one-expression.html), as rows and as
 // text, the same thing either way:
 //
 //   the row        its number, its slider, and the button that adds a part
@@ -54,7 +54,7 @@ export const timesOf = (key: string): { readonly property: string; readonly k: n
   return property === undefined ? undefined : { property, k: Number(k) };
 };
 
-/** The expression `property` is written as, for its tile; undefined for a number and what is linked to it, which the tile says by itself. */
+/** The formula `property` is written as, for its tile; undefined for a number and what is linked to it, which the tile says by itself. */
 export function formulaText(definition: EntityDefinition, property: string, registry: Registry, measure?: Shown): string | undefined {
   const written = formulaAt(definition, property, registry)?.written;
   return typeof written === "string" ? String(shownAs(written, measure)) : undefined;

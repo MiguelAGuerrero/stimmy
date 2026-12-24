@@ -186,7 +186,7 @@ export function deviceChain(name: string, definition: EntityDefinition, assigned
       };
       frames.push({ name: rackName, from: "library", ...about, assigned: assigned.includes(rackName), devices: [one] });
     } else if (typeof rack.behaviour === "string") {
-      // A behaviour: one device, its settings the expression's knobs.
+      // A behaviour: one device, its settings the motion's knobs.
       const knobs = isRecord(rack.knobs) ? rack.knobs : {};
       const reads = isRecord(rack.in) ? Object.values(rack.in).map((ref) => resolve(String(ref), known) ?? String(ref)) : [];
       readsOf.set(rackName, reads);

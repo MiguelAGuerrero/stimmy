@@ -12,7 +12,7 @@
 //               corona behind it, short petals that answer a tap one after
 //               another and stand out once it is excited
 //   nodes       a gate on a tap, announced as "hit"
-//   racks       its expressions, from the library, each with what plays it and
+//   racks       its motions, from the library, each with what plays it and
 //               what it moves: pulse (a tap), squeeze (a hold), breathing,
 //               redness, shake and excitement (its mood), the beads' count and hug,
 //               the corona, and the lead of a finger

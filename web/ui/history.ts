@@ -4,7 +4,7 @@
 // up there, it is linked as any driver of the tray.
 //
 // The strip shows what happened whether or not anything is linked to it. What
-// is given is worked out by the library's own expressions, run here on what
+// is given is worked out by the library's own motions, run here on what
 // the chosen entity hears, so a row reads as its link will.
 
 import { carryState, createState, step, type Patch, type State } from "../../src/core/index.ts";
@@ -15,9 +15,9 @@ import { icon } from "./icons.ts";
 
 /** The two events remembered. */
 export type Remembered = "tap" | "hold";
-/** Each one's expressions, in the order shown. */
+/** Each one's motions, in the order shown. */
 export const MEMORIES: Readonly<Record<Remembered, readonly string[]>> = { tap: Object.keys(TAP_MEMORY), hold: Object.keys(HOLD_MEMORY) };
-/** The event an expression remembers, if it is one that does. */
+/** The event a motion remembers, if it is one that does. */
 export const remembers = (behaviour: string): Remembered | undefined => (Object.keys(MEMORIES) as Remembered[]).find((event) => MEMORIES[event].includes(behaviour.split("#")[0]!));
 
 /** The seconds the strip shows, and how near and far the line goes. */

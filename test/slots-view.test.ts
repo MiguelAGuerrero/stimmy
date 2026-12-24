@@ -68,7 +68,7 @@ test("a who and an order made before curves are shown as the curves they come to
   assert.equal(heardAs(undefined, "strength", copies.map((_, i) => copyScope({ x: 0, y: 0 }, i, 6)), LIBRARY), 1);
 });
 
-test("motions go by a rule, each kind of slot its own, and its expression is changed in place", () => {
+test("motions go by a rule, each kind of slot its own, and are changed in place", () => {
   const start: Played = { definition: row(), racks: [] };
   const all = withMotionOn(start, "g", TAP, "height", undefined, LIBRARY);
   const its = (played: Played) => playing(played.definition, played.racks, "g", "hit", LIBRARY);

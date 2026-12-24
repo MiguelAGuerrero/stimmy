@@ -281,7 +281,7 @@ function refsOf(node: Node): Record<string, Ref> {
  * the refs it reads, a recall's history, and, in a group, its phases' outer
  * refs and its switches' triggers. Numbers, a phase's own local nodes, "@age"
  * and "@from" are left as they are. Used to place a node under a new name,
- * as an expression's nodes are placed under the name of its use.
+ * as a motion's nodes are placed under the name of its use.
  */
 export function renameRefs(node: Node, rename: (ref: string) => Ref): Node {
   const one = (ref: Ref): Ref => (typeof ref === "number" ? ref : rename(ref));

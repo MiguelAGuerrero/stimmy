@@ -1,5 +1,5 @@
 // The top of an entity's Graph: the events it responds to, and under each the
-// expressions it feeds, what each moves, and what each plays in turn:
+// motions it feeds, what each moves, and what each plays in turn:
 //
 //   tap
 //     pulse + amount › size, brightness        ╱╲__╱╲__
@@ -9,19 +9,19 @@
 //
 // Tapping a line opens it to one big phase diagram (docs/mockups/expression-phase.html):
 // time across, what comes in (a band for a hold, a stroke per tap, as tall as
-// its value) and what the expression answers. Nothing else is drawn.
+// its value) and what the motion answers. Nothing else is drawn.
 //
 //   live      while the inputs it reads move, it draws the last few seconds
 //             of what is actually happening
-//   example   otherwise, the entity's own expressions run alone on an example (two
+//   example   otherwise, the entity's own motions run alone on an example (two
 //             beats, the second half as hard; a hold, then lighter, then let
 //             go): the engine is pure, so it is the same calculation
 //
-// The expression's times and curves are handles on it, where its knobs say
+// The motion's times and curves are handles on it, where its knobs say
 // they act (`starts`, `bends`): drag a time's end to lengthen it, a curve's
 // point up or down to step through the curves. The answer redraws as you drag,
-// the expression's own dashed behind; letting go writes the knob on this
-// entity's use of the expression ("changed here"), and ↺ takes it back.
+// the motion's own dashed behind; letting go writes the knob on this
+// entity's use of the motion ("changed here"), and ↺ takes it back.
 
 import { CURVES } from "../../src/core/index.ts";
 import type { EntityDefinition, Feeds, Json, LiveEntity, Registry } from "../../src/scene/index.ts";
@@ -45,7 +45,7 @@ export interface ResponsesContext {
   readonly phone: boolean;
   /** Rebuild the entity with this definition; a message if it was refused. */
   readonly change: (definition: EntityDefinition) => string | undefined;
-  /** Open an expression. */
+  /** Open a motion. */
   readonly openPart: (part: FeedPart) => void;
   readonly redraw: () => void;
   /** What is pressed where it answers nothing yet. */
@@ -83,7 +83,7 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<st
   return node;
 }
 
-/** What an expression moves, as a person calls each ("size, brightness"), then the expressions it plays. */
+/** What a motion moves, as a person calls each ("size, brightness"), then the motions it plays. */
 function targetsOf(context: ResponsesContext, rack: string): string[] {
   const out = reachedBy(context.live, knobPages(context.live, context.registry), rack);
   for (const played of playedRacks(context.live.definition, rack)) if (played.rack !== rack && !out.includes(played.rack)) out.push(played.rack);
@@ -120,7 +120,7 @@ export function renderResponses(context: ResponsesContext): { element: HTMLEleme
   const open = opened.get(name);
   const handles = new Map(rows.map((row) => [row.name, handlesOf(feeds, row, registry)]));
   for (const row of rows) recorders.push(recorder(context, feeds, row, handles.get(row.name)!));
-  // One expression can answer two events: the line that was tapped is the one that opens.
+  // One motion can answer two events: the line that was tapped is the one that opens.
   const line = (event: string, { row, beside, plays }: Fed, depth: number): HTMLElement[] => {
     const key = `${event}\u0000${row.name}`;
     const isOpen = open === key;
@@ -223,8 +223,8 @@ function diagram(context: ResponsesContext, feeds: Feeds, row: FeedRow, handles:
     head.append(el("span", "badge changed", "changed here"));
     const back = el("button", "badge back", "↺");
     back.type = "button";
-    back.title = "back to the expression's own";
-    back.setAttribute("aria-label", "back to the expression's own");
+    back.title = "back to the motion's own";
+    back.setAttribute("aria-label", "back to the motion's own");
     back.disabled = !editable;
     back.addEventListener("click", () => {
       let definition = live.definition;
@@ -255,7 +255,7 @@ function diagram(context: ResponsesContext, feeds: Feeds, row: FeedRow, handles:
   said.hidden = true;
   box.append(said);
 
-  // The example as it is, as the expression writes it, and where each time starts in it.
+  // The example as it is, as the motion writes it, and where each time starts in it.
   let example = exampleOf(feeds, row, registry, shapeOf, watch);
   const written = feedsAsWritten(feeds, handles);
   let asWritten = changed ? exampleOf(written, row, registry, shapeOf) : undefined;

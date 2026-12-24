@@ -1079,7 +1079,7 @@ function rebuildSized(name: string, change: { definition: EntityDefinition; rack
   rebuild(name, { ...change, definition: followSizes(world.entities[name]!.definition, change.definition, LIBRARY) });
 }
 
-/** What an input is, for an expression that takes it: a sound's own is the word it gives, called by the sound. */
+/** What an input is, for a motion that takes it: a sound's own is the word it gives, called by the sound. */
 function heardAs(input: string): { shape: Shape; label: string } | undefined {
   const voice = voiceOf(input);
   if (voice !== undefined) return { shape: VOICE_GIVES[voice.gives], label: soundInputLabel(input) };
@@ -1277,7 +1277,7 @@ function showPanels(): void {
     properties: timelineProperties(live),
     machines: chain.frames.filter((frame) => frame.assigned).flatMap((frame) => frame.devices.flatMap((d) => {
       if (d.kind === "state machine") return [d.id];
-      // A behaviour's machines are the states nodes inside its expression.
+      // A behaviour's machines are the states nodes inside its motion.
       if (d.kind === "behaviour") return Object.entries(LIBRARY.expressions?.[d.what]?.nodes ?? {}).filter(([, node]) => "states" in node).map(([id]) => `${d.id}.${id}`);
       return [];
     })),
@@ -1312,7 +1312,7 @@ function timelineProperties(live: LiveEntity): TimelineProperty[] {
 }
 
 // The Graph, the editor (ui/graph-view.ts): the scene, an entity, an
-// expression. A tab beside the scene on a desktop, the whole scene view on a
+// motion. A tab beside the scene on a desktop, the whole scene view on a
 // phone; the scene keeps running underneath.
 const patchSection = document.querySelector<HTMLElement>("#patch")!;
 /** Assign or remove one of an entity's racks; a message if it was refused. */
@@ -3732,11 +3732,11 @@ function pressPad(down: boolean, place: { readonly x: number; readonly y: number
     }, HOLD_AFTER * 1000);
   } else for (const input of [tap, hold]) hand.set(padOn, input, "history pad", false);
 }
-/** An expression being typed: what is around its field is left as it is until it is done. */
+/** A formula being typed: what is around its field is left as it is until it is done. */
 let typingFormula = false;
 /** The measure of the value open, for what is added to it from the tray. */
 let valueMeasure: { readonly property: string; readonly measure: Measured | undefined } | undefined;
-/** `property` of the chosen entity as its one expression (ui/expression-edits.ts). */
+/** `property` of the chosen entity as its one formula (ui/expression-edits.ts). */
 function valueOf(property: string, measure: Measured | undefined = valueMeasure?.property === property ? valueMeasure.measure : undefined): Value | undefined {
   const live = world.entities[selected]!;
   return valueAt(live.definition, live.racks, property, LIBRARY, knobOf(live, property), measure);
@@ -3778,7 +3778,7 @@ const expressionHooks: ExpressionHooks = {
     refreshFocus();
   },
 };
-/** What could be a part of `property`'s expression though it is no motion linked to it: what a copy reads, and any motion where the value is only ever written. */
+/** What could be a part of `property`'s formula though it is no motion linked to it: what a copy reads, and any motion where the value is only ever written. */
 function termChips(property: string, times: boolean): TrayChip[] {
   const value = valueOf(property);
   if (value?.at === undefined) return [];
@@ -3786,7 +3786,7 @@ function termChips(property: string, times: boolean): TrayChip[] {
   if (!times && value.knob !== undefined) return readings;
   return [...(times ? readings : []), ...(value.at.scene.length === 0 ? [] : trayChips().filter(({ driver }) => termOf(driver, value, markWords()) !== undefined)), ...(times ? [] : readings)];
 }
-/** What is in hand made a part of `property`'s expression, or what multiplies its part `k`. A message if it cannot be. */
+/** What is in hand made a part of `property`'s formula, or what multiplies its part `k`. A message if it cannot be. */
 function addTerm(property: string, armed: Armed, k?: number): string | undefined {
   const value = valueOf(property);
   const text = value === undefined ? undefined : termOf(armed.driver, value, markWords());
@@ -4265,10 +4265,10 @@ function chooseTouched(hit: Touched): void {
   focusBar.set(steppedInto(from, hit.group, hit.path ?? [], hit.holds === true));
 }
 
-/** The colour of an expression's chip and tag: one that remembers as its event, any other by its place in the library, one of the person's own as what it was made from. */
+/** The colour of a motion's chip and tag: one that remembers as its event, any other by its place in the library, one of the person's own as what it was made from. */
 const EXPRESSION_COLOURS = ["#7fd3ff", "#b08cff", "#ffc46b", "#ff8c9a", "#6bdfb0", "#ff9f5a", "#7fb0ff", "#ff7a6b", "#c9e265", "#e58cff", "#5fd0c5", "#a8b0c8"];
 const expressionColour = (behaviour: string): string => MEMORY_COLOURS[remembers(behaviour)!] ?? (kindOf(behaviour) === "state" ? STATE_COLOUR : undefined) ?? EXPRESSION_COLOURS[Math.max(0, MOTIONS.indexOf(kindOf(behaviour))) % EXPRESSION_COLOURS.length]!;
-/** What an expression is called, and what a link made of it is named. */
+/** What a motion is called, and what a link made of it is named. */
 const expressionLabel = (behaviour: string): string => LIBRARY.expressions?.[behaviour]?.label ?? behaviour;
 /** The sound's word a link hears: its first beat, else its first hold, else a level. */
 function soundWord(words: readonly string[]): { word: string; shape: NonNullable<ReturnType<typeof wordOf>>["shape"] } | undefined {
@@ -4895,7 +4895,7 @@ function used(key: string): void {
     // Private browsing: the order is for this visit only.
   }
 }
-/** To rename and delete an expression of the person's own, while it is in hand. */
+/** To rename and delete a motion of the person's own, while it is in hand. */
 function ownTools(key: string): Pick<Aim, "rename" | "remove"> {
   const put = (refused: string | undefined): boolean => {
     // Put down first: that clears what the scene's top says.

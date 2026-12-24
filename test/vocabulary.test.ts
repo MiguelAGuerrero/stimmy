@@ -7,7 +7,7 @@ import { DEFAULT_INPUTS, inputNames, rangeOf, useInputs, wordOf } from "../web/v
 import { metronomePatch, holderPatch, OUT } from "../web/sources/index.ts";
 
 test("every input the scene's entities hear is a defined input; their parameters are their own", () => {
-  // An entity hears the scene's inputs its expressions read; a template's
+  // An entity hears the scene's inputs its motions read; a template's
   // parameters (the ring's `from`) are what its spawn route gives.
   useInputs(SCENE.inputs);
   const world = createScene(SCENE, LIBRARY);

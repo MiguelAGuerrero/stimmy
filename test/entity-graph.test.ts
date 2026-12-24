@@ -1,4 +1,4 @@
-// The Graph's model: what plays the circle's expressions, its modulation matrix, and edits as paths.
+// The Graph's model: what plays the circle's motions, its modulation matrix, and edits as paths.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -14,7 +14,7 @@ const world = createScene(PAIR, LIBRARY);
 const circle = world.entities.circle!;
 const graph = entityGraph(circle, LIBRARY);
 
-test("feed rows: each expression an input plays, with the inputs it comes from and the expressions it goes through", () => {
+test("feed rows: each motion an input plays, with the inputs it comes from and the motions it goes through", () => {
   const rows = feedRows(circle, LIBRARY);
   const of = (name: string) => rows.find((r) => r.name === name)!;
   assert.deepEqual([of("pulse").causes, of("pulse").parts], [["hit", "expression"], [{ id: "pulse", name: "pulse", label: "pulse" }]]);
@@ -25,7 +25,7 @@ test("feed rows: each expression an input plays, with the inputs it comes from a
   assert.ok(!off.some((r) => r.name === "squeeze" || r.name === "shake"), "nor what plays nothing while it is off");
 });
 
-test("what an expression reaches: what it moves itself, and what it moves through the entity's own nodes", () => {
+test("what a motion reaches: what it moves itself, and what it moves through the entity's own nodes", () => {
   const pages = knobPages(circle, LIBRARY);
   assert.deepEqual(reachedBy(circle, pages, "pulse"), ["size", "brightness", "shows"]);
   const flare = createScene(SCENES.orbitals!.scene, LIBRARY).entities;

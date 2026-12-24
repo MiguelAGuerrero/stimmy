@@ -1,7 +1,7 @@
 // The library the page runs on: the engine's, and the person's own
-// expressions beside its. One of their own is made from a motion as it is
+// motions beside its. One of their own is made from a motion as it is
 // set: its values and what plays it from inside the entity, folded into one
-// expression that is linked like any other. What a person does to play it (a
+// motion that is linked like any other. What a person does to play it (a
 // tap, a hold), and what it moves, are left to where it is used.
 //
 // Kept on this device under one key. Each is named after the one it was made
@@ -22,10 +22,10 @@ export interface OwnExpression {
   readonly takes: Readonly<Record<string, Shape | TakenInput>>;
 }
 
-/** What a scene's input is, for an expression that takes it: its shape and what a person calls it; undefined if it is none. */
+/** What a scene's input is, for a motion that takes it: its shape and what a person calls it; undefined if it is none. */
 export type Heard = (input: string) => { readonly shape: Shape; readonly label: string } | undefined;
 
-/** The motion `rack` of `definition` as an expression called `label`, the motions that play it folded in. */
+/** The motion `rack` of `definition` as one of the person's own called `label`, the motions that play it folded in. */
 export function ownExpression(definition: EntityDefinition, rack: string, label: string, registry: Registry, heard: Heard): OwnExpression {
   const nodes: Record<string, NodeDefinition> = {};
   const inputs: Record<string, ExpressionInput> = {};
@@ -141,10 +141,10 @@ offer();
 /** How large the scene is, as the page draws it in Play: the page says, and what fills the scene is laid out in it. */
 export const ROOM = { w: 0, h: 0 };
 
-/** The engine's library with the person's own expressions and components. */
+/** The engine's library with the person's own motions and components. */
 export const LIBRARY: Registry = { ...BUILT_IN, expressions, entries: PART_ENTRIES, room: ROOM };
 
-/** The person's own expressions, by key, oldest first. */
+/** The person's own motions, by key, oldest first. */
 export const ownExpressions = (): Readonly<Record<string, OwnExpression>> => own;
 
 function keep(next: Record<string, OwnExpression>): string | undefined {
@@ -158,7 +158,7 @@ function keep(next: Record<string, OwnExpression>): string | undefined {
   return undefined;
 }
 
-/** Keep the motion `rack` as an expression called `label`; a message if it could not be. */
+/** Keep the motion `rack` as one of the person's own called `label`; a message if it could not be. */
 export function keepExpression(definition: EntityDefinition, rack: string, label: string, heard: Heard): string | undefined {
   const use = definition.racks?.[rack];
   if (use === undefined || !isBehaviour(use)) return "that motion is gone";
@@ -168,23 +168,23 @@ export function keepExpression(definition: EntityDefinition, rack: string, label
   return keep({ ...own, [`${kind}#${n}`]: ownExpression(definition, rack, label, LIBRARY, heard) });
 }
 
-/** Call an expression of one's own `label`. */
+/** Call a motion of one's own `label`. */
 export function renameExpression(key: string, label: string): string | undefined {
   const was = own[key];
   return was === undefined ? undefined : keep({ ...own, [key]: { ...was, definition: { ...was.definition, label } } });
 }
 
-/** Put a deleted expression back. */
+/** Put a deleted motion back. */
 export const restoreExpression = (key: string, was: OwnExpression): string | undefined => keep({ ...own, [key]: was });
 
-/** Whether `value`, a scene or another expression, uses the expression `key`. */
+/** Whether `value`, a scene or another motion, uses the motion `key`. */
 export const usesExpression = (value: unknown, key: string): boolean => {
   const quoted = JSON.stringify(key);
   const text = JSON.stringify(value) ?? "";
   return text.includes(`"behaviour":${quoted}`) || text.includes(`"expression":${quoted}`);
 };
 
-/** Delete an expression of one's own, unless one of `scenes` or another expression uses it: then who does. */
+/** Delete a motion of one's own, unless one of `scenes` or another motion uses it: then who does. */
 export function deleteExpression(key: string, scenes: readonly { readonly label: string; readonly scene: unknown }[]): string | undefined {
   const users = [
     ...scenes.filter(({ scene }) => usesExpression(scene, key)).map(({ label }) => label),

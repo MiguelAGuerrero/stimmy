@@ -1,12 +1,12 @@
 // Behaviours in the Inspector (docs/mockups/inspector-behaviours.html): a
-// library expression added to one of an entity's components, like a
+// library motion added to one of an entity's components, like a
 // component in Unity's stack. Each is a card under its component:
 //
-//   closed   what plays it › the expression › what it moves, a trace, on/off
+//   closed   what plays it › the motion › what it moves, a trace, on/off
 //   opened   the same chain, each part pressed to change it: what plays it and
-//            by how much, which expression, what it moves and how far
+//            by how much, which motion, what it moves and how far
 //            its numbers
-//            how it works     a phase diagram: the expression run alone on an
+//            how it works     a phase diagram: the motion run alone on an
 //                             example of what drives it (the engine is pure, so
 //                             it is the same calculation), what comes in and
 //                             what it answers
@@ -123,7 +123,7 @@ export function exampleValue(shape: Shape, t: number, min: number, max: number, 
 /** Run `use` alone on an example of what drives it: the same calculation as in the entity. */
 export function runBehaviour(use: BehaviourUse, registry: Registry, sources: readonly Source[], seconds = 6.5, dt = 1 / 60): BehaviourExample {
   const expression = registry.expressions?.[use.behaviour];
-  if (expression === undefined) throw new Error(`no expression is called "${use.behaviour}"`);
+  if (expression === undefined) throw new Error(`no motion is called "${use.behaviour}"`);
   // An input left at its default, or set to a number, holds that; the rest are swept.
   // What is only added to a control of its own value is left out; what plays one with none is swept.
   const ports = controlsOf(use, registry).filter(({ port, value, range }) => typeof use.in?.[port] === "string" || (use.in?.[port] === undefined && typeof expression.inputs[port] === "string") || (fedBy(use, port).length > 0 && (range === undefined || value === 0))).map(({ port }) => [port, expression.inputs[port]!] as const);
@@ -201,9 +201,9 @@ export interface BehaviourContext {
   readonly controls: (name: string) => { readonly links: RowLinks; readonly picking: Picking };
   /** Bring this card into view once the entity is rebuilt. */
   readonly show: (name: string) => void;
-  /** Keep the behaviour as an expression of the person's own, called so; a message if it could not be. */
+  /** Keep the behaviour as a motion of the person's own, called so; a message if it could not be. */
   readonly keep: (name: string, label: string) => string | undefined;
-  /** What the inputs of one of the person's own expressions are played by at first; none for the library's. */
+  /** What the inputs of one of the person's own motions are played by at first; none for the library's. */
   readonly takes: (expression: string) => Readonly<Record<string, Shape | TakenInput>> | undefined;
 }
 
@@ -226,7 +226,7 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
   };
   const set = (next: BehaviourUse) => commit(withBehaviour(live.definition, name, next));
 
-  // What happens, what it answers with and what that moves, in one line: event › input › expression › output.
+  // What happens, what it answers with and what that moves, in one line: event › input › motion › output.
   const slots = chainOf(use, registry);
   const iconOf = (from: string) => {
     const word = wordOf(from);
@@ -273,11 +273,11 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
   const fill = () => {
     if (filled) return;
     filled = true;
-    // Which expression it is: any other in its place, what plays it and what it moves kept.
+    // Which motion it is: any other in its place, what plays it and what it moves kept.
     const all = [...knobPages(live, registry, true).flatMap((page) => page.knobs), ...effectKnobs(live.definition, registry)];
     const onNow = all.filter((knob) => moves(use, knob));
     const kinds = el("select", "pick");
-    kinds.setAttribute("aria-label", `${name}: expression`);
+    kinds.setAttribute("aria-label", `${name}: motion`);
     for (const [key, one] of Object.entries(registry.expressions ?? {})) if (key === use.behaviour || onNow.every((knob) => suits(key, knob))) kinds.append(new Option(one.label ?? key, key, false, key === use.behaviour));
     kinds.addEventListener("change", () => {
       const takes = context.takes(kinds.value);
@@ -420,7 +420,7 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
     if (knobs.childElementCount === 0) knobs.remove();
     if (driving.childElementCount > 0) card.append(driving);
 
-    // How it works: the expression alone, on an example.
+    // How it works: the motion alone, on an example.
     const working = el("div", "behaviour-sec", el("h5", "", "How it works"));
     try {
       working.append(diagram(runBehaviour(use, registry, sources), context.colour(name)));
@@ -499,8 +499,8 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
       const left = tidied(live.definition, withBehaviour(live.definition, name, undefined), live.racks.filter((r) => r !== name));
       commit(left.definition, left.racks);
     });
-    // Kept as an expression of the person's own, under the name they give it.
-    const keep = el("button", "reset keep", icon("keep"), "Save expression");
+    // Kept as a motion of the person's own, under the name they give it.
+    const keep = el("button", "reset keep", icon("keep"), "Save motion");
     keep.type = "button";
     const foot = el("div", "behaviour-foot", keep, remove);
     keep.addEventListener("click", () => {

@@ -1,4 +1,4 @@
-// Any expression in place of another, what plays it and what it moves kept (step 224).
+// Any motion in place of another, what plays it and what it moves kept (step 224).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
@@ -16,7 +16,7 @@ const to = (from: { definition: EntityDefinition; racks: readonly string[]; rack
   swapped(from.definition, from.racks, from.rack, { kind: "motion", motion }, knobs, heardShape, defaults, LIBRARY);
 const made = (result: Linked | string): Linked => (assert.notEqual(typeof result, "string", String(result)), result as Linked);
 
-test("every expression of the library is offered, and each can be linked and run", () => {
+test("every motion of the library is offered, and each can be linked and run", () => {
   assert.deepEqual([...MOTIONS].sort(), Object.keys(LIBRARY.expressions!).sort());
   for (const motion of MOTIONS) {
     const it = linked({ kind: "motion", motion }, motion);
@@ -24,14 +24,14 @@ test("every expression of the library is offered, and each can be linked and run
   }
 });
 
-test("what an expression is played by at first comes from what it says it takes", () => {
+test("what a motion is played by at first comes from what it says it takes", () => {
   assert.deepEqual(useOf({ kind: "motion", motion: "ramp", by: "kick", shape: "moment" }, defaults), { behaviour: "ramp", in: { start: "kick", from: 0 } });
   assert.deepEqual(useOf({ kind: "motion", motion: "accumulates" }, defaults), { behaviour: "accumulates", in: { by: "note" } });
   assert.deepEqual(useOf({ kind: "motion", motion: "accumulates", by: "hit", shape: "moment" }, defaults), { behaviour: "accumulates", in: { by: "hit" } });
   assert.deepEqual(useOf({ kind: "motion", motion: "tremble" }, defaults), { behaviour: "tremble", in: { by: 1 } });
 });
 
-test("a link swapped for any other expression that suits it still runs, played by the same tap, moving the same property as far", () => {
+test("a link swapped for any other motion that suits it still runs, played by the same tap, moving the same property as far", () => {
   const { scale } = (tapped.definition.racks!["tap pulse"] as unknown as { moves: { scale: number }[] }).moves[0]!;
   for (const motion of MOTIONS.filter((one) => suits(one, size))) {
     const it = made(to(tapped, motion));
