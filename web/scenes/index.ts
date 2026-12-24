@@ -6,9 +6,9 @@
 // The circle is the scene the editor was built on. The next six are examples of
 // what a scene can be: voices, what a layout gives its slots, motions that play
 // one another (step 319), and five more of layers and blend modes and three
-// of states: moods, a sequence, and machines side by side (step 324), and a fight of three phases thrown in particles (step 327). The others are studies
-// of visual relationships made from the same three component kinds (disc,
-// ring, glow), to find what the core needs for richer audio-visual scenes.
+// of states: moods, a sequence, and machines side by side (step 324), and a fight of three phases thrown in particles (step 327). The others began
+// as studies of visual relationships made of discs, rings and glows, and were
+// made again with what has been built since (step 342).
 
 import type { SceneDefinition } from "../../src/scene/index.ts";
 import { SCENE } from "../scene.ts";
@@ -53,7 +53,7 @@ export interface SceneEntry {
 
 /** The built-in scenes. */
 export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
-  circle: { label: "Circle", about: "the circle, with a bead for each beat of a bar: tap four times evenly to excite it, hold to squeeze it", scene: SCENE },
+  circle: { label: "Circle", about: "the circle, with petals behind it and a bead for each beat of a bar: tap four times evenly and it opens, hold to squeeze it, drag to lead it", scene: SCENE },
   choir: { label: "Choir", about: "six shapes, each with a voice of its own: tap, hold and drag each one", scene: CHOIR },
   bars: { label: "Bars", about: "a row of bars to play like keys: tap for a wave, hold for an arpeggio, drag to change its notes", scene: BARS },
   lotus: { label: "Lotus", about: "a flower to breathe with: hold to close its petals, three seconds or more for gold, tap for light", scene: LOTUS },
@@ -69,16 +69,16 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   locket: { label: "Locket", about: "opened in three steps: three taps, a long hold, four steady taps; the wrong touch takes it back a step", scene: LOCKET },
   seasons: { label: "Seasons", about: "a tree in four seasons, three weathers, day and night: tap for the next season, hold for a storm, leave it and night falls", scene: SEASONS },
   vigil: { label: "Vigil", about: "three trials, each a pattern of sparks over a field of its own: tap to strike it, hold to slow all that is in the air, drag to lead it", scene: VIGIL },
-  orbitals: { label: "Orbitals", about: "a sun, planets and moons: tap to speed them, hold to draw them in, build-up to widen", scene: ORBITALS },
-  particles: { label: "Particles", about: "a fountain of sparks: hold to pour, tap for a burst", scene: PARTICLES },
-  lights: { label: "Light show", about: "coloured lights crossing and mixing: tap to step the colours, hold to gather them", scene: LIGHT_SHOW },
-  tessellation: { label: "Tessellation", about: "a field of hexagonal tiles with a wave across it: tap a tile, play a sound for all", scene: TESSELLATION },
-  ripples: { label: "Ripples", about: "a pond: tap for a ripple, hold for rain", scene: RIPPLES },
-  hum: { label: "Hum", about: "the circle with a voice: its sound breathes, brightens and drops with it; tap, hold, a bar of four beats", scene: HUM },
-  mandala: { label: "Mandala", about: "rings of petals turning against each other: tap to bloom, hold to close", scene: MANDALA },
-  garden: { label: "Garden", about: "compositions from the library: a mandala on a turning wheel over a field of stars; tap to swell, hold to draw in", scene: GARDEN },
-  kaleidoscope: { label: "Kaleidoscope", about: "eleven petals and a circle, their finished picture folded into a mandala: hold to turn it, tap to draw it nearer", scene: KALEIDOSCOPE },
-  comets: { label: "Comets", about: "seven lights circling, with trails and bloom done to their finished picture: tap to throw the trails out, hold to lengthen them", scene: COMETS },
+  orbitals: { label: "Orbitals", about: "a sun with worlds in day and night, moons, rings and a belt: tap for a flare, hold to draw them in, drag to tilt it", scene: ORBITALS },
+  particles: { label: "Particles", about: "a fountain at night: tap for a firework where you touch, hold to pour, let go for a shell, drag to lean it", scene: PARTICLES },
+  lights: { label: "Light show", about: "a mirror ball and beams that mix on the floor: tap in time and they swing to it, hold to gather them into one", scene: LIGHT_SHOW },
+  tessellation: { label: "Tessellation", about: "a tiling that becomes others: tap for a wave from the tile touched, hold to fold stars into hexagons, drag to lean it", scene: TESSELLATION },
+  ripples: { label: "Ripples", about: "a pond at night, with lilies and a koi: tap to throw a stone, hold for rain, drag to call the koi", scene: RIPPLES },
+  hum: { label: "Hum", about: "the circle with a voice: its sound breathes, brightens and drops with it, and its petals show how loud; tap, hold, drag, a bar of four beats", scene: HUM },
+  mandala: { label: "Mandala", about: "seven rings of petals that breathe from the middle out: tap to send light through them, hold to round them into circles, drag to twist them", scene: MANDALA },
+  garden: { label: "Garden", about: "five flowers asleep under a moon: tap one and it opens for a while, hold to water it, tap the sky for fireflies", scene: GARDEN },
+  kaleidoscope: { label: "Kaleidoscope", about: "petals and slivers of glass, their finished picture folded into a mandala: hold to turn it, tap to draw it nearer, drag to make it flow", scene: KALEIDOSCOPE },
+  comets: { label: "Comets", about: "lights circling a shoal of sparks, with trails and bloom done to their finished picture: tap to throw the trails out, hold to lengthen them, drag to lead them", scene: COMETS },
 };
 
 /** Every scene the page can run: the built-in ones, then the person's own (scenes/mine.ts), as kept when the page loaded. */

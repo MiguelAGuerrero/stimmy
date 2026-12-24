@@ -1,68 +1,77 @@
-// Tessellation: a field of 61 hexagons, a wave spiralling out from the
-// middle across it in colour, size and twist. One placement, repeated as a
-// hexagonal field four rings deep: each copy an entity of its own, told how
-// far out it is (`out`) and in which direction (`around`).
+// Tessellation: one tiling that becomes others. A field of hexagons in a
+// honeycomb, a star on each, and all that tells one tiling from another is a
+// few numbers they share: how far a star's sides are drawn in, how it is
+// turned, how large the hexagon under it is. At rest a slow wave carries those
+// out from the middle, so the field is stars here and hexagons there; a hold
+// takes all of it to another figure, from where it is held on.
 //
-//   a tap     on one tile: it alone swells, brightens and turns
-//   a hold    on one tile: it shrinks and warms
-//   a sound   heard by every tile at once: a sound's beats pulse the field
-//   build-up  the wave rolls faster and the colours spread wider
+//   a tap     a wave goes out from the tile touched, each turning as it passes
+//   a hold    the pattern folds: the stars fill out to hexagons, turned a
+//             twelfth, and their gaps to triangles; let go, and it opens again
+//   a drag    leans it, across and up
+//   build-up  the colours go round
 //
-// Relationships tried: one definition placed many times, a phase offset by
-// place (a wave across space), a spiral (offset by direction as well), and
-// the local against the global (a tap reaches one tile; a sound, all).
+// Relationships tried: a wave across a field (a phase by place), a wave from a
+// place (a delay by distance), and a tiling as a point in between two.
 
-import type { EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
+import type { ArrangementRoot, EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
-import { colour, HELD, TAPPED, turning } from "./build.ts";
+import { BEHAVIOURS } from "../sources/voice.ts";
+import { colour, HELD, played, TAPPED } from "./build.ts";
 
-/** From one tile's centre to the next, in CSS pixels. */
-const GAP = 36;
+/** From one tile's middle to the next. */
+const GAP = 46;
+/** From a tile's middle to its corner, where it meets its neighbours. */
+const CORNER = GAP / Math.sqrt(3);
+/** Seconds a touch takes to cross the field. */
+const SPREAD = 0.9;
+/** How far the field goes; darker toward it, so it has no edge. */
+const FAR = 240;
 
-export const TILE = {
-  components: {
-    // A hexagon with a corner up, just short of touching its neighbours (GAP / √3 would touch).
-    tile: { kind: "polygon", properties: { radius: { rest: 17, range: { min: 2, max: 40 } }, sides: { rest: 6 }, ...colour("fill", 0.6, 0.12, 220) } },
-  },
-  properties: {},
-  nodes: {
-    // The field's wave: 0.3 turns a second, up to 0.9 with build-up, behind by
-    // how far out the tile is and a little by its direction, so it spirals out.
-    hurry: { op: "multiply", a: "mod", b: 0.6 },
-    pace: { op: "add", a: "hurry", b: 0.3 },
-    ...turning("clock", "pace"),
-    behind: { op: "multiply", a: "out", b: -1.4 },
-    twist: { op: "multiply", a: "around", b: -1 },
-    lag: { op: "add", a: "behind", b: "twist" },
-    at: { op: "add", a: "clock", b: "lag" },
-    wave: { op: "wave", x: "at", shape: "sine" },
-    // Hue: by distance, spread wider with build-up, swung by the wave.
-    spreadBy: { op: "multiply", a: "mod", b: 120 },
-    hueSpan: { op: "add", a: "spreadBy", b: 90 },
-    byPlace: { op: "multiply", a: "out", b: "hueSpan" },
-  },
-  links: [
-    { from: "wave", to: "tile.radius", scale: 4 },
-    { from: "wave", to: "tile.fill.l", scale: 0.25 },
-    { from: "wave", to: "tile.fill.h", scale: 40 },
-    { from: "wave", to: "tile.angle", scale: 30 },
-    { from: "byPlace", to: "tile.fill.h", scale: 1 },
+const outward = { along: "touch", points: [{ at: 0, value: 0 }, { at: 1, value: SPREAD }] } as const;
+const out = `sqrt(x * x + y * y) / ${FAR}`;
+
+const field: ArrangementRoot = {
+  count: 91,
+  steps: [
+    { use: "hex", knobs: { gap: GAP } },
+    // The hue goes round with the direction and on with the distance: a slow spiral of colour.
+    { set: { lit: `max(0, 1 - (${out}) ^ 2)`, h: `200 + 150 * (${out}) + 40 * sin(3 * atan2(y, x))` } },
   ],
+  each: {
+    tile: { kind: "polygon", properties: { sides: 6, radius: CORNER - 1, "fill.l": "0.1 + 0.34 * lit", "fill.c": "0.13 * lit", "fill.h": "h" } },
+    star: { kind: "polygon", properties: { sides: 6, star: 0.42, radius: CORNER - 1, "fill.l": "0.16 + 0.62 * lit", "fill.c": "0.13 * lit", "fill.h": "h + 60" } },
+    heart: { kind: "polygon", properties: { sides: 6, radius: CORNER * 0.3, angle: 30, "fill.l": "0.2 + 0.74 * lit", "fill.c": "0.09 * lit", "fill.h": "h + 150" } },
+  },
+  reach: { hit: { delay: outward }, note: { delay: outward } },
+};
+const each = (part: "tile" | "star" | "heart", property: string) => `field › ${part} (each).${property}`;
+
+const FIELD = {
+  components: {
+    glow: { kind: "glow", properties: { spread: { rest: 120 }, strength: { rest: 0.12 }, ...colour("fill", 0.6, 0.15, 230) } },
+    voice: played(BEHAVIOURS.Sparkle!, undefined, { level: 0.55, note: 62, wave: 0, bright: 7000 }),
+  },
+  order: ["field", "glow"],
+  arrangements: { field },
+  properties: {},
+  nodes: {},
+  links: [],
   racks: {
-    pop: { ...TAPPED, on: "tile", moves: [{ to: "tile.radius", scale: 6 }, { to: "tile.fill.l", scale: 0.2 }, { to: "tile.angle", scale: 60 }] },
-    sink: { ...HELD, on: "tile", moves: [{ to: "tile.radius", scale: -6 }, { to: "tile.fill.h", scale: -60 }] },
+    // One slow breath of the whole figure; the wave a tap sends is over it.
+    opens: { behaviour: "breathes", on: "field (path)", knobs: { period: 9 }, moves: [{ to: each("star", "star"), scale: 0.26 }, { to: each("heart", "radius"), scale: 6 }] },
+    turning: { behaviour: "spins", on: "field (path)", in: { speed: 0.004 }, moves: [{ to: "field (path).angle", scale: 360 }] },
+    wave: { ...TAPPED, on: "field (path)", knobs: { rise: 0.12, fall: 0.75 }, moves: [{ to: each("star", "angle"), scale: 60 }, { to: each("star", "fill.l"), scale: 0.18 }, { to: each("heart", "scale"), scale: 1 }, { to: each("tile", "scale"), scale: -0.3 }] },
+    folds: { ...HELD, on: "field (path)", knobs: { build: 1.3, release: 1.1 }, moves: [{ to: each("star", "star"), scale: -0.6 }, { to: each("star", "angle"), scale: 30 }, { to: each("star", "scale"), scale: -0.13 }, { to: each("heart", "angle"), scale: 90 }, { to: each("heart", "radius"), scale: 7 }, { to: each("tile", "fill.h"), scale: 110 }, { to: "glow.strength", scale: 0.14 }] },
+    across: { behaviour: "eases", on: "field (path)", in: { to: "dragAcross" }, knobs: { time: 0.2 }, moves: [{ to: each("star", "angle"), scale: 45 }, { to: "field (path).x", scale: 24 }] },
+    up: { behaviour: "eases", on: "field (path)", in: { to: "dragUp" }, knobs: { time: 0.2 }, moves: [{ to: "field (path).tall", scale: 0.15 }, { to: "field (path).y", scale: -24 }] },
+    colours: { behaviour: "follows", on: "field (path)", in: { value: "mod" }, moves: [{ to: each("tile", "fill.h"), scale: 200 }, { to: each("star", "fill.h"), scale: 200 }] },
+    sings: { behaviour: "follows", on: "glow", in: { value: "level of voice voice" }, moves: [{ to: "glow.strength", scale: 0.2 }, { to: "field (path).scale", scale: 0.03 }] },
   },
-  exposes: {
-    properties: [],
-    events: {},
-    parameters: {
-      out: { min: 0, max: 1, about: "how far out from the middle it is" },
-      around: { min: 0, max: 1, about: "its direction from the middle, as a share of a turn" },
-    },
-  },
+  exposes: { properties: [], events: {} },
 } as const satisfies EntityDefinition;
 
 export const TESSELLATION = {
   inputs: DEFAULT_INPUTS,
-  entities: { tile: { definition: TILE, racks: ["pop", "sink"], position: { x: 0, y: 0 }, repeat: { layout: "hex", rings: 4, gap: GAP } } },
+  entities: { field: { definition: FIELD, racks: Object.keys(FIELD.racks), position: { x: 0, y: 0 } } },
 } as const satisfies SceneDefinition;

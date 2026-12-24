@@ -1,0 +1,57 @@
+// A field of tiles, one placement repeated: what tests and the bench measure
+// copies by, as Tessellation was until step 342. Its own scene has moved on.
+
+import type { EntityDefinition, SceneDefinition } from "../src/scene/index.ts";
+import { DEFAULT_INPUTS } from "../web/vocabulary.ts";
+import { colour, HELD, TAPPED, turning } from "../web/scenes/build.ts";
+
+/** From one tile's centre to the next, in CSS pixels. */
+const GAP = 36;
+
+export const TILE = {
+  components: {
+    // A hexagon with a corner up, just short of touching its neighbours (GAP / √3 would touch).
+    tile: { kind: "polygon", properties: { radius: { rest: 17, range: { min: 2, max: 40 } }, sides: { rest: 6 }, ...colour("fill", 0.6, 0.12, 220) } },
+  },
+  properties: {},
+  nodes: {
+    // The field's wave: 0.3 turns a second, up to 0.9 with build-up, behind by
+    // how far out the tile is and a little by its direction, so it spirals out.
+    hurry: { op: "multiply", a: "mod", b: 0.6 },
+    pace: { op: "add", a: "hurry", b: 0.3 },
+    ...turning("clock", "pace"),
+    behind: { op: "multiply", a: "out", b: -1.4 },
+    twist: { op: "multiply", a: "around", b: -1 },
+    lag: { op: "add", a: "behind", b: "twist" },
+    at: { op: "add", a: "clock", b: "lag" },
+    wave: { op: "wave", x: "at", shape: "sine" },
+    // Hue: by distance, spread wider with build-up, swung by the wave.
+    spreadBy: { op: "multiply", a: "mod", b: 120 },
+    hueSpan: { op: "add", a: "spreadBy", b: 90 },
+    byPlace: { op: "multiply", a: "out", b: "hueSpan" },
+  },
+  links: [
+    { from: "wave", to: "tile.radius", scale: 4 },
+    { from: "wave", to: "tile.fill.l", scale: 0.25 },
+    { from: "wave", to: "tile.fill.h", scale: 40 },
+    { from: "wave", to: "tile.angle", scale: 30 },
+    { from: "byPlace", to: "tile.fill.h", scale: 1 },
+  ],
+  racks: {
+    pop: { ...TAPPED, on: "tile", moves: [{ to: "tile.radius", scale: 6 }, { to: "tile.fill.l", scale: 0.2 }, { to: "tile.angle", scale: 60 }] },
+    sink: { ...HELD, on: "tile", moves: [{ to: "tile.radius", scale: -6 }, { to: "tile.fill.h", scale: -60 }] },
+  },
+  exposes: {
+    properties: [],
+    events: {},
+    parameters: {
+      out: { min: 0, max: 1, about: "how far out from the middle it is" },
+      around: { min: 0, max: 1, about: "its direction from the middle, as a share of a turn" },
+    },
+  },
+} as const satisfies EntityDefinition;
+
+export const TESSELLATION = {
+  inputs: DEFAULT_INPUTS,
+  entities: { tile: { definition: TILE, racks: ["pop", "sink"], position: { x: 0, y: 0 }, repeat: { layout: "hex", rings: 4, gap: GAP } } },
+} as const satisfies SceneDefinition;

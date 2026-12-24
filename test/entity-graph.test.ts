@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, expandRepeats, instantiate, type EntityDefinition, type Shape } from "../src/scene/index.ts";
-import { SCENE } from "../web/scene.ts";
+import { SCENE } from "./circle.ts";
 import { PAIR } from "./small.ts";
 import { SCENES } from "../web/scenes/index.ts";
 import { wordOf } from "../web/vocabulary.ts";

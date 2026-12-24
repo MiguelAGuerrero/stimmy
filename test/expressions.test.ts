@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createState, isSettled, step, type Patch } from "../src/core/index.ts";
 import { buildNodes, createScene, stepScene, type NodeDefinition, type Registry } from "../src/scene/index.ts";
-import { SCENE } from "../web/scene.ts";
+import { SCENE } from "./circle.ts";
 import { LIBRARY, PULSE, RAMP } from "../src/library/index.ts";
 
 /** A patch of these node definitions, built with `registry`. */

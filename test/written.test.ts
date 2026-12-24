@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, expandScene, moveEntity, replaceEntity, stepScene, type SceneDefinition } from "../src/scene/index.ts";
+import { TESSELLATION } from "./field.ts";
 import { BUILT_IN, rooted } from "../web/scenes/index.ts";
 import { copyBuiltIn, mineScenes } from "../web/scenes/mine.ts";
 import { placedAt, sceneWritten, standsFor } from "../web/scenes/written.ts";
@@ -36,7 +37,7 @@ for (const [name, { label, scene }] of Object.entries(BUILT_IN)) {
 }
 
 test("a repeated placement keeps an edit made to its copies, and goes back", () => {
-  const { scene, placed, world } = open(rooted(BUILT_IN.tessellation!.scene));
+  const { scene, placed, world } = open(rooted(TESSELLATION));
   const [name] = Object.entries(scene.entities).find(([, placement]) => placement.repeat !== undefined)!;
   const at = standsFor(world, scene, name)!;
   assert.equal(at, `${name} 1`);

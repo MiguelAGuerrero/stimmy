@@ -6,7 +6,7 @@ import { LIBRARY } from "../src/library/index.ts";
 import { createScene, expandRepeats, isArrangement, stepScene, type Arrangement, type EntityDefinition } from "../src/scene/index.ts";
 import { madeAt, withArrangement, withRule } from "../web/ui/compose.ts";
 import { canDuplicate, duplicated } from "../web/ui/duplicate.ts";
-import { CIRCLE } from "../web/entities/circle.ts";
+import { CIRCLE } from "./circle.ts";
 import { BUILT_IN } from "../web/scenes/index.ts";
 
 const empty: EntityDefinition = { properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } };

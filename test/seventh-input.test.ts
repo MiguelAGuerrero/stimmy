@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, gather, stepScene, type SceneDefinition } from "../src/scene/index.ts";
-import { SCENE } from "../web/scene.ts";
+import { SCENE } from "./circle.ts";
 import { DEFAULT_INPUTS, inputNames, markWords, useInputs } from "../web/vocabulary.ts";
 import { played, type Bindings } from "../web/bindings.ts";
 import { recordedMarks } from "../web/sources/marks.ts";

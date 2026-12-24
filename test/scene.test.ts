@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { createState, step } from "../src/core/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { assignRacks, replaceEntity, moveEntity, createScene, instantiate, isSceneSettled, stepScene, type EntityDefinition, type SceneDefinition, aimed, layout } from "../src/scene/index.ts";
-import { CIRCLE } from "../web/entities/circle.ts";
-import { SCENE } from "../web/scene.ts";
+import { CIRCLE } from "./circle.ts";
+import { SCENE } from "./circle.ts";
 import { PAIR } from "./small.ts";
 import { RING } from "../web/entities/ring.ts";
 
