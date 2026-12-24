@@ -26,6 +26,7 @@ import { dropMachine, keepMachine, keptMachines } from "../kept-machines.ts";
 import { amountOf, boundsOf, calledOf, chartOf, countedOf, distinct, fromCounted, joined, portable, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, readingFrom, recipeFits, RECIPES, rectOf, runOf, selectorsFor, sideShown, sourceOf, toCounted, withCalled, withCopied, withMoved, withoutArrow, withoutChartState, wordsAt, type Counted, type Points, type Rect } from "./chart-edits.ts";
 import { partLabel } from "./compose.ts";
 import { el } from "./dom.ts";
+import { emptyLine } from "./empty-view.ts";
 import type { Knob } from "./entity-graph.ts";
 import { icon, type IconName } from "./icons.ts";
 import { baseOf, movesOn } from "./links.ts";
@@ -1365,6 +1366,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     }, "Ready made", icon("chev"));
     fold.setAttribute("aria-expanded", String(ready));
     pads.append(
+      ...(empty ? [emptyLine("No states yet")] : []),
       button("chart-item", undefined, () => addState(), icon("add"), "State"),
       fold,
       ...(!ready ? [] : [...Object.values(RECIPES).filter((recipe) => recipeFits(recipe, inputs)).map((recipe) =>

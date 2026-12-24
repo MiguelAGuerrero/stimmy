@@ -17,6 +17,7 @@
 // This keeps the scene's sounds (web/scenes/sounds.ts) and the folders
 // (web/sources/folders.ts); the panel (sounds.ts) keeps the sounds themselves.
 
+import { emptyView } from "./empty-view.ts";
 import { checkFolder, foldersWith, movedAmong, PRESET_FOLDERS, presetSounds, withoutSound, withSounds, yourFolders, type Folder, type PadEntry, type Presets } from "../sources/folders.ts";
 import type { SoundStore } from "../audio/store.ts";
 import { icon } from "./icons.ts";
@@ -270,6 +271,9 @@ export function createSoundLibrary(hooks: LibraryHooks): SoundLibrary {
       row.append(importButton(it.id !== undefined && has.has(it.id), it.name, making !== undefined && it.id === undefined, () => void withOne(at, i, (id) => edit(withSounds(own, [id])))));
       list.append(row);
     });
+    if (list.childElementCount === 0) return [at === "yours"
+      ? emptyView("No sounds of your own yet", { label: "Import from a file", icon: "import", run: hooks.file })
+      : emptyView("The sounds in this folder were deleted", { label: "Import others", icon: "import", run: () => go("folders") })];
     return [list];
   };
   const draw = (at: Level) => {

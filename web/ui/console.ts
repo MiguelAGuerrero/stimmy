@@ -7,6 +7,7 @@
 // per event no longer kept (`createLog`).
 
 import { el } from "./dom.ts";
+import { emptyView } from "./empty-view.ts";
 import { icon } from "./icons.ts";
 
 export interface ConsoleEntry {
@@ -78,8 +79,8 @@ export function createLog<T>(keep: number): Log<T> {
   };
 }
 
-/** `sources`: what the filter offers, as scene names and labels. `time` formats the scene's time. */
-export function createConsole(container: HTMLElement, sources: readonly { name: string; label: string }[], time: (seconds: number) => string): Console {
+/** `sources`: what the filter offers, as scene names and labels. `time` formats the scene's time; `play` puts the scene in Play, where events come from. */
+export function createConsole(container: HTMLElement, sources: readonly { name: string; label: string }[], time: (seconds: number) => string, play: () => void): Console {
   const log = createLog<ConsoleEntry>(KEEP);
   /** The row showing each entry, if it shows. */
   const rows = new Map<ConsoleEntry, HTMLElement>();
@@ -109,7 +110,16 @@ export function createConsole(container: HTMLElement, sources: readonly { name: 
   clear.title = "Clear";
   const list = el("ol", "log");
   list.setAttribute("aria-label", "Events, newest first");
-  const empty = el("p", "hint", "No events yet.");
+  const empty = el("div", "console-empty");
+  /** What is said of nothing: no events at all, or none of the one source picked. */
+  const showEmpty = (none: boolean) => {
+    empty.hidden = !none;
+    if (!none) return;
+    const of = options.find((source) => source.name === filter);
+    empty.replaceChildren(filter === "" || of === undefined ? emptyView("No events yet", { label: "Play the scene", icon: "play", run: play })
+      : emptyView(`No events from ${of.label} yet`, { label: "Show all", icon: "console", run: () => buttons[0]!.click() }));
+  };
+  showEmpty(true);
   container.replaceChildren(el("div", "console-bar", choose, clear), empty, list);
 
   /** A cell, with its whole text as a title in case it is cut short. */
@@ -137,7 +147,7 @@ export function createConsole(container: HTMLElement, sources: readonly { name: 
     rows.clear();
     const kept = log.entries.filter(keeps);
     list.replaceChildren(...kept.reverse().map(row));
-    empty.hidden = kept.length > 0;
+    showEmpty(kept.length === 0);
   };
   clear.addEventListener("click", () => {
     log.clear();
@@ -156,7 +166,7 @@ export function createConsole(container: HTMLElement, sources: readonly { name: 
         rows.delete(entry);
       }
       for (const entry of added) if (keeps(entry)) list.prepend(row(entry));
-      empty.hidden = list.childElementCount > 0;
+      if (empty.hidden !== list.childElementCount > 0) showEmpty(list.childElementCount === 0);
     },
   };
 }

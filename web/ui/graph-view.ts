@@ -25,6 +25,7 @@ import { cellsAt, editCell, entityGraph, expressionNamed, insideOf, useOfBehavio
 import { renderModulation, selectIn } from "./modulation-view.ts";
 import { renderResponses } from "./responses-view.ts";
 import { el } from "./dom.ts";
+import { emptyView, type EmptyAction } from "./empty-view.ts";
 import { counted, fallbackScale, numberControl } from "./number.ts";
 import { wordOf } from "../vocabulary.ts";
 
@@ -44,6 +45,8 @@ export interface GraphHooks {
   /** The entity the rest of the editor has selected; opening one selects it. */
   readonly selected: () => string;
   readonly select: (name: string) => void;
+  /** What puts something in an entity that nothing plays yet. */
+  readonly addTo: (name: string) => EmptyAction;
   /** What an entity was given at the last step: the scene's inputs and its sliders. */
   readonly input: (name: string, input: string) => number;
   readonly sources: () => readonly SourceView[];
@@ -293,6 +296,7 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
       change: (definition) => hooks.setDefinition(name, definition),
       openPart: (part) => go({ at: "expression", path: ["racks", part.id] }),
       redraw: render,
+      add: hooks.addTo(name),
     });
     updates.push(...responses.updates);
     steps.push(responses.step);
@@ -417,7 +421,7 @@ export function createGraph(section: HTMLElement, hooks: GraphHooks): GraphView 
     const use = useAt(entity.definition, path);
     const definition = use === undefined ? undefined : expressionNamed(use.expression, hooks.registry);
     if (use === undefined || definition === undefined) {
-      main.append(el("p", "hint", "This use is no longer there."));
+      main.append(emptyView("This expression was removed", { label: "Back", icon: "back", run: () => go({ at: "entity" }) }));
       return;
     }
     const id = String(path[path.length - 1]);

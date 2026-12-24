@@ -45,6 +45,7 @@ import { switched } from "./compose.ts";
 import { dial, placePad, type Placing } from "./visual-controls.ts";
 import { blendStrip, previewTile, showChosen } from "./blend-section.ts";
 import { canvasActions, type CanvasAction } from "./canvas-actions.ts";
+import { emptyView } from "./empty-view.ts";
 import { entryPicture, inColumns, kindsIn } from "./add-columns.ts";
 import { valuesIn, valueTile, valueTrace, type ValueRow } from "./value-tiles.ts";
 import type { ExpressionView } from "./expression-view.ts";
@@ -1445,6 +1446,18 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       if (at !== null) again?.setSelectionRange(at, at);
     });
     bar.append(search);
+    // Nothing passes: which of the two kept it all out, and the way on from there.
+    if (view.childElementCount === 0) view.append(
+      find !== "" ? emptyView(`No value named “${find}”`, { label: "Clear", icon: "x", run: () => {
+        find = "";
+        draw();
+      } })
+        : filter === "moving" ? emptyView("Nothing moves here yet", sections.some(({ name }) => name === MOTIONS) ? { label: "Add a motion", icon: "add", run: () => go(focus, MOTIONS, ADD_MOTION) } : undefined)
+          : emptyView("Nothing changed yet", { label: "Show all", icon: "faders", run: () => {
+            filter = "all";
+            draw();
+          } }),
+    );
     view.setAttribute("aria-label", "All properties");
     showViews(body.querySelector<HTMLElement>("[data-all]"));
     body.replaceChildren(view);
@@ -1503,7 +1516,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       if (open.name === STATES && valued !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, states, { label: hooks.stateName(valued)! }]));
       valued = undefined;
       // With none, the view is itself the ones to add.
-      const more = open.name === MOTIONS && open.element.querySelector(".motion-picker") === null ? [chip("＋ Add", "Add a motion", () => go(focus, MOTIONS, ADD_MOTION), "add")] : [];
+      const more = open.name === MOTIONS && open.element.querySelector(".motion-picker, .empty-view") === null ? [chip("＋ Add", "Add a motion", () => go(focus, MOTIONS, ADD_MOTION), "add")] : [];
       head.replaceChildren(crumbs(trail), ...more);
       return;
     }
@@ -2330,6 +2343,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       body.replaceChildren(toolbar(shown.items));
       return true;
     }
+    // Nothing here: its words and its button, side by side.
+    const none = body.querySelector<HTMLElement>(".empty-view");
+    if (none !== null && opened !== ALL) {
+      none.classList.add("low-bar");
+      body.replaceChildren(none);
+      return true;
+    }
     if (opened === undefined) {
       const list = body.querySelector<HTMLElement>(".low-bar");
       if (list === null) return false;
@@ -2700,7 +2720,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       // What it remembers (History) is for making expressions: not a view of a component, for now (the owner, step 281).
       // What moves it, each with its own settings a level in (the owner, step 305: the Inspector retired on a phone, docs/mockups/inspector-retired.html).
       const motion = opened === MOTIONS ? valued : undefined;
-      body.append(folding(el("section", "level-section motions-view", ...(opened === MOTIONS ? [hooks.motions(scope, motion, (rack) => go(focus, MOTIONS, rack))] : [])), MOTIONS));
+      // With no shape there is nothing to move, nor to be in a state: that comes first.
+      const shapeless = focus.at === "none" && Object.keys(definition.components ?? {}).length === 0;
+      const first = (message: string) => emptyView(message, { label: "Add a shape", icon: "add", run: () => go({ at: "adding" }) });
+      body.append(folding(el("section", "level-section motions-view", ...(opened === MOTIONS ? [shapeless ? first("No shape to move yet") : hooks.motions(scope, motion, (rack) => go(focus, MOTIONS, rack))] : [])), MOTIONS));
       const state = opened === STATES ? valued : undefined;
       const at: StatesAt = {
         ...(state === undefined ? {} : { open: state }),
@@ -2711,7 +2734,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           go(focus, MOTIONS, rack);
         },
       };
-      body.append(folding(el("section", "level-section", ...(opened === STATES ? [hooks.states(at)] : [])), STATES));
+      body.append(folding(el("section", "level-section", ...(opened === STATES ? [shapeless ? first("No shape to give states yet") : hooks.states(at)] : [])), STATES));
     }
     gathered();
     // The views of the row that will be in the band, at once: never the level's own for a frame.
@@ -2786,7 +2809,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         // Where the scene holds several things, one on the finished picture; else a layer in front of all there is.
         if (atRoot && root !== undefined) head.append(chip("＋ Effect", "Add an effect on the whole scene", () => visit({ entity: root, to: { at: "adding" } }), "add"));
         else head.append(effectChip());
-        body.append(layered(definition, top ? sceneContents() : contentsOf(scene.chosen())));
+        const held = top ? sceneContents() : contentsOf(scene.chosen());
+        body.append(held.length > 0 ? layered(definition, held) : emptyView(hooks.parts.editing === undefined ? "This scene is empty" : "This component is empty", { label: "Add a shape", icon: "add", run: atRoot ? scene.add : () => go({ at: "adding" }) }));
         // The scene as a whole has no properties but its effects', which are theirs.
         // What every level has, whatever it is (the owner, step 295): its place first.
         if (!atRoot) {

@@ -61,6 +61,7 @@ import { startDrag } from "./gestures.ts";
 import type { Place } from "./hand.ts";
 import { icon } from "./icons.ts";
 import { momentary, type Undo } from "./momentary.ts";
+import { emptyView } from "./empty-view.ts";
 import { createLoopEditor, LONG_PRESS } from "./loop-editor.ts";
 import { busy, createFx, dueTimed, ECHO_FEEDBACK, ECHO_GAP, echoOut, endRepeat, endRepeats, forgetEchoes, hear, hearEcho, hearRoll, passes, pending, retune, ROLL, setRoll, type Given } from "../sources/fx.ts";
 import { alignAdaptive, BEATS_PER_BAR, bpm, tapTempo, TAP_RESET, toleranceAt } from "../sources/tempo.ts";
@@ -150,6 +151,8 @@ export interface LooperHooks {
   readonly lead?: HTMLElement;
   /** What fills the pad while there is nothing to play: the ways to bring a sound in. */
   readonly empty?: readonly HTMLElement[];
+  /** Bring a sound in, for a part of Mix that has none to work on. */
+  readonly bring?: () => void;
   /** Controls put last in the modifiers' row: the way back to Edit (main.ts). */
   readonly trail?: readonly HTMLElement[];
   /** The pad folded or opened by its grip: the scene fills what it leaves. */
@@ -377,7 +380,18 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   // Loops.
   const loopsPanel = el("div", "mix-panel loops-panel");
   const cards = el("div", "loop-cards");
-  const noLoops = el("p", "mix-empty", "No loops");
+  /** No loops: ● Loop begins one, and with nothing on the pad to play into it a sound comes first. */
+  const loopless = (): HTMLElement => zones.size > 0
+    ? emptyView("No loops yet", { label: "Record a loop", icon: "record", run: () => {
+      closeMix();
+      if (!loopHeld.on) beginLoop(true);
+    } })
+    : emptyView("Nothing to loop yet", bringFirst());
+  const bringFirst = () => (hooks.bring === undefined ? undefined : { label: "Import a sound", icon: "import" as const, run: () => {
+    closeMix();
+    hooks.bring!();
+  } });
+  const noLoops = el("div", "no-loops");
   loopsPanel.append(noLoops, cards);
   /** The chosen loop's tools, under its card. */
   const tools = el("div", "loop-tools");
@@ -441,7 +455,10 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   const xyPanel = el("div", "mix-panel xy-panel");
   const xy = el("div", "xy-pad");
   xy.innerHTML = `<span class="xy-label left">½</span><span class="xy-label right">×2</span><span class="xy-label top">fades fast</span><span class="xy-label bottom">steady</span><span class="xy-readout"></span><i class="xy-puck" hidden></i>`;
-  xyPanel.append(xy);
+  const noXy = el("div", "no-loops");
+  /** Which of the two ways of having no loops is shown. */
+  let noneShown: "zones" | "bare" | undefined;
+  xyPanel.append(noXy, xy);
   const xyReadout = xy.querySelector<HTMLElement>(".xy-readout")!;
   const xyPuck = xy.querySelector<HTMLElement>(".xy-puck")!;
 
@@ -465,7 +482,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     keep.hidden = tab !== "xy";
     grid.hidden = tab === "xy";
     if (trigsOpen && chosen !== undefined) showTrigs(chosen);
-    slicesPanel.dataset.look = "";
+    delete slicesPanel.dataset.look;
     showAll();
   };
   const openMix = (at: Tab = tab) => {
@@ -496,6 +513,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       container.hidden = false;
       showAll();
     },
+    record: () => void (loopHeld.on || beginLoop(true)),
   });
   editor.element.hidden = true;
   container.before(editor.element);
@@ -1696,7 +1714,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     slicesPanel.dataset.look = look;
     slicesPanel.replaceChildren();
     if (sounds.length === 0) {
-      slicesPanel.append(el("p", "mix-empty", "No beats"));
+      slicesPanel.append(emptyView("No sound with beats to slice", bringFirst()));
       return;
     }
     for (const sound of sounds) {
@@ -1856,7 +1874,13 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     if (chosen !== undefined) showStems(stems, [chosen]);
     showSlices();
     if (tab === "xy" && xyPointer === undefined) xyShow();
-    noLoops.hidden = rings.length > 0;
+    const without = rings.length > 0 ? undefined : zones.size > 0 ? "zones" : "bare";
+    noLoops.hidden = noXy.hidden = without === undefined;
+    xy.hidden = without !== undefined;
+    if (without !== noneShown) {
+      noneShown = without;
+      for (const at of [noLoops, noXy]) at.replaceChildren(...(without === undefined ? [] : [loopless()]));
+    }
     if (look === mixDrawn) return;
     mixDrawn = look;
     tempo.textContent = tapping ? "tap…" : `${tempoNow} BPM`;

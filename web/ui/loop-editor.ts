@@ -25,6 +25,7 @@
 // the loops were when it opened; one press is one step back, however many
 // loops it moved. Keys: ← and → nudge, Delete removes the selection.
 
+import { emptyView } from "./empty-view.ts";
 import type { Target } from "../acts.ts";
 import { copy, editable, hitsOf, move, quantize, remove, slide, snapped, strengthen, stretch, type Hit } from "../sources/edit.ts";
 import { CONDITIONS, cut, type Condition, type Loop, type LoopPlay } from "../sources/loop.ts";
@@ -51,6 +52,8 @@ export interface LoopEditorHooks {
   readonly colour: (target: Target) => string;
   /** Done: the sheet closed. */
   readonly closed: () => void;
+  /** Begin a new loop on the pad. */
+  readonly record: () => void;
 }
 
 export interface LoopEditor {
@@ -232,7 +235,10 @@ export function createLoopEditor(hooks: LoopEditorHooks): LoopEditor {
     }
     ruler.append(el("span", "le-name"), rulerTrack);
     roll.append(ruler);
-    if (rows.length === 0) roll.append(el("p", "mix-empty", "No loops"));
+    if (rows.length === 0) roll.append(emptyView("No loops yet", { label: "Record a loop", icon: "record", run: () => {
+      close();
+      hooks.record();
+    } }));
     for (const row of rows) {
       const loop = loopOf(row);
       const line = el("div", "le-row");

@@ -130,7 +130,16 @@ export function createTray(hooks: TrayHooks): Tray {
       button.addEventListener("click", () => tap(chip));
       strip.append(button);
     }
-    if (chips.length === 0) strip.append(el("span", "tray-none", "Nothing by that name"));
+    if (chips.length === 0) {
+      const clear = el("button", "tray-chip", icon("x"), "Clear");
+      clear.type = "button";
+      clear.addEventListener("click", () => {
+        field.value = "";
+        field.focus();
+        render();
+      });
+      strip.append(el("span", "tray-none", text === "" ? "Nothing here can move it" : `Nothing named “${text}”`), ...(text === "" ? [] : [clear]));
+    }
   }
   render();
 

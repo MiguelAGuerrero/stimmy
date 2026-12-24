@@ -4908,3 +4908,27 @@ The ring and its name stood a fixed way up from the window's foot, on the page l
 
 - The page left hands on where they stand, from the top (`foot` in `web/opening.ts`), as it does the picture; the next puts them there, kept inside the window if that is turned meanwhile.
 - **Checked**: type check, tests, build; on an emulated phone with the new page's window made 59 px short as it arrives, the ring was 59 px higher before and does not move now, in Play and in Edit; opened from the studio in the same page and in another, and from the studio reached from a session, it never moves. The cause is worked out from that, not seen on a real iPhone.
+
+### Step 395: what an empty view says, and what to press (the owner: "Extrapolate from the motions tab other potential empty views and provision a reasonable message and CTA")
+
+Every view that can hold nothing was opened in a blank scene. Several were blank, some said a word or two ("No loops", "nothing") and none but the sounds' cards had a way on. Each now says in a few words what is not there yet, over one button that puts it there (`emptyView`, `web/ui/empty-view.ts`). This is the one place the UI has a sentence: elsewhere still no explanatory text (step 191).
+
+| Where | It says | Its button |
+|---|---|---|
+| The scene's list, and a component's | This scene is empty | Add a shape |
+| Motions and States of an empty scene | No shape to move yet; No shape to give states yet | Add a shape |
+| Play, with nothing in the scene | This scene is empty | Add a shape |
+| Motions, States and Voice of a thing | Nothing moves this yet; No states yet; This makes no sound yet | the tiles and buttons already there |
+| All, and the docked Inspector, filtered | Nothing moves here yet; Nothing changed yet; No value named "…" | Add a motion; Show all; Clear |
+| Mix: Loops and XY | No loops yet; with nothing on the pad, Nothing to loop yet | Record a loop; Import a sound |
+| Mix: Slices | No sound with beats to slice | Import a sound |
+| The loop editor | No loops yet | Record a loop |
+| A folder of sounds | No sounds of your own yet; The sounds in this folder were deleted | Import from a file; Import others |
+| A sound's lane | No drag in this sound yet | Edit, already there |
+| The Graph | Nothing plays this yet; This expression was removed | Add a motion or a shape; Back |
+| The Timeline, the Console | Nothing here to follow over time yet; No events yet | Add a shape; Play the scene, or Show all |
+| What can move a value, searched | Nothing named "…" | Clear |
+
+In the lowest drawer the words and the button are side by side. Found on the way: Mix's Slices drew nothing at all, not even its "No beats", as what it had drawn last was marked the same as nothing.
+
+Checked: type check, tests, build. In Chromium on an emulated iPhone 13, nearly all of the table on screen and its buttons pressed; the Inspector at 1280 by 800. Not tried on a real phone; the loop editor's, the removed expression's and a searched tray's were not opened.

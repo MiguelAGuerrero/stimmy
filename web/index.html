@@ -1500,6 +1500,26 @@
       .mix-body[data-tab="xy"] { overflow: hidden; }
       .mix-panel[hidden] { display: none !important; }
       .mix-label { margin: 6px 0 6px; font-size: 11px; color: #8a8fa8; text-transform: uppercase; letter-spacing: 0.06em; }
+      /* A view with nothing in it (ui/empty-view.ts): what is missing, and the one thing to press. */
+      .empty-view { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); box-sizing: border-box; padding: var(--s4) var(--s3); text-align: center; }
+      .empty-view[hidden] { display: none; }
+      .empty-view p { margin: 0; color: var(--dim); font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+      .empty-view button { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--accent); border-radius: 22px; background: color-mix(in srgb, var(--accent) 16%, var(--raised)); color: var(--text); font: inherit; font-size: 14px; }
+      .empty-view button svg.icon { width: 18px; height: 18px; color: var(--accent); }
+      .empty-line { margin: 0 0 var(--s2); color: var(--dim); font-size: 14px; line-height: 1.4; }
+      .chart-pads > .empty-line { flex: 1 0 100%; }
+      .value-tiles > .empty-view { grid-column: 1 / -1; flex: 1 0 100%; }
+      .focus-bar[data-bar] .focus-body > .empty-view.low-bar { flex-direction: row; justify-content: space-between; text-align: left; padding: 0 4px 0 16px; }
+      .empty-view.low-bar button { min-height: 38px; }
+      .focus-bar[data-bar] .empty-line { display: none; }
+      .no-loops { grid-column: 1 / -1; width: 100%; }
+      .xy-pad[hidden], .no-loops[hidden], .console-empty[hidden] { display: none; }
+      .console-empty > .empty-view { flex-direction: row; flex-wrap: wrap; }
+      .scene-empty { position: absolute; left: 0; right: 0; top: var(--middle, 50%); transform: translateY(-50%); z-index: 2; pointer-events: none; }
+      .scene-empty button { pointer-events: auto; }
+      body:has(.mix:not([hidden])) .scene-empty, body:not([data-mode="play"]) .scene-empty { display: none; }
+      .timeline { position: relative; }
+      .timeline > .empty-view { position: absolute; inset: 0; }
       .mix-empty { margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: #151724; color: #a8acc4; font-size: 13px; line-height: 1.4; }
       /* Every control in Mix: no scroll may steal a hold; held, it is lit until the finger lifts (web/ui/momentary.ts). */
       .mix button { touch-action: manipulation; }

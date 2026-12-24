@@ -58,6 +58,7 @@ import { expressionIcon, propertyIcon, shapeIcon } from "./ui/icons.ts";
 import { dragging, whenSettled } from "./ui/number.ts";
 import { hueTowards, oklchToHex, type Oklch } from "./render/colour.ts";
 import { bringCards } from "./ui/bring-cards.ts";
+import { emptyView } from "./ui/empty-view.ts";
 import { attachColourPad } from "./ui/colour-pad.ts";
 import { boundsOf, draggedTo, drawnValues, handlesOf, NO_CHANGE, ovalOf, previewed as previewedAs, sidesOf, snapped, turned, written, type Change, type HandleAt, type Oval, type Point, type Shaping, type Sides } from "./ui/shape-box.ts";
 import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
@@ -493,6 +494,7 @@ const looper = attachLooper(looperElement, acts, {
   },
   lead: bringButton("pad-bring", "add", "Sound", "import"),
   empty: bringCards(bringSound),
+  bring: () => bringSound("import"),
   trail: [padEdit],
   // The scene sits in what the pad leaves: folded, it takes the room back.
   folded: () => requestAnimationFrame(() => resize()),
@@ -734,6 +736,7 @@ const console_ = createConsole(
     ...Object.entries(world.templates).map(([name, template]) => ({ name, label: template.label ?? name })),
   ],
   clock,
+  () => shell.setMode("play"),
 );
 
 let lastFrame: number | undefined;
@@ -1283,6 +1286,8 @@ function showPanels(): void {
   if (name !== lanesShown.name) timeline.reset(lanes);
   else if (key !== lanesShown.lanes) timeline.relane(lanes);
   lanesShown = { name, lanes: key };
+  sceneEmpty.hidden = !sceneIsEmpty();
+  timelineEmpty.hidden = lanes.properties.length + lanes.machines.length > 0;
   needsDraw = true;
   transport.showTempo();
 }
@@ -1329,6 +1334,13 @@ const graphView = createGraph(patchSection, {
   labelOf,
   selected: () => selected,
   select: (name) => select(name),
+  addTo: (name) => {
+    const add = Object.keys(world.entities[name]!.definition.components ?? {}).length === 0 ? ADD_SHAPE : { label: "Add a motion", icon: "add" as const, run: () => focusBar?.showMotion(ADD_MOTION) };
+    return { ...add, run: () => {
+      patchSection.querySelector<HTMLElement>("[data-close]")?.click();
+      add.run();
+    } };
+  },
   input: (name, input) => inputs[name]?.[input] ?? 0,
   sources: () =>
     sources.map((source) => ({
@@ -3530,6 +3542,20 @@ function cardsUnder(parent: string | undefined): EntityCard[] {
  * Add to the scene itself. What the scene holds is fixed while it runs, so the scene is kept with one more thing in it,
  * an empty holder in the middle, and opened again on that, the library open to add to it. One left empty before is used again.
  */
+/** Whether there is nothing in the scene at all: no shape, no voice, no effect. */
+const sceneIsEmpty = (): boolean => Object.values(world.entities).every(({ definition }) => Object.keys(definition.components ?? {}).length === 0 && Object.keys(definition.effects ?? {}).length === 0);
+/** What an empty scene offers wherever it is met: Edit, on the shapes to add. */
+const ADD_SHAPE = {
+  label: "Add a shape",
+  icon: "add" as const,
+  run: () => {
+    shell.setMode("edit");
+    // Over whatever drawer it was asked in: the shapes to add are with the scene.
+    if (phone.matches) shell.open(null);
+    if (selected === world.root || focusBar === undefined) return addAtTop();
+    focusBar.set({ at: "adding" });
+  },
+};
 function addAtTop(): void {
   const scene = JSON.parse(sceneNow()) as SceneDefinition;
   const empty = ([, placement]: [string, SceneDefinition["entities"][string]]) => {
@@ -3869,7 +3895,7 @@ focusBar = attachFocus({
         const made = addMotion(name, scope, motion);
         if ("refused" in made) say(made.refused);
         else pick(made.rack);
-      });
+      }, open === ADD_MOTION && all.length > 0 ? undefined : "Nothing moves this yet");
     }
     const cards = all.filter(([rack]) => open === undefined || rack === open).map(([rack, use]) => behaviourCard(rack, use, {
       live,
@@ -4738,6 +4764,13 @@ function addMotion(entity: string, scope: string | undefined, motion: string): {
 const toast = Object.assign(document.createElement("div"), { className: "link-toast", hidden: true });
 toast.setAttribute("role", "status");
 sceneView.append(toast);
+/** In Play with nothing in the scene, the black says so. */
+const sceneEmpty = emptyView("This scene is empty", ADD_SHAPE);
+sceneEmpty.classList.add("scene-empty");
+sceneView.append(sceneEmpty);
+/** The Timeline has no lanes. */
+const timelineEmpty = emptyView("Nothing here to follow over time yet", ADD_SHAPE);
+document.querySelector("#timeline")!.after(timelineEmpty);
 let toastTimer = 0;
 function say(text: string, given: readonly { label: string; run: () => void }[] = [], ms?: number): void {
   // A scene of one's own has ↶ in the top bar: its Undo is not repeated here, and what was done is said in a
@@ -5557,6 +5590,8 @@ function resize(): void {
   const layout = `${windowNow} ${x} ${y} ${scale} ${turn} ${pace.scale}`;
   if (layout === laidOut) return;
   laidOut = layout;
+  // Where the scene's middle is, for what is said over an empty one.
+  canvas.parentElement!.style.setProperty("--middle", `${y}px`);
   camera.left = -x / scale;
   camera.right = (width - x) / scale;
   camera.top = y / scale;

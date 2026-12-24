@@ -28,6 +28,7 @@ import type { EntityDefinition, Feeds, Json, LiveEntity, Registry } from "../../
 import { actsAt, byEvent, reachedBy, exampleOf, feedsAsWritten, feedsWith, firings, handlesOf, knobPages, playedBy, runOn, writeAt, EXAMPLE_SECONDS, type EntityGraph, type Example, type FeedPart, type FeedRow, type Handle, type Fed } from "./entity-graph.ts";
 import { playedBy as playedRacks } from "./motion-links.ts";
 import { el } from "./dom.ts";
+import { emptyView, type EmptyAction } from "./empty-view.ts";
 import { expressionIcon, icon, shapeIcon } from "./icons.ts";
 import { reveal } from "./shell.ts";
 import { SHAPE_COLOURS, wordOf } from "../vocabulary.ts";
@@ -47,6 +48,8 @@ export interface ResponsesContext {
   /** Open an expression. */
   readonly openPart: (part: FeedPart) => void;
   readonly redraw: () => void;
+  /** What is pressed where it answers nothing yet. */
+  readonly add?: EmptyAction;
 }
 
 /** The line open, by entity: kept across the Graph's redrawing. */
@@ -111,7 +114,7 @@ export function renderResponses(context: ResponsesContext): { element: HTMLEleme
   const feeds = context.graph.played;
   const rows = context.graph.feeds;
   if (rows.length === 0) {
-    section.append(el("p", "none", "nothing"));
+    section.append(emptyView("Nothing plays this yet", context.add));
     return { element: section, updates, step };
   }
   const open = opened.get(name);

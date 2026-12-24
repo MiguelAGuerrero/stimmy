@@ -26,6 +26,7 @@ import { BLENDED, BLENDED_LABELS, fadeInto, FIRST_TOUCHUP, MOST_FADE, TOUCHUPS, 
 import { EVERY, JUMP, jumpsIn, remixes, whole, type Measures, type Whole } from "../sources/blended.ts";
 import { decibels } from "../sources/loudness.ts";
 import { el } from "./dom.ts";
+import { emptyLine } from "./empty-view.ts";
 import { icon, type IconName } from "./icons.ts";
 
 /** Where the view is: the part of it gone into, by its label, and how to go to another, or back up. */
@@ -232,7 +233,7 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
   };
   if (play === undefined) {
     box.dataset.open = SOUND;
-    box.append(sounds());
+    box.append(emptyLine("This makes no sound yet"), sounds());
     return { element: box, title: undefined, tools: [] };
   }
 

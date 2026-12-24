@@ -33,6 +33,7 @@ import type { Property, Range } from "../../src/core/index.ts";
 import type { EntityDefinition, LiveEntity, Position, Shape, TakenInput } from "../../src/scene/index.ts";
 import { GROUP_COLOURS, type Modulation } from "./patch-graph.ts";
 import { el } from "./dom.ts";
+import { emptyView } from "./empty-view.ts";
 import { counted, fallbackScale, inWords, numberControl, type NumberControl } from "./number.ts";
 import { amountSpan, linksOn, toMove, toSet, unlink, withAmount } from "./links.ts";
 import { amountRows, type Picking, type RowLinks } from "./link-rows.ts";
@@ -1156,6 +1157,10 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     if (lane.changed) counts.changed++;
   }
   for (const [which, button] of filterButtons) button.lastElementChild!.textContent = String(counts[which]);
+  /** Said where the filter or the search lets nothing through. */
+  const none = el("div", "none-pass");
+  none.hidden = true;
+  container.append(none);
   /** Fold, open and filter what was built, as the state says, and say which lanes show (only those draw their trace). */
   function refresh(): void {
     const active = filter !== "all" || search !== "";
@@ -1206,6 +1211,12 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
         }
       }
     }
+    none.hidden = !active || folders.some((folder) => !folder.foot && !folder.element.hidden);
+    if (!none.hidden) none.replaceChildren(emptyView(search !== "" ? `No value named “${search}”` : filter === "moving" ? "Nothing moves here yet" : "Nothing changed yet", { label: "Show all", icon: "faders", run: () => {
+      search = "";
+      field.value = "";
+      filterButtons.get("all")!.click();
+    } }));
   }
 
   // A driver armed in the tray: every lane is a target, and a touch links it; a folder's head, the whole shape (docs/mockups/links.html, 5).

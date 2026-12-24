@@ -3290,7 +3290,9 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     if (record === undefined) return;
     const words = job === "wave" ? usedWords(record) : givenBy(focus);
     const by = host.heardBy(words).map(({ label }) => label);
-    heardLine.textContent = words.length === 0 ? ""
+    // A lane with nothing on it says so over its Edit.
+    const bareLane = inHand !== "" && !record.marks.some((mark) => mark.word === inHand) && laneOf(levels(), inHand).points.length === 0;
+    heardLine.textContent = words.length === 0 ? "" : bareLane ? `No ${plainName(inHand)} in this sound yet`
       : by.length === 0 ? "Heard by nothing" : `Heard by ${by.join(", ")}`;
   };
   /** Put `word`'s lane in focus: the moment or span lane edits it, or its level lane shows. */
