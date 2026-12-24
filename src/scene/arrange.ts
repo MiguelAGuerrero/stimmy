@@ -296,6 +296,11 @@ export interface PathSettings extends Looks {
   readonly tall?: number;
   /** How much of it shows, with all it holds, as one picture. */
   readonly opacity?: number;
+  /** A line drawn along it, this thick, and its colour (OKLCH): the path kind's own properties. None at 0. */
+  readonly strokeWidth?: number;
+  readonly "stroke.l"?: number;
+  readonly "stroke.c"?: number;
+  readonly "stroke.h"?: number;
   /**
    * Those of its numbers written as formulas, each with what it gave: kept for whoever edits it, which works the
    * number out again as what the formula reads changes (web/ui/formula-edits.ts, `settled`). Nothing here reads them:
@@ -1714,6 +1719,8 @@ export function controlsOf(name: string, root: ArrangementRoot, registry: Regist
     const slots: Slot[] = [...placeSlots(made, settings, at), { property: "along", kind: { ...ALONG, rest: settings?.along ?? 0 }, part: made, of: "place", key: "along", at: [...at, "path", "along"] },
       ...(["wide", "tall"] as const).map((key): Slot => ({ property: key, kind: { ...LAID[key], rest: settings?.[key] ?? 1 }, part: made, of: "place", key, at: [...at, "path", key] }))];
     if (grows !== undefined) slots.push(grown(made, at, grows));
+    // What its kind has of its own, its stroke: the group's own path only, which is the one drawn.
+    if (inner.length === 0) for (const [key, kind] of Object.entries(registry.components?.[PATH]?.properties ?? {})) slots.push({ property: key, kind: { ...kind, rest: (settings as Readonly<Record<string, unknown>> | undefined)?.[key] as number | undefined ?? kind.rest }, part: made, of: "place", key, at: [...at, "path", key] });
     if (isEntryUse(made)) slots.push(...knobSlots(made, at, ""));
     else {
       const steps = made.steps ?? [];

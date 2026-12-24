@@ -8,6 +8,7 @@
 // there when it is asked for.
 
 import type { SessionHost, SessionScene } from "./session-host.ts";
+import { studioAt } from "./scenes/index.ts";
 import { icon } from "./ui/icons.ts";
 
 /** The scenes gone through, in order, and round again: a calm one first. */
@@ -16,6 +17,8 @@ export const JOURNEY = ["lotus", "ripples", "mandala", "dawn", "comets", "garden
 /** Seconds a scene has, and seconds it has at least from when it was last touched. */
 export const STAYS = 60;
 export const LINGERS = 30;
+/** Milliseconds the first scene has to start in: past that it shows as it is, with what went wrong. */
+const STARTS_IN = 15000;
 /** Seconds one scene takes to melt into the next: by itself, and asked to. */
 const MELTS = 3;
 const SKIPS = 0.9;
@@ -129,14 +132,13 @@ export function openSession(container: HTMLElement): void {
     container.append(it);
   };
   button("session-studio", "Studio", "faders", () => {
-    const url = new URL(location.href);
-    url.search = "";
-    location.href = url.href;
+    location.href = studioAt().href;
   });
   button("session-next", "Next scene", "chev", () => move(1));
 
   asked = 1.6;
-  coming = load(0);
+  const first = (coming = load(0));
+  setTimeout(() => current === undefined && first.frame.classList.add("shown"), STARTS_IN);
   let last = performance.now();
   setInterval(() => {
     const at = performance.now();

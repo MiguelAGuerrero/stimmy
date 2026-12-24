@@ -8,7 +8,7 @@
 // order they are written in. A group (an arrangement) goes by its own name
 // there. A component before its own parent in the list is drawn behind it.
 
-import { componentKind, type ComponentUse, type EntityDefinition, type Registry } from "./entity.ts";
+import { componentKind, componentProperties, type ComponentUse, type EntityDefinition, type Registry } from "./entity.ts";
 import { pathName } from "./arrange.ts";
 
 /** One component as a layer: what is in it, back to front, itself among them where `null` is. */
@@ -22,6 +22,12 @@ export interface Layer {
 
 /** What `order` calls a component: a group's own is the group's name. */
 export const layerName = (component: string, use: ComponentUse): string => (use.made !== undefined && component === pathName(use.made) ? use.made : component);
+
+/** Whether a component draws something itself: its kind is seen, or is while one of its properties rests above 0 (a path with a stroke). */
+export function isSeen(use: ComponentUse, registry: Registry): boolean {
+  const kind = componentKind(use, registry);
+  return kind.heard !== true && (kind.unseen !== true || kind.filter === true || (kind.seenBy !== undefined && (componentProperties(use, registry)[kind.seenBy]?.rest ?? 0) > 0));
+}
 
 /** An entity's layers, back to front. What draws nothing and holds nothing is left out. */
 export function layersOf(definition: EntityDefinition, registry: Registry): Layer[] {
@@ -40,8 +46,7 @@ export function layersOf(definition: EntityDefinition, registry: Registry): Laye
     const all: { at: number; layer: Layer | null }[] = own === undefined ? [] : [{ at: own, layer: null }];
     for (const component of nested.get(parent) ?? []) {
       const use = components[component]!;
-      const kind = componentKind(use, registry);
-      const seen = kind.heard !== true && (kind.unseen !== true || kind.filter === true);
+      const seen = isSeen(use, registry);
       const holds = nested.has(component) ? within(component) : [null];
       if (seen || holds.some((held) => held !== null)) all.push({ at: placeOf(component) ?? Infinity, layer: { component, use, seen, holds } });
     }

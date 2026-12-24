@@ -1,16 +1,16 @@
 // What the page opens: the scene its address names (?scene=lotus), a session of
-// several (?session, session.ts), or, where it names neither, the launcher (ui/launcher.ts). The app's own address and its
-// icon on a home screen name none; a reload stays in the scene it is on.
+// several (session.ts), or the studio's launcher (?studio, ui/launcher.ts). The app's own address and its
+// icon on a home screen open a session; a reload stays in the scene it is on.
 // Each is loaded only when it is what opens: main.ts runs its scene as it loads.
 
 import { startEarly } from "./audio/early.ts";
 import { opened } from "./opening.ts";
 import { sessionHost } from "./session-host.ts";
-import { askedScene, openHere, SCENES } from "./scenes/index.ts";
+import { askedScene, inStudio, openHere, SCENES } from "./scenes/index.ts";
 import { sounds } from "./scenes/heard.ts";
 
 /** Whether the page shows a session (session.ts), the launcher or the scene: the rest is hidden by its styles (index.html). */
-const at = askedScene() !== undefined ? "scene" : new URLSearchParams(location.search).has("session") ? "session" : "launcher";
+const at = askedScene() !== undefined ? "scene" : inStudio() ? "launcher" : "session";
 document.documentElement.dataset.at = at;
 
 try {

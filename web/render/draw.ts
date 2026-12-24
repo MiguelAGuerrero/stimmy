@@ -35,7 +35,7 @@
 
 import * as THREE from "three/webgpu";
 import { attribute, clamp, Discard, floor, Fn, If, max, min, positionGeometry, varying, vec2, vec3, vec4 } from "three/tsl";
-import { baseAt, componentKind, componentProperties, exposedInto, isLive, layersOf, layout, type ComponentPlace, type Entity, type EntityDefinition, type Layer, type Position, type Registry, type Scene } from "../../src/scene/index.ts";
+import { baseAt, componentKind, componentProperties, exposedInto, guideOf, isLive, layersOf, layout, pathName, withControl, type ArrangementRoot, type ComponentPlace, type ComponentUse, type Entity, type EntityDefinition, type Layer, type Position, type Registry, type Scene } from "../../src/scene/index.ts";
 import { BLENDS, EFFECTS, THROUGH } from "../../src/library/index.ts";
 import { calmed, stillsOf, type Still } from "./calm.ts";
 import { oklchToLinearNode } from "./colour-node.ts";
@@ -131,6 +131,55 @@ interface Part {
   readonly lengths: readonly string[];
   /** Its values this frame, as the shape reads them; reused. */
   readonly own: Record<string, number>;
+  /** For a path with a stroke: the lines it is drawn along. */
+  readonly trace?: Trace;
+}
+
+type Line = readonly { readonly x: number; readonly y: number }[];
+/**
+ * The lines a path's stroke is drawn along, in the path's own frame, a row from
+ * each point to the next: those its layout makes as written, and made again
+ * when something moves one of its knobs, so the line stays under its copies.
+ */
+interface Trace {
+  readonly group: string;
+  readonly root: ArrangementRoot;
+  /** Its knobs, by their names in the entity, and what each was when the lines were made. */
+  readonly knobs: readonly (readonly [string, string])[];
+  readonly at: number[];
+  lines: readonly Line[];
+}
+const linesOf = (root: ArrangementRoot, registry: Registry): Line[] => guideOf(root, registry).map((line) => thinned(line));
+/** The trace's lines for the values its knobs have now. */
+function tracedNow(trace: Trace, component: string, values: Readonly<Record<string, number>>, registry: Registry): readonly Line[] {
+  let moved = false;
+  trace.knobs.forEach(([, full], k) => {
+    const now = values[full];
+    if (now === undefined || now === trace.at[k]) return;
+    trace.at[k] = now;
+    moved = true;
+  });
+  if (!moved) return trace.lines;
+  const root = trace.knobs.reduce((root, [knob], k) => withControl(trace.group, root, component, knob, trace.at[k]!, registry) ?? root, trace.root);
+  return (trace.lines = linesOf(root, registry));
+}
+
+/** A line with the points left out that it passes within `near` pixels of anyway: a ring keeps a few dozen, a straight line its ends. */
+function thinned<P extends { readonly x: number; readonly y: number }>(line: readonly P[], near = 0.12): P[] {
+  const out = [line[0]!];
+  let from = 0;
+  for (let to = 2; to < line.length; to++) {
+    const [a, b] = [line[from]!, line[to]!];
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const long = Math.hypot(dx, dy);
+    let clear = long > 0;
+    for (let k = from + 1; clear && k < to; k++) clear = Math.abs((line[k]!.x - a.x) * dy - (line[k]!.y - a.y) * dx) / long <= near;
+    if (clear) continue;
+    out.push(line[to - 1]!);
+    from = to - 1;
+  }
+  out.push(line[line.length - 1]!);
+  return out;
 }
 
 /** A layer as drawn: what is in it back to front, itself where its own part is. */
@@ -242,6 +291,12 @@ function drawnFrom(entity: Entity, definition: EntityDefinition, registry: Regis
     });
     return all.filter(({ layer }) => layer?.use.hidden !== true).map(({ drawn }) => drawn);
   };
+  /** What shapes a path's line: its width and height alone, and its steps' knobs; not where it is, nor how it looks. */
+  const traceOf = (group: string, root: ArrangementRoot, component: string, use: ComponentUse): Trace => {
+    const own = componentKind(use, registry).properties;
+    const knobs = Object.entries(use.knobs ?? {}).filter(([knob]) => knob !== "along" && !Object.hasOwn(own, knob));
+    return { group, root, knobs: knobs.map(([knob]) => [knob, `${component}.${knob}`] as const), at: knobs.map(([, spec]) => spec.rest), lines: linesOf(root, registry) };
+  };
   const from = ({ component, use, seen, holds }: Layer): Node | Part | Filter => {
     const { blend } = use;
     known(blend);
@@ -265,9 +320,11 @@ function drawnFrom(entity: Entity, definition: EntityDefinition, registry: Regis
         component,
         names: named((by) => by === undefined),
         only: [...new Set(Object.values(kind.properties).flatMap((property) => property.with ?? []))].map((by) => ({ by: `${component}.${by}`, names: named((it) => it === by), lengths: lengths((it) => it === by) })),
-        reach: kind.reach!,
+        reach: kind.reach ?? "",
         lengths: lengths((by) => by === undefined),
         own: {},
+        // A group's own path, drawn along the line its layout makes.
+        ...(kind.seenBy === undefined || use.made === undefined || component !== pathName(use.made) || definition.arrangements?.[use.made] === undefined ? {} : { trace: traceOf(use.made, definition.arrangements[use.made]!, component, use) }),
       };
       parts.push(part);
       return part;
@@ -591,12 +648,12 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     return made;
   };
   /** Write one part's row, or its shadow's, its box into `last`. */
-  const write = (seen: Drawn, part: Part, own: Record<string, number>, cover: Cover, opacity: number, shadow: boolean) => {
+  const write = (seen: Drawn, part: Part, own: Record<string, number>, cover: Cover, opacity: number, shadow: boolean, atX?: number, atY?: number) => {
     const into = room(1);
     if (rows === 0) ops.push(into.mesh);
     const place = seen.places[part.component]!;
     const o = rows * ROW;
-    part.shape.pack(own, seen.at.x + place.x, seen.at.y + place.y, into.rows, o);
+    part.shape.pack(own, atX ?? seen.at.x + place.x, atY ?? seen.at.y + place.y, into.rows, o);
     if (into.corners !== undefined) part.shape.corners?.(own, into.corners.rows, rows * CORNER_ROW);
     into.rows[o + 3] = part.kind;
     if (shadow) packShadow(own, into.rows, o);
@@ -624,7 +681,31 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     count++;
   };
   /** Draw one part, its shadow behind it; the two are faded as one picture, while a frame has few of those. */
+  /** Draw a path's stroke: a row from each point of its line to the next, where the path is now. Faded, it is one picture. */
+  const traced = (seen: Drawn, part: Part, cover: Cover, opacity: number) => {
+    const place = seen.places[part.component]!;
+    const own = partValues(part, seen.values, place);
+    if (!(own.strokeWidth! > 0) || shadows === "alone") return;
+    if (opacity < 1 && faded < MOST_READS) {
+      faded++;
+      return lay("normal", opacity, () => traced(seen, part, cover, 1));
+    }
+    const turn = (place.angle * Math.PI) / 180;
+    const [cos, sin] = [Math.cos(turn) * place.scale, Math.sin(turn) * place.scale];
+    const [x, y] = [seen.at.x + place.x, seen.at.y + place.y];
+    for (const line of tracedNow(part.trace!, part.component, seen.values, registry)) {
+      for (let k = 1; k < line.length; k++) {
+        const [a, b] = [line[k - 1]!, line[k]!];
+        const [dx, dy] = [b.x - a.x, b.y - a.y];
+        const [mx, my] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+        own.length = Math.hypot(dx, dy) * place.scale;
+        own.angle = place.angle + (Math.atan2(dy, dx) * 180) / Math.PI;
+        write(seen, part, own, cover, opacity, false, x + mx * cos - my * sin, y + mx * sin + my * cos);
+      }
+    }
+  };
   const put = (seen: Drawn, part: Part, cover: Cover, opacity: number) => {
+    if (part.trace !== undefined) return traced(seen, part, cover, opacity);
     const own = partValues(part, seen.values, seen.places[part.component]!);
     if (shadows === "without" || !casts(own)) {
       if (shadows !== "alone") write(seen, part, own, cover, opacity, false);

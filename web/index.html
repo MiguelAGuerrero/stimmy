@@ -32,7 +32,7 @@
           var again = function () { location.reload(); };
           if (navigator.onLine && window.caches) caches.delete("stimmy").then(again, again); else again();
         };
-        if (new URLSearchParams(location.search).has("scene")) line("button", "All scenes").onclick = function () { location.href = location.pathname; };
+        if (new URLSearchParams(location.search).has("scene")) line("button", "All scenes").onclick = function () { location.href = location.pathname + "?studio"; };
         (document.body || root).append(panel);
       }, true);
     </script>
@@ -92,7 +92,9 @@
       html[data-at="over"] body > :not(#launcher, #noStart, #opening) { visibility: hidden !important; }
       #launcher { position: fixed; inset: 0; z-index: 80; background: #07070c; }
       #launcher .launch-page { box-sizing: border-box; max-width: 1080px; margin: 0 auto; padding: calc(var(--s6) + env(safe-area-inset-top)) calc(var(--s4) + env(safe-area-inset-right)) calc(var(--s6) + env(safe-area-inset-bottom)) calc(var(--s4) + env(safe-area-inset-left)); }
-      #launcher h1 { margin: 0 0 var(--s4); font-size: var(--t-head); }
+      #launcher h1 { margin: 0; font-size: var(--t-head); }
+      #launcher .launch-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--s4); }
+      #launcher .launch-session { display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s4) 0 var(--s3); color: var(--text); background: var(--raised); border: 1px solid var(--line2); border-radius: 22px; }
       #launcher h2 { margin: var(--s6) 0 var(--s3); font-size: var(--t-body); font-weight: 600; color: var(--dim); }
       .launch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: var(--s4) var(--s3); }
       #launcher button { padding: 0; background: none; border: 0; text-align: left; cursor: pointer; }
@@ -2910,7 +2912,7 @@
           var out = make("button", "", foot);
           out.type = "button";
           out.textContent = "All scenes";
-          out.onclick = function () { location.href = location.pathname; };
+          out.onclick = function () { location.href = location.pathname + "?studio"; };
         }, Math.max(0, 4000 - (what.since ? Date.now() - what.since : 0)));
         return root;
       };

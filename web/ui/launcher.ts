@@ -187,7 +187,7 @@ export function openLauncher(container: HTMLElement): () => void {
   const last = lastScene();
   const again = last === undefined ? [] : [button("launch-last", () => pickScene(last, undefined, container.querySelector(".launch-last canvas")!), still(last), el("span", "", el("small", "", "Last opened"), el("b", "", SCENES[last]!.label)), icon("chev"))];
   container.replaceChildren(
-    el("div", "sheet-scroll", el("div", "launch-page", el("h1", "", "stimmy"), note, ...again,
+    el("div", "sheet-scroll", el("div", "launch-page", el("div", "launch-head", el("h1", "", "stimmy"), button("launch-session", () => (location.href = location.pathname), icon("play"), "Session")), note, ...again,
       section("Your scenes", fresh, ...mineByChanged(mineScenes()).filter((name) => Object.hasOwn(SCENES, name)).map(own)),
       section("Presets", ...Object.keys(BUILT_IN).map(card)))),
   );

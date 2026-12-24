@@ -124,6 +124,18 @@ export function askedScene(): string | undefined {
   return asked !== null && Object.hasOwn(SCENES, asked) ? asked : undefined;
 }
 
+/** Whether the address is the studio's: its launcher, or a scene there no longer is. */
+export function inStudio(): boolean {
+  const asked = new URLSearchParams(location.search);
+  return asked.has("studio") || asked.has("scene");
+}
+/** The studio's own address: its launcher. */
+export function studioAt(): URL {
+  const url = new URL(location.href);
+  url.search = "?studio";
+  return url;
+}
+
 /** The scene last opened, if there still is one of that name. */
 export function lastScene(): string | undefined {
   let kept: string | null = null;
@@ -133,8 +145,7 @@ export function lastScene(): string | undefined {
 
 /** Back to the launcher, over the scene, which is held as it was (behind.ts). `gone`: the scene is deleted, so the page is loaded without it. */
 export function goHome(gone = false): void {
-  const url = new URL(location.href);
-  url.searchParams.delete("scene");
+  const url = studioAt();
   if (!gone && coverAt(url)) return;
   leaveFor(url, "Opening scenes");
 }
@@ -197,6 +208,7 @@ export function openHere(opens: OpensHere): void {
 export function pickScene(name: string, arriving?: SceneArriving, from?: Element): void {
   try { localStorage.setItem(KEPT, name); } catch { /* storage refused: the address carries it */ }
   const there = new URL(location.href);
+  there.searchParams.delete("studio");
   there.searchParams.set("scene", name);
   if (arriving === undefined && uncoverAt(name, there)) return;
   try {
