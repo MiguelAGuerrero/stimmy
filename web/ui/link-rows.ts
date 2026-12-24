@@ -142,6 +142,7 @@ export function linkedRow(property: string, label: string, control: NumberContro
     amount.element.append(cut);
     if (tag.now !== undefined) nows.push(() => amount.setNow(tag.now!()));
     amount.element.classList.add("row-tag");
+    amount.element.dataset.tag = tag.key;
     amount.element.style.setProperty("--c", tag.colour);
     const late = (tag.ago ?? 0) > 0 || picking.property === amountKey(property, tag.key) ? agoRow(property, tag, label, links, done) : undefined;
     box.append(amount.element, ...(late === undefined ? [] : [late]), ...(wires?.rows ?? []));

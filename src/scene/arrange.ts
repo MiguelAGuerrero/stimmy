@@ -1891,9 +1891,9 @@ function resolvesToArrangement(made: Made, registry: Registry): boolean {
   return isArrangement(made);
 }
 
-/** The components an entity's arrangement `name` makes, by name, in order (`arrangeAll` without what moves them). */
-export function arrange(name: string, use: ArrangementRoot, registry: Registry): Record<string, ComponentUse> {
-  return arrangeAll(name, use, registry).components;
+/** The components an entity's arrangement `name` makes, by name, in order (`arrangeAll` without what moves them); `racks`, the entity's motions its formulas may read (`rackWords`). */
+export function arrange(name: string, use: ArrangementRoot, registry: Registry, racks?: ReadonlyMap<string, string>): Record<string, ComponentUse> {
+  return arrangeAll(name, use, registry, undefined, undefined, racks).components;
 }
 
 /** Whether a node of an entity was made by an arrangement's moves (and is made afresh with it). */

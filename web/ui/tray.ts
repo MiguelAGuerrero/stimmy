@@ -21,7 +21,7 @@ export interface TrayChip {
   readonly title: string;
   readonly driver: Driver;
   /** Which group it is in: a rule falls between groups. */
-  readonly group: "here" | "own" | "used" | "motion" | "input" | "sound";
+  readonly group: "here" | "own" | "used" | "motion" | "input" | "sound" | "copy";
 }
 
 /** What is armed: the chip, and the driver it gives (a motion may be played by an input picked first). */

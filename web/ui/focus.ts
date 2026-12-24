@@ -47,6 +47,8 @@ import { blendStrip, previewTile, showChosen } from "./blend-section.ts";
 import { canvasActions, type CanvasAction } from "./canvas-actions.ts";
 import { inColumns, kindsIn } from "./add-columns.ts";
 import { valuesIn, valueTile, valueTrace, type ValueRow } from "./value-tiles.ts";
+import type { ExpressionView } from "./expression-view.ts";
+import type { Shown } from "./formula-edits.ts";
 import { colourAreas } from "./colour-pad.ts";
 import { oklchToHex } from "../render/colour.ts";
 import { el } from "./dom.ts";
@@ -89,8 +91,8 @@ export interface FocusHooks {
   readonly definition: () => EntityDefinition;
   /** Rebuild the chosen entity from this definition, and with these racks on, if given; a message if it was refused. */
   readonly change: (definition: EntityDefinition, racks?: readonly string[]) => string | undefined;
-  /** A value as a formula: its text for a tile, and its own view with `plain` its number's row; undefined for one that cannot be (ui/formula-view.ts). */
-  readonly formula?: { readonly text: (property: string, measure?: { readonly per: number; readonly base: number }) => string | undefined; readonly view: (property: string, plain: HTMLElement, measure?: { readonly per: number; readonly base: number; readonly label?: string }) => HTMLElement | undefined };
+  /** A value as its one expression: its text for a tile, and its own view with `plain` its number's row; undefined for what is none (ui/expression-view.ts). */
+  readonly expression?: { readonly text: (property: string, measure?: Shown) => string | undefined; readonly view: (property: string, plain: HTMLElement, links: RowLinks, picking: Picking, measure?: Shown) => ExpressionView | undefined };
   /** The racks on the chosen entity. */
   readonly racks: () => readonly string[];
   /** The bar was drawn: its header is new. */
@@ -396,6 +398,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   let valued: string | undefined;
   /** What shows the value now beside its row: its tile, or its trace. */
   const following = new Map<string, () => void>();
+  /** The same for the value open: what each copy has. */
+  let lively: ((values: Readonly<Record<string, number>>) => void) | undefined;
   /** The action on the canvas whose choices are open: a place being filled or a thing put inside another, or one by name. */
   let choice: Choice | undefined;
   const canvas = canvasActions();
@@ -485,6 +489,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       head.replaceChildren(...kept.head);
       body.replaceChildren(...kept.body);
       following.clear();
+      lively = undefined;
       for (const [key, now] of kept.following) following.set(key, now);
       body.scrollTop = kept.top;
     }
@@ -1548,7 +1553,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       });
       following.set(row.key, tile.now);
       tile.element.classList.toggle("said", isSaid(row.key));
-      const formula = hooks.formula?.text(row.key, measures.get(row.key));
+      const formula = hooks.expression?.text(heldBy(row.key), measures.get(row.key));
       if (formula !== undefined) {
         tile.element.classList.add("fx-tile");
         tile.element.querySelector("b")!.textContent = formula;
@@ -1671,18 +1676,19 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const taken = takenFrom(it.key);
     if (taken !== undefined && !taken.own) return void body.replaceChildren(whose(taken), ...takenPage(taken));
     const [mover] = links().has(it.key) ? links().tags(it.key) : [];
-    // A value of a shape several copies hold may be a formula of which copy it is (ui/formula-view.ts).
+    // Its number, all that is added to it, and the whole as one line (ui/expression-view.ts).
     const spot = el("span", "");
     it.element.before(spot);
-    const formula = hooks.formula?.view(it.key, it.element, measures.get(it.key));
-    const alone = el("div", "value-alone", formula ?? it.element, ...unsaid([it.key]));
-    if (mover !== undefined) {
+    const written = hooks.expression?.view(heldBy(it.key), it.element, links(), picking, measures.get(it.key));
+    if (written !== undefined) lively = written.now;
+    const alone = el("div", "value-alone", written?.element ?? it.element, ...(written?.under ?? []), ...unsaid([it.key]));
+    if (mover !== undefined && written?.pictured !== true) {
       const trace = valueTrace(it, mover.colour);
       following.set(it.key, trace.now);
       alone.append(trace.element);
     }
     // At the drawer's usual height a plain number is set under the others, each a touch away; one that something moves, or that is a formula, has the room to itself.
-    if (upright.matches && !rich && !bare && mover === undefined && picked === undefined && taken === undefined && under === undefined && found.length > 1 && !isSaid(it.key) && (formula === undefined || formula.classList.contains("fx-plain"))) {
+    if (upright.matches && !rich && !bare && mover === undefined && picked === undefined && taken === undefined && under === undefined && found.length > 1 && !isSaid(it.key) && written?.plain !== false) {
       for (const nav of head.querySelectorAll(":scope > .focus-back")) nav.remove();
       tiled(spot);
       alone.classList.add("under-tiles");
@@ -1784,6 +1790,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const sets = row.sets ?? key;
       const spec = properties[sets]!;
       const { to, from } = shownAs(row);
+      own.measured?.(key, row.measure, label);
       return withLock(row, own.row!(key, numberControl({
         label,
         value: to(spec.rest),
@@ -2603,6 +2610,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     faces = [];
     actions = [];
     following.clear();
+    lively = undefined;
     listed = false;
     rowPointed = false;
     extras = [];
@@ -2693,7 +2701,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (asking !== undefined && rows.length > 0) body.prepend(asked(asking));
     const inRow = bare && lowered();
     element.toggleAttribute("data-bar", inRow);
-    // A view gone into that has no row of its own (a voice, the slots, a motion's settings, a formula) is given the room to show.
+    // A view gone into that has no row of its own (a voice, the slots, a motion's settings, an expression) is given the room to show.
     if (bare && !inRow && !again && opened !== undefined && !element.classList.contains("in-state") && (opened !== MOTIONS || valued !== undefined)) settle("mid", element.getBoundingClientRect().height);
     const wide = body.querySelector(".low-bar, .value-tiles.scroll-x");
     if (wide !== null && again) wide.scrollLeft = barred;
@@ -3351,6 +3359,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         row.now!(value);
         following.get(row.property)?.();
       }
+      lively?.(values);
     },
     pick(component) {
       const group = hooks.definition().components?.[component]?.made;
