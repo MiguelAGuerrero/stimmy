@@ -5078,3 +5078,17 @@ Checked: type check, tests, build; the three scenes run through the same touches
 A row in the list's band is boxed in the scene (step 273); a group of up to 24 copies had a box on each, which buried it. Now whatever the row holds has one box round all of it (`markPointed` in `web/main.ts`), measured from its shapes' own boxes (`filled`) rather than from how far each reaches, so it sits close round what is drawn.
 
 Checked: type check, tests, build; on an emulated iPhone 13, Tapered, Bars, Lotus and Garden, groups and single shapes. Not tried on a real phone.
+
+### Step 409: an emitter works with any formula (the owner: "Iterate on the particle generator. So that it works with any expression, or formula, rather")
+
+Every value of an emitter was tried with every kind of formula. What refused one, or lost it:
+
+- **Places** (across, down, turn, scale, opacity, along, width, height), of any group and not only an emitter, read numbers alone. They now read the scene, motions, and what they are held by: a particle fades by `1 - t`, an emitter follows `finger.x` (`writtenIn`, `movedPath` in `src/scene/arrange.ts`). A link on one goes on from its formula; dragged by hand, it is a number again.
+- **A layout inside a particle** (a burst's ring) had no formula on its settings: each is now a value like any other, with its copies' words and its holder's (`heldIn` in `web/ui/formula-edits.ts`).
+- **A library shape's values**: its colour, stretch and the like could not take a formula until one had been changed to a number, and a formula on its size took the shape's values out of the drawer (`openShape`).
+- **When it throws** was steadily or each tap. **when** is any formula: one is thrown each time it comes on, `hold`, `wave(time) > 0.5` (`on`). A tenth is on, so a spring settling is not a second throw, and a second hold is.
+- **Rate and life as formulas** throw as many as they say: the copies are made for the most they may come to (`rangeOf`, `roomed`).
+
+Following the finger, looking at it and going to a touch are still linked, not written in a formula: they go by where a thing is.
+
+Checked: type check, tests (each value of each emitter offered takes a formula, keeps it and runs), build; on an emulated iPhone 13, a fountain thrown by `wave(time) > 0.5`, placed by `0.5 * finger.x + 80 * wave(time)`, its sparks sized by `t` and a swell. Not tried on a real phone.

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { LIBRARY } from "../src/library/index.ts";
 import { arrange, controlsOf, copyCentres, createScene, guideOf, stepScene, withControl, type Arrangement, type ArrangementRoot, type EntityDefinition, type Scene, type Signal } from "../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";
-import { formulaAt, refusal, roomed } from "../web/ui/formula-edits.ts";
+import { formulaAt, refusal, roomed, withFormula } from "../web/ui/formula-edits.ts";
 import { EMITTERS } from "../web/ui/compose.ts";
 
 const DT = 1 / 120;
@@ -151,4 +151,71 @@ test("every emitter offered makes a scene that runs", () => {
     for (const [name, at] of Object.entries(scene.entities.a!.state.values)) assert.ok(Number.isFinite(at), `${label}: ${name}`);
     assert.ok(Object.keys(scene.entities.a!.state.values).some((name) => /\.scale$/.test(name) && value(scene, name) > 0), label);
   }
+});
+
+/** The entity with what its arrangement makes beside it, as the editor holds it. */
+const held = (it: ArrangementRoot): EntityDefinition => ({ ...definitionOf(it), components: { ...arrange("it", it, LIBRARY), ...Object.fromEntries(controlsOf("it", it, LIBRARY).map((control) => [control.component, control.use!])) } });
+
+test("every value of every emitter offered takes a formula, keeps it, and runs by it", () => {
+  for (const { label, root } of EMITTERS) {
+    const it = { ...root, count: Math.min(4, root.count as number) } as ArrangementRoot;
+    const definition = held(it);
+    for (const { component, slots } of controlsOf("it", it, LIBRARY)) for (const { property: key, kind } of slots) {
+      const property = `${component}.${key}`;
+      const at = formulaAt(definition, property, LIBRARY);
+      assert.ok(at !== undefined, `${label}: ${property}`);
+      const formula = `${kind.rest === 0 ? 0.01 : kind.rest} + 0.001 * swell(hold) + 0.001 * wave(time)`;
+      assert.equal(refusal(at, formula, LIBRARY), undefined, `${label}: ${property}`);
+      const written = withFormula(definition, at, formula, LIBRARY).arrangements!.it!;
+      const after = held(written);
+      assert.equal(formulaAt(after, property, LIBRARY)?.written, formula, `${label}: ${property} is found again`);
+      const scene = sceneOf(written);
+      run(scene, 0.1, [{ input: "note", value: 1 }]);
+      for (const [name, value] of Object.entries(scene.entities.a!.state.values)) assert.ok(Number.isFinite(value), `${label}: ${property}: ${name}`);
+    }
+  }
+});
+
+test("what a throw holds is placed, faded and sized by formulas of its age, a library shape or a layout alike", () => {
+  const faded = { path: { opacity: 1, y: 0, formulas: { opacity: { is: "1 - t", gave: 1 }, y: { is: "10 * age", gave: 0 } } } };
+  const scene = sceneOf({ count: 2, emits: { life: 1, on: "tap" }, steps: [], each: { spark: { use: "circle", knobs: { size: "8 * (1 - t)" }, ...faded }, ring: { count: 2, steps: [{ use: "ring", knobs: { radius: 10 } }], each: dot(), ...faded } } });
+  stepScene(scene, [{ input: "hit", value: 1 }], DT);
+  run(scene, 0.5);
+  near(value(scene, "it 1 spark.opacity"), 0.5, 0.01);
+  near(value(scene, "it 1 spark.y"), 5, 0.1);
+  near(value(scene, "it 1 spark.radius"), 4, 0.1);
+  near(value(scene, "it 1 ring (pivot).opacity"), 0.5, 0.01);
+  near(value(scene, "it 1 ring (pivot).y"), 5, 0.1);
+});
+
+test("where an emitter is may follow the scene, a link on it goes on from there, and a number set by hand is that number", () => {
+  const it = { count: 2, emits: { life: 1 }, steps: [], each: dot(), path: { x: 0, formulas: { x: { is: "100 * time", gave: 0 } } } } as ArrangementRoot;
+  const scene = sceneOf(it);
+  run(scene, 0.5);
+  near(value(scene, "it (path).x"), 50, 1);
+  const linked = sceneOf(it, { racks: { goes: { behaviour: "eases", on: "it (path)", in: { to: "note" }, knobs: { time: 0.01 }, moves: [{ to: "it (path).x", scale: 30 }] } } });
+  run(linked, 0.5, [{ input: "note", value: 1 }]);
+  near(value(linked, "it (path).x"), 80, 1.5);
+  const dragged = sceneOf({ ...it, path: { ...it.path, x: 7 } });
+  run(dragged, 0.5);
+  near(value(dragged, "it (path).x"), 7);
+});
+
+test("one is thrown each time any formula comes on: each hold, a wave, and once for a spring that settles", () => {
+  const thrown = (on: string) => {
+    const scene = sceneOf({ count: 9, emits: { life: 3, on }, steps: [], each: dot({ y: "throw" }) });
+    for (let k = 0; k < 720; k++) stepScene(scene, k % 240 > 20 && k % 240 < 100 ? [{ input: "note", value: 1 }] : [], DT);
+    return 1 + Math.max(...Array.from({ length: 9 }, (_, i) => value(scene, `it ${i + 1} dot.y`)));
+  };
+  assert.deepEqual(["hold", "swell(hold)", "hold > 0.5", "wave(time) > 0.5", "wave(time * 3 / life) > 0.5"].map(thrown), [3, 3, 3, 6, 6]);
+});
+
+test("a rate or a life written as a formula is given the copies the most of it asks for", () => {
+  const count = (emits: object, more: object = {}) => (roomed(definitionOf({ count: 10, emits, steps: [], each: dot(), ...more } as ArrangementRoot), LIBRARY).arrangements!.it as Arrangement).count;
+  assert.equal(count({ life: 2, rate: "5 + 30 * swell(hold)" }), 70);
+  assert.equal(count({ life: "1 + hold", rate: 20 }), 40);
+  assert.equal(count({ life: 1, rate: "clamp(tap.ago, 0, 25)" }), 25);
+  assert.equal(count({ life: 1, rate: "10 * time" }), 60, "as far as its row goes, where it has no end");
+  assert.equal(count({ life: 1, rate: "pours(hold)" }, { functions: { pours: { params: ["x"], body: "40 * x" } } }), 40);
+  assert.equal(count({ life: 1, rate: 5 }), 10);
 });

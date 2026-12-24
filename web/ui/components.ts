@@ -20,7 +20,7 @@
 // changes it as it is dragged for a small group, and when it is let go of for
 // a large one, since every copy is made again.
 
-import { ARRANGEMENT_BUDGET, componentKind, evaluate, isShapeMade, knobValues, entryOf, guideOf, pathName, isArrangement, isHole, isEntryUse, isMoveStep, looksOf, parseFormula, sizedAsBefore, type Arrangement, type LibraryEntry, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
+import { ARRANGEMENT_BUDGET, componentKind, isShapeMade, entryOf, guideOf, openShape, pathName, isArrangement, isHole, isEntryUse, isMoveStep, parseFormula, sizedAsBefore, type Arrangement, type LibraryEntry, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
 import { entryPicture } from "./add-columns.ts";
 import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
@@ -95,7 +95,7 @@ export interface Ui {
 }
 /** A slider as its row. */
 /** A formula's field as a value of its view, like any slider's row: found by the views (web/ui/value-tiles.ts) by the property it sets. */
-function asValue(ui: Ui, key: string, field: HTMLElement): HTMLElement {
+export function asValue(ui: Ui, key: string, field: HTMLElement): HTMLElement {
   const property = ui.property?.(key);
   if (property === undefined) return field;
   field.classList.add("num", "fx-row");
@@ -284,31 +284,9 @@ export interface ShapeOf {
   readonly kind: { readonly properties: Readonly<Record<string, { readonly type: string; readonly rest: number; readonly range?: { readonly min: number; readonly max: number }; readonly label?: string; readonly advanced?: boolean; readonly inner?: true; readonly with?: string; readonly whole?: boolean; readonly choices?: readonly string[] }>>; readonly colourLabels?: Readonly<Record<string, string>> };
 }
 export function shapeOf(made: Made, registry: Registry): ShapeOf | undefined {
-  let shape: ShapeMade;
-  const fromKnob: Record<string, string> = {};
-  if (isEntryUse(made)) {
-    const entry = entryOf(made.use, registry);
-    if (entry.group !== "shape" || !isShapeMade(entry.makes as Made)) return undefined;
-    const makes = entry.makes as ShapeMade;
-    let knobs: Record<string, number>;
-    try {
-      knobs = knobValues(made.use, entry, made.knobs, {});
-    } catch {
-      return undefined;
-    }
-    // Each property as a number, its knobs put in; one that is a knob by name stays that knob.
-    const properties: Record<string, Formula> = {};
-    for (const [key, formula] of Object.entries(makes.properties ?? {})) {
-      if (typeof formula === "string" && Object.hasOwn(knobs, formula.trim())) fromKnob[key] = formula.trim();
-      try {
-        properties[key] = typeof formula === "number" ? formula : +evaluate(formula, knobs).toFixed(4);
-      } catch {
-        properties[key] = formula;
-      }
-    }
-    shape = { kind: makes.kind, properties, ...looksOf(makes) };
-  } else if (isShapeMade(made)) shape = made;
-  else return undefined;
+  const opened = openShape(made, registry);
+  if (opened === undefined) return undefined;
+  const { shape, fromKnob } = opened;
   try {
     return { shape, fromKnob, kind: componentKind({ kind: shape.kind }, registry) as unknown as ShapeOf["kind"] };
   } catch {

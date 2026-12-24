@@ -56,7 +56,7 @@
 // properties are set by them.
 
 import type { Link, Node, Property, Shape } from "../core/index.ts";
-import { evaluate, FUNCTIONS, hash, namesIn, withOwn, type Formula, type OwnFunctions, type Scope } from "./formula.ts";
+import { CONSTANTS, evaluate, FUNCTIONS, hash, namesIn, withOwn, type Formula, type OwnFunctions, type Scope } from "./formula.ts";
 import { curved } from "./curved.ts";
 import { type Emitting, emitted, thrownBy } from "./emit.ts";
 import { atRest, isLive, restsOf, Sums, workOut, type Emit, type Live, type Val, type Vals } from "./live.ts";
@@ -267,7 +267,7 @@ export interface Emits {
   readonly life: Formula;
   /** How many a second: as many as keep every copy in the air if absent, unless `on` throws them; never more than that, so none is cut short. */
   readonly rate?: Formula;
-  /** Throws one each time it comes to be other than 0: "tap". */
+  /** Throws one each time it comes on (a tenth, up from less): "tap", "hold", "wave(time) > 0.5". */
   readonly on?: Formula;
   /** How fast time goes for it, and all it has thrown: 1 unless it says, and at 0 they hang where they are. */
   readonly pace?: Formula;
@@ -334,9 +334,10 @@ export interface PathSettings extends Looks {
   readonly "inside.c"?: number;
   readonly "inside.h"?: number;
   /**
-   * Those of its numbers written as formulas, each with what it gave: kept for whoever edits it, which works the
-   * number out again as what the formula reads changes (web/ui/formula-edits.ts, `settled`). Nothing here reads them:
-   * a path's place is one number, the same for every copy, so there is nothing to work out as the scene is made.
+   * Those of its numbers written as formulas, each with what it gave at rest: worked out as the scene is made, for
+   * each copy that holds it, and as it runs where one reads what moves (`writtenIn`). The number beside it is what
+   * whoever edits it sees and drags, worked out again as what the formula reads changes (web/ui/formula-edits.ts,
+   * `settled`); one set since by hand is that number, and its formula no longer counts.
    */
   readonly formulas?: Readonly<Record<string, { readonly is: string; readonly gave: number }>>;
 }
@@ -828,11 +829,39 @@ interface Laid {
   readonly wide: Val;
   readonly tall: Val;
 }
-const laidBy = (path: PathSettings | undefined, driven?: Readonly<Record<string, Live>>): Laid => ({ along: driven?.along ?? path?.along ?? 0, wide: driven?.wide ?? path?.wide ?? 1, tall: driven?.tall ?? path?.tall ?? 1 });
+const laidBy = (path: PathSettings | undefined, driven?: Vals): Laid => ({ along: driven?.along ?? path?.along ?? 0, wide: driven?.wide ?? path?.wide ?? 1, tall: driven?.tall ?? path?.tall ?? 1 });
 const UNLAID = laidBy(undefined);
 
 /** A held thing's place as written, whole. */
 const frameOf = (path: PathSettings | undefined): Frame => ({ x: path?.x ?? 0, y: path?.y ?? 0, angle: path?.angle ?? 0, scale: path?.scale ?? 1 });
+
+/** What a path's numbers are where nothing is written. */
+export const PATH_RESTS: Readonly<Record<string, number>> = { x: 0, y: 0, angle: 0, scale: 1, opacity: 1, along: 0, wide: 1, tall: 1 };
+/**
+ * A path's numbers that are written as formulas, worked out where it is held: they read the copy that holds it, the
+ * scene as it runs, its motions, and the path's other numbers (and `count`, its own copies). One that reads what is
+ * not there (moved out of an emitter, say) stays at what it last gave.
+ */
+function writtenIn(path: PathSettings | undefined, count: Formula | undefined, env: Env, making: Making): Record<string, Val> {
+  const out: Record<string, Val> = {};
+  for (const [key, { is, gave }] of Object.entries(path?.formulas ?? {})) {
+    if ((path as Readonly<Record<string, unknown>>)[key] !== gave) continue;
+    const beside = Object.fromEntries(Object.entries({ ...PATH_RESTS, ...(typeof count === "number" ? { count } : {}), ...path }).filter(([name, value]) => name !== key && typeof value === "number")) as Record<string, number>;
+    const { [key]: _own, ...known } = scopeOf(env);
+    const scope: Vals = { ...known, ...beside };
+    const text = withOwnIn(is, making);
+    if (namesIn(text).some((name) => !Object.hasOwn(scope, name) && !Object.hasOwn(CONSTANTS, name))) continue;
+    const value = workOut(text, scope, making.sums, making.functions);
+    if (value !== gave) out[key] = value;
+  }
+  return out;
+}
+/** What moves a path or is written of it: a link on it goes on from what its formula comes to. */
+function movedPath(path: PathSettings | undefined, count: Formula | undefined, driven: Readonly<Record<string, Live>> | undefined, env: Env, making: Making): Record<string, Val> {
+  const out = writtenIn(path, count, env, making);
+  for (const [key, by] of Object.entries(driven ?? {})) out[key] = out[key] === undefined ? by : making.sums.add(out[key]!, making.sums.subtract(by, by.at));
+  return out;
+}
 
 /** Its place, and how much of it shows. */
 const placedOf = (path: PathSettings | undefined): Readonly<Record<(typeof PLACED)[number], number>> => ({ ...frameOf(path), opacity: path?.opacity ?? 1 });
@@ -864,22 +893,26 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
   if (depth > 0 && (path !== undefined || driven !== undefined)) {
     if (resolvesToArrangement(made, making.registry)) {
       // A nested path's place on each copy: a pivot where it is driven, else folded into its copies' own.
-      const place: LiveFrame = { ...frameOf(path), ...driven?.place };
-      const its = laidBy(path, driven?.place);
+      const moved = movedPath(path, (made as Arrangement).count, driven?.place, env, making);
+      const place: LiveFrame = { ...frameOf(path), ...moved };
+      const its = laidBy(path, moved);
       laid = { along: its.along, wide: making.sums.multiply(its.wide, laid.wide), tall: making.sums.multiply(its.tall, laid.tall) };
       // So is one that is faded or blended: what it holds is one picture on each copy.
-      const opacity = driven?.place.opacity ?? path?.opacity ?? 1;
-      const draws = drawsItself(making.registry, path, driven?.place);
+      const opacity = moved.opacity ?? path?.opacity ?? 1;
+      const draws = drawsItself(making.registry, path, moved);
       if (draws || FRAME.some((key) => isLive(place[key])) || opacity !== 1 || over.whole === true || Object.keys(looksOf(path ?? {})).length > 0) at = { frame: HOME, anchor: pivotAt(`${name} (pivot)`, composeLive(at.frame, place, making.sums), at.anchor, making, opacity, looksIn(path, over)) };
       else at = { frame: compose(at.frame as Frame, place as Frame), anchor: at.anchor };
       if (draws) {
         // One with a line of its own is a path on each copy, drawn there.
         const pivot = at.anchor!;
         const was = making.out[pivot]!;
-        const own = Object.entries(making.registry.components![PATH]!.properties).map(([key, kind]) => [key, settle(pivot, key, driven?.place[key] ?? ((path as Readonly<Record<string, unknown>> | undefined)?.[key] as number | undefined) ?? kind.rest, making)]);
+        const own = Object.entries(making.registry.components![PATH]!.properties).map(([key, kind]) => [key, settle(pivot, key, moved[key] ?? ((path as Readonly<Record<string, unknown>> | undefined)?.[key] as number | undefined) ?? kind.rest, making)]);
         making.out[pivot] = { ...was, kind: PATH, properties: { ...was.properties, ...Object.fromEntries(own) }, traces: made };
       }
-    } else if (path !== undefined) over = { ...over, place: frameOf(path), opacity: path.opacity, looks: looksOf(path) };
+    } else if (path !== undefined) {
+      const written = writtenIn(path, undefined, env, making);
+      over = { ...over, place: { ...frameOf(path), ...written }, opacity: written.opacity ?? path.opacity, looks: looksOf(path) };
+    }
   }
   if (isHole(made)) {
     const held = filling(made, env);
@@ -977,7 +1010,12 @@ const THROWN: readonly string[] = [...EMITTED, "throw.now"];
 /** An emitter's clock and how long its copies live, from what the group knows. */
 function emittingOf(made: Arrangement, emits: Emits, count: number, env: Env, making: Making): Emitting {
   const driven = making.live?.get(emits)?.knobs;
-  const read = (key: keyof Emits): Val | undefined => driven?.[key] ?? (emits[key] === undefined ? undefined : workOut(withOwnIn(emits[key]!, making), scopeOf(env), making.sums, making.functions));
+  // A hold it is thrown by is the hold itself, as a motion's is: eased, it would be the same hold still when held again.
+  // Each reads the others that are numbers.
+  const { "hold.played": held, ...known } = scopeOf(env);
+  const beside = (key: keyof Emits): Vals => Object.fromEntries(Object.entries(emits).filter(([other, value]) => other !== key && typeof value === "number"));
+  const scopeFor = (key: keyof Emits): Vals => ({ ...known, ...(held === undefined ? {} : key === "on" ? { hold: held } : { "hold.played": held }), ...beside(key) });
+  const read = (key: keyof Emits): Val | undefined => driven?.[key] ?? (emits[key] === undefined ? undefined : workOut(withOwnIn(emits[key]!, making), scopeFor(key), making.sums, making.functions));
   const life = read("life")!;
   making.emits = true;
   if (!(atRest(life) > 0)) throw new Error(`what "${making.root}" throws lives ${atRest(life)} seconds: it must be more than 0`);
@@ -1330,7 +1368,7 @@ function looksIn(looks: Looks | undefined, { unclipped }: Overridden): Looks {
 
 /** An unseen pivot at `placed`, for what it holds to nest in; its name. */
 /** Whether a path draws itself: a stroke or a fill of its own above nothing, or one that something moves. */
-function drawsItself(registry: Registry, path: PathSettings | undefined, driven?: Readonly<Record<string, Live>>): boolean {
+function drawsItself(registry: Registry, path: PathSettings | undefined, driven?: Vals): boolean {
   return (registry.components?.[PATH]?.seenBy ?? []).some((key) => driven?.[key] !== undefined || ((path as Readonly<Record<string, unknown>> | undefined)?.[key] as number | undefined ?? 0) > 0);
 }
 
@@ -1347,8 +1385,8 @@ interface Overridden {
   readonly layers: Readonly<Record<string, readonly { readonly value: Val; readonly weight: Val }[]>>;
   readonly holds?: Made;
   /** The shape's own place on its copy, how much of it shows and how it meets the others, for a library shape's use. */
-  readonly place?: Frame;
-  readonly opacity?: number | undefined;
+  readonly place?: LiveFrame;
+  readonly opacity?: Val | undefined;
   readonly looks?: Looks | undefined;
   /** One of its copy's is clipped to it, so it is one layer; and there is nothing for it to be clipped to itself. */
   readonly whole?: boolean;
@@ -1661,17 +1699,36 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
       }
     }
   }
-  const making = makingFor(registry, name, use, FUNCTIONS, live);
+  let making = makingFor(registry, name, use, FUNCTIONS, live);
   making.sums.play = playerFor(registry, name, making.emit);
   if (own_.size > 0) making.own = new Map([...own_].map(([group, has]) => [group, new Set(Object.keys(has))]));
   // A group of copies has a path, an unseen component they are nested in (docs/path-plan.md): one shape alone has none.
   const isPath = resolvesToArrangement(made, registry);
   const own = Object.fromEntries(controls.flatMap(({ component, use: control }) => (control === undefined ? [] : [[component, parent === undefined || control.parent !== undefined ? control : { ...control, parent }]])));
   let anchor = parent;
+  // Where it is and how it is laid, written as formulas: worked out in the scene's own frame. A path's are its unseen
+  // component's, so a link on one adds to it, and what is in the group reads it as it is.
+  let placed: Record<string, Val> = {};
+  if (path?.formulas !== undefined) {
+    const { path: _path, ...bare } = use;
+    const seen = sensesOf({ ...bare, path: { formulas: path.formulas } }, registry, {}, name, making.sums, making.emit, racks);
+    placed = writtenIn(path, (made as Arrangement).count, { numbers: seen, knobs: {}, values: sceneRoom(use, registry) }, making);
+    const moves = Object.entries(placed).filter((one): one is [string, Live] => isLive(one[1]));
+    if (isPath && moves.length > 0) {
+      const part = live?.get(made) ?? { knobs: {}, place: {}, values: {}, held: {} };
+      for (const [key, value] of moves) {
+        settle(pathName(name), key, value, making);
+        part.place[key] = { ref: `${pathName(name)}.${key}`, at: value.at };
+      }
+      live = new Map(live ?? []);
+      live.set(made, part);
+      making = { ...making, live };
+    }
+  }
   if (isPath) making.out[(anchor = pathName(name))] = drawsItself(registry, path, live?.get(made)?.place) ? { ...own[pathName(name)]!, traces: use } : own[pathName(name)]!;
   // What the scene is doing, where a formula reads it: places in the group's own frame, moving as that does.
   const senses = sensesOf(use, registry, isPath ? { ...frameOf(path), ...live?.get(made)?.place } : {}, name, making.sums, making.emit, racks);
-  make(made, name, { frame: isPath ? HOME : frameOf(path), anchor }, { numbers: senses, knobs: {}, values: sceneRoom(use, registry) }, {}, 0, making, undefined, isPath || path === undefined ? undefined : { layers: {}, opacity: path.opacity, looks: looksOf(path) }, laidBy(path, live?.get(made)?.place));
+  make(made, name, { frame: isPath ? HOME : { ...frameOf(path), ...placed }, anchor }, { numbers: senses, knobs: {}, values: sceneRoom(use, registry) }, {}, 0, making, undefined, isPath || path === undefined ? undefined : { layers: {}, opacity: placed.opacity ?? path.opacity, looks: looksOf(path) }, laidBy(path, live?.get(made)?.place));
   const { [pathName(name)]: _path, ...inside } = own;
   if (making.emits === true) prune(making);
   return { components: making.out, controls: inside, nodes: making.nodes, links: making.links, own: own_, touching: making.touching };
@@ -1756,15 +1813,24 @@ export function openShape(made: Made, registry: Registry): { shape: ShapeMade; f
   if (entry.group !== "shape" || !isShapeMade(entry.makes)) return undefined;
   const makes = entry.makes;
   const fromKnob: Record<string, string> = {};
+  // A knob written as a formula is put in as it is written, for each copy to work out; the others as numbers.
+  const written = Object.entries(made.knobs ?? {}).filter((one): one is [string, string] => typeof one[1] === "string" && Object.hasOwn(entry.knobs ?? {}, one[0]));
   let knobs: Record<string, number>;
   try {
-    knobs = knobValues(made.use, entry, made.knobs, {});
+    knobs = knobValues(made.use, entry, Object.fromEntries(Object.entries(made.knobs ?? {}).filter(([, value]) => typeof value === "number")), {});
   } catch {
     return undefined;
   }
+  const put: Readonly<Record<string, Formula>> = { ...knobs, ...Object.fromEntries(written) };
+  const inKnobs = (formula: string) => formula.replace(/[A-Za-z_][\w.]*(?!\s*[\w.(])/g, (name) => (Object.hasOwn(put, name) ? `(${put[name]})` : name));
   const properties: Record<string, Formula> = {};
   for (const [key, formula] of Object.entries(makes.properties ?? {})) {
-    if (typeof formula === "string" && Object.hasOwn(knobs, formula.trim())) fromKnob[key] = formula.trim();
+    const knob = typeof formula === "string" && Object.hasOwn(knobs, formula.trim()) ? formula.trim() : undefined;
+    if (knob !== undefined) fromKnob[key] = knob;
+    if (typeof formula === "string" && namesIn(formula).some((name) => written.some(([knob]) => knob === name))) {
+      properties[key] = knob === undefined ? inKnobs(formula) : made.knobs![knob]!;
+      continue;
+    }
     try {
       properties[key] = typeof formula === "number" ? formula : +evaluate(formula, knobs).toFixed(4);
     } catch {
@@ -1796,7 +1862,8 @@ const LAID: Readonly<Record<"wide" | "tall", PropertyKind>> = {
 };
 
 /** What an emitter has besides, on its path: how many a second, how long each lives, and how fast time goes for them all. */
-const EMITS: Readonly<Record<"rate" | "life" | "pace", PropertyKind>> = {
+const EMITS: Readonly<Record<"on" | "rate" | "life" | "pace", PropertyKind>> = {
+  on: { type: "number", rest: 0, range: { min: 0, max: 1 }, label: "when", about: "it throws one each time this comes on", section: "shape" },
   rate: { type: "number", rest: 0, range: { min: 0, max: 60 }, label: "rate", about: "how many it throws a second", section: "shape" },
   life: { type: "number", rest: 2, range: { min: 0.1, max: 20 }, label: "life", about: "seconds each lives", section: "shape" },
   pace: { type: "number", rest: 1, range: { min: 0, max: 4 }, label: "pace", about: "how fast time goes for it and all it has thrown", section: "shape" },
@@ -1852,6 +1919,7 @@ export function controlsOf(name: string, root: ArrangementRoot, registry: Regist
     else {
       const { emits } = made;
       if (emits !== undefined) for (const [key, own] of Object.entries(EMITS)) {
+        if (key === "on" && emits.on === undefined) continue;
         const written = emits[key as keyof Emits] ?? (key === "rate" ? (emits.on === undefined && typeof emits.life === "number" ? +(atCount(made) / emits.life).toFixed(2) : 0) : own.rest);
         if (typeof written === "number") slots.push({ property: key, kind: { ...own, rest: written }, part: emits, of: "knobs", key, at: [...at, "emits", key] });
       }
@@ -2013,7 +2081,8 @@ function placeOf(held: Made): Held {
 /** What a library shape's use says of it, said by the shape written out: its place among its properties. */
 function asShape(shape: ShapeMade, settings: PathSettings | undefined): Partial<ShapeMade> {
   if (settings === undefined) return {};
-  const { blend, clip, mask, hidden, formulas: _formulas, ...place } = settings;
+  const { blend, clip, mask, hidden, formulas, ...numbers } = settings;
+  const place = { ...numbers, ...Object.fromEntries(Object.entries(formulas ?? {}).filter(([key, { gave }]) => (numbers as Readonly<Record<string, unknown>>)[key] === gave).map(([key, { is }]) => [key, is])) };
   return { ...looksOf({ blend, clip, mask, hidden }), properties: { ...shape.properties, ...place } };
 }
 

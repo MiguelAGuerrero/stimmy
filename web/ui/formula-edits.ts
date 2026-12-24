@@ -4,7 +4,7 @@
 // functions. Data in and data out: where a value is written, what it gives
 // each copy, what may be read there.
 
-import { ALONG_SHAPE, namesIn, pointOf, arrange, CONSTANTS, controlName, controlsOf, evaluate, withOwn, controlWritten, COPY_WORDS, EMITTED, THROWN_AT_MOST, isBehaviour, type Arrangement, type Emits, PARENT_WORDS, NEAR, NEIGHBOURS, FAR_WORDS, motionWords, playedInput, rackWords, wordsOfMotion, inputShape, SENSE_WORDS, SENSES_AT_REST, copyCentres, FUNCTIONS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type PathSettings, type Formula, type OwnFunction, type Registry } from "../../src/scene/index.ts";
+import { ALONG_SHAPE, namesIn, parseFormula, type Expr, pointOf, arrange, CONSTANTS, controlsOf, evaluate, withOwn, COPY_WORDS, PATH_RESTS, type Made, EMITTED, THROWN_AT_MOST, isBehaviour, type Arrangement, type Emits, PARENT_WORDS, NEAR, NEIGHBOURS, FAR_WORDS, motionWords, playedInput, rackWords, wordsOfMotion, inputShape, SENSE_WORDS, SENSES_AT_REST, FUNCTIONS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type PathSettings, type Formula, type OwnFunction, type Registry } from "../../src/scene/index.ts";
 
 /** A value that may be a formula: a property of what a group's copies hold. */
 export interface FormulaAt {
@@ -71,14 +71,17 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
     const holder = readAt(root, slot.at.slice(0, -2)) as { readonly count?: unknown; readonly path?: PathSettings } | undefined;
     const is = holder?.path?.formulas?.[slot.key]?.is;
     const beside = control.slots.filter((one) => one.at.at(-2) === "path" && one.key !== slot.key && one.at.length === slot.at.length);
-    const given: Record<string, number> = { ...PLACE_RESTS, ...(typeof holder?.count === "number" ? { count: holder.count } : {}) };
+    const given: Record<string, number> = { ...PATH_RESTS, ...(typeof holder?.count === "number" ? { count: holder.count } : {}) };
     for (const [name, value] of Object.entries(holder?.path ?? {})) if (typeof value === "number") given[name] = value;
     delete given[slot.key];
     const others = [...(typeof holder?.count === "number" ? [{ key: "count", label: "count" }] : []), ...beside.map((one) => ({ key: one.key, label: one.key }))];
-    return { property, group, root, component, key, label, written: is ?? (typeof kept === "number" ? kept : slot.kind.rest), copies: [component], words: [], context: "place", scene: [], racks, others, given, at: slot.at };
+    // Held by the copies of a group, each works it out for itself.
+    const { count: of, words, life } = heldIn(root, slot.at);
+    return { property, group, root, component, key, label, written: is ?? (typeof kept === "number" ? kept : slot.kind.rest), copies: of > 1 ? Array.from({ length: of }, (_, i) => String(i)) : [component], words: words.filter((word) => !Object.hasOwn(given, word)), context: "place", scene: SENSE_WORDS, racks, others, given, at: slot.at, ...(life === undefined ? {} : { life }) };
   }
   if (use.kind === "each") {
-    if (!isArrangement(root) || slot.opens !== undefined || slot.of !== "values") return undefined;
+    // One a library shape has no knob for is found too: written, the shape is written out, as a number set there does (`withControl`).
+    if (!isArrangement(root) || slot.of !== "values") return undefined;
     // The copies of the shape itself, by the names an arrangement gives them: `ring 3 bar`, and in a group that is
     // itself one of several, `ring 3 inner 2 dot`.
     const [, down] = new RegExp(`^${escaped(group)} › (.+) \\(each\\)$`).exec(component) ?? [];
@@ -96,18 +99,16 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
     return { property, group, root, component, key, label, written, copies, words, context: "copies", racks, scene: copies.length > 1 ? [...SENSE_WORDS, NEAR, ...FAR_WORDS] : SENSE_WORDS, others: valuesOf(), ...curve };
   }
   if (use.kind === "path") {
-    // A knob of the layout, at the top of the group: every copy works it out for itself.
-    if (!isArrangement(root) || slot.of !== "knobs" || component !== controlName.path(group)) return undefined;
-    // How an emitter throws is one number for all it throws.
-    const throws = slot.at.at(-2) === "emits";
-    const count = throws ? 1 : copyCentres(root, registry).length;
+    // A knob of a layout: every copy works it out for itself. How an emitter throws is one number for all it throws.
+    if (!isArrangement(root) || slot.of !== "knobs") return undefined;
+    const { count, words, life } = heldIn(root, slot.at);
     const beside = control.slots.filter((one) => one.of === "knobs" && one.part === slot.part && one.key !== slot.key);
     const others = beside.map((one) => ({ key: one.key, label: one.key }));
     const given = Object.fromEntries(beside.map((one) => [one.key, readAt(root, one.at) ?? one.kind.rest]).filter(([, value]) => typeof value === "number")) as Record<string, number>;
     // What lays out rooms does so once: it reads nothing that moves.
     const uses = readAt(root, slot.at.slice(0, -2)) as { readonly use?: string } | undefined;
     const still = uses?.use !== undefined && registry.entries?.[uses.use]?.container !== undefined;
-    return { racks, scene: still ? [] : SENSE_WORDS, given, at: slot.at, property, group, root, component, key, label, written, copies: Array.from({ length: count }, (_, i) => String(i)), words: count > 1 ? [...COPY_WORDS, ...(root.emits === undefined ? [] : EMITTED)] : [], ...(root.emits === undefined || throws ? {} : { life: Number(root.emits.life) || 1 }), context: "layout", others };
+    return { racks, scene: still ? [] : SENSE_WORDS, given, at: slot.at, property, group, root, component, key, label, written, copies: Array.from({ length: count }, (_, i) => String(i)), words, ...(life === undefined ? {} : { life }), context: "layout", others };
   }
   // One shape, the group's whole: its own values, or its library entry's knob.
   if (component !== group || isArrangement(root) || slot.of !== "values" || slot.at[0] === "path") return undefined;
@@ -116,17 +117,51 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
 /** `root` with its layouts' knobs that are formulas left out, so each is found where a number would be. */
 function numbered(root: ArrangementRoot): ArrangementRoot {
   if (!isArrangement(root)) return root;
-  const { emits } = root;
-  if (emits !== undefined) root = { ...root, emits: Object.fromEntries(Object.entries(emits).filter(([, value]) => typeof value === "number")) as unknown as Emits };
-  if (root.steps === undefined) return root;
-  const steps = root.steps.map((step) => {
-    const { knobs } = step as { readonly knobs?: Readonly<Record<string, Formula>> };
-    return knobs === undefined ? step : { ...step, knobs: Object.fromEntries(Object.entries(knobs).filter(([, value]) => typeof value === "number")) };
-  });
-  return { ...root, steps } as ArrangementRoot;
+  const still = (all: object) => Object.fromEntries(Object.entries(all).filter(([, value]) => typeof value === "number"));
+  const walk = (thing: unknown): unknown => {
+    if (Array.isArray(thing)) return thing.map(walk);
+    if (typeof thing !== "object" || thing === null) return thing;
+    return Object.fromEntries(Object.entries(thing).map(([key, value]) => {
+      if (key === "path" || key === "functions") return [key, value];
+      // What it throws on is there to be found, whatever is written.
+      if (key === "emits") return [key, { life: 1, ...((value as Emits).on === undefined ? {} : { on: 0 }), ...still(value as Emits) }];
+      return [key, key === "knobs" ? still(value as object) : walk(value)];
+    }));
+  };
+  return walk(root) as ArrangementRoot;
 }
 /** Whether what is written at `at` is in something an emitter throws. */
 const emitsAt = (root: ArrangementRoot, at: readonly (string | number)[]): boolean => at.some((_, k) => (readAt(root, at.slice(0, k)) as { readonly emits?: unknown } | undefined)?.emits !== undefined);
+/** The copies that each work out for themselves what is written at `at`: how many, what they know of themselves, and how long each lives where they are thrown. */
+function heldIn(root: ArrangementRoot, at: readonly (string | number)[]): { readonly count: number; readonly words: readonly string[]; readonly life?: number } {
+  const levels = at.flatMap((key, k) => {
+    const level = key === "each" || key === "steps" ? (readAt(root, at.slice(0, k)) as Made | undefined) : undefined;
+    return level !== undefined && isArrangement(level) ? [level] : [];
+  });
+  const [thrower] = levels.filter((level) => level.emits !== undefined).slice(-1);
+  const last = levels.at(-1);
+  const count = last === undefined ? 1 : atCount(last);
+  const words = [...(count > 1 ? COPY_WORDS : []), ...(thrower === undefined ? [] : EMITTED), ...(levels.length > 1 ? PARENT_WORDS : [])];
+  return { count, words, ...(thrower === undefined ? {} : { life: typeof thrower.emits!.life === "number" ? thrower.emits!.life : 1 }) };
+}
+/** How many copies a layout makes, at rest. */
+function atCount({ count }: Arrangement): number {
+  try {
+    return Math.max(1, Math.round(evaluate(count, {})));
+  } catch {
+    return 1;
+  }
+}
+/** What copy `i` of `count` knows of itself at rest, as the engine would tell it: thrown, it is as far through its life as it is through the copies. */
+function copyAtRest(at: FormulaAt, i: number, count: number): Record<string, number> {
+  const known: Record<string, number> = { ...SENSES_AT_REST, ...Object.fromEntries([...at.racks.keys()].map((word) => [word, 0])) };
+  if (at.words.length === 0 && at.at?.includes("steps") !== true) return known;
+  const copy = { i, n: count, t: i / count, u: count > 1 ? i / (count - 1) : 0, index: i, count, position: i / count, hash: evaluate("hash(i)", { i }) };
+  Object.assign(known, copy);
+  if (at.words.includes("parent.index")) Object.assign(known, { "parent.index": 0, "parent.count": 1, "parent.position": 0 });
+  if (at.life !== undefined) Object.assign(known, { age: (i / count) * at.life, life: at.life, throw: i });
+  return known;
+}
 const readAt = (from: unknown, at: readonly (string | number)[]): unknown => at.reduce<unknown>((within, one) => (within as Record<string | number, unknown> | undefined)?.[one], from);
 function writtenAt(from: unknown, at: readonly (string | number)[], value: unknown): unknown {
   const [first, ...rest] = at;
@@ -143,13 +178,11 @@ function rootWith(at: FormulaAt, root: ArrangementRoot, formula: Formula, regist
   const [where, name] = [at.at.slice(0, -1), String(at.at.at(-1))];
   const path = (readAt(root, where) ?? {}) as PathSettings;
   const { [name]: _was, ...rest } = path.formulas ?? {};
-  const gave = typeof formula === "number" ? formula : placeGives(formula, at.given ?? {}, root.functions);
+  const gave = typeof formula === "number" ? formula : placeGives(formula, { ...copyAtRest(at, 0, at.copies.length), ...at.given }, root.functions);
   const formulas = typeof formula === "number" ? rest : { ...rest, [name]: { is: formula, gave } };
   const { formulas: _had, ...bare } = path;
   return writtenAt(root, where, { ...bare, [name]: gave, ...(Object.keys(formulas).length === 0 ? {} : { formulas }) }) as ArrangementRoot;
 }
-/** What a place is where nothing is written. */
-const PLACE_RESTS: Readonly<Record<string, number>> = { x: 0, y: 0, angle: 0, scale: 1, opacity: 1, along: 0, wide: 1, tall: 1 };
 /** What a place's formula comes to, from the group's count and its other numbers. */
 function placeGives(formula: string, given: Readonly<Record<string, number>>, functions: ArrangementRoot["functions"]): number {
   const value = evaluate(withOwn(formula, functions), given);
@@ -178,7 +211,7 @@ export function settled(definition: EntityDefinition): EntityDefinition {
     }
     const path = out.path as PathSettings | undefined;
     if (path?.formulas === undefined) return out;
-    const numbers: Record<string, number> = { ...PLACE_RESTS, ...(typeof out.count === "number" ? { count: out.count } : {}) };
+    const numbers: Record<string, number> = { ...SENSES_AT_REST, ...PATH_RESTS, ...(typeof out.count === "number" ? { count: out.count } : {}) };
     for (const [name, value] of Object.entries(path)) if (typeof value === "number") numbers[name] = value;
     const next: Record<string, unknown> = { ...path };
     const formulas: Record<string, { is: string; gave: number }> = {};
@@ -202,27 +235,80 @@ export function settled(definition: EntityDefinition): EntityDefinition {
   const arrangements = Object.fromEntries(Object.entries(definition.arrangements ?? {}).map(([name, root]) => [name, walk(root, root.functions) as ArrangementRoot]));
   return changed ? { ...definition, arrangements } : definition;
 }
+type Range = readonly [number, number];
+const ANY: Range = [-Infinity, Infinity];
 /**
- * `definition` with room in each emitter for what moves its rate: links that throw faster than its copies can keep in
- * the air would move nothing. Never fewer copies than it had, and no more than its rate alone may ask for.
+ * The least and the most a formula may come to as the scene runs: what a person does, a motion, a wave and a scatter go
+ * from 0 to 1, and what has no ends (time, a place) may be anything.
+ */
+function rangeOf(e: Expr): Range {
+  const of = (...all: number[]): Range => (all.some(Number.isNaN) ? ANY : [Math.min(...all), Math.max(...all)]);
+  if ("num" in e) return [e.num, e.num];
+  if ("name" in e) {
+    if (Object.hasOwn(CONSTANTS, e.name)) return [CONSTANTS[e.name]!, CONSTANTS[e.name]!];
+    return e.name === "time" || /\.(ago|x|y)$/.test(e.name) || e.name === "age" || e.name === "throw" ? [0, Infinity] : [0, 1];
+  }
+  if ("motion" in e) return [0, 1];
+  if ("not" in e) return [0, 1];
+  if ("neg" in e) return of(...rangeOf(e.neg).map((x) => -x));
+  if ("op" in e) {
+    const [[a, b], [c, d]] = [rangeOf(e.a), rangeOf(e.b)];
+    if (e.op === "+") return of(a + c, b + d);
+    if (e.op === "-") return of(a - d, b - c);
+    if (e.op === "*") return of(...[a * c, a * d, b * c, b * d].map((x, k) => (Number.isNaN(x) && [a, a, b, b][k] === 0 ? 0 : x)));
+    if (e.op === "/") return c <= 0 && d >= 0 ? ANY : of(a / c, a / d, b / c, b / d);
+    if (e.op === "%") return [0, Math.max(Math.abs(c), Math.abs(d))];
+    if (e.op === "^") return a >= 0 ? of(a ** c, a ** d, b ** c, b ** d) : ANY;
+    return [0, 1];
+  }
+  const [x = ANY, y = ANY, z = ANY] = e.args.map(rangeOf);
+  switch (e.call) {
+    case "sin": case "cos": return [-1, 1];
+    case "wave": case "tri": case "saw": case "pulse": case "fract": case "hash": case "step": return [0, 1];
+    case "min": return [Math.min(x[0], y[0]), Math.min(x[1], y[1])];
+    case "max": return [Math.max(x[0], y[0]), Math.max(x[1], y[1])];
+    case "clamp": return [Math.max(x[0], y[0]), Math.min(x[1], z[1])];
+    case "mix": return of(...x, ...y);
+    case "abs": return [0, Math.max(Math.abs(x[0]), Math.abs(x[1]))];
+    case "sqrt": return [0, Math.sqrt(Math.max(0, x[1]))];
+    case "floor": case "ceil": case "round": return [Math.floor(x[0]), Math.ceil(x[1])];
+    case "thrown": return x;
+    default: return ANY;
+  }
+}
+/**
+ * `definition` with room in each emitter for the most its rate and its life may come to, by what is written or by what
+ * is linked to them: one that throws faster than its copies can keep in the air would not. Never fewer copies than it had.
  */
 export function roomed(definition: EntityDefinition, registry: Registry): EntityDefinition {
-  let next = definition;
   const moves = Object.values(definition.racks ?? {}).flatMap((rack) => (isBehaviour(rack) ? rack.moves : []));
+  const arrangements: Record<string, ArrangementRoot> = {};
   for (const [group, root] of Object.entries(definition.arrangements ?? {})) {
     if (!JSON.stringify(root).includes('"emits"')) continue;
-    for (const { component, slots } of controlsOf(group, root, registry)) {
-      const slot = slots.find(({ key, at }) => key === "rate" && at.at(-2) === "emits");
-      const more = moves.reduce((sum, { to, scale }) => (to === `${component}.rate` ? sum + Math.max(0, scale ?? 1) : sum), 0);
-      if (slot === undefined || more === 0) continue;
-      const holder = slot.at.slice(0, -2);
-      const { count, emits } = readAt(root, holder) as Arrangement;
-      if (typeof count !== "number" || typeof emits?.life !== "number") continue;
-      const asks = Math.min(THROWN_AT_MOST, Math.ceil((slot.kind.rest + more) * emits.life - 1e-6));
-      if (asks > count) next = { ...next, arrangements: { ...next.arrangements, [group]: writtenAt(next.arrangements![group], [...holder, "count"], asks) as ArrangementRoot } };
+    let next = root;
+    for (const { component, slots } of controlsOf(group, numbered(root), registry)) {
+      const found = slots.find(({ at }) => at.at(-2) === "emits");
+      if (found === undefined) continue;
+      const holder = found.at.slice(0, -2);
+      const { count, emits } = readAt(next, holder) as Arrangement;
+      if (typeof count !== "number" || emits === undefined) continue;
+      /** The most `key` may come to: past what its row goes to only where it is a number, or bounded, that does. */
+      const most = (key: "rate" | "life"): number => {
+        const { kind } = slots.find((slot) => slot.key === key && slot.at.at(-2) === "emits")!;
+        const written = emits[key] ?? 0;
+        const more = moves.reduce((sum, { to, scale }) => (to === `${component}.${key}` ? sum + Math.max(0, scale ?? 1) : sum), 0);
+        const top = typeof written === "number" ? written : rangeOf(parseFormula(withOwn(written, root.functions)))[1];
+        return Number.isFinite(top) ? top + more : kind.range!.max;
+      };
+      // With numbers alone it has what it was given.
+      const moved = (["rate", "life"] as const).some((key) => typeof emits[key] === "string" || moves.some(({ to }) => to === `${component}.${key}`));
+      if (!moved || emits.rate === undefined) continue;
+      const asks = Math.min(THROWN_AT_MOST, Math.ceil(most("rate") * most("life") - 1e-6));
+      if (asks > count) next = writtenAt(next, [...holder, "count"], asks) as ArrangementRoot;
     }
+    if (next !== root) arrangements[group] = next;
   }
-  return next;
+  return Object.keys(arrangements).length === 0 ? definition : { ...definition, arrangements: { ...definition.arrangements, ...arrangements } };
 }
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -244,7 +330,13 @@ export const isCurve = (at: FormulaAt, formula: Formula, functions: ArrangementR
 /** What `formula` at `at` gives each copy (one number for a shape that is not one of several), worked out as the scene would; throws, saying why, where it cannot be. */
 export function across(at: FormulaAt, formula: Formula, registry: Registry, functions: ArrangementRoot["functions"] = at.root.functions): number[] {
   if (typeof formula === "string" && formula.trim() === "") throw new Error("nothing is written");
-  if (at.context === "place") return [typeof formula === "number" ? formula : placeGives(formula, at.given ?? {}, functions)];
+  if (at.context === "place") {
+    if (typeof formula === "number") return at.copies.map(() => formula);
+    const gives = at.copies.map((_, i) => placeGives(formula, { ...copyAtRest(at, i, at.copies.length), ...at.given }, functions));
+    // Made, for what only the scene would refuse: a motion's setting it has not.
+    arrange(at.group, { ...rootWith(at, at.root, formula, registry)!, ...(functions === undefined ? {} : { functions }) } as ArrangementRoot, registry, at.racks);
+    return gives;
+  }
   const { functions: _had, ...bare } = rootWith(at, at.root, formula, registry)!;
   const root = (functions === undefined ? bare : { ...bare, functions }) as ArrangementRoot;
   const made = arrange(at.group, root, registry, at.racks);
@@ -260,7 +352,10 @@ export function across(at: FormulaAt, formula: Formula, registry: Registry, func
   const text = withOwn(formula, functions);
   const others = at.given ?? {};
   const count = at.copies.length;
-  return at.copies.map((_, i) => evaluate(text, { ...SENSES_AT_REST, ...Object.fromEntries([...at.racks.keys()].map((word) => [word, 0])), ...others, i, n: count, t: i / count, u: count > 1 ? i / (count - 1) : 0, index: i, count, position: i / count, ...(at.life === undefined ? {} : { age: (i / count) * at.life, life: at.life, throw: i }) }));
+  return at.copies.map((_, i) => {
+    const known = copyAtRest(at, i, count);
+    return evaluate(text, { ...known, ...others, ...(known.count === undefined ? {} : { count }) });
+  });
 }
 
 /** Why `formula` cannot be a value at `at`, in a few words; undefined where it can. */
