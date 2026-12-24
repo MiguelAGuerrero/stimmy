@@ -5,8 +5,8 @@
 import type { SensesDefinition } from "../scene/index.ts";
 import { FINGER_FAR } from "./expressions/index.ts";
 
-/** Seconds a finger's place takes to be caught up with. */
-const FOLLOWS = 0.08;
+/** Seconds a hold takes to come up, or go, most of the way, read by itself; and a finger's place to be caught up with. */
+const [HOLDS, FOLLOWS] = [0.45, 0.08];
 /** `name`: `to`, eased after it over about `seconds`. */
 const eased = (name: string, to: string, seconds: number): SensesDefinition["nodes"] => ({
   dt: { op: "age", reset: 1 },
@@ -19,8 +19,9 @@ const eased = (name: string, to: string, seconds: number): SensesDefinition["nod
 export const SENSES: SensesDefinition = {
   nodes: {
     time: { op: "age", reset: 0 },
-    // As they are played: how one comes up and goes is for what it plays to say, swell(hold).
-    hold: { op: "clamp", x: "note", min: 0, max: 1 },
+    // As it is played, for a motion to shape, swell(hold); and by itself, softened.
+    held: { op: "clamp", x: "note", min: 0, max: 1 },
+    ...eased("hold", "held", HOLDS),
     tap: { op: "clamp", x: "hit", min: 0, max: 1 },
     drags: { op: "clamp", x: "drag", min: 0, max: 1 },
     // A tap is told as it lands, however long it lasts.
@@ -44,5 +45,5 @@ export const SENSES: SensesDefinition = {
     ...eased("fingerY", "lastY", FOLLOWS),
   },
   near: 120,
-  words: { time: "time", hold: "hold", tap: "tap", drag: "drags", "tap.ago": "ago", "tap.x": "tapX", "tap.y": "tapY", "finger.on": "on", "finger.x": "fingerX", "finger.y": "fingerY" },
+  words: { time: "time", hold: "hold", "hold.played": "held", tap: "tap", drag: "drags", "tap.ago": "ago", "tap.x": "tapX", "tap.y": "tapY", "finger.on": "on", "finger.x": "fingerX", "finger.y": "fingerY" },
 };

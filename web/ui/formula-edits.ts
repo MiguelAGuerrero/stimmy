@@ -4,7 +4,7 @@
 // functions. Data in and data out: where a value is written, what it gives
 // each copy, what may be read there.
 
-import { arrange, CONSTANTS, controlName, controlsOf, evaluate, withOwn, controlWritten, COPY_WORDS, PARENT_WORDS, NEIGHBOURS, FAR_WORDS, SENSE_WORDS, SENSES_AT_REST, copyCentres, FUNCTIONS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type PathSettings, type Formula, type OwnFunction, type Registry } from "../../src/scene/index.ts";
+import { ALONG_SHAPE, namesIn, pointOf, arrange, CONSTANTS, controlName, controlsOf, evaluate, withOwn, controlWritten, COPY_WORDS, PARENT_WORDS, NEIGHBOURS, FAR_WORDS, SENSE_WORDS, SENSES_AT_REST, copyCentres, FUNCTIONS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type PathSettings, type Formula, type OwnFunction, type Registry } from "../../src/scene/index.ts";
 
 /** A value that may be a formula: a property of what a group's copies hold. */
 export interface FormulaAt {
@@ -30,6 +30,8 @@ export interface FormulaAt {
   readonly given?: Readonly<Record<string, number>>;
   /** What of the running scene may be read there (`time`, `hold`, a tap, a finger): none where a value is worked out once. */
   readonly scene: readonly string[];
+  /** Where it may be a curve along the shape (`ComponentKind.curves`), reading `along`: the properties it is kept as, from end to end. */
+  readonly curve?: readonly string[];
   /** The shape's other values a formula may read, by key. */
   readonly others: readonly { readonly key: string; readonly label: string }[];
 }
@@ -56,6 +58,8 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
   const label = slot.kind.label ?? key;
   const kept = slot.opens === undefined ? readAt(root, slot.at) : undefined;
   const written: Formula = typeof kept === "number" || typeof kept === "string" ? kept : slot.kind.rest;
+  const curves = registry.components?.[use.kind === "each" ? use.of ?? "" : use.kind]?.curves;
+  const curve = curves?.[key] !== undefined ? { curve: Array.from({ length: curves[key]! }, (_, k) => pointOf(key, k + 1)) } : {};
   const valuesOf = () => control.slots.filter((one) => one.property !== key && one.of === "values" && one.at[0] !== "path").map((one) => ({ key: one.property, label: one.property }));
   // A place, turn, scale or opacity of a group or of one shape: one number, whatever copy reads it.
   if (slot.opens === undefined && slot.at.at(-2) === "path") {
@@ -84,7 +88,7 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
     if (copies.length === 0) return undefined;
     // In a group that is itself a copy, which copy that one is can be read too.
     const words = copies.length > 1 ? [...COPY_WORDS, ...(parts.length > 1 ? PARENT_WORDS : [])] : [];
-    return { property, group, root, component, key, label, written, copies, words, context: "copies", scene: copies.length > 1 ? [...SENSE_WORDS, ...FAR_WORDS] : SENSE_WORDS, others: valuesOf() };
+    return { property, group, root, component, key, label, written, copies, words, context: "copies", scene: copies.length > 1 ? [...SENSE_WORDS, ...FAR_WORDS] : SENSE_WORDS, others: valuesOf(), ...curve };
   }
   if (use.kind === "path") {
     // A knob of the layout, at the top of the group: every copy works it out for itself.
@@ -100,7 +104,7 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
   }
   // One shape, the group's whole: its own values, or its library entry's knob.
   if (component !== group || isArrangement(root) || slot.of !== "values" || slot.at[0] === "path") return undefined;
-  return { property, group, root, component, key, label, written, copies: [component], words: [], context: "one", scene: SENSE_WORDS, others: slot.at[0] === "knobs" ? [] : valuesOf() };
+  return { property, group, root, component, key, label, written, copies: [component], words: [], context: "one", scene: SENSE_WORDS, others: slot.at[0] === "knobs" ? [] : valuesOf(), ...curve };
 }
 /** `root` with its layouts' knobs that are formulas left out, so each is found where a number would be. */
 function numbered(root: ArrangementRoot): ArrangementRoot {
@@ -200,6 +204,9 @@ export function withFormula(definition: EntityDefinition, at: FormulaAt, formula
   return root === undefined ? definition : { ...definition, arrangements: { ...definition.arrangements, [at.group]: root } };
 }
 
+/** Whether `formula` at `at` is a curve along the shape. */
+export const isCurve = (at: FormulaAt, formula: Formula, functions: ArrangementRoot["functions"] = at.root.functions): boolean => at.curve !== undefined && typeof formula === "string" && namesIn(withOwn(formula, functions)).includes(ALONG_SHAPE);
+
 /** What `formula` at `at` gives each copy (one number for a shape that is not one of several), worked out as the scene would; throws, saying why, where it cannot be. */
 export function across(at: FormulaAt, formula: Formula, registry: Registry, functions: ArrangementRoot["functions"] = at.root.functions): number[] {
   if (typeof formula === "string" && formula.trim() === "") throw new Error("nothing is written");
@@ -208,6 +215,11 @@ export function across(at: FormulaAt, formula: Formula, registry: Registry, func
   const root = (functions === undefined ? bare : { ...bare, functions }) as ArrangementRoot;
   const made = arrange(at.group, root, registry);
   const restOf = (value: unknown): number => (typeof value === "number" ? value : (value as { readonly rest?: number } | undefined)?.rest ?? 0);
+  // A curve: what it is along the shape, for the copy in the middle.
+  if (isCurve(at, formula, functions)) {
+    const middle = made[at.copies[Math.floor(at.copies.length / 2)]!];
+    return at.curve!.map((point) => restOf(middle?.properties?.[point]));
+  }
   if (at.context !== "layout") return at.copies.map((name) => restOf(made[name]?.properties?.[at.key]));
   // A layout's knob is not kept on anything made: worked out here as a copy would, from its numbers and the other knobs.
   if (typeof formula === "number") return at.copies.map(() => formula);
@@ -244,6 +256,7 @@ const PLACES: readonly string[] = ["x", "y", "angle", "scale", "opacity"];
 /** Every name known at `at`, those nearest to hand first: the copy's, the shape's other values, one's own functions, the library's, the constants. */
 export function namesAt(at: FormulaAt): Named[] {
   return [
+    ...(at.curve === undefined ? [] : [{ name: ALONG_SHAPE, of: "copy" as const }]),
     ...at.words.map((name) => ({ name, of: "copy" as const })),
     ...at.scene.map((name) => ({ name, of: "scene" as const })),
     ...at.others.map(({ key }) => ({ name: key, of: "value" as const })),

@@ -24,7 +24,8 @@ test("what turns holds still, and nothing at rest is changed", () => {
     for (const [entity, { definition }] of Object.entries(scene.entities)) {
       const made = expandRepeats(definition, LIBRARY);
       const stills = stillsOf(made, LIBRARY);
-      const rests = Object.fromEntries(stills.map(([property, rest]) => [property, rest]));
+      // Added to 0, a -0 is 0.
+      const rests = Object.fromEntries(stills.map(([property, rest]) => [property, rest + 0]));
       assert.deepEqual(calmed({ ...rests }, stills), rests, `${name} ${entity}`);
       const turned = Object.fromEntries(stills.map(([property, rest]) => [property, rest + 90]));
       const now = calmed(turned, stills);

@@ -34,7 +34,7 @@
 // looked up once, when it is first drawn, not on every frame.
 
 import * as THREE from "three/webgpu";
-import { attribute, clamp, Discard, floor, Fn, If, max, positionGeometry, varying, vec2, vec3, vec4 } from "three/tsl";
+import { attribute, clamp, Discard, floor, Fn, If, max, min, positionGeometry, varying, vec2, vec3, vec4 } from "three/tsl";
 import { baseAt, componentKind, componentProperties, exposedInto, isLive, layersOf, layout, type ComponentPlace, type Entity, type EntityDefinition, type Layer, type Position, type Registry, type Scene } from "../../src/scene/index.ts";
 import { BLENDS, EFFECTS, THROUGH } from "../../src/library/index.ts";
 import { calmed, stillsOf, type Still } from "./calm.ts";
@@ -421,11 +421,13 @@ function material(cornered: boolean): THREE.MeshBasicNodeMaterial {
   const edge = { rounding: at.x, stroke: at.y, blur: at.z, line: varying(oklchToLinearNode(attribute<"vec4">("shapeStroke", "vec4").xyz)) };
   const corners = !cornered ? [] : Array.from({ length: CORNER_ROW / 4 }, (_, k) => attribute<"vec4">(`shapeCorners${k}`, "vec4"));
   const listed = corners.slice(0, corners.length * 2 / 3).flatMap((two) => [two.xy, two.zw]).map((at, k) => ({ at, side: corners[corners.length * 2 / 3 + Math.floor(k / 4)]![(["x", "y", "z", "w"] as const)[k % 4]!] }));
-  // The square reaches `extent` each way from the row's centre.
-  const offset = positionGeometry.xy.mul(where.z.mul(2));
+  // The square reaches `extent` each way from the row's centre. A box that is not square is as long as that, and turned as the shape is.
   // Every shape is worked out in its own frame: the turn undone (clockwise, on a world whose y points up), then its stretch.
   const frame = attribute<"vec4">("shapeFrame", "vec4");
   const stretch = varying(frame.x);
+  const tall = at.w;
+  const box = positionGeometry.xy.mul(where.z.mul(2)).mul(vec2(min(tall.reciprocal(), 1), min(tall, 1)));
+  const offset = tall.equal(1).select(box, vec2(box.x.mul(frame.y).add(box.y.mul(frame.z)), box.y.mul(frame.y).sub(box.x.mul(frame.z))));
   const p = varying(vec2(offset.x.mul(frame.y).sub(offset.y.mul(frame.z)).div(frame.x), offset.x.mul(frame.z).add(offset.y.mul(frame.y))));
   const shade = Fn(() => {
     const out = vec4(0).toVar();
@@ -562,6 +564,8 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
   /** The centre and extent of each shape of the last layer, while more can join it. */
   let joined: number[] | undefined;
   const last = nowhere();
+  /** How far the last shape written goes from its middle, any way. */
+  let lastReach = 0;
 
   /** The batch of the run, with room for `more` rows: as large as it was, or twice. */
   const room = (more: number): Batch => {
@@ -596,11 +600,19 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     packFrame(own, into.rows, o);
     if (shadow) blurShadow(own, into.rows, o);
     into.rows[o + 15] = laidAs(cover, opacity);
-    const [x, y, reach] = [into.rows[o]!, into.rows[o + 1]!, into.rows[o + 2]!];
-    last.left = x - reach;
-    last.right = x + reach;
-    last.bottom = y - reach;
-    last.top = y + reach;
+    const [x, y, extent, tall] = [into.rows[o]!, into.rows[o + 1]!, into.rows[o + 2]!, into.rows[o + 19]!];
+    let [across, up] = [extent, extent];
+    lastReach = extent;
+    if (tall !== 1) {
+      const [wide, high] = [extent * Math.min(1, 1 / tall), extent * Math.min(1, tall)];
+      const [cos, sin] = [Math.abs(into.rows[o + 13]!), Math.abs(into.rows[o + 14]!)];
+      lastReach = Math.hypot(wide, high);
+      [across, up] = [wide * cos + high * sin, wide * sin + high * cos];
+    }
+    last.left = x - across;
+    last.right = x + across;
+    last.bottom = y - up;
+    last.top = y + up;
     if (last.left < box.left) box.left = last.left;
     if (last.right > box.right) box.right = last.right;
     if (last.bottom < box.bottom) box.bottom = last.bottom;
@@ -681,7 +693,7 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
       ops = before.ops;
       box = nowhere();
       put(seen, part, part.cover, opacity);
-      const [x, y, reach] = [(last.left + last.right) / 2, (last.bottom + last.top) / 2, (last.right - last.left) / 2];
+      const [x, y, reach] = [(last.left + last.right) / 2, (last.bottom + last.top) / 2, lastReach];
       let clear = true;
       for (let k = 0; clear && k < joined.length; k += 3) clear = Math.hypot(joined[k]! - x, joined[k + 1]! - y) >= joined[k + 2]! + reach;
       if (clear) {
@@ -699,7 +711,7 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     }
     reading++;
     lay(blend!, 1, () => put(seen, part, part.cover, opacity));
-    joined = [(last.left + last.right) / 2, (last.bottom + last.top) / 2, (last.right - last.left) / 2];
+    joined = [(last.left + last.right) / 2, (last.bottom + last.top) / 2, lastReach];
   };
   /** Change what is drawn so far, by as much as the filter shows. */
   const drawFilter = (seen: Drawn, it: Filter, opacity: number, only: ReadonlySet<string> | undefined, mask?: Mask) => {

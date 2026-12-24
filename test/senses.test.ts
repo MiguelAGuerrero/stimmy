@@ -32,14 +32,13 @@ test("time goes on, in seconds, and a formula that does not read it costs no nod
   assert.ok(!Object.keys(still.world.entities.it!.state.nodes).some((id) => id.includes("/sense ")), "no node");
 });
 
-test("hold is as it is held; swell(hold) comes up while it is and goes once let go", () => {
-  const { run } = start(grid({ radius: "10 + 10 * hold", stretch: "1 + swell(hold, build: 1)" }));
+test("hold comes up while held and goes once let go, from 0 to 1", () => {
+  const { run } = start(grid({ radius: "10 + 10 * hold" }));
   near(run(0.5)["dots 1 dot.radius"]!, 10);
-  const early = run(0.2, [{ input: "note", value: 1 }]);
-  near(early["dots 1 dot.radius"]!, 20);
-  assert.ok(early["dots 1 dot.stretch"]! > 1.2 && early["dots 1 dot.stretch"]! < 1.9, `${early["dots 1 dot.stretch"]}`);
-  near(run(4, [{ input: "note", value: 1 }])["dots 1 dot.stretch"]!, 2);
-  near(run(4)["dots 1 dot.stretch"]!, 1, 1e-3);
+  const early = run(0.2, [{ input: "note", value: 1 }])["dots 1 dot.radius"]!;
+  assert.ok(early > 12 && early < 18, `${early}`);
+  near(run(4, [{ input: "note", value: 1 }])["dots 1 dot.radius"]!, 20, 0.05);
+  near(run(4)["dots 1 dot.radius"]!, 10, 0.05);
 });
 
 test("a tap: how long ago, where, and how far each copy is from it", () => {
@@ -99,4 +98,9 @@ test("offered only where they apply, and refused in words where they do not", ()
   const at = formulaAt(definition, "dots › dot (each).radius", LIBRARY)!;
   assert.equal(refusal(at, "10 + 5 * hold + wave(tap.far / 90 - tap.ago)", LIBRARY), undefined);
   assert.deepEqual(across(at, "10 + 5 * hold", LIBRARY), Array(9).fill(10));
+});
+
+test("a formula that calls a function of the group's own is read like any other", () => {
+  const { run } = start(grid({ radius: "10 + twice(finger.on)" }, { functions: { twice: { params: ["v"], body: "2 * v" } } }));
+  near(run(3, finger(0, 0))["dots 1 dot.radius"]!, 12, 0.01);
 });

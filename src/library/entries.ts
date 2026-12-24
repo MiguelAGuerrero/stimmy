@@ -439,6 +439,18 @@ const STRAIGHT: Readonly<Record<string, LibraryEntry>> = {
     knobs: { size: { default: 12, min: 0, max: 500 } },
     makes: { kind: "free", properties: { radius: "size", corners: 6 } },
   },
+  ribbon: {
+    group: "shape",
+    about: "a band that waves from side to side: its height is a formula along it",
+    knobs: { size: { default: 12, min: 0, max: 500 } },
+    makes: { kind: "ribbon", properties: { radius: "size", width: "size * 0.45", rise: "size * 0.35 * sin(2 * pi * along)" } },
+  },
+  strand: {
+    group: "shape",
+    about: "a hair, thick in the middle and drawn to a point at each end",
+    knobs: { size: { default: 12, min: 0, max: 500 } },
+    makes: { kind: "ribbon", properties: { radius: "size", width: "size * 0.45 * sin(pi * along)", rise: "size * 0.2 * sin(pi * along)" } },
+  },
   "sharp star": {
     group: "shape",
     about: "a star with straight sides: how many points, and how far in they are drawn",

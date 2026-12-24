@@ -178,6 +178,8 @@ function walk(e: Expr, scope: Vals, sums: Sums): Val {
   }
   if ("motion" in e) {
     const copy = scope.index;
+    // A hold it is given is the hold itself, not eased as one read by itself is.
+    if (scope["hold.played"] !== undefined) scope = { ...scope, hold: scope["hold.played"] };
     const named = Object.fromEntries(Object.entries(e.named).map(([key, value]) => [key, "name" in value && !Object.hasOwn(scope, value.name) && !Object.hasOwn(CONSTANTS, value.name) ? value.name : walk(value, scope, sums)]));
     return sums.play!({ word: e.motion, args: e.args.map((arg) => walk(arg, scope, sums)), named, ...(e.out === undefined ? {} : { out: e.out }), ...(typeof copy === "number" ? { copy } : {}) });
   }

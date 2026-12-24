@@ -49,10 +49,12 @@ test("pulse of a tap is the motion; of which copy it is, the wave", () => {
   assert.deepEqual(start(row("10 + pulse(index / 2)")).nodes().filter((id) => id.startsWith("~")), []);
 });
 
-test("hold and tap are as they are played; a motion gives them their shape", () => {
-  const { run } = start(row("10 + 10 * hold"));
+test("a motion given a hold hears it as it is played; read by itself it comes in softly", () => {
+  const { run } = start(row("10 + 10 * follows(hold)"));
   near(run(2 * DT, { note: 0.5 })[0]!, 15);
   near(run(2 * DT)[0]!, 10);
+  const soft = start(row("10 + 10 * hold")).run(0.1, { note: 1 })[0]!;
+  assert.ok(soft > 10.5 && soft < 15, `${soft}`);
 });
 
 test("another output, a curve by name, a motion of a motion, and one's own function given a tap", () => {

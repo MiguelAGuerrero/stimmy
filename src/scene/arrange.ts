@@ -48,6 +48,7 @@
 
 import type { Link, Node, Property, Shape } from "../core/index.ts";
 import { evaluate, FUNCTIONS, hash, namesIn, withOwn, type Formula, type OwnFunctions, type Scope } from "./formula.ts";
+import { curved } from "./curved.ts";
 import { atRest, isLive, restsOf, Sums, workOut, type Emit, type Live, type Val, type Vals } from "./live.ts";
 import { playerFor } from "./motions.ts";
 import { farFrom, NEAR, nearTo, sensed, sensesOf } from "./senses.ts";
@@ -1302,10 +1303,12 @@ export function groupsPicking(groups: readonly Override[], scope: Scope, registr
   return groupWeights(groups, scope, registry).map((w) => w > 0);
 }
 
-function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Readonly<Record<string, readonly Move[]>>, making: Making, frameMoves?: FrameMoves, overIn: Overridden = { layers: {} }): void {
+function shape(given: ShapeMade, name: string, at: Anchored, env: Env, moves: Readonly<Record<string, readonly Move[]>>, making: Making, frameMoves?: FrameMoves, overIn: Overridden = { layers: {} }): void {
   const kinds = making.registry.components ?? {};
-  if (!Object.hasOwn(kinds, made.kind)) throw new Error(`no component kind is called "${made.kind}"`);
-  const kind = kinds[made.kind]!;
+  if (!Object.hasOwn(kinds, given.kind)) throw new Error(`no component kind is called "${given.kind}"`);
+  const kind = kinds[given.kind]!;
+  const properties_ = curved(given.properties, kind, making.use.functions);
+  const made: ShapeMade = properties_ === given.properties ? given : { ...given, properties: properties_! };
   if (Object.hasOwn(making.out, name)) throw new Error(`the arrangement "${making.root}" makes "${name}" twice`);
   const scope = scopeOf(env);
   const { sums } = making;
@@ -1760,7 +1763,7 @@ export function controlsOf(name: string, root: ArrangementRoot, registry: Regist
     const { shape, fromKnob } = opened;
     const kind = kinds[shape.kind]!;
     const isUse = isEntryUse(held);
-    const slots = [...Object.entries(kind.properties), ...Object.entries(places)].map(([key, own]): Slot => {
+    const slots = [...Object.entries(kind.properties).filter(([, own]) => own.inner !== true), ...Object.entries(places)].map(([key, own]): Slot => {
       const given = shape.properties?.[key];
       const isPlace = (PLACED as readonly string[]).includes(key);
       const rest = typeof given === "number" ? given : isPlace && isUse ? placedOf(settings)[key as (typeof PLACED)[number]] : own.rest;
