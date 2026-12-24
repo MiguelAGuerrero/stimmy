@@ -4401,7 +4401,13 @@ Checked: type check, tests (`test/view.test.ts`), build. On an emulated iPhone 1
 
 Checked: type check, tests, build, bench; the pictures of the 16 built-in scenes that blend or clip, before and after, pixel by pixel; a drag in four scenes on an emulated iPhone 13. Not measured on a real phone.
 
-### Step 354: the launcher's missing pictures (the owner: "Also vigil and some other scenes have no thumbnail")
+### Step 354: a layout's handle that shows the copy under it (the owner: "one of the circles in the fill being dark, despite it not even being selected or having any modifications to it")
+
+- The dark circle was the handle of the ring's radius (step 179): a dark disc as large as the copy it sat on, with no name when the group itself is chosen. It is now **small and white, as the box's handles are**, with the copy showing round it, for every layout's knobs. What a finger finds is as large as it was, and in an opened step a little larger.
+
+Checked: type check, tests, build; a ring of 12 circles on an emulated iPhone 13, before and after, and its radius dragged.
+
+### Step 355: the launcher's missing pictures (the owner: "Also vigil and some other scenes have no thumbnail")
 
 Circle, Flywheel, Vigil, Light show, Hum and Mandala had no picture on their cards where the page draws by WebGPU, as an iPhone's Safari can. A picture of layers is emptied by drawing nothing on it (`empties` in `web/render/layers.ts`), by a bare `THREE.Camera`, which three cannot make ready for WebGPU: the first time threw, and a still makes its layers anew for each scene, so any that began by emptying one had none. The scene itself lost only a frame. The camera is now an orthographic one. One's own scenes are drawn the same way, so those with such layers were missing theirs too.
 
@@ -4409,7 +4415,7 @@ The checks before this ran on WebGL alone. Headless Chromium draws by WebGPU wit
 
 Checked: type check, tests (`test/layers-first-draw.test.ts`, which fails with the old camera), build. On an emulated iPhone 13 by WebGPU: the stills of 26 of the 32 presets were made before, all 32 after; Vigil opened with no page error. That browser shows any WebGPU canvas as black, so the six were looked at by reading back the picture of layers itself. Not tried on a real phone.
 
-### Step 355: a loading picture fills the scene's room (the owner: "The thumbnail previews when you're loading up a scene are sometimes inconsistent in size and how they fill the preview window. So just scale it to fill")
+### Step 356: a loading picture fills the scene's room (the owner: "The thumbnail previews when you're loading up a scene are sometimes inconsistent in size and how they fill the preview window. So just scale it to fill")
 
 The picture shown while a scene opens was as large as the scene would be: 400 of its pixels across, which on a tall phone left black above and below in Play, and in Edit, where the scene is drawn smaller, all round. It is now never smaller than the room the scene has, cut to that room, with no fade but at its foot (`placeOf` in `web/opening.ts`). As the scene takes its place it settles to the scene's own size, over the same 0.28 s; with Reduce Motion it only fades.
 

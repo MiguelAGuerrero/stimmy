@@ -2294,9 +2294,9 @@ function drawGuides(): void {
       if (slots.some((spot) => Math.hypot(+xy(spot)[0] - +x, +xy(spot)[1] - +y) < 20)) continue;
       const at = { cx: x, cy: y, "data-arrangement": name, "data-handle": "knob", "data-knob": k.knob, "data-step": String(k.step), "data-copy": String(k.copy) };
       const it = svg("g", { class: "guide" });
-      it.append(svg("circle", { ...at, class: "handle knob", r: k.label === "" ? "8" : "11" }));
-      if (k.label === "") it.append(svg("circle", { ...at, class: "box-hit", r: "15" }));
-      else it.append(Object.assign(svg("text", { class: "handle-label", x, y: String(+y + 26), "text-anchor": "middle" }), { textContent: k.label }));
+      // Small and white, as the box's are: the copy it is on still shows round it, and is not taken for a dark one.
+      it.append(svg("circle", { ...at, class: "handle knob", r: "5" }), svg("circle", { ...at, class: "box-hit", r: "15" }));
+      if (k.label !== "") it.append(Object.assign(svg("text", { class: "handle-label", x, y: String(+y + 26), "text-anchor": "middle" }), { textContent: k.label }));
       reshape.push(it);
     }
     if (tops !== undefined) {
