@@ -4856,3 +4856,10 @@ A moment of the Voice view could play only what was marked as a build-up, a hit 
 - **Nested**: a path in another's slots has the same rows in its Appearance view. With a stroke or a fill it is a path on each copy, in place of the pivot, each drawn where it is; a motion linked to the stroke moves every copy's. Its line is as its layout was made: it does not follow the nested layout's own knobs as they move, as the group's own does.
 
 Checked: type check, tests, build, bench; on an emulated iPhone 13, a ring and a rose curve filled, the fill's colour and amount changed, `breathes` linked to a stroke of 0, and a spiral in each slot of a ring given a stroke and a motion on it. Not tried on a real phone, nor on WebGPU (headless draws with WebGL).
+
+### Step 389: a ceremony of its own for every built-in scene (the owner: "make all the presets work in the session")
+
+- **The other thirty have a closeout each** (`CEREMONIES`, `web/ceremony.ts`): the singers of Choir leave one at a time, Orbitals' worlds fall into their sun, Loom's cords are drawn out of one another, Lace is unpicked from its edge, Particles' last sparks fall. A scene of one's own still gathers in the middle (`GATHERS`).
+- **No dark spot where a lit body was**: a wide light that stays as a scene's ground lightens what is inside its radius, meant for the body over it. That goes with the first parts now (Choir showed it).
+
+Checked: type check, tests (every built-in scene begins to close from where it is and leaves nothing), build; the thirty new ones drawn at five moments of closing and looked at. Not tried on a real phone.
