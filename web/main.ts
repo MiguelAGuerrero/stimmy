@@ -728,11 +728,16 @@ function blank(): string {
   forgetStill(name);
   return name;
 }
-/** Where the scene is in the window, as it is before the view is moved or fitted to a part. */
+/**
+ * Where a scene is in the window: the middle of its room, before the view is
+ * moved or fitted to a part. Not `origin()`, which this scene may have moved
+ * aside to keep what is chosen in it in view: the picture is of another.
+ */
 function keepSceneAt(): void {
-  if (aloneView !== undefined || viewZoom !== 1 || viewPan.x !== 0 || viewPan.y !== 0) return;
-  const [box, at] = [canvas.getBoundingClientRect(), origin()];
-  keepPlace(shell.mode, box.left + at.x, box.top + at.y, viewScale());
+  if (aloneView !== undefined || previewed() || viewZoom !== 1 || viewPan.x !== 0 || viewPan.y !== 0) return;
+  const box = canvas.getBoundingClientRect();
+  const room = shell.mode === "play" ? playRoom(box) : editRoom();
+  keepPlace(shell.mode, box.left + room.width / 2, box.top + room.height / 2, viewScale());
 }
 /** Run another scene. */
 function choose(name: string, fresh = false): void {

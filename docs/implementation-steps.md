@@ -4358,6 +4358,14 @@ Checked: type check, 1121 tests (`test/radial.test.ts`: each design as its formu
 
 Checked: type check, tests, build; at 390×780: a circle's width as `40 * 2`, a ring's across as `-10 * count` following its count to 12, and a ring of rings' dots by `4 + 3 * parent.index + index`.
 
+### Step 350: a scene's picture in the middle while it opens (the owner: "Preview open. Weird when loading.")
+
+The picture that stands for a scene while it opens (step 323) was put where the scene before had been drawn. Play moves a scene aside to keep what is chosen in it in view, so after one with something chosen off to a side, the next one's picture stood off to that side, cut by the screen's edge. It now goes to the middle of the scene's room (`keepSceneAt` in `web/main.ts`), and an open sound's preview, framed its own way, is no longer kept as that place.
+
+Not yet: a scene that itself opens moved aside still has its picture in the middle, and moves as it arrives.
+
+Checked: type check, tests, build. On an emulated iPhone 13, from a scene of one's own with its shape 160 px right of the middle, opening Orbitals in Play with its script held back: the picture's middle at 96 of 390 px before, 195 after; the same from Edit, in the middle.
+
 ## Not built yet, or open
 
 | Item | Status |
