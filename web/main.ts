@@ -60,7 +60,7 @@ import { bringCards } from "./ui/bring-cards.ts";
 import { attachColourPad } from "./ui/colour-pad.ts";
 import { boundsOf, draggedTo, drawnValues, handlesOf, NO_CHANGE, ovalOf, previewed as previewedAs, sidesOf, snapped, turned, written, type Change, type HandleAt, type Oval, type Point, type Shaping, type Sides } from "./ui/shape-box.ts";
 import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
-import { aloneOf, framed, inCopy, joined, type Box } from "./ui/alone.ts";
+import { aloneOf, between, framed, inCopy, joined, type Box, type Framing } from "./ui/alone.ts";
 import { attachFocus, located, steppedInto, type EntityCard, type Focus, type FocusBar } from "./ui/focus.ts";
 import { allApart, groupedRound } from "./ui/layer-edits.ts";
 import { playedVoicesOf, playOf, VOICE_GIVES, voiceInput, voiceLabel, voiceOf, voiceOn, voicesOn, withPlay, withVoice, type VoiceGives } from "./ui/voices.ts";
@@ -4968,9 +4968,8 @@ const SIDE_ROOM = 60;
  * view with the workspace round it (after Procreate's canvas in its
  * workspace), never larger than Play draws it. Play crops to the canvas.
  */
-function editScale(): number {
+function editScale(room = editRoom()): number {
   const { width, height, scale } = playedRoom();
-  const room = editRoom();
   // Less of it where the view is small. On a phone on its side the height is what there is least of: little is kept
   // above and below, and at the sides the room of what stands there (the actions, the switch and the view's tools).
   const edge = Math.min(WORKSPACE, 0.12 * Math.min(room.width, room.height));
@@ -5107,13 +5106,31 @@ function watchAlone(): boolean {
   const point = dulled && now !== undefined && focusBar?.focus.at !== "part" ? pointed : undefined;
   aloneEntity = point?.entity !== undefined && point.entity !== selected && world.entities[point.entity] !== undefined ? point.entity : undefined;
   const lit = point?.only !== undefined && point.entity === undefined ? { ...now!, members: point.only } : now;
-  aloneView = on && lit !== undefined && !inScene ? { ...lit, ...(fitted || focusBar?.tall === true ? aloneFrame(live, dulled && !fitted ? levelOf(now!) : lit, places) : { ...sceneOrigin(), scale: editScale() }) } : undefined;
+  aloneView = on && lit !== undefined && !inScene ? { ...lit, ...(fitted ? aloneFrame(live, lit, places) : raisedView(live, dulled ? levelOf(now!) : lit, places)) } : undefined;
   scopeSwitch.hidden = !on || now === undefined;
   fitButton.hidden = aloneView === undefined;
   fitButton.setAttribute("aria-pressed", String(fitted));
   for (const button of scopeSwitch.querySelectorAll("button")) button.setAttribute("aria-pressed", String((button.dataset.scope === "scene") === (inScene || dulled)));
   if ((before === undefined) !== (aloneView === undefined)) placeEffectsButton();
   return before !== undefined || aloneView !== undefined;
+}
+
+/**
+ * The canvas as it is, or with the drawer at its highest, `now` as large as
+ * fits. Between the two heights the view is between those two views, each as
+ * it is at rest, so it goes straight from one to the other: fitted to the room
+ * there is on the way, it would grow past both and fall back.
+ */
+function raisedView(live: LiveEntity, now: Shown, places: Readonly<Record<string, ComponentPlace>>): Framing {
+  const { t, overMid, overHigh } = focusBar?.raised ?? { t: 0, overMid: 0, overHigh: 0 };
+  if (t === 0) return { ...sceneOrigin(), scale: editScale() };
+  const high = aloneFrame(live, now, places, overHigh);
+  if (t === 1) return high;
+  const { width, height } = editRoom();
+  const room = { width, height: height + overMid };
+  const mid = { x: room.width / 2 + viewPan.x, y: room.height / 2 + viewPan.y, scale: editScale(room) };
+  // By the middle of what is framed.
+  return between(mid, high, high.middle, t);
 }
 
 const sceneEdge = document.querySelector<HTMLElement>("#sceneEdge")!;
@@ -5366,8 +5383,8 @@ function levelOf(now: Shown): Shown {
   const things = pointed?.entity === undefined || beside === selected ? undefined : Object.keys(world.entities).filter((name) => world.entities[name]!.parent === beside || (beside !== undefined && under(name, beside)) || (beside === undefined && name !== world.root));
   return things === undefined || now.members !== undefined ? now : { id: `level ${beside ?? ""}`, things };
 }
-/** Where the scene's origin goes, and how large its pixel, for `now` to fill what shows of the view. */
-function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string, ComponentPlace>>): { x: number; y: number; scale: number } {
+/** Where the scene's origin goes, and how large its pixel, for `now` to fill what shows of the view, or, with `taller`, that many px more of it with the drawer at its highest; and the middle of `now`, in the scene. */
+function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string, ComponentPlace>>, taller?: number): Framing & { readonly middle: Point } {
   const placed = world.placed[selected]!;
   // The room: clear of the notch and the switch, of the tools along the foot, and of any drawer; and a margin its handles fit in.
   const view = canvas.getBoundingClientRect();
@@ -5375,8 +5392,10 @@ function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string
   const safe = Math.max(parseFloat(getComputedStyle(document.querySelector("#safeArea")!).paddingTop) - view.top, 0);
   const drawer = shell.covering();
   // With the drawer at its highest there are no tools and no switch to keep clear of, and the handles sit on the shape: only the button at the corner.
-  const [above, below, across, down] = compact() ? [0, 0, 56, 20] : [48, 60, 36, 36];
-  const bottom = (drawer === undefined ? view.height : Math.min(view.height, drawer.top - view.top)) - below;
+  // Changing with the drawer as it is moved, not at a stroke.
+  const raised = !upright.matches ? 0 : taller !== undefined ? 1 : focusBar?.raised.t ?? 0;
+  const [above, below, across, down] = [48 * (1 - raised), 60 * (1 - raised), 36 + 20 * raised, 36 - 16 * raised] as const;
+  const bottom = (drawer === undefined ? view.height : Math.min(view.height, drawer.top - view.top)) + (taller ?? 0) - below;
   const [top, middle] = [safe + above, view.width / 2];
   const [w, h] = [Math.max(middle - across, 24), Math.max((bottom - top) / 2 - down, 24)];
   const room: Box = { left: middle - w, right: middle + w, top: (top + bottom) / 2 - h, bottom: (top + bottom) / 2 + h };
@@ -5415,7 +5434,8 @@ function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string
   const [ox, oy] = now.members === undefined ? [0, 0] : [placed.x, placed.y];
   // Never framed anew for what is done to it: made larger, it is seen larger.
   const fit = framed(aloneBox.box, room);
-  return { x: fit.x - (about.x + ox) * fit.scale, y: fit.y - (about.y + oy) * fit.scale, scale: fit.scale };
+  const seen = { x: about.x + ox, y: about.y + oy };
+  return { x: fit.x - seen.x * fit.scale, y: fit.y - seen.y * fit.scale, scale: fit.scale, middle: seen };
 }
 
 /** Whether a sound is open over the scene on a phone: what shows of the scene is that sound's preview, only watched. */
