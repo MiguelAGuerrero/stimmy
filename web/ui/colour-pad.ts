@@ -3,7 +3,7 @@
 // down, and under it a strip for how vivid. A finger on either shows the
 // colour as it goes; the edit is made on letting go. A touch outside closes it.
 // The colour is one dot, on the field; how vivid is a slider, its handle a bar
-// (step 394).
+// (step 395).
 
 import { oklchToHex, type Oklch } from "../render/colour.ts";
 import { el } from "./dom.ts";

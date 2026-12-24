@@ -54,6 +54,9 @@
       #opening img { --fade: linear-gradient(to top, #0000 var(--bottom), #000 calc(var(--bottom) + var(--foot))), linear-gradient(to left, #0000 var(--right), #000 calc(var(--right) + var(--side))); position: absolute; max-width: none; clip-path: inset(var(--top) var(--right) var(--bottom) var(--left)); -webkit-mask: var(--fade); -webkit-mask-composite: source-in; mask: var(--fade); mask-composite: intersect; }
       body:has(#noStart) #opening .foot { display: none; }
       #opening .foot { position: absolute; left: 16px; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom)); height: 104px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+      /* Handed on from the page left, where it stood there: installed on an iPhone, a new page's first frame may be a status
+         bar short (below), and from the bottom it would jump up by that and back. Kept in the window if that is turned. */
+      #opening .foot.handed { top: min(var(--at), 100% - 112px); bottom: auto; }
       #opening .pill { display: flex; align-items: center; gap: 10px; box-sizing: border-box; max-width: 100%; min-height: 44px; padding: 0 18px 0 14px; border-radius: 22px; background: #1c1f30; font-size: 15px; }
       #opening .says { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
       #opening .pill i { flex: none; box-sizing: border-box; width: 18px; height: 18px; border: 2px solid #4a5180; border-top-color: #c3ccff; border-radius: 50%; animation: opening-turn 0.9s linear infinite; }
@@ -2948,6 +2951,7 @@
           if (what.area) { picture.dataset.width = what.area.width; picture.dataset.height = what.area.height; }
         }
         var foot = make("div", "foot", root), pill = make("div", "pill", foot);
+        if (what.foot > 0) { foot.classList.add("handed"); foot.style.setProperty("--at", what.foot + "px"); }
         pill.setAttribute("role", "status");
         make("i", "", pill);
         var says = make("span", "says", pill);

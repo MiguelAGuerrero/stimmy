@@ -4902,7 +4902,14 @@ Where this goes (the owner): sets of scenes designed for a session, and people p
 
 Checked: type check, tests, build; on an emulated iPhone 13, each of the 40 seen, tapped and held, and the next asked for: each answers, and the next is there within 50 ms (90 after Fault). All sound but the Circle, which has no voice; Pelt and Fur sound as they are stroked, as in the studio. Warp and Fault, which cover the whole screen, are drawn at 20 and 15 frames a second by this machine's software; not tried on a real phone.
 
-### Step 394: a colour is one dot, and the scene follows it (the owner: "The color chooser is awkward", "And it has two dots")
+### Step 394: the loading ring stays where it is (the owner: "the loading indicator might jump up for like a frame and resolve itself back")
+
+The ring and its name stood a fixed way up from the window's foot, on the page left and on the one that opens. Installed on an iPhone, a new page can start a status bar short until its layout is known (WebKit bug 301108, `web/index.html`), so for that long they stood that much higher.
+
+- The page left hands on where they stand, from the top (`foot` in `web/opening.ts`), as it does the picture; the next puts them there, kept inside the window if that is turned meanwhile.
+- **Checked**: type check, tests, build; on an emulated phone with the new page's window made 59 px short as it arrives, the ring was 59 px higher before and does not move now, in Play and in Edit; opened from the studio in the same page and in another, and from the studio reached from a session, it never moves. The cause is worked out from that, not seen on a real iPhone.
+
+### Step 395: a colour is one dot, and the scene follows it (the owner: "The color chooser is awkward", "And it has two dots")
 
 - **One dot.** In the lowest drawer the strip for how vivid was hidden but its handle was not: half a second dot showed under the field. It is gone, and at the other heights the strip's handle is a bar, a slider's, so the dot is the colour's alone.
 - **Room.** The field is the whole of the lowest drawer's row (34 px in a pill before, 48 now), and 200 px at the highest. Its dot stays inside it: the ends are 12 px in, and the field is painted as a touch reads it (`alongField`, `web/ui/colour-pad.ts`).
