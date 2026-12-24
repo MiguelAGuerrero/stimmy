@@ -4286,6 +4286,18 @@ Checked: type check, 1090 tests, build; at 390×780: a circle's size as `15 * sq
 
 Checked: type check, tests, build; at 390×780 on a ring of 16: `2 + previous.length / 8` from a suggestion, its chip, and the two refusals.
 
+### Step 345: a simpler States view, and a state as the whole thing in it (the owner: "Build all of it"; "there's really no sense of editing the entire composition"; "how and where state transitions happen is not clear"; conditions "seemed very hard-coded and not expressible for any arbitrary condition"; primitives "shouldn't be first class")
+
+- **A state pressed opens the whole thing in that state**: its list or its first values, held in it, for a component, a group and the whole entity (whose band used to be left at once). What the state says is marked in its colour on rows, tabs and values, with Reset by the value; the States tab has no values in it.
+- **One header row** (`web/ui/state-band.ts`): the band stands in place of the trail, with ‹, Try and ⋯. ＋ and ⋯ of the view are in the header too.
+- **Transitions are lines between two states** (`wayOf`, `web/ui/state-chart.ts`), what takes them written on them, filling as that nears and flashing as they are taken. Rows at the usual height, the diagram pulled up.
+- **A condition is a value, a side and a number**, on one row: any property in the entity, a colour's three, any chart's states and values, time, every input and all that is remembered. Picked from groups or found by name. Counted as people count (`countedOf`, `web/ui/chart-edits.ts`).
+- Ready made machines are behind a fold. A state can be duplicated (`withCopied`). On a larger screen States has the whole side panel.
+- A formula (step 342) stays one when a state changes the value (`unlensed`); in a state the value is a number.
+- Not built: one value against another, a separate entity's values, an arrow from any state.
+
+Checked: type check, 1096 tests, build; on an emulated phone at 402×874 and 320×640, and at 1280×800: a circle, two shapes with states of the whole, a sunflower of 300; a condition on scale typed, a second with any; a value changed in a state and reset; Try. Picking from 300 copies went from 2 s to under 0.2 s. Not tried on a real phone.
+
 ### Step 346: the older scenes made again (the owner: "revamp some of the older scenes to use our current implementations ... to see how much more polished and developed they could be with the current feature set")
 
 Made in place, under the same names, so what was kept of one's own from them stays as it was. Each now has a voice played by touch, a drag that does something, and a touch that travels.

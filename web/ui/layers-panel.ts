@@ -25,6 +25,8 @@ export interface LayerRow {
   readonly depth: number;
   readonly face: Node;
   readonly hidden: boolean;
+  /** The state whose view is open says something of it. */
+  readonly said?: boolean;
   /** How it is tied to the row it goes with: clipped to the one beneath, or the mask of the one above. */
   readonly tie?: "inside" | "outside" | "mask" | undefined;
   /** It holds others, a level down. */
@@ -259,7 +261,7 @@ export function layerList(rows: readonly LayerRow[], out?: LayerOut, scrub?: Lay
     const name = button("layer-name", row.label, el("span", "layer-face", row.face), row.go);
     name.append(el("span", "layer-words", el("b", "", row.label), ...(row.detail === "" ? [] : [el("small", "", row.detail)])));
     if (row.holds === true) name.append(icon("chev"));
-    const cell = el("div", `layer-row${row.hidden ? " off" : ""}`, eye);
+    const cell = el("div", `layer-row${row.hidden ? " off" : ""}${row.said === true ? " said" : ""}`, eye);
     cell.dataset.layer = row.id;
     if (row.depth > 0) cell.append(Object.assign(el("span", "layer-pad"), { style: `width:${row.depth * 14}px` }));
     if (row.tie !== undefined) {

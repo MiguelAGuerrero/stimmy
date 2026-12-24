@@ -92,6 +92,10 @@ export interface FocusHooks {
   readonly formula?: { readonly text: (property: string) => string | undefined; readonly view: (property: string, plain: HTMLElement) => HTMLElement | undefined };
   /** The racks on the chosen entity. */
   readonly racks: () => readonly string[];
+  /** The bar was drawn: its header is new. */
+  readonly drawn: () => void;
+  /** While a state's view is open: the properties it says something of, each with what it is without it. */
+  readonly said: () => ReadonlyMap<string, number>;
   /** What can play a group: the inputs a tap and a hold give first, then the others. */
   readonly heard: () => readonly Heard[];
   /** Play the chosen group once, where it was last touched: a choice of who, order or what they do was made. */
@@ -213,6 +217,12 @@ export interface FocusBar {
   linked(property: string): void;
   /** Open the settings of the motion `rack`, a level under Motions, where the bar is. */
   showMotion(rack: string): void;
+  /** What is chosen as it is opened: its list, or the first view of its values. */
+  showWhole(): void;
+  /** Open States, where the bar is: a state or an arrow of its diagram by `key`, or the list. */
+  showStates(key?: string): void;
+  /** While States is open, what of it is. */
+  readonly stating: { readonly at?: string } | undefined;
   /** The component All properties is on: what is chosen; undefined for a whole entity. */
   readonly scope: string | undefined;
   /** Whether a view of what is chosen is open: its values worked on, rather than the list gone through. */
@@ -1417,6 +1427,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   };
   /** The section gone into, by itself, its name the last crumb; else the level's sections as one row of buttons, All the last. */
   const gathered = () => {
+    if (hooks.said().size > 0) for (const { name, element: it, button } of sections) button.classList.toggle("said", BY_VALUE.has(name) && valuesIn(it).some(({ key }) => isSaid(key)));
     if (opened === ALL && sections.length > 0 && focus.at !== "step") return gatheredAll();
     // A level that holds nothing to list opens on its values, the first of its views: there is no level to see but them (the owner, step 281).
     const own = new Set<Element>(sections.map(({ element: it }) => it));
@@ -1478,6 +1489,18 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }
     if (tools?.childElementCount === 0) tools.remove();
   };
+  /** Whether the state whose view is open says something of a value: a height locked to its width is said by the size. */
+  const isSaid = (key: string): boolean => hooks.said().has(heldBy(key));
+  /** To have a value as it is without the state open, where that says something of it. */
+  const unsaid = (keys: readonly string[]): HTMLElement[] => {
+    const said = hooks.said();
+    const held = keys.map(heldBy).filter((key) => said.has(key));
+    if (held.length === 0) return [];
+    const b = el("button", "value-unsaid", icon("reset"), "Reset");
+    b.type = "button";
+    b.addEventListener("click", () => void edit(held.reduce((next, key) => withProperty(next, key, { rest: said.get(key)! }, hooks.registry), hooks.definition())));
+    return [b];
+  };
   /** A section by its values: a tile each, or the one gone into, by itself, with ‹ › to those beside it. */
   const byValue = (view: HTMLElement, name: string, trail: readonly Crumb[]) => {
     const all = valuesIn(view);
@@ -1510,6 +1533,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         open: () => (armed === undefined ? go(focus, name, row.key) : void (status.textContent = links().link(row.key) ?? "")),
       });
       following.set(row.key, tile.now);
+      tile.element.classList.toggle("said", isSaid(row.key));
       const formula = hooks.formula?.text(row.key);
       if (formula !== undefined) {
         tile.element.classList.add("fx-tile");
@@ -1532,7 +1556,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const pad = el("div", "value-colour", areas.field, areas.strip);
       pad.setAttribute("role", "group");
       pad.setAttribute("aria-label", `${picked.label}: hue across, lightness down, how vivid below`);
-      body.replaceChildren(...(taken === undefined ? [] : [whose(taken)]), el("div", "value-alone", pad, el("div", "value-tiles", ...(["l", "c", "h"] as const).map((channel) => tileOf({ ...picked.rows[channel], label: { l: "lightness", c: "chroma", h: "hue" }[channel] })))));
+      body.replaceChildren(...(taken === undefined ? [] : [whose(taken)]), el("div", "value-alone", pad, ...unsaid(["l", "c", "h"].map((channel) => `${prefix}.${channel}`)), el("div", "value-tiles", ...(["l", "c", "h"] as const).map((channel) => tileOf({ ...picked.rows[channel], label: { l: "lightness", c: "chroma", h: "hue" }[channel] })))));
       return;
     }
     const k = all.findIndex(({ key }) => key === valued);
@@ -1624,7 +1648,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const [mover] = links().has(it.key) ? links().tags(it.key) : [];
     // A value of a shape several copies hold may be a formula of which copy it is (ui/formula-view.ts).
     const formula = hooks.formula?.view(it.key, it.element);
-    const alone = el("div", "value-alone", formula ?? it.element);
+    const alone = el("div", "value-alone", formula ?? it.element, ...unsaid([it.key]));
     if (mover !== undefined) {
       const trace = valueTrace(it, mover.colour);
       following.set(it.key, trace.now);
@@ -2162,7 +2186,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const level = `${chosen} ${levelKey(focus)}`;
     listed = true;
     listLevel = level;
-    return layerList(list, inside === undefined ? undefined : outOf(definition, inside), {
+    const said = hooks.said();
+    const things = new Set([...said.keys()].map((key) => key.slice(0, key.lastIndexOf("."))));
+    const marked = said.size === 0 ? list : list.map((row): LayerRow => (row.shows !== undefined && "only" in row.shows && [...row.shows.only ?? []].some((name) => things.has(name)) ? { ...row, said: true } : row));
+    return layerList(marked, inside === undefined ? undefined : outOf(definition, inside), {
       at: pointedAt.get(level),
       point: (row) => {
         if (row !== undefined) pointedAt.set(level, row.id);
@@ -2537,6 +2564,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (asking !== undefined && rows.length > 0) body.prepend(asked(asking));
     body.scrollTop = scrolled;
     for (const row of body.querySelectorAll(".played-tiles, .slot-chips")) row.scrollLeft = swiped.shift() ?? 0;
+    hooks.drawn();
   };
   const drawLevel = (definition: EntityDefinition) => {
     element.dataset.at = focus.at;
@@ -3127,6 +3155,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     },
     showMotion(rack) {
       go(focus, MOTIONS, rack);
+    },
+    showWhole() {
+      go(focus);
+    },
+    showStates(key) {
+      go(focus, STATES, key);
+    },
+    get stating() {
+      return opened !== STATES ? undefined : valued === undefined ? {} : { at: valued };
     },
     linked(property) {
       picked = undefined;
