@@ -52,7 +52,7 @@ h5{margin:14px 0 6px;font:500 12px Inter,system-ui,sans-serif;color:var(--dim)}
 .palette{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:8px -14px 0;padding:0 14px}
 .palette::-webkit-scrollbar{display:none}
 .key{flex:none;min-width:52px;height:50px;padding:3px 8px 4px;border:1px solid var(--line2);border-radius:10px;background:var(--raised);display:grid;justify-items:center;align-content:center;gap:1px;font:13px ui-monospace,Menlo,monospace}
-.key canvas{width:38px;height:18px}.key.var{min-width:42px;color:var(--accent);font-size:15px}.key.mine{border-color:var(--mine)}.key.val{color:#f1d36a}
+.key canvas{width:38px;height:18px}.key.var{min-width:42px;color:var(--accent);font-size:14px}.key small{font:11px ui-monospace,Menlo,monospace;color:var(--dim)}.key.mine{border-color:var(--mine)}.key.val{color:#f1d36a}
 .sep{flex:none;width:1px;background:var(--line2);margin:8px 2px}
 .fn{display:flex;align-items:center;gap:8px;margin-top:8px;border:1px solid var(--line2);border-radius:12px;background:var(--raised);padding:0 4px 0 6px}
 .fn.bad{border-color:var(--bad)}.fn:focus-within{border-color:var(--mine)}
@@ -158,22 +158,22 @@ const PROPS=[
   {key:"hue",label:"hue",view:"Appearance",min:0,max:360},
 ];
 const PRESETS=[
-  {name:"Sunburst",n:48,fns:[],set:{turn:"t * 360",radius:"26",length:"60 + 50 * wave(t * 8)",inner:"3",outer:"3",hue:"50 + 20 * wave(t * 8)"}},
-  {name:"Tapered",n:16,fns:[{name:"gap",params:["r"],body:"2 * r * tan(pi / n)"}],set:{turn:"t * 360",radius:"0",length:"80 + 30 * pulse(i / 2)",inner:"gap(radius) * 0.8",outer:"gap(radius + length) * 0.8",hue:"200 + 80 * pulse(i / 2)"}},
-  {name:"Iris",n:36,fns:[{name:"gap",params:["r"],body:"2 * r * tan(pi / n)"}],set:{turn:"t * 360 + 62",radius:"34",length:"84",inner:"gap(radius) * 0.9",outer:"1",hue:"280 + 60 * t"}},
-  {name:"Rose",n:90,fns:[{name:"petal",params:["x","k"],body:"abs(cos(k * x * pi))"}],set:{turn:"t * 360",radius:"8",length:"20 + 90 * petal(t, 5)",inner:"2",outer:"5 * petal(t, 5)",hue:"330 + 50 * petal(t, 5)"}},
-  {name:"Shell",n:72,fns:[],set:{turn:"i * golden",radius:"6 + 1.5 * i",length:"10 + 0.5 * i",inner:"2",outer:"4 + 0.12 * i",hue:"30 + 2.4 * i"}},
-  {name:"Saw blade",n:24,fns:[{name:"gap",params:["r"],body:"2 * r * tan(pi / n)"}],set:{turn:"t * 360 + 25 * sin(t * tau * 3)",radius:"40",length:"40 + 40 * tri(t * 6)",inner:"gap(radius)",outer:"0",hue:"20 + 30 * tri(t * 6)"}},
+  {name:"Sunburst",n:48,fns:[],set:{turn:"around * 360",radius:"26",length:"60 + 50 * wave(around * 8)",inner:"3",outer:"3",hue:"50 + 20 * wave(around * 8)"}},
+  {name:"Tapered",n:16,fns:[{name:"gap",params:["r"],body:"2 * r * tan(pi / count)"}],set:{turn:"around * 360",radius:"0",length:"80 + 30 * pulse(index / 2)",inner:"gap(radius) * 0.8",outer:"gap(radius + length) * 0.8",hue:"200 + 80 * pulse(index / 2)"}},
+  {name:"Iris",n:36,fns:[{name:"gap",params:["r"],body:"2 * r * tan(pi / count)"}],set:{turn:"around * 360 + 62",radius:"34",length:"84",inner:"gap(radius) * 0.9",outer:"1",hue:"280 + 60 * around"}},
+  {name:"Rose",n:90,fns:[{name:"petal",params:["x","k"],body:"abs(cos(k * x * pi))"}],set:{turn:"around * 360",radius:"8",length:"20 + 90 * petal(around, 5)",inner:"2",outer:"5 * petal(around, 5)",hue:"330 + 50 * petal(around, 5)"}},
+  {name:"Shell",n:72,fns:[],set:{turn:"index * golden",radius:"6 + 1.5 * index",length:"10 + 0.5 * index",inner:"2",outer:"4 + 0.12 * index",hue:"30 + 2.4 * index"}},
+  {name:"Saw blade",n:24,fns:[{name:"gap",params:["r"],body:"2 * r * tan(pi / count)"}],set:{turn:"around * 360 + 25 * sin(around * tau * 3)",radius:"40",length:"40 + 40 * tri(around * 6)",inner:"gap(radius)",outer:"0",hue:"20 + 30 * tri(around * 6)"}},
 ];
 
 // As it is when a ring is added and a line put in it: plain numbers, but for the turn a ring gives its copies.
-let state={n:24,fns:[],set:{turn:"t * 360",radius:"30",length:"50",inner:"6",outer:"6",hue:"232"}};
+let state={n:24,fns:[],set:{turn:"around * 360",radius:"30",length:"50",inner:"6",outer:"6",hue:"232"}};
 let level="line",view="Shape",chosen,preset,held;
 const $=id=>document.getElementById(id);
 /** Every value of slot `i` (which may be between two, for the graph's line): each may read the others, and none itself. */
 function slot(i,n=state.n){
   const out={},doing=new Set();
-  const base={i,n,t:i/n,u:n>1?i/(n-1):0};
+  const base={index:i,count:n,around:i/n,i,n,t:i/n,u:n>1?i/(n-1):0};
   const read=name=>{
     if(name in base)return base[name];
     if(!(name in state.set))return undefined;
@@ -230,9 +230,9 @@ function graph(){
   line.forEach((v,k)=>{if(!Number.isFinite(v)||Math.abs(v)>1e6){pen=false;return}const x=L+k/240*(w-L-R),y=Math.max(-20,Math.min(h+20,Y(v)));pen?g.lineTo(x,y):g.moveTo(x,y);pen=true});
   g.stroke();g.globalAlpha=1;
   g.fillStyle="#9aa0b8";g.font="11px Inter,system-ui,sans-serif";g.textBaseline="top";g.textAlign="left";g.fillText(say(hi),L,3);g.textBaseline="bottom";g.fillText(say(lo),L,h-3);
-  g.textAlign="right";g.fillText(`i = ${state.n-1}`,w-R,h-3);g.textAlign="center";g.fillText("i = 0",L+30,h-3);
+  g.textAlign="right";g.fillText(`index ${state.n-1}`,w-R,h-3);g.textAlign="center";g.fillText("index 0",L+30,h-3);
   if(held!==undefined&&held<state.n){
-    const v=each[held],text=`i ${held}   ${say(v)}`;g.font="600 12px Inter,system-ui,sans-serif";
+    const v=each[held],text=`index ${held}   ${say(v)}`;g.font="600 12px Inter,system-ui,sans-serif";
     const tw=g.measureText(text).width+14,x=Math.max(L,Math.min(w-R-tw,X(held)-tw/2));
     g.fillStyle="#fff";g.beginPath();g.roundRect(x,2,tw,20,10);g.fill();g.fillStyle="#0a0b12";g.textAlign="left";g.textBaseline="middle";g.fillText(text,x+7,12.5);
     g.beginPath();g.arc(X(held),Y(v),4,0,7);g.fillStyle="#fff";g.fill();
@@ -255,7 +255,7 @@ function insert(text,inside){
   // After a value it multiplies; a function comes with something in it, selected, so the formula is whole at every press.
   const join=/[\w.)]\s*$/.test(before)?(/\s$/.test(before)?"* ":" * "):"";
   const tail=/^\s*[\w.(]/.test(after)?" * ":"";
-  const arg=sel||"t";
+  const arg=sel||"around";
   // Every argument it takes, the first the one in hand.
   const rest={pow:["2"],min:["1"],max:["0"],clamp:["0","1"],atan2:["1"]}[text]??(state.fns.find(fn=>fn.name===text)?.params.slice(1).map(()=>"1")??[]);
   const all=text==="mix"?`0, 1, ${arg}`:text==="step"?`0.5, ${arg}`:[arg,...rest].join(", ");
@@ -282,9 +282,10 @@ function palette(){
   if(now===keyed)return;
   keyed=now;
   const p=$("palette");p.replaceChildren();
-  for(const v of["i","t","n"])p.append(key(v,"var",()=>insert(v)));
+  // Named for what they are, each with what it runs over.
+  for(const[v,now]of[["index",`0…${state.n-1}`],["count",state.n],["around","0…1"]]){const b=key(v,"var",()=>insert(v));b.append(el("small","",String(now)));p.append(b)}
   p.append(el("span","sep"));
-  for(const f of state.fns)p.append(key(f.name,"mine",()=>insert(f.name,true),c=>sketch(c,x=>run(parse(f.body),n=>{const at=f.params.indexOf(n);return at===0?x:at>0?3:n==="n"?state.n:undefined},state.fns))));
+  for(const f of state.fns)p.append(key(f.name,"mine",()=>insert(f.name,true),c=>sketch(c,x=>run(parse(f.body),n=>{const at=f.params.indexOf(n);return at===0?x:at>0?3:n==="n"||n==="count"?state.n:undefined},state.fns))));
   if(state.fns.length)p.append(el("span","sep"));
   const pic=(name,to=1)=>c=>sketch(c,BUILT[name][1],0,to);
   for(const[name,to]of[["sin",2*Math.PI],["cos",2*Math.PI],["tan",1.2],["wave",2],["tri",2],["saw",2],["pulse",2]])p.append(key(name,"",()=>insert(name,true),pic(name,to)));
@@ -342,7 +343,7 @@ function functions(){
     const input=el("input");Object.assign(input,{value:written(f),autocomplete:"off",spellcheck:false,autocapitalize:"off"});input.setAttribute("aria-label",`Function ${f.name}`);
     const bin=el("button","","×");bin.type="button";bin.setAttribute("aria-label",`Remove ${f.name}`);
     const r=el("div","fn",c,input,bin);
-    const show=()=>sketch(c,x=>run(parse(state.fns[k].body),n=>{const at=state.fns[k].params.indexOf(n);return at===0?x:at>0?3:n==="n"?state.n:undefined},state.fns));
+    const show=()=>sketch(c,x=>run(parse(state.fns[k].body),n=>{const at=state.fns[k].params.indexOf(n);return at===0?x:at>0?3:n==="n"||n==="count"?state.n:undefined},state.fns));
     input.addEventListener("input",()=>{try{state.fns[k]=readFn(input.value);r.classList.remove("bad");preset=undefined;show();draw();palette()}catch{r.classList.add("bad")}});
     bin.addEventListener("click",()=>{state.fns.splice(k,1);preset=undefined;render()});
     requestAnimationFrame(show);return r;
@@ -377,7 +378,7 @@ function render(){
       let n=1;while(state.fns.some(f=>f.name===`f${n}`))n++;
       const fnBody=state.set[chosen].replace(/\bt\b/g,"x");
       try{parse(fnBody)}catch{return}
-      state.fns.push({name:`f${n}`,params:["x"],body:fnBody});state.set[chosen]=`f${n}(t)`;preset=undefined;render();
+      state.fns.push({name:`f${n}`,params:["x"],body:fnBody});state.set[chosen]=`f${n}(around)`;preset=undefined;render();
     });
     field.append(label,input,keep);
     const err=el("div","err");err.id="err";err.setAttribute("role","alert");
