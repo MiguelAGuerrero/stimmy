@@ -1774,7 +1774,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // What only goes with another (a stroke's colour) shows once that one does something, or may.
     const idle = (other: string | undefined) => other !== undefined && !(properties[other]!.rest > 0) && !wanted(`${component}.${other}`);
     const still = idleIn(hooks.definition(), component);
-    const shown = Object.entries(properties).filter(([key, spec]) => !Object.hasOwn(hooks.registry.place ?? {}, key) && !still.has(key) && ((spec.advanced !== true && !idle(spec.with)) || opened === ALL || wanted(`${component}.${key}`)));
+    const shown = Object.entries(properties).filter(([key, spec]) => !Object.hasOwn(hooks.registry.place ?? {}, key) && !still.has(key) && spec.inner !== true && ((spec.advanced !== true && !idle(spec.with)) || opened === ALL || wanted(`${component}.${key}`)));
     const plain = shown.map(([key, spec]): MeasuredRow => ({
       key, label: propertyLabel(key, spec, kind.colourLabels ?? {}), base: spec.rest, rest: kind.properties[key]?.rest ?? spec.rest,
       range: spec.range ?? (spec.type === "angle" ? { min: 0, max: 360 } : { min: Math.min(0, spec.rest), max: Math.max(1, 2 * spec.rest) }),

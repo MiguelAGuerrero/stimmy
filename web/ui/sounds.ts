@@ -28,7 +28,8 @@ import { bringCards } from "./bring-cards.ts";
 import { icon } from "./icons.ts";
 import { createSynth } from "./synth.ts";
 import { createSequencer } from "./sequencer.ts";
-import { findPhases, fitPhases } from "../sources/phases.ts";
+import { findPhases } from "../sources/phases.ts";
+import { fitParts, partsFrom } from "../sources/parts.ts";
 import { checkRecipe, sequenceMarks, type SequenceRecipe } from "../sources/sequence.ts";
 import { channelsToKeep } from "../audio/synth.ts";
 import { phraseMarks, shotMarks, type Made } from "../sources/phrase.ts";
@@ -217,7 +218,7 @@ export interface Sounds {
   waveOf(id: string): { readonly peaks: readonly number[]; readonly length: number } | undefined;
   /** Play slice `n` of a sound over what plays, with the marks in it. */
   playSlice(id: string, n: number, strength?: number, echo?: number): void;
-  /** A sound for a voice to play (web/audio/played.ts): its audio as it is heard, its part and its phases. `key` is another once it is changed; undefined for one that is gone. */
+  /** A sound for a voice to play (web/audio/played.ts): its audio as it is heard, what plays of it and its parts. `key` is another once it is changed; undefined for one that is gone. */
   voice(id: string): { readonly key: object; readonly load: () => Promise<VoiceSound> } | undefined;
   stop(id: string): void;
   /** Fade out what plays of a sound, or of every sound, over `seconds`: Play was left. What starts after is not touched. */
@@ -513,7 +514,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     let record: SoundRecord;
     if (previous !== undefined) {
       // Its new audio is measured afresh: Even out's gain and dip were for the old.
-      const { part: _part, markers: _markers, loop: _loop, gain: _gain, dip: _dip, phases: _phases, ...rest } = previous;
+      const { part: _part, markers: _markers, loop: _loop, gain: _gain, dip: _dip, phases: _phases, parts: _parts, ...rest } = previous;
       record = { ...rest, ...fresh, name };
     } else record = { id: crypto.randomUUID(), name, ...fresh, added: Date.now() };
     try {
@@ -584,9 +585,9 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       return player.audio();
     },
     period: hooks.period,
-    phases: (id, phases) => {
+    parts: (id, parts) => {
       const record = sounds.find((sound) => sound.id === id);
-      if (record !== undefined) save({ ...record, phases });
+      if (record !== undefined) save({ ...record, parts, phases: undefined });
     },
     keep: async ({ name, buffer, recipe, played, loop, replace }) =>
       (await keepMade({
@@ -594,11 +595,13 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         buffer,
         made: { kind: "sequence", ...recipe },
         loop,
-        marks: sequenceMarks(recipe.sequence, played, recipe.phases, markWords(), buffer.duration),
+        marks: sequenceMarks(recipe.sequence, played, recipe.parts, markWords(), buffer.duration),
         ...(replace === undefined ? {} : { replace }),
       })) !== undefined,
     closed: () => $<HTMLButtonElement>(".sequence").focus(),
   });
+  /** The parts marked in a sound, or its phases as kept before there were parts; undefined where they are to be found. */
+  const keptParts = (record: SoundRecord) => (record.parts !== undefined ? fitParts(record.parts, partOf(record)) : record.phases === undefined ? undefined : partsFrom(record.phases, partOf(record)));
   /** Open the sequence editor on the sound `id`, as it is heard; or on `made`, a sequence of it, to change it. */
   const sequence = async (id: string, made?: { record: SoundRecord; recipe: SequenceRecipe }) => {
     const record = sounds.find((sound) => sound.id === id);
@@ -609,10 +612,10 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     try {
       const buffer = heardOf(await bufferOf(record), record.dip);
       const part = partOf(record);
-      const phases = record.phases === undefined ? findPhases(volumeCurve(monoSamples(buffer, record.length), buffer.sampleRate), part) : fitPhases(record.phases, part);
+      const parts = keptParts(record) ?? partsFrom(findPhases(volumeCurve(monoSamples(buffer, record.length), buffer.sampleRate), part), part);
       const recipe = made === undefined ? undefined : checkRecipe(made.recipe, part);
       const from = made === undefined || recipe === undefined ? undefined : { sequence: recipe.sequence, id: made.record.id, name: made.record.name, loop: made.record.loop ?? false };
-      sequencer.open({ id, name: record.name, buffer, part, phases: recipe?.phases ?? phases }, from);
+      sequencer.open({ id, name: record.name, buffer, part, parts: recipe?.parts ?? parts }, from);
     } catch {
       buffers.delete(id);
       say(`Couldn't open ${record.name}.`);
@@ -687,8 +690,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   /** Keep a changed sound. `live`: a drag's change, one of many; only the editor's lanes follow it, and it is written once the drag rests. */
   const save = (given: SoundRecord, live = false) => {
     const previous = sounds.find((sound) => sound.id === given.id);
-    // Its phases were read in its old audio: with new, they are found again.
-    const record = previous !== undefined && given.bytes !== previous.bytes ? { ...given, phases: undefined } : given;
+    // Its parts were marked in its old audio: with new, they are found again.
+    const record = previous !== undefined && given.bytes !== previous.bytes ? { ...given, phases: undefined, parts: undefined } : given;
     sounds = sounds.map((sound) => (sound.id === record.id ? record : sound));
     if (previous !== undefined && record.bytes !== previous.bytes) {
       // Trimmed, or a trim undone: the old audio's decoding is no longer it.
@@ -1292,7 +1295,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
           buffer: heardOf(await voicedOf(record), record.dip),
           part: partOf(record),
           gain: amplitude(gainOf(record)),
-          ...(record.phases === undefined ? {} : { phases: record.phases }),
+          ...(keptParts(record) === undefined ? {} : { parts: keptParts(record)! }),
         }),
       };
     },

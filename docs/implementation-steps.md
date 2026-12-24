@@ -4489,7 +4489,18 @@ Checked: type check, tests, build; the pictures of 16 built-in scenes before and
 
 Checked: type check, tests (`test/simple-textures.test.ts`), build, bench (a step 0.9 to 1.1 ms for Fur, 0.3 to 0.4 for Lace, 0.1 to 0.2 for Warp; Vigil 1.0 to 1.1 in the same runs); on an emulated iPhone 13, each at rest, tapped, held, dragged and opened in Edit, no page errors. Not tried on a real phone. The voices were not listened to.
 
-### Step 359: a formula reads the scene as it runs (the owner: "Investigate whether we lack a feature or is just complicated design work"; "Proceed with 2 and 3. And 1")
+### Step 359: a new sound from parts marked anywhere, templates with slots (the owner: "I didn't know what I was editing. I didn't know what wind-up, release, attack, referred to. And how the presets shape the output"; "its wind up, attack, and release aren't naturally in order in the waveform itself"; "the presets might have to be thought of as templates where you can slot in what you want"; "Build it")
+
+The sequence editor (step 310) made again, from the mockup `docs/mockups/sound-parts.html` (made before the slots and Plays, which are only in the app).
+
+- **Two sounds, named.** The original is above and the new sound below, with a ribbon from each piece up to the stretch it reads. A piece is named for what it does (Rise, Repeat, Melody), in the colour of what it plays. The panel shows only what is chosen, a level at a time: the templates, a slot, a part, a piece, and its six lanes under Fine tune.
+- **Parts, not phases** (`web/sources/parts.ts`): a sound's build-ups, hits and tails (wind-up, attack and release until now) are stretches of it marked anywhere, up to nine, in any order, several of a kind, over one another or with gaps. They are found from its loudness at first (`findPhases`), then dragged out on the wave, slid, their ends moved, called something else, copied or deleted. They are kept with the sound (`SoundRecord.parts`) and in a sequence's recipe; phases kept before are read as parts (`partsFrom`, `checkRecipe`). Voices read them too (`stretchOf`, `web/sources/voice.ts`).
+- **Templates with slots.** A preset asks for kinds of part, and each kind is a slot filled with any part or all of the sound (`Sequence.slots`, `sourcesOf`). Another template keeps them filled. A slot not filled plays the parts of its kind in turn. One piece may have a part of its own (`Block.part`), picked under Plays or on the wave.
+- **Moves** (`web/sources/moves.ts`): what a piece does, by name, with the two or three controls that matter for it. A block with no name is named by its lanes (`moveOf`), so the presets are the data they were. "As it is" is now In order, Arp is Melody and Euclid is Rhythm.
+
+Checked: type check, tests (`test/sequence.test.ts`), build. On an emulated iPhone 13, a spliced sample imported: its found parts deleted and three marked by dragging, out of order; Remix with its Hit slot filled with the tail, then Stutter, then Remix again; a piece's part, controls, lanes and tools; undo and redo; kept, and still there after a reload. A sequence kept with phases opened with its parts. Also a phone on its side and a 1280 px window. A voice given a sound whose parts are out of order picks from them where they are. Not tried on a real phone. Not built: parts of other sounds in one sequence.
+
+### Step 360: a formula reads the scene as it runs (the owner: "Investigate whether we lack a feature or is just complicated design work"; "Proceed with 2 and 3. And 1")
 
 The five detailed textures (step 358) each passed 9 to 11 numbers through a colour's hue, because a formula could read nothing that moves but a neighbour.
 
@@ -4502,9 +4513,9 @@ The five detailed textures (step 358) each passed 9 to 11 numbers through a colo
 
 Checked: type check, tests (`test/senses.test.ts`), and in Edit on an emulated iPhone 13, a size written with `hold` and `time`.
 
-### Step 360: ready-made pieces for textures ("Proceed with 2 and 3")
+### Step 361: ready-made pieces for textures ("Proceed with 2 and 3")
 
-What the five detailed textures had in common, each now one step in the library, written with step 359's words (`src/library/entries.ts`):
+What the five detailed textures had in common, each now one step in the library, written with step 360's words (`src/library/entries.ts`):
 
 - **Motions**: `flow` (copies turned along slow waves that bend one another, as hair does), `billow` (carried by them, as cloth is), `tap push` and `finger push` (parted from the touch, or drawn in), `tap turn` (a ring that goes out from a tap, turning what it passes) and `slip` (slabs that jump sideways, each at its own time).
 - **A vary**: `sheen`, each copy lit by the way it lies, as silk is.
@@ -4512,6 +4523,16 @@ What the five detailed textures had in common, each now one step in the library,
 - **An entry's words are found as a shape's are**: `senses.ts` looks through the entries a group uses.
 
 Checked: type check, tests (`test/pieces.test.ts`), build, bench, and each played on an emulated iPhone 13 over a grid of 300 hairs: at rest, tapped, held and dragged.
+
+### Step 362: a ribbon, and long thin shapes drawn in a box as thin as they are ("Proceed with 2 and 3")
+
+- **A `ribbon` kind**: a band `size` either side of its place, whose `rise` (its height) and `width` (its thickness) are each a number or a formula of `along`, 0 at its left end and 1 at its right: `18 * sin(along * 7 + time)`. One formula and a count is a field of folding bands, which took eight corners, six arcs and three pieces a band before.
+- **How a curve is kept** (`src/scene/curved.ts`, the kind's `curves`): the formula worked out at a few points (14 of its height, 6 of its thickness), each a property of its own that no view lists (`inner`), so links, copies as lanes and the drawing needed nothing new. As many as fit where a free polygon's corners go: a phone passes the shader no more.
+- **How it is drawn**: a smooth curve through the points, and the distance straight up or down to it by how steep it is there. Two or three waves along it come out smooth; many more do not.
+- **In Edit** `along` is a key on those two values, and the view draws the curve from end to end. `ribbon` and `strand` (a hair drawn to a point) are in Add's Shapes.
+- **A shape is drawn in a box, turned with it, and not a square of its length** (`within` in `web/render/shapes.ts`): lines, stretched discs, polygons and forms, and ribbons. Fur paints 1.0 phone screens a frame where it painted 5.5; Sunburst 8.2 where it painted 12.3. A free polygon, a ring and a glow keep their square.
+
+Checked: type check, tests (`test/ribbon.test.ts`), build, bench, and on an emulated iPhone 13: a field of 24 ribbons in Play, one with a stroke and a shadow, stretched discs and a line, and a ribbon's formula typed in Edit. Not tried on a real phone.
 
 ## Not built yet, or open
 

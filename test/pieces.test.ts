@@ -1,4 +1,4 @@
-// The library's pieces for textures (src/library/entries.ts, step 360): what each does to the copies, played.
+// The library's pieces for textures (src/library/entries.ts, step 361): what each does to the copies, played.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

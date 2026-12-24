@@ -4,15 +4,16 @@ import { createScene, expandRepeats, exposedValues, layout, type BehaviourUse, t
 import { LIBRARY } from "../src/library/index.ts";
 import { BEHAVIOURS, behaviourOf, bentBy, checkPlay, createPerformer, gestureAt, GESTURES, HOWS, PART_GESTURES, proposed, sketch, SKETCHED, slotAlone, SLOTS, UNBENT, voiceStep, type Behaviour, type Ground, type Pulls, type Shaped, type Touch, type VoiceStep } from "../web/sources/voice.ts";
 import { groundOf, toneSamples } from "../web/audio/played.ts";
+import { partsFrom } from "../web/sources/parts.ts";
 import { targetIn } from "../web/voice-touch.ts";
 import { byItself, pruned, rootFor, takenOffAt, withArrangement, withoutComponent } from "../web/ui/compose.ts";
 import { duplicated } from "../web/ui/duplicate.ts";
 import { grouped, movedLayer } from "../web/ui/layer-edits.ts";
 import { idleIn, playedVoicesOf, playOf, voiceInput, voiceOf, voiceOn, withPlay, withVoice } from "../web/ui/voices.ts";
 
-const GROUND: Ground = { part: { start: 0.1, end: 2 }, phases: { attack: 0.8, release: 1 }, peak: () => 1 };
+const GROUND: Ground = { part: { start: 0.1, end: 2 }, parts: partsFrom({ attack: 0.8, release: 1 }, { start: 0.1, end: 2 }), peak: () => 1 };
 /** A sound that starts with its attack, as a drum does. */
-const DRUM: Ground = { part: { start: 0, end: 0.5 }, phases: { attack: 0, release: 0.08 }, peak: () => 0.1 };
+const DRUM: Ground = { part: { start: 0, end: 0.5 }, parts: partsFrom({ attack: 0, release: 0.08 }, { start: 0, end: 0.5 }), peak: () => 0.1 };
 const TOUCH: Touch = { strength: 1, across: 0, up: 0, speed: 0 };
 const PULLS: Pulls = { held: 0, across: 0, up: 0, speed: 0, strength: 1 };
 
@@ -125,7 +126,7 @@ test("the tone has the parts a sound has", () => {
     const samples = toneSamples(wave);
     assert.ok(samples.every((v) => Number.isFinite(v) && Math.abs(v) <= 1.2), wave);
     const ground = groundOf([samples], 44100, { start: 0, end: samples.length / 44100 });
-    assert.ok(Math.abs(ground.phases.attack - 0.8) < 0.1, `${wave}: ${ground.phases.attack}`);
+    assert.ok(Math.abs(ground.parts.find(({ role }) => role === "attack")!.start - 0.8) < 0.1, `${wave}: ${ground.parts.find(({ role }) => role === "attack")!.start}`);
   }
 });
 

@@ -295,7 +295,7 @@ const MOTION: Readonly<Record<string, LibraryEntry>> = {
     knobs: { speed: { default: 40, min: -360, max: 360, about: "degrees of hue a second" } },
     makes: { move: { "fill.h": { by: "turn", amount: "speed" } } },
   },
-  // What a texture is made of (step 360): a field every copy reads where it is, so neighbours nearly agree.
+  // What a texture is made of (step 361): a field every copy reads where it is, so neighbours nearly agree.
   flow: {
     group: "motion",
     about: "each copy turned to lie along slow waves that bend one another, as hair or grass does",
@@ -438,6 +438,18 @@ const STRAIGHT: Readonly<Record<string, LibraryEntry>> = {
     about: "three to eight corners, each its own to move",
     knobs: { size: { default: 12, min: 0, max: 500 } },
     makes: { kind: "free", properties: { radius: "size", corners: 6 } },
+  },
+  ribbon: {
+    group: "shape",
+    about: "a band that waves from side to side: its height is a formula along it",
+    knobs: { size: { default: 12, min: 0, max: 500 } },
+    makes: { kind: "ribbon", properties: { radius: "size", width: "size * 0.45", rise: "size * 0.35 * sin(2 * pi * along)" } },
+  },
+  strand: {
+    group: "shape",
+    about: "a hair, thick in the middle and drawn to a point at each end",
+    knobs: { size: { default: 12, min: 0, max: 500 } },
+    makes: { kind: "ribbon", properties: { radius: "size", width: "size * 0.45 * sin(pi * along)", rise: "size * 0.2 * sin(pi * along)" } },
   },
   "sharp star": {
     group: "shape",

@@ -1,8 +1,8 @@
 // A sound's phases (docs/mockups/phases.html, docs/generators-research.md §5):
 // a wind-up, an attack and a release, told by two edges in the file's own
 // seconds, where the attack starts and where it ends. Found from the sound's
-// loudness as a suggestion, then moved by hand; kept with the sound, so every
-// sequence made from it reads the same ones. Pure.
+// loudness as a suggestion: what is kept and changed by hand are the parts made
+// of them (parts.ts). Pure.
 
 import { HOP } from "./analyse.ts";
 import type { Part } from "./trim.ts";
@@ -14,7 +14,7 @@ export interface Phases {
   readonly release: number;
 }
 
-/** The parts a sequence's block may play: a phase, or the whole sound. */
+/** The kinds of part a sequence's block may play, or the whole sound. */
 export const PHASES = ["windup", "attack", "release", "all"] as const;
 export type Phase = (typeof PHASES)[number];
 
@@ -28,25 +28,6 @@ export function fitPhases({ attack, release }: Phases, part: Part): Phases {
   const a = clamp(Number.isFinite(attack) ? attack : part.start, part.start, part.end - 2 * room);
   return { attack: a, release: clamp(Number.isFinite(release) ? release : a, a + room, part.end - room) };
 }
-
-/** One edge moved to `at`: it stops at the other, and at the sound's ends. */
-export function moveEdge(phases: Phases, edge: keyof Phases, at: number, part: Part): Phases {
-  const room = least(part);
-  return edge === "attack"
-    ? { ...phases, attack: clamp(at, part.start, phases.release - room) }
-    : { ...phases, release: clamp(at, phases.attack + room, part.end - room) };
-}
-
-/** Where a phase is, in the file's seconds. */
-export function regionOf(phase: Phase, { attack, release }: Phases, part: Part): Part {
-  if (phase === "windup") return { start: part.start, end: attack };
-  if (phase === "attack") return { start: attack, end: release };
-  if (phase === "release") return { start: release, end: part.end };
-  return part;
-}
-
-/** Which phase the moment `at` is in. */
-export const phaseAt = (at: number, { attack, release }: Phases): Exclude<Phase, "all"> => (at < attack ? "windup" : at < release ? "attack" : "release");
 
 /** A jump this large, as a share of the peak, is an attack; without one, the sound swells to it. */
 const JUMP = 0.45;

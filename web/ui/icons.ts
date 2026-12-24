@@ -16,6 +16,7 @@ const PATHS = {
   glow: '<circle cx="10" cy="10" r="3.5"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4"/>',
   halo: '<circle cx="10" cy="10" r="7.5"/><circle cx="10" cy="10" r="4.5" stroke-opacity=".4"/>',
   line: '<path d="M4 16L16 4"/><circle cx="4" cy="16" r="1.5" fill="currentColor"/>',
+  ribbon: '<path d="M2.5 8.5c3-5 5 -5 7.5 0s4.5 5 7.5 0v4c-3 5-5 5-7.5 0s-4.5-5-7.5 0z" fill="currentColor" fill-opacity=".25"/>',
   polygon: '<path d="M10 2.5l6.5 3.75v7.5L10 17.5l-6.5-3.75v-7.5z" fill="currentColor" fill-opacity=".25"/>',
   form: '<path d="M10 2.5c1.6 0 2 2.6 3.2 3.4s3.8 0 4.3 1.6-1.8 2.6-1.8 4 1.6 3.4.3 4.3-3.3-.6-4.6.1-1.5 3.3-3.1 3-1.4-2.6-2.6-3.3-3.8 0-4.3-1.6 1.8-2.6 1.8-4-1.6-3.4-.3-4.3 3.3.6 4.6-.1 1.5-3.1 2.5-3.1z" fill="currentColor" fill-opacity=".25"/>',
   arrange: '<circle cx="10" cy="4" r="1.6"/><circle cx="15.2" cy="7" r="1.6"/><circle cx="15.2" cy="13" r="1.6"/><circle cx="10" cy="16" r="1.6"/><circle cx="4.8" cy="13" r="1.6"/><circle cx="4.8" cy="7" r="1.6"/>',
@@ -168,7 +169,7 @@ export function iconMarkup(name: IconName): string {
 export function componentIcon(kind: string): IconName {
   if (kind === "disc" || kind === "glow") return kind;
   if (kind === "ring") return "halo";
-  if (kind === "line" || kind === "polygon" || kind === "voice" || kind === "form") return kind;
+  if (kind === "line" || kind === "polygon" || kind === "voice" || kind === "form" || kind === "ribbon") return kind;
   if (kind === "free") return "polygon";
   if (kind === "adjust" || kind === "bloom" || kind === "trails" || kind === "kaleidoscope") return "adjust";
   return "entity";
@@ -181,6 +182,7 @@ export function propertyIcon(property: string, type?: string): IconName {
   if (type === "colour" || parts.includes("fill") || ["l", "c", "h"].includes(key)) return "colour";
   if (key === "angle") return "turn";
   if (key === "sides" || key === "star" || key === "corners" || /^(bend|curve)\d*$/.test(key)) return "polygon";
+  if (key === "rise") return "ribbon";
   if (key === "points" || key === "pinch" || key === "round") return "form";
   if (key === "radius" || type === "length") return "size";
   if (key === "strength") return "bright";

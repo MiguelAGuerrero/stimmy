@@ -281,7 +281,7 @@ export function propertyLabel(key: string, spec: { readonly label?: string }, la
 export interface ShapeOf {
   readonly shape: ShapeMade;
   readonly fromKnob: Readonly<Record<string, string>>;
-  readonly kind: { readonly properties: Readonly<Record<string, { readonly type: string; readonly rest: number; readonly range?: { readonly min: number; readonly max: number }; readonly label?: string; readonly advanced?: boolean; readonly with?: string; readonly whole?: boolean; readonly choices?: readonly string[] }>>; readonly colourLabels?: Readonly<Record<string, string>> };
+  readonly kind: { readonly properties: Readonly<Record<string, { readonly type: string; readonly rest: number; readonly range?: { readonly min: number; readonly max: number }; readonly label?: string; readonly advanced?: boolean; readonly inner?: true; readonly with?: string; readonly whole?: boolean; readonly choices?: readonly string[] }>>; readonly colourLabels?: Readonly<Record<string, string>> };
 }
 export function shapeOf(made: Made, registry: Registry): ShapeOf | undefined {
   let shape: ShapeMade;
@@ -322,7 +322,7 @@ export function shapeRowsOf(of: ShapeOf, wanted: (key: string) => boolean = () =
   // What only goes with another shows once that one does something, or may.
   const idle = (other: string | undefined) => other !== undefined && Number(of.shape.properties?.[other] ?? of.kind.properties[other]!.rest) <= 0 && !wanted(other);
   return Object.entries(of.kind.properties)
-    .filter(([key, spec]) => (spec.advanced !== true && !idle(spec.with)) || wanted(key))
+    .filter(([key, spec]) => spec.inner !== true && ((spec.advanced !== true && !idle(spec.with)) || wanted(key)))
     .map(([key, spec]) => ({ key, label: propertyLabel(key, spec, labels), base: of.shape.properties?.[key] ?? spec.rest, rest: spec.rest, range: rangeOf(spec), ...(spec.whole === true ? { whole: true } : {}), ...(spec.choices === undefined ? {} : { choices: spec.choices }) }));
 }
 

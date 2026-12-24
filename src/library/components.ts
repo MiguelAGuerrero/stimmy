@@ -12,6 +12,9 @@
 // The engine knows nothing of drawing: the renderer (web/render/shapes.ts)
 // draws each kind, by its name, from these properties.
 //
+// A `ribbon` is a band whose height and thickness may each be a formula along
+// it, worked out at a few points (src/scene/curved.ts) and drawn as one smooth curve.
+//
 // A `form` is the superformula's shape (docs/components-plan.md): one kind
 // for circles, flowers, stars, petals, squircles and gears, its presets the
 // library's (FORMS, src/library/forms.ts).
@@ -125,6 +128,13 @@ const bent: Record<string, PropertyKind> = Object.fromEntries(
     [`curve${n}`, { type: "number", rest: 0, range: { min: 0, max: SIDE_CURVES.length }, choices: ["same", ...SIDE_CURVES], label: `side ${n} curve`, advanced: true, about: `what side ${n}, from corner ${n} to the next, follows: the shape's curve, or one of its own` }],
     [`bend${n}`, { type: "number", rest: 0, range: { min: -2, max: 2 }, label: `side ${n} bend`, advanced: true, about: `added to the shape's bend, for side ${n}` }],
   ] satisfies [string, PropertyKind][]),
+);
+
+/** How many points a ribbon's height and its thickness are worked out at, from one end to the other: as many as the shader is given (web/render/shapes.ts). */
+export const RIBBON_POINTS = { rise: 14, width: 6 } as const;
+/** What each of them adds there. */
+const ribboned: Record<string, PropertyKind> = Object.fromEntries(
+  Object.entries(RIBBON_POINTS).flatMap(([name, points]) => Array.from({ length: points }, (_, k) => [`${name}${k + 1}`, { type: "length", rest: 0, advanced: true, inner: true, about: `added to its ${name === "rise" ? "height" : "thickness"} at point ${k + 1} of ${points}` }] satisfies [string, PropertyKind])),
 );
 
 /** A free polygon's box, round all its corners, and its handles: each corner its own, and the box's to size it whole. */
@@ -294,6 +304,28 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     ...EDGED_COLOURS,
     ...CORNERED,
     glyph: "◆",
+  },
+  ribbon: {
+    about: "a band from side to side that curves: how high it runs and how thick it is, each one number, or a formula of `along`, 0 at its left end and 1 at its right",
+    properties: {
+      radius: { type: "length", rest: 80, range: { min: 0, max: 1000 }, label: "size", about: "from its middle to either end" },
+      rise: { type: "length", rest: 0, range: { min: -300, max: 300 }, about: "how far down from its place it runs: less than 0 up; a formula of `along` curves it" },
+      width: { type: "length", rest: 16, range: { min: 0, max: 300 }, label: "thickness", about: "how thick it is: a formula of `along` tapers it" },
+      ...ribboned,
+      alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", section: "appearance", about: "how visible it is" },
+      ...colour("fill", 0.812, 0.086, 258.2),
+      ...EDGED,
+    },
+    curves: RIBBON_POINTS,
+    reach: "radius",
+    ...EDGED_COLOURS,
+    box: { left: "-1 * radius", right: "radius", top: "rise - width / 2", bottom: "rise + width / 2" },
+    handles: [
+      { name: "left", x: "-1 * radius", y: "rise", set: { radius: "max(-1 * x, 1)" } },
+      { name: "right", x: "radius", y: "rise", set: { radius: "max(x, 1)" } },
+      { name: "thickness", x: 0, y: "rise + width / 2", set: { width: "clamp(2 * abs(y - rise), 0.5, 300)" } },
+    ],
+    glyph: "≋",
   },
   form: {
     about: "a filled shape drawn from one formula, the superformula (Gielis): its edge's distance at each angle. Its points, pinch and roundness make a circle, a flower, a star, a petal, a squircle, a gear and everything between; at turn 0 a point is up",

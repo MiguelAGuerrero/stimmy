@@ -8,8 +8,8 @@
 // own: what it makes, expanded, each thing's outline where it stands; a path, as
 // dots along it.
 
-import { cornerAt, cornerCount, formPeak, superformula } from "../../src/library/index.ts";
-import { arrange, copiesAfter, isUnseen, type ArrangementRoot, type ComponentUse, type Registry } from "../../src/scene/index.ts";
+import { cornerAt, cornerCount, formPeak, RIBBON_POINTS, superformula } from "../../src/library/index.ts";
+import { arrange, copiesAfter, isUnseen, pointOf, type ArrangementRoot, type ComponentUse, type Registry } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
 
 interface Picture {
@@ -38,6 +38,16 @@ function outline(kind: string, values: Readonly<Record<string, number>>, points:
     return { x: Math.sin(theta) * r * stretch, y: -Math.cos(theta) * r * tall };
   });
   if (kind === "line") return { line: [{ x: 0, y: 0 }, { x: values.length ?? 1, y: 0 }], closed: false };
+  if (kind === "ribbon") {
+    const n = RIBBON_POINTS.rise;
+    const along = (name: "rise" | "width", t: number): number => {
+      const s = t * (RIBBON_POINTS[name] - 1);
+      const [from, to] = [Math.floor(s), Math.ceil(s)].map((k) => values[pointOf(name, k + 1)] ?? 0);
+      return (values[name] ?? 0) + from! + (to! - from!) * (s % 1);
+    };
+    const at = (k: number, side: 1 | -1): Point => ({ x: ((2 * k) / (n - 1) - 1) * radius, y: along("rise", k / (n - 1)) + (side * along("width", k / (n - 1))) / 2 });
+    return { line: [...Array.from({ length: n }, (_, k) => at(k, -1)), ...Array.from({ length: n }, (_, k) => at(n - 1 - k, 1))], closed: true };
+  }
   if (kind === "free") {
     const count = cornerCount(values.corners ?? 4);
     return { line: Array.from({ length: count }, (_, k) => cornerAt(count, k + 1, values[`x${k + 1}`] ?? 0, values[`y${k + 1}`] ?? 0)).map(({ x, y }) => ({ x: x * radius * stretch, y: y * radius * tall })), closed: true };

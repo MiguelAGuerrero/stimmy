@@ -273,6 +273,8 @@ export interface PropertyKind extends Property {
   readonly whole?: boolean;
   /** It is one of a few things rather than an amount: what each whole number from 0 stands for. An editor shows them to pick from. */
   readonly choices?: readonly string[];
+  /** A point of a curve (`ComponentKind.curves`): worked out from the property whose curve it is, so an editor shows that one alone. */
+  readonly inner?: true;
 }
 
 /** The Inspector's sections, in its order: where it is, its form, how it looks, how it sounds. */
@@ -306,6 +308,11 @@ export interface ComponentKind {
   readonly filter?: true;
   /** Where it is changes nothing: it has no place, turn or scale to set. */
   readonly nowhere?: true;
+  /**
+   * Its properties that a formula may make a curve of, reading `along` (0 at one end of the shape, 1 at the other), and
+   * at how many points it is worked out: kept as `<name>1` ... , each added to the property itself (src/scene/curved.ts).
+   */
+  readonly curves?: Readonly<Record<string, number>>;
   /** Its colours, each three of its properties, "<name>.l", ".c" and ".h" (OKLCH); the first is its colour. */
   readonly colours?: readonly string[];
   /** A character that stands for it in a list. */

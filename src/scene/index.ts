@@ -15,6 +15,7 @@
 //   component.ts  components of one's own: put in place of their uses, with their motions
 //   reach.ts      which of a group's copies hear an input, and when
 //   chart.ts      states: what turns a thing from one to another, read through selectors
+//   curved.ts     a value along a shape, worked out at a few points of it
 //   curves.ts     curves through a few points, each naming how it goes to the next
 //   given.ts      what a layout gives each of its slots, by where the slot is
 //   layers.ts     an entity's components in the order they are drawn, each whole
@@ -28,6 +29,7 @@ export * from "./scene.ts";
 export * from "./inputs.ts";
 export * from "./expression.ts";
 export * from "./formula.ts";
+export * from "./curved.ts";
 export * from "./arrange.ts";
 export * from "./component.ts";
 export * from "./flex.ts";
