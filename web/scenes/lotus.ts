@@ -8,11 +8,16 @@
 //   a hold      the petals close, one after another; let go, they open
 //   held long   three seconds or more, and it glows gold for a while (a state)
 //   a tap       light goes round the petals from where it lands
+//   left alone  a chime now and then, the heart glinting with each
+//
+// It has a harmony (web/sources/harmony.ts): its hum and its chimes go to the
+// chord of the moment, and its petals lean cooler and warmer with it. Both
+// sound in the scene's room (web/audio/space.ts).
 
 import type { ArrangementRoot, EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
 import { FORMS } from "../../src/library/index.ts";
-import { DEFAULT_INPUTS } from "../vocabulary.ts";
-import { colour, HELD, played, TAPPED } from "./build.ts";
+import { DEFAULT_INPUTS, HARMONY } from "../vocabulary.ts";
+import { colour, HELD, MUSES, played, soundOf, TAPPED } from "./build.ts";
 
 const { points, pinch, round } = FORMS.petal!;
 /** One ring of petals: how many, how far out, how large, and its hues from one petal to the next. */
@@ -41,7 +46,9 @@ const FLOWER = {
     heart: { kind: "disc", parent: "flower", properties: { radius: { rest: 17 }, ...colour("fill", 0.93, 0.08, 85) } },
     light: { kind: "glow", parent: "heart", anchor: "edge", properties: { spread: { rest: 16 }, strength: { rest: 0.25 }, ...colour("fill", 0.88, 0.12, 80) } },
     // It hums at rest, on and on; the breath, not the voice, says how loud.
-    hum: played({ slots: { rest: { how: "Freeze", spot: "release" }, hold: { how: "Freeze", spot: "release" }, go: { how: "Once", spot: "hit" } }, bends: { up: [{ to: "brightness", amount: 0.3 }] } }, undefined, { level: 0.12, note: 52, wave: 1, bright: 1500 }),
+    hum: played({ slots: { rest: { how: "Freeze", spot: "release" }, hold: { how: "Freeze", spot: "release" }, go: { how: "Once", spot: "hit" } }, bends: { up: [{ to: "brightness", amount: 0.3 }] } }, undefined, { level: 0.12, note: 52, wave: 1, bright: 1500, space: 0.7 }),
+    // Nobody plays it: a note of the chord, now and then, far off.
+    chime: played({ slots: { rest: MUSES }, bends: {} }, "heart", { level: 0.3, note: 69, wave: 0, bright: 3600, space: 0.9, echo: 0.55 }),
   },
   order: ["halo", "outer", "middle", "inner", "heart", "light"],
   arrangements: {
@@ -74,6 +81,9 @@ const FLOWER = {
       moves: [...RINGS.flatMap((ring) => [{ to: each(ring, "stretch"), scale: -0.6 }, { to: each(ring, "angle"), scale: 48 }]), { to: "flower.scale", scale: -0.25 }, { to: "hum.note", scale: -5 }],
     },
     lit: { ...TAPPED, on: "flower", knobs: { rise: 0.12, fall: 1.1 }, moves: [...RINGS.map((ring) => ({ to: each(ring, "fill.l"), scale: 0.2 })), { to: "light.strength", scale: 0.4 }] },
+    glints: { behaviour: "follows", on: "heart", in: { value: soundOf("chime") }, moves: [{ to: "light.strength", scale: 0.5 }, { to: "heart.radius", scale: 2.5 }] },
+    // The petals lean with the chord: cooler, warmer.
+    tints: { behaviour: "follows", on: "flower", in: { value: "harmony" }, moves: [...RINGS.map((ring) => ({ to: each(ring, "fill.h"), scale: 26 })), { to: "halo.fill.h", scale: 34 }] },
     // Held for three seconds: calm, until eight seconds go by with nothing played.
     calm: {
       behaviour: "state",
@@ -87,6 +97,6 @@ const FLOWER = {
 } as const satisfies EntityDefinition;
 
 export const LOTUS = {
-  inputs: DEFAULT_INPUTS,
-  entities: { lotus: { definition: FLOWER, racks: ["breathing", "turning", "closing", "lit", "calm"], position: { x: 0, y: 0 } } },
+  inputs: { ...DEFAULT_INPUTS, ...HARMONY },
+  entities: { lotus: { definition: FLOWER, racks: ["breathing", "turning", "closing", "lit", "glints", "tints", "calm"], position: { x: 0, y: 0 } } },
 } as const satisfies SceneDefinition;

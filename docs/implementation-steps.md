@@ -4594,6 +4594,18 @@ Checked: type check, tests (`test/devices.test.ts`), build; the chain the same a
 
 Checked: every built-in scene at rest, held and dragged, its map against its shapes; tests (`test/zone-map.test.ts`, `test/calm.test.ts`), type check, build, bench (no difference). On an emulated iPhone 13, a dot of Shell's map moved 8 px a drawing before and 0.1 px after. Not tried on a real phone.
 
+### Step 369: voices in a room, scenes that play themselves, and a harmony (the owner, of an assessment against Bloom, Endel and six others: "Build")
+
+Compared with apps near it, Stimmy's sound was the weaker half: dry, and silent between touches in 28 of 40 scenes. Three things, tried in Lotus, Ripples and Comets; no other scene is changed.
+
+- **A room and an echo** (`web/audio/space.ts`): one of each per audio context, through the master. A voice has two new properties, `space` and `echo`, 0 at rest, so every voice there was is as dry as it was; they are properties, so a hold can open the room as it moves a radius. Sustained voices, struck notes and voices played by touch all send to them. A scene whose voices are dry makes neither.
+- **Left alone, a note now and then** (`Muse` in `web/sources/voice.ts`): a way for a voice's rest slot to play, data as the others are: 16 steps of which 7 sound, none for the first two, one to two seconds apart, its pitch by chance. The shape moves by the same steps, so the scene is seen to play itself: Lotus's heart glints, Comets' middle lights, and in Ripples each note is a drop with its rings (an event, `plink`, not while it is touched nor for three seconds after). Ripples and Comets have a low drone under them, a `voice` that sounds by itself, breathing.
+- **A harmony** (`web/sources/harmony.ts`): a key and chords that follow one another, as data on an input of the scene (`chords` on a word, `HARMONY` in `web/vocabulary.ts`). A scene has one only if its inputs say so. Two renderings of it: every step a played voice makes is at the note of the chord of the moment nearest its own (`tunedStep`, `web/audio/played.ts`), so a hum finds its way from chord to chord by the nearest note; and the chord's lean, -1 to 1, is given as that input, slowly, for links to take to a hue. The calm one is four chords of 32 beats in one scale, so a note left ringing fits the next. It goes by the scene's beats, so it stops with the transport and keeps the tempo.
+
+Checked: type check, tests (`test/harmony.test.ts`), build, bench (no difference). On an emulated iPhone 13 with the sound measured: each of the three tapped, then left for 17 seconds, sound in every 0.7 s of it where there was none before, the loudest peak 0.16 of full scale; a ring seen in Ripples for a note nobody played. Not listened to: how the room, the notes and the drones sound is the owner's ear to judge. Not tried on a real phone.
+
+Not built: richer tones for a scene's voice (it is one wave through one filter); a harmony chosen or edited in the app; a sustained voice (`voice` without `plays`) and a struck one drawn to the chord; the echo in time with the tempo; the other 37 scenes.
+
 ## Not built yet, or open
 
 | Item | Status |

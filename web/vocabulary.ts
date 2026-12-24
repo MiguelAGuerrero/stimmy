@@ -14,6 +14,7 @@
 // offers to drive it.
 
 import { rangeOfShape, type InputDefinition, type InputDefinitions, type Shape } from "../src/scene/index.ts";
+import { CALM, checkHarmony, type Harmony } from "./sources/harmony.ts";
 
 export type { Shape };
 
@@ -56,6 +57,34 @@ export interface Word extends InputDefinition {
   readonly finger?: { readonly on: string; readonly across: string; readonly up: string };
   /** The same for everything that listens, whatever is touched: that something is, whether it is something to go to, and where its middle is from the listener's own (web/found.ts). */
   readonly finds?: { readonly on: string; readonly thing: string; readonly across: string; readonly up: string };
+  /** Where it is the scene's harmony (web/sources/harmony.ts): the chords that follow one another, each giving it its lean, and drawing to itself what the scene's voices play. */
+  readonly chords?: Harmony;
+}
+
+/** How fast a harmony's lean is given, a second: a chord's colour comes over several seconds, as its notes come one by one. */
+const DRIFTS = { preset: "limitRate", x: "signal", rate: 0.2, initial: 0 };
+
+/**
+ * A harmony for a scene to add to its inputs: nothing has one unless it says
+ * so. It leans as its chords do, from -1 to 1, for links to take to a hue.
+ */
+export const HARMONY: Readonly<Record<string, Word>> = {
+  harmony: { shape: "direction", meaning: "the chord of the moment, cool to warm", label: "harmony", shaping: DRIFTS, chords: CALM },
+};
+
+/** The scene's harmony, read once for the inputs in use: undefined for a scene without one. */
+let harmony: { readonly input: string; readonly harmony: Harmony } | undefined | null = null;
+/** The scene's harmony, and the input that gives it: the first of its inputs that has chords. */
+export function harmonyOf(): { readonly input: string; readonly harmony: Harmony } | undefined {
+  if (harmony !== null) return harmony;
+  harmony = undefined;
+  for (const [input, word] of Object.entries(defined)) {
+    const its = checkHarmony((word as Partial<Word>).chords);
+    if (its === undefined) continue;
+    harmony = { input, harmony: its };
+    break;
+  }
+  return harmony;
 }
 
 /** Where a drag is, given at most this fast, in the shape's radii a second: past FULL_SPEED (web/sources/path.ts), so only a jump is slowed. */
@@ -100,6 +129,7 @@ let defined: InputDefinitions = DEFAULT_INPUTS;
 /** Read `inputs` from now on: the scene's own. */
 export function useInputs(inputs: InputDefinitions): void {
   defined = inputs;
+  harmony = null;
 }
 
 /** Every defined input's name, or those of one shape, in the order defined. */

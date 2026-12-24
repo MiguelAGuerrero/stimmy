@@ -8,6 +8,9 @@
 // loudness and brightness glide on what sounds already, its pitch, tempo,
 // place and length are read as each step is made.
 //
+// In a scene with a harmony (web/sources/harmony.ts) each step is made at the
+// note of the chord of the moment nearest its own.
+//
 // The shape moves by the same steps: `given` is how loud what sounds now is,
 // and how high, for the page to give the entity as inputs. Before a first
 // touch lets the browser make sound, steps run silently on the page's clock,
@@ -19,8 +22,10 @@ import { fitParts, partsFrom, type SoundPart } from "../sources/parts.ts";
 import { volumeCurve } from "../sources/analyse.ts";
 import type { Part } from "../sources/trim.ts";
 import { masterOf } from "./master.ts";
+import { sendsFrom, type Sends } from "./space.ts";
 import { playStep, sourceOf, type Source } from "./sequence.ts";
 import { hertz, WAVES } from "./synth.ts";
+import { tuned, type Chord } from "../sources/harmony.ts";
 
 /** A sound as a voice plays it. */
 export interface VoiceSound {
@@ -167,7 +172,7 @@ interface Voice {
   /** What it plays, to tell a change by. */
   written: string;
   /** Its nodes, on the audio they were made on. */
-  nodes?: { readonly ctx: AudioContext; readonly filter: BiquadFilterNode; readonly out: GainNode; readonly slots: Map<Slot, GainNode>; readonly wobble: OscillatorNode; readonly depth: GainNode; /** What each of its settings was last set to. */ readonly set: Map<AudioParam, number> };
+  nodes?: { readonly ctx: AudioContext; readonly filter: BiquadFilterNode; readonly out: GainNode; readonly slots: Map<Slot, GainNode>; readonly wobble: OscillatorNode; readonly depth: GainNode; readonly sends: Sends; /** What each of its settings was last set to. */ readonly set: Map<AudioParam, number> };
   steps: VoiceStep[];
   /** The last touch that landed before sound was allowed, or its sound was read, and when, on the page's clock. */
   early?: { readonly at: number; readonly touch: Touch };
@@ -180,7 +185,18 @@ function shapedBy(own: Readonly<Record<string, number>>): Shaped {
   return { loudness: 1, brightness: 1, reverse: 0, pitch: (own.note ?? ROOT) - ROOT, tempo: clamp(own.tempo ?? 1, 0.1, 8), length: clamp(own.length ?? 1, 0.05, 8), place: clamp(own.place ?? 0, -1, 1) };
 }
 
-export function createPlayedVoices(current: () => AudioContext | undefined, sounds: VoiceSounds, period: () => number): PlayedVoices {
+/** The scene's harmony now: its key and the chord sounding. */
+export interface Tuning {
+  readonly key: number;
+  readonly chord: Chord;
+}
+/** `step` at the note of the chord nearest its own: a sound is at ROOT as it is. */
+export function tunedStep<S extends Pick<VoiceStep, "semitones" | "rate">>(step: S, { key, chord }: Tuning): S {
+  const semitones = tuned(ROOT + step.semitones, key, chord) - ROOT;
+  return semitones === step.semitones ? step : { ...step, semitones, rate: step.rate * 2 ** ((semitones - step.semitones) / 12) };
+}
+
+export function createPlayedVoices(current: () => AudioContext | undefined, sounds: VoiceSounds, period: () => number, tuning: () => Tuning | undefined = () => undefined): PlayedVoices {
   const voices = new Map<string, Voice>();
   let timer: ReturnType<typeof setInterval> | undefined;
   /** What sounds or is about to, oldest first. */
@@ -260,7 +276,7 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
     depth.gain.value = 0;
     wobble.connect(depth);
     wobble.start();
-    voice.nodes = { ctx, filter, out, slots: new Map(), wobble, depth, set: new Map() };
+    voice.nodes = { ctx, filter, out, slots: new Map(), wobble, depth, sends: sendsFrom(out), set: new Map() };
     heard(voice, 0);
     return voice.nodes;
   };
@@ -282,6 +298,7 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
     set(nodes.filter.Q, clamp(own.edge ?? 1, 0.0001, 30));
     set(nodes.depth.gain, clamp(own.wobble ?? 0, 0, 12) * 100);
     set(nodes.wobble.frequency, clamp(own.rate ?? 5, 0.01, 50));
+    nodes.sends.set(own, glide);
   };
   const hush = (voice: Voice, slot: Slot, over: number) => {
     const nodes = voice.nodes;
@@ -309,13 +326,20 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
     const nodes = voice.nodes;
     if (nodes === undefined || nodes.ctx.state === "closed") return;
     nodes.wobble.stop();
-    setTimeout(() => nodes.out.disconnect(), 200);
+    setTimeout(() => {
+      nodes.out.disconnect();
+      nodes.sends.disconnect();
+    }, 200);
   };
 
   const pump = () => {
     const t = clock();
     for (const voice of voices.values()) {
-      const { steps, hush: hushes } = voice.performer.pump(t, AHEAD);
+      const made = voice.performer.pump(t, AHEAD);
+      const hushes = made.hush;
+      // In a scene with a harmony, every step is a note of the chord sounding as it is made.
+      const tune = made.steps.length === 0 ? undefined : tuning();
+      const steps = tune === undefined ? made.steps : made.steps.map((step) => tunedStep(step, tune));
       for (const { slot, over } of hushes) hush(voice, slot, over);
       if (steps.length === 0) continue;
       const loaded = loadedOf(voice.now.play.sound, voice.now.own.wave);
