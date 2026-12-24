@@ -4409,6 +4409,12 @@ The checks before this ran on WebGL alone. Headless Chromium draws by WebGPU wit
 
 Checked: type check, tests (`test/layers-first-draw.test.ts`, which fails with the old camera), build. On an emulated iPhone 13 by WebGPU: the stills of 26 of the 32 presets were made before, all 32 after; Vigil opened with no page error. That browser shows any WebGPU canvas as black, so the six were looked at by reading back the picture of layers itself. Not tried on a real phone.
 
+### Step 355: a loading picture fills the scene's room (the owner: "The thumbnail previews when you're loading up a scene are sometimes inconsistent in size and how they fill the preview window. So just scale it to fill")
+
+The picture shown while a scene opens was as large as the scene would be: 400 of its pixels across, which on a tall phone left black above and below in Play, and in Edit, where the scene is drawn smaller, all round. It is now never smaller than the room the scene has, cut to that room, with no fade but at its foot (`placeOf` in `web/opening.ts`). As the scene takes its place it settles to the scene's own size, over the same 0.28 s; with Reduce Motion it only fades.
+
+Checked: type check, tests, build. On an emulated iPhone at 393 by 852 and by 664, in Play and in Edit, Orbitals opened from the launcher with its script held back.
+
 ## Not built yet, or open
 
 | Item | Status |

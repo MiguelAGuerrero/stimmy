@@ -14,9 +14,20 @@ export interface Opening {
   readonly says: string;
   /** The picture, and where it goes, in CSS pixels. */
   readonly still?: string;
-  readonly at?: { readonly left: number; readonly top: number; readonly size: number };
+  readonly at?: PictureAt;
   /** When it was asked for, in ms since 1970. */
   readonly since: number;
+}
+
+/** A picture, square, large enough to fill the scene's room, and cut to it. */
+export interface PictureAt {
+  readonly left: number;
+  readonly top: number;
+  readonly size: number;
+  /** How much of it is past the room, above and below, and at each side. */
+  readonly cut: readonly [down: number, across: number];
+  /** How large the scene itself is beside it: what it settles to as the scene takes its place. */
+  readonly settles: number;
 }
 
 declare global {
@@ -44,19 +55,20 @@ export function forgetStill(name: string): void {
 
 type Mode = "edit" | "play";
 const placeKey = (mode: Mode) => `${PLACE}${mode}.${innerWidth}x${innerHeight}`;
-/** Where the scene's middle is in the window, and how large its pixel: for the picture of the next one opened. */
-export function keepPlace(mode: Mode, x: number, y: number, scale: number): void {
-  try { sessionStorage.setItem(placeKey(mode), JSON.stringify([x, y, scale])); } catch { /* storage refused: it is guessed */ }
+/** The room the scene has in the window, and how large its pixel: for the picture of the next one opened. */
+export function keepPlace(mode: Mode, room: { readonly left: number; readonly top: number; readonly width: number; readonly height: number }, scale: number): void {
+  try { sessionStorage.setItem(placeKey(mode), JSON.stringify([room.left, room.top, room.width, room.height, scale])); } catch { /* storage refused: it is guessed */ }
 }
-function placeOf(mode: Mode): { left: number; top: number; size: number } {
+function placeOf(mode: Mode): PictureAt {
   // None opened in this window yet: over a pad or a drawer of about their usual height.
-  let [x, y, scale] = [innerWidth / 2, Math.max(innerHeight - 306, innerHeight / 2) / 2, mode === "play" ? 1 : 0.6];
+  let [left, top, width, height, scale] = [0, 0, innerWidth, Math.max(innerHeight - 306, innerHeight / 2), mode === "play" ? 1 : 0.6];
   try {
     const kept = JSON.parse(sessionStorage.getItem(placeKey(mode)) ?? "null") as unknown;
-    if (Array.isArray(kept) && kept.length === 3 && kept.every((n) => Number.isFinite(n))) [x, y, scale] = kept as [number, number, number];
+    if (Array.isArray(kept) && kept.length === 5 && kept.every((n) => Number.isFinite(n))) [left, top, width, height, scale] = kept as [number, number, number, number, number];
   } catch { /* storage refused: guessed */ }
-  const size = ACROSS * scale;
-  return { left: x - size / 2, top: y - size / 2, size };
+  // Every scene's fills the room, whatever size its pixel is there (the owner: "just scale it to fill").
+  const size = Math.max(ACROSS * scale, width, height);
+  return { left: left + (width - size) / 2, top: top + (height - size) / 2, size, cut: [(size - height) / 2, (size - width) / 2], settles: (ACROSS * scale) / size };
 }
 
 /** Go to `url`, showing what opens there. `name`, a scene with a still to show, in the mode it opens in; `from`, the picture touched, which grows into place first. */

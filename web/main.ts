@@ -760,14 +760,15 @@ function blank(): string {
   return name;
 }
 /**
- * Where a scene is in the window: the middle of its room, before the view is
+ * Where a scene is in the window: its room, and it in the middle, before the view is
  * moved or fitted to a part. Not `origin()`, which this scene's camera may
  * have moved: the picture is of another.
  */
 function keepSceneAt(): void {
   if (aloneView !== undefined || previewed() || viewZoom !== 1 || viewPan.x !== 0 || viewPan.y !== 0) return;
-  const [box, at] = [canvas.getBoundingClientRect(), sceneOrigin()];
-  keepPlace(shell.mode, box.left + at.x, box.top + at.y, stillScale());
+  const box = canvas.getBoundingClientRect();
+  const { width, height } = shell.mode === "play" ? playRoom(box) : editRoom();
+  keepPlace(shell.mode, { left: box.left, top: box.top, width, height }, stillScale());
 }
 /** Run another scene. */
 function choose(name: string, fresh = false): void {

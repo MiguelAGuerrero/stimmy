@@ -46,7 +46,10 @@
       /* Not asked for by a touch (a reload, the app started): only if it takes a while. */
       #opening.unasked { background: #07070c; }
       #opening.unasked .foot { animation: opening-in 0.2s 0.4s both; }
-      #opening img { position: absolute; transform-origin: 0 0; -webkit-mask: linear-gradient(90deg, #0000, #000 8% 92%, #0000), linear-gradient(#0000, #000 8% 92%, #0000); -webkit-mask-composite: source-in; mask: linear-gradient(90deg, #0000, #000 8% 92%, #0000), linear-gradient(#0000, #000 8% 92%, #0000); mask-composite: intersect; }
+      /* Cut to the scene's room, and faded into the black under it; gone, it settles to the scene's own size. */
+      #opening img { position: absolute; max-width: none; transform-origin: 0 0; clip-path: inset(var(--down) var(--across)); -webkit-mask: linear-gradient(to top, #0000 var(--down), #000 calc(var(--down) + 8%)); mask: linear-gradient(to top, #0000 var(--down), #000 calc(var(--down) + 8%)); }
+      #opening.done img { transform-origin: 50% 50%; transform: scale(var(--settles)); transition: transform 0.28s; }
+      @media (prefers-reduced-motion: reduce) { #opening.done img { transform: none; } }
       body:has(#noStart) #opening .foot { display: none; }
       #opening .foot { position: absolute; left: 16px; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom)); height: 104px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
       #opening .pill { display: flex; align-items: center; gap: 10px; box-sizing: border-box; max-width: 100%; min-height: 44px; padding: 0 18px 0 14px; border-radius: 22px; background: #1c1f30; font-size: 15px; }
@@ -2748,7 +2751,7 @@
           var picture = make("img", "", root);
           picture.alt = "";
           picture.src = what.still;
-          picture.style.cssText = "left:" + what.at.left + "px;top:" + what.at.top + "px;width:" + what.at.size + "px;height:" + what.at.size + "px";
+          picture.style.cssText = "left:" + what.at.left + "px;top:" + what.at.top + "px;width:" + what.at.size + "px;height:" + what.at.size + "px;--down:" + what.at.cut[0] + "px;--across:" + what.at.cut[1] + "px;--settles:" + what.at.settles;
         }
         var foot = make("div", "foot", root), pill = make("div", "pill", foot);
         pill.setAttribute("role", "status");

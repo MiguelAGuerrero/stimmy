@@ -19,11 +19,14 @@ test("a scene's picture is handed on where the scene will be; edited since, its 
       return JSON.parse(kept.get("stimmy.opening")!) as Opening;
     };
     keepStill("lotus", { toDataURL: () => "data:," } as unknown as HTMLCanvasElement);
-    keepPlace("play", 195, 180, 1.5);
+    keepPlace("play", { left: 0, top: 0, width: 390, height: 360 }, 1.5);
     const shown = leave();
     assert.equal(given.location.href, url.toString());
     assert.equal(shown.still, "data:,");
-    assert.deepEqual(shown.at, { left: 195 - ACROSS * 0.75, top: 180 - ACROSS * 0.75, size: ACROSS * 1.5 });
+    assert.deepEqual(shown.at, { left: -105, top: -120, size: ACROSS * 1.5, cut: [120, 105], settles: 1 });
+    // Smaller than its room, it fills it.
+    keepPlace("play", { left: 0, top: 0, width: 390, height: 500 }, 0.5);
+    assert.deepEqual(leave().at, { left: -55, top: 0, size: 500, cut: [0, 55], settles: 0.4 });
     forgetStill("lotus");
     const bare = leave();
     assert.deepEqual([bare.says, bare.still, bare.at], ["Opening Lotus", undefined, undefined]);
