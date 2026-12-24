@@ -4286,7 +4286,7 @@ Checked: type check, 1090 tests, build; at 390×780: a circle's size as `15 * sq
 
 Checked: type check, tests, build; at 390×780 on a ring of 16: `2 + previous.length / 8` from a suggestion, its chip, and the two refusals.
 
-### Step 345: the older scenes made again (the owner: "revamp some of the older scenes to use our current implementations ... to see how much more polished and developed they could be with the current feature set")
+### Step 346: the older scenes made again (the owner: "revamp some of the older scenes to use our current implementations ... to see how much more polished and developed they could be with the current feature set")
 
 Made in place, under the same names, so what was kept of one's own from them stays as it was. Each now has a voice played by touch, a drag that does something, and a touch that travels.
 

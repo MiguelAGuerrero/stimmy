@@ -1,6 +1,6 @@
 # Visual studies: what the core can draw, and what to design for
 
-> **As built, step 345:** all six studies have been made again with what the core has since been given. What follows describes them as they were.
+> **As built, step 346:** all six studies have been made again with what the core has since been given. What follows describes them as they were.
 
 The owner asked for a variety of scenes (orbitals, particles, light shows, tessellations and more) to play with visual relationships, built only from today's three component kinds (disc, ring, glow), to find out what the core needs for rich audio-visual experiences. Six study scenes were built (step 100). Pick them in the Project panel on a desktop, or with the Scene menu at the top of the Hierarchy on a phone. Each answers a tap, a hold, build-up and any sound.
 
