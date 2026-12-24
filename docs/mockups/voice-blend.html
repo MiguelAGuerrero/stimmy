@@ -23,6 +23,7 @@ button:disabled{opacity:.3}
 #grip::after{content:"";width:40px;height:4px;border-radius:2px;background:#5a6080}
 #trail{flex:none;display:flex;align-items:center;height:36px;gap:2px}
 #trail .up{color:#a9b6ff;height:44px;padding:0 4px 0 0;display:flex;align-items:center;gap:4px;white-space:nowrap}
+#trail .chip{margin-left:4px}
 #trail i{font-style:normal;color:var(--dim);padding:0 5px}
 #trail b{flex:1;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #trail .tool{width:44px;height:40px;display:grid;place-items:center;color:var(--ink)}
@@ -2008,12 +2009,13 @@ const first=r=>E.ofRole(parts,r)[0];
 /* ---- how moments meet: data, so an offered touch-up is only numbers ----
    match  how far each moment's loudness is brought to the others', 0 to 1
    fade   seconds one moment runs on under the next, and the next takes to reach its own loudness
+   over   how loud a part that outlasts its moment (a hit still ringing) stays under the next: 1 as it is, 0 gone
    pitch  how far each is brought to the held one's key, where a pitch is heard, by three semitones at most
    tone   how far their brightness is brought together;  room  one space round them all
    joins  a fade of its own, by the moment it leads into */
-const TOUCHUPS={"As it is":{match:0,fade:0,pitch:0,tone:0,room:0},Even:{match:.9,fade:.08,pitch:0,tone:0,room:0},Smooth:{match:.8,fade:.3,pitch:1,tone:.4,room:.08},Melt:{match:.9,fade:.7,pitch:1,tone:.8,room:.4}};
+const TOUCHUPS={"As it is":{match:0,fade:0,over:1,pitch:0,tone:0,room:0},Even:{match:.9,fade:.08,over:.6,pitch:0,tone:0,room:0},Smooth:{match:.8,fade:.3,over:.4,pitch:1,tone:.4,room:.08},Melt:{match:.9,fade:.7,over:.5,pitch:1,tone:.8,room:.4}};
 const JUMP=6,touchup=n=>({name:n,joins:{},...TOUCHUPS[n]});
-let blend=touchup("As it is"),remixes=[],remixSeed=1;
+let tap=false,blend=touchup("As it is"),remixes=[],remixSeed=1;
 const fadeInto=(slot,b=blend)=>b.joins[slot]??b.fade;
 
 /* ---- sounds: a sample whose parts are out of order, the example, a tone, or one's own ---- */
@@ -2078,14 +2080,14 @@ const startsAt=x=>db(Math.max(...x.env.slice(0,8)));
 const enters=(before,own,slot)=>before<-45?(slot==="hold"?-14:0):clamp(before-own,-14,6);
 const ease=u=>u>=1?1:u<=0?0:u*u*(3-2*u),leaving=(u)=>u<=0?1:u>=1?0:u<.5?1-1.3*u:.7*(1-u);
 /* A whole touch as it will sound: loudness over time, whose it is, and how far it jumps at each join. */
-function model(S=slots,b=blend){const used=SLOTS.filter(s=>S[s]);if(!used.length||used.some(s=>!got(s,S[s])))return;const dress=dressed(S,b),spans={};let t=0;
- for(const s of used){const long=s==="touch"&&S.hold?(S.touch.how==="Once"?Math.max(.1,Math.min(.3,stepsFor(S.touch).end)):.3):s==="go"?1.4:1.2;spans[s]=[t,t+long];t+=long}
+function model(S=slots,b=blend,quick=false){const used=SLOTS.filter(s=>S[s]&&!(quick&&s==="hold"&&S.touch));if(!used.length||used.some(s=>!got(s,S[s])))return;const dress=dressed(S,b),spans={};let t=0;
+ for(const s of used){const long=quick&&s==="touch"?.12:s==="touch"&&S.hold?(S.touch.how==="Once"?Math.max(.1,Math.min(.3,stepsFor(S.touch).end)):.3):s==="go"?1.4:1.2;spans[s]=[t,t+long];t+=long}
  const n=Math.ceil(t/DT),lift=spans.go?.[0]??t,of={},all=new Float32Array(n),joins=[];
  for(const [k,s] of used.entries()){const[a]=spans[s],env=got(s,S[s]).env,T=fadeInto(s,b),i0=Math.round(a/DT),line=of[s]=new Float32Array(n);
   let was=0;for(let i=Math.max(0,i0-10);i<i0;i++)was=Math.max(was,all[i]);
   const off=k&&T>.05?enters(db(was),startsAt(got(s,S[s]))+dress[s].gain,s):0;
-  const ring=s==="touch"&&S.touch.how==="Once",out=s==="rest"?spans[used[k+1]]?.[0]??t:s==="hold"||s==="touch"&&!ring?lift:t,next=s==="rest"?used[k+1]:"go",F=Math.max(.05,next?fadeInto(next,b):0);
-  for(let i=i0;i<n;i++){const u=i-i0,v=env[loops(s)?u%env.length:u]??0;line[i]=v*amp(dress[s].gain+off*(1-ease(u*DT/Math.max(.01,T))))*leaving((i*DT-out)/F);all[i]=Math.hypot(all[i],line[i])}}
+  const ring=s==="touch"&&S.touch.how==="Once",then=ring&&used[k+1],under=then?spans[then][0]:0,over=then?Math.max(.05,fadeInto(then,b)):1,out=s==="rest"?spans[used[k+1]]?.[0]??t:s==="hold"||s==="touch"&&!ring?lift:t,next=s==="rest"?used[k+1]:"go",F=Math.max(.05,next?fadeInto(next,b):0);
+  for(let i=i0;i<n;i++){const u=i-i0,v=env[loops(s)?u%env.length:u]??0;line[i]=v*amp(dress[s].gain+off*(1-ease(u*DT/Math.max(.01,T))))*leaving((i*DT-out)/F)*(then?1-(1-b.over)*ease((i*DT-under)/over):1);all[i]=Math.hypot(all[i],line[i])}}
  for(const [k,s] of used.slice(1).entries()){const i0=Math.round(spans[s][0]/DT);let x=0,y=0;for(let i=Math.max(0,i0-10);i<i0;i++)x=Math.max(x,all[i]);for(let i=i0;i<i0+6;i++)y=Math.max(y,all[i]);/* after a pause there is nothing to jump from: one moment is held to the other */const o=used[k],lone=z=>got(z,S[z]).loud+dress[z].gain,far=db(x)<-38?lone(s)-lone(o):Math.max(-45,db(y))-db(x);joins.push({slot:s,db:Math.round(far)})}
  return{used,spans,of,all,joins,long:t}}
 const jumps=m=>m?m.joins.filter(j=>Math.abs(j.db)>=JUMP).length:0;
@@ -2114,6 +2116,8 @@ function sound(slot,{loop=false,from=0,met=false,what=slots[slot]}={}){if(!what)
  low.connect(shelf);shelf.connect(lvl);lvl.connect(d.bus);if(mine){shelf.gain.value=mine.shelf;listen(now);const off=met&&T>.05?enters(heardNow(),startsAt(got(slot,what))+mine.gain,slot):0,at0=now+from;lvl.gain.value=amp(mine.gain+off);if(off){lvl.gain.setValueAtTime(amp(mine.gain+off),at0);for(let k=1;k<=8;k++)lvl.gain.linearRampToValueAtTime(amp(mine.gain+off*(1-ease(k/8))),at0+T*k/8)}}
  const v={slot,what,it:stepsFor(what),r:regionOf(what.id),out,low,lvl,semi:mine?.semi??0,clock:c.currentTime+.03+from,pos:0,next:0,loop,marks:[],until:Infinity};voices.push(v);pump();tick();return v}
 function hush(v,t=.05){if(!v||v.done)return;v.done=true;v.until=ctx.currentTime+t*3;v.out.gain.cancelScheduledValues(ctx.currentTime);v.out.gain.setTargetAtTime(0,ctx.currentTime,t);setTimeout(()=>v.lvl.disconnect(),t*6000)}
+/* What outlasts its moment goes under the next, or out. */
+function under(slot,into){const T=Math.max(.05,fadeInto(into));for(const v of voices)if(v.slot===slot&&v.what.how==="Once"&&!v.done&&!v.gone&&!v.ducked&&blend.over<1){v.ducked=true;if(blend.over<.02){leave(v,Math.max(.06,T));continue}const now=ctx.currentTime,g=v.out.gain;g.setValueAtTime(.8,now);g.linearRampToValueAtTime(.8*blend.over,now+T)}}
 /* It goes on playing under what comes next, and fades. */
 function leave(v,T){if(!v||v.done||v.gone)return;if(T<=.05)return hush(v);const now=ctx.currentTime,g=v.out.gain;v.gone=now+T;g.setValueAtTime(.8,now);g.linearRampToValueAtTime(.8*.35,now+T/2);g.linearRampToValueAtTime(0,now+T)}
 const quiet=()=>voices.forEach(v=>hush(v,.015));
@@ -2133,14 +2137,14 @@ setInterval(pump,25);
 let holding,resting,holdTimer;
 const rest=()=>{if(slots.rest&&!resting&&ctx&&!at?.part)resting=sound("rest",{loop:true,from:.6})};
 /* A touch on the shape: it lands, is held, lets go. */
-function down(touch){const met=!!resting;leave(resting,fadeInto("touch"));resting=undefined;hand={across:0,up:0,speed:0,strength:1,...touch};downAt=audio().currentTime;pulls={...pulls,held:0,across:hand.across,up:hand.up,strength:hand.strength};sound("touch",{met});
- const wait=slots.touch?.how==="Once"?Math.min(.3,stepsFor(slots.touch).end):slots.touch?.3:0;holdTimer=setTimeout(()=>holding=sound("hold",{loop:true,met:true}),wait*1000);pressed=true;tick()}
-function lift(){if(!pressed)return;pressed=false;clearTimeout(holdTimer);const T=slots.go?fadeInto("go"):0;leave(holding,T);holding=undefined;voices.filter(v=>v.slot==="touch"&&slots.touch?.how!=="Once").forEach(v=>leave(v,T));sound("go",{met:true});hand=undefined;rest()}
+function down(touch){const met=!!resting;leave(resting,fadeInto("touch"));resting=undefined;hand={across:0,up:0,speed:0,strength:1,...touch};downAt=audio().currentTime;pulls={...pulls,held:0,across:hand.across,up:hand.up,strength:hand.strength};if(slots.touch)under("go","touch");sound("touch",{met});
+ const wait=slots.touch?.how==="Once"?Math.min(.3,stepsFor(slots.touch).end):slots.touch?.3:0;holdTimer=setTimeout(()=>{if(slots.hold)under("touch","hold");holding=sound("hold",{loop:true,met:true})},wait*1000);pressed=true;tick()}
+function lift(){if(!pressed)return;pressed=false;clearTimeout(holdTimer);const T=slots.go?fadeInto("go"):0;leave(holding,T);holding=undefined;voices.filter(v=>v.slot==="touch"&&slots.touch?.how!=="Once").forEach(v=>leave(v,T));if(slots.go)under("touch","go");sound("go",{met:true});hand=undefined;rest()}
 let pressed=false,trying=[];
 const stopTry=()=>{trying.forEach(clearTimeout);trying.forEach(clearInterval);trying=[];if(pressed)lift()};
 /* One moment alone, or a whole touch, heard without a finger on the shape. */
 function hear(slot){stopTry();quiet();pressed=false;holding=resting=undefined;hand=undefined;pulls={held:0,across:0,up:0,speed:0,strength:1};if(slot){const v=sound(slot,{loop:slot==="hold"||slot==="rest"});if(v?.loop)trying.push(setTimeout(()=>hush(v),2600))}
- else if(slots.rest){resting=sound("rest",{loop:true});trying.push(setTimeout(()=>gesture({lasts:1.5}),1100))}else gesture({lasts:1.5})}
+ else{const long=at==="blend"&&tap?.12:1.5;if(slots.rest){resting=sound("rest",{loop:true});trying.push(setTimeout(()=>gesture({lasts:long}),1100))}else gesture({lasts:long})}}
 function gesture(g){const start=performance.now();down(E.gestureAt(g,0));const run=setInterval(()=>{const now=E.gestureAt(g,(performance.now()-start)/1000);if(now)return void(hand=now);clearInterval(run);lift();if(g.then)trying.push(setTimeout(()=>gesture(g.then),g.then.after*1000))},25);trying.push(run)}
 function hearGesture(name){stopTry();quiet();holding=resting=undefined;pressed=false;gesture(E.GESTURES[name])}
 function hearPart(p){stopTry();quiet();holding=resting=undefined;const v=sound("part",{what:{how:"Once",id:p.id}});v.part=true}
@@ -2177,10 +2181,10 @@ const litSlots=()=>{const m=new Map();if(!ctx)return m;const now=ctx.currentTime
 /* The touch, moment by moment: how loud it is, whose sound it is, and what it was before. */
 const high=v=>clamp((db(v)+45)/43,0,1);
 function contour(g,m,h,X,step){for(const s of m.used){const[a,b]=m.spans[s],[x0,x1]=X(s),at=q=>Math.min(m.all.length-1,Math.round((a+(b-a)*(q-x0)/(x1-x0))/DT));
-  for(let q=x0;q<x1-1;q+=step){const i=at(q),whole=high(m.all[i])*h/2;let low=0;for(const o of m.used){const v=m.of[o][i];if(!v)continue;const mine=high(v)*h/2;g.globalAlpha=o===s?1:.75;g.fillStyle=colourOf((m.S??slots)[o].id);if(o===s)g.fillRect(q,h/2-mine,step*.66,2*mine);else low=Math.max(low,mine),g.fillRect(q,h/2-mine,step*.66,2*mine)}if(whole<1){g.globalAlpha=.4;g.fillStyle=GREY;g.fillRect(q,h/2-.6,step*.66,1.2)}}}g.globalAlpha=1}
-function blendFace(c,S,b){const[g,w,h]=sized(c),m=model(S,b);if(!m||!w)return;m.S=S;const n=m.used.length;contour(g,m,h,s=>{const i=m.used.indexOf(s);return[i*w/n,(i+1)*w/n]},2.4)}
+  for(let q=x0;q<x1-1;q+=step){const i=at(q),whole=high(m.all[i])*h/2;for(const o of[s,...m.used.filter(o=>o!==s)]){const v=m.of[o][i];if(!v)continue;const mine=high(v)*h/2;g.fillStyle=colourOf((m.S??slots)[o].id);g.fillRect(o===s?q:q+step*.5,h/2-mine,step*(o===s?.66:.5),2*mine)}if(whole<1){g.globalAlpha=.4;g.fillStyle=GREY;g.fillRect(q,h/2-.6,step*.66,1.2)}}}g.globalAlpha=1}
+function blendFace(c,S,b){const[g,w,h]=sized(c),m=model(S,b,tap);if(!m||!w)return;m.S=S;const n=m.used.length;contour(g,m,h,s=>{const i=m.used.indexOf(s);return[i*w/n,(i+1)*w/n]},2.4)}
 const columns=w=>{const c=(w-18)/4;return s=>{const i=SLOTS.indexOf(s);return[i*(c+6),i*(c+6)+c]}};
-function drawBlend(g,w){const{s,h}=geo(),m=model(),y=s+34,H=h-y-4,X=columns(w);if(!m)return;const plain=blend.name==="As it is"?undefined:model(slots,{...TOUCHUPS["As it is"],joins:{}}),lit=litSlots();
+function drawBlend(g,w){const{s,h}=geo(),m=model(slots,blend,tap),y=s+34,H=h-y-4,X=columns(w);if(!m)return;const plain=blend.name==="As it is"?undefined:model(slots,{...TOUCHUPS["As it is"],joins:{}},tap),lit=litSlots();
  g.save();g.translate(0,y);contour(g,m,H,X,3);
  if(plain){g.strokeStyle="#fff";g.globalAlpha=.55;g.lineWidth=1.2;for(const k of plain.used){const[a,b]=plain.spans[k],[x0,x1]=X(k);g.beginPath();for(let q=x0;q<=x1;q+=2){const i=Math.min(plain.all.length-1,Math.round((a+(b-a)*(q-x0)/(x1-x0))/DT)),v=H/2-high(plain.all[i])*H/2;q===x0?g.moveTo(q,v):g.lineTo(q,v)}g.stroke()}}
  g.globalAlpha=1;for(const j of m.joins){const x=X(j.slot)[0]-3;g.fillStyle=Math.abs(j.db)>=JUMP?"#ffb454":"#5a6080";g.fillRect(x-1,-6,2,H+6)}g.restore();
@@ -2226,7 +2230,8 @@ function render(){
  const trail=$("#trail");trail.replaceChildren(el("up",I.up+(at?"Voice":"Disc"),at?"Back to Voice":"Back to Disc",undefined,()=>at?go(null):toast("In the app, this goes up to the shape")));trail.insertAdjacentHTML("beforeend",`<i>›</i><b>${title}</b>`);
  if(part){trail.append(el("tool",I.copy,"Copy the part",undefined,()=>{if(parts.length>=E.MOST_PARTS)return toast("Nine parts at most");remember();const n=E.newPart(parts,part.start,part.end,within()),room=long-part.end,by=room>.1?Math.min(room,.12):-Math.min(part.start,.12);parts=[...parts,{...n,role:part.role,start:part.start+by,end:part.end+by}];splice();go({part:n.id})}),
   el("tool",I.bin,"Delete the part",undefined,()=>{remember();const kin=parts.filter(p=>p.id!==part.id&&p.role===part.role)[0];parts=parts.filter(p=>p.id!==part.id);splice();slots=Object.fromEntries(Object.entries(slots).map(([k,v])=>[k,v.id===part.id?{...v,id:kin?.id??"all"}:v]));go(null)}))}
- if(!at){const n=jumps(model()),b=el("blend",`Blend${n?`<em>${n}</em>`:""}`,n?`Blend: ${n} ${n===1?"jump":"jumps"} between moments`:"Blend",undefined,()=>go("blend"));trail.append(b)}
+ if(!at){const n=Math.max(jumps(model()),jumps(model(slots,blend,true))),b=el("blend",`Blend${n?`<em>${n}</em>`:""}`,n?`Blend: ${n} ${n===1?"jump":"jumps"} between moments`:"Blend",undefined,()=>go("blend"));trail.append(b)}
+ if(at==="blend")for(const q of[true,false])trail.append(chip(q?"Tap":"Hold",undefined,tap===q,()=>{tap=q;render();hear()},q?"Show a quick tap":"Show a long hold"));
  if((typeof at!=="string"||at==="blend")&&!(at?.slot&&!slots[at.slot]))trail.append(el("tool",I.play,part?"Hear the part":at?"Hear it":"Hear a touch",undefined,()=>part?hearPart(part):at?.gesture?hearGesture(at.gesture):hear(at?.slot)));
  // what it plays, only at the voice's own level
  const f=$(".fields");f.hidden=!!at;f.replaceChildren(el("field",I.wave+`<span>${esc(name)}</span>`+I.down,"Sound: "+name,undefined,()=>go("sound")),el("field",I.steps+`<span>${behaviour}</span>`+I.down,"Behaviour: "+behaviour,undefined,()=>go("behaviour")),el("field","+ Part","Add a part",undefined,()=>{if(parts.length>=E.MOST_PARTS)return toast("Nine parts at most");remember();const r=E.roomFor(parts,within()),n=E.newPart(parts,r.start,r.end,within());parts=[...parts,n];splice();go({part:n.id})}));
@@ -2238,7 +2243,7 @@ function render(){
  for(let k=0;k<30;k++)for(let i=1;i<xs.length;i++){const o=(wide[i-1]+wide[i])/2-(xs[i]-xs[i-1]);if(o>0){xs[i-1]=Math.max(wide[i-1]/2,xs[i-1]-o/2-.1);xs[i]=Math.min(w-wide[i]/2,xs[i]+o/2+.1)}}
  const used=at?.slot&&slots[at.slot]?partsOfSlot(slots[at.slot].id).map(p=>p.id):undefined;
  $("#labels").replaceChildren(...sorted.map((p,i)=>{const b=el("",names[i],names[i],p.id===part?.id,()=>openPart(p));b.style.cssText=`left:${xs[i]}px;top:${G.label-1}px;--k:${COL[p.role]}`;b.classList.toggle("off",part?p.id!==part.id:used?!used.includes(p.id)&&!used.includes("all"):false);return b}));
- if(at==="blend")$("#labels").replaceChildren(...(model()?.joins??[]).map(j=>joinAt(j,w,G)));
+ if(at==="blend")$("#labels").replaceChildren(...(model(slots,blend,tap)?.joins??[]).map(j=>joinAt(j,w,G)));
  edges(part);
  // what is chosen from, for what is open alone
  const P=$("#panel");P.replaceChildren();
@@ -2263,7 +2268,7 @@ function render(){
  else if(at==="blend"){
   P.append(row("Touch-ups","strip",Object.keys(TOUCHUPS).map(n=>{const b=el("does",`${n}<canvas></canvas>`,n,blend.name===n,()=>setBlend(touchup(n)));b.blend=[slots,touchup(n)];return b})));
   if(tall){const k=(key,text,max,say)=>knob(box("",[text]),{value:blend[key],min:0,max,step:key==="fade"?.02:.05,label:text,say,live:v=>{blend={...blend,name:"Custom",[key]:v,...(key==="fade"?{joins:{}}:{})};joinsNow();tick()},done:()=>hear()}),pc=v=>Math.round(v*100)+"%";
-   P.append(box("knobs",[k("match","Even out",1,pc),k("fade","Fades",1,v=>v.toFixed(2)+" s"),k("pitch","Match pitch",1,pc),k("tone","Match tone",1,pc),k("room","Room",1,pc)]))}
+   P.append(box("knobs",[k("match","Even out",1,pc),k("fade","Fades",1,v=>v.toFixed(2)+" s"),k("over","Overlap",1,pc),k("pitch","Match pitch",1,pc),k("tone","Match tone",1,pc),k("room","Room",1,pc)]))}
   const smooth=blend.name==="As it is"?touchup("Smooth"):blend;
   P.append(row("Remixes","strip",[...remixes.map(x=>{const b=el("does",`${x.slots.hold.how}<canvas></canvas>`,`Remix: ${["touch","hold","go"].map(s=>LABEL[s]+" "+x.slots[s].how+" "+nameOf(x.slots[s].id)).join(", ")}`,["touch","hold","go"].every(s=>slots[s]?.how===x.slots[s].how&&slots[s].id===x.slots[s].id),()=>{remember();slots=x.slots;blend=smooth;behaviour="Custom";render();hear()});b.blend=[x.slots,smooth];return b}),
    el("does","More…","More remixes",undefined,()=>{remixSeed++;remix()})]));
@@ -2280,7 +2285,7 @@ function joinAt(j,w,G){const b=el("join",`<span>${sayJoin(j)}</span>`,`Into ${LA
  b.onpointermove=e=>{if(!d||!b.moved&&Math.abs(e.clientX-d.x)<5)return;b.moved=true;const v=clamp(Math.round((d.v+(e.clientX-d.x)/120)*50)/50,0,1);blend={...blend,name:"Custom",joins:{...blend.joins,[j.slot]:v}};joinsNow();b.firstChild.textContent=v.toFixed(2)+" s";tick()};
  b.onpointerup=()=>{const on=d&&b.moved,before=d?.before;d=undefined;if(on){remember(before);render();hear()}};b.onpointercancel=()=>{if(d){blend=d.before.blend;d=undefined;render()}};
  b.onkeydown=k=>{const by={ArrowLeft:-.1,ArrowRight:.1}[k.key];if(!by)return;k.preventDefault();remember();blend={...blend,name:"Custom",joins:{...blend.joins,[j.slot]:clamp(+(fadeInto(j.slot)+by).toFixed(2),0,1)}};render();document.querySelector(`.join[data-slot=${j.slot}]`)?.focus();hear()};return b}
-const joinsNow=()=>{for(const j of model()?.joins??[]){const b=document.querySelector(`.join[data-slot=${j.slot}]`);if(b){b.firstChild.textContent=sayJoin(j);b.classList.toggle("jump",Math.abs(j.db)>=JUMP)}}};
+const joinsNow=()=>{for(const j of model(slots,blend,tap)?.joins??[]){const b=document.querySelector(`.join[data-slot=${j.slot}]`);if(b){b.firstChild.textContent=sayJoin(j);b.classList.toggle("jump",Math.abs(j.db)>=JUMP)}}};
 const openPart=p=>{if(at?.part===p.id)return go(null);go({part:p.id});hearPart(p)};
 function edges(part){const G=geo(),w=$("#map").clientWidth;for(const e of["start","end"]){const h=$("#e-"+e);h.hidden=!part;if(part){h.style.cssText=`left:${ox(part[e],w)}px;top:${G.y}px;height:${G.wave}px`;h.setAttribute("aria-valuenow",part[e].toFixed(2));h.setAttribute("aria-valuetext",part[e].toFixed(2)+" s")}}}
 
@@ -2303,6 +2308,6 @@ S.addEventListener("pointerup",lift);S.addEventListener("pointercancel",lift);
 function fit(){const h=$("#body").clientHeight,low=h<120,tall=h>=350;$("#app").toggleAttribute("data-tall",tall);$("#app").toggleAttribute("data-low",low);$("#map").style.setProperty("--map",(low?46:tall?Math.min(280,Math.max(200,h*.42)):Math.min(190,Math.max(130,h-114)))+"px");render()}
 new ResizeObserver(fit).observe($("#body"));
 SOUNDS["Spliced"]();take("Arp");setSize("mid");fit();
-window.state=()=>({blend,model:model(),remixes,dress:dressed(),at,slots,parts:parts.map(p=>[p.id,p.role,+p.start.toFixed(2),+p.end.toFixed(2)]),behaviour,bends,size,pulls,voices:voices.length});
+window.state=()=>({blend,model:model(),quick:model(slots,blend,true),remixes,dress:dressed(),at,slots,parts:parts.map(p=>[p.id,p.role,+p.start.toFixed(2),+p.end.toFixed(2)]),behaviour,bends,size,pulls,voices:voices.length});
 }
 </script></body></html>

@@ -10,18 +10,23 @@ Blend is a level inside Voice, opened by a button that counts the jumps (6 dB or
 
 ## As data
 
-A voice gains one optional field, `blend: {match, fade, pitch, tone, room, joins}`. The touch-ups (As it is, Even, Smooth, Melt) are such values. The sound and its parts are never rewritten.
+A voice gains one optional field, `blend: {match, fade, over, pitch, tone, room, joins}`. The touch-ups (As it is, Even, Smooth, Melt) are such values. The sound and its parts are never rewritten.
 
 | Value | What it does |
 |---|---|
 | match | a gain a moment, toward the mean of their loudest 0.2 s; at most 12 dB up, 24 down, and no peak lifted past -1 dB |
 | fade | seconds the old moment plays on under the new, and the new takes to go from the loudness it met to its own |
+| over | how loud a part that outlasts its moment stays under the next: 1 as it is, 0 gone; reached over the fade |
 | pitch | a shift toward the held moment's key, only when within 3 semitones |
 | tone | a treble shelf toward their mean brightness |
 | room | a send to one short reverb for all |
 | joins | a fade of its own, by the moment it leads into |
 
 A new moment always starts at once, at most 14 dB under its own loudness, so a touch is still answered immediately.
+
+## A part longer than its moment
+
+The owner: "each part overlaps if they're longer than their signal, so a hit and a tail might overlap". A tap ends before its hit does, so the tail starts on top of it. The longer part is not cut: it goes under the new one, by `over`, while both are heard. The picture has Tap and Hold, since a tap skips Held, and draws what still rings as thin bars over the new moment's. A new touch puts a ringing Let go under in the same way. In the app today a lift fades the touch's sound within 0.05 s (`lifted` in `web/sources/voice.ts`), so this needs a change there.
 
 ## Rules found by measuring
 
