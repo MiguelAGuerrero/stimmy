@@ -368,19 +368,26 @@
       .value-dial .dial-knob { fill: #e4e6ff; stroke: var(--accent); stroke-width: 2; }
       .value-dial .dial-hub { fill: var(--accent); }
       .value-dial.drag .dial-face { stroke: var(--accent); }
-      .value-pad { position: relative; width: 100%; height: 116px; border: 1.5px solid var(--line); border-radius: 12px; background: #141623; touch-action: none; cursor: grab; overflow: hidden; }
+      /* The canvas in small, its middle at the pad's (ui/visual-controls.ts, placePad). */
+      .value-visual:has(> .value-place) { display: block; }
+      .value-pad { position: relative; box-sizing: border-box; width: 100%; height: 196px; border: 1.5px solid var(--line); border-radius: 12px; background: #0d0f19; touch-action: none; cursor: grab; overflow: hidden; }
       .value-pad.drag { border-color: var(--accent); }
-      .value-pad .pad-line { position: absolute; background: var(--accent); opacity: 0.35; pointer-events: none; }
-      .value-pad .pad-line.across { left: 0; right: 0; height: 1px; }
-      .value-pad .pad-line.down { top: 0; bottom: 0; width: 1px; }
-      .value-pad .pad-middle { position: absolute; border: 0 dashed #5fe0e6; opacity: 0.55; pointer-events: none; }
+      .value-pad > * { position: absolute; pointer-events: none; }
+      .value-pad .pad-canvas { box-sizing: border-box; background: #171a29; border: 1px solid #ffffff38; }
+      .value-pad .pad-middle { border: 0 dashed #5fe0e6; opacity: 0.55; }
       .value-pad .pad-middle.holder { border-color: #ff6fae; }
+      .value-pad .pad-middle.canvas { border-color: #8a90b0; opacity: 0.4; }
       .value-pad .pad-middle.met { border-style: solid; opacity: 1; }
       .value-pad .pad-middle.across { left: 0; right: 0; border-top-width: 1px; }
       .value-pad .pad-middle.down { top: 0; bottom: 0; border-left-width: 1px; }
       .value-pad .pad-middle.across.met { border-top-width: 2px; margin-top: -1px; }
       .value-pad .pad-middle.down.met { border-left-width: 2px; margin-left: -1px; }
-      .value-pad .pad-dot { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: #e4e6ff; border: 2px solid var(--accent); box-sizing: border-box; pointer-events: none; }
+      .value-pad .pad-box { box-sizing: border-box; border: 1px solid var(--accent); border-radius: 3px; opacity: 0.6; }
+      .value-pad .pad-tether { height: 0; border-top: 1.5px dashed #ffd27a; transform-origin: 0 0; }
+      .value-pad .pad-origin { width: 12px; height: 12px; margin: -6px 0 0 -6px; box-sizing: border-box; border: 2px solid #ffd27a; border-radius: 50%; background: #0d0f19; }
+      .place-from { display: flex; align-items: center; gap: 7px; margin: 7px 2px 2px; color: var(--dim); font-size: 12.5px; line-height: 1.35; }
+      .place-from.aside::before { content: ""; flex: none; box-sizing: border-box; width: 11px; height: 11px; border: 2px solid #ffd27a; border-radius: 50%; }
+      .value-pad .pad-dot { width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: #e4e6ff; border: 2px solid var(--accent); box-sizing: border-box; pointer-events: none; }
       .blend-rows { flex-wrap: nowrap; margin-bottom: 8px; }
       .guide-mark .box-tools { transition: none; }
       body[data-mode="play"] .focus-bar { display: none; }
@@ -398,6 +405,7 @@
       .focus-crumb.here { display: inline-flex; align-items: center; min-height: 36px; padding: 0 6px; color: var(--text); font-weight: 600; }
       .focus-crumb-sep { flex: none; color: var(--faint); font-size: 13px; }
       .focus-back { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 18px; background: none; border: 0; color: var(--dim); }
+      .back-word { display: none; }
       .focus-back.add { color: #ffd27a; }
       .focus-back.danger { color: #ff9a8a; }
       .focus-status { margin: 4px 0 0; color: #ff9a8a; font-size: 12px; }
@@ -641,9 +649,9 @@
       .focus-bar[data-bar] .value-alone { overflow: hidden; }
       .focus-bar[data-bar] .value-alone > * { flex: 1; min-width: 0; }
       .focus-bar[data-bar] .value-alone > :not(:first-child), .focus-bar[data-bar] .value-alone > .linked-row > :not(.num:first-child) { display: none; }
-      .focus-bar[data-bar] .value-alone .num { grid-template-columns: 72px minmax(0, 1fr) 54px 36px !important; min-height: 44px; padding-left: 8px; }
+      .focus-bar[data-bar] .value-alone .num { grid-template-columns: 72px minmax(0, 1fr) 68px 36px !important; min-height: 44px; padding-left: 8px; }
       .focus-bar[data-bar] .value-alone .num > .num-head > .knob-name { display: block !important; }
-      .focus-bar[data-bar] .value-alone .num .num-field { grid-column: 3 !important; width: 54px !important; height: 32px !important; font-size: 16px !important; }
+      .focus-bar[data-bar] .value-alone .num .num-field { grid-column: 3 !important; width: 68px !important; height: 32px !important; font-size: 16px !important; }
       .focus-bar[data-bar] .value-alone .num > .row-link { grid-column: 4 !important; }
       /* A colour is its field, the whole row of it; how vivid is with the drawer higher. */
       .focus-bar[data-bar]:not(.in-state) .focus-body > .value-alone:has(> .value-colour) { padding: 0; border: 0; border-radius: 14px; background: none; }
@@ -1213,6 +1221,10 @@
       .guide-mark .middle-tag { fill: #5fe0e6; }
       .guide-mark .middle-tag.holder { fill: #ff6fae; }
       .guide-mark .middle-name { fill: #0a0a10; font-size: 12px; font-weight: 600; }
+      /* What a place is measured from, where that is not the canvas's middle (main.ts, drawOrigin). */
+      .guide-mark .origin-line { fill: none; stroke: #ffd27a; stroke-width: 1.5; stroke-dasharray: 4 4; pointer-events: none; }
+      .guide-mark circle.origin-dot { fill: #0b0c12; stroke: #ffd27a; stroke-width: 2; }
+      .guide-mark .origin-tag { fill: #ffd27a; pointer-events: none; }
       .guide-mark circle.middle-dot { fill: #fff; stroke: none; }
       .guide-mark .box-body { fill: transparent; pointer-events: all; cursor: move; touch-action: none; }
       .guide-mark circle.box-hit { fill: transparent; stroke: none; pointer-events: all; cursor: grab; touch-action: none; }
@@ -1304,6 +1316,16 @@
         .focus-bar[data-bar]:not(.in-state) > .canvas-views { grid-area: 3 / 2; align-self: end; height: 44px; margin: 0; padding: 2px; border: 1px solid var(--line2); }
         .focus-bar[data-bar]:not(.in-state) .canvas-views > .level-action { height: 38px; }
         .focus-bar[data-bar]:not(.in-state) .canvas-views > .level-action[aria-pressed="true"] { color: #fff; }
+        /* A value gone into: Back in words, then the values beside it in the tray, its own pressed. */
+        .focus-bar[data-bar][data-value]:not(.in-state) > .focus-head { margin-right: 8px; }
+        .focus-bar[data-bar][data-value]:not(.in-state) > .focus-head > :not(.focus-where) { display: none; }
+        .focus-bar[data-bar][data-value] .focus-where > .focus-back { display: flex; align-items: center; gap: 4px; width: auto; height: 44px; padding: 0 14px 0 8px; border: 1px solid var(--line2); border-radius: 16px; background: var(--raised); color: var(--text); font-size: 14px; }
+        .focus-bar[data-bar][data-value] .back-word { display: inline; }
+        .focus-bar[data-bar][data-value] > .canvas-views > .value-tile { height: 38px; border-radius: 12px; }
+        .focus-bar[data-bar][data-value] > .canvas-views > .value-tile[aria-pressed="true"] { background: #303a75; }
+        .focus-bar[data-bar][data-value] > .canvas-views > .value-tile[aria-pressed="true"] .value-face { color: #fff; }
+        /* Its number is on the slider. */
+        .focus-bar[data-bar][data-value] > .canvas-views > .value-tile[aria-pressed="true"] b { display: none; }
         /* At its lowest with no toolbar to show, the trail and the tray alone. */
         .focus-bar[data-lay="low"]:not([data-bar]) > .canvas-views { height: 46px; margin: auto 0 6px; }
         .focus-bar[data-lay="low"]:not([data-bar]) > .canvas-views > .level-action { height: 38px; }

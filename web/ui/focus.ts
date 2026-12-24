@@ -42,7 +42,7 @@
 import { addedAt, EMITTERS, allAlike, inEverySlot, inRoom, fixedSize, byItself, emptyPath, emptySlots, entriesIn, filtersIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, wrappedIn, takenOffAt, withPathAt, movedInto, movedStep, partLabel, pathSplit, repeatGroup, rootFor, withArrangement } from "./compose.ts";
 import { formulaField, type Ui, addPanel, entryFace, partName, applyStrip, propertyLabel, rowScale, withLock, groupBody, knobRows, madeBody, pathPreview, placeRows, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
 import { switched } from "./compose.ts";
-import { dial, placePad, type Placing } from "./visual-controls.ts";
+import { dial, placePad, type Placing, type Standing } from "./visual-controls.ts";
 import { blendStrip, previewTile, showChosen } from "./blend-section.ts";
 import { canvasActions, type CanvasAction } from "./canvas-actions.ts";
 import { emptyView } from "./empty-view.ts";
@@ -64,7 +64,7 @@ import { componentIcon, expressionIcon, icon, type IconName } from "./icons.ts";
 import { amountOf, linkedRow, type Picking, type RowLinks } from "./link-rows.ts";
 import { playedIn, withMotion } from "../parts.ts";
 import { liesFlat, measuredRows, measureOf, shownAs, SIDE_OF, sideOf, SIDES, sizeKey, type MeasuredRow, type Measuring, type Side } from "./measures.ts";
-import { counted, fallbackScale, heldIn, numberControl } from "./number.ts";
+import { counted, fallbackScale, heldIn, numberControl, placeScale } from "./number.ts";
 import { reveal } from "./shell.ts";
 import type { VoiceAt, VoiceShown } from "./voice-view.ts";
 import { idleIn, voiceOn, wayOf } from "./voices.ts";
@@ -97,6 +97,8 @@ export interface FocusHooks {
   readonly expression?: { readonly text: (property: string, measure?: Shown) => string | undefined; readonly view: (property: string, plain: HTMLElement, links: RowLinks, picking: Picking, measure?: Shown) => ExpressionView | undefined };
   /** A component's place taken on its pad, caught on the middles it can meet; undefined where there are none to find. */
   readonly placing?: (component: string) => Placing | undefined;
+  /** Where a component's place, or a whole entity's (`entity:name`), is on the canvas, and what it is measured from. */
+  readonly standing?: (component: string) => Standing | undefined;
   /** The colour at `prefix` (`circle.fill`) as a finger goes over its field, shown in the scene until it is made or let go of (undefined). */
   readonly tinting?: (prefix: string, colour: Oklch | undefined) => void;
   /** The racks on the chosen entity. */
@@ -695,7 +697,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // From a view of a row, back to the list the row is in.
     const above = up !== undefined && leave === undefined && peek !== undefined && peek.key === whereKey() && up.section === undefined && up.value === undefined && items === shown ? peek.back : up;
     if (above !== undefined) {
-      const back = el("button", "focus-back", icon("back"));
+      // In words where a value has the toolbar to itself: there ‹ alone was not read as the way out of it.
+      const back = el("button", "focus-back", icon("back"), el("span", "back-word", "Back"));
       back.type = "button";
       back.title = back.ariaLabel = `Back to ${above.label}`;
       back.addEventListener("click", goTo(above));
@@ -1602,8 +1605,48 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       }
       return tile.element;
     };
+    const colourTile = (prefix: string, label: string) => {
+      const taken = takenFrom(prefix);
+      const tile = el("button", "value-tile colour", el("small", "", label.replace(/ colour$/, ""), ...(taken === undefined || taken.own ? [] : [el("span", "slot-from", ` ${taken.from}`)])), taken === undefined || taken.own ? el("i", "value-swatch") : pictureOf("hue", taken.given, taken.spots) as unknown as HTMLElement);
+      tile.type = "button";
+      tile.dataset.value = prefix;
+      tile.setAttribute("aria-label", label);
+      tile.style.setProperty("--swatch", oklchToHex(colourOf(prefix)));
+      tile.addEventListener("click", () => go(focus, name, prefix));
+      return tile;
+    };
+    const tileFor = (row: ValueRow): HTMLElement => {
+      const taken = takenFrom(row.key);
+      return taken === undefined || taken.own ? tileOf(row) : givenTile(taken.look, taken.given, taken.spots, () => go(focus, name, row.key), { from: taken.from });
+    };
+    /** Pressed again, the tile of what is open lets go of it. */
+    const pressedTile = (tile: HTMLElement) => {
+      tile.setAttribute("aria-pressed", "true");
+      tile.addEventListener("click", (event) => {
+        event.stopImmediatePropagation();
+        go(focus, name);
+      }, { capture: true });
+    };
+    /**
+     * At the drawer's lowest, a value gone into has the row over the tray, and the tray holds the values beside it in
+     * place of the views, its own pressed, after Back: so it is plain where this is and how to leave it.
+     */
+    const besides = () => {
+      if (!bare || valued === undefined) return;
+      const on = inColour(valued) ? valued.slice(0, -2) : valued;
+      const tiles = all.flatMap((row): HTMLElement[] => {
+        const prefix = row.key.slice(0, -2);
+        return !inColour(row.key) ? [tileFor(row)] : row.key.endsWith(".l") ? [colourTile(prefix, colours.get(prefix)!.label)] : [];
+      });
+      const its = tiles.find((tile) => tile.dataset.value === on);
+      if (its !== undefined) pressedTile(its);
+      views.replaceChildren(...tiles);
+      element.toggleAttribute("data-value", true);
+      inView();
+    };
     const hue = valued === undefined ? undefined : colours.get(valued);
     if (hue !== undefined && valued !== undefined) {
+      besides();
       const prefix = valued;
       head.replaceChildren(crumbs([...trail.slice(0, -1), here, { label: hue.label }]));
       const areas = colourPicking(prefix);
@@ -1648,20 +1691,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         }
         const down = found.find((other) => other.key === `${prefix}.y`);
         const heldDown = down === undefined ? undefined : heldIn(down.element);
-        if (heldDown !== undefined) row.element.before(el("div", "value-visual", placePad("place", held, heldDown, () => hooks.placing?.(prefix))));
+        if (heldDown !== undefined) row.element.before(el("div", "value-visual", placePad("place", held, heldDown, () => hooks.standing?.(prefix), () => hooks.placing?.(prefix))));
       }
       return;
     }
     /** Every value a tile, the one open pressed: `spot` is where it was, once it has been taken out of the view. */
     const tiled = (spot?: HTMLElement) => {
       for (const [prefix, { label, rows }] of colours) {
-        const taken = takenFrom(prefix);
-        const tile = el("button", "value-tile colour", el("small", "", label.replace(/ colour$/, ""), ...(taken === undefined || taken.own ? [] : [el("span", "slot-from", ` ${taken.from}`)])), taken === undefined || taken.own ? el("i", "value-swatch") : pictureOf("hue", taken.given, taken.spots) as unknown as HTMLElement);
-        tile.type = "button";
-        tile.dataset.value = prefix;
-        tile.setAttribute("aria-label", label);
-        tile.style.setProperty("--swatch", oklchToHex(colourOf(prefix)));
-        tile.addEventListener("click", () => go(focus, name, prefix));
+        const tile = colourTile(prefix, label);
         for (let box = rows.l.element.parentElement!; box !== view; box = box.parentElement!) box.classList.add("value-through");
         view.classList.add("value-tiles");
         rows.l.element.replaceWith(tile);
@@ -1669,20 +1706,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         rows.h.element.remove();
       }
       for (const row of found) {
-        const taken = takenFrom(row.key);
-        const tile = taken === undefined || taken.own ? tileOf(row) : givenTile(taken.look, taken.given, taken.spots, () => go(focus, name, row.key), { from: taken.from });
+        const tile = tileFor(row);
         const was = row === it && spot !== undefined ? spot : row.element;
         // One grid of them, whatever they were grouped in.
         for (let box = was.parentElement!; box !== view; box = box.parentElement!) box.classList.add("value-through");
         view.classList.add("value-tiles");
         was.replaceWith(tile);
-        if (row === it) {
-          tile.setAttribute("aria-pressed", "true");
-          tile.addEventListener("click", (event) => {
-            event.stopImmediatePropagation();
-            go(focus, name);
-          }, { capture: true });
-        }
+        if (row === it) pressedTile(tile);
       }
     };
     if (it === undefined) {
@@ -1690,6 +1720,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       head.replaceChildren(crumbs(trail));
       return tiled();
     }
+    besides();
     // One of a colour's numbers is under its colour.
     const under = inColour(it.key) ? colours.get(it.key.slice(0, -2)) : undefined;
     // A level named for its one value (a layout's "how many") says it once.
@@ -1737,11 +1768,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const own = linkable(ui, component);
     return [folding(el("section", "level-section", ...(["angle", "scale", "wide", "tall", "x", "y"] as const).filter((key) => properties[key]?.section === "transform").map((key) => {
       const { rest, label } = properties[key]!;
-      const reach = Math.max(100, 2 * Math.abs(rest));
       return own.row!(key, numberControl({
         label: label ?? key,
         value: rest,
-        scale: key === "angle" ? { min: Math.min(-180, rest), max: Math.max(180, rest) } : key === "scale" || key === "wide" || key === "tall" ? { min: 0, max: Math.max(2, 2 * rest) } : { min: -reach, max: reach },
+        scale: key === "angle" ? { min: Math.min(-180, rest), max: Math.max(180, rest) } : key === "scale" || key === "wide" || key === "tall" ? { min: 0, max: Math.max(2, 2 * rest) } : placeScale(rest),
         home: key === "scale" || key === "wide" || key === "tall" ? 1 : 0,
         zero: key === "angle" || key === "x" || key === "y",
         key: `level:${component}.${key}`,
@@ -2842,6 +2872,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   };
   const drawLevel = (definition: EntityDefinition) => {
     element.dataset.at = focus.at;
+    element.removeAttribute("data-value");
     head.replaceChildren();
     body.replaceChildren();
     scope = undefined;
@@ -2867,15 +2898,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           const name = scene.chosen();
           body.append(section("Transform", ...(["x", "y"] as const).map((key) => {
             const at = scene.position(name)[key];
-            const reach = Math.max(100, 2 * Math.abs(at));
+            const label = key === "x" ? "across" : "down";
             return numberControl({
-              label: key,
+              label,
               value: at,
-              scale: { min: -reach, max: reach },
+              scale: placeScale(at),
               home: 0,
               zero: true,
               key: `entity:${name}.${key}`,
-              head: [el("span", "knob-name", key)],
+              head: [el("span", "knob-name", label)],
               set: (value) => {
                 scene.move(name, { ...scene.position(name), [key]: value });
                 return undefined;

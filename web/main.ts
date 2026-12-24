@@ -83,7 +83,7 @@ import { playedRoom, playScale } from "./room.ts";
 import { CANVAS, copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, saveMine, stashDeleted } from "./scenes/mine.ts";
 import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
 import { caught, lineLabel, linesAt, spanOf, type Middle, type MiddleLine } from "./ui/middles.ts";
-import type { Placing } from "./ui/visual-controls.ts";
+import { isAside, type Placing, type Standing } from "./ui/visual-controls.ts";
 import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { addPart, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
 import { ROOM, deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
@@ -2232,7 +2232,8 @@ function drawGuides(): void {
   // The bar along the top while a driver is in hand, or the switch in the corner: no handle goes under it.
   const bar = sceneView.querySelector<HTMLElement>(".pick-banner:not([hidden])") ?? (scopeSwitch.hidden ? undefined : scopeSwitch);
   const met = middleLines === undefined ? "" : JSON.stringify([middleLines.on.frame, middleLines.at]);
-  const shownAs = `${key}|${bar?.className ?? ""}|${met}`;
+  const origin = boxed === undefined ? undefined : originNow();
+  const shownAs = `${key}|${bar?.className ?? ""}|${met}|${origin === undefined ? "" : JSON.stringify(origin)}`;
   if (shownAs === guidesShown) return;
   guidesShown = shownAs;
   const svg = (tag: string, attributes: Record<string, string>) => {
@@ -2339,6 +2340,7 @@ function drawGuides(): void {
     children.push(svg("circle", { class: "part-ring", cx: x, cy: y, r: String(partRing.r) }));
   }
   if (boxed !== undefined) children.push(drawBox(boxed, svg, inSight));
+  if (origin !== undefined) children.push(drawOrigin(origin, svg, view, tools === null ? 0 : tools.offsetHeight + 8));
   // Being moved, it has the lines it can meet and no handles over them.
   if (middleLines !== undefined) return guideMark.replaceChildren(...children, drawMiddles(middleLines, svg, view, tools === null || sideways.matches || focusBar?.tall === true ? 0 : tools.offsetHeight + 8));
   guideMark.replaceChildren(...children, ...reshape, ...fills);
@@ -2790,6 +2792,9 @@ interface Middles {
   /** Where it is as the drag begins, by its own middle, and how far it goes from there. */
   readonly from: Point;
   readonly half: Sides;
+  /** Its place, which for a line is its end, and what its numbers are measured from. */
+  readonly place: Point;
+  readonly holder?: string;
 }
 /** The lines showing while something is dragged (docs/mockups/centre-guides.html). */
 let middleLines: { readonly on: Middles; readonly at: Point; readonly lines: readonly MiddleLine[] } | undefined;
@@ -2801,7 +2806,7 @@ let snapping = (() => { try { return localStorage.getItem("stimmy.snap") !== "0"
 function canvasMiddle(entity: string): Middle {
   const { left, top, width, height } = playedFrame();
   const { x, y } = world.placed[entity]!;
-  return { label: SCENES[sceneName]?.label ?? "the scene", x: -x, y: -y, box: { left: left - x, right: left + width - x, top: top - y, bottom: top + height - y }, holder: true };
+  return { label: "canvas", x: -x, y: -y, box: { left: left - x, right: left + width - x, top: top - y, bottom: top + height - y }, holder: true };
 }
 /** What the box is round, dragged from where it is: the middle of what holds it and of each thing beside it. */
 function middlesOf(entity: string, definition: EntityDefinition, boxed: Boxed): Middles {
@@ -2845,7 +2850,7 @@ function middlesOf(entity: string, definition: EntityDefinition, boxed: Boxed): 
     const home = turned(rest, frame.angle - own.angle, own_.scale / (own.scale || 1));
     const far = (room: Middle) => Math.hypot(room.x - place.x + home.x, room.y - place.y + home.y);
     const room = rooms.reduce((best, it) => (far(it) < far(best) ? it : best));
-    return { frame: there, middles: [room, ...(same(room, whole) ? [] : [{ ...whole, holder: false }])], from, half };
+    return { frame: there, middles: [room, ...(same(room, whole) ? [] : [{ ...whole, holder: false }])], from, half, place, holder: "its own place in the layout" };
   }
   // What holds it: past what a layout made of each copy, to the layout itself.
   let parent = components[boxed.shape?.shaping.shown ?? control]?.parent;
@@ -2891,7 +2896,70 @@ function middlesOf(entity: string, definition: EntityDefinition, boxed: Boxed): 
   }
   // At the middle of what holds it both ways, one says no more than that does: its own shape, most often.
   const middles = [holder, ...(holder === whole ? [] : [{ ...whole, holder: false }]), ...beside.filter((it) => !same(it, holder))];
-  return { frame: there, middles, from, half };
+  // Its numbers are from the middle of the nearest thing it is in: a copy's, else what holds it, else the whole.
+  const direct = components[boxed.shape?.shaping.shown ?? control]?.parent;
+  const inside_ = direct === undefined ? `the middle of ${wholeLabel(entity)}` : direct === parent ? `the middle of ${labelled(direct)}` : "its own place in the layout";
+  return { frame: there, middles, from, half, place, holder: inside_ };
+}
+/** What an entity is called where it is what a place is in: as the scene, where it is all there is. */
+const wholeLabel = (entity: string): string => (onlyOne() === entity ? sceneLabel() : labelOf(entity));
+/** What the whole of an entity can meet: the canvas's middle. */
+const middlesOfWhole = (entity: string, boxed: Boxed): Middles => ({ frame: boxed.frame, middles: [canvasMiddle(entity)], from: { x: 0, y: 0 }, place: { x: 0, y: 0 }, half: boxed.sides });
+/** `component`'s place, or a whole entity's (`entity:name`), on the canvas, and what it is measured from (ui/visual-controls.ts). */
+function standing(component: string): Standing | undefined {
+  const entity = selected;
+  const definition = shownDefinition(entity);
+  const boxed = boxNow({ ...world.entities[entity]!, definition }, focusBar?.focus ?? { at: "none" });
+  if (boxed === undefined) return undefined;
+  const { width, height } = playedFrame();
+  const canvas = { width, height };
+  const placed = world.placed[entity]!;
+  if (boxed.whole === true) {
+    if (component !== `entity:${entity}`) return undefined;
+    const { position, parent } = world.entities[entity]!;
+    const origin = { x: placed.x - position.x, y: placed.y - position.y };
+    return { canvas, origin, angle: 0, scale: 1, box: boxed.sides, from: parent === undefined ? "the middle of the canvas" : `the middle of ${wholeLabel(parent)}` };
+  }
+  if (boxed.control !== component || definition.components?.[component] === undefined) return undefined;
+  const { frame, own } = boxed;
+  const { place, from, half, holder, frame: there } = middlesOf(entity, definition, boxed);
+  const properties = componentProperties(definition.components[component]!, LIBRARY);
+  const angle = frame.angle - own.angle;
+  const scale = frame.scale / there.scale / (own.scale || 1) || 1;
+  const by = turned({ x: properties.x?.rest ?? 0, y: properties.y?.rest ?? 0 }, angle, scale);
+  const aside = { x: from.x - place.x, y: from.y - place.y };
+  return {
+    canvas, angle, scale, from: holder ?? "",
+    origin: { x: placed.x + place.x - by.x, y: placed.y + place.y - by.y },
+    box: { left: half.left + aside.x, right: half.right + aside.x, top: half.top + aside.y, bottom: half.bottom + aside.y },
+  };
+}
+/** What the place being set is measured from, where that is not the canvas's middle: a ring there, tethered to the thing, with its name. Nothing while no place is open or moved. */
+function originNow(): { readonly at: Point; readonly to: Point; readonly label: string } | undefined {
+  const component = /^(.+)\.[xy]$/.exec(focusBar?.value ?? "")?.[1] ?? (moving && focusBar?.view === "Transform" ? guideDragging : undefined);
+  if (component === undefined || focusBar === undefined) return undefined;
+  const it = standing(component);
+  if (it === undefined || !isAside(it)) return undefined;
+  const { x, y } = world.placed[selected]!;
+  const boxed = boxNow({ ...world.entities[selected]!, definition: shownDefinition(selected) }, focusBar.focus);
+  return boxed === undefined ? undefined : { at: onScreen()({ x: it.origin.x - x, y: it.origin.y - y }), to: boxed.frame, label: it.from };
+}
+function drawOrigin({ at, to, label }: NonNullable<ReturnType<typeof originNow>>, svg: (tag: string, attributes: Record<string, string>) => Element, view: { readonly width: number; readonly height: number }, foot: number): Element {
+  const n = (v: number) => v.toFixed(1);
+  const between = (v: number, low: number, high: number) => Math.max(low, Math.min(v, high));
+  const text = `from ${label}`;
+  const wide = text.length * 6.7 + 16;
+  // Beside the ring, on the side away from the thing, and always in sight.
+  const x = between(at.x - wide / 2, 6, view.width - wide - 6);
+  const y = between(to.y > at.y ? at.y - 34 : at.y + 12, 6, view.height - foot - 24);
+  const group = svg("g", { class: "origin" });
+  group.append(
+    svg("path", { class: "origin-line", d: `M${n(at.x)} ${n(at.y)}L${n(to.x)} ${n(to.y)}` }),
+    svg("circle", { class: "origin-dot", cx: n(at.x), cy: n(at.y), r: "5" }),
+    svg("rect", { class: "origin-tag", x: n(x), y: n(y), width: n(wide), height: "22", rx: "11" }),
+    Object.assign(svg("text", { class: "middle-name", x: n(x + wide / 2), y: n(y + 15), "text-anchor": "middle" }), { textContent: text }),
+  );
+  return group;
 }
 /** A drag by `moved`, in px on the screen: caught on a middle that is close (within `reach`, on the entity, if it is dragged elsewhere than on the scene), its lines shown. */
 function metMiddles(on: Middles, moved: Point, reach: number | Point = MIDDLE.catch / on.frame.scale): Point & { readonly caught: boolean } {
@@ -2906,40 +2974,46 @@ function metMiddles(on: Middles, moved: Point, reach: number | Point = MIDDLE.ca
 }
 /** `component`'s place taken on the drawer's pad (ui/visual-controls.ts): caught on the middles as on the scene, the scene held still under it. */
 function placing(component: string): Placing | undefined {
+  showOnPad(true);
+  const it = placed(component);
+  if (it === undefined) showOnPad(false);
+  return it;
+}
+function placed(component: string): Placing | undefined {
   const entity = selected;
   const definition = shownDefinition(entity);
   const boxed = boxNow({ ...world.entities[entity]!, definition }, focusBar?.focus ?? { at: "none" });
-  if (boxed === undefined || boxed.control !== component) return undefined;
-  const on = middlesOf(entity, definition, boxed);
+  const whole = boxed?.whole === true && component === `entity:${entity}`;
+  if (boxed === undefined || (!whole && boxed.control !== component)) return undefined;
+  const on = whole ? middlesOfWhole(entity, boxed) : middlesOf(entity, definition, boxed);
+  const middle = world.placed[entity]!;
   const { frame, own, shape, path } = boxed;
   const values = { ...world.entities[entity]!.state.values };
   // Its numbers are in the frame of what holds it: turned and scaled from there to the entity, and back.
   const angle = frame.angle - own.angle;
   const scale = frame.scale / on.frame.scale / (own.scale || 1) || 1;
-  const upright = Math.abs(Math.sin((angle * Math.PI) / 180)) < 1e-3 && Math.cos((angle * Math.PI) / 180) > 0;
   moving = true;
   guideDragging = component;
   return {
     move(by, reach) {
       const asked = turned(by, angle, scale * on.frame.scale);
-      const [c, s] = [Math.abs(Math.cos((angle * Math.PI) / 180)), Math.abs(Math.sin((angle * Math.PI) / 180))];
-      const at = metMiddles(on, asked, { x: (c * reach.x + s * reach.y) * scale, y: (s * reach.x + c * reach.y) * scale });
+      const at = metMiddles(on, asked, reach * scale);
       const moved = turned(at, -angle, 1 / (scale * on.frame.scale));
       // Seen at once, as it is on the scene: the edit itself waits for a step.
       if (shape !== undefined) dragPreview = { entity, values: previewedAs(definition, shape.shaping, { ...NO_CHANGE, dx: moved.x, dy: moved.y }, values, LIBRARY) };
-      else if (path === undefined || component === pathName(path.group)) dragPreview = { entity, values: Object.fromEntries((["x", "y"] as const).map((key) => [`${component}.${key}`, (values[`${component}.${key}`] ?? 0) + moved[key]])) };
+      else if (!whole && (path === undefined || component === pathName(path.group))) dragPreview = { entity, values: Object.fromEntries((["x", "y"] as const).map((key) => [`${component}.${key}`, (values[`${component}.${key}`] ?? 0) + moved[key]])) };
       applyDragPreview();
       guidesShown = "";
       needsDraw = true;
-      const lines = middleLines!.lines.map((line) => ({ axis: line.axis, by: (line.at - on.from[line.axis]) / scale, met: line.met, holder: line.of.some((middle) => middle.holder) }));
-      // Turned, its numbers do not run as the lines do: the scene shows them alone.
-      return { ...moved, lines: upright ? lines : [] };
+      const lines = middleLines!.lines.map((line) => ({ axis: line.axis, at: line.at + middle[line.axis], met: line.met, holder: line.of.some((middle) => middle.holder) }));
+      return { ...moved, lines };
     },
     done() {
       dragPreview = undefined;
       moving = false;
       middleLines = undefined;
       guideDragging = undefined;
+      showOnPad(false);
       guidesShown = "";
       needsDraw = true;
     },
@@ -2995,7 +3069,7 @@ function dragWhole(event: PointerEvent, boxed: Boxed, what: string): void {
   const from = world.entities[entity]!.position;
   const start = { x: event.clientX, y: event.clientY };
   const to = onScreen();
-  const middles: Middles = { frame: boxed.frame, middles: [canvasMiddle(entity)], from: { x: 0, y: 0 }, half: boxed.sides };
+  const middles = middlesOfWhole(entity, boxed);
   let moved = false;
   moving = true;
   const move = (e: PointerEvent) => {
@@ -3917,6 +3991,7 @@ focusBar = attachFocus({
   registry: LIBRARY,
   definition: () => shownDefinition(selected),
   placing,
+  standing,
   tinting,
   expression: {
     // In a state, a value is the number it adds to whatever it is.
@@ -5292,6 +5367,8 @@ let dulled = false;
 let aloneEntity: string | undefined;
 /** Whether the view is fitted to the part, rather than the canvas as it is. Off again for every other part. */
 let fitted = false;
+/** A place is held on its pad: the whole canvas shows, as on the pad, not the view close round the thing, which it would leave. */
+let onPad = false;
 /** Whether Edit has shown yet. */
 let aloneSeen = false;
 /** What `aloneNow` was worked out from. */
@@ -5354,7 +5431,7 @@ function watchAlone(): boolean {
   // Tried, it is what the level is of, with all it holds, and not a row of it: what is touched is what is seen.
   const lit = point?.only !== undefined && point.entity === undefined ? { ...now!, members: point.only } : now;
   const whole = dulled && lit !== undefined && aloneEntity === undefined && triedNow() ? wholeOf(live.definition, focusBar?.focus ?? { at: "none" }, now!, LIBRARY) : lit;
-  aloneView = on && whole !== undefined && lit !== undefined && !inScene ? { ...whole, ...(fitted ? aloneFrame(live, lit, places) : raisedView(live, dulled ? levelOf(now!) : lit, places)) } : undefined;
+  aloneView = on && whole !== undefined && lit !== undefined && !inScene ? { ...whole, ...(onPad ? canvasView() : fitted ? aloneFrame(live, lit, places) : raisedView(live, dulled ? levelOf(now!) : lit, places)) } : undefined;
   scopeSwitch.hidden = !on || now === undefined;
   fitButton.hidden = aloneView === undefined;
   fitButton.setAttribute("aria-pressed", String(fitted));
@@ -5379,6 +5456,20 @@ function raisedView(live: LiveEntity, now: Shown, places: Readonly<Record<string
   const mid = { x: room.width / 2 + viewPan.x, y: room.height / 2 + viewPan.y, scale: editScale(room) };
   // By the middle of what is framed.
   return between(mid, high, high.middle, t);
+}
+
+/** The whole canvas in what shows of the view, however that is moved and zoomed. */
+function canvasView(): Framing {
+  const room = editRoom();
+  return { x: room.width / 2, y: room.height / 2, scale: editScale(room) / viewZoom };
+}
+function showOnPad(on: boolean): void {
+  if (onPad === on) return;
+  onPad = on;
+  watchAlone();
+  resize();
+  guidesShown = "";
+  needsDraw = true;
 }
 
 const sceneEdge = document.querySelector<HTMLElement>("#sceneEdge")!;

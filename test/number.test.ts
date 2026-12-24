@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { arrowStep, counted, decimalsFor, fallbackScale, fineFactor, fromFraction, rounded, toFraction } from "../web/ui/number.ts";
+import { arrowStep, counted, decimalsFor, fallbackScale, fineFactor, fromFraction, placeScale, rounded, toFraction } from "../web/ui/number.ts";
 import { LIBRARY } from "../src/library/index.ts";
 
 test("a straight track maps a value to its share and back, held to the ends", () => {
@@ -58,4 +58,15 @@ test("an arrow key moves a count by one at least", () => {
 test("what is drawn to a whole number says it is a count", () => {
   for (const [kind, key] of [["polygon", "sides"], ["free", "corners"], ["form", "points"], ["voice", "wave"]] as const) assert.equal(LIBRARY.components![kind]!.properties[key]!.whole, true, `${kind}.${key}`);
   assert.equal(LIBRARY.effects!.kaleidoscope!.properties.folds!.whole, true);
+});
+
+test("a place has no ends: its track is longer than wherever it is, and goes on past them", () => {
+  assert.deepEqual([placeScale(0).min, placeScale(0).max], [-200, 200]);
+  for (const at of [0, 99, 160, 161, 200, -350, 5000]) {
+    const scale = placeScale(at);
+    assert.ok(scale.max > Math.abs(at) && scale.min < -Math.abs(at), `${at} has room either side`);
+    assert.ok(Math.abs(fromFraction(toFraction(at, scale), scale) - at) < 1e-9);
+  }
+  assert.equal(fromFraction(1.5, placeScale(0)), 400);
+  assert.equal(fromFraction(1.5, { min: -200, max: 200 }), 200);
 });

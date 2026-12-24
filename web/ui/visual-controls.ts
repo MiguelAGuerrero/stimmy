@@ -6,7 +6,7 @@
  */
 
 import { grab, type Held } from "./number.ts";
-import { snapped, type Point } from "./shape-box.ts";
+import { snapped, turned, type Point, type Sides } from "./shape-box.ts";
 
 const SVG = "http://www.w3.org/2000/svg";
 const svg = (tag: string, attributes: Record<string, string | number>) => {
@@ -86,32 +86,122 @@ export function dial(label: string, turn: Held): HTMLElement {
 const CATCH = 7;
 /** A place held on its pad: `move` is how far it goes, once caught, for how far it is asked to and how near catches it, all in its own numbers. */
 export interface Placing {
-  move(by: Point, reach: Point): Point & { /** The middles near, by how far each is from where the drag began. */ readonly lines: readonly { readonly axis: "x" | "y"; readonly by: number; readonly met: boolean; readonly holder: boolean }[] };
+  move(by: Point, reach: number): Point & { /** The middles near, by where each is on the canvas. */ readonly lines: readonly { readonly axis: "x" | "y"; readonly at: number; readonly met: boolean; readonly holder: boolean }[] };
   done(): void;
 }
+/** Where a place is on the canvas: its numbers are across and down from `origin`, turned by `angle` and scaled. All of it in the canvas's units, from its middle. */
+export interface Standing {
+  readonly canvas: { readonly width: number; readonly height: number };
+  readonly origin: Point;
+  readonly angle: number;
+  readonly scale: number;
+  /** What is placed, round its place. */
+  readonly box: Sides;
+  /** What the numbers are measured from: "the middle of card". */
+  readonly from: string;
+}
 
-/** A place, as a pad: the dot is where it is, across and down, in the room its two ranges give; `take` finds the middles it is caught on. */
-export function placePad(label: string, across: Held, down: Held, take?: () => Placing | undefined): HTMLElement {
-  const root = document.createElement("div");
-  root.className = "value-pad";
-  root.setAttribute("role", "group");
-  root.setAttribute("aria-label", label);
-  const [x, y, dot] = [document.createElement("i"), document.createElement("i"), document.createElement("span")];
-  x.className = "pad-line across";
-  y.className = "pad-line down";
-  dot.className = "pad-dot";
-  root.append(x, y, dot);
-  const share = (held: Held, value = held.value) => (value - held.scale.min) / Math.max(held.scale.max - held.scale.min, 1e-9);
-  const show = () => {
-    const [fx, fy] = [share(across), share(down)].map((f) => `${(100 * Math.min(Math.max(f, 0), 1)).toFixed(2)}%`) as [string, string];
-    dot.style.left = y.style.left = fx;
-    dot.style.top = x.style.top = fy;
+/** Whether a place is measured from somewhere other than the canvas's middle, so that it needs saying. */
+export const isAside = ({ origin }: Pick<Standing, "origin">): boolean => Math.hypot(origin.x, origin.y) >= 0.5;
+
+/** What a place is measured from, in words, and where that is when it is not the canvas's middle. */
+export function measuredFrom(standing: Pick<Standing, "origin" | "from">): string {
+  if (!isAside(standing)) return "Measured from the middle of the canvas";
+  const { x, y } = standing.origin;
+  const far = [[Math.round(x), "to the right", "to the left"], [Math.round(y), "down", "up"]] as const;
+  const ways = far.flatMap(([by, more, less]) => (by === 0 ? [] : [`${Math.abs(by)} ${by > 0 ? more : less}`]));
+  return `Measured from ${standing.from}${ways.length === 0 ? "" : `, ${ways.join(" and ")} of the canvas's middle`}`;
+}
+
+/** How many px a unit of the canvas is on a pad of `width` by `height`: the whole canvas in it, and `also`, wherever they are, its middle at the pad's. */
+export function padScale({ width, height }: { readonly width: number; readonly height: number }, canvas: Standing["canvas"], also: readonly Point[], edge = 13): number {
+  const across = Math.max(canvas.width / 2, ...also.map((p) => Math.abs(p.x)), 1);
+  const down = Math.max(canvas.height / 2, ...also.map((p) => Math.abs(p.y)), 1);
+  return Math.max(Math.min((width / 2 - edge) / across, (height / 2 - edge) / down), 1e-6);
+}
+
+/**
+ * A place, on the canvas in small: the canvas's middle is the pad's, and the dot is where the thing is on it, whatever
+ * its numbers are measured from; that is a ring, tethered to it, and said under the pad. `take` finds the middles it is caught on.
+ */
+export function placePad(label: string, across: Held, down: Held, stand?: () => Standing | undefined, take?: () => Placing | undefined): HTMLElement {
+  const pad = document.createElement("div");
+  pad.className = "value-pad";
+  pad.setAttribute("role", "group");
+  pad.setAttribute("aria-label", label);
+  const part = (name: string) => {
+    const it = document.createElement("i");
+    it.className = name;
+    pad.append(it);
+    return it;
   };
-  show();
+  const [canvas, box] = [part("pad-canvas"), part("pad-box")];
+  const [upright, level] = [part("pad-middle canvas down"), part("pad-middle canvas across")];
+  const [tether, ring, dot] = [part("pad-tether"), part("pad-origin"), part("pad-dot")];
+  const said = document.createElement("small");
+  said.className = "place-from";
+  const root = document.createElement("div");
+  root.className = "value-place";
+  root.append(pad, said);
+
+  let on: Standing = { canvas: { width: 400, height: 400 }, origin: { x: 0, y: 0 }, angle: 0, scale: 1, box: { left: 0, right: 0, top: 0, bottom: 0 }, from: "" };
+  let [k, width, height] = [1, 0, 0];
+  /** The place now, on the canvas; and the middle of what is there, which for a line is not its place. */
+  const placed = (): Point => {
+    const p = turned({ x: across.value, y: down.value }, on.angle, on.scale);
+    return { x: on.origin.x + p.x, y: on.origin.y + p.y };
+  };
+  const middle = (): Point => {
+    const [at, { left, right, top, bottom }] = [placed(), on.box];
+    return { x: at.x + (left + right) / 2, y: at.y + (top + bottom) / 2 };
+  };
+  const px = (p: Point): Point => ({ x: width / 2 + p.x * k, y: height / 2 + p.y * k });
+  const put = (it: HTMLElement, p: Point, size?: Point) => {
+    it.style.left = `${p.x.toFixed(1)}px`;
+    it.style.top = `${p.y.toFixed(1)}px`;
+    if (size === undefined) return;
+    it.style.width = `${size.x.toFixed(1)}px`;
+    it.style.height = `${size.y.toFixed(1)}px`;
+  };
+  const show = () => {
+    const at = placed();
+    const { left, right, top, bottom } = on.box;
+    const corner = px({ x: at.x + left, y: at.y + top });
+    put(box, corner, { x: (right - left) * k, y: (bottom - top) * k });
+    put(dot, px(middle()));
+    const [a, b] = [px(on.origin), px(at)];
+    put(ring, a);
+    put(tether, a);
+    tether.style.width = `${Math.hypot(b.x - a.x, b.y - a.y).toFixed(1)}px`;
+    tether.style.transform = `rotate(${Math.atan2(b.y - a.y, b.x - a.x)}rad)`;
+  };
+  /** The pad laid out for where things are: never while the dot is held, so it stays under the finger. */
+  const fit = () => {
+    on = stand?.() ?? on;
+    [width, height] = [pad.clientWidth, pad.clientHeight];
+    if (width === 0) return;
+    k = padScale({ width, height }, on.canvas, [on.origin, placed(), middle()]);
+    put(canvas, px({ x: -on.canvas.width / 2, y: -on.canvas.height / 2 }), { x: on.canvas.width * k, y: on.canvas.height * k });
+    upright.style.left = `${width / 2}px`;
+    level.style.top = `${height / 2}px`;
+    said.textContent = on.from === "" ? "" : measuredFrom(on);
+    said.hidden = on.from === "";
+    // From the canvas's own middle, there is nothing more to show.
+    ring.hidden = tether.hidden = !isAside(on);
+    said.classList.toggle("aside", isAside(on));
+    show();
+  };
+  let holding = false;
+  // Its size is known once it is on the page, and again as the drawer or the phone is turned; a number changed beside it moves it.
+  new ResizeObserver(() => void (holding || fit())).observe(pad);
+  across.moved = down.moved = () => void (holding || width === 0 || show());
+  across.settled = down.settled = () => void (holding || fit());
+
   // From where it is, by how far the finger goes: a touch anywhere moves it, and never jumps it.
   let from: { readonly px: number; readonly py: number; readonly x: number; readonly y: number; placing?: Placing | undefined; going?: boolean } | undefined;
   let middles: HTMLElement[] = [];
-  dragged(root, (event) => {
+  dragged(pad, (event) => {
+    holding = true;
     from ??= { px: event.clientX, py: event.clientY, x: across.value, y: down.value };
     const was = from;
     // Only touched, it stays where it is, however near a middle.
@@ -120,23 +210,19 @@ export function placePad(label: string, across: Held, down: Held, take?: () => P
       was.going = true;
       was.placing = take?.();
     }
-    const box = root.getBoundingClientRect();
-    // One px on the pad, in the place's own numbers.
-    const px = { x: (across.scale.max - across.scale.min) / box.width, y: (down.scale.max - down.scale.min) / box.height };
-    const asked = { x: (event.clientX - was.px) * px.x, y: (event.clientY - was.py) * px.y };
-    const met = was.placing?.move(asked, { x: CATCH * px.x, y: CATCH * px.y });
+    // The finger's way on the canvas, in the place's own numbers.
+    const asked = turned({ x: (event.clientX - was.px) / k, y: (event.clientY - was.py) / k }, -on.angle, 1 / on.scale);
+    const met = was.placing?.move(asked, CATCH / k / on.scale);
     across.drag(was.x + (met ?? asked).x);
     down.drag(was.y + (met ?? asked).y);
     for (const line of middles) line.remove();
-    middles = (met?.lines ?? []).flatMap(({ axis, by, met: on, holder }) => {
-      const at = axis === "x" ? share(across, was.x + by) : share(down, was.y + by);
-      if (at < 0 || at > 1) return [];
+    middles = (met?.lines ?? []).map(({ axis, at, met: caught, holder }) => {
       const line = document.createElement("i");
-      line.className = `pad-middle ${axis === "x" ? "down" : "across"}${holder ? " holder" : ""}${on ? " met" : ""}`;
-      line.style[axis === "x" ? "left" : "top"] = `${(100 * at).toFixed(2)}%`;
-      return [line];
+      line.className = `pad-middle ${axis === "x" ? "down" : "across"}${holder ? " holder" : ""}${caught ? " met" : ""}`;
+      line.style[axis === "x" ? "left" : "top"] = `${px({ x: at, y: at })[axis].toFixed(1)}px`;
+      return line;
     });
-    dot.before(...middles);
+    tether.before(...middles);
     show();
   }, () => {
     const was = from;
@@ -144,9 +230,12 @@ export function placePad(label: string, across: Held, down: Held, take?: () => P
     for (const line of middles) line.remove();
     middles = [];
     was?.placing?.done();
-    if (was === undefined) return;
-    if (across.value !== was.x) across.drop();
-    if (down.value !== was.y) down.drop();
+    if (was !== undefined) {
+      if (across.value !== was.x) across.drop();
+      if (down.value !== was.y) down.drop();
+    }
+    holding = false;
+    fit();
   });
   return root;
 }

@@ -25,7 +25,7 @@ import { entryPicture } from "./add-columns.ts";
 import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
 import { measuredRows, shownAs, type Measure, type Measuring } from "./measures.ts";
-import { counted, fallbackScale, numberControl, type NumberControl, type Scale } from "./number.ts";
+import { counted, fallbackScale, numberControl, placeScale, type NumberControl, type Scale } from "./number.ts";
 import { givesRooms, applyEntry, byItself, EMITTERS, entriesIn, formulaOf, freshName, knobNumber, madeCount, movedStep, openAsComponents, repeatGroup, rollRoot, rootFor, STARTERS, starterRoot, selected, switched, withArrangement } from "./compose.ts";
 
 export interface ComponentsContext {
@@ -305,7 +305,7 @@ export function shapeRowsOf(of: ShapeOf, wanted: (key: string) => boolean = () =
 }
 
 /** One property's slider, or its formula when it is not a number. */
-function propertyRow(row: { key: string; label: string; rest: number; range: { min: number; max: number }; whole?: boolean; choices?: readonly string[]; measure?: Measure }, value: Formula, ui: Ui, write: (value: Formula) => string | undefined, key: string, head: Node[] = []): HTMLElement {
+function propertyRow(row: { key: string; label: string; rest: number; range: { min: number; max: number }; whole?: boolean; /** A place: it has no ends. */ open?: boolean; choices?: readonly string[]; measure?: Measure }, value: Formula, ui: Ui, write: (value: Formula) => string | undefined, key: string, head: Node[] = []): HTMLElement {
   // A formula's row is not measured (how large it comes out is not one number): it keeps the measure and the name it had as a number.
   if (typeof value === "number") ui.measured?.(row.key, row.measure, row.label);
   if (typeof value !== "number") {
@@ -326,7 +326,8 @@ function propertyRow(row: { key: string; label: string; rest: number; range: { m
 }
 
 /** Where a property's slider goes: a wide range (a size up to 1000) narrowed to around the value, so a small one is not jammed at the start. */
-export function rowScale(row: { readonly range: { readonly min: number; readonly max: number }; readonly whole?: boolean; readonly measure?: Measure }, value: number): Scale {
+export function rowScale(row: { readonly range: { readonly min: number; readonly max: number }; readonly whole?: boolean; readonly open?: boolean; readonly measure?: Measure }, value: number): Scale {
+  if (row.open === true) return placeScale(value);
   const { to } = shownAs(row);
   const [now, min, max] = [to(value), to(row.range.min), to(row.range.max)];
   return counted(fallbackScale(now, min, max >= 500 ? Math.min(max, Math.max(60, Math.abs(now) * 4)) : max), row.whole);
@@ -377,10 +378,10 @@ export function placeRows(made: ShapeMade | EntryUse | Arrangement, ui: Ui, set:
     const spec = place[key];
     if (spec === undefined) continue;
     const value = own[key] ?? spec.rest;
-    const reach = typeof value === "number" ? Math.max(100, 2 * Math.abs(value)) : 100;
-    const range = key === "scale" ? { min: 0, max: Math.max(2, typeof value === "number" ? 2 * value : 2) } : spec.range ?? (key === "angle" ? { min: -180, max: 180 } : { min: -reach, max: reach });
+    const open = key === "x" || key === "y";
+    const range = key === "scale" ? { min: 0, max: Math.max(2, typeof value === "number" ? 2 * value : 2) } : spec.range ?? (key === "angle" ? { min: -180, max: 180 } : { min: -100, max: 100 });
     const write = (next: Formula): string | undefined => (isShapeMade(made) ? set({ ...made, properties: { ...(made.properties ?? {}), [key]: next } }) : typeof next !== "number" ? "a number" : set({ ...made, path: { ...((made as EntryUse | Arrangement).path ?? {}), [key]: next } } as Made));
-    (key === "opacity" ? out.opacity : out.transform).push(propertyRow({ key, label: spec.label ?? key, rest: spec.rest, range }, value, ui, write, `place:${path}/${key}`));
+    (key === "opacity" ? out.opacity : out.transform).push(propertyRow({ key, label: spec.label ?? key, rest: spec.rest, range, ...(open ? { open } : {}) }, value, ui, write, `place:${path}/${key}`));
   }
   return out;
 }

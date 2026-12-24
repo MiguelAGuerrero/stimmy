@@ -34,7 +34,7 @@ import type { EntityDefinition, LiveEntity, Position, Shape, TakenInput } from "
 import { GROUP_COLOURS, type Modulation } from "./patch-graph.ts";
 import { el } from "./dom.ts";
 import { emptyView } from "./empty-view.ts";
-import { counted, fallbackScale, inWords, numberControl, type NumberControl } from "./number.ts";
+import { counted, fallbackScale, inWords, numberControl, placeScale, type NumberControl } from "./number.ts";
 import { amountSpan, linksOn, toMove, toSet, unlink, withAmount } from "./links.ts";
 import { amountRows, type Picking, type RowLinks } from "./link-rows.ts";
 import { behaviourCard, behavioursOn, type BehaviourContext } from "./behaviours.ts";
@@ -450,13 +450,14 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
    */
   const propertyControl = (property: string, spec: Property, head: readonly (Node | string)[]): NumberControl => {
     const range = spec.range;
-    const { choices, whole } = kindOfProperty(property) ?? {};
+    const { choices, whole, section, type } = kindOfProperty(property) ?? {};
+    const place = range === undefined && section === "transform" && type === "length";
     return numberControl({
       ...(choices === undefined ? {} : { choices }),
       label: property,
       key: `rest:${property}`,
       value: spec.rest,
-      scale: counted(range ?? fallbackScale(spec.rest, Math.min(0, spec.rest)), whole),
+      scale: place ? placeScale(spec.rest) : counted(range ?? fallbackScale(spec.rest, Math.min(0, spec.rest)), whole),
       head,
       ...(range === undefined ? {} : {
         setEnd: (end: "min" | "max", value: number) => {
@@ -856,12 +857,12 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     let position = live.position;
     const axes = (["x", "y"] as const).map((axis) => {
       // The track reaches the scene's edges, and further if it is already past them; a field takes up to FARTHEST.
-      const half = Math.max(Math.round(hooks.extent[axis]), Math.ceil(Math.abs(position[axis])), 40);
+      const half = Math.max(Math.round(hooks.extent[axis]), 40);
       const control = numberControl({
         label: `position ${axis}`,
         key: `position:${axis}`,
         value: position[axis],
-        scale: { min: -half, max: half },
+        scale: placeScale(position[axis], half),
         zero: true,
         sign: true,
         home: hooks.home[axis],

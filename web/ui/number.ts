@@ -19,6 +19,7 @@
 //     is true, so the page can leave the panel as it is until it is let go of;
 //   - a double tap on the thumb puts it back to `home`, if there is one.
 // Arrows move it by a hundredth of the track, with Shift a tenth; Home and End go to the ends.
+// A place (`open`) has no ends: dragged past the track's it goes on, and let go of, the track is made longer (`placeScale`).
 // A count (`whole`) takes whole numbers only: the thumb goes from one to the next.
 
 import { CURVES, type Curve } from "../../src/core/index.ts";
@@ -31,10 +32,24 @@ export interface Scale {
   readonly log?: boolean;
   /** A count: it takes whole numbers only, dragged or typed. */
   readonly whole?: boolean;
+  /** Its ends are only where the track is now, of a number that has none (a place): the least the track reaches either way. */
+  readonly open?: number;
 }
 
 /** `scale` for a count when `whole`: whole numbers only. */
 export const counted = (scale: Scale, whole: boolean | undefined): Scale => (whole === true ? { ...scale, whole } : scale);
+
+/**
+ * A track for a place, which may be anywhere: as far as `room` either way, doubled until `value` is clear of its ends,
+ * so there is always further to drag it.
+ */
+export function placeScale(value: number, room = PLACE_ROOM): Scale {
+  let reach = room;
+  while (Number.isFinite(value) && Math.abs(value) > 0.8 * reach) reach *= 2;
+  return { min: -reach, max: reach, open: room };
+}
+/** About half the frame a scene is seen in: across it in one drag. */
+const PLACE_ROOM = 200;
 
 /** How far along the track `value` is, 0 to 1, held to the ends. */
 export function toFraction(value: number, scale: Scale): number {
@@ -44,9 +59,9 @@ export function toFraction(value: number, scale: Scale): number {
   return Math.min(Math.max(f, 0), 1);
 }
 
-/** The value `fraction` of the way along the track. */
+/** The value `fraction` of the way along the track; past its ends, on one that is `open`. */
 export function fromFraction(fraction: number, scale: Scale): number {
-  const f = Math.min(Math.max(fraction, 0), 1);
+  const f = scale.open !== undefined ? fraction : Math.min(Math.max(fraction, 0), 1);
   const { min, max } = scale;
   return useLog(scale) ? min * Math.pow(max / min, f) : min + f * (max - min);
 }
@@ -247,8 +262,10 @@ export function numberControl(options: NumberOptions): NumberControl {
     }
     clear();
     value = next;
+    if (final) clearOfEnds();
     if (document.activeElement !== field) field.value = String(rounded(value, scale));
     place();
+    if (final) HELD.get(root)?.settled?.();
     return true;
   };
   if (options.sign === true) {
@@ -301,10 +318,18 @@ export function numberControl(options: NumberOptions): NumberControl {
     });
     return input;
   };
-  const track = el("div", "num-track", end("min"), rail, end("max"));
+  const ends = [end("min"), end("max")] as const;
+  const track = el("div", "num-track", ends[0], rail, ends[1]);
   root.append(head, track, why);
 
   const fraction = (v: number) => toFraction(v, scale);
+  /** A place let go of has room to go on either way: its track is as long as that takes. */
+  function clearOfEnds(): void {
+    if (scale.open === undefined) return;
+    scale = placeScale(value, scale.open);
+    ends[0].textContent = short(scale.min, scale);
+    ends[1].textContent = short(scale.max, scale);
+  }
   function place(): void {
     const f = fraction(value);
     thumb.style.left = `${100 * f}%`;
@@ -317,6 +342,7 @@ export function numberControl(options: NumberOptions): NumberControl {
     thumb.setAttribute("aria-valuemin", String(scale.min));
     thumb.setAttribute("aria-valuemax", String(scale.max));
     thumb.setAttribute("aria-valuenow", String(rounded(value, scale)));
+    HELD.get(root)?.moved?.();
   }
   place();
 
@@ -360,7 +386,8 @@ export function numberControl(options: NumberOptions): NumberControl {
     const move = (e: PointerEvent) => {
       if (e.pointerId !== event.pointerId) return;
       const below = Math.max(e.clientY - (box.top + box.height / 2), 0);
-      f = Math.min(Math.max(f + ((e.clientX - x) / box.width) * fineFactor(below), 0), 1);
+      f += ((e.clientX - x) / box.width) * fineFactor(below);
+      if (scale.open === undefined) f = Math.min(Math.max(f, 0), 1);
       x = e.clientX;
       thumb.classList.toggle("fine", fineFactor(below) < 1);
       drag(rounded(fromFraction(f, scale), scale));
@@ -382,21 +409,22 @@ export function numberControl(options: NumberOptions): NumberControl {
     rail.addEventListener("pointerup", up);
     rail.addEventListener("pointercancel", up);
   });
-  HELD.set(root, {
+  const control: Held = {
     get scale() {
       return scale;
     },
     get value() {
       return value;
     },
-    drag: (next) => drag(rounded(Math.min(Math.max(next, scale.min), scale.max), scale)),
+    drag: (next) => drag(rounded(scale.open !== undefined ? next : Math.min(Math.max(next, scale.min), scale.max), scale)),
     drop: () => {
       if (frame !== 0) cancelAnimationFrame(frame);
       frame = 0;
       pending = undefined;
       commit(value, true);
     },
-  });
+  };
+  HELD.set(root, control);
   thumb.addEventListener("keydown", (event) => {
     const step = arrowStep(event.shiftKey, scale);
     const f = fraction(value);
@@ -414,6 +442,7 @@ export function numberControl(options: NumberOptions): NumberControl {
     fraction,
     setValue(v) {
       value = v;
+      clearOfEnds();
       field.value = String(rounded(v, scale));
       place();
     },
@@ -444,6 +473,9 @@ export interface Held {
   readonly value: number;
   drag(next: number): void;
   drop(): void;
+  /** Told as its slider moves it, and once it is set for good or put back: for what pictures it. */
+  moved?: () => void;
+  settled?: () => void;
 }
 const HELD = new WeakMap<HTMLElement, Held>();
 /** The number in `row`, to move as its slider would. */
