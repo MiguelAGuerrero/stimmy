@@ -366,6 +366,38 @@ const path: ShapeKind = {
   },
 };
 
+/**
+ * A slice of what a path goes round, filled: from a point inside it (its
+ * apex) out to one piece of its line. Its row is centred half way between,
+ * turned so the piece runs across. Soft only at the piece: the sides, which
+ * the slices beside it share, are cut hard, a little past, so no seam shows.
+ * Own: half the piece's length, and where its middle is.
+ */
+const wedge: ShapeKind = {
+  pack(values, x, y, out, o) {
+    const [half, mx, my] = [values.half!, values.mx!, values.my!];
+    head(out, o, x, y, Math.hypot(Math.abs(mx) + half, my) + 2, values, 1);
+    within(out, o, Math.abs(mx) + half, Math.abs(my));
+    out[o + 4] = values["inside.l"]!;
+    out[o + 5] = values["inside.c"]!;
+    out[o + 6] = wrap(values["inside.h"]!, 360);
+    out[o + 8] = half;
+    out[o + 9] = mx;
+    out[o + 10] = my;
+  },
+  shade(p, colour, own) {
+    const middle = vec2(own.y, own.z);
+    const apex = middle.negate();
+    const [left, right] = [middle.sub(vec2(own.x, 0)), middle.add(vec2(own.x, 0))];
+    const side = signs(apex.y.sub(middle.y));
+    const cross = (a: Node<"vec2">, b: Node<"vec2">): Num => a.x.mul(b.y).sub(a.y.mul(b.x));
+    const [toLeft, toRight, to] = [left.sub(apex), right.sub(apex), p.sub(apex)];
+    const within = step(-0.3, cross(toLeft, to).mul(side).div(max(length(toLeft), 0.001))).mul(step(-0.3, cross(to, toRight).mul(side).div(max(length(toRight), 0.001))));
+    const cover = inside(middle.y.sub(p.y).mul(side)).mul(within).mul(colour.a);
+    return vec4(colour.rgb.mul(cover), cover);
+  },
+};
+
 /** The lines half a lobe's edge is measured to as. */
 const FORM_LINES = 20;
 
@@ -627,7 +659,7 @@ const ribbon: ShapeKind = {
 };
 
 /** How each component kind is drawn, by its name. */
-export const SHAPES: Readonly<Record<string, ShapeKind>> = { disc, ring, glow, line, polygon, form, free, ribbon, path };
+export const SHAPES: Readonly<Record<string, ShapeKind>> = { disc, ring, glow, line, polygon, form, free, ribbon, path, wedge };
 
 /** The kinds in the shader's order: a row's fourth number is a kind's place here. */
 export const KINDS: readonly string[] = Object.keys(SHAPES);

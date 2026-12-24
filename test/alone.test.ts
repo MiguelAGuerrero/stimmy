@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, exposedValues, layout, pathName, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
-import { aloneOf, framed } from "../web/ui/alone.ts";
+import { aloneOf, between, framed } from "../web/ui/alone.ts";
 import type { Focus } from "../web/ui/focus.ts";
 
 const RINGS: ArrangementRoot = {
@@ -67,4 +67,17 @@ test("fitted, a box fills the room, in its middle, and a tiny one is not enlarge
   assert.deepEqual([view.x + 100 * view.scale, view.y], [120, 90]);
   assert.equal(framed({ left: 0, right: 1, top: 0, bottom: 1 }, room).scale, 32);
   assert.equal(framed({ left: -200, right: 200, top: 0, bottom: 1 }, room).scale, 0.5);
+});
+
+test("between two views, what is looked at goes straight from one to the other, its size never past either", () => {
+  const [from, to, point] = [{ x: 200, y: 240, scale: 0.8 }, { x: -900, y: 1500, scale: 12 }, { x: 90, y: -120 }];
+  assert.deepEqual(between(from, to, point, 0), from);
+  assert.deepEqual(between(from, to, point, 1), to);
+  const at = (t: number) => {
+    const view = between(from, to, point, t);
+    return { scale: view.scale, x: view.x + point.x * view.scale, y: view.y + point.y * view.scale };
+  };
+  const steps = Array.from({ length: 21 }, (_, k) => at(k / 20));
+  steps.slice(1).forEach((step, k) => assert.ok(step.scale > steps[k]!.scale));
+  assert.ok(Math.abs(at(0.5).x - (at(0).x + at(1).x) / 2) < 1e-9 && Math.abs(at(0.5).y - (at(0).y + at(1).y) / 2) < 1e-9);
 });

@@ -2,12 +2,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { due, flicked, JOURNEY, LINGERS, placeFrom, STAYS } from "../web/session.ts";
-import { SCENES } from "../web/scenes/index.ts";
+import { BUILT_IN, SCENES } from "../web/scenes/index.ts";
 import { sounds } from "../web/scenes/heard.ts";
 
-test("every scene of the journey is there, once, and has a voice", () => {
+test("every built-in scene is in the journey, once, and all but the circle have a voice", () => {
+  assert.deepEqual([...JOURNEY].sort(), Object.keys(BUILT_IN).sort());
   assert.equal(new Set(JOURNEY).size, JOURNEY.length);
-  for (const name of JOURNEY) assert.ok(sounds(SCENES[name]?.scene), name);
+  for (const name of JOURNEY) if (name !== "circle") assert.ok(sounds(SCENES[name]?.scene), name);
 });
 
 test("a scene gives way after its time, and not while it is touched or soon after", () => {

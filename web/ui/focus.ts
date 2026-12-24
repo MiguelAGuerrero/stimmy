@@ -70,7 +70,7 @@ import { idleIn, voiceOn, wayOf } from "./voices.ts";
 import type { StatesAt } from "./states.ts";
 import { copiesOf, PLAYED_MOTIONS, playing, withPlayed, type Heard, type Played } from "./reach.ts";
 import { givenPage, givenTile, LOOK_OF, pictureOf, slotsView, withGiven, type PlayedHooks } from "./slots.ts";
-import { isBehaviour, type BehaviourUse, ARRANGEMENT_BUDGET, blendOf, layerLook, layout, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, spacing, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step, type Given, type Spot } from "../../src/scene/index.ts";
+import { isBehaviour, type BehaviourUse, ARRANGEMENT_BUDGET, blendOf, layerLook, layout, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, spacing, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, guideOf, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step, type Given, type Spot } from "../../src/scene/index.ts";
 import { BLENDS, THROUGH } from "../../src/library/index.ts";
 
 export type Focus =
@@ -234,6 +234,8 @@ export interface FocusBar {
   readonly viewing: boolean;
   /** Whether the drawer is at its highest, the scene left only a little room: what is chosen is shown as large as fits it. */
   readonly tall: boolean;
+  /** Where the drawer is between its middle height and its highest, 0 to 1, as it is dragged and as it comes to rest; and how many px it is over each. */
+  readonly raised: { readonly t: number; readonly overMid: number; readonly overHigh: number };
   /** The view open on what is chosen (Transform, Shape, Appearance ...), if any: the scene shows its handles and no others. */
   readonly view: string | undefined;
   /** The value open in that view by itself, if one is. */
@@ -307,7 +309,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const top = document.querySelector("#topbar")?.getBoundingClientRect().bottom ?? 0;
     return { low: 118, mid: Math.min(272, window.innerHeight / 2), high: Math.max(280, foot - top - 150) };
   };
+  /** The height it is dragged to, or on its way to rest at, in px. */
+  let living: number | undefined;
   const live = (px: number | undefined) => {
+    living = px;
     if (px === undefined) {
       delete document.body.dataset.drawerLive;
       document.body.style.removeProperty("--drawer-live");
@@ -347,7 +352,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const target = heights()[to];
     const began = performance.now();
     const step = (now: number) => {
-      const t = Math.min(1, (now - began) / 180);
+      // A frame's time may be a little before it was asked for: never back past where it began.
+      const t = Math.min(1, Math.max(0, (now - began) / 180));
       live(from + (target - from) * (1 - (1 - t) ** 3));
       if (t < 1) requestAnimationFrame(step);
       else end();
@@ -1485,7 +1491,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const from = open.name === MOTIONS && via !== undefined && via.rack === valued ? hooks.stateName(via.state) : undefined;
       const states: Crumb = { label: STATES, to: focus, section: STATES };
       if (from !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, states, { ...states, label: from, value: via!.state }, { label: valued === from ? "settings" : valued! }]));
-      if (open.name === MOTIONS && valued !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, { label: MOTIONS, to: focus, section: MOTIONS }, { label: valued }]));
+      if (open.name === MOTIONS && valued !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, { label: MOTIONS, to: focus, section: MOTIONS }, { label: valued === ADD_MOTION ? "Add" : valued }]));
       // And so is a state.
       if (open.name === VOICE && voiceShown !== undefined) {
         // One that is gone (a part of the sound, deleted) is not gone into.
@@ -1496,7 +1502,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       if (open.name === SLOTS && valued !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, { label: SLOTS, to: focus, section: SLOTS }, { label: valued }]));
       if (open.name === STATES && valued !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, states, { label: hooks.stateName(valued)! }]));
       valued = undefined;
-      head.replaceChildren(crumbs(trail));
+      // With none, the view is itself the ones to add.
+      const more = open.name === MOTIONS && open.element.querySelector(".motion-picker") === null ? [chip("＋ Add", "Add a motion", () => go(focus, MOTIONS, ADD_MOTION), "add")] : [];
+      head.replaceChildren(crumbs(trail), ...more);
       return;
     }
     valued = undefined;
@@ -1740,22 +1748,22 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }))];
   };
   /** The line drawn along a group's own path: how thick it is, and once there is one, its colour. */
-  const strokeOf = (component: string, ui: Ui): HTMLElement[] => {
+  const strokeOf = (component: string, ui: Ui, closed: boolean): HTMLElement[] => {
     const use = hooks.definition().components?.[component];
     const by = use === undefined ? undefined : kindOf(use).seenBy;
-    if (use === undefined || by === undefined || use.knobs?.[by] === undefined) return [];
+    if (use === undefined || by === undefined || !by.every((key) => use.knobs?.[key] !== undefined)) return [];
     const properties = componentProperties(use, hooks.registry);
     const own = linkable(ui, component);
-    return Object.entries(kindOf(use).properties).filter(([key, spec]) => key === by || spec.with !== by || properties[by]!.rest > 0).map(([key, kind]) => {
+    return Object.entries(kindOf(use).properties).filter(([key, spec]) => (spec.with === undefined || properties[spec.with]!.rest > 0) && (closed || !(key === "fillAmount" || spec.with === "fillAmount"))).map(([key, kind]) => {
       const spec = properties[key]!;
       const scale = spec.range ?? (key.endsWith(".h") ? { min: 0, max: 360 } : { min: 0, max: 1 });
       return own.row!(key, numberControl({
-        label: propertyLabel(key, spec, {}),
+        label: propertyLabel(key, spec, kindOf(use).colourLabels ?? {}),
         value: spec.rest,
         scale,
         home: kind.rest,
         key: `level:${component}.${key}`,
-        head: [el("span", "knob-name", propertyLabel(key, spec, {}))],
+        head: [el("span", "knob-name", propertyLabel(key, spec, kindOf(use).colourLabels ?? {}))],
         set: (value, final) => (final || ui.live ? edit(withProperty(hooks.definition(), `${component}.${key}`, { rest: value }, hooks.registry)) : undefined),
       }));
     });
@@ -2336,10 +2344,23 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       body.replaceChildren(list);
       return true;
     }
+    const picks = opened === MOTIONS ? [...body.querySelectorAll<HTMLElement>(".motion-tile")] : [];
+    if (picks.length > 0) {
+      for (const pick of picks) pick.className = "low-tool worded motion-tile";
+      body.replaceChildren(toolbar(picks));
+      return true;
+    }
     if (opened === MOTIONS && valued === undefined) {
       const moving = Object.entries(hooks.definition().racks ?? {}).filter((it): it is [string, BehaviourUse] => isBehaviour(it[1]) && (scope === undefined || it[1].on === scope));
       body.replaceChildren(toolbar(moving.map(([rack, use]) => tool(rack, () => go(focus, MOTIONS, rack), icon(expressionIcon(use.behaviour)), "worded"))));
       for (const b of body.querySelectorAll(".low-tool")) b.append(el("small", "", b.ariaLabel ?? ""));
+      const add = head.querySelector<HTMLButtonElement>(":scope > .focus-chip.add");
+      if (add !== null) {
+        add.className = "low-tool add";
+        add.ariaLabel = add.title;
+        add.replaceChildren(icon("add"));
+        body.querySelector(".low-bar")!.append(add);
+      }
       return true;
     }
     if (opened === STATES && valued === undefined) {
@@ -2630,6 +2651,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (focus.at === "step") opened = "Layout";
     // One removed, or an edit undone: back to the list of them.
     if (opened === STATES && valued !== undefined && hooks.stateName(valued) === undefined) valued = undefined;
+    // A motion taken off: what is left, or the ones to pick from.
+    if (opened === MOTIONS && valued !== undefined && valued !== ADD_MOTION && !Object.hasOwn(hooks.definition().racks ?? {}, valued)) valued = undefined;
     // An edit draws the same level again: it stays where it was scrolled to.
     const level = `${levelKey(focus)} ${opened ?? ""} ${valued ?? ""}`;
     const again = level === drawnLevel;
@@ -2851,7 +2874,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         // With no look of its own, how much of it shows is with where it is.
         const opacity = opacityOf(component, controls);
         // A line along its path is how the group looks: with its blend and opacity.
-        const stroke = at === undefined ? strokeOf(component, controls) : [];
+        const stroke = at === undefined ? strokeOf(component, controls, guideOf(level as ArrangementRoot, hooks.registry).some((line) => line.length > 3 && Math.hypot(line[0]!.x - line.at(-1)!.x, line[0]!.y - line.at(-1)!.y) < 0.5)) : [];
         const filter = filters(component);
         if (filter) actions = [];
         const edge = edgeOf(definition, inner.length === 0 ? { key: group } : { in: { group, inner: inner.slice(0, -1) }, key: inner.at(-1)! });
@@ -3360,6 +3383,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     get tall() {
       return rich && !element.hidden;
     },
+    get raised() {
+      if (living === undefined || element.hidden) return { t: rich && !element.hidden ? 1 : 0, overMid: 0, overHigh: 0 };
+      const { mid, high } = heights();
+      return { t: Math.min(1, Math.max(0, (living - mid) / Math.max(high - mid, 1))), overMid: living - mid, overHigh: living - high };
+    },
     get value() {
       return element.hidden || focus.at === "none" ? undefined : valued;
     },
@@ -3462,6 +3490,8 @@ const ALL = "All";
 /** What a layout gives each of its slots (web/ui/slots.ts). */
 const SLOTS = "Slots";
 const MOTIONS = "Motions";
+/** Under Motions, in place of a motion's name: the ones to add. */
+export const ADD_MOTION = "＋";
 const STATES = "States";
 const VOICE = "Voice";
 const BY_VALUE: ReadonlySet<string> = new Set(["Transform", "Shape", "Appearance", "Effect", "Sound", "Layout"]);

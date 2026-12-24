@@ -49,6 +49,21 @@ export function playStep(ctx: BaseAudioContext, out: AudioNode, source: Source, 
   if (!grain) gain.gain.setValueAtTime(peak, Math.max(at + rise, at + lasts - fall));
   gain.gain.linearRampToValueAtTime(0, at + lasts);
   node.connect(gain).connect(out);
+  if (step.round !== undefined && !step.reversed) {
+    // Round from one upward crossing of zero to another, so the turn is not a click.
+    const data = source.forwards.getChannelData(0);
+    const crossing = (t: number) => {
+      const from = Math.round(t * source.forwards.sampleRate);
+      for (let i = Math.max(1, from); i < Math.min(data.length, from + Math.round(0.02 * source.forwards.sampleRate)); i++) if (data[i - 1]! <= 0 && data[i]! > 0) return i / source.forwards.sampleRate;
+      return t;
+    };
+    const [back, end] = [crossing(step.round[0]), crossing(step.round[1] - 0.02)];
+    if (end - back > 0.02) {
+      node.loop = true;
+      node.loopStart = back;
+      node.loopEnd = end;
+    }
+  }
   const read = lasts * rate;
   node.start(at, Math.max(0, step.reversed ? source.forwards.duration - step.from - read : step.from));
   node.stop(at + lasts + 0.01);

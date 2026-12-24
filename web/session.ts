@@ -23,13 +23,20 @@ import { creatingPlay, type Play } from "./play.ts";
 import { drawScene } from "./render/draw.ts";
 import { createPicture } from "./render/effects.ts";
 import { createPace } from "./render/pace.ts";
-import { rooted, SCENES, studioAt } from "./scenes/index.ts";
+import { BUILT_IN, rooted, SCENES, studioAt } from "./scenes/index.ts";
 import { createFirstGesture } from "./ui/first-gesture.ts";
 import { attachGestures } from "./ui/gestures.ts";
 import { icon } from "./ui/icons.ts";
 
-/** The scenes gone through, in order, and round again: a calm one first. */
-export const JOURNEY = ["lotus", "ripples", "mandala", "dawn", "comets", "garden", "shell", "rose", "kaleidoscope", "lens"] as const;
+/** The order they are gone through: a calm one first, and those alike apart. */
+const ORDER: readonly string[] = [
+  "lotus", "ripples", "mandala", "dawn", "comets", "garden", "shell", "rose", "kaleidoscope", "lens",
+  "seasons", "iris", "tissue", "orbitals", "lattice", "pebble", "current", "sunburst", "particles", "moire",
+  "ribbon", "loom", "eclipse", "hum", "fur", "lights", "quilt", "tapered", "bars", "warp",
+  "flywheel", "locket", "pelt", "choir", "tessellation", "saw", "lace", "vigil", "circle", "fault",
+];
+/** The scenes gone through, and round again: every built-in one, any not in the order after those that are. */
+export const JOURNEY: readonly string[] = [...ORDER.filter((name) => Object.hasOwn(BUILT_IN, name)), ...Object.keys(BUILT_IN).filter((name) => !ORDER.includes(name))];
 
 /** Seconds a scene has, and seconds it has at least from when it was last touched. */
 export const STAYS = 60;
@@ -63,6 +70,8 @@ export const placeFrom = (at: number, by: number, of: number = JOURNEY.length): 
 /** The least a finger goes to flick on to another scene, in CSS pixels, and the longest it takes, in ms: slower, it drags what it is on. */
 const FLICK = 70;
 const FLICK_IN = 350;
+/** Seconds after a stroke that was no flick in which another is not taken for one: a scene combed is being played. */
+const PLAYING = 1.5;
 /** Which way a finger that went (`x`, `y`) in `ms` flicked: on to the next, back, or neither. */
 export function flicked(x: number, y: number, ms: number): 1 | -1 | undefined {
   return ms > FLICK_IN || Math.abs(x) < FLICK || Math.abs(x) < 2 * Math.abs(y) ? undefined : x < 0 ? 1 : -1;
@@ -173,6 +182,8 @@ export async function openSession(container: HTMLElement): Promise<void> {
   /** Seconds the session has been in view, and when the scene showing came and was last touched. */
   let now = 0;
   let [shown, touched] = [0, undefined as number | undefined];
+  /** When a stroke that was no flick last ended. */
+  let played = -Infinity;
   /** Which scene to go to with the next frame, and how long that takes. */
   let asked: { readonly by: 1 | -1; readonly seconds: number } | undefined;
   const drop = () => {
@@ -306,7 +317,8 @@ export async function openSession(container: HTMLElement): Promise<void> {
     touched = now;
     // One finger alone: two are playing.
     const by = type === "pointerup" && down.size === 0 ? flicked(event.clientX - from.x, event.clientY - from.y, event.timeStamp - from.at) : undefined;
-    if (by !== undefined) ask(by);
+    if (by !== undefined && now - played > PLAYING) ask(by);
+    else if (Math.hypot(event.clientX - from.x, event.clientY - from.y) > FLICK) played = now;
   });
   window.addEventListener("blur", () => {
     down.clear();

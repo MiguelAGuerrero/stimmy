@@ -148,6 +148,8 @@ interface Trace {
   readonly knobs: readonly (readonly [string, string])[];
   readonly at: number[];
   lines: readonly Line[];
+  /** The part as its fill is written: slices, not lines. */
+  readonly fill: Part;
 }
 const linesOf = (root: ArrangementRoot, registry: Registry): Line[] => guideOf(root, registry).map((line) => thinned(line));
 /** The trace's lines for the values its knobs have now. */
@@ -292,10 +294,14 @@ function drawnFrom(entity: Entity, definition: EntityDefinition, registry: Regis
     return all.filter(({ layer }) => layer?.use.hidden !== true).map(({ drawn }) => drawn);
   };
   /** What shapes a path's line: its width and height alone, and its steps' knobs; not where it is, nor how it looks. */
-  const traceOf = (group: string, root: ArrangementRoot, component: string, use: ComponentUse): Trace => {
+  const traceOf = (group: string, component: string, use: ComponentUse, part: Part): Trace => {
+    const fill: Part = { ...part, shape: SHAPES.wedge!, kind: KINDS.indexOf("wedge") };
+    // A group's own path is made again as its knobs move; one nested in another is drawn as it was made.
+    const root = component === pathName(group) ? definition.arrangements?.[group] : undefined;
+    if (root === undefined) return { group, root: use.traces as ArrangementRoot, knobs: [], at: [], lines: linesOf(use.traces as ArrangementRoot, registry), fill };
     const own = componentKind(use, registry).properties;
     const knobs = Object.entries(use.knobs ?? {}).filter(([knob]) => knob !== "along" && !Object.hasOwn(own, knob));
-    return { group, root, knobs: knobs.map(([knob]) => [knob, `${component}.${knob}`] as const), at: knobs.map(([, spec]) => spec.rest), lines: linesOf(root, registry) };
+    return { group, root, knobs: knobs.map(([knob]) => [knob, `${component}.${knob}`] as const), at: knobs.map(([, spec]) => spec.rest), lines: linesOf(root, registry), fill };
   };
   const from = ({ component, use, seen, holds }: Layer): Node | Part | Filter => {
     const { blend } = use;
@@ -310,7 +316,7 @@ function drawnFrom(entity: Entity, definition: EntityDefinition, registry: Regis
       const read = (which: (by: string | undefined) => boolean) => Object.entries(kind.properties).filter(([, property]) => which(property.with));
       const named = (which: (by: string | undefined) => boolean) => read(which).map(([name]) => [name, `${component}.${name}`] as const);
       const lengths = (which: (by: string | undefined) => boolean) => read(which).filter(([name, p]) => p.type === "length" && name !== kind.reach).map(([name]) => name);
-      const part: Part = {
+      const plain: Part = {
         shape,
         kind: KINDS.indexOf(use.kind),
         opacity: `${component}.opacity`,
@@ -323,9 +329,9 @@ function drawnFrom(entity: Entity, definition: EntityDefinition, registry: Regis
         reach: kind.reach ?? "",
         lengths: lengths((by) => by === undefined),
         own: {},
-        // A group's own path, drawn along the line its layout makes.
-        ...(kind.seenBy === undefined || use.made === undefined || component !== pathName(use.made) || definition.arrangements?.[use.made] === undefined ? {} : { trace: traceOf(use.made, definition.arrangements[use.made]!, component, use) }),
       };
+      // A path that draws itself: along the line its layout makes.
+      const part: Part = use.traces === undefined || use.made === undefined ? plain : { ...plain, trace: traceOf(use.made, component, use, plain) };
       parts.push(part);
       return part;
     };
@@ -685,7 +691,8 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
   const traced = (seen: Drawn, part: Part, cover: Cover, opacity: number) => {
     const place = seen.places[part.component]!;
     const own = partValues(part, seen.values, place);
-    if (!(own.strokeWidth! > 0) || shadows === "alone") return;
+    const [stroke, fill] = [own.strokeWidth! > 0, own.fillAmount! > 0];
+    if (!(stroke || fill) || shadows === "alone") return;
     if (opacity < 1 && faded < MOST_READS) {
       faded++;
       return lay("normal", opacity, () => traced(seen, part, cover, 1));
@@ -693,7 +700,36 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     const turn = (place.angle * Math.PI) / 180;
     const [cos, sin] = [Math.cos(turn) * place.scale, Math.sin(turn) * place.scale];
     const [x, y] = [seen.at.x + place.x, seen.at.y + place.y];
-    for (const line of tracedNow(part.trace!, part.component, seen.values, registry)) {
+    const lines = tracedNow(part.trace!, part.component, seen.values, registry);
+    // Its fill, beneath its line: each closed line's inside as slices from its middle, fainter as one picture so none shows through another.
+    const fills = () => {
+      for (const line of lines) {
+        const [first, end] = [line[0]!, line[line.length - 1]!];
+        if (line.length < 4 || Math.hypot(end.x - first.x, end.y - first.y) > 0.5) continue;
+        let [cx, cy] = [0, 0];
+        for (let k = 1; k < line.length; k++) [cx, cy] = [cx + line[k]!.x / (line.length - 1), cy + line[k]!.y / (line.length - 1)];
+        for (let k = 1; k < line.length; k++) {
+          const [a, b] = [line[k - 1]!, line[k]!];
+          const long = Math.hypot(b.x - a.x, b.y - a.y);
+          if (!(long > 0)) continue;
+          const [ux, uy] = [(b.x - a.x) / long, (b.y - a.y) / long];
+          // The row's middle: half way from the line's middle to this piece's. The piece's own, from there: along it, and up.
+          const [mx, my] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+          const [gx, gy] = [(mx + cx) / 2, (my + cy) / 2];
+          own.half = (long / 2) * place.scale;
+          own.mx = ((mx - gx) * ux + (my - gy) * uy) * place.scale;
+          own.my = -((mx - gx) * -uy + (my - gy) * ux) * place.scale;
+          own.angle = place.angle + (Math.atan2(uy, ux) * 180) / Math.PI;
+          write(seen, part.trace!.fill, own, cover, opacity, false, x + gx * cos - gy * sin, y + gx * sin + gy * cos);
+        }
+      }
+    };
+    if (fill && own.fillAmount! < 1 && faded < MOST_READS) {
+      faded++;
+      lay("normal", own.fillAmount!, fills);
+    } else if (fill) fills();
+    if (!stroke) return;
+    for (const line of lines) {
       for (let k = 1; k < line.length; k++) {
         const [a, b] = [line[k - 1]!, line[k]!];
         const [dx, dy] = [b.x - a.x, b.y - a.y];

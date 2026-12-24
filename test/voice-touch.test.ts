@@ -34,7 +34,7 @@ test("every behaviour plays something, all of it within the sound, whatever the 
     assert.ok(steps.length > 0, name);
     for (const step of steps) {
       assert.ok(Number.isFinite(step.at + step.lasts + step.rate + step.strength + step.gap) && step.lasts > 0 && step.gap > 0, name);
-      assert.ok(step.from >= ground.part.start - 1e-9 && step.from + step.lasts * step.rate <= ground.part.end + 0.05, `${name} reads ${step.from} to ${step.from + step.lasts * step.rate}`);
+      assert.ok(step.from >= ground.part.start - 1e-9 && (step.round === undefined ? step.from + step.lasts * step.rate : step.round[1]) <= ground.part.end + 0.05, `${name} reads ${step.from} to ${step.from + step.lasts * step.rate}`);
       assert.ok(step.brightness >= 0 && step.brightness <= 1);
     }
   }
@@ -265,7 +265,7 @@ test("each part of a behaviour can be heard alone, and a gesture lets go in the 
 
 test("a part of a touch is proposed every sequence, those that suit it first, on the stretch each is best on", () => {
   for (const slot of SLOTS) assert.deepEqual(proposed(slot).map(({ how }) => how).sort(), Object.keys(HOWS).sort());
-  assert.deepEqual(proposed("hold")[0], { how: "Arp", spot: "release" });
+  assert.deepEqual(proposed("hold")[0], { how: "Sustain", spot: "release" });
   assert.deepEqual(proposed("go")[0], { how: "Once", spot: "hit" });
   // What it plays stays, whatever is done to it.
   assert.ok(proposed("hold", { how: "Arp", spot: "attack", part: "p1" }).every(({ spot, part }) => spot === "attack" && part === "p1"));

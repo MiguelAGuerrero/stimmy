@@ -7,9 +7,9 @@ import { createScene, stepScene } from "../src/scene/index.ts";
 import { CEREMONIES, GATHERS, lightAt, perform } from "../web/ceremony.ts";
 import { drawScene } from "../web/render/draw.ts";
 import { CORNER_ROW, ROW } from "../web/render/shapes.ts";
-import { SCENES } from "../web/scenes/index.ts";
-import { JOURNEY } from "../web/session.ts";
+import { BUILT_IN as SCENES } from "../web/scenes/index.ts";
 
+const ALL = Object.keys(SCENES);
 const MIDDLE = { x: 0, y: 0 };
 const isMesh = (it: THREE.Object3D): it is THREE.Mesh<THREE.InstancedBufferGeometry> => (it as THREE.Mesh).isMesh && (it as THREE.Mesh<THREE.InstancedBufferGeometry>).geometry.instanceCount > 0;
 function opened(name: string) {
@@ -27,8 +27,8 @@ function opened(name: string) {
 /** How much of a row shows: what is left of its last float once how it covers is taken off. */
 const shows = (rows: readonly number[], o: number) => rows[o + 15]! - 2 * Math.floor(rows[o + 15]! / 2 + 0.1);
 
-test("every scene of the journey has a ceremony of its own", () => {
-  for (const name of JOURNEY) assert.ok(CEREMONIES[name], name);
+test("every scene has a ceremony of its own", () => {
+  for (const name of ALL) assert.ok(CEREMONIES[name], name);
 });
 
 test("a scene not closing is drawn as it is", () => {
@@ -38,7 +38,7 @@ test("a scene not closing is drawn as it is", () => {
   assert.deepEqual(rows(), before);
 });
 
-for (const name of JOURNEY) test(`${name} begins to close from where it is, and nothing of it is left at the end`, () => {
+for (const name of ALL) test(`${name} begins to close from where it is, and nothing of it is left at the end`, () => {
   const { world, stage, drawing, rows, corners } = opened(name);
   const before = rows();
   perform(stage, drawing, CEREMONIES[name]!, 1e-3, MIDDLE);

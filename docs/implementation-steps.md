@@ -4850,7 +4850,59 @@ A moment of the Voice view could play only what was marked as a build-up, a hit 
 - **Cleared by a press**: what is chosen under Plays and under Does has a small ×. Chosen for again, the moment does the rest as before. None is gone from Does.
 - **Checked**: type check, tests, build; on emulated phones at 390×844, 320×568 and on its side. Not tried on a real phone.
 
-### Step 388: the loading ring stays where it is (the owner: "the loading indicator might jump up for like a frame and resolve itself back")
+### Step 388: a path's fill, a stroke raised from nothing, and a stroke on a nested path (the owner, of what step 381 left out: "If they make changing the style of path easier and more expressive then please build")
+- **Fill** (`fillAmount`, 0 at rest) and its colour on a path whose ends meet (a ring, a rose curve), offered only there: what it goes round, under its line. Drawn as slices from its middle to each piece of the line, soft at the line and cut hard where two meet (`wedge`, `web/render/shapes.ts`); fainter than whole, they are one picture. Its colour is `inside`, not `fill`, so what leans a thing's colours leaves a path alone.
+- **Raised from nothing**: a path draws itself when its stroke or fill is above 0 or something moves it. The engine says so as it makes the path (`traces` on the component, `drawsItself` in `src/scene/arrange.ts`), and `isSeen` reads that; `seenBy` is the kind's list of such properties.
+- **Nested**: a path in another's slots has the same rows in its Appearance view. With a stroke or a fill it is a path on each copy, in place of the pivot, each drawn where it is; a motion linked to the stroke moves every copy's. Its line is as its layout was made: it does not follow the nested layout's own knobs as they move, as the group's own does.
+
+Checked: type check, tests, build, bench; on an emulated iPhone 13, a ring and a rose curve filled, the fill's colour and amount changed, `breathes` linked to a stroke of 0, and a spiral in each slot of a ring given a stroke and a motion on it. Not tried on a real phone, nor on WebGPU (headless draws with WebGL).
+
+### Step 389: the scene goes straight to its new size as the drawer is moved (the owner: "responsiveness bug with the preview window when changing the size of the drawer. It will grow and scale and then shrink back from larger drawer heights to smaller ones")
+
+With the drawer past halfway to its highest, the scene was fitted to what is chosen, in the room there was: brought down, the room grew and it grew with it, to more than twice its size, and at halfway it changed in one frame to the whole canvas, smaller than it began.
+
+- **Between two views.** Between the middle height and the highest, the view is as far between the view at rest at each as the drawer is between the heights (`raisedView` in `web/main.ts`, `between` in `web/ui/alone.ts`, `raised` in `web/ui/focus.ts`): what is framed goes straight from one place to the other, its size changing by as many times each step, never past either. The margins kept for the tools go the same way for a view that is Fit.
+- **A touch on the grip** moved the drawer the wrong way for a frame first, where the frame's time was earlier than the touch's. No longer.
+- **Checked**: type check, tests, build; in a headless browser as a phone, the canvas's size read at every frame, the drawer dragged and stepped between all its heights both ways, going through Circle's list and with a part of Circle and of Garden open: nearly three times its size on the way before, never past it after. Not tried on a real phone.
+
+### Step 390: the motions in an empty Motions (the owner: "The motions empty state is ambiguous")
+
+With nothing moving a thing yet its Motions view was blank, with no way to add one: a motion was made only from a value's link (left open at step 305).
+
+- **Empty, the view is the motions themselves** (`web/ui/motion-picker.ts`): a picture each under what plays them, By itself, Tap, Hold and Finger, the person's own first. No sentence says what to do. Those that only work a number out for others (eases, tap count, state ...) are left to a value's link, and one with nothing to move here is not shown.
+- **One touched is on the thing at once**, on what it usually moves, and its own level opens to change it. A path is not asked about, as the tray does: it is moved by its scale, its turn or its place, and tinted only if it has a line or a fill (`movedOnWhole`, `web/ui/links.ts`).
+- **With some, ＋ Add** beside the title opens the same tiles, a level under Motions. In the lowest drawer both are in its one row. The last one removed, the tiles are back.
+
+Checked: type check, tests, build. In Chromium on an emulated iPhone 13: every motion shown added to a ring and undone, several on a circle held in a ring, one removed and undone, the drawer at its lowest and tallest; and at 1280 by 800. No page errors. Not tried on a real phone.
+
+### Step 391: a ceremony of its own for every built-in scene (the owner: "make all the presets work in the session")
+
+- **The other thirty have a closeout each** (`CEREMONIES`, `web/ceremony.ts`): the singers of Choir leave one at a time, Orbitals' worlds fall into their sun, Loom's cords are drawn out of one another, Lace is unpicked from its edge, Particles' last sparks fall. A scene of one's own still gathers in the middle (`GATHERS`).
+- **No dark spot where a lit body was**: a wide light that stays as a scene's ground lightens what is inside its radius, meant for the body over it. That goes with the first parts now (Choir showed it).
+
+Checked: type check, tests (every built-in scene begins to close from where it is and leaves nothing), build; the thirty new ones drawn at five moments of closing and looked at. Not tried on a real phone.
+
+### Step 392: a hold that holds, and a tap that is only a tap (the owner, listening on a phone: "Held is choppy and not continuous like a real sustain"; "bug occurs at higher pitches, so there might be some speed up going on and an assumption that the playback marker will always stay the same for every variation of that part"; "A tap shouldn't trigger a release in the voice")
+
+- **The cause, as the owner guessed.** A step lasts its gap's worth of time, but reads `lasts * rate` seconds of its stretch, and was cut where the stretch ran out. An Arp's own pattern goes two octaves up, four times as fast: on the example's tail, 42% of a held Arp two octaves up was silence, 27% a twelfth up, none at pitch.
+- **A step that runs out goes round** (`Step.round`, `voiceStep`): where a step of many would stop before the next begins, it lasts its time and goes round the later part of its stretch (from 40% in to its end), on the audio node's own loop, from one upward crossing of zero to another so the turn does not click (`playStep`); `mixed` in `web/sources/blended.ts` measures it the same way. Grains and a part played once are as they were.
+- **Sustain, a way to hold** (`HOWS.Sustain`, first of those that suit a hold; a behaviour of that name): the stretch read on at its own speed in steps 80 ms apart, each two gaps long and starting where the last was a gap on, so where two overlap they read the same sound and add up to it unbroken; once through, then round its later part, one join a round, each step lifted to the same loudness. On a decaying tone its loudness wavers 0.2 dB over a second and a half, where Freeze wavers 15 and Arp 7. Whatever the tempo, and at any pitch.
+- **A tap plays its touch alone** (`lifted` in `createPerformer`): Let go is heard only after a hold, a touch of `HOLD_AFTER` (a fifth of a second) or more; what a tap struck rings out. A voice with nothing on Touch holds from the first instant, so the shortest touch of it is still a hold let go (a beat on Roll or Wind up plays as before). Blend's picture of a tap is the touch alone.
+
+Not listened to here: measured, tested, and run on an emulated phone.
+
+### Step 393: every preset in the session (the owner: "The session should, for now, pull in all of our presets, not just a specified few ... make all the presets work in the session")
+
+- **All 40 built-in scenes** are gone through (`JOURNEY`, `web/session.ts`): the ten there were, in their order, then the rest with those alike kept apart, black and white after colour, a whole screen after a small thing. One added to the studio later joins at the end by itself. The person's own scenes are not in it.
+- **Nothing was missing for them to play**: a scene in a session is run, drawn, heard and touched as the studio's are (`web/play.ts`).
+- **A scene combed is not flicked away.** Pelt, Fur and the other textures are played by stroking them, which is what a flick is. A quick stroke within a second and a half of one that was no flick is the scene's (`PLAYING`). The first quick stroke across still goes on.
+- Each closes in a way of its own (step 391).
+
+Where this goes (the owner): sets of scenes designed for a session, and people publishing their own scenes into a set when they are ready. Not built.
+
+Checked: type check, tests, build; on an emulated iPhone 13, each of the 40 seen, tapped and held, and the next asked for: each answers, and the next is there within 50 ms (90 after Fault). All sound but the Circle, which has no voice; Pelt and Fur sound as they are stroked, as in the studio. Warp and Fault, which cover the whole screen, are drawn at 20 and 15 frames a second by this machine's software; not tried on a real phone.
+
+### Step 394: the loading ring stays where it is (the owner: "the loading indicator might jump up for like a frame and resolve itself back")
 
 The ring and its name stood a fixed way up from the window's foot, on the page left and on the one that opens. Installed on an iPhone, a new page can start a status bar short until its layout is known (WebKit bug 301108, `web/index.html`), so for that long they stood that much higher.
 

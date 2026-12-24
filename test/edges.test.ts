@@ -29,7 +29,7 @@ test("every body has a stroke and a shadow, light has neither, and what has corn
   const having = (property: string) => Object.entries(COMPONENTS).filter(([, kind]) => kind.properties[property] !== undefined).map(([name]) => name);
   assert.deepEqual(having("strokeWidth"), ["disc", "polygon", "free", "ribbon", "form", "path"], "and a path, which is drawn by its stroke alone");
   assert.deepEqual(having("shadowAmount"), ["disc", "polygon", "free", "ribbon", "form"]);
-  assert.deepEqual(having("fillAmount"), ["disc", "polygon", "free", "ribbon", "form"]);
+  assert.deepEqual(having("fillAmount"), ["disc", "polygon", "free", "ribbon", "form", "path"], "and a path, whose fill is none until asked for");
   assert.deepEqual(having("rounding"), ["polygon", "free"]);
   assert.deepEqual(Object.entries(COMPONENTS).filter(([, kind]) => kind.properties.width?.label === "thickness").map(([name]) => name), ["ring", "line", "ribbon"], "what is a line says how thick it is");
   for (const kind of Object.values(COMPONENTS)) for (const [name, property] of Object.entries(kind.properties)) if (property.with !== undefined) assert.ok(kind.properties[property.with], `${name} goes with ${property.with}`);
