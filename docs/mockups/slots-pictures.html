@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Slots as two pictures</title>
+<meta name="claude:search" content="Interactive mockup of a phone animation editor's Slots view. Two pictures replace a list of property pills: the slots at rest, with handles for height, width, scale, turn, hue and opacity, and a timeline of when and how strongly each slot answers a touch. Dark interface with blue bars.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#08080e;--panel:#0d0d15;--raised:#141623;--well:#090910;--line:#23263a;--line2:#2f3350;--text:#e4e6f0;--dim:#9ba1b8;--accent:#7f95ff;--move:#ffab5e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}button,select{cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:2px solid #fff;outline-offset:1px}
+main{max-width:1040px;margin:auto;padding:24px 16px 56px;display:grid;gap:24px 56px;grid-template-columns:minmax(0,1fr)}
+h1{font-size:clamp(28px,5vw,40px);line-height:1.08;margin:0 0 10px;letter-spacing:-.02em;text-wrap:balance}h2{font-size:19px;margin:0 0 6px}
+p{margin:0 0 10px;max-width:60ch}.lead{color:var(--dim)}
+.notes{display:grid;gap:22px}.notes ul{margin:0;padding-left:20px;max-width:60ch}.notes li{margin-bottom:7px}
+.pick{display:flex;flex-wrap:wrap;gap:8px}.pick button{min-height:44px;padding:0 16px;border:1px solid var(--line2);border-radius:22px;background:none}
+.pick [aria-pressed=true]{border-color:var(--accent);background:#1d2350}
+@media(min-width:860px){main{grid-template-columns:minmax(0,1fr) 392px;padding-top:40px;grid-template-rows:auto 1fr}.phone{grid-column:2;grid-row:1/3;align-self:start;position:sticky;top:20px}}
+.phone{width:100%;max-width:392px;justify-self:center;border:1px solid var(--line2);border-radius:26px;overflow:hidden;background:#07070c;font-size:14px;line-height:1.3;user-select:none;-webkit-user-select:none}
+.top{display:flex;align-items:center;gap:14px;height:48px;padding:0 12px;border-bottom:1px solid var(--line);background:var(--panel)}
+.top i{font-style:normal;background:var(--accent);color:#0d0d15;font-weight:600;border-radius:8px;height:32px;line-height:32px;padding:0 15px}.top b{font-weight:500;font-size:15px}
+#scene{display:block;width:100%;height:270px;cursor:pointer;touch-action:manipulation}
+.drawer{background:var(--panel);border-top:1px solid var(--line2);border-radius:18px 18px 0 0}
+.grip{width:40px;height:4px;border-radius:2px;background:#2a2f4d;margin:0 auto;position:relative;top:7px}
+.trail{display:flex;align-items:center;gap:6px;height:56px;padding:6px 12px 0;white-space:nowrap;color:var(--accent)}.trail b{color:var(--text)}.trail i{color:var(--dim);font-style:normal}
+.seg{margin-left:auto;display:flex;padding:2px;border:1px solid var(--line2);border-radius:19px;background:var(--raised)}
+.seg button{min-height:34px;padding:0 11px;border:0;border-radius:17px;background:none;color:var(--dim);font-size:13px}.seg [aria-pressed=true]{background:#303a75;color:#fff}
+.body{height:172px;padding:2px 12px 0}
+.head{display:flex;align-items:center;gap:8px;height:38px}
+.head label{font-weight:600;font-size:15px}.head input{width:58px;height:34px;border:1px solid var(--line2);border-radius:8px;background:var(--raised);text-align:right;padding:0 7px;font-size:16px;-moz-appearance:textfield;user-select:text;-webkit-user-select:text}
+.head input::-webkit-inner-spin-button{display:none}.head span{color:var(--dim)}
+.head .seg svg{display:block;width:24px;height:16px;fill:currentColor}.head .seg button{padding:0 9px}
+select{height:36px;border:1px solid var(--line2);border-radius:9px;background:var(--raised);padding:0 8px;font-size:14px;max-width:100%}
+.stage{display:flex;gap:8px;height:130px}.stage>svg{flex:1;height:130px;width:0;background:var(--well);border-radius:10px;touch-action:none;display:block}
+.chain{width:92px;display:grid;grid-template-rows:repeat(3,38px);gap:8px;flex:none}.chain select{height:38px;width:92px}.chain select.m{color:var(--move)}
+.views{display:flex;height:54px;margin:12px 12px 14px;border:1px solid var(--line2);border-radius:16px;background:var(--raised);overflow:hidden;color:var(--dim);font-size:11px}
+.views span{flex:1 0 auto;padding:0 4px;display:grid;place-items:center}.views .on{background:#303a75;color:#fff;border-radius:13px;margin:3px}
+svg text{font:600 11px Inter,system-ui,sans-serif;fill:var(--dim);paint-order:stroke;stroke:#090910;stroke-width:3px;pointer-events:none}
+.h{cursor:grab;outline:none}.h .v{fill:#fff;stroke:#3a4688;stroke-width:1.5}.h.on .v{fill:var(--accent);stroke:#fff}.h.on text{fill:#fff}.h:focus-visible .v{stroke:#fff;stroke-width:3}
+.h.m .v{stroke:#8a5a2c}.h.m.on .v{fill:var(--move);stroke:#fff}
+</style></head><body><main>
+<header><h1>Slots as two pictures</h1>
+<p class="lead">The eleven pills become two drawings of the slots: how they look at rest, and what they do when touched. Drag what you see.</p>
+<div class="pick" id="lay" role="group" aria-label="Layout to try it on"></div></header>
+<section class="phone" aria-label="The editor">
+<div class="top"><i>Play</i><b>Scene 1</b></div>
+<svg id="scene" role="button" aria-label="The scene: touch a slot to play it"></svg>
+<div class="drawer"><div class="grip"></div>
+<div class="trail"><span id="crumb"></span><i>›</i><b>Slots</b><div class="seg" id="tab" role="group" aria-label="Picture"></div></div>
+<div class="body"><div class="head" id="head"></div><div class="stage" id="stage"></div></div>
+<div class="views" aria-hidden="true"><span>Transform</span><span>Layout</span><span>Appearance</span><span class="on">Slots</span><span>Voice</span><span>Motions</span></div></div>
+</section>
+<section class="notes">
+<div><h2>At rest: how each slot looks</h2><ul><li>The top edge is height, the side is width, the corner is scale, and the knob above is turn. Hue and opacity are the two strips.</li><li>Only the value you touch shows its number, which can also be typed.</li></ul></div>
+<div><h2>Touched: what each slot does</h2><ul><li>A line per slot, with time running right. Drag a bump sideways for delay and up for strength.</li><li>Tap or hold, the motion, and what it moves read downward on the left. Tap and hold used to sit above every pill, though they never changed how slots look at rest.</li></ul></div>
+<div><h2>Same or varied</h2><ul><li>Every value is one number for all slots until you press the uneven bars. Then the first, middle and last slot each get their own handle, and the rest follow between them.</li><li>The menu beside it says what they follow: their order, distance from the middle, distance from the touch, or chance.</li><li>A layout with many slots is drawn as five, so every handle stays large enough for a finger.</li></ul></div>
+<div><h2>Not drawn here yet</h2><ul><li>Several motions at once, and a different motion for every other slot or for the ends.</li><li>The shapes between handles (step, wave and the rest). Here the slots between always follow smoothly.</li></ul></div>
+</section></main>
+<script>{
+const $=i=>document.getElementById(i),NS='http://www.w3.org/2000/svg';
+const S=(t,a={},...c)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);e.append(...c);return e};
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),mix=(a,b,t)=>a+(b-a)*t,ease=t=>t*t*(3-2*t);
+const V={height:{min:5,max:100,u:'%',c:[30,100,30]},width:{min:5,max:100,u:'%',c:[40,100,40]},scale:{min:.2,max:1.5,u:'×',c:[.5,1,.5],d:2},turn:{min:-180,max:180,u:'°',c:[-40,0,40]},hue:{min:0,max:360,u:'°',c:[200,258,330]},opacity:{min:0,max:100,u:'%',c:[30,100,65]},delay:{min:0,max:1,u:'s',c:[0,.3,.6],d:2},strength:{min:0,max:100,u:'%',c:[100,60,25]}};
+const LAYS={'row ×3':{n:3},'row ×12':{n:12},'ring ×12':{n:12,ring:1}};
+const MOTIONS={
+ swells:(t,h)=>t<0?0:t<.22?ease(t/.22):t<.22+h?1:Math.exp(-(t-.22-h)*4.2),
+ wobbles:(t,h)=>t<0?0:t<.1?ease(t/.1):Math.exp(-Math.max(0,t-.1-h)*3)*(.5+.5*Math.cos((t-.1)*22)),
+ flashes:(t,h)=>t<0?0:t<.03?t/.03:Math.exp(-Math.max(0,t-.03-h)*8)};
+const PEAK={swells:.22,wobbles:.1,flashes:.03};
+let lay='row ×3',tab='rest',sel={rest:'height',touch:'delay'},key=1,touchAt=null,played=-9;
+const st={height:80,width:100,scale:1,turn:0,hue:258,opacity:100,delay:[0,.3,.6],strength:100},by={};for(const k in V)by[k]='order';
+let on='tap',motion='swells',moves='scale';
+const hold=()=>on==='hold'?.55:0;
+const reads=(how,n,touched)=>Array.from({length:n},(_,i)=>{const o=n<2?0:i/(n-1),r=LAYS[lay].ring&&n===LAYS[lay].n;
+ if(how==='order')return o;if(how==='chance')return (Math.sin(i*91.7+4)*437.5%1+1)%1;
+ const m=how==='touch'&&touched!=null?touched:(n-1)/2;let d=Math.abs(i-m);if(r&&how==='touch')d=Math.min(d,n-d);
+ const far=r&&how==='touch'?n/2:Math.max(m,n-1-m);return far?d/far:0});
+const at=(k,r)=>Array.isArray(st[k])?(r<.5?mix(st[k][0],st[k][1],ease(r*2)):mix(st[k][1],st[k][2],ease(r*2-1))):st[k];
+const all=(k,n,t)=>reads(by[k],n,t).map(r=>at(k,r));
+const colour=h=>`oklch(.8 .1 ${h})`;
+const say=(k,v)=>+v.toFixed(V[k].d||0);
+/* ---- the scene ---- */
+const barShape=(v,W,H)=>S('rect',{x:-W*v.width/200,y:H/2-H*v.height/100,width:W*v.width/100,height:H*v.height/100,rx:1.5,fill:colour(v.hue),'fill-opacity':clamp(v.opacity/100,0,1)});
+const moved=(v,m)=>{const o={...v};if(m)o[moves]+=m*{height:40,width:40,scale:.45,turn:50,hue:110,opacity:-75}[moves];if(moves==='opacity')o.opacity=Math.max(4,o.opacity);return o};
+const looks=['height','width','scale','turn','hue','opacity'];
+function scene(){const s=$('scene'),w=s.clientWidth||392,h=270,{n,ring}=LAYS[lay],now=performance.now()/1000-played;
+ const A=Object.fromEntries([...looks,'delay','strength'].map(k=>[k,all(k,n,touchAt)]));s.replaceChildren(S('rect',{x:w/2-150,y:12,width:300,height:246,fill:'#000',stroke:'#23263a'}));
+ for(let i=0;i<n;i++){let v=Object.fromEntries(looks.map(k=>[k,A[k][i]]));if(motion!=='none')v=moved(v,MOTIONS[motion](now-A.delay[i],hold())*A.strength[i]/100);
+  const g=300/n,H=ring?70:220,W=ring?26:g*.92,a=i/n*360,tr=ring?`translate(${w/2},135) rotate(${a}) translate(0,-80)`:`translate(${w/2-150+g*(i+.5)},135)`;
+  s.append(S('g',{'data-i':i,transform:`${tr} rotate(${v.turn}) scale(${v.scale})`},barShape(v,W,H)))}}
+let run=0;const loop=()=>{scene();head_();if(performance.now()/1000-played<4)run=requestAnimationFrame(loop);else run=0};
+const play=i=>{touchAt=i;played=performance.now()/1000;if(!run)run=requestAnimationFrame(loop)};
+$('scene').onclick=e=>{const b=$('scene').getBoundingClientRect(),{n,ring}=LAYS[lay],x=e.clientX-b.left-b.width/2,y=e.clientY-b.top-135;
+ play(ring?Math.round(((Math.atan2(x,-y)/Math.PI/2+1)%1)*n)%n:clamp(Math.floor((x+150)/300*n),0,n-1))};
+/* ---- handles ---- */
+const shown=()=>Math.min(5,LAYS[lay].n);
+/** Which drawn slot carries each of the three points; one that no slot is near is left out. */
+const keysOf=k=>{const r=reads(by[k],shown());const used=new Set;return [0,1,2].map(p=>{let b=-1;r.forEach((v,i)=>{if(!used.has(i)&&Math.abs(v-p/2)<(b<0?.2:Math.abs(r[b]-p/2)+1e-6))b=i});used.add(b);return b})};
+const cur=k=>Array.isArray(st[k])?st[k][key]:st[k];
+const put=(k,p,v)=>{v=clamp(v,V[k].min,V[k].max);if(Array.isArray(st[k]))st[k][p]=v;else st[k]=v};
+const choose=(k,p)=>{sel[tab]=k;if(p!=null)key=p};
+let live=null;
+function handle(k,p,x,y,label,side,shape,drag){const g=S('g',{class:`h${tab==='touch'?' m':''}${sel[tab]===k&&(!Array.isArray(st[k])||key===p)?' on':''}`,tabindex:0,role:'slider','aria-label':k,'aria-valuenow':say(k,Array.isArray(st[k])?st[k][p]:st[k]),'data-k':k,'data-p':p??'',transform:`translate(${x},${y})`});
+ g.append(S('circle',{r:19,fill:'transparent'}),shape);
+ if(label)g.append(S('text',{x:side==='r'?13:side==='l'?-14:0,y:side==='t'?-11:side==='b'?20:4,'text-anchor':side==='r'?'start':side==='l'?'end':'middle'},label));
+ g.onpointerdown=e=>{e.preventDefault();choose(k,p);const from=Array.isArray(st[k])?st[k][p]:st[k],x0=e.clientX,y0=e.clientY;
+  const mv=e=>{put(k,p,drag(from,e.clientX-x0,e.clientY-y0));draw()},up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);if(tab==='touch')play(touchAt??Math.floor(LAYS[lay].n/2))};
+  addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',up);draw()};
+ g.onkeydown=e=>{const d={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[e.key];if(!d)return;e.preventDefault();choose(k,p);put(k,p,(Array.isArray(st[k])?st[k][p]:st[k])+d*(V[k].max-V[k].min)/50);draw();document.querySelector(`.h[data-k="${k}"][data-p="${p??''}"]`)?.focus()};
+ return g}
+const pill=(w,h)=>S('rect',{class:'v',x:-w/2,y:-h/2,width:w,height:h,rx:Math.min(w,h)/2}),dot=r=>S('circle',{class:'v',r});
+/* ---- at rest ---- */
+function rest(svg){const w=svg.clientWidth||368,n=shown(),area=w-84,g=area/n,W=Math.min(62,g*.72),H=72,base=112,A=Object.fromEntries(looks.map(k=>[k,all(k,n)]));
+ const X=i=>g*(i+.5),cy=base-H/2,main=(n-1)/2|0,hs=[];
+ for(let i=0;i<n;i++){const v=Object.fromEntries(looks.map(k=>[k,A[k][i]]));svg.append(S('g',{transform:`translate(${X(i)},${cy}) rotate(${v.turn}) scale(${v.scale})`},S('rect',{x:-W/2,y:-H/2,width:W,height:H,fill:'none',stroke:'#ffd27a','stroke-opacity':.3,'stroke-dasharray':'3 3'}),barShape(v,W,H)))}
+ for(const k of ['height','width','scale','turn']){const many=Array.isArray(st[k]),where=many?keysOf(k).map((i,p)=>[i,p]).filter(([i])=>i>=0):[[main,null]];
+  for(const [i,p] of where){const v=Object.fromEntries(looks.map(l=>[l,A[l][i]])),a=v.turn*Math.PI/180,s=v.scale,top=H/2-H*v.height/100,hw=W*v.width/200;
+   const P=(x,y,ox=0,oy=0)=>[X(i)+Math.cos(a)*(x*s+ox)-Math.sin(a)*(y*s+oy),cy+Math.sin(a)*(x*s+ox)+Math.cos(a)*(y*s+oy)],loc=(dx,dy)=>[Math.cos(a)*dx+Math.sin(a)*dy,-Math.sin(a)*dx+Math.cos(a)*dy];
+   const lab=i===main&&(n<4||sel.rest===k)?k:'';
+   if(k==='height')hs.push(handle(k,p,...P(0,top),n<4&&i===main?k:'','l',pill(20,9),(f,dx,dy)=>f-loc(dx,dy)[1]/s/H*100));
+   if(k==='width')hs.push(handle(k,p,...P(hw,(top+H/2)/2,3),lab,'r',pill(9,20),(f,dx,dy)=>f+loc(dx,dy)[0]/s/W*200));
+   if(k==='scale')hs.push(handle(k,p,...P(-hw,H/2,-3,2),lab,'l',S('rect',{class:'v',x:-6,y:-6,width:12,height:12,rx:3}),(f,dx,dy)=>f+(-loc(dx,dy)[0]+loc(dx,dy)[1])/60));
+   if(k==='turn'){const c=P(0,top,0,-22),o=P(0,top,0,-4);svg.append(S('line',{x1:o[0],y1:o[1],x2:c[0],y2:c[1],stroke:'#7f95ff'}));hs.push(handle(k,p,...c,lab,'r',dot(7),(f,dx,dy)=>{const r=Math.max(24,-(top*s-22)),m=f*Math.PI/180;let d=Math.atan2(c[1]+dy-cy,c[0]+dx-X(i))-Math.atan2(c[1]-cy,c[0]-X(i));d=(d+3*Math.PI)%(2*Math.PI)-Math.PI;const t=f+d*180/Math.PI;return Math.abs(t)<4?0:t}))}}}
+ // hue and opacity, a strip each
+ const defs=S('defs');for(const [k,x] of [['hue',w-62],['opacity',w-22]]){const gr=S('linearGradient',{id:'g'+k,x1:0,x2:0,y1:1,y2:0});for(let j=0;j<=12;j++)gr.append(S('stop',{offset:j/12,'stop-color':k==='hue'?colour(j*30):colour(cur('hue')),'stop-opacity':k==='hue'?1:j/12}));defs.append(gr);
+  const y=v=>98-(v-V[k].min)/(V[k].max-V[k].min)*80;svg.append(S('rect',{x:x-9,y:12,width:18,height:92,rx:9,fill:`url(#g${k})`,stroke:'#2f3350'}),S('text',{x,y:121,'text-anchor':'middle',style:sel.rest===k?'fill:#fff':''},k));
+  const many=Array.isArray(st[k]);(many?keysOf(k).map((i,p)=>[i,p]).filter(([i])=>i>=0):[[0,null]]).forEach(([i,p])=>{const h=handle(k,p,x,y(many?st[k][p]:st[k]),'','r',dot(many?9:8),(f,dx,dy)=>f-dy/80*(V[k].max-V[k].min));if(many)h.append(S('text',{y:4,'text-anchor':'middle',style:`fill:${h.classList.contains('on')?'#fff':'#0d0d15'};stroke:none`},[1,Math.ceil(LAYS[lay].n/2),LAYS[lay].n][Math.round(reads('order',n)[i]*2)]));hs.push(h)})}
+ // the one in hand last, so it is on top
+ svg.prepend(defs);svg.append(...hs.sort((a,b)=>a.classList.contains('on')-b.classList.contains('on')))}
+/* ---- touched ---- */
+let lanes=null;
+function touch(svg){const w=svg.clientWidth||260,n=shown(),x0=26,sec=(w-x0-10)/1.8,top=6,row=(130-20-top)/n,D=all('delay',n),R=all('strength',n),hs=[],real=reads('order',n).map(o=>Math.round(o*(LAYS[lay].n-1))+1);
+ for(const t of [0,.5,1,1.5])svg.append(S('line',{x1:x0+t*sec,x2:x0+t*sec,y1:top,y2:112,stroke:'#1b1e2e'}),S('text',{x:x0+t*sec,y:125,'text-anchor':t?'middle':'start'},t?t+' s':'0'));
+ for(let i=0;i<n;i++){const b=top+row*(i+1)-2,hi=row-6;svg.append(S('text',{x:12,y:b-2,'text-anchor':'middle'},real[i]),S('line',{x1:x0,x2:w-10,y1:b,y2:b,stroke:'#2f3350'}));
+  if(motion==='none')continue;let d=`M${x0+D[i]*sec} ${b}`;for(let t=0;x0+(D[i]+t)*sec<=w-10;t+=.01)d+=`L${(x0+(D[i]+t)*sec).toFixed(1)} ${(b-hi*R[i]/100*MOTIONS[motion](t,hold())).toFixed(1)}`;
+  svg.append(S('path',{d:d+`L${w-10} ${b}Z`,fill:'#ffab5e','fill-opacity':.28,stroke:'#ffab5e','stroke-width':1.6}))}
+ if(motion==='none'){svg.append(S('text',{x:(w+x0)/2,y:62,'text-anchor':'middle'},'Pick a motion, and it is drawn here'));return}
+ for(const k of ['delay','strength']){const many=Array.isArray(st[k]);(many?keysOf(k).map((i,p)=>[i,p]).filter(([i])=>i>=0):[[0,null]]).forEach(([i,p],j)=>{const b=top+row*(i+1)-2,hi=row-6;
+  hs.push(k==='delay'?handle(k,p,x0+D[i]*sec,b-4,'','l',pill(8,16),(f,dx)=>f+dx/sec):handle(k,p,x0+(D[i]+PEAK[motion])*sec+4,b-hi*R[i]/100+2,j||n>4?'':'strength','r',dot(6),(f,dx,dy)=>f-dy/60*100))})}
+ svg.append(S('line',{id:'ph',y1:top,y2:112,x1:-9,x2:-9,stroke:'#fff','stroke-opacity':.6}));lanes={x0,sec,w};
+ svg.append(...hs.sort((a,b)=>a.classList.contains('on')-b.classList.contains('on')))}
+function head_(){const p=$('ph');if(!p)return;const t=performance.now()/1000-played,x=lanes.x0+t*lanes.sec;p.setAttribute('x1',x<lanes.w-10?x:-9);p.setAttribute('x2',x<lanes.w-10?x:-9)}
+/* ---- the drawer ---- */
+const pickOne=(id,label,opts,now,then,c='')=>{const s=document.createElement('select');s.id=id;s.className=c;s.setAttribute('aria-label',label);for(const [v,t] of opts)s.append(new Option(t,v,v===now,v===now));s.onchange=()=>then(s.value);return s};
+const btn=(html,label,on,then)=>{const b=document.createElement('button');b.innerHTML=html;b.setAttribute('aria-label',label);b.setAttribute('aria-pressed',on);b.onclick=then;return b};
+const bars=h=>`<svg viewBox="0 0 24 16">${h.map((v,i)=>`<rect x="${i*8+1}" y="${16-v}" width="5" height="${v}" rx="1"/>`).join('')}</svg>`;
+function drawHead(){const k=sel[tab],many=Array.isArray(st[k]),h=$('head');
+ const l=document.createElement('label');l.htmlFor='num';l.textContent=k;const i=document.createElement('input');i.id='num';i.type='number';i.step='any';i.value=say(k,cur(k));i.onchange=()=>{if(i.value!==''){put(k,key,+i.value)}draw()};
+ const u=document.createElement('span');u.textContent=V[k].u;const seg=document.createElement('div');seg.className='seg';seg.style.marginLeft=many?'0':'auto';
+ seg.append(btn(bars([11,11,11]),'The same in every slot',!many,()=>{if(many)st[k]=cur(k);draw()}),btn(bars([6,15,9]),'Varied from slot to slot',many,()=>{if(!many){st[k]=[...V[k].c];key=1}draw()}));
+ h.replaceChildren(l,i,u);if(many){const s=pickOne('by','Follows',[['order','in order'],['middle','middle out'],['touch','from touch'],['chance','by chance']],by[k],v=>{by[k]=v;key=0;draw()});s.style.marginLeft='auto';h.append(s)}h.append(seg)}
+function draw(){$('crumb').textContent=lay;
+ $('tab').replaceChildren(...[['rest','At rest'],['touch','Touched']].map(([v,t])=>btn(t,t,tab===v,()=>{tab=v;draw()})));
+ $('lay').replaceChildren(...Object.keys(LAYS).map(l=>btn(l,l,l===lay,()=>{lay=l;touchAt=null;draw()})));
+ drawHead();const svg=S('svg',{role:'group','aria-label':tab==='rest'?'The slots at rest':'What each slot does over time'}),stage=$('stage');
+ if(tab==='touch'){const c=document.createElement('div');c.className='chain';const go=()=>{draw();play(touchAt??Math.floor(LAYS[lay].n/2))};
+  c.append(pickOne('on','Played by',[['tap','tap'],['hold','hold']],on,v=>{on=v;go()}),pickOne('mo','Motion',[['none','none'],...Object.keys(MOTIONS).map(m=>[m,m])],motion,v=>{motion=v;go()},'m'),pickOne('mv','Moves',looks.map(l=>[l,l]),moves,v=>{moves=v;go()}));stage.replaceChildren(c,svg)}else stage.replaceChildren(svg);
+ (tab==='rest'?rest:touch)(svg);if(!run)scene()}
+const ro=new ResizeObserver(()=>draw());ro.observe(document.querySelector('.phone'));draw();
+}</script></body></html>
