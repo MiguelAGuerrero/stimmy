@@ -5122,3 +5122,17 @@ The formula editor had two rows that looked alike: the shape's other values as p
 Known: a layout's knob, a place that each copy works out, and a curve along a shape are shown nowhere in the scene as one number, so they are told at rest and say so. Properties go by the names a formula reads them by (`fill.l`), not their labels.
 
 Checked: type check, tests (`test/formula-units.test.ts`), build; on an emulated iPhone 13 and at 320 px wide, a line's turn and length and a ring's circles, typed with `time`, scrolled and finished. Not tried on a real phone, nor with its keyboard up.
+
+### Step 413: an arrow's views are the drawer's (the owner: "the transition editor is a bit verbose. It should be laid out in a way where categories align with the toolbar. And the controls found in each of their views")
+
+An arrow between two states said what it waits for in rows of fields, and picked it from one long list with chips of its own over it. Now, while an arrow is open, the drawer's views are its own (`views` in `web/ui/state-chart.ts`, shown by `gathered` in `web/ui/focus.ts`):
+
+- **Input, Transform, Shape, Appearance, Voice, States, Time**, in the toolbar's place, with its names, icons and order; only those there is something in. A dot marks each that the arrow waits for something in. Motions and All are not there: an arrow cannot read a motion.
+- **Each has the tiles its view has**: the same values under the same names, a width and height in pixels, a colour one swatch (`valuesShown`, one list for both). Of several things, whose they are is a menu at the head of the tiles; of a group's copies, which copy (this, nearest ...) is another.
+- **A tile touched is what is waited for**, and its slider under it sets the line, over or under, with where the value is now marked on it. What is played or a state is on or off. What is remembered of a tap (count, pace, since ...) and a colour's three numbers are a menu beside the slider.
+- **Time** has how long the state has been on, and how long the crossing takes.
+- **On top, what it waits for**, a chip each, lit while so; ＋ for one more, any or all, and the chosen one's bin. The row that drew the arrow again under its own name is gone, as are Find and the ten seconds' picture of what is only on or off.
+
+Not changed: what a state itself goes by ("By a value", under a state's ⋯) is still picked from the list.
+
+Checked: type check, tests, build; on an emulated iPhone 13, Pebble (each view, a line dragged, turned under and undone, several conditions), a group's copies in Bars, at the drawer's middle and highest; 320 by 568; and 1280 by 800. Not tried on a real phone.
