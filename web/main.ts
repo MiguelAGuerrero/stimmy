@@ -3877,6 +3877,7 @@ const expressionHooks: ExpressionHooks = {
   },
   open: (rack) => openMotion(selected, rack),
   strip: (key) => tray!.under(key),
+  clock: () => world.entities[selected]!.state.time,
   look: (behaviour) => ({ icon: expressionIcon(behaviour), colour: expressionColour(behaviour) }),
   change: (definition) => tryRebuild(selected, { definition }),
   typing: (on) => {

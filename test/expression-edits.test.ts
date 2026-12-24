@@ -91,7 +91,7 @@ test("a link taken off where a formula still reads its motion leaves the motion"
   assert.ok(isBehaviour(left.definition.racks!.squeeze!) && left.definition.racks!.squeeze!.moves.length === 0);
 });
 
-test("a place takes a number and its motions, and says so of anything else", () => {
+test("a place takes a formula and its motions, and nothing of a copy where it is not one", () => {
   const property = "ring (path).angle";
   const definition = ring();
   const at = valueAt(definition, [], property, LIBRARY, { ...knob(property), component: "ring (path)", type: "angle", rest: 0, min: -180, max: 180 })!;
@@ -99,7 +99,9 @@ test("a place takes a number and its motions, and says so of anything else", () 
   assert.ok(typeof next !== "string");
   assert.equal(Object.keys(next.definition.racks ?? {}).length, 1);
   instantiate(expandRepeats(next.definition, LIBRARY), [...next.racks], LIBRARY);
-  assert.match(withExpression(at, "90 * swell(hold) * swell(tap)") as string, /only an amount here/);
+  const both = withExpression(at, "90 * swell(hold) * swell(tap)");
+  assert.ok(typeof both !== "string");
+  instantiate(expandRepeats(both.definition, LIBRARY), [...both.racks], LIBRARY);
   assert.match(withExpression(at, "90 * index") as string, /index.* is not known here/);
 });
 

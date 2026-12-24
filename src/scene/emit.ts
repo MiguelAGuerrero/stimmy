@@ -31,6 +31,8 @@ export interface Emitting {
   readonly full: number;
 }
 
+/** From how much what it throws by is on: what fades is off again before it is quite nothing, and a spring coming to rest does not bring it on. */
+const ON = 0.1;
 /** Where the clock of one that starts empty is: the first is thrown as soon as it goes on. */
 const EMPTY = -0.001;
 
@@ -41,7 +43,7 @@ export function emitted({ count, life, rate, on, pace = 1 }: Emitter, sums: Sums
   const step = sums.multiply({ ref: emit({ op: "age", reset: 1 }), at: 1 / 120 }, sums.max(pace, 0));
   let more = sums.multiply(held, step);
   if (on !== undefined && isLive(on)) {
-    const is = sums.truth(on) as Live;
+    const is = sums.compare(on, ">", ON) as Live;
     more = sums.add(more, sums.compare(is, ">", { ref: emit({ op: "previous", x: is.ref }), at: 0 }));
   }
   const at = full > 0 ? count - 0.5 : EMPTY;

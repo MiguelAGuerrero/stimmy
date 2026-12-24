@@ -5089,3 +5089,36 @@ The first colour picked on a strand or a ribbon was refused: `the formula "size 
 Known, as for every library shape written out: what was a share of its size is then a number of its own, so a size changed later does not carry the thickness and rise with it.
 
 Checked: type check, tests (`test/ribbon.test.ts`: six library shapes written out are the shapes they were), build; on an emulated iPhone 13, a strand and a ribbon added to a new scene and a colour picked, refused before and taken after, and the scene reopened.
+
+### Step 410: an empty scene offers no effect (the owner: "Special case for an empty scene, the add an effect shouldn't be there")
+
+With nothing in a scene, or in a component, there is nothing for an effect to change: ＋ Effect is not in the header until something is added, and goes again if the last thing is taken out.
+
+Checked: type check, tests, build; on an emulated iPhone 13, a blank scene, a circle added, and undone with the effects open.
+
+### Step 411: an emitter works with any formula (the owner: "Iterate on the particle generator. So that it works with any expression, or formula, rather")
+
+Every value of an emitter was tried with every kind of formula. What refused one, or lost it:
+
+- **Places** (across, down, turn, scale, opacity, along, width, height), of any group and not only an emitter, read numbers alone. They now read the scene, motions, and what they are held by: a particle fades by `1 - t`, an emitter follows `finger.x` (`writtenIn`, `movedPath` in `src/scene/arrange.ts`). A link on one goes on from its formula; dragged by hand, it is a number again.
+- **A layout inside a particle** (a burst's ring) had no formula on its settings: each is now a value like any other, with its copies' words and its holder's (`heldIn` in `web/ui/formula-edits.ts`).
+- **A library shape's values**: its colour, stretch and the like could not take a formula until one had been changed to a number, and a formula on its size took the shape's values out of the drawer (`openShape`).
+- **When it throws** was steadily or each tap. **when** is any formula: one is thrown each time it comes on, `hold`, `wave(time) > 0.5` (`on`). A tenth is on, so a spring settling is not a second throw, and a second hold is.
+- **Rate and life as formulas** throw as many as they say: the copies are made for the most they may come to (`rangeOf`, `roomed`).
+
+Following the finger, looking at it and going to a touch are still linked, not written in a formula: they go by where a thing is.
+
+Checked: type check, tests (each value of each emitter offered takes a formula, keeps it and runs), build; on an emulated iPhone 13, a fountain thrown by `wave(time) > 0.5`, placed by `0.5 * finger.x + 80 * wave(time)`, its sparks sized by `t` and a swell. Not tried on a real phone.
+
+### Step 412: a formula's keys in named rows, its field kept in view, and its units (the owner: "not very obvious in terms of what the difference between the top row and the bottom row is", "you lose the input field when scrolling down", "there is no notion of units on any of these")
+
+The formula editor had two rows that looked alike: the shape's other values as pills, then everything there is in one long row, those values among them.
+
+- **A row for each kind of thing**, named at its left in its colour: Properties, Inputs, Copies (only where there are some), Motions, Maths. Nothing is in two of them. While a word is typed, one row of Matches takes their place. Properties are white, as they were too near the inputs' orange.
+- **The field stays**: it, what it comes to or why it is refused, and Done (now a tick in the field) are stuck to the top of the drawer; the rows scroll under them.
+- **Units**: each key says under its name what it gives: `time` seconds, `hold` 0 to 1, `tap.x` px, a property what it is now ("60 px"), a motion what plays it. Once a formula reads `time`, its key counts. `web/ui/formula-units.ts` has them, a property's told from its kind (`unitOf`).
+- **What it comes to, live**: `= 12.4°` and `+1° each second`, so what `time` alone does is read rather than guessed; under the line when it is not being typed too. It was worked out at rest before, and stood still at `= 60` as the shape grew. Copies are told from the least to the most, with a speed where they share one. The speed is told over half a second of the scene's own clock, so a pause keeps it (`Pace`).
+
+Known: a layout's knob, a place that each copy works out, and a curve along a shape are shown nowhere in the scene as one number, so they are told at rest and say so. Properties go by the names a formula reads them by (`fill.l`), not their labels.
+
+Checked: type check, tests (`test/formula-units.test.ts`), build; on an emulated iPhone 13 and at 320 px wide, a line's turn and length and a ring's circles, typed with `time`, scrolled and finished. Not tried on a real phone, nor with its keyboard up.

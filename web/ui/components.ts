@@ -95,7 +95,7 @@ export interface Ui {
 }
 /** A slider as its row. */
 /** A formula's field as a value of its view, like any slider's row: found by the views (web/ui/value-tiles.ts) by the property it sets. */
-function asValue(ui: Ui, key: string, field: HTMLElement): HTMLElement {
+export function asValue(ui: Ui, key: string, field: HTMLElement): HTMLElement {
   const property = ui.property?.(key);
   if (property === undefined) return field;
   field.classList.add("num", "fx-row");

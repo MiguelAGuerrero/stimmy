@@ -328,11 +328,13 @@ export function namesIn(formula: Formula): string[] {
   return [...out];
 }
 
-/** A formula with some of the names it reads written as their numbers, the rest as they were. */
-export function withNumbers(text: string, numbers: Scope): string {
+/** A formula with some of the names it reads written as their numbers, or as the formulas they are, the rest as they were. */
+export function withNumbers(text: string, numbers: Readonly<Record<string, Formula>>): string {
   return text.replace(/(?<![\w.@])[A-Za-z_]\w*(?![\w.]|\s*[(:])/g, (name) => {
     if (!Object.hasOwn(numbers, name)) return name;
-    const value = +numbers[name]!.toFixed(4);
+    const given = numbers[name]!;
+    if (typeof given === "string") return `(${given})`;
+    const value = +given.toFixed(4);
     return value < 0 ? `(${value})` : String(value);
   });
 }
