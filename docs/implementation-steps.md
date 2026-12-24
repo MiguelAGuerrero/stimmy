@@ -5189,3 +5189,16 @@ Since step 284 a view of a thing's values showed it alone, but at its place in t
 - What the list last pointed at no longer lights a row while a view is open.
 
 Checked: type check, tests, build; on an emulated iPhone 13, a rectangle in every slot of a row, its Transform, Shape and Appearance, at the usual height and the highest, across changed and the pad dragged, Alone pressed. Not tried on a real phone.
+
+### Step 418: a component editor, apart from the scene (the owner: "there has to be an obvious component editor that works with editing the component in isolation of everything else. So that way it's very clear that you're working relative to the scene or you're working relative to the component itself")
+
+The switch over the scene (Alone, In scene) and Fit were three half-ways between the two, put away with the other tools by the eye, and nothing on screen said which one was on. There are two places now.
+
+- **In the scene**, always: what is chosen where it is, the rest dulled (step 417). The switch and Fit, with its canvas in small, are gone.
+- **Edit alone**, a button in the scene's corner while something is chosen, there with the tools hidden too, opens the component editor on it, or on the row lit in the list (`isolate` in `web/main.ts`). A bar across the top names it, says how many copies change with it, and has **Done**; it is in the middle, as large as fits, on dots with a frame round them, with no canvas's edge and nothing else drawn.
+- **Nothing of its place there**: the Transform and Slot views, ✛, ↻ and dragging it are the scene's (`IN_SCENE` in `web/ui/focus.ts`, `handlesNow`). A turn and a scale go with them, being in what holds it; its own size is in Shape.
+- **It stays on what it holds** (`isWithin` in `web/ui/alone.ts`): gone into, added to, tried, zoomed. A touch beside it does not leave; Done, or going above it by the trail or ‹, does, and the scene's view is as it was left.
+
+Known: the scene with something chosen and nothing dulled is seen in Play, or with a layer's blend or a formula open. On a desktop the Inspector under the list still has every property, Transform too.
+
+Checked: type check, tests (`test/alone.test.ts`), build; on an emulated iPhone 13, a bar of Bars from its Transform, zoomed, dragged, tried, with the drawer at its highest, Done, and out by the trail; Garden, Mandala, Circle and Hum, with Add opened inside; 320 by 568, 844 by 390 and 1280 by 800. Not tried on a real phone.

@@ -112,6 +112,8 @@ export interface FocusHooks {
   readonly heard: () => readonly Heard[];
   /** Play the chosen group once, where it was last touched: a choice of who, order or what they do was made. */
   readonly play: () => void;
+  /** Whether what is chosen is edited by itself, away from the scene: what is about its place there is not offered. */
+  readonly isolated: () => boolean;
   /** The person's own components (web/parts.ts). */
   readonly parts: {
     /** Those that may be used here: not the one being edited, nor what holds it. */
@@ -198,6 +200,8 @@ export interface SceneTree {
 export interface FocusBar {
   readonly element: HTMLElement;
   readonly focus: Focus;
+  /** What is chosen, as the trail calls it. */
+  readonly label: string;
   /** The column of actions and the strip of their choices, for the page to put over the scene. */
   readonly actions: HTMLElement;
   readonly choices: HTMLElement;
@@ -213,6 +217,8 @@ export interface FocusBar {
   /** The point of a free curve last touched, from 1, while its Curve view is open. */
   point: number | undefined;
   set(focus: Focus): void;
+  /** Into the row in the band, where one is: it is what is lit. */
+  enter(): void;
   /** Up a level, as a touch outside goes: out of a section first. */
   out(): void;
   /** The entity changed (an edit, undo): draw again, the focus kept if what it names is still there. */
@@ -1425,6 +1431,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     button.addEventListener("click", () => go(focus, opened === name && onCanvas() && listed ? undefined : name));
     // Which button is whose, for the look of one that a driver in hand can go into (web/index.html).
     it.dataset.section = button.dataset.section = String(sections.length);
+    // Away from the scene it has no place in it to change.
+    if (hooks.isolated() && IN_SCENE.has(name)) {
+      it.dataset.inScene = "";
+      return it;
+    }
     sections.push({ name, element: it, button });
     return it;
   };
@@ -1492,6 +1503,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   };
   /** The section gone into, by itself, its name the last crumb; else the level's sections as one row of buttons, All the last. */
   const gathered = () => {
+    for (const it of body.querySelectorAll("[data-in-scene]")) it.remove();
     if (hooks.said().size > 0) for (const { name, element: it, button } of sections) button.classList.toggle("said", BY_VALUE.has(name) && valuesIn(it).some(({ key }) => isSaid(key)));
     if (opened === ALL && sections.length > 0 && focus.at !== "step") return gatheredAll();
     // A level that holds nothing to list opens on its values, the first of its views: there is no level to see but them (the owner, step 281).
@@ -3542,6 +3554,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       point = n;
       draw();
     },
+    get label() {
+      const level = [...shown].reverse().find(({ to, section }) => section === undefined && to !== undefined && JSON.stringify(to) === JSON.stringify(focus));
+      return (level ?? shown.at(-1))?.label ?? "";
+    },
+    enter() {
+      const at = listed && rowPointed && listLevel !== undefined ? pointedAt.get(listLevel) : undefined;
+      const card = at === undefined ? undefined : rowCards.get(at);
+      if (card !== undefined && card.empty !== true) visit(card);
+    },
     get section() {
       return opened;
     },
@@ -3732,6 +3753,8 @@ const MOTIONS = "Motions";
 export const ADD_MOTION = "＋";
 const STATES = "States";
 const VOICE = "Voice";
+/** The views of where a thing is in what holds it, and not of the thing. */
+const IN_SCENE: ReadonlySet<string> = new Set(["Transform", "Slot"]);
 const BY_VALUE: ReadonlySet<string> = new Set(["Transform", "Shape", "Appearance", "Effect", "Sound", "Layout", CURVE, PLACE]);
 
 /** An action on the canvas with its choices open: one that is a place gone to, or one by name. */

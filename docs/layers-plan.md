@@ -66,7 +66,7 @@ Rules:
 
 - A level's cards become one column, front to back, with a grip to drag, the blend's name, and the eye. Built with the hierarchy's owner, "Make scene navigation consistent".
 - **Blend** is one of the quick actions on what is chosen. It opens a strip of small live previews of the scene in each mode, and opacity with its link button.
-- Alone shows a part with nothing beneath, so opening Blend switches to In scene.
+- Opening Blend shows the scene undulled, as what is beneath counts.
 
 ## Slots (`docs/slots-plan.md`)
 

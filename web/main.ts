@@ -63,7 +63,7 @@ import { emptyView } from "./ui/empty-view.ts";
 import { attachColourPad } from "./ui/colour-pad.ts";
 import { boundsOf, draggedTo, drawnValues, handlesOf, NO_CHANGE, ovalOf, previewed as previewedAs, sidesOf, snapped, turned, written, type Change, type HandleAt, type Oval, type Point, type Shaping, type Sides } from "./ui/shape-box.ts";
 import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
-import { aloneOf, between, framed, inCopy, joined, wholeOf, type Box, type Framing } from "./ui/alone.ts";
+import { aloneOf, between, framed, inCopy, isWithin, joined, wholeOf, type Box, type Framing } from "./ui/alone.ts";
 import { ADD_MOTION, attachFocus, located, steppedInto, type EntityCard, type Focus, type FocusBar } from "./ui/focus.ts";
 import { allApart, groupedRound } from "./ui/layer-edits.ts";
 import { playedVoicesOf, playOf, VOICE_GIVES, voiceInput, voiceLabel, voiceOf, voiceOn, voicesOn, withPlay, withVoice, type VoiceGives } from "./ui/voices.ts";
@@ -326,10 +326,14 @@ let state = world.entities[selected]!.state;
 const drawing = drawScene(stage);
 /** The device asks for less motion: in Play the scene moves less (render/calm.ts). */
 const lessMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-/** The whole scene in small, while the view is fitted to a part. */
-const inset = createInset(stage);
 /** The rest of the scene, dulled, behind what is chosen (the owner, step 284). */
 const backdrop = createInset(stage, { dim: 0.25 });
+/**
+ * What the component editor is open on (docs/implementation-steps.md, step 418): that by itself, in the middle and
+ * large, nothing else drawn and nothing of its place in the scene to change. Going into what it holds stays in it;
+ * going out of it, or Done, is back in the scene, the view as it was left.
+ */
+let isolated: { readonly entity: string; readonly id: string; readonly focus: Focus; readonly chain: readonly number[]; readonly zoom: number; readonly pan: Point } | undefined;
 /** The scene in every blend mode, in small, while a Blend section is open. */
 const previews = createPreviews();
 /** Each layer by itself, in small, while the layers are listed. */
@@ -710,7 +714,7 @@ function keepSceneAt(): void {
   const middle = sceneOrigin();
   keepPlace({ x: box.left + middle.x, y: box.top + middle.y, scale: stillScale(), width, height, pad: height < box.height ? "under" : width < box.width ? "beside" : "none" });
 }
-/** Where it is now, a part by itself or fitted to included, for its picture to ease to as it opens. */
+/** Where it is now, a part by itself included, for its picture to ease to as it opens. */
 function sceneHere(): Here {
   const box = canvas.getBoundingClientRect();
   const { x, y, scale } = aloneView ?? { ...sceneOrigin(), scale: stillScale() };
@@ -787,7 +791,6 @@ function advance(now: number): void {
       if (watchAlone() || cameraMoves()) resize();
       drawing.calm = lessMotion.matches && shell.mode === "play";
   drawing.sync(world, shownInScene, aloneView?.members);
-      drawInset();
       drawBackdrop();
       voices.sync(world, heardInScene);
       voiceTouch.sync();
@@ -853,7 +856,6 @@ function advance(now: number): void {
   if (watchAlone() || cameraMoves()) resize();
   drawing.calm = lessMotion.matches && shell.mode === "play";
   drawing.sync(world, shownInScene, aloneView?.members);
-  drawInset();
   drawBackdrop();
   voices.sync(world, heardInScene);
   voiceTouch.sync();
@@ -2238,8 +2240,8 @@ function drawGuides(): void {
   const bright = focus.at === "step";
   const fillingNow = focusBar?.filling;
   const key = `${JSON.stringify(fillingNow ?? "")}|${guideDragging ?? ""}|${focus.at}|${bright}|${partRing?.at ?? ""}|${focusBar?.point ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.inner}|${d.rooms}|${d.slots.join()}|${d.first}|${d.marks.join()}|${d.acted.join()}|${d.knobs.map((k) => k.spot + k.label).join()}|${d.count?.spot ?? ""}${d.count?.label ?? ""}|${d.nested?.lines ?? ""}|${d.near === undefined ? "" : `${d.near.x} ${d.near.y} ${d.near.r}`}|${d.tops === undefined ? "" : d.tops.line + d.tops.dots.join()}`).join(";") + (boxed === undefined ? "" : boxKey(boxed));
-  // The bar along the top while a driver is in hand, or the switch in the corner: no handle goes under it.
-  const bar = sceneView.querySelector<HTMLElement>(".pick-banner:not([hidden])") ?? (scopeSwitch.hidden ? undefined : scopeSwitch);
+  // The bar along the top while a driver is in hand, or the component editor's bar or button: no handle goes under it.
+  const bar = sceneView.querySelector<HTMLElement>(".pick-banner:not([hidden])") ?? [isolatedBar, isolateButton].find((it) => !it.hidden);
   const met = middleLines === undefined ? "" : JSON.stringify([middleLines.on.frame, middleLines.at]);
   const origin = boxed === undefined ? undefined : originNow();
   const shownAs = `${key}|${bar?.className ?? ""}|${met}|${origin === undefined ? "" : JSON.stringify(origin)}`;
@@ -2650,7 +2652,9 @@ function handlesNow(): { readonly set: HandleSet; readonly opacity: number } {
   const group = at?.at === "part" && at.own !== true && Object.values(world.entities[selected]?.definition.components ?? {}).some((use) => use.parent === at.component);
   const of: HandleSet = view === undefined ? "all" : HANDLES_OF[view] ?? "none";
   // Tried, the scene is played: nothing on it to drag.
-  const set: HandleSet = triedNow() ? "none" : tray?.current !== undefined ? "all" : !group ? of : of === "all" || of === "place" ? "place" : "none";
+  const shown: HandleSet = triedNow() ? "none" : tray?.current !== undefined ? "all" : !group ? of : of === "all" || of === "place" ? "place" : "none";
+  // By itself it has no place to be moved or turned in.
+  const set: HandleSet = isolated === undefined ? shown : shown === "all" ? "shape" : shown === "place" ? "none" : shown;
   const key = `${set}|${focusBar?.tall === true}`;
   const now = performance.now();
   const passed = Math.min(now - handles.at, 50);
@@ -2683,7 +2687,7 @@ function drawBox(boxed: Boxed, svg: (tag: string, attributes: Record<string, str
     const p = boxPoint(boxed, { x: flat && right - left < 0.01 ? (x === left ? left : right) : x, y });
     return `${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
   }).join("L")}Z`;
-  if (shape?.body === true || (boxed.whole === true && set !== "none")) group.append(svg("path", { class: "box-body", d, "data-box": "move" }));
+  if ((shape?.body === true && isolated === undefined) || (boxed.whole === true && set !== "none")) group.append(svg("path", { class: "box-body", d, "data-box": "move" }));
   if (shape?.kind.handles?.some((h) => h.move !== undefined) !== true) group.append(svg("path", { class: "box-line", d }));
   const [mx, my] = [(left + right) / 2, (top + bottom) / 2];
   const put = (spot: Point) => {
@@ -3375,7 +3379,8 @@ guideMark.addEventListener("pointerdown", (event) => {
   if (handle === "top") return dragTop(event, entity, name!, Number(target.getAttribute("data-point")));
   if (handle === "knob" || handle === "count") return dragKnob(event, entity, name!, root, handle, target);
   // A nested path's lines are touched, not dragged: a drag there would move the whole group.
-  const still = focusBar !== undefined && "inner" in focusBar.focus && (focusBar.focus.inner ?? []).length > 0;
+  // Nor, by itself, has a group a place to be moved in.
+  const still = isolated !== undefined || (focusBar !== undefined && "inner" in focusBar.focus && (focusBar.focus.inner ?? []).length > 0);
   const from = { x: root.path?.x ?? 0, y: root.path?.y ?? 0 };
   const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
   const toScreen = onScreen();
@@ -3432,7 +3437,7 @@ guideMark.addEventListener("pointerdown", (event) => {
     middleLines = undefined;
     if (to !== undefined) return write(to, true);
     // On a free curve's line while it is shaped: a point there.
-    if (entity === selected && !still && focusBar?.view === "Curve" && addPointAt(entity, name!, e)) return;
+    if (entity === selected && (!still || isolated !== undefined) && focusBar?.view === "Curve" && addPointAt(entity, name!, e)) return;
     // A touch on the line, not a drag: as a touch on the scene there (a copy under it, its group or the copy).
     if (entity === selected) {
       const release = playTouched(e.clientX, e.clientY);
@@ -4107,10 +4112,11 @@ focusBar = attachFocus({
   preview: (choices) => previews.show(...inSmall(choices, false)),
   thumbs: (pictures) => (toDraw = pictures),
   blending: () => {
-    if (scopeChoice === "scene") return;
-    scopeChoice = "scene";
+    if (blended) return;
+    blended = true;
     needsDraw = true;
   },
+  isolated: () => isolated !== undefined,
   parts: {
     offered: () => partsFor(part, LIBRARY),
     editing: part,
@@ -4463,7 +4469,11 @@ function chooseAt(clientX: number, clientY: number): void {
   if (focusBar === undefined) return;
   const hit = touchedAt(clientX, clientY);
   // Outside everything: the row in the band is let go of first, then a level up.
-  if (hit === undefined) return void (focusBar.deselect() || stepOut(focusBar));
+  if (hit === undefined) {
+    // Out of the component editor is Done's to go, not a touch beside what is edited.
+    if (!focusBar.deselect() && (isolated === undefined || aloneNow?.id !== isolated.id)) stepOut(focusBar);
+    return;
+  }
   chooseTouched(hit);
 }
 function chooseTouched(hit: Touched): void {
@@ -5305,7 +5315,7 @@ function playRoom(box: DOMRect): { width: number; height: number } {
 /**
  * How large a scene pixel is drawn: 1 in Edit and on a phone; in Play on a
  * desktop, as much larger as the room is than the one scenes are made for. A
- * part the view is fitted to is drawn as large as it fits (`watchAlone`).
+ * part in the component editor is drawn as large as it fits (`watchAlone`).
  */
 function viewScale(): number {
   return viewNow().scale;
@@ -5402,15 +5412,14 @@ interface Shown {
 let aloneNow: Shown | undefined;
 /** The view of it, while it shows by itself: where the scene's origin is, and how large its pixel (1, on the canvas as it is). */
 let aloneView: (Shown & { readonly x: number; readonly y: number; readonly scale: number }) | undefined;
-/** The switch: whether the scene shows round the part. Off again for every other part; on as the page opens, on the scene. */
+/** Whether the scene shows as it is round the part, nothing of it dulled: as the page opens, on the scene. */
 let inScene = true;
-/** What the switch was last pressed to, for what is chosen now; and whether the rest of the scene shows dulled behind it. */
-let scopeChoice: "alone" | "scene" | undefined;
+/** What is chosen is blended with what is beneath it: that shows as it is, until something else is chosen. */
+let blended = false;
+/** Whether the rest of the scene shows dulled behind what is chosen. */
 let dulled = false;
 /** The thing held by what is chosen that the list points at, lit in its place while the rest is dulled. */
 let aloneEntity: string | undefined;
-/** Whether the view is fitted to the part, rather than the canvas as it is. Off again for every other part. */
-let fitted = false;
 /** A place is held on its pad: the whole canvas shows, as on the pad, not the view close round the thing, which it would leave. */
 let onPad = false;
 /** Whether Edit has shown yet. */
@@ -5419,20 +5428,57 @@ let aloneSeen = false;
 let aloneFrom: { readonly definition: EntityDefinition; readonly focus: Focus; readonly touched: readonly number[]; readonly selected: string; readonly pointing: boolean } | undefined;
 /** What the view frames: where the part was in its holder as it was chosen, and the box about there that it filled. */
 let aloneBox: { readonly of: string; readonly at: { readonly x: number; readonly y: number }; readonly box: Box } | undefined;
-const scopeSwitch = document.querySelector<HTMLElement>("#sceneScope")!;
-for (const button of scopeSwitch.querySelectorAll("button")) {
-  button.addEventListener("click", () => {
-    scopeChoice = button.dataset.scope === "scene" ? "scene" : "alone";
-    needsDraw = true;
-  });
-}
-const fitButton = document.querySelector<HTMLButtonElement>("#sceneFit")!;
-fitButton.addEventListener("click", () => {
-  fitted = !fitted;
-  // Framed as it is now.
+const isolateButton = document.querySelector<HTMLButtonElement>("#isolate")!;
+const isolatedBar = document.querySelector<HTMLElement>("#isolatedBar")!;
+const isolatedName = isolatedBar.querySelector<HTMLElement>("b")!;
+const isolatedAll = isolatedBar.querySelector<HTMLElement>("small")!;
+isolateButton.addEventListener("click", isolate);
+isolatedBar.querySelector("button")!.addEventListener("click", () => leaveIsolated());
+/** Open the component editor on what is chosen. */
+function isolate(): void {
+  if (focusBar === undefined) return;
+  // The row lit in the list is what it opens on.
+  focusBar.enter();
+  watchAlone();
+  if (aloneNow === undefined) return say(`${focusBar.label} has nothing to see by itself`);
+  isolated = { entity: selected, id: aloneNow.id, focus: focusBar.focus, chain: touchedChain, zoom: viewZoom, pan: viewPan };
+  [viewZoom, viewPan] = [1, { x: 0, y: 0 }];
   aloneBox = undefined;
-  needsDraw = true;
-});
+  focusBar.refresh();
+  viewMoved();
+}
+/** Back in the scene, its view as it was. */
+function leaveIsolated(): void {
+  if (isolated === undefined) return;
+  ({ zoom: viewZoom, pan: viewPan } = isolated);
+  isolated = undefined;
+  aloneBox = undefined;
+  focusBar?.refresh();
+  viewMoved();
+}
+/** Whether `now`, what is chosen, is what the component editor is open on, or in it. */
+function inIsolated(live: LiveEntity, now: Shown | undefined, places: Readonly<Record<string, ComponentPlace>>): boolean {
+  if (isolated === undefined || now === undefined || selected !== isolated.entity) return false;
+  if (isolated.focus.at === "none" || now.id === isolated.id) return true;
+  const root = aloneOf(live.definition, isolated.focus, isolated.chain, places, LIBRARY);
+  return root !== undefined && isWithin(now, wholeOf(live.definition, isolated.focus, root, LIBRARY));
+}
+/** Its bar: what is edited, and how many copies of it change with it. */
+function placeIsolated(live: LiveEntity, on: boolean, now: Shown | undefined): void {
+  isolateButton.hidden = !on || now === undefined || isolated !== undefined;
+  isolatedBar.hidden = !on || isolated === undefined;
+  sceneView.classList.toggle("isolated", !isolatedBar.hidden);
+  if (isolatedBar.hidden) return;
+  // While something is added to it, it is still what is edited.
+  if (focusBar?.focus.at === "adding") return;
+  const name = focusBar?.label ?? "";
+  if (isolatedName.textContent !== name) isolatedName.textContent = name;
+  const focus = focusBar?.focus;
+  const root = focus?.at === "held" ? live.definition.arrangements?.[focus.group] : undefined;
+  const copies = focus?.at !== "held" || root === undefined ? 1 : heldCopies(live.definition, root, focus.group, focus.inner ?? [], focus.key, focus.over).length;
+  const all = copies > 1 ? `· all ${copies} change` : "";
+  if (isolatedAll.textContent !== all) isolatedAll.textContent = all;
+}
 
 function shownAlone(live: LiveEntity, places: Readonly<Record<string, ComponentPlace>>): Shown | undefined {
   const focus: Focus = focusBar?.focus ?? { at: "none" };
@@ -5448,22 +5494,24 @@ function shownAlone(live: LiveEntity, places: Readonly<Record<string, ComponentP
 /**
  * The part being edited, by itself (ui/alone.ts): worked out before each
  * drawing, true if the view may have changed. It is seen on the canvas as it
- * is in the scene; or fitted, framed as it is when asked for, going along with
- * what holds it. What is done to it is seen either way, for the frame stays.
+ * is in the scene; or in the component editor, framed as it is when that opens,
+ * going along with what holds it. What is done to it is seen either way, for the frame stays.
  */
 function watchAlone(): boolean {
   const before = aloneView;
   const live = world.entities[selected]!;
   const on = shell.mode === "edit" && shell.showing("scene") && !listening();
   const places = on ? layout(live.definition, exposedValues(live.entity, live.state), LIBRARY) : {};
-  const now = on ? shownAlone(live, places) : aloneNow;
-  // Another part: by itself again, but for what the page opens on.
-  if (now?.id !== aloneNow?.id) [scopeChoice, fitted] = [undefined, false];
-  // What is chosen is in its place in the scene with the rest dulled, other copies of it too, through the list and as its values are worked on: by itself it would look like a view of it alone. The switch says otherwise until something else is chosen.
-  // A value written as a formula is of every copy: they are all seen while it is.
-  const want = scopeChoice ?? (focusBar?.viewing === true && asFormula(live.definition, focusBar.value, LIBRARY) ? "scene" : "dulled");
-  inScene = want === "scene";
-  dulled = want === "dulled";
+  // Something is being added in the component editor: it stays on what it was on.
+  const now = !on || (isolated !== undefined && focusBar?.focus.at === "adding") ? aloneNow : shownAlone(live, places);
+  // Out of what the component editor is open on: back in the scene.
+  if (on && isolated !== undefined && !inIsolated(live, now, places)) queueMicrotask(leaveIsolated);
+  // Another part: what is beneath it is dulled again.
+  if (now?.id !== aloneNow?.id) blended = false;
+  // What is chosen is in the scene, where it is, with the rest dulled: by itself only in the component editor (the owner, step 418).
+  // Blended, or a value written as a formula, which is of every copy: the scene as it is.
+  inScene = isolated === undefined && (blended || (focusBar?.viewing === true && asFormula(live.definition, focusBar.value, LIBRARY)));
+  dulled = isolated === undefined && !inScene;
   aloneSeen ||= on;
   aloneNow = now;
   // A drag on the scene is measured in the view it began in.
@@ -5474,12 +5522,9 @@ function watchAlone(): boolean {
   aloneEntity = point?.entity !== undefined && point.entity !== selected && world.entities[point.entity] !== undefined ? point.entity : undefined;
   // Tried, it is what the level is of, with all it holds, and not a row of it: what is touched is what is seen.
   const lit = point?.only !== undefined && point.entity === undefined ? { ...now!, members: point.only } : now;
-  const whole = dulled && lit !== undefined && aloneEntity === undefined && triedNow() ? wholeOf(live.definition, focusBar?.focus ?? { at: "none" }, now!, LIBRARY) : lit;
-  aloneView = on && whole !== undefined && lit !== undefined && !inScene ? { ...whole, ...(onPad ? canvasView() : fitted ? aloneFrame(live, lit, places) : raisedView(live, dulled ? levelOf(now!) : lit, places)) } : undefined;
-  scopeSwitch.hidden = !on || now === undefined;
-  fitButton.hidden = aloneView === undefined;
-  fitButton.setAttribute("aria-pressed", String(fitted));
-  for (const button of scopeSwitch.querySelectorAll("button")) button.setAttribute("aria-pressed", String((button.dataset.scope === "scene") === (inScene || (dulled && !triedNow()))));
+  const whole = !inScene && lit !== undefined && aloneEntity === undefined && (isolated !== undefined || triedNow()) ? wholeOf(live.definition, focusBar?.focus ?? { at: "none" }, now!, LIBRARY) : lit;
+  aloneView = on && whole !== undefined && lit !== undefined && !inScene ? { ...whole, ...(isolated !== undefined ? isolatedView(live, lit, places) : onPad ? canvasView() : raisedView(live, dulled ? levelOf(now!) : lit, places)) } : undefined;
+  placeIsolated(live, on, now);
   if ((before === undefined) !== (aloneView === undefined)) placeEffectsButton();
   return before !== undefined || aloneView !== undefined;
 }
@@ -5500,6 +5545,14 @@ function raisedView(live: LiveEntity, now: Shown, places: Readonly<Record<string
   const mid = { x: room.width / 2 + viewPan.x, y: room.height / 2 + viewPan.y, scale: editScale(room) };
   // By the middle of what is framed.
   return between(mid, high, high.middle, t);
+}
+
+/** What the component editor is on, as large as fits, then moved and zoomed by the view's tools. */
+function isolatedView(live: LiveEntity, now: Shown, places: Readonly<Record<string, ComponentPlace>>): Framing {
+  const { x, y, scale } = aloneFrame(live, now, places);
+  const room = editRoom();
+  const [cx, cy] = [room.width / 2, room.height / 2];
+  return { x: cx + viewPan.x + (x - cx) * viewZoom, y: cy + viewPan.y + (y - cy) * viewZoom, scale: scale * viewZoom };
 }
 
 /** The whole canvas in what shows of the view, however that is moved and zoomed. */
@@ -5523,9 +5576,6 @@ const panButton = document.querySelector<HTMLButtonElement>("#scenePan")!;
 const bareButton = document.querySelector<HTMLButtonElement>("#sceneBare")!;
 /** The view moved or zoomed: drawn again, with everything over the scene. */
 function viewMoved(): void {
-  // Fitted to a part, the view is that part's: moved by hand, it is the canvas's again.
-  fitted = false;
-  aloneBox = undefined;
   sceneZoom.classList.toggle("moved", viewZoom !== 1 || viewPan.x !== 0 || viewPan.y !== 0);
   watchAlone();
   resize();
@@ -5533,17 +5583,8 @@ function viewMoved(): void {
   markShown = "";
   needsDraw = true;
 }
-/** Fitted to a part and about to be moved by hand: the view goes on from where the fit has it. */
-function fromFit(): void {
-  if (!fitted || aloneView === undefined) return;
-  const room = editRoom();
-  viewZoom = Math.min(Math.max((aloneView.scale / editScale()) * viewZoom, 0.25), 8);
-  viewPan = { x: aloneView.x - room.width / 2, y: aloneView.y - room.height / 2 };
-  fitted = false;
-}
 /** Zoom by `by` about a point of the scene view, which stays under the finger. */
 function zoomAbout(by: number, at: { x: number; y: number }): void {
-  fromFit();
   const next = Math.min(Math.max(viewZoom * by, 0.25), 8);
   const k = next / viewZoom;
   const room = editRoom();
@@ -5590,6 +5631,8 @@ for (const [id, by] of [["#sceneOut", 1 / 1.25], ["#sceneIn", 1.25]] as const) {
 }
 sceneZoom.addEventListener("click", () => {
   [viewZoom, viewPan] = [1, { x: 0, y: 0 }];
+  // In the component editor, framed as it is now.
+  aloneBox = undefined;
   viewMoved();
 });
 /** The fingers down while panning, each where it last was. */
@@ -5597,12 +5640,11 @@ const panTouches = new Map<number, { x: number; y: number }>();
 sceneView.addEventListener("pointerdown", (event) => {
   if (!panning || shell.mode !== "edit" || previewed()) return;
   // The controls over the scene are still pressed; the scene, and the handles on it, are not.
-  if (event.target instanceof Element && event.target.closest(".canvas-views, #sceneTools, #sceneTry, #sceneBare, #sceneScope, #sceneFit, #effectsShown, .canvas-actions, .canvas-choices") !== null) return;
+  if (event.target instanceof Element && event.target.closest(".canvas-views, #sceneTools, #sceneTry, #sceneBare, #isolate, #isolatedBar, #effectsShown, .canvas-actions, .canvas-choices") !== null) return;
   event.stopPropagation();
   event.preventDefault();
   panTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });
   if (panTouches.size > 1) return;
-  fromFit();
   const middle = () => {
     const all = [...panTouches.values()];
     return { x: all.reduce((sum, p) => sum + p.x, 0) / all.length, y: all.reduce((sum, p) => sum + p.y, 0) / all.length, apart: all.length < 2 ? 0 : Math.hypot(all[0]!.x - all[1]!.x, all[0]!.y - all[1]!.y) };
@@ -5646,15 +5688,18 @@ function placeEdge(): void {
   const scale = stillScale();
   const { x, y } = aloneView ?? sceneOrigin();
   const [w, h] = [(width / played) * scale, (height / played) * scale];
-  const key = on ? `${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} ${Math.round((scale / played) * 100)}` : "";
+  // The component editor has no canvas: its view is beside the one it opened on.
+  const percent = Math.round((isolated === undefined ? scale / played : viewZoom) * 100);
+  const key = on ? `${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} ${percent} ${isolated !== undefined}` : "";
   if (key === edgeAt) return;
   edgeAt = key;
   sceneEdge.hidden = sceneTools.hidden = bareButton.hidden = tryButton.hidden = !on;
+  if (isolated !== undefined) sceneEdge.hidden = true;
   if (!on) return;
   sceneEdge.style.width = `${w}px`;
   sceneEdge.style.height = `${h}px`;
   sceneEdge.style.transform = `translate(${x - w / 2}px, ${y - h / 2}px)`;
-  sceneZoom.textContent = `${Math.round((scale / played) * 100)}%`;
+  sceneZoom.textContent = `${percent}%`;
 }
 /** What Play shows of the scene, in the scene's units: the canvas a part is seen on. */
 function playedFrame(): Frame {
@@ -5668,42 +5713,14 @@ function onCanvas(box: Box): Box {
   const cut = { left: Math.max(box.left, left), right: Math.min(box.right, left + width), top: Math.max(box.top, top), bottom: Math.min(box.bottom, top + height) };
   return cut.left < cut.right && cut.top < cut.bottom ? cut : box;
 }
-const insetFrame = document.querySelector<HTMLElement>("#sceneInset")!;
-const insetPart = insetFrame.querySelector("i")!;
-/** Whether what is not chosen shows too, dulled: not with the view fitted to what is chosen, nor while it is tried, when it is by itself. What is drawn and what a touch finds both go by it. */
-const restShows = () => aloneView !== undefined && dulled && !fitted && !triedNow();
+/** Whether what is not chosen shows too, dulled: not in the component editor, nor while it is tried, when it is by itself. What is drawn and what a touch finds both go by it. */
+const restShows = () => aloneView !== undefined && dulled && !triedNow();
 /** The whole scene behind what is chosen, dulled: it is seen where it is among the rest. */
 function drawBackdrop(): void {
   if (!restShows()) return backdrop.hide();
   const view = { left: camera.left, top: -camera.top, width: camera.right - camera.left, height: camera.top - camera.bottom };
   backdrop.show(renderer, world, notHidden, view, view, canvas.width, drawing.lit);
 }
-/** The canvas in small, in the scene's corner while the view is fitted to a part, the part ringed on it. */
-function drawInset(): void {
-  insetFrame.hidden = aloneView === undefined || !fitted;
-  if (aloneView === undefined || !fitted) return inset.hide();
-  const canvasNow = playedFrame();
-  const small = INSET / Math.min(canvasNow.width, canvasNow.height);
-  const [width, height] = [Math.round(canvasNow.width * small), Math.round(canvasNow.height * small)];
-  insetFrame.style.width = `${width}px`;
-  insetFrame.style.height = `${height}px`;
-  sceneView.style.setProperty("--inset", `${height}px`);
-  const { x, y, scale } = aloneView;
-  inset.show(renderer, world, notHidden, canvasNow, { left: (INSET_AT - x) / scale, top: (INSET_AT - y) / scale, width: width / scale, height: height / scale }, width * renderer.getPixelRatio(), drawing.lit);
-  const live = world.entities[selected]!;
-  const boxes = filled(live, aloneView, layout(live.definition, exposedValues(live.entity, live.state), LIBRARY));
-  const placed = aloneView.members === undefined ? { x: 0, y: 0 } : world.placed[selected]!;
-  insetPart.hidden = boxes.length === 0;
-  if (boxes.length === 0) return;
-  const box = boxes.reduce(joined);
-  const [left, top] = [(box.left + placed.x - canvasNow.left) * small - 2, (box.top + placed.y - canvasNow.top) * small - 2];
-  insetPart.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
-  insetPart.style.width = `${((box.right - box.left) * small + 4).toFixed(1)}px`;
-  insetPart.style.height = `${((box.bottom - box.top) * small + 4).toFixed(1)}px`;
-}
-/** The inset's shorter side, and how far in from the scene's corner it is, in px. */
-const INSET = 80;
-const INSET_AT = 12;
 /** The names of what a path holds, and what they hold. */
 function heldIn(made: Made): string {
   return isArrangement(made) ? Object.entries(made.each).map(([key, held]) => `${key}(${heldIn(held)})`).join() : "";
@@ -5782,7 +5799,8 @@ function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string
   // With the drawer at its highest there are no tools and no switch to keep clear of, and the handles sit on the shape: only the button at the corner.
   // Changing with the drawer as it is moved, not at a stroke.
   const raised = !upright.matches ? 0 : taller !== undefined ? 1 : focusBar?.raised.t ?? 0;
-  const [above, below, across, down] = [48 * (1 - raised), 60 * (1 - raised), 36 + 20 * raised, 36 - 16 * raised] as const;
+  // The component editor's bar stays, whatever the height.
+  const [above, below, across, down] = [isolated !== undefined ? 44 : 48 * (1 - raised), 60 * (1 - raised), 36 + 20 * raised, 36 - 16 * raised] as const;
   const bottom = (drawer === undefined ? view.height : Math.min(view.height, drawer.top - view.top)) + (taller ?? 0) - below;
   const [top, middle] = [safe + above, view.width / 2];
   const [w, h] = [Math.max(middle - across, 24), Math.max((bottom - top) / 2 - down, 24)];
@@ -5792,9 +5810,9 @@ function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string
   const holder = now.holder === undefined ? undefined : places[now.holder];
   const turn = ((holder?.angle ?? 0) * Math.PI) / 180;
   const [cos, sin, size] = [Math.cos(turn), Math.sin(turn), holder?.scale || 1];
-  // Measured anew once something is put on a path or in the level, or taken off it; and, fitted, for each row gone through.
+  // Measured anew once something is put on a path or in the level, or taken off it.
   const group = focusBar !== undefined && "group" in focusBar.focus ? live.definition.arrangements?.[focusBar.focus.group] : undefined;
-  const of = `${now.id} ${now.chain?.join(".") ?? ""} ${group === undefined ? "" : heldIn(group)} ${!dulled ? "" : fitted ? [...(now.members ?? [])].join() : (now.things?.length ?? Object.keys(live.definition.components ?? {}).length)}`;
+  const of = `${now.id} ${now.chain?.join(".") ?? ""} ${group === undefined ? "" : heldIn(group)} ${!dulled ? "" : (now.things?.length ?? Object.keys(live.definition.components ?? {}).length)}`;
   if (aloneBox?.of !== of) {
     // A path is framed with its guide: with nothing on it, that is all there is of it.
     const focus = focusBar!.focus;

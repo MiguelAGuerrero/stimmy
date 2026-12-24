@@ -1,7 +1,7 @@
-// What Edit shows by itself (docs/implementation-steps.md, steps 223 and 235):
-// the part being edited on the canvas, where it is and as large as it is, with
-// everything else hidden. One switch shows the rest, and another button fits
-// the view to the part, the whole canvas then in small in a corner.
+// What of the scene is being edited (docs/implementation-steps.md, steps 223,
+// 235 and 418): lit on the canvas, where it is and as large as it is, with
+// everything else dulled; or, in the component editor, by itself, in the
+// middle and as large as fits.
 //
 // What is shown follows what is chosen (ui/focus.ts):
 //
@@ -42,6 +42,12 @@ export function wholeOf<T extends { readonly id: string; readonly members?: Read
   const components = definition.components ?? {};
   const held = Object.keys(components).filter((name) => isSeen(components[name]!, registry) && isIn(definition, name, focus.component));
   return { ...alone, members: new Set([...(alone.members ?? []), ...held]) };
+}
+
+/** Whether what is shown is in `root`: nothing of it is drawn that is not in that too. */
+export function isWithin(now: { readonly id: string; readonly members?: ReadonlySet<string> }, root: { readonly id: string; readonly members?: ReadonlySet<string> }): boolean {
+  if (root.members === undefined) return true;
+  return now.members !== undefined && now.members.size > 0 && [...now.members].every((name) => root.members!.has(name));
 }
 
 /** A box round some of the scene, y down. */
