@@ -40,7 +40,7 @@ export const MANY: ReadonlySet<Selector> = new Set(["nearest", "others", "copies
 /**
  * A value, and whose. `read` is a property ("disc.radius"), one of the scene's
  * inputs ("hit"), what is remembered of one ("tapRecent(hit)", a motion of
- * one input), a state or a value of a chart (`chartRef`), or "time": seconds
+ * one input; "tapCount(hit) in 0.75", looking back so many seconds), a state or a value of a chart (`chartRef`), or "time": seconds
  * since the state it is in came on.
  */
 export interface Reading {
@@ -135,11 +135,18 @@ export function readBy(text: string, to: (component: string) => string): string 
 export const chartsBy = (charts: Readonly<Record<string, Chart>>, to: (component: string) => string): Record<string, Chart> =>
   Object.fromEntries(Object.entries(charts).map(([on, chart]) => [to(on), { ...chart, arrows: Object.fromEntries(Object.entries(chart.arrows).map(([id, arrow]) => [id, { ...arrow, when: arrow.when.map((one) => (inputOf(one.read) !== undefined || one.read === "time" ? one : { ...one, read: readBy(one.read, to) })) }])) }]));
 
-/** What is remembered of an input: "tapRecent(hit)". */
-export const memoryOf = (read: string): { readonly expression: string; readonly input: string } | undefined => {
-  const match = /^(\w+)\((.+)\)$/.exec(read);
-  return match === null ? undefined : { expression: match[1]!, input: match[2]! };
+/** What is remembered of an input, and how many seconds back it looks if it says. */
+export interface Memory {
+  readonly expression: string;
+  readonly input: string;
+  readonly within?: number;
+}
+export const memoryOf = (read: string): Memory | undefined => {
+  const match = /^(\w+)\((.+)\)(?: in ([\d.]+))?$/.exec(read);
+  return match === null ? undefined : { expression: match[1]!, input: match[2]!, ...(match[3] === undefined ? {} : { within: Number(match[3]) }) };
 };
+/** The same as it is read: "tapCount(hit) in 0.75". */
+export const memoryRead = ({ expression, input, within }: Memory): string => `${expression}(${input})${within === undefined ? "" : ` in ${within}`}`;
 const isInput = (read: string) => read !== "time" && !read.includes(".");
 /** The input `read` listens to, if it is one or a memory of one. */
 export const inputOf = (read: string): string | undefined => memoryOf(read)?.input ?? (isInput(read) ? read : undefined);
@@ -248,7 +255,7 @@ export function chartNodes(charts: Readonly<Record<string, Chart>>, { properties
     const reader: Reader = { on, ...(box === undefined ? {} : { box }), ...(group === undefined ? {} : { arrangement: group.arrangement }), ...(i === undefined ? {} : { copy: i }), isOwn: (name) => own.has(name), hasOwn: (name) => Object.hasOwn(properties, name) };
     const ref = refOf(read, reader);
     const memory = memoryOf(read);
-    if (memory !== undefined) add(ref!.slice(0, -".amount".length), { expression: memory.expression, in: { [memory.expression.startsWith("hold") ? "hold" : "tap"]: refOf(memory.input, reader)! } });
+    if (memory !== undefined) add(ref!.slice(0, -".amount".length), { expression: memory.expression, in: { [memory.expression.startsWith("hold") ? "hold" : "tap"]: refOf(memory.input, reader)! }, ...(memory.within === undefined ? {} : { knobs: { within: memory.within } }) });
     return ref;
   };
   /** The same a step late, or `ago`. */
@@ -310,7 +317,8 @@ export function chartNodes(charts: Readonly<Record<string, Chart>>, { properties
     add(`${ref} known`, { op: "previous", x: 1 });
     add(id, { op: "multiply", a: `${id} is`, b: `${ref} known` });
     if (condition.rises !== true) return id;
-    add(`${id} before`, { op: "previous", x: id });
+    // As it was, known or not: what is so from the start has not become so.
+    add(`${id} before`, { op: "previous", x: `${id} is` });
     return add(`${id} rose`, { op: "compare", a: id, test: ">", b: `${id} before` });
   };
   /**

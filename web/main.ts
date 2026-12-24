@@ -1205,6 +1205,10 @@ function rootEffects(): readonly EffectNow[] {
 }
 /** What the editor calls an entity. */
 const labelOf = (name: string) => world.entities[name]!.label ?? name;
+/** What the scene is called, as its header says. */
+const sceneLabel = (): string => document.querySelector<HTMLElement>("#sceneLabel")?.textContent?.trim() || labelOf(selected);
+/** The entity that is all the scene holds, if one is. */
+const onlyOne = (): string | undefined => (cardsUnder(undefined).length === 1 && shapesCount() === 1 ? cardsUnder(undefined)[0]!.name : undefined);
 /** The trail and the siblings over All properties, as the focus bar has them (ui/focus.ts): a crumb goes back to the bar, a sibling stays. */
 function showTrail(): void {
   focusBar?.trail(crumbBar, () => shell.open(null));
@@ -3777,6 +3781,8 @@ const stateChart = createStateChart({
 });
 states = createStates({
   registry: LIBRARY,
+  // An entity by itself is the scene, and called as that is.
+  called: () => (onlyOne() === selected ? sceneLabel() : labelOf(selected)),
   racks: () => world.entities[selected]!.racks,
   nameOf: (property) => {
     const live = world.entities[selected]!;
@@ -3922,10 +3928,10 @@ focusBar = attachFocus({
     },
   },
   scene: {
-    label: () => document.querySelector<HTMLElement>("#sceneLabel")?.textContent?.trim() || labelOf(selected),
+    label: sceneLabel,
     chosen: () => selected,
     root: () => world.root,
-    only: () => (cardsUnder(undefined).length === 1 && shapesCount() === 1 ? cardsUnder(undefined)[0]!.name : undefined),
+    only: onlyOne,
     definition: (name) => world.entities[name]!.definition,
     down: (name) => {
       const out: EntityCard[] = [];

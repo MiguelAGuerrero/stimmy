@@ -6,8 +6,8 @@
 // Copies are no longer written by hand: a definition repeats a block
 // (`repeats`), and a placement repeats in a pattern (`repeat`), step 101.
 
-import type { BehaviourUse, ComponentUse, NodeDefinition } from "../../src/scene/index.ts";
-import { FINGER_FAR } from "../../src/library/index.ts";
+import { shareRef, type BehaviourUse, type Chart, type ChartArrow, type ComponentUse, type Condition, type NodeDefinition } from "../../src/scene/index.ts";
+import { FINGER_FAR, LONGEST } from "../../src/library/index.ts";
 import type { Behaviour } from "../sources/voice.ts";
 
 type Nodes = Record<string, NodeDefinition>;
@@ -150,3 +150,41 @@ export const whileIn = (node: string, state: string, on: string, time: number, m
   knobs: { time },
   moves,
 });
+
+// ---------------------------------------------------------------- states
+//
+// A thing's states are its chart (src/scene/chart.ts), written here as the
+// States view would make it, so that they are seen and changed there as any.
+
+/** A tap landing. */
+export const TAPS: Condition = { read: "hit", test: ">", at: 0.1, rises: true };
+export const HOLDS: Condition = { read: "note", test: ">", at: 0.1 };
+export const LETS_GO: Condition = { read: "note", test: "<", at: 0.1 };
+/** A tap let go, all of it so: a hold lands as a tap too, and is given in its place as that ends. */
+export const TAPPED_ONLY: readonly Condition[] = [{ read: "hit", test: "<", at: 0.1, rises: true }, LETS_GO];
+/** Held for `seconds`, as it comes to be that long: once let go, how long it was is still remembered. Four at most. */
+export const heldFor = (seconds: number): Condition => ({ read: "holdLength(note)", test: ">", at: seconds / LONGEST, rises: true });
+/** So long in the state it leaves. */
+export const after = (seconds: number): Condition => ({ read: "time", test: ">", at: seconds });
+/** The fourth of four taps at an even pace. */
+export const IN_TIME: Condition = { read: "tapSteady(hit)", test: ">", at: 0.5, rises: true };
+
+/** An arrow to `to`: any of `when`, or `all` of it. */
+interface Goes extends Omit<ChartArrow, "from"> {}
+/**
+ * A chart from its states, each by its name with where it is drawn, the state
+ * it is inside, and where it goes. An arrow takes as long as the state it goes
+ * to says (`comes`), unless it says itself.
+ */
+export function chartBy(states: Readonly<Record<string, { readonly at: readonly [number, number]; readonly in?: string; readonly comes?: number; readonly goes?: readonly Goes[] }>>): Chart {
+  return {
+    states: Object.fromEntries(Object.entries(states).map(([name, { at: [x, y], in: box }]) => [name, { name, ...(box === undefined ? {} : { in: box }), x, y }])),
+    arrows: Object.fromEntries(Object.entries(states).flatMap(([from, { goes = [] }]) => goes.map((arrow, k) => {
+      const over = arrow.over ?? states[arrow.to]!.comes;
+      const again = goes.slice(0, k).filter(({ to }) => to === arrow.to).length;
+      return [`${from} to ${arrow.to}${again === 0 ? "" : ` ${again + 1}`}`, { from, ...arrow, ...(over === undefined ? {} : { over }) }];
+    }))),
+  };
+}
+/** What a state of the chart on `chart` ("" for the whole entity) looks like: moved as far as it is on. */
+export const looks = (chart: string, state: string, on: string, moves: BehaviourUse["moves"]): BehaviourUse => ({ behaviour: "follows", on, in: { value: shareRef(chart, state) }, moves });

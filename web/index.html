@@ -901,7 +901,10 @@
       .state-effects h5 { margin: 0 2px; color: var(--dim); font-size: 12px; font-weight: 600; }
       /* A machine of several states: all of them, the one it is in lit (step 326). */
       .state-card.machine { padding: 8px; }
-      .machine > h5 { margin: 0 2px 6px; color: var(--dim); font-size: 12px; font-weight: 600; }
+      .state-elsewhere { display: grid; grid-template-columns: minmax(0, 1fr) auto 14px; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 10px; border: 1px solid var(--line2); border-radius: var(--r2); background: #10121f; color: var(--text); font: inherit; font-size: 14px; text-align: left; }
+      .state-elsewhere b { font-weight: 500; }
+      .state-elsewhere svg { width: 14px; height: 14px; color: var(--dim); }
+      .state-card > h5, .machine > h5 { margin: 0 2px 6px; color: var(--dim); font-size: 12px; font-weight: 600; }
       .machine-states { display: flex; flex-wrap: wrap; gap: 6px; }
       .machine-state { min-height: 40px; padding: 0 12px; border: 1.5px solid var(--line2); border-radius: 20px; background: none; color: var(--dim); font: inherit; font-size: 14px; }
       .machine-state[aria-current] { border-color: var(--accent); color: var(--text); }

@@ -13,16 +13,20 @@
 //
 // A state machine written in the entity's nodes (web/ui/machines.ts) is a card
 // with all its states, the one it is in lit, each a level like the others: with
-// what takes it on from there, and to which.
+// what takes it on from there, and to which. The built-in scenes have charts;
+// only Vigil, and copies kept from before, have these.
+//
+// States of another part, or of the whole entity, are a row that goes there.
 
 import { FASTEST, LONGEST } from "../../src/library/index.ts";
-import { isBehaviour, type BehaviourUse, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
+import { isBehaviour, machineRef, statesInside, type BehaviourUse, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
 import { expressionIcon, icon, type IconName } from "./icons.ts";
 import { machineAt, machineKey, machinesIn, turnedOnIn, waysOut, type Machine } from "./machines.ts";
 import { fedBy, isState, playedBy, portLabel, tidied } from "./motion-links.ts";
 import { counted, numberControl } from "./number.ts";
-import { CHART, type StateChart } from "./state-chart.ts";
+import { CHART, stateColour, subjectOf, type StateChart } from "./state-chart.ts";
+import { partLabel } from "./compose.ts";
 
 /** Its card and its links (`.state-card` in web/index.html). */
 export const STATE_COLOUR = "#e58cff";
@@ -153,11 +157,18 @@ export interface StatesAt {
   readonly scope?: string;
   readonly pick: (rack: string | undefined) => void;
   readonly motion: (rack: string) => void;
+  /** To the states of another part, or of the whole entity (""). */
+  readonly whose: (on: string) => void;
 }
+/** Whose states an entity has besides those of `on`: the whole's first, then each part's. */
+export const elsewhere = (definition: EntityDefinition, on: string): string[] =>
+  Object.keys(definition.charts ?? {}).filter((one) => one !== on && statesInside(definition.charts![one]!).length > 0).sort((a, b) => Number(a !== "") - Number(b !== ""));
 
 export interface StatesHooks {
   readonly registry: Registry;
   readonly definition: () => EntityDefinition;
+  /** What the entity is called. */
+  readonly called: () => string;
   /** The racks that run. */
   readonly racks: () => readonly string[];
   /** What a property is called. */
@@ -291,13 +302,25 @@ export function createStates(hooks: StatesHooks): States {
     machines.push({ node, card, open, chips });
     return card;
   };
+  let others: { readonly on: string; readonly now: HTMLElement }[] = [];
+  /** The way to the states of another part, or of the whole: whose they are, and the one it is in. */
+  const wayTo = (on: string): HTMLElement => {
+    const name = on === "" ? hooks.called() : partLabel(hooks.definition(), on);
+    const now = el("b", "");
+    const it = el("button", "state-elsewhere", el("span", "", `States of ${name}`), now, icon("chev"));
+    it.type = "button";
+    it.setAttribute("aria-label", `Go to the states of ${name}`);
+    it.addEventListener("click", () => at.whose(on));
+    others.push({ on, now });
+    return it;
+  };
   /** One inside another motion: read here, set in its motion. */
   const insideCard = (state: StateIn): HTMLElement => {
     const { on, off, from } = state.inside!;
     const bar = el("i", "");
     const arrow = (word: "on" | "off", text: string) => el("div", `state-arrow ${word}`, el("span", "", text));
     const arrows = { on: arrow("on", on), off: arrow("off", off) };
-    const card = el("div", "state-card", diagram(from, arrows, nodeOf(state, bar)));
+    const card = el("div", "state-card", el("h5", "", `In its motion “${state.rack}”`), diagram(from, arrows, nodeOf(state, bar)));
     shown.push({ state, card, bar, arrows, was: undefined });
     return card;
   };
@@ -360,32 +383,50 @@ export function createStates(hooks: StatesHooks): States {
       shown = [];
       opens = [];
       machines = [];
+      others = [];
       const within = at.open === undefined ? undefined : machineAt(hooks.definition(), at.open);
       if (within !== undefined) {
         element.classList.add("alone");
         element.replaceChildren(machineCard(within.machine, within.phase));
         return element;
       }
-      const chart = hooks.chart.render(at);
+      const definition = hooks.definition();
+      const all = statesIn(definition, hooks.registry);
+      const older = machinesIn(definition);
+      const subject = subjectOf(definition, at.scope, hooks.registry).on;
+      const theirs = elsewhere(definition, subject);
+      // Never "none yet" beside states that are there.
+      const chart = hooks.chart.render({ ...at, none: theirs.length > 0 ? "No states of its own yet" : all.length + older.length > 0 ? "" : "No states yet" });
       // A state or an arrow of the diagram gone into: the diagram alone, with what it says.
       if (chart !== undefined && at.open?.startsWith(CHART) === true) {
         element.classList.add("alone");
         element.replaceChildren(chart);
         return element;
       }
-      const all = statesIn(hooks.definition(), hooks.registry);
       const one = all.find(({ rack }) => rack === at.open);
       element.classList.toggle("alone", one !== undefined);
       if (one !== undefined) {
         element.replaceChildren(cardOf(one));
         return element;
       }
-      element.replaceChildren(...(chart === undefined ? [] : [chart]), ...machinesIn(hooks.definition()).map((machine) => machineCard(machine)), ...all.map(cardOf));
+      element.replaceChildren(...(chart === undefined ? [] : [chart]), ...older.map((machine) => machineCard(machine)), ...all.map(cardOf));
+      // With none of its own, those there are come first.
+      const ways = theirs.map(wayTo);
+      if (statesInside(definition.charts?.[subject] ?? { states: {}, arrows: {} }).length === 0) element.prepend(...ways);
+      else element.append(...ways);
       return element;
     },
     draw() {
       if (!element.isConnected || element.offsetParent === null) return;
       hooks.chart.draw();
+      for (const { on, now } of others) {
+        const chart = hooks.definition().charts?.[on];
+        const phase = hooks.phase(machineRef(on));
+        const state = phase === undefined ? undefined : chart?.states[phase];
+        if (now.textContent === (state?.name ?? "")) continue;
+        now.textContent = state?.name ?? "";
+        if (state !== undefined) now.style.color = stateColour(chart!, phase!);
+      }
       for (const { node, card, open, chips } of machines) {
         const now = hooks.phase(node);
         card.classList.toggle("on", open !== undefined && now === open);
