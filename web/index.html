@@ -679,6 +679,14 @@
       .focus-body .all-filters .focus-chip[aria-pressed="true"] { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 14%, transparent); }
       .focus-body .all-find { flex: 1; min-width: 0; height: 32px; border-radius: 16px; border: 1px solid var(--line); background: var(--panel2, transparent); color: var(--text); font: inherit; font-size: 16px; padding: 0 12px; }
       .focus-body .motions-view .motion-list > details.behaviour:first-of-type { margin-top: 0; border-top: 0; }
+      /* The motions to add, a picture each under what plays them (ui/motion-picker.ts). */
+      .motion-picker .sub-h { margin: var(--s3) 0 var(--s1); color: var(--dim); font-size: var(--t-label); font-weight: 600; }
+      .motion-picker > :first-child .sub-h { margin-top: var(--s1); }
+      .motion-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+      .motion-tile:not(.low-tool) { display: grid; place-items: center; place-content: center; gap: 4px; min-width: 0; height: 60px; padding: 0 2px; border: 0; border-radius: 10px; background: var(--raised); color: var(--text); font: inherit; }
+      .motion-tile:not(.low-tool) small { font-size: 11px; line-height: 1.1; white-space: nowrap; }
+      .low-tool.worded.motion-tile { flex: 1 0 auto; max-width: none; padding: 0 8px; }
+      .motion-tile svg.icon { width: 24px; height: 24px; color: var(--c); }
       .focus-body .motion-list .learn-button { display: none; }
       .beside-values .layer-look > .num { display: none; }
       .beside-values { margin-top: 6px; }
