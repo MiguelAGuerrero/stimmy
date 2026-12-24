@@ -4969,3 +4969,14 @@ Transform open on a whole entity (a scene's one holder of several shapes, or a t
 Not yet: caught on the middles of the things beside it; its numbers in the drawer change on letting go, not on the way.
 
 Checked: type check, tests, build; on an emulated iPhone 13 with the drawer at its lowest, a scene of one thing and one of two: dragged by ✛ and by the box, caught on the middle, undone, and with the tools hidden. Not tried on a real phone.
+
+### Step 401: formula, motion and value (the owner: "I might have to rename expressions to be formulas, because if expressions map input to output, then by definition they're formulas"; "Go ahead with formula")
+
+"Expression" meant two things: a piece of the library, and the one line on a value (step 365). Now each has its own word, and "expression" is neither.
+
+- A **formula** is the line on a property that turns what it reads into its output. A **motion** is a named, ready-made piece it can call (pulse, breathes, one of the person's own). A **value** is anything resolved that a formula can read: a component's position now, a tap's strength, time.
+- **In the UI**: Save motion, "This motion was removed", "back to the motion's own", "a formula …" among a step's selectors. The rest said motion already.
+- Messages, comments and `CLAUDE.md` say the same. Step 365's rule, say "expression" and never "formula", is taken back.
+- **Not renamed**: the code's names (`ExpressionDefinition`, `web/ui/expression-view.ts`), and `expression` in a scene as it is kept, so everything saved on a device still opens. The input called expression (the pedal) keeps its name. Older steps, plans and mockups are left as they were written.
+
+Checked: type check, tests, build; on an emulated iPhone 13, a motion opened and its button read. Not tried on a real phone.

@@ -26,7 +26,7 @@
 // moment input.
 //
 // The names here still say "expression", what a motion was called until step
-// 400: scenes kept on a device say `{ expression: "pulse" }`.
+// 401: scenes kept on a device say `{ expression: "pulse" }`.
 
 import { renameRefs, type Node, type Ref } from "../core/index.ts";
 import type { Shape } from "./inputs.ts";
