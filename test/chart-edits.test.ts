@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { chartRef, controlName, expandRepeats, instantiate, shareRef, written, type BehaviourUse, type Chart, type ChartArrow, type EntityDefinition } from "../src/scene/index.ts";
-import { amountOf, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, rectOf, runOf, withMoved, withoutArrow, withoutChartState, type Rect } from "../web/ui/chart-edits.ts";
+import { amountOf, chartOf, recipeFits, RECIPES, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, rectOf, runOf, withMoved, withoutArrow, withoutChartState, type Rect } from "../web/ui/chart-edits.ts";
 import { withoutComponent } from "../web/ui/compose.ts";
 import type { Knob } from "../web/ui/entity-graph.ts";
 import { chartWord, subjectOf } from "../web/ui/state-chart.ts";
@@ -90,4 +90,19 @@ test("a component removed takes its states with it, and what others read of it",
   assert.deepEqual([left.definition.racks, left.racks], [{}, []]);
   instantiate(left.definition, left.racks, LIBRARY);
   assert.equal(chartRef("a", "s2"), "a states.s2");
+});
+
+test("each ready-made machine runs, alone and in a group, with the scene's own inputs, and none is offered without what it reads", () => {
+  const inputs = { tap: "hit", hold: "note" };
+  for (const [name, recipe] of Object.entries(RECIPES)) {
+    const alone = chartOf(recipe, inputs);
+    assert.equal(Object.keys(alone.states).length, recipe.states.length, name);
+    for (const arrow of Object.values(alone.arrows)) for (const { read } of arrow.when) assert.match(read, /^(hit|note|tapRecent\(hit\)|holdRecent\(note\))$/, name);
+    instantiate({ ...base, components: { disc: { kind: "disc" } }, charts: { disc: alone } } as unknown as EntityDefinition, [], LIBRARY);
+    const inside = chartOf(recipe, inputs, name);
+    assert.deepEqual(Object.values(inside.states).map((state) => state.in), [undefined, ...recipe.states.map(() => "s0")], name);
+    instantiate(expandRepeats({ ...ROW, charts: { [PATH]: inside } } as unknown as EntityDefinition, LIBRARY), [], LIBRARY);
+  }
+  assert.deepEqual(Object.keys(RECIPES).filter((name) => recipeFits(RECIPES[name]!, { tap: "hit" })), ["excite", "toggle", "cycle", "sleep"]);
+  assert.deepEqual(Object.keys(RECIPES).filter((name) => recipeFits(RECIPES[name]!, {})), []);
 });

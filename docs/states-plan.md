@@ -35,3 +35,5 @@ A step with a chart on a group: 7 copies 0.03 ms, 60 copies 0.17 ms, 300 copies 
 - A chart saved with a component of one's own: Save as component leaves it behind.
 - A copy of a shape (Duplicate) follows the states of the one it was made from, rather than having its own.
 - Groups nested in a group: the copies of the outermost are the ones with states.
+
+**As built (steps 336 and 337).** A first state is one state, opened to be named, with nothing joined to it. Machines ready made (Excite, Toggle, Hold, Charge, Cycle, Sleep) are data, `RECIPES` in `web/ui/chart-edits.ts`, chosen from chips beside ＋ State while the diagram is empty and then changed as any diagram.

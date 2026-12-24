@@ -18,7 +18,7 @@
 // It is kept between renders: the panel is drawn afresh, the diagram glides.
 
 import { CHART_OVER, chartAt, chartRef, controlsOf, copyCentres, copyScope, foundFrom, inputOf, isArrangement, machineRef, MANY, memoryOf, OFF, ownOf, ownRefs, pathName, refOf, shareRef, statesInside, type BehaviourMove, type BehaviourUse, type Chart, type ChartArrow, type ChartState, type Condition, type EntityDefinition, type Fold, type Reader, type Reading, type Registry, type Scope, type Selector } from "../../src/scene/index.ts";
-import { amountOf, boundsOf, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, readingFrom, rectOf, runOf, selectorsFor, sourceOf, withMoved, withoutArrow, withoutChartState, wordsAt, type Points, type Rect } from "./chart-edits.ts";
+import { amountOf, boundsOf, chartOf, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, readingFrom, recipeFits, RECIPES, rectOf, runOf, selectorsFor, sourceOf, withMoved, withoutArrow, withoutChartState, wordsAt, type Points, type Rect } from "./chart-edits.ts";
 import { partLabel } from "./compose.ts";
 import { el } from "./dom.ts";
 import type { Knob } from "./entity-graph.ts";
@@ -1092,7 +1092,13 @@ export function createStateChart(hooks: ChartHooks): StateChart {
       pad.addEventListener("contextmenu", (event) => event.preventDefault());
       return pad;
     })));
-    if (opened() === undefined) pads.append(button("focus-chip small", undefined, addState, "＋ State"));
+    if (opened() !== undefined) return;
+    pads.append(button("focus-chip small", undefined, addState, "＋ State"));
+    // With nothing drawn yet, the machines ready made: one chosen is a diagram like any other.
+    if (Object.keys(chart.states).length > 0) return;
+    const inputs = { tap: hooks.tap()?.input, hold: hooks.hold()?.input };
+    pads.append(el("div", "chart-recipes scroll-x", ...Object.values(RECIPES).filter((recipe) => recipeFits(recipe, inputs)).map((recipe) =>
+      button("focus-chip small", undefined, () => changed(chartOf(recipe, inputs, subject.group === undefined ? undefined : recipe.label.toLowerCase())), recipe.label))));
   };
   // One state, with nothing joined to it, opened to be named: what it is and what leads to it are the person's to say.
   const addState = () => {

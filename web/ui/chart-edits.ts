@@ -6,7 +6,7 @@
 // linked as any. Its move may be by what a selector reads too: "size, by the
 // nearest one's size" is the amount changed by that reading, from its rest.
 
-import { chartAt, chartRef, inputOf, isBehaviour, readingOf, shareRef, sourcesOf, statesInside, written, type BehaviourMove, type BehaviourUse, type BehaviourWire, type Chart, type ChartArrow, type ChartState, type EntityDefinition, type RackDefinition, type Reading, type Selector } from "../../src/scene/index.ts";
+import { chartAt, chartRef, inputOf, isBehaviour, readingOf, shareRef, sourcesOf, statesInside, written, type BehaviourMove, type BehaviourUse, type BehaviourWire, type Chart, type ChartArrow, type ChartState, type Condition, type EntityDefinition, type RackDefinition, type Reading, type Selector } from "../../src/scene/index.ts";
 import type { Knob } from "./entity-graph.ts";
 import { freshRack } from "./links.ts";
 
@@ -21,6 +21,55 @@ export function freshCalled(base: string, names: readonly string[]): string {
   let name = base;
   for (let n = 2; names.includes(name); n++) name = `${base} ${n}`;
   return name;
+}
+
+/**
+ * Machines ready made (the owner, step 337): chosen on purpose, then changed as any
+ * diagram. Each is data: its states in order, the first where it starts, and its
+ * arrows, reading `tap` and `hold` for whatever the scene calls those.
+ */
+export interface ChartRecipe {
+  readonly label: string;
+  readonly states: readonly string[];
+  readonly arrows: readonly { readonly from: number; readonly to: number; readonly when: readonly Condition[] }[];
+}
+const TAPPED: Condition = { read: "tap", test: ">", at: 0.1, rises: true };
+export const RECIPES: Readonly<Record<string, ChartRecipe>> = {
+  // Energy: up at a touch, down once left alone.
+  excite: { label: "Excite", states: ["idle", "excited"], arrows: [{ from: 0, to: 1, when: [TAPPED] }, { from: 1, to: 0, when: [{ read: "tapRecent(tap)", test: "<", at: 0.5 }] }] },
+  // A switch: a tap each way.
+  toggle: { label: "Toggle", states: ["off", "on"], arrows: [{ from: 0, to: 1, when: [TAPPED] }, { from: 1, to: 0, when: [TAPPED] }] },
+  // Pressure: one way for as long as it is held.
+  hold: { label: "Hold", states: ["rest", "held"], arrows: [{ from: 0, to: 1, when: [{ read: "hold", test: ">", at: 0.1 }] }, { from: 1, to: 0, when: [{ read: "hold", test: "<", at: 0.1 }] }] },
+  // Anticipation and follow-through: wound up while held, let go, and settled.
+  charge: {
+    label: "Charge",
+    states: ["idle", "charging", "released"],
+    arrows: [{ from: 0, to: 1, when: [{ read: "hold", test: ">", at: 0.1 }] }, { from: 1, to: 2, when: [{ read: "hold", test: "<", at: 0.1 }] }, { from: 2, to: 0, when: [{ read: "holdRecent(hold)", test: "<", at: 0.5 }] }],
+  },
+  // A sequence: each tap the next, round again.
+  cycle: { label: "Cycle", states: ["one", "two", "three"], arrows: [{ from: 0, to: 1, when: [TAPPED] }, { from: 1, to: 2, when: [TAPPED] }, { from: 2, to: 0, when: [TAPPED] }] },
+  // Fading over time: awake at a tap, drowsy and then asleep as it is left.
+  sleep: {
+    label: "Sleep",
+    states: ["asleep", "awake", "drowsy"],
+    arrows: [{ from: 0, to: 1, when: [TAPPED] }, { from: 1, to: 2, when: [{ read: "tapRecent(tap)", test: "<", at: 0.6 }] }, { from: 2, to: 0, when: [{ read: "tapRecent(tap)", test: "<", at: 0.2 }] }, { from: 2, to: 1, when: [TAPPED] }],
+  },
+};
+/** Whether `recipe` can be made with what the scene has: one that reads a hold needs one. */
+export const recipeFits = (recipe: ChartRecipe, inputs: { readonly tap?: string; readonly hold?: string }): boolean =>
+  recipe.arrows.every(({ when }) => when.every(({ read }) => (/\bhold\b/.test(read) ? inputs.hold !== undefined : inputs.tap !== undefined)));
+/** `recipe` as a chart, for the scene's own tap and hold; `inside`, in one state that holds it, so that a group's copies each have their own. */
+export function chartOf(recipe: ChartRecipe, inputs: { readonly tap?: string; readonly hold?: string }, inside?: string): Chart {
+  const named = (read: string) => read.replace(/(^|\()(tap|hold)(?=\)|$)/, (_, before: string, word: string) => before + ((word === "tap" ? inputs.tap : inputs.hold) ?? word));
+  const n = recipe.states.length;
+  // Two side by side; more, round a circle, the first at the left.
+  const at = (i: number) => (n === 2 ? { x: i * 230, y: 0 } : { x: Math.round(-150 * Math.cos((i / n) * 2 * Math.PI)), y: Math.round(-130 * Math.sin((i / n) * 2 * Math.PI)) });
+  const states = Object.fromEntries(recipe.states.map((name, i) => [`s${i + 1}`, { name, ...at(i), ...(inside === undefined ? {} : { in: "s0" }) }]));
+  return {
+    states: inside === undefined ? states : { s0: { name: inside, x: 0, y: 0 }, ...states },
+    arrows: Object.fromEntries(recipe.arrows.map(({ from, to, when }, i) => [`s${n + 1 + i}`, { from: `s${from + 1}`, to: `s${to + 1}`, when: when.map((one) => ({ ...one, read: named(one.read) })) }])),
+  };
 }
 
 const without = <T>(all: Readonly<Record<string, T>>, gone: (id: string) => boolean): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([id]) => !gone(id)));

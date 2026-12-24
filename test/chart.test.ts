@@ -169,3 +169,54 @@ test("a reading is written as a source and read back", () => {
   for (const reading of [{ read: "a (each).scale" }, { of: "nearest", read: "x.y", fold: "average", ago: 0.25 }] as const) assert.deepEqual(readingOf(written(reading, "row 2")), { reading, group: "row 2" });
   assert.equal(readingOf("breathing.amount"), undefined);
 });
+
+test("the ready-made machines do what they are called: a tap is one step, a hold lasts as long as it is held", async () => {
+  const { RECIPES, chartOf } = await import("../web/ui/chart-edits.ts");
+  const made = (name: string) => sceneOf(chartOf(RECIPES[name]!, { tap: "hit", hold: "note" }, name));
+  const inOf = (world: World, n: number) => Array.from({ length: n }, (_, k) => each(world, `s${k + 1}`)[2]).indexOf(1);
+  const holdOn = (copy: number, value: number): Signal => ({ ...tapOn(copy), input: "note", value }) as Signal;
+  const held = (world: World, seconds: number, value: number) => { for (let i = 0; i < Math.round(seconds / DT); i++) stepScene(world, [holdOn(2, value)], DT); };
+
+  const cycle = made("cycle");
+  const seen = [];
+  for (let k = 0; k < 4; k++) { run(cycle, 0.3, k === 0 ? [] : [tapOn(2)]); seen.push(inOf(cycle, 3)); }
+  assert.deepEqual(seen, [0, 1, 2, 0]);
+  assert.equal(each(cycle, "s1")[4], 1, "the others where they were");
+
+  const toggle = made("toggle");
+  run(toggle, 0.3, [tapOn(2)]);
+  assert.equal(inOf(toggle, 2), 1);
+  run(toggle, 3);
+  assert.equal(inOf(toggle, 2), 1, "on until the next");
+  run(toggle, 0.3, [tapOn(2)]);
+  assert.equal(inOf(toggle, 2), 0);
+
+  const excite = made("excite");
+  run(excite, 0.3, [tapOn(2)]);
+  assert.equal(inOf(excite, 2), 1);
+  run(excite, 6);
+  assert.equal(inOf(excite, 2), 0);
+
+  const charge = made("charge");
+  held(charge, 1, 1);
+  assert.equal(inOf(charge, 3), 1, "charging while held");
+  held(charge, 0.1, 0);
+  run(charge, 0.1);
+  assert.equal(inOf(charge, 3), 2, "released as it is let go");
+  run(charge, 8);
+  assert.equal(inOf(charge, 3), 0);
+
+  const hold = made("hold");
+  held(hold, 0.5, 1);
+  assert.equal(inOf(hold, 2), 1);
+  held(hold, 0.1, 0);
+  run(hold, 0.2);
+  assert.equal(inOf(hold, 2), 0);
+
+  const sleep = made("sleep");
+  run(sleep, 0.3, [tapOn(2)]);
+  assert.equal(inOf(sleep, 3), 1);
+  const order = [];
+  for (let k = 0; k < 40; k++) { run(sleep, 0.25); if (order.at(-1) !== inOf(sleep, 3)) order.push(inOf(sleep, 3)); }
+  assert.deepEqual(order, [1, 2, 0], "awake, drowsy, asleep");
+});

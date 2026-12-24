@@ -4213,6 +4213,12 @@ Checked: type check, tests (`test/sunburst.test.ts`), build, and on an emulated 
 
 Checked: type check, tests, build, and on an emulated phone (390 by 780) a row's first state added: one state, no arrows, its name in the field.
 
+### Step 337: machines ready made (the owner: "recipes or like state machines that are just out of the box, that are customizable and configurable ... but that shouldn't be the default")
+
+Six, as data (`RECIPES`, `web/ui/chart-edits.ts`), each a useful structure by what it models: **Excite** (idle, excited at a tap, back once left: energy), **Toggle** (off and on, a tap each way), **Hold** (held for as long as it is pressed), **Charge** (idle, charging while held, released, settled: anticipation and follow-through), **Cycle** (three, a tap the next) and **Sleep** (awake at a tap, drowsy and then asleep as it is left). A recipe is its states in order and its arrows, reading `tap` and `hold`; `chartOf` writes it for what the scene calls those, inside one state on a group so each copy has its own, and `recipeFits` leaves out one whose input the scene lacks. They are chips beside ＋ State while the diagram is empty (the coordinator's choice, easily moved to Add); one chosen is a diagram like any other. A new one is an entry in `RECIPES`.
+
+Checked: type check, tests (`test/chart.test.ts`: each does what it is called; `test/chart-edits.test.ts`), build, and on an emulated phone (390 by 780 and 320 by 568) the chips in one row that scrolls, Charge and Sleep made on a row of seven, a held pad taking its copy to charging. Not built: recipes of one's own, and the parts they are made of offered singly (a timed return, a counter).
+
 ## Not built yet, or open
 
 | Item | Status |
