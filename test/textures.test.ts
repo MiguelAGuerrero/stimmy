@@ -76,7 +76,7 @@ test("every texture covers what is seen, stays finite, and answers a tap, a hold
     assert.ok(moved(name, held.read(), dragged.read(), SHOWS) > 0.05, `${name}: a drag, beside a hold`);
     for (const one of [tapped, held, dragged]) for (const [key, value] of Object.entries(one.read())) assert.ok(Number.isFinite(value), `${name}: ${key}`);
     const { group, count, shape } = MADE[name];
-    const places = Array.from({ length: count }, (_, i) => rest[`${group} ${i + 1}.x`] ?? rest[`${group} ${i + 1} ${shape}.x`]).filter((x): x is number => x !== undefined);
+    const places = Array.from({ length: count }, (_, i) => rest[`${group} ${i + 1} (pivot).x`] ?? rest[`${group} ${i + 1} ${shape}.x`]).filter((x): x is number => x !== undefined);
     assert.ok(name === "current" || (Math.min(...places) < -125 && Math.max(...places) > 125), `${name}: ${Math.min(...places)} to ${Math.max(...places)}`);
   }
 });
