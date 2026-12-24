@@ -5132,6 +5132,7 @@ Step 409's fault was a formula nobody wrote, refused once something beside it wa
 - **Tapered, Iris and Saw blade** divided by a blade's size, refused at 0: now by no less than 1.
 - **Words offered, then refused**: `near`, `tap.far` and `finger.far` in a library shape's size are now worked out; `scale`, `angle` and `opacity` (and `x` and `y` of one shape) are what they are at rest where none is written; a circle's size no longer offers its other values, a group's place its line and fill where none is set, nor an emitter's rate a pace that is not written; motions that go by where a thing is (follows finger, looks at finger, goes to touch) are linked, so no longer offered as a call.
 - **An emitter's life by a formula** that comes to 0 when nobody plays (`hold`) is kept from 0.1 to 20 seconds, not refused.
+- **What moves by a formula left its group unreadable to the editor**: an emitter's life, and a composition's settings, written with `time` or a motion could not be read for the guide, the marks and the thumbnails. They are now read as with nobody playing (`lifeOf`, `resolveArrangement` in `src/scene/arrange.ts`).
 
 `test/well-formed.test.ts` keeps all of it: a new entry, scene or word that breaks one of these fails there.
 
@@ -5139,7 +5140,21 @@ Not covered: what a person writes may still divide by nothing and is then refuse
 
 Checked: type check, tests, build; on an emulated iPhone 13, a ring of strands sized by a formula opened, its size there to change, and a colour picked.
 
-### Step 414: a place has no ends, Back in words, and the move pad is the canvas in small (the owner: "there's an arbitrary cap to the position tool"; "there's no way to go back"; "the middle of the pad of the scene isn't the middle of the move pad"; "there has to be some way of telling the user that you're moving it relative to something else")
+### Step 414: an arrow's views are the drawer's (the owner: "the transition editor is a bit verbose. It should be laid out in a way where categories align with the toolbar. And the controls found in each of their views")
+
+An arrow between two states said what it waits for in rows of fields, and picked it from one long list with chips of its own over it. Now, while an arrow is open, the drawer's views are its own (`views` in `web/ui/state-chart.ts`, shown by `gathered` in `web/ui/focus.ts`):
+
+- **Input, Transform, Shape, Appearance, Voice, States, Time**, in the toolbar's place, with its names, icons and order; only those there is something in. A dot marks each that the arrow waits for something in. Motions and All are not there: an arrow cannot read a motion.
+- **Each has the tiles its view has**: the same values under the same names, a width and height in pixels, a colour one swatch (`valuesShown`, one list for both). Of several things, whose they are is a menu at the head of the tiles; of a group's copies, which copy (this, nearest ...) is another.
+- **A tile touched is what is waited for**, and its slider under it sets the line, over or under, with where the value is now marked on it. What is played or a state is on or off. What is remembered of a tap (count, pace, since ...) and a colour's three numbers are a menu beside the slider.
+- **Time** has how long the state has been on, and how long the crossing takes.
+- **On top, what it waits for**, a chip each, lit while so; ＋ for one more, any or all, and the chosen one's bin. The row that drew the arrow again under its own name is gone, as are Find and the ten seconds' picture of what is only on or off.
+
+Not changed: what a state itself goes by ("By a value", under a state's ⋯) is still picked from the list.
+
+Checked: type check, tests, build; on an emulated iPhone 13, Pebble (each view, a line dragged, turned under and undone, several conditions), a group's copies in Bars, at the drawer's middle and highest; 320 by 568; and 1280 by 800. Not tried on a real phone.
+
+### Step 415: a place has no ends, Back in words, and the move pad is the canvas in small (the owner: "there's an arbitrary cap to the position tool"; "there's no way to go back"; "the middle of the pad of the scene isn't the middle of the move pad"; "there has to be some way of telling the user that you're moving it relative to something else")
 
 - **No ends to a place** (`open` on a `Scale`, `placeScale`, `web/ui/number.ts`): across and down had a track of 100 either way, and a whole entity's never grew. Its track is now 200 either way; dragged past its end it goes on, and let go of, the track doubles until the value is clear of its ends. Everywhere a place is set: a part, a group's path, what a copy holds, a whole entity, and the Inspector. A whole entity's x and y are called across and down, as a part's are.
 - **The way out of a value**, with the drawer at its lowest: ‹ alone beside the views was not read as it. The tray holds **Back**, in words, then the values beside the one open, its own pressed (`besides` in `web/ui/focus.ts`); pressed again it is let go of too. The views come back with the level. No tick or Done: changes are live.

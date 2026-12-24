@@ -68,6 +68,9 @@ export interface MeasuredRow {
   readonly measure?: Measure;
 }
 
+/** A value as a view shows it: its property, what it is called there, and what it is worth in pixels. */
+export type ShownValue = Pick<MeasuredRow, "key" | "label" | "measure">;
+
 /** What is known of a shape whose width and height are shown. */
 export interface Measuring {
   readonly kind: ComponentKind;

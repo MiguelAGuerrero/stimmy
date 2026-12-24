@@ -176,3 +176,9 @@ test("no two things to read from are called the same", () => {
   assert.deepEqual(distinct(["circle", "ring", "ring › circle"]), ["circle", "ring", "ring › circle"]);
   assert.deepEqual(distinct(["circle", "circle"]), ["circle", "circle 2"]);
 });
+
+test("a width is read in the pixels its view shows, and set back to the property's own", () => {
+  const as = { per: 160, base: 8, unit: "" };
+  assert.equal(toCounted(as, 1.1), 184);
+  assert.ok(Math.abs(fromCounted(as, 184) - 1.1) < 1e-9);
+});

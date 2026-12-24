@@ -1232,7 +1232,7 @@ function spotsOf(made: Arrangement, count: number, laid: Laid, env: Env, making:
   const steps = (made.steps ?? []).filter((step) => step.off !== true && !isMoveStep(step));
   const cells = cellsOf(made, count, still, aside);
   const on = atRest(laid.along) * count;
-  const life = lifeOf(made, scopeOf(still), making.functions);
+  const life = lifeOf(made, scopeOf(still), making.functions, making.use.functions);
   return Array.from({ length: Math.min(count, most) }, (_, i) => {
     const at = on === 0 ? i : (((i + on) % count) + count) % count;
     const values: Record<string, Val> = { ...still.values, ...HOME };
@@ -2174,7 +2174,7 @@ function resolveArrangement(root: ArrangementRoot, registry: Registry, functions
   for (let k = 0; k < 64 && isEntryUse(made); k++) {
     const entry = entryOf(made.use, registry);
     if (makesStep(entry.makes) || isSelectMade(entry.makes)) return undefined;
-    knobs = knobValues(made.use, entry, made.knobs, knobs, functions);
+    knobs = knobVals(made.use, entry, made.knobs, restsOf(scopeOf({ numbers: {}, knobs, values: {} })), STILL, functions, root.functions) as Record<string, number>;
     made = entry.makes as Made;
   }
   if (!isArrangement(made)) return undefined;
@@ -2186,8 +2186,12 @@ function resolveArrangement(root: ArrangementRoot, registry: Registry, functions
 const copyNumbers = (at: number, count: number, hashed: number, life?: number) => ({ i: at, n: count, t: at / count, u: count > 1 ? at / (count - 1) : 0, depth: 0, hash: hashed, ...(life === undefined ? {} : restThrown(at, count, life)) });
 /** An emitter's copy at rest: as far through its life as it is through the copies, so its guide is the way they go. */
 const restThrown = (at: number, count: number, life: number) => ({ age: (at / count) * life, life, throw: Math.floor(at), u: at / count });
-/** Seconds what an arrangement throws lives, at rest; undefined for one that is no emitter. */
-const lifeOf = (made: Arrangement, scope: Vals, functions: Functions): number | undefined => (made.emits === undefined ? undefined : evaluate(made.emits.life, restsOf(scope), functions));
+/** Seconds what an arrangement throws lives, with nobody playing: a formula kept within what a life may be; undefined for one that is no emitter. */
+function lifeOf({ emits }: Arrangement, scope: Vals, functions: Functions, own: OwnFunctions | undefined): number | undefined {
+  if (emits === undefined || typeof emits.life === "number") return emits?.life as number | undefined;
+  const { min, max } = EMITS.life.range!;
+  return Math.min(max, Math.max(min, evaluate(withOwn(emits.life, own), { ...restsOf(sensed({})), ...restsOf(scope) }, functions)));
+}
 
 /** An arrangement's layout as a function of a copy's index, its entry uses resolved; undefined for fewer than two copies or what is not an arrangement. */
 function layoutPath(root: ArrangementRoot, registry: Registry, functions: Functions): { count: number; unguided: boolean; at: (index: number, hashed: number) => GuidePoint } | undefined {
@@ -2197,7 +2201,7 @@ function layoutPath(root: ArrangementRoot, registry: Registry, functions: Functi
   const steps = (arrangement.steps ?? []).filter((step) => step.off !== true && !isMoveStep(step));
   const unguided = steps.some((step) => isEntryUse(step) && registry.entries?.[step.use]?.guide === false);
   const cells = cellsOf(arrangement, count, { numbers: {}, knobs, values: sceneRoom(root, registry) }, making);
-  const life = lifeOf(arrangement, knobs, functions);
+  const life = lifeOf(arrangement, knobs, functions, root.functions);
   const at = (index: number, hashed: number): GuidePoint => {
     const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
     const env = { numbers: { ...copyNumbers(index, count, hashed, life), ...restsOf(cells(index)) }, knobs, values };
@@ -2228,7 +2232,7 @@ export function copiesActedOn(root: ArrangementRoot, index: number, registry: Re
   return Array.from({ length: count }, (_, i) => {
     const at_ = along === 0 ? i : (((i + along) % count) + count) % count;
     const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
-    const env = { numbers: { ...copyNumbers(at_, count, hash(i), lifeOf(arrangement, knobs, FUNCTIONS)), ...restsOf(cells(at_)) }, knobs, values };
+    const env = { numbers: { ...copyNumbers(at_, count, hash(i), lifeOf(arrangement, knobs, FUNCTIONS, root.functions)), ...restsOf(cells(at_)) }, knobs, values };
     const doing: Doing = { values, moves: {} };
     for (const before of steps.slice(0, index)) if (before.off !== true) runStep(before, env, doing, making);
     return acts(step, env, making) !== 0;
@@ -2272,7 +2276,7 @@ export function copiesAfter(root: ArrangementRoot, upto: number, registry: Regis
   const cells = cellsOf({ ...arrangement, steps }, resolved.count, { numbers: {}, knobs, values: sceneRoom(root, registry) }, making);
   return Array.from({ length: count }, (_, i) => {
     const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
-    const env = { numbers: { ...copyNumbers(i, resolved.count, hash(i), lifeOf(arrangement, knobs, FUNCTIONS)), ...restsOf(cells(i)) }, knobs, values };
+    const env = { numbers: { ...copyNumbers(i, resolved.count, hash(i), lifeOf(arrangement, knobs, FUNCTIONS, root.functions)), ...restsOf(cells(i)) }, knobs, values };
     const doing: Doing = { values, moves: {} };
     for (const step of steps) runStep(step, env, doing, making);
     return { x: values.x!, y: values.y!, angle: values.angle!, scale: values.scale!, values };
@@ -2417,7 +2421,7 @@ export function slotsOf(root: ArrangementRoot, registry: Registry, at?: readonly
     const arrangement = held;
     const steps = (arrangement.steps ?? []).filter((step) => step.off !== true && !isMoveStep(step));
     const parentNumbers = handedNumbers(env.numbers);
-    const life = lifeOf(arrangement, scopeOf(env), FUNCTIONS);
+    const life = lifeOf(arrangement, scopeOf(env), FUNCTIONS, root.functions);
     const along = (settings?.along ?? 0) * count;
     const cells = cellsOf(arrangement, count, env, placing);
     const local = (at_: number, hashed: number, by: Making): { frame: Frame; env: Env; values: Readonly<Record<string, Val>> } => {

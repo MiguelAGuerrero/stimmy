@@ -1014,13 +1014,33 @@
       .chart-item svg { width: 16px; height: 16px; color: var(--dim); }
       .chart-item[aria-pressed="true"] { background: #262b4d; }
       .chart-item.danger, .chart-item.danger svg { color: #ff8b8b; }
-      .chart-condition.chosen { border-radius: 10px; box-shadow: 0 0 0 1.5px var(--accent); }
+      /* An arrow: what it waits for, then the view's tiles and the line of the one touched (ui/state-chart.ts). */
+      .chart-chip.wait { display: flex; align-items: center; gap: 7px; }
+      .chart-chip.wait i { flex: none; width: 8px; height: 8px; box-sizing: border-box; border: 1.5px solid var(--dim); border-radius: 50%; }
+      .chart-chip.wait i.yes { border-color: #fff; background: #fff; }
+      .chart-chip.wait i.off { opacity: 0.4; }
+      .chart-chip.next { border-style: dashed; border-color: var(--accent); color: #fff; }
+      .arrow-values { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+      .arrow-values > .arrow-tiles { flex: 1 1 100%; min-width: 0; }
+      .chart-whose { position: relative; flex: none; display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 9px 0 12px; border: 1px solid var(--accent); border-radius: 20px; color: #fff; }
+      .chart-whose select { max-width: 110px; padding: 0; border: 0; outline: none; background: none; color: inherit; font: inherit; font-size: 16px; appearance: none; text-overflow: ellipsis; }
+      .chart-whose option { background: var(--panel); }
+      .chart-whose svg.icon { flex: none; width: 13px; height: 13px; color: var(--dim); transform: rotate(90deg); pointer-events: none; }
+      .chart-whose:focus-within { outline: 2px solid var(--accent); }
+      .canvas-views > .arrow-view { min-width: 44px; padding: 0 5px; }
+      .canvas-views > .arrow-view.said::before { right: 6px; }
+      .value-tile.fresh { border-style: dashed; border-color: var(--accent); }
+      .value-tile.fresh svg { width: 16px; height: 16px; }
+      /* Low, one line of them, so that the line under it is in view. */
+      .chart.short .arrow-values { flex-wrap: nowrap; }
+      .chart.short .arrow-values > .arrow-tiles { flex: 1 1 0; display: flex; flex-wrap: nowrap; scrollbar-width: none; }
+      .chart.short .arrow-tiles > .value-tile { flex: none; min-height: 40px; }
+      :is(.focus-bar, .controls) .chart-amount.chart-over > .num { grid-template-columns: 58px minmax(0, 1fr) 60px; }
+      :is(.focus-bar, .controls) .chart-amount.chart-over > .num:has(.unit) { grid-template-columns: 58px minmax(0, 1fr) 60px 18px; }
+      .chart-row > .chart-over { flex: 1; min-width: 0; }
+      :is(.focus-bar, .controls) .chart-amount.chart-over .num-field { width: 60px; }
+      .chart-over .chart-side { grid-column: 1; grid-row: 1; }
       .chart-side { flex: none; min-width: 56px; height: 42px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 14px; touch-action: manipulation; }
-      .chart-at { flex: none; box-sizing: border-box; width: 60px; height: 42px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 10px; background: none; color: #fff; font: inherit; font-size: 16px; font-variant-numeric: tabular-nums; text-align: right; }
-      .chart-condition .unit { flex: none; width: 16px; color: var(--dim); font-size: 13px; }
-      .chart-reads i { flex: none; width: 8px; height: 8px; box-sizing: border-box; border: 1.5px solid var(--dim); border-radius: 50%; }
-      .chart-reads i.yes { border-color: #fff; background: #fff; }
-      .chart-reads i.off { opacity: 0.4; }
       .chart-more { justify-self: start; display: flex; align-items: center; gap: 5px; height: 40px; padding: 0 8px 0 2px; border: 0; background: none; color: var(--dim); font: inherit; font-size: 14px; touch-action: manipulation; }
       .chart-more svg { width: 14px; height: 14px; }
       .chart-more[aria-expanded="true"] svg { transform: rotate(90deg); }

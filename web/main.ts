@@ -3832,6 +3832,7 @@ const stateChart = createStateChart({
   definition: () => world.entities[selected]!.definition,
   racks: () => world.entities[selected]!.racks,
   knobs: () => knobPages(world.entities[selected]!, LIBRARY, true).flatMap((page) => page.knobs),
+  shows: (component) => focusBar?.shows(component) ?? [],
   tap: () => calledNow(BINDINGS.touch.tap),
   hold: () => calledNow(BINDINGS.touch.hold),
   inputs: () => [...new Set([BINDINGS.touch.tap, BINDINGS.touch.hold, ...inputNames()])].flatMap((input) => {
@@ -4088,6 +4089,7 @@ focusBar = attachFocus({
     requestAnimationFrame(() => history_!.draw());
     return history_!.element;
   },
+  stateViews: () => stateChart.views,
   states: (at) => {
     requestAnimationFrame(() => states!.draw());
     return states!.render(at);

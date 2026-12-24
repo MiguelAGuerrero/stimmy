@@ -7,10 +7,14 @@
 //                 with a dot for each of a group's copies in the one it is in
 //   ＋ dragged     to a state: an arrow. To nowhere: a new state and an arrow
 //   dragged       a state moves; into another, it is inside it; out, it is not
-//   an arrow      when it is taken, in a word, and for how long. Behind More,
-//                 its last ten seconds: what it reads against its line, the
-//                 state the thing was in under it, and when the arrow was
-//                 taken. The line is dragged, the strip looks back
+//   an arrow      what it waits for, a chip each. The drawer's views are its
+//                 own while it is open (`views`): Input, then those a thing
+//                 has, then States and Time, each with the tiles that view
+//                 has. The one touched is what is waited for, and under them
+//                 its slider sets the line. Under a number, its last ten
+//                 seconds: what it reads against its line, the state the
+//                 thing was in, and when the arrow was taken. The line is
+//                 dragged, the strip looks back
 //   a state       what it moves, and the values it fills and drains, then
 //                 where it goes
 //   ＋ and ⋯       in the drawer's own header (`tools`): what is added, and
@@ -21,16 +25,18 @@
 //
 // It is kept between renders: the panel is drawn afresh, the diagram glides.
 
-import { isUnseen, CHART_OVER, chartAt, chartRef, controlsOf, copyCentres, copyScope, componentProperties, foundFrom, inputOf, isArrangement, machineRef, MANY, memoryOf, memoryRead, OFF, ownOf, ownRefs, pathName, refOf, SECTIONS, shareRef, statesInside, type BehaviourMove, type BehaviourUse, type Chart, type ChartArrow, type ChartState, type Condition, type EntityDefinition, type Fold, type PropertySection, type Reader, type Reading, type Registry, type Scope, type Selector } from "../../src/scene/index.ts";
+import { componentKind, isUnseen, CHART_OVER, chartAt, chartRef, controlsOf, copyCentres, copyScope, componentProperties, foundFrom, inputOf, isArrangement, machineRef, MANY, memoryOf, memoryRead, OFF, ownOf, ownRefs, pathName, refOf, SECTIONS, shareRef, statesInside, type BehaviourMove, type BehaviourUse, type Chart, type ChartArrow, type ChartState, type Condition, type EntityDefinition, type Fold, type PropertySection, type Reader, type Reading, type Registry, type Scope, type Selector } from "../../src/scene/index.ts";
 import { dropMachine, keepMachine, keptMachines } from "../kept-machines.ts";
 import { amountOf, boundsOf, calledOf, chartOf, countedOf, distinct, fromCounted, joined, portable, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, readingFrom, recipeFits, RECIPES, rectOf, runOf, selectorsFor, sideShown, sourceOf, toCounted, withCalled, withCopied, withMoved, withoutArrow, withoutChartState, wordsAt, type Counted, type Points, type Rect } from "./chart-edits.ts";
 import { partLabel } from "./compose.ts";
 import { el } from "./dom.ts";
 import { emptyLine } from "./empty-view.ts";
+import { oklchToHex } from "../render/colour.ts";
 import type { Knob } from "./entity-graph.ts";
 import { icon, type IconName } from "./icons.ts";
 import { baseOf, movesOn } from "./links.ts";
 import { MEMORIES } from "./history.ts";
+import type { ShownValue } from "./measures.ts";
 import { numberControl, type Scale } from "./number.ts";
 import { heldAt, type Held } from "./state-lens.ts";
 
@@ -73,6 +79,8 @@ export interface ChartHooks {
   readonly definition: () => EntityDefinition;
   readonly racks: () => readonly string[];
   readonly knobs: () => readonly Knob[];
+  /** The values of a component its own views show, as they show them (web/ui/focus.ts). */
+  readonly shows: (component: string) => readonly ShownValue[];
   /** The inputs of a tap and a hold, and what they are called. */
   readonly tap: () => { readonly input: string; readonly label: string } | undefined;
   readonly hold: () => { readonly input: string; readonly label: string } | undefined;
@@ -105,6 +113,8 @@ export interface StateChart {
   render(at: ChartAt): HTMLElement | undefined;
   /** What is done here, for the drawer's header: what may be added, or done to what is open. */
   readonly tools: HTMLElement;
+  /** The views of the arrow that is open, for the drawer's own; none while none is. */
+  readonly views: readonly HTMLElement[];
   /** Call the state `id` of the thing drawn `name`. */
   rename(id: string, name: string): void;
   draw(): void;
@@ -144,6 +154,12 @@ interface Sample {
   readonly phases: ReadonlyMap<string, string>;
 }
 
+/** The views an arrow has: what it may wait for, under the names and in the order the drawer has them. */
+const VIEWS = ["Input", "Transform", "Shape", "Appearance", "Voice", "States", "Time"] as const;
+type View = (typeof VIEWS)[number];
+const VIEW_FACES: Readonly<Record<View, IconName>> = { Input: "touch", Transform: "move", Shape: "polygon", Appearance: "colour", Voice: "voice", States: "state", Time: "after" };
+const VIEW_OF: Readonly<Record<PropertySection, View>> = { transform: "Transform", shape: "Shape", appearance: "Appearance", sound: "Voice" };
+
 /** Whose value, as the picker shows it. */
 const WHO: Readonly<Record<Selector, string>> = { group: "group", previous: "previous", next: "next", nearest: "nearest", others: "others", copies: "copies" };
 
@@ -165,7 +181,12 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   /** The condition, or the motion, of what is open that is being set. */
   let on = 0;
   /** What the picker is open for. */
-  let picking: "add" | "from" | undefined;
+  let picking: "add" | undefined;
+  /** The view of the arrow open, and the thing whose values it shows; that of what it waits for until one is chosen. */
+  let view_: View | undefined;
+  let thing: string | undefined;
+  /** In Time, that how long the crossing takes is what is set. */
+  let crossing = false;
   /** What of the header is open, in place of what is under it: what may be added, or what is done to what is open. */
   let menu: "add" | "more" | undefined;
   /** What is ready made, shown; and the states a new arrow may go to. */
@@ -216,6 +237,19 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   };
   const knobs = (): readonly Knob[] => knew().knobs;
   const knobOf = (property: string) => knew().by.get(property);
+  /** A component's values as its own views show them, by property. */
+  let showing: { readonly definition: EntityDefinition; readonly by: Map<string, ReadonlyMap<string, ShownValue>> } | undefined;
+  const showsOf = (component: string): ReadonlyMap<string, ShownValue> => {
+    const now = definition();
+    if (showing?.definition !== now) showing = { definition: now, by: new Map() };
+    let its = showing.by.get(component);
+    if (its === undefined) showing.by.set(component, (its = new Map(hooks.shows(component).map((one) => [one.key, one]))));
+    return its;
+  };
+  const shownValue = (read: string): ShownValue | undefined => {
+    const component = knobOf(read)?.component;
+    return component === undefined ? undefined : showsOf(component).get(read.slice(component.length + 1));
+  };
   /** The one part a group's copies have, where that is all: not named beside its values. */
   let onlyOf: { readonly subject: Subject; readonly definition: EntityDefinition; readonly part: string | undefined } | undefined;
   const onlyPart = (): string | undefined => {
@@ -248,7 +282,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     if (found !== undefined) return found.chart.states[found.id]?.name ?? found.chart.values?.[found.id]?.name ?? "";
     const knob = knobOf(read);
     const channel = knob?.channels?.indexOf(read) ?? -1;
-    return knob === undefined ? read : channel < 0 ? knob.label : `${knob.label} ${["lightness", "chroma", "hue"][channel]}`;
+    return knob === undefined ? read : channel < 0 ? shownValue(read)?.label ?? knob.label : `${knob.label} ${["lightness", "chroma", "hue"][channel]}`;
   };
   /** The other thing whose state or value it is, if it is another's. */
   const readChart = (read: string): string | undefined => Object.entries(definition().charts ?? {}).find(([on_, one]) => on_ !== subject.on && [...Object.keys(one.states), ...Object.keys(one.values ?? {})].some((id) => read === chartRef(on_, id)))?.[0];
@@ -281,6 +315,8 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     if (read === "time") return { per: 1, unit: "s" };
     const knob = knobOf(read);
     if (knob === undefined) return countedOf(memoryOf(read)?.expression, lookingBack(read)?.within ?? 4);
+    const measure = shownValue(read)?.measure;
+    if (measure !== undefined && measure.per > 0) return { ...measure, unit: "" };
     return knob.type === "amount" ? { per: 100, unit: "%" } : { per: 1, unit: knob.type === "angle" || knob.channels?.[2] === read ? "°" : "" };
   };
   /** A number short enough to read at a glance. */
@@ -955,23 +991,15 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     const arrow = id === undefined ? undefined : chart.arrows[id];
     return chart.states[arrow?.from ?? id ?? ""]?.in;
   };
-  const fromTop = () => element.closest(".sheet-scroll")?.scrollTo(0, 0);
-  /** A reading as it stands: whose, which, and what it is now; pressed, picked again. */
-  const reads = (reading: Reading, box: string | undefined) => {
+  /** A reading as it stands: whose, which, and what it is now. */
+  const reads = (reading: Reading, box: string | undefined): (Node | string)[] => {
     const now = el("output", "");
     live.push(() => {
       const was = back?.samples[back.at];
       now.textContent = shown(reading.read, was === undefined ? worked(reading, box, mine(box), hooks.now) : worked(reading, box, mine(box), (name) => was.values.get(name)));
     });
     const part = partOf(reading.read);
-    const it = button("chart-reads", undefined, () => {
-      finds = reading.of;
-      [picking, sought, shelf] = [picking === "from" ? undefined : "from", "", undefined];
-      renderPanel();
-      fromTop();
-    }, ...(reading.of === undefined ? [] : [el("em", "", WHO[reading.of]), " › "]), el("span", "", `${part === undefined ? "" : `${part} `}${called(reading.read)}`), now);
-    it.setAttribute("aria-expanded", String(picking === "from"));
-    return it;
+    return [...(reading.of === undefined ? [] : [el("em", "", WHO[reading.of]), " › "]), el("span", "", `${part === undefined ? "" : `${part} `}${called(reading.read)}`), now];
   };
   const folds = (reading: Reading, pick: (fold: Fold) => void) => (reading.of === undefined || !MANY.has(reading.of) ? [] : [oneOf<Fold>("Of several", [["most", "most"], ["average", "average"], ["least", "least"]], reading.fold ?? "most", pick)]);
   const amount = (label: string, value: number, scale: Scale, unit: string, done: (value: number) => void, ...end: Node[]) => el("div", "chart-amount", numberControl({
@@ -1005,106 +1033,292 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   };
   const doing = (one: Chart, id: string, value: string, rate: number): Chart => ({ ...one, states: { ...one.states, [id]: { ...one.states[id]!, does: { ...one.states[id]!.does, [value]: rate } } } });
 
-  /** One thing an arrow waits for, whole on a line: what is read and what it is now, which side of what line it must be, and the line. */
-  const condition = (one: Condition, k: number, arrow: ChartArrow, box: string | undefined, swap: (next: Condition) => void, gone: (() => void) | undefined): HTMLElement => {
-    const as = counted(one.read);
-    const read = reads(one, box);
-    const lamp = el("i", "");
-    read.prepend(lamp);
-    live.push(() => {
-      const was = back?.samples[back.at];
-      const is = was === undefined ? worked(one, box, mine(box), hooks.now) : worked(one, box, mine(box), (name) => was.values.get(name));
-      const phase = was === undefined ? hooks.phase(machine(box, mine(box))) : was.phases.get(machine(box, mine(box)));
-      lamp.classList.toggle("yes", is !== undefined && (one.test === ">" ? is > one.at : is < one.at));
-      lamp.classList.toggle("off", phase !== arrow.from);
+  /** The views of the arrow open, each a button of the drawer's own row of them. */
+  const views: HTMLElement[] = [];
+  /** The arrow those are of. */
+  let viewed: string | undefined;
+  /** The view a reading is in. */
+  const viewOf = (read: string): View => {
+    if (read === "time") return "Time";
+    const section = sectionOf(read);
+    if (section !== undefined) return VIEW_OF[section];
+    return chartAt({ ...definition().charts, [subject.on]: chart }, read) !== undefined ? "States" : "Input";
+  };
+  /** What an arrow may wait for of what `of` finds, by its view: a thing's own as that thing's views show them. */
+  const offered = (of: Selector | undefined, inside: boolean, now: Condition | undefined) => {
+    const [[, inputs], [, states], [, values], ...things] = offers(of, inside) as [[string, Offer[]], [string, Offer[]], [string, Offer[]], ...[string, Offer[]][]];
+    const kept = things.flatMap(([name, its]) => {
+      const component = knobOf(its[0]?.read ?? "")?.component;
+      const use = component === undefined ? undefined : definition().components?.[component];
+      if (component === undefined || use === undefined) return [];
+      const { heard, nowhere } = componentKind(use, hooks.registry);
+      const [properties, shows] = [componentProperties(use, hooks.registry), showsOf(component)];
+      return [{ name, component, offers: its.filter(({ read }) => {
+        if (read === now?.read) return true;
+        const key = read.slice(component.length + 1);
+        if (Object.hasOwn(hooks.registry.place ?? {}, key)) return heard !== true && nowhere !== true;
+        return shows.has(key) && properties[key]?.choices === undefined;
+      }) }];
     });
+    return { inputs, states: states.filter(({ read }) => read !== "time"), values, things: kept };
+  };
+  const conditionFor = (reading: Reading, rises: true | undefined): Condition => {
+    const { min, max } = spanOf(reading.read);
+    const knob = knobOf(reading.read);
+    const start = inputOf(reading.read) === reading.read ? 0.1 : reading.read === "time" ? 1 : knob === undefined || knob.channels !== undefined ? (min + max) / 2 : roundTo(reading.read, knob.rest + (max - Math.max(min, knob.rest)) / 4);
+    // A whole number of pixels, where it is in pixels.
+    const at_ = shownValue(reading.read)?.measure === undefined ? start : +fromCounted(counted(reading.read), Math.round(toCounted(counted(reading.read), start))).toFixed(4);
+    return { ...reading, test: memoryOf(reading.read)?.expression.endsWith("Recent") === true ? "<" : ">", at: at_, ...(rises === undefined ? {} : { rises }) };
+  };
+  /** What an arrow waits for, a chip each: lit while it is so, pressed to change it. */
+  const waits = (id: string, arrow: ChartArrow, box: string | undefined, gone: (k: number) => void): HTMLElement => {
+    const adding = picking === "add";
+    const row = el("div", "chart-chips scroll-x", ...arrow.when.flatMap((one, k) => {
+      const lamp = el("i", "");
+      live.push(() => {
+        const was = back?.samples[back.at];
+        const is = was === undefined ? worked(one, box, mine(box), hooks.now) : worked(one, box, mine(box), (name) => was.values.get(name));
+        const phase = was === undefined ? hooks.phase(machine(box, mine(box))) : was.phases.get(machine(box, mine(box)));
+        lamp.classList.toggle("yes", is !== undefined && (one.test === ">" ? is > one.at : is < one.at));
+        lamp.classList.toggle("off", phase !== arrow.from);
+      });
+      const it = button("chart-chip wait", undefined, () => {
+        [on, picking, view_, thing, finds, crossing] = [k, undefined, undefined, undefined, one.of, false];
+        renderPanel();
+      }, lamp, says(one));
+      const chosen = !adding && k === on;
+      it.setAttribute("aria-pressed", String(chosen));
+      return chosen && arrow.when.length > 1 ? [it, bin(`Stop reading ${says(one)}`, () => gone(k))] : [it];
+    }));
+    requestAnimationFrame(() => {
+      const it = row.querySelector<HTMLElement>('[aria-pressed="true"]');
+      if (it !== null && !adding) row.scrollLeft = it.offsetLeft - row.offsetLeft - 24;
+    });
+    if (adding) {
+      const it = el("span", "chart-chip wait next", arrow.when.length === 0 ? "Goes when …" : arrow.all === true ? "and …" : "or …");
+      row.append(it);
+      requestAnimationFrame(() => (row.scrollLeft = row.scrollWidth));
+      return row;
+    }
+    row.append(button("chart-chip add", "Another condition", () => {
+      picking = "add";
+      renderPanel();
+    }, icon("add")));
+    if (arrow.when.length > 1) row.append(oneOf("How many must be so", [["any", "any"], ["all", "all"]], arrow.all === true ? "all" : "any", (how) => {
+      const { all: _all, ...rest } = arrow;
+      changed(withArrowSet(id, how === "all" ? { ...rest, all: true } : rest));
+    }));
+    return row;
+  };
+  /** One of several, at the head of the tiles: whose values they are. */
+  const whoseOf = <T extends string>(label: string, all: readonly (readonly [T, string])[], is: T, pick: (value: T) => void, face?: Node): HTMLElement => {
+    const select = el("select", "");
+    select.setAttribute("aria-label", label);
+    for (const [value, text] of all) select.append(new Option(text, value, false, value === is));
+    select.addEventListener("change", () => pick(select.value as T));
+    return el("label", "chart-whose", ...(face === undefined ? [] : [face]), select, icon("chev"));
+  };
+  /** The line `one` must be over or under, or that it is on or off, with its slider as its view has it. */
+  const lineOf = (one: Condition, box: string | undefined, swap: (next: Condition) => void): HTMLElement => {
+    const as = counted(one.read);
     const turned = (test: ">" | "<") => {
       const { rises: _rises, ...rest } = one;
       const moment = hooks.inputs().some((it) => it.input === one.read && it.moment);
       swap(test === ">" && moment ? { ...rest, test, rises: true } : { ...rest, test });
     };
-    const plainly = onOff(one);
-    const side = button("chart-side", undefined, () => turned(one.test === ">" ? "<" : ">"), plainly ? (one.test === ">" ? "on" : "off") : sideShown(as, one.test) === ">" ? "over" : "under");
-    const at_ = el("input", "chart-at");
-    Object.assign(at_, { type: "text", inputMode: "decimal", autocomplete: "off", value: String(brief(toCounted(as, one.at), as.unit)) });
-    at_.setAttribute("aria-label", `${called(one.read)}: ${side.textContent}`);
-    at_.addEventListener("focus", () => at_.select());
-    at_.addEventListener("keydown", (event) => event.key === "Enter" && at_.blur());
-    at_.addEventListener("change", () => {
-      const to = Number(at_.value.replace("−", "-").replace(",", "."));
-      if (at_.value.trim() === "" || !Number.isFinite(to)) return void (at_.value = String(brief(toCounted(as, one.at), as.unit)));
-      swap({ ...one, at: +fromCounted(as, to).toFixed(4) });
+    if (onOff(one)) return oneOf<">" | "<">("Goes when it is", [[">", "on"], ["<", "off"]], one.test, turned);
+    const side = button("chart-side", undefined, () => turned(one.test === ">" ? "<" : ">"), sideShown(as, one.test) === ">" ? "over" : "under");
+    side.title = "Over or under the line";
+    const { min, max } = spanOf(one.read);
+    const measured = shownValue(one.read)?.measure !== undefined;
+    const ends = [min, max, one.at].map((value) => (measured ? Math.round(toCounted(as, value)) : toCounted(as, value)));
+    const control = numberControl({
+      label: `${called(one.read)}: ${side.textContent}`, key: `chart:line:${one.read}`,
+      value: toCounted(as, one.at), scale: { min: Math.min(...ends), max: Math.max(...ends), ...(measured ? { whole: true } : {}) }, zero: min < 0, head: [side, ...(as.unit === "" ? [] : [el("span", "unit", as.unit)])],
+      set: (next, final) => {
+        const at_ = +fromCounted(as, next).toFixed(4);
+        line = final ? undefined : at_;
+        if (final) swap({ ...one, at: at_ });
+        return undefined;
+      },
     });
-    const it = el("div", `chart-row chart-condition${k === on && arrow.when.length > 1 ? " chosen" : ""}`, read, side, ...(plainly ? [] : [at_, el("span", "unit", as.unit)]), ...(gone === undefined ? [] : [bin(`Stop reading ${says(one)}`, gone)]));
-    // Of several, the one touched is the one drawn.
-    let was = on;
-    it.addEventListener("pointerdown", () => ([was, on] = [on, k]), { capture: true });
-    it.addEventListener("click", (event) => event.target === it && was !== on && renderPanel());
-    return it;
+    live.push(() => {
+      const is = worked(one, box, mine(box), hooks.now);
+      control.setNow(is === undefined ? undefined : toCounted(as, is));
+    });
+    return el("div", "chart-amount chart-over", control.element);
   };
   const arrowPanel = (id: string, arrow: ChartArrow): Node[] => {
     const box = chart.states[arrow.from]!.in;
     const inside = box !== undefined;
     on = clamp(on, 0, Math.max(0, arrow.when.length - 1));
     if (arrow.when.length === 0) picking = "add";
+    const one = picking === "add" ? undefined : arrow.when[on];
+    if (viewed !== id) [viewed, finds] = [id, one?.of];
+    const who = selectorsFor(subject.group !== undefined, inside);
+    if (!who.includes(finds)) finds = undefined;
     const put = (when: readonly Condition[], next = chart) => changed({ ...next, arrows: { ...next.arrows, [id]: { ...arrow, when } } });
-    // Which two it joins, the line between them running as it does in the list.
-    const joined_ = el("div", "chart-row-way", pillOf(arrow.from), wayOf(id), pillOf(arrow.to));
-    if (picking !== undefined) {
-      const place = (one: Condition, next = chart) => {
-        const when = picking === "from" ? arrow.when.map((was, k) => (k === on ? one : was)) : [...arrow.when, one];
-        if (picking !== "from") on = when.length - 1;
-        [picking, sought] = [undefined, ""];
-        put(when, next);
-        fromTop();
-      };
-      const asks = el("p", "chart-asks", picking === "from" ? "Read instead" : arrow.when.length > 0 ? (arrow.all === true ? "And when" : "Or when") : "Goes to ", ...(picking === "from" || arrow.when.length > 0 ? [] : [el("b", "", chart.states[arrow.to]!.name), " when"]));
-      asks.style.setProperty("--c", colourOf(arrow.to));
-      return [asks, picker(inside, picking === "from" ? arrow.when[on] : undefined, (reading, rises) => {
-        const { min, max } = spanOf(reading.read);
-        const knob = knobOf(reading.read);
-        const start = inputOf(reading.read) === reading.read ? 0.1 : reading.read === "time" ? 1 : knob === undefined || knob.channels !== undefined ? (min + max) / 2 : roundTo(reading.read, knob.rest + (max - Math.max(min, knob.rest)) / 4);
-        place({ ...reading, test: memoryOf(reading.read)?.expression.endsWith("Recent") === true ? "<" : ">", at: start, ...(rises === undefined ? {} : { rises }) });
-      }, () => {
-        const made = withValue(inside);
-        // It moves at once: filled by the state the arrow leaves, drained by the one it goes to.
-        place({ read: chartRef(subject.on, made.id), test: ">", at: 0.5 }, doing(doing(made.chart, arrow.from, made.id, 0.4), arrow.to, made.id, -0.3));
-      })];
+    const swap = (next: Condition) => put(arrow.when.map((was, k) => (k === on ? next : was)));
+    // What is touched is waited for: in place of the one chosen, or as one more.
+    const place = (next: Condition, more = chart) => {
+      const when = one === undefined ? [...arrow.when, next] : arrow.when.map((was, k) => (k === on ? next : was));
+      if (one === undefined) on = when.length - 1;
+      picking = undefined;
+      put(when, more);
+    };
+    const wait = (offer: Offer) => place(conditionFor({ ...(finds === undefined || offer.read === "time" ? {} : { of: finds }), read: offer.read, ...(finds === "copies" ? { fold: "average" as const } : {}) }, offer.rises));
+
+    // The views there are, whoever is read: those of anything it could wait for.
+    const has = new Set<View>(["Input", "States", "Time"]);
+    for (const of of who) for (const { offers: its } of offered(of, inside, one).things) for (const { read } of its) has.add(viewOf(read));
+    const now: View = view_ !== undefined && has.has(view_) ? view_ : one === undefined ? "Input" : viewOf(one.read);
+    const said = new Set(arrow.when.map((it) => viewOf(it.read)));
+    // The same buttons while the same views are there: the drawer keeps them in its row.
+    const names = VIEWS.filter((name) => has.has(name));
+    if (views.length !== names.length || views.some((it, k) => it.dataset.view !== names[k])) views.splice(0, views.length, ...names.map((name) => {
+      const it = button("focus-chip level-action arrow-view", undefined, () => {
+        [view_, thing, crossing] = [name, undefined, false];
+        renderPanel();
+      }, icon(VIEW_FACES[name]), el("small", "", name));
+      it.dataset.view = name;
+      return it;
+    }));
+    for (const it of views) {
+      it.setAttribute("aria-pressed", String(it.dataset.view === now));
+      it.classList.toggle("said", said.has(it.dataset.view as View));
+      it.style.setProperty("--state", colourOf(arrow.to));
     }
-    const one = arrow.when[on]!;
-    const looks = lookingBack(one.read);
-    lane.setAttribute("aria-label", `${called(one.read)}: its line`);
-    lane.setAttribute("aria-valuetext", shown(one.read, one.at));
-    const value = valueOf(one.read);
-    const several = arrow.when.length > 1;
-    const swap = (k: number) => (next: Condition) => put(arrow.when.map((was, j) => (j === k ? next : was)));
-    const another = button("chart-item", undefined, () => {
-      [picking, sought, shelf] = ["add", "", undefined];
+
+    const { inputs, states, values, things } = offered(finds, inside, one);
+    const reading = one !== undefined && one.of === finds ? plainRead(one.read) : undefined;
+    /** A tile as the views have them: what it is called, what it is now, and how far along. */
+    const tile = (label: string, reads_: readonly string[], pick: () => void, value?: () => string): HTMLElement => {
+      const [level, is, first] = [el("i", "value-level"), el("b", ""), reads_[0]!];
+      const { min, max } = spanOf(first);
+      const from: Reading = { ...(finds === undefined || first === "time" ? {} : { of: finds }), read: first, ...(finds === "copies" ? { fold: "average" as const } : {}) };
+      live.push(() => {
+        const it = worked(from, box, mine(box), hooks.now);
+        level.style.width = `${(100 * (it === undefined ? 0 : clamp((it - min) / (max - min), 0, 1))).toFixed(1)}%`;
+        is.textContent = value?.() ?? (it === undefined ? "" : shown(first, it));
+      });
+      const made = button("value-tile", undefined, pick, el("small", "", label), is, level);
+      made.setAttribute("aria-pressed", String(reading !== undefined && reads_.includes(reading)));
+      return made;
+    };
+    const tiles: HTMLElement[] = [];
+    /** Which of what one tile holds is read: what is remembered of a tap, a colour's lightness. */
+    let which: HTMLElement | undefined;
+    const among = (label: string, all: readonly (readonly [string, Offer])[]) => {
+      which = whoseOf(label, all.map(([text, { read }]) => [read, text] as const), reading!, (to) => wait(all.find(([, { read }]) => read === to)![1]));
+    };
+    const whose_: HTMLElement[] = who.length < 2 || now === "Time" ? [] : [whoseOf("Whose", who.map((of) => [of ?? "", of === undefined ? (inside ? "this" : "group") : WHO[of]] as const), finds ?? "", (of) => {
+      finds = of === "" ? undefined : of;
+      thing = undefined;
       renderPanel();
-      fromTop();
-    }, icon("add"), "Condition");
-    return [joined_,
-      ...arrow.when.map((it, k) => condition(it, k, arrow, box, swap(k), several ? () => put(arrow.when.filter((_, j) => j !== k)) : undefined)),
-      el("div", "chart-row", another, ...(several ? [oneOf("How many must be so", [["any", "any"], ["all", "all"]], arrow.all === true ? "all" : "any", (how) => {
-        const { all: _all, ...rest } = arrow;
-        changed(withArrowSet(id, how === "all" ? { ...rest, all: true } : rest));
-      })] : [])),
-      lane,
-      ...folds(one, (fold) => swap(on)({ ...one, fold })),
-      ...(one.of === undefined && !one.ago ? [] : [amount("ago", one.ago ?? 0, { min: 0, max: 2 }, "s", (ago) => {
-        const { ago: _ago, ...rest } = one;
-        swap(on)(ago < 0.01 ? rest : { ...rest, ago: +ago.toFixed(2) });
-      })]),
-      ...(looks === undefined ? [] : [amount("looks back", looks.within, { min: looks.min, max: looks.max }, "s", (seconds) => {
-        const { within: _within, ...memory } = looks.memory;
-        const within = +clamp(seconds, looks.min, looks.max).toFixed(2);
-        const read = memoryRead(within === looks.usual ? memory : { ...memory, within });
-        // Its line stays where people read it: so many seconds since, not so much of how far back it looks.
-        swap(on)({ ...one, read, at: +clamp(fromCounted(counted(read), toCounted(counted(one.read), one.at)), 0, 1).toFixed(4) });
-      })]),
-      ...(value === undefined ? [] : [named(value.id)]),
-      amount("takes", arrow.over ?? CHART_OVER, { min: 0, max: 5 }, "s", (over) => changed(withArrowSet(id, { ...arrow, over: +over.toFixed(2) }))),
-    ];
+    }, face(finds, inside))];
+    if (now === "Input") {
+      for (const offer of inputs.filter(({ read }) => memoryOf(read) === undefined)) {
+        const its = [offer, ...inputs.filter(({ read }) => memoryOf(read)?.input === offer.read)];
+        const pressed = its.some(({ read }) => read === reading);
+        tiles.push(tile(called(offer.read), its.map(({ read }) => read), () => pressed || wait(offer)));
+        if (pressed && its.length > 1) among(`What of ${called(offer.read)}`, its.map((it) => [it === offer ? "now" : called(it.read).replace(/^since .*/, "since").replace(`${called(offer.read)} `, ""), it] as const));
+      }
+    } else if (now === "States") {
+      for (const offer of [...states, ...values]) {
+        const part = readChart(offer.read) === undefined ? undefined : partOf(offer.read);
+        tiles.push(tile(`${part === undefined ? "" : `${part} `}${called(offer.read)}`, [offer.read], () => offer.read === reading || wait(offer)));
+      }
+      if (finds === undefined) {
+        const fresh = button("value-tile fresh", undefined, () => {
+          const made = withValue(inside);
+          // It moves at once: filled by the state the arrow leaves, drained by the one it goes to.
+          place({ read: chartRef(subject.on, made.id), test: ">", at: 0.5 }, doing(doing(made.chart, arrow.from, made.id, 0.4), arrow.to, made.id, -0.3));
+        }, icon("add"), el("small", "", "New value"));
+        tiles.push(fresh);
+      }
+    } else if (now === "Time") {
+      const here = tile(`in ${chart.states[arrow.from]!.name}`, ["time"], () => {
+        crossing = false;
+        if (reading === "time") renderPanel();
+        else wait({ read: "time", icon: "ago" });
+      });
+      // How long the crossing takes, whatever it waits for.
+      const over = arrow.over ?? CHART_OVER;
+      const takes = button("value-tile", undefined, () => {
+        crossing = true;
+        renderPanel();
+      }, el("small", "", "takes"), el("b", "", `${+over.toFixed(2)} s`));
+      if (reading !== "time") crossing = true;
+      here.setAttribute("aria-pressed", String(!crossing));
+      takes.setAttribute("aria-pressed", String(crossing));
+      tiles.push(here, takes);
+    } else {
+      const those = things.map((it) => ({ ...it, offers: it.offers.filter(({ read }) => viewOf(read) === now) })).filter((it) => it.offers.length > 0);
+      const its = those.find(({ component }) => component === thing) ?? those.find(({ offers: all }) => all.some(({ read }) => read === reading)) ?? those[0];
+      if (its !== undefined && those.length > 1) whose_.push(whoseOf("On", those.map(({ component, name }) => [component, name] as const), its.component, (component) => {
+        thing = component;
+        renderPanel();
+      }));
+      for (const offer of its?.offers ?? []) {
+        const knob = knobOf(offer.read);
+        const channel = knob?.channels?.indexOf(offer.read) ?? -1;
+        if (channel < 0) {
+          tiles.push(tile(called(offer.read), [offer.read], () => offer.read === reading || wait(offer)));
+          continue;
+        }
+        // A colour is one value, as in its view: which of its three numbers, once touched.
+        if (channel > 0) continue;
+        const three = knob!.channels!;
+        const swatch = tile(knob!.label.replace(/(.) colour$/, "$1"), three, () => (reading !== undefined && three.includes(reading)) || wait(offer), () => "");
+        const ink = el("i", "value-swatch");
+        swatch.classList.add("colour");
+        swatch.querySelector("b")!.replaceWith(ink);
+        swatch.querySelector(".value-level")!.remove();
+        live.push(() => {
+          const [l, c, h] = three.map((read) => worked({ ...(finds === undefined ? {} : { of: finds }), read }, box, mine(box), hooks.now) ?? 0);
+          ink.style.background = oklchToHex({ l: l!, c: c!, h: h! });
+        });
+        tiles.push(swatch);
+        if (reading !== undefined && three.includes(reading)) among(knob!.label, three.map((read, k) => [["lightness", "chroma", "hue"][k]!, { read, icon: "colour" }] as const));
+      }
+    }
+    const grid = el("div", "value-tiles arrow-tiles scroll-x", ...tiles);
+    const row = el("div", "arrow-values", ...whose_, grid);
+    const along = panel.querySelector<HTMLElement>(`.arrow-tiles[data-of="${now}"]`)?.scrollLeft;
+    grid.dataset.of = now;
+    requestAnimationFrame(() => {
+      if (along !== undefined) grid.scrollLeft = along;
+      // The one waited for is in view.
+      const pressed = grid.querySelector<HTMLElement>('[aria-pressed="true"]');
+      if (pressed === null) return;
+      const [its, all] = [pressed.getBoundingClientRect(), grid.getBoundingClientRect()];
+      if (its.left < all.left || its.right > all.right) grid.scrollLeft += its.left - all.left - 24;
+    });
+    const parts: Node[] = [waits(id, arrow, box, (gone) => put(arrow.when.filter((_, k) => k !== gone))), row];
+    if (now === "Time" && crossing) return [...parts, amount("takes", arrow.over ?? CHART_OVER, { min: 0, max: 5 }, "s", (over) => changed(withArrowSet(id, { ...arrow, over: +over.toFixed(2) })))];
+    // Under the tiles, what is set of the one touched, where it is among them.
+    if (one !== undefined && tiles.some((it) => it.getAttribute("aria-pressed") === "true")) {
+      const looks = lookingBack(one.read);
+      const value = valueOf(one.read);
+      lane.setAttribute("aria-label", `${called(one.read)}: its line`);
+      lane.setAttribute("aria-valuetext", shown(one.read, one.at));
+      parts.push(el("div", "chart-row", ...(which === undefined ? [] : [which]), lineOf(one, box, swap)),
+        ...folds(one, (fold) => swap({ ...one, fold })),
+        ...(looks === undefined ? [] : [amount("looks back", looks.within, { min: looks.min, max: looks.max }, "s", (seconds) => {
+          const { within: _within, ...memory } = looks.memory;
+          const within = +clamp(seconds, looks.min, looks.max).toFixed(2);
+          const read = memoryRead(within === looks.usual ? memory : { ...memory, within });
+          // Its line stays where people read it: so many seconds since, not so much of how far back it looks.
+          swap({ ...one, read, at: +clamp(fromCounted(counted(read), toCounted(counted(one.read), one.at)), 0, 1).toFixed(4) });
+        })]),
+        ...(one.of === undefined && !one.ago ? [] : [amount("ago", one.ago ?? 0, { min: 0, max: 2 }, "s", (ago) => {
+          const { ago: _ago, ...rest } = one;
+          swap(ago < 0.01 ? rest : { ...rest, ago: +ago.toFixed(2) });
+        })]),
+        ...(value === undefined ? [] : [named(value.id)]),
+        ...(onOff(one) ? [] : [lane]));
+    }
+    return parts;
   };
   /** What is done to what is open, asked for by ⋯. */
   const menuOf = (...items: Node[]) => el("div", "chart-menu", ...items);
@@ -1146,12 +1360,11 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     const rows: HTMLElement[] = [amount(label, +is.toPrecision(3), knob.type === "angle" ? { min: -360, max: 360 } : { min: -2 * range, max: 2 * range }, knob.type === "angle" ? "°" : "", (much) => byAt(+much.toPrecision(3), from), away)];
     if (from !== undefined) {
       const reading = readingFrom(from);
-      const it = reads(reading, chartBox());
       const again = button("chart-reads", undefined, () => {
         finds = reading.of;
         turning = turning === rack ? undefined : rack;
         renderPanel();
-      }, ...it.childNodes);
+      }, ...reads(reading, chartBox()));
       rows.push(el("div", "chart-row by", "×", again), ...folds(reading, (fold) => byAt(is, sourceOf({ ...reading, fold }, inside || reading.of !== undefined ? subject.group : undefined))));
     }
     if (turning === rack) rows.push(picker(inside, from === undefined ? undefined : readingFrom(from), (reading) => {
@@ -1363,6 +1576,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     const arrow = id === undefined ? undefined : chart.arrows[id];
     const state = id === undefined ? undefined : chart.states[id];
     panel.hidden = arrow === undefined && state === undefined;
+    if (arrow === undefined) views.length = 0;
     panel.replaceChildren(...(arrow !== undefined ? arrowPanel(id!, arrow) : state !== undefined ? statePanel(id!, state) : []));
     // What each shows now, though the scene may be at rest and nothing drawn.
     for (const one of live) one();
@@ -1441,6 +1655,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   };
   const chartNow: StateChart = {
     tools,
+    views,
     rename(id, name) {
       // The drawer may be on another view of it, and the diagram as it was when last drawn.
       chart = definition().charts?.[subject.on] ?? chart;
@@ -1452,6 +1667,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
       if (where.open !== at?.open || where.scope !== at?.scope) {
         [menu, picking, pending, turning] = [undefined, undefined, undefined, undefined];
         [ready, joining, on, sought, shelf] = [false, false, 0, "", undefined];
+        [view_, thing, viewed, crossing] = [undefined, undefined, undefined, false];
       }
       at = where;
       const now = definition();

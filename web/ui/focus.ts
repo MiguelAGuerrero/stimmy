@@ -63,7 +63,7 @@ import { lookAfter, reachOf, thumb } from "./thumbs.ts";
 import { componentIcon, expressionIcon, icon, type IconName } from "./icons.ts";
 import { amountOf, linkedRow, type Picking, type RowLinks } from "./link-rows.ts";
 import { playedIn, withMotion } from "../parts.ts";
-import { liesFlat, measuredRows, measureOf, shownAs, SIDE_OF, sideOf, SIDES, sizeKey, type MeasuredRow, type Measuring, type Side } from "./measures.ts";
+import { liesFlat, measuredRows, measureOf, shownAs, SIDE_OF, sideOf, SIDES, sizeKey, type MeasuredRow, type Measuring, type ShownValue, type Side } from "./measures.ts";
 import { counted, fallbackScale, heldIn, numberControl, placeScale } from "./number.ts";
 import { reveal } from "./shell.ts";
 import type { VoiceAt, VoiceShown } from "./voice-view.ts";
@@ -138,6 +138,8 @@ export interface FocusHooks {
   /** Its states, as cards, or the one gone into with what it turns on (ui/states.ts); and what one is called, if there is one. */
   readonly states: (at: StatesAt) => HTMLElement;
   readonly stateName: (rack: string) => string | undefined;
+  /** The views of what is open in States, in place of the level's: an arrow's. */
+  readonly stateViews: () => readonly HTMLElement[];
   /** The voice `voice`, or the one on `target` (a component or an arrangement; the whole entity without one): what it plays, or what to choose where there is none (ui/voice-view.ts). */
   readonly voice: (target: string | undefined, voice: string | undefined, at: VoiceAt) => VoiceShown;
   /** Add a voice on `target`, playing `sound` or a tone: its name, or undefined where it was refused. */
@@ -234,6 +236,8 @@ export interface FocusBar {
   showStates(key?: string): void;
   /** While States is open, what of it is. */
   readonly stating: { readonly at?: string } | undefined;
+  /** The values of `component` its views show, as they show them. */
+  shows(component: string): readonly ShownValue[];
   /** The component All properties is on: what is chosen; undefined for a whole entity. */
   readonly scope: string | undefined;
   /** Whether a view of what is chosen is open: its values worked on, rather than the list gone through. */
@@ -1521,6 +1525,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         return void head.replaceChildren(crumbs(valued === undefined ? trail : [...above, { ...here, to: focus }, { label: VOICE, to: focus, section: VOICE }, { label: voiceShown.title! }]), ...voiceShown.tools);
       }
       if (open.name === SLOTS && valued !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, { label: SLOTS, to: focus, section: SLOTS }, { label: valued }]));
+      // An arrow gone into: the views are what it may wait for, by the same names.
+      const its = open.name === STATES && valued !== undefined ? hooks.stateViews() : [];
+      if (its.length > 0) {
+        views.replaceChildren(...its);
+        inView();
+      }
       if (open.name === STATES && valued !== undefined) return void head.replaceChildren(crumbs([...above, { ...here, to: focus }, states, { label: hooks.stateName(valued)! }]));
       valued = undefined;
       // With none, the view is itself the ones to add.
@@ -1863,20 +1873,26 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     return voiceShown.element;
   };
   /** The look (or the sound) of a shape of the entity's own: its kind's properties, in order, the rare ones only under All. */
-  const looks = (component: string, ui: Ui, more: readonly HTMLElement[] = []): HTMLElement[] => {
+  /** The values of `component` its Shape and Appearance show (its Sound, heard), as a person sees them: a width and a height in pixels. */
+  const valuesShown = (component: string, measuring: Pick<Measuring, "free" | "fitted" | "edge" | "sized">): MeasuredRow[] => {
     const use = hooks.definition().components![component]!;
     const kind = componentKind(use, hooks.registry);
-    const own = linkable(ui, component);
     const properties = componentProperties(use, hooks.registry);
     // What only goes with another (a stroke's colour) shows once that one does something, or may.
     const idle = (other: string | undefined) => other !== undefined && !(properties[other]!.rest > 0) && !wanted(`${component}.${other}`);
     const still = idleIn(hooks.definition(), component);
     const shown = Object.entries(properties).filter(([key, spec]) => !Object.hasOwn(hooks.registry.place ?? {}, key) && !still.has(key) && spec.inner !== true && ((spec.advanced !== true && !idle(spec.with)) || opened === ALL || wanted(`${component}.${key}`)));
-    const plain = shown.map(([key, spec]): MeasuredRow => ({
+    return measuredRows(shown.map(([key, spec]): MeasuredRow => ({
       key, label: propertyLabel(key, spec, kind.colourLabels ?? {}), base: spec.rest, rest: kind.properties[key]?.rest ?? spec.rest,
       range: spec.range ?? (spec.type === "angle" ? { min: 0, max: 360 } : { min: Math.min(0, spec.rest), max: Math.max(1, 2 * spec.rest) }),
-    }));
-    return (kind.heard === true ? (...rows: Node[]) => [section("Sound", ...rows)] : looked)(...measuredRows(plain, { ...own.measuring!, kind }).map((row) => {
+    })), { ...measuring, kind });
+  };
+  const looks = (component: string, ui: Ui, more: readonly HTMLElement[] = []): HTMLElement[] => {
+    const use = hooks.definition().components![component]!;
+    const kind = componentKind(use, hooks.registry);
+    const own = linkable(ui, component);
+    const properties = componentProperties(use, hooks.registry);
+    return (kind.heard === true ? (...rows: Node[]) => [section("Sound", ...rows)] : looked)(...valuesShown(component, own.measuring!).map((row) => {
       const { key, label } = row;
       const sets = row.sets ?? key;
       const spec = properties[sets]!;
@@ -3474,6 +3490,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     },
     showStates(key) {
       go(focus, STATES, key);
+    },
+    shows(component) {
+      return hooks.definition().components?.[component] === undefined ? [] : valuesShown(component, measuringOf(component)).filter((row) => row.sets === undefined);
     },
     get stating() {
       return opened !== STATES ? undefined : valued === undefined ? {} : { at: valued };
