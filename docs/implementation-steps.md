@@ -4286,6 +4286,14 @@ Checked: type check, 1090 tests, build; at 390×780: a circle's size as `15 * sq
 
 Checked: type check, tests, build; at 390×780 on a ring of 16: `2 + previous.length / 8` from a suggestion, its chip, and the two refusals.
 
+### Step 345: a neighbour read as it moves
+
+- **`previous.length` follows the neighbour while the scene runs**, where something moves that value on the copies: a link on the shape for every copy, a group's, or a step's move. It is then the neighbour's own property, read a step late (`{ ref: "ring 3 bar.length" }`, a `Live`; `beside` in `Env` names the copy), so whatever moves the neighbour is in it: its link, its delay, its group. A formula round it (`2 + previous.length / 10`) is nodes for the part that moves, as any live formula (step 196).
+- Nothing moving it, it stays a number worked out once, and no node or link is made.
+- Not read live: a link the person made to one copy alone, and copies of a group whose `along` is shifted (`on`), which read as written. A value that itself reads a neighbour is still refused, live or not, so a change is not yet passed down a row from copy to copy.
+
+Checked: type check, 1093 tests (a ring of four, length linked to a level, width reading it plainly and inside a formula), build. Engine only: nothing in the editor changed.
+
 ## Not built yet, or open
 
 | Item | Status |

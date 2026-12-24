@@ -371,6 +371,8 @@ interface Env {
   readonly fill?: { readonly with: Readonly<Record<string, Made>>; readonly env: Env; readonly keys?: readonly string[] };
   /** How deep the component this is in is: its own copies count their depth from there. */
   readonly base?: number;
+  /** The name of what copy `j` holds where this copy holds the thing being made. */
+  readonly beside?: (j: number) => string;
 }
 
 /**
@@ -878,7 +880,9 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
         anchor = pivotAt(`${name} ${i + 1}${child === "" ? "" : ` ${child}`} (turned)`, slot, anchor, making);
         slot = HOME;
       }
-      make(held, `${name} ${i + 1}${child === "" ? "" : ` ${child}`}`, { frame: fit === undefined ? slot : composeLive(slot, fit, sums), anchor }, its, handedMoves, depth + 1, making, handedFrame, given === undefined ? over : { ...(over ?? { layers: {} }), given });
+      // What the copy beside this one calls the same thing, for a formula that reads a neighbour as it moves.
+      const beside = on === 0 ? { beside: (j: number) => `${name} ${j + 1}${child === "" ? "" : ` ${child}`}` } : {};
+      make(held, `${name} ${i + 1}${child === "" ? "" : ` ${child}`}`, { frame: fit === undefined ? slot : composeLive(slot, fit, sums), anchor }, { ...its, ...beside }, handedMoves, depth + 1, making, handedFrame, given === undefined ? over : { ...(over ?? { layers: {} }), given });
     }
   }
 }
@@ -1321,7 +1325,13 @@ function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Rea
       for (const one of names) if (one !== read && !Object.hasOwn(there, one) && (made.properties?.[one] !== undefined || Object.hasOwn(kind.properties, one))) others[one] = valueOf(one, [...chain, read]);
       return workOut(text, { ...there, ...others }, sums);
     };
-    return valueOf(property, seen);
+    const written = valueOf(property, seen);
+    // Where something moves that value on this shape's copies (a link on it for every copy, a group's, a step's
+    // move), the neighbour's is read as it is while the scene runs: its own property, a step late, so a row of
+    // copies each reading the one before passes a change along.
+    const moved = Object.hasOwn(overIn.driven ?? {}, property) || (overIn.groups ?? []).some((group) => Object.hasOwn(group.driven, property)) || moves[property] !== undefined || isLive(written);
+    if (!moved || env.beside === undefined || isLive(written)) return written;
+    return { ref: `${env.beside(j)}.${property}`, at: written };
   };
   const ownFormula = (key: string, given: Formula): Val => {
     if (typeof given === "number") return given;
