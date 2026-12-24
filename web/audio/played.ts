@@ -27,7 +27,7 @@ import { sendsFrom, type Sends } from "./space.ts";
 import { playStep, sourceOf, type Source } from "./sequence.ts";
 import { hertz, WAVES } from "./synth.ts";
 import { fadeInto, LEAST_FADE } from "../sources/blend.ts";
-import { createMeasures, dressed, ease, enters, isHit, leaving, startsAt, type Dress, type Measures } from "../sources/blended.ts";
+import { createMeasures, dressed, ease, enters, isHit, leaving, startsAt, type Dress, type Measures, pitched } from "../sources/blended.ts";
 import { amplitude, decibels } from "../sources/loudness.ts";
 import { tuned, type Chord } from "../sources/harmony.ts";
 
@@ -162,10 +162,24 @@ export function groundOf(channels: readonly Float32Array[], rate: number, part: 
     peaks.push(top);
   }
   const loudest = Math.max(...peaks, 1e-6);
+  const found = parts === undefined ? partsFrom(findPhases(volumeCurve(mono, rate), part, findHits(mono, rate)), part) : fitParts(parts, part);
+  // How long a cycle lasts in each part that has a pitch, worked out when first asked.
+  const cycles = new Map<string, number | undefined>();
+  const cycleIn = (start: number, end: number, key: string) => {
+    if (!cycles.has(key)) {
+      const note = pitched(mono.subarray(Math.max(0, Math.round(start * rate)), Math.min(length, Math.round(end * rate))), rate)?.note;
+      cycles.set(key, note === undefined ? undefined : 1 / (220 * 2 ** (note / 12)));
+    }
+    return cycles.get(key);
+  };
   return {
     part,
     end: length / rate,
-    parts: parts === undefined ? partsFrom(findPhases(volumeCurve(mono, rate), part, findHits(mono, rate)), part) : fitParts(parts, part),
+    parts: found,
+    cycle: (t) => {
+      const within = found.find((it) => t >= it.start && t < it.end);
+      return within === undefined ? cycleIn(part.start, part.end, "") : cycleIn(within.start, within.end, within.id);
+    },
     peak: (t) => (peaks[clamp(Math.floor((t * rate) / size), 0, peaks.length - 1)] ?? 0) / loudest,
   };
 }
