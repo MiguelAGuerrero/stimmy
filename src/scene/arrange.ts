@@ -56,7 +56,7 @@
 // properties are set by them.
 
 import type { Link, Node, Property, Shape } from "../core/index.ts";
-import { evaluate, FUNCTIONS, hash, namesIn, withNumbers, withOwn, type Formula, type OwnFunctions, type Scope } from "./formula.ts";
+import { evaluate, FUNCTIONS, hash, motionsIn, namesIn, withValues, withOwn, type Formula, type OwnFunctions, type Scope } from "./formula.ts";
 import { curved } from "./curved.ts";
 import { type Emitting, emitted, thrownBy } from "./emit.ts";
 import { atRest, isLive, restsOf, Sums, workOut, type Emit, type Live, type Val, type Vals } from "./live.ts";
@@ -503,7 +503,16 @@ function knobVals(name: string, entry: LibraryEntry, given: Readonly<Record<stri
 
 /** A use's knobs where it is used, those something drives live. */
 function knobsOf(use: EntryUse, entry: LibraryEntry, env: Env, making: Making): Vals {
-  const out = knobVals(use.use, entry, use.knobs, scopeOf(env), making.sums, making.functions, making.use.functions);
+  const scope = scopeOf(env);
+  // How far the copy is from a tap or a finger, for a knob that reads it: from where its layout put it.
+  const { "at.x": x, "at.y": y } = env.numbers;
+  const reads = new Set(Object.values(use.knobs ?? {}).flatMap((knob) => (typeof knob === "string" ? namesIn(withOwn(knob, making.use.functions)) : [])));
+  const from: Record<string, Val> = {};
+  if (x !== undefined && y !== undefined) {
+    for (const what of ["tap", "finger"] as const) if (reads.has(`${what}.far`)) from[`${what}.far`] = farFrom(what, x, y, scope, making.sums);
+    if (reads.has(NEAR)) from[NEAR] = nearTo(x, y, scope, making.registry.senses!.near, making.sums);
+  }
+  const out = knobVals(use.use, entry, use.knobs, { ...scope, ...from }, making.sums, making.functions, making.use.functions);
   return { ...out, ...making.live?.get(use)?.knobs };
 }
 
@@ -978,7 +987,9 @@ const THROWN: readonly string[] = [...EMITTED, "throw.now"];
 function emittingOf(made: Arrangement, emits: Emits, count: number, env: Env, making: Making): Emitting {
   const driven = making.live?.get(emits)?.knobs;
   const read = (key: keyof Emits): Val | undefined => driven?.[key] ?? (emits[key] === undefined ? undefined : workOut(withOwnIn(emits[key]!, making), scopeOf(env), making.sums, making.functions));
-  const life = read("life")!;
+  // A life written as a formula may come to nothing where nobody plays: kept within what it may be.
+  const { min, max } = EMITS.life.range!;
+  const life = typeof emits.life === "string" ? making.sums.clamp(read("life")!, min, max) : read("life")!;
   making.emits = true;
   if (!(atRest(life) > 0)) throw new Error(`what "${making.root}" throws lives ${atRest(life)} seconds: it must be more than 0`);
   return emitted({ count, life, rate: read("rate"), on: read("on"), pace: read("pace") }, making.sums, making.emit);
@@ -1502,6 +1513,8 @@ function shape(given: ShapeMade, name: string, at: Anchored, env: Env, moves: Re
       const other = made.properties?.[read];
       if (other !== undefined) others[read] = ownFormula(read, other);
       else if (!Object.hasOwn(scope, read) && Object.hasOwn(kind.properties, read)) others[read] = kind.properties[read]!.rest;
+      // Its place, where none is written on it.
+      else if (!Object.hasOwn(scope, read) && Object.hasOwn(making.registry.place ?? {}, read)) others[read] = making.registry.place![read]!.rest;
     }
     const value = workOut(text, Object.keys(others).length === 0 ? scope : { ...scope, ...others }, sums);
     reading.pop();
@@ -1756,20 +1769,25 @@ export function openShape(made: Made, registry: Registry): { shape: ShapeMade; f
   if (entry.group !== "shape" || !isShapeMade(entry.makes)) return undefined;
   const makes = entry.makes;
   const fromKnob: Record<string, string> = {};
-  let knobs: Record<string, number>;
+  // A knob written as a formula is each copy's to work out: it goes into the properties as it is written.
+  const written = Object.entries(made.knobs ?? {}).filter((one): one is [string, string] => typeof one[1] === "string" && Object.hasOwn(entry.knobs ?? {}, one[0]));
+  const numbers = Object.fromEntries(Object.entries(made.knobs ?? {}).filter(([, value]) => typeof value === "number"));
+  let knobs: Record<string, Formula>;
   try {
-    knobs = knobValues(made.use, entry, made.knobs, {});
+    knobs = { ...knobValues(made.use, entry, numbers, {}), ...Object.fromEntries(written) };
   } catch {
     return undefined;
   }
   const properties: Record<string, Formula> = {};
   for (const [key, formula] of Object.entries(makes.properties ?? {})) {
     if (typeof formula === "string" && Object.hasOwn(knobs, formula.trim())) fromKnob[key] = formula.trim();
+    // Its knobs put in, as nothing knows them out of the entry: a number where that is all it reads, else (a ribbon's `along`) a formula still.
+    const own = withValues(formula, knobs);
     try {
-      properties[key] = typeof formula === "number" ? formula : +evaluate(formula, knobs).toFixed(4);
+      // One that calls a motion, or a function of the group's own, is not a number: it is worked out as it runs.
+      properties[key] = typeof own === "number" || motionsIn(own).length > 0 ? own : +evaluate(own, {}).toFixed(4);
     } catch {
-      // One that reads more than its knobs (a ribbon's `along`) stays a formula, its knobs put in: out of its entry, nothing else knows them.
-      properties[key] = withNumbers(String(formula), knobs);
+      properties[key] = own;
     }
   }
   return { shape: { kind: makes.kind, properties, ...looksOf(makes) }, fromKnob };
@@ -1968,8 +1986,8 @@ export function withControl(name: string, root: ArrangementRoot, component: stri
   const before = at.reduce<unknown>((within, one) => (within as Record<string | number, unknown> | undefined)?.[one], root) as Made;
   const opened = sizedAsBefore(before, { ...shape, properties: { ...shape.properties, [property]: rest } }, registry);
   if (at.length > 0) return setAt(root, at, opened) as ArrangementRoot;
-  const { parent, path, reach } = root;
-  return { ...opened, ...(parent === undefined ? {} : { parent }), ...(path === undefined ? {} : { path }), ...(reach === undefined ? {} : { reach }) } as unknown as ArrangementRoot;
+  const { parent, path, reach, functions } = root;
+  return { ...opened, ...(parent === undefined ? {} : { parent }), ...(path === undefined ? {} : { path }), ...(reach === undefined ? {} : { reach }), ...(functions === undefined ? {} : { functions }) } as unknown as ArrangementRoot;
 }
 
 /** The most an emitter may come to be made to have at once by its rate and its life alone. */

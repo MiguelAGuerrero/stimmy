@@ -70,7 +70,7 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
   if (slot.opens === undefined && slot.at.at(-2) === "path") {
     const holder = readAt(root, slot.at.slice(0, -2)) as { readonly count?: unknown; readonly path?: PathSettings } | undefined;
     const is = holder?.path?.formulas?.[slot.key]?.is;
-    const beside = control.slots.filter((one) => one.at.at(-2) === "path" && one.key !== slot.key && one.at.length === slot.at.length);
+    const beside = control.slots.filter((one) => one.at.at(-2) === "path" && one.key !== slot.key && one.at.length === slot.at.length && (Object.hasOwn(PLACE_RESTS, one.key) || typeof readAt(root, one.at) === "number"));
     const given: Record<string, number> = { ...PLACE_RESTS, ...(typeof holder?.count === "number" ? { count: holder.count } : {}) };
     for (const [name, value] of Object.entries(holder?.path ?? {})) if (typeof value === "number") given[name] = value;
     delete given[slot.key];
@@ -93,15 +93,15 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
     if (copies.length === 0) return undefined;
     // In a group that is itself a copy, which copy that one is can be read too.
     const words = copies.length > 1 ? [...COPY_WORDS, ...(emitsAt(root, slot.at) ? EMITTED : []), ...(parts.length > 1 ? PARENT_WORDS : [])] : [];
-    return { property, group, root, component, key, label, written, copies, words, context: "copies", racks, scene: copies.length > 1 ? [...SENSE_WORDS, NEAR, ...FAR_WORDS] : SENSE_WORDS, others: valuesOf(), ...curve };
+    return { property, group, root, component, key, label, written, copies, words, context: "copies", racks, scene: copies.length > 1 ? [...SENSE_WORDS, NEAR, ...FAR_WORDS] : SENSE_WORDS, others: slot.at.at(-2) === "knobs" ? [] : valuesOf(), ...curve };
   }
   if (use.kind === "path") {
     // A knob of the layout, at the top of the group: every copy works it out for itself.
     if (!isArrangement(root) || slot.of !== "knobs" || component !== controlName.path(group)) return undefined;
-    // How an emitter throws is one number for all it throws.
+    // How an emitter throws is one number for all it throws, and reads none of the others.
     const throws = slot.at.at(-2) === "emits";
     const count = throws ? 1 : copyCentres(root, registry).length;
-    const beside = control.slots.filter((one) => one.of === "knobs" && one.part === slot.part && one.key !== slot.key);
+    const beside = throws ? [] : control.slots.filter((one) => one.of === "knobs" && one.part === slot.part && one.key !== slot.key);
     const others = beside.map((one) => ({ key: one.key, label: one.key }));
     const given = Object.fromEntries(beside.map((one) => [one.key, readAt(root, one.at) ?? one.kind.rest]).filter(([, value]) => typeof value === "number")) as Record<string, number>;
     // What lays out rooms does so once: it reads nothing that moves.
@@ -309,8 +309,8 @@ export function namesAt(at: FormulaAt): Named[] {
 export function motionNames(registry: Registry): Named[] {
   const seen = new Set<string>();
   return [...motionWords(registry).values()].flatMap((name) => {
-    // A state is made with its arrows, never written.
-    if (seen.has(name) || name === "state") return [];
+    // A state is made with its arrows, never written; one that goes by where a thing is, is linked.
+    if (seen.has(name) || name === "state" || registry.expressions![name]!.measured !== undefined) return [];
     seen.add(name);
     return [{ name: wordsOfMotion(name, registry.expressions![name]!)[0]!, of: "motion" as const, text: firstCall(name, registry) }];
   });

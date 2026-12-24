@@ -5089,3 +5089,19 @@ The first colour picked on a strand or a ribbon was refused: `the formula "size 
 Known, as for every library shape written out: what was a share of its size is then a number of its own, so a size changed later does not carry the thickness and rise with it.
 
 Checked: type check, tests (`test/ribbon.test.ts`: six library shapes written out are the shapes they were), build; on an emulated iPhone 13, a strand and a ribbon added to a new scene and a colour picked, refused before and taken after, and the scene reopened.
+
+### Step 410: every formula well formed (the owner: "that formula area is a case study for other potential points of failure. So just ensure that all of our functions are well formed")
+
+Step 409's fault was a formula nobody wrote, refused once something beside it was changed. Everything that brings a formula was tried the same way: every shape, layout, step, selector, composition and emitter, every group of the page's scenes, each kind's box and handles, each value at rest and at both its ends, and every word the formula editor offers, written where it offers it. What that found, mended:
+
+- **A shape whose size is a formula lost its controls** (`10 + 2 * index` on a circle in a ring): nothing of it could be changed again. `openShape` now keeps a knob's formula as it is written, and puts it, in brackets, into what else reads that knob (`withValues`, which was `withNumbers`).
+- **A shape by itself lost its group's functions** when it was written out.
+- **Tapered, Iris and Saw blade** divided by a blade's size, refused at 0: now by no less than 1.
+- **Words offered, then refused**: `near`, `tap.far` and `finger.far` in a library shape's size are now worked out; `scale`, `angle` and `opacity` (and `x` and `y` of one shape) are what they are at rest where none is written; a circle's size no longer offers its other values, a group's place its line and fill where none is set, nor an emitter's rate its life; motions that go by where a thing is (follows finger, looks at finger, goes to touch) are linked, so no longer offered as a call.
+- **An emitter's life by a formula** that comes to 0 when nobody plays (`hold`) is kept from 0.1 to 20 seconds, not refused.
+
+`test/well-formed.test.ts` keeps all of it: a new entry, scene or word that breaks one of these fails there.
+
+Not covered: what a person writes may still divide by nothing and is then refused with why, as they write it.
+
+Checked: type check, tests, build; on an emulated iPhone 13, a ring of strands sized by a formula opened, its size there to change, and a colour picked.
