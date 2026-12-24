@@ -36,6 +36,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .row .f[aria-pressed=true]{color:var(--mine);border-color:var(--mine)}
 .item{display:flex;align-items:center;justify-content:space-between;width:100%;height:52px;padding:0 14px;border:1px solid var(--line2);border-radius:12px}
 .item span{color:var(--dim)}
+.suggest{display:flex;gap:6px;height:34px;margin:6px -14px 0;padding:0 14px;overflow-x:auto;scrollbar-width:none}.suggest::-webkit-scrollbar{display:none}
+.sug{flex:none;height:30px;padding:0 10px;border:1px solid var(--line2);border-radius:15px;background:var(--raised);font:13px ui-monospace,Menlo,monospace;color:var(--text)}.sug.var{color:var(--accent)}.sug.val{color:#f1d36a}.sug.mine{border-color:var(--mine)}
 h5{margin:14px 0 6px;font:500 12px Inter,system-ui,sans-serif;color:var(--dim)}
 .strip{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px}
 .strip::-webkit-scrollbar{display:none}.strip>*{flex:none}
@@ -279,7 +281,32 @@ function insert(text,inside){
   const from=before.length+join.length+text.length+1+lead;
   f.focus({preventScroll:true});
   if(inside&&!sel)f.setSelectionRange(from,from+arg.length);else{const at=before.length+put.length-tail.length;f.setSelectionRange(at,at)}
-  state.set[chosen]=f.value;preset=undefined;check();palette();draw();
+  state.set[chosen]=f.value;preset=undefined;check();palette();draw();suggest();
+}
+// What can be read where the value is, by name: what the caret's word could become, as it is typed.
+function names(){
+  const inLayout=!ofRing(chosen);
+  return[
+    ...(inLayout?["index","count","around"]:[]).map(n=>({n,cls:"var"})),
+    ...(inLayout?VALUES.map(v=>v[0]):RING.map(p=>p.label)).filter(n=>n!==chosen&&n!==labelOf(chosen)).map(n=>({n,cls:"val"})),
+    ...state.fns.map(f=>({n:f.name,cls:"mine",fn:true})),
+    ...Object.keys(BUILT).map(n=>({n,fn:true})),
+    ...["pi","tau","golden"].map(n=>({n,cls:"var"})),
+  ];
+}
+function suggest(){
+  const f=$("formula"),box=$("suggest");if(!f||!box)return;
+  const a=f.selectionStart??f.value.length,word=f.selectionEnd===a?(/[A-Za-z_]\w*$/.exec(f.value.slice(0,a))?.[0]??""):"";
+  const low=word.toLowerCase(),all=names();
+  const found=word?[...all.filter(x=>x.n.toLowerCase().startsWith(low)),...all.filter(x=>!x.n.toLowerCase().startsWith(low)&&x.n.toLowerCase().includes(low))].filter(x=>x.n!==word||x.fn):all.filter(x=>x.cls==="var"||x.cls==="val"||x.cls==="mine");
+  const rest=all.filter(x=>x.cls==="var"||x.cls==="val"||x.cls==="mine");
+  box.replaceChildren(...(found.length?found:rest).slice(0,12).map(x=>{
+    const b=el("button",`sug ${x.cls??""}`,x.fn?`${x.n}( )`:x.n);b.type="button";b.setAttribute("aria-label",`Complete ${x.n}`);
+    // The field keeps the keyboard: the word being typed becomes the name.
+    b.addEventListener("pointerdown",e=>e.preventDefault());
+    b.addEventListener("click",()=>{if(found.length)f.setRangeText("",a-word.length,a,"end");insert(x.n,x.fn)});
+    return b;
+  }));
 }
 function key(label,cls,run,picture){
   const b=el("button",`key ${cls}`);b.type="button";b.setAttribute("aria-label",`Insert ${label}`);
@@ -395,7 +422,12 @@ function render(){
     keep.hidden=ofRing(chosen);
     Object.assign(input,{value:state.set[chosen]??RESTS[chosen],autocomplete:"off",spellcheck:false,autocapitalize:"off"});input.setAttribute("autocorrect","off");
     keep.setAttribute("aria-label","Save as a function");
-    input.addEventListener("input",()=>{state.set[chosen]=input.value;preset=undefined;check();palette();draw()});
+    input.addEventListener("input",()=>{state.set[chosen]=input.value;preset=undefined;check();palette();draw();suggest()});
+    input.setAttribute("enterkeyhint","done");
+    // Return finishes: the keyboard goes and the value is seen whole.
+    input.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();input.blur()}});
+    for(const on of["keyup","click","focus"])input.addEventListener(on,suggest);
+    const sug=el("div","suggest");sug.id="suggest";sug.setAttribute("role","group");sug.setAttribute("aria-label","Complete");
     keep.addEventListener("click",()=>{
       let n=1;while(state.fns.some(f=>f.name===`f${n}`))n++;
       const fnBody=state.set[chosen].replace(/\bt\b/g,"x");
@@ -408,12 +440,12 @@ function render(){
     const pal=el("div","palette");pal.id="palette";pal.setAttribute("role","group");pal.setAttribute("aria-label","Insert");
     const add=el("button","","＋ function");add.id="addfn";
     add.addEventListener("click",()=>{let n=1;while(state.fns.some(f=>f.name===`f${n}`))n++;state.fns.push({name:`f${n}`,params:["x"],body:"wave(x * 3)"});preset=undefined;render();[...body.querySelectorAll(".fn input")].at(-1)?.focus()});
-    body.replaceChildren(field,err,g,pal,el("h5","","Functions"),...functions(),add);
+    body.replaceChildren(field,sug,err,g,pal,el("h5","","Functions"),...functions(),add);
     const scrub=e=>{const r=g.getBoundingClientRect();held=Math.max(0,Math.min(state.n-1,Math.round((e.clientX-r.left-10)/(r.width-20)*(state.n-1))));draw()};
     g.addEventListener("pointerdown",e=>{g.setPointerCapture(e.pointerId);scrub(e)});
     g.addEventListener("pointermove",e=>e.buttons&&scrub(e));
     for(const end of["pointerup","pointercancel"])g.addEventListener(end,()=>{held=undefined;draw()});
-    check();palette();
+    check();palette();suggest();
   }
   draw();
 }
