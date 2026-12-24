@@ -327,6 +327,15 @@ export function namesIn(formula: Formula): string[] {
   return [...out];
 }
 
+/** A formula with some of the names it reads written as their numbers, the rest as they were. */
+export function withNumbers(text: string, numbers: Scope): string {
+  return text.replace(/(?<![\w.@])[A-Za-z_]\w*(?![\w.]|\s*[(:])/g, (name) => {
+    if (!Object.hasOwn(numbers, name)) return name;
+    const value = +numbers[name]!.toFixed(4);
+    return value < 0 ? `(${value})` : String(value);
+  });
+}
+
 /** The library's motions a formula calls, by the words it calls them by. */
 export function motionsIn(formula: Formula): string[] {
   if (typeof formula === "number") return [];

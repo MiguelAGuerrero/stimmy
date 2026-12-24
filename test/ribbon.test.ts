@@ -7,7 +7,8 @@ import { arrange, createScene, exposedInto, stepScene, type ArrangementRoot, typ
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";
 import { CORNER_ROW, packFrame, packShadow, ROW, SHAPES } from "../web/render/shapes.ts";
 import { across, formulaAt, namesAt, refusal } from "../web/ui/formula-edits.ts";
-import { expandRepeats } from "../src/scene/index.ts";
+import { expandRepeats, withNumbers, type Made } from "../src/scene/index.ts";
+import { shapeOf } from "../web/ui/components.ts";
 
 const near = (a: number, b: number, by = 0.001) => assert.ok(Math.abs(a - b) <= by, `${a} is not ${b}`);
 const bands = (properties: Record<string, number | string>, functions = {}): ArrangementRoot => ({ count: 3, functions, each: { band: { kind: "ribbon", properties } } }) as ArrangementRoot;
@@ -74,4 +75,19 @@ test("a long thin shape is drawn in a box as thin as it is, a round one in its s
   same(box("ring", { radius: 10, stretch: 2 }), [140, 140]);
   const flat = { radius: 100, rise: -20, width: 0, ...points("rise", RIBBON_POINTS.rise, () => 0), ...points("width", RIBBON_POINTS.width, () => 8) };
   same(box("ribbon", flat), [102, 27]);
+});
+
+test("a library shape written out (its colour picked) is the shape it was: what runs along it keeps its size", () => {
+  for (const use of ["strand", "ribbon", "solid ring", "rectangle", "sharp star", "petal"]) {
+    const held = { use, knobs: { size: 40 } };
+    const of = shapeOf(held, LIBRARY)!;
+    const numbers = (made: Made) => Object.fromEntries(Object.entries(arrange("g", { count: 1, each: { it: made } } as ArrangementRoot, LIBRARY)["g 1 it"]!.properties!).map(([key, one]) => [key, (one as { rest: number }).rest]));
+    const [was, now] = [numbers(held), numbers({ ...of.shape, properties: { ...of.shape.properties, "fill.h": 200 } })];
+    for (const key of Object.keys(was)) if (key !== "fill.h") near(now[key]!, was[key]!, 0.01);
+  }
+  assert.equal(shapeOf({ use: "strand", knobs: { size: 40 } }, LIBRARY)!.shape.properties!.rise, "40 * 0.2 * sin(pi * along)");
+});
+
+test("names written as their numbers: only whole names, never what is called or what is read off another", () => {
+  assert.equal(withNumbers("size * sizes + tap.size + size(2) - along", { size: -3, along: 0.5 }), "(-3) * sizes + tap.size + size(2) - 0.5");
 });

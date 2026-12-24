@@ -47,7 +47,7 @@
 // properties are set by them.
 
 import type { Link, Node, Property, Shape } from "../core/index.ts";
-import { evaluate, FUNCTIONS, hash, namesIn, withOwn, type Formula, type OwnFunctions, type Scope } from "./formula.ts";
+import { evaluate, FUNCTIONS, hash, namesIn, withNumbers, withOwn, type Formula, type OwnFunctions, type Scope } from "./formula.ts";
 import { curved } from "./curved.ts";
 import { atRest, isLive, restsOf, Sums, workOut, type Emit, type Live, type Val, type Vals } from "./live.ts";
 import { playerFor } from "./motions.ts";
@@ -1696,7 +1696,8 @@ export function openShape(made: Made, registry: Registry): { shape: ShapeMade; f
     try {
       properties[key] = typeof formula === "number" ? formula : +evaluate(formula, knobs).toFixed(4);
     } catch {
-      properties[key] = formula;
+      // One that reads more than its knobs (a ribbon's `along`) stays a formula, its knobs put in: out of its entry, nothing else knows them.
+      properties[key] = withNumbers(String(formula), knobs);
     }
   }
   return { shape: { kind: makes.kind, properties, ...looksOf(makes) }, fromKnob };
