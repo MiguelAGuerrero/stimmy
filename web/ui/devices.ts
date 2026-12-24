@@ -102,6 +102,13 @@ function resolve(ref: string, known: ReadonlySet<string>): string | undefined {
   return undefined;
 }
 
+/** The list kept under `key`, begun if there is none. */
+function listed<T>(lists: Map<string, T[]>, key: string): T[] {
+  let list = lists.get(key);
+  if (list === undefined) lists.set(key, (list = []));
+  return list;
+}
+
 /** The label of a setting: its path below the device, without the structural words. */
 const label = (path: Path) => path.filter((key) => key !== "states" && key !== "phase" && typeof key === "string").join(".");
 
@@ -133,7 +140,13 @@ export function deviceChain(name: string, definition: EntityDefinition, assigned
       for (const [to, amount] of Object.entries(rack.drives)) if (typeof amount === "number") links.push({ from: rack.id, to, amount, path: ["racks", rackName, "drives", to] });
     }
   }
-  const outputsOf = (id: string) => links.filter((link) => resolve(link.from, known) === id).map(({ to, amount, path }) => ({ to, amount, path }));
+  // By what each comes from, found once: a scene of copies has tens of thousands of nodes and links (Pelt), and asking every one of them for each froze the page.
+  const outputs = new Map<string, Output[]>();
+  for (const { from, to, amount, path } of links) {
+    const id = resolve(from, known);
+    if (id !== undefined) listed(outputs, id).push({ to, amount, path });
+  }
+  const outputsOf = (id: string): readonly Output[] => outputs.get(id) ?? [];
 
   const readsOf = new Map<string, string[]>();
   const device = (id: string, node: Record_, base: Path): Device => {
@@ -209,7 +222,9 @@ export function deviceChain(name: string, definition: EntityDefinition, assigned
   }
 
   // Who reads whom, now every device is known.
-  const feedsOf = (id: string) => [...readsOf].filter(([, reads]) => reads.includes(id)).map(([reader]) => reader);
+  const readers = new Map<string, string[]>();
+  for (const [reader, reads] of readsOf) for (const id of new Set(reads)) listed(readers, id).push(reader);
+  const feedsOf = (id: string): readonly string[] => readers.get(id) ?? [];
   const withFeeds = frames.map((frame) => ({ ...frame, devices: frame.devices.map((d) => ({ ...d, feeds: feedsOf(d.id) })) }));
   const inputs = hears.map((input) => ({ input, outputs: outputsOf(input), feeds: feedsOf(input) }));
   return { inputs, frames: withFeeds };
