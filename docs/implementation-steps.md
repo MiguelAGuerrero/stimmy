@@ -4979,7 +4979,7 @@ Not yet: caught on the middles of the things beside it; its numbers in the drawe
 
 Checked: type check, tests, build; on an emulated iPhone 13 with the drawer at its lowest, a scene of one thing and one of two: dragged by ✛ and by the box, caught on the middle, undone, and with the tools hidden. Not tried on a real phone.
 
-### Step 400: a motion picked for any value (the owner: "There's a lot of presets, but there's nothing to target them at ... you can assign an expression on individual properties"; "we just have to allow targeting from an empty state")
+### Step 401: a motion picked for any value (the owner: "There's a lot of presets, but there's nothing to target them at ... you can assign an expression on individual properties"; "we just have to allow targeting from an empty state")
 
 The motions of an empty Motions view (step 390) each went on what they usually move, chosen for the person and not said.
 
