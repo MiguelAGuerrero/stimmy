@@ -94,3 +94,16 @@ test("a neighbour's value is read as it moves, where something moves it on the c
   const world = createScene({ inputs: {}, entities: { e: { definition: still, racks: [], position: { x: 0, y: 0 } } }, routes: [] }, LIBRARY);
   assert.equal(world.entities.e!.definition.links.filter((link) => link.to.endsWith(".width")).length, 0);
 });
+
+test("nearest reads the copies closest by, evened out where several are as close, and only the outermost group's", () => {
+  const read = (steps: unknown, count: number) => {
+    const world = createScene({ inputs: {}, entities: { e: { definition: { ...base, arrangements: { row: { count, steps, each: { petal: { kind: "line", properties: { length: "index", width: "nearest.length" } } } } } } as unknown as EntityDefinition, racks: [], position: { x: 0, y: 0 } } }, routes: [] }, LIBRARY);
+    return Array.from({ length: count }, (_, i) => (world.entities.e!.definition.components![`row ${i + 1} petal`]!.properties!.width as { rest: number }).rest);
+  };
+
+  // Round a ring, the two beside it; along a row that spreads out, the one before.
+  assert.deepEqual(read([{ use: "ring", knobs: { radius: 80 } }], 5), [2.5, 1, 2, 3, 1.5]);
+  assert.deepEqual(read([{ set: { x: "index * index * 10" } }], 5), [1, 0, 1, 2, 3]);
+  const nested = { ...base, arrangements: { g: { count: 3, steps: [{ use: "ring" }], each: { inner: { count: 2, steps: [{ use: "ring", knobs: { radius: 10 } }], each: { bar: { kind: "line", properties: { length: 3, width: "nearest.length" } } } } } } } } as unknown as EntityDefinition;
+  assert.throws(() => createScene({ inputs: {}, entities: { e: { definition: nested, racks: [], position: { x: 0, y: 0 } } }, routes: [] }, LIBRARY), /only the copies of the outermost group/);
+});

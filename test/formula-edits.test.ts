@@ -88,6 +88,7 @@ test("a neighbour's values are offered to a copy among several, never to one sha
   const ringed = open(ring(8));
   const names = (property: string, definition = ringed) => namesAt(formulaAt(definition, property, LIBRARY)!).filter((one) => one.of === "selector").map((one) => one.name);
   assert.ok(names(LENGTH).includes("previous.width") && names(LENGTH).includes("next.width"));
+  assert.ok(names(LENGTH).includes("nearest.width"));
   assert.ok(!names(LENGTH).includes("previous.length") && !names(LENGTH).includes("previous.x"));
   assert.deepEqual(names("ring (path).ring.radius"), []);
   assert.deepEqual(names("g.radius", open({ ...base, arrangements: { g: { use: "circle", knobs: { size: 30 } } } } as unknown as EntityDefinition)), []);
@@ -142,6 +143,8 @@ test("in a group that is itself one of several copies, a shape reads which copy 
   const at = formulaAt(nested, "g › inner › dot (each).radius", LIBRARY)!;
   assert.equal(at.copies.length, 6);
   assert.deepEqual(at.words, ["index", "count", "position", "parent.index", "parent.count", "parent.position"]);
+  // Only the outermost group's copies know where the others are.
+  assert.ok(!namesAt(at).some((one) => one.name.startsWith("nearest.")) && namesAt(at).some((one) => one.name.startsWith("previous.")));
   assert.deepEqual(across(at, "10 * parent.index + index", LIBRARY), [0, 1, 10, 11, 20, 21]);
   // At the top there is no group above to read.
   const top = formulaAt(open(ring(4)), LENGTH, LIBRARY)!;

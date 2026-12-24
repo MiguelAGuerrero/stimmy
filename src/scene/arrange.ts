@@ -399,10 +399,17 @@ interface Env {
  * far through them it is, 0 at the first and all but 1 at the last, so once round a ring. Known only in a layout; a
  * value or a knob of the same name is that instead.
  */
-/** A selector in a formula: the copy before or after, and the value of it that is read. */
-export const NEIGHBOUR = /^(previous|next)\.(.+)$/;
+/** Where a group's copies sit at rest, worked out once for each making of it. */
+const CENTRES = new WeakMap<object, readonly GuidePoint[]>();
+function centresOf(making: Making): readonly GuidePoint[] {
+  let centres = CENTRES.get(making.use);
+  if (centres === undefined) CENTRES.set(making.use, (centres = copyCentres(making.use, making.registry)));
+  return centres;
+}
+/** A selector in a formula: the copy before, after or closest, and the value of it that is read. */
+export const NEIGHBOUR = /^(previous|next|nearest)\.(.+)$/;
 /** The selectors a copy among several may read through. */
-export const NEIGHBOURS = ["previous", "next"] as const;
+export const NEIGHBOURS = ["previous", "next", "nearest"] as const;
 const wordsOf = ({ i, n, t, "parent.i": pi, "parent.n": pn, "parent.t": pt, "at.x": x, "at.y": y }: Vals): Vals => ({
   // Where its layout put it, unless what reads it has a place of its own.
   ...(x === undefined || y === undefined ? {} : { x, y }),
@@ -1347,12 +1354,32 @@ function shape(given: ShapeMade, name: string, at: Anchored, env: Env, moves: Re
    * there is one to read: a shape that is one of several, and a value its kind has. What is read may not itself read a
    * neighbour, or nothing would ever be worked out.
    */
-  const neighbour = (which: "previous" | "next", property: string, seen: readonly string[]): Val => {
+  /**
+   * The copy that sits closest to copy `i`, where the layout puts them at rest: of two as close, the earlier. Known
+   * for the copies of the group itself, whose places are worked out before any is made; a group inside a copy is
+   * laid out with its copy, so there it is refused.
+   */
+  const nearestTo = (i: number, n: number): number[] => {
+    if (env.numbers["parent.i"] !== undefined) throw new Error(`"nearest" cannot be read here: "${name}" is in a group that is itself a copy, and only the copies of the outermost group know where the others are`);
+    const centres = centresOf(making);
+    if (centres.length !== n) throw new Error(`"nearest" has nothing to read here: the copies of "${making.root}" have no places of their own`);
+    const far = centres.map((centre, j) => (j === i ? Infinity : Math.hypot(centre.x - centres[i]!.x, centre.y - centres[i]!.y)));
+    const least = Math.min(...far);
+    // All those as near as the nearest, give or take a twentieth, as a state's arrow finds them (chart.ts): in a ring, the two beside it.
+    return far.flatMap((d, j) => (d <= least * 1.05 + 1e-9 ? [j] : []));
+  };
+  /**
+   * A selector: `previous.length`, the value the copy before this one has, as it is written there (its formula worked
+   * out for that copy), `next` the one after, the first's previous the last, round and round; and `nearest`, the
+   * copies closest to it, their values evened out where there are several. Accepted only where there is one to read:
+   * a shape that is one of several, and a value its kind has. What is read may not itself read a neighbour, or nothing
+   * would ever be worked out.
+   */
+  const neighbour = (which: (typeof NEIGHBOURS)[number], property: string, seen: readonly string[]): Val => {
     const { i, n } = env.numbers;
     if (typeof i !== "number" || typeof n !== "number" || n < 2) throw new Error(`"${which}" has nothing to read here: "${name}" is not one of several copies`);
-    const j = (((i + (which === "next" ? 1 : -1)) % n) + n) % n;
-    const there: Vals = { ...scope, i: j, t: j / n, u: n > 1 ? j / (n - 1) : 0, index: j, position: j / n };
-    const valueOf = (read: string, chain: readonly string[]): Val => {
+    const those = which === "nearest" ? nearestTo(i, n) : [(((i + (which === "next" ? 1 : -1)) % n) + n) % n];
+    const valueOf = (j: number, read: string, chain: readonly string[]): Val => {
       const written = made.properties?.[read];
       if (written === undefined) {
         if (!Object.hasOwn(kind.properties, read)) throw new Error(`"${which}.${property}" cannot be read: a ${made.kind} has no "${read}"`);
@@ -1363,17 +1390,19 @@ function shape(given: ShapeMade, name: string, at: Anchored, env: Env, moves: Re
       const text = withOwn(written, making.use.functions);
       const names = namesIn(text);
       if (names.some((one) => NEIGHBOUR.test(one))) throw new Error(`"${which}.${property}" cannot be read: "${read}" itself reads a neighbour, so neither could be worked out first`);
+      const there: Vals = { ...scope, i: j, t: j / n, u: n > 1 ? j / (n - 1) : 0, index: j, position: j / n };
       const others: Record<string, Val> = {};
-      for (const one of names) if (one !== read && !Object.hasOwn(there, one) && (made.properties?.[one] !== undefined || Object.hasOwn(kind.properties, one))) others[one] = valueOf(one, [...chain, read]);
+      for (const one of names) if (one !== read && !Object.hasOwn(there, one) && (made.properties?.[one] !== undefined || Object.hasOwn(kind.properties, one))) others[one] = valueOf(j, one, [...chain, read]);
       return workOut(text, { ...there, ...others }, sums);
     };
-    const written = valueOf(property, seen);
     // Where something moves that value on this shape's copies (a link on it for every copy, a group's, a step's
-    // move), the neighbour's is read as it is while the scene runs: its own property, a step late, so a row of
-    // copies each reading the one before passes a change along.
-    const moved = Object.hasOwn(overIn.driven ?? {}, property) || (overIn.groups ?? []).some((group) => Object.hasOwn(group.driven, property)) || moves[property] !== undefined || isLive(written);
-    if (!moved || env.beside === undefined || isLive(written)) return written;
-    return { ref: `${env.beside(j)}.${property}`, at: written };
+    // move), the neighbour's is read as it is while the scene runs: its own property, a step late.
+    const moves_ = (written: Val) => Object.hasOwn(overIn.driven ?? {}, property) || (overIn.groups ?? []).some((group) => Object.hasOwn(group.driven, property)) || moves[property] !== undefined || isLive(written);
+    const each = those.map((j): Val => {
+      const written = valueOf(j, property, seen);
+      return !moves_(written) || env.beside === undefined || isLive(written) ? written : { ref: `${env.beside(j)}.${property}`, at: written };
+    });
+    return each.length === 1 ? each[0]! : sums.multiply(each.reduce((sum, value) => sums.add(sum, value), 0 as Val), 1 / each.length);
   };
   const ownFormula = (key: string, given: Formula): Val => {
     if (typeof given === "number") return given;

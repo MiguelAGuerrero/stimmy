@@ -550,7 +550,7 @@ function fieldOf(hooks: ExpressionHooks, value: Value, expression: Expression, l
       ...all.filter((named) => named.of === "named" && !named.name.includes(".")).map((named) => key(named)),
       ...all.filter((named) => named.of === "motion").map((named) => key(named)),
       // A neighbour's value: one of each as a key, the rest found by typing.
-      ...["previous.", "next."].flatMap((which) => all.filter((named) => named.of === "selector" && named.name.startsWith(which)).slice(0, 1)).map((named) => key(named)),
+      ...["previous.", "next.", "nearest."].flatMap((which) => all.filter((named) => named.of === "selector" && named.name.startsWith(which)).slice(0, 1)).map((named) => key(named)),
       sep(),
       ...all.filter((named) => named.of === "own").map((named) => key(named)),
       ...KEYS.filter((name) => library.has(name)).map((name) => key(library.get(name)!, WAVES[name] === undefined ? undefined : sketch(FUNCTIONS[name]!.fn, WAVES[name]!, "#8fe0d0"))),
