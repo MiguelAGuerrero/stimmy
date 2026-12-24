@@ -61,3 +61,14 @@ test("a layout's knob as a formula calls the group's functions and reads its oth
   assert.equal(Math.round(Math.hypot(x!.rest, y!.rest) * 100) / 100, 20.25);
   assert.throws(() => createScene({ inputs: {}, entities: { e: { definition: { ...base, arrangements: { row: { count: 3, steps: [{ use: "ring", knobs: { radius: "start", start: "radius" } }], each: {} } } } as unknown as EntityDefinition, racks: [], position: { x: 0, y: 0 } } }, routes: [] }, LIBRARY), /reads itself/);
 });
+
+test("previous and next read a neighbour's value as it is written there, round and round, and only where there is one", () => {
+  const widths = (properties: Record<string, unknown>) => made({ ...(ROW as object), each: { petal: { kind: "line", properties } } } as never)("width");
+  assert.deepEqual(widths({ length: "10 * (index + 1)", width: "previous.length / 10" }), [4, 1, 2, 3]);
+  assert.deepEqual(widths({ length: "10 * (index + 1)", width: "next.length + previous.length" }), [60, 40, 60, 40]);
+  assert.deepEqual(widths({ length: 30, width: "previous.length" }), [30, 30, 30, 30]);
+  assert.throws(() => widths({ length: 30, width: "previous.radius" }), /a line has no "radius"/);
+  assert.throws(() => widths({ length: "previous.length + 1", width: 2 }), /itself reads a neighbour/);
+  const alone = { ...base, arrangements: { one: { kind: "line", properties: { length: 30, width: "previous.length" } } } } as unknown as EntityDefinition;
+  assert.throws(() => createScene({ inputs: {}, entities: { e: { definition: alone, racks: [], position: { x: 0, y: 0 } } }, routes: [] }, LIBRARY), /not one of several copies/);
+});
