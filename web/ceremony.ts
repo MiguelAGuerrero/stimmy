@@ -117,6 +117,14 @@ function faded({ rows, o }: Row, by: number): void {
   rows[o + 15] = laidAs(cover, share(rows[o + 15]! - cover * 2) * share(by));
 }
 
+/** Leave `by` of what each filter does. */
+function unfiltered(ops: readonly Op[], by: number): void {
+  for (const op of ops) {
+    if (isLaid(op)) unfiltered(op.ops, by);
+    else if (isFiltered(op)) (op.values as Record<string, number>).mix! *= by;
+  }
+}
+
 /** Where in the closeout a part at (`x`, `y`) from the middle, y up, begins: 0 with the first, 1 with the last. */
 function turnOf(first: Ceremony["first"], x: number, y: number): number {
   switch (first) {
@@ -187,6 +195,7 @@ function boxed(ops: readonly Op[]): Lit {
 export function perform(stage: THREE.Scene, drawing: Pick<SceneDrawing, "lit" | "ops">, ceremony: Ceremony, gone: number, middle: { readonly x: number; readonly y: number }): Pick<SceneDrawing, "lit" | "ops"> {
   if (gone <= 0) return drawing;
   const ops = drawing.ops ?? (stage.children.filter((it) => it.visible) as Mesh[]);
+  unfiltered(ops, 1 - gone);
   for (const mesh of meshesOf(ops)) {
     for (const row of rowsOf(mesh)) put(row, ceremony, gone, middle);
     for (const name of ["shapePlace", "shapeCorners0"]) {
