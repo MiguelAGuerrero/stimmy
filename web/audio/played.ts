@@ -78,6 +78,8 @@ export interface VoiceNow {
 export interface PlayedVoices {
   /** Every voice there is to be heard, each frame. One that is not among them any more falls silent. */
   sync(voices: readonly VoiceNow[]): void;
+  /** Sound nothing, though all goes on, until told otherwise. */
+  hush(hushed: boolean): void;
   /** Who touches a voice, each engine step, by owner: a new one plays it again, none lets it go; and the one part it is to play, if not all (`VoiceNow.alone`). */
   touch(key: string, owners: ReadonlyMap<string, Touch>, alone?: Slot): void;
   /** Sound a stretch of a voice's sound once, as it is, and nothing else of that voice. */
@@ -372,6 +374,7 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
     return voice.nodes;
   };
   /** Its loudness, brightness and wobble, on what sounds already. */
+  let hushed = false;
   const heard = (voice: Voice, glide = GLIDE) => {
     const { nodes, now: { own } } = voice;
     if (nodes === undefined || nodes.ctx.state === "closed") return;
@@ -383,7 +386,7 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
       if (glide === 0) param.value = value;
       else param.setTargetAtTime(value, nodes.ctx.currentTime, glide);
     };
-    set(nodes.out.gain, clamp(own.level ?? 0, 0, 1) * LOUDEST);
+    set(nodes.out.gain, hushed ? 0 : clamp(own.level ?? 0, 0, 1) * LOUDEST);
     // At its brightest it takes nothing off: the sound as it is.
     set(nodes.filter.frequency, bright >= 11900 ? Math.min(20000, nodes.ctx.sampleRate / 2) : clamp(bright, 20, 20000));
     set(nodes.filter.Q, clamp(own.edge ?? 1, 0.0001, 30));
@@ -564,6 +567,9 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
   };
 
   return {
+    hush(now) {
+      hushed = now;
+    },
     sync(all) {
       const t = clock();
       const seen = new Set<string>();

@@ -117,10 +117,12 @@ export function createPlayer(): Player {
   // Created on first use, which is always a touch or a click: browsers start
   // audio only from one. The touch that opened the scene may have made it already (early.ts).
   let early = takeEarly();
+  /** Audio given up on, until another is made. */
+  let stuck: AudioContext | undefined;
   const audio = () => {
     if (context === undefined) {
-      const made = early ?? newAudio();
-      early = undefined;
+      const made = early ?? newAudio(stuck);
+      early = stuck = undefined;
       context = made;
       made.addEventListener("statechange", () => {
         if (made.state === "running") asked = undefined;
@@ -185,8 +187,8 @@ export function createPlayer(): Player {
       clock = { ctx: context, time: context.currentTime, wall: now };
       return;
     }
-    const stuck = (context.state as string) === "interrupted" || (asked !== undefined && performance.now() - asked > ASKED_FOR);
-    if (stuck) return renew();
+    const lost = context.state === "closed" || (context.state as string) === "interrupted" || (asked !== undefined && performance.now() - asked > ASKED_FOR);
+    if (lost) return renew();
     asked = performance.now();
     void context.resume();
     silence(context);
@@ -198,6 +200,7 @@ export function createPlayer(): Player {
     for (const entry of playing) entry.node.onended = null;
     voices.length = 0;
     context = undefined;
+    stuck = old;
     asked = undefined;
     clock = undefined;
     void old.close().catch(() => undefined);

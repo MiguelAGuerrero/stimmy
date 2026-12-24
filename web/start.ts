@@ -1,19 +1,24 @@
-// What the page opens: the scene its address names (?scene=lotus), or, where
-// it names none, the launcher (ui/launcher.ts). The app's own address and its
+// What the page opens: the scene its address names (?scene=lotus), a session of
+// several (?session, session.ts), or, where it names neither, the launcher (ui/launcher.ts). The app's own address and its
 // icon on a home screen name none; a reload stays in the scene it is on.
 // Each is loaded only when it is what opens: main.ts runs its scene as it loads.
 
 import { startEarly } from "./audio/early.ts";
 import { opened } from "./opening.ts";
+import { sessionHost } from "./session-host.ts";
 import { askedScene, openHere, SCENES } from "./scenes/index.ts";
 import { sounds } from "./scenes/heard.ts";
 
-/** Whether the page shows the launcher or the scene: the rest is hidden by its styles (index.html). */
-const at = askedScene() === undefined ? "launcher" : "scene";
+/** Whether the page shows a session (session.ts), the launcher or the scene: the rest is hidden by its styles (index.html). */
+const at = askedScene() !== undefined ? "scene" : new URLSearchParams(location.search).has("session") ? "session" : "launcher";
 document.documentElement.dataset.at = at;
 
 try {
   if (at === "scene") await import("./main.ts");
+  else if (at === "session") {
+    (await import("./session.ts")).openSession(document.querySelector<HTMLElement>("#session")!);
+    document.documentElement.dataset.started = "";
+  }
   else {
     const close = (await import("./ui/launcher.ts")).openLauncher(document.querySelector<HTMLElement>("#launcher")!);
     const launching = new AbortController();
@@ -49,7 +54,7 @@ try {
 // Offline and installable: the service worker (public/sw.js) stores the page
 // and its files. Only in the built site: in development it would serve stale
 // files.
-if (import.meta.env.PROD && "serviceWorker" in navigator) {
+if (import.meta.env.PROD && sessionHost() === undefined && "serviceWorker" in navigator) {
   // A newer worker is asked for on every opening: left to itself, a browser may put it off, and the old one's faults go on.
   navigator.serviceWorker.register("./sw.js").then((worker) => (navigator.onLine ? worker.update() : undefined)).catch((error) => console.warn("no offline support:", error));
 }

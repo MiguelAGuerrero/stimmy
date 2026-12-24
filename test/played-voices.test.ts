@@ -5,7 +5,7 @@ import { createPlayedVoices, type VoiceNow, type VoiceSound } from "../web/audio
 import { TOUCHUPS, type Blend } from "../web/sources/blend.ts";
 import { BEHAVIOURS, type Touch } from "../web/sources/voice.ts";
 
-class Param { value = 1; changes = 0; setValueAtTime() {} linearRampToValueAtTime() {} setTargetAtTime() { this.changes++; } }
+class Param { value = 1; changes = 0; goes?: number; setValueAtTime() {} linearRampToValueAtTime() {} setTargetAtTime(to: number) { this.changes++; this.goes = to; } }
 class Node { context?: unknown; connect<T>(next: T): T { return next; } disconnect() {} addEventListener() {} start() {} }
 class Source extends Node {
   playbackRate = new Param();
@@ -160,4 +160,26 @@ test("the tap that lets a phone sound is heard as it lifts, and one held still i
     assert.equal(it.ctx.sources.length > 0, sounds, `lifts ${lifts}, after ${after} ms`);
     it.end();
   }
+});
+
+test("hushed, all of it goes on unheard, and is heard again after", async () => {
+  const it = voice("Pluck", () => Promise.resolve(LONG));
+  it.step(0.02);
+  await settled();
+  it.touch(true);
+  it.step(0.1);
+  /** The gain as loud as its level, once it has been told to go anywhere. */
+  const silenced = () => it.ctx.params.some((param) => param.value > 0 && param.goes === 0);
+  assert.equal(silenced(), false);
+  const before = it.ctx.sources.length;
+  it.played.hush(true);
+  it.step(0.1);
+  assert.equal(silenced(), true);
+  it.touch(false);
+  it.touch(true);
+  assert.ok(it.ctx.sources.length > before);
+  it.played.hush(false);
+  it.step(0.1);
+  assert.equal(silenced(), false);
+  it.end();
 });

@@ -87,7 +87,7 @@
       svg.icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
 
       /* The launcher (ui/launcher.ts), and nothing of the editor until it is known which of the two opens (start.ts). */
-      html:not([data-at="scene"], [data-at="over"]) body > :not(#launcher, #noStart, #opening) { display: none !important; }
+      html:not([data-at="scene"], [data-at="over"]) body > :not(#launcher, #session, #noStart, #opening) { display: none !important; }
       /* Over a scene held behind it (behind.ts): the scene keeps its layout, so it is back at once. */
       html[data-at="over"] body > :not(#launcher, #noStart, #opening) { visibility: hidden !important; }
       #launcher { position: fixed; inset: 0; z-index: 80; background: #07070c; }
@@ -217,6 +217,28 @@
       #sceneView.bare :is(#sceneTools, .canvas-actions, #sceneScope, #effectsShown) { display: none; }
       #sceneScope:not([hidden]) ~ #effectsShown { top: calc(var(--s3) + 48px); }
       #hearHint { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + var(--s4)); z-index: 2; transform: translateX(-50%); padding: var(--s2) var(--s3); font-size: var(--t-body); color: var(--text); background: #1c1f30d9; border: 1px solid var(--line2); border-radius: 999px; pointer-events: none; white-space: nowrap; }
+      /* A session (session.ts): each scene fills the window, the next coming up over the one before; a way on and a way to the studio, faint. */
+      #session { display: none; }
+      html[data-at="session"] #session { display: block; position: fixed; inset: 0; isolation: isolate; overflow: hidden; background: #000; }
+      html[data-at="session"] :is(#launcher, #opening) { display: none; }
+      #session iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; background: #000; transition: opacity 1s ease-in-out; }
+      #session iframe:not(.shown) { pointer-events: none; }
+      #session iframe.shown { opacity: 1; }
+      #session button { position: absolute; z-index: 1000000; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: #fff; background: #0003; border: 0; border-radius: 22px; opacity: 0.45; touch-action: manipulation; }
+      #session button:is(:hover, :focus-visible) { opacity: 1; }
+      .session-studio { left: calc(var(--s2) + env(safe-area-inset-left)); top: calc(var(--s2) + env(safe-area-inset-top)); }
+      .session-next { right: calc(var(--s2) + env(safe-area-inset-right)); bottom: calc(var(--s3) + env(safe-area-inset-bottom)); }
+      body[data-session] :is(#looper, #sceneHome, #hearHint, #opening) { display: none !important; }
+      /* The finger that shows what a touch does (ui/first-gesture.ts): light with a dark edge, for scenes of either. */
+      #firstGesture { position: absolute; left: 0; top: 0; z-index: 1; width: 0; height: 0; pointer-events: none; opacity: 0; transition: opacity 0.06s; }
+      #firstGesture[data-shown="true"] { opacity: 1; transition-duration: 0.35s; }
+      #firstGesture::before, #firstGesture i { content: ""; position: absolute; left: -26px; top: -26px; box-sizing: border-box; width: 52px; height: 52px; border: 1.5px solid #ffffffd9; border-radius: 50%; box-shadow: 0 0 0 1px #0004, inset 0 0 0 1px #0003; }
+      #firstGesture::before { background: #ffffff4d; transition: transform 0.12s, background-color 0.12s; }
+      #firstGesture[data-pressed="true"]::before { background: #ffffff94; transform: scale(0.81); }
+      #firstGesture i { opacity: calc(1 - var(--ripple, 1)); transform: scale(calc(1 + 0.85 * var(--ripple, 1))); }
+      #firstGesture svg { position: absolute; left: -40px; top: -40px; width: 80px; height: 80px; fill: none; stroke: #ffffffd9; stroke-width: 4; stroke-linecap: round; transform: rotate(-90deg); opacity: min(1, var(--held, 0) * 100); filter: drop-shadow(0 0 1px #0008); }
+      #firstGesture circle { stroke-dasharray: var(--held, 0) 2; }
+      @media (prefers-reduced-motion: reduce) { #firstGesture[data-pressed="true"]::before { transform: none; } }
       #hearHint svg.icon { display: block; width: 24px; height: 24px; }
       /* Pick (ui/pick.ts): a touch inspects the component under it. */
       .pick-banner { position: absolute; left: var(--s3); right: var(--s3); top: var(--s3); z-index: 3; display: flex; align-items: center; gap: var(--s2); height: 40px; padding: 0 var(--s1) 0 var(--s3); border-radius: 20px; background: #26306ae6; color: #dfe4ff; font-size: 12.5px; }
@@ -2858,6 +2880,7 @@
   </head>
   <body data-mode="edit">
     <div id="opening" hidden></div>
+    <div id="session"></div>
     <script>
       // What stands for a scene while it opens (web/opening.ts): shown by the page left, and by this one before
       // its own script has arrived. Plain and inline, so nothing has to load for it.
@@ -2941,6 +2964,7 @@
         <button type="button" id="effectsShown" aria-pressed="false" title="Effects" hidden></button>
         <button type="button" id="sceneHome" data-home aria-label="All scenes" title="All scenes" data-icon="back"></button>
         <canvas id="view" aria-label="The scene: in Edit, touch something to choose it and edit it; in Play, touch to play"></canvas>
+        <div id="firstGesture" aria-hidden="true"><i></i><svg viewBox="-40 -40 80 80"><circle r="36" pathLength="1" /></svg></div>
         <section id="looper" aria-label="The pad: play, loop and bend"></section>
         <section id="patch" class="graph-sheet" data-panel="graph" aria-label="Graph" hidden></section>
       </div>

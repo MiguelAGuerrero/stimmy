@@ -55,6 +55,26 @@ test("a scene's note struck before sound is allowed is heard once it is, unless 
   }
 });
 
+test("a scene hushed strikes nothing, then or once it is heard again", async () => {
+  const { createVoices } = await import("../web/audio/voices.ts");
+  const scene = createScene(SCENES.hum!.scene, LIBRARY);
+  const ctx = audio();
+  const voices = createVoices(() => ctx);
+  voices.sync(scene);
+  const strike = () => {
+    const before = oscillators;
+    voices.strike(scene, { entity: Object.keys(scene.entities).find((name) => scene.entities[name]!.definition.components?.voice !== undefined)!, name: "hit", time: 0, values: {} });
+    return oscillators - before;
+  };
+  voices.hush(true);
+  assert.equal(strike(), 0);
+  voices.hush(false);
+  const before = oscillators;
+  voices.sync(scene);
+  assert.equal(oscillators, before);
+  assert.ok(strike() > 0);
+});
+
 test("a scene is known to have a voice, or none", () => {
   assert.ok(sounds(SCENES.lotus!.scene) && sounds(SCENES.mandala!.scene));
   assert.ok(!sounds(SCENES.circle!.scene) && !sounds(undefined));

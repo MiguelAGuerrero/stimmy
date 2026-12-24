@@ -92,6 +92,8 @@ export interface SceneVoices {
    * if it carries one. Not if the entity is not `heard`.
    */
   strike(scene: Scene, event: SceneEvent, heard?: (entity: string) => boolean): void;
+  /** Fall silent, and strike nothing, until told otherwise; `at once` for a touch that is to be heard. */
+  hush(hushed: boolean, atOnce?: boolean): void;
 }
 
 interface Playing {
@@ -128,6 +130,7 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
   let count = 0;
   /** Whether the last sync found voices to play, sounding or not. */
   let wanted = false;
+  let hushed = false;
 
   const make = (c: AudioContext): Playing => {
     const osc = c.createOscillator();
@@ -168,7 +171,8 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
     voice.osc.frequency.setTargetAtTime(h.frequency, now, GLIDE);
     voice.filter.frequency.setTargetAtTime(h.cutoff, now, GLIDE);
     voice.filter.Q.setTargetAtTime(h.q, now, GLIDE);
-    voice.out.gain.setTargetAtTime(h.gain, now, GLIDE);
+    // What it sends to the room goes from here, not from the master.
+    voice.out.gain.setTargetAtTime(hushed ? 0 : h.gain, now, GLIDE);
     voice.depth.gain.setTargetAtTime(h.wobble, now, GLIDE);
     voice.lfo.frequency.setTargetAtTime(h.rate, now, GLIDE);
     if (h.wave !== voice.wave) {
@@ -210,9 +214,10 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
     if (mine >= MAX_PLUCKS_EACH) steal(ringing.findIndex((one) => one.key === key), at);
     if (ringing.length >= MAX_PLUCKS) steal(0, at);
     const source: AudioScheduledSourceNode = h.wave === "noise" ? c.createBufferSource() : c.createOscillator();
-    if (source instanceof OscillatorNode) {
-      source.type = h.wave as OscillatorType;
-      source.frequency.value = h.frequency;
+    // By its wave, not by its class: a session's audio is another page's, with classes of its own.
+    if (h.wave !== "noise") {
+      (source as OscillatorNode).type = h.wave;
+      (source as OscillatorNode).frequency.value = h.frequency;
     } else (source as AudioBufferSourceNode).buffer = noiseBuffer!;
     const filter = c.createBiquadFilter();
     filter.type = "lowpass";
@@ -261,8 +266,15 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
   };
 
   const voices: SceneVoices = {
+    hush(now, atOnce = false) {
+      if (now === hushed) return;
+      hushed = now;
+      if (ctx === undefined || ctx.state === "closed") return;
+      master!.gain.cancelScheduledValues(ctx.currentTime);
+      master!.gain.setTargetAtTime(now ? 0 : 1, ctx.currentTime, atOnce ? 0.005 : 0.15);
+    },
     strike(scene, event, heardBy = () => true) {
-      if (event.instance !== undefined || !heardBy(event.entity)) return;
+      if (hushed || event.instance !== undefined || !heardBy(event.entity)) return;
       if (ctx === undefined || ctx.state !== "running" || master === undefined) {
         early.set(`${event.entity}\u0000${event.name}`, { at: performance.now(), event });
         return;
@@ -300,6 +312,7 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
         ctx = now;
         if (ctx !== undefined) {
           master = ctx.createGain();
+          if (hushed) master.gain.value = 0;
           master.connect(masterOf(ctx));
           noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
           // Fixed noise, not random: the same hiss every time (a simple LCG).

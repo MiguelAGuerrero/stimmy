@@ -10,14 +10,25 @@
 /** The master gain: about −3 dB of headroom before the limiter. */
 export const MASTER_GAIN = 0.7;
 
-const masters = new WeakMap<BaseAudioContext, AudioNode>();
+const masters = new WeakMap<BaseAudioContext, GainNode>();
+
+/** How much of all this page sounds is let through, 0 to 1: a scene of a session comes and goes (session-host.ts). */
+let loudness = 1;
+export function loudTo(ctx: BaseAudioContext | undefined, to: number, seconds: number): void {
+  loudness = to;
+  if (ctx === undefined || ctx.state === "closed") return;
+  const { gain } = masterOf(ctx);
+  gain.cancelScheduledValues(ctx.currentTime);
+  if (seconds === 0) gain.setValueAtTime(to * MASTER_GAIN, ctx.currentTime);
+  else gain.setTargetAtTime(to * MASTER_GAIN, ctx.currentTime, seconds / 4);
+}
 
 /** The node a live sound connects to in place of `ctx.destination`. */
-export function masterOf(ctx: BaseAudioContext): AudioNode {
+export function masterOf(ctx: BaseAudioContext): GainNode {
   let input = masters.get(ctx);
   if (input === undefined) {
     const gain = ctx.createGain();
-    gain.gain.value = MASTER_GAIN;
+    gain.gain.value = MASTER_GAIN * loudness;
     const limit = ctx.createDynamicsCompressor();
     limit.threshold.value = -2;
     limit.knee.value = 0;
