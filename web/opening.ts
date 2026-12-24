@@ -37,8 +37,10 @@ export const ACROSS = 400;
 const UNDER = 24;
 /** How long a card's picture takes to grow into place, in ms. */
 const GROWS = 240;
-/** How long the scene takes to come through its picture, in ms, as web/index.html has it (#opening.done). */
-const GIVES_WAY = 400;
+/** How long the picture takes to ease into the canvas, where that is elsewhere or smaller, in ms. */
+const EASES = 420;
+/** How long the scene then takes to come through its picture, in ms, as web/index.html has it (#opening.done). */
+const GIVES_WAY = 300;
 
 /** How much of a scene, in its own pixels, a picture of it shows, the scene's middle in its middle. */
 export interface Area {
@@ -79,31 +81,39 @@ export interface Place {
   readonly height: number;
   readonly pad: "under" | "beside" | "none";
 }
-const placeKey = (mode: Mode) => `${PLACE}${mode}.${innerWidth}x${innerHeight}`;
-/** Where the scene is in this window, for the picture of the next one opened; kept from visit to visit, as the pad and the drawer are. */
-export function keepPlace(mode: Mode, place: Place): void {
-  try { localStorage.setItem(placeKey(mode), JSON.stringify(place)); } catch { /* storage refused: it is worked out */ }
+const placeKey = () => `${PLACE}play.${innerWidth}x${innerHeight}`;
+/** Where the scene is in this window in Play, for the picture of the next one opened; kept from visit to visit, as the pad is. */
+export function keepPlace(place: Place): void {
+  try { localStorage.setItem(placeKey(), JSON.stringify(place)); } catch { /* storage refused: it is worked out */ }
 }
-function placeOf(mode: Mode): Place {
+function placeOf(): Place {
   try {
-    const kept = JSON.parse(localStorage.getItem(placeKey(mode)) ?? "null") as Place | null;
+    const kept = JSON.parse(localStorage.getItem(placeKey()) ?? "null") as Place | null;
     if (kept !== null && [kept.x, kept.y, kept.scale, kept.width, kept.height].every((n) => Number.isFinite(n) && n > 0)) return kept;
   } catch { /* storage refused: worked out */ }
-  // None opened in this window yet: Play's is known from the window alone; Edit's is about that in small, under the top bar.
-  const { width, height, scale } = playedRoom();
-  if (mode === "play") return { x: width / 2, y: height / 2, scale, width, height, pad: padBeside() ? "beside" : "under" };
-  const small = 0.7;
-  return { x: innerWidth / 2, y: 48 + (height * small) / 2 + 24, scale: scale * small, width: width * small, height: height * small, pad: "none" };
+  // None opened in this window yet: it is known from the window alone.
+  return played();
 }
+/** Play's place, from the window alone, its pad open. */
+function played(): Place {
+  const { width, height, scale } = playedRoom();
+  return { x: width / 2, y: height / 2, scale, width, height, pad: padBeside() ? "beside" : "under" };
+}
+/**
+ * Where a scene's picture is while it loads: as large as in Play, whatever it opens in, and eased from there into the
+ * canvas once that is here (the owner: "I liked it how it filled ... a decent part of the loading window, and then it
+ * transitioned into the canvas size"). Edit's canvas is all that Play shows, in small, so nothing else changes.
+ */
+const loadingPlace = (mode: Mode): Place => (mode === "play" ? placeOf() : played());
 
 /** How much of a scene its picture is to show, so that it fills the room it has: never less than its card does. */
 export function stillArea(): Area {
-  const { scale, width, height } = placeOf("play");
+  const { scale, width, height } = placeOf();
   const even = (n: number) => 2 * Math.ceil(n / 2);
   return { width: even(Math.max(ACROSS, (width + 2 * UNDER) / scale)), height: even(Math.max(ACROSS, (height + 2 * UNDER) / scale)) };
 }
 
-/** A picture of `area` where the scene itself will be, pixel for pixel, cut to what will show of it; as its style. */
+/** A picture of `area` as a scene at that place is, pixel for pixel, cut to what shows of it there; as its style. */
 function styleAt({ x, y, scale, width, height, pad }: Place, area: Area): string {
   const [w, h] = [area.width * scale, area.height * scale];
   const [across, down] = [(w - width) / 2, (h - height) / 2];
@@ -115,7 +125,7 @@ function styleAt({ x, y, scale, width, height, pad }: Place, area: Area): string
 /** Go to `url`, showing what opens there. `name`, a scene with a still to show, in the mode it opens in; `from`, the picture touched, which grows into place first. */
 export function leaveFor(url: URL, says: string, scene?: { readonly name: string; readonly mode: Mode; readonly from?: Element | undefined }): void {
   const kept = scene === undefined ? undefined : stillOf(scene.name);
-  const place = placeOf(scene?.mode ?? "play");
+  const place = loadingPlace(scene?.mode ?? "play");
   const what: Opening = { says, since: Date.now(), ...(kept === undefined ? {} : { ...kept, at: styleAt(place, kept.area) }) };
   try { sessionStorage.setItem(HANDED, JSON.stringify(what)); } catch { /* storage refused or full: the next page shows the ring alone */ }
   const go = () => (location.href = url.toString());
@@ -133,30 +143,52 @@ export function leaveFor(url: URL, says: string, scene?: { readonly name: string
   setTimeout(go, GROWS);
 }
 
-/** The scene has been laid out, and is where it is: its picture, if it was put anywhere else, goes there as it gives way. */
-function lineUp(picture: HTMLImageElement): void {
-  const [width, height] = [Number(picture.dataset.width), Number(picture.dataset.height)];
-  if (!(width > 0 && height > 0)) return;
-  const box = () => ({ x: picture.offsetLeft + picture.offsetWidth / 2, y: picture.offsetTop + picture.offsetHeight / 2, width: picture.offsetWidth });
-  const was = box();
-  picture.style.cssText = styleAt(placeOf(document.body.dataset.mode === "edit" ? "edit" : "play"), { width, height });
-  const is = box();
-  if (Math.max(Math.abs(was.x - is.x), Math.abs(was.y - is.y), Math.abs(was.width - is.width)) <= 1 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  picture.animate([{ transform: `translate(${was.x - is.x}px, ${was.y - is.y}px) scale(${was.width / is.width})` }, {}], { duration: GIVES_WAY, easing: "ease-out" });
+/** Where the scene is now: its origin and how large its pixel, and in Edit the room it is seen in, all in the window's CSS pixels. */
+export interface Here {
+  readonly x: number;
+  readonly y: number;
+  readonly scale: number;
+  readonly room?: { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number };
+}
+let here: (() => Here) | undefined;
+/** The scene is laid out, and `where` says where, for its picture to ease to. */
+export function sceneIsAt(where: () => Here): void {
+  here = where;
+}
+
+/** The picture eases to where the scene is, cut to the room it has there. How long that takes, in ms: none, if it is there. */
+function easeIn(picture: HTMLImageElement): number {
+  const drawn = Number(picture.dataset.width);
+  if (here === undefined || !(drawn > 0) || matchMedia("(prefers-reduced-motion: reduce)").matches) return 0;
+  const { x, y, scale, room } = here();
+  const [width, height] = [picture.offsetWidth, picture.offsetHeight];
+  const [across, down, by] = [x - (picture.offsetLeft + width / 2), y - (picture.offsetTop + height / 2), (drawn * scale) / width];
+  if (Math.abs(across) <= 1 && Math.abs(down) <= 1 && Math.abs(by - 1) < 0.005) return 0;
+  const cut = ["top", "right", "bottom", "left"].map((side) => parseFloat(picture.style.getPropertyValue(`--${side}`)) || 0);
+  // How far the room's edges are in from the picture's there, in the picture's own pixels.
+  const past = room === undefined ? cut : [room.top - (y - (height * by) / 2), x + (width * by) / 2 - room.right, y + (height * by) / 2 - room.bottom, room.left - (x - (width * by) / 2)].map((n) => n / by);
+  const inset = (sides: readonly number[]) => `inset(${sides.map((n) => `${n}px`).join(" ")})`;
+  picture.animate([
+    { transform: "none", clipPath: inset(cut) },
+    { transform: `translate(${across}px, ${down}px) scale(${by})`, clipPath: inset(cut.map((n, i) => Math.max(n, past[i]!))) },
+  ], { duration: EASES, easing: "cubic-bezier(.45,0,.15,1)", fill: "forwards" });
+  return EASES;
 }
 
 /** What was opening is here, its first frame drawn: the picture gives way to it. */
 export function opened(): void {
   const shown = document.querySelector<HTMLElement>("#opening");
   if (shown === null || shown.hidden) return;
-  const picture = shown.querySelector("img");
-  if (picture !== null) lineUp(picture);
   // Two frames: the first asks for the scene's to be drawn, the second comes once it is.
   requestAnimationFrame(() => requestAnimationFrame(() => {
+    // What is round the canvas comes up as the picture eases into it; then the scene, through the picture.
+    const picture = shown.querySelector("img");
+    const eases = picture === null ? 0 : easeIn(picture);
+    shown.style.setProperty("--eases", `${eases}ms`);
     shown.classList.add("done");
     setTimeout(() => {
       shown.hidden = true;
       shown.classList.remove("done");
-    }, GIVES_WAY + 20);
+    }, eases + GIVES_WAY + 20);
   }));
 }
