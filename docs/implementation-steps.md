@@ -5180,7 +5180,17 @@ Known: a nested path's points are numbers in its Curve view, not handles, as the
 
 Checked: type check, tests (`test/curve.test.ts`), build, bench; on an emulated iPhone 13, a curve added, a point dragged, added and removed, its ends joined, lines put along it, faced along, its line hidden, all taken off and undone. Not tried on a real phone.
 
-## Step 417: Slots, two pictures
+### Step 417: what is chosen keeps the rest of the scene round it, dulled, in every view (the owner: "it should still dim the other components in order to suggest to the user that, hey, this is relative to the actual scene itself. Because when you select a component, the rest disappears")
+
+Since step 284 a view of a thing's values showed it alone, but at its place in the scene: neither a view of it by itself nor of the scene. A rectangle filling every slot of a row lost its other two copies.
+
+- **Dulled in every view** (`want` in `watchAlone`, `web/main.ts`): Transform, Shape, Appearance and the rest, as while the list is gone through; the other copies of the same fill are dulled where they are, and move with it. A value written as a formula still shows the whole scene, and Try still plays the thing by itself.
+- Alone in the switch, and Fit, are as they were: a view of it by itself is asked for. One clear way into that is being built apart from this.
+- What the list last pointed at no longer lights a row while a view is open.
+
+Checked: type check, tests, build; on an emulated iPhone 13, a rectangle in every slot of a row, its Transform, Shape and Appearance, at the usual height and the highest, across changed and the pad dragged, Alone pressed. Not tried on a real phone.
+
+### Step 418: Slots, two pictures
 
 The Slots view was a wall of tiles, eight values and a motion, with nothing to say which mattered. The owner chose two pictures (`docs/mockups/slots-pictures.html`), and asked where formulas are linked.
 
