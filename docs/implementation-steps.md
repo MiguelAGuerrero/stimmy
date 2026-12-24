@@ -4882,7 +4882,16 @@ Checked: type check, tests, build. In Chromium on an emulated iPhone 13: every m
 
 Checked: type check, tests (every built-in scene begins to close from where it is and leaves nothing), build; the thirty new ones drawn at five moments of closing and looked at. Not tried on a real phone.
 
-### Step 392: every preset in the session (the owner: "The session should, for now, pull in all of our presets, not just a specified few ... make all the presets work in the session")
+### Step 392: a hold that holds, and a tap that is only a tap (the owner, listening on a phone: "Held is choppy and not continuous like a real sustain"; "bug occurs at higher pitches, so there might be some speed up going on and an assumption that the playback marker will always stay the same for every variation of that part"; "A tap shouldn't trigger a release in the voice")
+
+- **The cause, as the owner guessed.** A step lasts its gap's worth of time, but reads `lasts * rate` seconds of its stretch, and was cut where the stretch ran out. An Arp's own pattern goes two octaves up, four times as fast: on the example's tail, 42% of a held Arp two octaves up was silence, 27% a twelfth up, none at pitch.
+- **A step that runs out goes round** (`Step.round`, `voiceStep`): where a step of many would stop before the next begins, it lasts its time and goes round the later part of its stretch (from 40% in to its end), on the audio node's own loop, from one upward crossing of zero to another so the turn does not click (`playStep`); `mixed` in `web/sources/blended.ts` measures it the same way. Grains and a part played once are as they were.
+- **Sustain, a way to hold** (`HOWS.Sustain`, first of those that suit a hold; a behaviour of that name): the stretch read on at its own speed in steps 80 ms apart, each two gaps long and starting where the last was a gap on, so where two overlap they read the same sound and add up to it unbroken; once through, then round its later part, one join a round, each step lifted to the same loudness. On a decaying tone its loudness wavers 0.2 dB over a second and a half, where Freeze wavers 15 and Arp 7. Whatever the tempo, and at any pitch.
+- **A tap plays its touch alone** (`lifted` in `createPerformer`): Let go is heard only after a hold, a touch of `HOLD_AFTER` (a fifth of a second) or more; what a tap struck rings out. A voice with nothing on Touch holds from the first instant, so the shortest touch of it is still a hold let go (a beat on Roll or Wind up plays as before). Blend's picture of a tap is the touch alone.
+
+Not listened to here: measured, tested, and run on an emulated phone.
+
+### Step 393: every preset in the session (the owner: "The session should, for now, pull in all of our presets, not just a specified few ... make all the presets work in the session")
 
 - **All 40 built-in scenes** are gone through (`JOURNEY`, `web/session.ts`): the ten there were, in their order, then the rest with those alike kept apart, black and white after colour, a whole screen after a small thing. One added to the studio later joins at the end by itself. The person's own scenes are not in it.
 - **Nothing was missing for them to play**: a scene in a session is run, drawn, heard and touched as the studio's are (`web/play.ts`).
