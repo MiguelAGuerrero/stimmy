@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>A formula on any property</title>
+<style>
+:root{color-scheme:dark;--panel:#0d0d15;--raised:#161824;--line:#23263a;--line2:#2f3350;--text:#e4e6f0;--dim:#9aa0b8;--accent:#8a9aff;--mine:#e58cff;--bad:#ff8d7a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:#000;color:var(--text);font:15px/1.3 Inter,system-ui,sans-serif;overscroll-behavior:none}
+body{display:flex;justify-content:center}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+[hidden]{display:none!important}
+#page{width:100%;max-width:430px;height:100%;max-height:900px;display:flex;flex-direction:column;background:#000}
+#scene{flex:1;min-height:0;width:100%;display:block}
+#drawer{flex:none;height:58%;display:flex;flex-direction:column;background:var(--panel);border-top:1px solid var(--line2);border-radius:20px 20px 0 0;min-height:0}
+#trail{flex:none;display:flex;align-items:center;gap:2px;height:44px;padding:0 14px 0 6px;white-space:nowrap;overflow:hidden;color:var(--accent)}
+#trail button{color:var(--accent)}#trail b{color:#fff;font-weight:600}#trail i{color:var(--dim);font-style:normal;margin:0 6px}
+#trail .back{width:36px;height:36px;color:var(--dim);font-size:20px}
+#tabs{flex:none;display:flex;border-bottom:1px solid var(--line);min-height:47px}
+#tabs button{flex:1;height:46px;color:var(--dim);font-size:11px;display:grid;justify-items:center;align-content:center;gap:3px;border-bottom:2px solid transparent}
+#tabs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#tabs [aria-selected=true]{color:#fff;border-color:var(--accent)}
+#body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:8px 14px 14px;overscroll-behavior:contain}
+.row{display:grid;grid-template-columns:86px 1fr 40px;align-items:center;gap:8px;min-height:48px}
+.row label{color:var(--dim);font-size:14px}
+.row .num{display:grid;grid-template-columns:1fr 46px;align-items:center;gap:8px}
+.row input[type=range]{width:100%;height:36px;accent-color:var(--accent);touch-action:pan-y}
+.row output{text-align:right;font-variant-numeric:tabular-nums;font-size:14px}
+/* A value written as a formula: the formula in place of the slider, with what it gives across the copies. */
+.row .fx{display:grid;grid-template-columns:1fr 64px;align-items:center;gap:8px;height:40px;padding:0 6px 0 10px;border:1px solid var(--line2);border-radius:10px;background:var(--raised);text-align:left;min-width:0}
+.row .fx span{font:13px ui-monospace,Menlo,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .fx canvas{width:64px;height:28px}
+.row .fx.bad{border-color:var(--bad)}
+.row .f{width:40px;height:40px;border-radius:10px;border:1px solid var(--line2);color:var(--dim);font:italic 600 16px Georgia,serif}
+.row .f[aria-pressed=true]{color:var(--mine);border-color:var(--mine)}
+.item{display:flex;align-items:center;justify-content:space-between;width:100%;height:52px;padding:0 14px;border:1px solid var(--line2);border-radius:12px}
+.item span{color:var(--dim)}
+h5{margin:14px 0 6px;font:500 12px Inter,system-ui,sans-serif;color:var(--dim)}
+.strip{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px}
+.strip::-webkit-scrollbar{display:none}.strip>*{flex:none}
+.tile{width:84px;padding:6px 4px 8px;border:1px solid var(--line2);border-radius:12px;display:grid;justify-items:center;gap:4px;font-size:12px;color:var(--text)}
+.tile canvas{width:64px;height:64px}
+.tile[aria-pressed=true]{border-color:var(--accent);background:#1d2350}
+.field{display:flex;align-items:center;gap:8px;border:1px solid var(--line2);border-radius:12px;background:var(--raised);padding:0 6px 0 12px}
+.field:focus-within{border-color:var(--accent)}.field.bad{border-color:var(--bad)}
+.field label{color:var(--dim);font-size:13px;white-space:nowrap}
+.field input{flex:1;min-width:0;height:46px;border:0;background:none;color:#fff;font:16px ui-monospace,Menlo,monospace;outline:none}
+.field button{width:36px;height:36px;border-radius:9px;color:var(--mine);font:600 15px ui-monospace,monospace}
+.err{color:var(--bad);font-size:12px;min-height:16px;margin:3px 2px 0}
+#graph{display:block;width:100%;height:104px;border-radius:10px;background:#0a0b12;touch-action:none}
+.palette{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:8px -14px 0;padding:0 14px}
+.palette::-webkit-scrollbar{display:none}
+.key{flex:none;min-width:52px;height:50px;padding:3px 8px 4px;border:1px solid var(--line2);border-radius:10px;background:var(--raised);display:grid;justify-items:center;align-content:center;gap:1px;font:13px ui-monospace,Menlo,monospace}
+.key canvas{width:38px;height:18px}.key.var{min-width:42px;color:var(--accent);font-size:15px}.key.mine{border-color:var(--mine)}.key.val{color:#f1d36a}
+.sep{flex:none;width:1px;background:var(--line2);margin:8px 2px}
+.fn{display:flex;align-items:center;gap:8px;margin-top:8px;border:1px solid var(--line2);border-radius:12px;background:var(--raised);padding:0 4px 0 6px}
+.fn.bad{border-color:var(--bad)}.fn:focus-within{border-color:var(--mine)}
+.fn canvas{flex:none;width:56px;height:34px;border-radius:6px;background:#0a0b12}
+.fn input{flex:1;min-width:0;height:48px;border:0;background:none;color:#fff;font:15px ui-monospace,Menlo,monospace;outline:none}
+.fn button{flex:none;width:40px;height:40px;color:var(--dim);font-size:18px}
+#addfn{margin-top:8px;height:44px;width:100%;border:1px dashed var(--mine);border-radius:12px;color:var(--mine)}
+@media(min-width:600px){#page{border:1px solid var(--line2);border-radius:28px;overflow:hidden}}
+</style>
+</head>
+<body>
+<div id="page">
+  <canvas id="scene" role="img" aria-label="The scene"></canvas>
+  <div id="drawer">
+    <div id="trail"></div>
+    <div id="tabs" role="tablist"></div>
+    <div id="body"></div>
+  </div>
+</div>
+<script>
+"use strict";
+// ---------------------------------------------------------------- formulas
+// The engine's formulas (src/scene/formula.ts), with three more waves and functions of one's own.
+const fract=x=>x-Math.floor(x);
+const hash=x=>fract(Math.sin(x*127.1+311.7)*43758.5453);
+const BUILT={
+  sin:[1,Math.sin],cos:[1,Math.cos],tan:[1,Math.tan],
+  wave:[1,x=>.5-.5*Math.cos(x*2*Math.PI)],tri:[1,x=>1-Math.abs(2*fract(x)-1)],saw:[1,fract],pulse:[1,x=>fract(x)<.5?1:0],
+  abs:[1,Math.abs],sqrt:[1,x=>Math.sqrt(Math.max(0,x))],pow:[2,Math.pow],min:[2,Math.min],max:[2,Math.max],
+  floor:[1,Math.floor],round:[1,Math.round],fract:[1,fract],clamp:[3,(x,a,b)=>Math.min(b,Math.max(a,x))],
+  mix:[3,(a,b,t)=>a+(b-a)*t],step:[2,(e,x)=>x<e?0:1],hash:[1,hash],deg:[1,x=>x*180/Math.PI],rad:[1,x=>x*Math.PI/180],atan2:[2,Math.atan2],
+};
+const CONSTANTS={pi:Math.PI,tau:2*Math.PI,golden:180*(3-Math.sqrt(5))};
+const parsed=new Map();
+function parse(text){
+  if(parsed.has(text))return parsed.get(text);
+  const tokens=text.match(/\s*(\d*\.?\d+|[A-Za-z_]\w*|<=|>=|==|!=|[-+*/%^(),<>])/gy);
+  if(!tokens||tokens.join("").length!==text.length)throw new Error("can't read that");
+  const t=tokens.map(s=>s.trim());let k=0;
+  const peek=()=>t[k],take=()=>t[k++];
+  const bin=(next,ops)=>()=>{let a=next();while(ops.includes(peek())){const op=take();a={op,a,b:next()}}return a};
+  const atom=()=>{
+    const s=take();
+    if(s===undefined)throw new Error("unfinished");
+    if(s==="("){const e=expr();if(take()!==")")throw new Error("missing )");return e}
+    if(s==="-")return{op:"neg",a:power()};
+    if(/^[\d.]/.test(s))return{n:+s};
+    if(/^[A-Za-z_]/.test(s)){
+      if(peek()!=="(")return{name:s};
+      take();const args=[];
+      if(peek()!==")")do args.push(expr());while(peek()===","&&take());
+      if(take()!==")")throw new Error("missing )");
+      return{call:s,args};
+    }
+    throw new Error(`unexpected ${s}`);
+  };
+  const power=()=>{const a=atom();return peek()==="^"?(take(),{op:"^",a,b:power()}):a};
+  const expr=bin(bin(bin(power,["*","/","%"]),["+","-"]),["<","<=",">",">=","==","!="]);
+  const tree=expr();
+  if(k<t.length)throw new Error(`unexpected ${t[k]}`);
+  parsed.set(text,tree);return tree;
+}
+const OPS={"+":(a,b)=>a+b,"-":(a,b)=>a-b,"*":(a,b)=>a*b,"/":(a,b)=>a/b,"%":(a,b)=>a-b*Math.floor(a/b),"^":Math.pow,"<":(a,b)=>+(a<b),"<=":(a,b)=>+(a<=b),">":(a,b)=>+(a>b),">=":(a,b)=>+(a>=b),"==":(a,b)=>+(a===b),"!=":(a,b)=>+(a!==b)};
+/** `read(name)` gives what a name is; a function of one's own may call the others, never itself. */
+function run(tree,read,fns,depth=0){
+  if("n" in tree)return tree.n;
+  if("name" in tree){const v=tree.name in CONSTANTS?CONSTANTS[tree.name]:read(tree.name);if(v===undefined)throw new Error(`${tree.name} is not known`);return v}
+  if(tree.op==="neg")return -run(tree.a,read,fns,depth);
+  if(tree.op)return OPS[tree.op](run(tree.a,read,fns,depth),run(tree.b,read,fns,depth));
+  const args=tree.args.map(a=>run(a,read,fns,depth));
+  const own=fns.find(f=>f.name===tree.call);
+  if(own){
+    if(depth>12)throw new Error(`${own.name} calls itself`);
+    if(args.length!==own.params.length)throw new Error(`${own.name} takes ${own.params.length}`);
+    // Its own names first; then what the slot has (n, i, t), so a function may say how many there are.
+    return run(parse(own.body),name=>{const at=own.params.indexOf(name);return at<0?read(name):args[at]},fns,depth+1);
+  }
+  const built=BUILT[tree.call];
+  if(!built)throw new Error(`no function ${tree.call}`);
+  if(built[0]!==args.length)throw new Error(`${tree.call} takes ${built[0]}`);
+  return built[1](...args);
+}
+/** "name(a, b) = body" as a function. */
+function readFn(text){
+  const m=/^\s*([A-Za-z_]\w*)\s*\(([^)]*)\)\s*=\s*(.+)$/.exec(text);
+  if(!m)throw new Error("name(x) = …");
+  const params=m[2].split(",").map(s=>s.trim()).filter(Boolean);
+  if(m[1] in BUILT)throw new Error(`${m[1]} is taken`);
+  parse(m[3]);
+  return{name:m[1],params,body:m[3].trim()};
+}
+const written=f=>`${f.name}(${f.params.join(", ")}) = ${f.body}`;
+
+
+// ---------------------------------------------------------------- the scene
+// A ring of copies of one shape, a line. There is nothing made for radial designs: each of the line's
+// ordinary properties is a number or a formula of which copy it is (i, t, n), and the designs below are
+// library entries that only write those properties.
+const VALUES=[["turn","°"],["radius",""],["length",""],["inner",""],["outer",""],["hue","°"]];
+const PROPS=[
+  {key:"turn",label:"turn",view:"Transform",min:-180,max:360},{key:"radius",label:"radius",view:"Transform",min:0,max:90},
+  {key:"length",label:"length",view:"Shape",min:5,max:140},{key:"inner",label:"inner",view:"Shape",min:0,max:40},{key:"outer",label:"outer",view:"Shape",min:0,max:60},
+  {key:"hue",label:"hue",view:"Appearance",min:0,max:360},
+];
+const PRESETS=[
+  {name:"Sunburst",n:48,fns:[],set:{turn:"t * 360",radius:"26",length:"60 + 50 * wave(t * 8)",inner:"3",outer:"3",hue:"50 + 20 * wave(t * 8)"}},
+  {name:"Tapered",n:16,fns:[{name:"gap",params:["r"],body:"2 * r * tan(pi / n)"}],set:{turn:"t * 360",radius:"0",length:"80 + 30 * pulse(i / 2)",inner:"gap(radius) * 0.8",outer:"gap(radius + length) * 0.8",hue:"200 + 80 * pulse(i / 2)"}},
+  {name:"Iris",n:36,fns:[{name:"gap",params:["r"],body:"2 * r * tan(pi / n)"}],set:{turn:"t * 360 + 62",radius:"34",length:"84",inner:"gap(radius) * 0.9",outer:"1",hue:"280 + 60 * t"}},
+  {name:"Rose",n:90,fns:[{name:"petal",params:["x","k"],body:"abs(cos(k * x * pi))"}],set:{turn:"t * 360",radius:"8",length:"20 + 90 * petal(t, 5)",inner:"2",outer:"5 * petal(t, 5)",hue:"330 + 50 * petal(t, 5)"}},
+  {name:"Shell",n:72,fns:[],set:{turn:"i * golden",radius:"6 + 1.5 * i",length:"10 + 0.5 * i",inner:"2",outer:"4 + 0.12 * i",hue:"30 + 2.4 * i"}},
+  {name:"Saw blade",n:24,fns:[{name:"gap",params:["r"],body:"2 * r * tan(pi / n)"}],set:{turn:"t * 360 + 25 * sin(t * tau * 3)",radius:"40",length:"40 + 40 * tri(t * 6)",inner:"gap(radius)",outer:"0",hue:"20 + 30 * tri(t * 6)"}},
+];
+
+// As it is when a ring is added and a line put in it: plain numbers, but for the turn a ring gives its copies.
+let state={n:24,fns:[],set:{turn:"t * 360",radius:"30",length:"50",inner:"6",outer:"6",hue:"232"}};
+let level="line",view="Shape",chosen,preset,held;
+const $=id=>document.getElementById(id);
+/** Every value of slot `i` (which may be between two, for the graph's line): each may read the others, and none itself. */
+function slot(i,n=state.n){
+  const out={},doing=new Set();
+  const base={i,n,t:i/n,u:n>1?i/(n-1):0};
+  const read=name=>{
+    if(name in base)return base[name];
+    if(!(name in state.set))return undefined;
+    if(name in out)return out[name];
+    if(doing.has(name))throw new Error(`${name} reads itself`);
+    doing.add(name);
+    const v=run(parse(state.set[name]),read,state.fns);
+    doing.delete(name);
+    if(!Number.isFinite(v))throw new Error(`${name} is no number`);
+    return out[name]=v;
+  };
+  for(const[name]of VALUES)read(name);
+  return out;
+}
+function problem(name){try{parse(state.set[name]);for(const i of[0,1,state.n-1])slot(i);return""}catch(e){return e.message}}
+function paint(canvas,st,mark){
+  const by=Math.min(devicePixelRatio||1,2),w=canvas.clientWidth,h=canvas.clientHeight;
+  if(canvas.width!==Math.round(w*by)){canvas.width=Math.round(w*by);canvas.height=Math.round(h*by)}
+  const g=canvas.getContext("2d");g.setTransform(by,0,0,by,0,0);g.clearRect(0,0,w,h);
+  const was=state;state=st;let all;
+  try{all=Array.from({length:st.n},(_,i)=>slot(i))}catch{state=was;return}
+  state=was;
+  const far=Math.max(40,...all.map(s=>Math.hypot(Math.abs(s.radius)+Math.abs(s.length),Math.max(Math.abs(s.inner),Math.abs(s.outer))/2)));
+  const k=(Math.min(w,h)/2-6)/far;
+  g.translate(w/2,h/2);g.globalCompositeOperation="lighter";
+  all.forEach((s,i)=>{
+    const a=s.turn*Math.PI/180,dx=Math.sin(a),dy=-Math.cos(a),px=Math.cos(a),py=Math.sin(a);
+    const [r0,r1]=[s.radius*k,(s.radius+s.length)*k],[w0,w1]=[Math.max(s.inner*k,0)/2,Math.max(s.outer*k,0)/2];
+    g.beginPath();g.moveTo(dx*r0-px*w0,dy*r0-py*w0);g.lineTo(dx*r1-px*w1,dy*r1-py*w1);g.lineTo(dx*r1+px*w1,dy*r1+py*w1);g.lineTo(dx*r0+px*w0,dy*r0+py*w0);g.closePath();
+    g.fillStyle=`oklch(${mark===i?.97:.74} ${mark===i?.05:.15} ${((s.hue%360)+360)%360} / ${mark===undefined||mark===i?.82:.3})`;g.fill();
+    if(w0+w1<1.2){g.strokeStyle=g.fillStyle;g.lineWidth=1;g.stroke()}
+  });
+  g.globalCompositeOperation="source-over";
+}
+// ---------------------------------------------------------------- the graph: the value in each slot
+function graph(){
+  const c=$("graph"),by=Math.min(devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight;
+  if(!w)return;
+  c.width=Math.round(w*by);c.height=Math.round(h*by);
+  const g=c.getContext("2d");g.setTransform(by,0,0,by,0,0);g.clearRect(0,0,w,h);
+  let each,line;
+  try{each=Array.from({length:state.n},(_,i)=>slot(i)[chosen]);line=Array.from({length:241},(_,k)=>{try{return slot(k/240*(state.n-1))[chosen]}catch{return NaN}})}catch{return}
+  let lo=Math.min(0,...each,...line.filter(Number.isFinite)),hi=Math.max(...each,...line.filter(Number.isFinite));
+  if(hi-lo<1e-9)hi=lo+1;
+  const L=10,R=10,T=18,B=20;
+  const X=i=>L+(state.n>1?i/(state.n-1):.5)*(w-L-R),Y=v=>h-B-(v-lo)/(hi-lo)*(h-T-B);
+  if(!chosen)return;
+  const unit=VALUES.find(v=>v[0]===chosen)[1],say=v=>`${+v.toFixed(Math.abs(v)<10?2:Math.abs(v)<100?1:0)}${unit}`;
+  g.strokeStyle="#23263a";g.lineWidth=1;g.beginPath();g.moveTo(L,Y(0));g.lineTo(w-R,Y(0));g.stroke();
+  const bar=Math.max(1.5,Math.min(12,(w-L-R)/state.n*.55));
+  each.forEach((v,i)=>{g.fillStyle=chosen==="hue"?`oklch(.75 .14 ${((v%360)+360)%360})`:i===held?"#fff":"#4a57b8";g.fillRect(X(i)-bar/2,Math.min(Y(v),Y(0)),bar,Math.max(1.5,Math.abs(Y(v)-Y(0))))});
+  // Between the slots, what the function is there: what more slots would show.
+  g.strokeStyle="#8a9aff";g.lineWidth=1.5;g.globalAlpha=.75;g.beginPath();let pen=false;
+  line.forEach((v,k)=>{if(!Number.isFinite(v)||Math.abs(v)>1e6){pen=false;return}const x=L+k/240*(w-L-R),y=Math.max(-20,Math.min(h+20,Y(v)));pen?g.lineTo(x,y):g.moveTo(x,y);pen=true});
+  g.stroke();g.globalAlpha=1;
+  g.fillStyle="#9aa0b8";g.font="11px Inter,system-ui,sans-serif";g.textBaseline="top";g.textAlign="left";g.fillText(say(hi),L,3);g.textBaseline="bottom";g.fillText(say(lo),L,h-3);
+  g.textAlign="right";g.fillText(`i = ${state.n-1}`,w-R,h-3);g.textAlign="center";g.fillText("i = 0",L+30,h-3);
+  if(held!==undefined&&held<state.n){
+    const v=each[held],text=`i ${held}   ${say(v)}`;g.font="600 12px Inter,system-ui,sans-serif";
+    const tw=g.measureText(text).width+14,x=Math.max(L,Math.min(w-R-tw,X(held)-tw/2));
+    g.fillStyle="#fff";g.beginPath();g.roundRect(x,2,tw,20,10);g.fill();g.fillStyle="#0a0b12";g.textAlign="left";g.textBaseline="middle";g.fillText(text,x+7,12.5);
+    g.beginPath();g.arc(X(held),Y(v),4,0,7);g.fillStyle="#fff";g.fill();
+  }
+  c.setAttribute("aria-label",`${chosen} in each slot, from ${say(Math.min(...each))} to ${say(Math.max(...each))}`);
+}
+// ---------------------------------------------------------------- the picture of a function, on its key
+function sketch(canvas,f,from=0,to=1){
+  const by=2,w=canvas.width/by,h=canvas.height/by,g=canvas.getContext("2d");g.setTransform(by,0,0,by,0,0);g.clearRect(0,0,w,h);
+  const ys=[];for(let k=0;k<=40;k++){let v;try{v=f(from+(to-from)*k/40)}catch{v=NaN}ys.push(Number.isFinite(v)?Math.max(-4,Math.min(4,v)):NaN)}
+  const ok=ys.filter(Number.isFinite);if(!ok.length)return;
+  let lo=Math.min(...ok),hi=Math.max(...ok);if(hi-lo<1e-9){lo-=1;hi+=1}
+  g.strokeStyle=canvas.dataset.c||"#9aa0b8";g.lineWidth=1.6;g.lineJoin="round";g.beginPath();let pen=false;
+  ys.forEach((v,k)=>{if(!Number.isFinite(v)){pen=false;return}const x=2+k/40*(w-4),y=h-2-(v-lo)/(hi-lo)*(h-4);pen?g.lineTo(x,y):g.moveTo(x,y);pen=true});g.stroke();
+}
+const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.append(...kids);return e};
+function insert(text,inside){
+  const f=$("formula"),[a,b]=[f.selectionStart??f.value.length,f.selectionEnd??f.value.length];
+  const sel=f.value.slice(a,b);
+  const put=inside?`${text}(${sel})`:text;
+  f.value=f.value.slice(0,a)+put+f.value.slice(b);
+  const at=inside&&!sel?a+text.length+1:a+put.length;
+  f.focus({preventScroll:true});f.setSelectionRange(at,at);
+  state.set[chosen]=f.value;preset=undefined;check();palette();draw();
+}
+function key(label,cls,run,picture){
+  const b=el("button",`key ${cls}`);b.type="button";b.setAttribute("aria-label",`Insert ${label}`);
+  if(picture){const c=el("canvas");c.width=76;c.height=36;if(cls.includes("mine"))c.dataset.c="#e58cff";b.append(c);requestAnimationFrame(()=>picture(c))}
+  b.append(label);
+  // The field keeps its cursor: the key is not focused.
+  b.addEventListener("pointerdown",e=>e.preventDefault());b.addEventListener("click",run);
+  return b;
+}
+let keyed;
+function palette(){
+  // Made again only when what it offers changes, so it stays where it was scrolled to.
+  const now=JSON.stringify([chosen,state.fns,state.n]);
+  if(now===keyed)return;
+  keyed=now;
+  const p=$("palette");p.replaceChildren();
+  for(const v of["i","t","n"])p.append(key(v,"var",()=>insert(v)));
+  p.append(el("span","sep"));
+  for(const f of state.fns)p.append(key(f.name,"mine",()=>insert(f.name,true),c=>sketch(c,x=>run(parse(f.body),n=>{const at=f.params.indexOf(n);return at===0?x:at>0?3:n==="n"?state.n:undefined},state.fns))));
+  if(state.fns.length)p.append(el("span","sep"));
+  const pic=(name,to=1)=>c=>sketch(c,BUILT[name][1],0,to);
+  for(const[name,to]of[["sin",2*Math.PI],["cos",2*Math.PI],["tan",1.2],["wave",2],["tri",2],["saw",2],["pulse",2]])p.append(key(name,"",()=>insert(name,true),pic(name,to)));
+  p.append(el("span","sep"));
+  for(const c of["pi","tau","golden"])p.append(key(c,"var",()=>insert(c)));
+  p.append(el("span","sep"));
+  for(const[name,to]of[["abs",1],["sqrt",1],["fract",2],["floor",3],["hash",1]])p.append(key(name,"",()=>insert(name,true),c=>sketch(c,name==="abs"?x=>Math.abs(x-.5):name==="hash"?x=>hash(Math.round(x*12)):BUILT[name][1],0,to)));
+  for(const name of["pow","mix","clamp","min","max","step"])p.append(key(name,"",()=>insert(name,true)));
+  p.append(el("span","sep"));
+  // The other values of the same slot: a taper reads where its bar begins and how long it is.
+  for(const[name]of VALUES)if(name!==chosen)p.append(key(labelOf(name),"val",()=>insert(name)));
+}
+
+// ---------------------------------------------------------------- the drawer
+const VIEWS=[["Transform",'<path d="M10 2v16M2 10h16M10 2l-2.500 2.500M10 2l2.500 2.500M10 18l-2.500-2.500M10 18l2.500-2.500M2 10l2.500-2.500M2 10l2.500 2.500M18 10l-2.500-2.500M18 10l-2.500 2.500"/>'],["Shape",'<path d="M10 2.500l6.500 3.750v7.500L10 17.500l-6.500-3.750v-7.500z"/>'],["Appearance",'<path d="M10 2.500c3 3.600 5 6 5 8.600a5 5 0 0 1-10 0c0-2.600 2-5 5-8.600z"/>']];
+const plainNumber=text=>/^\s*-?\d*\.?\d+\s*$/.test(text);
+const labelOf=key=>PROPS.find(p=>p.key===key).label;
+function trail(){
+  const crumb=(to,text,now)=>{if(now)return el("b","",text);const b=el("button","",text);b.addEventListener("click",to);return b};
+  const up=level==="value"?()=>{level="line";chosen=undefined;render()}:level==="line"?()=>{level="ring";render()}:undefined;
+  const back=el("button","back","‹");back.setAttribute("aria-label","Back");back.disabled=!up;if(up)back.addEventListener("click",up);
+  $("trail").replaceChildren(back,crumb(()=>{level="ring";chosen=undefined;render()},`ring ×${state.n}`,level==="ring"),
+    ...(level==="ring"?[]:[el("i","","›"),crumb(()=>{level="line";chosen=undefined;render()},"straight line",level==="line")]),
+    ...(level==="value"?[el("i","","›"),el("b","",labelOf(chosen))]:[]));
+}
+function tabs(){
+  $("tabs").replaceChildren(...(level==="line"?VIEWS:[]).map(([name,path])=>{
+    const b=el("button","");b.setAttribute("role","tab");b.setAttribute("aria-selected",name===view);
+    b.innerHTML=`<svg viewBox="0 0 20 20" aria-hidden="true">${path}</svg>`;b.append(name);
+    b.addEventListener("click",()=>{view=name;render()});return b;
+  }));
+  $("tabs").hidden=level!=="line";
+}
+// A property's row: a number with its slider, or its formula with what it gives across the copies. ƒ opens the value.
+function row(p){
+  const text=state.set[p.key],r=el("div","row"),label=el("label","",p.label);
+  const f=el("button","f","ƒ");f.setAttribute("aria-label",`${p.label}: a formula`);f.setAttribute("aria-pressed",!plainNumber(text));
+  const openIt=()=>{chosen=p.key;level="value";render()};f.addEventListener("click",openIt);
+  if(plainNumber(text)){
+    const input=el("input"),out=el("output","",String(+text)),num=el("div","num",input,out);
+    Object.assign(input,{type:"range",min:p.min,max:p.max,value:+text});input.setAttribute("aria-label",p.label);
+    input.addEventListener("input",()=>{state.set[p.key]=input.value;out.textContent=input.value;preset=undefined;draw()});
+    r.append(label,num,f);
+  }else{
+    const c=el("canvas");c.width=128;c.height=56;
+    const b=el("button",`fx${problem(p.key)?" bad":""}`,el("span","",text),c);b.setAttribute("aria-label",`${p.label} = ${text}`);b.addEventListener("click",openIt);
+    requestAnimationFrame(()=>sketch(c,x=>slot(x*(state.n-1))[p.key]/1000));
+    r.append(label,b,f);
+  }
+  return r;
+}
+function functions(){
+  return state.fns.map((f,k)=>{
+    const c=el("canvas");c.width=112;c.height=68;c.dataset.c="#e58cff";
+    const input=el("input");Object.assign(input,{value:written(f),autocomplete:"off",spellcheck:false,autocapitalize:"off"});input.setAttribute("aria-label",`Function ${f.name}`);
+    const bin=el("button","","×");bin.type="button";bin.setAttribute("aria-label",`Remove ${f.name}`);
+    const r=el("div","fn",c,input,bin);
+    const show=()=>sketch(c,x=>run(parse(state.fns[k].body),n=>{const at=state.fns[k].params.indexOf(n);return at===0?x:at>0?3:n==="n"?state.n:undefined},state.fns));
+    input.addEventListener("input",()=>{try{state.fns[k]=readFn(input.value);r.classList.remove("bad");preset=undefined;show();draw();palette()}catch{r.classList.add("bad")}});
+    bin.addEventListener("click",()=>{state.fns.splice(k,1);preset=undefined;render()});
+    requestAnimationFrame(show);return r;
+  });
+}
+function draw(){paint($("scene"),state,held);if($("graph"))graph()}
+function check(){const said=problem(chosen);$("err").textContent=said;$("field").classList.toggle("bad",!!said)}
+function render(){
+  trail();tabs();
+  const body=$("body");keyed=undefined;
+  if(level==="ring"){
+    // What the ring holds, and under Add the library: designs that only write ordinary properties.
+    const item=el("button","item","straight line",el("span","","›"));item.addEventListener("click",()=>{level="line";render()});
+    const count=el("div","row"),input=el("input"),out=el("output","",String(state.n));
+    Object.assign(input,{type:"range",min:3,max:96,value:state.n});input.setAttribute("aria-label","How many");
+    input.addEventListener("input",()=>{state.n=+input.value;out.textContent=input.value;preset=undefined;trail();draw()});
+    count.append(el("label","","copies"),el("div","num",input,out),el("span",""));
+    body.replaceChildren(item,count,el("h5","","Library"),el("div","strip",...PRESETS.map((p,k)=>{
+      const c=el("canvas"),b=el("button","tile",c,p.name);b.setAttribute("aria-pressed",k===preset);
+      b.addEventListener("click",()=>{state=JSON.parse(JSON.stringify(p));preset=k;render()});
+      requestAnimationFrame(()=>paint(c,p));return b;
+    })));
+  }else if(level==="line")body.replaceChildren(...PROPS.filter(p=>p.view===view).map(row));
+  else{
+    // One value: its formula, what it gives each copy, what can be put in it, and the functions of one's own.
+    const field=el("div","field"),label=el("label","",`${labelOf(chosen)} =`),input=el("input"),keep=el("button","","ƒ+");
+    field.id="field";input.id="formula";label.htmlFor="formula";
+    Object.assign(input,{value:state.set[chosen],autocomplete:"off",spellcheck:false,autocapitalize:"off"});input.setAttribute("autocorrect","off");
+    keep.setAttribute("aria-label","Save as a function");
+    input.addEventListener("input",()=>{state.set[chosen]=input.value;preset=undefined;check();palette();draw()});
+    keep.addEventListener("click",()=>{
+      let n=1;while(state.fns.some(f=>f.name===`f${n}`))n++;
+      const fnBody=state.set[chosen].replace(/\bt\b/g,"x");
+      try{parse(fnBody)}catch{return}
+      state.fns.push({name:`f${n}`,params:["x"],body:fnBody});state.set[chosen]=`f${n}(t)`;preset=undefined;render();
+    });
+    field.append(label,input,keep);
+    const err=el("div","err");err.id="err";err.setAttribute("role","alert");
+    const g=el("canvas");g.id="graph";g.setAttribute("role","img");
+    const pal=el("div","palette");pal.id="palette";pal.setAttribute("role","group");pal.setAttribute("aria-label","Insert");
+    const add=el("button","","＋ function");add.id="addfn";
+    add.addEventListener("click",()=>{let n=1;while(state.fns.some(f=>f.name===`f${n}`))n++;state.fns.push({name:`f${n}`,params:["x"],body:"wave(x * 3)"});preset=undefined;render();[...body.querySelectorAll(".fn input")].at(-1)?.focus()});
+    body.replaceChildren(field,err,g,pal,el("h5","","Functions"),...functions(),add);
+    const scrub=e=>{const r=g.getBoundingClientRect();held=Math.max(0,Math.min(state.n-1,Math.round((e.clientX-r.left-10)/(r.width-20)*(state.n-1))));draw()};
+    g.addEventListener("pointerdown",e=>{g.setPointerCapture(e.pointerId);scrub(e)});
+    g.addEventListener("pointermove",e=>e.buttons&&scrub(e));
+    for(const end of["pointerup","pointercancel"])g.addEventListener(end,()=>{held=undefined;draw()});
+    check();palette();
+  }
+  draw();
+}
+addEventListener("resize",draw);
+render();
+</script>
+</body>
+</html>
