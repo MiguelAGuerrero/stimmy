@@ -4,7 +4,7 @@
 // functions. Data in and data out: where a value is written, what it gives
 // each copy, what may be read there.
 
-import { arrange, CONSTANTS, controlName, controlsOf, evaluate, withOwn, controlWritten, COPY_WORDS, NEIGHBOURS, copyCentres, FUNCTIONS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type Formula, type OwnFunction, type Registry } from "../../src/scene/index.ts";
+import { arrange, CONSTANTS, controlName, controlsOf, evaluate, withOwn, controlWritten, COPY_WORDS, PARENT_WORDS, NEIGHBOURS, copyCentres, FUNCTIONS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type PathSettings, type Formula, type OwnFunction, type Registry } from "../../src/scene/index.ts";
 
 /** A value that may be a formula: a property of what a group's copies hold. */
 export interface FormulaAt {
@@ -22,8 +22,8 @@ export interface FormulaAt {
   readonly copies: readonly string[];
   /** What a copy knows of itself there (`index`, `count`, `position`): none for a shape that is not one of several. */
   readonly words: readonly string[];
-  /** How it is worked out: a shape's value a copy at a time, a layout's knob (read by every copy), or one shape's own. */
-  readonly context: "copies" | "layout" | "one";
+  /** How it is worked out: a shape's value a copy at a time, a layout's knob (read by every copy), one shape's own, or a place (a group's or a shape's: one number, read by no copy). */
+  readonly context: "copies" | "layout" | "one" | "place";
   /** For a layout's knob, where it is written, down from the group's root. */
   readonly at?: readonly (string | number)[];
   /** For a layout's knob, its other knobs that are numbers, as they are. */
@@ -55,14 +55,34 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
   const kept = slot.opens === undefined ? readAt(root, slot.at) : undefined;
   const written: Formula = typeof kept === "number" || typeof kept === "string" ? kept : slot.kind.rest;
   const valuesOf = () => control.slots.filter((one) => one.property !== key && one.of === "values" && one.at[0] !== "path").map((one) => ({ key: one.property, label: one.property }));
+  // A place, turn, scale or opacity of a group or of one shape: one number, whatever copy reads it.
+  if (slot.opens === undefined && slot.at.at(-2) === "path") {
+    const holder = readAt(root, slot.at.slice(0, -2)) as { readonly count?: unknown; readonly path?: PathSettings } | undefined;
+    const is = holder?.path?.formulas?.[slot.key]?.is;
+    const beside = control.slots.filter((one) => one.at.at(-2) === "path" && one.key !== slot.key && one.at.length === slot.at.length);
+    const given: Record<string, number> = { ...PLACE_RESTS, ...(typeof holder?.count === "number" ? { count: holder.count } : {}) };
+    for (const [name, value] of Object.entries(holder?.path ?? {})) if (typeof value === "number") given[name] = value;
+    delete given[slot.key];
+    const others = [...(typeof holder?.count === "number" ? [{ key: "count", label: "count" }] : []), ...beside.map((one) => ({ key: one.key, label: one.key }))];
+    return { property, group, root, component, key, label, written: is ?? (typeof kept === "number" ? kept : slot.kind.rest), copies: [component], words: [], context: "place", others, given, at: slot.at };
+  }
   if (use.kind === "each") {
     if (!isArrangement(root) || slot.opens !== undefined || slot.of !== "values") return undefined;
-    // The copies of the shape itself, by the names an arrangement gives them.
-    const [, part] = new RegExp(`^${escaped(group)} › (.+) \\(each\\)$`).exec(component) ?? [];
-    const count = copyCentres(root, registry).length;
-    const copies = part === undefined || part.includes(" › ") ? [] : Array.from({ length: count }, (_, i) => `${group} ${i + 1} ${part}`).filter((name) => Object.hasOwn(components, name));
+    // The copies of the shape itself, by the names an arrangement gives them: `ring 3 bar`, and in a group that is
+    // itself one of several, `ring 3 inner 2 dot`.
+    const [, down] = new RegExp(`^${escaped(group)} › (.+) \\(each\\)$`).exec(component) ?? [];
+    if (down === undefined) return undefined;
+    const parts = down.split(" › ");
+    const named = new RegExp(`^${escaped(group)} ${parts.map((part) => `(\\d+) ${escaped(part)}`).join(" ")}$`);
+    const copies = Object.keys(components)
+      .map((name) => ({ name, at: named.exec(name)?.slice(1).map(Number) }))
+      .filter((one): one is { name: string; at: number[] } => one.at !== undefined && components[one.name]!.made === group)
+      .sort((a, b) => a.at.findIndex((n, k) => n !== b.at[k]) === -1 ? 0 : a.at[a.at.findIndex((n, k) => n !== b.at[k])]! - b.at[a.at.findIndex((n, k) => n !== b.at[k])]!)
+      .map((one) => one.name);
     if (copies.length === 0) return undefined;
-    return { property, group, root, component, key, label, written, copies, words: copies.length > 1 ? COPY_WORDS : [], context: "copies", others: valuesOf() };
+    // In a group that is itself a copy, which copy that one is can be read too.
+    const words = copies.length > 1 ? [...COPY_WORDS, ...(parts.length > 1 ? PARENT_WORDS : [])] : [];
+    return { property, group, root, component, key, label, written, copies, words, context: "copies", others: valuesOf() };
   }
   if (use.kind === "path") {
     // A knob of the layout, at the top of the group: every copy works it out for itself.
@@ -95,8 +115,72 @@ function writtenAt(from: unknown, at: readonly (string | number)[], value: unkno
   return { ...(from as object | undefined), [first]: next };
 }
 /** The group's root with `formula` written at `at`. */
-const rootWith = (at: FormulaAt, root: ArrangementRoot, formula: Formula, registry: Registry): ArrangementRoot | undefined =>
-  at.at !== undefined ? (writtenAt(root, at.at, formula) as ArrangementRoot) : withControl(at.group, root, at.component, at.key, formula, registry);
+function rootWith(at: FormulaAt, root: ArrangementRoot, formula: Formula, registry: Registry): ArrangementRoot | undefined {
+  if (at.at === undefined) return withControl(at.group, root, at.component, at.key, formula, registry);
+  if (at.context !== "place") return writtenAt(root, at.at, formula) as ArrangementRoot;
+  // A place is kept as its number, with the formula that gave it beside it.
+  const [where, name] = [at.at.slice(0, -1), String(at.at.at(-1))];
+  const path = (readAt(root, where) ?? {}) as PathSettings;
+  const { [name]: _was, ...rest } = path.formulas ?? {};
+  const gave = typeof formula === "number" ? formula : placeGives(formula, at.given ?? {}, root.functions);
+  const formulas = typeof formula === "number" ? rest : { ...rest, [name]: { is: formula, gave } };
+  const { formulas: _had, ...bare } = path;
+  return writtenAt(root, where, { ...bare, [name]: gave, ...(Object.keys(formulas).length === 0 ? {} : { formulas }) }) as ArrangementRoot;
+}
+/** What a place is where nothing is written. */
+const PLACE_RESTS: Readonly<Record<string, number>> = { x: 0, y: 0, angle: 0, scale: 1, opacity: 1, along: 0, wide: 1, tall: 1 };
+/** What a place's formula comes to, from the group's count and its other numbers. */
+function placeGives(formula: string, given: Readonly<Record<string, number>>, functions: ArrangementRoot["functions"]): number {
+  const value = evaluate(withOwn(formula, functions), given);
+  if (!Number.isFinite(value)) throw new Error("it does not come to a number");
+  return value;
+}
+
+/**
+ * `definition` with every place written as a formula worked out again: a count changed, or another of the group's
+ * numbers, and what reads it follows. One whose number was since set by hand (dragged on the scene) is a number
+ * again; one that can no longer be worked out keeps what it last gave.
+ */
+export function settled(definition: EntityDefinition): EntityDefinition {
+  let changed = false;
+  const walk = (thing: unknown, functions: ArrangementRoot["functions"]): unknown => {
+    if (Array.isArray(thing)) {
+      const next = thing.map((one) => walk(one, functions));
+      return next.some((one, i) => one !== thing[i]) ? next : thing;
+    }
+    if (typeof thing !== "object" || thing === null) return thing;
+    let out = thing as Record<string, unknown>;
+    for (const [key, value] of Object.entries(out)) {
+      if (key === "path" || key === "formulas" || key === "functions") continue;
+      const next = walk(value, functions);
+      if (next !== value) out = { ...out, [key]: next };
+    }
+    const path = out.path as PathSettings | undefined;
+    if (path?.formulas === undefined) return out;
+    const numbers: Record<string, number> = { ...PLACE_RESTS, ...(typeof out.count === "number" ? { count: out.count } : {}) };
+    for (const [name, value] of Object.entries(path)) if (typeof value === "number") numbers[name] = value;
+    const next: Record<string, unknown> = { ...path };
+    const formulas: Record<string, { is: string; gave: number }> = {};
+    for (const [name, { is, gave }] of Object.entries(path.formulas)) {
+      if ((path as Record<string, unknown>)[name] !== gave) continue;
+      const { [name]: _own, ...others } = numbers;
+      let now = gave;
+      try {
+        now = placeGives(is, others, functions);
+      } catch {
+        now = gave;
+      }
+      next[name] = now;
+      formulas[name] = { is, gave: now };
+    }
+    if (JSON.stringify(formulas) === JSON.stringify(path.formulas)) return out;
+    changed = true;
+    const { formulas: _had, ...bare } = next;
+    return { ...out, path: Object.keys(formulas).length === 0 ? bare : { ...bare, formulas } };
+  };
+  const arrangements = Object.fromEntries(Object.entries(definition.arrangements ?? {}).map(([name, root]) => [name, walk(root, root.functions) as ArrangementRoot]));
+  return changed ? { ...definition, arrangements } : definition;
+}
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** What is typed, as it is kept: a plain number a number, anything else a formula, spaces a keyboard puts in for its own reasons gone. */
@@ -114,6 +198,7 @@ export function withFormula(definition: EntityDefinition, at: FormulaAt, formula
 /** What `formula` at `at` gives each copy (one number for a shape that is not one of several), worked out as the scene would; throws, saying why, where it cannot be. */
 export function across(at: FormulaAt, formula: Formula, registry: Registry, functions: ArrangementRoot["functions"] = at.root.functions): number[] {
   if (typeof formula === "string" && formula.trim() === "") throw new Error("nothing is written");
+  if (at.context === "place") return [typeof formula === "number" ? formula : placeGives(formula, at.given ?? {}, functions)];
   const { functions: _had, ...bare } = rootWith(at, at.root, formula, registry)!;
   const root = (functions === undefined ? bare : { ...bare, functions }) as ArrangementRoot;
   const made = arrange(at.group, root, registry);
@@ -196,4 +281,33 @@ export function inserted(text: string, from: number, to: number, name: string, t
   const call = callOf(name, takes, chosen === "" ? first : chosen);
   const end = start + call.text.length;
   return { text: before + join + call.text + tail + after, ...(chosen === "" ? { from: start + call.from, to: start + call.to } : { from: end, to: end }) };
+}
+
+/** How a value is shown where its row is in pixels (a circle's width over its radius): shown = base + per × kept. */
+export interface Shown {
+  readonly per: number;
+  readonly base: number;
+  /** What its row calls it there: a circle's size is its width. */
+  readonly label?: string;
+}
+const plainly = (shown: Shown | undefined): boolean => shown === undefined || shown.per === 0 || (shown.per === 1 && shown.base === 0);
+const WRAPPED = /^\(\((.*)\) - (-?[\d.]+)\) \/ (-?[\d.]+)$|^\((.*)\) \/ (-?[\d.]+)$/;
+/** What is typed in the row's own measure, as it is kept in the engine's. */
+export function keptAs(typed: Formula, shown: Shown | undefined): Formula {
+  if (plainly(shown)) return typed;
+  const { per, base } = shown!;
+  if (typeof typed === "number") return +((typed - base) / per).toFixed(4);
+  return base === 0 ? `(${typed}) / ${per}` : `((${typed}) - ${base}) / ${per}`;
+}
+/** What is kept, as its row reads: what was typed if it was typed in this measure, else the kept formula brought into it. */
+export function shownAs(kept: Formula, shown: Shown | undefined): Formula {
+  if (plainly(shown)) return kept;
+  const { per, base } = shown!;
+  if (typeof kept === "number") return +(base + per * kept).toFixed(3);
+  const found = WRAPPED.exec(kept);
+  if (found !== null) {
+    const [typed, b, p] = found[1] !== undefined ? [found[1], Number(found[2]), Number(found[3])] : [found[4]!, 0, Number(found[5])];
+    if (p === per && b === base) return typed;
+  }
+  return base === 0 ? `${per} * (${kept})` : `${base} + ${per} * (${kept})`;
 }

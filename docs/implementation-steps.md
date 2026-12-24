@@ -4347,7 +4347,18 @@ Checked: type check, tests, build; each scene at rest, tapped, held, dragged and
 
 Checked: type check, 1121 tests (`test/radial.test.ts`: each design as its formulas say, at rest and played), build. On an emulated iPhone 13: each scene at rest, tapped and held, and in Edit a value of Sunburst, Rose and Shell opened as its formula. A step costs under 0.6 ms for the largest, Rose; Vigil is 0.9 in the same run. Not tried on a real phone.
 
-### Step 349: the drawer laid out by its height, and Add in columns (the owner: "a mock-up of using vertical columns instead of horizontal columns. So that way I have access to all of the shapes or components in view without having to scroll down"; "the height of the drawer determines the layout. For the standard height, we can use chips. For the collapsed view, we can show something like the toolbar"; "Build")
+### Step 349: formulas in a row's own measure, on a place, and `parent`
+
+- **Put inside lists the designs under Layouts**, as Add does (step 343): no Compositions heading is left.
+- **A formula is typed in the measure its row shows.** A circle's row is its width in pixels over a radius in the engine: `40 * 2` typed there is kept as `(40 * 2) / 2`, and read back as it was typed (`keptAs`, `shownAs` in `web/ui/formula-edits.ts`; the row's measure and name handed on by `measured` in `Ui`). The field is named as the row is, `width =`, and the graph is in pixels.
+- **A group's place, turn, scale and opacity, and one shape's, take a formula** of the group's count and its other numbers. No copy reads a place, so it is kept as the number it gives, the formula beside it (`path.formulas`, `{ is, gave }`), and worked out again after every edit (`settled`): more copies, and `-10 * count` follows. Dragged on the scene, the number no longer what the formula gave, it is a number again.
+- **`parent.index`, `parent.count`, `parent.position`**: a shape in a group that is itself one of several copies (a ring of rings) reads which copy its group is (`PARENT_WORDS`, over the `parent.i` the engine had). ƒ is offered on such nested shapes now, the graph across every copy of every copy; at the top `parent.index` is refused as not known.
+- A change passed from copy to copy is not a chain of neighbours reading each other (it would feed back on itself, a step a copy, with no time to set): it is the delay a layout gives each slot and the wave from the finger (steps 208 and 317), as the owner first put it, an event spread over area and time.
+- Not built: `nearest`, `first` and `last`; a place's keys are the engine's names (`y`, `angle`) beside rows named down and turn; a nested group's own place reading its parent's index.
+
+Checked: type check, tests, build; at 390×780: a circle's width as `40 * 2`, a ring's across as `-10 * count` following its count to 12, and a ring of rings' dots by `4 + 3 * parent.index + index`.
+
+### Step 350: the drawer laid out by its height, and Add in columns (the owner: "a mock-up of using vertical columns instead of horizontal columns. So that way I have access to all of the shapes or components in view without having to scroll down"; "the height of the drawer determines the layout. For the standard height, we can use chips. For the collapsed view, we can show something like the toolbar"; "Build")
 
 Mockups: `docs/mockups/add-columns.html`, `docs/mockups/drawer-heights.html`. On an upright phone only; larger screens and a phone on its side keep their layout.
 

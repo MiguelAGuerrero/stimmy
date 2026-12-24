@@ -26,8 +26,7 @@ test("a formula is offered where copies give it something to read, and nowhere e
   assert.equal(at.written, 30);
   assert.deepEqual(namesAt(at).filter((one) => one.of === "copy").map((one) => one.name), ["index", "count", "position"]);
   assert.ok(namesAt(at).some((one) => one.of === "value" && one.name === "width"));
-  assert.equal(formulaAt(open(ring(1)), LENGTH, LIBRARY), undefined);
-  assert.equal(formulaAt(open(ring(8)), "ring (path).x", LIBRARY), undefined);
+  assert.deepEqual(formulaAt(open(ring(1)), LENGTH, LIBRARY)!.words, []);
 });
 
 test("a formula written is each copy's own value, and one that cannot be read says why and changes nothing", () => {
@@ -69,8 +68,6 @@ test("one shape reads its own values and nothing of copies; a layout's knob is e
   assert.deepEqual(across(size, "15 * sqrt(4)", LIBRARY), [30]);
   assert.match(refusal(size, "10 * index", LIBRARY)!, /index.*not known here/);
   assert.equal((open(withFormula(dot, size, "15 * 2", LIBRARY)).components!.g!.properties!.radius as { rest: number }).rest, 30);
-  // Its place is the group's, which no copy reads.
-  assert.equal(formulaAt(dot, "g.x", LIBRARY), undefined);
   // A layout's knob.
   const ring = open(ring4());
   const radius = formulaAt(ring, "ring (path).ring.radius", LIBRARY)!;
@@ -84,7 +81,6 @@ test("one shape reads its own values and nothing of copies; a layout's knob is e
   const again = formulaAt(spiral, "ring (path).ring.radius", LIBRARY)!;
   assert.equal(again.written, "20 + 10 * index");
   assert.equal(formulaAt(open(withFormula(spiral, again, 50, LIBRARY)), "ring (path).ring.radius", LIBRARY)!.written, 50);
-  assert.equal(formulaAt(ring, "ring (path).x", LIBRARY), undefined);
 });
 const ring4 = () => ring(4);
 
@@ -96,4 +92,59 @@ test("a neighbour's values are offered to a copy among several, never to one sha
   assert.deepEqual(names("ring (path).ring.radius"), []);
   assert.deepEqual(names("g.radius", open({ ...base, arrangements: { g: { use: "circle", knobs: { size: 30 } } } } as unknown as EntityDefinition)), []);
   assert.deepEqual(across(formulaAt(open(ring(4)), LENGTH, LIBRARY)!, "previous.width + index", LIBRARY), [6, 7, 8, 9]);
+});
+
+test("a formula on a row shown in pixels is typed in pixels and kept in the engine's measure", async () => {
+  const { keptAs, shownAs } = await import("../web/ui/formula-edits.ts");
+  const width = { per: 2, base: 0 };
+  assert.equal(keptAs("40 + 10 * index", width), "(40 + 10 * index) / 2");
+  assert.equal(shownAs("(40 + 10 * index) / 2", width), "40 + 10 * index");
+  assert.equal(shownAs("15 * sqrt(4)", width), "2 * (15 * sqrt(4))");
+  assert.equal(keptAs(60, width), 30);
+  assert.equal(shownAs(30, width), 60);
+  const stroked = { per: 2, base: 4 };
+  assert.equal(shownAs(keptAs("50", stroked), stroked), "50");
+  assert.equal(keptAs("a + b", undefined), "a + b");
+  assert.equal(shownAs("a + b", { per: 1, base: 0 }), "a + b");
+});
+
+test("a group's place is a formula of its count and its other numbers, kept as the number it gives and worked out again", async () => {
+  const { settled } = await import("../web/ui/formula-edits.ts");
+  const ringed = open(ring(8));
+  const x = formulaAt(ringed, "ring (path).x", LIBRARY)!;
+  assert.equal(x.context, "place");
+  assert.deepEqual(x.words, []);
+  assert.ok(x.others.some((one) => one.key === "count") && x.others.some((one) => one.key === "scale"));
+  assert.deepEqual(across(x, "10 * count + scale", LIBRARY), [81]);
+  assert.match(refusal(x, "10 * index", LIBRARY)!, /index/);
+  const placed = withFormula(ringed, x, "10 * count", LIBRARY);
+  assert.deepEqual(placed.arrangements!.ring!.path, { x: 80, formulas: { x: { is: "10 * count", gave: 80 } } });
+  assert.equal(formulaAt(open(placed), "ring (path).x", LIBRARY)!.written, "10 * count");
+  assert.equal((open(placed).components!["ring (path)"]!.properties!.x as { rest: number }).rest, 80);
+  // More copies: the place follows.
+  const more = settled({ ...placed, arrangements: { ring: { ...placed.arrangements!.ring!, count: 12 } as ArrangementRoot } });
+  assert.equal(more.arrangements!.ring!.path!.x, 120);
+  // Moved by hand, it is a number again.
+  const dragged = settled({ ...placed, arrangements: { ring: { ...placed.arrangements!.ring!, path: { ...placed.arrangements!.ring!.path, x: 33 } } as ArrangementRoot } });
+  assert.deepEqual(dragged.arrangements!.ring!.path, { x: 33 });
+  assert.equal(settled(ringed), ringed);
+  // Back to a number, the formula is gone.
+  assert.deepEqual(withFormula(placed, formulaAt(open(placed), "ring (path).x", LIBRARY)!, 5, LIBRARY).arrangements!.ring!.path, { x: 5 });
+  // One shape's place too.
+  const dot = open({ ...base, arrangements: { g: { use: "circle", knobs: { size: 30 } } } } as unknown as EntityDefinition);
+  const down = formulaAt(dot, "g.y", LIBRARY)!;
+  assert.equal(down.context, "place");
+  assert.equal(withFormula(dot, down, "pi * 10", LIBRARY).arrangements!.g!.path!.y, Math.PI * 10);
+});
+
+test("in a group that is itself one of several copies, a shape reads which copy its group is", () => {
+  const nested = open({ ...base, arrangements: { g: { count: 3, steps: [{ use: "ring", knobs: { radius: 80 } }], each: { inner: { count: 2, steps: [{ use: "ring", knobs: { radius: 20 } }], each: { dot: { kind: "disc", properties: { radius: 4 } } } } } } } } as unknown as EntityDefinition);
+  const at = formulaAt(nested, "g › inner › dot (each).radius", LIBRARY)!;
+  assert.equal(at.copies.length, 6);
+  assert.deepEqual(at.words, ["index", "count", "position", "parent.index", "parent.count", "parent.position"]);
+  assert.deepEqual(across(at, "10 * parent.index + index", LIBRARY), [0, 1, 10, 11, 20, 21]);
+  // At the top there is no group above to read.
+  const top = formulaAt(open(ring(4)), LENGTH, LIBRARY)!;
+  assert.deepEqual(top.words, ["index", "count", "position"]);
+  assert.match(refusal(top, "parent.index", LIBRARY)!, /parent\.index.*not known here/);
 });

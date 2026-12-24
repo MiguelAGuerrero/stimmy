@@ -42,6 +42,7 @@ import { machineAt } from "./ui/machines.ts";
 import { chartKey, chartWord, createStateChart, subjectOf } from "./ui/state-chart.ts";
 import { createStateBand } from "./ui/state-band.ts";
 import { movedByState } from "./ui/chart-edits.ts";
+import { settled } from "./ui/formula-edits.ts";
 import { asFormula, formulaText, formulaView, type FormulaHooks } from "./ui/formula-view.ts";
 import { heldIn as heldInState, holds, lensed, ownKnobs, saidBy, unlensed, type Held } from "./ui/state-lens.ts";
 import { createStates, STATE_COLOUR, statesIn, withoutState, type States } from "./ui/states.ts";
@@ -3474,8 +3475,8 @@ focusBar = attachFocus({
   definition: () => shownDefinition(selected),
   formula: {
     // In a state, a value is the number it adds to whatever it is.
-    text: (property) => holding !== undefined ? undefined : formulaText(world.entities[selected]!.definition, property, LIBRARY),
-    view: (property, plain) => holding !== undefined ? undefined : formulaView(formulaHooks, property, plain),
+    text: (property, measure) => holding !== undefined ? undefined : formulaText(world.entities[selected]!.definition, property, LIBRARY, measure),
+    view: (property, plain, measure) => holding !== undefined ? undefined : formulaView(formulaHooks, property, plain, measure),
   },
   scene: {
     label: () => document.querySelector<HTMLElement>("#sceneLabel")?.textContent?.trim() || labelOf(selected),
@@ -3518,7 +3519,8 @@ focusBar = attachFocus({
         [definition, racks] = [kept.definition, [...kept.racks]];
       }
       // What an edit takes away takes the links on it too.
-      const left = pruned(allApart(definition), racks, LIBRARY);
+      // A place written as a formula follows what it reads.
+      const left = pruned(allApart(settled(definition)), racks, LIBRARY);
       // A motion the edit brought runs from the start.
       const had = world.entities[selected]!.definition.racks ?? {};
       const brought = Object.keys(left.definition.racks ?? {}).filter((rack) => !Object.hasOwn(had, rack) && !left.racks.includes(rack));

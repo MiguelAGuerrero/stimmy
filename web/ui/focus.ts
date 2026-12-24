@@ -90,7 +90,7 @@ export interface FocusHooks {
   /** Rebuild the chosen entity from this definition, and with these racks on, if given; a message if it was refused. */
   readonly change: (definition: EntityDefinition, racks?: readonly string[]) => string | undefined;
   /** A value as a formula: its text for a tile, and its own view with `plain` its number's row; undefined for one that cannot be (ui/formula-view.ts). */
-  readonly formula?: { readonly text: (property: string) => string | undefined; readonly view: (property: string, plain: HTMLElement) => HTMLElement | undefined };
+  readonly formula?: { readonly text: (property: string, measure?: { readonly per: number; readonly base: number }) => string | undefined; readonly view: (property: string, plain: HTMLElement, measure?: { readonly per: number; readonly base: number; readonly label?: string }) => HTMLElement | undefined };
   /** The racks on the chosen entity. */
   readonly racks: () => readonly string[];
   /** The bar was drawn: its header is new. */
@@ -1353,11 +1353,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
    * its links; `prefix` goes before a slider's own name (a step's knobs:
    * "ring."). What is no property of its own (a count) is a plain row.
    */
+  /** The measure each row drawn is shown in, by its property: a formula on it is typed and read in that. */
+  const measures = new Map<string, { readonly per: number; readonly base: number; readonly label?: string }>();
   const linkable = (ui: Ui, component: string, prefix = ""): Ui => ({
     ...ui,
     ...(prefix === "" ? { measuring: measuringOf(component), lock: () => lockOf(component) } : {}),
     wanted: (key) => wanted(`${component}.${prefix}${key}`),
     property: (key) => `${component}.${prefix}${key}`,
+    measured: (key, measure, label) => void (measure === undefined ? measures.delete(`${component}.${prefix}${key}`) : measures.set(`${component}.${prefix}${key}`, { per: measure.per, base: measure.base, label })),
     row: (key, control) => {
       const property = `${component}.${prefix}${key}`;
       if (!links().has(property)) return control.element;
@@ -1545,7 +1548,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       });
       following.set(row.key, tile.now);
       tile.element.classList.toggle("said", isSaid(row.key));
-      const formula = hooks.formula?.text(row.key);
+      const formula = hooks.formula?.text(row.key, measures.get(row.key));
       if (formula !== undefined) {
         tile.element.classList.add("fx-tile");
         tile.element.querySelector("b")!.textContent = formula;
@@ -1671,7 +1674,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // A value of a shape several copies hold may be a formula of which copy it is (ui/formula-view.ts).
     const spot = el("span", "");
     it.element.before(spot);
-    const formula = hooks.formula?.view(it.key, it.element);
+    const formula = hooks.formula?.view(it.key, it.element, measures.get(it.key));
     const alone = el("div", "value-alone", formula ?? it.element, ...unsaid([it.key]));
     if (mover !== undefined) {
       const trace = valueTrace(it, mover.colour);
@@ -2522,9 +2525,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         return b;
       }));
     };
-    into("Layouts", entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container !== undefined));
+    // The designs are layouts too, as in Add (step 343).
+    into("Layouts", [...entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container !== undefined), ...entriesIn(hooks.registry, "composition")]);
     into("Yours", hooks.parts.offered().filter(([name]) => slotsOfEntry(name, hooks.registry).length > 0));
-    into("Compositions", entriesIn(hooks.registry, "composition"));
     into("Paths", entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container === undefined));
     return box;
   };

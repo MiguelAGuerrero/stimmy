@@ -85,6 +85,8 @@ export interface Ui {
   readonly row?: (key: string, control: NumberControl) => HTMLElement;
   /** The property a key sets, as the views name it: given, a value written as a formula is a value of its view like any other (web/ui/formula-view.ts). */
   readonly property?: (key: string) => string;
+  /** Told the measure a row is shown in (its pixels), by what it sets: a formula on it is typed in that too. */
+  readonly measured?: (key: string, measure: Measure | undefined, label: string) => void;
   /** Whether a rare property has a row here all the same: it is linked, or being linked. */
   readonly wanted?: (key: string) => boolean;
   /** What is known of the shape whose rows these are, to show its width and height in pixels (measures.ts), and what goes after them. */
@@ -326,6 +328,8 @@ export function shapeRowsOf(of: ShapeOf, wanted: (key: string) => boolean = () =
 
 /** One property's slider, or its formula when it is not a number. */
 function propertyRow(row: { key: string; label: string; rest: number; range: { min: number; max: number }; whole?: boolean; choices?: readonly string[]; measure?: Measure }, value: Formula, ui: Ui, write: (value: Formula) => string | undefined, key: string, head: Node[] = []): HTMLElement {
+  // A formula's row is not measured (how large it comes out is not one number): it keeps the measure and the name it had as a number.
+  if (typeof value === "number") ui.measured?.(row.key, row.measure, row.label);
   if (typeof value !== "number") {
     return asValue(ui, row.key, formulaField(row.label, value, (formula) => write(formula)));
   }
