@@ -4875,7 +4875,14 @@ With nothing moving a thing yet its Motions view was blank, with no way to add o
 
 Checked: type check, tests, build. In Chromium on an emulated iPhone 13: every motion shown added to a ring and undone, several on a circle held in a ring, one removed and undone, the drawer at its lowest and tallest; and at 1280 by 800. No page errors. Not tried on a real phone.
 
-### Step 391: a hold that holds, and a tap that is only a tap (the owner, listening on a phone: "Held is choppy and not continuous like a real sustain"; "bug occurs at higher pitches, so there might be some speed up going on and an assumption that the playback marker will always stay the same for every variation of that part"; "A tap shouldn't trigger a release in the voice")
+### Step 391: a ceremony of its own for every built-in scene (the owner: "make all the presets work in the session")
+
+- **The other thirty have a closeout each** (`CEREMONIES`, `web/ceremony.ts`): the singers of Choir leave one at a time, Orbitals' worlds fall into their sun, Loom's cords are drawn out of one another, Lace is unpicked from its edge, Particles' last sparks fall. A scene of one's own still gathers in the middle (`GATHERS`).
+- **No dark spot where a lit body was**: a wide light that stays as a scene's ground lightens what is inside its radius, meant for the body over it. That goes with the first parts now (Choir showed it).
+
+Checked: type check, tests (every built-in scene begins to close from where it is and leaves nothing), build; the thirty new ones drawn at five moments of closing and looked at. Not tried on a real phone.
+
+### Step 392: a hold that holds, and a tap that is only a tap (the owner, listening on a phone: "Held is choppy and not continuous like a real sustain"; "bug occurs at higher pitches, so there might be some speed up going on and an assumption that the playback marker will always stay the same for every variation of that part"; "A tap shouldn't trigger a release in the voice")
 
 - **The cause, as the owner guessed.** A step lasts its gap's worth of time, but reads `lasts * rate` seconds of its stretch, and was cut where the stretch ran out. An Arp's own pattern goes two octaves up, four times as fast: on the example's tail, 42% of a held Arp two octaves up was silence, 27% a twelfth up, none at pitch.
 - **A step that runs out goes round** (`Step.round`, `voiceStep`): where a step of many would stop before the next begins, it lasts its time and goes round the later part of its stretch (from 40% in to its end), on the audio node's own loop, from one upward crossing of zero to another so the turn does not click (`playStep`); `mixed` in `web/sources/blended.ts` measures it the same way. Grains and a part played once are as they were.
