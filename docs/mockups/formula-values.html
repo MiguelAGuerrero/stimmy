@@ -192,10 +192,10 @@ function problem(name){try{parse(state.set[name]);for(const i of[0,1,state.n-1])
 function paint(canvas,st,mark){
   const by=Math.min(devicePixelRatio||1,2),w=canvas.clientWidth,h=canvas.clientHeight;
   if(canvas.width!==Math.round(w*by)){canvas.width=Math.round(w*by);canvas.height=Math.round(h*by)}
-  const g=canvas.getContext("2d");g.setTransform(by,0,0,by,0,0);g.clearRect(0,0,w,h);
-  const was=state;state=st;let all;
+  const g=canvas.getContext("2d");const was=state;state=st;let all;
+  // A formula that cannot be read yet leaves the picture as it was.
   try{all=Array.from({length:st.n},(_,i)=>slot(i))}catch{state=was;return}
-  state=was;
+  state=was;g.setTransform(by,0,0,by,0,0);g.clearRect(0,0,w,h);
   const far=Math.max(40,...all.map(s=>Math.hypot(Math.abs(s.radius)+Math.abs(s.length),Math.max(Math.abs(s.inner),Math.abs(s.outer))/2)));
   const k=(Math.min(w,h)/2-6)/far;
   g.translate(w/2,h/2);g.globalCompositeOperation="lighter";
@@ -251,11 +251,20 @@ function sketch(canvas,f,from=0,to=1){
 const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.append(...kids);return e};
 function insert(text,inside){
   const f=$("formula"),[a,b]=[f.selectionStart??f.value.length,f.selectionEnd??f.value.length];
-  const sel=f.value.slice(a,b);
-  const put=inside?`${text}(${sel})`:text;
-  f.value=f.value.slice(0,a)+put+f.value.slice(b);
-  const at=inside&&!sel?a+text.length+1:a+put.length;
-  f.focus({preventScroll:true});f.setSelectionRange(at,at);
+  const sel=f.value.slice(a,b),before=f.value.slice(0,a),after=f.value.slice(b);
+  // After a value it multiplies; a function comes with something in it, selected, so the formula is whole at every press.
+  const join=/[\w.)]\s*$/.test(before)?(/\s$/.test(before)?"* ":" * "):"";
+  const tail=/^\s*[\w.(]/.test(after)?" * ":"";
+  const arg=sel||"t";
+  // Every argument it takes, the first the one in hand.
+  const rest={pow:["2"],min:["1"],max:["0"],clamp:["0","1"],atan2:["1"]}[text]??(state.fns.find(fn=>fn.name===text)?.params.slice(1).map(()=>"1")??[]);
+  const all=text==="mix"?`0, 1, ${arg}`:text==="step"?`0.5, ${arg}`:[arg,...rest].join(", ");
+  const lead=text==="mix"?6:text==="step"?5:0;
+  const put=join+(inside?`${text}(${all})`:text)+tail;
+  f.value=before+put+after;
+  const from=before.length+join.length+text.length+1+lead;
+  f.focus({preventScroll:true});
+  if(inside&&!sel)f.setSelectionRange(from,from+arg.length);else{const at=before.length+put.length-tail.length;f.setSelectionRange(at,at)}
   state.set[chosen]=f.value;preset=undefined;check();palette();draw();
 }
 function key(label,cls,run,picture){
