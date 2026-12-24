@@ -4378,6 +4378,14 @@ Not yet: a scene that itself opens moved aside still has its picture in the midd
 
 Checked: type check, tests, build. On an emulated iPhone 13, from a scene of one's own with its shape 160 px right of the middle, opening Orbitals in Play with its script held back: the picture's middle at 96 of 390 px before, 195 after; the same from Edit, in the middle.
 
+### Step 352: the launcher's missing pictures (the owner: "Also vigil and some other scenes have no thumbnail")
+
+Circle, Flywheel, Vigil, Light show, Hum and Mandala had no picture on their cards where the page draws by WebGPU, as an iPhone's Safari can. A picture of layers is emptied by drawing nothing on it (`empties` in `web/render/layers.ts`), by a bare `THREE.Camera`, which three cannot make ready for WebGPU: the first time threw, and a still makes its layers anew for each scene, so any that began by emptying one had none. The scene itself lost only a frame. The camera is now an orthographic one. One's own scenes are drawn the same way, so those with such layers were missing theirs too.
+
+The checks before this ran on WebGL alone. Headless Chromium draws by WebGPU with `--enable-unsafe-webgpu --use-webgpu-adapter=swiftshader --enable-features=Vulkan,VulkanFromANGLE,DefaultANGLEVulkan --use-angle=vulkan --use-vulkan=swiftshader --disable-vulkan-surface`.
+
+Checked: type check, tests (`test/layers-first-draw.test.ts`, which fails with the old camera), build. On an emulated iPhone 13 by WebGPU: the stills of 26 of the 32 presets were made before, all 32 after; Vigil opened with no page error. That browser shows any WebGPU canvas as black, so the six were looked at by reading back the picture of layers itself. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

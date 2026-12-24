@@ -129,7 +129,8 @@ export function createLayers(renderer: THREE.WebGPURenderer): Layers {
    * picture's, and what was left there was blended again each frame (three r187).
    */
   const nothing = new THREE.Scene();
-  const nowhere = new THREE.Camera();
+  // A kind of camera that can be made ready to draw by: on WebGPU three does so as it first draws, and a bare one cannot be.
+  const nowhere = new THREE.OrthographicCamera();
   const empties = () => {
     renderer.autoClear = true;
     renderer.render(nothing, nowhere);
