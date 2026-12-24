@@ -293,6 +293,12 @@ export interface PathSettings extends Looks {
   readonly tall?: number;
   /** How much of it shows, with all it holds, as one picture. */
   readonly opacity?: number;
+  /**
+   * Those of its numbers written as formulas, each with what it gave: kept for whoever edits it, which works the
+   * number out again as what the formula reads changes (web/ui/formula-edits.ts, `settled`). Nothing here reads them:
+   * a path's place is one number, the same for every copy, so there is nothing to work out as the scene is made.
+   */
+  readonly formulas?: Readonly<Record<string, { readonly is: string; readonly gave: number }>>;
 }
 
 /** The unseen component an arrangement's copies are nested in: its path. */
@@ -384,7 +390,13 @@ interface Env {
 export const NEIGHBOUR = /^(previous|next)\.(.+)$/;
 /** The selectors a copy among several may read through. */
 export const NEIGHBOURS = ["previous", "next"] as const;
-const wordsOf = ({ i, n, t }: Vals): Vals => (i === undefined || n === undefined || t === undefined ? {} : { index: i, count: n, position: t });
+const wordsOf = ({ i, n, t, "parent.i": pi, "parent.n": pn, "parent.t": pt }: Vals): Vals => ({
+  ...(i === undefined || n === undefined || t === undefined ? {} : { index: i, count: n, position: t }),
+  // The copy of the group this one is in: which it is among its own.
+  ...(pi === undefined || pn === undefined || pt === undefined ? {} : { "parent.index": pi, "parent.count": pn, "parent.position": pt }),
+});
+/** What a copy in a group that is itself one of several copies knows of that one. */
+export const PARENT_WORDS = ["parent.index", "parent.count", "parent.position"] as const;
 export const COPY_WORDS = ["index", "count", "position"] as const;
 const scopeOf = (env: Env, extra: Vals = {}): Vals => ({ "room.w": 0, "room.h": 0, ...wordsOf(env.numbers), ...env.values, ...env.knobs, ...extra, ...env.numbers });
 
@@ -1827,7 +1839,7 @@ function placeOf(held: Made): Held {
 /** What a library shape's use says of it, said by the shape written out: its place among its properties. */
 function asShape(shape: ShapeMade, settings: PathSettings | undefined): Partial<ShapeMade> {
   if (settings === undefined) return {};
-  const { blend, clip, mask, hidden, ...place } = settings;
+  const { blend, clip, mask, hidden, formulas: _formulas, ...place } = settings;
   return { ...looksOf({ blend, clip, mask, hidden }), properties: { ...shape.properties, ...place } };
 }
 

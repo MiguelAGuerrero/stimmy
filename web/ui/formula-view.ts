@@ -7,9 +7,9 @@
 // What is written is kept as it is typed while it can be worked out (the scene
 // follows), and whatever cannot is said under the field and not kept.
 
-import { CONSTANTS, FUNCTIONS, readFunction, writtenFunction, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
+import { CONSTANTS, FUNCTIONS, readFunction, writtenFunction, type EntityDefinition, type Formula, type Registry } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
-import { across, formulaAt, inserted, namesAt, refusal, said, tidied, withFormula, withFunction, type FormulaAt, type Named } from "./formula-edits.ts";
+import { across, formulaAt, inserted, keptAs, shownAs, type Shown, namesAt, refusal, said, tidied, withFormula, withFunction, type FormulaAt, type Named } from "./formula-edits.ts";
 import { icon } from "./icons.ts";
 
 export interface FormulaHooks {
@@ -24,9 +24,9 @@ export interface FormulaHooks {
 }
 
 /** The formula `property` is written as, for its tile; undefined for a number. */
-export function formulaText(definition: EntityDefinition, property: string, registry: Registry): string | undefined {
+export function formulaText(definition: EntityDefinition, property: string, registry: Registry, measure?: Shown): string | undefined {
   const written = formulaAt(definition, property, registry)?.written;
-  return typeof written === "string" ? written : undefined;
+  return typeof written === "string" ? String(shownAs(written, measure)) : undefined;
 }
 
 /** The values shown as formulas though a number is all that is written yet: ƒ was pressed on them. */
@@ -59,13 +59,15 @@ function sketch(fn: (x: number) => number, to: number, colour: string): HTMLCanv
  * The view of the value `property`, with `plain` its number's row; undefined for a value that cannot be a formula,
  * which is then shown as it always was.
  */
-export function formulaView(hooks: FormulaHooks, property: string, plain: HTMLElement): HTMLElement | undefined {
+export function formulaView(hooks: FormulaHooks, property: string, plain: HTMLElement, measure?: Shown): HTMLElement | undefined {
   const found = formulaAt(hooks.definition(), property, hooks.registry);
   if (found === undefined) return undefined;
   let at: FormulaAt = found;
+  // Named as its row is: a circle's size is its width there.
+  const label = measure?.label ?? (plain.querySelector(".knob-name")?.textContent?.trim() || found.label);
   const toggle = el("button", "fx-toggle", "ƒ");
   toggle.type = "button";
-  toggle.setAttribute("aria-label", `${at.label}: a formula`);
+  toggle.setAttribute("aria-label", `${label}: a formula`);
   const asFormula = typeof at.written === "string" || opened.has(property);
   toggle.setAttribute("aria-pressed", String(asFormula));
   if (!asFormula) {
@@ -77,19 +79,22 @@ export function formulaView(hooks: FormulaHooks, property: string, plain: HTMLEl
     return el("div", "fx fx-plain", plain, toggle);
   }
 
-  let text = String(at.written);
+  // Typed and read in the row's own measure (a circle's width), kept in the engine's (its radius).
+  let text = String(shownAs(at.written, measure));
+  const typedNow = (): Formula => keptAs(tidied(input.value), measure);
+  const inMeasure = (value: number): number => (measure === undefined ? value : measure.base + measure.per * value);
   const input = el("input", "fx-input");
   Object.assign(input, { value: text, autocomplete: "off", spellcheck: false, autocapitalize: "off", inputMode: "text" });
   input.setAttribute("autocorrect", "off");
   input.setAttribute("enterkeyhint", "done");
-  input.setAttribute("aria-label", `${at.label} =`);
+  input.setAttribute("aria-label", `${label} =`);
   const shown = el("div", "fx-shown");
   shown.setAttribute("aria-hidden", "true");
   const keep = el("button", "fx-keep", "ƒ+");
   keep.type = "button";
   keep.hidden = !at.words.includes("position");
   keep.setAttribute("aria-label", "Save as a function");
-  const field = el("div", "fx-field", el("label", "", `${at.label} =`), el("div", "fx-typed", shown, input), keep);
+  const field = el("div", "fx-field", el("label", "", `${label} =`), el("div", "fx-typed", shown, input), keep);
   const suggest = el("div", "fx-suggest scroll-x");
   suggest.setAttribute("role", "group");
   suggest.setAttribute("aria-label", "Complete");
@@ -124,7 +129,7 @@ export function formulaView(hooks: FormulaHooks, property: string, plain: HTMLEl
     pen.setTransform(by, 0, 0, by, 0, 0);
     let each: number[];
     try {
-      each = across(at, tidied(input.value), hooks.registry);
+      each = across(at, typedNow(), hooks.registry).map(inMeasure);
     } catch {
       return;
     }
@@ -137,7 +142,7 @@ export function formulaView(hooks: FormulaHooks, property: string, plain: HTMLEl
       pen.font = "600 20px ui-monospace, SFMono-Regular, Menlo, monospace";
       pen.textAlign = "left";
       pen.fillText(is, 10, h / 2 + 7);
-      graph.setAttribute("aria-label", `${at.label} ${is}`);
+      graph.setAttribute("aria-label", `${label} ${is}`);
       return;
     }
     let [low, high] = [Math.min(0, ...each), Math.max(0, ...each)];
@@ -167,13 +172,13 @@ export function formulaView(hooks: FormulaHooks, property: string, plain: HTMLEl
     pen.textAlign = "right";
     pen.fillText(say(low), w - R, 11);
     pen.fillText(`index ${n - 1}`, w - R, h - 4);
-    graph.setAttribute("aria-label", `${at.label} for each copy, from ${say(Math.min(...each))} to ${say(Math.max(...each))}`);
+    graph.setAttribute("aria-label", `${label} for each copy, from ${say(Math.min(...each))} to ${say(Math.max(...each))}`);
   };
 
   /** Keep what is written, if it can be worked out; say why where it cannot. */
   let kept = text;
   const commit = () => {
-    const next = tidied(input.value);
+    const next = typedNow();
     const refused = refusal(at, next, hooks.registry) ?? (String(next) === kept ? undefined : said(hooks.change(withFormula(hooks.definition(), at, next, hooks.registry)) ?? "") || undefined);
     why.textContent = refused ?? "";
     field.classList.toggle("bad", refused !== undefined);
@@ -295,7 +300,7 @@ export function formulaView(hooks: FormulaHooks, property: string, plain: HTMLEl
       const name = fresh();
       const body = input.value.replace(/\bposition\b/g, "x");
       let next = withFunction(hooks.definition(), at.group, name, { params: ["x"], body });
-      next = withFormula(next, formulaAt(next, property, hooks.registry) ?? at, `${name}(position)`, hooks.registry);
+      next = withFormula(next, formulaAt(next, property, hooks.registry) ?? at, keptAs(`${name}(position)`, measure), hooks.registry);
       if (hooks.change(next) === undefined) hooks.again();
     };
   };
@@ -330,7 +335,7 @@ export function formulaView(hooks: FormulaHooks, property: string, plain: HTMLEl
   toggle.addEventListener("click", () => {
     let first = 0;
     try {
-      first = across(at, tidied(input.value), hooks.registry)[0] ?? 0;
+      first = across(at, typedNow(), hooks.registry)[0] ?? 0;
     } catch {
       first = 0;
     }
