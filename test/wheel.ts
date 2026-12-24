@@ -1,5 +1,5 @@
 // Two compositions of the library in one entity, one on a turning wheel: what
-// tests hold arrangements by, as Garden was until step 342.
+// tests hold arrangements by, as Garden was until step 343.
 
 import type { EntityDefinition, SceneDefinition } from "../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";

@@ -4257,6 +4257,28 @@ Checked: type check, 1079 tests, build; at 390×780, 320×568 and 402×874 a gro
 
 Checked: type check, 1079 tests, build; at 390×664, 320×568, 750×342 and 1400×900 with a loop playing: a folder and a file brought in from the pad, ‹ and Escape, the loop still on its zone and the mode never leaving Play; on the phone a sound made in the synthesizer; Import from Edit going back to the scene's sounds. Not tried on a real phone.
 
+### Step 343: the older scenes made again (the owner: "revamp some of the older scenes to use our current implementations ... to see how much more polished and developed they could be with the current feature set")
+
+Made in place, under the same names, so what was kept of one's own from them stays as it was. Each now has a voice played by touch, a drag that does something, and a touch that travels.
+
+- **Circle.** The disc has light and shade clipped to it, and a corona of 36 petals behind it: a tap goes round them from where it lands, a drag leads it, and four even beats open it. Its data is still only data (`web/entities/circle.ts`). **Hum** inherits all of it; its petals show how loud it is.
+- **Mandala.** Seven rings that breathe one after another (`ago`); a hold rounds its petals into circles, a drag twists the rings against each other.
+- **Garden.** Five flowers, each an entity with a state of its own: a bud until tapped, awake about nine seconds. A sky with a clipped crescent, hills and fireflies.
+- **Particles.** A fountain, fireworks where the tap lands, a shell let go by a hold, trails and bloom on the scene.
+- **Orbitals.** Worlds with day and night (a clipped disc set off from the sun), rings, moons and a belt; a drag tips the whole system.
+- **Light show.** A ball of clipped mirrors and beams that add (Screen); it takes up the beat. A build-up throbs twice a second: a faster strobe, tried first, was over the three flashes a second that can harm.
+- **Tessellation.** One entity of 91 tiles rather than a repeated one: a tiling that goes between stars, hexagons and triangles by the numbers its copies share.
+- **Ripples.** Lilies that rock as the rings reach them, and a koi made of thirty discs, each where the first was a little earlier.
+- **Kaleidoscope** and **Comets**, a lighter hand: more for the folds to work on, bloom, a shoal and stars, and a drag.
+
+What it cost: a step takes up to about 1.4 ms on the container for Garden, Orbitals and Tessellation, near Vigil's 1.0 (they were at 0.1), most of it motions played once for each copy because each hears the touch at its own time. A motion with a detector in it (`opens`, 151 nodes) is worth keeping off copies.
+
+What they showed is missing: `clip` is to the layer beneath and not to a shape by name, a layout's values cannot be a formula of a turning place, and rings of a pond still do not interfere.
+
+The circle, the garden and the tiles as they were are kept for the tests that hold the engine by them (`test/circle.ts`, `test/wheel.ts`, `test/field.ts`). The comparison with the reference step runs fewer steps over a patch of thousands of nodes, which repeats the same few for each copy.
+
+Checked: type check, tests, build; each scene at rest, tapped, held, dragged and tapped in time, and opened in Edit, on an emulated iPhone 13. Not tried on a real phone, where the frame rate of the heaviest is still to be seen.
+
 ## Not built yet, or open
 
 | Item | Status |

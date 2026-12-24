@@ -89,6 +89,7 @@ const SKY = {
     "moon light": { kind: "glow", parent: "moon", anchor: "edge", properties: { spread: { rest: 26 }, strength: { rest: 0.3 }, ...colour("fill", 0.85, 0.08, 95) } },
     // The dark of it, clipped to it: a crescent.
     "moon shade": { kind: "disc", parent: "moon", clip: "inside", properties: { radius: { rest: 20 }, x: { rest: -9 }, y: { rest: -4 }, ...colour("fill", 0.3, 0.07, 285) } },
+    air: played(BEHAVIOURS.Sparkle!, undefined, { level: 0.35, note: 79, wave: 0, bright: 7000 }),
     far: hill(-130, 108, 0.3, 260),
     near: hill(120, 136, 0.24, 200),
   },

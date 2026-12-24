@@ -94,7 +94,7 @@ for (const [name, entry] of Object.entries(SCENES)) {
     const patches = patchesOf(entry.scene);
     // Copies of one entity differ only in their constants: a few of them stand for all.
     // A patch of thousands of nodes is the same few again and again, for each copy: fewer steps try as many of each.
-    patches.slice(0, 12).forEach((patch, i) => holdTo(patch, Math.round(Math.min(900, Math.max(240, 900 * 1500 / Object.keys(patch.nodes).length))), 7 + i));
+    patches.slice(0, 12).forEach((patch, i) => holdTo(patch, Math.round(Math.min(900, Math.max(240, 900 * 1500 / Object.keys(patch.nodes ?? {}).length))), 7 + i));
   });
 }
 

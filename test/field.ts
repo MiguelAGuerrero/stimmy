@@ -1,5 +1,5 @@
 // A field of tiles, one placement repeated: what tests and the bench measure
-// copies by, as Tessellation was until step 342. Its own scene has moved on.
+// copies by, as Tessellation was until step 343. Its own scene has moved on.
 
 import type { EntityDefinition, SceneDefinition } from "../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";

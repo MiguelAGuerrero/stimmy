@@ -24,7 +24,7 @@ const start = (name: string) => {
 };
 
 test("every voice is on something that is there, and every motion a voice plays has its voice", () => {
-  for (const name of ["choir", "bars", "lotus", "quilt", "flywheel", "ribbon", "eclipse", "dawn", "lens", "moire", "lattice", "pebble", "locket", "seasons"]) {
+  for (const name of ["choir", "bars", "lotus", "quilt", "flywheel", "ribbon", "eclipse", "dawn", "lens", "moire", "lattice", "pebble", "locket", "seasons", "orbitals", "particles", "lights", "tessellation", "ripples", "mandala", "garden", "kaleidoscope", "comets"]) {
     const { definition } = start(name);
     const voices = playedVoicesOf(definition).map((it) => it.name);
     assert.ok(voices.length > 0, name);
@@ -296,7 +296,7 @@ test("vigil: the turn from one volley to the next grows by the same each time, a
   for (const speed of speeds()) assert.ok(Math.abs(speed - 112) < 1e-6, "and let go, they all go on");
 });
 
-// The older scenes, made again (step 342): the same promises, kept by what they are made of now.
+// The older scenes, made again (step 343): the same promises, kept by what they are made of now.
 
 test("garden: a tap wakes the flower it lands on for a while, and no other", () => {
   const world = createScene(BUILT_IN.garden!.scene, LIBRARY);
