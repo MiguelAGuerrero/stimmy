@@ -75,7 +75,7 @@ test("only a scene with a free polygon keeps corners, each in its row's place", 
 });
 
 test("a line and every straight shape fill a path, sized to it, and take a link on a property of theirs", () => {
-  for (const [use, kind, size] of [["straight line", "line", "length"], ["triangle", "free", "radius"], ["square", "free", "radius"], ["rectangle", "free", "radius"], ["polygon", "free", "radius"], ["sharp star", "polygon", "radius"]] as const) {
+  for (const [use, kind, size] of [["straight line", "line", "length"], ["triangle", "free", "radius"], ["square", "free", "radius"], ["rectangle", "free", "radius"], ["polygon", "free", "radius"], ["sharp star", "polygon", "radius"], ["solid ring", "disc", "radius"]] as const) {
     const held = fitted({ use }, 20, LIBRARY);
     const made = Object.values(arrange("g", { count: 5, steps: [{ use: "ring" }], each: { it: held } }, LIBRARY)).filter((c) => c.kind === kind);
     assert.equal(made.length, 5, use);

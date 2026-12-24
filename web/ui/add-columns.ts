@@ -84,9 +84,13 @@ export function pictureLines(root: ArrangementRoot, registry: Registry): Picture
     const copies = copiesAfter({ ...root, count: DOTS } as ArrangementRoot, 1, registry);
     lines = copies.map(({ x, y }) => ({ line: [{ x, y }], closed: false }));
   } else {
-    lines = seen.map(([name, use]) => {
+    lines = seen.flatMap(([name, use]) => {
       const { line, ...how } = outline(use.kind, values[name]!, seen.length > MANY ? 8 : 64);
-      return { line: line.map((p) => placed(name, p)), ...how };
+      // One with no fill is its stroke: its edge, and where the stroke ends inside it.
+      const { fillAmount = 1, strokeWidth = 0, radius = 0 } = values[name]!;
+      if (fillAmount > 0 || strokeWidth <= 0) return [{ line: line.map((p) => placed(name, p)), ...how }];
+      const inner = outline(use.kind, { ...values[name]!, radius: Math.max(0, radius - strokeWidth) }, 64).line;
+      return [line, inner].map((it) => ({ line: it.map((p) => placed(name, p)), closed: how.closed, hollow: true }));
     });
   }
   const all = lines.flatMap(({ line }) => line).filter(({ x, y }) => Number.isFinite(x) && Number.isFinite(y));

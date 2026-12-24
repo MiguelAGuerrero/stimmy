@@ -459,9 +459,17 @@ const STRAIGHT: Readonly<Record<string, LibraryEntry>> = {
   },
 };
 
-/** A form's presets, each a shape with a size knob. */
+/** A circle with no fill, its stroke all there is. "ring" is a path's name, so the shape's is longer. */
+const RING: LibraryEntry = {
+  group: "shape",
+  about: "a circle with no fill: a line as thick as its stroke, seen through",
+  knobs: { size: { default: 12, min: 0, max: 500 } },
+  makes: { kind: "disc", properties: { radius: "size", fillAmount: 0, strokeWidth: "min(40, size * 0.25)", "stroke.l": 0.812, "stroke.c": 0.086, "stroke.h": 258.2 } },
+};
+
+/** A form's presets, each a shape with a size knob, and the ring beside the circle. */
 const ROUNDED: Record<string, LibraryEntry> = Object.fromEntries(
-  Object.entries(FORMS).map(([name, form]) => [
+  Object.entries(FORMS).flatMap(([name, form]) => [[
     name,
     {
       group: "shape",
@@ -469,7 +477,7 @@ const ROUNDED: Record<string, LibraryEntry> = Object.fromEntries(
       knobs: { size: { default: 12, min: 0, max: 500 } },
       makes: { kind: "form", properties: { radius: "size", points: form.points, pinch: form.pinch, round: form.round } },
     } satisfies LibraryEntry,
-  ]),
+  ], ...(name === "circle" ? [["solid ring", RING] as [string, LibraryEntry]] : [])]),
 );
 
 /** What a composition holds until something else is put there, fitted where it was. */

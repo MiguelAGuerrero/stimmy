@@ -418,7 +418,10 @@ function material(cornered: boolean): THREE.MeshBasicNodeMaterial {
   const own = attribute<"vec4">("shapeOwn", "vec4");
   // With the corners, all a phone passes to the fragment stage: 15 vectors at least.
   const at = attribute<"vec4">("shapeEdge", "vec4");
-  const edge = { rounding: at.x, stroke: at.y, blur: at.z, line: varying(oklchToLinearNode(attribute<"vec4">("shapeStroke", "vec4").xyz)) };
+  const stroked = attribute<"vec4">("shapeStroke", "vec4");
+  // The stroke's colour, and in the same vector how much of the fill shows.
+  const inked = varying(vec4(oklchToLinearNode(stroked.xyz), stroked.w.oneMinus()));
+  const edge = { rounding: at.x, stroke: at.y, blur: at.z, line: inked.xyz, filled: inked.w };
   const corners = !cornered ? [] : Array.from({ length: CORNER_ROW / 4 }, (_, k) => attribute<"vec4">(`shapeCorners${k}`, "vec4"));
   const listed = corners.slice(0, corners.length * 2 / 3).flatMap((two) => [two.xy, two.zw]).map((at, k) => ({ at, side: corners[corners.length * 2 / 3 + Math.floor(k / 4)]![(["x", "y", "z", "w"] as const)[k % 4]!] }));
   // The square reaches `extent` each way from the row's centre. A box that is not square is as long as that, and turned as the shape is.

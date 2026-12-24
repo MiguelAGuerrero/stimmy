@@ -29,7 +29,9 @@ test("every body has a stroke and a shadow, light has neither, and what has corn
   const having = (property: string) => Object.entries(COMPONENTS).filter(([, kind]) => kind.properties[property] !== undefined).map(([name]) => name);
   assert.deepEqual(having("strokeWidth"), ["disc", "polygon", "free", "ribbon", "form"]);
   assert.deepEqual(having("shadowAmount"), ["disc", "polygon", "free", "ribbon", "form"]);
+  assert.deepEqual(having("fillAmount"), ["disc", "polygon", "free", "ribbon", "form"]);
   assert.deepEqual(having("rounding"), ["polygon", "free"]);
+  assert.deepEqual(Object.entries(COMPONENTS).filter(([, kind]) => kind.properties.width?.label === "thickness").map(([name]) => name), ["ring", "line", "ribbon"], "what is a line says how thick it is");
   for (const kind of Object.values(COMPONENTS)) for (const [name, property] of Object.entries(kind.properties)) if (property.with !== undefined) assert.ok(kind.properties[property.with], `${name} goes with ${property.with}`);
 });
 
@@ -55,6 +57,23 @@ test("a shadow is the shape once more, behind it, moved, blurred and in its own 
   assert.deepEqual([shadow[17], shadow[18]], [0, 7]);
   assert.deepEqual([body[17], body[18]], [4, 0]);
   near(drawing.lit.bottom, -79);
+});
+
+test("a shape with its fill taken away is its stroke, and so is its shadow", () => {
+  assert.equal(drawn(entity({ it: use("disc", {}) })).row(0)[23], 0, "filled at rest");
+  assert.ok(drawn(entity({ it: use("disc", { fillAmount: 0, strokeWidth: 6 }) })).row(0).every(Number.isFinite), "its own colour is not read, and none is written in its place");
+  const { drawing, row } = drawn(entity({ it: use("disc", { fillAmount: 0, strokeWidth: 6, "stroke.h": 40, shadowAmount: 1, "shadow.h": 200 }) }));
+  assert.equal(drawing.count, 2);
+  const [shadow, body] = [row(0), row(1)];
+  assert.deepEqual([body[17], body[23]], [6, 1]);
+  near(body[22]!, 40);
+  assert.deepEqual([shadow[17], shadow[23]], [6, 1], "the shadow of a ring is a ring");
+  near(shadow[22]!, 200, "all in the shadow's colour");
+});
+
+test("a ring's line is as thick as it says, as it was drawn before at rest", () => {
+  assert.deepEqual(drawn(entity({ it: use("ring", { radius: 50 }) })).row(0).slice(8, 10), [50, 2.5]);
+  assert.deepEqual(drawn(entity({ it: use("ring", { radius: 50, width: 12, scale: 2 }) })).row(0).slice(8, 10), [100, 24]);
 });
 
 test("a shape fades with its shadow as one picture", () => {
@@ -123,6 +142,7 @@ test("what only goes with a stroke or a shadow is folded away until there is one
 test("a shape a group's copies hold offers the same, and each copy is given it", () => {
   const keys = (properties: Record<string, number>) => shapeRowsOf(shapeOf({ kind: "polygon", properties }, LIBRARY)!).map((row) => row.key);
   assert.ok(["rounding", "strokeWidth", "shadowAmount"].every((key) => keys({}).includes(key)));
+  assert.ok(keys({}).includes("fill.l") && !keys({ fillAmount: 0, strokeWidth: 2 }).includes("fill.l"), "with no fill, its colour is the stroke's");
   assert.ok(!keys({}).includes("stroke.l") && keys({ strokeWidth: 2 }).includes("stroke.l"));
   const made = arrange("g", { count: 3, steps: [{ use: "ring" }], each: { it: { kind: "polygon", properties: { strokeWidth: 2, shadowAmount: 1 } } } }, LIBRARY);
   assert.equal(drawn(entity(made)).drawing.count, 6, "three copies, a shadow each");
