@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { instantiate, type EntityDefinition } from "../src/scene/index.ts";
-import { CIRCLE } from "../web/entities/circle.ts";
+import { CIRCLE } from "./circle.ts";
 import type { Knob } from "../web/ui/entity-graph.ts";
 import { heardShape, link, MOTIONS, suits, swapped, useOf, type Driver, type Linked } from "../web/ui/links.ts";
 

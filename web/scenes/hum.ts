@@ -7,7 +7,10 @@
 //   a tap       the disc grows and glows; the hum gets louder and brighter,
 //               and a chime is plucked an octave above it
 //   a hold      the disc shrinks and trembles; the hum drops, darkens and wobbles
+//   a drag      the hum is led too: higher to the right, brighter further up
 //   excitement  a bar of four beats: the hue swings, and the pitch swings with it
+//
+// And the hum is seen: the petals round it reach out as far as it is loud.
 //
 // Plain data: the circle's definition, with a voice added to its components,
 // links and behaviours.
@@ -64,12 +67,16 @@ const HUMMING_CIRCLE = {
     breathing: { ...CIRCLE.racks.breathing, moves: [...CIRCLE.racks.breathing.moves, { to: "voice.level", scale: 0.15 }] },
     // Excited, the pitch swings with the hue: 60 degrees of hue to 3 semitones.
     excitement: { ...CIRCLE.racks.excitement, moves: [...CIRCLE.racks.excitement.moves, { to: "voice.note", scale: 0.05 }, { to: "chime.note", scale: 0.05 }] },
+    // Led, up to a fifth either way, and brighter toward the top.
+    lead: { ...CIRCLE.racks.lead, moves: [...CIRCLE.racks.lead.moves, { to: "voice.note", from: "across", scale: 14 }, { to: "chime.note", from: "across", scale: 14 }, { to: "voice.bright", from: "up", scale: 3000 }] },
+    // How loud it is, the petals show.
+    sounds: { behaviour: "follows", on: "voice", in: { value: "voice.level" }, moves: [{ to: "corona › petal (each).scale", scale: 0.2 }] },
   },
 } as const;
 
 export const HUM = {
   inputs: DEFAULT_INPUTS,
   entities: {
-    circle: { definition: HUMMING_CIRCLE, racks: ["pulse", "squeeze", "breathing", "redness", "shake", "count", "hug", "excitement"], position: { x: 0, y: 0 } },
+    circle: { definition: HUMMING_CIRCLE, racks: Object.keys(HUMMING_CIRCLE.racks), position: { x: 0, y: 0 } },
   },
 } as const satisfies SceneDefinition;

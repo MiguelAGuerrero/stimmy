@@ -4,7 +4,7 @@ import type { Patch } from "../src/core/index.ts";
 import { compile, type Node, createState, step } from "../src/core/index.ts";
 import { gate, LIBRARY } from "../src/library/index.ts";
 import { buildNodes } from "../src/scene/index.ts";
-import { CIRCLE } from "../web/entities/circle.ts";
+import { CIRCLE } from "./circle.ts";
 
 const DT = 0.02;
 

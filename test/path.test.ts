@@ -5,7 +5,7 @@ import { addSpan, moveEdge } from "../web/sources/marks.ts";
 import { ACROSS, addPathPoint, dragAt, drawnPath, movePathPoint, placeAt, removePathPoint, type PathPoint } from "../web/sources/path.ts";
 import { marksIn, trimMarks } from "../web/sources/trim.ts";
 import { plainly } from "../web/scenes/mine.ts";
-import { SCENE } from "../web/scene.ts";
+import { SCENE } from "./circle.ts";
 import { DEFAULT_INPUTS, eventOf, givenBy, soundWords } from "../web/vocabulary.ts";
 
 const near = (a: number, b: number, by = 1e-9) => assert.ok(Math.abs(a - b) <= by, `${a} is not ${b}`);

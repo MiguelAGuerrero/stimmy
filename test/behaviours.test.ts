@@ -5,8 +5,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, instantiate, type BehaviourUse } from "../src/scene/index.ts";
-import { SCENE } from "../web/scene.ts";
-import { CIRCLE } from "../web/entities/circle.ts";
+import { SCENE } from "./circle.ts";
+import { CIRCLE } from "./circle.ts";
 import { behavioursOn, chainOf, freshName, movesFor, runBehaviour, sourcesOf, targetsOf, withBehaviour } from "../web/ui/behaviours.ts";
 
 const live = createScene(SCENE, LIBRARY).entities.circle!;

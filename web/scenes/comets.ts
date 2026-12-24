@@ -1,21 +1,41 @@
 // Comets: seven small lights circling, and two effects on the whole picture
-// (docs/effects-plan.md): trails, then bloom, so the trails shine too. The
-// scene holds seven discs; every streak is the finished picture remembered.
+// (docs/effects-plan.md): trails, then bloom, so the trails shine too. Every
+// streak is the finished picture remembered. A shoal of sparks goes the other
+// way inside them, and far stars twinkle behind.
 //
 //   a tap     the trails are thrown out from the middle, and the light flares
 //   a hold    the trails lengthen, and the lights hurry
+//   a drag    all of them are led, their streaks bending after the finger
 //   build-up  the lights draw in
 
 import type { EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
-import { colour, HELD, TAPPED, turning } from "./build.ts";
+import { BEHAVIOURS } from "../sources/voice.ts";
+import { colour, HELD, LED, played, TAPPED, turning } from "./build.ts";
 
+const COMETS_ROUND = 7;
 const LIGHTS = {
-  components: {},
+  components: {
+    // A faint middle for what circles it.
+    core: { kind: "glow", properties: { spread: { rest: 44 }, strength: { rest: 0.2 }, ...colour("fill", 0.75, 0.13, 290) } },
+    voice: played(BEHAVIOURS.Echo!, undefined, { level: 0.5, note: 57, wave: 2, bright: 3400 }),
+  },
+  arrangements: {
+    stars: {
+      count: 40,
+      steps: [{ use: "seeds", knobs: { spread: 34 } }, { use: "twinkle", knobs: { amount: 0.5, period: 3 } }],
+      each: { star: { kind: "form", properties: { radius: "1 + 1.6 * hash", "fill.l": 0.8, "fill.c": 0.05, "fill.h": "200 + 120 * hash(i + 4)", alpha: 0.4 } } },
+    },
+    shoal: {
+      count: 12,
+      steps: [{ use: "ring", knobs: { radius: 34 } }, { use: "orbit", knobs: { radius: 13, period: 2.6, ripple: 5 } }],
+      each: { spark: { kind: "disc", properties: { radius: "1.6 + 1.6 * hash", "fill.l": 0.92, "fill.c": 0.1, "fill.h": "270 + 80 * hash" } } },
+    },
+  },
   repeats: {
     // Each on an arm of its own, a little further out and in and out by turns, so their paths cross.
     comet: {
-      count: 7,
+      count: COMETS_ROUND,
       components: {
         arm: { kind: "pivot" },
         light: { kind: "disc", parent: "arm", properties: { radius: { rest: 7 }, x: { rest: 95 }, ...colour("fill", 0.85, 0.13, 40) } },
@@ -46,8 +66,10 @@ const LIGHTS = {
   },
   links: [],
   racks: {
-    flare: { ...TAPPED, on: "comet 1 light", moves: [] },
-    chase: { ...HELD, on: "comet 1 light", moves: [] },
+    flare: { ...TAPPED, on: "comet 1 light", moves: [{ to: "core.strength", scale: 0.45 }, { to: "shoal (path).scale", scale: 0.7 }] },
+    chase: { ...HELD, on: "comet 1 light", moves: [{ to: "shoal (path).scale", scale: -0.5 }, { to: "core.spread", scale: 40 }] },
+    counter: { behaviour: "spins", on: "shoal (path)", in: { speed: 0.16 }, moves: [{ to: "shoal (path).angle", scale: -360 }] },
+    led: { ...LED, on: "core", knobs: { quick: 7, bounce: 0.3 }, moves: ["core", "shoal (path)", ...Array.from({ length: COMETS_ROUND }, (_, i) => `comet ${i + 1} arm`)].flatMap((to) => [{ to: `${to}.x`, from: "across", scale: 220 }, { to: `${to}.y`, from: "up", scale: -220 }]) },
   },
   exposes: { properties: [], events: {} },
 } as const satisfies EntityDefinition;
@@ -59,8 +81,7 @@ const WHOLE = {
   },
   properties: {},
   nodes: {},
-  links: [
-  ],
+  links: [],
   racks: {
     throw: { ...TAPPED, on: "trails", moves: [{ to: "trails.drift", scale: 1 }, { to: "bloom.amount", scale: 0.6 }] },
     lengthen: { ...HELD, on: "trails", moves: [{ to: "trails.length", scale: 1.2 }] },
@@ -72,7 +93,7 @@ export const COMETS = {
   inputs: DEFAULT_INPUTS,
   root: "scene",
   entities: {
-    lights: { definition: LIGHTS, racks: ["flare", "chase"], position: { x: 0, y: 0 } },
-    scene: { definition: WHOLE, racks: ["throw", "lengthen"], position: { x: 0, y: 0 }, label: "whole scene" },
+    lights: { definition: LIGHTS, racks: Object.keys(LIGHTS.racks), position: { x: 0, y: 0 } },
+    scene: { definition: WHOLE, racks: Object.keys(WHOLE.racks), position: { x: 0, y: 0 }, label: "whole scene" },
   },
 } as const satisfies SceneDefinition;

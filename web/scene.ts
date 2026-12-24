@@ -12,7 +12,7 @@ export const SCENE = {
   inputs: DEFAULT_INPUTS,
   entities: {
     // At the centre of the scene.
-    circle: { definition: CIRCLE, racks: ["pulse", "squeeze", "rise", "breathing", "redness", "shake", "count", "hug", "excitement"], position: { x: 0, y: 0 } },
+    circle: { definition: CIRCLE, racks: ["pulse", "squeeze", "rise", "breathing", "redness", "shake", "count", "hug", "wreath", "crossing", "glint", "petals", "lead", "opens", "excitement"], position: { x: 0, y: 0 } },
   },
   templates: {
     // Four rings at most at once, each live for a second, centred on the

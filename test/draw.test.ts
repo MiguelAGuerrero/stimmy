@@ -9,7 +9,7 @@ import { LIBRARY } from "../src/library/index.ts";
 import { createScene, stepScene, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
 import { drawScene } from "../web/render/draw.ts";
 import { KINDS, packFrame, ROW, SHAPES } from "../web/render/shapes.ts";
-import { TESSELLATION } from "../web/scenes/tessellation.ts";
+import { TESSELLATION } from "./field.ts";
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";
 
 

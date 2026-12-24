@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { ENTRIES, LIBRARY } from "../src/library/index.ts";
 import { arrange as arrangeWithPath, ARRANGEMENT_BUDGET, createScene, evaluate, expandRepeats, exposedInto, stepScene, hash, instantiate, layout, namesIn, parseFormula, guideOf, copyCentres, copiesActedOn, copiesAfter, groupsPicking, groupWeights, slotsOf, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
 import { isSettled } from "../src/core/index.ts";
-import { GARDEN } from "../web/scenes/garden.ts";
+import { GARDEN } from "./wheel.ts";
 
 /** What an arrangement makes but its path (the unseen component its copies nest in, tested on its own below). */
 const arrange = (...given: Parameters<typeof arrangeWithPath>) =>

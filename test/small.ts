@@ -3,8 +3,8 @@
 // circle becomes excited. The Circle scene had it until step 319.
 
 import type { EntityDefinition, SceneDefinition } from "../src/scene/index.ts";
-import { SCENE } from "../web/scene.ts";
-import { CIRCLE } from "../web/entities/circle.ts";
+import { SCENE } from "./circle.ts";
+import { CIRCLE } from "./circle.ts";
 
 export const SMALL_CIRCLE = {
   ...CIRCLE,

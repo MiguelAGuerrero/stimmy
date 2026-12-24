@@ -15,7 +15,7 @@ import { LIBRARY } from "../src/library/index.ts";
 import { createPool, createScene, stepPool, stepScene, wake, type Scene, type SceneDefinition } from "../src/scene/index.ts";
 import { drawScene } from "../web/render/draw.ts";
 import { SCENES } from "../web/scenes/index.ts";
-import { TESSELLATION } from "../web/scenes/tessellation.ts";
+import { TESSELLATION } from "../test/field.ts";
 import { PARTICLES } from "../web/scenes/particles.ts";
 
 const STEP = 1 / 120;

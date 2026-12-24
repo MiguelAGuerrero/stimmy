@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { instantiate } from "../src/scene/index.ts";
-import { CIRCLE } from "../web/entities/circle.ts";
+import { CIRCLE } from "./circle.ts";
 import { deviceChain, setAt } from "../web/ui/devices.ts";
 
 const chain = deviceChain("circle", CIRCLE, ["breathing"], LIBRARY, ["hit", "note"]);
