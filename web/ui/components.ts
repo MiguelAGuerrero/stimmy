@@ -160,7 +160,7 @@ function onlyRow(step: Step, ui: Ui, set: (step: Step) => string | undefined, pa
     const option = new Option(name, name, false, typeof where === "object" && where.use === name);
     pick.append(option);
   }
-  pick.append(new Option("an expression …", "~", false, where !== undefined && typeof where !== "object"));
+  pick.append(new Option("a formula …", "~", false, where !== undefined && typeof where !== "object"));
   if (where === undefined) pick.value = "";
   pick.addEventListener("change", () => {
     if (pick.value === "") set(selected(step, undefined));

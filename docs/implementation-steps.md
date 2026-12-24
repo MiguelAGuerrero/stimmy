@@ -4991,7 +4991,18 @@ The motions of an empty Motions view (step 390) each went on what they usually m
 
 Checked: type check, tests, build; on an emulated iPhone 13 and at 320 by 568, a circle breathing by its opacity and spun by its turn, a pulse on a star's turn and opacity from the whole scene's view and then its place, the lowest drawer, undo; a tint on a colour at 1280 by 800. Not tried on a real phone.
 
-### Step 402: the emitter, a group whose copies are thrown (the owner: "Let's go ahead with the particle generator")
+### Step 402: formula, motion and value (the owner: "I might have to rename expressions to be formulas, because if expressions map input to output, then by definition they're formulas"; "Go ahead with formula")
+
+"Expression" meant two things: a piece of the library, and the one line on a value (step 365). Now each has its own word, and "expression" is neither.
+
+- A **formula** is the line on a property that turns what it reads into its output. A **motion** is a named, ready-made piece it can call (pulse, breathes, one of the person's own). A **value** is anything resolved that a formula can read: a component's position now, a tap's strength, time.
+- **In the UI**: Save motion, "This motion was removed", "back to the motion's own", "a formula …" among a step's selectors. The rest said motion already.
+- Messages, comments and `CLAUDE.md` say the same. Step 365's rule, say "expression" and never "formula", is taken back.
+- **Not renamed**: the code's names (`ExpressionDefinition`, `web/ui/expression-view.ts`), and `expression` in a scene as it is kept, so everything saved on a device still opens. The input called expression (the pedal) keeps its name. Older steps, plans and mockups are left as they were written.
+
+Checked: type check, tests, build; on an emulated iPhone 13, a motion opened and its button read. Not tried on a real phone.
+
+### Step 403: the emitter, a group whose copies are thrown (the owner: "Let's go ahead with the particle generator")
 
 `docs/particles-plan.md`, steps 2 and 3, "As built". Proposed as a group over a pool; built as an arrangement whose copies are used again (`emits`, `src/scene/emit.ts`), as formulas now read what moves, so everything a group has (its layouts, slots, layers, levels, links) is an emitter's too.
 
@@ -5000,7 +5011,7 @@ Checked: type check, tests, build; on an emulated iPhone 13 and at 320 by 568, a
 - **Library steps** `flies`, `winds`, `falls`, `comes and goes`, offered only on an emitter.
 - **In Edit**: Emitters in Add, six to start from; `throws` under Layout, with rate, life and pace to link; the copies a rate, or a link on it, needs are made (`roomed`).
 - **Particles**' fountain is one, in place of a template and a route.
-- A link on a layout's knob, written again as the same expression, stays a link (`write` in `web/ui/expression-edits.ts`): it became a formula.
+- A link on a layout's knob, written again as the same formula, stays a link (`write` in `web/ui/expression-edits.ts`): it became a formula.
 
 Not built: an emitter's copies as lanes, so past some 200 sparks a pool is cheaper, and Vigil keeps its own.
 

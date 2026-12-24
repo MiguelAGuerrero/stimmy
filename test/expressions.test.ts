@@ -76,7 +76,7 @@ test("unlike today's envelope, Pulse does not hear the lift: a short tap falls a
   assert.ok(today[40]! > mine[40]! + 0.01, `today ${today[40]}, Pulse ${mine[40]}`);
 });
 
-test("an expression's nodes are placed under its use, nested uses under theirs", () => {
+test("a motion's nodes are placed under its use, nested uses under theirs", () => {
   const nodes = buildNodes(AS_EXPRESSION, LIBRARY);
   for (const id of ["pulse.amount", "pulse.last", "pulse.up.amount", "pulse.up.done", "pulse.down.origin"]) assert.ok(id in nodes, id);
   assert.ok(!("amount" in nodes) && !("up.amount" in nodes));
@@ -116,10 +116,10 @@ test("definitions are plain data", () => {
   assert.deepEqual(JSON.parse(JSON.stringify(RAMP)), RAMP);
 });
 
-test("uses are checked: names, knobs, inputs, what an expression may read, and shapes", () => {
+test("uses are checked: names, knobs, inputs, what a motion may read, and shapes", () => {
   const gate: Record<string, NodeDefinition> = { hitGate: { preset: "gate", input: "hit" } };
   const build = (nodes: Record<string, NodeDefinition>, registry: Registry = LIBRARY) => () => buildNodes({ ...gate, ...nodes }, registry);
-  assert.throws(build({ p: { expression: "nope", in: {} } }), /no expression is called "nope"/);
+  assert.throws(build({ p: { expression: "nope", in: {} } }), /no motion is called "nope"/);
   assert.throws(build({ p: { expression: "pulse", in: { beat: "hitGate.on" }, knobs: { speed: 1 } } }), /no knob "speed"/);
   assert.throws(build({ p: { expression: "pulse", in: { beat: "hitGate.on" }, knobs: { rise: 0 } } }), /outside/);
   assert.throws(build({ p: { expression: "pulse", in: {} } }), /does not say what feeds the input "beat"/);

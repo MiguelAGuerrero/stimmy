@@ -266,7 +266,7 @@ function checkFeeds(who: string, feeds: Feeds, definition: EntityDefinition, pat
  * What an entity listens to: its parameters, the scene's inputs its feeds
  * read, and those it reads itself, in its nodes, its links and the racks it
  * runs. A bare name that names nothing of its own is one of the scene's
- * inputs; a dotted one is part of an expression that is switched off, which
+ * inputs; a dotted one is part of a motion that is switched off, which
  * gives nothing.
  */
 function hearsOf(definition: EntityDefinition, feed: Patch | undefined, patch: Patch): string[] {

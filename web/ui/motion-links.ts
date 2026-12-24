@@ -27,7 +27,7 @@ export interface Control {
 
 const inputsOf = (behaviour: string, registry: Registry): Readonly<Record<string, ExpressionInput>> => registry.expressions?.[behaviour]?.inputs ?? {};
 
-/** What a person calls an input: its label, or for the one input an expression must be fed, that it is what plays it; else its name. */
+/** What a person calls an input: its label, or for the one input a motion must be fed, that it is what plays it; else its name. */
 export function portLabel(behaviour: string, port: string, registry: Registry): string {
   const inputs = inputsOf(behaviour, registry);
   const input = inputs[port];
@@ -92,7 +92,7 @@ export function playPort(behaviour: string, shape: Shape, registry: Registry): s
 
 /** What a motion gives another's control: a drive's speed, as its place grows for as long as it goes; else its first output. */
 export const givesOf = (rack: string, behaviour: string, registry: Registry): string => `${rack}.${kindOf(behaviour) === "drives" ? "speed" : besidePlace(registry.expressions![behaviour]!) ?? Object.keys(registry.expressions![behaviour]!.outputs)[0]!}`;
-/** What an expression that gives a place gives where there is none to give: the first of its outputs that is a level (how fast it goes), if any. */
+/** What a motion that gives a place gives where there is none to give: the first of its outputs that is a level (how fast it goes), if any. */
 export const besidePlace = (expression: ExpressionDefinition | undefined): string | undefined => (expression?.place === undefined ? undefined : Object.keys(expression.outputs).find((output) => expression.outputs[output] === "level"));
 
 /** Whether a motion can change a control: not one that goes round for ever (spins), or moves in degrees or toward a colour. */

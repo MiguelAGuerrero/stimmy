@@ -7,7 +7,7 @@
 // control or a link's amount; unlike others it stays when it moves nothing,
 // as a thing's state is there to be asked.
 //
-// A state inside another expression (a swing's excited) is listed with them.
+// A state inside another motion (a swing's excited) is listed with them.
 // Pressed, a state is a level of its own: its diagram, and what it turns on,
 // each lit while the state is, each opening its motion (step 308).
 //
@@ -55,7 +55,7 @@ const DEFAULTS: Readonly<Record<string, number>> = { steady: 1, quiet: 3 };
 export const statesOf = (definition: EntityDefinition): [string, BehaviourUse][] =>
   Object.entries(definition.racks ?? {}).filter((entry): entry is [string, BehaviourUse] => isBehaviour(entry[1]) && isState(entry[1]));
 
-/** A state of an entity, by the rack it is in: one of its own, or one inside another expression, which cannot be set here. */
+/** A state of an entity, by the rack it is in: one of its own, or one inside another motion, which cannot be set here. */
 export interface StateIn {
   readonly rack: string;
   readonly use: BehaviourUse;
@@ -63,10 +63,10 @@ export interface StateIn {
   /** Its states node, and the phase of it that is on. */
   readonly node: string;
   readonly phase: string;
-  /** One inside another expression: what it is when it is off, and what turns it. */
+  /** One inside another motion: what it is when it is off, and what turns it. */
   readonly inside?: { readonly from: string; readonly on: string; readonly off: string };
 }
-/** Every state of `definition`: its own, and those inside its other expressions. */
+/** Every state of `definition`: its own, and those inside its other motions. */
 export const statesIn = (definition: EntityDefinition, registry: Registry): StateIn[] =>
   Object.entries(definition.racks ?? {}).flatMap(([rack, use]): StateIn[] => {
     if (!isBehaviour(use)) return [];
@@ -291,7 +291,7 @@ export function createStates(hooks: StatesHooks): States {
     machines.push({ node, card, open, chips });
     return card;
   };
-  /** One inside another expression: read here, set in its motion. */
+  /** One inside another motion: read here, set in its motion. */
   const insideCard = (state: StateIn): HTMLElement => {
     const { on, off, from } = state.inside!;
     const bar = el("i", "");

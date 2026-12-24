@@ -27,7 +27,7 @@
 // Two entities, as what one throws is drawn just behind it: `ground` first,
 // then `caster`, whose state machine (`trial`) is the whole of the fight.
 // `ground` follows it by events. A touch on either is heard by both, and the
-// caster goes with a finger and slows time by expressions of the library
+// caster goes with a finger and slows time by motions of the library
 // (follows finger, charges; step 329).
 // A volley is one instance of a template, not a spark each: its sparks share a
 // life, a turn and a pace, kept as they were when it was thrown; how fast time

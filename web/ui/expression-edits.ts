@@ -1,4 +1,4 @@
-// A value's one expression (docs/mockups/one-expression.html): "40 + 24 *
+// A value's one formula (docs/mockups/one-expression.html): "40 + 24 *
 // wave(position * 6) + 45 * swell(hold)". What is kept in two places, a
 // formula where the value is written and a rack for each motion linked to it,
 // is read as one text, and one text is written back to both. Data in and data
@@ -17,7 +17,7 @@ import { baseOf, freshRack, kindOf, link, linksOn, outputFor, suits, unlink, use
 import { formulasRead, isState, playedBy, tidied as swept } from "./motion-links.ts";
 import { wordOf } from "../vocabulary.ts";
 
-// ---- An expression as a sum
+// ---- A formula as a sum
 
 /** One thing added: `amount` times what is multiplied together. */
 export interface Term {
@@ -30,12 +30,12 @@ export interface Sum {
 }
 
 const LEVEL: Readonly<Record<string, number>> = { or: 1, and: 2, "<": 4, "<=": 4, ">": 4, ">=": 4, "==": 4, "!=": 4, "+": 5, "-": 5, "*": 6, "/": 6, "%": 6, "^": 9 };
-/** How tightly a part of an expression holds together. */
+/** How tightly a part of a formula holds together. */
 const levelOf = (e: Expr): number => ("op" in e ? LEVEL[e.op]! : "not" in e ? 3 : "neg" in e || ("num" in e && e.num < 0) ? 7 : 10);
 /** A number as it is written: no more places than anyone would read. */
 const numeral = (value: number): string => String(Math.abs(value) < 1e-6 ? 0 : +value.toPrecision(6));
 
-/** A part of an expression as text, with the parentheses it needs and no others. */
+/** A part of a formula as text, with the parentheses it needs and no others. */
 export function written(e: Expr): string {
   const inside = (part: Expr, least: number) => (levelOf(part) < least ? `(${written(part)})` : written(part));
   if ("num" in e) return numeral(e.num);
@@ -63,7 +63,7 @@ function plain(e: Expr): number | undefined {
   }
 }
 
-/** An expression as what is added up in it. */
+/** A formula as what is added up in it. */
 export function sumOf(formula: Formula): Sum {
   if (typeof formula === "number") return { base: formula, terms: [] };
   const walk = (e: Expr): Sum => {
@@ -111,7 +111,7 @@ export function sumText({ base, terms }: Sum): Formula {
 
 // ---- A motion as it is written
 
-/** What a person does, by the word an expression reads it by, and the input it gives. */
+/** What a person does, by the word a formula reads it by, and the input it gives. */
 export const EVENT_INPUTS: Readonly<Record<string, string>> = { tap: BINDINGS.touch.tap, hold: BINDINGS.touch.hold, ...(BINDINGS.touch.drag === undefined ? {} : { drag: BINDINGS.touch.drag }) };
 const eventOf = (input: string): string | undefined => Object.keys(EVENT_INPUTS).find((word) => EVENT_INPUTS[word] === input);
 
@@ -250,7 +250,7 @@ function linked(value: Value): (Part & { readonly rack: string; readonly factors
   });
 }
 
-/** The value as one expression. */
+/** The value as one formula. */
 export function expressionOf(value: Value): Expression {
   const kept: Formula = value.at?.written ?? restOf(value.definition, value.property, value.registry) ?? 0;
   const { base, terms } = sumOf(shownAs(kept, value.measure));
@@ -429,7 +429,7 @@ export function firstAmount({ knob, at, measure }: Value): number {
   const now = Math.abs(Number(at?.written) || 0);
   return +((knob === undefined ? 0.5 * Math.max(1, now) : 0.4 * baseOf(knob)) * Math.abs(measure?.per || 1)).toPrecision(2);
 }
-/** What `driver` is as a part of an expression, "swell(hold)"; undefined for one no expression can say. */
+/** What `driver` is as a part of a formula, "swell(hold)"; undefined for one no formula can say. */
 export function termOf(driver: Driver, value: Value, defaults: Defaults): string | undefined {
   if (driver.kind === "reading") return asFactor(driver.text);
   if (driver.kind === "shared") return [...racksByWord(value)].find(([, rack]) => rack === driver.rack)?.[0];

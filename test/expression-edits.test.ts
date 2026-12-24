@@ -1,4 +1,4 @@
-// A value's one expression, kept as a formula and its links (web/ui/expression-edits.ts).
+// A value's one formula, kept as what is written and its links (web/ui/expression-edits.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
@@ -28,14 +28,14 @@ function put(at: Value, text: string): Value {
 }
 const swell = (more: Partial<BehaviourUse> = {}): BehaviourUse => ({ behaviour: "swell", on: "ring › bar (each)", in: { hold: "note" }, moves: [{ to: LENGTH, scale: 45 }], ...more });
 
-test("an expression is a number and what is added to it, and reads as it was written", () => {
+test("a formula is a number and what is added to it, and reads as it was written", () => {
   assert.deepEqual(sumOf("40 + 24 * wave(position * 6) - swell(hold)"), { base: 40, terms: [{ amount: 24, factors: ["wave(position * 6)"] }, { amount: -1, factors: ["swell(hold)"] }] });
   for (const text of ["40 + 24 * wave(position * 6) - swell(hold)", "12 * (index % 2)", "2 * swell(hold, build: 2) * wave(position)", "max(10, 40 * wave(position))", "-3 * index", "5 + sin(index)^2", "(1 + index) * (2 - position)"]) assert.equal(sumText(sumOf(text)), text);
   assert.deepEqual(sumOf("2 * (3 + 4 * index) / 4"), { base: 1.5, terms: [{ amount: 2, factors: ["index"] }] });
   for (const text of ["2^3^2", "(2^3)^2", "1 - (2 - 3)", "1 / (2 * 3)", "not (1 and 0) or 1", "-(2 + 1)", "drives(hold, drag: 1).speed"]) assert.equal(written(parseFormula(text)), text);
 });
 
-test("a link and a formula are one expression, and a link as somebody made it is read where it is", () => {
+test("a link and what is written beside it are one formula, and a link as somebody made it is read where it is", () => {
   const at = value(ring({ "swell by hold": swell() }, "40 + 24 * wave(position)"));
   assert.equal(expressionOf(at).text, "40 + 24 * wave(position) + 45 * swell(hold)");
   assert.deepEqual(expressionOf(at).parts.map(({ rack }) => rack), [undefined, "swell by hold"]);
@@ -125,7 +125,7 @@ test("a row changes its own part and no other", () => {
   assert.equal(withTerm(now, { amount: 5, factors: ["(index % 2)"] }), "40 + 24 * wave(position) + 45 * squeeze + 5 * (index % 2)");
 });
 
-test("every value of every scene reads as one expression, and written back changes nothing", () => {
+test("every value of every scene reads as one formula, and written back changes nothing", () => {
   let linked = 0;
   for (const [scene, { scene: made }] of Object.entries(SCENES)) for (const [name, { definition: kept, racks }] of Object.entries(made.entities as Record<string, { definition: EntityDefinition; racks: readonly string[] }>)) {
     const definition = expandRepeats(kept, LIBRARY);

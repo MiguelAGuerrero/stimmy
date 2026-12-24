@@ -1,4 +1,4 @@
-// The person's own expressions (web/library.ts): a motion kept as one gives
+// The person's own motions (web/library.ts): a motion kept as one gives
 // exactly what the motion gave, the motions that play it folded in, and is
 // linked like any other.
 

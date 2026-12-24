@@ -11,7 +11,7 @@
 //   arrangements  four beads round it, one lit by each tap in turn: the bar
 //               of four beats that excites it, seen as it is counted
 //   nodes       a gate on a tap, announced as "hit"
-//   racks       its expressions, from the library, each with what plays it and
+//   racks       its motions, from the library, each with what plays it and
 //               what it moves: pulse (a tap), squeeze (a hold), breathing,
 //               redness, shake and excitement (its mood), and the beads' count and hug
 //   exposes     its surface: all the rest of the scene may use

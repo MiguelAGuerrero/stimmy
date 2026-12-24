@@ -351,7 +351,7 @@ export function groupedRound(definition: EntityDefinition, name: string): string
 
 /**
  * Whether the shape `name`, which holds others, can be taken apart from them (`apart`): nothing moves its place or its
- * opacity by name (a link, an expression, a mapping, what it exposes), and it is not clipped, a mask, or made by an arrangement.
+ * opacity by name (a link, a motion, a mapping, what it exposes), and it is not clipped, a mask, or made by an arrangement.
  * What moves its place moves all it holds, and must go on doing so.
  */
 export function separable(definition: EntityDefinition, name: string): boolean {

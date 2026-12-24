@@ -1,6 +1,6 @@
 # Particles: an emitter beside a layout
 
-Status: **built** (step 328: `follows` and `clear` on routes, `src/scene/routes.ts`; step 402: the emitter, `emits` on an arrangement, `src/scene/emit.ts`, and its controls in Edit: "As built" at the end, which differs from the proposal below). The owner, on the scene Vigil (step 327): "see where the gaps are in creating particle systems or particle pools. And what does that look like? Because particle generators could reasonably be thought of as layouts or paths, but this one seems particular because they are pooling a whole bunch of objects whose properties may not necessarily be inherited but be specified."
+Status: **built** (step 328: `follows` and `clear` on routes, `src/scene/routes.ts`; step 403: the emitter, `emits` on an arrangement, `src/scene/emit.ts`, and its controls in Edit: "As built" at the end, which differs from the proposal below). The owner, on the scene Vigil (step 327): "see where the gaps are in creating particle systems or particle pools. And what does that look like? Because particle generators could reasonably be thought of as layouts or paths, but this one seems particular because they are pooling a whole bunch of objects whose properties may not necessarily be inherited but be specified."
 
 Mockup, to play with: `docs/mockups/emitter.html`.
 
@@ -71,7 +71,7 @@ In the editor it is one more thing to Add beside a layout. Its level has Rate an
 
 Left out on purpose: sparks that know of each other or bounce off things, which Vigil never needed; and particles worked out on the graphics chip, which would hold tens of thousands but could not be heard, linked or announce anything.
 
-## As built: the emitter (step 402)
+## As built: the emitter (step 403)
 
 Since the proposal, a formula came to read what moves (`time`, `hold`, a motion by name), worked out for each copy as the scene runs. That made a simpler emitter possible than one over a pool: **an arrangement with `emits`**, whose copies are used again and again.
 

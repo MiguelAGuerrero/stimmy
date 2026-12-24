@@ -28,7 +28,7 @@ test("a formula: precedence, the power to the right, a leading minus below it, a
 test("a formula that cannot be read, or reads an unknown name, is refused, naming it", () => {
   assert.throws(() => parseFormula("1 +"), /"1 \+" cannot be read/);
   assert.throws(() => parseFormula("cos(1, 2)"), /takes 1 argument/);
-  // Whether the library has an expression of the name is known where it is called.
+  // Whether the library has a motion of the name is known where it is called.
   for (const name of ["nope", "constructor"]) assert.throws(() => arrange("dots", { count: 2, each: { dot: { kind: "disc", properties: { radius: `${name}(1)` } } } }, LIBRARY), new RegExp(`no function "${name}"`));
   assert.throws(() => evaluate("radius * 2", { i: 0 }), /reads "radius"/);
   assert.throws(() => evaluate("1 / 0", {}), /not a number/);

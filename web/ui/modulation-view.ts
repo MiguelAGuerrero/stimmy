@@ -43,7 +43,7 @@ export interface ModulationContext {
   /** Rebuild the entity with this definition; a message if it was refused. */
   readonly change: (definition: EntityDefinition) => string | undefined;
   readonly assign: (rack: string, on: boolean) => string | undefined;
-  /** Open a feed's expression. */
+  /** Open a feed's motion. */
   readonly openPart: (part: FeedPart) => void;
   /** Draw the Graph again, after the selection changed. */
   readonly redraw: () => void;

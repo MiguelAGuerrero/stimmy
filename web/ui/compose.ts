@@ -129,7 +129,7 @@ export function withoutComponent(written: EntityDefinition, racks: readonly stri
       // It plays a motion that stays, and moves nothing itself: a motion still.
       const at = Object.keys(components)[0];
       if (moves.length === 0 && at !== undefined && playedBy(written, rack).some((played) => played.rack !== rack)) return { ...use, on: gone.components.has(use.on) ? at : use.on, moves };
-      // On no component any more, but still needed: its expression by itself, under the same name.
+      // On no component any more, but still needed: its motion by itself, under the same name.
       const { behaviour, on: _on, moves: _moves, about, in: given, knobs, events } = use;
       const own = moves.map((move): Link => {
         const { to, from, scale, blend, toward } = move;

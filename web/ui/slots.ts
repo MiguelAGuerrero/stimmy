@@ -260,7 +260,7 @@ export function withMotionOn(played: Played, group: string, heard: Heard, does: 
   const next = setRack({ definition: made.definition, racks: [...played.racks, rack] }, rack, onSlots(made.definition.racks![rack] as BehaviourUse, where, group));
   return next;
 }
-/** `rack` by another expression, what plays it and what it moves kept; undefined where nothing like that input plays it. */
+/** `rack` by another motion, what plays it and what it moves kept; undefined where nothing like that input plays it. */
 export function withExpression(played: Played, rack: string, heard: Heard, motion: string): Played | undefined {
   const use = played.definition.racks![rack] as BehaviourUse;
   const next = useOf({ kind: "motion", motion, by: heard.input, shape: heard.shape }, {});
@@ -613,7 +613,7 @@ function motionsOf(value: Look, played: PlayedHooks, registry: Registry): HTMLEl
   return [el("div", "slot-chips", button("focus-chip add", "Add motion", () => void played.change(wheres.reduce((next: Played, { where }) => withMotionOn(next, played.group, played.chosen, does, where, registry), played)), icon("add"), "motion"))];
 }
 
-/** Which slots take which motion: a rule, and for each kind of slot what plays it, the expression and what it moves. */
+/** Which slots take which motion: a rule, and for each kind of slot what plays it and what it moves. */
 function motionPage(played: PlayedHooks, registry: Registry): HTMLElement[] {
   const { group, chosen } = played;
   const all = playing(played.definition, played.racks, group, chosen.input, registry);

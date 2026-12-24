@@ -30,7 +30,7 @@ const refOf = (v: Val): Ref => (typeof v === "number" ? v : v.ref);
 /** Writes a node, once for each thing worked out, and gives its name; under `id` if given. */
 export type Emit = (node: Node, id?: string) => string;
 
-/** A call to one of the library's expressions, what it is given worked out. */
+/** A call to one of the library's motions, what it is given worked out. */
 export interface Called {
   readonly word: string;
   readonly args: readonly Val[];
@@ -47,7 +47,7 @@ const MOST = Number.MAX_VALUE;
 /** Arithmetic on values: numbers stay numbers; anything that reads a live one is a node. */
 export class Sums {
   private readonly emit: Emit;
-  /** Plays one of the library's expressions where a formula calls it (src/scene/motions.ts); none where nothing moves. */
+  /** Plays one of the library's motions where a formula calls it (src/scene/motions.ts); none where nothing moves. */
   play?: Play;
   constructor(emit: Emit) {
     this.emit = emit;

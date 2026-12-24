@@ -1,7 +1,7 @@
 // Scenes kept before step 212, brought forward. Until then every scene of
 // one's own was made with three values built in, "energy", "heat" and "build":
 // a tap pulsed the first, a hold built the second, the build-up slider gave
-// the third, and links read them. They were expressions under another name, so
+// the third, and links read them. They were motions under another name, so
 // that is what they become: a pulse a tap plays, a swell a hold plays, each
 // moving what read it, and the build-up read as the input it is. One that
 // nothing read was doing nothing, and goes.

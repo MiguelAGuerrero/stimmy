@@ -92,7 +92,7 @@ export interface FocusHooks {
   readonly definition: () => EntityDefinition;
   /** Rebuild the chosen entity from this definition, and with these racks on, if given; a message if it was refused. */
   readonly change: (definition: EntityDefinition, racks?: readonly string[]) => string | undefined;
-  /** A value as its one expression: its text for a tile, and its own view with `plain` its number's row; undefined for what is none (ui/expression-view.ts). */
+  /** A value as its one formula: its text for a tile, and its own view with `plain` its number's row; undefined for what is none (ui/expression-view.ts). */
   readonly expression?: { readonly text: (property: string, measure?: Shown) => string | undefined; readonly view: (property: string, plain: HTMLElement, links: RowLinks, picking: Picking, measure?: Shown) => ExpressionView | undefined };
   /** A component's place taken on its pad, caught on the middles it can meet; undefined where there are none to find. */
   readonly placing?: (component: string) => Placing | undefined;
@@ -2762,7 +2762,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         // A voice's own level opens on what it plays.
         if (voice.voice !== undefined) sections.unshift(sections.pop()!);
       }
-      // What it remembers (History) is for making expressions: not a view of a component, for now (the owner, step 281).
+      // What it remembers (History) is for making motions: not a view of a component, for now (the owner, step 281).
       // What moves it, each with its own settings a level in (the owner, step 305: the Inspector retired on a phone, docs/mockups/inspector-retired.html).
       const motion = opened === MOTIONS ? valued : undefined;
       // With no shape there is nothing to move, nor to be in a state: that comes first.
@@ -2827,7 +2827,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (asking !== undefined && rows.length > 0) body.prepend(asked(asking));
     const inRow = bare && lowered();
     element.toggleAttribute("data-bar", inRow);
-    // A view gone into that has no row of its own (a voice, the slots, a motion's settings, an expression) is given the room to show.
+    // A view gone into that has no row of its own (a voice, the slots, a motion's settings, a formula) is given the room to show.
     if (bare && !inRow && !again && opened !== undefined && !element.classList.contains("in-state") && (opened !== MOTIONS || valued !== undefined)) settle("mid", element.getBoundingClientRect().height);
     const wide = body.querySelector(".low-bar, .value-tiles.scroll-x");
     if (wide !== null && again) wide.scrollLeft = barred;
@@ -3049,7 +3049,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         }, () => {
           if (setLevel(group, inner, repeatGroup(level, hooks.registry), `${inner.at(-1) ?? group} repeated`) === undefined) go({ at: "group", group, inner });
         }, (entry) => {
-          // A motion a touch plays: who, order and an expression, each then to change.
+          // A motion a touch plays: who, order and what it does, each then to change.
           if (inner.length > 0 || !isArrangement(root) || !Object.hasOwn(PLAYED_MOTIONS, entry)) return false;
           const heard = hooks.heard()[0]!;
           const played = withPlayed(definition, hooks.racks(), group, heard, entry, hooks.registry);

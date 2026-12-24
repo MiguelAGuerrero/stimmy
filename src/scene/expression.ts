@@ -1,7 +1,7 @@
-// Expressions: a group of nodes with its own inputs, outputs and knobs, used
+// Motions: a group of nodes with its own inputs, outputs and knobs, used
 // as one unit, like a function (docs/expressions-plan.md). Written as plain
 // data, an `ExpressionDefinition`, and named in the registry; used inside an
-// entity, a rack or another expression as `{ expression: "pulse", in, knobs }`.
+// entity, a rack or another motion as `{ expression: "pulse", in, knobs }`.
 //
 //   inputs   what it takes, by shape: { beat: "moment" }. Its nodes read an
 //            input by its name; the use says what feeds it: a node, an
@@ -14,16 +14,19 @@
 //            Written "$fall" anywhere in its nodes, replaced by the value at
 //            the use before they are built. A setting fixes its structure (a
 //            duration, a curve) and cannot be fed; what can move is an input.
-//   nodes    as an entity's: primitives, presets, states, or other expressions.
+//   nodes    as an entity's: primitives, presets, states, or other motions.
 //
-// An expression is closed: its nodes read only each other and its inputs, so
+// A motion is closed: its nodes read only each other and its inputs, so
 // a use can be placed anywhere. Its nodes are placed under the use's name
 // ("pulse.rise.amount"), as a preset's are. Nothing here runs: a use builds
 // into ordinary nodes, compiled and stepped like any others.
 //
-// Order is structure, not grammar: "then" is one expression's `done` feeding
+// Order is structure, not grammar: "then" is one motion's `done` feeding
 // another's `start`; "both" is two wires out of one output; "when" is a
 // moment input.
+//
+// The names here still say "expression", what a motion was called until step
+// 402: scenes kept on a device say `{ expression: "pulse" }`.
 
 import { renameRefs, type Node, type Ref } from "../core/index.ts";
 import type { Shape } from "./inputs.ts";
@@ -40,7 +43,7 @@ export interface Knob {
   readonly about?: string;
   /**
    * For a time, in seconds: what starts it, an input or a node of the
-   * expression ("changed"), so an editor can draw it as a span from there.
+   * motion ("changed"), so an editor can draw it as a span from there.
    */
   readonly starts?: string;
   /** For a curve: the time knob whose span it bends ("build"). */
@@ -60,7 +63,7 @@ export interface InputWithDefault {
   readonly about?: string;
 }
 
-/** An expression's input: a shape it must be fed, or one with a default. */
+/** A motion's input: a shape it must be fed, or one with a default. */
 export type ExpressionInput = Shape | InputWithDefault;
 
 /** The shape of an input. */
@@ -68,7 +71,7 @@ export function inputShape(input: ExpressionInput): Shape {
   return typeof input === "string" ? input : input.shape;
 }
 
-/** A knob written where a number goes inside an expression: "$fall", replaced by the knob's value when it is used. */
+/** A knob written where a number goes inside a motion: "$fall", replaced by the knob's value when it is used. */
 export type KnobRef = `$${string}`;
 
 /** `T` with any of its numbers, and any choice among names (a curve), also writable as a knob. */
@@ -122,14 +125,14 @@ export interface ExpressionDefinition {
   readonly nodes: Readonly<Record<string, Knobbed<NodeDefinition>>>;
 }
 
-/** An expression, used: what feeds each of its inputs, and the knobs it changes. Its id is the key it is written under. */
+/** A motion, used: what feeds each of its inputs, and the knobs it changes. Its id is the key it is written under. */
 export interface ExpressionUse {
   readonly expression: string;
   readonly in?: Readonly<Record<string, Ref>>;
   readonly knobs?: Readonly<Record<string, Json>>;
 }
 
-/** True if a node definition is an expression's use. */
+/** True if a node definition is a motion's use. */
 export function isExpressionUse(definition: NodeDefinition): definition is ExpressionUse {
   return "expression" in definition && !("preset" in definition) && !("op" in definition);
 }
@@ -149,7 +152,7 @@ function knobValues(name: string, definition: ExpressionDefinition, given: Reado
   const knobs = definition.knobs ?? {};
   const values: Record<string, Json> = {};
   for (const key of Object.keys(given)) {
-    if (!Object.hasOwn(knobs, key)) throw new Error(`the expression "${name}" has no knob "${key}"`);
+    if (!Object.hasOwn(knobs, key)) throw new Error(`the motion "${name}" has no knob "${key}"`);
   }
   for (const [key, knob] of Object.entries(knobs)) {
     const value = Object.hasOwn(given, key) ? given[key]! : knob.default;
@@ -161,18 +164,18 @@ function knobValues(name: string, definition: ExpressionDefinition, given: Reado
   return values;
 }
 
-/** The expression named by `use`, from the registry. */
+/** The motion named by `use`, from the registry. */
 export function expressionOf(use: ExpressionUse, registry: Registry): ExpressionDefinition {
   const expressions = registry.expressions ?? {};
   const definition = Object.hasOwn(expressions, use.expression) ? expressions[use.expression] : undefined;
-  if (definition === undefined) throw new Error(`no expression is called "${use.expression}"`);
+  if (definition === undefined) throw new Error(`no motion is called "${use.expression}"`);
   return definition;
 }
 
 /**
- * The expression `use`, built as nodes under `id`: its knobs substituted, its
+ * The motion `use`, built as nodes under `id`: its knobs substituted, its
  * nodes built by `build` (with the registry, so it may use other
- * expressions), then each placed at "<id>.<node>", with every reference
+ * motions), then each placed at "<id>.<node>", with every reference
  * renamed to match and each input replaced by what feeds it.
  */
 export function buildExpression(
@@ -185,7 +188,7 @@ export function buildExpression(
   const definition = expressionOf(use, registry);
   const feeds = use.in ?? {};
   for (const port of Object.keys(feeds)) {
-    if (!Object.hasOwn(definition.inputs, port)) throw new Error(`the expression "${name}" has no input "${port}"`);
+    if (!Object.hasOwn(definition.inputs, port)) throw new Error(`the motion "${name}" has no input "${port}"`);
   }
   const fed: Record<string, Ref> = { ...feeds };
   for (const [port, input] of Object.entries(definition.inputs)) {
@@ -203,7 +206,7 @@ export function buildExpression(
     const at = ref.indexOf("=");
     if (at > 0 && Object.hasOwn(inner, ref.slice(0, at))) return `${id}.${ref}`;
     if (Object.hasOwn(fed, ref)) return fed[ref]!;
-    throw new Error(`the expression "${name}" reads "${ref}", which is neither one of its nodes nor one of its inputs`);
+    throw new Error(`the motion "${name}" reads "${ref}", which is neither one of its nodes nor one of its inputs`);
   };
   const placed: Record<string, Node> = {};
   for (const [key, node] of Object.entries(inner)) placed[`${id}.${key}`] = renameRefs(node, rename);
@@ -211,7 +214,7 @@ export function buildExpression(
 }
 
 /**
- * Check the wires between expression uses written side by side: where an
+ * Check the wires between motion uses written side by side: where an
  * input is fed by another use's output ("<use>.<output>"), the two must have
  * the same shape. Other feeds (a node, an input of the scene, a number) are
  * not checked here.
