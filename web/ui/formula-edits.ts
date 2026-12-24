@@ -266,7 +266,7 @@ export function namesAt(at: FormulaAt): Named[] {
     ...at.scene.map((name) => ({ name, of: "scene" as const })),
     ...at.others.map(({ key }) => ({ name: key, of: "value" as const })),
     // A neighbour's values, where there is one: a copy among several, reading what the shape has.
-    ...(at.context === "copies" && at.words.length > 0 ? NEIGHBOURS.flatMap((which) => at.others.filter(({ key }) => !PLACES.includes(key)).map(({ key }) => ({ name: `${which}.${key}`, of: "selector" as const }))) : []),
+    ...(at.context === "copies" && at.words.length > 0 ? NEIGHBOURS.filter((which) => which !== "nearest" || !at.words.includes("parent.index")).flatMap((which) => at.others.filter(({ key }) => !PLACES.includes(key)).map(({ key }) => ({ name: `${which}.${key}`, of: "selector" as const }))) : []),
     ...Object.entries(at.root.functions ?? {}).map(([name, fn]) => ({ name, of: "own" as const, takes: fn.params.length })),
     ...(at.scene.length === 0 ? [] : [...at.racks].filter(([name, ref]) => !name.includes(".") || at.racks.get(name.split(".")[0]!) !== ref).map(([name]) => ({ name, of: "named" as const }))),
     ...Object.entries(FUNCTIONS).map(([name, fn]) => ({ name, of: "function" as const, takes: fn.arity })),
