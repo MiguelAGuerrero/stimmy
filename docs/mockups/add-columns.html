@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Add in columns</title>
+<meta name="claude:search" content="A phone mockup of a scene editor's Add drawer, with every layout, design, shape, path and sound in vertical columns, in view at once. Touch a layout or design, then a shape to put in its places.">
+<style>
+:root{color-scheme:dark;--panel:#0d0d15;--raised:#141622;--line:#23263a;--line2:#2f3350;--text:#e4e6f0;--dim:#9aa0b8;--accent:#8a9aff;--pic:#ffc46b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:#000;color:var(--text);font:15px/1.2 Inter,system-ui,sans-serif;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+body{display:flex;justify-content:center}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#page{width:100%;max-width:430px;height:100%;max-height:900px;display:flex;flex-direction:column;overflow:hidden;padding-top:env(safe-area-inset-top)}
+svg{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+#top{flex:none;height:48px;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+#top b{flex:1;font-size:15px;font-weight:600}
+#undo{height:36px;padding:0 10px;color:var(--accent)}#undo:disabled{opacity:.3}
+#scene{flex:1;min-height:0;display:grid;place-items:center;background:#08080d;padding:10px}
+#scene svg{height:100%;max-width:100%;aspect-ratio:1;background:#000;border:1px solid #333;color:var(--pic);stroke-width:.25}
+#scene svg path,#scene svg rect{stroke-width:1.5}#scene .s{fill:currentColor;fill-opacity:.3}
+#drawer{flex:none;height:min(428px,66%);display:flex;flex-direction:column;background:var(--panel);border-top:1px solid var(--line2);border-radius:16px 16px 0 0;transition:height .2s}
+.small #drawer{height:272px}
+@media (prefers-reduced-motion:reduce){#drawer{transition:none}}
+#grip{flex:none;height:20px;display:grid;place-items:center;touch-action:none}
+#grip::before{content:"";width:40px;height:4px;border-radius:2px;background:var(--line2)}
+#trail{flex:none;display:flex;align-items:center;height:30px;padding:0 14px 4px;font-size:14px}
+#trail span{color:var(--accent)}#trail i{color:var(--dim);font-style:normal;margin:0 8px}#trail b{font-weight:600}
+#trail output{margin-left:auto;color:var(--pic);font-size:13px}
+/* Ten rows under the headings, five columns: layouts and shapes in two each, paths in one, sound and one's own in the room left under them. */
+#cols{flex:1;min-height:0;display:grid;gap:0 4px;padding:0 6px 8px;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:18px repeat(10,minmax(0,1fr))}
+.kind{display:grid;grid-template-rows:subgrid;grid-template-columns:subgrid;min-width:0;min-height:0}
+h2{margin:0;padding-left:4px;align-self:center;font-size:11px;font-weight:600;color:var(--dim);white-space:nowrap}
+.kind h2{grid-column:1/-1}
+.item{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;min-height:0;border-radius:8px;font-size:11px;line-height:12px;border:1px solid transparent;margin:1px 0;background:var(--raised);white-space:nowrap}
+.item svg{flex:0 1 20px;min-height:12px;width:20px;color:var(--pic)}
+svg path,svg rect{vector-effect:non-scaling-stroke}
+.item .s,.item .fill .s{fill:currentColor;fill-opacity:.25}.d{fill:currentColor;stroke:none}
+.item .fill{stroke-width:.8}
+.item:active{border-color:var(--accent);background:#1d2350}
+.layouts{grid-area:1/1/10/3}.shapes{grid-area:1/3/9/5}.paths{grid-area:1/5/12/6}.sound{grid-area:10/1/12/3}.yours{grid-area:9/3/11/5}
+.small #cols{grid-template-columns:repeat(9,minmax(0,1fr));grid-template-rows:18px repeat(5,minmax(0,1fr))}
+.small .item svg{flex-basis:26px;width:26px}
+.small .item span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.small .layouts{grid-area:1/1/7/4}.small .shapes{grid-area:1/4/7/7}.small .paths{grid-area:1/7/7/9}.small .sound{grid-area:1/9/3/10}.small .yours{grid-area:3/9/6/10}
+@media (max-width:360px){#cols{gap:0 2px;padding:0 4px 6px}.item{font-size:10px;letter-spacing:-.03em}}
+#tabs{flex:none;height:calc(56px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);display:flex;border-top:1px solid var(--line);background:var(--panel);color:var(--dim);font-size:12px}
+#tabs div{flex:1;display:grid;place-items:center}#tabs div:first-child{color:var(--text);border-top:2px solid var(--accent);margin-top:-1px}
+</style>
+</head>
+<body>
+<div id="page">
+  <div id="top"><b>Scene 1</b><button id="undo" type="button" disabled>Undo</button></div>
+  <div id="scene"><svg viewBox="0 0 20 20" role="img" aria-label="The scene"></svg></div>
+  <div id="drawer">
+    <button id="grip" type="button" aria-label="Drawer height"></button>
+    <div id="trail"><span>Scene 1</span><i>›</i><b>Add</b><output aria-live="polite"></output></div>
+    <div id="cols"></div>
+  </div>
+  <div id="tabs" aria-hidden="true"><div>Scene</div><div>Sounds</div></div>
+</div>
+<script>
+// Pictures worked out from the app's own library: each shape's outline, each path's places.
+const PIC={"straight line":"<path d=\"M4 16L16 4\"/>","triangle":"<path class=\"s\" d=\"M10.0 3.1L18.0 16.9L2.0 16.9Z\"/>","square":"<path class=\"s\" d=\"M18.0 18.0L2.0 18.0L2.0 2.0L18.0 2.0Z\"/>","rectangle":"<path class=\"s\" d=\"M2.0 15.0L2.0 5.0L18.0 5.0L18.0 15.0Z\"/>","polygon":"<path class=\"s\" d=\"M10.0 2.0L16.9 6.0L16.9 14.0L10.0 18.0L3.1 14.0L3.1 6.0Z\"/>","sharp star":"<path class=\"s\" d=\"M10.0 2.4L12.6 7.2L18.0 8.2L14.2 12.2L14.9 17.6L10.0 15.3L5.1 17.6L5.8 12.2L2.0 8.2L7.4 7.2Z\"/>","circle":"<path class=\"s\" d=\"M10.0 2.0L10.6 2.0L11.1 2.1L11.7 2.2L12.2 2.3L12.7 2.5L13.3 2.7L13.8 2.9L14.2 3.2L14.7 3.5L15.1 3.9L15.6 4.2L15.9 4.6L16.3 5.1L16.6 5.5L16.9 6.0L17.2 6.5L17.4 7.0L17.6 7.5L17.8 8.1L17.9 8.6L18.0 9.2L18.0 9.7L18.0 10.3L18.0 10.8L17.9 11.4L17.8 11.9L17.6 12.5L17.4 13.0L17.2 13.5L16.9 14.0L16.6 14.5L16.3 14.9L15.9 15.4L15.6 15.8L15.1 16.1L14.7 16.5L14.2 16.8L13.8 17.1L13.3 17.3L12.7 17.5L12.2 17.7L11.7 17.8L11.1 17.9L10.6 18.0L10.0 18.0L9.4 18.0L8.9 17.9L8.3 17.8L7.8 17.7L7.3 17.5L6.7 17.3L6.2 17.1L5.8 16.8L5.3 16.5L4.9 16.1L4.4 15.8L4.1 15.4L3.7 14.9L3.4 14.5L3.1 14.0L2.8 13.5L2.6 13.0L2.4 12.5L2.2 11.9L2.1 11.4L2.0 10.8L2.0 10.3L2.0 9.7L2.0 9.2L2.1 8.6L2.2 8.1L2.4 7.5L2.6 7.0L2.8 6.5L3.1 6.0L3.4 5.5L3.7 5.1L4.1 4.6L4.4 4.2L4.9 3.9L5.3 3.5L5.8 3.2L6.2 2.9L6.7 2.7L7.3 2.5L7.8 2.3L8.3 2.2L8.9 2.1L9.4 2.0Z\"/>","flower":"<path class=\"s\" d=\"M10.0 4.3L10.4 4.2L10.8 4.0L11.3 3.8L11.9 3.4L12.5 3.1L13.2 2.9L13.8 2.9L14.2 3.2L14.6 3.7L14.7 4.4L14.8 5.1L14.7 5.7L14.7 6.3L14.8 6.8L14.9 7.2L15.2 7.5L15.6 7.7L16.1 8.0L16.6 8.3L17.2 8.7L17.7 9.2L18.0 9.7L18.0 10.3L17.7 10.8L17.2 11.3L16.6 11.7L16.1 12.0L15.6 12.3L15.2 12.5L14.9 12.8L14.8 13.2L14.7 13.7L14.7 14.3L14.8 14.9L14.7 15.6L14.6 16.3L14.2 16.8L13.8 17.1L13.2 17.1L12.5 16.9L11.9 16.6L11.3 16.2L10.8 16.0L10.4 15.8L10.0 15.7L9.6 15.8L9.2 16.0L8.7 16.2L8.1 16.6L7.5 16.9L6.8 17.1L6.2 17.1L5.8 16.8L5.4 16.3L5.3 15.6L5.2 14.9L5.3 14.3L5.3 13.7L5.2 13.2L5.1 12.8L4.8 12.5L4.4 12.3L3.9 12.0L3.4 11.7L2.8 11.3L2.3 10.8L2.0 10.3L2.0 9.7L2.3 9.2L2.8 8.7L3.4 8.3L3.9 8.0L4.4 7.7L4.8 7.5L5.1 7.2L5.2 6.8L5.3 6.3L5.3 5.7L5.2 5.1L5.3 4.4L5.4 3.7L5.8 3.2L6.2 2.9L6.8 2.9L7.5 3.1L8.1 3.4L8.7 3.8L9.2 4.0L9.6 4.2Z\"/>","star":"<path class=\"s\" d=\"M10.0 2.4L10.4 4.9L10.7 5.7L11.0 6.2L11.2 6.6L11.4 6.9L11.6 7.2L11.8 7.4L12.0 7.6L12.2 7.8L12.4 7.9L12.7 8.0L12.9 8.2L13.2 8.3L13.6 8.4L14.0 8.5L14.6 8.5L15.5 8.6L18.0 8.2L15.8 9.4L15.1 9.9L14.6 10.3L14.3 10.7L14.1 10.9L13.9 11.2L13.8 11.5L13.7 11.7L13.6 12.0L13.5 12.2L13.4 12.5L13.4 12.8L13.4 13.1L13.4 13.5L13.5 13.9L13.6 14.5L13.8 15.4L14.9 17.6L13.2 15.9L12.4 15.4L11.9 15.1L11.5 14.9L11.1 14.7L10.8 14.7L10.5 14.6L10.3 14.6L10.0 14.6L9.7 14.6L9.5 14.6L9.2 14.7L8.9 14.7L8.5 14.9L8.1 15.1L7.6 15.4L6.8 15.9L5.1 17.6L6.2 15.4L6.4 14.5L6.5 13.9L6.6 13.5L6.6 13.1L6.6 12.8L6.6 12.5L6.5 12.2L6.4 12.0L6.3 11.7L6.2 11.5L6.1 11.2L5.9 10.9L5.7 10.7L5.4 10.3L4.9 9.9L4.2 9.4L2.0 8.2L4.5 8.6L5.4 8.5L6.0 8.5L6.4 8.4L6.8 8.3L7.1 8.2L7.3 8.0L7.6 7.9L7.8 7.8L8.0 7.6L8.2 7.4L8.4 7.2L8.6 6.9L8.8 6.6L9.0 6.2L9.3 5.7L9.6 4.9Z\"/>","petal":"<path class=\"s\" d=\"M10.0 2.0L10.5 3.0L10.9 3.5L11.3 4.0L11.6 4.4L11.9 4.7L12.2 5.1L12.4 5.4L12.7 5.7L12.9 6.0L13.1 6.3L13.3 6.6L13.4 6.9L13.6 7.2L13.7 7.5L13.8 7.8L13.9 8.1L14.0 8.4L14.1 8.7L14.1 9.0L14.2 9.3L14.2 9.6L14.2 9.9L14.2 10.1L14.2 10.4L14.2 10.7L14.1 11.0L14.1 11.3L14.0 11.6L13.9 11.9L13.8 12.2L13.7 12.5L13.6 12.8L13.4 13.1L13.3 13.4L13.1 13.7L12.9 14.0L12.7 14.3L12.4 14.6L12.2 14.9L11.9 15.3L11.6 15.6L11.3 16.0L10.9 16.5L10.5 17.0L10.0 18.0L9.5 17.0L9.1 16.5L8.7 16.0L8.4 15.6L8.1 15.3L7.8 14.9L7.6 14.6L7.3 14.3L7.1 14.0L6.9 13.7L6.7 13.4L6.6 13.1L6.4 12.8L6.3 12.5L6.2 12.2L6.1 11.9L6.0 11.6L5.9 11.3L5.9 11.0L5.8 10.7L5.8 10.4L5.8 10.1L5.8 9.9L5.8 9.6L5.8 9.3L5.9 9.0L5.9 8.7L6.0 8.4L6.1 8.1L6.2 7.8L6.3 7.5L6.4 7.2L6.6 6.9L6.7 6.6L6.9 6.3L7.1 6.0L7.3 5.7L7.6 5.4L7.8 5.1L8.1 4.7L8.4 4.4L8.7 4.0L9.1 3.5L9.5 3.0Z\"/>","squircle":"<path class=\"s\" d=\"M10.0 2.0L10.6 2.0L11.1 2.0L11.7 2.0L12.3 2.0L12.9 2.0L13.6 2.0L14.3 2.0L15.0 2.0L15.8 2.0L16.6 2.1L17.4 2.3L17.8 2.9L18.0 3.8L18.0 4.6L18.0 5.4L18.0 6.1L18.0 6.8L18.0 7.4L18.0 8.0L18.0 8.6L18.0 9.2L18.0 9.7L18.0 10.3L18.0 10.8L18.0 11.4L18.0 12.0L18.0 12.6L18.0 13.2L18.0 13.9L18.0 14.6L18.0 15.4L18.0 16.2L17.8 17.1L17.4 17.7L16.6 17.9L15.8 18.0L15.0 18.0L14.3 18.0L13.6 18.0L12.9 18.0L12.3 18.0L11.7 18.0L11.1 18.0L10.6 18.0L10.0 18.0L9.4 18.0L8.9 18.0L8.3 18.0L7.7 18.0L7.1 18.0L6.4 18.0L5.7 18.0L5.0 18.0L4.2 18.0L3.4 17.9L2.6 17.7L2.2 17.1L2.0 16.2L2.0 15.4L2.0 14.6L2.0 13.9L2.0 13.2L2.0 12.6L2.0 12.0L2.0 11.4L2.0 10.8L2.0 10.3L2.0 9.7L2.0 9.2L2.0 8.6L2.0 8.0L2.0 7.4L2.0 6.8L2.0 6.1L2.0 5.4L2.0 4.6L2.0 3.8L2.2 2.9L2.6 2.3L3.4 2.1L4.2 2.0L5.0 2.0L5.7 2.0L6.4 2.0L7.1 2.0L7.7 2.0L8.3 2.0L8.9 2.0L9.4 2.0Z\"/>","gear":"<path class=\"s\" d=\"M10.0 4.2L10.4 3.7L11.0 2.5L11.7 2.0L11.9 3.3L12.0 4.4L12.4 4.6L13.1 4.1L14.2 3.2L14.6 3.6L14.2 5.0L14.1 5.8L14.5 5.9L15.7 5.6L16.8 5.4L16.4 6.3L15.5 7.3L15.4 7.8L16.1 8.0L17.5 8.1L18.0 8.6L16.8 9.3L15.9 9.8L15.9 10.2L16.8 10.7L18.0 11.4L17.5 11.9L16.1 12.0L15.4 12.2L15.5 12.7L16.4 13.7L16.8 14.6L15.7 14.4L14.5 14.1L14.1 14.2L14.2 15.0L14.6 16.4L14.2 16.8L13.1 15.9L12.4 15.4L12.0 15.6L11.9 16.7L11.7 18.0L11.0 17.5L10.4 16.3L10.0 15.8L9.6 16.3L9.0 17.5L8.3 18.0L8.1 16.7L8.0 15.6L7.6 15.4L6.9 15.9L5.8 16.8L5.4 16.4L5.8 15.0L5.9 14.2L5.5 14.1L4.3 14.4L3.2 14.6L3.6 13.7L4.5 12.7L4.6 12.2L3.9 12.0L2.5 11.9L2.0 11.4L3.2 10.7L4.1 10.2L4.1 9.8L3.2 9.3L2.0 8.6L2.5 8.1L3.9 8.0L4.6 7.8L4.5 7.3L3.6 6.3L3.2 5.4L4.3 5.6L5.5 5.9L5.9 5.8L5.8 5.0L5.4 3.6L5.8 3.2L6.9 4.1L7.6 4.6L8.0 4.4L8.1 3.3L8.3 2.0L9.0 2.5L9.6 3.7Z\"/>","blob":"<path class=\"s\" d=\"M10.0 3.1L10.3 3.1L10.7 3.1L11.1 3.1L11.4 3.1L11.8 3.1L12.2 3.0L12.7 3.0L13.2 3.0L13.7 2.9L14.3 2.9L15.0 2.8L15.8 2.8L16.6 2.9L17.4 3.1L17.9 3.5L18.0 4.2L17.8 4.9L17.4 5.6L17.0 6.3L16.7 6.9L16.3 7.4L16.0 7.8L15.7 8.3L15.5 8.6L15.2 9.0L15.0 9.3L14.8 9.6L14.6 9.9L14.4 10.2L14.3 10.5L14.1 10.8L13.9 11.1L13.8 11.4L13.6 11.8L13.4 12.1L13.2 12.5L13.0 12.9L12.8 13.4L12.6 13.9L12.3 14.4L12.0 15.0L11.6 15.7L11.2 16.4L10.6 16.9L10.0 17.2L9.4 16.9L8.8 16.4L8.4 15.7L8.0 15.0L7.7 14.4L7.4 13.9L7.2 13.4L7.0 12.9L6.8 12.5L6.6 12.1L6.4 11.8L6.2 11.4L6.1 11.1L5.9 10.8L5.7 10.5L5.6 10.2L5.4 9.9L5.2 9.6L5.0 9.3L4.8 9.0L4.5 8.6L4.3 8.3L4.0 7.8L3.7 7.4L3.3 6.9L3.0 6.3L2.6 5.6L2.2 4.9L2.0 4.2L2.1 3.5L2.6 3.1L3.4 2.9L4.2 2.8L5.0 2.8L5.7 2.9L6.3 2.9L6.8 3.0L7.3 3.0L7.8 3.0L8.2 3.1L8.6 3.1L8.9 3.1L9.3 3.1L9.7 3.1Z\"/>","drop":"<path class=\"s\" d=\"M10.0 2.0L10.6 4.6L11.2 5.5L11.6 6.1L12.0 6.7L12.4 7.2L12.8 7.6L13.1 8.0L13.4 8.5L13.6 8.9L13.8 9.2L14.0 9.6L14.2 10.0L14.4 10.4L14.5 10.8L14.6 11.2L14.7 11.5L14.8 11.9L14.8 12.3L14.8 12.6L14.8 13.0L14.8 13.3L14.8 13.6L14.7 14.0L14.6 14.3L14.5 14.6L14.4 14.9L14.3 15.2L14.2 15.5L14.0 15.8L13.8 16.0L13.6 16.3L13.4 16.5L13.2 16.7L13.0 16.9L12.8 17.1L12.5 17.3L12.3 17.4L12.0 17.6L11.7 17.7L11.4 17.8L11.2 17.9L10.9 17.9L10.6 18.0L10.3 18.0L10.0 18.0L9.7 18.0L9.4 18.0L9.1 17.9L8.8 17.9L8.6 17.8L8.3 17.7L8.0 17.6L7.7 17.4L7.5 17.3L7.2 17.1L7.0 16.9L6.8 16.7L6.6 16.5L6.4 16.3L6.2 16.0L6.0 15.8L5.8 15.5L5.7 15.2L5.6 14.9L5.5 14.6L5.4 14.3L5.3 14.0L5.2 13.6L5.2 13.3L5.2 13.0L5.2 12.6L5.2 12.3L5.2 11.9L5.3 11.5L5.4 11.2L5.5 10.8L5.6 10.4L5.8 10.0L6.0 9.6L6.2 9.2L6.4 8.9L6.6 8.5L6.9 8.0L7.2 7.6L7.6 7.2L8.0 6.7L8.4 6.1L8.8 5.5L9.4 4.6Z\"/>","ring":"<circle class=\"d\" cx=\"17.4\" cy=\"10.0\" r=\"1.4\"/><circle class=\"d\" cx=\"16.0\" cy=\"14.3\" r=\"1.4\"/><circle class=\"d\" cx=\"12.3\" cy=\"17.0\" r=\"1.4\"/><circle class=\"d\" cx=\"7.7\" cy=\"17.0\" r=\"1.4\"/><circle class=\"d\" cx=\"4.0\" cy=\"14.3\" r=\"1.4\"/><circle class=\"d\" cx=\"2.6\" cy=\"10.0\" r=\"1.4\"/><circle class=\"d\" cx=\"4.0\" cy=\"5.7\" r=\"1.4\"/><circle class=\"d\" cx=\"7.7\" cy=\"3.0\" r=\"1.4\"/><circle class=\"d\" cx=\"12.3\" cy=\"3.0\" r=\"1.4\"/><circle class=\"d\" cx=\"16.0\" cy=\"5.7\" r=\"1.4\"/>","spiral":"<circle class=\"d\" cx=\"11.5\" cy=\"11.1\" r=\"1.1\"/><circle class=\"d\" cx=\"11.5\" cy=\"12.3\" r=\"1.1\"/><circle class=\"d\" cx=\"10.5\" cy=\"13.3\" r=\"1.1\"/><circle class=\"d\" cx=\"8.8\" cy=\"13.5\" r=\"1.1\"/><circle class=\"d\" cx=\"7.2\" cy=\"12.2\" r=\"1.1\"/><circle class=\"d\" cx=\"6.8\" cy=\"9.9\" r=\"1.1\"/><circle class=\"d\" cx=\"8.1\" cy=\"7.6\" r=\"1.1\"/><circle class=\"d\" cx=\"10.9\" cy=\"6.7\" r=\"1.1\"/><circle class=\"d\" cx=\"14.0\" cy=\"7.9\" r=\"1.1\"/><circle class=\"d\" cx=\"15.6\" cy=\"11.1\" r=\"1.1\"/><circle class=\"d\" cx=\"14.7\" cy=\"14.9\" r=\"1.1\"/><circle class=\"d\" cx=\"11.2\" cy=\"17.4\" r=\"1.1\"/><circle class=\"d\" cx=\"6.7\" cy=\"17.0\" r=\"1.1\"/><circle class=\"d\" cx=\"3.3\" cy=\"13.6\" r=\"1.1\"/><circle class=\"d\" cx=\"2.9\" cy=\"8.5\" r=\"1.1\"/><circle class=\"d\" cx=\"6.0\" cy=\"4.0\" r=\"1.1\"/><circle class=\"d\" cx=\"11.6\" cy=\"2.6\" r=\"1.1\"/><circle class=\"d\" cx=\"17.1\" cy=\"5.3\" r=\"1.1\"/>","seeds":"<circle class=\"d\" cx=\"11.3\" cy=\"10.3\" r=\"0.9\"/><circle class=\"d\" cx=\"8.7\" cy=\"11.6\" r=\"0.9\"/><circle class=\"d\" cx=\"10.4\" cy=\"7.8\" r=\"0.9\"/><circle class=\"d\" cx=\"12.0\" cy=\"12.6\" r=\"0.9\"/><circle class=\"d\" cx=\"6.9\" cy=\"9.7\" r=\"0.9\"/><circle class=\"d\" cx=\"13.3\" cy=\"8.3\" r=\"0.9\"/><circle class=\"d\" cx=\"9.1\" cy=\"14.1\" r=\"0.9\"/><circle class=\"d\" cx=\"8.2\" cy=\"6.4\" r=\"0.9\"/><circle class=\"d\" cx=\"14.5\" cy=\"11.8\" r=\"0.9\"/><circle class=\"d\" cx=\"5.7\" cy=\"12.1\" r=\"0.9\"/><circle class=\"d\" cx=\"12.3\" cy=\"5.6\" r=\"0.9\"/><circle class=\"d\" cx=\"11.8\" cy=\"15.3\" r=\"0.9\"/><circle class=\"d\" cx=\"5.4\" cy=\"7.5\" r=\"0.9\"/><circle class=\"d\" cx=\"15.8\" cy=\"9.0\" r=\"0.9\"/><circle class=\"d\" cx=\"6.7\" cy=\"15.2\" r=\"0.9\"/><circle class=\"d\" cx=\"9.4\" cy=\"4.1\" r=\"0.9\"/><circle class=\"d\" cx=\"15.1\" cy=\"14.4\" r=\"0.9\"/><circle class=\"d\" cx=\"3.6\" cy=\"10.5\" r=\"0.9\"/><circle class=\"d\" cx=\"15.0\" cy=\"5.5\" r=\"0.9\"/><circle class=\"d\" cx=\"9.8\" cy=\"17.2\" r=\"0.9\"/><circle class=\"d\" cx=\"5.6\" cy=\"4.8\" r=\"0.9\"/><circle class=\"d\" cx=\"17.4\" cy=\"11.2\" r=\"0.9\"/><circle class=\"d\" cx=\"4.0\" cy=\"14.5\" r=\"0.9\"/><circle class=\"d\" cx=\"11.8\" cy=\"2.8\" r=\"0.9\"/><circle class=\"d\" cx=\"14.0\" cy=\"17.0\" r=\"0.9\"/><circle class=\"d\" cx=\"2.6\" cy=\"7.8\" r=\"0.9\"/>","grid":"<circle class=\"d\" cx=\"2.6\" cy=\"4.5\" r=\"1.1\"/><circle class=\"d\" cx=\"6.3\" cy=\"4.5\" r=\"1.1\"/><circle class=\"d\" cx=\"10.0\" cy=\"4.5\" r=\"1.1\"/><circle class=\"d\" cx=\"13.7\" cy=\"4.5\" r=\"1.1\"/><circle class=\"d\" cx=\"17.4\" cy=\"4.5\" r=\"1.1\"/><circle class=\"d\" cx=\"2.6\" cy=\"8.2\" r=\"1.1\"/><circle class=\"d\" cx=\"6.3\" cy=\"8.2\" r=\"1.1\"/><circle class=\"d\" cx=\"10.0\" cy=\"8.2\" r=\"1.1\"/><circle class=\"d\" cx=\"13.7\" cy=\"8.2\" r=\"1.1\"/><circle class=\"d\" cx=\"17.4\" cy=\"8.2\" r=\"1.1\"/><circle class=\"d\" cx=\"2.6\" cy=\"11.8\" r=\"1.1\"/><circle class=\"d\" cx=\"6.3\" cy=\"11.8\" r=\"1.1\"/><circle class=\"d\" cx=\"10.0\" cy=\"11.8\" r=\"1.1\"/><circle class=\"d\" cx=\"13.7\" cy=\"11.8\" r=\"1.1\"/><circle class=\"d\" cx=\"17.4\" cy=\"11.8\" r=\"1.1\"/><circle class=\"d\" cx=\"2.6\" cy=\"15.6\" r=\"1.1\"/>","hex":"<circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"1.1\"/><circle class=\"d\" cx=\"13.7\" cy=\"10.0\" r=\"1.1\"/><circle class=\"d\" cx=\"11.8\" cy=\"13.2\" r=\"1.1\"/><circle class=\"d\" cx=\"8.2\" cy=\"13.2\" r=\"1.1\"/><circle class=\"d\" cx=\"6.3\" cy=\"10.0\" r=\"1.1\"/><circle class=\"d\" cx=\"8.1\" cy=\"6.8\" r=\"1.1\"/><circle class=\"d\" cx=\"11.8\" cy=\"6.8\" r=\"1.1\"/><circle class=\"d\" cx=\"17.4\" cy=\"10.0\" r=\"1.1\"/><circle class=\"d\" cx=\"15.6\" cy=\"13.2\" r=\"1.1\"/><circle class=\"d\" cx=\"13.7\" cy=\"16.4\" r=\"1.1\"/><circle class=\"d\" cx=\"10.0\" cy=\"16.4\" r=\"1.1\"/><circle class=\"d\" cx=\"6.3\" cy=\"16.4\" r=\"1.1\"/><circle class=\"d\" cx=\"4.5\" cy=\"13.2\" r=\"1.1\"/><circle class=\"d\" cx=\"2.6\" cy=\"10.0\" r=\"1.1\"/><circle class=\"d\" cx=\"4.4\" cy=\"6.8\" r=\"1.1\"/><circle class=\"d\" cx=\"6.3\" cy=\"3.6\" r=\"1.1\"/><circle class=\"d\" cx=\"10.0\" cy=\"3.6\" r=\"1.1\"/><circle class=\"d\" cx=\"13.7\" cy=\"3.6\" r=\"1.1\"/><circle class=\"d\" cx=\"15.6\" cy=\"6.8\" r=\"1.1\"/>","line":"<circle class=\"d\" cx=\"2.6\" cy=\"10.0\" r=\"1.4\"/><circle class=\"d\" cx=\"6.3\" cy=\"10.0\" r=\"1.4\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"1.4\"/><circle class=\"d\" cx=\"13.7\" cy=\"10.0\" r=\"1.4\"/><circle class=\"d\" cx=\"17.4\" cy=\"10.0\" r=\"1.4\"/>","wave":"<circle class=\"d\" cx=\"2.6\" cy=\"10.0\" r=\"1.4\"/><circle class=\"d\" cx=\"4.5\" cy=\"11.4\" r=\"1.4\"/><circle class=\"d\" cx=\"6.3\" cy=\"12.0\" r=\"1.4\"/><circle class=\"d\" cx=\"8.2\" cy=\"11.4\" r=\"1.4\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"1.4\"/><circle class=\"d\" cx=\"11.8\" cy=\"8.6\" r=\"1.4\"/><circle class=\"d\" cx=\"13.7\" cy=\"8.0\" r=\"1.4\"/><circle class=\"d\" cx=\"15.6\" cy=\"8.6\" r=\"1.4\"/><circle class=\"d\" cx=\"17.4\" cy=\"10.0\" r=\"1.4\"/>","scatter":"<circle class=\"d\" cx=\"10.0\" cy=\"11.4\" r=\"1.1\"/><circle class=\"d\" cx=\"9.4\" cy=\"4.7\" r=\"1.1\"/><circle class=\"d\" cx=\"7.6\" cy=\"3.3\" r=\"1.1\"/><circle class=\"d\" cx=\"7.2\" cy=\"6.3\" r=\"1.1\"/><circle class=\"d\" cx=\"16.2\" cy=\"11.1\" r=\"1.1\"/><circle class=\"d\" cx=\"12.7\" cy=\"11.6\" r=\"1.1\"/><circle class=\"d\" cx=\"2.6\" cy=\"6.7\" r=\"1.1\"/><circle class=\"d\" cx=\"12.9\" cy=\"8.0\" r=\"1.1\"/><circle class=\"d\" cx=\"10.4\" cy=\"6.7\" r=\"1.1\"/><circle class=\"d\" cx=\"8.5\" cy=\"5.5\" r=\"1.1\"/><circle class=\"d\" cx=\"15.4\" cy=\"5.8\" r=\"1.1\"/><circle class=\"d\" cx=\"12.9\" cy=\"4.1\" r=\"1.1\"/><circle class=\"d\" cx=\"17.4\" cy=\"11.6\" r=\"1.1\"/><circle class=\"d\" cx=\"14.2\" cy=\"16.7\" r=\"1.1\"/>","rose curve":"<circle class=\"d\" cx=\"17.4\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"5.4\" cy=\"4.2\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"8.4\" cy=\"17.2\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"16.7\" cy=\"6.8\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"3.3\" cy=\"6.8\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"11.6\" cy=\"17.2\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"14.6\" cy=\"4.2\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"2.6\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"14.6\" cy=\"15.8\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"11.6\" cy=\"2.8\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"3.3\" cy=\"13.2\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"16.7\" cy=\"13.2\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"8.4\" cy=\"2.8\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/><circle class=\"d\" cx=\"5.4\" cy=\"15.8\" r=\"0.9\"/><circle class=\"d\" cx=\"10.0\" cy=\"10.0\" r=\"0.9\"/>","jitter":"<circle class=\"d\" cx=\"4.7\" cy=\"2.6\" r=\"1.4\"/><circle class=\"d\" cx=\"10.4\" cy=\"13.4\" r=\"1.4\"/><circle class=\"d\" cx=\"13.5\" cy=\"7.0\" r=\"1.4\"/><circle class=\"d\" cx=\"13.8\" cy=\"3.0\" r=\"1.4\"/><circle class=\"d\" cx=\"12.0\" cy=\"15.0\" r=\"1.4\"/><circle class=\"d\" cx=\"7.4\" cy=\"14.7\" r=\"1.4\"/><circle class=\"d\" cx=\"14.2\" cy=\"7.9\" r=\"1.4\"/><circle class=\"d\" cx=\"16.5\" cy=\"15.2\" r=\"1.4\"/><circle class=\"d\" cx=\"3.2\" cy=\"17.4\" r=\"1.4\"/><circle class=\"d\" cx=\"16.8\" cy=\"12.0\" r=\"1.4\"/><circle class=\"d\" cx=\"3.3\" cy=\"12.1\" r=\"1.4\"/><circle class=\"d\" cx=\"4.2\" cy=\"10.8\" r=\"1.4\"/>"};
+// A layout is places: where each is, how wide and long, how it is turned. What fills it is shaped to them.
+const TAU=Math.PI*2,many=(n,f)=>Array.from({length:n},(_,k)=>f(k,k/n));
+const out=(t,r,w,h)=>({x:10+Math.sin(t*TAU)*r,y:10-Math.cos(t*TAU)*r,w,h,a:t*360});
+const rooms=(across,down)=>many(across*down,k=>({x:2+(k%across+.5)*16/across,y:2+(Math.floor(k/across)+.5)*16/down,w:16/across-1.5,h:16/down-1.5,a:0}));
+const golden=(n,r,f)=>many(n,k=>{const u=Math.sqrt((k+.5)/n);return{...out(k*.381966,u*r,f(u),f(u)),a:0}});
+const dots=name=>[...PIC[name].matchAll(/cx="([\d.]+)" cy="([\d.]+)"/g)].map(m=>({x:+m[1],y:+m[2],w:2.6,h:2.6,a:0}));
+const EMPTY={"row ×2":rooms(2,1),"row ×3":rooms(3,1),"column ×2":rooms(1,2),"column ×3":rooms(1,3),"cells 2×2":rooms(2,2),"cells 3×3":rooms(3,3),"stack ×2":[{x:8.5,y:8.5,w:11,h:11,a:0},{x:11.5,y:11.5,w:11,h:11,a:0}]};
+// Designs: layouts that come filled, each with the shape it holds until another is put in.
+const DESIGNS={
+  sunflower:["circle",golden(60,8,u=>.7+1.1*u)],
+  sunburst:["straight line",many(24,(k,t)=>{const l=k%2?3.4:5.4;return out(t,2.6+l/2,1,l)})],
+  mandala:["petal",[...many(10,(k,t)=>out(t,6.4,2.6,4.2)),...many(10,(k,t)=>out(t+.05,3.4,1.6,2.8)),out(0,0,2.4,2.4)]],
+  bloom:["petal",[...many(8,(k,t)=>out(t,5.2,4.4,6.6)),...many(8,(k,t)=>out(t+.0625,2.8,2.6,4))]],
+  tunnel:["square",many(6,k=>({x:10,y:10,w:16*.72**k,h:16*.72**k,a:k*9}))],
+  constellation:["circle",many(16,k=>{const s=.7+(k*7%5)*.45;return{x:2.5+(k*.618034%1)*15,y:2.5+(k*.754878%1)*15,w:s,h:s,a:0}})],
+  rose:["circle",many(36,(k,t)=>{const r=Math.cos(t*TAU*2)*7.6;return{...out(t,r,1.4,1.4),a:0}})],
+  tiles:["polygon",[-2,-1,0,1,2].flatMap(q=>[-2,-1,0,1,2].filter(p=>Math.abs(p+q)<3).map(p=>({x:10+(p+q/2)*3.3,y:10+q*2.86,w:3.5,h:3.5,a:0})))]};
+const UP={"straight line":'<path d="M10 2V18"/>'};
+const laid=(places,name)=>places.map(p=>`<g class="fill" transform="translate(${p.x.toFixed(2)} ${p.y.toFixed(2)}) rotate(${p.a.toFixed(1)}) scale(${(p.w/16).toFixed(3)} ${(p.h/16).toFixed(3)}) translate(-10 -10)">${UP[name]??PIC[name]}</g>`).join("");
+const boxes=places=>places.map(p=>`<rect x="${(p.x-p.w/2).toFixed(2)}" y="${(p.y-p.h/2).toFixed(2)}" width="${p.w.toFixed(2)}" height="${p.h.toFixed(2)}" rx=".8"/>`).join("");
+const PATHS=["ring","spiral","seeds","grid","hex","line","wave","scatter","rose curve","jitter"],LAYS={};
+for(const n of PATHS)LAYS[n]=[undefined,dots(n)];
+for(const n in EMPTY){LAYS[n]=[undefined,EMPTY[n]];PIC[n]=boxes(EMPTY[n])}
+for(const n in DESIGNS){LAYS[n]=DESIGNS[n];PIC[n]=laid(DESIGNS[n][1],DESIGNS[n][0])}
+Object.assign(PIC,{voice:'<path class="s" d="M3 8h3l4-3.5v11L6 12H3z"/><path d="M13 7.5a3.5 3.5 0 0 1 0 5M15.5 5a7 7 0 0 1 0 10"/>',
+  "part 1":laid(DESIGNS.mandala[1].slice(0,10),"petal"),"part 2":PIC.ring+'<circle class="d" cx="10" cy="10" r="3"/>'});
+const KINDS=[
+  ["layouts","Layouts",[...Object.keys(EMPTY),...Object.keys(DESIGNS)]],
+  ["shapes","Shapes",["straight line","triangle","square","rectangle","polygon","sharp star","circle","flower","star","petal","squircle","gear","blob","drop"]],
+  ["paths","Paths",PATHS],
+  ["sound","Sound",["voice"]],
+  ["yours","Yours",["part 1","part 2"]]];
+const isShape=n=>KINDS[1][2].includes(n);
+const $=s=>document.querySelector(s),said=$("#trail output");
+// What was added: a thing, or a layout and what fills it. A shape touched after a layout goes in its places.
+let steps=[[]];
+function draw(){
+  const now=steps.at(-1);
+  $("#scene svg").innerHTML=now.map(({name,fill})=>name==="voice"?"":!LAYS[name]?PIC[name]:fill?laid(LAYS[name][1],fill):`<g stroke-dasharray="3 3">${boxes(LAYS[name][1])}</g>`).join("");
+  $("#undo").disabled=steps.length<2;
+}
+function add(n){
+  const now=steps.at(-1),last=now.at(-1);
+  if(isShape(n)&&last&&LAYS[last.name]){steps.push([...now.slice(0,-1),{...last,fill:n}]);said.textContent=`${n} in ${last.name}`}
+  else{steps.push([...(LAYS[n]?[]:now),{name:n,fill:LAYS[n]?.[0]}]);said.textContent=`${n} added`}
+  draw();
+}
+for(const[key,title,names]of KINDS){
+  const box=document.createElement("section");box.className=`kind ${key}`;box.innerHTML=`<h2>${title}</h2>`;
+  for(const n of names){
+    const b=document.createElement("button");b.type="button";b.className="item";
+    b.innerHTML=`<svg viewBox="0 0 20 20" aria-hidden="true">${PIC[n]}</svg><span>${n}</span>`;
+    b.addEventListener("pointerdown",()=>{said.textContent=n});
+    b.addEventListener("pointercancel",()=>{said.textContent=""});
+    b.addEventListener("click",()=>{add(n)});
+    box.append(b);
+  }
+  $("#cols").append(box);
+}
+$("#undo").addEventListener("click",()=>{steps.pop();said.textContent="";draw()});
+// The handle: a touch swaps the two heights, a drag goes the way it is pulled.
+let from;const grip=$("#grip"),small=v=>document.body.classList.toggle("small",v);
+grip.addEventListener("pointerdown",e=>{from=e.clientY;grip.setPointerCapture(e.pointerId)});
+grip.addEventListener("pointerup",e=>{const by=e.clientY-from;if(Math.abs(by)>12)small(by>0);else small()});
+grip.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();small()}});
+</script>
+</body>
+</html>
