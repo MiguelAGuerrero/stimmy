@@ -122,7 +122,7 @@ test("a pitch is matched only as far as it is sure, and noise not at all", () =>
   assert.equal(trusted(unpitched), 0);
 });
 
-test("a sustain is one unbroken sound for as long as it is held, where grains and steps rise and fall", () => {
+test("a sustain is one unbroken sound for as long as it is held, and grains of a pitched sound are a held tone", () => {
   const rate = 22050;
   const sound = Float32Array.from({ length: rate * 3 }, (_, i) => {
     const t = i / rate;
@@ -135,7 +135,14 @@ test("a sustain is one unbroken sound for as long as it is held, where grains an
     return 20 * Math.log10(Math.max(...env) / Math.max(Math.min(...env), 1e-6));
   };
   assert.ok(ripple("Sustain") < 1, `${ripple("Sustain")} dB`);
-  assert.ok(ripple("Freeze") > 6 && ripple("Arp") > 6);
+  assert.ok(ripple("Arp") > 6);
+  // Grains of a sound with a pitch are read in step with one another, so they add up: held still, and as the pitch glides.
+  assert.ok(ripple("Freeze") < 2, `Freeze ${ripple("Freeze")} dB`);
+  assert.ok(ripple("Hum") < 2, `Hum ${ripple("Hum")} dB`);
+  let seed = 11;
+  const hiss = Float32Array.from({ length: rate * 2 }, () => 0.4 * ((seed = (seed * 1103515245 + 12345) % 2147483648) / 1073741824 - 1));
+  const noisy = groundOf([hiss], rate, { start: 0, end: 2 });
+  assert.equal(noisy.cycle?.(1), undefined, "noise has no cycle to keep in step with");
 });
 
 test("a tap plays its touch and nothing after it: letting go is heard only after a hold", () => {
