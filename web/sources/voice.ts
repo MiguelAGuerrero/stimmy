@@ -34,6 +34,8 @@ interface How {
   readonly block: Block;
   readonly spot: Spot;
   readonly round?: boolean;
+  /** It reads the stretch on at its own speed, each step taking over from the last where that one was, and goes round its later part for as long as it is held: one unbroken sound (`voiceStep`). */
+  readonly sustain?: boolean;
 }
 const still = (value: number) => ({ from: value, to: value });
 const slope = (from: number, to: number) => ({ from, to });
@@ -51,6 +53,8 @@ export const HOWS: Readonly<Record<string, How>> = {
   Arp: { spot: "release", block: block("all", 16, 4, { pitch: pattern([0, 7, 12, 19, 24, 19, 12, 7]), length: still(1.7), strength: pattern([1, 0.6, 0.8, 0.6]) }) },
   Skip: { spot: "hit", block: block("all", 16, 4, { strength: pattern([1, 0, 0, 1, 0, 0, 1, 0]), length: still(2) }) },
   Sparkle: { spot: "release", block: block("all", 16, 3, { pitch: { ...still(12), ...chance(1) }, strength: { ...still(0.9), ...chance(0.9) }, gap: chance(0.7), length: still(2) }) },
+  // The stretch itself, held: no lane shapes it but strength.
+  Sustain: { spot: "release", block: block("all", 32, 4, { length: still(2) }), sustain: true },
   Freeze: { spot: "release", block: block("all", 96, 4, { place: { ...still(0.16), ...wave([2, 2], 0.2) }, length: still(3.5) }) },
   Pulse: { spot: "release", block: block("all", 96, 5, { place: slope(0, 0.5), length: still(3), strength: wave([1, 9], 1) }) },
   Rewind: { spot: "all", block: block("all", 64, 3, { place: slope(0.95, 0), reverse: still(1), length: still(3) }), round: true },
@@ -63,7 +67,7 @@ export const HOWS: Readonly<Record<string, How>> = {
 const SUITS: Readonly<Record<Slot, readonly string[]>> = {
   rest: ["Beat", "Breathe", "Muse", "Roll"],
   touch: ["Once", "Echo", "Roll", "Fall", "Rise"],
-  hold: ["Arp", "Roll", "Sparkle", "Freeze", "Pulse", "Rise", "Skip", "Rewind", "Beat"],
+  hold: ["Sustain", "Arp", "Roll", "Sparkle", "Freeze", "Pulse", "Rise", "Skip", "Rewind", "Beat"],
   go: ["Once", "Echo", "Fall", "Rise", "Roll"],
 };
 /** What could be done instead in a slot: every way there is, those that suit it first, each on what the slot plays now, or, where it plays nothing, on the stretch it is best on. */
@@ -120,6 +124,7 @@ export const BEHAVIOURS: Readonly<Record<string, Behaviour>> = {
   Roll: { slots: { hold: plays("Roll", "attack"), go: plays("Once", "hit") }, bends: { up: by(["tempo", 0.7]), across: by(["pitch", 0.3]) } },
   Bounce: { slots: { touch: plays("Once", "attack"), go: plays("Fall", "attack") }, bends: { held: by(["pitch", 0.5]), strength: by(["loudness", 0.6]) } },
   Echo: { slots: { touch: plays("Once", "hit"), go: plays("Echo", "hit") }, bends: { across: by(["pitch", 0.5]), held: by(["length", 0.5]) } },
+  Sustain: { slots: { touch: plays("Once", "attack"), hold: plays("Sustain", "release"), go: plays("Once", "release") }, bends: { across: by(["pitch", 0.5]), up: by(["brightness", 0.6]) } },
   Freeze: { slots: { touch: plays("Once", "attack"), hold: plays("Freeze", "release"), go: plays("Once", "release") }, bends: { across: by(["place", 0.5]), up: by(["pitch", 0.5]) } },
   Scrub: { slots: { hold: plays("Freeze", "all") }, bends: { across: by(["place", 1]), speed: by(["loudness", 0.6]), up: by(["pitch", 0.3]) } },
   Bow: { slots: { hold: plays("Freeze", "release") }, bends: { speed: by(["loudness", 1]), across: by(["pitch", 0.5]), up: by(["brightness", 0.8]) } },
@@ -235,6 +240,10 @@ const NOTHING = 0.03;
 /** The least between two hits, and between two grains, however they are hurried. */
 const LEAST_GAP = 0.03;
 const LEAST_GRAIN = 0.014;
+/** Seconds between the steps of a sustain: each lasts two of these, so one fades out exactly as the next fades in. */
+const SUSTAIN_GAP = 0.08;
+/** A sustain goes round from this far into its stretch, past how it begins. */
+const SUSTAIN_FROM = 0.3;
 /** What is quiet in the sound itself (a wind-up, a held tail) is brought up to be heard, at most this many times. */
 const MOST_LIFT = 6;
 
@@ -280,7 +289,7 @@ export function stretchOf(slotted: Pick<Slotted, "spot" | "part">, ground: Pick<
 
 /** Step `i` of a slot, at `at`: which stretch it reads, how, and when the next one comes. */
 export function voiceStep(slot: VoiceStep["slot"], slotted: Slotted, i: number, at: number, by: Shaped, own: Shaped, ground: Ground, period: number): VoiceStep {
-  const { block: b, round } = HOWS[slotted.how] ?? HOWS.Once!;
+  const { block: b, round, sustain } = HOWS[slotted.how] ?? HOWS.Once!;
   const { start, end, role } = stretchOf(slotted, ground);
   const size = end - start;
   const value = (name: Parameters<typeof valueAt>[1]) => valueAt(b, name, i, round);
@@ -289,18 +298,32 @@ export function voiceStep(slot: VoiceStep["slot"], slotted: Slotted, i: number, 
   const semitones = clamp(value("pitch") + by.pitch + own.pitch, -36, 48);
   const rate = 2 ** (semitones / 12);
   const even = ((b.beats > 0 ? b.beats * period : size) / b.steps) * value("gap");
-  const gap = once ? even : Math.max(grain ? LEAST_GRAIN : LEAST_GAP, even / (by.tempo * own.tempo));
+  // A sustain's steps are a fixed time apart, whatever the tempo: closer in a stretch too short for that.
+  const gap = sustain ? clamp(size / 8, 0.02, SUSTAIN_GAP) : once ? even : Math.max(grain ? LEAST_GRAIN : LEAST_GAP, even / (by.tempo * own.tempo));
   const place = clamp(value("place") + by.place + own.place, 0, 1);
   // Grains are read from a little either side of their place, so they do not buzz at one pitch.
   const shake = grain ? (drawn(i * 13 + 5) - 0.5) * 0.012 : 0;
-  const from = clamp(start + size * Math.min(0.97, place) + shake, start, Math.max(start, end - NOTHING));
+  let from = clamp(start + size * Math.min(0.97, place) + shake, start, Math.max(start, end - NOTHING));
+  if (sustain) {
+    // Each step starts where the last one was a gap on, so where two overlap they read the same sound, and as one fades
+    // out and the other in they add up to it unbroken. Once through, then round its later part: one join a round.
+    const on = gap * rate;
+    const last = Math.max(start, end - 2 * on - NOTHING);
+    const first = Math.floor((last - start) / on) + 1;
+    const back = start + SUSTAIN_FROM * (last - start);
+    const round = Math.max(1, Math.floor((last - back) / on) + 1);
+    from = i < first ? start + i * on : back + ((i - first) % round) * on;
+  }
   const long = by.length * own.length;
   const left = (end - from) / rate;
-  const lasts = Math.max(0.01, once ? left * Math.min(1, long) : Math.min((grain ? Math.max(gap, 0.02) : gap) * value("length") * long, left));
+  const lasts = Math.max(0.01, once ? left * Math.min(1, long) : Math.min((grain ? Math.max(gap, 0.02) : gap) * (sustain ? 2 : value("length") * long), left));
+  // Played higher, a stretch is over sooner: a step that would then stop before the next begins goes round its later part instead.
+  const wanted = gap * value("length") * long;
+  const rounds = !grain && !once && wanted > left + 1e-6 && size > 0.12;
   const near = Math.max(ground.peak(placeOf(ground, from)), ground.peak(placeOf(ground, from + NOTHING)), 0.01);
   const lift = grain || role === "windup" || slotted.spot === "windup" ? clamp(0.75 / near, 1, MOST_LIFT) : 1;
   return {
-    row: 0, block: 0, index: i, at, lasts, from, rate, semitones, grain, joins: false, joined: false,
+    row: 0, block: 0, index: i, at, lasts: rounds ? wanted : lasts, ...(rounds ? { round: [Math.max(from, Math.min(start + 0.4 * size, end - 0.08)), end - NOTHING / 2] as const } : {}), from, rate, semitones, grain, joins: false, joined: false,
     strength: value("strength") * by.loudness * own.loudness * lift,
     reversed: drawn(i * 17 + 3) < value("reverse") + by.reverse + own.reverse,
     slot, brightness: clamp(by.brightness * own.brightness, 0, 1), gap,
@@ -394,13 +417,16 @@ export function createPerformer(read: { readonly play: () => Behaviour & Pick<Pl
     if (run !== undefined) left.push({ slot, slotted, run, until: now + over });
   };
   const lifted = (now: number) => {
+    // Letting go is the end of a hold: a tap, lifted before a hold would begin, plays its touch and nothing after it.
+    // A voice with nothing on its touch holds from the first instant, so the shortest touch of it is a hold let go.
+    const held = touch !== undefined && (read.play().slots.touch === undefined || now - touch.at >= HOLD_AFTER - 1e-9);
     touch = undefined;
     const { slots } = read.play();
     if (slots.hold !== undefined) {
-      if (slots.go === undefined) stop("hold", 0.05);
+      if (slots.go === undefined || !held) stop("hold", 0.05);
       else giveWay("hold", "go", now, 0.05);
     }
-    if (slots.go !== undefined) {
+    if (slots.go !== undefined && held) {
       if (slots.touch !== undefined) giveWay("touch", "go", now, 0.05);
       start("go", now, { ...pulls });
     }
@@ -529,7 +555,7 @@ export type GestureName = keyof typeof GESTURES;
 /** What each is the gesture of. */
 export const GESTURE_BENDS: Readonly<Record<GestureName, Bend>> = { Tap: "strength", Hold: "held", Across: "across", Up: "up", Flick: "speed" };
 /** The touch that makes each part of a voice heard, that part alone: at rest there is none, for as long. As fast as a sketch's, since a part may sound only by its speed. */
-export const PART_GESTURES: Readonly<Record<Slot, Gesture>> = { rest: { lasts: 2.4 }, touch: { lasts: 0.3, speed: 0.7 }, hold: { lasts: 1.8, speed: 0.7 }, go: { lasts: 0.08, speed: 0.7 } };
+export const PART_GESTURES: Readonly<Record<Slot, Gesture>> = { rest: { lasts: 2.4 }, touch: { lasts: 0.3, speed: 0.7 }, hold: { lasts: 1.8, speed: 0.7 }, go: { lasts: 0.22, speed: 0.7 } };
 /** Where a gesture's touch is `t` seconds in; undefined once it has let go. */
 export function gestureAt({ lasts, speed = 0, across, up, strength = 1 }: Gesture, t: number): Touch | undefined {
   if (t >= lasts) return undefined;

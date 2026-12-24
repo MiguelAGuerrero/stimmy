@@ -4875,7 +4875,34 @@ With nothing moving a thing yet its Motions view was blank, with no way to add o
 
 Checked: type check, tests, build. In Chromium on an emulated iPhone 13: every motion shown added to a ring and undone, several on a circle held in a ring, one removed and undone, the drawer at its lowest and tallest; and at 1280 by 800. No page errors. Not tried on a real phone.
 
-### Step 391: a colour is one dot, and the scene follows it (the owner: "The color chooser is awkward", "And it has two dots")
+### Step 391: a ceremony of its own for every built-in scene (the owner: "make all the presets work in the session")
+
+- **The other thirty have a closeout each** (`CEREMONIES`, `web/ceremony.ts`): the singers of Choir leave one at a time, Orbitals' worlds fall into their sun, Loom's cords are drawn out of one another, Lace is unpicked from its edge, Particles' last sparks fall. A scene of one's own still gathers in the middle (`GATHERS`).
+- **No dark spot where a lit body was**: a wide light that stays as a scene's ground lightens what is inside its radius, meant for the body over it. That goes with the first parts now (Choir showed it).
+
+Checked: type check, tests (every built-in scene begins to close from where it is and leaves nothing), build; the thirty new ones drawn at five moments of closing and looked at. Not tried on a real phone.
+
+### Step 392: a hold that holds, and a tap that is only a tap (the owner, listening on a phone: "Held is choppy and not continuous like a real sustain"; "bug occurs at higher pitches, so there might be some speed up going on and an assumption that the playback marker will always stay the same for every variation of that part"; "A tap shouldn't trigger a release in the voice")
+
+- **The cause, as the owner guessed.** A step lasts its gap's worth of time, but reads `lasts * rate` seconds of its stretch, and was cut where the stretch ran out. An Arp's own pattern goes two octaves up, four times as fast: on the example's tail, 42% of a held Arp two octaves up was silence, 27% a twelfth up, none at pitch.
+- **A step that runs out goes round** (`Step.round`, `voiceStep`): where a step of many would stop before the next begins, it lasts its time and goes round the later part of its stretch (from 40% in to its end), on the audio node's own loop, from one upward crossing of zero to another so the turn does not click (`playStep`); `mixed` in `web/sources/blended.ts` measures it the same way. Grains and a part played once are as they were.
+- **Sustain, a way to hold** (`HOWS.Sustain`, first of those that suit a hold; a behaviour of that name): the stretch read on at its own speed in steps 80 ms apart, each two gaps long and starting where the last was a gap on, so where two overlap they read the same sound and add up to it unbroken; once through, then round its later part, one join a round, each step lifted to the same loudness. On a decaying tone its loudness wavers 0.2 dB over a second and a half, where Freeze wavers 15 and Arp 7. Whatever the tempo, and at any pitch.
+- **A tap plays its touch alone** (`lifted` in `createPerformer`): Let go is heard only after a hold, a touch of `HOLD_AFTER` (a fifth of a second) or more; what a tap struck rings out. A voice with nothing on Touch holds from the first instant, so the shortest touch of it is still a hold let go (a beat on Roll or Wind up plays as before). Blend's picture of a tap is the touch alone.
+
+Not listened to here: measured, tested, and run on an emulated phone.
+
+### Step 393: every preset in the session (the owner: "The session should, for now, pull in all of our presets, not just a specified few ... make all the presets work in the session")
+
+- **All 40 built-in scenes** are gone through (`JOURNEY`, `web/session.ts`): the ten there were, in their order, then the rest with those alike kept apart, black and white after colour, a whole screen after a small thing. One added to the studio later joins at the end by itself. The person's own scenes are not in it.
+- **Nothing was missing for them to play**: a scene in a session is run, drawn, heard and touched as the studio's are (`web/play.ts`).
+- **A scene combed is not flicked away.** Pelt, Fur and the other textures are played by stroking them, which is what a flick is. A quick stroke within a second and a half of one that was no flick is the scene's (`PLAYING`). The first quick stroke across still goes on.
+- Each closes in a way of its own (step 391).
+
+Where this goes (the owner): sets of scenes designed for a session, and people publishing their own scenes into a set when they are ready. Not built.
+
+Checked: type check, tests, build; on an emulated iPhone 13, each of the 40 seen, tapped and held, and the next asked for: each answers, and the next is there within 50 ms (90 after Fault). All sound but the Circle, which has no voice; Pelt and Fur sound as they are stroked, as in the studio. Warp and Fault, which cover the whole screen, are drawn at 20 and 15 frames a second by this machine's software; not tried on a real phone.
+
+### Step 394: a colour is one dot, and the scene follows it (the owner: "The color chooser is awkward", "And it has two dots")
 
 - **One dot.** In the lowest drawer the strip for how vivid was hidden but its handle was not: half a second dot showed under the field. It is gone, and at the other heights the strip's handle is a bar, a slider's, so the dot is the colour's alone.
 - **Room.** The field is the whole of the lowest drawer's row (34 px in a pill before, 48 now), and 200 px at the highest. Its dot stays inside it: the ends are 12 px in, and the field is painted as a touch reads it (`alongField`, `web/ui/colour-pad.ts`).

@@ -67,9 +67,10 @@ function stepsOf(slot: Slot, play: Behaviour, { ground, period }: Heard): VoiceS
   const steps: VoiceStep[] = [];
   if (slot === "rest") performer.resting(true, 0);
   else performer.down(0, TOUCH);
-  if (slot === "go") performer.lift(0);
+  // Let go is heard only after a hold.
+  if (slot === "go") performer.lift(HOLD_AFTER);
   let from: number | undefined;
-  for (let t = 0; t < WINDOW + 0.2; t += EVERY) for (const step of performer.pump(t, EVERY).steps) {
+  for (let t = 0; t < WINDOW + 0.2 + HOLD_AFTER; t += EVERY) for (const step of performer.pump(t, EVERY).steps) {
     from ??= slot === "go" ? step.at : 0;
     if (step.at - from < WINDOW) steps.push({ ...step, at: step.at - from });
   }
@@ -86,7 +87,9 @@ function mixed(steps: readonly VoiceStep[], { channel, rate, gain }: Heard, to: 
     const peak = step.strength * gain * (step.grain ? 0.55 : 1);
     for (let i = 0; i < long; i++) {
       const t = i / to;
-      const at = (step.from + (step.reversed ? step.lasts - t : t) * step.rate) * rate;
+      let read = step.from + (step.reversed ? step.lasts - t : t) * step.rate;
+      if (step.round !== undefined && !step.reversed && read > step.round[1]) read = step.round[0] + ((read - step.round[0]) % Math.max(0.02, step.round[1] - step.round[0]));
+      const at = read * rate;
       const k = Math.floor(at);
       const a = channel[k] ?? 0;
       out[start + i]! += (a + ((channel[k + 1] ?? 0) - a) * (at - k)) * peak * Math.min(1, t / rise, (step.lasts - t) / fall);
@@ -278,7 +281,7 @@ const isOnce = (slotted: Slotted | undefined) => slotted !== undefined && HOWS[s
 
 /** A tap, or a touch that is held, with `blend`; with none, as voices play without one. */
 export function whole(play: Behaviour, blend: Blend | undefined, measures: Measures, tap = false): Whole {
-  const slots = SLOTS.filter((slot) => play.slots[slot] !== undefined && !(tap && slot === "hold" && play.slots.touch !== undefined));
+  const slots = SLOTS.filter((slot) => play.slots[slot] !== undefined && !(tap && (slot === "go" || slot === "hold") && play.slots.touch !== undefined));
   const dress = dressed(play, blend, measures);
   const spans: Partial<Record<Slot, readonly [number, number]>> = {};
   let end = 0;
