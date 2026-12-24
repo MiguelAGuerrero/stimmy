@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { controlName, controlWritten, createScene, evaluate, readFunction, withControl, withOwn, writtenFunction, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
+import { controlName, controlWritten, createScene, stepScene, evaluate, readFunction, withControl, withOwn, writtenFunction, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
 
 const base = { properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } } as const;
 const ROW: ArrangementRoot = { count: 4, steps: [{ use: "ring", knobs: { radius: 80 } }], each: { petal: { kind: "line", properties: { length: 30 } } } } as never;
@@ -71,4 +71,26 @@ test("previous and next read a neighbour's value as it is written there, round a
   assert.throws(() => widths({ length: "previous.length + 1", width: 2 }), /itself reads a neighbour/);
   const alone = { ...base, arrangements: { one: { kind: "line", properties: { length: 30, width: "previous.length" } } } } as unknown as EntityDefinition;
   assert.throws(() => createScene({ inputs: {}, entities: { e: { definition: alone, racks: [], position: { x: 0, y: 0 } } }, routes: [] }, LIBRARY), /not one of several copies/);
+});
+
+test("a neighbour's value is read as it moves, where something moves it on the copies", () => {
+  const scene = (width: string, racks: string[]) => {
+    const definition = {
+      ...base,
+      arrangements: { ring: { count: 4, steps: [{ use: "ring", knobs: { radius: 80 } }], each: { bar: { kind: "line", properties: { length: "10 * (index + 1)", width } } } } },
+      racks: { grow: { behaviour: "follows", on: "ring › bar (each)", in: { value: "level" }, moves: [{ to: "ring › bar (each).length", from: "amount", scale: 100 }] } },
+    } as unknown as EntityDefinition;
+    return createScene({ inputs: { level: { shape: "level" } } as never, entities: { e: { definition, racks, position: { x: 0, y: 0 } } }, routes: [] }, LIBRARY);
+  };
+  const widths = (world: ReturnType<typeof scene>) => [1, 2, 3, 4].map((i) => +world.entities.e!.state.values[`ring ${i} bar.width`]!.toFixed(2));
+  for (const [width, rest, moved] of [["previous.length", [40, 10, 20, 30], [90, 60, 70, 80]], ["2 + previous.length / 10", [6, 3, 4, 5], [11, 8, 9, 10]]] as const) {
+    const world = scene(width, ["grow"]);
+    assert.deepEqual(widths(world), rest);
+    for (let i = 0; i < 30; i++) stepScene(world, [{ input: "level", value: 0.5 }], 1 / 120);
+    assert.deepEqual(widths(world), moved);
+  }
+  // Nothing moving it, it is a number worked out once: no link is made for it.
+  const still = { ...base, arrangements: { ring: { count: 4, steps: [{ use: "ring", knobs: { radius: 80 } }], each: { bar: { kind: "line", properties: { length: "10 * (index + 1)", width: "previous.length" } } } } } } as unknown as EntityDefinition;
+  const world = createScene({ inputs: {}, entities: { e: { definition: still, racks: [], position: { x: 0, y: 0 } } }, routes: [] }, LIBRARY);
+  assert.equal(world.entities.e!.definition.links.filter((link) => link.to.endsWith(".width")).length, 0);
 });

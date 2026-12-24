@@ -1,4 +1,4 @@
-// The circle as it was until step 346, kept as what the tests hold the engine
+// The circle as it was until step 347, kept as what the tests hold the engine
 // and the editor by: its own scene has moved on (web/entities/circle.ts).
 //
 // The circle: one entity, written as plain data and nothing else. It holds no
