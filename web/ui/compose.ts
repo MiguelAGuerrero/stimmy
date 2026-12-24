@@ -277,6 +277,7 @@ export function openAsComponents(definition: EntityDefinition, name: string): En
  */
 export function rootFor(entryName: string, entry: LibraryEntry): ArrangementRoot {
   if (entry.group === "shape" || entry.group === "composition" || entry.group === "component") return { use: entryName };
+  if (entry.needs === "emits") return { count: 24, emits: { life: 2 }, steps: [{ use: entryName }], each: {} };
   if (entry.container !== undefined) return { ...withRule({ count: entryName === "cells" ? 9 : entryName === "stack" ? 2 : 3, steps: [{ use: entryName }], each: {} }, entryName === "cells" ? "all" : "one each") };
   return { count: 12, steps: [{ use: entryName }], each: {} };
 }
@@ -292,6 +293,20 @@ export const STARTERS: readonly { readonly label: string; readonly use: string; 
   { label: "stack ×2", use: "stack", count: 2, rule: "one each" },
 ];
 
+/**
+ * The emitters offered to start from (docs/particles-plan.md): each throws a
+ * shape of the library its own way. More copies than its rate needs, so
+ * something may pour faster.
+ */
+export const EMITTERS: readonly { readonly label: string; readonly about: string; readonly root: Arrangement }[] = [
+  { label: "fountain", about: "sparks thrown up, falling", root: { count: 60, emits: { rate: 18, life: 1.8 }, steps: [{ use: "flies", knobs: { speed: 330, spread: 40, fall: 330 } }, { use: "comes and goes" }], each: { spark: { use: "star", knobs: { size: 7 } } } } },
+  { label: "sparks", about: "thrown every way from the middle", root: { count: 50, emits: { rate: 14, life: 1.8 }, steps: [{ use: "flies" }, { use: "comes and goes" }], each: { spark: { use: "circle", knobs: { size: 5 } } } } },
+  { label: "wave", about: "arms that wind, scatter and wind again", root: { count: 90, emits: { rate: 24, life: 3 }, steps: [{ use: "winds" }, { use: "comes and goes" }], each: { spark: { use: "petal", knobs: { size: 9 } } } } },
+  { label: "rain", about: "let go along a line, falling", root: { count: 50, emits: { rate: 9, life: 4 }, steps: [{ use: "falls" }, { use: "comes and goes" }], each: { drop: { use: "drop", knobs: { size: 7 } } } } },
+  { label: "bubbles", about: "rising, and swaying as they rise", root: { count: 40, emits: { rate: 5, life: 6 }, steps: [{ use: "falls", knobs: { speed: -100, height: -260, sway: 16 } }, { use: "comes and goes" }], each: { bubble: { use: "solid ring", knobs: { size: 9 } } } } },
+  { label: "tap burst", about: "a ring of sparks from the middle at each tap", root: { count: 6, emits: { life: 1.2, on: "tap" }, steps: [], each: { burst: { count: 12, steps: [{ use: "ring", knobs: { radius: "170 * (1 - (1 - age / life) ^ 3)" } }, { use: "face out" }], each: { spark: { kind: "form", properties: { radius: "9 * (1 - age / life)", points: 2, pinch: 0.7, round: 0.7, "fill.h": "360 * hash(parent.throw)" } } } } } } },
+];
+
 /** A group that filled the scene, as large as it says from now on: its layout's width and height the scene's, to start from. */
 export function fixedSize(root: ArrangementRoot, room: { readonly w: number; readonly h: number } | undefined, registry: Registry): ArrangementRoot {
   if (!isArrangement(root) || root.fit !== "fill") return root;
@@ -300,7 +315,7 @@ export function fixedSize(root: ArrangementRoot, room: { readonly w: number; rea
   return { ...rest, steps } as ArrangementRoot;
 }
 
-/** One of them, as a group to add. */
+/** One of the layouts, as a group to add. */
 export function starterRoot({ use, count, columns, rule }: (typeof STARTERS)[number]): ArrangementRoot {
   // In the scene it fills it, as a page's first box does: laid out again as the scene's size changes.
   return { ...withRule({ count, steps: [columns === undefined ? { use } : { use, knobs: { columns } }], each: {} }, rule), fit: "fill" };

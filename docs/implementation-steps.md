@@ -5027,3 +5027,35 @@ On a phone, upright or on its side:
 Not yet: from the drawer at its lowest, the pencil is not shown (the head has no room).
 
 Checked: type check, 1,369 tests, build. On an emulated iPhone 13 at the three heights, on its side, and at 1300 px: a tone added, drums imported from a voice and played by it, that sound opened and left, the list opened and left, Make opened, a state held, Play and back; no page errors.
+
+### Step 405: what can be removed has its bin on its own row (the owner: "the delete button should be right next to it. I shouldn't have to go down and scroll to find it", "Extrapolate from that for similar instances")
+
+Shapes, groups, effects and sounds had a bin on their row already. These did not:
+
+| Where | Before | Now |
+|---|---|---|
+| A motion's row (the Motions tab, and the Inspector's cards) | Remove at the foot of its card, opened and scrolled | a bin at the end of its row, open or closed, with Undo (`rowBin`, `web/ui/behaviours.ts`) |
+| A mapping's row | the same | the same bin |
+| States, listed | under ⋯, once opened | each state a row with its bin, its arrows under it each with theirs; an arrow opened has the bin over it in place of ⋯ |
+| A machine of one's own | Forget, under ⋯ | a bin beside it, where it is added from |
+| A motion on a slot's value (Slots) | on another page | a bin at the end of its row |
+| A loop in Mix | in the tools of the one chosen | a bin on its card, its zone offering Undo as when it is let go |
+
+Left as they are: a layout's step and a group of copies (chips; the one pressed has its bin beside its name), and a state in its own view, still under that view's ⋯.
+
+Checked: type check, tests, build; on an emulated iPhone 13, a motion removed and undone, a state, an arrow and a saved machine removed, a loop removed in Mix, a motion on a slot's height removed; at 1280 by 800 the Motions tab. Mappings' bin is the same code, not pressed. Not tried on a real phone.
+
+### Step 406: the emitter, a group whose copies are thrown (the owner: "Let's go ahead with the particle generator")
+
+`docs/particles-plan.md`, steps 2 and 3, "As built". Proposed as a group over a pool; built as an arrangement whose copies are used again (`emits`, `src/scene/emit.ts`), as formulas now read what moves, so everything a group has (its layouts, slots, layers, levels, links) is an emitter's too.
+
+- **`emits: {life, rate, on, pace}`** on an arrangement: `count` the most at once. Its copies' formulas read `age`, `life` and `throw`; `t` is how far through its life each is, so any layout lays it out by time; `thrown(x)` is what `x` was at the throw.
+- **`pace` slows all of it, lives included**, so a long hold no longer ends sparks close to where they began.
+- **Library steps** `flies`, `winds`, `falls`, `comes and goes`, offered only on an emitter.
+- **In Edit**: Emitters in Add, six to start from; `throws` under Layout, with rate, life and pace to link; the copies a rate, or a link on it, needs are made (`roomed`).
+- **Particles**' fountain is one, in place of a template and a route.
+- A link on a layout's knob, written again as the same formula, stays a link (`write` in `web/ui/expression-edits.ts`): it became a formula.
+
+Not built: an emitter's copies as lanes, so past some 200 sparks a pool is cheaper, and Vigil keeps its own.
+
+Checked: type check, tests, build; on an emulated iPhone 13, Particles in Play, a fountain added to a new scene, its rate dragged and linked to a hold, and a tap burst added and tapped. Not tried on a real phone.

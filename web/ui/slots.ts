@@ -606,6 +606,7 @@ function motionsOf(value: Look, played: PlayedHooks, registry: Registry): HTMLEl
       head: [button("focus-chip small slot-motion", rack, () => played.motion?.(rack), kindOf(use.behaviour))],
       set: (v, final) => (final ? played.change(setRack(played, rack, { ...use, moves: use.moves.map((move) => ({ ...move, scale: v / per })) })) : undefined),
     }).element;
+    control.append(button("slot-spread danger", `Remove ${rack}`, () => void played.change(setRack(played, rack, undefined)), icon("trash")));
     return control;
   });
   if (its.length > 0) return rows;

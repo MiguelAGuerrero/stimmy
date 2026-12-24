@@ -42,7 +42,7 @@ import { machineAt } from "./ui/machines.ts";
 import { chartKey, chartWord, createStateChart, subjectOf } from "./ui/state-chart.ts";
 import { createStateBand } from "./ui/state-band.ts";
 import { movedByState } from "./ui/chart-edits.ts";
-import { settled } from "./ui/formula-edits.ts";
+import { roomed, settled } from "./ui/formula-edits.ts";
 import { asFormula, expressionView, formulaText, timesOf, type ExpressionHooks } from "./ui/expression-view.ts";
 import { expressionOf, firstAmount, racksByWord, READINGS, termOf, unnamed, valueAt, withExpression, withNamed, withPart, withTerm, type Value, type Written } from "./ui/expression-edits.ts";
 import { said, type Shown as Measured } from "./ui/formula-edits.ts";
@@ -1104,7 +1104,7 @@ function rebuild(name: string, change: { definition?: EntityDefinition; racks?: 
 
 /** `rebuild` for an edit by hand: links on a size it changes follow it (`followSizes`). Undo puts back what was kept, so it does not. */
 function rebuildSized(name: string, change: { definition: EntityDefinition; racks?: string[] }): void {
-  rebuild(name, { ...change, definition: followSizes(world.entities[name]!.definition, change.definition, LIBRARY) });
+  rebuild(name, { ...change, definition: roomed(followSizes(world.entities[name]!.definition, change.definition, LIBRARY), LIBRARY) });
 }
 
 /** What an input is, for a motion that takes it: a sound's own is the word it gives, called by the sound. */
@@ -1271,7 +1271,7 @@ function showPanels(): void {
       return refused;
     },
     definitionNow: () => world.entities[name]!.definition,
-    announce: (text, before) => say(text, before === undefined ? [] : [{ label: "Undo", run: () => undo(name, before) }]),
+    announce: (text, before) => (before === undefined ? say(text) : sayRemoved(name, text, before)),
     ...(tray?.current === undefined ? {} : { linking: { label: tray.current.label, link: (component: string, property?: string) => linkTo(name, [{ component, ...(property === undefined ? {} : { property }) }]) } }),
     armed: lanesArmed.entity === name ? lanesArmed.targets : [],
     arm: (targets) => armLanes(name, targets),
@@ -4073,6 +4073,7 @@ focusBar = attachFocus({
         return refused;
       },
       takes: (expression) => ownExpressions()[expression]?.takes,
+      announce: (text, before) => sayRemoved(name, text, before),
       controls: controlsLinked,
     }));
     const list = document.createElement("div");
@@ -4092,6 +4093,7 @@ focusBar = attachFocus({
             return error instanceof Error ? error.message : String(error);
           }
         },
+        announce: (text: string, before: Before) => sayRemoved(name, text, before),
         isOpen: (card: string) => mappingsOpen.has(card),
         setOpen: (card: string, on: boolean) => void (on ? mappingsOpen.add(card) : mappingsOpen.delete(card)),
       };
@@ -4770,7 +4772,7 @@ function linkedKnob(live: LiveEntity, property: string, rack: string): Knob | un
 }
 function tryRebuild(name: string, change: { definition?: EntityDefinition; racks?: string[] }): string | undefined {
   try {
-    rebuild(name, change);
+    rebuild(name, change.definition === undefined ? change : { ...change, definition: roomed(change.definition, LIBRARY) });
     return undefined;
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
@@ -4839,7 +4841,7 @@ function linkTo(entity: string, targets: readonly ArmTarget[], armed: Armed | un
   if (made === undefined) return driver.kind === "shared" ? `${driver.rack} already moves that` : `${armed.label} has nothing to move on ${component}`;
   const before = { definition: live.definition, racks: [...live.racks] };
   try {
-    rebuild(entity, { definition: made.definition, racks: [...made.racks] });
+    rebuild(entity, { definition: roomed(made.definition, LIBRARY), racks: [...made.racks] });
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
@@ -4994,6 +4996,12 @@ function removeComponent(entity: string, name: string, from?: EntityDefinition):
   history.last = 0;
   say(`${what} removed${nested > 0 ? `, with ${nested} in it` : ""}`, [{ label: "Undo", run: () => undo(entity, before) }]);
   return undefined;
+}
+type Before = { readonly definition: EntityDefinition; readonly racks: readonly string[] };
+/** Say what an edit took away, with Undo; the next edit is one of its own, however soon. */
+function sayRemoved(entity: string, text: string, before: Before): void {
+  history.last = 0;
+  say(text, [{ label: "Undo", run: () => undo(entity, before) }]);
 }
 /** Put `entity` back as it was before an edit: its definition and the racks it ran. */
 function undo(entity: string, before: { readonly definition: EntityDefinition; readonly racks: readonly string[] }): void {

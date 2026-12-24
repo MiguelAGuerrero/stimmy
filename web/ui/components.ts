@@ -26,7 +26,7 @@ import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
 import { measuredRows, shownAs, type Measure, type Measuring } from "./measures.ts";
 import { counted, fallbackScale, numberControl, type NumberControl, type Scale } from "./number.ts";
-import { givesRooms, applyEntry, byItself, entriesIn, formulaOf, freshName, knobNumber, madeCount, movedStep, openAsComponents, repeatGroup, rollRoot, rootFor, STARTERS, starterRoot, selected, switched, withArrangement } from "./compose.ts";
+import { givesRooms, applyEntry, byItself, EMITTERS, entriesIn, formulaOf, freshName, knobNumber, madeCount, movedStep, openAsComponents, repeatGroup, rollRoot, rootFor, STARTERS, starterRoot, selected, switched, withArrangement } from "./compose.ts";
 
 export interface ComponentsContext {
   readonly definition: EntityDefinition;
@@ -54,7 +54,7 @@ export function arrangementLine(name: string, root: ArrangementRoot, definition:
 }
 
 /** A field for a formula: refused (and kept as it was) until it reads. */
-function formulaField(label: string, value: Formula, set: (formula: Formula) => string | undefined): HTMLElement {
+export function formulaField(label: string, value: Formula, set: (formula: Formula) => string | undefined): HTMLElement {
   const input = el("input", "formula-field");
   Object.assign(input, { type: "text", value: String(value), autocomplete: "off", spellcheck: false });
   input.setAttribute("aria-label", label);
@@ -471,7 +471,7 @@ function arrangementBody(arrangement: Arrangement, ui: Ui, set: (a: Arrangement)
   for (const [group, label] of STEP_GROUPS) {
     const options = el("optgroup", "");
     options.label = label;
-    for (const [name] of entriesIn(ui.registry, group)) options.append(new Option(name, name));
+    for (const [name, entry] of entriesIn(ui.registry, group)) if (entry.needs !== "emits" || arrangement.emits !== undefined) options.append(new Option(name, name));
     add.append(options);
   }
   add.addEventListener("change", () => {
@@ -535,6 +535,7 @@ export function applyStrip(root: ArrangementRoot, ui: Ui, apply: (next: Arrangem
     for (const [name, entry] of entriesIn(ui.registry, group)) {
       if (!some && BY_SLOTS.includes(name)) continue;
       if (entry.needs === "rooms" && !(isArrangement(root) && givesRooms(root, ui.registry))) continue;
+      if (entry.needs === "emits" && !(isArrangement(root) && root.emits !== undefined)) continue;
       const chip = smallButton(name, `${label}: ${entry.about}`, () => void (instead(name) || apply(applyEntry(root, name, ui.registry))), "chip apply-chip");
       if (group === "place") {
         const preview = pathPreview(name, ui.registry);
@@ -688,7 +689,8 @@ export function addPanel(context: ComponentsContext): HTMLElement {
     ...entriesIn(registry, "composition").map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)), () => rootFor(name, entry))),
   ]);
   group("Shapes", entriesIn(registry, "shape").map(([name, entry]) => chip(name, entry.about, componentIcon((entry.makes as ShapeMade).kind), () => add(name, byItself(rootFor(name, entry), registry)), () => rootFor(name, entry))));
+  group("Emitters", EMITTERS.map(({ label, about, root }) => chip(label, about, "arrange", () => add(label, root), () => root)));
   if (context.voice !== undefined) group("Sounds", [chip("voice", "A sound played by touch", "voice", context.voice)]);
-  group("Paths", entriesIn(registry, "place").filter(([, entry]) => entry.container === undefined).map(([name, entry]) => chip(name, `An empty path, ${entry.about}: fill it with shapes or other paths`, "arrange", () => add(name, rootFor(name, entry)), () => rootFor(name, entry))));
+  group("Paths", entriesIn(registry, "place").filter(([, entry]) => entry.container === undefined && entry.needs !== "emits").map(([name, entry]) => chip(name, `An empty path, ${entry.about}: fill it with shapes or other paths`, "arrange", () => add(name, rootFor(name, entry)), () => rootFor(name, entry))));
   return box;
 }

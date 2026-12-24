@@ -937,7 +937,7 @@
       .state-tools { display: grid; grid-template-columns: 40px; }
       .focus-bar .state-tools > * { grid-column: 1; grid-row: auto; width: 40px; }
       .state-card.armed .row-link { background: var(--c); color: #0b0c14; }
-      .state-bin { display: grid; place-items: center; height: 40px; padding: 0; border: 0; background: none; color: var(--dim); }
+      .state-bin { display: grid; place-items: center; height: 40px; padding: 0; border: 0; background: none; }
       .state-turn[hidden] { display: none; }
       .state-turn { display: grid; grid-template-columns: 22px 112px minmax(0, 1fr); align-items: center; column-gap: 8px; min-height: 44px; font-size: 13px; }
       .state-turn > span { color: var(--dim); }
@@ -975,7 +975,7 @@
       .chart:is(.short, .open) .chart-board, .chart:is(:not(.short), .open) .chart-list { display: none; }
       .chart-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
       /* An arrow as it runs: from one state along a line to the next. */
-      .chart-row-way { display: grid; grid-template-columns: 88px minmax(0, 1fr) 88px; align-items: center; min-width: 0; }
+      .chart-row-way { display: grid; grid-template-columns: 88px minmax(0, 1fr) 88px 40px; align-items: center; min-width: 0; }
       .chart-again { justify-self: end; align-self: stretch; width: 44px; margin-top: -26px; margin-bottom: 19px; border: solid var(--line2); border-width: 0 0 2px 2px; border-bottom-left-radius: 10px; }
       .chart-line { position: relative; height: 40px; padding: 0 14px 6px 8px; overflow: hidden; border: 0; background: none; color: var(--text); font: inherit; font-size: 13px; text-align: center; touch-action: manipulation; }
       .chart-line span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -995,6 +995,8 @@
       .chart-pads:empty { display: none; }
       .chart-pads .focus-chip { flex: none; }
       .chart-pads .focus-chip.mine { border-color: #e58cff; color: #f0c4ff; }
+      .chart-bin.danger, .state-bin { color: #ff9a8a; }
+      .chart-kept { display: inline-flex; align-items: center; }
       .chart-menu { display: flex; flex-wrap: wrap; gap: 6px; }
       .chart-menu .chart-name { flex: 1 1 100%; }
       .chart-item { display: flex; align-items: center; gap: 7px; height: 40px; padding: 0 13px; border: 1px solid var(--line2); border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 14px; touch-action: manipulation; }
@@ -1572,12 +1574,12 @@
       .card-info { flex: 1; min-width: 0; font-size: 14px; }
       .card-info small { display: block; margin-top: 2px; color: #8a8fa8; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .card-mute { flex: none; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: #0d0e16; border: 1px solid #262a3d; font-size: 16px; }
+      .card-bin { flex: none; width: 40px; height: 44px; padding: 0; display: grid; place-items: center; background: none; border: 0; color: #ff8c9a; }
       .card-mute[aria-pressed="true"] { border-color: #5a2a35; }
       .loop-tools { margin: -2px 0 10px; }
       .tool-row, .every-row { display: flex; gap: 6px; margin-bottom: 8px; }
       .tool-row button, .every-row button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 6px; border-radius: 10px; background: #0d0e16; border: 1px solid #262a3d; color: #e4e6f0; font-size: 14px; white-space: nowrap; }
       .tool-row :is(.fade, .echo-out) { flex-grow: 1.6; }
-      .tool-row .remove { color: #ff8c9a; border-color: #4a2630; }
       .trigs-link { width: 100%; min-height: 44px; display: flex; justify-content: space-between; align-items: center; padding: 0 12px; border-radius: 10px; background: #0d0e16; border: 1px solid #262a3d; color: #a8acc4; font-size: 13px; }
       /* Stems: a chip per input or sound a loop acts on; off, that part is muted. */
       .loop-stems { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
@@ -2039,8 +2041,10 @@
       details.behaviour { border-top: 1px solid var(--line); }
       details.behaviour:first-of-type { margin-top: var(--s2); }
       details.behaviour.off .what, details.behaviour.off .badge { opacity: 0.5; }
-      details.behaviour > summary { display: grid; grid-template-columns: 28px minmax(0, 1fr) 48px 32px; align-items: center; gap: var(--s2); min-height: 48px; padding: 0 var(--s3); cursor: pointer; list-style: none; }
+      details.behaviour > summary { display: grid; grid-template-columns: 28px minmax(0, 1fr) 48px 32px 40px; align-items: center; gap: var(--s2); min-height: 48px; padding: 0 var(--s1) 0 var(--s3); cursor: pointer; list-style: none; }
       details.behaviour > summary::-webkit-details-marker { display: none; }
+      .row-bin { display: grid; place-items: center; width: 40px; height: 44px; padding: 0; border: 0; background: none; color: #ff9a8a; touch-action: manipulation; }
+      .row-bin svg { width: 18px; height: 18px; }
       details.behaviour .badge { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r1); background: color-mix(in srgb, var(--c) 16%, transparent); color: var(--c); }
       details.behaviour .what { min-width: 0; display: flex; flex-direction: column; font-size: var(--t-body); }
       details.behaviour .what small { display: flex; align-items: center; gap: 3px; color: var(--dim); font-size: var(--t-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

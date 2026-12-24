@@ -4,7 +4,7 @@
 // functions. Data in and data out: where a value is written, what it gives
 // each copy, what may be read there.
 
-import { ALONG_SHAPE, namesIn, pointOf, arrange, CONSTANTS, controlName, controlsOf, evaluate, withOwn, controlWritten, COPY_WORDS, PARENT_WORDS, NEAR, NEIGHBOURS, FAR_WORDS, motionWords, playedInput, rackWords, wordsOfMotion, inputShape, SENSE_WORDS, SENSES_AT_REST, copyCentres, FUNCTIONS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type PathSettings, type Formula, type OwnFunction, type Registry } from "../../src/scene/index.ts";
+import { ALONG_SHAPE, namesIn, pointOf, arrange, CONSTANTS, controlName, controlsOf, evaluate, withOwn, controlWritten, COPY_WORDS, EMITTED, THROWN_AT_MOST, isBehaviour, type Arrangement, type Emits, PARENT_WORDS, NEAR, NEIGHBOURS, FAR_WORDS, motionWords, playedInput, rackWords, wordsOfMotion, inputShape, SENSE_WORDS, SENSES_AT_REST, copyCentres, FUNCTIONS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type PathSettings, type Formula, type OwnFunction, type Registry } from "../../src/scene/index.ts";
 
 /** A value that may be a formula: a property of what a group's copies hold. */
 export interface FormulaAt {
@@ -28,6 +28,8 @@ export interface FormulaAt {
   readonly at?: readonly (string | number)[];
   /** For a layout's knob, its other knobs that are numbers, as they are. */
   readonly given?: Readonly<Record<string, number>>;
+  /** For a layout's knob on an emitter: the seconds each it throws lives. */
+  readonly life?: number;
   /** What of the running scene may be read there (`time`, `hold`, a tap, a finger): none where a value is worked out once. */
   readonly scene: readonly string[];
   /** Where it may be a curve along the shape (`ComponentKind.curves`), reading `along`: the properties it is kept as, from end to end. */
@@ -90,20 +92,22 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
       .map((one) => one.name);
     if (copies.length === 0) return undefined;
     // In a group that is itself a copy, which copy that one is can be read too.
-    const words = copies.length > 1 ? [...COPY_WORDS, ...(parts.length > 1 ? PARENT_WORDS : [])] : [];
+    const words = copies.length > 1 ? [...COPY_WORDS, ...(emitsAt(root, slot.at) ? EMITTED : []), ...(parts.length > 1 ? PARENT_WORDS : [])] : [];
     return { property, group, root, component, key, label, written, copies, words, context: "copies", racks, scene: copies.length > 1 ? [...SENSE_WORDS, NEAR, ...FAR_WORDS] : SENSE_WORDS, others: valuesOf(), ...curve };
   }
   if (use.kind === "path") {
     // A knob of the layout, at the top of the group: every copy works it out for itself.
     if (!isArrangement(root) || slot.of !== "knobs" || component !== controlName.path(group)) return undefined;
-    const count = copyCentres(root, registry).length;
+    // How an emitter throws is one number for all it throws.
+    const throws = slot.at.at(-2) === "emits";
+    const count = throws ? 1 : copyCentres(root, registry).length;
     const beside = control.slots.filter((one) => one.of === "knobs" && one.part === slot.part && one.key !== slot.key);
     const others = beside.map((one) => ({ key: one.key, label: one.key }));
     const given = Object.fromEntries(beside.map((one) => [one.key, readAt(root, one.at) ?? one.kind.rest]).filter(([, value]) => typeof value === "number")) as Record<string, number>;
     // What lays out rooms does so once: it reads nothing that moves.
     const uses = readAt(root, slot.at.slice(0, -2)) as { readonly use?: string } | undefined;
     const still = uses?.use !== undefined && registry.entries?.[uses.use]?.container !== undefined;
-    return { racks, scene: still ? [] : SENSE_WORDS, given, at: slot.at, property, group, root, component, key, label, written, copies: Array.from({ length: count }, (_, i) => String(i)), words: count > 1 ? COPY_WORDS : [], context: "layout", others };
+    return { racks, scene: still ? [] : SENSE_WORDS, given, at: slot.at, property, group, root, component, key, label, written, copies: Array.from({ length: count }, (_, i) => String(i)), words: count > 1 ? [...COPY_WORDS, ...(root.emits === undefined ? [] : EMITTED)] : [], ...(root.emits === undefined || throws ? {} : { life: Number(root.emits.life) || 1 }), context: "layout", others };
   }
   // One shape, the group's whole: its own values, or its library entry's knob.
   if (component !== group || isArrangement(root) || slot.of !== "values" || slot.at[0] === "path") return undefined;
@@ -111,13 +115,18 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
 }
 /** `root` with its layouts' knobs that are formulas left out, so each is found where a number would be. */
 function numbered(root: ArrangementRoot): ArrangementRoot {
-  if (!isArrangement(root) || root.steps === undefined) return root;
+  if (!isArrangement(root)) return root;
+  const { emits } = root;
+  if (emits !== undefined) root = { ...root, emits: Object.fromEntries(Object.entries(emits).filter(([, value]) => typeof value === "number")) as unknown as Emits };
+  if (root.steps === undefined) return root;
   const steps = root.steps.map((step) => {
     const { knobs } = step as { readonly knobs?: Readonly<Record<string, Formula>> };
     return knobs === undefined ? step : { ...step, knobs: Object.fromEntries(Object.entries(knobs).filter(([, value]) => typeof value === "number")) };
   });
   return { ...root, steps } as ArrangementRoot;
 }
+/** Whether what is written at `at` is in something an emitter throws. */
+const emitsAt = (root: ArrangementRoot, at: readonly (string | number)[]): boolean => at.some((_, k) => (readAt(root, at.slice(0, k)) as { readonly emits?: unknown } | undefined)?.emits !== undefined);
 const readAt = (from: unknown, at: readonly (string | number)[]): unknown => at.reduce<unknown>((within, one) => (within as Record<string | number, unknown> | undefined)?.[one], from);
 function writtenAt(from: unknown, at: readonly (string | number)[], value: unknown): unknown {
   const [first, ...rest] = at;
@@ -193,6 +202,28 @@ export function settled(definition: EntityDefinition): EntityDefinition {
   const arrangements = Object.fromEntries(Object.entries(definition.arrangements ?? {}).map(([name, root]) => [name, walk(root, root.functions) as ArrangementRoot]));
   return changed ? { ...definition, arrangements } : definition;
 }
+/**
+ * `definition` with room in each emitter for what moves its rate: links that throw faster than its copies can keep in
+ * the air would move nothing. Never fewer copies than it had, and no more than its rate alone may ask for.
+ */
+export function roomed(definition: EntityDefinition, registry: Registry): EntityDefinition {
+  let next = definition;
+  const moves = Object.values(definition.racks ?? {}).flatMap((rack) => (isBehaviour(rack) ? rack.moves : []));
+  for (const [group, root] of Object.entries(definition.arrangements ?? {})) {
+    if (!JSON.stringify(root).includes('"emits"')) continue;
+    for (const { component, slots } of controlsOf(group, root, registry)) {
+      const slot = slots.find(({ key, at }) => key === "rate" && at.at(-2) === "emits");
+      const more = moves.reduce((sum, { to, scale }) => (to === `${component}.rate` ? sum + Math.max(0, scale ?? 1) : sum), 0);
+      if (slot === undefined || more === 0) continue;
+      const holder = slot.at.slice(0, -2);
+      const { count, emits } = readAt(root, holder) as Arrangement;
+      if (typeof count !== "number" || typeof emits?.life !== "number") continue;
+      const asks = Math.min(THROWN_AT_MOST, Math.ceil((slot.kind.rest + more) * emits.life - 1e-6));
+      if (asks > count) next = { ...next, arrangements: { ...next.arrangements, [group]: writtenAt(next.arrangements![group], [...holder, "count"], asks) as ArrangementRoot } };
+    }
+  }
+  return next;
+}
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** What is typed, as it is kept: a plain number a number, anything else a formula, spaces a keyboard puts in for its own reasons gone. */
@@ -229,7 +260,7 @@ export function across(at: FormulaAt, formula: Formula, registry: Registry, func
   const text = withOwn(formula, functions);
   const others = at.given ?? {};
   const count = at.copies.length;
-  return at.copies.map((_, i) => evaluate(text, { ...SENSES_AT_REST, ...Object.fromEntries([...at.racks.keys()].map((word) => [word, 0])), ...others, i, n: count, t: i / count, u: count > 1 ? i / (count - 1) : 0, index: i, count, position: i / count }));
+  return at.copies.map((_, i) => evaluate(text, { ...SENSES_AT_REST, ...Object.fromEntries([...at.racks.keys()].map((word) => [word, 0])), ...others, i, n: count, t: i / count, u: count > 1 ? i / (count - 1) : 0, index: i, count, position: i / count, ...(at.life === undefined ? {} : { age: (i / count) * at.life, life: at.life, throw: i }) }));
 }
 
 /** Why `formula` cannot be a value at `at`, in a few words; undefined where it can. */

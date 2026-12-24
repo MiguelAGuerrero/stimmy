@@ -1,7 +1,8 @@
 // Particles: a fountain that throws sparks, and fireworks where it is touched
-// (docs/particles-plan.md). Two templates: a spark, thrown one at a time, that
-// falls and turns to the way it is falling; and a shell, one instance of two
-// rings of sparks that open together. What is seen of how they went is the
+// (docs/particles-plan.md). The sparks are an emitter of the fountain's own: each
+// falls and turns to the way it is falling, thrown as fast, as far and as many as
+// the fountain says then. A shell is a template: one instance of two rings of
+// sparks that open together. What is seen of how they went is the
 // finished picture remembered: trails, then bloom, on the whole scene.
 //
 //   at rest   a few sparks, up and over
@@ -11,18 +12,22 @@
 //             as large as it was held
 //   build-up  the sparks fly higher
 //
-// Relationships tried: emission at a rate, values carried and kept (a spark's
-// direction, a shell's place and size), a path worked out from a life (speed
-// and gravity, and the turn along it), and one charge that is spent at once.
+// Relationships tried: emission at a rate that a hold moves, values kept as they
+// were (a spark's direction, a shell's place and size), a path worked out from a
+// life (speed and gravity, and the turn along it), and one charge that is spent
+// at once.
 
 import type { ArrangementRoot, EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
 import { BEHAVIOURS } from "../sources/voice.ts";
-import { colour, every, played, scatter, TAPPED, turning } from "./build.ts";
+import { colour, played, scatter, TAPPED, turning } from "./build.ts";
 
 /** How far down the spout is, and how far from its middle a touch at the scene's edge is. */
 const SPOUT = 128;
 const REACH = 190;
+/** How long a spark lives, in seconds, and a shell. */
+const LIFE = 1.9;
+const SHELL_LIFE = 2;
 
 export const FOUNTAIN = {
   components: {
@@ -38,7 +43,7 @@ export const FOUNTAIN = {
     // Each shell heard as it opens.
     crack: { kind: "voice", strikes: ["shell", "launch"], properties: { level: { rest: 0 }, note: { rest: 76 }, wave: { rest: 0 }, bright: { rest: 6000 }, strike: { rest: 0.5 }, ring: { rest: 1.3 } } },
   },
-  order: ["reach", "dusk", "stars", "light", "cup", "ember"],
+  order: ["reach", "dusk", "stars", "sparks", "light", "cup", "ember"],
   arrangements: {
     stars: {
       count: 44,
@@ -46,15 +51,23 @@ export const FOUNTAIN = {
       steps: [{ use: "scatter", knobs: { radius: 230, seed: 5 } }, { use: "twinkle", knobs: { amount: 0.3, period: 4 } }],
       each: { star: { kind: "form", properties: { radius: "0.6 + 1.1 * hash", points: 0, "fill.l": 0.8, "fill.c": 0.06, "fill.h": "220 + 80 * hash", alpha: 0.5 } } },
     },
+    // Five a second, and up to 40 as it pours.
+    sparks: {
+      count: 76,
+      emits: { life: LIFE, rate: 5 },
+      path: { y: SPOUT },
+      // In pixels a second, and how many faster down each second.
+      steps: [{ use: "flies", knobs: { speed: 400, uneven: 0.42, spread: 54, fall: 330 } }, { set: { left: "1 - t", hue: "thrown(20 + 60 * wave(0.03 * time)) + 35 * hash(throw * 7 + 3)" } }],
+      each: {
+        // A streak behind it, back along the way it goes, as long as it has left.
+        streak: { kind: "line", properties: { angle: 90, length: "17 * left", width: 1.4, alpha: 0.7, "fill.l": 0.8, "fill.c": 0.16, "fill.h": "hue" } },
+        spark: { kind: "polygon", properties: { radius: "4.6 * left * (2 - left)", sides: 4, star: 0.45, "fill.l": 0.9, "fill.c": 0.12, "fill.h": "hue" } },
+      },
+    },
   },
   properties: {},
   nodes: {
-    // How many sparks a second: 5, plus 60 × the pour.
-    pouring: { op: "multiply", a: "pour.charge", b: 60 },
-    rate: { op: "add", a: "pouring", b: 5 },
-    ...every("emit", "rate"),
-    // Each spark's share of the spread, its speed and its hue, scattered by odd rates.
-    ...scatter("aim", 7.31),
+    // Scattered by odd rates.
     ...scatter("pick", 3.17),
     ...scatter("tint", 5.03),
     ...turning("hues", 0.03),
@@ -63,9 +76,6 @@ export const FOUNTAIN = {
     hueApart: { op: "multiply", a: "tint", b: 35 },
     hueBase: { op: "add", a: "hueSwing", b: "hueApart" },
     hue: { op: "add", a: "hueBase", b: 20 },
-    raised: { op: "multiply", a: "pour.charge", b: 0.45 },
-    lift: { op: "add", a: "mod", b: "raised" },
-    lean: { op: "divide", a: "spout.angle", b: 360 },
     // A tap: a shell where it lands, in a hue of its own each time.
     landed: { preset: "gate", input: "hit" },
     "tap x": { op: "multiply", a: "hitAcross", b: REACH },
@@ -83,90 +93,18 @@ export const FOUNTAIN = {
     "launch x": { op: "multiply", a: "spout.angle", b: 4 },
     "launch y": { op: "constant", value: -55 },
   },
-  links: [],
+  // Faster with a build-up.
+  links: [{ from: "mod", to: "sparks (path).flies.speed", scale: 130 }],
   racks: {
     burst: { ...TAPPED, on: "spout", moves: [{ to: "ember.radius", scale: 5 }, { to: "light.strength", scale: 0.4 }] },
-    pour: { behaviour: "charges", on: "spout", in: { hold: "note" }, knobs: { build: 2.4, release: 0.5, fall: 0.7 }, moves: [{ to: "ember.radius", from: "charge", scale: 6 }, { to: "light.strength", from: "charge", scale: 0.45 }, { to: "light.spread", from: "charge", scale: 34 }, { to: "ember.radius", from: "burst", scale: 12 }, { to: "dusk.strength", from: "charge", scale: 0.15 }] },
-    leans: { behaviour: "eases", on: "spout", in: { to: "dragAcross" }, knobs: { time: 0.18 }, moves: [{ to: "spout.angle", scale: 30 }] },
+    pour: { behaviour: "charges", on: "spout", in: { hold: "note" }, knobs: { build: 2.4, release: 0.5, fall: 0.7 }, moves: [{ to: "sparks (path).rate", from: "charge", scale: 35 }, { to: "sparks (path).flies.speed", from: "charge", scale: 58 }, { to: "ember.radius", from: "charge", scale: 6 }, { to: "light.strength", from: "charge", scale: 0.45 }, { to: "light.spread", from: "charge", scale: 34 }, { to: "ember.radius", from: "burst", scale: 12 }, { to: "dusk.strength", from: "charge", scale: 0.15 }] },
+    leans: { behaviour: "eases", on: "spout", in: { to: "dragAcross" }, knobs: { time: 0.18 }, moves: [{ to: "sparks (path).flies.aim", scale: 30 }, { to: "spout.angle", scale: 30 }] },
   },
   exposes: {
     properties: [],
     events: {
-      spark: { when: "emit", carry: { aim: "aim", speed: "pick", h: "hue", lift: "lift", lean: "lean" } },
       shell: { when: "landed.on", carry: { x: "tap x", y: "tap y", h: "shell hue", size: "tap size" } },
       launch: { when: "launched", carry: { x: "launch x", y: "launch y", h: "hue", size: "launch size" } },
-    },
-  },
-} as const satisfies EntityDefinition;
-
-/** How long a spark lives, in seconds, and a shell. */
-const LIFE = 1.9;
-const SHELL_LIFE = 2;
-/** Pixels a second, more each second: how hard they fall. */
-const GRAVITY = 330;
-
-export const SPARK = {
-  components: {
-    spark: { kind: "polygon", properties: { radius: { rest: 0 }, sides: { rest: 4 }, star: { rest: 0.45 }, x: { rest: 0, range: { min: -800, max: 800 } }, y: { rest: SPOUT, range: { min: -800, max: 800 } }, ...colour("fill", 0.9, 0.12, 0) } },
-    // A streak behind it, along the way it goes, as long as it is fast.
-    streak: { kind: "line", parent: "spark", properties: { length: { rest: 0 }, width: { rest: 1.4 }, alpha: { rest: 0.7 }, ...colour("fill", 0.8, 0.16, 0) } },
-  },
-  properties: {},
-  nodes: {
-    // Seconds since it was woken.
-    t: { op: "age", reset: "wake" },
-    progress: { op: "divide", a: "t", b: LIFE },
-    gone: { op: "multiply", a: "progress", b: -1 },
-    left: { op: "add", a: 1, b: "gone" },
-    remaining: { op: "clamp", x: "left", min: 0, max: 1 },
-    shown: { op: "curve", x: "remaining", curve: "easeOut" },
-    // Which way, in radians from straight up: as the spout leans, give or take 0.075 of a turn.
-    aside: { op: "add", a: "aim", b: -0.5 },
-    tilt: { op: "multiply", a: "aside", b: 0.15 },
-    way: { op: "add", a: "tilt", b: "lean" },
-    turned: { op: "multiply", a: "way", b: Math.PI * 2 },
-    across: { op: "math", fn: "sin", a: "turned" },
-    up: { op: "math", fn: "cos", a: "turned" },
-    // Its speed: 230 to 400 px a second, faster with build-up and as it pours.
-    pace: { op: "multiply", a: "speed", b: 170 },
-    boost: { op: "multiply", a: "lift", b: 130 },
-    paced: { op: "add", a: "pace", b: "boost" },
-    velocity: { op: "add", a: "paced", b: 230 },
-    // Across it goes on as it went; up it slows, and falls.
-    vx: { op: "multiply", a: "velocity", b: "across" },
-    vup: { op: "multiply", a: "velocity", b: "up" },
-    rising: { op: "multiply", a: "vup", b: -1 },
-    fallen: { op: "multiply", a: "t", b: GRAVITY },
-    vy: { op: "add", a: "rising", b: "fallen" },
-    x: { op: "multiply", a: "vx", b: "t" },
-    risen: { op: "multiply", a: "rising", b: "t" },
-    fell: { op: "multiply", a: "fallen", b: "t" },
-    dropped: { op: "multiply", a: "fell", b: 0.5 },
-    y: { op: "add", a: "risen", b: "dropped" },
-    // Back along the way it goes, in degrees.
-    heading: { op: "math", fn: "atan2", a: "vy", b: "vx" },
-    headed: { op: "multiply", a: "heading", b: 180 / Math.PI },
-    behind: { op: "add", a: "headed", b: 180 },
-  },
-  links: [
-    { from: "x", to: "spark.x", scale: 1 },
-    { from: "y", to: "spark.y", scale: 1 },
-    { from: "shown", to: "spark.radius", scale: 4.6 },
-    { from: "h", to: "spark.fill.h", scale: 1 },
-    { from: "behind", to: "streak.angle", scale: 1 },
-    { from: "remaining", to: "streak.length", scale: 17 },
-    { from: "h", to: "streak.fill.h", scale: 1 },
-  ],
-  exposes: {
-    properties: [],
-    events: {},
-    parameters: {
-      aim: { min: 0, max: 1 },
-      speed: { min: 0, max: 1 },
-      h: { min: 0, max: 720 },
-      lift: { min: 0, max: 2 },
-      lean: { min: -1, max: 1 },
-      wake: { min: 0, max: 1 },
     },
   },
 } as const satisfies EntityDefinition;
@@ -247,11 +185,9 @@ export const PARTICLES = {
     scene: { definition: WHOLE, racks: ["flares"], position: { x: 0, y: 0 }, label: "whole scene" },
   },
   templates: {
-    spark: { definition: SPARK, racks: [], position: { x: 0, y: 0 }, size: 125, life: LIFE },
     shell: { definition: SHELL, racks: [], position: { x: 0, y: 0 }, size: 8, life: SHELL_LIFE },
   },
   routes: [
-    { from: "fountain", on: "spark", spawn: "spark" },
     { from: "fountain", on: "shell", spawn: "shell" },
     { from: "fountain", on: "launch", spawn: "shell" },
   ],
