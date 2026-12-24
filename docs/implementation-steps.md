@@ -4656,6 +4656,15 @@ Checked: type check, tests, build. On an emulated iPhone 13: the launcher as it 
 
 Checked: type check, tests, build; on an emulated iPhone 13, a petal of Mandala's turning lotus dragged for three seconds, under the finger throughout, and caught on the canvas's middle; what step 366 checked, again. Not tried on a real phone.
 
+### Step 376: a scene opens whole with the drawer at its highest (the owner: "Scoping gets weird in load")
+
+With the drawer at its highest the view is fitted to what is chosen (step 304), and a scene opens on its list with the first row in the band: Sunburst opened on its heart alone, twice as large as in Play, its rays past every edge. Going on to another row kept the first one's frame.
+
+- **The level is what is framed** while its list is gone through, whichever row is lit (`levelOf` in `web/main.ts`): the view holds still, and the scene is seen whole as it opens. Among the scene's own things, all of them are. Measured anew once something is added or taken away.
+- **No wider than the canvas** (`onCanvas`): a glow that reaches past it would have the rest tiny.
+- A row's values opened, that row fills the room, as before; gone back, the level again. Fit, while the list is gone through, goes to each row in turn.
+- **Checked**: type check, tests, build; on an emulated phone at 393×852, the list gone through row by row in Sunburst and Choir, a value opened and closed again, into a group, and Lotus, Quilt and Garden as they open; on its side, and with the drawer at its middle. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

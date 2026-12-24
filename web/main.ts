@@ -5054,6 +5054,8 @@ function sceneOrigin(): { x: number; y: number } {
 interface Shown {
   readonly id: string;
   readonly members?: ReadonlySet<string>;
+  /** Entities, where it is more than the one chosen (`levelOf`). */
+  readonly things?: readonly string[];
   readonly chain?: readonly number[];
   readonly holder?: string;
 }
@@ -5130,7 +5132,7 @@ function watchAlone(): boolean {
   const point = dulled && now !== undefined && focusBar?.focus.at !== "part" ? pointed : undefined;
   aloneEntity = point?.entity !== undefined && point.entity !== selected && world.entities[point.entity] !== undefined ? point.entity : undefined;
   const lit = point?.only !== undefined && point.entity === undefined ? { ...now!, members: point.only } : now;
-  aloneView = on && lit !== undefined && !inScene ? { ...lit, ...(fitted || focusBar?.tall === true ? aloneFrame(live, lit, places) : { ...sceneOrigin(), scale: editScale() }) } : undefined;
+  aloneView = on && lit !== undefined && !inScene ? { ...lit, ...(fitted || focusBar?.tall === true ? aloneFrame(live, dulled && !fitted ? levelOf(now!) : lit, places) : { ...sceneOrigin(), scale: editScale() }) } : undefined;
   scopeSwitch.hidden = !on || now === undefined;
   fitButton.hidden = aloneView === undefined;
   fitButton.setAttribute("aria-pressed", String(fitted));
@@ -5282,6 +5284,12 @@ function playedFrame(): Frame {
   const [x, y] = [width / 2, height / 2];
   return { left: -x / scale, top: -y / scale, width: width / scale, height: height / scale };
 }
+/** `box` cut to the canvas; as it is, where it is all past the edge. */
+function onCanvas(box: Box): Box {
+  const { left, top, width, height } = playedFrame();
+  const cut = { left: Math.max(box.left, left), right: Math.min(box.right, left + width), top: Math.max(box.top, top), bottom: Math.min(box.bottom, top + height) };
+  return cut.left < cut.right && cut.top < cut.bottom ? cut : box;
+}
 const insetFrame = document.querySelector<HTMLElement>("#sceneInset")!;
 const insetPart = insetFrame.querySelector("i")!;
 /** The whole scene behind what is chosen, dulled, while the list is gone through: it is seen where it is among the rest. */
@@ -5329,7 +5337,7 @@ function filled(live: LiveEntity, now: Shown, places: Readonly<Record<string, Co
   const boxes: Box[] = [];
   if (now.members === undefined) {
     for (const name of Object.keys(world.entities)) {
-      if (name !== selected && !under(name, selected)) continue;
+      if (now.things === undefined ? name !== selected && !under(name, selected) : !now.things.includes(name)) continue;
       const at = world.placed[name]!;
       boxes.push(round(at.x, at.y, reachNow(name)));
     }
@@ -5374,6 +5382,15 @@ function inSmall(choices: readonly { readonly canvas: HTMLCanvasElement; readonl
   });
   return [ways, frameRound(box, 24)];
 }
+/**
+ * What the view frames while a level's list is gone through: all of that level, whichever of its rows is lit, so
+ * the view holds still and the scene opens whole. A row of the scene's own things has the others beside it.
+ */
+function levelOf(now: Shown): Shown {
+  const beside = pointed?.entity === undefined ? undefined : world.entities[pointed.entity]?.parent;
+  const things = pointed?.entity === undefined || beside === selected ? undefined : Object.keys(world.entities).filter((name) => world.entities[name]!.parent === beside || (beside !== undefined && under(name, beside)) || (beside === undefined && name !== world.root));
+  return things === undefined || now.members !== undefined ? now : { id: `level ${beside ?? ""}`, things };
+}
 /** Where the scene's origin goes, and how large its pixel, for `now` to fill what shows of the view. */
 function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string, ComponentPlace>>): { x: number; y: number; scale: number } {
   const placed = world.placed[selected]!;
@@ -5393,9 +5410,9 @@ function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string
   const holder = now.holder === undefined ? undefined : places[now.holder];
   const turn = ((holder?.angle ?? 0) * Math.PI) / 180;
   const [cos, sin, size] = [Math.cos(turn), Math.sin(turn), holder?.scale || 1];
-  // Measured anew once something is put on a path, or taken off it.
+  // Measured anew once something is put on a path or in the level, or taken off it; and, fitted, for each row gone through.
   const group = focusBar !== undefined && "group" in focusBar.focus ? live.definition.arrangements?.[focusBar.focus.group] : undefined;
-  const of = `${now.id} ${now.chain?.join(".") ?? ""} ${group === undefined ? "" : heldIn(group)}`;
+  const of = `${now.id} ${now.chain?.join(".") ?? ""} ${group === undefined ? "" : heldIn(group)} ${!dulled ? "" : fitted ? [...(now.members ?? [])].join() : (now.things?.length ?? Object.keys(live.definition.components ?? {}).length)}`;
   if (aloneBox?.of !== of) {
     // A path is framed with its guide: with nothing on it, that is all there is of it.
     const focus = focusBar!.focus;
@@ -5410,7 +5427,9 @@ function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string
         }
       }
     }
-    const box = boxes.length === 0 ? round(0, 0, 8) : boxes.reduce(joined);
+    const all = boxes.length === 0 ? round(0, 0, 8) : boxes.reduce(joined);
+    // Of what is in the scene, no more than its canvas: a wide glow would have the rest tiny.
+    const box = now.members === undefined ? onCanvas(all) : all;
     const [cx, cy] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
     const [w, h] = [Math.max((box.right - box.left) / 2, 2), Math.max((box.bottom - box.top) / 2, 2)];
     const [dx, dy] = [(cx - (holder?.x ?? 0)) / size, (cy - (holder?.y ?? 0)) / size];
