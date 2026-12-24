@@ -34,7 +34,7 @@ class Context {
 /** A sound half a minute long that starts at once, as an imported one may. */
 const LONG: VoiceSound = {
   buffer: { duration: 30, length: 3000, sampleRate: 100, numberOfChannels: 1, getChannelData: () => new Float32Array(3000).fill(0.5) } as unknown as AudioBuffer,
-  part: { start: 0, end: 30 }, phases: { attack: 0, release: 1 }, gain: 1,
+  part: { start: 0, end: 30 }, parts: [{ id: "attack", role: "attack", start: 0, end: 1 }, { id: "release", role: "release", start: 1, end: 30 }], gain: 1,
 };
 const TOUCH: Touch = { strength: 1, across: 0, up: 0, speed: 0 };
 const DOWN = new Map([["finger", TOUCH]]);

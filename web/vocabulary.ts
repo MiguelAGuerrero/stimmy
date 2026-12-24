@@ -48,7 +48,7 @@ export interface Word extends InputDefinition {
   readonly rises?: boolean;
   /** Where it is an event that lands somewhere (a tap): the inputs that say where, from the middle of the shape. */
   readonly lands?: { readonly across: string; readonly up: string };
-  /** The same however far the shape reaches, as a finger is told: from its middle, in shares of FINGER_FAR (a formula's `tap.x`, step 359). */
+  /** The same however far the shape reaches, as a finger is told: from its middle, in shares of FINGER_FAR (a formula's `tap.x`, step 360). */
   readonly spot?: { readonly across: string; readonly up: string };
   /** Where it is an event that moves (a drag): the inputs that say where it is, from the middle of the shape, and how fast it goes. */
   readonly path?: { readonly across: string; readonly up: string; readonly speed: string };

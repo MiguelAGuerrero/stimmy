@@ -15,8 +15,8 @@
 // Its loudness, pitch and brightness are values like any other, in its Sound view.
 
 import type { Loaded } from "../audio/played.ts";
-import { BEHAVIOURS, behaviourOf, BENT, BENT_LABELS, GESTURE_BENDS, gestureAt, GESTURES, MOST_PULLS, PART_GESTURES, proposed, sketch, SKETCHED, slotAlone, SLOT_LABELS, SLOTS, SPOT_LABELS, type Behaviour, type Gesture, type GestureName, type Play, type Pull, type Slot, type Spot, type Touch, type VoiceStep } from "../sources/voice.ts";
-import { phaseAt } from "../sources/phases.ts";
+import { BEHAVIOURS, behaviourOf, BENT, BENT_LABELS, GESTURE_BENDS, gestureAt, GESTURES, MOST_PULLS, PART_GESTURES, proposed, sketch, SKETCHED, slotAlone, SLOT_LABELS, SLOTS, SPOT_LABELS, stretchOf, type Behaviour, type Gesture, type GestureName, type Play, type Pull, type Slot, type Spot, type Touch, type VoiceStep } from "../sources/voice.ts";
+import { partAt, ROLES } from "../sources/parts.ts";
 import { el } from "./dom.ts";
 import { icon, type IconName } from "./icons.ts";
 
@@ -54,6 +54,8 @@ const BEHAVIOUR = "Behaviour";
 const SHOWN: Readonly<Record<Slot, readonly [number, number]>> = { rest: [0, 1.6], touch: [SKETCHED.down, 1.1], hold: [SKETCHED.down, SKETCHED.up], go: [SKETCHED.up, SKETCHED.end] };
 const FACES: Record<GestureName, IconName> = { Tap: "moment", Hold: "span", Across: "direction", Up: "direction", Flick: "swell" };
 const NAMES = Object.keys(GESTURES) as GestureName[];
+/** The colour of the part of the sound at `t`; grey where none is marked. */
+const colourAt = (t: number, { ground }: Loaded) => { const at = partAt(ground.parts, t); return at === undefined ? "#7c83a3" : SPOT_COLOURS[at.role]; };
 /** The first and last phase each stretch of a sound takes in. */
 const SPANS: Readonly<Record<Spot, readonly [number, number]>> = { windup: [0, 0], attack: [1, 1], release: [2, 2], hit: [1, 2], all: [0, 2] };
 
@@ -84,7 +86,7 @@ function bars({ g, w, h }: { g: CanvasRenderingContext2D; w: number; h: number }
     if (right < 0 || left > w) continue;
     const high = Math.max(2, Math.min(1, step.strength * (step.grain ? 0.7 : 1)) * h * 0.6);
     const top = (h - high) * (1 - Math.max(0, Math.min(1, (step.semitones + 14) / 42)));
-    g.fillStyle = SPOT_COLOURS[loaded === undefined ? "attack" : phaseAt(step.from + 0.002, loaded.ground.phases)];
+    g.fillStyle = loaded === undefined ? SPOT_COLOURS.attack : colourAt(step.from + 0.002, loaded);
     g.globalAlpha = step.grain ? 0.6 : 0.9;
     if (step.grain || right - left < 4) g.fillRect(left, top, Math.min(2.5, right - left), high);
     else {
@@ -198,18 +200,18 @@ export function voiceView(hooks: VoiceViewHooks): HTMLElement {
   const stretch = (slot: Slot, { how, spot }: NonNullable<Play["slots"][Slot]>) => {
     let over = SPANS[spot];
     let from: number | undefined;
+    const spotOver = () => (Object.keys(SPANS) as Spot[]).find((it) => SPANS[it][0] === over[0] && SPANS[it][1] === over[1])!;
     const wave = button("voice-wave", `Part of the sound: ${SPOT_LABELS[spot]}`, false, () => {}, picture(({ g, w, h }, loaded) => {
       if (loaded === undefined) return;
-      const { part, phases, peak } = loaded.ground;
+      const { part, peak } = loaded.ground;
       const long = part.end - part.start;
       for (let x = 0; x < w; x += 3) {
         const t = part.start + (x / w) * long;
         const high = Math.max(1, peak(t) * (h - 6));
-        g.fillStyle = SPOT_COLOURS[phaseAt(t, phases)];
+        g.fillStyle = colourAt(t, loaded);
         g.fillRect(x, (h - high) / 2, 2, high);
       }
-      const edges = [part.start, phases.attack, phases.release, part.end].map((t) => ((t - part.start) / long) * w);
-      const [left, right] = [edges[over[0]]!, edges[over[1] + 1]!];
+      const [left, right] = (({ start, end }) => [start, end])(stretchOf(spotOver(), loaded.ground)).map((t) => ((t - part.start) / long) * w) as [number, number];
       g.fillStyle = "#0a0b12c8";
       g.fillRect(0, 0, left, h);
       g.fillRect(right, 0, w - right, h);
@@ -220,13 +222,14 @@ export function voiceView(hooks: VoiceViewHooks): HTMLElement {
       g.stroke();
     }));
     wave.removeAttribute("aria-pressed");
+    /** Which kind of part is under the finger, wherever in the sound it is. */
     const phaseUnder = (event: PointerEvent) => {
       const ground = hooks.loaded()?.ground;
       if (ground === undefined) return undefined;
       const { left, width } = wave.getBoundingClientRect();
-      const { part, phases } = ground;
-      const t = part.start + ((event.clientX - left) / width) * (part.end - part.start);
-      return t < phases.attack ? 0 : t < phases.release ? 1 : 2;
+      const { part, parts } = ground;
+      const at = partAt(parts, part.start + ((event.clientX - left) / width) * (part.end - part.start));
+      return at === undefined ? undefined : ROLES.indexOf(at.role);
     };
     const set = (next: Spot) => heard(slot, () => hooks.set({ ...play, slots: { ...play.slots, [slot]: { how, spot: next } } }));
     const cover = (to: number) => {
@@ -246,7 +249,7 @@ export function voiceView(hooks: VoiceViewHooks): HTMLElement {
     wave.addEventListener("pointerup", () => {
       if (from === undefined) return;
       from = undefined;
-      set((Object.keys(SPANS) as Spot[]).find((it) => SPANS[it][0] === over[0] && SPANS[it][1] === over[1])!);
+      set(spotOver());
     });
     wave.addEventListener("pointercancel", () => {
       from = undefined;

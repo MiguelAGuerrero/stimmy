@@ -295,7 +295,7 @@ const MOTION: Readonly<Record<string, LibraryEntry>> = {
     knobs: { speed: { default: 40, min: -360, max: 360, about: "degrees of hue a second" } },
     makes: { move: { "fill.h": { by: "turn", amount: "speed" } } },
   },
-  // What a texture is made of (step 360): a field every copy reads where it is, so neighbours nearly agree.
+  // What a texture is made of (step 361): a field every copy reads where it is, so neighbours nearly agree.
   flow: {
     group: "motion",
     about: "each copy turned to lie along slow waves that bend one another, as hair or grass does",
