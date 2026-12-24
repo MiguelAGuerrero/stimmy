@@ -10,6 +10,8 @@
 //   order        the first to the last
 //   across       the leftmost to the rightmost
 //   down         the topmost to the lowest
+//   around       once round the layout's own middle, clockwise from the top,
+//                closing on itself: a turn of 360° along it faces outward
 //   middle       the middle to the farthest from it (halfway along, where all
 //                are as far: a ring)
 //   every other  the odd ones, then the even
@@ -26,8 +28,8 @@ import { curveAt, type CurvePoint } from "./curves.ts";
 import { hash } from "./formula.ts";
 import type { Val } from "./live.ts";
 
-export type Along = "order" | "across" | "down" | "middle" | "every other" | "chance" | "touch" | "next";
-export const ALONG: readonly Along[] = ["order", "across", "down", "middle", "every other", "chance", "touch", "next"];
+export type Along = "order" | "across" | "down" | "around" | "middle" | "every other" | "chance" | "touch" | "next";
+export const ALONG: readonly Along[] = ["order", "across", "down", "around", "middle", "every other", "chance", "touch", "next"];
 
 /** A value that differs from slot to slot: a curve along a reading of them, its points from 0 to 1. */
 export interface Across {
@@ -46,7 +48,8 @@ export type Here = Readonly<Partial<Record<Look, Val>>>;
 export const LOOKS: Readonly<Record<Look, { readonly min: number; readonly max: number; readonly rest: number | undefined }>> = {
   height: { min: 0, max: 1, rest: 1 },
   width: { min: 0, max: 1, rest: 1 },
-  turn: { min: -180, max: 180, rest: 0 },
+  // Three times round, from anywhere: along a reading, a slot may be turned more than once.
+  turn: { min: -1440, max: 1440, rest: 0 },
   scale: { min: 0, max: 2, rest: 1 },
   hue: { min: 0, max: 360, rest: undefined },
   opacity: { min: 0, max: 1, rest: 1 },
@@ -87,6 +90,12 @@ export function readings(along: Along, spots: readonly Spot[], touched?: Touched
     case "order": return spots.map((s) => (n > 1 ? kept(s.u, 0, 1) : 0.5));
     case "across": return shares(spots.map((s) => s.x)) ?? spots.map(() => 0.5);
     case "down": return shares(spots.map((s) => s.y)) ?? spots.map(() => 0.5);
+    case "around": return spots.map((s) => {
+      if (Math.hypot(s.x, s.y) < 1e-6) return 0;
+      const at = (Math.atan2(s.x, -s.y) / (2 * Math.PI) + 1) % 1;
+      // The top is the start, never the end, however its place was rounded.
+      return at > 1 - 1e-9 ? 0 : at;
+    });
     case "middle": {
       const [[left, right], [top, bottom]] = sides();
       const [x, y] = [(left + right) / 2, (top + bottom) / 2];

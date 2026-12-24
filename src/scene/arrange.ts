@@ -1319,6 +1319,10 @@ function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Rea
     const from = here?.edge?.[side] ?? 0;
     if (from !== 0 && before[key] !== 0) own[side] = sums.add(own[side] ?? 0, sums.multiply(sums.subtract(1, sums.multiply(own[key]!, 1 / before[key])), from));
   }
+  // A stroke has a length and a thickness for them: as wide as it is long, along its turn.
+  if (kind.reach !== undefined && kind.thick !== undefined && !Object.hasOwn(kind.properties, "tall")) {
+    for (const [key, much] of [[kind.reach, here?.width], [kind.thick, here?.height]] as const) if (much !== undefined) own[key] = sums.multiply(own[key] ?? restOf(key), much);
+  }
   for (const key of Object.keys(made.properties ?? {})) {
     if (!Object.hasOwn(kind.properties, key) && !isPlace(key)) throw new Error(`a ${made.kind} has no property "${key}"`);
   }

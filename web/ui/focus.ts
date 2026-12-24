@@ -59,7 +59,7 @@ import { lookAfter, reachOf, thumb } from "./thumbs.ts";
 import { componentIcon, icon, type IconName } from "./icons.ts";
 import { amountOf, linkedRow, type Picking, type RowLinks } from "./link-rows.ts";
 import { playedIn, withMotion } from "../parts.ts";
-import { measuredRows, measureOf, shownAs, SIDE_OF, sideOf, SIDES, sizeKey, type MeasuredRow, type Measuring, type Side } from "./measures.ts";
+import { liesFlat, measuredRows, measureOf, shownAs, SIDE_OF, sideOf, SIDES, sizeKey, type MeasuredRow, type Measuring, type Side } from "./measures.ts";
 import { counted, fallbackScale, heldIn, numberControl } from "./number.ts";
 import { reveal } from "./shell.ts";
 import type { VoiceAt } from "./voice-view.ts";
@@ -909,6 +909,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     };
     const first = Object.values(definition.components ?? {}).find((use) => use.made === group && use.properties?.["fill.h"] !== undefined);
     const hue = (first?.properties?.["fill.h"] as { readonly rest?: number } | undefined)?.rest;
+    const lies = first !== undefined && liesFlat(first, hooks.registry);
     return folding(el("section", "level-section", slotsView({
       registry: hooks.registry,
       key: `${hooks.scene.chosen()}/${group}/${inner.join("/")}`,
@@ -919,6 +920,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         return setLevel(group, inner, (gives === undefined ? rest : { ...rest, gives }) as ArrangementRoot);
       },
       ...(hue === undefined ? {} : { hue }),
+      ...(lies ? { lies } : {}),
       open: valued,
       go: (value) => go(focus, SLOTS, value),
       live,

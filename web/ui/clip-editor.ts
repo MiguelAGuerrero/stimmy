@@ -46,6 +46,7 @@
 // The wave and the lanes are drawn when they change; the playhead and the
 // cursor on a canvas of their own over the visible part, each frame (50.L3).
 
+import { CURVE_NAMES } from "./curve-pictures.ts";
 import { inMemory, type SoundRecord } from "../audio/store.ts";
 import { monoSamples, peaksOf, type Player } from "../audio/player.ts";
 import { wavFile } from "../audio/example.ts";
@@ -102,8 +103,6 @@ const nonEmpty = <T>(points: readonly T[]) => (points.length === 0 ? undefined :
 const NEAR = 14;
 /** How near a level point's dot, or a segment's diamond, a touch must be to pick it up, in px. */
 const GRAB = 16;
-/** The curves as a person reads them, and a small picture of each (0 0 44 28). */
-const CURVE_NAMES: Record<Curve, string> = { linear: "Linear", in: "Ease in", out: "Ease out", smooth: "Smooth", step: "Step", wobble: "Wobble" };
 /** A wobble's picture: a damped sine falling from the top left to the bottom right, drawn from the curve itself. */
 const WOBBLE_ICON = (() => {
   const a: LevelPoint = { at: 0, value: 1, curve: "wobble", wobble: { cycles: 3, depth: 0.45, damping: 1.6 } };
@@ -112,8 +111,9 @@ const WOBBLE_ICON = (() => {
   for (let k = 0; k <= 36; k++) d += `${k === 0 ? "M" : " L"}${(4 + k).toFixed(1)} ${(24 - 20 * Math.min(1.1, Math.max(-0.1, segmentValue(a, b, k / 36)))).toFixed(1)}`;
   return d;
 })();
+/** The curves, a small picture of each (0 0 44 28). */
 const CURVE_ICONS: Record<Curve, string> = {
-  linear: "M4 24 L40 4", in: "M4 24 C19 24 40 4 40 4", out: "M4 24 C4 24 25 4 40 4", smooth: "M4 24 C22 24 22 4 40 4", step: "M4 24 L40 24 L40 4", wobble: WOBBLE_ICON,
+  linear: "M4 24 L40 4", in: "M4 24 C19 24 40 4 40 4", out: "M4 24 C4 24 25 4 40 4", smooth: "M4 24 C22 24 22 4 40 4", step: "M4 24 L40 24 L40 4", wobble: WOBBLE_ICON, wave: "M4 24 C13 24 13 4 22 4 C31 4 31 24 40 24",
 };
 /** The follower's detail, a step fewer or more. */
 const DETAILS: readonly Detail[] = ["few", "some", "many"];

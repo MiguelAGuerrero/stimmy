@@ -11,7 +11,7 @@
 // This is the arithmetic, apart from the page: which property each is written
 // to, and how many pixels one more of it is.
 
-import type { ComponentKind, Scope } from "../../src/scene/index.ts";
+import { componentKind, type ComponentKind, type ComponentUse, type Registry, type Scope } from "../../src/scene/index.ts";
 import { sidesOf } from "./shape-box.ts";
 
 /** A property shown in pixels: `per` of them for each one of it, over `base`. */
@@ -32,6 +32,14 @@ export const sizeKey = (kind: ComponentKind): string | undefined => (kind.box ==
 export function sideOf(kind: ComponentKind, values: Scope, side: Side): number {
   const { left, right, top, bottom } = sidesOf(kind, values)!;
   return side === "width" ? right - left : bottom - top;
+}
+
+/** Whether what is drawn is longer than it is high as it is turned at 0: a stroke, a wide rectangle. */
+export function liesFlat(use: ComponentUse, registry: Registry): boolean {
+  const kind = componentKind(use, registry);
+  if (kind.box === undefined) return false;
+  const rests = Object.fromEntries([...Object.entries(kind.properties), ...Object.entries(use.properties ?? {})].map(([key, { rest }]) => [key, rest ?? 0]));
+  return sideOf(kind, rests, "width") > 1.1 * sideOf(kind, rests, "height");
 }
 
 /** What `key` is worth on `side`: a box is as long as its size and its sides' own say, each in proportion. */

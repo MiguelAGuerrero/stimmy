@@ -429,6 +429,28 @@ const COMPOSITIONS: Readonly<Record<string, LibraryEntry>> = {
       each: { seed: slot("seed", { kind: "form", properties: { radius: 3.4, points: 0 } }) },
     },
   },
+  sunburst: {
+    group: "composition",
+    about: "rays outward from a middle, longer and shorter by a sine going round",
+    knobs: {
+      rays: { default: 48, min: 5, max: 180, whole: true },
+      radius: { default: 36, min: 0, max: 300, about: "from the middle to where the rays begin" },
+      length: { default: 110, min: 1, max: 500 },
+      waves: { default: 8, min: 0, max: 60, whole: true, about: "how many times the rays go long and short, once round" },
+      dip: { default: 0.5, min: 0, max: 1, about: "how much shorter the shortest are" },
+      thickness: { default: 3, min: 0.5, max: 60 },
+      hue: { default: 60, min: 0, max: 360 },
+    },
+    makes: {
+      count: "rays",
+      steps: [
+        { use: "ring", knobs: { radius: "radius", start: 0.75 } },
+        // By how far round, not by its place: a ray may begin at the very middle.
+        { set: { angle: "(t - 0.25) * 360", "fill.h": "hue", "fill.c": 0.13, "fill.l": 0.8, "slot.w": "length * (1 - dip * wave(t * waves))", "slot.h": "length * 0.2" } },
+      ],
+      each: { ray: slot("ray", { kind: "line", properties: { length: "length * (1 - dip * wave(t * waves))", width: "thickness" } }) },
+    },
+  },
   mandala: {
     group: "composition",
     about: "rings of petals and stars round a flower, spokes between",

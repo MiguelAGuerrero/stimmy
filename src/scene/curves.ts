@@ -4,7 +4,8 @@
 // layout gives its slots is these over where each slot is (given.ts).
 
 /** How a segment goes from one point's value to the next's. */
-export type Curve = "linear" | "in" | "out" | "smooth" | "step" | "wobble";
+export type Curve = "linear" | "in" | "out" | "smooth" | "step" | "wobble" | "wave";
+/** Those that go from one point to the next: a wave comes back, so it is offered only where a value may (web/ui/slots.ts). */
 export const CURVES: readonly Curve[] = ["linear", "in", "out", "smooth", "step", "wobble"];
 
 /** A wobble's knobs: how many swings over the segment, how far each swings (in the points' values), and how fast the swing dies away. */
@@ -23,7 +24,11 @@ export interface CurvePoint {
   readonly curve?: Curve;
   /** A wobble's knobs, when the curve is a wobble. Missing: WOBBLE. */
   readonly wobble?: Wobble;
+  /** How many waves, when the curve is a wave. Missing: WAVES. */
+  readonly waves?: number;
 }
+/** How many waves a segment has until it says. */
+export const WAVES = 3;
 
 /** The curve of the segment after `point`. */
 export const curveOf = (point: CurvePoint): Curve => point.curve ?? "linear";
@@ -40,6 +45,8 @@ export function ease(curve: Curve, f: number): number {
     case "step": return f < 1 ? 0 : 1;
     // A wobble's centre line; its swing is added by `segmentValue`.
     case "wobble": return f * f * (3 - 2 * f);
+    // One wave; how many is the segment's (`segmentValue`).
+    case "wave": return 0.5 - 0.5 * Math.cos(2 * Math.PI * f);
   }
 }
 
@@ -56,6 +63,8 @@ export function wobbleSwing(wobble: Wobble, f: number): number {
 /** The value of the segment from `a` to `b` at `f` of the way through it. */
 export function segmentValue(a: CurvePoint, b: CurvePoint, f: number): number {
   const curve = curveOf(a);
+  // A sine from the one's value to the other's and back, so many times over.
+  if (curve === "wave") return a.value + (b.value - a.value) * ease("wave", f * (a.waves ?? WAVES));
   const centre = a.value + (b.value - a.value) * ease(curve, f);
   return curve === "wobble" ? centre + wobbleSwing(wobbleOf(a), f) : centre;
 }

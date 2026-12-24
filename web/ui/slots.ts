@@ -2,14 +2,15 @@
 // gives each of its slots, a tile a value. A value the same in every slot is a
 // number; one that differs is a curve along a reading of where the slots are
 // (src/scene/given.ts), drawn on a lane as a sound's levels are: dots dragged,
-// the stretch between two given one of the six curves by its diamond. How late
+// the stretch between two given one of the curves by its diamond, a wave
+// among them, so many times over. How late
 // and how strongly each slot hears what plays the group, and which motion each
 // takes, are values like the others.
 //
 // It reads a layout only by where its copies are, so any layout has it. The
 // edits are pure functions over the group; the drawing is the lane and its rows.
 
-import { curveAt, curveOf, CURVES, givenEach, LOOKS, pathName, readings, REACH_OVER, waitsOf, WOBBLE, type Across, type Along, type BehaviourUse, type Curve, type CurvePoint, type EntityDefinition, type Given, type Gives, type Look, type Reach, type Registry, type Scope, type Spot } from "../../src/scene/index.ts";
+import { WAVES, curveAt, curveOf, CURVES, givenEach, LOOKS, pathName, readings, REACH_OVER, waitsOf, WOBBLE, type Across, type Along, type BehaviourUse, type Curve, type CurvePoint, type EntityDefinition, type Given, type Gives, type Look, type Reach, type Registry, type Scope, type Spot } from "../../src/scene/index.ts";
 import { slotsBy, type Rule } from "./compose.ts";
 import { CURVE_NAMES, CURVE_PICTURES } from "./curve-pictures.ts";
 import { el } from "./dom.ts";
@@ -36,23 +37,59 @@ const hill = (low: number, high: number) => across("order", [0, low], [0.5, high
 export const VALUES: Readonly<Record<Value, Shown>> = {
   height: { ...LOOKS.height, per: 100, unit: "%", start: hill(0.2, 1) },
   width: { ...LOOKS.width, per: 100, unit: "%", start: hill(0.4, 1) },
-  turn: { ...LOOKS.turn, per: 1, unit: "°", start: across("order", [0, -45], [1, 45]) },
+  turn: { ...LOOKS.turn, min: -180, max: 180, per: 1, unit: "°", start: across("order", [0, -45], [1, 45]) },
   scale: { ...LOOKS.scale, per: 1, unit: "", start: hill(0.5, 1) },
   hue: { ...LOOKS.hue, per: 1, unit: "°", start: across("order", [0, 200], [1, 320]) },
   opacity: { ...LOOKS.opacity, per: 100, unit: "%", start: hill(0.3, 1) },
   delay: { min: 0, max: 2, rest: 0, per: 1, unit: " s", start: across("touch", [0, 0], [1, 0.5]) },
   strength: { min: 0, max: 1, rest: 1, per: 100, unit: "%", start: hill(0.3, 1) },
 };
-/** What a value starts from along a reading: one that goes out from somewhere is the most there, and falls away. */
-export function startFor(value: Value, along: Along): Across {
+/** The turn that faces what is at the top outward: none, or a quarter back for what lies pointing right. */
+const facing = (lies: boolean) => (lies ? -90 : 0);
+/** What a value starts from along a reading: one that goes out from somewhere is the most there, and falls away; a turn going round faces outward, `lies` what is in the slots, longer than it is high. */
+export function startFor(value: Value, along: Along, lies = false): Across {
   const { start } = VALUES[value];
+  if (along === "around" && value === "turn") return { along, points: [{ at: 0, value: facing(lies) }, { at: 1, value: facing(lies) + 360 }] };
+  if (along === "around" && value === "hue") return { along, points: [{ at: 0, value: 0 }, { at: 1, value: 360 }] };
   const [first, most] = start.points;
   return { ...start, along, ...(start.points.length === 3 && (along === "touch" || along === "middle") ? { points: [{ ...most!, at: 0 }, { at: 1, value: first!.value }] } : {}) };
 }
 /** `given` along another reading: its own curve, or, one never changed, what that reading starts from. */
-export const alongOther = (value: Value, given: Across, along: Along): Across => (JSON.stringify(given.points) === JSON.stringify(startFor(value, given.along).points) ? startFor(value, along) : { ...given, along });
+export const alongOther = (value: Value, given: Across, along: Along, lies = false): Across => (JSON.stringify(given.points) === JSON.stringify(startFor(value, given.along, lies).points) || closes(value, along) !== closes(value, given.along) ? startFor(value, along, lies) : { ...given, along });
+/** Whether a value goes round as its reading does, so its two ends are one: a turn, around. */
+const closes = (value: Value, along: Along) => along === "around" && value === "turn";
+/** A curve that is one so: waves come back by themselves. */
+const isClosed = (value: Value, given: Across) => closes(value, given.along) && !given.points.some((p, k) => k < given.points.length - 1 && curveOf(p) === "wave");
+/** How many times round a value that closes goes, once round the slots. */
+const turnsOf = (points: readonly CurvePoint[]) => Math.round(((points.at(-1)!.value - points[0]!.value) / 360) * 2) / 2;
+/** One that closes going round `turns` times instead, from where it starts. */
+export const turning = (points: readonly CurvePoint[], turns: number): CurvePoint[] => {
+  const [from, was] = [points[0]!.value, points.at(-1)!.value - points[0]!.value];
+  return points.map((p, k) => ({ ...p, value: +(k === 0 ? from : k === points.length - 1 ? from + turns * 360 : from + (was === 0 ? p.at : (p.value - from) / was) * turns * 360).toFixed(1) }));
+};
+/** All of a curve that closes, up or down by as much: its ends are one. */
+export function shifted(points: readonly CurvePoint[], by: number, { min, max }: { readonly min: number; readonly max: number }): CurvePoint[] {
+  const all = points.map((p) => p.value);
+  const kept_ = Math.round(kept(by, min - Math.min(...all), max - Math.max(...all)));
+  return points.map((p) => ({ ...p, value: p.value + kept_ }));
+}
+/** Whether the slots go round a middle that none is near: a ring, however many times round. */
+export const isRound = (spots: readonly Spot[]): boolean => {
+  const far = spots.map((s) => Math.hypot(s.x, s.y));
+  return spots.length > 4 && Math.min(...far) > 0.25 * Math.max(...far) && goesRound(spots);
+};
+/** Whether there are slots all round the middle: none half a turn from the next. */
+const goesRound = (spots: readonly Spot[]): boolean => {
+  const at = [...new Set(readings("around", spots.filter((s) => Math.hypot(s.x, s.y) > 1e-6)).map((v) => +v.toFixed(6)))].sort((a, b) => a - b);
+  return at.length > 2 && at.every((v, k) => (k === 0 ? v + 1 - at.at(-1)! : v - at[k - 1]!) < 0.5 - 1e-6);
+};
 /** How far a value's lane goes: a delay's to a second, and to all of it once a point of it is that late. */
-const spanOf = (value: Value, given: Across): Shown => (value === "delay" && given.points.every((p) => p.value < 1) ? { ...VALUES.delay, max: 1 } : VALUES[value]);
+const spanOf = (value: Value, given: Across): Shown => (isClosed(value, given) ? closedSpan(given.points) : value === "delay" && given.points.every((p) => p.value < 1) ? { ...VALUES.delay, max: 1 } : VALUES[value]);
+/** A turn that goes round has room for where it starts as well as for all of that. */
+const closedSpan = (points: readonly CurvePoint[]): Shown => {
+  const by = 360 * turnsOf(points);
+  return { ...VALUES.turn, min: -270 + Math.min(0, by), max: 270 + Math.max(0, by) };
+};
 const LOOK_NAMES = Object.keys(LOOKS) as Look[];
 /** What a motion moves, as the value it is a motion of. */
 const MOVES: Readonly<Partial<Record<Value, Does>>> = { height: "height", width: "width", turn: "turn", scale: "swell", hue: "colour", opacity: "opacity" };
@@ -61,6 +98,7 @@ const DOES_NAMES: Readonly<Partial<Record<Does, string>>> = { swell: "scale", co
 const ALONG_NAMES: Readonly<Record<Along, { readonly label: string; readonly ends?: readonly [string, string] }>> = {
   order: { label: "order", ends: ["first", "last"] },
   touch: { label: "from touch", ends: ["touched", "farthest"] },
+  around: { label: "around", ends: ["top", "top"] },
   middle: { label: "from middle", ends: ["middle", "farthest"] },
   across: { label: "across", ends: ["left", "right"] },
   down: { label: "down", ends: ["top", "bottom"] },
@@ -78,6 +116,7 @@ export function alongFor(value: Value, spots: readonly Spot[]): Along[] {
   };
   return [
     "order",
+    ...(goesRound(spots) ? ["around" as const] : []),
     "touch",
     "middle",
     ...(["across", "down"] as const).filter(own),
@@ -121,8 +160,8 @@ export function addedPoint(points: readonly CurvePoint[], at: number, value: num
 export function curvedPoint(points: readonly CurvePoint[], index: number, curve: Curve, span: { readonly min: number; readonly max: number }): CurvePoint[] {
   return points.map((p, k) => {
     if (k !== index) return p;
-    const { wobble: _was, ...rest } = p;
-    return { ...rest, curve, ...(curve === "wobble" ? { wobble: { ...WOBBLE, cycles: 3, depth: +(WOBBLE.depth * (span.max - span.min)).toFixed(3) } } : {}) };
+    const { wobble: _was, waves: _waves, ...rest } = p;
+    return { ...rest, curve, ...(curve === "wobble" ? { wobble: { ...WOBBLE, cycles: 3, depth: +(WOBBLE.depth * (span.max - span.min)).toFixed(3) } } : curve === "wave" ? { waves: WAVES } : {}) };
   });
 }
 
@@ -248,6 +287,8 @@ export interface SlotsHooks {
   readonly give?: (gives: Gives | undefined) => string | undefined;
   /** The hue of what is held, until one is given. */
   readonly hue?: number;
+  /** What the slots hold is longer than it is high, so to point outward it is turned on its end. */
+  readonly lies?: boolean;
   /** What plays the group; none for a layout inside another, whose group is. */
   readonly played?: PlayedHooks;
   /** The value gone into, and going into one, or back. */
@@ -362,14 +403,16 @@ function valuePage(value: Value, hooks: SlotsHooks): HTMLElement[] {
   ];
 }
 
-export interface GivenHooks extends Pick<SlotsHooks, "spots" | "key" | "live" | "hue"> {
+export interface GivenHooks extends Pick<SlotsHooks, "spots" | "key" | "live" | "hue" | "lies"> {
   readonly set: (given: Given | undefined, final: boolean) => string | undefined;
 }
 /** A value as a number for every slot, or as a curve over them, and the button between the two. */
 export function givenPage(value: Value, given: Given | undefined, hooks: GivenHooks): HTMLElement[] {
   const { min, max, rest, per, unit, start } = VALUES[value];
+  // Round a ring, a value goes round it: a turn faces outward.
+  const first = isRound(hooks.spots) && start.along === "order" ? startFor(value, "around", hooks.lies) : start;
   const spread = (on: boolean) => {
-    const b = button(`slot-spread${on ? " on" : ""}`, "Curve", () => void hooks.set(on ? undefined : start, true), icon("slots"));
+    const b = button(`slot-spread${on ? " on" : ""}`, "Curve", () => void hooks.set(on ? undefined : first, true), icon("slots"));
     b.setAttribute("aria-pressed", String(on));
     return b;
   };
@@ -402,7 +445,7 @@ function lanePage(value: Value, given: Across, hooks: GivenHooks, spread: HTMLEl
   const chosen = () => (inHand?.key === key ? inHand : { key, piece: 0 });
   let points = given.points;
   const all = alongFor(value, hooks.spots);
-  const row = el("div", "slot-chips scroll-x", ...(all.includes(given.along) ? all : [given.along, ...all]).map((along) => chip(ALONG_NAMES[along].label, along === given.along, () => void hooks.set(alongOther(value, given, along), true))));
+  const row = el("div", "slot-chips scroll-x", ...(all.includes(given.along) ? all : [given.along, ...all]).map((along) => chip(ALONG_NAMES[along].label, along === given.along, () => void hooks.set(alongOther(value, given, along, hooks.lies), true))));
   requestAnimationFrame(() => {
     const on = row.querySelector<HTMLElement>(".on");
     if (on !== null && on.offsetLeft + on.offsetWidth > row.clientWidth + row.offsetLeft) row.scrollLeft = on.offsetLeft - row.offsetLeft - 40;
@@ -424,6 +467,8 @@ function lanePage(value: Value, given: Across, hooks: GivenHooks, spread: HTMLEl
     const x = (points[k]!.at + points[k + 1]!.at) / 2;
     return { x: X(x), y: Y(curveAt(points, x)!) };
   };
+  /** A point moved; an end of one that closes takes it all with it. */
+  const moved = (from: readonly CurvePoint[], k: number, x: number, v: number) => (closed && (k === 0 || k === from.length - 1) ? shifted(from, v - from[k]!.value, span) : movedPoint(from, k, x, v, span));
   const paint = () => {
     const { dot, piece } = chosen();
     const values = givenEach({ along: given.along, points }, hooks.spots, span);
@@ -447,7 +492,7 @@ function lanePage(value: Value, given: Across, hooks: GivenHooks, spread: HTMLEl
         event.preventDefault();
         event.stopPropagation();
         inHand = { key, dot: k, piece };
-        points = movedPoint(points, k, p.at + by[0]! * APART, p.value + by[1]! * 0.05 * (span.max - span.min), span);
+        points = moved(points, k, p.at + by[0]! * APART, p.value + by[1]! * (closed ? 5 : 0.05 * (span.max - span.min)));
         hooks.set({ ...given, points }, true);
       });
       return c;
@@ -459,10 +504,14 @@ function lanePage(value: Value, given: Across, hooks: GivenHooks, spread: HTMLEl
     drop.hidden = dot === undefined || dot === 0 || dot >= points.length - 1;
     for (const b of curves.children) b.setAttribute("aria-pressed", String((b as HTMLElement).dataset.curve === curveOf(points[Math.min(piece, points.length - 2)]!)));
   };
-  const curves = el("div", "fill-curves slot-curves", ...CURVES.map((curve) => {
+  const closed = isClosed(value, given);
+  const curves = el("div", "fill-curves slot-curves", ...[...CURVES, "wave" as const].map((curve) => {
     const b = button("", CURVE_NAMES[curve], () => {
       const { piece } = chosen();
-      hooks.set({ ...given, points: curvedPoint(points, Math.min(piece, points.length - 2), curve, span) }, true);
+      // Waves over all the slots, where the curve is still as it started.
+      const whole = curve === "wave" && JSON.stringify(points) === JSON.stringify(startFor(value, given.along, hooks.lies).points);
+      const [least, most] = closed ? [-30, 30] : [Math.min(...points.map((p) => p.value)), Math.max(...points.map((p) => p.value))];
+      hooks.set({ ...given, points: whole || (closed && curve === "wave") ? curvedPoint([{ at: 0, value: least }, { at: 1, value: most }], 0, curve, span) : curvedPoint(points, Math.min(piece, points.length - 2), curve, span) }, true);
     }, el("span", ""), el("small", "", CURVE_NAMES[curve]));
     b.firstElementChild!.innerHTML = CURVE_PICTURES[curve];
     b.dataset.curve = curve;
@@ -497,11 +546,11 @@ function lanePage(value: Value, given: Across, hooks: GivenHooks, spread: HTMLEl
     inHand = { key, dot, piece: Math.min(dot, points.length - 2) };
     lane.setPointerCapture(event.pointerId);
     paint();
-    const was = given.points;
+    const was = points;
     const move = (e: PointerEvent) => {
       if (e.pointerId !== event.pointerId) return;
       const to = where(e);
-      points = movedPoint(points, dot, toAt(to.x + off.x), toValue(to.y + off.y), span);
+      points = moved(was, dot, toAt(to.x + off.x), toValue(to.y + off.y));
       paint();
       if (hooks.live) hooks.set({ ...given, points }, false);
     };
@@ -510,7 +559,7 @@ function lanePage(value: Value, given: Across, hooks: GivenHooks, spread: HTMLEl
       lane.removeEventListener("pointermove", move);
       lane.removeEventListener("pointerup", end);
       lane.removeEventListener("pointercancel", end);
-      if (points !== was) hooks.set({ ...given, points }, true);
+      if (points !== given.points) hooks.set({ ...given, points }, true);
       letGo();
     };
     lane.addEventListener("pointermove", move);
@@ -526,7 +575,18 @@ function lanePage(value: Value, given: Across, hooks: GivenHooks, spread: HTMLEl
   });
   seen.observe(lane);
   paint();
-  return [el("div", "slot-head", row, drop, spread), lane as unknown as HTMLElement, curves];
+  const count = (label: string, value_: number, scale: { readonly min: number; readonly max: number; readonly whole?: boolean }, home: number, set: (v: number) => readonly CurvePoint[]) => numberControl({
+    label, value: value_, scale, home, key: `${key}/${label}`, head: [el("span", "knob-name", label)],
+    set: (v, final) => (final || hooks.live ? hooks.set({ ...given, points: set(v) }, final) : undefined),
+  }).element;
+  // How many waves, up to one for every two slots; how far a turn is from facing outward, and how many times it goes round.
+  const piece = Math.min(chosen().piece, points.length - 2);
+  const waving = curveOf(points[piece]!) === "wave" ? piece : points.findIndex((p, k) => k < points.length - 1 && curveOf(p) === "wave");
+  const out = facing(hooks.lies ?? false);
+  const counts = closed
+    ? [count("tilt", ((points[0]!.value - out + 540) % 360) - 180, { min: -180, max: 180 }, 0, (v) => points.map((p) => ({ ...p, value: +(p.value + kept(v, -180, 180) + out - points[0]!.value).toFixed(1) }))), count("times round", turnsOf(points), { min: -3, max: 3 }, 1, (v) => turning(points, Math.round(v * 2) / 2))]
+    : waving >= 0 ? [count("waves", points[waving]!.waves ?? WAVES, { min: 1, max: Math.max(2, Math.floor(hooks.spots.length / 2)), whole: true }, WAVES, (v) => points.map((p, k) => (k === waving ? { ...p, waves: Math.round(v) } : p)))] : [];
+  return [el("div", "slot-head", row, drop, spread), lane as unknown as HTMLElement, ...counts, curves];
 }
 
 /** The motions of the group that move `value`, each with how much; and one more. */

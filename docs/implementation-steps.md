@@ -4199,6 +4199,14 @@ The owner wanted simple rules that create complex interactions, with states as t
 
 Checked: type check, tests (`test/chart.test.ts`, `test/chart-edits.test.ts`), build, bench; on an emulated phone (390 by 780 and 320 by 568) a diagram made from nothing by dragging, an arrow read, its line dragged and looked back on, a size moved and moved by the nearest one's, undo; and in Play one tap sent through a row of seven as a wave that dies out. Not tried on a real phone.
 
+### Step 335: radial designs: a turn that goes round, and a sine over the slots (the owner: "I'm not able to really clearly achieve a radial design")
+
+On a ring, a slot's turn stopped at half a circle either way, no reading closed on itself, so the last ray and the first came to the same angle, and no curve repeated. Added: the reading `around` (`src/scene/given.ts`), the curve `wave` (`src/scene/curves.ts`), a turn's range past one turn, with tilt and times round under its lane (`web/ui/slots.ts`), a stroke's length and thickness given by its slot, and the composition `sunburst` (`src/library/entries.ts`). See `docs/slots-plan.md`.
+
+The owner: that it took so long means there is a lack of elegant expression. The engine has formulas; the Slots view offers only readings and curves from a list. A slot's value as a formula of its index is proposed next.
+
+Checked: type check, tests (`test/sunburst.test.ts`), build, and on an emulated phone (390 by 780 and 320 by 568) a ring of lines turned outward, tilted to a pinwheel, their lengths waved, and a sunburst added.
+
 ## Not built yet, or open
 
 | Item | Status |
