@@ -4665,14 +4665,6 @@ With the drawer at its highest the view is fitted to what is chosen (step 304), 
 - A row's values opened, that row fills the room, as before; gone back, the level again. Fit, while the list is gone through, goes to each row in turn.
 - **Checked**: type check, tests, build; on an emulated phone at 393×852, the list gone through row by row in Sunburst and Choir, a value opened and closed again, into a group, and Lotus, Quilt and Garden as they open; on its side, and with the drawer at its middle. Not tried on a real phone.
 
-### Step 389: the scene goes straight to its new size as the drawer is moved (the owner: "responsiveness bug with the preview window when changing the size of the drawer. It will grow and scale and then shrink back from larger drawer heights to smaller ones")
-
-With the drawer past halfway to its highest, the scene was fitted to what is chosen, in the room there was: brought down, the room grew and it grew with it, to more than twice its size, and at halfway it changed in one frame to the whole canvas, smaller than it began.
-
-- **Between two views.** Between the middle height and the highest, the view is as far between the view at rest at each as the drawer is between the heights (`raisedView` in `web/main.ts`, `between` in `web/ui/alone.ts`, `raised` in `web/ui/focus.ts`): what is framed goes straight from one place to the other, its size changing by as many times each step, never past either. The margins kept for the tools go the same way for a view that is Fit.
-- **A touch on the grip** moved the drawer the wrong way for a frame first, where the frame's time was earlier than the touch's. No longer.
-- **Checked**: type check, tests, build; in a headless browser as a phone, the canvas's size read at every frame, the drawer dragged and stepped between all its heights both ways, going through Circle's list and with a part of Circle and of Garden open: nearly three times its size on the way before, never past it after. Not tried on a real phone.
-
 ## Not built yet, or open
 
 | Item | Status |
@@ -4864,3 +4856,11 @@ A moment of the Voice view could play only what was marked as a build-up, a hit 
 - **Nested**: a path in another's slots has the same rows in its Appearance view. With a stroke or a fill it is a path on each copy, in place of the pivot, each drawn where it is; a motion linked to the stroke moves every copy's. Its line is as its layout was made: it does not follow the nested layout's own knobs as they move, as the group's own does.
 
 Checked: type check, tests, build, bench; on an emulated iPhone 13, a ring and a rose curve filled, the fill's colour and amount changed, `breathes` linked to a stroke of 0, and a spiral in each slot of a ring given a stroke and a motion on it. Not tried on a real phone, nor on WebGPU (headless draws with WebGL).
+
+### Step 389: the scene goes straight to its new size as the drawer is moved (the owner: "responsiveness bug with the preview window when changing the size of the drawer. It will grow and scale and then shrink back from larger drawer heights to smaller ones")
+
+With the drawer past halfway to its highest, the scene was fitted to what is chosen, in the room there was: brought down, the room grew and it grew with it, to more than twice its size, and at halfway it changed in one frame to the whole canvas, smaller than it began.
+
+- **Between two views.** Between the middle height and the highest, the view is as far between the view at rest at each as the drawer is between the heights (`raisedView` in `web/main.ts`, `between` in `web/ui/alone.ts`, `raised` in `web/ui/focus.ts`): what is framed goes straight from one place to the other, its size changing by as many times each step, never past either. The margins kept for the tools go the same way for a view that is Fit.
+- **A touch on the grip** moved the drawer the wrong way for a frame first, where the frame's time was earlier than the touch's. No longer.
+- **Checked**: type check, tests, build; in a headless browser as a phone, the canvas's size read at every frame, the drawer dragged and stepped between all its heights both ways, going through Circle's list and with a part of Circle and of Garden open: nearly three times its size on the way before, never past it after. Not tried on a real phone.
