@@ -5090,7 +5090,13 @@ Known, as for every library shape written out: what was a share of its size is t
 
 Checked: type check, tests (`test/ribbon.test.ts`: six library shapes written out are the shapes they were), build; on an emulated iPhone 13, a strand and a ribbon added to a new scene and a colour picked, refused before and taken after, and the scene reopened.
 
-### Step 410: an emitter works with any formula (the owner: "Iterate on the particle generator. So that it works with any expression, or formula, rather")
+### Step 410: an empty scene offers no effect (the owner: "Special case for an empty scene, the add an effect shouldn't be there")
+
+With nothing in a scene, or in a component, there is nothing for an effect to change: ＋ Effect is not in the header until something is added, and goes again if the last thing is taken out.
+
+Checked: type check, tests, build; on an emulated iPhone 13, a blank scene, a circle added, and undone with the effects open.
+
+### Step 411: an emitter works with any formula (the owner: "Iterate on the particle generator. So that it works with any expression, or formula, rather")
 
 Every value of an emitter was tried with every kind of formula. What refused one, or lost it:
 
