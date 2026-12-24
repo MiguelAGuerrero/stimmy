@@ -25,6 +25,9 @@ import { masterOf } from "./master.ts";
 import { sendsFrom, type Sends } from "./space.ts";
 import { playStep, sourceOf, type Source } from "./sequence.ts";
 import { hertz, WAVES } from "./synth.ts";
+import { fadeInto, LEAST_FADE } from "../sources/blend.ts";
+import { createMeasures, dressed, ease, enters, leaving, startsAt, type Dress, type Measures } from "../sources/blended.ts";
+import { amplitude, decibels } from "../sources/loudness.ts";
 import { tuned, type Chord } from "../sources/harmony.ts";
 
 /** A sound as a voice plays it. */
@@ -45,6 +48,18 @@ export interface Loaded {
   readonly source: Source;
   readonly ground: Ground;
   readonly gain: number;
+}
+
+const measuredOf = new WeakMap<Loaded, { readonly period: number; readonly measures: Measures }>();
+/** The moments of a voice on `loaded`, measured as they are asked for (web/sources/blended.ts). */
+export function measuresOf(loaded: Loaded, period: number): Measures {
+  let it = measuredOf.get(loaded);
+  if (it?.period !== period) {
+    const { forwards } = loaded.source;
+    it = { period, measures: createMeasures({ channel: forwards.getChannelData(0), rate: forwards.sampleRate, ground: loaded.ground, gain: loaded.gain, period }) };
+    measuredOf.set(loaded, it);
+  }
+  return it.measures;
 }
 
 /** A voice as it is now. */
@@ -188,14 +203,50 @@ interface Reading {
   failed?: number;
 }
 
+/** Seconds back that what is heard now is told from. */
+const HEARD = 0.2;
+interface Ears {
+  readonly from: GainNode;
+  listen(now: number): void;
+  /** The loudest it was, in dB. */
+  loud(now: number): number;
+}
+/** What goes to `into`, listened to on its way. */
+function earsOn(ctx: AudioContext, into: AudioNode): Ears {
+  const from = ctx.createGain();
+  from.connect(into);
+  const [low, high] = [ctx.createBiquadFilter(), ctx.createBiquadFilter()];
+  low.type = "highpass";
+  low.frequency.value = 38;
+  high.type = "highshelf";
+  high.frequency.value = 1700;
+  high.gain.value = 4;
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 1024;
+  from.connect(low).connect(high).connect(analyser);
+  const data = new Float32Array(analyser.fftSize);
+  const was: { readonly at: number; readonly level: number }[] = [];
+  return {
+    from,
+    listen(now) {
+      analyser.getFloatTimeDomainData(data);
+      was.push({ at: now, level: Math.sqrt(data.reduce((sum, v) => sum + v * v, 0) / data.length) });
+      while (was[0]!.at < now - HEARD) was.shift();
+    },
+    loud: (now) => decibels(Math.max(0, ...was.filter(({ at }) => at >= now - HEARD).map(({ level }) => level))),
+  };
+}
+
 interface Voice {
   readonly performer: Performer;
+  /** What its blend does to each moment, for what it plays as `of`. */
+  dress?: { readonly of: string; readonly on: Loaded; readonly period: number; readonly by: Readonly<Record<Slot, Dress>>; readonly measures: Measures };
   now: VoiceNow;
   owners: Set<string>;
   /** What it plays, to tell a change by. */
   written: string;
   /** Its nodes, on the audio they were made on. */
-  nodes?: { readonly ctx: AudioContext; readonly filter: BiquadFilterNode; readonly out: GainNode; readonly slots: Map<VoiceStep["slot"], GainNode>; readonly wobble: OscillatorNode; readonly depth: GainNode; readonly sends: Sends; /** What each of its settings was last set to. */ readonly set: Map<AudioParam, number> };
+  nodes?: { readonly ctx: AudioContext; readonly filter: BiquadFilterNode; readonly out: GainNode; readonly slots: Map<VoiceStep["slot"], GainNode>; readonly wobble: OscillatorNode; readonly depth: GainNode; readonly sends: Sends; /** What fades as it still plays, by slot, and all that sounds under what came after it. */ readonly left: Map<VoiceStep["slot"], GainNode>; readonly under: Set<GainNode>; /** How loud it has been over the last moments, as ears hear it, where its moments are blended. */ ears?: Ears; /** What each of its settings was last set to. */ readonly set: Map<AudioParam, number> };
   steps: VoiceStep[];
   /** The last touch that landed before sound was allowed, or its sound was read, and when, on the page's clock. */
   early?: { readonly at: number; readonly touch: Touch };
@@ -306,7 +357,7 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
     depth.gain.value = 0;
     wobble.connect(depth);
     wobble.start();
-    voice.nodes = { ctx, filter, out, slots: new Map(), wobble, depth, sends: sendsFrom(out), set: new Map() };
+    voice.nodes = { ctx, filter, out, slots: new Map(), wobble, depth, sends: sendsFrom(out), left: new Map(), under: new Set(), set: new Map() };
     heard(voice, 0);
     return voice.nodes;
   };
@@ -328,7 +379,72 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
     set(nodes.filter.Q, clamp(own.edge ?? 1, 0.0001, 30));
     set(nodes.depth.gain, clamp(own.wobble ?? 0, 0, 12) * 100);
     set(nodes.wobble.frequency, clamp(own.rate ?? 5, 0.01, 50));
-    nodes.sends.set(own, glide);
+    const room = voice.now.play.blend?.room ?? 0;
+    nodes.sends.set(room > (own.space ?? 0) ? { ...own, space: room } : own, glide);
+  };
+  /** What brings the moments of a blended voice together, worked out before it is touched. */
+  const dress = (voice: Voice): Voice["dress"] => {
+    const { play, own } = voice.now;
+    const loaded = play.blend === undefined ? undefined : loadedOf(play.sound, own.wave);
+    if (loaded === undefined) return void delete voice.dress;
+    const [of, beat] = [JSON.stringify([play.slots, play.bends, play.blend]), period()];
+    if (voice.dress?.of !== of || voice.dress.on !== loaded || voice.dress.period !== beat) {
+      const measures = measuresOf(loaded, beat);
+      voice.dress = { of, on: loaded, period: beat, measures, by: dressed(play, play.blend, measures) };
+    }
+    return voice.dress;
+  };
+  /** Where the steps of `slot` go in: through what its blend does to it, coming in at the loudness it meets. */
+  const wayIn = (voice: Voice, slot: VoiceStep["slot"], at: number): GainNode => {
+    const nodes = voice.nodes!;
+    const into = on!.createGain();
+    const { blend, slots } = voice.now.play;
+    const its = blend === undefined || slot === "part" ? undefined : dress(voice);
+    if (blend === undefined || slot === "part" || its === undefined) {
+      into.connect(nodes.filter);
+      return into;
+    }
+    nodes.ears ??= earsOn(on!, nodes.filter);
+    const { gain, shelf } = its.by[slot];
+    const level = on!.createGain();
+    const tone = on!.createBiquadFilter();
+    tone.type = "highshelf";
+    tone.frequency.value = 2000;
+    tone.gain.value = shelf;
+    into.connect(tone).connect(level).connect(nodes.ears.from);
+    const over = fadeInto(slot, blend);
+    // A first touch, or one tapped again, is struck as hard as ever: only what follows another moment comes in under it.
+    const meets = slot === "go" || (slot === "hold" ? slots.touch !== undefined || slots.rest !== undefined : slot === "touch" && nodes.left.has("rest"));
+    const measured = its.measures(slot, voice.now.play);
+    const off = !meets || over <= LEAST_FADE || measured === undefined ? 0 : enters(slot, nodes.ears.loud(on!.currentTime), startsAt(measured) + gain);
+    level.gain.setValueAtTime(amplitude(gain + off), at);
+    if (off !== 0) for (let k = 1; k <= 8; k++) level.gain.linearRampToValueAtTime(amplitude(gain + off * (1 - ease(k / 8))), at + (over * k) / 8);
+    return into;
+  };
+  /** A moment that gives way goes on under the next (`Hush.under`): to ring out there, or playing as it fades. */
+  const goUnder = (voice: Voice, slot: Slot, over: number, share: number) => {
+    const nodes = voice.nodes;
+    const group = nodes?.slots.get(slot);
+    if (nodes === undefined || group === undefined) return;
+    nodes.slots.delete(slot);
+    nodes.under.add(group);
+    const t = nodes.ctx.currentTime;
+    group.gain.setValueAtTime(1, t);
+    let ends = t + over;
+    if (share > 0) {
+      group.gain.linearRampToValueAtTime(share, t + over);
+      for (const note of sounding) if (note.into === group) ends = Math.max(ends, note.ends);
+    } else {
+      for (let k = 1; k <= 8; k++) group.gain.linearRampToValueAtTime(leaving(k / 8), t + (over * k) / 8);
+      nodes.left.set(slot, group);
+    }
+    setTimeout(() => {
+      group.disconnect();
+      nodes.under.delete(group);
+      if (nodes.left.get(slot) === group) nodes.left.delete(slot);
+      for (const note of sounding) if (note.into === group) note.node.stop();
+      sounding = sounding.filter((note) => note.into !== group);
+    }, (ends - t) * 1000 + 80);
   };
   const hush = (voice: Voice, slot: VoiceStep["slot"], over: number) => {
     const nodes = voice.nodes;
@@ -349,6 +465,12 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
     voice.owners = new Set();
     for (const { slot, over } of voice.performer.pump(0, -1).hush) hush(voice, slot, over);
     hush(voice, "part", 0.03);
+    // And what still sounded under it.
+    const nodes = voice.nodes;
+    if (nodes !== undefined) for (const group of nodes.under) for (const note of sounding) if (note.into === group) cut(note, nodes.ctx.currentTime, 0.03);
+    if (nodes !== undefined) sounding = sounding.filter((note) => !nodes.under.has(note.into));
+    nodes?.under.clear();
+    nodes?.left.clear();
     voice.performer.reset();
     voice.steps = [];
   };
@@ -372,10 +494,12 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
       // The oldest makes room: what is played now is always heard.
       sounding = sounding.filter((note) => note.ends > on!.currentTime);
       if (sounding.length >= MOST_SOUNDING) cut(sounding.shift()!, on.currentTime, 0.03);
-      let into = nodes.slots.get(step.slot);
+      const at = Math.max(step.at, on.currentTime + 0.002);
+      let into = step.leaving === undefined ? nodes.slots.get(step.slot) : nodes.left.get(step.slot);
       if (into === undefined) {
-        into = on.createGain();
-        into.connect(nodes.filter);
+        // It has faded already.
+        if (step.leaving !== undefined) continue;
+        into = wayIn(voice, step.slot, at);
         nodes.slots.set(step.slot, into);
       }
       const gain = on.createGain();
@@ -388,7 +512,6 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
         dark.connect(gain);
         to = dark;
       }
-      const at = Math.max(step.at, on.currentTime + 0.002);
       const node = playStep(on, to, loaded.source, { ...step, strength: step.strength * loaded.gain }, at);
       // Not every browser bends a sound that plays: there it does not wobble.
       if (node.detune !== undefined) nodes.depth.connect(node.detune);
@@ -406,8 +529,15 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
       const hushes = made.hush;
       // In a scene with a harmony, every step is a note of the chord sounding as it is made.
       const tune = made.steps.length === 0 ? undefined : tuning();
-      const steps = tune === undefined ? made.steps : made.steps.map((step) => tunedStep(step, tune));
-      for (const { slot, over } of hushes) hush(voice, slot, over);
+      // Brought to the held one's key by its blend, before the chord has its say.
+      const its = made.steps.length === 0 ? undefined : dress(voice);
+      const keyed = its === undefined ? made.steps : made.steps.map((step) => {
+        const by = step.slot === "part" ? 0 : its.by[step.slot].pitch;
+        return by === 0 ? step : { ...step, semitones: step.semitones + by, rate: step.rate * 2 ** (by / 12) };
+      });
+      const steps = tune === undefined ? keyed : keyed.map((step) => tunedStep(step, tune));
+      if (on !== undefined) voice.nodes?.ears?.listen(on.currentTime);
+      for (const { slot, over, under } of hushes) under === undefined ? hush(voice, slot, over) : goUnder(voice, slot, over, under);
       if (steps.length === 0) continue;
       const loaded = loadedOf(voice.now.play.sound, voice.now.own.wave);
       // Its sound still being read, or gone: nothing to hear, and nothing to move by.
@@ -449,6 +579,7 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
         }
         voice.performer.resting(now.rests, t);
         heard(voice);
+        dress(voice);
         while (voice.steps.length > 0 && voice.steps[0]!.at < t - TRACED) voice.steps.shift();
       }
       for (const [key, voice] of voices) {

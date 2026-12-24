@@ -10,6 +10,7 @@
 
 import { controlName, isBehaviour, isEntryUse, isHole, isShapeMade, pathName, type BehaviourUse, type EntityDefinition, type RackDefinition, type Registry } from "../../src/scene/index.ts";
 import { BEHAVIOURS, checkPlay, FIRST_BEHAVIOUR, type Play } from "../sources/voice.ts";
+import { FIRST_TOUCHUP } from "../sources/blend.ts";
 import { freshName, madeAt } from "./compose.ts";
 import { freshRack } from "./links.ts";
 
@@ -106,7 +107,7 @@ function sizesOf(definition: EntityDefinition, target: string | undefined, regis
 export function withVoice(definition: EntityDefinition, racks: readonly string[], target: string | undefined, sound: string | undefined, hears: readonly string[], registry: Registry): { readonly definition: EntityDefinition; readonly racks: readonly string[]; readonly name: string } {
   // Called by what it is on, so that several are told apart.
   const name = freshName(definition, target === undefined ? "voice" : `${wayTo(target).at(-1)} voice`);
-  const play: Play = { ...(sound === undefined ? {} : { sound }), ...(target === undefined ? {} : { on: target }), ...BEHAVIOURS[FIRST_BEHAVIOUR]! };
+  const play: Play = { ...(sound === undefined ? {} : { sound }), ...(target === undefined ? {} : { on: target }), ...BEHAVIOURS[FIRST_BEHAVIOUR]!, blend: FIRST_TOUCHUP };
   const components = { ...definition.components, [name]: { kind: "voice", plays: play, hears, properties: { level: { rest: 0.8 }, bright: { rest: 12000 } } } };
   const sizes = sizesOf(definition, target, registry);
   const next = { ...definition, components };

@@ -68,7 +68,7 @@ import { voiceView, type VoiceAt, type VoiceShown } from "./ui/voice-view.ts";
 import { createSurfaces } from "./surfaces.ts";
 import { createVoiceTouch, targetIn, voiceKey } from "./voice-touch.ts";
 import type { Slot, Touch } from "./sources/voice.ts";
-import { createPlayedVoices } from "./audio/played.ts";
+import { createPlayedVoices, measuresOf } from "./audio/played.ts";
 import { changed, hasLanes } from "./ui/lanes.ts";
 import { GROUP_COLOURS, modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
@@ -1585,6 +1585,7 @@ function voiceOfChosen(target: string | undefined, named: string | undefined, at
     set: (next) => void (voice !== undefined && editVoices({ definition: withPlay(now().definition, voice, next), racks: now().racks })),
     loaded: () => (play === undefined ? undefined : playedVoices.loaded(play.sound, exposedValues(now().entity, now().state)[`${voice}.wave`])),
     period: () => metronome.settings.period!.value,
+    measures: (loaded) => measuresOf(loaded, metronome.settings.period!.value),
     press: (touch, alone) => pressVoice(key, touch, alone),
     trace: () => playedVoices.trace(key),
     parts: () => (play?.sound === undefined ? undefined : sounds?.parts(play.sound)),

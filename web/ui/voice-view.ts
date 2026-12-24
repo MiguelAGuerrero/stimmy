@@ -7,6 +7,8 @@
 //   a moment     Plays, one of the sound's parts, and Does, what is done to it
 //   a part       heard, reshaped and named, and which moments play it: it is
 //                the sound's own, so changed wherever that sound is
+//   blend        how the moments meet (docs/voice-blend-plan.md): a touch as
+//                loud as it is, its jumps, and touch-ups and remixes of it
 //   a gesture    a tap, a hold, across, up and a flick, and what it bends
 //
 // Each is a level of the trail (`at`), and going into one is hearing it. A tap
@@ -19,6 +21,9 @@
 import type { Loaded } from "../audio/played.ts";
 import { BEHAVIOURS, behaviourOf, BENT, BENT_LABELS, blockOf, GESTURE_BENDS, gestureAt, GESTURES, HOWS, MOST_PULLS, PART_GESTURES, partsPlayed, placeOf, proposed, sketch, SLOT_LABELS, SLOTS, type Gesture, type GestureName, type Ground, type Play, type Pull, type Slot, type Slotted, type Spot, type Touch, type VoiceStep } from "../sources/voice.ts";
 import { MOST_PARTS, newPart, newPartId, partAt, partName, ROLE_LABELS, ROLES, roomFor, slidTo, withEnd, withPart, type SoundPart, type Stretch } from "../sources/parts.ts";
+import { BLENDED, BLENDED_LABELS, fadeInto, FIRST_TOUCHUP, MOST_FADE, TOUCHUPS, touchupOf, UNBLENDED, type Blend } from "../sources/blend.ts";
+import { EVERY, JUMP, jumpsIn, remixes, whole, type Measures, type Whole } from "../sources/blended.ts";
+import { decibels } from "../sources/loudness.ts";
 import { el } from "./dom.ts";
 import { icon, type IconName } from "./icons.ts";
 
@@ -57,6 +62,8 @@ export interface VoiceViewHooks {
   /** Mark the sound's parts, wherever it is used; undefined for a tone, whose parts are its own. */
   readonly mark: ((parts: readonly SoundPart[]) => void) | undefined;
   readonly period: () => number;
+  /** Its moments, measured. */
+  readonly measures: (loaded: Loaded) => Measures;
   /** Played: where the touch is, or let go; or one part of it alone (at rest, without a touch). */
   readonly press: (touch: Touch | undefined, alone?: Slot) => void;
   /** A stretch of its sound, once, and nothing else. */
@@ -67,6 +74,8 @@ export interface VoiceViewHooks {
 const SPOT_COLOURS: Record<Spot, string> = { windup: "#ffd35a", attack: "#ff8c9a", release: "#6fc3ff", hit: "#c3a6e8", all: "#9ba4dc" };
 const SOUND = "Sound";
 const BEHAVIOUR = "Behaviour";
+const BLEND = "Blend";
+const AS_IT_IS = "As it is";
 const FACES: Record<GestureName, IconName> = { Tap: "moment", Hold: "span", Across: "direction", Up: "direction", Flick: "swell" };
 const NAMES = Object.keys(GESTURES) as GestureName[];
 const GREY = "#7c83a3";
@@ -79,7 +88,15 @@ const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(ma
 const sum = (list: readonly number[]) => list.reduce((a, b) => a + b, 0);
 
 /** What is to be heard by the view made next: a gesture, a moment alone, or a part of the sound. */
-let toHear: GestureName | Slot | Stretch | undefined;
+let toHear: GestureName | Slot | Stretch | Gesture | undefined;
+/** The touch a blend is shown and heard by: a tap, whose hit may outlast it, or a hold. */
+let tapping = false;
+const blendGesture = (): Gesture => ({ lasts: tapping ? 0.12 : 1.5, speed: 0.5 });
+/** Remixes drawn already, by what they were drawn from, and which draw each voice is at. */
+const remixed = new Map<string, readonly Play["slots"][]>();
+const draws = new Map<string, number>();
+/** Numbers from 0 to 1, the same for the same seed. */
+const drawnFrom = (seed: number) => () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
 /** A sound's parts as they were before each change made here, the last one last, to undo. */
 const before = new Map<string, (readonly SoundPart[])[]>();
 const MOST_UNDONE = 30;
@@ -134,6 +151,28 @@ function pieces({ g, w, h }: On, steps: readonly VoiceStep[], ground: Ground): v
     }
   }
   g.globalAlpha = 1;
+}
+
+/** How high a loudness is drawn, 0 to 1. */
+const highOf = (v: number) => clamp((decibels(v) + 45) / 43, 0, 1);
+/** A whole touch, moment by moment, each between the two places `at` gives it, as high as it is loud; what still rings from before, in thin bars over it. */
+function touched({ g }: Pick<On, "g">, it: Whole, h: number, at: (slot: Slot) => readonly [number, number], colour: (slot: Slot) => string, step: number): void {
+  for (const slot of it.slots) {
+    const [[from, to], [x0, x1]] = [it.spans[slot]!, at(slot)];
+    for (let x = x0; x < x1 - 1; x += step) {
+      const i = Math.min(it.all.length - 1, Math.round((from + ((to - from) * (x - x0)) / (x1 - x0)) / EVERY));
+      for (const one of [slot, ...it.slots.filter((other) => other !== slot)]) {
+        const half = (highOf(it.of[one]![i]!) * h) / 2;
+        if (half === 0) continue;
+        g.fillStyle = colour(one);
+        g.fillRect(one === slot ? x : x + step * 0.5, h / 2 - half, step * (one === slot ? 0.66 : 0.5), 2 * half);
+      }
+      if (it.all[i]! < 0.006) {
+        g.fillStyle = GREY;
+        g.fillRect(x, h / 2 - 0.5, step * 0.66, 1);
+      }
+    }
+  }
 }
 
 /** Where on the map each thing is, down from its top, by how high it is. */
@@ -205,7 +244,7 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
   const slot = SLOTS.find((it) => SLOT_LABELS[it] === at.open);
   const gesture = NAMES.find((it) => it === at.open);
   const part = at.open?.startsWith(PART) === true ? parts.find(({ id }) => partOpen(id) === at.open) : undefined;
-  const open = slot ?? gesture ?? part?.id ?? (at.open === SOUND || at.open === BEHAVIOUR ? at.open : undefined);
+  const open = slot ?? gesture ?? part?.id ?? (at.open === SOUND || at.open === BEHAVIOUR || at.open === BLEND ? at.open : undefined);
   if (open !== undefined) box.dataset.open = slot !== undefined ? "moment" : gesture !== undefined ? "gesture" : part !== undefined ? "part" : open;
   /** Into a level, heard, or back up from it. */
   const into = (level: string, by?: typeof toHear) => () => (at.open === level ? at.go(undefined) : by === undefined ? at.go(level) : heard(by, () => at.go(level)));
@@ -257,6 +296,155 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
   const chip = (text: string, on: boolean | undefined, run: () => void, colour = "#a9b6ff", label = text) => coloured(button("voice-to", label, on, run, text), colour);
   const chips = (label: string, items: readonly HTMLElement[]) => el("div", "voice-row", el("span", "", label), group(label, "voice-tos", items));
 
+  // ---- How its moments meet ----
+  /** Its blend, as it is dragged here. */
+  let blend = play.blend;
+  const measures = () => (loaded === undefined ? undefined : hooks.measures(loaded));
+  const touch = (by = blend, slots = play.slots) => {
+    const its = measures();
+    return its === undefined ? undefined : whole({ slots, bends: play.bends }, by, its, tapping);
+  };
+  const setBlend = (next: Blend | undefined, slots = play.slots) => heard(blendGesture(), () => {
+    const { blend: _was, ...others } = play;
+    hooks.set({ ...others, slots, ...(next === undefined ? {} : { blend: next }) });
+  });
+  const touchPicture = (by: Blend | undefined, slots = play.slots) => {
+    const canvas = el("canvas", "");
+    canvas.setAttribute("aria-hidden", "true");
+    pictures.push({ canvas, draw: (on) => {
+      const it = touch(by, slots);
+      if (it !== undefined) touched(on, it, on.h, (one) => [it.slots.indexOf(one), it.slots.indexOf(one) + 1].map((k) => (k * on.w) / it.slots.length) as [number, number], (one) => colourOf(slots[one]!), 2.4);
+    } });
+    return canvas;
+  };
+  const sayJump = (jump: number) => (jump === 0 ? "even" : `${jump > 0 ? "↑" : "↓"} ${Math.abs(jump)} dB`);
+  const joins = open !== BLEND ? [] : (touch()?.joins ?? []).map(({ slot: into }) => {
+    const said = el("span", "");
+    const it = button("voice-join", "", undefined, () => {}, said);
+    let from: { readonly pointer: number; readonly x: number; readonly fade: number; readonly was: Blend | undefined; moved: boolean } | undefined;
+    const faded = (v: number): Blend => ({ ...(blend ?? UNBLENDED), joins: { ...blend?.joins, [into]: clamp(Math.round(v * 50) / 50, 0, MOST_FADE) } });
+    it.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || from !== undefined) return;
+      it.setPointerCapture(event.pointerId);
+      from = { pointer: event.pointerId, x: event.clientX, fade: blend === undefined ? 0 : fadeInto(into, blend), was: blend, moved: false };
+    });
+    it.addEventListener("pointermove", (event) => {
+      if (from?.pointer !== event.pointerId || (!from.moved && Math.abs(event.clientX - from.x) < DRAGGED)) return;
+      from.moved = true;
+      blend = faded(from.fade + (event.clientX - from.x) / 120);
+      paint();
+      said.textContent = `${fadeInto(into, blend).toFixed(2)} s`;
+    });
+    it.addEventListener("pointerup", (event) => {
+      if (from?.pointer !== event.pointerId) return;
+      const { moved } = from;
+      from = undefined;
+      if (moved) setBlend(blend);
+      else start(blendGesture(), performance.now());
+    });
+    it.addEventListener("pointercancel", (event) => {
+      if (from?.pointer !== event.pointerId) return;
+      blend = from.was;
+      from = undefined;
+      paint();
+    });
+    it.addEventListener("keydown", (event) => {
+      const by = event.key === "ArrowRight" ? 0.1 : event.key === "ArrowLeft" ? -0.1 : 0;
+      if (event.key === "Enter" || event.key === " ") start(blendGesture(), performance.now());
+      if (by === 0) return;
+      event.preventDefault();
+      setBlend(faded((blend === undefined ? 0 : fadeInto(into, blend)) + by));
+      document.querySelector<HTMLElement>(`.voice-join[data-into="${into}"]`)?.focus();
+    });
+    it.dataset.into = into;
+    return { into, it, said };
+  });
+  /** Where a moment stands on the map, in pixels. */
+  const column = (it: Slot, w: number): readonly [number, number] => {
+    const cell = (w - 18) / 4;
+    const left = SLOTS.indexOf(it) * (cell + 6);
+    return [left, left + cell];
+  };
+  const paintTouch = () => {
+    const on = map.isConnected ? sized(canvas) : undefined;
+    const it = on === undefined ? undefined : touch();
+    if (on === undefined || it === undefined) return;
+    const { g, w, h } = on;
+    const top = heights(room, h).slots + (room === "high" ? 32 : 28);
+    const high = h - top - 2;
+    g.save();
+    g.translate(0, top);
+    touched(on, it, high, (one) => column(one, w), (one) => colourOf(play.slots[one]!), 3);
+    // As it was, over it.
+    const was = blend === undefined ? undefined : touch(undefined);
+    if (was !== undefined) {
+      g.strokeStyle = "#fff";
+      g.globalAlpha = 0.55;
+      for (const one of was.slots) {
+        const [[from, to], [x0, x1]] = [was.spans[one]!, column(one, w)];
+        g.beginPath();
+        for (let x = x0; x <= x1; x += 2) g.lineTo(x, high / 2 - (highOf(was.all[Math.min(was.all.length - 1, Math.round((from + ((to - from) * (x - x0)) / (x1 - x0)) / EVERY))]!) * high) / 2);
+        g.stroke();
+      }
+      g.globalAlpha = 1;
+    }
+    for (const { slot: into, jump } of it.joins) {
+      const x = column(into, w)[0] - 3;
+      const large = Math.abs(jump) >= JUMP;
+      g.fillStyle = large ? "#ffb454" : "#5a6080";
+      g.fillRect(x - 1, -6, 2, high + 6);
+      const join = joins.find((one) => one.into === into);
+      if (join === undefined) continue;
+      join.said.textContent = sayJump(jump);
+      join.it.classList.toggle("jump", large);
+      join.it.setAttribute("aria-label", `Into ${SLOT_LABELS[into]}: ${jump === 0 ? "even" : `${Math.abs(jump)} decibels ${jump > 0 ? "louder" : "quieter"}`}, fades over ${(blend === undefined ? 0 : fadeInto(into, blend)).toFixed(2)} seconds`);
+      Object.assign(join.it.style, { left: `${clamp(x, 32, w - 32)}px`, top: `${top - 36}px` });
+    }
+    g.restore();
+  };
+  /** Cards of remixes, drawn a little at a time so nothing waits for them. */
+  const remixCards = (into: HTMLElement) => {
+    const draw = draws.get(hooks.key) ?? 1;
+    const more = card("More", false, () => {
+      draws.set(hooks.key, draw + 1);
+      remixCards(into);
+    }, icon("dice"));
+    const its = measures();
+    if (its === undefined) return void into.replaceChildren(more);
+    const id = JSON.stringify([known, draw, parts, play.bends, play.slots.rest]);
+    const show = (list: readonly Play["slots"][]) => {
+      const now = JSON.stringify(play.slots);
+      into.replaceChildren(...list.map((slots) => {
+        const it = card(slots.hold!.how, JSON.stringify(slots) === now, () => setBlend(blend ?? FIRST_TOUCHUP, slots), touchPicture(blend ?? FIRST_TOUCHUP, slots));
+        it.setAttribute("aria-label", `Remix: ${(["touch", "hold", "go"] as const).map((one) => `${SLOT_LABELS[one]} ${slots[one]!.how} ${nameOf(slots[one]!)}`).join(", ")}`);
+        return it;
+      }), more);
+      paint();
+    };
+    const drawn = remixed.get(id);
+    if (drawn !== undefined) return show(drawn);
+    more.disabled = true;
+    into.append(...(into.childElementCount === 0 ? [more] : []));
+    const random = drawnFrom(draw * 7919);
+    const mixed = <T,>(list: readonly T[]) => list.map((it) => [random(), it] as const).sort((a, b) => a[0] - b[0]).map(([, it]) => it);
+    const all: Pick<Slotted, "spot" | "part">[] = [...parts.map(({ id: part, role }) => ({ spot: role as Spot, part })), ...(played({ spot: "hit" }).length === 2 ? [{ spot: "hit" as const }] : []), { spot: "all" as const }];
+    const pool = (it: Slot, ways: number, each: number) => proposed(it).slice(0, ways).flatMap(({ how }) => mixed(all).slice(0, each).map((what) => ({ how, ...what })));
+    const pools = { touch: pool("touch", 3, 2), hold: pool("hold", 8, 1), go: pool("go", 4, 2) };
+    const waiting = (["touch", "hold", "go"] as const).flatMap((it) => pools[it].map((slotted) => [it, slotted] as const));
+    const next = () => {
+      if (!into.isConnected) return;
+      for (const until = performance.now() + 8; performance.now() < until && waiting.length > 0;) {
+        const [it, slotted] = waiting.pop()!;
+        its(it, { slots: { [it]: slotted }, bends: play.bends });
+      }
+      if (waiting.length > 0) return void setTimeout(next, 0);
+      const found = remixes(play, pools, its, random);
+      remixed.set(id, found);
+      show(found);
+    };
+    requestAnimationFrame(next);
+  };
+
   // ---- The map: a touch over the sound, joined ----
   const canvas = el("canvas", "");
   canvas.setAttribute("aria-hidden", "true");
@@ -296,7 +484,7 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
     });
     return it;
   });
-  const map = el("div", "voice-map", canvas, group("A touch", "voice-moments", [...moments.values()]), group("Parts of the sound", "voice-labels", labels), wave, ...edges);
+  const map = el("div", "voice-map", canvas, group("A touch", "voice-moments", [...moments.values()]), ...(open === BLEND ? [group("Joins", "voice-joins", joins.map(({ it }) => it))] : [group("Parts of the sound", "voice-labels", labels), wave, ...edges]));
   /** Where `t` is on the map, in pixels. */
   const across = (t: number, w: number) => ((t - within.start) / long) * w;
   /** The names over their parts, kept clear of each other, and the ends of the one open. */
@@ -341,6 +529,7 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
     return out;
   };
   const paintMap = (lit: ReturnType<typeof sounding>) => {
+    if (open === BLEND) return;
     const on = map.isConnected ? sized(canvas) : undefined;
     if (on === undefined || loaded === undefined) return;
     const { g, w, h } = on;
@@ -400,6 +589,7 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
       const on = it.isConnected ? sized(it) : undefined;
       if (on !== undefined) draw(on);
     }
+    if (open === BLEND) return paintTouch();
     place();
     paintMap(sounding());
   };
@@ -451,7 +641,7 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
   // ---- What is chosen from ----
   const chosen = behaviourOf(play);
   const behaviours = () => {
-    const kept = { ...(play.sound === undefined ? {} : { sound: play.sound }), ...(play.on === undefined ? {} : { on: play.on }) };
+    const kept = { ...(play.sound === undefined ? {} : { sound: play.sound }), ...(play.on === undefined ? {} : { on: play.on }), ...(play.blend === undefined ? {} : { blend: play.blend }) };
     return Object.entries(BEHAVIOURS).map(([name, it]) => card(name, name === chosen, () => heard("Across", () => hooks.set({ ...kept, ...it })), picture(() => sketch(it, ground(), hooks.period()))));
   };
   const field = (level: string, value: string, face: IconName) => button("voice-field", `${level}: ${value}`, undefined, into(level), icon(face), el("span", "", value), icon("down"));
@@ -478,7 +668,23 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
 
   if (open === SOUND) box.append(sounds());
   else if (open === BEHAVIOUR) box.append(group("Behaviours", "voice-cards", behaviours()));
-  else if (slot !== undefined) {
+  else if (open === BLEND) {
+    const now = blend === undefined ? AS_IT_IS : touchupOf(blend);
+    const more = strip("Remixes", []);
+    box.append(map, strip("Touch-ups", [[AS_IT_IS, undefined] as const, ...Object.entries(TOUCHUPS)].map(([name, it]) => card(name, name === now, () => setBlend(it), touchPicture(it)))),
+      ...(room !== "high" ? [] : [group("Blend", "voice-amounts", BLENDED.map((which) => {
+        const changed = (v: number): Blend => {
+          const { joins: own, ...others } = blend ?? UNBLENDED;
+          // All its fades at once.
+          return { ...others, ...(own === undefined || which === "fade" ? {} : { joins: own }), [which]: v };
+        };
+        return knob(el("span", "", BLENDED_LABELS[which]), BLENDED_LABELS[which], (blend ?? UNBLENDED)[which], [0, 1, which === "fade" ? 0.02 : 0.05], (v) => (which === "fade" ? `${v.toFixed(2)} s` : `${Math.round(v * 100)}%`), (v) => setBlend(changed(v)), (v) => {
+          blend = changed(v);
+          paintTouch();
+        });
+      }))]), more);
+    remixCards(more.querySelector<HTMLElement>(".voice-strip")!);
+  } else if (slot !== undefined) {
     const now = play.slots[slot];
     const how = now?.how ?? proposed(slot)[0]!.how;
     const choices: Pick<Slotted, "spot" | "part">[] = [
@@ -551,7 +757,16 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
     return it;
   };
   const past = before.get(known) ?? [];
+  const jumps = open !== undefined || loaded === undefined ? 0 : [true, false].reduce((most, tap) => Math.max(most, jumpsIn(whole(play, blend, measures()!, tap))), 0);
   const tools = [
+    ...(open !== undefined ? [] : [button("voice-blend", jumps === 0 ? BLEND : `${BLEND}: ${jumps} ${jumps === 1 ? "jump" : "jumps"}`, undefined, into(BLEND), BLEND, ...(jumps === 0 ? [] : [el("em", "", String(jumps))]))]),
+    ...(open !== BLEND ? [] : [true, false].map((tap) => {
+      const it = button("voice-blend", tap ? "A tap" : "A hold", tapping === tap, () => {
+        tapping = tap;
+        heard(blendGesture(), () => at.go(BLEND));
+      }, tap ? "Tap" : "Hold");
+      return it;
+    })),
     ...(mark === undefined || past.length === 0 || (open !== undefined && part === undefined) ? [] : [tool("Undo", "undo", () => {
       const was = past.at(-1)!;
       before.set(known, past.slice(0, -1));
@@ -567,7 +782,7 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
       tool("Delete", "trash", () => marked(parts.filter(({ id }) => id !== part.id), undefined)),
     ]),
     ...(open === SOUND || open === BEHAVIOUR || (slot !== undefined && play.slots[slot] === undefined) ? [] : [
-      tool("Hear", "play", () => (part !== undefined ? hearPart(part) : slot !== undefined ? alone(slot) : start(GESTURES[gesture ?? "Hold"], performance.now()))),
+      tool("Hear", "play", () => (part !== undefined ? hearPart(part) : slot !== undefined ? alone(slot) : start(open === BLEND ? blendGesture() : GESTURES[gesture ?? "Hold"], performance.now()))),
     ]),
   ];
 
@@ -633,7 +848,7 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
   // At once, while the press that chose it may still let the page sound.
   const by = toHear;
   toHear = undefined;
-  if (typeof by === "object") hearPart(by);
+  if (typeof by === "object") "lasts" in by ? start(by, performance.now()) : hearPart(by);
   else if (by !== undefined) {
     const only = SLOTS.find((it) => it === by);
     if (only !== undefined) alone(only);

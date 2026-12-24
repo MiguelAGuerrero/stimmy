@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createPlayedVoices, type VoiceNow, type VoiceSound } from "../web/audio/played.ts";
+import { TOUCHUPS, type Blend } from "../web/sources/blend.ts";
 import { BEHAVIOURS, type Touch } from "../web/sources/voice.ts";
 
 class Param { value = 1; changes = 0; setValueAtTime() {} linearRampToValueAtTime() {} setTargetAtTime() { this.changes++; } }
@@ -26,6 +27,7 @@ class Context {
   createGain() { return Object.assign(new Node(), { gain: this.param() }); }
   createOscillator() { return Object.assign(new Node(), { frequency: this.param(), stop() {} }); }
   createBiquadFilter() { return Object.assign(new Node(), { type: "", frequency: this.param(), Q: this.param() }); }
+  createAnalyser() { return Object.assign(new Node(), { fftSize: 0, getFloatTimeDomainData: (into: Float32Array) => void into.fill(0.1) }); }
   createDynamicsCompressor() { return Object.assign(new Node(), { threshold: this.param(), knee: this.param(), ratio: this.param(), attack: this.param(), release: this.param() }); }
   createBufferSource() { const it = new Source(); this.sources.push(it); return it; }
   /** How many sound now. */
@@ -41,11 +43,11 @@ const DOWN = new Map([["finger", TOUCH]]);
 const UP = new Map<string, Touch>();
 const settled = () => new Promise((done) => setTimeout(done, 0));
 
-function voice(behaviour: string, load: () => Promise<VoiceSound>) {
+function voice(behaviour: string, load: () => Promise<VoiceSound>, blend?: Blend) {
   const ctx = new Context();
   const record = {};
   const played = createPlayedVoices(() => ctx as unknown as AudioContext, () => ({ key: record, load }), () => 0.5);
-  const now: VoiceNow = { key: "v", play: { sound: "long", ...BEHAVIOURS[behaviour]! }, own: { level: 1 }, rests: false };
+  const now: VoiceNow = { key: "v", play: { sound: "long", ...BEHAVIOURS[behaviour]!, ...(blend === undefined ? {} : { blend }) }, own: { level: 1 }, rests: false };
   const step = (seconds: number) => {
     for (let t = 0; t < seconds; t += 0.02) {
       ctx.currentTime += 0.02;
@@ -59,9 +61,9 @@ function voice(behaviour: string, load: () => Promise<VoiceSound>) {
   return { ctx, played, touch, step, end: () => played.sync([]) };
 }
 
-for (const behaviour of ["Pluck", "Echo", "Arp"]) {
-  test(`${behaviour}, on a long sound, touched a hundred times: each is heard, and what is cut off is stopped`, async () => {
-    const it = voice(behaviour, () => Promise.resolve(LONG));
+for (const behaviour of ["Pluck", "Echo", "Arp"]) for (const [name, blend] of [["as it is", undefined], ...Object.entries(TOUCHUPS)] as const) {
+  test(`${behaviour}, ${name}, on a long sound, touched a hundred times: each is heard, and what is cut off is stopped`, async () => {
+    const it = voice(behaviour, () => Promise.resolve(LONG), blend);
     it.step(0.02);
     await settled();
     for (let k = 0; k < 100; k++) {

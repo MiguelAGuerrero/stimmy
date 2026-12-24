@@ -1,0 +1,98 @@
+// How a voice's moments meet: measured as they are played, brought together, and handed over one to the next.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { groundOf } from "../web/audio/played.ts";
+import { windUpSamples } from "../web/audio/example.ts";
+import { checkBlend, FIRST_TOUCHUP, TOUCHUPS, touchupOf, UNBLENDED } from "../web/sources/blend.ts";
+import { createMeasures, dressed, JUMP, jumpsIn, pitchOf, remixes, whole } from "../web/sources/blended.ts";
+import { BEHAVIOURS, checkPlay, createPerformer, UNBENT, type Hush, type Play, type VoiceStep } from "../web/sources/voice.ts";
+
+const RATE = 22050;
+const channel = windUpSamples(RATE);
+const long = channel.length / RATE;
+const ground = groundOf([channel], RATE, { start: 0, end: long });
+const measures = createMeasures({ channel, rate: RATE, ground, gain: 1, period: 0.5 });
+const far = (play: Play, tap = false) => Math.max(...whole(play, play.blend, measures, tap).joins.map(({ jump }) => Math.abs(jump)));
+
+test("a blend is read from a scene made safe, and known by its name until it is changed", () => {
+  assert.equal(checkBlend(undefined), undefined);
+  assert.deepEqual(checkBlend({ match: 7, fade: "x", joins: { hold: 0.4, rest: 1, what: 2 } }), { ...UNBLENDED, match: 1, joins: { hold: 0.4 } });
+  assert.equal(touchupOf(FIRST_TOUCHUP), "Smooth");
+  assert.equal(touchupOf({ ...FIRST_TOUCHUP, joins: { go: 0.5 } }), undefined);
+  assert.equal(checkPlay({ ...BEHAVIOURS.Arp })!.blend, undefined, "a voice made before there was any stays as it is");
+  assert.deepEqual(checkPlay(JSON.parse(JSON.stringify({ ...BEHAVIOURS.Arp, blend: TOUCHUPS.Melt })))!.blend, TOUCHUPS.Melt);
+});
+
+test("a touch-up closes the jumps between a voice's moments", () => {
+  const plain = BEHAVIOURS.Arp!;
+  assert.ok(far(plain) >= JUMP, `${far(plain)} dB as it is`);
+  for (const [name, blend] of Object.entries(TOUCHUPS)) {
+    assert.ok(far({ ...plain, blend }) < JUMP, `${name}: ${far({ ...plain, blend })} dB`);
+    assert.equal(jumpsIn(whole(plain, blend, measures)), 0);
+  }
+});
+
+test("no gain takes a moment past full scale, and none is given where there is no blend", () => {
+  for (const [name, play] of Object.entries(BEHAVIOURS)) {
+    const by = dressed(play, TOUCHUPS.Even, measures);
+    for (const slot of ["rest", "touch", "hold", "go"] as const) {
+      const it = measures(slot, play);
+      if (it !== undefined && by[slot].gain > 0) assert.ok(it.peak + by[slot].gain <= -0.99, `${name}, ${slot}`);
+    }
+    assert.ok(Object.values(dressed(play, undefined, measures)).every(({ gain, pitch, shelf }) => gain === 0 && pitch === 0 && shelf === 0));
+  }
+});
+
+test("a pitch is heard where there is one", () => {
+  const tone = (hz: number) => Float32Array.from({ length: RATE / 2 }, (_, i) => 0.5 * Math.sin((2 * Math.PI * hz * i) / RATE));
+  assert.ok(Math.abs(pitchOf(tone(220), RATE)!) < 0.2);
+  assert.ok(Math.abs(pitchOf(tone(247), RATE)! - 2) < 0.2);
+  let seed = 1;
+  assert.equal(pitchOf(Float32Array.from({ length: RATE / 2 }, () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 1073741824 - 1), RATE), undefined);
+});
+
+/** Everything a touch of `lasts` seconds plays, and what gives way. */
+function played(play: Play, lasts: number, until = 2.5) {
+  const performer = createPerformer({ play: () => play, ground: () => ground, period: () => 0.5, own: () => UNBENT });
+  const [steps, hushes]: [VoiceStep[], (Hush & { at: number })[]] = [[], []];
+  performer.down(0, { strength: 1, across: 0, up: 0, speed: 0 });
+  let down = true;
+  for (let t = 0; t < until; t += 0.015) {
+    if (down && t >= lasts) {
+      down = false;
+      performer.lift(t);
+    }
+    const made = performer.pump(t, 0.05);
+    steps.push(...made.steps);
+    hushes.push(...made.hush.map((it) => ({ ...it, at: t })));
+  }
+  return { steps, hushes, busy: performer.busy };
+}
+
+test("a hit that outlasts its tap goes under the tail, or out; without a blend it is cut as before", () => {
+  const under = (play: Play) => played(play, 0.12).hushes.filter(({ slot }) => slot === "touch");
+  assert.deepEqual(under(BEHAVIOURS.Arp!).map(({ over, under }) => [over, under]), [[0.05, undefined]]);
+  assert.deepEqual(under({ ...BEHAVIOURS.Arp!, blend: TOUCHUPS.Smooth }).map(({ over, under }) => [over, under]), [[0.3, 0.4]]);
+  assert.deepEqual(under({ ...BEHAVIOURS.Arp!, blend: { ...TOUCHUPS.Smooth, over: 0 } }).map(({ over, under }) => [over, under]), [[0.3, undefined]]);
+});
+
+test("what is held plays on as it fades under what follows, for as long as its fade and no longer", () => {
+  const { steps, hushes, busy } = played({ ...BEHAVIOURS.Arp!, blend: TOUCHUPS.Melt }, 1);
+  const left = steps.filter((step) => step.leaving);
+  assert.ok(left.length >= 2 && left.every(({ slot, at }) => slot === "hold" && at >= 1 && at < 1.75), left.map(({ at }) => at).join());
+  assert.ok(hushes.some(({ slot, over, under }) => slot === "hold" && over === 0.7 && under === 0));
+  assert.equal(busy, false);
+  assert.ok(played(BEHAVIOURS.Arp!, 1).steps.every((step) => step.leaving === undefined));
+});
+
+test("remixes are heard in every moment, each held another way, and the same for the same draw", () => {
+  const random = () => { let seed = 5; return () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648; };
+  const spots = ["attack", "release", "all"] as const;
+  const pool = (hows: string[]) => hows.flatMap((how) => spots.map((spot) => ({ how, spot })));
+  const pools = { touch: pool(["Once", "Roll"]), hold: pool(["Arp", "Roll", "Freeze", "Pulse"]), go: pool(["Once", "Echo"]) };
+  const draw = () => remixes(BEHAVIOURS.Arp!, pools, measures, random());
+  const found = draw();
+  assert.ok(found.length >= 3);
+  assert.equal(new Set(found.map(({ hold }) => hold!.how)).size, found.length);
+  assert.deepEqual(draw(), found);
+});
