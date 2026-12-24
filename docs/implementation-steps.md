@@ -4267,7 +4267,7 @@ Checked: type check, 1079 tests, build; at 390×664, 320×568, 750×342 and 1400
 
 Checked: type check, 1088 tests, build, bench; at 390×780 and 320×568 on a ring of 16 lines: ƒ, a suggestion taken, a trailing space, return, ƒ+, a function typed and used, a name not known, the tile, and back to a number.
 
-### Step 343: the older scenes made again (the owner: "revamp some of the older scenes to use our current implementations ... to see how much more polished and developed they could be with the current feature set")
+### Step 344: the older scenes made again (the owner: "revamp some of the older scenes to use our current implementations ... to see how much more polished and developed they could be with the current feature set")
 
 Made in place, under the same names, so what was kept of one's own from them stays as it was. Each now has a voice played by touch, a drag that does something, and a touch that travels.
 
