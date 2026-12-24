@@ -79,7 +79,7 @@ export const SUNBURST = alone("sunburst", {
 const BLADES: OwnFunctions = {
   ...GAP,
   long: { params: [], body: "34 + 92 * wave(index / 2)" },
-  in: { params: ["r"], body: "(60 - r) / radius" },
+  in: { params: ["r"], body: "(60 - r) / max(radius, 1)" },
   even: { params: [], body: "sqrt(0.5)" },
 };
 
@@ -108,10 +108,10 @@ export const TAPERED = alone("tapered", {
           kind: "free",
           properties: {
             angle: "position * 360", radius: 100, corners: 4, rounding: 3,
-            x1: "even() - gap(28) * 0.4 / radius", y1: "in(28) - even()",
-            x2: "even() - gap(28 + long()) * 0.4 / radius", y2: "in(28 + long()) + even()",
-            x3: "gap(28 + long()) * 0.4 / radius - even()", y3: "in(28 + long()) + even()",
-            x4: "gap(28) * 0.4 / radius - even()", y4: "in(28) - even()",
+            x1: "even() - gap(28) * 0.4 / max(radius, 1)", y1: "in(28) - even()",
+            x2: "even() - gap(28 + long()) * 0.4 / max(radius, 1)", y2: "in(28 + long()) + even()",
+            x3: "gap(28 + long()) * 0.4 / max(radius, 1) - even()", y3: "in(28 + long()) + even()",
+            x4: "gap(28) * 0.4 / max(radius, 1) - even()", y4: "in(28) - even()",
             "fill.h": "200 + 95 * wave(index / 2)", "fill.l": "0.62 + 0.16 * wave(index / 2)", "fill.c": 0.14,
           },
         },
@@ -162,9 +162,9 @@ export const IRIS = alone("iris", {
           properties: {
             angle: "position * 360 + 200", radius: 100, corners: 3,
             // Hung by its base, its tip as far as the middle and a little more.
-            x1: "side() - gap(134) * 0.75 / radius", y1: -0.5,
-            x2: 0, y2: "1 - 142 / radius",
-            x3: "gap(134) * 0.75 / radius - side()", y3: -0.5,
+            x1: "side() - gap(134) * 0.75 / max(radius, 1)", y1: -0.5,
+            x2: 0, y2: "1 - 142 / max(radius, 1)",
+            x3: "gap(134) * 0.75 / max(radius, 1) - side()", y3: -0.5,
             curve: 1, bend: 0.12,
             "fill.h": "255 + 90 * wave(position)", "fill.l": "0.42 + 0.14 * wave(position * 2)", "fill.c": 0.15, alpha: 0.72,
             strokeWidth: 1.2, "stroke.h": "255 + 90 * wave(position)", "stroke.l": 0.82, "stroke.c": 0.1,
@@ -311,10 +311,10 @@ export const SAW = alone("saw", {
           kind: "free",
           properties: {
             angle: "position * 360", radius: 50, corners: 3,
-            x1: "side() - gap(72) / 2 / radius", y1: -0.5,
+            x1: "side() - gap(72) / 2 / max(radius, 1)", y1: -0.5,
             // Its tip over its leading edge and past it, farther the higher it is.
-            x2: "(gap(72) / 2 + high() * 0.25) / radius", y2: "1 - high() / radius",
-            x3: "gap(72) / 2 / radius - side()", y3: -0.5,
+            x2: "(gap(72) / 2 + high() * 0.25) / max(radius, 1)", y2: "1 - high() / max(radius, 1)",
+            x3: "gap(72) / 2 / max(radius, 1) - side()", y3: -0.5,
             "fill.h": "20 + 55 * tri(position * 6)", "fill.l": "0.6 + 0.22 * tri(position * 6)", "fill.c": 0.17,
           },
         },

@@ -504,7 +504,16 @@ function knobVals(name: string, entry: LibraryEntry, given: Readonly<Record<stri
 
 /** A use's knobs where it is used, those something drives live. */
 function knobsOf(use: EntryUse, entry: LibraryEntry, env: Env, making: Making): Vals {
-  const out = knobVals(use.use, entry, use.knobs, scopeOf(env), making.sums, making.functions, making.use.functions);
+  const scope = scopeOf(env);
+  // How far the copy is from a tap or a finger, for a knob that reads it: from where its layout put it.
+  const { "at.x": x, "at.y": y } = env.numbers;
+  const reads = new Set(Object.values(use.knobs ?? {}).flatMap((knob) => (typeof knob === "string" ? namesIn(withOwn(knob, making.use.functions)) : [])));
+  const from: Record<string, Val> = {};
+  if (x !== undefined && y !== undefined) {
+    for (const what of ["tap", "finger"] as const) if (reads.has(`${what}.far`)) from[`${what}.far`] = farFrom(what, x, y, scope, making.sums);
+    if (reads.has(NEAR)) from[NEAR] = nearTo(x, y, scope, making.registry.senses!.near, making.sums);
+  }
+  const out = knobVals(use.use, entry, use.knobs, { ...scope, ...from }, making.sums, making.functions, making.use.functions);
   return { ...out, ...making.live?.get(use)?.knobs };
 }
 
@@ -1016,7 +1025,9 @@ function emittingOf(made: Arrangement, emits: Emits, count: number, env: Env, ma
   const beside = (key: keyof Emits): Vals => Object.fromEntries(Object.entries(emits).filter(([other, value]) => other !== key && typeof value === "number"));
   const scopeFor = (key: keyof Emits): Vals => ({ ...known, ...(held === undefined ? {} : key === "on" ? { hold: held } : { "hold.played": held }), ...beside(key) });
   const read = (key: keyof Emits): Val | undefined => driven?.[key] ?? (emits[key] === undefined ? undefined : workOut(withOwnIn(emits[key]!, making), scopeFor(key), making.sums, making.functions));
-  const life = read("life")!;
+  // A life written as a formula may come to nothing where nobody plays: kept within what it may be.
+  const { min, max } = EMITS.life.range!;
+  const life = typeof emits.life === "string" ? making.sums.clamp(read("life")!, min, max) : read("life")!;
   making.emits = true;
   if (!(atRest(life) > 0)) throw new Error(`what "${making.root}" throws lives ${atRest(life)} seconds: it must be more than 0`);
   return emitted({ count, life, rate: read("rate"), on: read("on"), pace: read("pace") }, making.sums, making.emit);
@@ -1540,6 +1551,8 @@ function shape(given: ShapeMade, name: string, at: Anchored, env: Env, moves: Re
       const other = made.properties?.[read];
       if (other !== undefined) others[read] = ownFormula(read, other);
       else if (!Object.hasOwn(scope, read) && Object.hasOwn(kind.properties, read)) others[read] = kind.properties[read]!.rest;
+      // Its place, where none is written on it.
+      else if (!Object.hasOwn(scope, read) && Object.hasOwn(making.registry.place ?? {}, read)) others[read] = making.registry.place![read]!.rest;
     }
     const value = workOut(text, Object.keys(others).length === 0 ? scope : { ...scope, ...others }, sums);
     reading.pop();
@@ -2035,8 +2048,8 @@ export function withControl(name: string, root: ArrangementRoot, component: stri
   const before = at.reduce<unknown>((within, one) => (within as Record<string | number, unknown> | undefined)?.[one], root) as Made;
   const opened = sizedAsBefore(before, { ...shape, properties: { ...shape.properties, [property]: rest } }, registry);
   if (at.length > 0) return setAt(root, at, opened) as ArrangementRoot;
-  const { parent, path, reach } = root;
-  return { ...opened, ...(parent === undefined ? {} : { parent }), ...(path === undefined ? {} : { path }), ...(reach === undefined ? {} : { reach }) } as unknown as ArrangementRoot;
+  const { parent, path, reach, functions } = root;
+  return { ...opened, ...(parent === undefined ? {} : { parent }), ...(path === undefined ? {} : { path }), ...(reach === undefined ? {} : { reach }), ...(functions === undefined ? {} : { functions }) } as unknown as ArrangementRoot;
 }
 
 /** The most an emitter may come to be made to have at once by its rate and its life alone. */
