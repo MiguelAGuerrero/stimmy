@@ -4665,6 +4665,15 @@ With the drawer at its highest the view is fitted to what is chosen (step 304), 
 - A row's values opened, that row fills the room, as before; gone back, the level again. Fit, while the list is gone through, goes to each row in turn.
 - **Checked**: type check, tests, build; on an emulated phone at 393×852, the list gone through row by row in Sunburst and Choir, a value opened and closed again, into a group, and Lotus, Quilt and Garden as they open; on its side, and with the drawer at its middle. Not tried on a real phone.
 
+### Step 400: `nearest` in a formula (the owner: "proceed with work with formulas")
+
+- **`nearest.length` is the value of the copies closest by**, where the layout puts them at rest: all those as near as the nearest, give or take a twentieth, as a state's arrow finds them (`foundFrom`, `src/scene/chart.ts`), their values evened out. Round a ring that is the two beside a copy; in a scatter, usually one. `nearestTo` in `shape`, over the places `copyCentres` gives, worked out once for each making of the group (`centresOf`, `src/scene/arrange.ts`).
+- Read as written, and as it moves where something moves the value on the copies, like `previous` and `next` (steps 344 and 346).
+- **Accepted and offered only where the others' places are known**: the copies of the outermost group. In a group that is itself a copy it is refused with the reason, and not among the names offered there; one shape has no copies to read.
+- Not built: `nearest` inside a nested group, among the things of a scene rather than a group's copies, and by where copies are once they move.
+
+Checked: type check, 1366 tests, build; at 390×780, twelve lines scattered, a thickness of `2 + nearest.length / 6` from the suggestions.
+
 ## Not built yet, or open
 
 | Item | Status |
