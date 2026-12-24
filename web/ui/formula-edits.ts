@@ -4,7 +4,7 @@
 // functions. Data in and data out: where a value is written, what it gives
 // each copy, what may be read there.
 
-import { arrange, CONSTANTS, controlName, controlsOf, evaluate, withOwn, controlWritten, COPY_WORDS, PARENT_WORDS, NEIGHBOURS, copyCentres, FUNCTIONS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type PathSettings, type Formula, type OwnFunction, type Registry } from "../../src/scene/index.ts";
+import { arrange, CONSTANTS, controlName, controlsOf, evaluate, withOwn, controlWritten, COPY_WORDS, PARENT_WORDS, NEIGHBOURS, FAR_WORDS, SENSE_WORDS, SENSES_AT_REST, copyCentres, FUNCTIONS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type PathSettings, type Formula, type OwnFunction, type Registry } from "../../src/scene/index.ts";
 
 /** A value that may be a formula: a property of what a group's copies hold. */
 export interface FormulaAt {
@@ -28,6 +28,8 @@ export interface FormulaAt {
   readonly at?: readonly (string | number)[];
   /** For a layout's knob, its other knobs that are numbers, as they are. */
   readonly given?: Readonly<Record<string, number>>;
+  /** What of the running scene may be read there (`time`, `hold`, a tap, a finger): none where a value is worked out once. */
+  readonly scene: readonly string[];
   /** The shape's other values a formula may read, by key. */
   readonly others: readonly { readonly key: string; readonly label: string }[];
 }
@@ -64,7 +66,7 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
     for (const [name, value] of Object.entries(holder?.path ?? {})) if (typeof value === "number") given[name] = value;
     delete given[slot.key];
     const others = [...(typeof holder?.count === "number" ? [{ key: "count", label: "count" }] : []), ...beside.map((one) => ({ key: one.key, label: one.key }))];
-    return { property, group, root, component, key, label, written: is ?? (typeof kept === "number" ? kept : slot.kind.rest), copies: [component], words: [], context: "place", others, given, at: slot.at };
+    return { property, group, root, component, key, label, written: is ?? (typeof kept === "number" ? kept : slot.kind.rest), copies: [component], words: [], context: "place", scene: [], others, given, at: slot.at };
   }
   if (use.kind === "each") {
     if (!isArrangement(root) || slot.opens !== undefined || slot.of !== "values") return undefined;
@@ -82,7 +84,7 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
     if (copies.length === 0) return undefined;
     // In a group that is itself a copy, which copy that one is can be read too.
     const words = copies.length > 1 ? [...COPY_WORDS, ...(parts.length > 1 ? PARENT_WORDS : [])] : [];
-    return { property, group, root, component, key, label, written, copies, words, context: "copies", others: valuesOf() };
+    return { property, group, root, component, key, label, written, copies, words, context: "copies", scene: copies.length > 1 ? [...SENSE_WORDS, ...FAR_WORDS] : SENSE_WORDS, others: valuesOf() };
   }
   if (use.kind === "path") {
     // A knob of the layout, at the top of the group: every copy works it out for itself.
@@ -91,11 +93,14 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
     const beside = control.slots.filter((one) => one.of === "knobs" && one.part === slot.part && one.key !== slot.key);
     const others = beside.map((one) => ({ key: one.key, label: one.key }));
     const given = Object.fromEntries(beside.map((one) => [one.key, readAt(root, one.at) ?? one.kind.rest]).filter(([, value]) => typeof value === "number")) as Record<string, number>;
-    return { given, at: slot.at, property, group, root, component, key, label, written, copies: Array.from({ length: count }, (_, i) => String(i)), words: count > 1 ? COPY_WORDS : [], context: "layout", others };
+    // What lays out rooms does so once: it reads nothing that moves.
+    const uses = readAt(root, slot.at.slice(0, -2)) as { readonly use?: string } | undefined;
+    const still = uses?.use !== undefined && registry.entries?.[uses.use]?.container !== undefined;
+    return { scene: still ? [] : SENSE_WORDS, given, at: slot.at, property, group, root, component, key, label, written, copies: Array.from({ length: count }, (_, i) => String(i)), words: count > 1 ? COPY_WORDS : [], context: "layout", others };
   }
   // One shape, the group's whole: its own values, or its library entry's knob.
   if (component !== group || isArrangement(root) || slot.of !== "values" || slot.at[0] === "path") return undefined;
-  return { property, group, root, component, key, label, written, copies: [component], words: [], context: "one", others: slot.at[0] === "knobs" ? [] : valuesOf() };
+  return { property, group, root, component, key, label, written, copies: [component], words: [], context: "one", scene: SENSE_WORDS, others: slot.at[0] === "knobs" ? [] : valuesOf() };
 }
 /** `root` with its layouts' knobs that are formulas left out, so each is found where a number would be. */
 function numbered(root: ArrangementRoot): ArrangementRoot {
@@ -209,7 +214,7 @@ export function across(at: FormulaAt, formula: Formula, registry: Registry, func
   const text = withOwn(formula, functions);
   const others = at.given ?? {};
   const count = at.copies.length;
-  return at.copies.map((_, i) => evaluate(text, { ...others, i, n: count, t: i / count, u: count > 1 ? i / (count - 1) : 0, index: i, count, position: i / count }));
+  return at.copies.map((_, i) => evaluate(text, { ...SENSES_AT_REST, ...others, i, n: count, t: i / count, u: count > 1 ? i / (count - 1) : 0, index: i, count, position: i / count }));
 }
 
 /** Why `formula` cannot be a value at `at`, in a few words; undefined where it can. */
@@ -231,7 +236,7 @@ export const said = (message: string): string =>
 /** A name a formula may use at `at`: what it is, and for a function how many values it takes. */
 export interface Named {
   readonly name: string;
-  readonly of: "copy" | "value" | "selector" | "own" | "function" | "constant";
+  readonly of: "copy" | "scene" | "value" | "selector" | "own" | "function" | "constant";
   readonly takes?: number;
 }
 /** A copy's place is the layout's to give, not a value written on the shape: a neighbour's is not read. */
@@ -240,6 +245,7 @@ const PLACES: readonly string[] = ["x", "y", "angle", "scale", "opacity"];
 export function namesAt(at: FormulaAt): Named[] {
   return [
     ...at.words.map((name) => ({ name, of: "copy" as const })),
+    ...at.scene.map((name) => ({ name, of: "scene" as const })),
     ...at.others.map(({ key }) => ({ name: key, of: "value" as const })),
     // A neighbour's values, where there is one: a copy among several, reading what the shape has.
     ...(at.context === "copies" && at.words.length > 0 ? NEIGHBOURS.flatMap((which) => at.others.filter(({ key }) => !PLACES.includes(key)).map(({ key }) => ({ name: `${which}.${key}`, of: "selector" as const }))) : []),

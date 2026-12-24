@@ -49,6 +49,7 @@
 import type { Link, Node, Property, Shape } from "../core/index.ts";
 import { evaluate, FUNCTIONS, hash, namesIn, withOwn, type Formula, type OwnFunctions, type Scope } from "./formula.ts";
 import { atRest, isLive, restsOf, Sums, workOut, type Emit, type Live, type Val, type Vals } from "./live.ts";
+import { farFrom, sensed, sensesOf } from "./senses.ts";
 import type { ComponentKind, ComponentUse, PropertyKind, RackDefinition, Registry } from "./entity.ts";
 import { copyScope, ownOf, type OrderMade, type Reach } from "./reach.ts";
 import { belongsTo, withComponents } from "./component.ts";
@@ -390,7 +391,9 @@ interface Env {
 export const NEIGHBOUR = /^(previous|next)\.(.+)$/;
 /** The selectors a copy among several may read through. */
 export const NEIGHBOURS = ["previous", "next"] as const;
-const wordsOf = ({ i, n, t, "parent.i": pi, "parent.n": pn, "parent.t": pt }: Vals): Vals => ({
+const wordsOf = ({ i, n, t, "parent.i": pi, "parent.n": pn, "parent.t": pt, "at.x": x, "at.y": y }: Vals): Vals => ({
+  // Where its layout put it, unless what reads it has a place of its own.
+  ...(x === undefined || y === undefined ? {} : { x, y }),
   ...(i === undefined || n === undefined || t === undefined ? {} : { index: i, count: n, position: t }),
   // The copy of the group this one is in: which it is among its own.
   ...(pi === undefined || pn === undefined || pt === undefined ? {} : { "parent.index": pi, "parent.count": pn, "parent.position": pt }),
@@ -398,7 +401,7 @@ const wordsOf = ({ i, n, t, "parent.i": pi, "parent.n": pn, "parent.t": pt }: Va
 /** What a copy in a group that is itself one of several copies knows of that one. */
 export const PARENT_WORDS = ["parent.index", "parent.count", "parent.position"] as const;
 export const COPY_WORDS = ["index", "count", "position"] as const;
-const scopeOf = (env: Env, extra: Vals = {}): Vals => ({ "room.w": 0, "room.h": 0, ...wordsOf(env.numbers), ...env.values, ...env.knobs, ...extra, ...env.numbers });
+const scopeOf = (env: Env, extra: Vals = {}): Vals => ({ "room.w": 0, "room.h": 0, ...sensed(env.numbers), ...wordsOf(env.numbers), ...env.values, ...env.knobs, ...extra, ...env.numbers });
 
 /** The registry's entry `name`, or a refusal naming it. */
 export function entryOf(name: string, registry: Registry): LibraryEntry {
@@ -841,7 +844,7 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
   const count = Math.round(counted);
   if (!(count >= 1)) throw new Error(`the arrangement "${name}" is made ${counted} times: it must come out 1 or more`);
   if (Object.keys(making.out).length + count > ARRANGEMENT_BUDGET) throw new Error(`the arrangement "${making.root}" makes more than ${ARRANGEMENT_BUDGET} components`);
-  const parent = Object.fromEntries(Object.entries(env.numbers).map(([key, value]) => [`parent.${key}`, value]));
+  const parent = Object.fromEntries(Object.entries(env.numbers).map(([key, value]) => [key.startsWith("sense.") ? key : `parent.${key}`, value]));
   // Its copies moved on along its path: each placed where the copy `along` of the way on was, wrapping round.
   const on = sums.multiply(laid.along, count);
   const all = making;
@@ -862,7 +865,7 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
     const local: LiveFrame = { x: sums.multiply(values.x!, laid.wide), y: sums.multiply(values.y!, laid.tall), angle: values.angle!, scale: values.scale! };
     const handed = handedDown(values);
     if (gives?.[i]?.hue !== undefined) handed["given.hue"] = gives[i]!.hue!;
-    const holding = heldBy(made, i, { ...env, numbers, values: handed }, values, spaced, making, gives?.[i]);
+    const holding = heldBy(made, i, { ...env, numbers: { ...numbers, "at.x": local.x, "at.y": local.y }, values: handed }, values, spaced, making, gives?.[i]);
     const handedMoves = Object.fromEntries(Object.entries(doing.moves).filter(([key]) => !(FRAME as readonly string[]).includes(key)));
     // A copy whose place moves is a pivot, what it holds nested in it, unless it holds one shape at its
     // middle, which takes the moves as its own; else what it holds is placed directly.
@@ -1358,6 +1361,12 @@ function shape(made: ShapeMade, name: string, at: Anchored, env: Env, moves: Rea
         others[read] = neighbour(beside[1] as "previous" | "next", beside[2]!, []);
         continue;
       }
+      // How far this copy is from a tap or a finger: from where its layout put it.
+      const far = /^(tap|finger)\.far$/.exec(read)?.[1];
+      if (far !== undefined && env.numbers["at.x"] !== undefined && env.numbers["at.y"] !== undefined) {
+        others[read] = farFrom(far as "tap" | "finger", env.numbers["at.x"], env.numbers["at.y"], scope, sums);
+        continue;
+      }
       if (read === key || Object.hasOwn(env.numbers, read) || Object.hasOwn(env.knobs, read)) continue;
       const other = made.properties?.[read];
       if (other !== undefined) others[read] = ownFormula(read, other);
@@ -1528,7 +1537,9 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
   const own = Object.fromEntries(controls.flatMap(({ component, use: control }) => (control === undefined ? [] : [[component, parent === undefined || control.parent !== undefined ? control : { ...control, parent }]])));
   let anchor = parent;
   if (isPath) making.out[(anchor = pathName(name))] = own[pathName(name)]!;
-  make(made, name, { frame: isPath ? HOME : frameOf(path), anchor }, { numbers: {}, knobs: {}, values: sceneRoom(use, registry) }, {}, 0, making, undefined, isPath || path === undefined ? undefined : { layers: {}, opacity: path.opacity, looks: looksOf(path) }, laidBy(path, live?.get(made)?.place));
+  // What the scene is doing, where a formula reads it: places in the group's own frame, moving as that does.
+  const senses = sensesOf(use, registry.senses, isPath ? { ...frameOf(path), ...live?.get(made)?.place } : {}, name, making.sums, making.emit);
+  make(made, name, { frame: isPath ? HOME : frameOf(path), anchor }, { numbers: senses, knobs: {}, values: sceneRoom(use, registry) }, {}, 0, making, undefined, isPath || path === undefined ? undefined : { layers: {}, opacity: path.opacity, looks: looksOf(path) }, laidBy(path, live?.get(made)?.place));
   const { [pathName(name)]: _path, ...inside } = own;
   return { components: making.out, controls: inside, nodes: making.nodes, links: making.links, own: own_, touching: making.touching };
 }

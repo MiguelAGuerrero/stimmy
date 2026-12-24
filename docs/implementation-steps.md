@@ -4445,6 +4445,19 @@ Checked: type check, tests, build; the pictures of 16 built-in scenes before and
 
 Checked: type check, tests (`test/simple-textures.test.ts`), build, bench (a step 0.9 to 1.1 ms for Fur, 0.3 to 0.4 for Lace, 0.1 to 0.2 for Warp; Vigil 1.0 to 1.1 in the same runs); on an emulated iPhone 13, each at rest, tapped, held, dragged and opened in Edit, no page errors. Not tried on a real phone. The voices were not listened to.
 
+### Step 359: a formula reads the scene as it runs (the owner: "Investigate whether we lack a feature or is just complicated design work"; "Proceed with 2 and 3. And 1")
+
+The five detailed textures (step 358) each passed 9 to 11 numbers through a colour's hue, because a formula could read nothing that moves but a neighbour.
+
+- **Ten words**, read in any formula of a shape or a layout's knob: `time` in seconds; `hold`, 0 to 1, eased; `tap.ago` in seconds (60 before any), `tap.x`, `tap.y`; `finger.on`, `finger.x`, `finger.y`; and of a copy, `tap.far` and `finger.far`, how far it is from them. Pixels, in the group's own frame, wherever the group is moved, turned or scaled.
+- **What they are is data**: nodes in `src/library/senses.ts` (`Registry.senses`), brought in by `src/scene/senses.ts` only for the words a group reads, so a scene that reads none costs nothing and still rests.
+- **`x` and `y` of what a copy holds are where its layout put it**, which nothing could read before.
+- **A tap tells where it landed in pixels** (`tapAcross`, `tapUp`, the word's `spot`), as a finger does: `hitAcross` is a share of a reach that moves as the scene does.
+- **Offered only where they apply** (`scene` in `FormulaAt`, keys of their own colour): not to a place, worked out once, nor to a layout that gives rooms; `far` only among copies. The graph is as at rest.
+- In a group within a group, a place is in the outer group's frame.
+
+Checked: type check, tests (`test/senses.test.ts`), and in Edit on an emulated iPhone 13, a size written with `hold` and `time`.
+
 ## Not built yet, or open
 
 | Item | Status |
