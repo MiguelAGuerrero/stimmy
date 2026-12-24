@@ -195,6 +195,12 @@ const VARY: Readonly<Record<string, LibraryEntry>> = {
     knobs: { lightness: { default: 0.8, min: 0, max: 1 }, chroma: { default: 0.13, min: 0, max: 0.37 }, hue: { default: 200, min: 0, max: 360, wraps: true } },
     makes: { set: { "fill.l": "lightness", "fill.c": "chroma", "fill.h": "hue" } },
   },
+  sheen: {
+    group: "vary",
+    about: "each copy lit by the way it lies, as hair or silk is",
+    knobs: { from: { default: 0.3, min: 0, max: 1 }, to: { default: 0.9, min: 0, max: 1 }, light: { default: 60, min: 0, max: 360, wraps: true, about: "the turn that shines, in degrees" }, sharp: { default: 3, min: 0.5, max: 12, about: "how narrow the shine is" } },
+    makes: { set: { "fill.l": "mix(from, to, (0.5 + 0.5 * cos(2 * rad(angle - light))) ^ sharp)" } },
+  },
   outline: {
     group: "vary",
     about: "one stroke for all it holds, but what has its own",
@@ -288,6 +294,52 @@ const MOTION: Readonly<Record<string, LibraryEntry>> = {
     about: "each copy's colour turning round the wheel of hues",
     knobs: { speed: { default: 40, min: -360, max: 360, about: "degrees of hue a second" } },
     makes: { move: { "fill.h": { by: "turn", amount: "speed" } } },
+  },
+  // What a texture is made of (step 360): a field every copy reads where it is, so neighbours nearly agree.
+  flow: {
+    group: "motion",
+    about: "each copy turned to lie along slow waves that bend one another, as hair or grass does",
+    knobs: { degrees: { default: 60, min: 0, max: 360 }, size: { default: 90, min: 10, max: 1000, about: "how wide a wave is, in pixels" }, bend: { default: 1.5, min: 0, max: 6, about: "how far one wave bends the other" }, speed: { default: 0.4, min: -5, max: 5 } },
+    makes: { set: { angle: "angle + degrees * sin(x / size + time * speed + 0.7 * y / size + bend * sin(1.2 * y / size - 0.6 * time * speed))" } },
+  },
+  billow: {
+    group: "motion",
+    about: "each copy carried by slow waves that bend one another, as cloth is",
+    knobs: { amount: { default: 14, min: 0, max: 200, about: "how far, in pixels" }, size: { default: 60, min: 10, max: 1000, about: "how wide a wave is, in pixels" }, bend: { default: 1, min: 0, max: 6, about: "how far one wave bends the other" }, speed: { default: 0.5, min: -5, max: 5 } },
+    makes: {
+      let: { across: "x / size", down: "y / size", at: "time * speed" },
+      set: { x: "x + amount * sin(down + at + bend * sin(0.8 * across - 0.6 * at))", y: "y + amount * sin(1.1 * across - 0.8 * at + bend * sin(0.9 * down + 0.5 * at))" },
+    },
+  },
+  "tap push": {
+    group: "motion",
+    about: "copies pushed away from where a tap lands, and let back; less than 0 draws them in",
+    knobs: { amount: { default: 40, min: -300, max: 300, about: "how far, in pixels" }, reach: { default: 90, min: 10, max: 1000 }, seconds: { default: 1.6, min: 0.1, max: 10, about: "how long they take to come back" } },
+    makes: {
+      let: { across: "x - tap.x", down: "y - tap.y", near: "1.65 * amount / reach * min(1, tap.ago / 0.12) * max(0, 1 - tap.ago / seconds) ^ 2 * e ^ (-(across * across + down * down) / (2 * reach * reach))" },
+      set: { x: "x + near * across", y: "y + near * down" },
+    },
+  },
+  "tap turn": {
+    group: "motion",
+    about: "a ring that goes out from where a tap lands, turning the copies it passes",
+    knobs: { degrees: { default: 90, min: -360, max: 360 }, speed: { default: 230, min: 10, max: 3000, about: "how fast it goes, in pixels a second" }, width: { default: 45, min: 5, max: 500 }, seconds: { default: 2, min: 0.1, max: 10, about: "how long it lasts" } },
+    makes: { let: { off: "(sqrt((x - tap.x) ^ 2 + (y - tap.y) ^ 2) - speed * tap.ago) / width" }, set: { angle: "angle + degrees * max(0, 1 - tap.ago / seconds) * e ^ (-off * off)" } },
+  },
+  "finger push": {
+    group: "motion",
+    about: "copies parted by a finger as it moves; less than 0 draws them to it",
+    knobs: { amount: { default: 40, min: -300, max: 300, about: "how far, in pixels" }, reach: { default: 80, min: 10, max: 1000 } },
+    makes: {
+      let: { across: "x - finger.x", down: "y - finger.y", near: "1.65 * amount / reach * finger.on * e ^ (-(across * across + down * down) / (2 * reach * reach))" },
+      set: { x: "x + near * across", y: "y + near * down" },
+    },
+  },
+  slip: {
+    group: "motion",
+    about: "slabs of copies that slip sideways all at once, each at a time of its own",
+    knobs: { amount: { default: 60, min: 0, max: 600, about: "how far, in pixels" }, height: { default: 60, min: 5, max: 1000, about: "how tall a slab is, in pixels" }, often: { default: 0.4, min: 0, max: 3, about: "slips a second" } },
+    makes: { let: { slab: "floor(y / height)" }, set: { x: "x + amount * (hash(floor(time * often + hash(slab)) + slab * 13) - 0.5)" } },
   },
 };
 

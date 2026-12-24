@@ -7,6 +7,7 @@
 // kind of value is caught when the patch compiles, not here. An unknown name
 // or setting is refused by the scene module.
 
+import { SENSES } from "./senses.ts";
 import type { Curve, Envelope, Ref, Shape } from "../core/index.ts";
 import { buildPhase, type Drives, type PhaseUse, type Registry } from "../scene/index.ts";
 import { breathing } from "./racks/index.ts";
@@ -106,4 +107,5 @@ export const LIBRARY: Registry = {
   effects: EFFECTS,
   entries: { ...ENTRIES, ...FILTER_ENTRIES },
   place: PLACE,
+  senses: SENSES,
 };
