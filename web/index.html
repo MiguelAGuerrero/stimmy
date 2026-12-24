@@ -1000,7 +1000,7 @@
       }
       /* Play: the scene alone. */
       body[data-mode="play"] #centre { position: fixed; inset: 0; }
-      body[data-mode="play"] :is(#inspectorDock, #dock, #tabbar, #centre > .tabs, #topbar > :not(#mode)) { display: none !important; }
+      body[data-mode="play"] :is(#inspectorDock, #tabbar, #centre > .tabs, #topbar > :not(#mode)), body[data-mode="play"]:not([data-over-pad]) #dock { display: none !important; }
       body[data-mode="play"] #topbar { position: fixed; top: 0; left: auto; right: 0; z-index: 3; height: auto; padding: calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 0 0; background: none; border: 0; }
       /* Faint so the scene stays the point, but findable and big enough for a thumb (36.L4). */
       body[data-mode="play"] #mode { opacity: 0.6; background: #1c1f30aa; min-height: 44px; min-width: 64px; }
@@ -2231,6 +2231,16 @@
       .pad-empty:not([hidden]) ~ .pad-mods .pad-bring { display: none; }
       .pad-bring { flex: 0 1 64px; min-width: 0; min-height: 50px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0 4px; border-radius: 14px; background: #151724; border: 1px solid #262a3d; color: #e4e6f0; font-size: 12px; }
       @media (max-width: 360px), (max-height: 500px) { .pad-mods { gap: 5px; } .pad-bring { flex-basis: 48px; font-size: 11px; } .pad-mod { font-size: 12px; } }
+      /* Import begun on the pad (shell.ts, overPad): a sheet where the pad is, so the scene stays as it is and plays on. */
+      body[data-over-pad] #dock { position: fixed; z-index: 4; left: 0; right: 0; top: auto; bottom: 0; width: auto; height: min(46vh, 440px); box-sizing: border-box;
+        padding-bottom: env(safe-area-inset-bottom); border: 0; border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5); }
+      /* A pad wider than the sheet would show at its sides. Its room is kept, so the scene does not move. */
+      body[data-over-pad] #looper { visibility: hidden; }
+      body[data-over-pad] #dock > :is(.tabs, .split, .dock-back) { display: none; }
+      @media (max-height: 500px) { body[data-over-pad] #dock { left: auto; top: 0; width: min(46vw, 420px); height: auto; padding-top: env(safe-area-inset-top); border-top: 0; border-left: 1px solid #343a5c; border-radius: 0; } }
+      @media (min-width: 800px) and (min-height: 501px) {
+        body[data-over-pad] #dock { left: 50%; right: auto; bottom: 16px; width: min(100vw - 32px, 672px); height: min(46vh, 420px); transform: translateX(-50%); border: 1px solid var(--line2); border-radius: 22px; overflow: hidden; }
+      }
       /* On a desktop the pad floats centred under the scene, as wide as its zones need, no taller than a hand of them. */
       @media (min-width: 800px) and (min-height: 501px) {
         #looper { left: 50%; right: auto; bottom: 16px; width: min(100vw - 32px, max(720px, var(--zone-columns-wide, 1) * 210px)); height: min(36vh, 300px); padding: 10px 12px 12px;

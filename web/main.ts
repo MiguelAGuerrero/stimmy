@@ -451,10 +451,9 @@ function reachedCopies(live: LiveEntity): GuidePoint[] {
     return one.copies.map((copy) => ({ x: x + copy.x! * cos - copy.y! * sin, y: y + copy.x! * sin + copy.y! * cos }));
   });
 }
-/** Bring a sound in from Play: Import or the synthesizer, in the Sounds panel, and back to Play after. */
+/** Bring a sound in from Play: Import over the pad, or the synthesizer over everything. Play goes on under them. */
 function bringSound(by: "import" | "make"): void {
-  shell.setMode("edit");
-  shell.open("sounds");
+  if (by === "import") shell.overPad(true);
   sounds?.bring(by, "play");
 }
 function bringButton(className: string, iconName: Parameters<typeof icon>[0], text: string, by: "import" | "make"): HTMLButtonElement {
@@ -1513,6 +1512,8 @@ const shell = attachShell(document.body, sceneArrived?.mode ?? modeKept(), () =>
     modeWas = shell.mode;
     keepMode(shell.mode);
   }
+  // Under the Sounds, the pad takes no focus or touch.
+  looperElement.inert = shell.mode === "play" && shell.showing("sounds");
   if (shell.mode === "play") {
     tray?.disarm();
     if (lanesArmed.targets.length > 0) armLanes("", []);
@@ -1573,7 +1574,12 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
   toPlay: () => {
     const wanted = bringingFor;
     bringingFor = undefined;
-    if (wanted === undefined) return shell.setMode("play");
+    if (wanted === undefined) {
+      shell.overPad(false);
+      // The keyboard goes back to where it was begun: the row's button, or the empty pad's first card.
+      [...looperElement.querySelectorAll<HTMLElement>(".pad-bring, .bring-card")].find((it) => it.offsetParent !== null)?.focus({ preventScroll: true });
+      return;
+    }
     // Begun from a voice: back to it, playing what was brought.
     shell.open(null);
     const brought = soundsOffered().filter(({ id }) => !wanted.had.includes(id)).at(-1)?.id;

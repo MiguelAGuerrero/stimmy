@@ -13,7 +13,8 @@
 //             has a tab only while it is open: the Graph beside the View, the
 //             Timeline in the dock. On a phone the Graph covers the scene and
 //             the Timeline is a drawer, and closing either goes back to Debug.
-//   play      the scene alone, with a faint button back to Edit.
+//   play      the scene and its pad, with a button back to Edit. The Sounds can
+//             stand over the pad there, to bring one in, and Play goes on.
 //
 // It only shows and hides; the page builds what goes in each panel, and is told
 // whenever what shows changes. In the page:
@@ -47,6 +48,8 @@ export interface Shell {
   /** The part of the screen a drawer covers over the scene, if one is open (phones only): none of it, at its foot, where the drawer is beside the scene. */
   covering(): DOMRect | undefined;
   setMode(mode: Mode): void;
+  /** In Play, the Sounds over the pad, or put away: Play goes on, and what loops keeps looping. */
+  overPad(on: boolean): void;
   /** On a phone, open a panel's drawer, or, with null, put it away: back to the scene. On a larger screen, only the Sounds' tab. */
   open(drawer: "inspector" | "sounds" | null): void;
 }
@@ -134,9 +137,11 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
   let dockBefore: DockPanel = dock;
   /** The open drawer on a phone, if any. */
   let drawer: Panel | null = null;
+  /** In Play, whether the Sounds stand over the pad. */
+  let overPad = false;
 
   const showing = (name: Panel): boolean => {
-    if (mode === "play") return name === "scene";
+    if (mode === "play") return name === "scene" || (name === "sounds" && overPad);
     if (phone.matches) {
       if (name === "scene") return drawer !== "graph";
       if (name === "console") return drawer === "timeline";
@@ -149,7 +154,9 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
 
   /** Show what the state says, and tell the page unless this is the first time. */
   const apply = (notify = true) => {
+    if (mode !== "play") overPad = false;
     root.dataset.mode = mode;
+    root.toggleAttribute("data-over-pad", overPad);
     for (const name of ["inspector", "graph", ...DOCK] as Panel[]) panel(name).hidden = !showing(name);
     panel("dock").hidden = !DOCK.some((name) => showing(name as Panel));
     const press = (selector: string, on: (value: string) => boolean) => {
@@ -273,7 +280,9 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
   };
   for (const button of root.querySelectorAll("[data-close]")) button.addEventListener("click", close);
   window.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || mode === "play") return;
+    if (event.key !== "Escape") return;
+    if (overPad) return root.querySelector<HTMLElement>(".import-back")?.click();
+    if (mode === "play") return;
     // A sheet over its drawer (an open sound) closes first, back to the drawer.
     const over = phone.matches ? root.querySelector<HTMLElement>("[data-covers] .back") : null;
     if (over !== null && over.offsetParent !== null) return over.click();
@@ -377,6 +386,11 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
       drawer = next;
       centre = "scene";
       if (next === "sounds") dock = next;
+      apply();
+    },
+    overPad(on) {
+      if (mode !== "play" || overPad === on) return;
+      overPad = on;
       apply();
     },
     setMode(next) {
