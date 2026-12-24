@@ -4634,6 +4634,14 @@ Not built: what the owner asked next, better detection of hits and of a sound's 
 
 Checked: type check, 1,276 tests (`test/blend.test.ts`; `test/played-voices.test.ts` with each touch-up), build. On an emulated iPhone 13 with an imported sound of a build-up, a loud hit and a quiet tail, Arp, and the page's output recorded: a tap's hit cut, the tail then 14 dB under it, as it is; within 3 dB with Even and Smooth, 6 with Melt. A join dragged to 0.44 s, a remix taken, the sliders; the view at 320 px and on its side loaded with no page errors. Not listened to, and not tried on a real phone.
 
+### Step 373: the guides stay with what is dragged, upright on the canvas (the owner, of step 366 in Mandala: "This wasn't what I had in mind")
+
+- **The scene holds still while something is moved by hand** (`moving` in `web/main.ts`), and goes on when it is let go. A ring that turned carried its petal off from under the finger and left the lines where the drag began.
+- **The lines are upright, always**: straight across and down on the screen, not turned with what holds the thing.
+- **What they are the middle of is what is seen**: the canvas, for everything; a group or a layout, where its middle is not the canvas's; a room, for what is in a layout that gives rooms. A ring's slot, a point nobody sees, is gone.
+
+Checked: type check, tests, build; on an emulated iPhone 13, a petal of Mandala's turning lotus dragged for three seconds, under the finger throughout, and caught on the canvas's middle; what step 366 checked, again. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
