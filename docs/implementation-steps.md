@@ -4370,7 +4370,7 @@ Mockups: `docs/mockups/add-columns.html`, `docs/mockups/drawer-heights.html`. On
 
 Checked: type check, tests, build; on an emulated phone at 402×778, 390×664 and 320×568, every view at the three heights, and at 1400×900 and 750×342. At 320×568 Add scrolls a little when the drawer is at its highest. Not tried on a real phone.
 
-### Five textures, not in main (made before step 358), and how far the look goes (the owner: "some scenes with abstract geometries that feel wavy, synthetic, lots of curves, lines, harshness, interweaving and blending in a way that kind of models like living texture. And see to what extent that sort of aesthetic is achievable with our expression system")
+### Five textures made the long way (before step 358; made again in step 364), and how far the look goes (the owner: "some scenes with abstract geometries that feel wavy, synthetic, lots of curves, lines, harshness, interweaving and blending in a way that kind of models like living texture. And see to what extent that sort of aesthetic is achievable with our expression system")
 
 `web/scenes/textures.ts`, after Saw blade in the launcher. Each fills the screen, has no middle, and is one or two shapes repeated, their values formulas of where the copy is. Nothing in the engine or the renderer was changed.
 
@@ -4483,7 +4483,7 @@ Checked: type check, tests, build; the pictures of 16 built-in scenes before and
 | Warp | 24 seven-pointed forms, `21 * (count - index)` large, light by `index % 2`; Sway | a tap twists outward, a hold sharpens, a drag leads the middle |
 
 - **What makes them live is one step: Sway with a ripple.** Each copy rocks a little after the one before, and a pattern becomes a texture.
-- **Five more were made first by the longer way**, on `claude/project-thread-oakvep` and not in `main`: Current, Pelt, Tissue, Loom and Fault, whose copies share a field of waves, about 390 lines with 6 to 11 numbers each passed through a colour's hue because a formula cannot read a clock, a motion or a number of the scene's own. They go further (cords truly over and under, cells that keep their shared walls) and nobody would make them in Edit.
+- **Five more were made first by the longer way**, on `claude/project-thread-oakvep`: Current, Pelt, Tissue, Loom and Fault, whose copies share a field of waves, about 390 lines with 6 to 11 numbers each passed through a colour's hue because a formula cannot read a clock, a motion or a number of the scene's own. They go further (cords truly over and under, cells that keep their shared walls) and nobody would make them in Edit.
 - **What would bring that within reach**, in order: a formula reading a number of the scene's own; a ribbon shape with a curve; colour along a shape; a displacement effect on the whole picture; `noise(x, y)`.
 - **Tried and dropped**: sheets of long straight lines. A line glows, so forty of them are a haze; and a long thin shape is painted as a square as wide as it is long, a whole screen each. Warp has 24 forms and not 34 for the same reason.
 
@@ -4548,7 +4548,7 @@ Checked: type check, tests, build. The picture's middle and scale against the sc
 
 Checked: type check, tests (`test/ribbon.test.ts`), build, bench, and on an emulated iPhone 13: a field of 24 ribbons in Play, one with a stroke and a shadow, stretched discs and a line, and a ribbon's formula typed in Edit. Not tried on a real phone.
 
-### Step 364: the five detailed textures made again with steps 360 to 363 (on `claude/project-thread-oakvep`)
+### Step 364: the five detailed textures made again with steps 360 to 363
 
 Current, Pelt, Tissue, Loom and Fault, 394 lines before and about 145 now, each a layout, library steps, a shape or two and formulas; no nodes, links or numbers passed through a hue. Pelt is six library steps and one shape. Tissue's cells are hexagons that jostle, and no longer share their corners; Loom is two sets of ribbons and the pieces of one laid back over the other. Painted each frame, in phone screens: Pelt 1.1 (10.2 before), Current 4.4 (7.6), Tissue 1.4 (2.2), Loom 6.0 (6.7), Fault 6.5 (7.0).
 

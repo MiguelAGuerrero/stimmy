@@ -9,7 +9,7 @@
 // of states: moods, a sequence, and machines side by side (step 324), and a fight of three phases thrown in particles (step 327). The others began
 // as studies of visual relationships made of discs, rings and glows, and were
 // made again with what has been built since (step 347). Six radial designs
-// (step 348) and five textures (step 351) are written as formulas.
+// (step 348) and five textures (step 364) are written as formulas.
 
 import type { SceneDefinition } from "../../src/scene/index.ts";
 import { SCENE } from "../scene.ts";
@@ -66,7 +66,7 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   saw: { label: "Saw blade", about: "teeth that rise and fall as the wheel turns: hold to push it, tap for a shove, let go and it coasts", scene: SAW },
   current: { label: "Current", about: "black and white bands, folded like cloth: tap for waves along them, hold to deepen the folds, drag to part them", scene: CURRENT },
   pelt: { label: "Pelt", about: "a coat that takes its colour from the way it lies: tap to ruffle it, hold to bristle it, drag to comb it", scene: PELT },
-  tissue: { label: "Tissue", about: "cells that share their walls, always shifting: tap to swell them, hold to light their cores, drag and they look at you", scene: TISSUE },
+  tissue: { label: "Tissue", about: "cells that jostle, always shifting: tap to open them, hold to light their cores, drag and they look at you", scene: TISSUE },
   loom: { label: "Loom", about: "cords woven over and under: tap to pluck them, hold to draw them thin, drag to snag them", scene: LOOM_SCENE },
   fault: { label: "Fault", about: "hard pleats that slip, and shards that turn them inside out: tap for a jolt, hold to grind them, drag to shear them", scene: FAULT_SCENE },
   fur: { label: "Fur", about: "a coat of hairs with waves going through it: tap to turn them over, hold to bristle them, drag to lean them", scene: FUR },
