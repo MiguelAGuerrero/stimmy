@@ -68,6 +68,7 @@ import { counted, fallbackScale, heldIn, numberControl } from "./number.ts";
 import { reveal } from "./shell.ts";
 import type { VoiceAt, VoiceShown } from "./voice-view.ts";
 import { idleIn, voiceOn, wayOf } from "./voices.ts";
+import { subjectOf } from "./state-chart.ts";
 import type { StatesAt } from "./states.ts";
 import { copiesOf, PLAYED_MOTIONS, playing, withPlayed, type Heard, type Played } from "./reach.ts";
 import { givenPage, givenTile, LOOK_OF, pictureOf, slotsView, withGiven, type PlayedHooks } from "./slots.ts";
@@ -2774,6 +2775,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         ...(state === undefined ? {} : { open: state }),
         ...(scope === undefined ? {} : { scope }),
         pick: (rack) => go(focus, STATES, rack),
+        whose: (on) => {
+          const { group } = subjectOf(definition, on === "" ? undefined : on, hooks.registry);
+          go(on === "" ? { at: "none" } : group === undefined ? { at: "part", component: on } : { at: "group", group }, STATES);
+        },
         motion: (rack) => {
           via = state === undefined ? undefined : { state, rack };
           go(focus, MOTIONS, rack);
