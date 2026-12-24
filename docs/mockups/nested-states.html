@@ -12,7 +12,11 @@ body{display:flex;justify-content:center}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 [hidden]{display:none!important}
 #page{width:100%;max-width:430px;height:100%;max-height:900px;display:flex;flex-direction:column;background:#000}
-#scene{flex:1;min-height:0;width:100%;display:block;touch-action:none}
+#stage{flex:1;min-height:0;position:relative}
+#scene{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#try{position:absolute;right:12px;bottom:12px;height:40px;padding:0 16px 0 12px;border-radius:20px;border:1.5px solid var(--line2);background:#11131dcc;display:flex;align-items:center;gap:6px;font-size:14px}
+#try svg{width:16px;height:16px;fill:currentColor}
+#try[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#0a0b12;font-weight:600}
 #drawer{flex:none;height:56%;display:flex;flex-direction:column;background:var(--panel);border:1.5px solid var(--line2);border-bottom:0;border-radius:20px 20px 0 0;min-height:0;transition:border-color .2s,box-shadow .2s}
 /* In a state: the drawer wears its colour and its name, whatever view is open. */
 #drawer.in{border-color:var(--c);box-shadow:0 -6px 28px -8px var(--c)}
@@ -70,7 +74,10 @@ h5{margin:10px 0 2px;font:500 12px Inter,system-ui,sans-serif;color:var(--dim)}
 </head>
 <body>
 <div id="page">
-  <canvas id="scene" role="img" aria-label="The scene: a meadow of flowers, touched to try its states"></canvas>
+  <div id="stage">
+    <canvas id="scene" role="img" aria-label="The scene: a meadow of flowers. Hold to wake it, tap a flower to play it"></canvas>
+    <button id="try" aria-pressed="true"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4.500v11l9-5.500z"/></svg>Try</button>
+  </div>
   <div id="drawer">
     <div id="band">
       <div id="trail"></div>
@@ -86,8 +93,8 @@ h5{margin:10px 0 2px;font:500 12px Inter,system-ui,sans-serif;color:var(--dim)}
 <script>
 "use strict";
 // A meadow: a group, a layout with nothing drawn of its own, that holds ten flowers.
-// The meadow has states, asleep and awake. A flower has none, until one is added to it while the
-// meadow's awake is open: that state is the flower's own, and it lives inside awake.
+// The meadow has states, asleep and awake. A flower has none, until one is added to it while one of
+// the meadow's is open: that state is the flower's own, and it lives inside the meadow's.
 const LEVELS={
   meadow:{name:"meadow ×10",props:[
     {key:"scale",label:"scale",view:"Transform",min:40,max:140,unit:"%",rest:100},
@@ -101,95 +108,126 @@ const LEVELS={
 };
 // The meadow's: what each level says while each is on.
 const OUTER={
-  asleep:{name:"asleep",colour:"#8f8bd8",sets:{meadow:{opacity:45,scale:88},flower:{bright:42,open:0}}},
+  asleep:{name:"asleep",colour:"#8f8bd8",sets:{meadow:{opacity:55,scale:88},flower:{bright:40,open:0}}},
   awake:{name:"awake",colour:"#f0c060",sets:{meadow:{},flower:{}}},
 };
-// The flower's own, inside awake: none to begin with. These are what ＋ State adds, in turn.
-const INNER={};
-const TO_ADD=[["closed",{name:"closed",colour:"#7fd6a0",sets:{}}],["open",{name:"open",colour:"#ff8fb4",sets:{open:100,size:19,hue:28,bright:94}}]];
-const VIEWS=[["Transform",'<path d="M10 2v16M2 10h16M10 2l-2.5 2.5M10 2l2.5 2.5M10 18l-2.5-2.5M10 18l2.5-2.5M2 10l2.5-2.5M2 10l2.5 2.5M18 10l-2.5-2.5M18 10l-2.5 2.5"/>'],["Layout",'<circle cx="10" cy="3.500" r="1.500"/><circle cx="16" cy="8" r="1.500"/><circle cx="13.500" cy="15.500" r="1.500"/><circle cx="6.500" cy="15.500" r="1.500"/><circle cx="4" cy="8" r="1.500"/>'],["Shape",'<path d="M10 2.5l6.5 3.75v7.5L10 17.5l-6.5-3.75v-7.5z"/>'],["Appearance",'<path d="M10 2.5c3 3.6 5 6 5 8.6a5 5 0 0 1-10 0c0-2.600 2-5 5-8.600z"/>'],["States",'<rect x="2" y="6" width="16" height="8" rx="4"/><circle cx="13.500" cy="10" r="2" fill="currentColor"/>']];
-const N=10,WAKES=5000,BLOOMS=2200;
+// The flower's own, inside each of the meadow's: none to begin with. These are what ＋ State adds, in turn.
+const INNER={asleep:{},awake:{}};
+const TO_ADD={
+  asleep:[["still",{name:"still",colour:"#7fa0d6",sets:{}}],["stirs",{name:"stirs",colour:"#b8f0ff",sets:{bright:86,size:15,open:30,hue:210}}]],
+  awake:[["closed",{name:"closed",colour:"#7fd6a0",sets:{}}],["open",{name:"open",colour:"#ff8fb4",sets:{open:100,size:19,hue:28,bright:94}}]],
+};
+const VIEWS=[["Transform",'<path d="M10 2v16M2 10h16M10 2l-2.5 2.5M10 2l2.5 2.5M10 18l-2.5-2.5M10 18l2.5-2.5M2 10l2.5-2.5M2 10l2.5 2.5M18 10l-2.5-2.5M18 10l-2.5 2.5"/>'],["Layout",'<circle cx="10" cy="3.500" r="1.500"/><circle cx="16" cy="8" r="1.500"/><circle cx="13.500" cy="15.500" r="1.500"/><circle cx="6.500" cy="15.500" r="1.500"/><circle cx="4" cy="8" r="1.500"/>'],["Shape",'<path d="M10 2.5l6.5 3.75v7.5L10 17.5l-6.5-3.75v-7.500z"/>'],["Appearance",'<path d="M10 2.5c3 3.6 5 6 5 8.6a5 5 0 0 1-10 0c0-2.600 2-5 5-8.600z"/>'],["States",'<rect x="2" y="6" width="16" height="8" rx="4"/><circle cx="13.500" cy="10" r="2" fill="currentColor"/>']];
+const N=10,WAKES=5000,LASTS={asleep:1600,awake:2200},HOLD=450;
 let level="meadow",view="States";
 let outer,inner;                 // the states whose view is open: the meadow's, and inside it the flower's
-let awakeUntil=0,awake=0;        // as it plays: the meadow, and each flower
-const copies=Array.from({length:N},()=>({open:0,until:0}));
+let trying=true;                 // played by touch, or held in the state that is open
+let awakeUntil=0,awake=0;        // as it plays: the meadow, and each flower inside each of its states
+const copies=Array.from({length:N},()=>({asleep:0,awake:0,until:{asleep:0,awake:0}}));
+const marks=[];                  // where it was touched, a moment
+let press;                       // a touch not yet let go
 const $=id=>document.getElementById(id),el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.append(...kids);return e};
 const propOf=(lv,key)=>LEVELS[lv].props.find(p=>p.key===key);
-/** A value of a level with the meadow in `o` and, inside awake, the flower in `i`: what the deepest one says, else the one around it, else its own. */
+const second=o=>Object.keys(INNER[o])[1];
+/** A value of a level with the meadow in `o` and, inside it, the flower in `i`: what the deepest one says, else the one around it, else its own. */
 function resolved(lv,key,o,i){
-  if(lv==="flower"&&o==="awake"&&i&&INNER[i]&&key in INNER[i].sets)return{value:INNER[i].sets[key],from:"inner"};
+  if(lv==="flower"&&o&&i&&INNER[o][i]&&key in INNER[o][i].sets)return{value:INNER[o][i].sets[key],from:"inner"};
   if(o&&key in OUTER[o].sets[lv])return{value:OUTER[o].sets[lv][key],from:"outer"};
   return{value:propOf(lv,key).rest,from:"rest"};
 }
+const held=()=>outer!==undefined&&!trying;
 /** Where a change made now is kept. */
-const target=()=>level==="flower"&&inner?INNER[inner].sets:outer?OUTER[outer].sets[level]:undefined;
+const target=()=>level==="flower"&&inner?INNER[outer][inner].sets:outer?OUTER[outer].sets[level]:undefined;
 const deepest=()=>level==="flower"&&inner?"inner":outer?"outer":"rest";
 // ---------------------------------------------------------------- the scene
 const scene=$("scene");
+const placeOf=(i,r)=>[Math.sin(i/N*2*Math.PI)*r,-Math.cos(i/N*2*Math.PI)*r];
 function paint(now){
   const by=Math.min(devicePixelRatio||1,2),w=scene.clientWidth,h=scene.clientHeight;
   if(scene.width!==Math.round(w*by)||scene.height!==Math.round(h*by)){scene.width=Math.round(w*by);scene.height=Math.round(h*by)}
   const g=scene.getContext("2d");g.setTransform(by,0,0,by,0,0);g.clearRect(0,0,w,h);
   const k=Math.min(w,h)/260;g.translate(w/2,h/2);
-  // In a state's view all is held in it; else it plays: awake for a while after a touch.
-  const editing=outer!==undefined;
-  awake+=((editing?+(outer==="awake"):+(now<awakeUntil))-awake)*(editing?.3:.08);
-  const has=Object.keys(INNER).length>1;
+  // Held in the state that is open, or played: awake for a while after a hold.
+  const still=held();
+  if(press&&!press.woke&&now-press.at>HOLD){press.woke=true;awakeUntil=now+WAKES}
+  if(press?.woke)awakeUntil=now+WAKES;
+  awake+=((still?+(outer==="awake"):+(now<awakeUntil))-awake)*(still?.3:.08);
+  const phase=awake>.5?"awake":"asleep";
   const m=key=>resolved("meadow",key,"asleep").value+(resolved("meadow",key,"awake").value-resolved("meadow",key,"asleep").value)*awake;
   g.globalAlpha=m("opacity")/100;
   copies.forEach((copy,i)=>{
-    // The flower's machine runs only while the meadow is awake: asleep, it is back where it starts.
-    const to=editing?+(inner==="open"):+(has&&awake>.5&&now<copy.until);
-    if(awake<.5&&!editing)copy.until=0;
-    copy.open+=(to-copy.open)*(editing?.3:to?.2:.06);
-    const v=key=>{
-      const a=resolved("flower",key,"asleep").value,first=Object.keys(INNER)[0];
-      const b=resolved("flower",key,"awake",first).value+(resolved("flower",key,"awake","open").value-resolved("flower",key,"awake",first).value)*copy.open;
-      return a+(b-a)*awake;
-    };
-    const a=i/N*2*Math.PI,r=m("radius")*m("scale")/100*k,size=v("size")*m("scale")/100*k,open=v("open")/100;
-    g.save();g.translate(Math.sin(a)*r,-Math.cos(a)*r);
+    for(const o of["asleep","awake"]){
+      // A flower's machine runs only while the state it is inside is on: out of it, it is back where it starts.
+      if(o!==phase&&!still)copy.until[o]=0;
+      const to=still?+(outer===o&&inner!==undefined&&inner===second(o)):+(second(o)!==undefined&&o===phase&&now<copy.until[o]);
+      copy[o]+=(to-copy[o])*(still?.3:to?.22:.06);
+    }
+    const within=(o,key)=>{const [first,next]=Object.keys(INNER[o]);const a=resolved("flower",key,o,first).value;return next===undefined?a:a+(resolved("flower",key,o,next).value-a)*copy[o]};
+    const v=key=>within("asleep",key)+(within("awake",key)-within("asleep",key))*awake;
+    const [x,y]=placeOf(i,m("radius")*m("scale")/100*k),a=i/N*2*Math.PI,size=v("size")*m("scale")/100*k,open=v("open")/100;
+    g.save();g.translate(x,y);
     g.fillStyle=`oklch(${v("bright")/100} .16 ${v("hue")})`;
     for(let p=0;p<6;p++){g.save();g.rotate(p/6*2*Math.PI+a);g.beginPath();g.ellipse(0,-size*(.35+.75*open),size*(.22+.2*open),size*(.3+.6*open),0,0,7);g.globalAlpha*=.8;g.fill();g.restore()}
     g.beginPath();g.arc(0,0,size*.42,0,7);g.fillStyle=`oklch(${Math.min(.98,v("bright")/100+.1)} .12 ${v("hue")+50})`;g.fill();
     g.restore();
   });
   g.globalAlpha=1;
+  // A touch shows where it landed, and a hold how far on it is.
+  for(let n=marks.length-1;n>=0;n--){
+    const age=(now-marks[n].at)/450;if(age>1){marks.splice(n,1);continue}
+    g.beginPath();g.arc(marks[n].x,marks[n].y,10+26*age,0,7);g.strokeStyle=`rgba(255,255,255,${.6*(1-age)})`;g.lineWidth=2;g.stroke();
+  }
+  if(press){
+    const far=Math.min(1,(now-press.at)/HOLD);
+    g.beginPath();g.arc(press.x,press.y,26,0,7);g.strokeStyle="rgba(255,255,255,.25)";g.lineWidth=3;g.stroke();
+    g.beginPath();g.arc(press.x,press.y,26,-Math.PI/2,-Math.PI/2+far*2*Math.PI);g.strokeStyle=OUTER.awake.colour;g.stroke();
+  }
   dots();
   requestAnimationFrame(paint);
 }
-// Tried where it is: a touch wakes the meadow; awake, the flower touched has its own tap.
+// Tried where it is: a hold wakes the meadow; a tap is the tap of the flower it lands on.
 scene.addEventListener("pointerdown",e=>{
-  if(outer!==undefined)return;
-  const now=performance.now(),was=awake>.5;
-  awakeUntil=now+WAKES;
-  if(!was)return;
+  if(!trying){trying=true;render()}
   const r=scene.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;
-  copies[((Math.round(Math.atan2(x,-y)/(2*Math.PI)*N)%N)+N)%N].until=now+BLOOMS;
+  press={x,y,at:performance.now(),woke:false};scene.setPointerCapture(e.pointerId);
 });
+const lifted=e=>{
+  if(!press)return;
+  const {x,y,woke}=press,now=performance.now();press=undefined;
+  if(woke||e.type==="pointercancel")return;
+  marks.push({x,y,at:now});
+  const phase=awake>.5?"awake":"asleep";
+  if(phase==="awake")awakeUntil=now+WAKES;
+  copies[((Math.round(Math.atan2(x,-y)/(2*Math.PI)*N)%N)+N)%N].until[phase]=now+LASTS[phase];
+};
+scene.addEventListener("pointerup",lifted);scene.addEventListener("pointercancel",lifted);
+scene.addEventListener("contextmenu",e=>e.preventDefault());
+$("try").addEventListener("click",()=>{trying=!trying;render()});
 // ---------------------------------------------------------------- the drawer
 /** Where the drawer goes. A state's view is its component's and what that holds: left behind, it is closed. */
 function go(to){
   level=to;
-  if(to==="scene"){outer=inner=undefined;view="States"}
+  if(to==="scene"){outer=inner=undefined;view="States";trying=true}
   if(to==="meadow")inner=undefined;
   if(to!=="scene"&&view!=="States"&&!LEVELS[to].props.some(p=>p.view===view))view="States";
   render();
 }
+const open=(o,i)=>{outer=o;inner=i;trying=false;render()};
 function band(){
-  const drawer=$("drawer"),st=inner&&level==="flower"?INNER[inner]:outer&&OUTER[outer];
+  const drawer=$("drawer"),st=inner&&level==="flower"?INNER[outer][inner]:outer&&OUTER[outer];
   drawer.classList.toggle("in",!!st);drawer.style.setProperty("--c",st?st.colour:"transparent");
   const crumb=(to,text)=>{if(to===level)return el("b","",text);const b=el("button","",text);b.addEventListener("click",()=>go(to));return b};
   $("trail").replaceChildren(crumb("scene","Scene 1"),el("i","","›"),crumb("meadow",LEVELS.meadow.name),...(level==="scene"?[]:[el("i","","›"),crumb("flower",LEVELS.flower.name)]));
   // The states it is in, outermost first, each with whose it is: the meadow's, then inside it the flower's.
-  const chips=(whose,all,now,pick)=>[el("span","whose",whose),...Object.entries(all).map(([id,s])=>{
+  const chips=(all,now,pick)=>Object.entries(all).map(([id,s])=>{
     const b=el("button","",s.name);b.style.setProperty("--k",s.colour);b.setAttribute("aria-pressed",id===now);
-    b.addEventListener("click",()=>pick(id));return b})];
-  $("configs").replaceChildren(...(outer?[
-    ...chips("meadow",OUTER,outer,id=>{outer=id;inner=undefined;render()}),
-    ...(level==="flower"&&outer==="awake"&&Object.keys(INNER).length?[el("span","whose","› flower"),...chips("",INNER,inner,id=>{inner=inner===id?undefined:id;render()}).slice(1)]:[]),
+    b.addEventListener("click",()=>pick(id));return b});
+  $("configs").replaceChildren(...(outer?[el("span","whose","meadow"),...chips(OUTER,outer,id=>open(id,undefined)),
+    ...(level==="flower"&&Object.keys(INNER[outer]).length?[el("span","whose","› flower"),...chips(INNER[outer],inner,id=>open(outer,inner===id?undefined:id))]:[]),
   ]:[]));
   $("done").hidden=!outer;
+  // Try: on, touches play it; off, it is held in the state that is open.
+  $("try").hidden=level==="scene";$("try").setAttribute("aria-pressed",trying);
 }
 function tabs(){
   const here=level==="scene"?[]:VIEWS.filter(([name])=>name==="States"||LEVELS[level].props.some(p=>p.view===name));
@@ -212,6 +250,8 @@ function row(p){
   if(around)label.append(el("em","",OUTER[outer].name));
   input.addEventListener("input",()=>{
     if(kept)kept[p.key]=+input.value;else p.rest=+input.value;
+    // What is being changed is seen: held in its state while it is.
+    if(outer)trying=false;
     render();$("body").querySelector(`input[aria-label="${name}"]`)?.focus();
   });
   const was=el("div","was"),tick=el("i","");was.append(tick);
@@ -219,51 +259,59 @@ function row(p){
   back.addEventListener("click",()=>{delete kept[p.key];render()});
   r.append(label,input,out,back,was);return r;
 }
-// The diagram: the meadow's two states, and inside awake what the flower has added there.
+// The diagram: the meadow's two states, and inside each what the flower has added there.
 function chart(){
   const NS="http://www.w3.org/2000/svg",s=(tag,attrs,...kids)=>{const e=document.createElementNS(NS,tag);for(const[k,v]of Object.entries(attrs))e.setAttribute(k,v);e.append(...kids);return e};
-  const ids=Object.keys(INNER),adding=level==="flower"&&outer==="awake"&&ids.length<TO_ADD.length;
-  const boxed=ids.length>0||adding;
   const svg=s("svg",{id:"chart",viewBox:"0 0 360 150",role:"group","aria-label":"States"});
-  const state=(id,st,x,y,w,h,pressed,press,small)=>{
-    const g=s("g",{class:`state${pressed?" chosen":""}${small?" small":""}`,"data-id":id,role:"button",tabindex:0,"aria-label":`${st.name}: open its view`});
+  const arrow=(x1,x2,y)=>[s("path",{class:"line",d:`M${x1} ${y}H${x2-(x2>x1?8:-8)}`}),s("path",{class:"tip",d:x2>x1?`M${x2} ${y}l-9-4.5v9z`:`M${x2} ${y}l9-4.5v9z`})];
+  const words=(x,y,text)=>s("text",{class:"words",x,y},text);
+  const adds=o=>level==="flower"&&outer===o&&Object.keys(INNER[o]).length<TO_ADD[o].length;
+  const boxed=o=>Object.keys(INNER[o]).length>0||adds(o);
+  // Each of the meadow's: a pill, or a box once something is inside it. What is inside runs only while it is on.
+  const edges={};
+  for(const[o,left]of[["asleep",true],["awake",false]]){
+    const st=OUTER[o],box=boxed(o),ids=Object.keys(INNER[o]);
+    const [x,w,y,h]=box?[left?6:190,164,14,122]:[left?16:244,100,50,52];
+    edges[o]=left?x+w:x;
+    const g=s("g",{class:`state${box?" box":""}${outer===o&&!(inner&&level==="flower")?" chosen":""}`,"data-id":o,role:"button",tabindex:0,"aria-label":`${st.name}: open its view`});
     g.style.setProperty("--k",st.colour);
-    g.append(s("rect",{x:x-w/2,y:y-h/2,width:w,height:h,rx:Math.min(h/2,22)}),s("text",{x,y:small?y-5:y-6},st.name),s("g",{class:"dots",transform:`translate(${x} ${y+(small?9:12)})`}));
-    g.addEventListener("click",press);return g;
-  };
-  const arrow=(x1,x2,y,words,wy)=>[s("path",{class:"line",d:`M${x1} ${y}H${x2-(x2>x1?8:-8)}`}),s("path",{class:"tip",d:x2>x1?`M${x2} ${y}l-10-5v10z`:`M${x2} ${y}l10-5v10z`}),s("text",{class:"words",x:(x1+x2)/2,y:wy},words)];
-  const pickOuter=id=>()=>{outer=id;inner=undefined;render()};
-  if(!boxed){
-    svg.append(...arrow(118,236,64,"tap",48),...arrow(236,118,88,"quiet 5 s",106),state("asleep",OUTER.asleep,66,76,100,52,outer==="asleep",pickOuter("asleep")),state("awake",OUTER.awake,290,76,100,52,outer==="awake",pickOuter("awake")));
-    return svg;
-  }
-  // Awake as a box: what is inside runs only while it is on.
-  const box=s("g",{class:`state box${outer==="awake"&&!inner?" chosen":""}`,"data-id":"awake",role:"button",tabindex:0,"aria-label":"awake: open its view"});
-  box.style.setProperty("--k",OUTER.awake.colour);
-  box.append(s("rect",{x:132,y:10,width:222,height:130,rx:22}),s("text",{x:243,y:27},"awake"),s("g",{class:"dots",transform:"translate(243 40)"}));
-  box.addEventListener("click",pickOuter("awake"));
-  svg.append(...arrow(92,132,64,"tap",48),...arrow(132,92,88,"5 s",106),state("asleep",OUTER.asleep,48,76,84,48,outer==="asleep",pickOuter("asleep")),box);
-  const at=[[190,92],[298,92]];
-  if(ids.length>1)svg.append(...arrow(228,260,84,"tap",70),...arrow(260,228,100,"quiet 2 s",118));
-  ids.forEach((id,k)=>svg.append(state(id,INNER[id],at[k][0],at[k][1],76,40,inner===id&&level==="flower",e=>{e.stopPropagation();level="flower";outer="awake";inner=id;render()},true)));
-  if(adding){
-    // Where the next goes: added here, it is the flower's, inside the meadow's awake.
-    const [x,y]=at[ids.length],g=s("g",{class:"add",role:"button",tabindex:0,"aria-label":"Add a state to flower, inside awake"});
-    g.append(s("rect",{x:x-38,y:y-20,width:76,height:40,rx:20}),s("text",{x,y},"＋ State"));
-    g.addEventListener("click",e=>{e.stopPropagation();const [id,st]=TO_ADD[ids.length];INNER[id]=st;inner=id;render()});
+    g.append(s("rect",{x,y,width:w,height:h,rx:box?20:26}),s("text",{x:x+w/2,y:box?y+16:y+h/2-6},st.name),s("g",{class:"dots",transform:`translate(${x+w/2} ${box?y+29:y+h/2+12})`}));
+    g.addEventListener("click",()=>open(o,undefined));
     svg.append(g);
+    if(!box)continue;
+    const at=[x+40,x+124];
+    if(ids.length>1)svg.append(...arrow(at[0]+32,at[1]-32,88),...arrow(at[1]-32,at[0]+32,102),words(x+82,74,"tap"),words(x+82,118,`${LASTS[o]/1000} s`));
+    ids.forEach((id,k)=>{
+      const it=INNER[o][id],p=s("g",{class:`state small${outer===o&&inner===id&&level==="flower"?" chosen":""}`,"data-id":`${o}/${id}`,role:"button",tabindex:0,"aria-label":`${it.name}, inside ${st.name}: open its view`});
+      p.style.setProperty("--k",it.colour);
+      p.append(s("rect",{x:at[k]-32,y:76,width:64,height:38,rx:19}),s("text",{x:at[k],y:90},it.name),s("g",{class:"dots",transform:`translate(${at[k]} 104)`}));
+      p.addEventListener("click",e=>{e.stopPropagation();level="flower";open(o,id)});
+      svg.append(p);
+    });
+    if(adds(o)){
+      // Where the next goes: added here, it is the flower's, inside this state of the meadow's.
+      const cx=at[ids.length],a=s("g",{class:"add",role:"button",tabindex:0,"aria-label":`Add a state to flower, inside ${st.name}`});
+      a.append(s("rect",{x:cx-32,y:76,width:64,height:38,rx:19}),s("text",{x:cx,y:95},"＋ State"));
+      a.addEventListener("click",e=>{e.stopPropagation();const [id,it]=TO_ADD[o][ids.length];INNER[o][id]=it;open(o,id)});
+      svg.append(a);
+    }
   }
+  const mid=(edges.asleep+edges.awake)/2,both=boxed("asleep")&&boxed("awake");
+  svg.prepend(...arrow(edges.asleep,edges.awake,64),...arrow(edges.awake,edges.asleep,88),words(mid,both?7:48,"hold"),words(mid,both?144:106,both?"5 s":"quiet 5 s"));
   return svg;
 }
 function dots(){
   const svg=$("chart");if(!svg)return;
-  const editing=outer!==undefined,up=editing?outer==="awake":awake>.5,ids=Object.keys(INNER);
-  const opened=copies.filter(c=>c.open>.5).length;
-  const count={asleep:up?0:N,awake:up?N:0,[ids[0]]:!up?0:editing?(inner===ids[0]||!inner?N:0):N-opened,open:!up?0:editing?(inner==="open"?N:0):opened};
+  const still=held(),phase=still?outer:awake>.5?"awake":"asleep";
   for(const g of svg.querySelectorAll(".state")){
-    const n=count[g.dataset.id]??0,d=g.querySelector(".dots");
+    const [o,id]=g.dataset.id.split("/"),d=g.querySelector(".dots");
+    let n=o===phase?N:0;
+    if(id!==undefined&&n){
+      const is=id===second(o),up=still?(inner===second(o)&&outer===o?N:0):copies.filter(c=>c[o]>.5).length;
+      n=is?up:N-up;
+    }
     g.classList.toggle("on",n>0);
-    if(d.childElementCount!==n)d.innerHTML=Array.from({length:n},(_,i)=>`<circle cx="${(i-(n-1)/2)*6}" cy="0" r="2"/>`).join("");
+    if(d.childElementCount!==n)d.innerHTML=Array.from({length:n},(_,i)=>`<circle cx="${(i-(n-1)/2)*5.5}" cy="0" r="1.9"/>`).join("");
   }
 }
 function render(){
@@ -278,7 +326,7 @@ function render(){
   }else body.replaceChildren(...LEVELS[level].props.filter(p=>p.view===view).map(row));
   dots();
 }
-$("done").addEventListener("click",()=>{outer=inner=undefined;render()});
+$("done").addEventListener("click",()=>{outer=inner=undefined;trying=true;render()});
 render();requestAnimationFrame(paint);
 </script>
 </body>
