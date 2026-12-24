@@ -2292,15 +2292,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }
     if (opened === MOTIONS && valued === undefined) {
       const moving = Object.entries(hooks.definition().racks ?? {}).filter((it): it is [string, BehaviourUse] => isBehaviour(it[1]) && (scope === undefined || it[1].on === scope));
-      if (moving.length === 0) return false;
       body.replaceChildren(toolbar(moving.map(([rack, use]) => tool(rack, () => go(focus, MOTIONS, rack), icon(expressionIcon(use.behaviour)), "worded"))));
       for (const b of body.querySelectorAll(".low-tool")) b.append(el("small", "", b.ariaLabel ?? ""));
       return true;
     }
     if (opened === STATES && valued === undefined) {
       const pills = new Map([...body.querySelectorAll<HTMLElement>(".chart-pill")].map((pill) => [pill.textContent, pill]));
-      if (pills.size === 0) return false;
-      body.replaceChildren(toolbar([...pills.values()]));
+      const first = body.querySelector<HTMLElement>(".chart-item");
+      if (pills.size === 0 && first === null) return false;
+      body.replaceChildren(toolbar(pills.size === 0 ? [first!] : [...pills.values()]));
       return true;
     }
     const alone = body.querySelector<HTMLElement>(":scope > .value-alone");
