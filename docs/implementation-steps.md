@@ -5027,3 +5027,20 @@ On a phone, upright or on its side:
 Not yet: from the drawer at its lowest, the pencil is not shown (the head has no room).
 
 Checked: type check, 1,369 tests, build. On an emulated iPhone 13 at the three heights, on its side, and at 1300 px: a tone added, drums imported from a voice and played by it, that sound opened and left, the list opened and left, Make opened, a state held, Play and back; no page errors.
+
+### Step 405: what can be removed has its bin on its own row (the owner: "the delete button should be right next to it. I shouldn't have to go down and scroll to find it", "Extrapolate from that for similar instances")
+
+Shapes, groups, effects and sounds had a bin on their row already. These did not:
+
+| Where | Before | Now |
+|---|---|---|
+| A motion's row (the Motions tab, and the Inspector's cards) | Remove at the foot of its card, opened and scrolled | a bin at the end of its row, open or closed, with Undo (`rowBin`, `web/ui/behaviours.ts`) |
+| A mapping's row | the same | the same bin |
+| States, listed | under ⋯, once opened | each state a row with its bin, its arrows under it each with theirs; an arrow opened has the bin over it in place of ⋯ |
+| A machine of one's own | Forget, under ⋯ | a bin beside it, where it is added from |
+| A motion on a slot's value (Slots) | on another page | a bin at the end of its row |
+| A loop in Mix | in the tools of the one chosen | a bin on its card, its zone offering Undo as when it is let go |
+
+Left as they are: a layout's step and a group of copies (chips; the one pressed has its bin beside its name), and a state in its own view, still under that view's ⋯.
+
+Checked: type check, tests, build; on an emulated iPhone 13, a motion removed and undone, a state, an arrow and a saved machine removed, a loop removed in Mix, a motion on a slot's height removed; at 1280 by 800 the Motions tab. Mappings' bin is the same code, not pressed. Not tried on a real phone.

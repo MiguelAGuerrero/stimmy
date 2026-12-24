@@ -1271,7 +1271,7 @@ function showPanels(): void {
       return refused;
     },
     definitionNow: () => world.entities[name]!.definition,
-    announce: (text, before) => say(text, before === undefined ? [] : [{ label: "Undo", run: () => undo(name, before) }]),
+    announce: (text, before) => (before === undefined ? say(text) : sayRemoved(name, text, before)),
     ...(tray?.current === undefined ? {} : { linking: { label: tray.current.label, link: (component: string, property?: string) => linkTo(name, [{ component, ...(property === undefined ? {} : { property }) }]) } }),
     armed: lanesArmed.entity === name ? lanesArmed.targets : [],
     arm: (targets) => armLanes(name, targets),
@@ -4073,6 +4073,7 @@ focusBar = attachFocus({
         return refused;
       },
       takes: (expression) => ownExpressions()[expression]?.takes,
+      announce: (text, before) => sayRemoved(name, text, before),
       controls: controlsLinked,
     }));
     const list = document.createElement("div");
@@ -4092,6 +4093,7 @@ focusBar = attachFocus({
             return error instanceof Error ? error.message : String(error);
           }
         },
+        announce: (text: string, before: Before) => sayRemoved(name, text, before),
         isOpen: (card: string) => mappingsOpen.has(card),
         setOpen: (card: string, on: boolean) => void (on ? mappingsOpen.add(card) : mappingsOpen.delete(card)),
       };
@@ -4994,6 +4996,12 @@ function removeComponent(entity: string, name: string, from?: EntityDefinition):
   history.last = 0;
   say(`${what} removed${nested > 0 ? `, with ${nested} in it` : ""}`, [{ label: "Undo", run: () => undo(entity, before) }]);
   return undefined;
+}
+type Before = { readonly definition: EntityDefinition; readonly racks: readonly string[] };
+/** Say what an edit took away, with Undo; the next edit is one of its own, however soon. */
+function sayRemoved(entity: string, text: string, before: Before): void {
+  history.last = 0;
+  say(text, [{ label: "Undo", run: () => undo(entity, before) }]);
 }
 /** Put `entity` back as it was before an edit: its definition and the racks it ran. */
 function undo(entity: string, before: { readonly definition: EntityDefinition; readonly racks: readonly string[] }): void {

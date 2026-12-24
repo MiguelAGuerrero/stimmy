@@ -399,16 +399,13 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   const double = el("button", "double", "×2");
   const fade = el("button", "fade");
   const echoOutButton = el("button", "echo-out", "Echo out");
-  const remove = el("button", "remove");
-  remove.append(icon("trash"));
   const editButton = el("button", "edit", "Edit");
   editButton.setAttribute("aria-label", "Edit: its hits on a grid, to move, stretch, quantize and set its length");
   halve.setAttribute("aria-label", "Halve: play its first half, twice as often. Hold for only while held");
   double.setAttribute("aria-label", "Double: play twice as much, half as often. Hold for only while held");
   echoOutButton.setAttribute("aria-label", "Echo out: stop it softly, its last beat echoing a beat apart, weaker each time, until it is gone");
-  remove.setAttribute("aria-label", "Remove this loop");
   const toolRow = el("div", "tool-row");
-  toolRow.append(editButton, halve, double, fade, echoOutButton, remove);
+  toolRow.append(editButton, halve, double, fade, echoOutButton);
   const stems = el("div", "loop-stems");
   const trigsLink = el("button", "trigs-link");
   trigsLink.innerHTML = `<span>Trigs</span><span aria-hidden="true">›</span>`;
@@ -854,7 +851,11 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     const cardHead = playhead();
     const cardInfo = el("span", "card-info");
     const cardMute = el("button", "card-mute");
-    card.append(cardSvg, cardInfo, cardMute);
+    // Its bin on its own card, whether or not it is the one chosen (step 405).
+    const cardBin = el("button", "card-bin");
+    cardBin.append(icon("trash"));
+    cardBin.setAttribute("aria-label", `Remove ${zone.thing.name}'s loop`);
+    card.append(cardSvg, cardInfo, cardMute, cardBin);
     const ring: Ring = { play: playing, zone: zone.thing.key, name: zone.thing.name, svg, head, trail, card, cardSvg, cardHead, cardInfo, cardMute, n: count };
     zone.ring = ring;
     drawRing(ring);
@@ -863,7 +864,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     window.setTimeout(() => zone.element.classList.remove("born"), 600);
     cards.append(card);
     card.addEventListener("click", (event) => {
-      if (cardMute.contains(event.target as Node)) return;
+      if (cardMute.contains(event.target as Node) || cardBin.contains(event.target as Node)) return;
       choose(chosen === ring ? undefined : ring);
     });
     card.addEventListener("keydown", (event) => {
@@ -872,6 +873,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
         choose(chosen === ring ? undefined : ring);
       }
     });
+    cardBin.addEventListener("click", () => letGoRing(ring, removeRing));
     cardMute.addEventListener("click", () => {
       if (!ring.echoing) setMuted(ring, !ring.play.muted);
     });
@@ -1298,15 +1300,15 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     zone.undoing = undefined;
     zone.undo.hidden = true;
   };
-  /** Let a ring's loop go: it echoes out, and its zone offers Undo for a while. */
-  const letGoRing = (ring: Ring) => {
+  /** Let a ring's loop go: it echoes out, or is gone at once (`end`), and its zone offers Undo for a while. */
+  const letGoRing = (ring: Ring, end: (ring: Ring) => void = echoOutRing) => {
     const zone = zones.get(ring.zone);
     const before = { loop: rolled.get(ring) ?? ring.play.loop, decay: ring.play.decay, rate: ring.play.rate, gain: ring.play.gain, conditions: new Map(ring.play.conditions), silenced: new Set(ring.play.silenced) };
-    echoOutRing(ring);
+    end(ring);
     if (zone === undefined) return;
     clearUndo(zone);
     zone.undo.hidden = false;
-    zone.undo.setAttribute("aria-label", `${zone.thing.name}'s loop echoed out: undo to bring it back`);
+    zone.undo.setAttribute("aria-label", `${zone.thing.name}'s loop ${end === echoOutRing ? "echoed out" : "removed"}: undo to bring it back`);
     zone.undoing = {
       run: () => {
         clearUndo(zone);
@@ -1409,9 +1411,6 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   }
   echoOutButton.addEventListener("click", () => {
     if (chosen !== undefined) echoOutRing(chosen);
-  });
-  remove.addEventListener("click", () => {
-    if (chosen !== undefined) removeRing(chosen);
   });
   editButton.addEventListener("click", () => {
     if (chosen !== undefined && !chosen.echoing) openEditor(chosen);

@@ -205,6 +205,22 @@ export interface BehaviourContext {
   readonly keep: (name: string, label: string) => string | undefined;
   /** What the inputs of one of the person's own motions are played by at first; none for the library's. */
   readonly takes: (expression: string) => Readonly<Record<string, Shape | TakenInput>> | undefined;
+  /** Say what was removed, with what there was before it, to put back. */
+  readonly announce?: ((text: string, before: { readonly definition: EntityDefinition; readonly racks: readonly string[] }) => void) | undefined;
+}
+
+/** The bin at the end of a card's row, so it is taken away where it is listed, open or closed (step 405). */
+export function rowBin(name: string, run: () => void): HTMLButtonElement {
+  const bin = el("button", "row-bin", icon("trash"));
+  bin.type = "button";
+  bin.setAttribute("aria-label", `Remove ${name}`);
+  bin.addEventListener("click", (event) => {
+    // In a summary: the card is not opened by it.
+    event.preventDefault();
+    event.stopPropagation();
+    run();
+  });
+  return bin;
 }
 
 /** One behaviour's card; `update` keeps its trace live. */
@@ -261,7 +277,12 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
     else chosen.delete(name);
     commit(live.definition, offered.filter((r) => chosen.has(r)));
   });
-  const summary = el("summary", "", badge, what, trace, toggle);
+  const summary = el("summary", "", badge, what, trace, toggle, rowBin(name, () => {
+    const left = tidied(live.definition, withBehaviour(live.definition, name, undefined), live.racks.filter((r) => r !== name));
+    const refused = context.change(left.definition, left.racks);
+    if (refused !== undefined) return void (status.textContent = refused);
+    context.announce?.(`${name} removed`, { definition: live.definition, racks: [...live.racks] });
+  }));
   summary.dataset.key = `behaviour:${name}`;
   card.append(summary, status);
   if (!running) card.classList.add("off");
@@ -493,17 +514,10 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
     }
     if (opened(picking) === ENDS) chain.after(moving);
 
-    const remove = el("button", "reset", icon("trash"), "Remove");
-    remove.type = "button";
-    remove.setAttribute("aria-label", `remove ${name}`);
-    remove.addEventListener("click", () => {
-      const left = tidied(live.definition, withBehaviour(live.definition, name, undefined), live.racks.filter((r) => r !== name));
-      commit(left.definition, left.racks);
-    });
     // Kept as a motion of the person's own, under the name they give it.
     const keep = el("button", "reset keep", icon("keep"), "Save motion");
     keep.type = "button";
-    const foot = el("div", "behaviour-foot", keep, remove);
+    const foot = el("div", "behaviour-foot", keep);
     keep.addEventListener("click", () => {
       const field = el("input", "own-name");
       Object.assign(field, { type: "text", value: name, maxLength: 40, autocomplete: "off", spellcheck: false });
@@ -517,10 +531,10 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
         if (label === "") return field.focus();
         const refused = context.keep(name, label);
         if (refused !== undefined) return void (status.textContent = refused);
-        foot.replaceChildren(keep, remove);
+        foot.replaceChildren(keep);
       });
       field.addEventListener("keydown", (event) => {
-        if (event.key === "Escape") foot.replaceChildren(keep, remove);
+        if (event.key === "Escape") foot.replaceChildren(keep);
       });
       foot.replaceChildren(form);
       field.focus();
