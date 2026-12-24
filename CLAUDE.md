@@ -83,6 +83,7 @@ web/                     the app: one consumer of the engine
   stepper.ts             the engine's clock: 120 fixed steps a second, the remainder carried
   start.ts               what the page opens: the scene its address names, the launcher of the studio (`?studio`, ui/launcher.ts, step 322), or else a session, whose first scene opened to play runs in its page, so its sound is allowed (step 380)
   session.ts             a session (what the app opens in, step 382): the app to experience rather than build in, scenes filling the window that fade into one another, one run at a time, and a flick on to the next
+  ceremony.ts            how each scene of a session closes, as data, down to a point of light the next opens from (step 385)
   vite.config.ts         the build: three in a file of its own, and a session's files asked for as the page arrives
   play.ts                a scene played and no more, with nothing of the editor: what a session runs (step 383)
   scene-touch.ts         what a touch on a running scene is on, and what the hand gives each entity as signals: for main.ts and play.ts alike

@@ -9,11 +9,16 @@
 // played, and no two are run at once (step 383). The next is made ahead, and the
 // one before, a few milliseconds a frame while the scene showing is played, so
 // that going on waits for neither (step 384).
+//
+// Going on by itself, a scene closes in a way of its own (ceremony.ts), down to
+// a point of light, and the next opens from that. Asked to, by a flick or the
+// button, it is the quick fade above, as it is with Reduce Motion (step 385).
 
 import { finish, type Pieces } from "../src/core/index.ts";
 import * as THREE from "three/webgpu";
 import { createPlayer } from "./audio/player.ts";
 import { BINDINGS } from "./bindings.ts";
+import { CEREMONIES, GATHERS, lightAt } from "./ceremony.ts";
 import { creatingPlay, type Play } from "./play.ts";
 import { drawScene } from "./render/draw.ts";
 import { createPicture } from "./render/effects.ts";
@@ -29,7 +34,12 @@ export const JOURNEY = ["lotus", "ripples", "mandala", "dawn", "comets", "garden
 /** Seconds a scene has, and seconds it has at least from when it was last touched. */
 export const STAYS = 60;
 export const LINGERS = 30;
-/** Seconds one scene takes to fade into the next: by itself, and asked to. */
+/** Seconds a scene takes to close by itself, to open again when touched as it does, and the next to open; and the least the light between them stays. */
+const CLOSES = 2.4;
+const RETURNS = 0.6;
+const COMES = 2.6;
+const LIGHT = 0.4;
+/** Seconds one scene takes to fade into the next: by itself, with Reduce Motion, and asked to. */
 const MELTS = 2;
 const SKIPS = 0.7;
 /** Seconds a scene has to itself before another is made ahead, and how much of each frame that may take, in ms. */
@@ -62,6 +72,8 @@ export async function openSession(container: HTMLElement): Promise<void> {
   const canvas = container.querySelector<HTMLCanvasElement>("#sessionView")!;
   /** The scene that gave way, as it was last drawn. */
   const still = container.querySelector<HTMLCanvasElement>("#sessionStill")!;
+  /** What one scene ends in and the next begins from. */
+  const light = container.querySelector<HTMLElement>("#sessionLight")!;
   const lessMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const player = createPlayer();
 
@@ -173,6 +185,9 @@ export async function openSession(container: HTMLElement): Promise<void> {
     still.getContext("2d")!.drawImage(canvas, 0, 0);
     still.getAnimations().forEach((one) => one.cancel());
     still.hidden = false;
+    if (passing !== undefined) light.animate([{ opacity: light.style.opacity }, { opacity: 0 }], { duration: seconds * 1000 });
+    light.style.opacity = "0";
+    passing = undefined;
     drop();
     finger.stop();
     play.hand.releaseAll();
@@ -191,6 +206,43 @@ export async function openSession(container: HTMLElement): Promise<void> {
       drawNext = seconds;
       waiting = false;
     });
+  };
+  /** The scene showing is closing, opening again as it was touched, or has just come and is opening: how much of it is `gone`, 0 to 1. */
+  let passing: { readonly way: "closing" | "returning" | "opening"; gone: number } | undefined;
+  const close = () => {
+    finger.stop();
+    play.hand.releaseAll();
+    play.loud(0, 1 / CLOSES);
+    passing = { way: "closing", gone: 0 };
+  };
+  /** Nothing is left but the light, which breathes by itself, off this thread: what is made or drawn first now is not seen to take time. */
+  const meet = () => {
+    waiting = true;
+    light.style.opacity = "1";
+    const breathes = light.animate([{ transform: "scale(1)" }, { transform: "scale(1.25)" }], { duration: 700, direction: "alternate", iterations: Infinity, easing: "ease-in-out" });
+    setTimeout(() => {
+      play.end();
+      at = placeFrom(at, 1);
+      play = make(at);
+      container.dataset.scene = JOURNEY[at];
+      play.loud(1, 1 / COMES);
+      [shown, touched] = [now, undefined];
+      passing = { way: "opening", gone: 1 };
+      waiting = false;
+      // Still, once it has gone back to its size.
+      breathes.effect!.updateTiming({ iterations: 2 * Math.ceil((Number(breathes.currentTime) + 1) / 1400) });
+    }, LIGHT * 1000);
+  };
+  /** The scene showing, `seconds` further on its way out or in. */
+  const pass = (seconds: number) => {
+    if (passing === undefined) return play.frame(seconds);
+    const { way } = passing;
+    passing.gone = Math.min(1, Math.max(0, passing.gone + (way === "closing" ? seconds / CLOSES : -seconds / (way === "opening" ? COMES : RETURNS))));
+    const { gone } = passing;
+    light.style.opacity = String(lightAt(gone));
+    play.frame(seconds, { ceremony: CEREMONIES[JOURNEY[at]!] ?? GATHERS, gone });
+    if (way === "closing" && gone === 1) meet();
+    else if (way !== "closing" && gone === 0) passing = undefined;
   };
   /** The next scene is being made. */
   let waiting = false;
@@ -240,6 +292,11 @@ export async function openSession(container: HTMLElement): Promise<void> {
   canvas.addEventListener("pointerdown", (event) => {
     down.set(event.pointerId, { x: event.clientX, y: event.clientY, at: event.timeStamp });
     touched = now;
+    // One that is touched stays.
+    if (passing?.way === "closing" && !waiting) {
+      passing = { way: "returning", gone: passing.gone };
+      play.loud(1, 1 / RETURNS);
+    }
   });
   for (const type of ["pointerup", "pointercancel"] as const) window.addEventListener(type, (event) => {
     const from = down.get(event.pointerId);
@@ -289,19 +346,22 @@ export async function openSession(container: HTMLElement): Promise<void> {
       else going.play.fade(seconds);
     }
     if (waiting || !drawable) return;
-    const preparing = now - shown > SETTLES && drawNext === undefined && asked === undefined && prepare();
+    const preparing = now - shown > SETTLES && drawNext === undefined && asked === undefined && passing === undefined && prepare();
     // A frame that did more than draw says nothing of how fast this device draws.
-    if (drawNext === undefined && !preparing && pace.frame(gap * 1000)) sized = "";
+    if (drawNext === undefined && passing === undefined && !preparing && pace.frame(gap * 1000)) sized = "";
     resize();
     finger.step(seconds);
-    play.frame(seconds);
+    pass(seconds);
     if (drawNext !== undefined) {
       reveal(drawNext);
       drawNext = undefined;
-    } else if (asked !== undefined || due(now, { shown, touched, down: down.size > 0 })) {
-      const { by, seconds: over } = asked ?? { by: 1 as const, seconds: MELTS };
+    } else if (asked !== undefined && !waiting) {
+      const { by, seconds: over } = asked;
       asked = undefined;
       change(by, over);
+    } else if (passing === undefined && due(now, { shown, touched, down: down.size > 0 })) {
+      if (lessMotion.matches) change(1, MELTS);
+      else close();
     }
   };
   resize();
