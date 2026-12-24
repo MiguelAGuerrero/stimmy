@@ -4703,3 +4703,19 @@ Blend was told one hit per sound, found by a jump in loudness, and nothing else 
 - **Pitch matched as far as it is sure** (`trusted`, `dressed`): the shift is times the lesser trust of the two pitches, none under the least that counts as a pitch, all of it where the sound repeats nearly exactly, and none for a noisy moment. The key is the first moment whose pitch is trusted at all.
 
 Not built: the moment leaving giving way faster to a hit; decay deciding how long a part goes under; several hits offered as several parts; fades shaped by how alike two sounds are, a hit's loudness by its peak, tails that follow the hold (the research's 4, 5 and 7). Not listened to: counted on made-up sounds and checked on an emulated phone.
+
+### Step 379: a shape with no fill, and a ring's thickness (the owner: "there are certain features afforded to our polygons, like stroke, width ... Can we see where the gap is and offer it?"; "one thing I was trying to accomplish was like a ring")
+
+| | Stroke and shadow | Fill taken away | Thickness |
+|---|---|---|---|
+| Circle, polygon and star, free polygon, ribbon, form | had (step 261) | **now** | the stroke's; the ribbon's own besides |
+| Ring (light) | none: it is a line | is one | fixed at 2.5 px, **now its own** |
+| Line (light) | none: it is a stroke | is one | had |
+| Glow | none: it has no edge | | |
+| Paths | none: unseen but for a guide in Edit | | with the unifying of shapes and paths |
+
+- **`fillAmount`** ("fill") on every body: 1 filled, 0 only its stroke, between the fill fainter and the stroke whole. A hollow shape's shadow is its stroke's. With no fill its own colour is not read, nor offered (`with`), and the drop on the canvas holds the stroke's colour. What is clipped inside a hollow shape shows only on its stroke. It is in the row's one spare float, so it costs no more to draw.
+- **`width`** ("thickness") on a ring: it grows inward from where the line was, so the size, the box and a touch stay. A length, so it is scaled with the ring, as a line's and a stroke's are.
+- **"solid ring"** under Shapes, beside the circle: a circle with no fill and a stroke a quarter of its size. "ring" is a path's name.
+
+Checked: type check, tests, build, bench; seven built-in scenes and every kind with a stroke and a shadow drawn pixel for pixel as before; every body drawn hollow, stretched and shadowed; on an emulated iPhone 13, a circle given a stroke and its fill taken away, and a solid ring added. Not tried on a real phone, nor on WebGPU (headless draws with WebGL).

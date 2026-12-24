@@ -29,7 +29,7 @@ import type { Node } from "three/webgpu";
  * and how it is laid down, `laidAs`), which `packFrame` writes for every kind,
  * its edge (how round its corners are, how thick its stroke is, how far it is
  * blurred, and how tall the box it is drawn in is, for its width), and its
- * stroke's colour (OKLCH), with one to spare.
+ * stroke's colour (OKLCH), and how hollow it is (0 filled, 1 only its stroke).
  */
 export const ROW = 24;
 
@@ -55,6 +55,8 @@ export interface Edge {
   readonly rounding: Num;
   readonly stroke: Num;
   readonly blur: Num;
+  /** How much of what is inside its stroke shows, 0 to 1. */
+  readonly filled: Num;
   /** The stroke's colour, linear RGB. */
   readonly line: Node<"vec3">;
 }
@@ -105,7 +107,7 @@ export function packFrame(values: Values, out: Float32Array, o: number): void {
     out[o + 2]! *= Math.max(1, stretch);
     out[o + 19] = 1;
   }
-  out[o + 23] = 0;
+  out[o + 23] = 1 - Math.min(1, Math.max(0, values.fillAmount ?? 1));
   out[o + 12] = stretch;
   out[o + 13] = Math.cos(turn);
   out[o + 14] = Math.sin(turn);
@@ -132,9 +134,10 @@ export function packShadow(values: Values, out: Float32Array, o: number): void {
   out[o + 6] = wrap(values["shadow.h"]!, 360);
   out[o + 7]! *= Math.min(1, values.shadowAmount!);
 }
-/** The same, after `packFrame`: a shadow is all one colour, and soft. */
+/** The same, after `packFrame`: a shadow is all one colour, and soft; a hollow shape's is its stroke's, and what is left of its fill's. */
 export function blurShadow(values: Values, out: Float32Array, o: number): void {
-  out[o + 17] = 0;
+  if (out[o + 23]! > 0) for (let k = 0; k < 3; k++) out[o + 20 + k] = out[o + 4 + k]!;
+  else out[o + 17] = 0;
   out[o + 18] = Math.max(0, values.shadowBlur!);
 }
 
@@ -156,9 +159,10 @@ function head(out: Float32Array, o: number, x: number, y: number, extent: number
   out[o] = x;
   out[o + 1] = -y;
   out[o + 2] = extent;
-  out[o + 4] = values["fill.l"]!;
-  out[o + 5] = values["fill.c"]!;
-  out[o + 6] = wrap(values["fill.h"]!, 360);
+  // Not read of one with no fill.
+  out[o + 4] = values["fill.l"] ?? 0;
+  out[o + 5] = values["fill.c"] ?? 0;
+  out[o + 6] = wrap(values["fill.h"] ?? 0, 360);
   out[o + 7] = alpha;
   // Sharp corners; a kind that rounds them says so after.
   out[o + 16] = 0;
@@ -174,13 +178,15 @@ export const softness = uniform(1);
 const inside = (distance: Num): Num => smoothstep(softness, softness.negate(), distance);
 /**
  * A body: its colour over what is beneath, inside `distance` of its edge, as
- * far as `shown` (0 to 1); its stroke the band just inside, over its colour.
+ * far as `shown` (0 to 1); its stroke the band just inside, over its colour,
+ * which may be fainter than it or not there.
  */
 const body = (colour: Node<"vec4">, distance: Num, edge: Edge, shown: Num = float(1)): Node<"vec4"> => {
   const soft = max(softness, edge.blur);
   const cover = smoothstep(soft, soft.negate(), distance).mul(colour.a).mul(shown);
-  const line = smoothstep(softness.negate(), softness, distance.add(edge.stroke)).mul(clamp(edge.stroke, 0, 1));
-  return vec4(mix(colour.rgb, edge.line, line).mul(cover), cover);
+  const line = smoothstep(soft.negate(), soft, distance.add(edge.stroke)).mul(clamp(edge.stroke, 0, 1));
+  const fill = line.oneMinus().mul(edge.filled);
+  return vec4(colour.rgb.mul(fill).add(edge.line.mul(line)).mul(cover), fill.add(line).mul(cover));
 };
 
 /**
@@ -230,15 +236,21 @@ const glow: ShapeKind = {
   },
 };
 
-/** A thin glowing outline: a 2 px line plus a soft glow, faded by alpha. Own: radius. */
+/** Half a ring's line as it is at rest: how far past its radius the line goes, however thick. */
+const RIM = 1.25;
+
+/** A glowing outline: a line, thicker inward, plus a soft glow, faded by alpha. Own: radius, width. */
 const ring: ShapeKind = {
   pack(values, x, y, out, o) {
     head(out, o, x, y, values.radius! + 60, values, values.alpha!);
     out[o + 8] = values.radius!;
+    out[o + 9] = Math.max(0, values.width!);
   },
   shade(p, colour, own, stretch) {
-    const away = abs(apart(length(p).sub(own.x), p, stretch));
-    const stroke = smoothstep(softness.mul(0.75).add(1.25), softness.mul(-0.75).add(1.25), away).add(exp(away.mul(-1 / 10)).mul(0.35));
+    const half = own.y.mul(0.5);
+    // From the middle of the line, then from as far in from its edge as the middle of one at rest is.
+    const away = abs(apart(length(p).sub(own.x), p, stretch).sub(half.negate().add(RIM)));
+    const stroke = smoothstep(softness.mul(0.75).add(half), softness.mul(-0.75).add(half), away).add(exp(max(away.sub(max(half.sub(RIM), 0)), 0).mul(-1 / 10)).mul(0.35));
     return light(colour.rgb.mul(stroke.mul(colour.a)));
   },
 };

@@ -60,12 +60,14 @@ const onlyWith = (other: string, properties: Record<string, PropertyKind>): Reco
 
 /**
  * What every body (a shape that covers what is beneath it) has besides its
- * colour: a stroke just inside its edge, so its size stays, and a shadow
+ * colour: how much of its fill shows, a stroke just inside its edge, so its
+ * size stays (with no fill, a stroke is all there is: a circle is a ring), and a shadow
  * behind it. Light has neither: it has no edge, and casts none. The shadow
  * falls the same way on the screen however the shape is turned; it is a deep
  * violet, not black, as the canvas is black and would hide it.
  */
 const EDGED: Readonly<Record<string, PropertyKind>> = {
+  fillAmount: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "fill", section: "appearance", about: "how much of its inside shows: 0 hollow, only its stroke" },
   strokeWidth: { type: "length", rest: 0, range: { min: 0, max: 40 }, label: "stroke", section: "appearance", about: "how thick a line runs just inside its edge: 0 none" },
   ...onlyWith("strokeWidth", colour("stroke", 0.97, 0.02, 258.2)),
   shadowAmount: { type: "amount", rest: 0, range: { min: 0, max: 1 }, label: "shadow", section: "appearance", about: "how strong the shadow behind it is: 0 none" },
@@ -76,6 +78,8 @@ const EDGED: Readonly<Record<string, PropertyKind>> = {
     shadowBlur: { type: "length", rest: 12, range: { min: 0, max: 60 }, label: "blur", section: "appearance", about: "how soft its shadow's edge is" },
   }),
 };
+/** A body's own colour, which with no fill is nowhere. */
+const FILL = onlyWith("fillAmount", colour("fill", 0.812, 0.086, 258.2));
 const EDGED_COLOURS = { colours: ["fill", "stroke", "shadow"], colourLabels: { fill: "colour", stroke: "stroke colour", shadow: "shadow colour" } } as const;
 /** How round a shape with corners has them, in pixels, as far as its sides leave room. */
 const ROUNDING: PropertyKind = { type: "length", rest: 0, range: { min: 0, max: 100 }, label: "corner radius", section: "appearance", about: "how round its corners are: 0 sharp" };
@@ -205,7 +209,7 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     properties: {
       radius: { type: "length", rest: 80, range: { min: 0, max: 1000 }, label: "size", about: "from its centre to its edge" },
       ...ALONE,
-      ...colour("fill", 0.812, 0.086, 258.2),
+      ...FILL,
       ...EDGED,
     },
     reach: "radius",
@@ -214,9 +218,10 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     glyph: "●",
   },
   ring: {
-    about: "a thin glowing outline",
+    about: "a glowing outline, thin until its line is made thicker",
     properties: {
       radius: { type: "length", rest: 80, range: { min: 0, max: 1000 }, label: "size", about: "from its centre to the line" },
+      width: { type: "length", rest: 2.5, range: { min: 0.5, max: 200 }, label: "thickness", about: "how thick its line is: it grows inward, so the ring's size stays" },
       ...ALONE,
       alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", section: "appearance", about: "how visible it is" },
       ...colour("fill", 0.812, 0.086, 258.2),
@@ -276,7 +281,7 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
       sides: { type: "number", rest: 6, range: { min: 3, max: 12 }, whole: true, about: "how many sides (corners, for a star): rounded to a whole number" },
       star: { type: "amount", rest: 0, range: { min: 0, max: 0.95 }, about: "how far between the corners are drawn in: 0 a polygon, toward 1 a sharp star" },
       alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", section: "appearance", about: "how visible it is" },
-      ...colour("fill", 0.812, 0.086, 258.2),
+      ...FILL,
       rounding: ROUNDING,
       ...EDGED,
     },
@@ -296,7 +301,7 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
       ...moved,
       ...bent,
       alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", section: "appearance", about: "how visible it is" },
-      ...colour("fill", 0.812, 0.086, 258.2),
+      ...FILL,
       rounding: ROUNDING,
       ...EDGED,
     },
@@ -313,7 +318,7 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
       width: { type: "length", rest: 16, range: { min: 0, max: 300 }, label: "thickness", about: "how thick it is: a formula of `along` tapers it" },
       ...ribboned,
       alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", section: "appearance", about: "how visible it is" },
-      ...colour("fill", 0.812, 0.086, 258.2),
+      ...FILL,
       ...EDGED,
     },
     curves: RIBBON_POINTS,
@@ -336,7 +341,7 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
       pinch: { type: "number", rest: 1, range: { min: 0.2, max: 20 }, about: "low draws its points in sharp, high fills it out" },
       round: { type: "number", rest: 3, range: { min: 0.2, max: 20 }, about: "how round each lobe is: low pointed, high square" },
       alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", section: "appearance", about: "how visible it is" },
-      ...colour("fill", 0.812, 0.086, 258.2),
+      ...FILL,
       ...EDGED,
     },
     reach: "radius",

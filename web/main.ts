@@ -2528,10 +2528,15 @@ function boxNow(live: LiveEntity, focus: Focus): Boxed | undefined {
   const sides = sidesOf(kind, drawn);
   if (sides === undefined) return undefined;
   const to = onScreen();
+  // The first of its colours that shows: a shape with no fill is held by its stroke's.
+  const colour = kind.colours?.find((name) => {
+    const by = kind.properties[`${name}.l`]?.with;
+    return by === undefined || drawn[by]! > 0;
+  });
   return {
     frame: { ...to(place), angle: place.angle, scale: place.scale * to.scale },
     sides, handles: handlesOf(kind, drawn), control, own: ownOf_(control),
-    shape: { shaping, kind, drawn, ...(kind.colours?.[0] === undefined ? {} : { colour: kind.colours[0] }), body: !(focus.at === "held" && focus.over !== undefined) },
+    shape: { shaping, kind, drawn, ...(colour === undefined ? {} : { colour }), body: !(focus.at === "held" && focus.over !== undefined) },
   };
 }
 /** Every shape that is `key` on a path's copies, by which copies it is in; with `over`, those that group of them picks. */
