@@ -4942,3 +4942,11 @@ Every view that can hold nothing was opened in a blank scene. Several were blank
 In the lowest drawer the words and the button are side by side. Found on the way: Mix's Slices drew nothing at all, not even its "No beats", as what it had drawn last was marked the same as nothing.
 
 Checked: type check, tests, build. In Chromium on an emulated iPhone 13, nearly all of the table on screen and its buttons pressed; the Inspector at 1280 by 800. Not tried on a real phone; the loop editor's and the removed expression's were not opened.
+
+### Step 397: a touch finds only what is drawn (the owner: "it's possible to click a component that isn't visible because it exists in the tree, but it's just being hidden because of the scoping we provide when editing a component")
+
+- **The cause.** Going through the list, the rest of the scene shows dulled and can be touched (step 284). With Fit on, the dulled scene is not drawn, but a touch still found everything in it: on the circle, 39 shapes that were not on the screen.
+- What is drawn and what a touch finds now go by one answer, `restShows` (`web/main.ts`): dulled, the rest is touched to choose it; gone, it is not. Nor is the path of a thing that is not drawn itself.
+- **A touch where something hidden is** is a touch on empty space: what is chosen is let go of, or a level up, as anywhere outside.
+
+Checked: type check, tests, build; on an emulated iPhone 13, Circle and Garden, every view (the list, Alone, Fit, Transform open) with a shape, a group and a copy chosen, the whole view touched on a grid: nothing found that is not drawn. Not tried on a real phone.

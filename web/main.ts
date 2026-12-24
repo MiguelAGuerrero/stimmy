@@ -3503,14 +3503,15 @@ function spots(): Spot[] {
   const view = viewNow();
   const { scale } = view;
   const out: Spot[] = [];
+  // What is dulled is still there to be touched; what is not drawn is not.
+  const rest = restShows();
   for (const [name, live] of Object.entries(world.entities)) {
-    // What is dulled is still there to be touched.
-    if (!(dulled ? notHidden(name) : shownInScene(name))) continue;
+    if (!(rest ? notHidden(name) : shownInScene(name))) continue;
     const at = world.placed[name]!;
     const copy = world.copies[name];
     const label = copy === undefined ? labelOf(name) : `${world.groups[copy.group]!.label ?? copy.group} · ${labelOf(name)}`;
     for (const [component, place] of Object.entries(layout(live.definition, exposedValues(live.entity, live.state), LIBRARY))) {
-      if ((!dulled && aloneView?.members?.has(component) === false) || isHidden(live.definition, component)) continue;
+      if ((!rest && aloneView?.members?.has(component) === false) || isHidden(live.definition, component)) continue;
       const on = { ...seenAt(view, { x: at.x + place.x, y: at.y + place.y }), reach: place.reach * scale };
       const oval = ovalAt(live, component, place, { ...on, angle: place.angle + (view.turn * 180) / Math.PI, scale: place.scale * scale });
       out.push({ entity: name, component, label, kind: live.definition.components?.[component]?.kind ?? "", ...on, ...(oval === undefined ? {} : { oval }) });
@@ -4148,6 +4149,8 @@ function touchedAt(clientX: number, clientY: number): Touched | undefined {
   const chosen = focus !== undefined && "group" in focus ? focus.group : focus?.at === "part" ? live.definition.components?.[focus.component]?.made : undefined;
   // One shape by itself: what is not on it is outside.
   if (aloneView?.members !== undefined && (focus?.at === "part" || (focus?.at === "held" && focus.over === undefined))) return undefined;
+  // Nor has one that is not drawn a path to touch: a thing it holds shows by itself.
+  if (!restShows() && !shownInScene(selected)) return undefined;
   let best: (Touched & { readonly d: number }) | undefined;
   for (const group of Object.keys(live.definition.arrangements ?? {})) {
     if (aloneView?.members !== undefined && group !== chosen) continue;
@@ -5385,9 +5388,11 @@ function onCanvas(box: Box): Box {
 }
 const insetFrame = document.querySelector<HTMLElement>("#sceneInset")!;
 const insetPart = insetFrame.querySelector("i")!;
+/** Whether what is not chosen shows too, dulled: not with the view fitted to what is chosen, which is then by itself. What is drawn and what a touch finds both go by it. */
+const restShows = () => aloneView !== undefined && dulled && !fitted;
 /** The whole scene behind what is chosen, dulled, while the list is gone through: it is seen where it is among the rest. */
 function drawBackdrop(): void {
-  if (aloneView === undefined || !dulled || fitted) return backdrop.hide();
+  if (!restShows()) return backdrop.hide();
   const view = { left: camera.left, top: -camera.top, width: camera.right - camera.left, height: camera.top - camera.bottom };
   backdrop.show(renderer, world, notHidden, view, view, canvas.width, drawing.lit);
 }
