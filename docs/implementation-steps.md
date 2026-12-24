@@ -4704,6 +4704,14 @@ Blend was told one hit per sound, found by a jump in loudness, and nothing else 
 
 Not built: the moment leaving giving way faster to a hit; decay deciding how long a part goes under; several hits offered as several parts; fades shaped by how alike two sounds are, a hit's loudness by its peak, tails that follow the hold (the research's 4, 5 and 7). Not listened to: counted on made-up sounds and checked on an emulated phone.
 
+### Step 378: a place's pad catches on the middles too (the owner: "the move pad in the expanded drawer for transform should also have the ability to snap")
+
+- **The pad finds the same middles as a drag on the scene** (`placing` in `web/main.ts`, handed to `placePad` in `web/ui/visual-controls.ts`): `middlesOf` and `metMiddles` as they are, the reach 7 px of the finger on the pad, its own across and down, for the pad is wider than it is high. The scene is held still, its view stays as the drag began, and the shape moves as the finger does, where it waited for the drag's end before.
+- **The lines show in both**: on the scene as ever, and on the pad, dashed where a middle is and whole once caught. Where what holds it is turned, the pad's numbers do not run as the lines do, so the scene alone shows them.
+- **A touch that does not move changes nothing**, however near a middle.
+- **The magnet by itself on the scene** while the pad shows, across from the eye: the drawer at its highest hides the view's tools. On the middle of one thing both ways, its name is said once.
+- **Checked**: type check, tests, build; on an emulated phone, a circle caught and let go with the magnet on and off, a turned petal in Mandala, and its middle (`heart`). Not tried on a real phone.
+
 ### Step 379: a shape with no fill, and a ring's thickness (the owner: "there are certain features afforded to our polygons, like stroke, width ... Can we see where the gap is and offer it?"; "one thing I was trying to accomplish was like a ring")
 
 | | Stroke and shadow | Fill taken away | Thickness |

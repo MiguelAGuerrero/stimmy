@@ -42,7 +42,7 @@
 import { addedAt, allAlike, inEverySlot, inRoom, fixedSize, byItself, emptyPath, emptySlots, entriesIn, filtersIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, wrappedIn, takenOffAt, withPathAt, movedInto, movedStep, partLabel, pathSplit, repeatGroup, rootFor, withArrangement } from "./compose.ts";
 import { type Ui, addPanel, entryFace, partName, applyStrip, propertyLabel, rowScale, withLock, groupBody, knobRows, madeBody, pathPreview, placeRows, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
 import { switched } from "./compose.ts";
-import { dial, placePad } from "./visual-controls.ts";
+import { dial, placePad, type Placing } from "./visual-controls.ts";
 import { blendStrip, previewTile, showChosen } from "./blend-section.ts";
 import { canvasActions, type CanvasAction } from "./canvas-actions.ts";
 import { entryPicture, inColumns, kindsIn } from "./add-columns.ts";
@@ -93,6 +93,8 @@ export interface FocusHooks {
   readonly change: (definition: EntityDefinition, racks?: readonly string[]) => string | undefined;
   /** A value as its one expression: its text for a tile, and its own view with `plain` its number's row; undefined for what is none (ui/expression-view.ts). */
   readonly expression?: { readonly text: (property: string, measure?: Shown) => string | undefined; readonly view: (property: string, plain: HTMLElement, links: RowLinks, picking: Picking, measure?: Shown) => ExpressionView | undefined };
+  /** A component's place taken on its pad, caught on the middles it can meet; undefined where there are none to find. */
+  readonly placing?: (component: string) => Placing | undefined;
   /** The racks on the chosen entity. */
   readonly racks: () => readonly string[];
   /** The bar was drawn: its header is new. */
@@ -1621,7 +1623,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         }
         const down = found.find((other) => other.key === `${prefix}.y`);
         const heldDown = down === undefined ? undefined : heldIn(down.element);
-        if (heldDown !== undefined) row.element.before(el("div", "value-visual", placePad("place", held, heldDown)));
+        if (heldDown !== undefined) row.element.before(el("div", "value-visual", placePad("place", held, heldDown, () => hooks.placing?.(prefix))));
       }
       return;
     }

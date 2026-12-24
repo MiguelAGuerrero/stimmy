@@ -81,6 +81,7 @@ import { playedRoom, playScale } from "./room.ts";
 import { CANVAS, copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, saveMine, stashDeleted } from "./scenes/mine.ts";
 import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
 import { caught, lineLabel, linesAt, spanOf, type Middle, type MiddleLine } from "./ui/middles.ts";
+import type { Placing } from "./ui/visual-controls.ts";
 import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { addPart, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
 import { FINGER_FAR } from "../src/library/index.ts";
@@ -2367,7 +2368,7 @@ function drawGuides(): void {
   }
   if (boxed !== undefined) children.push(drawBox(boxed, svg, inSight));
   // Being moved, it has the lines it can meet and no handles over them.
-  if (middleLines !== undefined) return guideMark.replaceChildren(...children, drawMiddles(middleLines, svg, view, tools === null || sideways.matches ? 0 : tools.offsetHeight + 8));
+  if (middleLines !== undefined) return guideMark.replaceChildren(...children, drawMiddles(middleLines, svg, view, tools === null || sideways.matches || focusBar?.tall === true ? 0 : tools.offsetHeight + 8));
   guideMark.replaceChildren(...children, ...reshape, ...fills);
 }
 /** The curve of a group's heights or widths, while it is what is open in the focus bar (web/ui/slot-tops.ts). */
@@ -2884,16 +2885,57 @@ function middlesOf(entity: string, definition: EntityDefinition, boxed: Boxed): 
   const middles = [holder, ...(holder === whole ? [] : [{ ...whole, holder: false }]), ...beside.filter((it) => !same(it, holder))];
   return { frame: there, middles, from, half };
 }
-/** A drag by `moved`, in px on the screen: caught on a middle that is close, its lines shown. */
-function metMiddles(on: Middles, moved: Point): Point & { readonly caught: boolean } {
+/** A drag by `moved`, in px on the screen: caught on a middle that is close (within `reach`, on the entity, if it is dragged elsewhere than on the scene), its lines shown. */
+function metMiddles(on: Middles, moved: Point, reach: number | Point = MIDDLE.catch / on.frame.scale): Point & { readonly caught: boolean } {
   const { scale } = on.frame;
   const free = { x: on.from.x + moved.x / scale, y: on.from.y + moved.y / scale };
-  const at = snapping ? caught(on.middles, free, MIDDLE.catch / on.frame.scale) : free;
+  const at = snapping ? caught(on.middles, free, reach) : free;
   const lines = linesAt(on.middles, at, MIDDLE.near / on.frame.scale);
   const met = (from: readonly MiddleLine[]) => from.filter((line) => line.met).map((line) => `${line.axis}${line.at}`).join();
   if (met(lines) !== "" && met(lines) !== met(middleLines?.lines ?? [])) navigator.vibrate?.(8);
   middleLines = { on, at, lines };
   return { x: (at.x - on.from.x) * scale, y: (at.y - on.from.y) * scale, caught: at.x !== free.x || at.y !== free.y };
+}
+/** `component`'s place taken on the drawer's pad (ui/visual-controls.ts): caught on the middles as on the scene, the scene held still under it. */
+function placing(component: string): Placing | undefined {
+  const entity = selected;
+  const definition = shownDefinition(entity);
+  const boxed = boxNow({ ...world.entities[entity]!, definition }, focusBar?.focus ?? { at: "none" });
+  if (boxed === undefined || boxed.control !== component) return undefined;
+  const on = middlesOf(entity, definition, boxed);
+  const { frame, own, shape, path } = boxed;
+  const values = { ...world.entities[entity]!.state.values };
+  // Its numbers are in the frame of what holds it: turned and scaled from there to the entity, and back.
+  const angle = frame.angle - own.angle;
+  const scale = frame.scale / on.frame.scale / (own.scale || 1) || 1;
+  const upright = Math.abs(Math.sin((angle * Math.PI) / 180)) < 1e-3 && Math.cos((angle * Math.PI) / 180) > 0;
+  moving = true;
+  guideDragging = component;
+  return {
+    move(by, reach) {
+      const asked = turned(by, angle, scale * on.frame.scale);
+      const [c, s] = [Math.abs(Math.cos((angle * Math.PI) / 180)), Math.abs(Math.sin((angle * Math.PI) / 180))];
+      const at = metMiddles(on, asked, { x: (c * reach.x + s * reach.y) * scale, y: (s * reach.x + c * reach.y) * scale });
+      const moved = turned(at, -angle, 1 / (scale * on.frame.scale));
+      // Seen at once, as it is on the scene: the edit itself waits for a step.
+      if (shape !== undefined) dragPreview = { entity, values: previewedAs(definition, shape.shaping, { ...NO_CHANGE, dx: moved.x, dy: moved.y }, values, LIBRARY) };
+      else if (path === undefined || component === pathName(path.group)) dragPreview = { entity, values: Object.fromEntries((["x", "y"] as const).map((key) => [`${component}.${key}`, (values[`${component}.${key}`] ?? 0) + moved[key]])) };
+      applyDragPreview();
+      guidesShown = "";
+      needsDraw = true;
+      const lines = middleLines!.lines.map((line) => ({ axis: line.axis, by: (line.at - on.from[line.axis]) / scale, met: line.met, holder: line.of.some((middle) => middle.holder) }));
+      // Turned, its numbers do not run as the lines do: the scene shows them alone.
+      return { ...moved, lines: upright ? lines : [] };
+    },
+    done() {
+      dragPreview = undefined;
+      moving = false;
+      middleLines = undefined;
+      guideDragging = undefined;
+      guidesShown = "";
+      needsDraw = true;
+    },
+  };
 }
 /** The lines, with what each is the middle of: faint where only near, whole where met. */
 function drawMiddles({ on, at, lines }: NonNullable<typeof middleLines>, svg: (tag: string, attributes: Record<string, string>) => Element, view: { readonly width: number; readonly height: number }, foot: number): Element {
@@ -2903,6 +2945,7 @@ function drawMiddles({ on, at, lines }: NonNullable<typeof middleLines>, svg: (t
   const n = (v: number) => v.toFixed(1);
   const group = svg("g", { class: "middles" });
   const tags: Element[] = [];
+  const said = new Set<string>();
   const over = 10 / frame.scale;
   const between = (v: number, low: number, high: number) => Math.max(low, Math.min(v, high));
   for (const line of [...lines].sort((a, b) => Number(a.met) - Number(b.met))) {
@@ -2919,6 +2962,9 @@ function drawMiddles({ on, at, lines }: NonNullable<typeof middleLines>, svg: (t
       group.append(svg("path", { class: "middle-of", d: `M${corners.map((c) => `${n(c.x)} ${n(c.y)}`).join("L")}Z` }), svg("path", { class: `middle ${kind}`, d: `M${n(p.x - 4)} ${n(p.y - 4)}l8 8m0 -8l-8 8` }));
     }
     const text = lineLabel(line);
+    // On the middle of one thing both ways, it is said once.
+    if (said.has(text)) continue;
+    said.add(text);
     const wide = text.length * 6.7 + 16;
     // At its end that is lower, or further right, and always in sight.
     const upright = Math.abs(b.y - a.y) > Math.abs(b.x - a.x);
@@ -3783,6 +3829,7 @@ focusBar = attachFocus({
   said: saidNow,
   registry: LIBRARY,
   definition: () => shownDefinition(selected),
+  placing,
   expression: {
     // In a state, a value is the number it adds to whatever it is.
     text: (property, measure) => holding !== undefined ? undefined : formulaText(world.entities[selected]!.definition, property, LIBRARY, measure),

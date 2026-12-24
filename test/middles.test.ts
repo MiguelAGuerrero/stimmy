@@ -11,6 +11,7 @@ const star: Middle = { label: "star", x: -62, y: 22, box: box(-62, 22, 24, 24), 
 test("a drag is caught on the nearest middle within reach, across and down apart", () => {
   assert.deepEqual(caught([card, star], { x: 3, y: 20 }, 7), { x: 0, y: 22 });
   assert.deepEqual(caught([card, star], { x: 12, y: -30 }, 7), { x: 12, y: -30 });
+  assert.deepEqual(caught([card], { x: 9, y: 9 }, { x: 5, y: 12 }), { x: 9, y: 0 }, "its own reach each way, as a pad has");
   const near: Middle = { ...star, x: 6 };
   assert.equal(caught([near, card], { x: 5, y: 50 }, 7).x, 6, "the nearer");
   assert.equal(caught([near, card], { x: 3, y: 50 }, 7).x, 0, "what holds it, on a tie");
