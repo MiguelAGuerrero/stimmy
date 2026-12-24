@@ -52,3 +52,12 @@ Not yet: a moved group's shapes are not resized, only its places; the fitting st
 Live path shape and live along: the layout's knobs (spread, turn, radius) and `along` as properties links can drive, so a hum breathes a spiral or a motion makes copies flow along it. The layout formulas are worked out once when the scene is built today; this needs them compiled to nodes ("a formula compiled to primitives", docs/components-plan.md).
 
 Also open: a path with nothing on it (drawn first, filled later); guides and paths for nested groups and compositions' inner arrangements; spacing kept rather than `u` (a growing ring gaining copies).
+
+## One path for shapes and layouts (proposed, not built)
+
+The owner: "is there a better model to have paths represent a series of points that drive behavior"; "a path is the graph of a formula"; "mock it up, and unify. The goal is simplicity and expressiveness." Mockup: `docs/mockups/paths.html`.
+
+- **A path is two formulas of `along`** (0 at its start, 1 at its end), in the language every value uses, graphed around a middle (`distance`, `turns`) or left to right (`height`, `across`). A ring is `100`; a flower `78 + 34 * wave(along * 6)`; a hold or the time in it moves the path.
+- **What is done with it is apart from it**, any at once: *drawn* (a stroke whose width and colour may be formulas of `along`, where it starts and ends, a fill if its ends meet), *placed on* (copies, each itself any path, where each sits a formula, so `position + time / 30` travels), *read* (its name called in any value: `flower(along)`, `flower(time / 4)`, 0 at its lowest and 1 at its highest).
+- **By index, points only:** a formula that reads `index` (seeds, grid, hex, scatter) has points and no line, so it is only placed on.
+- **Where the two are today** (step 379): a shape is a kind with a distance field in the shader; a layout is steps run per copy, with an unseen `path`. Drawing one needs a stroke through sampled points that follows live formulas (`src/scene/live.ts`), which `free` (few corners) does not give.
