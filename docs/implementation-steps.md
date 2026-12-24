@@ -4371,6 +4371,51 @@ Mockups: `docs/mockups/add-columns.html`, `docs/mockups/drawer-heights.html`. On
 
 Checked: type check, tests, build; on an emulated phone at 402×778, 390×664 and 320×568, every view at the three heights, and at 1400×900 and 750×342. At 320×568 Add scrolls a little when the drawer is at its highest. Not tried on a real phone.
 
+### Step 351: five textures, and how far the look goes (the owner: "some scenes with abstract geometries that feel wavy, synthetic, lots of curves, lines, harshness, interweaving and blending in a way that kind of models like living texture. And see to what extent that sort of aesthetic is achievable with our expression system")
+
+`web/scenes/textures.ts`, after Saw blade in the launcher. Each fills the screen, has no middle, and is one or two shapes repeated, their values formulas of where the copy is. Nothing in the engine or the renderer was changed.
+
+| Scene | Its formulas | Played |
+|---|---|---|
+| Current | black and white bands; every edge is one `line(x, v)`, a wave folded by a wave, read where two pieces meet so they meet | a tap sends waves along the bands from where it lands; a hold deepens the folds and splits off a red edge; a finger parts them |
+| Pelt | hairs that lie by `lie()`, a wave bent by a wave; hue and sheen read the hair's own `angle` | a tap turns them over in a ring; a hold bristles and warms them; a finger combs them |
+| Tissue | six-cornered cells whose corners go by `goesX`, `goesY` of the corner's place, so cells share their walls | a tap swells it like a lens; a hold rounds the cells and lights their cores; the cores look to the finger |
+| Loom | cords bent by `sags` and `lifts`, over and under by `(column + row) % 2` | a tap plucks them; a hold draws them thin; a finger snags them |
+| Fault | pleats that slip in slabs, `hash(floor(time))`; shards in a group whose blend is difference | a tap jolts it; a hold grinds the pleats through each other; a finger shears and flattens them |
+
+Held, a step here (the container, one scene a run, the mean of three), beside two scenes there were:
+
+| | Step, ms | Handing to the drawing, ms | Shapes | Draws | Times the visible screen is painted |
+|---|---|---|---|---|---|
+| Vigil | 1.00 | 2.6 | 393 | 1 | 5 |
+| Orbitals | 1.22 | 2.2 | 488 | 27 | 3 |
+| Current | 1.00 | 2.3 | 162 (81 at rest) | 1 | 21 |
+| Pelt | 1.07 | 1.1 | 360 | 1 | 16 |
+| Tissue | 1.09 | 1.9 | 160 | 1 | 3 |
+| Loom | 1.16 | 2.0 | 252 | 1 | 6 |
+| Fault | 0.76 | 1.8 | 152 | 3 | 14 |
+
+**What the system does well** (tried): fields of waves bent by waves, over hundreds of copies; shapes that share an edge, by reading one function at the same place; a value that reads the shape's own, as sheen does angle; where and how long ago a tap was, in any formula; stripes, hard edges and inversion. A part of a formula that only a column or a row reads is worked out once for it.
+
+**By a workaround:**
+
+- **A formula cannot read a clock, a motion, or a number of the scene's own** (`src/scene/arrange.ts`). Every one these need, eight or ten a scene, is a step `colour` whose hue a motion plays, handed on by `set` under a name. It costs little, and nobody would find it. A second group needs its own again.
+- **There is no curve to draw** (`src/library/components.ts`: `line` is straight). Bands and cords are chains of `free` shapes with arcs for sides. That is 100 or so numbers a piece, most of them still, and most of what the step costs.
+- **Over and under** is every crossing twice, a layer for each (`where`). What is over is settled when the scene is made: no cord can go from under to over.
+- **Where a touch is** comes as a share of how far the scene reaches, which moves as the scene does. A disc nobody sees, 440 out, holds it still.
+
+**What it could not do** (the first two met while making these, the rest read in the code):
+
+- **One flat colour a shape**: no gradient, and nothing across or along a shape. A cord lit by a tap lights in blocks, and Loom's fibres, tried as thin shapes laid over, looked like staples and went.
+- **Long thin shapes are painted as squares** (`web/render/draw.ts`), so bands and hairs paint the screen 16 to 21 times over. This is the most likely thing to be slow on a real phone.
+- **Nothing bends or feeds back the whole picture** (`src/library/effects.ts`: adjust, kaleidoscope, trails, bloom): no displacement, grain, or reaction and diffusion.
+- **Shapes do not melt together**, and there is no noise but `hash`, which jumps; smooth scatter is made of sines.
+- **A hold does not say where it is** (`web/vocabulary.ts`), so only a tap and a drag answer in place.
+
+**What would open the look most**, in order: numbers of the scene's own in a formula (small); a ribbon, a stroke along points or a formula, painted no wider than it is (medium to large; it would replace the chains and most of their cost); a colour along or across a shape (medium); a displacement effect on the whole picture (medium); still numbers of a shape left out of the step (medium); `noise(x, y)` and a hold's place (small).
+
+Checked: type check, 1163 tests (`test/textures.test.ts`), build, bench. On an emulated iPhone 13: each scene in Play and opened in Edit with no errors; each at rest, tapped, held and dragged, drawn frame by frame from the same engine and renderer. Flashing, over four seconds of taps and a drag: at most 8% of the screen (Current) changes light and back more than three times in a second, and the light of the whole moves by under 5% from one fifteenth of a second to the next. With the pad folded away, Pelt, Tissue and Loom leave a dark edge above and below. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |

@@ -8,7 +8,8 @@
 // one another (step 319), and five more of layers and blend modes and three
 // of states: moods, a sequence, and machines side by side (step 324), and a fight of three phases thrown in particles (step 327). The others began
 // as studies of visual relationships made of discs, rings and glows, and were
-// made again with what has been built since (step 347).
+// made again with what has been built since (step 347). Six radial designs
+// (step 348) and five textures (step 351) are written as formulas.
 
 import type { SceneDefinition } from "../../src/scene/index.ts";
 import { SCENE } from "../scene.ts";
@@ -38,6 +39,7 @@ import { LOCKET } from "./locket.ts";
 import { SEASONS } from "./seasons.ts";
 import { VIGIL } from "./vigil.ts";
 import { IRIS, ROSE, SAW, SHELL, SUNBURST, TAPERED } from "./radial.ts";
+import { CURRENT, FAULT_SCENE, LOOM_SCENE, PELT, TISSUE } from "./textures.ts";
 import { isMine, mineScenes, rooted } from "./mine.ts";
 import { coverAt, uncoverAt } from "../behind.ts";
 import { leaveFor } from "../opening.ts";
@@ -61,6 +63,11 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   rose: { label: "Rose", about: "a curve drawn by the ends of its lines: tap to light it, hold to open one rose through another, drag to turn them", scene: ROSE },
   shell: { label: "Shell", about: "seeds that grow outward for ever: hold to send them back in, tap for light from where you touch", scene: SHELL },
   saw: { label: "Saw blade", about: "teeth that rise and fall as the wheel turns: hold to push it, tap for a shove, let go and it coasts", scene: SAW },
+  current: { label: "Current", about: "black and white bands, folded like cloth: tap for waves along them, hold to deepen the folds, drag to part them", scene: CURRENT },
+  pelt: { label: "Pelt", about: "a coat that takes its colour from the way it lies: tap to ruffle it, hold to bristle it, drag to comb it", scene: PELT },
+  tissue: { label: "Tissue", about: "cells that share their walls, always shifting: tap to swell them, hold to light their cores, drag and they look at you", scene: TISSUE },
+  loom: { label: "Loom", about: "cords woven over and under: tap to pluck them, hold to draw them thin, drag to snag them", scene: LOOM_SCENE },
+  fault: { label: "Fault", about: "hard pleats that slip, and shards that turn them inside out: tap for a jolt, hold to grind them, drag to shear them", scene: FAULT_SCENE },
   choir: { label: "Choir", about: "six shapes, each with a voice of its own: tap, hold and drag each one", scene: CHOIR },
   bars: { label: "Bars", about: "a row of bars to play like keys: tap for a wave, hold for an arpeggio, drag to change its notes", scene: BARS },
   lotus: { label: "Lotus", about: "a flower to breathe with: hold to close its petals, three seconds or more for gold, tap for light", scene: LOTUS },
