@@ -4780,3 +4780,28 @@ Measured on an emulated iPhone 13, its processor slowed four times and drawing i
 Richer changes (an ending and a beginning of a scene's own, or one scene's parts becoming the next's) are being looked at apart from this.
 
 Checked: type check, tests, build; on an emulated iPhone 13, all ten scenes, flicks on and back, a change by itself after a minute, the finger and its silence, sound going on from scene to scene, and the studio as it was. Not tried on a real phone.
+
+### Step 384: nothing waited for (the owner: "Load times got worse. Also I'm not sure why we still have load times when we're not handling assets")
+
+No picture or sound is fetched, but there was still work. Of an opening: the app's own code to download (about 480 KB, all of it again after every version), then a scene written as data to be made into several thousand nodes tied together (Lotus has 5,800), then the shaders to be compiled by the graphics chip, a tone to be worked out, and last a fade from black of 1.2 s, all of it before the scene was seen. Step 383 had moved the making of the next scene from while the last was played to the moment it was asked for, so a flick waited for it.
+
+- **The next scene is made ahead, a little a frame.** Making a scene can be left and gone on with (`Pieces`, `src/core/pieces.ts`; `creatingScene`, `compiling`): the same work, as a generator, and `createScene` is all of it at once. A session gives it 4 ms a frame from two seconds into a scene, for the next and then for the one before (`prepare`, `web/session.ts`). Gone on from sooner, what is left is done then.
+- **Its shaders are compiled ahead too**, by three, off to the side, a pass after another (`ready`, `web/render/effects.ts`): what each pass would draw is asked for, and compiled in place of being drawn.
+- **The app opens with its picture.** The first scene as it was first drawn the last time is kept (17 KB, `keepFirst`) and shown by the page itself before any script has come; the scene, which starts from that very picture, comes through it. With none kept, the first time or in a window of another size, it comes out of the dark in 0.3 s, not 1.2.
+- **Less to download**: three is a file of its own, which stays the same from version to version (`web/vite.config.ts`), and a session's files are asked for as the page arrives, not after its first script.
+- **A slow network is waited for one second**, then the stored version opens and the newer one is kept for the next time (`web/public/sw.js`).
+- A tone's overtones are each worked out from their last two samples, not by a sine each (`toneSamples`): 45 ms less as a scene comes.
+- The pace (step 204's fewer pixels for a slow device) does not judge frames in which another scene was being made.
+
+On an emulated iPhone 13, not slowed, drawing in software:
+
+| | Step 383 | Step 384 |
+|---|---|---|
+| Something to see, opened again | 0.6 s, then a fade of 1.2 s | 0.06 s |
+| First scene running, first visit on a slow network | 2.3 s | 2.0 s |
+| From asking for the next scene to having it | 62 to 183 ms | 27 to 37 ms, Ripples 85 |
+| Shaders compiled in a change | up to 7 | none |
+
+The first change to Mandala, Dawn and Comets still holds a frame or two for longer (170 to 280 ms, from 150 to 450) under the still picture, as this machine first draws with their shaders; a phone's chip does that otherwise.
+
+Checked: type check, tests, build; on an emulated iPhone 13: all of a journey, six quick flicks on and three back, the picture and the scene matching as one gives way to the other, and the service worker with a new version on a fast network, on a slow one, and offline. Not tried on a real phone, whose own times are not known.

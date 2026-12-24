@@ -42,6 +42,7 @@ import { buildExpression, checkWires, expressionOf, isExpressionUse, type Expres
 import type { LayOut } from "./flex.ts";
 import { evaluate, type Formula } from "./formula.ts";
 import type { Shape } from "./inputs.ts";
+import { compiling, finish, type Pieces } from "../core/index.ts";
 import type { GroupNode, GroupPhase, Link, Node, Patch, Property, Range, State, Switch } from "../core/index.ts";
 
 // ---------------------------------------------------------------- the surface
@@ -635,7 +636,7 @@ export function buildNodes(definitions: Readonly<Record<string, NodeDefinition>>
  * is, for all it moves besides, and once a copy, hearing what that copy
  * hears and moving that copy's own properties.
  */
-function buildSpread(use: BehaviourUse, registry: Registry, name: string, spreads: readonly Spread[], rests: (component: string) => ComponentPlace | undefined): Rack {
+function* buildSpread(use: BehaviourUse, registry: Registry, name: string, spreads: readonly Spread[], rests: (component: string) => ComponentPlace | undefined): Pieces<Rack> {
   const { events: _events, ...silent } = use;
   const built = [buildRack({ ...use, moves: use.moves.filter((move) => !spreads.some((spread) => spread.own.has(move.to))) }, registry, name, movedAt(use, rests))];
   for (const spread of spreads) {
@@ -643,6 +644,7 @@ function buildSpread(use: BehaviourUse, registry: Registry, name: string, spread
     const path = rests(pathName(spread.arrangement));
     for (let i = 0; i < spread.copies; i++) {
       if (spread.plays?.[i] === false) continue;
+      yield;
       built.push(buildRack({
         ...silent,
         ...(use.in === undefined ? {} : { in: Object.fromEntries(Object.entries(use.in).map(([port, from]) => [port, asHeard(from, spread, i)])) }),
@@ -914,12 +916,18 @@ const propertiesGiven = new WeakMap<Registry, WeakMap<EntityDefinition, Readonly
 
 /** The properties an entity's components give it, named "<component>.<property>". */
 export function propertiesOfComponents(definition: EntityDefinition, registry: Registry): Readonly<Record<string, Property>> {
+  return finish(gatheringProperties(definition, registry));
+}
+/** The same, a piece at a time. */
+function* gatheringProperties(definition: EntityDefinition, registry: Registry): Pieces<Readonly<Record<string, Property>>> {
   let byDefinition = propertiesGiven.get(registry);
   if (byDefinition === undefined) propertiesGiven.set(registry, (byDefinition = new WeakMap()));
   const kept = byDefinition.get(definition);
   if (kept !== undefined) return kept;
   const out: Record<string, Property> = {};
+  let gone = 0;
   for (const [name, use] of Object.entries(definition.components ?? {})) {
+    if (++gone % 16 === 0) yield;
     for (const [key, kind] of Object.entries(componentProperties(use, registry))) {
       const id = `${name}.${key}`;
       if (Object.hasOwn(definition.properties, id)) throw new Error(`the property "${id}" is both its own and its component's`);
@@ -1129,13 +1137,20 @@ function checkNesting(definition: EntityDefinition): void {
  * in `assigned` (in the order they are listed in the definition) assigned.
  */
 export function instantiate(written: EntityDefinition, assigned: readonly string[], registry: Registry): Entity {
+  return finish(instantiating(written, assigned, registry));
+}
+
+/** The same, a piece at a time. */
+export function* instantiating(written: EntityDefinition, assigned: readonly string[], registry: Registry): Pieces<Entity> {
   const definition = expandRepeats(written, registry);
+  yield;
   const available = { ...definition.racks, ...definition.holding, ...definition.within };
   for (const name of assigned) {
     if (!Object.hasOwn(available, name)) throw new Error(`the entity has no rack "${name}"`);
   }
   checkNesting(definition);
-  const fromComponents = { ...propertiesOfComponents(definition, registry), ...propertiesOfEffects(definition, registry) };
+  const fromComponents = { ...(yield* gatheringProperties(definition, registry)), ...propertiesOfEffects(definition, registry) };
+  yield;
   const { reached } = definition;
   const properties = { ...fromComponents, ...definition.properties, ...reached?.properties };
   const charted = definition.charts === undefined && reached?.charted === undefined ? {} : chartNodes(definition.charts ?? {}, { properties, charted: reached?.charted ?? [] });
@@ -1147,6 +1162,7 @@ export function instantiate(written: EntityDefinition, assigned: readonly string
     },
     exposes: { ...definition.exposes, properties: [...Object.keys(fromComponents), ...definition.exposes.properties] },
   };
+  yield;
   const chosen: Record<string, Rack> = {};
   let places: ReturnType<typeof layout> | undefined;
   const rests = (component: string) => (places ??= layout(definition, {}, registry))[component];
@@ -1155,9 +1171,12 @@ export function instantiate(written: EntityDefinition, assigned: readonly string
     if (isBehaviour(rack)) checkBehaviour(definition, name, rack);
     if (!assigned.includes(name) && !Object.hasOwn(definition.within ?? {}, name)) continue;
     const spreads = reached !== undefined && Object.hasOwn(reached.racks, name) ? reached.racks[name]! : undefined;
-    chosen[name] = spreads !== undefined && isBehaviour(rack) ? buildSpread(rack, registry, name, spreads, rests) : buildRack(rack, registry, name, isBehaviour(rack) && registry.expressions?.[rack.behaviour]?.measured !== undefined ? movedAt(rack, rests) : undefined);
+    yield;
+    chosen[name] = spreads !== undefined && isBehaviour(rack) ? yield* buildSpread(rack, registry, name, spreads, rests) : buildRack(rack, registry, name, isBehaviour(rack) && registry.expressions?.[rack.behaviour]?.measured !== undefined ? movedAt(rack, rests) : undefined);
   }
+  yield;
   const entity = assemble(base, chosen);
+  yield* compiling(entity.patch);
   checkEntity(entity);
   return entity;
 }
@@ -1177,7 +1196,7 @@ export function isWithin(definition: EntityDefinition, on: string, component: st
  * it), as one LFO turns several knobs (docs/mockups/links.html).
  */
 function checkBehaviour(definition: EntityDefinition, name: string, behaviour: BehaviourUse): void {
-  if (!Object.hasOwn({ ...definition.components, ...definition.effects }, behaviour.on)) throw new Error(`the behaviour "${name}" is on "${behaviour.on}", which is not one of its components`);
+  if (!Object.hasOwn(definition.components ?? {}, behaviour.on) && !Object.hasOwn(definition.effects ?? {}, behaviour.on)) throw new Error(`the behaviour "${name}" is on "${behaviour.on}", which is not one of its components`);
 }
 
 // ---------------------------------------------------------------- entities

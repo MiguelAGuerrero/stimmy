@@ -2,7 +2,9 @@
 // been visited, and lets it be installed as an app.
 //
 // - The page itself: from the network first, so a new version arrives whenever
-//   there is a connection; the stored copy when there is none.
+//   there is a connection; the stored copy when there is none, or when the
+//   network has not answered in a second. What it then answers is kept, with
+//   its files, for the next time.
 // - Built files (assets/…): their names change with their content, so a stored
 //   copy is always right: stored copy first.
 // - After each page load from the network, built files no longer in the build
@@ -42,6 +44,17 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+/** How long the stored page waits for a newer one, in ms. */
+const SOON = 1000;
+
+/** A page that came too late to be shown: stored once every file it needs is. Nothing is removed, as the page showing is still the old one. */
+async function keepForNext(response) {
+  if (!response.ok) return;
+  const cache = await caches.open(CACHE);
+  for (const file of await builtFiles()) if ((await cache.match(file)) === undefined) await cache.add(file);
+  await cache.put("./", response);
+}
+
 async function prune() {
   const keep = await builtFiles();
   const cache = await caches.open(CACHE);
@@ -56,10 +69,20 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     event.respondWith((async () => {
+      // Asked of the server every time: going back to a page, a browser would take its own copy of it, however old.
+      const asked = fetch(request, { cache: "no-cache" });
+      const late = Symbol();
       let response;
       try {
-        // Asked of the server every time: going back to a page, a browser would take its own copy of it, however old.
-        response = await fetch(request, { cache: "no-cache" });
+        response = await Promise.race([asked, new Promise((resolve) => setTimeout(resolve, SOON, late))]);
+        if (response === late) {
+          const stored = await caches.match("./");
+          if (stored !== undefined) {
+            event.waitUntil(asked.then(keepForNext).catch(() => {}));
+            return stored;
+          }
+          response = await asked;
+        }
       } catch {
         return (await caches.match("./")) ?? Response.error();
       }

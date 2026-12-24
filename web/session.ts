@@ -6,12 +6,15 @@
 // One scene is run at a time (play.ts), on one renderer. As it gives way, its
 // last picture is kept over the canvas, the next scene is made and drawn under
 // it, and only then does the picture fade: nothing is made while a scene is
-// played, and no two are run at once (step 383).
+// played, and no two are run at once (step 383). The next is made ahead, and the
+// one before, a few milliseconds a frame while the scene showing is played, so
+// that going on waits for neither (step 384).
 
+import { finish, type Pieces } from "../src/core/index.ts";
 import * as THREE from "three/webgpu";
 import { createPlayer } from "./audio/player.ts";
 import { BINDINGS } from "./bindings.ts";
-import { createPlay, type Play } from "./play.ts";
+import { creatingPlay, type Play } from "./play.ts";
 import { drawScene } from "./render/draw.ts";
 import { createPicture } from "./render/effects.ts";
 import { createPace } from "./render/pace.ts";
@@ -29,6 +32,13 @@ export const LINGERS = 30;
 /** Seconds one scene takes to fade into the next: by itself, and asked to. */
 const MELTS = 2;
 const SKIPS = 0.7;
+/** Seconds a scene has to itself before another is made ahead, and how much of each frame that may take, in ms. */
+const SETTLES = 2;
+const SPARE = 4;
+/** How long the first scene takes to come through its picture, or out of the dark, in ms. */
+const OPENS = 300;
+/** Its picture, as it was first drawn the last time, for the next: shown by index.html before any script has come. */
+const FIRST = "stimmy.first";
 /** Phones are limited by pixel count, so never draw above twice base resolution. */
 const MAX_PIXEL_RATIO = 2;
 
@@ -76,6 +86,7 @@ export async function openSession(container: HTMLElement): Promise<void> {
     const made = makeRenderer();
     await made.init();
     [renderer, picture, sized, drawable] = [made, createPicture(made), "", true];
+    for (const one of ahead.values()) one.readied = false;
   };
   let renderer = makeRenderer();
   let picture = createPicture(renderer);
@@ -99,12 +110,51 @@ export async function openSession(container: HTMLElement): Promise<void> {
     renderer.setSize(width, height, false);
   };
   const room = () => ({ width: canvas.clientWidth, height: canvas.clientHeight });
-  await renderer.init();
+  // Its graphics start by themselves while the first scene is made.
+  const starting = renderer.init();
 
   // ---- the scenes
-  const make = (at: number): Play => createPlay(rooted(SCENES[JOURNEY[at]!]!.scene), player, { stage, camera, drawing, picture: () => picture }, room, () => lessMotion.matches);
+  const making = (at: number): Pieces<Play> => creatingPlay(rooted(SCENES[JOURNEY[at]!]!.scene), player, { stage, camera, drawing, picture: () => picture }, room, () => lessMotion.matches);
   let at = 0;
+  /** Those made ahead, by their place in the journey: being made, then made, then with what draws them compiled. */
+  const ahead = new Map<number, { readonly work: Pieces<Play>; play?: Play; readied: boolean }>();
+  const make = (at: number): Play => {
+    const its = ahead.get(at);
+    ahead.delete(at);
+    return its?.play ?? finish(its?.work ?? making(at));
+  };
+  /** A little of the next scene, or of the one before, whichever is not made yet. Before the one showing is run and drawn, as it uses the same inputs and shapes. Whether it did any. */
+  let compiling = false;
+  const prepare = (): boolean => {
+    if (compiling) return true;
+    const beside = [placeFrom(at, 1), placeFrom(at, -1)];
+    for (const [place, { play }] of ahead) if (!beside.includes(place)) {
+      play?.end();
+      ahead.delete(place);
+    }
+    for (const place of beside) {
+      let its = ahead.get(place);
+      if (its === undefined) ahead.set(place, (its = { work: making(place), readied: false }));
+      if (its.play === undefined) {
+        const until = performance.now() + SPARE;
+        while (its.play === undefined && performance.now() < until) {
+          const { done, value } = its.work.next();
+          if (done === true) its.play = value;
+        }
+        return true;
+      }
+      if (!its.readied) {
+        its.readied = true;
+        // Not to be waited for: what is not compiled by then is compiled as it is first drawn.
+        compiling = true;
+        its.play.ready().catch((error) => console.warn("not compiled ahead:", error)).finally(() => (compiling = false));
+        return true;
+      }
+    }
+    return false;
+  };
   let play = make(at);
+  await starting;
   container.dataset.scene = JOURNEY[at];
   /** The one before, still heard as it goes. */
   let going: { readonly play: Play; left: number } | undefined;
@@ -132,13 +182,15 @@ export async function openSession(container: HTMLElement): Promise<void> {
     [shown, touched] = [now, undefined];
     // Once the picture is over it, or the wait for the next would be seen.
     waiting = true;
-    requestAnimationFrame(() => requestAnimationFrame(() => {
+    const made = ahead.get(at)?.play !== undefined;
+    const soon = (then: () => void) => requestAnimationFrame(made ? then : () => requestAnimationFrame(then));
+    soon(() => {
       play = make(at);
       container.dataset.scene = JOURNEY[at];
       play.loud(1, 1 / seconds);
       drawNext = seconds;
       waiting = false;
-    }));
+    });
   };
   /** The next scene is being made. */
   let waiting = false;
@@ -237,7 +289,9 @@ export async function openSession(container: HTMLElement): Promise<void> {
       else going.play.fade(seconds);
     }
     if (waiting || !drawable) return;
-    if (drawNext === undefined && pace.frame(gap * 1000)) sized = "";
+    const preparing = now - shown > SETTLES && drawNext === undefined && asked === undefined && prepare();
+    // A frame that did more than draw says nothing of how fast this device draws.
+    if (drawNext === undefined && !preparing && pace.frame(gap * 1000)) sized = "";
     resize();
     finger.step(seconds);
     play.frame(seconds);
@@ -253,6 +307,26 @@ export async function openSession(container: HTMLElement): Promise<void> {
   resize();
   play.frame(0);
   finger.start();
-  canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1200, easing: "ease-out" });
+  const first = container.querySelector<HTMLImageElement>("#sessionFirst");
+  keepFirst(canvas);
+  if (first === null) canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: OPENS, easing: "ease-out" });
+  // Two frames: by the second the scene is drawn.
+  else requestAnimationFrame(() => requestAnimationFrame(() => (first.animate([{ opacity: 1 }, { opacity: 0 }], { duration: OPENS, easing: "ease-in-out", fill: "forwards" }).onfinish = () => first.remove())));
   requestAnimationFrame(frame);
+}
+
+/** Keep the canvas as it is now, half as large, for the next opening in a window of this size; written once the scene has had a moment. */
+function keepFirst(canvas: HTMLCanvasElement): void {
+  const kept = document.createElement("canvas");
+  [kept.width, kept.height] = [Math.ceil(canvas.width / 2), Math.ceil(canvas.height / 2)];
+  kept.getContext("2d")!.drawImage(canvas, 0, 0, kept.width, kept.height);
+  const window = `${innerWidth} ${innerHeight}`;
+  setTimeout(() => kept.toBlob((blob) => {
+    if (blob === null) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try { localStorage.setItem(FIRST, `${window} ${String(reader.result)}`); } catch { /* storage full or refused: the next opens from the dark */ }
+    };
+    reader.readAsDataURL(blob);
+  }, "image/jpeg", 0.85), 3000);
 }

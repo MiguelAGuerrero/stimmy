@@ -6,6 +6,7 @@
 //   step.ts   State, createState, step, carryState, isSettled; referenceStep
 //   finite.ts finiteInput, keepFinite: no non-finite value read in or kept
 //   bind.ts   the step compiled for one State: functions bound to its entries
+//   pieces.ts work done a piece at a time, for a page that is drawing meanwhile
 //   lanes.ts  n copies of a patch stepped as one: columns, shared nodes
 //
 // The compiler expands link envelopes, transitions and maxRate with three
@@ -17,3 +18,4 @@ export * from "./link.ts";
 export * from "./step.ts";
 export * from "./finite.ts";
 export * from "./lanes.ts";
+export * from "./pieces.ts";

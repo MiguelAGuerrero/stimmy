@@ -5,7 +5,8 @@
 
 import type * as THREE from "three/webgpu";
 import { LIBRARY } from "./library.ts";
-import { createScene, exposedInto, stepScene, type SceneDefinition, type Signal } from "../src/scene/index.ts";
+import { finish, type Pieces } from "../src/core/index.ts";
+import { creatingScene, exposedInto, stepScene, type SceneDefinition, type Signal } from "../src/scene/index.ts";
 import { createPlayedVoices } from "./audio/played.ts";
 import { createVoices } from "./audio/voices.ts";
 import type { Player } from "./audio/player.ts";
@@ -47,6 +48,8 @@ export interface Play {
   point(at: { readonly x: number; readonly y: number }): { x: number; y: number };
   /** Where to press to show what it does (ui/first-gesture.ts), on what is nearest the middle and answers. */
   aim(): { x: number; y: number } | undefined;
+  /** Compile what drawing it needs, before it is shown. What is drawn is another's: to be drawn again before it is seen. */
+  ready(): Promise<void>;
   /** `seconds` went by: it is run that far, drawn, and heard. */
   frame(seconds: number): void;
   /** Only heard, as it was left: it is going. */
@@ -61,7 +64,15 @@ export interface Play {
 
 /** `room`: how much there is to draw in, in CSS pixels. `calm`: Reduce Motion. */
 export function createPlay(definition: SceneDefinition, player: Player, drawn: DrawnWith, room: () => { readonly width: number; readonly height: number }, calm: () => boolean): Play {
-  const world = createScene(definition, LIBRARY);
+  return finish(creatingPlay(definition, player, drawn, room, calm));
+}
+
+/** The same, a piece at a time: while another is played, its inputs to be used again after each (`useInputs`, vocabulary.ts). */
+export function* creatingPlay(definition: SceneDefinition, player: Player, drawn: DrawnWith, room: () => { readonly width: number; readonly height: number }, calm: () => boolean): Pieces<Play> {
+  const world = yield* creatingScene(definition, LIBRARY);
+  // Its first step ties its nodes together, which every other then uses.
+  stepScene(world, [], STEP);
+  yield;
   const surfaces = createSurfaces(world, LIBRARY);
   const hand = createHand();
   // Read here for what it is now; and again before each step, as another scene may have been read since.
@@ -105,6 +116,22 @@ export function createPlay(definition: SceneDefinition, player: Player, drawn: D
     voiceTouch.sync();
   };
 
+  /** What it is drawn with, brought up to date with it: its camera and its shapes. */
+  const arrange = () => {
+    surfaces.fresh();
+    const { stage, camera, drawing } = drawn;
+    const { width, height } = room();
+    const { x, y, scale, turn } = view();
+    [camera.left, camera.right, camera.top, camera.bottom] = [-x / scale, (width - x) / scale, y / scale, (y - height) / scale];
+    camera.rotation.z = turn;
+    camera.updateProjectionMatrix();
+    softness.value = playScale(width, height) / scale;
+    drawing.calm = calm();
+    drawing.sync(world);
+    const root = world.root;
+    return [stage, camera, root === undefined ? [] : effectsNow(world.entities[root]!.definition, exposedInto(world, root, rootValues), world.placed[root]!, LIBRARY), drawing] as const;
+  };
+
   let carry = 0;
   return {
     hand,
@@ -127,23 +154,14 @@ export function createPlay(definition: SceneDefinition, player: Player, drawn: D
         return does !== undefined && (does.tap || does.hold);
       });
     },
+    ready: () => drawn.picture().ready(arrange),
     frame(seconds) {
       useInputs(world.inputs);
       surfaces.fresh();
       const next = stepsFor(carry, seconds);
       carry = next.carry;
       for (let k = 0; k < next.steps; k++) step();
-      const { stage, camera, drawing, picture } = drawn;
-      const { width, height } = room();
-      const { x, y, scale, turn } = view();
-      [camera.left, camera.right, camera.top, camera.bottom] = [-x / scale, (width - x) / scale, y / scale, (y - height) / scale];
-      camera.rotation.z = turn;
-      camera.updateProjectionMatrix();
-      softness.value = playScale(width, height) / scale;
-      drawing.calm = calm();
-      drawing.sync(world);
-      const root = world.root;
-      picture().render(stage, camera, root === undefined ? [] : effectsNow(world.entities[root]!.definition, exposedInto(world, root, rootValues), world.placed[root]!, LIBRARY), drawing, seconds);
+      drawn.picture().render(...arrange(), seconds);
       sound(seconds);
     },
     fade: sound,
