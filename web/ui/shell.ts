@@ -5,9 +5,10 @@
 //             pinned at its top (the Hierarchy, merged in), the Scene view in the centre,
 //             and a dock along the bottom with its own tabs. The splits
 //             between them can be dragged.
-//   phone     the Scene view under a top bar, and a tab bar along the bottom.
-//             A tab opens its panel as a drawer over the foot of the
-//             scene, which stays visible and touchable above it.
+//   phone     the Scene view under a top bar, and the focus bar at its foot
+//             (ui/focus.ts). There are no tabs: a panel opens as a drawer in
+//             the bar's place, asked for where it is wanted (the Sounds from a
+//             voice), and its ‹ goes back.
 //   debug     the Graph and the Timeline open from the Inspector's Debug
 //             section, not from tabs of their own (step 206). On a desktop each
 //             has a tab only while it is open: the Graph beside the View, the
@@ -22,8 +23,6 @@
 //   [data-mode-toggle]    the Edit/Play button
 //   [data-centre="name"]  a tab of the centre (scene, graph), desktop
 //   [data-dock="name"]    a tab of the bottom dock (timeline, while open; console, project, sounds), desktop
-//   [data-scene-tab]      the tab bar's Scene, phone: back to the scene from a drawer; there already, up to its top (the page does it)
-//   [data-drawer="name"]  a tab of the tab bar (sounds), phone
 //   [data-debug="name"]   a button in the Debug section: opens or closes the graph or the timeline.
 //                         On a phone the Timeline drawer holds the Console under it,
 //                         and the Project panel is not shown
@@ -162,20 +161,12 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
     panel("dock").hidden = !DOCK.some((name) => showing(name as Panel));
     const press = (selector: string, on: (value: string) => boolean) => {
       for (const button of root.querySelectorAll<HTMLElement>(selector)) {
-        const value = button.dataset.centre ?? button.dataset.dock ?? button.dataset.drawer!;
+        const value = button.dataset.centre ?? button.dataset.dock!;
         button.setAttribute("aria-selected", String(on(value)));
       }
     };
     press("[data-centre]", (value) => value === centre);
     press("[data-dock]", (value) => value === dock);
-    // The phone's tab bar opens and closes drawers: disclosure buttons, not tabs (36.M4).
-    for (const button of root.querySelectorAll<HTMLElement>("[data-drawer]")) {
-      const open = button.dataset.drawer === drawer;
-      button.setAttribute("aria-expanded", String(open));
-      button.classList.toggle("open", open);
-    }
-    // The Scene tab is where one is whenever nothing but the scene, or its properties, is over it.
-    root.querySelector<HTMLElement>("[data-scene-tab]")?.classList.toggle("open", drawer === null || drawer === "inspector");
     // What Debug opens has a tab only while it is open; the View alone needs no tabs.
     root.querySelector<HTMLElement>('[role=tablist]:has([data-centre])')!.hidden = centre !== "graph";
     root.querySelector<HTMLElement>('[data-dock="timeline"]')!.hidden = dock !== "timeline";
@@ -221,25 +212,6 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
       tabs[to]!.focus();
     });
   }
-  /** On a phone, the panel a drawer button opens. */
-  const drawerPanel = (name: Panel) => panel(isDock(name) ? "dock" : name);
-  for (const button of root.querySelectorAll<HTMLElement>("[data-drawer]")) {
-    button.setAttribute("aria-controls", drawerPanel(button.dataset.drawer as Panel).id);
-    button.addEventListener("click", (event) => {
-      const name = button.dataset.drawer as Panel;
-      drawer = drawer === name ? null : name;
-      // Opened from the keyboard, focus goes into the drawer.
-      if (drawer !== null && event.detail === 0) requestAnimationFrame(() => {
-        const opened = drawerPanel(name);
-        if (opened.tabIndex < 0) opened.tabIndex = -1;
-        opened.focus({ preventScroll: true });
-      });
-      // The desktop's tabs follow, so turning the phone round keeps the same panel in front.
-      centre = "scene";
-      if (name === "sounds") dock = name;
-      apply();
-    });
-  }
   /** Where a debug view was opened from on a phone, to go back to. */
   let debugFrom: "inspector" | null = "inspector";
   /** Put away what Debug opened. On a phone, back to Debug, where its button is. */
@@ -276,8 +248,6 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
     if (!phone.matches && centre === "graph") return closeDebug("graph");
     drawer = null;
     apply();
-    // Focus goes back to the button that opened the drawer, if it was inside.
-    if (was !== null && phone.matches) root.querySelector<HTMLElement>(`[data-drawer="${was}"]`)?.focus();
   };
   for (const button of root.querySelectorAll("[data-close]")) button.addEventListener("click", close);
   window.addEventListener("keydown", (event) => {
@@ -336,26 +306,6 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
       setSplit(side, current(side) + (event.key === grow ? 16 : -16));
     });
   }
-  // A phone turned on its side and back can keep the tab bar as wide as it was,
-  // its second tab past the edge (iOS): the bar is laid out afresh, at once and
-  // when the turn has ended.
-  const tabs = root.querySelector<HTMLElement>("#tabbar")!;
-  const layTabs = () => {
-    tabs.style.display = "none";
-    void tabs.offsetWidth;
-    tabs.style.display = "";
-  };
-  let turned = 0;
-  const turn = () => {
-    layTabs();
-    window.clearTimeout(turned);
-    turned = window.setTimeout(layTabs, 500);
-  };
-  window.addEventListener("resize", turn);
-  // Turned while it was away, too.
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) turn();
-  });
   // A smaller window re-clamps every split that was set.
   window.addEventListener("resize", () => {
     for (const side of Object.keys(sizes) as (keyof typeof SPLITS)[]) if (sizes[side] !== undefined) setSplit(side, sizes[side]!);

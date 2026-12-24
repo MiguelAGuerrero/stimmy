@@ -4674,12 +4674,6 @@ With the drawer at its highest the view is fitted to what is chosen (step 304), 
 
 Checked: type check, 1366 tests, build; at 390×780, twelve lines scattered, a thickness of `2 + nearest.length / 6` from the suggestions.
 
-### Step 404: one box round a group (the owner: "the border boxes on all of the components is a bit hard on the eyes. Just show the bounding box over the entire group")
-
-A row in the list's band is boxed in the scene (step 273); a group of up to 24 copies had a box on each, which buried it. Now whatever the row holds has one box round all of it (`markPointed` in `web/main.ts`), measured from its shapes' own boxes (`filled`) rather than from how far each reaches, so it sits close round what is drawn.
-
-Checked: type check, tests, build; on an emulated iPhone 13, Tapered, Bars, Lotus and Garden, groups and single shapes. Not tried on a real phone.
-
 ## Not built yet, or open
 
 | Item | Status |
@@ -5022,3 +5016,37 @@ Known: a motion is an entity's, so where one part is tried the others answer too
 
 Checked: type check, tests (`test/alone.test.ts`), build; on an emulated iPhone 13, Circle, Hum, Mandala, Comets and Garden, whole and by a part: who hears a hold, in Try and in Play, and the sound measured; a width changed with Try on and held again; a state held and tried; 320 px wide, on its side, and at 1280 by 800. Not listened to, and not tried on a real phone.
 
+### Step 404: the views at the drawer's foot, and no tab bar (the owner: "my thumb doesn't like to go up where the ribbon is"; "let's get rid of the scenes and sounds and have sounds be something that's surfaced when we're interacting with voices instead ... we take back the bottom space")
+
+On a phone, upright or on its side:
+
+- **The views** (Transform, Shape, Voice ...) are a tray of their own at the drawer's foot at every height, under what they switch, the one open a filled tile (`.canvas-views` in `web/index.html`; before and after in `docs/mockups/drawer-tools.png`). At its lowest the toolbar is over the tray, and ‹ beside it. On a larger screen they stay under the trail.
+- **No tab bar**: Scene and Sounds are gone, and the scene has their 56 px. The drawer ends at the screen's foot, over the home indicator's strip (`--inset`).
+- **Sounds from a voice**: what a voice plays is chosen among None, Tone, Import, Make, All sounds and the sounds themselves; All sounds opens the scene's list, with Even out, Make and Import, and its ‹ goes back to the voice. A pencil in a voice's head opens the sound it plays to edit, its ‹ back to the voice too (`bring`, `manage` in `web/ui/voice-view.ts` and `web/ui/sounds.ts`). In Play, + Sound on the pad is as it was. On a larger screen the dock keeps its Sounds tab.
+
+Not yet: from the drawer at its lowest, the pencil is not shown (the head has no room).
+
+Checked: type check, 1,369 tests, build. On an emulated iPhone 13 at the three heights, on its side, and at 1300 px: a tone added, drums imported from a voice and played by it, that sound opened and left, the list opened and left, Make opened, a state held, Play and back; no page errors.
+
+### Step 405: what can be removed has its bin on its own row (the owner: "the delete button should be right next to it. I shouldn't have to go down and scroll to find it", "Extrapolate from that for similar instances")
+
+Shapes, groups, effects and sounds had a bin on their row already. These did not:
+
+| Where | Before | Now |
+|---|---|---|
+| A motion's row (the Motions tab, and the Inspector's cards) | Remove at the foot of its card, opened and scrolled | a bin at the end of its row, open or closed, with Undo (`rowBin`, `web/ui/behaviours.ts`) |
+| A mapping's row | the same | the same bin |
+| States, listed | under ⋯, once opened | each state a row with its bin, its arrows under it each with theirs; an arrow opened has the bin over it in place of ⋯ |
+| A machine of one's own | Forget, under ⋯ | a bin beside it, where it is added from |
+| A motion on a slot's value (Slots) | on another page | a bin at the end of its row |
+| A loop in Mix | in the tools of the one chosen | a bin on its card, its zone offering Undo as when it is let go |
+
+Left as they are: a layout's step and a group of copies (chips; the one pressed has its bin beside its name), and a state in its own view, still under that view's ⋯.
+
+Checked: type check, tests, build; on an emulated iPhone 13, a motion removed and undone, a state, an arrow and a saved machine removed, a loop removed in Mix, a motion on a slot's height removed; at 1280 by 800 the Motions tab. Mappings' bin is the same code, not pressed. Not tried on a real phone.
+
+### Step 406: one box round a group (the owner: "the border boxes on all of the components is a bit hard on the eyes. Just show the bounding box over the entire group")
+
+A row in the list's band is boxed in the scene (step 273); a group of up to 24 copies had a box on each, which buried it. Now whatever the row holds has one box round all of it (`markPointed` in `web/main.ts`), measured from its shapes' own boxes (`filled`) rather than from how far each reaches, so it sits close round what is drawn.
+
+Checked: type check, tests, build; on an emulated iPhone 13, Tapered, Bars, Lotus and Garden, groups and single shapes. Not tried on a real phone.

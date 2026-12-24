@@ -313,7 +313,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   if (!openCards.has(name)) openCards.set(name, new Set());
   const open = openCards.get(name)!;
   const mappingContext: MappingContext = {
-    name, live, registry: hooks.registry, change: hooks.change,
+    name, live, registry: hooks.registry, change: hooks.change, announce: hooks.announce,
     isOpen: (card) => open.has(card),
     setOpen: (card, on) => (on ? open.add(card) : open.delete(card)),
   };
@@ -325,6 +325,7 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     registry: hooks.registry,
     colour,
     change: hooks.change,
+    announce: hooks.announce,
     isOpen: (card) => open.has(card),
     setOpen: (card, on) => (on ? open.add(card) : open.delete(card)),
     show: (card) => (revealNext = card),
