@@ -14,7 +14,8 @@
 // so the shape moves all the same.
 
 import { createPerformer, slotAlone, type Ground, type Performer, type Play, type Shaped, type Slot, type Touch, type VoiceStep } from "../sources/voice.ts";
-import { findPhases, fitPhases, type Phases } from "../sources/phases.ts";
+import { findPhases } from "../sources/phases.ts";
+import { fitParts, partsFrom, type SoundPart } from "../sources/parts.ts";
 import { volumeCurve } from "../sources/analyse.ts";
 import type { Part } from "../sources/trim.ts";
 import { masterOf } from "./master.ts";
@@ -25,7 +26,7 @@ import { hertz, WAVES } from "./synth.ts";
 export interface VoiceSound {
   readonly buffer: AudioBuffer;
   readonly part: Part;
-  readonly phases?: Phases;
+  readonly parts?: readonly SoundPart[];
   /** How much louder or quieter Even out makes it. */
   readonly gain: number;
 }
@@ -118,7 +119,7 @@ export function toneSamples(wave: (typeof WAVES)[number]): Float32Array<ArrayBuf
 
 const PEAKS = 500;
 /** What steps read of a sound: where its parts are, and how loud it is at each moment. */
-export function groundOf(channels: readonly Float32Array[], rate: number, part: Part, phases?: Phases): Ground {
+export function groundOf(channels: readonly Float32Array[], rate: number, part: Part, parts?: readonly SoundPart[]): Ground {
   const length = channels[0]?.length ?? 0;
   const mono = channels.length === 1 ? channels[0]! : Float32Array.from({ length }, (_, i) => channels.reduce((sum, data) => sum + data[i]!, 0) / channels.length);
   const size = Math.max(1, Math.ceil(length / PEAKS));
@@ -131,12 +132,12 @@ export function groundOf(channels: readonly Float32Array[], rate: number, part: 
   const loudest = Math.max(...peaks, 1e-6);
   return {
     part,
-    phases: phases === undefined ? findPhases(volumeCurve(mono, rate), part) : fitPhases(phases, part),
+    parts: parts === undefined ? partsFrom(findPhases(volumeCurve(mono, rate), part), part) : fitParts(parts, part),
     peak: (t) => (peaks[clamp(Math.floor((t * rate) / size), 0, peaks.length - 1)] ?? 0) / loudest,
   };
 }
 
-const wanting: Ground = { part: { start: 0, end: 1 }, phases: { attack: 0, release: 0.1 }, peak: () => 1 };
+const wanting: Ground = { part: { start: 0, end: 1 }, parts: partsFrom({ attack: 0, release: 0.1 }, { start: 0, end: 1 }), peak: () => 1 };
 
 /** One step on the audio clock: until when, and its own gain, to end it sooner. */
 interface Note {
@@ -215,7 +216,7 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
         const samples = toneSamples(WAVES[which]!);
         const buffer = new AudioBuffer({ length: samples.length, numberOfChannels: 1, sampleRate: TONE_RATE });
         buffer.copyToChannel(samples, 0);
-        tones.set(which, (tone = { source: sourceOf(buffer), gain: 0.7, ground: groundOf([samples], TONE_RATE, { start: 0, end: TONE.end }, TONE) }));
+        tones.set(which, (tone = { source: sourceOf(buffer), gain: 0.7, ground: groundOf([samples], TONE_RATE, { start: 0, end: TONE.end }, partsFrom(TONE, { start: 0, end: TONE.end })) }));
       }
       return tone;
     }
@@ -229,9 +230,9 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
       // Until it is read as it is now, it plays as it was.
       const fresh: Reading = { key: found.key, ...(it?.loaded === undefined ? {} : { loaded: it.loaded }) };
       kept.set(sound, (it = fresh));
-      found.load().then(({ buffer, part, phases, gain }) => {
+      found.load().then(({ buffer, part, parts, gain }) => {
         const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
-        fresh.loaded = { source: sourceOf(buffer), gain, ground: groundOf(channels, buffer.sampleRate, part, phases) };
+        fresh.loaded = { source: sourceOf(buffer), gain, ground: groundOf(channels, buffer.sampleRate, part, parts) };
         // Touched while it was being read: heard now, unless that is too long ago.
         const page = performance.now() / 1000;
         for (const voice of voices.values()) {
