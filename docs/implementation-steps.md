@@ -5179,3 +5179,16 @@ A path added came with twelve empty slots to fill, though a curve was often all 
 Known: a nested path's points are numbers in its Curve view, not handles, as they are on every copy. A free curve's middle pieces cost more to trace than the others'.
 
 Checked: type check, tests (`test/curve.test.ts`), build, bench; on an emulated iPhone 13, a curve added, a point dragged, added and removed, its ends joined, lines put along it, faced along, its line hidden, all taken off and undone. Not tried on a real phone.
+
+## Step 417: Slots, two pictures
+
+The Slots view was a wall of tiles, eight values and a motion, with nothing to say which mattered. The owner chose two pictures (`docs/mockups/slots-pictures.html`), and asked where formulas are linked.
+
+- **At rest** (`web/ui/slot-pictures.ts`): the slots drawn as they are given, with a handle for height, width, turn and scale, and strips for hue and opacity. What is touched is the value in the line above.
+- **Touched**: a line a slot, the motion drawn on it as it answers (`motionShape`, the motion stepped by itself), dragged sideways to be later and by its top to be stronger. What plays it, the motion and what it moves are beside it; several motions, and all, every other or the ends, are under it.
+- **The same or varied**, a switch by the value: varied, its handles are on several slots, and its curve, unchanged, is under the picture.
+- **A formula on that line**: `40 + 60 * position` for any of the eight, worked out for each slot (`Given` may be a string, `givenEach`), a handle then moving its own number. `40 + 60 * swell(tap)` keeps 40 and links the motion (`withCall`), its name then on the line, opening it in Touched. The group's own functions are read by the looks, not by delay and strength.
+
+Known: a formula and a curve are one or the other for a value; past five slots, five are drawn. A motion that needs more than a tap or a hold to be tried is drawn without its shape.
+
+Checked: type check, tests (`test/slot-pictures.test.ts`), build, bench; on an emulated iPhone 13, a row, a column, cells and a hex dragged, typed, varied and linked, and a row at 1280 wide. Not tried on a real phone.
