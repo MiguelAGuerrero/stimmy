@@ -5830,3 +5830,11 @@ Checked: type check, tests (`test/pull.test.ts`), build, and by touch on an emul
 - No sound is marked with it, and a formula has no word for it yet.
 
 Checked: type check, tests (`test/flick.test.ts`), build; on an emulated iPhone 13, the circle's disc linked to `flies off` and flicked up and to the right, there and back. Not tried on a real phone.
+
+### Step 474: a Singer added by itself (the owner, of a scene that said it was empty beside its singer: "I added it and got an error again")
+
+- **The cause.** Added to a scene by itself, a component shows how it plays (`playedIn`, `web/parts.ts`), which works its groups out alone. The Singer is the first component that takes values (step 466), and its formulas read them: `sway` was not known there. In Choir a layout holds it, and that view is not drawn, so it was not met.
+- **What followed.** The scene had been changed by then, but the panels after the one that failed were left as they were: Play went on saying "This scene is empty", and Undo kept what it had undone without showing it.
+- **Now** the groups know the values, what the use gives or the component's own (a formula of the copy it is in is not known there, so its own). And an edit is what runs, and the empty message right, before any panel is drawn (`rebuild`, `web/main.ts`).
+
+Checked: type check, tests (`test/singer.test.ts`), build, and on an emulated iPhone 14 Pro in Chromium: a Singer added to a new scene and to a row of three, moved, undone, played, and each of its views opened. Not tried on a real phone.
