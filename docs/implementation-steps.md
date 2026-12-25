@@ -5328,3 +5328,16 @@ The list of states had a finger, a ＋ and a ⋯ in the drawer's header, none na
 - **The dashed line to add an arrow says "goes to".**
 
 Checked: type check, tests, build; on an emulated phone at 402×778 and 320×568 and at 1280×800: a first state, a second and a third added, joined, a state's own buttons. Not tried on a real phone.
+
+### Step 429: undo outlasts a reload (the owner: "the rest ensure they're all addressed")
+
+The last of the same review.
+
+- **↶ and ↷ are as they were after a reload** (`web/undo-kept.ts`): each scene's history is kept on the device, a hundred steps of the last twelve scenes, in a database of its own so it never takes the scenes' room. It is read back only for the scene as it is; an edit made while it is read comes after it.
+- **One icon each**: the faders are Mix's; Studio is a pencil, and All a list.
+- **Mix's effects are Roll all and Echo all**, since they act on everything; the pad's, under them, on the zone in hand.
+- **The frame's timings are in Debug**, no longer in a desktop's top bar.
+
+Not done, by the owner's word: a line on how to play each scene. "I'm not a fan of explaining how to interact"; finding out is the novelty of it, and that a scene is touched and swiped is enough to know. No guide to a scene, on its card or as it opens.
+
+Checked: type check, tests (`test/undo-kept.test.ts`), build; on an emulated iPhone 13, undo and redo each side of a reload, in a scene of one's own and in the copy an edit makes of a built-in one; the top bar on a desktop. Not tried on a real phone.
