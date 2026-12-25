@@ -13,6 +13,7 @@ export function everyNode(k = 2): Patch {
     },
     nodes: {
       k: { op: "constant", value: k },
+      near: { op: "among", self: 1, others: [{ x: "press", w: "k" }, { x: 0, w: 0 }, { x: "sum", w: 0.5 }], nodes: { off: { op: "add", a: "@x", b: "product" }, far: { op: "math", fn: "sqrt", a: "off" }, pull: { op: "multiply", a: "far", b: "@w" } }, output: "pull" },
       sum: { op: "add", a: "press", b: "k" },
       product: { op: "multiply", a: "sum", b: 0.5 },
       ratio: { op: "divide", a: "product", b: "press" },

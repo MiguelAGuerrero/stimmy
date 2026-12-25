@@ -122,6 +122,8 @@ export const CEREMONIES: Readonly<Record<string, Ceremony>> = {
   tide: { first: "outside", to: 1, turn: 0, size: 0.1 },
   // Rings down to nothing where it was struck.
   resonance: { first: "outside", to: 0.3, turn: -90, size: 0.1 },
+  // They all run together.
+  confluence: { first: "outside", to: 0.1, turn: 120, size: 0.1 },
   // Winds back in, as it was written out.
   morph: { first: "outside", to: 0, turn: -200, size: 0.1 },
   // The country goes by.

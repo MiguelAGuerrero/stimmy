@@ -221,17 +221,22 @@ const disc: ShapeKind = {
  * toward white (by 0.6 of its strength, at full); outside, its colour fades
  * by e every `spread` pixels. Laid over a disc of its own colour, it is the
  * disc's old look: a body whitened by glow, and a halo of glow around it.
- * Own: radius, spread; its alpha is its strength.
+ * With lobes, how far a point is counts for less where it reaches out.
+ * Own: radius, spread, lobes, how wavy; its alpha is its strength.
  */
 const glow: ShapeKind = {
   pack(values, x, y, out, o) {
     // It fades to nothing within about nine spreads of its radius.
-    head(out, o, x, y, values.radius! + values.spread! * 9.3, values, Math.min(1, Math.max(0, values.strength!)));
+    const wavy = Math.round(values.lobes ?? 0) > 0 ? Math.min(0.6, Math.max(0, values.wavy ?? 0)) : 0;
+    head(out, o, x, y, (values.radius! + values.spread! * 9.3) * (1 + wavy), values, Math.min(1, Math.max(0, values.strength!)));
     out[o + 8] = values.radius!;
     out[o + 9] = values.spread!;
+    out[o + 10] = Math.round(values.lobes ?? 0);
+    out[o + 11] = wavy;
   },
   shade(p, colour, own, stretch) {
-    const distance = apart(length(p).sub(own.x), p, stretch);
+    const reaches = cos(atan(p.x, p.y.add(1e-6)).mul(own.z)).mul(own.w).add(1);
+    const distance = apart(length(p).div(reaches).sub(own.x), p, stretch);
     const within = inside(distance);
     const outward = colour.rgb.mul(exp(max(distance, 0).div(own.y).negate()));
     const lighten = colour.rgb.mul(-0.6).add(0.6);

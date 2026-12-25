@@ -274,6 +274,21 @@ function stepNode(entry: CompiledNode, state: State, inputs: Readonly<Record<str
       }
       break;
     }
+    case "among": {
+      const { others, steps, output } = entry.among!;
+      const scratch: number[] = [];
+      let sum = 0;
+      for (const other of others) {
+        const here = (source: Source): number =>
+          source.kind === "theirs" ? read(other[source.index]!, state, inputs)
+          : source.kind === "local" ? scratch[source.index]!
+          : read(source, state, inputs);
+        for (const inner of steps) scratch[inner.slot] = evaluate(inner.node, (field) => here(inner.sources[field]!));
+        sum += here(output);
+      }
+      ns.output = sum;
+      break;
+    }
     default:
       ns.output = evaluate(node, get);
   }

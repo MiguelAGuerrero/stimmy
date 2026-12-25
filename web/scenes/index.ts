@@ -12,6 +12,7 @@
 // (step 348) and five textures (step 364) are written as formulas.
 
 import type { SceneDefinition } from "../../src/scene/index.ts";
+import { CONFLUENCE } from "./confluence.ts";
 import { LEAP } from "./leap.ts";
 import { MORPH } from "./morph.ts";
 import { ORCHARD } from "./orchard.ts";
@@ -126,6 +127,7 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   incense: { label: "Incense", about: "one thread of smoke over a bowl: tap to ring it, hold for mist, drag to lean the smoke", scene: INCENSE },
   cloud: { label: "Cloud", about: "a cloud to press: hold to wring the rain from it, let go for a rainbow", scene: CLOUD },
   resonance: { label: "Resonance", about: "a field that rings: up is high, right is rough; one sound opens a light, a different one takes it, twelve and it bursts; a roll winds its ring up, an echo comes from further round each time", scene: RESONANCE, sounds: ["Kick", "Chime", "Snare", "Bubble"] },
+  confluence: { label: "Confluence", about: "twelve shapes that change one another by hue, size and outline: alike draw together, opposites part, and where outlines touch they join and sound; full of company, one turns to the other side of the wheel. A finger or a sound is one more: up is high, right is rough; hold to draw its own hues in, twist to stir them", scene: CONFLUENCE, sounds: ["Kick", "Chime", "Riser", "Bubble"] },
   morph: { label: "Morph", about: "one shape that is what is heard: high for corners, rough for spikes, loud for size; pinch and twist it, and what rose far enough is kept", scene: MORPH, sounds: ["Riser", "Fall", "Whoosh", "Wide pad"] },
   leap: { label: "Leap", about: "a game: a sound is a leap as high as it is, a rough one breaks blocks; sixteen coins and the sun comes up", scene: LEAP, sounds: ["Kick", "Bubble", "Chime", "Snare"] },
   orchard: { label: "Orchard", about: "a tree: low sounds are rain and it buds, high ones sun and it flowers, rough ones wind and the fruit falls; twelve and the year turns", scene: ORCHARD, sounds: ["Kick", "Chime", "Snare", "Whoosh"] },

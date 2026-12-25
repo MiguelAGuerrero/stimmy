@@ -365,6 +365,32 @@ function bindLanes(patches: readonly Patch[], state: LaneState, varying: Readonl
         groups.push(() => (run[at] = bindGroup(entry, lane, n, outer, clock, flagColumns.get(entry.id))));
         break;
       }
+      case "among": {
+        const among = entry.among!;
+        const others = among.others.map((other) => other.map(outer));
+        const theirs = (others[0] ?? []).map(() => new Float64Array(1));
+        const scratch = among.steps.map(() => new Float64Array(1));
+        const inside = (source: Source): Column =>
+          source.kind === "theirs" ? { values: theirs[source.index] ?? new Float64Array(1), stride: 0 }
+          : source.kind === "local" ? { values: scratch[source.index]!, stride: 0 }
+          : outer(source);
+        const steps = among.steps.map((s) => memorylessOne(s.node, (field) => inside(s.sources[field]!), scratch[s.slot]!));
+        const gives = inside(among.output);
+        run.push(() => {
+          const mask = clock.mask;
+          for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) {
+            let sum = 0;
+            for (let k = 0; k < others.length; k++) {
+              const other = others[k]!;
+              for (let f = 0; f < other.length; f++) theirs[f]![0] = other[f]!.values[i * other[f]!.stride]!;
+              for (let s = 0; s < steps.length; s++) steps[s]!(i);
+              sum += gives.values[i * gives.stride]!;
+            }
+            out[i] = sum;
+          }
+        });
+        break;
+      }
       case "constant": {
         // A constant that differs between copies: each lane its own value.
         const values = constants.get(entry.id);

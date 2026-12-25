@@ -5699,3 +5699,16 @@ Checked: type check, tests (one new in `test/downbeat.test.ts`), build, the scen
 - **Morph** has one, moved by two fingers: apart is higher and brighter, together lower and darker, round is rougher or smoother.
 
 Checked: type check, tests (`test/bend.test.ts`, `test/heard-scenes.test.ts`), build; the kind's sound measured on a tone, a saw, a chord and noise; and Morph in the studio on an emulated phone, two touches over a sound playing from the pad, the output's spectrum read. Not listened to, and not tried on a real phone.
+
+### Step 462: shapes that change one another (the owner: "focus on how different components within the scene interact with each other to produce striking visual effects on the basis of their own visual properties")
+
+`docs/mingling.md`. Five ways to interact were sketched to be played (`docs/mockups/interactions.html`: Merge, Interfere, Flow, Spread, Chase), and Merge grown into a scene.
+
+- **Confluence** (`web/scenes/confluence.ts`): twelve shapes under three rules, by hue, size and outline alone. Alike draw together and opposite push apart; where outlines touch they are one, sound and agree a little; company fills a shape until it turns to the far hue and throws off the rest. A finger or a sound is one more shape.
+- **`among`, a primitive** (`src/core/graph.ts`): for each other thing, a small patch without memory, added up. In the three engines alike (`test/among.test.ts`), and as lines with `their.x` (`among`, `web/scenes/lines.ts`).
+- **`contour`, an effect** (`src/library/effects.ts`): the picture as a map, near lights one body with one edge. In Add; a hold and a tap play it.
+- **A glow's outline**: `lobes` and `wavy`.
+
+Not yet: `among` in the editor; shapes of different entities knowing one another; more than some dozens.
+
+Checked: type check, tests (`test/among.test.ts`, `test/confluence.test.ts`, `test/effects.test.ts`), build, the scene check, flashing measured, and on an emulated phone in the studio, played and edited. Not listened to, and not tried on a real phone.

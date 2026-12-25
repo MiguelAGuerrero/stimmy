@@ -12,8 +12,13 @@
 //   since(when)            seconds since `when` was last not 0, 100 at most
 //   unless(x)              1 where x is 0, else 0: a "not" to multiply by
 //
-// and sin, cos, sqrt and hash, as a formula does.
+// and sin, cos, sqrt, atan2 and hash, as a formula does.
+//
+// `among` writes what one of several has to do with the rest (AmongNode,
+// src/core/graph.ts) in the same lines: worked out for each other one, whose
+// own values are `their.x`, and added up.
 
+import type { AmongNode } from "../../src/core/index.ts";
 import { parseFormula, type Expr, type NodeDefinition } from "../../src/scene/index.ts";
 
 type From = string | number;
@@ -39,6 +44,7 @@ export function written(lines: Readonly<Record<string, string>>, reads: Readonly
       sin: (a) => node({ op: "math", fn: "sin", a }),
       cos: (a) => node({ op: "math", fn: "cos", a }),
       sqrt: (a) => node({ op: "math", fn: "sqrt", a }),
+      atan2: (a, b) => node({ op: "math", fn: "atan2", a, b }),
       hash: (a) => node({ op: "math", fn: "hash", a }),
       round: (x) => floor(both("add", x, 0.5)),
       min: (a, b) => node({ op: "clamp", x: a, min: -most, max: b }),
@@ -84,4 +90,36 @@ export function written(lines: Readonly<Record<string, string>>, reads: Readonly
     } else nodes[name] = { op: "add", a: from, b: 0 };
   }
   return nodes;
+}
+
+/**
+ * For a block repeated (`repeats`): of each of `others`, what the last of
+ * `lines` for it comes to, added up; a node for each name `gives` says, of the
+ * line it says. The lines may read one another, the block's own names, and
+ * `their.` anything the others give; they are given names of their own
+ * ("pair x"), so none is taken for one of the block's. Each node has only the
+ * lines it needs. `others` has the block's copies first, in order, and a copy
+ * leaves itself out.
+ */
+export function among(others: AmongNode["others"], lines: Readonly<Record<string, string>>, gives: Readonly<Record<string, string>>, reads: Readonly<Record<string, string>> = {}): Record<string, NodeDefinition> {
+  const inside = Object.fromEntries(Object.keys(lines).map((name) => [name, `pair ${name}`]));
+  const theirs = Object.fromEntries(Object.keys(others[0] ?? {}).map((name) => [`their.${name}`, `@${name}`]));
+  const all = Object.fromEntries(Object.entries(written(lines, { ...reads, ...theirs, ...inside })).map(([name, node]) => {
+    const line = name.split(" part ")[0]!;
+    return [`pair ${name}`, Object.fromEntries(Object.entries(node).map(([field, ref]) => [field, typeof ref === "string" && ref.startsWith(`${line} part `) ? `pair ${ref}` : ref])) as unknown as AmongNode["nodes"][string]];
+  }));
+  return Object.fromEntries(Object.entries(gives).map(([name, line]) => {
+    const nodes: Record<string, AmongNode["nodes"][string]> = {};
+    const need = (id: unknown) => {
+      if (typeof id !== "string" || Object.hasOwn(nodes, id) || !Object.hasOwn(all, id)) return;
+      nodes[id] = all[id]!;
+      Object.values(all[id]!).forEach(need);
+    };
+    need(`pair ${line}`);
+    // Only what it reads of them: the rest would be waited for all the same.
+    const read = new Set(Object.values(nodes).flatMap((node) => Object.values(node)));
+    const its = others.map((other) => Object.fromEntries(Object.entries(other).filter(([field]) => read.has(`@${field}`))));
+    // Which copy it is becomes a number as the block is repeated.
+    return [name, { op: "among", others: its, self: "@index" as unknown as number, nodes, output: `pair ${line}` }];
+  }));
 }
