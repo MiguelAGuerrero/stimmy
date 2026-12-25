@@ -4902,7 +4902,7 @@ const IN_DESIGN: ReadonlySet<string> = new Set(["Transform", "Shape", "Appearanc
 /** The one row a view is, at the drawer's lowest and its usual height. */
 const BAR = ".low-bar, .value-tiles.scroll-x";
 /** The rows of a view swiped along, each kept where it was as the view is drawn again. */
-const SWIPED = ".played-tiles, .slot-chips, .focus-strategies";
+const SWIPED = ".played-tiles, .slot-chips, .focus-strategies, .chart-pads";
 const BY_VALUE: ReadonlySet<string> = new Set(["Transform", "Shape", "Appearance", "Effect", "Sound", "Layout", CURVE, PLACE]);
 
 /** An action on the canvas with its choices open: one that is a place gone to, or one by name. */

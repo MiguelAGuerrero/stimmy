@@ -5986,3 +5986,24 @@ Checked: type check, tests (`test/named.test.ts`, `test/scene-names.test.ts`), b
 - **`tempo`**, a word beside `beat`: the beats a minute the scene goes at now, followed as it is changed or tapped (`TEMPO`, `src/scene/beat.ts`; `src/library/senses.ts`). With it `beat - tap.ago * tempo / 60` is where in the beat the last tap fell, so what a scene calls early, or missed, is a formula of its own: `docs/judging-plan.md`.
 
 Checked: type check, tests (`test/beat.test.ts`), build, and on an emulated iPhone 13: `tempo` offered in the formula line, and a disc sized by it growing as the tempo is turned up. Not tried on a real phone.
+
+### Step 490: nothing moves under a press (the owner: "have an agent do an exhaustive crawl for any interactions that may also cause a layout shift", "and ensure we test each view of the drawer")
+
+Every control was pressed, dragged and typed in by a crawler, in every view of the drawer at its three heights, on a phone on its side, a tablet and a desktop, in Play, Mix and the sounds: some 5,500 presses, each measured before and after. What moved that was not asked to:
+
+- **The top bar.** Paused, Step once pushed Pause from under the finger and took Play's word. On a phone it now hangs under Pause, over the scene. The bin and the history are there in a built-in scene too, dimmed, so its first edit, which makes a copy, moves nothing.
+- **Edit alone** is the last of the drawer's first row always: the values beside the one open go before it (`showBand`, `web/main.ts`).
+- **The tabs of a layout and what it holds** stay in Slots as a handle is let go, and in a step of the layout, which keeps the layout's views too (`stepViews`, `web/ui/focus.ts`).
+- **How many**: of one copy there is nothing to share out, so who has what is dimmed, not gone.
+- **States**: with none yet, the room of the diagram is kept, and what adds one is a single row under it, swiped along; in the drawer's list, that row is over the states.
+- **Import** has Your sounds from the start.
+- **A row swiped along** stays where it was, and moves only if what was pressed is partly out of sight (`revealAcross`, `web/ui/shell.ts`).
+- **A layout made a curve** stays in the view it was picked in, now called Place.
+- **A refused number** says why over what is under it, never between the rows; and digits typed in a slot's field do not widen it.
+- **What a motion is to move**: the motions that cannot are dimmed in their places.
+- **The drawer at its highest** stays so as the sounds are opened from a voice.
+- **The loop editor and Mix**: a button is as wide for every word it may say.
+
+Left as they are: Images raising the drawer (step 477), a list one longer or shorter by what was added or removed, the views of another thing chosen being others, a search field opening along its row, and the lowest drawer coming up for a view that has no toolbar.
+
+Checked: the crawl again on what was changed, and what it had left out: long presses (some 300 controls held, nothing moves), the loop editor, and fields with the keyboard up, which is told in the page's `viewport` to cover it and never resize it. Not tried on a real phone.

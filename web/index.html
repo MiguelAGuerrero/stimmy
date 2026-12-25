@@ -160,14 +160,15 @@
       /* The scene running, and a menu to switch to another (Edit only: Play hides the bar but its mode button). */
       /* The scene running, and a menu to switch to another (Edit only: Play hides the bar but its mode button).
          The name shows; the native menu lies over it, unseen, so a tap opens the phone's own picker. */
-      #topbar .scene-menu { position: relative; flex: 0 1 auto; min-width: 48px; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; max-width: 40vw; height: 32px; padding: 0 var(--s2);
+      /* The room left over is after the scene's name: a longer one (an edit makes a copy, "Circle 2") moves nothing after it. */
+      #topbar .scene-menu { position: relative; margin-right: auto; flex: 0 1 auto; min-width: 48px; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; max-width: 40vw; height: 32px; padding: 0 var(--s2);
         font-size: var(--t-title); font-weight: 600; border: 1px solid transparent; border-radius: var(--r1); cursor: pointer; }
       #topbar .scene-menu span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
       #topbar .scene-menu::after { content: ""; flex: none; width: 6px; height: 6px; margin-top: -3px; border: solid var(--dim); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
       #topbar .scene-menu:hover, #topbar .scene-menu:focus-within { border-color: var(--line2); background: var(--raised); }
       #topbar .scene-menu select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
       /* A scene of one's own: its undo history (web/main.ts, docs/stack-plan.md). */
-      #topbar .doc-tools { flex: none; display: inline-flex; gap: 2px; margin-right: auto; }
+      #topbar .doc-tools { flex: none; display: inline-flex; gap: 2px; }
       #topbar .doc-button { flex: none; width: 32px; height: 32px; padding: 0; display: inline-grid; place-items: center; background: transparent; color: inherit; border: 1px solid transparent; border-radius: var(--r1); }
       #topbar .doc-button:disabled { opacity: 0.3; }
       #topbar .doc-button:not(:disabled):hover { border-color: var(--line2); background: var(--raised); }
@@ -918,6 +919,9 @@
       /* What the next one is to move, over them: its thing where there are several, then that one's values. */
       .motion-aim { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: var(--s2) 0; scrollbar-width: none; }
       .motion-aim::-webkit-scrollbar { display: none; }
+      .motion-moves { display: grid; grid-template-columns: minmax(0, 1fr); }
+      .motion-moves > .motion-aim { grid-area: 1 / 1; align-content: start; }
+      .motion-moves > [inert] { visibility: hidden; }
       .motion-aim-name { position: sticky; left: 0; z-index: 1; flex: none; align-self: stretch; display: grid; place-items: center start; min-width: 40px; padding-right: 6px; background: var(--panel); color: var(--dim); font-size: 13px; }
       .motion-aim .focus-chip { flex: none; min-height: 34px; padding: 0 10px; }
       .motion-aim .focus-chip svg.icon { width: 16px; height: 16px; color: var(--dim); }
@@ -1705,7 +1709,11 @@
         .layer-face { width: 30px; height: 30px; }
         .layer-row > :is(.layer-eye, .layer-bin, .layer-grip, .layer-group) { width: 32px; }
         .slot-now { flex-wrap: wrap; }
-        :is(.focus-bar, .controls) .slot-field { flex-shrink: 0; }
+        :is(.focus-bar, .controls) .slot-field { flex: 0 0 48px; width: 48px; padding: 0 4px; }
+        /* On one line whichever value is in hand, its name as wide as the longest. */
+        .slot-now { gap: 4px; }
+        .slot-now > b { min-width: 58px; }
+        .slot-now > .slot-same button { padding: 0 5px; }
         .state-within { max-width: 60%; }
       }
       /* Phone: the scene under a top bar, panels as drawers. */
@@ -2982,6 +2990,7 @@
       .import-row .import-into small { color: var(--dim); font-size: 12px; }
       .import-row .import-into svg:last-child { margin-left: auto; color: var(--faint); }
       .import-row .import-of { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .import-row .import-one { min-width: 92px; }
       .import-row .import-hear { flex: none; width: 44px; padding: 0; }
       .import-view .import-delete { flex: none; width: 44px; padding: 0; background: none; border-color: transparent; color: var(--dim); }
       .import-view :is(.import-one, .import-all) { flex: none; min-width: 72px; min-height: 36px; padding: 0 var(--s3); font-size: 13px; }
