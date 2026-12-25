@@ -11,10 +11,12 @@
 //                                beat: -1 half a beat early, 0 on it, 1 half late;
 //                                with `per: 4`, from its quarter of one
 //   { tells: "on", of: "hit" }   how well it was on it, 1 to 0, as it lands
+//   { tells: "missed", of: "hit" }  a beat that passed with none on it, while they are being played
 //   { tells: "set" }             as four of `setBy` have set it
 //
 // And how many have gone by, whole and part, is given as BEATS: a formula's
-// `beat`. A scene that says nothing of its beat has one all the same, of a second.
+// `beat`. How far now is from a beat is given too, as OFF_NOW: what a tap keeps as
+// it lands, its own on each thing (docs/judging-plan.md). A scene that says nothing of its beat has one all the same, of a second.
 
 import { type InputDefinitions, type Signal } from "./inputs.ts";
 
@@ -30,16 +32,20 @@ export interface BeatDefinition {
   readonly barBy?: string;
   /** An input it leans to: a tenth of how far off its nearest step it lands, and a little of its pace, as a band goes with whoever leads. */
   readonly leansTo?: string;
+  /** How far off a beat is still on it, as a share of the half beat there is on either side: 0.6 if absent. */
+  readonly room?: number;
 }
 
 /** What an input tells of the beat. */
 export type BeatInput =
   | { readonly every: number | "bar" }
   | { readonly tells: "set" }
-  | { readonly tells: "off" | "on"; readonly of: string; /** Of what: the nearest of so many a beat, 1 if absent. */ readonly per?: number };
+  | { readonly tells: "off" | "on" | "missed"; readonly of: string; /** Of what: the nearest of so many a beat, 1 if absent. */ readonly per?: number };
 
 /** The input that says how many beats have gone by: no scene defines it, and nothing offers to link it. */
 export const BEATS = "beats gone by";
+/** And the one that says how far off now is from the nearest beat, as it is heard: -1 as early as is still on it, 0 on it, 1 as late, or further. */
+export const OFF_NOW = "how far off now";
 
 /** The beat as it runs. */
 export interface Beat {
@@ -60,10 +66,22 @@ export interface Beat {
   /** Whose each input that is judged was a step ago, and how far off its last was. */
   readonly was: Record<string, readonly string[]>;
   readonly off: Record<string, number>;
+  /** How much of half a beat is on it. */
+  readonly room: number;
+  /** What each input that tells of a miss knows of the beats that passed. */
+  readonly passed: Record<string, Passed>;
   /** When the last few that may set it came, in seconds. */
   taps: number[];
   /** Seconds it has run. */
   time: number;
+}
+
+/** The last beat that can no longer be answered, the last that was, when the last tap came, in seconds, and which setting of the beat they are counted by. */
+interface Passed {
+  closed: number;
+  answered: number;
+  landed: number;
+  sets: number;
 }
 
 export const LEAST_BPM = 30;
@@ -75,8 +93,8 @@ const ALIKE = 0.18;
 const [SHORTEST, LONGEST] = [60 / MOST_BPM, 1.6];
 /** Within this share of a pace there is, or of twice or half it, and this near a beat, four evenly play along with it. */
 const [ALONG, NEAR] = [0.12, 0.35];
-/** Off by this share of half a beat, a tap is not on it at all. */
-const NOT_ON = 0.6;
+/** Off by this share of half a beat, a tap is not on it at all, where the scene does not say. */
+const ROOM = 0.6;
 /** What a step is, of a beat, how much of how far off it one is leaned to, and how much of that the pace is. */
 const [STEP, LEANS, PACES] = [1 / 4, 0.1, 0.005];
 
@@ -86,11 +104,16 @@ export function createBeat(definition: BeatDefinition | undefined): Beat {
   if (definition !== undefined && !Number.isFinite(definition.bpm)) throw new Error(`the scene's beat has ${definition.bpm} beats a minute`);
   const bar = definition?.bar ?? BAR;
   if (!Number.isInteger(bar) || bar < 1) throw new Error(`the scene's beat has ${bar} beats in a bar`);
-  return { at: 0, upTo: 0, sets: 0, period: definition === undefined ? 1 : periodOf(definition.bpm), bar, ...(definition?.setBy === undefined ? {} : { setBy: definition.setBy }), ...(definition?.barBy === undefined ? {} : { barBy: definition.barBy }), ...(definition?.leansTo === undefined ? {} : { leansTo: definition.leansTo }), late: 0, was: {}, off: {}, taps: [], time: 0 };
+  const room = definition?.room ?? ROOM;
+  if (!(room > 0 && room <= 1)) throw new Error(`the scene's beat has room for ${room} of half a beat`);
+  return { at: 0, upTo: 0, sets: 0, period: definition === undefined ? 1 : periodOf(definition.bpm), bar, ...(definition?.setBy === undefined ? {} : { setBy: definition.setBy }), ...(definition?.barBy === undefined ? {} : { barBy: definition.barBy }), ...(definition?.leansTo === undefined ? {} : { leansTo: definition.leansTo }), late: 0, was: {}, off: {}, room, passed: {}, taps: [], time: 0 };
 }
 
 /** How far `at` is from its nearest beat, -1 (half a beat before one) to 1. */
 export const offBeat = (at: number): number => 2 * (at - Math.round(at));
+
+/** What OFF_NOW is, now. */
+export const offNow = (beat: Beat): number => Math.min(1, Math.max(-1, offBeat(beat.at - beat.late / beat.period) / beat.room));
 
 const NOBODY: readonly string[] = [];
 /**
@@ -132,6 +155,30 @@ function setTo(beat: Beat, gap: number): void {
   beat.period = gap;
   const last = beat.bar - 1;
   beat.at = Math.max(last, Math.round((heard - last) / beat.bar) * beat.bar + last) + beat.late / gap;
+}
+
+/**
+ * Whether a beat has just passed with nothing on it, `heard` being how many
+ * have gone by and `landed` whether one lands now: each answers only the beat
+ * it is on. Only while they are being played, up to a bar after the last, so
+ * a scene left alone is never told it missed.
+ */
+function misses(beat: Beat, input: string, heard: number, landed: boolean): boolean {
+  const closed = Math.floor(heard - beat.room / 2);
+  const passed = (beat.passed[input] ??= { closed, answered: Number.NaN, landed: -Infinity, sets: beat.sets });
+  // Set anew, or gone back: counted from here, and what set it is on it.
+  if (passed.sets !== beat.sets || closed < passed.closed - 1) {
+    passed.sets = beat.sets;
+    passed.closed = closed;
+    passed.answered = Math.round(heard);
+  }
+  if (landed) {
+    passed.landed = beat.time;
+    if (Math.abs(offBeat(heard)) < beat.room) passed.answered = Math.round(heard);
+  }
+  if (closed <= passed.closed) return false;
+  passed.closed = closed;
+  return passed.answered !== closed && beat.time - passed.landed <= beat.bar * beat.period;
 }
 
 /**
@@ -184,7 +231,8 @@ export function stepBeat(beat: Beat, inputs: InputDefinitions, signals: readonly
   // Gone back further than it is ever put right by: told again from there.
   const before = beat.upTo > beat.at + 0.5 ? beat.at : beat.upTo;
   beat.upTo = Math.max(before, beat.at);
-  const out: Signal[] = [{ input: BEATS, value: beat.at }];
+  const heard = beat.at - beat.late / beat.period;
+  const out: Signal[] = [{ input: BEATS, value: beat.at }, { input: OFF_NOW, value: offNow(beat) }];
   for (const input in inputs) {
     const tells = inputs[input]!.beat;
     if (tells === undefined) continue;
@@ -194,13 +242,15 @@ export function stepBeat(beat: Beat, inputs: InputDefinitions, signals: readonly
       if (opens || Math.floor(beat.upTo / every + 1e-9) > Math.floor(before / every + 1e-9)) out.push({ input, value: 1 });
     } else if (tells.tells === "set") {
       if (set) out.push({ input, value: 1 });
+    } else if (tells.tells === "missed") {
+      if (misses(beat, input, heard * (tells.per ?? 1), landing(tells.of))) out.push({ input, value: 1 });
     } else {
       const landed = landing(tells.of);
       const key = tells.per === undefined ? tells.of : `${tells.of} ${tells.per}`;
-      if (landed) beat.off[key] = offBeat((beat.at - beat.late / beat.period) * (tells.per ?? 1));
+      if (landed) beat.off[key] = offBeat(heard * (tells.per ?? 1));
       const off = beat.off[key] ?? 0;
       if (tells.tells === "off") out.push({ input, value: off });
-      else if (landed) out.push({ input, value: Math.max(0, 1 - Math.abs(off) / NOT_ON) });
+      else if (landed) out.push({ input, value: Math.max(0, 1 - Math.abs(off) / beat.room) });
     }
   }
   return out;

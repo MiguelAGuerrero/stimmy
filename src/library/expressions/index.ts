@@ -17,7 +17,7 @@
 //   leads  takes up the pace it is tapped at, and slows it to a calm breath
 //   state  on from what is played lately, off by what comes after
 
-import type { ExpressionDefinition, NodeDefinition } from "../../scene/index.ts";
+import { OFF_NOW, type ExpressionDefinition, type NodeDefinition } from "../../scene/index.ts";
 
 /**
  * On `start`, moves from `from` (read at that moment) to `to` over `duration`
@@ -828,7 +828,7 @@ const TAPS = {
     x: { shape: "direction", default: 0, label: "across", about: "where a tap lands, left to right" },
     y: { shape: "direction", default: 0, label: "up", about: "where a tap lands, down to up" },
   },
-  outputs: { count: "level", pace: "level", recent: "level", strength: "level", steady: "level", across: "direction", up: "direction" },
+  outputs: { count: "level", pace: "level", recent: "level", strength: "level", steady: "level", timed: "level", off: "direction", across: "direction", up: "direction" },
   knobs: { within: { default: 4, min: 0.5, max: 8, about: "seconds it looks back" } },
   nodes: {
     landed: { preset: "gate", input: "tap" },
@@ -847,6 +847,16 @@ const TAPS = {
     strength: { op: "add", a: "hit.amount", b: 0 },
     evened: { expression: "eases", in: { to: "past steady" } },
     steady: { op: "add", a: "evened.amount", b: 0 },
+    // How far off the scene's beat it was, and how well on it: 0 until there is one, which was on nothing.
+    offAt: { op: "latch", value: OFF_NOW, when: "landed.on" },
+    slidOff: { expression: "eases", in: { to: "offAt" }, knobs: { time: 0.07 } },
+    off: { op: "add", a: "slidOff.amount", b: 0 },
+    offTwice: { op: "multiply", a: OFF_NOW, b: OFF_NOW },
+    offBy: { op: "math", fn: "sqrt", a: "offTwice" },
+    timedNow: { op: "mix", a: 1, b: 0, t: "offBy" },
+    timedAt: { op: "latch", value: "timedNow", when: "landed.on" },
+    slidTimed: { expression: "eases", in: { to: "timedAt" }, knobs: { time: 0.07 } },
+    timed: { op: "add", a: "slidTimed.amount", b: 0 },
     atX: { op: "latch", value: "x", when: "landed.on" },
     atY: { op: "latch", value: "y", when: "landed.on" },
     slidX: { expression: "eases", in: { to: "atX" }, knobs: { time: 0.07 } },
@@ -915,6 +925,8 @@ export const TAP_MEMORY = {
   tapRecent: alone(TAPS, "recent", "tap recent", "how recent the last tap is: full as it lands"),
   tapStrength: alone(TAPS, "strength", "tap strength", "how strong the last tap was"),
   tapSteady: alone(TAPS, "steady", "tap steady", "whether the last four taps came evenly"),
+  tapTimed: alone(TAPS, "timed", "tap on the beat", "how well the last tap was on the beat"),
+  tapOff: alone(TAPS, "off", "tap early or late", "how far the last tap was from the beat: early, or late"),
   tapAcross: alone(TAPS, "across", "tap across", "where the last tap landed, left to right"),
   tapUp: alone(TAPS, "up", "tap up", "where the last tap landed, down to up"),
 } as const;
