@@ -347,8 +347,24 @@ const rowsShown = (of: ShapeOf, ui: Ui) => {
   return ui.measuring === undefined ? rows : measuredRows(rows, { ...ui.measuring, kind: componentKind({ kind: of.shape.kind }, ui.registry) });
 };
 
+/** What a body's rows write: each onto what the last one left, so two moved by one finger are both kept. */
+export interface Written<T extends Made> {
+  made: T;
+  readonly set: (made: Made) => string | undefined;
+}
+export const writing = <T extends Made>(made: T, set: (made: Made) => string | undefined): Written<T> => {
+  const its: Written<T> = { made, set: (next) => {
+    const refused = set(next);
+    if (refused === undefined) its.made = next as T;
+    return refused;
+  } };
+  return its;
+};
+
 /** Writes a held shape's property `key`: its knob's, for a library shape that has one, else the shape written out, as large in its room as it was. */
-const writer = (made: EntryUse | ShapeMade, of: ShapeOf, ui: Ui, set: (made: Made) => string | undefined, key: string) => (value: Formula): string | undefined => {
+const writer = (its: Written<EntryUse | ShapeMade>, ui: Ui, key: string) => (value: Formula): string | undefined => {
+  const { made, set } = its;
+  const of = shapeOf(made, ui.registry)!;
   if (isEntryUse(made) && of.fromKnob[key] !== undefined && typeof value === "number") return set({ ...made, knobs: { ...(made.knobs ?? {}), [of.fromKnob[key]!]: value } });
   return set(sizedAsBefore(made, { ...of.shape, properties: { ...(of.shape.properties ?? {}), [key]: value }, ...(made.over === undefined ? {} : { over: made.over }) }, ui.registry));
 };
@@ -365,7 +381,8 @@ export function shapeBody(made: EntryUse | ShapeMade, ui: Ui, set: (made: Made) 
   const of = shapeOf(made, ui.registry);
   if (of === undefined) return undefined;
   const box = el("div", "made shape-body");
-  for (const row of rowsShown(of, ui)) box.append(propertyRow(row, row.base, ui, writer(made, of, ui, set, row.sets ?? row.key), `shape:${path}/${row.key}`));
+  const its = writing(made, set);
+  for (const row of rowsShown(of, ui)) box.append(propertyRow(row, row.base, ui, writer(its, ui, row.sets ?? row.key), `shape:${path}/${row.key}`));
   return box;
 }
 
@@ -375,7 +392,7 @@ export function shapeBody(made: EntryUse | ShapeMade, ui: Ui, set: (made: Made) 
  * make sense"), over where the layout puts it. Kept where the engine reads it (`controlsOf`): a shape written out
  * has them among its properties, a library shape or a layout in its `path`.
  */
-export function placeRows(made: ShapeMade | EntryUse | Arrangement, ui: Ui, set: (made: Made) => string | undefined, path: string): { readonly transform: HTMLElement[]; readonly opacity: HTMLElement[] } {
+export function placeRows(made: ShapeMade | EntryUse | Arrangement, ui: Ui, set: (made: Made) => string | undefined, path: string, its: Written<ShapeMade | EntryUse | Arrangement> = writing(made, set)): { readonly transform: HTMLElement[]; readonly opacity: HTMLElement[] } {
   const out = { transform: [] as HTMLElement[], opacity: [] as HTMLElement[] };
   const place = ui.registry.place ?? {};
   const own = isShapeMade(made) ? made.properties ?? {} : ((made as EntryUse | Arrangement).path ?? {}) as Readonly<Record<string, Formula | undefined>>;
@@ -385,7 +402,7 @@ export function placeRows(made: ShapeMade | EntryUse | Arrangement, ui: Ui, set:
     const value = own[key] ?? spec.rest;
     const open = key === "x" || key === "y";
     const range = key === "scale" ? { min: 0, max: Math.max(2, typeof value === "number" ? 2 * value : 2) } : spec.range ?? (key === "angle" ? { min: -180, max: 180 } : { min: -100, max: 100 });
-    const write = (next: Formula): string | undefined => (isShapeMade(made) ? set({ ...made, properties: { ...(made.properties ?? {}), [key]: next } }) : typeof next !== "number" ? "a number" : set({ ...made, path: { ...((made as EntryUse | Arrangement).path ?? {}), [key]: next } } as Made));
+    const write = (next: Formula): string | undefined => (isShapeMade(its.made) ? its.set({ ...its.made, properties: { ...(its.made.properties ?? {}), [key]: next } }) : typeof next !== "number" ? "a number" : its.set({ ...its.made, path: { ...((its.made as EntryUse | Arrangement).path ?? {}), [key]: next } } as Made));
     (key === "opacity" ? out.opacity : out.transform).push(propertyRow({ key, label: spec.label ?? key, rest: spec.rest, range, ...(open ? { open } : {}) }, value, ui, write, `place:${path}/${key}`));
   }
   return out;
@@ -398,12 +415,13 @@ export function placeRows(made: ShapeMade | EntryUse | Arrangement, ui: Ui, set:
 export function shapeSections(made: EntryUse | ShapeMade, ui: Ui, set: (made: Made) => string | undefined, path: string): { readonly transform: HTMLElement[]; readonly shape: HTMLElement[]; readonly appearance: HTMLElement[]; /** Of those, its first colour. */ readonly colour: HTMLElement[] } | undefined {
   const of = shapeOf(made, ui.registry);
   if (of === undefined) return undefined;
-  const placed = placeRows(made, ui, set, path);
+  const its = writing(made, set);
+  const placed = placeRows(made, ui, set, path, its as Written<ShapeMade | EntryUse | Arrangement>);
   const out = { transform: placed.transform, shape: [] as HTMLElement[], appearance: [] as HTMLElement[], colour: [] as HTMLElement[] };
   let first: string | undefined;
   const sections = of.kind.properties as Readonly<Record<string, { readonly section?: string }>>;
   for (const row of rowsShown(of, ui)) {
-    const line = propertyRow(row, row.base, ui, writer(made, of, ui, set, row.sets ?? row.key), `shape:${path}/${row.key}`);
+    const line = propertyRow(row, row.base, ui, writer(its, ui, row.sets ?? row.key), `shape:${path}/${row.key}`);
     (sections[row.key]?.section === "appearance" ? out.appearance : out.shape).push(line);
     const colour = /^(.+)\.[lch]$/.exec(row.key)?.[1];
     if (colour !== undefined && colour === (first ??= colour)) out.colour.push(line);

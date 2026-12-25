@@ -376,6 +376,62 @@
       .value-tile.set-picture.moved { border-color: color-mix(in srgb, var(--c) 60%, transparent); }
       .set-side > .size-lock { min-width: 0 !important; width: 52px; min-height: 28px; height: 28px; padding: 0; display: grid; place-items: center; }
       .set-side > .size-lock small { display: none; }
+      /* A view with the drawer to itself (docs/mockups/roomy-drawer.html): its pictures as tall as there is room for, each with its sliders. */
+      .focus-body > .level-section:has(> .value-room) { display: flex; flex-direction: column; min-height: 100%; }
+      .value-room { flex: 1 0 auto; display: flex; flex-direction: column; gap: 8px; }
+      .value-card { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+      .value-card.wide, .value-card:has(.linked-row > :is(.tray, .row-tag)) { flex: 1 0 auto; display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 10px; }
+      .value-card.wide > .set-rows { align-self: center; }
+      .card-side { flex: 1 0 auto; display: flex; flex-direction: column; gap: 4px; }
+      .value-tile.card-picture { position: relative; flex: 1 0 auto; width: 100%; min-height: 76px; padding: 0; overflow: hidden; border: 1px solid var(--line2); border-radius: 12px; background: var(--well, #090910); touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
+      .value-tile.card-picture > .value-picture { inset: 4px; }
+      .value-tile.card-picture > :is(small, b) { display: none; }
+      .value-tile.card-picture.moved { border-color: color-mix(in srgb, var(--c) 60%, transparent); }
+      .card-side > .size-lock { flex: none; width: 100%; min-width: 0 !important; height: 32px; min-height: 32px; padding: 0; display: grid; place-items: center; }
+      .card-side > .size-lock small { display: none; }
+      .value-cards { flex: 1.1 0 auto; display: flex; flex-wrap: wrap; gap: 8px 12px; }
+      .value-cards > .value-card { flex: 1 0 calc((100% - 24px) / 3); max-width: 100%; }
+      .value-cards > .value-card:has(.linked-row > :is(.tray, .row-tag)) { flex-basis: 100%; }
+      .focus-bar .value-rows .value-card .num:not(.row-tag, .row-wire) { grid-template-columns: 26px minmax(0, 1fr) 26px; min-height: 0; padding: 0; }
+      .focus-bar .value-rows .value-card .num:not(.row-tag, .row-wire) > .num-head > .knob-name { grid-column: 1 / 3; grid-row: 1; }
+      .focus-bar .value-rows .value-card .num:not(.row-tag, .row-wire) > .row-link { grid-column: 3; grid-row: 1; justify-self: end; width: 30px; height: 32px; min-height: 0; }
+      .focus-bar .value-rows .value-card .num:not(.row-tag, .row-wire) > .num-head > .num-nudge { grid-column: 1; grid-row: 2; width: 26px; height: 36px; }
+      .focus-bar .value-rows .value-card .num:not(.row-tag, .row-wire) > .num-head > .num-field { grid-column: 2; grid-row: 2; width: 100%; height: 34px; text-align: center; padding: 0 2px; }
+      .focus-bar .value-rows .value-card .num:not(.row-tag, .row-wire) > .num-head > .num-field + .num-nudge { grid-column: 3; grid-row: 2; }
+      .focus-bar .value-rows .value-card .num:not(.row-tag, .row-wire) > .num-track > .num-rail { grid-column: 1 / -1; grid-row: 3; margin: 0 11px; height: 32px; }
+      .focus-bar .value-rows .value-card.wide .num:not(.row-tag, .row-wire) { grid-template-columns: minmax(0, 1fr) 30px 60px 30px 32px; }
+      .focus-bar .value-rows .value-card.wide .num:not(.row-tag, .row-wire) > .num-head > .knob-name { grid-column: 1; }
+      .focus-bar .value-rows .value-card.wide .num:not(.row-tag, .row-wire) > .num-head > .num-nudge { grid-column: 2; grid-row: 1; }
+      .focus-bar .value-rows .value-card.wide .num:not(.row-tag, .row-wire) > .num-head > .num-field { grid-column: 3; grid-row: 1; }
+      .focus-bar .value-rows .value-card.wide .num:not(.row-tag, .row-wire) > .num-head > .num-field + .num-nudge { grid-column: 4; grid-row: 1; justify-self: stretch; }
+      .focus-bar .value-rows .value-card.wide .num:not(.row-tag, .row-wire) > .row-link { grid-column: 5; width: 32px; }
+      .focus-bar .value-rows .value-card.wide .num:not(.row-tag, .row-wire) > .num-track > .num-rail { grid-row: 2; }
+      /* How it looks, a part at a time: a tab each, its colour and what goes with it. */
+      .part-tabs { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+      .part-tab { position: relative; min-width: 0; height: 66px; padding: 0; overflow: hidden; border: 1px solid var(--line2); border-radius: 12px; background: var(--well, #090910); color: var(--dim); font: inherit; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
+      .part-tab[aria-selected="true"] { border-color: var(--accent); background: #1d2350; color: var(--text); }
+      .part-tab > :is(.value-picture, svg, .value-swatch) { position: absolute; inset: 3px 3px 20px; width: auto; height: auto; pointer-events: none; }
+      .part-tab > svg { width: 22px; height: 22px; margin: 9px auto 0; }
+      .part-tab > .value-swatch { inset: 10px 14px 26px; }
+      .part-tab > small { position: absolute; inset: auto 2px 4px; overflow: hidden; font-size: 12px; text-align: center; text-overflow: ellipsis; white-space: nowrap; text-transform: capitalize; pointer-events: none; }
+      .part-tab.moved::after { content: ""; position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+      .part-tab.said { box-shadow: inset 0 0 0 1px var(--state, var(--accent)); }
+      .part-colour { flex: 1 0 84px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+      .part-colour:has(> .falls-pad) { grid-template-columns: minmax(0, 1fr) 116px; }
+      .part-colour > .colour-area > .colour-field { position: absolute; inset: 0; height: 100%; }
+      .falls-pad { position: relative; overflow: hidden; border: 1px solid var(--line2); border-radius: 8px; background: #4b4f78; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+      .falls-pad > .value-picture { position: absolute; inset: 0; }
+      .value-cells { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 8px; }
+      .value-cells > .linked-row:has(> :is(.tray, .row-tag, .num-why:not(:empty))) { grid-column: 1 / -1; }
+      .focus-bar .value-rows .value-cells .num:not(.row-tag, .row-wire) { grid-template-columns: minmax(0, 1fr) 30px; min-height: 0; padding: 0; }
+      .focus-bar .value-rows .value-cells .num:not(.row-tag, .row-wire) > .num-head > .knob-name { grid-column: 1 / -1; grid-row: 1; color: var(--dim); font-size: 12px; }
+      .focus-bar .value-rows .value-cells .num:not(.row-tag, .row-wire) > .num-head > .num-field { grid-column: 1; grid-row: 2; width: 100%; height: 34px; padding: 0 2px; text-align: center; }
+      .focus-bar .value-rows .value-cells .num:not(.row-tag, .row-wire) > .row-link { grid-column: 2; grid-row: 2; width: 30px; }
+      .focus-bar .value-rows .value-cells .num:not(.row-tag, .row-wire) > :is(.num-track, .num-head > .num-nudge), .focus-bar .value-rows .value-cells .num:not(.row-tag, .row-wire) > .num-head > .num-nudge { display: none; }
+      .focus-body > .level-section:has(> .value-room > .part-tabs):not(:last-child) { min-height: 0; }
+      .beside-values.has-opacity > :is(.layer-look, .tiles-head:first-child) { display: none; }
+      .focus-bar .blend-rows { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 4px; }
+      .focus-bar .blend-rows .focus-pattern-rule { display: none; }
       .blend-rows { flex-wrap: nowrap; margin-bottom: 8px; }
       .guide-mark .box-tools { transition: none; }
       body[data-mode="play"] .focus-bar { display: none; }
@@ -655,7 +711,7 @@
       .value-pictures.short .pictured-tile > .value-picture { inset: 3px auto 3px 3px; width: calc(var(--tall) - 8px); }
       .value-picture { display: block; overflow: hidden; }
       .value-picture > svg { display: block; width: 100%; height: 100%; overflow: visible; }
-      .value-picture.of-shadow { border-radius: 9px; background: #c9cfe6; }
+      .value-picture.of-shadow { border-radius: 9px; background: #4b4f78; }
       .value-picture.of-opacity { border-radius: 9px; background: repeating-conic-gradient(#2b2f45 0 25%, #141623 0 50%) 0 0 / 16px 16px; }
       .value-picture.of-colour > .colour-area { display: block; width: 100%; height: 100%; pointer-events: none; }
       .value-picture.of-colour canvas { width: 100%; height: 100%; border-radius: 9px; }
@@ -833,6 +889,10 @@
       .focus-bar .value-rows .num:not(.row-tag, .row-wire) > .num-head > .num-field + .num-nudge { grid-column: 5; }
       .focus-bar .value-rows .num:not(.row-tag, .row-wire) > .num-track > .num-rail { margin: 0 11px; }
       .focus-bar .value-rows .num:not(.row-tag, .row-wire) > .row-link { grid-column: 6; width: 32px; }
+      .focus-bar .value-rows .layer-look > .value-set { flex: 1; }
+      .focus-bar .value-rows .layer-look .num:not(.row-tag, .row-wire) { grid-template-columns: 0 minmax(0, 1fr) 28px 50px 28px 0; }
+      .focus-bar .value-rows .value-card .num.row-tag { grid-template-columns: 58px minmax(0, 1fr) 42px 30px 28px; column-gap: 4px; }
+      .focus-bar .value-rows .value-card .num.row-tag .num-field { width: 42px; padding: 0 4px; }
       :is(.focus-bar, .controls) .fixed-badge { display: none; }
       .controls > .linked-row > select.pick { margin-bottom: var(--s2); }
       .row-link { grid-column: 4; grid-row: 1; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 20px; background: none; color: var(--dim); font: inherit; }
