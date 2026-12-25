@@ -18,6 +18,7 @@
 
 import { delayed } from "./delay.ts";
 import { keepFinite } from "./finite.ts";
+import { amongLoop } from "./among.ts";
 import { CURVES, MATHS, SHAPES, NEVER, compile, type CompiledGroup, type CompiledNode, type Node, type Source } from "./graph.ts";
 import type { Patch } from "./link.ts";
 import { carryState, createState, type GroupState, type LinkState, type NodeState, type State } from "./step.ts";
@@ -366,27 +367,18 @@ function bindLanes(patches: readonly Patch[], state: LaneState, varying: Readonl
         break;
       }
       case "among": {
-        const among = entry.among!;
-        const others = among.others.map((other) => other.map(outer));
-        const theirs = (others[0] ?? []).map(() => new Float64Array(1));
-        const scratch = among.steps.map(() => new Float64Array(1));
-        const inside = (source: Source): Column =>
-          source.kind === "theirs" ? { values: theirs[source.index] ?? new Float64Array(1), stride: 0 }
-          : source.kind === "local" ? { values: scratch[source.index]!, stride: 0 }
-          : outer(source);
-        const steps = among.steps.map((s) => memorylessOne(s.node, (field) => inside(s.sources[field]!), scratch[s.slot]!));
-        const gives = inside(among.output);
+        const loop = amongLoop(entry.among!);
+        const others = entry.among!.others.map((other) => other.map(outer));
+        const reads = loop.outers.map(outer);
+        const { values, at } = loop;
         run.push(() => {
           const mask = clock.mask;
           for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) {
-            let sum = 0;
-            for (let k = 0; k < others.length; k++) {
+            for (let k = 0; k < reads.length; k++) values[at + k] = reads[k]!.values[i * reads[k]!.stride]!;
+            out[i] = loop.run(others.length, (k) => {
               const other = others[k]!;
-              for (let f = 0; f < other.length; f++) theirs[f]![0] = other[f]!.values[i * other[f]!.stride]!;
-              for (let s = 0; s < steps.length; s++) steps[s]!(i);
-              sum += gives.values[i * gives.stride]!;
-            }
-            out[i] = sum;
+              for (let f = 0; f < other.length; f++) values[f] = other[f]!.values[i * other[f]!.stride]!;
+            });
           }
         });
         break;

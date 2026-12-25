@@ -46,3 +46,13 @@ test("others that differ, a name none gives, a memory inside and a loop are refu
   refused({ nodes: { was: { op: "previous", x: "@x" } } }, /memoryless/);
   refused({ nodes: { a: { op: "add", a: "b", b: 0 }, b: { op: "add", a: "a", b: 0 } } }, /loop/);
 });
+
+test("the most, the least, and only some: those passed over are none, and with none left it is 0", () => {
+  const over = (at: number, fold?: "most" | "least"): Node => ({
+    op: "among", others: [{ x: 5 }, { x: -3 }, { x: 8 }, { x: 1 }], self: 2,
+    nodes: { less: { op: "multiply", a: "@x", b: -1 }, is: { op: "compare", a: "@x", test: ">", b: at } },
+    output: "less", only: "is", ...(fold === undefined ? {} : { fold }),
+  });
+  const state = once({ all: over(-9), most: over(-9, "most"), least: over(-9, "least"), some: over(0), someMost: over(0, "most"), none: over(6), noneLeast: over(6, "least") });
+  assert.deepEqual(Object.values(state.nodes).map(({ output }) => output), [-3, 3, -5, -6, -1, 0, 0]);
+});

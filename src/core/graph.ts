@@ -149,7 +149,15 @@ export interface AmongNode {
   readonly self?: number;
   readonly nodes: Readonly<Record<string, Node>>;
   readonly output: Ref;
+  /** Only the others for which this is not 0 count; the rest of `nodes` is not worked out for one passed over. */
+  readonly only?: Ref;
+  /** The most, or the least, any came to, rather than all of it added up. Of none, 0. */
+  readonly fold?: "most" | "least";
 }
+
+/** What an among has come to with one more of them, the `k`th, giving `next`. */
+export const folded = (fold: AmongNode["fold"], so: number, next: number, k: number): number =>
+  fold === undefined ? so + next : k === 0 ? next : fold === "most" ? Math.max(so, next) : Math.min(so, next);
 
 /** The age `recall` gives an event that never happened: long ago, but a finite number, so state still saves as JSON. */
 export const NEVER = 1e9;
@@ -240,6 +248,8 @@ export interface CompiledAmong {
   readonly others: readonly (readonly Source[])[];
   readonly steps: readonly CompiledStep[];
   readonly output: Source;
+  readonly fold: AmongNode["fold"];
+  readonly only?: Source;
 }
 
 export interface CompiledNode {
@@ -314,7 +324,7 @@ function refsOf(node: Node): Record<string, Ref> {
       node.others.forEach((other, k) => {
         if (k !== node.self) for (const [name, ref] of Object.entries(other)) refs[`${k} ${name}`] = ref;
       });
-      for (const ref of [...Object.values(node.nodes).flatMap((inner) => Object.values(refsOf(inner))), node.output]) {
+      for (const ref of [...Object.values(node.nodes).flatMap((inner) => Object.values(refsOf(inner))), node.output, ...(node.only === undefined ? [] : [node.only])]) {
         if (typeof ref === "string" && !ref.startsWith("@") && !Object.hasOwn(node.nodes, ref)) refs[`of ${ref}`] = ref;
       }
       return refs;
@@ -354,6 +364,7 @@ export function renameRefs(node: Node, rename: (ref: string) => Ref): Node {
       others: node.others.map((other) => Object.fromEntries(Object.entries(other).map(([name, ref]) => [name, one(ref)]))),
       nodes: Object.fromEntries(Object.entries(node.nodes).map(([id, n]) => [id, renameFields(n, inner)])),
       output: inner(node.output),
+      ...(node.only === undefined ? {} : { only: inner(node.only) }),
     };
   }
   return renameFields(node, one);
@@ -618,7 +629,7 @@ export function* compiling(patch: Patch): Pieces<Compiled> {
       const inner = node.nodes[name] as Memoryless;
       return { node: inner, sources: sourcesOf(inner, resolve), slot: index.get(name)! };
     });
-    return { others: all.filter((_, k) => k !== node.self), steps, output: resolve(node.output) };
+    return { others: all.filter((_, k) => k !== node.self), steps, output: resolve(node.output), fold: node.fold, ...(node.only === undefined ? {} : { only: resolve(node.only) }) };
   };
 
   for (const [id, node] of nodes) {

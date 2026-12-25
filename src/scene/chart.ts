@@ -13,6 +13,11 @@
 // before, the one after, the nearest, all the others, the group; from the
 // group, its copies. Which copies those are is worked out once, as the patch
 // is built, from where each is at rest, so a reading is a node like any other.
+// Two are worked out as it runs, from where each copy is and how large it is
+// by then: those it is `touching`, and those `near` it. What it has to do with
+// them all is a value of each copy's too (`MEETING`): how far the closest is,
+// how many it touches, how many are near, and where it is itself.
+//
 // Where a selector finds several they are made one: the most, the least or the
 // average; where it finds none, nothing is so.
 //
@@ -24,24 +29,66 @@
 // other, and a state itself, without a loop. All of it compiles to the core's
 // nodes; nothing here runs.
 
-import type { Node, Property } from "../core/index.ts";
+import type { Node, Property, Ref } from "../core/index.ts";
 import type { NodeDefinition } from "./entity.ts";
 import type { Scope } from "./formula.ts";
 import { heardBy, ownOf } from "./reach.ts";
 
 /** Finds components from one: absent, the one that reads. */
-export const SELECTORS = ["group", "previous", "next", "nearest", "others", "copies"] as const;
+export const SELECTORS = ["group", "previous", "next", "nearest", "touching", "near", "others", "copies"] as const;
 export type Selector = (typeof SELECTORS)[number];
 export const FOLDS = ["most", "average", "least"] as const;
 export type Fold = (typeof FOLDS)[number];
 /** The selectors that may find several. */
-export const MANY: ReadonlySet<Selector> = new Set(["nearest", "others", "copies"]);
+export const MANY: ReadonlySet<Selector> = new Set(["nearest", "touching", "near", "others", "copies"]);
+/** Those worked out as it runs, from where the copies are. */
+export const MOVING: ReadonlySet<Selector> = new Set(["touching", "near"]);
+/**
+ * What a copy is among the rest, now, in pixels of its group: from its edge to
+ * the closest other's (less than 0, how deep in it), how many it touches, how
+ * many are near (closer, edge to edge, than their two sizes; those it touches
+ * too), and where its middle is, from its group's.
+ */
+export const MEETING = ["its gap", "its touching", "its near", "its across", "its down"] as const;
+export type Meeting = (typeof MEETING)[number];
+export const isMeeting = (read: string): read is Meeting => (MEETING as readonly string[]).includes(read);
+
+/** Where one of a group's copies is and how large, as the nodes and properties that say so. */
+export interface Body {
+  readonly x: Ref;
+  readonly y: Ref;
+  /** From its middle to its edge: what of its own adds up to that, before its scale. */
+  readonly radius: readonly { readonly ref: Ref; readonly times: number }[];
+  readonly scale: Ref;
+}
+/** Where each of `bodies` is and how large, given what each name is now. */
+const placedBy = (bodies: readonly Body[], now: (ref: string) => number | undefined) => {
+  const at = (ref: Ref) => (typeof ref === "number" ? ref : now(ref) ?? 0);
+  return bodies.map(({ x, y, radius, scale }) => ({ x: at(x), y: at(y), r: at(scale) * radius.reduce((sum, { ref, times }) => sum + times * at(ref), 0) }));
+};
+/** Which of `bodies` the `i`th is touching, or near, given what each name is now: itself never. For an editor to show; the engine's own is `chartNodes`. */
+export function metBy(of: Selector, i: number, bodies: readonly Body[], now: (ref: string) => number | undefined): number[] {
+  const placed = placedBy(bodies, now);
+  const me = placed[i];
+  return me === undefined ? [] : placed.flatMap((it, j) => (j !== i && Math.hypot(it.x - me.x, it.y - me.y) < (it.r + me.r) * (of === "near" ? 2 : 1) ? [j] : []));
+}
+/** What `read` comes to for the `i`th of `bodies`, likewise; undefined where there is nothing to say. */
+export function meetingBy(read: Meeting, i: number, bodies: readonly Body[], now: (ref: string) => number | undefined): number | undefined {
+  if (read === "its touching" || read === "its near") return bodies.length === 0 ? undefined : metBy(read === "its near" ? "near" : "touching", i, bodies, now).length;
+  const placed = placedBy(bodies, now);
+  const me = placed[i];
+  if (me === undefined) return undefined;
+  if (read === "its across") return me.x;
+  if (read === "its down") return me.y;
+  const gaps = placed.flatMap((it, j) => (j === i ? [] : [Math.hypot(it.x - me.x, it.y - me.y) - it.r - me.r]));
+  return gaps.length === 0 ? undefined : Math.min(...gaps);
+}
 
 /**
  * A value, and whose. `read` is a property ("disc.radius"), one of the scene's
  * inputs ("hit"), what is remembered of one ("tapRecent(hit)", a motion of
- * one input; "tapCount(hit) in 0.75", looking back so many seconds), a state or a value of a chart (`chartRef`), or "time": seconds
- * since the state it is in came on.
+ * one input; "tapCount(hit) in 0.75", looking back so many seconds), a state or a value of a chart (`chartRef`), what a copy
+ * is among the rest (`MEETING`), or "time": seconds since the state it is in came on.
  */
 export interface Reading {
   readonly of?: Selector;
@@ -124,6 +171,7 @@ export function readingOf(source: string): { readonly reading: Reading; readonly
 
 /** A source, or what a chart reads, with the components it names called by `to`. */
 export function readBy(text: string, to: (component: string) => string): string {
+  if (isMeeting(text)) return text;
   const source = readingOf(text);
   if (source !== undefined) return written({ ...source.reading, read: readBy(source.reading.read, to) }, to(`${source.group} (path)`).replace(/ \(path\)$/, ""));
   const dot = text.indexOf(".");
@@ -133,7 +181,7 @@ export function readBy(text: string, to: (component: string) => string): string 
 }
 /** Charts with the components they are on, and read, called by `to`. */
 export const chartsBy = (charts: Readonly<Record<string, Chart>>, to: (component: string) => string): Record<string, Chart> =>
-  Object.fromEntries(Object.entries(charts).map(([on, chart]) => [to(on), { ...chart, arrows: Object.fromEntries(Object.entries(chart.arrows).map(([id, arrow]) => [id, { ...arrow, when: arrow.when.map((one) => (inputOf(one.read) !== undefined || one.read === "time" ? one : { ...one, read: readBy(one.read, to) })) }])) }]));
+  Object.fromEntries(Object.entries(charts).map(([on, chart]) => [to(on), { ...chart, arrows: Object.fromEntries(Object.entries(chart.arrows).map(([id, arrow]) => [id, { ...arrow, when: arrow.when.map((one) => (inputOf(one.read) !== undefined || one.read === "time" || isMeeting(one.read) ? one : { ...one, read: readBy(one.read, to) })) }])) }]));
 
 /** What is remembered of an input, and how many seconds back it looks if it says. */
 export interface Memory {
@@ -147,7 +195,7 @@ export const memoryOf = (read: string): Memory | undefined => {
 };
 /** The same as it is read: "tapCount(hit) in 0.75". */
 export const memoryRead = ({ expression, input, within }: Memory): string => `${expression}(${input})${within === undefined ? "" : ` in ${within}`}`;
-const isInput = (read: string) => read !== "time" && !read.includes(".");
+const isInput = (read: string) => read !== "time" && !isMeeting(read) && !read.includes(".");
 /** The input `read` listens to, if it is one or a memory of one. */
 export const inputOf = (read: string): string | undefined => memoryOf(read)?.input ?? (isInput(read) ? read : undefined);
 /** What copy `i`'s chart hears `input` as: only a touch of that copy, whoever the group says answers. */
@@ -158,6 +206,8 @@ export interface Charted {
   readonly arrangement: string;
   readonly path: string;
   readonly copies: readonly Scope[];
+  /** Where each is as it runs; none where one of them has no body. */
+  readonly bodies: readonly Body[];
   /** What its copies' motions read through a selector. */
   readonly readings: readonly string[];
 }
@@ -178,12 +228,12 @@ export const ownRefs = (on: string, chart: Chart): string[] => [
   ...Object.keys(chart.values ?? {}).filter((id) => chart.values![id]!.each === true).map((id) => chartRef(on, id)),
 ];
 
-/** Which copies `of` finds from copy `i`: the nearest are all those as near as the nearest, give or take a twentieth. */
+/** Which copies `of` finds from copy `i`, where that does not change as they move (`metBy`): the nearest are all those as near as the nearest, give or take a twentieth. */
 export function foundFrom(of: Selector | undefined, i: number, copies: readonly Scope[]): number[] {
   if (of === undefined) return [i];
   if (of === "previous") return i > 0 ? [i - 1] : [];
   if (of === "next") return i < copies.length - 1 ? [i + 1] : [];
-  if (of === "group") return [];
+  if (of === "group" || MOVING.has(of)) return [];
   const all = copies.map((_, j) => j);
   if (of === "copies") return all;
   const others = all.filter((j) => j !== i);
@@ -214,6 +264,7 @@ export function refOf(read: string, reader: Reader): string | undefined {
   const { on, box, arrangement, copy, isOwn, hasOwn } = reader;
   const mine = (name: string) => (arrangement === undefined || copy === undefined ? name : ownOf(arrangement, copy, name));
   if (read === "time") return mine(machineRef(on, box));
+  if (isMeeting(read)) return copy === undefined ? undefined : mine(`${chartRef(on, "")}${read}`);
   if (memoryOf(read) !== undefined) return `${mine(chartRef(on, ""))}${read}.amount`;
   if (isInput(read)) return arrangement === undefined || copy === undefined ? read : heardBy(arrangement, copy, `${TOUCHED}${read}`);
   if (arrangement !== undefined && copy === undefined) return isOwn(read) ? undefined : read;
@@ -250,10 +301,59 @@ export function chartNodes(charts: Readonly<Record<string, Chart>>, { properties
     return chart?.chart.values?.[chart.id]?.start ?? properties[ref]?.rest ?? 0;
   };
 
+  /** What copy `i` of `group` gives the rest to find it by: where it is and how large, a step ago. */
+  const bodyOf = (group: Charted, i: number) => {
+    const { x, y, radius, scale } = group.bodies[i]!;
+    const name = (what: string) => ownOf(group.arrangement, i, `its ${what} was`);
+    const was = (what: string, ref: Ref, initial: number): Ref => (typeof ref === "number" ? ref : add(name(what), { op: "previous", x: ref, initial }));
+    const size = sum(name("size"), radius.map(({ ref, times }, k) => add(`${name("size")} of ${k}`, { op: "multiply", a: ref, b: times })));
+    return { x: was("x", x, group.copies[i]!.x!), y: was("y", y, group.copies[i]!.y!), r: was("r", add(name("whole size"), { op: "multiply", a: size, b: scale }), 0) };
+  };
+  /** Of copy `i` and each other: what `output` comes to, all of it together, of all or `only` some. `gap` is from edge to edge, `reach` their two sizes; `v` is what each `has`. */
+  const amongAll = (id: string, group: Charted, i: number, output: Ref, more: { readonly fold?: "most" | "least"; readonly only?: string; readonly has?: readonly string[] } = {}): string => {
+    const me = bodyOf(group, i);
+    return add(id, {
+      op: "among",
+      others: group.copies.map((_, j) => ({ ...bodyOf(group, j), ...(more.has === undefined ? {} : { v: more.has[j]! }) })),
+      self: i,
+      nodes: {
+        "less x": { op: "multiply", a: me.x, b: -1 }, "less y": { op: "multiply", a: me.y, b: -1 },
+        dx: { op: "add", a: "@x", b: "less x" }, dy: { op: "add", a: "@y", b: "less y" },
+        xx: { op: "multiply", a: "dx", b: "dx" }, yy: { op: "multiply", a: "dy", b: "dy" },
+        square: { op: "add", a: "xx", b: "yy" }, away: { op: "math", fn: "sqrt", a: "square" },
+        reach: { op: "add", a: "@r", b: me.r }, "less reach": { op: "multiply", a: "reach", b: -1 },
+        gap: { op: "add", a: "away", b: "less reach" },
+        touching: { op: "compare", a: "gap", test: "<", b: 0 }, near: { op: "compare", a: "gap", test: "<", b: "reach" },
+      },
+      output,
+      ...(more.fold === undefined ? {} : { fold: more.fold }),
+      ...(more.only === undefined ? {} : { only: more.only }),
+    });
+  };
+  /** One of `MEETING`, under the name it is read by. */
+  const meeting = (read: Meeting, ref: string, group: Charted, i: number): string => {
+    if (read === "its across" || read === "its down") return add(ref, { op: "add", a: group.bodies[i]![read === "its across" ? "x" : "y"], b: 0 });
+    if (read === "its gap") return amongAll(ref, group, i, "gap", { fold: "least" });
+    return amongAll(ref, group, i, read === "its touching" ? "touching" : "near");
+  };
+  /** What those copy `i` is touching, or near, have of `refs`: the most, the least or the average, 0 where there are none; and how many there are. */
+  const metValue = (what: Reading, group: Charted, i: number, refs: readonly string[]): { readonly value: string; readonly many: string } => {
+    const { of, fold = "most" } = what;
+    const many = one(of === "near" ? "its near" : "its touching", group.path, group, i, undefined)!;
+    const id = ownOf(group.arrangement, i, written(what, group.arrangement));
+    const its = `${id} of them`;
+    if (fold === "average") {
+      const total = amongAll(its, group, i, "@v", { only: of!, has: refs });
+      return { many, value: add(`${id} mean`, { op: "divide", a: total, b: add(`${id} by`, { op: "clamp", x: many, min: 1, max: refs.length }) }) };
+    }
+    return { many, value: amongAll(its, group, i, "@v", { only: of!, has: refs, fold }) };
+  };
+
   /** Where one value is now: copy `i` of `group`'s, or the whole's; undefined where there is none. `box` is the state the reader's is inside. */
   const one = (read: string, on: string, group: Charted | undefined, i: number | undefined, box: string | undefined): string | undefined => {
     const reader: Reader = { on, ...(box === undefined ? {} : { box }), ...(group === undefined ? {} : { arrangement: group.arrangement }), ...(i === undefined ? {} : { copy: i }), isOwn: (name) => own.has(name), hasOwn: (name) => Object.hasOwn(properties, name) };
     const ref = refOf(read, reader);
+    if (isMeeting(read)) return ref === undefined || group === undefined || group.bodies.length === 0 ? undefined : meeting(read, ref, group, i!);
     const memory = memoryOf(read);
     if (memory !== undefined) add(ref!.slice(0, -".amount".length), { expression: memory.expression, in: { [memory.expression.startsWith("hold") ? "hold" : "tap"]: refOf(memory.input, reader)! }, ...(memory.within === undefined ? {} : { knobs: { within: memory.within } }) });
     return ref;
@@ -284,6 +384,10 @@ export function chartNodes(charts: Readonly<Record<string, Chart>>, { properties
       const ref = one(read, on, group, j, box);
       return ref === undefined ? undefined : late(ref, ago);
     };
+    if (MOVING.has(of)) {
+      const refs = group.copies.map((_, j) => from(j));
+      return group.bodies.length < 2 || refs.includes(undefined) ? undefined : metValue(what, group, i!, refs as string[]).value;
+    }
     const all = of === "others" || of === "copies";
     const refs = (all ? group.copies.map((_, j) => j) : foundFrom(of, i!, group.copies)).map(from).filter((ref) => ref !== undefined);
     const test = fold === "least" ? "<" : ">";
@@ -315,7 +419,11 @@ export function chartNodes(charts: Readonly<Record<string, Chart>>, { properties
     add(`${id} is`, { op: "compare", a: ref, test: condition.test, b: condition.at });
     // Read for the first time, it is not known yet: a chart changed as it runs takes no arrow by mistake.
     add(`${ref} known`, { op: "previous", x: 1 });
-    add(id, { op: "multiply", a: `${id} is`, b: `${ref} known` });
+    // Of those it touches: none is no answer, whichever side of the line 0 is on.
+    if (condition.of !== undefined && MOVING.has(condition.of)) {
+      const many = one(condition.of === "near" ? "its near" : "its touching", on, group, i, box)!;
+      add(id, { op: "multiply", a: `${id} is`, b: add(`${id} any`, { op: "multiply", a: `${ref} known`, b: add(`${id} found`, { op: "compare", a: many, test: ">", b: 0 }) }) });
+    } else add(id, { op: "multiply", a: `${id} is`, b: `${ref} known` });
     if (condition.rises !== true) return id;
     // As it was, known or not: what is so from the start has not become so.
     add(`${id} before`, { op: "previous", x: `${id} is` });

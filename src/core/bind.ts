@@ -19,6 +19,7 @@
 
 import { delayed } from "./delay.ts";
 import { finiteInput, keepFinite } from "./finite.ts";
+import { amongLoop } from "./among.ts";
 import { CURVES, MATHS, NEVER, SHAPES, type Compiled, type CompiledGroup, type CompiledNode, type CompiledPhase, type Source } from "./graph.ts";
 import type { GroupState, LinkState, NodeState, State } from "./step.ts";
 
@@ -283,24 +284,19 @@ function memoryless(entry: { readonly node: CompiledNode["node"] }, cell: (field
   }
 }
 
-/** An among as a function: each other's values put where its nodes read them, then those nodes run. */
+/** An among as a function: what it reads put where its loop finds it, then the loop (among.ts). */
 function bindAmong(entry: CompiledNode, out: Cell, outer: (source: Source) => Cell): Run {
-  const among = entry.among!;
-  const others = among.others.map((other) => other.map(outer));
-  const theirs: Cell[] = (others[0] ?? []).map(() => ({ output: 0 }));
-  const scratch: Cell[] = among.steps.map(() => ({ output: 0 }));
-  const inside = (source: Source): Cell => (source.kind === "theirs" ? (theirs[source.index] ?? { output: 0 }) : source.kind === "local" ? scratch[source.index]! : outer(source));
-  const steps = among.steps.map((s) => memoryless(s, (field) => inside(s.sources[field]!), scratch[s.slot]!));
-  const gives = inside(among.output);
+  const loop = amongLoop(entry.among!);
+  const others = entry.among!.others.map((other) => other.map(outer));
+  const reads = loop.outers.map(outer);
+  const { values, at } = loop;
+  const give = (k: number) => {
+    const other = others[k]!;
+    for (let f = 0; f < other.length; f++) values[f] = other[f]!.output;
+  };
   return () => {
-    let sum = 0;
-    for (let k = 0; k < others.length; k++) {
-      const other = others[k]!;
-      for (let f = 0; f < other.length; f++) theirs[f]!.output = other[f]!.output;
-      for (let s = 0; s < steps.length; s++) steps[s]!();
-      sum += gives.output;
-    }
-    out.output = sum;
+    for (let k = 0; k < reads.length; k++) values[at + k] = reads[k]!.output;
+    out.output = loop.run(others.length, give);
   };
 }
 

@@ -14,7 +14,7 @@
 import { delayed } from "./delay.ts";
 import { finiteInput, keepFinite } from "./finite.ts";
 import type { Patch } from "./link.ts";
-import { compile, evaluate, NEVER, type CompiledGroup, type CompiledNode, type CompiledPhase, type Source } from "./graph.ts";
+import { compile, evaluate, folded, NEVER, type CompiledGroup, type CompiledNode, type CompiledPhase, type Source } from "./graph.ts";
 import { runnerFor, runStep } from "./bind.ts";
 
 /** The state a group keeps; its phases keep none. */
@@ -275,16 +275,18 @@ function stepNode(entry: CompiledNode, state: State, inputs: Readonly<Record<str
       break;
     }
     case "among": {
-      const { others, steps, output } = entry.among!;
+      const { others, steps, output, fold, only } = entry.among!;
       const scratch: number[] = [];
       let sum = 0;
+      let many = 0;
       for (const other of others) {
         const here = (source: Source): number =>
           source.kind === "theirs" ? read(other[source.index]!, state, inputs)
           : source.kind === "local" ? scratch[source.index]!
           : read(source, state, inputs);
         for (const inner of steps) scratch[inner.slot] = evaluate(inner.node, (field) => here(inner.sources[field]!));
-        sum += here(output);
+        if (only !== undefined && here(only) === 0) continue;
+        sum = folded(fold, sum, here(output), many++);
       }
       ns.output = sum;
       break;

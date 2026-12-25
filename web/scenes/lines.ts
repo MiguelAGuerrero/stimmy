@@ -99,9 +99,9 @@ export function written(lines: Readonly<Record<string, string>>, reads: Readonly
  * `their.` anything the others give; they are given names of their own
  * ("pair x"), so none is taken for one of the block's. Each node has only the
  * lines it needs. `others` has the block's copies first, in order, and a copy
- * leaves itself out.
+ * leaves itself out. With `only`, a line, those it is 0 for are passed over.
  */
-export function among(others: AmongNode["others"], lines: Readonly<Record<string, string>>, gives: Readonly<Record<string, string>>, reads: Readonly<Record<string, string>> = {}): Record<string, NodeDefinition> {
+export function among(others: AmongNode["others"], lines: Readonly<Record<string, string>>, gives: Readonly<Record<string, string>>, reads: Readonly<Record<string, string>> = {}, only?: string): Record<string, NodeDefinition> {
   const inside = Object.fromEntries(Object.keys(lines).map((name) => [name, `pair ${name}`]));
   const theirs = Object.fromEntries(Object.keys(others[0] ?? {}).map((name) => [`their.${name}`, `@${name}`]));
   const all = Object.fromEntries(Object.entries(written(lines, { ...reads, ...theirs, ...inside })).map(([name, node]) => {
@@ -116,10 +116,11 @@ export function among(others: AmongNode["others"], lines: Readonly<Record<string
       Object.values(all[id]!).forEach(need);
     };
     need(`pair ${line}`);
+    if (only !== undefined) need(`pair ${only}`);
     // Only what it reads of them: the rest would be waited for all the same.
     const read = new Set(Object.values(nodes).flatMap((node) => Object.values(node)));
     const its = others.map((other) => Object.fromEntries(Object.entries(other).filter(([field]) => read.has(`@${field}`))));
     // Which copy it is becomes a number as the block is repeated.
-    return [name, { op: "among", others: its, self: "@index" as unknown as number, nodes, output: `pair ${line}` }];
+    return [name, { op: "among", others: its, self: "@index" as unknown as number, nodes, output: `pair ${line}`, ...(only === undefined ? {} : { only: `pair ${only}` }) }];
   }));
 }

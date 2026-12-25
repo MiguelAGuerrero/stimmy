@@ -2,6 +2,8 @@
 
 The owner: "a abstract emergent complex system ... focus on how different components within the scene interact with each other to produce striking visual effects on the basis of their own visual properties. Whether that be blending modes, their silhouettes, contours when they merge together, or through state management that triggers on intersection or proximity or presence, position ... vector fields, gravity wells, attractors, repulsors. As guiding ideas, but not necessarily something to hard code for."
 
+The other four became scenes of their own after it: `docs/meetings.md`.
+
 Built as step 462: five ways to interact tried side by side, the best grown into a scene, **Confluence**, and what the engine lacked for it.
 
 ## Five ways, tried
@@ -12,7 +14,7 @@ Built as step 462: five ways to interact tried side by side, the best grown into
 |---|---|---|
 | Merge | outlines join as they come near, hues draw or push | the whole of Confluence's look, and its first rule |
 | Interfere | the rings of each cross the rings of the rest | the lines, now of all their light together |
-| Flow | each bends a field that carries dust | not yet |
+| Flow | each bends a field that carries dust | not here: Wells |
 | Spread | a state passes to what is near | company, which fills a shape until it turns |
 | Chase | each kind wants another and flees a third | not needed: hues give it, with no kinds |
 
@@ -36,7 +38,7 @@ A finger or a sound is one more shape by the same rules (`STIMULUS`: up is high 
 
 ## What it does not do
 
-- **`among` is written in code.** Nothing in the editor makes one. "When near", "when touching" and "drawn to" as things to choose there are the next step if this is the way to go; the closest there is today is a formula's `nearest`, for a group's copies.
+- **`among` is written in code.** Nothing in the editor makes one. A state of a group's copies may be taken by what is near or touching there since step 463 (`docs/meetings.md`); "drawn to" is still to come.
 - Only the shapes of one entity know one another this way; two entities still do not.
 - `among` costs by the square: twelve and a guest are 156 pairs. A hundred would need a grid of who is near.
 - Blend modes are not among what shapes act by. All their light is added, as the map needs.

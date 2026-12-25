@@ -5712,3 +5712,15 @@ Checked: type check, tests (`test/bend.test.ts`, `test/heard-scenes.test.ts`), b
 Not yet: `among` in the editor; shapes of different entities knowing one another; more than some dozens.
 
 Checked: type check, tests (`test/among.test.ts`, `test/confluence.test.ts`, `test/effects.test.ts`), build, the scene check, flashing measured, and on an emulated phone in the studio, played and edited. Not listened to, and not tried on a real phone.
+
+### Step 463: states taken as shapes meet, and a case study of each way to interact (the owner: "create case studies from these, and implement state")
+
+`docs/meetings.md`.
+
+- **States by where copies are as they move** (`src/scene/chart.ts`): the selectors `touching` and `near`, and five readings of a copy's own, its gap to the closest, how many it touches, how many are near, how far across and down it is. In the States view, under Whose and in a view of their own, Near.
+- **Four scenes**: Kindling (a state passed by touch), Pursuit (three kinds that catch one another), Wells (a field bent by what draws and what sends), Crossing (rings that fall into step). A crowd that moves by its states is `crowd` (`web/scenes/crowd.ts`).
+- **`among`** keeps the most or the least where told, passes over those that do not count, and runs as one loop (`src/core/among.ts`).
+
+Not yet: forces in the editor; copies of different groups knowing one another; an outline other than a circle for what touches.
+
+Checked: type check, tests (`test/meeting.test.ts`, `test/meetings.test.ts`, `test/among.test.ts`), build, the bench, the scene check, flashing measured, and the States view on an emulated phone. Not listened to, and not tried on a real phone.
