@@ -5951,3 +5951,14 @@ Checked: type check, tests (`test/compose.test.ts`), build, and in a browser emu
 - On a desktop the list kept its place only from the second press: how a thing is placed, shaped and looks is one view there, by any of its names.
 
 Checked: type check, tests, build; in Bars and Lotus, every link in Transform, Appearance and Layout pressed, a motion chosen, its amount typed and put away, with the place and size of everything else in the drawer the same to the pixel, on an emulated iPhone 13 at both heights, in Bars also at 320×568 and on a desktop. Not tried on a real phone.
+
+### Step 489: six scenes, one piece of music, six guesses at a visual grammar (the owner: "build all of them and have different perspectives and implementations of this visual grammar, each being individual hypotheses to test out")
+
+`docs/visual-grammar.md`: what they share, what each guesses, how it would fail, how to try them.
+
+- **One piece** (`web/scenes/score.ts`): four chords, three parts, 92 beats a minute, as lines any formula of the scene reads; heard the same in all six, so only the picture differs.
+- **Rings, Arms, Strands, Canon, Measure** (`web/scenes/seen.ts`) and **Chase** (`web/scenes/chase.ts`), made from Crossing, Whitney's ratios and Pursuit, and three new.
+- **A crowd seen apart from where it is moved** (`at`, `web/scenes/crowd.ts`).
+- Nothing new in the engine or the library.
+
+Checked: type check, tests (`test/score.test.ts`), build, `npm run scene` for the six, its sheets looked at, and a session of them in a browser emulating a phone. Not heard, not tried on a real phone. On a branch until the owner has tried them.

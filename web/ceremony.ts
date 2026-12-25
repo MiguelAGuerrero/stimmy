@@ -133,6 +133,18 @@ export const CEREMONIES: Readonly<Record<string, Ceremony>> = {
   wells: { first: "outside", to: 0, turn: 160, size: 0.05 },
   // The rings go back to where the stone fell.
   crossing: { first: "outside", to: 0, turn: 0, size: 0.1 },
+  // Its pools run together.
+  rings: { first: "outside", to: 0, turn: 0, size: 0.1 },
+  // Wound up, one last time.
+  arms: { first: "outside", to: 0, turn: 180, size: 0.2 },
+  // Home, all together.
+  chase: { first: "outside", to: 0, turn: 90, size: 0.1 },
+  // Goes up, as it came.
+  strands: { first: "bottom", to: 1, turn: 0, size: 0.6, sinks: -300 },
+  // The dancers leave as they came in, in turn.
+  canon: { first: "around", to: 0, turn: 60, size: 0.1 },
+  // Shut, each in the next.
+  measure: { first: "outside", to: 0, turn: 90, size: 0.05 },
   // Winds back in, as it was written out.
   morph: { first: "outside", to: 0, turn: -200, size: 0.1 },
   // The country goes by.

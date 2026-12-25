@@ -38,12 +38,14 @@ export interface Crowd {
   readonly gives?: readonly string[];
   /** What else of the part is set, by the line that says it. */
   readonly sets?: Readonly<Record<string, string>>;
+  /** The lines that say where it is seen, where that is not where it is moved to: a move that lands on the beat. */
+  readonly at?: readonly [x: string, y: string];
   /** What of its speed is left after a second. */
   readonly drag?: number;
 }
 
 /** The nodes and links that move a crowd: what a copy works out is called "motes 3 px". */
-export function crowd({ group, part, with: rest = [], count, room: [wide, high], states, pair, through, feels, each, gives = [], sets = {}, drag = 0.4 }: Crowd): { readonly nodes: Record<string, NodeDefinition>; readonly links: Link[] } {
+export function crowd({ group, part, with: rest = [], count, room: [wide, high], states, pair, through, feels, each, gives = [], sets = {}, at: [seenX, seenY] = ["px", "py"], drag = 0.4 }: Crowd): { readonly nodes: Record<string, NodeDefinition>; readonly links: Link[] } {
   const path = `${group} (path)`;
   const told = ["px", "py", "size", ...gives, ...states];
   const others = several(count, (k) => Object.fromEntries(told.map((name) => [name, `${group} ${k + 1} was ${name}`])));
@@ -93,7 +95,7 @@ export function crowd({ group, part, with: rest = [], count, room: [wide, high],
     };
     for (const [id, node] of Object.entries(one)) nodes[name(id)] = renameRefs(node as Node, (ref) => (Object.hasOwn(one, ref) ? name(ref) : ref)) as NodeDefinition;
     const body = `${group} ${k + 1} ${part}`;
-    for (const its of [part, ...rest]) links.push(set(name("px"), `${group} ${k + 1} ${its}.x`), set(name("py"), `${group} ${k + 1} ${its}.y`));
+    for (const its of [part, ...rest]) links.push(set(name(seenX), `${group} ${k + 1} ${its}.x`), set(name(seenY), `${group} ${k + 1} ${its}.y`));
     links.push(...Object.entries(sets).map(([what, line]) => set(name(line), `${body}.${what}`)));
   }
   return { nodes, links };

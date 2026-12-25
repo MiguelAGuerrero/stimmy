@@ -17,6 +17,8 @@ import { CROSSING } from "./crossing.ts";
 import { KINDLING } from "./kindling.ts";
 import { PURSUIT } from "./pursuit.ts";
 import { WELLS_SCENE } from "./wells.ts";
+import { CHASE } from "./chase.ts";
+import { ARMS, CANON, MEASURE, RINGS, STRANDS } from "./seen.ts";
 import { LEAP } from "./leap.ts";
 import { MORPH } from "./morph.ts";
 import { ORCHARD } from "./orchard.ts";
@@ -137,6 +139,12 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   pursuit: { label: "Pursuit", about: "three kinds that hunt one another round and round, and what is caught changes sides. Tap to change one, hold and they circle", scene: PURSUIT, sounds: ["Kick", "Chime", "Riser", "Bubble"] },
   wells: { label: "Wells", about: "a field of needles bent by wells that draw in or send out; the two sorts seek one another, and touching, both are spent. Tap to turn one over, hold to be one", scene: WELLS_SCENE, sounds: ["Kick", "Chime", "Riser", "Bubble"] },
   crossing: { label: "Crossing", about: "pools sending out rings, and an edge drawn where two are more than either; near they quicken, touching they fall into step, then part. Tap to throw one clear, hold to draw them together", scene: CROSSING, sounds: ["Kick", "Chime", "Riser", "Bubble"] },
+  rings: { label: "Rings", about: "one of six pictures of one piece of music (docs/visual-grammar.md): harmony as how patterns fit. Tap for a stone, hold to draw the pools together", scene: RINGS },
+  arms: { label: "Arms", about: "the same piece: harmony as ratio, a chord a number of arms. Tap for a wave through them, hold to draw them off true", scene: ARMS },
+  chase: { label: "Chase", about: "the same piece: a hunt that is free inside the bar and together on its first beat. Tap to change one, hold to call them", scene: CHASE },
+  strands: { label: "Strands", about: "the same piece: music as lines, rising. Tap to pluck them, hold to spread them", scene: STRANDS },
+  canon: { label: "Canon", about: "the same piece: one figure passed round six dancers. Tap and each in turn leaps there, hold and all move as one", scene: CANON },
+  measure: { label: "Measure", about: "the same piece: squares one in another, twice as large for twice as long. Tap to turn one, hold to let them lean", scene: MEASURE },
   morph: { label: "Morph", about: "one shape that is what is heard: high for corners, rough for spikes, loud for size; pinch and twist it, and what rose far enough is kept", scene: MORPH, sounds: ["Riser", "Fall", "Whoosh", "Wide pad"] },
   leap: { label: "Leap", about: "a game: a sound is a leap as high as it is, a rough one breaks blocks; sixteen coins and the sun comes up", scene: LEAP, sounds: ["Kick", "Bubble", "Chime", "Snare"] },
   orchard: { label: "Orchard", about: "a tree: low sounds are rain and it buds, high ones sun and it flowers, rough ones wind and the fruit falls; twelve and the year turns", scene: ORCHARD, sounds: ["Kick", "Chime", "Snare", "Whoosh"] },
