@@ -3,7 +3,7 @@
 // a little to the side so that it is seen. One the copies of a group hold goes
 // to the next slot nothing fills, or one more, where they take turns.
 
-import { componentProperties, isArrangement, isBehaviour, isHole, isMadeLink, isMapping, isShapeMade, spacing, slotsOf, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type Formula, type Made, type PathSettings, type RackDefinition, type Registry } from "../../src/scene/index.ts";
+import { componentProperties, isArrangement, isBehaviour, isEntryUse, isHole, isMadeLink, isMapping, isShapeMade, spacing, slotsOf, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type Formula, type Made, type PathSettings, type RackDefinition, type Registry } from "../../src/scene/index.ts";
 import { freshName, goneWith, madeAt, placedIn, rackBy, ruleOf, withArrangement, withPathAt } from "./compose.ts";
 import { putBeside, type LayerAt } from "./layer-edits.ts";
 import type { Play } from "../sources/voice.ts";
@@ -23,19 +23,20 @@ export interface Duplicated {
 const moved = (value: Formula | undefined, by: number): Formula => (value === undefined ? by : typeof value === "number" ? value + by : `(${value}) + ${by}`);
 const pathMoved = (path: PathSettings | undefined, by: number): PathSettings => ({ ...path, x: (path?.x ?? 0) + by, y: (path?.y ?? 0) + by });
 
-/** Whether what is at `at` can be made again: not in a component's slot, nor where a rule's slots are all filled. */
-export function canDuplicate(definition: EntityDefinition, { in: place, key }: LayerAt): boolean {
+/** Whether what is at `at` can be made again: not in a component's slot, nor where a rule's slots are all filled, nor with states of its own, as each copy has but one thing with those. */
+export function canDuplicate(definition: EntityDefinition, { in: place, key }: LayerAt, registry: Registry): boolean {
   if (place === undefined) return true;
   const root = definition.arrangements![place.group]!;
   const level = madeAt(root, place.inner);
   const held = level !== undefined && isArrangement(level) ? level.each[key] : undefined;
   if (held === undefined || isHole(held) || !isArrangement(level!)) return false;
+  if (isEntryUse(held) && registry.entries?.[held.use]?.charts !== undefined) return false;
   return held.where === undefined || Object.values(level.each).some(isHole) || (ruleOf(level) === "one each" && typeof level.count === "number");
 }
 
 /** What is at `at` made again, or undefined where it cannot be (`canDuplicate`). */
 export function duplicated(definition: EntityDefinition, racks: readonly string[], at: LayerAt, registry: Registry): Duplicated | undefined {
-  if (!canDuplicate(definition, at)) return undefined;
+  if (!canDuplicate(definition, at, registry)) return undefined;
   return at.in === undefined ? ownAgain(definition, racks, at.key, registry) : heldAgain(definition, racks, at.in, at.key, registry);
 }
 

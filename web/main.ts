@@ -91,10 +91,10 @@ import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pathSplit, pr
 import { addPart, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
 import { ROOM, deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
 import { soundNumber, soundOfNumber, type Sound } from "../src/library/index.ts";
-import { isCurve, linedBy, SECTIONS, heardAnywhere, isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type ComponentUse, type EntityDefinition, type PropertyKind, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesNow, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, periodOf, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
+import { isCurve, linedBy, SECTIONS, heardAnywhere, isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, remembersBars, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type ComponentUse, type EntityDefinition, type PropertyKind, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesNow, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, periodOf, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS } from "./bindings.ts";
-import { attachSounds, type Sounds } from "./ui/sounds.ts";
+import { attachSounds, type Sounded, type Sounds } from "./ui/sounds.ts";
 import { givenBy, harmonyOf, inputNames, isLanding, lagInput, markWords, SHAPE_COLOURS, useInputs, wordOf, type Word } from "./vocabulary.ts";
 import { chordAt } from "./sources/harmony.ts";
 import { createActs, soundSource } from "./acts.ts";
@@ -636,8 +636,10 @@ function signalsNow(peek = false, until?: number): Signal[] {
   const lag = lagInput();
   if (lag !== undefined) signals.push({ input: lag, value: voices.lag });
   for (const source of sources) if (source.state) signals.push({ input: source.drives, value: source.value });
-  soundsNow.forEach((values, i) => {
-    for (const [input, value] of Object.entries(values)) signals.push({ input, value });
+  const { moment } = markWords();
+  soundsNow.forEach(({ given: values, sound }, i) => {
+    // What lands carries what it was like (src/scene/bars.ts).
+    for (const [input, value] of Object.entries(values)) signals.push(sound !== undefined && input === moment && value > 0 ? { input, value, sound } : { input, value });
     // A sound's drag is a finger on each thing that follows one, as far as that thing reaches.
     for (const word of Object.keys(values)) {
       const { finger, path } = wordOf(word) ?? {};
@@ -661,7 +663,7 @@ function heardNow(signals: readonly Signal[]): { tap: number; hold: number; x: n
   return now;
 }
 /** What the sounds give this frame, read once per stepped frame. */
-let soundsNow: Record<string, number>[] = [];
+let soundsNow: readonly Sounded[] = [];
 /** Each finger's tap made one that is heard, though another is down (landings.ts). */
 const landed = createLandings(world);
 const data = document.querySelector<HTMLElement>("#data")!;
@@ -986,7 +988,7 @@ function stepOnce(behind: number, until?: number, at?: number): void {
   // Merged by shape, so where two sounds give one word, one's release (a
   // frame of 0) is hidden while the other holds it (47.L6), and a direction's
   // larger lean wins.
-  soundsNow = sounds?.frame(behind) ?? [];
+  soundsNow = sounds?.frame(behind, remembersBars(world)) ?? [];
   const signals = landed(signalsNow(false, until));
   voiceTouch.step(signals);
   history_?.step(heardNow(signals), dt);

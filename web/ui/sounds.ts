@@ -9,6 +9,7 @@
 // While a sound plays, its marks drive the entity it targets (`frame`), and
 // the page shows it as a generator on each word it marks.
 
+import type { SoundHeard } from "../../src/scene/index.ts";
 import { soundInput } from "./links.ts";
 import type { VoiceSound } from "../audio/played.ts";
 import { inMemory, type SoundRecord, type SoundStore } from "../audio/store.ts";
@@ -194,9 +195,15 @@ export interface SoundsHooks {
 /** Where bringing a sound was begun: on the pad in Play, or in a voice, which plays what is brought. */
 export type Begun = "play" | "voice";
 
+/** What one sound gives, by input; and, on a step a hit in it lands, what it was like. */
+export interface Sounded {
+  readonly given: Readonly<Record<string, number>>;
+  readonly sound?: SoundHeard;
+}
+
 export interface Sounds {
-  /** Each playing sound's inputs at one engine step, `behind` seconds before now, given to every entity that listens. Call once per step, in order. */
-  frame(behind?: number): Record<string, number>[];
+  /** Each playing sound's inputs at one engine step, `behind` seconds before now, given to every entity that listens; where the scene remembers what is `remembered`, what each that lands was like too. Call once per step, in order. */
+  frame(behind?: number, remembered?: boolean): Sounded[];
   /** Whether any sound plays, so the page does not rest. */
   active(): boolean;
   /** The sounds, with the words they mark, for the Inspector and the device chain. */
@@ -1217,8 +1224,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   const lastLevels = new Map<string, Record<string, number>>();
   const easing = new Map<string, { from: Record<string, number>; since: number }>();
   return {
-    frame(behind = 0) {
-      const out: Record<string, number>[] = [];
+    frame(behind = 0, remembered = false) {
+      const out: Sounded[] = [];
       const now = performance.now() / 1000 - behind;
       const alive = new Set<object>();
       const listening = earInputs();
@@ -1228,6 +1235,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         // Each voice follows its own marks; what they give together is the
         // largest of each word (a direction, the larger lean), as two sounds' are.
         let marked: Record<string, number> | undefined;
+        /** The strongest hit of its that lands now, as it is heard. */
+        let struck: Sounding | undefined;
         let levels: Record<string, number> = {};
         for (const playing of player.voices(record.id)) {
           alive.add(playing);
@@ -1251,11 +1260,13 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
             own = louder(tail, followed.follow(marks, playing, position, start) ?? {});
           } else own = followed.follow(marks, playing, position, pass === 0 ? playing.from : start);
           if (own === undefined) continue;
-          if (listening.length > 0) {
+          if (listening.length > 0 || (remembered && (own[moment] ?? 0) > 0)) {
             // One with no hits marked in it lands as it starts; each play of it as loud as it is played, so an echo is less each time.
             const played = Math.min(1, playing.strength);
             const heard = heardBent(earOf(playing.buffer).at(position), player.bent);
-            sounding.push({ ...heard, lands: played * (own[moment] ?? (begins ? 1 : 0)), loud: played * heard.loud });
+            const one = { ...heard, lands: played * (own[moment] ?? (begins ? 1 : 0)), loud: played * heard.loud };
+            sounding.push(one);
+            if (one.lands > (struck?.lands ?? 0)) struck = one;
           }
           // A build-up is a level, and so is where a drag is: stopped partway, it eases back to rest as the lanes do.
           for (const word of Object.keys(own).filter((name) => ["level", "direction"].includes(wordOf(name)?.shape ?? ""))) {
@@ -1278,11 +1289,11 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         lastLevels.set(record.id, levels);
         const values = { ...marked, ...levels };
         given.set(record.id, values);
-        out.push(ownInputs(record.id, values));
+        out.push({ given: ownInputs(record.id, values), ...(struck === undefined ? {} : { sound: { of: record.id, loud: struck.loud, high: struck.high, rough: struck.rough } }) });
       }
       if (listening.length > 0) {
         const { lands, heard } = listen(sounding);
-        out.push(Object.fromEntries(listening.map(([input, what]) => [input, what === "lands" ? lands : heard[what]])));
+        out.push({ given: Object.fromEntries(listening.map(([input, what]) => [input, what === "lands" ? lands : heard[what]])) });
       }
       // A voice that has ended is forgotten.
       for (const playing of following.keys()) if (!alive.has(playing)) following.delete(playing);
@@ -1294,7 +1305,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
           continue;
         }
         given.set(id, values);
-        out.push(ownInputs(id, values));
+        out.push({ given: ownInputs(id, values) });
       }
       return out;
     },

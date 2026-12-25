@@ -7,6 +7,8 @@
 //   pool.ts       pools of pre-made instances, for templates
 //   routes.ts     routes: what events cause (spawn, give, clear)
 //   inputs.ts     inputs defined with the scene, signals, shapes
+//   beat.ts       the time everything in a scene shares
+//   bars.ts       what was played, remembered on that beat, and what it tells
 //   expression.ts motions: groups of nodes with inputs, outputs and knobs
 //   scene.ts      the scene as data: entities, templates, routes; one step of it all
 //   formula.ts    formulas: arithmetic as text, parsed to data and worked out
@@ -41,6 +43,7 @@ export * from "./chart.ts";
 export * from "./curves.ts";
 export * from "./given.ts";
 export * from "./touched.ts";
+export { PER_BEAT, remembersBars, stepOf, tellBar, type BarInput, type Bars, type Struck } from "./bars.ts";
 export { copiesNow } from "./where.ts";
 export * from "./layers.ts";
 export type { Live, Val } from "./live.ts";

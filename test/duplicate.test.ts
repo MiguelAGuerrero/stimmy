@@ -88,7 +88,7 @@ for (const [name, { scene }] of Object.entries(BUILT_IN)) {
         return root !== undefined && isArrangement(root) ? Object.keys(root.each).map((key) => ({ in: { group, inner: [] }, key })) : [];
       });
       for (const at of [...own.slice(0, 4), ...groups.slice(0, 3), ...held.slice(0, 3)]) {
-        if (!canDuplicate(definition, at)) continue;
+        if (!canDuplicate(definition, at, LIBRARY)) continue;
         const { definition: next, racks: on, at: now } = duplicated(definition, racks, at, LIBRARY)!;
         assert.notEqual(now.key, at.key);
         for (const [property, value] of Object.entries(played(made(next), on))) assert.ok(value === undefined || Number.isFinite(value), `${property} is ${value}`);

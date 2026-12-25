@@ -53,18 +53,20 @@ test("the circle's beads: each tap lights the next, and squeezed, they draw in w
 });
 
 test("choir: one who sings is joined by those beside, then by all, and left alone the soprano begins", () => {
-  const NAMES = ["bass", "tenor", "alto", "soprano", "mezzo", "baritone"];
+  // Of six of one Singer, by which each is.
+  const NAMES = ["alto", "soprano", "tenor", "mezzo", "bass", "baritone"];
+  const voice = (name: string, which: string) => `singers ${NAMES.indexOf(name) + 1} singer 1 body 1 ${which}`;
   const { run, read } = start("choir");
-  const singing = () => { const v = read(); return NAMES.filter((name) => v[`${name} joins.level`]! > 0.2); };
+  const singing = () => { const v = read(); return NAMES.filter((name) => v[`${voice(name, "joined")}.level`]! > 0.2); };
   assert.deepEqual(singing(), []);
-  run(0.3, [{ input: voiceInput("bass led", "level"), value: 1 }]);
+  run(0.3, [{ input: voiceInput(voice("bass", "led"), "level"), value: 1 }]);
   run(0.7);
   assert.deepEqual(singing(), ["bass"]);
   const most = (seconds: number) => { let n = 0; for (let k = 0; k < seconds * 2; k++) { run(0.5); n = Math.max(n, singing().length); } return n; };
   assert.ok(most(14) >= 5, "it goes along them");
   const alone = start("choir");
   alone.run(16);
-  assert.ok(alone.read()["soprano joins.level"]! > 0.2);
+  assert.ok(alone.read()[`${voice("soprano", "joined")}.level`]! > 0.2);
 });
 
 /** Steps a scene of several entities, touched as `touches` says, and gives what was announced. */

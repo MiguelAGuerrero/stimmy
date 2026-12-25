@@ -15,7 +15,7 @@ import { VOICE_GIVES, voiceInput, type VoiceGives } from "../ui/voices.ts";
 type Fields<T> = Readonly<Record<keyof Required<T>, true>>;
 
 const SCENE: Fields<SceneDefinition> = { entities: true, templates: true, routes: true, inputs: true, root: true, beat: true };
-const BEAT: Fields<BeatDefinition> = { bpm: true, bar: true, setBy: true, barBy: true };
+const BEAT: Fields<BeatDefinition> = { bpm: true, bar: true, setBy: true, barBy: true, leansTo: true };
 const PLACEMENT: Fields<Placement> = { definition: true, racks: true, position: true, parent: true, label: true, feeds: true, repeat: true };
 const ENTITY: Fields<EntityDefinition> = { components: true, order: true, blend: true, repeats: true, arrangements: true, effects: true, charts: true, properties: true, nodes: true, links: true, racks: true, feeds: true, exposes: true, reached: true, within: true, holding: true };
 const COMPONENT: Fields<ComponentUse> = { kind: true, properties: true, parent: true, anchor: true, around: true, blend: true, clip: true, mask: true, hidden: true, strikes: true, plays: true, hears: true, made: true, traces: true, inside: true, fitted: true, of: true, knobs: true };

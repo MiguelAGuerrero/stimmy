@@ -8,7 +8,8 @@
 //
 //   { every: 1 }                 on each beat; "bar": each bar's first
 //   { tells: "off", of: "hit" }  how far the last of another input was from its
-//                                beat: -1 half a beat early, 0 on it, 1 half late
+//                                beat: -1 half a beat early, 0 on it, 1 half late;
+//                                with `per: 4`, from its quarter of one
 //   { tells: "on", of: "hit" }   how well it was on it, 1 to 0, as it lands
 //   { tells: "set" }             as four of `setBy` have set it
 //
@@ -27,13 +28,15 @@ export interface BeatDefinition {
   readonly setBy?: string;
   /** An input that begins a bar: as it lands, now is a bar's first beat, at the pace there is. */
   readonly barBy?: string;
+  /** An input it leans to: a tenth of how far off its nearest step it lands, and a little of its pace, as a band goes with whoever leads. */
+  readonly leansTo?: string;
 }
 
 /** What an input tells of the beat. */
 export type BeatInput =
   | { readonly every: number | "bar" }
   | { readonly tells: "set" }
-  | { readonly tells: "off" | "on"; readonly of: string };
+  | { readonly tells: "off" | "on"; readonly of: string; /** Of what: the nearest of so many a beat, 1 if absent. */ readonly per?: number };
 
 /** The input that says how many beats have gone by: no scene defines it, and nothing offers to link it. */
 export const BEATS = "beats gone by";
@@ -51,6 +54,7 @@ export interface Beat {
   readonly bar: number;
   readonly setBy?: string;
   readonly barBy?: string;
+  readonly leansTo?: string;
   /** Seconds between what is counted here and what is heard and touched: a tap is judged by the beat it was heard with. */
   late: number;
   /** Whose each input that is judged was a step ago, and how far off its last was. */
@@ -73,6 +77,8 @@ const [SHORTEST, LONGEST] = [60 / MOST_BPM, 1.6];
 const [ALONG, NEAR] = [0.12, 0.35];
 /** Off by this share of half a beat, a tap is not on it at all. */
 const NOT_ON = 0.6;
+/** What a step is, of a beat, how much of how far off it one is leaned to, and how much of that the pace is. */
+const [STEP, LEANS, PACES] = [1 / 4, 0.1, 0.005];
 
 export const periodOf = (bpm: number): number => 60 / Math.min(MOST_BPM, Math.max(LEAST_BPM, bpm));
 
@@ -80,7 +86,7 @@ export function createBeat(definition: BeatDefinition | undefined): Beat {
   if (definition !== undefined && !Number.isFinite(definition.bpm)) throw new Error(`the scene's beat has ${definition.bpm} beats a minute`);
   const bar = definition?.bar ?? BAR;
   if (!Number.isInteger(bar) || bar < 1) throw new Error(`the scene's beat has ${bar} beats in a bar`);
-  return { at: 0, upTo: 0, sets: 0, period: definition === undefined ? 1 : periodOf(definition.bpm), bar, ...(definition?.setBy === undefined ? {} : { setBy: definition.setBy }), ...(definition?.barBy === undefined ? {} : { barBy: definition.barBy }), late: 0, was: {}, off: {}, taps: [], time: 0 };
+  return { at: 0, upTo: 0, sets: 0, period: definition === undefined ? 1 : periodOf(definition.bpm), bar, ...(definition?.setBy === undefined ? {} : { setBy: definition.setBy }), ...(definition?.barBy === undefined ? {} : { barBy: definition.barBy }), ...(definition?.leansTo === undefined ? {} : { leansTo: definition.leansTo }), late: 0, was: {}, off: {}, taps: [], time: 0 };
 }
 
 /** How far `at` is from its nearest beat, -1 (half a beat before one) to 1. */
@@ -168,6 +174,13 @@ export function stepBeat(beat: Beat, inputs: InputDefinitions, signals: readonly
       set = true;
     }
   }
+  if (beat.leansTo !== undefined && landing(beat.leansTo, all)) {
+    const heard = beat.at - beat.late / beat.period;
+    const off = heard - Math.round(heard / STEP) * STEP;
+    beat.at -= LEANS * off;
+    // And a little of it is the pace: late again and again, they are slower.
+    beat.period = Math.min(60 / LEAST_BPM, Math.max(60 / MOST_BPM, beat.period * (1 + PACES * off)));
+  }
   // Gone back further than it is ever put right by: told again from there.
   const before = beat.upTo > beat.at + 0.5 ? beat.at : beat.upTo;
   beat.upTo = Math.max(before, beat.at);
@@ -183,8 +196,9 @@ export function stepBeat(beat: Beat, inputs: InputDefinitions, signals: readonly
       if (set) out.push({ input, value: 1 });
     } else {
       const landed = landing(tells.of);
-      if (landed) beat.off[tells.of] = offBeat(beat.at - beat.late / beat.period);
-      const off = beat.off[tells.of] ?? 0;
+      const key = tells.per === undefined ? tells.of : `${tells.of} ${tells.per}`;
+      if (landed) beat.off[key] = offBeat((beat.at - beat.late / beat.period) * (tells.per ?? 1));
+      const off = beat.off[key] ?? 0;
       if (tells.tells === "off") out.push({ input, value: off });
       else if (landed) out.push({ input, value: Math.max(0, 1 - Math.abs(off) / NOT_ON) });
     }

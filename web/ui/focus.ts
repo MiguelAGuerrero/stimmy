@@ -2675,7 +2675,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** What the bar is on made again beside itself, and that one chosen. */
   const duplicating = (definition: EntityDefinition): CanvasAction[] => {
     const at = layerNow(definition);
-    if (at === undefined || !canDuplicate(definition, at)) return [];
+    if (at === undefined || !canDuplicate(definition, at, hooks.registry)) return [];
     return [{ name: "Duplicate", icon: "duplicate", run: () => {
       const now = hooks.definition();
       const made = duplicated(now, hooks.racks(), at, hooks.registry)!;
