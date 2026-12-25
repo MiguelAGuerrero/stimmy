@@ -5664,3 +5664,38 @@ What is heard as an input, two fingers as an input, and four scenes made to find
 Not yet, in the order it would matter: a pinch that reaches the person's own sound; a pad in a session; rules made in the editor.
 
 Checked: type check, tests (`test/ear.test.ts`, `test/two-fingers.test.ts`, `test/heard-scenes.test.ts`), build; the four by the scene check; and in the studio on an emulated phone, with their real sounds from the pad, a roll, and two touches pinching and twisting. Not listened to, and not tried on a real phone.
+
+### Step 459: a stick for the thumb, and what was just played kept (the owner: "It's very awkward. It's like I have to toggle on and off, whereas in my head, I would imagine there were gestures to activate that feature while I'm interacting with the [scene] elsewhere"; and "latching onto them and playing them back at a time I feel is necessary, so I can sustain a source of input while I develop another part")
+
+Three gestures were sketched to be played (`docs/mockups/effect-gestures.html`: thumb rails at the edges, a stick, pulling the shape itself); the owner chose the stick. It takes the place of the pad's Roll, Echo and ● Loop.
+
+- **The stick** (`web/sources/stick.ts`, `web/ui/stick.ts`): while a thumb pushes it, all that is played, on the scene or the pad, goes through what it gives. Up is a roll, faster the further; aside an echo, further apart the further; both at once in between, a roll's hits then echoing too. What is held already joins in, and what was struck within the last beat echoes. Let go, it gives nothing.
+- **Any generator** (the owner: "echoes and rolls are just instances of generators"): each way holds a row of generators (`web/sources/generate.ts`), nearest first, and `Fx.given` takes generators, one that runs while held and one after. An arpeggio, whose notes play in turn, needs its presses held back from being heard (`consumes`) before a way can hold it.
+- **Left going**: pushed past its rim, what sounds goes on by itself as a ring: a roll as a beat of its hits, an echo that never fades.
+- **Kept with nothing pressed first** (`web/sources/catch.ts`): the last 16 beats the person played are always remembered, as heard, rolls and echoes included. Pulled down, the stick shows them and takes the last 1, 2, 4 or 8, lifted, as one loop of every shape and sound together. They are counted back from the end of the beat the last note is in, so the time the thumb takes to come is no part of them.
+- **Rings over the scene's foot**, as many as there are, no longer one to a zone. A tap rests one; another brings it back from its start on the next beat. Dragged away it echoes out, with Undo. Held still, it opens the loop editor. Touched while the stick is pushed, it alone is bent.
+- **On the beat**: rolls repeat on the beat's own lines, and strike as well as hold (a hold rolled gives the tap too). A scene that says its beat keeps it; any other takes the first loop's pulse, unless something was rolled or echoed to the beat there is.
+- Gone: the zone in hand, the effects' rows and their settings a zone, dragging a ring for its speed (Mix has it) and its strength (now in Mix, under the chosen loop).
+
+Known: a loop kept after its next hit was already due misses that one hit, and is in step from the next. A session has no stick or loops, since its strip is there.
+
+Checked: type check, tests (`test/catch.test.ts`, `test/stick.test.ts`, `test/fx.test.ts`), build; on an emulated iPhone 13, two fingers at once: roll, both, left going, kept, rested, brought back, bent, dragged away and undone; four taps half a second apart came back 492 to 506 ms apart. Looked at on an iPhone SE, a phone on its side and a desktop. Not tried on a real phone.
+
+### Step 460: Downbeat's light held under three flashes a second
+
+The first version, measured frame by frame on a phone's screen, was over the usual limit: a quarter of the screen brightened together 4 times a second at 200 beats a minute.
+
+- **One rule lights the whole window**, `lights` (`web/scenes/downbeat.ts`): a kick of the drop, 0.55 s or more after the last, so at a quick pace every other. The glow, the rays, the rings and the swell of the stage go by it (`floods`). Every kick is still heard, and moves the core.
+- Claps no longer brighten the sky, the rings and the flash are fainter, and the wheels turn no quicker past 120 beats a minute.
+
+Measured again at 108, 150, 170 and 200, with the three kinds of drop: together at most 2 in a second. No check does this for other scenes.
+
+Checked: type check, tests (one new in `test/downbeat.test.ts`), build, the scene check. Not seen on a real phone.
+
+### Step 461: a pinch and a twist bend the sound itself (the owner: "imagine me pinching, twisting the scene, and that already confers a quality of sound")
+
+- **A `bend` component** (`src/library/components.ts`, `web/audio/bend.ts`): pitch, brightness and roughness of the person's own sounds as they play, properties like any other, so one value moves picture and sound. At rest nothing is changed.
+- **The ear hears the sound as bent**, so the picture follows it by the rules it had.
+- **Morph** has one, moved by two fingers: apart is higher and brighter, together lower and darker, round is rougher or smoother.
+
+Checked: type check, tests (`test/bend.test.ts`, `test/heard-scenes.test.ts`), build; the kind's sound measured on a tone, a saw, a chord and noise; and Morph in the studio on an emulated phone, two touches over a sound playing from the pad, the output's spectrum read. Not listened to, and not tried on a real phone.

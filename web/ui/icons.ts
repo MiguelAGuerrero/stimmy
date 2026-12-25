@@ -177,6 +177,7 @@ export function componentIcon(kind: string): IconName {
   if (kind === "ring") return "halo";
   if (kind === "line" || kind === "polygon" || kind === "voice" || kind === "form" || kind === "ribbon" || kind === "image") return kind;
   if (kind === "free") return "polygon";
+  if (kind === "bend") return "sound";
   if (kind === "adjust" || kind === "bloom" || kind === "trails" || kind === "kaleidoscope") return "adjust";
   return "entity";
 }

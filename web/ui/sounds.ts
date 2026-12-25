@@ -12,6 +12,7 @@
 import { soundInput } from "./links.ts";
 import type { VoiceSound } from "../audio/played.ts";
 import { inMemory, type SoundRecord, type SoundStore } from "../audio/store.ts";
+import { heardBent } from "../audio/bend.ts";
 import { monoSamples, peaksOf, trimmed, type Player, type Space, type Span } from "../audio/player.ts";
 import { echoColour } from "../sources/fx.ts";
 import { marksIn, partOf, withoutQuiet, type Part } from "../sources/trim.ts";
@@ -1253,7 +1254,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
           if (listening.length > 0) {
             // One with no hits marked in it lands as it starts; each play of it as loud as it is played, so an echo is less each time.
             const played = Math.min(1, playing.strength);
-            const heard = earOf(playing.buffer).at(position);
+            const heard = heardBent(earOf(playing.buffer).at(position), player.bent);
             sounding.push({ ...heard, lands: played * (own[moment] ?? (begins ? 1 : 0)), loud: played * heard.loud });
           }
           // A build-up is a level, and so is where a drag is: stopped partway, it eases back to rest as the lanes do.

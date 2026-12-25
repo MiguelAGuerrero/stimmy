@@ -302,6 +302,8 @@ export interface ComponentKind {
    * (web/audio/voices.ts), the drawing leaves it out, and it reaches nowhere.
    */
   readonly heard?: boolean;
+  /** Heard, and no sound of its own: how the sounds played over the scene are bent, by its properties (web/audio/bend.ts). */
+  readonly bends?: true;
   /** It gives light, adding to what is beneath it; another seen kind is a body, and covers it. */
   readonly light?: boolean;
   /** Neither drawn nor heard: a point others nest in (a pivot), with no reach. */

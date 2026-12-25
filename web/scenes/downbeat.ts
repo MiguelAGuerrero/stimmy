@@ -43,6 +43,8 @@ const [WORTH, MOST, LEAK, LEFT] = [0.07, 0.066, 0.02, 0.05];
 const [DROP, RELEASE] = [8, 4];
 /** Beats of quiet before a tap is the drop, and how long it waits for one. */
 const [BREATH, WAITS] = [3.8, 16];
+/** Seconds at least from one lighting of the whole window to the next: never three in a second, however quick the pace (flashing harms from about there). */
+const APART = 0.55;
 /** The energy at which each comes in. */
 const JOINS = { kick: 0.12, echo: 0.24, hats: 0.36, bass: 0.5, roll: 0.64 } as const;
 
@@ -206,8 +208,11 @@ const RULES: Record<string, NodeDefinition> = written({
   sweep: `(at * 4) % ${STEPS}`,
   shown: "mix(motif, wheel, building)",
   bangs: "kicks and inDrop",
+  // What lights the whole window: a kick, or at a quick pace every other.
+  lights: `bangs and was(unlit) >= ${APART}`,
+  unlit: "(was(unlit, 9) + dt) * unless(lights)",
   // The outer wheels, a turn a bar when it drops; wound on by a step at each kick when it is broken.
-  spun: "was(spun) + dt * pace * (3 + 16 * energy * energy * building + 9 * inDrop * (1 - brokenKind) + 4 * inRelease) + 22.5 * brokenKind * bangs",
+  spun: "was(spun) + dt * min(pace, 2) * (3 + 16 * energy * energy * building + 9 * inDrop * (1 - brokenKind) + 4 * inRelease) + 22.5 * brokenKind * bangs",
   // Each drop's bar, the last three.
   third: "keep(was(second), fires)",
   second: "keep(was(latest), fires)",
@@ -317,7 +322,7 @@ const HEARD: EntityDefinition = {
       count: 24,
       parent: "stage",
       steps: [{ set: { angle: "360 * i / count + 4 * hash(i)", way: "rad(angle)", x: "60 * cos(way)", y: "60 * sin(way)", tint: "75 * toned" } }],
-      each: { ray: { kind: "line", properties: { length: "760", width: "2 + 16 * bang * hash(i + 3)", alpha: "min(0.7, 0.55 * bang * dropping + 0.9 * blast)", "fill.l": 0.75, "fill.c": 0.16, "fill.h": "300 + 90 * hash(i + 7) + tint" } } },
+      each: { ray: { kind: "line", properties: { length: "760", width: "2 + 16 * floods * hash(i + 3)", alpha: "min(0.7, 0.55 * floods * dropping + 0.9 * blast)", "fill.l": 0.75, "fill.c": 0.16, "fill.h": "300 + 90 * hash(i + 7) + tint" } } },
     },
     // Drawn in, more and quicker the more energy there is.
     streaks: {
@@ -335,7 +340,7 @@ const HEARD: EntityDefinition = {
       each: { bead: { kind: "disc", properties: { radius: "(1.6 + 4.4 * on) * (1 + 0.5 * thumps * on)", opacity: "(0.3 + 0.7 * on) * (1 - dropping)", "fill.l": "0.45 + 0.45 * on", "fill.c": "0.05 + 0.13 * on", "fill.h": "330 + 110 * i / count" } } },
     },
     // Out from the middle at every kick of the drop.
-    shocks: { count: 8, parent: "stage", emits: { life: 1.1, rate: 0, on: "bang * dropping" }, steps: [{ set: { tint: "75 * toned" } }], each: { shock: { kind: "ring", blend: "add", properties: { radius: "40 + 480 * sqrt(t)", width: "26 * (1 - t) ^ 2 + 0.5", alpha: "0.7 * (1 - t) ^ 1.5", "fill.l": 0.78, "fill.c": 0.16, "fill.h": "330 + 50 * (throw % 4) + tint" } } } },
+    shocks: { count: 8, parent: "stage", emits: { life: 1.1, rate: 0, on: "floods * dropping" }, steps: [{ set: { tint: "75 * toned" } }], each: { shock: { kind: "ring", blend: "add", properties: { radius: "40 + 480 * sqrt(t)", width: "26 * (1 - t) ^ 2 + 0.5", alpha: "0.26 * (1 - t) ^ 1.5", "fill.l": 0.78, "fill.c": 0.16, "fill.h": "330 + 50 * (throw % 4) + tint" } } } },
     sparks: {
       count: 60,
       parent: "stage",
@@ -404,8 +409,9 @@ const HEARD: EntityDefinition = {
     toneOf: eased("tone", "sky", 0.3, [{ to: "sky.fill.h", scale: 45 }, { to: "air.fill.h", scale: 60 }, { to: "core.fill.h", scale: 60 }]),
     // Struck.
     thumps: pulsed("kicks", "core", 0.012, 0.28, [{ to: "core.scale", scale: 0.22 }, { to: "halo.strength", scale: 0.25 }]),
-    bang: pulsed("bangs", "stage", 0.012, 0.32, [{ to: "stage.scale", scale: 0.13 }, { to: "core.scale", scale: 0.35 }, { to: "flash.strength", scale: 0.18 }, { to: "pad.level", scale: -0.2 }, { to: "fifth.level", scale: -0.15 }]),
-    snaps: pulsed("claps", "light", 0.008, 0.16, [...outer("scale", (k) => 0.02 * k), { to: "sky.fill.l", scale: 0.05 }]),
+    bang: pulsed("bangs", "stage", 0.012, 0.32, [{ to: "core.scale", scale: 0.35 }, { to: "pad.level", scale: -0.2 }, { to: "fifth.level", scale: -0.15 }]),
+    floods: pulsed("lights", "flash", 0.012, 0.32, [{ to: "flash.strength", scale: 0.12 }, { to: "stage.scale", scale: 0.13 }]),
+    snaps: pulsed("claps", "light", 0.008, 0.16, outer("scale", (k) => 0.02 * k)),
     answers: pulsed("plays", "heart", 0.008, 0.3, [{ to: "heart.scale", scale: 0.9 }, { to: "halo.spread", scale: 26 }]),
     // Sound that goes on.
     pads: eased("padUp", "pad", 0.12, [{ to: "pad.level", scale: 1 }, { to: "fifth.level", scale: 0.55 }]),

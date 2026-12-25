@@ -85,6 +85,16 @@ test("morph: a riser moves it all the way up, and is kept; a sound that stays as
   assert.equal(play("morph", [{ t: 0.3, high: 0.4, rough: 0.1, lasts: 2 }], 4).count.kept, undefined);
 });
 
+test("morph: a sound that plays is bent by two fingers, and the finger's own voice stays out of it", () => {
+  const over = (pinch: number) => (t: number): Signal[] => (t > 0.8 && t < 1.8 ? [{ input: "note", value: 0.8, to: ["shape"] }, ...(t < 0.85 ? [] : [{ input: "pinching", value: 1, to: ["shape"] }, { input: "pinch", value: pinch * (t - 0.85), to: ["shape"] }])] : []);
+  const sound = { t: 0.3, high: 0.4, rough: 0.2, lasts: 3 };
+  const [plain, bent] = [undefined, over(0.9)].map((also) => play("morph", [sound], 1.7, also).read);
+  assert.ok(bent!("bentTo") > 10 && bent!("points") > plain!("points"), `${bent!("bentTo")} ${bent!("points")} ${plain!("points")}`);
+  assert.equal(bent!("down"), 0);
+  // One finger, once it is plainly alone, plays over it as it did.
+  assert.equal(play("morph", [sound], 1.7, (t) => (t > 0.8 ? [{ input: "note", value: 0.8, to: ["shape"] }] : [])).read("down"), 1);
+});
+
 test("morph: a pinch is higher, a twist rougher, to the eye and the ear, and stays", () => {
   const two = (pinch: number, twist: number) => (t: number): Signal[] => (t > 0.3 && t < 1.3 ? [{ input: "note", value: 0.8, to: ["shape"] }, { input: "pinching", value: 1, to: ["shape"] }, { input: "pinch", value: pinch * (t - 0.3), to: ["shape"] }, { input: "twist", value: twist * (t - 0.3), to: ["shape"] }] : []);
   const [still, apart, round] = [two(0, 0), two(0.9, 0), two(0, 0.9)].map((also) => play("morph", [], 1.29, also).read);

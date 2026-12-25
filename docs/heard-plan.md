@@ -51,7 +51,7 @@ A sound's marks said *when* something happens in it. Nothing said *what it is*, 
 
 **Missing**, in the order it would matter:
 
-1. A pinch or a twist does not reach a sound on the pad. It shapes the picture and the scene's own voices; the person's sound plays on as it was. The loop is closed one way only.
+1. A pinch or a twist did not reach a sound on the pad: built since, below.
 2. A session has no pad, so a person's own sounds play nowhere but the studio.
 3. The rules cannot be made in the editor: they are lines in a file (`written`, `web/scenes/lines.ts`), and the new inputs are not offered to scenes of one's own.
 4. The note itself (a pitch) as an input, for a melody to be seen.
@@ -60,3 +60,15 @@ A sound's marks said *when* something happens in it. Nothing said *what it is*, 
 7. No microphone, and no pinch or twist with a mouse or a trackpad.
 
 **Blind spots**: whether the hits *feel* right, which nobody has judged with ears or a thumb on a real phone; whether the rules are found without being told; how long recordings with music in them, rather than single sounds, behave.
+
+## Bent as it plays
+
+**As built** (step 461): a component of the kind `bend` in a scene bends the person's own sounds while they play, all of them, those rolled and echoed too. It has three properties, moved like any other's: `pitch` (semitones, by speed, as tape), `bright` and `rough` (both -1 to 1). So what moves the picture moves the sound, and which gesture does it is a line of the scene's. A scene with none leaves them as they were, sample for sample.
+
+- `web/audio/bend.ts` is the whole of it: a voice's place in its sound follows its changing speed, so its marks, its playhead and the ear stay with what is heard.
+- The ear is told of the bend (`heardBent`), so any scene that hears a sound sees it bent with no rule for it. Pitch is exact; brightness is an average of what was measured, and says too much for a sound with little top (a sine); roughness is by what an ear calls rough, a beat of 47 a second, which the spectrum does not show.
+- Morph uses it: two fingers apart, 14 semitones up and brighter; together, down and darker; round one way it rasps, the other it is smoothed. It stays for the next sound. The finger's own strings keep quiet under two fingers while a sound plays; one finger alone still plays them over it.
+
+Measured at the page's output, Wide pad on an emulated phone: the middle of its spectrum was 520 to 1030 Hz left alone, up to about 2,700 Hz opened, and down to about 400 Hz closed, the shape going from 8 corners to 13, or to 6.
+
+What it shows: a sound on the pad lasts a second or two, so there is little time to shape one; a long sound or a loop is what it is for. Every sound is bent together, none by itself.

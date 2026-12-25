@@ -20,14 +20,16 @@ function played({ bpm = 120, steps, seconds, stops = seconds, sway = 0.015, taps
   if (taps === undefined) for (let bar = 1; 0.5 + bar * 4 * beat < stops; bar++) all.push(...steps.map((step, k) => 0.5 + (bar * 4 + step / 4) * beat + sway * [0, 1, -1, 0.5][(k + bar) % 4]!));
   const told: Told[] = [];
   const energy: number[] = [];
+  const lit: number[] = [];
   for (let k = 0; k < seconds / DT; k++) {
     const t = k * DT;
     const signals: Signal[] = all.some((at) => t >= at && t < at + 0.05) ? [{ input: "hit", value: 0.8, to: ["wheel"], by: "one" }] : [];
     for (const { name, values } of stepScene(world, signals, DT).events) told.push({ name, t, values });
     energy.push(read("energy"));
+    if (read("lights") > 0) lit.push(t);
   }
   const phases = told.filter(({ name }) => name === "phase");
-  return { world, read, told, energy, phases, drop: phases.find(({ values }) => values.phase === PHASES.drop), count: (name: string, from = 0, to = seconds) => told.filter((it) => it.name === name && it.t >= from && it.t < to).length };
+  return { world, read, told, energy, lit, phases, drop: phases.find(({ values }) => values.phase === PHASES.drop), count: (name: string, from = 0, to = seconds) => told.filter((it) => it.name === name && it.t >= from && it.t < to).length };
 }
 
 test("downbeat: a rhythm kept builds to a breath of quiet, and the tap after it is the drop, then a release", () => {
@@ -86,4 +88,14 @@ test("downbeat: a drop begins a bar of the scene's own beat, for all that go by 
   const { drop } = played({ steps: [0, 4, 8, 12], seconds: 30 });
   const { world } = played({ steps: [0, 4, 8, 12], seconds: drop!.t + 0.05 });
   assert.ok(world.beat.at % 4 < 0.2, `${world.beat.at}`);
+});
+
+test("downbeat: the whole window lights less than three times in any second, at a quick pace too", () => {
+  for (const [bpm, seconds] of [[190, 27], [120, 30]] as const) {
+    const { lit, drop, count } = played({ bpm, steps: [0, 4, 8, 12], seconds, sway: 0 });
+    assert.ok(drop !== undefined, `${bpm} dropped`);
+    assert.ok(count("kicked", drop.t) > lit.length, "a kick is heard each time, seen or not");
+    assert.ok(lit.length > 5, `${lit.length}`);
+    for (const at of lit) assert.ok(lit.filter((t) => t >= at && t < at + 1).length <= 2, `${bpm}: ${lit}`);
+  }
 });
