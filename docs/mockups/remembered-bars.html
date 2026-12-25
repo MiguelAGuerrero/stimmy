@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>States that read what was played</title>
+<meta name="claude:search" content="A playable mockup of a scene editor on a phone. A person taps a wheel, a drum and a bell, or lets a rhythm play itself, and sees the bars remembered as rows of sixteen steps. A state diagram under them, Listening to Building to Breath to Drop to Release, moves by how alike, busy or off the beat the bars are, and its arrows and states can be edited as it plays. Dark, like a music sequencer or a step grid.">
+<style>
+:root{color-scheme:dark;--panel:#0d0d15;--raised:#161824;--line:#23263a;--line2:#2f3350;--text:#e4e6f0;--dim:#9aa0b8;--accent:#8a9aff;--c:transparent;--wheel:#c58bff;--drum:#ffa05c;--bell:#63d8ff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:#000;color:var(--text);font:15px/1.3 Inter,system-ui,sans-serif;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+button,select{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+#page{width:100%;height:100%;display:grid;grid-template-rows:minmax(0,38fr) minmax(0,62fr);grid-template-columns:minmax(0,1fr);background:#000}
+#stage{position:relative;min-height:0}
+#scene{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#top{position:absolute;top:10px;left:12px;right:12px;display:flex;gap:6px;align-items:center;pointer-events:none}
+#top>*{pointer-events:auto}
+#top button{height:44px;padding:0 13px;border-radius:22px;background:#161824cc;border:1px solid var(--line2);font-size:13px}
+#top button[aria-pressed=true]{background:var(--text);color:#0a0b12}
+#bpm{margin-left:auto;color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}
+#drawer{display:flex;flex-direction:column;min-height:0;background:var(--panel);border:1.5px solid var(--line2);border-bottom:0;border-radius:20px 20px 0 0;transition:border-color .2s}
+#drawer.in{border-color:var(--c)}
+#band{flex:none;display:flex;align-items:center;gap:6px;height:48px;padding:0 8px 0 14px;border-radius:18px 18px 0 0;background:color-mix(in srgb,var(--c) 20%,var(--panel))}
+#trail{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#trail b{font-weight:600}#trail i{font-style:normal;color:var(--dim);margin:0 6px}
+#back{width:44px;height:44px;margin-left:-14px;font-size:22px}
+#reset{width:44px;height:44px;color:var(--dim);font-size:18px}
+#memory{flex:none;padding:4px 14px 8px;border-bottom:1px solid var(--line)}
+.bar{display:grid;grid-template-columns:62px 1fr;align-items:center;height:22px}
+.bar span{font-size:12px;color:var(--dim)}
+.cells{display:grid;grid-template-columns:repeat(16,1fr);gap:2px;height:16px}
+.cells i{border-radius:3px;background:#1a1c2a;display:flex;gap:1px;overflow:hidden}
+.cells i:nth-child(4n+1){background:#262a40}
+.cells i.now{box-shadow:0 0 0 1.5px #fff}
+.cells i b{flex:1}
+.cells i.same{box-shadow:0 0 0 1.5px #7be0a0}
+#reads{display:grid;grid-template-columns:auto repeat(4,1fr);gap:8px;align-items:center;margin-top:4px}
+.seg{display:flex;border:1px solid var(--line2);border-radius:10px;overflow:hidden}
+.seg button{min-height:44px;padding:0 10px;font-size:13px;color:var(--dim);flex:1;white-space:nowrap}
+.seg button[aria-pressed=true]{background:#2a2e48;color:#fff}
+.read{font-size:11px;color:var(--dim);line-height:1.2}
+.read div{height:5px;border-radius:3px;background:#1f2233;margin-top:5px;overflow:hidden}
+.read div i{display:block;height:100%;background:#7be0a0;width:100%;transform-origin:left;transform:scaleX(0)}
+#body{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain}
+#chart{display:block;width:100%;height:100%;min-height:270px}
+#chart text{fill:var(--text);font-size:14px;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+#chart .words{fill:var(--dim);font-size:11.5px;paint-order:stroke;stroke:var(--panel);stroke-width:5px;stroke-linejoin:round}
+#chart .state{cursor:pointer}#chart .state rect{fill:#11131d;stroke:var(--k);stroke-width:1.5}
+#chart .state.on rect{fill:color-mix(in srgb,var(--k) 42%,#11131d);stroke-width:2.5}
+#chart .arrow{cursor:pointer}
+#chart .hit{fill:none;stroke:transparent;stroke-width:34}
+#chart .wire{fill:none;stroke:#4a5070;stroke-width:2}
+#chart .fill{fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round}
+#chart .tip{fill:#4a5070}#chart .taken .wire{stroke:#fff}#chart .taken .tip{fill:#fff}
+#chart .mark{fill:none;stroke:var(--text);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.pad{padding:12px 14px 20px}
+.card{border:1px solid var(--line2);border-radius:14px;padding:8px 8px 10px 10px;margin-bottom:10px;background:var(--raised)}
+.said{display:flex;align-items:center;gap:6px}
+.said select{height:44px;border-radius:10px;background:#23263a;padding:0 8px;font-size:14px;min-width:0;flex:0 1 auto;border:1px solid var(--line2);appearance:none;text-overflow:ellipsis}
+.said .what{flex:1}
+.said output{min-width:44px;text-align:right;font-variant-numeric:tabular-nums;font-size:14px}
+.said .bin{width:40px;height:44px;color:var(--dim)}
+.bin svg,.cell svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.trace{display:block;width:100%;height:76px;margin-top:8px;touch-action:none;cursor:ns-resize;border-radius:8px;background:#0d0f18}
+.wide{width:100%;min-height:44px;border:1px dashed var(--line2);border-radius:12px;color:var(--accent);margin-bottom:12px}
+.name{margin:14px 0 6px;font-size:12px;color:var(--dim)}.name:first-child{margin-top:0}
+.turn{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:48px;padding:0 14px;border:1px solid var(--line2);border-radius:12px;background:var(--raised);text-align:left}
+.turn i{width:40px;height:24px;border-radius:12px;background:#2a2e48;position:relative;flex:none}
+.turn i::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--dim);transition:transform .15s}
+.turn[aria-checked=true] i{background:var(--c)}.turn[aria-checked=true] i::after{transform:translateX(16px);background:#fff}
+.plays{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+.cell{border:1px solid var(--line2);border-radius:12px;padding:8px 6px 7px;font-size:12px;color:var(--dim);background:#11131d;min-height:72px}
+.cell .mini{display:grid;grid-template-columns:repeat(16,1fr);gap:1px;height:26px;align-items:end;margin-bottom:6px}
+.cell .mini i{height:3px;background:#2a2e48;border-radius:1px}
+.cell.live{border-color:var(--c);color:#fff}
+.slide{display:grid;grid-template-columns:64px 1fr 52px;align-items:center;gap:8px;min-height:48px;font-size:14px}
+.slide input{width:100%;height:44px;accent-color:var(--accent);touch-action:pan-y}
+.slide output{text-align:right;font-variant-numeric:tabular-nums}
+.goes{display:flex;align-items:center;gap:8px;width:100%;min-height:46px;padding:0 12px;border-top:1px solid var(--line);text-align:left}
+.goes b{font-weight:500}.goes span{margin-left:auto;color:var(--dim);font-size:13px;text-align:right}
+.goes::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--k)}
+@media(min-width:900px),(orientation:landscape) and (max-height:500px){
+#page{grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr) minmax(360px,440px)}
+#drawer{border-radius:0;border-width:0 0 0 1.5px}#band{border-radius:0}}
+@media(max-height:500px){#memory{padding-bottom:4px}}
+</style>
+</head>
+<body>
+<div id="page">
+  <div id="stage">
+    <canvas id="scene" role="img" aria-label="The scene: a wheel, a drum and a bell, each played by a touch"></canvas>
+    <div id="top">
+      <button data-robot="straight" aria-pressed="false">▶ Straight</button>
+      <button data-robot="broken" aria-pressed="false">▶ Off the beat</button>
+      <span id="bpm"></span>
+    </div>
+  </div>
+  <div id="drawer">
+    <div id="band"><button id="back" aria-label="Back" hidden>‹</button><div id="trail"></div><button id="reset" aria-label="Put back as it was">↺</button></div>
+    <div id="memory">
+      <div class="bar"><span>Now</span><div class="cells" id="nowBar"></div></div>
+      <div class="bar"><span>Last bar</span><div class="cells" id="lastBar"></div></div>
+      <div class="bar"><span>Kept</span><div class="cells" id="keptBar"></div></div>
+      <div id="reads"></div>
+    </div>
+    <div id="body"></div>
+  </div>
+</div>
+<script>
+"use strict";
+// A mockup, not the app: Downbeat (docs/downbeat.md) as a chart whose arrows read
+// remembered bars, and whose states keep one, play it back and forget it.
+const $=id=>document.getElementById(id);
+const el=(tag,props={},...kids)=>{const e=document.createElement(tag);for(const[k,v]of Object.entries(props))k in e&&k!=="style"?e[k]=v:e.setAttribute(k,v);e.append(...kids);return e};
+const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
+const BIN='<svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M6 6l.7 10h6.600L14 6"/></svg>';
+
+// ---------------------------------------------------------------- the chart, as data
+const START=()=>({
+  states:{
+    listening:{name:"Listening",colour:"#8a9aff",x:72,y:34,fill:-.15},
+    building:{name:"Building",colour:"#ffb35c",x:300,y:34,fill:.24,by:"like"},
+    breath:{name:"Breath",colour:"#9fb0c8",x:306,y:134,keep:true,fill:0},
+    drop:{name:"Drop",colour:"#ff6fae",x:158,y:148,plays:["as","up","as","back"],fill:-.1},
+    broken:{name:"Broken drop",colour:"#c58bff",x:236,y:244,plays:["as","twice","as","back"],fill:-.1},
+    release:{name:"Release",colour:"#6fd3c0",x:58,y:226,plays:["as","rest","as","rest"],forget:true,fill:0},
+  },
+  arrows:[
+    {from:"listening",to:"building",at:"bar",when:[{of:"scene",read:"like",over:true,line:.6}]},
+    {from:"building",to:"listening",at:"once",when:[{of:"scene",read:"quiet",over:true,line:2}]},
+    {from:"building",to:"breath",at:"bar",when:[{of:"chart",read:"energy",over:true,line:.99}]},
+    {from:"breath",to:"drop",at:"once",when:[{of:"scene",read:"tap",over:true,line:.5},{of:"chart",read:"bars",over:true,line:.9},{of:"kept",read:"off",over:false,line:.35}]},
+    {from:"breath",to:"broken",at:"once",when:[{of:"scene",read:"tap",over:true,line:.5},{of:"chart",read:"bars",over:true,line:.9},{of:"kept",read:"off",over:true,line:.35}]},
+    {from:"breath",to:"listening",at:"bar",when:[{of:"chart",read:"bars",over:true,line:4}]},
+    {from:"drop",to:"release",at:"bar",when:[{of:"chart",read:"bars",over:true,line:8}]},
+    {from:"broken",to:"release",at:"bar",when:[{of:"chart",read:"bars",over:true,line:8}]},
+    {from:"release",to:"listening",at:"bar",when:[{of:"chart",read:"bars",over:true,line:4}]},
+  ]});
+let chart=START();
+// What can be read, of whom, and how far it goes.
+const WHOSE={this:"This shape",scene:"Scene",kept:"Kept bar",chart:"This chart"};
+const READS={
+  like:{name:"like the last bar",max:1},busy:{name:"busy",max:1},off:{name:"off the beat",max:1},rising:{name:"rising",max:1},
+  quiet:{name:"since a tap",max:8,unit:"bars"},tap:{name:"tapped",max:1,flag:true},
+  bars:{name:"in this state",max:16,unit:"bars"},energy:{name:"energy",max:1}};
+const OF={this:["like","busy","off","rising","quiet","tap"],scene:["like","busy","off","rising","quiet","tap"],kept:["busy","off"],chart:["bars","energy"]};
+const VARIES={as:"As played",up:"Higher",back:"Backwards",twice:"Twice as fast",rest:"Rest"};
+
+// ---------------------------------------------------------------- memory: hits by the step they fell on
+const SOURCES={wheel:{colour:"#c58bff",note:57},drum:{colour:"#ffa05c",note:45},bell:{colour:"#63d8ff",note:76}};
+let bpm=108,T=0,beats=0,step=-1,hits=[],kept=null,energy=0,tapped={},lastTap={},gaps=[];
+let state="listening",entered=0,trace=[],took={arrow:null,at:-9};
+const mine=of=>h=>of==="scene"||h.src==="wheel";
+const windowOf=(from,of)=>hits.filter(h=>h.q>=from&&h.q<from+16&&mine(of)(h)).map(h=>({...h,s:h.q-from}));
+/** Four numbers from 0 to 1, of sixteen steps `a`, against the sixteen before, `b`. */
+function readBar(a,b,start=0){
+  const steps=new Set(a.map(h=>h.s)),size=steps.size;
+  const other=new Set(b.map(h=>h.s+h.src)),n=new Set(a.map(h=>h.s+h.src)).size;
+  let same=0;for(const k of new Set(a.map(h=>h.s+h.src)))if(other.has(k))same++;
+  const share=n+other.size?2*same/(n+other.size):0,chance=(n+other.size)/2/16;
+  // Struck off a beat, with nothing on the beat it leans on.
+  let off=0;for(const s of steps){const at=(s+start)%4;if(at&&!steps.has((s+4-at)%16))off++}
+  return{like:size<2?0:clamp((share-chance)/(1-chance)),busy:clamp(size/12),off:size?off/size:0,rising:clamp(.5+(size-new Set(b.map(h=>h.s)).size)/8)};
+}
+const cache={};
+function read(of,what){
+  if(of==="chart")return what==="energy"?energy:(beats-entered)/4;
+  if(what==="tap")return(tapped[of]??-1)===T?1:0;
+  if(what==="quiet")return(beats-(lastTap[of]??-99))/4;
+  if(of==="kept")return kept?readBar(kept.hits,[])[what]:0;
+  const key=of+step;
+  if(cache.key!==key+hits.length){cache.key=key+hits.length;const from=step-16;cache.v=readBar(windowOf(from,of),windowOf(from-16,of),((from%4)+4)%4)}
+  return cache.v[what];
+}
+const holds=c=>{const v=read(c.of,c.read);return c.over?v>=c.line:v<c.line};
+/** How near each arrow is, 0 to 1: the least of what it waits for. */
+const near=a=>Math.min(...a.when.map(c=>{if(holds(c))return 1;const v=read(c.of,c.read),max=READS[c.read].max;return clamp(c.over?v/c.line:1-(v-c.line)/Math.max(.001,max-c.line))*.96}));
+function keepBar(){
+  // The last whole bar with anything in it.
+  for(let b=Math.floor(step/16),k=0;k<3;b--,k++){const bar=windowOf(b*16,"scene");if(bar.length>1&&(k>0||step%16===15)){kept={hits:bar};return}}
+}
+function go(a){
+  const was=chart.states[state];if(was.forget)kept=null;
+  const next=chart.states[a.to];if(next.keep)keepBar();
+  state=a.to;took={arrow:a,at:T};
+  // Taken by a tap, it begins a bar.
+  if(a.at==="once"&&a.when.some(c=>c.read==="tap")){const to=Math.ceil(beats/4-.02)*4,by=to-beats;beats=to;hits=hits.map(h=>({...h,q:h.q+Math.round(by*4)}));for(const k in lastTap)lastTap[k]+=by;step=beats*4-1}
+  entered=beats;
+}
+function consider(edge){for(const a of chart.arrows)if(a.from===state&&a.when.length&&(edge==="all"||a.at==="once"||a.at===edge)&&a.when[a.any?"some":"every"](holds)){go(a);return true}return false}
+
+function tap(src){
+  const q=Math.round(beats*4);
+  // Four evenly, from quiet, are the pace, and the first four beats.
+  gaps=T-(gaps.at(-1)??-9)>1.6?[T]:[...gaps,T].slice(-4);
+  if(gaps.length===4&&!paced&&!robot){const g=(gaps[3]-gaps[0])/3;if(g>.3&&g<1.2&&gaps.every((t,i)=>!i||Math.abs(t-gaps[i-1]-g)<.18*g)){bpm=Math.round(60/g);paced=true;const at=Math.ceil(beats/4)*4+3;hits=[0,1,2,3].map(i=>({q:(at-3+i)*4,src,n:SOURCES[src].note}));beats=at;step=at*4;entered=beats;note(src);mark(src);return}}
+  hits.push({q,src,n:SOURCES[src].note});if(hits.length>400)hits.splice(0,100);
+  note(src);mark(src);
+}
+let paced=false;
+function mark(src){for(const of of["scene",...(src==="wheel"?["this"]:[])]){tapped[of]=T;lastTap[of]=beats}bump[src]=1;ripples.push({src,t:T});consider("once")}
+
+// ---------------------------------------------------------------- what is heard
+let ctx,out;
+function wake(){if(ctx){ctx.resume();return}const A=window.AudioContext||window.webkitAudioContext;if(!A)return;ctx=new A();out=ctx.createGain();out.gain.value=.5;const c=ctx.createDynamicsCompressor();out.connect(c);c.connect(ctx.destination)}
+function tone(n,{type="triangle",level=.3,ring=.4,late=0,drop=0,cut=6000}={}){if(!ctx||ctx.state!=="running")return;const t=ctx.currentTime+late,o=ctx.createOscillator(),g=ctx.createGain(),f=ctx.createBiquadFilter();f.type="lowpass";f.frequency.value=cut;o.type=type;const hz=440*2**((n-69)/12);o.frequency.setValueAtTime(hz*(1+drop),t);if(drop)o.frequency.exponentialRampToValueAtTime(hz,t+.07);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(level,t+.004);g.gain.exponentialRampToValueAtTime(.0006,t+ring);o.connect(f);f.connect(g);g.connect(out);o.start(t);o.stop(t+ring+.02)}
+let hiss;function noise(level,ring,cut,late=0){if(!ctx||ctx.state!=="running")return;if(!hiss){hiss=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const d=hiss.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}const t=ctx.currentTime+late,s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();s.buffer=hiss;f.type="highpass";f.frequency.value=cut;g.gain.setValueAtTime(level,t);g.gain.exponentialRampToValueAtTime(.0006,t+ring);s.connect(f);f.connect(g);g.connect(out);s.start(t);s.stop(t+ring)}
+const note=src=>src==="drum"?tone(38,{type:"sine",level:.6,ring:.35,drop:2.5}):tone(SOURCES[src].note,{level:.42,ring:src==="bell"?.9:.5});
+/** The kept bar at step `s`, as a state plays it. */
+function played(how,s){if(!kept||how==="rest")return[];const at=how==="back"?[15-s]:how==="twice"?[(s*2)%16,(s*2+1)%16]:[s];return kept.hits.filter(h=>at.includes(h.s)).map(h=>({...h,n:h.n+(how==="up"?5:how==="twice"?12:0)}))}
+const barIn=()=>Math.floor((beats-entered)/4+1e-6);
+function sound(s,late){
+  const st=chart.states[state],b=s%4===0;
+  if(st.plays){const how=st.plays[barIn()%st.plays.length];for(const h of played(how,s)){tone(h.n+(h.src==="drum"?12:0),{type:"sawtooth",level:state==="release"?.09:.17,ring:.32,late,cut:2600});bump[h.src]=.8;echo=1}}
+  if(state==="building"){if(b&&energy>.12){tone(36,{type:"sine",level:.35+.3*energy,ring:.25,drop:2,late});thump=.5}if(energy>.36&&s%4===2)noise(.08,.05,7000,late);if(energy>.5&&s%8===0)tone(33,{type:"sawtooth",level:.16,ring:.35,cut:420,late});if(energy>.7&&(s%2===0||energy>.9))noise(.05+.12*(energy-.7),.07,2200,late)}
+  if(state==="drop"||state==="broken"){const kick=state==="drop"?[0,4,8,12]:[0,3,10];if(kick.includes(s)){tone(34,{type:"sine",level:.8,ring:.32,drop:3,late});thump=1}if(s===4||s===12)noise(.22,.16,1800,late);if(s%4===2)noise(.1,.05,8000,late);const root=[33,29,36,31][barIn()%4];if(state==="drop"?s%4>=2:[0,3,6,10,13].includes(s))tone(root,{type:"sawtooth",level:.24,ring:.18,cut:600,late})}
+}
+
+// ---------------------------------------------------------------- a player who keeps a rhythm
+let robot=null;const PLAYS={straight:[[0,"drum"],[4,"bell"],[8,"drum"],[12,"bell"]],broken:[[0,"drum"],[3,"wheel"],[6,"bell"],[11,"wheel"],[14,"bell"]]};
+function robotAt(s){if(!robot)return;if(state==="breath"){if((beats-entered)/4>=1&&s===0)tap("wheel");return}if(state==="release")return;for(const[at,src]of PLAYS[robot])if(at===s)tap(src)}
+
+// ---------------------------------------------------------------- time
+let thump=0,echo=0,bump={wheel:0,drum:0,bell:0},ripples=[];
+function advance(dt){
+  T+=dt;beats+=dt*bpm/60;
+  const st=chart.states[state];
+  energy=clamp(energy+(st.fill||0)*(st.by?read("scene",st.by)-.15:1)*dt*bpm/60/4*1.0);
+  while(step<Math.floor(beats*4+1e-6)){
+    step++;const s=((step%16)+16)%16;
+    if(s%4===0&&consider(s===0?"bar":"beat")===false&&s===0)consider("beat");
+    robotAt(s);sound(((step%16)+16)%16,.05);
+  }
+  consider("once");
+  trace.push({t:T,state,v:Object.fromEntries(openReads().map(([of,r])=>[of+r,read(of,r)]))});while(trace.length&&trace[0].t<T-10)trace.shift();
+  thump*=Math.exp(-dt*7);echo*=Math.exp(-dt*6);for(const k in bump)bump[k]*=Math.exp(-dt*8);ripples=ripples.filter(r=>T-r.t<.9);
+}
+const openReads=()=>view?.kind==="arrow"?view.arrow.when.map(c=>[c.of,c.read]):[];
+
+// ---------------------------------------------------------------- the scene
+const scene=$("scene");const place=(w,h)=>{const k=Math.min(w/390,h/310);const x=w/2,y=h/2+20*k;return{k,wheel:{x,y,r:46*k},drum:{x:x-144*k,y:y+44*k,r:32*k},bell:{x:x+144*k,y:y+44*k,r:26*k}}};
+let look={open:0,shut:0};
+function paint(dt){
+  const by=Math.min(devicePixelRatio||1,2),w=scene.clientWidth,h=scene.clientHeight;if(!w||!h)return;
+  if(scene.width!==Math.round(w*by)||scene.height!==Math.round(h*by)){scene.width=Math.round(w*by);scene.height=Math.round(h*by)}
+  const g=scene.getContext("2d");g.setTransform(by,0,0,by,0,0);
+  const inDrop=state==="drop"||state==="broken",ease=(a,b,s)=>a+(b-a)*(1-Math.exp(-dt*s));
+  look.open=ease(look.open,inDrop?1:state==="release"?.45:0,6);look.shut=ease(look.shut,state==="breath"?1:0,7);
+  const p=place(w,h),c=chart.states[state].colour;g.fillStyle="#07070d";g.fillRect(0,0,w,h);
+  const halo=g.createRadialGradient(p.wheel.x,p.wheel.y,0,p.wheel.x,p.wheel.y,230*p.k);halo.addColorStop(0,c+"44");halo.addColorStop(1,c+"00");g.fillStyle=halo;g.globalAlpha=.35+.5*energy+.3*look.open;g.fillRect(0,0,w,h);g.globalAlpha=1;
+  // The wheel: the bar kept if there is one, else the last sixteen steps, opened into petals as it drops.
+  const R=(74-30*look.shut+10*energy+22*look.open+4*thump)*p.k,bar=kept&&(inDrop||state==="release"||state==="breath")?kept.hits:hits.filter(h=>h.q>step-16).map(h=>({...h,s:((h.q%16)+16)%16}));
+  const at=((beats*4)%16+16)%16;
+  for(let s=0;s<16;s++){const a=s/16*Math.PI*2-Math.PI/2;g.fillStyle="#34384f";g.beginPath();g.arc(p.wheel.x+R*Math.cos(a),p.wheel.y+R*Math.sin(a),2*p.k,0,7);g.fill()}
+  for(const hit of bar){const a=hit.s/16*Math.PI*2-Math.PI/2,d=((at-hit.s)%16+16)%16,lit=Math.max(0,1-d/3);g.save();g.translate(p.wheel.x+R*Math.cos(a),p.wheel.y+R*Math.sin(a));g.rotate(a);g.fillStyle=SOURCES[hit.src].colour;g.globalAlpha=.6+.4*lit;g.beginPath();g.ellipse(16*look.open*p.k,0,(6+4*lit+26*look.open)*p.k,(6+3*lit+3*look.open)*p.k,0,0,7);g.fill();g.restore()}
+  g.globalAlpha=1;
+  // How far the energy has come.
+  const E=106*p.k*(1-.35*look.shut);g.lineWidth=5*p.k;g.lineCap="round";g.strokeStyle="#1b1d2b";g.beginPath();g.arc(p.wheel.x,p.wheel.y,E,0,7);g.stroke();if(energy>.005){g.strokeStyle=chart.states.building.colour;g.beginPath();g.arc(p.wheel.x,p.wheel.y,E,-Math.PI/2,-Math.PI/2+Math.PI*2*energy);g.stroke()}
+  const ha=at/16*Math.PI*2-Math.PI/2;g.fillStyle="#fff";g.beginPath();g.arc(p.wheel.x+R*Math.cos(ha),p.wheel.y+R*Math.sin(ha),3.5*p.k,0,7);g.fill();
+  for(const r of ripples){const q=p[r.src],t=(T-r.t)/.9;g.globalAlpha=(1-t)**2;g.strokeStyle=SOURCES[r.src].colour;g.lineWidth=5*(1-t)*p.k+.5;g.beginPath();g.arc(q.x,q.y,q.r+46*Math.sqrt(t)*p.k,0,7);g.stroke()}
+  g.globalAlpha=1;
+  for(const src of["wheel","drum","bell"]){const q=p[src],r=q.r*(1+.16*bump[src])*(src==="wheel"?.72-.3*look.shut+.1*thump:1);g.fillStyle=SOURCES[src].colour;g.globalAlpha=.75+.25*bump[src];g.beginPath();g.arc(q.x,q.y,r,0,7);g.fill()}
+  g.globalAlpha=1;
+  // It opens as a tap would be the drop.
+  if(state==="breath"&&(beats-entered)/4>=.9){g.strokeStyle="#fff";g.lineWidth=2.5*p.k;g.beginPath();g.arc(p.wheel.x,p.wheel.y,(34+7*Math.sin(T*6))*p.k,0,7);g.stroke()}
+}
+scene.addEventListener("pointerdown",e=>{e.preventDefault();wake();stopRobot();const b=scene.getBoundingClientRect(),p=place(b.width,b.height),x=e.clientX-b.left,y=e.clientY-b.top;let best="wheel",d=1e9;for(const src of["wheel","drum","bell"]){const k=Math.hypot(x-p[src].x,y-p[src].y)-p[src].r;if(k<d){d=k;best=src}}tap(best)});
+addEventListener("keydown",e=>{const src={a:"drum",s:"wheel",d:"bell"}[e.key];if(!src||e.repeat||e.target.matches("select,input"))return;wake();stopRobot();tap(src)});
+
+// ---------------------------------------------------------------- the memory strip
+let whose="scene";
+const strips=["nowBar","lastBar","keptBar"].map($);strips.forEach(s=>{for(let i=0;i<16;i++)s.append(el("i"))});
+$("reads").append(el("div",{className:"seg",role:"group","aria-label":"Whose memory"},...["this","scene"].map(of=>{const b=el("button",{textContent:of==="this"?"Wheel":"Scene"});b.dataset.of=of;b.onclick=()=>{whose=of;drawn=""};return b})),
+  ...["like","busy","off","rising"].map(r=>{const d=el("div",{className:"read"},{like:"Like last",busy:"Busy",off:"Off beat",rising:"Rising"}[r],el("div",{},el("i")));d.dataset.read=r;return d}));
+let drawn="";
+function showMemory(){
+  const bar=Math.floor(step/16),at=((step%16)+16)%16,key=[step,hits.length,whose,kept?.hits.length,kept&&kept.hits[0]?.q].join();
+  for(const d of document.querySelectorAll("#reads .read"))d.querySelector("i").style.transform=`scaleX(${read(whose,d.dataset.read).toFixed(3)})`;
+  if(key===drawn)return;drawn=key;
+  for(const b of document.querySelectorAll("#reads button"))b.setAttribute("aria-pressed",b.dataset.of===whose);
+  const now=windowOf(bar*16,whose),last=windowOf(bar*16-16,whose);
+  const put=(strip,list,extra)=>[...strip.children].forEach((c,s)=>{const here=[...new Set(list.filter(h=>h.s===s).map(h=>h.src))];c.className=extra?extra(s,here):"";c.replaceChildren(...here.map(src=>el("b",{style:`background:${SOURCES[src].colour}`})))});
+  put(strips[0],now,(s,here)=>[s===at?"now":"",here.some(src=>last.some(h=>h.s===s&&h.src===src))?"same":""].join(" ").trim());put(strips[1],last);put(strips[2],kept?kept.hits:[]);
+}
+
+// ---------------------------------------------------------------- the drawer
+let view=null,live=()=>{};
+const words=a=>{const c=a.when.find(c=>c.read!=="tap"&&!(c.read==="bars"&&a.when.some(d=>d.read==="tap")))??a.when[0];if(!c)return"";const r=READS[c.read];if(r.unit)return`${+c.line.toFixed(1)} bars${c.read==="quiet"?" quiet":""}`;if(r.flag)return r.name;if(c.read==="off"&&!c.over)return"on the beat";return(c.over?"":"not ")+(c.read==="energy"&&c.line>.95?"energy full":r.name)};
+const SVG="http://www.w3.org/2000/svg",svg=(tag,at={},...kids)=>{const e=document.createElementNS(SVG,tag);for(const[k,v]of Object.entries(at))e.setAttribute(k,v);e.append(...kids);return e};
+const wide=s=>s.name.length*7.6+30;
+function curve(a){
+  const A=chart.states[a.from],B=chart.states[a.to],twin=chart.arrows.some(b=>b.from===a.to&&b.to===a.from),dx=B.x-A.x,dy=B.y-A.y,d=Math.hypot(dx,dy),n={x:-dy/d,y:dx/d},bend=twin?16:0;
+  const edge=(s,ux,uy)=>{const hw=wide(s)/2+4,hh=21;return Math.min(ux?hw/Math.abs(ux):1e9,uy?hh/Math.abs(uy):1e9)};
+  const ux=dx/d,uy=dy/d,s=edge(A,ux,uy),e=edge(B,ux,uy)+6,o=twin?7:0,p={x:A.x+ux*s+n.x*-o,y:A.y+uy*s+n.y*-o},q={x:B.x-ux*e+n.x*-o,y:B.y-uy*e+n.y*-o},m={x:(p.x+q.x)/2-n.x*bend,y:(p.y+q.y)/2-n.y*bend};
+  return{d:`M${p.x} ${p.y}Q${m.x} ${m.y} ${q.x} ${q.y}`,mid:{x:(p.x+q.x)/4+m.x/2,y:(p.y+q.y)/4+m.y/2},tip:{x:q.x,y:q.y,a:Math.atan2(q.y-m.y,q.x-m.x)*180/Math.PI}};
+}
+function drawChart(){
+  const root=svg("svg",{id:"chart",viewBox:"0 0 370 270",role:"group","aria-label":"The states of the wheel"}),parts=[],boxes=[];
+  for(const a of chart.arrows){const c=curve(a),fill=svg("path",{d:c.d,class:"fill",pathLength:100,"stroke-dasharray":"0 200"}),
+    g=svg("g",{class:"arrow",tabindex:0,role:"button","aria-label":`${chart.states[a.from].name} to ${chart.states[a.to].name}, ${words(a)}`},svg("path",{d:c.d,class:"hit"}),svg("path",{d:c.d,class:"wire"}),fill,svg("path",{d:"M0 0L-9 -5L-9 5Z",class:"tip",transform:`translate(${c.tip.x} ${c.tip.y}) rotate(${c.tip.a}) translate(5 0)`}));
+    g.onclick=()=>open({kind:"arrow",arrow:a});g.onkeydown=e=>{if(e.key==="Enter")g.onclick()};root.append(g);parts.push({a,g,fill,c})}
+  for(const{a,c}of parts){const flat=Math.abs(chart.states[a.from].y-chart.states[a.to].y)<10,twin=chart.arrows.some(b=>b.from===a.to&&b.to===a.from),up=a.from==="listening"?-9:9,t=svg("text",{class:"words",x:c.mid.x,y:c.mid.y+(flat&&twin?up:0)});t.textContent=(a.at==="bar"?"❘ ":"")+words(a);root.append(t)}
+  for(const[id,s]of Object.entries(chart.states)){const w=wide(s),t=svg("text",{x:s.x,y:s.y});t.textContent=s.name;const marks=svg("text",{x:s.x,y:s.y+26,class:"words"});marks.textContent=[s.keep&&"keeps",s.plays?.some(p=>p!=="rest")&&"plays",s.forget&&"forgets"].filter(Boolean).join(" · ");
+    const g=svg("g",{class:"state",style:`--k:${s.colour}`,tabindex:0,role:"button","aria-label":s.name},svg("rect",{x:s.x-w/2,y:s.y-17,width:w,height:34,rx:17}),t,marks);g.onclick=()=>open({kind:"state",id});g.onkeydown=e=>{if(e.key==="Enter")g.onclick()};root.append(g);boxes.push([id,g])}
+  $("body").replaceChildren(root);
+  live=()=>{for(const[id,g]of boxes)g.classList.toggle("on",id===state);for(const{a,g,fill}of parts){const n=a.from===state?near(a):0;fill.setAttribute("stroke-dasharray",`${(n*100).toFixed(1)} 200`);fill.style.opacity=n>.01?.75:0;g.classList.toggle("taken",took.arrow===a&&T-took.at<.7)}};
+}
+const pick=(options,value,on,cls,label)=>{const s=el("select",{className:cls??"","aria-label":label},...Object.entries(options).map(([v,t])=>el("option",{value:v,textContent:t})));s.value=value;s.onchange=()=>on(s.value);return s};
+const sayLine=c=>{const r=READS[c.read];return r.unit?`${(+c.line).toFixed(c.line%1?1:0)}`:c.line.toFixed(2)};
+function drawArrow(a){
+  const pad=el("div",{className:"pad"}),traces=[];
+  pad.append(el("div",{className:"name",textContent:"Taken"}),el("div",{className:"seg",role:"group","aria-label":"Taken"},...Object.entries({once:"At once",beat:"On the beat",bar:"On the bar"}).map(([v,t])=>{const b=el("button",{textContent:t});b.setAttribute("aria-pressed",a.at===v);b.onclick=()=>{a.at=v;render()};return b})));
+  const head=el("div",{className:"name",textContent:"When"});pad.append(head);
+  if(a.when.length>1){const s=el("div",{className:"seg",role:"group","aria-label":"All or any",style:"margin-bottom:10px"},...[["All",false],["Any",true]].map(([t,v])=>{const b=el("button",{textContent:t});b.setAttribute("aria-pressed",!!a.any===v);b.onclick=()=>{a.any=v;render()};return b}));pad.append(s)}
+  for(const c of a.when){
+    const r=READS[c.read],outp=el("output",{textContent:sayLine(c)}),bin=el("button",{className:"bin",innerHTML:BIN});bin.setAttribute("aria-label","Remove");bin.onclick=()=>{a.when.splice(a.when.indexOf(c),1);render()};
+    const card=el("div",{className:"card"},el("div",{className:"said"},pick(WHOSE,c.of,v=>{c.of=v;if(!OF[v].includes(c.read)){c.read=OF[v][0];c.line=READS[c.read].max/2}render()},"","Whose"),pick(Object.fromEntries(OF[c.of].map(k=>[k,READS[k].name])),c.read,v=>{c.read=v;c.line=READS[v].max/2;render()},"what","What is read"),...(r.flag?[]:[pick({1:"over",0:"under"},c.over?1:0,v=>{c.over=v==="1";render()},"","Side"),outp]),bin));
+    if(!r.flag){const t=el("canvas",{className:"trace",tabindex:0,role:"slider"});t.setAttribute("aria-label",`Line for ${r.name}`);const set=e=>{const b=t.getBoundingClientRect(),v=clamp(1-(e.clientY-b.top-6)/(b.height-12))*r.max;c.line=r.unit?Math.max(.5,Math.round(v*2)/2):Math.round(v*100)/100;outp.textContent=sayLine(c)};t.onpointerdown=e=>{t.setPointerCapture(e.pointerId);set(e)};t.onpointermove=e=>{if(t.hasPointerCapture(e.pointerId))set(e)};t.onkeydown=e=>{const d={ArrowUp:1,ArrowDown:-1}[e.key];if(!d)return;e.preventDefault();c.line=clamp(c.line+d*(r.unit?.5:.02),0,r.max);outp.textContent=sayLine(c)};card.append(t);traces.push([c,t,r])}
+    pad.append(card)}
+  const add=el("button",{className:"wide",textContent:"＋ Condition"});add.onclick=()=>{a.when.push({of:"scene",read:"rising",over:true,line:.6});render()};pad.append(add);
+  $("body").replaceChildren(pad);
+  live=()=>{for(const[c,t,r]of traces){const by=Math.min(devicePixelRatio||1,2),w=t.clientWidth,h=t.clientHeight;if(!w)continue;if(t.width!==w*by){t.width=w*by;t.height=h*by}const g=t.getContext("2d");g.setTransform(by,0,0,by,0,0);g.clearRect(0,0,w,h);const y=v=>h-6-clamp(v/r.max)*(h-12),x=t=>w-(T-t)/10*w,k=c.of+c.read;
+    for(let i=1;i<trace.length;i++){g.fillStyle=chart.states[trace[i].state].colour;g.fillRect(x(trace[i-1].t),h-3,x(trace[i].t)-x(trace[i-1].t)+1,3)}
+    g.strokeStyle="#7be0a0";g.lineWidth=2;g.beginPath();let on=false;for(const p of trace){if(!(k in p.v))continue;on?g.lineTo(x(p.t),y(p.v[k])):g.moveTo(x(p.t),y(p.v[k]));on=true}g.stroke();
+    g.strokeStyle=holds(c)?"#fff":"#9aa0b8";g.setLineDash([5,4]);g.lineWidth=1.5;g.beginPath();g.moveTo(0,y(c.line));g.lineTo(w,y(c.line));g.stroke();g.setLineDash([]);g.fillStyle="#fff";g.beginPath();g.arc(w-12,y(c.line),5,0,7);g.fill()}};
+}
+const ORDER=Object.keys(VARIES);
+function drawState(id){
+  const s=chart.states[id],pad=el("div",{className:"pad"}),cells=[];
+  const turn=(label,key)=>{const b=el("button",{className:"turn",role:"switch"},label,el("i"));b.setAttribute("aria-checked",!!s[key]);b.onclick=()=>{s[key]=!s[key];render()};return b};
+  pad.append(el("div",{className:"name",textContent:"Coming in"}),turn("Keep the last bar","keep"),el("div",{className:"name",textContent:"While here"}));
+  const plays=el("button",{className:"turn",role:"switch"},"Play the kept bar",el("i"));plays.setAttribute("aria-checked",!!s.plays);plays.onclick=()=>{s.plays=s.plays?undefined:["as","as","as","as"];render()};pad.append(plays);
+  if(s.plays){const row=el("div",{className:"plays"});s.plays.forEach((how,k)=>{const mini=el("div",{className:"mini"});for(let i=0;i<16;i++)mini.append(el("i"));const b=el("button",{className:"cell"},mini,VARIES[how]);b.setAttribute("aria-label",`Bar ${k+1}: ${VARIES[how]}`);b.onclick=()=>{s.plays[k]=ORDER[(ORDER.indexOf(how)+1)%ORDER.length];render()};row.append(b);cells.push([b,mini,how,k])});pad.append(row)}
+  const outp=el("output",{textContent:s.fill.toFixed(2)}),range=el("input",{type:"range",min:-.5,max:.5,step:.01,value:s.fill});range.setAttribute("aria-label","Energy a bar");range.oninput=()=>{s.fill=+range.value;outp.textContent=s.fill.toFixed(2)};
+  pad.append(el("div",{className:"slide"},"Energy",range,outp),el("div",{className:"said"},pick({"":"steadily",like:"by like the last bar",busy:"by busy",rising:"by rising"},s.by??"",v=>{s.by=v||undefined;render()},"what","Energy goes by")));
+  pad.append(el("div",{className:"name",textContent:"Going out"}),turn("Forget the kept bar","forget"),el("div",{className:"name",textContent:"Goes to"}));
+  for(const a of chart.arrows.filter(a=>a.from===id)){const to=chart.states[a.to],b=el("button",{className:"goes",style:`--k:${to.colour}`},el("b",{textContent:to.name}),el("span",{textContent:(a.at==="bar"?"❘ ":"")+a.when.map(c=>words({when:[c]})).join(", ")}));b.onclick=()=>open({kind:"arrow",arrow:a});pad.append(b)}
+  $("body").replaceChildren(pad);let was="";
+  live=()=>{const key=(kept?.hits.map(h=>h.s+h.src).join()??"")+(state===id?barIn()%4:"-");if(key===was)return;was=key;for(const[b,mini,how,k]of cells){b.classList.toggle("live",state===id&&barIn()%s.plays.length===k);[...mini.children].forEach((c,i)=>{const h=played(how,i)[0];c.style.cssText=h?`height:${8+(h.n-40)*.42}px;background:${SOURCES[h.src].colour}`:""})}};
+}
+function open(to){view=to;trace=[];render();$("body").scrollTop=0}
+function render(){
+  if(view?.kind==="arrow"&&!chart.arrows.includes(view.arrow))view=null;
+  const keep=$("body").scrollTop,s=view?.kind==="state"?chart.states[view.id]:view?chart.states[view.arrow.from]:null;
+  $("drawer").classList.toggle("in",!!view);$("drawer").style.setProperty("--c",s?s.colour:"transparent");$("back").hidden=!view;
+  $("trail").replaceChildren(...(view?.kind==="state"?[el("b",{textContent:s.name})]:view?[el("b",{textContent:s.name}),el("i",{textContent:"→"}),el("b",{textContent:chart.states[view.arrow.to].name})]:["Wheel",el("i",{textContent:"›"}),el("b",{textContent:"States"})]));
+  if(!view)drawChart();else if(view.kind==="arrow")drawArrow(view.arrow);else drawState(view.id);
+  $("body").scrollTop=keep;live();
+}
+$("back").onclick=()=>open(null);
+$("reset").onclick=()=>{const at=view;chart=START();if(at?.kind==="arrow")view=null;render()};
+function stopRobot(){robot=null;for(const b of document.querySelectorAll("[data-robot]"))b.setAttribute("aria-pressed",false)}
+for(const b of document.querySelectorAll("[data-robot]"))b.onclick=()=>{wake();const on=robot!==b.dataset.robot;stopRobot();if(on){robot=b.dataset.robot;paced=false;b.setAttribute("aria-pressed",true)}};
+render();
+let last=performance.now(),held=false;
+function frame(now){const dt=clamp((now-last)/1000,0,.1);last=now;if(!held)advance(dt);if(state==="listening"&&beats-(lastTap.scene??-99)>8)paced=false;paint(dt);showMemory();live();$("bpm").textContent=bpm;requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+/** For checking it: runs `s` seconds at once, and says each state it came to. */
+window.run=s=>{held=true;const said=[];let was=state;for(let t=0;t<s;t+=1/120){advance(1/120);if(state!==was)said.push([+T.toFixed(1),was=state,+energy.toFixed(2)])}return said};window.free=()=>{held=false};window.now=()=>({state,energy,like:read("scene","like"),kept:kept&&[...new Set(kept.hits.map(h=>h.s))],off:kept&&read("kept","off"),bpm});window.play=tap;
+</script>
+</body>
+</html>
