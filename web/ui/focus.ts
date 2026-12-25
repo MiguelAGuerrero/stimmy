@@ -46,7 +46,7 @@
 import { roomIn, clearedCurve, CURVE_STROKE, curveOf, entryLabel, pathsIn, shapesIn, imagesOffered, spreadsIn, addedAt, EMITTERS, allAlike, inEverySlot, inRoom, fixedSize, byItself, emptyPath, emptySlots, entriesIn, filtersIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, wrappedIn, takenOffAt, withPathAt, movedInto, movedStep, partLabel, pathSplit, repeatGroup, rootFor, withArrangement } from "./compose.ts";
 import { asValue, formulaField, type Ui, addPanel, entryFace, partName, applyStrip, propertyLabel, rowScale, withLock, groupBody, knobRows, madeBody, pathPreview, placeRows, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
 import { switched } from "./compose.ts";
-import { dial, placePad, type Placing, type Standing } from "./visual-controls.ts";
+import type { Placing, Standing } from "./visual-controls.ts";
 import { blendStrip, previewTile, showChosen } from "./blend-section.ts";
 import { canvasActions, type CanvasAction } from "./canvas-actions.ts";
 import { hasPoints, pointsOf, withoutPoint } from "./curve.ts";
@@ -1525,6 +1525,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     });
     return button;
   };
+  /** At its highest the drawer has a part of how a shape looks to itself, off or on: what goes with it shows either way. */
+  const wantsPart = (key: string): boolean => rich && (opened === "Appearance" || (desk.matches && (opened === undefined || IN_DESIGN.has(opened)))) && Object.values(hooks.registry.components ?? {}).some(({ properties }) => Object.values(properties).some((spec) => spec.with === key));
+  /** The part of the Appearance open at the drawer's highest: a colour, or the whole. */
+  let partShown: string | undefined;
   /** Whether a rare property shows here as well as under All: it is linked, or a handle asks to link it. */
   const wanted = (property: string): boolean => picked === property || asking?.includes(property) === true || links().tags(property).length > 0;
   /**
@@ -1537,7 +1541,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const linkable = (ui: Ui, component: string, prefix = ""): Ui => ({
     ...ui,
     ...(prefix === "" ? { measuring: measuringOf(component), lock: () => lockOf(component) } : {}),
-    wanted: (key) => wanted(`${component}.${prefix}${key}`),
+    wanted: (key) => wantsPart(key) || wanted(`${component}.${prefix}${key}`),
     property: (key) => `${component}.${prefix}${key}`,
     measured: (key, measure, label) => void (measure === undefined ? measures.delete(`${component}.${prefix}${key}`) : measures.set(`${component}.${prefix}${key}`, { per: measure.per, base: measure.base, label })),
     row: (key, control) => {
@@ -1635,6 +1639,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // Over the values, not over one gone into.
     if (valued === undefined) body.prepend(bar);
   };
+  /** Whether how it is laid on what is beneath is shown with its appearance `view`: shown in parts, it is of the whole. Its opacity is a value among the others already. */
+  const laysHere = (view: HTMLElement): boolean => {
+    if (layerPart === undefined || (view.querySelector(".part-tabs") !== null && partShown !== OF_ALL)) return false;
+    layerPart.classList.add("beside-values");
+    layerPart.classList.toggle("has-opacity", rich && valuesIn(view).some(({ key }) => key.endsWith(".opacity")));
+    return true;
+  };
   /**
    * On a desktop, how a thing looks all at once: where it is, its shape and its appearance under each other, as design
    * tools have them. The one worked in is the one whose handles the scene shows.
@@ -1657,7 +1668,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     body.replaceChildren(...above, ...parts.map(({ part }) => part));
     for (const { name, part, element: it } of parts) {
       byValue(it, name, shown);
-      if (name === "Appearance" && layerPart !== undefined) part.append(layerPart);
+      if (name === "Appearance" && laysHere(it)) part.append(layerPart!);
     }
   };
   /** The section gone into, by itself, its name the last crumb; else the level's sections as one row of buttons, All the last. */
@@ -1691,10 +1702,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       if (BY_VALUE.has(open.name)) {
         byValue(open.element, open.name, trail);
         // How it meets what is under it is how it looks: its blend and opacity are under its appearance, never a view beside it.
-        if (open.name === "Appearance" && valued === undefined && layerPart !== undefined) {
-          // Its opacity is a value among the others already.
-          layerPart.classList.add("beside-values");
-          (body.querySelector(":scope > .value-pictures") ?? body).append(layerPart);
+        if (open.name === "Appearance" && valued === undefined && laysHere(open.element)) {
+          (body.querySelector(":scope > .value-pictures") ?? body).append(layerPart!);
         }
         return;
       }
@@ -1777,12 +1786,28 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const rest = (channel: string) => properties[`${prefix.slice(component.length + 1)}.${channel}`]?.rest ?? 0;
       return { l: rest("l"), c: rest("c"), h: rest("h") };
     };
-    /** The scene shows a colour as the finger goes, and the edit is made as it lets go. */
+    const specOf = (key: string) => {
+      const component = key.slice(0, key.indexOf("."));
+      const use = hooks.definition().components?.[component];
+      return use === undefined ? undefined : componentProperties(use, hooks.registry)[key.slice(component.length + 1)];
+    };
+    /** What a colour shows nothing without: a stroke's width, how much of the shadow; undefined for one always seen. */
+    const amountFor = (prefix: string): string | undefined => {
+      const by = specOf(`${prefix}.l`)?.with;
+      return by === undefined ? undefined : `${prefix.slice(0, prefix.indexOf("."))}.${by}`;
+    };
+    /** The scene shows a colour as the finger goes, and the edit is made as it lets go; chosen for what is off, it comes on, so it is seen. */
     const tint = (prefix: string) => (colour: Oklch, final: boolean) => {
       hooks.tinting?.(prefix, final ? undefined : colour);
       if (!final) return;
       let next = hooks.definition();
       for (const channel of ["l", "c", "h"] as const) next = withProperty(next, `${prefix}.${channel}`, { rest: +colour[channel].toFixed(channel === "h" ? 1 : 3) }, hooks.registry);
+      const by = amountFor(prefix);
+      const off = by === undefined ? undefined : specOf(by);
+      if (off !== undefined && !(off.rest > 0) && links().tags(by!).length === 0) {
+        const most = off.range?.max ?? 1;
+        next = withProperty(next, by!, { rest: most > 1 ? most / 10 : 0.7 }, hooks.registry);
+      }
       edit(next);
     };
     /** A colour's field and strip. */
@@ -1825,7 +1850,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     };
     const pictured = (row: ValueRow): PictureName | undefined => {
       const [component, property] = splitKey(row.key);
-      const it = compact && heldIn(row.element) !== undefined ? pictureName(property, row.label) : undefined;
+      const it = (compact || rich) && heldIn(row.element) !== undefined ? pictureName(property, row.label) : undefined;
       if (it === undefined || PLACED.has(it)) return it;
       const { shape, face, line } = subjectOf(component);
       if (shape !== undefined) return it;
@@ -1838,7 +1863,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       if (name !== "place" && name !== "size") return [row];
       const [component] = splitKey(row.key);
       const both = found.filter((other) => splitKey(other.key)[0] === component && pictured(other) === name);
-      const apart = (it: ValueRow) => takenFrom(it.key)?.own === false || hooks.expression?.text(heldBy(it.key), measures.get(it.key)) !== undefined || (links().has(it.key) && links().armed(it.key) !== undefined);
+      const apart = (it: ValueRow) => takenFrom(it.key)?.own === false || hooks.expression?.text(heldBy(it.key), measures.get(it.key)) !== undefined || (compact && links().has(it.key) && links().armed(it.key) !== undefined);
       return both.length === 2 && !both.some(apart) ? both : [row];
     };
     const subjects = new Map<string, Subject>();
@@ -1944,6 +1969,120 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       tile.addEventListener("click", (event) => event.timeStamp - last.at <= 60 && event.stopImmediatePropagation(), { capture: true });
       return tile;
     };
+    /** `its` sliders with their picture at their left, small, so a value is found by what it does (docs/mockups/pictures-beside-sliders.html); touched, it opens large. */
+    const beside = (face: HTMLElement, rows: readonly HTMLElement[], lock?: HTMLElement): HTMLElement => {
+      const spot = el("span", "");
+      rows[0]!.before(spot);
+      face.classList.add("set-picture");
+      const set = el("div", "value-set", el("div", "set-side", face, ...(lock === undefined ? [] : [lock])), el("div", "set-rows", ...rows));
+      spot.replaceWith(set);
+      return set;
+    };
+    /**
+     * How a shape looks, a part at a time: a tab each for its fill, its stroke and its shadow, as many as it has colours,
+     * each with its colour and all that goes with it whether or not it is on, and Whole, for what is of all of it
+     * (docs/mockups/roomy-drawer.html). False where it has no colour.
+     */
+    const inParts = (): boolean => {
+      if (name !== "Appearance" || colours.size === 0) return false;
+      const parts = [...colours].map(([prefix, { label, rows }]) => {
+        const by = amountFor(prefix);
+        const amount = found.find(({ key }) => key === by);
+        const its = by === undefined ? [] : found.filter((row) => row !== amount && row.key.startsWith(prefix.slice(0, prefix.indexOf(".") + 1)) && specOf(row.key)?.with === by.slice(by.indexOf(".") + 1));
+        return { key: prefix, label: amount?.label ?? label, colour: rows, amount, its };
+      });
+      const theirs = new Set(parts.flatMap(({ amount, its }) => [...(amount === undefined ? [] : [amount]), ...its]));
+      const whole = found.filter((row) => !theirs.has(row));
+      const rowsOf = (part: (typeof parts)[number]) => [part.colour.h, part.colour.l, part.colour.c, ...(part.amount === undefined ? [] : [part.amount]), ...part.its];
+      // One whose link was pressed on the scene is in its part.
+      const asked = parts.find((part) => rowsOf(part).some(({ key }) => key === picked))?.key ?? (whole.some(({ key }) => key === picked) ? OF_ALL : undefined);
+      const any = whole.length > 0 || layerPart !== undefined;
+      partShown = asked ?? (parts.some(({ key }) => key === partShown) || (partShown === OF_ALL && any) ? partShown : parts[0]!.key);
+      const tab = (key: string, label: string, rows: readonly ValueRow[], pictured?: ValueRow) => {
+        const picture = pictured === undefined || takenFrom(pictured.key)?.own === false ? undefined : pictureFor([pictured]);
+        const face = picture?.element ?? (key === OF_ALL ? icon("group") : el("i", "value-swatch"));
+        const b = el("button", "part-tab", face, el("small", "", label));
+        b.type = "button";
+        b.setAttribute("role", "tab");
+        b.setAttribute("aria-selected", String(key === partShown));
+        if (key !== OF_ALL) b.style.setProperty("--swatch", oklchToHex(colourOf(key)));
+        const mover = rows.flatMap((row) => (links().has(row.key) ? links().tags(row.key) : []))[0];
+        b.classList.toggle("moved", mover !== undefined);
+        if (mover !== undefined) b.style.setProperty("--c", mover.colour);
+        b.classList.toggle("said", rows.some((row) => isSaid(row.key)));
+        const last = picture === undefined ? undefined : dragsPicture(b, picture.element, picture.take);
+        if (picture !== undefined) following.set(pictured!.key, picture.now);
+        b.addEventListener("click", (event) => {
+          if (event.timeStamp - (last?.at ?? -Infinity) <= 60 || key === partShown) return;
+          partShown = key;
+          picked = undefined;
+          // The tab stays under the finger.
+          const top = body.scrollTop;
+          draw();
+          body.scrollTop = top;
+        });
+        return b;
+      };
+      const tabs = el("div", "part-tabs", ...parts.map((part) => tab(part.key, part.label, rowsOf(part), part.amount)), ...(any ? [tab(OF_ALL, "whole", whole, whole.find((row) => pictured(row) === "opacity"))] : []));
+      tabs.setAttribute("role", "tablist");
+      const room = el("div", "value-room", tabs);
+      const open = parts.find(({ key }) => key === partShown);
+      if (open === undefined) room.append(...whole.map(lineOf));
+      else {
+        const { key: prefix, colour, amount, its } = open;
+        if (takenFrom(prefix)?.own === false) room.append(colourTile(prefix, open.label));
+        else {
+          const areas = colourPicking(prefix);
+          // Where a shadow falls, dragged beside its colour.
+          const [x, y] = [".shadowX", ".shadowY"].map((key) => its.find((row) => row.key.endsWith(key)));
+          const falls = x === undefined || y === undefined || heldIn(x.element) === undefined || heldIn(y.element) === undefined ? undefined
+            : valuePicture({ name: "falls", parts: [{ key: "shadowX", held: heldIn(x.element)! }, { key: "shadowY", held: heldIn(y.element)! }], subject: subjectOf(splitKey(x.key)[0]) });
+          const areas_ = el("div", "part-colour", areas.field);
+          if (falls !== undefined) {
+            const pad = el("div", "falls-pad", falls.element);
+            pad.setAttribute("aria-label", "Where its shadow falls");
+            pad.setAttribute("role", "group");
+            dragsPicture(pad, falls.element, falls.take);
+            areas_.append(pad);
+            for (const row of [x!, y!]) following.set(row.key, falls.now);
+          }
+          const named = [[colour.h, "hue"], [colour.l, "lightness"], [colour.c, "vivid"]] as const;
+          for (const [row, says] of named) row.element.querySelector(".knob-name")?.replaceChildren(says);
+          room.append(areas_, areas.strip, el("div", "value-cells", ...named.map(([row]) => row.element)));
+          if (falls !== undefined) {
+            for (const [row, says] of [[x!, "across"], [y!, "down"]] as const) row.element.querySelector(".knob-name")?.replaceChildren(says);
+            room.append(el("div", "value-cells", ...[x!, y!, ...its.filter((row) => row !== x && row !== y)].map(lineOf)));
+          }
+          room.append(...(amount === undefined ? [] : [lineOf(amount)]), ...(falls === undefined ? its.map(lineOf) : []));
+        }
+      }
+      // Only the part open is there: the rest of the view is of the whole.
+      if (open === undefined) {
+        for (const row of [...theirs, ...[...colours.values()].flatMap(({ rows }) => Object.values(rows))]) row.element.remove();
+        view.prepend(room);
+      } else view.replaceChildren(room);
+      return true;
+    };
+    /** A value's row; what its layout gives it, where it is the layout's. */
+    const lineOf = (row: ValueRow): HTMLElement => {
+      const taken = takenFrom(row.key);
+      return taken === undefined || taken.own ? row.element : givenTile(taken.look, taken.given, taken.spots, () => go(focus, name, row.key), { from: taken.from });
+    };
+    /** Values with their pictures large, as tall as the drawer has room for: two that are one thing side by side with theirs, the others a card each. */
+    const roomed = () => {
+      const [wide, cards] = [[] as HTMLElement[], [] as HTMLElement[]];
+      for (const row of found) {
+        const its = together(row);
+        if (its[0] !== row || takenFrom(row.key)?.own === false || pictured(row) === undefined) continue;
+        const after = its.at(-1)!.element.nextElementSibling;
+        const lock = after?.classList.contains("size-lock") === true ? after as HTMLElement : undefined;
+        const face = pictureTile(its);
+        face.classList.add("card-picture");
+        const card = el("div", its.length > 1 ? "value-card wide" : "value-card", el("div", "card-side", face, ...(lock === undefined ? [] : [lock])), el("div", "set-rows", ...its.map(({ element: it }) => it)));
+        (its.length > 1 ? wide : cards).push(card);
+      }
+      if (wide.length + cards.length > 0) view.prepend(el("div", "value-room", ...wide, ...(cards.length === 0 ? [] : [el("div", "value-cards", ...cards)])));
+    };
     const drawnRow = compact && (colours.size > 0 || found.some((row) => pictured(row) !== undefined));
     const tileFor = (row: ValueRow): HTMLElement => {
       const taken = takenFrom(row.key);
@@ -1991,20 +2130,27 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const k = all.findIndex(({ key }) => key === valued);
     const it = all[k];
     if (it === undefined && rich) {
-      // The drawer at its highest: every value its own control, in a list; a colour one square and its strip.
+      // The drawer at its highest: every value its own slider with its picture, in the room there is; in All, a list.
       valued = undefined;
       head.replaceChildren(crumbs(trail));
       view.classList.add("value-rows");
+      if (inParts()) return;
+      if (name === "Transform" || name === "Shape") roomed();
       for (const [prefix, { label, rows }] of colours) {
-        const areas = colourPicking(prefix);
-        const pad = el("div", "value-colour", el("small", "", label.replace(/ colour$/, "")), areas.field, areas.strip);
-        pad.setAttribute("role", "group");
-        pad.setAttribute("aria-label", `${label}: hue across, lightness down, how vivid below`);
-        rows.l.element.replaceWith(pad);
-        rows.c.element.remove();
-        rows.h.element.remove();
+        const { l, c, h } = rows;
+        const tile = colourPicture(prefix, label);
+        if (takenFrom(prefix)?.own === false) {
+          l.element.replaceWith(tile);
+          c.element.remove();
+          h.element.remove();
+          continue;
+        }
+        const named = [[h, "hue"], [l, "lightness"], [c, "vivid"]] as const;
+        for (const [row, says] of named) row.element.querySelector(".knob-name")?.replaceChildren(says);
+        const set = beside(tile, named.map(([row]) => row.element));
+        // Which colour, where there is more than one.
+        if (colours.size > 1) set.before(el("div", "set-name", label));
       }
-      // A turn is a dial and a place a pad, over the numbers they move.
       for (const row of found) {
         // One its layout gives is the layout's, gone into to change it.
         const taken = takenFrom(row.key);
@@ -2012,16 +2158,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           row.element.replaceWith(givenTile(taken.look, taken.given, taken.spots, () => go(focus, name, row.key), { from: taken.from }));
           continue;
         }
-        const [, prefix, what] = /^(.+)\.(angle|x)$/.exec(row.key) ?? [];
-        const held = heldIn(row.element);
-        if (prefix === undefined || held === undefined) continue;
-        if (what === "angle") {
-          row.element.before(el("div", "value-visual", dial(row.label, held)));
-          continue;
-        }
-        const down = found.find((other) => other.key === `${prefix}.y`);
-        const heldDown = down === undefined ? undefined : heldIn(down.element);
-        if (heldDown !== undefined) row.element.before(el("div", "value-visual", placePad("place", held, heldDown, () => hooks.standing?.(prefix), () => hooks.placing?.(prefix))));
+        // On a card already.
+        if (row.element.closest(".value-room") !== null) continue;
+        const its = together(row);
+        if (its[0] !== row || pictured(row) === undefined) continue;
+        const after = its.at(-1)!.element.nextElementSibling;
+        const lock = after?.classList.contains("size-lock") === true ? after as HTMLElement : undefined;
+        const set = beside(pictureTile(its), its.map(({ element: it }) => it), lock);
+        const mover = its.flatMap((it) => (links().has(it.key) ? links().tags(it.key) : []))[0];
+        if (mover !== undefined) set.style.setProperty("--c", mover.colour);
       }
       return;
     }
@@ -2100,7 +2245,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }
     // At the drawer's usual height a plain number is set under the others, each a touch away; one that something moves, or that is a formula, has the room to itself.
     // A pictured one: its picture large, beside its numbers.
-    const its = drawnRow && picked === undefined && written?.plain !== false ? together(it) : [];
+    const its = (drawnRow || rich) && picked === undefined && written?.plain !== false ? together(it) : [];
     const large = its.length === 0 ? undefined : pictureFor(its);
     if (large !== undefined) {
       const [component] = splitKey(it.key);
@@ -2169,6 +2314,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       scale: { min: 0, max: 1 },
       home: 1,
       key: `level:${component}.opacity`,
+      head: [el("span", "knob-name", "opacity")],
       set: (value, final) => (final || ui.live ? edit(withProperty(hooks.definition(), `${component}.opacity`, { rest: Math.min(1, Math.max(0, value)), range: { min: 0, max: 1 } }, hooks.registry)) : undefined),
     }))];
   };
@@ -2179,7 +2325,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (use === undefined || by === undefined || !by.every((key) => use.knobs?.[key] !== undefined)) return [];
     const properties = componentProperties(use, hooks.registry);
     const own = linkable(ui, component);
-    return Object.entries(kindOf(use).properties).filter(([key, spec]) => (spec.with === undefined || properties[spec.with]!.rest > 0) && (closed || !(key === "fillAmount" || spec.with === "fillAmount"))).map(([key, kind]) => {
+    return Object.entries(kindOf(use).properties).filter(([key, spec]) => (spec.with === undefined || properties[spec.with]!.rest > 0 || wantsPart(spec.with)) && (closed || !(key === "fillAmount" || spec.with === "fillAmount"))).map(([key, kind]) => {
       const spec = properties[key]!;
       const scale = spec.range ?? (key.endsWith(".h") ? { min: 0, max: 360 } : { min: 0, max: 1 });
       return own.row!(key, numberControl({
@@ -2247,7 +2393,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const kind = componentKind(use, hooks.registry);
     const properties = componentProperties(use, hooks.registry);
     // What only goes with another (a stroke's colour) shows once that one does something, or may.
-    const idle = (other: string | undefined) => other !== undefined && !(properties[other]!.rest > 0) && !wanted(`${component}.${other}`);
+    const idle = (other: string | undefined) => other !== undefined && !(properties[other]!.rest > 0) && !wantsPart(other) && !wanted(`${component}.${other}`);
     const still = idleIn(hooks.definition(), component);
     const shown = Object.entries(properties).filter(([key, spec]) => !Object.hasOwn(hooks.registry.place ?? {}, key) && !still.has(key) && spec.inner !== true && ((spec.advanced !== true && !idle(spec.with)) || opened === ALL || wanted(`${component}.${key}`)));
     return measuredRows(shown.map(([key, spec]): MeasuredRow => ({
@@ -4278,6 +4424,8 @@ const plainly = ({ fit: _fit, ...made }: Arrangement): Arrangement => made;
 /** The sections whose numbers are a tile each, and one at a time. */
 /** The view of every value a level has. */
 const ALL = "All";
+/** The part of the Appearance that is of all of it: its opacity and its blend. */
+const OF_ALL = "whole";
 /** What a layout gives each of its slots (web/ui/slots.ts). */
 const SLOTS = "Slots";
 /** A path's own shape, and what is put along it: the two halves of a layout that is a line (step 416). */

@@ -40,7 +40,7 @@ import { baseAt, componentKind, componentProperties, exposedInto, guideOf, isLiv
 import { BLENDS, EFFECTS, THROUGH } from "../../src/library/index.ts";
 import { calmed, stillsOf, type Still } from "./calm.ts";
 import { oklchToLinearNode } from "./colour-node.ts";
-import { ADDS, AS_IT_IS, blurShadow, casts, CORNER_ROW, COVERS, KINDS, laidAs, packFrame, packShadow, ROW, SHAPES, type Cover, type ShapeKind } from "./shapes.ts";
+import { ADDS, AS_IT_IS, blurShadow, casts, CORNER_ROW, COVERS, KINDS, laidAs, packFrame, packShadow, packSurface, ROW, SHAPES, type Cover, type ShapeKind } from "./shapes.ts";
 
 /** A box of the scene, y up. */
 export interface Lit {
@@ -673,6 +673,7 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     into.rows[o + 3] = part.kind;
     if (shadow) packShadow(own, into.rows, o);
     packFrame(own, into.rows, o);
+    if (part.shape.imaged === true) packSurface(own, into.rows, o);
     if (shadow) blurShadow(own, into.rows, o);
     into.rows[o + 15] = laidAs(cover, opacity);
     const [x, y, extent, tall] = [into.rows[o]!, into.rows[o + 1]!, into.rows[o + 2]!, into.rows[o + 19]!];
