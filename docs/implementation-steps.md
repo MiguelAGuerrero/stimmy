@@ -5537,7 +5537,17 @@ Checked: type check, tests, build; by touch on an emulated iPhone 13, in the edi
 - **Moonrise, Tide and Gilt** answered a touch everywhere but where it was. Each now does there: rings (flat on the lake) and sparks and a star falling from it; rings and bubbles, for as long as it is held; flakes of gold, and all three rings of petals passing it on. Moonrise has mountains and Tide a sea floor.
 - Looked at in a browser emulating a phone, a desktop and a very wide window; not on a phone itself, and not listened to.
 
-### Step 448: Light show made again (the owner: "Revamp light show"; "The lights look tacky and don't mesh well into the ball")
+### Step 448: each value its own name, a ring drawn smooth and pictured as it is (the owner: "Stroke is labeled twice")
+
+- **Names** (`label`, `colourLabels` in `src/library/components.ts`): stroke width and stroke colour, fill opacity and fill colour, shadow opacity, colour and blur. A picture of a colour no longer drops the word. In the parts of the taller drawer the tab says whose they are, and the rows are width, opacity, blur.
+- **A picture has the look of what it is of** (`asSet`, `coloursOf`, `web/ui/value-pictures.ts`): a curve's were white and pale blue whatever its colour. Its stroke and its fill are now its own, and as thick for its size; a shape with a stroke, or no fill, is pictured so.
+- **A stroke along a path has no bumps** (`joinsOf`, `web/render/draw.ts`; `path`, `web/render/shapes.ts`): it is drawn in short straight pieces with round ends, and where two lay over each other their soft edges added up, so a ring looked like a polygon, in Play too. Where the path goes smoothly on, the two are cut along the line between them; only a corner or an end is round. The pieces are shorter also, about a hundred to a ring.
+
+Not yet: an image component (heart, moon) is pictured as a disc of its colour.
+
+Checked: type check, tests (`test/joins.test.ts`), build; looked at on an emulated iPhone 13 and at 1440 pixels wide.
+
+### Step 449: Light show made again (the owner: "Revamp light show"; "The lights look tacky and don't mesh well into the ball")
 
 The beams were flat triangles laid over the ball, in every colour, and the spots went their own way. Now nothing in the room is lit but by the ball (`web/scenes/light-show.ts`).
 

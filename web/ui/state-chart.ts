@@ -1270,7 +1270,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
         // A colour is one value, as in its view: which of its three numbers, once touched.
         if (channel > 0) continue;
         const three = knob!.channels!;
-        const swatch = tile(knob!.label.replace(/(.) colour$/, "$1"), three, () => (reading !== undefined && three.includes(reading)) || wait(offer), () => "");
+        const swatch = tile(knob!.label, three, () => (reading !== undefined && three.includes(reading)) || wait(offer), () => "");
         const ink = el("i", "value-swatch");
         swatch.classList.add("colour");
         swatch.querySelector("b")!.replaceWith(ink);
