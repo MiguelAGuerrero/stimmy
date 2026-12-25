@@ -61,6 +61,7 @@ import { hueTowards, oklchToHex, type Oklch } from "./render/colour.ts";
 import { bringCards } from "./ui/bring-cards.ts";
 import { emptyView } from "./ui/empty-view.ts";
 import { attachColourPad } from "./ui/colour-pad.ts";
+import { canvasValues, dragged, type CanvasValue } from "./ui/canvas-values.ts";
 import { boundsOf, draggedTo, drawnValues, handlesOf, NO_CHANGE, ovalOf, previewed as previewedAs, sidesOf, snapped, turned, written, type Change, type HandleAt, type Oval, type Point, type Shaping, type Sides } from "./ui/shape-box.ts";
 import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
 import { aloneOf, between, framed, inCopy, isWithin, joined, wholeOf, type Box, type Framing } from "./ui/alone.ts";
@@ -90,7 +91,7 @@ import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pathSplit, pr
 import { addPart, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
 import { ROOM, deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
 import { soundNumber, soundOfNumber, type Sound } from "../src/library/index.ts";
-import { isCurve, linedBy, SECTIONS, heardAnywhere, isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type EntityDefinition, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesNow, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
+import { isCurve, linedBy, SECTIONS, heardAnywhere, isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type ComponentUse, type EntityDefinition, type PropertyKind, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesNow, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -2488,6 +2489,22 @@ interface Boxed {
   /** The whole entity, by its place in the scene: moved, and no more. */
   readonly whole?: true;
 }
+/** The values the view open has no edge to drag for: a button each (ui/canvas-values.ts). */
+function valuesOn({ control, shape, whole }: Boxed, set: HandleSet): CanvasValue[] {
+  const definition = shownDefinition(selected);
+  const use = definition.components?.[control];
+  if (whole === true || use === undefined || (set !== "shape" && set !== "look")) return [];
+  const taken = new Set((shape?.kind.handles ?? []).flatMap((handle) => Object.keys(handle.set ?? {})));
+  // A formula is changed where it is written.
+  return canvasValues(set, propertiesOn(use), taken).filter(({ key }) => formulaText(definition, `${control}.${key}`, LIBRARY) === undefined);
+}
+/** Its properties, each as its kind has it and as it is set. */
+function propertiesOn(use: ComponentUse): Record<string, Partial<PropertyKind>> {
+  const kind = componentKind(use, LIBRARY);
+  return Object.fromEntries(Object.entries(componentProperties(use, LIBRARY)).map(([key, set]) => [key, { ...kind.properties[key], ...set }]));
+}
+/** Where a shape's shadow falls, from its middle, while it has one. */
+const shadowOf = ({ shape }: Boxed): Point | undefined => ((shape?.drawn.shadowAmount ?? 0) > 0 ? { x: shape!.drawn.shadowX ?? 0, y: shape!.drawn.shadowY ?? 0 } : undefined);
 /** Round all that is seen of the entity `name` and of what belongs to it, from its own middle; nothing seen, just there. */
 function sidesOfWhole(name: string): Sides {
   const from = world.placed[name]!;
@@ -2707,7 +2724,8 @@ function boxKey(boxed: Boxed): string {
   const n = (v: number) => v.toFixed(1);
   const tint = shape?.colour === undefined ? "" : ["l", "c", "h"].map((k) => (shape.drawn[`${shape.colour}.${k}`] ?? 0).toFixed(2)).join();
   const shown = handlesNow();
-  return `|box ${compact() ? "compact " : ""}${shown.set} ${shown.opacity.toFixed(2)} ${control} ${n(frame.x)} ${n(frame.y)} ${n(frame.angle)} ${frame.scale.toFixed(3)} ${Object.values(sides).map(n).join()} ${handles.map((h) => `${n(h.x)},${n(h.y)}`).join()} ${tint}`;
+  const shadow = shadowOf(boxed);
+  return `|box ${shadow === undefined ? "" : `${n(shadow.x)},${n(shadow.y)} `}${compact() ? "compact " : ""}${shown.set} ${shown.opacity.toFixed(2)} ${control} ${n(frame.x)} ${n(frame.y)} ${n(frame.angle)} ${frame.scale.toFixed(3)} ${Object.values(sides).map(n).join()} ${handles.map((h) => `${n(h.x)},${n(h.y)}`).join()} ${tint}`;
 }
 /** The colour of what is boxed, as it is drawn. */
 function boxColour(shape: NonNullable<Boxed["shape"]>): Oklch {
@@ -2731,7 +2749,9 @@ function handlesNow(): { readonly set: HandleSet; readonly opacity: number } {
   const group = at.at === "part" && at.own !== true && Object.values(world.entities[selected]?.definition.components ?? {}).some((use) => use.parent === at.component);
   const of: HandleSet = view === undefined ? "all" : HANDLES_OF[view] ?? "none";
   // Tried, the scene is played: nothing on it to drag.
-  const shown: HandleSet = triedNow() ? "none" : tray?.current !== undefined ? "all" : !group ? of : of === "all" || of === "place" ? "place" : "none";
+  // A group with no shape of its own has its opacity too.
+  const bare = group && at.at === "part" && world.entities[selected]!.definition.components![at.component]!.kind === "pivot";
+  const shown: HandleSet = triedNow() ? "none" : tray?.current !== undefined ? "all" : !group ? of : of === "all" || of === "place" ? "place" : of === "look" && bare ? "look" : "none";
   // By itself it has no place to be moved or turned in.
   const set: HandleSet = isolated === undefined ? shown : shown === "all" ? "shape" : shown === "place" ? "none" : shown;
   const key = `${set}|${focusBar?.tall === true}`;
@@ -2780,7 +2800,9 @@ function drawBox(boxed: Boxed, svg: (tag: string, attributes: Record<string, str
     return Math.hypot(x - spot.x, y - spot.y) < 4;
   };
   const [above, below] = [{ x: mx, y: top }, { x: mx, y: bottom }];
-  const beside = !clear(boxPoint(boxed, above, -34)) || (shape?.colour !== undefined && !clear(boxPoint(boxed, below, 34)));
+  const buttons = valuesOn(boxed, set);
+  const coloured = shape?.colour !== undefined && shows("look");
+  const beside = !clear(boxPoint(boxed, above, -34)) || ((shape?.colour !== undefined || buttons.length > 0) && !clear(boxPoint(boxed, below, 34)));
   const [turnEnd, colourEnd] = beside ? [{ x: right, y: my }, { x: left, y: my }] : [above, below];
   /** Out from an end of the box, and along its side. */
   const past = (end: Point, by: number, along = 0) => (beside ? boxPoint(boxed, end, along, by) : boxPoint(boxed, end, by, along));
@@ -2793,17 +2815,44 @@ function drawBox(boxed: Boxed, svg: (tag: string, attributes: Record<string, str
   const knob = svg("circle", { ...at, class: "handle turn", r: "14", "data-box": "turn" });
   if (tag !== undefined) knob.setAttribute("style", `stroke:${tag.colour}`);
   if (shows("place") && boxed.whole !== true) tools.append(arm(up, turn), knob, svg("path", { ...at, class: "handle-turn", d: "M5.500 -2.500A6 6 0 1 0 6 1.500M6.500 -6.500V-2.500H2.500" }));
-  if (shape?.colour !== undefined && shows("look")) {
-    const down = boxPoint(boxed, colourEnd);
-    const swatch = past(colourEnd, beside ? -34 : 34);
-    // A drop of its colour on a button, as ↻ is one: a dot of it alone looks like another shape.
-    const spot = { transform: put(swatch) };
-    tools.append(arm(down, swatch), svg("circle", { ...spot, class: "handle swatch", r: "14", "data-box": "colour" }), svg("path", { ...spot, class: "swatch-drop", d: "M0 -7.500C2.500 -4 5 -1.500 5 2A5 5 0 0 1 -5 2C-5 -1.500 -2.500 -4 0 -7.500Z", style: `fill:${oklchToHex(boxColour(shape))}` }));
-  }
   const linked = (what: string): Record<string, string> => {
     const tint = handleProperties(boxed, what).flatMap((property) => rowLinks.tags(property))[0]?.colour;
     return tint === undefined ? {} : { style: `stroke:${tint}` };
   };
+  // Its colour and its other values, a row of buttons past the box.
+  const row = (coloured ? 1 : 0) + buttons.length;
+  // In the little room over the drawer at its highest, three to a column.
+  const most = beside && compact() ? 3 : Math.max(row, 1);
+  const inRow = (k: number) => {
+    const column = Math.floor(k / most);
+    return past(colourEnd, (beside ? -1 : 1) * (34 + column * 38), ((k % most) - (Math.min(row, most) - 1) / 2) * 38);
+  };
+  if (row > 0) tools.append(arm(boxPoint(boxed, colourEnd), past(colourEnd, beside ? -20 : 20)));
+  buttons.forEach(({ key, label, glyph }, k) => {
+    const spot = { transform: put(inRow(k + (coloured ? 1 : 0))) };
+    tools.append(svg("circle", { ...spot, class: "handle value", r: "14", "data-box": `value ${key}`, "aria-label": label, ...linked(`value ${key}`) }), svg("path", { ...spot, class: "value-glyph", d: glyph.line }));
+    if (glyph.filled !== undefined) tools.append(svg("path", { ...spot, class: "value-glyph filled", d: glyph.filled }));
+  });
+  // Where its shadow falls, dragged itself.
+  const shadow = set === "look" ? shadowOf(boxed) : undefined;
+  if (shadow !== undefined) {
+    const at = boxPoint(boxed, { x: mx + shadow.x, y: my + shadow.y, own: true });
+    const spot = { transform: put(at) };
+    tools.append(arm(boxPoint(boxed, { x: mx, y: my, own: true }), at), svg("circle", { ...spot, class: "box-hit", r: "18", "data-box": "shadow" }), svg("circle", { ...spot, class: "box-handle", r: "6", ...linked("shadow") }));
+  }
+  // Its scale: the corners, where it is its place that is shaped.
+  if (shape !== undefined && set === "place" && shape.drawn.scale !== undefined) {
+    for (const [x, y] of flat ? ([[right, bottom]] as const) : corners) {
+      const spot = { transform: `${put(boxPoint(boxed, { x, y }))} rotate(${frame.angle.toFixed(1)})` };
+      tools.append(svg("circle", { ...spot, class: "box-hit", r: "20", "data-box": "scale" }), svg("rect", { ...spot, ...linked("scale"), class: "box-handle", x: "-6", y: "-6", width: "12", height: "12", rx: "3" }));
+    }
+  }
+  if (shape?.colour !== undefined && coloured) {
+    const swatch = inRow(0);
+    // A drop of its colour on a button, as ↻ is one: a dot of it alone looks like another shape.
+    const spot = { transform: put(swatch) };
+    tools.append(svg("circle", { ...spot, class: "handle swatch", r: "14", "data-box": "colour" }), svg("path", { ...spot, class: "swatch-drop", d: "M0 -7.500C2.500 -4 5 -1.500 5 2A5 5 0 0 1 -5 2C-5 -1.500 -2.500 -4 0 -7.500Z", style: `fill:${oklchToHex(boxColour(shape))}` }));
+  }
   if (shows("place")) {
     const crossed = shape === undefined && boxed.whole !== true;
     const spot = { transform: put(shape === undefined ? frame : past(turnEnd, beside ? 34 : -34, -apart)) };
@@ -2824,7 +2873,8 @@ function drawBox(boxed: Boxed, svg: (tag: string, attributes: Record<string, str
   const edges: Element[] = [];
   const dots: Element[] = [];
   handles.forEach((h, k) => {
-    if (!shows("shape") || (!none && !within(h)) || (boxOnly && h.own === true)) return;
+    // A layout's corners and sides are its scale, its width and its height: with its place.
+    if (!(shows("shape") || (shape === undefined && set === "place")) || (!none && !within(h)) || (boxOnly && h.own === true)) return;
     const [side, level] = h.own === true ? [false, false] : [Math.abs(h.x - mx) > (right - left) * 0.499 && right > left, Math.abs(h.y - my) > (bottom - top) * 0.499 && bottom > top];
     const spot = { transform: `${put(boxPoint(boxed, h))} rotate(${frame.angle.toFixed(1)})` };
     if (light) {
@@ -2861,6 +2911,9 @@ function handleProperties(boxed: Boxed, what: string): string[] {
   const on = (...keys: string[]) => keys.map((key) => `${control}.${key}`);
   if (what === "place") return on("x", "y");
   if (what === "turn") return on("angle");
+  if (what === "scale") return on("scale");
+  if (what === "shadow") return on("shadowX", "shadowY");
+  if (what.startsWith("value ")) return on(what.slice(6));
   if (what === "colour") return shape?.colour === undefined ? [] : on(`${shape.colour}.h`, `${shape.colour}.l`, `${shape.colour}.c`);
   const name = handles[Number(what)]?.name;
   if (name === undefined) return [];
@@ -3230,6 +3283,12 @@ function dragBox(event: PointerEvent, what: string): void {
   const middles = what === "move" || what === "place" ? middlesOf(entity, definition, boxed) : undefined;
   moving = middles !== undefined;
 
+  /** A value's button: which, what it was and what it is asked to be. */
+  const valued = (): [string, number, number] => {
+    const key = what.slice(6);
+    const spec = propertiesOn(definition.components![control]!)[key]!;
+    return [key, spec.rest!, dragged(spec.rest!, finger.x - start.x, finger.y - start.y, spec)];
+  };
   const asked = (): void => {
     const [dx, dy] = [finger.x - start.x, finger.y - start.y];
     if (shape !== undefined) {
@@ -3249,7 +3308,17 @@ function dragBox(event: PointerEvent, what: string): void {
         const moved = held(met.x, met.y);
         change = { ...NO_CHANGE, dx: moved.x, dy: moved.y };
       } else if (what === "turn") change = { ...NO_CHANGE, turn: snapped(frame.angle + around(finger) - around(start)) - frame.angle };
-      else if (declared !== undefined && handle !== undefined) {
+      else if (what === "scale") {
+        const far = Math.hypot(finger.x - middle.x, finger.y - middle.y) / Math.max(Math.hypot(start.x - middle.x, start.y - middle.y), 1);
+        const from = rests.scale?.rest ?? 1;
+        change = { ...NO_CHANGE, by: { scale: Math.max(0.05, from * far) - from } };
+      } else if (what === "shadow") {
+        const by = turned({ x: dx, y: dy }, -frame.angle, 1 / (frame.scale || 1));
+        change = { ...NO_CHANGE, by: { shadowX: by.x, shadowY: by.y } };
+      } else if (what.startsWith("value ")) {
+        const [key, from, to] = valued();
+        change = { ...NO_CHANGE, by: { [key]: to - from } };
+      } else if (declared !== undefined && handle !== undefined) {
         const by = turned({ x: dx, y: dy }, -frame.angle, 1 / (frame.scale || 1));
         change = draggedTo(declared, shape.drawn, { x: handle.x + by.x, y: handle.y + by.y }, own);
       }
@@ -3263,6 +3332,9 @@ function dragBox(event: PointerEvent, what: string): void {
     } else if (what === "turn") {
       const angle = rests.angle!.rest + snapped(frame.angle + around(finger) - around(start)) - frame.angle;
       settings = { angle: Math.round((((angle + 180) % 360) + 360) % 360 - 180) };
+    } else if (what.startsWith("value ")) {
+      const [key, , to] = valued();
+      settings = { [key]: round(to, 100) };
     } else if (handle !== undefined) {
       const by = turned({ x: dx, y: dy }, -frame.angle, 1 / (frame.scale || 1));
       const name = handle.name;
@@ -3286,7 +3358,7 @@ function dragBox(event: PointerEvent, what: string): void {
   let waiting = false;
   const show = () => {
     if (shape !== undefined) dragPreview = { entity, values: previewedAs(definition, shape.shaping, change, values, LIBRARY) };
-    else if ((path === undefined || control === pathName(path.group)) && Object.keys(settings).every((key) => ["x", "y", "angle", "scale"].includes(key))) {
+    else if ((path === undefined || control === pathName(path.group)) && Object.keys(settings).every((key) => ["x", "y", "angle", "scale", "opacity"].includes(key))) {
       // The group's own place carries every copy, nested in it: nothing is made again.
       dragPreview = { entity, values: Object.fromEntries(Object.entries(settings).map(([key, value]) => [`${control}.${key}`, (values[`${control}.${key}`] ?? rests[key]!.rest) - rests[key]!.rest + value])) };
     } else if (small) {
