@@ -8,7 +8,7 @@ import * as THREE from "three/webgpu";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, expandRepeats, layerLook, withLayerLook, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
 import { drawScene, isFiltered, isLaid, type Op } from "../web/render/draw.ts";
-import { beforeGone, clippable, componentOf, grouped, maskable, maskedBy, maskOf, movedLayer, putBeside, withClip, withEntityOpacity, withMask, withoutMask } from "../web/ui/layer-edits.ts";
+import { beforeGone, clippable, componentOf, grouped, maskable, maskedBy, maskOf, movedLayer, plainGroup, putBeside, withClip, withEntityOpacity, withMask, withoutMask } from "../web/ui/layer-edits.ts";
 import { dropAt, type LayerRow } from "../web/ui/layers-panel.ts";
 import { nestedIn } from "../web/ui/focus.ts";
 import { restacked, stacked } from "../web/ui/stacking.ts";
@@ -95,6 +95,16 @@ test("a layer grouped, others put in with it and taken out, in their order, each
   assert.deepEqual(out.arrangements!.c!.path, { x: 20 });
   const within = movedLayer(again(both.definition), both.at, group, 1, LIBRARY).definition;
   assert.deepEqual(Object.keys((within.arrangements!.group as { each: object }).each), ["c", "b"]);
+});
+
+test("a group is told from a layout, which can still be put in one", () => {
+  const { definition, at } = grouped(THREE_, { key: "b" }, LIBRARY);
+  assert.equal(plainGroup(definition, { group: at.key, inner: [] }), true);
+  const ring = { ...definition, arrangements: { ring: { count: 3, steps: [{ use: "ring" }], each: { a: { kind: "disc" } } } } } as unknown as EntityDefinition;
+  assert.equal(plainGroup(ring, { group: "ring", inner: [] }), false);
+  const inside = grouped(ring, { key: "ring" }, LIBRARY);
+  assert.equal(plainGroup(inside.definition, { group: inside.at.key, inner: [] }), true);
+  assert.equal(plainGroup(inside.definition, { group: inside.at.key, inner: ["ring"] }), false);
 });
 
 test("a mask goes into a group with what it cuts, and motions follow", () => {

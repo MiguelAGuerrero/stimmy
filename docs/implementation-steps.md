@@ -5866,3 +5866,7 @@ Mockup: `docs/mockups/add-tabs.html`. The columns of step 350 had seven kinds si
 - At its lowest the drawer is still one row swiped along. On a phone on its side the images scroll, and so does the picker for a slot where it shares the drawer with a view.
 
 Checked: type check, tests, build; on an emulated phone at 390×780, 360×640 and 844×390, and at 1000×760 and 1400×900. Not tried on a real phone.
+
+### Step 478: no folder on a group's row (the owner: "The folder here does nothing different the the chevron")
+
+- **The folder puts a row in a group of its own**, to add others beside it; the chevron goes into it. On a group that is one already it only put a group in a group, which looked like nothing. A plain group, one copy laid out by nothing, no longer has it (`plainGroup`, `web/ui/layer-edits.ts`), in the phone's list and in a desktop's tree. Shapes and layouts (`ring ×3`) keep it.
