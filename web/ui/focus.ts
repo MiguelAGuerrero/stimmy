@@ -1526,7 +1526,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     return button;
   };
   /** At its highest the drawer has a part of how a shape looks to itself, off or on: what goes with it shows either way. */
-  const wantsPart = (key: string): boolean => rich && opened === "Appearance" && Object.values(hooks.registry.components ?? {}).some(({ properties }) => Object.values(properties).some((spec) => spec.with === key));
+  const wantsPart = (key: string): boolean => rich && (opened === "Appearance" || (desk.matches && (opened === undefined || IN_DESIGN.has(opened)))) && Object.values(hooks.registry.components ?? {}).some(({ properties }) => Object.values(properties).some((spec) => spec.with === key));
   /** The part of the Appearance open at the drawer's highest: a colour, or the whole. */
   let partShown: string | undefined;
   /** Whether a rare property shows here as well as under All: it is linked, or a handle asks to link it. */
@@ -1639,6 +1639,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // Over the values, not over one gone into.
     if (valued === undefined) body.prepend(bar);
   };
+  /** Whether how it is laid on what is beneath is shown with its appearance `view`: shown in parts, it is of the whole. Its opacity is a value among the others already. */
+  const laysHere = (view: HTMLElement): boolean => {
+    if (layerPart === undefined || (view.querySelector(".part-tabs") !== null && partShown !== OF_ALL)) return false;
+    layerPart.classList.add("beside-values");
+    layerPart.classList.toggle("has-opacity", rich && valuesIn(view).some(({ key }) => key.endsWith(".opacity")));
+    return true;
+  };
   /**
    * On a desktop, how a thing looks all at once: where it is, its shape and its appearance under each other, as design
    * tools have them. The one worked in is the one whose handles the scene shows.
@@ -1661,7 +1668,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     body.replaceChildren(...above, ...parts.map(({ part }) => part));
     for (const { name, part, element: it } of parts) {
       byValue(it, name, shown);
-      if (name === "Appearance" && layerPart !== undefined) part.append(layerPart);
+      if (name === "Appearance" && laysHere(it)) part.append(layerPart!);
     }
   };
   /** The section gone into, by itself, its name the last crumb; else the level's sections as one row of buttons, All the last. */
@@ -1695,12 +1702,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       if (BY_VALUE.has(open.name)) {
         byValue(open.element, open.name, trail);
         // How it meets what is under it is how it looks: its blend and opacity are under its appearance, never a view beside it.
-        // Shown in parts, it is of the whole.
-        if (open.name === "Appearance" && valued === undefined && layerPart !== undefined && (open.element.querySelector(".part-tabs") === null || partShown === OF_ALL)) {
-          // Its opacity is a value among the others already.
-          layerPart.classList.add("beside-values");
-          layerPart.classList.toggle("has-opacity", rich && valuesIn(open.element).some(({ key }) => key.endsWith(".opacity")));
-          (body.querySelector(":scope > .value-pictures") ?? body).append(layerPart);
+        if (open.name === "Appearance" && valued === undefined && laysHere(open.element)) {
+          (body.querySelector(":scope > .value-pictures") ?? body).append(layerPart!);
         }
         return;
       }
@@ -2013,7 +2016,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           if (event.timeStamp - (last?.at ?? -Infinity) <= 60 || key === partShown) return;
           partShown = key;
           picked = undefined;
+          // The tab stays under the finger.
+          const top = body.scrollTop;
           draw();
+          body.scrollTop = top;
         });
         return b;
       };

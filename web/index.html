@@ -1493,17 +1493,8 @@
         #chosenDock .canvas-views > .level-action > svg { display: none; }
         #chosenDock .canvas-views > .level-action small { font-size: var(--t-body); letter-spacing: 0; }
         #chosenDock .canvas-views > .level-action[aria-pressed="true"]::after { left: 7px; right: 7px; }
-        /* A place's pad and a turn's dial beside each other, over every number of theirs. */
         #chosenDock .design-part + .design-part { margin-top: var(--s4); }
         #chosenDock .design-part > .tiles-head { margin: 0 0 var(--s1); padding: 0; border: 0; color: var(--dim); font-size: var(--t-body); font-weight: 600; letter-spacing: 0; text-transform: none; }
-        #chosenDock .value-rows:has(> .value-visual) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s2); }
-        #chosenDock .value-rows:has(> .value-visual) > * { grid-column: 1 / -1; }
-        #chosenDock .value-rows > .value-visual { grid-column: auto; order: -1; align-items: center; min-width: 0; margin: 0 0 var(--s1); }
-        #chosenDock .value-rows > .value-visual:has(> .value-place) { order: -2; }
-        #chosenDock .value-rows:not(:has(> .value-visual ~ .value-visual)) > .value-visual { grid-column: 1 / -1; }
-        #chosenDock .value-pad { height: 128px; }
-        /* What it is measured from is on the pad, joined to it: in words there is no room beside the dial. */
-        #chosenDock .place-from { display: none; }
         /* Every heading in it written one way. */
         #chosenDock :is(.tiles-head, .sub-h, .only-name, .apply-name, .step-verb) { letter-spacing: 0; text-transform: none; }
         /* Edit alone by its picture: the trail needs the room. */
