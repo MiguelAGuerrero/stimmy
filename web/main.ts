@@ -1703,7 +1703,7 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
     return { said: "The scene was paused: it plays again.", undo: () => transport.setPaused(true) };
   },
   period: () => world.beat.period,
-  own: { read: () => sceneSounds(sceneName) ?? soundsLinked(), keep: (pad) => saveSceneSounds(sceneName, pad) },
+  own: { read: () => sceneSounds(sceneName) ?? soundsLinked(), keep: (pad) => saveSceneSounds(sceneName, pad), starts: sceneSounds(sceneName) === undefined ? SCENES[sceneName]?.sounds : undefined },
   ownChanged: () => {
     needsDraw = true;
     showSounds();

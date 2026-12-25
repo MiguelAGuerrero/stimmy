@@ -82,7 +82,7 @@ test("a line is worked out as its formula says, and remembers", () => {
     kept.push(world.entities.one!.state.nodes.kept!.output);
   }
   assert.deepEqual(kept, [1, 1, 3, 3, 5, 5, 5, 5]);
-  assert.throws(() => written({ n: "sin(n)" }), /cannot/);
+  assert.throws(() => written({ n: "tan(n)" }), /cannot/);
 });
 
 test("bud: a finger that lands before the last has lifted is a tap of its own, during a hold too", () => {

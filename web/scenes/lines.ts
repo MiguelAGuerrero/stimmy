@@ -11,6 +11,8 @@
 //   keep(x, when, first)   x as it was the last step `when` was not 0
 //   since(when)            seconds since `when` was last not 0, 100 at most
 //   unless(x)              1 where x is 0, else 0: a "not" to multiply by
+//
+// and sin, cos, sqrt and hash, as a formula does.
 
 import { parseFormula, type Expr, type NodeDefinition } from "../../src/scene/index.ts";
 
@@ -34,6 +36,10 @@ export function written(lines: Readonly<Record<string, string>>, reads: Readonly
     const most = Number.MAX_VALUE;
     const calls: Readonly<Record<string, (...of: From[]) => From>> = {
       floor,
+      sin: (a) => node({ op: "math", fn: "sin", a }),
+      cos: (a) => node({ op: "math", fn: "cos", a }),
+      sqrt: (a) => node({ op: "math", fn: "sqrt", a }),
+      hash: (a) => node({ op: "math", fn: "hash", a }),
       round: (x) => floor(both("add", x, 0.5)),
       min: (a, b) => node({ op: "clamp", x: a, min: -most, max: b }),
       max: (a, b) => node({ op: "clamp", x: a, min: b, max: most }),
