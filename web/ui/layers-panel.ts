@@ -27,6 +27,10 @@ export interface LayerRow {
   readonly depth: number;
   readonly face: Node;
   readonly hidden: boolean;
+  /** A group: its picture on others, as a stack. */
+  readonly stack?: true;
+  /** What is said over it: what it and those after it are to the first row. */
+  readonly under?: string;
   /** The state whose view is open says something of it. */
   readonly said?: boolean;
   /** How it is tied to the row it goes with: clipped to the one beneath, or the mask of the one above. */
@@ -133,12 +137,23 @@ const GO = 24;
 /** `LayerScrub.at` for no row in the band. */
 export const NONE = "";
 
+/** How high the words over a row are, in px (`.layer-under`). */
+const UNDER = 24;
+
 /** How much of the row before the one pointed at shows over the band, in px. */
 const PEEK = 24;
 
 function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[], cells: readonly HTMLElement[], scrub: LayerScrub): void {
   const high = 44;
   const last = rows.length - 1;
+  // Words over a row take room above it: how far down a place in the list is, and back.
+  const worded = rows.findIndex((row) => row.under !== undefined);
+  const down = (at: number) => at * high + (worded < 1 ? 0 : UNDER * Math.min(1, Math.max(0, at - worded + 1)));
+  const placeAt = (y: number) => {
+    const from = (worded - 1) * high;
+    if (worded < 1 || y <= from) return y / high;
+    return y >= from + high + UNDER ? (y - UNDER) / high : worded - 1 + (y - from) / (high + UNDER);
+  };
   const begun = rows.findIndex((row) => row.id === scrub.at);
   let pos = Math.max(0, begun);
   // None in the band once it was let go of (`at` given as none), until one is brought to it: the level itself is what is chosen (the owner, step 295).
@@ -151,7 +166,7 @@ function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[
   const frame = box.querySelector<HTMLElement>(".layer-band");
   const place = (smooth: boolean) => {
     track.style.transition = smooth ? "transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1)" : "none";
-    track.style.transform = `translateY(${band() - pos * high}px)`;
+    track.style.transform = `translateY(${band() - down(pos)}px)`;
     if (frame !== null) {
       frame.style.transition = smooth ? "top 0.2s cubic-bezier(0.2, 0.8, 0.2, 1)" : "none";
       frame.style.top = `${band()}px`;
@@ -225,7 +240,7 @@ function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[
         if (lock === "along") none = false;
       }
       if (lock === "along") {
-        pos = Math.max(-0.4, Math.min(last + 0.4, p0 - dy / high));
+        pos = Math.max(-0.4, Math.min(last + 0.4, placeAt(down(p0) - dy)));
         const now = performance.now();
         if (now - seen.t > 16) {
           speed = 0.6 * speed + 0.4 * ((pos - seen.p) / (now - seen.t)) * 1000;
@@ -274,7 +289,7 @@ export function layerList(rows: readonly LayerRow[], out?: LayerOut, scrub?: Lay
   box.setAttribute("aria-label", "Layers");
   const cells = rows.map((row) => {
     const eye = row.eye === undefined ? el("span", "layer-eye") : button("layer-eye", `${row.hidden ? "Show" : "Hide"} ${row.label}`, icon(row.hidden ? "eyeOff" : "eye"), row.eye);
-    const name = button("layer-name", row.label, el("span", "layer-face loads", row.face), row.go);
+    const name = button("layer-name", row.label, el("span", `layer-face loads${row.stack === true ? " stack" : ""}`, row.face), row.go);
     name.append(el("span", "layer-words", el("b", "", row.label), ...(row.detail === "" ? [] : [el("small", "", row.detail)])));
     if (row.holds === true) name.append(icon("chev"));
     const cell = el("div", `layer-row${row.hidden ? " off" : ""}${row.said === true ? " said" : ""}`, eye);
@@ -299,7 +314,7 @@ export function layerList(rows: readonly LayerRow[], out?: LayerOut, scrub?: Lay
     }
     cell.append(name);
     if (row.library !== undefined) cell.append(button("layer-library", row.library.title, el("span", "", el("b", "", row.library.label), icon(row.library.label === "Update" ? "reset" : "keep")), row.library.run));
-    if (row.group !== undefined) cell.append(button("layer-group", `Group ${row.label}`, icon("group"), row.group));
+    if (row.group !== undefined) cell.append(button("layer-group", `Group ${row.label}`, icon("groupAdd"), row.group));
     if (row.remove !== undefined) cell.append(button("layer-bin", `Remove ${row.label}`, icon("trash"), row.remove));
     if (row.spot !== undefined && row.move !== undefined) cell.append(button("layer-grip", `Move ${row.label}`, icon("grip")));
     return cell;
@@ -312,7 +327,7 @@ export function layerList(rows: readonly LayerRow[], out?: LayerOut, scrub?: Lay
     box.append(...cells);
     return box;
   }
-  const track = el("div", "layer-track", ...cells);
+  const track = el("div", "layer-track", ...cells.flatMap((cell, k) => (rows[k]!.under === undefined ? [cell] : [el("div", "layer-under", rows[k]!.under), cell])));
   box.classList.add("scrub");
   box.append(track, el("div", "layer-band"));
   if (rows.length === 0) scrub.point(undefined);

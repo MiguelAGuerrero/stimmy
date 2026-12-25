@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { arrange, copyCentres, createScene, expandRepeats, instantiate, isEntryUse, registryOf, replaceEntity, slotsOf, spacing, stepScene, withProperty, type Arrangement, type EntityDefinition } from "../src/scene/index.ts";
-import { addedAt, applyEntry, byItself, emptied, emptyPath, entriesIn, filled, fitted, heldLabel, inRoom, pathAt, takenOffAt, withPathAt, holdings, holdsNothing, movedInto, formulaOf, freshName, madeCount, movedStep, nestedCount, openAsComponents, repeatGroup, rolled, rollRoot, rootFor, shapesIn, selected, switched, unmade, withArrangement, withoutComponent, roomIn } from "../web/ui/compose.ts";
+import { addedAt, applyEntry, byItself, emptied, emptyPath, entriesIn, filled, fitted, heldLabel, inRoom, pathAt, pathSaid, placesSaid, takenOffAt, withPathAt, holdings, holdsNothing, movedInto, formulaOf, freshName, madeCount, movedStep, nestedCount, openAsComponents, repeatGroup, rolled, rollRoot, rootFor, shapesIn, selected, switched, unmade, withArrangement, withoutComponent, roomIn } from "../web/ui/compose.ts";
 import { hasLanes } from "../web/ui/lanes.ts";
 import { GARDEN_ENTITY } from "./wheel.ts";
 import { SCENES } from "../web/scenes/index.ts";
@@ -277,4 +277,19 @@ test("one box is offered, not a square and a rectangle, which still open where t
   const root = { count: 3, steps: [{ use: "row", knobs: { width: 240, height: 200, gap: 0 } }], each: { it: inRoom({ use: "box" }, { count: 3, steps: [{ use: "row" }], each: {} }, LIBRARY) } };
   const properties = Object.values(arrange("g", root, LIBRARY)).find((use) => use.kind === "free")!.properties!;
   assert.ok(Math.abs((properties.tall?.rest ?? 1) / (properties.stretch?.rest ?? 1) - 200 / 80) < 0.01);
+});
+
+test("a path's row says what is on it, and what is on a layout's places is said to be", () => {
+  const disc = { kind: "disc" };
+  const ring = (count: number | string, each: object, more: object = {}) => ({ count, steps: [{ use: "ring" }], each, ...more }) as unknown as Arrangement;
+  assert.equal(pathSaid(ring(3, { disc }), LIBRARY), "Path · 3 discs on it");
+  assert.equal(pathSaid(ring(1, { disc }), LIBRARY), "Path · 1 disc on it");
+  assert.equal(pathSaid(ring("2 + 1", { disc }), LIBRARY), "Path · discs on it");
+  assert.equal(pathSaid(ring(3, { disc, glow: { kind: "glow" } }), LIBRARY), "Path · 2 on each of 3");
+  assert.equal(pathSaid(ring(12, {}), LIBRARY), "Path");
+  const group = { count: 1, steps: [], each: { disc } } as unknown as Arrangement;
+  assert.equal(pathSaid(group, LIBRARY), undefined);
+  assert.equal(placesSaid(group, LIBRARY), undefined);
+  assert.equal(placesSaid(ring(3, { disc }), LIBRARY), "On each of its 3 places");
+  assert.equal(placesSaid(ring(3, { disc }, { emits: { life: 1 } }), LIBRARY), undefined);
 });

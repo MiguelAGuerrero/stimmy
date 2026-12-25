@@ -5921,3 +5921,33 @@ What could move a value opened in the list under its row, so every row after it 
 - Still so: once a motion is chosen, its own row is added under the value, and a turn's or a scale's card widens for it.
 
 Checked: type check, tests, build; the place of every field, slider and link button before and after each link was pressed, the same to the pixel, in Bars (Transform, Appearance, Layout) on an emulated iPhone 13, at 320×568 (Transform) and on a desktop, and in Lotus (Transform). Not tried on a real phone.
+
+### Step 484: the whole scene chosen over a scene of one thing
+
+Adding a camera to a scene of one thing that holds a layout or a component (a row, a Singer) left the drawer empty: `Cannot read properties of undefined (reading 'Singer')`. The effect is the scene's, so the scene is chosen; its list then has the one thing's own rows, and they were read from the scene's definition, which has none. After the effect was removed, the eye and the bin of those rows were the scene's too.
+
+A row is read from the thing it is of, and changed on it, whatever is chosen (`layered`, `actingOn`, `web/ui/focus.ts`), as the desktop's tree has it.
+
+Checked: type check, tests, build, and on an emulated iPhone 13 with a Singer, a row, a circle and a fountain: the effect added and removed, then the thing hidden, removed and undone. Not tried on a real phone.
+
+### Step 485: a path told from a group (the owner: "a path represents its fill shape the same as a group")
+
+Mockup: `docs/mockups/group-or-path.html`. A ring with three discs and a group with a ring in it had the same row, and inside either what it holds was a row under its first one.
+
+- **A row says what it is** (`pathSaid`, `web/ui/compose.ts`): a path what is on it (`Path · 3 discs on it`), its name without its ×3; a group how many it holds (`Group · 1 inside`), its picture a stack. A shape that holds others is a group too. Where one is blended or faint, that takes the place of the count.
+- **Inside a path**, the path is a line and which, and what is on it is under words of their own, `On each of its 3 places` (`placesSaid`; `under` on a row, `web/ui/layers-panel.ts`), no longer set in as a group's would be. The same for a layout that is no line.
+- **Inside a group** there is no Layout row: only what it holds, its name marked with a folder. With no row in the band the views are the group's own, Layout among them, as in a shape that holds others.
+- **The folder that puts a row in a new group has a plus** (`groupAdd`).
+
+Checked: type check, tests (`test/compose.test.ts`), build, and in a browser emulating a phone and a desktop: paths, a path on a path, a layout, a group and a shape that holds another, gone into, scrolled, and one dragged over another. Not tried on a real phone.
+
+### Step 486: linking moves nothing, from the press to how far (after the step before on links: choosing a motion still moved the rows, and so did a link at the drawer's middle height)
+
+- **How far each motion goes is over the rows too** (`float`, `web/ui/focus.ts`; `.row-pick`, `web/index.html`), in the list of a view's values: open once a motion is chosen, and again from the value's link button, with what else could move it under it. It used to be a row under the value, always there, and a turn's or a scale's card widened for it.
+- **Closed, the link button is that of what moves the value**: its picture, in its colour. It puts what is open away, and so does a touch on nothing.
+- **A value gone into stays laid out as it was** while its link is pressed and a motion chosen (`held`): its picture used to go, and the page to scroll. Left and come back to, it is as before, its motions as rows; so it is once a motion's settings are unfolded.
+- **Which of two or three is linked** (across or down) is beside what could move it.
+- It is under its row, or over what is above it; with little room either way it scrolls inside.
+- On a desktop the list kept its place only from the second press: how a thing is placed, shaped and looks is one view there, by any of its names.
+
+Checked: type check, tests, build; in Bars and Lotus, every link in Transform, Appearance and Layout pressed, a motion chosen, its amount typed and put away, with the place and size of everything else in the drawer the same to the pixel, on an emulated iPhone 13 at both heights, in Bars also at 320×568 and on a desktop. Not tried on a real phone.

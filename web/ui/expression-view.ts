@@ -207,7 +207,7 @@ function rowsOf(hooks: ExpressionHooks, value: Value, expression: Expression, la
     button.setAttribute("aria-expanded", String(open));
     button.addEventListener("click", () => picking.set(open ? undefined : property));
     row.append(button);
-    if (open) row.after(hooks.strip(property));
+    if (open) row.after(el("div", "row-pick", hooks.strip(property)));
   }
   const span = Math.max(1, Math.abs(base), ends.max - ends.min, ...parts.map(({ amount }) => 1.5 * Math.abs(amount)));
   const most = knob === undefined ? undefined : Math.max(span, amountMost(knob) * (measure === undefined ? 1 : Math.abs(measure.per)));
