@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Making a Singer, then a Choir</title>
+<meta name="claude:search" content="A pressable walk through making a component in a scene editor: one drawn singer is made a component, chosen values become props with a range, it is made many in an arc or ring, its props are spread or shuffled on a lane with a bar per singer, a reaction makes each sing after a neighbour, and the whole choir becomes a component used twice. A second start turns six copies already drawn into one component.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--panel:#0d0d15;--raised:#141623;--line:#23263a;--line2:#2f3350;--text:#e4e6f0;--dim:#9aa0b8;--accent:#8a9aff;--comp:#d7a6ff}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:#050508;color:var(--text);font:15px/1.4 Inter,system-ui,sans-serif;overflow:hidden;display:grid;grid-template:52px minmax(0,46fr) minmax(0,54fr)/minmax(0,1fr)}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+:is(button,input):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+[hidden]{display:none!important}
+svg.i{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;width:20px;height:20px;flex:none;display:block}
+header{display:flex;align-items:center;gap:6px;padding:0 10px 0 16px;border-bottom:1px solid var(--line)}
+header b{font-weight:600;margin-right:auto}
+.sq{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;color:var(--dim);flex:none}
+.sq:disabled{opacity:.3}
+.seg{display:flex;padding:3px;border:1px solid var(--line2);border-radius:12px;background:var(--raised)}
+.seg button{min-height:38px;padding:0 14px;border-radius:9px;color:var(--dim)}
+.seg [aria-pressed=true]{background:#2a3170;color:#fff}
+#stage{position:relative;background:#0b0913}
+#stage>svg{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:manipulation}
+#stage [data-s],#stage [data-p]{cursor:pointer}
+.dull{opacity:.32}
+#drawer{display:flex;flex-direction:column;background:var(--panel);border-top:1px solid var(--line2);border-radius:20px 20px 0 0}
+#drawer.comp{border-color:var(--comp)}
+.trail{flex:none;display:flex;align-items:center;min-height:52px;padding:4px 10px 0 14px;white-space:nowrap}
+.trail button{min-height:44px;padding:0 6px;color:var(--accent)}.trail i{font-style:normal;color:var(--dim)}.trail b{padding:0 6px;font-weight:600}
+.trail .end{margin-left:auto;padding:0 14px;border:1px solid var(--line2);border-radius:12px;color:var(--comp);min-height:40px}
+.comp .trail b:first-child{color:var(--comp);padding-left:0;display:flex;align-items:center;gap:8px}
+.bd{flex:1;overflow-y:auto;padding:4px 14px 14px;overscroll-behavior:contain}
+.row{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:0 10px;border:1px solid transparent;border-radius:12px;text-align:left}
+.row small{color:var(--dim);font-size:13px;margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.row.on{border-color:var(--accent);background:#161a33}
+.comp .row.on{border-color:var(--comp);background:#241a33}
+.row svg.pic{width:34px;height:46px;flex:none}
+.count{display:flex;align-items:center;gap:4px;padding:2px 0 6px 10px}.count span{margin-right:auto}.count output{width:28px;text-align:center;font-variant-numeric:tabular-nums}
+h3{margin:14px 0 2px;font-size:13px;font-weight:500;color:var(--dim)}h3:first-child{margin-top:4px}
+.val{display:grid;grid-template-columns:88px minmax(0,1fr) 46px 44px;align-items:center;gap:8px;min-height:46px}
+.val>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.val output{text-align:right;font-variant-numeric:tabular-nums;color:var(--dim)}
+.val.own output{color:var(--accent)}
+.val .sq{color:var(--accent)}
+.val .tie{grid-column:2/4;justify-self:start;display:flex;align-items:center;gap:8px;height:36px;padding:0 14px 0 10px;border-radius:10px;background:#2d1f40;color:var(--comp)}
+.val .pr{color:var(--dim)}.val .pr.on{color:var(--comp)}
+input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--accent)}
+.comp input[type=range]{accent-color:var(--comp)}
+input.f{width:100%;height:46px;padding:0 12px;border:1px solid var(--line2);border-radius:12px;background:var(--raised);color:var(--text);font:16px ui-monospace,Menlo,Consolas,monospace}
+input.f.bad{border-color:#ff7a7a}
+.err{min-height:20px;color:#ff9a9a;font-size:13px;padding:2px 4px}
+.words{display:flex;gap:6px;overflow-x:auto;padding-top:8px}
+.words button,.tunes button{flex:none;min-height:40px;padding:0 12px;border:1px solid var(--line2);border-radius:10px;background:var(--raised)}
+.tunes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;grid-column:1/-1;padding-bottom:6px}
+.tunes button{padding:4px 6px;color:var(--dim);font-size:13px;display:grid;justify-items:center;align-content:center;gap:2px;min-height:50px}
+.tunes svg{width:56px;height:18px}
+.tunes [aria-pressed=true]{border-color:var(--accent);color:#fff;background:#1c2146}
+.bar{flex:none;display:flex;margin:0 12px 10px;padding:4px;border:1px solid var(--line2);border-radius:16px;background:var(--raised)}
+.bar button{flex:1;min-height:44px;border-radius:12px;color:var(--dim)}
+.bar [aria-pressed=true]{background:#2a3170;color:#fff}.comp .bar [aria-pressed=true]{background:#47306a}
+
+body{grid-template:auto 52px minmax(0,40fr) minmax(0,60fr)/minmax(0,1fr)}
+/* The journey: the mockup's own, not the app's. */
+#way{background:#efe6d3;color:#2b2418;padding:8px 10px 10px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center}
+#way .dots{display:flex;gap:0;margin-left:-6px}
+#way .dots button{width:30px;height:32px;display:grid;place-items:center}
+#way .dots button::before{content:"";width:10px;height:10px;border-radius:50%;border:1.5px solid #8a7750}
+#way .dots .did::before{background:#8a7750}#way .dots .now::before{background:#b3401f;border-color:#b3401f;transform:scale(1.25)}
+#way p{margin:0;min-height:84px;font-size:14px;line-height:21px}#way p b{font-weight:650}
+#way .next{min-height:44px;padding:0 14px;border-radius:12px;background:#2b2418;color:#fff6e2}
+#way .from{display:flex;border:1px solid #b8a67e;border-radius:10px;overflow:hidden}
+#way .from button{min-height:32px;padding:0 9px;font-size:13px}#way .from [aria-pressed=true]{background:#d8c8a2}
+#way button:focus-visible{outline-color:#b3401f}
+.hit{animation:hit 1.3s ease-in-out infinite;border-radius:12px}
+@keyframes hit{0%,100%{box-shadow:0 0 0 2px #ffb45c}50%{box-shadow:0 0 0 5px #ffb45c55}}
+@media(prefers-reduced-motion:reduce){.hit{animation:none;box-shadow:0 0 0 2px #ffb45c}}
+.main{min-height:46px;padding:0 16px;border-radius:12px;background:#5b3c86;color:#fff}
+.trail .end+.end{margin-left:6px}
+.row .i{color:var(--dim)}.row .i.c{color:var(--comp)}
+.name{display:flex;gap:8px;padding-top:8px}.name input{flex:1}
+input.t{height:46px;padding:0 12px;border:1px solid var(--line2);border-radius:12px;background:var(--raised);color:var(--text);font:16px Inter,system-ui,sans-serif;width:100%}
+.box{border:1px solid var(--line2);border-radius:14px;padding:2px 8px 4px 12px;margin-bottom:10px}
+.box .hd{display:flex;align-items:center;min-height:46px;gap:10px;font-weight:550}.box .hd .sq{margin-left:auto}
+.box .arrow{color:var(--comp);font-weight:550}
+.lane{border:1px solid var(--line2);border-radius:14px;margin-bottom:10px;padding:0 10px}
+.lane .hd{display:grid;grid-template-columns:minmax(0,1fr) 128px 20px;align-items:center;gap:10px;width:100%;min-height:52px;text-align:left}
+.lane .hd .i{color:var(--dim)}.lane[open] .hd .i{transform:rotate(90deg)}
+.mini{display:flex;align-items:flex-end;gap:2px;height:26px}.mini i{flex:1;background:#4a5192;border-radius:2px}
+.bars{display:flex;gap:4px;height:92px;margin:8px 0 4px;touch-action:none}
+.bars button{flex:1;position:relative;background:var(--raised);border-radius:8px;overflow:hidden;touch-action:none;cursor:ns-resize}
+.bars i{position:absolute;inset:auto 0 0;background:#4a5192;border-radius:6px 6px 0 0}.bars .own i{background:var(--accent)}
+.bars .lit{outline:2px solid #fff}
+.f{color:var(--dim);font:13px ui-monospace,Menlo,Consolas,monospace;padding:4px 2px 8px;overflow-wrap:anywhere}
+.three{display:flex;gap:6px}.three button{flex:1;min-height:44px;border:1px solid var(--line2);border-radius:10px;background:var(--raised);color:var(--dim)}
+.three [aria-pressed=true]{border-color:var(--accent);color:#fff;background:#1c2146}
+.wide{width:100%;min-height:48px;border:1px dashed var(--line2);border-radius:14px;color:var(--comp)}
+.comp .val{grid-template-columns:88px minmax(0,1fr) 54px 44px}
+.val{grid-template-columns:88px minmax(0,1fr) 54px 44px}
+body.play{grid-template-rows:auto 52px minmax(0,1fr)}body.play #drawer{display:none}
+@media(min-width:820px){body{grid-template:auto 56px minmax(0,1fr)/minmax(0,1fr) 400px}#way,header{grid-column:1/-1}#way{padding:8px 20px}#way p{min-height:21px}body.play{grid-template:auto 56px minmax(0,1fr)/minmax(0,1fr)}#drawer{border:0;border-left:1px solid var(--line2);border-radius:0}.bar{order:-1;margin-top:4px}.trail{order:-2}}
+</style>
+</head>
+<body>
+<section id="way" aria-label="Journey"></section>
+<header><b>My scene</b>
+<button class="sq" id="undo" aria-label="Undo"><svg class="i" viewBox="0 0 20 20"><path d="M7 4 3.500 7.500 7 11M4 7.500h7.500a4.500 4.500 0 0 1 0 9H8"/></svg></button>
+<div class="seg" role="group" aria-label="Mode"><button data-mode="edit" aria-pressed="true">Edit</button><button data-mode="play" aria-pressed="false">Play</button></div></header>
+<div id="stage"></div>
+<section id="drawer" aria-label="Editor"></section>
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const ic=(d,c='i')=>`<svg class="${c}" viewBox="0 0 20 20" aria-hidden="true">${d}</svg>`;
+const DIA='<path d="M10 3.500 16.500 10 10 16.500 3.500 10Z"/>',DIAF='<path d="M10 3.500 16.500 10 10 16.500 3.500 10Z" fill="currentColor"/>',BACK='<path d="M7 5 3.500 8.500 7 12M4 8.500h7a4 4 0 0 1 0 8H9"/>',BIN='<path d="M4 6h12M8 6V4h4v2M6 6l.7 10h6.600L14 6"/>',GO='<path d="M8 5l5 5-5 5"/>',GROUP='<rect x="3.500" y="3.500" width="8" height="8" rx="1.500"/><rect x="8.500" y="8.500" width="8" height="8" rx="1.500"/>',DICE='<rect x="4" y="4" width="12" height="12" rx="2.500"/><path d="M7.500 7.500h.01M12.500 12.500h.01M10 10h.01" stroke-width="2.400"/>';
+const TUNES=[['Bass',[41,41,40,38,46,45,43,41]],['Tenor',[57,55,57,58,53,58,55,57]],['Alto',[60,60,62,62,60,62,65,60]],['Melody',[69,70,72,67,74,72,69,65]],['Mezzo',[65,64,65,69,65,70,67,65]],['Baritone',[48,48,53,53,48,53,48,48]],['Descant',[77,76,77,74,72,74,76,77]]];
+// The parts of what was drawn: each part's values, from, to and step.
+const PARTS={
+ singer:['Whole',{size:['Size',.6,1.4,.01],lean:['Lean',-14,14,1]}],
+ hood:['Hood',{width:['Width',18,38,1],point:['Point',0,26,1]}],
+ face:['Face',{size:['Size',11,24,1],eyes:['Eyes',1,6,.1]}],
+ mouth:['Mouth',{size:['Size',1.5,9,.1],open:['Open',.2,1.4,.05]}],
+ robe:['Robe',{hue:['Hue',0,360,1],width:['Width',26,60,1],height:['Height',60,120,1]}],
+ candle:['Candle',{height:['Height',12,40,1],light:['Light',0,1,.01]}],
+ voice:['Voice',{tune:['Tune',0,6,1]}]};
+// What it does, and for how long: values like any other.
+const REACTS={sings:['Sings for',1,12,.1],rests:['Rests for',.2,8,.1],waits:['After',.2,5,.1],alone:['After',2,20,.5]};
+const RNAME={sings:'Sings',rests:'Rests',waits:'Waits',alone:'Left alone'};
+const spec=key=>{const[p,v]=key.split('.');return p==='reacts'?REACTS[v]:PARTS[p][1][v];};
+const nameFor=key=>{const[p,v]=key.split('.');return p==='reacts'?RNAME[v]:p==='singer'||p==='voice'?spec(key)[0]:`${PARTS[p][0]} ${spec(key)[0].toLowerCase()}`;};
+const DESIGN={'singer.size':1,'singer.lean':0,'hood.width':25,'hood.point':10,'face.size':17,'face.eyes':3.4,'mouth.size':3.2,'mouth.open':.45,'robe.hue':300,'robe.width':38,'robe.height':92,'candle.height':24,'candle.light':.5,'voice.tune':3,'reacts.sings':3,'reacts.rests':2,'reacts.waits':.6,'reacts.alone':8};
+// Six drawn by copying, each then changed by hand.
+const SIX=[[250,1.1,0,4],[305,1,1,-4],[20,.92,2,3],[75,1.04,3,0],[150,.94,4,-5],[200,1.08,5,2]].map(([h,s,t,l])=>({'robe.hue':h,'singer.size':s,'voice.tune':t,'singer.lean':l}));
+const fresh=start=>({start,comp:null,design:{...DESIGN},props:[],near:false,alone:false,g:{n:start==='six'?6:1,layout:'Arc',variety:1,seed:1,by:{},mid:{},own:{},name:null,ties:[]},choirs:[{}],did:{}});
+const copy=o=>JSON.parse(JSON.stringify(o));
+const HOME={level:'scene',tab:'',k:0,c:0,part:null,prop:null,lane:null,when:false,naming:''};
+let S=fresh('one'),at={...HOME},mode='edit',past=[],sung=[];
+const $=q=>document.querySelector(q);
+const hash=x=>{const v=Math.sin(x*127.1+11.7)*43758.5453;return v-Math.floor(v);};
+const fit=(key,v)=>{const[,a,b,st]=spec(key);if(key==='robe.hue')v=((v%360)+360)%360;v=Math.min(b,Math.max(a,v));return +(Math.round(v/st)*st).toFixed(2);};
+const propOf=key=>S.props.find(p=>p.key===key);
+const count=c=>S.choirs[c]?.n??S.g.n;
+const variety=c=>S.choirs[c]?.variety??S.g.variety;
+// The value in the middle: the choir's own, else the group's, else the design's.
+const mid=(p,c=0)=>S.choirs[c]?.[p.id]??S.g.mid[p.id]??p.def;
+// What copy k of choir c is given: its own value, or its group's rule, as far from the middle as the variety says.
+function given(p,k,c=0){const own=S.g.own[p.id]?.[k],m=mid(p,c),by=S.g.by[p.id]??'same',n=count(c);if(own!==undefined)return own;if(by==='same')return fit(p.key,m);
+ const q=by==='spread'?(n>1?k/(n-1):.5):hash(k+S.g.seed*13+S.props.indexOf(p)*31+c*97);return fit(p.key,m+variety(c)*(p.lo+(p.hi-p.lo)*q-p.def));}
+// What a singer is; by itself (k null) the design, with one prop at another value if asked.
+function look(k,c=0,more){if(!S.comp&&S.start==='six'&&k!==null)return{...S.design,...SIX[k]};
+ return Object.fromEntries(Object.keys(S.design).map(key=>{const p=propOf(key);return[key,more&&key in more?more[key]:!p?S.design[key]:k===null?p.def:given(p,k,c)];}));}
+const show=(key,v)=>key==='voice.tune'?TUNES[v][0]:+(+v).toFixed(2)+(key.startsWith('reacts')?' s':'');
+function singer(v,open=0,own=true){const g=(k)=>own?`data-p="${k}"`:'',h=v['robe.hue'],w=v['robe.width'],t=v['robe.height'],top=-t-8,r=v['face.size'],hw=v['hood.width'],pt=v['hood.point'],ms=v['mouth.size']*(1+.9*open),mo=Math.min(1.5,v['mouth.open']+.9*open),c=v['candle.height'],l=Math.min(1,v['candle.light']+.4*open),cy=-t*.5;
+ return `<g transform="rotate(${v['singer.lean']*(1+.6*open)}) scale(${v['singer.size']})">
+ <ellipse cy="1" rx="${w*.95}" ry="6" fill="#0006"/>
+ <g ${g('robe')}><path d="M${-w*.42} ${-t+4}Q0 ${-t-10} ${w*.42} ${-t+4}L${w} -6Q${w} 0 ${w-7} 0H${-w+7}Q${-w} 0 ${-w} -6Z" fill="oklch(${.4+.1*open} .11 ${h})"/>
+ <path d="M${-w*.16} ${-t*.62}Q${-w*.5} ${-t*.3} ${-w*.52} 0H${-w*.3}Q${-w*.24} ${-t*.3} ${-w*.16} ${-t*.62}ZM${w*.18} ${-t*.62}Q${w*.55} ${-t*.3} ${w*.6} 0H${w*.4}Q${w*.3} ${-t*.3} ${w*.18} ${-t*.62}Z" fill="oklch(.32 .1 ${h})"/></g>
+ <ellipse cy="${cy}" rx="${w*.5}" ry="${t*.3}" fill="oklch(.8 .14 65)" opacity="${.34*l}"/>
+ <g ${g('hood')}><path d="M0 ${top-hw-pt}C${hw*.75} ${top-hw*.95} ${hw} ${top-hw*.3} ${hw} ${top+3}A${hw} ${hw*.92} 0 0 1 ${-hw} ${top+3}C${-hw} ${top-hw*.3} ${-hw*.75} ${top-hw*.95} 0 ${top-hw-pt}Z" fill="oklch(.33 .1 ${h})"/></g>
+ <g ${g('face')}><ellipse cy="${top+3}" rx="${r}" ry="${r*1.1}" fill="oklch(${.79+.05*open} .065 60)"/><ellipse cx="${-r*.4}" cy="${top}" rx="${v['face.eyes']}" ry="${v['face.eyes']*.32}" fill="oklch(.3 .05 40)"/><ellipse cx="${r*.4}" cy="${top}" rx="${v['face.eyes']}" ry="${v['face.eyes']*.32}" fill="oklch(.3 .05 40)"/></g>
+ <g ${g('mouth')}><rect x="-9" y="${top+4}" width="18" height="13" fill="#0000"/><ellipse cy="${top+3+r*.5}" rx="${ms}" ry="${ms*mo}" fill="oklch(.27 .09 20)"/></g>
+ <g ${g('candle')}><circle cy="${cy-c+2}" r="${8+20*l}" fill="oklch(.82 .15 65)" opacity="${.1+.3*l}"/><rect x="-4" y="${cy-c+8}" width="8" height="${c}" rx="2" fill="oklch(.88 .05 85)"/><ellipse cy="${cy+8}" rx="13" ry="7" fill="oklch(.47 .12 ${h})"/><path d="M0 ${cy-c-6-6*l}Q5 ${cy-c+2} 0 ${cy-c+7}Q-5 ${cy-c+2} 0 ${cy-c-6-6*l}Z" fill="oklch(.94 .12 85)" opacity="${.35+.65*l}"/></g></g>`;}
+
+const halo=(v,open)=>`<circle cy="${-v['robe.height']-14}" r="${50+36*open}" fill="url(#h${Math.round(v['robe.hue'])})" opacity="${.25+.7*open}"/>`;
+const hues=vs=>'<defs>'+[...new Set(vs.map(v=>Math.round(v['robe.hue'])))].map(h=>`<radialGradient id="h${h}"><stop offset="0" stop-color="oklch(.8 .14 ${h})" stop-opacity=".5"/><stop offset=".5" stop-color="oklch(.8 .14 ${h})" stop-opacity=".18"/><stop offset="1" stop-color="oklch(.8 .14 ${h})" stop-opacity="0"/></radialGradient>`).join('')+'</defs>';
+// Where each stands in its layout; a second choir stands behind the first.
+function spot(k,c){const n=count(c),L=S.g.layout,z0=.84**c,u=n>1?2*k/(n-1)-1:0;let x=0,y=0,z=1;
+ if(n>1){if(L==='Ring'){const a=2*Math.PI*(k+.5)/n+Math.PI/2,r=Math.max(84,n*15);x=r*1.15*Math.cos(a);y=r*.42*Math.sin(a)-r*.2;z=.92+.1*Math.sin(a);}else{x=(k-(n-1)/2)*64;if(L==='Arc')y=26*Math.abs(u)**1.7-10;}}
+ return[x*z0,140+(y-104*c)*z0,z*z0];}
+const cast=()=>S.choirs.flatMap((_,c)=>[...Array(count(c)).keys()].map(k=>{const[x,y,z]=spot(k,c);return{c,k,x,y,z,v:look(k,c)};}));
+function people(small){const all=cast(),order=all.map((a,i)=>({...a,i})).sort((a,b)=>a.y-b.y),lit=!small&&mode==='edit'&&at.level==='one',pic=!small&&mode==='edit'&&at.level==='kin'&&S.choirs.length>1;
+ const put=(a,s)=>`<g transform="translate(${a.x} ${a.y}) scale(${a.z})" ${s}</g>`;
+ return hues(all.map(a=>a.v))+order.map(a=>put(a,'>'+halo(a.v,sung[a.i]||0))).join('')+order.map(a=>put(a,`${small?'':`data-s="${a.i}" role="button" aria-label="${esc(S.comp||'Group')} ${a.k+1}"`} class="${lit&&(a.k!==at.k||a.c!==at.c)||pic&&a.c!==at.c?'dull':''}">${singer(a.v,sung[a.i]||0,false)}`)).join('');}
+const inDesign=()=>['design','group','naming'].includes(at.level)&&!(S.start==='six'&&!S.comp);
+function stage(){const floor='<rect x="-1500" y="-900" width="3000" height="1800" fill="oklch(.17 .035 285)"/><rect x="-1500" y="104" width="3000" height="900" fill="oklch(.13 .035 290)"/>';
+ if(inDesign()&&mode==='edit'){const open=at.level==='design'&&at.tab==='Props'&&S.props.find(p=>p.id===at.prop),many=S.comp&&(S.g.n>1);
+  const them=open?[open.lo,open.def,open.hi].map(x=>look(null,0,{[open.key]:x})):[look(null)],z=open?1:1.35,foot=many?72:120;
+  $('#stage').innerHTML=`<svg viewBox="-200 -165 400 335" role="img" aria-label="${open?'Least, usual and most':'The design'}"><rect x="-1500" y="-900" width="3000" height="1800" fill="#120d1b"/>${hues(them.concat(cast().map(a=>a.v)))}${them.map((v,i)=>`<g transform="translate(${(i-(them.length-1)/2)*122} ${foot}) scale(${z*(open&&i!==1?.86:1)})" opacity="${open&&i!==1?.8:1}">${halo(v,0)}${singer(v)}</g>`).join('')}${many?`<g transform="translate(0 122) scale(.4)">${people(true)}</g>`:''}</svg>`;return;}
+ const n=Math.max(...S.choirs.map((_,c)=>count(c))),w=Math.max(380,S.g.layout==='Ring'?n*36+130:n*64+60),up=-80-78*(S.choirs.length-1);
+ $('#stage').innerHTML=`<svg viewBox="${-w/2} ${up} ${w} ${172-up}">${floor}${people()}</svg>`;}
+const pic=(v,)=>`<svg class="pic" viewBox="-46 -158 92 166" aria-hidden="true">${singer(v,0,false)}</svg>`;
+const tie=(on,what)=>`<button class="sq pr ${on?'on':''}" data-tie="${what}" aria-label="${on?'Stop being a prop':'Make it a prop'}" aria-pressed="${!!on}">${ic(on?DIAF:DIA)}</button>`;
+function value(id,label,key,v,end='<i></i>',cls=''){const[,a,b,st]=key==='variety'?['',0,1,.01]:key==='n'?['',1,9,1]:spec(key);
+ return `<div class="val ${cls}"><span>${esc(label)}</span><input type="range" id="${id}" data-key="${key}" aria-label="${esc(label)}" min="${a}" max="${b}" step="${st}" value="${v}"><output>${key==='variety'||key==='n'?v:show(key,v)}</output>${end}</div>`;}
+// A value of the design: a slider, or the prop it has become, and the diamond between the two.
+const designed=(key,label)=>{const p=propOf(key);if(!S.comp)return value(`design-${key}`,label,key,S.design[key]);
+ return p?`<div class="val"><span>${label}</span><button class="tie" data-open="${p.id}">${ic(DIAF)}${esc(p.label)}</button>${tie(1,key)}</div>`:value(`design-${key}`,label,key,S.design[key],tie(0,key));};
+const parts=()=>Object.entries(PARTS).map(([id,[label,vals]])=>`<button class="row ${at.part===id?'on':''}" data-part="${id}" aria-expanded="${at.part===id}"><span>${label}</span></button>`+(at.part!==id?'':Object.keys(vals).map(v=>designed(`${id}.${v}`,vals[v][0])).join(''))).join('');
+const says=p=>{const by=S.g.by[p.id]??'same',m=mid(p),r=v=>+v.toFixed(2);if(by==='same')return show(p.key,m);const lo=r(m+S.g.variety*(p.lo-p.def)),d=r(S.g.variety*(p.hi-p.lo));return `${lo} + ${d} * ${by==='spread'?'position':'hash(index)'}`;};
+const tall=(p,v)=>{const lo=Math.min(p.lo,p.def),hi=Math.max(p.hi,p.def);return Math.round(8+92*Math.min(1,Math.max(0,(v-lo)/(hi-lo||1))));};
+function lane(p){const n=S.g.n,open=at.lane===p.id,own=S.g.own[p.id]??{},by=S.g.by[p.id]??'same',ks=[...Array(n).keys()];
+ return `<div class="lane" ${open?'open':''}><button class="hd" data-lane="${p.id}" aria-expanded="${open}"><span>${esc(p.label)}</span><span class="mini">${ks.map(k=>`<i style="height:${tall(p,given(p,k))}%"></i>`).join('')}</span>${ic(GO)}</button>`+(!open?'':`<div class="three" role="group" aria-label="Given">${[['same','Same'],['spread','Spread'],['shuffle','Shuffle']].map(([b,l])=>`<button data-by="${b}" aria-pressed="${by===b}">${l}</button>`).join('')}</div>
+  <div class="bars">${ks.map(k=>`<button data-bar="${k}" class="${own[k]!==undefined?'own':''}" aria-label="${esc(S.comp)} ${k+1}: ${show(p.key,given(p,k))}"><i style="height:${tall(p,given(p,k))}%"></i></button>`).join('')}</div>
+  <div class="f">${says(p)}${Object.keys(own).length?`, ${Object.keys(own).filter(k=>k<n).length} of their own`:''}</div>${value(`mid-${p.id}`,'Middle',p.key,mid(p),S.g.name?tie(S.g.ties.includes(p.id),`g:${p.id}`):Object.keys(own).length?`<button class="sq" data-clear="${p.id}" aria-label="Back to the rule">${ic(BACK)}</button>`:'<i></i>')}`)+'</div>';}
+const many=()=>S.g.name??(S.g.n>1?`${S.g.n} ${S.comp}s`:S.comp);
+function drawer(){const d=$('#drawer'),L=at.level,scroll=d.querySelector('.bd')?.scrollTop??0,was=d.dataset.v,now=[L,at.tab,at.k].join();
+ d.className=L==='design'||L==='many'&&S.g.name?'comp':'';d.dataset.v=now;
+ const home='<button data-go="scene">Scene</button><i>›</i>',edit=`<button class="end" data-go="design">Edit ${esc(S.comp)}</button>`;
+ let trail,bar='',body='';
+ if(L==='scene'){trail='<b>Scene</b>';
+  if(!S.comp)body=S.start==='one'?`<button class="row" data-go="group">${pic(look(null))}<span>Group</span></button>`:`<button class="row on" data-act="name">${ic(DIA,'i c')}<span>6 alike</span><small style="color:var(--comp)">Make component</small></button>`+SIX.map((_,k)=>`<div class="row">${pic(look(k))}<span>Group ${k+1}</span></div>`).join('');
+  else body=S.choirs.map((_,c)=>`<button class="row" data-go="${S.g.name?'kin':'many'}" data-c="${c}">${ic(DIAF,'i c')}<span>${esc(many())}${S.choirs.length>1?` ${c+1}`:''}</span><small>${S.g.name?count(c)+' '+esc(S.comp)+'s':''}</small></button>`).join('')+(S.g.name&&S.choirs.length<3?`<button class="wide" data-act="another">＋ ${esc(S.g.name)}</button>`:'');}
+ else if(L==='group'){trail=`${home}<b>Group</b><button class="end" data-act="name">Make component</button>`;body=parts();}
+ else if(L==='naming'){const g=!!S.comp;trail=`${home}<b>Make component</b>`;body=`<div class="name"><input class="t" id="called" aria-label="Name" value="${g?'Choir':'Singer'}" maxlength="24" autocomplete="off"><button class="main" id="makeit" data-act="make">Make</button></div>`;}
+ else if(L==='design'){trail=`<b>${ic(DIAF)}${esc(S.comp)}</b><button class="end" data-go="done">Done</button>`;bar=['Parts','Props','Reacts'];
+  if(at.tab==='Parts')body=parts();
+  else if(at.tab==='Props')body=S.props.length?S.props.map(p=>`<div class="lane" ${at.prop===p.id?'open':''}><button class="hd" style="grid-template-columns:minmax(0,1fr) auto 20px" data-prop="${p.id}" aria-expanded="${at.prop===p.id}"><span>${esc(p.label)}</span><small style="color:var(--dim)">${show(p.key,p.lo)} to ${show(p.key,p.hi)}</small>${ic(GO)}</button>${at.prop!==p.id?'':`<div style="display:flex;gap:6px"><input class="t" data-label="${p.id}" aria-label="Name" value="${esc(p.label)}" maxlength="20" autocomplete="off"><button class="sq pr" data-tie="${p.key}" aria-label="Remove ${esc(p.label)}">${ic(BIN)}</button></div>${value('lo',"Least",p.key,p.lo)}${value('def','Usual',p.key,p.def)}${value('hi','Most',p.key,p.hi)}`}</div>`).join(''):`<div style="text-align:center;padding:20px 0"><p style="color:var(--dim)">No props yet</p><button class="main" data-tab="Parts">Choose a value</button></div>`;
+  else body=`<div class="box"><div class="hd">Touched <span class="arrow">sings</span></div></div>`
+   +(S.near?`<div class="box"><div class="hd"><span>Someone near sings</span><span class="arrow">sings</span><button class="sq pr" data-when="near" aria-label="Remove">${ic(BIN)}</button></div>${designed('reacts.waits','After')}</div>`:'')
+   +(S.alone?`<div class="box"><div class="hd"><span>Left alone</span><span class="arrow">sings</span><button class="sq pr" data-when="alone" aria-label="Remove">${ic(BIN)}</button></div>${designed('reacts.alone','After')}</div>`:'')
+   +(S.near&&S.alone?'':at.when?`<div class="three" style="margin-bottom:10px">${S.near?'':'<button data-when="near">Someone near sings</button>'}${S.alone?'':'<button data-when="alone">Left alone</button>'}</div>`:'<button class="wide" data-act="when" style="margin-bottom:10px">＋ When</button>')
+   +`<div class="box"><div class="hd"><span class="arrow">Sings</span></div>${designed('reacts.sings','For')}${designed('reacts.rests','Then rests')}</div>`;}
+ else if(L==='many'){const g=S.g,n=g.n;trail=g.name?`<b>${ic(DIAF)}${esc(g.name)}</b>${edit}<button class="end" data-go="scene" style="margin-left:6px">Done</button>`:`${home}<b>${esc(many())}</b>${edit}`;bar=['Layout','Props'];
+  if(at.tab==='Layout')body=`<div class="count"><span>${esc(S.comp)}s</span><button class="sq" data-n="-1" aria-label="One fewer" ${n<2?'disabled':''}>${ic('<path d="M4 10h12"/>')}</button><output>${n}</output><button class="sq" data-n="1" aria-label="One more" ${n>8?'disabled':''}>${ic('<path d="M4 10h12M10 4v12"/>')}</button>${g.name?tie(g.ties.includes('n'),'g:n'):''}</div>${n>1?`<div class="three" role="group" aria-label="Layout">${['Row','Arc','Ring'].map(l=>`<button data-layout="${l}" aria-pressed="${g.layout===l}">${l}</button>`).join('')}</div>`:''}${n>1&&!g.name?'<button class="wide" data-act="name" style="margin-top:12px">Make component</button>':''}`;
+  else body=(n>1&&S.props.length?`<div style="display:flex;align-items:center;gap:4px"><div style="flex:1">${value('variety','Variety','variety',g.variety,g.name?tie(g.ties.includes('variety'),'g:variety'):'<i></i>')}</div><button class="sq" data-act="dice" aria-label="Shuffle all" style="color:var(--accent)">${ic(DICE)}</button></div>`:'')
+   +(S.props.length?S.props.map(p=>n>1?lane(p):value(`mid-${p.id}`,p.label,p.key,mid(p))).join(''):`<div style="text-align:center;padding:20px 0"><p style="color:var(--dim)">No props yet</p><button class="main" data-go="design">Edit ${esc(S.comp)}</button></div>`);}
+ else if(L==='one'){trail=`<button data-go="many">${esc(many())}</button><i>›</i><b>${esc(S.comp)} ${at.k+1}</b>${edit}`;
+  body=S.props.map(p=>{const own=S.g.own[p.id]?.[at.k]!==undefined;return value(`its-${p.id}`,p.label,p.key,given(p,at.k,at.c),own?`<button class="sq" data-back="${p.id}" aria-label="Back to the group's">${ic(BACK)}</button>`:'<i></i>',own?'own':'');}).join('');}
+ else{trail=`${home}<b>${esc(S.g.name)}${S.choirs.length>1?` ${at.c+1}`:''}</b><button class="end" data-go="many">Edit ${esc(S.g.name)}</button>`;
+  body=S.g.ties.map(t=>{const p=S.props.find(q=>q.id===t);return t==='n'?value('kin-n',`${S.comp}s`,'n',count(at.c)):t==='variety'?value('kin-variety','Variety','variety',variety(at.c)):p?value(`kin-${t}`,p.label,p.key,fit(p.key,mid(p,at.c))):'';}).join('')||`<div style="text-align:center;padding:20px 0"><p style="color:var(--dim)">No props yet</p><button class="main" data-go="many">Choose a value</button></div>`;}
+ d.innerHTML=`<div class="trail">${trail}</div><div class="bd">${body}</div>${bar?`<div class="bar" role="group" aria-label="Views">${bar.map(t=>`<button data-tab="${t}" aria-pressed="${at.tab===t}">${t}</button>`).join('')}</div>`:''}`;
+ if(was===now)d.querySelector('.bd').scrollTop=scroll;}
+// ---- what is done
+// How far a new prop goes, where a share of all it could be is not what a person means.
+const FAR={'reacts.waits':[.4,3],'reacts.sings':[3,9]};
+const newProp=(key,d=S.design[key])=>{const[,a,b]=spec(key),r=key==='voice.tune'?9:key==='robe.hue'?110:(b-a)*.32,w=v=>key==='robe.hue'?Math.min(b,Math.max(a,+v.toFixed(2))):fit(key,v);S.props.push({id:key.replace('.','_'),label:nameFor(key),key,def:d,lo:FAR[key]?.[0]??w(d-r),hi:FAR[key]?.[1]??w(d+r)});};
+function untie(key){const p=propOf(key);S.design[key]=p.def;S.props=S.props.filter(q=>q!==p);for(const o of['by','mid','own'])delete S.g[o][p.id];S.g.ties=S.g.ties.filter(t=>t!==p.id);S.choirs.forEach(c=>delete c[p.id]);}
+function make(name){if(S.comp){S.g.name=name||'Choir';at={...at,level:'many',tab:'Layout'};return;}
+ S.comp=name||'Singer';
+ if(S.start==='six'){for(const key of Object.keys(SIX[0])){newProp(key);const p=propOf(key),vs=SIX.map(o=>o[key]);p.lo=Math.min(...vs);p.hi=Math.max(...vs);S.g.own[p.id]=Object.fromEntries(vs.map((v,k)=>[k,v]));}S.did.range=true;at={...HOME,level:'many',tab:'Props'};}
+ else at={...HOME,level:'design',tab:'Parts',part:'robe'};}
+const dice=()=>{S.g.seed++;for(const p of S.props)if(!Object.keys(S.g.own[p.id]??{}).length)S.g.by[p.id]='shuffle';};
+const tieG=t=>{if(S.g.ties.includes(t)){S.g.ties=S.g.ties.filter(x=>x!==t);S.choirs.forEach(c=>delete c[t]);}else S.g.ties.push(t);};
+const varied=p=>p&&((S.g.by[p.id]??'same')!=='same'||Object.keys(S.g.own[p.id]??{}).length>0);
+// ---- the journey: what each step asks, whether it is done, what to press next, and the step done for one
+const toDesign=['[data-go=design]','[data-go=many]','[data-go=scene]'],toMany=['[data-go=done]','[data-go=many]','[data-go=scene]'],on=(l,t)=>at.level===l&&at.tab===t;
+const WAY=[
+ {t:'Make it a component',s:()=>S.start==='one'?'Open the group you drew, then make it a component.':'Six alike are noticed. Made one, what differs becomes its props.',done:()=>!!S.comp,hit:()=>['#makeit','[data-act=name]','[data-go=group]','[data-go=scene]'],run(){make('Singer');}},
+ {t:'Choose what can vary',s:()=>'Press the diamond beside the robe’s hue, the size and the tune. Each is now a prop.',done:()=>S.props.length>2,
+  hit(){if(at.level!=='design')return toDesign;if(at.tab!=='Parts')return['[data-tab=Parts]'];const w=['robe.hue','singer.size','voice.tune'].find(k=>!propOf(k));return w?[`[data-tie="${w}"]`,`[data-part=${w.split('.')[0]}]`]:[];},run(){for(const k of['robe.hue','singer.size','voice.tune'])if(!propOf(k))newProp(k);at={...at,level:'design',tab:'Parts',part:null};}},
+ {t:'Set how far',s:()=>'Open a prop to see its least, usual and most side by side, and move one of them.',done:()=>!!S.did.range,hit:()=>at.level!=='design'?toDesign:at.tab!=='Props'?['.bar [data-tab=Props]']:['#lo','[data-prop]'],run(){const p=propOf('singer.size');if(p){p.lo=.75;p.hi=1.2;}S.did.range=true;at={...at,level:'design',tab:'Props',prop:p?.id};}},
+ {t:'Make many',s:()=>'Go back to the scene and add more until there are six. Lay them out in a row, an arc or a ring.',done:()=>S.g.n>5||!!S.g.name,hit:()=>at.level!=='many'?toMany:at.tab!=='Layout'?['[data-tab=Layout]']:['[data-n="1"]'],run(){S.g.n=6;at={...at,level:'many',tab:'Layout'};}},
+ {t:'Vary them',s:()=>'Shuffle them all, or open a prop and drag one singer’s bar.',done:()=>S.props.filter(varied).length>1,hit:()=>at.level!=='many'?toMany:at.tab!=='Props'?['.bar [data-tab=Props]']:['[data-act=dice]'],run(){dice();at={...at,level:'many',tab:'Props'};}},
+ {t:'Give them one rule',s:()=>'In the Singer, add a reaction: when someone near sings, sing.',done:()=>S.near,hit:()=>at.level!=='design'?toDesign:at.tab!=='Reacts'?['[data-tab=Reacts]']:['[data-when=near]','[data-act=when]'],run(){S.near=true;at={...at,level:'design',tab:'Reacts',when:false};}},
+ {t:'Hear it',s:()=>'Press Play and touch a singer. They wait and sing alike, so the song passes once and stops.',done:()=>!!S.did.sung,hit:()=>mode==='play'?[]:['[data-mode=play]'],run(){S.did.sung=true;at={...HOME};}},
+ {t:'Keep it going',s:()=>'Make how long each waits and sings props too, shuffle, and play again: they set one another off.',done:()=>!!S.did.again,
+  hit(){const ready=varied(propOf('reacts.waits'))&&varied(propOf('reacts.sings'));if(ready)return mode==='play'?[]:['[data-mode=play]'];if(mode==='play')return['[data-mode=edit]'];const w=['reacts.waits','reacts.sings'].find(k=>!propOf(k));if(w)return at.level!=='design'?toDesign:at.tab!=='Reacts'?['[data-tab=Reacts]']:[`[data-tie="${w}"]`];return at.level!=='many'?toMany:at.tab!=='Props'?['.bar [data-tab=Props]']:['[data-act=dice]'];},
+  run(){for(const k of['reacts.waits','reacts.sings'])if(!propOf(k))newProp(k);dice();S.did.again=true;at={...at,level:'many',tab:'Props',lane:'reacts_waits'};}},
+ {t:'Make the choir one too',s:()=>'Give the group props of its own, add another, and change only that one.',done:()=>!!S.g.name&&S.choirs.length>1,
+  hit(){if(mode==='play')return['[data-mode=edit]'];if(!S.g.name)return at.level==='naming'?['#makeit']:at.level!=='many'?toMany:at.tab!=='Layout'?['.bar [data-tab=Layout]']:['[data-act=name]'];if(!S.g.ties.length)return at.level!=='many'?['[data-go=many]','[data-go=kin]','[data-go=scene]','[data-go=done]']:on('many','Layout')?['[data-tie="g:n"]']:['[data-tab=Layout]'];return['[data-act=another]','[data-go=scene]','[data-go=done]'];},
+  run(){S.g.name??='Choir';for(const t of['n','robe_hue','variety'])if(!S.g.ties.includes(t)&&(t!=='robe_hue'||propOf('robe.hue')))S.g.ties.push(t);if(S.choirs.length<2)S.choirs.push({n:4,...(propOf('robe.hue')?{robe_hue:100}:{})});at={...HOME,level:'kin',c:1};}},
+ {t:'Change the design',s:()=>'Open the Singer and change its mouth or hood. Every singer in every choir follows.',done:()=>!!S.did.changed,hit:()=>at.level==='design'?at.tab!=='Parts'?['[data-tab=Parts]']:['[id="design-hood.width"]','[data-part=hood]']:at.level==='kin'?['[data-go=many]']:at.level==='scene'?['[data-go=kin]','[data-go=many]']:['[data-go=design]','[data-go=scene]'],run(){S.design['hood.width']=33;S.design['hood.point']=25;S.did.changed=true;at={...at,level:'design',tab:'Parts',part:'hood'};}}];
+let seen=-1;
+function way(){const i=WAY.findIndex(w=>!w.done()),w=WAY[i];
+ $('#way').innerHTML=`<div class="dots" role="group" aria-label="Steps">${WAY.map((x,j)=>`<button data-step="${j}" class="${j===i?'now':x.done()?'did':''}" aria-label="${j+1}. ${x.t}" title="${x.t}"></button>`).join('')}</div><div class="from" role="group" aria-label="Start from"><button data-start="one" aria-pressed="${S.start==='one'}">One</button><button data-start="six" aria-pressed="${S.start==='six'}">Six copies</button></div><p>${w?`<b>${i+1}. ${w.t}.</b> ${w.s()}`:'<b>That is the whole journey.</b> The scene is yours to play with.'}</p>${w?'<button class="next" data-next>Do it</button>':'<button class="next" data-step="0">Again</button>'}`;
+ seen=i;document.querySelectorAll('.hit').forEach(e=>e.classList.remove('hit'));
+ if(w)for(const q of w.hit()){const el=document.querySelector(`#drawer ${q}`)??document.querySelector(`header ${q}`);if(el){el.classList.add('hit');const b=el.closest('.bd');if(b){const r=el.getBoundingClientRect(),o=b.getBoundingClientRect();if(r.bottom>o.bottom-6)b.scrollTop+=r.bottom-o.bottom+20;else if(r.top<o.top)b.scrollTop-=o.top-r.top+8;}break;}}}
+function draw(){document.body.classList.toggle('play',mode==='play');stage();drawer();way();$('#undo').disabled=!past.length;document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));}
+const keep=()=>{past.push(copy([S,at]));if(past.length>80)past.shift();};
+const go=(level,more={})=>{at={...at,level,...more};draw();};
+const setMode=m=>{if(m===mode)return;mode=m;playing();};
+$('#way').addEventListener('click',e=>{const x=e.target.closest('button')?.dataset;if(!x)return;
+ if(x.start&&x.start===S.start&&!S.comp)return;keep();setMode('edit');
+ if(x.start){S=fresh(x.start);at={...HOME};}
+ else if(x.step!==undefined){S=fresh(S.start);at={...HOME};for(let j=0;j<+x.step;j++)if(!WAY[j].done())WAY[j].run();}
+ else WAY[seen]?.run();draw();});
+function setValue(id,v){const p=S.props.find(q=>q.id===(id==='lo'||id==='hi'||id==='def'?at.prop:id.slice(4)));
+ if(id==='lo'||id==='hi'||id==='def'){p[id]=v;if(p.lo>p.hi)p[id==='lo'?'hi':'lo']=v;if(id!=='def')p.def=Math.min(p.hi,Math.max(p.lo,p.def));else{p.lo=Math.min(p.lo,v);p.hi=Math.max(p.hi,v);}S.did.range=true;}
+ else if(id==='variety')S.g.variety=v;
+ else if(id.startsWith('design-')){S.design[id.slice(7)]=v;if(S.comp&&S.g.n>1&&!id.includes('reacts'))S.did.changed=true;}
+ else if(id.startsWith('mid-'))S.g.mid[p.id]=v;
+ else if(id.startsWith('its-'))(S.g.own[p.id]??={})[at.k]=v;
+ else if(id.startsWith('kin-'))S.choirs[at.c][id.slice(4)]=v;}
+let held=null;
+const D=$('#drawer');
+D.addEventListener('input',e=>{const el=e.target;if(el.type!=='range')return;if(held!==el){keep();held=el;}setValue(el.id,+el.value);
+ const key=el.dataset.key;el.parentNode.querySelector('output').textContent=key==='variety'||key==='n'?el.value:show(key,+el.value);stage();});
+D.addEventListener('change',e=>{if(e.target.dataset.label){keep();S.props.find(p=>p.id===e.target.dataset.label).label=e.target.value.trim()||'Prop';}if(e.target.id==='called')return;held=null;draw();});
+D.addEventListener('keydown',e=>{if(e.target.id==='called'&&e.key==='Enter')$('#makeit').click();});
+D.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const x=b.dataset;
+ if(x.go==='design')return go('design',{tab:'Parts',part:at.part});
+ if(x.go==='done')return go(S.g.n>1?'many':'scene',{tab:'Layout'});
+ if(x.go==='many')return go('many',{tab:at.level==='one'?'Props':'Layout'});
+ if(x.go)return go(x.go,{c:+(x.c??at.c)});
+ if(x.tab)return go(at.level==='many'||at.level==='design'?at.level:'design',{tab:x.tab,when:false});
+ if(x.part)return go(at.level,{part:at.part===x.part?null:x.part});
+ if(x.prop)return go(at.level,{prop:at.prop===x.prop?null:x.prop});if(x.open)return go('design',{tab:'Props',prop:x.open});
+ if(x.lane)return go(at.level,{lane:at.lane===x.lane?null:x.lane});
+ if(x.act==='name'){go('naming');const i=$('#called');if(matchMedia('(pointer:fine)').matches){i.focus();i.select();}return;}
+ if(x.act==='when')return go(at.level,{when:true});if(x.bar!==undefined)return;
+ keep();
+ if(x.act==='make')make($('#called').value.trim());
+ else if(x.act==='dice')dice();
+ else if(x.act==='another'){S.choirs.push({});at={...at,level:'kin',c:S.choirs.length-1};}
+ else if(x.n)S.g.n+=+x.n;
+ else if(x.layout)S.g.layout=x.layout;
+ else if(x.by){S.g.by[at.lane]=x.by;delete S.g.own[at.lane];}
+ else if(x.clear)delete S.g.own[x.clear];
+ else if(x.back)delete S.g.own[x.back][at.k];
+ else if(x.when){S[x.when]=!S[x.when];at.when=false;const k=x.when==='near'?'reacts.waits':'reacts.alone';if(!S[x.when]&&propOf(k))untie(k);}
+ else if(x.tie?.startsWith('g:'))tieG(x.tie.slice(2));
+ else if(x.tie){if(propOf(x.tie))untie(x.tie);else newProp(x.tie);}
+ draw();});
+// A singer's bar, dragged: a value of its own.
+let bar=null;
+const pull=e=>{const p=S.props.find(q=>q.id===at.lane),r=bar.el.getBoundingClientRect(),q=Math.min(1,Math.max(0,(r.bottom-e.clientY)/r.height)),lo=Math.min(p.lo,p.def),hi=Math.max(p.hi,p.def),v=fit(p.key,lo+(hi-lo)*q);(S.g.own[p.id]??={})[bar.k]=v;bar.el.classList.add('own','lit');bar.el.firstElementChild.style.height=tall(p,v)+'%';D.querySelector('.f').textContent=`${S.comp} ${bar.k+1}: ${show(p.key,v)}`;stage();};
+D.addEventListener('pointerdown',e=>{const el=e.target.closest('[data-bar]');if(!el)return;keep();bar={el,k:+el.dataset.bar};el.setPointerCapture(e.pointerId);pull(e);});
+D.addEventListener('pointermove',e=>{if(bar)pull(e);});
+for(const t of['pointerup','pointercancel'])D.addEventListener(t,()=>{if(bar){bar=null;draw();}});
+D.addEventListener('keydown',e=>{const k=e.target.dataset?.bar,s={ArrowUp:1,ArrowDown:-1}[e.key];if(k===undefined||!s)return;e.preventDefault();keep();const p=S.props.find(q=>q.id===at.lane);(S.g.own[p.id]??={})[k]=fit(p.key,given(p,+k)+s*Math.max(spec(p.key)[3],(p.hi-p.lo)/20));draw();D.querySelector(`[data-bar="${k}"]`)?.focus();});
+$('#undo').addEventListener('click',()=>{if(!past.length)return;[S,at]=past.pop();held=null;if(mode==='play')playing();draw();});
+$('header .seg').addEventListener('click',e=>{const m=e.target.closest('button')?.dataset.mode;if(m){setMode(m);draw();}});
+// ---- played
+let ctx,bus,raf=0,last=0,beat=0,to=0,acts=[];
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches,BEAT=.5;
+// Each follows the same rule by its own numbers, and knows only who is near.
+function live(dt){const all=cast(),was=acts.map(a=>a?.is);all.forEach((s,i)=>{const a=acts[i]??={is:'quiet',t:0,lone:0,open:0},v=s.v;
+  if(a.is==='quiet'){a.lone+=dt;const hears=S.near&&all.some((o,j)=>j!==i&&was[j]==='sings'&&Math.hypot(o.x-s.x,o.y-s.y)<92);a.t=hears?a.t+dt:0;
+   if(hears&&a.t>=v['reacts.waits']||S.alone&&a.lone>=v['reacts.alone']){a.is='sings';a.t=0;}}
+  else{a.t+=dt;a.lone=0;if(a.is==='sings'&&a.t>=v['reacts.sings']){a.is='rests';a.t=0;}else if(a.is==='rests'&&a.t>=v['reacts.rests']){a.is='quiet';a.t=0;}}
+  a.open+=((a.is==='sings'?1:0)-a.open)*Math.min(1,dt*7);sung[i]=a.open*(calm?.7:.6+.4*Math.cos(2*Math.PI*beat));});acts.length=sung.length=all.length;return all;}
+function sound(all){if(!ctx){to=Math.ceil(beat);return;}while(to<=beat+.3){const on=all.filter((_,i)=>acts[i].is==='sings'),t=ctx.currentTime+Math.max(0,(to-beat)*BEAT)+.02;
+  for(const s of on){const n=TUNES[s.v['voice.tune']][1][to%8],g=ctx.createGain(),pan=ctx.createStereoPanner(),loud=.16/Math.sqrt(on.length+1);pan.pan.value=Math.max(-.8,Math.min(.8,s.x/260));g.connect(pan);pan.connect(bus);
+   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(loud,t+.1);g.gain.setValueAtTime(loud,t+BEAT*.7);g.gain.linearRampToValueAtTime(0,t+BEAT*1.4);
+   for(const[ty,c]of[['sawtooth',-6],['triangle',5]]){const o=ctx.createOscillator();o.type=ty;o.detune.value=c;o.frequency.value=440*2**((n-69)/12);o.connect(g);o.start(t);o.stop(t+BEAT*1.5);}}
+  to++;}}
+function tick(now){if(mode!=='play'){raf=0;return;}const dt=Math.min(.05,(now-last)/1000);last=now;beat+=dt/BEAT;sound(live(dt));stage();raf=requestAnimationFrame(tick);}
+function playing(){acts=[];sung=[];if(mode==='play'){beat=0;to=0;last=performance.now();if(!raf)raf=requestAnimationFrame(tick);}else ctx?.suspend();}
+function touch(i){try{ctx??=new(window.AudioContext||window.webkitAudioContext)();ctx.resume();if(!bus){bus=ctx.createBiquadFilter();bus.frequency.value=1700;const lid=ctx.createDynamicsCompressor();bus.connect(lid);lid.connect(ctx.destination);}}catch{}
+ const a=acts[i]??={open:0,lone:0};a.is='sings';a.t=0;const did=varied(propOf('reacts.waits'))&&varied(propOf('reacts.sings'))?'again':'sung';if(!S.did[did]&&S.near){S.did.sung=S.did[did]=true;setTimeout(way,did==='sung'?6000:9000);}}
+$('#stage').addEventListener('pointerdown',e=>{const p=e.target.closest('[data-p]'),s=e.target.closest('[data-s]');
+ if(mode==='play'){if(s)touch(+s.dataset.s);return;}
+ if(at.level==='naming')return;
+ if(inDesign()){if(p)go(at.level,{tab:'Parts',part:p.dataset.p});return;}
+ if(!s){if(at.level!=='scene')go('scene');return;}
+ if(!S.comp){if(S.start==='one')go('group');return;}
+ const a=cast()[+s.dataset.s];if(S.g.name&&at.level!=='many'&&at.level!=='one')go('kin',{c:a.c});else go(S.g.n>1?'one':'many',{k:a.k,c:a.c,tab:'Props'});});
+draw();
+}
+</script>
+</body>
+</html>
