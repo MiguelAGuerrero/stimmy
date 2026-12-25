@@ -5681,7 +5681,7 @@ Known: a loop kept after its next hit was already due misses that one hit, and i
 
 Checked: type check, tests (`test/catch.test.ts`, `test/stick.test.ts`, `test/fx.test.ts`), build; on an emulated iPhone 13, two fingers at once: roll, both, left going, kept, rested, brought back, bent, dragged away and undone; four taps half a second apart came back 492 to 506 ms apart. Looked at on an iPhone SE, a phone on its side and a desktop. Not tried on a real phone.
 
-### Step 460: Downbeat on the beat, a second one to compare
+### Step 461: Downbeat on the beat, a second one to compare
 
 From the design rules drawn from Golan Levin's thesis and Rez (rule 2: answer now, pay off on the beat). What is tapped in Downbeat clicks at once and its note and light land on the next sixteenth; Downbeat itself is as it was.
 
