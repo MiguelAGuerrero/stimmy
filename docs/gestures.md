@@ -26,4 +26,4 @@ Tried by touch on an emulated iPhone 13 (step 471). A gesture on the scene in Pl
 8. **Tilt and shake** of the phone. iOS asks leave first.
 9. **How hard**: `pressure` is an input no finger gives. An iPhone's screen does not tell it; a pen does.
 
-`pinch` and `twist` are heard by every scene, but of the built-in ones only Morph answers them.
+`pinch` and `twist` are heard by every scene, but of the built-in ones only Morph and Confluence answer them.
