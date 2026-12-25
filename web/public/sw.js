@@ -20,6 +20,9 @@ const SHELL = [
   "./icons/icon-512.png",
 ];
 
+/** Every file kept from the start: all but the images, each of them kept once a scene has asked for it. */
+const atOnce = async () => [...(await builtFiles())].filter((file) => !file.endsWith(".webp"));
+
 /** Every file the build produced, from Vite's build manifest. */
 async function builtFiles() {
   const response = await fetch("./asset-manifest.json", { cache: "no-store" });
@@ -35,7 +38,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     await cache.addAll(SHELL);
-    await cache.addAll([...(await builtFiles())]);
+    await cache.addAll(await atOnce());
     await self.skipWaiting();
   })());
 });
@@ -51,7 +54,7 @@ const SOON = 1000;
 async function keepForNext(response) {
   if (!response.ok) return;
   const cache = await caches.open(CACHE);
-  for (const file of await builtFiles()) if ((await cache.match(file)) === undefined) await cache.add(file);
+  for (const file of await atOnce()) if ((await cache.match(file)) === undefined) await cache.add(file);
   await cache.put("./", response);
 }
 

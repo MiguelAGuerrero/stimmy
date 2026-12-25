@@ -15,19 +15,19 @@ import { BEHAVIOURS } from "../sources/voice.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
 import { after, chartBy, colour, HELD, heldFor, HOLDS, IN_TIME, LETS_GO, looks, MUSES, played, TAPPED, TAPPED_ONLY, TAPS } from "./build.ts";
 
-type Lch = readonly [number, number, number];
+export type Lch = readonly [number, number, number];
 /** A picture standing by itself, its light side and its dark, and what else it rests at. */
-const picture = (name: ImageName, light: Lch, dark: Lch, rests: Readonly<Record<string, number>>) =>
+export const picture = (name: ImageName, light: Lch, dark: Lch, rests: Readonly<Record<string, number>>) =>
   ({ kind: "image", properties: { picture: { rest: imageOf(name) }, ...colour("fill", ...light), ...colour("shade", ...dark), ...Object.fromEntries(Object.entries(rests).map(([key, rest]) => [key, { rest }])) } });
 /** The same as one a layout's copies hold, whose values may be formulas. */
-const each = (name: ImageName, light: readonly (number | string)[], dark: readonly (number | string)[], values: Readonly<Record<string, number | string>>) => ({
+export const each = (name: ImageName, light: readonly (number | string)[], dark: readonly (number | string)[], values: Readonly<Record<string, number | string>>) => ({
   kind: "image",
   properties: { picture: imageOf(name), "fill.l": light[0]!, "fill.c": light[1]!, "fill.h": light[2]!, "shade.l": dark[0]!, "shade.c": dark[1]!, "shade.h": dark[2]!, ...values },
 });
 /** Seen by no one, and as wide as the scene: a touch anywhere is a touch on it. */
-const everywhere = { kind: "ring", properties: { radius: { rest: 300 }, alpha: { rest: 0 } } } as const;
+export const everywhere = { kind: "ring", properties: { radius: { rest: 300 }, alpha: { rest: 0 } } } as const;
 const VERSION = "floor(4 * hash(throw * 7 + 8))";
-const sceneOf = (name: string, definition: EntityDefinition): SceneDefinition => ({
+export const sceneOf = (name: string, definition: EntityDefinition): SceneDefinition => ({
   inputs: DEFAULT_INPUTS,
   entities: { [name]: { definition, racks: Object.keys(definition.racks ?? {}), position: { x: 0, y: 0 } } },
 });
