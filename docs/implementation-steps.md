@@ -5369,6 +5369,19 @@ Checked: type check, tests (`test/number.test.ts`), build; on an emulated iPhone
 
 Checked: type check, tests (`test/value-pictures.test.ts`), build; on an emulated iPhone 13 by touch: every kind of picture dragged, the row swiped with nothing changed, a shape, a group, a layout, a path, All, and a phone on its side.
 
+### Step 433: smoke made of images, one scene of it, timed (the owner: "whole PNGs like smoke or sky material that I can emit and blend"; "Time it on iPhone, then build")
+
+The first of `docs/images-plan.md`: enough to learn whether a phone keeps up with large soft pictures laid over one another, before the rest is built on them.
+
+- **An `image` kind** (`src/library/components.ts`): a picture that holds only light and cover, in two colours of the component's own, with four versions and a dissolve. Emitters throw it with no change to them.
+- **One texture, a layer an image** (`web/render/images.ts`), two bytes a point, so smoke, wisps and light are still one draw call. Only a scene that has an image makes the shader that reads them, or fetches the files (63 KB for the two).
+- **Breath** (`web/scenes/breath.ts`): an ember that smoulders; a tap blows on it, a hold burns it up, a drag leans the smoke. Last in a session until it is known how it runs.
+- **`?fps=breath`** (`web/ui/frame-rate.ts`): a session opened at that scene, with its frames a second, the fewest there have been, and the share of the screen's resolution drawn at.
+
+As built: the wisps are added as light rather than screened, as the mockup has them, since a screen reads what is beneath from a copy of it.
+
+Checked: type check, tests (`test/images.test.ts`), build, bench; on an emulated iPhone 13, at rest, after a tap and in a hold. Not yet on a phone, which is what it is for.
+
 ### Step 434: what a picture drags, dragged on the canvas (the owner: "ensure for parity that the canvas affords those same controls")
 
 - **In Transform a shape's corners are its scale**, and a layout has its corners and sides there too (they were there only with no view open).

@@ -26,9 +26,11 @@ import { CEREMONIES, GATHERS, lightAt } from "./ceremony.ts";
 import { creatingPlay, type Play } from "./play.ts";
 import { drawScene } from "./render/draw.ts";
 import { createPicture } from "./render/effects.ts";
+import { imagesIn, wantImage } from "./render/images.ts";
 import { createPace } from "./render/pace.ts";
 import { BUILT_IN, rooted, SCENES, studioAt } from "./scenes/index.ts";
 import { createFirstGesture } from "./ui/first-gesture.ts";
+import { attachFrameRate, timedScene } from "./ui/frame-rate.ts";
 import { attachGestures } from "./ui/gestures.ts";
 import { icon } from "./ui/icons.ts";
 
@@ -37,7 +39,7 @@ const ORDER: readonly string[] = [
   "lotus", "ripples", "mandala", "dawn", "comets", "garden", "shell", "rose", "kaleidoscope", "lens",
   "seasons", "iris", "tissue", "orbitals", "lattice", "pebble", "current", "sunburst", "particles", "moire",
   "ribbon", "loom", "eclipse", "hum", "fur", "lights", "quilt", "tapered", "bars", "warp",
-  "flywheel", "locket", "pelt", "choir", "tessellation", "saw", "lace", "vigil", "circle", "fault",
+  "flywheel", "locket", "pelt", "choir", "tessellation", "saw", "lace", "vigil", "circle", "fault", "breath",
 ];
 /** The scenes gone through, and round again: every built-in one, any not in the order after those that are. */
 export const JOURNEY: readonly string[] = [...ORDER.filter((name) => Object.hasOwn(BUILT_IN, name)), ...Object.keys(BUILT_IN).filter((name) => !ORDER.includes(name))];
@@ -157,8 +159,16 @@ export async function openSession(container: HTMLElement): Promise<void> {
   const starting = renderer.init();
 
   // ---- the scenes
-  const making = (at: number): Pieces<Play> => creatingPlay(rooted(SCENES[JOURNEY[at]!]!.scene), player, { stage, camera, drawing, picture: () => picture }, room, () => lessMotion.matches, PATTERNS[JOURNEY[at]!]);
-  let at = 0;
+  const making = (at: number): Pieces<Play> => {
+    const scene = rooted(SCENES[JOURNEY[at]!]!.scene);
+    // On their way before it is seen.
+    for (const image of imagesIn(scene)) void wantImage(image);
+    return creatingPlay(scene, player, { stage, camera, drawing, picture: () => picture }, room, () => lessMotion.matches, PATTERNS[JOURNEY[at]!]);
+  };
+  /** The scene timed, where the address asks for one (ui/frame-rate.ts). */
+  const timed = timedScene();
+  const frameRate = timed === undefined ? undefined : attachFrameRate(container);
+  let at = Math.max(0, JOURNEY.indexOf(timed ?? ""));
   /** Those made ahead, by their place in the journey: being made, then made, then with what draws them compiled. */
   const ahead = new Map<number, { readonly work: Pieces<Play>; play?: Play; readied: boolean }>();
   const make = (at: number): Play => {
@@ -496,6 +506,7 @@ export async function openSession(container: HTMLElement): Promise<void> {
     resize();
     finger.step(seconds);
     pass(seconds);
+    frameRate?.frame(time, pace.scale);
     if (turn !== undefined) {
       if (turn.to !== undefined && turn.gone === turn.to) rest(turn);
     } else if (asked !== 0) {
@@ -512,7 +523,7 @@ export async function openSession(container: HTMLElement): Promise<void> {
   play.frame(0);
   finger.start();
   const first = container.querySelector<HTMLImageElement>("#sessionFirst");
-  keepFirst(canvas);
+  if (timed === undefined) keepFirst(canvas);
   if (first === null) canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: OPENS, easing: "ease-out" });
   // Two frames: by the second the scene is drawn.
   else requestAnimationFrame(() => requestAnimationFrame(() => (first.animate([{ opacity: 1 }, { opacity: 0 }], { duration: OPENS, easing: "ease-in-out", fill: "forwards" }).onfinish = () => first.remove())));

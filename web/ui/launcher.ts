@@ -8,6 +8,7 @@
 import { LIBRARY } from "../library.ts";
 import { forgetStill, keepStill, stillArea, stillShort } from "../opening.ts";
 import { arrived, missing } from "../render/arrived.ts";
+import { imagesIn, wantImage } from "../render/images.ts";
 import { createStills } from "../render/stills.ts";
 import { BUILT_IN, lastScene, pickScene, readMine, rooted, SCENES } from "../scenes/index.ts";
 import { deleteMine, mineScenes, newMine, renameMine, restoreMine, takeDeleted } from "../scenes/mine.ts";
@@ -237,7 +238,7 @@ async function drawStills(waiting: Map<HTMLCanvasElement, string>, away: AbortSi
     watch.disconnect();
     stills.dispose();
   };
-  const next = () => {
+  const next = async () => {
     if (away.aborted) return;
     const near = [...seen];
     const canvas = near[firstToDraw(near.map((it) => it.getBoundingClientRect()), innerHeight)];
@@ -252,7 +253,13 @@ async function drawStills(waiting: Map<HTMLCanvasElement, string>, away: AbortSi
     seen.delete(canvas);
     watch.unobserve(canvas);
     try {
-      const all = stills.draw(rooted(SCENES[name]!.scene), canvas);
+      const scene = rooted(SCENES[name]!.scene);
+      const images = imagesIn(scene);
+      if (images.length > 0) {
+        await Promise.all(images.map(wantImage));
+        if (away.aborted) return;
+      }
+      const all = stills.draw(scene, canvas);
       arrived(canvas);
       if (Object.hasOwn(BUILT_IN, name)) drawnStills.set(name, canvas);
       keepStill(name, all, area);
@@ -261,7 +268,7 @@ async function drawStills(waiting: Map<HTMLCanvasElement, string>, away: AbortSi
       console.warn(`no still of ${name}:`, error);
       missing(canvas);
     }
-    setTimeout(next, 16);
+    setTimeout(() => void next(), 16);
   };
   const watch = new IntersectionObserver((entries) => {
     for (const { target, isIntersecting } of entries) {
@@ -269,7 +276,7 @@ async function drawStills(waiting: Map<HTMLCanvasElement, string>, away: AbortSi
       if (isIntersecting) seen.add(target as HTMLCanvasElement);
       else seen.delete(target as HTMLCanvasElement);
     }
-    if (!drawing) next();
+    if (!drawing) void next();
   }, { rootMargin: "200px" });
   away.addEventListener("abort", done, { once: true });
   for (const canvas of waiting.keys()) watch.observe(canvas);
