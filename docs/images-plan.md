@@ -11,12 +11,12 @@ Pictures as material: smoke, cloud, ink, paper, thrown, coloured, blended and di
 
 ## Steps
 
-1. **One smoke scene, timed on a phone** (built, step 432). Smoke is large soft pictures laid over one another, so what it costs is pixels, which no emulated phone can tell.
+1. **One smoke scene, timed on a phone** (built, step 433). Smoke is large soft pictures laid over one another, so what it costs is pixels, which no emulated phone can tell.
 2. Whole images: a sky or a paper behind a scene.
 3. Fills: an image inside a shape's outline.
 4. The library: the mockup's 17 in Add, with thrown ones among the Emitters, each fetched when it is used.
 5. One's own pictures.
 
-## As built (step 432)
+## As built (step 433)
 
 The `image` kind has a size, a picture, a version, how far it has dissolved, how much it shows, and two colours. An emitter throws it as it throws any shape. Its shader is made only for a scene that has an image, and each file is asked for by the first scene that needs it; until it comes, what is made of it is not seen. `?fps=breath` opens a session at a scene with its frames a second over it. It is not offered in Add yet.

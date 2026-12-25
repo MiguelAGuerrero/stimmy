@@ -48,10 +48,11 @@ import { canvasActions, type CanvasAction } from "./canvas-actions.ts";
 import { hasPoints, pointsOf, withoutPoint } from "./curve.ts";
 import { emptyLine, emptyView } from "./empty-view.ts";
 import { entryPicture, inColumns, kindsIn } from "./add-columns.ts";
+import { dragsPicture, pictureName, PLACED, valuePicture, type Part, type PictureName, type Subject } from "./value-pictures.ts";
 import { valuesIn, valueTile, valueTrace, type ValueRow } from "./value-tiles.ts";
 import type { ExpressionView } from "./expression-view.ts";
 import type { Shown } from "./formula-edits.ts";
-import { colourAreas } from "./colour-pad.ts";
+import { colourAreas, fieldChroma } from "./colour-pad.ts";
 import { oklchToHex, type Oklch } from "../render/colour.ts";
 import { el } from "./dom.ts";
 import { canDuplicate, duplicated } from "./duplicate.ts";
@@ -297,7 +298,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const backButton = () => element.querySelector<HTMLButtonElement>(".focus-where .focus-back");
   swipes(element, {
     slide: () => body,
-    not: ".num-rail, input, select, .colour-area, .card-grip, .stack-tile, .row-tag, .layer-rows, .value-tile.slides:not(.fx-tile), .add-columns:not(.named), canvas, svg.strip",
+    not: ".num-rail, input, select, .colour-area, .card-grip, .stack-tile, .row-tag, .layer-rows, .value-tile.slides:not(.fx-tile), .value-pictures, .picture-open, .add-columns:not(.named), canvas, svg.strip",
     can: (way) => (way === -1 ? backButton() !== null : forward.length > 0),
     go: (way, from) => {
       arriving = { way, from };
@@ -1638,7 +1639,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         if (open.name === "Appearance" && valued === undefined && layerPart !== undefined) {
           // Its opacity is a value among the others already.
           layerPart.classList.add("beside-values");
-          body.append(layerPart);
+          (body.querySelector(":scope > .value-pictures") ?? body).append(layerPart);
         }
         return;
       }
@@ -1721,15 +1722,16 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const rest = (channel: string) => properties[`${prefix.slice(component.length + 1)}.${channel}`]?.rest ?? 0;
       return { l: rest("l"), c: rest("c"), h: rest("h") };
     };
-    /** A colour's field and strip: the scene shows it as the finger goes, and the edit is made as it lets go. */
-    const colourPicking = (prefix: string) =>
-      colourAreas(colourOf(prefix), (colour, final) => {
-        hooks.tinting?.(prefix, final ? undefined : colour);
-        if (!final) return;
-        let next = hooks.definition();
-        for (const channel of ["l", "c", "h"] as const) next = withProperty(next, `${prefix}.${channel}`, { rest: +colour[channel].toFixed(channel === "h" ? 1 : 3) }, hooks.registry);
-        edit(next);
-      });
+    /** The scene shows a colour as the finger goes, and the edit is made as it lets go. */
+    const tint = (prefix: string) => (colour: Oklch, final: boolean) => {
+      hooks.tinting?.(prefix, final ? undefined : colour);
+      if (!final) return;
+      let next = hooks.definition();
+      for (const channel of ["l", "c", "h"] as const) next = withProperty(next, `${prefix}.${channel}`, { rest: +colour[channel].toFixed(channel === "h" ? 1 : 3) }, hooks.registry);
+      edit(next);
+    };
+    /** A colour's field and strip. */
+    const colourPicking = (prefix: string) => colourAreas(colourOf(prefix), tint(prefix));
     const inColour = (key: string) => colours.has(key.slice(0, -2)) && /\.[lch]$/.test(key);
     const found = all.filter((row) => !inColour(row.key));
     const tileOf = (row: ValueRow) => {
@@ -1760,6 +1762,134 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       tile.addEventListener("click", () => go(focus, name, prefix));
       return tile;
     };
+    /** At the drawer's usual height on a phone, values are pictures in a row swiped along (ui/value-pictures.ts); taller, a slider each. */
+    const compact = upright.matches && !rich && !bare;
+    const splitKey = (key: string) => {
+      const dot = key.indexOf(".");
+      return [key.slice(key.startsWith("layers:") ? 7 : 0, dot), key.slice(dot + 1)] as const;
+    };
+    const pictured = (row: ValueRow): PictureName | undefined => {
+      const [component, property] = splitKey(row.key);
+      const it = compact && heldIn(row.element) !== undefined ? pictureName(property, row.label) : undefined;
+      if (it === undefined || PLACED.has(it)) return it;
+      const { shape, face, line } = subjectOf(component);
+      if (shape !== undefined) return it;
+      // A layout has the pictures of what its copies can stand for, and those of its line.
+      return (face !== undefined && (it === "size" || it === "opacity")) || (line !== undefined && (it === "fill" || it === "stroke")) ? it : undefined;
+    };
+    /** The rows that are one picture with `row`: a place's two, a size's two; it alone where one of them is a formula, is the layout's or is being linked. */
+    const together = (row: ValueRow): ValueRow[] => {
+      const name = pictured(row);
+      if (name !== "place" && name !== "size") return [row];
+      const [component] = splitKey(row.key);
+      const both = found.filter((other) => splitKey(other.key)[0] === component && pictured(other) === name);
+      const apart = (it: ValueRow) => takenFrom(it.key)?.own === false || hooks.expression?.text(heldBy(it.key), measures.get(it.key)) !== undefined || (links().has(it.key) && links().armed(it.key) !== undefined);
+      return both.length === 2 && !both.some(apart) ? both : [row];
+    };
+    const subjects = new Map<string, Subject>();
+    const subjectOf = (component: string): Subject => {
+      if (!subjects.has(component)) subjects.set(component, madeSubject(component));
+      return subjects.get(component)!;
+    };
+    const madeSubject = (component: string): Subject => {
+      const components = hooks.definition().components ?? {};
+      const use = components[component];
+      // A group, or the whole of it, is drawn as the first shape in it.
+      if (use === undefined || (use.kind === "pivot" && use.of === undefined)) {
+        const held = Object.keys(components).find((each) => components[each]!.parent === (use === undefined ? undefined : component) && each !== component);
+        return held === undefined ? {} : subjectOf(held);
+      }
+      const name = use.of ?? use.kind;
+      const kind = use.of === undefined ? kindOf(use) : hooks.registry.components?.[use.of];
+      if (kind === undefined || kind.unseen === true || kind.heard === true) {
+        const level = focus.at === "group" ? levelOf(rootOf(focus.group)!, focus.inner ?? []) : undefined;
+        if (level === undefined || !isArrangement(level)) return {};
+        const lines = guideOf(level as ArrangementRoot, hooks.registry, 8).filter((line) => line.length > 1);
+        return { face: () => copiesFace(level) as SVGElement, ...(lines.length === 0 ? {} : { line: lines }) };
+      }
+      const properties = componentProperties(use, hooks.registry);
+      const colours = Object.fromEntries((kind.colours ?? []).flatMap((colour) => {
+        const [l, c, h] = ["l", "c", "h"].map((channel) => properties[`${colour}.${channel}`]?.rest);
+        return l === undefined || c === undefined || h === undefined ? [] : [[colour, oklchToHex({ l, c, h })]];
+      }));
+      return { shape: { kind: name, values: drawnFrom(component, kind), colours } };
+    };
+    /** `its` as one picture, dragged on `surface` once it has one; undefined for a value that has none. */
+    const pictureFor = (its: readonly ValueRow[]) => {
+      const name = pictured(its[0]!);
+      if (name === undefined) return undefined;
+      const [component] = splitKey(its[0]!.key);
+      const parts = its.map((row): Part => ({ key: name === "size" ? row.label : splitKey(row.key)[1], held: heldIn(row.element)! }));
+      // Locked, a height is its width's number: one of them is moved.
+      const locked = name === "size" && parts.length === 2 && subjectOf(component).shape !== undefined && !isFree(component);
+      return { name, parts, ...valuePicture({
+        name,
+        parts: locked ? parts.slice(0, 1) : parts,
+        subject: subjectOf(component),
+        standing: () => hooks.standing?.(component),
+        placing: () => hooks.placing?.(component),
+      }) };
+    };
+    const TOGETHER: Partial<Record<PictureName, string>> = { place: "place", size: "size" };
+    /** The tile of `its`, its picture over its name and number; as it is anywhere for one that has none. */
+    const pictureTile = (its: readonly ValueRow[]): HTMLElement => {
+      const picture = pictureFor(its);
+      const taken = takenFrom(its[0]!.key);
+      if (picture === undefined || taken?.own === false) return tileFor(its[0]!);
+      const known = its.filter((row) => links().has(row.key));
+      const movers = known.flatMap((row) => links().tags(row.key)).filter((tag, i, all) => all.findIndex((other) => other.label === tag.label) === i);
+      const armed = known.map((row) => links().armed(row.key)).find((colour) => colour !== undefined);
+      const label = its.length > 1 ? TOGETHER[picture.name]! : its[0]!.label;
+      const formula = its.length > 1 ? undefined : hooks.expression?.text(heldBy(its[0]!.key), measures.get(its[0]!.key));
+      const say = () => formula ?? its.map((row) => row.element.querySelector<HTMLInputElement>(".num-field")?.value ?? "").join(picture.name === "size" ? " × " : ", ");
+      const number = el("b", "", say());
+      const tile = el("button", `value-tile pictured-tile${armed === undefined ? "" : " can"}`, picture.element, el("small", "", label, ...(movers.length === 0 ? [] : [el("span", "", ` ${movers[0]!.label}${movers.length > 1 ? ` +${movers.length - 1}` : ""}`)])), number);
+      tile.type = "button";
+      tile.dataset.value = its[0]!.key;
+      tile.classList.toggle("moved", movers.length > 0);
+      tile.classList.toggle("said", its.some((row) => isSaid(row.key)));
+      tile.classList.toggle("fx-tile", formula !== undefined);
+      const colour = armed ?? movers[0]?.colour;
+      if (colour !== undefined) tile.style.setProperty("--c", colour);
+      tile.setAttribute("aria-label", [armed === undefined ? label : `Link here: ${label}`, say(), ...movers.map((it) => it.label)].join(", "));
+      const last = formula !== undefined ? undefined : dragsPicture(tile, picture.element, () => {
+        const taken = picture.take();
+        return { move: (dx, dy, from) => {
+          taken.move(dx, dy, from);
+          number.textContent = say();
+        }, done: () => taken.done() };
+      });
+      tile.addEventListener("click", (event) => {
+        if (event.timeStamp - (last?.at ?? -Infinity) <= 60) return;
+        if (armed === undefined) go(focus, name, its[0]!.key);
+        else status.textContent = links().link(its[0]!.key) ?? "";
+      });
+      for (const row of its) following.set(row.key, picture.now);
+      return tile;
+    };
+    /** A colour's: its field, the colour's place on it, dragged across for the hue and up and down for how light. */
+    const colourPicture = (prefix: string, label: string): HTMLElement => {
+      const tile = colourTile(prefix, label);
+      if (takenFrom(prefix)?.own === false) return tile;
+      tile.classList.add("pictured-tile");
+      const areas = colourAreas(colourOf(prefix), () => {});
+      const face = el("span", "value-picture of-colour", areas.field);
+      tile.querySelector(".value-swatch")!.replaceWith(face);
+      tile.append(el("b", "", "\u00a0"));
+      const last = dragsPicture(tile, face, () => {
+        const from = colourOf(prefix);
+        let to = from;
+        return { move(dx, dy) {
+          to = { c: fieldChroma(from.c), h: (((from.h + dx * 1.2) % 360) + 360) % 360, l: Math.min(0.97, Math.max(0.2, from.l - dy / 200)) };
+          areas.show(to);
+          tint(prefix)(to, false);
+        }, done: () => tint(prefix)(to, true) };
+      });
+      // The tile's own click opens it: not at the end of a drag.
+      tile.addEventListener("click", (event) => event.timeStamp - last.at <= 60 && event.stopImmediatePropagation(), { capture: true });
+      return tile;
+    };
+    const drawnRow = compact && (colours.size > 0 || found.some((row) => pictured(row) !== undefined));
     const tileFor = (row: ValueRow): HTMLElement => {
       const taken = takenFrom(row.key);
       return taken === undefined || taken.own ? tileOf(row) : givenTile(taken.look, taken.given, taken.spots, () => go(focus, name, row.key), { from: taken.from });
@@ -1842,8 +1972,21 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }
     /** Every value a tile, the one open pressed: `spot` is where it was, once it has been taken out of the view. */
     const tiled = (spot?: HTMLElement) => {
+      if (drawnRow) {
+        view.classList.add("value-pictures", "scroll-x");
+        const fitted = new ResizeObserver(() => {
+          // As tall as there is room for under what is over it, its name beside the picture where that is little.
+          const room = body.clientHeight - (view.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop) - 2;
+          view.style.setProperty("--tall", `${Math.min(122, Math.max(60, room))}px`);
+          view.classList.toggle("short", room < 90);
+          // It goes on past the drawer: a sideways stroke is then the row's.
+          view.classList.toggle("long", view.scrollWidth > view.clientWidth + 1);
+        });
+        fitted.observe(view);
+        fitted.observe(body);
+      }
       for (const [prefix, { label, rows }] of colours) {
-        const tile = colourTile(prefix, label);
+        const tile = drawnRow ? colourPicture(prefix, label) : colourTile(prefix, label);
         for (let box = rows.l.element.parentElement!; box !== view; box = box.parentElement!) box.classList.add("value-through");
         view.classList.add("value-tiles");
         rows.l.element.replaceWith(tile);
@@ -1851,7 +1994,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         rows.h.element.remove();
       }
       for (const row of found) {
-        const tile = tileFor(row);
+        const its = drawnRow ? together(row) : [row];
+        if (its[0] !== row) {
+          row.element.remove();
+          continue;
+        }
+        const tile = drawnRow ? pictureTile(its) : tileFor(row);
         const was = row === it && spot !== undefined ? spot : row.element;
         // One grid of them, whatever they were grouped in.
         for (let box = was.parentElement!; box !== view; box = box.parentElement!) box.classList.add("value-through");
@@ -1896,7 +2044,35 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       alone.append(trace.element);
     }
     // At the drawer's usual height a plain number is set under the others, each a touch away; one that something moves, or that is a formula, has the room to itself.
-    if (upright.matches && !rich && !bare && mover === undefined && taken === undefined && under === undefined && found.length > 1 && !isSaid(it.key) && written?.plain !== false) {
+    // A pictured one: its picture large, beside its numbers.
+    const its = drawnRow && picked === undefined && written?.plain !== false ? together(it) : [];
+    const large = its.length === 0 ? undefined : pictureFor(its);
+    if (large !== undefined) {
+      const [component] = splitKey(it.key);
+      const surface = el("div", "picture-large", large.element);
+      dragsPicture(surface, large.element, large.take);
+      for (const row of its) following.set(row.key, large.now);
+      if (mover !== undefined) surface.style.setProperty("--c", mover.colour);
+      const parts: HTMLElement[] = its.length < 2 ? [] : its.map((row) => {
+        const tile = tileOf(row);
+        if (row === it) pressedTile(tile);
+        return tile;
+      });
+      if (large.name === "size" && subjectOf(component).shape !== undefined) parts.push(lockOf(component));
+      const back = el("button", "focus-back picture-back", icon("reset"));
+      back.type = "button";
+      back.title = back.ariaLabel = "Put back";
+      back.addEventListener("click", () => {
+        for (const { held } of large.parts) if (held.home !== undefined && held.value !== held.home) {
+          held.drag(held.home);
+          held.drop();
+        }
+      });
+      if (large.parts.some(({ held }) => held.home !== undefined && held.value !== held.home)) surface.append(back);
+      body.replaceChildren(el("div", "picture-open", surface, el("div", "picture-side", ...(parts.length === 0 ? [] : [el("div", "picture-parts", ...parts)]), alone)));
+      return;
+    }
+    if (upright.matches && !rich && !bare && !drawnRow && mover === undefined && taken === undefined && under === undefined && found.length > 1 && !isSaid(it.key) && written?.plain !== false) {
       for (const nav of head.querySelectorAll(":scope > .focus-back")) nav.remove();
       tiled(spot);
       alone.classList.add("under-tiles");

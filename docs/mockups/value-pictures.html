@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Values as pictures</title>
+<meta name="claude:search" content="Interactive mockup of a phone animation editor's drawer. Each value of a shape (turn, scale, place, size, points, fill, stroke, shadow, colour) is a small live drawing of what it does, dragged directly, in place of a pill with a name and a number. Dark, with a phone at one side and short notes at the other.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#08080e;--panel:#0d0d15;--raised:#141623;--line:#23263a;--line2:#2f3350;--text:#e4e6f0;--dim:#9ba1b8;--accent:#7f95ff;--move:#ffab5e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}button{cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:2px solid #fff;outline-offset:1px}
+main{max-width:1040px;margin:auto;padding:24px 16px 56px;display:grid;gap:24px 56px;grid-template-columns:minmax(0,1fr)}
+h1{font-size:clamp(28px,5vw,40px);line-height:1.08;margin:0 0 10px;letter-spacing:-.02em}h2{font-size:19px;margin:0 0 6px}
+p{margin:0 0 10px;max-width:58ch}.lead{color:var(--dim)}.notes{display:grid;gap:20px;align-content:start}
+@media(min-width:860px){main{grid-template-columns:minmax(0,1fr) 392px;padding-top:40px;grid-template-rows:auto 1fr}.phone{grid-column:2;grid-row:1/3;align-self:start;position:sticky;top:20px}}
+.phone{width:100%;max-width:392px;justify-self:center;border:1px solid var(--line2);border-radius:26px;overflow:hidden;background:#07070c;font-size:14px;line-height:1.3;user-select:none;-webkit-user-select:none}
+.top{display:flex;align-items:center;gap:14px;height:48px;padding:0 12px;border-bottom:1px solid var(--line);background:var(--panel)}
+.top i{font-style:normal;background:var(--accent);color:#0d0d15;font-weight:600;border-radius:8px;line-height:32px;padding:0 15px}.top b{font-weight:500;font-size:15px}
+.top button{margin-left:auto;min-height:36px;padding:0 12px;border:1px solid var(--line2);border-radius:9px;background:var(--raised)}
+#scene{display:block;width:100%;height:290px;cursor:pointer;touch-action:manipulation}
+.drawer{background:var(--panel);border-top:1px solid var(--line2);border-radius:18px 18px 0 0}
+.grip{width:40px;height:4px;border-radius:2px;background:#2a2f4d;margin:0 auto;position:relative;top:7px}
+.trail{display:flex;align-items:center;gap:6px;height:50px;padding:6px 14px 0;color:var(--accent)}.trail b{color:var(--text)}.trail i{color:var(--dim);font-style:normal}
+.trail button{border:0;background:none;padding:0;min-height:44px;color:inherit}
+#body{height:152px;padding:2px 12px}
+.tiles{display:grid;gap:8px;height:148px}
+.tile{position:relative;overflow:hidden;background:#090910;border:1px solid var(--line2);border-radius:14px;touch-action:none;cursor:grab;outline-offset:-3px}
+.tile.on{border-color:var(--accent)}
+.tile svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.tile small,.tile b{position:absolute;pointer-events:none;font-variant-numeric:tabular-nums;white-space:nowrap;max-width:calc(100% - 14px);overflow:hidden;text-overflow:ellipsis;text-shadow:0 0 4px #090910,0 0 4px #090910,0 0 2px #090910}
+.tile[data-k=colour] small,.tile[data-k=shadow] :is(small,b){color:#10132a;text-shadow:none;font-weight:600}
+.tile small{left:9px;top:6px;font-size:12px;color:var(--dim)}.tile small span{color:var(--move)}.tile b{left:9px;bottom:6px;font-size:12.5px;font-weight:600}
+.big{display:grid;grid-template-columns:minmax(0,1fr) 132px;gap:12px;height:148px}
+.big .side{display:grid;gap:7px;align-content:center}
+.side label{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--dim);font-size:13px}
+.side input{width:78px;height:38px;border:1px solid var(--line2);border-radius:8px;background:var(--raised);text-align:right;padding:0 8px;font-size:16px;user-select:text;-webkit-user-select:text}
+.side button{min-height:38px;border:1px solid var(--line2);border-radius:9px;background:var(--raised)}
+#views{display:flex;height:54px;margin:10px 12px 14px;border:1px solid var(--line2);border-radius:16px;background:var(--raised)}
+#views button{flex:1;margin:3px;border:0;border-radius:13px;background:none;color:var(--dim);font-size:13px}#views [aria-pressed=true]{background:#303a75;color:#fff}
+</style></head><body><main>
+<header><h1>Values as pictures</h1><p class="lead">Each value is a small drawing of your shape doing the thing it controls. Drag the drawing. It never changes size or place, whatever the number.</p></header>
+<section class="phone" aria-label="The editor">
+<div class="top"><i>Play</i><b>Scene 1</b><button id="reset">Reset</button></div>
+<svg id="scene" role="button" tabindex="0" aria-label="The scene: touch it to play its motion"></svg>
+<div class="drawer"><div class="grip"></div><div class="trail" id="trail"></div><div id="body"></div><div id="views" role="group" aria-label="Views"></div></div>
+</section>
+<section class="notes">
+<div><h2>The drawing says what it is</h2><p>Turn is a dial. Scale is the shape against its original outline. Stroke is a close-up of the edge. Opacity is the shape over a checkerboard.</p></div>
+<div><h2>Things that belong together are one picture</h2><p>Across and down become one place. Width and height become one size. Hue and lightness become one colour. Transform goes from four pills to three pictures.</p></div>
+<div><h2>A drag stays in proportion</h2><p>On place, the shape goes as far as your finger does, so there is still no limit but no jump either. On turn, the needle follows your finger round. Other values take a long drag from end to end.</p></div>
+<div><h2>Touch for the exact number</h2><p>A touch opens the picture large, with its number to type and a way back to where it started. Double-tapping a picture also puts it back.</p></div>
+<div><h2>Motions show in the picture</h2><p>Scale has a motion on it here. Touch the scene, and the orange outline in the scale picture swells with the shape.</p></div>
+</section></main>
+<script>{
+const $=i=>document.getElementById(i),NS='http://www.w3.org/2000/svg',clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const S=(t,a={},...c)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);e.append(...c);return e};
+const HOME={turn:0,scale:1,x:0,y:0,width:120,height:120,points:5,pinch:.45,round:.3,hue:258,light:.8,fill:1,stroke:0,shadow:0,opacity:1};
+const v={...HOME,turn:18,x:40,y:-30,stroke:5,fill:.7,shadow:.5};
+const R={turn:[-180,180,0,'°'],scale:[0,4,2,'×'],x:[-1e6,1e6,0,''],y:[-1e6,1e6,0,''],width:[4,400,0,''],height:[4,400,0,''],points:[3,12,0,''],pinch:[0,1,2,''],round:[0,1,2,''],hue:[0,360,0,'°'],light:[.3,.97,2,''],fill:[0,1,2,''],stroke:[0,40,1,''],shadow:[0,1,2,''],opacity:[0,1,2,'']};
+const set=(k,n)=>{const[a,b]=R[k];v[k]=k==='turn'||k==='hue'?((n-a)%360+360)%360+a:clamp(n,a,b)};
+const say=k=>+v[k].toFixed(R[k][2])+R[k][3];
+/* what is in each view: a picture's name, its values, and how a drag of dx, dy px from `f` moves them */
+const more=k=>(f,dx,dy)=>set(k,f[k]+(dx-dy)/220*(R[k][1]-R[k][0]));
+const P={
+ turn:{of:['turn']},
+ scale:{of:['scale'],drag:(f,dx,dy)=>set('scale',f.scale*Math.pow(2,(dx-dy)/110))},
+ place:{of:['x','y'],names:['across','down'],drag:(f,dx,dy)=>{set('x',f.x+dx);set('y',f.y+dy)}},
+ size:{of:['width','height'],drag:(f,dx,dy)=>{set('width',f.width+dx);set('height',f.height-dy)}},
+ points:{of:['points'],drag:(f,dx,dy)=>set('points',Math.round(f.points+(dx-dy)/18))},
+ pinch:{of:['pinch'],drag:more('pinch')},round:{of:['round'],drag:more('round')},
+ colour:{of:['hue','light'],names:['hue','lightness'],drag:(f,dx,dy)=>{set('hue',clamp(f.hue+dx*1.5,0,359.9));set('light',f.light-dy/160)}},
+ fill:{of:['fill'],drag:more('fill')},stroke:{of:['stroke'],drag:more('stroke')},shadow:{of:['shadow'],drag:more('shadow')},opacity:{of:['opacity'],drag:more('opacity')}};
+const VIEWS={Transform:['turn','scale','place'],Shape:['size','points','pinch','round'],Appearance:['colour','fill','stroke','shadow','opacity']};
+let view='Transform',open=null,held=null,played=-9;
+const swell=()=>{const t=performance.now()/1000-played;return t<0||t>2.5?0:(t<.25?t/.25:Math.exp(-(t-.25)*3))*.5};
+/* the shape, w by h round 0,0 */
+function path(w,h,o=v){const n=o.points*2,q=[];for(let i=0;i<n;i++){const a=i/n*2*Math.PI-Math.PI/2,r=i%2?Math.cos(Math.PI/o.points)*(1-o.pinch*.75):1;q.push([Math.cos(a)*r*w/2,Math.sin(a)*r*h/2])}
+ const t=o.round*.5,m=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t],s=p=>p.map(x=>x.toFixed(1)).join(' ');
+ return q.map((c,i)=>{const p=q[(i+n-1)%n],x=q[(i+1)%n];return`${i?'L':'M'}${s(m(c,p,t))}Q${s(c)} ${s(m(c,x,t))}`}).join('')+'Z'}
+const col=(d=0)=>`oklch(${clamp(v.light+d,0,1)} .11 ${v.hue})`;
+const plain=(d,a={})=>S('path',{d,fill:col(),...a});
+/* the shape as it looks, k px a unit */
+function whole(k,o={}){const l={...v,...o},d=path(l.width*k,l.height*k),g=S('g',{opacity:l.opacity});
+ if(l.shadow)g.append(S('path',{d,fill:'#8fa0ff',opacity:l.shadow*.7,transform:`translate(0 ${10*k})`,style:`filter:blur(${8*k}px)`}));
+ g.append(S('path',{d,fill:col(),'fill-opacity':l.fill}));if(l.stroke)g.append(S('path',{d,fill:'none',stroke:col(.12),'stroke-width':l.stroke*k,'stroke-linejoin':'round'}));return g}
+const text=(x,y,t,a='middle')=>S('text',{x,y,'text-anchor':a,style:'font:600 11px Inter,sans-serif;fill:var(--dim)'},t);
+/* one picture, w by h px, round its middle */
+const DRAW={
+ turn(s,w,h){const r=Math.min(w,h)*.34;for(let i=0;i<24;i++)s.append(S('line',{y1:-r-3,y2:-r-(i%6?6:10),stroke:i%6?'#3a3f5e':'#8b91ab',transform:`rotate(${i*15})`}));
+  const a=v.turn*Math.PI/180;s.append(S('path',{d:`M0 0V${-r}A${r} ${r} 0 0 ${v.turn>0?1:0} ${Math.sin(a)*r} ${-Math.cos(a)*r}Z`,fill:'#7f95ff33'}),S('g',{transform:`rotate(${v.turn})`},plain(path(r*1.05,r*1.05)),S('line',{y1:-r*.5,y2:-r,stroke:'#fff','stroke-width':2}),S('circle',{cy:-r,r:5,fill:'#fff'})))},
+ scale(s,w,h){const m=Math.min(w,h),base=m*.46,k=Math.min(1,m*.8/base/Math.max(v.scale,.01)),z=base*k;s.append(plain(path(z*v.scale,z*v.scale)),S('path',{d:path(z,z),fill:'none',stroke:'#fff','stroke-dasharray':'3 3','stroke-opacity':.8}));
+  const q=swell();if(q>.01)s.append(S('path',{d:path(z*v.scale*(1+q),z*v.scale*(1+q)),fill:'none',stroke:'#ffab5e','stroke-width':2}))},
+ place(s,w,h){const k=Math.min((w-24)/300,(h-46)/270),W=300*k,H=270*k;s.append(S('rect',{x:-W/2,y:-H/2,width:W,height:H,fill:'#000',stroke:'#3a3f5e'}),S('path',{d:`M0 ${-H/2}V${H/2}M${-W/2} 0H${W/2}`,stroke:'#23263a'}));
+  const x=v.x*k,y=v.y*k,X=clamp(x,-W/2,W/2),Y=clamp(y,-H/2,H/2),out=Math.hypot(x-X,y-Y)>4;s.append(S('line',{x2:X,y2:Y,stroke:'#7f95ff','stroke-dasharray':'2 3'}));
+  s.append(out?S('path',{d:'M9 0L-4 -7V7Z',fill:'#ffd27a',transform:`translate(${X} ${Y}) rotate(${Math.atan2(y-Y,x-X)*180/Math.PI})`}):S('g',{transform:`translate(${x} ${y})`},plain(path(v.width*k*v.scale,v.height*k*v.scale))))},
+ size(s,w,h){const k=Math.min(w-34,h-62)/Math.max(130,v.width,v.height),W=v.width*k,H=v.height*k;s.append(plain(path(W,H)),S('rect',{x:-W/2,y:-H/2,width:W,height:H,fill:'none',stroke:'#7f95ff'}),S('circle',{cx:W/2,cy:-H/2,r:5,fill:'#fff'}))},
+ points(s,w,h){const m=Math.min(w,h)*.62;s.append(plain(path(m,m)));for(let i=0;i<v.points;i++)s.append(S('circle',{r:3,cy:-m/2-6,fill:'#fff',transform:`rotate(${i*360/v.points})`}))},
+ pinch(s,w,h){const m=Math.min(w,h)*.62;s.append(S('path',{d:path(m,m,{...v,pinch:0}),fill:'none',stroke:'#fff','stroke-opacity':.6,'stroke-dasharray':'3 3'}),plain(path(m,m)))},
+ round(s,w,h){const m=Math.min(w,h)*.62;s.append(S('g',{},S('path',{d:path(m,m,{...v,round:0}),fill:'none',stroke:'#fff','stroke-opacity':.6,'stroke-dasharray':'3 3'}),plain(path(m,m))))},
+ colour(s,w,h){for(let i=0;i<24;i++)for(let j=0;j<8;j++)s.append(S('rect',{x:-w/2+i*w/24,y:-h/2+j*h/8,width:w/24+.6,height:h/8+.6,fill:`oklch(${.97-(j+.5)/8*.67} .11 ${(i+.5)*15})`}));
+  s.append(S('circle',{cx:-w/2+v.hue/360*w,cy:-h/2+(.97-v.light)/.67*h,r:9,fill:col(),stroke:'#fff','stroke-width':2.5}))},
+ fill(s,w,h){const m=Math.min(w,h)*.62;s.append(plain(path(m,m),{'fill-opacity':v.fill,stroke:col(),'stroke-width':1.5}))},
+ stroke(s,w,h){const m=Math.min(w,h)*.62,d=path(m,m);s.append(S('g',{},plain(d,{'fill-opacity':.4}),S('path',{d,fill:'none',stroke:v.stroke?'#fff':'#6a7090','stroke-width':v.stroke?Math.max(1.5,v.stroke*m/v.width):1,'stroke-dasharray':v.stroke?'none':'3 3','stroke-linejoin':'round'})))},
+ shadow(s,w,h){const m=Math.min(w,h)*.62,d=path(m,m);s.prepend(S('rect',{x:-w/2,y:-h/2,width:w,height:h,fill:'#c9cfe6'}));s.append(S('path',{d,fill:'#10132a',opacity:v.shadow,transform:'translate(3 9)',style:'filter:blur(4px)'}),plain(d))},
+ opacity(s,w,h){const c=9;for(let y=0;y<h/c;y++)for(let x=0;x<w/c;x++)if((x+y)%2)s.append(S('rect',{x:-w/2+x*c,y:-h/2+y*c,width:c,height:c,fill:'#2b2f45'}));const m=Math.min(w,h)*.62;s.append(S('g',{},plain(path(m,m),{opacity:v.opacity})))}};
+const said=k=>P[k].of.map(say).join(k==='size'?'×':', ');
+function paint(t){const k=t.dataset.k,w=t.clientWidth||1,h=t.clientHeight||1,s=S('svg',{viewBox:`${-w/2} ${-h/2} ${w} ${h}`});DRAW[k](s,w,h);t.querySelector('svg')?.remove();t.prepend(s);const b=t.querySelector('b');if(b)b.textContent=k==='colour'?'':said(k);t.classList.toggle('on',held===k);t.setAttribute('aria-valuetext',said(k))}
+function scene(){const s=$('scene'),w=s.clientWidth||390;s.setAttribute('viewBox',`${-w/2} -145 ${w} 290`);s.replaceChildren(S('defs',{},S('clipPath',{id:'c'},S('rect',{x:-150,y:-135,width:300,height:270}))),S('rect',{x:-150,y:-135,width:300,height:270,fill:'#000',stroke:'#2f3350'}),
+ S('g',{'clip-path':'url(#c)'},S('g',{transform:`translate(${v.x} ${v.y}) rotate(${v.turn}) scale(${v.scale*(1+swell())})`},whole(1))))}
+let run=0;const loop=()=>{all();run=performance.now()/1000-played<2.6?requestAnimationFrame(loop):0};
+const play=()=>{played=performance.now()/1000;run||=requestAnimationFrame(loop)};$('scene').onclick=play;$('scene').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();play()}};
+const all=()=>{scene();for(const t of document.querySelectorAll('.tile'))paint(t);for(const i of document.querySelectorAll('.side input'))if(i!==document.activeElement)i.value=+v[i.dataset.k].toFixed(R[i.dataset.k][2])};
+let last={k:'',t:0};
+function tile(k,big){const t=document.createElement('div');t.className='tile';t.dataset.k=k;t.tabIndex=0;t.setAttribute('role','slider');t.setAttribute('aria-label',k);
+ if(!big)t.innerHTML=`<small>${k}${k==='scale'?' <span>swells</span>':''}</small><b></b>`;
+ t.onpointerdown=e=>{e.preventDefault();t.setPointerCapture(e.pointerId);const f={...v},x0=e.clientX,y0=e.clientY,b=t.getBoundingClientRect(),ang=e=>Math.atan2(e.clientX-b.left-b.width/2,-(e.clientY-b.top-b.height/2))*180/Math.PI;let going=false,a=ang(e),turn=v.turn;
+  t.onpointermove=e=>{const dx=e.clientX-x0,dy=e.clientY-y0;if(!going&&Math.hypot(dx,dy)<6)return;if(!going){going=true;held=k;a=ang(e)}
+   if(k==='turn'){const n=ang(e);turn+=((n-a+540)%360)-180;a=n;const near=Math.round(turn/45)*45;set('turn',Math.abs(turn-near)<3?near:turn)}else P[k].drag(f,dx,dy);all()};
+  t.onpointerup=t.onpointercancel=e=>{t.onpointermove=t.onpointerup=t.onpointercancel=null;held=null;
+   if(!going&&e.type==='pointerup'){const now=e.timeStamp;if(last.k===k&&now-last.t<320){for(const p of P[k].of)v[p]=HOME[p];last={k:'',t:0};if(!big)open=null;draw();return}last={k,t:now};if(!big)setTimeout(()=>{if(last.k===k&&last.t===now){open=k;draw()}},330)}all()}};
+ t.onkeydown=e=>{const d={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1}[e.key];if(e.key==='Enter'&&!big){open=k;draw()}if(!d)return;e.preventDefault();const p=P[k].of[P[k].of.length>1&&/Up|Down/.test(e.key)?1:0],r=R[p];set(p,v[p]+(p==='y'?-d:d)*(p==='points'?1:p==='x'||p==='y'?2:(r[1]-r[0])/100));all()};
+ return t}
+const btn=(t,then,on)=>{const b=document.createElement('button');b.textContent=t;b.onclick=then;if(on!==undefined)b.setAttribute('aria-pressed',on);return b};
+function draw(){const body=$('body'),tr=$('trail');
+ tr.replaceChildren(document.createTextNode('Scene 1'),Object.assign(document.createElement('i'),{textContent:'›'}),open?btn('star',()=>{open=null;draw()}):Object.assign(document.createElement('b'),{textContent:'star'}));
+ if(open)tr.append(Object.assign(document.createElement('i'),{textContent:'›'}),Object.assign(document.createElement('b'),{textContent:open}));
+ $('views').replaceChildren(...Object.keys(VIEWS).map(n=>btn(n,()=>{view=n;open=null;draw()},n===view)));
+ if(open){const g=document.createElement('div'),side=document.createElement('div');g.className='big';side.className='side';
+  P[open].of.forEach((p,i)=>{const l=document.createElement('label'),n=document.createElement('input');l.textContent=P[open].names?.[i]??p;n.id='n-'+p;n.dataset.k=p;n.inputMode='decimal';n.autocomplete='off';n.onchange=()=>{const x=parseFloat(n.value.replace('−','-'));if(Number.isFinite(x))set(p,p==='points'?Math.round(x):x);n.blur();all()};l.append(n);side.append(l)});
+  side.append(btn('Put back',()=>{for(const p of P[open].of)v[p]=HOME[p];all()}));g.append(tile(open,true),side);body.replaceChildren(g)}
+ else{const g=document.createElement('div'),L=VIEWS[view];g.className='tiles';g.style.gridTemplateColumns=L.length===5?'repeat(6,minmax(0,1fr))':`repeat(${L.length},minmax(0,1fr))`;g.append(...L.map((k,i)=>{const t=tile(k);if(L.length===5)t.style.gridColumn=i<2?'span 3':'span 2';return t}));body.replaceChildren(g)}
+ all()}
+$('reset').onclick=()=>{Object.assign(v,HOME);draw()};
+const ro=new ResizeObserver(all);ro.observe(document.querySelector('.phone'));draw();
+}</script></body></html>

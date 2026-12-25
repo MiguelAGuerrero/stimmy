@@ -2083,8 +2083,9 @@ export function withControl(name: string, root: ArrangementRoot, component: stri
   const before = at.reduce<unknown>((within, one) => (within as Record<string | number, unknown> | undefined)?.[one], root) as Made;
   const opened = sizedAsBefore(before, { ...shape, properties: { ...shape.properties, [property]: rest } }, registry);
   if (at.length > 0) return setAt(root, at, opened) as ArrangementRoot;
-  const { parent, path, reach, functions } = root;
-  return { ...opened, ...(parent === undefined ? {} : { parent }), ...(path === undefined ? {} : { path }), ...(reach === undefined ? {} : { reach }), ...(functions === undefined ? {} : { functions }) } as unknown as ArrangementRoot;
+  // Where it is, how it is turned and how it blends are among its own now (`asShape`): kept beside them too, each would count twice.
+  const { parent, reach, functions } = root;
+  return { ...opened, ...(parent === undefined ? {} : { parent }), ...(reach === undefined ? {} : { reach }), ...(functions === undefined ? {} : { functions }) } as unknown as ArrangementRoot;
 }
 
 /** The most an emitter may come to be made to have at once by its rate and its life alone. */

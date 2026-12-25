@@ -5358,7 +5358,18 @@ Steps 415 and 423 together: a place's track grew with its value, and a tile's ow
 
 Checked: type check, tests (`test/number.test.ts`), build; on an emulated iPhone 13, the eight swipes before and after, every tile in the same place with "down" at -381160, and Shape and Appearance.
 
-### Step 432: smoke made of images, one scene of it, timed (the owner: "whole PNGs like smoke or sky material that I can emit and blend"; "Time it on iPhone, then build")
+### Step 432: values as pictures (the owner: "I'm not sure if pills are the most effective control to communicate the quality of the property"; mockup `docs/mockups/value-pictures.html`)
+
+- **At the drawer's usual height on a phone each value is a small drawing of the shape doing what the value does** (`web/ui/value-pictures.ts`): a dial for its turn, the shape on its own outline for its scale, where it is on the canvas for its place, its size, corners, fill, stroke, shadow and opacity on the shape itself, a colour on its field. The drawer lower and higher, and a wide screen, are as they were: the sliders are for scanning.
+- **One row, swiped along** ("there's going to be a lot of properties"). Where it goes on past the drawer a sideways stroke swipes it, and one that starts up or down takes hold of the picture and then goes any way; a tap opens it large, with its number, its links and Put back.
+- **The same shape in every picture, in the middle and at one size** (`sizeIn`); only a place has it elsewhere, since that is what a place is. A group is drawn as its first shape, a layout as its copies and its line.
+- **Across and down are one picture, and so are width and height.** Apart where one of them is a formula, the layout's, or being linked.
+- What moves a value shows on its picture in the motion's colour, live. A picture moves its numbers by their own controls (`Held`), so a drag does what the slider does.
+- Fixed on the way: **a library shape given a colour of its own doubled its place** (`withControl`, `src/scene/arrange.ts`): written out, it had its place in its properties and its path's as well.
+
+Checked: type check, tests (`test/value-pictures.test.ts`), build; on an emulated iPhone 13 by touch: every kind of picture dragged, the row swiped with nothing changed, a shape, a group, a layout, a path, All, and a phone on its side.
+
+### Step 433: smoke made of images, one scene of it, timed (the owner: "whole PNGs like smoke or sky material that I can emit and blend"; "Time it on iPhone, then build")
 
 The first of `docs/images-plan.md`: enough to learn whether a phone keeps up with large soft pictures laid over one another, before the rest is built on them.
 
