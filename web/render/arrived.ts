@@ -8,6 +8,7 @@ const COMES_IN = 220;
 
 /** `canvas` has its picture. `late`: its place has been seen without. */
 export function arrived(canvas: HTMLCanvasElement, late = true): void {
+  delete canvas.dataset.waits;
   if (canvas.classList.contains("drawn")) return;
   canvas.classList.remove("missing");
   canvas.classList.add("drawn");
@@ -16,5 +17,6 @@ export function arrived(canvas: HTMLCanvasElement, late = true): void {
 
 /** There will be no picture on `canvas`: its place stops waiting. One it had already stays. */
 export function missing(canvas: HTMLCanvasElement): void {
+  delete canvas.dataset.waits;
   if (!canvas.classList.contains("drawn")) canvas.classList.add("missing");
 }

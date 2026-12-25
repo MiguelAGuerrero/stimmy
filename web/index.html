@@ -1400,25 +1400,99 @@
       .scroll-x { min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
       .scroll-pan { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; }
       .sheet-scroll :is(.scroll-x, .scroll-pan) :where(img, svg, video, canvas, table, pre) { max-width: none; }
-      #inspectorDock { grid-area: right; border-left: 1px solid var(--line); }
+      #layersDock { grid-area: left; border-right: 1px solid var(--line); }
+      #chosenDock { grid-area: right; border-left: 1px solid var(--line); }
       #dock { grid-area: dock; border-top: 1px solid var(--line); }
       #dock > .body > [data-panel="project"] { max-width: 1200px; }
       .split { position: absolute; z-index: 1; touch-action: none; }
       .split:hover, .split:active { background: rgba(85, 104, 216, 0.4); }
-      #inspectorDock > .split { top: 0; bottom: 0; left: -3px; width: 6px; cursor: col-resize; }
+      :is(#layersDock, #chosenDock) > .split { top: 0; bottom: 0; width: 6px; cursor: col-resize; }
+      #layersDock > .split { right: -3px; }
+      #chosenDock > .split { left: -3px; }
       #dock > .split { left: 0; right: 0; top: -3px; height: 6px; cursor: row-resize; }
       @media (min-width: 900px) and (min-height: 501px) {
-        body[data-mode="edit"] { display: grid; grid-template-columns: minmax(0, 1fr) var(--right, 360px);
-          grid-template-rows: var(--top) minmax(0, 1fr) var(--bottom, 240px); grid-template-areas: "top top" "centre right" "dock right"; }
+        /* docs/mockups/desktop-layout.html: the layers, the scene, what is chosen, and the dock under them all, its tabs alone until one is opened. */
+        body[data-mode="edit"] { display: grid; grid-template-columns: var(--left, 240px) minmax(0, 1fr) var(--right, 340px);
+          grid-template-rows: var(--top) minmax(0, 1fr) var(--bottom, 240px); grid-template-areas: "top top top" "left centre right" "dock dock dock"; }
+        #dock > .tabs { padding-bottom: var(--inset); }
         /* A sound open: room for its wave and first lanes, unless the dock was sized by hand. */
         body[data-mode="edit"][data-sound-open]:has(#dock [data-panel="sounds"]:not([hidden])) { grid-template-rows: var(--top) minmax(0, 1fr) var(--bottom, clamp(240px, 46vh, 440px)); }
+        body[data-mode="edit"][data-dock-folded] { grid-template-rows: var(--top) minmax(0, 1fr) auto; }
+        body[data-dock-folded] #dock > .body { display: none; }
+        .dock-fold { margin-left: auto; }
+        .dock-fold > svg { transform: rotate(90deg); }
+        body[data-dock-folded] .dock-fold > svg { transform: rotate(-90deg); }
+        #chosenTabs { display: none; }
+        /* What is chosen, all the panel, and what is in it one list: every value a control (ui/focus.ts, `desk`). */
+        #chosenDock { --drawer: calc(100dvh - var(--top) - 80px); }
+        #chosenDock > .focus-bar { flex: 1; min-height: 0; height: auto; border: 0; }
+        /* Its views in words, as an editor's tabs are. */
+        #chosenDock .canvas-views { flex: none; flex-wrap: wrap; max-width: none; gap: 0 2px; height: auto; padding: 0 8px; }
+        #chosenDock .canvas-views > .level-action { flex: none; min-width: 0; height: 36px; padding: 0 7px; font-size: var(--t-body); }
+        #chosenDock .canvas-views > .level-action > svg { display: none; }
+        #chosenDock .canvas-views > .level-action small { font-size: var(--t-body); letter-spacing: 0; }
+        #chosenDock .canvas-views > .level-action[aria-pressed="true"]::after { left: 7px; right: 7px; }
+        /* A place's pad and a turn's dial beside each other, over every number of theirs. */
+        #chosenDock .design-part + .design-part { margin-top: var(--s4); }
+        #chosenDock .design-part > .tiles-head { margin: 0 0 var(--s1); padding: 0; border: 0; color: var(--dim); font-size: var(--t-body); font-weight: 600; letter-spacing: 0; text-transform: none; }
+        #chosenDock .value-rows:has(> .value-visual) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s2); }
+        #chosenDock .value-rows:has(> .value-visual) > * { grid-column: 1 / -1; }
+        #chosenDock .value-rows > .value-visual { grid-column: auto; order: -1; align-items: center; min-width: 0; margin: 0 0 var(--s1); }
+        #chosenDock .value-rows > .value-visual:has(> .value-place) { order: -2; }
+        #chosenDock .value-visual:only-of-type { grid-column: 1 / -1; }
+        #chosenDock .value-pad { height: 128px; }
+        /* What it is measured from is on the pad, joined to it: in words there is no room beside the dial. */
+        #chosenDock .design-part .place-from { display: none; }
+        #chosenDock .focus-bar .num { min-height: 36px; }
+        /* The layers (ui/focus.ts, drawTree): a row each, opened to what it holds; what is done to one shows on it as it is pointed at. */
+        .layers-tree { flex: 1; min-height: 0; }
+        .layers-head { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 var(--s1) 0 var(--s3); }
+        .layers-head h2 { margin: 0; color: var(--dim); font-size: var(--t-body); font-weight: 600; }
+        .layers-add { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--r1); background: none; color: var(--text); }
+        .layers-add:hover { background: var(--raised); }
+        .layers-tree .layer-row { --high: 34px; height: var(--high); padding-left: 4px; border: 0; }
+        .layers-tree .layer-row:hover { background: #151826; }
+        .layers-tree .layer-row.here { background: #29336b; box-shadow: inset 0 0 0 1px var(--accent); }
+        .layers-tree .layer-row button { height: var(--high); }
+        .layers-tree .layer-row > .layer-twist { width: 22px; }
+        .layer-twist svg { width: 12px; height: 12px; }
+        .layer-twist[aria-expanded="true"] svg { transform: rotate(90deg); }
+        .layers-tree .layer-row:not(:has(> .layer-twist)) > .layer-name { padding-left: 22px; }
+        .layers-tree .layer-row > .layer-clip { width: 20px; }
+        .layers-tree .layer-face { flex: none; width: 24px; height: 24px; border-radius: 5px; }
+        .layers-tree .layer-face svg { width: 16px; height: 16px; }
+        .layers-tree .layer-words { display: flex; align-items: baseline; gap: 6px; }
+        .layers-tree .layer-words b { font-size: var(--t-body); }
+        .layers-tree .layer-words small { font-size: var(--t-label); }
+        .layers-tree .layer-row > :is(.layer-bin, .layer-grip) { width: 26px; margin: 0; opacity: 0; }
+        .layers-tree .layer-row:is(:hover, :focus-within, .dragged) > :is(.layer-bin, .layer-grip) { opacity: 1; }
+        .layers-tree .layer-row > .layer-eye { order: 1; width: 32px; }
+        @media (pointer: coarse) {
+          .layers-tree .layer-row { --high: 44px; }
+          .layers-tree .layer-row > .layer-twist { width: 32px; }
+          .layers-tree .layer-row:not(:has(> .layer-twist)) > .layer-name { padding-left: 32px; }
+          .layers-tree .layer-row > :is(.layer-bin, .layer-grip, .layer-eye) { width: 40px; opacity: 1; }
+          .layers-tree .layer-row:not(.here) > :is(.layer-bin, .layer-grip) { display: none; }
+          #chosenDock .canvas-views > .level-action { height: 44px; }
+          #chosenDock .focus-bar .num { min-height: 44px; }
+          .layers-add { width: 44px; height: 44px; }
+        }
+      }
+      /* A tablet on its side: the layers a tab of the panel on the right. */
+      @media (min-width: 900px) and (max-width: 1199px) and (min-height: 501px) {
+        body[data-mode="edit"] { grid-template-columns: minmax(0, 1fr) var(--right, 340px); grid-template-areas: "top top" "centre right" "dock dock"; }
+        #layersDock { display: none; }
+        #chosenTabs { display: flex; }
+        #chosenTabs > button { flex: 1; min-width: 0; justify-content: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #chosenDock[data-side="layers"] > .focus-bar, #chosenDock:not([data-side="layers"]) > .layers-tree { display: none; }
       }
       /* Phone: the scene under a top bar, panels as drawers. */
       @media (max-width: 899px), (max-height: 500px) {
         #topbar { position: fixed; top: 0; left: 0; right: 0; z-index: 3; }
         #centre { position: fixed; top: var(--top); bottom: var(--inset); left: 0; right: 0; }
         #centre > .tabs, .split, #dock > .tabs, .transport .tempo { display: none; }
-        #inspectorDock, #dock { position: fixed; left: 0; right: 0; bottom: var(--inset); z-index: 2; box-sizing: border-box; height: var(--drawer); border: 0;
+        #layersDock, #chosenDock, .dock-fold { display: none; }
+        #dock { position: fixed; left: 0; right: 0; bottom: var(--inset); z-index: 2; box-sizing: border-box; height: var(--drawer); border: 0;
           border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 var(--inset) 0 var(--panel), 0 -8px 30px rgba(0, 0, 0, 0.5); background: var(--panel); }
         .panel .body { padding-left: calc(var(--s4) + env(safe-area-inset-left)); padding-right: calc(var(--s4) + env(safe-area-inset-right)); }
       }
@@ -1481,9 +1555,9 @@
       @media (max-height: 500px) {
         :root { --side: calc(clamp(240px, 32vw, 300px) + env(safe-area-inset-right)); }
         body:not([data-mode="play"], [data-preview], :has(#patch:not([hidden]))) #centre { left: env(safe-area-inset-left); right: var(--side); bottom: env(safe-area-inset-bottom); }
-        #inspectorDock, #dock, .focus-bar { position: fixed; left: auto; right: 0; top: var(--top); bottom: var(--inset); width: var(--side); height: auto; border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: 0 var(--inset) 0 var(--panel); }
+        #dock, .focus-bar { position: fixed; left: auto; right: 0; top: var(--top); bottom: var(--inset); width: var(--side); height: auto; border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: 0 var(--inset) 0 var(--panel); }
         .focus-bar { padding-right: calc(12px + env(safe-area-inset-right)); }
-        :is(#inspectorDock, #dock) > .body { padding-left: var(--s4); }
+        #dock > .body { padding-left: var(--s4); }
         /* The scene is as tall as the screen allows there, so what stands on it stands at its sides: the actions down the left,
            the switch and the view's tools down the right (the owner: "the panels are taking up more space than the preview itself"; main.ts, editScale). */
         .canvas-actions { bottom: var(--s2); }
@@ -1502,7 +1576,7 @@
       }
       /* Play: the scene alone. */
       body[data-mode="play"] #centre { position: fixed; inset: 0; }
-      body[data-mode="play"] :is(#inspectorDock, #centre > .tabs, #topbar > :not(#mode)), body[data-mode="play"]:not([data-over-pad]) #dock { display: none !important; }
+      body[data-mode="play"] :is(#layersDock, #chosenDock, #centre > .tabs, #topbar > :not(#mode)), body[data-mode="play"]:not([data-over-pad]) #dock { display: none !important; }
       body[data-mode="play"] #topbar { position: fixed; top: 0; left: auto; right: 0; z-index: 3; height: auto; padding: calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 0 0; background: none; border: 0; }
       /* Faint so the scene stays the point, but findable and big enough for a thumb (36.L4). */
       body[data-mode="play"] #mode { opacity: 0.6; background: #1c1f30aa; min-height: 44px; min-width: 64px; }
@@ -1777,28 +1851,6 @@
       .slice-pad:last-child { border-right: 0; }
       .slice-pad.lit, .slice-pad:active { background: #ffd35a26; box-shadow: inset 0 0 0 1.5px #ffd35a; }
 
-      /* The trail and siblings over All properties, on a phone (main.ts, showTrail): the focus bar's own. A desktop has the bar beside it. */
-      #crumbs { display: none; }
-      @media (max-width: 899px), (max-height: 500px) {
-        #inspectorDock > h2, #inspectorDock > #hierarchyRows { display: none; }
-        #crumbs { flex: none; display: block; padding: 8px calc(12px + env(safe-area-inset-right)) 6px calc(12px + env(safe-area-inset-left)); border-bottom: 1px solid var(--line); }
-        /* One component's lanes: the trail names it, so its folder's head does not. */
-        section.folder.scoped { --depth: 0; border-bottom: 0; }
-        section.folder.scoped > .folder-head, .lane-filters.scoped .add-components { display: none; }
-      }
-
-      /* The Hierarchy: the scene's entities, pinned at the top of the Inspector. A long tree scrolls in its own
-         box, at most two fifths of the panel, so the selected entity always has the rest. */
-      #inspectorDock > #hierarchyRows { display: none; }
-      #inspectorDock > .focus-bar { border-top: 0; border-bottom: 1px solid var(--line); }
-      /* A thing's states have the whole panel while they are open: the diagram needs the room. */
-      @media (min-width: 900px) and (min-height: 501px) {
-        /* What is chosen has half the panel, so its values show rather than one row of them. */
-        #inspectorDock { --drawer: clamp(272px, 54vh, 620px); }
-        #inspectorDock > .focus-bar { flex: none; }
-        body:is([data-states], [data-voice]):not([data-mode="play"]) #inspectorDock > .body { display: none; }
-        body:is([data-states], [data-voice]) #inspectorDock > .focus-bar { flex: 1; height: auto; min-height: 0; border-bottom: 0; }
-      }
       .tree, .tree ul { margin: 0; padding: 0; list-style: none; }
       .tree { display: flex; flex-direction: column; gap: 2px; margin: var(--s1) 0; }
       .tree ul { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 0 var(--s3); padding-left: var(--s2); border-left: 1px solid var(--line); }
@@ -3057,7 +3109,7 @@
         .more-menu span { white-space: nowrap; }
         .more-menu small { margin-left: auto; padding-left: 8px; color: var(--dim); font-size: 11px; text-align: right; }
         .sounds .clip-top .more-menu button:disabled { color: #5d6380; opacity: 1; }
-        body[data-preview] :is(#inspectorDock, #dock) { display: none !important; }
+        body[data-preview] #dock { display: none !important; }
         /* The drawer holding an open sound comes above the top bar, so the sound has the whole screen. */
         body[data-sound-open] #dock { z-index: 25; }
         .sounds .clip-top .back { flex: none; white-space: nowrap; min-height: 40px; color: #8a9aff; background: none; border: 0; padding: 0 4px; font-size: 15px; }
@@ -3247,36 +3299,36 @@
         <section id="patch" class="graph-sheet" data-panel="graph" aria-label="Graph" hidden></section>
       </div>
     </main>
-    <aside id="inspectorDock" class="panel sheet" data-panel="inspector" aria-label="Scene">
-      <h2 data-icon="inspect">Scene</h2>
-      <nav id="crumbs" aria-label="Where the Scene panel is"></nav>
-      <nav class="sheet-scroll" id="hierarchyRows" aria-label="The scene's entities"></nav>
-      <div class="body sheet-scroll">
-        <div id="inspector"></div>
-        <details class="debug" id="debugFold">
-          <summary>Debug</summary>
-          <div class="debug-views" role="group" aria-label="Debug views">
-            <button type="button" data-debug="graph" data-icon="graph">Graph</button>
-            <button type="button" data-debug="timeline" data-icon="lanes">Timeline</button>
-          </div>
-          <span class="frame-time" id="frameTime" title="Frame time"></span>
-          <pre id="data" class="scroll-x"></pre>
-        </details>
-      </div>
+    <aside id="layersDock" class="panel sheet" aria-label="Layers">
+      <div class="split" data-split="left" aria-hidden="true"></div>
+    </aside>
+    <aside id="chosenDock" class="panel sheet" aria-label="What is chosen">
+      <nav id="chosenTabs" class="tabs" role="tablist" aria-label="Panel">
+        <button type="button" role="tab" data-side="chosen"></button>
+        <button type="button" role="tab" data-side="layers">Layers</button>
+      </nav>
       <div class="split" data-split="right" aria-hidden="true"></div>
     </aside>
     <section id="dock" class="panel sheet" data-panel="dock" aria-label="Dock">
       <nav class="tabs" role="tablist" aria-label="Dock">
-        <button type="button" role="tab" data-dock="timeline" data-icon="lanes" hidden>Timeline</button>
+        <button type="button" role="tab" data-dock="sounds" data-icon="sound">Sounds</button>
         <button type="button" role="tab" data-dock="console" data-icon="console">Console</button>
         <button type="button" role="tab" data-dock="project" data-icon="project">Project</button>
-        <button type="button" role="tab" data-dock="sounds" data-icon="sound">Sounds</button>
+        <button type="button" role="tab" data-dock="timeline" data-icon="lanes" hidden>Timeline</button>
+        <button type="button" class="dock-fold" data-dock-fold data-icon="chev"></button>
       </nav>
-      <button type="button" class="dock-back" data-close data-icon="back">Debug</button>
+      <button type="button" class="dock-back" data-close data-icon="back">Scene</button>
       <div class="body sheet-scroll">
         <div data-panel="timeline" class="timeline"><canvas id="timeline" role="img" aria-label="Timeline: the selected entity's last 8 seconds of its properties, the scene's events and its states" aria-describedby="timelineSummary"></canvas><p id="timelineSummary" class="visually-hidden"></p></div>
         <div data-panel="console" id="console"></div>
-        <div data-panel="project" id="project"></div>
+        <div data-panel="project">
+          <div id="project"></div>
+          <details class="debug" id="debugFold">
+            <summary>Debug</summary>
+            <span class="frame-time" id="frameTime" title="Frame time"></span>
+            <pre id="data" class="scroll-x"></pre>
+          </details>
+        </div>
         <div data-panel="sounds" id="sounds" class="sounds"></div>
       </div>
       <div class="split" data-split="bottom" aria-hidden="true"></div>

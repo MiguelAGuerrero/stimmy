@@ -28,7 +28,7 @@ import { movedPoint, VALUES, withGiven } from "./ui/slots.ts";
 import { HOLD_AFTER, attachGestures, startDrag } from "./ui/gestures.ts";
 import { attachSurfaces } from "./ui/surfaces.ts";
 import { attachShell, PHONE } from "./ui/shell.ts";
-import { renderHierarchy, type Hierarchy } from "./ui/hierarchy.ts";
+import { DESK, WIDE } from "./room.ts";
 import { attachTransport, clock } from "./ui/transport.ts";
 import { STEP, stepsFor } from "./stepper.ts";
 import { createTimeline, type TimelineProperty } from "./ui/timeline.ts";
@@ -37,7 +37,6 @@ import { createConsole } from "./ui/console.ts";
 import { attachProject } from "./ui/project.ts";
 import { behaviourCard, behavioursOn, ENDS } from "./ui/behaviours.ts";
 import { addMapping, learn, mappingCard, mappingsIn } from "./ui/mappings.ts";
-import { focusComponent, openBehaviour, renderInspector, type ArmTarget, type Inspector } from "./ui/inspector.ts";
 import { createHistory, MEMORY_COLOURS, remembers, type History, type Remembered } from "./ui/history.ts";
 import { machineAt } from "./ui/machines.ts";
 import { chartKey, chartWord, createStateChart, subjectOf } from "./ui/state-chart.ts";
@@ -64,7 +63,7 @@ import { attachColourPad } from "./ui/colour-pad.ts";
 import { boundsOf, draggedTo, drawnValues, handlesOf, NO_CHANGE, ovalOf, previewed as previewedAs, sidesOf, snapped, turned, written, type Change, type HandleAt, type Oval, type Point, type Shaping, type Sides } from "./ui/shape-box.ts";
 import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
 import { aloneOf, between, framed, inCopy, isWithin, joined, wholeOf, type Box, type Framing } from "./ui/alone.ts";
-import { ADD_MOTION, attachFocus, located, steppedInto, type EntityCard, type Focus, type FocusBar } from "./ui/focus.ts";
+import { ADD_MOTION, attachFocus, located, steppedInto, type EntityCard, type Focus, type FocusBar, type FocusHooks } from "./ui/focus.ts";
 import { allApart, groupedRound } from "./ui/layer-edits.ts";
 import { playedVoicesOf, playOf, VOICE_GIVES, voiceInput, voiceLabel, voiceOf, voiceOn, voicesOn, withPlay, withVoice, type VoiceGives } from "./ui/voices.ts";
 import { voiceView, type VoiceAt, type VoiceShown } from "./ui/voice-view.ts";
@@ -381,7 +380,7 @@ const previews = createPreviews();
 /** Each layer by itself, in small, while the layers are listed. */
 const thumbs = createPreviews();
 /** The layers listed since the last frame, to be drawn in the next. */
-let toDraw: Parameters<typeof inSmall>[0] | undefined;
+let toDraw: Parameters<FocusHooks["thumbs"]>[0] | undefined;
 
 // Events: entities announce them (their surfaces), and the scene's routes say
 // what they cause (scene.ts). They are listed in the Console and marked on the Timeline.
@@ -674,7 +673,7 @@ function listScenes(): void {
   const actions = document.createElement("optgroup");
   actions.label = "Make";
   actions.append(new Option("+ New scene", "~new"), new Option("+ New component", "~part"));
-  // The Graph and the Timeline, which the Inspector's Debug section opened (step 305).
+  // The Graph and the Timeline (step 305).
   const debug = document.createElement("optgroup");
   debug.label = "Debug";
   debug.append(new Option("Graph", "~graph"), new Option("Timeline", "~timeline"));
@@ -687,7 +686,7 @@ listScenes();
 scenePick.addEventListener("change", () => {
   const asked = scenePick.value;
   scenePick.value = sceneName;
-  if (asked === "~graph" || asked === "~timeline") return void document.querySelector<HTMLElement>(`[data-debug="${asked.slice(1)}"]`)?.click();
+  if (asked === "~graph" || asked === "~timeline") return shell.debug(asked === "~graph" ? "graph" : "timeline");
   if (asked === "~new") return void choose(blank(), true);
   if (asked === "~part") {
     const made = addPart("Component");
@@ -832,7 +831,7 @@ function frame(now: number): void {
   advance(now);
   previews.tick(renderer, world, notHidden, drawn || timing.frames !== before);
   // Drawn once: a list of layers is for telling them apart, and costs nothing while it is read.
-  if (toDraw !== undefined) thumbs.show(...inSmall(toDraw, true));
+  if (toDraw !== undefined) thumbs.show(...picturesOf(toDraw));
   toDraw = undefined;
   thumbs.tick(renderer, world, notHidden, false);
 }
@@ -1132,8 +1131,6 @@ function showBand(): void {
   const within = withinState() ? head.querySelector(".focus-crumb.here")?.textContent ?? undefined : undefined;
   stateBand.show(holding === undefined || chart === undefined ? undefined : { chart, held: holding, within, beside: [...besideNow.buttons, ...tools] });
   if (holding === undefined || chart === undefined) head.append(...besideNow.buttons, ...tools);
-  document.body.toggleAttribute("data-states", focusBar.stating !== undefined);
-  document.body.toggleAttribute("data-voice", focusBar.voice !== undefined);
 }
 
 /**
@@ -1188,18 +1185,12 @@ function soundInputLabel(input: string): string {
 
 // The editor: the panels, built for the selected entity whether or not they
 // show, and kept live only while they do.
-const hierarchyRows = document.querySelector<HTMLElement>("#hierarchyRows")!;
-const crumbBar = document.querySelector<HTMLElement>("#crumbs")!;
-/** A phone shows the Inspector a level at a time (`showTrail`); turning a phone on its side, or a window narrowing, rebuilds it. */
 const phone = window.matchMedia(PHONE);
+/** Panels beside the scene, and room for one each side of it. */
+const [desk, wide] = [window.matchMedia(DESK), window.matchMedia(WIDE)];
 phone.addEventListener("change", () => showPanels());
 /** Pick in the scene (ui/pick.ts), from the phone's crumbs: attached once the scene view is. */
 let pickControl: PickControl | undefined;
-/** The lanes armed in the Inspector, by entity (`armLanes`). */
-let lanesArmed: { entity: string; targets: readonly ArmTarget[] } = { entity: "", targets: [] };
-const inspectorPanel = document.querySelector<HTMLElement>("#inspector")!;
-let inspector: Inspector | undefined;
-let hierarchy: Hierarchy | undefined;
 /** Entities hidden from the scene view while editing, with everything under them. */
 const hidden = new Set<string>();
 // Edit shows the scene plain, since a touch lands on the real shapes, not on what an effect makes of them;
@@ -1274,10 +1265,6 @@ const labelOf = (name: string): string => world.entities[name]!.label ?? ((name 
 const sceneLabel = (): string => document.querySelector<HTMLElement>("#sceneLabel")?.textContent?.trim() || selected;
 /** The entity that is all the scene holds, if one is. */
 const onlyOne = (): string | undefined => (cardsUnder(undefined).length === 1 && shapesCount() === 1 ? cardsUnder(undefined)[0]!.name : undefined);
-/** The trail and the siblings over All properties, as the focus bar has them (ui/focus.ts): a crumb goes back to the bar, a sibling stays. */
-function showTrail(): void {
-  focusBar?.trail(crumbBar, () => shell.open(null));
-}
 /** Build the panels for the selected entity. */
 function showPanels(): void {
   placeEffectsButton();
@@ -1288,90 +1275,7 @@ function showPanels(): void {
   // A pad held from the keyboard is about to be replaced, and would never be
   // let go of. A finger's hold lets go wherever the finger lifts.
   for (const name of Object.keys(world.entities)) for (const input of GESTURES) hand.set(name, input, "pad key", false);
-  showTrail();
-  hierarchy = renderHierarchy(hierarchyRows, world, selected, hidden, {
-    registry: LIBRARY,
-    select,
-    setHidden,
-  });
   const name = selected;
-  const modulation = modulations(name, live, LIBRARY);
-  const copy = world.copies[name];
-  const group = copy === undefined ? undefined : world.groups[copy.group]!;
-  inspector = renderInspector(inspectorPanel, name, live, {
-    // A phone: a level at a time, under the focus bar's trail (`showTrail`): the chosen component alone, or the whole entity.
-    ...(phone.matches ? {
-      drill: {
-        ...(focusBar?.scope === undefined ? {} : { scope: focusBar.scope }),
-        moved: () => {
-          needsDraw = true;
-          markShown = "";
-        },
-      },
-    } : {}),
-    label: group === undefined ? labelOf(name) : `${group.label ?? copy!.group} ×${group.copies.length}`,
-    ...(group === undefined ? {} : { group: { count: group.copies.length, watching: labelOf(name) } }),
-    ...(live.parent === undefined ? {} : { parentLabel: labelOf(live.parent) }),
-    gestures: GESTURES,
-    pad: (input, down, owner) => acts.hand.set(name, input, owner, down),
-    held: (input) => hand.isHeld(name, input),
-    generators: (input) => [
-      ...sources.filter((source) => source.drives === input).map((source) => ({ name: source.name, on: source.state !== undefined })),
-      ...soundGenerators().filter((sound) => sound.words.includes(input)).map((sound) => ({ name: sound.label, on: sound.playing })),
-    ],
-    modulation,
-    routes: world.routes.filter((route) => route.from === name).map((route) =>
-      "spawn" in route
-        ? { text: `${route.on} → spawn ${world.templates[route.spawn]?.label ?? route.spawn}`, live: () => liveCount(route.spawn, name) }
-        : "clear" in route ? { text: `${route.on} → clear ${world.templates[route.clear]?.label ?? route.clear}`, live: () => liveCount(route.clear, name) }
-        : { text: `${route.on} → ${labelOf(route.give.to)}.${route.give.input} = ${typeof route.give.value === "number" ? route.give.value : `its ${route.give.value}`}` }),
-    // One heard only since something was linked (a sound's own) has not been given anything yet.
-    inputValue: (input) => given[selected]![input] ?? 0,
-    inputLabel: soundInputLabel,
-    setInput: (input, value) => (given[selected]![input] = value),
-    setDefinition: (definition) => rebuildSized(name, { definition }),
-    takes: (expression) => ownExpressions()[expression]?.takes,
-    keepExpression: (rack, label) => {
-      const refused = keepExpression(world.entities[name]!.definition, rack, label, heardAs);
-      if (refused === undefined) {
-        tray?.render();
-        say(`${label} saved`);
-      }
-      return refused;
-    },
-    definitionNow: () => world.entities[name]!.definition,
-    announce: (text, before) => (before === undefined ? say(text) : sayRemoved(name, text, before)),
-    ...(tray?.current === undefined ? {} : { linking: { label: tray.current.label, link: (component: string, property?: string) => linkTo(name, [{ component, ...(property === undefined ? {} : { property }) }]) } }),
-    armed: lanesArmed.entity === name ? lanesArmed.targets : [],
-    arm: (targets) => armLanes(name, targets),
-    ...(tray === undefined ? {} : { strip: tray.under }),
-    registry: LIBRARY,
-    remove: (component) => removeComponent(name, component),
-    change: (definition, racks) => {
-      try {
-        rebuildSized(name, { definition, racks: [...racks] });
-        return undefined;
-      } catch (error) {
-        return error instanceof Error ? error.message : String(error);
-      }
-    },
-    controls: controlsLinked,
-    lanesLinked: { links: rowLinks, picking: pickingIn("") },
-    original: PLACED[name]!.definition,
-    reset: () => {
-      const { definition, racks } = world.entities[name]!;
-      rebuildSized(name, { definition: PLACED[name]!.definition });
-      sayRemoved(name, `${labelOf(name)} is as it opened`, { definition, racks: [...racks] });
-    },
-    home: PLACED[name]!.position,
-    extent: sceneExtent(),
-    setPosition: (position) => {
-      moveEntity(world, name, position);
-      needsDraw = true;
-      edited();
-    },
-  });
-  inspector.update(live);
   const state = live.state;
   const chain = deviceChain(name, live.definition, live.racks, LIBRARY, live.hears);
   // The Timeline's lanes: its properties, and the state machines running now.
@@ -1707,7 +1611,6 @@ const shell = attachShell(document.body, "edit", () => {
   looperElement.inert = shell.mode === "play" && shell.showing("sounds");
   if (shell.mode === "play") {
     tray?.disarm();
-    if (lanesArmed.targets.length > 0) armLanes("", []);
     pickControl?.set(false);
   }
   // Entering Play by a touch: a scene with voices may start its sound in it, with no second tap
@@ -1829,17 +1732,15 @@ function describeSource(source: Source): string {
 const f = (n: number): string => (n < 0 ? "" : " ") + n.toFixed(3);
 
 function showData(dt: number): void {
-  if (shell.showing("inspector")) inspector?.update(world.entities[selected]!);
   for (const card of motionCards) if (card.element.isConnected) card.update(world.entities[selected]!);
-  if (shell.showing("inspector")) hierarchy?.update(world);
   const between = timing.gaps.length ? timing.gaps.reduce((a, b) => a + b, 0) / timing.gaps.length : 0;
   transport.update(world.time, { between, step: timing.step }, transport.paused);
   if (shell.showing("graph")) graphView.update();
   if (shell.showing("timeline")) timeline.draw();
   if (shell.showing("console")) console_.update();
   if (shell.showing("project")) project.update(world, selected);
-  // The rest is only worth computing while the Inspector's Debug section is open.
-  if (!shell.showing("inspector") || !debugFold.open) return;
+  // The rest is only worth computing while the Project panel's Debug section is open.
+  if (!shell.showing("project") || !debugFold.open) return;
 
   const gaps = timing.gaps;
   const average = gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : 0;
@@ -2217,7 +2118,7 @@ function drawGuides(): void {
   // An empty path always shows in Edit: with nothing drawn on it, its guide is all there is to touch.
   // A shape by itself has none: they are of the copies it is one of.
   const lone = aloneView !== undefined && (focus.at === "part" || (focus.at === "held" && focus.over === undefined));
-  const names = !on || lone ? [] : focusGroup !== undefined ? [focusGroup] : focus.at !== "none" ? [] : Object.keys(roots).filter((name) => shell.showing("inspector") || guidesFor(roots[name]!).slots.length > 0 || (isCurve(roots[name], LIBRARY) && !drawsItself(roots[name]!)));
+  const names = !on || lone ? [] : focusGroup !== undefined ? [focusGroup] : focus.at !== "none" ? [] : Object.keys(roots).filter((name) => desk.matches || guidesFor(roots[name]!).slots.length > 0 || (isCurve(roots[name], LIBRARY) && !drawsItself(roots[name]!)));
   const boxed = on ? boxNow(live!, focus) : undefined;
   if (names.length === 0 && focus.at !== "part" && boxed === undefined) {
     // Cleared by what is there, not by the key: a rebuild forgets the key (taking a group away), and its marks must still go.
@@ -3762,21 +3663,18 @@ function markSelection(): void {
   placeOver();
   placeEdge();
   markPointed();
-  // On a phone inspecting one component, the mark rings that component alone (docs/mockups/inspector-drill.html, 3).
-  const component = phone.matches && shell.showing("inspector") ? focusBar?.scope : undefined;
-  const on = shell.mode === "edit" && shell.showing("scene") && aloneView === undefined && selected !== world.root && shownInScene(selected) && (shapesCount() > 1 || component !== undefined);
+  const on = shell.mode === "edit" && shell.showing("scene") && aloneView === undefined && selected !== world.root && shownInScene(selected) && shapesCount() > 1;
   if (!on) {
     selectionMark.hidden = true;
     markShown = "";
     return;
   }
   const live = world.entities[selected]!;
-  const place = component === undefined ? undefined : layout(live.definition, exposedValues(live.entity, live.state), LIBRARY)[component];
   const zoom = viewScale();
-  const radius = ((place === undefined ? reachNow(selected) : place.reach) || 24) * zoom;
+  const radius = (reachNow(selected) || 24) * zoom;
   const centre = origin();
   const placed = world.placed[selected]!;
-  const at = place === undefined ? { x: placed.x * zoom, y: placed.y * zoom } : { x: (placed.x + place.x) * zoom, y: (placed.y + place.y) * zoom };
+  const at = { x: placed.x * zoom, y: placed.y * zoom };
   const size = Math.round(2 * (radius + 10));
   const key = `${Math.round(centre.x + at.x)} ${Math.round(centre.y + at.y)} ${size}`;
   if (key === markShown) return;
@@ -3821,7 +3719,6 @@ function spots(): Spot[] {
 pickControl = attachPick(document.querySelector<HTMLElement>("#sceneView")!, {
   spots,
   choose: (spot) => {
-    focusComponent(spot.entity, spot.component);
     if (spot.entity !== selected) select(spot.entity);
     else showPanels();
     markShown = "";
@@ -4100,7 +3997,11 @@ function addTerm(property: string, armed: Armed, k?: number): string | undefined
   return undefined;
 }
 focusBar = attachFocus({
-  drawn: showBand,
+  drawn: () => {
+    showBand();
+    // Not while the bar is being made.
+    if (focusBar !== undefined) chosenTab.textContent = focusBar.label;
+  },
   said: saidNow,
   registry: LIBRARY,
   definition: () => shownDefinition(selected),
@@ -4305,15 +4206,6 @@ focusBar = attachFocus({
   get links() {
     return barLinks;
   },
-  openAll: () => {
-    if (phone.matches) shell.open("inspector");
-    showPanels();
-  },
-  inspect: (component) => {
-    if (phone.matches) return;
-    if (component !== undefined && world.entities[selected]!.definition.components?.[component] !== undefined) focusComponent(selected, component);
-    showPanels();
-  },
   aim: () => {
     guidesShown = "";
     needsDraw = true;
@@ -4325,8 +4217,6 @@ focusBar = attachFocus({
   moved: (focus) => {
     // A state's view is of where it was opened: gone from there, it is left.
     queueMicrotask(checkHold);
-    // All properties is on what is chosen: it follows.
-    if (phone.matches && shell.showing("inspector")) showPanels();
     // Another group: not played yet, so its middle.
     const group = focus.at === "group" ? `${selected}/${focus.group}` : undefined;
     if (group !== undefined && group !== playedGroup) {
@@ -4340,16 +4230,32 @@ focusBar = attachFocus({
     needsDraw = true;
   },
 });
-// The bar is the scene's one hierarchy: under the scene on a phone, and on a desktop at the head of the Scene
-// panel, where the tree was, so nothing stands under the canvas (after Figma and Unity: the canvas whole, what is chosen beside it).
+// The bar is the scene's one hierarchy: under the scene on a phone; on a desktop the layers are at the scene's left and
+// what is chosen at its right (docs/mockups/desktop-layout.html; after Figma, Illustrator and Unity), or, with no room
+// for three, the two are tabs of the one panel at its right.
+const chosenDock = document.querySelector<HTMLElement>("#chosenDock")!;
+const chosenTab = chosenDock.querySelector<HTMLElement>('[data-side="chosen"]')!;
 const seatFocus = () => {
   if (focusBar === undefined) return;
   if (phone.matches) document.querySelector<HTMLElement>("#centre")!.append(focusBar.element);
-  else document.querySelector<HTMLElement>("#crumbs")!.after(focusBar.element);
+  else {
+    (wide.matches ? document.querySelector<HTMLElement>("#layersDock")! : chosenDock).append(focusBar.layers);
+    chosenDock.append(focusBar.element);
+  }
   requestAnimationFrame(() => resize());
 };
+/** Which of the panel's two tabs shows, where it has them. */
+function showSide(side: "chosen" | "layers"): void {
+  chosenDock.dataset.side = side;
+  for (const tab of chosenDock.querySelectorAll<HTMLElement>("[data-side]")) {
+    tab.setAttribute("aria-selected", String(tab.dataset.side === side));
+    tab.tabIndex = tab.dataset.side === side ? 0 : -1;
+  }
+}
+for (const tab of chosenDock.querySelectorAll<HTMLElement>("[data-side]")) tab.addEventListener("click", () => showSide(tab.dataset.side as "chosen" | "layers"));
+showSide("layers");
 seatFocus();
-phone.addEventListener("change", seatFocus);
+for (const query of [phone, wide]) query.addEventListener("change", seatFocus);
 // The column of actions at the scene's edge is retired (the owner, step 287): it is made still, and not put in the page, until its actions have a place.
 sceneView.append(focusBar.choices);
 /** The bar drawn again after an edit or an undo, once no slider is held. */
@@ -4359,13 +4265,13 @@ function refreshFocus(): void {
   if (typingFormula) return;
   checkHold();
   focusBar.refresh();
-  showTrail();
 }
 /** Whether the bar shows: in Edit, under the scene, while no drawer stands over it. */
 let focusShown: boolean | undefined;
 function placeFocus(): void {
   if (focusBar === undefined) return;
-  const shown = shell.mode === "edit" && shell.showing("scene") && shell.covering() === undefined && !previewed() && !(phone.matches && shell.showing("graph"));
+  // On a desktop it has a panel of its own, whatever stands beside it.
+  const shown = shell.mode === "edit" && (!phone.matches || (shell.showing("scene") && shell.covering() === undefined && !previewed()));
   if (shown === focusShown) return;
   focusShown = shown;
   focusBar.element.hidden = !shown;
@@ -4548,6 +4454,8 @@ function chooseAt(clientX: number, clientY: number): void {
     return;
   }
   chooseTouched(hit);
+  // Its values are what comes next: where they are a tab, that one.
+  showSide("chosen");
 }
 function chooseTouched(hit: Touched): void {
   if (focusBar === undefined) return;
@@ -4988,16 +4896,20 @@ function tryRebuild(name: string, change: { definition?: EntityDefinition; racks
     return error instanceof Error ? error.message : String(error);
   }
 }
-/** A motion's own settings, in the Inspector: on a phone, its drawer opens on them. */
+/** A motion's own settings, a level of the bar under Motions (step 305). */
 function openMotion(entity: string, rack: string): void {
   if (entity !== selected) select(entity);
   // Its card is with what it moves: on what is chosen, if it moves that; else on the whole entity.
   const scope = focusBar?.scope;
   if (scope !== undefined && !behavioursOn(world.entities[entity]!.definition, scope).some(([on]) => on === rack)) focusBar?.set({ at: "none" });
-  openBehaviour(entity, rack);
-  // On a phone its settings are a level of the bar, under Motions (step 305).
-  if (phone.matches) return void focusBar?.showMotion(rack);
-  showPanels();
+  focusBar?.showMotion(rack);
+}
+/** What a driver is linked to: one property, or a whole shape (no property: what the driver usually moves on it). */
+interface LinkTarget {
+  readonly component: string;
+  readonly property?: string;
+  /** That property by itself, a channel of a colour not the colour (a row of the focus bar). */
+  readonly alone?: true;
 }
 /**
  * Link what is armed to `targets` of `entity`, each a property alone or a
@@ -5005,7 +4917,7 @@ function openMotion(entity: string, rack: string): void {
  * pulse moves every lane armed (docs/mockups/lanes.html, 4). A whole group has
  * no usual property, so which one is asked first. A message if it cannot be.
  */
-function linkTo(entity: string, targets: readonly ArmTarget[], armed: Armed | undefined = tray?.current, from: string = armedFrom): string | undefined {
+function linkTo(entity: string, targets: readonly LinkTarget[], armed: Armed | undefined = tray?.current, from: string = armedFrom): string | undefined {
   if (armed === undefined || targets.length === 0) return undefined;
   const component = targets[0]!.component;
   const live = world.entities[entity]!;
@@ -5056,7 +4968,6 @@ function linkTo(entity: string, targets: readonly ArmTarget[], armed: Armed | un
     return error instanceof Error ? error.message : String(error);
   }
   if (armed.chip.group !== "here") used(armed.chip.key);
-  lanesArmed = { entity: "", targets: [] };
   tray!.disarm();
   const rack = made.rack;
   // Linked on its row, the row shows it: nothing more to say.
@@ -5287,17 +5198,6 @@ tray = createTray({
       return;
     }
     refreshFocus();
-    // Lanes armed first: the driver tapped links them all at once (docs/mockups/lanes.html, 3 and 4).
-    if (armed !== undefined && lanesArmed.targets.length > 0) {
-      const entity = lanesArmed.entity;
-      const refused = linkTo(entity, lanesArmed.targets, armed);
-      if (refused !== undefined) say(refused);
-      lanesArmed = { entity: "", targets: [] };
-      tray!.disarm();
-      pickControl?.aim(undefined);
-      showPanels();
-      return;
-    }
     pickControl?.aim(armed === undefined ? undefined : {
       text: `${armed.label} → …`,
       choose: (spot) => {
@@ -5323,28 +5223,6 @@ tray = createTray({
     showPanels();
   },
 });
-/**
- * The lanes armed in the Inspector, as tracks are armed to record: the next
- * driver tapped in the tray links them (docs/mockups/lanes.html, 3 and 4).
- * One entity's at a time; a touch on one of its shapes arms that shape too.
- */
-function armLanes(entity: string, targets: readonly ArmTarget[]): void {
-  lanesArmed = { entity, targets };
-  const on = targets.length > 0;
-  if (on) tray?.disarm();
-  const live = world.entities[entity];
-  const named = (target: ArmTarget) => (target.property === undefined || live === undefined ? (live === undefined ? target.component : groupLabel(live, target.component)) : propertyLabel(live, target.property));
-  pickControl?.aim(!on ? undefined : {
-    text: targets.length === 1 ? `… → ${named(targets[0]!)}` : `… → ${targets.length} properties`,
-    choose: (spot) => {
-      if (spot.entity !== lanesArmed.entity) return say(`${labelOf(spot.entity)} is not the one armed`);
-      const has = lanesArmed.targets.some((t) => t.component === spot.component && t.property === undefined);
-      armLanes(entity, has ? lanesArmed.targets.filter((t) => !(t.component === spot.component && t.property === undefined)) : [...lanesArmed.targets, { component: spot.component }]);
-    },
-    cancel: () => armLanes(entity, []),
-  });
-  showPanels();
-}
 /** Keep what is over the scene above any drawer, and put down what is in hand once the scene is not being edited. */
 let liftedAt = "";
 function placeOver(): void {
@@ -5362,7 +5240,6 @@ function placeOver(): void {
   if (focusBar !== undefined) focusBar.choices.style.bottom = `${lift}px`;
   if (!shown) {
     tray!.disarm();
-    if (lanesArmed.targets.length > 0) setTimeout(() => armLanes("", []));
   }
 }
 
@@ -5876,30 +5753,39 @@ function withoutPlace(definition: EntityDefinition, group: string): EntityDefini
   return { ...definition, arrangements: { ...definition.arrangements, [group]: { ...root, ...(shape === undefined ? {} : { path: shape }) } as ArrangementRoot } };
 }
 /** The scene with the chosen entity as each of these has it, in small: all of it, or cut round what is chosen. */
-function inSmall(choices: readonly { readonly canvas: HTMLCanvasElement; readonly definition: () => EntityDefinition; readonly only?: ReadonlySet<string>; readonly held?: Focus }[], whole: boolean): Parameters<typeof previews.show> {
+function inSmall(choices: readonly { readonly canvas: HTMLCanvasElement; readonly definition: () => EntityDefinition; readonly only?: ReadonlySet<string>; readonly held?: Focus; readonly close?: true }[], whole: boolean, name = selected): Parameters<typeof previews.show> {
   if (choices.length === 0) return [[]];
-  const live = world.entities[selected]!;
+  const live = world.entities[name]!;
   const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
   const now = whole ? undefined : aloneOf(live.definition, focusBar?.focus ?? { at: "none" }, touchedChain, places, LIBRARY);
   const boxes = now === undefined ? [] : filled(live, now, places);
-  const at = world.placed[selected]!;
-  const box = boxes.length === 0 ? round(0, 0, Math.max(reachNow(selected), 20)) : boxes.reduce(joined);
+  const at = world.placed[name]!;
+  const box = boxes.length === 0 ? round(0, 0, Math.max(reachNow(name), 20)) : boxes.reduce(joined);
   // The tiles' proportions, with some of what is round it.
   const frameRound = (box: Box, least: number) => {
     const height = 1.25 * Math.max(box.bottom - box.top, ((box.right - box.left) * 100) / 128, least);
     const width = (height * 128) / 100;
     return { left: at.x + (box.left + box.right - width) / 2, top: at.y + (box.top + box.bottom - height) / 2, width, height };
   };
-  const name = selected;
-  const ways = choices.map(({ canvas, definition, only, held }) => {
+  const every = Object.keys(places).length;
+  const ways = choices.map(({ canvas, definition, only, held, close }) => {
     let of: EntityDefinition | undefined;
     // On many copies, a thing is one of them, close up: all of them would be a picture of the group.
     const one = held === undefined ? undefined : aloneOf(live.definition, held, [], places, LIBRARY);
     const its = one === undefined || one.members.size === 0 || one.members.size >= (only?.size ?? 0) ? undefined : filled(live, one, places);
     const components = its === undefined ? only : one!.members;
-    return { canvas, ...(its === undefined ? {} : { frame: frameRound(its.reduce(joined), 0.1) }), ...(components === undefined ? {} : { only: { entity: name, components } }), scene: (scene: typeof world) => ({ ...scene, entities: { ...scene.entities, [name]: { ...scene.entities[name]!, definition: (of ??= whole ? definition() : expandRepeats(definition(), LIBRARY)) } } }) };
+    const cut = its ?? (close === true && only !== undefined && only.size > 0 && only.size < every ? filled(live, { id: "", members: only }, places) : undefined);
+    return { canvas, ...(cut === undefined ? {} : { frame: frameRound(cut.reduce(joined), 0.1) }), ...(components === undefined ? {} : { only: { entity: name, components } }), scene: (scene: typeof world) => ({ ...scene, entities: { ...scene.entities, [name]: { ...scene.entities[name]!, definition: (of ??= whole ? definition() : expandRepeats(definition(), LIBRARY)) } } }) };
   });
   return [ways, frameRound(box, 24)];
+}
+/** The layers' pictures, whichever entity each is of, each cut round its own. */
+function picturesOf(pictures: Parameters<FocusHooks["thumbs"]>[0]): Parameters<typeof thumbs.show> {
+  const names = [...new Set(pictures.map(({ entity }) => entity ?? selected))].filter((name) => world.entities[name] !== undefined);
+  return [names.flatMap((name) => {
+    const [ways, frame] = inSmall(pictures.filter(({ entity }) => (entity ?? selected) === name), true, name);
+    return frame === undefined ? ways : ways.map((way) => ({ frame, ...way }));
+  })];
 }
 /**
  * What the view frames while a level's list is gone through: all of that level, whichever of its rows is lit, so
@@ -6081,11 +5967,6 @@ function select(name: string): void {
   }
   needsDraw = true;
   focusBar?.set({ at: "none" });
-  // Lanes are armed on one entity: choosing another puts them down.
-  if (lanesArmed.targets.length > 0 && lanesArmed.entity !== name) {
-    lanesArmed = { entity: "", targets: [] };
-    pickControl?.aim(undefined);
-  }
   entity = world.entities[name]!.entity;
   patch = entity.patch;
   state = world.entities[name]!.state;

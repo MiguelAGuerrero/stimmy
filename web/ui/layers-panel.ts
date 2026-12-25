@@ -15,6 +15,8 @@ import type { Place } from "./layer-edits.ts";
 export interface LayerList {
   readonly list: string;
   readonly place: Place | undefined;
+  /** In a tree of the whole scene, the entity they are in: a row never goes to another's. */
+  readonly entity?: string;
 }
 
 export interface LayerRow {
@@ -31,6 +33,11 @@ export interface LayerRow {
   readonly tie?: "inside" | "outside" | "mask" | undefined;
   /** What holds the others in the list, itself (a layout over its components): chosen by a touch, never gone into, and so are those under it, gone into by a second touch. */
   readonly whole?: true;
+  /** In a tree: whether what it holds is listed under it, and opening it or closing it. */
+  readonly open?: boolean;
+  readonly toggle?: () => void;
+  /** In a tree: it is what is chosen. */
+  readonly here?: boolean;
   /** It holds others, a level down. */
   readonly holds?: boolean;
   /** Where what is dropped on it goes, if anything can. */
@@ -270,6 +277,16 @@ export function layerList(rows: readonly LayerRow[], out?: LayerOut, scrub?: Lay
     cell.dataset.layer = row.id;
     if (row.whole === true) cell.classList.add("whole");
     if (row.depth > 0) cell.append(Object.assign(el("span", "layer-pad"), { style: `width:${row.depth * 14}px` }));
+    if (row.toggle !== undefined) {
+      const twist = button("layer-twist", row.label, icon("chev"), row.toggle);
+      twist.title = "";
+      twist.setAttribute("aria-expanded", String(row.open === true));
+      cell.append(twist);
+    }
+    if (row.here === true) {
+      cell.classList.add("here");
+      name.setAttribute("aria-current", "true");
+    }
     if (row.tie !== undefined) {
       const mark = el("span", `layer-clip ${row.tie}`, icon(row.tie === "mask" ? "mask" : "clip"));
       mark.role = "img";
@@ -301,7 +318,7 @@ export function layerList(rows: readonly LayerRow[], out?: LayerOut, scrub?: Lay
 export function dropAt(rows: readonly LayerRow[], from: number, to: number, into?: number): { readonly to: LayerList; readonly above: number } | undefined {
   const moved = rows[from]!;
   const others = without(rows, from);
-  const fits = (list: LayerList | undefined): list is LayerList => list !== undefined && (list.list === moved.spot!.list || (moved.spot!.free && !list.list.startsWith("in:")));
+  const fits = (list: LayerList | undefined): list is LayerList => list !== undefined && list.entity === moved.spot!.entity && (list.list === moved.spot!.list || (moved.spot!.free && !list.list.startsWith("in:")));
   /** How many of a list are in front of the row at `index` in it, the one moved not counted. */
   const beforeIt = (spot: LayerList & { readonly index: number }) => spot.index - (spot.list === moved.spot!.list && spot.index > moved.spot!.index ? 1 : 0);
   if (into !== undefined) {
