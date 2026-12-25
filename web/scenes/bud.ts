@@ -414,7 +414,7 @@ const FLOWER: EntityDefinition = {
     // Low down, where the morning comes from.
     sun: { kind: "glow", properties: { y: { rest: 330 }, spread: { rest: 190 }, strength: { rest: 0.1 }, ...colour("fill", 0.75, 0.14, 330) } },
     stem: { kind: "pivot", properties: {} },
-    stalk: { kind: "free", parent: "stem", properties: { radius: { rest: 150 }, corners: { rest: 4 }, stretch: { rest: 0.045 }, tall: { rest: 1.4 }, y: { rest: 210 }, ...colour("fill", 0.44, 0.1, 150) } },
+    stalk: { kind: "free", parent: "stem", properties: { radius: { rest: 150 }, corners: { rest: 4 }, stretch: { rest: 0.05 }, tall: { rest: 1.4 }, y: { rest: 210 }, ...colour("fill", 0.44, 0.1, 150) } },
     "left leaf": leaf(-1),
     "right leaf": leaf(1),
     bloom: { kind: "pivot", properties: {} },

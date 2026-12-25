@@ -114,7 +114,7 @@ const mirrors: Arrangement = {
     } },
     mirror: { kind: "free", properties: {
       radius: SIZE, corners: 4, ...corner(1, -1, 1), ...corner(2, -1, -1), ...corner(3, 1, -1), ...corner(4, 1, 1),
-      "fill.l": "0.3 + 0.13 * hash(i + 0.5) - 0.16 * cl + 0.7 * (warm + cool)", "fill.c": "0.035 + 0.09 * (warm + cool)", "fill.h": `(320 + 50 * hash(i + 0.9)) + 90 * warm + 20 * cool - ${COOLS}`,
+      "fill.l": "min(1, 0.3 + 0.13 * hash(i + 0.5) - 0.16 * cl + 0.7 * (warm + cool))", "fill.c": "0.035 + 0.09 * (warm + cool)", "fill.h": `(320 + 50 * hash(i + 0.9)) + 90 * warm + 20 * cool - ${COOLS}`,
     } },
   },
 };

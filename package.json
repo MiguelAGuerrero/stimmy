@@ -7,6 +7,7 @@
     "typecheck": "tsc --noEmit",
     "dev": "vite web",
     "bench": "node bench/bench.ts",
+    "scene": "node check/scene.ts",
     "build": "vite build web --outDir ../dist --emptyOutDir --base ./ --manifest asset-manifest.json"
   },
   "devDependencies": {

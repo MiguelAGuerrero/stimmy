@@ -162,7 +162,7 @@ const EVENING: EntityDefinition = {
     // The veranda: its beam, its posts, its rail.
     beam: { kind: "free", properties: { radius: { rest: 620 }, corners: { rest: 4 }, stretch: { rest: 3 }, tall: { rest: 0.17 }, y: { rest: BEAM - 74 }, ...colour("fill", 0.17, 0.045, 35) } },
     edge: { kind: "free", properties: { radius: { rest: 620 }, corners: { rest: 4 }, stretch: { rest: 3 }, tall: { rest: 0.05 }, y: { rest: BEAM - 21 }, ...colour("fill", 0.3, 0.075, 40) } },
-    rail: { kind: "free", properties: { radius: { rest: 620 }, corners: { rest: 4 }, stretch: { rest: 3 }, tall: { rest: 0.018 }, y: { rest: 246 }, ...colour("fill", 0.24, 0.06, 35) } },
+    rail: { kind: "free", properties: { radius: { rest: 620 }, corners: { rest: 4 }, stretch: { rest: 3 }, tall: { rest: 0.05 }, y: { rest: 246 }, ...colour("fill", 0.24, 0.06, 35) } },
     floor: { kind: "free", properties: { radius: { rest: 620 }, corners: { rest: 4 }, stretch: { rest: 3 }, tall: { rest: 0.13 }, y: { rest: 372 }, ...colour("fill", 0.15, 0.04, 35) } },
     // The lantern on the rail.
     warm: { kind: "glow", properties: { radius: { rest: 14 }, spread: { rest: 80 }, strength: { rest: 0.03 }, x: { rest: -112 }, y: { rest: 204 }, ...colour("fill", 0.8, 0.15, 60) } },
@@ -181,7 +181,7 @@ const EVENING: EntityDefinition = {
       steps: [{ set: { x: "1100 * (hash(i + 1) - 0.5)", y: "300 * (hash(i + 80) - 0.5)" } }, { use: "twinkle", knobs: { amount: 0.4, period: 4 } }],
       each: { star: { kind: "disc", properties: { radius: "0.7 + 1.1 * hash", "fill.l": 0.95, "fill.c": 0.04, "fill.h": "200 + 100 * hash" } } },
     },
-    ribs: { count: 4, path: { x: -112, y: 204 }, steps: [{ set: { y: "13 * (i - 1.5)" } }], each: { rib: { kind: "free", properties: { radius: 33, stretch: 1.04, tall: 0.024, corners: 4, "fill.l": 0.25, "fill.c": 0.07, "fill.h": 40, alpha: 0.6 } } } },
+    ribs: { count: 4, path: { x: -112, y: 204 }, steps: [{ set: { y: "13 * (i - 1.5)" } }], each: { rib: { kind: "free", properties: { radius: 33, stretch: 1.04, tall: 0.05, corners: 4, "fill.l": 0.25, "fill.c": 0.07, "fill.h": 40, alpha: 0.6 } } } },
     hills: ridge(4, 118, 66, 0.4, 0.105, 320),
     land: ridge(9, 178, 44, 0.25, 0.075, 305),
     petals: {

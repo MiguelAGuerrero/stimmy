@@ -5577,7 +5577,17 @@ Checked: type check, tests (`test/image-face.test.ts`), build; heart, moon, opal
 
 Checked: type check, tests (`test/bud.test.ts`: won in time, lost when left, a clumsy player told from a good one, tapping all the time wins nothing), build; a step costs about 1 ms on the container, as Vigil's; played through by touch events on an emulated iPhone 13 and with a mouse-sized window of 1300. Not played by hand or on a real phone, nor listened to.
 
-### Step 452: a scene as a file, exported and imported (the owner: "Build the import/export")
+### Step 452: a scene checked and photographed by a command (the owner: "Would it be easier for the agents to work with a standardized file format", and of a checker in its place: "Proceed")
+
+Scenes are data already, and code writes them shorter; what let unfinished ones through was that nobody looked at them all ways. `npm run scene -- <name>` does (`docs/scene-check.md`).
+
+- **Slips** (`web/scenes/slips.ts`): what making a scene lets through, such as a misspelt field, an input nobody gives, a layer that is gone or a value past its range. No built-in scene has any, and a test keeps it so.
+- **A sheet of twelve pictures** (`check/scene.ts`, `web/check.ts`): a phone, a desktop and a very wide window, each left alone, tapped, held and dragged, with how much each touch changed near the finger and in all, against the same scene left alone.
+- **It plays by a clock of its own**, voices included, unheard: what goes by how loud a voice is moves as it would.
+- **Films had been standing still**: `plays` was held at the end of its range, so the fire of Campfire, the smoke of Incense and Blast stopped a few seconds in. A property that goes round (`wraps`) is no longer held by the engine (`propertyOf`, `src/scene/entity.ts`).
+- Three widths written below what is drawn (Wind bells, Bud), and a mirror brighter than white (Light show), now say what is drawn.
+
+### Step 453: a scene as a file, exported and imported (the owner: "Build the import/export")
 
 In the launcher, a scene of one's own has **Export** in its ⋯, and **Import** is beside "Your scenes" (`web/ui/launcher.ts`). Exported, it goes to the share sheet on a phone that has one for files, or is downloaded, as `Dusk.stimmy.json`.
 
