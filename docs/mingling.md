@@ -4,7 +4,7 @@ The owner: "a abstract emergent complex system ... focus on how different compon
 
 The other four became scenes of their own after it: `docs/meetings.md`.
 
-Built as step 462: five ways to interact tried side by side, the best grown into a scene, **Confluence**, and what the engine lacked for it.
+Built as step 463: five ways to interact tried side by side, the best grown into a scene, **Confluence**, and what the engine lacked for it.
 
 ## Five ways, tried
 
@@ -38,7 +38,7 @@ A finger or a sound is one more shape by the same rules (`STIMULUS`: up is high 
 
 ## What it does not do
 
-- **`among` is written in code.** Nothing in the editor makes one. A state of a group's copies may be taken by what is near or touching there since step 463 (`docs/meetings.md`); "drawn to" is still to come.
+- **`among` is written in code.** Nothing in the editor makes one. A state of a group's copies may be taken by what is near or touching there since step 464 (`docs/meetings.md`); "drawn to" is still to come.
 - Only the shapes of one entity know one another this way; two entities still do not.
 - `among` costs by the square: twelve and a guest are 156 pairs. A hundred would need a grid of who is near.
 - Blend modes are not among what shapes act by. All their light is added, as the map needs.

@@ -123,7 +123,7 @@ Later: mirror, tile, swirl, lens, hue shift, grade, colour fringing, grain, half
 
 ## The camera
 
-**As built, step 462.** `contour` takes the picture as a map, its brightness the height: what is above `level` is one body with one edge, and lines run round it, so lights near each other join. One pass (`docs/mingling.md`).
+**As built, step 463.** `contour` takes the picture as a map, its brightness the height: what is above `level` is one body with one edge, and lines run round it, so lights near each other join. One pass (`docs/mingling.md`).
 
 **As built, step 352.** A `camera` is an effect of the root that is not done to the picture: it is where the scene is seen from (`view` on its kind, `web/render/view.ts`). Its knobs, across, down, zoom, turn and mix, are properties like any other, so motions, states and mappings move them. A scene has one, and it has no place in the order.
 

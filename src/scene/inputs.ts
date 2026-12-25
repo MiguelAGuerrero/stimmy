@@ -17,6 +17,7 @@
 // level, and unshaped.
 
 import type { Patch } from "../core/index.ts";
+import type { BarInput } from "./bars.ts";
 import type { BeatInput } from "./beat.ts";
 import type { PresetUse } from "./entity.ts";
 
@@ -52,12 +53,22 @@ export interface InputDefinition {
   readonly anywhere?: boolean;
   /** Given by the scene itself: what it tells of its beat (beat.ts). */
   readonly beat?: BeatInput;
+  /** Given by the scene itself too: what it tells of the bar that was played (bars.ts). */
+  readonly bar?: BarInput;
 }
 
 export type InputDefinitions = Readonly<Record<string, InputDefinition>>;
 
 /** The name a shaping's settings give the raw signal. */
 export const SIGNAL = "signal";
+
+/** What a sound was like as something in it landed: which sound, and how loud, high and rough, 0 to 1. The sound itself stays where it is played. */
+export interface SoundHeard {
+  readonly of: string;
+  readonly loud: number;
+  readonly high: number;
+  readonly rough: number;
+}
 
 /** An input given a value this step, broadcast or aimed. */
 export interface Signal {
@@ -69,6 +80,8 @@ export interface Signal {
   readonly by?: string;
   /** Where it landed, from the middle of the entity it is aimed at. */
   readonly place?: { readonly x: number; readonly y: number };
+  /** The sound it lands in, where it is a sound's. What nobody asks of it, nobody hears. */
+  readonly sound?: SoundHeard;
   /** The entities it is not merged for, though their copies hear it: another's of the same input is the one they hear, or none this step (web/landings.ts). */
   readonly aside?: readonly string[];
 }

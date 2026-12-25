@@ -132,6 +132,31 @@ export function harmonyOf(): { readonly input: string; readonly harmony: Harmony
   return harmony;
 }
 
+/**
+ * The bar that was played (src/scene/bars.ts), on the thing that listens, and in
+ * the whole scene: every scene has these. A tap or a sound counts
+ * alike, each for what it was like.
+ */
+export const PLAYED_BAR: Readonly<Record<string, Word>> = {
+  barLike: { shape: "level", meaning: "how like the bar before it the bar played on it is", label: "like the last bar", bar: { tells: "like", of: "hit" } },
+  barBusy: { shape: "level", meaning: "how many steps of the bar are struck", label: "busy", bar: { tells: "busy", of: "hit" } },
+  barOff: { shape: "level", meaning: "how many beats of the bar are jumped over", label: "off the beat", bar: { tells: "off", of: "hit" } },
+  barRising: { shape: "level", meaning: "busier than the bar before, over a half, or less", label: "rising", bar: { tells: "rising", of: "hit" } },
+  sceneLike: { shape: "level", meaning: "how like the bar before it the bar played in the scene is", label: "scene like its last bar", bar: { tells: "like", of: "hit", whose: "scene" } },
+  sceneBusy: { shape: "level", meaning: "how many steps of the scene's bar are struck", label: "scene busy", bar: { tells: "busy", of: "hit", whose: "scene" } },
+  sceneOff: { shape: "level", meaning: "how many beats of the scene's bar are jumped over", label: "scene off the beat", bar: { tells: "off", of: "hit", whose: "scene" } },
+  sceneRising: { shape: "level", meaning: "busier than the scene's bar before, over a half, or less", label: "scene rising", bar: { tells: "rising", of: "hit", whose: "scene" } },
+  barHeard: { shape: "moment", meaning: "a bar has been heard to its end", label: "bar heard", bar: { tells: "whole", of: "hit" } },
+};
+/** And, for a scene to add to its inputs, one whose formulas draw or play that bar: how high each step was (`stepOf`), what the last to land was like, and how far it was from its step. */
+export const BAR_STEPS: Readonly<Record<string, Word>> = {
+  barHighs: { shape: "level", meaning: "how high each step of the bar was, in one number", label: "the bar's notes", bar: { tells: "highs", of: "hit" } },
+  lastLoud: { shape: "level", meaning: "how loud the last to land was", label: "last loud", bar: { tells: "loud", of: "hit" } },
+  lastHigh: { shape: "level", meaning: "how high the last to land was", label: "last high", bar: { tells: "high", of: "hit" } },
+  lastRough: { shape: "level", meaning: "how rough the last to land was", label: "last rough", bar: { tells: "rough", of: "hit" } },
+  offStep: { shape: "direction", meaning: "how far the last tap was from its step: -1 early, 1 late", label: "off its step", beat: { tells: "off", of: "hit", per: 4 } },
+};
+
 /** Where a drag is, given at most this fast, in the shape's radii a second: past FULL_SPEED (web/sources/path.ts), so only a jump is slowed. */
 const SLIDES = { preset: "limitRate", x: "signal", rate: 6, initial: 0 };
 
@@ -172,6 +197,7 @@ export const DEFAULT_INPUTS: Readonly<Record<string, Word>> = {
   inTime: { shape: "moment", meaning: "a tap, as strong as it is on the beat", label: "tap in time", beat: { tells: "on", of: "hit" } },
   offBeat: { shape: "direction", meaning: "how far the last tap was from the beat: -1 early, 1 late", label: "early or late", beat: { tells: "off", of: "hit" } },
   beatSet: { shape: "moment", meaning: "four even taps have set the beat", label: "beat set", beat: { tells: "set" } },
+  ...PLAYED_BAR,
 };
 
 /** The inputs the app reads: the running scene's, set once it is made. */
@@ -243,8 +269,8 @@ export const isLanding = (input: string): boolean => inputNames().some((name) =>
   const { lands, finger, finds } = wordOf(name)!;
   return [...Object.values(lands ?? {}), ...Object.values(finger ?? {}), ...Object.values(finds ?? {})].includes(input);
 });
-/** Whether the scene itself gives `input`, of its beat: nothing else plays it. */
-export const isOfBeat = (input: string): boolean => wordOf(input)?.beat !== undefined;
+/** Whether the scene itself gives `input`, of its beat or of the bar played on it: nothing else plays it. */
+export const isOfBeat = (input: string): boolean => wordOf(input)?.beat !== undefined || wordOf(input)?.bar !== undefined;
 /** The inputs a sound may be given on their own: all but those another's event gives, and the scene's own. */
 export function soundWords(shape?: Shape): string[] {
   const given = new Set(inputNames().flatMap((name) => givenBy(name).slice(1)));

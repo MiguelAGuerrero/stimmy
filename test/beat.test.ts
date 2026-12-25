@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createScene, offBeat, stepScene, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
+import { createBeat, createScene, offBeat, stepBeat, stepScene, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { DEFAULT_INPUTS, isOfBeat, markWords, soundWords, useInputs } from "../web/vocabulary.ts";
 import { createLandings } from "../web/landings.ts";
@@ -162,4 +162,28 @@ test("what begins a bar puts the count on its first beat at the pace there is, t
   assert.equal(world.beat.period, 0.5);
   run(0.2);
   assert.ok(world.beat.at < 5);
+});
+
+test("a beat that leans goes with whoever leads: onto their steps, and by and by at their pace", () => {
+  const beat = createBeat({ bpm: 108, leansTo: "led" });
+  const period = 60 / 106.5;
+  let off = 0;
+  for (let k = 0, next = 0; k < 60 * 120; k++) {
+    const t = k / 120;
+    const lands = t >= next;
+    if (lands) next += period;
+    stepBeat(beat, {}, [{ input: "led", value: lands ? 1 : 0 }], 1 / 120);
+    if (lands && t > 45) off = Math.max(off, Math.abs(offBeat(beat.at * 4)) / 8);
+  }
+  assert.ok(Math.abs(60 / beat.period - 106.5) < 0.3, `${60 / beat.period}`);
+  assert.ok(off < 0.03, `${off} of a beat off`);
+});
+
+test("how far off a step is told of its quarter of a beat", () => {
+  const inputs = { off: { shape: "direction", beat: { tells: "off", of: "hit", per: 4 } } } as const;
+  const beat = createBeat({ bpm: 60 });
+  let told = 0;
+  for (let k = 1; k <= 120; k++) told = stepBeat(beat, inputs, [{ input: "hit", value: k >= 96 ? 1 : 0 }], 1 / 120).find(({ input }) => input === "off")!.value;
+  // At 0.8 of a beat, 0.05 after the third quarter: 0.4 of the way to half a step.
+  assert.ok(Math.abs(told - 0.4) < 1e-6, `${told}`);
 });

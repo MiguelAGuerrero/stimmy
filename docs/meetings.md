@@ -2,7 +2,7 @@
 
 The owner, of the five ways shapes can interact (`docs/mockups/interactions.html`, `docs/mingling.md`): "create case studies from these, and implement state."
 
-Merge had become Confluence. The other four are made into scenes here, each with a state taken by where shapes are: touching, near, or in a part of the scene (step 463). In each, the state changes how a shape moves, and how the shapes move changes their states, and the rest is what comes of it.
+Merge had become Confluence. The other four are made into scenes here, each with a state taken by where shapes are: touching, near, or in a part of the scene (step 464). In each, the state changes how a shape moves, and how the shapes move changes their states, and the rest is what comes of it.
 
 ## The four
 

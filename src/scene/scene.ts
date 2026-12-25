@@ -45,6 +45,7 @@
 import { carryLanes, carryState, compile, createLanes, createState, finiteInput, finish, isSettled, laneOutput, lanesSettled, LanesDiffer, laneView, step, stepLanes, type Lanes, type Pieces, type Source, type State } from "../core/index.ts";
 import { buildRack, expandRepeats, instantiate, instantiating, eventRules, type Entity, type EntityDefinition, type Feeds, type Parameter, type Registry } from "./entity.ts";
 import { collectEvents, type EventRule } from "./events.ts";
+import { createBars, stepBars, type Bars } from "./bars.ts";
 import { createBeat, stepBeat, type Beat, type BeatDefinition } from "./beat.ts";
 import { clear, createPool, isLive, nextToWake, stepPool, wake, type Pool } from "./pool.ts";
 import { CLEARED, ENDED, givenValue, WAKE, type Route, type Routed, type SceneEvent, type SpawnRoute } from "./routes.ts";
@@ -204,6 +205,8 @@ export interface Scene {
   readonly inputs: InputDefinitions;
   /** The time everything in it shares (beat.ts). */
   readonly beat: Beat;
+  /** What was played, on that beat (bars.ts). */
+  readonly bars: Bars;
   /** The entity that stands for the scene as a whole, if it names one. */
   readonly root?: string;
   /** Signals routes gave during the last step, each aimed at its entity, delivered on the next. */
@@ -558,7 +561,7 @@ export function* creatingScene(written: SceneDefinition, registry: Registry, opt
       placed: pool.instances.map(() => template.position),
     };
   }
-  const scene: Scene = { registry, entities, templates, groups: {}, copies: {}, routes: definition.routes ?? [], inputs: definition.inputs ?? {}, pending: [], shaped: {}, reaching: {}, leaning: {}, cut: [], time: 0, placed: {}, beat: createBeat(definition.beat), ...(definition.root === undefined ? {} : { root: definition.root }) };
+  const scene: Scene = { registry, entities, templates, groups: {}, copies: {}, routes: definition.routes ?? [], inputs: definition.inputs ?? {}, pending: [], shaped: {}, reaching: {}, leaning: {}, cut: [], time: 0, placed: {}, beat: createBeat(definition.beat), bars: createBars(), ...(definition.root === undefined ? {} : { root: definition.root }) };
   yield;
   if (options.lanes !== false) {
     for (const [name, placement] of Object.entries(written.entities)) {
@@ -907,7 +910,9 @@ function follow(scene: Scene): void {
  */
 export function stepScene(scene: Scene, played: readonly Signal[], dt: number): SceneStep {
   const given = scene.pending;
-  const signals = [...played, ...stepBeat(scene.beat, scene.inputs, played, dt, given)];
+  const beaten = [...played, ...stepBeat(scene.beat, scene.inputs, played, dt, given)];
+  const told = stepBars(scene, given.length === 0 ? played : [...played, ...given]);
+  const signals = told.length === 0 ? beaten : [...beaten, ...told];
   if (given.length > 0) scene.pending = [];
   const heard = gather(scene, given.length === 0 ? signals : [...signals, ...given]);
   for (const name in scene.entities) {
@@ -1041,7 +1046,7 @@ export function exposedInto(scene: Scene, name: string, out: Record<string, numb
 
 /** True when stepping again, with the same inputs, would change nothing in the scene. */
 export function isSceneSettled(scene: Scene): boolean {
-  if (scene.pending.length > 0 || scene.cut.length > 0) return false;
+  if (scene.pending.length > 0 || scene.cut.length > 0 || scene.bars.landed.length > 0) return false;
   for (const name in scene.reaching) for (const key in scene.reaching[name]) if (scene.reaching[name]![key]!.touches.length > 0) return false;
   for (const name in scene.leaning) for (const key in scene.leaning[name]) if (!isStill(scene.leaning[name]![key]!)) return false;
   for (const name in scene.entities) {
