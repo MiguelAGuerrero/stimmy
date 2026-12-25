@@ -5789,3 +5789,15 @@ A sound was made to play in two ways: moved or struck by a state (Kindling, Choi
 Not yet: a sound that answers a touch at once (a tone or a knock, rain or wind) is still struck by its rule, as a state comes a step later, so moving that arrow's line does not change it; Resonance's rules for each seed, Confluence's meetings, the forces that move shapes, the kinds of drop, and Vigil have no states.
 
 Checked: type check, tests (`test/drives.test.ts`: Choir's Singer among them, and six scenes played, and whatever is struck is struck in a state that lists it), Downbeat's sounds against the old ones for 60 s of three rhythms (the same but for one softer kick after the release), build, the scene check, and the States view on an emulated phone and a desktop. Not listened to, and not tried on a real phone.
+
+### Step 470: the drawer stays put under a control's drag (the owner: "Ensure the drawer itself contains the anti drag behavior so that all views within don't suffer this bug"; "the controls don't get the drag event over the drawer")
+
+Three things took the drawer aside with a finger that was not swiping between its views:
+
+- **A picture beside its sliders** (a place, a size, a turn, a part's tab) was dragged and the drawer with it. What a swipe leaves be was a list of names in `web/ui/focus.ts`, and these were not in it. Now a control says so itself, by a `touch-action` without sideways (`none` or `pan-y`), which each had already for the browser: `takesSideways` in `web/ui/swipe.ts`, for every view and Import.
+- **A scroll that drifted sideways** became a swipe partway, so the drawer scrolled and slid at once. Which way a finger goes is decided once, as it sets off, and a swipe does not scroll.
+- **What was drawn again under a finger** never heard it let go, and the drawer was left aside. The end is heard where the finger began.
+
+And every sheet has `touch-action: pan-y pinch-zoom` (`web/index.html`, "Sheets"), so the browser itself only scrolls it up and down. A swipe still takes the view aside with the finger where there is a level that way, as before.
+
+Checked: type check, tests (`test/swipe.test.ts`), build, and by touch on an emulated iPhone 13 in Chromium: pictures, sliders and fields dragged in Transform, Appearance and All with the drawer still, and swipes back and forward between views and in Import. Not tried in Safari or on a real phone.

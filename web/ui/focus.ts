@@ -307,14 +307,14 @@ export interface FocusBar {
 
 export function attachFocus(hooks: FocusHooks): FocusBar {
   const element = el("section", "focus-bar sheet");
-  // A swipe to the right goes up a level, as ‹ does, and one to the left back to the view left (the list's own drag goes the same ways, ui/layers-panel.ts): across the drawer, not on what is itself dragged sideways (a slider, a value's tile, a pad or a dial, a row that scrolls back, a card's grip).
+  // A swipe to the right goes up a level, as ‹ does, and one to the left back to the view left (the list's own drag goes the same ways, ui/layers-panel.ts): across the drawer, not on what is itself dragged sideways: a control says so by its touch-action (ui/swipe.ts), and what cannot is named here.
   /** The views a swipe went up from, the last first to go back to; anything else gone to empties it. */
   let forward: Crumb[] = [];
   let swiping = false;
   const backButton = () => element.querySelector<HTMLButtonElement>(".focus-where .focus-back");
   swipes(element, {
     slide: () => body,
-    not: ".num-rail, input, select, .colour-area, .card-grip, .stack-tile, .row-tag, .layer-rows, .value-tile.slides:not(.fx-tile), .value-pictures, .picture-open, .add-columns:not(.named), canvas, svg.strip",
+    not: ".num-track, input, select, .colour-area, .card-grip, .stack-tile, .row-tag, .layer-rows, .value-pictures, .picture-open, canvas, svg.strip",
     can: (way) => (way === -1 ? backButton() !== null : forward.length > 0),
     go: (way, from) => {
       arriving = { way, from };

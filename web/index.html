@@ -1539,10 +1539,12 @@
            .sheet-scroll  its one scroll area: down only, never sideways, and its end never scrolls the page
            .scroll-x      wide content (a wave, the device chain) scrolls sideways in its own box, never widening the sheet
            .scroll-pan    a surface panned both ways (the Graph)
-         Nothing inside a scroll area can widen it: it clips sideways (a finger cannot move it),
+         Nothing inside a scroll area can widen it: it clips sideways, a finger only scrolls it up and down (touch-action),
          ui/shell.ts puts it back if focus or a script does, and media, fields and tables keep to its width.
+         A control in it that is dragged sideways says so the same way, touch-action pan-y or none, and a swipe between views leaves it be (ui/swipe.ts).
          Bring something into view with reveal() from ui/shell.ts, never scrollIntoView, which scrolls every box around it, the page too. */
       html, body { overscroll-behavior: none; }
+      .sheet, .sheet-scroll { touch-action: pan-y pinch-zoom; }
       .sheet { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
       .sheet > :not(.sheet-scroll, .sheet) { flex: none; }
       .sheet > :is(.sheet-scroll, .sheet) { flex: 1 1 auto; min-height: 0; }
