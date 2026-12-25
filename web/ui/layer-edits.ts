@@ -314,6 +314,13 @@ export function withEntityOpacity(definition: EntityDefinition, opacity: number)
   return { ...definition, properties: { ...definition.properties, opacity: { ...own, rest: opacity, range: { min: 0, max: 1 } } }, exposes: exposes.properties.includes("opacity") ? exposes : { ...exposes, properties: [...exposes.properties, "opacity"] } };
 }
 
+/** Whether what is at `place` is a group and nothing more (as `grouped` makes one): one copy, laid out by nothing, that others can be put in as it is. */
+export function plainGroup(definition: EntityDefinition, place: Place): boolean {
+  const root = definition.arrangements?.[place.group];
+  const level = root === undefined ? undefined : madeAt(root, place.inner);
+  return level !== undefined && isArrangement(level) && level.count === 1 && (level.steps ?? []).length === 0 && level.emits === undefined && holdsLayers(definition, place);
+}
+
 /** `at` put in a group of its own, in its place: one copy, laid out by nothing, to put others in. */
 export function grouped(definition: EntityDefinition, at: LayerAt, registry: Registry): { readonly definition: EntityDefinition; readonly at: LayerAt } {
   const put = putBeside(definition, at, { count: 1, steps: [], each: {} }, "group", registry);
