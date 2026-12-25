@@ -468,7 +468,7 @@ export interface KnobPage {
 /**
  * The knobs of `live`, a page per component in the order written: each of its
  * kind's properties, a colour as one. Its place (x, y, scale) shows only when
- * something drives it, or `everyPlace` asks for it (the Inspector's lanes).
+ * something drives it, or `everyPlace` asks for it (All, and the Timeline).
  */
 export function knobPages(live: LiveEntity, registry: Registry, everyPlace = false): KnobPage[] {
   const driven = new Set(live.entity.patch.links.map((link) => link.to));

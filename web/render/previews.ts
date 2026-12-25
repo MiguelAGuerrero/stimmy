@@ -20,8 +20,8 @@ export interface Preview {
   readonly scene: (now: Scene) => Scene;
   /** Of one entity by itself, these of its components; the whole scene without it. */
   readonly only?: { readonly entity: string; readonly components: ReadonlySet<string> };
-  /** What of the scene it shows, where that is not what the rest do. */
-  readonly frame?: Frame;
+  /** What of the scene it shows, where that is not what the rest do; found as it is drawn, for what moves. */
+  readonly frame?: Frame | (() => Frame);
 }
 
 export interface Previews {
@@ -77,7 +77,8 @@ export function createPreviews(): Previews {
       if (made?.renderer !== renderer) made = make(renderer);
       left--;
       const { layers, drawn, shown: target, quad } = made;
-      const { canvas, scene: changed, only, frame: at = frame } = all[next]!;
+      const { canvas, scene: changed, only, frame: cut = frame } = all[next]!;
+      const at = typeof cut === "function" ? cut() : cut;
       const own = (drawings[next] ??= ((stage) => ({ stage, drawing: drawScene(stage) }))(new THREE.Scene()));
       next = (next + 1) % all.length;
       own.drawing.sync(changed(scene), only === undefined ? shown : (entity) => entity === only.entity, only?.components);

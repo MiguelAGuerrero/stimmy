@@ -1,5 +1,5 @@
 // Edits to an entity's arrangements, as plain functions of its definition
-// (docs/components-plan.md), so the Inspector's Components section
+// (docs/components-plan.md), so the pieces the focus bar is made of
 // (components.ts) and the tests share them: add one from the library, change
 // one, take one away, write one out as plain components, and dice or mutate
 // a use's knobs within their ranges; and the stack (docs/stack-plan.md): an
@@ -71,12 +71,6 @@ const holderOf = (to: string): string => to.replace(/ \(held\)\..*$/, " (path)")
 /** How many shapes and sounds go with the component `name` when it is taken away, besides itself. */
 export function nestedCount(definition: EntityDefinition, name: string): number {
   return [...goneWith(definition, name).components].filter((c) => c !== name && !isUnseen(definition.components![c]!.kind)).length;
-}
-
-/** What a button that takes the component `name` away says: "Remove disc, with 2 in it". */
-export function removeLabel(definition: EntityDefinition, name: string): string {
-  const nested = definition.components?.[name]?.made === undefined ? nestedCount(definition, name) : 0;
-  return `Remove ${name}${nested > 0 ? `, with ${nested} in it` : ""}`;
 }
 
 /**

@@ -1,32 +1,22 @@
-// The Inspector's Components (docs/components-plan.md, docs/mockups/components.html):
-// an entity's arrangements, each a folder in the lanes, and the library to
-// add from. Inside a folder:
+// The pieces an arrangement is edited with (docs/components-plan.md,
+// docs/mockups/components.html), for the focus bar (ui/focus.ts), and the library
+// to add from:
 //
-//   Apply                 rows of chips (Layout, Turn, Vary, Motion, Group): a
-//                         touch adds the step to the group, a lone shape or
-//                         composition wrapped so it can take it (docs/stack-plan.md)
-//   a use of an entry     its knobs, each a number on a slider (or its formula),
-//                         Dice and Mutate, and the entry's line
-//   an arrangement        its count (fixed: worked out when the scene is made),
-//                         its stack of steps in order, each a card folded under
-//                         its head (on or off, up, down, a bin): an entry's knobs or
-//                         a set of formulas, and "only", the copies it acts on;
-//                         and what each copy holds, nested
+//   a use of an entry     its knobs, each a number on a slider (or its formula)
+//   a step                its knobs or a set of formulas, on or off, up, down, a
+//                         bin, and "only", the copies it acts on
 //   a shape               its kind and its properties' formulas
 //
-// and Open as components (written out as plain components). Remove is the bin
-// on the folder's head. An
-// edit rebuilds the entity from the changed definition (`change`); a slider
-// changes it as it is dragged for a small group, and when it is let go of for
-// a large one, since every copy is made again.
+// A slider changes the entity as it is dragged for a small group, and when it is
+// let go of for a large one, since every copy is made again.
 
-import { ARRANGEMENT_BUDGET, componentKind, isShapeMade, entryOf, guideOf, pathName, isArrangement, isHole, isEntryUse, linedBy, isMoveStep, openShape, parseFormula, sizedAsBefore, type Arrangement, type LibraryEntry, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
+import { ARRANGEMENT_BUDGET, componentKind, isShapeMade, entryOf, guideOf, isArrangement, isHole, isEntryUse, linedBy, isMoveStep, openShape, parseFormula, sizedAsBefore, type Arrangement, type LibraryEntry, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
 import { entryPicture, imagePicture } from "./add-columns.ts";
 import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
 import { measuredRows, shownAs, type Measure, type Measuring } from "./measures.ts";
 import { counted, fallbackScale, numberControl, placeScale, type NumberControl, type Scale } from "./number.ts";
-import { givesRooms, applyEntry, byItself, curveOf, EMITTERS, entriesIn, entryLabel, pathsIn, shapesIn, imagesOffered, spreadsIn, formulaOf, freshName, hued, knobNumber, madeCount, movedStep, openAsComponents, repeatGroup, rollRoot, rootFor, STARTERS, starterRoot, selected, switched, withArrangement } from "./compose.ts";
+import { givesRooms, applyEntry, byItself, curveOf, EMITTERS, entriesIn, entryLabel, pathsIn, shapesIn, imagesOffered, spreadsIn, formulaOf, freshName, hued, knobNumber, madeCount, movedStep, rootFor, STARTERS, starterRoot, selected, switched, withArrangement } from "./compose.ts";
 
 export interface ComponentsContext {
   readonly definition: EntityDefinition;
@@ -35,7 +25,7 @@ export interface ComponentsContext {
   readonly change: (definition: EntityDefinition) => string | undefined;
   /** Say what an edit did, with Undo back to `before` if given. */
   readonly announce?: (text: string, before?: EntityDefinition) => void;
-  /** Open the folder of the arrangement `name` once the Inspector is built again. */
+  /** Go to the arrangement `name`, just added. */
   readonly reveal: (name: string, root: ArrangementRoot) => void;
   /** The person's own components that may go here (web/parts.ts). */
   readonly parts?: () => readonly (readonly [string, LibraryEntry])[];
@@ -50,12 +40,6 @@ export interface ComponentsContext {
 /** A component's name as a group's: without what names inside a group are read by. */
 export const partName = (label: string): string => label.replace(/[.›()[\]@~"]/g, " ").replace(/\s+/g, " ").trim() || "component";
 
-/** The line a folder's head shows: what it is and how many it made. */
-export function arrangementLine(name: string, root: ArrangementRoot, definition: EntityDefinition): string {
-  const made = madeCount(definition, name);
-  const what = isEntryUse(root) ? root.use : isArrangement(root) ? `${typeof root.count === "number" ? root.count : root.count} copies` : "";
-  return `${what} · ${made} shape${made === 1 ? "" : "s"}`;
-}
 
 /** A field for a formula: refused (and kept as it was) until it reads. */
 export function formulaField(label: string, value: Formula, set: (formula: Formula) => string | undefined): HTMLElement {
@@ -187,7 +171,7 @@ export function verbOf(step: Step, registry: Registry): string {
   return isMoveStep(step) ? "move" : "set";
 }
 
-/** Which steps' cards are open, by where they are, across the Inspector being built again; the last step's is open unless closed. */
+/** Which steps' cards are open, by where they are, across the bar being drawn again; the last step's is open unless closed. */
 const openSteps = new Map<string, boolean>();
 
 /** One step of a stack: on or off, up, down, a bin; its knobs or formulas and which copies it acts on, folded under its head. */
@@ -582,76 +566,6 @@ export function applyStrip(root: ArrangementRoot, ui: Ui, apply: (next: Arrangem
   return box;
 }
 
-/** The inside of an arrangement's folder: Apply, its stack and what it holds, and its tools. */
-export function arrangementPanel(name: string, root: ArrangementRoot, context: ComponentsContext): HTMLElement {
-  const { definition, registry } = context;
-  const ui: Ui = { registry, live: madeCount(definition, name) <= LIVE_UP_TO };
-  const status = el("p", "inspector-status");
-  status.setAttribute("role", "status");
-  const apply = (next: ArrangementRoot) => {
-    const refused = context.change(withArrangement(definition, name, next));
-    status.textContent = refused ?? "";
-    return refused;
-  };
-  const { parent, path, reach, ...made } = root;
-  const keep = (changed: Made) => apply({ ...(changed as ArrangementRoot), ...(parent === undefined ? {} : { parent }), ...(path === undefined ? {} : { path }), ...(reach === undefined ? {} : { reach }) });
-  // Its path (docs/path-plan.md): how far along it the copies sit; its place, turn and scale are its own lanes.
-  const pathBox = el("div", "path-settings");
-  if (Object.hasOwn(definition.components ?? {}, pathName(name))) {
-    const along = path?.along ?? 0;
-    const control = numberControl({
-      label: `${name} along its path`,
-      value: along,
-      scale: { min: 0, max: 1 },
-      home: 0,
-      key: `along:${name}`,
-      head: [el("span", "knob-name", "along")],
-      set: (value, final) => {
-        if (!final && !ui.live) return undefined;
-        const { along: _along, ...rest } = path ?? {};
-        const next = +(((value % 1) + 1) % 1).toFixed(3);
-        return apply({ ...root, path: next === 0 ? rest : { ...rest, along: next } });
-      },
-    });
-    pathBox.append(el("div", "sub-h", "Path"), control.element);
-  }
-  const strip = applyStrip(root, ui, (next) => {
-    const refused = apply(next);
-    if (refused === undefined) context.announce?.(`applied to ${name}`, definition);
-    return refused;
-  }, () => {
-    if (apply(repeatGroup(root, registry)) === undefined) context.announce?.(`${name} repeated`, definition);
-  });
-  const body = madeBody(made as Made, ui, keep, name);
-  const tools = el("div", "chips arrangement-tools");
-  const button = (label: string, title: string, then: () => void) => {
-    const b = el("button", "chip act", label);
-    b.type = "button";
-    b.ariaDescription = title;
-    b.addEventListener("click", then);
-    tools.append(b);
-  };
-  if (isEntryUse(root)) {
-    button("⚄ Dice", "Every knob rolled within its range", () => apply(rollRoot(root, registry, 1, Math.random)));
-    button("≈ Mutate", "Every knob nudged a little", () => apply(rollRoot(root, registry, 0.12, Math.random)));
-  }
-  button("Open as components", "Write what it made out as plain components, each changed by itself; the arrangement goes", () => {
-    const refused = context.change(openAsComponents(definition, name));
-    if (refused !== undefined) status.textContent = refused;
-    else context.announce?.(`${name} opened as ${madeCount(definition, name)} components`, definition);
-  });
-  // Apply, the library of steps, last and folded: what is on the group comes first.
-  const applying = el("details", "apply-fold");
-  applying.open = openHolds.get(`apply:${name}`) ?? false;
-  applying.addEventListener("toggle", () => openHolds.set(`apply:${name}`, applying.open));
-  applying.append(el("summary", "add-step", "＋ Apply a step"), strip);
-  // Its steps' knobs, closed until asked for, as every property is (step 222).
-  const layout = el("details", "apply-fold");
-  layout.open = openHolds.get(`layout:${name}`) ?? false;
-  layout.addEventListener("toggle", () => openHolds.set(`layout:${name}`, layout.open));
-  layout.append(el("summary", "add-step", isArrangement(root) ? "Layout" : "Look"), pathBox, body);
-  return el("div", "arrangement-panel", status, layout, applying, tools);
-}
 
 /** A layout's rooms in small: side by side, one under another, a grid, or one on another. */
 function roomsPicture({ use, count, columns }: { readonly use: string; readonly count: number; readonly columns?: number }): SVGSVGElement {
