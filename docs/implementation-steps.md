@@ -5951,3 +5951,15 @@ Checked: type check, tests (`test/compose.test.ts`), build, and in a browser emu
 - On a desktop the list kept its place only from the second press: how a thing is placed, shaped and looks is one view there, by any of its names.
 
 Checked: type check, tests, build; in Bars and Lotus, every link in Transform, Appearance and Layout pressed, a motion chosen, its amount typed and put away, with the place and size of everything else in the drawer the same to the pixel, on an emulated iPhone 13 at both heights, in Bars also at 320×568 and on a desktop. Not tried on a real phone.
+
+### Step 487: components and formulas local to a scene (the owner: "the singer shouldn't be accessible throughout the app, but it's certainly reusable within the component, within the scene it was created"; "if we can't, then the system should be able to publish or add to the library")
+
+`docs/scene-local-plan.md`. The owner chose that a scene keeps its own copy of what it takes from the library, and is offered the update.
+
+- **A scene has components and formulas of its own** (`src/scene/named.ts`), laid over the library for that scene alone, and used inside its components too. A formula that takes nothing is read by a link or a state's arrow, as an input is.
+- **Published by hand**, with what it needs (`web/named.ts`). Publish and Update are on a component's row and by a formula, only while there is something to do.
+- **The Singer is Choir's** (`web/scenes/singer.ts`), out of the library. Scenes and components on the device that use it, or any component of the library's, have their own copies from the first time they are read.
+- **A component made from a group with functions of its own** failed when used; it keeps them now.
+- **A formula of one's own, pressed while the line over it was being typed in**, was drawn again under the finger, and the press lost. It is not, and what was refused stays on its line with why.
+
+Checked: type check, tests (`test/named.test.ts`, `test/scene-names.test.ts`), build, bench, Choir's sheet, and on an emulated iPhone 13: a component made, published, used, updated and undone; Choir's Singer published; formulas made, published, put in from the library, refused where in use, linked, and read by an arrow. On a desktop, the list with Publish in it. Not tried on a real phone.

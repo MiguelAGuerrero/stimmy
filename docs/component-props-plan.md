@@ -46,7 +46,7 @@ Layouts of any count, each copy placed and valued by a formula; components as wh
 
 | | Before | Now |
 |---|---|---|
-| Written | six singers in a loop of code, with their racks and charts, each naming the two beside it | one Singer (`src/library/singer.ts`), and a layout of six |
+| Written | six singers in a loop of code, with their racks and charts, each naming the two beside it | one Singer (`web/scenes/singer.ts`), and a layout of six |
 | Rows in the editor's list | six, each its own seventeen things | one, `singers ×6`, over one Singer |
 | A seventh | a new entry, and its neighbours told | the count, and a place, a hue and a part for it |
 
@@ -61,9 +61,11 @@ Left alone, touched, and in all six singing, each starts and stops at the same t
 - **Touching a copy** in the scene, with Values open, is choosing it: it is lit and the others dulled. With All, every one is lit.
 - **Its states** are in States as anything's are. A value changed in one is a motion of the scene's; a change to the diagram is kept on the scene, whole, in place of the component's (`chartsOf`).
 
+**As built** (step 487): the Singer is Choir's own and no longer in the library; it can be published from there (`docs/scene-local-plan.md`).
+
 ## Not built
 
-1. A component of one's own (`web/parts.ts`) is not kept with values it takes; its states and voices are, since step 482. The Singer is built in, and cannot be opened to edit.
+1. A component of one's own is not given values it takes in the editor; its states and voices are kept, since step 482. The Singer cannot be opened to edit.
 2. One copy's own is of the values the component takes. A shape inside one copy, or its states, cannot be changed for that copy alone.
 3. States of a component in a group that has several inside each copy of another: refused.
 4. A shape's index formulas when it is put in a group of its own inside a copy: `i` is then the inner group's, as for any shape.
