@@ -5866,3 +5866,9 @@ Mockup: `docs/mockups/add-tabs.html`. The columns of step 350 had seven kinds si
 - At its lowest the drawer is still one row swiped along. On a phone on its side the images scroll, and so does the picker for a slot where it shares the drawer with a view.
 
 Checked: type check, tests, build; on an emulated phone at 390×780, 360×640 and 844×390, and at 1000×760 and 1400×900. Not tried on a real phone.
+
+### Step 478: the box round a ring takes in its line (the owner, of a ring of three with a stroke: "The selection box is off")
+
+The box was round the copies alone: three on a ring reach half as far to one side as to the other, so it cut through the line. A path with a stroke or a fill is something seen, and is now measured as one (`lineBox`, `web/main.ts`; `linedBounds`, `web/ui/shape-box.ts`), as thick as its stroke and as its knobs have it now. So is a path nested in another's copies. The box round the whole entity while it is moved, the framing of what is edited alone and the rows' pictures go by it too. A path that shows nothing is still boxed by its copies.
+
+Checked: type check, tests (`test/shape-box.test.ts`), build, and on an emulated iPhone 13, before and after: a ring with a stroke, one without, one moved, turned and scaled, and three rings on a ring. Not tried on a real phone.
