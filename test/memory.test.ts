@@ -6,7 +6,7 @@ import { createState, step, type Patch } from "../src/core/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { remembers } from "../web/ui/history.ts";
 import { useOf } from "../web/ui/links.ts";
-import { OFF_NOW, buildNodes, type NodeDefinition } from "../src/scene/index.ts";
+import { buildNodes, type NodeDefinition } from "../src/scene/index.ts";
 
 const DT = 1 / 120;
 /** Every memory called `of …`, run on what is given by the time; what each gives, by its name after that. */
@@ -20,7 +20,7 @@ function playing(of: "tap" | "hold", within = 4) {
   let t = 0;
   return {
     until(end: number, given: (t: number) => Record<string, number> = () => ({})) {
-      for (; t < end - DT / 2; t += DT) step(patch, state, Object.fromEntries(Object.entries({ tap: 0, hold: 0, x: 0, y: 0, ...given(t) }).map(([name, value]) => [name === "off now" ? OFF_NOW : `given ${name}`, value])), DT);
+      for (; t < end - DT / 2; t += DT) step(patch, state, Object.fromEntries(Object.entries({ tap: 0, hold: 0, x: 0, y: 0, ...given(t) }).map(([name, value]) => [`given ${name}`, value])), DT);
     },
     out: (name: string) => state.nodes[`${name}.amount`]!.output,
   };
@@ -117,21 +117,8 @@ test("a memory is linked as any motion: its tap, where it lands, and how far bac
 
 test("every memory gives from 0 to 1, or both ways where it has two sides, and only it says which event it remembers", () => {
   const all = Object.entries(LIBRARY.expressions!).filter(([name]) => remembers(name) !== undefined);
-  assert.equal(all.length, 13);
-  for (const [name, { outputs }] of all) assert.equal(outputs.amount, /Across|Up|Off/.test(name) ? "direction" : "level", name);
+  assert.equal(all.length, 11);
+  for (const [name, { outputs }] of all) assert.equal(outputs.amount, /Across|Up/.test(name) ? "direction" : "level", name);
   assert.equal(remembers("pulse"), undefined);
   assert.equal(remembers("tapCount#1"), "tap");
-});
-
-test("how far the last tap was from the scene's beat, kept until the next, with nothing to feed it", () => {
-  const it = taps();
-  const now = (off: number) => (t: number) => ({ ...at([0.5, 2])(t), "off now": t < 1 ? off : 0 });
-  it.until(0.4, now(-0.25));
-  assert.deepEqual([it.out("off"), it.out("timed")], [0, 0], "no tap yet");
-  it.until(1.8, now(-0.25));
-  near(it.out("off"), -0.25);
-  near(it.out("timed"), 0.75);
-  it.until(3, now(-0.25));
-  near(it.out("off"), 0);
-  near(it.out("timed"), 1);
 });
