@@ -376,6 +376,17 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     heard: true,
     glyph: "♪",
   },
+  bend: {
+    about: "how the person's own sounds are bent as they play, all of them: at rest they are as they were recorded; move its pitch, brightness and roughness by what moves the picture, and both change as one",
+    properties: {
+      pitch: { type: "number", rest: 0, range: { min: -24, max: 24 }, section: "sound", about: "semitones up or down, by its speed, as tape: 12 is twice as fast" },
+      bright: { type: "number", rest: 0, range: { min: -1, max: 1 }, section: "sound", label: "brightness", about: "its top taken off below 0, lifted above" },
+      rough: { type: "number", rest: 0, range: { min: -1, max: 1 }, section: "sound", label: "roughness", about: "driven until it rasps above 0, smoothed below" },
+    },
+    heard: true,
+    bends: true,
+    glyph: "≈",
+  },
   image: {
     about: "a picture that holds only light and cover, smoke or a wisp of it, in two colours of its own: one where light falls on it, one where it does not",
     properties: {

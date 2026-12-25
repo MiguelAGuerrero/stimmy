@@ -5664,3 +5664,11 @@ What is heard as an input, two fingers as an input, and four scenes made to find
 Not yet, in the order it would matter: a pinch that reaches the person's own sound; a pad in a session; rules made in the editor.
 
 Checked: type check, tests (`test/ear.test.ts`, `test/two-fingers.test.ts`, `test/heard-scenes.test.ts`), build; the four by the scene check; and in the studio on an emulated phone, with their real sounds from the pad, a roll, and two touches pinching and twisting. Not listened to, and not tried on a real phone.
+
+### Step 459: a pinch and a twist bend the sound itself (the owner: "imagine me pinching, twisting the scene, and that already confers a quality of sound")
+
+- **A `bend` component** (`src/library/components.ts`, `web/audio/bend.ts`): pitch, brightness and roughness of the person's own sounds as they play, properties like any other, so one value moves picture and sound. At rest nothing is changed.
+- **The ear hears the sound as bent**, so the picture follows it by the rules it had.
+- **Morph** has one, moved by two fingers: apart is higher and brighter, together lower and darker, round is rougher or smoother.
+
+Checked: type check, tests (`test/bend.test.ts`, `test/heard-scenes.test.ts`), build; the kind's sound measured on a tone, a saw, a chord and noise; and Morph in the studio on an emulated phone, two touches over a sound playing from the pad, the output's spectrum read. Not listened to, and not tried on a real phone.

@@ -12,7 +12,9 @@
 //
 // A finger plays it by where it is, up for high and right for rough. Two
 // fingers shape it, and its voice with it: apart is higher and brighter, round
-// is rougher, and what they did to it stays for the next sound.
+// is rougher, and what they did to it stays for the next sound. A sound of
+// one's own that is playing they bend as it plays (`tape`, web/audio/bend.ts),
+// and the shape follows what it has become.
 
 import { FINGER_FAR } from "../../src/library/index.ts";
 import type { EntityDefinition } from "../../src/scene/index.ts";
@@ -39,6 +41,8 @@ const SHAPE: EntityDefinition = {
     line: voice("strings", [], 48, { bright: 1200, space: 0.3 }),
     rasp: voice("sawtooth", [], 36, { bright: 900, space: 0.1 }),
     air: voice("wind", [], 60, { bright: 6000, space: 0.3 }),
+    // The sounds played over it, bent by the two fingers.
+    tape: { kind: "bend", properties: {} },
     caught: voice("bell", ["kept"], 72, { bright: 9000, strike: 0.85, ring: 1.6, space: 0.4 }),
     thump: voice("drum", ["kept"], 38, { bright: 2600, strike: 0.8, ring: 0.6, space: 0.2 }),
     opens: voice("choir", ["opened"], 52, { bright: 5000, strike: 0.8, ring: 3.4, space: 0.7 }),
@@ -101,7 +105,11 @@ const SHAPE: EntityDefinition = {
   nodes: written({
     ...STIMULUS,
     // The finger: where it came down, and where it has gone.
-    down: "note > 0.02 or hit > 0.02 and heardHit == 0 and heardLoud < 0.02 or finger > 0 or pinching > 0",
+    touched: "note > 0.02 or hit > 0.02 and heardHit == 0 and heardLoud < 0.02 or finger > 0 or pinching > 0",
+    // Two fingers never land or lift as one: over a sound, one alone is only heard once it is plain that it is alone.
+    playing: "since(heardLoud > 0.02) < 0.25",
+    alone: "pinching == 0 and since(not touched) > 0.15 and since(pinching > 0) > 0.3",
+    down: "touched and (not playing or alone)",
     fromTap: `clamp(0.5 + tapUp * ${FINGER_FAR / 2 / TOP}, 0, 1)`,
     fromTapAcross: `clamp(0.5 + tapAcross * ${FINGER_FAR / 2 / SIDE}, 0, 1)`,
     landsAt: "keep(fromTap, byFinger, 0.4)",
@@ -111,10 +119,11 @@ const SHAPE: EntityDefinition = {
     // Two fingers: added to what they did before, and kept.
     apart: "clamp(was(apart) + (pinching > 0) * (pinch - was(pinch)), -1, 1)",
     round: "clamp(was(round) + (pinching > 0) * (twist - was(twist)), -1, 1)",
+    bentTo: "14 * apart",
     // What is heard, whichever it is of.
     loudTo: "max(heardLoud, 0.75 * down)",
-    highTo: "keep(clamp(mix(heardHigh, isUp, down) + 0.6 * apart, 0, 1), loudTo > 0.04, 0.3)",
-    roughTo: "keep(clamp(mix(heardRough, isAcross, down) + 0.8 * round, 0, 1), loudTo > 0.04, 0.05)",
+    highTo: "keep(clamp(mix(heardHigh + 0.35 * apart, isUp + 0.6 * apart, down), 0, 1), loudTo > 0.04, 0.3)",
+    roughTo: "keep(clamp(mix(heardRough + 0.5 * round, isAcross + 0.8 * round, down), 0, 1), loudTo > 0.04, 0.05)",
     loud: towards("loud", "loudTo", 0.2, 0.035),
     high: towards("high", "highTo", 0.09),
     rough: towards("rough", "roughTo", 0.09),
@@ -169,7 +178,7 @@ const SHAPE: EntityDefinition = {
     set("haloWide", "halo.spread"), set("haloStrong", "halo.strength"), set("hue", "halo.fill.h"), set("dark", "dark.fill.l"), set("flashes", "flash.strength"),
     set("lineLevel", "line.level"), set("lineNote", "line.note"), set("lineBright", "line.bright"),
     set("raspLevel", "rasp.level"), set("raspNote", "rasp.note"), set("raspBright", "rasp.bright"), set("airLevel", "air.level"),
-    set("keptNote", "caught.note"),
+    set("keptNote", "caught.note"), set("bentTo", "tape.pitch"), set("apart", "tape.bright"), set("round", "tape.rough"),
   ],
   exposes: { properties: [], events: { kept: { when: "keeps" }, opened: { when: "unfolds" } } },
 };

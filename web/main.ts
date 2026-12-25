@@ -103,6 +103,7 @@ import { createSceneTouch, followsTouch, GESTURES } from "./scene-touch.ts";
 import { cameraNow, seenAt, seenThrough, unturned, type View } from "./render/view.ts";
 import { parseSoundSource } from "./sources/slices.ts";
 import { attachLooper, type Thing } from "./ui/looper.ts";
+import { bendOf } from "./audio/bend.ts";
 import { createPlayer } from "./audio/player.ts";
 import { createVoices, voicesOf } from "./audio/voices.ts";
 import { memorySoundStore, openSoundStore } from "./audio/store.ts";
@@ -873,6 +874,7 @@ function advance(now: number): void {
   drawing.sync(world, shownInScene, aloneView?.members);
       drawBackdrop();
       voices.sync(world, heardInScene);
+      player.bend(bendOf(world, heardInScene));
       voiceTouch.sync();
       hearHint.hidden = !voicesWait();
       picture.render(stage, camera, rootEffects(), drawing);
@@ -938,6 +940,7 @@ function advance(now: number): void {
   drawing.sync(world, shownInScene, aloneView?.members);
   drawBackdrop();
   voices.sync(world, heardInScene);
+  player.bend(bendOf(world, heardInScene));
   voiceTouch.sync();
   history_?.draw();
   states?.draw();
