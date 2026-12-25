@@ -23,6 +23,9 @@ export const sessionScale = (width: number, height: number): number => playScale
 /** How large a pattern so `tall` is drawn turned on its side, to reach every edge of a window wider than it is high. */
 export const lyingScale = (width: number, height: number, tall: number): number => Math.max(width / tall, height / WHOLE_IN);
 
+/** And one in a window higher than it is wide, where it stands: whole across, or larger, to reach the top and the bottom. */
+export const standingScale = (width: number, height: number, tall: number): number => Math.max(sessionScale(width, height), height / tall);
+
 /** Whether the pad is beside the scene, on a phone on its side, rather than under it. */
 export const padBeside = (): boolean => innerHeight <= 500;
 

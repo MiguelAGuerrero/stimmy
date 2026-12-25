@@ -5,12 +5,14 @@
 // hills are the same plain discs by night and by day.
 //
 //   a hold    the sun comes up, as long as it is held; let go, it sinks slowly
-//   a tap     the stars twinkle, from the finger on; by day, the sun flares
+//   a tap     a star goes up from the finger, over the hills, and the others
+//             twinkle from there on; by day, the sun flares
 //   a drag    the ridges slide past each other, the near ones further
 
 import type { EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
 import { colour, HELD, played, TAPPED } from "./build.ts";
+import { each } from "./pictured.ts";
 
 const ROUND = 168;
 const inside = { clip: "inside" } as const;
@@ -36,8 +38,21 @@ const LAND = {
     edge: { kind: "ring", properties: { radius: { rest: ROUND }, alpha: { rest: 0.35 }, ...colour("fill", 0.85, 0.06, 280) } },
     voice: played({ slots: { rest: { how: "Breathe", spot: "release" }, hold: { how: "Freeze", spot: "release" }, touch: { how: "Once", spot: "attack" } }, bends: { across: [{ to: "pitch", amount: 0.25 }] } }, undefined, { level: 0.4, note: 45, wave: 1, bright: 900 }),
   },
-  order: ["air", "sky", "stars", "haze", "sun", "far left", "far right", "middle", "near", "warmth", "blaze", "edge"],
+  order: ["air", "sky", "stars", "haze", "sun", "far left", "far right", "middle", "near", "struck", "warmth", "blaze", "edge"],
   arrangements: {
+    // Where it is touched the land is lit, and a star leaves for the sky.
+    struck: {
+      count: 6,
+      emits: { life: 1.5, on: "tap", rate: 0 },
+      path: { clip: "inside" },
+      steps: [{ set: { way: "rad(34 * (hash(throw * 7 + 1) - 0.5) + 14)", up: "260 * (1 - (1 - t) ^ 2.2)", x: "thrown(tap.x)", y: "thrown(tap.y)" } }],
+      each: {
+        light: { kind: "glow", blend: "add", properties: { spread: "20 + 95 * sqrt(t)", strength: "0.75 * min(1, t * 16) * (1 - t) ^ 2", "fill.l": 0.72, "fill.c": 0.11, "fill.h": "265 + 60 * hash(throw)" } },
+        ring: { kind: "ring", blend: "add", properties: { radius: "8 + 120 * sqrt(t)", width: "3 * (1 - t) + 0.5", alpha: "0.8 * (1 - t) ^ 2", "fill.l": 0.9, "fill.c": 0.06, "fill.h": 280 } },
+        tail: { ...each("streak", [0.95, 0.05, 90], [0.6, 0.12, 290], { frame: 3, x: "(up - 34) * sin(way)", y: "0 - (up - 34) * cos(way)", angle: "deg(way)", radius: "62 * (1 - t) + 8", stretch: 0.32, alpha: "min(1, t * 12) * (1 - t)" }), blend: "add" },
+        star: { ...each("glimmer", [0.99, 0.04, 90], [0.8, 0.12, 70], { frame: 2, x: "up * sin(way)", y: "0 - up * cos(way)", radius: "26 * (1 - t) + 4", alpha: "min(1, t * 12) * min(1, 3 * (1 - t))" }), blend: "add" },
+      },
+    },
     stars: {
       count: 46,
       path: { clip: "inside", y: -50 },
@@ -62,7 +77,7 @@ const LAND = {
         { to: "voice.note", scale: 12 }, { to: "voice.bright", scale: 3200 }, { to: "voice.level", scale: 0.25 },
       ],
     },
-    twinkle: { ...TAPPED, on: "stars (path)", knobs: { rise: 0.08, fall: 0.8 }, moves: [{ to: "stars › star (each).radius", scale: 3 }, { to: "haze.spread", scale: 40 }] },
+    twinkle: { ...TAPPED, on: "stars (path)", knobs: { rise: 0.08, fall: 0.8 }, moves: [{ to: "stars › star (each).radius", scale: 4 }, { to: "haze.spread", scale: 40 }, { to: "sun.radius", scale: 8 }] },
     breathing: { behaviour: "breathes", on: "sky", knobs: { period: 8 }, moves: [{ to: "air.strength", scale: 0.12 }, { to: "sun.radius", scale: 3 }] },
     // Nearer is further: the whole of its depth.
     past: {

@@ -5600,3 +5600,17 @@ In the launcher, a scene of one's own has **Export** in its ⋯, and **Import** 
 Not yet: exporting a built-in scene as it is (edited, it is one's own and can be); a file dropped on the launcher; a component by itself.
 
 Checked: type check, tests (`test/scene-file.test.ts`: every built-in scene through a file and played the same; names that clash; refusals; storage full), build; on an emulated iPhone 13 and at 1440 wide, exported from one browser and imported in another with its sound, from the launcher alone and over a scene. The share sheet was stood in for, not tried on a real phone.
+
+### Step 454: scenes that answer a tap where it lands, and patterns to the edge of an upright phone
+
+The scene checker (step 452), run over every scene, found taps that changed next to nothing and patterns with black above and below them. What answers now is made of what the scene is made of, thrown from where it is touched by an emitter on `tap`.
+
+- **Cloud**: a puff of it comes off at the finger, opens and is gone; the cloud springs further and more drops fall.
+- **Campfire**: fire goes up under the finger, and the sparks leave from there. They were held to 24 a second by how few there were (`count / life`); now 50.
+- **Incense**: a ring of smoke opens from the finger, beside the ring on the bowl.
+- **Dawn**: the land is lit where it is touched, and a star goes up from there over the hills.
+- **Kaleidoscope**: a flower of three lines opens as far out as the finger and on. It is even all round, so the folds show it wherever the finger is. The draw nearer lasts longer.
+- **Light show**: the ball sends a beam to where it is touched, and it lands as a pool of light, flatter on the floor.
+- **Wind bells**: a tap on the air is a puff of wind with petals on it, and the bells swing away from it, the nearest furthest: the evening tells each bell, by a route, how much reaches it.
+- **Patterns stand to the top and the bottom** (`standingScale`, `web/room.ts`): Current, Fault, Fur, Lace, Loom, Pelt, Tissue and Warp are drawn as much larger as an upright window asks in a session, as they already lay on their side in a wide one. No copies are added, so it costs no more to run.
+

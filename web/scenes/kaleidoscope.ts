@@ -4,7 +4,8 @@
 // forty shapes is the finished picture, folded. The effect is on the scene's root, an entity
 // with nothing to see, which hears what the person does anywhere.
 //
-//   a tap     the picture draws nearer, and the petals swell
+//   a tap     the picture draws nearer, the petals swell, and a flower opens
+//             through them, as far out as the finger and on
 //   a hold    the kaleidoscope turns, sweeping its wedge over the petals
 //   a drag    its middle is led over them, so all of it flows
 //   build-up  it turns by itself
@@ -24,6 +25,16 @@ const PETALS = {
     voice: played(BEHAVIOURS.Sparkle!, undefined, { level: 0.5, note: 69, wave: 1, bright: 6500 }),
   },
   arrangements: {
+    // Even all round, so that every fold of it is alike and none falls outside the wedge that is seen.
+    opened: {
+      count: 5,
+      emits: { life: 1.6, on: "tap", rate: 0 },
+      steps: [{ set: { from: "thrown(sqrt(tap.x * tap.x + tap.y * tap.y))" } }],
+      each: Object.fromEntries([0, 1, 2].map((k) => [`petal ${k}`, { kind: "form", properties: {
+        points: 12, pinch: 2.6, round: 2.6, radius: `max(4, (from - 14 + 190 * sqrt(t)) * ${1 - 0.24 * k})`, angle: 15 * k, fillAmount: 0, strokeWidth: `${11 - 3 * k} * (1 - t) + 1`,
+        alpha: `min(1, t * 14) * (1 - t) ^ 1.3`, "stroke.l": 0.84, "stroke.c": 0.17, "stroke.h": `360 * hash(throw) + ${45 * k}`,
+      } }])),
+    },
     // Bright slivers, tumbling: glass among the petals.
     slivers: {
       count: 26,
@@ -70,7 +81,7 @@ const PETALS = {
   },
   links: [],
   racks: {
-    flare: { ...TAPPED, on: "heart", moves: [{ to: "heart.radius", scale: 6 }, { to: "slivers › sliver (each).scale", scale: 1.2 }] },
+    flare: { ...TAPPED, on: "heart", knobs: { rise: 0.08, fall: 1.1 }, moves: [{ to: "heart.radius", scale: 14 }, { to: "slivers › sliver (each).scale", scale: 1.2 }] },
     tumbles: { behaviour: "spins", on: "slivers (path)", in: { speed: 0.02 }, moves: [{ to: "slivers › sliver (each).angle", scale: 360 }, { to: "slivers (path).angle", scale: -360 }] },
   },
   exposes: { properties: [], events: {} },
@@ -85,7 +96,7 @@ const WHOLE = {
   nodes: {},
   links: [],
   racks: {
-    zoom: { ...TAPPED, on: "mirror", moves: [{ to: "mirror.zoom", scale: 0.3 }, { to: "shine.amount", scale: 0.35 }] },
+    zoom: { ...TAPPED, on: "mirror", knobs: { rise: 0.08, fall: 1.1 }, moves: [{ to: "mirror.zoom", scale: 0.4 }, { to: "shine.amount", scale: 0.35 }] },
     push: { ...HELD, on: "mirror", moves: [{ to: "shine.amount", scale: 0.25 }] },
     turn: turnsBy("mirror", "push"),
     led: { behaviour: "followsFinger", on: "mirror", in: { finger: "drag", x: "dragAcross", y: "dragUp" }, knobs: { quick: 6, bounce: 0.1 }, moves: [{ to: "mirror.x", from: "across", scale: 90 }, { to: "mirror.y", from: "up", scale: -90 }] },

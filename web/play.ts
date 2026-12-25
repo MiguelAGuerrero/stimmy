@@ -16,7 +16,7 @@ import { effectsNow, type Picture } from "./render/effects.ts";
 import type { SceneDrawing } from "./render/draw.ts";
 import { softness } from "./render/shapes.ts";
 import { cameraNow, seenAt, seenThrough, unturned, type View } from "./render/view.ts";
-import { lyingScale, sessionScale } from "./room.ts";
+import { lyingScale, sessionScale, standingScale } from "./room.ts";
 import { createSceneTouch, type SceneTouch } from "./scene-touch.ts";
 import { chordAt } from "./sources/harmony.ts";
 import { STEP, stepsFor } from "./stepper.ts";
@@ -70,7 +70,7 @@ export interface Room {
   readonly foot: number;
 }
 
-/** `room`: how much there is to draw in. `calm`: Reduce Motion. `tall`: it is all pattern, so high, and in a wide window lies on its side to fill it. */
+/** `room`: how much there is to draw in. `calm`: Reduce Motion. `tall`: it is all pattern, so high, and fills the window, lying on its side in a wide one. */
 export function createPlay(definition: SceneDefinition, player: Player, drawn: DrawnWith, room: () => Room, calm: () => boolean, tall?: number): Play {
   return finish(creatingPlay(definition, player, drawn, room, calm, tall));
 }
@@ -98,7 +98,7 @@ export function* creatingPlay(definition: SceneDefinition, player: Player, drawn
   const voiceTouch = createVoiceTouch({ world, registry: LIBRARY, surfaces, played, touch: BINDINGS.touch, playing: all, paused: () => false, shown: all });
 
   const rootValues: Record<string, number> = {};
-  /** Turned on its side, a pattern reaches every edge of the window; upright, it is a scene like any other. */
+  /** Turned on its side, a pattern reaches every edge of a window wider than it is high. */
   const lies = () => {
     const { width, height, foot } = room();
     return tall !== undefined && width > height + foot;
@@ -106,15 +106,18 @@ export function* creatingPlay(definition: SceneDefinition, player: Player, drawn
   /** How large its pixel is drawn, before its camera. */
   const size = () => {
     const { width, height, foot } = room();
-    return lies() ? lyingScale(width, height + foot, tall!) : sessionScale(width, height);
+    if (lies()) return lyingScale(width, height + foot, tall!);
+    return tall === undefined ? sessionScale(width, height) : standingScale(width, height + foot, tall);
   };
   const view = (): View => {
     const { width, height, foot } = room();
     const root = world.root;
     const camera = root === undefined || calm() ? undefined : cameraNow(world.entities[root]!.definition, exposedInto(world, root, rootValues), world.placed[root]!, LIBRARY);
-    if (!lies()) return seenThrough({ x: width / 2, y: height / 2, scale: size() }, camera);
+    // A pattern goes on under the foot as over it.
+    const middle = { x: width / 2, y: (tall === undefined ? height : height + foot) / 2, scale: size() };
+    if (!lies()) return seenThrough(middle, camera);
     const { x, y, zoom, turn } = camera ?? { x: 0, y: 0, zoom: 1, turn: 0 };
-    return seenThrough({ x: width / 2, y: (height + foot) / 2, scale: size() }, { x, y, zoom, turn: turn + Math.PI / 2 });
+    return seenThrough(middle, { x, y, zoom, turn: turn + Math.PI / 2 });
   };
   const point = (at: { readonly x: number; readonly y: number }) => unturned(view(), at);
   const on = touch.onScreen(view, all);

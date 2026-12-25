@@ -45,7 +45,7 @@ const ORDER: readonly string[] = [
 /** The scenes gone through, and round again: every built-in one, any not in the order after those that are. */
 export const JOURNEY: readonly string[] = [...ORDER.filter((name) => Object.hasOwn(BUILT_IN, name)), ...Object.keys(BUILT_IN).filter((name) => !ORDER.includes(name))];
 
-/** Those that are all pattern, and how high each is, in scene pixels: in a wide window they lie on their side and fill it. */
+/** Those that are all pattern, and how high each is, in scene pixels: they fill the window, in a wide one lying on their side. */
 export const PATTERNS: Readonly<Record<string, number>> = { current: 550, loom: 590, fur: 500, pelt: 420, lace: 620, fault: 520, warp: 844, tissue: 520 };
 
 /** Seconds a scene has, and seconds it has at least from when it was last touched. */

@@ -5,7 +5,8 @@
 // what the wind and five lengths of cord make of one another.
 //
 //   a finger    brushes past them, and each swings the way it went, as hard
-//   a tap       knocks one
+//   a tap       knocks one; on the air, it is a puff of wind that opens from
+//               there, with petals on it, and the bells swing away from it
 //   a hold      is wind, more of it the longer it lasts, and petals on it
 //   rung enough the lantern is lit, one ring at a time, and night comes down;
 //               left alone, the evening comes back
@@ -16,7 +17,8 @@ import { soundNumber } from "../../src/library/index.ts";
 import type { ComponentUse, EntityDefinition, NodeDefinition, SceneDefinition } from "../../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
 import { chartBy, colour, looks } from "./build.ts";
-import { backdrop, everywhere, ridge, sounding } from "./pictured.ts";
+import { written } from "./lines.ts";
+import { backdrop, each, everywhere, ridge, sounding } from "./pictured.ts";
 
 const BELLS = [
   { x: -140, cord: 78, note: 81, hue: 25 },
@@ -120,7 +122,9 @@ const bell = ({ cord, note, hue }: (typeof BELLS)[number], i: number): EntityDef
       pushes: { op: "add", a: "back and air", b: "wind" },
       gains: { op: "multiply", a: "pushes", b: "dt" },
       "gains, brushed": { op: "add", a: "gains", b: "brushed" },
-      "gains, all": { op: "add", a: "gains, brushed", b: "knocked" },
+      puffed: { op: "multiply", a: "puff", b: 1.8 },
+      touches: { op: "add", a: "knocked", b: "puffed" },
+      "gains, all": { op: "add", a: "gains, brushed", b: "touches" },
       "speed now": { op: "add", a: "speed was", b: "gains, all" },
       speed: { op: "clamp", x: "speed now", min: -4, max: 4 },
       moves: { op: "multiply", a: "speed", b: "dt" },
@@ -173,7 +177,7 @@ const EVENING: EntityDefinition = {
     air: sounding("wind", 0.05, 1900, 57),
     night: sounding("crickets", 0, 9000),
   },
-  order: ["reach", "sky", "glow", "stars", "moon light", "moon", "hills", "land", "petals", "warm", "rail", "floor", "foot", "lantern", "flame", "ribs", "hat", "beam", "edge"],
+  order: ["reach", "sky", "glow", "stars", "moon light", "moon", "hills", "land", "petals", "puffs", "warm", "rail", "floor", "foot", "lantern", "flame", "ribs", "hat", "beam", "edge"],
   arrangements: {
     stars: {
       count: 60,
@@ -184,6 +188,19 @@ const EVENING: EntityDefinition = {
     ribs: { count: 4, path: { x: -112, y: 204 }, steps: [{ set: { y: "13 * (i - 1.5)" } }], each: { rib: { kind: "free", properties: { radius: 33, stretch: 1.04, tall: 0.05, corners: 4, "fill.l": 0.25, "fill.c": 0.07, "fill.h": 40, alpha: 0.6 } } } },
     hills: ridge(4, 118, 66, 0.4, 0.105, 320),
     land: ridge(9, 178, 44, 0.25, 0.075, 305),
+    puffs: {
+      count: 5,
+      emits: { life: 1.8, on: "tap", rate: 0 },
+      steps: [{ set: { x: "thrown(tap.x)", y: "thrown(tap.y)", out: "1 - (1 - t) ^ 2.5" } }],
+      each: {
+        air: { ...each("twirl", [0.95, 0.05, 50], [0.7, 0.11, 330], { radius: "28 + 120 * out", angle: "150 * out + 360 * hash(throw)", alpha: "0.6 * min(1, t * 14) * (1 - t) ^ 1.5" }), blend: "screen" },
+        ...Object.fromEntries(Array.from({ length: 9 }, (_, k) => {
+          const way = `(rad(${40 * k} + 30 * hash(throw * 9 + ${k})) + 1.1 * out)`;
+          const far = `(12 + (70 + 85 * hash(throw * 9 + ${k + 20})) * out)`;
+          return [`petal ${k + 1}`, { kind: "form", properties: { x: `${far} * cos${way}`, y: `${far} * sin${way} + 50 * t * t`, radius: `10 + 5 * hash(throw * 9 + ${k + 40})`, points: 2, pinch: 0.8, round: 0.8, stretch: `0.35 + 0.5 * wave(age * 0.9 + ${k / 9})`, angle: `${70 * k} + 220 * out`, "fill.l": 0.8, "fill.c": 0.15, "fill.h": 350 + 3 * k, alpha: "min(1, t * 20) * min(1, 2.5 * (1 - t))" } }];
+        })),
+      },
+    },
     petals: {
       count: 40,
       emits: { life: 6, rate: 1.2 },
@@ -194,6 +211,11 @@ const EVENING: EntityDefinition = {
   properties: {},
   nodes: {
     ...wind(0, 0.5),
+    // What a tap on the air is to each bell: away from it, and less the farther off it is.
+    ...written({
+      puffs: "hit > 0.05 and was(hit) <= 0.05",
+      ...Object.fromEntries(BELLS.flatMap(({ x }, i) => [[`off${i + 1}`, `${x / 300} - hitAcross`], [`puff${i + 1}`, `(2 * (off${i + 1} >= 0) - 1) * (1 - 0.6 * min(1, abs(off${i + 1})))`]])),
+    }),
     // Every ring lights the lantern a little, and it burns down by itself.
     "light was": { op: "previous", x: "light" },
     "burns by": { op: "multiply", a: "dt", b: -0.055 },
@@ -222,11 +244,11 @@ const EVENING: EntityDefinition = {
     falls: looks("", "nightfall", "sky", [{ to: "sky.fill.l", scale: -0.24 }, { to: "sky.fill.h", scale: -32 }, { to: "glow.strength", scale: -0.55 }, { to: "glow.fill.h", scale: -100 }, { to: "stars (path).opacity", scale: 1 }, { to: "moon.y", scale: -90 }, { to: "moon.fill.l", scale: 0.04 }, { to: "hills › hill (each).fill.l", scale: -0.17 }, { to: "land › hill (each).fill.l", scale: -0.12 }, { to: "night.level", scale: 0.13 }]),
     flickers: { behaviour: "drifts", on: "flame", knobs: { period: 1.7 }, moves: [{ to: "flame.x", from: "across", scale: 5 }, { to: "flame.y", from: "up", scale: -5 }] },
   },
-  exposes: { properties: [], events: {} },
+  exposes: { properties: [], events: { puffed: { when: "puffs", carry: Object.fromEntries(BELLS.map((_, i) => [`puff${i + 1}`, `puff${i + 1}`])) } } },
 };
 
 export const WIND_BELLS: SceneDefinition = {
-  inputs: { ...DEFAULT_INPUTS, rung: { shape: "moment", meaning: "one of the bells rang", label: "rung" } },
+  inputs: { ...DEFAULT_INPUTS, rung: { shape: "moment", meaning: "one of the bells rang", label: "rung" }, puff: { shape: "direction", meaning: "a puff of wind that reaches it, from the left or the right", label: "puff" } },
   entities: {
     evening: { definition: EVENING, racks: Object.keys(EVENING.racks!), position: { x: 0, y: 0 } },
     ...Object.fromEntries(BELLS.map((it, i) => {
@@ -234,5 +256,8 @@ export const WIND_BELLS: SceneDefinition = {
       return [`bell ${i + 1}`, { definition, racks: Object.keys(definition.racks!), position: { x: it.x, y: BEAM + it.cord } }];
     })),
   },
-  routes: BELLS.map((_, i) => ({ from: `bell ${i + 1}`, on: "rang", give: { to: "evening", input: "rung", value: 1 } })),
+  routes: BELLS.flatMap((_, i) => [
+    { from: `bell ${i + 1}`, on: "rang", give: { to: "evening", input: "rung", value: 1 } },
+    { from: "evening", on: "puffed", give: { to: `bell ${i + 1}`, input: "puff", value: `puff${i + 1}` } },
+  ]),
 };

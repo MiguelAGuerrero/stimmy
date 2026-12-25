@@ -93,7 +93,7 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   flywheel: { label: "Flywheel", about: "a heavy wheel whose speed plays its light, trails and clicks: hold to push it, let go and it coasts", scene: FLYWHEEL },
   ribbon: { label: "Ribbon", about: "a string of beads that follows your finger and sings as it goes: drag, or tap for a swell", scene: RIBBON },
   eclipse: { label: "Eclipse", about: "three inks that mix over a sun: hold to gather them into an eclipse, tap to part them, drag to move them", scene: ECLIPSE },
-  dawn: { label: "Dawn", about: "a landscape in layers: hold to bring the sun up, tap the stars, drag the hills past each other", scene: DAWN },
+  dawn: { label: "Dawn", about: "a landscape in layers: hold to bring the sun up, tap to send up a star, drag the hills past each other", scene: DAWN },
   lens: { label: "Lens", about: "a glass over a field, another world in it: drag to move it, hold to open it, tap for a wave", scene: LENS },
   moire: { label: "Moiré", about: "two sets of rings that cancel where they agree: drag one over the other, hold to grow it", scene: MOIRE },
   lattice: { label: "Lattice", about: "petals that cancel where they cross: tap for a wave, hold to fold them, drag to turn them", scene: LATTICE },

@@ -17,7 +17,7 @@ import { backdrop, each, everywhere, picture, ridge, sceneOf, sounding } from ".
 const rolling = (name: ImageName, pace = 1, from: number | string = 0) => `time * ${pace / FILMS[name]!.lasts} + ${from}`;
 // ---------------------------------------------------------------- Campfire
 //
-//   a tap     throws sparks, and wakes it from its embers
+//   a tap     flares up under the finger and throws sparks, and wakes it from its embers
 //   a hold    it roars
 //   a drag    the wind takes it
 
@@ -44,7 +44,7 @@ const FIRE = {
     crackle: sounding("fire", 0.12, 5000),
     wood: played({ slots: { touch: { how: "Once", spot: "hit" } }, bends: { across: [{ to: "pitch", amount: 0.3 }], strength: [{ to: "loudness", amount: 0.6 }] } }, undefined, { level: 0.45, note: 48, wave: soundNumber("wood"), bright: 4000 }),
   },
-  order: ["reach", "ground", "air", "smoke", "bed", "back", "flames", "left", "right", "coals", "front", "sparks", "thrown"],
+  order: ["reach", "ground", "air", "smoke", "bed", "back", "flames", "left", "right", "coals", "front", "sparks", "flares", "thrown"],
   arrangements: {
     back: stones(7, 180),
     front: stones(7, 0),
@@ -71,11 +71,20 @@ const FIRE = {
       steps: [{ set: { x: "(hash(throw * 7 + 1) - 0.5) * 90 + 26 * t * sin(3 * age + throw)", y: "-(130 + 90 * hash(throw * 7 + 2)) * age" } }],
       each: { spark: { ...each("glimmer", [0.97, 0.1, 75], [0.7, 0.2, 40], { frame: 2, radius: "9 * (1 - t) + 2", alpha: "min(1, t * 8) * (1 - t)" }), blend: "add" } },
     },
+    // Fire where it is touched, gone up in a moment.
+    flares: {
+      count: 5,
+      emits: { life: 1.1, on: "tap", rate: 0 },
+      steps: [{ set: { x: "thrown(tap.x)", y: "thrown(tap.y) - 70 * t" } }],
+      each: {
+        light: { kind: "glow", blend: "add", properties: { spread: "110 * (1 - 0.5 * t)", strength: "0.55 * min(1, t * 12) * (1 - t) ^ 2", "fill.l": 0.7, "fill.c": 0.18, "fill.h": 50 } },
+        body: { ...each("fire", [0.8, 0.17, 65], [0.42, 0.19, 30], { plays: rolling("fire", 1.6, "hash(throw * 3)"), y: -34, radius: "95 * min(1, 0.4 + t * 6)", stretch: 0.7, alpha: "min(1, t * 14) * (1 - t)" }), blend: "add" },
+      },
+    },
     thrown: {
-      count: 36,
-      emits: { life: 1.5, rate: 0 },
-      path: { y: 120 },
-      steps: [{ use: "flies", knobs: { speed: 330, uneven: 0.6, spread: 70, fall: 160 } }],
+      count: 60,
+      emits: { life: 1.2, rate: 0 },
+      steps: [{ use: "flies", knobs: { speed: 330, uneven: 0.6, spread: 110, fall: 260 } }, { set: { x: "x + thrown(tap.x)", y: "y + thrown(tap.y)" } }],
       each: { spark: { ...each("glimmer", [0.98, 0.09, 80], [0.7, 0.2, 40], { frame: 2, radius: "15 * (1 - t)", alpha: "1 - t" }), blend: "add" } },
     },
   },
@@ -92,7 +101,7 @@ const FIRE = {
   racks: {
     burns: looks("", "burning", "coals", [{ to: "flames (path).scale", scale: 0.65 }, { to: "flames (path).opacity", scale: 0.8 }, { to: "ground.strength", scale: 0.35 }, { to: "air.strength", scale: 0.2 }, { to: "sparks (path).rate", scale: 3 }, { to: "crackle.level", scale: 0.25 }]),
     roars: looks("", "roaring", "coals", [{ to: "flames (path).scale", scale: 1.15 }, { to: "flames (path).opacity", scale: 0.85 }, { to: "ground.strength", scale: 0.6 }, { to: "ground.spread", scale: 40 }, { to: "air.strength", scale: 0.45 }, { to: "smoke (path).y", scale: -70 }, { to: "sparks (path).rate", scale: 14 }, { to: "back › stone (each).fill.l", scale: 0.12 }, { to: "crackle.level", scale: 0.55 }, { to: "crackle.note", scale: -4 }]),
-    struck: { ...TAPPED, on: "coals", knobs: { rise: 0.04, fall: 0.6 }, moves: [{ to: "flames (path).scale", scale: 0.16 }, { to: "ground.strength", scale: 0.3 }, { to: "coals.spread", scale: 16 }, { to: "thrown (path).rate", scale: 70 }] },
+    struck: { ...TAPPED, on: "coals", knobs: { rise: 0.04, fall: 0.6 }, moves: [{ to: "flames (path).scale", scale: 0.3 }, { to: "ground.strength", scale: 0.4 }, { to: "coals.spread", scale: 24 }, { to: "thrown (path).rate", scale: 70 }] },
     leans: { behaviour: "eases", on: "coals", in: { to: "dragAcross" }, knobs: { time: 0.25 }, moves: [{ to: "flames (path).angle", scale: 24 }, { to: "smoke (path).angle", scale: 14 }, { to: "sparks (path).angle", scale: 28 }] },
     glows: { behaviour: "breathes", on: "coals", knobs: { period: 3.1 }, moves: [{ to: "coals.strength", scale: 0.25 }, { to: "ground.spread", scale: 9 }] },
   },
@@ -156,7 +165,7 @@ export const BLAST = sceneOf("ball", BALL);
 
 // ---------------------------------------------------------------- Incense
 //
-//   a tap     the bowl rings
+//   a tap     the bowl rings, and a ring of smoke opens from the finger
 //   a hold    mist comes in, and stays a while
 //   a drag    the smoke leans from the finger
 
@@ -174,7 +183,7 @@ const BOWL = {
     rings: played({ slots: { touch: { how: "Once", spot: "hit" }, go: { how: "Echo", spot: "hit" } }, bends: { across: [{ to: "pitch", amount: 0.3 }] } }, undefined, { level: 0.55, note: 57, wave: soundNumber("bowl"), bright: 7000 }),
     hush: sounding("wind", 0.05, 2600),
   },
-  order: ["reach", "room", "far", "under", "waves", "smoke", "bowl", "sheen", "rim", "ash", "stick", "tip", "mist"],
+  order: ["reach", "room", "far", "under", "waves", "smoke", "bowl", "sheen", "rim", "ash", "stick", "tip", "rounds", "mist"],
   arrangements: {
     // The same film twice, the one behind wider and turned over.
     smoke: {
@@ -189,6 +198,15 @@ const BOWL = {
       path: { y: 171 },
       steps: [],
       each: { wave: { ...each("ripple", [0.85, 0.08, 185], [0.45, 0.12, 200], { frame: 0, radius: "50 + 260 * sqrt(t)", tall: 0.32, alpha: "0.6 * (1 - t) ^ 2" }), blend: "add" } },
+    },
+    rounds: {
+      count: 6,
+      emits: { life: 2.8, on: "tap", rate: 0 },
+      steps: [{ set: { x: "thrown(tap.x)", y: "thrown(tap.y) - 34 * age", angle: "360 * hash(throw) + 30 * age" } }],
+      each: {
+        round: each("smoke ring", [0.95, 0.05, "185 + 130 * hash(throw * 3)"], [0.5, 0.11, "215 + 90 * hash(throw * 3)"], { radius: "26 + 125 * sqrt(t)", alpha: "0.95 * min(1, t * 14) * (1 - t) ^ 1.4" }),
+        light: { kind: "glow", blend: "add", properties: { spread: "80 * (1 - t)", strength: "0.4 * (1 - t) ^ 4", "fill.l": 0.7, "fill.c": 0.1, "fill.h": 185 } },
+      },
     },
     far: {
       count: 5,
@@ -225,7 +243,7 @@ export const INCENSE = sceneOf("bowl", BOWL);
 
 // ---------------------------------------------------------------- Cloud
 //
-//   a tap     it springs, and sheds a few drops
+//   a tap     it springs and sheds drops, and a puff of it comes off at the finger
 //   a hold    it is wrung: dark, and raining
 //   let go    the sky clears, and there is a rainbow
 
@@ -242,7 +260,7 @@ const WRUNG = {
     birds: sounding("birds", 0.1, 10000),
     note: played({ slots: { touch: { how: "Once", spot: "hit" }, go: { how: "Arp", spot: "hit" } }, bends: { across: [{ to: "pitch", amount: 0.4 }] } }, undefined, { level: 0.4, note: 69, wave: soundNumber("kalimba"), bright: 6000 }),
   },
-  order: ["reach", "sky", "low", "sun", "wisps", "bow", "away", "beyond", "hill", "behind", "pours", "drops", "cloud"],
+  order: ["reach", "sky", "low", "sun", "wisps", "bow", "away", "beyond", "hill", "behind", "pours", "drops", "cloud", "puffs"],
   arrangements: {
     away: ridge(3, 128, 50, 0.7, 0.07, 180),
     beyond: ridge(9, 165, 60, 0.61, 0.1, 158),
@@ -266,8 +284,19 @@ const WRUNG = {
       steps: [{ set: { x: "(hash(throw * 7 + 1) - 0.5) * 250", y: "200 * age + 330 * age * age" } }],
       each: { drop: each("streak", [0.95, 0.03, 230], [0.8, 0.07, 240], { frame: 3, radius: 24, stretch: 0.4, alpha: "0.75 * min(1, t * 8) * min(1, (1 - t) * 5)" }) },
     },
+    // Several to a puff, each gone its own way, so it opens as it goes.
+    puffs: {
+      count: 4,
+      emits: { life: 2.2, on: "tap", rate: 0 },
+      steps: [{ set: { x: "thrown(tap.x)", y: "thrown(tap.y) - 26 * t", out: "1 - (1 - t) ^ 2.5" } }],
+      each: Object.fromEntries(Array.from({ length: 7 }, (_, k) => {
+        const way = `(rad(${51 * k} + 30 * hash(throw * 7 + ${k})))`;
+        const far = `(${k === 0 ? 0 : 22} + ${k === 0 ? 12 : 62} * out)`;
+        return [`puff ${k + 1}`, each("cloud", [0.99, 0.012, 85], [0.8, 0.045, 260], { plays: `hash(throw * 7 + ${k + 20})`, x: `${far} * cos${way}`, y: `0.65 * ${far} * sin${way}`, radius: `${k === 0 ? 44 : 26} + 16 * hash(throw * 7 + ${k + 40}) + 14 * out`, stretch: 1.3, alpha: "min(1, t * 14) * (1 - t) ^ 1.2" })];
+      })),
+    },
     drops: {
-      count: 24,
+      count: 60,
       emits: { life: 1, rate: 0 },
       path: { x: -20, y: 10 },
       steps: [{ set: { x: "(hash(throw * 7 + 1) - 0.5) * 210", y: "60 * hash(throw * 7 + 2) + 330 * age * age" } }],
@@ -288,7 +317,7 @@ const WRUNG = {
     turns: { behaviour: "spins", on: "cloud", in: { speed: 0.06 }, moves: [{ to: "cloud.plays", scale: 1 }, { to: "behind.plays", scale: 1 }] },
     rains: looks("", "raining", "cloud", [{ to: "pours (path).rate", scale: 65 }, { to: "cloud.fill.l", scale: -0.28 }, { to: "cloud.shade.l", scale: -0.32 }, { to: "cloud.tall", scale: -0.2 }, { to: "cloud.stretch", scale: 0.12 }, { to: "behind.fill.l", scale: -0.32 }, { to: "behind.shade.l", scale: -0.3 }, { to: "sky.fill.l", scale: -0.27 }, { to: "sky.fill.c", scale: -0.04 }, ...["hill", "beyond", "away"].flatMap((it) => [{ to: `${it} › hill (each).fill.l`, scale: -0.24 }, { to: `${it} › hill (each).fill.c`, scale: -0.05 }]), { to: "low.strength", scale: -0.45 }, { to: "wisps (path).opacity", scale: -0.75 }, { to: "sun.strength", scale: -0.3 }, { to: "rain.level", scale: 0.6 }, { to: "birds.level", scale: -0.1 }]),
     clears: looks("", "after", "cloud", [{ to: "bow (path).opacity", scale: 0.9 }, { to: "bow (path).scale", scale: 0.08 }, { to: "sun.strength", scale: 0.3 }, { to: "sky.fill.l", scale: 0.05 }, { to: "hill › hill (each).fill.l", scale: 0.07 }, { to: "beyond › hill (each).fill.l", scale: 0.05 }, { to: "cloud.fill.h", scale: -20 }, { to: "cloud.shade.h", scale: 50 }, { to: "birds.level", scale: 0.15 }]),
-    springs: { ...TAPPED, on: "cloud", knobs: { rise: 0.08, fall: 0.6 }, moves: [{ to: "cloud.scale", scale: 0.12 }, { to: "behind.scale", scale: 0.08 }, { to: "drops (path).rate", scale: 22 }] },
+    springs: { ...TAPPED, on: "cloud", knobs: { rise: 0.08, fall: 0.9 }, moves: [{ to: "cloud.scale", scale: 0.2 }, { to: "behind.scale", scale: 0.13 }, { to: "drops (path).rate", scale: 60 }, { to: "sun.strength", scale: 0.25 }] },
     wrung: { ...HELD, on: "cloud", moves: [{ to: "cloud.scale", scale: -0.1 }] },
     pushed: { behaviour: "eases", on: "cloud", in: { to: "dragAcross" }, knobs: { time: 0.35 }, moves: [{ to: "cloud.x", scale: 70 }, { to: "behind.x", scale: 30 }, { to: "pours (path).x", scale: 70 }, { to: "drops (path).x", scale: 70 }] },
     drifts: { behaviour: "breathes", on: "cloud", knobs: { period: 8 }, moves: [{ to: "cloud.y", scale: 9 }, { to: "behind.y", scale: -6 }] },

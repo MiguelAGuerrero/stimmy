@@ -5,7 +5,8 @@
 // whether it flashes at whoever looks. So the spots go round the room with the
 // ball, twice as fast, in the lamps' colours, and none is placed by hand.
 //
-//   a tap     lights the mirror touched, and its spot with it; that lights the ones beside it on
+//   a tap     anywhere, the ball sends a beam there, and it lands as a pool of light
+//             on the ball, lights the mirror touched, and its spot with it; that lights the ones beside it on
 //             the ball's one long winding row, so light runs round the ball both ways and round the room
 //   a hold    haze: the ball spins up, and the rays are seen in it
 //   a drag    turns the ball on its cord; let go, it unwinds
@@ -128,6 +129,18 @@ const rays: Arrangement = {
   each: { ray: each("streak", [0.82, 0.1, HUE], [0.5, 0.15, HUE], { frame: 3, x: "0.55 * far", angle: 90, radius: "0.8 * far", stretch: 0.26, alpha: "shows" }) },
 };
 
+/** One sent where the finger is, from the ball: lying on the floor as the spots do, round on the curtain. */
+const beams: Arrangement = {
+  count: 6,
+  emits: { life: 1.6, on: "tap", rate: 0 },
+  path: { y: BALL },
+  steps: [{ set: { tx: "thrown(tap.x)", ty: "thrown(tap.y)", far: "sqrt(tx * tx + ty * ty)", tint: "360 * hash(throw * 3)", shown: `min(1, t * 16) * (1 - t) ^ 1.5 * clamp(far / 20 - ${R / 20}, 0, 1)`, low: `ty > ${FLOOR - BALL}` } }],
+  each: {
+    beam: { ...each("streak", [0.88, 0.12, "tint"], [0.5, 0.18, "tint"], { frame: 3, x: "0.5 * tx", y: "0.5 * ty", angle: "deg(atan2(ty, tx)) + 90", radius: "0.72 * far", stretch: 0.4, alpha: "min(1, 1.4 * shown)" }), blend: "add" },
+    pool: { kind: "disc", blend: "add", properties: { x: "tx", y: "ty", radius: "24 + 14 * sqrt(t)", tall: "1 - 0.6 * low", fillAmount: "0.7 * shown", shadowAmount: "0.8 * shown", shadowY: 0, shadowBlur: 34, "fill.l": 0.85, "fill.c": 0.11, "fill.h": "tint", "shadow.l": 0.7, "shadow.c": 0.17, "shadow.h": "tint" } },
+  },
+};
+
 // ---------------------------------------------------------------- the house
 
 /** Half of the curtain, from the middle out. */
@@ -170,8 +183,8 @@ export const RIG = {
     choir: sounding("choir", 0, 2600, 57),
     drum: { kind: "voice", strikes: ["step"], properties: { level: { rest: 0 }, note: { rest: 50 }, wave: { rest: soundNumber("drum") }, bright: { rest: 2600 }, strike: { rest: 0 }, ring: { rest: 0.6 } } },
   },
-  order: ["reach", "night", "stars", "dawn", "left", "right", "floor", "left below", "right below", "polish", "haze", "rays", "cord", "ball", "mirrors"],
-  arrangements: { rays, mirrors },
+  order: ["reach", "night", "stars", "dawn", "left", "right", "floor", "left below", "right below", "polish", "haze", "rays", "beams", "cord", "ball", "mirrors"],
+  arrangements: { rays, beams, mirrors },
   properties: {},
   nodes: { landed: { preset: "gate", input: "hit" } },
   charts: {
