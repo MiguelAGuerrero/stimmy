@@ -106,6 +106,13 @@ export function createSceneTouch(world: Scene, registry: Registry, surfaces: Sur
             const far = (v: number) => Math.min(1, Math.max(-1, v / FINGER_FAR));
             for (const { owner, place } of holds) if (place !== undefined) signals.push({ input: spot.across, value: far(place.x), to, by: owner, place }, { input: spot.up, value: far(-place.y), to, by: owner, place });
           }
+          // A flick gives which way it went, as far as it is strong.
+          const flies = wordOf(input)?.flies;
+          if (flies !== undefined) for (const { owner, value, place, way } of holds) {
+            if (way === undefined) continue;
+            const from = { to, by: owner, ...(place === undefined ? {} : { place }) };
+            signals.push({ input: flies.across, value: way.across * value, ...from }, { input: flies.up, value: way.up * value, ...from });
+          }
           // What is touched, for what goes to it wherever it is (found.ts): as long as the touch lasts, tapped or held.
           const { finds } = wordOf(input === BINDINGS.touch.hold ? BINDINGS.touch.tap : input) ?? {};
           if (finds !== undefined) {

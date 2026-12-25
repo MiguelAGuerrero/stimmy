@@ -11,6 +11,7 @@
 //   tap count, pace, recent, strength, steady, across, up  the taps lately, each as something to link
 //   hold length, count, recent, strength  the holds lately, the same
 //   follows finger, looks at finger  go to where the finger is, with weight; turn to face it
+//   flies off  goes the way it is flicked, and springs home
 //   drifts  moves about by itself, each copy its own way
 //   charges  builds while held, bursts when let go
 //   leads  takes up the pace it is tapped at, and slows it to a calm breath
@@ -552,6 +553,48 @@ export const GOES_TO_TOUCH = {
     across: { op: "add", a: "way.across", b: 0 },
     up: { op: "add", a: "way.up", b: 0 },
     amount: { op: "add", a: "nears.across", b: 0 },
+  },
+} as const satisfies ExpressionDefinition;
+
+/**
+ * Goes off the way it is flicked, as far as the flick was fast, and springs
+ * home after `away` seconds; at 0 it stays where it was sent, and the next
+ * flick sends it from the middle again. Its way there is `followsFinger`'s.
+ */
+export const FLIES_OFF = {
+  about: "goes off the way it is flicked, and springs home",
+  label: "flies off",
+  takes: { flick: { input: "flick" }, x: { input: "flickAcross" }, y: { input: "flickUp" } },
+  inputs: {
+    flick: "moment",
+    x: { shape: "direction", default: 0, label: "across", about: "which way, left to right, as far as it is fast" },
+    y: { shape: "direction", default: 0, label: "up", about: "which way, down to up, as far as it is fast" },
+  },
+  outputs: { across: "direction", up: "direction", speed: "level" },
+  place: { across: "across", up: "up", far: FINGER_FAR },
+  knobs: {
+    far: { default: 0.5, min: 0, max: 1, about: "how far the fastest flick sends it" },
+    away: { default: 0.35, min: 0, max: 10, about: "seconds before it comes home; at 0 it stays" },
+    quick: { default: 10, min: 2, max: 30, about: "how quickly it goes; low is heavy" },
+    bounce: { default: 0.35, min: 0, max: 0.9, about: "how far it goes past" },
+  },
+  nodes: {
+    sent: { preset: "gate", input: "flick" },
+    ever: { op: "latch", value: 1, when: "sent.on" },
+    wayX: { op: "latch", value: "x", when: "sent.on" },
+    wayY: { op: "latch", value: "y", when: "sent.on" },
+    toX: { op: "multiply", a: "wayX", b: "$far" },
+    toY: { op: "multiply", a: "wayY", b: "$far" },
+    since: { op: "age", reset: "flick", limit: 11 },
+    stays: { op: "compare", a: "$away", test: "<=", b: 0 },
+    lately: { op: "compare", a: "since", test: "<", b: "$away" },
+    minded: { op: "add", a: "stays", b: "lately" },
+    asked: { op: "multiply", a: "minded", b: "ever" },
+    out: { op: "compare", a: "asked", test: ">", b: 0 },
+    way: { expression: "followsFinger", in: { finger: "out", x: "toX", y: "toY" }, knobs: { quick: "$quick", bounce: "$bounce" } },
+    across: { op: "add", a: "way.across", b: 0 },
+    up: { op: "add", a: "way.up", b: 0 },
+    speed: { op: "add", a: "way.speed", b: 0 },
   },
 } as const satisfies ExpressionDefinition;
 
