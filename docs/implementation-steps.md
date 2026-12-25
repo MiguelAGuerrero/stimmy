@@ -5872,7 +5872,7 @@ Checked: type check, tests, build; on an emulated phone at 390×780, 360×640 an
 Every shape, layout and image was added, looked at in every view, grouped, undone and removed on an emulated phone, and random edits were made to scenes and to components of one's own, each reopened after. What was wrong:
 
 - **A component edited could stop what uses it from opening**: a Singer added inside a component that a scene held in a ring of rings was kept, and the scene then would not open and was offered for deletion. The edit is refused where it is made, and says what uses the component (`brokenBy`, `web/parts.ts`; `rebuild` in `web/main.ts`). What did not open before is not held against it.
-- **A voice added inside a component stopped every later edit there from being kept**, and states added there were dropped without a word: a component keeps its groups and their motions. Neither was offered while one was edited, until step 480 kept them.
+- **A voice added inside a component stopped every later edit there from being kept**, and states added there were dropped without a word: a component keeps its groups and their motions. Neither was offered while one was edited, until step 481 kept them.
 - **The Slots view** put its handles in a corner for a group that nothing places (Mandala, Constellation, a plain group): its copies are read as they are arranged (`copiesOf`, `web/ui/reach.ts`).
 - **A component's value typed past its range** (a Singer's flicker at 0) was an error: held to its range, as its slider is.
 - A size linked below nothing drew its picture with a width below nothing (`web/ui/value-pictures.ts`), and a refusal in Add was said twice.
@@ -5893,7 +5893,19 @@ The box was round the copies alone: three on a ring reach half as far to one sid
 
 Checked: type check, tests (`test/shape-box.test.ts`), build, and on an emulated iPhone 13, before and after: a ring with a stroke, one without, one moved, turned and scaled, and three rings on a ring. Not tried on a real phone.
 
-### Step 480: a component of one's own keeps its voices and its states (the owner: "build that.")
+### Step 480: how far off the beat a tap was, and a beat missed (the owner, of `docs/mockups/judging.html`: "It feels right")
+
+- **Two words in a formula**, `tap.off` (-1 early, 1 late) and `tap.timed` (1 on the beat, 0 not), of the last tap on that thing, kept until the next. Both 0 before there is one (`src/library/senses.ts`).
+- **Two memories**, `tap early or late` and `tap on the beat`, linked and read by arrows as the others are (`TAP_MEMORY`). A motion may now read how far off now is with nothing to feed it (`OFF_NOW`, `src/scene/expression.ts`).
+- **`missed beat`**, an input of the scene's: a beat that passed with no tap on it, up to a bar after the last tap (`misses`, `src/scene/beat.ts`).
+- **`room`** on a scene's `beat`, how much of half a beat is on it: 0.6 without it, as before. Not in the editor.
+- An arrow's line for what has two sides now goes from -1 to 1 (`spanOf`, `web/ui/state-chart.ts`).
+
+Not built: a tune's notes, or a breath, as what a touch is judged against; Bud still works its own out.
+
+Checked: type check, tests, build, `npm run bench` (no slower), and on an emulated iPhone 13: a disc whose size and place read the two words, one that jumps at a missed beat, and both offered in the formula line and the tray. Not tried on a real phone.
+
+### Step 481: a component of one's own keeps its voices and its states (the owner: "build that.")
 
 - **A voice** in a component is held as its shapes are, and says which part of a copy it is on ("@ › row"): each copy has its own, played by a touch on that part of it (`playsOn`, `src/scene/arrange.ts`; `partFrom` and `definitionOf`, `web/parts.ts`). Its loudness and pitch play that copy's motions and states alone.
 - **States** are kept by what has them: all of the component ("@") or anything in it ("@ › dot (each)"). Each copy of what uses it is in one of its own (`chartedOn`, `src/scene/component.ts`; `chartsOn`, `src/scene/entity.ts`). Those of a group's own copies inside a component (states inside a state) are shared by every copy that uses it.

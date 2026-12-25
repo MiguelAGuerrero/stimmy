@@ -42,6 +42,7 @@ import { alike, drivenBy } from "./drives.ts";
 import { componentIcon, icon, type IconName } from "./icons.ts";
 import { baseOf, movesOn } from "./links.ts";
 import { MEMORIES } from "./history.ts";
+import { wordOf } from "../vocabulary.ts";
 import type { ShownValue } from "./measures.ts";
 import { reveal } from "./shell.ts";
 import { numberControl, type Scale } from "./number.ts";
@@ -321,7 +322,11 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     if (read === "time") return { min: 0, max: 10 };
     if (isMeeting(read)) return MEETS[read];
     const knob = knobOf(read);
-    if (knob === undefined) return { min: 0, max: 1 };
+    if (knob === undefined) {
+      const memory = memoryOf(read);
+      const shape = memory === undefined ? wordOf(read)?.shape : hooks.registry.expressions?.[memory.expression]?.outputs.amount;
+      return { min: shape === "direction" ? -1 : 0, max: 1 };
+    }
     const channel = knob.channels?.indexOf(read) ?? -1;
     if (channel >= 0) return { min: 0, max: [1, 0.4, 360][channel]! };
     const base = baseOf(knob);
