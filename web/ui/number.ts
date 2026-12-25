@@ -19,7 +19,7 @@
 //     is true, so the page can leave the panel as it is until it is let go of;
 //   - a double tap on the thumb puts it back to `home`, if there is one.
 // Arrows move it by a hundredth of the track, with Shift a tenth; Home and End go to the ends.
-// A place (`open`) has no ends: dragged past the track's it goes on, and let go of, the track is made longer (`placeScale`).
+// A place (`open`) has no ends: dragged past the track's it goes on, and let go of, the track moves along to it, as long as before (`placeScale`).
 // A count (`whole`) takes whole numbers only: the thumb goes from one to the next.
 
 import { CURVES, type Curve } from "../../src/core/index.ts";
@@ -32,7 +32,7 @@ export interface Scale {
   readonly log?: boolean;
   /** A count: it takes whole numbers only, dragged or typed. */
   readonly whole?: boolean;
-  /** Its ends are only where the track is now, of a number that has none (a place): the least the track reaches either way. */
+  /** Its ends are only where the track is now, of a number that has none (a place): how far it reaches either side of its middle. */
   readonly open?: number;
   /** Its top was worked out from the value, which has none of its own: it holds still between edits (`steady`). */
   readonly loose?: boolean;
@@ -59,13 +59,13 @@ export function steady(key: string | undefined, value: number, scale: Scale): Sc
 export const counted = (scale: Scale, whole: boolean | undefined): Scale => (whole === true ? { ...scale, whole } : scale);
 
 /**
- * A track for a place, which may be anywhere: as far as `room` either way, doubled until `value` is clear of its ends,
- * so there is always further to drag it.
+ * A track for a place, which may be anywhere: as far as `room` either side of 0, or, for a `value` near its ends or past
+ * them, moved along to it. It is never longer: a drag goes as far wherever the place is, where a track that grew with
+ * the value made each one go twice as far as the last.
  */
 export function placeScale(value: number, room = PLACE_ROOM): Scale {
-  let reach = room;
-  while (Number.isFinite(value) && Math.abs(value) > 0.8 * reach) reach *= 2;
-  return { min: -reach, max: reach, open: room };
+  const middle = Number.isFinite(value) && Math.abs(value) > 0.8 * room ? Math.round(value / room) * room : 0;
+  return { min: middle - room, max: middle + room, open: room };
 }
 /** About half the frame a scene is seen in: across it in one drag. */
 const PLACE_ROOM = 200;
@@ -342,7 +342,7 @@ export function numberControl(options: NumberOptions): NumberControl {
   root.append(head, track, why);
 
   const fraction = (v: number) => toFraction(v, scale);
-  /** A place let go of has room to go on either way: its track is as long as that takes. */
+  /** A place let go of has room to go on either way: its track moves along to it. */
   function clearOfEnds(): void {
     if (scale.open === undefined) return;
     scale = placeScale(value, scale.open);
@@ -352,8 +352,8 @@ export function numberControl(options: NumberOptions): NumberControl {
   function place(): void {
     const f = fraction(value);
     thumb.style.left = `${100 * f}%`;
-    // The fill runs from 0 where the track crosses it (a position), else from the min.
-    const base = options.zero === true && scale.min < 0 && scale.max > 0 ? fraction(0) : 0;
+    // The fill runs from 0 where the track crosses it (a position), or from the end nearer it on a place's; else from the min.
+    const base = scale.open !== undefined || (options.zero === true && scale.min < 0 && scale.max > 0) ? fraction(0) : 0;
     fill.style.left = `${100 * Math.min(base, f)}%`;
     fill.style.width = `${100 * Math.abs(f - base)}%`;
     zero.hidden = !(options.zero === true && scale.min < 0 && scale.max > 0);

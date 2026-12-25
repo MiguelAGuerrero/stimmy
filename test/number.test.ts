@@ -60,11 +60,12 @@ test("what is drawn to a whole number says it is a count", () => {
   assert.equal(LIBRARY.effects!.kaleidoscope!.properties.folds!.whole, true);
 });
 
-test("a place has no ends: its track is longer than wherever it is, and goes on past them", () => {
+test("a place has no ends: its track moves along to wherever it is, never longer, and goes on past its ends", () => {
   assert.deepEqual([placeScale(0).min, placeScale(0).max], [-200, 200]);
   for (const at of [0, 99, 160, 161, 200, -350, 5000]) {
     const scale = placeScale(at);
-    assert.ok(scale.max > Math.abs(at) && scale.min < -Math.abs(at), `${at} has room either side`);
+    assert.ok(scale.max > at && scale.min < at, `${at} has room either side`);
+    assert.equal(scale.max - scale.min, 400, "a drag goes as far wherever it is");
     assert.ok(Math.abs(fromFraction(toFraction(at, scale), scale) - at) < 1e-9);
   }
   assert.equal(fromFraction(1.5, placeScale(0)), 400);

@@ -72,9 +72,12 @@ export function valueTile(row: ValueRow, { movers, armed, open }: TileOptions): 
   return { element, now: () => (level.style.width = at(".num-now")?.style.left ?? level.style.width) };
 }
 
+/** How far a finger goes across a tile for the whole of its value's track, in px, however wide the tile: for a place, a unit a px. */
+export const TRAVEL = 400;
+
 /**
  * A drag across a tile moves its value, as its picture says it would: its
- * level follows the finger, finer further down, as on the slider it stands
+ * level goes the way the finger does, finer further down, as on the slider it stands
  * for. A touch that stays opens it. When it last was; nothing for one that is not a number (a choice).
  */
 function slides(tile: HTMLButtonElement, row: ValueRow, moved: () => void): { readonly at: number } | undefined {
@@ -86,7 +89,7 @@ function slides(tile: HTMLButtonElement, row: ValueRow, moved: () => void): { re
   tile.addEventListener("pointerdown", (event) => {
     // A formula's number is one of the things in it; and in the tray a drag scrolls along the values.
     if (event.button !== 0 || tile.matches(".fx-tile, .canvas-views > *")) return;
-    const { bottom, width } = tile.getBoundingClientRect();
+    const { bottom } = tile.getBoundingClientRect();
     let [x, f] = [event.clientX, toFraction(number.value, number.scale)];
     let letGo: (() => void) | undefined;
     const move = (e: PointerEvent) => {
@@ -97,7 +100,7 @@ function slides(tile: HTMLButtonElement, row: ValueRow, moved: () => void): { re
         letGo = grab();
         tile.setPointerCapture(e.pointerId);
       }
-      f += ((e.clientX - x) / width) * fineFactor(Math.max(e.clientY - bottom, 0));
+      f += ((e.clientX - x) / TRAVEL) * fineFactor(Math.max(e.clientY - bottom, 0));
       if (number.scale.open === undefined) f = Math.min(Math.max(f, 0), 1);
       x = e.clientX;
       number.drag(fromFraction(f, number.scale));

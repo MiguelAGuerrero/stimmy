@@ -5347,3 +5347,13 @@ Checked: type check, tests (`test/undo-kept.test.ts`), build; on an emulated iPh
 A scene's card on a desktop said how to play it, in a tooltip. It is gone (`web/ui/launcher.ts`), so no scene is explained anywhere. The lines stay in `web/scenes/index.ts`, for whoever works on a scene.
 
 Checked: type check, tests, build; on a desktop, no card in the launcher has a tooltip.
+
+### Step 431: a value's tile goes no faster than the finger, and never moves (the owner: "The sensitivities on these pills are a bit too high. I just nearly swiped it and got into the incredibly absurd ranges"; "there's layout shifting. If some of the values get large, the pills will shift in rows")
+
+Steps 415 and 423 together: a place's track grew with its value, and a tile's own width, about 90 px, was the whole of that track, so each swipe of a tile went about twice as far as the last. Eight of 50 px took "down" from 0 to -36,882.
+
+- **A place's track is always as long** (`placeScale`, `web/ui/number.ts`): 400 units, moved along to where the place is rather than made longer. There is still no cap, and a slider goes as far for as much wherever the place is.
+- **A tile's track is 400 px of finger, whatever its width** (`TRAVEL`, `web/ui/value-tiles.ts`): a unit a px for a place, under a degree a px for a turn. The same eight swipes give -336.
+- **Tiles in columns** at the drawer's usual height: one size, the name over the number, so a longer number moves none of them; one too long for its tile is cut short there and whole in its formula.
+
+Checked: type check, tests (`test/number.test.ts`), build; on an emulated iPhone 13, the eight swipes before and after, every tile in the same place with "down" at -381160, and Shape and Appearance.
