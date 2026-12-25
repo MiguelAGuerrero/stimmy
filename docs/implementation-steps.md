@@ -5830,3 +5830,18 @@ Checked: type check, tests (`test/pull.test.ts`), build, and by touch on an emul
 - No sound is marked with it, and a formula has no word for it yet.
 
 Checked: type check, tests (`test/flick.test.ts`), build; on an emulated iPhone 13, the circle's disc linked to `flies off` and flicked up and to the right, there and back. Not tried on a real phone.
+
+### Step 475: a double tap
+
+- **In Play** a second tap on the same thing, within 0.35 s and a thumb's width of the first, gives `doubleTap` as well as its own `hit`: a tap is still felt at once, and never waits to know whether another comes (`createDoubles`, `web/ui/gestures.ts`). On the scene and on the pad's zones, in every scene. A third tap begins again.
+- **In Edit**, twice on nothing with the view moved or zoomed puts it back as it was. Where it had not been moved, a second tap goes out a level, as before.
+
+Checked: type check, tests (`test/flick.test.ts`), build, and by touch on an emulated iPhone 13. Not tried on a real phone.
+
+### Step 476: two fingers tapped to undo, three to redo
+
+- **In Edit, on the scene**, after drawing apps: two fingers down and up within 0.35 s, neither moving more than a tremble, undo, and three redo (`createFingerTaps`, `web/ui/finger-taps.ts`; `taps` in `web/main.ts`). Wherever they land, on nothing, on the shape chosen or on its handles.
+- What each finger would have done by itself is not done: nothing is chosen or linked, the view does not creep, and a pinch on the shape chosen sizes it only once a finger has gone six pixels.
+- Not while the scene is tried, nor where a touch plays (a voice's view), nor with a finger on the drawer. Those of the Sounds have a history of their own, and it is still by its buttons.
+
+Checked: type check, tests (`test/finger-taps.test.ts`), build, and by touch on an emulated iPhone 13: a disc moved twice, undone twice on it, redone, and the same beside it; two taps on nothing with the view zoomed. Not tried on a real phone.

@@ -9,7 +9,7 @@ import { buildNodes, createScene, stepScene, type NodeDefinition, type SceneDefi
 import { BINDINGS } from "../web/bindings.ts";
 import { createSceneTouch } from "../web/scene-touch.ts";
 import { createSurfaces } from "../web/surfaces.ts";
-import { FLICK_FROM, FULL_FLICK, giveFlick, startDrag } from "../web/ui/gestures.ts";
+import { createDoubles, FLICK_FROM, FULL_FLICK, giveFlick, startDrag } from "../web/ui/gestures.ts";
 import { createHand } from "../web/ui/hand.ts";
 import { DEFAULT_INPUTS, isLanding, soundWords } from "../web/vocabulary.ts";
 
@@ -86,4 +86,25 @@ test("flies off: as far as the flick was fast, home again, or, at away 0, it sta
   near(sent(0.5, { away: 1 }).most, 0.25);
   assert.equal(sent(1).ends, 0);
   near(sent(-0.5, { away: 0 }).ends, -0.25);
+});
+
+test("a double tap is a second one on the same thing, near and soon, the first let go of; a third begins again", () => {
+  const twice = ([on, x, at]: [string, number, number], lifts: number | undefined = 0) => {
+    const doubles = createDoubles();
+    assert.ok(!doubles.landed("one", 0, 0, 0));
+    if (lifts !== undefined) doubles.lifted(lifts, 0);
+    return { was: doubles.landed(on, x, 0, at), doubles };
+  };
+  const { was, doubles } = twice(["one", 20, 0.2]);
+  assert.ok(was);
+  doubles.lifted(20, 0);
+  assert.ok(!doubles.landed("one", 20, 0, 0.4), "three are a double and one");
+  assert.ok(!twice(["two", 0, 0.2]).was, "another thing");
+  assert.ok(!twice(["one", 0, 0.5]).was, "late");
+  assert.ok(!twice(["one", 60, 0.2]).was, "far");
+  assert.ok(!twice(["one", 0, 0.2], 90).was, "the first was dragged off");
+  const both = createDoubles();
+  both.landed("one", 0, 0, 0);
+  assert.ok(!both.landed("one", 20, 0, 0.1), "two fingers at once");
+  assert.ok(!soundWords().includes("doubleTap") && !isLanding("doubleTap"));
 });

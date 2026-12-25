@@ -39,9 +39,10 @@ export interface Bindings {
    * gives `hold` until it lifts. Both carry `strength`, worked out from the
    * touch's properties as it lands. Moved, it gives `drag` too, with where it
    * is and how fast it goes, until it lifts; and `flick` if it was still going
-   * then, as strong as it was fast.
+   * then, as strong as it was fast. Tapped again where it was, soon after, it
+   * gives `double` as well as `tap`.
    */
-  readonly touch: { readonly tap: string; readonly hold: string; readonly drag?: string; readonly flick?: string; readonly strength?: Strength };
+  readonly touch: { readonly tap: string; readonly hold: string; readonly drag?: string; readonly flick?: string; readonly double?: string; readonly strength?: Strength };
   /** Keys, by `KeyboardEvent.key` in lower case, and the input each holds while it is down. */
   readonly keys: Readonly<Record<string, string>>;
 }
@@ -57,6 +58,7 @@ export const BINDINGS: Bindings = {
     hold: "note",
     drag: "drag",
     flick: "flick",
+    double: "doubleTap",
     strength: [{ of: "centre", from: 0.4, to: 1 }],
   },
   keys: { f: "note", j: "hit" },
@@ -64,6 +66,6 @@ export const BINDINGS: Bindings = {
 
 /** Every input the hand gives under `bindings`, each once: these are pads, not sliders. */
 export function played(bindings: Bindings): string[] {
-  const { tap, hold, drag, flick } = bindings.touch;
-  return [...new Set([tap, hold, drag, flick, ...Object.values(bindings.keys)])].filter((input) => input !== undefined);
+  const { tap, hold, drag, flick, double } = bindings.touch;
+  return [...new Set([tap, hold, drag, flick, double, ...Object.values(bindings.keys)])].filter((input) => input !== undefined);
 }

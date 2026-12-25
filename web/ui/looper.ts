@@ -54,7 +54,7 @@ import { pullable } from "./pull.ts";
 import { isLoopOwner, soundSource, type Act, type Acts, type Target } from "../acts.ts";
 import { advance, asPlayFades, CONDITIONS, RATES, rateAt, lastActs, type Condition, letGo, levelOf, marksOf, play, reshape, resize, rollOf, setDecay, silence, stemsOf, targetKey, type Loop, type LoopPlay, type TimedAct } from "../sources/loop.ts";
 import { forget, keep as keepLast, lastPress, ontoBar, periodFor, phrase, pulseOf, remember, repeated, retime, startPlayed, type Phrase } from "../sources/catch.ts";
-import { giveFlick, startDrag } from "./gestures.ts";
+import { createDoubles, giveDouble, giveFlick, startDrag } from "./gestures.ts";
 import type { Place } from "./hand.ts";
 import { icon } from "./icons.ts";
 import { backButton, backCloses } from "./sheet-back.ts";
@@ -122,7 +122,7 @@ export interface LooperHooks {
   /** What the pad plays, in order: each shape the scene can be played with, and each sound. */
   readonly things: () => readonly Thing[];
   /** The inputs a tap, a hold and a drag give a shape (web/bindings.ts). */
-  readonly touch: { readonly tap: string; readonly hold: string; readonly drag?: string; readonly flick?: string };
+  readonly touch: { readonly tap: string; readonly hold: string; readonly drag?: string; readonly flick?: string; readonly double?: string };
   /** A source's name for people: a sound's own name for `sound:<id>`. */
   readonly sourceName?: (source: string) => string;
   /** The sounds that have slices (a beat or more): each with its slices in seconds, and its waveform (peaks over its length). */
@@ -731,6 +731,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     }
     const zone: Zone = { thing, element, label, presses: new Map(), map };
     const drags = new Map<number, ReturnType<typeof startDrag> & { readonly place: ReturnType<typeof onZone> }>();
+    const doubles = createDoubles();
     // A finger anywhere on it but its buttons plays it, as the finger comes down.
     element.addEventListener("pointerdown", (event) => {
       if (event.button !== 0 || (event.target as Element).closest("button") !== null) return;
@@ -740,9 +741,11 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       const place = onZone(zone, event.clientX, event.clientY);
       pressZone(zone, owner, place);
       // The zone stands for its shape: a finger dragged over it drags over the shape, edge to edge (step 218).
-      const { drag } = hooks.touch;
+      const { drag, double } = hooks.touch;
       const thing = zone.thing;
-      if ("sound" in thing || drag === undefined) return;
+      if ("sound" in thing) return;
+      if (doubles.landed(thing.key, event.clientX, event.clientY, event.timeStamp / 1000)) for (const entity of thing.entities) giveDouble(acts.hand, entity, double, owner, 1, place);
+      if (drag === undefined) return;
       const box = element.getBoundingClientRect();
       const [across, up] = [Math.max(box.width / 2, 1), Math.max(box.height / 2, 1)];
       drags.set(event.pointerId, { place, ...startDrag({ x: box.left + across, y: box.top + up, across, up }, event.clientX, event.clientY, event.timeStamp / 1000, (way) => {
@@ -752,6 +755,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     element.addEventListener("pointermove", (event) => drags.get(event.pointerId)?.move(event.clientX, event.clientY, event.timeStamp / 1000));
     const lift = (event: PointerEvent) => {
       const drag = drags.get(event.pointerId);
+      if (drag !== undefined) doubles.lifted(event.clientX, event.clientY);
       const way = drag?.end(event.type === "pointerup" ? event.timeStamp / 1000 : undefined);
       if (!("sound" in zone.thing)) for (const entity of zone.thing.entities) giveFlick(acts.hand, entity, hooks.touch.flick, `pad ${event.pointerId}`, way, drag?.place);
       drags.delete(event.pointerId);

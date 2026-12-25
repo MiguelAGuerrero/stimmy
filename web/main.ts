@@ -25,7 +25,8 @@ import { withReach } from "./ui/reach.ts";
 import { hasPoints, pointsOf, relaid, withPoint, withPointAt } from "./ui/curve.ts";
 import { heightAt, topsOf, type Tops } from "./ui/slot-tops.ts";
 import { movedPoint, VALUES, withGiven } from "./ui/slots.ts";
-import { HOLD_AFTER, attachGestures, startDrag } from "./ui/gestures.ts";
+import { createFingerTaps } from "./ui/finger-taps.ts";
+import { HOLD_AFTER, attachGestures, createDoubles, startDrag } from "./ui/gestures.ts";
 import { attachSurfaces } from "./ui/surfaces.ts";
 import { attachShell, PHONE } from "./ui/shell.ts";
 import { DESK, WIDE } from "./room.ts";
@@ -3190,7 +3191,7 @@ function dragWhole(event: PointerEvent, boxed: Boxed, what: string): void {
     if (moved) {
       edited();
       focusBar?.refresh();
-    } else if (what === "move" && entity === selected && e.type === "pointerup") chooseAt(e.clientX, e.clientY);
+    } else if (what === "move" && entity === selected && !taps.several && e.type === "pointerup") chooseAt(e.clientX, e.clientY);
   };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
@@ -3209,7 +3210,7 @@ function dragBox(event: PointerEvent, what: string): void {
   const box = guideMark.getBoundingClientRect();
   if (what === "colour") {
     // On letting go, so the pad never opens under a finger still down.
-    window.addEventListener("pointerup", () => openColour(entity, box), { once: true });
+    window.addEventListener("pointerup", () => taps.several || openColour(entity, box), { once: true });
     return;
   }
   const middle = { x: box.left + frame.x, y: box.top + frame.y };
@@ -3221,7 +3222,7 @@ function dragBox(event: PointerEvent, what: string): void {
   const held = (dx: number, dy: number): Point => turned({ x: dx, y: dy }, own.angle - frame.angle, own.scale / (frame.scale || 1));
   const around = (p: Point) => (Math.atan2(p.y - middle.y, p.x - middle.x) * 180) / Math.PI;
   /** Two fingers on it: how it is held as the second came down. */
-  let pinch: { readonly other: number; at: Point; readonly span: number; readonly angle: number; readonly centre: Point } | undefined;
+  let pinch: { readonly other: number; at: Point; readonly from: readonly [Point, Point]; readonly span: number; readonly angle: number; readonly centre: Point } | undefined;
   let finger: Point = start;
   let change: Change = NO_CHANGE;
   /** A path's settings as asked for: absolute. */
@@ -3327,7 +3328,9 @@ function dragBox(event: PointerEvent, what: string): void {
     if (e.pointerId === pinch?.other) pinch.at = { x: e.clientX, y: e.clientY };
     else if (e.pointerId === event.pointerId) finger = { x: e.clientX, y: e.clientY };
     else return;
-    if (!moved && Math.hypot(finger.x - start.x, finger.y - start.y) < 6 && pinch === undefined) return;
+    // Two that only tremble are a tap.
+    const still = (now: Point, was: Point) => Math.hypot(now.x - was.x, now.y - was.y) < 6;
+    if (!moved && (pinch === undefined ? still(finger, start) : still(finger, pinch.from[0]) && still(pinch.at, pinch.from[1]))) return;
     moved = true;
     guideDragging = path?.group ?? control;
     asked();
@@ -3340,7 +3343,7 @@ function dragBox(event: PointerEvent, what: string): void {
     const at = { x: e.clientX, y: e.clientY };
     // What it has moved so far stays: the middle of the two is taken that much back.
     const centre = { x: (at.x + finger.x) / 2 - (finger.x - start.x), y: (at.y + finger.y) / 2 - (finger.y - start.y) };
-    pinch = { other: e.pointerId, at, span: Math.max(Math.hypot(at.x - finger.x, at.y - finger.y), 1), angle: (Math.atan2(at.y - finger.y, at.x - finger.x) * 180) / Math.PI, centre };
+    pinch = { other: e.pointerId, at, from: [finger, at], span: Math.max(Math.hypot(at.x - finger.x, at.y - finger.y), 1), angle: (Math.atan2(at.y - finger.y, at.x - finger.x) * 180) / Math.PI, centre };
   };
   const up = (e: PointerEvent) => {
     if (e.pointerId !== event.pointerId && e.pointerId !== pinch?.other) return;
@@ -3360,7 +3363,7 @@ function dragBox(event: PointerEvent, what: string): void {
       guideDragging = undefined;
       return;
     }
-    if (entity !== selected) return;
+    if (entity !== selected || taps.several) return;
     // A tap, not a drag: on a handle, what it does linked; within the box, as on the scene there.
     if (what === "move") chooseAt(e.clientX, e.clientY);
     else linkHandle(handleProperties(boxed, what));
@@ -3451,7 +3454,10 @@ guideMark.addEventListener("pointerdown", (event) => {
     event.preventDefault();
     event.stopPropagation();
     // A driver in hand: it goes on what the handle does.
-    if (tray?.current !== undefined) return linkHandle(handleProperties(boxed, boxHandle));
+    if (tray?.current !== undefined) {
+      taps.spoil();
+      return linkHandle(handleProperties(boxed, boxHandle));
+    }
     return dragBox(event, boxHandle);
   }
   const name = target.getAttribute?.("data-arrangement");
@@ -3465,6 +3471,7 @@ guideMark.addEventListener("pointerdown", (event) => {
   const entity = selected;
   const start = { x: event.clientX, y: event.clientY };
   if (handle === "slot") {
+    taps.spoil();
     // An empty room: the one of its slots this is, where each copy has its own; else what every copy holds.
     const inner = focusBar !== undefined && "inner" in focusBar.focus && "group" in focusBar.focus && focusBar.focus.group === name ? focusBar.focus.inner ?? [] : [];
     const empty = emptySlots(root, inner, LIBRARY);
@@ -4418,6 +4425,27 @@ function placeFocus(): void {
 }
 // In Edit a touch in the scene chooses (docs/mockups/focus-edit.html): a group's copy chooses its group, a
 // second touch in it the copy; a thing of its own, that thing; nothing, nothing. Playing is Play's.
+/** Fingers tapped together on the scene in Edit: two undo, three redo, after drawing apps. Heard before what else a finger there does. */
+const taps = createFingerTaps();
+/** The view as the first of them came down: a tremble moves nothing. */
+let tapView = { zoom: 1, pan: { x: 0, y: 0 } };
+window.addEventListener("pointerdown", (event) => {
+  if (event.pointerType !== "touch") return;
+  const on = event.target instanceof Element && (event.target === canvas || guideMark.contains(event.target));
+  if (event.isPrimary) tapView = { zoom: viewZoom, pan: viewPan };
+  taps.down(event.pointerId, event.clientX, event.clientY, event.timeStamp / 1000, on && shell.mode === "edit" && !triedNow() && !previewed() && !listening());
+}, { capture: true });
+window.addEventListener("pointermove", (event) => taps.move(event.pointerId, event.clientX, event.clientY), { capture: true });
+for (const type of ["pointerup", "pointercancel"] as const) window.addEventListener(type, (event) => {
+  const tapped = taps.up(event.pointerId, event.timeStamp / 1000, type === "pointercancel");
+  if (tapped !== 2 && tapped !== 3) return;
+  // Once what each finger began has heard it lift.
+  setTimeout(() => {
+    [viewZoom, viewPan] = [tapView.zoom, tapView.pan];
+    viewMoved();
+    replay(history.at + (tapped === 3 ? 1 : -1));
+  });
+}, { capture: true });
 /** A finger down on the scene that chooses as it lifts, unless another comes down first: then the two move the view. */
 let choosing: { readonly id: number; readonly at: { readonly x: number; readonly y: number }; readonly drop: () => void } | undefined;
 sceneView.addEventListener("pointerdown", (event) => {
@@ -4435,6 +4463,7 @@ sceneView.addEventListener("pointerdown", (event) => {
   // And one more while they do is only in the way.
   if (panTouches.size > 0 && !panning) return event.stopPropagation();
   if (shell.mode === "edit" && !panning && !listening() && !previewed() && pickControl?.on !== true && event.target instanceof Element && (event.target === canvas || guideMark.contains(event.target)) && playVoiceAt(event)) {
+    taps.spoil();
     event.stopPropagation();
     event.preventDefault();
     return;
@@ -4476,6 +4505,7 @@ sceneView.addEventListener("pointerdown", (event) => {
     }
     return chooseAt(event.clientX, event.clientY);
   }
+  taps.spoil();
   const up = () => {
     window.removeEventListener("pointerup", up);
     window.removeEventListener("pointercancel", up);
@@ -4634,6 +4664,8 @@ function stepOut(bar: FocusBar): void {
   if (bar.section === undefined && (bar.focus.at === "effect" || (bar.focus.at === "none" && aloneView !== undefined))) bar.home();
   else bar.out();
 }
+/** Two taps on nothing. */
+const doubled = createDoubles();
 /** A touch at (x, y) on the page chooses, a level at a time: into what it lands on, or, outside, back out. */
 function chooseAt(clientX: number, clientY: number): void {
   // The Pan tool moves the view; nothing is chosen with it.
@@ -4642,6 +4674,10 @@ function chooseAt(clientX: number, clientY: number): void {
   const hit = touchedAt(clientX, clientY);
   // Outside everything: the row in the band is let go of first, then a level up.
   if (hit === undefined) {
+    // Twice, and the view is as it was before it was moved; where it was not, out again.
+    const twice = doubled.landed("", clientX, clientY, performance.now() / 1000);
+    doubled.lifted(clientX, clientY);
+    if (twice && (viewZoom !== 1 || viewPan.x !== 0 || viewPan.y !== 0)) return viewReset();
     // Out of the component editor is Done's to go, not a touch beside what is edited.
     if (!focusBar.deselect() && (isolated === undefined || aloneNow?.id !== isolated.id)) stepOut(focusBar);
     return;

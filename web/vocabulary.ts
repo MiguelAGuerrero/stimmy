@@ -53,8 +53,10 @@ export interface Word extends InputDefinition {
   readonly spot?: { readonly across: string; readonly up: string };
   /** Where it is an event that moves (a drag): the inputs that say where it is, from the middle of the shape, and how fast it goes. */
   readonly path?: { readonly across: string; readonly up: string; readonly speed: string };
-  /** Where it is an event that goes somewhere as it happens (a flick): the inputs that say which way, as far as it is strong. Only a hand gives it, no sound. */
+  /** Where it is an event that goes somewhere as it happens (a flick): the inputs that say which way, as far as it is strong. */
   readonly flies?: { readonly across: string; readonly up: string };
+  /** Whether only a hand gives it: no sound is marked with it. */
+  readonly byHand?: boolean;
   /** The same for every shape that listens, whichever one it began on: that there is one, and where it is from that shape's own middle, past its edges too. */
   readonly finger?: { readonly on: string; readonly across: string; readonly up: string };
   /** The same for everything that listens, whatever is touched: that something is, whether it is something to go to, and where its middle is from the listener's own (web/found.ts). */
@@ -205,9 +207,10 @@ export const DEFAULT_INPUTS: Readonly<Record<string, Word>> = {
   pinch: { ...TWO_FINGERS.pinch!, shaping: SLIDES },
   twist: { ...TWO_FINGERS.twist!, shaping: SLIDES },
   // A finger still going as it lifts.
-  flick: { shape: "moment", meaning: "a finger that lifts as it goes, as strong as it is fast", label: "flick", flies: { across: "flickAcross", up: "flickUp" } },
+  flick: { shape: "moment", meaning: "a finger that lifts as it goes, as strong as it is fast", label: "flick", byHand: true, flies: { across: "flickAcross", up: "flickUp" } },
   flickAcross: { shape: "direction", meaning: "which way a flick goes, left to right, as far as it is fast", label: "flick across" },
   flickUp: { shape: "direction", meaning: "which way a flick goes, down to up, as far as it is fast", label: "flick up" },
+  doubleTap: { shape: "moment", meaning: "a second tap where the first was, soon after", label: "double tap", byHand: true },
 };
 
 /** The inputs the app reads: the running scene's, set once it is made. */
@@ -284,7 +287,7 @@ export const isOfBeat = (input: string): boolean => wordOf(input)?.beat !== unde
 /** The inputs a sound may be given on their own: all but those another's event gives, and the scene's own. */
 export function soundWords(shape?: Shape): string[] {
   const given = new Set(inputNames().flatMap((name) => givenBy(name).slice(1)));
-  return inputNames(shape).filter((name) => !given.has(name) && !isLanding(name) && !isOfBeat(name) && wordOf(name)?.ear === undefined && wordOf(name)?.two === undefined && wordOf(name)?.flies === undefined);
+  return inputNames(shape).filter((name) => !given.has(name) && !isLanding(name) && !isOfBeat(name) && wordOf(name)?.ear === undefined && wordOf(name)?.two === undefined && wordOf(name)?.byHand !== true);
 }
 /** `word`'s colour and glyph where sounds are edited: its shape's, but a drag's its own, so it is not taken for a hold. */
 export const wordColour = (word: string): string => SHAPE_COLOURS[moves(word) ? "direction" : wordOf(word)?.shape ?? "level"];

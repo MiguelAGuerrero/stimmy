@@ -12,7 +12,8 @@
 // until the finger lifts (web/bindings.ts). A finger that moves drags as well
 // (step 218): the same event a sound's marks give (web/sources/path.ts), with
 // where it is on the entity and how fast it goes, until it lifts. Lifted while it
-// still goes, it is a flick too (step 473): how fast it went, and which way.
+// still goes, it is a flick too (step 473): how fast it went, and which way. A second tap
+// where the first was, soon after, is a double tap too (step 475).
 
 import { strengthOf, type Bindings } from "../bindings.ts";
 import { FULL_SPEED } from "../sources/path.ts";
@@ -104,6 +105,37 @@ export function startDrag(frame: DragFrame, x: number, y: number, at: number, gi
   };
 }
 
+/** Seconds from one landing to the next that make a double tap, and how far apart in CSS pixels, a thumb's width. */
+const TWICE_WITHIN = 0.35;
+const TWICE_NEAR = 40;
+/**
+ * Tells a double tap: `landed` is told each landing, of what it is on and where,
+ * and says whether it is the second of two, the first let go of near where it
+ * landed. A third begins again. Times are in seconds.
+ */
+export function createDoubles() {
+  let first: { readonly on: string; readonly x: number; readonly y: number; readonly at: number; up: boolean } | undefined;
+  const near = (x: number, y: number) => first !== undefined && Math.hypot(x - first.x, y - first.y) <= TWICE_NEAR;
+  return {
+    landed(on: string, x: number, y: number, at: number): boolean {
+      const twice = first?.up === true && first.on === on && at - first.at <= TWICE_WITHIN && near(x, y);
+      first = twice ? undefined : { on, x, y, at, up: false };
+      return twice;
+    },
+    lifted(x: number, y: number): void {
+      if (first === undefined) return;
+      if (near(x, y)) first.up = true;
+      else first = undefined;
+    },
+  };
+}
+
+/** Give a double tap, if the hand has one: a moment, over as it begins. */
+export function giveDouble(hand: Hand, entity: string, input: string | undefined, owner: string, value: number, place?: Place, at?: number): void {
+  if (input === undefined) return;
+  hand.set(entity, input, owner, true, value, place, undefined, at);
+  hand.set(entity, input, owner, false, undefined, undefined, undefined, at);
+}
 /** Give a flick, if the hand has one: a moment, over as it begins, as strong as it was fast. */
 export function giveFlick(hand: Hand, entity: string, input: string | undefined, owner: string, way: Way | undefined, place?: Place, at?: number): void {
   if (input === undefined || way === undefined) return;
@@ -136,6 +168,7 @@ export function attachGestures(element: HTMLElement, hand: Hand, options: Gestur
     drag: ReturnType<typeof startDrag>;
   }
   const fingers = new Map<number, Finger>();
+  const doubles = createDoubles();
   const owner = (id: number) => `pointer ${id}`;
   const at = (event: PointerEvent) => {
     const rect = element.getBoundingClientRect();
@@ -170,7 +203,10 @@ export function attachGestures(element: HTMLElement, hand: Hand, options: Gestur
         if (drag !== undefined) hand.set(entity, drag, owner(id), true, 1, on, way);
       }),
     });
-    if (touched !== undefined) hand.set(entity, tap, owner(id), true, value, on, undefined, event.timeStamp);
+    if (touched === undefined) return;
+    hand.set(entity, tap, owner(id), true, value, on, undefined, event.timeStamp);
+    // Over the tap, which is given at once and never waits to know.
+    if (doubles.landed(entity, landed.x, landed.y, event.timeStamp / 1000)) giveDouble(hand, entity, options.touch.double, owner(id), value, on, event.timeStamp);
   });
 
   element.addEventListener("pointermove", (event) => {
@@ -182,6 +218,8 @@ export function attachGestures(element: HTMLElement, hand: Hand, options: Gestur
     const finger = fingers.get(event.pointerId);
     if (finger === undefined) return;
     clearTimeout(finger.timer);
+    const { x, y } = at(event);
+    doubles.lifted(x, y);
     const { tap, hold, drag, flick } = options.touch;
     giveFlick(hand, finger.entity, flick, owner(event.pointerId), finger.drag.end(flicks ? event.timeStamp / 1000 : undefined), finger.on, event.timeStamp);
     for (const input of [tap, hold, drag]) if (input !== undefined) hand.set(finger.entity, input, owner(event.pointerId), false, undefined, undefined, undefined, event.timeStamp);

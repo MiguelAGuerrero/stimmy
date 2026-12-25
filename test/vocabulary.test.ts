@@ -39,7 +39,7 @@ test("the inputs are read from the scene: a seventh, given as data, is a word li
   try {
     useInputs({ ...DEFAULT_INPUTS, thunder: { shape: "moment" } });
     assert.deepEqual(wordOf("thunder"), { shape: "moment", label: "thunder", meaning: "" });
-    assert.deepEqual(inputNames("moment").filter((name) => !isOfBeat(name)), ["hit", "flick", "thunder"]);
+    assert.deepEqual(inputNames("moment").filter((name) => !isOfBeat(name)), ["hit", "flick", "doubleTap", "thunder"]);
   } finally {
     useInputs(DEFAULT_INPUTS);
   }
