@@ -5,7 +5,7 @@
 // label, which may change without touching what uses it.
 
 import { LIBRARY as BUILT_IN } from "../src/library/index.ts";
-import { answering, componentsIn, controlsOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isHole, isMapping, SELF, slotsLeft, slotsOfEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type EntryUse, type LibraryEntry, type Made, type Motion, type RackDefinition, type Registry, type SceneDefinition } from "../src/scene/index.ts";
+import { answering, componentsIn, controlsOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isHole, isMapping, namesIn, SELF, slotsLeft, slotsOfEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type EntryUse, type LibraryEntry, type Made, type Motion, type RackDefinition, type Registry, type SceneDefinition } from "../src/scene/index.ts";
 import { blankScene, broughtForward } from "./scenes/mine.ts";
 import { madeListed } from "./scenes/listed.ts";
 import { rackBy } from "./ui/compose.ts";
@@ -240,7 +240,11 @@ export function playedIn(use: EntryUse, registry: Registry): UsePlayed | undefin
   // What its slots are in, first: that is what a template plays.
   const group = (paths.find(([, made]) => slotsLeft(made).length > 0) ?? paths[0])?.[0];
   if (group === undefined) return undefined;
-  const part: Part = { label: "", makes, racks: use.motion?.racks ?? entry.racks ?? {} };
+  // The values it takes are known to each of its groups, as in place (component.ts): what the use gives, but for a formula of the copy it is in, which is not known here.
+  const takes = Object.fromEntries(Object.entries(entry.knobs ?? {}).map(([key, { default: own }]) => [key, own]));
+  const given = Object.fromEntries(Object.entries(use.knobs ?? {}).filter(([, said]) => namesIn(said).length === 0));
+  const each = Object.keys(takes).length === 0 ? makes.each : Object.fromEntries(Object.entries(makes.each).map(([key, made]) => [key, isArrangement(made) ? { ...made, open: true as const, takes, given } : made]));
+  const part: Part = { label: "", makes: { ...makes, each }, racks: use.motion?.racks ?? entry.racks ?? {} };
   const { definition, racks } = definitionOf(part, blankScene().entities.canvas!.definition);
   return { definition: expandRepeats(definition, registry), racks, group };
 }
