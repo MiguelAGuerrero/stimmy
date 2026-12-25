@@ -21,7 +21,7 @@ import { snapped, turned, type Point } from "./shape-box.ts";
 import { TRAVEL } from "./value-tiles.ts";
 import { wrapped, type Placing, type Standing } from "./visual-controls.ts";
 
-export type PictureName = "turn" | "scale" | "place" | "size" | "points" | "shape" | "fill" | "stroke" | "shadow" | "opacity";
+export type PictureName = "turn" | "scale" | "place" | "size" | "points" | "shape" | "fill" | "stroke" | "shadow" | "falls" | "opacity";
 
 /** The picture of a shape's property, by its name; undefined for one that has none. */
 export function pictureName(key: string, label: string): PictureName | undefined {
@@ -228,8 +228,28 @@ const DRAWN: Readonly<Record<PictureName, (on: Drawing) => SVGElement[]>> = {
     const values = { shadowX: 0, shadowY: 8, shadowBlur: 12, shadowAmount: 1, ...subject.shape?.values, ...set, ...now };
     const size = sizeIn({ width, height });
     return [
-      shapeAt(subject, size, {}, { fill: "#10132a", stroke: "none", opacity: clamp(values.shadowAmount, 0, 1), transform: `translate(${clamp(values.shadowX * 0.6, -30, 30)} ${clamp(values.shadowY * 0.6, -30, 30)})`, style: `filter:blur(${clamp(values.shadowBlur * 0.35, 0, 14).toFixed(1)}px)` }),
+      shapeAt(subject, size, {}, {
+        // None, only where it would be.
+        ...(values.shadowAmount > 0 ? { fill: subject.shape?.colours.shadow ?? "#10132a", stroke: "none", opacity: clamp(values.shadowAmount, 0, 1), style: `filter:blur(${clamp(values.shadowBlur * 0.35, 0, 14).toFixed(1)}px)` } : DASHED),
+        transform: `translate(${clamp(values.shadowX * 0.6, -30, 30)} ${clamp(values.shadowY * 0.6, -30, 30)})`,
+      }),
       shapeAt(subject, size),
+    ];
+  },
+  // Where it falls, its shadow in its own colour, off or on, on a ground it shows on: it is dragged by its middle.
+  falls({ subject, width, height, set, now }) {
+    const { shadowX: x, shadowY: y } = { ...set, ...now } as { shadowX: number; shadowY: number };
+    const values = subject.shape?.values ?? {};
+    const k = Math.min(width, height) / 170;
+    const size = Math.min(width, height) * 0.42;
+    const own = subject.shape?.colours.shadow ?? "#10132a";
+    const [cx, cy] = [clamp(x * k, 8 - width / 2, width / 2 - 8), clamp(y * k, 8 - height / 2, height / 2 - 8)];
+    return [
+      S("path", { d: `M0 ${-height / 2}V${height / 2}M${-width / 2} 0H${width / 2}`, stroke: "#6a7099" }),
+      shapeAt(subject, size, {}, { fill: own, stroke: "none", opacity: Math.max(values.shadowAmount ?? 0, 0.35), transform: `translate(${cx} ${cy})`, style: `filter:blur(${((values.shadowBlur ?? 12) * k * 0.5).toFixed(1)}px)` }),
+      shapeAt(subject, size),
+      S("line", { x2: cx, y2: cy, stroke: "#fff", "stroke-width": 1.5 }),
+      S("circle", { cx, cy, r: 6, fill: own, stroke: "#fff", "stroke-width": 2 }),
     ];
   },
   opacity({ subject, width, height, set, now }) {
@@ -307,6 +327,9 @@ export function valuePicture({ name, parts, subject, standing, placing }: Pictur
           met = (to?.lines ?? []).filter((line) => line.met).map((line) => line.axis);
           put(i, from[i]! + (to ?? free).x);
           put(j, from[j]! + (to ?? free).y);
+        } else if (name === "falls") {
+          // Never past where its slider goes.
+          for (const [i, by] of [[0, dx], [1, dy]] as const) put(i, clamp(from[i]! + by, parts[i]!.held.scale.min, parts[i]!.held.scale.max));
         } else if (name === "scale") put(0, Math.max(from[0]!, 0.05) * 2 ** ((dx - dy) / 110));
         else if (name === "size") {
           // A layout's are how many times its own.
@@ -358,6 +381,8 @@ export function dragsPicture(surface: HTMLElement, middle: HTMLElement, take: ()
         if (Math.hypot(dx, dy) < 6) return;
         // Sideways along a row that goes on is the row's own; a mouse has its wheel for that.
         if (e.pointerType !== "mouse" && surface.closest(".value-pictures.long") !== null && Math.abs(dx) > Math.abs(dy)) return ended.abort();
+        // Beside its sliders the list goes up and down.
+        if (e.pointerType !== "mouse" && surface.closest(".value-set, .value-room .value-card, .part-tabs") !== null && !surface.classList.contains("free") && Math.abs(dy) > Math.abs(dx)) return ended.abort();
         [x0, y0] = [e.clientX, e.clientY];
         going = { taken: take(), release: grab() };
         surface.setPointerCapture(e.pointerId);
