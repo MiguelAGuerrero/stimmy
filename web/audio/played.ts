@@ -25,7 +25,9 @@ import type { Part } from "../sources/trim.ts";
 import { masterOf } from "./master.ts";
 import { sendsFrom, type Sends } from "./space.ts";
 import { playStep, sourceOf, type Source } from "./sequence.ts";
-import { hertz, WAVES } from "./synth.ts";
+import { hertz } from "./synth.ts";
+import { HELD, isPlain, levelled, PHASES, timbreSoon, withLoop, type Plain } from "./timbres.ts";
+import { soundOfNumber, type Sound } from "../../src/library/index.ts";
 import { fadeInto, LEAST_FADE } from "../sources/blend.ts";
 import { createMeasures, dressed, ease, enters, isHit, leaving, startsAt, type Dress, type Measures, pitched } from "../sources/blended.ts";
 import { amplitude, decibels } from "../sources/loudness.ts";
@@ -88,7 +90,7 @@ export interface PlayedVoices {
   given(key: string): { readonly level: number; readonly pitch: number };
   /** The steps of a voice that sounded in the last few seconds, and the time they are told by, for its picture. */
   trace(key: string): { readonly steps: readonly VoiceStep[]; readonly now: number };
-  /** What a voice's sound is, once it is ready; the tone's at once. */
+  /** What a voice's sound is, once it is ready; a plain wave's at once. */
   loaded(sound: string | undefined, wave?: number): Loaded | undefined;
   readonly active: boolean;
 }
@@ -116,20 +118,32 @@ const TONE_RATE = 44100;
 const EARLY = 1;
 /** Seconds until a sound that could not be read is tried again. */
 const AGAIN = 2;
-const TONE = { attack: 0.8, release: 0.88, end: 2.4 };
-/** A tone with the parts a sound has: it swells, strikes and rings away, at ROOT. */
-export function toneSamples(wave: (typeof WAVES)[number]): Float32Array<ArrayBuffer> {
-  const out = new Float32Array(Math.round(TONE.end * TONE_RATE));
-  const step = (2 * Math.PI * hertz(ROOT)) / TONE_RATE;
+const TONE = PHASES;
+const partialsOf = (wave: Plain): (readonly [n: number, high: number])[] =>
   // Only so many overtones, so that none is out of tune when it is played higher.
-  const most = wave === "sine" ? 1 : 20;
-  const partials = Array.from({ length: most }, (_, k) => k + 1).flatMap((n) => {
+  Array.from({ length: wave === "sine" ? 1 : 20 }, (_, k) => k + 1).flatMap((n): [number, number][] => {
     if (wave === "sawtooth") return [[n, 0.5 / n]];
     if (n % 2 === 0) return [];
     return [[n, wave === "square" ? 0.8 / n : wave === "triangle" ? (n % 4 === 1 ? 0.9 : -0.9) / (n * n) : 1]];
   });
+/** Samples in which ROOT goes round whole: eleven times. */
+const ROUND = TONE_RATE / 20;
+/** A plain wave held: a second of it, whose end runs into its start. Noise has longer, not to be heard to come again. */
+export function toneHeld(wave: Plain): Float32Array<ArrayBuffer> {
+  if (wave !== "noise") {
+    const partials = partialsOf(wave);
+    const round = Float32Array.from({ length: ROUND }, (_, i) => partials.reduce((sum, [n, high]) => sum + high * Math.sin((2 * Math.PI * 11 * n * i) / ROUND), 0));
+    return levelled(Float32Array.from({ length: TONE_RATE }, (_, i) => round[i % ROUND]!), HELD);
+  }
+  let seed = 11111;
+  return levelled(Float32Array.from({ length: 3 * TONE_RATE }, () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 1073741824 - 1), HELD);
+}
+/** A tone with the parts a sound has: it swells, strikes and rings away, at ROOT. */
+export function toneSamples(wave: Plain): Float32Array<ArrayBuffer> {
+  const out = new Float32Array(Math.round(TONE.end * TONE_RATE));
+  const step = (2 * Math.PI * hertz(ROOT)) / TONE_RATE;
   // Each overtone's sine from its last two, so nothing is worked out twice: a tone is made as a scene comes, and is not to be waited for.
-  const sines = partials.map(([n, high]) => ({ high: high!, turn: 2 * Math.cos(step * n!), now: 0, last: -Math.sin(step * n!) }));
+  const sines = partialsOf(wave).map(([n, high]) => ({ high, turn: 2 * Math.cos(step * n), now: 0, last: -Math.sin(step * n) }));
   let seed = 22222;
   for (let i = 0; i < out.length; i++) {
     const t = i / TONE_RATE;
@@ -267,6 +281,10 @@ interface Voice {
   dress?: { readonly of: string; readonly on: Loaded; readonly period: number; readonly by: Readonly<Record<Slot, Dress>>; readonly measures: Measures };
   now: VoiceNow;
   owners: Set<string>;
+  /** The last of its own sounds it had. */
+  tone?: Loaded;
+  /** How far each moment has read round its sound's loop, at the speeds it was really played at, in seconds. */
+  readonly rounds: Map<string, number>;
   /** What it plays, to tell a change by. */
   written: string;
   /** Its nodes, on the audio they were made on. */
@@ -329,17 +347,19 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
     voice.performer.lift(t);
   };
 
-  const tones = new Map<number, Loaded>();
+  const tones = new Map<Sound, Loaded>();
   const kept = new Map<string, Reading>();
   const loadedOf = (sound: string | undefined, wave = 1): Loaded | undefined => {
     if (sound === undefined) {
-      const which = Math.round(clamp(wave, 0, WAVES.length - 1));
+      const which = soundOfNumber(wave);
       let tone = tones.get(which);
       if (tone === undefined) {
-        const samples = toneSamples(WAVES[which]!);
-        const buffer = new AudioBuffer({ length: samples.length, numberOfChannels: 1, sampleRate: TONE_RATE });
-        buffer.copyToChannel(samples, 0);
-        tones.set(which, (tone = { source: sourceOf(buffer), gain: 0.7, ground: groundOf([samples], TONE_RATE, { start: 0, end: TONE.end }, partsFrom(TONE, { start: 0, end: TONE.end })) }));
+        const its = isPlain(which) ? withLoop(toneSamples(which), toneHeld(which)) : timbreSoon(which, () => ready(undefined, which));
+        if (its === undefined) return undefined;
+        const buffer = new AudioBuffer({ length: its.whole.length, numberOfChannels: 1, sampleRate: TONE_RATE });
+        buffer.copyToChannel(its.whole, 0);
+        const ground = groundOf([its.whole], TONE_RATE, { start: 0, end: TONE.end }, partsFrom(TONE, { start: 0, end: TONE.end }));
+        tones.set(which, (tone = { source: sourceOf(buffer), gain: 0.7, ground: { ...ground, loop: its.loop } }));
       }
       return tone;
     }
@@ -363,20 +383,32 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
           laid.forEach((data, c) => heard.copyToChannel(data as Float32Array<ArrayBuffer>, c));
         }
         fresh.loaded = { source: sourceOf(heard), gain, ground };
-        // Touched while it was being read: heard now, unless that is too long ago.
-        const page = performance.now() / 1000;
-        for (const voice of voices.values()) {
-          const { early } = voice;
-          if (voice.now.play.sound !== sound || early === undefined || on === undefined) continue;
-          delete voice.early;
-          if (voice.owners.size === 0 && page - early.at > EARLY) continue;
-          voice.performer.down(on.currentTime, early.touch);
-          if (voice.owners.size === 0) voice.performer.lift(on.currentTime);
-        }
-        wake();
+        ready(sound);
       }).catch(() => (fresh.failed = performance.now() / 1000));
     }
     return it.loaded;
+  };
+
+  /** A sound was read, or one of a voice's own was made: a voice touched while it waited is heard now, unless that is too long ago. */
+  const ready = (sound: string | undefined, tone?: Sound) => {
+    const page = performance.now() / 1000;
+    for (const voice of voices.values()) {
+      const { early } = voice;
+      if (voice.now.play.sound !== sound || (sound === undefined && soundOfNumber(voice.now.own.wave) !== tone) || early === undefined || on === undefined) continue;
+      delete voice.early;
+      if (voice.owners.size === 0 && page - early.at > EARLY) continue;
+      voice.performer.down(on.currentTime, early.touch);
+      if (voice.owners.size === 0) voice.performer.lift(on.currentTime);
+    }
+    wake();
+  };
+  /** What a voice sounds now; while another of its own sounds is made, the last it had. */
+  const loadedFor = (voice: Pick<Voice, "now" | "tone">): Loaded | undefined => {
+    const { play, own } = voice.now;
+    const it = loadedOf(play.sound, own.wave);
+    if (play.sound !== undefined) return it;
+    if (it !== undefined) voice.tone = it;
+    return voice.tone;
   };
 
   const nodesOf = (voice: Voice, ctx: AudioContext) => {
@@ -418,8 +450,8 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
   };
   /** What brings the moments of a blended voice together, worked out before it is touched. */
   const dress = (voice: Voice): Voice["dress"] => {
-    const { play, own } = voice.now;
-    const loaded = play.blend === undefined ? undefined : loadedOf(play.sound, own.wave);
+    const { play } = voice.now;
+    const loaded = play.blend === undefined ? undefined : loadedFor(voice);
     if (loaded === undefined) return void delete voice.dress;
     const [of, beat] = [JSON.stringify([play.slots, play.bends, play.blend]), period()];
     if (voice.dress?.of !== of || voice.dress.on !== loaded || voice.dress.period !== beat) {
@@ -571,12 +603,28 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
       });
       const steps = tune === undefined ? keyed : keyed.map((step) => tunedStep(step, tune));
       if (on !== undefined) voice.nodes?.ears?.listen(on.currentTime);
-      for (const { slot, over, under } of hushes) under === undefined ? hush(voice, slot, over) : goUnder(voice, slot, over, under);
+      for (const { slot, over, under } of hushes) {
+        if (under === undefined) {
+          hush(voice, slot, over);
+          continue;
+        }
+        goUnder(voice, slot, over, under);
+        // It reads on from where it was, whatever plays in its place.
+        voice.rounds.set(`${slot} leaving`, voice.rounds.get(slot) ?? 0);
+      }
       if (steps.length === 0) continue;
-      const loaded = loadedOf(voice.now.play.sound, voice.now.own.wave);
+      const loaded = loadedFor(voice);
       // Its sound still being read, or gone: nothing to hear, and nothing to move by.
       if (loaded === undefined) continue;
-      sound(voice, loaded, steps);
+      const { loop } = loaded.ground;
+      sound(voice, loaded, loop === undefined ? steps : steps.map((step) => {
+        if (step.loops === undefined) return step;
+        // Its key and the chord have changed how fast it is read: each step goes on from where the last one really was.
+        const which = `${step.slot}${step.leaving === true ? " leaving" : ""}`;
+        const read = step.index === 0 ? 0 : voice.rounds.get(which) ?? 0;
+        voice.rounds.set(which, (read + step.gap * step.rate) % loop.long);
+        return { ...step, from: loop.start + read };
+      }));
     }
     if (![...voices.values()].some((voice) => voice.performer.busy)) {
       clearInterval(timer);
@@ -601,8 +649,8 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
         const written = JSON.stringify([now.play.slots, now.play.sound]);
         if (voice === undefined) {
           const made: Voice = {
-            now, written, owners: new Set(), steps: [], level: 0, read: t,
-            performer: createPerformer({ play: () => (made.now.alone === undefined ? made.now.play : slotAlone(made.now.play, made.now.alone)), ground: () => loadedOf(made.now.play.sound, made.now.own.wave)?.ground ?? wanting, period, own: () => shapedBy(made.now.own) }),
+            now, written, owners: new Set(), rounds: new Map(), steps: [], level: 0, read: t,
+            performer: createPerformer({ play: () => (made.now.alone === undefined ? made.now.play : slotAlone(made.now.play, made.now.alone)), ground: () => loadedFor(made)?.ground ?? wanting, period, own: () => shapedBy(made.now.own) }),
           };
           voices.set(now.key, (voice = made));
           // Read before it is first touched, so that touch is heard.
@@ -644,7 +692,7 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
       const t = clock();
       const latest = [...owners.entries()];
       const fresh = latest.find(([owner]) => !voice.owners.has(owner));
-      if (fresh !== undefined && (on === undefined || loadedOf(voice.now.play.sound, voice.now.own.wave) === undefined)) voice.early = { at: performance.now() / 1000, touch: fresh[1] };
+      if (fresh !== undefined && (on === undefined || loadedFor(voice) === undefined)) voice.early = { at: performance.now() / 1000, touch: fresh[1] };
       if (fresh !== undefined) hush(voice, "part", 0.03);
       if (fresh !== undefined) voice.performer.down(t, fresh[1]);
       else if (latest.length > 0) voice.performer.move(latest.at(-1)![1]);
@@ -656,7 +704,7 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
     },
     hear(key, stretch) {
       const voice = voices.get(key);
-      const loaded = voice === undefined ? undefined : loadedOf(voice.now.play.sound, voice.now.own.wave);
+      const loaded = voice === undefined ? undefined : loadedFor(voice);
       const t = clock();
       if (voice === undefined || loaded === undefined) return;
       const { owners } = voice;
@@ -669,7 +717,7 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
       if (voice === undefined) return { level: 0, pitch: 0 };
       const raw = clock();
       const t = raw - (on?.outputLatency || 0);
-      const ground = loadedOf(voice.now.play.sound, voice.now.own.wave)?.ground ?? wanting;
+      const ground = loadedFor(voice)?.ground ?? wanting;
       let level = 0;
       let pitch = 0;
       for (const step of voice.steps) {

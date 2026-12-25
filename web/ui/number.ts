@@ -245,7 +245,8 @@ function choiceControl(options: NumberOptions, choices: readonly string[]): Numb
   });
   const show = (value: number) => buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === Math.round(value))));
   show(options.value);
-  const row = el("div", "num-choices", ...buttons);
+  // Many are told apart by their words, which need the room.
+  const row = el("div", `num-choices${choices.length > 12 ? " many" : ""}`, ...buttons);
   row.setAttribute("role", "group");
   row.setAttribute("aria-label", options.label);
   const now = (value: number | undefined) => buttons.forEach((button, i) => button.classList.toggle("now", value !== undefined && i === Math.round(value)));

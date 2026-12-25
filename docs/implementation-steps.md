@@ -5418,7 +5418,20 @@ Checked: type check, tests (`test/canvas-values.test.ts`), build; on an emulated
 
 Proposed, not built: the pictures small at the left of each slider in the drawer at its highest, in place of the dial and the pad: `docs/mockups/pictures-beside-sliders.html`.
 
-### Step 437: the desktop's layout, one editor on every screen (the owner, of `docs/mockups/desktop-layout.html`: "Build the mockup")
+### Step 437: a voice is more than a tone (the owner: "extend voice to include a richer set of potential sounds besides just tone")
+
+A voice had five plain waves of its own; anything else had to be imported or made. It has twenty-five more.
+
+- **Notes**: hum, choir, strings, organ, flute, glass, bowl, bell, kalimba, marimba, harp, keys. **Nature**: wind, sea, rain, water, fire, purr, crickets, birds, chimes. **Hits**: drum, wood, shaker, pop. The waves are last, as they were (`src/library/sounds.ts`). In a scene, `wave: soundNumber("choir")`; a kept scene's numbers mean what they did.
+- **Made in code** (`web/audio/timbres.ts`): overtones, struck tones that die at their own speeds, and filtered noise, from a fixed seed. Nothing is recorded, downloaded or licensed. Each is made when a scene first asks for it, one at a time between frames, 15 to 150 ms each here, and the voice sounds as it did until then.
+- **Each is struck and held.** Held is a loop with no seam, laid after the sound's end (`Ground.loop`): Sustain goes round it at any pitch, on from where it really was, so it neither fades nor pulses. The plain waves have one too: theirs went round a tail that was dying away.
+- **All as loud as each other**, by the measure Even out uses, and as the waves were.
+- **In the Voice's Sound list by group**, in place of Tone, each heard as it is picked; and as `tone` among the voice's values, so a state or a motion may change it.
+- Fixed on the way: a sound picked while the last was still heard could stay silent.
+
+Checked: type check, tests (`test/timbres.test.ts`), build; in a browser emulating an iPhone 13, every sound picked in the list and its level measured, three held for three seconds and slid higher; voices that hum by themselves and are struck, measured in Web Audio. Measured, not listened to; not tried on a real phone.
+
+### Step 438: the desktop's layout, one editor on every screen (the owner, of `docs/mockups/desktop-layout.html`: "Build the mockup")
 
 - **Layers on the left**: the whole scene as a tree, each row opened to what it holds, with its picture framed round itself (`drawTree`, `web/ui/focus.ts`; `LayerPicture.close`). Its eye, bin and grip are the drawer's own; a row is dragged among its own list only.
 - **What is chosen on the right**: the phone's focus bar with no lists in it, each value with its slider, a place its pad and a turn its dial beside each other. Transform, Shape and Appearance are one view, Design; the scene shows the handles of the part of it last touched. The view stays as another layer is chosen.
@@ -5429,4 +5442,4 @@ Proposed, not built: the pictures small at the left of each slider in the drawer
 
 Gone with the Inspector, and nowhere else yet: a slider for each input to try it by (Try plays the scene itself), the list of what an entity's events cause, a reset of the whole entity (Undo, and each value's own), and Dice, Mutate and Open as components for a group.
 
-Checked: type check, 1,465 tests, build; in Chromium at 1920, 1440, 1280 and 1180 px and across 899, 900, 1199 and 1200: every view, and hiding, removing, dragging, adding, nudging and undoing from the tree; at 320, 390, 820 and 844 px the drawer as before. Not tried on a real tablet.
+Checked: type check, 1,471 tests, build; in Chromium at 1920, 1440, 1280 and 1180 px and across 899, 900, 1199 and 1200: every view, and hiding, removing, dragging, adding, nudging and undoing from the tree; at 320, 390, 820 and 844 px the drawer as before. Not tried on a real tablet.
