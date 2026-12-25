@@ -2810,7 +2810,13 @@ function drawBox(boxed: Boxed, svg: (tag: string, attributes: Record<string, str
   };
   // Its colour and its other values, a row of buttons past the box.
   const row = (coloured ? 1 : 0) + buttons.length;
-  const inRow = (k: number) => past(colourEnd, beside ? -34 : 34, (k - (row - 1) / 2) * 38);
+  // In the little room over the drawer at its highest, three to a column.
+  const most = beside && compact() ? 3 : Math.max(row, 1);
+  const inRow = (k: number) => {
+    const column = Math.floor(k / most);
+    const inIt = Math.min(row - column * most, most);
+    return past(colourEnd, (beside ? -1 : 1) * (34 + column * 38), ((k % most) - (inIt - 1) / 2) * 38);
+  };
   if (row > 0) tools.append(arm(boxPoint(boxed, colourEnd), past(colourEnd, beside ? -20 : 20)));
   buttons.forEach(({ key, label, glyph }, k) => {
     const spot = { transform: put(inRow(k + (coloured ? 1 : 0))) };
