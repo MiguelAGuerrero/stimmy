@@ -93,6 +93,10 @@ const drawnFor = (name: string): number => (Object.values(SCENES[name]!.scene.en
 /** The scene run afresh to its touch, and on; `seen` is given it at each of `ends`, in seconds from then. */
 function run(name: string, touch: ((play: Play) => (t: number) => void) | undefined, ends: readonly number[], seen: (end: number) => void): void {
   let picture: Picture | undefined;
+  // What the last run left on the canvas would show past what this one draws.
+  renderer.setRenderTarget(null);
+  renderer.setScissorTest(false);
+  renderer.clear();
   const made = createPicture(renderer);
   const unseen: Picture = { ...made, render: () => {} };
   const play = createPlay(rooted(SCENES[name]!.scene), player, { stage, camera, drawing, picture: () => picture ?? unseen }, room, () => false, PATTERNS[name]);
