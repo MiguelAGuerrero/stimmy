@@ -645,12 +645,10 @@
       .focus-bar[data-lay="high"] .value-alone .value-colour .colour-field { height: 200px; }
       /* Laid out by the drawer's height on a phone (ui/focus.ts, `enrich`; docs/mockups/drawer-heights.html): `data-lay` low, mid or high. */
       .value-face { display: none; }
-      /* At its usual height, chips: a value's name and its number on one line, filled as far as it is along its track. */
-      .focus-bar[data-lay="mid"] .value-tiles { display: flex; flex-wrap: wrap; }
-      .focus-bar[data-lay="mid"] .value-tiles > :not(.value-tile), .focus-bar[data-lay="mid"] .value-through > :not(.value-tile) { flex: 1 0 100%; }
-      .focus-bar[data-lay="mid"] .value-tile { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: 40px; padding: 0 12px; border-radius: 20px; }
+      /* At its usual height, a value's name over its number, filled as far as it is along its track: all one size, in columns, so that none moves as a number gets longer. */
+      .focus-bar[data-lay="mid"] .value-tile { gap: 1px; min-height: 44px; padding: 3px 11px; border-radius: 14px; }
       .focus-bar[data-lay="mid"] .value-tile > :is(small, b) { position: relative; z-index: 1; }
-      .focus-bar[data-lay="mid"] .value-tile small { font-size: 13px; }
+      .focus-bar[data-lay="mid"] .value-tile small { font-size: 12px; }
       .focus-bar[data-lay="mid"] .value-tile b { font-size: 14px; }
       .focus-bar[data-lay="mid"] .value-tile .value-level { height: 100%; opacity: 0.16; }
       .focus-bar[data-lay="mid"] .value-tile .value-swatch { width: 26px; height: 16px; }
