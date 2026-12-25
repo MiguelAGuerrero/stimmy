@@ -24,7 +24,8 @@ import { across, formulaAt, isCurve, inserted, keptAs, shownAs, type Shown, moti
 import { inUnit, isSeconds, meantBy, Pace, paceSaid, rangeOf, unitOf, type Unit } from "./formula-units.ts";
 import { icon, type IconName } from "./icons.ts";
 import { linkedRow, type Picking, type RowLinks } from "./link-rows.ts";
-import { fallbackScale, numberControl } from "./number.ts";
+import { amountScale, fallbackScale, numberControl } from "./number.ts";
+import { amountMost } from "./links.ts";
 import { reveal } from "./shell.ts";
 
 export interface ExpressionHooks {
@@ -164,7 +165,7 @@ function rowsOf(hooks: ExpressionHooks, value: Value, expression: Expression, la
     why.textContent = refused ?? "";
     return refused;
   };
-  const ends = knob?.min !== undefined && knob.max !== undefined && measure === undefined ? { min: Math.min(knob.min, base), max: Math.max(knob.max, base) } : fallbackScale(base, Math.min(0, 2 * base));
+  const ends = knob?.min !== undefined && knob.max !== undefined && measure === undefined ? { min: Math.min(knob.min, base), max: Math.max(knob.max, base) } : { ...fallbackScale(base, Math.min(0, 2 * base)), most: 1000 };
   let box = plain;
   let moving: (() => void) | undefined;
   if (typeof value.at?.written === "string") {
@@ -195,6 +196,7 @@ function rowsOf(hooks: ExpressionHooks, value: Value, expression: Expression, la
     if (open) row.after(hooks.strip(property));
   }
   const span = Math.max(1, Math.abs(base), ends.max - ends.min, ...parts.map(({ amount }) => 1.5 * Math.abs(amount)));
+  const most = knob === undefined ? undefined : Math.max(span, amountMost(knob) * (measure === undefined ? 1 : Math.abs(measure.per)));
   parts.forEach((part, k) => {
     const { name, by } = calledPart(part, registry);
     const id = part.rack ?? `${k}`;
@@ -214,7 +216,7 @@ function rowsOf(hooks: ExpressionHooks, value: Value, expression: Expression, la
       named = el("button", "row-tag-name", icon(look.icon), el("span", "", name));
       (named as HTMLButtonElement).type = "button";
       const amount = numberControl({
-        label: `${name} on ${label}`, key: `expression-amount:${k}:${property}`, value: part.amount, scale: { min: -span, max: span }, zero: true, head: [named],
+        label: `${name} on ${label}`, key: `expression-amount:${k}:${property}`, value: part.amount, scale: amountScale(span, most), zero: true, head: [named],
         set: (next, final) => (final ? write(withPart(expression, k, { ...part, amount: +next.toFixed(4) })) : undefined),
       });
       line = amount.element;
@@ -288,7 +290,7 @@ function settingsOf(hooks: ExpressionHooks, value: Value, expression: Expression
       box.append(el("div", "fx-times", el("span", "", `× ${named !== undefined && rack === undefined ? text : calledPart({ amount: 1, factors: [text] }, registry).name}`), cut));
     }
     if (shaped.is === "wave") {
-      box.append(numberControl({ label: `${shaped.fn} on ${label}: times`, key: `expression-times:${k}:${f}`, value: shaped.times, scale: fallbackScale(shaped.times, 0, Math.max(12, 2 * shaped.times)), home: 1, head: [el("span", "knob-name", "repeats")], set: (next, final) => (final ? put(f, shapedText({ ...shaped, times: next }, registry)) : undefined) }).element);
+      box.append(numberControl({ label: `${shaped.fn} on ${label}: times`, key: `expression-times:${k}:${f}`, value: shaped.times, scale: { min: 0, max: Math.max(12, 2 * shaped.times), loose: true, most: 200 }, home: 1, head: [el("span", "knob-name", "repeats")], set: (next, final) => (final ? put(f, shapedText({ ...shaped, times: next }, registry)) : undefined) }).element);
       return;
     }
     if (shaped.is !== "motion") return;

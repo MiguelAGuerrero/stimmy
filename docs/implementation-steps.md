@@ -5498,3 +5498,13 @@ Checked: type check, tests (`test/nudge.test.ts`, `test/value-pictures.test.ts`)
 - **Moonrise**: stars that light one another over a lake; a hold raises the moon, enough stars keep it up. **Ink**: drops stay put on dry paper; a hold wets it and they creep, until they cover it, flower and are washed off. **Tide**: small lights that pass it on; a hold brings the sun, enough of them the night. **Gilt**: petals of opal and gold foil on marble; a tap goes round them, a drag moves the light, a hold closes them.
 - With the sounds of step 437: glass, crickets, choir, harp, water, strings, kalimba, sea, bowl, chimes. What is said of the rule is tested (`test/surfaces.test.ts`).
 - Looked at in a browser emulating a phone, a desktop and a very wide window; not on a phone itself, and not listened to.
+
+### Step 444: links back on the pictures, tracks that do not run away (the owner: "we lost the linking"; "and again with the absurd values. Also I'm not sure why we're showing that index column graph"; and of Blend, Clip, Mask and Group, "an awkward group")
+
+- **Every picture has its link button**, at its corner, lit in the colour of what moves it (`linking`, `web/ui/focus.ts`). Pressed, the value opens with what could move it under it; of a colour, a place or a size, which of its numbers is chosen there (`whichOf`).
+- **A track grows by as much each time** (`steady`, `web/ui/number.ts`). A slider with no end of its own was made again from its value after each drag, so each went half as far again as the last: a pulse on a radius came to 3010 in a few. Now a drag to the end adds as much as the track first had, and an amount stops at the property's range, or a frame's width (`amountScale`, `amountMost` in `web/ui/links.ts`). Typed, a number may be anything. The same for a scale, a count, how much a behaviour moves and how often a wave repeats.
+- **A curve with nothing along it is one thing** (`formulaAt`, `web/ui/formula-edits.ts`): it is traced through 12 copies, and its radius was shown as 12 numbers by index. Only one bent by `index` or `position` has that graph. Its opacity is drawn on the curve, not on 12 dots.
+- **Blend says its name, Clip and Mask are a pair, and Group is in the list of layers**, on the row in the band, or the one chosen in a desktop's tree.
+- **A value by itself under its tiles** has its name, slider, −, number, + and link side by side: since step 442 the link was under the thumb.
+
+Checked: type check, tests (`test/number.test.ts`, `test/formula-edits.test.ts`), build; by touch on an emulated iPhone 13, and at 1440 by 900.

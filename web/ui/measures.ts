@@ -62,6 +62,8 @@ export interface MeasuredRow {
   readonly base: unknown;
   readonly rest: number;
   readonly range: { readonly min: number; readonly max: number };
+  /** Its range was worked out from its value: it has no top of its own. */
+  readonly loose?: boolean;
   /** The property it is written to, when not `key`: a height that follows the size. */
   readonly sets?: string;
   /** Shown in pixels: what it is worth. Its value, rest and range are the property's own still. */

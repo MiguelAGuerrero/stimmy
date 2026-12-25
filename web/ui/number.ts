@@ -36,24 +36,45 @@ export interface Scale {
   readonly open?: number;
   /** Its top was worked out from the value, which has none of its own: it holds still between edits (`steady`). */
   readonly loose?: boolean;
+  /** Where a loose track stops growing: past here a number is only typed. */
+  readonly most?: number;
 }
 
 /** The track each number with no top of its own was last on, by its key. */
-const TRACKS = new Map<string, Scale>();
+const TRACKS = new Map<string, { readonly scale: Scale; /** How much it grows by. */ readonly by: number }>();
 /**
  * The track the number `key` was on, while `value` still sits well on it: a
  * drag let go of leaves the thumb where it was put, and the next goes as far
- * for as much. Past nineteen twentieths of it, or too small to tell from its start, it is
- * made again round the value.
+ * for as much. Past nineteen twentieths of it there is as much again to go as it first had: a track made again from
+ * the value each time doubles with every drag, and a few of them come to thousands. Typed past its end, or too small to
+ * tell from its start, it is made again round the value.
  */
 export function steady(key: string | undefined, value: number, scale: Scale): Scale {
   if (key === undefined || scale.loose !== true) return scale;
-  const was = TRACKS.get(key);
-  const f = was === undefined || was.min !== scale.min || was.log !== scale.log || was.whole !== scale.whole ? undefined : (value - was.min) / (was.max - was.min);
-  if (was !== undefined && f !== undefined && f < 0.95 && (f > 0.02 || value === was.min)) return was;
-  TRACKS.set(key, scale);
-  return scale;
+  const most = Math.max(scale.most ?? Infinity, Math.abs(value));
+  const kept = TRACKS.get(key);
+  const both = bothWays(scale);
+  if (kept !== undefined && bothWays(kept.scale) === both && (both || kept.scale.min === scale.min) && kept.scale.log === scale.log && kept.scale.whole === scale.whole) {
+    const { scale: was, by } = kept;
+    const at = both ? Math.abs(value) : value;
+    const from = both ? 0 : was.min;
+    const f = (at - from) / (was.max - from);
+    if ((f < 0.95 || was.max >= most) && (f > 0.02 || at === from) && f <= 1) return was;
+    if (f >= 0.95 && f <= 1.0001) return keepTrack(key, sized(was, Math.min(most, was.max + Math.max(by, 0.1 * was.max))), by);
+  }
+  const to = sized(scale, Math.min(most, scale.max));
+  return keepTrack(key, to, both ? to.max : to.max - to.min);
 }
+const keepTrack = (key: string, scale: Scale, by: number): Scale => {
+  TRACKS.set(key, { scale, by });
+  return scale;
+};
+/** Whether a track goes as far either side of 0, as an amount's does. */
+const bothWays = ({ min, max }: Scale): boolean => min < 0 && min === -max;
+const sized = (scale: Scale, max: number): Scale => ({ ...scale, max, ...(bothWays(scale) ? { min: -max } : {}) });
+
+/** The track of an amount, either way of 0: `span` far to begin with, and never past `most`. */
+export const amountScale = (span: number, most?: number): Scale => ({ min: -span, max: span, loose: true, ...(most === undefined ? {} : { most }) });
 
 /** `scale` for a count when `whole`: whole numbers only. */
 export const counted = (scale: Scale, whole: boolean | undefined): Scale => (whole === true ? { ...scale, whole } : scale);

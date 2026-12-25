@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { arrowStep, counted, decimalsFor, fallbackScale, fineFactor, fromFraction, placeScale, rounded, steady, toFraction } from "../web/ui/number.ts";
+import { amountScale, arrowStep, counted, decimalsFor, fallbackScale, fineFactor, fromFraction, placeScale, rounded, steady, toFraction } from "../web/ui/number.ts";
 import { LIBRARY } from "../src/library/index.ts";
 
 test("a straight track maps a value to its share and back, held to the ends", () => {
@@ -84,4 +84,18 @@ test("a number with no top of its own keeps its track from one drag to the next"
   assert.equal(at(0.05).max, 1);
   // One that has its ends keeps to them.
   assert.equal(steady("disc.alpha", 0.5, fallbackScale(0.5, 0, 1)).max, 1);
+});
+
+test("dragged to its end again and again, a track grows by as much each time, and an amount's stops", () => {
+  let value = 1;
+  const tops = Array.from({ length: 6 }, () => (value = steady("grows", value, fallbackScale(value)).max));
+  assert.deepEqual(tops, [2, 4, 6, 8, 10, 12]);
+  let amount = 24;
+  // As a link's row gives it: half as much again as it is now.
+  const amounts = Array.from({ length: 8 }, () => (amount = steady("amount", amount, amountScale(Math.max(80, 1.5 * amount), 400)).max));
+  assert.deepEqual(amounts, [80, 160, 240, 320, 400, 400, 400, 400]);
+  const back = steady("amount", -400, amountScale(600, 400));
+  assert.deepEqual([back.min, back.max], [-400, 400]);
+  // Typed past it, it is as long as it has to be.
+  assert.equal(steady("amount", 900, amountScale(1350, 400)).max, 900);
 });

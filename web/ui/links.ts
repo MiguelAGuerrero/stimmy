@@ -465,6 +465,16 @@ export function amountSpan(knob: Knob, amount: number): number {
   return Math.max(baseOf(knob), Math.abs(amount) * 1.5);
 }
 
+/** About as far as the frame a scene is seen in is across. */
+const FRAME = 400;
+/** How far an amount on `knob` can be dragged: all of its range, where it has one, and otherwise what still shows in a scene. Past it, it is typed. */
+export function amountMost(knob: Knob): number {
+  if (knob.type === "angle") return 3600;
+  if (TIMES.test(knob.property)) return 10;
+  const range = knob.min !== undefined && knob.max !== undefined ? knob.max - knob.min : knob.type === "length" ? FRAME : 100;
+  return Math.max(baseOf(knob), knob.type === "length" ? Math.min(range, FRAME) : range);
+}
+
 /** The input-played motion for a shape: a beat pulses, a hold swells, a level or a lean is followed. */
 const PLAYS: Readonly<Record<Shape, string>> = { moment: "pulse", span: "swell", level: "follows", direction: "follows" };
 

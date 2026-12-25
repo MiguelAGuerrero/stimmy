@@ -314,12 +314,12 @@ function propertyRow(row: { key: string; label: string; rest: number; range: { m
 }
 
 /** Where a property's slider goes: a wide range (a size up to 1000) narrowed to around the value, so a small one is not jammed at the start. */
-export function rowScale(row: { readonly range: { readonly min: number; readonly max: number }; readonly whole?: boolean; readonly open?: boolean; readonly measure?: Measure }, value: number): Scale {
+export function rowScale(row: { readonly range: { readonly min: number; readonly max: number }; readonly whole?: boolean; readonly open?: boolean; readonly loose?: boolean; readonly measure?: Measure }, value: number): Scale {
   if (row.open === true) return placeScale(value);
   const { to } = shownAs(row);
   const [now, min, max] = [to(value), to(row.range.min), to(row.range.max)];
   const wide = max >= 500;
-  return counted({ ...fallbackScale(now, min, wide ? Math.min(max, Math.max(60, Math.abs(now) * 4)) : max), ...(wide ? { loose: true } : {}) }, row.whole);
+  return counted({ ...fallbackScale(now, min, wide ? Math.min(max, Math.max(60, Math.abs(now) * 4)) : max), ...(wide ? { loose: true, most: max } : row.loose === true ? { loose: true, most: 10 } : {}) }, row.whole);
 }
 
 /** A height with what locks it to its width after it. */
@@ -387,7 +387,7 @@ export function placeRows(made: ShapeMade | EntryUse | Arrangement, ui: Ui, set:
     const open = key === "x" || key === "y";
     const range = key === "scale" ? { min: 0, max: Math.max(2, typeof value === "number" ? 2 * value : 2) } : spec.range ?? (key === "angle" ? { min: -180, max: 180 } : { min: -100, max: 100 });
     const write = (next: Formula): string | undefined => (isShapeMade(its.made) ? its.set({ ...its.made, properties: { ...(its.made.properties ?? {}), [key]: next } }) : typeof next !== "number" ? "a number" : its.set({ ...its.made, path: { ...((its.made as EntryUse | Arrangement).path ?? {}), [key]: next } } as Made));
-    (key === "opacity" ? out.opacity : out.transform).push(propertyRow({ key, label: spec.label ?? key, rest: spec.rest, range, ...(open ? { open } : {}) }, value, ui, write, `place:${path}/${key}`));
+    (key === "opacity" ? out.opacity : out.transform).push(propertyRow({ key, label: spec.label ?? key, rest: spec.rest, range, ...(open ? { open } : {}), ...(key === "scale" ? { loose: true } : {}) }, value, ui, write, `place:${path}/${key}`));
   }
   return out;
 }
