@@ -5681,7 +5681,18 @@ Known: a loop kept after its next hit was already due misses that one hit, and i
 
 Checked: type check, tests (`test/catch.test.ts`, `test/stick.test.ts`, `test/fx.test.ts`), build; on an emulated iPhone 13, two fingers at once: roll, both, left going, kept, rested, brought back, bent, dragged away and undone; four taps half a second apart came back 492 to 506 ms apart. Looked at on an iPhone SE, a phone on its side and a desktop. Not tried on a real phone.
 
-### Step 460: a pinch and a twist bend the sound itself (the owner: "imagine me pinching, twisting the scene, and that already confers a quality of sound")
+### Step 460: Downbeat's light held under three flashes a second
+
+The first version, measured frame by frame on a phone's screen, was over the usual limit: a quarter of the screen brightened together 4 times a second at 200 beats a minute.
+
+- **One rule lights the whole window**, `lights` (`web/scenes/downbeat.ts`): a kick of the drop, 0.55 s or more after the last, so at a quick pace every other. The glow, the rays, the rings and the swell of the stage go by it (`floods`). Every kick is still heard, and moves the core.
+- Claps no longer brighten the sky, the rings and the flash are fainter, and the wheels turn no quicker past 120 beats a minute.
+
+Measured again at 108, 150, 170 and 200, with the three kinds of drop: together at most 2 in a second. No check does this for other scenes.
+
+Checked: type check, tests (one new in `test/downbeat.test.ts`), build, the scene check. Not seen on a real phone.
+
+### Step 461: a pinch and a twist bend the sound itself (the owner: "imagine me pinching, twisting the scene, and that already confers a quality of sound")
 
 - **A `bend` component** (`src/library/components.ts`, `web/audio/bend.ts`): pitch, brightness and roughness of the person's own sounds as they play, properties like any other, so one value moves picture and sound. At rest nothing is changed.
 - **The ear hears the sound as bent**, so the picture follows it by the rules it had.
