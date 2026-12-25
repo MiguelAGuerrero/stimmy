@@ -5368,3 +5368,42 @@ Checked: type check, tests (`test/number.test.ts`), build; on an emulated iPhone
 - Fixed on the way: **a library shape given a colour of its own doubled its place** (`withControl`, `src/scene/arrange.ts`): written out, it had its place in its properties and its path's as well.
 
 Checked: type check, tests (`test/value-pictures.test.ts`), build; on an emulated iPhone 13 by touch: every kind of picture dragged, the row swiped with nothing changed, a shape, a group, a layout, a path, All, and a phone on its side.
+
+### Step 433: smoke made of images, one scene of it, timed (the owner: "whole PNGs like smoke or sky material that I can emit and blend"; "Time it on iPhone, then build")
+
+The first of `docs/images-plan.md`: enough to learn whether a phone keeps up with large soft pictures laid over one another, before the rest is built on them.
+
+- **An `image` kind** (`src/library/components.ts`): a picture that holds only light and cover, in two colours of the component's own, with four versions and a dissolve. Emitters throw it with no change to them.
+- **One texture, a layer an image** (`web/render/images.ts`), two bytes a point, so smoke, wisps and light are still one draw call. Only a scene that has an image makes the shader that reads them, or fetches the files (63 KB for the two).
+- **Breath** (`web/scenes/breath.ts`): an ember that smoulders; a tap blows on it, a hold burns it up, a drag leans the smoke. Last in a session until it is known how it runs.
+- **`?fps=breath`** (`web/ui/frame-rate.ts`): a session opened at that scene, with its frames a second, the fewest there have been, and the share of the screen's resolution drawn at.
+
+As built: the wisps are added as light rather than screened, as the mockup has them, since a screen reads what is beneath from a copy of it.
+
+Checked: type check, tests (`test/images.test.ts`), build, bench; on an emulated iPhone 13, at rest, after a tap and in a hold. Not yet on a phone, which is what it is for.
+
+### Step 434: the layouts on tablets and desktops (the owner: "perform a comprehensive audit of responsiveness and layouts and user experiences across the tablet, mobile, and desktop views"; "ensure that we have parity with adjacent apps, especially designer apps, Unity, Unreal, Figma")
+
+Every main view looked at in 16 windows, 320 to 2560 px wide, both ways up. What was plainly wrong is put right; the rest is in the audit.
+
+- **What is chosen shows its values on a desktop.** The focus bar in the Scene panel was squeezed by the Inspector under it (`.sheet` shrinks): 32 px of its list showed at 1280 × 720. It has over half the panel now and does not shrink.
+- **A tablet upright has the phone's layout**, up to 899 px (it was 799): the scene over a drawer, with 73% of an 820 × 1180 window where it had 42%. `PHONE` in `web/room.ts`, and every media query with it.
+- **A small tablet draws the scene as large as a big one.** `playScale` went by the layout, so an iPad mini drew a session's scene at a phone's size. It goes by the room alone; a phone is still 1.
+- **The view is moved as in Illustrator and Figma.** The wheel, or two fingers on a trackpad, move it; with Ctrl, ⌘ or Alt, or a pinch, they zoom about the pointer. Space held, or the middle button, drags it: both had moved the shape under them. Shift 1 or Ctrl 0 shows all of it, Shift 2 what is chosen (`zoomToChosen`), + and − zoom. F and J stay a note and a hit.
+- **44 px to a finger** for the top bar's buttons, Try, Hide tools and Back, past their edges.
+- **The launcher** has two columns at 320 px and fills up to 1760 px.
+
+Checked: type check, 1,442 tests, build; in Chromium at 390, 820, 1180 and 1280 to 1920 px, by touch and by mouse: every view of the circle's disc, the wheel, Space, the middle button and the keys, a session, Play and the launcher. Not tried on a real tablet. Not yet: a desktop still has none of the drawer's pictures, sliders, dials or pads, and shows the old Inspector under the focus bar.
+
+### Step 435: a voice is more than a tone (the owner: "extend voice to include a richer set of potential sounds besides just tone")
+
+A voice had five plain waves of its own; anything else had to be imported or made. It has twenty-five more.
+
+- **Notes**: hum, choir, strings, organ, flute, glass, bowl, bell, kalimba, marimba, harp, keys. **Nature**: wind, sea, rain, water, fire, purr, crickets, birds, chimes. **Hits**: drum, wood, shaker, pop. The waves are last, as they were (`src/library/sounds.ts`). In a scene, `wave: soundNumber("choir")`; a kept scene's numbers mean what they did.
+- **Made in code** (`web/audio/timbres.ts`): overtones, struck tones that die at their own speeds, and filtered noise, from a fixed seed. Nothing is recorded, downloaded or licensed. Each is made when a scene first asks for it, one at a time between frames, 15 to 150 ms each here, and the voice sounds as it did until then.
+- **Each is struck and held.** Held is a loop with no seam, laid after the sound's end (`Ground.loop`): Sustain goes round it at any pitch, on from where it really was, so it neither fades nor pulses. The plain waves have one too: theirs went round a tail that was dying away.
+- **All as loud as each other**, by the measure Even out uses, and as the waves were.
+- **In the Voice's Sound list by group**, in place of Tone, each heard as it is picked; and as `tone` among the voice's values, so a state or a motion may change it.
+- Fixed on the way: a sound picked while the last was still heard could stay silent.
+
+Checked: type check, tests (`test/timbres.test.ts`), build; in a browser emulating an iPhone 13, every sound picked in the list and its level measured, three held for three seconds and slid higher; voices that hum by themselves and are struck, measured in Web Audio. Measured, not listened to; not tried on a real phone.

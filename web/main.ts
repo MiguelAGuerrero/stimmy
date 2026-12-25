@@ -2679,7 +2679,7 @@ const BOX_LEAST_COMPACT = 9;
 /** Narrower than this on the screen, in px, a shape's own points would cover it: only its box's handles show. */
 const OWN_LEAST = 44;
 /** A phone upright, the only one whose drawer has three heights (web/index.html). */
-const upright = window.matchMedia("(max-width: 799px) and (min-height: 501px)");
+const upright = window.matchMedia("(max-width: 899px) and (min-height: 501px)");
 /** Whether the scene is the little left over the drawer at its highest: what is chosen fills it, its handles light. */
 function compact(): boolean {
   return focusBar?.tall === true && upright.matches;
@@ -5715,7 +5715,7 @@ function setPanning(on: boolean): void {
   if (on && trying) setTrying(false);
   panning = on;
   panButton.setAttribute("aria-pressed", String(on));
-  sceneView.classList.toggle("panning", on);
+  sceneView.classList.toggle("panning", on || spaceHeld);
 }
 panButton.addEventListener("click", () => setPanning(!panning));
 for (const [id, by] of [["#sceneOut", 1 / 1.25], ["#sceneIn", 1.25]] as const) {
@@ -5724,18 +5724,45 @@ for (const [id, by] of [["#sceneOut", 1 / 1.25], ["#sceneIn", 1.25]] as const) {
     zoomAbout(by, { x: room.width / 2, y: room.height / 2 });
   });
 }
-sceneZoom.addEventListener("click", () => {
+sceneZoom.addEventListener("click", () => viewReset());
+function viewReset(): void {
   [viewZoom, viewPan] = [1, { x: 0, y: 0 }];
   // In the component editor, framed as it is now.
   aloneBox = undefined;
   viewMoved();
-});
+}
+// Pressed by a finger or a mouse, one of them does not keep the keys, or Space would press it again.
+sceneTools.addEventListener("click", (event) => event.detail > 0 && document.activeElement instanceof HTMLElement && document.activeElement.blur());
+/** The view as large as it can be with all of what is chosen in it, and an eighth to spare each side. */
+function zoomToChosen(): void {
+  if (focusBar === undefined) return;
+  const live = world.entities[selected]!;
+  const boxed = boxNow({ ...live, definition: shownDefinition(selected) }, focusBar.focus);
+  const to = onScreen();
+  const { frame, sides } = boxed ?? { frame: { ...to({ x: 0, y: 0 }), angle: 0, scale: to.scale }, sides: sidesOfWhole(selected) };
+  const { left, right, top, bottom } = boundsOf(sides, frame);
+  const room = editRoom();
+  const by = Math.min(room.width / (right - left), room.height / (bottom - top)) * 0.75;
+  if (!Number.isFinite(by) || by <= 0) return;
+  // Its middle to the view's, then zoomed about that.
+  viewPan = { x: viewPan.x + room.width / 2 - (left + right) / 2, y: viewPan.y + room.height / 2 - (top + bottom) / 2 };
+  zoomAbout(by, { x: room.width / 2, y: room.height / 2 });
+}
+/** Space held: a drag moves the view, as in other design tools, until it is let go of. */
+let spaceHeld = false;
+function holdSpace(on: boolean): void {
+  spaceHeld = on;
+  sceneView.classList.toggle("panning", on || panning);
+}
+/** What stands over the scene and takes its own touches: the scene, and the handles on it, are not in it. */
+const OVER_SCENE = ".canvas-views, #sceneTools, #sceneTry, #sceneBare, #isolatedBar, #effectsShown, .canvas-actions, .canvas-choices";
 /** The fingers down while panning, each where it last was. */
 const panTouches = new Map<number, { x: number; y: number }>();
 sceneView.addEventListener("pointerdown", (event) => {
-  if (!panning || shell.mode !== "edit" || previewed()) return;
+  // The middle button moves the view whatever tool is in hand.
+  if (!(panning || spaceHeld || event.button === 1) || shell.mode !== "edit" || !shell.showing("scene") || previewed()) return;
   // The controls over the scene are still pressed; the scene, and the handles on it, are not.
-  if (event.target instanceof Element && event.target.closest(".canvas-views, #sceneTools, #sceneTry, #sceneBare, #isolatedBar, #effectsShown, .canvas-actions, .canvas-choices") !== null) return;
+  if (event.target instanceof Element && event.target.closest(OVER_SCENE) !== null) return;
   event.stopPropagation();
   event.preventDefault();
   panTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -5767,12 +5794,23 @@ sceneView.addEventListener("pointerdown", (event) => {
   window.addEventListener("pointerup", up);
   window.addEventListener("pointercancel", up);
 }, { capture: true });
-// The wheel zooms the view in Edit, about the pointer.
+// In Edit the wheel, or two fingers on a trackpad, move the view; with Ctrl, ⌘ or Alt, or a pinch on a trackpad
+// (which arrives as Ctrl), they zoom it about the pointer: as Illustrator and Figma have it.
 sceneView.addEventListener("wheel", (event) => {
-  if (shell.mode !== "edit" || previewed() || event.target !== canvas) return;
+  if (shell.mode !== "edit" || !shell.showing("scene") || previewed()) return;
+  if (!(event.target instanceof Element) || event.target.closest(`${OVER_SCENE}, #patch, #looper`) !== null) return;
   event.preventDefault();
-  const box = sceneView.getBoundingClientRect();
-  zoomAbout(Math.exp(-event.deltaY / 400), { x: event.clientX - box.left, y: event.clientY - box.top });
+  // A wheel that counts lines, or pages, in pixels.
+  const each = [1, 16, 400][event.deltaMode] ?? 1;
+  const [across, down] = [event.deltaX * each, event.deltaY * each];
+  if (event.ctrlKey || event.metaKey || event.altKey) {
+    const box = sceneView.getBoundingClientRect();
+    // A pinch comes in small steps, a wheel's click in one large one.
+    const step = Math.max(-60, Math.min(60, down));
+    return zoomAbout(Math.exp(-step / (Math.abs(down) < 40 ? 100 : 270)), { x: event.clientX - box.left, y: event.clientY - box.top });
+  }
+  viewPan = { x: viewPan.x - across, y: viewPan.y - down };
+  viewMoved();
 }, { passive: false });
 let edgeAt = "";
 /** The canvas's edge in Edit, what Play shows and no more, and how large the view is beside Play's: 100% is as it plays. */
@@ -6126,6 +6164,25 @@ window.addEventListener("keydown", (event) => {
     : event.key === "Escape" && (focusBar.out(), true);
   if (done) event.preventDefault();
 });
+// The view from the keyboard, as design tools have it: Space held to drag it, Shift 1 for all of it, Shift 2 for what
+// is chosen, + and − (with Ctrl or ⌘ too, where a browser would zoom the page).
+window.addEventListener("keydown", (event) => {
+  if (event.defaultPrevented || shell.mode !== "edit" || !shell.showing("scene") || previewed() || triedNow()) return;
+  if (document.activeElement !== null && document.activeElement !== document.body) return;
+  const command = event.metaKey || event.ctrlKey;
+  const room = editRoom();
+  const middle = { x: room.width / 2, y: room.height / 2 };
+  if (event.code === "Space" && !command && !event.altKey) holdSpace(true);
+  else if ((event.shiftKey && !command && event.code === "Digit1") || (command && !event.shiftKey && event.code === "Digit0")) viewReset();
+  else if (event.shiftKey && !command && event.code === "Digit2") zoomToChosen();
+  else if (event.key === "+" || event.key === "=") zoomAbout(1.25, middle);
+  else if (event.key === "-" || event.key === "_") zoomAbout(1 / 1.25, middle);
+  else return;
+  event.preventDefault();
+});
+window.addEventListener("keyup", (event) => {
+  if (event.code === "Space" && spaceHeld) holdSpace(false);
+});
 /** Move what is chosen by `x` and `y` of the scene's pixels; whether it has a place to move. */
 function nudged(x: number, y: number): boolean {
   const live = world.entities[selected]!;
@@ -6163,6 +6220,7 @@ window.addEventListener("keyup", (event) => {
 });
 // A key released while the window is not focused is never reported: let go of everything.
 const letGo = () => {
+  holdSpace(false);
   keysDown.clear();
   hand.releaseAll();
 };
