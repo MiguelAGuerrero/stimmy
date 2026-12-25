@@ -5921,3 +5921,11 @@ What could move a value opened in the list under its row, so every row after it 
 - Still so: once a motion is chosen, its own row is added under the value, and a turn's or a scale's card widens for it.
 
 Checked: type check, tests, build; the place of every field, slider and link button before and after each link was pressed, the same to the pixel, in Bars (Transform, Appearance, Layout) on an emulated iPhone 13, at 320×568 (Transform) and on a desktop, and in Lotus (Transform). Not tried on a real phone.
+
+### Step 484: the whole scene chosen over a scene of one thing
+
+Adding a camera to a scene of one thing that holds a layout or a component (a row, a Singer) left the drawer empty: `Cannot read properties of undefined (reading 'Singer')`. The effect is the scene's, so the scene is chosen; its list then has the one thing's own rows, and they were read from the scene's definition, which has none. After the effect was removed, the eye and the bin of those rows were the scene's too.
+
+A row is read from the thing it is of, and changed on it, whatever is chosen (`layered`, `actingOn`, `web/ui/focus.ts`), as the desktop's tree has it.
+
+Checked: type check, tests, build, and on an emulated iPhone 13 with a Singer, a row, a circle and a fountain: the effect added and removed, then the thing hidden, removed and undone. Not tried on a real phone.
