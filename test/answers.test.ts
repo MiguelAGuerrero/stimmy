@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, stepScene } from "../src/scene/index.ts";
 import { standingScale } from "../web/room.ts";
-import { PATTERNS } from "../web/session.ts";
+import { PATTERNS } from "../web/room.ts";
 import { WIND_BELLS } from "../web/scenes/windbells.ts";
 
 test("a pattern stands to the top and the bottom of any window higher than it is wide", () => {

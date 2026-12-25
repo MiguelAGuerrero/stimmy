@@ -8,7 +8,7 @@
 // The picture is the launcher's still (render/stills.ts), kept for the visit; a
 // scene with none kept, or edited since, shows the ring and its name alone.
 
-import { padBeside, playedRoom } from "./room.ts";
+import { padBeside, padFolded, playedRoom, wholeRoom } from "./room.ts";
 
 /** What is opening, as handed to the next page. */
 export interface Opening {
@@ -96,10 +96,11 @@ function placeOf(): Place {
   // None opened in this window yet: it is known from the window alone.
   return played();
 }
-/** Play's place, from the window alone, its pad open. */
+/** Play's place, from the window alone: its pad open, unless it is beside the scene and was put away. */
 function played(): Place {
-  const { width, height, scale } = playedRoom();
-  return { x: width / 2, y: height / 2, scale, width, height, pad: padBeside() ? "beside" : "under" };
+  const away = padBeside() && padFolded();
+  const { width, height, scale } = away ? wholeRoom() : playedRoom();
+  return { x: width / 2, y: height / 2, scale, width, height, pad: away ? "none" : padBeside() ? "beside" : "under" };
 }
 /**
  * Where a scene's picture is while it loads: as large as in Play, whatever it opens in, and eased from there into the

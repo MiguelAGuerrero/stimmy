@@ -15,7 +15,7 @@ import { drawScene } from "./render/draw.ts";
 import { createPicture, type Picture } from "./render/effects.ts";
 import { imagesIn, wantImage } from "./render/images.ts";
 import { rooted, SCENES } from "./scenes/index.ts";
-import { PATTERNS } from "./session.ts";
+import { PATTERNS } from "./room.ts";
 import { HOLD_AFTER, measureTouch } from "./ui/gestures.ts";
 
 /** The seconds between frames, how long a scene is left before it is touched, and the seconds drawn before a picture, for what an effect remembers. */

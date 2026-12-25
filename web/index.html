@@ -1709,7 +1709,14 @@
         :root { --side: calc(clamp(240px, 32vw, 300px) + env(safe-area-inset-right)); }
         body:not([data-mode="play"], [data-preview], :has(#patch:not([hidden]))) #centre { left: env(safe-area-inset-left); right: var(--side); bottom: env(safe-area-inset-bottom); }
         #dock, .focus-bar { position: fixed; left: auto; right: 0; top: var(--top); bottom: var(--inset); width: var(--side); height: auto; border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: 0 var(--inset) 0 var(--panel); }
-        .focus-bar { padding-right: calc(12px + env(safe-area-inset-right)); }
+        .focus-bar { padding-left: 22px; padding-right: calc(12px + env(safe-area-inset-right)); }
+        /* Its grip, down its edge (ui/focus.ts): put away, the column is the grip alone, and the scene has the rest. Another drawer opened there has its room. */
+        .focus-bar > .focus-grab { position: absolute; z-index: 1; left: 0; top: calc(50% - 48px); display: grid; place-items: center; width: 22px; height: 96px; padding: 0; border: 0; background: none; touch-action: none; }
+        .focus-grab::before { content: ""; width: 4px; height: 40px; border-radius: 2px; background: #5a6080; }
+        body[data-column-away]:has(.focus-bar:not([hidden])) { --side: calc(32px + env(safe-area-inset-right)); }
+        body[data-column-away] .focus-bar { padding: 0; }
+        body[data-column-away] .focus-bar > :not(.focus-grab) { display: none !important; }
+        body[data-column-away] .focus-bar > .focus-grab { top: 0; width: 32px; height: 100%; }
         #dock > .body { padding-left: var(--s4); }
         /* The scene is as tall as the screen allows there, so what stands on it stands at its sides: the actions down the left,
            the switch and the view's tools down the right (the owner: "the panels are taking up more space than the preview itself"; main.ts, editScale). */
@@ -1741,7 +1748,7 @@
         padding: 8px calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
         background: linear-gradient(#0b0c1200, #0b0c12e6 24px); user-select: none; -webkit-user-select: none; }
       #looper[hidden], #looper [hidden] { display: none !important; }
-      @media (max-height: 500px) { #looper { left: auto; top: 0; width: min(46vw, 420px); height: auto; padding-top: calc(8px + env(safe-area-inset-top)); background: linear-gradient(90deg, #0b0c1200, #0b0c12e6 24px); } }
+      @media (max-height: 500px) { #looper { left: auto; top: 0; width: min(46vw, 420px); height: auto; padding-top: calc(8px + env(safe-area-inset-top)); padding-left: 26px; background: linear-gradient(90deg, #0b0c1200, #0b0c12e6 24px); } }
       /* Nothing on the pad yet: two cards in its middle, a way to fill it each (ui/bring-cards.ts). */
       #looper > .pad-empty { flex: 1 1 0; }
       .pad-empty { min-height: 0; display: flex; align-items: center; justify-content: center; gap: 12px; padding: 0 6px; }
@@ -1821,10 +1828,19 @@
       .zone-off svg { width: 14px; height: 14px; }
       .pad-mix { flex: none; width: 42px; padding: 0; min-height: 50px; border-radius: 14px; background: #151724; border: 1px solid #262a3d; color: #d8d8e0; font-size: 18px; }
       /* The grip (ui/looper.ts): the zones fold away, the stick staying, and the scene takes the room. */
-      .pad-grip { flex: none; align-self: center; width: 96px; height: 28px; margin: -11px 0 -7px; padding: 0; background: none; border: 0; display: grid; place-items: center; }
+      .pad-grip { flex: none; align-self: center; width: 96px; height: 28px; margin: -11px 0 -7px; padding: 0; background: none; border: 0; display: grid; place-items: center; touch-action: none; }
       .pad-grip::before { content: ""; width: 40px; height: 5px; border-radius: 3px; background: #8a90a8; opacity: 0.7; }
       #looper.folded { height: auto; top: auto; background: linear-gradient(#0b0c1200, #0b0c12cc 16px); }
       #looper.folded :is(.pad-zones, .pad-empty) { display: none !important; }
+      /* On a phone on its side it is a column, its grip down its edge: put away, all of it goes, and the scene has the window. The grip is left at the screen's edge, clear of the notch, and the loops' rings by it. */
+      @media (max-height: 500px) {
+        .pad-grip { position: absolute; z-index: 1; left: 0; top: calc(50% - 48px); width: 28px; height: 96px; margin: 0; }
+        .pad-grip::before { width: 5px; height: 40px; }
+        #looper.folded { top: 0; width: calc(44px + env(safe-area-inset-right)); background: none; pointer-events: none; }
+        #looper.folded > .pad-foot { display: none; }
+        #looper.folded > .pad-grip { width: 100%; pointer-events: auto; justify-content: start; padding-left: 28px; }
+        #looper.folded > .pad-grip::before { background: #e4e6f0; opacity: 0.9; box-shadow: 0 0 4px #000c; }
+      }
       .pad-edit { flex: none; min-width: 44px; min-height: 50px; padding: 0 6px; border-radius: 14px; background: #151724; border: 1px solid #262a3d; color: #d8d8e0; font-size: 13px; }
       body[data-mode="play"] #topbar { display: none; }
       .pad-mix.on { border-color: #8f96ff; box-shadow: 0 0 10px #8f96ff55; }
@@ -1841,6 +1857,7 @@
       @media (max-height: 500px) {
         .mix.loop-editor { top: 0; left: 42%; border-radius: 22px 0 0 0; border-left: 1px solid #262a3d; }
         .mix:not(.loop-editor), body:has(#looper.folded) .mix:not(.loop-editor) { top: 0; bottom: 0; left: 0; right: min(46vw, 420px); height: auto; border-radius: 0 22px 0 0; border-right: 1px solid #262a3d; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+        body:has(#looper.folded) .mix:not(.loop-editor) { right: calc(44px + env(safe-area-inset-right)); }
       }
       /* The loop editor (web/ui/loop-editor.ts, docs/mockups/loop-editor.html): a sheet as Mix is, taller. */
       .mix.loop-editor { top: 24%; }

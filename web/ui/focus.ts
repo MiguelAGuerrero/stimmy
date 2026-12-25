@@ -72,7 +72,8 @@ import { playedIn, withMotion } from "../parts.ts";
 import { liesFlat, measuredRows, measureOf, shownAs, SIDE_OF, sideOf, SIDES, sizeKey, type MeasuredRow, type Measuring, type ShownValue, type Side } from "./measures.ts";
 import { counted, fallbackScale, heldIn, numberControl, placeScale } from "./number.ts";
 import { reveal } from "./shell.ts";
-import { DESK, WIDE } from "../room.ts";
+import { DESK, padBeside, WIDE } from "../room.ts";
+import { pullable } from "./pull.ts";
 import type { VoiceAt, VoiceShown } from "./voice-view.ts";
 import { idleIn, voiceOn, wayOf } from "./voices.ts";
 import { subjectOf } from "./state-chart.ts";
@@ -419,7 +420,18 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     requestAnimationFrame(step);
   };
   document.body.dataset.drawer = height;
+  // On a phone on its side it is a column at the right, put away to the screen's edge and back by the same grip.
+  /** What it was asked for as it was put away, and whether it is. */
+  let away: string | undefined;
+  const askedFor = () => (focus.at === "adding" ? "adding" : picked ?? asking?.join() ?? "");
+  const putColumn = (off: boolean) => {
+    away = off ? askedFor() : undefined;
+    document.body.toggleAttribute("data-column-away", off);
+    grab.setAttribute("aria-expanded", String(!off));
+  };
+  pullable(grab, { pad: element, away: () => away !== undefined, put: putColumn, sideways: padBeside, when: padBeside });
   grab.addEventListener("pointerdown", (event) => {
+    if (padBeside()) return;
     grab.setPointerCapture(event.pointerId);
     const all = heights();
     const [y0, h0] = [event.clientY, element.getBoundingClientRect().height];
@@ -1377,7 +1389,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       picked = property;
       asking = undefined;
       // At its lowest the drawer has no room for a row, nor for what could move it.
-      if (property !== undefined && height === "low" && grab.offsetParent !== null) settle("mid", element.getBoundingClientRect().height);
+      if (property !== undefined && height === "low" && upright.matches) settle("mid", element.getBoundingClientRect().height);
       draw();
       showRow(property);
       const under = property === undefined ? null : body.querySelector<HTMLElement>(".tray");
@@ -3737,6 +3749,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (opened === undefined && laid === undefined) fillBeside(beside);
     else beside.hidden = true;
     if (asking !== undefined && rows.length > 0) body.prepend(asked(asking));
+    // Asked for from the scene (Add, what could move a handle): it is back to show it.
+    if (away !== undefined && askedFor() !== "" && askedFor() !== away) putColumn(false);
     const inRow = bare && lowered();
     element.toggleAttribute("data-bar", inRow);
     // A view gone into that has no row of its own (a voice, the slots, a motion's settings, a formula) is given the room to show.

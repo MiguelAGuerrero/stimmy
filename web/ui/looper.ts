@@ -49,6 +49,8 @@
 // the beat's own lines; a live tap is never held back.
 // Loops are live only.
 
+import { PAD_FOLDED, padBeside, padFolded } from "../room.ts";
+import { pullable } from "./pull.ts";
 import { isLoopOwner, soundSource, type Act, type Acts, type Target } from "../acts.ts";
 import { advance, asPlayFades, CONDITIONS, RATES, rateAt, lastActs, type Condition, letGo, levelOf, marksOf, play, reshape, resize, rollOf, setDecay, silence, stemsOf, targetKey, type Loop, type LoopPlay, type TimedAct } from "../sources/loop.ts";
 import { forget, keep as keepLast, lastPress, ontoBar, periodFor, phrase, pulseOf, remember, repeated, retime, startPlayed, type Phrase } from "../sources/catch.ts";
@@ -294,8 +296,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   zonesBox.classList.add("sheet-scroll");
   if (hooks.lead !== undefined) before.append(hooks.lead);
   if (hooks.trail !== undefined) after.append(...hooks.trail);
-  // The grip: the zones fold away and back, the stick staying, so the scene can fill the screen.
-  const FOLD_KEY = "stimmy.padFolded";
+  // The grip: the zones fold away and back, the stick staying, so the scene can fill the screen. On a phone
+  // on its side the pad is a column beside the scene, and all of it goes, but for the grip at the screen's edge.
   const grip = el("button", "pad-grip");
   grip.type = "button";
   const fold = (folded: boolean) => {
@@ -303,19 +305,13 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     grip.setAttribute("aria-expanded", String(!folded));
     grip.setAttribute("aria-label", folded ? "Open the pad" : "Fold the pad away");
     try {
-      localStorage.setItem(FOLD_KEY, folded ? "1" : "");
+      localStorage.setItem(PAD_FOLDED, folded ? "1" : "");
     } catch {
       // Private browsing: the fold is kept for this visit only.
     }
     hooks.folded?.(folded);
   };
-  grip.addEventListener("click", () => fold(!container.classList.contains("folded")));
-  let foldedBefore = false;
-  try {
-    foldedBefore = localStorage.getItem(FOLD_KEY) === "1";
-  } catch {
-    foldedBefore = false;
-  }
+  pullable(grip, { pad: container, away: () => container.classList.contains("folded"), put: fold, sideways: padBeside });
   const stick = createStick({
     give: (next) => give(next),
     leave: (what) => leaveGoing(what),
@@ -325,7 +321,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   });
   foot.append(before, stick.element, after);
   container.append(ringsBox, grip, emptyPad, zonesBox, foot);
-  fold(foldedBefore);
+  fold(padFolded());
 
   // ---- Mix: a sheet of its own over the scene, above the pad, which stays in hand (after GarageBand's Remix FX and Koala's Perform) ----
   const sheet = el("section", "mix sheet");

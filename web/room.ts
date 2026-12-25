@@ -26,10 +26,25 @@ export const lyingScale = (width: number, height: number, tall: number): number 
 /** And one in a window higher than it is wide, where it stands: whole across, or larger, to reach the top and the bottom. */
 export const standingScale = (width: number, height: number, tall: number): number => Math.max(sessionScale(width, height), height / tall);
 
+/** Those that are all pattern, and how high each is, in scene pixels: they fill the window, in a wide one lying on their side. */
+export const PATTERNS: Readonly<Record<string, number>> = { current: 550, loom: 590, fur: 500, pelt: 420, lace: 620, fault: 520, warp: 844, tissue: 520 };
+
 /** Whether the pad is beside the scene, on a phone on its side, rather than under it. */
 export const padBeside = (): boolean => innerHeight <= 500;
 
-/** The room Play gives the scene, in CSS pixels, and how large it draws a scene pixel there. */
+/** Where the device keeps whether the pad is folded (ui/looper.ts). */
+export const PAD_FOLDED = "stimmy.padFolded";
+/** Whether the pad was last left folded. */
+export function padFolded(): boolean {
+  try {
+    return localStorage.getItem(PAD_FOLDED) === "1";
+  } catch {
+    // Storage refused: it is open.
+    return false;
+  }
+}
+
+/** The room Play gives the scene, its pad open, in CSS pixels, and how large it draws a scene pixel there. */
 export function playedRoom(): { width: number; height: number; scale: number } {
   // The pad's room there, as web/index.html gives it (#looper): beside the scene on a phone on its side, else under it.
   const aside = padBeside();
@@ -37,3 +52,5 @@ export function playedRoom(): { width: number; height: number; scale: number } {
   const height = aside ? innerHeight : innerHeight - (matchMedia(PHONE).matches ? Math.min(innerHeight * 0.46, 440) : Math.min(Math.max(innerHeight * 0.36, 204), 300) + 16);
   return { width, height, scale: playScale(width, height) };
 }
+/** The same with the pad beside it put away: all the window. */
+export const wholeRoom = (): { width: number; height: number; scale: number } => ({ width: innerWidth, height: innerHeight, scale: playScale(innerWidth, innerHeight) });

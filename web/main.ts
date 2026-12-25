@@ -81,7 +81,7 @@ import { askedScene, BUILT_IN, goHome, isMine, nowScene, pickScene, readMine, ro
 import { forgetScene, saveSceneSounds, saveSceneTempo, sceneSounds, sceneTempo, scenesWith } from "./scenes/sounds.ts";
 import { keepBehind } from "./behind.ts";
 import { forgetStill, keepPlace, sceneIsAt, type Here } from "./opening.ts";
-import { playedRoom, playScale } from "./room.ts";
+import { lyingScale, padBeside, PATTERNS, playedRoom, playScale, wholeRoom } from "./room.ts";
 import { historyOf, keepHistory, readBack } from "./undo-kept.ts";
 import { CANVAS, copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, saveMine, stashDeleted, type MineEntry } from "./scenes/mine.ts";
 import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
@@ -574,7 +574,10 @@ const looper = attachLooper(looperElement, acts, {
     if (back !== undefined) say(`${name} taken off`, [{ label: "Put back", run: back }]);
   },
   // The scene sits in what the pad leaves: folded, it takes the room back.
-  folded: () => requestAnimationFrame(() => resize()),
+  folded: () => requestAnimationFrame(() => {
+    fitRoom();
+    resize();
+  }),
   touch: BINDINGS.touch,
   sourceName: (name) => {
     const source = parseSoundSource(name);
@@ -1679,6 +1682,7 @@ const shell = attachShell(document.body, "edit", () => {
   }
   needsDraw = true;
   placeEffectsButton();
+  fitRoom();
   resize();
 });
 modeWas = shell.mode;
@@ -3771,7 +3775,7 @@ function dragKnob(event: PointerEvent, entity: string, name: string, root: Arran
 
 /** The scene's size told to the library (`ROOM`), as Play draws it; what fills the scene is laid out again when it changes, as a page is when its window does. */
 function fitRoom(): void {
-  const { width, height, scale } = playedRoom();
+  const { width, height, scale } = shell.mode === "play" && padAway() ? wholeRoom() : playedRoom();
   const [w, h] = [Math.round(width / scale), Math.round(height / scale)];
   if (w === ROOM.w && h === ROOM.h) return;
   [ROOM.w, ROOM.h] = [w, h];
@@ -5382,6 +5386,11 @@ function placeOver(): void {
 }
 
 
+/** Whether the pad is put away from beside the scene, on a phone on its side: the scene has all the window. */
+const padAway = (): boolean => padBeside() && looperElement.classList.contains("folded");
+/** How high the scene is where it is all pattern and lies on its side in Play, as in a session (play.ts), to reach every edge of the window the pad has left it; undefined where it stands. */
+const lying = (): number | undefined => (shell.mode === "play" && aloneView === undefined && padAway() && innerWidth > innerHeight ? PATTERNS[sceneName] : undefined);
+
 /**
  * What the pad (ui/looper.ts) leaves of the view in Play: it takes the lower
  * part, or the right side on a phone on its side. A pad to the side starts
@@ -5389,6 +5398,7 @@ function placeOver(): void {
  * wide the window.
  */
 function playRoom(box: DOMRect): { width: number; height: number } {
+  if (padAway()) return box;
   const pad = looperElement.getBoundingClientRect();
   if (pad.height === 0) return box;
   if (pad.left >= box.left + box.width / 2) return { width: pad.left - box.left, height: box.height };
@@ -5408,7 +5418,8 @@ function stillScale(): number {
   if (aloneView !== undefined) return aloneView.scale;
   if (shell.mode !== "play") return previewed() ? 1 : editScale();
   const { width, height } = playRoom(canvas.getBoundingClientRect());
-  return playScale(width, height);
+  const tall = lying();
+  return tall === undefined ? playScale(width, height) : lyingScale(width, height, tall);
 }
 /** How much of the canvas shows in Edit, above any drawer, in CSS pixels. */
 function editRoom(): { width: number; height: number } {
@@ -5455,7 +5466,11 @@ function viewNow(): View {
   if (aloneView !== undefined) return { ...aloneView, turn: 0 };
   const root = world.root;
   const none = root === undefined || previewed() || !shownInScene(root) || (lessMotion.matches && shell.mode === "play");
-  return seenThrough({ ...sceneOrigin(), scale: stillScale() }, none ? undefined : cameraNow(world.entities[root]!.definition, exposedInto(world, root, cameraValues), world.placed[root]!, LIBRARY));
+  const seen = none ? undefined : cameraNow(world.entities[root]!.definition, exposedInto(world, root, cameraValues), world.placed[root]!, LIBRARY);
+  const still = { ...sceneOrigin(), scale: stillScale() };
+  if (lying() === undefined) return seenThrough(still, seen);
+  const { x, y, zoom, turn } = seen ?? { x: 0, y: 0, zoom: 1, turn: 0 };
+  return seenThrough(still, { x, y, zoom, turn: turn + Math.PI / 2 });
 }
 /** Whether the scene has a camera, or had one as it was last drawn: only then may the view have moved by itself. */
 let hadCamera = false;
