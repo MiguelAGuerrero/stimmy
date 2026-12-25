@@ -3,7 +3,7 @@
 // beneath it (layers.ts).
 
 import * as THREE from "three/webgpu";
-import { abs, atan, clamp, cos, dot, exp, float, length, max, mix, mod, pow, round, sin, step, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
+import { abs, atan, clamp, cos, dFdx, dFdy, dot, exp, float, fract, length, log, max, mix, mod, pow, round, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 import BloomNode from "three/examples/jsm/tsl/display/BloomNode.js";
 import { decoded, encoded } from "./blends.ts";
 
@@ -78,6 +78,31 @@ export const DRAWN: Readonly<Record<string, Drawn>> = {
       const folded = abs(mod(atan(from.y, from.x).sub(turn).add(half), half.mul(2)).sub(half)).add(turn);
       const source = vec2(cos(folded), sin(folded)).mul(length(from).div(max(knobs.zoom!, 0.001))).mul(down).add(centre);
       return mix(pictureAt(here), pictureAt(source), knobs.mix!) as unknown as Vec4;
+    },
+  },
+  contour: {
+    output({ here, pictureAt, knobs }) {
+      const was = pictureAt(here).toVar();
+      const light = dot(was.rgb, vec3(0.2126, 0.7152, 0.0722)).toVar();
+      // As heights, how many times over the level it is, and under: what fades evenly has lines evenly apart,
+      // and of two lights that add up, the lines round one become the lines round both.
+      const high = log(max(light, 1e-7).div(max(knobs.level!, 1e-4))).toVar();
+      const steep = max(length(vec2(dFdx(high), dFdy(high))), 1e-5).toVar();
+      const inside = smoothstep(steep.negate(), steep, high).toVar();
+      // Not where a light is cut off, its last too faint to see: a step there is no edge.
+      const edge = smoothstep(1, 2.8, abs(high).div(steep)).oneMinus().mul(step(abs(high), 1.5));
+      // Its colour, as bright whatever its height.
+      const colour = was.rgb.div(max(light, 1e-7)).mul(0.36).toVar();
+      const pale = mix(colour, vec3(0.8), 0.45);
+      // A line about a point wide wherever it is; closer than they can be told apart, none.
+      const apart = steep.mul(knobs.lines!).toVar();
+      const near = abs(fract(high.mul(knobs.lines!).add(knobs.slide!)).sub(0.5)).mul(2);
+      const line = smoothstep(0, max(apart.mul(2.8), 1e-4), near).oneMinus().mul(smoothstep(0.25, 0.8, apart).oneMinus()).mul(step(0.01, knobs.lines!)).mul(smoothstep(-6.3, -3.8, high)).toVar();
+      const faint = exp(high.mul(0.5)).toVar();
+      const outside = colour.mul(faint.mul(faint).mul(0.34).add(faint.mul(0.05))).add(colour.mul(line.mul(faint).mul(1.5)));
+      const body = colour.mul(clamp(high, 0, 2.5).mul(0.42).add(0.42)).mul(knobs.filled!).add(pale.mul(line.mul(0.55)));
+      const drawn = mix(outside, body, inside).add(pale.mul(edge));
+      return mix(was, vec4(drawn, max(inside.mul(knobs.filled!), edge)), knobs.mix!) as unknown as Vec4;
     },
   },
   trails: {

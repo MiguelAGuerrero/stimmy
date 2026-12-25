@@ -18,6 +18,7 @@
 
 import { delayed } from "./delay.ts";
 import { keepFinite } from "./finite.ts";
+import { amongLoop } from "./among.ts";
 import { CURVES, MATHS, SHAPES, NEVER, compile, type CompiledGroup, type CompiledNode, type Node, type Source } from "./graph.ts";
 import type { Patch } from "./link.ts";
 import { carryState, createState, type GroupState, type LinkState, type NodeState, type State } from "./step.ts";
@@ -363,6 +364,23 @@ function bindLanes(patches: readonly Patch[], state: LaneState, varying: Readonl
         run.push(() => {
           const mask = clock.mask;});
         groups.push(() => (run[at] = bindGroup(entry, lane, n, outer, clock, flagColumns.get(entry.id))));
+        break;
+      }
+      case "among": {
+        const loop = amongLoop(entry.among!);
+        const others = entry.among!.others.map((other) => other.map(outer));
+        const reads = loop.outers.map(outer);
+        const { values, at } = loop;
+        run.push(() => {
+          const mask = clock.mask;
+          for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) {
+            for (let k = 0; k < reads.length; k++) values[at + k] = reads[k]!.values[i * reads[k]!.stride]!;
+            out[i] = loop.run(others.length, (k) => {
+              const other = others[k]!;
+              for (let f = 0; f < other.length; f++) values[f] = other[f]!.values[i * other[f]!.stride]!;
+            });
+          }
+        });
         break;
       }
       case "constant": {

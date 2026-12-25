@@ -6,7 +6,8 @@
 // supplied by the caller.
 //
 //   No memory:  constant, add, multiply, divide, clamp, compare, curve, mix, wave,
-//               math (a function no composition of the others gives: a sine, a root ...)
+//               math (a function no composition of the others gives: a sine, a root ...),
+//               among (something worked out for each of several others, and added up)
 //   Memory:     age       seconds since a trigger last fired
 //               latch     a value captured when a trigger fired
 //               previous  a value as it was one step ago
@@ -125,7 +126,38 @@ export type Node =
    * if there is none.
    */
   | { readonly op: "recall"; readonly from: string; readonly index: number; readonly limit?: number }
+  | AmongNode
   | GroupNode;
+
+/**
+ * What one thing has to do with several others, added up: `nodes`, memoryless
+ * and private to it, are worked out once for each of `others`, and it gives
+ * the sum of what `output` came to. Inside, "@x" is what that other gives as
+ * its `x`; anything else is one of the nodes, or read from outside, the same
+ * for every other. So a pull, a crowd or an overlap is a formula of two, and
+ * how many there are is not written anywhere.
+ *
+ * n things that each ask it of the rest are n nodes that go through n: written
+ * out in adds and multiplies they would be as many nodes as there are pairs,
+ * times the length of the formula.
+ */
+export interface AmongNode {
+  readonly op: "among";
+  /** What each gives, under the same names: usually its place, its size and so on, a step ago. */
+  readonly others: readonly Readonly<Record<string, Ref>>[];
+  /** Which of `others` is the one asking, if it is among them: it is passed over. */
+  readonly self?: number;
+  readonly nodes: Readonly<Record<string, Node>>;
+  readonly output: Ref;
+  /** Only the others for which this is not 0 count; the rest of `nodes` is not worked out for one passed over. */
+  readonly only?: Ref;
+  /** The most, or the least, any came to, rather than all of it added up. Of none, 0. */
+  readonly fold?: "most" | "least";
+}
+
+/** What an among has come to with one more of them, the `k`th, giving `next`. */
+export const folded = (fold: AmongNode["fold"], so: number, next: number, k: number): number =>
+  fold === undefined ? so + next : k === 0 ? next : fold === "most" ? Math.max(so, next) : Math.min(so, next);
 
 /** The age `recall` gives an event that never happened: long ago, but a finite number, so state still saves as JSON. */
 export const NEVER = 1e9;
@@ -178,7 +210,9 @@ export type Source =
   | { readonly kind: "from" }
   | { readonly kind: "local"; readonly index: number }
   /** 1 while the group is in the phase, else 0: its state, read as a flag. */
-  | { readonly kind: "phase"; readonly group: string; readonly phase: string };
+  | { readonly kind: "phase"; readonly group: string; readonly phase: string }
+  /** Inside an among: the `index`th thing the other gives. */
+  | { readonly kind: "theirs"; readonly index: number };
 
 type Memoryless = Extract<Node, { op: "constant" | "add" | "multiply" | "divide" | "clamp" | "compare" | "curve" | "mix" | "wave" | "math" }>;
 const MEMORYLESS = new Set(["constant", "add", "multiply", "divide", "clamp", "compare", "curve", "mix", "wave", "math"]);
@@ -208,10 +242,22 @@ export interface CompiledGroup {
   readonly scratch: Float64Array;
 }
 
+/** An among, its insides in order and each other's values where "theirs" finds them. */
+export interface CompiledAmong {
+  /** Each other but the one asking: what it gives, by index. */
+  readonly others: readonly (readonly Source[])[];
+  readonly steps: readonly CompiledStep[];
+  readonly output: Source;
+  readonly fold: AmongNode["fold"];
+  readonly only?: Source;
+}
+
 export interface CompiledNode {
   readonly id: string;
   readonly node: Node;
+  /** All it reads, by field; of an among, all its insides read from outside it too. */
   readonly sources: Readonly<Record<string, Source>>;
+  readonly among?: CompiledAmong;
   readonly group?: CompiledGroup;
 }
 
@@ -273,6 +319,16 @@ function refsOf(node: Node): Record<string, Ref> {
     case "recall":
       // Read for ordering only: a recall runs after the history it reads.
       return { from: node.from };
+    case "among": {
+      const refs: Record<string, Ref> = {};
+      node.others.forEach((other, k) => {
+        if (k !== node.self) for (const [name, ref] of Object.entries(other)) refs[`${k} ${name}`] = ref;
+      });
+      for (const ref of [...Object.values(node.nodes).flatMap((inner) => Object.values(refsOf(inner))), node.output, ...(node.only === undefined ? [] : [node.only])]) {
+        if (typeof ref === "string" && !ref.startsWith("@") && !Object.hasOwn(node.nodes, ref)) refs[`of ${ref}`] = ref;
+      }
+      return refs;
+    }
   }
 }
 
@@ -300,6 +356,16 @@ export function renameRefs(node: Node, rename: (ref: string) => Ref): Node {
     const from = rename(node.from);
     if (typeof from !== "string") throw new Error(`a recall's history must be a node, not ${from}`);
     return { ...node, from };
+  }
+  if (node.op === "among") {
+    const inner = (ref: Ref): Ref => (typeof ref === "string" && (ref.startsWith("@") || Object.hasOwn(node.nodes, ref)) ? ref : one(ref));
+    return {
+      ...node,
+      others: node.others.map((other) => Object.fromEntries(Object.entries(other).map(([name, ref]) => [name, one(ref)]))),
+      nodes: Object.fromEntries(Object.entries(node.nodes).map(([id, n]) => [id, renameFields(n, inner)])),
+      output: inner(node.output),
+      ...(node.only === undefined ? {} : { only: inner(node.only) }),
+    };
   }
   return renameFields(node, one);
 }
@@ -539,6 +605,33 @@ export function* compiling(patch: Patch): Pieces<Compiled> {
     return { phases, triggers, done, scratch: new Float64Array(largest) };
   };
 
+  const compileAmong = (id: string, node: AmongNode): CompiledAmong => {
+    const names = Object.keys(node.others[0] ?? {});
+    const all = node.others.map((other, k) => {
+      if (Object.keys(other).length !== names.length || names.some((name) => !Object.hasOwn(other, name))) throw new Error(`Among "${id}": other ${k} does not give what the first does`);
+      return names.map((name) => resolveOuter(other[name]!));
+    });
+    const index = new Map(Object.keys(node.nodes).map((name, i) => [name, i]));
+    const resolve = (ref: Ref): Source => {
+      if (typeof ref === "string" && ref.startsWith("@")) {
+        const at = names.indexOf(ref.slice(1));
+        if (at < 0 && node.others.length > 0) throw new Error(`Among "${id}" reads "${ref}", which the others do not give`);
+        return { kind: "theirs", index: at };
+      }
+      return typeof ref === "string" && index.has(ref) ? { kind: "local", index: index.get(ref)! } : resolveOuter(ref);
+    };
+    const waits = new Map<string, string[]>();
+    for (const [name, inner] of Object.entries(node.nodes)) {
+      if (!MEMORYLESS.has(inner.op)) throw new Error(`Among "${id}" can only hold memoryless nodes, not "${inner.op}"`);
+      waits.set(name, Object.values(refsOf(inner)).filter((ref) => typeof ref === "string" && index.has(ref)) as string[]);
+    }
+    const steps = sortByDependency(waits, (name) => `Among "${id}" has a loop at "${name}"`).map((name): CompiledStep => {
+      const inner = node.nodes[name] as Memoryless;
+      return { node: inner, sources: sourcesOf(inner, resolve), slot: index.get(name)! };
+    });
+    return { others: all.filter((_, k) => k !== node.self), steps, output: resolve(node.output), fold: node.fold, ...(node.only === undefined ? {} : { only: resolve(node.only) }) };
+  };
+
   for (const [id, node] of nodes) {
     if (node.op === "history" && !(Number.isInteger(node.size) && node.size >= 1)) {
       throw new Error(`History "${id}" needs a size of 1 or more, not ${node.size}`);
@@ -559,7 +652,7 @@ export function* compiling(patch: Patch): Pieces<Compiled> {
   for (const [id, node] of nodes) {
     if (enough()) yield;
     const sources = sourcesOf(node, resolveOuter);
-    const entry: CompiledNode = node.op === "group" ? { id, node, sources, group: compileGroup(id, node) } : { id, node, sources };
+    const entry: CompiledNode = node.op === "group" ? { id, node, sources, group: compileGroup(id, node) } : node.op === "among" ? { id, node, sources, among: compileAmong(id, node) } : { id, node, sources };
     compiledNodes.set(id, entry);
     const deps: string[] = [];
     const reads = (source: Source) => {

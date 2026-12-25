@@ -37,7 +37,7 @@ Since step 462 none of this is written in the scene. The scene remembers what is
 
 ## On the beat: a second one, to compare
 
-**Downbeat on the beat** (`DOWNBEAT_SNAPPED`, step 463), next after Downbeat: a tap clicks at once, with a small light under the finger, and its note, its ring and the beat of the heart land on the next step. Sounds put on the beat are what made Rez feel musical to anyone; a touch that waits feels late. This tries for both.
+**Downbeat on the beat** (`DOWNBEAT_SNAPPED`, step 465), next after Downbeat: a tap clicks at once, with a small light under the finger, and its note, its ring and the beat of the heart land on the next step. Sounds put on the beat are what made Rez feel musical to anyone; a touch that waits feels late. This tries for both.
 
 - **A tap up to 0.3 of a step after one**, as it is heard, sounds at once, so nothing waits more than 0.7 of a step: 0.1 s at 108.
 - **At once always**: the taps before a pace is set, which are the player's own (eight of them at most, then they go on the scene's), and the drop.

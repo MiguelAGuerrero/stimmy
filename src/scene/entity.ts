@@ -36,7 +36,7 @@ import { heardIn, resolveHeld, withComponents } from "./component.ts";
 import { compose, type Rack } from "./rack.ts";
 import { asHeard, checkReach, copyScope, ownOf, says, type Reach, type Reached, type ReachedParts, type Spread } from "./reach.ts";
 import type { Touching } from "./touched.ts";
-import { chartNodes, ownInputs, ownRefs, readingOf, TOUCHED, type Chart, type Charted } from "./chart.ts";
+import { chartNodes, ownInputs, ownRefs, readingOf, TOUCHED, type Body, type Chart, type Charted } from "./chart.ts";
 import { checkEvents, type EventRule } from "./events.ts";
 import { buildExpression, checkWires, expressionOf, isExpressionUse, type ExpressionDefinition, type ExpressionUse } from "./expression.ts";
 import type { LayOut } from "./flex.ts";
@@ -1355,7 +1355,7 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
         checkReach(one, copies, registry);
         if (own.size > 0) inputs.push({ arrangement: as, input, reach: one, path: pathName(as), copies });
       }
-      if (chart !== undefined || readings.length > 0) charted.push({ arrangement: as, path: pathName(as), copies, readings });
+      if (chart !== undefined || readings.length > 0) charted.push({ arrangement: as, path: pathName(as), copies, bodies: chart === undefined && !readings.some((from) => /@(touching|near)\(|› its /.test(from)) ? [] : bodiesOf(as, copies.length, { ...components, ...out.components }, registry), readings });
       for (const input of chart === undefined ? [] : ownInputs(chart)) inputs.push({ arrangement: as, input, as: `${TOUCHED}${input}`, reach: { who: "i == nearest" }, path: pathName(as), copies });
       for (const [rack, use] of playing) {
         if (use.moves.some((move) => own.has(move.to))) (racks[rack] ??= []).push({ copies: copies.length, ...(use.slots === undefined || use.on !== pathName(as) ? {} : { plays: copies.map((copy) => evaluate(use.slots!, copy) !== 0) }), inputs: [...reach.map(([input]) => input), ...refs], arrangement: as, own, ...(typeof eachOf(use) !== "string" ? {} : { each: eachOf(use) as string }), at: copies.map(({ x, y }) => ({ x: x!, y: y! })) });
@@ -1394,6 +1394,28 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
   }
   const { reached: _reached, within: _within, holding: _holding, ...written } = definition;
   return { ...written, components, nodes, links, ...(Object.keys(within).length === 0 ? {} : { within }), ...(Object.keys(holding).length === 0 ? {} : { holding }), ...(inputs.length === 0 && Object.keys(racks).length === 0 && touching.length === 0 && charted.length === 0 ? {} : { reached: { inputs, racks, properties, links: starts, touching, ...(charted.length === 0 ? {} : { charted }) } }) };
+}
+
+/**
+ * Where each of a group's `n` copies is as it runs, and how large: the place of
+ * what its first part hangs by from the group's path, and the size of the first
+ * of its parts that has one. None of them, where any has no part.
+ */
+function bodiesOf(group: string, n: number, components: Readonly<Record<string, ComponentUse>>, registry: Registry): Body[] {
+  const path = pathName(group);
+  const parts = Object.entries(components);
+  const out: Body[] = [];
+  for (let i = 0; i < n; i++) {
+    const its = parts.filter(([name]) => name.startsWith(`${group} ${i + 1} `));
+    if (its.length === 0) return [];
+    let hangs = its[0]![0];
+    for (let up = components[hangs]?.parent; up !== undefined && up !== path && Object.hasOwn(components, up); up = components[up]!.parent) hangs = up;
+    const sized = its.map(([name, use]) => ({ name, has: componentProperties(use, registry) })).find(({ has }) => has.radius !== undefined || has.spread !== undefined);
+    // A light reaches past its edge: most of it is within one of its spreads and a half.
+    const radius = sized === undefined ? [] : [...(sized.has.radius === undefined ? [] : [{ ref: `${sized.name}.radius`, times: 1 }]), ...(sized.has.spread === undefined ? [] : [{ ref: `${sized.name}.spread`, times: 1.5 }])];
+    out.push({ x: `${hangs}.x`, y: `${hangs}.y`, radius, scale: `${hangs}.scale` });
+  }
+  return out;
 }
 
 /** Every name the entity's links and racks mention, running or not: among them, each property something may drive. */

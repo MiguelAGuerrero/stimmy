@@ -123,6 +123,16 @@ export const CEREMONIES: Readonly<Record<string, Ceremony>> = {
   tide: { first: "outside", to: 1, turn: 0, size: 0.1 },
   // Rings down to nothing where it was struck.
   resonance: { first: "outside", to: 0.3, turn: -90, size: 0.1 },
+  // They all run together.
+  confluence: { first: "outside", to: 0.1, turn: 120, size: 0.1 },
+  // Burns down to its last seed.
+  kindling: { first: "outside", to: 0.2, turn: 0, size: 0.1 },
+  // Goes round and in.
+  pursuit: { first: "outside", to: 0, turn: 260, size: 0.1 },
+  // All of it drawn down one well.
+  wells: { first: "outside", to: 0, turn: 160, size: 0.05 },
+  // The rings go back to where the stone fell.
+  crossing: { first: "outside", to: 0, turn: 0, size: 0.1 },
   // Winds back in, as it was written out.
   morph: { first: "outside", to: 0, turn: -200, size: 0.1 },
   // The country goes by.

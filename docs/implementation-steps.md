@@ -5710,7 +5710,32 @@ Checked: type check, tests (`test/bend.test.ts`, `test/heard-scenes.test.ts`), b
 
 Next: states that keep a bar, play it back and forget it (`docs/bar-memory-plan.md`).
 
-### Step 463: Downbeat on the beat, a second one to compare
+### Step 463: shapes that change one another (the owner: "focus on how different components within the scene interact with each other to produce striking visual effects on the basis of their own visual properties")
+
+`docs/mingling.md`. Five ways to interact were sketched to be played (`docs/mockups/interactions.html`: Merge, Interfere, Flow, Spread, Chase), and Merge grown into a scene.
+
+- **Confluence** (`web/scenes/confluence.ts`): twelve shapes under three rules, by hue, size and outline alone. Alike draw together and opposite push apart; where outlines touch they are one, sound and agree a little; company fills a shape until it turns to the far hue and throws off the rest. A finger or a sound is one more shape.
+- **`among`, a primitive** (`src/core/graph.ts`): for each other thing, a small patch without memory, added up. In the three engines alike (`test/among.test.ts`), and as lines with `their.x` (`among`, `web/scenes/lines.ts`).
+- **`contour`, an effect** (`src/library/effects.ts`): the picture as a map, near lights one body with one edge. In Add; a hold and a tap play it.
+- **A glow's outline**: `lobes` and `wavy`.
+
+Not yet: `among` in the editor; shapes of different entities knowing one another; more than some dozens.
+
+Checked: type check, tests (`test/among.test.ts`, `test/confluence.test.ts`, `test/effects.test.ts`), build, the scene check, flashing measured, and on an emulated phone in the studio, played and edited. Not listened to, and not tried on a real phone.
+
+### Step 464: states taken as shapes meet, and a case study of each way to interact (the owner: "create case studies from these, and implement state")
+
+`docs/meetings.md`.
+
+- **States by where copies are as they move** (`src/scene/chart.ts`): the selectors `touching` and `near`, and five readings of a copy's own, its gap to the closest, how many it touches, how many are near, how far across and down it is. In the States view, under Whose and in a view of their own, Near.
+- **Four scenes**: Kindling (a state passed by touch), Pursuit (three kinds that catch one another), Wells (a field bent by what draws and what sends), Crossing (rings that fall into step). A crowd that moves by its states is `crowd` (`web/scenes/crowd.ts`).
+- **`among`** keeps the most or the least where told, passes over those that do not count, and runs as one loop (`src/core/among.ts`).
+
+Not yet: forces in the editor; copies of different groups knowing one another; an outline other than a circle for what touches.
+
+Checked: type check, tests (`test/meeting.test.ts`, `test/meetings.test.ts`, `test/among.test.ts`), build, the bench, the scene check, flashing measured, and the States view on an emulated phone. Not listened to, and not tried on a real phone.
+
+### Step 465: Downbeat on the beat, a second one to compare
 
 From the design rules drawn from Golan Levin's thesis and Rez (rule 2: answer now, pay off on the beat). What is tapped in Downbeat clicks at once and its note and light land on the next sixteenth; Downbeat itself is as it was.
 

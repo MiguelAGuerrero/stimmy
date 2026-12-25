@@ -244,6 +244,8 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
       radius: { type: "length", rest: 0, range: { min: 0, max: 1000 }, label: "starts at", advanced: true, about: "where its light starts to fade" },
       strength: { type: "amount", rest: 0, range: { min: 0, max: 1 }, label: "brightness", section: "appearance", about: "how bright it is" },
       spread: { type: "length", rest: 27, range: { min: 1, max: 500 }, about: "how far out it fades to a third" },
+      lobes: { type: "number", rest: 0, range: { min: 0, max: 12 }, whole: true, advanced: true, about: "how many times its light reaches out and draws in, going round" },
+      wavy: { type: "amount", rest: 0, range: { min: 0, max: 0.6 }, advanced: true, about: "how far it does: 0, it is round" },
       ...ALONE,
       ...colour("fill", 0.812, 0.086, 258.2),
     },

@@ -19,6 +19,7 @@
 
 import { delayed } from "./delay.ts";
 import { finiteInput, keepFinite } from "./finite.ts";
+import { amongLoop } from "./among.ts";
 import { CURVES, MATHS, NEVER, SHAPES, type Compiled, type CompiledGroup, type CompiledNode, type CompiledPhase, type Source } from "./graph.ts";
 import type { GroupState, LinkState, NodeState, State } from "./step.ts";
 
@@ -173,6 +174,9 @@ function bind(program: Compiled, state: State): Runner {
         });
         break;
       }
+      case "among":
+        run.push(bindAmong(entry, ns, outer));
+        break;
       default:
         run.push(memoryless(entry, cell, ns));
     }
@@ -278,6 +282,22 @@ function memoryless(entry: { readonly node: CompiledNode["node"] }, cell: (field
     default:
       throw new Error(`"${node.op}" is not memoryless`);
   }
+}
+
+/** An among as a function: what it reads put where its loop finds it, then the loop (among.ts). */
+function bindAmong(entry: CompiledNode, out: Cell, outer: (source: Source) => Cell): Run {
+  const loop = amongLoop(entry.among!);
+  const others = entry.among!.others.map((other) => other.map(outer));
+  const reads = loop.outers.map(outer);
+  const { values, at } = loop;
+  const give = (k: number) => {
+    const other = others[k]!;
+    for (let f = 0; f < other.length; f++) values[f] = other[f]!.output;
+  };
+  return () => {
+    for (let k = 0; k < reads.length; k++) values[at + k] = reads[k]!.output;
+    out.output = loop.run(others.length, give);
+  };
 }
 
 /** A group as a function: its triggers, its phases' nodes and its state, all bound. Does what `stepGroup` does. */
