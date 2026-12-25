@@ -162,6 +162,8 @@ export interface FocusHooks {
   readonly moved: (focus: Focus) => void;
   /** What the list points at, the row in its band, for the scene to show; nothing when no list is in view. */
   readonly point: (what: Pointed | undefined) => void;
+  /** Another row of a layout's list is lit (`aimed`). */
+  readonly aim: () => void;
   /** Take a component or a group away, with what is nested in it and the links on it, and say so; a message if refused. */
   readonly remove: (name: string, from?: EntityDefinition) => string | undefined;
 }
@@ -220,6 +222,12 @@ export interface FocusBar {
   /** The point of a free curve last touched, from 1, while its Curve view is open. */
   point: number | undefined;
   set(focus: Focus): void;
+  /** What the scene shows and shapes: what is chosen, or, in a layout's list, the component of it lit there. */
+  readonly aimed: Focus;
+  /** Whether `to` is the component lit in a layout's list. */
+  lit(to: Focus): boolean;
+  /** Light the row of a layout's list that `to` is: whether there is one, and it was not lit. */
+  choose(to: Focus): boolean;
   /** Into the row in the band, where one is: it is what is lit. */
   enter(): void;
   /** Up a level, as a touch outside goes: out of a section first. */
@@ -452,6 +460,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   views.setAttribute("aria-label", "Views");
   // Under the trail, over the values they switch (the owner, step 281: "that shows that you're modifying your place in the hierarchy").
   head.after(views);
+  /** What the views are of, in words, where the list has both a layout and what it holds. */
+  const who = el("div", "focus-who");
+  who.setAttribute("aria-live", "polite");
+  who.hidden = true;
+  views.after(who);
   /** Each view's icon, by its name: one with none is its name alone. */
   const VIEW_ICONS: Readonly<Record<string, IconName>> = { Transform: "move", Shape: "polygon", Appearance: "colour", Layer: "layers", Layout: "arrange", [CURVE]: "curve", [PLACE]: "arrange", [SLOTS]: "slots", History: "ago", Motions: "pulse", States: "state", Voice: "voice", Sound: "sound", Effect: "adjust", Slot: "inside", [ALL]: "faders", Inspector: "inspect" };
   /** The views of the level, on the canvas, the one gone into pressed; what is added from is not a view of anything, and stays a row in the drawer. */
@@ -505,7 +518,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** The names of the views the level at `to` shows, in order: it is drawn as it would be, read, and what is here put back. */
   const peeked = (to: Focus): readonly string[] | undefined => {
     const definition = hooks.definition();
-    const kept = { focus, rows, sections, strips, faces, actions, listed, rowPointed, extras, scope, shown, listLevel, rowCards, layerPart, at: element.dataset.at, head: [...head.childNodes], body: [...body.childNodes], following: new Map(following), top: body.scrollTop };
+    const kept = { focus, rows, sections, strips, faces, actions, listed, rowPointed, wholeRow, extras, scope, shown, listLevel, rowCards, layerPart, at: element.dataset.at, head: [...head.childNodes], body: [...body.childNodes], following: new Map(following), top: body.scrollTop };
     try {
       focus = valid(definition, to);
       [rows, sections, strips, faces, actions, extras] = [[], [], [], [], [], []];
@@ -519,7 +532,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       // Not yet, as the page is still being made: asked again when the row comes to the band.
       return undefined;
     } finally {
-      ({ focus, rows, sections, strips, faces, actions, listed, rowPointed, extras, scope, shown, listLevel, rowCards, layerPart } = kept);
+      ({ focus, rows, sections, strips, faces, actions, listed, rowPointed, wholeRow, extras, scope, shown, listLevel, rowCards, layerPart } = kept);
       if (kept.at === undefined) delete element.dataset.at;
       else element.dataset.at = kept.at;
       head.replaceChildren(...kept.head);
@@ -536,9 +549,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
    */
   /** A view of a row opened from the list it is in: the level it was opened at, and the list to go back to. */
   let peek: { readonly key: string; readonly back: Crumb } | undefined;
-  const whereKey = () => `${hooks.scene.chosen()} ${levelKey(focus)}`;
+  const whereOf = (at: Focus) => `${hooks.scene.chosen()} ${levelKey(at)}`;
+  const whereKey = () => whereOf(focus);
   const showRowViews = (card: Card | undefined) => {
     if (!onCanvas()) return;
+    sayWho(card);
     // One with none of its own (a slot nothing fills) leaves the level's: the views never go.
     const found = card === undefined ? undefined : viewsOf(card);
     const names = found?.length === 0 ? undefined : found;
@@ -559,6 +574,72 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     views.replaceChildren(...buttons);
     inView();
     views.hidden = buttons.length === 0;
+  };
+  /**
+   * A layout and what it holds, told apart (docs/mockups/layout-or-component.html): the layout a row over its
+   * components in the list, and, with a view of either open, both still there to go between, over its values.
+   */
+  const pairNow = (definition: EntityDefinition): { readonly group: string; readonly inner: readonly string[]; readonly level: ArrangementRoot; readonly cards: readonly Card[] } | undefined => {
+    if (focus.at !== "group" && !(focus.at === "held" && focus.over === undefined)) return undefined;
+    const { group } = focus;
+    const inner = focus.inner ?? [];
+    const root = rootOf(group);
+    const level = root === undefined ? undefined : levelOf(root, inner);
+    if (level === undefined) return undefined;
+    const cards = heldCards(definition, group, inner).filter((card) => card.empty !== true);
+    return cards.length === 0 ? undefined : { group, inner, level, cards };
+  };
+  /** How many copies there are of what a card is, where it is one shape on each. */
+  const copiesOfCard = (definition: EntityDefinition, { to }: Card): number => {
+    if (to.at !== "held") return 1;
+    const root = rootOf(to.group);
+    if (root === undefined) return 1;
+    const way = (to.inner ?? []).join("\u0000");
+    return Object.entries(definition.components ?? {}).filter(([name, use]) => {
+      if (use.made !== to.group || use.kind === "path" || use.kind === "pivot") return false;
+      const at = located(root, to.group, name);
+      return at?.key === to.key && at.inner.join("\u0000") === way;
+    }).length;
+  };
+  /** What the row in the band is: the layout, or what every copy of it holds. */
+  const sayWho = (card: Card | undefined) => {
+    const pair = wholeRow ? pairNow(hooks.definition()) : undefined;
+    who.hidden = pair === undefined;
+    if (pair === undefined) return;
+    const word = layoutView(pair.level).toLowerCase();
+    if (card === undefined) return who.replaceChildren("Editing ", el("b", "", `the ${word === "place" ? "path" : word}`));
+    const n = copiesOfCard(hooks.definition(), card);
+    who.replaceChildren("Editing ", el("b", "", card.label), ...(n > 1 ? [`, all ${n} change`] : []));
+  };
+  /** With a view open: the layout and what it holds beside each other over the values, one press between them. */
+  const showPair = (definition: EntityDefinition) => {
+    if (!wholeRow) who.hidden = true;
+    const pair = opened === undefined || bare || hooks.isolated() || element.classList.contains("in-state") || (valued !== undefined && !BY_VALUE.has(opened)) ? undefined : pairNow(definition);
+    if (pair === undefined) return;
+    const { group, inner, level, cards } = pair;
+    const own = layoutView(level);
+    const whole: Card = { label: own === PLACE ? "Path" : own, face: icon("arrange"), to: { at: "group", group, inner } };
+    const tabs = [whole, ...cards].map((card) => {
+      const on = levelKey(card.to) === levelKey(focus);
+      const n = copiesOfCard(definition, card);
+      const b = el("button", "pair-tab", el("span", "", card.label), ...(n > 1 ? [el("small", "", `all ${n}`)] : []));
+      b.type = "button";
+      b.prepend(icon(card === whole ? "arrange" : "polygon"));
+      b.setAttribute("aria-pressed", String(on));
+      b.addEventListener("click", () => {
+        if (on) return;
+        // The same view of the other, where it has one.
+        const names = viewsOf(card);
+        const view = names.includes(opened!) ? opened! : card === whole && names.includes(own) ? own : names.includes("Shape") ? "Shape" : names[0];
+        pointedAt.set(whereOf(whole.to), card === whole ? WHOLE : rowId(card.to));
+        go(card.to, view);
+      });
+      return b;
+    });
+    const row = el("div", "pair scroll-x", ...tabs);
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", "Layout or component");
+    body.prepend(row);
   };
   let actions: CanvasAction[] = [];
   /** The blend and opacity of what is here, shown under its Appearance. */
@@ -582,6 +663,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const pointedAt = new Map<string, string>();
   /** What the trail named before this level was gone to: come back up from one of its rows, or from one just added, that row is the one in the band. */
   let trailBefore: ReadonlySet<string> = new Set();
+  /** Gone up by a touch beside a layout's component on the scene: to the layout, not to the row come from. */
+  let besideIt = false;
   /** The row a list begins on: that one, else the one it was last on, else the first; in a level gone into, none, so that its tabs are of what its title names. */
   const beginAt = (level: string, inside: boolean): string | undefined => {
     const from = [...rowCards].find(([, card]) => trailBefore.has(`${card.entity ?? hooks.scene.chosen()} ${JSON.stringify(card.to)}`))?.[0];
@@ -593,10 +676,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   let listLevel: string | undefined;
   /** Whether a row of the list shown is in the band. */
   let rowPointed = false;
+  /** Whether the list shown has the layout's own row over what it holds. */
+  let wholeRow = false;
   /** No row in the band: the level itself is what is chosen. Whether there was one. */
   const deselect = (): boolean => {
     if (!listed || !rowPointed || listLevel === undefined) return false;
-    pointedAt.set(listLevel, NONE);
+    pointedAt.set(listLevel, wholeRow ? WHOLE : NONE);
     rowPointed = false;
     draw();
     return true;
@@ -634,6 +719,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       picked = undefined;
       asking = undefined;
     }
+    // Come to a layout from elsewhere, it is the layout that is chosen; from what it holds, that still is.
+    if (next.at === "group" && !(("group" in focus) && focus.group === next.group && (focus.inner ?? []).length >= (next.inner ?? []).length)) pointedAt.delete(whereOf(next));
     focus = next;
     status.textContent = "";
     // Gone anywhere but among that row's views: it is a level like any other again.
@@ -2313,7 +2400,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   };
   const listOf = (place: Place | undefined): LayerList => ({ list: place === undefined ? "" : JSON.stringify([place.group, ...place.inner]), place });
   /** What a level holds, a row each, front first: gone into by a touch, dragged among the others, into a group, or, in the path at `inside`, out of it. */
-  const layered = (definition: EntityDefinition, cards: readonly Card[], inside?: Place): HTMLElement => {
+  const layered = (definition: EntityDefinition, cards: readonly Card[], inside?: Place, whole?: LayerRow): HTMLElement => {
     const chosen = hooks.scene.chosen();
     /** A picture of one layer by itself; of what a group holds (`held`), one copy of it. */
     const pictureOf = (key: string, mine: (component: string) => boolean, held?: Focus): Node => {
@@ -2429,12 +2516,17 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const said = hooks.said();
     const things = new Set([...said.keys()].map((key) => key.slice(0, key.lastIndexOf("."))));
     const marked = said.size === 0 ? list : list.map((row): LayerRow => (row.shows !== undefined && "only" in row.shows && [...row.shows.only ?? []].some((name) => things.has(name)) ? { ...row, said: true } : row));
-    return layerList(marked, inside === undefined ? undefined : outOf(definition, inside), {
-      at: beginAt(level, chosen !== hooks.scene.root() && focus.at !== "none"),
+    wholeRow = whole !== undefined;
+    return layerList(whole === undefined ? marked : [whole, ...marked.map((row) => ({ ...row, depth: row.depth + 1 }))], inside === undefined ? undefined : outOf(definition, inside), {
+      // A layout gone into has a row for what its title names.
+      at: beginAt(level, whole === undefined && chosen !== hooks.scene.root() && focus.at !== "none"),
       point: (row) => {
         if (row !== undefined) pointedAt.set(level, row.id);
-        rowPointed = row !== undefined;
-        hooks.point(row?.shows);
+        // The layout's own row is the level itself.
+        rowPointed = row !== undefined && row.whole !== true;
+        // Of a layout, what is lit is what the scene would show of it gone into (`aimed`).
+        hooks.point(whole === undefined ? row?.shows : undefined);
+        if (whole !== undefined) hooks.aim();
         showRowViews(row === undefined ? undefined : rowCards.get(row.id));
       },
       back: () => {
@@ -2832,7 +2924,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // An edit draws the same level again: it stays where it was scrolled to.
     const level = `${levelKey(focus)} ${opened ?? ""} ${opened === SLOTS ? "" : valued ?? ""}`;
     const again = level === drawnLevel;
-    trailBefore = new Set(again ? [] : came.map((crumb) => `${crumb.entity ?? cameOn} ${JSON.stringify(crumb.to)}`));
+    trailBefore = new Set(again || besideIt ? [] : came.map((crumb) => `${crumb.entity ?? cameOn} ${JSON.stringify(crumb.to)}`));
+    besideIt = false;
     const scrolled = again && asking === undefined ? body.scrollTop : 0;
     // And each row of tiles stays where it was swiped to.
     const barred = body.querySelector(".low-bar, .value-tiles.scroll-x")?.scrollLeft ?? 0;
@@ -2848,6 +2941,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     lively = undefined;
     listed = false;
     rowPointed = false;
+    wholeRow = false;
     extras = [];
     viewsFound.clear();
     drawLevel(definition);
@@ -2901,9 +2995,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // The views of the row that will be in the band, at once: never the level's own for a frame.
     if (listed && listLevel !== undefined && body.querySelector(".layer-rows") !== null) {
       const at = pointedAt.get(listLevel);
-      const card = at === NONE ? undefined : (at === undefined ? undefined : rowCards.get(at)) ?? rowCards.values().next().value;
+      const card = at === NONE ? undefined : (at === undefined ? undefined : rowCards.get(at)) ?? (wholeRow ? undefined : rowCards.values().next().value);
+      rowPointed = card !== undefined;
       if (card !== undefined) showRowViews(card);
     }
+    showPair(definition);
     // A view gone into has no list: nothing is pointed at.
     if (!listed || body.querySelector(".layer-rows") === null) hooks.point(undefined);
     const open = choicesNow(definition, scope);
@@ -3066,7 +3162,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         // What each copy holds, first: what a level is gone through for. Then its properties, closed.
         // Holding nothing yet, one empty row, filled by a touch as an empty slot is.
         const listed: Card[] = holds.length > 0 || !isArrangement(level) || bare ? holds : [{ label: "Fill", face: icon("add"), to: { at: "filling", group, inner }, empty: true }];
-        if (listed.length > 0 && at === undefined) body.append(layered(definition, listed, { group, inner }));
+        if (listed.length > 0 && at === undefined) {
+          const own = layoutView(level);
+          const whole: LayerRow | undefined = listed.every((card) => card.empty === true) ? undefined
+            : { id: WHOLE, whole: true, label: own === PLACE ? "Path" : own, detail: "", depth: 0, face: isArrangement(level) ? copiesFace(level) : icon("arrange"), hidden: false, go: () => undefined };
+          body.append(layered(definition, listed, { group, inner }, whole));
+        }
         if (at === undefined && inner.length > 0) body.append(...inSlot(group, inner));
         // With no look of its own, how much of it shows is with where it is.
         const opacity = opacityOf(component, controls);
@@ -3586,6 +3687,18 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const level = [...shown].reverse().find(({ to, section }) => section === undefined && to !== undefined && JSON.stringify(to) === JSON.stringify(focus));
       return (level ?? shown.at(-1))?.label ?? "";
     },
+    get aimed() {
+      const at = listed && wholeRow && rowPointed && listLevel !== undefined ? pointedAt.get(listLevel) : undefined;
+      const card = at === undefined ? undefined : rowCards.get(at);
+      return card === undefined || card.empty === true || (card.to.at !== "held" && card.to.at !== "group") ? focus : card.to;
+    },
+    lit: (to) => listed && wholeRow && rowPointed && listLevel !== undefined && pointedAt.get(listLevel) === rowId(to),
+    choose(to) {
+      if (!listed || !wholeRow || listLevel === undefined || !rowCards.has(rowId(to)) || this.lit(to)) return false;
+      pointedAt.set(listLevel, rowId(to));
+      draw();
+      return true;
+    },
     enter() {
       const at = listed && rowPointed && listLevel !== undefined ? pointedAt.get(listLevel) : undefined;
       const card = at === undefined ? undefined : rowCards.get(at);
@@ -3612,6 +3725,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       return action !== undefined;
     },
     out() {
+      // Beside a component of a layout is the layout.
+      if (focus.at === "held") {
+        besideIt = true;
+        pointedAt.delete(whereOf({ at: "group", group: focus.group, inner: focus.inner ?? [] }));
+      }
       const above = shown.at(-2);
       if (above !== undefined && (opened !== undefined || above.section !== undefined)) visit(above);
       else {
@@ -3802,6 +3920,15 @@ const BY_VALUE: ReadonlySet<string> = new Set(["Transform", "Shape", "Appearance
 type Choice = (Focus & { at: "filling" | "wrapping" }) | "effect" | "blend" | "save";
 
 /** The level a focus is on: the same for a group and a step of it opened, so going between them keeps its place. */
+/** The row of a list that is what `to` goes to. */
+function rowId(to: Focus): string {
+  if (to.at === "held") return JSON.stringify([to.group, ...(to.inner ?? []), to.key]);
+  if (to.at === "group" && to.inner !== undefined) return JSON.stringify([to.group, ...to.inner]);
+  return "";
+}
+/** The row that is the layout itself, over what it holds. */
+const WHOLE = "whole";
+
 function levelKey(focus: Focus): string {
   if (focus.at === "group" || focus.at === "step") return JSON.stringify(["level", focus.group, focus.inner ?? []]);
   return JSON.stringify(focus);

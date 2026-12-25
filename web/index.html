@@ -437,6 +437,16 @@
       .layer-rows.scrub .layer-row:not(.pointed) .layer-name { color: var(--dim); }
       .layer-rows.scrub.none .layer-row .layer-name { color: inherit; }
       .layer-band { transition: opacity 0.15s; }
+      /* A layout and what it holds (docs/mockups/layout-or-component.html): what the views are of, in words; and, over a view's values, both to go between. */
+      .focus-who { flex: none; height: 20px; overflow: hidden; color: var(--dim); font-size: 12px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+      .focus-who b { color: var(--text); font-weight: 600; }
+      .focus-who[hidden], .focus-bar:is([data-bar], [data-lay="low"], .in-state) > .focus-who { display: none; }
+      .focus-bar:has(> .focus-who:not([hidden])) .layer-rows.scrub { height: calc(var(--drawer) - 144px); }
+      .pair { display: flex; gap: 4px; flex: none; margin-bottom: 8px; padding: 3px; border-radius: 12px; background: var(--well); }
+      .pair-tab { display: flex; flex: 1 0 auto; align-items: center; justify-content: center; gap: 6px; height: 38px; padding: 0 12px; border: 0; border-radius: 9px; background: none; color: var(--dim); font: inherit; font-size: 13px; }
+      .pair-tab svg { width: 16px; height: 16px; }
+      .pair-tab small { opacity: 0.75; }
+      .pair-tab[aria-pressed="true"] { background: #2b3056; color: var(--text); }
       .focus-bar { overflow: hidden; }
       .layer-row { position: relative; display: flex; align-items: center; height: 44px; border-bottom: 1px solid var(--line); background: var(--panel); }
       .layer-row.dragged { z-index: 2; background: #313c78; box-shadow: 0 6px 20px #000; }
@@ -1385,6 +1395,7 @@
          "my thumb doesn't like to go up where the ribbon is"): a tray of their own under what they switch. */
       @media (max-width: 799px), (max-height: 500px) {
         .focus-bar { padding-bottom: 0; }
+        .focus-bar > .focus-who { order: 8; padding: 0 4px; }
         .focus-bar > .canvas-views { order: 9; height: 52px; margin: 6px 0 8px; padding: 3px; gap: 2px; border: 1px solid var(--line2); border-radius: 16px; background: var(--raised); }
         .canvas-views > .level-action { height: 44px; border-radius: 12px; }
         .canvas-views > .level-action[aria-pressed="true"] { background: #303a75; }

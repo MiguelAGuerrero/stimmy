@@ -5262,3 +5262,16 @@ More of the review of step 422, with the owner's rulings on what had been decide
 - **A shape added over others is in a hue of its own** (`hued`, `web/ui/compose.ts`), each as far round the wheel from those before as can be. The first is as it was. The emitter called wave, like a path, is pinwheel.
 
 Checked: type check, tests (`test/number.test.ts`, `test/chart-edits.test.ts`), build; on an emulated iPhone 13, each of these. Not tried on a real phone.
+
+### Step 424: a layout, told from what it holds (the owner: "How do you distinguish between editing the entire layout versus editing its components?", then "Let's do layout row")
+
+In a layout's list only its components had rows, so the first was lit and the views were its own, while the scene drew the layout's box and handles.
+
+- **A Layout row** (`LayerRow.whole`, `web/ui/layers-panel.ts`; Path on a curve) stands over the components, which are set in under it. It is lit as the layout is come to.
+- **A touch on a row lights it, and goes nowhere**: the views are its own there and then. Touched again, or swiped, a component is gone into. Only in a layout's list; the others go in on a touch as before.
+- **The scene follows the row** (`aimed`, `web/ui/focus.ts`): on the layout, every copy lit, with its box and rooms; on a component, one copy lit and its own box and handles, dragged without going in.
+- **A touch on the scene chooses the same way**: a copy lights its component, another copy is shown instead, beside them is the layout. So a group that answers touches plays them in Edit only with a view of it open, or with Try (`playTouched`).
+- **Over the views, what they are of**: "Editing the layout", "Editing bar, all 13 change". With a view open, the layout and its components are side by side over the values (`showPair`), and going between them keeps the view where both have it. Two whole rows would have left no room for the values.
+- Not in the component editor (Edit alone), where there is no layout, nor with the drawer at its lowest, a toolbar.
+
+Checked: type check, tests, build; on an emulated iPhone 13 (Bars, Garden, Mandala), at 320×568, on its side and at 1280×800: rows and copies touched, the views opened and gone between, a handle dragged from the list, back, and Edit alone. Not tried on a real phone.
