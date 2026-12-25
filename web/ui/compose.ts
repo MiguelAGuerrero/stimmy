@@ -10,7 +10,7 @@
 import { playedVoicesOf, strayVoices, voiceOf, voicesBy, wayTo } from "./voices.ts";
 import { chartsTidied } from "./chart-edits.ts";
 import { formulasRead, isState, playedBy, tidied } from "./motion-links.ts";
-import { chartsBy, copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isCurve, isEntryUse, isHeld, isHole, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, readBy, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type PathSettings, type RackDefinition, type Registry, type Step, slotKey, slotsOf, spacing, slotsOfEntry, withProperty, type Hole } from "../../src/scene/index.ts";
+import { chartsBy, copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isCurve, isEntryUse, isHeld, isHole, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, linedBy, readBy, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type PathSettings, type RackDefinition, type Registry, type Step, slotKey, slotsOf, spacing, slotsOfEntry, withProperty, type Hole } from "../../src/scene/index.ts";
 import { unlisted } from "./stacking.ts";
 import type { Link } from "../../src/core/index.ts";
 
@@ -501,6 +501,32 @@ export function heldLabel(name: string, made: Made, registry: Registry): string 
   const layout = (made.steps ?? []).find((step) => isEntryUse(step) && step.off !== true) as EntryUse | undefined;
   const called = layout === undefined ? name : entryLabel(layout.use, registry);
   return isCurve(made, registry) ? called : `${called} ×${typeof made.count === "number" ? made.count : "…"}`;
+}
+
+const plural = (name: string): string => `${name}${/(s|x|z|ch|sh)$/.test(name) ? "es" : "s"}`;
+
+/** What a path's row says it is (docs/mockups/group-or-path.html): a path, and what is on it. None for what is not one. */
+export function pathSaid(made: Made | ArrangementRoot | undefined, registry: Registry): string | undefined {
+  if (linedBy(made, registry) === undefined) return undefined;
+  const { count, each } = made as Arrangement;
+  const held = Object.entries(each).filter(([, it]) => !isHole(it));
+  const n = typeof count === "number" ? count : undefined;
+  if (held.length === 0) return "Path";
+  if (held.length > 1) return `Path · ${held.length} ${ruleOf(made as Arrangement) === "all" ? "on each of" : "across"} ${n ?? "its places"}`;
+  const [key, it] = held[0]!;
+  const name = madeName(it, registry, key);
+  // What someone named is said as they named it.
+  if (isEntryUse(it) && registry.entries?.[it.use]?.group === "component") return `Path · ${name}${n === undefined ? "" : ` ×${n}`} on it`;
+  return `Path · ${n === undefined ? plural(name) : n === 1 ? `1 ${name}` : `${n} ${plural(name)}`} on it`;
+}
+
+/** Over what a layout's copies hold, in its list: that it is on its places, never beside them. None for what lays nothing out: a group, a template, an emitter. */
+export function placesSaid(made: Made | ArrangementRoot, registry: Registry): string | undefined {
+  if (!isArrangement(made as Made) || (made as Arrangement).emits !== undefined) return undefined;
+  const { count, steps } = made as Arrangement;
+  if (linedBy(made, registry) === undefined && count === 1 && (steps ?? []).length === 0) return undefined;
+  const places = typeof count !== "number" ? "places" : count === 1 ? "one place" : `${count} places`;
+  return `${ruleOf(made as Arrangement) !== "all" ? "Across" : count === 1 ? "On" : "On each of"} its ${places}`;
 }
 
 /** The library's entries in a group, by name, in the library's order. */
