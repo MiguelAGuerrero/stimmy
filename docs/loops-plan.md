@@ -272,3 +272,13 @@ How it works:
 - Halving, doubling, fades, trigs and stems stay in Mix.
 
 **As built (the review of step 422 on):** a loop lasts as long as the time in Play it was made in (the owner: "I don't want loops to last beyond just a play session"): leaving Play fades it out and ends it, where it used to wait on its zone.
+
+## The stick (built, step 457)
+
+One thumb under the scene bends what the other hand plays, only while it is pushed; mockup `docs/mockups/effect-gestures.html`. Up is a generator that runs while something is held (a roll), aside one that runs after it (an echo), down keeps the last beats played, and out past the rim leaves what sounds going by itself. A way holds a row of generators, so another musical structure is another row (`web/sources/stick.ts`).
+
+Nothing is pressed before playing: what the person does is always remembered, and any of its last beats become a loop afterwards, of every shape at once. The rehearsal of step 119 tried this with a lane to manage and was "an editor with extra steps"; here it is one pull of the thumb. A loop is a ring over the scene's foot, not a part of a zone, so several run under what is played on top, each rested and brought back from its start.
+
+It replaces ● Loop, and Roll and Echo on the zone in hand (steps 128, 192 and 320).
+
+Next: an arpeggio as a way of the stick (its presses held back, `consumes`), choosing what each way holds, and whether a session has it.

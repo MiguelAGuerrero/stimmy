@@ -3,7 +3,7 @@ import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { createActs, type Act } from "../web/acts.ts";
 import { BINDINGS } from "../web/bindings.ts";
-import { caught, catchAct, pressesOf, startCatch } from "../web/sources/catch.ts";
+import { keep, phrase, pressesOf, remember, startPlayed } from "../web/sources/catch.ts";
 import { createFx, due, hear } from "../web/sources/fx.ts";
 import { advance, play } from "../web/sources/loop.ts";
 import { FULL_SPEED } from "../web/sources/path.ts";
@@ -54,10 +54,10 @@ test("the hand keeps a drag's latest place, on either side", () => {
 });
 
 test("a loop plays a drag back whole, as one mark, and it is no press of its own", () => {
-  const catching = startCatch(0);
+  const played = startPlayed();
   const acts = createActs(createHand(), () => {});
   let now = 0;
-  acts.listen((act) => catchAct(catching, act, now));
+  acts.listen((act) => remember(played, act, now));
   const { hold, drag } = BINDINGS.touch;
   acts.hand.set("a", hold, "pointer 1", true, 0.5);
   for (const across of [-1, 0, 1]) {
@@ -66,12 +66,12 @@ test("a loop plays a drag back whole, as one mark, and it is no press of its own
   }
   now = 1.8;
   for (const input of [hold, drag!]) acts.hand.set("a", input, "pointer 1", false);
-  assert.deepEqual(pressesOf(catching.acts), [0]);
-  const loop = caught(catching, 2, () => "a")!.get("a")!;
+  assert.deepEqual(pressesOf(played.acts), [0]);
+  const loop = keep(phrase(played, 2)!, 2)!;
   const dragged = loop.acts.filter((act) => "entity" in act.target && act.target.input === drag);
   assert.equal(new Set(dragged.map((act) => act.mark)).size, 1);
-  const played: Act[] = advance(play(loop, 1, loop.origin), 1.9);
-  assert.deepEqual(played.filter((act) => act.way !== undefined && act.down).map((act) => act.way!.across), [-1, 0, 1]);
+  const done: Act[] = advance(play(loop, 1, loop.origin), 1.9);
+  assert.deepEqual(done.filter((act) => act.way !== undefined && act.down).map((act) => act.way!.across), [-1, 0, 1]);
 });
 
 test("an echo of a drag goes where the drag went", () => {

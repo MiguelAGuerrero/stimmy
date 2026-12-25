@@ -3,39 +3,35 @@
 // now (docs/loops-plan.md, "The performance pad"; mockup
 // docs/mockups/perform-pad-review.html; Mix after docs/mockups/mix.html).
 //
-// The pad sits under the scene, the scene live above it. Three rules:
+// The pad sits under the scene, the scene live above it:
 //   a zone       one for each thing the scene can be played with: each shape
 //                (a group of copies, such as tiles ×61, is one) and each
 //                sound. A finger on it plays it: a short press a tap, a long
 //                one a hold, as on the scene itself
-//   in hand      the zone played last, outlined. Roll and Echo act on it:
-//                  Roll    what is played on it, and its loop's hits, repeat
-//                  Echo    the same echo, each weaker
-//                tapped, the effect stays on it until tapped again; held, only
-//                while held, on every zone played meanwhile too. Either way it
-//                is heard at once: the zone plays if nothing on it does. Each
-//                has a row of the pad, always there, so nothing moves as it
-//                comes on: its button, then its settings as pictures to scale
-//                (a roll's rate; an echo's gap and fade). A setting touched
-//                gives the zone the effect so set, and is heard. Each zone
-//                keeps its own, drawn on it, lit at each repeat
-//   ● Loop       tapped (or held), what is played is caught, each zone's loop
-//                drawn on it as it would close now; tapped again (or let go),
-//                each zone played loops on its own, fitted to the beat. The
-//                first loop sets the tempo from its own pulse
-//   a ring       a looping zone's loop, its playhead going round. Dragged
-//                across, it plays slower or faster (½ to ×2); up and down,
-//                stronger or softer; down off its zone, it echoes out, with
-//                Undo in the zone. Tapped, it is muted or played again. Held
-//                still, it opens the loop editor (./loop-editor.ts)
-//   ⋯            at the end of the row: Mix, on the loop in hand if there is one
+//   the stick    under the zones, for the other hand's thumb (./stick.ts):
+//                while it is pushed, all that is played, on the scene or the
+//                pad, goes through what it gives (up a roll, aside an echo);
+//                pushed out past its rim, what sounds is left going as a ring;
+//                pulled down, the last beats played are kept as one
+//   a ring       a loop, over the scene's foot, as many as there are: they run
+//                on under what is played, picture and sound. Tapped, it rests;
+//                tapped again, it comes back from its start on the next beat.
+//                Dragged away, it echoes out, with Undo in its place. Held
+//                still, it opens the loop editor (./loop-editor.ts). Touched
+//                while the stick is pushed, the stick bends it instead
+//   faders       Mix
+//
+// Nothing is pressed first to loop: what the person plays is always remembered
+// for a while (web/sources/catch.ts), as it was heard, rolls and echoes
+// included. The first loop sets the tempo from its own pulse, unless the scene
+// has a beat of its own, or something was rolled or echoed to the beat there is.
 //
 // Mix is a sheet of its own over the lower part of the screen, the scene live
 // and touchable above it. Its header holds the tempo (tapped three times or
 // more, it sets the tempo from the gaps) and the grid, auto or off
 // (docs/loops-plan.md, "Alignment"). Four tabs:
 //   Loops    a card per loop; a chosen one opens its tools (½, ×2, Fade,
-//            Echo out, remove), its stems and Trigs (when each mark plays)
+//            Echo out, strength, remove), its stems and Trigs (when each mark plays)
 //   Effects  Roll, Echo and Fill, on the loops and on what is played now;
 //            ½, ×2, Fade and Mute; the mute groups
 //   XY       the tab is the pad: across for speed, up for fade
@@ -49,14 +45,13 @@
 // keep playing in Edit, as the scene does. Acts are timed to the millisecond
 // between steps. With the grid on, every hit a loop records lands on the
 // nearest line of the grid its beat chose (eighths, sixteenths or triplets,
-// the plainest that fits), however far off it was played, and its length on
-// whole bars (a loop of 1 or 2 beats repeats to fill one); a live tap is
-// never held back.
+// the plainest that fits), however far off it was played, and rolls repeat on
+// the beat's own lines; a live tap is never held back.
 // Loops are live only.
 
 import { isLoopOwner, soundSource, type Act, type Acts, type Target } from "../acts.ts";
-import { advance, asPlayFades, CONDITIONS, RATES, rateAt, lastActs, type Condition, letGo, levelOf, marksOf, play, reshape, resize, rollOf, setDecay, SHORTEST_LOOP, silence, stemsOf, targetKey, type Loop, type LoopPlay, type TimedAct } from "../sources/loop.ts";
-import { catchAct, caught, ontoBar, periodFor, pulseOf, retime, startCatch, type Catch } from "../sources/catch.ts";
+import { advance, asPlayFades, CONDITIONS, RATES, rateAt, lastActs, type Condition, letGo, levelOf, marksOf, play, reshape, resize, rollOf, setDecay, silence, stemsOf, targetKey, type Loop, type LoopPlay, type TimedAct } from "../sources/loop.ts";
+import { forget, keep as keepLast, lastPress, ontoBar, periodFor, phrase, pulseOf, remember, repeated, retime, startPlayed, type Phrase } from "../sources/catch.ts";
 import { startDrag } from "./gestures.ts";
 import type { Place } from "./hand.ts";
 import { icon } from "./icons.ts";
@@ -64,7 +59,8 @@ import { backButton, backCloses } from "./sheet-back.ts";
 import { momentary, type Undo } from "./momentary.ts";
 import { emptyView } from "./empty-view.ts";
 import { createLoopEditor, LONG_PRESS } from "./loop-editor.ts";
-import { busy, createFx, dueTimed, ECHO_FEEDBACK, ECHO_GAP, echoOut, endRepeat, endRepeats, forgetEchoes, hear, hearEcho, hearRoll, passes, pending, retune, ROLL, setRoll, type Given } from "../sources/fx.ts";
+import { createStick } from "./stick.ts";
+import { busy, createFx, dueTimed, ECHO_FEEDBACK, ECHO_GAP, echoOut, endRepeat, endRepeats, forgetEchoes, hear, hearEcho, hearRoll, moveClock, passes, pending, retune, ROLL, setRoll, type Given } from "../sources/fx.ts";
 import { alignAdaptive, BEATS_PER_BAR, bpm, tapTempo, TAP_RESET, toleranceAt } from "../sources/tempo.ts";
 import { moves, plainName, wordColour, wordGlyph, wordOf } from "../vocabulary.ts";
 import { fitIn, roomFor, type MapFit, type MapRoom } from "./zone-map.ts";
@@ -73,20 +69,19 @@ import { fitIn, roomFor, type MapFit, type MapRoom } from "./zone-map.ts";
 const GRID_COLOURS: Readonly<Record<string, string>> = { "1/8": "#8a9aff", "1/16": "#6bdfb0", "1/3": "#ffc46b" };
 /** Milliseconds a press on a zone lasts before it is a hold (web/ui/gestures.ts, HOLD_AFTER). */
 const HOLD_FOR = 250;
-/** Milliseconds a modifier is pressed for, at most, to latch it: longer, it lasts only while held. */
-const LATCH_WITHIN = 350;
 /** CSS pixels a ring moves before it is a drag, not a tap. */
 const DRAG_FROM = 8;
-/** CSS pixels across for one step of speed, and down for the whole of strength. */
-const SPEED_STEP = 36;
-const STRENGTH_SPAN = 140;
-/** The softest a ring is dragged down to: below, it would be silent and look gone. */
+/** The softest a loop is set to: below, it would be silent and look gone. */
 const SOFTEST = 0.1;
-/** CSS pixels below its zone a ring is dragged to let its loop go. */
-const LET_GO_BELOW = 14;
+/** CSS pixels a ring is dragged for its loop to be let go. */
+const LET_GO_AWAY = 70;
+/** A loop asked back this soon after a beat, in beats, comes in on that beat: the finger meant it. */
+const JUST_LATE = 0.15;
+/** An echo asked for this soon after the last press, in beats, is of that press too. */
+const THROWS_BACK = 1;
 /** Seconds loops and sounds take to fade out when Play is left. */
 const LEAVE_FADE = 1.5;
-/** Seconds Undo stays in a zone after its loop was let go. */
+/** Seconds Undo stays among the rings after its loop was let go. */
 const UNDO_FOR = 6;
 /** How fast a loop can fade: the share of strength each pass loses. Slow ends after about 28 passes, fast after about 8. */
 const FADES = [
@@ -94,12 +89,6 @@ const FADES = [
   { name: "slow", decay: 0.1 },
   { name: "fast", decay: 0.3 },
 ] as const;
-/** A roll's lengths, in beats, and an echo's gaps and fades (how strong each echo is of the one before): what a zone's can be set to. */
-const ROLLS = [0.5, 1 / 3, ROLL, 0.125] as const;
-const GAPS = [0.25, ECHO_GAP, 0.75, 1] as const;
-const TAILS = [0.35, ECHO_FEEDBACK, 0.75] as const;
-/** An effect's name for its length in beats, for those who hear the page read. */
-const noteName = (beats: number) => ({ 1: "a beat", 0.75: "three quarters of a beat", 0.5: "half a beat", 0.25: "a quarter beat", 0.125: "an eighth of a beat" })[beats] ?? "a third of a beat";
 /** Hits as bars, to scale, over `span` beats: an effect's picture. */
 const bars = (hits: readonly { readonly at: number; readonly value: number }[], span: number) =>
   `<svg viewBox="0 0 32 16" aria-hidden="true">${hits.map(({ at, value }) => `<rect x="${(1 + (at / span) * 30).toFixed(2)}" y="${(15 - 13 * value).toFixed(2)}" width="2" height="${(13 * value).toFixed(2)}" rx="1"/>`).join("")}</svg>`;
@@ -113,12 +102,6 @@ const beatsText = (beats: number) => (Number.isInteger(beats) ? String(beats) : 
 const SOURCE_COLOUR = "#ffd35a";
 const SVG = "http://www.w3.org/2000/svg";
 const R = 27;
-
-/** The effects a zone can be given. */
-const KINDS = ["roll", "echo"] as const;
-type Kind = (typeof KINDS)[number];
-/** The owner of a press made to hear an effect as it is set. */
-const AUDITION = "pad audition";
 
 /** A thing the pad plays: a shape (one entity, or a group's copies) or a sound. */
 export type Thing =
@@ -166,7 +149,13 @@ export interface LooperHooks {
   readonly fadeSounds: (seconds: number, source?: string) => void;
   /** Say a short thing to the person. */
   readonly say: (text: string) => void;
-  /** Set it, from tap tempo. */
+  /** Beats the scene has counted: the loops count with it. */
+  readonly beat: () => number;
+  /** Whether the scene has a beat of its own, which no loop may change. */
+  readonly keepsTime: () => boolean;
+  /** Whether `entity` answers `input`. */
+  readonly hears: (entity: string, input: string) => boolean;
+  /** Set it, from tap tempo or the first loop. */
   readonly setPeriod: (period: number) => void;
 }
 
@@ -180,10 +169,10 @@ export interface Looper {
   lateness(): { readonly count: number; readonly average: number; readonly worst: number; readonly spread: number };
   /** Draw the pad and its rings again. Cheap: call every frame. */
   update(): void;
-  /** Whether anything is playing or being caught, so the page does not rest. */
+  /** Whether anything is playing, or was a moment ago and may be kept, so the page does not rest. */
   active(): boolean;
   /**
-   * Play mode ended: what is caught is dropped, what is pressed let go, and Mix
+   * Play mode ended: what was played is forgotten, what is pressed let go, and Mix
    * closes. Loops and sounds fade out and end: none outlasts the time in Play it was made in (the owner).
    */
   leave(): void;
@@ -207,19 +196,15 @@ const arc = (a: number, b: number, r: number) => {
 };
 
 /** A ring's picture: its track and a mark for each act. The playhead is drawn on top, apart. */
-function ringMarks(acts: readonly TimedAct[], length: number, recording: boolean, grids?: ReadonlyMap<number, string>): string {
-  let svg = recording
-    ? `<circle cx="32" cy="32" r="${R}" stroke="#ff5c6c66" stroke-width="3" fill="#2a0f16"/>`
-    : `<circle cx="32" cy="32" r="${R}" stroke="#2e3250" stroke-width="3" fill="#12131c"/>`;
+function ringMarks(acts: readonly TimedAct[], length: number, grids?: ReadonlyMap<number, string>): string {
+  let svg = `<circle cx="32" cy="32" r="${R}" stroke="#2e3250" stroke-width="3" fill="#12131c"/>`;
   // A dot at each whole beat, the first brighter: where the loop's beats are.
-  if (!recording) {
-    for (let beat = 0; beat < length - 1e-6 && beat < 32; beat++) {
-      const [x, y] = point(beat / length, R - 8);
-      // Coloured by the grid the beat chose; a beat with no tap is plain.
-      const grid = grids?.get(beat);
-      const chose = grid !== undefined && grid !== "1/8";
-      svg += `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${chose ? 2.4 : beat === 0 ? 2 : 1.4}" fill="${GRID_COLOURS[grid ?? "1/8"] ?? "#8a9aff"}" opacity="${chose || beat === 0 ? 0.95 : 0.5}"/>`;
-    }
+  for (let beat = 0; beat < length - 1e-6 && beat < 32; beat++) {
+    const [x, y] = point(beat / length, R - 8);
+    // Coloured by the grid the beat chose; a beat with no tap is plain.
+    const grid = grids?.get(beat);
+    const chose = grid !== undefined && grid !== "1/8";
+    svg += `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${chose ? 2.4 : beat === 0 ? 2 : 1.4}" fill="${GRID_COLOURS[grid ?? "1/8"] ?? "#8a9aff"}" opacity="${chose || beat === 0 ? 0.95 : 0.5}"/>`;
   }
   for (const mark of marksOf(acts, length)) {
     if (!("entity" in mark.target)) {
@@ -262,11 +247,10 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   };
   interface Ring {
     play: LoopPlay;
-    /** The zone it loops: its key. */
-    zone: string;
-    /** As people call it: its zone's name. */
+    /** What it plays, by name. */
     name: string;
-    /** Its picture in the zone. */
+    /** It among the rings over the scene's foot. */
+    button: HTMLButtonElement;
     svg: SVGSVGElement;
     head: SVGCircleElement;
     trail: SVGPathElement;
@@ -279,6 +263,10 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     /** Its number: its owner's ("loop 2 "). */
     n: number;
     echoing?: boolean;
+    /** Resting, asked back: the beat it comes in on, from its start. */
+    wakes?: number | undefined;
+    /** A finger is on it while the stick is pushed: the stick bends it. */
+    bent?: boolean;
   }
   const rings: Ring[] = [];
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] => {
@@ -293,36 +281,20 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   const zonesBox = el("div", "pad-zones");
   const emptyPad = el("div", "pad-empty");
   emptyPad.append(...(hooks.empty ?? []));
-  const mods = el("div", "pad-mods");
-  /** The effects' part of the pad: a row each for Roll and Echo, whatever is on, so neither the zones nor the scene ever move. */
-  const effects = el("div", "pad-fx");
-  const modButton = (into: HTMLElement, name: string, text: string, label: string) => {
-    const it = el("button", `pad-mod ${name}`);
-    it.innerHTML = `<i></i><span>${text}</span>`;
-    it.setAttribute("aria-label", label);
-    it.setAttribute("aria-pressed", "false");
-    into.append(it);
-    return it;
-  };
-  const effectRow = (kind: Kind) => {
-    const it = el("div", `pad-fx-row ${kind}`);
-    it.setAttribute("role", "group");
-    effects.append(it);
-    return it;
-  };
-  const effectRows = { roll: effectRow("roll"), echo: effectRow("echo") };
-  const loopMod = modButton(mods, "loop", "Loop", "Loop");
-  const rollMod = modButton(effectRows.roll, "roll", "Roll", "Roll");
-  const echoMod = modButton(effectRows.echo, "echo", "Echo", "Echo");
+  /** The loops, over the scene's foot: as many as there are, and nothing below them moves. */
+  const ringsBox = el("div", "pad-rings");
+  /** The pad's foot: the stick, between a sound to bring in and the ways out. */
+  const foot = el("div", "pad-foot");
+  const [before, after] = [el("div", "pad-side"), el("div", "pad-side")];
   const mixButton = el("button", "pad-mix");
   mixButton.append(icon("faders"));
   mixButton.setAttribute("aria-label", "Mix");
-  mods.append(mixButton);
+  after.append(mixButton);
   container.classList.add("sheet");
   zonesBox.classList.add("sheet-scroll");
-  if (hooks.lead !== undefined) mods.prepend(hooks.lead);
-  if (hooks.trail !== undefined) mods.append(...hooks.trail);
-  // The grip: the zones fold away and back, the row of modifiers staying, so the scene can fill the screen.
+  if (hooks.lead !== undefined) before.append(hooks.lead);
+  if (hooks.trail !== undefined) after.append(...hooks.trail);
+  // The grip: the zones fold away and back, the stick staying, so the scene can fill the screen.
   const FOLD_KEY = "stimmy.padFolded";
   const grip = el("button", "pad-grip");
   grip.type = "button";
@@ -344,7 +316,15 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   } catch {
     foldedBefore = false;
   }
-  container.append(grip, emptyPad, zonesBox, effects, mods);
+  const stick = createStick({
+    give: (next) => give(next),
+    leave: (what) => leaveGoing(what),
+    keep: (beats) => keepPlayed(beats),
+    played: () => played.acts.length === 0 ? undefined : phrase(played, now(), alignNow()),
+    colour: (target) => ("entity" in target ? wordColour(target.input) : SOURCE_COLOUR),
+  });
+  foot.append(before, stick.element, after);
+  container.append(ringsBox, grip, emptyPad, zonesBox, foot);
   fold(foldedBefore);
 
   // ---- Mix: a sheet of its own over the scene, above the pad, which stays in hand (after GarageBand's Remix FX and Koala's Perform) ----
@@ -388,12 +368,9 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   // Loops.
   const loopsPanel = el("div", "mix-panel loops-panel");
   const cards = el("div", "loop-cards");
-  /** No loops: ● Loop begins one, and with nothing on the pad to play into it a sound comes first. */
+  /** No loops: what was just played becomes one, and with nothing on the pad to play a sound comes first. */
   const loopless = (): HTMLElement => zones.size > 0
-    ? emptyView("No loops yet", { label: "Record a loop", icon: "record", run: () => {
-      closeMix();
-      if (!loopHeld.on) beginLoop(true);
-    } })
+    ? emptyView("No loops yet", { label: "Keep what I just played", icon: "record", run: () => keepPlayed(BEATS_PER_BAR) })
     : emptyView("Nothing to loop yet", bringFirst());
   const bringFirst = () => (hooks.bring === undefined ? undefined : { label: "Import a sound", icon: "import" as const, run: () => {
     closeMix();
@@ -412,12 +389,18 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   halve.setAttribute("aria-label", "Halve: play its first half, twice as often. Hold for only while held");
   double.setAttribute("aria-label", "Double: play twice as much, half as often. Hold for only while held");
   echoOutButton.setAttribute("aria-label", "Echo out: stop it softly, its last beat echoing a beat apart, weaker each time, until it is gone");
+  const strength = el("input", "loop-strength");
+  Object.assign(strength, { type: "range", min: String(SOFTEST), max: "1", step: "0.01" });
+  strength.setAttribute("aria-label", "Strength");
+  strength.addEventListener("input", () => {
+    if (chosen !== undefined) chosen.play.gain = Number(strength.value);
+  });
   const toolRow = el("div", "tool-row");
   toolRow.append(editButton, halve, double, fade, echoOutButton);
   const stems = el("div", "loop-stems");
   const trigsLink = el("button", "trigs-link");
   trigsLink.innerHTML = `<span>Trigs</span><span aria-hidden="true">›</span>`;
-  tools.append(toolRow, stems, trigsLink);
+  tools.append(toolRow, strength, stems, trigsLink);
 
   // Trigs: the chosen loop large, a mark touched, then when it plays.
   const trigsPanel = el("div", "mix-panel trigs-panel");
@@ -527,7 +510,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       container.hidden = false;
       showAll();
     },
-    record: () => void (loopHeld.on || beginLoop(true)),
+    record: () => keepPlayed(BEATS_PER_BAR),
   });
   editor.element.hidden = true;
   container.before(editor.element);
@@ -568,8 +551,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   /** The grid the loops land on, if it is on. */
   const alignNow = () => {
     const tolerance = toleranceAt(hooks.period());
-    // Strict, and whole bars (the owner, step 147): every hit on a line, every loop whole bars.
-    return aligned ? { place: (times: readonly number[], votes: readonly boolean[]) => alignAdaptive(times, votes, tolerance, true), beat: 1, bar: BEATS_PER_BAR } : undefined;
+    // Strict (the owner, step 147): every hit on a line.
+    return aligned ? { place: (times: readonly number[], votes: readonly boolean[]) => alignAdaptive(times, votes, tolerance, true), beat: 1 } : undefined;
   };
   // ---- Loops ----
   /** The loop chosen in Mix: its tools open, and the effects act on it alone. None: they act on every loop. */
@@ -581,11 +564,29 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   const targets = () => (chosen !== undefined && !chosen.echoing ? [chosen] : playing());
   const setMuted = (ring: Ring, muted: boolean) => {
     ring.play.muted = muted;
+    ring.wakes = undefined;
     if (muted) {
       for (const act of letGo(ring.play)) acts.apply(act);
       endRepeats(fx, ring.play.owner);
     }
     show();
+  };
+  /** Ask a resting loop back: from its start, on the next beat, or on the one just gone if the finger was only a little late. */
+  const bringBack = (ring: Ring) => {
+    // By the scene's own count, where it keeps one: a drop may have begun a new bar since the loops started.
+    const counted = hooks.keepsTime() ? hooks.beat() : now();
+    ring.wakes = now() + Math.ceil(counted - JUST_LATE) - counted;
+    show();
+  };
+  /** It comes in: its clock starts at that beat, whole again if it was fading. */
+  const wake = (ring: Ring, at: number) => {
+    const { play } = ring;
+    ring.wakes = undefined;
+    play.loop = { ...play.loop, origin: at };
+    const from = rolled.get(ring);
+    if (from !== undefined) rolled.set(ring, { ...from, origin: at });
+    play.position = play.pass = play.count = 0;
+    play.muted = false;
   };
   const ringSvg = () => {
     const svg = document.createElementNS(SVG, "svg");
@@ -614,15 +615,6 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     thing: Thing;
     element: HTMLDivElement;
     label: HTMLElement;
-    badge: HTMLElement;
-    /** The loop's ring, its handle: shown while it loops. */
-    ringButton: HTMLButtonElement;
-    /** What it is given, drawn: its roll and its echo, each lit as it repeats. */
-    marks: Record<Kind, HTMLElement>;
-    /** Its loop as it is caught, as it would close now. */
-    catching: SVGSVGElement;
-    undo: HTMLButtonElement;
-    ring?: Ring;
     /** Fingers (or a key) down on it now, by owner, each with its pending hold. */
     readonly presses: Map<string, number | undefined>;
     /** Its copies drawn where they are, for a thing with a map; `fit` is how its places lie on it (`onZone`). */
@@ -630,15 +622,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     fit?: MapFit | undefined;
     /** The room its copies take, and when that was worked out, in milliseconds. */
     room?: { readonly of: MapRoom; readonly at: number };
-    /** Where each finger landed on the thing, for a hold to give too. */
-    readonly landed: Map<string, Place>;
-    /** After its loop was let go: how to bring it back, for a while. */
-    undoing?: { run: () => void; timer: number };
   }
   const zones = new Map<string, Zone>();
-  /** The zone in hand: the one played last, which Roll and Echo act on. */
-  let inHand: string | undefined;
-  const zoneInHand = (): Zone | undefined => (inHand === undefined ? undefined : zones.get(inHand)) ?? [...zones.values()].find((zone) => "sound" in zone.thing) ?? zones.values().next().value;
   /** The zone each target is played on: a shape's entity, or a sound and its slices. */
   let zoneByEntity = new Map<string, string>();
   const zoneOf = (target: Target): string | undefined => {
@@ -649,22 +634,16 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   /** A press on a zone, under `owner`: a sound starts; a shape is tapped, then held after HOLD_FOR. */
   const pressZone = (zone: Zone, owner: string, place?: Place) => {
     if (zone.presses.has(owner)) return;
-    // The clock may have rested with the page: it carries on from here.
-    if (rings.length === 0 && !busy(fx) && catching === undefined) wallAt = seconds();
     const thing = zone.thing;
-    if (owner !== AUDITION) {
-      endAudition();
-      touchedWhileHeld(zone);
-    }
     zone.element.classList.add("live");
     if ("sound" in thing) {
-      acts.apply({ target: { source: soundSource(thing.sound) }, down: true, owner: "pad" });
+      const act: Act = { target: { source: soundSource(thing.sound) }, down: true, owner: "pad" };
+      acts.apply(act);
+      heldNow.set(thing.sound, act);
       zone.presses.set(owner, undefined);
       return;
     }
     const { tap, hold } = hooks.touch;
-    if (place === undefined) zone.landed.delete(owner);
-    else zone.landed.set(owner, place);
     for (const entity of thing.entities) acts.hand.set(entity, tap, owner, true, 1, place);
     zone.presses.set(owner, window.setTimeout(() => {
       if (!zone.presses.has(owner)) return;
@@ -683,7 +662,10 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     const thing = zone.thing;
     // A sound plays out, as a pad's does; rolling, it rolls only while the finger is down.
     if ("sound" in thing) {
-      if (zone.presses.size === 0) endRepeat(fx, { source: soundSource(thing.sound) }, "pad");
+      if (zone.presses.size === 0) {
+        heldNow.delete(thing.sound);
+        endRepeat(fx, { source: soundSource(thing.sound) }, "pad");
+      }
       return;
     }
     const { tap, hold, drag } = hooks.touch;
@@ -741,20 +723,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     element.tabIndex = 0;
     element.setAttribute("role", "button");
     const label = el("span", "zone-name");
-    const badge = el("span", "zone-badge");
-    badge.hidden = true;
-    const ringButton = el("button", "zone-ring");
-    ringButton.hidden = true;
-    const marksBox = el("span", "zone-marks");
-    const marks = { roll: el("i", "zone-mark"), echo: el("i", "zone-mark") };
-    marks.roll.hidden = marks.echo.hidden = true;
-    marksBox.append(marks.roll, marks.echo);
-    const catchSvg = ringSvg();
-    catchSvg.setAttribute("class", "zone-catching");
-    catchSvg.style.display = "none";
-    const undo = el("button", "zone-undo", "↶ Undo");
-    undo.hidden = true;
-    element.append(map, label, badge, marksBox, ringButton, catchSvg, undo);
+    element.append(map, label);
     // A sound was brought here, and is taken off here; a shape is the scene's own.
     if ("sound" in thing && hooks.takeOff !== undefined) {
       const { sound } = thing;
@@ -764,7 +733,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       off.addEventListener("click", () => hooks.takeOff!(sound));
       element.append(off);
     }
-    const zone: Zone = { thing, element, label, badge, ringButton, marks, catching: catchSvg, undo, presses: new Map(), map, landed: new Map() };
+    const zone: Zone = { thing, element, label, presses: new Map(), map };
     const drags = new Map<number, ReturnType<typeof startDrag>>();
     // A finger anywhere on it but its buttons plays it, as the finger comes down.
     element.addEventListener("pointerdown", (event) => {
@@ -803,8 +772,6 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     element.addEventListener("keyup", (event) => {
       if (event.key === "Enter" || event.key === " ") liftZone(zone, "pad key");
     });
-    undo.addEventListener("click", () => zone.undoing?.run());
-    bendGestures(zone);
     return zone;
   };
   /** The zones as the things are now: made, kept or taken away, in order. */
@@ -832,7 +799,13 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     for (const [key, zone] of zones) {
       if (wanted.has(key)) continue;
       for (const owner of [...zone.presses.keys()]) liftZone(zone, owner);
-      if (zone.ring !== undefined) removeRing(zone.ring);
+      // Gone with its part in every loop; a loop of nothing else goes too.
+      for (const ring of [...rings]) {
+        const stems = stemsOf(ring.play.loop);
+        const its = stems.filter((target) => zoneOf(target) === key);
+        if (its.length === stems.length) removeRing(ring);
+        else for (const target of its) for (const act of silence(ring.play, target, true)) acts.apply(act);
+      }
       zone.element.remove();
       zones.delete(key);
     }
@@ -857,10 +830,15 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     for (const thing of things) drawMap(zones.get(thing.key)!);
   };
 
-  // ---- Rings: each zone's loop ----
-  const addRing = (playing: LoopPlay, zone: Zone) => {
-    if (zone.ring !== undefined) removeRing(zone.ring);
-    clearUndo(zone);
+  // ---- Rings: the loops, over the scene's foot ----
+  /** What a loop plays, by its zones' names. */
+  const nameOf = (loop: Loop): string => {
+    const names = [...new Set(stemsOf(loop).map((target) => zones.get(zoneOf(target) ?? "")?.thing.name).filter((name) => name !== undefined))];
+    return names.length > 2 ? `${names[0]} +${names.length - 1}` : names.join(", ") || "Loop";
+  };
+  const addRing = (playing: LoopPlay) => {
+    clearUndo();
+    const name = nameOf(playing.loop);
     const svg = ringSvg();
     svg.setAttribute("class", "ring-marks");
     const trail = document.createElementNS(SVG, "path");
@@ -868,7 +846,9 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     trail.setAttribute("stroke-width", "3");
     trail.setAttribute("fill", "none");
     const head = playhead();
-    zone.ringButton.replaceChildren(svg);
+    const button = el("button", "pad-ring born");
+    button.append(svg);
+    ringsBox.append(button);
     playing.fill = filling;
     // Its card in Mix.
     const card = el("div", "loop-card");
@@ -882,14 +862,12 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     // Its bin on its own card, whether or not it is the one chosen (step 405).
     const cardBin = el("button", "card-bin");
     cardBin.append(icon("trash"));
-    cardBin.setAttribute("aria-label", `Remove ${zone.thing.name}'s loop`);
+    cardBin.setAttribute("aria-label", `Remove ${name}'s loop`);
     card.append(cardSvg, cardInfo, cardMute, cardBin);
-    const ring: Ring = { play: playing, zone: zone.thing.key, name: zone.thing.name, svg, head, trail, card, cardSvg, cardHead, cardInfo, cardMute, n: count };
-    zone.ring = ring;
+    const ring: Ring = { play: playing, name, button, svg, head, trail, card, cardSvg, cardHead, cardInfo, cardMute, n: count };
     drawRing(ring);
     rings.push(ring);
-    zone.element.classList.add("born");
-    window.setTimeout(() => zone.element.classList.remove("born"), 600);
+    ringGestures(ring);
     cards.append(card);
     card.addEventListener("click", (event) => {
       if (cardMute.contains(event.target as Node) || cardBin.contains(event.target as Node)) return;
@@ -908,473 +886,259 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     showAll();
     return ring;
   };
-  /** Mix, opened on a loop. */
-  const openOn = (ring: Ring) => {
-    choose(ring);
-    openMix("loops");
+
+  // ---- What the stick gives: to all that is played while it is pushed ----
+  let given: Given | undefined;
+  /** What the person holds down now, by who holds what. */
+  const heldNow = new Map<string, Act>();
+  acts.listen((act) => {
+    if (act.effect === true || isLoopOwner(act.owner) || !("entity" in act.target)) return;
+    const key = `${targetKey(act.target)} ${act.owner}`;
+    if (act.down) heldNow.set(key, act);
+    else heldNow.delete(key);
+  });
+  /** What a ring under a finger rolls, while the stick has it rolling: what it played last, over and over. */
+  const bendRing = (ring: Ring) => {
+    const gen = ring.bent === true ? given?.held : undefined;
+    const from = rolled.get(ring);
+    if (gen === undefined) {
+      if (from === undefined || !bentFrom.delete(ring)) return;
+      rolled.delete(ring);
+      reshapeRing(ring, from);
+      return;
+    }
+    // Rolling with every loop, from Mix: that goes on.
+    if (from !== undefined && !bentFrom.has(ring)) return;
+    const loop = from ?? ring.play.loop;
+    if (from === undefined) {
+      const starts = lastActs(ring.play, loop.length, now()).filter(({ act }) => act.down && act.way === undefined && act.echo === undefined);
+      const last = starts.at(-1);
+      if (last === undefined) return;
+      bentFrom.set(ring, starts.filter(({ at }) => last.at - at < 1e-3).map(({ act }) => ({ ...act, owner: act.owner.slice(ring.play.owner.length) })));
+      rolled.set(ring, loop);
+    }
+    reshapeRing(ring, repeated(bentFrom.get(ring)!, gen, Math.floor(now() / gen.rate) * gen.rate));
+  };
+  /** The rings the stick has rolling, and what of each. */
+  const bentFrom = new Map<Ring, Act[]>();
+  const give = (next: Given | undefined) => {
+    const was = given;
+    given = next;
+    fx.lined = aligned;
+    const at = now();
+    for (const act of retune(fx)) acts.apply(act);
+    // What is already held joins in, and what was struck just before echoes too.
+    if (next?.held !== undefined && was?.held === undefined) for (const act of [...heldNow.values()]) hearRoll(fx, act, at);
+    if (next?.after !== undefined && was?.after === undefined) {
+      const last = lastPress(played);
+      if (last !== undefined && at - last.at < THROWS_BACK) {
+        const mine = new Set(last.acts.map((act) => `${targetKey(act.target)} ${act.owner}`));
+        for (const it of played.acts) if (it.at >= last.at && it.act.effect !== true && mine.has(`${targetKey(it.act.target)} ${it.act.owner}`)) hearEcho(fx, it.act, it.at);
+      }
+    }
+    if (next?.held !== was?.held) for (const ring of rings) if (ring.bent === true) bendRing(ring);
+    show();
   };
 
-  // ---- ● Loop: what is played while it is held is caught; let go, each zone loops ----
-  let catching: (Catch & { zones: Set<string> }) | undefined;
-  acts.listen((act) => {
-    if (catching === undefined) return;
-    catchAct(catching, act, now());
-    const zone = act.down ? zoneOf(act.target) : undefined;
-    if (zone !== undefined && catching.acts.at(-1)?.act === act) catching.zones.add(zone);
-  });
-  const startCatching = () => {
-    // What was heard only to try an effect is not caught.
-    endAudition();
-    // The clock may have rested with the page: it carries on from here.
-    if (rings.length === 0 && !busy(fx)) wallAt = seconds();
-    catching = { ...startCatch(now()), zones: new Set() };
-    showAll();
-  };
-  /** The period the first loop would set: its own pulse's; else, or close enough to it, the one there is. */
-  const followedPeriod = (c: Catch): number => {
-    const pulse = pulseOf(c);
-    const old = hooks.period();
-    if (!aligned || rings.length > 0 || pulse === undefined) return old;
-    const found = periodFor(pulse, old);
-    return Math.abs(found / old - 1) < 0.02 ? old : found;
-  };
+  // ---- Keeping: what was just played, with nothing pressed first ----
+  /** What the person played lately, as it was heard. */
+  let played = startPlayed();
+  acts.listen((act) => remember(played, act, now()));
   /**
    * The first loop sets the tempo (as Ableton's Capture does): with nothing
    * else looping and the grid on, the beat follows the presses' own pulse, so
-   * the loop's length lands on whole beats, with no gap at the end and no
-   * overlap, and then on whole bars. What was caught is re-timed to the new beat, and the clock moved
-   * so its first press is on a bar's 1.
+   * the loop lands on whole beats, with no gap at the end and no overlap, its
+   * first press on a bar's 1. Not where the scene keeps its own time, nor once
+   * something was rolled or echoed: that was to the beat there is.
    */
-  const followTempo = (c: Catch, at: number): number => {
-    const first = c.acts.find((it) => it.act.down);
-    if (!aligned || rings.length > 0 || pulseOf(c) === undefined || first === undefined) return at;
+  const followTempo = (first: number) => {
+    if (!aligned || rings.length > 0 || hooks.keepsTime() || played.acts.some(({ act }) => act.effect === true)) return;
+    const pulse = pulseOf(played);
+    if (pulse === undefined) return;
+    const at = now();
     const old = hooks.period();
+    const found = periodFor(pulse, old);
     // Even at the same tempo, the beat moves onto the first press.
-    const next = followedPeriod(c);
-    // Onto a bar line (step 150), so its first hit is the bar's 1, as loops are whole bars.
-    const shift = ontoBar(at - (at - first.at) / (next / old), BEATS_PER_BAR);
-    retime(c, at, next / old, shift);
+    const next = Math.abs(found / old - 1) < 0.02 ? old : found;
+    const factor = next / old;
+    const shift = ontoBar(at - (at - first) / factor, BEATS_PER_BAR);
+    retime(played, at, factor, shift);
+    moveClock(fx, at, factor, shift);
     beats = at + shift;
     wallAt = seconds();
     if (next !== old) {
       hooks.setPeriod(next);
       hooks.say(`Tempo ${Math.round(bpm(next))} BPM, from your loop`);
     }
-    return at + shift;
   };
-  /**
-   * What a zone would loop if ● Loop closed now: its acts so far, the length
-   * they would be fitted to, and how far in it is, so the ring drawn as it is
-   * played is the one it becomes.
-   */
-  const wouldLoop = (key: string): { acts: TimedAct[]; length: number; at: number } | undefined => {
-    const c = catching;
-    if (c === undefined) return undefined;
-    const mine = c.acts.filter((it) => zoneOf(it.act.target) === key);
-    const from = mine.findIndex((it) => it.act.down);
-    if (from < 0) return undefined;
-    const factor = followedPeriod(c) / hooks.period();
-    const start = mine[from]!.at;
-    const at = (now() - start) / factor;
-    const length = aligned ? Math.max(BEATS_PER_BAR, Math.round(at / BEATS_PER_BAR) * BEATS_PER_BAR) : Math.max(at, SHORTEST_LOOP);
-    const acts: TimedAct[] = mine.slice(from).map((it) => ({ ...it.act, at: (it.at - start) / factor }));
-    // A hold still down reaches to now.
-    const open = new Map<string, TimedAct>();
-    for (const act of acts) {
-      const held = `${targetKey(act.target)} ${act.owner}`;
-      if (act.down) open.set(held, act);
-      else open.delete(held);
-    }
-    for (const act of open.values()) if ("entity" in act.target) acts.push({ ...act, down: false, at });
-    return { acts: acts.filter((act) => !act.down || act.at < length), length, at };
-  };
-  /** Let go of ● Loop: each zone played loops on its own, from now. */
-  const stopCatching = () => {
-    const c = catching;
-    if (c === undefined) return;
-    catching = undefined;
-    const at = followTempo(c, now());
-    for (const [key, loop] of caught(c, at, zoneOf, alignNow())) {
-      const zone = zones.get(key);
-      if (zone !== undefined) addRing(play(loop, ++count, at), zone);
-    }
+  /** The last `beats` of it, as a loop that goes on from where it is. */
+  function keepPlayed(beats: number) {
+    const now_ = (): Phrase | undefined => phrase(played, now(), alignNow());
+    // The beat may follow the first loop: its beats are then counted in that.
+    const presses = now_()?.notes.filter((note) => note.by === "press") ?? [];
+    if (presses.length > 0) followTempo(Math.min(...lately(presses.map(({ start }) => start))));
+    const all = now_();
+    const loop = all === undefined ? undefined : keepLast(all, beats);
+    if (loop !== undefined) addRing(play(loop, ++count, now()));
     showAll();
-  };
-
-  // ---- ● Loop, held or latched ----
-  const loopHeld = { on: false, latched: false, pointer: undefined as number | undefined, downAt: 0 };
-  const beginLoop = (latched: boolean) => {
-    loopHeld.on = true;
-    loopHeld.latched = latched;
-    startCatching();
-  };
-  const endLoop = () => {
-    loopHeld.on = loopHeld.latched = false;
-    stopCatching();
-    showAll();
-  };
-  loopMod.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || loopHeld.pointer !== undefined) return;
-    event.preventDefault();
-    loopMod.setPointerCapture(event.pointerId);
-    // Tapped again: closed, as the finger comes down.
-    if (loopHeld.latched) return endLoop();
-    loopHeld.pointer = event.pointerId;
-    loopHeld.downAt = performance.now();
-    beginLoop(false);
-  });
-  const liftLoop = (event: PointerEvent) => {
-    if (event.pointerId !== loopHeld.pointer) return;
-    loopHeld.pointer = undefined;
-    if (!loopHeld.on) return;
-    // A quick tap with nothing played: it goes on catching until tapped again.
-    if (event.type === "pointerup" && performance.now() - loopHeld.downAt < LATCH_WITHIN && catching?.zones.size === 0) {
-      loopHeld.latched = true;
-      showAll();
-      return;
-    }
-    endLoop();
-  };
-  loopMod.addEventListener("pointerup", liftLoop);
-  loopMod.addEventListener("pointercancel", liftLoop);
-  // A key's Enter or Space arrives as a click with no pointer: on, then off.
-  loopMod.addEventListener("click", (event) => {
-    if (event.detail !== 0) return;
-    if (loopHeld.on) endLoop();
-    else beginLoop(true);
-  });
-
-  // ---- Roll and Echo: on the zone in hand, heard at once ----
-  /** What each zone is given, by its key; and what each was last set to, for when it is given again. */
-  const given = new Map<string, Given>();
-  const lastSet = new Map<string, Given>();
-  const lastOf = (key: string): Required<Given> => ({ roll: ROLL, echo: { gap: ECHO_GAP, fade: ECHO_FEEDBACK }, ...lastSet.get(key) });
-  /** Held, an effect is on the zones played meanwhile too, until it is let go. */
-  const effectHeld: Record<Kind, { zone?: string; pointer?: number; downAt: number; readonly zones: Set<string> }> = {
-    roll: { downAt: 0, zones: new Set() },
-    echo: { downAt: 0, zones: new Set() },
-  };
-  /** What a zone is given now: what it keeps, and what is held on it. */
-  const givenNow = (key: string): Given | undefined => {
-    const kept = given.get(key);
-    if (effectHeld.roll.zones.size === 0 && effectHeld.echo.zones.size === 0) return kept;
-    const last = lastOf(key);
-    return {
-      ...(effectHeld.roll.zones.has(key) ? { roll: last.roll } : {}),
-      ...(effectHeld.echo.zones.has(key) ? { echo: last.echo } : {}),
-      ...kept,
-    };
-  };
-  /** Tell the effects that what zones are given changed. */
-  const applyGiven = () => {
-    for (const act of retune(fx)) acts.apply(act);
-    showAll();
-  };
-  /** A zone played while Roll or Echo is held takes it for as long. */
-  const touchedWhileHeld = (zone: Zone) => {
-    const held = KINDS.filter((kind) => effectHeld[kind].pointer !== undefined);
-    if (held.length === 0) return;
-    for (const kind of held) effectHeld[kind].zones.add(zone.thing.key);
-    applyGiven();
-  };
-  /** Give a zone an effect as set, or take it off (undefined). */
-  const give = (key: string, kind: Kind, what: Given | undefined) => {
-    const { [kind]: _, ...rest } = given.get(key) ?? {};
-    const next: Given = { ...rest, ...what };
-    if (next.roll === undefined && next.echo === undefined) given.delete(key);
-    else given.set(key, next);
-    if (what !== undefined) lastSet.set(key, { ...lastSet.get(key), ...what });
-    applyGiven();
-  };
-
-  /**
-   * Heard as it is set: with a finger on the zone, or its loop playing, what
-   * plays takes the effect from its last hit on; with nothing playing, the
-   * zone is played for it, a beat of a roll or one hit and its echoes.
-   */
-  let auditioning: { zone: Zone; timer: number } | undefined;
-  function endAudition() {
-    if (auditioning === undefined) return;
-    const { zone, timer } = auditioning;
-    auditioning = undefined;
-    window.clearTimeout(timer);
-    liftZone(zone, AUDITION);
   }
-  const audition = (zone: Zone, kind: Kind) => {
-    const key = zone.thing.key;
-    // Another setting of a roll being tried: it goes on, a beat more.
-    const goingOn = auditioning?.zone === zone && kind === "roll";
-    if (!goingOn) endAudition();
-    if (kind === "echo") forgetEchoes(fx, (target) => zoneOf(target) === key);
-    const ring = zone.ring;
-    if (ring !== undefined && !ring.echoing && !ring.play.muted) {
-      for (const { act, at } of lastActs(ring.play, ring.play.loop.length, now())) (kind === "roll" ? hearRoll : hearEcho)(fx, act, at);
-      return;
+  /** Of `starts`, those of the last run: a rest of over a bar before them, and they are something else. */
+  const lately = (starts: readonly number[]): readonly number[] => {
+    let from = starts.length - 1;
+    while (from > 0 && starts[from]! - starts[from - 1]! < BEATS_PER_BAR) from--;
+    return starts.slice(from);
+  };
+  /** What sounds now, left going by itself: what is held, rolling, or the last press, echoing and never fading. */
+  function leaveGoing(what: Given) {
+    const at = now();
+    const gen = what.held ?? what.after;
+    if (gen === undefined) return;
+    const mine = what.held === undefined ? [] : [...fx.rolling.values()].filter((note) => !isLoopOwner(note.owner)).map((note) => note.act);
+    // As it is heard: each hit of a hold rolled taps as well.
+    const these = mine.length > 0 ? mine.flatMap((act) => [act, ...tapsToo(act)]) : (lastPress(played)?.acts ?? []);
+    if (these.length === 0) return;
+    // The fingers have given it over: what they still hold is let go.
+    for (const act of mine) {
+      endRepeat(fx, act.target, act.owner);
+      if ("entity" in act.target) acts.apply({ ...act, down: false });
     }
-    if ([...zone.presses.keys()].some((owner) => owner !== AUDITION)) {
-      if (kind === "roll") for (const act of pressedOn(zone)) hearRoll(fx, act, now());
-      return;
-    }
-    // While catching, only what the person plays sounds: it would be caught.
-    if (catching !== undefined) return;
-    if (goingOn) window.clearTimeout(auditioning!.timer);
-    else pressZone(zone, AUDITION);
-    auditioning = { zone, timer: window.setTimeout(endAudition, kind === "echo" ? HOLD_FOR / 2 : Math.max(600, hooks.period() * 1000)) };
-  };
-  /** What a zone's fingers hold on it now, as acts. */
-  const pressedOn = (zone: Zone): Act[] => {
-    const { thing } = zone;
-    if ("sound" in thing) return [{ target: { source: soundSource(thing.sound) }, down: true, owner: "pad" }];
-    // A press not yet a hold is given as it becomes one.
-    return [...zone.presses].filter(([, timer]) => timer === undefined).flatMap(([owner]) => thing.entities.map((entity): Act => {
-      const place = zone.landed.get(owner);
-      return { target: { entity, input: hooks.touch.hold, ...(place === undefined ? {} : { place }) }, down: true, owner, value: 1 };
-    }));
-  };
-
-  /** `button` gives the zone in hand an effect: tapped, it stays until tapped again; held, only while held. */
-  const effectButton = (button: HTMLButtonElement, kind: Kind) => {
-    const h = effectHeld[kind];
-    const lift = (keep: boolean) => {
-      const { zone } = h;
-      h.pointer = undefined;
-      h.zone = undefined;
-      h.zones.clear();
-      if (zone !== undefined && !keep) {
-        endAudition();
-        give(zone, kind, undefined);
-      } else applyGiven();
-    };
-    const toggle = (zone: Zone) => {
-      const key = zone.thing.key;
-      const on = given.get(key)?.[kind] === undefined;
-      give(key, kind, on ? { [kind]: lastOf(key)[kind] } : undefined);
-      if (on) audition(zone, kind);
-      else if (auditioning?.zone === zone) endAudition();
-      return on;
-    };
-    button.addEventListener("pointerdown", (event) => {
-      const zone = zoneInHand();
-      if (event.button !== 0 || h.pointer !== undefined || zone === undefined) return;
-      event.preventDefault();
-      button.setPointerCapture(event.pointerId);
-      inHand = zone.thing.key;
-      if (!toggle(zone)) return;
-      h.pointer = event.pointerId;
-      h.downAt = performance.now();
-      h.zone = zone.thing.key;
-      // A roll being tried goes on for as long as it is held.
-      if (kind === "roll" && auditioning !== undefined) window.clearTimeout(auditioning.timer);
-    });
-    const up = (event: PointerEvent) => {
-      if (event.pointerId !== h.pointer) return;
-      const pressed = performance.now() - h.downAt;
-      const keep = event.type === "pointerup" && pressed < LATCH_WITHIN;
-      if (keep && kind === "roll" && auditioning !== undefined) auditioning.timer = window.setTimeout(endAudition, Math.max(600, hooks.period() * 1000) - pressed);
-      lift(keep);
-    };
-    button.addEventListener("pointerup", up);
-    button.addEventListener("pointercancel", up);
-    button.addEventListener("click", (event) => {
-      const zone = zoneInHand();
-      if (event.detail === 0 && zone !== undefined) toggle(zone);
-    });
-    return () => {
-      if (h.pointer !== undefined) lift(false);
-    };
-  };
-  const endRoll = effectButton(rollMod, "roll");
-  const endEcho = effectButton(echoMod, "echo");
-
-  /**
-   * The settings: a chip a choice, drawn to scale. Made once and only redrawn,
-   * so a finger's chip stays under it. Lit, it is on the zone in hand;
-   * outlined, it is what the effect would come on with.
-   */
-  interface Choice {
-    readonly kind: Kind;
-    readonly label: string;
-    readonly picture: (last: Required<Given>) => string;
-    readonly chosen: (last: Required<Given>) => boolean;
-    readonly set: (last: Required<Given>) => Given;
+    addRing(play(repeated(these, gen, aligned ? Math.ceil(at / gen.rate) * gen.rate : at), ++count, at));
   }
-  const choices: readonly (readonly Choice[])[] = [
-    ROLLS.map((rate): Choice => ({ kind: "roll", label: `Every ${noteName(rate)}`, picture: () => rollPicture(rate), chosen: ({ roll }) => roll === rate, set: () => ({ roll: rate }) })),
-    GAPS.map((gap): Choice => ({ kind: "echo", label: `Echoes ${noteName(gap)} apart`, picture: ({ echo }) => echoPicture(gap, echo.fade), chosen: ({ echo }) => echo.gap === gap, set: ({ echo }) => ({ echo: { gap, fade: echo.fade } }) })),
-    TAILS.map((fade, i): Choice => ({ kind: "echo", label: ["Short", "Medium", "Long"][i]!, picture: ({ echo }) => echoPicture(echo.gap, fade), chosen: ({ echo }) => echo.fade === fade, set: ({ echo }) => ({ echo: { gap: echo.gap, fade } }) })),
-  ];
-  const chips = choices.flatMap((group) => {
-    const box = el("div", "pad-set-group");
-    effectRows[group[0]!.kind].append(box);
-    return group.map((choice) => {
-      const chip = el("button", "pad-set-chip");
-      chip.setAttribute("aria-label", choice.label);
-      chip.addEventListener("click", () => {
-        const zone = zoneInHand();
-        if (zone === undefined) return;
-        inHand = zone.thing.key;
-        give(inHand, choice.kind, choice.set(lastOf(inHand)));
-        audition(zone, choice.kind);
-      });
-      box.append(chip);
-      return { chip, choice };
-    });
-  });
-  let settingsLook = "";
-  const showSettings = () => {
-    const zone = zoneInHand();
-    const key = zone?.thing.key ?? "";
-    const on = zone === undefined ? undefined : givenNow(key);
-    const last = lastOf(key);
-    const look = `${key}\u0000${zone?.thing.name}\u0000${on?.roll !== undefined} ${on?.echo !== undefined} ${last.roll} ${last.echo.gap} ${last.echo.fade}`;
-    if (look === settingsLook) return;
-    settingsLook = look;
-    for (const kind of KINDS) effectRows[kind].setAttribute("aria-label", zone === undefined ? kind : `${zone.thing.name}'s ${kind}`);
-    for (const { chip, choice } of chips) {
-      const chosen = zone !== undefined && choice.chosen(last);
-      const picture = choice.picture(last);
-      if (chip.dataset.picture !== picture) {
-        chip.dataset.picture = picture;
-        chip.innerHTML = picture;
-      }
-      chip.disabled = zone === undefined;
-      chip.classList.toggle("next", chosen);
-      chip.setAttribute("aria-pressed", String(chosen && on?.[choice.kind] !== undefined));
-    }
+  /** A hold rolled strikes at each repeat, as pressing again would: the tap beside its hold, where the shape hears one. */
+  const tapsToo = (act: Act): Act[] => {
+    const { tap, hold } = hooks.touch;
+    if (!("entity" in act.target) || act.target.input !== hold || !hooks.hears(act.target.entity, tap)) return [];
+    return [{ ...act, target: { ...act.target, input: tap } }];
   };
+
   mixButton.addEventListener("click", () => {
-    const ring = zoneInHand()?.ring;
-    if (ring !== undefined && !ring.echoing) openOn(ring);
-    else {
-      choose(undefined);
-      openMix();
-    }
+    choose(undefined);
+    openMix();
   });
 
-  // ---- A ring dragged: across for speed, up and down for strength, off its zone to let it go ----
-  function bendGestures(zone: Zone) {
-    const button = zone.ringButton;
-    let bend: { id: number; x: number; y: number; rate: number; gain: number; dragged: boolean; leaving: boolean } | undefined;
+  // ---- A ring: tapped, it rests or comes back; dragged away, it is let go; held still, it is edited ----
+  function ringGestures(ring: Ring) {
+    const { button } = ring;
+    let drag: { id: number; x: number; y: number; dragged: boolean; away: boolean } | undefined;
+    const toggle = () => {
+      if (ring.wakes !== undefined) ring.wakes = undefined;
+      else if (ring.play.muted) bringBack(ring);
+      else setMuted(ring, true);
+      showAll();
+    };
+    const rest = () => {
+      button.style.translate = "";
+      button.classList.remove("dragged", "leaving");
+    };
+    const unbend = () => {
+      if (ring.bent !== true) return;
+      ring.bent = false;
+      bendRing(ring);
+      button.classList.remove("bent");
+    };
     button.addEventListener("pointerdown", (event) => {
-      const ring = zone.ring;
-      if (event.button !== 0 || bend !== undefined || ring === undefined || ring.echoing) return;
+      if (event.button !== 0 || drag !== undefined || ring.bent === true || ring.echoing) return;
       event.preventDefault();
-      event.stopPropagation();
       button.setPointerCapture(event.pointerId);
+      if (given !== undefined) {
+        ring.bent = true;
+        button.classList.add("bent");
+        bendRing(ring);
+        return;
+      }
       const id = event.pointerId;
-      bend = { id, x: event.clientX, y: event.clientY, rate: ring.play.rate, gain: ring.play.gain, dragged: false, leaving: false };
+      drag = { id, x: event.clientX, y: event.clientY, dragged: false, away: false };
       // Held still: the loop editor opens, and lifting does nothing more.
       window.setTimeout(() => {
-        if (bend === undefined || bend.id !== id || bend.dragged || zone.ring !== ring || !alive(ring) || ring.echoing) return;
-        bend = undefined;
+        if (drag === undefined || drag.id !== id || drag.dragged || !alive(ring) || ring.echoing) return;
+        drag = undefined;
         if (button.hasPointerCapture(id)) button.releasePointerCapture(id);
         openEditor(ring);
       }, LONG_PRESS);
     });
     button.addEventListener("pointermove", (event) => {
-      const ring = zone.ring;
-      if (bend === undefined || event.pointerId !== bend.id || ring === undefined) return;
-      const dx = event.clientX - bend.x;
-      const dy = event.clientY - bend.y;
-      if (!bend.dragged && Math.hypot(dx, dy) < DRAG_FROM) return;
-      bend.dragged = true;
-      zone.element.classList.add("bending");
-      bend.leaving = event.clientY > zone.element.getBoundingClientRect().bottom + LET_GO_BELOW;
-      zone.element.classList.toggle("leaving", bend.leaving);
-      const from = Math.max(0, RATES.indexOf(bend.rate as (typeof RATES)[number]));
-      ring.play.rate = RATES[Math.min(RATES.length - 1, Math.max(0, from + Math.round(dx / SPEED_STEP)))]!;
-      if (!bend.leaving) ring.play.gain = Math.min(1, Math.max(SOFTEST, bend.gain - dy / STRENGTH_SPAN));
-      showAll();
+      if (drag === undefined || event.pointerId !== drag.id) return;
+      const [dx, dy] = [event.clientX - drag.x, event.clientY - drag.y];
+      const far = Math.hypot(dx, dy);
+      if (!drag.dragged && far < DRAG_FROM) return;
+      drag.dragged = true;
+      drag.away = far > LET_GO_AWAY;
+      button.style.translate = `${dx}px ${dy}px`;
+      button.classList.add("dragged");
+      button.classList.toggle("leaving", drag.away);
     });
     const up = (event: PointerEvent) => {
-      const ring = zone.ring;
-      const b = bend;
-      if (b === undefined || event.pointerId !== b.id) return;
-      bend = undefined;
-      zone.element.classList.remove("bending", "leaving");
-      if (ring === undefined || !alive(ring)) return;
-      if (!b.dragged) {
-        if (event.type === "pointerup") setMuted(ring, !ring.play.muted);
-        return;
-      }
-      if (b.leaving) {
-        ring.play.rate = b.rate;
-        ring.play.gain = b.gain;
-        letGoRing(ring);
-        return;
-      }
-      // Back to its own speed: in step with the clock again.
-      if (ring.play.rate === 1 && b.rate !== 1) reshapeRing(ring, ring.play.loop);
-      showAll();
+      unbend();
+      if (drag === undefined || event.pointerId !== drag.id) return;
+      const { dragged, away } = drag;
+      drag = undefined;
+      rest();
+      if (!alive(ring) || ring.echoing || event.type !== "pointerup") return;
+      if (!dragged) toggle();
+      else if (away) letGoRing(ring);
     };
-    button.addEventListener("pointerup", up);
-    button.addEventListener("pointercancel", up);
-    // Keys: Enter mutes; arrows bend; Delete lets it go.
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) button.addEventListener(type, up);
+    button.addEventListener("contextmenu", (event) => event.preventDefault());
+    // Keys: Enter rests or brings back; up and down, its strength; Delete lets it go.
     button.addEventListener("keydown", (event) => {
-      const ring = zone.ring;
-      if (ring === undefined || ring.echoing) return;
-      const step = RATES.indexOf(ring.play.rate as (typeof RATES)[number]);
-      if (event.key === "ArrowLeft" || event.key === "ArrowRight") ring.play.rate = RATES[Math.min(RATES.length - 1, Math.max(0, step + (event.key === "ArrowRight" ? 1 : -1)))]!;
-      else if (event.key === "ArrowUp" || event.key === "ArrowDown") ring.play.gain = Math.min(1, Math.max(SOFTEST, ring.play.gain + (event.key === "ArrowUp" ? 0.1 : -0.1)));
+      if (ring.echoing) return;
+      if (event.key === "ArrowUp" || event.key === "ArrowDown") ring.play.gain = Math.min(1, Math.max(SOFTEST, ring.play.gain + (event.key === "ArrowUp" ? 0.1 : -0.1)));
       else if (event.key === "Delete" || event.key === "Backspace") letGoRing(ring);
       else return;
       event.preventDefault();
-      if (ring.play.rate === 1 && step !== RATES.indexOf(1)) reshapeRing(ring, ring.play.loop);
       showAll();
     });
     button.addEventListener("click", (event) => {
-      if (event.detail === 0 && zone.ring !== undefined && !zone.ring.echoing) setMuted(zone.ring, !zone.ring.play.muted);
+      if (event.detail === 0 && !ring.echoing) toggle();
     });
   }
-  const clearUndo = (zone: Zone) => {
-    if (zone.undoing !== undefined) window.clearTimeout(zone.undoing.timer);
-    zone.undoing = undefined;
-    zone.undo.hidden = true;
+  /** After a loop was let go: the way to bring it back, for a while, where the rings are. */
+  let undoing: { readonly button: HTMLButtonElement; readonly timer: number } | undefined;
+  const clearUndo = () => {
+    if (undoing === undefined) return;
+    window.clearTimeout(undoing.timer);
+    undoing.button.remove();
+    undoing = undefined;
   };
-  /** Let a ring's loop go: it echoes out, or is gone at once (`end`), and its zone offers Undo for a while. */
+  /** Let a ring's loop go: it echoes out, or is gone at once (`end`), and Undo is offered for a while. */
   const letGoRing = (ring: Ring, end: (ring: Ring) => void = echoOutRing) => {
-    const zone = zones.get(ring.zone);
-    const before = { loop: rolled.get(ring) ?? ring.play.loop, decay: ring.play.decay, rate: ring.play.rate, gain: ring.play.gain, conditions: new Map(ring.play.conditions), silenced: new Set(ring.play.silenced) };
+    const before = { loop: rolled.get(ring) ?? ring.play.loop, muted: ring.play.muted, decay: ring.play.decay, rate: ring.play.rate, gain: ring.play.gain, conditions: new Map(ring.play.conditions), silenced: new Set(ring.play.silenced) };
     end(ring);
-    if (zone === undefined) return;
-    clearUndo(zone);
-    zone.undo.hidden = false;
-    zone.undo.setAttribute("aria-label", `${zone.thing.name}'s loop ${end === echoOutRing ? "echoed out" : "removed"}: undo to bring it back`);
-    zone.undoing = {
-      run: () => {
-        clearUndo(zone);
-        if (zone.ring !== undefined && zone.ring.echoing) removeRing(zone.ring);
-        const again = play(before.loop, ++count, now());
-        setDecay(again, before.decay);
-        again.rate = before.rate;
-        again.gain = before.gain;
-        for (const [mark, condition] of before.conditions) again.conditions.set(mark, condition);
-        for (const key of before.silenced) again.silenced.add(key);
-        addRing(again, zone);
-      },
-      timer: window.setTimeout(() => clearUndo(zone), UNDO_FOR * 1000),
-    };
+    clearUndo();
+    const button = el("button", "pad-undo", "↶ Undo");
+    button.setAttribute("aria-label", `${ring.name}'s loop ${end === echoOutRing ? "echoed out" : "removed"}: undo to bring it back`);
+    button.addEventListener("click", () => {
+      clearUndo();
+      if (ring.echoing === true && alive(ring)) removeRing(ring);
+      const again = play(before.loop, ++count, now());
+      setDecay(again, before.decay);
+      again.muted = before.muted;
+      again.rate = before.rate;
+      again.gain = before.gain;
+      for (const [mark, condition] of before.conditions) again.conditions.set(mark, condition);
+      for (const key of before.silenced) again.silenced.add(key);
+      addRing(again);
+    });
+    ringsBox.append(button);
+    undoing = { button, timer: window.setTimeout(clearUndo, UNDO_FOR * 1000) };
     showAll();
   };
   /** A ring's marks and length, drawn again when what it plays changes; its playhead stays on top. */
   const drawRing = (ring: Ring) => {
     const { loop } = ring.play;
-    const marks = ringMarks(loop.acts, loop.length, false, loop.grids);
+    const marks = ringMarks(loop.acts, loop.length, loop.grids);
     ring.svg.innerHTML = marks;
     ring.svg.append(ring.trail, ring.head);
     ring.cardSvg.innerHTML = marks;
     ring.cardSvg.append(ring.cardHead);
   };
-  /** Take a ring away: what it holds is let go, and its zone plays on its own. */
+  /** Take a ring away: what it holds is let go. */
   const removeRing = (ring: Ring) => {
     for (const act of letGo(ring.play)) acts.apply(act);
     endRepeats(fx, ring.play.owner);
-    const zone = zones.get(ring.zone);
-    if (zone?.ring === ring) {
-      zone.ring = undefined;
-      zone.ringButton.replaceChildren();
-    }
+    ring.button.remove();
     ring.card.remove();
+    bentFrom.delete(ring);
     rings.splice(rings.indexOf(ring), 1);
     rolled.delete(ring);
     xyKept.delete(ring);
@@ -1440,7 +1204,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     if (!ring.play.muted) echoOut(fx, lastActs(ring.play, 1, now()));
     setMuted(ring, true);
     ring.echoing = true;
-    zones.get(ring.zone)?.element.classList.add("echoing");
+    ring.button.classList.add("echoing");
     ring.card.classList.add("echoing");
     if (chosen === ring) choose(undefined);
     if (!pending(fx, ring.play.owner)) removeRing(ring);
@@ -1566,26 +1330,18 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   // ---- Effects (web/sources/fx.ts): they hear every act, the person's and
   // the loops', and give theirs back on the shared clock. ----
   const fx = createFx();
-  fx.given = (target) => {
-    const key = zoneOf(target);
-    return key === undefined ? undefined : givenNow(key);
+  // The stick gives to all the person plays; of the loops, to those under a finger, whose rolls are their own (`bendRing`).
+  fx.given = (_, owner) => {
+    if (!isLoopOwner(owner)) return given;
+    return given?.after !== undefined && rings.some((ring) => ring.bent === true && owner.startsWith(ring.play.owner)) ? { after: given.after } : undefined;
   };
   /** How late each of the effects' last acts was done, in milliseconds. */
   const late: number[] = [];
   acts.listen((act) => hear(fx, act, now()));
   acts.gate((act) => passes(fx, act));
+  // Pushed up and aside at once, a roll's hits echo too: an effect hears no other by itself.
   acts.listen((act) => {
-    if (!act.down) return;
-    const key = zoneOf(act.target);
-    const zone = key === undefined ? undefined : zones.get(key);
-    if (zone === undefined) return;
-    // Each repeat lights its mark on the zone, an echo as strong as it is.
-    if (act.effect === true) {
-      const mark = zone.marks[act.echo === undefined ? "roll" : "echo"];
-      if (mark.hidden) return;
-      for (const it of mark.getAnimations()) it.cancel();
-      mark.animate([{ opacity: 0.6 + 0.4 * Math.min(1, act.echo === undefined ? 1 : (act.value ?? 1) * 1.5), transform: "scale(1.15)" }, { opacity: 0.6, transform: "none" }], { duration: 160, easing: "ease-out" });
-    } else if (!isLoopOwner(act.owner)) inHand = zone.thing.key;
+    if (act.effect === true && act.echo === undefined && !isLoopOwner(act.owner) && given?.after !== undefined) hearEcho(fx, act, now());
   });
   /** Rings rolling, with the loop each rolled from, to slip back to. */
   const rolled = new Map<Ring, Loop>();
@@ -1808,56 +1564,23 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   const show = () => {
     // The things are read only in Play, where the pad shows: in Edit a scene of thousands of copies is not walked each frame.
     if (document.body.dataset.mode === "play") showZones();
-    const hand = zoneInHand();
     for (const zone of zones.values()) {
-      const ring = zone.ring;
-      const key = zone.thing.key;
-      zone.element.classList.toggle("rec", catching?.zones.has(key) === true);
-      zone.element.classList.toggle("looping", ring !== undefined && !ring.echoing);
-      zone.element.classList.toggle("muted", ring?.play.muted === true);
-      zone.element.classList.toggle("in-hand", zone === hand);
-      // What it is given, drawn on it as it is set.
-      const has = givenNow(key);
-      const look = `${has?.roll} ${has?.echo?.gap} ${has?.echo?.fade}`;
-      if (zone.element.dataset.fx !== look) {
-        zone.element.dataset.fx = look;
-        zone.marks.roll.hidden = has?.roll === undefined;
-        zone.marks.echo.hidden = has?.echo === undefined;
-        zone.marks.roll.innerHTML = has?.roll === undefined ? "" : rollPicture(has.roll);
-        zone.marks.echo.innerHTML = has?.echo === undefined ? "" : echoPicture(has.echo.gap, has.echo.fade);
-      }
-      const effects = `${has?.roll === undefined ? "" : ", rolling"}${has?.echo === undefined ? "" : ", echoing"}`;
-      // Caught: the ring it would become, growing as it is played.
-      const would = catching?.zones.has(key) === true ? wouldLoop(key) : undefined;
-      zone.catching.style.display = would === undefined ? "none" : "";
-      if (would !== undefined) {
-        const [hx, hy] = point(Math.min(0.999, would.at / would.length), R);
-        zone.catching.innerHTML = `${ringMarks(would.acts, would.length, true)}<circle cx="${hx.toFixed(2)}" cy="${hy.toFixed(2)}" r="4.5" fill="#fff"/>`;
-      }
-      zone.ringButton.hidden = ring === undefined;
-      if (ring === undefined) {
-        zone.badge.hidden = would === undefined;
-        if (would !== undefined) zone.badge.textContent = `${beatsText(would.length)}♩`;
-        zone.element.setAttribute("aria-label", `${zone.thing.name}: press to play${"sound" in zone.thing ? "" : ", hold to hold"}${effects}`);
-        continue;
-      }
+      const looping = rings.some((ring) => !ring.play.muted && !ring.echoing && stemsOf(ring.play.loop).some((target) => zoneOf(target) === zone.thing.key));
+      zone.element.classList.toggle("looping", looping);
+      zone.element.setAttribute("aria-label", `${zone.thing.name}${looping ? ", looping" : ""}: press to play${"sound" in zone.thing ? "" : ", hold to hold"}`);
+    }
+    for (const ring of rings) {
       const { position, loop, muted, decay, rate, gain } = ring.play;
       const level = levelOf(ring.play);
-      zone.element.style.setProperty("--level", level.toFixed(3));
-      zone.element.style.setProperty("--gain", gain.toFixed(3));
-      // The badge says how it plays: its length, then what is bent.
-      const bent = [rate !== 1 ? `×${+rate.toFixed(2)}` : "", gain < 0.995 ? `${Math.round(gain * 100)}%` : ""].filter(Boolean).join("\n");
-      const state = ring.echoing ? "" : muted ? "muted" : would !== undefined ? `${beatsText(would.length)}♩` : bent || `${beatsText(loop.length)}♩`;
-      zone.badge.hidden = false;
-      if (zone.badge.textContent !== state) zone.badge.textContent = state;
-      zone.badge.classList.toggle("bent", bent !== "" && !muted && !ring.echoing);
+      ring.button.style.setProperty("--level", (level * (0.4 + 0.6 * gain)).toFixed(3));
+      ring.button.classList.toggle("resting", muted);
+      ring.button.classList.toggle("waking", ring.wakes !== undefined);
       const f = position / loop.length;
       const [x, y] = point(f, R);
       ring.head.setAttribute("cx", x.toFixed(2));
       ring.head.setAttribute("cy", y.toFixed(2));
       ring.trail.setAttribute("d", f > 0.01 ? arc(Math.max(0, f - 0.15), f, R) : "");
-      zone.ringButton.setAttribute("aria-label", `${zone.thing.name}'s loop, ${beatsText(loop.length)} beats, speed ×${+rate.toFixed(2)}, at ${Math.round(gain * 100)}%${muted ? ", muted" : ""}${decay > 0 ? `, fading, at ${Math.round(level * 100)}%` : ""}: tap to ${muted ? "unmute" : "mute"}, hold still to edit it, drag across for speed, up and down for strength, down off the zone to let it go`);
-      zone.element.setAttribute("aria-label", `${zone.thing.name}, looping: press to play over it${effects}`);
+      ring.button.setAttribute("aria-label", `${ring.name}'s loop, ${beatsText(loop.length)} beat${loop.length === 1 ? "" : "s"}${muted ? ", resting" : ""}: tap to ${muted ? "bring it back from its start" : "rest it"}, hold still to edit it, drag away to let it go`);
       if (sheet.hidden) continue;
       ring.cardHead.setAttribute("cx", x.toFixed(2));
       ring.cardHead.setAttribute("cy", y.toFixed(2));
@@ -1876,24 +1599,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       ring.cardMute.setAttribute("aria-pressed", String(muted));
       ring.card.setAttribute("aria-label", `${ring.name}'s loop: ${chosen === ring ? "chosen, the effects act on it alone; tap to let it go" : "tap to choose it"}`);
     }
-    // ● while it waits, ■ to close what it catches; Roll and Echo as the zone in hand has them, or would.
-    loopMod.classList.toggle("held", loopHeld.on);
-    loopMod.setAttribute("aria-pressed", String(loopHeld.on));
-    loopMod.setAttribute("aria-label", loopHeld.on ? "Close the loop" : "Loop");
-    const last = lastOf(hand?.thing.key ?? "");
-    const on = hand === undefined ? undefined : givenNow(hand.thing.key);
-    const rate = on?.roll ?? last.roll;
-    const echo = on?.echo ?? last.echo;
-    for (const [button, name, lit, picture] of [[rollMod, "Roll", on?.roll !== undefined, `roll ${rate}`], [echoMod, "Echo", on?.echo !== undefined, `echo ${echo.gap} ${echo.fade}`]] as const) {
-      button.classList.toggle("held", lit);
-      button.disabled = hand === undefined;
-      button.setAttribute("aria-pressed", String(lit));
-      button.setAttribute("aria-label", hand === undefined ? name : `${name} on ${hand.thing.name}`);
-      if (button.dataset.picture === picture) continue;
-      button.dataset.picture = picture;
-      button.querySelector("i")!.innerHTML = name === "Roll" ? rollPicture(rate) : echoPicture(echo.gap, echo.fade);
-    }
-    showSettings();
+    stick.update();
     if (!sheet.hidden && trigsOpen && chosen !== undefined && trigsPanel.dataset.at !== `${chosen.play.count} ${Math.floor((chosen.play.position / chosen.play.loop.length) * 48)}`) {
       trigsPanel.dataset.at = `${chosen.play.count} ${Math.floor((chosen.play.position / chosen.play.loop.length) * 48)}`;
       showTrigs(chosen);
@@ -1935,6 +1641,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     fillFx.setAttribute("aria-pressed", String(filling));
     // The chosen loop's tools.
     if (chosen !== undefined) {
+      strength.value = String(chosen.play.gain);
       const from = rolled.get(chosen) ?? chosen.play.loop;
       halve.disabled = resize(from, 0.5) === undefined;
       double.disabled = resize(from, 2) === undefined;
@@ -1968,6 +1675,9 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     step(dt, behind = 0) {
       const d = dt / hooks.period();
       beats += d;
+      // With nothing going, the loops' beats are the scene's: what is kept next comes in on its bars.
+      if (rings.length === 0 && played.acts.length === 0 && !busy(fx)) beats = hooks.beat();
+      else if (beats - played.pruned > 1) forget(played, beats);
       if (away !== undefined && away.left > 0) {
         away.left = Math.max(0, away.left - dt);
         // A sound may start a moment after it is asked to, so each is looked for until the fade ends.
@@ -1977,7 +1687,13 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
         }
       }
       for (const ring of [...rings]) {
-        for (const act of advance(ring.play, d)) perform(act);
+        let on = d;
+        if (ring.wakes !== undefined && beats >= ring.wakes) {
+          // From its start, as far on as the beat is past.
+          on = beats - ring.wakes;
+          wake(ring, ring.wakes);
+        }
+        for (const act of advance(ring.play, on)) perform(act);
         // Faded out by its decay: it ends by itself.
         if (ring.play.faded) removeRing(ring);
       }
@@ -1986,6 +1702,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
         late.push(((beats - at) * hooks.period() + behind) * 1000);
         if (late.length > LATE_KEPT) late.shift();
         perform(act);
+        if (act.echo === undefined) for (const tap of tapsToo(act)) perform(tap);
       }
       for (const ring of [...rings]) if (ring.echoing && !pending(fx, ring.play.owner)) removeRing(ring);
     },
@@ -2001,20 +1718,18 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       showAll();
       editor.update();
     },
-    // While catching, the clock must run under what is caught. A muted loop keeps its time, so it counts too.
-    active: () => (rings.length > 0) || busy(fx) || catching !== undefined,
-    // Leaving Play: nothing caught is kept, nothing stays pressed or on, and what plays fades out.
+    // While something may still be kept, the clock must run under it. A resting loop keeps its time, so it counts too.
+    active: () => rings.length > 0 || busy(fx) || played.acts.length > 0,
+    // Leaving Play: nothing played is kept, nothing stays pressed or on, and what plays fades out.
     leave() {
       if (away === undefined) {
         away = { left: LEAVE_FADE, started: new Set() };
         hooks.fadeSounds(LEAVE_FADE);
       }
-      catching = undefined;
-      endLoop();
-      endRoll();
-      endEcho();
+      stick.release();
       for (const zone of zones.values()) for (const owner of [...zone.presses.keys()]) liftZone(zone, owner);
-      endAudition();
+      played = startPlayed();
+      clearUndo();
       editor.close();
       closeMix();
       showAll();

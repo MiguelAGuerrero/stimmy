@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createActs, type Act } from "../web/acts.ts";
 import { createHand } from "../web/ui/hand.ts";
 import { createFx, due, dueTimed, endRepeat, endRepeats, ECHO_FEEDBACK, ECHO_GAP, ECHOES, echoColour, hear, passes, retune, rolling, ROLL, setRoll, waiting } from "../web/sources/fx.ts";
+import { echoGenerator, rollGenerator } from "../web/sources/generate.ts";
 import { advance, close, marksOf, play, record, reshape, rollOf, startRecording, type Loop } from "../web/sources/loop.ts";
 
 const hold = (down: boolean, value?: number, owner = "pointer 1"): Act => ({ target: { entity: "circle", input: "hit" }, down, owner, ...(value === undefined ? {} : { value }) });
@@ -218,7 +219,7 @@ test("echo: each echo says which it is, and each further one is wetter and darke
 
 test("given: each thing has its own roll and echo, and what is given nothing has none", () => {
   const fx = createFx();
-  fx.given = (target) => ("entity" in target ? (target.entity === "circle" ? { echo: { gap: 0.75, fade: 0.35 } } : undefined) : { roll: 0.5 });
+  fx.given = (target) => ("entity" in target ? (target.entity === "circle" ? { after: echoGenerator(0.75, 0.35) } : undefined) : { held: rollGenerator(0.5) });
   hear(fx, { target: { entity: "circle", input: "hit" }, down: true, owner: "pad 1" }, 0);
   hear(fx, { target: { entity: "ring", input: "hit" }, down: true, owner: "pad 2" }, 0);
   const echoed = dueTimed(fx, 10);
@@ -234,7 +235,7 @@ test("given: each thing has its own roll and echo, and what is given nothing has
 test("given: a loop's hit rolls until its next, changes rate as it goes, and stops with its loop", () => {
   const fx = createFx();
   let roll: number | undefined = 0.5;
-  fx.given = () => (roll === undefined ? undefined : { roll });
+  fx.given = () => (roll === undefined ? undefined : { held: rollGenerator(roll) });
   due(fx, 0);
   const hit = (slice: string): Act => ({ target: { source: `sound:a${slice}` }, down: true, owner: "loop 2 pad" });
   hear(fx, hit("#0"), 0);
@@ -256,7 +257,7 @@ test("given: a hold let go by its roll is handed back when the roll is taken off
   const fx = createFx();
   let gap = 0.5;
   let roll: number | undefined = 1;
-  fx.given = () => ({ ...(roll === undefined ? {} : { roll }), echo: { gap, fade: 0.2 } });
+  fx.given = () => ({ ...(roll === undefined ? {} : { held: rollGenerator(roll) }), after: echoGenerator(gap, 0.2) });
   hear(fx, hold(true), 0);
   assert.equal(due(fx, 0.6).filter((a) => a.owner === "pointer 1" && !a.down).length, 1);
   roll = undefined;
@@ -268,7 +269,7 @@ test("given: a hold let go by its roll is handed back when the roll is taken off
 
 test("roll kept on one zone: only what it lets through repeats, and a sound's roll ends when its finger lifts", () => {
   const fx = createFx();
-  fx.given = (target) => ("source" in target && target.source === "sound:kick" ? { roll: ROLL } : undefined);
+  fx.given = (target) => ("source" in target && target.source === "sound:kick" ? { held: rollGenerator() } : undefined);
   hear(fx, { target: { source: "sound:kick" }, down: true, owner: "pad" }, 0);
   hear(fx, { target: { source: "sound:snare" }, down: true, owner: "pad" }, 0);
   assert.equal(fx.rolling.size, 1);
@@ -287,4 +288,26 @@ test("roll kept on one zone: only what it lets through repeats, and a sound's ro
 test("a loop's ring marks every hit of a sound, though a sound gives no stop", () => {
   const hit = (at: number) => ({ ...pad(true), at });
   assert.deepEqual(marksOf([hit(0), hit(1), hit(3)], 4).map((m) => m.from), [0, 0.25, 0.75]);
+});
+
+test("lined: what is held repeats on the beat's own lines, however it was pressed", () => {
+  const fx = createFx();
+  fx.lined = true;
+  fx.given = () => ({ held: rollGenerator(0.25) });
+  due(fx, 1);
+  hear(fx, { target: { entity: "circle", input: "note" }, down: true, owner: "pad 1" }, 1.06);
+  const on = dueTimed(fx, 2.01).filter(({ act }) => act.down).map(({ at }) => at);
+  assert.deepEqual(on, [1.25, 1.5, 1.75, 2]);
+});
+
+test("the clock moved: echoes still to come keep their place in time", async () => {
+  const { moveClock } = await import("../web/sources/fx.ts");
+  const fx = createFx();
+  fx.echo = true;
+  due(fx, 1);
+  hear(fx, { target: { entity: "circle", input: "hit" }, down: true, owner: "pad 1" }, 1);
+  // Half a beat on is a quarter beat of one twice as long.
+  moveClock(fx, 1, 2, 4);
+  assert.equal(due(fx, 5.1).length, 0);
+  assert.equal(dueTimed(fx, 5.6)[0]!.at, 5.5);
 });

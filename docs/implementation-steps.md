@@ -5641,3 +5641,19 @@ The scene checker (step 452), run over every scene, found taps that changed next
 - **Light show**: the ball sends a beam to where it is touched, and it lands as a pool of light, flatter on the floor.
 - **Wind bells**: a tap on the air is a puff of wind with petals on it, and the bells swing away from it, the nearest furthest: the evening tells each bell, by a route, how much reaches it.
 - **Patterns stand to the top and the bottom** (`standingScale`, `web/room.ts`): Current, Fault, Fur, Lace, Loom, Pelt, Tissue and Warp are drawn as much larger as an upright window asks in a session, as they already lay on their side in a wide one. No copies are added, so it costs no more to run.
+
+### Step 457: a stick for the thumb, and what was just played kept (the owner: "It's very awkward. It's like I have to toggle on and off, whereas in my head, I would imagine there were gestures to activate that feature while I'm interacting with the scene elsewhere"; and "latching onto them and playing them back at a time I feel is necessary, so I can sustain a source of input while I develop another part")
+
+Three gestures were sketched to be played (`docs/mockups/effect-gestures.html`: thumb rails at the edges, a stick, pulling the shape itself); the owner chose the stick. It takes the place of the pad's Roll, Echo and ● Loop.
+
+- **The stick** (`web/sources/stick.ts`, `web/ui/stick.ts`): while a thumb pushes it, all that is played, on the scene or the pad, goes through what it gives. Up is a roll, faster the further; aside an echo, further apart the further; both at once in between, a roll's hits then echoing too. What is held already joins in, and what was struck within the last beat echoes. Let go, it gives nothing.
+- **Any generator** (the owner: "echoes and rolls are just instances of generators"): each way holds a row of generators (`web/sources/generate.ts`), nearest first, and `Fx.given` takes generators, one that runs while held and one after. An arpeggio, whose notes play in turn, needs its presses held back from being heard (`consumes`) before a way can hold it.
+- **Left going**: pushed past its rim, what sounds goes on by itself as a ring: a roll as a beat of its hits, an echo that never fades.
+- **Kept with nothing pressed first** (`web/sources/catch.ts`): the last 16 beats the person played are always remembered, as heard, rolls and echoes included. Pulled down, the stick shows them and takes the last 1, 2, 4 or 8, lifted, as one loop of every shape and sound together. They are counted back from the end of the beat the last note is in, so the time the thumb takes to come is no part of them.
+- **Rings over the scene's foot**, as many as there are, no longer one to a zone. A tap rests one; another brings it back from its start on the next beat. Dragged away it echoes out, with Undo. Held still, it opens the loop editor. Touched while the stick is pushed, it alone is bent.
+- **On the beat**: rolls repeat on the beat's own lines, and strike as well as hold (a hold rolled gives the tap too). A scene that says its beat keeps it; any other takes the first loop's pulse, unless something was rolled or echoed to the beat there is.
+- Gone: the zone in hand, the effects' rows and their settings a zone, dragging a ring for its speed (Mix has it) and its strength (now in Mix, under the chosen loop).
+
+Known: a loop kept after its next hit was already due misses that one hit, and is in step from the next. A session has no stick or loops, since its strip is there.
+
+Checked: type check, tests (`test/catch.test.ts`, `test/stick.test.ts`, `test/fx.test.ts`), build; on an emulated iPhone 13, two fingers at once: roll, both, left going, kept, rested, brought back, bent, dragged away and undone; four taps half a second apart came back 492 to 506 ms apart. Looked at on an iPhone SE, a phone on its side and a desktop. Not tried on a real phone.
