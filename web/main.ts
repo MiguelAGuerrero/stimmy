@@ -586,6 +586,10 @@ const looper = attachLooper(looperElement, acts, {
       .filter((sound) => sound.slices.length > 0),
   // The scene's own beat.
   period: () => world.beat.period,
+  beat: () => world.beat.at,
+  // A scene that says its beat keeps it, whatever is looped over it.
+  keepsTime: () => SCENES[sceneName]!.scene.beat !== undefined,
+  hears: (entity, input) => world.entities[entity]?.hears.includes(input) === true,
   fadeSounds: (over, source) => {
     if (source === undefined) return sounds?.fadeOut(over);
     const id = parseSoundSource(source)?.id;
