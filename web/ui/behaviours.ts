@@ -253,13 +253,13 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
   const title = expression?.label ?? use.behaviour;
   const moved = targets.filter((knob) => moves(use, knob));
   const plays = playedBy(live.definition, name);
-  const ends = [...moved.map((knob) => (knob.component === use.on ? knob.label : `${knob.component} ${knob.label}`)), ...plays.map((p) => `${p.rack} ${p.port ?? `on ${knobPages(live, registry, true).flatMap((page) => page.knobs).find((knob) => (knob.channels ?? [knob.property]).includes(p.to!))?.label ?? p.to}`}`)].join(", ");
+  const ends = [...moved.map((knob) => (knob.component === use.on ? knob.label : `${knob.component} ${knob.label}`)), ...plays.map((p) => `${p.rack} ${p.port ?? `on ${knobPages(live, registry, true).flatMap((page) => page.knobs).find((knob) => (knob.channels ?? [knob.property]).includes(p.to!))?.label ?? p.to}`}`)];
   const line1 = el("small", "");
   // Each once, however many of its inputs it plays.
   const by = [...new Set(slots.flatMap(({ from }) => from))];
   if (by.length > 0) by.forEach((from, i) => line1.append(...(i > 0 ? [", "] : []), iconOf(from), labelOfRef(from)));
   else line1.append(slots.some(({ open }) => open) ? icon("link") : "own clock");
-  line1.append(icon("chev", "sep"), title, icon("chev", "sep"), ends === "" ? icon("link") : el("span", "to", ends));
+  line1.append(icon("chev", "sep"), title, icon("chev", "sep"), ends.length === 0 ? icon("link") : el("span", "to", ends.length > 3 ? `${ends.slice(0, 2).join(", ")} and ${ends.length - 2} more` : ends.join(", ")));
   const badge = el("span", "badge", icon(expressionIcon(use.behaviour)));
   const what = el("span", "what", el("b", "", name), line1);
   const trace = svg("svg", { class: "trace", viewBox: "0 0 64 24", preserveAspectRatio: "none", "aria-hidden": "true" });
@@ -349,8 +349,8 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
       } else chain.append(chip);
     }
     if (slots.length === 0) chain.append(el("span", "chain-own", "own clock"));
-    const ending = part(ENDS, `${name} moves ${ends === "" ? "nothing" : ends}`, ends === "" ? icon("link") : el("span", "", ends));
-    if (ends === "") ending.classList.add("empty");
+    const ending = part(ENDS, `${name} moves ${ends.length === 0 ? "nothing" : ends.join(", ")}`, ends.length === 0 ? icon("link") : el("span", "", ends.join(", ")));
+    if (ends.length === 0) ending.classList.add("empty");
     // Each arrow stays with what it leads to where the chain wraps.
     chain.append(el("span", "chain-step", icon("chev", "sep"), el("label", "chain-part chain-kind", icon(expressionIcon(use.behaviour)), kinds)), el("span", "chain-step", icon("chev", "sep"), ending));
     card.append(chain);
