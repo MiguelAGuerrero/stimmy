@@ -13,7 +13,7 @@
 import type { KnobSpec, LibraryEntry, Made, Step } from "../scene/index.ts";
 import { cornersTo } from "./corners.ts";
 import { FORMS } from "./forms.ts";
-import { IMAGES } from "./images.ts";
+import { FILMS, IMAGES } from "./images.ts";
 
 /** Each copy in the middle of the room the layout gives it. */
 const ROOM: Step = { set: { x: "cell.x", y: "cell.y", "slot.w": "cell.w", "slot.h": "cell.h" } };
@@ -791,13 +791,18 @@ const COMPOSITIONS: Readonly<Record<string, LibraryEntry>> = {
   },
 };
 
+/** A film plays from the start, over and over, at the pace and the width it was made. */
+const filmed = (name: (typeof IMAGES)[number]): Readonly<Record<string, string | number>> => {
+  const film = FILMS[name];
+  return film === undefined ? {} : { plays: `(time / ${film.lasts}) % 1`, ...(film.wide === undefined ? {} : { stretch: film.wide }) };
+};
 /** Each image, as a shape to put wherever one goes; called by its own name where they are listed. */
 const PICTURED: Readonly<Record<string, LibraryEntry>> = Object.fromEntries(IMAGES.map((name, picture) => [`${name} image`, {
   group: "shape",
   label: name,
   about: `a picture of ${name}, in two colours`,
   knobs: { size: { default: 12, min: 0, max: 500 } },
-  makes: { kind: "image", properties: { radius: "size", picture } },
+  makes: { kind: "image", properties: { radius: "size", picture, ...filmed(name) } },
 }]));
 
 /** Every entry, by name: one name, one entry, whatever it makes. */

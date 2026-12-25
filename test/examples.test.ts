@@ -24,7 +24,7 @@ const start = (name: string) => {
 };
 
 test("every voice is on something that is there, and every motion a voice plays has its voice", () => {
-  for (const name of ["choir", "bars", "lotus", "quilt", "flywheel", "ribbon", "eclipse", "dawn", "lens", "moire", "lattice", "pebble", "locket", "seasons", "orbitals", "particles", "lights", "tessellation", "ripples", "mandala", "garden", "kaleidoscope", "comets", "breath", "storm", "candles", "sigil", "afternoon", "heart"]) {
+  for (const name of ["choir", "bars", "lotus", "quilt", "flywheel", "ribbon", "eclipse", "dawn", "lens", "moire", "lattice", "pebble", "locket", "seasons", "orbitals", "particles", "lights", "tessellation", "ripples", "mandala", "garden", "kaleidoscope", "comets", "breath", "storm", "candles", "sigil", "afternoon", "heart", "campfire", "blast", "incense", "cloud"]) {
     const { definition } = start(name);
     const voices = playedVoicesOf(definition).map((it) => it.name);
     assert.ok(voices.length > 0, name);

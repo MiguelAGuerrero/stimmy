@@ -9,25 +9,28 @@
 //   Afternoon  light laid on a wall by its blend, in the colours of four hours
 //   Heart      one picture beating, in the states of a pulse
 
-import { imageOf, type ImageName } from "../../src/library/index.ts";
+import { imageOf, soundNumber, type ImageName, type Sound } from "../../src/library/index.ts";
 import type { Arrangement, EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
 import { BEHAVIOURS } from "../sources/voice.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
 import { after, chartBy, colour, HELD, heldFor, HOLDS, IN_TIME, LETS_GO, looks, MUSES, played, TAPPED, TAPPED_ONLY, TAPS } from "./build.ts";
 
-type Lch = readonly [number, number, number];
+export type Lch = readonly [number, number, number];
 /** A picture standing by itself, its light side and its dark, and what else it rests at. */
-const picture = (name: ImageName, light: Lch, dark: Lch, rests: Readonly<Record<string, number>>) =>
+export const picture = (name: ImageName, light: Lch, dark: Lch, rests: Readonly<Record<string, number>>) =>
   ({ kind: "image", properties: { picture: { rest: imageOf(name) }, ...colour("fill", ...light), ...colour("shade", ...dark), ...Object.fromEntries(Object.entries(rests).map(([key, rest]) => [key, { rest }])) } });
 /** The same as one a layout's copies hold, whose values may be formulas. */
-const each = (name: ImageName, light: readonly (number | string)[], dark: readonly (number | string)[], values: Readonly<Record<string, number | string>>) => ({
+export const each = (name: ImageName, light: readonly (number | string)[], dark: readonly (number | string)[], values: Readonly<Record<string, number | string>>) => ({
   kind: "image",
   properties: { picture: imageOf(name), "fill.l": light[0]!, "fill.c": light[1]!, "fill.h": light[2]!, "shade.l": dark[0]!, "shade.c": dark[1]!, "shade.h": dark[2]!, ...values },
 });
 /** Seen by no one, and as wide as the scene: a touch anywhere is a touch on it. */
-const everywhere = { kind: "ring", properties: { radius: { rest: 300 }, alpha: { rest: 0 } } } as const;
+export const everywhere = { kind: "ring", properties: { radius: { rest: 300 }, alpha: { rest: 0 } } } as const;
+/** A sound that goes on by itself, as loud as its level. */
+export const sounding = (name: Sound, level: number, bright: number, note = 57) =>
+  ({ kind: "voice", properties: { level: { rest: level }, wave: { rest: soundNumber(name) }, note: { rest: note }, bright: { rest: bright } } });
 const VERSION = "floor(4 * hash(throw * 7 + 8))";
-const sceneOf = (name: string, definition: EntityDefinition): SceneDefinition => ({
+export const sceneOf = (name: string, definition: EntityDefinition): SceneDefinition => ({
   inputs: DEFAULT_INPUTS,
   entities: { [name]: { definition, racks: Object.keys(definition.racks ?? {}), position: { x: 0, y: 0 } } },
 });
@@ -54,6 +57,8 @@ const SKY = {
     dusk: { kind: "glow", properties: { spread: { rest: 190 }, stretch: { rest: 1.6 }, strength: { rest: 0.35 }, y: { rest: 190 }, ...colour("fill", 0.45, 0.1, 285) } },
     flash: { kind: "glow", properties: { spread: { rest: 170 }, stretch: { rest: 1.4 }, strength: { rest: 0 }, y: { rest: -110 }, ...colour("fill", 0.8, 0.09, 280) } },
     thunder: played({ slots: { rest: { how: "Breathe", spot: "release" }, touch: { how: "Fall", spot: "attack" }, hold: { how: "Freeze", spot: "release" } }, bends: { held: [{ to: "pitch", amount: -0.3 }] } }, undefined, { level: 0.4, note: 31, wave: 2, bright: 420 }),
+    wind: sounding("wind", 0.08, 2200, 52),
+    showers: sounding("rain", 0, 10000),
   },
   order: ["reach", "dusk", "far", "flash", "strikes", "near", "rain"],
   arrangements: {
@@ -89,8 +94,8 @@ const SKY = {
   links: [],
   racks: {
     strikes: { ...TAPPED, on: "flash", knobs: { rise: 0.03, fall: 0.7 }, moves: [{ to: "flash.strength", scale: 0.75 }] },
-    gathers: looks("", "gathering", "flash", [{ to: "near (path).y", scale: 55 }, { to: "far (path).y", scale: 35 }, { to: "dusk.fill.l", scale: -0.2 }, { to: "far › cloud (each).fill.l", scale: -0.2 }, { to: "thunder.bright", scale: 500 }]),
-    breaks: looks("", "breaking", "flash", [{ to: "strikes (path).rate", scale: 1.5 }, { to: "rain (path).rate", scale: 50 }, { to: "near (path).y", scale: 30 }, { to: "flash.strength", scale: 0.16 }, { to: "dusk.fill.h", scale: -40 }, { to: "thunder.level", scale: 0.25 }]),
+    gathers: looks("", "gathering", "flash", [{ to: "near (path).y", scale: 55 }, { to: "far (path).y", scale: 35 }, { to: "dusk.fill.l", scale: -0.2 }, { to: "far › cloud (each).fill.l", scale: -0.2 }, { to: "thunder.bright", scale: 500 }, { to: "wind.level", scale: 0.4 }, { to: "wind.note", scale: 5 }]),
+    breaks: looks("", "breaking", "flash", [{ to: "strikes (path).rate", scale: 1.5 }, { to: "rain (path).rate", scale: 50 }, { to: "near (path).y", scale: 30 }, { to: "flash.strength", scale: 0.16 }, { to: "dusk.fill.h", scale: -40 }, { to: "thunder.level", scale: 0.25 }, { to: "showers.level", scale: 0.6 }, { to: "wind.level", scale: 0.2 }]),
     leans: { behaviour: "eases", on: "flash", in: { to: "dragAcross" }, knobs: { time: 0.4 }, moves: [{ to: "far (path).x", scale: 40 }, { to: "near (path).x", scale: 90 }] },
   },
   exposes: { properties: [], events: {} },
