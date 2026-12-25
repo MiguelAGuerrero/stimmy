@@ -63,7 +63,7 @@ Left alone, touched, and in all six singing, each starts and stops at the same t
 
 ## Not built
 
-1. A component of one's own (`web/parts.ts`) is not kept with states or with values it takes. The Singer is built in, and cannot be opened to edit.
+1. A component of one's own (`web/parts.ts`) is not kept with values it takes; its states and voices are, since step 480. The Singer is built in, and cannot be opened to edit.
 2. One copy's own is of the values the component takes. A shape inside one copy, or its states, cannot be changed for that copy alone.
 3. States of a component in a group that has several inside each copy of another: refused.
 4. A shape's index formulas when it is put in a group of its own inside a copy: `i` is then the inner group's, as for any shape.

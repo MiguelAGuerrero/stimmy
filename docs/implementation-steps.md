@@ -5872,7 +5872,7 @@ Checked: type check, tests, build; on an emulated phone at 390×780, 360×640 an
 Every shape, layout and image was added, looked at in every view, grouped, undone and removed on an emulated phone, and random edits were made to scenes and to components of one's own, each reopened after. What was wrong:
 
 - **A component edited could stop what uses it from opening**: a Singer added inside a component that a scene held in a ring of rings was kept, and the scene then would not open and was offered for deletion. The edit is refused where it is made, and says what uses the component (`brokenBy`, `web/parts.ts`; `rebuild` in `web/main.ts`). What did not open before is not held against it.
-- **A voice added inside a component stopped every later edit there from being kept**, and states added there were dropped without a word: a component keeps its groups and their motions. Neither is offered while one is edited (`hooks.parts.editing`, `web/ui/focus.ts`); keeping them in a component of one's own is still to build, as the library's Singer does.
+- **A voice added inside a component stopped every later edit there from being kept**, and states added there were dropped without a word: a component keeps its groups and their motions. Neither was offered while one was edited, until step 480 kept them.
 - **The Slots view** put its handles in a corner for a group that nothing places (Mandala, Constellation, a plain group): its copies are read as they are arranged (`copiesOf`, `web/ui/reach.ts`).
 - **A component's value typed past its range** (a Singer's flicker at 0) was an error: held to its range, as its slider is.
 - A size linked below nothing drew its picture with a width below nothing (`web/ui/value-pictures.ts`), and a refusal in Add was said twice.
@@ -5892,3 +5892,14 @@ Checked: type check, tests (`test/parts.test.ts`, `test/colour-pad.test.ts`, `te
 The box was round the copies alone: three on a ring reach half as far to one side as to the other, so it cut through the line. A path with a stroke or a fill is something seen, and is now measured as one (`lineBox`, `web/main.ts`; `linedBounds`, `web/ui/shape-box.ts`), as thick as its stroke and as its knobs have it now. So is a path nested in another's copies. The box round the whole entity while it is moved, the framing of what is edited alone and the rows' pictures go by it too. A path that shows nothing is still boxed by its copies.
 
 Checked: type check, tests (`test/shape-box.test.ts`), build, and on an emulated iPhone 13, before and after: a ring with a stroke, one without, one moved, turned and scaled, and three rings on a ring. Not tried on a real phone.
+
+### Step 480: a component of one's own keeps its voices and its states (the owner: "build that.")
+
+- **A voice** in a component is held as its shapes are, and says which part of a copy it is on ("@ › row"): each copy has its own, played by a touch on that part of it (`playsOn`, `src/scene/arrange.ts`; `partFrom` and `definitionOf`, `web/parts.ts`). Its loudness and pitch play that copy's motions and states alone.
+- **States** are kept by what has them: all of the component ("@") or anything in it ("@ › dot (each)"). Each copy of what uses it is in one of its own (`chartedOn`, `src/scene/component.ts`; `chartsOn`, `src/scene/entity.ts`). Those of a group's own copies inside a component (states inside a state) are shared by every copy that uses it.
+- **Several things with states in one group**: a second Singer, or a second component, has its states where it is. They were refused.
+- **Edited again as it was**: what is kept opens in the editor as the voices, states and motions it was made of. A scene's file brings them too.
+
+Not yet: a component with states inside a group of several that is inside each copy of another is still refused; and the values it takes (`knobs`) are the Singer's only.
+
+Checked: type check, tests (`test/parts.test.ts`), build, random edits inside components, and on an emulated iPhone 13: a voice and states added, reopened, used, and tapped in Play. Not tried on a real phone, and the sound itself was not listened to.

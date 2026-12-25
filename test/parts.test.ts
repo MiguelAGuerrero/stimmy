@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { slotsOfEntry, type Arrangement, type EntityDefinition } from "../src/scene/index.ts";
+import { slotsOfEntry, type Arrangement, type Chart, type EntityDefinition, type RackDefinition } from "../src/scene/index.ts";
 
 const kept = new Map<string, string>();
 Object.assign(globalThis, {
@@ -11,7 +11,9 @@ Object.assign(globalThis, {
 const { LIBRARY } = await import("../web/library.ts");
 const { addPart, brokenBy, deletePart, ownParts, partFrom, partScene, partsFor, partUsers, renamePart, savePart } = await import("../web/parts.ts");
 const { emptyPath, emptySlots, ruleOf, withRule, wrappedIn } = await import("../web/ui/compose.ts");
-const { createScene, isHole, expandRepeats } = await import("../src/scene/index.ts");
+const { componentsIn } = await import("../web/voice-touch.ts");
+const { playedVoicesOf, withVoice } = await import("../web/ui/voices.ts");
+const { createScene, isHole, expandRepeats, stepScene } = await import("../src/scene/index.ts");
 
 const row: Arrangement = { count: 3, steps: [{ use: "row" }], each: { petal: { use: "petal", where: "i == 0", fit: "fit" }, "slot 2": { slot: "slot 2", where: "i == 1", fit: "fit" }, gap: { count: 2, steps: [{ use: "ring" }], each: {}, where: "i == 2", fit: "fit" } } };
 const definition: EntityDefinition = { nodes: {}, links: [], exposes: {}, components: {}, arrangements: { row } } as unknown as EntityDefinition;
@@ -195,4 +197,72 @@ test("a component is not edited into one that stops what uses it from opening", 
   assert.equal(savePart(key, partScene({ label: "", makes: { count: 1, each: { s: { use: "singer" } } }, racks: {} }), LIBRARY), undefined);
   assert.equal(brokenBy(key, as({ s: { use: "singer" }, dot: { use: "star" } }), [], mine, LIBRARY), undefined);
   assert.equal(deletePart(key, []), undefined);
+});
+
+/** A star with states of its own, a row whose circles have theirs, states of the whole, and a voice on the row and on all of it. */
+function withStatesAndVoices(): { readonly scene: ReturnType<typeof partScene>; readonly key: string } {
+  const added = addPart("Bell");
+  assert.ok("key" in added);
+  const scene = structuredClone(partScene(ownParts()[added.key]!)) as unknown as { entities: { canvas: { definition: EntityDefinition; racks: string[] } } };
+  const { canvas } = scene.entities;
+  const state = (name: string, more: object = {}) => ({ name, x: 0, y: 0, ...more });
+  const comesOn = (read: string): Chart => ({ states: { dim: state("dim"), lit: state("lit") }, arrows: { goes: { from: "dim", to: "lit", over: 0.1, when: [{ read, test: ">", at: 0.05 }] } } });
+  const follows = (on: string, value: string, to: string): RackDefinition => ({ behaviour: "follows", on, in: { value }, moves: [{ to, scale: 1 }] });
+  let made = withVoice({ ...canvas.definition, arrangements: { dot: { use: "star" } as never, row: { count: 2, steps: [{ use: "row" }], each: { x: { use: "circle" } } } } }, [], "row", undefined, ["hit"], LIBRARY);
+  made = withVoice(made.definition, made.racks, undefined, undefined, ["hit"], LIBRARY);
+  canvas.definition = {
+    ...made.definition,
+    charts: {
+      "": comesOn("hit"),
+      dot: comesOn("level of voice row voice"),
+      "row (path)": { states: { all: state("all"), dim: state("dim", { in: "all" }), lit: state("lit", { in: "all" }) }, arrows: { goes: { from: "dim", to: "lit", when: [{ read: "hit", test: ">", at: 0.05 }] } } },
+    },
+    racks: { ...made.definition.racks, whole: follows("dot", "* states.lit.share", "dot.scale"), own: follows("dot", "dot states.lit.share", "dot.angle"), each: follows("row (path)", "row (path) states.lit.share", "row › x (each).scale") },
+  };
+  canvas.racks = [...made.racks, "whole", "own", "each"];
+  return { scene: scene as never, key: added.key };
+}
+
+test("a component keeps its voices and its states, and is edited again as it was", () => {
+  const { scene, key } = withStatesAndVoices();
+  createScene(structuredClone(scene), LIBRARY);
+  assert.equal(savePart(key, scene, LIBRARY), undefined);
+  const part = ownParts()[key]!;
+  assert.deepEqual(Object.keys(part.charts!), ["@", "@ › dot (each)", "@ › row (path)"]);
+  const [was, back] = [scene.entities.canvas!, partScene(part).entities.canvas!];
+  for (const held of ["components", "charts", "racks", "arrangements"] as const) assert.deepEqual(back.definition[held], was.definition[held], held);
+  assert.deepEqual([...back.racks].sort(), [...was.racks].sort());
+  assert.equal(savePart(key, partScene(part), LIBRARY), undefined);
+  assert.deepEqual(ownParts()[key], part);
+  assert.equal(deletePart(key, []), undefined);
+});
+
+test("each use of a component has its voices and its states for itself", () => {
+  const { scene, key } = withStatesAndVoices();
+  assert.equal(savePart(key, scene, LIBRARY), undefined);
+  const using = (g: object) => createScene(partScene({ label: "", makes: { count: 1, each: { g: g as never } }, racks: {} }), LIBRARY);
+  const ring = using({ count: 3, steps: [{ use: "ring" }], each: { it: { use: key } } });
+  const { definition } = ring.entities.canvas!;
+  // On its own copy, or on its own copy's row.
+  assert.deepEqual(playedVoicesOf(definition).map(({ name, play }) => [name, play.on]), [1, 2, 3].flatMap((i) => [[`g ${i} it 1 row voice`, `g ${i} it 1 row`], [`g ${i} it 1 voice`, `g ${i} it 1`]]));
+  assert.deepEqual(componentsIn(definition, "g 2 it 1 row", Object.keys(definition.components!)).filter((name) => / x$/.test(name)), ["g 2 it 1 row 1 x", "g 2 it 1 row 2 x"]);
+  // Only the second's voice sounds: only its star turns.
+  const angles = () => [1, 2, 3].map((i) => ring.entities.canvas!.state.values[`g ${i} it 1 dot.angle`]!);
+  stepScene(ring, [], 1 / 60);
+  const before = angles();
+  for (let k = 0; k < 120; k++) stepScene(ring, [{ input: "level of voice g 2 it 1 row voice", value: 1, to: ["canvas"] }], 1 / 60);
+  assert.deepEqual(angles().map((it, i) => Math.round((it - before[i]!) * 100) / 100), [0, 1, 0]);
+  // By itself, and two side by side in each copy.
+  for (const g of [{ use: key }, { count: 1, each: { it: { use: key } } }, { count: 2, steps: [{ use: "ring" }], each: { a: { use: key }, b: { use: key } } }]) {
+    const one = using(g);
+    for (let k = 0; k < 10; k++) stepScene(one, [], 1 / 60);
+  }
+  assert.equal(deletePart(key, []), undefined);
+});
+
+test("two singers in each copy of a group sing for themselves", () => {
+  const scene = createScene(partScene({ label: "", makes: { count: 1, each: { g: { count: 2, steps: [{ use: "row" }], each: { a: { use: "singer", knobs: { part: 0 } }, b: { use: "singer", knobs: { part: 0 } } } } } }, racks: {} }), LIBRARY);
+  for (let k = 0; k < 60; k++) stepScene(scene, [{ input: "level of voice g 1 b 1 body 1 led", value: 1, to: ["canvas"] }], 1 / 30);
+  const level = (who: string) => scene.entities.canvas!.state.values[`${who} 1 body 1 joined.level`]!;
+  assert.ok(level("g 1 b") > 0.3 && level("g 1 a") < 0.1, `${level("g 1 b")} ${level("g 1 a")}`);
 });
