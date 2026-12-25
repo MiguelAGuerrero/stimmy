@@ -48,7 +48,6 @@ import { ownParts, partScene } from "../parts.ts";
 
 export interface SceneEntry {
   readonly label: string;
-  /** What it shows, and what to try. */
   /** What it is and how it answers, for whoever works on it: never shown, as finding out is the novelty of a scene (the owner). */
   readonly about: string;
   readonly scene: SceneDefinition;
