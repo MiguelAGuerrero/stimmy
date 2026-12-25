@@ -554,6 +554,19 @@
       /* A held shape's base and groups (docs/mockups/fill-groups.html; web/ui/focus.ts "held", components.ts groupBody). */
       .focus-chip.on { border-color: var(--accent); background: #1d2350; }
       .held-groups { margin-bottom: 6px; }
+      /* A component's values (step 463): each with whose it is; what it has of its own here is lit, and put back by its arrow. */
+      .taken-copies { flex-wrap: nowrap; margin-bottom: 8px; }
+      .taken-copies .own { position: relative; }
+      .taken-copies .own::after { content: ""; position: absolute; top: 5px; right: 6px; width: 6px; height: 6px; border-radius: 3px; background: var(--accent); }
+      .taken { padding: 2px 0 6px; border-bottom: 1px solid var(--line); }
+      .taken :is(.knob-name, .formula-name) { display: none !important; }
+      .taken .formula { grid-template-columns: 1fr !important; }
+      .taken-tools { display: flex; align-items: center; gap: 4px; height: 24px; }
+      .taken-name { flex: 1; }
+      .taken-from { color: var(--dim); font-size: 12px; }
+      .taken-from.mine { color: var(--accent); }
+      .taken-back { display: grid; place-items: center; width: 36px; height: 24px; min-height: 0; padding: 0; background: none; border: 0; color: var(--accent); }
+      .taken-back svg { width: 16px; height: 16px; }
       .focus-patterns { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 6px; }
       .focus-pattern { padding: 4px 9px; border-radius: 6px; background: #0a0b12; border: 1px solid var(--line); color: var(--dim); font: inherit; font-size: 12px; }
       .focus-pattern.on { color: var(--text); border-color: var(--accent); }

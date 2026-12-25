@@ -178,7 +178,7 @@ export function withoutComponent(written: EntityDefinition, racks: readonly stri
     ...(definition.charts === undefined ? {} : { charts: Object.fromEntries(Object.entries(definition.charts).filter(([on]) => !gone.components.has(on))) }),
   }, racks.filter((rack) => Object.hasOwn(kept, rack)));
   const all = expandRepeats(left.definition, registry);
-  return chartsTidied(left.definition, left.racks, all.components ?? {}, propertiesOfComponents(all, registry));
+  return chartsTidied(left.definition, left.racks, all.components ?? {}, propertiesOfComponents(all, registry), all.reached?.charts);
 }
 
 /**
@@ -194,7 +194,7 @@ export function pruned(written: EntityDefinition, running: readonly string[], re
   // What a motion may be on: a component, or on the scene's root an effect.
   const components: Readonly<Record<string, unknown>> = { ...all.components, ...all.effects };
   const properties = { ...propertiesOfComponents(all, registry), ...propertiesOfEffects(all, registry) };
-  const { definition, racks } = chartsTidied(voiced.definition, voiced.racks, components, properties);
+  const { definition, racks } = chartsTidied(voiced.definition, voiced.racks, components, properties, all.reached?.charts);
   // A property of a component by name; an entity's own have no dot.
   const lost = (property: string) => isHeld(property) ? !Object.hasOwn(components, holderOf(property)) : property.includes(".") && !Object.hasOwn(properties, property) && !Object.hasOwn(definition.properties, property);
   const kept: Record<string, RackDefinition> = {};

@@ -5721,3 +5721,14 @@ Next: states that keep a bar, play it back and forget it (`docs/bar-memory-plan.
 Not yet: what a component takes and its states are not shown in the editor.
 
 Checked: type check, tests (`test/singer.test.ts`), build, the scene check. Each singer's start and stop over 75 seconds, left alone and with one led, is the same as before to a tenth of a second. Not listened to, and not tried on a real phone.
+
+### Step 464: a component's values and states in the editor, and one copy changed alone
+
+- **Values**, a view of a component in a slot (`takenView`, `web/ui/focus.ts`): every value it takes, whose each is (the component's, the layout's, the copy's own), and ↺ to put back what was given. A chip a copy, or a touch on it in the scene, shows and changes that one alone.
+- **One copy's own value** is an override on the use, by which copy it is (`over`, `alone` in `src/scene/arrange.ts`), so a slot still gives all the rest, and goes on giving it.
+- **A component's states** are shown and changed as anything's (`chartsOf`, `src/scene/entity.ts`). Its diagram changed is the scene's from then on; the component is as it was.
+- **Found on the way**, in any scene. Where something in a scene is blended, what was chosen was never lit: the dulled scene was laid over it (`web/render/inset.ts`). On a larger screen a state pressed did not open.
+
+Not yet: a shape inside one copy changed for it alone; a component of one's own that takes values or has states.
+
+Checked: type check, tests, build, the scene check, and the editor on an emulated phone and at a desktop's size: a singer touched, its hue changed and put back, a state opened and a value changed in it. Not tried on a real phone.

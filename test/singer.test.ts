@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY, SINGER } from "../src/library/index.ts";
-import { createScene, stepScene, type Arrangement, type EntityDefinition, type LibraryEntry, type Registry, type Scene } from "../src/scene/index.ts";
+import { chartsOf, createScene, shareRef, stepScene, valuesTaken, type Arrangement, type BehaviourUse, type Chart, type EntryUse, type EntityDefinition, type LibraryEntry, type Registry, type Scene } from "../src/scene/index.ts";
 import { CHOIR } from "../web/scenes/choir.ts";
 import type { Play } from "../web/sources/voice.ts";
 import { pruned } from "../web/ui/compose.ts";
@@ -15,7 +15,8 @@ const DOT: LibraryEntry = {
   group: "component",
   label: "Dot",
   about: "a dot",
-  makes: { count: 1, takes: { hue: 25, size: 10 }, each: { dot: { kind: "disc", properties: { radius: "size", "fill.h": "hue" } } } },
+  knobs: { hue: { default: 25, min: 0, max: 360 }, size: { default: 10, min: 1, max: 100 } },
+  makes: { count: 1, each: { dot: { kind: "disc", properties: { radius: "size", "fill.h": "hue" } } } },
 };
 const REGISTRY: Registry = { ...LIBRARY, entries: { ...LIBRARY.entries, dot: DOT } };
 const sceneOf = (arrangements: EntityDefinition["arrangements"]): Scene =>
@@ -45,6 +46,36 @@ test("a component reads its own values, those handed down by name, and those its
   assert.deepEqual([value(scene, "alone 1 dot.fill.h"), value(scene, "alone 1 dot.radius")], [25, 10]);
   assert.deepEqual([1, 2].map((i) => value(scene, `row ${i} dot 1 dot.fill.h`)), [100, 101]);
   assert.deepEqual([1, 2].map((i) => value(scene, `row ${i} dot 1 dot.radius`)), [20, 21]);
+});
+
+test("one copy has a value of its own over what its slot gives, and the rest stay as they were", () => {
+  const use: EntryUse = { use: "dot", knobs: { size: "20 + i" }, over: [{ name: "copy 2", where: "i == 1", set: { size: 50 } }] };
+  const scene = sceneOf({ row: { count: 3, each: { dot: use } } });
+  stepScene(scene, [], 1 / 60);
+  assert.deepEqual([1, 2, 3].map((i) => value(scene, `row ${i} dot 1 dot.radius`)), [20, 50, 22]);
+  assert.deepEqual([0, 1].map((i) => valuesTaken(use, { i, n: 3 }, REGISTRY)), [
+    { hue: { value: 25, from: "component" }, size: { value: 20, from: "use" } },
+    { hue: { value: 25, from: "component" }, size: { value: 50, from: "copy" } },
+  ]);
+  assert.throws(() => sceneOf({ row: { count: 3, each: { dot: { ...use, over: [{ name: "copy 2", where: "i == 1", set: { sise: 5 } }] } } } }), /takes no "sise"/);
+});
+
+test("states said where a component is used are in place of its own", () => {
+  const { definition } = sceneOf(singers(3)).entities.it!;
+  const [[on, chart]] = Object.entries(chartsOf(definition)) as [[string, Chart]];
+  assert.equal(definition.charts, undefined);
+  const arrows = { ...chart.arrows, joins: { ...chart.arrows.joins!, when: chart.arrows.joins!.when.slice(0, 1) } };
+  const next = createScene({ entities: { it: { definition: { ...definition, charts: { [on]: { ...chart, arrows } } }, racks: [], position: { x: 0, y: 0 } } } }, REGISTRY);
+  assert.deepEqual(startsIn(next, 6, "row 2 singer 1 body 1 led"), ["2"], "nobody joins in");
+});
+
+test("a motion played by a component's state is kept by an edit", () => {
+  const { definition } = sceneOf(singers(3)).entities.it!;
+  const [on] = Object.keys(chartsOf(definition));
+  const grows: BehaviourUse = { behaviour: "follows", on: "row › singer (path)", in: { value: shareRef(on!, "singing") }, moves: [{ to: "row › singer (path).scale", scale: 0.3 }] };
+  const gone: BehaviourUse = { ...grows, in: { value: shareRef(on!, "shouting") } };
+  const { definition: next, racks } = pruned({ ...definition, racks: { grows, gone } }, ["grows", "gone"], REGISTRY);
+  assert.deepEqual([Object.keys(next.racks!), racks], [["grows"], ["grows"]]);
 });
 
 test("a value a component does not take is refused, by its name", () => {

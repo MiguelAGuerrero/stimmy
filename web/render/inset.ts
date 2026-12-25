@@ -23,8 +23,9 @@ export interface Inset {
   /**
    * Draw what `canvas` holds of the scene into `at`, both in the scene's
    * units; `pixels`, how many the picture is across. `lit` is widened to it.
+   * `after`: laid once the stage's shapes are drawn, as it is where they are laid in layers (layers.ts).
    */
-  show(renderer: THREE.WebGPURenderer, scene: Scene, shown: (entity: string) => boolean, canvas: Frame, at: Frame, pixels: number, lit: Lit): void;
+  show(renderer: THREE.WebGPURenderer, scene: Scene, shown: (entity: string) => boolean, canvas: Frame, at: Frame, pixels: number, lit: Lit, after?: boolean): void;
   hide(): void;
 }
 
@@ -36,17 +37,23 @@ export function createInset(stage: THREE.Scene, behind?: { readonly dim: number 
   camera.position.z = 1;
   const target = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
   const material = new THREE.MeshBasicNodeMaterial({ map: target.texture, depthTest: false, depthWrite: false, transparent: true, blending: THREE.NoBlending, side: THREE.DoubleSide });
+  // Behind shapes drawn before it: only as far as they leave what is behind them to be seen.
+  const beneath = material.clone();
+  beneath.blending = THREE.CustomBlending;
+  beneath.blendEquation = THREE.AddEquation;
+  beneath.blendSrc = beneath.blendSrcAlpha = THREE.OneMinusDstAlphaFactor;
+  beneath.blendDst = beneath.blendDstAlpha = THREE.OneFactor;
   const card = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
   card.frustumCulled = false;
   /** Its layers, and the renderer they are of: another once the GPU is lost (main.ts, `recoverRenderer`). */
   let made: { readonly renderer: THREE.WebGPURenderer; readonly layers: Layers } | undefined;
   // Over every shape.
   card.renderOrder = behind === undefined ? 1 : -1;
-  if (behind !== undefined) material.color.setScalar(behind.dim);
+  if (behind !== undefined) for (const it of [material, beneath]) it.color.setScalar(behind.dim);
   card.visible = false;
   stage.add(card);
   return {
-    show(renderer, scene, shown, canvas, at, pixels, lit) {
+    show(renderer, scene, shown, canvas, at, pixels, lit, after = false) {
       drawing.sync(scene, shown);
       [camera.left, camera.right, camera.top, camera.bottom] = [canvas.left, canvas.left + canvas.width, -canvas.top, -canvas.top - canvas.height];
       camera.updateProjectionMatrix();
@@ -66,6 +73,7 @@ export function createInset(stage: THREE.Scene, behind?: { readonly dim: number 
       card.position.set(at.left + at.width / 2, -at.top - at.height / 2, 0);
       // A picture drawn into a target comes back upside down: turned over as it is laid on.
       card.scale.set(at.width, -at.height, 1);
+      card.material = behind !== undefined && after ? beneath : material;
       card.visible = true;
       lit.left = Math.min(lit.left, at.left);
       lit.right = Math.max(lit.right, at.left + at.width);

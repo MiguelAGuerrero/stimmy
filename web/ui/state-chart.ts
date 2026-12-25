@@ -27,7 +27,7 @@
 //
 // It is kept between renders: the panel is drawn afresh, the diagram glides.
 
-import { componentKind, isUnseen, CHART_OVER, chartAt, chartRef, controlsOf, copyCentres, copyScope, componentProperties, foundFrom, inputOf, isArrangement, machineRef, MANY, memoryOf, memoryRead, OFF, ownOf, ownRefs, pathName, refOf, SECTIONS, shareRef, statesInside, type BehaviourMove, type BehaviourUse, type Chart, type ChartArrow, type ChartState, type Condition, type EntityDefinition, type Fold, type PropertySection, type Reader, type Reading, type Registry, type Scope, type Selector } from "../../src/scene/index.ts";
+import { chartsOf, componentKind, isUnseen, CHART_OVER, chartAt, chartRef, controlsOf, copyCentres, copyScope, componentProperties, foundFrom, inputOf, isArrangement, machineRef, MANY, memoryOf, memoryRead, OFF, ownOf, ownRefs, pathName, refOf, SECTIONS, shareRef, statesInside, type BehaviourMove, type BehaviourUse, type Chart, type ChartArrow, type ChartState, type Condition, type EntityDefinition, type Fold, type PropertySection, type Reader, type Reading, type Registry, type Scope, type Selector } from "../../src/scene/index.ts";
 import { dropMachine, keepMachine, keptMachines } from "../kept-machines.ts";
 import { amountOf, boundsOf, calledOf, chartOf, countedOf, distinct, fromCounted, joined, portable, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, readingFrom, recipeFits, RECIPES, rectOf, runOf, selectorsFor, sideShown, sourceOf, toCounted, withCalled, withCopied, withMoved, withoutArrow, withoutChartState, wordsAt, type Counted, type Points, type Rect } from "./chart-edits.ts";
 import { partLabel } from "./compose.ts";
@@ -69,7 +69,7 @@ export function subjectOf(definition: EntityDefinition, scope: string | undefine
 }
 /** What a state or an arrow is called on the trail. */
 export function chartWord(definition: EntityDefinition, scope: string | undefined, key: string, registry: Registry): string | undefined {
-  const chart = definition.charts?.[subjectOf(definition, scope, registry).on];
+  const chart = chartsOf(definition)[subjectOf(definition, scope, registry).on];
   const id = idOf(key);
   if (chart === undefined || id === undefined) return undefined;
   const arrow = chart.arrows[id];
@@ -262,7 +262,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     return onlyOf.part;
   };
   const isState = (read: string) => {
-    const found = chartAt(definition().charts, read);
+    const found = chartAt(chartsOf(definition()), read);
     return found !== undefined && Object.hasOwn(found.chart.states, found.id);
   };
   /** What is read, in words. */
@@ -279,14 +279,14 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     }
     const input = inputOf(read);
     if (input !== undefined) return labelOf(input);
-    const found = chartAt({ ...definition().charts, [subject.on]: chart }, read);
+    const found = chartAt({ ...chartsOf(definition()), [subject.on]: chart }, read);
     if (found !== undefined) return found.chart.states[found.id]?.name ?? found.chart.values?.[found.id]?.name ?? "";
     const knob = knobOf(read);
     const channel = knob?.channels?.indexOf(read) ?? -1;
     return knob === undefined ? read : channel < 0 ? shownValue(read)?.label ?? knob.label : `${knob.label} ${["lightness", "chroma", "hue"][channel]}`;
   };
   /** The other thing whose state or value it is, if it is another's. */
-  const readChart = (read: string): string | undefined => Object.entries(definition().charts ?? {}).find(([on_, one]) => on_ !== subject.on && [...Object.keys(one.states), ...Object.keys(one.values ?? {})].some((id) => read === chartRef(on_, id)))?.[0];
+  const readChart = (read: string): string | undefined => Object.entries(chartsOf(definition())).find(([on_, one]) => on_ !== subject.on && [...Object.keys(one.states), ...Object.keys(one.values ?? {})].some((id) => read === chartRef(on_, id)))?.[0];
   /** The part whose property it is, where it is not the thing itself. */
   const partOf = (read: string): string | undefined => {
     const at_ = readChart(read);
@@ -883,7 +883,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     const mine_ = new Set([...parts, ...partsOf(true), ...partsOf(false)]);
     const others = of === undefined || of === "group" ? [...knew().parts].filter((component) => !mine_.has(component) && definition().components?.[component]?.made === undefined) : [];
     const properties = (component: string): Offer[] => knobs().filter((knob) => knob.component === component).flatMap((knob): Offer[] => (knob.channels ?? [knob.property]).map((read) => ({ read, icon: knob.channels !== undefined ? "colour" : knob.type === "length" ? "size" : knob.type === "angle" ? "turn" : "faders" })));
-    const elsewhere = of !== undefined ? [] : Object.entries(definition().charts ?? {}).filter(([on_]) => on_ !== subject.on).flatMap(([on_, one]) => [
+    const elsewhere = of !== undefined ? [] : Object.entries(chartsOf(definition())).filter(([on_]) => on_ !== subject.on).flatMap(([on_, one]) => [
       ...Object.keys(one.states).filter((id) => one.states[id]!.in === undefined).map((id): Offer => ({ read: chartRef(on_, id), icon: "state" })),
       ...Object.entries(one.values ?? {}).filter(([, value]) => value.each !== true).map(([id]): Offer => ({ read: chartRef(on_, id), icon: "level" }))]);
     // What a touch and a sound give first, as most arrows go by; then each thing's own, no two called the same.
@@ -1043,7 +1043,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     if (read === "time") return "Time";
     const section = sectionOf(read);
     if (section !== undefined) return VIEW_OF[section];
-    return chartAt({ ...definition().charts, [subject.on]: chart }, read) !== undefined ? "States" : "Input";
+    return chartAt({ ...chartsOf(definition()), [subject.on]: chart }, read) !== undefined ? "States" : "Input";
   };
   /** What an arrow may wait for of what `of` finds, by its view: a thing's own as that thing's views show them. */
   const offered = (of: Selector | undefined, inside: boolean, now: Condition | undefined) => {
@@ -1656,7 +1656,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     views,
     rename(id, name) {
       // The drawer may be on another view of it, and the diagram as it was when last drawn.
-      chart = definition().charts?.[subject.on] ?? chart;
+      chart = chartsOf(definition())[subject.on] ?? chart;
       const next = withCalled(chart, id, name);
       if (next !== chart) changed(next);
     },
@@ -1673,7 +1673,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
       const things = Object.keys(now.components ?? {}).length + Object.keys(now.arrangements ?? {}).length;
       if (things === 0) return undefined;
       const mineNow = `${subject.on}`;
-      chart = now.charts?.[subject.on] ?? { states: {}, arrows: {} };
+      chart = chartsOf(now)[subject.on] ?? { states: {}, arrows: {} };
       if (mineNow !== whose) {
         whose = mineNow;
         copy = Math.floor(subject.copies.length / 2);

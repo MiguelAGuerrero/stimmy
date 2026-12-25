@@ -541,10 +541,13 @@ export interface Feeds {
 
 // ---------------------------------------------------------------- the registry
 
-/** A named thing: the settings it accepts, and how it is built from them. */
+/** An entity's states, what they are on by name: its own, and those its components bring that it does not say otherwise of. */
+export const chartsOf = ({ charts, reached }: EntityDefinition): Readonly<Record<string, Chart>> => ({ ...reached?.charts, ...charts });
+
 /** What a preset does, by what it takes in and gives out: the folder it is filed in. */
 export type PresetKind = "generator" | "detector" | "response";
 
+/** A named thing: the settings it accepts, and how it is built from them. */
 export interface Entry<T> {
   readonly settings: readonly string[];
   readonly build: T;
@@ -1333,8 +1336,8 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
   // The states its components bring, on the groups that use them.
   const states: Record<string, Chart> = {};
   for (const { charts } of Object.values(placed)) for (const [path, chart] of Object.entries(charts)) {
-    if (Object.hasOwn(definition.charts ?? {}, path)) throw new Error(`"${path}" has states, and so has the component its copies hold`);
-    states[path] = chart;
+    // Changed where it is used: those there are in place of the component's.
+    if (!Object.hasOwn(definition.charts ?? {}, path)) states[path] = chart;
   }
   let total = 0;
   for (const [name, root] of Object.entries(definition.arrangements!)) {

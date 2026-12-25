@@ -81,10 +81,14 @@ export const SINGER: LibraryEntry = {
   group: "component",
   label: "Singer",
   about: "a singer in a robe, with a candle: touched, it sings, and it joins in with whoever is nearest",
+  knobs: {
+    hue: { default: 25, min: 0, max: 360, about: "the hue of its robe", wraps: true },
+    part: { default: 1, min: 0, max: 5, whole: true, about: "which part of the song it sings" },
+    sway: { default: 1.6, min: -8, max: 8, about: "how far it leans, and to which side" },
+    flicker: { default: 1, min: 0.3, max: 3, about: "seconds for its candle to flicker once" },
+  },
   makes: {
     count: 1,
-    // Its robe's hue; which part it sings; how far it sways, and how fast its candle flickers.
-    takes: { hue: 25, part: 1, sway: 1.6, flicker: 1 },
     each: {
       body: {
         count: 1,

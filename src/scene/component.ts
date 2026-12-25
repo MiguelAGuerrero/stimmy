@@ -9,7 +9,8 @@
 // component wherever it is used: "@ › eye › star (each).scale". One set of
 // them runs for each place it is used in, for all the copies there.
 //
-// It has values of its own (`takes`), which what uses it may give instead, and
+// It has values of its own (its knobs), which what uses it may give instead, for
+// all its copies or for one alone (`over`), and
 // may have states: a chart on "@". Used by a group's copies, each copy has
 // them for itself, as if they were written on the group, so its selectors find
 // the copies beside it: "the nearest is singing" is whoever that is there.
@@ -114,8 +115,9 @@ export function withComponents(name: string, root: ArrangementRoot, registry: Re
     const entry = isEntryUse(made) ? entryNamed(made.use, registry) : undefined;
     if (!isEntryUse(made) || !isComponent(entry)) return !swapped && filled === fill ? made : ({ ...made, ...(swapped ? { over } : {}), ...(filled === undefined ? {} : { fill: filled }) } as Made);
     if (within.includes(made.use)) throw new Error(`"${entry!.label ?? made.use}" is inside itself`);
-    const { takes } = entry!.makes as Arrangement;
-    for (const key of Object.keys(made.knobs ?? {})) if (takes === undefined || !Object.hasOwn(takes, key)) throw new Error(`the component "${entry!.label ?? made.use}" takes no "${key}"`);
+    const takes = entry!.knobs === undefined ? undefined : Object.fromEntries(Object.entries(entry!.knobs).map(([key, { default: own }]) => [key, own]));
+    if (over?.some(({ holds }) => holds !== undefined)) throw new Error(`"${entry!.label ?? made.use}" is a component: a copy has values of its own of it, and holds nothing else instead`);
+    for (const key of [made.knobs ?? {}, ...(over ?? []).map(({ set }) => set)].flatMap(Object.keys)) if (takes === undefined || !Object.hasOwn(takes, key)) throw new Error(`the component "${entry!.label ?? made.use}" takes no "${key}"`);
     const path = pathName(name);
     const chart = entry!.charts?.[SELF];
     if (chart !== undefined) {
@@ -130,7 +132,9 @@ export function withComponents(name: string, root: ArrangementRoot, registry: Re
     const contents = visit(answering(entry!.makes as Arrangement, made.motion), prefix, [...within, made.use]) as Arrangement;
     return {
       ...contents, open: true,
+      ...(takes === undefined ? {} : { takes }),
       ...(made.knobs === undefined ? {} : { given: made.knobs }),
+      ...(over === undefined ? {} : { alone: over }),
       ...(filled === undefined ? {} : { fill: filled }),
       ...(made.path === undefined ? {} : { path: made.path }),
       ...(made.where === undefined ? {} : { where: made.where }),

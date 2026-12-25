@@ -19,7 +19,7 @@
 // States of another part, or of the whole entity, are a row that goes there.
 
 import { FASTEST, LONGEST } from "../../src/library/index.ts";
-import { isBehaviour, machineRef, statesInside, type BehaviourUse, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
+import { chartsOf, isBehaviour, machineRef, statesInside, type BehaviourUse, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
 import { expressionIcon, icon, type IconName } from "./icons.ts";
 import { machineAt, machineKey, machinesIn, turnedOnIn, waysOut, type Machine } from "./machines.ts";
@@ -162,7 +162,7 @@ export interface StatesAt {
 }
 /** Whose states an entity has besides those of `on`: the whole's first, then each part's. */
 export const elsewhere = (definition: EntityDefinition, on: string): string[] =>
-  Object.keys(definition.charts ?? {}).filter((one) => one !== on && statesInside(definition.charts![one]!).length > 0).sort((a, b) => Number(a !== "") - Number(b !== ""));
+  Object.keys(chartsOf(definition)).filter((one) => one !== on && statesInside(chartsOf(definition)[one]!).length > 0).sort((a, b) => Number(a !== "") - Number(b !== ""));
 
 export interface StatesHooks {
   readonly registry: Registry;
@@ -412,7 +412,7 @@ export function createStates(hooks: StatesHooks): States {
       element.replaceChildren(...(chart === undefined ? [] : [chart]), ...older.map((machine) => machineCard(machine)), ...all.map(cardOf));
       // With none of its own, those there are come first.
       const ways = theirs.map(wayTo);
-      if (statesInside(definition.charts?.[subject] ?? { states: {}, arrows: {} }).length === 0) element.prepend(...ways);
+      if (statesInside(chartsOf(definition)[subject] ?? { states: {}, arrows: {} }).length === 0) element.prepend(...ways);
       else element.append(...ways);
       return element;
     },
@@ -420,7 +420,7 @@ export function createStates(hooks: StatesHooks): States {
       if (!element.isConnected || element.offsetParent === null) return;
       hooks.chart.draw();
       for (const { on, now } of others) {
-        const chart = hooks.definition().charts?.[on];
+        const chart = chartsOf(hooks.definition())[on];
         const phase = hooks.phase(machineRef(on));
         const state = phase === undefined ? undefined : chart?.states[phase];
         if (now.textContent === (state?.name ?? "")) continue;

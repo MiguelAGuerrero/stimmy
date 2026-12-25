@@ -293,12 +293,14 @@ export interface Arrangement extends Held {
   readonly open?: true;
   readonly fill?: Readonly<Record<string, Made>>;
   /**
-   * Of a component: the values it reads, each with its own, so it is whole by itself. What it is used in may give any
-   * of them: by the use's `knobs`, or, where that does not say, by a value of the same name handed down to it.
+   * Of a component once it is put in place: the values it reads (its entry's knobs), each with its own, so it is whole
+   * by itself. What it is used in may give any of them: by the use's `knobs`, or, where that does not say, by a value
+   * of the same name handed down to it.
    */
   readonly takes?: Readonly<Record<string, number>>;
-  /** Once it is put in place: what its use gives, formulas read where it is used. */
+  /** What its use gives, formulas read where it is used; and what some copies have over that, a later one over an earlier. */
   readonly given?: Readonly<Record<string, Formula>>;
+  readonly alone?: readonly Override[];
   /** A group kept in a component: who among its copies answers, and when, as it did alone; and once the component is put in place, what its controls are named by. */
   readonly reach?: Readonly<Record<string, Reach>>;
   readonly as?: string;
@@ -924,13 +926,34 @@ function movedPath(path: PathSettings | undefined, count: Formula | undefined, d
 /** Its place, and how much of it shows. */
 const placedOf = (path: PathSettings | undefined): Readonly<Record<(typeof PLACED)[number], number>> => ({ ...frameOf(path), opacity: path?.opacity ?? 1 });
 
-/** The values a component reads, each as its use gives it, or as it is handed down by name, or its own. */
-function ownValues({ takes, given }: Arrangement, env: Env, making: Making): Vals {
+/** The values a component reads, each as its copy has it alone, or as its use gives it, or as it is handed down by name, or its own. */
+function ownValues({ takes, given, alone = [] }: Arrangement, env: Env, making: Making): Vals {
   if (takes === undefined) return {};
   const scope = scopeOf(env);
+  const over = alone.filter((one) => atRest(weightOf(one, env, making)) >= 0.5).reverse();
   return Object.fromEntries(Object.entries(takes).map(([key, own]): [string, Val] => {
+    const mine = over.find((one) => Object.hasOwn(one.set, key));
+    if (mine !== undefined) return [key, workOut(mine.set[key]!, scope, making.sums, making.functions)];
     if (given !== undefined && Object.hasOwn(given, key)) return [key, workOut(withOwnIn(given[key]!, making), scope, making.sums, making.functions)];
     return [key, (Object.hasOwn(env.knobs, key) ? env.knobs[key] : env.values[key]) ?? own];
+  }));
+}
+
+/** Who says one of a component's values to a copy of it: the copy alone, what it is used in, or the component. */
+export interface TakenValue {
+  readonly value: number;
+  readonly from: "copy" | "use" | "component";
+}
+/** What a copy of the component `use` is, its numbers given (`slotsOf`'s copies): each of its values, and whose it is. */
+export function valuesTaken(use: EntryUse, scope: Scope, registry: Registry): Record<string, TakenValue> {
+  const making = makingFor(registry, "values", { count: 1, each: {} }, FUNCTIONS);
+  const env: Env = { numbers: scope, knobs: {}, values: {} };
+  const over = (use.over ?? []).filter((one) => atRest(weightOf(one, env, making)) >= 0.5).reverse();
+  return Object.fromEntries(Object.entries(entryOf(use.use, registry).knobs ?? {}).map(([key, { default: own }]) => {
+    const mine = over.find((one) => Object.hasOwn(one.set, key));
+    const said = mine?.set[key] ?? use.knobs?.[key];
+    if (said !== undefined) return [key, { value: atRest(workOut(said, scope, making.sums, making.functions)), from: mine === undefined ? "use" : "copy" }];
+    return Object.hasOwn(scope, key) ? [key, { value: scope[key]!, from: "use" }] : [key, { value: own, from: "component" }];
   }));
 }
 

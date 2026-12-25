@@ -25,7 +25,7 @@ const MAPPING: Fields<MappingUse> = { map: true, shape: true, mode: true, amount
 const RACK: Fields<OwnRack> = { about: true, nodes: true, links: true, events: true };
 /** What an entity's own arrangement says besides what any does. */
 const ROOT: Readonly<Record<Exclude<keyof ArrangementRoot, keyof Arrangement | keyof EntryUse> | "parent" | "path" | "reach" | "functions", true>> = { parent: true, path: true, reach: true, functions: true };
-const ARRANGEMENT: Fields<Arrangement> = { count: true, emits: true, steps: true, each: true, gives: true, path: true, open: true, fill: true, takes: true, given: true, reach: true, as: true, where: true, fit: true, share: true, align: true, grow: true, template: true, own: true };
+const ARRANGEMENT: Fields<Arrangement> = { count: true, emits: true, steps: true, each: true, gives: true, path: true, open: true, fill: true, takes: true, given: true, alone: true, reach: true, as: true, where: true, fit: true, share: true, align: true, grow: true, template: true, own: true };
 const ENTRY: Fields<EntryUse> = { use: true, knobs: true, id: true, path: true, over: true, fill: true, motion: true, fit: true, share: true, align: true, grow: true, template: true, own: true, gives: true, off: true, where: true };
 const SHAPE: Fields<ShapeMade> = { kind: true, properties: true, fits: true, over: true, where: true, fit: true, share: true, align: true, grow: true, template: true, own: true, blend: true, clip: true, mask: true, hidden: true, plays: true, hears: true };
 const HOLE: Fields<Hole> = { slot: true, else: true, where: true, fit: true, share: true, align: true, grow: true, template: true, own: true };

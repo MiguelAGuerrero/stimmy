@@ -10,7 +10,7 @@
 // changed among the values becomes the amounts of the state open, the deepest
 // one, and everything else is the thing's own.
 
-import { withProperty, type BehaviourMove, type BehaviourUse, type Chart, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
+import { chartsOf, withProperty, type BehaviourMove, type BehaviourUse, type Chart, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
 import { movedByState, moveBy, withMoved } from "./chart-edits.ts";
 import type { Knob } from "./entity-graph.ts";
 import { formulaAt, withFormula } from "./formula-edits.ts";
@@ -29,7 +29,7 @@ export const heldAt = (on: string, chart: Chart, id: string): Held => {
 };
 /** Whether `held` is still there to be held. */
 export const holds = (definition: EntityDefinition, { on, outer, inner }: Held): boolean => {
-  const chart = definition.charts?.[on];
+  const chart = chartsOf(definition)[on];
   return chart?.states[outer] !== undefined && chart.states[outer]!.in === undefined && (inner === undefined || chart.states[inner]?.in === outer);
 };
 
@@ -39,7 +39,7 @@ export const holds = (definition: EntityDefinition, { on, outer, inner }: Held):
  * Only what runs: never kept.
  */
 export function heldIn(definition: EntityDefinition, held: Held): EntityDefinition {
-  const chart = definition.charts?.[held.on];
+  const chart = chartsOf(definition)[held.on];
   if (chart === undefined || !holds(definition, held)) return definition;
   const first = new Set([held.outer, ...(held.inner === undefined ? [] : [held.inner])]);
   const states = Object.fromEntries([...Object.entries(chart.states).filter(([id]) => first.has(id)), ...Object.entries(chart.states).filter(([id]) => !first.has(id))]);

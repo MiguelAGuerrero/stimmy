@@ -6,7 +6,7 @@
 // linked as any. Its move may be by what a selector reads too: "size, by the
 // nearest one's size" is the amount changed by that reading, from its rest.
 
-import { chartAt, chartRef, inputOf, isBehaviour, readingOf, shareRef, sourcesOf, statesInside, written, type BehaviourMove, type BehaviourUse, type BehaviourWire, type Chart, type ChartArrow, type ChartState, type Condition, type EntityDefinition, type RackDefinition, type Reading, type Selector } from "../../src/scene/index.ts";
+import { chartsOf, chartAt, chartRef, inputOf, isBehaviour, readingOf, shareRef, sourcesOf, statesInside, written, type BehaviourMove, type BehaviourUse, type BehaviourWire, type Chart, type ChartArrow, type ChartState, type Condition, type EntityDefinition, type RackDefinition, type Reading, type Selector } from "../../src/scene/index.ts";
 import type { Knob } from "./entity-graph.ts";
 import { freshRack } from "./links.ts";
 
@@ -170,7 +170,7 @@ export const movedByState = (definition: EntityDefinition, on: string, state: st
 
 /** `definition` with `state` moving `knob`, by `moves`. */
 export function withMoved(definition: EntityDefinition, racks: readonly string[], on: string, state: string, knob: Knob, moves: readonly BehaviourMove[]): Edit & { readonly rack: string } {
-  const rack = freshRack(definition, `${definition.charts![on]!.states[state]!.name} ${knob.label}`);
+  const rack = freshRack(definition, `${chartsOf(definition)[on]!.states[state]!.name} ${knob.label}`);
   return { definition: { ...definition, racks: { ...definition.racks, [rack]: { behaviour: "follows", on: knob.component, in: { value: shareRef(on, state) }, moves } } }, racks: [...racks, rack], rack };
 }
 /** `move` by `amount`, or by that much of `source` once it has gone `range` from `rest`. */
@@ -193,15 +193,15 @@ export const readingFrom = (source: string): Reading => readingOf(source)?.readi
  * `definition` with nothing left in its states of what it no longer has: a
  * chart on a component that went, an arrow's reading of a property that did,
  * and motions played by a state that is gone. The same object where there is
- * nothing to drop.
+ * nothing to drop. `brought`, the states its components come with.
  */
-export function chartsTidied(definition: EntityDefinition, racks: readonly string[], components: Readonly<Record<string, unknown>>, properties: Readonly<Record<string, unknown>>): Edit {
+export function chartsTidied(definition: EntityDefinition, racks: readonly string[], components: Readonly<Record<string, unknown>>, properties: Readonly<Record<string, unknown>>, brought: Readonly<Record<string, Chart>> = {}): Edit {
   const all = definition.charts;
   const text = JSON.stringify(definition.racks ?? {});
   if (all === undefined && !text.includes(" states.") && !text.includes("› ")) return { definition, racks };
   let cut = false;
   const charts = Object.fromEntries(Object.entries(all ?? {}).filter(([on]) => on === "" || Object.hasOwn(components, on) || ((cut = true), false)));
-  const found = (read: string): boolean => read === "time" || inputOf(read) !== undefined || Object.hasOwn(properties, read) || Object.hasOwn(definition.properties, read) || chartAt(charts, read) !== undefined;
+  const found = (read: string): boolean => read === "time" || inputOf(read) !== undefined || Object.hasOwn(properties, read) || Object.hasOwn(definition.properties, read) || chartAt({ ...brought, ...charts }, read) !== undefined;
   for (const [on, chart] of Object.entries(charts)) {
     const arrows = Object.fromEntries(Object.entries(chart.arrows).map(([id, arrow]): [string, ChartArrow] => {
       const when = arrow.when.filter((one) => found(one.read));
@@ -413,7 +413,7 @@ export const sideShown = ({ falls }: Counted, test: ">" | "<"): ">" | "<" => (fa
 
 /** `definition` with a second state like `id` beside it: what it moves and fills, and no arrows. What is inside it is not copied. */
 export function withCopied(definition: EntityDefinition, racks: readonly string[], on: string, id: string): Edit & { readonly id: string } {
-  const chart = definition.charts![on]!;
+  const chart = chartsOf(definition)[on]!;
   const [made, state] = [freshId(chart), chart.states[id]!];
   const name = freshCalled(state.name, Object.values(chart.states).map((one) => one.name));
   let next: EntityDefinition = { ...definition, charts: { ...definition.charts, [on]: { ...chart, states: { ...chart.states, [made]: { ...state, name, y: state.y + 90 } } } } };

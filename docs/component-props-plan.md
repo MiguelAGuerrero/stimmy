@@ -25,7 +25,7 @@ These last two replaced a larger plan, of props declared with kinds and ranges a
 
 ## The model
 
-- **A component has a value of its own for all it reads** (`takes`: a Singer's hue, part, sway and flicker), so it works by itself.
+- **A component has a value of its own for all it reads** (`knobs`: a Singer's hue, part, sway and flicker), so it works by itself.
 - **What holds it gives another**: a use says one by a formula of which copy it is (`knobs: { hue: "pick(i + 1, 330, 25, …)", part: "i" }`), or it is handed down by name from the layout. In that order: said by the use, handed down, its own.
 - **A name it does not take is refused**, by name. Only a name it takes can be handed down, so nothing else set round it reaches in.
 - **It comes with its motions, its states and its voices.** Each copy has them for itself, and what a state reads as `nearest` is the copy beside it, whoever that is.
@@ -52,10 +52,19 @@ Layouts of any count, each copy placed and valued by a formula; components as wh
 
 Left alone, touched, and in all six singing, each starts and stops at the same tenth of a second as before. One thing differs: led higher, all lean the same way, where every other one leaned the other.
 
+## In the editor
+
+**As built** (step 464). A component in a slot has a **Values** view: a chip for each copy and one for All, and a row a value.
+
+- **Whose a value is** is said on its row: `from Singer`, `from the layout`, or `copy 3`. One set at this level has ↺, back to what it was given. A copy with a value of its own has a dot on its chip.
+- **One copy alone** is an override of the use, `over: [{ name: "copy 3", where: "i == 2", set: { hue: 120 } }]`, the form a layout's groups have. The nearest wins: the copy's, then the slot's, then what is handed down by name, then the component's own (`valuesTaken`).
+- **Touching a copy** in the scene, with Values open, is choosing it: it is lit and the others dulled. With All, every one is lit.
+- **Its states** are in States as anything's are. A value changed in one is a motion of the scene's; a change to the diagram is kept on the scene, whole, in place of the component's (`chartsOf`).
+
 ## Not built
 
-1. **In the editor**: what a component takes is not shown, nor that a slot gives it; its states are not shown either (States says there are none yet, and refuses one added). A component of one's own (`web/parts.ts`) is not kept with states or with values it takes. The Singer is built in, and cannot be opened to edit.
-2. **One copy's own**: anything in one instance changed by hand, over what its slot gives. In Choir as it was, one singer could be; now a change is to all six.
+1. A component of one's own (`web/parts.ts`) is not kept with states or with values it takes. The Singer is built in, and cannot be opened to edit.
+2. One copy's own is of the values the component takes. A shape inside one copy, or its states, cannot be changed for that copy alone.
 3. States of a component in a group that has several inside each copy of another: refused.
 4. A shape's index formulas when it is put in a group of its own inside a copy: `i` is then the inner group's, as for any shape.
 5. Bells, drums, fireflies and whales made this way.

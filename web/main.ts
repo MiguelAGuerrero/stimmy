@@ -91,7 +91,7 @@ import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pathSplit, pr
 import { addPart, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
 import { ROOM, deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
 import { soundNumber, soundOfNumber, type Sound } from "../src/library/index.ts";
-import { isCurve, linedBy, SECTIONS, heardAnywhere, isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, remembersBars, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type ComponentUse, type EntityDefinition, type PropertyKind, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesNow, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, periodOf, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
+import { chartsOf, isCurve, linedBy, SECTIONS, heardAnywhere, isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, remembersBars, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type ComponentUse, type EntityDefinition, type PropertyKind, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesNow, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, periodOf, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS } from "./bindings.ts";
 import { attachSounds, type Sounded, type Sounds } from "./ui/sounds.ts";
@@ -1150,7 +1150,7 @@ function showBand(): void {
   // The values beside the one open are the header's, drawn with it: the band borrows them.
   const where = head.querySelector(".focus-where") ?? undefined;
   if (where !== besideNow.head) besideNow = { head: where, buttons: [...head.querySelectorAll<HTMLElement>(":scope > .focus-back")] };
-  const chart = holding === undefined ? undefined : world.entities[holding.entity]?.definition.charts?.[holding.on];
+  const chart = holding === undefined ? undefined : (world.entities[holding.entity] === undefined ? undefined : chartsOf(world.entities[holding.entity]!.definition)[holding.on]);
   if (stateBand.element.parentElement === null) head.before(stateBand.element);
   const tools = focusBar.stating === undefined || stateChart.tools.childElementCount === 0 ? [] : [stateChart.tools];
   if (tools.length === 0) stateChart.tools.remove();
@@ -4469,7 +4469,10 @@ function touchedAt(clientX: number, clientY: number): Touched | undefined {
   const box = sceneView.getBoundingClientRect();
   const [x, y] = [clientX - box.left, clientY - box.top];
   const all = spots();
-  const hit = spotsAt(x, y, all)[0];
+  const touching = spotsAt(x, y, all);
+  // A component's values shown: a copy of it first, whatever small thing lies over it.
+  const values = focusBar?.one;
+  const hit = (values === undefined ? undefined : touching.find((spot) => spot.entity === selected && world.entities[selected]!.definition.components?.[spot.component]?.made === values.group)) ?? touching[0];
   if (hit !== undefined) {
     const definition = world.entities[hit.entity]!.definition;
     const group = definition.components?.[hit.component]?.made;
@@ -5494,7 +5497,7 @@ let onPad = false;
 /** Whether Edit has shown yet. */
 let aloneSeen = false;
 /** What `aloneNow` was worked out from. */
-let aloneFrom: { readonly definition: EntityDefinition; readonly focus: Focus; readonly touched: readonly number[]; readonly selected: string; readonly pointing: boolean } | undefined;
+let aloneFrom: { readonly definition: EntityDefinition; readonly focus: Focus; readonly touched: readonly number[]; readonly selected: string; readonly one: number | undefined; readonly all: boolean; readonly pointing: boolean } | undefined;
 /** What the view frames: where the part was in its holder as it was chosen, and the box about there that it filled. */
 let aloneBox: { readonly of: string; readonly definition: EntityDefinition; readonly at: Point; readonly box: Box } | undefined;
 /** What is framed as it is drawn: on its way to `aloneBox`, where that was measured anew with the same thing in view. */
@@ -5569,12 +5572,15 @@ function placeIsolated(live: LiveEntity, on: boolean, now: Shown | undefined): v
 function shownAlone(live: LiveEntity, places: Readonly<Record<string, ComponentPlace>>): Shown | undefined {
   const focus: Focus = isolated === undefined ? aimedNow() : focusBar?.focus ?? { at: "none" };
   if (selected === world.root || focus.at === "adding" || focus.at === "effect") return undefined;
-  if (aloneFrom?.definition === live.definition && aloneFrom.focus === focus && aloneFrom.touched === touchedChain && aloneFrom.selected === selected && aloneFrom.pointing === (pointed?.only !== undefined)) return aloneNow;
-  aloneFrom = { definition: live.definition, focus, touched: touchedChain, selected, pointing: pointed?.only !== undefined };
+  if (aloneFrom?.definition === live.definition && aloneFrom.focus === focus && aloneFrom.touched === touchedChain && aloneFrom.selected === selected && aloneFrom.one === focusBar?.one?.i && aloneFrom.all === (focusBar?.one !== undefined) && aloneFrom.pointing === (pointed?.only !== undefined)) return aloneNow;
+  aloneFrom = { definition: live.definition, focus, touched: touchedChain, selected, one: focusBar?.one?.i, all: focusBar?.one !== undefined, pointing: pointed?.only !== undefined };
   // An entity that is all there is is the scene.
   if (focus.at === "none") return shapesCount() > 1 || pointed?.only !== undefined ? { id: world.copies[selected]?.group ?? selected } : undefined;
-  const part = aloneOf(live.definition, focus, touchedChain, places, LIBRARY);
-  return part === undefined ? undefined : { ...part, id: `${world.copies[selected]?.group ?? selected} ${part.id}` };
+  // A component's values shown: the copy they are of, or every one.
+  const one = focusBar?.one;
+  const of: Focus = one !== undefined && one.i === undefined ? { at: "group", group: one.group } : focus;
+  const part = aloneOf(live.definition, of, one?.i === undefined ? touchedChain : [one.i + 1], places, LIBRARY);
+  return part === undefined ? undefined : { ...part, id: `${world.copies[selected]?.group ?? selected} ${part.id}${one?.i === undefined ? "" : ` ${one.i + 1}`}` };
 }
 
 /**
@@ -5848,7 +5854,7 @@ const restShows = () => aloneView !== undefined && dulled && !triedNow();
 function drawBackdrop(): void {
   if (!restShows()) return backdrop.hide();
   const view = { left: camera.left, top: -camera.top, width: camera.right - camera.left, height: camera.top - camera.bottom };
-  backdrop.show(renderer, world, notHidden, view, view, canvas.width, drawing.lit);
+  backdrop.show(renderer, world, notHidden, view, view, canvas.width, drawing.lit, drawing.ops !== undefined);
 }
 /** The names of what a path holds, and what they hold. */
 function heldIn(made: Made): string {
