@@ -5236,3 +5236,14 @@ In a session a quick stroke across went to another scene, and the textures are p
 - The scene has the room above the strip (56 px, 48 on a phone on its side); the picture of the first scene is kept at that size, under a new name (`stimmy.first.2`).
 
 Checked: type check, tests (`test/session.test.ts`), build; on an emulated iPhone 13, upright and on its side: quick strokes on the scene, one ending on the strip, swipes quick, slow and too short, both buttons, pressed fast, and a scene closing by itself; on a desktop, the mouse and keys. Not tried on a real phone.
+
+### Step 422: work is not lost, and four controls do what they say (the owner: "ensure they're all addressed")
+
+From a review by two agents who used the app without having read about it: the four findings where work was lost or a control did the wrong thing.
+
+- **Select all, then Delete, in the loop editor took one hit away.** The looper makes a loop's row afresh each time it is asked, and what was selected was gathered by row. Hits of one loop now have the same row (`picks`, `web/ui/loop-editor.ts`), so Delete, and a trig's condition, act on them all.
+- **Keep on the XY pad ended the loop** once it had faded. A loop the pad fades now `lasts` (`web/sources/loop.ts`): silent, it lets go of what it holds and goes on, and is as it was when Keep is let go of. The puck stays where the pad was kept.
+- **What is being made is kept as it is left** (`web/ui/drafts.ts`): a sound in the synthesizer and a sequence in its editor, by any way out, a reload included; the last eight of each, on the device. The browser's back closes the sheet rather than leaving the scene (`web/ui/sheet-back.ts`: an entry of its own while it is open). The synthesizer has Undo and Redo, so Clear, Dice and Mutate can be gone back on. Its way out, and the sequence editor's, say Back: neither always went to Sounds.
+- **An effect in the list opens on its values** (Appearance), with nothing that lays it out in copies. The error behind it is gone too: a path of effects was taken for an effect itself (`componentKind`, `src/scene/entity.ts`).
+
+Checked: type check, tests (`test/drafts.test.ts`, `test/loop.test.ts`, `test/layers.test.ts`), build; on an emulated iPhone 13, each of the four as the review had it, a sound left by Back and by a reload, and one kept in a built-in scene. Not tried on a real phone.
