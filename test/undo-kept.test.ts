@@ -21,3 +21,10 @@ test("a history is read back only for the scene as it is now", () => {
   assert.equal(readBack({ states: ["a", "b"], at: 1 }, "a"), undefined, "changed elsewhere since");
   for (const wrong of [undefined, null, "a", { states: "ab", at: 0 }, { states: [1], at: 0 }, { states: ["a"] }]) assert.equal(readBack(wrong, "a"), undefined);
 });
+
+test("a component of the scene's changed on its own page is one more step, and copies given as it is read are none", () => {
+  const scene = (components?: unknown) => JSON.stringify({ entities: { a: 1 }, ...(components === undefined ? {} : { components }) });
+  assert.deepEqual(readBack({ states: ["{}", scene(1), scene(9)], at: 1 }, scene(2)), { states: ["{}", scene(1), scene(2)], at: 2 });
+  assert.deepEqual(readBack({ states: ["{}", scene()], at: 1 }, scene(2), () => scene(2)), { states: ["{}", scene(2)], at: 1 });
+  assert.equal(readBack({ states: ["{}"], at: 0 }, scene(2)), undefined);
+});

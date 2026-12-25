@@ -21,7 +21,7 @@ export function unitOf({ type, about = "", choices, whole }: Pick<PropertyKind, 
 
 const SHARE = "0 to 1";
 const WORDS: Readonly<Record<string, string>> = {
-  time: "seconds", beat: "beats", hold: SHARE, tap: SHARE, drag: SHARE, "tap.ago": "seconds", "tap.x": "px", "tap.y": "px", "tap.far": "px",
+  time: "seconds", beat: "beats", tempo: "beats a minute", hold: SHARE, tap: SHARE, drag: SHARE, "tap.ago": "seconds", "tap.x": "px", "tap.y": "px", "tap.far": "px",
   "finger.on": SHARE, "finger.x": "px", "finger.y": "px", "finger.far": "px", near: SHARE,
   age: "seconds", life: "seconds", throw: "0, 1, 2 …", along: SHARE,
 };

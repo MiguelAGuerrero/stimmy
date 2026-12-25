@@ -25,10 +25,26 @@ export function kept({ states, at }: History): History {
   return { states: states.slice(from, to + 1), at: at - from };
 }
 
-/** A history read back, for a scene that is now `now`: none where it is another's, or of something else. */
-export function readBack(read: unknown, now: string): History | undefined {
+/**
+ * A history read back, for a scene that is now `now`: none where it is another's, or of something else. `asNow`
+ * says a state as one of today is written. Where only what the scene names for itself was changed since (a
+ * component of its own, edited on its page), that is one more step.
+ */
+export function readBack(read: unknown, now: string, asNow: (state: string) => string = (state) => state): History | undefined {
   const { states, at } = (typeof read === "object" && read !== null ? read : {}) as Partial<History>;
-  return Array.isArray(states) && states.every((it) => typeof it === "string") && typeof at === "number" && states[at] === now ? { states, at } : undefined;
+  if (!Array.isArray(states) || !states.every((it) => typeof it === "string") || typeof at !== "number" || states[at] === undefined) return undefined;
+  if (states[at] === now) return { states, at };
+  try {
+    const was = asNow(states[at]);
+    if (was === now) return { states: states.map((it, k) => (k === at ? now : it)), at };
+    if (bare(was) === bare(now)) return { states: [...states.slice(0, at + 1), now], at: at + 1 };
+  } catch { /* of something else */ }
+  return undefined;
+}
+/** A scene as text, but for what it names for itself. */
+function bare(state: string): string {
+  const { components: _components, formulas: _formulas, ...rest } = JSON.parse(state) as Record<string, unknown>;
+  return JSON.stringify(rest);
 }
 
 const STORE = "histories";

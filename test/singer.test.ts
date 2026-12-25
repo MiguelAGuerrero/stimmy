@@ -1,9 +1,10 @@
 // A component that comes with values of its own, its states and its voice, held
-// by a layout's copies (src/scene/component.ts, src/library/singer.ts).
+// by a layout's copies (src/scene/component.ts, web/scenes/singer.ts).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LIBRARY, SINGER } from "../src/library/index.ts";
+import { LIBRARY } from "../src/library/index.ts";
+import { SINGER } from "../web/scenes/singer.ts";
 import { chartsOf, createScene, shareRef, stepScene, valuesTaken, type Arrangement, type BehaviourUse, type Chart, type EntryUse, type EntityDefinition, type LibraryEntry, type Registry, type Scene } from "../src/scene/index.ts";
 import { CHOIR } from "../web/scenes/choir.ts";
 import type { Play } from "../web/sources/voice.ts";
@@ -19,7 +20,7 @@ const DOT: LibraryEntry = {
   knobs: { hue: { default: 25, min: 0, max: 360 }, size: { default: 10, min: 1, max: 100 } },
   makes: { count: 1, each: { dot: { kind: "disc", properties: { radius: "size", "fill.h": "hue" } } } },
 };
-const REGISTRY: Registry = { ...LIBRARY, entries: { ...LIBRARY.entries, dot: DOT } };
+const REGISTRY: Registry = { ...LIBRARY, entries: { ...LIBRARY.entries, singer: SINGER, dot: DOT } };
 const sceneOf = (arrangements: EntityDefinition["arrangements"]): Scene =>
   createScene({ entities: { it: { definition: { components: {}, arrangements, nodes: {}, links: [], properties: {}, exposes: { properties: [], events: {} } }, racks: [], position: { x: 0, y: 0 } } } }, REGISTRY);
 const value = (scene: Scene, key: string) => scene.entities.it!.state.values[key];
@@ -129,16 +130,16 @@ test("the choir is one Singer, held six times", () => {
 });
 
 test("a singer grouped in the editor is still there, its voices with it", () => {
-  const { definition, racks } = createScene(CHOIR, LIBRARY).entities.choir!;
-  const { definition: next } = pruned(grouped(definition, { in: { group: "singers", inner: [] }, key: "singer" }, LIBRARY).definition, racks, LIBRARY);
+  const { definition, racks } = createScene(CHOIR, REGISTRY).entities.choir!;
+  const { definition: next } = pruned(grouped(definition, { in: { group: "singers", inner: [] }, key: "singer" }, REGISTRY).definition, racks, REGISTRY);
   assert.deepEqual(Object.keys((next.arrangements!.singers as Arrangement).each), ["group"]);
 });
 
 test("one added by itself shows how it plays: its groups know the values it takes, given or its own", () => {
   const hue = (use: EntryUse) => {
-    const plays = playedIn(use, LIBRARY)!;
+    const plays = playedIn(use, REGISTRY)!;
     assert.equal(plays.group, "body");
-    const scene = createScene({ entities: { it: { definition: plays.definition, racks: [], position: { x: 0, y: 0 } } } }, LIBRARY);
+    const scene = createScene({ entities: { it: { definition: plays.definition, racks: [], position: { x: 0, y: 0 } } } }, REGISTRY);
     stepScene(scene, [], 1 / 60);
     return Object.entries(scene.entities.it!.state.values).find(([key]) => key.endsWith("robe.fill.h"))?.[1];
   };

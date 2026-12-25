@@ -1,5 +1,5 @@
 // What a formula may read of the scene as it runs, by the words a person reads
-// it by: how long it has run, in seconds and in beats, a hold, where and how long ago a tap landed, a
+// it by: how long it has run, in seconds and in beats, how fast the beat goes, a hold, where and how long ago a tap landed, a
 // finger. The nodes that work them out are data the registry gives
 // (src/library/senses.ts), so no input is named here. One that is read is
 // `Live`, and what reads it nodes, shared as those of any live value are.
@@ -16,6 +16,7 @@ import { atRest, isLive, type Emit, type Live, type Sums, type Val, type Vals } 
 export const SENSES = {
   time: 0,
   beat: 0,
+  tempo: 60,
   hold: 0,
   "hold.played": 0,
   tap: 0,
@@ -102,7 +103,7 @@ export function sensesOf(use: object, registry: Pick<Registry, "senses" | "entri
   };
   const live = (word: Sense): Live => ({ ref: write(senses.words[word]), at: SENSES[word] });
   const out: Record<string, Val> = others;
-  for (const word of ["time", "beat", "hold", PLAYED, "tap", "drag", "tap.ago", "finger.on"] as const) if (read.has(word)) out[`sense.${word}`] = live(word);
+  for (const word of ["time", "beat", "tempo", "hold", PLAYED, "tap", "drag", "tap.ago", "finger.on"] as const) if (read.has(word)) out[`sense.${word}`] = live(word);
   for (const what of ["tap", "finger"] as const) {
     if (!read.has(`${what}.x`) && !read.has(`${what}.y`)) continue;
     const { x = 0, y = 0, angle = 0, scale = 1 } = frame;

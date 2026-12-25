@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Component journey</title>
+<meta name="claude:search" content="A playable phone mockup of a scene editor. A group becomes a main component; its instances follow it, keep changes of their own, or are detached, in the same scene and in another. Dark editor look, with a row of steps to jump between.">
+<style>
+:root{color-scheme:dark;--panel:#0d0d15;--raised:#141623;--line:#23263a;--line2:#363b60;--text:#e4e6f0;--dim:#a0a6be;--accent:#8a9aff;--bin:#ff9a8a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;padding:20px 12px 32px;background:#1b1c28;color:var(--text);font:15px/1.35 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:860px;margin:auto;display:grid;grid-template-rows:auto auto 1fr;grid-template-columns:minmax(0,1fr) 390px;gap:12px 48px;align-content:start}
+h1{font-size:22px;margin:0;grid-column:1}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#steps{grid-column:1;display:grid;gap:4px;align-content:start;margin:0;padding:0;list-style:none}
+#steps button{display:block;width:100%;min-height:48px;padding:10px 14px;border-radius:10px;text-align:left}
+#steps small{display:block;color:var(--dim);font-size:13px}
+#steps [aria-current]{background:#29336b}
+#phone{grid-column:2;grid-row:1/4;position:relative;height:664px;border:1px solid var(--line2);border-radius:28px;overflow:hidden;background:#000;display:flex;flex-direction:column}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr);gap:12px;max-width:390px}h1{font-size:18px}
+#steps{display:flex;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:0 12px}#steps li{flex:none}#steps button{min-height:44px;padding:0 14px;border:1px solid var(--line2);border-radius:22px;white-space:nowrap}#steps small{display:none}
+#phone{grid-column:1;grid-row:auto;height:min(664px,calc(100dvh - 150px));min-height:560px}}
+.top{display:flex;align-items:center;gap:6px;height:48px;flex:none;padding:0 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+.top .play{padding:0 14px;height:32px;border-radius:7px;background:var(--accent);color:#0b0c13;font-weight:600;display:grid;place-items:center}
+.top .name{display:flex;align-items:center;gap:4px;height:44px;padding:0 6px;font-weight:600}.top .name svg{transform:rotate(90deg);color:var(--dim)}
+.top span{flex:1}.ic{display:grid;place-items:center;width:40px;height:44px;flex:none;color:var(--dim)}.ic[disabled]{opacity:.3}
+svg.i{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+#scene{flex:1;min-height:0;position:relative}#scene>svg{position:absolute;inset:0;width:100%;height:100%}
+#scene g.l{transition:opacity .2s;cursor:pointer}
+#toast{position:absolute;left:50%;bottom:284px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:0 14px;min-height:40px;border-radius:20px;background:#29336b;white-space:nowrap}#toast[hidden]{display:none}
+#toast button{color:#b9c3ff;min-height:40px}
+.drawer{height:272px;flex:none;padding:8px 12px;background:var(--panel);border-top:1px solid var(--line2);border-radius:16px 16px 0 0;display:flex;flex-direction:column}
+.grab{width:40px;height:4px;border-radius:2px;background:var(--line2);margin:0 auto 4px;flex:none}
+.head{display:flex;align-items:center;gap:6px;height:44px;flex:none;font-weight:600}.head button.crumb{color:var(--accent);font-weight:400;height:44px}
+.head .add{margin-left:auto;border:1px dashed var(--line2);border-radius:20px;height:38px;padding:0 16px;color:var(--accent);font-weight:400}
+.list{flex:1;overflow-y:auto;scrollbar-width:none;display:grid;gap:2px;align-content:start}
+.row{display:flex;align-items:center;height:50px;border:1px solid transparent;border-radius:10px;padding-left:6px}
+.row.on{border-color:var(--accent)}
+.row .go{flex:1;display:flex;align-items:center;gap:10px;height:48px;text-align:left}
+.face{position:relative;flex:none;display:grid;place-items:center;width:46px;height:38px;border:1px solid var(--line2);border-radius:6px;background:#000;overflow:hidden}
+.face svg.pic{width:100%;height:100%}
+.stack{overflow:visible;box-shadow:3px -3px 0 -1px var(--panel),3px -3px 0 0 var(--line2)}
+.words b{display:block;font-weight:500;font-size:14.500px;white-space:nowrap}.words small{display:block;color:var(--dim);font-size:12.500px;white-space:nowrap}
+.act{flex:none;height:46px;padding:0 9px;color:var(--accent)}.ic.save{color:var(--accent)}.ic.bin{color:var(--bin)}
+.row input{flex:1;height:36px;width:80px;margin:0 6px 0 0;padding:0 10px;border:1px solid var(--accent);border-radius:8px;background:#0b0c13;color:var(--text);font:16px Inter,system-ui,sans-serif}
+.ok{flex:none;height:36px;padding:0 14px;margin-right:6px;border-radius:18px;background:var(--accent);color:#0b0c13;font-weight:600}
+.all{color:var(--dim);font-size:13px;height:20px;flex:none}.all b{color:var(--text);font-weight:600}
+.hue{display:flex;align-items:center;gap:12px;height:44px;flex:none}
+input[type=range]{flex:1;height:44px;margin:0;background:none;appearance:none;-webkit-appearance:none;touch-action:none}
+input[type=range]::-webkit-slider-runnable-track{height:10px;border-radius:5px;background:linear-gradient(90deg,hsl(0 80% 60%),hsl(60 80% 60%),hsl(120 80% 60%),hsl(180 80% 60%),hsl(240 80% 65%),hsl(300 80% 60%),hsl(360 80% 60%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-8px;border-radius:50%;background:#fff;border:0}
+input[type=range]::-moz-range-track{height:10px;border-radius:5px;background:linear-gradient(90deg,red,yellow,lime,cyan,blue,magenta,red)}
+h2{font-size:13px;font-weight:500;color:var(--dim);margin:4px 0 0}
+.tiles{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;flex:none}.tile{flex:none;width:76px;text-align:center;font-size:13px;padding-bottom:4px}.tile .face{width:76px;height:54px;margin-bottom:3px}
+#menu{position:absolute;z-index:3;top:44px;left:74px;width:190px;padding:6px;border:1px solid var(--line2);border-radius:12px;background:var(--raised);box-shadow:0 10px 30px #000}#menu[hidden]{display:none}
+#menu button{display:flex;align-items:center;gap:8px;width:100%;height:44px;padding:0 10px;border-radius:8px;text-align:left}#menu [aria-current]{background:#29336b}
+.next{animation:n 1.6s infinite;border-radius:10px}@keyframes n{0%{box-shadow:0 0 0 0 #ffc46baa}70%,100%{box-shadow:0 0 0 9px #ffc46b00}}
+@media(prefers-reduced-motion:reduce){.next{animation:none;box-shadow:0 0 0 2px #ffc46b}}
+.seg{display:flex;flex:none;height:44px;padding:3px;border:1px solid var(--line2);border-radius:12px;background:#0b0c13}
+.seg button{flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:9px;white-space:nowrap;font-size:14px}.seg [aria-pressed=true]{background:#29336b}
+#mode{grid-column:1;display:flex;align-items:center;gap:12px;flex-wrap:wrap}#mode .seg{flex:1 1 230px}
+.val{display:grid;grid-template-columns:52px minmax(0,1fr) 40px;align-items:center;height:50px;flex:none}.val.own>span{color:var(--accent)}
+.val .plain::-webkit-slider-runnable-track{background:linear-gradient(90deg,#23263a,var(--accent))}.val .plain::-moz-range-track{background:linear-gradient(90deg,#23263a,var(--accent))}
+.words small.m{color:var(--accent)}.home{display:flex;align-items:center;gap:2px;height:44px;color:var(--accent)}
+.ic[hidden]{visibility:hidden;display:grid}.val:first-of-type{margin-top:6px}
+.new::after{content:"";display:inline-block;width:7px;height:7px;margin-left:6px;border-radius:50%;background:#ffc46b;vertical-align:middle}
+@media(max-width:860px){#phone{height:min(640px,calc(100dvh - 196px));min-height:540px}main{grid-template-rows:none}}
+</style></head><body><main>
+<h1>One main, and its instances</h1>
+<ol id="steps"></ol>
+<div id="mode"><span>Other scenes</span><div class="seg" role="group" aria-label="Other scenes"><button data-follow="0">Ask first</button><button data-follow="1">Follow at once</button></div></div>
+<section id="phone" aria-label="The editor on a phone"></section>
+</main><script>
+{
+const $=(s,e=document)=>e.querySelector(s);
+const I=(d)=>`<svg class="i" viewBox="0 0 20 20" aria-hidden="true">${d}</svg>`;
+const ic={eye:I('<path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z"/><circle cx="10" cy="10" r="2"/>'),chev:I('<path d="M8 5l5 5-5 5"/>'),back:I('<path d="M12 5l-5 5 5 5"/>'),bin:I('<path d="M3.500 5.500h13M8 5.500v-2h4v2M5.500 5.500l.8 11h7.400l.8-11M8.500 8.500v5.500M11.500 8.500v5.500"/>'),comp:I('<path d="M10 2.500l6.500 3.750v7.500L10 17.500l-6.500-3.750v-7.500z"/><path d="M3.500 6.250L10 10l6.500-3.750M10 10v7.500"/>'),undo:I('<path d="M7 4L3.500 7.500 7 11"/><path d="M3.500 7.500H12a4.500 4.500 0 0 1 0 9H8"/>'),main:I('<path d="M10 2.500l6.500 3.750v7.500L10 17.500l-6.500-3.750v-7.500z" fill="currentColor" fill-opacity=".45"/><path d="M3.500 6.250L10 10l6.500-3.750M10 10v7.500"/>'),reset:I('<path d="M4 10a6 6 0 1 0 2-4.500"/><path d="M4 3v3h3"/>'),cut:I('<path d="M8 12l-2 2a2.800 2.800 0 0 1-4-4l2-2M12 8l2-2a2.800 2.800 0 0 1 4 4l-2 2M7 3v2M3 7h2M13 17v-2M17 13h-2"/>'),grip:I('<path d="M4 7h12M4 10h12M4 13h12"/>')};
+const esc=(s)=>s.replace(/[&<>"]/g,(c)=>`&#${c.charCodeAt()};`);
+const SPOTS=[[195,120,1],[92,92,.68],[300,80,.6],[130,190,.8],[290,185,.75]];
+// One main, in the scene it was made in. Everything else is an instance: what the main is, under what is its own (`own`).
+const start=()=>({scene:"Pond",view:"list",on:0,from:null,name:null,main:{hue:36,glow:45},shared:false,follow:false,Pond:[{kind:"group"}],Night:[],took:null});
+let s=start(),past=[],toast=null,menu=false,naming=false,step=0;
+const things=()=>s[s.scene],it=()=>things()[s.on];
+// Another scene has the main as it was when it last took it, unless it follows.
+const base=(scene)=>scene==="Pond"||s.follow||s.took===null?s.main:s.took;
+const look=(t,scene=s.scene)=>t.kind==="detached"?t.own:t.kind==="instance"?{...base(scene),...t.own}:s.main;
+const behind=()=>s.scene==="Night"&&s.Night.some((t)=>t.kind==="instance")&&!s.follow&&JSON.stringify(s.took)!==JSON.stringify(s.main);
+const lantern=({hue,glow},part)=>{const c=(l,a=1)=>`hsl(${hue} 85% ${l}% / ${a})`,g=.45+glow/45*.55;
+ return `<circle r="${58*g}" fill="${c(60,.12)}"/><circle r="${43*g}" fill="${c(60,.18)}"/><path d="M0-26V-62" stroke="#9a8f86" stroke-width="2"/><ellipse rx="25" ry="28" fill="${c(62)}"/><ellipse rx="12" ry="28" fill="${c(76,.7)}"/><path d="M-11-27h22M-11 27h22" stroke="#5b3a2c" stroke-width="5" stroke-linecap="round"/>`};
+const pic=(inner,box="-62 -62 124 124")=>`<svg class="pic" viewBox="${box}" aria-hidden="true">${inner}</svg>`;
+const water=(night)=>pic(`<rect x="-62" y="-62" width="124" height="124" fill="${night?"#0b1030":"#0c2030"}"/><path d="M-62 20Q-30 8 0 20T62 20V62H-62z" fill="${night?"#1a2255":"#17485c"}"/>`);
+
+const act=(change,say)=>{past.push(JSON.stringify(s));change();toast=say?{say,undo:true}:null;draw()};
+const make=(name)=>{s.name=name;s.Pond[0]={kind:"main"}};
+const put=()=>{if(s.scene==="Night"&&!s.Night.some((t)=>t.kind==="instance"))s.took={...s.main};things().push({kind:"instance",own:{}});s.on=things().length-1;s.view="list"};
+const made=()=>{make("Lantern");put();put();s.on=0};
+const there=()=>{made();s.main.hue=350;s.Pond[2].own={glow:85};s.shared=true;s.scene="Night";put();put();s.on=0};
+const STEPS=[
+ ["Make the main","The group becomes the main component, where it is",()=>{}],
+ ["Add instances","First in Add. Each is an instance of the main",()=>{make("Lantern");s.view="add"}],
+ ["Edit the main","Every instance in the scene follows as you drag",()=>{made();s.view="in"}],
+ ["Just this one","An instance keeps a value of its own, and follows the main in the rest",()=>{made();s.main.hue=350;s.on=2;s.view="in"}],
+ ["Put it in the library","Once, and only on the main",()=>{made();s.main.hue=350;s.Pond[2].own={glow:85}}],
+ ["Another scene","It gets instances. The main stays in Pond",()=>{made();s.main.hue=350;s.Pond[2].own={glow:85};s.shared=true;s.scene="Night";s.view="add"}],
+ ["Edit it there","Three ways: this one, the main, or detached",()=>{there();s.view="in"}],
+ ["The main, from there","Goes to Pond, and back to Night",()=>{there();s.Night[1].own={glow:90};s.scene="Pond";s.from="Night";s.on=0;s.view="in"}],
+ ["Night takes it","What is an instance's own stays",()=>{there();s.Night[1].own={glow:90};s.main.hue=190}]];
+const label=(k)=>{const t=things()[k];if(t.kind==="group")return"group";const n=things().slice(0,k+1).filter((x)=>x.kind!=="group").length;return s.name+(n>1?` ${n}`:"")};
+const sub=(t)=>t.kind==="main"?'<small class="m">Main</small>':t.kind==="instance"?`<small>Instance${Object.keys(t.own).length?` · own ${Object.keys(t.own).map((k)=>k==="hue"?"colour":k).join(", ")}`:""}</small>`:"<small>Group · 3 inside</small>";
+const rowOf=(k)=>{const t=things()[k],on=s.on===k,face=`<span class="face ${t.kind==="group"||t.kind==="detached"?"stack":""}">${pic(lantern(look(t)))}</span>`;
+ if(naming&&on)return`<div class="row on">${face}&nbsp;&nbsp;<input id="name" aria-label="Name" value="Lantern" maxlength="14" autocomplete="off"><button class="ok next" data-do="named">Make</button></div>`;
+ const go=(step===3&&t.kind==="instance"&&on)||(step===2&&t.kind==="main")||(step===6&&on);
+ return`<div class="row ${on?"on":""}"><button class="go ${go?"next":""}" data-row="${k}">${face}<span class="words"><b>${esc(label(k))}</b>${sub(t)}</span></button>${!on?"":t.kind==="group"?`<button class="ic save next" data-do="make" aria-label="Make component" title="Make component">${ic.comp}</button>`:t.kind==="main"?(s.shared?"":`<button class="act ${step===4?"next":""}" data-do="share">＋ Library</button>`):""}${on&&t.kind!=="main"?`<button class="ic bin" data-do="bin" aria-label="Remove">${ic.bin}</button>`:""}<span class="ic">${t.kind==="main"?`<span style="color:var(--accent);display:grid">${ic.main}</span>`:ic.grip}</span></div>`};
+const slider=(key,name,cls)=>{const t=it(),own=t.kind==="instance"&&t.own[key]!==undefined;return`<div class="val ${own?"own":""}"><span>${name}</span><input class="${cls}" id="${key}" type="range" min="0" max="${key==="hue"?360:100}" value="${look(t)[key]}" aria-label="${name}"><button class="ic" data-reset="${key}" aria-label="Back to the main's ${name}" title="Back to the main's" ${own?"":"hidden"}>${ic.reset}</button></div>`};
+const views={
+ list:()=>`<div class="head">${s.scene}<button class="add ${step===1||step===5?"next":""}" data-do="add">＋ Add</button></div>${behind()?`<div class="row" style="border-color:#ffc46b;flex:none;margin-bottom:4px"><span class="go"><span class="face">${pic(lantern(s.main))}</span><span class="words"><b>${esc(s.name)} changed</b><small>Main, in Pond</small></span></span><button class="act next" data-do="update">Update</button></div>`:""}<div class="list">${things().map((_,k)=>rowOf(k)).join("")}<div class="row"><span class="go"><span class="face">${water(s.scene==="Night")}</span><span class="words"><b>water</b></span></span><span class="ic">${ic.grip}</span></div></div>`,
+ add:()=>{const shape=(name,d)=>`<span class="tile"><span class="face">${pic(d)}</span>${name}</span>`,has=s.name!==null&&(s.scene==="Pond"||s.shared);
+  return`<div class="head"><button class="ic" data-do="list" aria-label="Back">${ic.back}</button>Add</div><div class="list">${has?`<h2>${s.scene==="Pond"?"This scene":"Library"}</h2><div class="tiles"><button class="tile" data-do="put" aria-label="Add ${esc(s.name)}"><span class="face next">${pic(lantern(base(s.scene)))}</span>${esc(s.name)}</button></div>`:""}<h2>Shapes</h2><div class="tiles">${shape("circle",'<circle r="30" fill="#b9c3ff"/>')}${shape("star",'<path d="M0-34L10-11 34-9 16 7 21 31 0 18-21 31-16 7-34-9-10-11z" fill="#b9c3ff"/>')}${shape("box",'<rect x="-28" y="-28" width="56" height="56" fill="#b9c3ff"/>')}${shape("petal",'<path d="M0-36Q34 0 0 36Q-34 0 0-36z" fill="#b9c3ff"/>')}</div></div>`},
+ in:()=>{const t=it(),n=s.Pond.filter((x)=>x.kind==="instance").length;
+  const top=s.from!==null?`<button class="home next" data-do="return">${ic.back}${s.from}</button>&nbsp;<b>${esc(s.name)}</b>&nbsp;<span style="color:var(--accent);display:grid">${ic.main}</span>`:`<button class="ic" data-do="list" aria-label="Back">${ic.back}</button><button class="crumb" data-do="list">${s.scene}</button>›&nbsp;${esc(label(s.on))}`;
+  const choose=t.kind==="instance"?`<div class="seg" role="group" aria-label="What to edit"><button aria-pressed="true">This one</button><button class="${step===6?"next":""}" data-do="tomain">${ic.main}Main${s.scene==="Night"?" in Pond":""}</button><button data-do="detach">${ic.cut}Detach</button></div>`:"";
+  return`<div class="head">${top}</div>${choose}${slider("hue","colour","")}${slider("glow","glow","plain")}<div class="all">${t.kind==="main"&&n>0?`Editing <b>the main</b>, ${n} instance${n>1?"s follow":" follows"}`:""}</div>`}};
+const picture=()=>{const n=s.scene==="Night";return`<svg viewBox="0 0 390 300" preserveAspectRatio="xMidYMid slice" aria-label="${s.scene}"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${n?"#070a20":"#0a1622"}"/><stop offset="1" stop-color="${n?"#1b1f52":"#1d4a5b"}"/></linearGradient></defs><rect x="-300" y="-300" width="990" height="900" fill="url(#sky)"/>${n?[[40,30],[120,55],[250,28],[340,60],[70,130],[210,60],[360,140]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="1.600" fill="#dfe4ff"/>`).join(""):""}<path d="M-300 238Q-150 222 0 238T300 238T600 238V600H-300z" fill="${n?"#11153c":"#123849"}"/>${things().map((t,k)=>{const[x,y,z]=SPOTS[k%5];return`<ellipse cx="${x}" cy="${252+z*18}" rx="${34*z}" ry="5" fill="hsl(${look(t).hue} 85% 62% / .35)"/><g class="l" data-row="${k}" transform="translate(${x} ${y}) scale(${z})" opacity="${s.view==="list"&&s.on!==k?.55:1}">${lantern(look(t))}</g>`}).join("")}</svg>`};
+const drawSteps=()=>{$("#steps").innerHTML=STEPS.map(([a,b],k)=>`<li><button data-step="${k}" ${k===step?'aria-current="step"':""}>${a}<small>${b}</small></button></li>`).join("")};
+const draw=()=>{
+ $("#phone").innerHTML=`<div class="top"><span class="play" style="flex:none">Play</span><button class="name ${step===4&&s.shared?"next":""}" data-do="menu" aria-expanded="${menu}">${s.scene}${ic.chev}</button><span></span><button class="ic" data-do="undo" aria-label="Undo" ${past.length?"":"disabled"}>${ic.undo}</button></div><div id="scene">${picture()}</div><div id="menu" ${menu?"":"hidden"}>${["Pond","Night"].map((n)=>`<button data-scene="${n}" ${n===s.scene?'aria-current="true"':""}>${n}</button>`).join("")}</div><div id="toast" role="status" ${toast?"":"hidden"}>${toast?esc(toast.say):""}${toast?.undo?'<button data-do="undo">Undo</button>':""}</div><div class="drawer"><div class="grab"></div>${views[s.view]()}</div>`;
+ document.querySelectorAll("[data-follow]").forEach((b)=>b.setAttribute("aria-pressed",String((b.dataset.follow==="1")===s.follow)));
+ const box=$("#steps"),kept=box.scrollLeft;drawSteps();box.scrollLeft=kept;
+ if(draw.step!==step){const b=$("#steps [aria-current]");box.scrollLeft=b.offsetLeft-box.offsetLeft-60;draw.step=step}};
+const jump=(k)=>{const follow=s.follow;s=start();s.follow=follow;past=[];toast=null;menu=naming=false;step=k;STEPS[k][2]();draw()};
+const named=()=>{const name=$("#name").value.trim()||"Lantern";naming=false;step=1;act(()=>make(name),`${name} is the main`)};
+const DO={menu:()=>{menu=!menu;draw()},make:()=>{naming=true;draw();$("#name").select()},named,
+ add:()=>{s.view="add";toast=null;naming=false;draw()},
+ list:()=>{const t=it();if(step===2&&t.kind==="main"&&past.length)step=3;else if(step===3&&Object.keys(t.own??{}).length){step=4;s.on=0}s.view="list";toast=null;draw()},
+ put:()=>{if(things().length>4)return;if(s.scene==="Night")step=6;else if(things().length>1)step=Math.max(step,2);act(put,`${s.name} added`)},
+ share:()=>{step=4;act(()=>{s.shared=true},`${s.name} is in the library`)},
+ tomain:()=>{const from=s.scene==="Night"?"Night":null;if(from)step=7;s.scene="Pond";s.on=s.Pond.findIndex((t)=>t.kind==="main");s.view="in";s.from=from;past=[];toast=null;draw()},
+ return:()=>{s.scene=s.from;s.from=null;s.on=0;s.view="list";step=8;past=[];toast=null;draw()},
+ detach:()=>act(()=>{const t=it();things()[s.on]={kind:"detached",own:{...look(t)}};s.view="list"},`${label(s.on)} detached`),
+ update:()=>{const n=s.Night.filter((t)=>t.kind==="instance").length;act(()=>{s.took={...s.main}},`${n} updated`)},
+ bin:()=>act(()=>{things().splice(s.on,1);s.on=0},"Removed"),
+ undo:()=>{if(past.length){const {follow}=s;s=JSON.parse(past.pop());s.follow=follow}toast=null;naming=false;draw()}};
+document.addEventListener("click",(e)=>{const b=e.target.closest("[data-do],[data-row],[data-scene],[data-step],[data-reset],[data-follow]");
+ if(!b){if(menu){menu=false;draw()}return}
+ const d=b.dataset;if(d.do!=="menu")menu=false;
+ if(d.follow){s.follow=d.follow==="1";if(!s.follow&&s.took!==null)s.took={...s.main};return draw()}
+ if(d.step)return jump(+d.step);
+ if(d.reset)return act(()=>{delete it().own[d.reset]});
+ if(d.do)return DO[d.do]();
+ if(d.scene){s.scene=d.scene;s.view="list";s.on=0;s.from=null;past=[];toast=null;naming=false;if(d.scene==="Night"&&step<5)step=5;return draw()}
+ naming=false;const k=+d.row,same=s.on===k;s.on=k;toast=null;s.view=same&&s.view==="list"&&it()&&it().kind!=="group"?"in":"list";draw()});
+document.addEventListener("keydown",(e)=>{if(e.target.id!=="name")return;if(e.key==="Enter")named();if(e.key==="Escape"){naming=false;draw()}});
+let sliding=false;
+document.addEventListener("input",(e)=>{const key=e.target.id;if(key!=="hue"&&key!=="glow")return;if(!sliding){past.push(JSON.stringify(s));sliding=true}
+ const t=it();(t.kind==="main"?s.main:t.own)[key]=+e.target.value;$("#scene").innerHTML=picture();$('[aria-label="Undo"]').disabled=false;
+ if(t.kind==="instance"){const v=e.target.closest(".val");v.classList.add("own");$("button",v).hidden=false}});
+document.addEventListener("change",(e)=>{if(e.target.type==="range")sliding=false});
+draw();
+}
+</script></body></html>

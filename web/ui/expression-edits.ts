@@ -386,7 +386,7 @@ const from = <T extends { readonly from?: string }>(move: T, output: string | un
 /** Whether what moves can be read by the value's formula: motions multiplied, a setting that changes from copy to copy. */
 export const movesInside = ({ at }: Value): boolean => at !== undefined && at.scene.length > 0;
 /** Whether a call is to one of the group's own functions, which is written as a motion's is. */
-const callsOwn = ({ at }: Value, text: string): boolean => Object.hasOwn(at?.root.functions ?? {}, /^[A-Za-z_]\w*/.exec(text)?.[0] ?? "");
+const callsOwn = ({ at }: Value, text: string): boolean => Object.hasOwn(at?.functions ?? {}, /^[A-Za-z_]\w*/.exec(text)?.[0] ?? "");
 /** Why the parts that are no links cannot be written on this value: one that holds a number alone cannot read what moves, but by a link. */
 function unsaid(value: Value, left: readonly Term[]): string | undefined {
   if (movesInside(value)) return undefined;

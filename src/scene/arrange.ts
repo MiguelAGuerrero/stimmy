@@ -57,6 +57,7 @@
 
 import type { Link, Node, Property, Shape } from "../core/index.ts";
 import { CONSTANTS, evaluate, FUNCTIONS, hash, namesIn, withNumbers, withOwn, type Formula, type OwnFunctions, type Scope } from "./formula.ts";
+import { formulaOf, formulaRef, rootWritten } from "./named.ts";
 import { curved } from "./curved.ts";
 import { type Emitting, emitted, thrownBy } from "./emit.ts";
 import { atRest, isLive, restsOf, Sums, workOut, type Emit, type Live, type Val, type Vals } from "./live.ts";
@@ -375,6 +376,8 @@ export interface LibraryEntry {
   readonly racks?: Readonly<Record<string, RackDefinition>>;
   /** And its states: a chart on "@", which each copy of what uses it has for itself. */
   readonly charts?: Readonly<Record<string, Chart>>;
+  /** And formulas of its own, which only it knows (named.ts). */
+  readonly functions?: OwnFunctions;
   /** For a layout that gives each copy a room of its own ("slot.w", "slot.h"), as CSS's do: which, laid out by the registry's `layOut`, its copies reading theirs as "cell.x", "cell.y", "cell.w" and "cell.h". */
   readonly container?: Container;
   /** For a shape: how it first takes the room it is put in, when not fitted to it. */
@@ -607,6 +610,8 @@ interface Making {
   readonly sizes: Map<object, Map<string, Size | undefined>>;
   /** By group (the root, or one a component keeps, by its name): properties each of its copies has for itself (`ownOf`), in place of the control's: what a reach plays a copy at a time. */
   own?: ReadonlyMap<string, ReadonlySet<string>>;
+  /** By group, as `own` is: the scene's formulas each of its copies works out for itself. */
+  named?: ReadonlyMap<string, readonly string[]>;
   /** The layouts whose looks follow the touch, as they are made. */
   readonly touching: Touching[];
 }
@@ -1053,6 +1058,10 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
     for (const step of made.steps ?? []) runStep(step, copyEnv, doing, making);
     const local: LiveFrame = { x: sums.multiply(values.x!, laid.wide), y: sums.multiply(values.y!, laid.tall), angle: values.angle!, scale: thrown === undefined ? values.scale! : sums.multiply(values.scale!, thrown.lives) };
     const handed = handedDown(values);
+    for (const one of (as === undefined ? undefined : all.named?.get(as)) ?? []) {
+      const value = workOut(formulaBody(one, making.registry), scopeOf({ ...copyEnv, numbers: { ...numbers, "at.x": local.x, "at.y": local.y } }), sums);
+      making.emit({ op: "add", a: isLive(value) ? value.ref : value, b: 0 }, ownOf(as!, i, formulaRef(one)));
+    }
     if (gives?.[i]?.hue !== undefined) handed["given.hue"] = gives[i]!.hue!;
     const holding = heldBy(made, i, { ...env, numbers: { ...numbers, "at.x": local.x, "at.y": local.y }, values: handed }, values, spaced, making, gives?.[i]);
     const handedMoves = Object.fromEntries(Object.entries(doing.moves).filter(([key]) => !(FRAME as readonly string[]).includes(key)));
@@ -1419,7 +1428,8 @@ function sizeOf(made: Exclude<Made, Hole>, env: Env, making: Making, sized = fal
 }
 
 /** The box round all a group makes, at rest, in its own frame; undefined when nothing in it has one. */
-export function sizeOfGroup(root: ArrangementRoot, registry: Registry): Size | undefined {
+export function sizeOfGroup(written: ArrangementRoot, registry: Registry): Size | undefined {
+  const root = rootWritten(written, registry);
   const { parent: _parent, path: _path, reach: _reach, ...made } = root;
   try {
     return sizeOf(made as Exclude<Made, Hole>, { numbers: {}, knobs: {}, values: {} }, makingFor(registry, "size", root, FUNCTIONS));
@@ -1755,9 +1765,12 @@ export interface Arranged {
  * worked out here, once; the components' place and properties are rests.
  * Of what is `driven`, a copy reads its own version of what `each` has for its
  * group (the root by its name, or one a component keeps): any control of its
- * steps or of what it holds, but not the group's path itself.
+ * steps or of what it holds, but not the group's path itself. `named` is which
+ * of the scene's formulas are worked out for each copy of a group, as nodes
+ * (`ownOf` of `formulaRef`): what a link or an arrow there reads.
  */
-export function arrangeAll(name: string, use: ArrangementRoot, registry: Registry, driven: (property: string) => boolean = () => false, each: ReadonlyMap<string, ReadonlySet<string>> = new Map(), racks: ReadonlyMap<string, string> = new Map()): Arranged {
+export function arrangeAll(name: string, use: ArrangementRoot, registry: Registry, driven: (property: string) => boolean = () => false, each: ReadonlyMap<string, ReadonlySet<string>> = new Map(), racks: ReadonlyMap<string, string> = new Map(), named: ReadonlyMap<string, readonly string[]> = new Map()): Arranged {
+  use = rootWritten(use, registry);
   // The components it uses, put in their places; what of them has controls is only what their own motions are on.
   const written = use;
   use = withComponents(name, use, registry).root;
@@ -1798,6 +1811,7 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
   }
   let making = makingFor(registry, name, use, FUNCTIONS, live);
   making.sums.play = playerFor(registry, name, making.emit);
+  if (named.size > 0) making.named = named;
   if (own_.size > 0) making.own = new Map([...own_].map(([group, has]) => [group, new Set(Object.keys(has))]));
   // A group of copies has a path, an unseen component they are nested in (docs/path-plan.md): one shape alone has none.
   const isPath = resolvesToArrangement(made, registry);
@@ -1824,11 +1838,40 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
   }
   if (isPath) making.out[(anchor = pathName(name))] = drawsItself(registry, path, live?.get(made)?.place) ? { ...own[pathName(name)]!, traces: use } : own[pathName(name)]!;
   // What the scene is doing, where a formula reads it: places in the group's own frame, moving as that does.
-  const senses = sensesOf(use, registry, isPath ? { ...frameOf(path), ...live?.get(made)?.place } : {}, name, making.sums, making.emit, racks);
+  const asked = [...new Set([...named.values()].flat())].map((one) => formulaBody(one, registry));
+  const senses = sensesOf(asked.length === 0 ? use : { use, asked }, registry, isPath ? { ...frameOf(path), ...live?.get(made)?.place } : {}, name, making.sums, making.emit, racks);
   make(made, name, { frame: isPath ? HOME : { ...frameOf(path), ...placed }, anchor }, { numbers: senses, knobs: {}, values: sceneRoom(use, registry) }, {}, 0, making, undefined, isPath || path === undefined ? undefined : { layers: {}, opacity: placed.opacity ?? path.opacity, looks: looksOf(path) }, laidBy(path, live?.get(made)?.place));
   const { [pathName(name)]: _path, ...inside } = own;
   if (making.emits === true) prune(making);
   return { components: making.out, controls: inside, nodes: making.nodes, links: making.links, own: own_, touching: making.touching };
+}
+
+/** What the scene's formula `name`, one that takes nothing, says: every call in it written out. */
+export function formulaBody(name: string, registry: Pick<Registry, "functions">): string {
+  const functions = registry.functions ?? {};
+  if (!Object.hasOwn(functions, name)) throw new Error(`there is no formula called "${name}"`);
+  if (functions[name]!.params.length > 0) throw new Error(`"${name}" takes ${functions[name]!.params.join(" and ")}, so it is no value by itself: only a formula can call it`);
+  return withOwn(functions[name]!.body, functions, [name]);
+}
+
+/** The scene's formulas `names` as an entity has them, by nodes named `formulaRef`: what is read outside any group's copies. One that `kept` has for each copy and reads the copy is nothing here. */
+export function formulaNodes(names: Iterable<string>, registry: Registry, kept: ReadonlySet<string>, racks: ReadonlyMap<string, string>): Record<string, Node> {
+  const bodies = [...names].map((name) => [name, formulaBody(name, registry)] as const);
+  if (bodies.length === 0) return {};
+  const making = makingFor(registry, "formulas ", { count: 1, each: {} }, FUNCTIONS);
+  making.sums.play = playerFor(registry, "formulas ", making.emit);
+  const senses = sensesOf({ bodies: bodies.map(([, body]) => body) }, registry, {}, "formulas ", making.sums, making.emit, racks);
+  const scope = scopeOf({ numbers: senses, knobs: {}, values: {} });
+  for (const [name, body] of bodies) {
+    let value: Val = 0;
+    try {
+      value = workOut(body, scope, making.sums);
+    } catch (error) {
+      if (!kept.has(name)) throw new Error(`the formula "${name}": ${error instanceof Error ? error.message : String(error)}`);
+    }
+    making.emit({ op: "add", a: isLive(value) ? value.ref : value, b: 0 }, formulaRef(name));
+  }
+  return making.nodes;
 }
 
 /** The controls of a group whose components are put in place: those of the group as written, and of its components what their motions drive. */
@@ -2225,7 +2268,7 @@ export function arrange(name: string, use: ArrangementRoot, registry: Registry, 
 }
 
 /** Whether a node of an entity was made by an arrangement's moves (and is made afresh with it). */
-export const isMadeNode = (id: unknown): boolean => typeof id === "string" && id.startsWith("~");
+export const isMadeNode = (id: unknown): boolean => typeof id === "string" && (id.startsWith("~") || formulaOf(id) !== undefined);
 
 /** A control's name (`controlName`) at the start of a reference to one of its properties. */
 const OF_CONTROL = /^.* \((?:path|each|.+, over)\)(?=\.)/;
@@ -2239,7 +2282,7 @@ const OF_CONTROL = /^.* \((?:path|each|.+, over)\)(?=\.)/;
  * (the editor's Open as components) is, and its links are the entity's.
  */
 export function isMadeLink(link: Link, definition: { readonly components?: Readonly<Record<string, ComponentUse>> }): boolean {
-  if (isMadeNode(link.from)) return true;
+  if (typeof link.from === "string" && link.from.startsWith("~")) return true;
   if (link.blend !== "set" || link.scale !== 1) return false;
   const control = OF_CONTROL.exec(link.from)?.[0];
   if (control === undefined) return false;
@@ -2259,6 +2302,7 @@ const STEADY: Functions = { ...FUNCTIONS, hash: { fn: () => 0.5 } };
 
 /** An arrangement root resolved: its entry uses followed down to the arrangement, with the knobs they gave; undefined for what is not one. */
 function resolveArrangement(root: ArrangementRoot, registry: Registry, functions: Functions): { arrangement: Arrangement; knobs: Record<string, number>; count: number; making: Making } | undefined {
+  root = rootWritten(root, registry);
   const making = makingFor(registry, "guide", root, functions);
   const { parent: _parent, path: _path, reach: _reach, ...rest } = root;
   let made = rest as Made;
@@ -2493,6 +2537,7 @@ export interface Slots {
  * that path's copies instead, whatever they hold: where a fill there goes.
  */
 export function slotsOf(root: ArrangementRoot, registry: Registry, at?: readonly string[]): Slots {
+  root = rootWritten(root, registry);
   const { parent: _parent, path, ...made } = root;
   const out: Slots = { slots: [], lines: [], paths: [], rooms: [], ...(at === undefined ? {} : { copies: [] }) };
   const making = (functions: Functions): Making => makingFor(registry, "slots", root, functions);

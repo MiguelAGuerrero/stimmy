@@ -1,8 +1,8 @@
 // The words a formula reads the running scene by (src/scene/senses.ts), as
-// nodes: `time`, `beat`, `hold`, `tap.ago` and where it landed, and a finger. Data, as
+// nodes: `time`, `beat`, `tempo`, `hold`, `tap.ago` and where it landed, and a finger. Data, as
 // motions are. A place arrives as a share of FINGER_FAR.
 
-import { BEATS, type SensesDefinition } from "../scene/index.ts";
+import { BEATS, TEMPO, type SensesDefinition } from "../scene/index.ts";
 import { FINGER_FAR } from "./expressions/index.ts";
 
 /** Seconds a hold takes to come up, or go, most of the way, read by itself; and a finger's place to be caught up with. */
@@ -20,6 +20,7 @@ export const SENSES: SensesDefinition = {
   nodes: {
     time: { op: "age", reset: 0 },
     beats: { op: "add", a: BEATS, b: 0 },
+    tempo: { op: "add", a: TEMPO, b: 0 },
     // As it is played, for a motion to shape, swell(hold); and by itself, softened.
     held: { op: "clamp", x: "note", min: 0, max: 1 },
     ...eased("hold", "held", HOLDS),
@@ -46,5 +47,5 @@ export const SENSES: SensesDefinition = {
     ...eased("fingerY", "lastY", FOLLOWS),
   },
   near: 120,
-  words: { time: "time", beat: "beats", hold: "hold", "hold.played": "held", tap: "tap", drag: "drags", "tap.ago": "ago", "tap.x": "tapX", "tap.y": "tapY", "finger.on": "on", "finger.x": "fingerX", "finger.y": "fingerY" },
+  words: { time: "time", beat: "beats", tempo: "tempo", hold: "hold", "hold.played": "held", tap: "tap", drag: "drags", "tap.ago": "ago", "tap.x": "tapX", "tap.y": "tapY", "finger.on": "on", "finger.x": "fingerX", "finger.y": "fingerY" },
 };

@@ -31,7 +31,7 @@
 
 import type { SensesDefinition } from "./senses.ts";
 import { rackWords } from "./motions.ts";
-import { arrangeAll, ARRANGEMENT_BUDGET, controlLook, copyCentres, isMadeLink, isMadeNode, pathName, withControl, withControlLook, type ArrangementRoot, type Clip, type LibraryEntry, type Looks } from "./arrange.ts";
+import { arrangeAll, ARRANGEMENT_BUDGET, formulaBody, formulaNodes, controlLook, copyCentres, isMadeLink, isMadeNode, pathName, withControl, withControlLook, type ArrangementRoot, type Clip, type LibraryEntry, type Looks } from "./arrange.ts";
 import { heardIn, resolveHeld, withComponents } from "./component.ts";
 import { compose, type Rack } from "./rack.ts";
 import { asHeard, checkReach, copyScope, isThing, ownOf, says, type Reach, type Reached, type ReachedParts, type Spread } from "./reach.ts";
@@ -40,7 +40,8 @@ import { chartNodes, ownInputs, ownRefs, readingOf, TOUCHED, type Body, type Cha
 import { checkEvents, type EventRule } from "./events.ts";
 import { buildExpression, checkWires, expressionOf, isExpressionUse, type ExpressionDefinition, type ExpressionUse } from "./expression.ts";
 import type { LayOut } from "./flex.ts";
-import { evaluate, type Formula } from "./formula.ts";
+import { evaluate, namesIn, type Formula, type OwnFunctions } from "./formula.ts";
+import { formulaIn, formulaRef } from "./named.ts";
 import type { Shape } from "./inputs.ts";
 import { compiling, finish, type Pieces } from "../core/index.ts";
 import type { GroupNode, GroupPhase, Link, Node, Patch, Property, Range, State, Switch } from "../core/index.ts";
@@ -572,6 +573,8 @@ export interface Registry {
   readonly place?: Readonly<Record<string, PropertyKind>>;
   /** Library entries, as data: named steps, shapes and compositions that arrangements use (src/scene/arrange.ts). */
   readonly entries?: Readonly<Record<string, LibraryEntry>>;
+  /** Formulas of the scene's own, by name (named.ts). */
+  readonly functions?: OwnFunctions;
   /** How a formula reads the running scene, as data: time, a hold, a tap, a finger (src/scene/senses.ts). */
   readonly senses?: SensesDefinition;
   /** What lays out the rooms of a row, a column, cells and a stack (src/scene/flex.ts). */
@@ -1288,12 +1291,12 @@ const expanded = new WeakMap<EntityDefinition, EntityDefinition>();
  * returned as it is, so expanding twice changes nothing.
  */
 export function expandRepeats(definition: EntityDefinition, registry?: Registry): EntityDefinition {
-  if (definition.repeats === undefined && definition.arrangements === undefined) return definition;
+  if (definition.repeats === undefined && definition.arrangements === undefined && (registry === undefined || !readsFormula(definition))) return definition;
   if (made.has(definition)) return definition;
   let out = expanded.get(definition);
   if (out === undefined) {
     out = definition.repeats === undefined ? definition : expand(definition);
-    if (definition.arrangements !== undefined) {
+    if (definition.arrangements !== undefined || (registry !== undefined && readsFormula(definition))) {
       if (registry === undefined) throw new Error("an entity with arrangements is expanded without a registry: its library entries and component kinds are needed");
       out = expandArrangements(out, registry);
     }
@@ -1306,6 +1309,25 @@ export function expandRepeats(definition: EntityDefinition, registry?: Registry)
 /** Definitions that are the outcome of an expansion: expanding one again gives it back. */
 const made = new WeakSet<EntityDefinition>();
 
+const reading = new WeakMap<EntityDefinition, boolean>();
+/** Whether a link, a motion or an arrow of the entity's reads one of the scene's formulas. */
+function readsFormula(definition: EntityDefinition): boolean {
+  let reads = reading.get(definition);
+  if (reads === undefined) reading.set(definition, (reads = [...formulasRead(definition.racks ?? {}, definition.charts ?? {}, definition.links)].length > 0));
+  return reads;
+}
+/** The scene's formulas that motions, states and links read, each once. */
+function formulasRead(racks: Readonly<Record<string, RackDefinition>>, charts: Readonly<Record<string, Chart>>, links: readonly Link[]): Set<string> {
+  const sources = [
+    ...Object.values(racks).flatMap((rack) => (isBehaviour(rack) ? sourcesOf(rack) : isMapping(rack) ? [rack.map] : "links" in rack && Array.isArray(rack.links) ? (rack.links as readonly Link[]).map(({ from }) => from) : [])),
+    ...Object.values(charts).flatMap((chart) => Object.values(chart.arrows).flatMap(({ when }) => when.map(({ read }) => read))),
+    ...links.map(({ from }) => from),
+  ];
+  return new Set(sources.flatMap((from) => (typeof from === "string" ? formulaIn(from) ?? [] : [])));
+}
+/** What only one of a group's copies has: a formula that reads it is each copy's own. */
+const COPYS = /^(?:i|n|t|u|depth|hash|index|count|position|throw|age|life|(?:at|cell|box|parent|previous|next|nearest)\..+)$/;
+
 /**
  * The definition with its arrangements' components made, after its own: any
  * component an arrangement made before (`made`) is dropped first, so an
@@ -1316,7 +1338,7 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
   // The nodes and links earlier moves made go too: they are made afresh.
   const nodes: Record<string, NodeDefinition> = Object.fromEntries(Object.entries(definition.nodes).filter(([id]) => !isMadeNode(id)));
   const links: Link[] = definition.links.filter((link) => !isMadeLink(link, definition));
-  const placed = Object.fromEntries(Object.entries(definition.arrangements!).map(([name, root]) => [name, withComponents(name, root, registry)]));
+  const placed = Object.fromEntries(Object.entries(definition.arrangements ?? {}).map(([name, root]) => [name, withComponents(name, root, registry)]));
   const brought: Record<string, RackDefinition> = Object.assign({}, ...Object.values(placed).map(({ racks }) => racks));
   // Those that move whatever a path holds, moving what it does now.
   const resolved = resolveHeld({ ...definition.racks, ...brought }, placed, registry);
@@ -1350,8 +1372,12 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
     // Changed where it is used: those there are in place of the component's.
     if (!Object.hasOwn(definition.charts ?? {}, path)) states[path] = chart;
   }
+  // The scene's formulas: which are read, and by the copies of which groups.
+  const formulas = formulasRead(offered, { ...definition.charts, ...states }, links);
+  const isCopys = new Set([...formulas].filter((name) => namesIn(formulaBody(name, registry)).some((read) => COPYS.test(read))));
+  const kept = new Set<string>();
   let total = 0;
-  for (const [name, root] of Object.entries(definition.arrangements!)) {
+  for (const [name, root] of Object.entries(definition.arrangements ?? {})) {
     if (root.parent !== undefined && !Object.hasOwn(components, root.parent)) throw new Error(`the arrangement "${name}" is nested in "${root.parent}", which is not one of the entity's own components`);
     // The groups whose copies hear an input for themselves: this one, and those its components keep. Where both
     // say, this one does: what uses a component says who answers it.
@@ -1364,12 +1390,14 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
         const charts = chartsOn(as);
         const its = new Set(charts.flatMap(([path, chart]) => ownRefs(path, chart)));
         // The motions that hear an input this group's copies hear for themselves, and what they move.
-        const playing = Object.entries(offered).filter((entry): entry is [string, BehaviourUse] => isBehaviour(entry[1]) && ((entry[1].slots !== undefined && entry[1].on === pathName(as)) || eachOf(entry[1]) !== undefined || heardIn(entry[1]).some((input) => reach.some(([one]) => one === input)) || sourcesOf(entry[1]).some((from) => its.has(from) || readingOf(from)?.group === as || isThing(from, as))));
+        const playing = Object.entries(offered).filter((entry): entry is [string, BehaviourUse] => isBehaviour(entry[1]) && ((entry[1].slots !== undefined && entry[1].on === pathName(as)) || eachOf(entry[1]) !== undefined || heardIn(entry[1]).some((input) => reach.some(([one]) => one === input)) || sourcesOf(entry[1]).some((from) => its.has(from) || readingOf(from)?.group === as || isThing(from, as) || (isCopys.has(formulaIn(from) ?? "") && (entry[1] as BehaviourUse).moves.some(({ to }) => to.startsWith(`${as} › `))))));
         const readings = [...new Set(playing.flatMap(([, use]) => sourcesOf(use)).filter((from) => readingOf(from)?.group === as))];
-        return { as, group, reach, playing, charts, its: [...its, ...readings], readings, each: new Set(playing.flatMap(([, use]) => use.moves.map((move) => move.to))) };
+        const asked = [...formulasRead(Object.fromEntries(playing), Object.fromEntries(charts), [])];
+        for (const one of asked) kept.add(one);
+        return { as, group, reach, playing, charts, asked, its: [...its, ...readings, ...asked.map(formulaRef)], readings, each: new Set(playing.flatMap(([, use]) => use.moves.map((move) => move.to))) };
       })
       .filter(({ reach, playing, charts }) => reach.length > 0 || playing.length > 0 || charts.length > 0);
-    const out = arrangeAll(name, root, registry, (property) => driven.has(property), new Map(groups.map(({ as, each }) => [as, each])), words);
+    const out = arrangeAll(name, root, registry, (property) => driven.has(property), new Map(groups.map(({ as, each }) => [as, each])), words, new Map(groups.filter(({ asked }) => asked.length > 0).map(({ as, asked }) => [as, asked])));
     for (const { as, group, reach, playing, charts, its: refs, readings } of groups) {
       const its = out.own.get(as) ?? {};
       const own = new Set(Object.keys(its));
@@ -1407,6 +1435,7 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
     links.push(...out.links);
     touching.push(...out.touching);
   }
+  Object.assign(nodes, formulaNodes(formulas, registry, kept, words));
   for (const [part, use] of Object.entries(controls)) {
     if (Object.hasOwn(components, part)) throw new Error(`the arrangement "${use.made}" makes the component "${part}", which the entity already has`);
     components[part] = use;
