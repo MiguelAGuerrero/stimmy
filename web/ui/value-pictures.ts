@@ -16,12 +16,13 @@
 
 import { el } from "./dom.ts";
 import { outline } from "./add-columns.ts";
+import { imageFace, type Kept } from "./image-face.ts";
 import { fromFraction, grab, toFraction, type Held, type Scale } from "./number.ts";
 import { snapped, turned, type Point } from "./shape-box.ts";
 import { TRAVEL } from "./value-tiles.ts";
 import { wrapped, type Placing, type Standing } from "./visual-controls.ts";
 
-export type PictureName = "turn" | "scale" | "place" | "size" | "points" | "shape" | "fill" | "stroke" | "shadow" | "falls" | "opacity";
+export type PictureName = "turn" | "scale" | "place" | "size" | "points" | "shape" | "fill" | "stroke" | "shadow" | "falls" | "opacity" | "image";
 
 /** The picture of a shape's property, by its name; undefined for one that has none. */
 export function pictureName(key: string, label: string): PictureName | undefined {
@@ -37,6 +38,7 @@ const NAMES: Readonly<Record<string, PictureName>> = {
   fillAmount: "fill", strokeWidth: "stroke",
   shadowAmount: "shadow", shadowX: "shadow", shadowY: "shadow", shadowBlur: "shadow",
   alpha: "opacity", opacity: "opacity", strength: "opacity",
+  dissolve: "image", shine: "image", plays: "image", frame: "image",
 };
 /** The pictures that need no shape to be drawn: what is moved may be a whole scene, or a layout. */
 export const PLACED: ReadonlySet<PictureName> = new Set(["turn", "scale", "place"]);
@@ -45,6 +47,8 @@ export const PLACED: ReadonlySet<PictureName> = new Set(["turn", "scale", "place
 export interface Subject {
   readonly shape?: { readonly kind: string; readonly values: Readonly<Record<string, number>>; readonly colours: Readonly<Record<string, string>> };
   readonly face?: () => SVGElement;
+  /** The files its picture shows, where it is an image. */
+  readonly files?: Kept;
   /** A layout's line, for what fills it and draws it. */
   readonly line?: readonly (readonly Point[])[];
   /** How that line is drawn: its stroke and its fill, as a shape's. */
@@ -97,7 +101,7 @@ function lineScale(lines: readonly (readonly Point[])[], size: number): number {
 }
 
 /** The shape, `size` px at its longest, or `per` px a unit, round its middle; and how many px a unit is. */
-function shapeAt({ shape, face, line: lines, drawn, bare }: Subject, size: number, change: Readonly<Record<string, number>> = {}, look: Record<string, string | number> = {}, per?: number): SVGElement {
+function shapeAt({ shape, face, line: lines, drawn, bare, files }: Subject, size: number, change: Readonly<Record<string, number>> = {}, look: Record<string, string | number> = {}, per?: number): SVGElement {
   if (shape === undefined) {
     if (lines !== undefined && (bare === true || look.stroke !== undefined || look["fill-opacity"] !== undefined)) {
       const [xs, ys] = [lines.flat().map((p) => p.x), lines.flat().map((p) => p.y)];
@@ -116,6 +120,13 @@ function shapeAt({ shape, face, line: lines, drawn, bare }: Subject, size: numbe
   const [xs, ys] = [line.map((p) => p.x), line.map((p) => p.y)];
   const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const k = per ?? size / Math.max(right - left, bottom - top, 1);
+  if (shape.kind === "image") {
+    // Its edge is its frame's, which is what it is moved and sized by.
+    const [w, h] = [(right - left) * k, (bottom - top) * k];
+    if (look.fill === "none" || look["fill-opacity"] !== undefined) return S("rect", { x: -w / 2, y: -h / 2, width: w, height: h, fill: "none", ...look });
+    const its = imageFace(values, shape.colours, k, look, files);
+    if (its !== undefined) return its;
+  }
   const moved = line.map((p) => ({ x: (p.x - (left + right) / 2) * k, y: (p.y - (top + bottom) / 2) * k }));
   const d = pathOf(moved, closed, (values.rounding ?? 0) * k);
   const own = shape.colours.fill ?? "#a9c4ff";
@@ -204,16 +215,20 @@ const DRAWN: Readonly<Record<PictureName, (on: Drawing) => SVGElement[]>> = {
     ];
   },
   size({ subject, width, height, set, now, first }) {
-    const [w, h] = [set.width ?? set.height!, set.height ?? set.width!];
-    const [nw, nh] = [now.width ?? w, now.height ?? h];
-    // As large as in the others at the size it was; dragged, it grows from there as far as there is room.
-    const k = Math.min(sizeIn({ width, height }) / (Math.max(first.width ?? 0, first.height ?? 0) || 1), (width - 8) / Math.max(w, nw), (height - 8) / Math.max(h, nh));
     const values = subject.shape?.values ?? {};
-    // As it is, stretched to the two: its own middle is the picture's.
-    const it = shapeAt(subject, 100, { stretch: 1, tall: 1 });
     const { stretch = 1, tall = 1 } = values;
     const flat = outline(subject.shape?.kind === "glow" ? "disc" : subject.shape?.kind ?? "disc", { ...values, radius: 1, stretch, tall }, 72).line;
     const span = (axis: "x" | "y") => Math.max(...flat.map((p) => p[axis])) - Math.min(...flat.map((p) => p[axis]));
+    // Locked, it has one of them, and the other goes with it.
+    const wide = subject.shape === undefined ? 1 : span("x") / span("y") || 1;
+    const both = (it: Readonly<Record<string, number>>) => [it.width ?? (it.height === undefined ? undefined : it.height * wide), it.height ?? (it.width === undefined ? undefined : it.width / wide)] as const;
+    const [w, h] = both(set) as readonly [number, number];
+    const [nw = w, nh = h] = set.width === undefined || set.height === undefined ? both(now) : [now.width, now.height];
+    // As large as in the others at the size it was; dragged, it grows from there as far as there is room.
+    const [fw = 0, fh = 0] = both(first);
+    const k = Math.min(sizeIn({ width, height }) / (Math.max(fw, fh) || 1), (width - 8) / Math.max(w, nw), (height - 8) / Math.max(h, nh));
+    // As it is, stretched to the two: its own middle is the picture's.
+    const it = shapeAt(subject, 100, { stretch: 1, tall: 1 });
     const long = Math.max(span("x") / stretch, span("y") / tall);
     return [
       S("g", { transform: `scale(${(w * k) / ((100 * span("x")) / stretch / long)} ${(h * k) / ((100 * span("y")) / tall / long)})` }, it),
@@ -280,6 +295,7 @@ const DRAWN: Readonly<Record<PictureName, (on: Drawing) => SVGElement[]>> = {
       S("circle", { cx, cy, r: 6, fill: own, stroke: "#fff", "stroke-width": 2 }),
     ];
   },
+  image: ({ subject, width, height, set, now }) => [shapeAt(subject, sizeIn({ width, height }), { ...set, ...now })],
   opacity({ subject, width, height, set, now }) {
     const [key, value] = Object.entries(set)[0]!;
     return [shapeAt(subject, sizeIn({ width, height }), {}, { opacity: clamp(now[key] ?? value, 0, 1) })];
@@ -304,6 +320,8 @@ export interface ValuePicture {
 /** A picture of `parts`, in the room its element has. */
 export function valuePicture({ name, parts, subject, standing, placing }: PictureOptions): ValuePicture {
   const element = el("span", `value-picture of-${name}`);
+  // Its own, however many pictures the subject has.
+  const files: Kept = { files: [], next: 0 };
   let met: ("x" | "y")[] = [];
   const read = (of: (held: Held) => number | undefined) => Object.fromEntries(parts.flatMap(({ key, held }) => {
     const value = of(held);
@@ -315,8 +333,9 @@ export function valuePicture({ name, parts, subject, standing, placing }: Pictur
   const paint = () => {
     const [width, height] = [element.clientWidth, element.clientHeight];
     if (width === 0 || height === 0) return;
+    files.next = 0;
     const svg = S("svg", { viewBox: `${-width / 2} ${-height / 2} ${width} ${height}`, "aria-hidden": "true" });
-    svg.append(...DRAWN[name]({ subject, width: width - 4, height: height - 4, first, set: read((held) => held.value), now: read(moving), standing: standing?.(), met }));
+    svg.append(...DRAWN[name]({ subject: { ...subject, files }, width: width - 4, height: height - 4, first, set: read((held) => held.value), now: read(moving), standing: standing?.(), met }));
     element.replaceChildren(svg);
   };
   let was = "";

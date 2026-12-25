@@ -5543,8 +5543,6 @@ Checked: type check, tests, build; by touch on an emulated iPhone 13, in the edi
 - **A picture has the look of what it is of** (`asSet`, `coloursOf`, `web/ui/value-pictures.ts`): a curve's were white and pale blue whatever its colour. Its stroke and its fill are now its own, and as thick for its size; a shape with a stroke, or no fill, is pictured so.
 - **A stroke along a path has no bumps** (`joinsOf`, `web/render/draw.ts`; `path`, `web/render/shapes.ts`): it is drawn in short straight pieces with round ends, and where two lay over each other their soft edges added up, so a ring looked like a polygon, in Play too. Where the path goes smoothly on, the two are cut along the line between them; only a corner or an end is round. The pieces are shorter also, about a hundred to a ring.
 
-Not yet: an image component (heart, moon) is pictured as a disc of its colour.
-
 Checked: type check, tests (`test/joins.test.ts`), build; looked at on an emulated iPhone 13 and at 1440 pixels wide.
 
 ### Step 449: Light show made again (the owner: "Revamp light show"; "The lights look tacky and don't mesh well into the ball")
@@ -5562,3 +5560,11 @@ The beams were flat triangles laid over the ball, in every colour, and the spots
 A step costs about 1.2 ms here, a few times Moonrise's, most of it the mirrors' formulas.
 
 Checked: type check, tests (`test/light-show.test.ts`), build; at phone size, 1440 and 2560 wide, and opened in the editor, in a headless browser. Not listened to, nor tried on a real phone.
+
+### Step 450: an image pictured as itself (the owner: "be careful that the references of the component are in sync")
+
+- **The heart, the moon, a fire** were a plain disc in every picture of the drawer. Each is now its image, the version or the moment of its film it is at, in its two colours, as far dissolved and as wide for its height as on the canvas (`imageFace`, `web/ui/image-face.ts`): an SVG filter on the file, whose tables are worked out as the shader works them out, so nothing is fetched twice or drawn off screen. A surface repeats and slides in it.
+- Which image it is, its version, dissolve, shine and film each have the picture too; they were blank.
+- **A size locked to its shape is pictured in proportion**: with one number to go by, a thing half as wide as it is tall was drawn square.
+
+Checked: type check, tests (`test/image-face.test.ts`), build; heart, moon, opal and fire on an emulated iPhone 13, dragged by touch.
