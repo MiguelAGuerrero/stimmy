@@ -2,7 +2,7 @@
 
 A scene has components and formulas of its own, used anywhere in it and seen in no other scene. What is worth having elsewhere is published to the library. The owner: "the singer shouldn't be accessible throughout the app, but it's certainly reusable within the component, within the scene it was created."
 
-Built in step 487.
+Built in step 488.
 
 ## What the owner chose
 

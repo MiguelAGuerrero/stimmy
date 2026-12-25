@@ -61,7 +61,7 @@ Left alone, touched, and in all six singing, each starts and stops at the same t
 - **Touching a copy** in the scene, with Values open, is choosing it: it is lit and the others dulled. With All, every one is lit.
 - **Its states** are in States as anything's are. A value changed in one is a motion of the scene's; a change to the diagram is kept on the scene, whole, in place of the component's (`chartsOf`).
 
-**As built** (step 487): the Singer is Choir's own and no longer in the library; it can be published from there (`docs/scene-local-plan.md`).
+**As built** (step 488): the Singer is Choir's own and no longer in the library; it can be published from there (`docs/scene-local-plan.md`).
 
 ## Not built
 

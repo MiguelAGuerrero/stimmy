@@ -5952,7 +5952,7 @@ Checked: type check, tests (`test/compose.test.ts`), build, and in a browser emu
 
 Checked: type check, tests, build; in Bars and Lotus, every link in Transform, Appearance and Layout pressed, a motion chosen, its amount typed and put away, with the place and size of everything else in the drawer the same to the pixel, on an emulated iPhone 13 at both heights, in Bars also at 320×568 and on a desktop. Not tried on a real phone.
 
-### Step 487: components and formulas local to a scene (the owner: "the singer shouldn't be accessible throughout the app, but it's certainly reusable within the component, within the scene it was created"; "if we can't, then the system should be able to publish or add to the library")
+### Step 488: components and formulas local to a scene (the owner: "the singer shouldn't be accessible throughout the app, but it's certainly reusable within the component, within the scene it was created"; "if we can't, then the system should be able to publish or add to the library")
 
 `docs/scene-local-plan.md`. The owner chose that a scene keeps its own copy of what it takes from the library, and is offered the update.
 
