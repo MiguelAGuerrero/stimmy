@@ -88,7 +88,7 @@ export const SINGER: LibraryEntry = {
     each: {
       body: {
         count: 1,
-        steps: [{ set: { angle: "sway * (2 * wave(time / 6.4) - 1)" } }],
+        steps: [{ set: { angle: "sway * wave(time / 6.4 + 0.25)" } }],
         each: {
           shade: { kind: "disc", properties: { radius: 34, tall: 0.2, y: 1, ...colour(0.07, 0.02, 285) } },
           aura: { kind: "glow", properties: { radius: 14, spread: 30, strength: 0, y: -112, ...colour(0.85, 0.12, "hue") } },
@@ -97,6 +97,11 @@ export const SINGER: LibraryEntry = {
           "left fold": fold(-15, 18, 7),
           "right fold": fold(17, 20, -7),
           lit: { kind: "glow", clip: "inside", properties: { spread: 24, strength: 0.35, y: -61, ...colour(0.8, 0.14, 65) } },
+          candle: { kind: "free", properties: { radius: 7, corners: 4, stretch: 0.6, tall: 1.9, rounding: 2, y: -52, ...colour(0.88, 0.05, 85) } },
+          sleeves: { kind: "disc", properties: { radius: 13, tall: 0.55, y: -43, ...colour(0.47, 0.12, "hue") } },
+          flame: { kind: "form", properties: { radius: 7, points: 1, pinch: 0.5, round: 0.5, y: -69, tall: "1 + 0.12 * wave(time / flicker + 0.25)", ...colour(0.94, 0.12, 85) } },
+          gleam: { kind: "glow", properties: { spread: "17 + 3 * wave(time / flicker + 0.25)", strength: 0.45, y: -69, ...colour(0.82, 0.15, 65) } },
+          // Before the candle's light, not in it.
           head: {
             count: 1,
             path: { y: -104 },
@@ -108,10 +113,6 @@ export const SINGER: LibraryEntry = {
               mouth: { kind: "disc", properties: { radius: 2.6, tall: 0.4, y: 10, ...colour(0.27, 0.09, 20) } },
             },
           },
-          candle: { kind: "free", properties: { radius: 7, corners: 4, stretch: 0.6, tall: 1.9, rounding: 2, y: -52, ...colour(0.88, 0.05, 85) } },
-          sleeves: { kind: "disc", properties: { radius: 13, tall: 0.55, y: -43, ...colour(0.47, 0.12, "hue") } },
-          flame: { kind: "form", properties: { radius: 7, points: 1, pinch: 0.5, round: 0.5, y: -69, tall: "1 + 0.12 * (2 * wave(time / flicker) - 1)", ...colour(0.94, 0.12, 85) } },
-          gleam: { kind: "glow", properties: { spread: "17 + 3 * (2 * wave(time / flicker) - 1)", strength: 0.45, y: -69, ...colour(0.82, 0.15, 65) } },
           // Sung by a touch: a note of it, its part for as long as it is held, and its end let ring.
           led: {
             kind: "voice",
