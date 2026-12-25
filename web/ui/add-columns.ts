@@ -9,7 +9,8 @@
 // dots along it.
 
 import { cornerAt, cornerCount, formPeak, RIBBON_POINTS, superformula } from "../../src/library/index.ts";
-import { arrange, copiesAfter, guideOf, isCurve, isUnseen, pointOf, type ArrangementRoot, type ComponentUse, type Registry } from "../../src/scene/index.ts";
+import { arrange, copiesAfter, guideOf, isCurve, isUnseen, pointOf, type ArrangementRoot, type ComponentUse, type LibraryEntry, type Registry } from "../../src/scene/index.ts";
+import { imageUrl } from "../render/images.ts";
 import { el } from "./dom.ts";
 
 interface Picture {
@@ -124,6 +125,21 @@ function work(): void {
   if (waiting.length > 0) requestAnimationFrame(work);
 }
 
+/** An image's own picture: the first of its four. Undefined for what is not one. */
+export function imagePicture(entry: LibraryEntry): SVGSVGElement | undefined {
+  const { kind, properties } = entry.makes as { readonly kind?: string; readonly properties?: Readonly<Record<string, unknown>> };
+  const file = kind === "image" ? imageUrl(Number(properties?.picture ?? 0)) : undefined;
+  if (file === undefined) return undefined;
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("viewBox", "0 0 1 1");
+  svg.setAttribute("class", "icon entry-picture");
+  svg.setAttribute("aria-hidden", "true");
+  const image = document.createElementNS(SVG, "image");
+  for (const [name, value] of Object.entries({ href: file, width: "2", height: "2" })) image.setAttribute(name, value);
+  svg.append(image);
+  return svg;
+}
+
 /** A picture of what `root` makes; `face` stands where there is none. */
 export function entryPicture(key: string, root: () => ArrangementRoot, registry: Registry, face: SVGSVGElement): SVGSVGElement {
   const svg = document.createElementNS(SVG, "svg");
@@ -209,8 +225,8 @@ function named(box: HTMLElement): void {
 }
 
 /** Which kinds stand in which stack of columns, tall and at the usual height: any other kind is under the last. */
-const TALL = [{ kinds: ["Layouts", "Sounds"], across: 2 }, { kinds: ["Shapes", "Emitters", "Yours"], across: 2 }, { kinds: ["Paths", "Effects"], across: 1 }];
-const USUAL = [{ kinds: ["Layouts"], across: 3 }, { kinds: ["Shapes"], across: 3 }, { kinds: ["Paths", "Effects"], across: 2 }, { kinds: ["Emitters", "Sounds", "Yours"], across: 2 }];
+const TALL = [{ kinds: ["Layouts", "Sounds"], across: 2 }, { kinds: ["Shapes", "Emitters", "Images", "Yours"], across: 2 }, { kinds: ["Paths", "Effects"], across: 1 }];
+const USUAL = [{ kinds: ["Layouts"], across: 3 }, { kinds: ["Shapes", "Images"], across: 3 }, { kinds: ["Paths", "Effects"], across: 2 }, { kinds: ["Emitters", "Sounds", "Yours"], across: 2 }];
 
 /** The kinds in `panel` (`addPanel`), by name. */
 export const kindsIn = (panel: HTMLElement): { readonly name: string; readonly items: HTMLElement[] }[] =>
@@ -230,8 +246,8 @@ export function inColumns(panel: HTMLElement, tall: boolean): void {
     across,
     kinds: [...names.flatMap((name) => kinds.find((kind) => kind.name === name) ?? []), ...(k === plan.length - 1 ? kinds.filter(({ name }) => !known.has(name)) : [])],
   }));
-  // One's own may be many: they never make the rest smaller, and are scrolled to.
-  const rows = rowsOf(stacks.map(({ across, kinds: its }) => ({ across, counts: its.filter(({ name }) => name !== "Yours").map(({ items }) => items.length) })));
+  // One's own may be many, and the images are: they never make the rest smaller, and are scrolled to.
+  const rows = rowsOf(stacks.map(({ across, kinds: its }) => ({ across, counts: its.filter(({ name }) => name !== "Yours" && name !== "Images").map(({ items }) => items.length) })));
   const box = el("div", `add-columns${tall ? " named" : ""}`, ...stacks.filter((stack) => stack.kinds.length > 0).map((stack) => {
     const column = el("div", "add-stack", ...stack.kinds.flatMap(({ name, items }) => [el("div", "sub-h", name), ...items]));
     column.style.setProperty("--across", String(stack.across));

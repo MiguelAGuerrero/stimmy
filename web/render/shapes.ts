@@ -21,7 +21,7 @@
 import { abs, atan, clamp, cos, dot, exp, float, floor, fract, If, length, Loop, max, min, mix, PI, pow, sign as signs, sin, smoothstep, sqrt, step, texture, TWO_PI, uniform, vec2, vec4 } from "three/tsl";
 import { cornerAt, cornerCount, CORNERS_MOST, formPeak, IMAGE_FRAMES, RIBBON_POINTS, roundedCorners, SIDE_CURVES, sideOf, sideReach } from "../../src/library/index.ts";
 import type { Node } from "three/webgpu";
-import { IMAGE_SIZE, imageAt, imageTexture, wantImage } from "./images.ts";
+import { IMAGE_SIZE, imageAt, imageTexture, layerOf } from "./images.ts";
 
 /**
  * The floats in one instance's row: where (x, y up, extent, kind), colour
@@ -669,7 +669,7 @@ const INSET = 1 / IMAGE_SIZE;
 /**
  * A picture (images.ts), in two colours: its fill where light falls on it and
  * its shade, which is where others have their stroke's, where none does. As it
- * dissolves it is eaten from its thinnest parts. Own: radius, picture and
+ * dissolves it is eaten from its thinnest parts. Own: radius, layer and
  * version as one number, dissolve, how small it is drawn (`level`).
  */
 const image: ShapeKind = {
@@ -679,10 +679,11 @@ const image: ShapeKind = {
     const radius = Math.max(1e-3, values.radius!);
     head(out, o, x, y, radius, values, Math.min(1, Math.max(0, values.alpha!)));
     within(out, o, radius, radius);
-    const picture = imageAt(values.picture!);
-    void wantImage(picture);
+    const layer = layerOf(imageAt(values.picture!));
+    // Not here yet.
+    if (layer < 0) out[o + 7] = 0;
     out[o + 8] = radius;
-    out[o + 9] = picture * IMAGE_FRAMES + Math.min(IMAGE_FRAMES - 1, Math.max(0, Math.floor(values.frame!)));
+    out[o + 9] = Math.max(0, layer) * IMAGE_FRAMES + Math.min(IMAGE_FRAMES - 1, Math.max(0, Math.floor(values.frame!)));
     out[o + 10] = Math.min(1, Math.max(0, values.dissolve!));
     // Points of the picture for a point of a phone's screen, two to a scene pixel.
     out[o + 11] = Math.max(0, Math.log2(IMAGE_SIZE / SHEET / Math.max(1, 4 * radius)));
