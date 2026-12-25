@@ -5294,3 +5294,15 @@ From the same review, what was left of it: sounds, presets, sheets, keys, and th
 Not done: the line on how to play each scene, which a phone never shows (step 191: no explanatory text; the owner's to decide). A second motion of a kind is "spins 2" in Motions and `spins()` in a formula, which names what it calls.
 
 Checked: type check, tests (`test/marks.test.ts`, `test/mine.test.ts`), build; on an emulated iPhone 13, upright and on its side, and on a desktop for the keys. Not tried on a real phone.
+
+### Step 426: a swipe is the change itself, and nothing cut off on its side (the owner: "The swipe gesture on the scene selector isn't a full transition. It's a drag and release"; "There's some clipping in landscape")
+
+The strip of step 421 moved only a name, and changed the scene once let go. On a phone on its side the strip took room from scenes made for a phone's width: Seasons' globe touched the top, and its glow ended in a straight line where the strip began.
+
+- **The scenes go with the finger** (`follow`, `lay`, `web/session.ts`): the one showing goes aside as a picture, soft at its edge, and the next, running, comes in from the other side; their sound crosses over with them. Taken back past where it began, it is the scene the other way that comes.
+- **Let go**, it carries on as it was thrown: on past a third of the way (`goesOn`), else back to the scene as it was left (`settled`, critically damped). Only one scene is ever run: the one going aside waits.
+- **A button or a key** is the same change made by itself, hurried where another was asked for. With Reduce Motion one fades into the other, under the finger too.
+- **Whole, and to the edge**: the canvas is the whole window again, the strip over its foot. A scene is centred in the room above it and drawn smaller where that is less than a phone's width (`sessionScale`, `web/room.ts`), and what glows goes on under the strip. Every touch on the strip is still the strip's.
+- **Patterns lie on their side** in a window wider than it is high (`PATTERNS`, `lyingScale`): Current, Loom, Fur, Pelt, Lace, Fault, Warp and Tissue stopped short of the sides there, and now reach them. Upright they are as they were.
+
+Checked: type check, tests (`test/session.test.ts`), build; on an emulated iPhone 13, upright, on its side and with Reduce Motion: a swipe held, taken back, crossed over, let go and thrown, and presses made fast; all 40 scenes upright, on their side and at 1280 by 720; touches on patterns lying on their side; Fault closing by itself there. Not tried on a real phone.

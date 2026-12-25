@@ -10,7 +10,7 @@
 // it: nothing is made while a scene is played, and no two are run at once (step
 // 383). The picture then goes aside and the next comes in from the other side,
 // under the finger where one is swiping, which may as well take it back: the
-// scene is then as it was left (step 426).The next is made ahead, and the
+// scene is then as it was left (step 426). The next is made ahead, and the
 // one before, a few milliseconds a frame while the scene showing is played, so
 // that going on waits for neither (step 384).
 //
