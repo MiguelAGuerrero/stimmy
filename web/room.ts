@@ -4,6 +4,10 @@
 
 /** A phone, upright or on its side, and a tablet upright: the scene over a drawer, not beside a panel that would leave it less than half. */
 export const PHONE = "(max-width: 899px), (max-height: 500px)";
+/** Anything larger: panels beside the scene. */
+export const DESK = "(min-width: 900px) and (min-height: 501px)";
+/** Wide enough for the layers to have a panel of their own, at the scene's left; narrower, they are a tab of the one at its right. */
+export const WIDE = "(min-width: 1200px) and (min-height: 501px)";
 
 /** The room a scene is made for, in CSS pixels, and the most it is enlarged to fill more. */
 const MADE_FOR = 480;

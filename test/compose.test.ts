@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { arrange, copyCentres, createScene, expandRepeats, instantiate, isEntryUse, replaceEntity, slotsOf, spacing, stepScene, withProperty, type Arrangement, type EntityDefinition } from "../src/scene/index.ts";
 import { addedAt, applyEntry, byItself, emptied, emptyPath, entriesIn, filled, fitted, heldLabel, inRoom, pathAt, takenOffAt, withPathAt, holdings, holdsNothing, movedInto, formulaOf, freshName, madeCount, movedStep, nestedCount, openAsComponents, repeatGroup, rolled, rollRoot, rootFor, shapesIn, selected, switched, unmade, withArrangement, withoutComponent, roomIn } from "../web/ui/compose.ts";
-import { planLanes } from "../web/ui/lanes.ts";
+import { hasLanes } from "../web/ui/lanes.ts";
 import { GARDEN_ENTITY } from "./wheel.ts";
 import { SCENES } from "../web/scenes/index.ts";
 import { CIRCLE } from "./circle.ts";
@@ -74,11 +74,11 @@ test("the library's groups, and the lanes leave out what an arrangement made", (
   assert.ok(entriesIn(LIBRARY, "place").some(([name]) => name === "spiral"));
   assert.ok(entriesIn(LIBRARY, "composition").some(([name]) => name === "mandala"));
   const def = made(GARDEN_ENTITY);
-  const folders = planLanes(def.components!, [], LIBRARY);
-  // Its copies are left out; each arrangement's path is a folder, nested where the arrangement is.
-  assert.equal(folders[0]!.component, "wheel");
-  assert.ok(folders.slice(1).every((f) => f.kind === "path"), folders.map((f) => f.component).join());
-  assert.equal(folders.length - 1, Object.keys(GARDEN_ENTITY.arrangements ?? {}).length);
+  const listed = Object.entries(def.components!).filter(([name, use]) => hasLanes(name, use));
+  // Its copies are left out; each arrangement's path is listed.
+  assert.ok(listed.some(([name]) => name === "wheel"));
+  assert.ok(listed.every(([name, use]) => name === "wheel" || use.kind === "path"), listed.map(([name]) => name).join());
+  assert.equal(listed.length - 1, Object.keys(GARDEN_ENTITY.arrangements ?? {}).length);
 });
 
 test("a path's place edited in its lane is kept on its arrangement, and made again from there", () => {

@@ -10,7 +10,6 @@ import { arrange, createScene, stepScene, type ComponentUse, type EntityDefiniti
 import { drawScene, isLaid } from "../web/render/draw.ts";
 import { ROW } from "../web/render/shapes.ts";
 import { shapeOf, shapeRowsOf } from "../web/ui/components.ts";
-import { planLanes } from "../web/ui/lanes.ts";
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";
 
 const near = (a: number, b: number, what = "", by = 1e-3) => assert.ok(Math.abs(a - b) < by, `${what} ${a}, not ${b}`);
@@ -129,14 +128,10 @@ test("a link moves a stroke's width, a corner radius and a shadow", () => {
   assert.ok(now["it.strokeWidth"]! > 1 && now["it.rounding"]! > 2 && now["it.shadowAmount"]! > 0.1);
 });
 
-test("what only goes with a stroke or a shadow is folded away until there is one", () => {
-  const folded = (rests: Record<string, number>) => {
-    const components = { it: use("disc", rests) };
-    const knob = (property: string) => ({ property: `it.${property}`, component: "it", label: property, type: "length" as const, rest: 0 });
-    return planLanes(components, [knob("strokeWidth"), knob("stroke.l"), knob("shadowBlur")], LIBRARY)[0]!.sections.flatMap((s) => s.lanes).filter((lane) => lane.advanced).map((lane) => lane.knob.property);
-  };
-  assert.deepEqual(folded({}), ["it.stroke.l", "it.shadowBlur"]);
-  assert.deepEqual(folded({ strokeWidth: 2 }), ["it.shadowBlur"]);
+test("what only goes with a stroke or a shadow says so, so it is offered once there is one", () => {
+  const { properties } = LIBRARY.components!.disc!;
+  assert.equal(properties["stroke.l"]!.with, "strokeWidth");
+  assert.equal(properties.shadowBlur!.with, "shadowAmount");
 });
 
 test("a shape a group's copies hold offers the same, and each copy is given it", () => {

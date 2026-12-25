@@ -5455,7 +5455,20 @@ All of it is in `docs/three-practices.md`: what was in line already, what was pu
 
 Checked: type check, tests (`test/three.test.ts`), build, bench as before. Every scene drawn in r187 and r188 before the changes to it: on WebGPU the same to the pixel in all 41; on WebGL in 39, the other two within 1 of 255 in a few pixels. Not tried on a real phone.
 
-### Step 440: the image scenes finished (the owner: "some of the scenes, like afternoon, seem unpolished or unfinished", with a picture of it in a very wide window)
+### Step 440: the desktop's layout, one editor on every screen (the owner, of `docs/mockups/desktop-layout.html`: "Build the mockup")
+
+- **Layers on the left**: the whole scene as a tree, each row opened to what it holds, with its picture framed round itself (`drawTree`, `web/ui/focus.ts`; `LayerPicture.close`). Its eye, bin and grip are the drawer's own; a row is dragged among its own list only.
+- **What is chosen on the right**: the phone's focus bar with no lists in it, each value with its slider, a place its pad and a turn its dial beside each other. Transform, Shape and Appearance are one view, Design; the scene shows the handles of the part of it last touched. The view stays as another layer is chosen.
+- **The dock folds** to its tabs, and starts so; whether it is open is kept. Graph and Timeline open from the scene's menu.
+- **Three widths** (`web/room.ts`): from 1200 px three panels; from 900 px, a tablet on its side, Layers a tab of the right panel, a touch on the scene showing what it chose; under that, or 500 px high, the phone's drawer, as it was.
+- **The Inspector and the Hierarchy are gone** (`web/ui/inspector.ts`, `web/ui/hierarchy.ts`, the lanes' plan, their CSS). The mappings were in a whole entity's Motions already.
+- The arrows, Delete, Escape and Ctrl D act on a layer chosen in the tree too, with no click on the scene first.
+
+Gone with the Inspector, and nowhere else yet: a slider for each input to try it by (Try plays the scene itself), the list of what an entity's events cause, a reset of the whole entity (Undo, and each value's own), and Dice, Mutate and Open as components for a group.
+
+Checked: type check, 1,496 tests, build; in Chromium at 1920, 1440, 1280 and 1180 px and across 899, 900, 1199 and 1200: every view, and hiding, removing, dragging, adding, nudging and undoing from the tree; at 320, 390, 820 and 844 px the drawer as before. Not tried on a real tablet.
+
+### Step 441: the image scenes finished (the owner: "some of the scenes, like afternoon, seem unpolished or unfinished", with a picture of it in a very wide window)
 
 - **What is behind a scene is wider than any window** (`backdrop`, `ridge` in `web/scenes/pictured.ts`): Afternoon's wall and Cloud's sky ended at 877 pixels, and Afternoon's cloud, waiting beside the scene, showed where the wall did not reach. Now it fades in from nothing.
 - **Afternoon made again**: only light on a wall, and in it the shadow of a vase of leaves, which sway and are blown by a tap. Shadows are laid by `darken` in the wall's own colour, so where two cross it is no darker. Each hour colours the wall, the light and the shadows, and has its sounds (birds, crickets).

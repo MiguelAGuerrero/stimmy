@@ -1,46 +1,48 @@
 // The editor's shell: which panels show, in Edit and in Play, on a desktop and
 // on a phone (docs/editor-plan.md).
 //
-//   desktop   docked panels: the Inspector on the right, the scene's entities
-//             pinned at its top (the Hierarchy, merged in), the Scene view in the centre,
-//             and a dock along the bottom with its own tabs. The splits
-//             between them can be dragged.
+//   desktop   docked panels (docs/mockups/desktop-layout.html): the layers on
+//             the left, the scene in the centre, what is chosen on the right
+//             (both the focus bar's, ui/focus.ts), and a dock along the bottom,
+//             a row of tabs until one is opened. The splits between them can be
+//             dragged. A tablet on its side has no room for three: the layers
+//             are a tab of the panel on the right.
 //   phone     the Scene view under a top bar, and the focus bar at its foot
 //             (ui/focus.ts). There are no tabs: a panel opens as a drawer in
 //             the bar's place, asked for where it is wanted (the Sounds from a
 //             voice), and its ‹ goes back.
-//   debug     the Graph and the Timeline open from the Inspector's Debug
-//             section, not from tabs of their own (step 206). On a desktop each
-//             has a tab only while it is open: the Graph beside the View, the
-//             Timeline in the dock. On a phone the Graph covers the scene and
-//             the Timeline is a drawer, and closing either goes back to Debug.
+//   debug     the Graph and the Timeline open from the scene's menu, not from
+//             tabs of their own (step 206). On a desktop each has a tab only
+//             while it is open: the Graph beside the View, the Timeline in the
+//             dock. On a phone the Graph covers the scene and the Timeline is a
+//             drawer.
 //   play      the scene and its pad, with a button back to Edit. The Sounds can
 //             stand over the pad there, to bring one in, and Play goes on.
 //
 // It only shows and hides; the page builds what goes in each panel, and is told
 // whenever what shows changes. In the page:
-//   [data-panel="name"]   a panel (inspector, dock, timeline, console, project, sounds, graph)
+//   [data-panel="name"]   a panel (dock, timeline, console, project, sounds, graph)
 //   [data-mode-toggle]    the Edit/Play button
 //   [data-centre="name"]  a tab of the centre (scene, graph), desktop
 //   [data-dock="name"]    a tab of the bottom dock (timeline, while open; console, project, sounds), desktop
-//   [data-debug="name"]   a button in the Debug section: opens or closes the graph or the timeline.
-//                         On a phone the Timeline drawer holds the Console under it,
-//                         and the Project panel is not shown
-//   [data-close]          closes the panel it is in: back to the scene, or to Debug from what Debug opened on a phone
-//   [data-split="side"]   a handle that resizes the right or bottom split
+//   [data-dock-fold]      folds the dock to its tabs, or opens it again; the open tab pressed folds it too
+//   [data-close]          closes the panel it is in: back to the scene
+//   [data-split="side"]   a handle that resizes the left, right or bottom split
 
 import { backCloses } from "./sheet-back.ts";
-import { PHONE } from "../room.ts";
+import { PHONE, WIDE } from "../room.ts";
 import { icon } from "./icons.ts";
 
 export type Mode = "edit" | "play";
 /** What can be shown. The Scene view is a panel too: on a desktop the Graph tab hides it. */
-export type Panel = "scene" | "graph" | "inspector" | DockPanel;
-/** What the Inspector's Debug section opens. */
+export type Panel = "scene" | "graph" | DockPanel;
+/** What the scene's menu opens under Debug: on a phone the Timeline's drawer holds the Console under it. */
 type DebugPanel = "graph" | "timeline";
 type DockPanel = "timeline" | "console" | "project" | "sounds";
 const DOCK: readonly string[] = ["timeline", "console", "project", "sounds"];
 const isDock = (name: string): name is DockPanel => DOCK.includes(name);
+/** Where the device keeps whether the dock is open. */
+const DOCK_KEPT = "stimmy.dock";
 
 export interface Shell {
   readonly mode: Mode;
@@ -52,7 +54,9 @@ export interface Shell {
   /** In Play, the Sounds over the pad, or put away: Play goes on, and what loops keeps looping. */
   overPad(on: boolean): void;
   /** On a phone, open a panel's drawer, or, with null, put it away: back to the scene. On a larger screen, only the Sounds' tab. */
-  open(drawer: "inspector" | "sounds" | null): void;
+  open(drawer: "sounds" | null): void;
+  /** The Graph or the Timeline opened, or put away. */
+  debug(name: DebugPanel): void;
 }
 
 /** The phone layout: narrow, or short (a phone on its side, 36.H1). */
@@ -61,7 +65,8 @@ export { PHONE };
 /** The least the scene keeps across, or down, when splits are dragged, in CSS pixels. */
 const SCENE_LEAST = 240;
 const SPLITS = {
-  right: { variable: "--right", start: 360, min: 260, max: 640 },
+  left: { variable: "--left", start: 240, min: 180, max: 480 },
+  right: { variable: "--right", start: 340, min: 300, max: 640 },
   bottom: { variable: "--bottom", start: 240, min: 120, max: 640 },
 } as const;
 
@@ -105,7 +110,7 @@ export function reveal(element: HTMLElement): void {
   if (area === undefined) return;
   const box = element.getBoundingClientRect();
   const view = area.getBoundingClientRect();
-  // A bar stuck along the area's top (the Inspector's filters) is room taken: its `scroll-margin-top` says how much.
+  // A bar stuck along the area's top is room taken: its `scroll-margin-top` says how much.
   const top = view.top + area.clientTop + (parseFloat(getComputedStyle(element).scrollMarginTop) || 0);
   const bottom = top + area.clientHeight;
   if (box.top < top) area.scrollTop -= top - box.top;
@@ -128,14 +133,31 @@ function pinSheets(root: HTMLElement): void {
 /** Attach the shell to the page. `onChange` is called whenever what shows changes, not on attaching. */
 export function attachShell(root: HTMLElement, initial: Mode, onChange: () => void): Shell {
   const phone = window.matchMedia(PHONE);
+  const wide = window.matchMedia(WIDE);
   pinSheets(root);
   const panel = (name: string) => root.querySelector<HTMLElement>(`[data-panel="${name}"]`)!;
   let mode: Mode = initial;
   /** The centre's tab and the dock's tab, on a desktop. */
   let centre: "scene" | "graph" = "scene";
   let dock: DockPanel = "sounds";
-  /** The dock's tab to go back to when the Timeline closes. */
-  let dockBefore: DockPanel = dock;
+  /** On a desktop, whether the dock is open under its tabs: folded, the scene has its room (kept on the device). */
+  let unfolded = (() => {
+    try {
+      return localStorage.getItem(DOCK_KEPT) === "open";
+    } catch {
+      return false;
+    }
+  })();
+  const unfold = (on: boolean) => {
+    unfolded = on;
+    try {
+      localStorage.setItem(DOCK_KEPT, on ? "open" : "folded");
+    } catch {
+      // Kept for the visit alone.
+    }
+  };
+  /** The dock as it was, to go back to when the Timeline closes. */
+  let dockBefore: { readonly tab: DockPanel; readonly unfolded: boolean } = { tab: dock, unfolded };
   /** The open drawer on a phone, if any. */
   let drawer: Panel | null = null;
   /** In Play, whether the Sounds stand over the pad. */
@@ -151,8 +173,7 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
       return drawer === name;
     }
     if (name === "scene" || name === "graph") return centre === name;
-    if (isDock(name)) return dock === name;
-    return true;
+    return unfolded && dock === name;
   };
 
   /** Show what the state says, and tell the page unless this is the first time. */
@@ -163,8 +184,14 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
     else back.closed();
     root.dataset.mode = mode;
     root.toggleAttribute("data-over-pad", overPad);
-    for (const name of ["inspector", "graph", ...DOCK] as Panel[]) panel(name).hidden = !showing(name);
-    panel("dock").hidden = !DOCK.some((name) => showing(name as Panel));
+    for (const name of ["graph", ...DOCK] as Panel[]) panel(name).hidden = !showing(name);
+    // On a desktop its tabs stay, folded or not.
+    const folded = mode === "edit" && !phone.matches && !unfolded;
+    panel("dock").hidden = !folded && !DOCK.some((name) => showing(name as Panel));
+    root.toggleAttribute("data-dock-folded", folded);
+    const fold = root.querySelector<HTMLButtonElement>("[data-dock-fold]")!;
+    fold.setAttribute("aria-expanded", String(!folded));
+    fold.title = fold.ariaLabel = folded ? "Open the dock" : "Fold the dock";
     const press = (selector: string, on: (value: string) => boolean) => {
       for (const button of root.querySelectorAll<HTMLElement>(selector)) {
         const value = button.dataset.centre ?? button.dataset.dock!;
@@ -172,14 +199,15 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
       }
     };
     press("[data-centre]", (value) => value === centre);
-    press("[data-dock]", (value) => value === dock);
+    press("[data-dock]", (value) => unfolded && value === dock);
     // What Debug opens has a tab only while it is open; the View alone needs no tabs.
     root.querySelector<HTMLElement>('[role=tablist]:has([data-centre])')!.hidden = centre !== "graph";
     root.querySelector<HTMLElement>('[data-dock="timeline"]')!.hidden = dock !== "timeline";
-    for (const button of root.querySelectorAll<HTMLElement>("[data-debug]")) button.setAttribute("aria-pressed", String(showing(button.dataset.debug as DebugPanel)));
     // A tab list's selected tab is its one stop for Tab; arrows move between them.
     for (const list of root.querySelectorAll<HTMLElement>(".tabs[role=tablist]")) {
-      for (const tab of list.querySelectorAll<HTMLElement>("[role=tab]")) tab.tabIndex = tab.getAttribute("aria-selected") === "true" ? 0 : -1;
+      const tabs = [...list.querySelectorAll<HTMLElement>("[role=tab]:not([hidden])")];
+      const stop = tabs.find((tab) => tab.getAttribute("aria-selected") === "true") ?? tabs[0];
+      for (const tab of tabs) tab.tabIndex = tab === stop ? 0 : -1;
     }
     const toggle = root.querySelector<HTMLButtonElement>("[data-mode-toggle]")!;
     toggle.replaceChildren(icon(mode === "edit" ? "full" : "edit"), mode === "edit" ? "Play" : "Edit");
@@ -199,10 +227,16 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
   }
   for (const button of root.querySelectorAll<HTMLElement>("[data-dock]")) {
     button.addEventListener("click", () => {
-      dock = button.dataset.dock as typeof dock;
+      const name = button.dataset.dock as typeof dock;
+      unfold(!(unfolded && dock === name));
+      dock = name;
       apply();
     });
   }
+  root.querySelector("[data-dock-fold]")!.addEventListener("click", () => {
+    unfold(!unfolded);
+    apply();
+  });
   // Arrow keys, Home and End move between a tab list's tabs, choosing as they go.
   for (const list of root.querySelectorAll<HTMLElement>(".tabs[role=tablist]")) {
     list.addEventListener("keydown", (event) => {
@@ -218,36 +252,29 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
       tabs[to]!.focus();
     });
   }
-  /** Where a debug view was opened from on a phone, to go back to. */
-  let debugFrom: "inspector" | null = "inspector";
-  /** Put away what Debug opened. On a phone, back to Debug, where its button is. */
+  /** Put away what the scene's menu opened. */
   const closeDebug = (name: DebugPanel) => {
     if (name === "graph") centre = "scene";
-    else dock = dockBefore;
-    // On a phone, back to where it was opened from: the Scene drawer's Debug section, or the scene (from the scene's menu).
-    if (phone.matches) drawer = debugFrom;
+    else {
+      dock = dockBefore.tab;
+      unfold(dockBefore.unfolded);
+    }
+    drawer = null;
     apply();
-    root.querySelector<HTMLElement>(`[data-debug="${name}"]`)?.focus({ preventScroll: true });
   };
-  for (const button of root.querySelectorAll<HTMLElement>("[data-debug]")) {
-    const name = button.dataset.debug as DebugPanel;
-    button.addEventListener("click", (event) => {
-      if (showing(name)) return closeDebug(name);
-      if (name === "graph") centre = "graph";
-      else {
-        if (dock !== "timeline") dockBefore = dock;
-        dock = "timeline";
-      }
-      if (phone.matches) {
-        debugFrom = drawer === "inspector" ? "inspector" : null;
-        for (const back of root.querySelectorAll<HTMLElement>(".dock-back, .graph-sheet [data-close]")) if (back.textContent === "Debug" || back.textContent === "Scene") back.textContent = debugFrom === null ? "Scene" : "Debug";
-        drawer = name;
-      }
-      apply();
-      // On a phone the button is now hidden: from the keyboard, focus goes to the way back.
-      if (phone.matches && event.detail === 0) panel(name === "graph" ? "graph" : "dock").querySelector<HTMLElement>("[data-close]")?.focus();
-    });
-  }
+  const debug = (name: DebugPanel) => {
+    if (showing(name)) return closeDebug(name);
+    if (name === "graph") centre = "graph";
+    else {
+      if (dock !== "timeline") dockBefore = { tab: dock, unfolded };
+      dock = "timeline";
+      unfold(true);
+    }
+    if (phone.matches) drawer = name;
+    apply();
+    // On a phone it covers what opened it: from the keyboard, focus goes to the way back.
+    if (phone.matches) panel(name === "graph" ? "graph" : "dock").querySelector<HTMLElement>("[data-close]")?.focus({ preventScroll: true });
+  };
   const close = () => {
     const was = drawer;
     if (phone.matches && (was === "graph" || was === "timeline")) return closeDebug(was);
@@ -280,15 +307,14 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
 
   // Dragging a split sets the size of the panel on its side. Each is held
   // inside its own range and inside the window, leaving the scene room (36.M1).
-  const sizes: Record<keyof typeof SPLITS, number | undefined> = { right: undefined, bottom: undefined };
+  const sizes: Record<keyof typeof SPLITS, number | undefined> = { left: undefined, right: undefined, bottom: undefined };
   const current = (side: keyof typeof SPLITS) => sizes[side] ?? SPLITS[side].start;
   const setSplit = (side: keyof typeof SPLITS, size: number) => {
     const split = SPLITS[side];
     const top = parseFloat(getComputedStyle(root).getPropertyValue("--top")) || 48;
     // What the window leaves once the other side and the scene's least are taken.
-    const room = side === "bottom"
-      ? window.innerHeight - top - SCENE_LEAST
-      : window.innerWidth - SCENE_LEAST;
+    const room = side === "bottom" ? window.innerHeight - top - SCENE_LEAST
+      : window.innerWidth - SCENE_LEAST - (!wide.matches ? 0 : current(side === "left" ? "right" : "left"));
     const clamped = Math.round(Math.max(split.min, Math.min(size, split.max, room)));
     sizes[side] = clamped;
     root.style.setProperty(split.variable, `${clamped}px`);
@@ -303,7 +329,7 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
     handle.tabIndex = 0;
     handle.setAttribute("role", "separator");
     handle.setAttribute("aria-orientation", side === "bottom" ? "horizontal" : "vertical");
-    handle.setAttribute("aria-label", side === "right" ? "Scene panel width" : "Dock height");
+    handle.setAttribute("aria-label", { left: "Layers width", right: "Panel width", bottom: "Dock height" }[side]);
     handle.setAttribute("aria-valuemin", String(split.min));
     handle.setAttribute("aria-valuemax", String(split.max));
     handle.addEventListener("pointerdown", (event) => {
@@ -312,12 +338,16 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
     });
     handle.addEventListener("pointermove", (event) => {
       if (!handle.hasPointerCapture(event.pointerId)) return;
-      setSplit(side, side === "right" ? window.innerWidth - event.clientX : window.innerHeight - event.clientY);
+      // A folded dock dragged by its edge is opened.
+      if (side === "bottom" && !unfolded) {
+        unfold(true);
+        apply();
+      }
+      setSplit(side, side === "left" ? event.clientX : side === "right" ? window.innerWidth - event.clientX : window.innerHeight - event.clientY);
     });
     handle.addEventListener("keydown", (event) => {
-      // Growing the panel: left for the Inspector, up for the dock.
-      const grow = side === "right" ? "ArrowLeft" : "ArrowUp";
-      const shrink = side === "right" ? "ArrowRight" : "ArrowDown";
+      // Growing the panel: away from its own edge.
+      const [grow, shrink] = { left: ["ArrowRight", "ArrowLeft"], right: ["ArrowLeft", "ArrowRight"], bottom: ["ArrowUp", "ArrowDown"] }[side];
       if (event.key !== grow && event.key !== shrink) return;
       event.preventDefault();
       setSplit(side, current(side) + (event.key === grow ? 16 : -16));
@@ -346,8 +376,9 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
     },
     open(next) {
       // On a larger screen the Sounds are a tab of the dock.
-      if (!phone.matches && next === "sounds" && dock !== next) {
+      if (!phone.matches && next === "sounds" && !showing(next)) {
         dock = next;
+        unfold(true);
         apply();
       }
       if (!phone.matches || drawer === next) return;
@@ -356,6 +387,7 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
       if (next === "sounds") dock = next;
       apply();
     },
+    debug,
     overPad(on) {
       if (mode !== "play" || overPad === on) return;
       overPad = on;

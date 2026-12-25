@@ -1,4 +1,4 @@
-// Behaviours in the Inspector (docs/mockups/inspector-behaviours.html): a
+// Behaviours, in Motions (docs/mockups/inspector-behaviours.html): a
 // library motion added to one of an entity's components, like a
 // component in Unity's stack. Each is a card under its component:
 //

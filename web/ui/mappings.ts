@@ -1,6 +1,6 @@
-// Mappings in the Inspector (docs/mockups/mappings.html, docs/mappings-plan.md):
+// Mappings, in a whole entity's Motions (docs/mockups/mappings.html, docs/mappings-plan.md):
 // one of the scene's inputs straight to properties, each over its own range,
-// in a mode, after a DAW's controller mapping. They sit under Position, one
+// in a mode, after a DAW's controller mapping. One
 // card each, because one mapping may reach several components:
 //
 //   closed   the input (its shape's icon) › what it changes, its mode, on/off
@@ -8,12 +8,9 @@
 //            Mode    set, nudge, toggle or hold
 //            glide, and for a nudge its amount
 //            To      each target with its range (a colour from one colour to
-//                    another); a broken link takes one off; + Target and Learn add one
+//                    another); a broken link takes one off; + Target adds one
 //            Now     where it is in its ranges, live
 //            remove
-//
-// Learn, after MIDI Map mode: the Inspector outlines every property; a tap
-// adds it as a target over its whole range, or takes it off; Done ends it.
 //
 // The helpers at the top are pure, for the tests; the cards below build DOM.
 
@@ -94,13 +91,6 @@ export function toggleTarget(use: MappingUse, knob: Knob): MappingUse {
 export function newMapping(input: string): MappingUse {
   return { map: input, shape: wordOf(input)?.shape ?? "level", mode: "set", targets: [] };
 }
-
-// ---------------------------------------------------------------- learn
-
-/** The mapping being learned, by entity: the Inspector outlines what it can set. */
-let learning: { entity: string; mapping: string } | undefined;
-export const learningFor = (entity: string): string | undefined => (learning?.entity === entity ? learning.mapping : undefined);
-export const learn = (entity: string, mapping: string | undefined) => (learning = mapping === undefined ? undefined : { entity, mapping });
 
 // ---------------------------------------------------------------- the cards
 
@@ -296,7 +286,6 @@ export function mappingCard(mapping: string, use: MappingUse, context: MappingCo
     learnButton.type = "button";
     learnButton.title = "Learn";
     learnButton.addEventListener("click", () => {
-      learn(context.name, mapping);
       commit(live.definition);
     });
     adding.append(learnButton);
@@ -321,7 +310,7 @@ export function mappingCard(mapping: string, use: MappingUse, context: MappingCo
   };
 }
 
-/** "+ Mapping": the scene's inputs as chips; one picked becomes a mapping, and Learn starts. */
+/** "+ Mapping": the scene's inputs as chips; one picked becomes a mapping. */
 export function addMapping(context: MappingContext): HTMLElement {
   const { live } = context;
   const box = el("details", "add-behaviour add-mapping");
@@ -342,9 +331,7 @@ export function addMapping(context: MappingContext): HTMLElement {
       const name = freshMappingName(live.definition, input);
       context.setOpen("+mapping", false);
       context.setOpen(`map:${name}`, true);
-      learn(context.name, name);
-      const refused = context.change(withMapping(live.definition, name, newMapping(input)), [...live.racks, name]);
-      if (refused !== undefined) learn(context.name, undefined);
+      context.change(withMapping(live.definition, name, newMapping(input)), [...live.racks, name]);
     });
     chips.append(chip);
   }
