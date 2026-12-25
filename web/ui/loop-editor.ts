@@ -178,11 +178,12 @@ export function createLoopEditor(hooks: LoopEditorHooks): LoopEditor {
   const hitsIn = (row: EditRow) => hitsOf(loopOf(row), hooks.holds);
   const nudgeStep = () => (snap.step > 0 ? snap.step : FINE);
   const isSelected = (id: number, hit: Hit) => selected.some((s) => s.row === id && hit.marks.some((m) => s.marks.includes(m)));
-  /** The selected hits as they are now. */
+  /** The selected hits as they are now, those of one loop with the same row: the hook makes its rows afresh each time it is asked. */
   const picks = (): { row: EditRow; hit: Hit }[] => {
     const out: { row: EditRow; hit: Hit }[] = [];
+    const rows = new Map(hooks.rows().map((row) => [row.id, row]));
     for (const s of selected) {
-      const row = rowOf(s.row);
+      const row = rows.get(s.row);
       const hit = row === undefined || row.locked ? undefined : hitsIn(row).find((h) => h.marks.some((m) => s.marks.includes(m)));
       if (row !== undefined && hit !== undefined) out.push({ row, hit });
     }

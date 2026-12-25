@@ -2144,7 +2144,7 @@ function drawGuides(): void {
   const live = world.entities[selected];
   const roots = live?.definition.arrangements ?? {};
   const on = live !== undefined && shell.mode === "edit" && shell.showing("scene") && shownInScene(selected);
-  const focus: Focus = focusBar?.focus ?? { at: "none" };
+  const focus: Focus = aimedNow();
   // Which groups' paths show (docs/mockups/focus-edit.html): the chosen one's, or, with nothing chosen, every one while the Scene panel's lanes show.
   const focusGroup = focus.at === "group" || focus.at === "applying" || focus.at === "wrapping" || focus.at === "filling" || focus.at === "step" || focus.at === "held" ? focus.group
     : focus.at === "part" ? live?.definition.components?.[focus.component]?.made : undefined;
@@ -2436,6 +2436,8 @@ function sidesOfWhole(name: string): Sides {
 /** The box's names of what a path's corners and sides do. */
 const PATH_HANDLES = { corner: "scale", across: "wide", down: "tall" } as const;
 
+/** What the scene shows and shapes: what is chosen, or the component of a layout lit in its list. */
+const aimedNow = (): Focus => focusBar?.aimed ?? { at: "none" };
 function boxNow(live: LiveEntity, focus: Focus): Boxed | undefined {
   const { definition } = live;
   const components = definition.components ?? {};
@@ -2648,8 +2650,8 @@ function handlesNow(): { readonly set: HandleSet; readonly opacity: number } {
   const view = focusBar?.view;
   // A driver in hand may go on any of them.
   // A shape that holds others is a group there: where it is, and no more; its own shape's are a level in.
-  const at = focusBar?.focus;
-  const group = at?.at === "part" && at.own !== true && Object.values(world.entities[selected]?.definition.components ?? {}).some((use) => use.parent === at.component);
+  const at = aimedNow();
+  const group = at.at === "part" && at.own !== true && Object.values(world.entities[selected]?.definition.components ?? {}).some((use) => use.parent === at.component);
   const of: HandleSet = view === undefined ? "all" : HANDLES_OF[view] ?? "none";
   // Tried, the scene is played: nothing on it to drag.
   const shown: HandleSet = triedNow() ? "none" : tray?.current !== undefined ? "all" : !group ? of : of === "all" || of === "place" ? "place" : "none";
@@ -2924,7 +2926,7 @@ const middlesOfWhole = (entity: string, boxed: Boxed): Middles => ({ frame: boxe
 function standing(component: string): Standing | undefined {
   const entity = selected;
   const definition = shownDefinition(entity);
-  const boxed = boxNow({ ...world.entities[entity]!, definition }, focusBar?.focus ?? { at: "none" });
+  const boxed = boxNow({ ...world.entities[entity]!, definition }, aimedNow());
   if (boxed === undefined) return undefined;
   const { width, height } = playedFrame();
   const canvas = { width, height };
@@ -2956,7 +2958,7 @@ function originNow(): { readonly at: Point; readonly to: Point; readonly label: 
   const it = standing(component);
   if (it === undefined || !isAside(it)) return undefined;
   const { x, y } = world.placed[selected]!;
-  const boxed = boxNow({ ...world.entities[selected]!, definition: shownDefinition(selected) }, focusBar.focus);
+  const boxed = boxNow({ ...world.entities[selected]!, definition: shownDefinition(selected) }, aimedNow());
   return boxed === undefined ? undefined : { at: onScreen()({ x: it.origin.x - x, y: it.origin.y - y }), to: boxed.frame, label: it.from };
 }
 function drawOrigin({ at, to, label }: NonNullable<ReturnType<typeof originNow>>, svg: (tag: string, attributes: Record<string, string>) => Element, view: { readonly width: number; readonly height: number }, foot: number): Element {
@@ -2997,7 +2999,7 @@ function placing(component: string): Placing | undefined {
 function placed(component: string): Placing | undefined {
   const entity = selected;
   const definition = shownDefinition(entity);
-  const boxed = boxNow({ ...world.entities[entity]!, definition }, focusBar?.focus ?? { at: "none" });
+  const boxed = boxNow({ ...world.entities[entity]!, definition }, aimedNow());
   const whole = boxed?.whole === true && component === `entity:${entity}`;
   if (boxed === undefined || (!whole && boxed.control !== component)) return undefined;
   const on = whole ? middlesOfWhole(entity, boxed) : middlesOf(entity, definition, boxed);
@@ -3122,7 +3124,7 @@ function dragBox(event: PointerEvent, what: string): void {
   // In a state's view, what is shaped is what the state says: its values as shown, and the edit the state's.
   const definition = shownDefinition(entity);
   const live = { ...world.entities[entity]!, definition };
-  const boxed = boxNow(live, focusBar?.focus ?? { at: "none" });
+  const boxed = boxNow(live, aimedNow());
   if (boxed === undefined) return;
   if (boxed.whole === true) return dragWhole(event, boxed, what);
   const { frame, own, shape, path, control } = boxed;
@@ -3291,7 +3293,7 @@ function tinting(prefix: string, colour: Oklch | undefined): void {
   if (own === undefined) return;
   const rests = componentProperties(own, LIBRARY);
   const rest = (channel: string) => rests[`${key}.${channel}`]?.rest ?? 0;
-  const shaping = boxNow(live, focusBar?.focus ?? { at: "none" })?.shape?.shaping;
+  const shaping = boxNow(live, aimedNow())?.shape?.shaping;
   const copies = shaping !== undefined && [shaping.shown, shaping.control, ...shaping.copies].includes(component) ? shaping.copies : [component];
   const by = { [`${key}.l`]: colour.l - rest("l"), [`${key}.c`]: colour.c - rest("c"), [`${key}.h`]: colour.h - rest("h") };
   dragPreview = { entity: selected, values: previewedAs(definition, { shown: component, control: component, copies }, { ...NO_CHANGE, by }, tintFrom.values, LIBRARY) };
@@ -3301,7 +3303,7 @@ function tinting(prefix: string, colour: Oklch | undefined): void {
 /** The colour of the shape chosen, changed on the scene: seen on every copy as the finger goes, one edit when it lets go, whatever the group's size. */
 function openColour(entity: string, view: DOMRect): void {
   if (entity !== selected) return;
-  const boxed = boxNow(world.entities[entity]!, focusBar?.focus ?? { at: "none" });
+  const boxed = boxNow(world.entities[entity]!, aimedNow());
   if (boxed?.shape?.colour === undefined) return;
   const { bottom } = boxed.sides;
   const at = boxPoint(boxed, { x: (boxed.sides.left + boxed.sides.right) / 2, y: bottom }, 34);
@@ -3313,7 +3315,7 @@ function openColour(entity: string, view: DOMRect): void {
     // Something else was chosen, or it went.
     if (live === undefined || entity !== selected || JSON.stringify(focusBar?.focus) !== focus) return colourPad.close();
     if (from === undefined) {
-      const shape = boxNow(live, focusBar!.focus)?.shape;
+      const shape = boxNow(live, aimedNow())?.shape;
       if (shape?.colour === undefined) return colourPad.close();
       from = { shape, colour: boxColour(shape), values: { ...live.state.values }, definition: live.definition };
     }
@@ -3347,7 +3349,7 @@ guideMark.addEventListener("pointerdown", (event) => {
   const boxHandle = target.getAttribute?.("data-box");
   if (boxHandle !== null && boxHandle !== undefined) {
     // Picking: the touch is its.
-    const boxed = boxNow(world.entities[selected]!, focusBar?.focus ?? { at: "none" });
+    const boxed = boxNow(world.entities[selected]!, aimedNow());
     if (boxed === undefined || (pickControl?.on === true && (tray?.current === undefined || boxHandle === "move"))) return;
     event.preventDefault();
     event.stopPropagation();
@@ -4246,6 +4248,10 @@ focusBar = attachFocus({
     if (component !== undefined && world.entities[selected]!.definition.components?.[component] !== undefined) focusComponent(selected, component);
     showPanels();
   },
+  aim: () => {
+    guidesShown = "";
+    needsDraw = true;
+  },
   point: (what) => {
     pointed = what;
     needsDraw = true;
@@ -4446,7 +4452,8 @@ function pressGroup(place: { x: number; y: number }): (() => void) | undefined {
 function playTouched(clientX: number, clientY: number): (() => void) | undefined {
   const focus = focusBar?.focus;
   const input = focusBar?.hearing;
-  if (focus?.at !== "group" || input === undefined) return undefined;
+  // In its list, a touch chooses between the layout and what it holds.
+  if (focus?.at !== "group" || input === undefined || focusBar?.viewing !== true) return undefined;
   const root = world.entities[selected]!.definition.arrangements?.[focus.group];
   const follows = followsTouch(world.entities[selected]!) && Object.values(root?.gives ?? {}).some((given) => typeof given === "object" && given.along === "touch");
   if (root?.reach?.[input] === undefined && !follows) return undefined;
@@ -4494,12 +4501,16 @@ function chooseTouched(hit: Touched): void {
     const again = at.at === "part" && at.component === next && components[next]!.kind !== "pivot" && Object.values(components).some((use) => use.parent === next);
     return focusBar.set({ at: "part", component: next, ...(again ? { own: true as const } : {}) });
   }
+  const was = touchedChain;
   touchedChain = hit.chain ?? [];
   const focus = focusBar.focus;
   // From one copy by itself, as from what it is a copy of.
   const from: Focus = focus.at === "part" && world.entities[selected]!.definition.components?.[focus.component]?.made === hit.group && hit.holds === true && hit.path !== undefined
     ? { at: "held", group: hit.group, inner: hit.path.slice(0, -1), key: hit.path.at(-1)! } : focus;
-  focusBar.set(steppedInto(from, hit.group, hit.path ?? [], hit.holds === true));
+  const next = steppedInto(from, hit.group, hit.path ?? [], hit.holds === true);
+  // In a layout's list, a component touched is lit there; touched again, gone into; another copy of it is shown instead.
+  if (focusBar.choose(next) || (focusBar.lit(next) && touchedChain.join() !== was.join())) return void (needsDraw = true);
+  focusBar.set(next);
 }
 
 /** The colour of a motion's chip and tag: one that remembers as its event, any other by its place in the library, one of the person's own as what it was made from. */
@@ -5481,7 +5492,7 @@ function placeIsolated(live: LiveEntity, on: boolean, now: Shown | undefined): v
 }
 
 function shownAlone(live: LiveEntity, places: Readonly<Record<string, ComponentPlace>>): Shown | undefined {
-  const focus: Focus = focusBar?.focus ?? { at: "none" };
+  const focus: Focus = isolated === undefined ? aimedNow() : focusBar?.focus ?? { at: "none" };
   if (selected === world.root || focus.at === "adding" || focus.at === "effect") return undefined;
   if (aloneFrom?.definition === live.definition && aloneFrom.focus === focus && aloneFrom.touched === touchedChain && aloneFrom.selected === selected && aloneFrom.pointing === (pointed?.only !== undefined)) return aloneNow;
   aloneFrom = { definition: live.definition, focus, touched: touchedChain, selected, pointing: pointed?.only !== undefined };
@@ -5523,7 +5534,7 @@ function watchAlone(): boolean {
   // Tried, it is what the level is of, with all it holds, and not a row of it: what is touched is what is seen.
   const lit = point?.only !== undefined && point.entity === undefined ? { ...now!, members: point.only } : now;
   const whole = !inScene && lit !== undefined && aloneEntity === undefined && (isolated !== undefined || triedNow()) ? wholeOf(live.definition, focusBar?.focus ?? { at: "none" }, now!, LIBRARY) : lit;
-  aloneView = on && whole !== undefined && lit !== undefined && !inScene ? { ...whole, ...(isolated !== undefined ? isolatedView(live, lit, places) : onPad ? canvasView() : raisedView(live, dulled ? levelOf(now!) : lit, places)) } : undefined;
+  aloneView = on && whole !== undefined && lit !== undefined && !inScene ? { ...whole, ...(isolated !== undefined ? isolatedView(live, lit, places) : onPad ? canvasView() : raisedView(live, dulled ? levelOf(now!, live, places) : lit, places)) } : undefined;
   placeIsolated(live, on, now);
   if ((before === undefined) !== (aloneView === undefined)) placeEffectsButton();
   return before !== undefined || aloneView !== undefined;
@@ -5783,7 +5794,9 @@ function inSmall(choices: readonly { readonly canvas: HTMLCanvasElement; readonl
  * What the view frames while a level's list is gone through: all of that level, whichever of its rows is lit, so
  * the view holds still and the scene opens whole. A row of the scene's own things has the others beside it.
  */
-function levelOf(now: Shown): Shown {
+function levelOf(now: Shown, live: LiveEntity, places: Readonly<Record<string, ComponentPlace>>): Shown {
+  // A component lit in its layout's list: the layout.
+  if (focusBar !== undefined && focusBar.aimed !== focusBar.focus) return aloneOf(live.definition, focusBar.focus, touchedChain, places, LIBRARY) ?? now;
   const beside = pointed?.entity === undefined ? undefined : world.entities[pointed.entity]?.parent;
   const things = pointed?.entity === undefined || beside === selected ? undefined : Object.keys(world.entities).filter((name) => world.entities[name]!.parent === beside || (beside !== undefined && under(name, beside)) || (beside === undefined && name !== world.root));
   return things === undefined || now.members !== undefined ? now : { id: `level ${beside ?? ""}`, things };

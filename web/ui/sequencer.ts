@@ -22,12 +22,14 @@ import { KNOBS, moveOf, MOVES, PLAIN, surprised, withMove, type KnobName } from 
 import { MOST_PARTS, named, withPart, newPart, newPartId, partAt, partName, ROLE_LABELS, ROLES, ofRole, roomFor, slidTo, WHOLE, wholeOf, withEnd, type SoundPart, type Stretch } from "../sources/parts.ts";
 import type { Phase } from "../sources/phases.ts";
 import {
-  block, FIRST_PRESET, LANE_KINDS, LANES, loopLength, MOST_BEND, MOST_BLOCKS, MOST_CELLS, MOST_RATE, MOST_ROWS, PRESETS, slopeAt, slotsOf, stepsOf, valueAt, VARIES, withBlock, withLane, withSlots,
+  block, checkSequence, FIRST_PRESET, LANE_KINDS, LANES, loopLength, MOST_BEND, MOST_BLOCKS, MOST_CELLS, MOST_RATE, MOST_ROWS, PRESETS, slopeAt, slotsOf, stepsOf, valueAt, VARIES, withBlock, withLane, withSlots,
   type Block, type BlockSpan, type Lane, type LaneName, type Played, type Sequence, type SequenceRecipe, type Step, type Varies,
 } from "../sources/sequence.ts";
 import type { Part } from "../sources/trim.ts";
 import { icon, iconMarkup, type IconName } from "./icons.ts";
 import { sheet } from "./shell.ts";
+import { draftBox } from "./drafts.ts";
+import { backCloses } from "./sheet-back.ts";
 
 /** The sound a sequence is made from. */
 export interface SequenceSound {
@@ -113,7 +115,7 @@ export function createSequencer(hooks: SequencerHooks): Sequencer {
   root.setAttribute("aria-label", "Sequence");
   root.innerHTML = `
     <div class="synth-top">
-      <button type="button" class="back">‹ Sounds</button>
+      <button type="button" class="back">‹ Back</button>
       <span class="synth-title"></span>
       <button type="button" class="undo icon-button" aria-label="Undo" title="Undo">${iconMarkup("undo")}</button>
       <button type="button" class="redo icon-button" aria-label="Redo" title="Redo">${iconMarkup("redo")}</button>
@@ -172,6 +174,13 @@ export function createSequencer(hooks: SequencerHooks): Sequencer {
   interface Before { readonly sequence: Sequence; readonly preset: string; readonly parts: readonly SoundPart[]; readonly at: typeof at; readonly marked: typeof marked; readonly slot: typeof slot }
   let past: Before[] = [];
   let future: Before[] = [];
+  /** One left before it was kept (ui/drafts.ts): by the made sound it changes, or the sound it is of. */
+  interface Draft { readonly sequence: Sequence; readonly preset: string; readonly loop: boolean }
+  const draftOf = () => (editing === undefined ? `of ${sound!.id}` : editing.id);
+  const saveDraft = () => {
+    if (!root.hidden && sound !== undefined && (past.length > 0 || future.length > 0)) drafts.keep(draftOf(), { sequence, preset, loop: looping });
+  };
+  const drafts = draftBox<Draft>("stimmy.sequenceDrafts", saveDraft);
   const before = (): Before => ({ sequence, preset, parts, at, marked, slot });
   const keepStep = (step: Before) => {
     past.push(step);
@@ -1177,7 +1186,12 @@ export function createSequencer(hooks: SequencerHooks): Sequencer {
         const result = now();
         const buffer = await bakeSequence(it.buffer, result.steps, loop ? loopLength(result, hooks.period()) : result.end, loop);
         const kept = await hooks.keep({ name: nameInput.value.trim() || "sequence", buffer, recipe: { sequence, from: it.id, parts }, played: result, loop, ...(editing === undefined ? {} : { replace: editing.id }) });
-        if (kept) close();
+        if (kept) {
+          drafts.forget(draftOf());
+          past = [];
+          future = [];
+          close();
+        }
       } finally {
         add.disabled = false;
         add.textContent = "Add to Sounds";
@@ -1187,6 +1201,7 @@ export function createSequencer(hooks: SequencerHooks): Sequencer {
 
   const close = () => {
     if (root.hidden) return;
+    saveDraft();
     halt();
     form.hidden = true;
     root.hidden = true;
@@ -1195,7 +1210,9 @@ export function createSequencer(hooks: SequencerHooks): Sequencer {
     sound = undefined;
     source = undefined;
     hooks.closed();
+    back.closed();
   };
+  const back = backCloses(close);
   $<HTMLButtonElement>(".back").addEventListener("click", close);
   root.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
@@ -1229,6 +1246,17 @@ export function createSequencer(hooks: SequencerHooks): Sequencer {
       grown = undefined;
       past = [];
       future = [];
+      // Left before it was kept, it is as it was left, what it began as a step back.
+      const draft = drafts.of(draftOf());
+      if (draft !== undefined) {
+        past.push(before());
+        preset = Object.hasOwn(PRESETS, draft.preset) ? draft.preset : "";
+        sequence = checkSequence(draft.sequence);
+        // The preset's own rows, unless it was changed.
+        if (preset !== "" && JSON.stringify(draft.sequence.rows) === JSON.stringify(PRESETS[preset]!.rows)) sequence = withSlots(PRESETS[preset]!, sequence.slots);
+        looping = draft.loop === true;
+        pressed(loopButton, looping);
+      }
       $<HTMLElement>(".synth-title").replaceChildren(Object.assign(document.createElement("b"), { textContent: from?.name ?? next.name }));
       form.hidden = true;
       root.hidden = false;
@@ -1236,6 +1264,7 @@ export function createSequencer(hooks: SequencerHooks): Sequencer {
       showPlay();
       draw();
       playButton.focus({ preventScroll: true });
+      back.opened();
     },
     close,
     isOpen: () => !root.hidden,

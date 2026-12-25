@@ -870,7 +870,7 @@ export function componentKind(use: ComponentUse, registry: Registry): ComponentK
   if (controls === undefined) controlKinds.set(registry, (controls = new Map()));
   let control = controls.get(use.of);
   if (control === undefined) {
-    const { reach: _reach, heard: _heard, ...of } = componentKind({ kind: use.of }, registry);
+    const { reach: _reach, heard: _heard, filter: _filter, ...of } = componentKind({ kind: use.of }, registry);
     controls.set(use.of, (control = { ...of, ...kind, properties: of.properties }));
   }
   return control;

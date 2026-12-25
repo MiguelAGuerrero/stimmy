@@ -154,3 +154,9 @@ test("saved as a component, groups keep who is in front, and a group's place, bl
   assert.deepEqual(inRow.definition.order, [inRow.group, "a"], "and put inside a layout, it is where it was");
   assert.deepEqual(pathSplit({ x: 3, wide: 2, opacity: 0.5, blend: "screen" }), { place: { x: 3, opacity: 0.5, blend: "screen" }, shape: { wide: 2 } });
 });
+
+test("a filter laid out in copies is drawn: its path stands for it, and is no filter itself", () => {
+  const steps = [{ use: "ring", knobs: { radius: 40 } }];
+  const definition = again(entity({ components: { back: at("disc", 0) }, arrangements: { contrast: { count: 12, steps, each: { contrast: { use: "contrast" } } } } }));
+  assert.ok(drawn(definition).count > 0);
+});
