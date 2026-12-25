@@ -5601,7 +5601,35 @@ Not yet: exporting a built-in scene as it is (edited, it is one's own and can be
 
 Checked: type check, tests (`test/scene-file.test.ts`: every built-in scene through a file and played the same; names that clash; refusals; storage full), build; on an emulated iPhone 13 and at 1440 wide, exported from one browser and imported in another with its sound, from the launcher alone and over a scene. The share sheet was stood in for, not tried on a real phone.
 
-### Step 454: scenes that answer a tap where it lands, and patterns to the edge of an upright phone
+### Step 454: one beat for the scene, and a tune for a voice (the owner: "Build together.")
+
+The two things the voice case studies asked for first. The whole of it: `docs/beat-plan.md`.
+
+- **A scene has a beat** (`src/scene/beat.ts`): `beat: { bpm, bar, setBy }`, of a second where a scene says nothing, so every scene before runs as it did. It gives five inputs, data like the rest: every beat, every bar, a tap in time, how early or late the last tap was, and that the beat was set. A formula reads `beat`, the beats gone by. A harmony and every pattern of a voice go by it, in a session as in the studio.
+- **Four even taps set it**, where a scene says so (`setBy`). Four at the pace there is, or twice or half it, play along and do not start it over.
+- **The sound's clock keeps it** (`web/audio/played.ts`): the count frames carry on is put right by it.
+- **A voice has a tune** (`web/sources/tune.ts`), played by a slot as `Tune` (all of it, joined where the song has got to) or `Note` (the one of the moment). Struck on a hit, sung on a tail.
+- **Both set by a thumb**: a grid in the Voice view (`web/ui/tune-view.ts`), and the tempo in a phone's top bar, where the scene's clock was, and under the grid (`web/ui/tempo-control.ts`).
+- **Choir and Drums** go by them: the choir's clock, comparisons and links are gone, and the window's eye marks each bar; the drums' counting too, and whoever taps along no longer sends the others back to wait. The choir's mezzo, baritone and bell never sounded by themselves: more voices were counted as resting than rest (`web/voice-touch.ts`).
+- **An older fault put right**: a shape with no voice could not be given one of the built-in sounds: choosing it threw an error.
+
+Checked: type check, tests (`test/beat.test.ts`, `test/tune.test.ts`), build, the bench before and after; by touch on an emulated iPhone 13, and at 1360 by 850. The drums' strokes, once going, start within a quarter of a millisecond of their grid, as the browser was asked to start them. Not listened to, and not tried on a real phone.
+
+### Step 455: overlapping taps, and exact time (the owner, of what the rhythm game showed: "I think the more relevant ones is the timing and the overlapping tabs")
+
+- **Each finger's tap is heard** (`web/landings.ts`): one that lands before another lifts was hidden by it, since an entity hears one value for a tap. The value now goes to 0 for one step and on again for the newcomer, as strong as it is and where it is; two that land together are heard one after the other. Copies of a group and voices played by touch told fingers apart already, and hear them as before.
+- **A touch is heard at the step it landed** (`web/ui/hand.ts`): a finger and a key say when they came down and lifted, and of the steps a frame runs, the first after that hears it. It was the first of the frame, up to a frame early. A touch never waits for another frame.
+- **What a scene strikes sounds evenly** (`web/audio/clock.ts`, `web/audio/voices.ts`): a note is started on the audio's clock 25 ms after its step, rather than whenever its frame ran. What a touch strikes still sounds at once.
+- **`lag`**, for a scene that asks (`LAG`, `web/vocabulary.ts`): how long what it strikes takes to be heard. Bud judges its touches, and draws its rings, by the beat as heard.
+- **What could be taken out of Bud** for any scene is listed in `docs/rhythm-game.md`.
+
+- **The scene's beat** (step 454) judges each finger's tap by itself too, and counts it as one that sets the tempo.
+
+Not yet: Bud on the scene's own beat; the same fixed delay for struck notes and a tune's; a device that reports no delay measured by hand.
+
+Checked: type check, tests (`test/landings.test.ts`, `test/hand.test.ts`, `test/audio-clock.test.ts`, `test/early-audio.test.ts`: notes 100 ms apart, struck by uneven frames at 60 a second, start within 1 ms of that), build; Bud and Pebble by the scene check; two fingers overlapping on an emulated iPhone 13, in the studio and in a session. In the container's browser, which drew only 22 to 37 frames a second, Bud's notes were off even by 14 ms before and 7 after (one run of each). Not listened to, and not tried on a real phone.
+
+### Step 456: scenes that answer a tap where it lands, and patterns to the edge of an upright phone
 
 The scene checker (step 452), run over every scene, found taps that changed next to nothing and patterns with black above and below them. What answers now is made of what the scene is made of, thrown from where it is touched by an emitter on `tap`.
 
@@ -5613,4 +5641,3 @@ The scene checker (step 452), run over every scene, found taps that changed next
 - **Light show**: the ball sends a beam to where it is touched, and it lands as a pool of light, flatter on the floor.
 - **Wind bells**: a tap on the air is a puff of wind with petals on it, and the bells swing away from it, the nearest furthest: the evening tells each bell, by a route, how much reaches it.
 - **Patterns stand to the top and the bottom** (`standingScale`, `web/room.ts`): Current, Fault, Fur, Lace, Loom, Pelt, Tissue and Warp are drawn as much larger as an upright window asks in a session, as they already lay on their side in a wide one. No copies are added, so it costs no more to run.
-

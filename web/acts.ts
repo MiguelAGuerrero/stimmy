@@ -59,16 +59,16 @@ export interface Acts {
 export function createActs(hand: Hand, source: (name: string, down: boolean, value: number, effect: boolean, echo: number) => void): Acts {
   const listeners = new Set<(act: Act) => void>();
   let passes: ((act: Act) => boolean) | undefined;
-  const apply = (act: Act) => {
+  const apply = (act: Act, at?: number) => {
     const target = act.target;
     if (passes !== undefined && !passes(act)) {
       // Held back: not done, but still heard (a loop records what the person did).
-    } else if ("entity" in target) hand.set(target.entity, target.input, act.owner, act.down, act.value, target.place, act.way);
+    } else if ("entity" in target) hand.set(target.entity, target.input, act.owner, act.down, act.value, target.place, act.way, at);
     else source(target.source, act.down, act.value ?? 1, act.effect === true, act.echo ?? 0);
     for (const listener of listeners) listener(act);
   };
   return {
-    apply,
+    apply: (act) => apply(act),
     listen(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -77,8 +77,8 @@ export function createActs(hand: Hand, source: (name: string, down: boolean, val
       passes = gate;
     },
     hand: {
-      set: (entity, input, owner, down, value, place, way) => apply({ target: { entity, input, ...(place === undefined ? {} : { place }) }, down, owner, ...(value === undefined ? {} : { value }), ...(way === undefined ? {} : { way }) }),
-      read: (entity, input) => hand.read(entity, input),
+      set: (entity, input, owner, down, value, place, way, at) => apply({ target: { entity, input, ...(place === undefined ? {} : { place }) }, down, owner, ...(value === undefined ? {} : { value }), ...(way === undefined ? {} : { way }) }, at),
+      read: (...of) => hand.read(...of),
       isHeld: (entity, input) => hand.isHeld(entity, input),
       releaseAll: () => hand.releaseAll(),
     },

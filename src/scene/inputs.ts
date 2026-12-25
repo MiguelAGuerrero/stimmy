@@ -17,6 +17,7 @@
 // level, and unshaped.
 
 import type { Patch } from "../core/index.ts";
+import type { BeatInput } from "./beat.ts";
 import type { PresetUse } from "./entity.ts";
 
 /**
@@ -49,6 +50,8 @@ export interface InputDefinition {
   readonly shaping?: PresetUse;
   /** Heard by every entity that listens, whichever one a signal is aimed at: a touch on one thing is a touch on the scene. */
   readonly anywhere?: boolean;
+  /** Given by the scene itself: what it tells of its beat (beat.ts). */
+  readonly beat?: BeatInput;
 }
 
 export type InputDefinitions = Readonly<Record<string, InputDefinition>>;
@@ -66,6 +69,8 @@ export interface Signal {
   readonly by?: string;
   /** Where it landed, from the middle of the entity it is aimed at. */
   readonly place?: { readonly x: number; readonly y: number };
+  /** The entities it is not merged for, though their copies hear it: another's of the same input is the one they hear, or none this step (web/landings.ts). */
+  readonly aside?: readonly string[];
 }
 
 /** Values by entity and input, as signals aimed at each entity: what a touch, a key or a slider gives. */

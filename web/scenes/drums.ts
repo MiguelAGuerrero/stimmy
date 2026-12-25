@@ -9,16 +9,21 @@
 //   four, evenly  it goes on alone, at that pace, and the others join
 //   all four      the rug wakes, and turns with them
 //
-// A new four, on any of them, is a new pace for all.
+// The pace is the scene's own beat, which four taps set (src/scene/beat.ts),
+// and each drum's pattern a tune on it: so they are together whoever began, a
+// new four, on any of them, is a new pace for all, and those who tap along are
+// not taken to have begun again.
 
 import { soundNumber, type Sound } from "../../src/library/index.ts";
-import type { ArrangementRoot, ComponentUse, EntityDefinition, NodeDefinition, SceneDefinition } from "../../src/scene/index.ts";
+import { BEATS, type ArrangementRoot, type ComponentUse, type EntityDefinition, type NodeDefinition, type SceneDefinition } from "../../src/scene/index.ts";
 import type { Behaviour } from "../sources/voice.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
-import { after, chartBy, colour, heldFor, looks, soundOf } from "./build.ts";
+import { after, chartBy, colour, heldFor, looks, played, soundOf } from "./build.ts";
 import { backdrop, everywhere } from "./pictured.ts";
 
-/** A beat of its pattern: where in four beats, and how hard. */
+/** The beat it opens at, that of a drummer waiting. */
+const TEMPO = 100;
+/** A stroke of its pattern: where in four beats, and how hard. */
 type Hit = readonly [number, number];
 interface Drum {
   readonly x: number;
@@ -45,68 +50,34 @@ const STRUCK: Behaviour = {
 
 const drum = ({ size, hue, sound, note, hits, petals }: Drum): EntityDefinition => {
   const nodes: Record<string, NodeDefinition> = {
-    dt: { op: "age", reset: 1 },
     "tap is": { op: "compare", a: "hit", test: ">", b: 0.05 },
-    "tap was": { op: "previous", x: "tap is" },
-    tapped: { op: "compare", a: "tap is", test: ">", b: "tap was" },
-    // How long since the tap before, and whether that is as long as the last time.
-    since: { op: "age", reset: "tapped", limit: 9 },
-    "since was": { op: "previous", x: "since", initial: 9 },
-    "gap before": { op: "previous", x: "gap", initial: 9 },
-    gap: { op: "mix", a: "gap before", b: "since was", t: "tapped" },
-    "gap less": { op: "multiply", a: "gap before", b: -1 },
-    "gap off": { op: "add", a: "gap", b: "gap less" },
-    "off two": { op: "multiply", a: "gap off", b: "gap off" },
-    "gap two": { op: "multiply", a: "gap", b: "gap" },
-    allowed: { op: "multiply", a: "gap two", b: 0.06 },
-    even: { op: "compare", a: "off two", test: "<", b: "allowed" },
-    "not slow": { op: "compare", a: "gap", test: "<", b: 1.5 },
-    "even one": { op: "multiply", a: "even", b: "not slow" },
-    "run was": { op: "previous", x: "run" },
-    "run on": { op: "add", a: "run was", b: 1 },
-    "run next": { op: "multiply", a: "run on", b: "even one" },
-    run: { op: "mix", a: "run was", b: "run next", t: "tapped" },
-    "run enough": { op: "compare", a: "run", test: ">", b: 1.5 },
-    leads: { op: "multiply", a: "run enough", b: "tapped" },
-    // Its pace: its own, or the one it is called with. A half second to a unit.
+    // The last of the four that set the beat was on this one: it leads.
+    leads: { op: "multiply", a: "beatSet", b: "tap is" },
     "called is": { op: "compare", a: "called", test: ">", b: 0 },
-    "given pace": { op: "multiply", a: "pace", b: 2 },
-    "pace was": { op: "previous", x: "beat long", initial: 0.6 },
-    "pace called": { op: "mix", a: "pace was", b: "given pace", t: "called is" },
-    "beat long": { op: "mix", a: "pace called", b: "gap", t: "leads" },
-    "pace told": { op: "divide", a: "gap", b: 2 },
     "starts at all": { op: "add", a: "leads", b: "called is" },
     starts: { op: "compare", a: "starts at all", test: ">", b: 0 },
-    // Beats gone since then, and how many it waits for before it joins.
-    "beats was": { op: "previous", x: "beats" },
-    "beats by": { op: "divide", a: "dt", b: "beat long" },
-    "beats on": { op: "add", a: "beats was", b: "beats by" },
-    beats: { op: "mix", a: "beats on", b: 0, t: "starts" },
-    "wait long": { op: "multiply", a: "called", b: 16 },
-    waits: { op: "latch", value: "wait long", when: "starts" },
-    bar: { op: "divide", a: "beats", b: 4 },
-    round: { op: "wave", x: "bar", shape: "saw" },
-    "come in": { op: "compare", a: "beats", test: ">=", b: "waits" },
+    // Resting, it waits to come in: the leader for nobody, each other a bar longer than the last. Those who play go on.
+    rests: { op: "compare", a: "* states.going", test: "<", b: 0.5 },
+    joins: { op: "multiply", a: "starts", b: "rests" },
+    "waits for": { op: "multiply", a: "called", b: 16 },
+    // Told in the last beat of a bar: from the next on.
+    "and on": { op: "multiply", a: "called is", b: 0.9 },
+    "from now": { op: "add", a: "waits for", b: "and on" },
+    "from then": { op: "add", a: BEATS, b: "from now" },
+    from: { op: "latch", value: "from then", when: "joins" },
+    "come in": { op: "compare", a: BEATS, test: ">=", b: "from" },
     // How far from its middle it was struck: the nearer the rim, the higher.
     "x two": { op: "multiply", a: "hitAcross", b: "hitAcross" },
     "y two": { op: "multiply", a: "hitUp", b: "hitUp" },
     "out two": { op: "add", a: "x two", b: "y two" },
     out: { op: "latch", value: "out two", when: "tap is" },
     plays: { op: "multiply", a: "come in", b: "* states.going" },
+    // Each stroke it makes by itself, as it is heard.
+    loud: { op: "add", a: soundOf("keeps"), b: 0 },
+    "stroke is": { op: "compare", a: "loud", test: ">", b: 0.15 },
+    "stroke was": { op: "previous", x: "stroke is" },
+    stroke: { op: "compare", a: "stroke is", test: ">", b: "stroke was" },
   };
-  let sum: string | number = 0;
-  hits.forEach(([at, hard], k) => {
-    Object.assign(nodes, {
-      // The first of a bar comes as the last ends.
-      [`hit ${k} is`]: at === 0 ? { op: "compare", a: "round", test: "<", b: 0.5 } : { op: "compare", a: "round", test: ">=", b: at / 4 },
-      [`hit ${k} was`]: { op: "previous", x: `hit ${k} is`, initial: 1 },
-      [`hit ${k} now`]: { op: "compare", a: `hit ${k} is`, test: ">", b: `hit ${k} was` },
-      [`hit ${k} hard`]: { op: "multiply", a: `hit ${k} now`, b: hard },
-      [`hits to ${k}`]: { op: "add", a: sum, b: `hit ${k} hard` },
-    } satisfies Record<string, NodeDefinition>);
-    sum = `hits to ${k}`;
-  });
-  nodes.beat = { op: "multiply", a: sum, b: "plays" };
 
   const skin = size * 0.84;
   const components: Record<string, ComponentUse> = {
@@ -118,7 +89,7 @@ const drum = ({ size, hue, sound, note, hits, petals }: Drum): EntityDefinition 
     worn: { kind: "glow", parent: "skin", clip: "inside", properties: { spread: { rest: skin * 0.55 }, strength: { rest: 0.3 }, ...colour("fill", 0.75, 0.12, 60) } },
     eye: { kind: "disc", parent: "top", properties: { radius: { rest: size * 0.13 }, ...colour("fill", 0.42, 0.14, hue) } },
     hand: { ...playedOn(note, sound) },
-    keeps: { kind: "voice", strikes: ["beats"], properties: { level: { rest: 0 }, note: { rest: note }, wave: { rest: soundNumber(sound) }, bright: { rest: 6000 }, strike: { rest: 0.68 }, ring: { rest: 0.35 }, space: { rest: 0.22 } } },
+    keeps: played({ slots: { rest: { how: "Tune", spot: "hit" } }, bends: {}, tune: { beats: 4, notes: hits.map(([at, strength]) => ({ at, note: 0, lasts: 1, strength })) } }, "body", { level: 0, note, wave: soundNumber(sound), bright: 6000, space: 0.22 }),
   };
   const arrangements: Record<string, ArrangementRoot> = {
     pegs: { count: petals * 2, steps: [{ use: "ring", knobs: { radius: size * 0.92 } }], each: { peg: { kind: "disc", properties: { radius: size * 0.055, "fill.l": 0.86, "fill.c": 0.11, "fill.h": 80 } } } },
@@ -148,13 +119,13 @@ const drum = ({ size, hue, sound, note, hits, petals }: Drum): EntityDefinition 
         going: { at: [260, 0], comes: 0.05, goes: [{ to: "resting", when: [heldFor(0.8), after(48)] }, { to: "going", when: [{ read: "starts", test: ">", at: 0.5 }] }] },
       }),
     },
-    links: [{ from: "out", to: "hand.note", scale: 7 }, { from: "out", to: "hand.bright", scale: 2500 }],
+    links: [{ from: "plays", to: "keeps.level", scale: 0.75 }, { from: "out", to: "hand.note", scale: 7 }, { from: "out", to: "hand.bright", scale: 2500 }],
     racks: {
-      kicks: { behaviour: "pulse", on: "skin", in: { beat: "beat" }, knobs: { rise: 0.02, fall: 0.3 }, moves: STRIKES(size) },
+      kicks: { behaviour: "follows", on: "skin", in: { value: soundOf("keeps") }, moves: STRIKES(size) },
       strokes: { behaviour: "follows", on: "skin", in: { value: soundOf("hand") }, moves: STRIKES(size) },
       goes: { behaviour: "eases", on: "halo", in: { to: "plays" }, knobs: { time: 0.25 }, moves: [{ to: "halo.strength", scale: 0.28 }, { to: "body.fill.l", scale: 0.1 }, { to: "body.fill.c", scale: 0.04 }] },
     },
-    exposes: { properties: [], events: { beats: { when: "beat", carry: { strength: "beat" } }, leads: { when: "leads", carry: { pace: "pace told" } } } },
+    exposes: { properties: [], events: { strokes: { when: "stroke", carry: { strength: "loud" } }, leads: { when: "leads" } } },
   };
 };
 const STRIKES = (size: number) => [{ to: "top.scale", scale: -0.07 }, { to: "worn.strength", scale: 0.45 }, { to: "eye.scale", scale: 0.6 }, { to: "painted (path).scale", scale: 0.22 }, { to: "halo.strength", scale: 0.5 }, { to: "halo.spread", scale: size * 0.35 }];
@@ -234,10 +205,10 @@ const RUG: EntityDefinition = {
 };
 
 export const DRUMS_SCENE: SceneDefinition = {
+  beat: { bpm: TEMPO, setBy: "hit" },
   inputs: {
     ...DEFAULT_INPUTS,
     called: { shape: "level", meaning: "another drum leads, and how long to wait", label: "called" },
-    pace: { shape: "level", meaning: "how long its beat is, in two seconds", label: "pace" },
     ...Object.fromEntries(NAMES.map((name) => [heard(name), { shape: "level" as const, meaning: `the ${name} drum sounded`, label: heard(name) }])),
   },
   entities: {
@@ -249,11 +220,8 @@ export const DRUMS_SCENE: SceneDefinition = {
     })),
   },
   routes: NAMES.flatMap((name, i) => [
-    { from: name, on: "beats", give: { to: "rug", input: heard(name), value: "strength" } },
+    { from: name, on: "strokes", give: { to: "rug", input: heard(name), value: "strength" } },
     // The next of them joins after a bar, and each after that a bar later.
-    ...NAMES.flatMap((to, k) => to === name ? [] : [
-      { from: name, on: "leads", give: { to, input: "called", value: ((k - i + 4) % 4) / 4 } },
-      { from: name, on: "leads", give: { to, input: "pace", value: "pace" } },
-    ]),
+    ...NAMES.flatMap((to, k) => (to === name ? [] : [{ from: name, on: "leads", give: { to, input: "called", value: ((k - i + 4) % 4) / 4 } }])),
   ]),
 };

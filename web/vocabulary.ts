@@ -59,6 +59,8 @@ export interface Word extends InputDefinition {
   readonly finds?: { readonly on: string; readonly thing: string; readonly across: string; readonly up: string };
   /** Where it is the scene's harmony (web/sources/harmony.ts): the chords that follow one another, each giving it its lean, and drawing to itself what the scene's voices play. */
   readonly chords?: Harmony;
+  /** Where it is how long, in seconds, what the scene strikes takes to be heard: what is judged by ear goes by it. */
+  readonly lags?: boolean;
 }
 
 /** How fast a harmony's lean is given, a second: a chord's colour comes over several seconds, as its notes come one by one. */
@@ -71,6 +73,13 @@ const DRIFTS = { preset: "limitRate", x: "signal", rate: 0.2, initial: 0 };
 export const HARMONY: Readonly<Record<string, Word>> = {
   harmony: { shape: "direction", meaning: "the chord of the moment, cool to warm", label: "harmony", shaping: DRIFTS, chords: CALM },
 };
+
+/** For a scene to add to its inputs: how late it is heard, which no scene is told unless it says so. */
+export const LAG: Readonly<Record<string, Word>> = {
+  lag: { shape: "level", meaning: "how long a note takes to be heard, in seconds", label: "sound delay", shaping: { preset: "limitRate", x: "signal", rate: 0.1, initial: 0 }, lags: true },
+};
+/** The input of the scene's that says so, if one does. */
+export const lagInput = (): string | undefined => Object.keys(defined).find((input) => (defined[input] as Partial<Word>).lags === true);
 
 /** The scene's harmony, read once for the inputs in use: undefined for a scene without one. */
 let harmony: { readonly input: string; readonly harmony: Harmony } | undefined | null = null;
@@ -121,6 +130,12 @@ export const DEFAULT_INPUTS: Readonly<Record<string, Word>> = {
   touchedThing: { shape: "level", meaning: "whether what is touched is something to go to, not what is behind it all", label: "touched a thing" },
   touchedAcross: { shape: "direction", meaning: "where what is touched is, left to right, from the middle of what hears it", label: "touched across" },
   touchedUp: { shape: "direction", meaning: "where what is touched is, down to up, from the middle of what hears it", label: "touched up" },
+  // What the scene itself gives, of the beat it keeps (src/scene/beat.ts).
+  onBeat: { shape: "moment", meaning: "each beat of the scene", label: "every beat", beat: { every: 1 } },
+  onBar: { shape: "moment", meaning: "the first beat of each bar", label: "every bar", beat: { every: "bar" } },
+  inTime: { shape: "moment", meaning: "a tap, as strong as it is on the beat", label: "tap in time", beat: { tells: "on", of: "hit" } },
+  offBeat: { shape: "direction", meaning: "how far the last tap was from the beat: -1 early, 1 late", label: "early or late", beat: { tells: "off", of: "hit" } },
+  beatSet: { shape: "moment", meaning: "four even taps have set the beat", label: "beat set", beat: { tells: "set" } },
 };
 
 /** The inputs the app reads: the running scene's, set once it is made. */
@@ -190,10 +205,12 @@ export const isLanding = (input: string): boolean => inputNames().some((name) =>
   const { lands, finger, finds } = wordOf(name)!;
   return [...Object.values(lands ?? {}), ...Object.values(finger ?? {}), ...Object.values(finds ?? {})].includes(input);
 });
-/** The inputs a sound may be given on their own: all but those another's event gives. */
+/** Whether the scene itself gives `input`, of its beat: nothing else plays it. */
+export const isOfBeat = (input: string): boolean => wordOf(input)?.beat !== undefined;
+/** The inputs a sound may be given on their own: all but those another's event gives, and the scene's own. */
 export function soundWords(shape?: Shape): string[] {
   const given = new Set(inputNames().flatMap((name) => givenBy(name).slice(1)));
-  return inputNames(shape).filter((name) => !given.has(name) && !isLanding(name));
+  return inputNames(shape).filter((name) => !given.has(name) && !isLanding(name) && !isOfBeat(name));
 }
 /** `word`'s colour and glyph where sounds are edited: its shape's, but a drag's its own, so it is not taken for a hold. */
 export const wordColour = (word: string): string => SHAPE_COLOURS[moves(word) ? "direction" : wordOf(word)?.shape ?? "level"];

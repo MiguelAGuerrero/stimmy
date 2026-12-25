@@ -169,6 +169,7 @@ export function createVoiceTouch(hooks: VoiceTouchHooks): VoiceTouch {
   return {
     sync() {
       const now: VoiceNow[] = [];
+      let resting = 0;
       if (!hooks.paused()) for (const [name, live] of Object.entries(world.entities)) {
         const its = voicesIn(live.definition);
         if (its.length === 0 || (hooks.playing() && !hooks.shown(name))) continue;
@@ -180,7 +181,9 @@ export function createVoiceTouch(hooks: VoiceTouchHooks): VoiceTouch {
           }));
           const key = voiceKey(name, voice);
           const only = triedOf(key);
-          now.push({ key, play, own, rests: only?.rests === true || ((hooks.playing() || hooks.tried?.(name, play.on) === true) && now.length < MOST_RESTING), ...(only === undefined ? {} : { alone: only.alone }) });
+          const rests = only?.rests === true || ((hooks.playing() || hooks.tried?.(name, play.on) === true) && (play.slots.rest === undefined || resting < MOST_RESTING));
+          if (rests && play.slots.rest !== undefined) resting++;
+          now.push({ key, play, own, rests, ...(only === undefined ? {} : { alone: only.alone }) });
         }
       }
       played.sync(now);

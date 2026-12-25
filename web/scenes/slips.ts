@@ -7,14 +7,15 @@
 // The fields are typed by what the engine reads, so one added there and not
 // here does not compile.
 
-import { componentProperties, createScene, isArrangement, isBehaviour, isEntryUse, isHole, isMapping, type Arrangement, type ArrangementRoot, type BehaviourMove, type BehaviourUse, type ComponentUse, type EntityDefinition, type EntryUse, type Hole, type LiveEntity, type Made, type MappingUse, type OwnRack, type Placement, type RackDefinition, type Registry, type Scene, type SceneDefinition, type ShapeMade } from "../../src/scene/index.ts";
+import { BEATS, componentProperties, createScene, isArrangement, isBehaviour, isEntryUse, isHole, isMapping, type Arrangement, type ArrangementRoot, type BeatDefinition, type BehaviourMove, type BehaviourUse, type ComponentUse, type EntityDefinition, type EntryUse, type Hole, type LiveEntity, type Made, type MappingUse, type OwnRack, type Placement, type RackDefinition, type Registry, type Scene, type SceneDefinition, type ShapeMade } from "../../src/scene/index.ts";
 import { BLENDS, THROUGH } from "../../src/library/index.ts";
 import { VOICE_GIVES, voiceInput, type VoiceGives } from "../ui/voices.ts";
 
 /** Every field of a T, each once: one missing, or one too many, is a type error. */
 type Fields<T> = Readonly<Record<keyof Required<T>, true>>;
 
-const SCENE: Fields<SceneDefinition> = { entities: true, templates: true, routes: true, inputs: true, root: true };
+const SCENE: Fields<SceneDefinition> = { entities: true, templates: true, routes: true, inputs: true, root: true, beat: true };
+const BEAT: Fields<BeatDefinition> = { bpm: true, bar: true, setBy: true };
 const PLACEMENT: Fields<Placement> = { definition: true, racks: true, position: true, parent: true, label: true, feeds: true, repeat: true };
 const ENTITY: Fields<EntityDefinition> = { components: true, order: true, blend: true, repeats: true, arrangements: true, effects: true, charts: true, properties: true, nodes: true, links: true, racks: true, feeds: true, exposes: true, reached: true, within: true, holding: true };
 const COMPONENT: Fields<ComponentUse> = { kind: true, properties: true, parent: true, anchor: true, around: true, blend: true, clip: true, mask: true, hidden: true, strikes: true, plays: true, hears: true, made: true, traces: true, inside: true, fitted: true, of: true, knobs: true };
@@ -70,6 +71,7 @@ export function slipsIn(scene: SceneDefinition, registry: Registry): string[] {
   };
 
   fields("the scene", scene, SCENE);
+  if (scene.beat !== undefined) fields("the beat", scene.beat, BEAT);
   for (const [name, placed] of Object.entries(scene.entities)) {
     fields(name, placed, PLACEMENT);
     entity(name, placed.definition, placed.racks);
@@ -95,7 +97,7 @@ function running(name: string, live: LiveEntity, world: Scene, given: ReadonlySe
   const { components = {}, exposes: { parameters = {} } } = definition;
   const voices = new Set(Object.keys(components).flatMap((voice) => (Object.keys(VOICE_GIVES) as VoiceGives[]).map((gives) => voiceInput(voice, gives))));
   // A number written as text is read as a name: said below for what it is.
-  for (const input of live.hears) if (Number.isNaN(Number(input)) && !Object.hasOwn(world.inputs, input) && !Object.hasOwn(parameters, input) && !given.has(input) && !voices.has(input)) slips.add(`${name}: something listens to "${input}", which nothing gives`);
+  for (const input of live.hears) if (Number.isNaN(Number(input)) && input !== BEATS && !Object.hasOwn(world.inputs, input) && !Object.hasOwn(parameters, input) && !given.has(input) && !voices.has(input)) slips.add(`${name}: something listens to "${input}", which nothing gives`);
   /** A group's copies say it once, for the first. */
   const said = new Set<string>();
   for (const [property, { rest, range }] of Object.entries(patch.properties)) {

@@ -220,6 +220,8 @@ export interface Step {
   readonly joined: boolean;
   /** Where it goes round, in the file's seconds, once it has read to the second: a step played faster than its stretch is long still lasts its time. */
   readonly round?: readonly [number, number];
+  /** Seconds it takes to go at its end, where that is let go of rather than cut. */
+  readonly fades?: number;
 }
 
 /** A block, where it plays. */

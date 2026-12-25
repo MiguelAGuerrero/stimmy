@@ -7,6 +7,7 @@
 //   a moment     Plays, one of the sound's parts, and Does, what is done to it
 //   a part       heard, reshaped and named, and which moments play it: it is
 //                the sound's own, so changed wherever that sound is
+//   the tune     the notes it plays on the scene's beat (tune-view.ts)
 //   blend        how the moments meet (docs/voice-blend-plan.md): a touch as
 //                loud as it is, its jumps, and touch-ups and remixes of it
 //   a gesture    a tap, a hold, across, up and a flick, and what it bends
@@ -21,12 +22,15 @@
 
 import { SOUND_GROUPS, type Sound } from "../../src/library/index.ts";
 import type { Loaded } from "../audio/played.ts";
-import { BEHAVIOURS, behaviourOf, BENT, BENT_LABELS, blockOf, GESTURE_BENDS, gestureAt, GESTURES, HOWS, MOST_PULLS, PART_GESTURES, partsPlayed, placeOf, proposed, sketch, SLOT_LABELS, SLOTS, type Gesture, type GestureName, type Ground, type Play, type Pull, type Slot, type Slotted, type Spot, type Touch, type VoiceStep } from "../sources/voice.ts";
+import { BEHAVIOURS, behaviourOf, BENT, BENT_LABELS, blockOf, GESTURE_BENDS, gestureAt, GESTURES, HOWS, MOST_PULLS, PART_GESTURES, partsPlayed, placeOf, proposed, sketch, SLOT_LABELS, SLOTS, type Gesture, type GestureName, type Ground, type Play, type Pull, type Slot, type Slotted, type Spot, type Touch, type VoiceStep, withTune } from "../sources/voice.ts";
+import { FIRST_TUNE } from "../sources/tune.ts";
 import { MOST_PARTS, named, newPart, newPartId, partAt, partName, ROLE_LABELS, ROLES, roomFor, slidTo, withEnd, type SoundPart, type Stretch } from "../sources/parts.ts";
 import { BLENDED, BLENDED_LABELS, fadeInto, FIRST_TOUCHUP, MOST_FADE, TOUCHUPS, touchupOf, UNBLENDED, type Blend } from "../sources/blend.ts";
 import { EVERY, JUMP, jumpsIn, remixes, whole, type Measures, type Whole } from "../sources/blended.ts";
 import { decibels } from "../sources/loudness.ts";
 import { el } from "./dom.ts";
+import type { TempoHooks } from "./tempo-control.ts";
+import { tuneView } from "./tune-view.ts";
 import { emptyLine } from "./empty-view.ts";
 import { icon, type IconName } from "./icons.ts";
 
@@ -56,6 +60,8 @@ export interface VoiceViewHooks {
   readonly choose: (sound: { readonly id: string } | { readonly own: Sound }) => void;
   /** The one of its own that it sounds, where it plays no other. */
   readonly own: () => Sound;
+  /** Its own note, as a MIDI number: a tune's home. */
+  readonly pitch: () => number;
   /** Bring a sound for it to play: import one, or make one. */
   readonly bring: (by: "import" | "make") => void;
   /** The Sounds: the scene's list, or one of them open to edit. */
@@ -76,6 +82,11 @@ export interface VoiceViewHooks {
   readonly press: (touch: Touch | undefined, alone?: Slot) => void;
   /** A stretch of its sound, once, and nothing else. */
   readonly hear: (stretch: Stretch) => void;
+  /** One note of it, in semitones from its own, once. */
+  readonly note: (semitones: number) => void;
+  /** The beat of the scene heard now, and how fast that goes: a tune's. */
+  readonly beat: () => number;
+  readonly tempo: TempoHooks;
   readonly trace: () => { readonly steps: readonly VoiceStep[]; readonly now: number };
 }
 
@@ -85,6 +96,7 @@ const SOUND = "Sound";
 const titled = (own: Sound) => own[0]!.toUpperCase() + own.slice(1);
 const BEHAVIOUR = "Behaviour";
 const BLEND = "Blend";
+const TUNE = "Tune";
 const AS_IT_IS = "As it is";
 const FACES: Record<GestureName, IconName> = { Tap: "moment", Hold: "span", Across: "direction", Up: "direction", Flick: "swell" };
 const NAMES = Object.keys(GESTURES) as GestureName[];
@@ -119,6 +131,10 @@ const before = new Map<string, { readonly parts: readonly SoundPart[]; readonly 
 const MOST_UNDONE = 30;
 /** What each moment played when it was cleared here, by voice and moment: chosen for again, it does the rest as it did. */
 const cleared = new Map<string, Slotted>();
+/** The voice whose tune is being heard as it is written, over and over: on through every change of it. */
+let singing: string | undefined;
+/** Seconds that is, at most. */
+const SINGS = 600;
 /** The view whose touch the voice is under, so that one taken off the page lets go of its own alone. */
 let playedBy: HTMLElement | undefined;
 /** Where each row was swiped to, by voice, so an edit does not send it back to its start. */
@@ -204,6 +220,10 @@ const heights = (room: VoiceRoom, high: number) => {
 export function voiceView(hooks: VoiceViewHooks): VoiceShown {
   const { play, at } = hooks;
   const room = at.room();
+  /** Heard without a finger: what, and from when. Known from the start: a sound is chosen where there is no voice yet, too. */
+  let trying: { readonly gesture: Gesture; readonly from: number; readonly alone?: Slot } | undefined;
+  // A moment that is to play a tune has one to play.
+  const set = (next: Play) => hooks.set(withTune(next));
   const box = el("div", "voice-view");
   box.dataset.room = room;
 
@@ -272,7 +292,7 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
   const slot = SLOTS.find((it) => SLOT_LABELS[it] === at.open);
   const gesture = NAMES.find((it) => it === at.open);
   const part = at.open?.startsWith(PART) === true ? parts.find(({ id }) => partOpen(id) === at.open) : undefined;
-  const open = slot ?? gesture ?? part?.id ?? (at.open === SOUND || at.open === BEHAVIOUR || at.open === BLEND ? at.open : undefined);
+  const open = slot ?? gesture ?? part?.id ?? (at.open === SOUND || at.open === BEHAVIOUR || at.open === BLEND || at.open === TUNE ? at.open : undefined);
   if (open !== undefined) box.dataset.open = slot !== undefined ? "moment" : gesture !== undefined ? "gesture" : part !== undefined ? "part" : open;
   /** Into a level, heard, or back up from it. */
   const into = (level: string, by?: typeof toHear) => () => (at.open === level ? at.go(undefined) : by === undefined ? at.go(level) : heard(by, () => at.go(level)));
@@ -296,7 +316,7 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
     const same = (a: Slotted | undefined, b: Slotted | undefined) => JSON.stringify(a) === JSON.stringify(b);
     if (!undoing) before.set(known, [...(before.get(known) ?? []), { parts: was, key: hooks.key, slots: SLOTS.filter((it) => !same(slots[it], play.slots[it])).map((it) => ({ slot: it, was: play.slots[it], now: slots[it] })) }].slice(-MOST_UNDONE));
     mark(next);
-    if (SLOTS.some((it) => !same(slots[it], play.slots[it]))) hooks.set({ ...play, slots });
+    if (SLOTS.some((it) => !same(slots[it], play.slots[it]))) set({ ...play, slots });
     if (by === undefined) at.go(go);
     else heard(by, () => at.go(go));
   };
@@ -309,7 +329,7 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
     pictures.push({ canvas, draw: (on) => loaded !== undefined && pieces(on, steps(), ground()) });
     return canvas;
   };
-  const pictured = (it: Slot, slotted: Slotted) => picture(() => blockOf(it, slotted, ground(), hooks.period()));
+  const pictured = (it: Slot, slotted: Slotted) => picture(() => blockOf(it, slotted, ground(), hooks.period(), play.tune));
   const strips: { readonly strip: HTMLElement; readonly key: string }[] = [];
   const strip = (label: string, items: readonly HTMLElement[]) => {
     const it = group(label, "voice-strip scroll-x", items);
@@ -335,7 +355,7 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
   };
   const setBlend = (next: Blend | undefined, slots = play.slots) => heard(blendGesture(), () => {
     const { blend: _was, ...others } = play;
-    hooks.set({ ...others, slots, ...(next === undefined ? {} : { blend: next }) });
+    set({ ...others, slots, ...(next === undefined ? {} : { blend: next }) });
   });
   const touchPicture = (by: Blend | undefined, slots = play.slots) => {
     const canvas = el("canvas", "");
@@ -479,7 +499,7 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
   canvas.setAttribute("aria-hidden", "true");
   const setSlot = (it: Slot, next: Slotted | undefined) => {
     const { [it]: _was, ...others } = play.slots;
-    const run = () => hooks.set({ ...play, slots: next === undefined ? others : { ...others, [it]: next } });
+    const run = () => set({ ...play, slots: next === undefined ? others : { ...others, [it]: next } });
     if (next === undefined) run();
     else heard(it, run);
   };
@@ -689,13 +709,13 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
   // ---- What is chosen from ----
   const chosen = behaviourOf(play);
   const behaviours = () => {
-    const kept = { ...(play.sound === undefined ? {} : { sound: play.sound }), ...(play.on === undefined ? {} : { on: play.on }), ...(play.blend === undefined ? {} : { blend: play.blend }) };
-    return Object.entries(BEHAVIOURS).map(([name, it]) => card(name, name === chosen, () => heard("Across", () => hooks.set({ ...kept, ...it })), picture(() => sketch(it, ground(), hooks.period()))));
+    const kept = { ...(play.sound === undefined ? {} : { sound: play.sound }), ...(play.on === undefined ? {} : { on: play.on }), ...(play.blend === undefined ? {} : { blend: play.blend }), ...(play.tune === undefined ? {} : { tune: play.tune }) };
+    return Object.entries(BEHAVIOURS).map(([name, it]) => card(name, name === chosen, () => heard("Across", () => set({ ...kept, ...it })), picture(() => sketch(it, ground(), hooks.period()))));
   };
   const field = (level: string, value: string, face: IconName) => button("voice-field", `${level}: ${value}`, undefined, into(level), icon(face), el("span", "", value), icon("down"));
   const setBend = (name: GestureName, next: readonly Pull[]) => heard(name, () => {
     const { [GESTURE_BENDS[name]]: _was, ...others } = play.bends;
-    hooks.set({ ...play, bends: next.length === 0 ? others : { ...others, [GESTURE_BENDS[name]]: next } });
+    set({ ...play, bends: next.length === 0 ? others : { ...others, [GESTURE_BENDS[name]]: next } });
   });
   /** A value as a slider under its name: `said` while it moves, `done` once let go. */
   const knob = (name: HTMLElement, label: string, value: number, [min, max, step]: readonly [number, number, number], said: (v: number) => string, done: (v: number) => void, live?: (v: number) => void) => {
@@ -714,7 +734,24 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
   const amounts = (name: GestureName, titled: (pull: Pull) => HTMLElement) => pullsOf(name).map((pull, k) =>
     knob(titled(pull), `${name}, ${BENT_LABELS[pull.to]}`, pull.amount, [-1, 1, 0.05], percent, (v) => setBend(name, pullsOf(name).map((it, i) => (i === k ? { ...it, amount: Math.abs(v) < 0.04 ? 0 : v } : it)))));
 
+  /** The first of its moments that plays its tune through. */
+  const sings = SLOTS.find((it) => HOWS[play.slots[it]?.how ?? ""]?.tune === "all");
+  const tuned = open !== TUNE ? undefined : tuneView({
+    key: hooks.key, tune: play.tune ?? FIRST_TUNE, note: hooks.pitch(), high: room === "high",
+    set: (tune) => set({ ...play, tune }),
+    hear: hooks.note,
+    beat: () => (singing === hooks.key ? hooks.beat() : undefined),
+    tempo: hooks.tempo,
+  });
   if (open === SOUND) box.append(sounds());
+  else if (tuned !== undefined) box.append(...tuned.elements, chips("Played by", SLOTS.map((it) => {
+    const its = play.slots[it];
+    const on = HOWS[its?.how ?? ""]?.tune !== undefined;
+    return chip(SLOT_LABELS[it], on, () => {
+      const { [it]: _was, ...others } = play.slots;
+      set({ ...play, tune: play.tune ?? FIRST_TUNE, slots: on ? others : { ...others, [it]: { ...(its ?? { spot: "hit" as const }), how: it === "touch" ? "Note" : "Tune" } } });
+    });
+  })));
   else if (open === BEHAVIOUR) box.append(group("Behaviours", "voice-cards", behaviours()));
   else if (open === BLEND) {
     const now = blend === undefined ? AS_IT_IS : touchupOf(blend);
@@ -812,7 +849,8 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
       region(free.start, free.end);
     }, "+ Region");
     add.disabled = parts.length >= MOST_PARTS;
-    box.append(map, el("div", "voice-fields", field(SOUND, name, play.sound === undefined ? "voice" : "sound"), ...(room === "high" ? [] : [field(BEHAVIOUR, chosen ?? "Custom", "sequence")]), ...(mark === undefined ? [] : [add])));
+    const tune = button("voice-field add", TUNE, undefined, into(TUNE), icon("sequence"), TUNE);
+    box.append(map, el("div", "voice-fields", field(SOUND, name, play.sound === undefined ? "voice" : "sound"), ...(room === "high" ? [] : [field(BEHAVIOUR, chosen ?? "Custom", "sequence")]), tune, ...(mark === undefined ? [] : [add])));
     const bends = (it: GestureName) => pullsOf(it).map(({ to }) => BENT_LABELS[to]);
     if (room === "high") {
       const unused = NAMES.filter((it) => pullsOf(it).length === 0);
@@ -864,15 +902,25 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
       }, parts.length < MOST_PARTS),
       tool("Delete", "trash", () => marked(parts.filter(({ id }) => id !== part.id), undefined)),
     ]),
+    ...(slot === undefined || HOWS[play.slots[slot]?.how ?? ""]?.tune === undefined ? [] : [button("voice-blend", TUNE, undefined, into(TUNE), TUNE)]),
+    ...(open !== TUNE || sings === undefined ? [] : [((on) => {
+      const it = tool(on ? "Stop" : "Hear", on ? "pause" : "play", () => {
+        singing = on ? undefined : hooks.key;
+        if (on) press(undefined);
+        trying = undefined;
+        at.go(TUNE);
+      });
+      it.setAttribute("aria-pressed", String(on));
+      return it;
+    })(singing === hooks.key)]),
     // What it plays, opened whole: its marks, its levels, its trim.
     ...((open !== undefined && open !== SOUND) || play.sound === undefined || !hooks.sounds.scene.concat(hooks.sounds.library).some(({ id }) => id === play.sound) ? [] : [tool("Edit sound", "edit", () => hooks.manage(play.sound))]),
-    ...(open === SOUND || open === BEHAVIOUR || (slot !== undefined && play.slots[slot] === undefined) ? [] : [
+    ...(open === SOUND || open === BEHAVIOUR || open === TUNE || (slot !== undefined && play.slots[slot] === undefined) ? [] : [
       tool("Hear", "play", () => (part !== undefined ? hearPart(part) : slot !== undefined ? alone(slot) : start(open === BLEND ? blendGesture() : GESTURES[gesture ?? "Hold"], performance.now()))),
     ]),
   ];
 
   // ---- Heard without a finger ----
-  let trying: { readonly gesture: Gesture; readonly from: number; readonly alone?: Slot } | undefined;
   const press = (touch: Touch | undefined, only?: Slot) => {
     playedBy = touch === undefined && only === undefined ? undefined : box;
     hooks.press(touch, only);
@@ -901,12 +949,18 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
     if (it.then !== undefined) start(it.then, performance.now() + it.then.after * 1000);
   };
 
+  if (singing !== undefined && (open !== TUNE || sings === undefined || singing !== hooks.key)) singing = undefined;
+  if (singing !== undefined) start({ lasts: SINGS }, performance.now(), sings);
+
   let frames = 0;
   let shape = "";
   let lit = false;
   const frame = () => {
     if (!box.isConnected) {
-      if (playedBy === box) hooks.press(undefined);
+      if (playedBy === box) {
+        singing = undefined;
+        hooks.press(undefined);
+      }
       return;
     }
     // More room or less, or the sound is read: made for what there is now.
@@ -923,6 +977,7 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
       shape = size;
       paint();
     }
+    tuned?.paint();
     const now = sounding();
     if (now.size > 0 || lit) paintMap(now);
     lit = now.size > 0;

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { SCENE } from "./circle.ts";
 import { createScene } from "../src/scene/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
-import { DEFAULT_INPUTS, inputNames, rangeOf, useInputs, wordOf } from "../web/vocabulary.ts";
+import { DEFAULT_INPUTS, inputNames, isOfBeat, rangeOf, useInputs, wordOf } from "../web/vocabulary.ts";
 import { metronomePatch, holderPatch, OUT } from "../web/sources/index.ts";
 
 test("every input the scene's entities hear is a defined input; their parameters are their own", () => {
@@ -39,7 +39,7 @@ test("the inputs are read from the scene: a seventh, given as data, is a word li
   try {
     useInputs({ ...DEFAULT_INPUTS, thunder: { shape: "moment" } });
     assert.deepEqual(wordOf("thunder"), { shape: "moment", label: "thunder", meaning: "" });
-    assert.deepEqual(inputNames("moment"), ["hit", "thunder"]);
+    assert.deepEqual(inputNames("moment").filter((name) => !isOfBeat(name)), ["hit", "thunder"]);
   } finally {
     useInputs(DEFAULT_INPUTS);
   }

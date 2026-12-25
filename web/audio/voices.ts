@@ -18,6 +18,8 @@
 // `heard` is pure: what a voice's properties mean in hertz and gain. The rest
 // needs Web Audio.
 
+import { createAudioClock, LOOK } from "./clock.ts";
+import { heardLate } from "./played.ts";
 import { componentKind, exposedInto, type EntityDefinition, type Scene, type SceneEvent } from "../../src/scene/index.ts";
 import { soundOfNumber, type Sound } from "../../src/library/index.ts";
 import { hertz } from "./synth.ts";
@@ -61,6 +63,9 @@ const EARLY = 1000;
 /** How much louder a sound made in code is played, to be as loud as an oscillator at full scale. */
 const MADE_GAIN = 3;
 
+/** The furthest ahead a note is started, in seconds, should the clocks disagree. */
+const FURTHEST = 0.1;
+
 /** Seconds a value takes to glide most of the way to a new one. */
 export const GLIDE = 0.03;
 
@@ -96,9 +101,13 @@ export interface SceneVoices {
   /**
    * An event happened: pluck every voice of its entity that it strikes, at
    * the voice's pitch and brightness now, as loud as the event's `strength`
-   * if it carries one. Not if the entity is not `heard`.
+   * if it carries one. Not if the entity is not `heard`. `when`: when its step
+   * was, in the page's milliseconds, to sound as long after it as any other
+   * does; not given, at once, as what a touch strikes is to.
    */
-  strike(scene: Scene, event: SceneEvent, heard?: (entity: string, component?: string) => boolean): void;
+  strike(scene: Scene, event: SceneEvent, heard?: (entity: string, component?: string) => boolean, when?: number): void;
+  /** Seconds from a step to when what it strikes is heard: until then on the audio's clock, and the device's own delay as far as it says. 0 while nothing can sound. */
+  readonly lag: number;
   /** From the next sync on, all of it this loud, 0 to 1: a scene comes and goes (web/session.ts). At 0 it strikes nothing. */
   loud(to: number): void;
 }
@@ -141,6 +150,7 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
   /** Whether the last sync found voices to play, sounding or not. */
   let wanted = false;
   let loudness = 1;
+  let clock = createAudioClock();
 
   const make = (c: AudioContext): Playing => {
     const osc = c.createOscillator();
@@ -243,16 +253,18 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
     }
   };
   /** Pluck one note: the voice's wave through its own filter, from a quick attack to silence over its ring. At most MAX_PLUCKS_EACH of `key` and MAX_PLUCKS in all, the oldest stolen. */
-  const pluck = (key: string, h: Heard, strength: number, own: Readonly<Record<string, number>>) => {
+  const pluck = (key: string, h: Heard, strength: number, own: Readonly<Record<string, number>>, when?: number) => {
     const c = ctx!;
-    const at = c.currentTime;
-    for (let k = ringing.length - 1; k >= 0; k--) if (ringing[k]!.ends <= at) ringing.splice(k, 1);
+    const now = c.currentTime;
+    const at = Math.min(now + FURTHEST, Math.max(now, when === undefined ? now : (clock.at(when / 1000) ?? now) + LOOK));
+    for (let k = ringing.length - 1; k >= 0; k--) if (ringing[k]!.ends <= now) ringing.splice(k, 1);
     let mine = 0;
     let together = 0;
     for (const one of ringing) {
-      if (at - one.at < PLUCK_APART) together++;
+      const apart = Math.abs(at - one.at);
+      if (apart < PLUCK_APART) together++;
       if (one.key !== key) continue;
-      if (at - one.at < PLUCK_APART) return;
+      if (apart < PLUCK_APART) return;
       mine++;
     }
     // As many as can ring already started together (a ripple through many copies): the rest are not made at all.
@@ -276,6 +288,7 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
     filter.Q.value = h.q;
     const env = c.createGain();
     const peak = h.strike * clamp(strength, 0, 1) * (timbre === undefined ? 1 : MADE_GAIN);
+    env.gain.value = 0;
     env.gain.setValueAtTime(0, at);
     env.gain.linearRampToValueAtTime(peak, at + 0.005);
     // To a thousandth over `ring`: a time constant a sixth of it.
@@ -320,7 +333,7 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
     loud(to) {
       loudness = to;
     },
-    strike(scene, event, heardBy: (entity: string, component?: string) => boolean = () => true) {
+    strike(scene, event, heardBy: (entity: string, component?: string) => boolean = () => true, when) {
       if (loudness === 0 || event.instance !== undefined || !heardBy(event.entity)) return;
       if (ctx === undefined || ctx.state !== "running" || master === undefined) {
         early.set(`${event.entity}\u0000${event.name}`, { at: performance.now(), event });
@@ -339,8 +352,11 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
         const prefix = `${component}.`;
         const its: Record<string, number> = {};
         for (const full in values) if (full.startsWith(prefix)) its[full.slice(prefix.length)] = values[full]!;
-        pluck(`${event.entity}\u0000${component}`, heard(its), strength * loudness, its);
+        pluck(`${event.entity}\u0000${component}`, heard(its), strength * loudness, its, when);
       }
+    },
+    get lag() {
+      return ctx?.state === "running" ? Math.round((LOOK + heardLate(ctx)) * 200) / 200 : 0;
     },
     get count() {
       return count;
@@ -357,6 +373,7 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
         // Made, or made anew: start again on it; the old voices went with the old audio.
         playing.clear();
         ringing.length = 0;
+        clock = createAudioClock();
         ctx = now;
         if (ctx !== undefined) {
           master = ctx.createGain();
@@ -371,6 +388,7 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
           }
         }
       }
+      if (ctx?.state === "running") clock.sample(ctx.currentTime, performance.now() / 1000);
       // A phone lets a page sound only as the finger lifts: the tap that let it is heard then.
       if (early.size > 0 && ctx?.state === "running") {
         const missed = [...early.values()];

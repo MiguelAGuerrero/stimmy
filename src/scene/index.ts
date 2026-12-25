@@ -28,6 +28,7 @@ export * from "./events.ts";
 export * from "./pool.ts";
 export * from "./routes.ts";
 export * from "./scene.ts";
+export * from "./beat.ts";
 export * from "./inputs.ts";
 export * from "./expression.ts";
 export * from "./formula.ts";

@@ -45,6 +45,7 @@
 import { carryLanes, carryState, compile, createLanes, createState, finiteInput, finish, isSettled, laneOutput, lanesSettled, LanesDiffer, laneView, step, stepLanes, type Lanes, type Pieces, type Source, type State } from "../core/index.ts";
 import { buildRack, expandRepeats, instantiate, instantiating, eventRules, type Entity, type EntityDefinition, type Feeds, type Parameter, type Registry } from "./entity.ts";
 import { collectEvents, type EventRule } from "./events.ts";
+import { createBeat, stepBeat, type Beat, type BeatDefinition } from "./beat.ts";
 import { clear, createPool, isLive, nextToWake, stepPool, wake, type Pool } from "./pool.ts";
 import { CLEARED, ENDED, givenValue, WAKE, type Route, type Routed, type SceneEvent, type SpawnRoute } from "./routes.ts";
 import { heardAnywhere, mergeBy, rangeOfShape, reaches, shapingPatch, SHAPES, SIGNAL, type InputDefinitions, type Signal } from "./inputs.ts";
@@ -116,6 +117,8 @@ export interface SceneDefinition {
   readonly routes?: readonly Route[];
   /** The inputs it defines, by name. An input an entity listens to that is not here is private to it. */
   readonly inputs?: InputDefinitions;
+  /** Its beat: how fast it goes, and what sets it (beat.ts). One of a second without it. */
+  readonly beat?: BeatDefinition;
   /**
    * The entity that stands for the scene as a whole, by its name in
    * `entities` (docs/effects-plan.md): it has no components, and its effects
@@ -199,6 +202,8 @@ export interface Scene {
   readonly templates: Readonly<Record<string, LiveTemplate>>;
   readonly routes: readonly Route[];
   readonly inputs: InputDefinitions;
+  /** The time everything in it shares (beat.ts). */
+  readonly beat: Beat;
   /** The entity that stands for the scene as a whole, if it names one. */
   readonly root?: string;
   /** Signals routes gave during the last step, each aimed at its entity, delivered on the next. */
@@ -553,7 +558,7 @@ export function* creatingScene(written: SceneDefinition, registry: Registry, opt
       placed: pool.instances.map(() => template.position),
     };
   }
-  const scene: Scene = { registry, entities, templates, groups: {}, copies: {}, routes: definition.routes ?? [], inputs: definition.inputs ?? {}, pending: [], shaped: {}, reaching: {}, leaning: {}, cut: [], time: 0, placed: {}, ...(definition.root === undefined ? {} : { root: definition.root }) };
+  const scene: Scene = { registry, entities, templates, groups: {}, copies: {}, routes: definition.routes ?? [], inputs: definition.inputs ?? {}, pending: [], shaped: {}, reaching: {}, leaning: {}, cut: [], time: 0, placed: {}, beat: createBeat(definition.beat), ...(definition.root === undefined ? {} : { root: definition.root }) };
   yield;
   if (options.lanes !== false) {
     for (const [name, placement] of Object.entries(written.entities)) {
@@ -725,13 +730,14 @@ export function gather(scene: Scene, signals: readonly Signal[]): Record<string,
   // By signal, not by entity: a hand's signal is aimed at one, so a field of copies costs what it holds, not its square.
   const heard: Record<string, Record<string, number>> = {};
   for (const name in scene.entities) heard[name] = {};
-  for (const { input, value, to } of signals) {
+  for (const { input, value: said, to, aside } of signals) {
     // A signal that is not a finite number is not heard: it would spoil the others merged with it.
-    if (!Number.isFinite(value)) continue;
+    if (!Number.isFinite(said)) continue;
     const shape = Object.hasOwn(scene.inputs, input) ? scene.inputs[input]!.shape : undefined;
     const give = (name: string) => {
       if (!scene.entities[name]!.hears.includes(input)) return;
       const own = heard[name]!;
+      const value = aside?.includes(name) ? 0 : said;
       own[input] = mergeBy(shape, own[input], value);
     };
     if (to === undefined || heardAnywhere(input, scene.inputs)) for (const name in scene.entities) give(name);
@@ -893,13 +899,14 @@ function follow(scene: Scene): void {
 }
 
 /**
- * Phases 2 to 5: deliver `signals`, and what routes gave last step, to every
+ * Phases 2 to 5: deliver what is `played`, what the beat gives, and what routes gave last step, to every
  * entity that listens; shape the inputs that have shaping; step every entity
  * by `dt` seconds, then every live template instance; collect the events;
  * apply the routes, whose signals wait for the next step; and, if a route
  * spawned an instance, place the scene again.
  */
-export function stepScene(scene: Scene, signals: readonly Signal[], dt: number): SceneStep {
+export function stepScene(scene: Scene, played: readonly Signal[], dt: number): SceneStep {
+  const signals = [...played, ...stepBeat(scene.beat, scene.inputs, played, dt)];
   const given = scene.pending;
   if (given.length > 0) scene.pending = [];
   const heard = gather(scene, given.length === 0 ? signals : [...signals, ...given]);

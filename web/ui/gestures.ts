@@ -140,14 +140,15 @@ export function attachGestures(element: HTMLElement, hand: Hand, options: Gestur
       entity,
       timer: setTimeout(() => {
         if (touched === undefined) return;
-        hand.set(entity, tap, owner(id), false);
-        hand.set(entity, hold, owner(id), true, value, on);
+        const held = event.timeStamp + HOLD_AFTER * 1000;
+        hand.set(entity, tap, owner(id), false, undefined, undefined, undefined, held);
+        hand.set(entity, hold, owner(id), true, value, on, undefined, held);
       }, HOLD_AFTER * 1000),
       drag: startDrag({ x: place.x, y: place.y, across: place.reach, up: place.reach, scale: place.scale }, landed.x, landed.y, event.timeStamp / 1000, (way) => {
         if (drag !== undefined) hand.set(entity, drag, owner(id), true, 1, on, way);
       }),
     });
-    if (touched !== undefined) hand.set(entity, tap, owner(id), true, value, on);
+    if (touched !== undefined) hand.set(entity, tap, owner(id), true, value, on, undefined, event.timeStamp);
   });
 
   element.addEventListener("pointermove", (event) => {
@@ -161,7 +162,7 @@ export function attachGestures(element: HTMLElement, hand: Hand, options: Gestur
     clearTimeout(finger.timer);
     finger.drag.end();
     const { tap, hold, drag } = options.touch;
-    for (const input of [tap, hold, drag]) if (input !== undefined) hand.set(finger.entity, input, owner(event.pointerId), false);
+    for (const input of [tap, hold, drag]) if (input !== undefined) hand.set(finger.entity, input, owner(event.pointerId), false, undefined, undefined, undefined, event.timeStamp);
     fingers.delete(event.pointerId);
   };
   element.addEventListener("pointerup", lift);

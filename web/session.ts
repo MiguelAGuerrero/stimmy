@@ -369,13 +369,13 @@ export async function openSession(container: HTMLElement): Promise<void> {
     }, LIGHT * 1000);
   };
   /** The scene showing, `seconds` further on its way out or in. */
-  const pass = (seconds: number) => {
-    if (passing === undefined) return play.frame(seconds);
+  const pass = (seconds: number, time?: number) => {
+    if (passing === undefined) return play.frame(seconds, undefined, time);
     const { way } = passing;
     passing.gone = Math.min(1, Math.max(0, passing.gone + (way === "closing" ? seconds / CLOSES : -seconds / (way === "opening" ? COMES : RETURNS))));
     const { gone } = passing;
     light.style.opacity = String(lightAt(gone));
-    play.frame(seconds, { ceremony: CEREMONIES[JOURNEY[at]!] ?? GATHERS, gone });
+    play.frame(seconds, { ceremony: CEREMONIES[JOURNEY[at]!] ?? GATHERS, gone }, time);
     if (way === "closing" && gone === 1) meet();
     else if (way !== "closing" && gone === 0) passing = undefined;
   };
@@ -507,7 +507,7 @@ export async function openSession(container: HTMLElement): Promise<void> {
     if (turn !== undefined && !follow(turn, seconds)) return;
     resize();
     finger.step(seconds);
-    pass(seconds);
+    pass(seconds, time);
     frameRate?.frame(time, pace.scale);
     if (turn !== undefined) {
       if (turn.to !== undefined && turn.gone === turn.to) rest(turn);

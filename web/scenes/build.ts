@@ -8,7 +8,7 @@
 
 import { chartRef, shareRef, type BehaviourUse, type Chart, type ChartArrow, type ComponentUse, type Condition, type NodeDefinition } from "../../src/scene/index.ts";
 import { FINGER_FAR, LONGEST } from "../../src/library/index.ts";
-import type { Behaviour } from "../sources/voice.ts";
+import type { Behaviour, Play } from "../sources/voice.ts";
 
 type Nodes = Record<string, NodeDefinition>;
 
@@ -125,7 +125,7 @@ const HEARS = ["hit", "note", "drag", "dragAcross", "dragUp", "dragSpeed"] as co
  * of the library or one written out; `on` a shape or a group, or on the whole
  * entity without one; and its properties' rests. It plays a tone of its own.
  */
-export const played = (plays: Behaviour, on: string | undefined, rests: Readonly<Record<string, number>>): ComponentUse => ({
+export const played = (plays: Behaviour & Pick<Play, "tune">, on: string | undefined, rests: Readonly<Record<string, number>>): ComponentUse => ({
   kind: "voice",
   plays: { ...plays, ...(on === undefined ? {} : { on }) },
   hears: HEARS,

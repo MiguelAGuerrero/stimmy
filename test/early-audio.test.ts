@@ -79,3 +79,41 @@ test("a scene is known to have a voice, or none", () => {
   assert.ok(sounds(SCENES.lotus!.scene) && sounds(SCENES.mandala!.scene));
   assert.ok(!sounds(SCENES.circle!.scene) && !sounds(undefined));
 });
+
+test("what a scene strikes by itself sounds as evenly as its steps are, however its frames fall; what a touch strikes, at once", async (t) => {
+  let page = 0;
+  t.mock.method(performance, "now", () => page);
+  const { createVoices } = await import("../web/audio/voices.ts");
+  const scene = createScene(SCENES.hum!.scene, LIBRARY);
+  const started: number[] = [];
+  const ctx = audio();
+  (ctx as any).createOscillator = () => new Proxy(function () {}, { get: (_, key) => (key === "start" ? (at?: number) => at !== undefined && started.push(at) : anything()), set: () => true });
+  const voices = createVoices(() => ctx);
+  const entity = Object.keys(scene.entities).find((name) => scene.entities[name]!.definition.components?.voice !== undefined)!;
+  const event = { entity, name: "hit", time: 0, values: {} };
+  /** A frame at `at` ms, the audio telling its time in blocks of 128 samples. */
+  const frame = (at: number, does?: () => void) => {
+    page = at;
+    (ctx as any).currentTime = Math.floor((at / 1000) * 375) / 375;
+    does?.();
+    voices.sync(scene);
+  };
+  for (let k = 0; k < 30; k++) frame((k * 1000) / 60);
+  started.length = 0;
+  // A note every 100 ms, each struck by the first frame to come after it, which are 60 a second and late by turns.
+  let next = 600;
+  for (let k = 36; k < 160; k++) {
+    const at = (k * 1000) / 60 + (k % 3) * 1.5;
+    frame(at, () => {
+      if (next > at) return;
+      voices.strike(scene, event, undefined, next);
+      next += 100;
+    });
+  }
+  assert.ok(started.length > 15);
+  const gaps = started.slice(1).map((at, i) => at - started[i]!);
+  assert.ok(Math.max(...gaps.map((gap) => Math.abs(gap - 0.1))) < 0.001, gaps.join(" "));
+  started.length = 0;
+  frame(4000, () => voices.strike(scene, event));
+  assert.equal(started[0], (ctx as any).currentTime);
+});

@@ -42,7 +42,7 @@ export function playStep(ctx: BaseAudioContext, out: AudioNode, source: Source, 
   node.playbackRate.value = rate;
   const peak = step.strength * (grain ? GRAIN_GAIN : 1);
   const rise = grain ? lasts / 2 : step.joins ? JOIN : FADE_IN;
-  const fall = grain ? lasts / 2 : step.joined ? JOIN : Math.min(FADE_OUT, lasts / 3);
+  const fall = grain ? lasts / 2 : step.joined ? JOIN : Math.min(step.fades ?? FADE_OUT, step.fades === undefined ? lasts / 3 : lasts * 0.8);
   const gain = ctx.createGain();
   gain.gain.setValueAtTime(0, at);
   gain.gain.linearRampToValueAtTime(peak, at + rise);

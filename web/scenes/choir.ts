@@ -10,24 +10,23 @@
 //   left alone the soprano begins by herself
 //
 // A tap is one note of its part, a hold sings it for as long as it lasts, a
-// drag across takes it up and down the chord, and up opens its mouth. The song
-// is a clock and a list of notes a part (`tune`), in a harmony of its own, so a
-// voice led anywhere is still in it. What is seen is what is heard: mouths,
+// drag across takes it up and down the chord, and up opens its mouth. Each has
+// its part as a tune, and all go by the scene's beat, so whoever joins comes in
+// where the song has got to; its harmony goes by it too, so a voice led anywhere
+// is still in it. What is seen is what is heard: mouths,
 // candles and panes go by the loudness of their voices.
 
 import { soundNumber } from "../../src/library/index.ts";
-import { chartRef, type Chart, type ChartArrow, type ComponentUse, type Condition, type EntityDefinition, type NodeDefinition, type RackDefinition, type SceneDefinition } from "../../src/scene/index.ts";
+import { chartRef, type Chart, type ChartArrow, type ComponentUse, type Condition, type EntityDefinition, type RackDefinition, type SceneDefinition } from "../../src/scene/index.ts";
 import type { Harmony } from "../sources/harmony.ts";
+import { tuneOf, type Tune } from "../sources/tune.ts";
 import type { Behaviour } from "../sources/voice.ts";
 import { DEFAULT_INPUTS, HARMONY } from "../vocabulary.ts";
-import { after, chartBy, colour, looks, played, soundOf, TAPPED, turning } from "./build.ts";
+import { after, chartBy, colour, looks, played, soundOf, TAPPED } from "./build.ts";
 import { backdrop, everywhere } from "./pictured.ts";
 
-type Link = EntityDefinition["links"][number];
-
-/** Seconds a note of the song lasts, and how many there are before it comes round: eight chords of four. */
-const NOTE = 0.8;
-const NOTES = 32;
+/** How fast the song goes, in beats a minute: a note a beat, a chord a bar, and round again after eight. */
+const TEMPO = 75;
 
 interface Singer {
   /** Where it stands, and how tall it is against the others. */
@@ -51,7 +50,7 @@ const NAMES = Object.keys(SINGERS);
 /** The song's chords, in F: what a voice led out of its part is drawn to. */
 const SONG: Harmony = {
   key: 53,
-  beats: 4 * NOTE,
+  beats: 4,
   chords: [
     { root: 0, tones: [0, 2, 4, 5, 7, 9], lean: 0 },
     { root: 7, tones: [0, 2, 4, 7, 9], lean: 0.4 },
@@ -64,20 +63,21 @@ const SONG: Harmony = {
   ],
 };
 
-/** `voice` sings `part`: from its first note, a link for each change as the song comes to it. */
-const tune = (voice: string, part: Singer["part"]): Link[] => {
-  const notes = part.flatMap((it) => (typeof it === "number" ? [it, it, it, it] : [...it]));
-  return notes.flatMap((note, k) => (k === 0 || note === notes[k - 1] ? [] : [{ from: `from note ${k}`, to: `${voice}.note`, scale: note - notes[k - 1]! }]));
-};
+/** `part` as a tune, from its first note: one written alike in a chord is held through it, as long as it is the same. */
+const tune = (part: Singer["part"]): Tune => tuneOf(part.flatMap((it): [number, number, number][] => {
+  const notes = typeof it === "number" ? [it, it, it, it] : it;
+  const starts = [0, 1, 2, 3].filter((k) => k === 0 || notes[k] !== notes[k - 1]);
+  return starts.map((k, i) => [notes[k]! - firstOf(part), (starts[i + 1] ?? 4) - k, 1]);
+}), "Major");
 const firstOf = ([first]: Singer["part"]): number => (typeof first === "number" ? first : first![0]);
 
 /** Sung by a touch: a note of it, the part itself for as long as it is held, and its end let ring. */
 const LED: Behaviour = {
-  slots: { touch: { how: "Once", spot: "hit" }, hold: { how: "Sustain", spot: "release" }, go: { how: "Once", spot: "release" } },
+  slots: { touch: { how: "Note", spot: "hit" }, hold: { how: "Tune", spot: "release" }, go: { how: "Note", spot: "release" } },
   bends: { across: [{ to: "pitch", amount: 0.5 }], up: [{ to: "brightness", amount: 0.35 }], strength: [{ to: "loudness", amount: 0.4 }] },
 };
 /** Sung by itself: as loud as its state says. */
-const JOINED: Behaviour = { slots: { rest: { how: "Sustain", spot: "release" } }, bends: {} };
+const JOINED: Behaviour = { slots: { rest: { how: "Tune", spot: "release" } }, bends: {} };
 const led = (name: string) => `${name} led`;
 const joined = (name: string) => `${name} joins`;
 
@@ -97,7 +97,6 @@ const components: Record<string, ComponentUse> = {
 };
 const racks: Record<string, RackDefinition> = {};
 const charts: Record<string, Chart> = {};
-const links: Link[] = [];
 const front: string[] = [];
 
 /** One beside `name` sings, and has for a while. */
@@ -128,12 +127,11 @@ NAMES.forEach((name, i) => {
     [of("sleeves")]: { kind: "disc", parent: name, properties: { radius: { rest: 13 }, tall: { rest: 0.55 }, ...at(0, -43), ...colour("fill", 0.47, 0.12, hue) } },
     [of("flame")]: { kind: "form", parent: name, properties: { radius: { rest: 7 }, points: { rest: 1 }, pinch: { rest: 0.5 }, round: { rest: 0.5 }, ...at(0, -69), ...colour("fill", 0.94, 0.12, 85) } },
     [of("gleam")]: { kind: "glow", parent: of("flame"), properties: { spread: { rest: 17 }, strength: { rest: 0.45 }, ...colour("fill", 0.82, 0.15, 65) } },
-    [led(name)]: played(LED, name, { level: 0.7, note: firstOf(part), wave: soundNumber("choir"), bright: 5200, space: 0.75, wobble: 0.12, rate: 5.2 }),
-    [joined(name)]: played(JOINED, name, { level: 0, note: firstOf(part), wave: soundNumber("choir"), bright: 2600, space: 0.85 }),
+    [led(name)]: played({ ...LED, tune: tune(part) }, name, { level: 0.7, note: firstOf(part), wave: soundNumber("choir"), bright: 5200, space: 0.75, wobble: 0.12, rate: 5.2 }),
+    [joined(name)]: played({ ...JOINED, tune: tune(part) }, name, { level: 0, note: firstOf(part), wave: soundNumber("choir"), bright: 2600, space: 0.85 }),
   } satisfies Record<string, ComponentUse>);
   // Those further out stand nearer, before the others.
   front.push(...["shade", "aura", "robe", "fold", "fold 2", "lit", "hood", "face", "left eye", "right eye", "mouth", "candle", "sleeves", "flame", "gleam"].map(of));
-  links.push(...tune(led(name), part), ...tune(joined(name), part));
 
   const [left, right] = [NAMES[i - 1], NAMES[i + 1]];
   const beside = [left, right].flatMap((one) => (one === undefined ? [] : [heard(one)]));
@@ -160,19 +158,11 @@ NAMES.forEach((name, i) => {
   racks[of("flickers")] = { behaviour: "breathes", on: of("flame"), knobs: { period: 0.9 + 0.13 * i }, moves: [{ to: `${of("flame")}.tall`, scale: 0.12 }, { to: `${of("gleam")}.spread`, scale: 3 }] };
 });
 
-const song: Record<string, NodeDefinition> = {
-  ...turning("song", 1 / (NOTE * NOTES)),
-  // A saw starts half way up: put back, it is how far through the song it is.
-  "song half": { op: "add", a: "song", b: 0.5 },
-  "song at": { op: "wave", x: "song half", shape: "saw" },
-  ...Object.fromEntries(Array.from({ length: NOTES - 1 }, (_, k) => [`from note ${k + 1}`, { op: "compare", a: "song at", test: ">=", b: (k + 1) / NOTES } as const])),
-};
-
 const CHOIRED: EntityDefinition = {
   components: {
     ...components,
     // Rung as all six come to be singing.
-    bell: played({ slots: { rest: { how: "Sparkle", spot: "hit" } }, bends: {} }, "eye", { level: 0, note: 77, wave: soundNumber("glass"), bright: 9000, space: 0.95, echo: 0.4, tempo: 0.35 }),
+    bell: played({ slots: { rest: { how: "Sparkle", spot: "hit" } }, bends: {} }, "eye", { level: 0, note: 77, wave: soundNumber("glass"), bright: 9000, space: 0.95, echo: 0.4, tempo: 0.28 }),
   },
   order: ["reach", "wall", "halo", "stones", "frame", "window", "petals", "tracery", "eye", "eye light", "floor", "pillars", "shafts", "pools", "warmth", ...["alto", "soprano", "tenor", "mezzo", "bass", "baritone"].flatMap((name) => front.filter((part) => part.startsWith(`${name} `))), "motes"],
   arrangements: {
@@ -234,7 +224,7 @@ const CHOIRED: EntityDefinition = {
     },
   },
   properties: {},
-  nodes: song,
+  nodes: {},
   charts: {
     ...charts,
     "": chartBy({
@@ -242,7 +232,7 @@ const CHOIRED: EntityDefinition = {
       together: { at: [260, 0], comes: 2.2, goes: [{ to: "parts", when: NAMES.map((name) => ({ read: chartRef(name, "singing"), test: "<", at: 0.5 })) }] },
     }),
   },
-  links,
+  links: [],
   racks: {
     ...racks,
     blazes: looks("", "together", "window (path)", [
@@ -253,6 +243,8 @@ const CHOIRED: EntityDefinition = {
     turns: { behaviour: "spins", on: "petals (path)", in: { speed: 0.006 }, moves: [{ to: "petals (path).angle", scale: 360 }] },
     glints: { behaviour: "follows", on: "eye", in: { value: soundOf("bell") }, moves: [{ to: "eye light.spread", scale: 50 }, { to: "eye.scale", scale: 0.25 }] },
     tapped: { ...TAPPED, on: "warmth", knobs: { rise: 0.05, fall: 1.2 }, moves: [{ to: "warmth.strength", scale: 0.12 }, { to: "eye light.strength", scale: 0.15 }] },
+    // The rose keeps time: each bar, in the middle of the window.
+    counts: { behaviour: "pulse", on: "eye", in: { beat: "onBar" }, knobs: { rise: 0.05, fall: 1.4 }, moves: [{ to: "eye.fill.l", scale: 0.12 }, { to: "eye light.strength", scale: 0.14 }] },
     // The stone goes with the chord.
     tints: { behaviour: "follows", on: "halo", in: { value: "harmony" }, moves: [{ to: "halo.fill.h", scale: 45 }] },
   },
@@ -262,5 +254,6 @@ const CHOIRED: EntityDefinition = {
 const SUNG: typeof HARMONY = { harmony: { ...HARMONY.harmony!, chords: SONG } };
 export const CHOIR = {
   inputs: { ...DEFAULT_INPUTS, ...SUNG },
+  beat: { bpm: TEMPO },
   entities: { choir: { definition: CHOIRED, racks: Object.keys(CHOIRED.racks!), position: { x: 0, y: 0 } } },
 } satisfies SceneDefinition;

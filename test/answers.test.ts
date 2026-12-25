@@ -1,4 +1,4 @@
-// What the scenes answer a tap with, and how large a pattern stands (step 454).
+// What the scenes answer a tap with, and how large a pattern stands (step 456).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LIBRARY } from "../src/library/index.ts";
