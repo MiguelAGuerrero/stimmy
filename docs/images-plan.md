@@ -33,9 +33,11 @@ The `image` kind has a size, a picture, a version, how far it has dissolved, how
 
 ## As built (step 443): surfaces and fills
 
-- **A surface** is an image with no seam (`SURFACES`, `src/library/images.ts`: stars, high cloud, pool light, marble, paper, foil, opal, and velvet since step 447): the component is a window on it, `repeat` its size, `slideX` and `slideY` where it is, so a sky drifts and a sea's light moves while the window stays.
+- **A surface** is an image with no seam (`SURFACES`, `src/library/images.ts`: stars, high cloud, pool light, marble, paper, foil, opal, and velvet since step 448): the component is a window on it, `repeat` its size, `slideX` and `slideY` where it is, so a sky drifts and a sea's light moves while the window stays.
 - **Foil and opal give light back** by where it comes from: `shine`, a turn, run by a motion or a drag.
 - **A fill is a surface clipped inside** the shape or the group drawn just before it: `clip: "inside"`, as any layer. A ring of petals is filled as one leaf of foil. Nothing new was needed for it.
 - Four scenes, `web/scenes/surfaces.ts`: Moonrise, Ink, Tide, Gilt. They are in the mockup too; the rest of its 17 are not made.
 - A shadow under each petal of a clipped ring took some ten times the drawing here; one disc's under the whole ring looks the same.
 - An `image` of eight kinds at most is drawn at a time in one scene, surfaces included.
+
+Ink's own images since (`web/render/images/ink.py`): a bloom is where ink has got to by a time, let loose at one point in paper that lets it through faster here than there (the shortest way to every point), so it feathers and dries darkest at its edge. A landscape is a surface one repeat high (`range`, `mountains` in `web/scenes/surfaces.ts`).

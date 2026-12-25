@@ -54,18 +54,20 @@ test("one touch is not enough to turn gilt, moonrise or tide, a few are, and eac
   }
 });
 
-test("ink: a drop stays where it is on dry paper, creeps while it is wet, flowers and is washed away", () => {
+test("ink: a drop on dry paper stains what is beside it and goes no further, creeps while it is wet, flowers and is washed away", () => {
   const { run, tap, all } = start("ink");
-  const inked = () => all("blots", 37, "blot.alpha").filter((v) => v > 0.4).length;
+  const inked = () => all("blots", 37, "blot.alpha").filter((v) => v > 0.75).length;
+  const marked = () => all("blots", 37, "blot.alpha").filter((v) => v > 0.4).length;
   tap(0, 0);
   run(6);
   assert.equal(inked(), 1);
+  assert.equal(marked(), 7);
   run(5, [{ input: "note", value: 1 }]);
   assert.ok(inked() > 12, `${inked()}`);
   run(5, [{ input: "note", value: 1 }]);
   assert.equal(inked(), 37);
   run(25);
-  assert.equal(inked(), 0);
+  assert.equal(marked(), 0);
 });
 
 test("a surface repeats as far as it goes, one picture a sheet; anything else is laid once", () => {

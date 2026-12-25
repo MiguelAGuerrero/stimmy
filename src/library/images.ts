@@ -14,7 +14,8 @@ export const IMAGES = [
   "plume", "puff", "smoke ring", "veil", "candle", "blaze", "burst", "lightning", "bolt", "streak",
   "star", "glimmer", "halo", "ripple", "twirl", "sigil", "dirt", "heart", "window",
   "fire", "torch", "column", "incense", "fireball", "explosion", "cloud", "fog",
-  "moon", "bubble", "rays", "ink", "stars", "high cloud", "pool light", "foil", "marble", "opal", "paper", "velvet",
+  "moon", "bubble", "rays", "ink", "stars", "high cloud", "pool light", "foil", "marble", "opal", "paper",
+  "bloom", "splat", "enso", "range", "velvet",
 ] as const;
 export type ImageName = (typeof IMAGES)[number];
 
@@ -26,7 +27,7 @@ export const sheetOf = (name: ImageName): { readonly across: number; readonly do
 export const imageOf = (name: ImageName): number => IMAGES.indexOf(name);
 
 /** Those that are one picture. */
-export const WHOLE: ReadonlySet<ImageName> = new Set(["moon", "bubble", "rays"]);
+export const WHOLE: ReadonlySet<ImageName> = new Set(["moon", "bubble", "rays", "bloom", "enso"]);
 
 export interface Surface {
   /** Its light goes through this many turns from dark to light, on from where `shine` says: what glitters, or runs through its bands, as that moves. */
@@ -34,7 +35,7 @@ export interface Surface {
 }
 /** Those that are one picture whose edges meet: they fill what they are in, repeated. */
 export const SURFACES: Readonly<Partial<Record<ImageName, Surface>>> = {
-  stars: {}, "high cloud": {}, "pool light": {}, marble: {}, paper: {}, velvet: {},
+  stars: {}, "high cloud": {}, "pool light": {}, marble: {}, paper: {}, range: {}, velvet: {},
   foil: { shines: 1.4 },
   opal: { shines: 1 },
 };

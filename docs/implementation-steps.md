@@ -5530,7 +5530,14 @@ The owner found the canvas a flat block of colour with the drawer up. What the v
 
 Checked: type check, tests, build; by touch on an emulated iPhone 13, in the editor, and at 1300 wide; the sound recorded and measured, not listened to. Not tried on a real phone.
 
-### Step 447: Light show made again (the owner: "Revamp light show"; "The lights look tacky and don't mesh well into the ball")
+### Step 447: Ink painted again, and something under the finger in its three companions (the owner: "ink feels unfinished", and of the look or how little a touch does: "Both")
+
+- **Ink was a blank paper** with small pale marks, and a tap on dry paper left one. It is a painting before it is touched: three ranges in mist, one turn of the brush (an enso) that breathes, a seal. Its ink is new (`web/render/images/ink.py`): blooms that feather and dry darkest at their edge, spatter, a dry brush, mountains.
+- **A tap** bursts, spreads and dries, its colour the next each time, stains what is beside it, and turns the brushed circle. **A finger held or dragged is a brush.** Wet, the ink creeps as it did; enough of it, by taps alone too, and the page takes colour with the circle vermilion, then is washed clean and the circle drawn again.
+- **Moonrise, Tide and Gilt** answered a touch everywhere but where it was. Each now does there: rings (flat on the lake) and sparks and a star falling from it; rings and bubbles, for as long as it is held; flakes of gold, and all three rings of petals passing it on. Moonrise has mountains and Tide a sea floor.
+- Looked at in a browser emulating a phone, a desktop and a very wide window; not on a phone itself, and not listened to.
+
+### Step 448: Light show made again (the owner: "Revamp light show"; "The lights look tacky and don't mesh well into the ball")
 
 The beams were flat triangles laid over the ball, in every colour, and the spots went their own way. Now nothing in the room is lit but by the ball (`web/scenes/light-show.ts`).
 
