@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Effect gestures</title>
+<meta name="claude:search" content="A playable sketch of three ways to roll, echo and loop sounds by gesture while the other hand plays. Four coloured shapes on a dark dotted field sound when touched; thumb rails, a thumb stick, or pulling the shape itself bend them. What was just played can be kept as a small ring that goes on by itself. Like a live looper or beat-repeat pad.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+:root{color-scheme:dark;--ground:#0d1b1e;--ink:#eaf4f0;--soft:#8fa9a6;--plane:#17292c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--ground);color:var(--ink);font:600 16px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;display:flex;flex-direction:column;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+nav{display:flex;gap:6px;padding:8px 16px;flex:none;max-width:560px;width:100%;margin:0 auto}
+button{font:inherit;color:var(--soft);background:var(--plane);border:0;border-radius:12px;height:44px;flex:1;cursor:pointer;touch-action:manipulation}
+button[aria-pressed=true]{background:var(--ink);color:var(--ground)}
+button:focus-visible{outline:3px solid #7ab8ff;outline-offset:2px}
+#watch{flex:0 0 48px;display:grid;place-items:center}
+#watch svg{width:18px;height:18px;fill:currentColor}
+canvas{flex:1;width:100%;min-height:0;display:block;touch-action:none}
+</style>
+</head>
+<body>
+<nav aria-label="Gesture ideas">
+<button id="t0" aria-pressed="true">Edges</button><button id="t1" aria-pressed="false">Stick</button><button id="t2" aria-pressed="false">Pull</button>
+<button id="watch" aria-label="Watch" title="Watch"><svg viewBox="0 0 20 20"><path d="M5 3l12 7-12 7z"/></svg></button>
+</nav>
+<canvas id="c" aria-label="Four shapes to play"></canvas>
+<script>
+{
+// ---- What there is ----
+const B = 0.6;                                  // seconds a beat
+const ROLLS = [1/2, 1/3, 1/4, 1/6, 1/8];        // beats between a roll's hits
+const GAPS = [1/4, 1/2, 3/4, 1];                // beats between echoes
+const KEEPS = [1, 2, 4, 8];                     // beats of what was played, kept
+const AHEAD = 0.08, HISTORY = 8;
+const COLOURS = ['#ff7a59', '#ffd35a', '#6fe3c1', '#7ab8ff'];
+const NOTES = [82.4, 329.6, 659.3, 493.9];
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+const now = () => performance.now() / 1000;
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const nearest = (list, share) => list[Math.round(clamp(share, 0, 1) * (list.length - 1))];
+const fraction = b => b >= 1 ? '1' : b === 0.75 ? '3/4' : '1/' + Math.round(1 / b);
+
+let idea = 0, W = 0, H = 0, shapes = [], rails = {}, strip, stickHome;
+const ptrs = new Map();                         // every finger down, a shown one's too
+let orbs = [], queue = [], waves = [], sparks = [], played = [];
+let heat = 0, lastShape = 0, orbCount = 0;
+
+// ---- Sound ----
+let ac, out, noise;
+function wake() {
+  if (!ac) {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    const comp = ac.createDynamicsCompressor();
+    out = ac.createGain(); out.gain.value = 0.55; out.connect(comp); comp.connect(ac.destination);
+    noise = ac.createBuffer(1, ac.sampleRate * 0.2, ac.sampleRate);
+    const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  if (ac.state !== 'running') ac.resume().catch(() => {});
+}
+function sound(s, t, gain, far) {
+  if (!ac || ac.state !== 'running' || gain < 0.02) return;
+  const at = Math.max(ac.currentTime, ac.currentTime + (t - now()));
+  const v = ac.createGain(), lp = ac.createBiquadFilter();
+  lp.type = 'lowpass'; lp.frequency.value = far ? 2600 / (1 + far * 0.7) : 9000;
+  v.connect(lp); lp.connect(out);
+  const long = [0.5, 0.45, 1.1, 0.35][s];
+  v.gain.setValueAtTime(0.0001, at);
+  v.gain.exponentialRampToValueAtTime([0.95, 0.4, 0.26, 0.42][s] * gain, at + 0.004);
+  v.gain.exponentialRampToValueAtTime(0.0001, at + long);
+  const osc = (type, f, a) => { const o = ac.createOscillator(), og = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, at); og.gain.value = a; o.connect(og); og.connect(v); o.start(at); o.stop(at + long); return o; };
+  if (s === 0) osc('sine', NOTES[0] * 2.4, 1).frequency.exponentialRampToValueAtTime(NOTES[0] * 0.7, at + 0.12);
+  if (s === 1) { osc('triangle', NOTES[1], 1); osc('sine', NOTES[1] * 2, 0.3); }
+  if (s === 2) { osc('sine', NOTES[2], 1); osc('sine', NOTES[2] * 2.76, 0.35); }
+  if (s === 3) { osc('triangle', NOTES[3], 0.8); const n = ac.createBufferSource(), ng = ac.createGain(); n.buffer = noise; ng.gain.setValueAtTime(0.5, at); ng.gain.exponentialRampToValueAtTime(0.001, at + 0.04); n.connect(ng); ng.connect(v); n.start(at); }
+}
+/** One hit, heard and seen at `t`. kind: live, roll, echo, loop. */
+function hit(s, t, gain, kind, far = 0) {
+  sound(s, t, gain, far);
+  queue.push({ s, t, gain, kind, far });
+}
+/** Echoes of a hit: further apart, more of them. */
+function echoes(s, t, gain, gap) {
+  const n = 3 + GAPS.indexOf(gap);
+  for (let k = 1; k <= n; k++) hit(s, t + k * gap * B, gain * 0.66 ** k, 'echo', k);
+}
+
+// ---- What a thumb does ----
+/** The roll and the echo held now over all that is played (Edges, Stick). */
+function held() {
+  const fx = {};
+  for (const p of ptrs.values()) {
+    if (p.dead) continue;
+    if (p.on === 'roll') fx.roll = p.value;
+    if (p.on === 'echo') fx.echo = p.value;
+    if (p.on === 'stick') { if (p.roll) fx.roll = p.roll; if (p.echo) fx.echo = p.echo; }
+  }
+  return fx;
+}
+const fxOf = p => p.on === 'shape' && idea === 2 ? { roll: p.roll, echo: p.echo } : held();
+function addOrb(events, len, start) {
+  if (!events.length) return;
+  if (orbs.length > 5) orbs.shift();
+  orbs.push({ n: orbCount++, events, len, start, upTo: now() + AHEAD, on: true, born: now(), hits: 0, x: W / 2, y: H * 0.5, ghost: showing });
+}
+/** Leave what sounds now going by itself: a roll, or an echo that never fades. */
+function latch(p, fx) {
+  p.dead = true; p.kept = now();
+  let down = p.on === 'shape' ? [p.s] : [...ptrs.values()].filter(q => q.on === 'shape').map(q => q.s);
+  if (!down.length) down = [lastShape];
+  const each = fx.roll ?? fx.echo; if (!each) return;
+  const len = fx.roll ? Math.max(1, each) : each, events = [];
+  for (let at = 0; at < len - 0.001; at += each) for (const s of new Set(down)) events.push({ s, at: at * B, g: fx.roll ? (at === 0 ? 0.8 : 0.5) : 0.6 });
+  addOrb(events, len * B, Math.ceil(now() / (each * B)) * each * B);
+}
+const recent = (beats, only) => played.filter(e => e.t > now() - beats * B && (only === undefined || e.s === only));
+/** Keep the last `beats` of what was played: it goes on, from its first hit. */
+function keep(beats, only) {
+  const list = recent(beats, only).map(e => ({ ...e, t: e.exact ? e.t : Math.round(e.t / (B / 4)) * B / 4 }));
+  if (!list.length) return;
+  const first = Math.min(...list.map(e => e.t)), len = beats * B;
+  addOrb(list.map(e => ({ s: e.s, g: e.g, at: (e.t - first) % len })), len, first);
+}
+
+// ---- Fingers ----
+const homeOf = i => ({ x: W / 2 + (i - (orbs.length - 1) / 2) * Math.min(58, (W - 40) / Math.max(orbs.length, 1)), y: 34 });
+function shapeAt(x, y) {
+  let best = 0, d = 1e9;
+  shapes.forEach((s, i) => { const e = Math.hypot(x - s.x, y - s.y); if (e < d) { d = e; best = i; } });
+  return best;
+}
+const inside = (r, x, y, by = 0) => x > r.x - by && x < r.x + r.w + by && y > r.y - by && y < r.y + r.h + by;
+function press(id, x, y, ghost) {
+  const p = { x, y, x0: x, y0: y, t: now(), ghost };
+  const orb = orbs.find(o => Math.hypot(x - o.x, y - o.y) < 28);
+  if (orb) { p.on = 'orb'; p.orb = orb; const fx = held(); if (fx.roll || fx.echo) { p.bends = true; orb.bent = true; } }
+  else if (idea === 0 && inside(rails.roll, x, y, 10)) p.on = 'roll';
+  else if (idea === 0 && inside(rails.echo, x, y, 10)) p.on = 'echo';
+  else if (idea === 0 && y > strip.y - 8) p.on = 'keep';
+  else if (idea === 1 && (stickHome.low ? x > W - 230 : y > H - 170)) { p.on = 'stick'; p.y0 = Math.min(y, H - 66); }
+  else {
+    p.on = 'shape'; p.s = lastShape = shapeAt(x, y);
+    live(p, now(), 0.9);
+  }
+  ptrs.set(id, p);
+  move(id, x, y);
+}
+function live(p, t, gain, roll) {
+  hit(p.s, t, gain, roll ? 'roll' : 'live');
+  played.push({ t, s: p.s, g: gain, exact: !!roll, p });
+  const { echo } = fxOf(p);
+  if (echo) echoes(p.s, t, gain, echo);
+}
+function move(id, x, y) {
+  const p = ptrs.get(id); if (!p) return;
+  p.x = x; p.y = y;
+  if (p.dead) return;
+  if (p.on === 'roll' || p.on === 'echo') {
+    const r = rails[p.on];
+    p.value = nearest(p.on === 'roll' ? ROLLS : GAPS, 1 - (y - r.y - 18) / (r.h - 36));
+    const off = p.on === 'roll' ? x - (r.x + r.w) : r.x - x;
+    if (off > 34) latch(p, { [p.on]: p.value });
+  } else if (p.on === 'keep') {
+    p.beats = KEEPS.reduce((a, b) => Math.abs(stripX(b) - x) < Math.abs(stripX(a) - x) ? b : a);
+  } else if (p.on === 'stick' || (p.on === 'shape' && idea === 2)) {
+    const dx = x - p.x0, dy = y - p.y0, far = Math.hypot(dx, dy), R = REACH(p);
+    const was = p.echo;
+    const share = v => (v - 16) / (R - 16);
+    p.roll = p.echo = p.beats = undefined;
+    if (dy > 16 && dy > Math.abs(dx)) p.beats = nearest(KEEPS, share(dy));
+    else {
+      if (-dy > 16 && (p.on === 'stick' || -dy > Math.abs(dx))) p.roll = nearest(ROLLS, share(-dy));
+      if (Math.abs(dx) > 16 && (p.on === 'stick' || Math.abs(dx) >= -dy)) p.echo = nearest(GAPS, share(Math.abs(dx)));
+      if (far > R + 26 && (p.roll || p.echo)) return latch(p, p);
+    }
+    if (p.on === 'shape' && p.echo && !was) p.echoFrom = now();
+  } else if (p.on === 'orb') {
+    p.away = Math.hypot(x - p.x0, y - p.y0) > 70;
+  }
+}
+const REACH = p => p.on === 'stick' ? 66 : 96;
+function lift(id) {
+  const p = ptrs.get(id); if (!p) return;
+  ptrs.delete(id);
+  if (p.dead) return;
+  if ((p.on === 'keep' || p.on === 'stick') && p.beats) keep(p.beats);
+  if (p.on === 'shape' && p.beats) { played = played.filter(e => e.p !== p); keep(p.beats, p.s); }
+  if (p.on === 'orb') {
+    p.orb.bent = false;
+    if (p.away) orbs = orbs.filter(o => o !== p.orb);
+    else if (!p.bends) {
+      const o = p.orb; o.on = !o.on;
+      // Brought back from its start, on the next beat.
+      if (o.on) { o.start = Math.ceil((now() + 0.02) / B) * B; o.upTo = o.start - 0.001; }
+    }
+  }
+}
+
+// ---- Time ----
+/** Roll what is held, on the beat's own lines. */
+function roll() {
+  const to = now() + AHEAD;
+  for (const p of ptrs.values()) {
+    if (p.on !== 'shape' || p.dead) continue;
+    const fx = fxOf(p);
+    if (fx.roll) {
+      const each = fx.roll * B;
+      let t = Math.ceil(Math.max(p.rolled ?? p.t + 0.05, now() - 0.03) / each) * each;
+      if (p.rolled !== undefined && t - p.rolled < each * 0.5) t += each;
+      for (; t <= to; t += each) { live(p, t, 0.62, true); p.rolled = t; heat = Math.min(1, heat + 0.035); }
+    } else {
+      p.rolled = undefined;
+      // Pull: the hit under the finger goes on echoing for as long as it is held aside.
+      if (idea === 2 && fx.echo) {
+        const each = fx.echo * B;
+        p.next ??= p.echoFrom + each;
+        while (p.next <= to) { hit(p.s, p.next, 0.6, 'echo', 1); p.next += each; }
+      } else p.next = undefined;
+    }
+  }
+  const fx = held();
+  for (const o of orbs) {
+    if (!o.on) continue;
+    if (o.bent && fx.roll) {
+      const each = fx.roll * B, s = o.last?.s ?? o.events[0].s;
+      for (let t = Math.ceil(o.upTo / each) * each; t <= to; t += each) if (t > o.upTo) hit(s, t, 0.5, 'roll');
+    } else for (const e of o.events) {
+      for (let t = o.start + e.at + Math.max(0, Math.floor((o.upTo - o.start - e.at) / o.len)) * o.len; t <= to; t += o.len) {
+        if (t <= o.upTo || t < now() - 0.1) continue;
+        hit(e.s, t, e.g * 0.8, 'loop'); o.last = e;
+        if (o.bent && fx.echo) echoes(e.s, t, e.g * 0.8, fx.echo);
+      }
+    }
+    o.upTo = Math.max(o.upTo, to);
+  }
+  played = played.filter(e => e.t > now() - HISTORY * B - 1);
+}
+
+// ---- Shown by itself, until touched ----
+let showing = false, showFrom = 0, script = [];
+function show() {
+  stopShow(); showing = true; showFrom = now() + 0.4;
+  const [a, b, c, d] = shapes, add = (...keys) => script.push({ keys, down: false, id: 'show' + script.length });
+  const tap = (s, t, long = 0.16) => add([t, s.x + 6, s.y + 8], [t + long, s.x + 6, s.y + 8]);
+  script = [];
+  if (idea === 0) {
+    const r = rails.roll, e = rails.echo, mid = q => q.x + q.w / 2;
+    tap(b, 0.2, 3.3);
+    add([0.9, mid(r), r.y + r.h - 20], [1.5, mid(r), r.y + r.h - 20], [2.7, mid(r), r.y + 22], [3.0, mid(r), r.y + 22], [3.3, mid(r) + 90, r.y + 22]);
+    add([4.0, mid(e), e.y + e.h * 0.5], [4.8, mid(e), e.y + e.h * 0.5], [5.6, mid(e), e.y + 24], [6.6, mid(e), e.y + 24]);
+    tap(c, 4.2); tap(d, 5.4);
+    tap(a, 7.2); tap(d, 7.8); tap(a, 8.4); tap(c, 8.7); tap(d, 9.0);
+    add([9.4, stripX(1), strip.y + 24], [10.2, stripX(4), strip.y + 24], [10.6, stripX(4), strip.y + 24]);
+  } else if (idea === 1) {
+    const { x, y } = stickHome;
+    tap(b, 0.2, 3.3);
+    add([0.8, x, y], [1.1, x, y], [1.5, x, y - 26], [2.6, x, y - 64], [2.9, x, y - 64], [3.2, x, y - 112]);
+    add([4.0, x, y], [4.4, x + 34, y], [5.6, x + 64, y], [6.6, x + 64, y]);
+    tap(c, 4.4); tap(d, 5.6);
+    tap(a, 7.2); tap(d, 7.8); tap(a, 8.4); tap(c, 8.7); tap(d, 9.0);
+    add([9.3, x, y], [10.1, x, y + 48], [10.6, x, y + 48]);
+  } else {
+    const up = -1;
+    add([0.2, b.x, b.y], [0.9, b.x, b.y], [1.4, b.x, b.y - 36], [2.6, b.x, b.y - 92], [2.9, b.x, b.y - 92], [3.2, b.x, b.y - 136]);
+    add([4.0, c.x, c.y], [4.5, c.x, c.y], [5.0, c.x + 40, c.y], [6.4, c.x + 80, c.y]);
+    tap(a, 7.2); tap(a, 7.8); tap(a, 8.1); tap(a, 8.7);
+    add([9.3, a.x, a.y], [10.0, a.x, a.y + 70], [10.5, a.x, a.y + 70]);
+  }
+  // A ring rested, brought back, and thrown away.
+  script.push({ orb: true, id: 'showA', at: 12.0 }, { orb: true, id: 'showB', at: 13.4 });
+}
+function stopShow() {
+  for (const [id, p] of ptrs) if (p.ghost) { p.beats = undefined; if (p.on !== 'orb') p.dead = true; else p.bends = true; lift(id); }
+  if (showing) { orbs = orbs.filter(o => !o.ghost); played = []; queue = []; }
+  showing = false; script = [];
+}
+function runShow() {
+  const t = now() - showFrom;
+  for (const f of script) {
+    if (f.orb) {
+      const o = orbs[0]; if (!o) continue;
+      if (!f.done && t >= f.at) { f.done = true; press(f.id, o.x, o.y, true); setTimeout(() => lift(f.id), 160); }
+      continue;
+    }
+    const k = f.keys, end = k[k.length - 1];
+    if (!f.down && t >= k[0][0] && !f.done) { f.down = true; press(f.id, k[0][1], k[0][2], true); }
+    if (!f.down) continue;
+    const i = Math.max(0, k.findIndex((key, j) => j > 0 && t < key[0]) - 1);
+    if (t >= end[0]) { move(f.id, end[1], end[2]); lift(f.id); f.down = false; f.done = true; continue; }
+    const [t0, x0, y0] = k[i], [t1, x1, y1] = k[i + 1]; const q = clamp((t - t0) / (t1 - t0), 0, 1), e = q * q * (3 - 2 * q);
+    move(f.id, x0 + (x1 - x0) * e, y0 + (y1 - y0) * e);
+  }
+  if (t > 16) { stopShow(); show(); }
+}
+
+// ---- Where things are ----
+const stripX = beats => strip.x + strip.w - 14 - (strip.w - 28) * beats / HISTORY;
+let dots = [];
+function lay() {
+  const box = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+  W = box.width; H = box.height; cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // Short, as a phone on its side: the stick goes beside the shapes, not under them.
+  const low = H < 420, foot = idea === 1 ? (low ? 16 : 176) : idea === 0 ? 84 : 20, top = low ? 56 : 70, side = idea === 0 ? 66 : idea === 2 ? 34 : 16;
+  const w = Math.min(W - side * 2 - (low && idea === 1 ? 230 : 0), 640), h = H - top - foot, r = Math.min(w * 0.19, h * 0.17, idea === 2 ? 62 : 84);
+  const x = low && idea === 1 ? (W - 200) / 2 : W / 2, y = top + h / 2;
+  shapes = [[-0.27, 0.27], [-0.25, -0.24], [0.26, -0.3], [0.27, 0.2]].map(([a, b]) => ({ x: x + a * w, y: y + b * h, r }));
+  const tall = Math.min(260, low ? H - 126 : h * 0.72), ry = H - foot - tall - 8, inset = Math.max(14, (W - 760) / 2);
+  rails = { roll: { x: inset, y: ry, w: 44, h: tall }, echo: { x: W - inset - 44, y: ry, w: 44, h: tall } };
+  const sw = Math.min(W - 28, 640); strip = { x: (W - sw) / 2, y: H - 68, w: sw, h: 52 };
+  stickHome = { x: low ? W - 124 : W / 2, y: H - (low ? 104 : 88), low };
+  dots = []; const step = Math.max(26, Math.sqrt(W * H / 420));
+  for (let j = 0, yy = step / 2; yy < H; yy += step * 0.87, j++) for (let xx = (j % 2) * step / 2 + step / 4; xx < W; xx += step) dots.push([xx, yy]);
+}
+
+// ---- Drawing ----
+const circle = (x, y, r) => { g.beginPath(); g.arc(x, y, Math.max(0, r), 0, 7); };
+const pill = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
+const text = (s, x, y, size = 15, colour = '#eaf4f0') => { g.font = `600 ${size}px system-ui,-apple-system,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = colour; g.fillText(s, x, y); };
+/** Words over the shapes, on a ground of their own, kept on the screen. */
+function tag(s, x, y) { g.font = '600 16px system-ui,-apple-system,sans-serif'; const w = g.measureText(s).width + 24; x = clamp(x, w / 2 + 8, W - w / 2 - 8); y = clamp(y, 22, H - 22); g.globalAlpha = 1; g.fillStyle = '#0d1b1e'; pill(x - w / 2, y - 16, w, 32, 16); g.fill(); text(s, x, y, 16); }
+const alpha = a => { g.globalAlpha = clamp(a, 0, 1); };
+/** Marks for a roll: closer as it is faster. For an echo: circles going off. */
+function rollMarks(x, y, w, each, colour) { const n = Math.round(1 / each); g.strokeStyle = colour; g.lineWidth = 3; g.lineCap = 'round'; for (let i = 0; i < n; i++) { const xx = n === 1 ? x : x - w / 2 + w * i / (n - 1); g.beginPath(); g.moveTo(xx, y - 6); g.lineTo(xx, y + 6); g.stroke(); } }
+function echoMarks(x, y, w, gap, colour) { const n = gap >= 1 ? 2 : gap >= 0.75 ? 3 : gap >= 0.5 ? 4 : 6; for (let i = 0; i < n; i++) { g.fillStyle = colour; const was = g.globalAlpha; alpha(was * (1 - i / n)); circle(x - w / 2 + w * i / (n - 1), y, 4.2 - i * 2.4 / n); g.fill(); alpha(was); } }
+
+function draw() {
+  const t = now(), beat = t / B, pulse = Math.max(0, 1 - (beat % 1) * 2.4);
+  // What is due is seen now.
+  queue = queue.filter(q => {
+    if (q.t > t) return true;
+    if (q.t < t - 0.3) return false;
+    const s = shapes[q.s]; s.amount = Math.min(1.3, (s.amount ?? 0) * 0.5 + q.gain); s.kind = q.kind; s.turn = (s.turn ?? 0) + (q.kind === 'roll' ? 0.22 : 0.08);
+    const a = q.far * 1.9 + q.s, off = q.kind === 'echo' ? s.r * 0.55 * q.far : 0;
+    waves.push({ x: s.x + Math.cos(a) * off, y: s.y + Math.sin(a) * off, s: q.s, t, gain: q.gain, kind: q.kind, far: q.far });
+    if (q.kind === 'roll' && !calm) for (let i = 0; i < 3 + heat * 5; i++) { const b = Math.random() * 6.28, v = 90 + Math.random() * 240 * (0.4 + heat); sparks.push({ x: s.x, y: s.y, vx: Math.cos(b) * v, vy: Math.sin(b) * v, t, s: q.s }); }
+    return false;
+  });
+  waves = waves.filter(w => t - w.t < 1.5).slice(-30); sparks = sparks.filter(p => t - p.t < 0.9).slice(-260);
+  heat *= 0.985;
+  alpha(1); g.fillStyle = '#0d1b1e'; g.fillRect(0, 0, W, H);
+  if (heat > 0.02) { alpha(heat * 0.35); g.fillStyle = COLOURS[lastShape]; g.fillRect(0, 0, W, H); }
+  // The field: every dot lit by what passes it.
+  for (const [x, y] of dots) {
+    let lit = 0, c = 0, px = 0, py = 0;
+    for (const w of waves) {
+      const age = t - w.t, dx = x - w.x, dy = y - w.y, d = Math.hypot(dx, dy) || 1, front = 30 + age * 330, near = 1 - Math.abs(d - front) / 38;
+      if (near > 0) { const v = near * w.gain * (1 - age / 1.5); if (v > lit) { lit = v; c = w.s; } px += dx / d * v * 9; py += dy / d * v * 9; }
+    }
+    alpha(0.16 + pulse * 0.05 + lit); g.fillStyle = lit > 0.05 ? COLOURS[c] : '#8fa9a6';
+    circle(x + px, y + py, 1.5 + lit * 3.4 + heat); g.fill();
+  }
+  // Echoes: the shape again, further off and thinner each time.
+  for (const w of waves) {
+    const age = t - w.t; if (w.kind !== 'echo' || age > 0.8) continue;
+    alpha((1 - age / 0.8) * Math.min(1, w.gain * 1.6)); g.strokeStyle = COLOURS[w.s]; g.lineWidth = 3; circle(w.x, w.y, shapes[w.s].r * (0.95 - w.far * 0.07 + age * 0.35)); g.stroke();
+  }
+  for (const p of sparks) { const age = t - p.t; alpha(1 - age / 0.9); g.fillStyle = COLOURS[p.s]; circle(p.x + p.vx * age, p.y + p.vy * age, 3 * (1 - age)); g.fill(); }
+  // The shapes: petals, more open the harder they are played.
+  shapes.forEach((s, i) => {
+    s.amount = (s.amount ?? 0) * 0.9; const a = s.amount, down = [...ptrs.values()].some(p => p.on === 'shape' && p.s === i);
+    let ox = 0, oy = 0;
+    for (const p of ptrs.values()) if (idea === 2 && p.on === 'shape' && p.s === i && !p.dead) { ox = (p.x - p.x0) * 0.35; oy = (p.y - p.y0) * 0.35; }
+    alpha(1); g.fillStyle = COLOURS[i]; g.beginPath();
+    const n = [3, 5, 8, 4][i], turn = (s.turn ?? 0) + t * 0.06;
+    for (let k = 0; k <= 72; k++) { const q = k / 72 * 6.2832, r = s.r * (0.82 + a * 0.24 + (down ? 0.05 : 0)) * (1 + (0.06 + a * 0.16) * Math.cos(n * (q + turn))); const x = s.x + ox + Math.cos(q) * r, y = s.y + oy + Math.sin(q) * r; k ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.fill(); alpha(0.2 + a * 0.5); g.fillStyle = '#fff'; circle(s.x + ox, s.y + oy, s.r * (0.2 + a * 0.22)); g.fill();
+  });
+  if (idea === 0) { drawRail('roll'); drawRail('echo'); drawStrip([...ptrs.values()].find(p => p.on === 'keep')?.beats); }
+  if (idea === 1) drawStick();
+  if (idea === 2) for (const p of ptrs.values()) if (p.on === 'shape' && !p.dead) drawPull(p);
+  orbs.forEach(drawOrb);
+  // Fingers shown.
+  for (const p of ptrs.values()) if (p.ghost) { alpha(0.3); g.fillStyle = '#fff'; circle(p.x, p.y, 25); g.fill(); alpha(0.8); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); }
+  alpha(1);
+}
+function drawRail(kind) {
+  const r = rails[kind], p = [...ptrs.values()].find(q => q.on === kind && !q.dead), list = kind === 'roll' ? ROLLS : GAPS, x = r.x + r.w / 2;
+  alpha(0.92); g.fillStyle = p ? '#29474a' : '#17292c'; pill(r.x, r.y, r.w, r.h, 22); g.fill();
+  list.forEach((v, i) => {
+    const y = r.y + r.h - 18 - (r.h - 36) * i / (list.length - 1), on = p?.value === v;
+    if (on) { alpha(1); g.fillStyle = '#eaf4f0'; circle(x, y, 21); g.fill(); }
+    alpha(on ? 1 : 0.65); (kind === 'roll' ? rollMarks : echoMarks)(x, y, 24, v, on ? '#0d1b1e' : '#eaf4f0');
+  });
+  alpha(1); text(kind === 'roll' ? 'Roll' : 'Echo', x, r.y - 14, 14, p ? '#eaf4f0' : '#8fa9a6');
+  if (p) {
+    // Where it is let go to stay.
+    const s = kind === 'roll' ? 1 : -1, off = Math.max(0, (kind === 'roll' ? p.x - r.x - r.w : r.x - p.x));
+    const ex = kind === 'roll' ? r.x + r.w : r.x;
+    alpha(0.3 + off / 40); g.strokeStyle = '#eaf4f0'; g.lineWidth = 2.5; circle(ex + s * 40, p.y, 13); g.setLineDash([4, 5]); g.stroke(); g.setLineDash([]);
+    alpha(1); text(fraction(p.value), ex + s * 40, p.y - 28, 15);
+  }
+}
+/** What was just played, going by; the part a thumb takes, lit. */
+function drawStrip(beats, y = strip.y) {
+  const t = now(), { x, w, h } = strip;
+  alpha(0.92); g.fillStyle = '#17292c'; pill(x, y, w, h, 16); g.fill();
+  if (beats) { const from = stripX(beats); alpha(1); g.fillStyle = '#29474a'; pill(from - 10, y, x + w - from + 10, h, 16); g.fill(); g.strokeStyle = '#eaf4f0'; g.lineWidth = 2.5; g.stroke(); }
+  for (const b of KEEPS) { alpha(b === beats ? 1 : 0.4); g.fillStyle = '#eaf4f0'; g.fillRect(stripX(b) - 1, y + h - 13, 2, 7); text(String(b), stripX(b) + 9, y + h - 10, 13); }
+  for (const e of played) { const age = (t - e.t) / B; if (age < 0 || age > HISTORY) continue; const taken = !beats || age <= beats; alpha(taken ? 1 : 0.3); g.fillStyle = COLOURS[e.s]; const tall = 8 + e.g * 16; pill(stripX(age) - 2, y + 20 - tall / 2, 4, tall, 2); g.fill(); }
+}
+function drawStick() {
+  const p = [...ptrs.values()].find(q => q.on === 'stick'), live = p && !p.dead, x = live ? p.x0 : stickHome.x, y = live ? p.y0 : stickHome.y, R = 66;
+  if (live && p.beats) drawStrip(p.beats, stickHome.low ? H - 66 : H - 232);
+  alpha(live ? 0.96 : 0.85); g.fillStyle = live ? '#29474a' : '#17292c'; circle(x, y, R + 10); g.fill();
+  if (live && !p.beats) { const far = Math.hypot(p.x - p.x0, p.y - p.y0); alpha(clamp((far - 30) / 50, 0.12, 1)); g.setLineDash([5, 6]); g.strokeStyle = '#eaf4f0'; g.lineWidth = 2.5; circle(x, y, R + 26); g.stroke(); g.setLineDash([]); }
+  alpha(live && !p.roll ? 0.45 : 1); rollMarks(x, y - 46, 26, live && p.roll || 1/4, '#ffd35a');
+  alpha(live && !p.echo ? 0.45 : 1); echoMarks(x + 46, y, 26, live && p.echo || 1/2, '#6fe3c1'); g.save(); g.translate(x, 0); g.scale(-1, 1); echoMarks(46, y, 26, live && p.echo || 1/2, '#6fe3c1'); g.restore();
+  alpha(live && !p.beats ? 0.45 : 1); g.strokeStyle = '#ff7a59'; g.lineWidth = 3; circle(x, y + 47, 8); g.stroke();
+  const f = live ? Math.min(1, R / (Math.hypot(p.x - p.x0, p.y - p.y0) || 1)) : 0, kx = live ? x + (p.x - p.x0) * f : x, ky = live ? y + (p.y - p.y0) * f : y;
+  alpha(1); g.fillStyle = '#eaf4f0'; circle(kx, ky, 19); g.fill();
+  if (live) { const say = [p.roll && 'Roll ' + fraction(p.roll), p.echo && 'Echo ' + fraction(p.echo), p.beats && 'Keep ' + p.beats].filter(Boolean).join('   '); if (say) tag(say, x, p.beats && !stickHome.low ? H - 252 : y - R - 48); }
+}
+function drawPull(p) {
+  const s = shapes[p.s], dx = p.x - p.x0, dy = p.y - p.y0, far = Math.hypot(dx, dy), R = REACH(p);
+  if (now() - p.t < 0.25 && far < 10) return;
+  const lit = p.roll ? 0 : p.echo ? 1 : p.beats ? 2 : -1;
+  const at = (q, d = s.r + 30) => [s.x + Math.cos(q) * d, s.y + Math.sin(q) * d];
+  let [x, y] = at(-Math.PI / 2); alpha(lit === 0 ? 1 : 0.5); rollMarks(x, y, 28, p.roll ?? 1/4, '#fff');
+  for (const q of [0, Math.PI]) { [x, y] = at(q); alpha(lit === 1 ? 1 : 0.5); g.save(); g.translate(x, y); if (q) g.scale(-1, 1); echoMarks(0, 0, 24, p.echo ?? 1/2, '#fff'); g.restore(); }
+  [x, y] = at(Math.PI / 2); alpha(lit === 2 ? 1 : 0.5); g.strokeStyle = '#fff'; g.lineWidth = 3; circle(x, y, 8); g.stroke();
+  if (lit < 0) return;
+  if (lit < 2) { alpha(clamp((far - 40) / 60, 0.15, 1)); g.setLineDash([5, 6]); g.lineWidth = 2.5; circle(p.x0, p.y0, R + 26); g.stroke(); g.setLineDash([]); }
+  tag(['Roll ' + fraction(p.roll ?? 1), 'Echo ' + fraction(p.echo ?? 1), 'Keep ' + p.beats][lit], p.x, p.y - 58);
+}
+function drawOrb(o, i) {
+  const home = homeOf(i), p = [...ptrs.values()].find(q => q.on === 'orb' && q.orb === o), t = now();
+  if (p && Math.hypot(p.x - p.x0, p.y - p.y0) > 8) { o.x = p.x; o.y = p.y; } else { o.x += (home.x - o.x) * 0.16; o.y += (home.y - o.y) * 0.16; }
+  const waiting = o.on && t < o.start && o.start - t < B * 1.1 && t - o.born > 0.5, r = 21 + (o.bent ? 4 : 0);
+  alpha((o.on ? 1 : 0.42) * (p?.away ? 0.35 : 1)); g.fillStyle = o.on ? '#29474a' : '#17292c'; circle(o.x, o.y, r + 3); g.fill();
+  g.strokeStyle = o.on ? '#eaf4f0' : '#8fa9a6'; g.lineWidth = 2; if (waiting) g.setLineDash([4, 4]); circle(o.x, o.y, r); g.stroke(); g.setLineDash([]);
+  for (const e of o.events) { const a = e.at / o.len * 6.2832 - 1.5708; g.fillStyle = COLOURS[e.s]; circle(o.x + Math.cos(a) * r * 0.66, o.y + Math.sin(a) * r * 0.66, 3.2); g.fill(); }
+  if (o.on && !waiting) { const a = (((t - o.start) % o.len + o.len) % o.len) / o.len * 6.2832 - 1.5708; g.fillStyle = '#fff'; circle(o.x + Math.cos(a) * r, o.y + Math.sin(a) * r, 4); g.fill(); }
+}
+function frame() { if (showing) runShow(); roll(); draw(); requestAnimationFrame(frame); }
+
+// ---- Wiring ----
+const at = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+cv.addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); wake(); if (showing) stopShow(); try { cv.setPointerCapture(e.pointerId); } catch {} press(e.pointerId, ...at(e)); });
+cv.addEventListener('pointermove', e => move(e.pointerId, ...at(e)));
+for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(n, e => { if (n === 'pointerup') wake(); lift(e.pointerId); });
+cv.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+document.addEventListener('contextmenu', e => e.preventDefault());
+// With a mouse there is one finger: A S D F are the other hand.
+const KEYS = { a: 1, s: 0, d: 3, f: 2 };
+addEventListener('keydown', e => { const s = KEYS[e.key.toLowerCase()]; if (s === undefined || e.repeat || e.metaKey || e.ctrlKey) return; wake(); if (showing) stopShow(); press('key' + s, shapes[s].x, shapes[s].y); });
+addEventListener('keyup', e => { const s = KEYS[e.key.toLowerCase()]; if (s !== undefined) lift('key' + s); });
+addEventListener('blur', () => { for (const id of [...ptrs.keys()]) { const p = ptrs.get(id); if (!p.ghost) { p.beats = undefined; lift(id); } } });
+const tabs = [0, 1, 2].map(i => document.getElementById('t' + i));
+function pick(i) { stopShow(); for (const id of [...ptrs.keys()]) { ptrs.get(id).dead = true; lift(id); } orbs = []; played = []; queue = []; idea = i; tabs.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j))); lay(); show(); }
+tabs.forEach((b, i) => b.addEventListener('click', () => { wake(); pick(i); }));
+document.getElementById('watch').addEventListener('click', () => { wake(); pick(idea); });
+const resized = new ResizeObserver(() => { lay(); if (showing) { stopShow(); show(); } }); resized.observe(cv);
+lay(); show(); requestAnimationFrame(frame);
+window.sketch = { get orbs() { return orbs; }, get played() { return played; }, get ptrs() { return ptrs; }, get shapes() { return shapes; }, get rails() { return rails; }, get strip() { return strip; }, get stick() { return stickHome; }, get heard() { return ac?.state; } };
+}
+</script>
+</body>
+</html>

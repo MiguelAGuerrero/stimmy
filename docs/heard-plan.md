@@ -63,7 +63,7 @@ A sound's marks said *when* something happens in it. Nothing said *what it is*, 
 
 ## Bent as it plays
 
-**As built** (step 459): a component of the kind `bend` in a scene bends the person's own sounds while they play, all of them, those rolled and echoed too. It has three properties, moved like any other's: `pitch` (semitones, by speed, as tape), `bright` and `rough` (both -1 to 1). So what moves the picture moves the sound, and which gesture does it is a line of the scene's. A scene with none leaves them as they were, sample for sample.
+**As built** (step 460): a component of the kind `bend` in a scene bends the person's own sounds while they play, all of them, those rolled and echoed too. It has three properties, moved like any other's: `pitch` (semitones, by speed, as tape), `bright` and `rough` (both -1 to 1). So what moves the picture moves the sound, and which gesture does it is a line of the scene's. A scene with none leaves them as they were, sample for sample.
 
 - `web/audio/bend.ts` is the whole of it: a voice's place in its sound follows its changing speed, so its marks, its playhead and the ear stay with what is heard.
 - The ear is told of the bend (`heardBent`), so any scene that hears a sound sees it bent with no rule for it. Pitch is exact; brightness is an average of what was measured, and says too much for a sound with little top (a sine); roughness is by what an ear calls rough, a beat of 47 a second, which the spectrum does not show.
