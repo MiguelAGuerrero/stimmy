@@ -1952,7 +1952,7 @@ function knobKind(knob: string, spec: KnobSpec, rest: number, of?: string): Prop
 
 /** How much of a row or a column a thing takes, beside the others there: a played one may take more (docs/slots-plan.md). */
 const GROW: PropertyKind = { type: "number", rest: 1, range: { min: 0, max: 6 }, label: "grow", about: "how much of its row or column it takes, beside the others", section: "transform" };
-const ALONG: PropertyKind = { type: "number", rest: 0, wraps: true, label: "along", about: "how far along its path the copies sit: 1 is once round", section: "shape" };
+const ALONG: PropertyKind = { type: "number", rest: 0, wraps: true, label: "offset", about: "how far along its path the copies sit: 1 is once round", section: "shape" };
 /** A path's own width and height: what is laid along it goes farther out, itself unstretched. */
 const LAID: Readonly<Record<"wide" | "tall", PropertyKind>> = {
   wide: { type: "number", rest: 1, range: { min: 0, max: 10 }, label: "width", about: "the path's width alone, multiplied: its copies keep their shape", section: "transform" },

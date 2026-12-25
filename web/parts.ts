@@ -5,7 +5,7 @@
 // label, which may change without touching what uses it.
 
 import { LIBRARY as BUILT_IN } from "../src/library/index.ts";
-import { answering, componentsIn, controlsOf, expandRepeats, isArrangement, isBehaviour, isEntryUse, isHole, isMapping, namesIn, SELF, slotsLeft, slotsOfEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type EntryUse, type LibraryEntry, type Made, type Motion, type RackDefinition, type Registry, type SceneDefinition } from "../src/scene/index.ts";
+import { answering, componentsIn, controlsOf, createScene, expandRepeats, isArrangement, isBehaviour, isEntryUse, isHole, isMapping, namesIn, SELF, slotsLeft, slotsOfEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type EntryUse, type LibraryEntry, type Made, type Motion, type RackDefinition, type Registry, type SceneDefinition } from "../src/scene/index.ts";
 import { blankScene, broughtForward } from "./scenes/mine.ts";
 import { madeListed } from "./scenes/listed.ts";
 import { rackBy } from "./ui/compose.ts";
@@ -207,6 +207,39 @@ export function renamePart(key: string, label: string): string | undefined {
 export function partUsers(key: string, scenes: readonly { readonly label: string; readonly scene: unknown }[]): string[] {
   const uses = (value: unknown) => JSON.stringify(value)?.includes(`"use":${JSON.stringify(key)}`) === true;
   return [...new Set([...scenes.filter(({ scene }) => uses(scene)).map(({ label }) => label), ...Object.entries(own).filter(([other, part]) => other !== key && uses(part.makes)).map(([, { label }]) => label)])];
+}
+
+/** Whether two versions of a component's groups differ in more than their shapes' own values, which break nothing that uses it. */
+const builtAlike = (a: unknown, b: unknown): boolean => {
+  const built = (it: unknown) => JSON.stringify(it, (key, value: unknown) => (key === "properties" ? undefined : value));
+  return built(a) === built(b);
+};
+
+/** What would no longer open were the component `key` changed to `definition`, and why; undefined where all that uses it still would. What did not open before is not held against it. */
+export function brokenBy(key: string, definition: EntityDefinition, racks: readonly string[], scenes: () => readonly { readonly label: string; readonly scene: SceneDefinition }[], registry: Registry): string | undefined {
+  const was = own[key];
+  if (was === undefined || builtAlike(definition.arrangements, was.makes.each)) return undefined;
+  const { makes, racks: its } = partFrom(definition, racks, Object.keys(definition.arrangements ?? {}), registry);
+  const next: Registry = { ...registry, entries: { ...registry.entries, [key]: partEntry({ ...was, makes, racks: its }) } };
+  const refusal = (scene: SceneDefinition, by: Registry): string | undefined => {
+    try {
+      // A copy: what a definition expands to is kept by the definition itself.
+      createScene(structuredClone(scene), by);
+      return undefined;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  };
+  const holds = (it: unknown) => componentsIn(it, registry).has(key);
+  const using = [
+    ...scenes().filter(({ scene }) => holds(scene)),
+    ...Object.entries(own).filter(([it, part]) => it !== key && holds(part.makes)).map(([, part]) => ({ label: part.label, scene: partScene(part) })),
+  ];
+  for (const { label, scene } of using) {
+    const why = refusal(scene, next);
+    if (why !== undefined && refusal(scene, registry) === undefined) return `${label} uses this and would not open: ${why}`;
+  }
+  return undefined;
 }
 
 /** Delete a component, unless something uses it: then what does. */

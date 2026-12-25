@@ -575,7 +575,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       drawLevel(definition);
       const names = sections.map(({ name }) => name);
       if (!(focus.at === "part" && focus.own === true) && !names.includes("Appearance") && laidOn(definition) !== undefined) names.push("Appearance");
-      if ((focus.at === "none" || focus.at === "part" || focus.at === "group" || (focus.at === "held" && focus.over === undefined)) && hooks.scene.chosen() !== hooks.scene.root()) names.push(...(voiceAt(definition) === undefined ? [] : [VOICE]), MOTIONS, "States");
+      if ((focus.at === "none" || focus.at === "part" || focus.at === "group" || (focus.at === "held" && focus.over === undefined)) && hooks.scene.chosen() !== hooks.scene.root()) names.push(...(voiceAt(definition) === undefined ? [] : [VOICE]), MOTIONS, ...(hooks.parts.editing === undefined ? [STATES] : []));
       if (body.querySelector("[data-all]") !== null) names.push(ALL, ...extras.map((it) => it.textContent ?? ""));
       return names;
     } catch {
@@ -1321,7 +1321,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     });
     const along = (inner.length === 0 ? rootOf(group) : level)?.path?.along ?? 0;
     if (along !== 0) {
-      row.append(tile([el("span", "stack-count small", along === 0 ? "0" : along.toFixed(2))], "along", "along", () => go({ at: "step", group, inner, step: "along" }), chosen === "along" ? "on" : "ghost"));
+      row.append(tile([el("span", "stack-count small", along === 0 ? "0" : along.toFixed(2))], "offset", "offset", () => go({ at: "step", group, inner, step: "along" }), chosen === "along" ? "on" : "ghost"));
     }
     row.append(tile([icon("add")], "add", "Apply a layout, a turn, a variation or a motion to it", () => go({ at: "applying", group, inner }), "add"));
     return row;
@@ -2032,7 +2032,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const from = colourOf(prefix);
         let to = from;
         return { move(dx, dy) {
-          to = { c: fieldChroma(from.c), h: (((from.h + dx * 1.2) % 360) + 360) % 360, l: Math.min(0.97, Math.max(0.2, from.l - dy / 200)) };
+          to = { c: fieldChroma(from.c), h: (((from.h + dx * 1.2) % 360) + 360) % 360, l: Math.min(1, Math.max(0, from.l - dy / 200)) };
           areas.show(to);
           tint(prefix)(to, false);
         }, done: () => tint(prefix)(to, true) };
@@ -2439,6 +2439,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   };
   /** Whose voice the level is about: a voice's own, that of a shape or a group, or the whole entity's; undefined where it has none (a copy, a hum that is not played). */
   const voiceAt = (definition: EntityDefinition): { readonly on?: string; readonly voice?: string } | undefined => {
+    // A component is made of groups and their motions: a voice beside them is not kept in it.
+    if (hooks.parts.editing !== undefined) return undefined;
     if (focus.at === "none") return {};
     if (focus.at === "group") return { on: wayOf(focus.group, focus.inner ?? []) };
     if (focus.at === "held") {
@@ -2695,7 +2697,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           home: spec.default,
           key: `taken:${at}:${knob}:${i ?? "all"}`,
           head: [el("span", "knob-name", label)],
-          set: (next, final) => (final ? write(knob, spec.whole === true ? Math.round(next) : +next.toFixed(3)) : undefined),
+          // Typed past its ends it is held at them: what the component does is made for those (a flicker of 0 seconds is no number).
+          set: (next, final) => (final ? write(knob, Math.min(spec.max, Math.max(spec.min, spec.whole === true ? Math.round(next) : +next.toFixed(3)))) : undefined),
         }).element;
       body.push(el("div", `taken${mine ? " mine" : ""}`, el("div", "taken-tools", ...tools), row));
     }
@@ -3628,12 +3631,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const spec = use === undefined ? undefined : componentProperties(use, hooks.registry).along;
     if (spec === undefined) return [];
     return [linkable(ui, component).row!("along", numberControl({
-      label: "along",
+      label: "offset",
       value: spec.rest,
       scale: { min: 0, max: 1 },
       home: 0,
       key: `focus-along:${at}`,
-      head: [el("span", "knob-name", "along")],
+      head: [el("span", "knob-name", "offset")],
       set: (value, final) => (final || ui.live ? edit(withProperty(hooks.definition(), `${component}.along`, { rest: +(((value % 1) + 1) % 1).toFixed(3) }, hooks.registry)) : undefined),
     }))];
   };
@@ -3734,7 +3737,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           go(focus, MOTIONS, rack);
         },
       };
-      body.append(folding(el("section", "level-section", ...(opened === STATES ? [shapeless ? first("No shape to give states yet") : hooks.states(at)] : [])), STATES));
+      // Nor are states kept in a component of one's own, yet.
+      if (hooks.parts.editing === undefined) body.append(folding(el("section", "level-section", ...(opened === STATES ? [shapeless ? first("No shape to give states yet") : hooks.states(at)] : [])), STATES));
     }
     gathered();
     // The views of the row that will be in the band, at once: never the level's own for a frame.
@@ -3851,12 +3855,17 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         }, "add-voice");
         voice.ariaLabel = "Voice";
         voice.prepend(icon("voice"));
-        head.append(voice);
+        if (hooks.parts.editing === undefined) head.append(voice);
         body.append(addPanel({
           definition,
           registry: hooks.registry,
           // Added to a group, it is nested in it (the owner, step 303: "There's no more add button").
-          change: (next) => edit(into === undefined ? next : { ...next, arrangements: Object.fromEntries(Object.entries(next.arrangements ?? {}).map(([name, root]) => [name, Object.hasOwn(definition.arrangements ?? {}, name) ? root : { ...root, parent: into }])) }),
+          change: (next) => {
+            const refused = edit(into === undefined ? next : { ...next, arrangements: Object.fromEntries(Object.entries(next.arrangements ?? {}).map(([name, root]) => [name, Object.hasOwn(definition.arrangements ?? {}, name) ? root : { ...root, parent: into }])) });
+            // It says why itself, over what was pressed.
+            status.textContent = "";
+            return refused;
+          },
           announce: hooks.announce,
           parts: hooks.parts.offered,
           things: hooks.scene.things,
@@ -4709,6 +4718,7 @@ export function steppedInto(focus: Focus, group: string, path: readonly string[]
 /** What an opened step is called in the trail. */
 function stepLabel(level: ArrangementRoot, step: number | "count" | "use" | "along"): string {
   if (step === "count") return isArrangement(level) && level.emits !== undefined ? "throws" : "how many";
+  if (step === "along") return "offset";
   if (typeof step === "string") return step;
   const it = isArrangement(level) ? level.steps?.[step] : undefined;
   return it !== undefined && isEntryUse(it) ? it.use : "step";

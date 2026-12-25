@@ -222,18 +222,20 @@ const DRAWN: Readonly<Record<PictureName, (on: Drawing) => SVGElement[]>> = {
     // Locked, it has one of them, and the other goes with it.
     const wide = subject.shape === undefined ? 1 : span("x") / span("y") || 1;
     const both = (it: Readonly<Record<string, number>>) => [it.width ?? (it.height === undefined ? undefined : it.height * wide), it.height ?? (it.width === undefined ? undefined : it.width / wide)] as const;
-    const [w, h] = both(set) as readonly [number, number];
+    // A size linked below nothing is drawn as none.
+    const [w, h] = both(set).map((it) => Math.max(0, it ?? 0)) as [number, number];
     const [nw = w, nh = h] = set.width === undefined || set.height === undefined ? both(now) : [now.width, now.height];
+    const [lw, lh] = [Math.max(0, nw), Math.max(0, nh)];
     // As large as in the others at the size it was; dragged, it grows from there as far as there is room.
     const [fw = 0, fh = 0] = both(first);
-    const k = Math.min(sizeIn({ width, height }) / (Math.max(fw, fh) || 1), (width - 8) / Math.max(w, nw), (height - 8) / Math.max(h, nh));
+    const k = Math.min(sizeIn({ width, height }) / (Math.max(fw, fh) || 1), (width - 8) / Math.max(w, lw, 1e-6), (height - 8) / Math.max(h, lh, 1e-6));
     // As it is, stretched to the two: its own middle is the picture's.
     const it = shapeAt(subject, 100, { stretch: 1, tall: 1 });
     const long = Math.max(span("x") / stretch, span("y") / tall);
     return [
       S("g", { transform: `scale(${(w * k) / ((100 * span("x")) / stretch / long)} ${(h * k) / ((100 * span("y")) / tall / long)})` }, it),
       S("rect", { x: (-w * k) / 2, y: (-h * k) / 2, width: w * k, height: h * k, fill: "none", stroke: "#7f95ff" }),
-      ...(now.width === undefined && now.height === undefined ? [] : [S("rect", { x: (-nw * k) / 2, y: (-nh * k) / 2, width: nw * k, height: nh * k, ...LIVE })]),
+      ...(now.width === undefined && now.height === undefined ? [] : [S("rect", { x: (-lw * k) / 2, y: (-lh * k) / 2, width: lw * k, height: lh * k, ...LIVE })]),
       S("circle", { cx: (w * k) / 2, cy: (-h * k) / 2, r: 5, fill: "#fff" }),
     ];
   },

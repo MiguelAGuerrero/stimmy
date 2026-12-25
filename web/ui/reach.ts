@@ -7,7 +7,7 @@
 // (web/ui/links.ts): each tile is one made in a touch, found again by what
 // hears the input and what it moves, so it can be opened and changed as any.
 
-import { componentProperties, controlName, copyCentres, copyScope, entryOf, isArrangement, isBehaviour, isEntryUse, isHole, isShapeMade, pathName, REACH_OVER, stepKeys, waitsOf, type ArrangementRoot, type BehaviourMove, type BehaviourUse, type EntityDefinition, type EntryUse, type Made, type Reach, type Registry, type Scope } from "../../src/scene/index.ts";
+import { componentProperties, controlName, copiesAfter, copyCentres, copyScope, entryOf, isArrangement, isBehaviour, isEntryUse, isHole, isShapeMade, pathName, REACH_OVER, stepKeys, waitsOf, type ArrangementRoot, type BehaviourMove, type BehaviourUse, type EntityDefinition, type EntryUse, type Made, type Reach, type Registry, type Scope } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
 import { withArrangement } from "./compose.ts";
 import { freshRack, useOf } from "./links.ts";
@@ -35,9 +35,10 @@ export function withReach(definition: EntityDefinition, group: string, input: st
 /** How far a group's copies reach from its middle, at rest. */
 const spanOf = (copies: readonly Scope[]) => copies.reduce((far, c) => Math.max(far, Math.hypot(c.x!, c.y!)), 0);
 
-/** A group's copies as who and order read them. */
+/** A group's copies as who and order read them: along its path, or, with nothing that places them (a plain group's one), where they are. */
 export function copiesOf(root: ArrangementRoot, registry: Registry): Scope[] {
-  return copyCentres(root, registry).map((at, i, all) => copyScope(at, i, all.length));
+  const along = copyCentres(root, registry);
+  return (along.length > 0 ? along : copiesAfter(root, Infinity, registry)).map((at, i, all) => copyScope(at, i, all.length));
 }
 
 /** What the group's copies hold: each one's component, whose properties are every copy's. */

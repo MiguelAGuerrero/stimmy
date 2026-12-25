@@ -90,3 +90,13 @@ test("a curve never changed starts afresh along another reading, the most where 
   const own: Across = { along: "order", points: movedPoint(start.points, 1, 0.3, 0.5, span) };
   assert.deepEqual(alongOther("height", own, "touch"), { ...own, along: "touch" });
 });
+
+test("the copies of a group nothing places are read where they are", () => {
+  const plain = copiesOf({ count: 1, steps: [], each: { a: { use: "star" } } } as ArrangementRoot, LIBRARY);
+  assert.equal(plain.length, 1);
+  for (const name of ["mandala", "constellation"]) {
+    const copies = copiesOf({ use: name } as unknown as ArrangementRoot, LIBRARY);
+    assert.ok(copies.length > 0, name);
+    for (const { x, y } of copies) assert.ok(Number.isFinite(x) && Number.isFinite(y), name);
+  }
+});

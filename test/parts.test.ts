@@ -9,7 +9,7 @@ Object.assign(globalThis, {
   localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) },
 });
 const { LIBRARY } = await import("../web/library.ts");
-const { addPart, deletePart, ownParts, partFrom, partScene, partsFor, partUsers, renamePart, savePart } = await import("../web/parts.ts");
+const { addPart, brokenBy, deletePart, ownParts, partFrom, partScene, partsFor, partUsers, renamePart, savePart } = await import("../web/parts.ts");
 const { emptyPath, emptySlots, ruleOf, withRule, wrappedIn } = await import("../web/ui/compose.ts");
 const { createScene, isHole, expandRepeats } = await import("../src/scene/index.ts");
 
@@ -171,4 +171,28 @@ test("a component with a state on something nested in it is added and runs", () 
     assert.equal((scene.entities.e!.definition.within!["Column › excited"] as unknown as { on: string }).on, "Column (path)");
     assert.equal(deletePart(added.key, []), undefined);
   }
+});
+
+test("a component is not edited into one that stops what uses it from opening", () => {
+  const added = addPart("Bud", { count: 1, each: { dot: { use: "star" } } });
+  assert.ok("key" in added);
+  const { key } = added;
+  // Used in a ring inside a ring, where nothing with states goes.
+  const nested: Arrangement = { count: 1, each: { g: { count: 3, steps: [{ use: "ring" }], each: { it: { count: 2, steps: [{ use: "ring" }], each: { x: { use: key } } } } } } };
+  const scene = partScene({ label: "Mine", makes: nested, racks: {} });
+  const mine = () => [{ label: "Mine", scene }];
+  const as = (each: Arrangement["each"]) => ({ ...definition, arrangements: each }) as unknown as EntityDefinition;
+  assert.equal(brokenBy(key, as({ dot: { use: "circle" } }), [], mine, LIBRARY), undefined);
+  assert.equal(brokenBy(key, as({}), [], mine, LIBRARY), undefined, "emptied, it opens still");
+  assert.match(brokenBy(key, as({ s: { use: "singer" } }), [], mine, LIBRARY) ?? "", /^Mine uses this and would not open: /);
+  assert.equal(brokenBy(key, as({ s: { use: "singer" } }), [], () => [], LIBRARY), undefined, "used nowhere, it may");
+  // Nor one another component holds.
+  const outer = addPart("Outer", nested);
+  assert.ok("key" in outer);
+  assert.match(brokenBy(key, as({ s: { use: "singer" } }), [], () => [], LIBRARY) ?? "", /^Outer uses this/);
+  assert.equal(deletePart(outer.key, []), undefined);
+  // One already broken is not held against an edit.
+  assert.equal(savePart(key, partScene({ label: "", makes: { count: 1, each: { s: { use: "singer" } } }, racks: {} }), LIBRARY), undefined);
+  assert.equal(brokenBy(key, as({ s: { use: "singer" }, dot: { use: "star" } }), [], mine, LIBRARY), undefined);
+  assert.equal(deletePart(key, []), undefined);
 });
