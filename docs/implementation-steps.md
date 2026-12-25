@@ -5404,3 +5404,5 @@ Checked: type check, 1,442 tests, build; in Chromium at 390, 820, 1180 and 1280 
 - Only in the drawer: a shadow's blur, which has no edge to hold; `shows`, which looks just as opacity does; and the stroke's and the shadow's own colours, the drop on the canvas being the shape's.
 
 Checked: type check, tests (`test/canvas-values.test.ts`), build; on an emulated iPhone 13 by touch: each button on a star, a path's and a group's, a glow, a ring, and a phone on its side.
+
+Proposed, not built: the pictures small at the left of each slider in the drawer at its highest, in place of the dial and the pad: `docs/mockups/pictures-beside-sliders.html`.
