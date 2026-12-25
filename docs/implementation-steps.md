@@ -5295,7 +5295,16 @@ Not done: the line on how to play each scene, which a phone never shows (step 19
 
 Checked: type check, tests (`test/marks.test.ts`, `test/mine.test.ts`), build; on an emulated iPhone 13, upright and on its side, and on a desktop for the keys. Not tried on a real phone.
 
-### Step 426: a swipe is the change itself, and nothing cut off on its side (the owner: "The swipe gesture on the scene selector isn't a full transition. It's a drag and release"; "There's some clipping in landscape")
+### Step 426: Edit alone beside Add, and effects among what is added (the owner: "We can move the 'exit alone' to the same row as add. Also, effect should go under add")
+
+- **One button in the drawer's first row** (`#isolate`, kept at the end of the focus bar's head by `draw`): Edit alone, and in the component editor Exit alone, in the same place and lit. The scene's corner is clear, and the bar over the scene only says what is edited. With the drawer at its lowest it is its icon.
+- **Effects is a kind in Add**, and ＋ Effect is gone (`effectsToAdd`, `web/ui/focus.ts`; `effects` in `addPanel`): on the scene or a thing in it, in front of all it holds; from a group's Add, on each copy. Each is seen as it would make what is there. Added to a scene of several things, they are those on the finished picture.
+- **One just added is the row in the band**, with what is beneath it shown as it is.
+- Nothing in the scene, no effects offered (the owner's rule for ＋ Effect, kept).
+
+Checked: type check, tests, build; on an emulated iPhone 13 (Bars, Garden, a blank scene), the drawer at its lowest and usual heights, at 320×568, on its side and at 1280×800. Not tried on a real phone.
+
+### Step 427: a swipe is the change itself, and nothing cut off on its side (the owner: "The swipe gesture on the scene selector isn't a full transition. It's a drag and release"; "There's some clipping in landscape")
 
 The strip of step 421 moved only a name, and changed the scene once let go. On a phone on its side the strip took room from scenes made for a phone's width: Seasons' globe touched the top, and its glow ended in a straight line where the strip began.
 
