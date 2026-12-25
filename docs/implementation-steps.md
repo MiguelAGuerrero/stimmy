@@ -5431,7 +5431,18 @@ A voice had five plain waves of its own; anything else had to be imported or mad
 
 Checked: type check, tests (`test/timbres.test.ts`), build; in a browser emulating an iPhone 13, every sound picked in the list and its level measured, three held for three seconds and slid higher; voices that hum by themselves and are struck, measured in Web Audio. Measured, not listened to; not tried on a real phone.
 
-### Step 438: the drawing checked against three's own advice (the owner: "do a deep investigation on 3.js specs and practices, and ensure we're in alignment")
+### Step 438: films, and four simple scenes made of them (the same ask as step 435)
+
+- **Eight of Unity's VFX image sequences** (CC0, checked at its page), made in Houdini: fire, torch, column, incense, fireball, explosion, cloud, fog. `web/render/images/unity.py` makes the sheets again; `CREDITS.md` says whose they are.
+- **An image may be a film** (`FILMS`, `src/library/images.ts`), and `plays` is how far through it is: run by a formula, an age, a motion or a state. It is drawn between two frames, so it is smooth at 16 or 32 of them (`frameOf`, `framePacked`, `web/render/shapes.ts`). Added from Add, one plays by itself at the pace it was made.
+- **Four scenes** (`web/scenes/filmed.ts`), with the new sounds of a voice: Campfire (fire and wood; it dies to embers when left), Blast (a drum; explosions under the finger, and one a state plays on and back), Incense (a bowl, wind; smoke bent by a drag, mist by a hold), Cloud (rain, birds, a kalimba; wrung until it rains, then a rainbow). Storm is given rain and wind of its own.
+- **Images are kept as they are asked for** by the installed app (`web/public/sw.js`), not all at its first visit.
+
+As built: Kenney's Smoke Particles and Splat Pack were not fetched: its site gives no file to a program.
+
+Checked: type check, tests (`test/images.test.ts`), build, bench; on an emulated iPhone 13, each scene in each of its states, and Add. Not yet timed on a real phone.
+
+### Step 439: the drawing checked against three's own advice (the owner: "do a deep investigation on 3.js specs and practices, and ensure we're in alignment")
 
 All of it is in `docs/three-practices.md`: what was in line already, what was put right, what leans on three's insides, and how to upgrade. Put right:
 

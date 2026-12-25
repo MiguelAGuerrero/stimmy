@@ -18,7 +18,7 @@ Checked in December 2026 against three r188 (21 December): its manual, API docs,
 | No multisampling where it does nothing | Off: edges are softened in the shader |
 | An opaque canvas unless it blends with the page (r185 changed how alpha is premultiplied) | `alpha: false`, cleared to black |
 
-## Put right (step 438)
+## Put right (step 439)
 
 - **r188**, from r187. three advises the latest version for this renderer, which is still changing. Nothing in the migration guide's entry for r188 touches what the page uses.
 - **No depth buffer** (`depth: false`). It is made unless refused, and no shape is tested against it: four bytes a pixel, about 5 MB on an iPhone 13.
