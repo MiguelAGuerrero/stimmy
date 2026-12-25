@@ -37,7 +37,7 @@ import { icon } from "./ui/icons.ts";
 /** The order they are gone through: a calm one first, and those alike apart. */
 const ORDER: readonly string[] = [
   "lotus", "ripples", "mandala", "dawn", "comets", "garden", "resonance", "shell", "rose", "kaleidoscope", "lens",
-  "seasons", "leap", "iris", "tissue", "orbitals", "lattice", "pebble", "bud", "current", "sunburst", "particles", "moire",
+  "seasons", "leap", "iris", "tissue", "orbitals", "lattice", "pebble", "bud", "downbeat", "current", "sunburst", "particles", "moire",
   "ribbon", "orchard", "loom", "eclipse", "hum", "fur", "lights", "quilt", "tapered", "bars", "warp",
   "flywheel", "morph", "locket", "pelt", "choir", "tessellation", "saw", "lace", "vigil", "circle", "fault", "heart", "storm", "afternoon", "sigil", "candles", "breath",
   "campfire", "cloud", "blast", "incense", "gilt", "moonrise", "fireflies", "ink", "tide", "whales", "drums", "windbells",

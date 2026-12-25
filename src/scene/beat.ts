@@ -25,6 +25,8 @@ export interface BeatDefinition {
   readonly bar?: number;
   /** An input that sets it: four of it, evenly, and the beat goes on from them, at their pace. */
   readonly setBy?: string;
+  /** An input that begins a bar: as it lands, now is a bar's first beat, at the pace there is. */
+  readonly barBy?: string;
 }
 
 /** What an input tells of the beat. */
@@ -48,6 +50,7 @@ export interface Beat {
   period: number;
   readonly bar: number;
   readonly setBy?: string;
+  readonly barBy?: string;
   /** Seconds between what is counted here and what is heard and touched: a tap is judged by the beat it was heard with. */
   late: number;
   /** Whose each input that is judged was a step ago, and how far off its last was. */
@@ -77,7 +80,7 @@ export function createBeat(definition: BeatDefinition | undefined): Beat {
   if (definition !== undefined && !Number.isFinite(definition.bpm)) throw new Error(`the scene's beat has ${definition.bpm} beats a minute`);
   const bar = definition?.bar ?? BAR;
   if (!Number.isInteger(bar) || bar < 1) throw new Error(`the scene's beat has ${bar} beats in a bar`);
-  return { at: 0, upTo: 0, sets: 0, period: definition === undefined ? 1 : periodOf(definition.bpm), bar, ...(definition?.setBy === undefined ? {} : { setBy: definition.setBy }), late: 0, was: {}, off: {}, taps: [], time: 0 };
+  return { at: 0, upTo: 0, sets: 0, period: definition === undefined ? 1 : periodOf(definition.bpm), bar, ...(definition?.setBy === undefined ? {} : { setBy: definition.setBy }), ...(definition?.barBy === undefined ? {} : { barBy: definition.barBy }), late: 0, was: {}, off: {}, taps: [], time: 0 };
 }
 
 /** How far `at` is from its nearest beat, -1 (half a beat before one) to 1. */
@@ -127,27 +130,34 @@ function setTo(beat: Beat, gap: number): void {
 
 /**
  * Go on by `dt` seconds, with what `signals` brings, and give what the inputs
- * in `inputs` tell of it.
+ * in `inputs` tell of it. What sets it or begins a bar may be `given` by a
+ * route too, a step after what gave it.
  */
-export function stepBeat(beat: Beat, inputs: InputDefinitions, signals: readonly Signal[], dt: number): Signal[] {
+export function stepBeat(beat: Beat, inputs: InputDefinitions, signals: readonly Signal[], dt: number, given: readonly Signal[] = []): Signal[] {
   const opens = beat.time === 0;
   beat.at += dt / beat.period;
   beat.time += dt;
   let set = false;
   // As one lands, not for as long as it is on.
   const lands = new Map<string, boolean>();
-  const landing = (input: string): boolean => {
+  const landing = (input: string, among: readonly Signal[] = signals): boolean => {
     let it = lands.get(input);
     if (it === undefined) {
       const before = beat.was[input] ?? NOBODY;
-      const now = whose(signals, input, before);
+      const now = whose(among, input, before);
       it = now.some((by) => !before.includes(by));
       beat.was[input] = now;
       lands.set(input, it);
     }
     return it;
   };
-  if (beat.setBy !== undefined && landing(beat.setBy)) {
+  const all = given.length === 0 ? signals : [...signals, ...given];
+  if (beat.barBy !== undefined && landing(beat.barBy, all)) {
+    beat.at = (Math.floor(beat.at / beat.bar) + 1) * beat.bar;
+    beat.taps = [];
+    beat.sets++;
+  }
+  if (beat.setBy !== undefined && landing(beat.setBy, all)) {
     beat.taps = [...beat.taps, beat.time].slice(-TAPS);
     const gap = evenGap(beat.taps);
     if (gap !== undefined) {

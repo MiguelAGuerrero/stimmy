@@ -4674,6 +4674,14 @@ With the drawer at its highest the view is fitted to what is chosen (step 304), 
 
 Checked: type check, 1366 tests, build; at 390×780, twelve lines scattered, a thickness of `2 + nearest.length / 6` from the suggestions.
 
+### Step 457: Downbeat, a rhythm answered with a drop (the owner: "if the scene detects a rhythm, it might then react and produce a variation of some sort of a drop"; "I would have to trigger it myself by interacting with the scene in a way where high energy is developed through my interactions")
+
+- **The scene** (`web/scenes/downbeat.ts`, `docs/downbeat.md`): taps stand on a wheel of sixteen where in the bar they fell. A bar like the one before it brings energy, and with it a kick, hats, a bass, a roll; full, all goes quiet for a bar, and the next tap is the drop. Its tune is the bar that was played, its beat one of three by how it was played, eight bars, then a release of four.
+- **`barBy`** on a scene's beat (`src/scene/beat.ts`): an input that begins a bar, so the scene's beat begins again on the drop. It and `setBy` hear what a route gives.
+- **What it showed**, strong, lacking and unseen, is listed there: a memory of a pattern, a detector of rhythm and phases counted in bars first.
+
+Checked: type check, tests (`test/downbeat.test.ts`, `test/beat.test.ts`), build, bench (a step about 1 ms on the container, near Choir and Drums), the scene check, each phase photographed on a phone and a desktop; played in real time in an emulated iPhone 13 with its loudness measured: the breath some 20 dB under the build, the drop the loudest thing in it. Not listened to, not played by hand, not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
