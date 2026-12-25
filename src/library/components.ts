@@ -72,20 +72,20 @@ const onlyWith = (other: string, properties: Record<string, PropertyKind>): Reco
  * violet, not black, as the canvas is black and would hide it.
  */
 const EDGED: Readonly<Record<string, PropertyKind>> = {
-  fillAmount: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "fill", section: "appearance", about: "how much of its inside shows: 0 hollow, only its stroke" },
-  strokeWidth: { type: "length", rest: 0, range: { min: 0, max: 40 }, label: "stroke", section: "appearance", about: "how thick a line runs just inside its edge: 0 none" },
+  fillAmount: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "fill opacity", section: "appearance", about: "how much of its inside shows: 0 hollow, only its stroke" },
+  strokeWidth: { type: "length", rest: 0, range: { min: 0, max: 40 }, label: "stroke width", section: "appearance", about: "how thick a line runs just inside its edge: 0 none" },
   ...onlyWith("strokeWidth", colour("stroke", 0.97, 0.02, 258.2)),
-  shadowAmount: { type: "amount", rest: 0, range: { min: 0, max: 1 }, label: "shadow", section: "appearance", about: "how strong the shadow behind it is: 0 none" },
+  shadowAmount: { type: "amount", rest: 0, range: { min: 0, max: 1 }, label: "shadow opacity", section: "appearance", about: "how strong the shadow behind it is: 0 none" },
   ...onlyWith("shadowAmount", {
     ...colour("shadow", 0.3, 0.07, 285),
     shadowX: { type: "length", rest: 0, range: { min: -60, max: 60 }, label: "shadow x", section: "appearance", about: "how far across its shadow falls" },
     shadowY: { type: "length", rest: 8, range: { min: -60, max: 60 }, label: "shadow y", section: "appearance", about: "how far down its shadow falls" },
-    shadowBlur: { type: "length", rest: 12, range: { min: 0, max: 60 }, label: "blur", section: "appearance", about: "how soft its shadow's edge is" },
+    shadowBlur: { type: "length", rest: 12, range: { min: 0, max: 60 }, label: "shadow blur", section: "appearance", about: "how soft its shadow's edge is" },
   }),
 };
 /** A body's own colour, which with no fill is nowhere. */
 const FILL = onlyWith("fillAmount", colour("fill", 0.812, 0.086, 258.2));
-const EDGED_COLOURS = { colours: ["fill", "stroke", "shadow"], colourLabels: { fill: "colour", stroke: "stroke colour", shadow: "shadow colour" } } as const;
+const EDGED_COLOURS = { colours: ["fill", "stroke", "shadow"], colourLabels: { fill: "fill colour", stroke: "stroke colour", shadow: "shadow colour" } } as const;
 /** How round a shape with corners has them, in pixels, as far as its sides leave room. */
 const ROUNDING: PropertyKind = { type: "length", rest: 0, range: { min: 0, max: 100 }, label: "corner radius", section: "appearance", about: "how round its corners are: 0 sharp" };
 
@@ -411,9 +411,9 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
   path: {
     about: "the path an arrangement lays its copies along: unseen but for its guide, unless it has a stroke, a line drawn along it, or a fill; move, turn or scale it and every copy follows",
     properties: {
-      strokeWidth: { type: "length", rest: 0, range: { min: 0, max: 40 }, label: "stroke", section: "appearance", about: "how thick a line is drawn along it: 0 none" },
+      strokeWidth: { type: "length", rest: 0, range: { min: 0, max: 40 }, label: "stroke width", section: "appearance", about: "how thick a line is drawn along it: 0 none" },
       ...onlyWith("strokeWidth", colour("stroke", 0.812, 0.086, 258.2)),
-      fillAmount: { type: "amount", rest: 0, range: { min: 0, max: 1 }, label: "fill", section: "appearance", about: "how much of what it goes round is filled, where its ends meet: 0 none" },
+      fillAmount: { type: "amount", rest: 0, range: { min: 0, max: 1 }, label: "fill opacity", section: "appearance", about: "how much of what it goes round is filled, where its ends meet: 0 none" },
       // Not `fill`, a shape's own colour: what leans a thing's colours leaves a path's, which most have none of, alone.
       ...onlyWith("fillAmount", colour("inside", 0.812, 0.086, 258.2)),
     },

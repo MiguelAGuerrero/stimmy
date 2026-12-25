@@ -40,7 +40,7 @@ import { baseAt, componentKind, componentProperties, exposedInto, guideOf, isLiv
 import { BLENDS, EFFECTS, THROUGH } from "../../src/library/index.ts";
 import { calmed, stillsOf, type Still } from "./calm.ts";
 import { oklchToLinearNode } from "./colour-node.ts";
-import { ADDS, AS_IT_IS, blurShadow, casts, CORNER_ROW, COVERS, KINDS, laidAs, packFrame, packShadow, packSurface, ROW, SHAPES, type Cover, type ShapeKind } from "./shapes.ts";
+import { ADDS, AS_IT_IS, blurShadow, casts, CORNER_ROW, COVERS, KINDS, laidAs, packFrame, packShadow, packSurface, ROUND_END, ROW, SHAPES, type Cover, type ShapeKind } from "./shapes.ts";
 
 /** A box of the scene, y up. */
 export interface Lit {
@@ -169,8 +169,8 @@ function tracedNow(trace: Trace, component: string, values: Readonly<Record<stri
   return (trace.lines = linesOf(root, registry));
 }
 
-/** A line with the points left out that it passes within `near` pixels of anyway: a ring keeps a few dozen, a straight line its ends. */
-function thinned<P extends { readonly x: number; readonly y: number }>(line: readonly P[], near = 0.12): P[] {
+/** A line with the points left out that it passes within `near` pixels of anyway: a ring keeps about a hundred, a straight line its ends. */
+function thinned<P extends { readonly x: number; readonly y: number }>(line: readonly P[], near = 0.04): P[] {
   const out = [line[0]!];
   let from = 0;
   for (let to = 2; to < line.length; to++) {
@@ -185,6 +185,24 @@ function thinned<P extends { readonly x: number; readonly y: number }>(line: rea
   }
   out.push(line[line.length - 1]!);
   return out;
+}
+
+/** The most a path turns at a point, as the tangent of half of it, and still goes smoothly on there: about 30° in all. */
+const SMOOTH = 0.27;
+/** How a stroke `thick` wide is cut at each point of `line`: the tangent of half the turn there where it goes smoothly on, `ROUND_END` at a corner and at an open end. A closed line's first and last are one point. */
+export function joinsOf(line: Line, thick: number): number[] {
+  const last = line.length - 1;
+  const closed = last > 2 && Math.hypot(line[last]!.x - line[0]!.x, line[last]!.y - line[0]!.y) < 0.01;
+  const at = (k: number): number => {
+    const [a, b, c] = [line[k === 0 ? last - 1 : k - 1]!, line[k]!, line[k === last ? 1 : k + 1]!];
+    const [ux, uy, vx, vy] = [b.x - a.x, b.y - a.y, c.x - b.x, c.y - b.y];
+    const [u, v] = [Math.hypot(ux, uy), Math.hypot(vx, vy)];
+    if (!(u > 0 && v > 0)) return ROUND_END;
+    const half = Math.tan(Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) / 2);
+    // Bent tighter than the stroke is wide, the cuts of a short stretch would cross.
+    return Math.abs(half) <= SMOOTH && (Math.abs(half) * thick) / 2 < Math.min(u, v) / 2 ? half : ROUND_END;
+  };
+  return line.map((_, k) => ((k === 0 || k === last) && !closed ? ROUND_END : at(k)));
 }
 
 /** A layer as drawn: what is in it back to front, itself where its own part is. */
@@ -740,8 +758,10 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
     } else if (fill) fills();
     if (!stroke) return;
     for (const line of lines) {
+      const ends = joinsOf(line, own.strokeWidth! / place.scale);
       for (let k = 1; k < line.length; k++) {
         const [a, b] = [line[k - 1]!, line[k]!];
+        [own.from, own.to] = [ends[k - 1]!, ends[k]!];
         const [dx, dy] = [b.x - a.x, b.y - a.y];
         const [mx, my] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
         own.length = Math.hypot(dx, dy) * place.scale;

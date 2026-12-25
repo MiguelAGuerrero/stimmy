@@ -30,6 +30,7 @@ import { COMETS } from "./comets.ts";
 import { CHOIR } from "./choir.ts";
 import { FIREFLIES } from "./fireflies.ts";
 import { DRUMS_SCENE } from "./drums.ts";
+import { BUD } from "./bud.ts";
 import { WIND_BELLS } from "./windbells.ts";
 import { WHALES_SCENE } from "./whales.ts";
 import { BARS } from "./bars.ts";
@@ -85,6 +86,7 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   fireflies: { label: "Fireflies", about: "eight lights, each with a note and a clock of its own, that fall into time by watching one another: hold to gather them, tap to scatter them", scene: FIREFLIES },
   windbells: { label: "Wind bells", about: "five glass bells that ring as they swing, and the evening they light: brush past them, tap one, hold for wind", scene: WIND_BELLS },
   drums: { label: "Drums", about: "four drums on a rug that learn a beat: tap one four times evenly and it goes on, and the others join in", scene: DRUMS_SCENE },
+  bud: { label: "Bud", about: "a rhythm game: a face in a flower, and rings that close on it in time with its song. Touch as one meets the rim and petals open, miss and one folds; hold a thick one, gold is worth three; all 32 open is morning, with one to three stars", scene: BUD },
   bars: { label: "Bars", about: "a row of bars to play like keys: tap for a wave, hold for an arpeggio, drag to change its notes", scene: BARS },
   lotus: { label: "Lotus", about: "a flower to breathe with: hold to close its petals, three seconds or more for gold, tap for light", scene: LOTUS },
   quilt: { label: "Quilt", about: "tiles and flowers that gather where you touch: tap for a wave, hold to turn them", scene: QUILT },
@@ -115,7 +117,7 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   blast: { label: "Blast", about: "a ball of fire: tap to set one off, hold to wind it up and let go", scene: BLAST },
   incense: { label: "Incense", about: "one thread of smoke over a bowl: tap to ring it, hold for mist, drag to lean the smoke", scene: INCENSE },
   cloud: { label: "Cloud", about: "a cloud to press: hold to wring the rain from it, let go for a rainbow", scene: CLOUD },
-  lights: { label: "Light show", about: "a mirror ball and beams that mix on the floor: tap in time and they swing to it, hold to gather them into one", scene: LIGHT_SHOW },
+  lights: { label: "Light show", about: "a mirror ball in a theatre, each spot in the room thrown by one of its mirrors: tap for a run of light round it, hold for haze, drag to turn it, tap in time and it dances; enough light opens the curtain", scene: LIGHT_SHOW },
   tessellation: { label: "Tessellation", about: "a tiling that becomes others: tap for a wave from the tile touched, hold to fold stars into hexagons, drag to lean it", scene: TESSELLATION },
   ripples: { label: "Ripples", about: "a pond at night, with lilies and a koi: tap to throw a stone, hold for rain, drag to call the koi", scene: RIPPLES },
   hum: { label: "Hum", about: "the circle with a voice: its sound breathes, brightens and drops with it, and its petals show how loud; tap, hold, drag, a bar of four beats", scene: HUM },

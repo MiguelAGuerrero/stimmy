@@ -708,14 +708,14 @@
       /* Pictures in place of tiles, one row swiped along (ui/value-pictures.ts): all one size, more than fit cut at the edge so it is seen to go on. */
       .focus-bar[data-lay="mid"] .value-pictures { display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
       .value-pictures::-webkit-scrollbar { display: none; }
-      .focus-bar[data-lay="mid"] .value-pictures .value-tile { flex: 1 0 104px; width: 104px; height: var(--tall, 122px); min-height: 0; align-content: end; touch-action: pinch-zoom; user-select: none; -webkit-user-select: none; }
+      .focus-bar[data-lay="mid"] .value-pictures .value-tile { flex: 1 0 110px; width: 110px; height: var(--tall, 122px); min-height: 0; align-content: end; touch-action: pinch-zoom; user-select: none; -webkit-user-select: none; }
       .focus-bar[data-lay="mid"] .value-pictures.long .value-tile { touch-action: pan-x pinch-zoom; }
       .focus-bar[data-lay="mid"] .value-pictures :is(.size-lock, .num-why) { display: none; }
       .focus-bar[data-lay="mid"] .value-pictures :is(.value-tile > small, .value-tile > b) { text-shadow: 0 0 3px var(--raised), 0 0 3px var(--raised), 0 0 6px var(--raised); }
       .focus-bar[data-lay="mid"] .value-pictures > .tiles-head { flex: none; margin: 0; padding: 4px 0; border: 0; writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; }
       .pictured-tile { cursor: grab; }
       .pictured-tile.drag, .picture-large.drag { border-color: var(--accent); cursor: grabbing; }
-      .focus-bar[data-lay="mid"] .pictured-tile { padding: 0 10px 6px; background: var(--well, #090910); }
+      .focus-bar[data-lay="mid"] .pictured-tile { padding: 0 8px 6px; background: var(--well, #090910); }
       .pictured-tile > .value-picture { position: absolute; inset: 4px 4px 40px; pointer-events: none; }
       .focus-bar[data-lay="mid"] .value-pictures.short .value-tile { flex-basis: 148px; width: 148px; align-content: center; }
       .focus-bar[data-lay="mid"] .value-pictures.short .pictured-tile { padding: 0 6px 0 calc(var(--tall) + 2px); }
@@ -738,14 +738,15 @@
       .focus-bar[data-lay="mid"] .value-pictures .layer-mode { flex: 1; }
       /* A picture and the button that links it, over its corner. */
       .tile-held { position: relative; display: grid; min-width: 0; }
-      .focus-bar[data-lay="mid"] .value-pictures > .tile-held, .focus-bar[data-lay="mid"] .value-pictures .value-through > .tile-held { flex: 1 0 104px; width: 104px; }
+      .focus-bar[data-lay="mid"] .value-pictures > .tile-held, .focus-bar[data-lay="mid"] .value-pictures .value-through > .tile-held { flex: 1 0 110px; width: 110px; }
       .focus-bar[data-lay="mid"] .value-pictures .tile-held > .value-tile { width: 100%; }
       .focus-bar[data-lay="mid"] .value-pictures.short .tile-held { flex-basis: 164px; width: 164px; }
       .tile-link { isolation: isolate; z-index: 2; position: absolute; right: 0; bottom: 0; display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; background: none; color: var(--dim); }
       .tile-link svg { width: 18px; height: 18px; }
       .tile-link.moved { color: var(--c); }
       .tile-link.moved::before { content: ""; position: absolute; inset: 9px; z-index: -1; border-radius: 50%; background: color-mix(in srgb, var(--c) 24%, transparent); }
-      .tile-held > .value-tile > b { padding-right: 28px; }
+      .tile-held > .value-tile > b { padding-right: 18px; font-size: 14.5px; }
+      .pictured-tile.chosen { cursor: pointer; }
       .link-which { justify-self: start; margin-bottom: 4px; }
       .link-which button[aria-pressed="true"] { background: #2a2f4d; color: var(--text); }
       .value-alone.under-tiles { position: sticky; z-index: 2; bottom: 0; margin-top: 6px; background: var(--panel); }

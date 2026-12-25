@@ -9,7 +9,7 @@
 
 import { playedVoicesOf, strayVoices, voiceOf, voicesBy, wayTo } from "./voices.ts";
 import { chartsTidied } from "./chart-edits.ts";
-import { isState, playedBy, tidied } from "./motion-links.ts";
+import { formulasRead, isState, playedBy, tidied } from "./motion-links.ts";
 import { chartsBy, copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isCurve, isEntryUse, isHeld, isHole, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, readBy, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type PathSettings, type RackDefinition, type Registry, type Step, slotKey, slotsOf, spacing, slotsOfEntry, withProperty, type Hole } from "../../src/scene/index.ts";
 import { unlisted } from "./stacking.ts";
 import type { Link } from "../../src/core/index.ts";
@@ -92,8 +92,9 @@ export function withoutComponent(written: EntityDefinition, racks: readonly stri
   const links = definition.links.filter((link) => !isGone(link.to));
 
   let offered = definition.racks ?? {};
-  /** Whether anything but the rack itself reads its node. */
+  /** Whether anything but the rack itself reads its node, a formula by its name among them. */
   const isRead = (rack: string) => {
+    if (formulasRead(definition, rack)) return true;
     // A behaviour's own name and its knobs' ("pulse", its "rise") read nothing, though a rack may be called the same.
     const wired = (use: RackDefinition) => (isBehaviour(use) ? { ...use, behaviour: undefined, knobs: undefined } : use);
     const others = JSON.stringify([definition.nodes, links, definition.exposes.events, Object.entries(offered).filter(([other]) => other !== rack).map(([, use]) => wired(use))]);
@@ -120,9 +121,9 @@ export function withoutComponent(written: EntityDefinition, racks: readonly stri
         if (on !== undefined) return { ...use, on, moves };
       }
       if (moves.length === 0 && use.events === undefined && !isRead(rack)) return undefined;
-      // It plays a motion that stays, and moves nothing itself: a motion still.
+      // It plays a motion that stays, or a formula reads it, and moves nothing itself: a motion still.
       const at = Object.keys(components)[0];
-      if (moves.length === 0 && at !== undefined && playedBy(written, rack).some((played) => played.rack !== rack)) return { ...use, on: gone.components.has(use.on) ? at : use.on, moves };
+      if (moves.length === 0 && at !== undefined && (formulasRead(definition, rack) || playedBy(written, rack).some((played) => played.rack !== rack))) return { ...use, on: gone.components.has(use.on) ? at : use.on, moves };
       // On no component any more, but still needed: its motion by itself, under the same name.
       const { behaviour, on: _on, moves: _moves, about, in: given, knobs, events } = use;
       const own = moves.map((move): Link => {

@@ -15,7 +15,7 @@ export const IMAGES = [
   "star", "glimmer", "halo", "ripple", "twirl", "sigil", "dirt", "heart", "window",
   "fire", "torch", "column", "incense", "fireball", "explosion", "cloud", "fog",
   "moon", "bubble", "rays", "ink", "stars", "high cloud", "pool light", "foil", "marble", "opal", "paper",
-  "bloom", "splat", "enso", "range",
+  "bloom", "splat", "enso", "range", "velvet",
 ] as const;
 export type ImageName = (typeof IMAGES)[number];
 
@@ -35,7 +35,7 @@ export interface Surface {
 }
 /** Those that are one picture whose edges meet: they fill what they are in, repeated. */
 export const SURFACES: Readonly<Partial<Record<ImageName, Surface>>> = {
-  stars: {}, "high cloud": {}, "pool light": {}, marble: {}, paper: {}, range: {},
+  stars: {}, "high cloud": {}, "pool light": {}, marble: {}, paper: {}, range: {}, velvet: {},
   foil: { shines: 1.4 },
   opal: { shines: 1 },
 };

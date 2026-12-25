@@ -16,12 +16,13 @@
 
 import { el } from "./dom.ts";
 import { outline } from "./add-columns.ts";
+import { imageFace, type Kept } from "./image-face.ts";
 import { fromFraction, grab, toFraction, type Held, type Scale } from "./number.ts";
 import { snapped, turned, type Point } from "./shape-box.ts";
 import { TRAVEL } from "./value-tiles.ts";
 import { wrapped, type Placing, type Standing } from "./visual-controls.ts";
 
-export type PictureName = "turn" | "scale" | "place" | "size" | "points" | "shape" | "fill" | "stroke" | "shadow" | "falls" | "opacity";
+export type PictureName = "turn" | "scale" | "place" | "size" | "points" | "shape" | "fill" | "stroke" | "shadow" | "falls" | "opacity" | "image";
 
 /** The picture of a shape's property, by its name; undefined for one that has none. */
 export function pictureName(key: string, label: string): PictureName | undefined {
@@ -37,6 +38,7 @@ const NAMES: Readonly<Record<string, PictureName>> = {
   fillAmount: "fill", strokeWidth: "stroke",
   shadowAmount: "shadow", shadowX: "shadow", shadowY: "shadow", shadowBlur: "shadow",
   alpha: "opacity", opacity: "opacity", strength: "opacity",
+  dissolve: "image", shine: "image", plays: "image", frame: "image",
 };
 /** The pictures that need no shape to be drawn: what is moved may be a whole scene, or a layout. */
 export const PLACED: ReadonlySet<PictureName> = new Set(["turn", "scale", "place"]);
@@ -45,8 +47,12 @@ export const PLACED: ReadonlySet<PictureName> = new Set(["turn", "scale", "place
 export interface Subject {
   readonly shape?: { readonly kind: string; readonly values: Readonly<Record<string, number>>; readonly colours: Readonly<Record<string, string>> };
   readonly face?: () => SVGElement;
+  /** The files its picture shows, where it is an image. */
+  readonly files?: Kept;
   /** A layout's line, for what fills it and draws it. */
   readonly line?: readonly (readonly Point[])[];
+  /** How that line is drawn: its stroke and its fill, as a shape's. */
+  readonly drawn?: { readonly values: Readonly<Record<string, number>>; readonly colours: Readonly<Record<string, string>> };
   /** It is that line and no more: a curve with nothing along it. */
   readonly bare?: boolean;
 }
@@ -78,14 +84,30 @@ export function pathOf(points: readonly Point[], closed: boolean, rounding = 0):
   return `${points.map((p, i) => `${i === 0 ? "M" : "L"}${at(toward(p, points[(i + n - 1) % n]!))}Q${at(p)} ${at(toward(p, points[(i + 1) % n]!))}`).join("")}Z`;
 }
 
+/** The colours of what is pictured, a shape's or a line's. */
+const coloursOf = ({ shape, drawn }: Subject): Readonly<Record<string, string>> => shape?.colours ?? drawn?.colours ?? {};
+/** How it looks as it is set, its fill and its stroke, `k` px a unit: one with neither is seen by its fill still. */
+function asSet(values: Readonly<Record<string, number>>, colours: Readonly<Record<string, string>>, k: number): Record<string, string | number> {
+  const { fillAmount = 1, strokeWidth = 0 } = values;
+  return {
+    fill: colours.fill ?? "#a9c4ff",
+    ...(strokeWidth > 0 ? { "fill-opacity": fillAmount, stroke: colours.stroke ?? "#fff", "stroke-width": Math.max(strokeWidth * k, 1.5), "stroke-linejoin": "round" } : fillAmount > 0 ? { "fill-opacity": fillAmount } : {}),
+  };
+}
+/** How many px a unit of a layout's line is, drawn `size` px at its longest. */
+function lineScale(lines: readonly (readonly Point[])[], size: number): number {
+  const [xs, ys] = [lines.flat().map((p) => p.x), lines.flat().map((p) => p.y)];
+  return size / Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 1);
+}
+
 /** The shape, `size` px at its longest, or `per` px a unit, round its middle; and how many px a unit is. */
-function shapeAt({ shape, face, line: lines, bare }: Subject, size: number, change: Readonly<Record<string, number>> = {}, look: Record<string, string | number> = {}, per?: number): SVGElement {
+function shapeAt({ shape, face, line: lines, drawn, bare, files }: Subject, size: number, change: Readonly<Record<string, number>> = {}, look: Record<string, string | number> = {}, per?: number): SVGElement {
   if (shape === undefined) {
     if (lines !== undefined && (bare === true || look.stroke !== undefined || look["fill-opacity"] !== undefined)) {
       const [xs, ys] = [lines.flat().map((p) => p.x), lines.flat().map((p) => p.y)];
       const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-      const k = size / Math.max(right - left, bottom - top, 1);
-      return S("path", { d: lines.map((line) => pathOf(line.map((p) => ({ x: (p.x - (left + right) / 2) * k, y: (p.y - (top + bottom) / 2) * k })), false)).join(""), ...(bare === true ? { fill: "none", stroke: "#a9c4ff", "stroke-width": 3 } : { fill: "#a9c4ff" }), ...look });
+      const k = lineScale(lines, size);
+      return S("path", { d: lines.map((line) => pathOf(line.map((p) => ({ x: (p.x - (left + right) / 2) * k, y: (p.y - (top + bottom) / 2) * k })), false)).join(""), ...asSet(drawn?.values ?? {}, drawn?.colours ?? {}, k), ...look });
     }
     const its = face?.();
     if (its === undefined || look.fill === "none") return S("rect", { x: -size * 0.36, y: -size * 0.36, width: size * 0.72, height: size * 0.72, rx: size * 0.12, fill: "#a9c4ff", ...look });
@@ -98,13 +120,21 @@ function shapeAt({ shape, face, line: lines, bare }: Subject, size: number, chan
   const [xs, ys] = [line.map((p) => p.x), line.map((p) => p.y)];
   const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const k = per ?? size / Math.max(right - left, bottom - top, 1);
+  if (shape.kind === "image") {
+    // Its edge is its frame's, which is what it is moved and sized by.
+    const [w, h] = [(right - left) * k, (bottom - top) * k];
+    if (look.fill === "none" || look["fill-opacity"] !== undefined) return S("rect", { x: -w / 2, y: -h / 2, width: w, height: h, fill: "none", ...look });
+    const its = imageFace(values, shape.colours, k, look, files);
+    if (its !== undefined) return its;
+  }
   const moved = line.map((p) => ({ x: (p.x - (left + right) / 2) * k, y: (p.y - (top + bottom) / 2) * k }));
   const d = pathOf(moved, closed, (values.rounding ?? 0) * k);
   const own = shape.colours.fill ?? "#a9c4ff";
+  const seen = asSet(values, shape.colours, k);
   if (look.fill === "none") return S("path", { d, ...look });
   // What is only a line is as thick as it is.
   if (!closed || hollow === true) return S("path", { d, fill: "none", stroke: own, "stroke-width": clamp((values.width ?? 2) * k, 1.5, size / 2), "stroke-linecap": "round", ...look });
-  return S("path", { d, fill: own, ...(glow ? { style: `filter:blur(${(size / 9).toFixed(1)}px)` } : {}), ...look });
+  return S("path", { d, ...seen, ...(glow ? { style: `filter:blur(${(size / 9).toFixed(1)}px)` } : {}), ...look });
 }
 
 /** As far as one stroke counts on what doubles every 110 px: four times what it was. */
@@ -185,16 +215,20 @@ const DRAWN: Readonly<Record<PictureName, (on: Drawing) => SVGElement[]>> = {
     ];
   },
   size({ subject, width, height, set, now, first }) {
-    const [w, h] = [set.width ?? set.height!, set.height ?? set.width!];
-    const [nw, nh] = [now.width ?? w, now.height ?? h];
-    // As large as in the others at the size it was; dragged, it grows from there as far as there is room.
-    const k = Math.min(sizeIn({ width, height }) / (Math.max(first.width ?? 0, first.height ?? 0) || 1), (width - 8) / Math.max(w, nw), (height - 8) / Math.max(h, nh));
     const values = subject.shape?.values ?? {};
-    // As it is, stretched to the two: its own middle is the picture's.
-    const it = shapeAt(subject, 100, { stretch: 1, tall: 1 });
     const { stretch = 1, tall = 1 } = values;
     const flat = outline(subject.shape?.kind === "glow" ? "disc" : subject.shape?.kind ?? "disc", { ...values, radius: 1, stretch, tall }, 72).line;
     const span = (axis: "x" | "y") => Math.max(...flat.map((p) => p[axis])) - Math.min(...flat.map((p) => p[axis]));
+    // Locked, it has one of them, and the other goes with it.
+    const wide = subject.shape === undefined ? 1 : span("x") / span("y") || 1;
+    const both = (it: Readonly<Record<string, number>>) => [it.width ?? (it.height === undefined ? undefined : it.height * wide), it.height ?? (it.width === undefined ? undefined : it.width / wide)] as const;
+    const [w, h] = both(set) as readonly [number, number];
+    const [nw = w, nh = h] = set.width === undefined || set.height === undefined ? both(now) : [now.width, now.height];
+    // As large as in the others at the size it was; dragged, it grows from there as far as there is room.
+    const [fw = 0, fh = 0] = both(first);
+    const k = Math.min(sizeIn({ width, height }) / (Math.max(fw, fh) || 1), (width - 8) / Math.max(w, nw), (height - 8) / Math.max(h, nh));
+    // As it is, stretched to the two: its own middle is the picture's.
+    const it = shapeAt(subject, 100, { stretch: 1, tall: 1 });
     const long = Math.max(span("x") / stretch, span("y") / tall);
     return [
       S("g", { transform: `scale(${(w * k) / ((100 * span("x")) / stretch / long)} ${(h * k) / ((100 * span("y")) / tall / long)})` }, it),
@@ -218,16 +252,20 @@ const DRAWN: Readonly<Record<PictureName, (on: Drawing) => SVGElement[]>> = {
     return [shapeAt(subject, room, set), ...(Object.keys(now).length === 0 ? [] : [shapeAt(subject, room, { ...set, ...now }, LIVE)])];
   },
   fill({ subject, width, height, set, now }) {
-    const own = subject.shape?.colours.fill ?? "#a9c4ff";
+    const colours = coloursOf(subject);
+    // Its edge in the colour it is seen by, so one with no fill has its own still.
+    const own = (subject.shape?.values ?? subject.drawn?.values)?.strokeWidth! > 0 ? colours.stroke ?? "#a9c4ff" : colours.fill ?? "#a9c4ff";
     return [shapeAt(subject, sizeIn({ width, height }), {}, { "fill-opacity": now.fillAmount ?? set.fillAmount!, stroke: own, "stroke-width": 1.5 })];
   },
   stroke({ subject, width, height, set, now }) {
     // As thick as it is for the shape's size, and seen however thin.
     const size = sizeIn({ width, height });
     const { radius = 40, stretch = 1, tall = 1 } = subject.shape?.values ?? {};
-    const thick = ((now.strokeWidth ?? set.strokeWidth!) * size) / Math.max(2 * radius * Math.max(stretch, tall), 1);
-    const edge = thick > 0 ? { fill: "none", stroke: subject.shape?.colours.stroke ?? "#fff", "stroke-width": clamp(thick, 1.5, size / 2), "stroke-linejoin": "round" } : DASHED;
-    return [shapeAt(subject, size, {}, { "fill-opacity": 0.4 }), shapeAt(subject, size, {}, edge)];
+    const k = subject.shape === undefined && subject.line !== undefined ? lineScale(subject.line, size) : size / Math.max(2 * radius * Math.max(stretch, tall), 1);
+    const thick = (now.strokeWidth ?? set.strokeWidth!) * k;
+    const { fillAmount = subject.shape === undefined ? 0 : 1 } = subject.shape?.values ?? subject.drawn?.values ?? {};
+    const edge = thick > 0 ? { fill: "none", stroke: coloursOf(subject).stroke ?? "#fff", "stroke-width": clamp(thick, 1.5, size / 2), "stroke-linejoin": "round" } : DASHED;
+    return [shapeAt(subject, size, {}, { "fill-opacity": 0.4 * fillAmount, stroke: "none" }), shapeAt(subject, size, {}, edge)];
   },
   shadow({ subject, width, height, set, now }) {
     const values = { shadowX: 0, shadowY: 8, shadowBlur: 12, shadowAmount: 1, ...subject.shape?.values, ...set, ...now };
@@ -235,7 +273,7 @@ const DRAWN: Readonly<Record<PictureName, (on: Drawing) => SVGElement[]>> = {
     return [
       shapeAt(subject, size, {}, {
         // None, only where it would be.
-        ...(values.shadowAmount > 0 ? { fill: subject.shape?.colours.shadow ?? "#10132a", stroke: "none", opacity: clamp(values.shadowAmount, 0, 1), style: `filter:blur(${clamp(values.shadowBlur * 0.35, 0, 14).toFixed(1)}px)` } : DASHED),
+        ...(values.shadowAmount > 0 ? { fill: subject.shape?.colours.shadow ?? "#10132a", "fill-opacity": 1, stroke: "none", opacity: clamp(values.shadowAmount, 0, 1), style: `filter:blur(${clamp(values.shadowBlur * 0.35, 0, 14).toFixed(1)}px)` } : DASHED),
         transform: `translate(${clamp(values.shadowX * 0.6, -30, 30)} ${clamp(values.shadowY * 0.6, -30, 30)})`,
       }),
       shapeAt(subject, size),
@@ -251,12 +289,13 @@ const DRAWN: Readonly<Record<PictureName, (on: Drawing) => SVGElement[]>> = {
     const [cx, cy] = [clamp(x * k, 8 - width / 2, width / 2 - 8), clamp(y * k, 8 - height / 2, height / 2 - 8)];
     return [
       S("path", { d: `M0 ${-height / 2}V${height / 2}M${-width / 2} 0H${width / 2}`, stroke: "#6a7099" }),
-      shapeAt(subject, size, {}, { fill: own, stroke: "none", opacity: Math.max(values.shadowAmount ?? 0, 0.35), transform: `translate(${cx} ${cy})`, style: `filter:blur(${((values.shadowBlur ?? 12) * k * 0.5).toFixed(1)}px)` }),
+      shapeAt(subject, size, {}, { fill: own, "fill-opacity": 1, stroke: "none", opacity: Math.max(values.shadowAmount ?? 0, 0.35), transform: `translate(${cx} ${cy})`, style: `filter:blur(${((values.shadowBlur ?? 12) * k * 0.5).toFixed(1)}px)` }),
       shapeAt(subject, size),
       S("line", { x2: cx, y2: cy, stroke: "#fff", "stroke-width": 1.5 }),
       S("circle", { cx, cy, r: 6, fill: own, stroke: "#fff", "stroke-width": 2 }),
     ];
   },
+  image: ({ subject, width, height, set, now }) => [shapeAt(subject, sizeIn({ width, height }), { ...set, ...now })],
   opacity({ subject, width, height, set, now }) {
     const [key, value] = Object.entries(set)[0]!;
     return [shapeAt(subject, sizeIn({ width, height }), {}, { opacity: clamp(now[key] ?? value, 0, 1) })];
@@ -281,6 +320,8 @@ export interface ValuePicture {
 /** A picture of `parts`, in the room its element has. */
 export function valuePicture({ name, parts, subject, standing, placing }: PictureOptions): ValuePicture {
   const element = el("span", `value-picture of-${name}`);
+  // Its own, however many pictures the subject has.
+  const files: Kept = { files: [], next: 0 };
   let met: ("x" | "y")[] = [];
   const read = (of: (held: Held) => number | undefined) => Object.fromEntries(parts.flatMap(({ key, held }) => {
     const value = of(held);
@@ -292,8 +333,9 @@ export function valuePicture({ name, parts, subject, standing, placing }: Pictur
   const paint = () => {
     const [width, height] = [element.clientWidth, element.clientHeight];
     if (width === 0 || height === 0) return;
+    files.next = 0;
     const svg = S("svg", { viewBox: `${-width / 2} ${-height / 2} ${width} ${height}`, "aria-hidden": "true" });
-    svg.append(...DRAWN[name]({ subject, width: width - 4, height: height - 4, first, set: read((held) => held.value), now: read(moving), standing: standing?.(), met }));
+    svg.append(...DRAWN[name]({ subject: { ...subject, files }, width: width - 4, height: height - 4, first, set: read((held) => held.value), now: read(moving), standing: standing?.(), met }));
     element.replaceChildren(svg);
   };
   let was = "";

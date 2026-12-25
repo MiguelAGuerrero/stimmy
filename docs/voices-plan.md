@@ -65,4 +65,4 @@ Not decided: whether a group's copies take a step each.
 
 **As built** (step 446): five scenes that lean on it, and what they showed it lacks, in order: `docs/voices-case-studies.md`.
 
-**As built** (step 452): two more ways to play, `Tune` and `Note`, of notes the voice keeps (`tune`), on a beat the scene has: `docs/beat-plan.md`.
+**As built** (step 453): two more ways to play, `Tune` and `Note`, of notes the voice keeps (`tune`), on a beat the scene has: `docs/beat-plan.md`.

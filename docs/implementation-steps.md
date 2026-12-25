@@ -5536,3 +5536,57 @@ Checked: type check, tests, build; by touch on an emulated iPhone 13, in the edi
 - **A tap** bursts, spreads and dries, its colour the next each time, stains what is beside it, and turns the brushed circle. **A finger held or dragged is a brush.** Wet, the ink creeps as it did; enough of it, by taps alone too, and the page takes colour with the circle vermilion, then is washed clean and the circle drawn again.
 - **Moonrise, Tide and Gilt** answered a touch everywhere but where it was. Each now does there: rings (flat on the lake) and sparks and a star falling from it; rings and bubbles, for as long as it is held; flakes of gold, and all three rings of petals passing it on. Moonrise has mountains and Tide a sea floor.
 - Looked at in a browser emulating a phone, a desktop and a very wide window; not on a phone itself, and not listened to.
+
+### Step 448: each value its own name, a ring drawn smooth and pictured as it is (the owner: "Stroke is labeled twice")
+
+- **Names** (`label`, `colourLabels` in `src/library/components.ts`): stroke width and stroke colour, fill opacity and fill colour, shadow opacity, colour and blur. A picture of a colour no longer drops the word. In the parts of the taller drawer the tab says whose they are, and the rows are width, opacity, blur.
+- **A picture has the look of what it is of** (`asSet`, `coloursOf`, `web/ui/value-pictures.ts`): a curve's were white and pale blue whatever its colour. Its stroke and its fill are now its own, and as thick for its size; a shape with a stroke, or no fill, is pictured so.
+- **A stroke along a path has no bumps** (`joinsOf`, `web/render/draw.ts`; `path`, `web/render/shapes.ts`): it is drawn in short straight pieces with round ends, and where two lay over each other their soft edges added up, so a ring looked like a polygon, in Play too. Where the path goes smoothly on, the two are cut along the line between them; only a corner or an end is round. The pieces are shorter also, about a hundred to a ring.
+
+Checked: type check, tests (`test/joins.test.ts`), build; looked at on an emulated iPhone 13 and at 1440 pixels wide.
+
+### Step 449: Light show made again (the owner: "Revamp light show"; "The lights look tacky and don't mesh well into the ball")
+
+The beams were flat triangles laid over the ball, in every colour, and the spots went their own way. Now nothing in the room is lit but by the ball (`web/scenes/light-show.ts`).
+
+- **A globe of 66 mirrors that turns**: each is cut to the ball's curve. Only the half that faces us is made; one that goes out of sight on the right comes in on the left.
+- **A spot is its mirror's**: two lamps, gold and rose, shine on the ball, and which way a mirror faces gives both what it shows and where its light falls, the curtain or the floor. So the spots go round with the ball, in the lamps' colours, and none is placed by hand. 16 of the mirrors have a ray too, faint until there is haze.
+- **A theatre**: velvet curtains, the same in the floor's polish, and a night behind. `velvet` is a new surface among the images (`web/render/images/velvet.py`).
+- **What it does**: a tap lights a mirror, and light runs from it along the ball's winding row both ways, each mirror's spot with it; two runs that meet put each other out. A hold brings haze and spins it up. A drag turns it on its cord, and it unwinds. Four even taps and it dances: the lamps go to blue, it swings, a drum to each tap. Enough mirrors lit within a while and the curtain opens, the spots going farther out into the night; it closes by itself.
+- **Sound**: glass to the touch, strings in the haze, a choir as the curtain opens.
+- **A layout may be placed by a motion's name** (`wordsAtRest`, `src/scene/senses.ts`): "turn" in a step's formula was refused wherever a group's copies are laid out at rest, for its guide, its reach and its states.
+- **A motion a formula reads stays** when what it moved is taken away (`withoutComponent`, `web/ui/compose.ts`): the ball's turn also slides the stars, and without them it went, and the ball could not be made.
+
+A step costs about 1.2 ms here, a few times Moonrise's, most of it the mirrors' formulas.
+
+Checked: type check, tests (`test/light-show.test.ts`), build; at phone size, 1440 and 2560 wide, and opened in the editor, in a headless browser. Not listened to, nor tried on a real phone.
+
+### Step 450: an image pictured as itself (the owner: "be careful that the references of the component are in sync")
+
+- **The heart, the moon, a fire** were a plain disc in every picture of the drawer. Each is now its image, the version or the moment of its film it is at, in its two colours, as far dissolved and as wide for its height as on the canvas (`imageFace`, `web/ui/image-face.ts`): an SVG filter on the file, whose tables are worked out as the shader works them out, so nothing is fetched twice or drawn off screen. A surface repeats and slides in it.
+- Which image it is, its version, dissolve, shine and film each have the picture too; they were blank.
+- **A size locked to its shape is pictured in proportion**: with one number to go by, a thing half as wide as it is tall was drawn square.
+
+Checked: type check, tests (`test/image-face.test.ts`), build; heart, moon, opal and fire on an emulated iPhone 13, dragged by touch.
+
+### Step 451: Bud, a rhythm game (the owner: "create a rhythm game. With the current feature set"; "Think Pebble but gamified"; "You can add extra gaming elements to really enhance the experience, rather than it just be a state machine")
+
+- **The game** (`web/scenes/bud.ts`, `docs/rhythm-game.md`): a face asleep in a closed flower. Rings close on it in time with its song; touched as one meets the rim, the note sounds and petals open; missed, one folds. Four parts of eight petals each, quicker and denser, the last a storm; holds, gold rings, a run of ten that glows, one to three stars, and a quicker song each time it is won.
+- **Nothing in the engine or the app changed.** The song is a table looked up at two places, where rings set out and where a touch is judged. The rules are lines of formulas made into nodes (`web/scenes/lines.ts`).
+- **What was missing** is listed there: exact time, and a song and rules that can be written in the editor, first.
+
+Checked: type check, tests (`test/bud.test.ts`: won in time, lost when left, a clumsy player told from a good one, tapping all the time wins nothing), build; a step costs about 1 ms on the container, as Vigil's; played through by touch events on an emulated iPhone 13 and with a mouse-sized window of 1300. Not played by hand or on a real phone, nor listened to.
+
+### Step 453: one beat for the scene, and a tune for a voice (the owner: "Build together.")
+
+The two things the voice case studies asked for first. The whole of it: `docs/beat-plan.md`.
+
+- **A scene has a beat** (`src/scene/beat.ts`): `beat: { bpm, bar, setBy }`, of a second where a scene says nothing, so every scene before runs as it did. It gives five inputs, data like the rest: every beat, every bar, a tap in time, how early or late the last tap was, and that the beat was set. A formula reads `beat`, the beats gone by. A harmony and every pattern of a voice go by it, in a session as in the studio.
+- **Four even taps set it**, where a scene says so (`setBy`). Four at the pace there is, or twice or half it, play along and do not start it over.
+- **The sound's clock keeps it** (`web/audio/played.ts`): the count frames carry on is put right by it.
+- **A voice has a tune** (`web/sources/tune.ts`), played by a slot as `Tune` (all of it, joined where the song has got to) or `Note` (the one of the moment). Struck on a hit, sung on a tail.
+- **Both set by a thumb**: a grid in the Voice view (`web/ui/tune-view.ts`), and the tempo in a phone's top bar, where the scene's clock was, and under the grid (`web/ui/tempo-control.ts`).
+- **Choir and Drums** go by them: the choir's clock, comparisons and links are gone, and the window's eye marks each bar; the drums' counting too, and whoever taps along no longer sends the others back to wait. The choir's mezzo, baritone and bell never sounded by themselves: more voices were counted as resting than rest (`web/voice-touch.ts`).
+- **An older fault put right**: a shape with no voice could not be given one of the built-in sounds: choosing it threw an error.
+
+Checked: type check, tests (`test/beat.test.ts`, `test/tune.test.ts`), build, the bench before and after; by touch on an emulated iPhone 13, and at 1360 by 850. The drums' strokes, once going, start within a quarter of a millisecond of their grid, as the browser was asked to start them. Not listened to, and not tried on a real phone.

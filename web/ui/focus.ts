@@ -1834,7 +1834,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     };
     const colourTile = (prefix: string, label: string) => {
       const taken = takenFrom(prefix);
-      const tile = el("button", "value-tile colour", el("small", "", label.replace(/ colour$/, ""), ...(taken === undefined || taken.own ? [] : [el("span", "slot-from", ` ${taken.from}`)])), taken === undefined || taken.own ? el("i", "value-swatch") : pictureOf("hue", taken.given, taken.spots) as unknown as HTMLElement);
+      const tile = el("button", "value-tile colour", el("small", "", label, ...(taken === undefined || taken.own ? [] : [el("span", "slot-from", ` ${taken.from}`)])), taken === undefined || taken.own ? el("i", "value-swatch") : pictureOf("hue", taken.given, taken.spots) as unknown as HTMLElement);
       tile.type = "button";
       tile.dataset.value = prefix;
       tile.setAttribute("aria-label", label);
@@ -1881,17 +1881,21 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       }
       const name = use.of ?? use.kind;
       const kind = use.of === undefined ? kindOf(use) : hooks.registry.components?.[use.of];
+      const properties = componentProperties(use, hooks.registry);
+      const colours = Object.fromEntries((kind?.colours ?? []).flatMap((colour) => {
+        const [l, c, h] = ["l", "c", "h"].map((channel) => properties[`${colour}.${channel}`]?.rest);
+        return l === undefined || c === undefined || h === undefined ? [] : [[colour, oklchToHex({ l, c, h })]];
+      }));
       if (kind === undefined || kind.unseen === true || kind.heard === true) {
         const level = focus.at === "group" ? levelOf(rootOf(focus.group)!, focus.inner ?? []) : undefined;
         if (level === undefined || !isArrangement(level)) return {};
         const lines = guideOf(level as ArrangementRoot, hooks.registry, 8).filter((line) => line.length > 1);
-        return { face: () => copiesFace(level) as SVGElement, ...(lines.length === 0 ? {} : { line: lines, bare: isCurve(level, hooks.registry) }) };
+        return { face: () => copiesFace(level) as SVGElement, ...(lines.length === 0 ? {} : {
+          line: lines,
+          bare: isCurve(level, hooks.registry),
+          drawn: { values: { strokeWidth: properties.strokeWidth?.rest ?? 0, fillAmount: properties.fillAmount?.rest ?? 0 }, colours: { stroke: colours.stroke!, fill: colours.inside! } },
+        }) };
       }
-      const properties = componentProperties(use, hooks.registry);
-      const colours = Object.fromEntries((kind.colours ?? []).flatMap((colour) => {
-        const [l, c, h] = ["l", "c", "h"].map((channel) => properties[`${colour}.${channel}`]?.rest);
-        return l === undefined || c === undefined || h === undefined ? [] : [[colour, oklchToHex({ l, c, h })]];
-      }));
       return { shape: { kind: name, values: drawnFrom(component, kind), colours } };
     };
     /** `its` as one picture, dragged on `surface` once it has one; undefined for a value that has none. */
@@ -1915,7 +1919,16 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const pictureTile = (its: readonly ValueRow[]): HTMLElement => {
       const picture = pictureFor(its);
       const taken = takenFrom(its[0]!.key);
-      if (picture === undefined || taken?.own === false) return tileFor(its[0]!);
+      if (picture === undefined || taken?.own === false) {
+        const tile = tileFor(its[0]!);
+        // Which image it is: the image, chosen by going into it.
+        const [component, key] = splitKey(its[0]!.key);
+        if (key === "picture" && taken?.own !== false && subjectOf(component).shape?.kind === "image") {
+          tile.classList.add("pictured-tile", "chosen");
+          tile.prepend(valuePicture({ name: "image", parts: [], subject: subjectOf(component) }).element);
+        }
+        return tile;
+      }
       const known = its.filter((row) => links().has(row.key));
       const movers = known.flatMap((row) => links().tags(row.key)).filter((tag, i, all) => all.findIndex((other) => other.label === tag.label) === i);
       const armed = known.map((row) => links().armed(row.key)).find((colour) => colour !== undefined);
@@ -2024,7 +2037,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const by = amountFor(prefix);
         const amount = found.find(({ key }) => key === by);
         const its = by === undefined ? [] : found.filter((row) => row !== amount && row.key.startsWith(prefix.slice(0, prefix.indexOf(".") + 1)) && specOf(row.key)?.with === by.slice(by.indexOf(".") + 1));
-        return { key: prefix, label: amount?.label ?? label, colour: rows, amount, its };
+        return { key: prefix, label: label.replace(/(.) colour$/, "$1"), colour: rows, amount, its };
       });
       const theirs = new Set(parts.flatMap(({ amount, its }) => [...(amount === undefined ? [] : [amount]), ...its]));
       const whole = found.filter((row) => !theirs.has(row));
@@ -2065,6 +2078,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       if (open === undefined) room.append(...whole.map(lineOf));
       else {
         const { key: prefix, colour, amount, its } = open;
+        // Its tab says whose they are.
+        for (const row of [...(amount === undefined ? [] : [amount]), ...its]) {
+          if (row.label.startsWith(`${open.label} `)) row.element.querySelector(".knob-name")?.replaceChildren(row.label.slice(open.label.length + 1));
+        }
         if (takenFrom(prefix)?.own === false) room.append(colourTile(prefix, open.label));
         else {
           const areas = colourPicking(prefix);
