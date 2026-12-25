@@ -81,6 +81,7 @@ import { forgetScene, saveSceneSounds, saveSceneTempo, sceneSounds, sceneTempo, 
 import { keepBehind } from "./behind.ts";
 import { forgetStill, keepPlace, sceneIsAt, type Here } from "./opening.ts";
 import { playedRoom, playScale } from "./room.ts";
+import { historyOf, keepHistory, readBack } from "./undo-kept.ts";
 import { CANVAS, copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, saveMine, stashDeleted, type MineEntry } from "./scenes/mine.ts";
 import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
 import { caught, lineLabel, linesAt, spanOf, type Middle, type MiddleLine } from "./ui/middles.ts";
@@ -249,6 +250,7 @@ function edited(): void {
     if (refused !== undefined) say(refused);
     forgetStill(sceneName);
     showHistory();
+    if (mine) void keepHistory(sceneName, history);
   });
 }
 /**
@@ -329,10 +331,23 @@ function replay(at: number): void {
   }
   needsDraw = true;
   showHistory();
+  if (mine) void keepHistory(sceneName, history);
 }
 docUndo.addEventListener("click", () => replay(history.at - 1));
 docRedo.addEventListener("click", () => replay(history.at + 1));
 showHistory();
+// What was done before the page was loaded again can still be undone; an edit made while it is read comes after it.
+if (mine) {
+  const [name, now] = [sceneName, history.states[0]!];
+  void historyOf(name).then((read) => {
+    const before = readBack(read, now);
+    if (before === undefined || sceneName !== name) return;
+    const since = history.states.slice(1);
+    history.states = [...before.states.slice(0, before.at + 1), ...(since.length > 0 ? since : before.states.slice(before.at + 1))];
+    history.at += before.at;
+    showHistory();
+  });
+}
 
 // The app reads the inputs the scene defines, never a fixed list (docs/signals-plan.md).
 useInputs(world.inputs);
@@ -1653,7 +1668,7 @@ const metronome = sources.find((source) => source.name === "metronome")!;
   const kept = sceneTempo(sceneName);
   if (kept !== undefined) setTempoPeriod(60 / kept);
 }
-const transport = attachTransport(document.querySelector("#topbar")!, {
+const transport = attachTransport(document.querySelector("#topbar")!, document.querySelector("#frameTime")!, {
   tempo: () => ({ period: metronome.settings.period!.value, on: metronome.state !== undefined }),
   setPeriod: setTempoPeriod,
   changed: () => {

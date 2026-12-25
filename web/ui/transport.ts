@@ -42,13 +42,12 @@ export function clock(seconds: number): string {
   return `${Math.floor(tenths / 600)}:${pad(Math.floor(tenths / 10) % 60, 2)}.${tenths % 10}`;
 }
 
-export function attachTransport(bar: HTMLElement, hooks: TransportHooks): Transport {
+export function attachTransport(bar: HTMLElement, meter: HTMLElement, hooks: TransportHooks): Transport {
   const play = bar.querySelector<HTMLButtonElement>("[data-transport=play]")!;
   const step = bar.querySelector<HTMLButtonElement>("[data-transport=step]")!;
   const time = bar.querySelector<HTMLElement>("[data-transport=clock]")!;
   const bpm = bar.querySelector<HTMLInputElement>("[data-transport=bpm]")!;
   const drives = bar.querySelector<HTMLElement>("[data-transport=drives]")!;
-  const meter = bar.querySelector<HTMLElement>("[data-transport=meter]")!;
   let paused = false;
   let steps = 0;
   let shownAt = -Infinity;

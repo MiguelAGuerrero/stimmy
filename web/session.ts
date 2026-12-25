@@ -338,7 +338,7 @@ export async function openSession(container: HTMLElement): Promise<void> {
     into.append(it);
     return it;
   };
-  button(container.querySelector(".session-room")!, "session-studio", "Studio", "faders").addEventListener("click", () => (location.href = studioAt().href));
+  button(container.querySelector(".session-room")!, "session-studio", "Studio", "edit").addEventListener("click", () => (location.href = studioAt().href));
 
   // ---- the strip under the scene: on, back, and its name, which goes with a finger along it
   const strip = container.querySelector<HTMLElement>(".session-strip")!;
