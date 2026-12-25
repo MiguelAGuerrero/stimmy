@@ -335,7 +335,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** One row of what there is, as a toolbar, where the drawer is at its lowest (docs/mockups/drawer-heights.html). */
   let bare = false;
   /** Only a phone upright has the three heights (web/index.html). */
-  const upright = window.matchMedia("(max-width: 799px) and (min-height: 501px)");
+  const upright = window.matchMedia("(max-width: 899px) and (min-height: 501px)");
   /** The page runs: before that, what a drawer at its highest draws reads what the page has not made yet. */
   let begun = false;
   const grab = el("button", "focus-grab");

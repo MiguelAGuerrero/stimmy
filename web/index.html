@@ -94,12 +94,12 @@
       /* Over a scene held behind it (behind.ts): the scene keeps its layout, so it is back at once. */
       html[data-at="over"] body > :not(#launcher, #noStart, #opening) { visibility: hidden !important; }
       #launcher { position: fixed; inset: 0; z-index: 80; background: #07070c; }
-      #launcher .launch-page { box-sizing: border-box; max-width: 1080px; margin: 0 auto; padding: calc(var(--s6) + env(safe-area-inset-top)) calc(var(--s4) + env(safe-area-inset-right)) calc(var(--s6) + env(safe-area-inset-bottom)) calc(var(--s4) + env(safe-area-inset-left)); }
+      #launcher .launch-page { box-sizing: border-box; max-width: 1760px; margin: 0 auto; padding: calc(var(--s6) + env(safe-area-inset-top)) calc(var(--s4) + env(safe-area-inset-right)) calc(var(--s6) + env(safe-area-inset-bottom)) calc(var(--s4) + env(safe-area-inset-left)); }
       #launcher h1 { margin: 0; font-size: var(--t-head); }
       #launcher .launch-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--s4); }
       #launcher .launch-session { display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s4) 0 var(--s3); color: var(--text); background: var(--raised); border: 1px solid var(--line2); border-radius: 22px; }
       #launcher h2 { margin: var(--s6) 0 var(--s3); font-size: var(--t-body); font-weight: 600; color: var(--dim); }
-      .launch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: var(--s4) var(--s3); }
+      .launch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(128px, 11vw, 200px), 1fr)); gap: var(--s4) var(--s3); }
       #launcher button { padding: 0; background: none; border: 0; text-align: left; cursor: pointer; }
       /* Pictures on their way (render/arrived.ts): the place of one not drawn yet, a light passing over it; the picture fades in over that. Moved by
          transform alone, so it goes on while the page is busy drawing them. With Reduce Motion the place is only lighter. */
@@ -1410,14 +1410,14 @@
       .split:hover, .split:active { background: rgba(85, 104, 216, 0.4); }
       #inspectorDock > .split { top: 0; bottom: 0; left: -3px; width: 6px; cursor: col-resize; }
       #dock > .split { left: 0; right: 0; top: -3px; height: 6px; cursor: row-resize; }
-      @media (min-width: 800px) and (min-height: 501px) {
+      @media (min-width: 900px) and (min-height: 501px) {
         body[data-mode="edit"] { display: grid; grid-template-columns: minmax(0, 1fr) var(--right, 360px);
           grid-template-rows: var(--top) minmax(0, 1fr) var(--bottom, 240px); grid-template-areas: "top top" "centre right" "dock right"; }
         /* A sound open: room for its wave and first lanes, unless the dock was sized by hand. */
         body[data-mode="edit"][data-sound-open]:has(#dock [data-panel="sounds"]:not([hidden])) { grid-template-rows: var(--top) minmax(0, 1fr) var(--bottom, clamp(240px, 46vh, 440px)); }
       }
       /* Phone: the scene under a top bar, panels as drawers. */
-      @media (max-width: 799px), (max-height: 500px) {
+      @media (max-width: 899px), (max-height: 500px) {
         #topbar { position: fixed; top: 0; left: 0; right: 0; z-index: 3; }
         #centre { position: fixed; top: var(--top); bottom: var(--inset); left: 0; right: 0; }
         #centre > .tabs, .split, #dock > .tabs, .transport .tempo { display: none; }
@@ -1427,7 +1427,7 @@
       }
       /* The views at the drawer's foot on a phone, within a thumb's reach whatever its height (docs/mockups/drawer-tools.png; the owner:
          "my thumb doesn't like to go up where the ribbon is"): a tray of their own under what they switch. */
-      @media (max-width: 799px), (max-height: 500px) {
+      @media (max-width: 899px), (max-height: 500px) {
         .focus-bar { padding-bottom: 0; }
         .focus-bar > .focus-who { order: 8; padding: 0 4px; }
         .focus-bar > .canvas-views { order: 9; height: 52px; margin: 6px 0 8px; padding: 3px; gap: 2px; border: 1px solid var(--line2); border-radius: 16px; background: var(--raised); }
@@ -1459,11 +1459,11 @@
         .focus-bar[data-lay="low"]:not([data-bar], .in-state):has(> .canvas-views:not([hidden])) > :is(.focus-body, .focus-beside) { display: none; }
       }
       /* The Graph stands over the scene there, and what is on the scene goes with it. */
-      @media (max-width: 799px), (max-height: 500px) { #centre:has(#patch:not([hidden])) .canvas-actions { display: none; } }
+      @media (max-width: 899px), (max-height: 500px) { #centre:has(#patch:not([hidden])) .canvas-actions { display: none; } }
       /* Stopped, there is a step to ask for: Play gives its word up for it, and the scene keeps its name. */
       @media (max-width: 500px) { body:not([data-mode="play"]):has([data-paused]) #mode { width: 40px; padding: 0; font-size: 0; justify-content: center; } }
       /* The scene ends where the drawer begins, whichever it is. */
-      @media (max-width: 799px) and (min-height: 501px) {
+      @media (max-width: 899px) and (min-height: 501px) {
         /* Whether a drawer or the focus bar stands there, or for a frame neither: the scene's size never waits on which (the owner: "Switching between sounds and scene causes a layout shift"). */
         body:not([data-mode="play"], [data-preview], [data-sound-open]) #centre { bottom: calc(var(--inset) + var(--drawer)); }
         .focus-bar { position: fixed; z-index: 2; left: 0; right: 0; bottom: var(--inset); border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 var(--inset) 0 var(--panel), 0 -8px 30px rgba(0, 0, 0, 0.5); }
@@ -1637,7 +1637,7 @@
       /* The loop editor (web/ui/loop-editor.ts, docs/mockups/loop-editor.html): a sheet as Mix is, taller. */
       .mix.loop-editor { top: 24%; }
       /* On a desktop, cards over the pad, the scene in view above them; the loop editor wider, for its grid. */
-      @media (min-width: 800px) and (min-height: 501px) {
+      @media (min-width: 900px) and (min-height: 501px) {
         .mix { left: 50%; right: auto; top: auto; bottom: 16px; width: min(100vw - 32px, 760px); height: min(46vh, 420px); transform: translateX(-50%); border: 1px solid #262a3d; border-radius: 22px; }
         .mix:not(.loop-editor), body:has(#looper.folded) .mix:not(.loop-editor) { bottom: calc(24px + min(36vh, 300px)); height: min(46vh, 420px, 100vh - min(36vh, 300px) - 40px); padding-bottom: 10px; }
         .mix.loop-editor { top: auto; width: min(100vw - 32px, 1100px); height: min(48vh, 480px); }
@@ -1782,7 +1782,7 @@
 
       /* The trail and siblings over All properties, on a phone (main.ts, showTrail): the focus bar's own. A desktop has the bar beside it. */
       #crumbs { display: none; }
-      @media (max-width: 799px), (max-height: 500px) {
+      @media (max-width: 899px), (max-height: 500px) {
         #inspectorDock > h2, #inspectorDock > #hierarchyRows { display: none; }
         #crumbs { flex: none; display: block; padding: 8px calc(12px + env(safe-area-inset-right)) 6px calc(12px + env(safe-area-inset-left)); border-bottom: 1px solid var(--line); }
         /* One component's lanes: the trail names it, so its folder's head does not. */
@@ -1795,7 +1795,10 @@
       #inspectorDock > #hierarchyRows { display: none; }
       #inspectorDock > .focus-bar { border-top: 0; border-bottom: 1px solid var(--line); }
       /* A thing's states have the whole panel while they are open: the diagram needs the room. */
-      @media (min-width: 800px) and (min-height: 501px) {
+      @media (min-width: 900px) and (min-height: 501px) {
+        /* What is chosen has half the panel, so its values show rather than one row of them. */
+        #inspectorDock { --drawer: clamp(272px, 54vh, 620px); }
+        #inspectorDock > .focus-bar { flex: none; }
         body:is([data-states], [data-voice]):not([data-mode="play"]) #inspectorDock > .body { display: none; }
         body:is([data-states], [data-voice]) #inspectorDock > .focus-bar { flex: 1; height: auto; min-height: 0; border-bottom: 0; }
       }
@@ -1813,7 +1816,7 @@
       .tree .hidden > .row-line .pick { opacity: 0.4; }
       .tree .by-parent > .row-line .eye { opacity: 0.4; }
       .row-line .eye[aria-pressed="true"] { color: #ff8c9a; opacity: 1; }
-      @media (max-width: 799px), (max-height: 500px) { .row-line { grid-template-columns: minmax(0, 1fr) 44px; } .row-line .pick, .row-line .eye { min-height: var(--row); } .row-line .eye { width: 44px; height: 44px; } }
+      @media (max-width: 899px), (max-height: 500px) { .row-line { grid-template-columns: minmax(0, 1fr) 44px; } .row-line .pick, .row-line .eye { min-height: var(--row); } .row-line .eye { width: 44px; height: 44px; } }
       /* A level as a thin bar (the Graph's parameters). */
       .meter { position: relative; height: 4px; overflow: hidden; background: #1c1f30; border-radius: 2px; }
       .meter i { position: absolute; inset: 0; background: #6bdfb0; transform: scaleX(0); transform-origin: left; }
@@ -1829,7 +1832,7 @@
       #patch .crumbs button.on { opacity: 1; font-weight: 600; background: #1c1f30; }
       #patch .crumbs i { font-style: normal; opacity: 0.4; }
       #patch .graph-close { width: 44px; height: 44px; font-size: 20px; background: none; border: 0; }
-      @media (min-width: 800px) and (min-height: 501px) { #patch .graph-close { display: none; } }
+      @media (min-width: 900px) and (min-height: 501px) { #patch .graph-close { display: none; } }
       #patch .graph-split { display: flex; flex: 1 1 auto; min-height: 0; }
       #patch .graph-main { flex: 1 1 auto; padding: 4px calc(12px + env(safe-area-inset-right)) 16px calc(12px + env(safe-area-inset-left)); }
       #patch .graph-detail { flex: 0 0 300px; border-left: 1px solid var(--line); background: var(--panel); }
@@ -2025,7 +2028,7 @@
       #patch .detail-body { padding: 0 14px 14px; }
       #patch .link-edit { padding: 6px 0 8px; border-bottom: 1px solid #1f2234; }
       #patch .link-edit > b { font-size: 12px; opacity: 0.7; }
-      @media (max-width: 799px), (max-height: 500px) {
+      @media (max-width: 899px), (max-height: 500px) {
         #patch .graph-split { position: relative; }
         #patch .graph-detail { position: absolute; left: 0; right: 0; bottom: 0; max-height: 62%; border: 0; border-top: 1px solid #3a4066; border-radius: 16px 16px 0 0; box-shadow: 0 -10px 30px #000a; }
         #patch .feed-row { grid-template-columns: auto minmax(0, 1fr) 7.5em; gap: 8px; padding: 8px; margin: 6px 0; background: #12131f; border: 1px solid #1f2234; border-radius: 10px; }
@@ -2083,7 +2086,7 @@
       .pair-num .num-fill { background: #a77c3a; }
       .num-why { margin: 2px 0 0; color: #ff8c9a; font-size: 12px; }
       .num-why:empty { display: none; }
-      @media (max-width: 799px), (max-height: 500px) { .num-rail { height: 40px; } .num-rail::before { top: 18px; } .num-fill { top: 18px; } .num-rail .segment { top: 17px; } .num-zero { top: 14px; } .num-now { top: 13px; } .num-thumb { top: 8px; width: 24px; height: 24px; margin-left: -12px; } }
+      @media (max-width: 899px), (max-height: 500px) { .num-rail { height: 40px; } .num-rail::before { top: 18px; } .num-fill { top: 18px; } .num-rail .segment { top: 17px; } .num-zero { top: 14px; } .num-now { top: 13px; } .num-thumb { top: 8px; width: 24px; height: 24px; margin-left: -12px; } }
 
       /* The Inspector. */
       .inspector-head { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) 0 var(--s1); }
@@ -2143,7 +2146,7 @@
       .lane-filters .filter[aria-pressed="true"] b { color: #c9d2ff; }
       .lane-filters .grow { flex: 1; }
       .lane-filters .find { flex: none; width: 36px; height: 36px; padding: 0; }
-      @media (min-width: 800px) and (min-height: 501px) { .lane-filters { gap: 4px; } .lane-filters .filter { padding: 0 8px; } }
+      @media (min-width: 900px) and (min-height: 501px) { .lane-filters { gap: 4px; } .lane-filters .filter { padding: 0 8px; } }
       .lane-search { display: block; width: 100%; height: 36px; margin: var(--s2) 0; padding: 0 var(--s2); box-sizing: border-box; background: #0a0b12; color: inherit; border: 1px solid var(--line2); border-radius: var(--r1); font: inherit; }
       .lane-search[hidden] { display: none; }
       .lanes { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--s3)); }
@@ -2381,7 +2384,7 @@
       .timeline { height: 100%; min-height: 0; }
       .timeline canvas { display: block; width: 100%; height: 100%; }
       /* Phone: the drawer holds the Timeline over the Console, each its own part, the Console scrolling alone. */
-      @media (max-width: 799px), (max-height: 500px) {
+      @media (max-width: 899px), (max-height: 500px) {
         #dock > .body:has(> .timeline:not([hidden])) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
         #dock > .body > .timeline { flex: 0 0 45%; height: auto; }
         /* The one sheet whose body splits: the Console is its scroll area, by the sheet contract's rules. */
@@ -2438,7 +2441,7 @@
       ol.log li { display: grid; grid-template-columns: 4.5em 8em 8em minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 2px 0; border-bottom: 1px solid #16182a; }
       ol.log li > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
       ol.log .at, ol.log .carried { opacity: 0.6; }
-      @media (max-width: 799px), (max-height: 500px) { ol.log li { grid-template-columns: 4em 6em minmax(0, 1fr); } ol.log .carried, ol.log .did { grid-column: 2 / -1; } }
+      @media (max-width: 899px), (max-height: 500px) { ol.log li { grid-template-columns: 4em 6em minmax(0, 1fr); } ol.log .carried, ol.log .did { grid-column: 2 / -1; } }
       .project { display: flex; flex-wrap: wrap; gap: 4px 28px; }
       .project section { flex: 1 1 220px; }
       ul.items { margin: 0; padding: 0; list-style: none; font-size: 12px; }
@@ -2456,7 +2459,7 @@
       @media (pointer: coarse) { .debug-views button { min-height: 44px; } }
       /* On a phone, the way back from the Timeline to the Debug section that opened it. */
       .dock-back { display: none; }
-      @media (max-width: 799px), (max-height: 500px) {
+      @media (max-width: 899px), (max-height: 500px) {
         #dock:has(> .body > .timeline:not([hidden])) > .dock-back { display: flex; align-items: center; gap: 4px; align-self: flex-start; min-height: 44px; padding: 0 var(--s4) 0 calc(var(--s3) + env(safe-area-inset-left)); font-size: 13px; background: none; border: 0; color: var(--dim); }
       }
       #data { margin: 6px 0 8px; white-space: pre; font: 11px ui-monospace, Menlo, Consolas, monospace; }
@@ -2469,20 +2472,20 @@
       .sounds-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0; }
       .sounds .sounds-bar :is(.even, .make, .import) { order: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 32px; height: 32px; padding: 0 10px; background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r1); color: var(--text); font-size: var(--t-body); }
       .sounds .sounds-bar .sounds-back { order: 0; display: none; place-items: center; width: 40px; height: 40px; margin-left: -10px; padding: 0; background: none; border: 0; color: var(--dim); }
-      @media (max-width: 799px), (max-height: 500px) { .sounds .sounds-bar .sounds-back { display: grid; } .sounds-bar .sounds-back + b { order: 0; font-size: var(--t-title); } }
-      @media (min-width: 800px) and (min-height: 501px) { .sounds-bar .sounds-back + b { display: none; } }
+      @media (max-width: 899px), (max-height: 500px) { .sounds .sounds-bar .sounds-back { display: grid; } .sounds-bar .sounds-back + b { order: 0; font-size: var(--t-title); } }
+      @media (min-width: 900px) and (min-height: 501px) { .sounds-bar .sounds-back + b { display: none; } }
       .sounds .sounds-bar .import { background: #232850; border-color: var(--accent); font-weight: 600; }
       .sounds .sounds-bar .even { margin-left: auto; }
       .sounds .sounds-bar .even[hidden] { display: none; }
       .sounds .sounds-bar .even[hidden] + .make { margin-left: auto; }
       .sounds .sounds-bar .status { order: 2; flex: 1 0 100%; margin: 0; font-size: 12px; color: var(--dim); }
       .sounds .sounds-bar .status:empty { display: none; }
-      @media (max-width: 799px) { .sounds .sounds-bar .even { width: 32px; padding: 0; } .sounds .sounds-bar .even .label { display: none; } }
+      @media (max-width: 899px) { .sounds .sounds-bar .even { width: 32px; padding: 0; } .sounds .sounds-bar .even .label { display: none; } }
       .sounds:has(.empty:not([hidden])) .sounds-bar .make { display: none; }
       .sounds .clip-top :is(.remake, .sequence) { display: inline-grid; place-items: center; flex: none; width: 40px; min-height: 40px; padding: 0; }
       .sounds .clip-top :is(.remake, .sequence)[hidden] { display: none; }
       /* On a larger screen the list stays, so of the title bar only what is made of the chosen sound shows. */
-      @media (min-width: 800px) and (min-height: 501px) { .sounds:not(:has(> .empty:not([hidden]))) .clip-top { display: flex; align-items: center; gap: var(--s2); } .sounds .clip-top > :not(.clip-title, .remake, .sequence) { display: none; } .sounds .clip-top .clip-title { font-weight: 600; } }
+      @media (min-width: 900px) and (min-height: 501px) { .sounds:not(:has(> .empty:not([hidden]))) .clip-top { display: flex; align-items: center; gap: var(--s2); } .sounds .clip-top > :not(.clip-title, .remake, .sequence) { display: none; } .sounds .clip-top .clip-title { font-weight: 600; } }
       .sounds:has(.empty:not([hidden])) .sounds-bar .import { display: none; }
       .sounds .empty { display: grid; justify-items: center; align-content: center; gap: var(--s2); padding: var(--s2) 0; text-align: center; }
       .sounds .empty[hidden] { display: none; }
@@ -2510,7 +2513,7 @@
       .sounds .kept, .sounds .hint { margin: 2px 0; font-size: 11px; opacity: 0.7; }
       ul.sound-list { margin: 4px 0 8px; padding: 0; list-style: none; }
       /* On a desktop's wide dock, as many columns of sounds as fit. */
-      @media (min-width: 800px) and (min-height: 501px) { ul.sound-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap: 4px var(--s4); align-items: start; } }
+      @media (min-width: 900px) and (min-height: 501px) { ul.sound-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap: 4px var(--s4); align-items: start; } }
       ul.sound-list li { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 0 8px; padding: 4px; border-radius: 8px; }
       ul.sound-list li.chosen { background: #1a1d2e; }
       ul.sound-list .play, ul.sound-list .delete { width: 44px; height: 44px; padding: 0; }
@@ -2521,7 +2524,7 @@
       .synth, .synth * { box-sizing: border-box; }
       .synth { position: fixed; inset: 0; z-index: 40; background: var(--panel); color: var(--text); font-size: var(--t-body); }
       .synth[hidden] { display: none; }
-      @media (min-width: 800px) and (min-height: 501px) { .synth { left: auto; width: 420px; border-left: 1px solid var(--line2); box-shadow: -20px 0 40px #0008; } }
+      @media (min-width: 900px) and (min-height: 501px) { .synth { left: auto; width: 420px; border-left: 1px solid var(--line2); box-shadow: -20px 0 40px #0008; } }
       .synth button { font: inherit; color: inherit; }
       .synth-top { display: flex; align-items: center; gap: var(--s2); min-height: 52px; padding: env(safe-area-inset-top) var(--s3) 0; border-bottom: 1px solid var(--line); }
       .synth-top .back { min-height: 40px; padding: 0 4px; background: none; border: 0; color: var(--accent); font-size: var(--t-title); }
@@ -2798,11 +2801,11 @@
       body[data-over-pad] #looper { visibility: hidden; }
       body[data-over-pad] #dock > :is(.tabs, .split, .dock-back) { display: none; }
       @media (max-height: 500px) { body[data-over-pad] #dock { left: auto; top: 0; width: min(46vw, 420px); height: auto; padding-top: env(safe-area-inset-top); border-top: 0; border-left: 1px solid #343a5c; border-radius: 0; } }
-      @media (min-width: 800px) and (min-height: 501px) {
+      @media (min-width: 900px) and (min-height: 501px) {
         body[data-over-pad] #dock { left: 50%; right: auto; bottom: 16px; width: min(100vw - 32px, 672px); height: min(46vh, 420px); transform: translateX(-50%); border: 1px solid var(--line2); border-radius: 22px; overflow: hidden; }
       }
       /* On a desktop the pad floats centred under the scene, as wide as its zones need, no taller than a hand of them. */
-      @media (min-width: 800px) and (min-height: 501px) {
+      @media (min-width: 900px) and (min-height: 501px) {
         #looper { left: 50%; right: auto; bottom: 16px; width: min(100vw - 32px, max(720px, var(--zone-columns-wide, 1) * 210px)); height: min(36vh, 300px); padding: 10px 12px 12px;
           transform: translateX(-50%); border: 1px solid var(--line); border-radius: 22px; background: #0b0c12d9; }
         #looper.folded { background: #0b0c12d9; }
@@ -2821,7 +2824,7 @@
       .mark-bar .icon { font-size: 15px; line-height: 1; }
       .mark-bar .label { font-size: 12px; }
       /* A larger screen's lanes are always edited, and its toolbar clears them all. */
-      @media (min-width: 800px) and (min-height: 501px) { .mark-bar :is(.edit-lane, .clear-lane) { display: none; } }
+      @media (min-width: 900px) and (min-height: 501px) { .mark-bar :is(.edit-lane, .clear-lane) { display: none; } }
       .mark-bar .record[aria-pressed="true"], .mark-bar .record[aria-pressed="true"]:hover:not(:disabled) { background: #5a1f2c; border-color: #ff8c9a; }
       .mark-bar .trim .icon, .mark-bar .trim-silence .icon { color: #ffd35a; }
       /* Icon-only where the icon says it: play, the tools, undo and redo, zoom. */
@@ -2833,7 +2836,7 @@
       /* On a phone, an editor's toolbar (docs/mockups/sound-toolbar.html, the owner's choice):
          one row of icons in groups, named by a long press, over a row of worded actions,
          what the job is for. Undo and Redo stand in the title bar, Clear all behind its ⋯. */
-      @media (max-width: 799px), (max-height: 500px) {
+      @media (max-width: 899px), (max-height: 500px) {
         .mark-bar { position: relative; isolation: isolate; flex-wrap: wrap; gap: 8px 0; padding: 0; background: none; border: 0; }
         .mark-bar::before { content: ""; position: absolute; z-index: -1; left: 0; right: 0; top: 0; height: 44px; box-sizing: border-box; background: #151726; border: 1px solid #23263a; border-radius: var(--r2); }
         .mark-bar [role="group"] { align-items: center; height: 44px; gap: 0; padding: 0 2px; }
@@ -2901,7 +2904,7 @@
       /* The beat and hold lanes are edited sideways: a vertical swipe on them scrolls the drawer (46.L8). */
       .clip-grid .lane.moments, .clip-grid .lane.spans { touch-action: pan-y; }
       /* On a phone a lane being edited keeps its touches, as a level lane's: the beat lane, the hold lane, and the wave while trimming. A finger wanders a little up or down; were the sheet allowed to scroll then, the browser would cancel the touch, dropping a trim handle or a hold's edge mid-drag and placing no beat. A sideways drag still scrolls the lane. */
-      @media (max-width: 799px), (max-height: 500px) {
+      @media (max-width: 899px), (max-height: 500px) {
         .clip-grid .lane.moments, .clip-grid .lane.spans, .clip[data-tool="wave"] .clip-grid .wave-lane { touch-action: none; }
         /* Not being edited, a lane has nothing to drop: up and down scrolls the sheet. */
         .clip:not([data-editing]) .clip-grid .lane { touch-action: pan-y; cursor: grab; }
@@ -3015,7 +3018,7 @@
       .preview-layer { position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-end; justify-content: center; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
       .preview-layer[hidden] { display: none; }
       .preview-back { min-height: 48px; padding: 0 22px; font-size: 16px; color: #e8ebff; background: #1c1f30e0; border: 1px solid #4a5280; border-radius: 24px; }
-      @media (max-width: 799px), (max-height: 500px) {
+      @media (max-width: 899px), (max-height: 500px) {
         .sounds[data-open] > :not(.clip-top, .clip) { display: none !important; }
         /* An open sound fills the screen, its own context: the list stays in the drawer (the owner's choice).
            It is a sheet (ui/sounds.ts marks it): its title bar on top, and under it its body scrolls. */
@@ -3130,6 +3133,9 @@
          16 px, or iOS zooms in on it and stays zoomed, pushing the page off screen. */
       @media (pointer: coarse) {
         input:not([type="checkbox"]):not([type="range"]):not([type="file"]), select, textarea { font-size: 16px !important; }
+        /* What is pressed most is 44 px to a finger, whatever it looks: past its edge where it is smaller. */
+        :is(#topbar button, .focus-back) { position: relative; }
+        :is(#topbar button, #sceneTry, #sceneBare, .focus-back)::after { content: ""; position: absolute; top: 50%; left: 50%; width: 100%; min-width: 44px; height: 44px; transform: translate(-50%, -50%); }
       }
     </style>
   </head>

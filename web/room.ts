@@ -2,14 +2,14 @@
 // what the editor's canvas is the size of (main.ts), and what is known of a
 // scene before its page has loaded, for the picture that stands for it (opening.ts).
 
-/** A phone, upright or on its side. */
-export const PHONE = "(max-width: 799px), (max-height: 500px)";
+/** A phone, upright or on its side, and a tablet upright: the scene over a drawer, not beside a panel that would leave it less than half. */
+export const PHONE = "(max-width: 899px), (max-height: 500px)";
 
 /** The room a scene is made for, in CSS pixels, and the most it is enlarged to fill more. */
 const MADE_FOR = 480;
 const LARGEST = 2;
-/** How large a scene pixel is drawn in Play, in this much room: 1 on a phone, larger where there is more. */
-export const playScale = (width: number, height: number): number => (matchMedia(PHONE).matches ? 1 : Math.min(Math.max(Math.min(width, height) / MADE_FOR, 1), LARGEST));
+/** How large a scene pixel is drawn in Play, in this much room: 1 on a phone, larger where there is more, a small tablet included. */
+export const playScale = (width: number, height: number): number => Math.min(Math.max(Math.min(width, height) / MADE_FOR, 1), LARGEST);
 
 /** The narrowest room a scene is whole in, drawn at its own size: a phone's width. */
 const WHOLE_IN = 390;
