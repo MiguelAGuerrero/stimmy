@@ -591,8 +591,8 @@ function childName(made: Made): string {
 
 /** A root without where it is nested, its path and who answers it, and a way to put them back. */
 function unrooted(root: ArrangementRoot): { made: Made; back: (made: Arrangement | EntryUse) => ArrangementRoot } {
-  const { parent, path, reach, ...made } = root;
-  return { made: made as Made, back: (next) => ({ ...next, ...(parent === undefined ? {} : { parent }), ...(path === undefined ? {} : { path }), ...(reach === undefined ? {} : { reach }) }) };
+  const { parent, path, reach, main, ...made } = root;
+  return { made: made as Made, back: (next) => ({ ...next, ...(main === undefined ? {} : { main }), ...(parent === undefined ? {} : { parent }), ...(path === undefined ? {} : { path }), ...(reach === undefined ? {} : { reach }) }) };
 }
 
 /**
@@ -864,7 +864,7 @@ export function pathSplit(path: PathSettings | undefined): { readonly place?: Pa
 export function wrappedIn(definition: EntityDefinition, group: string, at: readonly string[], into: string, registry: Registry): { readonly definition: EntityDefinition; readonly group: string; readonly at: readonly string[]; readonly next: string | undefined } {
   const root = definition.arrangements![group]!;
   const whole = at.length === 0;
-  const { parent, path, ...bare } = root;
+  const { parent, path, main: _main, ...bare } = root;
   const made = whole ? (bare as Made) : madeAt(root, at);
   if (made === undefined || isHole(made)) throw new Error("there is nothing here to put in a layout");
   // How it sits in the slot it is in goes to what takes its place.

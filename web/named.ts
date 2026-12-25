@@ -4,9 +4,16 @@
 // no other. One is published to the library with what it needs; the library's
 // are offered in every scene, and a scene that uses one is given a copy
 // (`withCopies`), so that nothing done to the library changes it. Each copy
-// remembers how the library's was as it was taken or published (`took`, a
-// print of it): where the library's is another now, that is an update, offered
-// and never applied by itself.
+// remembers how the library's was as it was taken (`took`, a print of it):
+// where the library's is another now, that is an update, offered and never
+// applied by itself.
+//
+// A component has one main, in the scene it was made in: the only place it is
+// changed. It is a group there (`ArrangementRoot.main`) or a page of its own.
+// Everything that uses it is an instance. Put in the library, the library's is
+// a copy of the main and knows where that is (`Part.home`), and follows it
+// (`shareMains`); another scene has a copy that remembers what it took, and
+// is changed only by an update. A main whose scene is gone is the library's.
 //
 // A copy goes by the library's key, so what uses it reads the same whichever
 // it is, and the scene's stands over the library's.
@@ -14,6 +21,7 @@
 import { FUNCTIONS, withOwn, type LibraryEntry, type OwnFunction, type OwnFunctions, type SceneDefinition } from "../src/scene/index.ts";
 import { keepFormulas, libraryFormulas } from "./kept-formulas.ts";
 import { FORMER, freshKey, freshLabel, isPartKey, keepParts, ownParts, partEntry, partOf, type Named, type Part } from "./parts.ts";
+import { mineScenes } from "./scenes/mine.ts";
 
 /** How the library's was when the scene's copy was last the same as it. */
 interface Copied {
@@ -22,7 +30,16 @@ interface Copied {
 type Component = LibraryEntry & Copied;
 type SceneFormula = OwnFunction & Copied;
 
-/** How one of the scene's stands to the library's of its name. */
+/** How one of the scene's components stands to the library's. */
+export interface ComponentStanding {
+  /** Its main is this scene's: it is changed here. */
+  readonly main: boolean;
+  /** It is in the library. */
+  readonly library: boolean;
+  /** The library's has changed since this one was taken from it. */
+  readonly update: boolean;
+}
+/** How one of the scene's formulas stands to the library's of its name. */
 export interface InLibrary {
   /** It is there, the same as here or another version. */
   readonly library: boolean;
@@ -110,10 +127,29 @@ const standingOf = (here: string, there: string | undefined, took: string | unde
   there === undefined ? { library: false, update: false, publish: true }
   : here === there ? { library: true, update: false, publish: false }
   : { library: true, update: took !== undefined && took !== there, publish: took === undefined || took !== here };
-/** How the scene's component `key` stands to the library's. */
-export function componentStanding(key: string, scene: Named): InLibrary {
+/** Whether the main of the component `key` is in `scene`, called `name`: made in it, or its scene and the library's both gone. */
+function isMain(key: string, scene: Named, name: string, its: Named = library()): boolean {
+  const entry = scene.components?.[key] as Component | undefined;
+  if (entry === undefined) return false;
+  const there = its.components![key] === undefined ? undefined : componentPrint(key, its);
+  if (entry.took === undefined || there === undefined || ownParts()[key]!.home === name) return true;
+  // Changed by hand while every copy could be: it is one of the scene's own.
+  const now = componentPrint(key, scene);
+  return now !== entry.took && now !== there;
+}
+/** How the component `key` of `scene`, called `name`, stands to the library's. */
+export function componentStanding(key: string, scene: Named, name: string): ComponentStanding {
   const its = library();
-  return standingOf(componentPrint(key, scene), its.components![key] === undefined ? undefined : componentPrint(key, its), (scene.components?.[key] as Component | undefined)?.took);
+  if (isMain(key, scene, name, its)) return { main: true, library: ownParts()[key]?.home === name, update: false };
+  const there = componentPrint(key, its);
+  return { main: false, library: true, update: there !== componentPrint(key, scene) };
+}
+/** Where the main of the component `key` is, seen from the scene `name`: that scene, another, or, with none, the library. */
+export function mainAt(key: string, scene: Named, name: string): { readonly scene?: string } {
+  if (isMain(key, scene, name)) return { scene: name };
+  const home = ownParts()[key]?.home;
+  const there = home === undefined ? undefined : mineScenes()[home]?.scene;
+  return there !== undefined && isMain(key, there, home!) ? { scene: home! } : {};
 }
 /** How the scene's formula `name` stands to the library's. */
 export function formulaStanding(name: string, { formulas = {} }: Named): InLibrary {
@@ -164,7 +200,7 @@ export function withCopies(scene: SceneDefinition, only?: "formulas"): SceneDefi
 /** `scene` with its component `from` called `to`. */
 export function rekeyed(scene: SceneDefinition, from: string, to: string): SceneDefinition {
   const walk = (value: unknown, key = ""): unknown =>
-    typeof value === "string" ? (key === "use" && value === from ? to : value)
+    typeof value === "string" ? ((key === "use" || key === "main") && value === from ? to : value)
     : Array.isArray(value) ? value.map((one) => walk(one, key))
     : value !== null && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([at, inner]) => [at, walk(inner, at)]))
     : value;
@@ -202,33 +238,50 @@ export function settledIn(scene: SceneDefinition): SceneDefinition {
 /** What publishing gives: the scene, its copy the library's now, or why it was not. */
 export type Done = { readonly scene: SceneDefinition; /** What a component goes by now. */ readonly key?: string } | { readonly refused: string };
 
-/** Publish the component `key` of `scene`, with the components and the formulas it uses. One of the library's that is another's of the same key stays, and this goes under a key of its own. */
-export function publishComponent(key: string, scene: SceneDefinition): Done {
+/** Put the component `key`, whose main is in `scene`, called `name`, in the library, with the components and the formulas it uses. One of the library's that is another's of the same key stays, and this goes under a key of its own. */
+export function publishComponent(key: string, scene: SceneDefinition, name: string): Done {
+  const stale = Object.keys(reached(scene.components ?? {}, { use: key }, componentsUsed)).find((it) => it !== key && componentStanding(it, scene, name).update);
+  if (stale !== undefined) return { refused: `${scene.components![stale]!.label ?? stale}, which it uses, has an update to take first` };
+  return put(key, scene, name);
+}
+function put(key: string, scene: SceneDefinition, name: string): Done {
   const all = ownParts();
-  let going = Object.keys(reached(scene.components ?? {}, { use: key }, componentsUsed));
+  // Those it uses whose main is elsewhere are the library's already.
+  let going = Object.keys(reached(scene.components ?? {}, { use: key }, componentsUsed)).filter((it) => isMain(it, scene, name));
   for (const it of [...going]) {
-    const { library: there, publish } = componentStanding(it, scene);
-    if (!there || !publish || (scene.components![it] as Component).took !== undefined) continue;
+    if (all[it] === undefined || all[it].home === name) continue;
     const to = freshKey();
     scene = rekeyed(scene, it, to);
     going = going.map((one) => (one === it ? to : one));
     if (it === key) key = to;
   }
-  const stale = going.find((it) => it !== key && componentStanding(it, scene).update);
-  if (stale !== undefined) return { refused: `${scene.components![stale]!.label ?? stale}, which it uses, has an update to take first` };
   const parts: Record<string, Part> = { ...all };
   const labels = Object.entries(all).filter(([it]) => !going.includes(it)).map(([, { label }]) => label);
   for (const it of going) {
     const functions = functionsOf(scene.components![it]!, scene.formulas ?? {});
     const { functions: _own, ...part } = partOf(scene.components![it]!);
     const carried = it !== key && (all[it] === undefined || all[it].carried === true);
-    parts[it] = { ...part, label: all[it] === undefined ? numbered(part.label, labels) : part.label, ...(Object.keys(functions).length === 0 ? {} : { functions }), ...(carried ? { carried: true } : {}) };
+    parts[it] = { ...part, home: name, label: numbered(part.label, labels), ...(Object.keys(functions).length === 0 ? {} : { functions }), ...(carried ? { carried: true } : {}) };
   }
   const refused = keepParts(parts);
   if (refused !== undefined) return { refused };
+  // The main took nothing: it is what the others take.
   const components = { ...scene.components };
-  for (const it of going) components[it] = { ...components[it]!, took: componentPrint(it, scene) } as Component;
+  for (const it of going) {
+    const { took: _took, ...bare } = components[it] as Component;
+    components[it] = bare;
+  }
   return { scene: { ...scene, components }, key };
+}
+/** The library's copies of the mains in the scene `name` made as those are in `scene`; why not, where they could not be kept. */
+export function shareMains(name: string, scene: SceneDefinition): string | undefined {
+  for (const [key, part] of Object.entries(ownParts())) {
+    if (part.home !== name || scene.components?.[key] === undefined) continue;
+    if (componentPrint(key, scene) === componentPrint(key, library()) && part.label === (scene.components[key].label ?? part.label)) continue;
+    const done = put(key, scene, name);
+    if ("refused" in done) return done.refused;
+  }
+  return undefined;
 }
 /** `label`, numbered where one of `labels` is that. */
 function numbered(label: string, labels: readonly string[]): string {
@@ -237,10 +290,12 @@ function numbered(label: string, labels: readonly string[]): string {
   return at;
 }
 
-/** Take the library's component `key` as it is now, with those it uses. */
-export function updateComponent(key: string, scene: SceneDefinition): SceneDefinition {
+/** `scene`, called `name`, with the library's component `key` as it is now, and those it uses; and those copied here that use it, which hold it. */
+export function updateComponent(key: string, scene: SceneDefinition, name: string): SceneDefinition {
   const its = library();
-  const taken = Object.fromEntries(Object.entries(reached(its.components!, { use: key }, componentsUsed)).map(([it, entry]): [string, Component] => [it, { ...entry, took: componentPrint(it, its) }]));
+  const holding = Object.keys(scene.components ?? {}).filter((it) => it !== key && !isMain(it, scene, name, its) && Object.hasOwn(reached(its.components!, { use: it }, componentsUsed), key));
+  const taking = Object.assign({}, ...[key, ...holding].map((it) => reached(its.components!, { use: it }, componentsUsed))) as Record<string, LibraryEntry>;
+  const taken = Object.fromEntries(Object.entries(taking).filter(([it]) => !isMain(it, scene, name, its)).map(([it, entry]): [string, Component] => [it, { ...entry, took: componentPrint(it, its) }]));
   return { ...scene, components: { ...scene.components, ...taken } };
 }
 

@@ -222,6 +222,8 @@ export interface SceneArriving {
   readonly play?: boolean;
   /** What is chosen as it opens, if not the first thing in it. */
   readonly entity?: string;
+  /** Gone to for the main of this component, a group in it. */
+  readonly main?: string;
 }
 
 /** What the last switch asked of this page, read once. */

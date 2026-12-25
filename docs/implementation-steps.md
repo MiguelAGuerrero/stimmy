@@ -6013,3 +6013,12 @@ Checked: the crawl again on what was changed, and what it had left out: long pre
 - **`inTime` and `offBeat`** are gone from the inputs a new scene starts with (`web/vocabulary.ts`): what counts as on the beat is a scene's to say, by a formula or an input it asks for itself, as Downbeat does. No built-in scene used them. The engine still gives them to a scene that asks, so one kept from before, whose inputs are written in it, plays as it did.
 
 Checked: type check, tests (`test/mine.test.ts` opens and plays such a kept scene), build, and an emulated iPhone 13. Not tried on a real phone.
+
+### Step 492: one main component, and its instances (the owner, of Publish and Update: "any scene that holds the component will broadcast changes to its own local instance rather than it being changes made on a template"; of what other scenes do: ask first)
+
+- **A group is made a component from its row**, in place, and is its main: editing it changes every instance in the scene at once (`ArrangementRoot.main`, `fromMains` in `web/parts.ts`). What Add gives is an instance.
+- **An instance has values of its own** over the main's (`sets`, `withSets` in `src/scene/component.ts`), each with a way back to the main's; a way to its main, in another scene too, and back; and Detach, which makes it shapes of the scene's own (`detachedAt`).
+- **＋ Library once**, on the main's row. The library then follows the main (`shareMains`, `web/named.ts`), and the instances in other scenes show Update, and stay as they were until it is pressed.
+- **Publish is gone** for components. A formula still has it.
+
+Checked: type check, tests, build, and the whole journey across two scenes on an emulated iPhone 13 (made, added, a value of its own, the main edited, undone and redone, in the library, taken in the other scene, gone to its main and back, updated, detached), and a desktop window. Not tried on a real phone.

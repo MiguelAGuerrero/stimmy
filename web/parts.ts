@@ -16,7 +16,7 @@ import { blankScene, broughtForward, mineScenes, saveMine } from "./scenes/mine.
 import { SINGER } from "./scenes/singer.ts";
 import { playedVoicesOf, voiceInput, voiceOf, wayTo } from "./ui/voices.ts";
 import { madeListed } from "./scenes/listed.ts";
-import { rackBy } from "./ui/compose.ts";
+import { pathSplit, rackBy } from "./ui/compose.ts";
 
 /** What a component keeps: one copy of its groups, by their names, and its motions (`SELF` where it is used). */
 export interface Part {
@@ -30,6 +30,8 @@ export interface Part {
   /** The values it takes, and what it is: only for one made in code. */
   readonly knobs?: Readonly<Record<string, KnobSpec>>;
   readonly about?: string;
+  /** The scene its main is in (scenes/mine.ts), where it is changed: this is a copy of it. Where that is gone, or it says none, it is changed here. */
+  readonly home?: string;
   /** Here only because another uses it, so it is not offered by itself. */
   readonly carried?: true;
   /** Kept since the list has been the order things are drawn in (scenes/listed.ts). */
@@ -195,7 +197,7 @@ export function partFrom(definition: EntityDefinition, on: readonly string[], gr
   const listed = definition.order?.filter((name) => groups.includes(name)) ?? [];
   for (const group of [...listed, ...groups.filter((name) => !listed.includes(name))]) {
     const root = definition.arrangements![group]!;
-    const { parent: _parent, ...made } = root;
+    const { parent: _parent, main: _main, ...made } = root;
     each[group] = withSlots(made as Made, registry, taken);
     for (const { component } of controlsOf(group, root, registry)) {
       names.set(component, component === group ? `${SELF} › ${group} (each)` : `${SELF} › ${component}`);
@@ -237,6 +239,27 @@ export function partFrom(definition: EntityDefinition, on: readonly string[], gr
   }));
   const charts = chartsNamed(Object.fromEntries(Object.entries(definition.charts ?? {}).filter(([at]) => (at === "" ? all : has.has(at)))), to);
   return { makes: { count: 1, each }, racks, ...(Object.keys(charts).length === 0 ? {} : { charts }), own };
+}
+
+/** `definition` with its group `group` where a component has it: its place is the whole's, not the component's. */
+export function withoutPlace(definition: EntityDefinition, group: string): EntityDefinition {
+  const { path, ...root } = definition.arrangements![group]!;
+  const { shape } = pathSplit(path);
+  return { ...definition, arrangements: { ...definition.arrangements, [group]: { ...root, ...(shape === undefined ? {} : { path: shape }) } as ArrangementRoot } };
+}
+/** The group of `definition` that is the main of the component `key`, if one is. */
+export const mainGroup = (definition: EntityDefinition, key: string): string | undefined => Object.entries(definition.arrangements ?? {}).find(([, { main }]) => main === key)?.[0];
+/** `components`, a scene's, as the mains among an entity's groups have them now: undefined where that is as they are. */
+export function fromMains(definition: EntityDefinition, on: readonly string[], components: NonNullable<Named["components"]>, registry: Registry): NonNullable<Named["components"]> | undefined {
+  let next: NonNullable<Named["components"]> | undefined;
+  for (const [group, { main }] of Object.entries(definition.arrangements ?? {})) {
+    if (main === undefined || mainGroup(definition, main) !== group || !Object.hasOwn(components, main)) continue;
+    const { makes, racks, charts } = partFrom(withoutPlace(definition, group), on, [group], registry);
+    const { charts: _charts, ...was } = components[main]!;
+    const now = { ...was, makes, racks, ...(charts === undefined ? {} : { charts }) } as LibraryEntry;
+    if (JSON.stringify([now.makes, now.racks, now.charts]) !== JSON.stringify([was.makes, was.racks, _charts])) next = { ...(next ?? components), [main]: now };
+  }
+  return next;
 }
 
 /** A voice of the component's own, as the editor makes it: played by touch, its properties numbers. */
@@ -312,7 +335,11 @@ export function savePart(name: string, scene: SceneDefinition, registry: Registr
   // One of the library's knows no formulas but its own.
   const mine = Object.fromEntries(formulas.filter(([it]) => host === undefined || Object.hasOwn(had, it)));
   const made = { ...rest, makes, racks, ...(charts === undefined ? {} : { charts }), ...(Object.keys(mine).length === 0 ? {} : { functions: mine }) };
-  if (its === undefined) return keepParts({ ...own, [key]: { ...made, listed: true } as Part });
+  if (its === undefined) {
+    // Changed here, it is the library's from now on, though its scene come back.
+    const { home: _home, ...part } = made as Part;
+    return keepParts({ ...own, [key]: { ...part, listed: true } });
+  }
   const others = Object.fromEntries(formulas.filter(([it]) => !Object.hasOwn(had, it)));
   // One of the scene's that the component's own stands over is not seen here: it stays as it is.
   for (const [it, fn] of Object.entries(its.formulas ?? {})) if (Object.hasOwn(had, it)) others[it] = fn;

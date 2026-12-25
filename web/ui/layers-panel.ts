@@ -53,7 +53,9 @@ export interface LayerRow {
   readonly remove?: () => void;
   /** Put in a group of its own, to add others to: offered on the row in the band, or the one chosen. */
   readonly group?: () => void;
-  /** Its copy updated from the library, or published to it: on the row in the band, or the one chosen. */
+  /** A group made a component: on the row in the band, or the one chosen. */
+  readonly component?: () => void;
+  /** An instance updated to its main, or a main put in the library: on the row in the band, or the one chosen. */
   readonly library?: { readonly label: string; readonly title: string; readonly run: () => void };
   /** Where it is, front first, among those beside it, and whether it can go anywhere else; none for what cannot be moved. */
   readonly spot?: LayerList & { readonly index: number; readonly free: boolean };
@@ -314,6 +316,7 @@ export function layerList(rows: readonly LayerRow[], out?: LayerOut, scrub?: Lay
     }
     cell.append(name);
     if (row.library !== undefined) cell.append(button("layer-library", row.library.title, el("span", "", el("b", "", row.library.label), icon(row.library.label === "Update" ? "reset" : "keep")), row.library.run));
+    if (row.component !== undefined) cell.append(button("layer-group", `Make ${row.label} a component`, icon("component"), row.component));
     if (row.group !== undefined) cell.append(button("layer-group", `Group ${row.label}`, icon("groupAdd"), row.group));
     if (row.remove !== undefined) cell.append(button("layer-bin", `Remove ${row.label}`, icon("trash"), row.remove));
     if (row.spot !== undefined && row.move !== undefined) cell.append(button("layer-grip", `Move ${row.label}`, icon("grip")));

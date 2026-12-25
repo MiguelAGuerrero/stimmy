@@ -15,7 +15,7 @@
 // them for itself, as if they were written on the group, so its selectors find
 // the copies beside it: "the nearest is singing" is whoever that is there.
 
-import { controlsOf, isArrangement, isEntryUse, isHole, pathName, slotKey, type Arrangement, type ArrangementRoot, type EntryUse, type LibraryEntry, type Made, type Motion, type Override } from "./arrange.ts";
+import { controlsOf, heldValues, isArrangement, isEntryUse, isHole, pathName, slotKey, withHeldValue, type Arrangement, type ArrangementRoot, type EntryUse, type LibraryEntry, type Made, type Motion, type Override, type ShapeMade } from "./arrange.ts";
 import { chartRef, readingOf, type Chart } from "./chart.ts";
 import type { BehaviourMove, BehaviourUse, RackDefinition, Registry } from "./entity.ts";
 
@@ -86,8 +86,27 @@ export function answering(makes: Arrangement, motion: Motion | undefined): Arran
   })) };
 }
 
-/** A group with every component it uses put in place of its use, and the motions they bring; the same group when it uses none. */
-export function withComponents(name: string, root: ArrangementRoot, registry: Registry): Placed {
+/** The shapes a component is made of, by where each is in it ("ring › petal"): not what another component in it is made of. */
+export function partShapes(makes: Arrangement, registry: Registry): Record<string, EntryUse | ShapeMade> {
+  return Object.fromEntries(Object.entries(makes.each).flatMap(([key, made]): [string, EntryUse | ShapeMade][] => {
+    if (isArrangement(made)) return Object.entries(partShapes(made, registry)).map(([at, shape]) => [`${key} › ${at}`, shape]);
+    return isHole(made) || heldValues(made, registry) === undefined ? [] : [[key, made]];
+  }));
+}
+/** What a component makes, for an instance that has values of its own (`EntryUse.sets`). What they are of may be gone from it since. */
+export function withSets(makes: Arrangement, sets: EntryUse["sets"], registry: Registry): Arrangement {
+  if (sets === undefined) return makes;
+  const visit = (at: Arrangement, before: string): Arrangement => ({ ...at, each: Object.fromEntries(Object.entries(at.each).map(([key, made]) => {
+    const path = `${before}${key}`;
+    if (isArrangement(made)) return [key, visit(made, `${path} › `)];
+    if (isHole(made) || !Object.hasOwn(sets, path) || heldValues(made, registry) === undefined) return [key, made];
+    return [key, Object.entries(sets[path]!).reduce<EntryUse | ShapeMade>((shape, [property, value]) => withHeldValue(shape, property, value, registry), made)];
+  })) });
+  return visit(makes, "");
+}
+
+/** A group with every component it uses put in place of its use, and the motions they bring; the same group when it uses none. With `just`, only the one whose controls are named by that, to be the group's own from then on. */
+export function withComponents(name: string, root: ArrangementRoot, registry: Registry, just?: string): Placed {
   const racks: Record<string, RackDefinition> = {};
   const charts: Record<string, Chart> = {};
   const chartedOn: Record<string, string> = {};
@@ -121,6 +140,7 @@ export function withComponents(name: string, root: ArrangementRoot, registry: Re
     const swapped = over?.some((group, k) => group !== (made as EntryUse).over![k]) === true;
     const entry = isEntryUse(made) ? entryNamed(made.use, registry) : undefined;
     if (!isEntryUse(made) || !isComponent(entry)) return !swapped && filled === fill ? made : ({ ...made, ...(swapped ? { over } : {}), ...(filled === undefined ? {} : { fill: filled }) } as Made);
+    if (just !== undefined && prefix !== just) return made;
     if (within.includes(made.use)) throw new Error(`"${entry!.label ?? made.use}" is inside itself`);
     const takes = entry!.knobs === undefined ? undefined : Object.fromEntries(Object.entries(entry!.knobs).map(([key, { default: own }]) => [key, own]));
     if (over?.some(({ holds }) => holds !== undefined)) throw new Error(`"${entry!.label ?? made.use}" is a component: a copy has values of its own of it, and holds nothing else instead`);
@@ -145,9 +165,9 @@ export function withComponents(name: string, root: ArrangementRoot, registry: Re
     }
     Object.assign(racks, brought);
     if (made.motion !== undefined) for (const rack of Object.keys(brought)) given.add(rack);
-    const contents = visit(answering(entry!.makes as Arrangement, made.motion), prefix, [...within, made.use]) as Arrangement;
+    const contents = visit(withSets(answering(entry!.makes as Arrangement, made.motion), made.sets, registry), prefix, [...within, made.use]) as Arrangement;
     return {
-      ...contents, open: true,
+      ...contents, ...(just === undefined ? { open: true as const } : {}),
       ...(takes === undefined ? {} : { takes }),
       ...(made.knobs === undefined ? {} : { given: made.knobs }),
       ...(over === undefined ? {} : { alone: over }),
@@ -306,4 +326,21 @@ export function resolveHeld(racks: Readonly<Record<string, RackDefinition>>, pla
     const on = group === undefined || use.slots !== undefined ? use.on : [...moves.keys()][0]?.split(".")[0] ?? `${group} (path)`;
     return [rack, { ...use, on, moves: [...moves.values()] }];
   }));
+}
+
+/**
+ * The component used at `path` of the group `name` put there as shapes and groups of its own, no longer an instance: its
+ * motions and states are the entity's, named as they were while it was one. Why it cannot be, where it cannot.
+ */
+export function detachedAt(name: string, root: ArrangementRoot, path: readonly string[], registry: Registry): Placed | string {
+  const use = path.reduce<Made | undefined>((made, key) => (made === undefined ? undefined : isArrangement(made) ? made.each[key] : undefined), root as Made);
+  const entry = use !== undefined && isEntryUse(use) ? entryNamed(use.use, registry) : undefined;
+  if (use === undefined || !isEntryUse(use) || !isComponent(entry)) return "it is no component";
+  const label = entry!.label ?? use.use;
+  if (entry!.knobs !== undefined) return `${label} takes values of its own, which only a component does`;
+  if (use.fill !== undefined || use.over !== undefined) return `${label} has something in its slots, which only a component has`;
+  const placed = withComponents(name, root, registry, [name, ...path].join(" › "));
+  // A formula of its own that takes nothing goes by the component's name.
+  if (JSON.stringify([placed.racks, placed.charts]).includes(`formula ${use.use} `)) return `${label} has formulas of its own`;
+  return placed;
 }

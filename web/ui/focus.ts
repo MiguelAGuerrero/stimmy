@@ -43,7 +43,7 @@
 // own, and the bar, beside the scene, has only what is chosen: Transform, Shape
 // and Appearance one view, Design, each value with its control.
 
-import type { InLibrary } from "../named.ts";
+import type { ComponentStanding } from "../named.ts";
 import { roomIn, clearedCurve, CURVE_STROKE, curveOf, entryLabel, pathsIn, shapesIn, imagesOffered, spreadsIn, addedAt, EMITTERS, allAlike, inEverySlot, inRoom, fixedSize, byItself, emptyPath, emptySlots, entriesIn, filtersIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, wrappedIn, takenOffAt, withPathAt, movedInto, movedStep, partLabel, pathSaid, placesSaid, pathSplit, repeatGroup, rootFor, withArrangement } from "./compose.ts";
 import { asValue, formulaField, type Ui, addPanel, entryFace, partName, applyStrip, propertyLabel, rowScale, withLock, groupBody, knobRows, madeBody, pathPreview, placeRows, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
 import { switched } from "./compose.ts";
@@ -82,7 +82,7 @@ import type { StatesAt } from "./states.ts";
 import { copiesOf, PLAYED_MOTIONS, playing, withPlayed, type Heard, type Played } from "./reach.ts";
 import { givenPage, givenTile, LOOK_OF, pictureOf, withGiven, type PlayedHooks } from "./slots.ts";
 import { slotPictures } from "./slot-pictures.ts";
-import { isCurve, linedBy, isBehaviour, type BehaviourUse, ARRANGEMENT_BUDGET, blendOf, layerLook, layout, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, valuesTaken, type Formula, type Scope, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, guideOf, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step, type Given, type Spot } from "../../src/scene/index.ts";
+import { heldValues, partShapes, withSets, isCurve, linedBy, isBehaviour, type BehaviourUse, ARRANGEMENT_BUDGET, blendOf, layerLook, layout, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, valuesTaken, type Formula, type Scope, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, guideOf, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step, type Given, type Spot } from "../../src/scene/index.ts";
 import { BLENDS, THROUGH } from "../../src/library/index.ts";
 
 export type Focus =
@@ -131,19 +131,23 @@ export interface FocusHooks {
     readonly offered: () => readonly (readonly [string, LibraryEntry])[];
     /** The component being edited, when the scene is one. */
     readonly editing: string | undefined;
-    /** Whether it is the person's own, to be edited, and not one built in. */
-    readonly mine: (name: string) => boolean;
-    readonly open: (name: string) => void;
+    /** Where a component is changed, its main, and the way there: `where`, if not in this scene. Undefined for one made in code. */
+    readonly main: (key: string) => { readonly where: string | undefined; readonly go: () => void } | undefined;
+    /** The scene the main of `key`, chosen here, was gone to from, and the way back. */
+    readonly from: (key: string) => { readonly label: string; readonly go: () => void } | undefined;
     readonly done: () => void;
     /** How one of the scene's stands to the library's; undefined for what is none of the scene's. */
-    readonly standing: (key: string) => InLibrary | undefined;
-    readonly publish: (key: string) => void;
+    readonly standing: (key: string) => ComponentStanding | undefined;
+    /** Put it in the library, once: the library's follows its main from then on. */
+    readonly share: (key: string) => void;
     /** Take the library's as it is now. */
     readonly update: (key: string) => void;
-    /** Publishes the component being edited, where it is a scene's own and the library has it no such way. */
-    readonly itself: () => { readonly label: string; readonly publish: () => void } | undefined;
-    /** Keep a group as a component: its name, and the motions that went into it. */
-    readonly save: (group: string, label: string) => { readonly key: string; readonly own: readonly string[] } | { readonly refused: string };
+    /** The same for the component being edited on its own page, where it is a scene's own and not in the library. */
+    readonly itself: () => { readonly label: string; readonly share: () => void } | undefined;
+    /** Make a group a component, once it is named: the group is its main. */
+    readonly make: (group: string) => void;
+    /** Make the instance at `inner` of a group shapes of the scene's own. */
+    readonly detach: (group: string, inner: readonly string[]) => void;
   };
   /** Say what an edit did. */
   readonly announce: (text: string, before?: EntityDefinition) => void;
@@ -1915,7 +1919,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       valued = undefined;
       // With none, the view is itself the ones to add.
       const more = open.name === MOTIONS && open.element.querySelector(".motion-picker, .empty-view") === null ? [chip("＋ Add", "Add a motion", () => go(focus, MOTIONS, ADD_MOTION), "add")] : [];
-      head.replaceChildren(crumbs(trail), ...more);
+      headed(crumbs(trail), ...more);
       return;
     }
     valued = undefined;
@@ -2349,7 +2353,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (hue !== undefined && valued !== undefined) {
       besides();
       const prefix = valued;
-      head.replaceChildren(crumbs([...trail.slice(0, -1), here, { label: hue.label }]));
+      headed(crumbs([...trail.slice(0, -1), here, { label: hue.label }]));
       const areas = colourPicking(prefix);
       const taken = takenFrom(prefix);
       if (taken !== undefined && !taken.own) return void body.replaceChildren(whose(taken), ...takenPage(taken), el("div", "value-tiles", ...(["l", "c"] as const).map((channel) => tileOf({ ...hue.rows[channel], label: { l: "lightness", c: "chroma" }[channel] }))));
@@ -2364,7 +2368,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (it === undefined && rich) {
       // The drawer at its highest: every value its own slider with its picture, in the room there is; in All, a list.
       valued = undefined;
-      head.replaceChildren(crumbs(trail));
+      headed(crumbs(trail));
       view.classList.add("value-rows");
       if (inParts()) return;
       if (name === "Transform" || name === "Shape") roomed();
@@ -2443,7 +2447,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     };
     if (it === undefined) {
       valued = undefined;
-      head.replaceChildren(crumbs(trail));
+      headed(crumbs(trail));
       return tiled();
     }
     besides();
@@ -2451,7 +2455,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const under = inColour(it.key) ? colours.get(it.key.slice(0, -2)) : undefined;
     // A level named for its one value (a layout's "how many") says it once.
     const same = under === undefined && here.label === it.label;
-    head.replaceChildren(crumbs([...trail.slice(0, -1), here, ...(under === undefined ? [] : [{ label: under.label, to: focus, section: name, value: it.key.slice(0, -2) }]), ...(same ? [] : [{ label: it.label }])]));
+    headed(crumbs([...trail.slice(0, -1), here, ...(under === undefined ? [] : [{ label: under.label, to: focus, section: name, value: it.key.slice(0, -2) }]), ...(same ? [] : [{ label: it.label }])]));
     if (found.length > 1 && under === undefined) {
       head.append(...([[-1, "back"], [1, "chev"]] as const).map(([by, face]) => {
         const to = found[(found.indexOf(it) + by + found.length) % found.length]!;
@@ -2900,57 +2904,94 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }
     return [section("Slot", ...rows_)];
   };
-  /** Keep a group as a component of one's own: its name, and the group a use of it from then on. */
-  const saver = (group: string): HTMLElement[] => {
-    const name = el("input", "part-name");
-    name.value = group.charAt(0).toUpperCase() + group.slice(1);
-    name.setAttribute("aria-label", "The component's name");
-    const keepIt = () => {
-      const label = name.value.trim();
-      if (label === "") return name.focus();
-      const before = hooks.definition();
-      const made = hooks.parts.save(group, label);
-      if ("refused" in made) return void (status.textContent = made.refused);
-      const { path, parent } = before.arrangements![group]!;
-      const { place } = pathSplit(path);
-      const racks = Object.fromEntries(Object.entries(before.racks ?? {}).filter(([rack]) => !made.own.includes(rack)));
-      const next = withArrangement({ ...before, ...(before.racks === undefined ? {} : { racks }) }, group, { use: made.key, ...(place === undefined ? {} : { path: place }), ...(parent === undefined ? {} : { parent }) });
-      const refused = hooks.change(next, hooks.racks().filter((rack) => !made.own.includes(rack)));
-      status.textContent = refused ?? "";
-      if (refused !== undefined) return;
-      hooks.announce(`${label} saved`, before);
-      choice = undefined;
-      draw();
+  /** The drawer's first row while a view is open: what a component's main and its instances have there stays. */
+  const headed = (...nodes: readonly (Node | string)[]) => head.replaceChildren(...nodes, ...head.querySelectorAll(":scope > :is(.part-main, .part-go)"));
+  /** The component the group `group` is the main of. */
+  const mainIn = (definition: EntityDefinition, group: string, inner: readonly string[] = []): string | undefined => {
+    const main = inner.length > 0 ? undefined : definition.arrangements?.[group]?.main;
+    return main !== undefined && Object.hasOwn(hooks.registry.entries ?? {}, main) ? main : undefined;
+  };
+  /** Of an instance: to its main, where it is changed, and out of being one. Of a main: that it is, and the way back to where it was gone to from. */
+  const partChips = (its: string | undefined, group: string, inner: readonly string[]): HTMLElement[] => {
+    if (its === undefined) {
+      const main = mainIn(hooks.definition(), group, inner);
+      if (main === undefined) return [];
+      const from = hooks.parts.from(main);
+      const mark = el("span", "part-main", icon("component"));
+      mark.role = "img";
+      mark.title = mark.ariaLabel = "Main";
+      return [mark, ...(from === undefined ? [] : [chip(`‹ ${from.label}`, `Back to ${from.label}`, from.go, "small part-go")])];
+    }
+    const main = hooks.parts.main(its);
+    if (main === undefined) return [];
+    const to = chip(main.where === undefined ? "Main" : `Main in ${main.where}`, "Go to its main", main.go, "small part-go");
+    to.prepend(icon("component"));
+    const off = chip(icon("unlink"), "Make it shapes of the scene's own", () => hooks.parts.detach(group, inner), "small part-go part-off");
+    off.title = off.ariaLabel = "Detach";
+    return [to, off];
+  };
+  /** The shape of a component whose values are shown, of an instance of it. */
+  let shapeShown: { readonly at: string; readonly shape: string } | undefined;
+  /**
+   * An instance's values, those of one shape in it at a time: its main's until one is set here, which is then its own
+   * (`EntryUse.sets`), with a way back to the main's. `opacity`, how much of the whole instance shows.
+   */
+  const instanceView = (group: string, inner: readonly string[], use: EntryUse, controls: Ui, opacity: readonly HTMLElement[]): HTMLElement[] => {
+    const { registry } = hooks;
+    const entry = registry.entries![use.use]!;
+    const mains = entry.knobs !== undefined ? {} : partShapes(entry.makes as Arrangement, registry);
+    const names = Object.keys(mains);
+    if (names.length === 0) return opacity.length === 0 ? [] : [section("Appearance", ...opacity)];
+    const at = `${group}/${inner.join("/")}`;
+    const chosen = shapeShown?.at === at && Object.hasOwn(mains, shapeShown.shape) ? shapeShown.shape : names[0]!;
+    const { [chosen]: said = {}, ...others } = use.sets ?? {};
+    const put = (own: Readonly<Record<string, Formula>>) => {
+      const { sets: _sets, ...rest } = use;
+      const sets = { ...others, ...(Object.keys(own).length === 0 ? {} : { [chosen]: own }) };
+      return setLevel(group, inner, { ...rest, ...(Object.keys(sets).length === 0 ? {} : { sets }) } as ArrangementRoot);
     };
-    name.addEventListener("keydown", (event) => {
-      event.stopPropagation();
-      if (event.key === "Enter") keepIt();
-    });
-    return [name, chip("Save", "Save", keepIt, "fill")];
+    const made = partShapes(withSets(entry.makes as Arrangement, use.sets, registry), registry)[chosen]!;
+    const [was, before] = [heldValues(mains[chosen]!, registry)!, heldValues(made, registry)!];
+    const its = shapeSections(made, { registry, live: controls.live }, (next) => {
+      const now = Object.entries(heldValues(next, registry)!).filter(([key, value]) => value !== before[key]);
+      // Back at the main's, it follows the main again.
+      return put(Object.fromEntries(Object.entries({ ...said, ...Object.fromEntries(now) }).filter(([key, value]) => value !== was[key])));
+    }, `instance:${at}/${chosen}`)!;
+    const label = (path: string) => path.split(" › ").at(-1)!;
+    const { properties, colourLabels = {} } = shapeOf(made, registry)!.kind;
+    const tops = (): HTMLElement[] => {
+      const pick = el("div", "focus-chips instance-shapes scroll-x", ...names.map((name) => {
+        const it = chip(names.filter((other) => label(other) === label(name)).length > 1 ? name : label(name), name, () => {
+          shapeShown = { at, shape: name };
+          draw();
+        }, `${name === chosen ? "on" : ""}${use.sets?.[name] === undefined ? "" : " own"}`);
+        it.setAttribute("aria-pressed", String(name === chosen));
+        return it;
+      }));
+      const own = el("div", "focus-chips instance-own scroll-x", ...Object.keys(said).map((key) => {
+        const name = propertyLabel(key, properties[key] ?? registry.place?.[key] ?? {}, colourLabels);
+        const back = chip(name, `Back to the main's ${name}`, () => void put(Object.fromEntries(Object.entries(said).filter(([other]) => other !== key))), "small");
+        back.append(icon("reset"));
+        return back;
+      }));
+      return [...(names.length > 1 ? [pick] : []), ...(Object.keys(said).length === 0 ? [] : [own])];
+    };
+    return [...(its.shape.length === 0 ? [] : [section("Shape", ...tops(), ...its.shape)]), section("Appearance", ...tops(), ...its.appearance.slice(0, -1), ...opacity)];
   };
-  /** A component opened to be edited, for all of the scene. */
-  const partChips = (its: string | undefined, name: string): HTMLElement[] => its === undefined ? [] : [
-    ...(hooks.parts.mine(its) ? [chip("Edit", `Edit ${name}, everywhere in the scene`, () => hooks.parts.open(its), "small")] : []),
-  ];
-  /** What there is to do between a component's copy in the scene and the library's: nothing where they are the same. */
-  const withLibrary = (its: string, name: string): { readonly label: string; readonly title: string; readonly run: () => void }[] => {
-    const stands = hooks.parts.standing(its);
-    return [
-      ...(stands?.update === true ? [{ label: "Update", title: `Update ${name} from the library`, run: () => hooks.parts.update(its) }] : []),
-      ...(stands?.publish === true ? [{ label: "Publish", title: `Publish ${name} to the library`, run: () => hooks.parts.publish(its) }] : []),
-    ];
+  /** An instance's row: take its main as it is now, where that has changed since. */
+  const updating = (its: string, name: string): LayerRow["library"] =>
+    hooks.parts.standing(its)?.update === true ? { label: "Update", title: `Update ${name} to its main`, run: () => hooks.parts.update(its) } : undefined;
+  /** A main's row: put it in the library, once. */
+  const sharing = (its: string, name: string): LayerRow["library"] =>
+    hooks.parts.standing(its)?.library === false ? { label: "＋ Library", title: `Put ${name} in the library`, run: () => hooks.parts.share(its) } : undefined;
+  /** What a component is said to be in the list: the main, or an instance, with how much of it is its own. */
+  const partSaid = (made: Made | undefined, main: string | undefined): string | undefined => {
+    if (main !== undefined) return "Main";
+    const its = partOf(made);
+    if (its === undefined || hooks.parts.main(its) === undefined) return undefined;
+    const n = Object.values((made as EntryUse).sets ?? {}).flatMap((own) => Object.keys(own)).length;
+    return `Instance${n === 0 ? "" : ` · ${n} of its own`}`;
   };
-  /** An action whose choices open in the strip over the scene, and close again. */
-  const choosing = (kind: "save", name: string, face: IconName): CanvasAction => ({
-    name,
-    icon: face,
-    on: choice === kind,
-    run: () => {
-      choice = choice === kind ? undefined : kind;
-      draw();
-      if (choice === "save") canvas.strip.querySelector("input")?.select();
-    },
-  });
   /** What the bar is on made again beside itself, and that one chosen. */
   const duplicating = (definition: EntityDefinition): CanvasAction[] => {
     const at = layerNow(definition);
@@ -3188,18 +3229,21 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const opacity = use === undefined ? undefined : componentProperties(use, hooks.registry).opacity?.rest;
       const mine = mineOf(definition, at);
       const its = card.standing === true ? undefined : to.at === "group" ? partOf(madeAt(definition.arrangements![to.group]!, to.inner ?? [])) : to.at === "held" ? partOf(madeAt(definition.arrangements![to.group]!, [...(to.inner ?? []), to.key])) : undefined;
-      const library = its === undefined ? undefined : withLibrary(its, card.label)[0];
+      const main = to.at === "group" ? mainIn(definition, to.group, to.inner) : undefined;
+      const library = its !== undefined ? updating(its, card.label) : main !== undefined ? sharing(main, card.label) : undefined;
       const made = level === undefined ? undefined : madeAt(definition.arrangements![level.group]!, level.inner);
       // A shape that holds others is a group too, its own shape one of them.
       const nested = to.at === "part" ? contentsOf(chosen, to.component).length : 0;
       const inside = level !== undefined && plainGroup(definition, level) ? heldCards(definition, level.group, level.inner).length : nested > 0 ? nested + (use?.kind === "pivot" ? 0 : 1) : undefined;
       const laid = laidOnAs(filter ? undefined : card.blend, opacity);
-      const said = inside !== undefined ? `Group · ${inside} inside` : pathSaid(made, hooks.registry);
+      const said = partSaid(made, main) ?? (inside !== undefined ? `Group · ${inside} inside` : pathSaid(made, hooks.registry));
+      const makes = level !== undefined && level.inner.length === 0 && main === undefined && hooks.parts.editing === undefined && made !== undefined && isArrangement(made) && !filter;
       const row: LayerRow = {
         ...plain,
         ...(inside === undefined ? {} : { stack: true as const }),
         id,
         ...(library === undefined ? {} : { library }),
+        ...(makes ? { component: () => hooks.parts.make(level!.group) } : {}),
         // What a template draws in a slot nothing fills has no place of its own in the group: its copies are found by the slot's name.
         shows: { only: new Set(Object.keys(definition.components ?? {}).filter(card.standing === true && to.at === "held" ? (name) => definition.components![name]!.made === to.group && name.endsWith(` ${card.label}`) : mine)) },
         // Laid on in some way, that is what there is room for beside the kind of thing it is.
@@ -3240,13 +3284,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   };
   /** What a level holds, a row each, front first: gone into by a touch, dragged among the others, into a group, or, in the path at `inside`, out of it. */
   /** `row`, a row of `entity`'s, with what is done from it done to that, whatever is chosen. An entity's own eye and bin (`itself`) choose for themselves. */
-  const actingOn = <Row extends Partial<Pick<LayerRow, "eye" | "remove" | "group" | "move" | "spot" | "within">>>(entity: string, row: Row, itself = false): Row => {
-    const { eye, remove, group, move, spot, within, ...rest } = row;
+  const actingOn = <Row extends Partial<Pick<LayerRow, "eye" | "remove" | "group" | "component" | "library" | "move" | "spot" | "within">>>(entity: string, row: Row, itself = false): Row => {
+    const { eye, remove, group, component, library, move, spot, within, ...rest } = row;
     return {
       ...rest,
       ...(eye === undefined ? {} : { eye: itself ? eye : () => onEntity(entity, eye) }),
       ...(remove === undefined ? {} : { remove: itself ? remove : () => onEntity(entity, remove) }),
       ...(group === undefined ? {} : { group: () => onEntity(entity, group) }),
+      ...(component === undefined ? {} : { component: () => onEntity(entity, component) }),
+      ...(library === undefined ? {} : { library: { ...library, run: () => onEntity(entity, library.run) } }),
       ...(move === undefined ? {} : { move: (to: LayerList, above: number) => onEntity(entity, () => move(to, above)) }),
       ...(spot === undefined ? {} : { spot: { ...spot, entity } }),
       ...(within === undefined ? {} : { within: { ...within, entity } }),
@@ -3639,7 +3685,6 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       if (wholeEntity()) return { label: "Blend", content: [...entityBlends(definition).childNodes] };
       return component !== undefined && blends(component) ? { label: "Blend", content: [...blendChoices(component).childNodes] } : undefined;
     }
-    if (choice === "save") return focus.at === "group" && (focus.inner ?? []).length === 0 ? { label: "Save as component", content: saver(focus.group) } : undefined;
     const still = valid(definition, choice);
     if (still.at !== "filling" && still.at !== "wrapping") return undefined;
     if (still.at === "wrapping") return { label: "Put inside", content: insideChoices(definition, still) };
@@ -4031,7 +4076,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         // The scene itself holds things, not shapes: one added to it is in a holder of its own, beside the others.
         head.append(chip("＋ Add", "Add a shape or a layout of copies from the library", atRoot ? scene.add : () => go({ at: "adding" }), "add"));
         const itself = hooks.parts.itself();
-        if (itself !== undefined) head.append(chip("Publish", `Publish ${itself.label} to the library`, itself.publish, "small"));
+        if (itself !== undefined) head.append(chip("＋ Library", `Put ${itself.label} in the library`, itself.share, "small"));
         if (hooks.parts.editing !== undefined) head.append(chip("Done", "Back to where this component was opened", hooks.parts.done, "fill"));
         const held = top ? sceneContents() : contentsOf(scene.chosen());
         body.append(held.length > 0 ? layered(definition, held) : emptyView(hooks.parts.editing === undefined ? "This scene is empty" : "This component is empty", { label: "Add a shape", icon: "add", run: atRoot ? scene.add : () => go({ at: "adding" }) }));
@@ -4110,7 +4155,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const where = crumbs(at === undefined ? trail(definition, group, inner) : [...trail(definition, group, inner), layoutCrumb(group, inner), { label: stepLabel(level, at) }]);
         head.append(where);
         const its = partOf(level);
-        head.append(...partChips(its, its === undefined ? "" : madeName(level, hooks.registry, its)));
+        head.append(...partChips(its, group, inner));
         const holds = heldCards(definition, group, inner);
         const line = linedBy(level, hooks.registry);
         const bare = isCurve(level, hooks.registry);
@@ -4120,7 +4165,6 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         else if (isArrangement(level) && !bare) actions.push(choosingAt({ at: "filling", group, inner }, "Fill", "add"));
         actions.push(choosingAt({ at: "wrapping", group, inner }, "Put inside", "inside"));
         actions.push(...duplicating(definition));
-        if (inner.length === 0 && its === undefined) actions.push(choosing("save", "Save as component", "component"));
         // What each copy holds, first: what a level is gone through for. Then its properties, closed.
         // Holding nothing yet, one empty row, filled by a touch as an empty slot is.
         const listed: Card[] = holds.length > 0 || !isArrangement(level) || bare ? holds : [{ label: "Fill", face: icon("add"), to: { at: "filling", group, inner }, empty: true }];
@@ -4142,7 +4186,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         if (edge.length > 0) actions = [];
         head.append(...edge);
         const looksIt = !isArrangement(level) && partOf(level) === undefined && shapeOf(level as Made, hooks.registry) !== undefined;
-        body.append(...(at === undefined ? transform(component, controls, looksIt || stroke.length > 0 ? [] : opacity) : []));
+        body.append(...(at === undefined ? transform(component, controls, looksIt || stroke.length > 0 || its !== undefined ? [] : opacity) : []));
         const along = alongRow(`${group}/${inner.join("/")}`, component, controls);
         if (!isArrangement(level)) {
           // One thing from the library: a shape's own look, or a composition's knobs.
@@ -4151,7 +4195,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           const knobs = shape ?? (isEntryUse(level) ? knobRows(level, linkable(controls, component), (next) => keep({ ...level, knobs: next }), `focus:${group}`) : madeBody(root as Made, controls, remake, `focus:${group}`));
           const apply = el("div", "focus-chips", chip("＋", "Apply a layout, a turn, a variation or a motion to it", () => go({ at: "applying", group, inner }), "add"));
           // A component is changed where it is edited: here, only what it is used in.
-          if (its !== undefined) body.append(...takenView(group, inner, level as EntryUse), ...usePlayed(group, inner, level as EntryUse, controls.live), el("div", "focus-tools", allLink(component)), ...(inner.length === 0 ? [section("Layout", apply)] : []));
+          if (its !== undefined) body.append(...takenView(group, inner, level as EntryUse), ...instanceView(group, inner, level as EntryUse, controls, opacity), ...usePlayed(group, inner, level as EntryUse, controls.live), el("div", "focus-tools", allLink(component)), ...(inner.length === 0 ? [section("Layout", apply)] : []));
           else if (shape === undefined) body.append(section("Layout", knobs, ...along, ...(looksIt ? opacity : []), apply), ...(stroke.length > 0 ? [section("Appearance", ...stroke, ...opacity)] : []), givesView(definition, group, inner, level, controls.live), el("div", "focus-tools", allLink(component)));
           else body.append(...looked(knobs, ...along, ...(looksIt ? opacity : []), ...(filter ? [] : [apply])), el("div", "focus-tools", allLink(component)));
           break;
@@ -4344,7 +4388,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         head.append(crumbs([...trail(definition, group, inner), { label: name, ...(chosen === undefined ? {} : { to: base }) }, ...(chosen === undefined ? [] : [{ label: chosen.name }])]));
         if (chosen === undefined) {
           // The base: change what it is, or take it off.
-          head.append(...partChips(its, name));
+          if (its !== undefined) head.append(...partChips(its, group, [...inner, key]));
           actions.push(choosingAt({ at: "filling", group, inner, replace: key }, `Change ${slotName(key) ?? key}`, "swap"));
           if (!stands) actions.push(
             choosingAt({ at: "wrapping", group, inner: [...inner, key] }, "Put inside", "inside"),
@@ -4399,7 +4443,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           const placed = bare && shape === undefined ? placeRows(held as ShapeMade | EntryUse | Arrangement, ui_, (next) => setHeld(next), path_) : undefined;
           if (parts !== undefined) body.append(...(parts.transform.length === 0 ? [] : [section("Transform", ...parts.transform)]), ...(parts.shape.length === 0 ? [] : [section("Shape", ...parts.shape)]), ...(parts.appearance.length === 0 ? [] : [section("Appearance", ...parts.appearance)]));
           else if (placed !== undefined) body.append(section("Transform", ...placed.transform), section("Layout", madeBody(held as Made, ui_, (next) => setHeld(next), path_)), section("Appearance", ...placed.opacity));
-          else if (its !== undefined) body.append(...takenView(group, [...inner, key], held as EntryUse), ...transform(component, ui(group), opacity));
+          else if (its !== undefined) body.append(...takenView(group, [...inner, key], held as EntryUse), ...transform(component, ui(group), []), ...instanceView(group, [...inner, key], held as EntryUse, ui(group), opacity));
           else body.append(...transform(component, ui(group), shape === undefined ? opacity : []), ...(shape === undefined ? [section("Layout", madeBody(held as Made, ui_, (next) => setHeld(next), path_))] : looked(shape, ...opacity)));
           body.append(el("div", "focus-tools", allLink(component)));
           break;
@@ -4722,9 +4766,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const { group, inner = [] } = focus;
       const level = definition.arrangements?.[group] === undefined ? undefined : levelOf(definition.arrangements[group]!, inner);
       const plays = level !== undefined && isEntryUse(level) ? playedIn(level, hooks.registry) : undefined;
-      if (plays !== undefined) return heardFor(plays.definition, plays.group, plays.racks, `${group}/${inner.join("/")}`).chosen.input;
+      if (plays !== undefined) return heardFor(plays.definition, plays.group, plays.racks, `${group}/${inner.join("/")}`).chosen?.input;
       if (inner.length > 0) return undefined;
-      return definition.arrangements?.[focus.group] === undefined ? undefined : heardFor(definition, focus.group).chosen.input;
+      return definition.arrangements?.[focus.group] === undefined ? undefined : heardFor(definition, focus.group).chosen?.input;
     },
     showMotion(rack) {
       go(focus, MOTIONS, rack);
@@ -4861,10 +4905,18 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   };
 }
 
+/** The component a group is the main or an instance of. */
+const componentOfGroup = (root: ArrangementRoot | undefined): string | undefined => root?.main ?? (root !== undefined && isEntryUse(root) ? root.use : undefined);
 /** What a group is called: its name, and how many copies it lays. */
 function groupLabel(definition: EntityDefinition, group: string, registry: Registry): string {
   const root = definition.arrangements?.[group];
-  if (root !== undefined && isEntryUse(root) && registry.entries?.[root.use]?.group === "component") return madeName(root, registry, group);
+  // A main and its instances go by the component's name, numbered where there are several.
+  const its = componentOfGroup(root);
+  if (its !== undefined && registry.entries?.[its]?.group === "component") {
+    const same = Object.entries(definition.arrangements!).filter(([, other]) => componentOfGroup(other) === its);
+    const n = [...same.filter(([, { main }]) => main !== undefined), ...same.filter(([, { main }]) => main === undefined)].findIndex(([name]) => name === group) + 1;
+    return `${registry.entries[its].label ?? group}${n > 1 ? ` ${n}` : ""}`;
+  }
   if (isCurve(root, registry)) return group;
   const count = root !== undefined && isArrangement(root) && typeof root.count === "number" ? root.count : madeCount(definition, group);
   return count > 1 ? `${group} ×${count}` : group;
@@ -4906,7 +4958,7 @@ const SWIPED = ".played-tiles, .slot-chips, .focus-strategies, .chart-pads";
 const BY_VALUE: ReadonlySet<string> = new Set(["Transform", "Shape", "Appearance", "Effect", "Sound", "Layout", CURVE, PLACE]);
 
 /** An action on the canvas with its choices open: one that is a place gone to, or one by name. */
-type Choice = (Focus & { at: "filling" | "wrapping" }) | "blend" | "save";
+type Choice = (Focus & { at: "filling" | "wrapping" }) | "blend";
 
 /** The level a focus is on: the same for a group and a step of it opened, so going between them keeps its place. */
 /** The row of a list that is what `to` goes to. */

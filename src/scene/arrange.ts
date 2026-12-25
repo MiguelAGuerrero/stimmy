@@ -63,7 +63,7 @@ import { type Emitting, emitted, thrownBy } from "./emit.ts";
 import { atRest, isLive, restsOf, Sums, workOut, type Emit, type Live, type Val, type Vals } from "./live.ts";
 import { playerFor } from "./motions.ts";
 import { farFrom, NEAR, nearTo, sensed, sensesOf, wordsAtRest } from "./senses.ts";
-import type { ComponentKind, ComponentUse, PropertyKind, RackDefinition, Registry } from "./entity.ts";
+import { componentKind, type ComponentKind, type ComponentUse, type PropertyKind, type RackDefinition, type Registry } from "./entity.ts";
 import type { Chart } from "./chart.ts";
 import { copyScope, ownOf, type OrderMade, type Reach } from "./reach.ts";
 import { belongsTo, withComponents } from "./component.ts";
@@ -113,6 +113,8 @@ export interface EntryUse extends StepOptions {
   readonly fill?: Readonly<Record<string, Made>>;
   /** Of a component: what it does here in place of its own motions; its own if absent. */
   readonly motion?: Motion;
+  /** Of a component: values of this instance's own over its main's, by the shape in it they are of ("ring › petal") and by property. What it no longer has is passed over. */
+  readonly sets?: Readonly<Record<string, Readonly<Record<string, Formula>>>>;
   /** How it takes the room each copy has (`Held`). */
   readonly fit?: Fit;
   readonly share?: number;
@@ -320,6 +322,8 @@ export type ArrangementRoot = (Arrangement | EntryUse) & {
   readonly reach?: Readonly<Record<string, Reach>>;
   /** Functions of one's own, which the formulas of its shapes' properties may call (formula.ts, `withOwn`). */
   readonly functions?: OwnFunctions;
+  /** The component of the scene's that this group is the main of (web/named.ts): what is done to it is done to each of its instances. */
+  readonly main?: string;
 };
 
 /**
@@ -2185,6 +2189,26 @@ export function withControl(name: string, root: ArrangementRoot, component: stri
   // Where it is, how it is turned and how it blends are among its own now (`asShape`): kept beside them too, each would count twice.
   const { parent, reach, functions } = root;
   return { ...opened, ...(parent === undefined ? {} : { parent }), ...(reach === undefined ? {} : { reach }), ...(functions === undefined ? {} : { functions }) } as unknown as ArrangementRoot;
+}
+
+/** The values of a held shape, by property, its place in its copy among them; undefined for what is no shape. */
+export function heldValues(made: Made, registry: Registry): Record<string, Formula> | undefined {
+  const opened = openShape(made, registry);
+  if (opened === undefined) return undefined;
+  const { path } = made as EntryUse;
+  const placed = isShapeMade(made) || path === undefined ? {} : Object.fromEntries(PLACED.flatMap((key) => (path[key] === undefined ? [] : [[key, path[key]!]])));
+  return { ...opened.shape.properties, ...placed };
+}
+/** A held shape with its property `key` at `value`: its knob's, for a library shape that has one, else the shape written out, as large in its room as it was. The same where it has no such property. */
+export function withHeldValue(made: EntryUse | ShapeMade, key: string, value: Formula, registry: Registry): EntryUse | ShapeMade {
+  const opened = openShape(made, registry);
+  if (opened === undefined || !(Object.hasOwn(registry.place ?? {}, key) || Object.hasOwn(componentKind({ kind: opened.shape.kind }, registry).properties, key))) return made;
+  if (isEntryUse(made)) {
+    if (opened.fromKnob[key] !== undefined && typeof value === "number") return { ...made, knobs: { ...made.knobs, [opened.fromKnob[key]!]: value } };
+    if ((PLACED as readonly string[]).includes(key) && typeof value === "number") return { ...made, path: { ...made.path, [key]: value } };
+  }
+  const shape: ShapeMade = isEntryUse(made) ? { ...placeOf(made), ...opened.shape, ...(made.over === undefined ? {} : { over: made.over }), ...asShape(opened.shape, made.path) } : made;
+  return sizedAsBefore(made, { ...shape, properties: { ...shape.properties, [key]: value } }, registry) as ShapeMade;
 }
 
 /** The most an emitter may come to be made to have at once by its rate and its life alone. */

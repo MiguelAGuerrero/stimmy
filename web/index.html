@@ -556,7 +556,16 @@
       /* Grouped from its row: the one in the band, or the one chosen in the tree. */
       .layer-row > .layer-group { display: none; width: 40px; }
       .layer-row > .layer-library { display: none; padding: 0 var(--s2); color: var(--accent); font-size: 13px; }
-      .layer-library b { font-weight: inherit; }
+      .layer-library b { font-weight: inherit; white-space: nowrap; }
+      /* An instance is changed here or at its main: edited alone there is nothing more to it, and its way out is needed only once in. */
+      .focus-head:has(> .part-go) > #isolate:not(.fill) { display: none; }
+      .part-go { flex: none; }
+      .part-off { width: 40px; padding: 0; justify-content: center; }
+      .part-main { flex: none; display: grid; place-items: center; width: 28px; height: 36px; color: var(--accent); }
+      .part-main svg { width: 18px; height: 18px; fill: currentColor; fill-opacity: 0.35; }
+      .instance-shapes, .instance-own { flex-wrap: nowrap; margin-bottom: 6px; }
+      .instance-shapes .own::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+      .instance-own .focus-chip { color: var(--accent); }
       .layer-library svg { display: none; width: 18px; height: 18px; }
       .layer-rows.scrub:not(.none) .layer-row.pointed > :is(.layer-group, .layer-library), .layer-rows:not(.scrub) .layer-row.here > :is(.layer-group, .layer-library) { display: grid; }
       .layer-row > .layer-bin:last-child { margin-right: 44px; }
@@ -821,7 +830,7 @@
       .focus-bar[data-bar]:not(.in-state) > .focus-beside { display: none; }
       .focus-bar[data-bar]:not(.in-state) > .focus-status { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0; padding: 6px 12px; background: var(--panel); }
       .focus-bar[data-bar]:not(.in-state):has(> .canvas-views[hidden]) > .focus-head { grid-column: 1 / 3; }
-      .focus-bar[data-bar]:not(.in-state):has(> .canvas-views:not([hidden])) > .focus-head > :not(.focus-where, .fill, #isolate), .focus-bar[data-bar]:not(.in-state):has(> .canvas-views:not([hidden])) .focus-crumbs { display: none; }
+      .focus-bar[data-bar]:not(.in-state):has(> .canvas-views:not([hidden])) > .focus-head > :not(.focus-where, .fill, #isolate, .part-go, .part-main), .focus-bar[data-bar]:not(.in-state):has(> .canvas-views:not([hidden])) .focus-crumbs { display: none; }
       .focus-bar[data-bar]:not(.in-state) .level-action { flex: 1 0 40px; min-width: 40px; height: 42px; padding: 0 4px; }
       .focus-bar[data-bar]:not(.in-state) .level-action:has(svg) small, .focus-bar[data-bar]:not(.in-state) .level-action::after { display: none; }
       .focus-bar[data-bar]:not(.in-state) .level-action[aria-pressed="true"] { color: var(--accent); }
@@ -1748,7 +1757,7 @@
         .focus-bar[data-bar]:not(.in-state) .canvas-views > .level-action[aria-pressed="true"] { color: #fff; }
         /* A value gone into: Back in words, then the values beside it in the tray, its own pressed. */
         .focus-bar[data-bar][data-value]:not(.in-state) > .focus-head { margin-right: 8px; }
-        .focus-bar[data-bar][data-value]:not(.in-state) > .focus-head > :not(.focus-where, #isolate) { display: none; }
+        .focus-bar[data-bar][data-value]:not(.in-state) > .focus-head > :not(.focus-where, #isolate, .part-go, .part-main) { display: none; }
         .focus-bar[data-bar] #isolate span { display: none; }
         .focus-bar[data-bar][data-value] .focus-where > .focus-back { display: flex; align-items: center; gap: 4px; width: auto; height: 44px; padding: 0 14px 0 8px; border: 1px solid var(--line2); border-radius: 16px; background: var(--raised); color: var(--text); font-size: 14px; }
         .focus-bar[data-bar][data-value] .back-word { display: inline; }

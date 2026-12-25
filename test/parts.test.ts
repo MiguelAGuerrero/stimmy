@@ -9,13 +9,14 @@ Object.assign(globalThis, {
   localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) },
 });
 const { LIBRARY } = await import("../web/library.ts");
-const { addPart, brokenBy, deletePart, editedNames, ownParts, partFrom, partEntry, partName, partScene, partsFor, partUsers, renamePart, savePart } = await import("../web/parts.ts");
+const { addPart, brokenBy, deletePart, editedNames, ownParts, fromMains, partFrom, partEntry, partName, partScene, partsFor, partUsers, renamePart, savePart } = await import("../web/parts.ts");
 const { SINGER } = await import("../web/scenes/singer.ts");
 const { bringMine, deleteMine, mineScenes } = await import("../web/scenes/mine.ts");
 const { emptyPath, emptySlots, ruleOf, withRule, wrappedIn } = await import("../web/ui/compose.ts");
 const { componentsIn } = await import("../web/voice-touch.ts");
 const { playedVoicesOf, withVoice } = await import("../web/ui/voices.ts");
-const { createScene, isHole, expandRepeats, stepScene } = await import("../src/scene/index.ts");
+const { duplicated } = await import("../web/ui/duplicate.ts");
+const { createScene, detachedAt, isHole, expandRepeats, registryOf, stepScene } = await import("../src/scene/index.ts");
 
 const row: Arrangement = { count: 3, steps: [{ use: "row" }], each: { petal: { use: "petal", where: "i == 0", fit: "fit" }, "slot 2": { slot: "slot 2", where: "i == 1", fit: "fit" }, gap: { count: 2, steps: [{ use: "ring" }], each: {}, where: "i == 2", fit: "fit" } } };
 const definition: EntityDefinition = { nodes: {}, links: [], exposes: {}, components: {}, arrangements: { row } } as unknown as EntityDefinition;
@@ -274,4 +275,53 @@ test("two singers in each copy of a group sing for themselves", () => {
   for (let k = 0; k < 60; k++) stepScene(scene, [{ input: "level of voice g 1 b 1 body 1 led", value: 1, to: ["canvas"] }], 1 / 30);
   const level = (who: string) => scene.entities.canvas!.state.values[`${who} 1 body 1 joined.level`]!;
   assert.ok(level("g 1 b") > 0.3 && level("g 1 a") < 0.1, `${level("g 1 b")} ${level("g 1 a")}`);
+});
+
+// ---------------------------------------------------------------- a main and its instances
+
+const lampOf = (radius: number, x = 0): EntityDefinition => ({ nodes: {}, links: [], properties: {}, exposes: { properties: [], events: {} }, components: {},
+  arrangements: { lamp: { count: 2, main: "part-9", path: { x }, steps: [{ use: "row" }], each: { disc: { kind: "disc", properties: { radius } }, petal: { use: "petal" } } } },
+  racks: { m: { behaviour: "pulse", on: "lamp (path)", in: { beat: "hit" }, moves: [{ to: "lamp › disc (each).radius", scale: 4 }] } } }) as unknown as EntityDefinition;
+const usedAs = (use: object) => ({ inputs: {}, entities: { it: { racks: [], position: { x: 0, y: 0 }, definition: { nodes: {}, links: [], properties: {}, exposes: { properties: [], events: {} }, components: {}, arrangements: { b: { path: { x: 9 }, ...use } } } } } }) as never;
+const sizes = (definition: EntityDefinition) => Object.entries(definition.components ?? {}).filter(([name]) => / disc$/.test(name)).map(([, use]) => use.properties!.radius!.rest);
+
+test("a group is the main of a component: what is done to it is done to the component, but for where it is", () => {
+  const empty = { group: "component", label: "Lamp", about: "", makes: { count: 1, each: {} }, racks: {} } as never;
+  const one = fromMains(lampOf(5), ["m"], { "part-9": empty }, LIBRARY)!;
+  assert.equal(one["part-9"]!.label, "Lamp");
+  assert.equal(fromMains(lampOf(5, 40), ["m"], one, LIBRARY), undefined, "moved, it is the same");
+  assert.equal(fromMains(lampOf(5), ["m"], {}, LIBRARY), undefined);
+  const two = fromMains(lampOf(8), ["m"], one, LIBRARY)!;
+  assert.deepEqual(sizes(createScene(usedAs({ use: "part-9" }), registryOf({ components: two }, LIBRARY)).entities.it!.definition), [8, 8]);
+  // Made again, it is an instance.
+  const again = duplicated(lampOf(5), ["m"], { key: "lamp" }, registryOf({ components: two }, LIBRARY))!;
+  assert.deepEqual(again.definition.arrangements![again.at.key], { use: "part-9", path: { x: 24, y: 24 } });
+});
+
+test("an instance has values of its own over its main's, and is detached as it looks and moves", () => {
+  const components = fromMains(lampOf(5), ["m"], { "part-9": { group: "component", label: "Lamp", about: "", makes: { count: 1, each: {} }, racks: {} } as never }, LIBRARY)!;
+  const registry = registryOf({ components }, LIBRARY);
+  const use = { use: "part-9", sets: { "lamp › disc": { radius: 12 }, "lamp › petal": { "fill.h": 200, gone: 9 }, "lamp › gone": { radius: 1 } } };
+  const run = (scene: never) => {
+    const world = createScene(scene, registry);
+    const { definition } = world.entities.it!;
+    const values: Record<string, number>[] = [];
+    for (let k = 0; k < 20; k++) {
+      stepScene(world, [{ input: "hit", at: 0, event: k === 2, value: 1 }] as never, 1 / 60);
+      values.push({ ...world.entities.it!.state.values });
+    }
+    return { definition, values };
+  };
+  const was = run(usedAs(use));
+  assert.deepEqual(sizes(was.definition), [12, 12]);
+  assert.equal(Object.entries(was.definition.components!).find(([name]) => / petal$/.test(name))![1].properties!["fill.h"]!.rest, 200);
+  const placed = detachedAt("b", { path: { x: 9 }, ...use } as never, [], registry);
+  assert.ok(typeof placed !== "string");
+  assert.ok(!JSON.stringify(placed.root).includes("part-9"));
+  const { entities: { it } } = usedAs(use) as { entities: { it: { definition: EntityDefinition } } };
+  const now = run({ inputs: {}, entities: { it: { racks: Object.keys(placed.racks), position: { x: 0, y: 0 }, definition: { ...it.definition, arrangements: { b: placed.root }, racks: placed.racks } } } } as never);
+  // What is drawn: its controls are the group's now, not a component's.
+  const drawn = (values: readonly Record<string, number>[]) => values.map((all) => Object.fromEntries(Object.entries(all).filter(([name]) => /^b \d/.test(name))));
+  assert.ok(Object.keys(drawn(was.values)[0]!).length > 20);
+  assert.deepEqual(drawn(now.values), drawn(was.values));
 });
