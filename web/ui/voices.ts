@@ -9,6 +9,7 @@
 // steps it plays; it is a motion like any other, changed or removed as one.
 
 import { controlName, isBehaviour, isEntryUse, isHole, isShapeMade, pathName, type BehaviourUse, type EntityDefinition, type RackDefinition, type Registry } from "../../src/scene/index.ts";
+import { soundNumber, type Sound } from "../../src/library/index.ts";
 import { BEHAVIOURS, checkPlay, FIRST_BEHAVIOUR, type Play } from "../sources/voice.ts";
 import { FIRST_TOUCHUP } from "../sources/blend.ts";
 import { freshName, madeAt } from "./compose.ts";
@@ -103,12 +104,12 @@ function sizesOf(definition: EntityDefinition, target: string | undefined, regis
   ];
 }
 
-/** A voice added on `target`, playing `sound` (a tone of its own without one), its entity listening to `hears`, and moving what it is on. */
-export function withVoice(definition: EntityDefinition, racks: readonly string[], target: string | undefined, sound: string | undefined, hears: readonly string[], registry: Registry): { readonly definition: EntityDefinition; readonly racks: readonly string[]; readonly name: string } {
+/** A voice added on `target`, playing `sound` (without one, one of its own, `tone`), its entity listening to `hears`, and moving what it is on. */
+export function withVoice(definition: EntityDefinition, racks: readonly string[], target: string | undefined, sound: string | undefined, hears: readonly string[], registry: Registry, tone?: Sound): { readonly definition: EntityDefinition; readonly racks: readonly string[]; readonly name: string } {
   // Called by what it is on, so that several are told apart.
   const name = freshName(definition, target === undefined ? "voice" : `${wayTo(target).at(-1)} voice`);
   const play: Play = { ...(sound === undefined ? {} : { sound }), ...(target === undefined ? {} : { on: target }), ...BEHAVIOURS[FIRST_BEHAVIOUR]!, blend: FIRST_TOUCHUP };
-  const components = { ...definition.components, [name]: { kind: "voice", plays: play, hears, properties: { level: { rest: 0.8 }, bright: { rest: 12000 } } } };
+  const components = { ...definition.components, [name]: { kind: "voice", plays: play, hears, properties: { level: { rest: 0.8 }, bright: { rest: 12000 }, ...(tone === undefined ? {} : { wave: { rest: soundNumber(tone) } }) } } };
   const sizes = sizesOf(definition, target, registry);
   const next = { ...definition, components };
   if (sizes.length === 0) return { definition: next, racks, name };
