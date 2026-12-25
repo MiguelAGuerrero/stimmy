@@ -1,6 +1,6 @@
 // The colour pad: a shape's colour changed on the scene, beside the shape
 // (docs/implementation-steps.md, step 232). One field, hue across and lightness
-// down, and under it a strip for how vivid. A finger on either shows the
+// down, from white to black (the owner: "all the way up and get white"), and under it a strip for how vivid. A finger on either shows the
 // colour as it goes; the edit is made on letting go. A touch outside closes it.
 // The colour is one dot, on the field; how vivid is a slider, its handle a bar
 // (step 395).
@@ -11,9 +11,8 @@ import { icon } from "./icons.ts";
 
 const held = (v: number) => Math.min(1, Math.max(0, v));
 
-/** The most vivid a screen shows, and the lightnesses the field goes through: its ends would all be black or white. */
+/** The most vivid a screen shows. */
 const VIVID = 0.3;
-const [LIGHTEST, DARKEST] = [0.97, 0.2];
 
 /** How far in from an edge the field and the strip begin, in pixels: their handles never leave them. */
 const EDGE = 12;
@@ -47,7 +46,7 @@ export function colourAreas(from: Oklch, set: (colour: Oklch, final: boolean) =>
     const down = (y: number) => (field.clientHeight === 0 ? y / (field.height - 1) : alongField(((y + 0.5) / field.height) * field.clientHeight, field.clientHeight));
     for (let x = 0; x < field.width; x++) {
       for (let y = 0; y < field.height; y++) {
-        f.fillStyle = oklchToHex({ h: across(x) * 360, l: LIGHTEST + (DARKEST - LIGHTEST) * down(y), c });
+        f.fillStyle = oklchToHex({ h: across(x) * 360, l: 1 - down(y), c });
         f.fillRect(x, y, 1, 1);
       }
     }
@@ -62,7 +61,7 @@ export function colourAreas(from: Oklch, set: (colour: Oklch, final: boolean) =>
     const hue = colour.h === 360 ? 360 : ((colour.h % 360) + 360) % 360;
     const place = (t: number) => `calc(${EDGE}px + (100% - ${2 * EDGE}px) * ${t.toFixed(4)})`;
     spot.style.left = place(hue / 360);
-    spot.style.top = place(held((colour.l - LIGHTEST) / (DARKEST - LIGHTEST)));
+    spot.style.top = place(held(1 - colour.l));
     notch.style.left = place(held(colour.c / VIVID));
     spot.style.background = oklchToHex(colour);
   };
@@ -94,7 +93,7 @@ export function colourAreas(from: Oklch, set: (colour: Oklch, final: boolean) =>
       take(event, false);
     });
   };
-  follow(field, (x, y) => ({ c: fieldChroma(colour.c), h: x * 360, l: LIGHTEST + (DARKEST - LIGHTEST) * y }));
+  follow(field, (x, y) => ({ c: fieldChroma(colour.c), h: x * 360, l: 1 - y }));
   follow(strip, (x) => ({ ...colour, c: x * VIVID }), paint);
   const show = (next: Oklch) => {
     colour = next;

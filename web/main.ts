@@ -89,7 +89,7 @@ import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
 import { caught, lineLabel, linesAt, spanOf, type Middle, type MiddleLine } from "./ui/middles.ts";
 import { isAside, type Placing, type Standing } from "./ui/visual-controls.ts";
 import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
-import { addPart, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
+import { addPart, brokenBy, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
 import { ROOM, deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
 import { soundNumber, soundOfNumber, type Sound } from "../src/library/index.ts";
 import { chartsOf, isCurve, linedBy, SECTIONS, heardAnywhere, isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, remembersBars, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type ComponentUse, type EntityDefinition, type PropertyKind, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesNow, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, periodOf, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
@@ -1177,6 +1177,11 @@ function rebuild(name: string, change: { definition?: EntityDefinition; racks?: 
   // A state whose view is open is what runs, held; what is kept is the thing as it is (ui/state-lens.ts).
   const truth = holding?.entity === name ? expanded(change.definition ?? world.entities[name]!.definition) : change.definition ?? world.entities[name]!.definition;
   if (holding?.entity === name && !holds(truth, holding)) holding = undefined;
+  // A component is in use elsewhere: an edit that would stop what uses it from opening is refused, not kept.
+  if (part !== undefined && !history.replaying && change.definition !== undefined) {
+    const broken = brokenBy(part, truth, change.racks ?? world.entities[name]!.racks, () => Object.values(mineScenes()), LIBRARY);
+    if (broken !== undefined) throw new Error(broken);
+  }
   const held = holding !== undefined && holding.entity === name && !holding.trying && !Object.hasOwn(world.copies, name) ? holding : undefined;
   const live = replaceEntity(world, name, held === undefined ? change : { ...change, definition: heldInState(truth, held) });
   if (held !== undefined) (live as { definition: EntityDefinition }).definition = truth;

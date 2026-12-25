@@ -5867,7 +5867,27 @@ Mockup: `docs/mockups/add-tabs.html`. The columns of step 350 had seven kinds si
 
 Checked: type check, tests, build; on an emulated phone at 390×780, 360×640 and 844×390, and at 1000×760 and 1400×900. Not tried on a real phone.
 
-### Step 478: the box round a ring takes in its line (the owner, of a ring of three with a stroke: "The selection box is off")
+### Step 478: what else could break as the Singer did (the owner: "extrapolate from this case similar potential errors and edge cases, especially with regards to using component groups and adding, deleting, and editing them into a scene"), and three small things on the way
+
+Every shape, layout and image was added, looked at in every view, grouped, undone and removed on an emulated phone, and random edits were made to scenes and to components of one's own, each reopened after. What was wrong:
+
+- **A component edited could stop what uses it from opening**: a Singer added inside a component that a scene held in a ring of rings was kept, and the scene then would not open and was offered for deletion. The edit is refused where it is made, and says what uses the component (`brokenBy`, `web/parts.ts`; `rebuild` in `web/main.ts`). What did not open before is not held against it.
+- **A voice added inside a component stopped every later edit there from being kept**, and states added there were dropped without a word: a component keeps its groups and their motions. Neither is offered while one is edited (`hooks.parts.editing`, `web/ui/focus.ts`); keeping them in a component of one's own is still to build, as the library's Singer does.
+- **The Slots view** put its handles in a corner for a group that nothing places (Mandala, Constellation, a plain group): its copies are read as they are arranged (`copiesOf`, `web/ui/reach.ts`).
+- **A component's value typed past its range** (a Singer's flicker at 0) was an error: held to its range, as its slider is.
+- A size linked below nothing drew its picture with a width below nothing (`web/ui/value-pictures.ts`), and a refusal in Add was said twice.
+
+And, asked for beside it:
+
+- **offset** is what a group's and a slide's `along` is called where it is shown (the owner: "Would offset be a better term in this case?"). The data keeps `along`.
+- **Nothing cut short in a view's rows**: names wrap, and a number has room for five figures and its sign (`.value-rows`, `web/index.html`); the scene's name fits the top bar on a phone.
+- **The colour field goes from white to black** (the owner: "There's still a little bit of lightness that I can't achieve"): its lightness ran from 0.97 to 0.2 (`web/ui/colour-pad.ts`).
+
+Still refused, with its reason: a Singer, or a component that holds one, inside a group of several that is itself inside a group, and two of them in one group.
+
+Checked: type check, tests (`test/parts.test.ts`, `test/colour-pad.test.ts`, `test/slots-view.test.ts`), build, and on an emulated iPhone 13. Not tried on a real phone.
+
+### Step 479: the box round a ring takes in its line (the owner, of a ring of three with a stroke: "The selection box is off")
 
 The box was round the copies alone: three on a ring reach half as far to one side as to the other, so it cut through the line. A path with a stroke or a fill is something seen, and is now measured as one (`lineBox`, `web/main.ts`; `linedBounds`, `web/ui/shape-box.ts`), as thick as its stroke and as its knobs have it now. So is a path nested in another's copies. The box round the whole entity while it is moved, the framing of what is edited alone and the rows' pictures go by it too. A path that shows nothing is still boxed by its copies.
 
