@@ -140,3 +140,23 @@ test("a scene is never called what another is: it is numbered", () => {
   assert.equal(renameMine(name, "Circle 2", ["Circle", "Circle 2"]), "Circle 3", "on from its number");
   assert.equal(renameMine(name, "Dusk", ["Circle"]), "Dusk");
 });
+
+test("a scene kept when every scene was given a tap in time, and how early or late it was, is given them still", () => {
+  assert.ok(!["inTime", "offBeat"].some((input) => Object.hasOwn(blankScene().inputs!, input)), "a new one is not");
+  const inputs = { ...blankScene().inputs, inTime: { shape: "moment", meaning: "a tap, as strong as it is on the beat", label: "tap in time", beat: { tells: "on", of: "hit" } }, offBeat: { shape: "direction", meaning: "how far the last tap was from the beat", label: "early or late", beat: { tells: "off", of: "hit" } } };
+  const { flick: _, ...older } = inputs as Record<string, unknown>;
+  const definition = { ...CANVAS, components: { disc: { kind: "disc" } }, nodes: { off: { op: "add", a: "offBeat", b: 0 }, on: { op: "latch", value: "inTime", when: "hit" } }, racks: { beats: { behaviour: "pulse", on: "disc", in: { beat: "inTime" }, moves: [{ to: "disc.radius", scale: 30 }] } } };
+  const scene = { ...blankScene(), inputs: older, entities: { canvas: { definition, racks: ["beats"], position: { x: 0, y: 0 } } } };
+  kept.set("stimmy.mine", JSON.stringify({ "mine-1": { label: "Old", scene, changed: 1 } }));
+  const world = createScene(mineScenes()["mine-1"]!.scene, LIBRARY);
+  const { state } = world.entities.canvas!;
+  const rest = createScene(mineScenes()["mine-1"]!.scene, LIBRARY).entities.canvas!.state.values["disc.radius"]!;
+  let most = 0;
+  for (let i = 0; i < 300; i++) {
+    stepScene(world, i === 228 ? [{ input: "hit", value: 1, to: ["canvas"] }] : [], 1 / 120);
+    most = Math.max(most, state.values["disc.radius"]!);
+  }
+  assert.ok(Math.abs(state.nodes.off!.output + 0.2) < 0.03, "a tenth of a second early");
+  assert.ok(state.nodes.on!.output > 0.6);
+  assert.ok(most > rest + 5, "and its motion plays");
+});

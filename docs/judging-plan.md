@@ -38,18 +38,16 @@ Two limits. If the tempo changes after a tap, that tap reads wrong until the nex
 
 What adds up over a whole session, such as Bud's petals, its run of good taps and which rings were taken, has to be remembered. That is memory, which motions and states are for, and still not a class of input.
 
-## The two already in the app
+## The two that were in the app
 
-`tap in time` (`inTime`) and `early or late` (`offBeat`) are such meanings, built in since step 454, and by the same rule should go:
+`tap in time` (`inTime`) and `early or late` (`offBeat`) are such meanings, given to every scene from step 454. By the same rule they were taken out, step 491:
 
-- **No built-in scene uses either.** Pebble, Locket, Heart and Light show are played by tapping in time, but read `tap steady`, whether the last four taps came evenly, which is a general memory.
+- **No built-in scene used either.** Pebble, Locket, Heart and Light show are played by tapping in time, but read `tap steady`, whether the last four taps came evenly, which is a general memory.
 - **Downbeat** has one like them of its own, `offStep`, how far a tap was from its quarter of a beat, asked for in its own inputs. It can stay, or become a formula.
-- **Scenes a person kept** may link to them. Each keeps its own inputs, so taking the two off the list for new scenes leaves those playing as they do.
+- **Scenes a person kept** may link to them. Each keeps its own inputs, so those play as they did (`test/mine.test.ts`). A component or a motion linked to one and carried into a scene without it hears nothing there, as with any input of a scene's own.
 
 `every beat`, `every bar` and `beat set` stay: they are facts of the scene's time.
 
-## Next
-
-The two taken off the inputs a new scene starts with: put to the owner, not begun.
+## Written in a scene
 
 A scene keeps formulas of its own by name, and links and arrows read them (`docs/scene-local-plan.md`, step 488), so "missed" can be written whole in a scene, with nothing of it in the library: `fell() = beat - tap.ago * tempo / 60` and `missed() = step(1, floor(beat - 0.3) - round(fell())) * step(beat - 4, fell())`, tried in `test/beat.test.ts`.

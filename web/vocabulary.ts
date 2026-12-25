@@ -198,8 +198,6 @@ export const DEFAULT_INPUTS: Readonly<Record<string, Word>> = {
   // What the scene itself gives, of the beat it keeps (src/scene/beat.ts).
   onBeat: { shape: "moment", meaning: "each beat of the scene", label: "every beat", beat: { every: 1 } },
   onBar: { shape: "moment", meaning: "the first beat of each bar", label: "every bar", beat: { every: "bar" } },
-  inTime: { shape: "moment", meaning: "a tap, as strong as it is on the beat", label: "tap in time", beat: { tells: "on", of: "hit" } },
-  offBeat: { shape: "direction", meaning: "how far the last tap was from the beat: -1 early, 1 late", label: "early or late", beat: { tells: "off", of: "hit" } },
   beatSet: { shape: "moment", meaning: "four even taps have set the beat", label: "beat set", beat: { tells: "set" } },
   ...PLAYED_BAR,
   // What two fingers on one thing give; let go, a pinch and a twist slide back as a drag does.

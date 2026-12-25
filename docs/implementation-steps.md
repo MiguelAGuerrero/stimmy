@@ -6009,3 +6009,9 @@ Left as they are: Images raising the drawer (step 477), a list one longer or sho
 Checked: the crawl again on what was changed, and what it had left out: long presses (some 300 controls held, nothing moves), the loop editor, and fields with the keyboard up, which is told in the page's `viewport` to cover it and never resize it. Not tried on a real phone.
 
 The same on every screen (the owner: "Ensure this is equal across desktop, tablet, and mobile"): each fix was pressed again on a phone upright and on its side, a tablet both ways and a desktop. Three things differed, and are put right: Images took a tablet's drawer nearly to the top, up 710, and now only as far as its rows need, 107 (`raisedFor`); in a step of a layout a desktop's Design tab came apart into a phone's Transform and Appearance (`stepViews`); and a step's knobs were squeezed beside which copies it is for, their sliders with no width, because a link's chain had the same class.
+
+### Step 491: a tap in time, and early or late, out of what every scene is given (the owner: such things "shouldn't actually be in the preset library")
+
+- **`inTime` and `offBeat`** are gone from the inputs a new scene starts with (`web/vocabulary.ts`): what counts as on the beat is a scene's to say, by a formula or an input it asks for itself, as Downbeat does. No built-in scene used them. The engine still gives them to a scene that asks, so one kept from before, whose inputs are written in it, plays as it did.
+
+Checked: type check, tests (`test/mine.test.ts` opens and plays such a kept scene), build, and an emulated iPhone 13. Not tried on a real phone.
