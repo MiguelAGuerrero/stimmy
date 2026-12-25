@@ -28,3 +28,14 @@ test("two fingers: past half a turn a twist is still that way round", () => {
   }
   assert.equal(last, 1);
 });
+
+test("every scene hears a pinch and a twist, one kept before they were heard too", async () => {
+  const { DEFAULT_INPUTS, soundWords, TWO_FINGERS } = await import("../web/vocabulary.ts");
+  const { plainly } = await import("../web/scenes/mine.ts");
+  const older = Object.fromEntries(Object.entries(DEFAULT_INPUTS).filter(([name]) => !Object.hasOwn(TWO_FINGERS, name)));
+  const read = plainly({ inputs: older, entities: {} });
+  for (const name of Object.keys(TWO_FINGERS)) {
+    assert.ok(Object.hasOwn(read.inputs!, name), name);
+    assert.ok(!soundWords().includes(name), `no sound is marked with ${name}`);
+  }
+});

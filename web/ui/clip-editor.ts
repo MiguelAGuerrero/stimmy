@@ -499,7 +499,8 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     setTool(addPointButton, "add", beat ? "Add tap" : "Add point");
     addPointButton.title = beat ? "Add tap (H)" : "Add point";
   };
-  let zoom = 0;
+  /** How many times as wide as what shows of it the sound is drawn. */
+  let wide = 1;
   /** Where the keyboard adds marks, in seconds. */
   let cursor = 0;
   /** A hold begun with N, waiting for its end. */
@@ -676,21 +677,22 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const shown = fresh.filter(inSight).length;
     host.say(`Found ${shown} ${shown === 1 ? kind.slice(0, -1) : kind} in ${it.name}.`, undoAction());
   });
-  const zoomTo = (level: number) => {
+  /** The sound `wide` times as wide as what shows of it, with the part of it under `from`, in px from the left of what shows, brought to `to`. */
+  const zoomWide = (to_: number, from = scroller.clientWidth / 2, to = from) => {
     stopGlide();
-    const middle = (scroller.scrollLeft + scroller.clientWidth / 2) / Math.max(1, track.clientWidth);
-    zoom = Math.max(0, Math.min(ZOOMS.length - 1, level));
-    track.style.width = `${ZOOMS[zoom]! * 100}%`;
-    scroller.scrollLeft = middle * track.clientWidth - scroller.clientWidth / 2;
-    $<HTMLButtonElement>(".out").disabled = zoom === 0;
-    $<HTMLButtonElement>(".in").disabled = zoom === ZOOMS.length - 1;
-    fitButton.disabled = zoom === 0;
+    const under = (scroller.scrollLeft + from) / Math.max(1, track.clientWidth);
+    wide = Math.max(ZOOMS[0]!, Math.min(ZOOMS.at(-1)!, to_));
+    track.style.width = `${wide * 100}%`;
+    scroller.scrollLeft = under * track.clientWidth - to;
+    $<HTMLButtonElement>(".out").disabled = wide <= ZOOMS[0]!;
+    $<HTMLButtonElement>(".in").disabled = wide >= ZOOMS.at(-1)!;
+    fitButton.disabled = wide <= ZOOMS[0]!;
     roving();
     draw();
   };
-  $<HTMLButtonElement>(".out").addEventListener("click", () => zoomTo(zoom - 1));
-  $<HTMLButtonElement>(".in").addEventListener("click", () => zoomTo(zoom + 1));
-  fitButton.addEventListener("click", () => zoomTo(0));
+  $<HTMLButtonElement>(".out").addEventListener("click", () => zoomWide([...ZOOMS].reverse().find((it) => it < wide - 0.01) ?? 1));
+  $<HTMLButtonElement>(".in").addEventListener("click", () => zoomWide(ZOOMS.find((it) => it > wide + 0.01) ?? wide));
+  fitButton.addEventListener("click", () => zoomWide(ZOOMS[0]!));
 
   // ---- Recording by playing along ----------------------------------------
 
@@ -994,7 +996,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       dip: it.dip === undefined ? undefined : nonEmpty(trimDip(it.dip, start, length)),
       part: undefined,
     });
-    zoomTo(0);
+    zoomWide(ZOOMS[0]!);
     host.say(`${what}: kept ${seconds(start)} to ${seconds(end)}, now ${seconds(length)} long. Undo lasts until you choose another sound.`, undoAction());
   };
   /**
@@ -1027,7 +1029,7 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const { start, end } = view();
     spanned = `${start} ${end}`;
     cursor = Math.min(end, Math.max(start, cursor));
-    zoomTo(level);
+    zoomWide(ZOOMS[level]!);
   };
   // With a part selected, Trim keeps only it. With none, it opens the whole sound to trim; Done keeps what is between the handles.
   trimButton.addEventListener("click", () => {
@@ -1188,6 +1190,46 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
   };
   // Any touch on the lanes stops the glide, as on a list.
   scroller.addEventListener("pointerdown", stopGlide, true);
+  /**
+   * Two fingers on the lanes zoom the sound about where they are, and move it
+   * along with them. What the first had begun is given up, unless it had
+   * already moved something: then it is let finish.
+   */
+  const touches = new Map<number, { readonly on: Element; readonly from: number; x: number }>();
+  let pinched: { readonly ids: readonly number[]; readonly apart: number; readonly wide: number; middle: number } | undefined;
+  const pinchOf = (ids: readonly number[]) => {
+    const left = scroller.getBoundingClientRect().left;
+    const [a, b] = ids.map((id) => touches.get(id)!.x - left) as [number, number];
+    // Fingers one above the other say little of how wide: never less than a finger apart.
+    return { apart: Math.max(24, Math.abs(a - b)), middle: (a + b) / 2 };
+  };
+  scroller.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse" || record === undefined || recording !== undefined || !(event.target instanceof Element)) return;
+    touches.set(event.pointerId, { on: event.target, from: event.clientX, x: event.clientX });
+    if (touches.size < 2) return;
+    // One more than two, or one beside a finger dragging something, does nothing.
+    event.stopPropagation();
+    event.preventDefault();
+    if (touches.size > 2) return;
+    const [[id, first]] = [...touches] as [[number, { readonly on: Element; readonly from: number; x: number }]];
+    if (Math.abs(first.x - first.from) >= MOVED && pan === undefined) return;
+    first.on.dispatchEvent(new PointerEvent("pointercancel", { pointerId: id, bubbles: false }));
+    pinched = { ids: [id, event.pointerId], wide, ...pinchOf([id, event.pointerId]) };
+    if (calloutOpen) letGo();
+  }, true);
+  window.addEventListener("pointermove", (event) => {
+    const touch = touches.get(event.pointerId);
+    if (touch === undefined) return;
+    touch.x = event.clientX;
+    if (pinched === undefined || !pinched.ids.includes(event.pointerId)) return;
+    const { apart, middle } = pinchOf(pinched.ids);
+    zoomWide((pinched.wide * apart) / pinched.apart, pinched.middle, middle);
+    pinched.middle = middle;
+  });
+  for (const type of ["pointerup", "pointercancel"] as const) window.addEventListener(type, (event) => {
+    if (!touches.delete(event.pointerId)) return;
+    if (pinched?.ids.includes(event.pointerId)) pinched = undefined;
+  });
   /** Scroll along while a drag is held near either side at `clientX`, faster the nearer; whether it moved. Not toward the side it is being dragged away from. */
   const sideways = (clientX: number, startX = clientX): boolean => {
     const rect = scroller.getBoundingClientRect();

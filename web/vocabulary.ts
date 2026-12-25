@@ -104,7 +104,7 @@ export const earInputs = (): readonly (readonly [string, NonNullable<Word["ear"]
 }));
 let ears: readonly (readonly [string, NonNullable<Word["ear"]>])[] | undefined;
 
-/** For a scene to add to its inputs: a pinch and a twist, each from where the second finger came down, while `pinching`. */
+/** A pinch and a twist, each from where the second finger came down, while `pinching`: as the fingers have them, for a scene that eases them itself. */
 export const TWO_FINGERS: Readonly<Record<string, Word>> = {
   pinching: { shape: "span", meaning: "two fingers on it", label: "two fingers", two: "on" },
   pinch: { shape: "direction", meaning: "how far apart they have gone, or together", label: "pinch", two: "pinch" },
@@ -198,6 +198,10 @@ export const DEFAULT_INPUTS: Readonly<Record<string, Word>> = {
   offBeat: { shape: "direction", meaning: "how far the last tap was from the beat: -1 early, 1 late", label: "early or late", beat: { tells: "off", of: "hit" } },
   beatSet: { shape: "moment", meaning: "four even taps have set the beat", label: "beat set", beat: { tells: "set" } },
   ...PLAYED_BAR,
+  // What two fingers on one thing give; let go, a pinch and a twist slide back as a drag does.
+  ...TWO_FINGERS,
+  pinch: { ...TWO_FINGERS.pinch!, shaping: SLIDES },
+  twist: { ...TWO_FINGERS.twist!, shaping: SLIDES },
 };
 
 /** The inputs the app reads: the running scene's, set once it is made. */
