@@ -1,8 +1,8 @@
 // The words a formula reads the running scene by (src/scene/senses.ts), as
-// nodes: `time`, `beat`, `hold`, `tap.ago` and where it landed, and a finger. Data, as
+// nodes: `time`, `beat`, `hold`, `tap.ago`, where it landed and how far off the beat, and a finger. Data, as
 // motions are. A place arrives as a share of FINGER_FAR.
 
-import { BEATS, type SensesDefinition } from "../scene/index.ts";
+import { BEATS, OFF_NOW, type SensesDefinition } from "../scene/index.ts";
 import { FINGER_FAR } from "./expressions/index.ts";
 
 /** Seconds a hold takes to come up, or go, most of the way, read by itself; and a finger's place to be caught up with. */
@@ -35,6 +35,13 @@ export const SENSES: SensesDefinition = {
     down: { op: "multiply", a: "tapUp", b: -FINGER_FAR },
     tapX: { op: "latch", value: "across", when: "lands" },
     tapY: { op: "latch", value: "down", when: "lands" },
+    // How far off the beat it was, and how well on it, 1 to 0: kept until the next, and 0 before the first, which was on nothing.
+    offNow: { op: "clamp", x: OFF_NOW, min: -1, max: 1 },
+    tapOff: { op: "latch", value: "offNow", when: "lands" },
+    offTwice: { op: "multiply", a: "offNow", b: "offNow" },
+    offBy: { op: "math", fn: "sqrt", a: "offTwice" },
+    timedNow: { op: "mix", a: 1, b: 0, t: "offBy" },
+    tapTimed: { op: "latch", value: "timedNow", when: "lands" },
     there: { op: "compare", a: "finger", test: ">", b: 0 },
     ...eased("on", "there", FOLLOWS * 2),
     fingerRight: { op: "multiply", a: "fingerAcross", b: FINGER_FAR },
@@ -46,5 +53,5 @@ export const SENSES: SensesDefinition = {
     ...eased("fingerY", "lastY", FOLLOWS),
   },
   near: 120,
-  words: { time: "time", beat: "beats", hold: "hold", "hold.played": "held", tap: "tap", drag: "drags", "tap.ago": "ago", "tap.x": "tapX", "tap.y": "tapY", "finger.on": "on", "finger.x": "fingerX", "finger.y": "fingerY" },
+  words: { time: "time", beat: "beats", hold: "hold", "hold.played": "held", tap: "tap", drag: "drags", "tap.ago": "ago", "tap.x": "tapX", "tap.y": "tapY", "tap.off": "tapOff", "tap.timed": "tapTimed", "finger.on": "on", "finger.x": "fingerX", "finger.y": "fingerY" },
 };
