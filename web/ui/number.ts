@@ -128,7 +128,7 @@ export function whenSettled(then: () => void): void {
   if (held === 0) then();
   else if (!after.includes(then)) after.push(then);
 }
-/** Hold the panels as a thumb does, for a drag of another kind (a link's tag, web/ui/inspector.ts); call what it returns to let go. */
+/** Hold the panels as a thumb does, for a drag of another kind (a link's tag, web/ui/link-rows.ts); call what it returns to let go. */
 export function grab(): () => void {
   held++;
   let done = false;

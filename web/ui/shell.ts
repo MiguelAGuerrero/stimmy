@@ -110,7 +110,7 @@ export function reveal(element: HTMLElement): void {
   if (area === undefined) return;
   const box = element.getBoundingClientRect();
   const view = area.getBoundingClientRect();
-  // A bar stuck along the area's top (the Inspector's filters) is room taken: its `scroll-margin-top` says how much.
+  // A bar stuck along the area's top is room taken: its `scroll-margin-top` says how much.
   const top = view.top + area.clientTop + (parseFloat(getComputedStyle(element).scrollMarginTop) || 0);
   const bottom = top + area.clientHeight;
   if (box.top < top) area.scrollTop -= top - box.top;

@@ -5417,3 +5417,16 @@ Checked: type check, tests (`test/images.test.ts`), build, bench; on an emulated
 Checked: type check, tests (`test/canvas-values.test.ts`), build; on an emulated iPhone 13 by touch: each button on a star, a path's and a group's, a glow, a ring, and a phone on its side.
 
 Proposed, not built: the pictures small at the left of each slider in the drawer at its highest, in place of the dial and the pad: `docs/mockups/pictures-beside-sliders.html`.
+
+### Step 437: the desktop's layout, one editor on every screen (the owner, of `docs/mockups/desktop-layout.html`: "Build the mockup")
+
+- **Layers on the left**: the whole scene as a tree, each row opened to what it holds, with its picture framed round itself (`drawTree`, `web/ui/focus.ts`; `LayerPicture.close`). Its eye, bin and grip are the drawer's own; a row is dragged among its own list only.
+- **What is chosen on the right**: the phone's focus bar with no lists in it, each value with its slider, a place its pad and a turn its dial beside each other. Transform, Shape and Appearance are one view, Design; the scene shows the handles of the part of it last touched. The view stays as another layer is chosen.
+- **The dock folds** to its tabs, and starts so; whether it is open is kept. Graph and Timeline open from the scene's menu.
+- **Three widths** (`web/room.ts`): from 1200 px three panels; from 900 px, a tablet on its side, Layers a tab of the right panel, a touch on the scene showing what it chose; under that, or 500 px high, the phone's drawer, as it was.
+- **The Inspector and the Hierarchy are gone** (`web/ui/inspector.ts`, `web/ui/hierarchy.ts`, the lanes' plan, their CSS). The mappings were in a whole entity's Motions already.
+- The arrows, Delete, Escape and Ctrl D act on a layer chosen in the tree too, with no click on the scene first.
+
+Gone with the Inspector, and nowhere else yet: a slider for each input to try it by (Try plays the scene itself), the list of what an entity's events cause, a reset of the whole entity (Undo, and each value's own), and Dice, Mutate and Open as components for a group.
+
+Checked: type check, 1,465 tests, build; in Chromium at 1920, 1440, 1280 and 1180 px and across 899, 900, 1199 and 1200: every view, and hiding, removing, dragging, adding, nudging and undoing from the tree; at 320, 390, 820 and 844 px the drawer as before. Not tried on a real tablet.

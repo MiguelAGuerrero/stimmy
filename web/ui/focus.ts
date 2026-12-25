@@ -34,10 +34,14 @@
 // `contents` is that hierarchy: a level's cards are what it holds, and its
 // siblings what its parent holds.
 //
-// "All" is a view too: every value of the level, in one grid. A whole entity
-// has the Inspector instead, the Scene drawer (its lanes) under the same trail
-// and siblings (`trail`, `scope`). The bar is a sheet (web/index.html, "Sheets"): it scrolls
-// within its own height, the scene above it.
+// "All" is a view too: every value of the level, in one grid. The bar is a
+// sheet (web/index.html, "Sheets"): it scrolls within its own height, the scene
+// above it.
+//
+// On a tablet on its side and a desktop (`desk`, docs/mockups/desktop-layout.html)
+// the list is a tree of the whole scene (`layers`, drawTree) in a panel of its
+// own, and the bar, beside the scene, has only what is chosen: Transform, Shape
+// and Appearance one view, Design, each value with its control.
 
 import { roomIn, clearedCurve, CURVE_STROKE, curveOf, entryLabel, pathsIn, shapesIn, imagesOffered, spreadsIn, addedAt, EMITTERS, allAlike, inEverySlot, inRoom, fixedSize, byItself, emptyPath, emptySlots, entriesIn, filtersIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, wrappedIn, takenOffAt, withPathAt, movedInto, movedStep, partLabel, pathSplit, repeatGroup, rootFor, withArrangement } from "./compose.ts";
 import { asValue, formulaField, type Ui, addPanel, entryFace, partName, applyStrip, propertyLabel, rowScale, withLock, groupBody, knobRows, madeBody, pathPreview, placeRows, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
@@ -291,8 +295,6 @@ export interface FocusBar {
   readonly value: string | undefined;
   /** What the Voice view is on, while it is open: a touch on it in the scene plays its voice. */
   readonly voice: { readonly on?: string; readonly voice?: string } | undefined;
-  /** Fill `into` with the trail and the siblings, as All properties shows them: `leave` is called as a crumb goes back to the bar. */
-  trail(into: HTMLElement, leave: () => void): void;
   /** Up to the scene, the top of the hierarchy. */
   home(): void;
   /** The properties' values now, for the rows something moves. */
@@ -4193,19 +4195,6 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     },
     get placingWhole() {
       return !element.hidden && focus.at === "none" && opened === "Transform";
-    },
-    trail(into, leave) {
-      const strip = into.querySelector<HTMLElement>(".focus-beside") ?? el("div", "focus-beside scroll-x");
-      // The Inspector is of the whole level, never of the view or the value that was open (the owner, step 299: "I have an inspector on the scale").
-      const level = [...shown];
-      // The value open, and the colour it is a channel of.
-      if (valued !== undefined && opened !== SLOTS) level.pop();
-      while (level.at(-1)?.value !== undefined) level.pop();
-      // The view open, where it is a crumb of its own after the level's.
-      if (opened !== undefined && level.at(-1)?.label === opened && level.length > 1) level.pop();
-      const { section: _section, value: _value, ...here } = level.at(-1) ?? { label: "" };
-      into.replaceChildren(el("div", "focus-head", trailOf([...level.slice(0, -1), ...(level.length === 0 ? [] : [{ ...here, to: focus }]), { label: "Inspector" }], leave)), strip);
-      fillBeside(strip);
     },
     home() {
       visit(roots()[0]!);

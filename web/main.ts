@@ -2,7 +2,7 @@
 // Run the scene and draw every entity in it, in CSS pixels.
 //
 // This file is a consumer of the modulation library, not part of it. Gestures
-// on an entity, the inspector's sliders and the keys only record what is
+// on an entity and the keys only record what is
 // held and set. A loop reads them once per display frame, steps the scene
 // 120 times a second for the time that has passed (web/stepper.ts), gives
 // every shape its entity's exposed values at the latest step, and draws. When nothing is changing the loop does no stepping and no drawing.
@@ -36,7 +36,7 @@ import { effectKnobs, knobPages, type Knob } from "./ui/entity-graph.ts";
 import { createConsole } from "./ui/console.ts";
 import { attachProject } from "./ui/project.ts";
 import { behaviourCard, behavioursOn, ENDS } from "./ui/behaviours.ts";
-import { addMapping, learn, mappingCard, mappingsIn } from "./ui/mappings.ts";
+import { addMapping, mappingCard, mappingsIn } from "./ui/mappings.ts";
 import { createHistory, MEMORY_COLOURS, remembers, type History, type Remembered } from "./ui/history.ts";
 import { machineAt } from "./ui/machines.ts";
 import { chartKey, chartWord, createStateChart, subjectOf } from "./ui/state-chart.ts";
@@ -385,7 +385,7 @@ let toDraw: Parameters<FocusHooks["thumbs"]>[0] | undefined;
 
 // Events: entities announce them (their surfaces), and the scene's routes say
 // what they cause (scene.ts). They are listed in the Console and marked on the Timeline.
-/** What the inspector's sliders give each entity, by input. */
+/** What each entity is given for its inputs that no touch gives, by input: where each starts. */
 const given: Record<string, Record<string, number>> = {};
 for (const [name, live] of Object.entries(world.entities)) {
   // Everything it hears but gestures: its parameters, and the inputs its feeds read. Each starts at 0, or the nearest its range allows.
@@ -1195,7 +1195,7 @@ let pickControl: PickControl | undefined;
 /** Entities hidden from the scene view while editing, with everything under them. */
 const hidden = new Set<string>();
 // Edit shows the scene plain, since a touch lands on the real shapes, not on what an effect makes of them;
-// the button in the scene's corner, or the root's eye in the Hierarchy, shows its effects.
+// the button in the scene's corner, or the root's eye in the layers, shows its effects.
 if (world.root !== undefined) hidden.add(world.root);
 const effectsButton = document.querySelector<HTMLButtonElement>("#effectsShown")!;
 /** The effects were shown because the whole scene was chosen, not by its button: hidden again when something in it is. */
@@ -1242,16 +1242,6 @@ function notHidden(name: string): boolean {
   }
   return true;
 }
-/** How many of a template's instances `spawner` has live now, of how many it can have ("2 / 4"). Read each frame: a loop, not a filter (37.L1). */
-function liveCount(template: string, spawner: string): string {
-  const live = world.templates[template];
-  if (live === undefined) return "";
-  let lit = 0;
-  live.pool.instances.forEach((instance, i) => {
-    if (live.parents[i] === spawner && isLive(live.pool, instance)) lit++;
-  });
-  return `${lit} / ${live.size}`;
-}
 /** The root's effects to do to the picture now: in Edit, none while it is hidden. */
 const rootValues: Record<string, number> = {};
 function rootEffects(): readonly EffectNow[] {
@@ -1277,7 +1267,6 @@ function showPanels(): void {
   // let go of. A finger's hold lets go wherever the finger lifts.
   for (const name of Object.keys(world.entities)) for (const input of GESTURES) hand.set(name, input, "pad key", false);
   const name = selected;
-  const state = live.state;
   const chain = deviceChain(name, live.definition, live.racks, LIBRARY, live.hears);
   // The Timeline's lanes: its properties, and the state machines running now.
   const lanes = {
@@ -1302,7 +1291,7 @@ function showPanels(): void {
 /**
  * The Timeline's property lanes: each component's properties by its kind's
  * words, under the component, a colour as one lane, a place left out until
- * something moves it (as the Inspector shows them). Properties outside any
+ * something moves it (as All lists them). Properties outside any
  * component follow by their names.
  */
 function timelineProperties(live: LiveEntity): TimelineProperty[] {
@@ -1649,7 +1638,7 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
   heardBy: (words) =>
     Object.entries(world.entities)
       .filter(([, live]) => words.some((word) => live.hears.includes(word)))
-      // A repeated placement's copies hear as one, as in the Hierarchy.
+      // A repeated placement's copies hear as one, as they are listed.
       .filter(([name]) => world.copies[name] === undefined || world.groups[world.copies[name]!.group]!.copies[0] === name)
       .map(([name]) => {
         const group = world.copies[name]?.group;
@@ -3817,8 +3806,8 @@ const colourPad = attachColourPad();
 
 // The focus bar (ui/focus.ts, docs/mockups/focus-edit.html): in Edit, a touch
 // in the scene chooses what to edit, and the bar under the scene shows only
-// what is on it. A whole entity is behind "Inspector", the Scene drawer.
-/** An entity as a card: a repeated placement's copies as one, the copy watched standing for them (ui/hierarchy.ts). */
+// what is on it.
+/** An entity as a card: a repeated placement's copies as one, the copy watched standing for them. */
 function cardOf(name: string): EntityCard {
   const copy = world.copies[name];
   if (copy === undefined) return { name, label: labelOf(name), key: name, hidden: hidden.has(name) };
@@ -4251,8 +4240,6 @@ focusBar = attachFocus({
     list.append(...cards.map((card) => card.element));
     // The whole entity's mappings too, an input straight to its properties: a kind of motion (docs/mappings-plan.md).
     if (scope === undefined && open === undefined) {
-      // Learning outlines the Inspector's lanes, which are not here: targets are picked on the card.
-      learn(name, undefined);
       const context = {
         name, live, registry: LIBRARY,
         change: (definition: EntityDefinition, racks: readonly string[]) => {
@@ -4899,7 +4886,7 @@ function amountsLinked(find: (key: string) => AmountAt | undefined, linked: (key
 }
 /** Which control's motions are open in a motion's card. */
 let controlPicked: string | undefined;
-/** Which row's motions are open in one part of the Inspector: a motion's card, or the lanes (""). */
+/** Which row's motions are open in one part of the panel: a motion's card, or the values (""). */
 const pickingIn = (part: string): Picking => {
   const start = `${selected}/${part}/`;
   return {
@@ -5315,15 +5302,6 @@ function placeOver(): void {
   }
 }
 
-/** How far the scene view reaches from the scene's origin now, in CSS px: to the nearer edge each way, above any drawer. */
-function sceneExtent(): { x: number; y: number } {
-  const box = canvas.getBoundingClientRect();
-  // Where the scene is, not where a part of it is looked at.
-  const centre = sceneOrigin();
-  const drawer = shell.covering();
-  const bottom = (drawer === undefined ? box.bottom : Math.min(box.bottom, drawer.top)) - box.top;
-  return { x: Math.max(Math.min(centre.x, box.width - centre.x), 0), y: Math.max(Math.min(centre.y, bottom - centre.y), 0) };
-}
 
 /**
  * What the pad (ui/looper.ts) leaves of the view in Play: it takes the lower
@@ -6096,9 +6074,10 @@ window.addEventListener("pointerdown", (event) => {
   const on = event.target as Element;
   if (sceneView.contains(on) && on.closest("button, input, [tabindex], [contenteditable]") === null && document.activeElement instanceof HTMLElement) document.activeElement.blur();
 }, { capture: true });
+/** Nothing holds the keys but the page, or a row of the layers just pressed: they are for what is chosen. */
+const keysFree = () => document.activeElement === null || document.activeElement === document.body || document.activeElement.matches(".layers-tree .layer-name");
 window.addEventListener("keydown", (event) => {
-  if (event.defaultPrevented || shell.mode !== "edit" || triedNow() || focusBar === undefined) return;
-  if (document.activeElement !== null && document.activeElement !== document.body) return;
+  if (event.defaultPrevented || shell.mode !== "edit" || triedNow() || focusBar === undefined || !keysFree()) return;
   const nudge = NUDGES[event.key];
   const done = event.metaKey || event.ctrlKey ? event.key.toLowerCase() === "d" && !event.altKey && focusBar.duplicate()
     : nudge !== undefined ? nudged(nudge[0] * (event.shiftKey ? 10 : 1), nudge[1] * (event.shiftKey ? 10 : 1))
