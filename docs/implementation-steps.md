@@ -4692,7 +4692,7 @@ Every scene opened in the editor (step 423), so playing one took a second touch 
 
 Checked: type check, tests, build; on an emulated iPhone 13 and at 1400 px, each way in for a preset, the one last opened, the one held, another page and one of one's own; no page errors. Not tried on a real phone, and its sound was not listened to.
 
-### Step 471: the drawer put away on a phone on its side (the owner: "Landscape takes up canvas space as I can’t lower and hide the drawer")
+### Step 472: the drawer put away on a phone on its side (the owner: "Landscape takes up canvas space as I can’t lower and hide the drawer")
 
 On its side the pad is a column, 46% of the window. Folded, only its zones went: the stick stayed, and so did the whole column's room, black over it.
 
