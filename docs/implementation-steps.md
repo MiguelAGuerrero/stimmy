@@ -5991,3 +5991,14 @@ Checked: type check, tests (`test/named.test.ts`, `test/scene-names.test.ts`), b
 - Nothing new in the engine or the library.
 
 Checked: type check, tests (`test/score.test.ts`), build, `npm run scene` for the six, its sheets looked at, and a session of them in a browser emulating a phone. Not heard, not tried on a real phone. On a branch until the owner has tried them.
+
+### Step 490: Sculpt, an instrument whose sound is read off its picture (the owner: the six kept time, but "I didn't get a feel for what was a note or what was a chord or what was a progression"; "if I start from nothing, the ways in which I interact with the scene should demonstrate these constructs emerging", "like playing an instrument")
+
+`docs/visual-grammar.md`, "Sculpt".
+
+- **Sculpt** (`web/scenes/sculpt.ts`): it begins with nothing. A tap is a petal and a note, a drag a tune, a hold a chord, a longer one a progression, letting go home, a tap in the middle a second part. Nothing is unlocked or timed; a light touches again what was touched, once a bar.
+- **Sculpt, no rules**: the same hands without the rules, to compare.
+- **Flashing measured** in all eight: Rings is past the limit by itself, and three more under very fast tapping.
+- Nothing new in the engine or the library.
+
+Checked: type check, tests (`test/sculpt.test.ts`), build, `npm run scene` for both, a made-up player's pictures looked at. Not heard, not tried on a real phone. On a branch.

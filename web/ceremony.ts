@@ -143,6 +143,9 @@ export const CEREMONIES: Readonly<Record<string, Ceremony>> = {
   strands: { first: "bottom", to: 1, turn: 0, size: 0.6, sinks: -300 },
   // The dancers leave as they came in, in turn.
   canon: { first: "around", to: 0, turn: 60, size: 0.1 },
+  // Unwinds.
+  sculpt: { first: "around", to: 0, turn: 90, size: 0.1 },
+  sculptFree: { first: "around", to: 0, turn: 90, size: 0.1 },
   // Shut, each in the next.
   measure: { first: "outside", to: 0, turn: 90, size: 0.05 },
   // Winds back in, as it was written out.

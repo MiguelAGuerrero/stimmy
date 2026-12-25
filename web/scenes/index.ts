@@ -19,6 +19,7 @@ import { PURSUIT } from "./pursuit.ts";
 import { WELLS_SCENE } from "./wells.ts";
 import { CHASE } from "./chase.ts";
 import { ARMS, CANON, MEASURE, RINGS, STRANDS } from "./seen.ts";
+import { SCULPT, SCULPT_FREE } from "./sculpt.ts";
 import { LEAP } from "./leap.ts";
 import { MORPH } from "./morph.ts";
 import { ORCHARD } from "./orchard.ts";
@@ -146,6 +147,8 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   strands: { label: "Strands", about: "the same piece: music as lines, rising. Tap to pluck them, hold to spread them", scene: STRANDS },
   canon: { label: "Canon", about: "the same piece: one figure passed round six dancers. Tap and each in turn leaps there, hold and all move as one", scene: CANON },
   measure: { label: "Measure", about: "the same piece: squares one in another, twice as large for twice as long. Tap to turn one, hold to let them lean", scene: MEASURE },
+  sculpt: { label: "Sculpt", about: "nothing, until it is played (docs/visual-grammar.md): tap round the middle for a note, drag for a tune, hold for a chord and on for a progression, tap the middle to put what was made round and play over it", scene: SCULPT },
+  sculptFree: { label: "Sculpt, no rules", about: "the same hands on a figure with none of Sculpt's rules, to compare", scene: SCULPT_FREE },
   morph: { label: "Morph", about: "one shape that is what is heard: high for corners, rough for spikes, loud for size; pinch and twist it, and what rose far enough is kept", scene: MORPH, sounds: ["Riser", "Fall", "Whoosh", "Wide pad"] },
   leap: { label: "Leap", about: "a game: a sound is a leap as high as it is, a rough one breaks blocks; sixteen coins and the sun comes up", scene: LEAP, sounds: ["Kick", "Bubble", "Chime", "Snare"] },
   orchard: { label: "Orchard", about: "a tree: low sounds are rain and it buds, high ones sun and it flowers, rough ones wind and the fruit falls; twelve and the year turns", scene: ORCHARD, sounds: ["Kick", "Chime", "Snare", "Whoosh"] },

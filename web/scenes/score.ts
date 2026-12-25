@@ -115,7 +115,7 @@ export const SCORE: Readonly<Record<string, string>> = {
 export const SCORE_READS: Readonly<Record<string, string>> = { beat: BEATS };
 
 /** Under the finger, at once: a light while it is there, and a ring that goes out over a beat. */
-const TOUCHED: Arrangement = {
+export const TOUCHED: Arrangement = {
   count: 1,
   steps: [{ set: { gone: "min(1, sinceTap)", still: "touched * (1 - gone)" } }],
   each: {
@@ -124,7 +124,7 @@ const TOUCHED: Arrangement = {
   },
 };
 /** What is behind it, as wide as any window and in the chord's colour. */
-const BEHIND: Arrangement = {
+export const BEHIND: Arrangement = {
   count: 1,
   each: { dark: { kind: "free", properties: { radius: 700, corners: 4, stretch: 5, tall: 1.4, "fill.l": "0.1 + 0.015 * tense", "fill.c": "0.035 + 0.02 * tense", "fill.h": "hue" } } },
 };
