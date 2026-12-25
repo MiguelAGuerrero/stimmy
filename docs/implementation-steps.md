@@ -4692,18 +4692,6 @@ Every scene opened in the editor (step 423), so playing one took a second touch 
 
 Checked: type check, tests, build; on an emulated iPhone 13 and at 1400 px, each way in for a preset, the one last opened, the one held, another page and one of one's own; no page errors. Not tried on a real phone, and its sound was not listened to.
 
-### Step 472: the drawer put away on a phone on its side (the owner: "Landscape takes up canvas space as I can’t lower and hide the drawer")
-
-On its side the pad is a column, 46% of the window. Folded, only its zones went: the stick stayed, and so did the whole column's room, black over it.
-
-- **In Play** the grip is down the pad's edge there. Tapped or pulled to the right, all of the pad goes, and the scene has the window; the grip is left at the screen's edge, clear of the notch, with the loops' rings beside it. What fills a scene is laid out for the whole window (`fitRoom`), and a scene that is all pattern (`PATTERNS`, now in `web/room.ts`) lies on its side to reach every edge, as in a session.
-- **In Edit** the column of what is chosen has the same grip. Put away, it comes back by the grip, or when something on the scene asks for it (a handle tapped, for what could move it). Edit's canvas is still what Play shows with its pad open.
-- **Upright** the pad's grip can be pulled down and up, as well as tapped.
-
-The pull is `web/ui/pull.ts`. Whether the pad is folded is kept on the device, one answer for both ways up; the column in Edit is open again on each visit.
-
-Checked: type check, tests (`test/pull.test.ts`), build, and by touch on an emulated iPhone on its side in Chromium: Loom, Bars and Circle, pulled away, back and tapped, a drag on the turned Loom landing under the finger. Not tried in Safari or on a real phone.
-
 ## Not built yet, or open
 
 | Item | Status |
@@ -5822,3 +5810,15 @@ Checked: type check, tests (`test/swipe.test.ts`), build, and by touch on an emu
 - **The gaps** are ranked in `docs/gestures.md`: a flick, a double tap and a two-finger tap to undo first.
 
 Checked: type check, tests, build; on an emulated iPhone 13, the view pinched with nothing and with something chosen, taps after it, a wave pinched out and in, and a disc's scale linked to `pinch` and played. Not tried on a real phone.
+
+### Step 472: the drawer put away on a phone on its side (the owner: "Landscape takes up canvas space as I can’t lower and hide the drawer")
+
+On its side the pad is a column, 46% of the window. Folded, only its zones went: the stick stayed, and so did the whole column's room, black over it.
+
+- **In Play** the grip is down the pad's edge there. Tapped or pulled to the right, all of the pad goes, and the scene has the window; the grip is left at the screen's edge, clear of the notch, with the loops' rings beside it. What fills a scene is laid out for the whole window (`fitRoom`), and a scene that is all pattern (`PATTERNS`, now in `web/room.ts`) lies on its side to reach every edge, as in a session.
+- **In Edit** the column of what is chosen has the same grip. Put away, it comes back by the grip, or when something on the scene asks for it (a handle tapped, for what could move it). Edit's canvas is still what Play shows with its pad open.
+- **Upright** the pad's grip can be pulled down and up, as well as tapped.
+
+The pull is `web/ui/pull.ts`. Whether the pad is folded is kept on the device, one answer for both ways up; the column in Edit is open again on each visit.
+
+Checked: type check, tests (`test/pull.test.ts`), build, and by touch on an emulated iPhone on its side in Chromium: Loom, Bars and Circle, pulled away, back and tapped, a drag on the turned Loom landing under the finger. Not tried in Safari or on a real phone.
