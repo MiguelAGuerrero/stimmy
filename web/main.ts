@@ -618,6 +618,8 @@ let states: States | undefined;
 let motionCards: { element: HTMLElement; update: (live: LiveEntity) => void }[] = [];
 /** The mapping cards open there. */
 const mappingsOpen = new Set<string>();
+/** When each entity last announced each of its events, and how hard: what the States view lights its sounds by. */
+const struckAt = new Map<string, { readonly at: number; readonly hard: number }>();
 /** The entity the history's pad was pressed for. */
 let padOn = "";
 
@@ -998,6 +1000,7 @@ function stepOnce(behind: number, until?: number, at?: number): void {
   if (shell.showing("graph")) graphView.step(dt);
   for (const event of events) {
     voices.strike(world, event, heardInScene, landed.now ? undefined : at);
+    if (event.instance === undefined) struckAt.set(`${event.entity}\u0000${event.name}`, { at: performance.now(), hard: event.values.strength ?? 1 });
     const its = routed.filter((r) => r.event === event);
     const reached = its.some((r) => r.kind === "give" && r.route.give.to === selected);
     const did = its
@@ -3979,6 +3982,16 @@ const stateChart = createStateChart({
   },
   phase: (node) => world.entities[selected]!.state.nodes[node]?.group?.phase,
   time: () => world.time,
+  sounding: (voice) => {
+    const use = world.entities[selected]!.definition.components?.[voice];
+    if (use?.plays !== undefined) return voiceTouch.signals().find(({ input }) => input === voiceInput(voice, "level"))?.value ?? 0;
+    if (use?.strikes === undefined) return Math.min(1, 2 * (world.entities[selected]!.state.nodes[`${voice}.level`]?.output ?? 0));
+    // As long as a glance can catch it, however short the note.
+    return Math.max(0, ...use.strikes.map((event) => {
+      const last = struckAt.get(`${selected}\u0000${event}`);
+      return last === undefined ? 0 : (0.55 + 0.45 * Math.min(1, last.hard)) * (1 - (performance.now() - last.at) / 450);
+    }));
+  },
   change: (definition, racks) => editStates({ definition, racks }),
   enter: (held) => {
     if (holding === undefined) focusBar?.showWhole();

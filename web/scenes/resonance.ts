@@ -15,11 +15,11 @@
 // Nothing says where rings meet or in what order seeds go: that is all the
 // player's sounds and when they play them.
 
-import type { EntityDefinition } from "../../src/scene/index.ts";
-import { colour } from "./build.ts";
+import { chartRef, type EntityDefinition } from "../../src/scene/index.ts";
+import { after, chartBy, colour } from "./build.ts";
 import { written } from "./lines.ts";
 import { backdrop, everywhere } from "./pictured.ts";
-import { heardScene, hueOf, scaleOf, set, several as each, SIDE, STIMULUS, TOP, voice } from "./stimulus.ts";
+import { heardScene, hueOf, over, ROUGH, scaleOf, set, several as each, SIDE, STIMULUS, TOP, TOUCHES, voice } from "./stimulus.ts";
 
 /** How many rings there may be at once, and seeds. */
 const RINGS = 4;
@@ -38,6 +38,7 @@ const figure = [
 ] as const;
 const drawn = (of: "far" | "way") => figure.map((one, k) => `(figure == ${k}) * (${one[of].replace(/tau/g, String(2 * Math.PI))})`).join(" + ");
 
+const BURSTING = { bursting: chartRef("", "bursting") };
 const FIELD_NODES = {
   ...written({
     ...STIMULUS,
@@ -73,10 +74,11 @@ const FIELD_NODES = {
     ] as const).flat()),
     taken: each(SEEDS, (k) => `p${k}`).join(" + "),
     opened: each(SEEDS, (k) => `o${k}`).join(" + "),
-    total: `(was(total) + taken) * (1 - was(sows))`,
-    bursts: `total >= ${SEEDS} and was(total) < ${SEEDS}`,
-    bursting: `total >= ${SEEDS}`,
-    sows: "bursting and since(bursts) > 3 and played > 0",
+    // Its states (`FIELD.charts`) say whether it bursts; as that is over, it is sown again.
+    total: "(was(total) + taken) * unless(sows)",
+    filled: `total / ${SEEDS}`,
+    bursts: "bursting and not was(bursting)",
+    sows: "was(bursting) and not bursting",
     figure: "(was(figure) + was(sows)) % 3",
     // What is heard: a scale gone up as they are taken, and each opening a breath of the note to come.
     chimes: "taken > 0",
@@ -84,21 +86,20 @@ const FIELD_NODES = {
     opens: "opened > 0",
     openNote: scaleOf("total"),
     // The finger's own sound: a tone where it is pure, a knock where it is rough.
-    tones: "byFinger and rough < 0.62",
-    knocks: "byFinger and rough >= 0.62",
+    tones: `byFinger and rough <= ${ROUGH}`,
+    knocks: `byFinger and rough > ${ROUGH}`,
     toneNote: scaleOf("floor(high * 12) - 5"),
     knockNote: "40 + 34 * high",
     heardTall: "heardHigh + 0",
     glows: "clamp(1.6 * heardLoud, 0, 1)",
     heardX: `${2 * SIDE} * (heardRough - 0.5)`,
     heardY: `${2 * TOP} * (0.5 - heardHigh)`,
-  }, Object.fromEntries(each(SEEDS, (k) => [[`p${k}`, `seed ${k + 1} takes`], [`o${k}`, `seed ${k + 1} opens`]]).flat())),
+  }, { ...BURSTING, ...Object.fromEntries(each(SEEDS, (k) => [[`p${k}`, `seed ${k + 1} takes`], [`o${k}`, `seed ${k + 1} opens`]]).flat()) }),
 };
 
 /** One seed: where it is, which ring last crossed it, whether it is open, and its way to the rim once taken. */
 const SEED_NODES = written({
-  // As they were a step ago: what is taken is what makes it burst.
-  busy: "was(bursting)",
+  busy: "bursting + 0",
   resown: "was(sows)",
   far: drawn("far"),
   way: drawn("way"),
@@ -143,8 +144,7 @@ const SEED_NODES = written({
   flashes: "clamp(1 - ago / 0.45, 0, 1) * gone",
   flashSize: "14 + 60 * (1 - flashes)",
   flashWide: "7 * flashes + 0.5",
-}, { i: "@index" });
-
+}, { i: "@index", ...BURSTING });
 
 /** How much of ring `k` is at a copy: a crest as wide as it is low. */
 const crest = (k: number) => {
@@ -234,6 +234,13 @@ const FIELD: EntityDefinition = {
     },
   },
   properties: {},
+  charts: {
+    "": chartBy({
+      sowing: { at: [0, 0], goes: [{ to: "bursting", when: [over("filled", 0.99)] }] },
+      ...TOUCHES([0, 0], "sowing"),
+      bursting: { at: [560, 0], comes: 0.1, goes: [{ to: "sowing", when: [after(3)] }] },
+    }),
+  },
   nodes: {
     ...FIELD_NODES,
     ...written({
@@ -248,7 +255,7 @@ const FIELD: EntityDefinition = {
         [`flash${k}`, `max(clamp(1 - since(sets${k}) / (0.55 - 0.25 * high${k}), 0, 1) * (played > ${k}), last${k} * rolling * (0.6 - since(struck)))`],
         [`size${k}`, `(66 - 40 * high${k}) * (0.4 + 0.6 * flash${k}) + 3 * last${k} * wound`],
       ] as const).flat()),
-    }),
+    }, BURSTING),
   },
   links: [
     ...each(RINGS, (k) => [

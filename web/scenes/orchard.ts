@@ -9,10 +9,10 @@
 // in the basket and the year turns, another fruit on a larger tree.
 
 import type { EntityDefinition } from "../../src/scene/index.ts";
-import { colour } from "./build.ts";
+import { chartBy, colour } from "./build.ts";
 import { written } from "./lines.ts";
 import { backdrop, everywhere, ridge } from "./pictured.ts";
-import { heardScene, HERE, scaleOf, set, several, STIMULUS, UNDER, voice } from "./stimulus.ts";
+import { heardScene, HERE, less, once, over, scaleOf, set, several, STIMULUS, UNDER, voice } from "./stimulus.ts";
 
 /** Where the twigs are, about the middle of the crown. */
 const TWIGS = [[-88, 12], [-62, -46], [-20, -74], [30, -78], [72, -44], [92, 10], [48, 24], [2, -18], [-42, 28]] as const;
@@ -21,6 +21,8 @@ const CROWN = -62;
 const GROUND = 118;
 const BASKET = { x: 128, y: 132 };
 const HARVEST = 12;
+/** From here up a sound is wind; below it, from here up it is sun, else rain. */
+const [ROUGH, HIGH] = [0.5, 0.4];
 const sum = (word: string, upTo: number = COUNT) => (upTo === 0 ? "0" : several(upTo, (k) => `${word}${k}`).join(" + "));
 const among = (of: 0 | 1) => TWIGS.map((at, k) => `(i == ${k}) * (${at[of]})`).join(" + ");
 
@@ -144,13 +146,23 @@ const ORCHARD_TREE: EntityDefinition = {
     },
   },
   properties: {},
+  charts: {
+    "": chartBy({
+      growing: { at: [0, 0], goes: [{ to: "harvest", when: [once("twelve in the basket")] }] },
+      // Which weather the last sound was.
+      rain: { at: [0, 0], in: "growing", comes: 0.3, goes: [{ to: "wind", when: [over("rough", ROUGH)] }, { to: "sun", when: [over("high", HIGH)] }] },
+      sun: { at: [240, 0], in: "growing", comes: 0.3, goes: [{ to: "wind", when: [over("rough", ROUGH)] }, { to: "rain", when: [less("high", HIGH)] }] },
+      wind: { at: [120, 150], in: "growing", comes: 0.3, goes: [{ to: "rain", when: [less("rough", ROUGH)] }] },
+      harvest: { at: [560, 60], goes: [{ to: "growing", when: [once("year turns")] }] },
+    }),
+  },
   nodes: written({
     ...STIMULUS,
     ...HERE,
     // Which of the three it was.
-    blows: "struck and rough >= 0.5",
-    rains: "struck and rough < 0.5 and high < 0.4",
-    shines: "struck and rough < 0.5 and high >= 0.4",
+    blows: `struck and rough > ${ROUGH}`,
+    rains: `struck and rough <= ${ROUGH} and high <= ${HIGH}`,
+    shines: `struck and rough <= ${ROUGH} and high > ${HIGH}`,
     // And while a sound goes on, the weather is as it is: loud, and of its kind.
     tends: "max(clamp(1.4 * heardLoud, 0, 1), pressed)",
     nowHigh: "mix(heardHigh, high, down)",
@@ -174,6 +186,8 @@ const ORCHARD_TREE: EntityDefinition = {
     turned: "full and not was(full)",
     yearly: "full * clamp(since(not full) / 2.8, 0, 1)",
     turnsOver: "yearly >= 1",
+    "twelve in the basket": "turned",
+    "year turns": "turnsOver",
     years: "was(years) + was(turnsOver)",
     // Apples, plums, limes, oranges; and the leaves with them.
     fruitTo: "(years % 4 == 0) * 28 + (years % 4 == 1) * 325 + (years % 4 == 2) * 115 + (years % 4 == 3) * 62",

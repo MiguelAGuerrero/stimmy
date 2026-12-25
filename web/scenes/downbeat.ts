@@ -25,7 +25,7 @@
 // the beat it is are read of that. What is made of it is here: one entity, its
 // rules lines of formulas (./lines.ts).
 
-import { BEATS, stepOf, type ArrangementRoot, type BehaviourUse, type ComponentUse, type EntityDefinition, type NodeDefinition, type SceneDefinition } from "../../src/scene/index.ts";
+import { BEATS, chartRef, stepOf, type ArrangementRoot, type BehaviourUse, type Chart, type Condition, type ComponentUse, type EntityDefinition, type NodeDefinition, type SceneDefinition } from "../../src/scene/index.ts";
 import { FINGER_FAR, soundNumber, type Sound } from "../../src/library/index.ts";
 import { BAR_STEPS, DEFAULT_INPUTS, LAG } from "../vocabulary.ts";
 import { chartBy, colour } from "./build.ts";
@@ -49,6 +49,7 @@ const [BREATH, WAITS] = [3.8, 16];
 const APART = 0.55;
 /** The energy at which each comes in. */
 const JOINS = { kick: 0.12, echo: 0.24, hats: 0.36, bass: 0.5, roll: 0.64 } as const;
+const JOINED = Object.keys(JOINS) as (keyof typeof JOINS)[];
 
 /** A pattern of a bar as one number, a bit for each step struck. */
 const bits = (...steps: readonly number[]) => steps.reduce((sum, step) => sum + 2 ** step, 0);
@@ -93,7 +94,6 @@ const LINES: Record<string, string> = {
   high: "keep(1 + round(6 * lastHigh), tap, 4)",
   // How near its step it was, 1 to 0, by ear.
   near: "clamp(1.4 - 1.5 * abs(offStep), 0, 1)",
-  building: "was(phase) == 0",
   playing: "since(tap) < 2 / pace",
   // Whether it is a rhythm: a bar like the one before it. The four that set the pace are the first.
   whole: `(barHeard and barBusy >= ${2 / STEPS}) or beatSet`,
@@ -104,34 +104,34 @@ const LINES: Record<string, string> = {
   offBeats: `keep(${BAR} * barOff, whole)`,
   wheel: "mix(was(motif), barHighs, playing)",
   // Whoever keeps a rhythm is gone along with, as a band does.
-  leads: "tap and was(phase) != 1 and was(kept) > 0.3",
+  leads: "tap and not isBreath and was(kept) > 0.3",
 
   // ---- Energy: what keeps the rhythm adds, no faster than the bars can answer, and time takes.
   gain: `tap * building * ${WORTH} * near * (0.25 + 0.75 * was(kept))`,
   owed: "min(was(owed) + gain - was(paid), 0.2) * building",
   paid: `min(owed, ${MOST} * gone)`,
   leaks: `gone * mix(${LEFT}, ${LEAK}, playing)`,
-  energy: `mix(clamp(was(energy) + paid - leaks * unless(was(ready)), 0, 1) * building + unless(building) * mix(1, was(energy) - 0.045 * gone, was(phase) == 3), 0.5, gives)`,
+  energy: `mix(clamp(was(energy) + paid - leaks * unless(was(ready)), 0, 1) * building + unless(building) * mix(1, was(energy) - 0.045 * gone, isRelease), 0.5, gives)`,
   ready: "(was(ready) or energy >= 0.999) and building",
 
-  // ---- The phases.
+  // ---- The phases: its states (`PHASE_STATES`) hold which it is, as it was a step ago, and what ends it is told here on its own step.
   into: "clock - was(entered)",
   closes: "building and ready and opens",
-  armed: `was(phase) == 1 and into > ${BREATH}`,
+  armed: `isBreath and into > ${BREATH}`,
   fires: "armed and tap",
-  gives: `was(phase) == 1 and into > ${BREATH + WAITS} and not tap`,
-  settles: `was(phase) == 2 and into > ${DROP * BAR - 0.01}`,
-  ends: `was(phase) == 3 and into > ${RELEASE * BAR - 0.01}`,
-  phase: "mix(mix(mix(mix(was(phase), 1, closes), 2, fires), 3, settles), 0, gives or ends)",
+  gives: `isBreath and into > ${BREATH + WAITS} and not tap`,
+  settles: `isDrop and into > ${DROP * BAR - 0.01}`,
+  ends: `isRelease and into > ${RELEASE * BAR - 0.01}`,
+  phase: "mix(mix(mix(mix(isBreath + 2 * isDrop + 3 * isRelease, 1, closes), 2, fires), 3, settles), 0, gives or ends)",
   entered: "keep(clock, phase != was(phase))",
-  inBreath: "phase == 1",
-  inDrop: "phase == 2",
-  inRelease: "phase == 3",
-  waiting: "phase == 1 and armed",
+  inBreath: "(isBreath and not fires and not gives) or closes",
+  inDrop: "(isDrop and not settles) or fires",
+  inRelease: "(isRelease and not ends) or settles",
+  waiting: "inBreath and armed",
   moved: "phase != was(phase)",
   // Four taps set the pace once, and again after it has been left alone: played on, its bars would begin over.
   free: "(was(free, 1) and not beatSet) or since(tap) > 4",
-  paces: "tap and free and was(phase) == 0",
+  paces: "tap and free and building",
   // Given back to the scene for its beat: an entity must hear what a route gives it.
   givenBack: "paced + downs + led",
 
@@ -154,21 +154,22 @@ const LINES: Record<string, string> = {
   heard: digit("wheel", "step"),
   turns: `bar == ${DROP - 1} and step >= 8 and inDrop`,
 
-  // ---- What is struck, and how hard.
+  // ---- What is struck, and how hard. What has joined is the state it builds in, and those before it.
+  ...Object.fromEntries(JOINED.map((name, k) => [`has${name[0]!.toUpperCase()}${name.slice(1)}`, JOINED.slice(k).map((one) => `is_${one}`).join(" or ")])),
   loudest: "0.3 + 0.4 * energy",
   kicks: `ticks and ((building and step % 4 == 0) or (inDrop and ${struck("kick")} and not turns) or (inRelease and step == 0))`,
-  kickHard: `mix(mix(0.22, loudest, energy > ${JOINS.kick}), 1, inDrop)`,
-  rolling: `building and energy > ${JOINS.roll} and (step % 4 == 0 or (energy > 0.76 and step % 2 == 0) or energy > 0.9)`,
+  kickHard: `mix(mix(0.22, loudest, hasKick or inRelease or ends or gives), 1, inDrop)`,
+  rolling: `building and hasRoll and (step % 4 == 0 or (energy > 0.76 and step % 2 == 0) or energy > 0.9)`,
   claps: `ticks and (rolling or (inDrop and ${struck("clap")}) or turns)`,
   clapHard: "mix(0.25 + 0.6 * clamp((energy - 0.6) * 2.5, 0, 1), 1, inDrop) * mix(1, 0.4 + 0.075 * (step - 7), turns)",
-  hats: `ticks and ((building and energy > ${JOINS.hats} and step % 4 == 2) or (inDrop and (${struck("hat")} or fuller)))`,
+  hats: `ticks and ((building and hasHats and step % 4 == 2) or (inDrop and (${struck("hat")} or fuller)))`,
   hatHard: "mix(0.7, 1, step % 4 == 2)",
-  basses: `ticks and ((building and energy > ${JOINS.bass} and step % 8 == 0) or (inDrop and ${struck("bass")} and not turns))`,
+  basses: `ticks and ((building and hasBass and step % 8 == 0) or (inDrop and ${struck("bass")} and not turns))`,
   sings: "ticks and inDrop and sung > 0",
-  echoes: `ticks and ((building and energy > ${JOINS.echo} and heard > 0 and since(tap) > 0.09) or (inRelease and sung > 0) or (fuller and sung > 0))`,
+  echoes: `ticks and ((building and hasEcho and heard > 0 and since(tap) > 0.09) or (inRelease and sung > 0) or (fuller and sung > 0))`,
   dropped: "fires",
   // Tapped in the breath, it only clicks.
-  clicks: "tap and phase == 1",
+  clicks: "tap and inBreath",
   plays: "tap and not clicks",
   tapHard: "(0.6 + 0.4 * near) * mix(0.75, 1, inDrop)",
 
@@ -200,7 +201,39 @@ const LINES: Record<string, string> = {
   brokenLook: "brokenKind * (inDrop or inRelease)",
   tone: "drops % 4",
 };
-const RULES: Record<string, NodeDefinition> = written(LINES, { beats: BEATS });
+/**
+ * What it is in, as the States view shows and changes it: its rules read these
+ * and nothing else says it. Building, it is in one of six by its energy, each
+ * with one sound more than the last.
+ */
+const PHASE_STATES: Chart = (() => {
+  const so = (read: string): Condition => ({ read, test: ">", at: 0.1 });
+  const levels = ["start", ...JOINED] as const;
+  return chartBy({
+    building: { at: [0, 0], goes: [{ to: "breath", when: [so("energy full at a bar")] }] },
+    ...Object.fromEntries(levels.map((name, k) => {
+      const [up, down] = [JOINED[k], JOINED[k - 1]];
+      return [name, { at: [230 * (k < 3 ? k : 5 - k), k < 3 ? 0 : 130] as const, in: "building", goes: [
+        ...(up === undefined ? [] : [{ to: up, when: [{ read: "energy", test: ">" as const, at: JOINS[up] }] }]),
+        ...(down === undefined ? [] : [{ to: levels[k - 1]!, when: [{ read: "energy", test: "<" as const, at: JOINS[down] }] }]),
+      ] }];
+    })),
+    breath: { at: [760, 0], goes: [{ to: "drop", when: [so("tap after a breath")] }, { to: "building", when: [so("left alone")] }] },
+    drop: { at: [760, 240], goes: [{ to: "release", when: [so(`${DROP} bars`)] }] },
+    release: { at: [230, 300], goes: [{ to: "building", when: [so(`${RELEASE} bars`)] }] },
+  });
+})();
+/** What takes it from one to the next, by the names those arrows say. */
+const SAID = { "energy full at a bar": "closes", "tap after a breath": "fires", "left alone": "gives", [`${DROP} bars`]: "settles", [`${RELEASE} bars`]: "ends" };
+const READS = {
+  beats: BEATS,
+  building: chartRef("", "building"),
+  isBreath: chartRef("", "breath"),
+  isDrop: chartRef("", "drop"),
+  isRelease: chartRef("", "release"),
+  ...Object.fromEntries(JOINED.map((name) => [`is_${name}`, chartRef("", name)])),
+};
+const RULES: Record<string, NodeDefinition> = written({ ...LINES, ...SAID }, READS);
 
 /** Of a step: a tap this soon after one, as it is heard, sounds with it, at once. */
 const SOON = 0.3;
@@ -217,10 +250,10 @@ const SNAPS: Record<string, string> = {
   tries: "(was(tries) + tap) * free",
   snaps: `not free or tries > ${TRIES}`,
   soon: `at * 4 - half < ${SOON} + lag * pace * 4`,
-  sounds: "tap and phase != 1",
-  waits: "(was(waits) or sounds) and not plays and phase != 1",
+  sounds: "tap and not inBreath",
+  waits: "(was(waits) or sounds) and not plays and not inBreath",
   // The drop's tap is never late.
-  plays: "phase != 1 and ((sounds and (fires or soon or not snaps)) or (was(waits) and ticks))",
+  plays: "not inBreath and ((sounds and (fires or soon or not snaps)) or (was(waits) and ticks))",
   clicks: "tap and not fires",
   tapHard: `keep(${LINES.tapHard!}, tap)`,
   // Not with its own echo, which would come on the same step.
@@ -367,15 +400,7 @@ const HEARD: EntityDefinition = {
   },
   properties: {},
   nodes: RULES,
-  // The same phases as states, to be seen in the States view and linked to.
-  charts: {
-    "": chartBy({
-      building: { at: [0, 0], goes: [{ to: "breath", when: [{ read: "phase", test: ">", at: 0.5 }] }] },
-      breath: { at: [260, 0], goes: [{ to: "drop", when: [{ read: "phase", test: ">", at: 1.5 }] }, { to: "building", when: [{ read: "phase", test: "<", at: 0.5 }] }] },
-      drop: { at: [260, 160], goes: [{ to: "release", when: [{ read: "phase", test: ">", at: 2.5 }] }] },
-      release: { at: [0, 160], goes: [{ to: "building", when: [{ read: "phase", test: "<", at: 0.5 }] }] },
-    }),
-  },
+  charts: { "": PHASE_STATES },
   links: [
     { from: "sweep", to: "head.angle", scale: 360 / STEPS },
     ...WHEELS.slice(1).map((_, k) => ({ from: "spun", to: `wheel ${k + 1} (path).angle`, scale: (k % 2 === 0 ? -1 : 1) * (1 - 0.18 * k) })),
@@ -452,7 +477,7 @@ const { touched: TOUCHED, ...REST } = HEARD.arrangements!;
 /** The same, but for `SNAPS`: a small light under the finger at once, and the one there was as the note lands. */
 const SNAPPED: EntityDefinition = {
   ...HEARD,
-  nodes: written({ ...LINES, ...SNAPS }, { beats: BEATS }),
+  nodes: written({ ...LINES, ...SAID, ...SNAPS }, READS),
   order: [...HEARD.order!, "landed"],
   arrangements: {
     ...REST,

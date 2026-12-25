@@ -1206,6 +1206,20 @@
       .chart-pill { position: relative; flex: none; display: flex; align-items: center; justify-content: center; width: 100%; min-width: 0; height: 36px; padding: 0 8px; overflow: hidden; border: 1.5px solid var(--c); border-radius: 20px; background: #11131d; color: var(--text); font: inherit; font-size: 13px; font-weight: 600; touch-action: manipulation; }
       .chart-pill i { position: absolute; inset: 0; background: color-mix(in srgb, var(--c) 45%, transparent); transform: scaleX(0); transform-origin: left; }
       .chart-pill span { position: relative; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      /* What a state drives: its sounds, then its shapes, each as bright as it sounds or is moved now (--on). */
+      .chart-drives { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 10px; }
+      .chart-drives:empty, .chart:is(.short, .open) .chart-drives { display: none; }
+      /* Room for both: the diagram stays while they go under it. */
+      .chart:not(.short, .open):has(> .chart-drives:not(:empty)) .chart-board { height: auto; aspect-ratio: var(--shape, 1.5); min-height: 96px; max-height: clamp(96px, calc(var(--room, 200px) * 0.6), 440px); }
+      .chart-any { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; }
+      .chart-list > .chart-driving { margin-left: 60px; }
+      .chart-driving + .chart-row-way > .chart-again { margin-top: -60px; }
+      .chart-pill.any { box-sizing: border-box; border-color: var(--line2); color: var(--dim); }
+      .chart-driving { display: flex; gap: 6px; min-width: 0; scrollbar-width: none; }
+      .chart-driven { --at: #8f98bd; flex: none; display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 9px 0 7px; border: 1px solid color-mix(in srgb, var(--at) calc(var(--on, 0) * 100%), var(--line2)); border-radius: 8px; background: color-mix(in srgb, var(--at) calc(var(--on, 0) * 38%), transparent); color: color-mix(in srgb, #fff calc(var(--on, 0) * 100%), var(--dim)); font-size: 12px; white-space: nowrap; }
+      .chart-driven.sound { --at: #ff8c9a; }
+      .chart-driven svg { width: 14px; height: 14px; }
+      .chart-driven.sound svg { color: #ff8c9a; }
       .chart-tools { flex: none; display: flex; }
       .chart-tools:empty { display: none; }
       .chart-bin[aria-expanded="true"] { background: #262b4d; color: #fff; }

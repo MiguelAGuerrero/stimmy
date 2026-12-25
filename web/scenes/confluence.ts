@@ -18,10 +18,10 @@
 // (`contour`), so two outlines near each other are one outline.
 
 import type { EntityDefinition } from "../../src/scene/index.ts";
-import { colour } from "./build.ts";
+import { chartBy, colour } from "./build.ts";
 import { among, written } from "./lines.ts";
 import { everywhere } from "./pictured.ts";
-import { heardScene, HERE, hueOf, scaleOf, set, several, SIDE, STIMULUS, TOP, voice } from "./stimulus.ts";
+import { heardScene, HERE, hueOf, scaleOf, set, several, ROUGH, SIDE, STIMULUS, TOP, TOUCHES, voice } from "./stimulus.ts";
 
 const COUNT = 12;
 const STEP = 1 / 120;
@@ -149,6 +149,7 @@ const FIELD: EntityDefinition = {
     },
   },
   properties: {},
+  charts: { "": chartBy(TOUCHES([0, 0])) },
   nodes: {
     ...written({
       ...STIMULUS,
@@ -185,8 +186,8 @@ const FIELD: EntityDefinition = {
       turnsOver: "fulls > 0 and since(was(turnsOver)) > 0.5",
       turnTone: "keep(36 + 12 * (met0 > 0) + 7 * (round(clock) % 2), turnsOver, 43)",
       turnHard: "keep(0.2 + 0.4 * awake, turnsOver)",
-      tones: "byFinger and rough < 0.62",
-      knocks: "byFinger and rough >= 0.62",
+      tones: `byFinger and rough <= ${ROUGH}`,
+      knocks: `byFinger and rough > ${ROUGH}`,
       toneNote: scaleOf("floor(high * 12) - 5"),
       knockNote: "40 + 34 * high",
       // The map goes outward, and quicker with what happens in it.

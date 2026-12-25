@@ -10,10 +10,10 @@
 // and the sun comes up on another country.
 
 import type { EntityDefinition } from "../../src/scene/index.ts";
-import { colour } from "./build.ts";
+import { chartBy, colour } from "./build.ts";
 import { written } from "./lines.ts";
 import { backdrop, everywhere } from "./pictured.ts";
-import { heardScene, HERE, hueOf, scaleOf, set, several, STIMULUS, UNDER, voice } from "./stimulus.ts";
+import { heardScene, HERE, hueOf, once, ROUGH, scaleOf, set, several, STIMULUS, TOUCHES, UNDER, voice } from "./stimulus.ts";
 
 const ITEMS = 6;
 /** Between one thing that comes and the next, in scene pixels, and how fast they come. */
@@ -156,6 +156,13 @@ const LAND: EntityDefinition = {
     },
   },
   properties: {},
+  charts: {
+    "": chartBy({
+      day: { at: [0, 0], goes: [{ to: "dawn", when: [once("sixteen taken")] }] },
+      ...TOUCHES([0, 0], "day"),
+      dawn: { at: [560, 0], goes: [{ to: "day", when: [once("sun up")] }] },
+    }),
+  },
   nodes: written({
     ...STIMULUS,
     ...HERE,
@@ -186,6 +193,8 @@ const LAND: EntityDefinition = {
     dawned: "full and not was(full)",
     dawns: "full * clamp(since(not full) / 2.6, 0, 1)",
     turnsOver: "dawns >= 1",
+    "sixteen taken": "dawned",
+    "sun up": "turnsOver",
     stage: "was(stage) + dawned",
     // A country a dawn, its colours going over to it.
     landTo: "285 - 75 * (stage % 4)",
@@ -201,8 +210,8 @@ const LAND: EntityDefinition = {
     burstRough: "keep(broken > 0, taken > 0)",
     since0: "since(taken > 0)",
     // Heard.
-    hops: "byFinger and rough < 0.62",
-    smashes: "byFinger and rough >= 0.62",
+    hops: `byFinger and rough <= ${ROUGH}`,
+    smashes: `byFinger and rough > ${ROUGH}`,
     hopNote: scaleOf("floor(high * 12) - 5"),
     smashNote: "38 + 30 * high",
     takes: "taken > 0",

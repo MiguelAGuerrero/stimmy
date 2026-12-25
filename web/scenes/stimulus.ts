@@ -4,7 +4,7 @@
 // lands: up is high, right is rough. So a scene's rules are written once, a
 // place on it is a kind of sound, and a sound has a place of its own.
 
-import type { Arrangement, EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
+import type { Arrangement, Condition, EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
 import { FINGER_FAR, soundNumber, type Sound } from "../../src/library/index.ts";
 import { DEFAULT_INPUTS, HEARD, TWO_FINGERS } from "../vocabulary.ts";
 
@@ -35,6 +35,19 @@ export const STIMULUS: Readonly<Record<string, string>> = {
 /** A colour as a sound has it: low is violet and dark, high is gold and light. As formulas of `high`. */
 export const hueOf = (high: string) => `(285 + 160 * ${high})`;
 export const lightOf = (high: string) => `(0.5 + 0.36 * ${high})`;
+
+/** From here up what a finger lands on is rough: a knock, and below it a tone (docs/heard-plan.md). */
+export const ROUGH = 0.62;
+/** An arrow's line: `read`, a line of the scene's rules, over or under it. */
+export const over = (read: string, at: number): Condition => ({ read, test: ">", at });
+export const less = (read: string, at: number): Condition => ({ read, test: "<", at });
+/** The same of a line that is on or off, named for what it says. */
+export const once = (read: string): Condition => over(read, 0.1);
+/** What was last heard or touched, as two states (`chartBy`), the second beside the first at `at`: smooth, or rough. */
+export const TOUCHES = (at: readonly [number, number], box?: string) => ({
+  smooth: { at, ...(box === undefined ? {} : { in: box }), comes: 0.2, goes: [{ to: "rough", when: [over("rough", ROUGH)] }] },
+  rough: { at: [at[0] + 240, at[1]] as const, ...(box === undefined ? {} : { in: box }), comes: 0.2, goes: [{ to: "smooth", when: [less("rough", ROUGH)] }] },
+});
 
 /** Where the finger is, or was last, how long ago it came down, and whether it is down: for what answers under it (`UNDER`). */
 export const HERE: Readonly<Record<string, string>> = {

@@ -7,6 +7,9 @@
 //                 with a dot for each of a group's copies in the one it is in
 //   ＋ dragged     to a state: an arrow. To nowhere: a new state and an arrow
 //   dragged       a state moves; into another, it is inside it; out, it is not
+//   beside each   what it drives (./drives.ts): the sounds that play in it, then
+//                 the shapes it moves, a chip each, lit as they do; and last
+//                 the sounds that play in any
 //   an arrow      what it waits for, a chip each. The drawer's views are its
 //                 own while it is open (`views`): Input, then those a thing
 //                 has, then States and Time, each with the tiles that view
@@ -35,7 +38,8 @@ import { el } from "./dom.ts";
 import { emptyLine } from "./empty-view.ts";
 import { oklchToHex } from "../render/colour.ts";
 import type { Knob } from "./entity-graph.ts";
-import { icon, type IconName } from "./icons.ts";
+import { alike, drivenBy } from "./drives.ts";
+import { componentIcon, icon, type IconName } from "./icons.ts";
 import { baseOf, movesOn } from "./links.ts";
 import { MEMORIES } from "./history.ts";
 import type { ShownValue } from "./measures.ts";
@@ -95,6 +99,8 @@ export interface ChartHooks {
   readonly phase: (node: string) => string | undefined;
   /** The scene's clock, in seconds. */
   readonly time: () => number;
+  /** How loud a voice of the entity sounds now, 0 to 1; one that is struck, as it rings out. */
+  readonly sounding: (voice: string) => number;
   readonly change: (definition: EntityDefinition, racks: readonly string[]) => string | undefined;
   /** A state pressed: the whole of the thing is opened as it is in that state (web/ui/state-lens.ts). */
   readonly enter: (held: Held) => void;
@@ -179,7 +185,9 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   const list = el("div", "chart-list");
   const tools = el("span", "chart-tools");
   // The list, until the drawer is known to have room for the diagram.
-  const element = el("div", "chart short", list, board, pads, panel);
+  /** Under the diagram, what each state drives. */
+  const under_ = el("div", "chart-drives");
+  const element = el("div", "chart short", list, board, under_, pads, panel);
   const still = matchMedia("(prefers-reduced-motion: reduce)");
 
   let at: ChartAt;
@@ -452,6 +460,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     }
     if (drag === undefined) {
       const to = target();
+      board.style.setProperty("--shape", (to[2] / to[3]).toFixed(2));
       view = view === undefined ? to : (to.map((v, i) => view![i]! + (v - view![i]!) * k) as unknown as typeof view);
     }
     if (view === undefined) return;
@@ -1540,7 +1549,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
         renderList();
       }, icon("add"), "goes to")];
       if (ids.length >= 2) goes[0]!.setAttribute("aria-expanded", String(joiningFrom === id));
-      return all ? [el("div", "chart-row-way", pillOf(id), ...goes, bin(`Remove ${chart.states[id]!.name}`, () => void removed(id))), ...(joiningFrom === id && ids.length >= 2 ? [joins(id)] : []), ...its.map((arrow) => row(arrow, false))] : its.map((arrow, k) => row(arrow, k === 0));
+      return all ? [el("div", "chart-row-way", pillOf(id), ...goes, bin(`Remove ${chart.states[id]!.name}`, () => void removed(id))), ...(joiningFrom === id && ids.length >= 2 ? [joins(id)] : []), ...drivesOf(id), ...its.map((arrow) => row(arrow, false))] : its.map((arrow, k) => row(arrow, k === 0));
     });
     if (all || only === undefined) return out;
     const more_ = button("chart-line add", "Goes to another", () => {
@@ -1569,12 +1578,50 @@ export function createStateChart(hooks: ChartHooks): StateChart {
         to({ ...chart, states: { ...chart.states, [other]: { name: freshCalled("state", Object.values(chart.states).map((state) => state.name)), ...(box === undefined ? {} : { in: box }), x: x + 230, y } } }, other);
       }, "＋ State"));
   };
+  /** Whether any chip is still going out, though the scene may have come to rest. */
+  let ringing = false;
+  /** Chips of what plays or is moved, each lit by `lit` as far as it is, 0 to 1. */
+  const drivenChips = (names: readonly string[], sound: boolean, lit: (all: readonly string[]) => number): HTMLElement[] =>
+    alike(names, (name) => partLabel(definition(), name).split(" › ").at(-1)!).map(({ name, all }) => {
+      const kind = definition().components?.[all[0]!]?.kind ?? "";
+      const it = el("span", `chart-driven${sound ? " sound" : ""}`, icon(sound ? "voice" : componentIcon(kind)), el("span", "", name));
+      lights.push(() => {
+        const is = clamp(lit(all), 0, 1);
+        if (sound && is > 0.01) ringing = true;
+        it.style.setProperty("--on", is.toFixed(2));
+      });
+      return it;
+    });
+  const loudest = (all: readonly string[]) => Math.max(0, ...all.map(hooks.sounding));
+  /** What the state `id` drives, sounds first; nothing where it drives nothing. */
+  const drivesOf = (id: string): HTMLElement[] => {
+    const its = drivenBy(definition(), hooks.racks()).by.get(subject.on)?.get(id);
+    if (its === undefined || its.sounds.length + its.shapes.length === 0) return [];
+    const share = () => (chart.states[id] === undefined ? 0 : shareOf(id));
+    // Of a crowd, a few in the state are enough for what it plays to be its.
+    const row = el("div", "chart-driving scroll-x", ...drivenChips(its.sounds, true, (all) => (share() > 0.01 ? loudest(all) : 0)), ...drivenChips(its.shapes, false, () => Math.sqrt(share())));
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", `${chart.states[id]!.name} drives`);
+    return [row];
+  };
+  /** The sounds no state of the entity's has a say in, on a row of their own. */
+  const anyRow = (): HTMLElement[] => {
+    const { any } = drivenBy(definition(), hooks.racks());
+    return any.length === 0 || statesInside(chart).length === 0 ? [] : [el("div", "chart-any", el("span", "chart-pill any", el("span", "", "any state")), el("div", "chart-driving scroll-x", ...drivenChips(any, true, loudest)))];
+  };
+  const inOrder = () => statesInside(chart).flatMap((id) => [id, ...statesInside(chart, id)]);
   /** What the rows of states and arrows show as it runs. */
   let lights: (() => void)[] = [];
   const renderList = () => {
     lights = [];
     if (opened() !== undefined) return void list.replaceChildren();
-    list.replaceChildren(...ways(statesInside(chart).flatMap((id) => [id, ...statesInside(chart, id)]), true));
+    list.replaceChildren(...ways(inOrder(), true), ...anyRow());
+  };
+  const renderDrives = () => {
+    under_.replaceChildren(...(opened() !== undefined ? [] : [...inOrder().flatMap((id) => {
+      const its = drivesOf(id);
+      return its.length === 0 ? [] : [el("div", "chart-any", pillOf(id), ...its)];
+    }), ...anyRow()]));
   };
   const renderTools = () => {
     const id = opened();
@@ -1585,6 +1632,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     element.classList.toggle("open", opened() !== undefined || empty);
     renderTools();
     renderList();
+    renderDrives();
     renderPads();
     renderPanel();
   };
@@ -1741,11 +1789,12 @@ export function createStateChart(hooks: ChartHooks): StateChart {
         struck = new Map();
       }
       place(dt);
+      ringing = false;
       for (const light of lights) light();
       paintLane();
       for (const one of live) one();
       // The page rests once its scene has settled: what is still gliding here goes on by itself.
-      if (!arrived() && again === undefined) again = requestAnimationFrame(() => {
+      if ((ringing || !arrived()) && again === undefined) again = requestAnimationFrame(() => {
         again = undefined;
         chartNow.draw();
       });

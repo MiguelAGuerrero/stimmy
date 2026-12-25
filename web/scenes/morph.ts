@@ -17,11 +17,11 @@
 // and the shape follows what it has become.
 
 import { FINGER_FAR } from "../../src/library/index.ts";
-import type { EntityDefinition } from "../../src/scene/index.ts";
-import { colour } from "./build.ts";
+import { chartRef, type EntityDefinition } from "../../src/scene/index.ts";
+import { chartBy, colour } from "./build.ts";
 import { written } from "./lines.ts";
 import { backdrop, everywhere } from "./pictured.ts";
-import { heardScene, hueOf, lightOf, set, SIDE, STIMULUS, TOP, voice } from "./stimulus.ts";
+import { heardScene, hueOf, less, lightOf, once, over, set, SIDE, STIMULUS, TOP, voice } from "./stimulus.ts";
 
 const KEPT = 6;
 const RIM = 168;
@@ -102,6 +102,16 @@ const SHAPE: EntityDefinition = {
     },
   },
   properties: {},
+  charts: {
+    "": chartBy({
+      gathering: { at: [0, 0], goes: [{ to: "opening", when: [once("six kept")] }] },
+      still: { at: [0, 0], in: "gathering", goes: [{ to: "sounding", when: [over("heard", 0.05)] }] },
+      sounding: { at: [240, 0], in: "gathering", comes: 0.1, goes: [{ to: "still", when: [less("heard", 0.05)] }, { to: "climbing", when: [over("climb", 0.32)] }] },
+      // Gone far enough: ended now, it is kept.
+      climbing: { at: [120, 150], in: "gathering", comes: 0.2, goes: [{ to: "still", when: [less("heard", 0.05)] }] },
+      opening: { at: [560, 60], goes: [{ to: "gathering", when: [once("all let go")] }] },
+    }),
+  },
   nodes: written({
     ...STIMULUS,
     // The finger: where it came down, and where it has gone.
@@ -130,10 +140,11 @@ const SHAPE: EntityDefinition = {
     // How far it has gone since it began: what is held back, to be let go of.
     level: "1.1 * high + 0.6 * rough",
     sounds: "loudTo > 0.05",
+    heard: "loudTo + 0",
     lasting: "sounds * (was(lasting) + 1 / 120)",
     from: "keep(level, sounds and lasting < 0.12)",
     climb: "sounds * min(max(was(climb), abs(level - from) * (lasting > 0.12)), 1.4)",
-    keeps: `sounds == 0 and was(climb) > 0.32 and was(count) < ${KEPT}`,
+    keeps: `sounds == 0 and climbing and was(count) < ${KEPT}`,
     kept: "keep(was(climb), keeps)",
     keptHue: "keep(was(hue), keeps)",
     gone: "clamp(since(keeps) / 0.9, 0, 1) * (kept > 0) + (kept == 0)",
@@ -143,6 +154,8 @@ const SHAPE: EntityDefinition = {
     unfolded: "full and (was(unfolded) or unfolds)",
     opening: "unfolded * clamp(since(not unfolded) / 3, 0, 1)",
     ends: "opening >= 1",
+    "six kept": "unfolds",
+    "all let go": "ends",
     // What it looks like.
     points: "3 + round(13 * high)",
     spikes: "9 * (0.55 / 9) ^ rough",
@@ -168,7 +181,7 @@ const SHAPE: EntityDefinition = {
     raspBright: "500 + 5000 * rough * (0.3 + high)",
     airLevel: "0.3 * hears * rough * (0.3 + high)",
     keptNote: "keep(60 + 12 * floor(was(count) / 5) + 2 * (was(count) % 5) + (was(count) % 5 >= 3), keeps, 60)",
-  }),
+  }, { climbing: chartRef("", "climbing") }),
   links: [
     ...["outer", "inner", "core"].flatMap((it) => [set("points", `${it}.points`), set("spikes", `${it}.pinch`)]),
     set("size", "outer.radius"), set("middle", "inner.radius"), set("heart", "core.radius"),
