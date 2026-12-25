@@ -5822,3 +5822,11 @@ On its side the pad is a column, 46% of the window. Folded, only its zones went:
 The pull is `web/ui/pull.ts`. Whether the pad is folded is kept on the device, one answer for both ways up; the column in Edit is open again on each visit.
 
 Checked: type check, tests (`test/pull.test.ts`), build, and by touch on an emulated iPhone on its side in Chromium: Loom, Bars and Circle, pulled away, back and tapped, a drag on the turned Loom landing under the finger. Not tried in Safari or on a real phone.
+
+### Step 473: a flick (the owner, of the gestures missing: "All three, in that order", a flick, a double tap and two fingers to undo)
+
+- **A finger still going as it lifts is a flick**: `flick`, as strong as it was fast (from 300 CSS pixels a second to 2,000, the finger's own pace whatever the size of what it is on), with `flickAcross` and `flickUp`, which way. Come to rest first, or taken away, it is none (`end` of `startDrag`, `web/ui/gestures.ts`). Given on the scene and on the pad's zones, in every scene, one kept before included, and kept by a loop as any act is.
+- **`flies off`** is a motion made for it (`FLIES_OFF`, `src/library/expressions/index.ts`): a shape goes the way it is flicked, as far as the flick was fast, and springs home after a while, or stays. Linked to a shape's place it takes both its sides, as follows finger does. `flick` itself is in the tray for any other motion.
+- No sound is marked with it, and a formula has no word for it yet.
+
+Checked: type check, tests (`test/flick.test.ts`), build; on an emulated iPhone 13, the circle's disc linked to `flies off` and flicked up and to the right, there and back. Not tried on a real phone.

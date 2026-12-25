@@ -11,7 +11,8 @@
 // tap gives the input bound to a tap, and a hold the input bound to a hold,
 // until the finger lifts (web/bindings.ts). A finger that moves drags as well
 // (step 218): the same event a sound's marks give (web/sources/path.ts), with
-// where it is on the entity and how fast it goes, until it lifts.
+// where it is on the entity and how fast it goes, until it lifts. Lifted while it
+// still goes, it is a flick too (step 473): how fast it went, and which way.
 
 import { strengthOf, type Bindings } from "../bindings.ts";
 import { FULL_SPEED } from "../sources/path.ts";
@@ -25,6 +26,9 @@ export const DRAG_AFTER = 8;
 const PLACE_STEP = 0.01;
 /** Seconds of a finger's movement its speed is measured over; still for longer, it has none. */
 const SPEED_OVER = 0.08;
+/** How fast a finger goes as it lifts, in CSS pixels a second: below the first it is no flick, at the second a full one. The finger's own pace, whatever the size of what it is on. */
+export const FLICK_FROM = 300;
+export const FULL_FLICK = 2000;
 
 /** Where a touch is: where it landed, and the entity's centre and reach, in CSS pixels. */
 export interface TouchGeometry {
@@ -85,11 +89,26 @@ export function startDrag(frame: DragFrame, x: number, y: number, at: number, gi
       if (last !== undefined && Math.max(Math.abs(way.across - last.across), Math.abs(way.up - last.up), Math.abs(way.speed - last.speed)) < PLACE_STEP && Math.hypot((way.at?.x ?? 0) - (last.at?.x ?? 0), (way.at?.y ?? 0) - (last.at?.y ?? 0)) < 1) return;
       tell(way);
     },
-    /** The finger lifted: nothing more is given. */
-    end(): void {
+    /** The finger lifted, or was taken away (no time given): nothing more is given. What is said is how it was going, if it was a flick: `speed` how fast, `across` and `up` which way, 1 long together. */
+    end(now?: number): Way | undefined {
       clearTimeout(rest);
+      if (last === undefined || now === undefined) return undefined;
+      const from = trail.find((p) => now - p.at <= SPEED_OVER);
+      const to = trail.at(-1)!;
+      if (from === undefined || from === to) return undefined;
+      const [dx, up] = [to.x - from.x, from.y - to.y];
+      const far = Math.hypot(dx, up);
+      const speed = far / Math.max(now - from.at, 1 / 60);
+      return speed < FLICK_FROM ? undefined : { across: dx / far, up: up / far, speed: Math.min(1, speed / FULL_FLICK) };
     },
   };
+}
+
+/** Give a flick, if the hand has one: a moment, over as it begins, as strong as it was fast. */
+export function giveFlick(hand: Hand, entity: string, input: string | undefined, owner: string, way: Way | undefined, place?: Place, at?: number): void {
+  if (input === undefined || way === undefined) return;
+  hand.set(entity, input, owner, true, way.speed, place, way, at);
+  hand.set(entity, input, owner, false, undefined, undefined, undefined, at);
 }
 
 export interface GestureOptions {
@@ -103,7 +122,7 @@ export interface GestureOptions {
   readonly onTouch?: (entity: string) => void;
   /** Where an entity is and how far it reaches, in CSS pixels from the element's top left, and how many of them a pixel of the scene is. */
   readonly place: (entity: string) => { x: number; y: number; reach: number; scale: number };
-  /** The inputs a tap, a hold and a drag give, and how strong a touch is (web/bindings.ts). */
+  /** The inputs a tap, a hold, a drag and a flick give, and how strong a touch is (web/bindings.ts). */
   readonly touch: Bindings["touch"];
 }
 
@@ -111,6 +130,8 @@ export interface GestureOptions {
 export function attachGestures(element: HTMLElement, hand: Hand, options: GestureOptions): void {
   interface Finger {
     entity: string;
+    /** Where it landed on it. */
+    on: Place;
     timer: ReturnType<typeof setTimeout>;
     drag: ReturnType<typeof startDrag>;
   }
@@ -138,6 +159,7 @@ export function attachGestures(element: HTMLElement, hand: Hand, options: Gestur
     const value = strengthOf(options.touch.strength, measureTouch({ landed, entity: place }));
     fingers.set(id, {
       entity,
+      on,
       timer: setTimeout(() => {
         if (touched === undefined) return;
         const held = event.timeStamp + HOLD_AFTER * 1000;
@@ -156,17 +178,17 @@ export function attachGestures(element: HTMLElement, hand: Hand, options: Gestur
     fingers.get(event.pointerId)?.drag.move(x, y, event.timeStamp / 1000);
   });
 
-  const lift = (event: PointerEvent) => {
+  const lift = (event: PointerEvent, flicks: boolean) => {
     const finger = fingers.get(event.pointerId);
     if (finger === undefined) return;
     clearTimeout(finger.timer);
-    finger.drag.end();
-    const { tap, hold, drag } = options.touch;
+    const { tap, hold, drag, flick } = options.touch;
+    giveFlick(hand, finger.entity, flick, owner(event.pointerId), finger.drag.end(flicks ? event.timeStamp / 1000 : undefined), finger.on, event.timeStamp);
     for (const input of [tap, hold, drag]) if (input !== undefined) hand.set(finger.entity, input, owner(event.pointerId), false, undefined, undefined, undefined, event.timeStamp);
     fingers.delete(event.pointerId);
   };
-  element.addEventListener("pointerup", lift);
-  element.addEventListener("pointercancel", lift);
+  element.addEventListener("pointerup", (event) => lift(event, true));
+  element.addEventListener("pointercancel", (event) => lift(event, false));
   // The window losing focus lets go of everything (the hand's releaseAll): a
   // finger's pending hold must not begin afterwards (28.15).
   window.addEventListener("blur", () => {

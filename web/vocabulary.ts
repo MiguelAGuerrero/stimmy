@@ -53,6 +53,8 @@ export interface Word extends InputDefinition {
   readonly spot?: { readonly across: string; readonly up: string };
   /** Where it is an event that moves (a drag): the inputs that say where it is, from the middle of the shape, and how fast it goes. */
   readonly path?: { readonly across: string; readonly up: string; readonly speed: string };
+  /** Where it is an event that goes somewhere as it happens (a flick): the inputs that say which way, as far as it is strong. Only a hand gives it, no sound. */
+  readonly flies?: { readonly across: string; readonly up: string };
   /** The same for every shape that listens, whichever one it began on: that there is one, and where it is from that shape's own middle, past its edges too. */
   readonly finger?: { readonly on: string; readonly across: string; readonly up: string };
   /** The same for everything that listens, whatever is touched: that something is, whether it is something to go to, and where its middle is from the listener's own (web/found.ts). */
@@ -202,6 +204,10 @@ export const DEFAULT_INPUTS: Readonly<Record<string, Word>> = {
   ...TWO_FINGERS,
   pinch: { ...TWO_FINGERS.pinch!, shaping: SLIDES },
   twist: { ...TWO_FINGERS.twist!, shaping: SLIDES },
+  // A finger still going as it lifts.
+  flick: { shape: "moment", meaning: "a finger that lifts as it goes, as strong as it is fast", label: "flick", flies: { across: "flickAcross", up: "flickUp" } },
+  flickAcross: { shape: "direction", meaning: "which way a flick goes, left to right, as far as it is fast", label: "flick across" },
+  flickUp: { shape: "direction", meaning: "which way a flick goes, down to up, as far as it is fast", label: "flick up" },
 };
 
 /** The inputs the app reads: the running scene's, set once it is made. */
@@ -263,22 +269,22 @@ export function eventOf(input: string): EventForm | undefined {
 export const has = (input: string, attribute: Attribute): boolean => eventOf(input)?.attributes.includes(attribute) ?? false;
 export const rises = (input: string): boolean => has(input, "rise");
 export const moves = (input: string): boolean => has(input, "path");
-/** Every input `word`'s event gives: itself, and for one that moves, where it is and how fast. */
+/** Every input `word`'s event gives: itself, and for one that moves, where it is and how fast, or which way it goes. */
 export function givenBy(word: string): string[] {
-  const path = wordOf(word)?.path;
-  return path === undefined ? [word] : [word, path.across, path.up, path.speed];
+  const { path, flies } = wordOf(word) ?? {};
+  return [word, ...(path === undefined ? [] : [path.across, path.up, path.speed]), ...(flies === undefined ? [] : [flies.across, flies.up])];
 }
-/** Whether `input` only says where another's event lands, or where its finger is: it is remembered (`tap across`) or gone to (follows finger), not linked as it is. */
+/** Whether `input` only says where another's event lands, or where its finger is, or which way it goes: it is remembered (`tap across`), gone to (follows finger) or gone by (flies off), not linked as it is. */
 export const isLanding = (input: string): boolean => inputNames().some((name) => {
-  const { lands, finger, finds } = wordOf(name)!;
-  return [...Object.values(lands ?? {}), ...Object.values(finger ?? {}), ...Object.values(finds ?? {})].includes(input);
+  const { lands, finger, finds, flies } = wordOf(name)!;
+  return [...Object.values(lands ?? {}), ...Object.values(flies ?? {}), ...Object.values(finger ?? {}), ...Object.values(finds ?? {})].includes(input);
 });
 /** Whether the scene itself gives `input`, of its beat or of the bar played on it: nothing else plays it. */
 export const isOfBeat = (input: string): boolean => wordOf(input)?.beat !== undefined || wordOf(input)?.bar !== undefined;
 /** The inputs a sound may be given on their own: all but those another's event gives, and the scene's own. */
 export function soundWords(shape?: Shape): string[] {
   const given = new Set(inputNames().flatMap((name) => givenBy(name).slice(1)));
-  return inputNames(shape).filter((name) => !given.has(name) && !isLanding(name) && !isOfBeat(name) && wordOf(name)?.ear === undefined && wordOf(name)?.two === undefined);
+  return inputNames(shape).filter((name) => !given.has(name) && !isLanding(name) && !isOfBeat(name) && wordOf(name)?.ear === undefined && wordOf(name)?.two === undefined && wordOf(name)?.flies === undefined);
 }
 /** `word`'s colour and glyph where sounds are edited: its shape's, but a drag's its own, so it is not taken for a hold. */
 export const wordColour = (word: string): string => SHAPE_COLOURS[moves(word) ? "direction" : wordOf(word)?.shape ?? "level"];
