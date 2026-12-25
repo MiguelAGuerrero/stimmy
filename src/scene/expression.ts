@@ -29,6 +29,7 @@
 // 402: scenes kept on a device say `{ expression: "pulse" }`.
 
 import { renameRefs, type Node, type Ref } from "../core/index.ts";
+import { OFF_NOW } from "./beat.ts";
 import type { Shape } from "./inputs.ts";
 import type { Json, NodeDefinition, Registry } from "./entity.ts";
 
@@ -206,6 +207,8 @@ export function buildExpression(
     const at = ref.indexOf("=");
     if (at > 0 && Object.hasOwn(inner, ref.slice(0, at))) return `${id}.${ref}`;
     if (Object.hasOwn(fed, ref)) return fed[ref]!;
+    // Given by the scene to whatever reads it, so nothing has to feed it.
+    if (ref === OFF_NOW) return ref;
     throw new Error(`the motion "${name}" reads "${ref}", which is neither one of its nodes nor one of its inputs`);
   };
   const placed: Record<string, Node> = {};

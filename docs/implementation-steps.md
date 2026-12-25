@@ -5893,6 +5893,18 @@ The box was round the copies alone: three on a ring reach half as far to one sid
 
 Checked: type check, tests (`test/shape-box.test.ts`), build, and on an emulated iPhone 13, before and after: a ring with a stroke, one without, one moved, turned and scaled, and three rings on a ring. Not tried on a real phone.
 
-### Step 480: no folder on a group's row (the owner: "The folder here does nothing different the the chevron")
+### Step 480: how far off the beat a tap was, and a beat missed (the owner, of `docs/mockups/judging.html`: "It feels right")
+
+- **Two words in a formula**, `tap.off` (-1 early, 1 late) and `tap.timed` (1 on the beat, 0 not), of the last tap on that thing, kept until the next. Both 0 before there is one (`src/library/senses.ts`).
+- **Two memories**, `tap early or late` and `tap on the beat`, linked and read by arrows as the others are (`TAP_MEMORY`). A motion may now read how far off now is with nothing to feed it (`OFF_NOW`, `src/scene/expression.ts`).
+- **`missed beat`**, an input of the scene's: a beat that passed with no tap on it, up to a bar after the last tap (`misses`, `src/scene/beat.ts`).
+- **`room`** on a scene's `beat`, how much of half a beat is on it: 0.6 without it, as before. Not in the editor.
+- An arrow's line for what has two sides now goes from -1 to 1 (`spanOf`, `web/ui/state-chart.ts`).
+
+Not built: a tune's notes, or a breath, as what a touch is judged against; Bud still works its own out.
+
+Checked: type check, tests, build, `npm run bench` (no slower), and on an emulated iPhone 13: a disc whose size and place read the two words, one that jumps at a missed beat, and both offered in the formula line and the tray. Not tried on a real phone.
+
+### Step 481: no folder on a group's row (the owner: "The folder here does nothing different the the chevron")
 
 - **The folder puts a row in a group of its own**, to add others beside it; the chevron goes into it. On a group that is one already it only put a group in a group, which looked like nothing. A plain group, one copy laid out by nothing, no longer has it (`plainGroup`, `web/ui/layer-edits.ts`), in the phone's list and in a desktop's tree. Shapes and layouts (`ring ×3`) keep it.
