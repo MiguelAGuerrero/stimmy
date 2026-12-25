@@ -421,7 +421,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       enrich(to);
     };
     if (from === undefined) return end();
-    const target = heights()[to];
+    glide(from, heights()[to], end);
+  };
+  /** The drawer's edge taken from one height to another, and what follows once it is there. */
+  const glide = (from: number, target: number, end: () => void) => {
     const began = performance.now();
     const step = (now: number) => {
       // A frame's time may be a little before it was asked for: never back past where it began.
@@ -643,12 +646,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const to: Focus = { at: "group", group: focus.group, inner: focus.inner ?? [] };
     const names = viewsOf({ label: "", face: el("span", ""), to });
     if (!names.includes(opened!)) return;
-    ownViews = names.map((name) => {
+    // On a desktop those of how it looks are one, as they are in the layout.
+    const looks = desk.matches ? names.filter((name) => IN_DESIGN.has(name)) : [];
+    ownViews = (looks.length === 0 ? names : [DESIGN, ...names.filter((name) => !looks.includes(name))]).map((name) => {
       const face = VIEW_ICONS[name];
       const button = el("button", "focus-chip level-action", ...(face === undefined ? [name] : [icon(face), el("small", "", name)]));
       button.type = "button";
       button.setAttribute("aria-pressed", String(name === opened));
-      button.addEventListener("click", () => go(to, name));
+      button.addEventListener("click", () => go(to, name === DESIGN ? looks[0]! : name));
       return button;
     });
     views.replaceChildren(...ownViews);
@@ -3494,12 +3499,21 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   };
   /** The kind Add shows, once one is pressed; it opens on the first. */
   let addKind: string | undefined;
-  /** The images are many: the drawer is at its highest while they are shown, and back as it was after. */
+  /** The images are many: the drawer is at its highest while they are shown, and back as it was after; where they need less (a tablet), as tall as they are. */
   let lent = false;
   const raisedFor = (kind: string | undefined) => {
     const more = kind === "Images" && upright.matches;
-    if (more && height === "mid") {
+    if (more && height === "mid" && !lent) {
       lent = true;
+      const now = element.getBoundingClientRect().height;
+      // They shrink to the room there is: as many rows as they make, each one easily touched.
+      const grid = body.querySelector<HTMLElement>(".add-grid:not([hidden])");
+      const rowsMade = grid === null ? 0 : getComputedStyle(grid).gridTemplateRows.split(" ").length;
+      const needs = grid === null ? now : Math.ceil(now + rowsMade * 62 - grid.clientHeight);
+      if (needs < heights().high) {
+        if (needs > now) glide(now, needs, () => {});
+        return;
+      }
       settle("high", element.getBoundingClientRect().height, false);
     } else if (!more && lent) {
       lent = false;
