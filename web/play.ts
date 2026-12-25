@@ -7,7 +7,7 @@ import type * as THREE from "three/webgpu";
 import { LIBRARY } from "./library.ts";
 import { finish, type Pieces } from "../src/core/index.ts";
 import { creatingScene, exposedInto, stepScene, type SceneDefinition, type Signal } from "../src/scene/index.ts";
-import { createPlayedVoices } from "./audio/played.ts";
+import { createPlayedVoices, heardLate } from "./audio/played.ts";
 import { createVoices } from "./audio/voices.ts";
 import type { Player } from "./audio/player.ts";
 import { BINDINGS } from "./bindings.ts";
@@ -27,8 +27,6 @@ import { createHand, type Hand } from "./ui/hand.ts";
 import { harmonyOf, useInputs } from "./vocabulary.ts";
 import { createVoiceTouch } from "./voice-touch.ts";
 
-/** Seconds a beat, for a scene's harmony and what its voices play in steps. */
-const BEAT = 1;
 /** How fast its loudness goes to what it is asked for, a second, unless told. */
 const HUSHES = 6;
 
@@ -86,15 +84,14 @@ export function* creatingPlay(definition: SceneDefinition, player: Player, drawn
   // Read here for what it is now; and again before each step, as another scene may have been read since.
   useInputs(world.inputs);
   const touch = createSceneTouch(world, LIBRARY, surfaces, hand);
-  let beats = 0;
   const chordNow = () => {
     const its = harmonyOf();
-    const chord = its === undefined ? undefined : chordAt(its.harmony, beats);
+    const chord = its === undefined ? undefined : chordAt(its.harmony, world.beat.at);
     return its === undefined || chord === undefined ? undefined : { input: its.input, key: its.harmony.key, chord };
   };
   const all = () => true;
   const voices = createVoices(() => player.current());
-  const played = createPlayedVoices(() => player.current(), () => undefined, () => BEAT, chordNow);
+  const played = createPlayedVoices(() => player.current(), () => undefined, () => world.beat.period, chordNow, world.beat);
   const voiceTouch = createVoiceTouch({ world, registry: LIBRARY, surfaces, played, touch: BINDINGS.touch, playing: all, paused: () => false, shown: all });
 
   const rootValues: Record<string, number> = {};
@@ -120,7 +117,7 @@ export function* creatingPlay(definition: SceneDefinition, player: Player, drawn
   const on = touch.onScreen(view, all);
 
   const step = () => {
-    beats += STEP / BEAT;
+    world.beat.late = heardLate(player.current());
     const signals: Signal[] = [...touch.signals(), ...voiceTouch.signals()];
     const sounding = chordNow();
     if (sounding !== undefined) signals.push({ input: sounding.input, value: sounding.chord.lean });

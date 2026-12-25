@@ -115,15 +115,35 @@ test("wind bells: a finger past them rings them, and each at a pace of its own",
   assert.ok(gaps[3]! > gaps[0]! + 0.3, `${gaps}`);
 });
 
-test("drums: four taps evenly are a beat it keeps, and the others join it", () => {
-  const taps = [120, 192, 264, 336];
-  const { out } = told("drums", 14, (k) => (taps.includes(k) ? [{ input: "hit", value: 1, to: ["low"], by: "one" }] : []));
-  const first = (of: string) => out.find(({ entity, name }) => entity === of && name === "beats")?.at ?? Infinity;
-  assert.ok(first("low") < first("high") && first("high") < first("block") && first("block") < first("gourd") && first("gourd") < 13);
-  // Its fourth beat after the last tap, as the tempo of the taps says: 0.6 s a beat.
-  assert.ok(out.some(({ at, entity, name }) => entity === "low" && name === "beats" && Math.abs(at - 336 * DT - 4 * 0.6) < 0.03));
-  const { out: uneven } = told("drums", 6, (k) => ([120, 150, 264, 300].includes(k) ? [{ input: "hit", value: 1, to: ["low"], by: "one" }] : []));
-  assert.ok(!uneven.some(({ name }) => name === "leads"));
+test("drums: four taps evenly are a beat it keeps, and the others join it, a bar apart", () => {
+  const NAMES = ["low", "high", "block", "gourd"];
+  /** When each drum plays by itself, taps coming at `taps`, all on the low one. */
+  const playing = (taps: readonly number[], seconds: number) => {
+    const world = createScene(BUILT_IN.drums!.scene, LIBRARY);
+    const from: Record<string, number> = {};
+    const stops: string[] = [];
+    for (let k = 0; k < seconds / DT; k++) {
+      stepScene(world, taps.includes(k) ? [{ input: "hit", value: 1, to: ["low"], by: "one" }] : [], DT);
+      for (const name of NAMES) {
+        const on = exposedInto(world, name, {})["keeps.level"]! > 0.3;
+        if (on) from[name] ??= world.beat.at;
+        else if (from[name] !== undefined) stops.push(name);
+      }
+    }
+    return { from, stops, period: world.beat.period };
+  };
+  // Half as fast again as the scene opens: a pace of its own.
+  const { from, period } = playing([120, 228, 336, 444], 20);
+  assert.ok(Math.abs(period - 0.9) < 1e-6, String(period));
+  const at = NAMES.map((name) => from[name]!);
+  assert.ok(at.every((beat, i) => i === 0 || beat > at[i - 1]!), String(at));
+  // Each other comes in as a bar begins, a bar after the last.
+  for (let i = 1; i < 4; i++) assert.ok(Math.abs(at[i]! - Math.round(at[i]! / 4) * 4) < 0.2, String(at));
+  assert.ok(Math.abs(at[3]! - at[1]! - 8) < 0.2);
+  assert.deepEqual(playing([120, 150, 264, 300], 6).from, {});
+  // Tapped along with, in time, they go on.
+  const along = playing([120, 228, 336, 444, ...Array.from({ length: 8 }, (_, i) => 444 + 108 * (16 + i))], 30);
+  assert.deepEqual(along.stops, []);
 });
 
 test("bars and quilt: the slot touched stands out, wherever that is", () => {

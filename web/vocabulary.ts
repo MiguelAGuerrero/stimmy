@@ -121,6 +121,12 @@ export const DEFAULT_INPUTS: Readonly<Record<string, Word>> = {
   touchedThing: { shape: "level", meaning: "whether what is touched is something to go to, not what is behind it all", label: "touched a thing" },
   touchedAcross: { shape: "direction", meaning: "where what is touched is, left to right, from the middle of what hears it", label: "touched across" },
   touchedUp: { shape: "direction", meaning: "where what is touched is, down to up, from the middle of what hears it", label: "touched up" },
+  // What the scene itself gives, of the beat it keeps (src/scene/beat.ts).
+  onBeat: { shape: "moment", meaning: "each beat of the scene", label: "every beat", beat: { every: 1 } },
+  onBar: { shape: "moment", meaning: "the first beat of each bar", label: "every bar", beat: { every: "bar" } },
+  inTime: { shape: "moment", meaning: "a tap, as strong as it is on the beat", label: "tap in time", beat: { tells: "on", of: "hit" } },
+  offBeat: { shape: "direction", meaning: "how far the last tap was from the beat: -1 early, 1 late", label: "early or late", beat: { tells: "off", of: "hit" } },
+  beatSet: { shape: "moment", meaning: "four even taps have set the beat", label: "beat set", beat: { tells: "set" } },
 };
 
 /** The inputs the app reads: the running scene's, set once it is made. */
@@ -190,10 +196,12 @@ export const isLanding = (input: string): boolean => inputNames().some((name) =>
   const { lands, finger, finds } = wordOf(name)!;
   return [...Object.values(lands ?? {}), ...Object.values(finger ?? {}), ...Object.values(finds ?? {})].includes(input);
 });
-/** The inputs a sound may be given on their own: all but those another's event gives. */
+/** Whether the scene itself gives `input`, of its beat: nothing else plays it. */
+export const isOfBeat = (input: string): boolean => wordOf(input)?.beat !== undefined;
+/** The inputs a sound may be given on their own: all but those another's event gives, and the scene's own. */
 export function soundWords(shape?: Shape): string[] {
   const given = new Set(inputNames().flatMap((name) => givenBy(name).slice(1)));
-  return inputNames(shape).filter((name) => !given.has(name) && !isLanding(name));
+  return inputNames(shape).filter((name) => !given.has(name) && !isLanding(name) && !isOfBeat(name));
 }
 /** `word`'s colour and glyph where sounds are edited: its shape's, but a drag's its own, so it is not taken for a hold. */
 export const wordColour = (word: string): string => SHAPE_COLOURS[moves(word) ? "direction" : wordOf(word)?.shape ?? "level"];

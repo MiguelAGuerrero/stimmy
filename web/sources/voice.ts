@@ -18,6 +18,7 @@
 import { block, drawn, inScale, valueAt, type Block, type Step } from "./sequence.ts";
 import { ofRole, ROLE_LABELS, wholeOf, type SoundPart, type Stretch } from "./parts.ts";
 import type { Part } from "./trim.ts";
+import { checkTune, FIRST_TUNE, lastNote, nextNote, noteFor, type Coming, type Tune } from "./tune.ts";
 import { checkBlend, fadeInto, LEAST_FADE, type Blend } from "./blend.ts";
 
 export const SLOTS = ["rest", "touch", "hold", "go"] as const;
@@ -36,6 +37,8 @@ interface How {
   readonly round?: boolean;
   /** It reads the stretch on at its own speed, each step taking over from the last where that one was, and goes round its later part for as long as it is held: one unbroken sound (`voiceStep`). */
   readonly sustain?: boolean;
+  /** It plays the voice's tune on the scene's beat, all of it or the note of the moment. Its block is its picture, and what plays where there is no tune. */
+  readonly tune?: "all" | "note";
 }
 const still = (value: number) => ({ from: value, to: value });
 const slope = (from: number, to: number) => ({ from, to });
@@ -46,6 +49,9 @@ const chance = (depth: number) => ({ varies: "chance" as const, depth });
 /** The ways a slot can play. A block's own phase is not read: the slot says which stretch. */
 export const HOWS: Readonly<Record<string, How>> = {
   Once: { spot: "hit", block: block("all") },
+  // The voice's own (web/sources/tune.ts): struck, note by note, or on a tail, sung.
+  Tune: { spot: "hit", block: block("all", 8, 4, { pitch: pattern([0, 4, 7, 9, 7, 4, 2, 0]), length: still(1) }), round: true, tune: "all" },
+  Note: { spot: "hit", block: block("all"), tune: "note" },
   Roll: { spot: "attack", block: block("all", 8, 2, { length: still(0.9), strength: pattern([1, 0.6, 0.8, 0.6]) }) },
   Rise: { spot: "windup", block: block("all", 20, 4, { strength: slope(0.35, 1), pitch: slope(-5, 12), place: slope(0, 0.85), gap: slope(1.6, 0.35), length: still(1.25) }) },
   Fall: { spot: "attack", block: block("all", 9, 3, { strength: slope(0.9, 0.06), gap: slope(1.5, 0.3), pitch: slope(0, -5), length: still(0.95) }) },
@@ -65,9 +71,9 @@ export const HOWS: Readonly<Record<string, How>> = {
 };
 /** What suits each part of a touch, best first. */
 const SUITS: Readonly<Record<Slot, readonly string[]>> = {
-  rest: ["Beat", "Breathe", "Muse", "Roll"],
-  touch: ["Once", "Echo", "Roll", "Fall", "Rise"],
-  hold: ["Sustain", "Arp", "Roll", "Sparkle", "Freeze", "Pulse", "Rise", "Skip", "Rewind", "Beat"],
+  rest: ["Tune", "Beat", "Breathe", "Muse", "Roll"],
+  touch: ["Once", "Note", "Echo", "Roll", "Fall", "Rise"],
+  hold: ["Sustain", "Tune", "Arp", "Roll", "Sparkle", "Freeze", "Pulse", "Rise", "Skip", "Rewind", "Beat"],
   go: ["Once", "Echo", "Fall", "Rise", "Roll"],
 };
 /** What could be done instead in a slot: every way there is, those that suit it first, each on what the slot plays now, or, where it plays nothing, on the stretch it is best on. */
@@ -110,7 +116,13 @@ export interface Play {
   readonly bends: Readonly<Partial<Record<Bend, readonly Pull[]>>>;
   /** How its moments meet (web/sources/blend.ts); missing, each as it is. */
   readonly blend?: Blend;
+  /** The notes it knows, for a slot that plays them (`Tune`, `Note`). */
+  readonly tune?: Tune;
 }
+/** Whether a moment of `play` plays its tune. */
+export const isTuned = (play: Pick<Play, "slots">): boolean => SLOTS.some((slot) => HOWS[play.slots[slot]?.how ?? ""]?.tune !== undefined);
+/** `play`, with a tune to start from where it is to play one and has none. */
+export const withTune = (play: Play): Play => (play.tune === undefined && isTuned(play) ? { ...play, tune: FIRST_TUNE } : play);
 export type Behaviour = Pick<Play, "slots" | "bends">;
 
 const plays = (how: string, spot: Spot): Slotted => ({ how, spot });
@@ -121,6 +133,8 @@ export const BEHAVIOURS: Readonly<Record<string, Behaviour>> = {
   Pluck: { slots: { touch: plays("Once", "hit") }, bends: { strength: by(["loudness", 0.8]), across: by(["pitch", 0.5]) } },
   "Wind up": { slots: { hold: plays("Rise", "windup"), go: plays("Once", "hit") }, bends: { held: by(["loudness", 0.4]), up: by(["brightness", 0.4]) } },
   Arp: { slots: { touch: plays("Once", "attack"), hold: plays("Arp", "release"), go: plays("Once", "release") }, bends: { across: by(["pitch", 0.5]), up: by(["tempo", 0.4]) } },
+  Song: { slots: { touch: plays("Note", "hit"), hold: plays("Tune", "release"), go: plays("Note", "release") }, bends: { across: by(["pitch", 0.5]), up: by(["brightness", 0.4]) } },
+  "Music box": { slots: { rest: plays("Tune", "hit"), touch: plays("Note", "hit") }, bends: { strength: by(["loudness", 0.6]) } },
   Roll: { slots: { hold: plays("Roll", "attack"), go: plays("Once", "hit") }, bends: { up: by(["tempo", 0.7]), across: by(["pitch", 0.3]) } },
   Bounce: { slots: { touch: plays("Once", "attack"), go: plays("Fall", "attack") }, bends: { held: by(["pitch", 0.5]), strength: by(["loudness", 0.6]) } },
   Echo: { slots: { touch: plays("Once", "hit"), go: plays("Echo", "hit") }, bends: { across: by(["pitch", 0.5]), held: by(["length", 0.5]) } },
@@ -152,11 +166,12 @@ const objectOf = (value: unknown): Record<string, unknown> => (typeof value === 
 export function checkPlay(value: unknown): Play | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const given = objectOf(value);
-  const [slots, bends, blend] = [objectOf(given.slots), objectOf(given.bends), checkBlend(given.blend)];
+  const [slots, bends, blend, tune] = [objectOf(given.slots), objectOf(given.bends), checkBlend(given.blend), checkTune(given.tune)];
   return {
     ...(typeof given.sound === "string" ? { sound: given.sound } : {}),
     ...(typeof given.on === "string" ? { on: given.on } : {}),
     ...(blend === undefined ? {} : { blend }),
+    ...(tune === undefined ? {} : { tune }),
     slots: Object.fromEntries(SLOTS.flatMap((slot) => {
       const { how, spot, part } = objectOf(slots[slot]);
       return typeof how === "string" && Object.hasOwn(HOWS, how) ? [[slot, { how, spot: SPOTS.find((s) => s === spot) ?? "hit", ...(typeof part === "string" ? { part } : {}) }]] : [];
@@ -356,8 +371,20 @@ export function voiceStep(slot: VoiceStep["slot"], slotted: Slotted, i: number, 
   };
 }
 
-/** What a slot plays by itself, once through and with nothing bending it: its picture. */
-export function blockOf(slot: VoiceStep["slot"], slotted: Slotted, ground: Ground, period: number): VoiceStep[] {
+/** Seconds a struck note takes to be let go at its end, and the longest a sung one takes to come or go. */
+const LET_GO = 0.14;
+/** A sung note is this much of itself as it begins, so one after another of a kind is heard as two. */
+const BEGINS = 0.45;
+/** A note of a tune struck at `at`: as `Once`, at its pitch, and let go once it has lasted. */
+function struckNote(slot: Slot, slotted: Slotted, i: number, at: number, by: Shaped, own: Shaped, ground: Ground, period: number, { note, strength, lasts }: Coming): VoiceStep {
+  const step = voiceStep(slot, { ...slotted, how: "Once" }, i, at, { ...by, pitch: by.pitch + note, length: 1 }, { ...own, length: 1 }, ground, period);
+  const long = lasts * period * by.length * own.length + LET_GO;
+  return { ...step, strength: step.strength * strength, ...(long < step.lasts ? { lasts: long, fades: LET_GO } : {}) };
+}
+
+/** What a slot plays by itself, once through and with nothing bending it: its picture. `tune`: the voice's, for one that plays it. */
+export function blockOf(slot: Slot, slotted: Slotted, ground: Ground, period: number, tune?: Tune): VoiceStep[] {
+  if (tune !== undefined && HOWS[slotted.how]?.tune === "all") return tune.notes.map((note, i) => struckNote(slot, slotted, i, note.at * period, UNBENT, UNBENT, ground, period, { ...note, on: note.at }));
   const steps: VoiceStep[] = [];
   for (let i = 0, at = 0; i < (HOWS[slotted.how] ?? HOWS.Once!).block.steps; i++) {
     const step = voiceStep(slot, slotted, i, at, UNBENT, UNBENT, ground, period);
@@ -392,6 +419,8 @@ export const HOLD_AFTER = 0.2;
 const REST_AFTER = 0.5;
 /** The shortest a touch is: a beat from a sound or the metronome lands and lifts in one step. */
 const SHORTEST_TOUCH = 0.1;
+/** A tune nobody touches is made this much ahead, in seconds: nothing bends it, so a slow frame need not be heard in it. */
+const RESTS_AHEAD = 0.15;
 /** Quieter than this is a rest. */
 const SILENT = 0.015;
 
@@ -412,18 +441,90 @@ export interface Performer {
 }
 
 /** One voice as it is played: what it plays, on what sound, at what beat and with what done to it, each read as steps are made. */
-export function createPerformer(read: { readonly play: () => Behaviour & Pick<Play, "blend">; readonly ground: () => Ground; readonly period: () => number; readonly own: () => Shaped }): Performer {
+export function createPerformer(read: { readonly play: () => Behaviour & Pick<Play, "blend" | "tune">; readonly ground: () => Ground; readonly period: () => number; readonly own: () => Shaped; /** Which beat it is at `t`: from 0 at the clock's own start, if not told. */ readonly beat?: (t: number) => number }): Performer {
   const pulls: Record<Bend, number> = { held: 0, across: 0, up: 0, speed: 0, strength: 1 };
-  const runs = new Map<Slot, { i: number; next: number; /** How far the sound has been read through by the steps before, in its own seconds (`voiceStep`). */ turned?: number; /** Let go: as the touch was then. */ readonly as?: Pulls }>();
+  interface Run {
+    i: number;
+    next: number;
+    /** How far the sound has been read through by the steps before, in its own seconds (`voiceStep`). */
+    turned?: number;
+    /** Of a tune: the beat it has been played up to, and the beat it began on, where it does not go by the scene's. */
+    upTo?: number;
+    readonly from?: number;
+    /** Let go: as the touch was then. */
+    readonly as?: Pulls;
+  }
+  const runs = new Map<Slot, Run>();
   /** What still plays as it fades, and until when. */
-  let left: { readonly slot: Slot; readonly slotted: Slotted; readonly run: { i: number; next: number; turned?: number; readonly as?: Pulls }; readonly until: number }[] = [];
+  let left: { readonly slot: Slot; readonly slotted: Slotted; readonly run: Run; readonly until: number }[] = [];
   let hushes: Hush[] = [];
   let touch: { at: number; speed: number; hold?: number; lifting?: number } | undefined;
   let rests = false;
   let last: number | undefined;
 
+  const beatAt = (t: number) => (read.beat === undefined ? t / read.period() : read.beat(t));
   const start = (slot: Slot, at: number, as?: Pulls) => {
-    if (read.play().slots[slot] !== undefined) runs.set(slot, { i: 0, next: at, ...(as === undefined ? {} : { as }) });
+    // Let go, or a tap that plays all of it, begins it; at rest and held it is joined where it has got to.
+    if (read.play().slots[slot] !== undefined) runs.set(slot, { i: 0, next: at, ...(slot === "touch" || slot === "go" ? { from: beatAt(at) } : {}), ...(as === undefined ? {} : { as }) });
+  };
+  /** What `run` of a slot that plays the tune makes up to `to`: whether it is over. */
+  const sing = (slot: Slot, slotted: Slotted, run: Run, now: number, to: number, bends: Play["bends"], tune: Tune, steps: VoiceStep[]): boolean => {
+    const period = read.period();
+    const by = () => bentBy(bends, run.as ?? (slot === "rest" ? { ...pulls, strength: 1 } : pulls));
+    const ground = read.ground();
+    if (run.next >= to) return false;
+    const push = (step: VoiceStep) => {
+      if (step.strength >= SILENT) steps.push(step);
+      run.i++;
+    };
+    if (HOWS[slotted.how]!.tune === "note") {
+      const at = Math.max(run.next, now);
+      const note = noteFor(tune, beatAt(at));
+      if (note !== undefined) push(struckNote(slot, slotted, run.i, at, by(), read.own(), ground, period, note));
+      return true;
+    }
+    const from = run.from ?? 0;
+    const beat = beatAt(now) - from;
+    // By the clock, not by how long it has played: the beat may have been set anew, or the page held up.
+    const timeOf = (on: number) => now + (on - beat) * period;
+    if (slotted.spot !== "release") {
+      if (run.upTo === undefined) {
+        const first = Math.max(run.next, now);
+        run.upTo = beatAt(first) - from - (slot === "rest" ? 0.1 : 0);
+        // Held, it is heard at once: the note that has got furthest, if there is some of it to come.
+        const on = slot === "hold" ? lastNote(tune, run.upTo) : undefined;
+        if (on !== undefined && on.on < run.upTo - 1e-6 && run.upTo < on.on + on.lasts / 2) push(struckNote(slot, slotted, run.i, first, by(), read.own(), ground, period, on));
+      }
+      if (beat > run.upTo + 0.5 || run.upTo > beatAt(to) - from + 1) run.upTo = beat;
+      for (let note = nextNote(tune, run.upTo); note !== undefined; note = nextNote(tune, run.upTo)) {
+        if (run.from !== undefined && note.on >= tune.beats - 1e-9) return true;
+        const at = timeOf(note.on);
+        if (at >= to) break;
+        push(struckNote(slot, slotted, run.i, Math.max(at, now), by(), read.own(), ground, period, note));
+        // Those that come together do.
+        for (const other of tune.notes) if (other.at === note.at && other.note !== note.note) push(struckNote(slot, slotted, run.i, Math.max(at, now), by(), read.own(), ground, period, { ...note, ...other }));
+        run.upTo = note.on + 1e-6;
+      }
+      return false;
+    }
+    // Sung: the tail held, each step at the note of its moment, and one begun just as a note is.
+    while (run.next < to) {
+      const at = Math.max(run.next, now);
+      const on = beatAt(at) - from;
+      if (run.from !== undefined && on >= tune.beats) return true;
+      const [note, coming] = [lastNote(tune, on + 1e-4), nextNote(tune, on + 1e-3)];
+      const until = coming === undefined ? Infinity : timeOf(coming.on);
+      const step = voiceStep(slot, { ...slotted, how: "Sustain" }, run.i, at, { ...by(), pitch: by().pitch + (note?.note ?? 0) }, read.own(), ground, period, run.turned ?? 0);
+      // A step begins as each note does, and none is too short to be heard on the way there.
+      const far = until - at;
+      const gap = Math.max(LEAST_GRAIN, far <= step.gap ? far : far < step.gap + LEAST_GAP ? far / 2 : step.gap);
+      const [since, rest] = note === undefined ? [Infinity, -1] : [(on - note.on) * period, (note.on + note.lasts - on) * period];
+      run.turned = (run.turned ?? 0) + gap * step.rate;
+      run.next = at + gap;
+      const strength = rest < gap / 2 ? 0 : step.strength * note!.strength * (since < step.gap * 0.75 ? BEGINS : 1);
+      push({ ...step, gap, lasts: 2 * gap, strength });
+    }
+    return false;
   };
   const stop = (slot: Slot, over = 0.03) => {
     runs.delete(slot);
@@ -524,6 +625,10 @@ export function createPerformer(read: { readonly play: () => Behaviour & Pick<Pl
           continue;
         }
         const once = slot === "touch" || slot === "go";
+        if (play.tune !== undefined && HOWS[slotted.how]!.tune !== undefined) {
+          if (sing(slot, slotted, run, now, now + (slot === "rest" ? Math.max(ahead, RESTS_AHEAD) : ahead), play.bends, play.tune, steps)) runs.delete(slot);
+          continue;
+        }
         const count = HOWS[slotted.how]!.block.steps;
         while (run.next < now + ahead) {
           // Late (the page was busy): from now on, not all that was missed at once.
@@ -540,7 +645,11 @@ export function createPerformer(read: { readonly play: () => Behaviour & Pick<Pl
           }
         }
       }
-      for (const { slot, slotted, run, until } of left) while (run.next < Math.min(until, now + ahead)) {
+      for (const { slot, slotted, run, until } of left) if (play.tune !== undefined && HOWS[slotted.how]!.tune !== undefined) {
+        const made: VoiceStep[] = [];
+        sing(slot, slotted, run, now, Math.min(until, now + ahead), play.bends, play.tune, made);
+        steps.push(...made.map((step) => ({ ...step, leaving: true as const })));
+      } else while (run.next < Math.min(until, now + ahead)) {
         const at = Math.max(run.next, now);
         const step = voiceStep(slot, slotted, run.i++, at, bentBy(play.bends, run.as ?? pulls), read.own(), read.ground(), read.period(), run.turned ?? 0);
         run.turned = (run.turned ?? 0) + step.gap * step.rate;

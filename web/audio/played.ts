@@ -11,6 +11,10 @@
 // In a scene with a harmony (web/sources/harmony.ts) each step is made at the
 // note of the chord of the moment nearest its own.
 //
+// What plays a tune goes by the scene's beat (src/scene/beat.ts), carried on by
+// this clock, so notes are as even as a drum; and the scene's, which frames
+// carry on, is put right by it, so what is seen and what is heard stay together.
+//
 // The shape moves by the same steps: `given` is how loud what sounds now is,
 // and how high, for the page to give the entity as inputs. Before a first
 // touch lets the browser make sound, steps run silently on the page's clock,
@@ -27,6 +31,7 @@ import { sendsFrom, type Sends } from "./space.ts";
 import { playStep, sourceOf, type Source } from "./sequence.ts";
 import { hertz } from "./synth.ts";
 import { HELD, isPlain, levelled, PHASES, timbreSoon, withLoop, type Plain } from "./timbres.ts";
+import type { Beat } from "../../src/scene/index.ts";
 import { soundOfNumber, type Sound } from "../../src/library/index.ts";
 import { fadeInto, LEAST_FADE } from "../sources/blend.ts";
 import { createMeasures, dressed, ease, enters, isHit, leaving, startsAt, type Dress, type Measures, pitched } from "../sources/blended.ts";
@@ -65,6 +70,11 @@ export function measuresOf(loaded: Loaded, period: number): Measures {
   return it.measures;
 }
 
+/** The most a sound is taken to be late by, in seconds: past what a wireless speaker is. */
+const MOST_LATE = 0.3;
+/** Seconds after it is made that what is made now is heard: a tap in time with it is that much behind the scene's beat. */
+export const heardLate = (ctx: AudioContext | undefined): number => (ctx?.state === "running" ? Math.min(MOST_LATE, ctx.outputLatency || ctx.baseLatency || 0) : 0);
+
 /** A voice as it is now. */
 export interface VoiceNow {
   readonly key: string;
@@ -86,6 +96,8 @@ export interface PlayedVoices {
   touch(key: string, owners: ReadonlyMap<string, Touch>, alone?: Slot): void;
   /** Sound a stretch of a voice's sound once, as it is, and nothing else of that voice. */
   hear(key: string, stretch: Stretch): void;
+  /** Sound one note of a voice, in semitones from its own, whatever else of it plays. */
+  note(key: string, semitones: number): void;
   /** How loud what it sounds now is, 0 to 1, and how high, -1 to 1 for two octaves either way. */
   given(key: string): { readonly level: number; readonly pitch: number };
   /** The steps of a voice that sounded in the last few seconds, and the time they are told by, for its picture. */
@@ -106,8 +118,15 @@ const TRACED = 4;
 const GLIDE = 0.02;
 /** The key a sound plays at as it is, as a sampler's root: the `note` a voice starts with. */
 export const ROOT = 57;
+/** Seconds a note heard by itself lasts, and the least a voice is turned up to while it is tried: one a state brings in is otherwise silent. */
+const [ONE_NOTE, TRIED] = [0.5, 0.6];
 /** The loudest a voice is, so that two leave room. */
 const LOUDEST = 0.8;
+
+/** Seconds the scene's beat may be off the sound's before it is put right at once, and how much of less is made up a frame. */
+const [OFF, LEANS] = [0.1, 0.2];
+/** Seconds without a frame after which the page was not looked at: the sound then goes by the scene. */
+const AWAY = 1;
 
 const clamp = (v: number, min: number, max: number) => (Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : min);
 
@@ -290,6 +309,8 @@ interface Voice {
   /** Its nodes, on the audio they were made on. */
   nodes?: { readonly ctx: AudioContext; readonly filter: BiquadFilterNode; readonly out: GainNode; readonly slots: Map<VoiceStep["slot"], GainNode>; readonly wobble: OscillatorNode; readonly depth: GainNode; readonly sends: Sends; /** What fades as it still plays, by slot, and all that sounds under what came after it. */ readonly left: Map<VoiceStep["slot"], GainNode>; readonly under: Set<GainNode>; /** How loud it has been over the last moments, as ears hear it, where its moments are blended. */ ears?: Ears; /** What each of its settings was last set to. */ readonly set: Map<AudioParam, number> };
   steps: VoiceStep[];
+  /** Until when a note of it is heard by itself (`note`). */
+  noted?: number;
   /** The last touch that landed before sound was allowed, or its sound was read, and when, on the page's clock. */
   early?: { readonly at: number; readonly touch: Touch };
   /** That touch, sound now allowed, until it is known whether it has lifted. */
@@ -316,7 +337,7 @@ export function tunedStep<S extends Pick<VoiceStep, "semitones" | "rate">>(step:
   return semitones === step.semitones ? step : { ...step, semitones, rate: step.rate * 2 ** ((semitones - step.semitones) / 12) };
 }
 
-export function createPlayedVoices(current: () => AudioContext | undefined, sounds: VoiceSounds, period: () => number, tuning: () => Tuning | undefined = () => undefined): PlayedVoices {
+export function createPlayedVoices(current: () => AudioContext | undefined, sounds: VoiceSounds, period: () => number, tuning: () => Tuning | undefined = () => undefined, beats?: Beat): PlayedVoices {
   const voices = new Map<string, Voice>();
   let timer: ReturnType<typeof setInterval> | undefined;
   /** What sounds or is about to, oldest first. */
@@ -341,6 +362,20 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
       }
     }
     return running === undefined ? performance.now() / 1000 : running.currentTime;
+  };
+
+  /** The beat from when it was last begun, by the clock steps are on. */
+  let told: { readonly on: AudioContext | undefined; readonly at: number; readonly t: number; readonly period: number; readonly sets: number; seen: number } | undefined;
+  const beatAt = (t: number) => (told === undefined ? t / period() : told.at + (t - told.t) / told.period);
+  const keepBeat = (t: number) => {
+    if (beats === undefined) return;
+    const { at, period: long, sets } = beats;
+    if (told === undefined || told.on !== on || told.sets !== sets || t - told.seen > AWAY) told = { on, at, t, period: long, sets, seen: t };
+    // Another tempo, from here on.
+    else if (told.period !== long) told = { ...told, at: beatAt(t), t, period: long };
+    told.seen = t;
+    const off = beatAt(t) - at;
+    beats.at += Math.abs(off) * long > OFF ? off : off * LEANS;
   };
 
   /** A tap heard late: down and up at once. */
@@ -441,7 +476,8 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
       if (glide === 0) param.value = value;
       else param.setTargetAtTime(value, nodes.ctx.currentTime, glide);
     };
-    set(nodes.out.gain, clamp(own.level ?? 0, 0, 1) * LOUDEST * loudness);
+    const tried = voice.now.alone !== undefined || (voice.noted !== undefined && nodes.ctx.currentTime < voice.noted);
+    set(nodes.out.gain, clamp(Math.max(own.level ?? 0, tried ? TRIED : 0), 0, 1) * LOUDEST * loudness);
     // At its brightest it takes nothing off: the sound as it is.
     set(nodes.filter.frequency, bright >= 11900 ? Math.min(20000, nodes.ctx.sampleRate / 2) : clamp(bright, 20, 20000));
     set(nodes.filter.Q, clamp(own.edge ?? 1, 0.0001, 30));
@@ -643,6 +679,9 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
     },
     sync(all) {
       const t = clock();
+      // Held, or with nobody to play, the scene keeps its own.
+      if (all.length === 0) told = undefined;
+      else keepBeat(t);
       const seen = new Set<string>();
       for (const now of all) {
         seen.add(now.key);
@@ -652,7 +691,7 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
         if (voice === undefined) {
           const made: Voice = {
             now, written, owners: new Set(), rounds: new Map(), steps: [], level: 0, pitch: 0, read: t,
-            performer: createPerformer({ play: () => (made.now.alone === undefined ? made.now.play : slotAlone(made.now.play, made.now.alone)), ground: () => loadedFor(made)?.ground ?? wanting, period, own: () => shapedBy(made.now.own) }),
+            performer: createPerformer({ play: () => (made.now.alone === undefined ? made.now.play : slotAlone(made.now.play, made.now.alone)), ground: () => loadedFor(made)?.ground ?? wanting, period, own: () => shapedBy(made.now.own), beat: beatAt }),
           };
           voices.set(now.key, (voice = made));
           // Read before it is first touched, so that touch is heard.
@@ -713,6 +752,18 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
       silent(voice);
       voice.owners = owners;
       sound(voice, loaded, [voiceStep("part", { how: "Once", spot: stretch.role, part: stretch.id }, 0, t, UNBENT, UNBENT, { ...loaded.ground, parts: stretch.role === "all" ? [] : [{ ...stretch, role: stretch.role }] }, period())]);
+    },
+    note(key, semitones) {
+      const voice = voices.get(key);
+      const loaded = voice === undefined ? undefined : loadedFor(voice);
+      const t = clock();
+      if (voice === undefined || loaded === undefined) return;
+      hush(voice, "part", 0.03);
+      voice.noted = t + 2 * ONE_NOTE;
+      if (on !== undefined) nodesOf(voice, on);
+      heard(voice, 0.002);
+      const step = voiceStep("part", { how: "Once", spot: "hit" }, 0, t, UNBENT, { ...UNBENT, pitch: (voice.now.own.note ?? ROOT) - ROOT + semitones }, loaded.ground, period());
+      sound(voice, loaded, [{ ...step, lasts: Math.min(step.lasts, ONE_NOTE), fades: ONE_NOTE / 2 }]);
     },
     given(key) {
       const voice = voices.get(key);

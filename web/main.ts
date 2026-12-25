@@ -29,6 +29,7 @@ import { HOLD_AFTER, attachGestures, startDrag } from "./ui/gestures.ts";
 import { attachSurfaces } from "./ui/surfaces.ts";
 import { attachShell, PHONE } from "./ui/shell.ts";
 import { DESK, WIDE } from "./room.ts";
+import type { TempoHooks } from "./ui/tempo-control.ts";
 import { attachTransport, clock } from "./ui/transport.ts";
 import { STEP, stepsFor } from "./stepper.ts";
 import { createTimeline, type TimelineProperty } from "./ui/timeline.ts";
@@ -71,7 +72,7 @@ import { voiceView, type VoiceAt, type VoiceShown } from "./ui/voice-view.ts";
 import { createSurfaces } from "./surfaces.ts";
 import { componentsIn, createVoiceTouch, targetIn, voiceKey } from "./voice-touch.ts";
 import type { Slot, Touch } from "./sources/voice.ts";
-import { createPlayedVoices, measuresOf } from "./audio/played.ts";
+import { createPlayedVoices, heardLate, measuresOf, ROOT } from "./audio/played.ts";
 import { changed, hasLanes } from "./ui/lanes.ts";
 import { GROUP_COLOURS, modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
@@ -90,7 +91,7 @@ import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pathSplit, pr
 import { addPart, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
 import { ROOM, deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
 import { soundNumber, soundOfNumber, type Sound } from "../src/library/index.ts";
-import { isCurve, linedBy, SECTIONS, heardAnywhere, isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type ComponentUse, type EntityDefinition, type PropertyKind, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesNow, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
+import { isCurve, linedBy, SECTIONS, heardAnywhere, isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type ComponentUse, type EntityDefinition, type PropertyKind, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesNow, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, periodOf, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
@@ -582,8 +583,8 @@ const looper = attachLooper(looperElement, acts, {
     soundsOffered()
       .map(({ id, name }) => ({ id, name, slices: sounds!.slices(id), ...(sounds!.waveOf(id) ?? { peaks: [], length: 1 }) }))
       .filter((sound) => sound.slices.length > 0),
-  // The tempo is the metronome's: one beat a period.
-  period: () => sources.find((source) => source.name === "metronome")!.settings.period!.value,
+  // The scene's own beat.
+  period: () => world.beat.period,
   fadeSounds: (over, source) => {
     if (source === undefined) return sounds?.fadeOut(over);
     const id = parseSoundSource(source)?.id;
@@ -947,12 +948,10 @@ function advance(now: number): void {
   timing.panel = performance.now() - t2;
 }
 
-/** Beats the scene has run for: what its harmony goes by, so it stops with the transport and keeps the tempo. */
-let harmonyBeats = 0;
 /** The scene's harmony as it is now (web/sources/harmony.ts): the input that gives it, its key and the chord sounding. None in a scene without one. */
 function chordNow(): { readonly input: string; readonly key: number; readonly chord: NonNullable<ReturnType<typeof chordAt>> } | undefined {
   const its = harmonyOf();
-  const chord = its === undefined ? undefined : chordAt(its.harmony, harmonyBeats);
+  const chord = its === undefined ? undefined : chordAt(its.harmony, world.beat.at);
   return its === undefined || chord === undefined ? undefined : { input: its.input, key: its.harmony.key, chord };
 }
 
@@ -962,7 +961,8 @@ function chordNow(): { readonly input: string; readonly key: number; readonly ch
  */
 function stepOnce(behind: number): void {
   const dt = STEP;
-  harmonyBeats += dt / Math.max(0.05, metronome.settings.period!.value);
+  shareTempo();
+  world.beat.late = heardLate(player.current());
   // Loops do what the person did, on the scene's clock, before anything is read.
   looper.step(dt, behind);
   for (const source of sources) {
@@ -1395,7 +1395,7 @@ for (const type of ["touchend", "pointerup", "click", "keydown"]) {
 
 // The voices played by touch, attached to a shape, a group or a whole entity
 // (docs/voices-plan.md): sounded by audio/played.ts, told who touches them by voice-touch.ts.
-const playedVoices = createPlayedVoices(() => player.current(), (id) => sounds?.voice(id), () => metronome.settings.period!.value, () => chordNow());
+const playedVoices = createPlayedVoices(() => player.current(), (id) => sounds?.voice(id), () => world.beat.period, () => chordNow(), world.beat);
 const voiceTouch = createVoiceTouch({
   world,
   registry: LIBRARY,
@@ -1543,9 +1543,17 @@ function voiceOfChosen(target: string | undefined, named: string | undefined, at
     },
     set: (next) => void (voice !== undefined && editVoices({ definition: withPlay(now().definition, voice, next), racks: now().racks })),
     loaded: () => (play === undefined ? undefined : playedVoices.loaded(play.sound, tone())),
-    period: () => metronome.settings.period!.value,
-    measures: (loaded) => measuresOf(loaded, metronome.settings.period!.value),
+    period: () => world.beat.period,
+    measures: (loaded) => measuresOf(loaded, world.beat.period),
     press: (touch, alone) => pressVoice(key, touch, alone),
+    pitch: () => (voice === undefined ? undefined : now().state.values[`${voice}.note`]) ?? ROOT,
+    note: (semitones) => {
+      player.unlock();
+      playedVoices.note(key, semitones);
+      needsDraw = true;
+    },
+    beat: () => world.beat.at - world.beat.late / world.beat.period,
+    tempo: sceneSpeed,
     trace: () => playedVoices.trace(key),
     parts: () => (play?.sound === undefined ? undefined : sounds?.parts(play.sound)),
     mark: play?.sound === undefined || sounds?.voice(play.sound) === undefined ? undefined : (parts) => sounds!.mark(play.sound!, parts),
@@ -1559,30 +1567,49 @@ function voiceOfChosen(target: string | undefined, named: string | undefined, at
 }
 
 let tempoKept = 0;
-/**
- * The tempo, as the metronome's period in seconds: set from the top bar and
- * from tap tempo in Play. On the setting's step, so the device chain's field
- * stays valid; only that field is rewritten, not the panels, so a pad held
- * meanwhile is not let go.
- */
-function setTempoPeriod(period: number): void {
+/** The metronome's period as it was last made the scene's, to tell when it is set by hand. */
+let metronomeAt = 0;
+/** The metronome at the scene's beat. On its setting's step, so the device chain's field stays valid; only that field is rewritten, not the panels, so a pad held meanwhile is not let go. */
+function metronomeKeeps(): void {
   const setting = metronome.settings.period!;
-  setting.value = +Math.min(Math.max(Math.round(period / setting.step) * setting.step, setting.min), setting.max).toFixed(4);
+  metronomeAt = setting.value = +Math.min(Math.max(Math.round(world.beat.period / setting.step) * setting.step, setting.min), setting.max).toFixed(4);
   const field = patchSection.querySelector<HTMLInputElement>('input[aria-label="metronome period"]');
-  if (field !== null) field.value = String(setting.value);
+  if (field !== null) field.value = String(metronomeAt);
+}
+/** The scene's tempo, in seconds a beat (src/scene/beat.ts): set from the top bar, a tune's view, and tap tempo in Play. */
+function setTempoPeriod(period: number): void {
+  world.beat.period = periodOf(60 / period);
+  metronomeKeeps();
   // The scene keeps its tempo, once it stops changing (a drag sets it many times).
   window.clearTimeout(tempoKept);
-  tempoKept = window.setTimeout(() => saveSceneTempo(sceneName, 60 / setting.value), 300);
+  tempoKept = window.setTimeout(() => saveSceneTempo(sceneName, 60 / world.beat.period), 300);
+}
+/** It as a control shows and sets it. */
+const sceneSpeed: TempoHooks = {
+  bpm: () => 60 / world.beat.period,
+  set: (bpm) => {
+    setTempoPeriod(60 / bpm);
+    transport.showTempo();
+  },
+};
+/** One tempo, whoever changed it: the metronome's own field, or taps that set the scene's beat. */
+function shareTempo(): void {
+  const setting = metronome.settings.period!;
+  if (setting.value !== metronomeAt) return setTempoPeriod(setting.value);
+  if (Math.abs(world.beat.period - metronomeAt) <= setting.step / 2 + 1e-9) return;
+  metronomeKeeps();
+  transport.showTempo();
 }
 
 // The transport, in the top bar (ui/transport.ts).
 const metronome = sources.find((source) => source.name === "metronome")!;
 {
   const kept = sceneTempo(sceneName);
-  if (kept !== undefined) setTempoPeriod(60 / kept);
+  if (kept !== undefined) world.beat.period = periodOf(kept);
+  metronomeKeeps();
 }
 const transport = attachTransport(document.querySelector("#topbar")!, document.querySelector("#frameTime")!, {
-  tempo: () => ({ period: metronome.settings.period!.value, on: metronome.state !== undefined }),
+  tempo: () => ({ period: world.beat.period, on: metronome.state !== undefined }),
   setPeriod: setTempoPeriod,
   changed: () => {
     needsDraw = true;
@@ -1670,7 +1697,7 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
     transport.setPaused(false);
     return { said: "The scene was paused: it plays again.", undo: () => transport.setPaused(true) };
   },
-  period: () => metronome.settings.period!.value,
+  period: () => world.beat.period,
   own: { read: () => sceneSounds(sceneName) ?? soundsLinked(), keep: (pad) => saveSceneSounds(sceneName, pad) },
   ownChanged: () => {
     needsDraw = true;

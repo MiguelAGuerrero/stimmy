@@ -17,6 +17,7 @@
 // level, and unshaped.
 
 import type { Patch } from "../core/index.ts";
+import type { BeatInput } from "./beat.ts";
 import type { PresetUse } from "./entity.ts";
 
 /**
@@ -49,6 +50,8 @@ export interface InputDefinition {
   readonly shaping?: PresetUse;
   /** Heard by every entity that listens, whichever one a signal is aimed at: a touch on one thing is a touch on the scene. */
   readonly anywhere?: boolean;
+  /** Given by the scene itself: what it tells of its beat (beat.ts). */
+  readonly beat?: BeatInput;
 }
 
 export type InputDefinitions = Readonly<Record<string, InputDefinition>>;
