@@ -49,10 +49,9 @@ export function openLauncher(container: HTMLElement): () => void {
     return made;
   };
   const card = (name: string) => {
-    const { label, about } = SCENES[name]!;
+    const { label } = SCENES[name]!;
     const made = button("launch-card", () => pickScene(name, undefined, made.querySelector("canvas")!), still(name), el("span", "launch-name", label));
     made.dataset.scene = name;
-    made.title = about;
     return made;
   };
   /** The menu open, closed by a touch anywhere else, Escape, or another opened. */

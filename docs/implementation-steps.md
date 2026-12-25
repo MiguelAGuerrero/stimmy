@@ -5342,7 +5342,13 @@ Not done, by the owner's word: a line on how to play each scene. "I'm not a fan 
 
 Checked: type check, tests (`test/undo-kept.test.ts`), build; on an emulated iPhone 13, undo and redo each side of a reload, in a scene of one's own and in the copy an edit makes of a built-in one; the top bar on a desktop. Not tried on a real phone.
 
-### Step 430: a value's tile goes no faster than the finger, and never moves (the owner: "The sensitivities on these pills are a bit too high. I just nearly swiped it and got into the incredibly absurd ranges"; "there's layout shifting. If some of the values get large, the pills will shift in rows")
+### Step 430: no scene explains itself (the owner: "There shouldn't necessarily be a guide to solve each scene")
+
+A scene's card on a desktop said how to play it, in a tooltip. It is gone (`web/ui/launcher.ts`), so no scene is explained anywhere. The lines stay in `web/scenes/index.ts`, for whoever works on a scene.
+
+Checked: type check, tests, build; on a desktop, no card in the launcher has a tooltip.
+
+### Step 431: a value's tile goes no faster than the finger, and never moves (the owner: "The sensitivities on these pills are a bit too high. I just nearly swiped it and got into the incredibly absurd ranges"; "there's layout shifting. If some of the values get large, the pills will shift in rows")
 
 Steps 415 and 423 together: a place's track grew with its value, and a tile's own width, about 90 px, was the whole of that track, so each swipe of a tile went about twice as far as the last. Eight of 50 px took "down" from 0 to -36,882.
 
