@@ -253,6 +253,54 @@ function choiceControl(options: NumberOptions, choices: readonly string[]): Numb
   return { element: el("div", "num", el("div", "num-head", ...(options.head ?? []), el("span", "num-gap")), row, why), rail: el("div", ""), fraction: () => 0, setNow: now, setValue: show };
 }
 
+/** How far − and + go: by one, or for a number of few units by one of its decimals. */
+export function nudgeOf(scale: Scale): number {
+  const span = scale.max - scale.min;
+  return scale.whole === true || span >= 20 ? 1 : span >= 5 ? 0.1 : 0.01;
+}
+/** `value` one nudge on, `way` -1 or 1, on its track unless that goes on. */
+export function nudged(value: number, way: number, scale: Scale): number {
+  const next = +(value + way * nudgeOf(scale)).toFixed(4);
+  // One typed past an end comes back, and goes no further.
+  return scale.open !== undefined ? next : way > 0 ? Math.max(value, Math.min(next, scale.max)) : Math.min(value, Math.max(next, scale.min));
+}
+function nudgeButton(way: number, label: string): HTMLButtonElement {
+  const button = el("button", "num-nudge", way < 0 ? "\u2212" : "+");
+  button.type = "button";
+  button.setAttribute("aria-label", `${label} ${way < 0 ? "down" : "up"}`);
+  return button;
+}
+/** `step` for a tap, or over and over while held; `done` once it is let go of, so an edit is made once. */
+function nudging(button: HTMLButtonElement, step: () => void, done: () => void): void {
+  let heldAt = -Infinity;
+  button.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    let release: (() => void) | undefined;
+    let timer = window.setTimeout(function again() {
+      release ??= grab();
+      step();
+      timer = window.setTimeout(again, 70);
+    }, 380);
+    const ended = new AbortController();
+    const end = (e: PointerEvent) => {
+      if (e.pointerId !== event.pointerId) return;
+      ended.abort();
+      window.clearTimeout(timer);
+      if (release === undefined) return;
+      heldAt = e.timeStamp;
+      done();
+      release();
+    };
+    for (const type of ["pointerup", "pointercancel"] as const) window.addEventListener(type, end, { signal: ended.signal });
+  });
+  button.addEventListener("contextmenu", (event) => event.preventDefault());
+  button.addEventListener("click", (event) => {
+    if (event.timeStamp - heldAt < 60) return;
+    step();
+    done();
+  });
+}
+
 /** One number: a field on a slider. */
 export function numberControl(options: NumberOptions): NumberControl {
   if (options.choices !== undefined) return choiceControl(options, options.choices);
@@ -263,7 +311,8 @@ export function numberControl(options: NumberOptions): NumberControl {
   why.setAttribute("role", "status");
   const field = numberField(options.label, String(rounded(value, scale)), options.key, scale);
   const head = el("div", "num-head", ...(options.head ?? []), el("span", "num-gap"));
-  head.append(field);
+  const nudges = [-1, 1].map((way) => nudgeButton(way, options.label));
+  head.append(nudges[0]!, field, nudges[1]!);
   const refuse = (text: string) => {
     why.textContent = text;
     field.setAttribute("aria-invalid", "true");
@@ -384,6 +433,15 @@ export function numberControl(options: NumberOptions): NumberControl {
     if (frame === 0) frame = requestAnimationFrame(flush);
   };
   let live: number | undefined;
+  nudges.forEach((button, i) => nudging(button, () => {
+    const next = nudged(value, i === 0 ? -1 : 1, scale);
+    if (next !== value) drag(next);
+  }, () => {
+    if (frame !== 0) cancelAnimationFrame(frame);
+    frame = 0;
+    pending = undefined;
+    commit(value, true);
+  }));
   let lastTap = 0;
   rail.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;

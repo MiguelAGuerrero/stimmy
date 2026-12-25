@@ -42,7 +42,7 @@
 import { roomIn, clearedCurve, CURVE_STROKE, curveOf, entryLabel, pathsIn, shapesIn, imagesOffered, spreadsIn, addedAt, EMITTERS, allAlike, inEverySlot, inRoom, fixedSize, byItself, emptyPath, emptySlots, entriesIn, filtersIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, wrappedIn, takenOffAt, withPathAt, movedInto, movedStep, partLabel, pathSplit, repeatGroup, rootFor, withArrangement } from "./compose.ts";
 import { asValue, formulaField, type Ui, addPanel, entryFace, partName, applyStrip, propertyLabel, rowScale, withLock, groupBody, knobRows, madeBody, pathPreview, placeRows, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
 import { switched } from "./compose.ts";
-import { dial, placePad, type Placing, type Standing } from "./visual-controls.ts";
+import type { Placing, Standing } from "./visual-controls.ts";
 import { blendStrip, previewTile, showChosen } from "./blend-section.ts";
 import { canvasActions, type CanvasAction } from "./canvas-actions.ts";
 import { hasPoints, pointsOf, withoutPoint } from "./curve.ts";
@@ -1770,7 +1770,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     };
     const pictured = (row: ValueRow): PictureName | undefined => {
       const [component, property] = splitKey(row.key);
-      const it = compact && heldIn(row.element) !== undefined ? pictureName(property, row.label) : undefined;
+      const it = (compact || rich) && heldIn(row.element) !== undefined ? pictureName(property, row.label) : undefined;
       if (it === undefined || PLACED.has(it)) return it;
       const { shape, face, line } = subjectOf(component);
       if (shape !== undefined) return it;
@@ -1783,7 +1783,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       if (name !== "place" && name !== "size") return [row];
       const [component] = splitKey(row.key);
       const both = found.filter((other) => splitKey(other.key)[0] === component && pictured(other) === name);
-      const apart = (it: ValueRow) => takenFrom(it.key)?.own === false || hooks.expression?.text(heldBy(it.key), measures.get(it.key)) !== undefined || (links().has(it.key) && links().armed(it.key) !== undefined);
+      const apart = (it: ValueRow) => takenFrom(it.key)?.own === false || hooks.expression?.text(heldBy(it.key), measures.get(it.key)) !== undefined || (compact && links().has(it.key) && links().armed(it.key) !== undefined);
       return both.length === 2 && !both.some(apart) ? both : [row];
     };
     const subjects = new Map<string, Subject>();
@@ -1889,6 +1889,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       tile.addEventListener("click", (event) => event.timeStamp - last.at <= 60 && event.stopImmediatePropagation(), { capture: true });
       return tile;
     };
+    /** `its` sliders with their picture at their left, small, so a value is found by what it does (docs/mockups/pictures-beside-sliders.html); touched, it opens large. */
+    const beside = (face: HTMLElement, rows: readonly HTMLElement[], lock?: HTMLElement): HTMLElement => {
+      const spot = el("span", "");
+      rows[0]!.before(spot);
+      face.classList.add("set-picture");
+      const set = el("div", "value-set", el("div", "set-side", face, ...(lock === undefined ? [] : [lock])), el("div", "set-rows", ...rows));
+      spot.replaceWith(set);
+      return set;
+    };
     const drawnRow = compact && (colours.size > 0 || found.some((row) => pictured(row) !== undefined));
     const tileFor = (row: ValueRow): HTMLElement => {
       const taken = takenFrom(row.key);
@@ -1936,20 +1945,25 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const k = all.findIndex(({ key }) => key === valued);
     const it = all[k];
     if (it === undefined && rich) {
-      // The drawer at its highest: every value its own control, in a list; a colour one square and its strip.
+      // The drawer at its highest: every value its own slider, in a list, its picture beside it.
       valued = undefined;
       head.replaceChildren(crumbs(trail));
       view.classList.add("value-rows");
       for (const [prefix, { label, rows }] of colours) {
-        const areas = colourPicking(prefix);
-        const pad = el("div", "value-colour", el("small", "", label.replace(/ colour$/, "")), areas.field, areas.strip);
-        pad.setAttribute("role", "group");
-        pad.setAttribute("aria-label", `${label}: hue across, lightness down, how vivid below`);
-        rows.l.element.replaceWith(pad);
-        rows.c.element.remove();
-        rows.h.element.remove();
+        const { l, c, h } = rows;
+        const tile = colourPicture(prefix, label);
+        if (takenFrom(prefix)?.own === false) {
+          l.element.replaceWith(tile);
+          c.element.remove();
+          h.element.remove();
+          continue;
+        }
+        const named = [[h, "hue"], [l, "lightness"], [c, "vivid"]] as const;
+        for (const [row, says] of named) row.element.querySelector(".knob-name")?.replaceChildren(says);
+        const set = beside(tile, named.map(([row]) => row.element));
+        // Which colour, where there is more than one.
+        if (colours.size > 1) set.before(el("div", "set-name", label));
       }
-      // A turn is a dial and a place a pad, over the numbers they move.
       for (const row of found) {
         // One its layout gives is the layout's, gone into to change it.
         const taken = takenFrom(row.key);
@@ -1957,16 +1971,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           row.element.replaceWith(givenTile(taken.look, taken.given, taken.spots, () => go(focus, name, row.key), { from: taken.from }));
           continue;
         }
-        const [, prefix, what] = /^(.+)\.(angle|x)$/.exec(row.key) ?? [];
-        const held = heldIn(row.element);
-        if (prefix === undefined || held === undefined) continue;
-        if (what === "angle") {
-          row.element.before(el("div", "value-visual", dial(row.label, held)));
-          continue;
-        }
-        const down = found.find((other) => other.key === `${prefix}.y`);
-        const heldDown = down === undefined ? undefined : heldIn(down.element);
-        if (heldDown !== undefined) row.element.before(el("div", "value-visual", placePad("place", held, heldDown, () => hooks.standing?.(prefix), () => hooks.placing?.(prefix))));
+        const its = together(row);
+        if (its[0] !== row || pictured(row) === undefined) continue;
+        const after = its.at(-1)!.element.nextElementSibling;
+        const lock = after?.classList.contains("size-lock") === true ? after as HTMLElement : undefined;
+        const set = beside(pictureTile(its), its.map(({ element: it }) => it), lock);
+        const mover = its.flatMap((it) => (links().has(it.key) ? links().tags(it.key) : []))[0];
+        if (mover !== undefined) set.style.setProperty("--c", mover.colour);
       }
       return;
     }
@@ -2045,7 +2056,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }
     // At the drawer's usual height a plain number is set under the others, each a touch away; one that something moves, or that is a formula, has the room to itself.
     // A pictured one: its picture large, beside its numbers.
-    const its = drawnRow && picked === undefined && written?.plain !== false ? together(it) : [];
+    const its = (drawnRow || rich) && picked === undefined && written?.plain !== false ? together(it) : [];
     const large = its.length === 0 ? undefined : pictureFor(its);
     if (large !== undefined) {
       const [component] = splitKey(it.key);

@@ -358,6 +358,8 @@ export function dragsPicture(surface: HTMLElement, middle: HTMLElement, take: ()
         if (Math.hypot(dx, dy) < 6) return;
         // Sideways along a row that goes on is the row's own; a mouse has its wheel for that.
         if (e.pointerType !== "mouse" && surface.closest(".value-pictures.long") !== null && Math.abs(dx) > Math.abs(dy)) return ended.abort();
+        // Beside its sliders the list goes up and down.
+        if (e.pointerType !== "mouse" && surface.closest(".value-set") !== null && Math.abs(dy) > Math.abs(dx)) return ended.abort();
         [x0, y0] = [e.clientX, e.clientY];
         going = { taken: take(), release: grab() };
         surface.setPointerCapture(e.pointerId);
