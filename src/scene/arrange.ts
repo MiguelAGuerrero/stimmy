@@ -1713,7 +1713,7 @@ function shape(given: ShapeMade, name: string, at: Anchored, env: Env, moves: Re
     kind: made.kind,
     properties,
     made: making.root,
-    ...(made.plays === undefined ? {} : { plays: { ...(env.on === undefined ? {} : { on: env.on }), ...made.plays } }),
+    ...(made.plays === undefined ? {} : { plays: { ...(env.on === undefined ? {} : { on: env.on }), ...playsOn(made.plays, env.on) } }),
     ...(made.hears === undefined ? {} : { hears: made.hears }),
     ...(at.anchor === undefined ? {} : { parent: at.anchor }),
     ...(Object.keys(fitted).length === 0 ? {} : { fitted }),
@@ -1900,6 +1900,12 @@ export function stepKeys(steps: readonly Step[]): string[] {
     had.add(key);
     return key;
   });
+}
+
+/** What a voice held by a copy plays: where it is on a part of that copy ("@ › petals"), on that part of `copy`. */
+function playsOn(plays: object, copy: string | undefined): object {
+  const { on } = plays as { readonly on?: unknown };
+  return typeof on === "string" && on.startsWith("@ › ") && copy !== undefined ? { ...plays, on: `${copy} ${on.slice("@ › ".length)}` } : plays;
 }
 
 /** A held library shape's insides: the shape its entry makes, its properties as numbers where they can be, and which are a knob by name (a petal's size). Undefined for a composition. */

@@ -5,7 +5,7 @@
 // its name in the address and the scene menu is "mine-<n>".
 
 import { LIBRARY } from "../../src/library/index.ts";
-import type { Arrangement, EntityDefinition, RackDefinition, Registry, SceneDefinition } from "../../src/scene/index.ts";
+import type { Arrangement, Chart, EntityDefinition, RackDefinition, Registry, SceneDefinition } from "../../src/scene/index.ts";
 import type { PadEntry } from "../sources/folders.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
 import { sceneAsDrawn } from "./listed.ts";
@@ -78,8 +78,8 @@ export function plainly(scene: SceneDefinition): SceneDefinition {
 
 /** The library with the components kept on this device, as they are written: what a scene made before layers may use. (web/parts.ts reads with this file, so not from there.) */
 function withParts(): Registry {
-  const parts = JSON.parse(localStorage.getItem("stimmy.components") ?? "{}") as Record<string, { readonly makes: Arrangement; readonly racks: Record<string, RackDefinition> }> | null;
-  return { ...LIBRARY, entries: { ...LIBRARY.entries, ...Object.fromEntries(Object.entries(parts ?? {}).map(([key, { makes, racks }]) => [key, { group: "component" as const, about: "", makes, racks }])) } };
+  const parts = JSON.parse(localStorage.getItem("stimmy.components") ?? "{}") as Record<string, { readonly makes: Arrangement; readonly racks: Record<string, RackDefinition>; readonly charts?: Record<string, Chart> }> | null;
+  return { ...LIBRARY, entries: { ...LIBRARY.entries, ...Object.fromEntries(Object.entries(parts ?? {}).map(([key, { makes, racks, charts }]) => [key, { group: "component" as const, about: "", makes, racks, ...(charts === undefined ? {} : { charts }) }])) } };
 }
 
 /** What was kept as `entry`, in today's words, its components' found in `registry`. */

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Group or path</title>
+<style>
+:root{color-scheme:dark;--panel:#0d0d15;--line:#23263a;--line2:#363b60;--text:#e4e6f0;--dim:#a0a6be;--accent:#8a9aff;--pic:#ffc46b;--bin:#ff9a8a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;padding:24px 16px 40px;background:#1b1c28;color:var(--text);font:15px/1.35 Inter,system-ui,sans-serif}
+main{max-width:840px;margin:auto}
+h1{font-size:20px;margin:0 0 20px}h2{font-size:16px;margin:28px 0 10px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media(max-width:700px){.pair{grid-template-columns:1fr;gap:14px}}
+figure{margin:0}figcaption{margin-bottom:6px;color:var(--dim)}.new figcaption{color:var(--accent);font-weight:600}
+.drawer{background:var(--panel);border:1px solid var(--line2);border-radius:16px;padding:10px 12px 14px;min-height:172px}
+.head{display:flex;align-items:center;gap:8px;height:40px;font-weight:600}.head i{font-style:normal;color:var(--accent);font-weight:400}
+.head .add{margin-left:auto;border:1px dashed var(--line2);border-radius:17px;padding:6px 14px;color:var(--accent);font-weight:400}
+.row{display:flex;align-items:center;gap:8px;height:48px;padding:0 6px;border:1px solid transparent;border-radius:10px}
+.row.on{border-color:var(--accent)}
+.row>svg,.head svg{flex:none;width:18px;height:18px;color:var(--dim)}.row>.bin{color:var(--bin);margin-left:8px}.row>.grip{margin-left:8px}
+.gap{flex:none;width:18px}.in{flex:none;width:14px}
+.face{position:relative;flex:none;display:grid;place-items:center;width:46px;height:36px;border:1px solid var(--line2);border-radius:6px;background:#000}
+.face>svg{width:30px;height:30px}
+.stack{box-shadow:3px -3px 0 -1px #0d0d15,3px -3px 0 0 var(--line2),6px -6px 0 -1px #0d0d15,6px -6px 0 0 var(--line2);margin-right:6px}
+.words{flex:1;line-height:1.2}.words b{display:block;font-size:14px;font-weight:500}.words small{color:var(--dim);font-size:12px}
+.on-it{display:flex;align-items:center;gap:8px;margin:8px 0 0 28px;color:var(--dim);font-size:12px}
+.on-it::after{content:"";flex:1;border-top:1px dashed var(--line2)}
+svg{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+</style></head><body><main>
+<h1>Telling a group from a path</h1>
+<div id="all"></div>
+</main><script>
+const S=(d,c="")=>`<svg class="${c}" viewBox="0 0 20 20" aria-hidden="true">${d}</svg>`;
+const eye=S('<path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z"/><circle cx="10" cy="10" r="2"/>'),chev=S('<path d="M8 5l5 5-5 5"/>'),bin=S('<path d="M3.500 5.500h13M8 5.500V3.500h4v2M5 5.500l.7 11h8.600l.7-11M8.300 8.500v5M11.700 8.500v5"/>',"bin"),grip=S('<path d="M4 7h12M4 10h12M4 13h12"/>',"grip"),
+folder='<path d="M2.500 6V4.500h5l1.500 2h8.500v9h-15z"/>',plus=S(folder+'<path d="M10 8.500v5M7.500 11h5"/>'),fold=S(folder);
+const dot=(x,y,r)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="#dc2f3a" stroke="none"/>`;
+const three=dot(16,10,1.8)+dot(7,4.8,1.8)+dot(7,15.2,1.8);
+const ring=S('<circle cx="10" cy="10" r="6" stroke="#fbeff0" stroke-width="1"/>'+three),red=S(dot(10,10,7)),line=S('<circle cx="10" cy="10" r="6" stroke="#ffc46b"/>'),
+marks=S('<g fill="#ffc46b" stroke="none"><circle cx="16" cy="10" r="1.200"/><circle cx="7" cy="4.800" r="1.200"/><circle cx="7" cy="15.200" r="1.200"/></g>'),one=S('<circle cx="10" cy="10" r="1.200" fill="#ffc46b" stroke="none"/>');
+const face=(p,c="")=>`<span class="face ${c}">${p}</span>`,words=(a,b)=>`<span class="words"><b>${a}</b>${b?`<small>${b}</small>`:""}</span>`;
+const row=(...x)=>`<div class="row">${x.join("")}</div>`,on=(...x)=>`<div class="row on">${x.join("")}</div>`;
+const gap='<span class="gap"></span>',inn='<span class="in"></span>';
+const head=(t,at,ic="")=>`<div class="head">${at?`<i>Scene 1</i> › `:""}${ic}${t}<span class="add">+ Add</span></div>`;
+const parts=[
+["In the list",
+ head("Scene 1")+on(eye,face(ring),words("ring ×3"),chev,fold,bin,grip)+row(eye,face(ring),words("group"),chev,bin,grip),
+ head("Scene 1")+on(eye,face(ring),words("ring","Path · 3 discs on it"),chev,plus,bin,grip)+row(eye,face(ring,"stack"),words("group","Group · 1 inside"),chev,bin,grip)],
+["Inside the path",
+ head("ring ×3",1)+on(gap,face(marks),words("Path"))+row(eye,inn,face(red),words("disc"),bin,grip),
+ head("ring",1)+on(gap,face(line),words("Path","ring"))+'<div class="on-it">On each of its 3 places</div>'+row(eye,face(red),words("disc"),bin,grip)],
+["Inside the group",
+ head("group",1)+on(gap,face(one),words("Layout"))+row(eye,inn,face(ring),words("ring ×3"),chev,bin,grip),
+ head("group",1,fold)+on(eye,face(ring),words("ring","Path · 3 discs on it"),chev,bin,grip)]];
+document.getElementById("all").innerHTML=parts.map(([t,a,b])=>`<h2>${t}</h2><div class="pair"><figure><figcaption>Today</figcaption><div class="drawer">${a}</div></figure><figure class="new"><figcaption>Proposed</figcaption><div class="drawer">${b}</div></figure></div>`).join("");
+</script></body></html>

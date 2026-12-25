@@ -60,7 +60,7 @@ import { colourAreas, fieldChroma } from "./colour-pad.ts";
 import { oklchToHex, type Oklch } from "../render/colour.ts";
 import { el } from "./dom.ts";
 import { canDuplicate, duplicated } from "./duplicate.ts";
-import { beforeGone, groupedRound, clippable, componentOf, grouped, holdsLayers, maskable, maskedBy, maskOf, movable, movedLayer, onlyLayer, putBeside, withClip, withEntityOpacity, withMask, withoutMask, type LayerAt, type Place } from "./layer-edits.ts";
+import { beforeGone, groupedRound, clippable, componentOf, grouped, holdsLayers, maskable, maskedBy, maskOf, movable, movedLayer, onlyLayer, plainGroup, putBeside, withClip, withEntityOpacity, withMask, withoutMask, type LayerAt, type Place } from "./layer-edits.ts";
 import { arrive, layerList, NONE, type LayerList, type LayerOut, type LayerRow, type Pointed } from "./layers-panel.ts";
 import { swipes } from "./swipe.ts";
 import { stacked } from "./stacking.ts";
@@ -575,7 +575,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       drawLevel(definition);
       const names = sections.map(({ name }) => name);
       if (!(focus.at === "part" && focus.own === true) && !names.includes("Appearance") && laidOn(definition) !== undefined) names.push("Appearance");
-      if ((focus.at === "none" || focus.at === "part" || focus.at === "group" || (focus.at === "held" && focus.over === undefined)) && hooks.scene.chosen() !== hooks.scene.root()) names.push(...(voiceAt(definition) === undefined ? [] : [VOICE]), MOTIONS, ...(hooks.parts.editing === undefined ? [STATES] : []));
+      if ((focus.at === "none" || focus.at === "part" || focus.at === "group" || (focus.at === "held" && focus.over === undefined)) && hooks.scene.chosen() !== hooks.scene.root()) names.push(...(voiceAt(definition) === undefined ? [] : [VOICE]), MOTIONS, STATES);
       if (body.querySelector("[data-all]") !== null) names.push(ALL, ...extras.map((it) => it.textContent ?? ""));
       return names;
     } catch {
@@ -2458,8 +2458,6 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   };
   /** Whose voice the level is about: a voice's own, that of a shape or a group, or the whole entity's; undefined where it has none (a copy, a hum that is not played). */
   const voiceAt = (definition: EntityDefinition): { readonly on?: string; readonly voice?: string } | undefined => {
-    // A component is made of groups and their motions: a voice beside them is not kept in it.
-    if (hooks.parts.editing !== undefined) return undefined;
     if (focus.at === "none") return {};
     if (focus.at === "group") return { on: wayOf(focus.group, focus.inner ?? []) };
     if (focus.at === "held") {
@@ -3068,8 +3066,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         ...(mask === undefined ? { tie: clip } : {}),
         ...(opacity === undefined ? {} : eyeOf(component, card.label)),
         spot: { ...spot, index, free: movable(definition, at) && !spot.list.startsWith("in:") },
-        // A layer clipped goes with the one it is clipped to, not into a group of its own.
-        ...(movable(definition, at) && !spot.list.startsWith("in:") && (clip === undefined || mask !== undefined) && (at.in === undefined || holdsLayers(definition, at.in)) ? { group: () => void put(grouped(hooks.definition(), at, hooks.registry), `${card.label} grouped`) } : {}),
+        // A layer clipped goes with the one it is clipped to, not into a group of its own; a group is one already.
+        ...(movable(definition, at) && !(level !== undefined && plainGroup(definition, level)) && !spot.list.startsWith("in:") && (clip === undefined || mask !== undefined) && (at.in === undefined || holdsLayers(definition, at.in)) ? { group: () => void put(grouped(hooks.definition(), at, hooks.registry), `${card.label} grouped`) } : {}),
         move: (place, above) => void edit(movedLayer(hooks.definition(), at, place.place, above, hooks.registry).definition, `${card.label} moved`, hooks.definition()),
       };
       if (mask === undefined) return [layer];
@@ -3756,8 +3754,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           go(focus, MOTIONS, rack);
         },
       };
-      // Nor are states kept in a component of one's own, yet.
-      if (hooks.parts.editing === undefined) body.append(folding(el("section", "level-section", ...(opened === STATES ? [shapeless ? first("No shape to give states yet") : hooks.states(at)] : [])), STATES));
+      body.append(folding(el("section", "level-section", ...(opened === STATES ? [shapeless ? first("No shape to give states yet") : hooks.states(at)] : [])), STATES));
     }
     gathered();
     // The views of the row that will be in the band, at once: never the level's own for a frame.
@@ -3874,7 +3871,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         }, "add-voice");
         voice.ariaLabel = "Voice";
         voice.prepend(icon("voice"));
-        if (hooks.parts.editing === undefined) head.append(voice);
+        head.append(voice);
         body.append(addPanel({
           definition,
           registry: hooks.registry,

@@ -16,7 +16,7 @@
 // the copies beside it: "the nearest is singing" is whoever that is there.
 
 import { controlsOf, isArrangement, isEntryUse, isHole, pathName, slotKey, type Arrangement, type ArrangementRoot, type EntryUse, type LibraryEntry, type Made, type Motion, type Override } from "./arrange.ts";
-import { chartRef, type Chart } from "./chart.ts";
+import { chartRef, readingOf, type Chart } from "./chart.ts";
 import type { BehaviourMove, BehaviourUse, RackDefinition, Registry } from "./entity.ts";
 
 /** A component's own place in the names of its motions. */
@@ -28,7 +28,7 @@ const entryNamed = (name: string, registry: Registry): LibraryEntry | undefined 
 
 /** Text that names a component's things, naming them under `prefix`, and its states as those of `path`, which has them once it is placed. */
 const inPlace = (text: string, prefix: string, path: string): string =>
-  text.startsWith(chartRef(SELF, "")) ? `${chartRef(path, "")}${text.slice(chartRef(SELF, "").length)}` : text.replace(/(^| )@(?= |$)/, (_, before: string) => `${before}${prefix}`);
+  text.startsWith(chartRef(SELF, "")) ? `${chartRef(path, "")}${text.slice(chartRef(SELF, "").length)}` : text.replace(/(^| |\()@(?= |$)/, (_, before: string) => `${before}${prefix}`);
 
 /** `racks` with their names and what they are on put under `prefix`. */
 function placed(racks: Readonly<Record<string, RackDefinition>>, prefix: string, path: string): Record<string, RackDefinition> {
@@ -46,13 +46,15 @@ function placed(racks: Readonly<Record<string, RackDefinition>>, prefix: string,
   return Object.fromEntries(Object.entries(racks).map(([name, rack]) => [`${prefix} › ${name}`, read(rack)]));
 }
 
+const PATH = " (path)";
+/** Whether some of a chart's states are inside another. */
+const nested = (chart: Chart): boolean => Object.values(chart.states).some((state) => state.in !== undefined);
 /** The state all of a component's are inside, once each copy of a group has them. */
 const EACH_ONE = "each one";
 /** A component's chart, `path`'s once it is placed; `copies`, if each copy there has it for itself. */
 function placedChart(chart: Chart, prefix: string, path: string, copies: boolean): Chart {
   const arrows = Object.fromEntries(Object.entries(chart.arrows).map(([id, arrow]) => [id, { ...arrow, when: arrow.when.map((one) => ({ ...one, read: inPlace(one.read, prefix, path) })) }]));
   if (!copies) return { ...chart, arrows };
-  if (Object.values(chart.states).some((state) => state.in !== undefined)) throw new Error("the states of a component used by copies are one deep: each copy is in one of them");
   return {
     states: { [EACH_ONE]: { name: EACH_ONE, x: 0, y: 0 }, ...Object.fromEntries(Object.entries(chart.states).map(([id, state]) => [id, { ...state, in: EACH_ONE }])) },
     arrows,
@@ -65,6 +67,8 @@ export interface Placed {
   readonly racks: Readonly<Record<string, RackDefinition>>;
   /** Their states, by the group's path that has them. */
   readonly charts: Readonly<Record<string, Chart>>;
+  /** Of those each of the group's copies has for itself, or that a group inside it has, the group whose copies: by the same paths. */
+  readonly chartedOn: Readonly<Record<string, string>>;
   /** The groups nested in it that say who answers and when, by what their controls are named by. */
   readonly groups: Readonly<Record<string, Arrangement>>;
   /** Those of the motions a use gave in place of its component's own: the component may have changed since. */
@@ -86,6 +90,9 @@ export function answering(makes: Arrangement, motion: Motion | undefined): Arran
 export function withComponents(name: string, root: ArrangementRoot, registry: Registry): Placed {
   const racks: Record<string, RackDefinition> = {};
   const charts: Record<string, Chart> = {};
+  const chartedOn: Record<string, string> = {};
+  /** The groups inside it that its components' states are on, or that their motions read the copies of. */
+  const read = new Set<string>();
   const groups: Record<string, Arrangement> = {};
   const given = new Set<string>();
   // The groups inside it that have several copies of their own, or may have.
@@ -105,7 +112,7 @@ export function withComponents(name: string, root: ArrangementRoot, registry: Re
     if (isArrangement(made)) {
       const each = all(made.each, within, prefix, (key) => key);
       const next = each === made.each && filled === fill ? made : { ...made, each, ...(filled === undefined ? {} : { fill: filled }) };
-      return made.reach === undefined ? next : (groups[prefix] = { ...next, as: prefix });
+      return made.reach === undefined && !read.has(prefix) ? next : (groups[prefix] = { ...next, as: prefix });
     }
     const over = (made as EntryUse).over?.map((group): Override => {
       const holds = group.holds === undefined ? undefined : visit(group.holds, prefix, within);
@@ -118,15 +125,24 @@ export function withComponents(name: string, root: ArrangementRoot, registry: Re
     const takes = entry!.knobs === undefined ? undefined : Object.fromEntries(Object.entries(entry!.knobs).map(([key, { default: own }]) => [key, own]));
     if (over?.some(({ holds }) => holds !== undefined)) throw new Error(`"${entry!.label ?? made.use}" is a component: a copy has values of its own of it, and holds nothing else instead`);
     for (const key of [made.knobs ?? {}, ...(over ?? []).map(({ set }) => set)].flatMap(Object.keys)) if (takes === undefined || !Object.hasOwn(takes, key)) throw new Error(`the component "${entry!.label ?? made.use}" takes no "${key}"`);
-    const path = pathName(name);
-    const chart = entry!.charts?.[SELF];
-    if (chart !== undefined) {
-      // Its copies' neighbours are the group's copies: it is those, or the group itself, that may have states, so there is one of it in each.
+    // Its states are the group's it is used by, so that its copies' neighbours are the group's copies; a second thing with states there has them where it is.
+    const own = entry!.charts?.[SELF];
+    const path = own === undefined || (!Object.hasOwn(charts, pathName(name)) && !(nested(own) && prefix !== name)) ? pathName(name) : pathName(prefix);
+    for (const [on, chart] of Object.entries(entry!.charts ?? {})) {
+      // It is each copy of the group, or the group itself, that may have states, so there is one of it in each.
       if (several.some((group) => prefix.startsWith(group))) throw new Error(`"${entry!.label ?? made.use}" has states, and is in a group inside "${name}" that has several`);
-      if (Object.hasOwn(charts, path)) throw new Error(`"${name}" holds two things with states`);
-      charts[path] = placedChart(chart, prefix, path, prefix !== name);
+      const at = on === SELF ? path : inPlace(on, prefix, path);
+      // States inside a state are those of a group's own copies, or of the whole: they are as they were made, one of them for all that use it.
+      const copies = !nested(chart) && (prefix !== name || on !== SELF);
+      charts[at] = placedChart(chart, prefix, path, copies);
+      if (copies) chartedOn[at] = name;
+      else if (on !== SELF && at.endsWith(PATH)) read.add((chartedOn[at] = at.slice(0, -PATH.length)));
     }
     const brought = placed(made.motion?.racks ?? entry!.racks ?? {}, prefix, path);
+    for (const rack of Object.values(brought)) for (const from of "in" in rack ? Object.values(rack.in ?? {}) : []) {
+      const group = typeof from === "string" ? readingOf(from)?.group : undefined;
+      if (group !== undefined && group !== name) read.add(group);
+    }
     Object.assign(racks, brought);
     if (made.motion !== undefined) for (const rack of Object.keys(brought)) given.add(rack);
     const contents = visit(answering(entry!.makes as Arrangement, made.motion), prefix, [...within, made.use]) as Arrangement;
@@ -146,8 +162,8 @@ export function withComponents(name: string, root: ArrangementRoot, registry: Re
   };
   const { parent, path, reach, ...made } = root;
   const out = visit({ ...made, ...(path === undefined ? {} : { path }) } as Made, name, []);
-  if (Object.keys(racks).length === 0 && Object.keys(groups).length === 0 && !usesComponent(made as Made, registry)) return { root, racks, charts, groups, given };
-  return { root: { ...(out as Arrangement), ...(parent === undefined ? {} : { parent }), ...(reach === undefined ? {} : { reach }) }, racks, charts, groups, given };
+  if (Object.keys(racks).length === 0 && Object.keys(groups).length === 0 && !usesComponent(made as Made, registry)) return { root, racks, charts, chartedOn, groups, given };
+  return { root: { ...(out as Arrangement), ...(parent === undefined ? {} : { parent }), ...(reach === undefined ? {} : { reach }) }, racks, charts, chartedOn, groups, given };
 }
 
 /** The components `made` uses, straight or by those it uses. */
