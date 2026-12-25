@@ -13,7 +13,7 @@
 // the scene does not define; the editor shows it as private, and nothing
 // offers to drive it.
 
-import { rangeOfShape, type InputDefinition, type InputDefinitions, type Shape } from "../src/scene/index.ts";
+import { formulaOf, rangeOfShape, type InputDefinition, type InputDefinitions, type Shape } from "../src/scene/index.ts";
 import { CALM, checkHarmony, type Harmony } from "./sources/harmony.ts";
 
 export type { Shape };
@@ -248,6 +248,9 @@ export function plainName(input: string): string {
 /** The input `input` names, or undefined if it is private to its entity. */
 export function wordOf(input: string): Word | undefined {
   const found = Object.hasOwn(defined, input) ? defined[input]! : undefined;
+  // One of the scene's formulas, read by a link as an input is.
+  const formula = found === undefined ? formulaOf(input) : undefined;
+  if (formula !== undefined) return { shape: "level", label: formula, meaning: "" };
   if (found === undefined) return undefined;
   // A scene kept before build-ups were events (step 215) has its inputs without it: the default's.
   const rising = (found as Partial<Word>).rises ?? (Object.hasOwn(DEFAULT_INPUTS, input) && DEFAULT_INPUTS[input]!.rises);

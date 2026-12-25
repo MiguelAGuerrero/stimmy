@@ -3,10 +3,11 @@
 //
 // The file is JSON: the scene as it is kept (mine.ts), with all it uses that
 // is not in the scene itself, or it would be broken on another device: the
-// components (../parts.ts) and motions (../library.ts) of one's own, and the
-// sounds (../audio/store.ts) with their audio.
+// motions (../library.ts) of one's own, and the sounds (../audio/store.ts)
+// with their audio. Its components and formulas are in it (../named.ts); a
+// file from before they were has the components beside it.
 //
-// Those are named by number ("part-1", "pulse#1"), so another device may have
+// Those are named by number ("pulse#1"), so another device may have
 // others of the same names. Each brought takes a free name, and what uses it
 // is changed to match; one that is here already is used as it is, so a file
 // imported twice brings them once. The scene is made and run before anything
@@ -15,12 +16,13 @@
 import { createScene, motionWords, stepScene, wordsOfMotion, type Registry } from "../../src/scene/index.ts";
 import type { SoundRecord, SoundStore } from "../audio/store.ts";
 import { asOwnExpression, bringExpressions, dropExpressions, LIBRARY, ownExpressions, usesExpression, type OwnExpression } from "../library.ts";
-import { asPart, bringParts, dropParts, isPart, ownParts, partEntry, type Part } from "../parts.ts";
+import { asPart, isPartKey, partEntry, type Part } from "../parts.ts";
+import { settledIn, withCopies } from "../named.ts";
 import { checkPad, clampTempo } from "../sources/folders.ts";
 import { bringMine, readEntry, type MineEntry } from "./mine.ts";
 
 /** What the file is written as. Raised when an older app could not read it; what was kept in older words is brought forward by itself (`broughtForward`). */
-export const VERSION = 1;
+export const VERSION = 2;
 
 /** A sound with its audio, in base 64. */
 type SoundInFile = Omit<SoundRecord, "bytes"> & { readonly audio: { readonly type: string; readonly base64: string } };
@@ -34,7 +36,8 @@ export interface SceneFile {
   readonly tempo?: number;
   readonly pad?: readonly { readonly sound: string }[];
   readonly scene: MineEntry["scene"];
-  readonly components: Readonly<Record<string, Part>>;
+  /** Before version 2, the components it uses. */
+  readonly components?: Readonly<Record<string, Part>>;
   readonly motions: Readonly<Record<string, OwnExpression>>;
   readonly sounds: readonly SoundInFile[];
 }
@@ -79,14 +82,14 @@ function reached<T>(all: Readonly<Record<string, T>>, from: unknown, uses: (valu
 
 /** The scene `entry` as a file, with what it uses of `sounds`, those on this device, and how many sounds its voices play that are not there. */
 export async function writeSceneFile(entry: MineEntry, sounds: readonly SoundRecord[]): Promise<{ readonly text: string; readonly missing: number }> {
-  const { label, of, tempo, scene } = entry;
-  const components = reached(ownParts(), scene, (value, key) => JSON.stringify(value).includes(`"use":${JSON.stringify(key)}`));
-  const motions = reached(ownExpressions(), { scene, components }, (value, key, { definition }) =>
+  const { label, of, tempo } = entry;
+  const scene = withCopies(entry.scene);
+  const motions = reached(ownExpressions(), scene, (value, key, { definition }) =>
     usesExpression(value, key) || callsOf(wordsOfMotion(key, definition)).test(JSON.stringify(value)));
   // A sound made as a sequence of another comes with the other, to be made again from it.
-  const used = reached(Object.fromEntries(sounds.map((it) => [it.id, it])), { scene, components, pad: entry.sounds }, (value, id) => JSON.stringify(value).includes(JSON.stringify(id)));
+  const used = reached(Object.fromEntries(sounds.map((it) => [it.id, it])), { scene, pad: entry.sounds }, (value, id) => JSON.stringify(value).includes(JSON.stringify(id)));
   const played = new Set<string>();
-  mapped({ scene, components }, (text, key) => {
+  mapped(scene, (text, key) => {
     if (key === "sound" && !Object.hasOwn(used, text)) played.add(text);
     return text;
   });
@@ -95,7 +98,7 @@ export async function writeSceneFile(entry: MineEntry, sounds: readonly SoundRec
     ...(of === undefined ? {} : { of }),
     ...(tempo === undefined ? {} : { tempo }),
     ...(entry.sounds === undefined ? {} : { pad: entry.sounds.filter(({ sound }) => Object.hasOwn(used, sound)) }),
-    scene, components, motions,
+    scene, motions,
     sounds: await Promise.all(Object.values(used).map(async ({ bytes, ...rest }) => ({ ...rest, audio: { type: bytes.type, base64: await toBase64(bytes) } }))),
   };
   return { text: JSON.stringify(file), missing: played.size };
@@ -109,7 +112,6 @@ export const fileName = (label: string): string => `${label.replace(/[\\/:*?"<>|
 /** What a file brings: the scene, and what is to be kept with it that is not here yet, each under the name it is used by. */
 export interface Brought {
   readonly entry: MineEntry;
-  readonly components: Readonly<Record<string, Part>>;
   readonly motions: Readonly<Record<string, OwnExpression>>;
   readonly sounds: readonly SoundRecord[];
 }
@@ -186,11 +188,10 @@ export function readSceneFile(text: string, sounds: readonly SoundRecord[]): Bro
   withoutMarkup(file.scene.inputs, "its inputs");
 
   /** What each thing of the file's is called here. */
-  const called = { components: new Map<string, string>(), motions: new Map<string, string>(), sounds: new Map<string, string>(), words: new Map<string, string>() };
+  const called = { motions: new Map<string, string>(), sounds: new Map<string, string>(), words: new Map<string, string>() };
   const renamed = <T>(value: T): T => {
     const calls = called.words.size === 0 ? undefined : callsOf([...called.words.keys()]);
     return mapped(value, (it, key) => {
-      if (key === "use") return called.components.get(it) ?? it;
       if (key === "behaviour" || key === "expression") return called.motions.get(it) ?? it;
       if (key === "label" || key === "about") return it;
       return called.sounds.get(it) ?? (calls === undefined ? it : it.replace(calls, (word) => called.words.get(word)!));
@@ -236,36 +237,21 @@ export function readSceneFile(text: string, sounds: readonly SoundRecord[]): Bro
     for (const [was, of] of fileWords) if (of === key) called.words.set(was, word);
   }
 
-  const components: Record<string, Part> = {};
-  const partsInFile = Object.fromEntries(Object.entries(file.components ?? {}).map(([key, value]): [string, Part] => {
-    const part = isPart(key) ? asPart(value) : undefined;
+  // Before version 2, its components came beside it: they are its own now.
+  const beside = Object.fromEntries(Object.entries(file.components ?? {}).map(([key, value]): [string, Part] => {
+    const part = isPartKey(key) ? asPart(value) : undefined;
     if (part === undefined) throw damaged(`the component "${key}"`);
-    return [key, part];
+    return [key, renamed(part)];
   }));
-  for (const [key, value] of inOrder(partsInFile, (part, other) => JSON.stringify(part).includes(`"use":${JSON.stringify(other)}`))) {
-    const part = renamed(value);
-    const all = { ...ownParts(), ...components };
-    let at = Object.keys(all).find((it) => same([all[it]!.makes, all[it]!.racks, all[it]!.charts], [part.makes, part.racks, part.charts]));
-    if (at === undefined) {
-      let n = 1;
-      while (Object.hasOwn(all, `part-${n}`)) n++;
-      at = `part-${n}`;
-      const labels = new Set(Object.values(all).map((it) => it.label));
-      let label = part.label;
-      for (let k = 2; labels.has(label); k++) label = `${part.label} ${k}`;
-      components[at] = { ...part, label };
-    }
-    called.components.set(key, at);
-  }
-
+  const parts = Object.fromEntries(Object.entries(beside).map(([key, part]) => [key, partEntry(part)]));
   const registry: Registry = {
     ...LIBRARY,
     expressions: { ...LIBRARY.expressions, ...Object.fromEntries(Object.entries(motions).map(([key, { definition }]) => [key, definition])) },
-    entries: { ...LIBRARY.entries, ...Object.fromEntries(Object.entries(components).map(([key, part]) => [key, partEntry(part)])) },
+    entries: { ...LIBRARY.entries, ...parts },
   };
   const has = new Set([...sounds, ...read].map(({ id }) => id));
   const pad = checkPad(file.pad)?.filter(({ sound }) => has.has(sound));
-  const entry = readEntry({
+  const asKept = readEntry({
     label: file.label.trim() || "Scene",
     scene: renamed(file.scene as MineEntry["scene"]),
     changed: Date.now(),
@@ -274,6 +260,11 @@ export function readSceneFile(text: string, sounds: readonly SoundRecord[]): Bro
     ...(typeof file.tempo === "number" ? { tempo: clampTempo(file.tempo) } : {}),
     ...(pad === undefined ? {} : { sounds: renamed(pad) }),
   }, registry);
+  const { scene: bare } = asKept;
+  const named = Object.keys(parts).length === 0 ? bare : { ...bare, components: { ...parts, ...bare.components } };
+  for (const [key, held] of Object.entries(named.components ?? {})) if (!isPartKey(key) || !isObject(held) || !isObject(held.makes)) throw damaged(`the component "${key}"`);
+  inOrder(named.components ?? {}, (part, other) => JSON.stringify(part).includes(`"use":${JSON.stringify(other)}`));
+  const entry = { ...asKept, scene: withCopies(settledIn(named)) };
 
   // Made and played for a moment, as it would be opened.
   try {
@@ -283,11 +274,11 @@ export function readSceneFile(text: string, sounds: readonly SoundRecord[]): Bro
     // Something it should hold is not there: what the engine then says means nothing to a person.
     throw error instanceof TypeError || error instanceof RangeError ? damaged("its scene") : error;
   }
-  return { entry, components, motions, sounds: broughtSounds };
+  return { entry, motions, sounds: broughtSounds };
 }
 
 /** Keep what a file brought: the scene's name here, and what it is called, numbered where one of `labels` or another of one's own is called so. Throws where it cannot all be kept, and then none of it is. */
-export async function keepBrought({ entry, components, motions, sounds }: Brought, store: SoundStore | undefined, labels: readonly string[]): Promise<{ readonly name: string; readonly label: string }> {
+export async function keepBrought({ entry, motions, sounds }: Brought, store: SoundStore | undefined, labels: readonly string[]): Promise<{ readonly name: string; readonly label: string }> {
   if (sounds.length > 0 && store === undefined) throw new Error("its sounds could not be kept");
   const put: string[] = [];
   try {
@@ -295,11 +286,10 @@ export async function keepBrought({ entry, components, motions, sounds }: Brough
       await store!.put(sound);
       put.push(sound.id);
     }
-    const refused = bringParts(components) ?? bringExpressions(motions);
+    const refused = bringExpressions(motions);
     if (refused !== undefined) throw new Error(refused);
     return bringMine(entry, labels);
   } catch (error) {
-    dropParts(Object.keys(components));
     dropExpressions(Object.keys(motions));
     await Promise.all(put.map((id) => store!.remove(id).catch(() => {})));
     throw error;

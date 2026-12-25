@@ -52,4 +52,4 @@ What adds up over a whole session, such as Bud's petals, its run of good taps an
 
 The two taken off the inputs a new scene starts with: put to the owner, not begun.
 
-How a scene keeps formulas of its own by name, and links and states read them, is another piece of work.
+A scene keeps formulas of its own by name, and links and arrows read them (`docs/scene-local-plan.md`, step 488), so "missed" can be written whole in a scene, with nothing of it in the library: `fell() = beat - tap.ago * tempo / 60` and `missed() = step(1, floor(beat - 0.3) - round(fell())) * step(beat - 4, fell())`, tried in `test/beat.test.ts`.

@@ -89,10 +89,12 @@ import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
 import { caught, lineLabel, linesAt, spanOf, type Middle, type MiddleLine } from "./ui/middles.ts";
 import { isAside, type Placing, type Standing } from "./ui/visual-controls.ts";
 import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
-import { addPart, brokenBy, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
+import { addPart, brokenBy, deletePart, editedNames, isEditable, isPart, isPartKept, ownParts, isPartUse, partAt, partFrom, partName, partsFor, partUsers, renamePart, savePart, type Named } from "./parts.ts";
+import { addedComponent, badName, componentStanding, formulaStanding, formulaUsers, goesRound, publishComponent, publishFormula, unpublishFormula, updateComponent, updateFormula, withCopies, type Done } from "./named.ts";
+import { libraryFormulas } from "./kept-formulas.ts";
 import { ROOM, deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
 import { soundNumber, soundOfNumber, type Sound } from "../src/library/index.ts";
-import { chartsOf, isCurve, linedBy, SECTIONS, heardAnywhere, isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, remembersBars, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type ComponentUse, type EntityDefinition, type PropertyKind, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesNow, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, periodOf, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
+import { chartsOf, formulaRef, motionWords, type OwnFunction, isCurve, linedBy, SECTIONS, heardAnywhere, isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, remembersBars, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type ComponentUse, type EntityDefinition, type PropertyKind, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesNow, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, periodOf, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS } from "./bindings.ts";
 import { attachSounds, type Sounded, type Sounds } from "./ui/sounds.ts";
@@ -211,7 +213,9 @@ const opened = ((): { name: string; scene: SceneDefinition; world: ReturnType<ty
     const written = isPart(which) ? SCENES[which]!.scene : rooted(SCENES[which]!.scene);
     // A shape that holds others is a group with the shape in it (the owner, step 296), as it is read; drawn as it was.
     const scene: SceneDefinition = { ...written, entities: Object.fromEntries(Object.entries(written.entities).map(([at, placement]) => [at, { ...placement, definition: allApart(placement.definition) }])) };
-    return { name: which, scene, world: createScene(scene, LIBRARY) };
+    // What it names for itself is known to the library the page runs on, which every panel reads.
+    editedNames(scene);
+    return { name: which, scene, world: Object.assign(createScene(scene, LIBRARY), { registry: LIBRARY }) };
   };
   try {
     return open(name);
@@ -222,7 +226,7 @@ const opened = ((): { name: string; scene: SceneDefinition; world: ReturnType<ty
 })();
 /** The scene running: a built-in one edited is one of the person's own from then on (`ownCopy`). */
 let sceneName = opened.name;
-const SCENE = opened.scene;
+let SCENE = opened.scene;
 const world = opened.world;
 /** The scene with its repeats made: each entity's placement as written, for a reset, copies included. */
 const PLACED = expandScene(SCENE, LIBRARY).entities;
@@ -233,8 +237,22 @@ const PLACED = expandScene(SCENE, LIBRARY).entities;
 const part = isPart(sceneName) ? sceneName : undefined;
 let mine = isMine(sceneName) || part !== undefined;
 const saved = (scene: SceneDefinition): string | undefined => (part === undefined ? saveMine(sceneName, scene) : savePart(part, scene, LIBRARY));
-/** The scene as written, as it is now. */
-const sceneNow = (): string => JSON.stringify(sceneWritten(SCENE, PLACED, world));
+/** What the scene names for itself now is `named`. */
+function setNames({ components, formulas }: Named): void {
+  if (JSON.stringify([SCENE.components, SCENE.formulas]) === JSON.stringify([components, formulas])) return;
+  const { components: _components, formulas: _formulas, ...rest } = SCENE;
+  SCENE = { ...rest, ...(components === undefined ? {} : { components }), ...(formulas === undefined || Object.keys(formulas).length === 0 ? {} : { formulas }) };
+  editedNames(SCENE);
+}
+/** `scene` with its own copies of what it uses of the library's (named.ts); a component of the library's uses its others. */
+const withItsCopies = (scene: SceneDefinition): SceneDefinition => withCopies(scene, part !== undefined && partAt(part).host === undefined ? "formulas" : undefined);
+/** The scene as written, as it is now, its copies in it. */
+function writtenNow(): SceneDefinition {
+  const scene = withItsCopies(sceneWritten(SCENE, PLACED, world));
+  setNames(scene);
+  return scene;
+}
+const sceneNow = (): string => JSON.stringify(writtenNow());
 const history = { states: [sceneNow()], at: 0, last: 0, replaying: false, pending: false };
 const docUndo = document.querySelector<HTMLButtonElement>("#docUndo")!;
 const docRedo = document.querySelector<HTMLButtonElement>("#docRedo")!;
@@ -317,20 +335,60 @@ function uncopied(): boolean {
   say(SCENES[sceneName]!.label);
   return true;
 }
+/** Run `scene`, a version of the one that runs, in its place. */
+function putBack(scene: SceneDefinition): void {
+  setNames(scene);
+  for (const [name, placement] of Object.entries(scene.entities)) {
+    const at = standsFor(world, SCENE, name);
+    if (at === undefined) continue;
+    rebuild(at, { definition: placement.definition, racks: [...placement.racks] });
+    moveEntity(world, at, placedAt(SCENE, PLACED, name, at, placement.position));
+  }
+}
+/** Change what the scene names for itself, and all that uses it; why not, where the scene would not open, or what uses this component. */
+function renameIn(change: (scene: SceneDefinition) => SceneDefinition): string | undefined {
+  const was = writtenNow();
+  // Copies: what a definition expands to is kept by the definition itself.
+  const next = structuredClone(change(was));
+  try {
+    editedNames(next);
+    createScene(structuredClone(next), LIBRARY);
+    putBack(next);
+  } catch (error) {
+    editedNames(SCENE);
+    putBack(structuredClone(was));
+    return error instanceof Error ? error.message : String(error);
+  }
+  history.last = 0;
+  edited();
+  return undefined;
+}
+/** Take what publishing gave: only a scene of one's own remembers it, a built-in one is as it was. */
+function published(done: Done, label: string): void {
+  if ("refused" in done) return say(done.refused);
+  if (mine) renameIn(() => done.scene);
+  editedNames(SCENE);
+  history.last = 0;
+  say(`${label} published`);
+  focusBar?.refresh();
+}
+/** Where the component `key` stands to the library, from here: of what the scene holds, and on a component's own page, that of the scene it is of. */
+const standingHere = (key: string) => (part !== undefined && partAt(part).host === undefined) || SCENE.components?.[key] === undefined ? undefined : componentStanding(key, SCENE);
+/** Do `then`, once it is said that the library's own newer version goes where there is one. */
+function overNewer(label: string, newer: boolean, then: () => void): void {
+  if (!newer) return then();
+  ask(`The library has a newer ${label}. Replace it?`, [{ label: "Replace", run: then }]);
+}
 /** Back or on to the scene as it was at `at` in the history. */
 function replay(at: number): void {
   if (at < 0 || at >= history.states.length) return;
-  const scene = JSON.parse(history.states[at]!) as typeof SCENE;
+  // One kept before scenes had copies of what they use is given them.
+  const scene = withItsCopies(JSON.parse(history.states[at]!) as SceneDefinition);
   history.replaying = true;
   // What was said of the edit is no longer so.
   document.querySelector<HTMLElement>(".link-toast")?.setAttribute("hidden", "");
   try {
-    for (const [name, placement] of Object.entries(scene.entities)) {
-      const at = standsFor(world, SCENE, name);
-      if (at === undefined) continue;
-      rebuild(at, { definition: placement.definition, racks: [...placement.racks] });
-      moveEntity(world, at, placedAt(SCENE, PLACED, name, at, placement.position));
-    }
+    putBack(scene);
     history.at = at;
     history.last = 0;
     if (at > 0 || !uncopied()) {
@@ -354,7 +412,7 @@ showHistory();
 if (mine) {
   const [name, now] = [sceneName, history.states[0]!];
   void historyOf(name).then((read) => {
-    const before = readBack(read, now);
+    const before = readBack(read, now, (state) => JSON.stringify(withItsCopies(JSON.parse(state) as SceneDefinition)));
     if (before === undefined || sceneName !== name) return;
     const since = history.states.slice(1);
     history.states = [...before.states.slice(0, before.at + 1), ...(since.length > 0 ? since : before.states.slice(before.at + 1))];
@@ -699,7 +757,10 @@ function listScenes(): void {
   };
   group("Scenes", Object.entries(BUILT_IN));
   group("Yours", Object.entries(SCENES).filter(([name]) => isMine(name)));
-  group("Components", Object.entries(SCENES).filter(([name]) => isPart(name)));
+  const parts = Object.entries(SCENES).filter(([name]) => isPart(name));
+  const host = part === undefined ? sceneName : partAt(part).host;
+  group("This scene's components", parts.filter(([name]) => partAt(name).host !== undefined && partAt(name).host === host));
+  group("Library components", parts.filter(([name]) => partAt(name).host === undefined && ownParts()[name]?.carried !== true));
   const actions = document.createElement("optgroup");
   actions.label = "Make";
   actions.append(new Option("+ New scene", "~new"), new Option("+ New component", "~part"));
@@ -719,7 +780,7 @@ scenePick.addEventListener("change", () => {
   if (asked === "~graph" || asked === "~timeline") return shell.debug(asked === "~graph" ? "graph" : "timeline");
   if (asked === "~new") return void choose(blank(), true);
   if (asked === "~part") {
-    const made = addPart("Component");
+    const made = addComponent("Component", { makes: { count: 1, each: {} }, racks: {} });
     return "refused" in made ? say(made.refused) : openPart(made.key, true);
   }
   if (asked === "~rename") {
@@ -744,11 +805,11 @@ scenePick.addEventListener("change", () => {
 function deleteScene(name = sceneName): void {
   if (isPart(name)) {
     // Used somewhere: it says where, and stays.
-    const label = ownParts()[name]?.label ?? SCENES[name]!.label;
-    const users = partUsers(name, Object.values(mineScenes()));
+    const label = SCENES[name]!.label;
+    const users = partUsers(name);
     if (users.length > 0) return say(`${label} is used in ${users.join(", ")}`);
     return ask(`Delete "${label}"? It cannot be brought back.`, [{ label: "Delete", run: () => {
-      const refused = deletePart(name, Object.values(mineScenes()));
+      const refused = deletePart(name);
       if (refused !== undefined) return say(`${label} is ${refused}`);
       forgetScene(name);
       leavePart();
@@ -780,10 +841,23 @@ function partsBack(): string[] {
 function keepBack(back: readonly string[]): void {
   try { sessionStorage.setItem(EDITED_FROM, JSON.stringify(back)); } catch { /* storage refused: back is the circle */ }
 }
-/** Open a component to edit it: once the edit before it is kept. */
-function openPart(name: string, fresh = false): void {
-  keepBack([...(part === undefined ? [] : partsBack()), sceneName]);
-  setTimeout(() => void (fresh ? choose(name, true) : pickScene(name, {})), 20);
+/** A new component of the scene's own, or on the page of one of the library's, of the library's. */
+function addComponent(label: string, made: Parameters<typeof addedComponent>[1]): { readonly key: string } | { readonly refused: string } {
+  if (part !== undefined && partAt(part).host === undefined) return addPart(label, made.makes, made.racks, made.charts);
+  const { key, components } = addedComponent(SCENE, made, label);
+  setNames({ ...SCENE, components });
+  edited();
+  return { key };
+}
+/** Open the component `key` to edit it: once the edit before it is kept, which may make this scene one of the person's own. */
+function openPart(key: string, fresh = false): void {
+  setTimeout(() => {
+    keepBack([...(part === undefined ? [] : partsBack()), sceneName]);
+    const host = part === undefined ? sceneName : partAt(part).host;
+    const name = host === undefined ? key : partName(host, key);
+    if (fresh) choose(name, true);
+    else pickScene(name, {});
+  }, 20);
 }
 /** Back to where the component was opened from. */
 function leavePart(): void {
@@ -1179,7 +1253,7 @@ function rebuild(name: string, change: { definition?: EntityDefinition; racks?: 
   if (holding?.entity === name && !holds(truth, holding)) holding = undefined;
   // A component is in use elsewhere: an edit that would stop what uses it from opening is refused, not kept.
   if (part !== undefined && !history.replaying && change.definition !== undefined) {
-    const broken = brokenBy(part, truth, change.racks ?? world.entities[name]!.racks, () => Object.values(mineScenes()), LIBRARY);
+    const broken = brokenBy(part, truth, change.racks ?? world.entities[name]!.racks, LIBRARY);
     if (broken !== undefined) throw new Error(broken);
   }
   const held = holding !== undefined && holding.entity === name && !holding.trying && !Object.hasOwn(world.copies, name) ? holding : undefined;
@@ -3996,6 +4070,8 @@ const calledNow = (input: string) => {
   const word = wordOf(input);
   return word === undefined ? undefined : { input, label: word.label };
 };
+/** The formulas that take nothing, the scene's and the library's, by name: each a value a link or an arrow can read. */
+const formulaValues = (): string[] => Object.entries(LIBRARY.functions ?? {}).filter(([name, { params }]) => params.length === 0 && /^\w+$/.test(name)).map(([name]) => name);
 const stateChart = createStateChart({
   registry: LIBRARY,
   definition: () => world.entities[selected]!.definition,
@@ -4008,6 +4084,7 @@ const stateChart = createStateChart({
     const word = wordOf(input);
     return word === undefined || word.shape === "direction" ? [] : [{ input, label: word.label, moment: word.shape === "moment" }];
   }),
+  formulas: formulaValues,
   now: (name) => {
     const { nodes, values } = world.entities[selected]!.state;
     return nodes[name]?.output ?? values[name] ?? inputs[selected]?.[name] ?? 0;
@@ -4104,6 +4181,39 @@ function valueOf(property: string, measure: Measured | undefined = valueMeasure?
   return valueAt(live.definition, live.racks, property, LIBRARY, knobOf(live, property), measure);
 }
 const keepWritten = (made: Written | string): string | undefined => (typeof made === "string" ? made : tryRebuild(selected, { definition: made.definition, racks: [...made.racks] }));
+/** Make the scene's formula `was` (none, a new one) `next` (none, taken away); why not, where something would not open with it so. */
+function changeFormula(was: string | undefined, next?: { readonly name: string; readonly fn: OwnFunction }): string | undefined {
+  const written = writtenNow();
+  const had = written.formulas ?? {};
+  if (next !== undefined) {
+    const bad = badName(next.name, motionWords(LIBRARY)) ?? (next.name !== was && Object.hasOwn({ ...libraryFormulas(), ...had }, next.name) ? `"${next.name}" is already a name` : undefined);
+    if (bad !== undefined) return bad;
+  }
+  // Where it was in the list, it stays; what it was taken from the library as, it still is.
+  const formulas = Object.fromEntries([...Object.entries(had).flatMap(([name, fn]) => (name !== was ? [[name, fn] as const] : next === undefined ? [] : [[next.name, { ...(next.name === was ? fn : {}), ...next.fn }] as const])), ...(was === undefined && next !== undefined ? [[next.name, next.fn] as const] : [])]);
+  const round = goesRound(formulas);
+  if (round !== undefined) return round;
+  const host = part === undefined ? undefined : partAt(part).host;
+  const its = host === undefined ? undefined : mineScenes()[host];
+  if (was !== undefined && next?.name !== was) {
+    const users = [...formulaUsers(was, written, "this scene"), ...(its === undefined ? [] : formulaUsers(was, its.scene, its.label))];
+    if (users.length > 0) return `used in ${[...new Set(users)].join(", ")}`;
+  }
+  // The scene a component is of uses them too.
+  if (its !== undefined) {
+    const why = (all: SceneDefinition["formulas"]) => {
+      try {
+        createScene(structuredClone({ ...its.scene, formulas: { ...all } }), LIBRARY);
+        return undefined;
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+    };
+    const refused = why({ ...its.scene.formulas, ...formulas });
+    if (refused !== undefined && why(its.scene.formulas) === undefined) return `${its.label} would not open: ${refused}`;
+  }
+  return renameIn((scene) => ({ ...scene, formulas }));
+}
 const expressionHooks: ExpressionHooks = {
   registry: LIBRARY,
   value: valueOf,
@@ -4131,6 +4241,25 @@ const expressionHooks: ExpressionHooks = {
   clock: () => world.entities[selected]!.state.time,
   look: (behaviour) => ({ icon: expressionIcon(behaviour), colour: expressionColour(behaviour) }),
   change: (definition) => tryRebuild(selected, { definition }),
+  formulas: {
+    scene: () => Object.entries(SCENE.formulas ?? {}).map(([name, fn]) => {
+      const stands = part !== undefined && partAt(part).host === undefined ? undefined : formulaStanding(name, SCENE);
+      return { name, fn, publish: stands?.publish === true, update: stands?.update === true };
+    }),
+    library: () => Object.entries(libraryFormulas()).filter(([name]) => !Object.hasOwn(SCENE.formulas ?? {}, name)).map(([name, fn]) => ({ name, fn })),
+    change: changeFormula,
+    publish: (name) => overNewer(name, formulaStanding(name, SCENE).update, () => published(publishFormula(name, writtenNow()), name)),
+    update: (name) => {
+      const refused = renameIn((scene) => updateFormula(name, scene));
+      say(refused === undefined ? `${name} updated` : `${name} was not updated: ${refused}`);
+    },
+    forget: (name) => {
+      const refused = unpublishFormula(name);
+      editedNames(SCENE);
+      say(refused === undefined ? `${name} is out of the library` : `${name} is ${refused}`);
+      focusBar?.refresh();
+    },
+  },
   typing: (on) => {
     if (typingFormula === on) return;
     typingFormula = on;
@@ -4228,7 +4357,7 @@ focusBar = attachFocus({
       }
       // What an edit takes away takes the links on it too.
       // A place written as a formula follows what it reads.
-      const left = pruned(allApart(settled(definition)), racks, LIBRARY);
+      const left = pruned(allApart(settled(definition, LIBRARY.functions)), racks, LIBRARY);
       // A motion the edit brought runs from the start.
       const had = world.entities[selected]!.definition.racks ?? {};
       const brought = Object.keys(left.definition.racks ?? {}).filter((rack) => !Object.hasOwn(had, rack) && !left.racks.includes(rack));
@@ -4255,15 +4384,43 @@ focusBar = attachFocus({
   isolated: () => isolated !== undefined,
   isolate: document.querySelector<HTMLElement>("#isolate")!,
   parts: {
-    offered: () => partsFor(part, LIBRARY),
+    offered: () => partsFor(part === undefined ? undefined : partAt(part).key, LIBRARY),
     editing: part,
-    mine: (name) => ownParts()[name] !== undefined,
+    mine: (key) => {
+      const its = SCENE.components?.[key] ?? ownParts()[key];
+      return its !== undefined && mine && isEditable(its);
+    },
+    standing: standingHere,
+    publish: (key) => {
+      const label = SCENE.components![key]!.label ?? key;
+      overNewer(label, standingHere(key)!.update, () => published(publishComponent(key, writtenNow()), label));
+    },
+    itself: () => {
+      const { key, host } = part === undefined ? { key: "", host: undefined } : partAt(part);
+      const scene = host === undefined ? undefined : mineScenes()[host]?.scene;
+      if (scene?.components?.[key] === undefined || !componentStanding(key, scene).publish) return undefined;
+      const label = scene.components[key].label ?? key;
+      return { label, publish: () => overNewer(label, componentStanding(key, scene).update, () => {
+        const done = publishComponent(key, mineScenes()[host!]!.scene);
+        const refused = "refused" in done ? done.refused : saveMine(host!, done.scene);
+        if (refused !== undefined || "refused" in done) return say(refused!);
+        setNames({ components: done.scene.components, formulas: SCENE.formulas });
+        say(`${label} published`);
+        if (done.key !== key) return pickScene(partName(host!, done.key!), {});
+        focusBar?.refresh();
+      }) };
+    },
+    update: (key) => {
+      const label = SCENE.components![key]!.label ?? key;
+      const refused = renameIn((scene) => updateComponent(key, scene));
+      say(refused === undefined ? `${label} updated` : `${label} was not updated: ${refused}`);
+    },
     open: (name) => openPart(name),
     done: leavePart,
     save: (group, label) => {
       const live = world.entities[selected]!;
       const { makes, racks, charts, own } = partFrom(withoutPlace(live.definition, group), live.racks, [group], LIBRARY);
-      const made = addPart(label, makes, racks, charts);
+      const made = addComponent(label, { makes, racks, ...(charts === undefined ? {} : { charts }) });
       return "refused" in made ? made : { ...made, own };
     },
   },
@@ -4766,6 +4923,10 @@ function trayChips(): TrayChip[] {
     if (isLanding(input)) continue;
     const word = wordOf(input)!;
     chips.push({ key: `input:${input}`, label: word.label, icon: shapeIcon(word.shape), colour: SHAPE_COLOURS[word.shape], title: `${input}: ${word.meaning}`, driver: { kind: "input", input, shape: word.shape }, group: "input" });
+  }
+  for (const name of formulaValues()) {
+    const input = formulaRef(name);
+    chips.push({ key: `input:${input}`, label: name, icon: "expression", colour: SHAPE_COLOURS.level, title: name, driver: { kind: "input", input, shape: "level" }, group: "formula" });
   }
   for (const { name } of playedVoicesOf(live.definition)) for (const gives of Object.keys(VOICE_GIVES) as VoiceGives[]) {
     const input = voiceInput(name, gives);
@@ -6501,7 +6662,7 @@ keepSceneAt();
 sceneIsAt(sceneHere);
 keepBehind({
   name: () => sceneName,
-  kept: () => (part === undefined ? !isMine(sceneName) || Object.hasOwn(mineScenes(), sceneName) : Object.hasOwn(ownParts(), part)),
+  kept: () => (part === undefined ? !isMine(sceneName) || Object.hasOwn(mineScenes(), sceneName) : isPartKept(part)),
   leave() {
     keepSceneAt();
     letGo();

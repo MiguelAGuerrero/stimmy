@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createBeat, createScene, offBeat, stepBeat, stepScene, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
+import { chartRef, createBeat, createScene, formulaRef, offBeat, stepBeat, stepScene, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { DEFAULT_INPUTS, isOfBeat, markWords, soundWords, useInputs } from "../web/vocabulary.ts";
 import { createLandings } from "../web/landings.ts";
@@ -205,4 +205,26 @@ test("how far off a step is told of its quarter of a beat", () => {
   for (let k = 1; k <= 120; k++) told = stepBeat(beat, inputs, [{ input: "hit", value: k >= 96 ? 1 : 0 }], 1 / 120).find(({ input }) => input === "off")!.value;
   // At 0.8 of a beat, 0.05 after the third quarter: 0.4 of the way to half a step.
   assert.ok(Math.abs(told - 0.4) < 1e-6, `${told}`);
+});
+
+test("a scene says for itself what is missed, from the beat, the tempo and the last tap, and an arrow reads it", () => {
+  const formulas = { fell: { params: [], body: "beat - tap.ago * tempo / 60" }, missed: { params: [], body: "step(1, floor(beat - 0.3) - round(fell())) * step(beat - 4, fell())" } };
+  const at = { x: 0, y: 0 };
+  const read = formulaRef("missed");
+  const chart = { states: { fine: { name: "fine", ...at }, late: { name: "late", ...at } }, arrows: { a: { from: "fine", to: "late", over: 0.01, when: [{ read, test: ">", at: 0.5 }] }, b: { from: "late", to: "fine", over: 0.01, when: [{ read, test: "<", at: 0.5 }] } } } as const;
+  const definition: EntityDefinition = { components: {}, properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} }, arrangements: { dot: { kind: "disc", properties: { radius: 10 } } } as unknown as NonNullable<EntityDefinition["arrangements"]>, charts: { dot: chart } };
+  const world = createScene({ inputs: DEFAULT_INPUTS, beat: { bpm: 120 }, formulas, entities: { one: { definition, racks: [], position: at } } }, LIBRARY);
+  const until = (beats: number, hit = false) => {
+    while (world.beat.at < beats - 1e-9) stepScene(world, [], STEP);
+    if (hit) stepScene(world, [{ input: "hit", value: 1, to: ["one"] }], STEP);
+    return Math.round(world.entities.one!.state.nodes[`${chartRef("dot", "late")}.share`]!.output);
+  };
+  assert.equal(until(4.5), 0, "left alone");
+  until(4.9, true);
+  assert.equal(until(6.2), 0, "still time for the sixth");
+  assert.equal(until(6.5), 1, "the sixth went by");
+  until(7.1, true);
+  assert.equal(until(8.2), 0, "tapped again");
+  assert.equal(until(9.5), 1);
+  assert.equal(until(12), 0, "nobody is playing");
 });

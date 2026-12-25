@@ -3,17 +3,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { createScene, expandRepeats, isArrangement, stepScene, type Arrangement, type EntityDefinition } from "../src/scene/index.ts";
+import { createScene, expandRepeats, isArrangement, registryOf, stepScene, type Arrangement, type EntityDefinition } from "../src/scene/index.ts";
 import { madeAt, withArrangement, withRule } from "../web/ui/compose.ts";
 import { canDuplicate, duplicated } from "../web/ui/duplicate.ts";
 import { CIRCLE } from "./circle.ts";
 import { BUILT_IN } from "../web/scenes/index.ts";
 
 const empty: EntityDefinition = { properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } };
-const made = (definition: EntityDefinition) => expandRepeats(definition, LIBRARY);
+const made = (definition: EntityDefinition, registry = LIBRARY) => expandRepeats(definition, registry);
 /** Each property, after a tap and a hold. */
-const played = (definition: EntityDefinition, racks: readonly string[]) => {
-  const world = createScene({ inputs: { hit: { shape: "moment" }, note: { shape: "span" }, expression: { shape: "level" }, wind: { shape: "level" } }, entities: { it: { definition, position: { x: 0, y: 0 }, racks: [...racks] } } } as never, LIBRARY);
+const played = (definition: EntityDefinition, racks: readonly string[], registry = LIBRARY) => {
+  const world = createScene({ inputs: { hit: { shape: "moment" }, note: { shape: "span" }, expression: { shape: "level" }, wind: { shape: "level" } }, entities: { it: { definition, position: { x: 0, y: 0 }, racks: [...racks] } } } as never, registry);
   for (let k = 0; k < 90; k++) stepScene(world, [{ input: "hit", value: k === 5 ? 1 : 0 }, { input: "note", value: k > 40 ? 1 : 0 }], 1 / 120);
   const live = world.entities.it!;
   return Object.fromEntries(live.entity.exposes.properties.map((property) => [property, live.state.nodes[property]?.output]));
@@ -79,8 +79,9 @@ test("what a group's copies hold: beside it, or in the next slot where they take
 
 for (const [name, { scene }] of Object.entries(BUILT_IN)) {
   test(`every shape, group and thing held in ${name} can be made again, and runs`, () => {
+    const registry = registryOf(scene, LIBRARY);
     for (const { definition: written, racks } of Object.values(scene.entities)) {
-      const definition = made(written);
+      const definition = made(written, registry);
       const own = Object.entries(definition.components ?? {}).filter(([, use]) => use.made === undefined).map(([key]) => ({ key }));
       const groups = Object.keys(definition.arrangements ?? {}).map((key) => ({ key }));
       const held = groups.flatMap(({ key: group }) => {
@@ -88,10 +89,10 @@ for (const [name, { scene }] of Object.entries(BUILT_IN)) {
         return root !== undefined && isArrangement(root) ? Object.keys(root.each).map((key) => ({ in: { group, inner: [] }, key })) : [];
       });
       for (const at of [...own.slice(0, 4), ...groups.slice(0, 3), ...held.slice(0, 3)]) {
-        if (!canDuplicate(definition, at, LIBRARY)) continue;
-        const { definition: next, racks: on, at: now } = duplicated(definition, racks, at, LIBRARY)!;
+        if (!canDuplicate(definition, at, registry)) continue;
+        const { definition: next, racks: on, at: now } = duplicated(definition, racks, at, registry)!;
         assert.notEqual(now.key, at.key);
-        for (const [property, value] of Object.entries(played(made(next), on))) assert.ok(value === undefined || Number.isFinite(value), `${property} is ${value}`);
+        for (const [property, value] of Object.entries(played(made(next, registry), on, registry))) assert.ok(value === undefined || Number.isFinite(value), `${property} is ${value}`);
       }
     }
   });

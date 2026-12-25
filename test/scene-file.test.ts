@@ -15,7 +15,7 @@ Object.assign(globalThis, {
 const { createScene, stepScene } = await import("../src/scene/index.ts");
 const { memorySoundStore } = await import("../web/audio/store.ts");
 const { LIBRARY, bringExpressions, dropExpressions, ownExpressions } = await import("../web/library.ts");
-const { addPart, dropParts, ownParts } = await import("../web/parts.ts");
+const { addPart, keepParts, ownParts, partEntry } = await import("../web/parts.ts");
 const { BUILT_IN, rooted } = await import("../web/scenes/index.ts");
 const { blankScene, CANVAS, mineScenes } = await import("../web/scenes/mine.ts");
 const { fileName, keepBrought, readSceneFile, VERSION, writeSceneFile } = await import("../web/scenes/file.ts");
@@ -24,7 +24,7 @@ type SoundRecord = Awaited<ReturnType<ReturnType<typeof memorySoundStore>["list"
 
 /** The next device: nothing kept on it. */
 function wiped() {
-  dropParts(Object.keys(ownParts()));
+  keepParts({});
   dropExpressions(Object.keys(ownExpressions()));
   kept.clear();
   full = "";
@@ -43,7 +43,7 @@ test("every built-in scene, edited and so one's own, comes back from its file an
     const { text, missing } = await writeSceneFile(entry(rooted(scene), { of: name }), []);
     assert.equal(missing, 0, name);
     const back = readSceneFile(text, []);
-    assert.deepEqual([back.components, back.motions, back.sounds, back.entry.of], [{}, {}, [], name]);
+    assert.deepEqual([back.motions, back.sounds, back.entry.of], [{}, [], name]);
     assert.equal(played(back.entry.scene), played(rooted(scene)), name);
   }
 });
@@ -65,10 +65,9 @@ const using = (part: string, motion: string, word: string, plays: string): Scene
 test("what it uses comes with it, under names of its own where another device has others of the same", async () => {
   wiped();
   assert.equal(bringExpressions({ "pulse#1": thump("Thump", 1), "pulse#2": thump("Unused", 2) }), undefined);
-  const inner = addPart("Petal", { count: 1, each: { p: { use: "petal" } } });
-  const outer = addPart("Flower", { count: 3, steps: [{ use: "ring" }], each: { it: { use: "part-1" } } });
-  assert.deepEqual([inner, outer], [{ key: "part-1" }, { key: "part-2" }]);
-  const scene = using("part-2", "pulse#1", "Thump", "s-seq");
+  const inner = addPart("Petal", { count: 1, each: { p: { use: "petal" } } }) as { key: string };
+  const outer = addPart("Flower", { count: 3, steps: [{ use: "ring" }], each: { it: { use: inner.key } } }) as { key: string };
+  const scene = using(outer.key, "pulse#1", "Thump", "s-seq");
   const sounds = [sound("s-kick", "Kick"), sound("s-seq", "Beat", { made: { kind: "sequence", from: "s-kick", sequence: {}, parts: [] } as never }), sound("s-other", "Other")];
   const { text, missing } = await writeSceneFile(entry(scene, { sounds: [{ sound: "s-seq" }, { sound: "gone" }], tempo: 80 }), sounds);
   assert.equal(missing, 0);
@@ -77,14 +76,14 @@ test("what it uses comes with it, under names of its own where another device ha
   // Another device, with a motion and components of the same keys and names, and the kick changed.
   wiped();
   bringExpressions({ "pulse#1": thump("Thump", 9) });
-  addPart("Petal", { count: 1, each: { p: { use: "circle" } } });
+  const another = { label: "Petal", makes: { count: 1, each: { p: { use: "circle" } } }, racks: {}, listed: true as const };
+  keepParts({ [inner.key]: another });
   const store = memorySoundStore();
   await store.put(sound("s-kick", "Kick", { gain: 3 }));
   const brought = await keepBrought(readSceneFile(text, await store.list()), store, ["Dusk"]);
   assert.deepEqual(brought, { name: "mine-1", label: "Dusk 2" });
   assert.deepEqual(Object.entries(ownExpressions()).map(([key, { definition }]) => [key, definition.label]), [["pulse#1", "Thump"], ["pulse#2", "Thump 2"]]);
-  assert.deepEqual(Object.entries(ownParts()).map(([key, { label }]) => [key, label]), [["part-1", "Petal"], ["part-2", "Petal 2"], ["part-3", "Flower"]]);
-  assert.deepEqual(ownParts()["part-3"]!.makes.each, { it: { use: "part-2" } });
+  assert.deepEqual(ownParts(), { [inner.key]: another }, "its components are its own, not the library's");
   const all = await store.list();
   assert.deepEqual(all.map(({ name }) => name).sort(), ["Beat", "Kick", "Kick"], "the changed kick is left as it is");
   const beat = all.find(({ name }) => name === "Beat")!;
@@ -93,13 +92,26 @@ test("what it uses comes with it, under names of its own where another device ha
   assert.deepEqual([...new Uint8Array(await beat.bytes.arrayBuffer())], [0, 255, 128, 7]);
   const mine = mineScenes()["mine-1"]!;
   assert.deepEqual([mine.tempo, mine.sounds], [80, [{ sound: "s-seq" }]]);
+  const { [outer.key]: flower, ...others } = mine.scene.components!;
+  const [[petal, own]] = Object.entries(others) as unknown as [[string, { label: string }]];
+  assert.deepEqual([own.label, petal === inner.key, (flower!.makes as { each: unknown }).each], ["Petal", false, { it: { use: petal } }], "one the library has another of is called anew");
   assert.match(JSON.stringify(mine.scene), /Thump2\(tap\)/, "a formula calls it by what it is called here");
   assert.equal(played(mine.scene), was);
 
   // Again: the scene once more, and nothing else twice.
   const again = readSceneFile((await writeSceneFile(mine, all)).text, all);
-  assert.deepEqual([again.components, again.motions, again.sounds], [{}, {}, []]);
+  assert.deepEqual([again.motions, again.sounds], [{}, []]);
   assert.equal(played(again.entry.scene), was);
+});
+
+test("a file from before components were a scene's own brings them into the scene", async () => {
+  wiped();
+  const petal = { label: "Petal", makes: { count: 1, each: { p: { use: "petal" } } }, racks: {} };
+  const good = JSON.parse((await writeSceneFile(entry(using("petal", "pulse", "pulse", "x")), [])).text) as Record<string, unknown>;
+  const read = readSceneFile(JSON.stringify({ ...good, version: 1, scene: using("part-1", "pulse", "pulse", "x"), components: { "part-1": petal } }), []);
+  assert.deepEqual(Object.values(read.entry.scene.components!).map(({ label }) => label), ["Petal"]);
+  assert.deepEqual(ownParts(), {});
+  assert.equal(played(read.entry.scene), played({ ...using("part-1", "pulse", "pulse", "x"), components: { "part-1": partEntry(petal) } }));
 });
 
 test("a voice's sound no longer on the device is counted, and the scene goes without it", async () => {
@@ -128,8 +140,7 @@ test("what is no scene, or would not open, says so and leaves nothing behind", a
 test("a file that cannot all be kept is not kept in part", async () => {
   wiped();
   bringExpressions({ "pulse#1": thump("Thump", 1) });
-  addPart("Petal", { count: 1, each: { p: { use: "petal" } } });
-  const { text } = await writeSceneFile(entry(using("part-1", "pulse#1", "Thump", "a")), [sound("a", "A")]);
+  const { text } = await writeSceneFile(entry(using("petal", "pulse#1", "Thump", "a")), [sound("a", "A")]);
   wiped();
   const store = memorySoundStore();
   full = "stimmy.mine";

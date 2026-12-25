@@ -80,11 +80,11 @@ export function* creatingPlay(definition: SceneDefinition, player: Player, drawn
   // Its first step ties its nodes together, which every other then uses.
   stepScene(world, [], STEP);
   yield;
-  const surfaces = createSurfaces(world, LIBRARY);
+  const surfaces = createSurfaces(world, world.registry);
   const hand = createHand();
   // Read here for what it is now; and again before each step, as another scene may have been read since.
   useInputs(world.inputs);
-  const touch = createSceneTouch(world, LIBRARY, surfaces, hand);
+  const touch = createSceneTouch(world, world.registry, surfaces, hand);
   const chordNow = () => {
     const its = harmonyOf();
     const chord = its === undefined ? undefined : chordAt(its.harmony, world.beat.at);
@@ -93,7 +93,7 @@ export function* creatingPlay(definition: SceneDefinition, player: Player, drawn
   const all = () => true;
   const voices = createVoices(() => player.current());
   const played = createPlayedVoices(() => player.current(), () => undefined, () => world.beat.period, chordNow, world.beat);
-  const voiceTouch = createVoiceTouch({ world, registry: LIBRARY, surfaces, played, touch: BINDINGS.touch, playing: all, paused: () => false, shown: all });
+  const voiceTouch = createVoiceTouch({ world, registry: world.registry, surfaces, played, touch: BINDINGS.touch, playing: all, paused: () => false, shown: all });
 
   const rootValues: Record<string, number> = {};
   /** Turned on its side, a pattern reaches every edge of a window wider than it is high. */
@@ -110,7 +110,7 @@ export function* creatingPlay(definition: SceneDefinition, player: Player, drawn
   const view = (): View => {
     const { width, height, foot } = room();
     const root = world.root;
-    const camera = root === undefined || calm() ? undefined : cameraNow(world.entities[root]!.definition, exposedInto(world, root, rootValues), world.placed[root]!, LIBRARY);
+    const camera = root === undefined || calm() ? undefined : cameraNow(world.entities[root]!.definition, exposedInto(world, root, rootValues), world.placed[root]!, world.registry);
     // A pattern goes on under the foot as over it.
     const middle = { x: width / 2, y: (tall === undefined ? height : height + foot) / 2, scale: size() };
     if (!lies()) return seenThrough(middle, camera);
@@ -155,7 +155,7 @@ export function* creatingPlay(definition: SceneDefinition, player: Player, drawn
     drawing.calm = calm();
     drawing.sync(world);
     const root = world.root;
-    return [stage, camera, root === undefined ? [] : effectsNow(world.entities[root]!.definition, exposedInto(world, root, rootValues), world.placed[root]!, LIBRARY), drawing] as const;
+    return [stage, camera, root === undefined ? [] : effectsNow(world.entities[root]!.definition, exposedInto(world, root, rootValues), world.placed[root]!, world.registry), drawing] as const;
   };
 
   let carry = 0;

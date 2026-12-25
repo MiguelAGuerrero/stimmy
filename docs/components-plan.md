@@ -200,3 +200,5 @@ This sits with the drill-down Inspector (`docs/mockups/inspector-drill.html`) an
 **As built (step 230):** a `free` shape's sides follow a curve from corner to corner: an arc, or one of the core's curves (`CURVES`, `src/core`) drawn as a graph over the straight side, scaled by a bend. One choice for every side, and each side's own.
 
 **As built (step 233):** each side has a handle on the canvas that bends it, and a straight side bent becomes an arc without a curve picked first.
+
+**As built** (step 488): a component, and a formula of one's own, is the scene's it was made in, and is offered in others only once published (`docs/scene-local-plan.md`).

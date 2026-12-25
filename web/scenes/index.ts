@@ -60,10 +60,11 @@ import { VIGIL } from "./vigil.ts";
 import { IRIS, ROSE, SAW, SHELL, SUNBURST, TAPERED } from "./radial.ts";
 import { CURRENT, FAULT_SCENE, LOOM_SCENE, PELT, TISSUE } from "./textures.ts";
 import { FUR, LACE, WARP } from "./simple-textures.ts";
-import { isMine, mineScenes, rooted } from "./mine.ts";
+import { isMine, mineScenes, rewriteMine, rooted, type MineEntry } from "./mine.ts";
 import { coverAt, uncoverAt } from "../behind.ts";
 import { leaveFor } from "../opening.ts";
-import { ownParts, partScene } from "../parts.ts";
+import { isEditable, isPart, isPartKey, ownParts, partAt, partName, partOf, partScene } from "../parts.ts";
+import { withCopies } from "../named.ts";
 
 export interface SceneEntry {
   readonly label: string;
@@ -150,19 +151,29 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   comets: { label: "Comets", about: "lights circling a shoal of sparks, with trails and bloom done to their finished picture: tap to throw the trails out, hold to lengthen them, drag to lead them", scene: COMETS },
 };
 
+// A scene kept before it had copies of the library's components it uses (docs/scene-local-plan.md) is given them once, so that from then on they change only when it takes an update.
+rewriteMine((scene) => withCopies(scene));
+/** The person's scene `name`, and each component of its own that can be edited by itself. */
+function entriesOf(name: string, { label, scene }: MineEntry): [string, SceneEntry][] {
+  const parts = Object.entries(scene.components ?? {}).filter(([key, it]) => isPartKey(key) && isPart(partName(name, key)) && isEditable(it));
+  return [
+    [name, { label, about: "your own scene, kept on this device", scene, mine: true }],
+    ...parts.map(([key, it]): [string, SceneEntry] => [partName(name, key), { label: it.label ?? "Component", about: `a component of ${label}: a change here is a change everywhere in it`, scene: partScene(partOf(it), scene), mine: true }]),
+  ];
+}
 /** Every scene the page can run: the built-in ones, then the person's own (scenes/mine.ts), as kept when the page loaded. */
 export const SCENES: Record<string, SceneEntry> = {
   ...BUILT_IN,
-  ...Object.fromEntries(Object.entries(mineScenes()).map(([name, entry]) => [name, { label: entry.label, about: "your own scene, kept on this device", scene: entry.scene, mine: true }])),
+  ...Object.fromEntries(Object.entries(mineScenes()).flatMap(([name, entry]) => entriesOf(name, entry))),
   // Each component, by itself, to edit (parts.ts).
-  ...Object.fromEntries(Object.entries(ownParts()).map(([name, part]) => [name, { label: part.label, about: "a component of your own: a change here is a change everywhere it is used", scene: partScene(part), mine: true }])),
+  ...Object.fromEntries(Object.entries(ownParts()).filter(([name, part]) => isPart(name) && isEditable(part)).map(([name, part]) => [name, { label: part.label, about: "a component of the library's: scenes that use it are offered what is changed here", scene: partScene(part), mine: true }])),
 };
 
 /** The person's own as they are kept now: edited, made or deleted since the page loaded. */
 export function readMine(): void {
   const kept = mineScenes();
-  for (const name of Object.keys(SCENES)) if (isMine(name) && !Object.hasOwn(kept, name)) delete SCENES[name];
-  for (const [name, entry] of Object.entries(kept)) SCENES[name] = { label: entry.label, about: "your own scene, kept on this device", scene: entry.scene, mine: true };
+  for (const name of Object.keys(SCENES)) if (isMine(name) || (isPart(name) && partAt(name).host !== undefined)) delete SCENES[name];
+  for (const [name, entry] of Object.entries(kept)) Object.assign(SCENES, Object.fromEntries(entriesOf(name, entry)));
 }
 
 export { isMine, rooted };

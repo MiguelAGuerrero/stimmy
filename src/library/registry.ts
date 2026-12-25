@@ -7,7 +7,6 @@
 // kind of value is caught when the patch compiles, not here. An unknown name
 // or setting is refused by the scene module.
 
-import { SINGER } from "./singer.ts";
 import { SENSES } from "./senses.ts";
 import type { Curve, Envelope, Ref, Shape } from "../core/index.ts";
 import { buildPhase, type Drives, type PhaseUse, type Registry } from "../scene/index.ts";
@@ -106,7 +105,7 @@ export const LIBRARY: Registry = {
   expressions: { spins: SPINS, breathes: BREATHES, tremble: TREMBLE, pulse: PULSE, swell: SWELL, followsFinger: FOLLOWS_FINGER, looksAtFinger: LOOKS_AT_FINGER, goesToTouch: GOES_TO_TOUCH, fliesOff: FLIES_OFF, drifts: DRIFTS, charges: CHARGES, leads: LEADS, drives: DRIVES, swing: SWING, tint: TINT, accumulates: ACCUMULATES, eases: EASES, ramp: RAMP, follows: FOLLOWS, ...TAP_MEMORY, ...HOLD_MEMORY, state: STATE },
   components: { ...COMPONENTS, ...FILTERS },
   effects: EFFECTS,
-  entries: { ...ENTRIES, ...FILTER_ENTRIES, singer: SINGER },
+  entries: { ...ENTRIES, ...FILTER_ENTRIES },
   place: PLACE,
   senses: SENSES,
 };
