@@ -64,6 +64,14 @@ export const CEREMONIES: Readonly<Record<string, Ceremony>> = {
   saw: { first: "outside", to: 0, turn: 300, size: 0.1 },
   // The singers leave one at a time.
   choir: { first: "left", to: 1, turn: 0, size: 0 },
+  // Swim off to either side.
+  whales: { first: "inside", to: 2.2, turn: 0, size: 0.5 },
+  // Blown away, from the left.
+  windbells: { first: "left", to: 1.6, turn: 25, size: 0.4 },
+  // Rolled up.
+  drums: { first: "outside", to: 0, turn: 180, size: 0.1 },
+  // Go out one by one.
+  fireflies: { first: "left", to: 1, turn: 0, size: 0 },
   // Played out, from the first bar to the last.
   bars: { first: "left", to: 1, turn: 0, size: 0 },
   // Its tiles are taken up, all the way round.

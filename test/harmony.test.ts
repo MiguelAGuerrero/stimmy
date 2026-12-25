@@ -74,7 +74,7 @@ test("a scene has a harmony only if its inputs say so", () => {
   useInputs(DEFAULT_INPUTS);
   assert.equal(harmonyOf(), undefined);
   const with_ = Object.entries(BUILT_IN).filter(([, { scene }]) => Object.hasOwn(scene.inputs ?? {}, "harmony")).map(([name]) => name);
-  assert.deepEqual(with_, ["lotus", "ripples", "comets"]);
+  assert.deepEqual(with_, ["choir", "lotus", "ripples", "comets"]);
 });
 
 test("a voice is dry unless it says how much of it is in the room, and how much is repeated", () => {

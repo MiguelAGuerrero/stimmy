@@ -24,7 +24,7 @@ const start = (name: string) => {
 };
 
 test("every voice is on something that is there, and every motion a voice plays has its voice", () => {
-  for (const name of ["choir", "bars", "lotus", "quilt", "flywheel", "ribbon", "eclipse", "dawn", "lens", "moire", "lattice", "pebble", "locket", "seasons", "orbitals", "particles", "lights", "tessellation", "ripples", "mandala", "garden", "kaleidoscope", "comets", "breath", "storm", "candles", "sigil", "afternoon", "heart", "campfire", "blast", "incense", "cloud", "moonrise", "ink", "tide", "gilt"]) {
+  for (const name of ["choir", "whales", "bars", "lotus", "quilt", "flywheel", "ribbon", "eclipse", "dawn", "lens", "moire", "lattice", "pebble", "locket", "seasons", "orbitals", "particles", "lights", "tessellation", "ripples", "mandala", "garden", "kaleidoscope", "comets", "breath", "storm", "candles", "sigil", "afternoon", "heart", "campfire", "blast", "incense", "cloud", "moonrise", "ink", "tide", "gilt"]) {
     const { definition } = start(name);
     const voices = playedVoicesOf(definition).map((it) => it.name);
     assert.ok(voices.length > 0, name);
@@ -52,13 +52,78 @@ test("the circle's beads: each tap lights the next, and squeezed, they draw in w
   assert.ok(read()["beads (path).scale"]! < wide - 0.1);
 });
 
-test("choir: a shape moves by its own voice alone", () => {
+test("choir: one who sings is joined by those beside, then by all, and left alone the soprano begins", () => {
+  const NAMES = ["bass", "tenor", "alto", "soprano", "mezzo", "baritone"];
   const { run, read } = start("choir");
-  const before = read();
-  run(0.1, [{ input: voiceInput("star voice", "level"), value: 1 }]);
-  const now = read();
-  assert.ok(now["star.scale"]! > before["star.scale"]! + 0.2);
-  assert.equal(now["blob.scale"], before["blob.scale"]);
+  const singing = () => { const v = read(); return NAMES.filter((name) => v[`${name} joins.level`]! > 0.2); };
+  assert.deepEqual(singing(), []);
+  run(0.3, [{ input: voiceInput("bass led", "level"), value: 1 }]);
+  run(0.7);
+  assert.deepEqual(singing(), ["bass"]);
+  const most = (seconds: number) => { let n = 0; for (let k = 0; k < seconds * 2; k++) { run(0.5); n = Math.max(n, singing().length); } return n; };
+  assert.ok(most(14) >= 5, "it goes along them");
+  const alone = start("choir");
+  alone.run(16);
+  assert.ok(alone.read()["soprano joins.level"]! > 0.2);
+});
+
+/** Steps a scene of several entities, touched as `touches` says, and gives what was announced. */
+const told = (name: string, seconds: number, touches: (k: number) => readonly Signal[]) => {
+  const world = createScene(BUILT_IN[name]!.scene, LIBRARY);
+  const out: { readonly at: number; readonly entity: string; readonly name: string }[] = [];
+  for (let k = 0; k < seconds / DT; k++) {
+    for (const event of stepScene(world, touches(k), DT).events) out.push({ at: k * DT, entity: event.entity, name: event.name });
+  }
+  return { world, out };
+};
+
+test("whales: what one sings, the other answers two seconds later, as high", () => {
+  const { run, read } = start("whales");
+  const pitch = read()["calf answers.note"]!;
+  run(0.5, [{ input: voiceInput("mother calls", "level"), value: 1 }, { input: voiceInput("mother calls", "pitch"), value: 0.25 }]);
+  assert.ok(read()["calf answers.level"]! < 0.05, "not yet");
+  run(1.7);
+  assert.ok(read()["calf answers.level"]! > 0.5);
+  assert.ok(Math.abs(read()["calf answers.note"]! - pitch - 6) < 0.1);
+});
+
+test("fireflies: each flashes by itself at first, and in time they flash as one", () => {
+  const { out } = told("fireflies", 40, () => []);
+  const first = out.find(({ name }) => name === "all of them");
+  assert.ok(first !== undefined && first.at > 5, `${first?.at}`);
+  // Within a tenth of a second of one another, as it ends.
+  const late = out.filter(({ at, name }) => at > 36 && name.startsWith("fly")).map(({ at }) => at);
+  const bursts = late.filter((at, i) => i === 0 || at - late[i - 1]! > 0.4);
+  assert.ok(bursts.length <= 4, `${late}`);
+});
+
+test("wind bells: a finger past them rings them, and each at a pace of its own", () => {
+  const { out } = told("windbells", 12, (k) => {
+    const x = (k - 120) / 60;
+    return x < 0 || x > 1 ? [] : Object.entries(BUILT_IN.windbells!.scene.entities).filter(([name]) => name.startsWith("bell")).flatMap(([to, { position }]) => [
+      { input: "finger", value: 1, to: [to] },
+      { input: "fingerAcross", value: (-180 + 360 * x - position.x) / 400, to: [to] },
+      { input: "fingerUp", value: 0, to: [to] },
+    ]);
+  });
+  const gaps = [1, 2, 3, 4, 5].map((i) => {
+    const at = out.filter(({ entity, name }) => entity === `bell ${i}` && name === "rang").map((it) => it.at);
+    assert.ok(at.length >= 3, `bell ${i} rang ${at.length}`);
+    return at[2]! - at[1]!;
+  });
+  // The longest cord swings slowest.
+  assert.ok(gaps[3]! > gaps[0]! + 0.3, `${gaps}`);
+});
+
+test("drums: four taps evenly are a beat it keeps, and the others join it", () => {
+  const taps = [120, 192, 264, 336];
+  const { out } = told("drums", 14, (k) => (taps.includes(k) ? [{ input: "hit", value: 1, to: ["low"], by: "one" }] : []));
+  const first = (of: string) => out.find(({ entity, name }) => entity === of && name === "beats")?.at ?? Infinity;
+  assert.ok(first("low") < first("high") && first("high") < first("block") && first("block") < first("gourd") && first("gourd") < 13);
+  // Its fourth beat after the last tap, as the tempo of the taps says: 0.6 s a beat.
+  assert.ok(out.some(({ at, entity, name }) => entity === "low" && name === "beats" && Math.abs(at - 336 * DT - 4 * 0.6) < 0.03));
+  const { out: uneven } = told("drums", 6, (k) => ([120, 150, 264, 300].includes(k) ? [{ input: "hit", value: 1, to: ["low"], by: "one" }] : []));
+  assert.ok(!uneven.some(({ name }) => name === "leads"));
 });
 
 test("bars and quilt: the slot touched stands out, wherever that is", () => {

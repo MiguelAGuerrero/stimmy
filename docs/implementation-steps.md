@@ -5498,3 +5498,13 @@ Checked: type check, tests (`test/nudge.test.ts`, `test/value-pictures.test.ts`)
 - **Moonrise**: stars that light one another over a lake; a hold raises the moon, enough stars keep it up. **Ink**: drops stay put on dry paper; a hold wets it and they creep, until they cover it, flower and are washed off. **Tide**: small lights that pass it on; a hold brings the sun, enough of them the night. **Gilt**: petals of opal and gold foil on marble; a tap goes round them, a drag moves the light, a hold closes them.
 - With the sounds of step 437: glass, crickets, choir, harp, water, strings, kalimba, sea, bowl, chimes. What is said of the rule is tested (`test/surfaces.test.ts`).
 - Looked at in a browser emulating a phone, a desktop and a very wide window; not on a phone itself, and not listened to.
+
+### Step 444: Choir made again, and four more scenes that try the voice (the owner: "Revamp the choir scene to be more expressive and melodic. It should be a test of the voice feature, and create several more case studies to see what could be improved"; "The shapes can be more visually impressive or placed in a more appealing contezt")
+
+- **Choir**: six singers by candlelight under a rose window, one song of 32 notes in six parts in a harmony of its own. Each singer has a chart (quiet, singing, breathing) that hears only the two beside it, so a song spreads, dies out and comes round; all six light the window.
+- **Whales** answer what the other sang two seconds before, slide and all. **Fireflies** hurry one another by a flash and fall into time. **Wind bells** are pendulums that ring through the middle, and light a lantern. **Drums** keep a beat tapped four times evenly, at its pace, and call the others in by routes, a bar apart.
+- **What they showed**, ranked: `docs/voices-case-studies.md`. First: a tune for a voice, and one beat for the scene.
+- A voice's pitch stays where it was while its sound dies away (`given`, `web/audio/played.ts`).
+- What each is there to show is tested (`test/examples.test.ts`). The test of a layout's sizes gives a group its entity's motions, which its formulas may read (`test/well-formed.test.ts`).
+
+Checked: type check, tests, build; by touch on an emulated iPhone 13, in the editor, and at 1300 wide; the sound recorded and measured, not listened to. Not tried on a real phone.

@@ -44,8 +44,8 @@ const other = { mother: "calf", calf: "mother" } as const;
 
 const components: Record<string, ComponentUse> = {
   reach: everywhere,
-  deep: backdrop(0.15, 0.06, 250),
-  above: { kind: "glow", properties: { spread: { rest: 230 }, stretch: { rest: 5 }, strength: { rest: 0.55 }, y: { rest: -380 }, ...colour("fill", 0.6, 0.12, 215) } },
+  deep: backdrop(0.13, 0.07, 255),
+  above: { kind: "glow", properties: { spread: { rest: 150 }, stretch: { rest: 5 }, strength: { rest: 0.5 }, y: { rest: -430 }, ...colour("fill", 0.6, 0.12, 215) } },
   below: { kind: "glow", properties: { spread: { rest: 150 }, stretch: { rest: 5 }, strength: { rest: 0.12 }, y: { rest: 300 }, ...colour("fill", 0.4, 0.13, 290) } },
 };
 const racks: Record<string, RackDefinition> = {};
@@ -110,7 +110,7 @@ const SEA: EntityDefinition = {
       count: 7,
       path: { y: -330 },
       steps: [{ set: { x: "130 * (i - 3) + 22 * sin(time * 0.13 + i)", angle: "-7 * (i - 3) + 3 * sin(time * 0.17 + 2 * i)" } }],
-      each: { ray: { kind: "glow", properties: { spread: "26 + 16 * hash", tall: 11, stretch: 0.8, strength: "0.1 + 0.14 * wave(time * 0.07 + hash)", "fill.l": 0.7, "fill.c": 0.1, "fill.h": 210 } } },
+      each: { ray: { kind: "free", properties: { radius: 42, corners: 4, tall: 20, stretch: "0.5 + 0.7 * hash", alpha: "0.025 + 0.05 * wave(time * 0.07 + hash)", "fill.l": 0.85, "fill.c": 0.08, "fill.h": 205 } } },
     },
     "far floor": ridge(3, 235, 50, 0.13, 0.05, 262),
     floor: ridge(8, 285, 40, 0.09, 0.04, 268),
@@ -144,7 +144,7 @@ const SEA: EntityDefinition = {
   links: [],
   racks: {
     ...racks,
-    nears: looks("", "together", "mother", [{ to: "calf.x", scale: -66 }, { to: "calf.y", scale: 44 }, { to: "mother.x", scale: 16 }, { to: "mother.y", scale: 18 }, { to: "sparks (path).rate", scale: 8 }, { to: "below.strength", scale: 0.35 }, { to: "above.fill.h", scale: 40 }, { to: "snow › flake (each).spread", scale: 1.5 }]),
+    nears: looks("", "together", "mother", [{ to: "calf.x", scale: -66 }, { to: "calf.y", scale: 44 }, { to: "mother.x", scale: 16 }, { to: "mother.y", scale: 18 }, { to: "sparks (path).rate", scale: 8 }, { to: "below.strength", scale: 0.3 }, { to: "above.fill.h", scale: 40 }, { to: "snow › flake (each).spread", scale: 1.5 }]),
   },
   exposes: { properties: [], events: {} },
 };

@@ -28,6 +28,10 @@ import { GARDEN } from "./garden.ts";
 import { KALEIDOSCOPE } from "./kaleidoscope.ts";
 import { COMETS } from "./comets.ts";
 import { CHOIR } from "./choir.ts";
+import { FIREFLIES } from "./fireflies.ts";
+import { DRUMS_SCENE } from "./drums.ts";
+import { WIND_BELLS } from "./windbells.ts";
+import { WHALES_SCENE } from "./whales.ts";
 import { BARS } from "./bars.ts";
 import { LOTUS } from "./lotus.ts";
 import { QUILT } from "./quilt.ts";
@@ -76,7 +80,11 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   fur: { label: "Fur", about: "a coat of hairs with waves going through it: tap to turn them over, hold to bristle them, drag to lean them", scene: FUR },
   lace: { label: "Lace", about: "two sheets of crosses that cancel where they meet: tap to spin them, hold to swell them through each other, drag to slide one over the other", scene: LACE },
   warp: { label: "Warp", about: "stars one inside another, black and white, always twisting: tap for a twist outward, hold to sharpen them, drag to lead them", scene: WARP },
-  choir: { label: "Choir", about: "six shapes, each with a voice of its own: tap, hold and drag each one", scene: CHOIR },
+  choir: { label: "Choir", about: "six singers under a rose window, with one song between them: tap one and it takes it up, hold it and drag to bend its voice, and wake the rest", scene: CHOIR },
+  whales: { label: "Whales", about: "a mother and her calf, each answering what the other sings: tap to call, hold and drag up and down to slide", scene: WHALES_SCENE },
+  fireflies: { label: "Fireflies", about: "eight lights, each with a note and a clock of its own, that fall into time by watching one another: hold to gather them, tap to scatter them", scene: FIREFLIES },
+  windbells: { label: "Wind bells", about: "five glass bells that ring as they swing, and the evening they light: brush past them, tap one, hold for wind", scene: WIND_BELLS },
+  drums: { label: "Drums", about: "four drums on a rug that learn a beat: tap one four times evenly and it goes on, and the others join in", scene: DRUMS_SCENE },
   bars: { label: "Bars", about: "a row of bars to play like keys: tap for a wave, hold for an arpeggio, drag to change its notes", scene: BARS },
   lotus: { label: "Lotus", about: "a flower to breathe with: hold to close its petals, three seconds or more for gold, tap for light", scene: LOTUS },
   quilt: { label: "Quilt", about: "tiles and flowers that gather where you touch: tap for a wave, hold to turn them", scene: QUILT },

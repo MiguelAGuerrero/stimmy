@@ -295,6 +295,8 @@ interface Voice {
   /** That touch, sound now allowed, until it is known whether it has lifted. */
   owed?: Touch;
   level: number;
+  /** How high what it last sounded was. */
+  pitch: number;
   read: number;
 }
 
@@ -649,7 +651,7 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
         const written = JSON.stringify([now.play.slots, now.play.sound]);
         if (voice === undefined) {
           const made: Voice = {
-            now, written, owners: new Set(), rounds: new Map(), steps: [], level: 0, read: t,
+            now, written, owners: new Set(), rounds: new Map(), steps: [], level: 0, pitch: 0, read: t,
             performer: createPerformer({ play: () => (made.now.alone === undefined ? made.now.play : slotAlone(made.now.play, made.now.alone)), ground: () => loadedFor(made)?.ground ?? wanting, period, own: () => shapedBy(made.now.own) }),
           };
           voices.set(now.key, (voice = made));
@@ -729,8 +731,10 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
       const fall = Math.exp(-clamp(raw - voice.read, 0, 0.1) / 0.09);
       voice.read = raw;
       voice.level = Math.max(level, voice.level * fall);
-      if (voice.level < 0.002) voice.level = 0;
-      return { level: voice.level * (voice.now.own.level ?? 0) ** 0.5, pitch };
+      // While it falls back it is still as high as it was: what follows a tune does not drop as each note ends.
+      if (level > 0) voice.pitch = pitch;
+      if (voice.level < 0.002) voice.level = voice.pitch = 0;
+      return { level: voice.level * (voice.now.own.level ?? 0) ** 0.5, pitch: voice.pitch };
     },
     trace: (key) => ({ steps: voices.get(key)?.steps ?? [], now: clock() }),
     loaded: loadedOf,

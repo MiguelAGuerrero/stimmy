@@ -17,18 +17,18 @@ import { backdrop, everywhere, ridge, sceneOf, sounding } from "./pictured.ts";
 
 /** Where each is, its note, and seconds between its flashes when it is alone. */
 const FLIES = [
-  { x: -128, y: 28, note: 50, every: 1.52 },
-  { x: -74, y: -58, note: 57, every: 1.41 },
-  { x: -34, y: 62, note: 62, every: 1.6 },
+  { x: -128, y: 28, note: 50, every: 1.5 },
+  { x: -74, y: -58, note: 57, every: 1.45 },
+  { x: -34, y: 62, note: 62, every: 1.55 },
   { x: -12, y: -118, note: 65, every: 1.47 },
-  { x: 38, y: -22, note: 69, every: 1.56 },
-  { x: 66, y: -104, note: 72, every: 1.38 },
+  { x: 38, y: -22, note: 69, every: 1.53 },
+  { x: 66, y: -104, note: 72, every: 1.43 },
   { x: 104, y: 44, note: 76, every: 1.5 },
-  { x: 136, y: -48, note: 81, every: 1.63 },
+  { x: 136, y: -48, note: 81, every: 1.56 },
 ] as const;
 const HUES = [110, 95, 130, 80, 120, 70, 100, 140] as const;
 /** How far one flash hurries another that is about to; and more, held. */
-const NOTICE = 0.022;
+const NOTICE = 0.035;
 
 const nodes: Record<string, NodeDefinition> = {
   dt: { op: "age", reset: 1 },
@@ -38,7 +38,10 @@ const nodes: Record<string, NodeDefinition> = {
   scattered: { op: "compare", a: "tapped now", test: ">", b: "tapped was" },
   life: { op: "age", reset: 0 },
   "more notice": { op: "multiply", a: "note", b: 0.05 },
-  notice: { op: "add", a: "more notice", b: NOTICE },
+  "some notice": { op: "add", a: "more notice", b: NOTICE },
+  // One once found is kept.
+  "kept in time": { op: "multiply", a: "* states.together", b: 0.05 },
+  notice: { op: "add", a: "some notice", b: "kept in time" },
 };
 const components: Record<string, ComponentUse> = {};
 const racks: Record<string, RackDefinition> = {};
@@ -100,10 +103,10 @@ nodes["as one"] = { op: "compare", a: "one flash", test: ">", b: "one flash was"
 events["all of them"] = { when: "as one" };
 
 const grass = (seed: number, y: number, high: number, light: number) => ({
-  count: 60,
+  count: 72,
   path: { y },
-  steps: [{ set: { x: `24 * (i - 29.5) + 14 * hash(i + ${seed})`, angle: `26 * (hash(i + ${seed + 9}) - 0.5) + 3 * sin(time * 0.7 + i * 0.4)` } }],
-  each: { blade: { kind: "form", properties: { radius: `${high} * (0.6 + 0.7 * hash(i + ${seed + 4}))`, points: 2, pinch: 0.7, round: 0.7, stretch: 0.2, "fill.l": light, "fill.c": 0.055, "fill.h": `150 + 25 * hash(i + ${seed})` } } },
+  steps: [{ set: { x: `18 * (i - 35.5) + 14 * hash(i + ${seed})`, angle: `26 * (hash(i + ${seed + 9}) - 0.5) + 3 * sin(time * 0.7 + i * 0.4)` } }],
+  each: { blade: { kind: "form", properties: { radius: `${high} * (0.6 + 0.7 * hash(i + ${seed + 4}))`, points: 2, pinch: 0.7, round: 0.7, stretch: 0.13, "fill.l": `${light} + 0.05 * hash(i + ${seed + 2})`, "fill.c": 0.06, "fill.h": `150 + 25 * hash(i + ${seed})` } } },
 });
 const tree = (x: number, size: number) => ({ kind: "form", properties: { radius: { rest: size }, points: { rest: 7 }, pinch: { rest: 5 }, round: { rest: 3 }, x: { rest: x }, y: { rest: 92 - size * 0.6 }, ...colour("fill", 0.14, 0.035, 190) } }) as const;
 
@@ -130,8 +133,8 @@ const MEADOW: EntityDefinition = {
       each: { star: { kind: "disc", properties: { radius: "0.6 + 1.1 * hash", "fill.l": 0.88, "fill.c": 0.04, "fill.h": "200 + 100 * hash", opacity: 0.8 } } },
     },
     land: ridge(2, 105, 26, 0.17, 0.05, 165),
-    "back grass": grass(1, 150, 44, 0.24),
-    "front grass": grass(70, 252, 78, 0.115),
+    "back grass": grass(1, 150, 44, 0.27),
+    "front grass": grass(70, 285, 92, 0.16),
   },
   properties: {},
   nodes,
@@ -146,7 +149,7 @@ const MEADOW: EntityDefinition = {
   racks: {
     ...racks,
     glade: { behaviour: "pulse", on: "lit", in: { beat: "as one" }, knobs: { rise: 0.06, fall: 1 }, moves: [{ to: "lit.strength", scale: 0.42 }, { to: "back grass › blade (each).fill.l", scale: 0.22 }, { to: "land › hill (each).fill.l", scale: 0.13 }] },
-    settles: looks("", "together", "dusk", [{ to: "dusk.fill.h", scale: -150 }, { to: "stars (path).opacity", scale: 0.2 }, { to: "back grass › blade (each).fill.l", scale: 0.06 }, { to: "night.level", scale: 0.1 }]),
+    settles: looks("", "together", "dusk", [{ to: "front grass › blade (each).fill.l", scale: 0.05 }, { to: "dusk.fill.h", scale: -150 }, { to: "stars (path).opacity", scale: 0.2 }, { to: "back grass › blade (each).fill.l", scale: 0.06 }, { to: "night.level", scale: 0.1 }]),
     hides: looks("", "hiding", "dusk", [{ to: "dusk.strength", scale: -0.25 }, { to: "night.level", scale: -0.07 }]),
   },
   exposes: { properties: [], events },
