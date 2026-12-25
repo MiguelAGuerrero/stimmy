@@ -60,6 +60,7 @@ import { catchAct, caught, ontoBar, periodFor, pulseOf, retime, startCatch, type
 import { startDrag } from "./gestures.ts";
 import type { Place } from "./hand.ts";
 import { icon } from "./icons.ts";
+import { backButton, backCloses } from "./sheet-back.ts";
 import { momentary, type Undo } from "./momentary.ts";
 import { emptyView } from "./empty-view.ts";
 import { createLoopEditor, LONG_PRESS } from "./loop-editor.ts";
@@ -127,6 +128,8 @@ export type Thing =
       readonly entities: readonly string[];
       /** Where its copies are, from its middle, for one where a touch lands matters: its zone is a map of them. */
       readonly map?: () => readonly Place[];
+      /** Where what it is made of is, for one without a map: seen on its zone, and no more. */
+      readonly picture?: () => readonly Place[];
     }
   | { readonly key: string; readonly name: string; readonly sound: string };
 
@@ -153,12 +156,16 @@ export interface LooperHooks {
   readonly empty?: readonly HTMLElement[];
   /** Bring a sound in, for a part of Mix that has none to work on. */
   readonly bring?: () => void;
+  /** Take a sound off the pad, and out of the scene; it stays in the library. */
+  readonly takeOff?: (sound: string) => void;
   /** Controls put last in the modifiers' row: the way back to Edit (main.ts). */
   readonly trail?: readonly HTMLElement[];
   /** The pad folded or opened by its grip: the scene fills what it leaves. */
   readonly folded?: (folded: boolean) => void;
   /** Fade out what plays of a sound over `seconds`, or of every sound with no `source`: Play was left. */
   readonly fadeSounds: (seconds: number, source?: string) => void;
+  /** Say a short thing to the person. */
+  readonly say: (text: string) => void;
   /** Set it, from tap tempo. */
   readonly setPeriod: (period: number) => void;
 }
@@ -177,10 +184,12 @@ export interface Looper {
   active(): boolean;
   /**
    * Play mode ended: what is caught is dropped, what is pressed let go, and Mix
-   * closes. Loops and sounds fade out; the loops wait on their zones for `enter`.
+   * closes. Loops and sounds fade out and end: none outlasts the time in Play it was made in (the owner).
    */
   leave(): void;
-  /** Play mode began: the loops play again, where the clock says they are. */
+  /** End every loop now, with no fade: the scene is held behind the launcher, where nothing steps. */
+  end(): void;
+  /** Play mode began, its pad empty. */
   enter(): void;
 }
 
@@ -242,7 +251,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   /** Whether what loops record lands on the adaptive grid. */
   let aligned = true;
   let count = 0;
-  /** Set once Play is left: seconds of the fade still to go (0, faded: the loops wait), and the sounds loops started in it, which fade with it. */
+  /** Set once Play is left: seconds of the fade still to go (0, faded: the loops have ended), and the sounds loops started in it, which fade with it. */
   let away: { left: number; readonly started: Set<string> } | undefined;
   /** Do a loop's or an effect's act, softer as Play fades out. */
   const perform = (act: Act) => {
@@ -351,9 +360,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   const keep = el("button", "mix-chip xy-lock", "🔒 Keep");
   keep.setAttribute("aria-pressed", "false");
   keep.setAttribute("aria-label", "Keep: lifting leaves the loops where the pad put them");
-  const closeButton = el("button", "mix-close", "✕");
-  closeButton.setAttribute("aria-label", "Close Mix");
-  head.append(title, tempo, grid, keep, closeButton);
+  const closeButton = backButton();
+  head.append(closeButton, title, el("span", "le-grow"), tempo, grid, keep);
   const TABS = [
     { id: "loops", name: "Loops" },
     { id: "effects", name: "Effects" },
@@ -484,14 +492,23 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   };
   const openMix = (at: Tab = tab) => {
     sheet.hidden = false;
+    mixBack.opened();
     setTab(at);
   };
   const closeMix = () => {
     sheet.hidden = true;
+    mixBack.closed();
     trigsOpen = false;
     showAll();
   };
+  const mixBack = backCloses(closeMix);
   closeButton.addEventListener("click", closeMix);
+  window.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || event.defaultPrevented || (!editor.isOpen() && sheet.hidden)) return;
+    event.preventDefault();
+    if (editor.isOpen()) editor.close();
+    else closeMix();
+  });
 
   // ---- The loop editor: a sheet of its own, as Mix is ----
   const editor = createLoopEditor({
@@ -610,7 +627,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     readonly presses: Map<string, number | undefined>;
     /** Its copies drawn where they are, for a thing with a map; `fit` is how its places lie on it (`onZone`). */
     readonly map: SVGSVGElement;
-    fit?: MapFit;
+    fit?: MapFit | undefined;
     /** The room its copies take, and when that was worked out, in milliseconds. */
     room?: { readonly of: MapRoom; readonly at: number };
     /** Where each finger landed on the thing, for a hold to give too. */
@@ -674,7 +691,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   };
   /** A zone's map drawn: each copy a dot, all of them fitted to the zone, a pixel of the scene the same both ways. */
   const drawMap = (zone: Zone) => {
-    const points = "map" in zone.thing ? zone.thing.map?.() : undefined;
+    const touched = "map" in zone.thing ? zone.thing.map?.() : undefined;
+    const points = touched ?? ("picture" in zone.thing ? zone.thing.picture?.() : undefined);
     zone.element.classList.toggle("mapped", points !== undefined);
     if (points === undefined || points.length === 0) {
       zone.fit = zone.room = undefined;
@@ -685,7 +703,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     if (width === 0) return;
     const at = performance.now();
     zone.room = { of: roomFor(points, zone.room?.of, (at - (zone.room?.at ?? at)) / 1000), at };
-    const { scale, x, y } = (zone.fit = fitIn(zone.room.of, width, height));
+    const { scale, x, y } = fitIn(zone.room.of, width, height);
+    zone.fit = touched === undefined ? undefined : { scale, x, y };
     const d = points.map((p) => `M${(p.x * scale + x).toFixed(1)} ${(p.y * scale + y).toFixed(1)}h0`).join("");
     let dots = zone.map.querySelector("path");
     if (dots === null) zone.map.append((dots = document.createElementNS(SVG, "path")));
@@ -736,6 +755,15 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     const undo = el("button", "zone-undo", "↶ Undo");
     undo.hidden = true;
     element.append(map, label, badge, marksBox, ringButton, catchSvg, undo);
+    // A sound was brought here, and is taken off here; a shape is the scene's own.
+    if ("sound" in thing && hooks.takeOff !== undefined) {
+      const { sound } = thing;
+      const off = el("button", "zone-off");
+      off.append(icon("x"));
+      off.title = off.ariaLabel = `Take ${thing.name} off`;
+      off.addEventListener("click", () => hooks.takeOff!(sound));
+      element.append(off);
+    }
     const zone: Zone = { thing, element, label, badge, ringButton, marks, catching: catchSvg, undo, presses: new Map(), map, landed: new Map() };
     const drags = new Map<number, ReturnType<typeof startDrag>>();
     // A finger anywhere on it but its buttons plays it, as the finger comes down.
@@ -928,7 +956,10 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     retime(c, at, next / old, shift);
     beats = at + shift;
     wallAt = seconds();
-    if (next !== old) hooks.setPeriod(next);
+    if (next !== old) {
+      hooks.setPeriod(next);
+      hooks.say(`Tempo ${Math.round(bpm(next))} BPM, from your loop`);
+    }
     return at + shift;
   };
   /**
@@ -1349,6 +1380,11 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     xyKept.delete(ring);
     if (chosen === ring) choose(undefined);
     showAll();
+  };
+  /** Every loop ended, with its echoes and repeats. */
+  const endAll = () => {
+    for (const ring of [...rings]) removeRing(ring);
+    forgetEchoes(fx, () => true);
   };
   /** Play `loop` on a ring in step with the clock; what it held is let go. */
   const reshapeRing = (ring: Ring, loop: Loop) => {
@@ -1937,15 +1973,10 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
         // A sound may start a moment after it is asked to, so each is looked for until the fade ends.
         for (const source of away.started) hooks.fadeSounds(Math.max(away.left, 0.05), source);
         if (away.left === 0) {
-          for (const ring of rings) {
-            for (const act of letGo(ring.play)) acts.apply(act);
-            endRepeats(fx, ring.play.owner);
-          }
-          forgetEchoes(fx, () => true);
+          endAll();
         }
       }
-      // Faded out, the loops wait for Play.
-      if (away?.left !== 0) for (const ring of [...rings]) {
+      for (const ring of [...rings]) {
         for (const act of advance(ring.play, d)) perform(act);
         // Faded out by its decay: it ends by itself.
         if (ring.play.faded) removeRing(ring);
@@ -1970,8 +2001,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       showAll();
       editor.update();
     },
-    // While catching, the clock must run under what is caught. A muted loop keeps its time, so it counts too. Faded out in Edit, loops wait and count for nothing.
-    active: () => (rings.length > 0 && away?.left !== 0) || busy(fx) || catching !== undefined,
+    // While catching, the clock must run under what is caught. A muted loop keeps its time, so it counts too.
+    active: () => (rings.length > 0) || busy(fx) || catching !== undefined,
     // Leaving Play: nothing caught is kept, nothing stays pressed or on, and what plays fades out.
     leave() {
       if (away === undefined) {
@@ -1988,15 +2019,14 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       closeMix();
       showAll();
     },
+    end: endAll,
     enter() {
       if (away === undefined) return;
-      const waited = away.left === 0;
+      // Back before they had faded, or while the scene was paused: they end all the same.
+      endAll();
       away = undefined;
-      // Back before they had faded: they never stopped.
-      if (!waited) return;
       // The clock may have rested with the page: it carries on from here.
       wallAt = seconds();
-      for (const ring of rings) for (const act of reshape(ring.play, ring.play.loop, now())) acts.apply(act);
     },
   };
 }

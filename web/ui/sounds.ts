@@ -236,6 +236,8 @@ export interface Sounds {
   bring(by: "import" | "make", from: Begun): void;
   /** The scene's sounds, as a list, or `id` open to edit, ‹ then going back to where that was asked for. */
   manage(id?: string): void;
+  /** Take a sound out of the scene; it stays in the library. Gives back a way to put it back where it was. */
+  takeOut(id: string): () => void;
   /** Play was entered: what was begun there is over. */
   played(): void;
 }
@@ -859,6 +861,11 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   });
 
   /** Each sound's row, kept from one showing to the next so focus and touches survive (rows are updated, not rebuilt). */
+  /** Out of the scene, and still in the library; gives back a way to put it back. */
+  const takeOut = (id: string) => {
+    player.stop(id);
+    return library.takeOut(id);
+  };
   const rows = new Map<string, { row: HTMLLIElement; play: HTMLButtonElement; name: HTMLButtonElement; about: HTMLElement; del: HTMLButtonElement; }>();
   const rowOf = (id: string) => {
     let found = rows.get(id);
@@ -869,7 +876,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     const play = button("play");
     const name = button("name");
     const del = button("delete");
-    del.append(icon("trash"));
+    // Taken out, not deleted: a bin is for what is gone for good, as in Import.
+    del.append(icon("x"));
     const about = Object.assign(document.createElement("span"), { className: "about" });
     // Each reads the sound as it is now, not as it was when the row was made.
     const current = () => sounds.find((sound) => sound.id === id);
@@ -886,9 +894,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     del.addEventListener("click", () => {
       const record = current();
       if (record === undefined) return;
-      // Out of the scene, and still in the library.
-      player.stop(id);
-      const back = library.takeOut(id);
+      const back = takeOut(id);
       const [undoButton] = say(`${record.name} taken out of this scene.`, {
         label: "Undo",
         act: () => {
@@ -1338,6 +1344,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       hooks.changed();
     },
     scene: () => library.scene(),
+    takeOut,
     bring(by, from) {
       begun = from;
       if (by === "import") return library.open();

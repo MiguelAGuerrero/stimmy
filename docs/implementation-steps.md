@@ -5247,3 +5247,50 @@ From a review by two agents who used the app without having read about it: the f
 - **An effect in the list opens on its values** (Appearance), with nothing that lays it out in copies. The error behind it is gone too: a path of effects was taken for an effect itself (`componentKind`, `src/scene/entity.ts`).
 
 Checked: type check, tests (`test/drafts.test.ts`, `test/loop.test.ts`, `test/layers.test.ts`), build; on an emulated iPhone 13, each of the four as the review had it, a sound left by Back and by a reload, and one kept in a built-in scene. Not tried on a real phone.
+
+### Step 423: a scene opens in the editor, loops end with Play, and the drawer's controls hold still
+
+More of the review of step 422, with the owner's rulings on what had been decided without him.
+
+- **A scene always opens in the editor** (the owner: "It should always land in the editor"): from its card, last opened, a reload, or back to the one behind the launcher, which is put in Edit as it is left. The mode is no longer kept anywhere (`stimmy.mode` is gone), and a card's menu has no Edit of its own.
+- **A loop ends with the time in Play it was made in**, faded as Play is left; the pad is empty in the next. It used to wait on its zone.
+- **A slider with no top of its own keeps its track** (`steady`, `web/ui/number.ts`): the thumb stays where it is let go of and the same drag gives as much again, where each made a new track with the thumb back in its middle. Past its end there is further to go.
+- **A value's tile is dragged** (`slides`, `web/ui/value-tiles.ts`): its level follows the finger, finer further down, and a touch that stays opens it. It read as a swipe out of the shape before. In the collapsed drawer's row a drag still scrolls.
+- **The open value is over the tiles beside it**, which showed through it and took its touches where they wrapped onto a second row.
+- **Two states show how to join them**: each in the list has its dashed "goes to", as a state opened has. A state given another's name is numbered.
+- **What was just added is the row in the band** when its list is gone back to, and so is whatever was gone up from (`beginAt`, `web/ui/focus.ts`). A group gone into has no row in the band until one is brought to it, so the tabs are of what the title names (step 295's own rule for none).
+- **A shape added over others is in a hue of its own** (`hued`, `web/ui/compose.ts`), each as far round the wheel from those before as can be. The first is as it was. The emitter called wave, like a path, is pinwheel.
+
+Checked: type check, tests (`test/number.test.ts`, `test/chart-edits.test.ts`), build; on an emulated iPhone 13, each of these. Not tried on a real phone.
+
+### Step 424: a layout, told from what it holds (the owner: "How do you distinguish between editing the entire layout versus editing its components?", then "Let's do layout row")
+
+In a layout's list only its components had rows, so the first was lit and the views were its own, while the scene drew the layout's box and handles.
+
+- **A Layout row** (`LayerRow.whole`, `web/ui/layers-panel.ts`; Path on a curve) stands over the components, which are set in under it. It is lit as the layout is come to.
+- **A touch on a row lights it, and goes nowhere**: the views are its own there and then. Touched again, or swiped, a component is gone into. Only in a layout's list; the others go in on a touch as before.
+- **The scene follows the row** (`aimed`, `web/ui/focus.ts`): on the layout, every copy lit, with its box and rooms; on a component, one copy lit and its own box and handles, dragged without going in.
+- **A touch on the scene chooses the same way**: a copy lights its component, another copy is shown instead, beside them is the layout. So a group that answers touches plays them in Edit only with a view of it open, or with Try (`playTouched`).
+- **Over the views, what they are of**: "Editing the layout", "Editing bar, all 13 change". With a view open, the layout and its components are side by side over the values (`showPair`), and going between them keeps the view where both have it. Two whole rows would have left no room for the values.
+- Not in the component editor (Edit alone), where there is no layout, nor with the drawer at its lowest, a toolbar.
+
+Checked: type check, tests, build; on an emulated iPhone 13 (Bars, Garden, Mandala), at 320×568, on its side and at 1280×800: rows and copies touched, the views opened and gone between, a handle dragged from the list, back, and Edit alone. Not tried on a real phone.
+
+### Step 425: a way off, a way back, and names (the owner: "the rest ensure they're all addressed")
+
+From the same review, what was left of it: sounds, presets, sheets, keys, and the small things.
+
+- **A sound's zone has a ×** on the pad: off this scene, with Put back; it stays in the library. In the Sounds list too it is ×, and a bin only where it is deleted for good. The sounds are managed from a row at the end of a voice's own, not from a choice among them.
+- **Find taps and Find holds add what is missing** (`unmarked`, `web/sources/marks.ts`); what is marked already stays.
+- **A built-in scene, edited, says what it became** ("Saved as Sunburst 2"), and undoing everything drops the copy. Back to how it opened (once Reset changes) says so, with Undo. New scene opens the empty one there is. A scene is never called what another is: it is numbered.
+- **One way out of every sheet**: ‹ first in its head, the browser's Back, and Escape (`backCloses`, `backButton`, `web/ui/sheet-back.ts`; `putAway`, `web/ui/shell.ts`).
+- **The usual keys on a chosen shape**: Delete, the arrows (ten with Shift), Ctrl or ⌘ D, Escape. A press on the scene takes the keys from the tab last used.
+- **Add's pictures say their names** under a finger, which slides to another and adds where it lifts (`named`, `web/ui/add-columns.ts`).
+- **A value stays where it is as it is linked**: its slider and field in place, what could move it under it.
+- **Every zone shows its thing**: one without a map has a picture of where its parts are (`picture`, `web/ui/looper.ts`).
+- **Paused, one button is Play**: the other is a sign for going on, and the scene keeps its name on a phone. Roll and Echo are outlined only when they are on. A loop that sets the tempo says so. A lane's Clear is no longer where Record was. A group's stretch is called that, a width being in pixels. "canvas" is called what the scene is. What is put in is new, not changed.
+- On a phone on its side, the view's tools and the layers' names are in sight.
+
+Not done: the line on how to play each scene, which a phone never shows (step 191: no explanatory text; the owner's to decide). A second motion of a kind is "spins 2" in Motions and `spins()` in a formula, which names what it calls.
+
+Checked: type check, tests (`test/marks.test.ts`, `test/mine.test.ts`), build; on an emulated iPhone 13, upright and on its side, and on a desktop for the keys. Not tried on a real phone.

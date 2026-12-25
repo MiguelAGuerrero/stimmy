@@ -26,6 +26,7 @@
 // loops it moved. Keys: ← and → nudge, Delete removes the selection.
 
 import { emptyView } from "./empty-view.ts";
+import { backButton, backCloses } from "./sheet-back.ts";
 import type { Target } from "../acts.ts";
 import { copy, editable, hitsOf, move, quantize, remove, slide, snapped, strengthen, stretch, type Hit } from "../sources/edit.ts";
 import { CONDITIONS, cut, type Condition, type Loop, type LoopPlay } from "../sources/loop.ts";
@@ -50,7 +51,7 @@ export interface LoopEditorHooks {
   readonly holds: (target: Target) => boolean;
   /** A hit's colour, by what it plays. */
   readonly colour: (target: Target) => string;
-  /** Done: the sheet closed. */
+  /** The sheet closed. */
   readonly closed: () => void;
   /** Begin a new loop on the pad. */
   readonly record: () => void;
@@ -102,8 +103,8 @@ export function createLoopEditor(hooks: LoopEditorHooks): LoopEditor {
   const title = el("b", "mix-title", "Edit loops");
   const undoButton = el("button", "mix-chip le-undo", "↶");
   undoButton.setAttribute("aria-label", "Undo the last change");
-  const done = el("button", "mix-chip le-done on", "Done");
-  head.append(title, el("span", "le-grow"), undoButton, done);
+  const done = backButton();
+  head.append(done, title, el("span", "le-grow"), undoButton);
   const tools = el("div", "le-tools");
   const snapChip = el("button", "mix-chip le-snap");
   const quantizeChip = el("button", "mix-chip le-quantize");
@@ -585,8 +586,10 @@ export function createLoopEditor(hooks: LoopEditorHooks): LoopEditor {
     preview = undefined;
     selected = [];
     undo.length = 0;
+    back.closed();
     hooks.closed();
   };
+  const back = backCloses(close);
   done.addEventListener("click", close);
 
   return {
@@ -597,6 +600,7 @@ export function createLoopEditor(hooks: LoopEditorHooks): LoopEditor {
       preview = undefined;
       current = id;
       element.hidden = false;
+      back.opened();
       prepare();
       draw();
       element.focus({ preventScroll: true });

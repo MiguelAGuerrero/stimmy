@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { arrowStep, counted, decimalsFor, fallbackScale, fineFactor, fromFraction, placeScale, rounded, toFraction } from "../web/ui/number.ts";
+import { arrowStep, counted, decimalsFor, fallbackScale, fineFactor, fromFraction, placeScale, rounded, steady, toFraction } from "../web/ui/number.ts";
 import { LIBRARY } from "../src/library/index.ts";
 
 test("a straight track maps a value to its share and back, held to the ends", () => {
@@ -36,8 +36,8 @@ test("a dragged value is rounded to what its track can show", () => {
 });
 
 test("a number with no range of its own starts in the middle of its track", () => {
-  assert.deepEqual(fallbackScale(0.25), { min: 0, max: 1 });
-  assert.deepEqual(fallbackScale(4.5, 0.1), { min: 0.1, max: 9 });
+  assert.deepEqual(fallbackScale(0.25), { min: 0, max: 1, loose: true });
+  assert.deepEqual(fallbackScale(4.5, 0.1), { min: 0.1, max: 9, loose: true });
   assert.deepEqual(fallbackScale(4.5, 0.1, 20, true), { min: 0.1, max: 20, log: true });
 });
 
@@ -69,4 +69,18 @@ test("a place has no ends: its track is longer than wherever it is, and goes on 
   }
   assert.equal(fromFraction(1.5, placeScale(0)), 400);
   assert.equal(fromFraction(1.5, { min: -200, max: 200 }), 200);
+});
+
+test("a number with no top of its own keeps its track from one drag to the next", () => {
+  const at = (value: number) => steady("disc.scale", value, fallbackScale(value));
+  assert.equal(at(1).max, 2);
+  assert.equal(at(1.6).max, 2);
+  assert.equal(at(0.4).max, 2);
+  // Dragged to its end, there is further to go.
+  assert.equal(at(2).max, 4);
+  assert.equal(at(1).max, 4);
+  // Too small to tell from nothing on it: a track of its size.
+  assert.equal(at(0.05).max, 1);
+  // One that has its ends keeps to them.
+  assert.equal(steady("disc.alpha", 0.5, fallbackScale(0.5, 0, 1)).max, 1);
 });

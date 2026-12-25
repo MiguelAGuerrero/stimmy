@@ -164,7 +164,7 @@ function rowsOf(hooks: ExpressionHooks, value: Value, expression: Expression, la
     why.textContent = refused ?? "";
     return refused;
   };
-  const ends = knob?.min !== undefined && knob.max !== undefined && measure === undefined ? { min: Math.min(knob.min, base), max: Math.max(knob.max, base) } : fallbackScale(base, Math.min(0, 2 * base), Math.max(1, 2 * Math.abs(base)));
+  const ends = knob?.min !== undefined && knob.max !== undefined && measure === undefined ? { min: Math.min(knob.min, base), max: Math.max(knob.max, base) } : fallbackScale(base, Math.min(0, 2 * base));
   let box = plain;
   let moving: (() => void) | undefined;
   if (typeof value.at?.written === "string") {

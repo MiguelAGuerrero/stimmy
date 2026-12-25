@@ -34,6 +34,25 @@ export interface Scale {
   readonly whole?: boolean;
   /** Its ends are only where the track is now, of a number that has none (a place): the least the track reaches either way. */
   readonly open?: number;
+  /** Its top was worked out from the value, which has none of its own: it holds still between edits (`steady`). */
+  readonly loose?: boolean;
+}
+
+/** The track each number with no top of its own was last on, by its key. */
+const TRACKS = new Map<string, Scale>();
+/**
+ * The track the number `key` was on, while `value` still sits well on it: a
+ * drag let go of leaves the thumb where it was put, and the next goes as far
+ * for as much. Past nineteen twentieths of it, or too small to tell from its start, it is
+ * made again round the value.
+ */
+export function steady(key: string | undefined, value: number, scale: Scale): Scale {
+  if (key === undefined || scale.loose !== true) return scale;
+  const was = TRACKS.get(key);
+  const f = was === undefined || was.min !== scale.min || was.log !== scale.log || was.whole !== scale.whole ? undefined : (value - was.min) / (was.max - was.min);
+  if (was !== undefined && f !== undefined && f < 0.95 && (f > 0.02 || value === was.min)) return was;
+  TRACKS.set(key, scale);
+  return scale;
 }
 
 /** `scale` for a count when `whole`: whole numbers only. */
@@ -95,7 +114,7 @@ export function rounded(value: number, scale: Scale): number {
 export function fallbackScale(value: number, min?: number, max?: number, log = false): Scale {
   const lo = min ?? 0;
   const hi = max ?? Math.max(lo + 1, 2 * Math.abs(value), lo * 10);
-  return log && lo > 0 ? { min: lo, max: hi, log } : { min: lo, max: hi };
+  return { min: lo, max: hi, ...(log && lo > 0 ? { log } : {}), ...(max === undefined ? { loose: true } : {}) };
 }
 
 /** Whether a finger or the mouse is holding any number's thumb now. */
@@ -236,8 +255,8 @@ function choiceControl(options: NumberOptions, choices: readonly string[]): Numb
 /** One number: a field on a slider. */
 export function numberControl(options: NumberOptions): NumberControl {
   if (options.choices !== undefined) return choiceControl(options, options.choices);
-  let scale = options.scale;
   let value = options.value;
+  let scale = steady(options.key, value, options.scale);
   const root = el("div", "num");
   const why = el("p", "num-why");
   why.setAttribute("role", "status");

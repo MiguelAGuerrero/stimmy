@@ -25,7 +25,7 @@ try {
     window.addEventListener("pageshow", (event) => {
       if (event.persisted) location.reload();
     }, { signal: launching.signal });
-    // The first scene opened to play runs in this page: the touch on its card
+    // The first scene opened runs in this page: the touch on its card
     // starts its sound, which another page would have to wait for a touch of its own to do.
     openHere((name, url) => {
       if (sounds(SCENES[name]?.scene)) startEarly();

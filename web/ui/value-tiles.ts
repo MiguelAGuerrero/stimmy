@@ -9,6 +9,7 @@
 
 import { el } from "./dom.ts";
 import { icon, valueIcon } from "./icons.ts";
+import { fineFactor, fromFraction, grab, heldIn, toFraction } from "./number.ts";
 
 /** A number's row in a view. */
 export interface ValueRow {
@@ -63,10 +64,61 @@ export function valueTile(row: ValueRow, { movers, armed, open }: TileOptions): 
   const colour = armed ?? mover?.colour;
   if (colour !== undefined) element.style.setProperty("--c", colour);
   element.setAttribute("aria-label", [armed === undefined ? row.label : `Link here: ${row.label}`, value, ...movers.map((it) => it.label)].join(", "));
-  element.addEventListener("click", open);
   const at = (mark: string) => row.element.querySelector<HTMLElement>(`.num-rail > ${mark}`);
+  const slid = slides(element, row, () => (level.style.width = at(".num-thumb")?.style.left ?? "0"));
+  // Let go of after a drag, it is not opened too.
+  element.addEventListener("click", (event) => event.timeStamp - (slid?.at ?? -Infinity) > 60 && open());
   level.style.width = at(".num-thumb")?.style.left ?? "0";
   return { element, now: () => (level.style.width = at(".num-now")?.style.left ?? level.style.width) };
+}
+
+/**
+ * A drag across a tile moves its value, as its picture says it would: its
+ * level follows the finger, finer further down, as on the slider it stands
+ * for. A touch that stays opens it. When it last was; nothing for one that is not a number (a choice).
+ */
+function slides(tile: HTMLButtonElement, row: ValueRow, moved: () => void): { readonly at: number } | undefined {
+  const number = heldIn(row.element);
+  const field = row.element.querySelector<HTMLInputElement>(".num-field");
+  if (number === undefined || field === null) return undefined;
+  const last = { at: -Infinity };
+  tile.classList.add("slides");
+  tile.addEventListener("pointerdown", (event) => {
+    // A formula's number is one of the things in it; and in the tray a drag scrolls along the values.
+    if (event.button !== 0 || tile.matches(".fx-tile, .canvas-views > *")) return;
+    const { bottom, width } = tile.getBoundingClientRect();
+    let [x, f] = [event.clientX, toFraction(number.value, number.scale)];
+    let letGo: (() => void) | undefined;
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== event.pointerId) return;
+      if (letGo === undefined) {
+        if (Math.abs(e.clientX - x) < 8) return;
+        x += 8 * Math.sign(e.clientX - x);
+        letGo = grab();
+        tile.setPointerCapture(e.pointerId);
+      }
+      f += ((e.clientX - x) / width) * fineFactor(Math.max(e.clientY - bottom, 0));
+      if (number.scale.open === undefined) f = Math.min(Math.max(f, 0), 1);
+      x = e.clientX;
+      number.drag(fromFraction(f, number.scale));
+      tile.querySelector("b")!.textContent = field.value;
+      moved();
+    };
+    const done = (e: PointerEvent) => {
+      if (e.pointerId !== event.pointerId) return;
+      ended.abort();
+      if (letGo === undefined) return;
+      last.at = e.timeStamp;
+      number.drop();
+      letGo();
+    };
+    const ended = new AbortController();
+    const { signal } = ended;
+    tile.addEventListener("pointermove", move, { signal });
+    tile.addEventListener("pointerup", done, { signal });
+    tile.addEventListener("pointercancel", done, { signal });
+  });
+  return last;
 }
 
 /** The last seconds of what a row shows now, drawn as it goes. */

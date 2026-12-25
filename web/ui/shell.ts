@@ -29,6 +29,7 @@
 //   [data-close]          closes the panel it is in: back to the scene, or to Debug from what Debug opened on a phone
 //   [data-split="side"]   a handle that resizes the right or bottom split
 
+import { backCloses } from "./sheet-back.ts";
 import { PHONE } from "../room.ts";
 import { icon } from "./icons.ts";
 
@@ -140,6 +141,8 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
   /** In Play, whether the Sounds stand over the pad. */
   let overPad = false;
 
+  const back = backCloses(() => void putAway());
+
   const showing = (name: Panel): boolean => {
     if (mode === "play") return name === "scene" || (name === "sounds" && overPad);
     if (phone.matches) {
@@ -155,6 +158,9 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
   /** Show what the state says, and tell the page unless this is the first time. */
   const apply = (notify = true) => {
     if (mode !== "play") overPad = false;
+    // The browser's back closes what is over the scene, as Escape does.
+    if (overPad || (mode === "edit" && phone.matches && drawer !== null)) back.opened();
+    else back.closed();
     root.dataset.mode = mode;
     root.toggleAttribute("data-over-pad", overPad);
     for (const name of ["inspector", "graph", ...DOCK] as Panel[]) panel(name).hidden = !showing(name);
@@ -250,14 +256,25 @@ export function attachShell(root: HTMLElement, initial: Mode, onChange: () => vo
     apply();
   };
   for (const button of root.querySelectorAll("[data-close]")) button.addEventListener("click", close);
-  window.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape") return;
-    if (overPad) return root.querySelector<HTMLElement>(".import-back")?.click();
-    if (mode === "play") return;
+  /** Out of what is over the scene, a level at a time; whether there was any. */
+  function putAway(): boolean {
+    if (overPad) {
+      root.querySelector<HTMLElement>(".import-back")?.click();
+      return true;
+    }
+    if (mode === "play") return false;
     // A sheet over its drawer (an open sound) closes first, back to the drawer.
     const over = phone.matches ? root.querySelector<HTMLElement>("[data-covers] .back") : null;
-    if (over !== null && over.offsetParent !== null) return over.click();
-    if ((phone.matches && drawer !== null) || (!phone.matches && centre === "graph")) close();
+    if (over !== null && over.offsetParent !== null) {
+      over.click();
+      return true;
+    }
+    if (!((phone.matches && drawer !== null) || (!phone.matches && centre === "graph"))) return false;
+    close();
+    return true;
+  }
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !event.defaultPrevented && putAway()) event.preventDefault();
   });
   phone.addEventListener("change", () => apply());
 

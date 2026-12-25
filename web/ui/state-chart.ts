@@ -192,6 +192,8 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   /** What is ready made, shown; and the states a new arrow may go to. */
   let ready = false;
   let joining = false;
+  /** In the list, the state asked where else it goes. */
+  let joiningFrom: string | undefined;
   /** The property a state is to change by a value, that value still to be picked. */
   let pending: Knob | undefined;
   let finds: Selector | undefined;
@@ -1506,7 +1508,13 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     const out = ids.flatMap((id) => {
       const its = Object.keys(chart.arrows).filter((arrow) => chart.arrows[arrow]!.from === id);
       // Listed, a state is a row of its own with its bin, and its arrows under it with theirs (step 405).
-      return all ? [el("div", "chart-row-way", pillOf(id), el("span", ""), el("span", ""), bin(`Remove ${chart.states[id]!.name}`, () => void removed(id))), ...its.map((arrow) => row(arrow, false))] : its.map((arrow, k) => row(arrow, k === 0));
+      // With two, where it goes is there to be said: nothing plays until they are joined.
+      const goes = ids.length < 2 ? [el("span", ""), el("span", "")] : [button("chart-line add", `${chart.states[id]!.name} goes to another`, () => {
+        joiningFrom = joiningFrom === id ? undefined : id;
+        renderList();
+      }, icon("add"))];
+      if (ids.length >= 2) goes[0]!.setAttribute("aria-expanded", String(joiningFrom === id));
+      return all ? [el("div", "chart-row-way", pillOf(id), ...goes, bin(`Remove ${chart.states[id]!.name}`, () => void removed(id))), ...(joiningFrom === id && ids.length >= 2 ? [joins(id)] : []), ...its.map((arrow) => row(arrow, false))] : its.map((arrow, k) => row(arrow, k === 0));
     });
     if (all || only === undefined) return out;
     const more_ = button("chart-line add", "Goes to another", () => {
@@ -1522,7 +1530,10 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     const had = new Set(Object.values(chart.arrows).filter(({ from }) => from === id).map(({ to }) => to));
     const to = (next: Chart, other: string) => {
       const made = freshId(next);
-      if (changed({ ...next, arrows: { ...next.arrows, [made]: { from: id, to: other, when: [] } } }, undefined, other)) open(made);
+      if (changed({ ...next, arrows: { ...next.arrows, [made]: { from: id, to: other, when: [] } } }, undefined, other)) {
+        joiningFrom = undefined;
+        open(made);
+      }
     };
     return el("div", "chart-chips scroll-x",
       ...Object.keys(chart.states).filter((other) => other !== id && chart.states[other]!.in === box && !had.has(other)).map((other) => chip(chart.states[other]!.name, false, () => to(chart, other))),

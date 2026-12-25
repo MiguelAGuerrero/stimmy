@@ -29,6 +29,8 @@ export interface LayerRow {
   readonly said?: boolean;
   /** How it is tied to the row it goes with: clipped to the one beneath, or the mask of the one above. */
   readonly tie?: "inside" | "outside" | "mask" | undefined;
+  /** What holds the others in the list, itself (a layout over its components): chosen by a touch, never gone into, and so are those under it, gone into by a second touch. */
+  readonly whole?: true;
   /** It holds others, a level down. */
   readonly holds?: boolean;
   /** Where what is dropped on it goes, if anything can. */
@@ -167,9 +169,12 @@ function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[
     then();
   };
   const into = (k: number) => {
+    // Under what holds them, a touch chooses, and goes into what is chosen already.
+    const chosen = pointed === k;
     none = false;
     pos = k;
     place(true);
+    if (rows[k]!.whole === true || (rows[0]!.whole === true && !chosen)) return;
     leave(1, rows[k]!.go);
   };
   // The list is made again at every edit: its place in the band is found once it is in the page.
@@ -199,7 +204,7 @@ function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[
     let speed = 0;
     let seen = { t: performance.now(), p: pos };
     const back = scrub.back();
-    const can = (way: number) => (way > 0 ? rows[pointed] !== undefined : back !== undefined);
+    const can = (way: number) => (way > 0 ? rows[pointed] !== undefined && rows[pointed]!.whole !== true : back !== undefined);
     const move = (e: PointerEvent) => {
       if (e.pointerId !== event.pointerId) return;
       const [dx, dy] = [e.clientX - x0, e.clientY - y0];
@@ -263,6 +268,7 @@ export function layerList(rows: readonly LayerRow[], out?: LayerOut, scrub?: Lay
     if (row.holds === true) name.append(icon("chev"));
     const cell = el("div", `layer-row${row.hidden ? " off" : ""}${row.said === true ? " said" : ""}`, eye);
     cell.dataset.layer = row.id;
+    if (row.whole === true) cell.classList.add("whole");
     if (row.depth > 0) cell.append(Object.assign(el("span", "layer-pad"), { style: `width:${row.depth * 14}px` }));
     if (row.tie !== undefined) {
       const mark = el("span", `layer-clip ${row.tie}`, icon(row.tie === "mask" ? "mask" : "clip"));

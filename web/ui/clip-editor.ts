@@ -59,7 +59,7 @@ import { checkMarks, isSpan, type Mark, type MomentMark, type SpanMark } from ".
 import { ACROSS, addPathPoint, dragAt, drawnPath, movePathPoint, placeAt, removePathPoint, type PathPoint } from "../sources/path.ts";
 import { fillsOf, trimFills, whatIsLeft, type Fill } from "../sources/fill.ts";
 import { riseLane, withRise } from "../sources/rise.ts";
-import { addMoment, addSpan, inOrder, moveEdge, moveMoment, drawStrengths, recordedMarks, removeMark, setMark, strengthThere, type Press, type Stroke } from "../sources/marks.ts";
+import { addMoment, addSpan, inOrder, moveEdge, moveMoment, drawStrengths, recordedMarks, removeMark, setMark, strengthThere, unmarked, type Press, type Stroke } from "../sources/marks.ts";
 import { addPoint, CURVES, curveOf, ease, followLoudness, laneOf, levelAt, moveGroup, movePoint, rangeOfWord, removePoint, removePoints, segmentValue, setCurve, setCurves, setWobble, withLane, nudgeKnob, wobbleFromCrest, wobbleHandles, wobbleOf, WOBBLE_KNOBS, type Curve, type Detail, type LevelLane, type LevelPoint, type Wobble } from "../sources/levels.ts";
 import { PHONE, reveal as revealIn } from "./shell.ts";
 import { createFillEditor, type Filled } from "./fill-editor.ts";
@@ -200,11 +200,11 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
       <div role="group" class="job-actions" aria-label="Actions">
         ${tool("edit-lane", "edit", "Edit", "Edit", true)}
         ${tool("fill-tool", "run", "Span", "Span", true)}
-        ${tool("clear-lane", "trash", "Clear", "Clear")}
         ${tool("wand", "wand", "Find taps", "Find taps")}
         ${tool("record", "record", "Record", "Record marks", true)}
         ${tool("trim", "trim", "Trim", "Trim", true)}
         ${tool("trim-silence", "silence", "Silence", "Trim silence")}
+        ${tool("clear-lane", "trash", "Clear", "Clear")}
       </div>
     </div>
     <div class="selection-bar">
@@ -662,15 +662,18 @@ export function createClipEditor(container: HTMLElement, player: Player, host: C
     const buffer = await host.buffer(it);
     // Another sound chosen while this one decoded: its marks are not written onto that one (46.L4).
     if (record?.id !== it.id) return;
-    // Only the lane in focus is marked again: beats leave holds alone, and the other way round.
+    // Only the lane in focus is marked: beats leave holds alone, and the other way round.
     const found = suggestMarks(volumeCurve(monoSamples(buffer, it.length), buffer.sampleRate), WORDS, undefined, findHits(monoSamples(buffer, it.length), buffer.sampleRate))
       .filter((mark) => isSpan(mark) === (shape === "span"))
       .map((mark) => ({ ...mark, word }));
     const kind = shape === "span" ? "holds" : "taps";
     if (found.length === 0) return host.say(`No ${kind} found in ${it.name}: it is too quiet or too even.`);
     chosen = undefined;
-    change([...it.marks.filter((mark) => mark.word !== word), ...found], it.auto, true);
-    const shown = found.filter(inSight).length;
+    // Those there already stay, put in by hand or found and moved: what is missing is added.
+    const fresh = unmarked(it.marks, found);
+    if (fresh.length === 0) return host.say(`No more ${kind} found in ${it.name}.`);
+    change([...it.marks, ...fresh], it.auto, true);
+    const shown = fresh.filter(inSight).length;
     host.say(`Found ${shown} ${shown === 1 ? kind.slice(0, -1) : kind} in ${it.name}.`, undoAction());
   });
   const zoomTo = (level: number) => {

@@ -76,12 +76,12 @@ import { changed, hasLanes } from "./ui/lanes.ts";
 import { GROUP_COLOURS, modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
-import { askedScene, BUILT_IN, goHome, isMine, keepMode, modeKept, nowScene, pickScene, readMine, rooted, sceneArriving, SCENES } from "./scenes/index.ts";
+import { askedScene, BUILT_IN, goHome, isMine, nowScene, pickScene, readMine, rooted, sceneArriving, SCENES } from "./scenes/index.ts";
 import { forgetScene, saveSceneSounds, saveSceneTempo, sceneSounds, sceneTempo, scenesWith } from "./scenes/sounds.ts";
 import { keepBehind } from "./behind.ts";
 import { forgetStill, keepPlace, sceneIsAt, type Here } from "./opening.ts";
 import { playedRoom, playScale } from "./room.ts";
-import { CANVAS, copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, saveMine, stashDeleted } from "./scenes/mine.ts";
+import { CANVAS, copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, saveMine, stashDeleted, type MineEntry } from "./scenes/mine.ts";
 import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
 import { caught, lineLabel, linesAt, spanOf, type Middle, type MiddleLine } from "./ui/middles.ts";
 import { isAside, type Placing, type Standing } from "./ui/visual-controls.ts";
@@ -257,11 +257,13 @@ function edited(): void {
  * made. A message if the copy could not be kept.
  */
 function ownCopy(scene: SceneDefinition): string | undefined {
+  const of = sceneName;
   try {
     const [pad, tempo] = [sceneSounds(sceneName), sceneTempo(sceneName)];
     const { name, entry } = copyBuiltIn(sceneName, SCENES[sceneName]!.label, scene, { ...(pad === undefined ? {} : { sounds: pad }), ...(tempo === undefined ? {} : { tempo }) });
     SCENES[name] = { label: entry.label, about: "your own scene, kept on this device", scene, mine: true };
     sceneName = name;
+    copied = { of, name, entry };
   } catch (error) {
     return `not saved: ${error instanceof Error ? error.message : String(error)}`;
   }
@@ -273,9 +275,31 @@ function ownCopy(scene: SceneDefinition): string | undefined {
   project.scenes(sceneName, scenesAll());
   // Not under a finger: the edit that made the copy may be a drag still going.
   whenSettled(() => focusBar?.refresh());
-  // What was done, and its Undo, is said already; else, whose scene this is now.
-  if (toast.hidden) say(SCENES[sceneName]!.label);
+  // What was done can be undone from the top bar now: whose scene this is, is news.
+  if (!toast.matches(":not([hidden]):is(.asking, .naming)")) say(`Saved as ${SCENES[sceneName]!.label}`);
   return undefined;
+}
+/** The copy an edit here made of a built-in scene, as it was made: undone to before it, there is no copy. */
+let copied: { readonly of: string; readonly name: string; readonly entry: MineEntry } | undefined;
+/** Everything in the copy undone, and nothing else done to it (a name, a sound, a tempo of its own): it is gone, and this is the built-in scene again. Whether it was. */
+function uncopied(): boolean {
+  if (copied === undefined || sceneName !== copied.name) return false;
+  const now = mineScenes()[sceneName];
+  const own = (entry: MineEntry | undefined) => JSON.stringify([entry?.label, entry?.sounds, entry?.tempo]);
+  if (own(now) !== own(copied.entry)) return false;
+  deleteMine(sceneName);
+  delete SCENES[sceneName];
+  forgetStill(sceneName);
+  sceneName = copied.of;
+  [copied, mine] = [undefined, false];
+  nowScene(sceneName);
+  // Its ↷ stays: what was undone can be done again, in a copy again.
+  docDelete.hidden = true;
+  listScenes();
+  project.scenes(sceneName, scenesAll());
+  whenSettled(() => focusBar?.refresh());
+  say(SCENES[sceneName]!.label);
+  return true;
 }
 /** Back or on to the scene as it was at `at` in the history. */
 function replay(at: number): void {
@@ -293,8 +317,11 @@ function replay(at: number): void {
     }
     history.at = at;
     history.last = 0;
-    saved(scene);
-    forgetStill(sceneName);
+    if (at > 0 || !uncopied()) {
+      const refused = mine ? saved(scene) : ownCopy(scene);
+      if (refused !== undefined) say(refused);
+      forgetStill(sceneName);
+    }
   } catch (error) {
     say(error instanceof Error ? error.message : String(error));
   } finally {
@@ -449,15 +476,25 @@ function shapeThings(): Thing[] {
     if (!live.hears.includes(tap) && !live.hears.includes(hold) && !followsTouch(live)) continue;
     const copy = world.copies[name];
     if (copy === undefined) {
-      things.push({ key: `entity:${name}`, name: live.label ?? name, entities: [name], ...(live.definition.reached === undefined ? {} : { map: () => reachedCopies(name) }) });
+      things.push({ key: `entity:${name}`, name: live.label ?? name, entities: [name], ...(live.definition.reached === undefined ? { picture: () => placesOf(name) } : { map: () => reachedCopies(name) }) });
       continue;
     }
     if (groups.has(copy.group)) continue;
     groups.add(copy.group);
     const group = world.groups[copy.group]!;
-    things.push({ key: `group:${copy.group}`, name: `${group.label ?? copy.group} ×${group.copies.length}`, entities: group.copies });
+    things.push({ key: `group:${copy.group}`, name: `${group.label ?? copy.group} ×${group.copies.length}`, entities: group.copies, picture: () => evenly(group.copies).flatMap((one) => world.placed[one] ?? []) });
   }
   return things;
+}
+/** At most `ZONE_DOTS` of `all`, evenly taken: a pad zone's picture has no room for more. */
+const ZONE_DOTS = 160;
+function evenly<T>(all: readonly T[]): T[] {
+  const each = Math.max(1, all.length / ZONE_DOTS);
+  return Array.from({ length: Math.min(all.length, ZONE_DOTS) }, (_, k) => all[Math.floor(k * each)]!);
+}
+/** Where what `name` is made of is now, from its middle: a pad zone's picture, for one with no map. */
+function placesOf(name: string): GuidePoint[] {
+  return evenly(Object.values(surfaces.places(name)).filter(({ reach }) => reach > 0)).map(({ x, y }) => ({ x, y }));
 }
 /** Where the copies are now that hear a touch by who and order, from the entity's middle: a pad zone's map (src/scene/where.ts). */
 function reachedCopies(name: string): GuidePoint[] {
@@ -501,6 +538,13 @@ const looper = attachLooper(looperElement, acts, {
   empty: bringCards(bringSound),
   bring: () => bringSound("import"),
   trail: [padEdit],
+  say: (text) => say(text),
+  takeOff: (sound) => {
+    const name = sounds?.list().find((it) => it.id === sound)?.name ?? "";
+    const back = sounds?.takeOut(sound);
+    // The top bar's ↶ is of the scene's shapes, and not there in Play.
+    if (back !== undefined) say(`${name} taken off`, [{ label: "Put back", run: back }]);
+  },
   // The scene sits in what the pad leaves: folded, it takes the room back.
   folded: () => requestAnimationFrame(() => resize()),
   touch: BINDINGS.touch,
@@ -635,9 +679,13 @@ scenePick.addEventListener("change", () => {
     return "refused" in made ? say(made.refused) : openPart(made.key, true);
   }
   if (asked === "~rename") {
-    return askName(`Name of this ${sceneKind}`, SCENES[sceneName]!.label, (label) => {
-      const refused = part === undefined ? void renameMine(sceneName, label) : renamePart(part, label);
-      if (typeof refused === "string") return say(refused);
+    return askName(`Name of this ${sceneKind}`, SCENES[sceneName]!.label, (asked) => {
+      let label = asked;
+      if (part === undefined) label = renameMine(sceneName, asked, Object.keys(SCENES).filter((it) => it !== sceneName).map((it) => SCENES[it]!.label));
+      else {
+        const refused = renamePart(part, asked);
+        if (refused !== undefined) return say(refused);
+      }
       SCENES[sceneName] = { ...SCENES[sceneName]!, label };
       listScenes();
       project.scenes(sceneName, scenesAll());
@@ -691,14 +739,14 @@ function keepBack(back: readonly string[]): void {
 /** Open a component to edit it: once the edit before it is kept. */
 function openPart(name: string, fresh = false): void {
   keepBack([...(part === undefined ? [] : partsBack()), sceneName]);
-  setTimeout(() => void (fresh ? choose(name, true) : pickScene(name, { mode: "edit" })), 20);
+  setTimeout(() => void (fresh ? choose(name, true) : pickScene(name, {})), 20);
 }
 /** Back to where the component was opened from. */
 function leavePart(): void {
   const back = partsBack();
   const to = back.pop() ?? "circle";
   keepBack(back);
-  setTimeout(() => pickScene(to, { mode: "edit" }), 20);
+  setTimeout(() => pickScene(to, {}), 20);
 }
 /** A new blank scene; the still of a deleted one whose name it takes is not its. */
 function blank(): string {
@@ -726,8 +774,8 @@ function sceneHere(): Here {
 /** Run another scene. */
 function choose(name: string, fresh = false): void {
   keepSceneAt();
-  // The mode now carries over; a new scene opens in Edit with the library, to add to it.
-  pickScene(name, fresh ? { mode: "edit", add: true } : { mode: shell.mode });
+  // A new scene opens with the library, to add to it.
+  pickScene(name, fresh ? { add: true } : {});
 }
 function scenesAll(): { name: string; label: string; about: string }[] {
   return Object.entries(SCENES).map(([name, { label, about }]) => ({ name, label, about }));
@@ -1207,9 +1255,10 @@ function rootEffects(): readonly EffectNow[] {
   return effectsNow(world.entities[root]!.definition, exposedInto(world, root, rootValues), world.placed[root]!, LIBRARY);
 }
 /** What the editor calls an entity. */
-const labelOf = (name: string) => world.entities[name]!.label ?? name;
+/** A blank scene's one thing is called what the scene is: "canvas" is only its name in the data. */
+const labelOf = (name: string): string => world.entities[name]!.label ?? ((name === "canvas" && document.querySelector<HTMLElement>("#sceneLabel")?.textContent?.trim()) || name);
 /** What the scene is called, as its header says. */
-const sceneLabel = (): string => document.querySelector<HTMLElement>("#sceneLabel")?.textContent?.trim() || labelOf(selected);
+const sceneLabel = (): string => document.querySelector<HTMLElement>("#sceneLabel")?.textContent?.trim() || selected;
 /** The entity that is all the scene holds, if one is. */
 const onlyOne = (): string | undefined => (cardsUnder(undefined).length === 1 && shapesCount() === 1 ? cardsUnder(undefined)[0]!.name : undefined);
 /** The trail and the siblings over All properties, as the focus bar has them (ui/focus.ts): a crumb goes back to the bar, a sibling stays. */
@@ -1296,6 +1345,11 @@ function showPanels(): void {
     controls: controlsLinked,
     lanesLinked: { links: rowLinks, picking: pickingIn("") },
     original: PLACED[name]!.definition,
+    reset: () => {
+      const { definition, racks } = world.entities[name]!;
+      rebuildSized(name, { definition: PLACED[name]!.definition });
+      sayRemoved(name, `${labelOf(name)} is as it opened`, { definition, racks: [...racks] });
+    },
     home: PLACED[name]!.position,
     extent: sceneExtent(),
     setPosition: (position) => {
@@ -1609,8 +1663,8 @@ const transport = attachTransport(document.querySelector("#topbar")!, {
   },
 });
 
-// Which panels show: it opens in Play, as someone uses it to feel better, the
-// site as the installed app; and again where it was left, as apps do (`modeKept`, scenes/index.ts).
+// Which panels show: a scene always opens in the editor, however it was left
+// (the owner: "It should always land in the editor"). Played alone it is in a session (session.ts).
 /** Whether the Graph showed, and on a phone, when last looked at: only its showing draws it again (review finding 36.M5). */
 let shown = "";
 decorateIcons(document);
@@ -1623,7 +1677,7 @@ document.addEventListener("contextmenu", (event) => {
 const sceneArrived = sceneArriving();
 /** The mode when last looked at: only a change of it leaves or enters Play. */
 let modeWas: "edit" | "play" | undefined;
-const shell = attachShell(document.body, sceneArrived?.mode ?? modeKept(), () => {
+const shell = attachShell(document.body, "edit", () => {
   // Play is the experience: it never starts paused.
   if (shell.mode === "play" && transport.paused) transport.setPaused(false);
   if (shell.mode !== modeWas) {
@@ -1635,7 +1689,6 @@ const shell = attachShell(document.body, sceneArrived?.mode ?? modeKept(), () =>
     }
     else looper.leave();
     modeWas = shell.mode;
-    keepMode(shell.mode);
   }
   // Under the Sounds, the pad takes no focus or touch.
   looperElement.inert = shell.mode === "play" && shell.showing("sounds");
@@ -2144,7 +2197,7 @@ function drawGuides(): void {
   const live = world.entities[selected];
   const roots = live?.definition.arrangements ?? {};
   const on = live !== undefined && shell.mode === "edit" && shell.showing("scene") && shownInScene(selected);
-  const focus: Focus = focusBar?.focus ?? { at: "none" };
+  const focus: Focus = aimedNow();
   // Which groups' paths show (docs/mockups/focus-edit.html): the chosen one's, or, with nothing chosen, every one while the Scene panel's lanes show.
   const focusGroup = focus.at === "group" || focus.at === "applying" || focus.at === "wrapping" || focus.at === "filling" || focus.at === "step" || focus.at === "held" ? focus.group
     : focus.at === "part" ? live?.definition.components?.[focus.component]?.made : undefined;
@@ -2436,6 +2489,8 @@ function sidesOfWhole(name: string): Sides {
 /** The box's names of what a path's corners and sides do. */
 const PATH_HANDLES = { corner: "scale", across: "wide", down: "tall" } as const;
 
+/** What the scene shows and shapes: what is chosen, or the component of a layout lit in its list. */
+const aimedNow = (): Focus => focusBar?.aimed ?? { at: "none" };
 function boxNow(live: LiveEntity, focus: Focus): Boxed | undefined {
   const { definition } = live;
   const components = definition.components ?? {};
@@ -2648,8 +2703,8 @@ function handlesNow(): { readonly set: HandleSet; readonly opacity: number } {
   const view = focusBar?.view;
   // A driver in hand may go on any of them.
   // A shape that holds others is a group there: where it is, and no more; its own shape's are a level in.
-  const at = focusBar?.focus;
-  const group = at?.at === "part" && at.own !== true && Object.values(world.entities[selected]?.definition.components ?? {}).some((use) => use.parent === at.component);
+  const at = aimedNow();
+  const group = at.at === "part" && at.own !== true && Object.values(world.entities[selected]?.definition.components ?? {}).some((use) => use.parent === at.component);
   const of: HandleSet = view === undefined ? "all" : HANDLES_OF[view] ?? "none";
   // Tried, the scene is played: nothing on it to drag.
   const shown: HandleSet = triedNow() ? "none" : tray?.current !== undefined ? "all" : !group ? of : of === "all" || of === "place" ? "place" : "none";
@@ -2924,7 +2979,7 @@ const middlesOfWhole = (entity: string, boxed: Boxed): Middles => ({ frame: boxe
 function standing(component: string): Standing | undefined {
   const entity = selected;
   const definition = shownDefinition(entity);
-  const boxed = boxNow({ ...world.entities[entity]!, definition }, focusBar?.focus ?? { at: "none" });
+  const boxed = boxNow({ ...world.entities[entity]!, definition }, aimedNow());
   if (boxed === undefined) return undefined;
   const { width, height } = playedFrame();
   const canvas = { width, height };
@@ -2956,7 +3011,7 @@ function originNow(): { readonly at: Point; readonly to: Point; readonly label: 
   const it = standing(component);
   if (it === undefined || !isAside(it)) return undefined;
   const { x, y } = world.placed[selected]!;
-  const boxed = boxNow({ ...world.entities[selected]!, definition: shownDefinition(selected) }, focusBar.focus);
+  const boxed = boxNow({ ...world.entities[selected]!, definition: shownDefinition(selected) }, aimedNow());
   return boxed === undefined ? undefined : { at: onScreen()({ x: it.origin.x - x, y: it.origin.y - y }), to: boxed.frame, label: it.from };
 }
 function drawOrigin({ at, to, label }: NonNullable<ReturnType<typeof originNow>>, svg: (tag: string, attributes: Record<string, string>) => Element, view: { readonly width: number; readonly height: number }, foot: number): Element {
@@ -2997,7 +3052,7 @@ function placing(component: string): Placing | undefined {
 function placed(component: string): Placing | undefined {
   const entity = selected;
   const definition = shownDefinition(entity);
-  const boxed = boxNow({ ...world.entities[entity]!, definition }, focusBar?.focus ?? { at: "none" });
+  const boxed = boxNow({ ...world.entities[entity]!, definition }, aimedNow());
   const whole = boxed?.whole === true && component === `entity:${entity}`;
   if (boxed === undefined || (!whole && boxed.control !== component)) return undefined;
   const on = whole ? middlesOfWhole(entity, boxed) : middlesOf(entity, definition, boxed);
@@ -3122,7 +3177,7 @@ function dragBox(event: PointerEvent, what: string): void {
   // In a state's view, what is shaped is what the state says: its values as shown, and the edit the state's.
   const definition = shownDefinition(entity);
   const live = { ...world.entities[entity]!, definition };
-  const boxed = boxNow(live, focusBar?.focus ?? { at: "none" });
+  const boxed = boxNow(live, aimedNow());
   if (boxed === undefined) return;
   if (boxed.whole === true) return dragWhole(event, boxed, what);
   const { frame, own, shape, path, control } = boxed;
@@ -3291,7 +3346,7 @@ function tinting(prefix: string, colour: Oklch | undefined): void {
   if (own === undefined) return;
   const rests = componentProperties(own, LIBRARY);
   const rest = (channel: string) => rests[`${key}.${channel}`]?.rest ?? 0;
-  const shaping = boxNow(live, focusBar?.focus ?? { at: "none" })?.shape?.shaping;
+  const shaping = boxNow(live, aimedNow())?.shape?.shaping;
   const copies = shaping !== undefined && [shaping.shown, shaping.control, ...shaping.copies].includes(component) ? shaping.copies : [component];
   const by = { [`${key}.l`]: colour.l - rest("l"), [`${key}.c`]: colour.c - rest("c"), [`${key}.h`]: colour.h - rest("h") };
   dragPreview = { entity: selected, values: previewedAs(definition, { shown: component, control: component, copies }, { ...NO_CHANGE, by }, tintFrom.values, LIBRARY) };
@@ -3301,7 +3356,7 @@ function tinting(prefix: string, colour: Oklch | undefined): void {
 /** The colour of the shape chosen, changed on the scene: seen on every copy as the finger goes, one edit when it lets go, whatever the group's size. */
 function openColour(entity: string, view: DOMRect): void {
   if (entity !== selected) return;
-  const boxed = boxNow(world.entities[entity]!, focusBar?.focus ?? { at: "none" });
+  const boxed = boxNow(world.entities[entity]!, aimedNow());
   if (boxed?.shape?.colour === undefined) return;
   const { bottom } = boxed.sides;
   const at = boxPoint(boxed, { x: (boxed.sides.left + boxed.sides.right) / 2, y: bottom }, 34);
@@ -3313,7 +3368,7 @@ function openColour(entity: string, view: DOMRect): void {
     // Something else was chosen, or it went.
     if (live === undefined || entity !== selected || JSON.stringify(focusBar?.focus) !== focus) return colourPad.close();
     if (from === undefined) {
-      const shape = boxNow(live, focusBar!.focus)?.shape;
+      const shape = boxNow(live, aimedNow())?.shape;
       if (shape?.colour === undefined) return colourPad.close();
       from = { shape, colour: boxColour(shape), values: { ...live.state.values }, definition: live.definition };
     }
@@ -3347,7 +3402,7 @@ guideMark.addEventListener("pointerdown", (event) => {
   const boxHandle = target.getAttribute?.("data-box");
   if (boxHandle !== null && boxHandle !== undefined) {
     // Picking: the touch is its.
-    const boxed = boxNow(world.entities[selected]!, focusBar?.focus ?? { at: "none" });
+    const boxed = boxNow(world.entities[selected]!, aimedNow());
     if (boxed === undefined || (pickControl?.on === true && (tray?.current === undefined || boxHandle === "move"))) return;
     event.preventDefault();
     event.stopPropagation();
@@ -3829,7 +3884,7 @@ function addAtTop(): void {
   })();
   const refused = mine ? saved(next) : ownCopy(next);
   if (refused !== undefined) return say(refused);
-  pickScene(sceneName, { mode: "edit", add: true, entity: name! });
+  pickScene(sceneName, { add: true, entity: name! });
 }
 /**
  * A thing held by another, with every shape of its own removed and nothing under it: there is nothing of it to see,
@@ -4054,6 +4109,7 @@ focusBar = attachFocus({
     label: sceneLabel,
     chosen: () => selected,
     root: () => world.root,
+    things: () => Object.values(world.entities).reduce((n, { definition }) => n + Object.values(definition.components ?? {}).filter((use) => use.parent === undefined && use.made === undefined).length + Object.values(definition.arrangements ?? {}).filter((root) => root.parent === undefined).length, 0),
     only: onlyOne,
     definition: (name) => world.entities[name]!.definition,
     down: (name) => {
@@ -4245,6 +4301,10 @@ focusBar = attachFocus({
     if (phone.matches) return;
     if (component !== undefined && world.entities[selected]!.definition.components?.[component] !== undefined) focusComponent(selected, component);
     showPanels();
+  },
+  aim: () => {
+    guidesShown = "";
+    needsDraw = true;
   },
   point: (what) => {
     pointed = what;
@@ -4446,7 +4506,8 @@ function pressGroup(place: { x: number; y: number }): (() => void) | undefined {
 function playTouched(clientX: number, clientY: number): (() => void) | undefined {
   const focus = focusBar?.focus;
   const input = focusBar?.hearing;
-  if (focus?.at !== "group" || input === undefined) return undefined;
+  // In its list, a touch chooses between the layout and what it holds.
+  if (focus?.at !== "group" || input === undefined || focusBar?.viewing !== true) return undefined;
   const root = world.entities[selected]!.definition.arrangements?.[focus.group];
   const follows = followsTouch(world.entities[selected]!) && Object.values(root?.gives ?? {}).some((given) => typeof given === "object" && given.along === "touch");
   if (root?.reach?.[input] === undefined && !follows) return undefined;
@@ -4494,12 +4555,16 @@ function chooseTouched(hit: Touched): void {
     const again = at.at === "part" && at.component === next && components[next]!.kind !== "pivot" && Object.values(components).some((use) => use.parent === next);
     return focusBar.set({ at: "part", component: next, ...(again ? { own: true as const } : {}) });
   }
+  const was = touchedChain;
   touchedChain = hit.chain ?? [];
   const focus = focusBar.focus;
   // From one copy by itself, as from what it is a copy of.
   const from: Focus = focus.at === "part" && world.entities[selected]!.definition.components?.[focus.component]?.made === hit.group && hit.holds === true && hit.path !== undefined
     ? { at: "held", group: hit.group, inner: hit.path.slice(0, -1), key: hit.path.at(-1)! } : focus;
-  focusBar.set(steppedInto(from, hit.group, hit.path ?? [], hit.holds === true));
+  const next = steppedInto(from, hit.group, hit.path ?? [], hit.holds === true);
+  // In a layout's list, a component touched is lit there; touched again, gone into; another copy of it is shown instead.
+  if (focusBar.choose(next) || (focusBar.lit(next) && touchedChain.join() !== was.join())) return void (needsDraw = true);
+  focusBar.set(next);
 }
 
 /** The colour of a motion's chip and tag: one that remembers as its event, any other by its place in the library, one of the person's own as what it was made from. */
@@ -5481,7 +5546,7 @@ function placeIsolated(live: LiveEntity, on: boolean, now: Shown | undefined): v
 }
 
 function shownAlone(live: LiveEntity, places: Readonly<Record<string, ComponentPlace>>): Shown | undefined {
-  const focus: Focus = focusBar?.focus ?? { at: "none" };
+  const focus: Focus = isolated === undefined ? aimedNow() : focusBar?.focus ?? { at: "none" };
   if (selected === world.root || focus.at === "adding" || focus.at === "effect") return undefined;
   if (aloneFrom?.definition === live.definition && aloneFrom.focus === focus && aloneFrom.touched === touchedChain && aloneFrom.selected === selected && aloneFrom.pointing === (pointed?.only !== undefined)) return aloneNow;
   aloneFrom = { definition: live.definition, focus, touched: touchedChain, selected, pointing: pointed?.only !== undefined };
@@ -5523,7 +5588,7 @@ function watchAlone(): boolean {
   // Tried, it is what the level is of, with all it holds, and not a row of it: what is touched is what is seen.
   const lit = point?.only !== undefined && point.entity === undefined ? { ...now!, members: point.only } : now;
   const whole = !inScene && lit !== undefined && aloneEntity === undefined && (isolated !== undefined || triedNow()) ? wholeOf(live.definition, focusBar?.focus ?? { at: "none" }, now!, LIBRARY) : lit;
-  aloneView = on && whole !== undefined && lit !== undefined && !inScene ? { ...whole, ...(isolated !== undefined ? isolatedView(live, lit, places) : onPad ? canvasView() : raisedView(live, dulled ? levelOf(now!) : lit, places)) } : undefined;
+  aloneView = on && whole !== undefined && lit !== undefined && !inScene ? { ...whole, ...(isolated !== undefined ? isolatedView(live, lit, places) : onPad ? canvasView() : raisedView(live, dulled ? levelOf(now!, live, places) : lit, places)) } : undefined;
   placeIsolated(live, on, now);
   if ((before === undefined) !== (aloneView === undefined)) placeEffectsButton();
   return before !== undefined || aloneView !== undefined;
@@ -5783,7 +5848,9 @@ function inSmall(choices: readonly { readonly canvas: HTMLCanvasElement; readonl
  * What the view frames while a level's list is gone through: all of that level, whichever of its rows is lit, so
  * the view holds still and the scene opens whole. A row of the scene's own things has the others beside it.
  */
-function levelOf(now: Shown): Shown {
+function levelOf(now: Shown, live: LiveEntity, places: Readonly<Record<string, ComponentPlace>>): Shown {
+  // A component lit in its layout's list: the layout.
+  if (focusBar !== undefined && focusBar.aimed !== focusBar.focus) return aloneOf(live.definition, focusBar.focus, touchedChain, places, LIBRARY) ?? now;
   const beside = pointed?.entity === undefined ? undefined : world.entities[pointed.entity]?.parent;
   const things = pointed?.entity === undefined || beside === selected ? undefined : Object.keys(world.entities).filter((name) => world.entities[name]!.parent === beside || (beside !== undefined && under(name, beside)) || (beside === undefined && name !== world.root));
   return things === undefined || now.members !== undefined ? now : { id: `level ${beside ?? ""}`, things };
@@ -6011,6 +6078,43 @@ window.addEventListener("keydown", (event) => {
   event.preventDefault();
   replay(history.at + (key === "y" || event.shiftKey ? 1 : -1));
 });
+// What is chosen in the scene, from the keyboard while editing, as design tools have it: Delete, the arrows
+// (a pixel, ten with Shift), Escape up a level, and Ctrl or ⌘ D for another. A panel being used keeps its own.
+const NUDGES: Readonly<Record<string, readonly [number, number]>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+window.addEventListener("pointerdown", (event) => {
+  // The scene is what the keys are for now, not the tab or the button last pressed.
+  const on = event.target as Element;
+  if (sceneView.contains(on) && on.closest("button, input, [tabindex], [contenteditable]") === null && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+}, { capture: true });
+window.addEventListener("keydown", (event) => {
+  if (event.defaultPrevented || shell.mode !== "edit" || triedNow() || focusBar === undefined) return;
+  if (document.activeElement !== null && document.activeElement !== document.body) return;
+  const nudge = NUDGES[event.key];
+  const done = event.metaKey || event.ctrlKey ? event.key.toLowerCase() === "d" && !event.altKey && focusBar.duplicate()
+    : nudge !== undefined ? nudged(nudge[0] * (event.shiftKey ? 10 : 1), nudge[1] * (event.shiftKey ? 10 : 1))
+    : event.key === "Delete" || event.key === "Backspace" ? focusBar.remove()
+    : event.key === "Escape" && (focusBar.out(), true);
+  if (done) event.preventDefault();
+});
+/** Move what is chosen by `x` and `y` of the scene's pixels; whether it has a place to move. */
+function nudged(x: number, y: number): boolean {
+  const live = world.entities[selected]!;
+  const boxed = boxNow({ ...live, definition: shownDefinition(selected) }, focusBar!.focus);
+  if (boxed === undefined || boxed.whole === true) return false;
+  const at = componentProperties(live.definition.components?.[boxed.control] ?? { kind: "path" }, LIBRARY);
+  if (at.x === undefined || at.y === undefined) return false;
+  const place = placed(boxed.control);
+  if (place === undefined) return false;
+  const by = place.move({ x, y }, 0);
+  place.done();
+  const next = (["x", "y"] as const).reduce((definition, key) => withProperty(definition, `${boxed.control}.${key}`, { ...(at[key]!.range === undefined ? {} : { range: at[key]!.range! }), rest: +(at[key]!.rest + by[key]).toFixed(2) }, LIBRARY), live.definition);
+  try {
+    rebuildSized(selected, { definition: next });
+  } catch (error) {
+    say(error instanceof Error ? error.message : String(error));
+  }
+  return true;
+}
 window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
   const input = KEYS[key];
@@ -6045,7 +6149,7 @@ resize();
 nextFrame = requestAnimationFrame(frame);
 
 // A new scene: the Scene panel open on its library, so the first thing to do is add to it.
-if (sceneArrived?.add === true && shell.mode === "edit") {
+if (sceneArrived?.add === true) {
   // Added to at its top (`addAtTop`): the holder made for it is what is added to.
   if (sceneArrived.entity !== undefined && world.entities[sceneArrived.entity] !== undefined) select(sceneArrived.entity);
   focusBar.set({ at: "adding" });
@@ -6065,6 +6169,9 @@ keepBehind({
   leave() {
     keepSceneAt();
     letGo();
+    // Gone back to, it is in the editor, as any scene opened, its loops ended.
+    shell.setMode("edit");
+    looper.end();
     held = true;
     cancelAnimationFrame(nextFrame);
     player.hold(true);

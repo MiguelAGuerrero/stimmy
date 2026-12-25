@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addMoment, addSpan, drawStrengths, inOrder, moveEdge, moveMoment, recordedMarks, removeMark, setMark, SHORTEST, strengthThere } from "../web/sources/marks.ts";
+import { addMoment, addSpan, drawStrengths, inOrder, moveEdge, moveMoment, recordedMarks, removeMark, setMark, SHORTEST, strengthThere, unmarked } from "../web/sources/marks.ts";
 
 const WORDS = { moment: "hit", span: "note" };
 import { checkMarks, type Mark } from "../web/sources/clip.ts";
@@ -109,4 +109,13 @@ test("a new mark is as strong as the sound is loud there", () => {
   assert.equal(strengthThere(peaks, 10, 5, 1), 0.9);
   assert.equal(strengthThere(peaks, 10, 8), 0.1, "in silence, still there");
   assert.equal(strengthThere([], 10, 8), 1);
+});
+
+test("what is found is added to what is marked, never in its place", () => {
+  const tap = (at: number): Mark => ({ word: "hit", at, strength: 1 });
+  const hold = (start: number, end: number): Mark => ({ word: "note", start, end, strength: 1 });
+  assert.deepEqual(unmarked([tap(1), tap(2.5)], [tap(1.03), tap(2), tap(3)]), [tap(2), tap(3)], "a hit already marked is not marked twice");
+  assert.deepEqual(unmarked([hold(1, 2)], [hold(1.5, 3), hold(4, 5)]), [hold(4, 5)], "nor a hold laid over another");
+  assert.deepEqual(unmarked([hold(1, 2)], [tap(1)]), [tap(1)], "a hold there is no tap");
+  assert.deepEqual(unmarked([], [tap(1)]), [tap(1)]);
 });

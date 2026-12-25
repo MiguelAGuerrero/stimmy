@@ -153,36 +153,19 @@ export function goHome(gone = false): void {
 /** Run `name` from now on: kept, and the page reloaded on it. */
 const ARRIVING = "stimmy.sceneArriving";
 
-/** How a scene is arrived at: the mode it opens in, and whether the library opens to add to it (a new scene). */
+/** How a scene is arrived at, always in the editor (the owner: "It should always land in the editor"): whether the library opens to add to it (a new scene). */
 export interface SceneArriving {
-  readonly mode: "edit" | "play";
   readonly add?: boolean;
   /** What is chosen as it opens, if not the first thing in it. */
   readonly entity?: string;
 }
 
-const MODE_KEPT = "stimmy.mode";
-/** The mode the page was last in: Play, if none was kept. */
-export function modeKept(): "edit" | "play" {
-  try {
-    return localStorage.getItem(MODE_KEPT) === "edit" ? "edit" : "play";
-  } catch {
-    return "play";
-  }
-}
-
-/** Open in this mode from now on. */
-export function keepMode(mode: "edit" | "play"): void {
-  try { localStorage.setItem(MODE_KEPT, mode); } catch { /* storage refused: it opens in Play */ }
-}
-
-/** What the last switch asked of this page, read once: a reload in Play (an installed app) would otherwise lose Edit. */
+/** What the last switch asked of this page, read once. */
 export function sceneArriving(): SceneArriving | undefined {
   try {
     const raw = sessionStorage.getItem(ARRIVING);
     sessionStorage.removeItem(ARRIVING);
-    const it = raw === null ? undefined : (JSON.parse(raw) as SceneArriving);
-    return it?.mode === "edit" || it?.mode === "play" ? it : undefined;
+    return raw === null ? undefined : ((JSON.parse(raw) as SceneArriving | null) ?? undefined);
   } catch {
     return undefined;
   }
@@ -199,12 +182,12 @@ export function nowScene(name: string): void {
 /** Opens a scene in this page, where none has run in it yet (start.ts); called in the touch that asks for it. */
 type OpensHere = (name: string, url: URL) => () => void;
 let opensHere: OpensHere | undefined;
-/** The page is the launcher's alone: the first scene opened to play runs in it, as `opens` has it. */
+/** The page is the launcher's alone: the first scene opened runs in it, as `opens` has it. */
 export function openHere(opens: OpensHere): void {
   opensHere = opens;
 }
 
-/** Go to the scene `name`; `from`, the picture of it that was touched. The one held behind the launcher goes on, and the first one opened to play runs in the launcher's own page; another is another page. */
+/** Go to the scene `name`; `from`, the picture of it that was touched. The one held behind the launcher goes on, and the first one opened runs in the launcher's own page; another is another page. */
 export function pickScene(name: string, arriving?: SceneArriving, from?: Element): void {
   try { localStorage.setItem(KEPT, name); } catch { /* storage refused: the address carries it */ }
   const there = new URL(location.href);
@@ -216,7 +199,7 @@ export function pickScene(name: string, arriving?: SceneArriving, from?: Element
   } catch { /* storage refused: the page opens as it would */ }
   // One just made is not among those there were as the page loaded.
   const label = SCENES[name]?.label ?? mineScenes()[name]?.label ?? "";
-  const open = arriving === undefined && modeKept() === "play" ? opensHere?.(name, there) : undefined;
+  const open = arriving === undefined ? opensHere?.(name, there) : undefined;
   if (open !== undefined) opensHere = undefined;
-  leaveFor(there, `Opening ${label}`.trimEnd(), { name, mode: arriving?.mode ?? modeKept(), from }, open);
+  leaveFor(there, `Opening ${label}`.trimEnd(), { name, mode: "edit", from }, open);
 }
