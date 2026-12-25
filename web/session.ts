@@ -40,6 +40,7 @@ const ORDER: readonly string[] = [
   "seasons", "iris", "tissue", "orbitals", "lattice", "pebble", "current", "sunburst", "particles", "moire",
   "ribbon", "loom", "eclipse", "hum", "fur", "lights", "quilt", "tapered", "bars", "warp",
   "flywheel", "locket", "pelt", "choir", "tessellation", "saw", "lace", "vigil", "circle", "fault", "heart", "storm", "afternoon", "sigil", "candles", "breath",
+  "campfire", "cloud", "blast", "incense",
 ];
 /** The scenes gone through, and round again: every built-in one, any not in the order after those that are. */
 export const JOURNEY: readonly string[] = [...ORDER.filter((name) => Object.hasOwn(BUILT_IN, name)), ...Object.keys(BUILT_IN).filter((name) => !ORDER.includes(name))];
@@ -110,8 +111,9 @@ export async function openSession(container: HTMLElement): Promise<void> {
 
   // ---- drawing, as main.ts has it: one renderer, one drawing, whatever the scene
   const makeRenderer = (): THREE.WebGPURenderer => {
-    const made = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false });
+    const made = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false, depth: false });
     made.setClearColor(0x000000, 1);
+    made.dithering = true;
     made.onDeviceLost = (info: { api: string }) => void recover(made, info.api);
     return made;
   };

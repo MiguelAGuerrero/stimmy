@@ -15,6 +15,7 @@ import type { SceneDefinition } from "../../src/scene/index.ts";
 import { SCENE } from "../scene.ts";
 import { ORBITALS } from "./orbitals.ts";
 import { BREATH } from "./breath.ts";
+import { BLAST, CAMPFIRE, CLOUD, INCENSE } from "./filmed.ts";
 import { AFTERNOON, CANDLES, HEART, SIGIL, STORM } from "./pictured.ts";
 import { PARTICLES } from "./particles.ts";
 import { LIGHT_SHOW } from "./light-show.ts";
@@ -97,6 +98,10 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   sigil: { label: "Sigil", about: "a seal of light, made of images: two taps wake it, hold to open it, drag to turn it", scene: SIGIL },
   afternoon: { label: "Afternoon", about: "a window's light on a wall, blended: tap for the next hour, hold for a cloud over the sun, drag to slide the light", scene: AFTERNOON },
   heart: { label: "Heart", about: "a heart that beats: tap in time and it races, hold it and it calms", scene: HEART },
+  campfire: { label: "Campfire", about: "filmed fire: tap to throw sparks, hold and it roars, leave it and it dies to embers", scene: CAMPFIRE },
+  blast: { label: "Blast", about: "a ball of fire: tap to set one off, hold to wind it up and let go", scene: BLAST },
+  incense: { label: "Incense", about: "one thread of smoke over a bowl: tap to ring it, hold for mist, drag to lean the smoke", scene: INCENSE },
+  cloud: { label: "Cloud", about: "a cloud to press: hold to wring the rain from it, let go for a rainbow", scene: CLOUD },
   lights: { label: "Light show", about: "a mirror ball and beams that mix on the floor: tap in time and they swing to it, hold to gather them into one", scene: LIGHT_SHOW },
   tessellation: { label: "Tessellation", about: "a tiling that becomes others: tap for a wave from the tile touched, hold to fold stars into hexagons, drag to lean it", scene: TESSELLATION },
   ripples: { label: "Ripples", about: "a pond at night, with lilies and a koi: tap to throw a stone, hold for rain, drag to call the koi", scene: RIPPLES },

@@ -65,6 +65,8 @@ export interface SceneDrawing {
   readonly ops: readonly Op[] | undefined;
   /** The box the last sync's shapes are in, in the scene's units, y up; empty (left past right) if it drew none. */
   readonly lit: Lit;
+  /** Done with: its meshes are off the stage and their buffers given back. */
+  dispose(): void;
 }
 
 /** A step of drawing a scene with something blended in it: a mesh as it is, or a picture of its own, then laid on what is there. */
@@ -1049,6 +1051,10 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
         if (k >= run) each.geometry.instanceCount = 0;
         each.mesh.visible = k === 0 && !laid;
       });
+    },
+    dispose() {
+      batches.forEach((_, at) => drop(at));
+      batches.length = 0;
     },
   };
 }

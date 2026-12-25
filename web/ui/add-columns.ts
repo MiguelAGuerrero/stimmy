@@ -8,7 +8,7 @@
 // own: what it makes, expanded, each thing's outline where it stands; a path, as
 // dots along it.
 
-import { cornerAt, cornerCount, formPeak, RIBBON_POINTS, superformula } from "../../src/library/index.ts";
+import { cornerAt, cornerCount, FILMS, formPeak, IMAGES, RIBBON_POINTS, superformula } from "../../src/library/index.ts";
 import { arrange, copiesAfter, guideOf, isCurve, isUnseen, pointOf, type ArrangementRoot, type ComponentUse, type LibraryEntry, type Registry } from "../../src/scene/index.ts";
 import { imageUrl } from "../render/images.ts";
 import { el } from "./dom.ts";
@@ -125,17 +125,24 @@ function work(): void {
   if (waiting.length > 0) requestAnimationFrame(work);
 }
 
-/** An image's own picture: the first of its four. Undefined for what is not one. */
+/** An image's own picture: the first of its four, or a moment of its film. Undefined for what is not one. */
 export function imagePicture(entry: LibraryEntry): SVGSVGElement | undefined {
   const { kind, properties } = entry.makes as { readonly kind?: string; readonly properties?: Readonly<Record<string, unknown>> };
-  const file = kind === "image" ? imageUrl(Number(properties?.picture ?? 0)) : undefined;
+  const picture = Number(properties?.picture ?? 0);
+  const file = kind === "image" ? imageUrl(picture) : undefined;
   if (file === undefined) return undefined;
   const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("viewBox", "0 0 1 1");
   svg.setAttribute("class", "icon entry-picture");
   svg.setAttribute("aria-hidden", "true");
   const image = document.createElementNS(SVG, "image");
-  for (const [name, value] of Object.entries({ href: file, width: "2", height: "2" })) image.setAttribute(name, value);
+  const film = FILMS[IMAGES[picture]!];
+  const { across, down, wide = 1 } = film ?? { across: 2, down: 2 };
+  const at = film === undefined ? 0 : 5;
+  // The frame, in the middle, as wide as it is made.
+  svg.setAttribute("viewBox", `${at % across} ${Math.floor(at / across)} 1 1`);
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.style.padding = `0 ${50 * (1 - wide)}%`;
+  for (const [name, value] of Object.entries({ href: file, width: String(across), height: String(down), preserveAspectRatio: "none" })) image.setAttribute(name, value);
   svg.append(image);
   return svg;
 }
