@@ -51,6 +51,7 @@ A web-first app that gives a feel-good sensation for emotional regulation: hummi
 45. `docs/rhythm-game.md`: Bud, a rhythm game made only of what there is (step 451: `web/scenes/bud.ts`, its rules lines of formulas made nodes by `web/scenes/lines.ts`), how it plays and is won, what the current system could not do, exact time and overlapping taps since built (step 455), and what could be taken out of it for any scene.
 46. `docs/scene-check.md`: `npm run scene`, which checks a scene as data and takes its picture left alone, tapped, held and dragged, on a phone, a desktop and a very wide window (step 452: `web/scenes/slips.ts`, `check/scene.ts`).
 47. `docs/beat-plan.md`: the scene's beat (`beat` on a scene: its tempo, its bar, what sets it), given as inputs (`onBeat`, `onBar`, `inTime`, `offBeat`, `beatSet`) and the formula word `beat`; and a voice's tune, notes it plays on that beat (`Tune`, `Note`), written on a grid by touch (built, step 454: `src/scene/beat.ts`, `web/sources/tune.ts`, `web/ui/tune-view.ts`, `web/ui/tempo-control.ts`).
+48. `docs/downbeat.md`: Downbeat, a scene that hears a rhythm kept, builds, and drops on the tap after a bar of quiet, the drop made of what was played (step 457: `web/scenes/downbeat.ts`), `barBy`, an input that begins a bar of the scene's beat, and what the system lacks for music with a form.
 
 ## Layout
 

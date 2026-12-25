@@ -151,3 +151,15 @@ test("a second finger's tap is judged as it is heard, though the first is still 
   down(0.1, "one");
   near(read("off"), 0, 0.04);
 });
+
+test("what begins a bar puts the count on its first beat at the pace there is, though a route gave it", () => {
+  const { world, run, read } = scene({ bpm: 120, barBy: "hit" });
+  run(0.7);
+  const bars = read("bars");
+  run(STEP, true);
+  assert.equal(world.beat.at, 4);
+  assert.equal(read("bars"), bars + 1);
+  assert.equal(world.beat.period, 0.5);
+  run(0.2);
+  assert.ok(world.beat.at < 5);
+});

@@ -906,8 +906,8 @@ function follow(scene: Scene): void {
  * spawned an instance, place the scene again.
  */
 export function stepScene(scene: Scene, played: readonly Signal[], dt: number): SceneStep {
-  const signals = [...played, ...stepBeat(scene.beat, scene.inputs, played, dt)];
   const given = scene.pending;
+  const signals = [...played, ...stepBeat(scene.beat, scene.inputs, played, dt, given)];
   if (given.length > 0) scene.pending = [];
   const heard = gather(scene, given.length === 0 ? signals : [...signals, ...given]);
   for (const name in scene.entities) {
