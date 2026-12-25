@@ -1,58 +1,54 @@
-# Judging a touch: one computed value, and a miss
+# Judging a touch: is it a class of its own?
 
-Proposed, not built. Mockup: `docs/mockups/judging.html`.
+No. A touch that was too early, on the beat, or missed is a **derived state**, and a derived state is a computation (the owner). The engine gives general facts, formulas and states work out what they mean, and what one scene calls "too early" or "missed" is that scene's own, never the library's (the owner: "nothing that the library should afford").
 
-Judging says what a touch meant: on the beat, early, late, too long. The owner's reading is the one used here: it is a **computed value**, not a category of its own.
+`docs/mockups/judging.html` shows what it feels like. Values and an input named for judging were built and taken out within the hour (step 480).
 
-## The model
+## Why there is no fourth class
 
-- **One value, `off`**: how far a touch was from what was expected, from -1 (as early, or as much under, as still counts) through 0 (exactly) to 1. It is worked out as the tap lands and kept until the next.
-- **One event, `missed`**: what was expected passed and nothing answered it.
+An operation that takes an input and passes it on with something extra would do one of two things:
 
-Everything else is read from the value, in a formula or on an arrow between states:
+- **attach a fact of the moment**: how strong, where, which sound. An event has these already, and they are read beside it (`tap.x`, `tap.far`, `tap strength`);
+- **attach a meaning**: early, near, too long. That needs only the facts and a formula, and nothing has to travel with the input.
 
-| What is meant | How it is read |
-| --- | --- |
-| how well it was in time | `1 - abs(tap.off)` |
-| perfect | `abs(tap.off) < 0.2` |
-| early, late | `tap.off < 0`, `tap.off > 0` |
-| a tap nobody asked for | `abs(tap.off) == 1` |
+## Tried
 
-It belongs to the scene, so everything in it reads the same answer and moves in its own way. It sits beside an input's shaping. Shaping changes the input; judging leaves it as it is and adds a value. A tap is judged as it was given, since smoothing blurs when it came; a hold or a breath after shaping, as it is felt.
+On the engine as it is, with a tap at known times against a beat of 100 a minute, only `beat`, `tap.ago` and arithmetic, and a state whose arrow reads the value:
 
-## What it is judged against
+| | Written as | Came out |
+| --- | --- | --- |
+| how far off the beat | `2 * (b - round(b))`, `b` being `beat - tap.ago * 100 / 60` | -0.33 for a tap 0.1 s early, 0.33 for 0.1 s late, kept until the next |
+| beats gone by unanswered | `floor(beat - 0.3) - round(b)` | 0 while there is still time, then 1, then 2; below 1 again with a tap |
+| missed, as a state | an arrow where that is over 0.5, one back where it is under | on as the first is missed, off at the next tap |
+| near a target, no beat at all | `clamp(1 - tap.far / 80, 0, 1)` | as expected |
 
-An input's definition would say, as data, what it is judged by and how much room there is:
+So a miss is a computation too: nothing happened, but the time now and the last tap say so.
 
-```ts
-hit: { shape: "moment", judged: { by: "beat", room: 0.16 } }
-```
+## The one fact missing
 
-`by` is the scene's beat (or a part of it), a list of notes such as a voice's tune, or a value that moves, such as a guide for the breath. A place to touch and a strength to reach fit the same shape, later.
+`b`, the beat a tap landed on, had to be worked back from how long ago it was. That is wrong once the tempo changes, has the tempo written into it, and takes no account of the sound's delay. It should be a fact like where the tap landed:
 
-## What the engine does today
+**`tap.beat`**: the beat, as it was heard, when the last tap landed.
 
-- **It already works this way for the beat.** `offBeat` is worked out as a tap lands and kept until the next, and `inTime` is worked out from it (`src/scene/beat.ts`).
-- **An arrow can read it, a formula cannot.** `4 + offBeat` is refused; a formula's words are a fixed list, and `tap.off` would join `tap.ago` and `tap.x`.
-- **Before the first tap it is 0, which means exactly on the beat.** It has to say there is none yet.
+Then, in any scene's own formulas: too early is `tap.beat - round(tap.beat)` under -0.15; missed is `floor(beat - 0.3) - round(tap.beat)` over 0, while `beat - tap.beat` is under 4, so a scene left alone has missed nothing.
 
-## Where a computed value is not enough
+## What is not a computation from now
 
-1. **It cannot start anything.** Two taps equally late give the same value, so nothing changes. What plays on each tap is played by the tap, as strong as the value says.
-2. **It is one value for the whole scene.** A tap on one shape changes it for the others. Two fingers, or two players, need it on the tap itself, as what a sound is like already is (`Signal.sound`).
-3. **A miss has to remember.** It must know which moments were answered, and one tap may answer only one. Between two notes close together, a value alone would count one tap for both.
-4. **What goes on needs neither.** A breath is judged as it goes: nothing to keep, and no miss.
+What adds up over a whole session, such as Bud's petals, its run of good taps and which rings were taken, has to be remembered. That is memory, which motions and states are for, and still not a class of input.
 
-So the simpler version holds, with 3 the only part that is more than a computed value.
+## The two already in the app
 
-## Steps
+`tap in time` (`inTime`) and `early or late` (`offBeat`) are such meanings, built in since step 454, and by the same rule should go:
 
-1. `tap.off` as a word in formulas, with no value before the first tap, and on the tap itself.
-2. `missed`, for the beat.
-3. A list of notes as what is expected, and Bud's rules moved onto all three: its `good`, `perfect`, `wide`, `missed` and `stray` are written out by hand today.
-4. A moving value as what is expected, for a breath.
+- **No built-in scene uses either.** Pebble, Locket, Heart and Light show are played by tapping in time, but read `tap steady`, whether the last four taps came evenly, which is a general memory.
+- **Downbeat** has one like them of its own, `offStep`, how far a tap was from its quarter of a beat, asked for in its own inputs. It can stay, or become a formula of `tap.beat`; it would play the same.
+- **Scenes a person kept** may link to them. Each keeps its own inputs, so taking the two off the list for new scenes leaves those playing as they do.
 
-## To decide
+`every beat`, `every bar` and `beat set` stay: they are facts of the scene's time.
 
-- Where it is set in the editor. An input's shaping has no view either, so this could be the first thing in a view of an input.
-- Whether a scene counts misses only once someone is playing. The mockup does: three seconds after the last touch it stops, so a scene left alone is never told it failed.
+## Steps, none begun
+
+1. `tap.beat`.
+2. The two taken off the inputs a new scene starts with.
+
+How a scene keeps formulas of its own by name, and links and states read them, is another piece of work.

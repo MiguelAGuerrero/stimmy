@@ -3087,14 +3087,30 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     };
   };
   /** What a level holds, a row each, front first: gone into by a touch, dragged among the others, into a group, or, in the path at `inside`, out of it. */
+  /** `row`, a row of `entity`'s, with what is done from it done to that, whatever is chosen. An entity's own eye and bin (`itself`) choose for themselves. */
+  const actingOn = <Row extends Partial<Pick<LayerRow, "eye" | "remove" | "group" | "move" | "spot" | "within">>>(entity: string, row: Row, itself = false): Row => {
+    const { eye, remove, group, move, spot, within, ...rest } = row;
+    return {
+      ...rest,
+      ...(eye === undefined ? {} : { eye: itself ? eye : () => onEntity(entity, eye) }),
+      ...(remove === undefined ? {} : { remove: itself ? remove : () => onEntity(entity, remove) }),
+      ...(group === undefined ? {} : { group: () => onEntity(entity, group) }),
+      ...(move === undefined ? {} : { move: (to: LayerList, above: number) => onEntity(entity, () => move(to, above)) }),
+      ...(spot === undefined ? {} : { spot: { ...spot, entity } }),
+      ...(within === undefined ? {} : { within: { ...within, entity } }),
+    } as Row;
+  };
   const layered = (definition: EntityDefinition, cards: readonly Card[], inside?: Place, whole?: LayerRow, under?: string): HTMLElement | "" => {
     // Beside the scene the whole tree is always there (`drawTree`).
     if (desk.matches) return "";
     const chosen = hooks.scene.chosen();
-    const rowsOf = rowsIn(definition, chosen);
+    // With the whole scene chosen, what its one thing holds is listed as that thing's own: read from it, and changed on it.
+    const makers = new Map<string, (card: Card) => LayerRow[]>([[chosen, rowsIn(definition, chosen)]]);
     rowCards = new Map();
     const list = cards.flatMap((card): LayerRow[] => {
-      const rows = rowsOf(card);
+      const of = card.to.at === "none" || card.to.at === "effect" ? chosen : card.entity ?? chosen;
+      if (!makers.has(of)) makers.set(of, rowsIn(hooks.scene.definition(of), of));
+      const rows = makers.get(of)!(card).map((row) => (of === chosen ? row : actingOn(of, row)));
       if (rows[0] !== undefined) rowCards.set(rows[0].id, card);
       return rows;
     });
@@ -3218,12 +3234,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           depth: depth + it.depth,
           here: id === here,
           // An entity's own eye and bin choose for themselves.
-          ...(eye === undefined ? {} : { eye: card.to.at === "none" ? eye : () => onEntity(entity, eye) }),
-          ...(remove === undefined ? {} : { remove: card.to.at === "none" ? remove : () => onEntity(entity, remove) }),
-          ...(group === undefined ? {} : { group: () => onEntity(entity, group) }),
-          ...(move === undefined ? {} : { move: (to, above) => onEntity(entity, () => move(to, above)) }),
-          ...(spot === undefined ? {} : { spot: { ...spot, entity } }),
-          ...(into === undefined ? {} : { within: { ...into, entity } }),
+          ...actingOn(entity, { eye, remove, group, move, spot, within: into }, card.to.at === "none"),
         };
       };
       return [
