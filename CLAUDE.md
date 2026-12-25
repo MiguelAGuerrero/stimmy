@@ -48,6 +48,7 @@ A web-first app that gives a feel-good sensation for emotional regulation: hummi
 42. `docs/three-practices.md`: three's own advice (r188) and where the drawing stands against it, what leans on three's insides, and how to upgrade it (step 439).
 43. `docs/mockups/desktop-layout.html`: the editor on larger screens, after Figma, Illustrator and After Effects: the whole scene's layers a tree on the left (`drawTree` in `web/ui/focus.ts`), what is chosen in one panel on the right, the phone's focus bar with its lists left out and Transform, Shape and Appearance one view, Design, and Sounds, Console and Project in a dock that folds to its tabs; under 1200 px (a tablet on its side) Layers is a tab of the right panel; under 900 px, or 500 px high, the phone's drawer (`PHONE`, `DESK`, `WIDE` in `web/room.ts`). The Inspector and the Hierarchy are gone (built, step 440: `seatFocus`, `showSide` in `web/main.ts`).
 44. `docs/voices-case-studies.md`: the voice tried in five scenes (Choir, Whales, Fireflies, Wind bells, Drums, step 446), and what it lacks, ranked: a tune for a voice and one beat for the scene first.
+45. `docs/scene-check.md`: `npm run scene`, which checks a scene as data and takes its picture left alone, tapped, held and dragged, on a phone, a desktop and a very wide window (step 450: `web/scenes/slips.ts`, `check/scene.ts`).
 
 ## Layout
 
@@ -99,6 +100,7 @@ web/                     the app: one consumer of the engine
   main.ts                the page of a scene: runs the scene, frame loop, editor wiring, debug panel
 test/                    node --test, TypeScript run directly
 bench/                   npm run bench: what a step and a frame's drawing cost, by scene and at scale
+check/                   npm run scene: a scene checked and photographed (docs/scene-check.md), on a page of its own, web/check.html, not in the built app
 ```
 
 Each folder of `src/` has an `index.ts`, its public entry. Code outside a folder imports from that `index.ts`, never from a file inside it. `web/` and `test/` import from `src/core`, `src/library` and `src/scene`. The core's compiler uses three library responses (`adsr`, `transition`, `limitRate`) for link shorthand; presets import only the core's types.
@@ -129,8 +131,11 @@ Each folder of `src/` has an `index.ts`, its public entry. Code outside a folder
 - `npm run dev`: the page with Vite
 - `npm run build`: static site in `dist/`, relative paths
 - `npm run bench`: the engine's step and the drawing's cost, by scene, up to 1,951 copies and 2,000 pooled sparks (docs/performance-plan.md); run it before and after a change to the engine or the renderer
+- `npm run scene -- <name> ...`: a scene's slips, and a sheet of its pictures at three sizes and under each touch, with how much each touch changed (docs/scene-check.md); `all` for every one
 
 Before committing: type check, tests, build, and check the page in a headless browser emulating a phone.
+
+A scene made or changed goes through `npm run scene -- <name>`, and its sheet is looked at, before it is shown to the owner: finished before it is touched, an answer under the finger, nothing ending short of a very wide window.
 
 ## Branches and deploy
 
