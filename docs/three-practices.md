@@ -13,7 +13,7 @@ Checked in December 2026 against three r188 (21 December): its manual, API docs,
 | Draw only when something changes, for the battery | A scene at rest is not drawn |
 | Cap the pixel ratio | At 2, and less where the device falls behind (`web/render/pace.ts`) |
 | Compile shaders before they are needed (`compileAsync`) | The next scene of a session is (`ready`) |
-| Recover from a lost device (`onDeviceLost`) | A new renderer on the same canvas |
+| Recover from a lost device (`onDeviceLost`) | A new renderer on the same canvas, with nothing drawn until it is ready |
 | Work in linear light, half floats between passes, sRGB at the end | So throughout; textures that hold numbers, not colours, have no colour space |
 | No multisampling where it does nothing | Off: edges are softened in the shader |
 | An opaque canvas unless it blends with the page (r185 changed how alpha is premultiplied) | `alpha: false`, cleared to black |
@@ -23,6 +23,7 @@ Checked in December 2026 against three r188 (21 December): its manual, API docs,
 - **r188**, from r187. three advises the latest version for this renderer, which is still changing. Nothing in the migration guide's entry for r188 touches what the page uses.
 - **No depth buffer** (`depth: false`). It is made unless refused, and no shape is tested against it: four bytes a pixel, about 5 MB on an iPhone 13.
 - **Dithering** (`renderer.dithering`, new in r188). A glow fading into black has fewer steps on the screen than the eye can see between, so it showed as bands.
+- **A lost GPU left the canvas black.** The editor went on drawing with the renderer that had lost it while another was made, which spoiled the canvas for the new one. It waits now (`drawable`, `web/main.ts`), as a session did.
 - **The dulled scene behind a part** kept drawing with the renderer that was lost, after a phone dropped the GPU, if the scene had anything blended (`web/render/inset.ts`).
 - **A still's meshes** are disposed of as each is done (`SceneDrawing.dispose`), as three asks; removing a mesh does not free it.
 
@@ -42,4 +43,4 @@ Look at these first when three is upgraded; the first is held by `test/three.tes
 
 ## Upgrading three
 
-Read the migration guide's entry for each version between, `npm install three@latest @types/three@latest`, run the checks, then draw every scene in the old and the new on WebGL and WebGPU and compare the pixels (step 356 has the flags for WebGPU in a headless browser).
+Read the migration guide's entry for each version between, `npm install three@latest @types/three@latest`, run the checks, then draw every scene in the old and the new on WebGL and WebGPU and compare the pixels (step 355 has the flags for WebGPU in a headless browser).

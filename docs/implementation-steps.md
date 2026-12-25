@@ -5394,3 +5394,16 @@ Every main view looked at in 16 windows, 320 to 2560 px wide, both ways up. What
 - **The launcher** has two columns at 320 px and fills up to 1760 px.
 
 Checked: type check, 1,442 tests, build; in Chromium at 390, 820, 1180 and 1280 to 1920 px, by touch and by mouse: every view of the circle's disc, the wheel, Space, the middle button and the keys, a session, Play and the launcher. Not tried on a real tablet. Not yet: a desktop still has none of the drawer's pictures, sliders, dials or pads, and shows the old Inspector under the focus bar.
+
+### Step 435: the drawing checked against three's own advice (the owner: "do a deep investigation on 3.js specs and practices, and ensure we're in alignment")
+
+All of it is in `docs/three-practices.md`: what was in line already, what was put right, what leans on three's insides, and how to upgrade. Put right:
+
+- **three r188**, from r187.
+- **No depth buffer**, which nothing used: four bytes a pixel less.
+- **Dark glows no longer show bands** (`renderer.dithering`). Averaged over 6 by 6 pixels, dark parts of Dawn were 0.12 of a step from their true colour and are 0.03; Circle, 0.07 and 0.03.
+- **The canvas comes back after a lost GPU** in the editor. Phones drop it while the app is away. On WebGL, Circle, Eclipse and Dawn stayed black 12 times of 12, and now come back 12 of 12: frames were still drawn with the lost renderer while the new one was made (`drawable`, `web/main.ts`).
+- **The dulled scene behind a part is drawn again after the GPU was lost**, where it has something blended.
+- **A still gives its buffers back** once drawn.
+
+Checked: type check, tests (`test/three.test.ts`), build, bench as before. Every scene drawn in r187 and r188 before the changes to it: on WebGPU the same to the pixel in all 41; on WebGL in 39, the other two within 1 of 255 in a few pixels. Not tried on a real phone.
