@@ -245,7 +245,7 @@ export function readSceneFile(text: string, sounds: readonly SoundRecord[]): Bro
   for (const [key, value] of inOrder(partsInFile, (part, other) => JSON.stringify(part).includes(`"use":${JSON.stringify(other)}`))) {
     const part = renamed(value);
     const all = { ...ownParts(), ...components };
-    let at = Object.keys(all).find((it) => same([all[it]!.makes, all[it]!.racks], [part.makes, part.racks]));
+    let at = Object.keys(all).find((it) => same([all[it]!.makes, all[it]!.racks, all[it]!.charts], [part.makes, part.racks, part.charts]));
     if (at === undefined) {
       let n = 1;
       while (Object.hasOwn(all, `part-${n}`)) n++;

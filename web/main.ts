@@ -4262,8 +4262,8 @@ focusBar = attachFocus({
     done: leavePart,
     save: (group, label) => {
       const live = world.entities[selected]!;
-      const { makes, racks, own } = partFrom(withoutPlace(live.definition, group), live.racks, [group], LIBRARY);
-      const made = addPart(label, makes, racks);
+      const { makes, racks, charts, own } = partFrom(withoutPlace(live.definition, group), live.racks, [group], LIBRARY);
+      const made = addPart(label, makes, racks, charts);
       return "refused" in made ? made : { ...made, own };
     },
   },

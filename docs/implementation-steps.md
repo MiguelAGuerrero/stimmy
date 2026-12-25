@@ -5872,7 +5872,7 @@ Checked: type check, tests, build; on an emulated phone at 390×780, 360×640 an
 Every shape, layout and image was added, looked at in every view, grouped, undone and removed on an emulated phone, and random edits were made to scenes and to components of one's own, each reopened after. What was wrong:
 
 - **A component edited could stop what uses it from opening**: a Singer added inside a component that a scene held in a ring of rings was kept, and the scene then would not open and was offered for deletion. The edit is refused where it is made, and says what uses the component (`brokenBy`, `web/parts.ts`; `rebuild` in `web/main.ts`). What did not open before is not held against it.
-- **A voice added inside a component stopped every later edit there from being kept**, and states added there were dropped without a word: a component keeps its groups and their motions. Neither is offered while one is edited (`hooks.parts.editing`, `web/ui/focus.ts`); keeping them in a component of one's own is still to build, as the library's Singer does.
+- **A voice added inside a component stopped every later edit there from being kept**, and states added there were dropped without a word: a component keeps its groups and their motions. Neither was offered while one was edited, until step 482 kept them.
 - **The Slots view** put its handles in a corner for a group that nothing places (Mandala, Constellation, a plain group): its copies are read as they are arranged (`copiesOf`, `web/ui/reach.ts`).
 - **A component's value typed past its range** (a Singer's flicker at 0) was an error: held to its range, as its slider is.
 - A size linked below nothing drew its picture with a width below nothing (`web/ui/value-pictures.ts`), and a refusal in Add was said twice.
@@ -5900,3 +5900,24 @@ Checked: type check, tests (`test/shape-box.test.ts`), build, and on an emulated
 ### Step 481: no folder on a group's row (the owner: "The folder here does nothing different the the chevron")
 
 - **The folder puts a row in a group of its own**, to add others beside it; the chevron goes into it. On a group that is one already it only put a group in a group, which looked like nothing. A plain group, one copy laid out by nothing, no longer has it (`plainGroup`, `web/ui/layer-edits.ts`), in the phone's list and in a desktop's tree. Shapes and layouts (`ring ×3`) keep it.
+
+### Step 482: a component of one's own keeps its voices and its states (the owner: "build that.")
+
+- **A voice** in a component is held as its shapes are, and says which part of a copy it is on ("@ › row"): each copy has its own, played by a touch on that part of it (`playsOn`, `src/scene/arrange.ts`; `partFrom` and `definitionOf`, `web/parts.ts`). Its loudness and pitch play that copy's motions and states alone.
+- **States** are kept by what has them: all of the component ("@") or anything in it ("@ › dot (each)"). Each copy of what uses it is in one of its own (`chartedOn`, `src/scene/component.ts`; `chartsOn`, `src/scene/entity.ts`). Those of a group's own copies inside a component (states inside a state) are shared by every copy that uses it.
+- **Several things with states in one group**: a second Singer, or a second component, has its states where it is. They were refused.
+- **Edited again as it was**: what is kept opens in the editor as the voices, states and motions it was made of. A scene's file brings them too.
+
+Not yet: a component with states inside a group of several that is inside each copy of another is still refused; and the values it takes (`knobs`) are the Singer's only.
+
+Checked: type check, tests (`test/parts.test.ts`), build, random edits inside components, and on an emulated iPhone 13: a voice and states added, reopened, used, and tapped in Play. Not tried on a real phone, and the sound itself was not listened to.
+
+### Step 483: pressing a link moves nothing (the owner, of the Transform view at its highest: "Clicking link caused a layout shift")
+
+What could move a value opened in the list under its row, so every row after it went down by as much; a turn's or a scale's card went to the drawer's full width as well, and a colour's number took a line to itself.
+
+- **It opens over the rows** (`.row-pick`, `web/index.html`; `placePick`, `web/ui/focus.ts`), as wide as the list, right under the row whose link was pressed, or over what is above it where there is no room under it. A link's amount opens the same way, with its *sec ago*.
+- **The list does not scroll** for a link button that is in sight as it is pressed; one asked for from the scene is still brought into view.
+- Still so: once a motion is chosen, its own row is added under the value, and a turn's or a scale's card widens for it.
+
+Checked: type check, tests, build; the place of every field, slider and link button before and after each link was pressed, the same to the pixel, in Bars (Transform, Appearance, Layout) on an emulated iPhone 13, at 320×568 (Transform) and on a desktop, and in Lotus (Transform). Not tried on a real phone.

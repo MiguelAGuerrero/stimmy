@@ -81,7 +81,8 @@ export function componentsIn(definition: EntityDefinition, target: string, names
   const within = (name: string | undefined): boolean => {
     if (name === undefined) return false;
     const made = components[name]?.made;
-    if (held !== undefined) return made === way[0] && held.test(name);
+    // Or what a group inside one copy of another holds ("wheel 3 spokes"), whose own name is no group's.
+    if (held !== undefined) return made !== undefined && (made === way[0] || !Object.hasOwn(arrangements, way[0]!)) && held.test(name);
     // One copy of a group, and all it holds ("wheel 3").
     return name === target || made === target || (made !== undefined && name.startsWith(`${target} `)) || within(components[name]?.parent) || (made !== undefined && within(arrangements[made]?.parent));
   };

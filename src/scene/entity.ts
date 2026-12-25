@@ -1335,6 +1335,17 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
   const charted: Charted[] = [];
   // The states its components bring, on the groups that use them.
   const states: Record<string, Chart> = {};
+  /** All the charts a group's copies have, by the paths they are on: the group's own, and those of what its copies hold. */
+  const chartsOn = (as: string): [string, Chart][] => {
+    const has = new Map<string, Chart>();
+    const own = states[pathName(as)] ?? definition.charts?.[pathName(as)];
+    if (own !== undefined) has.set(pathName(as), own);
+    for (const { chartedOn } of Object.values(placed)) for (const [path, group] of Object.entries(chartedOn)) {
+      const chart = states[path] ?? definition.charts?.[path];
+      if (group === as && chart !== undefined) has.set(path, chart);
+    }
+    return [...has];
+  };
   for (const { charts } of Object.values(placed)) for (const [path, chart] of Object.entries(charts)) {
     // Changed where it is used: those there are in place of the component's.
     if (!Object.hasOwn(definition.charts ?? {}, path)) states[path] = chart;
@@ -1350,16 +1361,16 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
     const groups = [[name, root, above] as const, ...Object.entries(placed[name]!.groups).map(([as, group]) => [as, group as ArrangementRoot, said(group.reach).filter(([input]) => !above.some(([one]) => one === input))] as const)]
       .map(([as, group, reach]) => {
         // Its states, if it has them: what each copy has of its own is played by each.
-        const chart = states[pathName(as)] ?? definition.charts?.[pathName(as)];
-        const its = new Set(chart === undefined ? [] : ownRefs(pathName(as), chart));
+        const charts = chartsOn(as);
+        const its = new Set(charts.flatMap(([path, chart]) => ownRefs(path, chart)));
         // The motions that hear an input this group's copies hear for themselves, and what they move.
         const playing = Object.entries(offered).filter((entry): entry is [string, BehaviourUse] => isBehaviour(entry[1]) && ((entry[1].slots !== undefined && entry[1].on === pathName(as)) || eachOf(entry[1]) !== undefined || heardIn(entry[1]).some((input) => reach.some(([one]) => one === input)) || sourcesOf(entry[1]).some((from) => its.has(from) || readingOf(from)?.group === as || isThing(from, as))));
         const readings = [...new Set(playing.flatMap(([, use]) => sourcesOf(use)).filter((from) => readingOf(from)?.group === as))];
-        return { as, group, reach, playing, chart, its: [...its, ...readings], readings, each: new Set(playing.flatMap(([, use]) => use.moves.map((move) => move.to))) };
+        return { as, group, reach, playing, charts, its: [...its, ...readings], readings, each: new Set(playing.flatMap(([, use]) => use.moves.map((move) => move.to))) };
       })
-      .filter(({ reach, playing, chart }) => reach.length > 0 || playing.length > 0 || chart !== undefined);
+      .filter(({ reach, playing, charts }) => reach.length > 0 || playing.length > 0 || charts.length > 0);
     const out = arrangeAll(name, root, registry, (property) => driven.has(property), new Map(groups.map(({ as, each }) => [as, each])), words);
-    for (const { as, group, reach, playing, chart, its: refs, readings } of groups) {
+    for (const { as, group, reach, playing, charts, its: refs, readings } of groups) {
       const its = out.own.get(as) ?? {};
       const own = new Set(Object.keys(its));
       const centres = copyCentres(group, registry);
@@ -1368,8 +1379,12 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
         checkReach(one, copies, registry);
         if (own.size > 0) inputs.push({ arrangement: as, input, reach: one, path: pathName(as), copies });
       }
-      if (chart !== undefined || readings.length > 0) charted.push({ arrangement: as, path: pathName(as), copies, bodies: chart === undefined && !readings.some((from) => /@(touching|near)\(|› its /.test(from)) ? [] : bodiesOf(as, copies.length, { ...components, ...out.components }, registry), readings });
-      for (const input of chart === undefined ? [] : ownInputs(chart)) inputs.push({ arrangement: as, input, as: `${TOUCHED}${input}`, reach: { who: "i == nearest" }, path: pathName(as), copies });
+      if (charts.length > 0 || readings.length > 0) {
+        const bodies = charts.length === 0 && !readings.some((from) => /@(touching|near)\(|› its /.test(from)) ? [] : bodiesOf(as, copies.length, { ...components, ...out.components }, registry);
+        // What its copies' motions read is made once, with the first.
+        (charts.length === 0 ? [pathName(as)] : charts.map(([path]) => path)).forEach((path, k) => charted.push({ arrangement: as, path, copies, bodies, readings: k === 0 ? readings : [] }));
+      }
+      for (const input of new Set(charts.flatMap(([, chart]) => ownInputs(chart)))) inputs.push({ arrangement: as, input, as: `${TOUCHED}${input}`, reach: { who: "i == nearest" }, path: pathName(as), copies });
       for (const [rack, use] of playing) {
         if (use.moves.some((move) => own.has(move.to))) (racks[rack] ??= []).push({ copies: copies.length, ...(use.slots === undefined || use.on !== pathName(as) ? {} : { plays: copies.map((copy) => evaluate(use.slots!, copy) !== 0) }), inputs: [...reach.map(([input]) => input), ...refs], arrangement: as, own, ...(typeof eachOf(use) !== "string" ? {} : { each: eachOf(use) as string }), at: copies.map(({ x, y }) => ({ x: x!, y: y! })) });
       }

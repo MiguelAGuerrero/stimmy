@@ -147,7 +147,10 @@ export function linkedRow(property: string, label: string, control: NumberContro
     amount.element.dataset.tag = tag.key;
     amount.element.style.setProperty("--c", tag.colour);
     const late = (tag.ago ?? 0) > 0 || picking.property === amountKey(property, tag.key) ? agoRow(property, tag, label, links, done) : undefined;
-    box.append(amount.element, ...(late === undefined ? [] : [late]), ...(wires?.rows ?? []));
+    // Only there to be set as the amount is linked, it opens with what could change it.
+    const pick = (tag.ago ?? 0) > 0 ? undefined : wires?.rows.find((row) => row.classList.contains("row-pick"));
+    if (late !== undefined) pick?.prepend(late);
+    box.append(amount.element, ...(late === undefined || pick !== undefined ? [] : [late]), ...(wires?.rows ?? []));
   }
   if (others.length > 0) box.append(el("div", "row-others", ...others.map((name) => el("span", "", name))));
   box.append(why);
@@ -206,7 +209,7 @@ function linkButton(key: string, label: string, links: RowLinks, picking: Pickin
   button.setAttribute("aria-expanded", String(open));
   button.addEventListener("click", () => picking.set(open ? undefined : key));
   if (!open) return { button };
-  if (links.strip !== undefined) return { button, chips: links.strip(key) };
+  if (links.strip !== undefined) return { button, chips: el("div", "row-pick", links.strip(key)) };
   const chips = el("div", "row-motions");
   for (const motion of links.motions(key)) {
     const chip = el("button", "focus-chip row-motion", icon(motion.icon), motion.label);
