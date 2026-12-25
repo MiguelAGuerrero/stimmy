@@ -13,6 +13,7 @@
 import type { KnobSpec, LibraryEntry, Made, Step } from "../scene/index.ts";
 import { cornersTo } from "./corners.ts";
 import { FORMS } from "./forms.ts";
+import { IMAGES } from "./images.ts";
 
 /** Each copy in the middle of the room the layout gives it. */
 const ROOM: Step = { set: { x: "cell.x", y: "cell.y", "slot.w": "cell.w", "slot.h": "cell.h" } };
@@ -790,10 +791,19 @@ const COMPOSITIONS: Readonly<Record<string, LibraryEntry>> = {
   },
 };
 
+/** Each image, as a shape to put wherever one goes; called by its own name where they are listed. */
+const PICTURED: Readonly<Record<string, LibraryEntry>> = Object.fromEntries(IMAGES.map((name, picture) => [`${name} image`, {
+  group: "shape",
+  label: name,
+  about: `a picture of ${name}, in two colours`,
+  knobs: { size: { default: 12, min: 0, max: 500 } },
+  makes: { kind: "image", properties: { radius: "size", picture } },
+}]));
+
 /** Every entry, by name: one name, one entry, whatever it makes. */
 export const ENTRIES: Readonly<Record<string, LibraryEntry>> = (() => {
   const all: Record<string, LibraryEntry> = {};
-  for (const group of [PLACE, TURN, VARY, MOTION, REACH, SELECT, STRAIGHT, ROUNDED, COMPOSITIONS]) {
+  for (const group of [PLACE, TURN, VARY, MOTION, REACH, SELECT, STRAIGHT, ROUNDED, PICTURED, COMPOSITIONS]) {
     for (const [name, entry] of Object.entries(group)) {
       if (Object.hasOwn(all, name)) throw new Error(`two library entries are called "${name}"`);
       all[name] = entry;

@@ -21,12 +21,12 @@
 // a large one, since every copy is made again.
 
 import { ARRANGEMENT_BUDGET, componentKind, isShapeMade, entryOf, guideOf, pathName, isArrangement, isHole, isEntryUse, linedBy, isMoveStep, openShape, parseFormula, sizedAsBefore, type Arrangement, type LibraryEntry, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
-import { entryPicture } from "./add-columns.ts";
+import { entryPicture, imagePicture } from "./add-columns.ts";
 import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
 import { measuredRows, shownAs, type Measure, type Measuring } from "./measures.ts";
 import { counted, fallbackScale, numberControl, placeScale, type NumberControl, type Scale } from "./number.ts";
-import { givesRooms, applyEntry, byItself, curveOf, EMITTERS, entriesIn, entryLabel, pathsIn, shapesIn, spreadsIn, formulaOf, freshName, hued, knobNumber, madeCount, movedStep, openAsComponents, repeatGroup, rollRoot, rootFor, STARTERS, starterRoot, selected, switched, withArrangement } from "./compose.ts";
+import { givesRooms, applyEntry, byItself, curveOf, EMITTERS, entriesIn, entryLabel, pathsIn, shapesIn, imagesOffered, spreadsIn, formulaOf, freshName, hued, knobNumber, madeCount, movedStep, openAsComponents, repeatGroup, rollRoot, rootFor, STARTERS, starterRoot, selected, switched, withArrangement } from "./compose.ts";
 
 export interface ComponentsContext {
   readonly definition: EntityDefinition;
@@ -655,6 +655,8 @@ function roomsPicture({ use, count, columns }: { readonly use: string; readonly 
 }
 /** A library entry in little, as Add shows it wherever it is offered: a layout's rooms, else what it makes. */
 export function entryFace(name: string, entry: LibraryEntry, registry: Registry): SVGSVGElement {
+  const picture = imagePicture(entry);
+  if (picture !== undefined) return picture;
   if (entry.container !== undefined) return roomsPicture({ use: name, count: Number((rootFor(name, entry) as Arrangement).count) });
   const own = entry.group === "component";
   const face = own ? "keep" : entry.group === "shape" ? componentIcon((entry.makes as ShapeMade).kind) : "arrange";
@@ -703,6 +705,11 @@ export function addPanel(context: ComponentsContext): HTMLElement {
     ...spreadsIn(registry).map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)), () => rootFor(name, entry))),
   ]);
   group("Shapes", shapesIn(registry).map(([name, entry]) => chip(name, entry.about, componentIcon((entry.makes as ShapeMade).kind), () => add(name, byItself(rootFor(name, entry), registry), name, context.things?.() ?? 0), () => rootFor(name, entry))));
+  group("Images", imagesOffered(registry).map(([name, entry]) => {
+    const b = chip(entry.label!, entry.about, "image", () => add(entry.label!, byItself(rootFor(name, entry), registry), entry.label!, context.things?.() ?? 0));
+    b.firstElementChild!.replaceWith(entryFace(name, entry, registry));
+    return b;
+  }));
   group("Emitters", EMITTERS.map(({ label, about, root }) => chip(label, about, "arrange", () => add(label, root), () => root)));
   if (context.voice !== undefined) group("Sounds", [chip("voice", "A sound played by touch", "voice", context.voice)]);
   group("Paths", pathsIn(registry).map(([name, entry]) => {
