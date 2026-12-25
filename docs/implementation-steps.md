@@ -5368,3 +5368,16 @@ Checked: type check, tests (`test/number.test.ts`), build; on an emulated iPhone
 - Fixed on the way: **a library shape given a colour of its own doubled its place** (`withControl`, `src/scene/arrange.ts`): written out, it had its place in its properties and its path's as well.
 
 Checked: type check, tests (`test/value-pictures.test.ts`), build; on an emulated iPhone 13 by touch: every kind of picture dragged, the row swiped with nothing changed, a shape, a group, a layout, a path, All, and a phone on its side.
+
+### Step 433: the layouts on tablets and desktops (the owner: "perform a comprehensive audit of responsiveness and layouts and user experiences across the tablet, mobile, and desktop views"; "ensure that we have parity with adjacent apps, especially designer apps, Unity, Unreal, Figma")
+
+Every main view looked at in 16 windows, 320 to 2560 px wide, both ways up. What was plainly wrong is put right; the rest is in the audit.
+
+- **What is chosen shows its values on a desktop.** The focus bar in the Scene panel was squeezed by the Inspector under it (`.sheet` shrinks): 32 px of its list showed at 1280 × 720. It has over half the panel now and does not shrink.
+- **A tablet upright has the phone's layout**, up to 899 px (it was 799): the scene over a drawer, with 73% of an 820 × 1180 window where it had 42%. `PHONE` in `web/room.ts`, and every media query with it.
+- **A small tablet draws the scene as large as a big one.** `playScale` went by the layout, so an iPad mini drew a session's scene at a phone's size. It goes by the room alone; a phone is still 1.
+- **The view is moved as in Illustrator and Figma.** The wheel, or two fingers on a trackpad, move it; with Ctrl, ⌘ or Alt, or a pinch, they zoom about the pointer. Space held, or the middle button, drags it: both had moved the shape under them. Shift 1 or Ctrl 0 shows all of it, Shift 2 what is chosen (`zoomToChosen`), + and − zoom. F and J stay a note and a hit.
+- **44 px to a finger** for the top bar's buttons, Try, Hide tools and Back, past their edges.
+- **The launcher** has two columns at 320 px and fills up to 1760 px.
+
+Checked: type check, 1,442 tests, build; in Chromium at 390, 820, 1180 and 1280 to 1920 px, by touch and by mouse: every view of the circle's disc, the wheel, Space, the middle button and the keys, a session, Play and the launcher. Not tried on a real tablet. Not yet: a desktop still has none of the drawer's pictures, sliders, dials or pads, and shows the old Inspector under the focus bar.
