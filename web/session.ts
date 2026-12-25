@@ -1,7 +1,9 @@
 // A session: the app to experience, not to build in. One scene fills the
 // screen, already moving, with nothing to choose. Every minute or so it gives
-// way to the next; a flick goes on sooner, or back, and a scene that is touched
-// stays. The finger that shows what a touch does comes once, in the first.
+// way to the next, and a scene that is touched stays. Every touch on it plays
+// it: going on sooner, or back, is asked for in a strip of its own under it, by
+// its two buttons or a swipe along it (step 421). The finger that shows what a
+// touch does comes once, in the first.
 //
 // One scene is run at a time (play.ts), on one renderer. As it gives way, its
 // last picture is kept over the canvas, the next scene is made and drawn under
@@ -11,8 +13,8 @@
 // that going on waits for neither (step 384).
 //
 // Going on by itself, a scene closes in a way of its own (ceremony.ts), down to
-// a point of light, and the next opens from that. Asked to, by a flick or the
-// button, it is the quick fade above, as it is with Reduce Motion (step 385).
+// a point of light, and the next opens from that. Asked to, in the
+// strip, it is the quick fade above, as it is with Reduce Motion (step 385).
 
 import { finish, type Pieces } from "../src/core/index.ts";
 import * as THREE from "three/webgpu";
@@ -55,7 +57,7 @@ const SPARE = 4;
 /** How long the first scene takes to come through its picture, or out of the dark, in ms. */
 const OPENS = 300;
 /** Its picture, as it was first drawn the last time, for the next: shown by index.html before any script has come. */
-const FIRST = "stimmy.first";
+const FIRST = "stimmy.first.2";
 /** Phones are limited by pixel count, so never draw above twice base resolution. */
 const MAX_PIXEL_RATIO = 2;
 
@@ -67,14 +69,11 @@ export function due(now: number, { shown, touched, down }: { readonly shown: num
 /** Which scene is `by` from `at`, round the ends. */
 export const placeFrom = (at: number, by: number, of: number = JOURNEY.length): number => (((at + by) % of) + of) % of;
 
-/** The least a finger goes to flick on to another scene, in CSS pixels, and the longest it takes, in ms: slower, it drags what it is on. */
-const FLICK = 70;
-const FLICK_IN = 350;
-/** Seconds after a stroke that was no flick in which another is not taken for one: a scene combed is being played. */
-const PLAYING = 1.5;
-/** Which way a finger that went (`x`, `y`) in `ms` flicked: on to the next, back, or neither. */
-export function flicked(x: number, y: number, ms: number): 1 | -1 | undefined {
-  return ms > FLICK_IN || Math.abs(x) < FLICK || Math.abs(x) < 2 * Math.abs(y) ? undefined : x < 0 ? 1 : -1;
+/** The least a finger goes along the strip to go to another scene, in CSS pixels, however slowly. */
+const SWIPE = 36;
+/** Which way a finger that went (`x`, `y`) along the strip asks to go: on to the next, back, or neither. */
+export function swiped(x: number, y: number): 1 | -1 | undefined {
+  return Math.abs(x) < SWIPE || Math.abs(x) < Math.abs(y) ? undefined : x < 0 ? 1 : -1;
 }
 
 export async function openSession(container: HTMLElement): Promise<void> {
@@ -176,21 +175,24 @@ export async function openSession(container: HTMLElement): Promise<void> {
   };
   let play = make(at);
   await starting;
-  container.dataset.scene = JOURNEY[at];
+  const name = container.querySelector<HTMLElement>(".session-name")!;
+  const named = () => {
+    container.dataset.scene = JOURNEY[at];
+    name.textContent = SCENES[JOURNEY[at]!]!.label;
+  };
+  named();
   /** The one before, still heard as it goes. */
   let going: { readonly play: Play; left: number } | undefined;
   /** Seconds the session has been in view, and when the scene showing came and was last touched. */
   let now = 0;
   let [shown, touched] = [0, undefined as number | undefined];
-  /** When a stroke that was no flick last ended. */
-  let played = -Infinity;
-  /** Which scene to go to with the next frame, and how long that takes. */
-  let asked: { readonly by: 1 | -1; readonly seconds: number } | undefined;
+  /** How many scenes to go on by, or back, with the next frame. */
+  let asked = 0;
   const drop = () => {
     going?.play.end();
     going = undefined;
   };
-  const change = (by: 1 | -1, seconds: number) => {
+  const change = (by: number, seconds: number) => {
     // Kept in the turn it was drawn in: a page's canvas has no picture later.
     [still.width, still.height] = [canvas.width, canvas.height];
     still.getContext("2d")!.drawImage(canvas, 0, 0);
@@ -212,7 +214,7 @@ export async function openSession(container: HTMLElement): Promise<void> {
     const soon = (then: () => void) => requestAnimationFrame(made ? then : () => requestAnimationFrame(then));
     soon(() => {
       play = make(at);
-      container.dataset.scene = JOURNEY[at];
+      named();
       play.loud(1, 1 / seconds);
       drawNext = seconds;
       waiting = false;
@@ -235,7 +237,7 @@ export async function openSession(container: HTMLElement): Promise<void> {
       play.end();
       at = placeFrom(at, 1);
       play = make(at);
-      container.dataset.scene = JOURNEY[at];
+      named();
       play.loud(1, 1 / COMES);
       [shown, touched] = [now, undefined];
       passing = { way: "opening", gone: 1 };
@@ -265,7 +267,7 @@ export async function openSession(container: HTMLElement): Promise<void> {
   };
 
   // ---- touch
-  const down = new Map<number, { readonly x: number; readonly y: number; readonly at: number }>();
+  const down = new Set<number>();
   const finger = createFirstGesture(container.querySelector<HTMLElement>("#firstGesture")!, { set: (...of) => play.hand.set(...of), read: (...of) => play.hand.read(...of), isHeld: (...of) => play.hand.isHeld(...of), releaseAll: () => play.hand.releaseAll() }, {
     touch: BINDINGS.touch,
     hit: (x, y) => play.on.hit(x, y),
@@ -297,11 +299,14 @@ export async function openSession(container: HTMLElement): Promise<void> {
     place: (name) => play.on.place(name),
     beside: (x, y) => play.on.beside(x, y),
   });
-  const ask = (by: 1 | -1, seconds = SKIPS) => {
-    if (!waiting && drawNext === undefined) asked = { by, seconds };
+  /** Go `by` scenes on: with the next frame, or once the change under way is made, and as many as were asked for by then. */
+  const ask = (by: 1 | -1) => {
+    // In the light between two, the next is coming already.
+    if (waiting && passing?.way === "closing" && by === 1) return;
+    asked += by;
   };
   canvas.addEventListener("pointerdown", (event) => {
-    down.set(event.pointerId, { x: event.clientX, y: event.clientY, at: event.timeStamp });
+    down.add(event.pointerId);
     touched = now;
     // One that is touched stays.
     if (passing?.way === "closing" && !waiting) {
@@ -310,15 +315,8 @@ export async function openSession(container: HTMLElement): Promise<void> {
     }
   });
   for (const type of ["pointerup", "pointercancel"] as const) window.addEventListener(type, (event) => {
-    const from = down.get(event.pointerId);
     hands.delete(`pointer ${event.pointerId}`);
-    if (from === undefined) return;
-    down.delete(event.pointerId);
-    touched = now;
-    // One finger alone: two are playing.
-    const by = type === "pointerup" && down.size === 0 ? flicked(event.clientX - from.x, event.clientY - from.y, event.timeStamp - from.at) : undefined;
-    if (by !== undefined && now - played > PLAYING) ask(by);
-    else if (Math.hypot(event.clientX - from.x, event.clientY - from.y) > FLICK) played = now;
+    if (down.delete(event.pointerId)) touched = now;
   });
   window.addEventListener("blur", () => {
     down.clear();
@@ -330,18 +328,46 @@ export async function openSession(container: HTMLElement): Promise<void> {
   });
   // The page never zooms (main.ts).
   for (const type of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(type, (event) => event.preventDefault(), { passive: false });
-  const button = (name: string, label: string, glyph: Parameters<typeof icon>[0], press: () => void) => {
+  const button = (into: Element, name: string, label: string, glyph: Parameters<typeof icon>[0]) => {
     const it = document.createElement("button");
     it.type = "button";
     it.className = name;
     it.title = label;
     it.setAttribute("aria-label", label);
     it.append(icon(glyph));
-    it.addEventListener("click", press);
-    container.append(it);
+    into.append(it);
+    return it;
   };
-  button("session-studio", "Studio", "faders", () => (location.href = studioAt().href));
-  button("session-next", "Next scene", "chev", () => ask(1));
+  button(container.querySelector(".session-room")!, "session-studio", "Studio", "faders").addEventListener("click", () => (location.href = studioAt().href));
+
+  // ---- the strip under the scene: on, back, and its name, which goes with a finger along it
+  const strip = container.querySelector<HTMLElement>(".session-strip")!;
+  const ways = new Map<Element, 1 | -1>([[button(strip, "session-previous", "Previous scene", "chev"), -1], [button(strip, "session-next", "Next scene", "chev"), 1]]);
+  let swipe: { readonly id: number; readonly x: number; readonly y: number; readonly on: 1 | -1 | undefined } | undefined;
+  /** When a finger last lifted from it: the click that may follow is the same press. */
+  let lifted = -Infinity;
+  const lean = (x: number) => name.style.setProperty("--lean", `${x}px`);
+  strip.addEventListener("pointerdown", (event) => {
+    if (swipe !== undefined || event.button !== 0) return;
+    swipe = { id: event.pointerId, x: event.clientX, y: event.clientY, on: ways.get((event.target as Element).closest("button")!) };
+    strip.setPointerCapture(event.pointerId);
+    strip.dataset.held = "";
+  });
+  strip.addEventListener("pointermove", (event) => {
+    if (event.pointerId === swipe?.id) lean(Math.max(-60, Math.min(60, event.clientX - swipe.x)));
+  });
+  for (const type of ["pointerup", "pointercancel"] as const) strip.addEventListener(type, (event) => {
+    if (event.pointerId !== swipe?.id) return;
+    const [x, y] = [event.clientX - swipe.x, event.clientY - swipe.y];
+    const by = type === "pointercancel" ? undefined : swiped(x, y) ?? (Math.hypot(x, y) < SWIPE ? swipe.on : undefined);
+    swipe = undefined;
+    delete strip.dataset.held;
+    lean(0);
+    lifted = event.timeStamp;
+    if (by !== undefined) ask(by);
+  });
+  // A key, or a screen reader: pressed with no finger.
+  for (const [it, by] of ways) it.addEventListener("click", (event) => event.timeStamp - lifted > 500 && ask(by));
 
   // ---- each frame
   let last: number | undefined;
@@ -358,7 +384,7 @@ export async function openSession(container: HTMLElement): Promise<void> {
       else going.play.fade(seconds);
     }
     if (waiting || !drawable) return;
-    const preparing = now - shown > SETTLES && drawNext === undefined && asked === undefined && passing === undefined && prepare();
+    const preparing = now - shown > SETTLES && drawNext === undefined && asked === 0 && passing === undefined && prepare();
     // A frame that did more than draw says nothing of how fast this device draws.
     if (drawNext === undefined && passing === undefined && !preparing && pace.frame(gap * 1000)) sized = "";
     resize();
@@ -367,10 +393,10 @@ export async function openSession(container: HTMLElement): Promise<void> {
     if (drawNext !== undefined) {
       reveal(drawNext);
       drawNext = undefined;
-    } else if (asked !== undefined && !waiting) {
-      const { by, seconds: over } = asked;
-      asked = undefined;
-      change(by, over);
+    } else if (asked !== 0 && !waiting) {
+      const by = asked;
+      asked = 0;
+      change(by, SKIPS);
     } else if (passing === undefined && due(now, { shown, touched, down: down.size > 0 })) {
       if (lessMotion.matches) change(1, MELTS);
       else close();
@@ -392,6 +418,7 @@ function keepFirst(canvas: HTMLCanvasElement): void {
   const kept = document.createElement("canvas");
   [kept.width, kept.height] = [Math.ceil(canvas.width / 2), Math.ceil(canvas.height / 2)];
   kept.getContext("2d")!.drawImage(canvas, 0, 0, kept.width, kept.height);
+  try { localStorage.removeItem("stimmy.first"); } catch { /* refused */ }
   const window = `${innerWidth} ${innerHeight}`;
   setTimeout(() => kept.toBlob((blob) => {
     if (blob === null) return;

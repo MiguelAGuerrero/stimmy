@@ -1116,7 +1116,7 @@ interface Holds {
 
 /** What each copy gives what is on it (`Arrangement.gives`), by where they all are at rest; undefined where it gives nothing. */
 function givesOf(made: Arrangement, count: number, laid: Laid, env: Env, making: Making, name: string, at: Anchored, depth: number): Here[] | undefined {
-  const given = Object.entries(made.gives ?? {}) as [Look, NonNullable<Gives[Look]>][];
+  const given = (Object.entries(made.gives ?? {}) as [Look, NonNullable<Gives[Look]>][]).map(([look, one]) => [look, typeof one === "string" ? withOwn(one, making.use.functions) : one] as const);
   if (given.length === 0) return undefined;
   for (const [look, one] of given) {
     if (!Object.hasOwn(LOOKS, look)) throw new Error(`the arrangement "${making.root}" gives "${look}", which is nothing a slot has`);

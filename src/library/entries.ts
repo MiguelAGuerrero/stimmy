@@ -561,14 +561,24 @@ const STRAIGHT: Readonly<Record<string, LibraryEntry>> = {
     knobs: { size: { default: 12, min: 0, max: 500 } },
     makes: { kind: "free", properties: { radius: "size", corners: 3 } },
   },
+  box: {
+    group: "shape",
+    about: "four corners: a square, a rectangle, or each corner moved to where it is wanted",
+    fit: "fill",
+    knobs: { size: { default: 12, min: 0, max: 500 } },
+    makes: { kind: "free", properties: { radius: "size", corners: 4 } },
+  },
+  // A square and a rectangle were two until step 420: either could be made the other.
   square: {
     group: "shape",
+    former: true,
     about: "four corners, each its own to move",
     knobs: { size: { default: 12, min: 0, max: 500 } },
     makes: { kind: "free", properties: { radius: "size", corners: 4 } },
   },
   rectangle: {
     group: "shape",
+    former: true,
     about: "a square drawn wide, each corner its own to move",
     fit: "fill",
     knobs: { size: { default: 12, min: 0, max: 500 } },

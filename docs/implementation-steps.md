@@ -5202,3 +5202,37 @@ The switch over the scene (Alone, In scene) and Fit were three half-ways between
 Known: the scene with something chosen and nothing dulled is seen in Play, or with a layer's blend or a formula open. On a desktop the Inspector under the list still has every property, Transform too.
 
 Checked: type check, tests (`test/alone.test.ts`), build; on an emulated iPhone 13, a bar of Bars from its Transform, zoomed, dragged, tried, with the drawer at its highest, Done, and out by the trail; Garden, Mandala, Circle and Hum, with Add opened inside; 320 by 568, 844 by 390 and 1280 by 800. Not tried on a real phone.
+
+### Step 419: Slots, two pictures
+
+The Slots view was a wall of tiles, eight values and a motion, with nothing to say which mattered. The owner chose two pictures (`docs/mockups/slots-pictures.html`), and asked where formulas are linked.
+
+- **At rest** (`web/ui/slot-pictures.ts`): the slots drawn as they are given, with a handle for height, width, turn and scale, and strips for hue and opacity. What is touched is the value in the line above.
+- **Touched**: a line a slot, the motion drawn on it as it answers (`motionShape`, the motion stepped by itself), dragged sideways to be later and by its top to be stronger. What plays it, the motion and what it moves are beside it; several motions, and all, every other or the ends, are under it.
+- **The same or varied**, a switch by the value: varied, its handles are on several slots, and its curve, unchanged, is under the picture.
+- **A formula on that line**: `40 + 60 * position` for any of the eight, worked out for each slot (`Given` may be a string, `givenEach`), a handle then moving its own number. `40 + 60 * swell(tap)` keeps 40 and links the motion (`withCall`), its name then on the line, opening it in Touched. The group's own functions are read by the looks, not by delay and strength.
+
+Known: a formula and a curve are one or the other for a value; past five slots, five are drawn. A motion that needs more than a tap or a hold to be tried is drawn without its shape.
+
+Checked: type check, tests (`test/slot-pictures.test.ts`), build, bench; on an emulated iPhone 13, a row, a column, cells and a hex dragged, typed, varied and linked, and a row at 1280 wide. Not tried on a real phone.
+
+### Step 420: one box, not a square and a rectangle (the owner: "squares and rectangles can be manipulated such that the square loses its invariance of having all its sides equal. So you might as well just have one box type of component")
+
+- **`box`** (`src/library/entries.ts`) is the shape offered in Add, in a slot and in "Holds instead": four corners, added square, as wide and as tall as it is dragged or typed, each corner still its own to move. Put in a layout's slot it fills it, as the rectangle did.
+- **Square and rectangle are kept, and offered no more** (`former`, left out by `shapesIn` in `web/ui/compose.ts`): a scene that uses one opens and looks as it did, under the name it had.
+
+Not changed: the squircle, a form with round corners of its own.
+
+Checked: type check, tests (`test/compose.test.ts`), build; on an emulated iPhone 13, a box added, a side dragged wide, one put in a row's slots, and a scene with a square and a rectangle opened. Not tried on a real phone.
+
+### Step 421: going on and back, off the scene (the owner: "explicit next and previous could be like a gesture in a specifically dedicated gesture panel outside the scene canvas")
+
+In a session a quick stroke across went to another scene, and the textures are played by just that stroke. There was a way on and none back.
+
+- **A strip under the scene** (`.session-strip`, `web/session.ts`): Previous, the scene's name, Next. A swipe along it goes on or back too, from anywhere on it and at any speed (`swiped`), the name going with the finger.
+- **Every touch on the scene is the scene's**: the flick and its rule for combed scenes (`flicked`, `PLAYING`, steps 382 and 393) are gone.
+- **Pressed quickly, each press counts**: those made while a scene is changing are added up, and gone by at once.
+- Going on by itself is as it was: a scene closes in its own way after a minute, and a touched one stays. The arrow keys are as they were.
+- The scene has the room above the strip (56 px, 48 on a phone on its side); the picture of the first scene is kept at that size, under a new name (`stimmy.first.2`).
+
+Checked: type check, tests (`test/session.test.ts`), build; on an emulated iPhone 13, upright and on its side: quick strokes on the scene, one ending on the strip, swipes quick, slow and too short, both buttons, pressed fast, and a scene closing by itself; on a desktop, the mouse and keys. Not tried on a real phone.

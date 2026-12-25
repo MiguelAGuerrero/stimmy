@@ -226,19 +226,27 @@
       #sceneView.bare :is(#sceneTools, .canvas-actions, #effectsShown) { display: none; }
       #isolate:not([hidden]) ~ #effectsShown { top: calc(var(--s3) + 48px); }
       #hearHint { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + var(--s4)); z-index: 2; transform: translateX(-50%); padding: var(--s2) var(--s3); font-size: var(--t-body); color: var(--text); background: #1c1f30d9; border: 1px solid var(--line2); border-radius: 999px; pointer-events: none; white-space: nowrap; }
-      /* A session (session.ts): each scene fills the window, the next coming up over the one before; a way on and a way to the studio, faint. */
+      /* A session (session.ts): each scene fills the window but for a strip under it, the next coming up over the one before. Every touch on the scene is the scene's; the strip goes on and back. */
       #session { display: none; }
-      html[data-at="session"] #session { display: block; position: fixed; inset: 0; isolation: isolate; overflow: hidden; background: #000; }
+      html[data-at="session"] #session { display: flex; flex-direction: column; position: fixed; inset: 0; isolation: isolate; overflow: hidden; background: #000; }
+      .session-room { position: relative; flex: 1; min-height: 0; overflow: hidden; }
       html[data-at="session"] :is(#launcher, #opening) { display: none; }
       #session canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
       #sessionStill, #sessionFirst { pointer-events: none; }
       #sessionFirst { position: absolute; inset: 0; width: 100%; height: 100%; }
       /* What one scene ends in and the next begins from (web/ceremony.ts). */
       #sessionLight { position: absolute; left: calc(50% - 210px); top: calc(50% - 210px); width: 420px; height: 420px; opacity: 0; pointer-events: none; will-change: opacity, transform; background: radial-gradient(circle, #fff6dc 0 1.4%, #ffdf9e70 4%, #d99a7a30 14%, #7a4a7a18 40%, #0000 70%); }
-      #session button { position: absolute; z-index: 1000000; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: #fff; background: #0003; border: 0; border-radius: 22px; opacity: 0.45; touch-action: manipulation; }
+      #session button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: #fff; background: #0003; border: 0; border-radius: 22px; opacity: 0.45; touch-action: manipulation; }
       #session button:is(:hover, :focus-visible) { opacity: 1; }
-      .session-studio { left: calc(var(--s2) + env(safe-area-inset-left)); top: calc(var(--s2) + env(safe-area-inset-top)); }
-      .session-next { right: calc(var(--s2) + env(safe-area-inset-right)); bottom: calc(var(--s3) + env(safe-area-inset-bottom)); }
+      #session .session-studio { position: absolute; z-index: 1000000; left: calc(var(--s2) + env(safe-area-inset-left)); top: calc(var(--s2) + env(safe-area-inset-top)); }
+      /* The buttons are the strip's to press, as it is swiped along (session.ts). */
+      .session-strip { flex: none; display: flex; align-items: center; justify-content: center; height: 56px; padding: 0 calc(var(--s2) + env(safe-area-inset-right)) env(safe-area-inset-bottom) calc(var(--s2) + env(safe-area-inset-left)); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+      #session .session-strip button { width: 64px; height: 48px; background: none; opacity: 0.7; touch-action: none; }
+      .session-previous { order: -1; }
+      .session-previous svg { transform: scaleX(-1); }
+      .session-name { width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: var(--t-body); color: #fff9; transform: translateX(var(--lean, 0px)); transition: transform 0.2s; }
+      .session-strip[data-held] .session-name { transition: none; }
+      @media (max-height: 500px) { .session-strip { height: 48px; } }
       /* The finger that shows what a touch does (ui/first-gesture.ts): light with a dark edge, for scenes of either. */
       #firstGesture { position: absolute; left: 0; top: 0; z-index: 1; width: 0; height: 0; pointer-events: none; opacity: 0; transition: opacity 0.06s; }
       #firstGesture[data-shown="true"] { opacity: 1; transition-duration: 0.35s; }
@@ -546,7 +554,49 @@
       .value-tile small span { color: var(--c); }
       .value-tile b { overflow: hidden; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
       /* What a layout gives each of its slots, and the lane a value is drawn on over them (ui/slots.ts). */
-      .slots-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+      .slots-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+      /* The slots as two pictures, and the value in hand over them (ui/slot-pictures.ts). */
+      .slot-tabs, .slot-same { display: flex; flex: none; padding: 2px; border: 1px solid var(--line2); border-radius: 19px; background: var(--raised); }
+      .slot-tabs button, .slot-same button { min-height: 32px; padding: 0 10px; border: 0; border-radius: 16px; background: none; color: var(--dim); font: inherit; font-size: 13px; white-space: nowrap; }
+      .slot-same button { display: grid; place-items: center; min-height: 30px; padding: 0 9px; }
+      .slot-same svg { width: 21px; height: 15px; fill: currentColor; }
+      :is(.slot-tabs, .slot-same) button[aria-pressed="true"] { background: #303a75; color: #fff; }
+      .slot-now { display: flex; align-items: center; gap: 7px; min-height: 36px; }
+      .slot-now > b { flex: none; font-size: 14px; font-weight: 600; }
+      .slot-now > .slot-same { margin-left: auto; }
+      :is(.focus-bar, .controls) .slot-now > .pick { flex: 0 1 auto; height: 34px; min-height: 0; width: auto; min-width: 64px; margin-left: auto; }
+      .slot-now > .pick + .slot-same { margin-left: 0; }
+      :is(.focus-bar, .controls) .slot-field { flex: 0 1 60px; width: 60px; min-width: 46px; height: 34px; min-height: 0; padding: 0 8px; font-size: 16px; }
+      :is(.focus-bar, .controls) .slot-field.written { flex: 1 1 120px; font-size: 14px; text-align: left; }
+      .slot-field[aria-invalid="true"] { border-color: #ff9a8a; }
+      .slot-moved { display: flex; flex: 0 1 auto; align-items: center; gap: 4px; min-width: 34px; height: 34px; padding: 0 8px; overflow: hidden; border: 1px solid color-mix(in srgb, #ffab5e 45%, transparent); border-radius: 17px; background: none; color: #ffab5e; font: inherit; font-size: 13px; white-space: nowrap; }
+      .slot-moved svg { flex: none; width: 16px; height: 16px; }
+      .slot-moved span { overflow: hidden; text-overflow: ellipsis; }
+      .slot-moved.add { border-color: var(--line2); color: var(--dim); }
+      .slots-view > .num-why:empty { display: none; }
+      .slot-stage { display: block; box-sizing: border-box; width: 100%; height: 98px; background: var(--well); border-radius: var(--r2); touch-action: none; user-select: none; -webkit-user-select: none; }
+      .focus-bar[data-lay="high"] .slot-stage { height: 190px; }
+      .slot-stage text { fill: var(--dim); stroke: var(--well); stroke-width: 3px; paint-order: stroke; font-size: 11px; font-weight: 600; pointer-events: none; }
+      .slot-stage text.on, .slot-handle.on text { fill: #fff; }
+      .slot-room { fill: none; stroke: #ffd27a; stroke-opacity: 0.3; stroke-dasharray: 3 3; }
+      .slot-stem { stroke: var(--accent); }
+      .slot-strip { stroke: var(--line2); }
+      .slot-handle { outline: none; cursor: grab; }
+      .slot-handle .mark { fill: #fff; stroke: #3a4688; stroke-width: 1.5; }
+      .slot-handle.on .mark { fill: var(--accent); stroke: #fff; }
+      .slot-handle:focus-visible .mark { stroke: #fff; stroke-width: 3; }
+      .slot-stage .slot-which { fill: #0d0d15; stroke: none; font-size: 10px; }
+      .slot-handle.on .slot-which { fill: #fff; }
+      .slot-tick { stroke: #1b1e2e; }
+      .slot-foot { stroke: var(--line2); }
+      .slot-bump { fill: #ffab5e; fill-opacity: 0.28; stroke: #ffab5e; stroke-width: 1.6; stroke-linejoin: round; }
+      .slot-bump.other { stroke-opacity: 0.45; fill-opacity: 0.12; }
+      .slot-stage.touched .slot-handle .mark { stroke: #8a5a2c; }
+      .slot-stage.touched .slot-handle.on .mark { fill: #ffab5e; stroke: #fff; }
+      .slot-touched { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; }
+      .slot-plays { display: grid; align-content: space-between; gap: 4px; }
+      :is(.focus-bar, .controls) .slot-plays > .pick { height: 30px; min-height: 0; }
+      .slot-plays > .slot-motion { color: #ffab5e; }
       .slot-picture { display: block; width: 100%; height: 20px; fill: var(--accent); }
       .value-tile small .slot-from { color: var(--accent); }
       .value-tile b.slot-motion, .slot-motion { color: #ffab5e; }
@@ -576,13 +626,6 @@
       .slot-curves button { display: grid; gap: 2px; min-width: 0; min-height: 46px; padding: 4px 0; border: 1px solid var(--line2); border-radius: var(--r1); background: var(--raised); color: var(--dim); font: inherit; }
       .slot-curves button small { overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
       .slot-curves button[aria-pressed="true"] { border-color: var(--accent); background: #1d2350; color: #fff; }
-      .slot-takes { display: grid; gap: 6px; justify-items: start; }
-      .slot-takes > small { color: var(--dim); font-size: 12px; }
-      .slot-chain { display: flex; align-items: center; gap: 4px; width: 100%; }
-      .slot-chain > svg { flex: none; width: 14px; height: 14px; color: var(--dim); }
-      .slot-chain > .slot-plays { flex: none; padding: 0 4px; font-size: 13px; }
-      .slot-chain > .pick { flex: 1 1 0; min-width: 0; min-height: 40px; }
-      .slot-chain > .pick:first-of-type { color: #ffab5e; }
       .value-swatch { display: block; height: 20px; border-radius: 6px; background: var(--swatch); box-shadow: inset 0 0 0 1px #ffffff26; }
       .value-colour { display: grid; gap: 8px; touch-action: none; }
       .value-colour .colour-field { height: 64px; }
@@ -3026,26 +3069,29 @@
   <body data-mode="edit">
     <div id="opening" hidden></div>
     <div id="session">
-      <canvas id="sessionView" aria-label="A scene: touch to play"></canvas>
-      <canvas id="sessionStill" aria-hidden="true" hidden></canvas>
-      <div id="sessionLight" aria-hidden="true"></div>
-      <script>
-        // The app's own address opens a session (web/start.ts): its first scene as it was first drawn the last time
-        // (web/session.ts, keepFirst), before any script has come, until it is drawn again.
-        (function () {
-          var asked = new URLSearchParams(location.search), kept;
-          if (asked.has("scene") || asked.has("studio")) return;
-          document.documentElement.dataset.at = "session";
-          try { kept = (localStorage.getItem("stimmy.first") || "").split(" "); } catch (_) { return; }
-          if (kept.length !== 3 || Number(kept[0]) !== innerWidth || Number(kept[1]) !== innerHeight) return;
-          var first = document.createElement("img");
-          first.id = "sessionFirst";
-          first.alt = "";
-          first.src = kept[2];
-          document.getElementById("session").append(first);
-        })();
-      </script>
-      <div id="firstGesture" aria-hidden="true"><i></i><svg viewBox="-40 -40 80 80"><circle r="36" pathLength="1" /></svg></div>
+      <div class="session-room">
+        <canvas id="sessionView" aria-label="A scene: touch to play"></canvas>
+        <canvas id="sessionStill" aria-hidden="true" hidden></canvas>
+        <div id="sessionLight" aria-hidden="true"></div>
+        <script>
+          // The app's own address opens a session (web/start.ts): its first scene as it was first drawn the last time
+          // (web/session.ts, keepFirst), before any script has come, until it is drawn again.
+          (function () {
+            var asked = new URLSearchParams(location.search), kept;
+            if (asked.has("scene") || asked.has("studio")) return;
+            document.documentElement.dataset.at = "session";
+            try { kept = (localStorage.getItem("stimmy.first.2") || "").split(" "); } catch (_) { return; }
+            if (kept.length !== 3 || Number(kept[0]) !== innerWidth || Number(kept[1]) !== innerHeight) return;
+            var first = document.createElement("img");
+            first.id = "sessionFirst";
+            first.alt = "";
+            first.src = kept[2];
+            document.querySelector("#session .session-room").append(first);
+          })();
+        </script>
+        <div id="firstGesture" aria-hidden="true"><i></i><svg viewBox="-40 -40 80 80"><circle r="36" pathLength="1" /></svg></div>
+      </div>
+      <div class="session-strip"><span class="session-name"></span></div>
     </div>
     <script>
       // What stands for a scene while it opens (web/opening.ts): shown by the page left, and by this one before
