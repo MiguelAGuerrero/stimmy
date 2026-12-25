@@ -6,17 +6,18 @@ Pictures as material: smoke, cloud, ink, paper, thrown, coloured, blended and di
 
 - **Light and cover, no colour.** A picture says how much light falls at each point and how much it covers. The component's two colours, its light side and its dark side, do the rest, so one smoke serves every scene and its colours are values like any other.
 - **Four versions a picture**, two by two in one sheet of 512 points, so a cloud of copies is not one picture again and again.
-- **One texture, a layer an image**, so whatever a scene mixes is still drawn in one call.
-- **Ours to ship.** The pictures are made by a script of our own. Any brought in from outside needs a licence that lets the app publish it.
+- **One texture of eight layers**, an image in each while it is drawn, so whatever a scene mixes is still drawn in one call.
+- **Free to ship.** Ours are made by a script; any from outside needs a licence that lets the app publish it, checked at its source and kept in `web/render/images/CREDITS.md`.
 
 ## Steps
 
 1. **One smoke scene, timed on a phone** (built, step 433). Smoke is large soft pictures laid over one another, so what it costs is pixels, which no emulated phone can tell.
-2. Whole images: a sky or a paper behind a scene.
-3. Fills: an image inside a shape's outline.
-4. The library: the mockup's 17 in Add, with thrown ones among the Emitters, each fetched when it is used.
-5. One's own pictures.
+2. Free packs: Kenney's Particle Pack as 19 images in Add, and five scenes made of them (built, step 435). Next, all CC0: Kenney's Smoke Particles and Splat Pack, and Unity's smoke and fire sequences, which are films and need a frame that plays.
+3. Whole images: a sky or a paper behind a scene.
+4. Fills: an image inside a shape's outline.
+5. The rest of the mockup's 17, and thrown ones among the Emitters.
+6. One's own pictures.
 
 ## As built (step 433)
 
-The `image` kind has a size, a picture, a version, how far it has dissolved, how much it shows, and two colours. An emitter throws it as it throws any shape. Its shader is made only for a scene that has an image, and each file is asked for by the first scene that needs it; until it comes, what is made of it is not seen. `?fps=breath` opens a session at a scene with its frames a second over it. It is not offered in Add yet.
+The `image` kind has a size, a picture, a version, how far it has dissolved, how much it shows, and two colours. An emitter throws it as it throws any shape. Its shader is made only for a scene that has an image, and each file is asked for by the first scene that needs it; until it comes, what is made of it is not seen. `?fps=breath` opens a session at a scene with its frames a second over it. Since step 435 it is offered in Add, under Images.

@@ -92,6 +92,16 @@ export const CEREMONIES: Readonly<Record<string, Ceremony>> = {
   particles: { first: "inside", to: 1, turn: 0, size: 0.4, sinks: 300 },
   // Drawn back down into its ember.
   breath: { first: "outside", to: 0.6, turn: 40, size: 0.3 },
+  // Its cloud blows over.
+  storm: { first: "left", to: 1, turn: 0, size: 0.6 },
+  // Go out, one after another.
+  candles: { first: "left", to: 1, turn: 0, size: 0.4 },
+  // Turns shut.
+  sigil: { first: "outside", to: 0, turn: 260, size: 0.1 },
+  // The light goes from the wall.
+  afternoon: { first: "left", to: 1, turn: 0, size: 1 },
+  // Draws in to one last beat.
+  heart: { first: "outside", to: 0, turn: 0, size: 0.1 },
   // The beams go out along the row.
   lights: { first: "left", to: 1, turn: 0, size: 0.6 },
   // Its tiles go, in a ring from the middle.
