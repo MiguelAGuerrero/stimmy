@@ -44,6 +44,19 @@ The library is on the device: components (`web/parts.ts`) and formulas (`web/kep
 ## Not built
 
 1. Motions of one's own are still the whole app's (`web/library.ts`).
-2. A group that is already in a scene has no button to save it as a component: that action has had no place since the column was retired (step 287). Proposed: on the group's row, where a shape has its folder, and named there. The whole journey, playable: `docs/mockups/save-publish-update.html`.
+2. A group that is already in a scene has no button to save it as a component: that action has had no place since the column was retired (step 287).
 3. The library's and the scene's differ in both ways at once (each changed since): publishing asks first, and updating replaces the scene's. Nothing merges them.
 4. A library shared between devices or people.
+
+## One main, and its instances (proposed)
+
+The owner, of Publish and Update as built: "it's kind of confusing in the sense that any scene that holds the component will broadcast changes to its own local instance rather than it being changes made on a template." Every scene's copy is the equal of every other, and any of them can be published over the library's.
+
+Mockup, playable: `docs/mockups/main-component.html`, after [Figma](https://help.figma.com/hc/en-us/articles/360038662654-Guide-to-Components-in-Figma/): edits to a [main component](https://help.figma.com/hc/en-us/articles/360038665934-Edit-main-components) reach instances in its file at once, and in other files once published and [accepted there](https://help.figma.com/hc/en-us/articles/360039234193-Review-and-accept-library-updates); an [instance](https://help.figma.com/hc/en-us/articles/360039150733-Apply-changes-to-instances) has values of its own over it, or is [detached](https://help.figma.com/hc/en-us/articles/360038665754-Detach-an-Instance-from-the-Component).
+
+- **One main**, in the scene it was made in: a group made a component from its row becomes it, where it is. Only there is it changed.
+- **An instance** is the main with values of its own over it. Gone into, it offers This one, Main (which goes to the scene the main is in, and back) and Detach. It never publishes.
+- **In the library once**, from the main's row. No publishing again after each edit, which is where it is simpler than Figma.
+- **Other scenes** ask first or follow at once: to be chosen. The mockup has both.
+
+What it changes of what is built: a scene's own component stays as it is in the data and is the main; what another scene takes keeps its copy (`took`), but is no longer opened to edit or published from there, and knows the scene its main is in. Publish becomes ＋ Library, once. To settle: a main whose scene is deleted, and components already in the library, whose main is in no scene.
