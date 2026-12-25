@@ -5699,3 +5699,13 @@ Checked: type check, tests (one new in `test/downbeat.test.ts`), build, the scen
 - **Morph** has one, moved by two fingers: apart is higher and brighter, together lower and darker, round is rougher or smoother.
 
 Checked: type check, tests (`test/bend.test.ts`, `test/heard-scenes.test.ts`), build; the kind's sound measured on a tone, a saw, a chord and noise; and Morph in the studio on an emulated phone, two touches over a sound playing from the pad, the output's spectrum read. Not listened to, and not tried on a real phone.
+
+### Step 462: events that carry their sound, and a memory of them on the beat (the owner: "Why wouldn't a event carry the sound itself?", "Both", "build it with downbeat as the test")
+
+- **An event carries what it sounded like** (`Signal.sound`, `src/scene/inputs.ts`): which sound, and how loud, high and rough as it landed (`web/ui/sounds.ts`, from the ear of step 458, as bent by step 461). What asks for none of it hears what it did.
+- **What lands is remembered for two bars**, with its step of the beat, its place and what it was on (`src/scene/bars.ts`). One memory: a shape's own is what reached it, the scene's is all.
+- **Four readings of it, as inputs** (`PLAYED_BAR`, `web/vocabulary.ts`): like the last bar, busy, off the beat, rising; on this thing or in the scene; and `barHeard`. Links, formulas, mappings and the arrows between states read them as they read a tap.
+- **The beat can lean to who plays** (`leansTo`, `src/scene/beat.ts`), its place and its pace. Before, a rhythm kept a little slower than its count in never filled the ring: found by playing the old scene and the new the same rhythms at six tempos.
+- **Downbeat made again from these** (`web/scenes/downbeat.ts`): the 34 rules that heard a rhythm are 14, held to its tests. A sound stands on the wheel as high as it is.
+
+Next: states that keep a bar, play it back and forget it (`docs/bar-memory-plan.md`).
