@@ -209,8 +209,8 @@ function named(box: HTMLElement): void {
 }
 
 /** Which kinds stand in which stack of columns, tall and at the usual height: any other kind is under the last. */
-const TALL = [{ kinds: ["Layouts", "Sounds"], across: 2 }, { kinds: ["Shapes", "Emitters", "Yours"], across: 2 }, { kinds: ["Paths"], across: 1 }];
-const USUAL = [{ kinds: ["Layouts"], across: 3 }, { kinds: ["Shapes"], across: 3 }, { kinds: ["Paths"], across: 2 }, { kinds: ["Emitters", "Sounds", "Yours"], across: 2 }];
+const TALL = [{ kinds: ["Layouts", "Sounds"], across: 2 }, { kinds: ["Shapes", "Emitters", "Yours"], across: 2 }, { kinds: ["Paths", "Effects"], across: 1 }];
+const USUAL = [{ kinds: ["Layouts"], across: 3 }, { kinds: ["Shapes"], across: 3 }, { kinds: ["Paths", "Effects"], across: 2 }, { kinds: ["Emitters", "Sounds", "Yours"], across: 2 }];
 
 /** The kinds in `panel` (`addPanel`), by name. */
 export const kindsIn = (panel: HTMLElement): { readonly name: string; readonly items: HTMLElement[] }[] =>
@@ -244,4 +244,9 @@ export function inColumns(panel: HTMLElement, tall: boolean): void {
   box.classList.toggle("whole", !kinds.some(({ name, items }) => name === "Yours" && items.length > 0));
   for (const kind of panel.querySelectorAll(".add-kind")) kind.remove();
   panel.append(box);
+  // More rows than the drawer has room for, once laid out: scrolled to as well.
+  requestAnimationFrame(() => {
+    const sheet = box.closest(".sheet-scroll");
+    if (sheet !== null && sheet.scrollHeight > sheet.clientHeight + 1) box.classList.remove("whole");
+  });
 }
