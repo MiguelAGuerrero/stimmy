@@ -5921,3 +5921,20 @@ What could move a value opened in the list under its row, so every row after it 
 - Still so: once a motion is chosen, its own row is added under the value, and a turn's or a scale's card widens for it.
 
 Checked: type check, tests, build; the place of every field, slider and link button before and after each link was pressed, the same to the pixel, in Bars (Transform, Appearance, Layout) on an emulated iPhone 13, at 320×568 (Transform) and on a desktop, and in Lotus (Transform). Not tried on a real phone.
+
+### Step 486: no word cut short (the owner, of a group's Layout and Slots views: "Truncating is still happening. Crawl and perform a lean pass")
+
+A crawl pressed its way through the editor, the launcher and Play on a phone (390 and 360 px, upright and on its side), a tablet and a desktop, and at every step listed each word that was wider than what shows it.
+
+- **Where the drawer is** (`trailOf`, `web/ui/focus.ts`): the trail scrolled to its end, so its first level was cut mid-word ("oup › Slots"). The levels there is no room for are now behind "…", which shows them all in the place of the row's tools; ‹ is still one level up.
+- **The views at the drawer's foot** are each as wide as their word, so all eight, or a path's nine, are in a phone's width.
+- **Names go on to a second line**: a scene's in the top bar, a motion's in its row and in the list of motions (what it moves, past three, is the first two and how many more; opened, all of them), a state's effects, a value's tile.
+- **The layouts to pick from**, and what a motion can move, wrap rather than run off the side. A row that does scroll sideways fades where more of it lies.
+- **Numbers**: a motion's amount has room for five figures and its sign, and a formula's field has its row's width.
+- **On a desktop** a layer's bin and grip take room only under the pointer; its blend is left out whole where it does not fit.
+- **On a phone on its side** Edit alone is its picture, and the list's buttons are narrower.
+- **Paused, with a scene of one's own, on a phone**, the Play button had neither its word nor its picture: it has its picture.
+
+A name the owner types can still be longer than any place for it, and then ends in "…".
+
+Checked: type check, tests, build, and the crawl again at each size. Not tried on a real phone.
