@@ -238,14 +238,3 @@ test("what is remembered may say how far back it looks, and becomes so only when
   run(world, 0.5, [tapOn(3)]);
   assert.equal(out(world, ref("startled")), 1);
 });
-
-test("an arrow reads how far off the beat a copy's own last tap was", () => {
-  const chart: Chart = { states: MEADOW.states, arrows: { c: { from: "calm", to: "excited", when: [{ read: "tapOff(hit)", test: "<", at: -0.2 }] } } };
-  const world = sceneOf(chart);
-  run(world, 1);
-  run(world, 0.8, [tapOn(1)]);
-  assert.deepEqual(each(world, "excited"), only(), "on the beat");
-  // A fifth of a second before the second beat.
-  run(world, 0.5, [tapOn(4)]);
-  assert.deepEqual(each(world, "excited"), only(4));
-});

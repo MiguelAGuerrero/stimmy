@@ -9,7 +9,7 @@
 
 import { carryState, createState, step, type Patch, type State } from "../../src/core/index.ts";
 import { FASTEST, HOLD_MEMORY, LONGEST, TAP_MEMORY } from "../../src/library/index.ts";
-import { buildNodes, OFF_NOW, type Registry } from "../../src/scene/index.ts";
+import { buildNodes, type Registry } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
 import { icon } from "./icons.ts";
 
@@ -31,8 +31,6 @@ export interface HeardNow {
   readonly hold: number;
   readonly x: number;
   readonly y: number;
-  /** How far off the beat now is. */
-  readonly off: number;
 }
 
 export interface HistoryHooks {
@@ -260,7 +258,7 @@ export function createHistory(hooks: HistoryHooks): History {
     within,
     step(heard, dt) {
       relook();
-      step(patch, state, { "given tap": heard.tap, "given hold": heard.hold, "given x": heard.x, "given y": heard.y, [OFF_NOW]: heard.off }, dt);
+      step(patch, state, { "given tap": heard.tap, "given hold": heard.hold, "given x": heard.x, "given y": heard.y }, dt);
       now += dt;
       for (const what of ["tap", "hold"] as const) {
         const [value, all] = [heard[what], past[what]];
