@@ -5247,3 +5247,18 @@ From a review by two agents who used the app without having read about it: the f
 - **An effect in the list opens on its values** (Appearance), with nothing that lays it out in copies. The error behind it is gone too: a path of effects was taken for an effect itself (`componentKind`, `src/scene/entity.ts`).
 
 Checked: type check, tests (`test/drafts.test.ts`, `test/loop.test.ts`, `test/layers.test.ts`), build; on an emulated iPhone 13, each of the four as the review had it, a sound left by Back and by a reload, and one kept in a built-in scene. Not tried on a real phone.
+
+### Step 423: a scene opens in the editor, loops end with Play, and the drawer's controls hold still
+
+More of the review of step 422, with the owner's rulings on what had been decided without him.
+
+- **A scene always opens in the editor** (the owner: "It should always land in the editor"): from its card, last opened, a reload, or back to the one behind the launcher, which is put in Edit as it is left. The mode is no longer kept anywhere (`stimmy.mode` is gone), and a card's menu has no Edit of its own.
+- **A loop ends with the time in Play it was made in**, faded as Play is left; the pad is empty in the next. It used to wait on its zone.
+- **A slider with no top of its own keeps its track** (`steady`, `web/ui/number.ts`): the thumb stays where it is let go of and the same drag gives as much again, where each made a new track with the thumb back in its middle. Past its end there is further to go.
+- **A value's tile is dragged** (`slides`, `web/ui/value-tiles.ts`): its level follows the finger, finer further down, and a touch that stays opens it. It read as a swipe out of the shape before. In the collapsed drawer's row a drag still scrolls.
+- **The open value is over the tiles beside it**, which showed through it and took its touches where they wrapped onto a second row.
+- **Two states show how to join them**: each in the list has its dashed "goes to", as a state opened has. A state given another's name is numbered.
+- **What was just added is the row in the band** when its list is gone back to, and so is whatever was gone up from (`beginAt`, `web/ui/focus.ts`). A group gone into has no row in the band until one is brought to it, so the tabs are of what the title names (step 295's own rule for none).
+- **A shape added over others is in a hue of its own** (`hued`, `web/ui/compose.ts`), each as far round the wheel from those before as can be. The first is as it was. The emitter called wave, like a path, is pinwheel.
+
+Checked: type check, tests (`test/number.test.ts`, `test/chart-edits.test.ts`), build; on an emulated iPhone 13, each of these. Not tried on a real phone.
