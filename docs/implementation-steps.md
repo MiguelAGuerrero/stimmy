@@ -5276,7 +5276,26 @@ In a layout's list only its components had rows, so the first was lit and the vi
 
 Checked: type check, tests, build; on an emulated iPhone 13 (Bars, Garden, Mandala), at 320×568, on its side and at 1280×800: rows and copies touched, the views opened and gone between, a handle dragged from the list, back, and Edit alone. Not tried on a real phone.
 
-### Step 425: Edit alone beside Add, and effects among what is added (the owner: "We can move the 'exit alone' to the same row as add. Also, effect should go under add")
+### Step 425: a way off, a way back, and names (the owner: "the rest ensure they're all addressed")
+
+From the same review, what was left of it: sounds, presets, sheets, keys, and the small things.
+
+- **A sound's zone has a ×** on the pad: off this scene, with Put back; it stays in the library. In the Sounds list too it is ×, and a bin only where it is deleted for good. The sounds are managed from a row at the end of a voice's own, not from a choice among them.
+- **Find taps and Find holds add what is missing** (`unmarked`, `web/sources/marks.ts`); what is marked already stays.
+- **A built-in scene, edited, says what it became** ("Saved as Sunburst 2"), and undoing everything drops the copy. Back to how it opened (once Reset changes) says so, with Undo. New scene opens the empty one there is. A scene is never called what another is: it is numbered.
+- **One way out of every sheet**: ‹ first in its head, the browser's Back, and Escape (`backCloses`, `backButton`, `web/ui/sheet-back.ts`; `putAway`, `web/ui/shell.ts`).
+- **The usual keys on a chosen shape**: Delete, the arrows (ten with Shift), Ctrl or ⌘ D, Escape. A press on the scene takes the keys from the tab last used.
+- **Add's pictures say their names** under a finger, which slides to another and adds where it lifts (`named`, `web/ui/add-columns.ts`).
+- **A value stays where it is as it is linked**: its slider and field in place, what could move it under it.
+- **Every zone shows its thing**: one without a map has a picture of where its parts are (`picture`, `web/ui/looper.ts`).
+- **Paused, one button is Play**: the other is a sign for going on, and the scene keeps its name on a phone. Roll and Echo are outlined only when they are on. A loop that sets the tempo says so. A lane's Clear is no longer where Record was. A group's stretch is called that, a width being in pixels. "canvas" is called what the scene is. What is put in is new, not changed.
+- On a phone on its side, the view's tools and the layers' names are in sight.
+
+Not done: the line on how to play each scene, which a phone never shows (step 191: no explanatory text; the owner's to decide). A second motion of a kind is "spins 2" in Motions and `spins()` in a formula, which names what it calls.
+
+Checked: type check, tests (`test/marks.test.ts`, `test/mine.test.ts`), build; on an emulated iPhone 13, upright and on its side, and on a desktop for the keys. Not tried on a real phone.
+
+### Step 426: Edit alone beside Add, and effects among what is added (the owner: "We can move the 'exit alone' to the same row as add. Also, effect should go under add")
 
 - **One button in the drawer's first row** (`#isolate`, kept at the end of the focus bar's head by `draw`): Edit alone, and in the component editor Exit alone, in the same place and lit. The scene's corner is clear, and the bar over the scene only says what is edited. With the drawer at its lowest it is its icon.
 - **Effects is a kind in Add**, and ＋ Effect is gone (`effectsToAdd`, `web/ui/focus.ts`; `effects` in `addPanel`): on the scene or a thing in it, in front of all it holds; from a group's Add, on each copy. Each is seen as it would make what is there. Added to a scene of several things, they are those on the finished picture.

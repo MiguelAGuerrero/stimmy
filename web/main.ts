@@ -81,7 +81,7 @@ import { forgetScene, saveSceneSounds, saveSceneTempo, sceneSounds, sceneTempo, 
 import { keepBehind } from "./behind.ts";
 import { forgetStill, keepPlace, sceneIsAt, type Here } from "./opening.ts";
 import { playedRoom, playScale } from "./room.ts";
-import { CANVAS, copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, saveMine, stashDeleted } from "./scenes/mine.ts";
+import { CANVAS, copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, saveMine, stashDeleted, type MineEntry } from "./scenes/mine.ts";
 import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
 import { caught, lineLabel, linesAt, spanOf, type Middle, type MiddleLine } from "./ui/middles.ts";
 import { isAside, type Placing, type Standing } from "./ui/visual-controls.ts";
@@ -257,11 +257,13 @@ function edited(): void {
  * made. A message if the copy could not be kept.
  */
 function ownCopy(scene: SceneDefinition): string | undefined {
+  const of = sceneName;
   try {
     const [pad, tempo] = [sceneSounds(sceneName), sceneTempo(sceneName)];
     const { name, entry } = copyBuiltIn(sceneName, SCENES[sceneName]!.label, scene, { ...(pad === undefined ? {} : { sounds: pad }), ...(tempo === undefined ? {} : { tempo }) });
     SCENES[name] = { label: entry.label, about: "your own scene, kept on this device", scene, mine: true };
     sceneName = name;
+    copied = { of, name, entry };
   } catch (error) {
     return `not saved: ${error instanceof Error ? error.message : String(error)}`;
   }
@@ -273,9 +275,31 @@ function ownCopy(scene: SceneDefinition): string | undefined {
   project.scenes(sceneName, scenesAll());
   // Not under a finger: the edit that made the copy may be a drag still going.
   whenSettled(() => focusBar?.refresh());
-  // What was done, and its Undo, is said already; else, whose scene this is now.
-  if (toast.hidden) say(SCENES[sceneName]!.label);
+  // What was done can be undone from the top bar now: whose scene this is, is news.
+  if (!toast.matches(":not([hidden]):is(.asking, .naming)")) say(`Saved as ${SCENES[sceneName]!.label}`);
   return undefined;
+}
+/** The copy an edit here made of a built-in scene, as it was made: undone to before it, there is no copy. */
+let copied: { readonly of: string; readonly name: string; readonly entry: MineEntry } | undefined;
+/** Everything in the copy undone, and nothing else done to it (a name, a sound, a tempo of its own): it is gone, and this is the built-in scene again. Whether it was. */
+function uncopied(): boolean {
+  if (copied === undefined || sceneName !== copied.name) return false;
+  const now = mineScenes()[sceneName];
+  const own = (entry: MineEntry | undefined) => JSON.stringify([entry?.label, entry?.sounds, entry?.tempo]);
+  if (own(now) !== own(copied.entry)) return false;
+  deleteMine(sceneName);
+  delete SCENES[sceneName];
+  forgetStill(sceneName);
+  sceneName = copied.of;
+  [copied, mine] = [undefined, false];
+  nowScene(sceneName);
+  // Its ↷ stays: what was undone can be done again, in a copy again.
+  docDelete.hidden = true;
+  listScenes();
+  project.scenes(sceneName, scenesAll());
+  whenSettled(() => focusBar?.refresh());
+  say(SCENES[sceneName]!.label);
+  return true;
 }
 /** Back or on to the scene as it was at `at` in the history. */
 function replay(at: number): void {
@@ -293,8 +317,11 @@ function replay(at: number): void {
     }
     history.at = at;
     history.last = 0;
-    saved(scene);
-    forgetStill(sceneName);
+    if (at > 0 || !uncopied()) {
+      const refused = mine ? saved(scene) : ownCopy(scene);
+      if (refused !== undefined) say(refused);
+      forgetStill(sceneName);
+    }
   } catch (error) {
     say(error instanceof Error ? error.message : String(error));
   } finally {
@@ -449,15 +476,25 @@ function shapeThings(): Thing[] {
     if (!live.hears.includes(tap) && !live.hears.includes(hold) && !followsTouch(live)) continue;
     const copy = world.copies[name];
     if (copy === undefined) {
-      things.push({ key: `entity:${name}`, name: live.label ?? name, entities: [name], ...(live.definition.reached === undefined ? {} : { map: () => reachedCopies(name) }) });
+      things.push({ key: `entity:${name}`, name: live.label ?? name, entities: [name], ...(live.definition.reached === undefined ? { picture: () => placesOf(name) } : { map: () => reachedCopies(name) }) });
       continue;
     }
     if (groups.has(copy.group)) continue;
     groups.add(copy.group);
     const group = world.groups[copy.group]!;
-    things.push({ key: `group:${copy.group}`, name: `${group.label ?? copy.group} ×${group.copies.length}`, entities: group.copies });
+    things.push({ key: `group:${copy.group}`, name: `${group.label ?? copy.group} ×${group.copies.length}`, entities: group.copies, picture: () => evenly(group.copies).flatMap((one) => world.placed[one] ?? []) });
   }
   return things;
+}
+/** At most `ZONE_DOTS` of `all`, evenly taken: a pad zone's picture has no room for more. */
+const ZONE_DOTS = 160;
+function evenly<T>(all: readonly T[]): T[] {
+  const each = Math.max(1, all.length / ZONE_DOTS);
+  return Array.from({ length: Math.min(all.length, ZONE_DOTS) }, (_, k) => all[Math.floor(k * each)]!);
+}
+/** Where what `name` is made of is now, from its middle: a pad zone's picture, for one with no map. */
+function placesOf(name: string): GuidePoint[] {
+  return evenly(Object.values(surfaces.places(name)).filter(({ reach }) => reach > 0)).map(({ x, y }) => ({ x, y }));
 }
 /** Where the copies are now that hear a touch by who and order, from the entity's middle: a pad zone's map (src/scene/where.ts). */
 function reachedCopies(name: string): GuidePoint[] {
@@ -501,6 +538,13 @@ const looper = attachLooper(looperElement, acts, {
   empty: bringCards(bringSound),
   bring: () => bringSound("import"),
   trail: [padEdit],
+  say: (text) => say(text),
+  takeOff: (sound) => {
+    const name = sounds?.list().find((it) => it.id === sound)?.name ?? "";
+    const back = sounds?.takeOut(sound);
+    // The top bar's ↶ is of the scene's shapes, and not there in Play.
+    if (back !== undefined) say(`${name} taken off`, [{ label: "Put back", run: back }]);
+  },
   // The scene sits in what the pad leaves: folded, it takes the room back.
   folded: () => requestAnimationFrame(() => resize()),
   touch: BINDINGS.touch,
@@ -635,9 +679,13 @@ scenePick.addEventListener("change", () => {
     return "refused" in made ? say(made.refused) : openPart(made.key, true);
   }
   if (asked === "~rename") {
-    return askName(`Name of this ${sceneKind}`, SCENES[sceneName]!.label, (label) => {
-      const refused = part === undefined ? void renameMine(sceneName, label) : renamePart(part, label);
-      if (typeof refused === "string") return say(refused);
+    return askName(`Name of this ${sceneKind}`, SCENES[sceneName]!.label, (asked) => {
+      let label = asked;
+      if (part === undefined) label = renameMine(sceneName, asked, Object.keys(SCENES).filter((it) => it !== sceneName).map((it) => SCENES[it]!.label));
+      else {
+        const refused = renamePart(part, asked);
+        if (refused !== undefined) return say(refused);
+      }
       SCENES[sceneName] = { ...SCENES[sceneName]!, label };
       listScenes();
       project.scenes(sceneName, scenesAll());
@@ -1207,9 +1255,10 @@ function rootEffects(): readonly EffectNow[] {
   return effectsNow(world.entities[root]!.definition, exposedInto(world, root, rootValues), world.placed[root]!, LIBRARY);
 }
 /** What the editor calls an entity. */
-const labelOf = (name: string) => world.entities[name]!.label ?? name;
+/** A blank scene's one thing is called what the scene is: "canvas" is only its name in the data. */
+const labelOf = (name: string): string => world.entities[name]!.label ?? ((name === "canvas" && document.querySelector<HTMLElement>("#sceneLabel")?.textContent?.trim()) || name);
 /** What the scene is called, as its header says. */
-const sceneLabel = (): string => document.querySelector<HTMLElement>("#sceneLabel")?.textContent?.trim() || labelOf(selected);
+const sceneLabel = (): string => document.querySelector<HTMLElement>("#sceneLabel")?.textContent?.trim() || selected;
 /** The entity that is all the scene holds, if one is. */
 const onlyOne = (): string | undefined => (cardsUnder(undefined).length === 1 && shapesCount() === 1 ? cardsUnder(undefined)[0]!.name : undefined);
 /** The trail and the siblings over All properties, as the focus bar has them (ui/focus.ts): a crumb goes back to the bar, a sibling stays. */
@@ -1296,6 +1345,11 @@ function showPanels(): void {
     controls: controlsLinked,
     lanesLinked: { links: rowLinks, picking: pickingIn("") },
     original: PLACED[name]!.definition,
+    reset: () => {
+      const { definition, racks } = world.entities[name]!;
+      rebuildSized(name, { definition: PLACED[name]!.definition });
+      sayRemoved(name, `${labelOf(name)} is as it opened`, { definition, racks: [...racks] });
+    },
     home: PLACED[name]!.position,
     extent: sceneExtent(),
     setPosition: (position) => {
@@ -6032,6 +6086,43 @@ window.addEventListener("keydown", (event) => {
   event.preventDefault();
   replay(history.at + (key === "y" || event.shiftKey ? 1 : -1));
 });
+// What is chosen in the scene, from the keyboard while editing, as design tools have it: Delete, the arrows
+// (a pixel, ten with Shift), Escape up a level, and Ctrl or ⌘ D for another. A panel being used keeps its own.
+const NUDGES: Readonly<Record<string, readonly [number, number]>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+window.addEventListener("pointerdown", (event) => {
+  // The scene is what the keys are for now, not the tab or the button last pressed.
+  const on = event.target as Element;
+  if (sceneView.contains(on) && on.closest("button, input, [tabindex], [contenteditable]") === null && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+}, { capture: true });
+window.addEventListener("keydown", (event) => {
+  if (event.defaultPrevented || shell.mode !== "edit" || triedNow() || focusBar === undefined) return;
+  if (document.activeElement !== null && document.activeElement !== document.body) return;
+  const nudge = NUDGES[event.key];
+  const done = event.metaKey || event.ctrlKey ? event.key.toLowerCase() === "d" && !event.altKey && focusBar.duplicate()
+    : nudge !== undefined ? nudged(nudge[0] * (event.shiftKey ? 10 : 1), nudge[1] * (event.shiftKey ? 10 : 1))
+    : event.key === "Delete" || event.key === "Backspace" ? focusBar.remove()
+    : event.key === "Escape" && (focusBar.out(), true);
+  if (done) event.preventDefault();
+});
+/** Move what is chosen by `x` and `y` of the scene's pixels; whether it has a place to move. */
+function nudged(x: number, y: number): boolean {
+  const live = world.entities[selected]!;
+  const boxed = boxNow({ ...live, definition: shownDefinition(selected) }, focusBar!.focus);
+  if (boxed === undefined || boxed.whole === true) return false;
+  const at = componentProperties(live.definition.components?.[boxed.control] ?? { kind: "path" }, LIBRARY);
+  if (at.x === undefined || at.y === undefined) return false;
+  const place = placed(boxed.control);
+  if (place === undefined) return false;
+  const by = place.move({ x, y }, 0);
+  place.done();
+  const next = (["x", "y"] as const).reduce((definition, key) => withProperty(definition, `${boxed.control}.${key}`, { ...(at[key]!.range === undefined ? {} : { range: at[key]!.range! }), rest: +(at[key]!.rest + by[key]).toFixed(2) }, LIBRARY), live.definition);
+  try {
+    rebuildSized(selected, { definition: next });
+  } catch (error) {
+    say(error instanceof Error ? error.message : String(error));
+  }
+  return true;
+}
 window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
   const input = KEYS[key];

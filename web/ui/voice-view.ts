@@ -231,9 +231,10 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
       one("Tone", "voice", play !== undefined && play.sound === undefined, () => heard("Hold", () => hooks.choose(undefined))),
       one("Import", "import", false, () => hooks.bring("import")),
       one("Make", "add", false, () => hooks.bring("make")),
-      ...(hooks.sounds.scene.length === 0 ? [] : [one("All sounds", "sound", false, () => hooks.manage())]),
       ...some(hooks.sounds.scene),
       ...(hooks.sounds.library.length === 0 ? [] : [el("small", "", "Library"), ...some(hooks.sounds.library)]),
+      // Not one to choose: where the scene's are edited and taken out.
+      ...(hooks.sounds.scene.length === 0 ? [] : [button("voice-manage", "Manage sounds", undefined, () => hooks.manage(), "Manage sounds", icon("chev"))]),
     ]);
   };
   if (play === undefined) {

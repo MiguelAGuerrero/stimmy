@@ -168,3 +168,12 @@ export function recordedMarks(presses: readonly Press[], length: number, words: 
     ...[...hits].sort((a, b) => a - b).map((at): MomentMark => ({ word: words.moment, at, strength: 1 })),
   ];
 }
+
+/** How close, in seconds, a hit found is to a tap already marked to be the same one. */
+const SAME_HIT = 0.06;
+/** Those of `found` that `marks` has not: a tap with none of its word by it, a hold over none of its word. */
+export function unmarked(marks: readonly Mark[], found: readonly Mark[]): Mark[] {
+  return found.filter((mark) => !marks.some((was) => was.word === mark.word && (isSpan(mark)
+    ? isSpan(was) && was.start < mark.end && mark.start < was.end
+    : !isSpan(was) && Math.abs(was.at - mark.at) < SAME_HIT)));
+}

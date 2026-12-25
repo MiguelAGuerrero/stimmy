@@ -57,9 +57,11 @@ export function attachTransport(bar: HTMLElement, hooks: TransportHooks): Transp
   play.setAttribute("aria-label", "Pause");
   play.title = "Pause the scene";
   const show = () => {
-    play.replaceChildren(icon(paused ? "play" : "pause"));
+    play.replaceChildren(icon(paused ? "resume" : "pause"));
     play.setAttribute("aria-pressed", String(paused));
     step.disabled = !paused;
+    // On a phone the bar has a step to make room for (index.html).
+    bar.toggleAttribute("data-paused", paused);
   };
   const setPaused = (next: boolean) => {
     paused = next;
