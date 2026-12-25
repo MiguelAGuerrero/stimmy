@@ -536,7 +536,10 @@
       .layer-bin svg, .layer-group svg { width: 18px; height: 18px; }
       /* Grouped from its row: the one in the band, or the one chosen in the tree. */
       .layer-row > .layer-group { display: none; width: 40px; }
-      .layer-rows.scrub:not(.none) .layer-row.pointed > .layer-group, .layer-rows:not(.scrub) .layer-row.here > .layer-group { display: grid; }
+      .layer-row > .layer-library { display: none; padding: 0 var(--s2); color: var(--accent); font-size: 13px; }
+      .layer-library b { font-weight: inherit; }
+      .layer-library svg { display: none; width: 18px; height: 18px; }
+      .layer-rows.scrub:not(.none) .layer-row.pointed > :is(.layer-group, .layer-library), .layer-rows:not(.scrub) .layer-row.here > :is(.layer-group, .layer-library) { display: grid; }
       .layer-row > .layer-bin:last-child { margin-right: 44px; }
       .layer-row > .layer-grip { touch-action: none; cursor: grab; }
       .focus-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1359,7 +1362,10 @@
       .fx-key canvas { width: 38px; height: 18px; }
       .fx-keys[hidden] ~ .fx-functions { display: none; }
       .fx-functions { display: grid; gap: 6px; }
-      .fx-fn-row { display: grid; grid-template-columns: minmax(0, 1fr) 40px; gap: 6px; align-items: center; }
+      .fx-fn-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 6px; align-items: center; }
+      .fx-fn-acts { display: flex; }
+      .fx-fn-row > .fx-why { grid-column: 1 / 3; }
+      .fx-fn.library { border-color: var(--line); color: var(--dim); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; touch-action: manipulation; }
       .fx-fn { box-sizing: border-box; width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--mine); border-radius: 12px; background: var(--raised); color: var(--text); font: 16px ui-monospace, Menlo, monospace; outline: none; }
       .fx-bin { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: none; color: var(--dim); touch-action: manipulation; }
       .fx-bin svg { width: 16px; height: 16px; }
@@ -1624,6 +1630,10 @@
         .layers-tree .layer-row > :is(.layer-bin, .layer-grip) { width: 26px; margin: 0; opacity: 0; }
         .layers-tree .layer-row:is(:hover, :focus-within, .dragged) > :is(.layer-bin, .layer-grip) { opacity: 1; }
         .layers-tree .layer-row > .layer-eye { order: 1; width: 32px; }
+        /* The tree is narrow: beside a name, what is done with the library is a picture. */
+        .layers-tree .layer-row > :is(.layer-group, .layer-library) { width: 26px; padding: 0; }
+        .layers-tree .layer-library b { display: none; }
+        .layers-tree .layer-library svg { display: block; }
         @media (pointer: coarse) {
           .layers-tree .layer-row { --high: 44px; }
           .layers-tree .layer-row > .layer-twist { width: 32px; }

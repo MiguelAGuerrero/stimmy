@@ -12,6 +12,7 @@
 //   expression.ts motions: groups of nodes with inputs, outputs and knobs
 //   scene.ts      the scene as data: entities, templates, routes; one step of it all
 //   formula.ts    formulas: arithmetic as text, parsed to data and worked out
+//   named.ts      what a scene names for itself: formulas and components of its own
 //   motions.ts    the library's motions called where a value is written
 //   live.ts       values worked out once, or live where something drives them
 //   arrange.ts    arrangements: copies placed by formulas; library entries
@@ -34,6 +35,7 @@ export * from "./beat.ts";
 export * from "./inputs.ts";
 export * from "./expression.ts";
 export * from "./formula.ts";
+export * from "./named.ts";
 export * from "./curved.ts";
 export * from "./arrange.ts";
 export * from "./component.ts";

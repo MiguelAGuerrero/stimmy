@@ -88,7 +88,7 @@ export function meetingBy(read: Meeting, i: number, bodies: readonly Body[], now
  * A value, and whose. `read` is a property ("disc.radius"), one of the scene's
  * inputs ("hit"), what is remembered of one ("tapRecent(hit)", a motion of
  * one input; "tapCount(hit) in 0.75", looking back so many seconds), a state or a value of a chart (`chartRef`), what a copy
- * is among the rest (`MEETING`), or "time": seconds since the state it is in came on.
+ * is among the rest (`MEETING`), a formula of the scene's ("formula early", named.ts), or "time": seconds since the state it is in came on.
  */
 export interface Reading {
   readonly of?: Selector;
@@ -171,7 +171,7 @@ export function readingOf(source: string): { readonly reading: Reading; readonly
 
 /** A source, or what a chart reads, with the components it names called by `to`. */
 export function readBy(text: string, to: (component: string) => string): string {
-  if (isMeeting(text)) return text;
+  if (isMeeting(text) || text.startsWith("formula ")) return text;
   const source = readingOf(text);
   if (source !== undefined) return written({ ...source.reading, read: readBy(source.reading.read, to) }, to(`${source.group} (path)`).replace(/ \(path\)$/, ""));
   const dot = text.indexOf(".");
@@ -195,7 +195,7 @@ export const memoryOf = (read: string): Memory | undefined => {
 };
 /** The same as it is read: "tapCount(hit) in 0.75". */
 export const memoryRead = ({ expression, input, within }: Memory): string => `${expression}(${input})${within === undefined ? "" : ` in ${within}`}`;
-const isInput = (read: string) => read !== "time" && !isMeeting(read) && !read.includes(".");
+const isInput = (read: string) => read !== "time" && !isMeeting(read) && !read.includes(".") && !read.startsWith("formula ");
 /** The input `read` listens to, if it is one or a memory of one. */
 export const inputOf = (read: string): string | undefined => memoryOf(read)?.input ?? (isInput(read) ? read : undefined);
 /** What copy `i`'s chart hears `input` as: only a touch of that copy, whoever the group says answers. */
@@ -266,6 +266,7 @@ export function refOf(read: string, reader: Reader): string | undefined {
   const { on, box, arrangement, copy, isOwn, hasOwn } = reader;
   const mine = (name: string) => (arrangement === undefined || copy === undefined ? name : ownOf(arrangement, copy, name));
   if (read === "time") return mine(machineRef(on, box));
+  if (read.startsWith("formula ")) return mine(read);
   if (isMeeting(read)) return copy === undefined ? undefined : mine(`${chartRef(on, "")}${read}`);
   // What a thing of this copy's sounds, or a property of it that is not the group's to say; one that has none reads its first, as a component by itself.
   const group = arrangement ?? (on.endsWith(PATH) ? on.slice(0, -PATH.length) : undefined);

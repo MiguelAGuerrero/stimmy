@@ -9,7 +9,9 @@ Object.assign(globalThis, {
   localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) },
 });
 const { LIBRARY } = await import("../web/library.ts");
-const { addPart, brokenBy, deletePart, ownParts, partFrom, partScene, partsFor, partUsers, renamePart, savePart } = await import("../web/parts.ts");
+const { addPart, brokenBy, deletePart, editedNames, ownParts, partFrom, partEntry, partName, partScene, partsFor, partUsers, renamePart, savePart } = await import("../web/parts.ts");
+const { SINGER } = await import("../web/scenes/singer.ts");
+const { bringMine, deleteMine, mineScenes } = await import("../web/scenes/mine.ts");
 const { emptyPath, emptySlots, ruleOf, withRule, wrappedIn } = await import("../web/ui/compose.ts");
 const { componentsIn } = await import("../web/voice-touch.ts");
 const { playedVoicesOf, withVoice } = await import("../web/ui/voices.ts");
@@ -34,16 +36,16 @@ test("a component is edited as a scene; it cannot hold itself, and one in use is
   const [key] = Object.keys(ownParts());
   const scene = partScene(ownParts()[key!]!);
   assert.equal(savePart(key!, scene, LIBRARY), undefined);
-  assert.deepEqual(partsFor(key, LIBRARY).map(([name]) => name), ["singer"], "the ones built in");
+  assert.deepEqual(partsFor(key, LIBRARY).map(([name]) => name), [], "not itself");
   const outer = addPart("Outer", { count: 1, each: { it: { use: key! } } });
   assert.ok("key" in outer);
-  assert.deepEqual(partsFor(key, LIBRARY).map(([name]) => name), ["singer"], "nor one that holds it");
-  assert.deepEqual(partUsers(key!, []), ["Outer"]);
-  assert.match(deletePart(key!, []) ?? "", /used in Outer/);
+  assert.deepEqual(partsFor(key, LIBRARY).map(([name]) => name), [], "nor one that holds it");
+  assert.deepEqual(partUsers(key!), ["Outer"]);
+  assert.match(deletePart(key!) ?? "", /used in Outer/);
   assert.equal(renamePart(outer.key, "Pair"), undefined);
   assert.equal(ownParts()[outer.key]!.label, "Pair");
-  assert.equal(deletePart(outer.key, []), undefined);
-  assert.equal(deletePart(key!, []), undefined);
+  assert.equal(deletePart(outer.key), undefined);
+  assert.equal(deletePart(key!), undefined);
   assert.deepEqual(Object.keys(ownParts()), []);
 });
 
@@ -87,7 +89,7 @@ test("a finished design goes into a layout, a component or a path where it is, a
   assert.deepEqual([pair.group, pair.next], ["pair", "[right]"]);
   assert.equal((pair.definition.racks!.swell as unknown as typeof swell).on, "pair › [left] › petal (each)");
   assert.ok(Object.keys(expandRepeats(pair.definition, LIBRARY).components!).filter((name) => / petal$/.test(name)).length === 6);
-  assert.equal(deletePart(added.key, []), undefined);
+  assert.equal(deletePart(added.key), undefined);
 });
 
 test("a colour set on a shape stays, whatever a layout spreads across its copies", () => {
@@ -138,7 +140,7 @@ test("a path is played before it is filled; kept as a template, a use may do oth
   assert.deepEqual(moved(withMotion(use, off, LIBRARY)), [], "or nothing");
   assert.equal(DOES.every((does) => movesOf(empty, "row", does, LIBRARY).length > 0), true);
   assert.ok(Object.hasOwn(definitionOf(ownParts()[added.key]!, blank).definition.racks!, rack!));
-  assert.equal(deletePart(added.key, []), undefined);
+  assert.equal(deletePart(added.key), undefined);
 });
 
 test("a component with a motion, the only thing there, is removed whole", async () => {
@@ -155,7 +157,7 @@ test("a component with a motion, the only thing there, is removed whole", async 
   const gone = withoutComponent(used, [], "row", LIBRARY);
   assert.doesNotThrow(() => createScene({ entities: { e: { definition: gone.definition, racks: [...gone.racks], position: { x: 0, y: 0 } } } } as never, LIBRARY));
   assert.equal(withArrangement(used, "row", undefined).within, undefined);
-  assert.equal(deletePart(added.key, []), undefined);
+  assert.equal(deletePart(added.key), undefined);
 });
 
 test("a component with a state on something nested in it is added and runs", () => {
@@ -171,7 +173,7 @@ test("a component with a state on something nested in it is added and runs", () 
     assert.ok("key" in added);
     const scene = createScene({ entities: { e: { definition: { ...blank, arrangements: { Column: { use: added.key } } } as unknown as EntityDefinition, racks: [], position: { x: 0, y: 0 } } } } as never, LIBRARY);
     assert.equal((scene.entities.e!.definition.within!["Column › excited"] as unknown as { on: string }).on, "Column (path)");
-    assert.equal(deletePart(added.key, []), undefined);
+    assert.equal(deletePart(added.key), undefined);
   }
 });
 
@@ -181,22 +183,29 @@ test("a component is not edited into one that stops what uses it from opening", 
   const { key } = added;
   // Used in a ring inside a ring, where nothing with states goes.
   const nested: Arrangement = { count: 1, each: { g: { count: 3, steps: [{ use: "ring" }], each: { it: { count: 2, steps: [{ use: "ring" }], each: { x: { use: key } } } } } } };
-  const scene = partScene({ label: "Mine", makes: nested, racks: {} });
-  const mine = () => [{ label: "Mine", scene }];
+  editedNames({ components: { singer: SINGER } });
   const as = (each: Arrangement["each"]) => ({ ...definition, arrangements: each }) as unknown as EntityDefinition;
-  assert.equal(brokenBy(key, as({ dot: { use: "circle" } }), [], mine, LIBRARY), undefined);
-  assert.equal(brokenBy(key, as({}), [], mine, LIBRARY), undefined, "emptied, it opens still");
-  assert.match(brokenBy(key, as({ s: { use: "singer" } }), [], mine, LIBRARY) ?? "", /^Mine uses this and would not open: /);
-  assert.equal(brokenBy(key, as({ s: { use: "singer" } }), [], () => [], LIBRARY), undefined, "used nowhere, it may");
+  // In a scene, its own copy.
+  const { name } = bringMine({ label: "Mine", changed: 1, listed: true, scene: { ...partScene({ label: "", makes: nested, racks: {} }), components: { [key]: partEntry(ownParts()[key]!) } } });
+  const local = partName(name, key);
+  assert.equal(brokenBy(local, as({ dot: { use: "circle" } }), [], LIBRARY), undefined);
+  assert.equal(brokenBy(local, as({}), [], LIBRARY), undefined, "emptied, it opens still");
+  assert.match(brokenBy(local, as({ s: { use: "singer" } }), [], LIBRARY) ?? "", /^Mine uses this and would not open: /);
+  assert.equal(brokenBy(key, as({ s: { use: "singer" } }), [], LIBRARY), undefined, "the library's is another");
+  assert.deepEqual([partUsers(local), partUsers(key)], [["Mine"], []]);
+  assert.match(deletePart(local) ?? "", /used in Mine/);
+  assert.equal(renamePart(local, "Berry"), undefined);
+  assert.deepEqual([mineScenes()[name]!.scene.components![key]!.label, ownParts()[key]!.label], ["Berry", "Bud"]);
+  deleteMine(name);
   // Nor one another component holds.
   const outer = addPart("Outer", nested);
   assert.ok("key" in outer);
-  assert.match(brokenBy(key, as({ s: { use: "singer" } }), [], () => [], LIBRARY) ?? "", /^Outer uses this/);
-  assert.equal(deletePart(outer.key, []), undefined);
+  assert.match(brokenBy(key, as({ s: { use: "singer" } }), [], LIBRARY) ?? "", /^Outer uses this/);
+  assert.equal(deletePart(outer.key), undefined);
   // One already broken is not held against an edit.
   assert.equal(savePart(key, partScene({ label: "", makes: { count: 1, each: { s: { use: "singer" } } }, racks: {} }), LIBRARY), undefined);
-  assert.equal(brokenBy(key, as({ s: { use: "singer" }, dot: { use: "star" } }), [], mine, LIBRARY), undefined);
-  assert.equal(deletePart(key, []), undefined);
+  assert.equal(brokenBy(key, as({ s: { use: "singer" }, dot: { use: "star" } }), [], LIBRARY), undefined);
+  assert.equal(deletePart(key), undefined);
 });
 
 /** A star with states of its own, a row whose circles have theirs, states of the whole, and a voice on the row and on all of it. */
@@ -234,7 +243,7 @@ test("a component keeps its voices and its states, and is edited again as it was
   assert.deepEqual([...back.racks].sort(), [...was.racks].sort());
   assert.equal(savePart(key, partScene(part), LIBRARY), undefined);
   assert.deepEqual(ownParts()[key], part);
-  assert.equal(deletePart(key, []), undefined);
+  assert.equal(deletePart(key), undefined);
 });
 
 test("each use of a component has its voices and its states for itself", () => {
@@ -257,7 +266,7 @@ test("each use of a component has its voices and its states for itself", () => {
     const one = using(g);
     for (let k = 0; k < 10; k++) stepScene(one, [], 1 / 60);
   }
-  assert.equal(deletePart(key, []), undefined);
+  assert.equal(deletePart(key), undefined);
 });
 
 test("two singers in each copy of a group sing for themselves", () => {

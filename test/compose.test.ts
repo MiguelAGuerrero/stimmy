@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { arrange, copyCentres, createScene, expandRepeats, instantiate, isEntryUse, replaceEntity, slotsOf, spacing, stepScene, withProperty, type Arrangement, type EntityDefinition } from "../src/scene/index.ts";
+import { arrange, copyCentres, createScene, expandRepeats, instantiate, isEntryUse, registryOf, replaceEntity, slotsOf, spacing, stepScene, withProperty, type Arrangement, type EntityDefinition } from "../src/scene/index.ts";
 import { addedAt, applyEntry, byItself, emptied, emptyPath, entriesIn, filled, fitted, heldLabel, inRoom, pathAt, takenOffAt, withPathAt, holdings, holdsNothing, movedInto, formulaOf, freshName, madeCount, movedStep, nestedCount, openAsComponents, repeatGroup, rolled, rollRoot, rootFor, shapesIn, selected, switched, unmade, withArrangement, withoutComponent, roomIn } from "../web/ui/compose.ts";
 import { hasLanes } from "../web/ui/lanes.ts";
 import { GARDEN_ENTITY } from "./wheel.ts";
@@ -191,7 +191,7 @@ test("any component of any built-in scene can be taken away, with all its racks 
         const world = createScene(written, LIBRARY);
         const live = world.entities[entity]!;
         const running = Object.keys(live.definition.racks ?? {});
-        const cut = withoutComponent(live.definition, running, name, LIBRARY);
+        const cut = withoutComponent(live.definition, running, name, registryOf(written, LIBRARY));
         const after = replaceEntity(world, entity, cut);
         assert.ok(!Object.keys(after.definition.components ?? {}).includes(name), `${scene} ${entity} ${name}`);
         assert.ok(!Object.keys(after.definition.arrangements ?? {}).includes(name));

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { createScene, expandRepeats, exposedValues, layout, stepScene } from "../src/scene/index.ts";
+import { createScene, expandRepeats, exposedValues, layout, registryOf, stepScene } from "../src/scene/index.ts";
 import { calmed, CALM_SHARE, stillsOf } from "../web/render/calm.ts";
 import { BUILT_IN } from "../web/scenes/index.ts";
 
@@ -22,7 +22,7 @@ test("a tap on the circle: it grows half as far, and glows as much", () => {
 test("what turns holds still, and nothing at rest is changed", () => {
   for (const [name, { scene }] of Object.entries(BUILT_IN)) {
     for (const [entity, { definition }] of Object.entries(scene.entities)) {
-      const made = expandRepeats(definition, LIBRARY);
+      const made = expandRepeats(definition, registryOf(scene, LIBRARY));
       const stills = stillsOf(made, LIBRARY);
       // Added to 0, a -0 is 0.
       const rests = Object.fromEntries(stills.map(([property, rest]) => [property, rest + 0]));

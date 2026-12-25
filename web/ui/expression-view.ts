@@ -17,7 +17,7 @@
 // follows), and whatever cannot is said under the field and not kept. What is
 // written where is web/ui/expression-edits.ts.
 
-import { componentProperties, CONSTANTS, FUNCTIONS, playedInput, readFunction, writtenFunction, type BehaviourUse, type EntityDefinition, type Json, type Registry, type Sense } from "../../src/scene/index.ts";
+import { componentProperties, CONSTANTS, formulaOf, FUNCTIONS, playedInput, readFunction, writtenFunction, type BehaviourUse, type EntityDefinition, type Json, type OwnFunction, type Registry, type Sense } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
 import { calledPart, callOfUse, EVENT_INPUTS, expressionOf, isNamed, movesInside, racksByWord, shapedAs, shapedText, withBase, withPart, type Expression, type Part, type Shaped, type Value } from "./expression-edits.ts";
 import { across, formulaAt, isCurve, inserted, keptAs, shownAs, type Shown, motionNames, namesAt, tidied, withFunction, type FormulaAt, type Named } from "./formula-edits.ts";
@@ -48,6 +48,17 @@ export interface ExpressionHooks {
   readonly look: (behaviour: string) => { readonly icon: IconName; readonly colour: string };
   /** Keep an edit of the group's functions. */
   readonly change: (definition: EntityDefinition) => string | undefined;
+  /** The formulas of the scene's own, and the library's it has none of. */
+  readonly formulas: {
+    readonly scene: () => readonly { readonly name: string; readonly fn: OwnFunction; readonly publish: boolean; readonly update: boolean }[];
+    readonly library: () => readonly { readonly name: string; readonly fn: OwnFunction }[];
+    /** Make `was` (none, a new one) `next` (none, taken away); why not. */
+    readonly change: (was: string | undefined, next?: { readonly name: string; readonly fn: OwnFunction }) => string | undefined;
+    readonly publish: (name: string) => void;
+    readonly update: (name: string) => void;
+    /** Take one out of the library. */
+    readonly forget: (name: string) => void;
+  };
   /** The field is being typed in, or no longer: nothing around it is drawn again meanwhile. */
   readonly typing: (on: boolean) => void;
   /** Draw the view again, where it is. */
@@ -70,6 +81,8 @@ export function formulaText(definition: EntityDefinition, property: string, regi
 /** The value being typed in, and the part whose settings are open. */
 let writing: string | undefined;
 let opened: { readonly property: string; readonly part: string } | undefined;
+/** A formula of one's own that was not changed as asked: its line as it was typed, and why, until something is. */
+let refusedFormula: { readonly name: string; readonly line: string; readonly why: string } | undefined;
 
 /** Whether `property` is of every copy, each with its own: the scene then shows them all. */
 export const asFormula = (definition: EntityDefinition, property: string | undefined, registry: Registry): boolean => property !== undefined && (writing === property || formulaText(definition, property, registry) !== undefined);
@@ -141,6 +154,7 @@ export function expressionView(hooks: ExpressionHooks, property: string, plain: 
   line.setAttribute("aria-label", `Write ${label}: ${expression.text}`);
   line.addEventListener("click", () => {
     writing = property;
+    refusedFormula = undefined;
     hooks.again();
   });
   const pictured = picture !== undefined && picture.many && parts.length > 0;
@@ -253,7 +267,7 @@ function playedBy({ definition, registry }: Value, part: Part, by: string): stri
   const one = registry.expressions?.[use.behaviour];
   const from = use.in?.[(one === undefined ? undefined : playedInput(one)) ?? ""];
   if (typeof from !== "string") return "by itself";
-  return Object.keys(EVENT_INPUTS).find((word) => EVENT_INPUTS[word] === from) ?? from.split(/ of sound |[./]/)[0]!;
+  return Object.keys(EVENT_INPUTS).find((word) => EVENT_INPUTS[word] === from) ?? formulaOf(from) ?? from.split(/ of sound |[./]/)[0]!;
 }
 /** A part's picture and colour: its motion's, or that of what a copy reads. */
 function lookOf(hooks: ExpressionHooks, { factors }: Part): { readonly icon: IconName; readonly colour: string } {
@@ -522,7 +536,7 @@ function fieldOf(hooks: ExpressionHooks, value: Value, expression: Expression, l
   shown.setAttribute("aria-hidden", "true");
   const keep = el("button", "fx-keep", "f(x)");
   keep.type = "button";
-  keep.setAttribute("aria-label", "Save as a function");
+  keep.setAttribute("aria-label", "Save as a formula");
   const done = el("button", "fx-done", icon("check"));
   done.type = "button";
   done.setAttribute("aria-label", "Done");
@@ -670,59 +684,89 @@ function fieldOf(hooks: ExpressionHooks, value: Value, expression: Expression, l
     );
   };
 
-  /** The group's functions, each written whole and changed in place. */
+  /** The formulas of one's own, each written whole and changed in place: the group's, from before a scene had its own, then the scene's, then the library's. */
   const functions = () => {
     const group = at.at?.group;
     if (group === undefined) return void (keep.hidden = true);
-    const all = at.at!.root.functions ?? {};
     const definition = () => hooks.value(property, measure)!.definition;
-    const rows = Object.entries(all).map(([name, fn]) => {
+    // Pressed, a button leaves the keyboard where it is: a field left draws all of this again, and the press would be of nothing.
+    const small = (name: IconName, label: string, press: () => void) => {
+      const it = el("button", "fx-bin", icon(name));
+      it.type = "button";
+      it.title = label.split(" ")[0]!;
+      it.setAttribute("aria-label", label);
+      it.addEventListener("pointerdown", (event) => event.preventDefault());
+      it.addEventListener("click", press);
+      return it;
+    };
+    const after = (act: () => void) => () => {
+      act();
+      hooks.again();
+    };
+    const rowFor = (name: string, fn: OwnFunction, change: (next?: { readonly name: string; readonly fn: OwnFunction }) => string | undefined, more: readonly HTMLElement[] = []) => {
+      const refused = refusedFormula?.name === name ? refusedFormula : undefined;
       const line = el("input", "fx-fn");
-      Object.assign(line, { value: writtenFunction(name, fn), autocomplete: "off", spellcheck: false, autocapitalize: "off" });
+      Object.assign(line, { value: refused?.line ?? writtenFunction(name, fn), autocomplete: "off", spellcheck: false, autocapitalize: "off" });
       line.setAttribute("autocorrect", "off");
       line.setAttribute("enterkeyhint", "done");
-      line.setAttribute("aria-label", `Function ${name}`);
-      const bin = el("button", "fx-bin", icon("x"));
-      bin.type = "button";
-      bin.setAttribute("aria-label", `Remove ${name}`);
-      const row = el("div", "fx-fn-row", line, bin);
+      line.setAttribute("aria-label", `Formula ${name}`);
+      const refusal = el("p", "fx-why", refused?.why ?? "");
+      refusal.setAttribute("role", "alert");
+      const tell = (why: string | undefined) => {
+        refusedFormula = why === undefined ? undefined : { name, line: line.value, why };
+        hooks.again();
+      };
+      const row = el("div", `fx-fn-row${refused === undefined ? "" : " bad"}`, line, el("div", "fx-fn-acts", ...more, small("x", `Remove ${name}`, () => tell(change()))), refusal);
       line.addEventListener("focus", () => hooks.typing(true));
       line.addEventListener("keydown", (event) => event.key === "Enter" && line.blur());
       line.addEventListener("blur", () => {
-        hooks.typing(false);
         try {
           const read = readFunction(String(tidied(line.value)));
-          let next = withFunction(definition(), group, name, undefined);
-          next = withFunction(next, group, read.name, read.fn);
-          const refused = read.name === name && read.fn.body === fn.body && read.fn.params.join() === fn.params.join() ? undefined : hooks.change(next);
-          row.classList.toggle("bad", refused !== undefined);
-          if (refused === undefined) hooks.again();
-        } catch {
-          row.classList.add("bad");
+          tell(read.name === name && read.fn.body === fn.body && read.fn.params.join() === fn.params.join() ? undefined : change(read));
+        } catch (error) {
+          tell(error instanceof Error ? error.message : String(error));
         }
       });
-      bin.addEventListener("click", () => {
-        if (hooks.change(withFunction(definition(), group, name, undefined)) === undefined) hooks.again();
-        else row.classList.add("bad");
-      });
       return row;
-    });
-    const fresh = (): string => {
-      for (let n = 1; ; n++) if (!Object.hasOwn(all, `f${n}`)) return `f${n}`;
     };
-    const add = el("button", "fx-add", "＋ function");
+    const old = at.at!.root.functions ?? {};
+    const [mine, theirs] = [hooks.formulas.scene(), hooks.formulas.library()];
+    const rows = [
+      ...Object.entries(old).map(([name, fn]) => rowFor(name, fn, (next) => {
+        const without = withFunction(definition(), group, name, undefined);
+        return hooks.change(next === undefined ? without : withFunction(without, group, next.name, next.fn));
+      })),
+      ...mine.map(({ name, fn, publish, update }) => rowFor(name, fn, (next) => hooks.formulas.change(name, next), [
+        ...(update ? [small("reset", `Update ${name} from the library`, after(() => hooks.formulas.update(name)))] : []),
+        ...(publish ? [small("keep", `Publish ${name} to the library`, after(() => hooks.formulas.publish(name)))] : []),
+      ])),
+      // The library's, put in where it is touched: the scene has its own from then on.
+      ...theirs.map(({ name, fn }) => {
+        const use = el("button", "fx-fn library", writtenFunction(name, fn));
+        use.type = "button";
+        use.setAttribute("aria-label", `Insert ${name}, from the library`);
+        use.addEventListener("pointerdown", (event) => event.preventDefault());
+        use.addEventListener("click", () => put({ name, of: "own", takes: fn.params.length }));
+        return el("div", "fx-fn-row", use, el("div", "fx-fn-acts", small("x", `Remove ${name} from the library`, after(() => hooks.formulas.forget(name)))));
+      }),
+    ];
+    const taken = new Set([...Object.keys(old), ...mine.map(({ name }) => name), ...theirs.map(({ name }) => name)]);
+    const fresh = (): string => {
+      for (let n = 1; ; n++) if (!taken.has(`f${n}`)) return `f${n}`;
+    };
+    const add = el("button", "fx-add", "＋ formula");
     add.type = "button";
+    add.addEventListener("pointerdown", (event) => event.preventDefault());
     add.addEventListener("click", () => {
-      if (hooks.change(withFunction(definition(), group, fresh(), { params: ["x"], body: "wave(x * 3)" })) === undefined) hooks.again();
+      if (hooks.formulas.change(undefined, { name: fresh(), fn: { params: ["x"], body: "wave(x * 3)" } }) === undefined) hooks.again();
     });
     own.replaceChildren(...rows, add);
-    // What is written, made a function of `x` where it reads how far through the copies it is, and called in its place.
+    // What is written, made a formula of `x` where it reads how far through the copies it is, and called in its place.
     keep.onclick = () => {
       const name = fresh();
-      const next = withFunction(definition(), group, name, { params: ["x"], body: String(tidied(input.value)).replace(/\bposition\b/g, "x") });
-      if (hooks.change(next) !== undefined) return;
-      const refused = hooks.write(hooks.value(property, measure)!, `${name}(position)`);
+      const refused = hooks.formulas.change(undefined, { name, fn: { params: ["x"], body: String(tidied(input.value)).replace(/\bposition\b/g, "x") } }) ?? hooks.write(hooks.value(property, measure)!, `${name}(position)`);
       if (refused === undefined) hooks.again();
+      else why.textContent = refused;
     };
   };
 
@@ -733,7 +777,8 @@ function fieldOf(hooks: ExpressionHooks, value: Value, expression: Expression, l
     completions();
   });
   // Left as it can be kept: what could not be is not what the value is.
-  input.addEventListener("blur", () => hooks.typing(false));
+  // Gone to a formula of one's own, it is still typing: drawn again, that field would be gone from under the finger.
+  input.addEventListener("blur", (event) => event.relatedTarget instanceof Node && own.contains(event.relatedTarget) || hooks.typing(false));
   const finish = () => {
     // What cannot be kept is not left behind unsaid.
     if (field.classList.contains("bad")) return;
