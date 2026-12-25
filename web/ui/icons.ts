@@ -64,6 +64,7 @@ const PATHS = {
   adjust: '<circle cx="10" cy="10" r="7"/><path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor"/>',
   mask: '<rect x="2.500" y="4" width="15" height="12" rx="1.500"/><circle cx="10" cy="10" r="3.500" fill="currentColor"/>',
   group: '<path d="M2.500 6V4.500h5l1.500 2h8.500v9h-15z"/>',
+  groupAdd: '<path d="M2.500 6V4.500h5l1.500 2h8.500v9h-15zM10 8.500v5M7.500 11h5"/>',
   blend: '<circle cx="7.500" cy="10" r="5"/><circle cx="12.500" cy="10" r="5"/>',
   near: '<circle cx="6.500" cy="10" r="4"/><circle cx="14.500" cy="10" r="2.500" fill="currentColor"/>',
   component: '<path d="M10 2.500l6.500 3.750v7.500L10 17.500l-6.500-3.750v-7.500z"/><path d="M3.5 6.250L10 10l6.500-3.750M10 10v7.500"/>',
