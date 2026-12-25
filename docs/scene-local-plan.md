@@ -44,6 +44,6 @@ The library is on the device: components (`web/parts.ts`) and formulas (`web/kep
 ## Not built
 
 1. Motions of one's own are still the whole app's (`web/library.ts`).
-2. A group that is already in a scene has no button to save it as a component: that action has had no place since the column was retired (step 287).
+2. A group that is already in a scene has no button to save it as a component: that action has had no place since the column was retired (step 287). Proposed: on the group's row, where a shape has its folder, and named there. The whole journey, playable: `docs/mockups/save-publish-update.html`.
 3. The library's and the scene's differ in both ways at once (each changed since): publishing asks first, and updating replaces the scene's. Nothing merges them.
 4. A library shared between devices or people.

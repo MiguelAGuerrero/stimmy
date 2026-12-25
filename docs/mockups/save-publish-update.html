@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Component journey</title>
+<meta name="claude:search" content="A playable phone mockup of a scene editor. A group of shapes is saved as a component, reused, edited, published to a library, added to a second scene and updated there. Dark editor look, with a row of steps to jump between.">
+<style>
+:root{color-scheme:dark;--panel:#0d0d15;--raised:#141623;--line:#23263a;--line2:#363b60;--text:#e4e6f0;--dim:#a0a6be;--accent:#8a9aff;--bin:#ff9a8a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;padding:20px 12px 32px;background:#1b1c28;color:var(--text);font:15px/1.35 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:860px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:12px 48px;align-content:start}
+h1{font-size:22px;margin:0;grid-column:1}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#steps{grid-column:1;display:grid;gap:4px;align-content:start;margin:0;padding:0;list-style:none}
+#steps button{display:block;width:100%;min-height:48px;padding:10px 14px;border-radius:10px;text-align:left}
+#steps small{display:block;color:var(--dim);font-size:13px}
+#steps [aria-current]{background:#29336b}
+#phone{grid-column:2;grid-row:1/9;position:relative;height:664px;border:1px solid var(--line2);border-radius:28px;overflow:hidden;background:#000;display:flex;flex-direction:column}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr);gap:12px;max-width:390px}h1{font-size:18px}
+#steps{display:flex;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:0 12px}#steps li{flex:none}#steps button{min-height:44px;padding:0 14px;border:1px solid var(--line2);border-radius:22px;white-space:nowrap}#steps small{display:none}
+#phone{grid-column:1;grid-row:auto;height:min(664px,calc(100dvh - 150px));min-height:560px}}
+.top{display:flex;align-items:center;gap:6px;height:48px;flex:none;padding:0 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+.top .play{padding:0 14px;height:32px;border-radius:7px;background:var(--accent);color:#0b0c13;font-weight:600;display:grid;place-items:center}
+.top .name{display:flex;align-items:center;gap:4px;height:44px;padding:0 6px;font-weight:600}.top .name svg{transform:rotate(90deg);color:var(--dim)}
+.top span{flex:1}.ic{display:grid;place-items:center;width:40px;height:44px;flex:none;color:var(--dim)}.ic[disabled]{opacity:.3}
+svg.i{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+#scene{flex:1;min-height:0;position:relative}#scene>svg{position:absolute;inset:0;width:100%;height:100%}
+#scene g.l{transition:opacity .2s;cursor:pointer}
+#toast{position:absolute;left:50%;bottom:284px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:0 14px;min-height:40px;border-radius:20px;background:#29336b;white-space:nowrap}#toast[hidden]{display:none}
+#toast button{color:#b9c3ff;min-height:40px}
+.drawer{height:272px;flex:none;padding:8px 12px;background:var(--panel);border-top:1px solid var(--line2);border-radius:16px 16px 0 0;display:flex;flex-direction:column}
+.grab{width:40px;height:4px;border-radius:2px;background:var(--line2);margin:0 auto 4px;flex:none}
+.head{display:flex;align-items:center;gap:6px;height:44px;flex:none;font-weight:600}.head button.crumb{color:var(--accent);font-weight:400;height:44px}
+.head .add{margin-left:auto;border:1px dashed var(--line2);border-radius:20px;height:38px;padding:0 16px;color:var(--accent);font-weight:400}
+.list{flex:1;overflow-y:auto;scrollbar-width:none;display:grid;gap:2px;align-content:start}
+.row{display:flex;align-items:center;height:50px;border:1px solid transparent;border-radius:10px;padding-left:6px}
+.row.on{border-color:var(--accent)}
+.row .go{flex:1;display:flex;align-items:center;gap:10px;height:48px;text-align:left}
+.face{position:relative;flex:none;display:grid;place-items:center;width:46px;height:38px;border:1px solid var(--line2);border-radius:6px;background:#000;overflow:hidden}
+.face svg.pic{width:100%;height:100%}
+.stack{overflow:visible;box-shadow:3px -3px 0 -1px var(--panel),3px -3px 0 0 var(--line2)}
+.words b{display:block;font-weight:500;font-size:14.500px;white-space:nowrap}.words small{display:block;color:var(--dim);font-size:12.500px;white-space:nowrap}
+.act{flex:none;height:46px;padding:0 9px;color:var(--accent)}.ic.save{color:var(--accent)}.ic.bin{color:var(--bin)}
+.row input{flex:1;height:36px;width:80px;margin:0 6px 0 0;padding:0 10px;border:1px solid var(--accent);border-radius:8px;background:#0b0c13;color:var(--text);font:16px Inter,system-ui,sans-serif}
+.ok{flex:none;height:36px;padding:0 14px;margin-right:6px;border-radius:18px;background:var(--accent);color:#0b0c13;font-weight:600}
+.all{color:var(--dim);font-size:13px;height:20px;flex:none}.all b{color:var(--text);font-weight:600}
+.hue{display:flex;align-items:center;gap:12px;height:44px;flex:none}
+input[type=range]{flex:1;height:44px;margin:0;background:none;appearance:none;-webkit-appearance:none;touch-action:none}
+input[type=range]::-webkit-slider-runnable-track{height:10px;border-radius:5px;background:linear-gradient(90deg,hsl(0 80% 60%),hsl(60 80% 60%),hsl(120 80% 60%),hsl(180 80% 60%),hsl(240 80% 65%),hsl(300 80% 60%),hsl(360 80% 60%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-8px;border-radius:50%;background:#fff;border:0}
+input[type=range]::-moz-range-track{height:10px;border-radius:5px;background:linear-gradient(90deg,red,yellow,lime,cyan,blue,magenta,red)}
+h2{font-size:13px;font-weight:500;color:var(--dim);margin:4px 0 0}
+.tiles{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;flex:none}.tile{flex:none;width:76px;text-align:center;font-size:13px;padding-bottom:4px}.tile .face{width:76px;height:54px;margin-bottom:3px}
+#menu{position:absolute;z-index:3;top:44px;left:74px;width:190px;padding:6px;border:1px solid var(--line2);border-radius:12px;background:var(--raised);box-shadow:0 10px 30px #000}#menu[hidden]{display:none}
+#menu button{display:flex;align-items:center;gap:8px;width:100%;height:44px;padding:0 10px;border-radius:8px;text-align:left}#menu [aria-current]{background:#29336b}
+.next{animation:n 1.6s infinite;border-radius:10px}@keyframes n{0%{box-shadow:0 0 0 0 #ffc46baa}70%,100%{box-shadow:0 0 0 9px #ffc46b00}}
+@media(prefers-reduced-motion:reduce){.next{animation:none;box-shadow:0 0 0 2px #ffc46b}}
+</style></head><body><main>
+<h1>One component, from group to update</h1>
+<ol id="steps"></ol>
+<section id="phone" aria-label="The editor on a phone"></section>
+</main><script>
+{
+const $=(s,e=document)=>e.querySelector(s);
+const I=(d)=>`<svg class="i" viewBox="0 0 20 20" aria-hidden="true">${d}</svg>`;
+const ic={eye:I('<path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z"/><circle cx="10" cy="10" r="2"/>'),chev:I('<path d="M8 5l5 5-5 5"/>'),back:I('<path d="M12 5l-5 5 5 5"/>'),bin:I('<path d="M3.500 5.500h13M8 5.500v-2h4v2M5.500 5.500l.8 11h7.400l.8-11M8.500 8.500v5.500M11.500 8.500v5.500"/>'),comp:I('<path d="M10 2.500l6.500 3.750v7.500L10 17.500l-6.500-3.750v-7.500z"/><path d="M3.500 6.250L10 10l6.500-3.750M10 10v7.500"/>'),undo:I('<path d="M7 4L3.500 7.500 7 11"/><path d="M3.500 7.500H12a4.500 4.500 0 0 1 0 9H8"/>'),grip:I('<path d="M4 7h12M4 10h12M4 13h12"/>')};
+const esc=(s)=>s.replace(/[&<>"]/g,(c)=>`&#${c.charCodeAt()};`);
+const SPOTS=[[195,120,1],[92,92,.68],[300,80,.6],[130,190,.8],[290,185,.75]];
+// What there is: two scenes, each with its own copy, and the library's.
+const start=()=>({scene:"Pond",view:"list",on:0,name:"",library:null,Pond:{own:null,hue:36,things:["group"]},Night:{own:null,hue:36,things:[]}});
+let s=start(),past=[],toast=null,menu=false,naming=false;
+const lantern=(hue,part)=>{const c=(l,a=1)=>`hsl(${hue} 85% ${l}% / ${a})`;
+ return (part===undefined||part==="glow"?`<circle r="58" fill="${c(60,.10)}"/><circle r="43" fill="${c(60,.16)}"/>`:"")+(part===undefined||part==="string"?`<path d="M0-26V-62" stroke="#9a8f86" stroke-width="2"/>`:"")+(part===undefined||part==="lamp"?`<ellipse rx="25" ry="28" fill="${c(62)}"/><ellipse rx="12" ry="28" fill="${c(76,.7)}"/><path d="M-11-27h22M-11 27h22" stroke="#5b3a2c" stroke-width="5" stroke-linecap="round"/>`:"")};
+const pic=(inner,box="-62 -62 124 124")=>`<svg class="pic" viewBox="${box}" aria-hidden="true">${inner}</svg>`;
+const water=(night)=>pic(`<rect x="-62" y="-62" width="124" height="124" fill="${night?"#0b1030":"#0c2030"}"/><path d="M-62 20Q-30 8 0 20T62 20V62H-62z" fill="${night?"#1a2255":"#17485c"}"/>`);
+const now=()=>s[s.scene];
+const differs=()=>now().own!==null&&(s.library===null||s.library.hue!==now().hue);
+// Changed here since it was the library's: something to publish. Changed there: an update.
+const standing=()=>!differs()?"":s.library===null||now().took===s.library.hue?"Publish":"Update";
+const act=(change,say)=>{past.push(JSON.stringify(s));change();toast=say?{say,undo:true}:null;draw()};
+const others=()=>s.scene==="Pond"?"Night":"Pond";
+const STEPS=[
+ ["Save","A button on the group's row makes it a component",()=>{}],
+ ["Name","Typed where the group's name was",()=>{naming=true}],
+ ["Reuse","First in Add, in this scene only",()=>{save("Lantern");s.view="add"}],
+ ["Change","Go into one: they all change",()=>{save("Lantern");put();put();s.view="in";s.on=0}],
+ ["Publish","It goes in the library",()=>{save("Lantern");put();put();now().hue=350;s.view="list";s.on=0}],
+ ["Use elsewhere","Another scene adds it, and has its own copy",()=>{save("Lantern");put();put();now().hue=350;publish();s.scene="Night";s.view="add"}],
+ ["Update","Changed in Pond and published again. Night changes only when you say so",()=>{save("Lantern");put();put();now().hue=350;publish();s.scene="Night";put();s.scene="Pond";now().hue=190;publish();s.scene="Night";s.view="list";s.on=0}]];
+let step=0;
+const save=(name)=>{now().own=name;now().things=now().things.map((t)=>t==="group"?"one":t)};
+const put=()=>{if(now().own===null){now().own=s.library.name;now().hue=now().took=s.library.hue}now().things.push("one");s.on=now().things.length-1;s.view="list"};
+const publish=()=>{s.library={name:now().own,hue:now().hue};now().took=now().hue};
+const jump=(k)=>{s=start();past=[];toast=null;menu=naming=false;step=k;STEPS[k][2]();draw();if(k===1)$("#name")?.select()};
+const follow=()=>{ // the step what is on the screen belongs to
+ if(naming)return 1; if(s.Pond.own===null)return 0;
+ if(s.scene==="Night"&&standing()==="Update")return 6; if(s.scene==="Night")return s.Night.things.length>0&&step===6?6:5;
+ if(s.library!==null)return standing()==="Publish"||s.view==="in"?6:step>=5?step:4;
+ if(s.view==="in")return 3; if(s.Pond.things.length<2||s.view==="add")return 2; return step===4||s.Pond.hue!==36?4:3};
+const label=(k)=>{const t=now().things[k];if(t==="group")return"group";const n=now().things.slice(0,k+1).filter((x)=>x==="one").length;return now().own+(n>1?` ${n}`:"")};
+const rowOf=(k)=>{const g=now().things[k]==="group",on=s.on===k,stand=standing();
+ if(naming&&on)return`<div class="row on"><span class="face">${pic(lantern(now().hue))}</span>&nbsp;&nbsp;<input id="name" aria-label="Name" value="Lantern" maxlength="14" autocomplete="off"><button class="ok next" data-do="named">Save</button></div>`;
+ return`<div class="row ${on?"on":""}"><button class="go ${s.view==="list"&&(step===3||(step===5&&s.scene==="Pond"))&&k===0&&!g?"next":""}" data-row="${k}"><span class="face ${g?"stack":""}">${pic(lantern(now().hue))}</span><span class="words"><b>${esc(label(k))}</b><small>${g?"Group · 3 inside":"Component"}</small></span></button>${!on?"":g?`<button class="ic save next" data-do="save" aria-label="Save as component" title="Save as component">${ic.comp}</button>`:stand?`<button class="act next" data-do="${stand}">${stand}</button>`:""}${on?`<button class="ic bin" data-do="bin" aria-label="Remove">${ic.bin}</button>`:""}<span class="ic">${ic.grip}</span></div>`};
+const views={
+ list:()=>`<div class="head">${s.scene}<button class="add ${step===2||(s.scene==="Night"&&s.Night.things.length===0)?"next":""}" data-do="add">＋ Add</button></div><div class="list">${now().things.map((_,k)=>rowOf(k)).join("")}<div class="row"><span class="go"><span class="face">${water(s.scene==="Night")}</span><span class="words"><b>water</b></span></span><span class="ic">${ic.grip}</span></div></div>`,
+ add:()=>{const tile=(name,hue,next)=>`<button class="tile" data-do="put" aria-label="Add ${esc(name)}"><span class="face ${next?"next":""}">${pic(lantern(hue))}</span>${esc(name)}</button>`,shape=(name,d)=>`<span class="tile"><span class="face">${pic(d)}</span>${name}</span>`;
+  const mine=now().own!==null,theirs=s.library!==null&&!mine;
+  return`<div class="head"><button class="ic" data-do="list" aria-label="Back">${ic.back}</button>Add</div><div class="list">${mine?`<h2>This scene</h2><div class="tiles">${tile(now().own,now().hue,true)}</div>`:""}${theirs?`<h2>Library</h2><div class="tiles">${tile(s.library.name,s.library.hue,true)}</div>`:""}<h2>Shapes</h2><div class="tiles">${shape("circle",'<circle r="30" fill="#b9c3ff"/>')}${shape("star",'<path d="M0-34L10-11 34-9 16 7 21 31 0 18-21 31-16 7-34-9-10-11z" fill="#b9c3ff"/>')}${shape("box",'<rect x="-28" y="-28" width="56" height="56" fill="#b9c3ff"/>')}${shape("petal",'<path d="M0-36Q34 0 0 36Q-34 0 0-36z" fill="#b9c3ff"/>')}</div></div>`},
+ in:()=>{const n=now().things.filter((t)=>t==="one").length,name=now().own??"group";return`<div class="head"><button class="ic" data-do="list" aria-label="Back">${ic.back}</button><button class="crumb" data-do="list">${s.scene}</button>›&nbsp;${esc(name)}</div><div class="list">${["glow","lamp","string"].map((p)=>`<div class="row ${p==="lamp"?"on":""}"><span class="go"><span class="face">${pic(lantern(now().hue,p))}</span><span class="words"><b>${p}</b></span></span></div>`).join("")}</div><div class="hue"><span>colour</span><input id="hue" type="range" min="0" max="360" value="${now().hue}" aria-label="Colour"></div><div class="all">${n>1?`Editing <b>${esc(name)}</b>, all ${n} change`:""}</div>`}};
+const picture=()=>{const n=s.scene==="Night";return`<svg viewBox="0 0 390 300" preserveAspectRatio="xMidYMid slice" aria-label="${s.scene}"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${n?"#070a20":"#0a1622"}"/><stop offset="1" stop-color="${n?"#1b1f52":"#1d4a5b"}"/></linearGradient></defs><rect x="-300" y="-300" width="990" height="900" fill="url(#sky)"/>${n?[[40,30],[120,55],[250,28],[340,60],[70,130],[210,60],[360,140]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="1.600" fill="#dfe4ff"/>`).join(""):""}<path d="M-300 238Q-150 222 0 238T300 238T600 238V600H-300z" fill="${n?"#11153c":"#123849"}"/>${now().things.map((_,k)=>{const[x,y,z]=SPOTS[k%5];return`<ellipse cx="${x}" cy="${252+z*18}" rx="${34*z}" ry="5" fill="hsl(${now().hue} 85% 62% / .35)"/><g class="l" data-row="${k}" transform="translate(${x} ${y}) scale(${z})" opacity="${s.view==="list"&&s.on!==k?.55:1}">${lantern(now().hue)}</g>`}).join("")}</svg>`};
+const drawSteps=()=>{$("#steps").innerHTML=STEPS.map(([a,b],k)=>`<li><button data-step="${k}" ${k===step?'aria-current="step"':""}>${a}<small>${b}</small></button></li>`).join("")};
+const draw=()=>{const was=step;step=follow();
+ $("#phone").innerHTML=`<div class="top"><span class="play" style="flex:none">Play</span><button class="name ${(step===4&&s.library!==null)||(s.scene==="Night"?step===5&&s.Night.things.length>0:step===6&&s.view==="list"&&standing()==="")?"next":""}" data-do="menu" aria-expanded="${menu}">${s.scene}${ic.chev}</button><span></span><button class="ic" data-do="undo" aria-label="Undo" ${past.length?"":"disabled"}>${ic.undo}</button></div><div id="scene">${picture()}</div><div id="menu" ${menu?"":"hidden"}>${["Pond","Night"].map((n)=>`<button data-scene="${n}" ${n===s.scene?'aria-current="true"':""}>${n}</button>`).join("")}</div><div id="toast" role="status" ${toast?"":"hidden"}>${toast?esc(toast.say):""}${toast?.undo?'<button data-do="undo">Undo</button>':""}</div><div class="drawer"><div class="grab"></div>${views[s.view]()}</div>`;
+ const kept=$("#steps").scrollLeft;drawSteps();$("#steps").scrollLeft=kept;
+ if(was!==step||!draw.done){const b=$('#steps [aria-current]'),box=$("#steps");box.scrollLeft=b.offsetLeft-box.offsetLeft-60}draw.done=true};
+const named=()=>{const name=$("#name").value.trim()||"Lantern";naming=false;act(()=>save(name),`${name} saved in ${s.scene}`)};
+const DO={menu:()=>{menu=!menu;draw()},save:()=>{naming=true;draw();$("#name").select()},named,
+ add:()=>{s.view="add";toast=null;naming=false;draw()},list:()=>{s.view="list";toast=null;draw()},
+ put:()=>{if(now().things.length>4)return;const name=now().own??s.library.name;act(put,`${name} added`)},
+ Publish:()=>{publish();past=[];toast={say:`${now().own} published`};draw()},
+ Update:()=>act(()=>{now().hue=now().took=s.library.hue},`${now().own} updated`),
+ bin:()=>act(()=>{const t=now();t.things.splice(s.on,1);s.on=0;if(t.things.length===0&&s.scene==="Night")t.own=null},"Removed"),
+ undo:()=>{if(past.length)s=JSON.parse(past.pop());toast=null;naming=false;draw()}};
+document.addEventListener("click",(e)=>{const b=e.target.closest("[data-do],[data-row],[data-scene],[data-step]");
+ if(!b){if(menu){menu=false;draw()}return}
+ const d=b.dataset;if(d.do!=="menu")menu=false;
+ if(d.step)return jump(+d.step);
+ if(d.do)return DO[d.do]();
+ if(d.scene){s.scene=d.scene;s.view="list";s.on=0;past=[];toast=null;naming=false;step=d.scene==="Night"&&step<5?5:step;return draw()}
+ naming=false;const k=+d.row,same=s.on===k;s.on=k;toast=null;if(same&&s.view==="list"&&now().things[k]!=="group")s.view="in";else s.view="list";draw()});
+document.addEventListener("keydown",(e)=>{if(e.target.id==="name"&&e.key==="Enter")named();if(e.target.id==="name"&&e.key==="Escape"){naming=false;draw()}});
+let sliding=false;
+document.addEventListener("input",(e)=>{if(e.target.id!=="hue")return;if(!sliding){past.push(JSON.stringify(s));sliding=true}now().hue=+e.target.value;$("#scene").innerHTML=picture();document.querySelectorAll(".drawer .face").forEach((f,k)=>{f.innerHTML=pic(lantern(now().hue,["glow","lamp","string"][k]))});$('[aria-label="Undo"]').disabled=false});
+document.addEventListener("change",(e)=>{if(e.target.id==="hue")sliding=false});
+draw();
+}
+</script></body></html>
