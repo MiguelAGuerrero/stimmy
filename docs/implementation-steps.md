@@ -5341,3 +5341,9 @@ The last of the same review.
 Not done, by the owner's word: a line on how to play each scene. "I'm not a fan of explaining how to interact"; finding out is the novelty of it, and that a scene is touched and swiped is enough to know. No guide to a scene, on its card or as it opens.
 
 Checked: type check, tests (`test/undo-kept.test.ts`), build; on an emulated iPhone 13, undo and redo each side of a reload, in a scene of one's own and in the copy an edit makes of a built-in one; the top bar on a desktop. Not tried on a real phone.
+
+### Step 430: no scene explains itself (the owner: "There shouldn't necessarily be a guide to solve each scene")
+
+A scene's card on a desktop said how to play it, in a tooltip. It is gone (`web/ui/launcher.ts`), so no scene is explained anywhere. The lines stay in `web/scenes/index.ts`, for whoever works on a scene.
+
+Checked: type check, tests, build; on a desktop, no card in the launcher has a tooltip.
