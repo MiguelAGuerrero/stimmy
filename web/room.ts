@@ -11,6 +11,14 @@ const LARGEST = 2;
 /** How large a scene pixel is drawn in Play, in this much room: 1 on a phone, larger where there is more. */
 export const playScale = (width: number, height: number): number => (matchMedia(PHONE).matches ? 1 : Math.min(Math.max(Math.min(width, height) / MADE_FOR, 1), LARGEST));
 
+/** The narrowest room a scene is whole in, drawn at its own size: a phone's width. */
+const WHOLE_IN = 390;
+/** How large a scene pixel is drawn in a session, in this much room: as in Play, and smaller where there is less than a phone's width, so that nothing is cut off. */
+export const sessionScale = (width: number, height: number): number => playScale(width, height) * Math.min(1, Math.min(width, height) / WHOLE_IN);
+
+/** How large a pattern so `tall` is drawn turned on its side, to reach every edge of a window wider than it is high. */
+export const lyingScale = (width: number, height: number, tall: number): number => Math.max(width / tall, height / WHOLE_IN);
+
 /** Whether the pad is beside the scene, on a phone on its side, rather than under it. */
 export const padBeside = (): boolean => innerHeight <= 500;
 
