@@ -5418,7 +5418,7 @@ Checked: type check, tests (`test/canvas-values.test.ts`), build; on an emulated
 
 Proposed, not built: the pictures small at the left of each slider in the drawer at its highest, in place of the dial and the pad: `docs/mockups/pictures-beside-sliders.html`.
 
-### Step 435: a voice is more than a tone (the owner: "extend voice to include a richer set of potential sounds besides just tone")
+### Step 437: a voice is more than a tone (the owner: "extend voice to include a richer set of potential sounds besides just tone")
 
 A voice had five plain waves of its own; anything else had to be imported or made. It has twenty-five more.
 
@@ -5435,7 +5435,7 @@ Checked: type check, tests (`test/timbres.test.ts`), build; in a browser emulati
 
 - **Eight of Unity's VFX image sequences** (CC0, checked at its page), made in Houdini: fire, torch, column, incense, fireball, explosion, cloud, fog. `web/render/images/unity.py` makes the sheets again; `CREDITS.md` says whose they are.
 - **An image may be a film** (`FILMS`, `src/library/images.ts`), and `plays` is how far through it is: run by a formula, an age, a motion or a state. It is drawn between two frames, so it is smooth at 16 or 32 of them (`frameOf`, `framePacked`, `web/render/shapes.ts`). Added from Add, one plays by itself at the pace it was made.
-- **Four scenes** (`web/scenes/filmed.ts`), with the new sounds of a voice: Campfire (fire and wood; it dies to embers when left), Blast (a drum; explosions under the finger, and one a state plays on and back), Incense (a bowl, wind; smoke bent by a drag, mist by a hold), Cloud (rain, birds, a kalimba; wrung until it rains, then a rainbow).
+- **Four scenes** (`web/scenes/filmed.ts`), with the new sounds of a voice: Campfire (fire and wood; it dies to embers when left), Blast (a drum; explosions under the finger, and one a state plays on and back), Incense (a bowl, wind; smoke bent by a drag, mist by a hold), Cloud (rain, birds, a kalimba; wrung until it rains, then a rainbow). Storm is given rain and wind of its own.
 - **Images are kept as they are asked for** by the installed app (`web/public/sw.js`), not all at its first visit.
 
 As built: Kenney's Smoke Particles and Splat Pack were not fetched: its site gives no file to a program.

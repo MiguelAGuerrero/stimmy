@@ -18,7 +18,7 @@ The owner's aim: a relationship between audio and visual, not audio simply feedi
 
 **As built (step 370), a room, an echo and a harmony:** a voice has `space` and `echo`, how much of it sounds in the scene's room and is repeated (`web/audio/space.ts`), 0 at rest. A scene may have a harmony (`web/sources/harmony.ts`): the notes its played voices make go to the chord of the moment, and the chord's lean is an input its colours follow.
 
-**As built (step 435), more than a tone:** `wave` is one of thirty sounds by number (`SOUNDS`, `src/library/sounds.ts`): the five waves as they were, then notes, nature and hits, made in code (`web/audio/timbres.ts`). A held voice of one is its loop played at the voice's pitch in place of the oscillator; a struck one is its hit. A sound is made between frames when a scene first asks for it, and until then the voice goes on as it was.
+**As built (step 437), more than a tone:** `wave` is one of thirty sounds by number (`SOUNDS`, `src/library/sounds.ts`): the five waves as they were, then notes, nature and hits, made in code (`web/audio/timbres.ts`). A held voice of one is its loop played at the voice's pitch in place of the oscillator; a struck one is its hit. A sound is made between frames when a scene first asks for it, and until then the voice goes on as it was.
 
 Not yet: a voice in a template instance or a repeated placement's copies beyond the 8; pan from its place; a sustained voice drawn to the harmony.
 

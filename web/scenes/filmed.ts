@@ -7,18 +7,14 @@
 //   Incense   one thread of smoke, bent by a finger
 //   Cloud     a cloud pressed until it rains, and what comes after
 
-import { FILMS, soundNumber, type ImageName, type Sound } from "../../src/library/index.ts";
+import { FILMS, soundNumber, type ImageName } from "../../src/library/index.ts";
 import type { EntityDefinition } from "../../src/scene/index.ts";
 import { BEHAVIOURS } from "../sources/voice.ts";
 import { after, chartBy, colour, HELD, heldFor, LETS_GO, looks, played, TAPPED, TAPS } from "./build.ts";
-import { each, everywhere, picture, sceneOf } from "./pictured.ts";
+import { each, everywhere, picture, sceneOf, sounding } from "./pictured.ts";
 
 /** A film going round at `pace` times the pace it was made, `from` so far in. */
 const rolling = (name: ImageName, pace = 1, from: number | string = 0) => `time * ${pace / FILMS[name]!.lasts} + ${from}`;
-/** A sound that goes on by itself, as loud as its level. */
-const sounding = (name: Sound, level: number, bright: number, note = 57) =>
-  ({ kind: "voice", properties: { level: { rest: level }, wave: { rest: soundNumber(name) }, note: { rest: note }, bright: { rest: bright } } });
-
 // ---------------------------------------------------------------- Campfire
 //
 //   a tap     throws sparks, and wakes it from its embers
