@@ -5368,3 +5368,13 @@ Checked: type check, tests (`test/number.test.ts`), build; on an emulated iPhone
 - Fixed on the way: **a library shape given a colour of its own doubled its place** (`withControl`, `src/scene/arrange.ts`): written out, it had its place in its properties and its path's as well.
 
 Checked: type check, tests (`test/value-pictures.test.ts`), build; on an emulated iPhone 13 by touch: every kind of picture dragged, the row swiped with nothing changed, a shape, a group, a layout, a path, All, and a phone on its side.
+
+### Step 434: what a picture drags, dragged on the canvas (the owner: "ensure for parity that the canvas affords those same controls")
+
+- **In Transform a shape's corners are its scale**, and a layout has its corners and sides there too (they were there only with no view open).
+- **Values with no edge of their own are buttons in a row past the box**, beside its colour (`web/ui/canvas-values.ts`): points, pinch, round, a line's thickness in Shape; fill, stroke, shadow, brightness and opacity in Appearance. Dragged up or right for more, by the picture's own arithmetic (`pulled`), so the same drag gives the same number. Tapped, or with a driver in hand, each is linked as any handle is.
+- **Where a shadow falls is dragged on the shadow**, once there is one.
+- A layout has its stroke, fill and opacity, a group its opacity. A value that is a formula has no button: it is changed where it is written.
+- Only in the drawer: a shadow's blur, which has no edge to hold; `shows`, which looks just as opacity does; and the stroke's and the shadow's own colours, the drop on the canvas being the shape's.
+
+Checked: type check, tests (`test/canvas-values.test.ts`), build; on an emulated iPhone 13 by touch: each button on a star, a path's and a group's, a glow, a ring, and a phone on its side.
