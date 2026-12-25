@@ -222,6 +222,13 @@ export interface Ground {
   readonly end: number;
   /** Seconds one cycle of the sound lasts at `t`, where it has a pitch: grains are read whole cycles apart, so they add up and do not cancel. */
   readonly cycle?: (t: number) => number | undefined;
+  /** The same sound held, laid after its end, where it has one: a sustain of its tail goes round this. */
+  readonly loop?: Loop;
+}
+/** A stretch whose end runs into its start: where it is, in seconds, and how long once round is. What follows its end, for half as long again, is its start once more. */
+export interface Loop {
+  readonly start: number;
+  readonly long: number;
 }
 
 /** A step made by a voice, `at` the clock's seconds. */
@@ -231,6 +238,8 @@ export interface VoiceStep extends Step {
   readonly brightness: number;
   /** Seconds until the next. */
   readonly gap: number;
+  /** It reads the sound's loop (`Ground.loop`), on from where the step before was. */
+  readonly loops?: true;
   /** Made by a slot that is fading under the next. */
   readonly leaving?: true;
 }
@@ -248,6 +257,8 @@ const SUSTAIN_GAP = 0.08;
 const SUSTAIN_FROM = 0.3;
 /** What is quiet in the sound itself (a wind-up, a held tail) is brought up to be heard, at most this many times. */
 const MOST_LIFT = 6;
+/** How loud a loop is taken to be, whichever it is: they are all made as loud as each other. */
+const LOOP_PEAK = 0.4;
 
 /**
  * The parts a slot plays: the one picked; else the first of its kind; for a hit
@@ -301,7 +312,8 @@ export function voiceStep(slot: VoiceStep["slot"], slotted: Slotted, i: number, 
   const rate = 2 ** (semitones / 12);
   const even = ((b.beats > 0 ? b.beats * period : size) / b.steps) * value("gap");
   // A sustain's steps are a fixed time apart, whatever the tempo: closer in a stretch too short for that.
-  const gap = sustain ? clamp(size / 8, 0.02, SUSTAIN_GAP) : once ? even : Math.max(grain ? LEAST_GRAIN : LEAST_GAP, even / (by.tempo * own.tempo));
+  const loop = sustain && role === "release" ? ground.loop : undefined;
+  const gap = loop !== undefined ? Math.min(SUSTAIN_GAP, loop.long / (4 * rate)) : sustain ? clamp(size / 8, 0.02, SUSTAIN_GAP) : once ? even : Math.max(grain ? LEAST_GRAIN : LEAST_GAP, even / (by.tempo * own.tempo));
   const place = clamp(value("place") + by.place + own.place, 0, 1);
   // Grains are read from a little either side of their place, so they do not buzz at one pitch.
   const shake = grain ? (drawn(i * 13 + 5) - 0.5) * 0.012 : 0;
@@ -316,7 +328,8 @@ export function voiceStep(slot: VoiceStep["slot"], slotted: Slotted, i: number, 
     const whole = start + phase + Math.round((from - start - phase) / cycle) * cycle;
     from = whole < start ? whole + cycle : whole > Math.max(start, end - NOTHING) ? whole - cycle : whole;
   }
-  if (sustain) {
+  if (loop !== undefined) from = loop.start + ((turned ?? i * gap * rate) % loop.long);
+  else if (sustain) {
     // Each step starts where the last one was a gap on, so where two overlap they read the same sound, and as one fades
     // out and the other in they add up to it unbroken. Once through, then round its later part: one join a round.
     const on = gap * rate;
@@ -327,18 +340,19 @@ export function voiceStep(slot: VoiceStep["slot"], slotted: Slotted, i: number, 
     from = i < first ? start + i * on : back + ((i - first) % round) * on;
   }
   const long = by.length * own.length;
-  const left = (end - from) / rate;
+  const left = ((loop === undefined ? end : loop.start + 1.5 * loop.long) - from) / rate;
   const lasts = Math.max(0.01, once ? left * Math.min(1, long) : Math.min((grain ? Math.max(gap, 0.02) : gap) * (sustain ? 2 : value("length") * long), left));
   // Played higher, a stretch is over sooner: a step that would then stop before the next begins goes round its later part instead.
   const wanted = gap * value("length") * long;
   const rounds = !grain && !once && wanted > left + 1e-6 && size > 0.12;
-  const near = Math.max(ground.peak(placeOf(ground, from)), ground.peak(placeOf(ground, from + NOTHING)), 0.01);
+  // A loop is as loud as it is all the way round: what is quiet in it, between two waves of the sea, stays so.
+  const near = loop !== undefined ? LOOP_PEAK : Math.max(ground.peak(placeOf(ground, from)), ground.peak(placeOf(ground, from + NOTHING)), 0.01);
   const lift = grain || role === "windup" || slotted.spot === "windup" ? clamp(0.75 / near, 1, MOST_LIFT) : 1;
   return {
     row: 0, block: 0, index: i, at, lasts: rounds ? wanted : lasts, ...(rounds ? { round: [Math.max(from, Math.min(start + 0.4 * size, end - 0.08)), end - NOTHING / 2] as const } : {}), from, rate, semitones, grain, joins: false, joined: false,
     strength: value("strength") * by.loudness * own.loudness * lift,
     reversed: drawn(i * 17 + 3) < value("reverse") + by.reverse + own.reverse,
-    slot, brightness: clamp(by.brightness * own.brightness, 0, 1), gap,
+    slot, brightness: clamp(by.brightness * own.brightness, 0, 1), gap, ...(loop === undefined ? {} : { loops: true as const }),
   };
 }
 

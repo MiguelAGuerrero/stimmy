@@ -6,7 +6,8 @@
 // and racks like any other, so the sound and the picture are two renderings
 // of one state.
 //
-// A voice is an oscillator (or looped noise) through a low-pass filter and a
+// A voice is an oscillator, looped noise, or the held loop of one of the
+// sounds made in code (web/audio/timbres.ts), through a low-pass filter and a
 // gain, its pitch wobbled by a slow oscillator. Each frame every value glides
 // to its target over a few milliseconds, so a property that steps does not
 // click. An entity hidden in the editor, or gone, falls silent. The sound is
@@ -18,7 +19,10 @@
 // needs Web Audio.
 
 import { componentKind, exposedInto, type EntityDefinition, type Scene, type SceneEvent } from "../../src/scene/index.ts";
-import { hertz, WAVES, type Wave } from "./synth.ts";
+import { soundOfNumber, type Sound } from "../../src/library/index.ts";
+import { hertz } from "./synth.ts";
+import { isPlain, RATE, timbreSoon, type Timbre } from "./timbres.ts";
+import { ROOT } from "./played.ts";
 import { masterOf } from "./master.ts";
 import { sendsFrom, sendsOf, spaceOf, type Sends } from "./space.ts";
 
@@ -29,7 +33,7 @@ export interface Heard {
   readonly gain: number;
   readonly cutoff: number;
   readonly q: number;
-  readonly wave: Wave;
+  readonly wave: Sound;
   /** The wobble's depth, in cents. */
   readonly wobble: number;
   readonly rate: number;
@@ -54,6 +58,9 @@ const STEAL_FADE = 0.012;
 /** Milliseconds a strike waits for sound to be allowed, at most: later than that, it is not what was played. */
 const EARLY = 1000;
 
+/** How much louder a sound made in code is played, to be as loud as an oscillator at full scale. */
+const MADE_GAIN = 3;
+
 /** Seconds a value takes to glide most of the way to a new one. */
 export const GLIDE = 0.03;
 
@@ -66,7 +73,7 @@ export function heard(own: Readonly<Record<string, number>>): Heard {
     gain: clamp(own.level ?? 0, 0, 1) ** 2 * MAX_GAIN,
     cutoff: clamp(own.bright ?? 1200, 20, 20000),
     q: clamp(own.edge ?? 1, 0.0001, 30),
-    wave: WAVES[Math.round(clamp(own.wave ?? 1, 0, WAVES.length - 1))]!,
+    wave: soundOfNumber(own.wave),
     wobble: clamp(own.wobble ?? 0, 0, 12) * 100,
     rate: clamp(own.rate ?? 5, 0.01, 50),
     strike: clamp(own.strike ?? 0.8, 0, 1) ** 2 * MAX_STRIKE,
@@ -106,7 +113,10 @@ interface Playing {
   readonly lfo: OscillatorNode;
   readonly depth: GainNode;
   readonly sends: Sends;
-  wave: Wave;
+  /** The loop it plays, where its sound is one made in code. */
+  loop?: { readonly node: AudioBufferSourceNode; readonly gain: GainNode };
+  /** What it sounds; nothing until its first sound is made. */
+  wave?: Sound;
   frame: number;
 }
 
@@ -138,6 +148,7 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
     noise.buffer = noiseBuffer!;
     noise.loop = true;
     const tone = c.createGain();
+    tone.gain.value = 0;
     const hiss = c.createGain();
     hiss.gain.value = 0;
     const filter = c.createBiquadFilter();
@@ -154,17 +165,41 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
     osc.start();
     noise.start();
     lfo.start();
-    return { osc, noise, tone, hiss, filter, out, lfo, depth, sends: sendsFrom(out), wave: "sine", frame };
+    return { osc, noise, tone, hiss, filter, out, lfo, depth, sends: sendsFrom(out), frame };
   };
   const end = (voice: Playing) => {
     if (ctx === undefined || ctx.state === "closed") return;
     const now = ctx.currentTime;
     voice.out.gain.setTargetAtTime(0, now, GLIDE);
-    for (const node of [voice.osc, voice.noise, voice.lfo]) node.stop(now + GLIDE * 8);
+    for (const node of [voice.osc, voice.noise, voice.lfo, ...(voice.loop === undefined ? [] : [voice.loop.node])]) node.stop(now + GLIDE * 8);
     voice.osc.onended = () => {
       voice.out.disconnect();
       voice.sends.disconnect();
     };
+  };
+  const buffers = new WeakMap<Float32Array, AudioBuffer>();
+  const bufferOf = (samples: Float32Array<ArrayBuffer>): AudioBuffer => {
+    let buffer = buffers.get(samples);
+    if (buffer === undefined) {
+      buffer = new AudioBuffer({ length: samples.length, numberOfChannels: 1, sampleRate: RATE });
+      buffer.copyToChannel(samples, 0);
+      buffers.set(samples, buffer);
+    }
+    return buffer;
+  };
+  /** A made sound held, coming in on `voice`. */
+  const looped = (voice: Playing, { held }: Timbre, now: number): NonNullable<Playing["loop"]> => {
+    const node = ctx!.createBufferSource();
+    node.buffer = bufferOf(held);
+    node.loop = true;
+    const gain = ctx!.createGain();
+    gain.gain.value = 0;
+    gain.gain.setTargetAtTime(MADE_GAIN, now, GLIDE);
+    node.connect(gain).connect(voice.filter);
+    // Not every browser bends a sound that plays: there it does not wobble.
+    if (node.detune !== undefined) voice.depth.connect(node.detune);
+    node.start();
+    return { node, gain };
   };
   const shape = (voice: Playing, h: Heard, now: number, own: Readonly<Record<string, number>>) => {
     voice.sends.set(own, GLIDE);
@@ -175,12 +210,24 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
     voice.depth.gain.setTargetAtTime(h.wobble, now, GLIDE);
     voice.lfo.frequency.setTargetAtTime(h.rate, now, GLIDE);
     if (h.wave !== voice.wave) {
-      voice.wave = h.wave;
-      const noisy = h.wave === "noise";
-      if (!noisy) voice.osc.type = h.wave;
-      voice.tone.gain.setTargetAtTime(noisy ? 0 : 1, now, GLIDE);
-      voice.hiss.gain.setTargetAtTime(noisy ? 1 : 0, now, GLIDE);
+      // Until another is made, it sounds as it did.
+      const timbre = isPlain(h.wave) ? undefined : timbreSoon(h.wave);
+      if (isPlain(h.wave) || timbre !== undefined) {
+        voice.wave = h.wave;
+        if (voice.loop !== undefined) {
+          const { node, gain } = voice.loop;
+          gain.gain.setTargetAtTime(0, now, GLIDE);
+          node.stop(now + GLIDE * 8);
+          node.onended = () => gain.disconnect();
+          delete voice.loop;
+        }
+        if (timbre !== undefined) voice.loop = looped(voice, timbre, now);
+        else if (h.wave !== "noise") voice.osc.type = h.wave as OscillatorType;
+        voice.tone.gain.setTargetAtTime(timbre === undefined && h.wave !== "noise" ? 1 : 0, now, GLIDE);
+        voice.hiss.gain.setTargetAtTime(h.wave === "noise" ? 1 : 0, now, GLIDE);
+      }
     }
+    voice.loop?.node.playbackRate.setTargetAtTime(h.frequency / hertz(ROOT), now, GLIDE);
   };
 
   /** The plucks ringing, oldest first: which voice (entity and component), when each started, and how to stop it. */
@@ -210,19 +257,25 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
     }
     // As many as can ring already started together (a ripple through many copies): the rest are not made at all.
     if (together >= MAX_PLUCKS) return;
+    const timbre = isPlain(h.wave) ? undefined : timbreSoon(h.wave);
+    if (timbre === undefined && !isPlain(h.wave)) return;
     if (mine >= MAX_PLUCKS_EACH) steal(ringing.findIndex((one) => one.key === key), at);
     if (ringing.length >= MAX_PLUCKS) steal(0, at);
-    const source: AudioScheduledSourceNode = h.wave === "noise" ? c.createBufferSource() : c.createOscillator();
+    const source: AudioScheduledSourceNode = h.wave === "noise" || timbre !== undefined ? c.createBufferSource() : c.createOscillator();
     if (source instanceof OscillatorNode) {
       source.type = h.wave as OscillatorType;
       source.frequency.value = h.frequency;
-    } else (source as AudioBufferSourceNode).buffer = noiseBuffer!;
+    } else {
+      const played = source as AudioBufferSourceNode;
+      played.buffer = timbre === undefined ? noiseBuffer! : bufferOf(timbre.struck);
+      if (timbre !== undefined) played.playbackRate.value = h.frequency / hertz(ROOT);
+    }
     const filter = c.createBiquadFilter();
     filter.type = "lowpass";
     filter.frequency.value = h.cutoff;
     filter.Q.value = h.q;
     const env = c.createGain();
-    const peak = h.strike * clamp(strength, 0, 1);
+    const peak = h.strike * clamp(strength, 0, 1) * (timbre === undefined ? 1 : MADE_GAIN);
     env.gain.setValueAtTime(0, at);
     env.gain.linearRampToValueAtTime(peak, at + 0.005);
     // To a thousandth over `ring`: a time constant a sixth of it.
@@ -327,7 +380,15 @@ export function createVoices(current: () => AudioContext | undefined): SceneVoic
       for (const name in scene.entities) {
         const live = scene.entities[name]!;
         let names = definitions.get(live.definition);
-        if (names === undefined) definitions.set(live.definition, (names = voicesOf(live.definition, scene)));
+        if (names === undefined) {
+          definitions.set(live.definition, (names = voicesOf(live.definition, scene)));
+          // What they are to sound is made before it is first heard.
+          const first = names.length === 0 ? {} : exposedInto(scene, name, {});
+          for (const component of names) {
+            const sound = soundOfNumber(first[`${component}.wave`]);
+            if (!isPlain(sound)) timbreSoon(sound);
+          }
+        }
         if (names.length === 0 || !shown(name)) continue;
         wanted = true;
         if (ctx === undefined || ctx.state === "closed") continue;
