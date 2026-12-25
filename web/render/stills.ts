@@ -38,7 +38,7 @@ export interface Stills {
 /** `area`: how much of each scene is drawn, for the picture that stands for it as it opens; a card shows the middle of it. */
 export async function createStills(registry: Registry, area: Area): Promise<Stills> {
   // On a canvas of its own making: three gives back the GPU context, once disposed of, of no other.
-  const renderer = new THREE.WebGPURenderer({ antialias: false, alpha: false });
+  const renderer = new THREE.WebGPURenderer({ antialias: false, alpha: false, depth: false });
   renderer.setClearColor(0x000000, 1);
   await renderer.init();
   renderer.setPixelRatio(PIXELS / ACROSS);
@@ -88,6 +88,7 @@ export async function createStills(registry: Registry, area: Area): Promise<Stil
         return all;
       } finally {
         picture.dispose();
+        drawing.dispose();
       }
     },
     dispose: () => renderer.dispose(),

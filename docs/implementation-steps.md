@@ -5442,7 +5442,20 @@ As built: Kenney's Smoke Particles and Splat Pack were not fetched: its site giv
 
 Checked: type check, tests (`test/images.test.ts`), build, bench; on an emulated iPhone 13, each scene in each of its states, and Add. Not yet timed on a real phone.
 
-### Step 439: the desktop's layout, one editor on every screen (the owner, of `docs/mockups/desktop-layout.html`: "Build the mockup")
+### Step 439: the drawing checked against three's own advice (the owner: "do a deep investigation on 3.js specs and practices, and ensure we're in alignment")
+
+All of it is in `docs/three-practices.md`: what was in line already, what was put right, what leans on three's insides, and how to upgrade. Put right:
+
+- **three r188**, from r187.
+- **No depth buffer**, which nothing used: four bytes a pixel less.
+- **Dark glows no longer show bands** (`renderer.dithering`). Averaged over 6 by 6 pixels, dark parts of Dawn were 0.12 of a step from their true colour and are 0.03; Circle, 0.07 and 0.03.
+- **The canvas comes back after a lost GPU** in the editor. Phones drop it while the app is away. On WebGL, Circle, Eclipse and Dawn stayed black 12 times of 12, and now come back 12 of 12: frames were still drawn with the lost renderer while the new one was made (`drawable`, `web/main.ts`).
+- **The dulled scene behind a part is drawn again after the GPU was lost**, where it has something blended.
+- **A still gives its buffers back** once drawn.
+
+Checked: type check, tests (`test/three.test.ts`), build, bench as before. Every scene drawn in r187 and r188 before the changes to it: on WebGPU the same to the pixel in all 41; on WebGL in 39, the other two within 1 of 255 in a few pixels. Not tried on a real phone.
+
+### Step 440: the desktop's layout, one editor on every screen (the owner, of `docs/mockups/desktop-layout.html`: "Build the mockup")
 
 - **Layers on the left**: the whole scene as a tree, each row opened to what it holds, with its picture framed round itself (`drawTree`, `web/ui/focus.ts`; `LayerPicture.close`). Its eye, bin and grip are the drawer's own; a row is dragged among its own list only.
 - **What is chosen on the right**: the phone's focus bar with no lists in it, each value with its slider, a place its pad and a turn its dial beside each other. Transform, Shape and Appearance are one view, Design; the scene shows the handles of the part of it last touched. The view stays as another layer is chosen.
@@ -5453,4 +5466,4 @@ Checked: type check, tests (`test/images.test.ts`), build, bench; on an emulated
 
 Gone with the Inspector, and nowhere else yet: a slider for each input to try it by (Try plays the scene itself), the list of what an entity's events cause, a reset of the whole entity (Undo, and each value's own), and Dice, Mutate and Open as components for a group.
 
-Checked: type check, 1,493 tests, build; in Chromium at 1920, 1440, 1280 and 1180 px and across 899, 900, 1199 and 1200: every view, and hiding, removing, dragging, adding, nudging and undoing from the tree; at 320, 390, 820 and 844 px the drawer as before. Not tried on a real tablet.
+Checked: type check, 1,496 tests, build; in Chromium at 1920, 1440, 1280 and 1180 px and across 899, 900, 1199 and 1200: every view, and hiding, removing, dragging, adding, nudging and undoing from the tree; at 320, 390, 820 and 844 px the drawer as before. Not tried on a real tablet.

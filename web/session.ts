@@ -111,8 +111,9 @@ export async function openSession(container: HTMLElement): Promise<void> {
 
   // ---- drawing, as main.ts has it: one renderer, one drawing, whatever the scene
   const makeRenderer = (): THREE.WebGPURenderer => {
-    const made = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false });
+    const made = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false, depth: false });
     made.setClearColor(0x000000, 1);
+    made.dithering = true;
     made.onDeviceLost = (info: { api: string }) => void recover(made, info.api);
     return made;
   };

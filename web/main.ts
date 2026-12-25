@@ -139,6 +139,8 @@ const canvas = document.querySelector<HTMLCanvasElement>("#view")!;
 // them, and a transparent canvas would show each square as a box against the
 // page's own background.
 let renderer = makeRenderer();
+/** Not while a lost GPU is waited for: a frame drawn by the renderer that lost it can leave the canvas black for good. */
+let drawable = true;
 /** The scene drawn, and its root's effects done to it (render/effects.ts). */
 let picture = createPicture(renderer);
 
@@ -151,9 +153,12 @@ let picture = createPicture(renderer);
  */
 function makeRenderer(): THREE.WebGPURenderer {
   // No multisampling: every shape's edge is softened by its own shader, on a square larger than it is, so the
-  // four samples a pixel would all be the same, and cost a large window much of its frame.
-  const made = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false });
+  // four samples a pixel would all be the same, and cost a large window much of its frame. No depth buffer: shapes are
+  // drawn back to front, none tested against it. Dithered: a glow fading into black has fewer steps on the screen than
+  // the eye can see between, and shows as bands.
+  const made = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false, depth: false });
   made.setClearColor(0x000000, 1);
+  made.dithering = true;
   made.onDeviceLost = (info: { api: string; message: string }) => {
     console.warn(`The GPU was lost (${info.api}: ${info.message}); drawing again once it is back.`);
     void recoverRenderer(made, info.api);
@@ -163,6 +168,7 @@ function makeRenderer(): THREE.WebGPURenderer {
 
 async function recoverRenderer(lost: THREE.WebGPURenderer, api: string): Promise<void> {
   if (lost !== renderer) return;
+  drawable = false;
   if (api === "WebGL") await new Promise((resolve) => canvas.addEventListener("webglcontextrestored", resolve, { once: true }));
   try {
     picture.dispose();
@@ -176,6 +182,9 @@ async function recoverRenderer(lost: THREE.WebGPURenderer, api: string): Promise
   picture = createPicture(renderer);
   document.body.dataset.gpuRecovered = String(Number(document.body.dataset.gpuRecovered ?? 0) + 1);
   laidOut = "";
+  drawable = true;
+  // The time without it is not the scene's.
+  lastFrame = undefined;
   resize();
   needsDraw = true;
 }
@@ -828,6 +837,7 @@ let nextFrame = 0;
 
 function frame(now: number): void {
   nextFrame = requestAnimationFrame(frame);
+  if (!drawable) return;
   const before = timing.frames;
   const drawn = needsDraw;
   advance(now);

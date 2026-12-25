@@ -188,7 +188,7 @@ export function createLayers(renderer: THREE.WebGPURenderer): Layers {
   };
   /**
    * Emptied by drawing nothing on it: on WebGL `renderer.clear()` clears only the last box drawn in, not this
-   * picture's, and what was left there was blended again each frame (three r187).
+   * picture's, and what was left there was blended again each frame (three r187, and r188).
    */
   const nothing = new THREE.Scene();
   // A kind of camera that can be made ready to draw by: on WebGPU three does so as it first draws, and a bare one cannot be.
