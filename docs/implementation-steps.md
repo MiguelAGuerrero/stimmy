@@ -5395,7 +5395,30 @@ Every main view looked at in 16 windows, 320 to 2560 px wide, both ways up. What
 
 Checked: type check, 1,442 tests, build; in Chromium at 390, 820, 1180 and 1280 to 1920 px, by touch and by mouse: every view of the circle's disc, the wheel, Space, the middle button and the keys, a session, Play and the launcher. Not tried on a real tablet. Not yet: a desktop still has none of the drawer's pictures, sliders, dials or pads, and shows the old Inspector under the focus bar.
 
-### Step 435: the drawing checked against three's own advice (the owner: "do a deep investigation on 3.js specs and practices, and ensure we're in alignment")
+### Step 435: a free particle pack, and five simple scenes made of it (the owner: "Pull in the other libraries and make simple scenes out of them using the variety of state, blending, motion, and voice"; "The particle packs that we could use freely I mean")
+
+- **Kenney's Particle Pack** (CC0, checked at its page): 60 odd of its 80 pictures as 19 images of four (`web/render/images/`, where `CREDITS.md` says whose they are and `kenney.py` makes the sheets again). What is all white in the pack is lit by how solid it is, so its core takes the light colour and its edge the dark one.
+- **Offered in Add**, under Images, each by its own picture (`imagesOffered`, `web/ui/compose.ts`): a shape like any other, in a layout, thrown or alone.
+- **Eight layers of texture, not one an image** (`layerOf`, `web/render/images.ts`): an image takes one as it is first drawn, and one left undrawn for two seconds gives its up, so the library may grow and a phone's memory does not.
+- **Five scenes** (`web/scenes/pictured.ts`): Storm (what is thrown changes with its state), Candles (three of one thing, each with its states and its voice), Sigil (line work turning through itself, added, screened and by difference), Afternoon (light by dodge and screen, cloud's shadow by multiply, four hours as four states) and Heart (a pulse, its voice Heartbeat).
+
+As built: the pack was read from a public copy of it on GitHub with its licence, as its own site cannot be reached from here.
+
+Checked: type check, tests (`test/images.test.ts`), build, bench; on an emulated iPhone 13, each scene in each of its states, and Add.
+
+### Step 436: what a picture drags, dragged on the canvas (the owner: "ensure for parity that the canvas affords those same controls")
+
+- **In Transform a shape's corners are its scale**, and a layout has its corners and sides there too (they were there only with no view open).
+- **Values with no edge of their own are buttons in a row past the box**, beside its colour (`web/ui/canvas-values.ts`): points, pinch, round, a line's thickness in Shape; fill, stroke, shadow, brightness and opacity in Appearance. Dragged up or right for more, by the picture's own arithmetic (`pulled`), so the same drag gives the same number. Tapped, or with a driver in hand, each is linked as any handle is.
+- **Where a shadow falls is dragged on the shadow**, once there is one.
+- A layout has its stroke, fill and opacity, a group its opacity. A value that is a formula has no button: it is changed where it is written.
+- Only in the drawer: a shadow's blur, which has no edge to hold; `shows`, which looks just as opacity does; and the stroke's and the shadow's own colours, the drop on the canvas being the shape's.
+
+Checked: type check, tests (`test/canvas-values.test.ts`), build; on an emulated iPhone 13 by touch: each button on a star, a path's and a group's, a glow, a ring, and a phone on its side.
+
+Proposed, not built: the pictures small at the left of each slider in the drawer at its highest, in place of the dial and the pad: `docs/mockups/pictures-beside-sliders.html`.
+
+### Step 437: the drawing checked against three's own advice (the owner: "do a deep investigation on 3.js specs and practices, and ensure we're in alignment")
 
 All of it is in `docs/three-practices.md`: what was in line already, what was put right, what leans on three's insides, and how to upgrade. Put right:
 

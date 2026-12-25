@@ -17,6 +17,7 @@ const PATHS = {
   halo: '<circle cx="10" cy="10" r="7.5"/><circle cx="10" cy="10" r="4.5" stroke-opacity=".4"/>',
   line: '<path d="M4 16L16 4"/><circle cx="4" cy="16" r="1.5" fill="currentColor"/>',
   ribbon: '<path d="M2.5 8.5c3-5 5 -5 7.5 0s4.5 5 7.5 0v4c-3 5-5 5-7.5 0s-4.5-5-7.5 0z" fill="currentColor" fill-opacity=".25"/>',
+  image: '<rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><circle cx="7" cy="8" r="1.4"/><path d="M3 14.5l4-3.5 3 2.5 3-3.5 4.5 4"/>',
   polygon: '<path d="M10 2.5l6.5 3.75v7.5L10 17.5l-6.5-3.75v-7.5z" fill="currentColor" fill-opacity=".25"/>',
   form: '<path d="M10 2.5c1.6 0 2 2.6 3.2 3.4s3.8 0 4.3 1.6-1.8 2.6-1.8 4 1.6 3.4.3 4.3-3.3-.6-4.6.1-1.5 3.3-3.1 3-1.4-2.6-2.6-3.3-3.8 0-4.3-1.6 1.8-2.6 1.8-4-1.6-3.4-.3-4.3 3.3.6 4.6-.1 1.5-3.1 2.5-3.1z" fill="currentColor" fill-opacity=".25"/>',
   curve: '<path d="M3 14c2-9 6-9 7-4s5 5 7-4"/><circle cx="3" cy="14" r="1.5" fill="currentColor"/><circle cx="17" cy="6" r="1.5" fill="currentColor"/>',
@@ -173,7 +174,7 @@ export function iconMarkup(name: IconName): string {
 export function componentIcon(kind: string): IconName {
   if (kind === "disc" || kind === "glow") return kind;
   if (kind === "ring") return "halo";
-  if (kind === "line" || kind === "polygon" || kind === "voice" || kind === "form" || kind === "ribbon") return kind;
+  if (kind === "line" || kind === "polygon" || kind === "voice" || kind === "form" || kind === "ribbon" || kind === "image") return kind;
   if (kind === "free") return "polygon";
   if (kind === "adjust" || kind === "bloom" || kind === "trails" || kind === "kaleidoscope") return "adjust";
   return "entity";

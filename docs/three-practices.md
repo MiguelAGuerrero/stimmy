@@ -18,7 +18,7 @@ Checked in December 2026 against three r188 (21 December): its manual, API docs,
 | No multisampling where it does nothing | Off: edges are softened in the shader |
 | An opaque canvas unless it blends with the page (r185 changed how alpha is premultiplied) | `alpha: false`, cleared to black |
 
-## Put right (step 435)
+## Put right (step 437)
 
 - **r188**, from r187. three advises the latest version for this renderer, which is still changing. Nothing in the migration guide's entry for r188 touches what the page uses.
 - **No depth buffer** (`depth: false`). It is made unless refused, and no shape is tested against it: four bytes a pixel, about 5 MB on an iPhone 13.
@@ -37,7 +37,7 @@ Look at these first when three is upgraded; the first is held by `test/three.tes
 
 ## For what comes next
 
-- **Many images** (`web/render/images.ts`). Each arrival uploads every layer again: nothing with two, 9 MB each time with seventeen. Wait for all of a scene's, then set `needsUpdate` once. `addLayerUpdate` uploads one layer alone, but the first renderer to draw clears the list for all, and the launcher's renderer and the page's may both be alive: the second would be missing layers. Use it only with a list kept for each renderer.
+- **Many images** (`web/render/images.ts`). Each arrival uploads all eight layers again, 4 MB, and makes their smaller copies. Wait for all of a scene's, then set `needsUpdate` once. `addLayerUpdate` uploads one layer alone, but the first renderer to draw clears the list for all, and the launcher's renderer and the page's may both be alive: the second would be missing layers. Use it only with a list kept for each renderer.
 - r189 moves the progress callback of `compileAsync` into an options argument. The page passes none.
 - Not taken up: three's compute shaders for particles. They pay on WebGPU, for far more particles than a scene here has, and the engine that moves them is meant to know nothing of drawing.
 

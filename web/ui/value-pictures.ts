@@ -16,7 +16,7 @@
 
 import { el } from "./dom.ts";
 import { outline } from "./add-columns.ts";
-import { fromFraction, grab, toFraction, type Held } from "./number.ts";
+import { fromFraction, grab, toFraction, type Held, type Scale } from "./number.ts";
 import { snapped, turned, type Point } from "./shape-box.ts";
 import { TRAVEL } from "./value-tiles.ts";
 import { wrapped, type Placing, type Standing } from "./visual-controls.ts";
@@ -103,6 +103,13 @@ function shapeAt({ shape, face, line: lines }: Subject, size: number, change: Re
   // What is only a line is as thick as it is.
   if (!closed || hollow === true) return S("path", { d, fill: "none", stroke: own, "stroke-width": clamp((values.width ?? 2) * k, 1.5, size / 2), "stroke-linecap": "round", ...look });
   return S("path", { d, fill: own, ...(glow ? { style: `filter:blur(${(size / 9).toFixed(1)}px)` } : {}), ...look });
+}
+
+/** `from` after a finger has gone `px` toward more: the whole track is `TRAVEL` px. */
+export function pulled(from: number, px: number, scale: Scale): number {
+  // One that spans many times its least (a star's pinch) goes by how many times itself, as a scale does.
+  if (scale.min > 0 && scale.max / scale.min >= 50) return clamp(from * 2 ** (px / 110), scale.min, scale.max);
+  return fromFraction(clamp(toFraction(from, scale) + px / TRAVEL, 0, 1), scale);
 }
 
 /** What a picture is drawn from: the numbers as set, those moved now, and the room there is. */
@@ -314,10 +321,7 @@ export function valuePicture({ name, parts, subject, standing, placing }: Pictur
             put(at("height"), from[at("height")]! - dy);
           }
         } else {
-          const { scale } = parts[0]!.held;
-          // One that spans many times its least (a star's pinch) goes by how many times itself, as a scale does.
-          if (scale.min > 0 && scale.max / scale.min >= 50) put(0, clamp(from[0]! * 2 ** ((dx - dy) / 110), scale.min, scale.max));
-          else put(0, fromFraction(clamp(toFraction(from[0]!, scale) + (dx - dy) / TRAVEL, 0, 1), scale));
+          put(0, pulled(from[0]!, dx - dy, parts[0]!.held.scale));
         }
         paint();
       },

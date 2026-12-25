@@ -1,23 +1,28 @@
 // The images scenes are made with (src/library/images.ts), as the renderer has
-// them: one texture with a layer for each, so however many a scene mixes they
-// are still drawn in one call. An image is asked for when it is first drawn,
-// never as the app opens; until it has come its layer is empty, and what is
-// made of it is not seen.
+// them: one texture of a few layers, an image in each, so however many a scene
+// mixes they are still drawn in one call. An image is asked for when it is
+// first drawn, never as the app opens; until it has come, what is made of it is
+// not seen. With every layer taken, one no longer drawn gives its up.
 //
 // Two numbers a point: how much light falls there times how much it covers,
 // and how much it covers. Multiplied so, the points between are right at an
 // edge, where nothing is beside something.
 
 import * as THREE from "three/webgpu";
-import { IMAGES, type ImageName } from "../../src/library/index.ts";
+import { IMAGES } from "../../src/library/index.ts";
 
 /** A layer's own points, each way. */
 export const IMAGE_SIZE = 512;
+/** How many images there is room for at once: more than a scene is made of. */
+export const LAYERS = 8;
 
-const FILES: Readonly<Record<ImageName, () => string>> = {
-  smoke: () => new URL("./images/smoke.webp", import.meta.url).href,
-  wisp: () => new URL("./images/wisp.webp", import.meta.url).href,
-};
+// Only the built app has files: a test has none.
+const FILES: Readonly<Record<string, string>> = import.meta.env === undefined ? {} : import.meta.glob("./images/*.webp", { eager: true, query: "?url", import: "default" });
+/** An image's file, as it is named. */
+export const imageFile = (at: number): string => `./images/${IMAGES[at]!.replaceAll(" ", "-")}.webp`;
+
+/** Where the page has it. */
+export const imageUrl = (at: number): string | undefined => FILES[imageFile(at)];
 
 const LAYER = IMAGE_SIZE * IMAGE_SIZE * 2;
 let made: { readonly texture: THREE.DataArrayTexture; readonly points: Uint8Array<ArrayBuffer> } | undefined;
@@ -28,8 +33,8 @@ export function imageTexture(): THREE.DataArrayTexture {
 }
 function store(): NonNullable<typeof made> {
   if (made !== undefined) return made;
-  const points = new Uint8Array(LAYER * IMAGES.length);
-  const texture = new THREE.DataArrayTexture(points, IMAGE_SIZE, IMAGE_SIZE, IMAGES.length);
+  const points = new Uint8Array(LAYER * LAYERS);
+  const texture = new THREE.DataArrayTexture(points, IMAGE_SIZE, IMAGE_SIZE, LAYERS);
   texture.format = THREE.RGFormat;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
@@ -47,29 +52,67 @@ export function lightAndCover(pixels: ArrayLike<number>, out: Uint8Array, o: num
   }
 }
 
-const asked = new Map<number, Promise<void>>();
-/** Ask for image number `at`, once; done when it can be drawn. One that does not come leaves what is made of it unseen, and is asked for again the next time the page opens. */
-export function wantImage(at: number): Promise<void> {
-  let coming = asked.get(at);
-  if (coming === undefined) asked.set(at, (coming = typeof document === "undefined" ? Promise.resolve() : load(at)));
-  return coming;
+/** An image with a layer: which, whether it is there yet, and when it was last drawn. */
+interface Held {
+  readonly layer: number;
+  readonly coming: Promise<void>;
+  here: boolean;
+  drawn: number;
+}
+const held = new Map<number, Held>();
+/** Not drawn for this long, in ms, an image may give up its layer. */
+const LEFT = 2000;
+
+/** The layer image `at` is in, or -1 until it is there. Asked for as it is drawn, so it is fetched the first time, and kept while it is. */
+export function layerOf(at: number, now = performance.now()): number {
+  const its = hold(at, now);
+  return its?.here === true ? its.layer : -1;
+}
+/** Have image `at` here; done when it can be drawn. One that does not come leaves what is made of it unseen. */
+export const wantImage = async (at: number): Promise<void> => hold(at, performance.now())?.coming;
+
+function hold(at: number, now: number): Held | undefined {
+  let its = held.get(at);
+  if (its === undefined) {
+    const layer = freeLayer(held, now);
+    if (layer === undefined) return undefined;
+    for (const [other, { layer: taken }] of held) if (taken === layer) held.delete(other);
+    const come: Held = { layer, coming: typeof document === "undefined" ? Promise.resolve() : load(at, layer).then((here) => void (come.here = here && held.get(at) === come)), here: false, drawn: now };
+    held.set(at, (its = come));
+  }
+  its.drawn = now;
+  return its;
 }
 
-async function load(at: number): Promise<void> {
-  const name = IMAGES[at]!;
+/** A layer for one more: one never used, or the one drawn longest ago; none while every one is in use. */
+export function freeLayer(held: ReadonlyMap<number, { readonly layer: number; readonly drawn: number }>, now: number): number | undefined {
+  if (held.size < LAYERS) {
+    const taken = new Set([...held.values()].map((it) => it.layer));
+    return Array.from({ length: LAYERS }, (_, k) => k).find((k) => !taken.has(k));
+  }
+  const oldest = [...held.values()].reduce((a, b) => (b.drawn < a.drawn ? b : a));
+  return now - oldest.drawn > LEFT ? oldest.layer : undefined;
+}
+
+/** Whether it came. */
+async function load(at: number, layer: number): Promise<boolean> {
   try {
     const image = new Image();
-    image.src = FILES[name]();
+    image.src = imageUrl(at)!;
     await image.decode();
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = IMAGE_SIZE;
     const pen = canvas.getContext("2d", { willReadFrequently: true })!;
     pen.drawImage(image, 0, 0, IMAGE_SIZE, IMAGE_SIZE);
+    // Its layer went to another while it was on its way.
+    if (held.get(at)?.layer !== layer) return false;
     const { texture, points } = store();
-    lightAndCover(pen.getImageData(0, 0, IMAGE_SIZE, IMAGE_SIZE).data, points, at * LAYER);
+    lightAndCover(pen.getImageData(0, 0, IMAGE_SIZE, IMAGE_SIZE).data, points, layer * LAYER);
     texture.needsUpdate = true;
+    return true;
   } catch (error) {
-    console.warn(`the image ${name} did not come:`, error);
+    console.warn(`the image ${IMAGES[at]} did not come:`, error);
+    return false;
   }
 }
 
