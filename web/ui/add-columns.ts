@@ -29,7 +29,7 @@ const DOTS = 16;
 const MANY = 60;
 
 /** The outline of a component of `kind`, about its own place, and whether it closes. */
-function outline(kind: string, values: Readonly<Record<string, number>>, points: number): { readonly line: readonly Point[]; readonly closed: boolean; readonly hollow?: boolean } {
+export function outline(kind: string, values: Readonly<Record<string, number>>, points: number): { readonly line: readonly Point[]; readonly closed: boolean; readonly hollow?: boolean } {
   const { radius = 1, stretch = 1, tall = 1 } = values;
   const round = (n: number, at: (theta: number, k: number) => number): Point[] => Array.from({ length: n }, (_, k) => {
     // Clockwise from up, as the shapes are.

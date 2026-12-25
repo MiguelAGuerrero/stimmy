@@ -43,7 +43,7 @@ function dragged(on: Element, move: (event: PointerEvent) => void, done: () => v
 }
 
 /** Into the range, a whole turn at a time. */
-function wrapped(angle: number, { min, max }: { readonly min: number; readonly max: number }): number {
+export function wrapped(angle: number, { min, max }: { readonly min: number; readonly max: number }): number {
   if (max - min < 360) return Math.min(Math.max(angle, min), max);
   let to = angle;
   while (to > max) to -= 360;

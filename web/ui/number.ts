@@ -382,6 +382,7 @@ export function numberControl(options: NumberOptions): NumberControl {
     pending = next;
     if (frame === 0) frame = requestAnimationFrame(flush);
   };
+  let live: number | undefined;
   let lastTap = 0;
   rail.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
@@ -435,6 +436,10 @@ export function numberControl(options: NumberOptions): NumberControl {
     get value() {
       return value;
     },
+    get now() {
+      return live;
+    },
+    home: options.home,
     drag: (next) => drag(rounded(scale.open !== undefined ? next : Math.min(Math.max(next, scale.min), scale.max), scale)),
     drop: () => {
       if (frame !== 0) cancelAnimationFrame(frame);
@@ -466,6 +471,7 @@ export function numberControl(options: NumberOptions): NumberControl {
       place();
     },
     setNow(v) {
+      live = v;
       if (v === undefined) {
         now.hidden = true;
         return;
@@ -490,6 +496,10 @@ export interface PairOptions {
 export interface Held {
   readonly scale: Scale;
   readonly value: number;
+  /** What it comes to now, while something moves it. */
+  readonly now: number | undefined;
+  /** Where it is put back to, if anywhere. */
+  readonly home: number | undefined;
   drag(next: number): void;
   drop(): void;
   /** Told as its slider moves it, and once it is set for good or put back: for what pictures it. */
