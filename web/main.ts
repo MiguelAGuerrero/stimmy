@@ -238,7 +238,6 @@ const sceneNow = (): string => JSON.stringify(sceneWritten(SCENE, PLACED, world)
 const history = { states: [sceneNow()], at: 0, last: 0, replaying: false, pending: false };
 const docUndo = document.querySelector<HTMLButtonElement>("#docUndo")!;
 const docRedo = document.querySelector<HTMLButtonElement>("#docRedo")!;
-document.querySelector<HTMLElement>("#docTools")!.hidden = !mine;
 function showHistory(): void {
   docUndo.disabled = history.at === 0;
   docRedo.disabled = history.at >= history.states.length - 1;
@@ -285,8 +284,7 @@ function ownCopy(scene: SceneDefinition): string | undefined {
   }
   mine = true;
   nowScene(sceneName);
-  document.querySelector<HTMLElement>("#docTools")!.hidden = false;
-  docDelete.hidden = false;
+  docDelete.disabled = false;
   listScenes();
   project.scenes(sceneName, scenesAll());
   // Not under a finger: the edit that made the copy may be a drag still going.
@@ -310,7 +308,7 @@ function uncopied(): boolean {
   [copied, mine] = [undefined, false];
   nowScene(sceneName);
   // Its ↷ stays: what was undone can be done again, in a copy again.
-  docDelete.hidden = true;
+  docDelete.disabled = true;
   listScenes();
   project.scenes(sceneName, scenesAll());
   whenSettled(() => focusBar?.refresh());
@@ -763,7 +761,8 @@ function deleteScene(name = sceneName): void {
   else ask(`Delete "${SCENES[name]!.label}"? It cannot be brought back.`, [{ label: "Delete", run: gone }]);
 }
 const docDelete = document.querySelector<HTMLButtonElement>("#docDelete")!;
-docDelete.hidden = !mine;
+// There in a built-in scene too, dimmed: the first edit makes a copy of it, and nothing in the bar moves.
+docDelete.disabled = !mine;
 docDelete.addEventListener("click", () => deleteScene());
 // The way back to the launcher, in the top bar in Edit and in the scene's corner in Play: once an edit just made is kept.
 for (const home of document.querySelectorAll("[data-home]")) home.addEventListener("click", () => setTimeout(() => goHome(), 20));
@@ -1163,7 +1162,11 @@ function showBand(): void {
   if (tools.length === 0) stateChart.tools.remove();
   const within = withinState() ? head.querySelector(".focus-crumb.here")?.textContent ?? undefined : undefined;
   stateBand.show(holding === undefined || chart === undefined ? undefined : { chart, held: holding, within, beside: [...besideNow.buttons, ...tools] });
-  if (holding === undefined || chart === undefined) head.append(...besideNow.buttons, ...tools);
+  if (holding !== undefined && chart !== undefined) return;
+  // Before Edit alone, which is always the last.
+  const last = head.querySelector(":scope > #isolate");
+  if (last === null) head.append(...besideNow.buttons, ...tools);
+  else last.before(...besideNow.buttons, ...tools);
 }
 
 /**
@@ -5307,7 +5310,7 @@ let toastTimer = 0;
 function say(text: string, given: readonly { label: string; run: () => void }[] = [], ms?: number): void {
   // A scene of one's own has ↶ in the top bar: its Undo is not repeated here, and what was done is said in a
   // small pill that touches pass through and that soon goes, so the scene stays in view.
-  const quiet = !document.querySelector<HTMLElement>("#docTools")!.hidden;
+  const quiet = mine;
   const actions = quiet ? given.filter((action) => action.label !== "Undo") : given;
   toast.classList.remove("asking", "naming");
   toast.classList.toggle("quiet", quiet && actions.length === 0);

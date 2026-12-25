@@ -17,6 +17,7 @@ import { el } from "./dom.ts";
 import { keptAs, said as refusalSaid, shownAs, tidied } from "./formula-edits.ts";
 import { icon } from "./icons.ts";
 import { freshRack, outputFor, useOf } from "./links.ts";
+import { revealAcross } from "./shell.ts";
 import { grab, numberControl } from "./number.ts";
 import { movesOf, playing, toggled, withReach, type Does, type Heard, type Played } from "./reach.ts";
 
@@ -344,7 +345,8 @@ export function valueField(value: Value, given: number | string, set: (typed: Fo
   const { min, max, per } = VALUES[value];
   const at = String(typeof now === "number" ? +now.toFixed((max - min) * per > 20 ? 0 : 2) : now);
   field.value = at;
-  field.addEventListener("input", () => field.classList.add("written"));
+  // Wider for a formula, once it is one: digits typed over a number leave the row as it is.
+  field.addEventListener("input", () => /[^\d\s.,°%+-]/.test(field.value) && field.classList.add("written"));
   field.addEventListener("focus", () => field.select());
   field.addEventListener("change", () => {
     if (field.value.trim() === "" || field.value === at) return void (field.value = at);
@@ -482,7 +484,7 @@ export function lanePage(value: Value, given: Across, hooks: GivenHooks, spread?
   const row = el("div", "slot-chips scroll-x", ...(all.includes(given.along) ? all : [given.along, ...all]).map((along) => chip(ALONG_NAMES[along].label, along === given.along, () => void hooks.set(alongOther(value, given, along, hooks.lies), true))));
   requestAnimationFrame(() => {
     const on = row.querySelector<HTMLElement>(".on");
-    if (on !== null && on.offsetLeft + on.offsetWidth > row.clientWidth + row.offsetLeft) row.scrollLeft = on.offsetLeft - row.offsetLeft - 40;
+    if (on !== null) revealAcross(row, on);
   });
   const drop = button("slot-spread danger", "Remove point", () => {
     const { dot } = chosen();

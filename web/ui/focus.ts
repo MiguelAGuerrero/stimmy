@@ -71,7 +71,7 @@ import { amountOf, linkedRow, type Picking, type RowLinks } from "./link-rows.ts
 import { playedIn, withMotion } from "../parts.ts";
 import { liesFlat, measuredRows, measureOf, shownAs, SIDE_OF, sideOf, SIDES, sizeKey, type MeasuredRow, type Measuring, type ShownValue, type Side } from "./measures.ts";
 import { counted, fallbackScale, heldIn, numberControl, placeScale } from "./number.ts";
-import { reveal } from "./shell.ts";
+import { reveal, revealAcross } from "./shell.ts";
 import { DESK, padBeside, WIDE } from "../room.ts";
 import { pullable } from "./pull.ts";
 import type { VoiceAt, VoiceShown } from "./voice-view.ts";
@@ -625,12 +625,29 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     inView();
     views.hidden = buttons.length === 0;
   };
+  /** In a step, the views are still those of the layout it is in, so the row stays as it was: each goes back up to that one. */
+  const stepViews = () => {
+    if (focus.at !== "step") return;
+    const to: Focus = { at: "group", group: focus.group, inner: focus.inner ?? [] };
+    const names = viewsOf({ label: "", face: el("span", ""), to });
+    if (!names.includes(opened!)) return;
+    ownViews = names.map((name) => {
+      const face = VIEW_ICONS[name];
+      const button = el("button", "focus-chip level-action", ...(face === undefined ? [name] : [icon(face), el("small", "", name)]));
+      button.type = "button";
+      button.setAttribute("aria-pressed", String(name === opened));
+      button.addEventListener("click", () => go(to, name));
+      return button;
+    });
+    views.replaceChildren(...ownViews);
+    inView();
+  };
   /**
    * A layout and what it holds, told apart (docs/mockups/layout-or-component.html): the layout a row over its
    * components in the list, and, with a view of either open, both still there to go between, over its values.
    */
   const pairNow = (definition: EntityDefinition): { readonly group: string; readonly inner: readonly string[]; readonly level: ArrangementRoot; readonly cards: readonly Card[] } | undefined => {
-    if (focus.at !== "group" && !(focus.at === "held" && focus.over === undefined)) return undefined;
+    if (focus.at !== "group" && focus.at !== "step" && !(focus.at === "held" && focus.over === undefined)) return undefined;
     const { group } = focus;
     const inner = focus.inner ?? [];
     const root = rootOf(group);
@@ -667,14 +684,16 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** With a view open: the layout and what it holds beside each other over the values, one press between them. */
   const showPair = (definition: EntityDefinition) => {
     if (!wholeRow) who.hidden = true;
-    const pair = opened === undefined || bare || wide.matches || hooks.isolated() || element.classList.contains("in-state") || (valued !== undefined && !BY_VALUE.has(opened)) ? undefined : pairNow(definition);
+    const pair = opened === undefined || bare || wide.matches || hooks.isolated() || element.classList.contains("in-state") || (valued !== undefined && opened !== SLOTS && !BY_VALUE.has(opened)) ? undefined : pairNow(definition);
     if (pair === undefined) return;
     const { group, inner, level, cards } = pair;
     const own = layoutView(level);
     const plain = plainGroup(definition, { group, inner });
     const whole: Card = { label: plain ? "Group" : own === PLACE ? "Path" : own, face: icon("arrange"), to: { at: "group", group, inner } };
     const tabs = [whole, ...cards].map((card) => {
-      const on = levelKey(card.to) === levelKey(focus);
+      // A step is in the layout: pressed there, the layout's tab goes back up to it.
+      const here = levelKey(card.to) === levelKey(focus);
+      const on = here || (card === whole && focus.at === "step");
       const n = copiesOfCard(definition, card);
       const taking = opened === VALUES && on ? keysOf(focus) : undefined;
       const one = taking === undefined ? undefined : shownCopy(`${taking.group}/${taking.keys.join("/")}`);
@@ -683,7 +702,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       b.prepend(icon(card !== whole ? "polygon" : plain ? "group" : "arrange"));
       b.setAttribute("aria-pressed", String(on));
       b.addEventListener("click", () => {
-        if (on) return;
+        if (here) return;
         // The same view of the other, where it has one.
         const names = viewsOf(card);
         const view = names.includes(opened!) ? opened! : card === whole && names.includes(own) ? own : names.includes("Shape") ? "Shape" : names[0];
@@ -707,6 +726,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   let scope: string | undefined;
   /** The level the bar last drew, and the entity it was on. */
   let drawnLevel = "";
+  /** The same without the value open in it. */
+  let drawnBeside = "";
   let drawnEntity: string | undefined;
   /** The choices last shown on the canvas, and what for. */
   let drawnChoice = "";
@@ -2377,14 +2398,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const tiled = (spot?: HTMLElement) => {
       if (drawnRow) {
         view.classList.add("value-pictures", "scroll-x");
-        const fitted = new ResizeObserver(() => {
+        fit.row = () => {
           // As tall as there is room for under what is over it, its name beside the picture where that is little.
           const room = body.clientHeight - (view.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop) - 2;
           view.style.setProperty("--tall", `${Math.min(122, Math.max(60, room))}px`);
           view.classList.toggle("short", room < 90);
           // It goes on past the drawer: a sideways stroke is then the row's.
           view.classList.toggle("long", view.scrollWidth > view.clientWidth + 1);
-        });
+        };
+        const fitted = new ResizeObserver(fit.row);
         fitted.observe(view);
         fitted.observe(body);
       }
@@ -2711,13 +2733,16 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   };
   /** How a path's copies take turns at what they hold: a chip a rule. */
   const rules = (group: string, inner: readonly string[], level: Arrangement): HTMLElement[] => {
-    const offered = rulesFor(level);
+    // Of one copy there is nothing to share out: the rules stay, dimmed, so how many does not move as it is changed.
+    const alone = level.count === 1;
+    const offered = alone ? rulesFor({ ...level, count: 2 }) : rulesFor(level);
     if (offered.length === 0) return [];
     const now = ruleOf(level);
     return [el("div", "focus-patterns slot-rules", ...offered.map((rule) => {
       const b = el("button", `focus-pattern${rule === now ? " on" : ""}`, rule);
       b.type = "button";
       b.setAttribute("aria-pressed", String(rule === now));
+      b.disabled = alone;
       b.addEventListener("click", () => {
         if (rule !== now) setLevel(group, inner, withRule(level, rule) as ArrangementRoot);
       });
@@ -2739,7 +2764,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }));
     requestAnimationFrame(() => {
       const on = row.querySelector<HTMLElement>(".on");
-      if (on !== null) row.scrollLeft = on.offsetLeft - row.offsetLeft - 40;
+      if (on !== null) revealAcross(row, on);
     });
     return row;
   };
@@ -3797,14 +3822,21 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
 
   /** How far down the drawer was as it was last drawn. */
   let resting = 0;
+  /** And along its row of tiles. */
+  let restingAlong = 0;
+  /** Sizes the pictures of the view drawn to the room they have. */
+  const fit: { row?: (() => void) | undefined } = {};
   const draw = () => {
-    resting = 0;
+    resting = restingAlong = 0;
     which = undefined;
     paint();
     head.append(hooks.isolate);
     float();
     // What it holds may have been shorter until now.
     body.scrollTop = resting;
+    // Its tiles as wide as they will be, before it is put back where it was swiped to.
+    fit.row?.();
+    if (restingAlong > 0) body.querySelector(BAR)!.scrollLeft = restingAlong;
   };
   const paint = () => {
     const definition = hooks.definition();
@@ -3814,6 +3846,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const [came, cameOn] = [shown, drawnEntity];
     if (levelKey(focus) !== was || (drawnEntity !== undefined && entity !== drawnEntity)) [opened, choice] = [undefined, undefined];
     drawnEntity = entity;
+    // Laid out by a path, a group's Layout is its Place, and back: still the view that was open.
+    if (focus.at === "group" && (opened === "Layout" || opened === PLACE)) opened = layoutView(levelOf(rootOf(focus.group)!, focus.inner ?? []));
     if (focus.at === "step") opened = layoutView(levelOf(rootOf(focus.group)!, focus.inner ?? []));
     // One removed, or an edit undone: back to the list of them.
     if (opened === STATES && valued !== undefined && hooks.stateName(valued) === undefined) valued = undefined;
@@ -3827,9 +3861,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     trailBefore = new Set(again || besideIt ? [] : came.map((crumb) => `${crumb.entity ?? cameOn} ${JSON.stringify(crumb.to)}`));
     besideIt = false;
     const scrolled = again && asking === undefined ? body.scrollTop : 0;
+    // So does a view one of whose tiles was opened or put away, the tiles still there over what is open.
+    const viewKey = `${levelKey(focus)} ${view}`;
+    const stood = viewKey === drawnBeside ? { top: body.scrollTop, tiles: body.querySelector(".value-tiles") !== null } : undefined;
+    drawnBeside = viewKey;
     // And each row of tiles stays where it was swiped to.
-    const barred = body.querySelector(".low-bar, .value-tiles.scroll-x")?.scrollLeft ?? 0;
-    const swiped = again ? [...body.querySelectorAll(".played-tiles, .slot-chips")].map((row) => row.scrollLeft) : [];
+    const barred = body.querySelector(BAR)?.scrollLeft ?? 0;
+    const swiped = again ? [...body.querySelectorAll(SWIPED)].map((row) => row.scrollLeft) : [];
     const along = again ? body.querySelector(".level-actions")?.scrollLeft ?? 0 : 0;
     drawnLevel = level;
     rows = [];
@@ -3900,6 +3938,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       rowPointed = card !== undefined;
       if (card !== undefined) showRowViews(card);
     }
+    stepViews();
     showPair(definition);
     // A view gone into has no list: nothing is pointed at.
     if (!listed || body.querySelector(".layer-rows") === null) hooks.point(undefined);
@@ -3946,10 +3985,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     element.toggleAttribute("data-bar", inRow);
     // A view gone into that has no row of its own (a voice, the slots, a motion's settings, a formula) is given the room to show.
     if (bare && !inRow && !again && opened !== undefined && !element.classList.contains("in-state") && (opened !== MOTIONS || valued !== undefined)) settle("mid", element.getBoundingClientRect().height);
-    const wide = body.querySelector(".low-bar, .value-tiles.scroll-x");
-    if (wide !== null && again) wide.scrollLeft = barred;
-    body.scrollTop = resting = scrolled;
-    for (const row of body.querySelectorAll(".played-tiles, .slot-chips")) row.scrollLeft = swiped.shift() ?? 0;
+    const wide = body.querySelector(BAR);
+    if (wide !== null && again) wide.scrollLeft = restingAlong = barred;
+    body.scrollTop = resting = !again && asking === undefined && stood?.tiles === true && body.querySelector(".value-tiles") !== null ? stood.top : scrolled;
+    for (const row of body.querySelectorAll(SWIPED)) row.scrollLeft = swiped.shift() ?? 0;
     hooks.drawn();
   };
   const drawLevel = (definition: EntityDefinition) => {
@@ -4835,6 +4874,10 @@ const IN_SCENE: ReadonlySet<string> = new Set(["Transform", "Slot"]);
 /** The views of how a thing looks, one on a desktop, and what that is called. */
 const DESIGN = "Design";
 const IN_DESIGN: ReadonlySet<string> = new Set(["Transform", "Shape", "Appearance"]);
+/** The one row a view is, at the drawer's lowest and its usual height. */
+const BAR = ".low-bar, .value-tiles.scroll-x";
+/** The rows of a view swiped along, each kept where it was as the view is drawn again. */
+const SWIPED = ".played-tiles, .slot-chips, .focus-strategies";
 const BY_VALUE: ReadonlySet<string> = new Set(["Transform", "Shape", "Appearance", "Effect", "Sound", "Layout", CURVE, PLACE]);
 
 /** An action on the canvas with its choices open: one that is a place gone to, or one by name. */
