@@ -5853,3 +5853,16 @@ Checked: type check, tests (`test/flick.test.ts`), build, and by touch on an emu
 - Not while the scene is tried, nor where a touch plays (a voice's view), nor with a finger on the drawer. Those of the Sounds have a history of their own, and it is still by its buttons.
 
 Checked: type check, tests (`test/finger-taps.test.ts`), build, and by touch on an emulated iPhone 13: a disc moved twice, undone twice on it, redone, and the same beside it; two taps on nothing with the view zoomed. Not tried on a real phone.
+
+### Step 477: Add in three tabs (the owner: "The add drawer is now too verbose with the vertical columns"; "The number of categories brings back the old issue of having to scroll to find what you want"; "A: three tabs")
+
+Mockup: `docs/mockups/add-tabs.html`. The columns of step 350 had seven kinds side by side, and the 45 images, under the shapes and the emitters, were far out of view.
+
+- **Three kinds, one shown at a time** (`addPanel`, `web/ui/components.ts`; `addTabs`, `web/ui/focus.ts`): Shapes, with one's own first; Layouts, with the paths; Images, with the emitters. Effects is a fourth once the scene holds something to change. The tabs are in the tray at the drawer's foot, as a level's views are, and it opens on Shapes.
+- **All of a kind in view, with its names**: the rows share the height there is (`.add-grid`, `web/index.html`). The images are many, so at its usual height the drawer goes to its highest for them, and back after; the height the person chose is kept.
+- **Voice** is a button beside the trail, not a kind of one thing.
+- **Each layout once**: row, column, cells and stack (`STARTERS`); how many is set in its Layout view.
+- The picker for a slot or a path has the same kinds, and tiles as close.
+- At its lowest the drawer is still one row swiped along. On a phone on its side the images scroll, and so does the picker for a slot where it shares the drawer with a view.
+
+Checked: type check, tests, build; on an emulated phone at 390×780, 360×640 and 844×390, and at 1000×760 and 1400×900. Not tried on a real phone.

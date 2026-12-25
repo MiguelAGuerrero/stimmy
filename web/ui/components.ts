@@ -33,8 +33,6 @@ export interface ComponentsContext {
   readonly things?: () => number;
   /** The effects it may be given, each to press. */
   readonly effects?: () => HTMLElement[];
-  /** Add a voice, a sound played by touch (ui/voices.ts), where one can be. */
-  readonly voice?: () => void;
 }
 
 /** A component's name as a group's: without what names inside a group are read by. */
@@ -625,7 +623,11 @@ export function addPanel(context: ComponentsContext): HTMLElement {
     b.addEventListener("click", then);
     return b;
   };
-  group("Yours", (context.parts?.() ?? []).map(([name, entry]) => chip(entry.label ?? name, entry.about, "keep", () => add(name, rootFor(name, entry), partName(entry.label ?? name)))));
+  // Few kinds, each all in view (docs/mockups/add-tabs.html): one's own are among the shapes, paths among the layouts, and emitters with the images they throw.
+  group("Shapes", [
+    ...(context.parts?.() ?? []).map(([name, entry]) => chip(entry.label ?? name, entry.about, "keep", () => add(name, rootFor(name, entry), partName(entry.label ?? name)))),
+    ...shapesIn(registry).map(([name, entry]) => chip(name, entry.about, componentIcon((entry.makes as ShapeMade).kind), () => add(name, byItself(rootFor(name, entry), registry), name, context.things?.() ?? 0), () => rootFor(name, entry))),
+  ]);
   // Layouts: rooms to fill, and the designs (sunburst, mandala), each a layout whose slots shape what is put in them (the owner, step 343: they were Compositions).
   group("Layouts", [
     ...STARTERS.filter((starter) => registry.entries?.[starter.use]?.container !== undefined).map((starter) => {
@@ -635,19 +637,16 @@ export function addPanel(context: ComponentsContext): HTMLElement {
     }),
     ...entriesIn(registry, "composition").map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)), () => rootFor(name, entry))),
     ...spreadsIn(registry).map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)), () => rootFor(name, entry))),
+    ...pathsIn(registry).map(([name, entry]) => {
+      const called = entryLabel(name, registry);
+      return chip(called, entry.about, "arrange", () => add(called, curveOf(name) as ArrangementRoot), () => curveOf(name) as ArrangementRoot, `path ${name}`);
+    }),
   ]);
-  group("Shapes", shapesIn(registry).map(([name, entry]) => chip(name, entry.about, componentIcon((entry.makes as ShapeMade).kind), () => add(name, byItself(rootFor(name, entry), registry), name, context.things?.() ?? 0), () => rootFor(name, entry))));
-  group("Images", imagesOffered(registry).map(([name, entry]) => {
+  group("Images", [...EMITTERS.map(({ label, about, root }) => chip(label, about, "arrange", () => add(label, root), () => root)), ...imagesOffered(registry).map(([name, entry]) => {
     const b = chip(entry.label!, entry.about, "image", () => add(entry.label!, byItself(rootFor(name, entry), registry), entry.label!, context.things?.() ?? 0));
     b.firstElementChild!.replaceWith(entryFace(name, entry, registry));
     return b;
-  }));
-  group("Emitters", EMITTERS.map(({ label, about, root }) => chip(label, about, "arrange", () => add(label, root), () => root)));
-  if (context.voice !== undefined) group("Sounds", [chip("voice", "A sound played by touch", "voice", context.voice)]);
-  group("Paths", pathsIn(registry).map(([name, entry]) => {
-    const called = entryLabel(name, registry);
-    return chip(called, entry.about, "arrange", () => add(called, curveOf(name) as ArrangementRoot), () => curveOf(name) as ArrangementRoot, `path ${name}`);
-  }));
+  })]);
   group("Effects", context.effects?.() ?? []);
   return box;
 }

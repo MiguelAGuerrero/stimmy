@@ -14,7 +14,7 @@ const made = (root: object): EntityDefinition => expandRepeats({ components: {},
 const row = (more: object = {}) => made({ count: 6, steps: [{ use: "row", knobs: { width: 240, height: 200 } }], each: { d: { use: "box", fit: "fill" } }, ...more });
 
 test("one thing fills every slot of a starter whose slots are all empty, and the count is still its own", () => {
-  const root = starterRoot(STARTERS.find(({ label }) => label === "row ×3")!) as Arrangement;
+  const root = starterRoot({ ...STARTERS.find(({ label }) => label === "row")!, count: 3 }) as Arrangement;
   assert.ok(allAlike(root));
   const { root: filled, key } = inEverySlot(root, [], inRoom({ use: "box" }, root, LIBRARY));
   assert.ok(isArrangement(filled));
@@ -26,8 +26,8 @@ test("one thing fills every slot of a starter whose slots are all empty, and the
 
 test("a bar stands on the foot of its room in a row, and by its side in a column", () => {
   const align = (label: string) => (inRoom({ use: "box" }, starterRoot(STARTERS.find((one) => one.label === label)!) as Arrangement, LIBRARY) as { align?: readonly number[] }).align;
-  assert.deepEqual(align("row ×3"), [0, 1]);
-  assert.deepEqual(align("column ×3"), [-1, 0]);
+  assert.deepEqual(align("row"), [0, 1]);
+  assert.deepEqual(align("column"), [-1, 0]);
 });
 
 test("a curve's points move between their neighbours, the ends staying at the ends, and one is added where there is room", () => {

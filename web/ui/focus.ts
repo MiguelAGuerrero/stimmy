@@ -51,7 +51,7 @@ import { blendStrip, previewTile, showChosen } from "./blend-section.ts";
 import { canvasActions, type CanvasAction } from "./canvas-actions.ts";
 import { hasPoints, pointsOf, withoutPoint } from "./curve.ts";
 import { emptyLine, emptyView } from "./empty-view.ts";
-import { entryPicture, inColumns, kindsIn } from "./add-columns.ts";
+import { entryPicture, kindsIn, showKind } from "./add-columns.ts";
 import { dragsPicture, pictureName, PLACED, valuePicture, type Part, type PictureName, type Subject } from "./value-pictures.ts";
 import { valuesIn, valueTile, valueTrace, type ValueRow } from "./value-tiles.ts";
 import type { ExpressionView } from "./expression-view.ts";
@@ -395,9 +395,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // What it holds changes into the other, not at a stroke.
     body.animate([{ opacity: 0, transform: `translateY(${taller ? 10 : -10}px)` }, { opacity: 1, transform: "none" }], { duration: 200, easing: "ease-out" });
   };
-  const settle = (to: Height, from?: number) => {
+  /** At rest at `to`; `keep`, and it opens so next time. */
+  const settle = (to: Height, from?: number, keep = true) => {
     height = to;
-    try {
+    if (keep) try {
       localStorage.setItem("stimmy.drawer", to);
     } catch {
       // Kept for the visit alone.
@@ -433,6 +434,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   grab.addEventListener("pointerdown", (event) => {
     if (padBeside()) return;
     grab.setPointerCapture(event.pointerId);
+    // As the person puts it, from here.
+    lent = false;
     const all = heights();
     const [y0, h0] = [event.clientY, element.getBoundingClientRect().height];
     let [at, moved] = [h0, false];
@@ -3248,29 +3251,55 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     b.addEventListener("click", then);
     return b;
   };
-  /** The kind Add shows collapsed. */
+  /** The kind Add shows, once one is pressed; it opens on the first. */
   let addKind: string | undefined;
+  /** The images are many: the drawer is at its highest while they are shown, and back as it was after. */
+  let lent = false;
+  const raisedFor = (kind: string | undefined) => {
+    const more = kind === "Images" && upright.matches;
+    if (more && height === "mid") {
+      lent = true;
+      settle("high", element.getBoundingClientRect().height, false);
+    } else if (!more && lent) {
+      lent = false;
+      settle("mid", element.getBoundingClientRect().height);
+    }
+  };
+  /** Add, its kinds as tabs and one of them shown. */
+  const addTabs = () => {
+    const panel = focus.at === "adding" ? body.querySelector<HTMLElement>(".components-add") : null;
+    if (panel === null) {
+      addKind = undefined;
+      return raisedFor(undefined);
+    }
+    const kinds = kindsIn(panel);
+    const shown = kinds.find(({ name }) => name === addKind) ?? kinds[0]!;
+    showKind(panel, shown.items);
+    views.replaceChildren(...kinds.map(({ name }) => {
+      const b = el("button", "level-action add-tab", name);
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(name === shown.name));
+      b.addEventListener("click", () => {
+        addKind = name === kinds[0]!.name ? undefined : name;
+        draw();
+        raisedFor(addKind);
+      });
+      return b;
+    }));
+    views.hidden = false;
+  };
   /** The level drawn, as a toolbar where it can be: its list with what is added to it, a view's values or the one gone into, its motions, its states, Add a kind at a time. Whether it could; else the trail and the tabs are shown as ever. */
   const lowered = (): boolean => {
     if (choice !== undefined || element.classList.contains("in-state")) return false;
     const panel = focus.at === "adding" ? body.querySelector<HTMLElement>(".components-add") : null;
     if (panel !== null) {
-      const kinds = kindsIn(panel);
-      const shown = kinds.find(({ name }) => name === addKind) ?? kinds[0];
-      if (shown === undefined) return false;
-      views.replaceChildren(...kinds.map(({ name }) => {
-        const b = el("button", "level-action low-kind", name);
-        b.type = "button";
-        b.setAttribute("aria-pressed", String(name === shown.name));
-        b.addEventListener("click", () => {
-          addKind = name;
-          draw();
-        });
-        return b;
-      }));
-      views.hidden = false;
-      for (const item of shown.items) item.className = "low-tool";
-      body.replaceChildren(toolbar(shown.items));
+      const items = [...panel.querySelectorAll<HTMLElement>(".add-grid > .chip")];
+      // The header has no room for it.
+      const voice = head.querySelector<HTMLElement>(":scope > .add-voice");
+      if (voice !== null && addKind === undefined) items.push(voice);
+      voice?.replaceChildren(icon("voice"));
+      for (const item of items) item.className = "low-tool";
+      body.replaceChildren(toolbar(items));
       return true;
     }
     // Nothing here: its words and its button, side by side.
@@ -3536,20 +3565,25 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     };
     const where = heldLabel(inner.at(-1) ?? group, level, hooks.registry);
     const onIt = isEntryUse(level) ? `in ${groupLabel(definition, group, hooks.registry)}` : `on each of ${where}`;
-    section("Yours", hooks.parts.offered().map(([name, entry]) => libChip(entry.label ?? name, entry.about, () => fill({ use: name }, `${entry.label} in ${isEntryUse(level) ? groupLabel(definition, group, hooks.registry) : where}`, partName(entry.label ?? name)), entryFace(name, entry, hooks.registry))));
-    section("Shapes", shapesIn(hooks.registry).map(([name, entry]) => libChip(name, entry.about, () => fill({ use: name }, `${name} ${onIt}`), entryFace(name, entry, hooks.registry))));
-    section("Images", imagesOffered(hooks.registry).map(([name, entry]) => libChip(entry.label!, entry.about, () => fill({ use: name }, `${entry.label} ${onIt}`), entryFace(name, entry, hooks.registry))));
+    // The kinds of Add (`addPanel`).
+    section("Shapes", [
+      ...hooks.parts.offered().map(([name, entry]) => libChip(entry.label ?? name, entry.about, () => fill({ use: name }, `${entry.label} in ${isEntryUse(level) ? groupLabel(definition, group, hooks.registry) : where}`, partName(entry.label ?? name)), entryFace(name, entry, hooks.registry))),
+      ...shapesIn(hooks.registry).map(([name, entry]) => libChip(name, entry.about, () => fill({ use: name }, `${name} ${onIt}`), entryFace(name, entry, hooks.registry))),
+    ]);
     section("Layouts", [
       ...entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container !== undefined).map(([name, entry]) => libChip(name, entry.about, () => fill(emptyPath(name, hooks.registry), `a ${name} in ${where}`, name), entryFace(name, entry, hooks.registry))),
       // The designs, each a layout whose slots shape what is put in them (they were Compositions until step 343).
       ...entriesIn(hooks.registry, "composition").map(([name, entry]) => libChip(name, entry.about, () => fill({ use: name }, `${name} ${onIt}`), entryFace(name, entry, hooks.registry))),
       ...spreadsIn(hooks.registry).map(([name, entry]) => libChip(name, entry.about, () => fill(emptyPath(name, hooks.registry), `a ${name} on each of ${where}`, name), entryFace(name, entry, hooks.registry))),
+      ...pathsIn(hooks.registry).map(([name, entry]) => {
+        const called = entryLabel(name, hooks.registry);
+        return libChip(called, entry.about, () => fill(emptyPath(name, hooks.registry), `a ${called} on each of ${where}`, called), entryPicture(`path ${name}`, () => curveOf(name) as ArrangementRoot, hooks.registry, icon("arrange")));
+      }),
     ]);
-    section("Emitters", EMITTERS.map(({ label, about, root }) => libChip(label, about, () => fill(root, `${label} ${onIt}`, label), entryPicture(label, () => root, hooks.registry, icon("arrange")))));
-    section("Paths", pathsIn(hooks.registry).map(([name, entry]) => {
-      const called = entryLabel(name, hooks.registry);
-      return libChip(called, entry.about, () => fill(emptyPath(name, hooks.registry), `a ${called} on each of ${where}`, called), entryPicture(`path ${name}`, () => curveOf(name) as ArrangementRoot, hooks.registry, icon("arrange")));
-    }));
+    section("Images", [
+      ...EMITTERS.map(({ label, about, root }) => libChip(label, about, () => fill(root, `${label} ${onIt}`, label), entryPicture(label, () => root, hooks.registry, icon("arrange")))),
+      ...imagesOffered(hooks.registry).map(([name, entry]) => libChip(entry.label!, entry.about, () => fill({ use: name }, `${entry.label} ${onIt}`), entryFace(name, entry, hooks.registry))),
+    ]);
     // Groups already in the scene, moved in: each copy then holds that group, one thing edited once.
     if (replace === undefined) {
       const others = Object.keys(definition.arrangements ?? {}).filter((name) => name !== group);
@@ -3751,6 +3785,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (asking !== undefined && rows.length > 0) body.prepend(asked(asking));
     // Asked for from the scene (Add, what could move a handle): it is back to show it.
     if (away !== undefined && askedFor() !== "" && askedFor() !== away) putColumn(false);
+    addTabs();
     const inRow = bare && lowered();
     element.toggleAttribute("data-bar", inRow);
     // A view gone into that has no row of its own (a voice, the slots, a motion's settings, a formula) is given the room to show.
@@ -3809,6 +3844,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       case "adding": {
         const into = focus.into !== undefined && definition.components?.[focus.into] !== undefined ? focus.into : undefined;
         head.append(crumbs(into === undefined ? [...roots(), { label: "Add" }] : [...downTo(definition, into), { label: partLabel(definition, into), to: { at: "part", component: into } as Focus }, { label: "Add" }]));
+        // Heard, not seen: no kind of its own.
+        const voice = chip("Voice", "Add a sound played by touch", () => {
+          const made = hooks.addVoice(into, undefined);
+          if (made !== undefined) go({ at: "part", component: made }, VOICE);
+        }, "add-voice");
+        voice.ariaLabel = "Voice";
+        voice.prepend(icon("voice"));
+        head.append(voice);
         body.append(addPanel({
           definition,
           registry: hooks.registry,
@@ -3819,10 +3862,6 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           things: hooks.scene.things,
           // Added to a group, a thing is nested in it, and an effect is on what is beside it.
           ...(into === undefined ? { effects: () => effectsToAdd(definition) } : {}),
-          voice: () => {
-            const made = hooks.addVoice(into, undefined);
-            if (made !== undefined) go({ at: "part", component: made }, VOICE);
-          },
           // What is added is chosen: its steps next.
           reveal: (name, root) => {
             focus = { at: "group", group: name };
@@ -3830,7 +3869,6 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
             if (isCurve(root, hooks.registry)) [opened, valued] = [CURVE, undefined];
           },
         }));
-        if ((upright.matches || desk.matches) && !bare) inColumns(body.querySelector<HTMLElement>(".components-add")!, rich);
         break;
       }
       case "group":

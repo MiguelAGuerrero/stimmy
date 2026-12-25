@@ -279,13 +279,10 @@ export function rootFor(entryName: string, entry: LibraryEntry): ArrangementRoot
 
 /** The layouts offered to start from, each a layout's entry with a count: its rooms empty, a slot each where they are few. */
 export const STARTERS: readonly { readonly label: string; readonly use: string; readonly count: number; readonly columns?: number; readonly rule: Rule }[] = [
-  { label: "row ×2", use: "row", count: 2, rule: "one each" },
-  { label: "row ×3", use: "row", count: 3, rule: "one each" },
-  { label: "column ×2", use: "column", count: 2, rule: "one each" },
-  { label: "column ×3", use: "column", count: 3, rule: "one each" },
-  { label: "cells 2×2", use: "cells", count: 4, columns: 2, rule: "one each" },
-  { label: "cells 3×3", use: "cells", count: 9, columns: 3, rule: "all" },
-  { label: "stack ×2", use: "stack", count: 2, rule: "one each" },
+  { label: "row", use: "row", count: 2, rule: "one each" },
+  { label: "column", use: "column", count: 2, rule: "one each" },
+  { label: "cells", use: "cells", count: 9, columns: 3, rule: "all" },
+  { label: "stack", use: "stack", count: 2, rule: "one each" },
 ];
 
 /**

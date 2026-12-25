@@ -1,8 +1,6 @@
-// Add's library laid out by the height of the phone's drawer (docs/mockups/add-columns.html;
-// the owner: "using vertical columns instead of horizontal ... access to all of the
-// shapes or components in view without having to scroll"): in columns, a kind in
-// a column or more of its own, with their names where the drawer is tall and as
-// pictures alone at its usual height; collapsed, one kind in a row, the kinds as tabs.
+// Add's library a kind at a time, the kinds tabs (docs/mockups/add-tabs.html; the owner:
+// "the number of categories brings back the old issue of having to scroll to find what
+// you want"): few kinds, and all of the one shown in view with its names.
 //
 // Each picture is worked out from its entry, so a new one in the library has its
 // own: what it makes, expanded, each thing's outline where it stands; a path, as
@@ -183,94 +181,12 @@ export function entryPicture(key: string, root: () => ArrangementRoot, registry:
   return svg;
 }
 
-/**
- * The pictures in `box` told their names by the finger on them, as a phone's
- * keys are: over the one pressed, and over the next as the finger slides to
- * it; the one it lifts from is added.
- */
-function named(box: HTMLElement): void {
-  const name = el("span", "add-name");
-  name.setAttribute("aria-hidden", "true");
-  let on: HTMLElement | undefined;
-  const show = (chip: HTMLElement | undefined) => {
-    on?.classList.remove("under");
-    on = chip;
-    if (chip === undefined) return name.remove();
-    chip.classList.add("under");
-    name.textContent = chip.getAttribute("aria-label");
-    document.body.append(name);
-    const at = chip.getBoundingClientRect();
-    const wide = name.offsetWidth / 2 + 4;
-    name.style.left = `${Math.max(wide, Math.min(at.left + at.width / 2, window.innerWidth - wide))}px`;
-    name.style.top = `${at.top - 8}px`;
-  };
-  const chipAt = (x: number, y: number) => {
-    const found = document.elementFromPoint(x, y)?.closest<HTMLElement>(".chip.lib");
-    return found != null && box.contains(found) ? found : undefined;
-  };
-  box.addEventListener("pointerdown", (event) => {
-    if (event.pointerType === "mouse") return;
-    const from = chipAt(event.clientX, event.clientY);
-    if (from === undefined) return;
-    show(from);
-    const over = new AbortController();
-    const { signal } = over;
-    window.addEventListener("pointermove", (e) => {
-      const chip = e.pointerId === event.pointerId ? chipAt(e.clientX, e.clientY) : on;
-      if (chip !== on) show(chip);
-    }, { signal });
-    const end = (e: PointerEvent) => {
-      if (e.pointerId !== event.pointerId) return;
-      over.abort();
-      const chosen = e.type === "pointerup" ? on : undefined;
-      show(undefined);
-      // The one it came down on gets its own click.
-      if (chosen !== undefined && chosen !== from) chosen.click();
-    };
-    window.addEventListener("pointerup", end, { signal });
-    window.addEventListener("pointercancel", end, { signal });
-  });
-}
-
-/** Which kinds stand in which stack of columns, tall and at the usual height: any other kind is under the last. */
-const TALL = [{ kinds: ["Layouts", "Sounds"], across: 2 }, { kinds: ["Shapes", "Emitters", "Images", "Yours"], across: 2 }, { kinds: ["Paths", "Effects"], across: 1 }];
-const USUAL = [{ kinds: ["Layouts"], across: 3 }, { kinds: ["Shapes", "Images"], across: 3 }, { kinds: ["Paths", "Effects"], across: 2 }, { kinds: ["Emitters", "Sounds", "Yours"], across: 2 }];
-
-/** The kinds in `panel` (`addPanel`), by name. */
+/** The kinds in `panel` (`addPanel`), by name, each a tab. */
 export const kindsIn = (panel: HTMLElement): { readonly name: string; readonly items: HTMLElement[] }[] =>
   [...panel.querySelectorAll<HTMLElement>(".add-kind")].map((kind) => ({ name: kind.dataset.kind!, items: [...kind.querySelectorAll<HTMLElement>(".chip")] }));
 
-/** How many rows each stack is, its headings but the first among them. */
-export function rowsOf(stacks: readonly { readonly across: number; readonly counts: readonly number[] }[]): number[] {
-  return stacks.map(({ across, counts }) => counts.reduce((sum, count, k) => sum + Math.ceil(count / across) + (k === 0 ? 0 : 1), 0));
-}
-
-/** The kinds in `panel` in columns, all of them in view where they fit. */
-export function inColumns(panel: HTMLElement, tall: boolean): void {
-  const kinds = kindsIn(panel);
-  const plan = tall ? TALL : USUAL;
-  const known = new Set(plan.flatMap((stack) => stack.kinds));
-  const stacks = plan.map(({ kinds: names, across }, k) => ({
-    across,
-    kinds: [...names.flatMap((name) => kinds.find((kind) => kind.name === name) ?? []), ...(k === plan.length - 1 ? kinds.filter(({ name }) => !known.has(name)) : [])],
-  }));
-  // One's own may be many, and the images are: they never make the rest smaller, and are scrolled to.
-  const rows = rowsOf(stacks.map(({ across, kinds: its }) => ({ across, counts: its.filter(({ name }) => name !== "Yours" && name !== "Images").map(({ items }) => items.length) })));
-  const box = el("div", `add-columns${tall ? " named" : ""}`, ...stacks.filter((stack) => stack.kinds.length > 0).map((stack) => {
-    const column = el("div", "add-stack", ...stack.kinds.flatMap(({ name, items }) => [el("div", "sub-h", name), ...items]));
-    column.style.setProperty("--across", String(stack.across));
-    return column;
-  }));
-  box.style.setProperty("--rows", String(Math.max(...rows, 1)));
-  box.style.gridTemplateColumns = stacks.filter((stack) => stack.kinds.length > 0).map(({ across }) => `minmax(0, ${across}fr)`).join(" ");
-  if (!tall) named(box);
-  // All in view, a finger goes over them; with more than fit, up and down is a scroll.
-  box.classList.toggle("whole", !kinds.some(({ name, items }) => name === "Yours" && items.length > 0));
+/** One kind of `panel`, all of it in view: the rows share the room there is (web/index.html, .add-grid). */
+export function showKind(panel: HTMLElement, items: readonly HTMLElement[]): void {
   for (const kind of panel.querySelectorAll(".add-kind")) kind.remove();
-  panel.append(box);
-  // More rows than the drawer has room for, once laid out: scrolled to as well.
-  requestAnimationFrame(() => {
-    const sheet = box.closest(".sheet-scroll");
-    if (sheet !== null && sheet.scrollHeight > sheet.clientHeight + 1) box.classList.remove("whole");
-  });
+  panel.append(el("div", "add-grid", ...items));
 }
