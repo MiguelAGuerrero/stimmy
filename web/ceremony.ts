@@ -76,6 +76,8 @@ export const CEREMONIES: Readonly<Record<string, Ceremony>> = {
   bars: { first: "left", to: 1, turn: 0, size: 0 },
   // Folds its petals, the outer ones first, and goes back to sleep.
   bud: { first: "outside", to: 0, turn: 45, size: 0.05 },
+  // Holds its breath, once more round.
+  downbeat: { first: "around", to: 0, turn: 90, size: 0.1 },
   // Its tiles are taken up, all the way round.
   quilt: { first: "around", to: 0.6, turn: 30, size: 0 },
   // Coasts to a stop.
