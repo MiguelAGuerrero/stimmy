@@ -38,6 +38,8 @@ function store(): NonNullable<typeof made> {
   texture.format = THREE.RGFormat;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
+  // A surface is read past its edges.
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.generateMipmaps = true;
   texture.needsUpdate = true;
   return (made = { texture, points });

@@ -32,6 +32,8 @@ export const sounding = (name: Sound, level: number, bright: number, note = 57) 
 /** What is behind it all, wider than any window. */
 export const backdrop = (l: number, c: number, h: number) =>
   ({ kind: "free", properties: { radius: { rest: 700 }, corners: { rest: 4 }, stretch: { rest: 5 }, tall: { rest: 1.4 }, ...colour("fill", l, c, h) } } as const);
+/** A surface as wide as that, repeated. */
+export const surface = (name: ImageName, light: Lch, dark: Lch, rests: Readonly<Record<string, number>>) => picture(name, light, dark, { radius: 700, stretch: 5, ...rests });
 /** Hills one beside another as far as any window goes, their tops about `y` down: `seed` makes them others. */
 export const ridge = (seed: number, y: number, high: number, l: number, c: number, h: number): Arrangement => ({
   count: 11,

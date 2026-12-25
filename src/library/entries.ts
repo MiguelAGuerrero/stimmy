@@ -13,7 +13,7 @@
 import type { KnobSpec, LibraryEntry, Made, Step } from "../scene/index.ts";
 import { cornersTo } from "./corners.ts";
 import { FORMS } from "./forms.ts";
-import { FILMS, IMAGES } from "./images.ts";
+import { FILMS, IMAGES, SURFACES } from "./images.ts";
 
 /** Each copy in the middle of the room the layout gives it. */
 const ROOM: Step = { set: { x: "cell.x", y: "cell.y", "slot.w": "cell.w", "slot.h": "cell.h" } };
@@ -791,9 +791,10 @@ const COMPOSITIONS: Readonly<Record<string, LibraryEntry>> = {
   },
 };
 
-/** A film plays from the start, over and over, at the pace and the width it was made. */
+/** A surface repeats at three times its size, so a piece of it is all one. A film plays from the start, over and over, at the pace and the width it was made. */
 const filmed = (name: (typeof IMAGES)[number]): Readonly<Record<string, string | number>> => {
   const film = FILMS[name];
+  if (SURFACES[name] !== undefined) return { repeat: "size * 3" };
   return film === undefined ? {} : { plays: `(time / ${film.lasts}) % 1`, ...(film.wide === undefined ? {} : { stretch: film.wide }) };
 };
 /** Each image, as a shape to put wherever one goes; called by its own name where they are listed. */

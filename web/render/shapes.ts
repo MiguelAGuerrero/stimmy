@@ -19,7 +19,7 @@
 // screen, as laid out (its parents' turns added).
 
 import { abs, atan, clamp, cos, dot, exp, float, floor, fract, If, length, Loop, max, min, mix, PI, pow, sign as signs, sin, smoothstep, sqrt, step, texture, TWO_PI, uniform, vec2, vec4 } from "three/tsl";
-import { cornerAt, cornerCount, CORNERS_MOST, FILMS, formPeak, IMAGE_FRAMES, IMAGES, RIBBON_POINTS, roundedCorners, SIDE_CURVES, sideOf, sideReach } from "../../src/library/index.ts";
+import { cornerAt, cornerCount, CORNERS_MOST, FILMS, formPeak, IMAGE_FRAMES, IMAGES, RIBBON_POINTS, roundedCorners, sheetOf, SIDE_CURVES, sideOf, sideReach, SURFACES } from "../../src/library/index.ts";
 import type { Node } from "three/webgpu";
 import { IMAGE_SIZE, imageAt, imageTexture, layerOf } from "./images.ts";
 
@@ -676,12 +676,12 @@ interface FramePlace {
 /** Where a picture is in its layer: how many frames across and down, the frame it is at, the next, and how far on toward that. */
 export function frameOf(picture: number, version: number, plays: number): FramePlace {
   const film = FILMS[IMAGES[picture]!];
-  if (film === undefined) {
-    const at = Math.min(IMAGE_FRAMES - 1, Math.max(0, Math.floor(version)));
-    return { across: 2, down: 2, at, next: at, on: 0 };
-  }
-  const { across, down } = film;
+  const { across, down } = sheetOf(IMAGES[picture]!);
   const count = across * down;
+  if (film === undefined) {
+    const at = Math.min(count - 1, IMAGE_FRAMES - 1, Math.max(0, Math.floor(version)));
+    return { across, down, at, next: at, on: 0 };
+  }
   const place = film.once === true ? Math.min(1, Math.max(0, plays)) * (count - 1) : (((plays % 1) + 1) % 1) * count;
   const at = Math.min(count - 1, Math.floor(place));
   return { across, down, at, next: film.once === true ? Math.min(count - 1, at + 1) : (at + 1) % count, on: place - at };
@@ -691,6 +691,21 @@ export function frameOf(picture: number, version: number, plays: number): FrameP
 export const framePacked = (layer: number, { across, down, at, next, on }: FramePlace): [number, number] =>
   [(layer * MOST_FRAMES + at) * MOST_FRAMES + next, across * MOST_ACROSS + down + Math.min(0.99, on)];
 
+/** Below nothing, what others have for their rounding is a surface's: how wide a repeat is, and past this one that shines, by how many turns. */
+const SHINES = 1e4;
+/** A surface's numbers, where others have their edge's: its repeat, how far it has slid (as parts of one) and its shine. After `packFrame`. */
+export function packSurface(values: Values, out: Float32Array, o: number): void {
+  const surface = SURFACES[IMAGES[imageAt(values.picture!)]!];
+  if (surface === undefined) return;
+  const repeat = Math.min(SHINES - 1, Math.max(1, values.repeat!));
+  // Tenths of a turn, above the repeat.
+  out[o + 16] = -(repeat + SHINES * Math.round(10 * (surface.shines ?? 0)));
+  out[o + 17] = wrap(-values.slideX! / repeat, 1);
+  out[o + 18] = wrap(-values.slideY! / repeat, 1);
+  out[o + 23] = wrap(values.shine!, 1);
+  out[o + 11] = Math.max(0, Math.log2(IMAGE_SIZE / (2 * repeat)));
+}
+
 /**
  * A picture (images.ts), in two colours: its fill where light falls on it and
  * its shade, which is where others have their stroke's, where none does. As it
@@ -698,6 +713,7 @@ export const framePacked = (layer: number, { across, down, at, next, on }: Frame
  * drawn between two of its frames. Own: radius, its layer and those two frames
  * as one number, dissolve, how small it is drawn (`level`). Where others have
  * how round their corners are: frames across and down, and how far on it is.
+ * A surface is read by where a point is, over and over, in place of all this (`packSurface`).
  */
 const image: ShapeKind = {
   imaged: true,
@@ -720,7 +736,7 @@ const image: ShapeKind = {
     out[o + 21] = values["shade.c"]!;
     out[o + 22] = wrap(values["shade.h"]!, 360);
   },
-  shade(p, colour, own, _stretch, edge) {
+  shade(p, colour, own, stretch, edge) {
     // Whole numbers, a hair over as they are divided, so none is read as the one below.
     const next = floor(own.y.mod(MOST_FRAMES).add(0.01));
     const both = floor(own.y.div(MOST_FRAMES).add(0.001));
@@ -728,7 +744,7 @@ const image: ShapeKind = {
     const layer = floor(both.div(MOST_FRAMES).add(0.001)).toInt();
     const across = floor(edge.rounding.div(MOST_ACROSS).add(0.0001));
     const down = floor(edge.rounding.sub(across.mul(MOST_ACROSS)).add(0.0001));
-    const on = fract(edge.rounding);
+    const on = edge.rounding.lessThan(0).select(0, fract(edge.rounding));
     const cells = vec2(across, down);
     // The picture's own top is its first row.
     const part = clamp(vec2(p.x, p.y.negate()).div(max(own.x, 1e-3)).mul(0.5).add(0.5), 0, 1);
@@ -739,7 +755,19 @@ const image: ShapeKind = {
       const at = part.mul(inset.mul(2).oneMinus()).add(inset).add(vec2(which.sub(row.mul(across)), row)).div(cells);
       return texture(imageTexture(), at).depth(layer).level(own.w).rg;
     };
-    const read = readAt(frame).toVar();
+    const read = vec2(0).toVar();
+    If(edge.rounding.lessThan(0), () => {
+      const said = edge.rounding.negate();
+      const turns = floor(said.div(SHINES)).toVar();
+      const at = vec2(p.x.mul(stretch), p.y.negate()).div(said.sub(turns.mul(SHINES))).add(vec2(edge.stroke, edge.blur));
+      read.assign(texture(imageTexture(), at).depth(layer).level(own.w).rg);
+      If(turns.greaterThan(0), () => {
+        const shine = edge.filled.oneMinus();
+        read.x.assign(cos(read.x.div(max(read.y, 1e-3)).mul(turns.div(10)).add(shine).mul(TWO_PI)).mul(-0.5).add(0.5).mul(read.y));
+      });
+    }).Else(() => {
+      read.assign(readAt(frame));
+    });
     If(on.greaterThan(0.001), () => {
       read.assign(mix(read, readAt(next), on));
     });

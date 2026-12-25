@@ -16,6 +16,7 @@ import { SCENE } from "../scene.ts";
 import { ORBITALS } from "./orbitals.ts";
 import { BREATH } from "./breath.ts";
 import { BLAST, CAMPFIRE, CLOUD, INCENSE } from "./filmed.ts";
+import { GILT, INK, MOONRISE, TIDE } from "./surfaces.ts";
 import { AFTERNOON, CANDLES, HEART, SIGIL, STORM } from "./pictured.ts";
 import { PARTICLES } from "./particles.ts";
 import { LIGHT_SHOW } from "./light-show.ts";
@@ -98,6 +99,10 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   sigil: { label: "Sigil", about: "a seal of light, made of images: two taps wake it, hold to open it, drag to turn it", scene: SIGIL },
   afternoon: { label: "Afternoon", about: "a window's light on a wall, blended: tap for the next hour, hold for a cloud over the sun, drag to slide the light", scene: AFTERNOON },
   heart: { label: "Heart", about: "a heart that beats: tap in time and it races, hold it and it calms", scene: HEART },
+  moonrise: { label: "Moonrise", about: "stars that light one another, and with enough of them the moon: tap, hold, drag", scene: MOONRISE },
+  ink: { label: "Ink", about: "drops on paper: hold to wet it, and the ink creeps until it flowers", scene: INK },
+  tide: { label: "Tide", about: "light on the sea's floor, and small lights that pass it on: hold for the sun", scene: TIDE },
+  gilt: { label: "Gilt", about: "petals of opal and gold: tap to send light round them, hold to close them", scene: GILT },
   campfire: { label: "Campfire", about: "filmed fire: tap to throw sparks, hold and it roars, leave it and it dies to embers", scene: CAMPFIRE },
   blast: { label: "Blast", about: "a ball of fire: tap to set one off, hold to wind it up and let go", scene: BLAST },
   incense: { label: "Incense", about: "one thread of smoke over a bowl: tap to ring it, hold for mist, drag to lean the smoke", scene: INCENSE },
