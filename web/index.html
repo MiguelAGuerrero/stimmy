@@ -382,10 +382,17 @@
       .focus-grab { display: none; }
       /* At its highest, a view's values each a control of its own, one under another. */
       .focus-body .value-rows > .tiles-head { margin: 10px 0 2px; padding-bottom: 4px; border-bottom: 1px solid var(--line); color: var(--dim); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
-      /* What could move one of them is over the rows under it, so none of them moves as its link is pressed (`placePick`, ui/focus.ts). */
-      .focus-body .value-rows { position: relative; }
-      .focus-body .value-rows .row-pick { position: absolute; z-index: 5; left: 0; right: 0; box-sizing: border-box; padding: 2px 8px; border: 1px solid var(--line2); border-radius: 14px; background: var(--panel); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6); }
-      .focus-body .value-rows .row-pick > .tray { padding: 4px 0; }
+      /* What moves a value, and what could, is over the rows, so none of them moves as it is linked (`float`, ui/focus.ts). */
+      .focus-body .value-rows, .value-alone, .picture-open { position: relative; }
+      .picture-open .value-alone { position: static; }
+      .focus-body :is(.value-rows, .value-alone) .linked-row > .row-pick { position: absolute; z-index: 5; left: 0; right: 0; box-sizing: border-box; padding: 2px 8px; overflow: hidden auto; border: 1px solid var(--line2); border-radius: 14px; background: var(--panel); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6); }
+      .row-pick > .tray { padding: 4px 0; }
+      /* Which of two or three is linked, beside what could move it. */
+      .focus-body .linked-row > .row-pick:has(> .link-which) { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; }
+      .row-pick > :not(.link-which) { flex: 1 0 100%; box-sizing: border-box; }
+      .row-pick > .link-which { flex: none; margin: 0; }
+      .row-pick > .link-which + .tray { flex: 1 1 150px; }
+      .row-link.moved { color: var(--c); background: color-mix(in srgb, var(--c) 20%, transparent); }
       .focus-body .value-rows .value-colour { margin: 6px 0 10px; }
       .focus-body .value-rows .value-colour small { color: var(--dim); font-size: 12px; }
       .focus-body .value-rows .value-colour .colour-field { height: 110px; }
@@ -404,7 +411,7 @@
       .focus-body > .level-section:has(> .value-room) { display: flex; flex-direction: column; min-height: 100%; }
       .value-room { flex: 1 0 auto; display: flex; flex-direction: column; gap: 8px; }
       .value-card { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-      .value-card.wide, .value-card:has(.linked-row > .row-tag) { flex: 1 0 auto; display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 10px; }
+      .value-card.wide { flex: 1 0 auto; display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 10px; }
       .value-card.wide > .set-rows { align-self: center; }
       .card-side { flex: 1 0 auto; display: flex; flex-direction: column; gap: 4px; }
       .value-tile.card-picture { position: relative; flex: 1 0 auto; width: 100%; min-height: 76px; padding: 0; overflow: hidden; border: 1px solid var(--line2); border-radius: 12px; background: var(--well, #090910); touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
@@ -415,7 +422,6 @@
       .card-side > .size-lock small { display: none; }
       .value-cards { flex: 1.1 0 auto; display: flex; flex-wrap: wrap; gap: 8px 12px; }
       .value-cards > .value-card { flex: 1 0 calc((100% - 24px) / 3); max-width: 100%; }
-      .value-cards > .value-card:has(.linked-row > .row-tag) { flex-basis: 100%; }
       .focus-bar .value-rows .value-card .num:not(.row-tag, .row-wire) { grid-template-columns: 26px minmax(0, 1fr) 26px; min-height: 0; padding: 0; }
       .focus-bar .value-rows .value-card .num:not(.row-tag, .row-wire) > .num-head > .knob-name { grid-column: 1 / 3; grid-row: 1; }
       .focus-bar .value-rows .value-card .num:not(.row-tag, .row-wire) > .row-link { grid-column: 3; grid-row: 1; justify-self: end; width: 30px; height: 32px; min-height: 0; }
@@ -446,7 +452,7 @@
       .falls-pad { position: relative; overflow: hidden; border: 1px solid var(--line2); border-radius: 8px; background: #4b4f78; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
       .falls-pad > .value-picture { position: absolute; inset: 0; }
       .value-cells { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 8px; }
-      .value-cells > .linked-row:has(> :is(.row-tag, .num-why:not(:empty))) { grid-column: 1 / -1; }
+      .value-cells > .linked-row:has(> .num-why:not(:empty)) { grid-column: 1 / -1; }
       .focus-bar .value-rows .value-cells .num:not(.row-tag, .row-wire) { grid-template-columns: minmax(0, 1fr) 30px; min-height: 0; padding: 0; }
       .focus-bar .value-rows .value-cells .num:not(.row-tag, .row-wire) > .num-head > .knob-name { grid-column: 1 / -1; grid-row: 1; color: var(--dim); font-size: 12px; }
       .focus-bar .value-rows .value-cells .num:not(.row-tag, .row-wire) > .num-head > .num-field { grid-column: 1; grid-row: 2; width: 100%; height: 34px; padding: 0 2px; text-align: center; }
@@ -791,7 +797,6 @@
       .link-which { justify-self: start; margin-bottom: 4px; }
       .link-which button[aria-pressed="true"] { background: #2a2f4d; color: var(--text); }
       .value-alone.under-tiles { position: sticky; z-index: 2; bottom: 0; margin-top: 6px; background: var(--panel); }
-      .value-alone.under-tiles.picking { position: static; }
       /* Under the tiles its name is there too: name, slider, − number +, link. */
       .focus-bar .under-tiles .num:not(.row-tag, .row-wire) { grid-template-columns: 64px minmax(0, 1fr) 28px 56px 28px 40px !important; column-gap: 2px !important; }
       .focus-bar .under-tiles .num:not(.row-tag, .row-wire) > .num-head > .knob-name { display: block !important; }

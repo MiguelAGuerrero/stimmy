@@ -5941,7 +5941,18 @@ Mockup: `docs/mockups/group-or-path.html`. A ring with three discs and a group w
 
 Checked: type check, tests (`test/compose.test.ts`), build, and in a browser emulating a phone and a desktop: paths, a path on a path, a layout, a group and a shape that holds another, gone into, scrolled, and one dragged over another. Not tried on a real phone.
 
-### Step 486: no word cut short (the owner, of a group's Layout and Slots views: "Truncating is still happening. Crawl and perform a lean pass")
+### Step 486: linking moves nothing, from the press to how far (after the step before on links: choosing a motion still moved the rows, and so did a link at the drawer's middle height)
+
+- **How far each motion goes is over the rows too** (`float`, `web/ui/focus.ts`; `.row-pick`, `web/index.html`), in the list of a view's values: open once a motion is chosen, and again from the value's link button, with what else could move it under it. It used to be a row under the value, always there, and a turn's or a scale's card widened for it.
+- **Closed, the link button is that of what moves the value**: its picture, in its colour. It puts what is open away, and so does a touch on nothing.
+- **A value gone into stays laid out as it was** while its link is pressed and a motion chosen (`held`): its picture used to go, and the page to scroll. Left and come back to, it is as before, its motions as rows; so it is once a motion's settings are unfolded.
+- **Which of two or three is linked** (across or down) is beside what could move it.
+- It is under its row, or over what is above it; with little room either way it scrolls inside.
+- On a desktop the list kept its place only from the second press: how a thing is placed, shaped and looks is one view there, by any of its names.
+
+Checked: type check, tests, build; in Bars and Lotus, every link in Transform, Appearance and Layout pressed, a motion chosen, its amount typed and put away, with the place and size of everything else in the drawer the same to the pixel, on an emulated iPhone 13 at both heights, in Bars also at 320×568 and on a desktop. Not tried on a real phone.
+
+### Step 487: no word cut short (the owner, of a group's Layout and Slots views: "Truncating is still happening. Crawl and perform a lean pass")
 
 A crawl pressed its way through the editor, the launcher and Play on a phone (390 and 360 px, upright and on its side), a tablet and a desktop, and at every step listed each word that was wider than what shows it.
 
