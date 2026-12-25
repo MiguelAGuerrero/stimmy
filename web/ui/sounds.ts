@@ -18,10 +18,11 @@ import { marksIn, partOf, withoutQuiet, type Part } from "../sources/trim.ts";
 import { slicesOf } from "../sources/slices.ts";
 import { windUpSamples, wavFile, EXAMPLE_RATE } from "../audio/example.ts";
 import { suggestMarks, volumeCurve } from "../sources/analyse.ts";
+import { createEar, createListener, type Ear, type Sounding } from "../sources/ear.ts";
 import { followClip, spanValue, type Mark } from "../sources/clip.ts";
 import { asBuildUps } from "../sources/rise.ts";
 import { levelAt, levelInputs, rangeOfWord, thinLanes } from "../sources/levels.ts";
-import { givenBy, markWords, moves, plainName, wordColour, wordOf } from "../vocabulary.ts";
+import { earInputs, givenBy, markWords, moves, plainName, wordColour, wordOf } from "../vocabulary.ts";
 import { createClipEditor } from "./clip-editor.ts";
 import { PHONE, reveal as revealIn, sheet } from "./shell.ts";
 import { bringCards } from "./bring-cards.ts";
@@ -1203,6 +1204,14 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     return out;
   };
   const given = new Map<string, Record<string, number>>();
+  /** What each sound's audio is like, worked out as it plays; and all that play told as one, for a scene that listens (`HEARD`). */
+  const ears = new WeakMap<AudioBuffer, Ear>();
+  const earOf = (buffer: AudioBuffer): Ear => {
+    let ear = ears.get(buffer);
+    if (ear === undefined) ears.set(buffer, (ear = createEar(monoSamples(buffer, buffer.duration), buffer.sampleRate)));
+    return ear;
+  };
+  const listen = createListener();
   /** What each playing sound's levels gave last, and, once it stops, their ease back to rest from there (50.L5). */
   const lastLevels = new Map<string, Record<string, number>>();
   const easing = new Map<string, { from: Record<string, number>; since: number }>();
@@ -1211,6 +1220,9 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       const out: Record<string, number>[] = [];
       const now = performance.now() / 1000 - behind;
       const alive = new Set<object>();
+      const listening = earInputs();
+      const { moment } = markWords();
+      const sounding: Sounding[] = [];
       for (const record of sounds) {
         // Each voice follows its own marks; what they give together is the
         // largest of each word (a direction, the larger lean), as two sounds' are.
@@ -1227,6 +1239,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
           const pass = playing.loop && length > 0 ? Math.floor(travelled / length) : 0;
           const position = start + travelled - pass * length;
           let followed = following.get(playing);
+          const begins = followed === undefined;
           if (followed === undefined) following.set(playing, (followed = { follow: followClip(), pass }));
           let own: Record<string, number> | undefined = {};
           if (pass !== followed.pass) {
@@ -1237,6 +1250,12 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
             own = louder(tail, followed.follow(marks, playing, position, start) ?? {});
           } else own = followed.follow(marks, playing, position, pass === 0 ? playing.from : start);
           if (own === undefined) continue;
+          if (listening.length > 0) {
+            // One with no hits marked in it lands as it starts; each play of it as loud as it is played, so an echo is less each time.
+            const played = Math.min(1, playing.strength);
+            const heard = earOf(playing.buffer).at(position);
+            sounding.push({ ...heard, lands: played * (own[moment] ?? (begins ? 1 : 0)), loud: played * heard.loud });
+          }
           // A build-up is a level, and so is where a drag is: stopped partway, it eases back to rest as the lanes do.
           for (const word of Object.keys(own).filter((name) => ["level", "direction"].includes(wordOf(name)?.shape ?? ""))) {
             levels = louder(levels, { [word]: own[word]! });
@@ -1259,6 +1278,10 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
         const values = { ...marked, ...levels };
         given.set(record.id, values);
         out.push(ownInputs(record.id, values));
+      }
+      if (listening.length > 0) {
+        const { lands, heard } = listen(sounding);
+        out.push(Object.fromEntries(listening.map(([input, what]) => [input, what === "lands" ? lands : heard[what]])));
       }
       // A voice that has ended is forgotten.
       for (const playing of following.keys()) if (!alive.has(playing)) following.delete(playing);

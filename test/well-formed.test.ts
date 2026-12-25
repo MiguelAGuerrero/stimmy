@@ -84,7 +84,7 @@ test("every group of the page's scenes takes any size, and any colour, of what i
   const bad = failures();
   const kinds = LIBRARY.components!;
   for (const [scene, { scene: { entities } }] of Object.entries(SCENES)) for (const { definition } of Object.values(entities)) for (const [name, root] of Object.entries(definition.arrangements ?? {})) {
-    turned(`${scene}, ${name}`, name, root, bad, (property) => property === "fill.h" || Object.values(kinds).some(({ reach }) => reach === property), rackWords(definition.racks ?? {}, LIBRARY));
+    turned(`${scene}, ${name}`, name, root, bad, (property) => property === "fill.h" || Object.values(kinds).some(({ reach }) => reach === property), rackWords(definition.racks ?? {}, LIBRARY, definition.nodes));
   }
   bad.none();
 });

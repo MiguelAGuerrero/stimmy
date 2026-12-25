@@ -1316,7 +1316,7 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
   const offered = { ...definition.racks, ...holding, ...within };
   const driven = drivenBy({ ...definition, links, racks: offered });
   const eachOf = (use: BehaviourUse) => registry.expressions?.[use.behaviour]?.each;
-  const words = rackWords(offered, registry);
+  const words = rackWords(offered, registry, nodes);
   const controls: Record<string, ComponentUse> = {};
   const inputs: Reached[] = [];
   const racks: Record<string, Spread[]> = {};
