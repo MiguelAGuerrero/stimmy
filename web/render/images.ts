@@ -94,8 +94,38 @@ export function freeLayer(held: ReadonlyMap<number, { readonly layer: number; re
   return now - oldest.drawn > LEFT ? oldest.layer : undefined;
 }
 
+/** How long one that has come waits for the others on their way, in ms. */
+const TOGETHER = 150;
+let coming = 0;
+let batch: { readonly sent: Promise<void>; readonly send: () => void } | undefined;
+/** Those that come close together go to the graphics card at once: each time, every layer is sent again. */
+function sendTogether(): Promise<void> {
+  if (batch === undefined) {
+    let done = () => {};
+    const sent = new Promise<void>((resolve) => (done = resolve));
+    const send = () => {
+      clearTimeout(late);
+      batch = undefined;
+      store().texture.needsUpdate = true;
+      done();
+    };
+    const late = setTimeout(send, TOGETHER);
+    batch = { sent, send };
+  }
+  return batch.sent;
+}
+
 /** Whether it came. */
 async function load(at: number, layer: number): Promise<boolean> {
+  coming++;
+  const here = await fetched(at, layer);
+  const sent = here ? sendTogether() : undefined;
+  if (--coming === 0) batch?.send();
+  await sent;
+  return here;
+}
+/** Its points put in its layer, not yet sent. */
+async function fetched(at: number, layer: number): Promise<boolean> {
   try {
     const image = new Image();
     image.src = imageUrl(at)!;
@@ -106,9 +136,7 @@ async function load(at: number, layer: number): Promise<boolean> {
     pen.drawImage(image, 0, 0, IMAGE_SIZE, IMAGE_SIZE);
     // Its layer went to another while it was on its way.
     if (held.get(at)?.layer !== layer) return false;
-    const { texture, points } = store();
-    lightAndCover(pen.getImageData(0, 0, IMAGE_SIZE, IMAGE_SIZE).data, points, layer * LAYER);
-    texture.needsUpdate = true;
+    lightAndCover(pen.getImageData(0, 0, IMAGE_SIZE, IMAGE_SIZE).data, store().points, layer * LAYER);
     return true;
   } catch (error) {
     console.warn(`the image ${IMAGES[at]} did not come:`, error);
