@@ -5464,6 +5464,8 @@ Checked: type check, tests (`test/three.test.ts`), build, bench as before. Every
 - **The Inspector and the Hierarchy are gone** (`web/ui/inspector.ts`, `web/ui/hierarchy.ts`, the lanes' plan, their CSS). The mappings were in a whole entity's Motions already.
 - The arrows, Delete, Escape and Ctrl D act on a layer chosen in the tree too, with no click on the scene first.
 
+The pad in Play is never less than 204 px high (`#looper`, and `playedRoom` in `web/room.ts`): in a window 501 to 566 px high its last row stuck out past its edge.
+
 Gone with the Inspector, and nowhere else yet: a slider for each input to try it by (Try plays the scene itself), the list of what an entity's events cause, a reset of the whole entity (Undo, and each value's own), and Dice, Mutate and Open as components for a group.
 
 Checked: type check, 1,496 tests, build; in Chromium at 1920, 1440, 1280 and 1180 px and across 899, 900, 1199 and 1200: every view, and hiding, removing, dragging, adding, nudging and undoing from the tree; at 320, 390, 820 and 844 px the drawer as before. Not tried on a real tablet.
