@@ -5562,3 +5562,11 @@ The beams were flat triangles laid over the ball, in every colour, and the spots
 A step costs about 1.2 ms here, a few times Moonrise's, most of it the mirrors' formulas.
 
 Checked: type check, tests (`test/light-show.test.ts`), build; at phone size, 1440 and 2560 wide, and opened in the editor, in a headless browser. Not listened to, nor tried on a real phone.
+
+### Step 450: Bud, a rhythm game (the owner: "create a rhythm game. With the current feature set"; "Think Pebble but gamified"; "You can add extra gaming elements to really enhance the experience, rather than it just be a state machine")
+
+- **The game** (`web/scenes/bud.ts`, `docs/rhythm-game.md`): a face asleep in a closed flower. Rings close on it in time with its song; touched as one meets the rim, the note sounds and petals open; missed, one folds. Four parts of eight petals each, quicker and denser, the last a storm; holds, gold rings, a run of ten that glows, one to three stars, and a quicker song each time it is won.
+- **Nothing in the engine or the app changed.** The song is a table looked up at two places, where rings set out and where a touch is judged. The rules are lines of formulas made into nodes (`web/scenes/lines.ts`).
+- **What was missing** is listed there: exact time, and a song and rules that can be written in the editor, first.
+
+Checked: type check, tests (`test/bud.test.ts`: won in time, lost when left, a clumsy player told from a good one, tapping all the time wins nothing), build; a step costs about 1 ms on the container, as Vigil's; played through by touch events on an emulated iPhone 13 and with a mouse-sized window of 1300. Not played by hand or on a real phone, nor listened to.
