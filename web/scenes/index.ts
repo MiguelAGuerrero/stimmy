@@ -31,7 +31,7 @@ import { CHOIR } from "./choir.ts";
 import { FIREFLIES } from "./fireflies.ts";
 import { DRUMS_SCENE } from "./drums.ts";
 import { BUD } from "./bud.ts";
-import { DOWNBEAT } from "./downbeat.ts";
+import { DOWNBEAT, DOWNBEAT_SNAPPED } from "./downbeat.ts";
 import { WIND_BELLS } from "./windbells.ts";
 import { WHALES_SCENE } from "./whales.ts";
 import { BARS } from "./bars.ts";
@@ -89,6 +89,7 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   drums: { label: "Drums", about: "four drums on a rug that learn a beat: tap one four times evenly and it goes on, and the others join in", scene: DRUMS_SCENE },
   bud: { label: "Bud", about: "a rhythm game: a face in a flower, and rings that close on it in time with its song. Touch as one meets the rim and petals open, miss and one folds; hold a thick one, gold is worth three; all 32 open is morning, with one to three stars", scene: BUD },
   downbeat: { label: "Downbeat", about: "a wheel of a bar that hears the rhythm it is played: keep one and energy builds, a part at a time, until all goes quiet; the next tap is the drop, made of what was played, and leaves its bar in the sky. Hold for under water, higher taps are higher notes", scene: DOWNBEAT },
+  downbeatSnapped: { label: "Downbeat on the beat", about: "Downbeat, but what is tapped clicks at once and its note and light land on the next step of the beat", scene: DOWNBEAT_SNAPPED },
   bars: { label: "Bars", about: "a row of bars to play like keys: tap for a wave, hold for an arpeggio, drag to change its notes", scene: BARS },
   lotus: { label: "Lotus", about: "a flower to breathe with: hold to close its petals, three seconds or more for gold, tap for light", scene: LOTUS },
   quilt: { label: "Quilt", about: "tiles and flowers that gather where you touch: tap for a wave, hold to turn them", scene: QUILT },
