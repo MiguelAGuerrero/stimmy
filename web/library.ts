@@ -13,7 +13,7 @@ import { LIBRARY as BUILT_IN } from "../src/library/index.ts";
 import { buildAdds, inputShape, isBehaviour, type BehaviourAdd, type BehaviourUse, type EntityDefinition, type ExpressionDefinition, type ExpressionInput, type Json, type Knob, type NodeDefinition, type Registry, type Shape, type TakenInput } from "../src/scene/index.ts";
 import { kindOf } from "./ui/links.ts";
 import { fedBy, rackOf } from "./ui/motion-links.ts";
-import { PART_ENTRIES } from "./parts.ts";
+import { PART_ENTRIES, partFormulas } from "./parts.ts";
 import { broughtForward } from "./scenes/mine.ts";
 
 export interface OwnExpression {
@@ -139,8 +139,8 @@ const offered = (): Record<string, ExpressionDefinition> => ({ ...Object.fromEnt
 /** How large the scene is, as the page draws it in Play: the page says, and what fills the scene is laid out in it. */
 export const ROOM = { w: 0, h: 0 };
 
-/** The engine's library with the person's own motions and components. */
-export const LIBRARY: Registry = { ...BUILT_IN, expressions: offered(), entries: PART_ENTRIES, room: ROOM };
+/** The engine's library with the person's own motions and components, and, where a scene is edited, what it names for itself (`editedNames`, parts.ts). */
+export const LIBRARY: Registry = { ...BUILT_IN, expressions: offered(), entries: PART_ENTRIES, room: ROOM, get functions() { return partFormulas(); } };
 
 /** The person's own motions, by key, oldest first. */
 export const ownExpressions = (): Readonly<Record<string, OwnExpression>> => own;

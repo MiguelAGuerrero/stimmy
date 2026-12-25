@@ -30,7 +30,7 @@
 //
 // It is kept between renders: the panel is drawn afresh, the diagram glides.
 
-import { chartsOf, componentKind, isUnseen, CHART_OVER, chartAt, chartRef, controlsOf, copyCentres, copyScope, componentProperties, foundFrom, inputOf, isArrangement, isMeeting, machineRef, MANY, meetingBy, metBy, MOVING, memoryOf, memoryRead, OFF, ownOf, ownRefs, pathName, refOf, SECTIONS, shareRef, statesInside, type BehaviourMove, type BehaviourUse, type Chart, type ChartArrow, type ChartState, type Condition, type Meeting, type EntityDefinition, type Fold, type PropertySection, type Reader, type Reading, type Registry, type Scope, type Selector } from "../../src/scene/index.ts";
+import { chartsOf, componentKind, isUnseen, CHART_OVER, chartAt, chartRef, controlsOf, copyCentres, copyScope, componentProperties, foundFrom, formulaOf, formulaRef, inputOf, isArrangement, isMeeting, machineRef, MANY, meetingBy, metBy, MOVING, memoryOf, memoryRead, OFF, ownOf, ownRefs, pathName, refOf, SECTIONS, shareRef, statesInside, type BehaviourMove, type BehaviourUse, type Chart, type ChartArrow, type ChartState, type Condition, type Meeting, type EntityDefinition, type Fold, type PropertySection, type Reader, type Reading, type Registry, type Scope, type Selector } from "../../src/scene/index.ts";
 import { dropMachine, keepMachine, keptMachines } from "../kept-machines.ts";
 import { amountOf, boundsOf, calledOf, chartOf, countedOf, distinct, fromCounted, joined, portable, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, readingFrom, recipeFits, RECIPES, rectOf, runOf, selectorsFor, sideShown, sourceOf, toCounted, withCalled, withCopied, withMoved, withoutArrow, withoutChartState, wordsAt, type Counted, type Points, type Rect } from "./chart-edits.ts";
 import { partLabel } from "./compose.ts";
@@ -95,6 +95,8 @@ export interface ChartHooks {
   readonly now: (name: string) => number | undefined;
   /** Every input the scene has, those of a tap and a hold first: what it is called, and whether it is a moment. */
   readonly inputs: () => readonly { readonly input: string; readonly label: string; readonly moment: boolean }[];
+  /** The scene's formulas that take nothing, by name: each a value. */
+  readonly formulas: () => readonly string[];
   /** The phase a machine is in. */
   readonly phase: (node: string) => string | undefined;
   /** The scene's clock, in seconds. */
@@ -161,9 +163,9 @@ interface Sample {
 }
 
 /** The views an arrow has: what it may wait for, under the names and in the order the drawer has them. */
-const VIEWS = ["Input", "Transform", "Shape", "Appearance", "Voice", "States", "Near", "Time"] as const;
+const VIEWS = ["Input", "Transform", "Shape", "Appearance", "Voice", "Formulas", "States", "Near", "Time"] as const;
 type View = (typeof VIEWS)[number];
-const VIEW_FACES: Readonly<Record<View, IconName>> = { Input: "touch", Transform: "move", Shape: "polygon", Appearance: "colour", Voice: "voice", States: "state", Near: "near", Time: "after" };
+const VIEW_FACES: Readonly<Record<View, IconName>> = { Input: "touch", Transform: "move", Shape: "polygon", Appearance: "colour", Voice: "voice", Formulas: "expression", States: "state", Near: "near", Time: "after" };
 const VIEW_OF: Readonly<Record<PropertySection, View>> = { transform: "Transform", shape: "Shape", appearance: "Appearance", sound: "Voice" };
 
 /** What a copy is among the rest, in words, and what an arrow first waits for of it. */
@@ -226,7 +228,15 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     return { on: subject.on, ...(box === undefined ? {} : { box }), ...(subject.group === undefined ? {} : { arrangement: subject.group }), ...(i === undefined || subject.group === undefined ? {} : { copy: i }), isOwn: (name) => refs.has(name), hasOwn: (name) => Object.hasOwn(properties, name) };
   };
   /** What a reading comes to, given what each name is: for the copy `i`, or the whole. */
-  const worked = ({ of, read, fold = "most" }: Reading, box: string | undefined, i: number | undefined, value: (name: string) => number | undefined): number | undefined => {
+  const worked = (one: Reading, box: string | undefined, i: number | undefined, value: (name: string) => number | undefined): number | undefined => {
+    const is = workedOut(one, box, i, value);
+    if (is !== undefined && formulaOf(one.read) !== undefined) {
+      const { min, max } = reaching.get(one.read) ?? { min: 0, max: 1 };
+      if (is < min || is > max) reaching.set(one.read, { min: Math.min(min, is), max: Math.max(max, is) });
+    }
+    return is;
+  };
+  const workedOut = ({ of, read, fold = "most" }: Reading, box: string | undefined, i: number | undefined, value: (name: string) => number | undefined): number | undefined => {
     const bodies = definition().reached?.charted?.find(({ arrangement }) => arrangement === subject.group)?.bodies ?? [];
     if (isMeeting(read) && (of === undefined || of === "group")) return i === undefined || of === "group" ? undefined : meetingBy(read, i, bodies, value);
     if (of === undefined || of === "group" || subject.group === undefined) {
@@ -285,10 +295,13 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     const found = chartAt(chartsOf(definition()), read);
     return found !== undefined && Object.hasOwn(found.chart.states, found.id);
   };
+  /** How far each of the scene's formulas has been seen to go: nothing says what one comes to but that. */
+  const reaching = new Map<string, { readonly min: number; readonly max: number }>();
   /** What is read, in words. */
   const called = (read: string): string => {
     if (read === "time") return "time";
     if (isMeeting(read)) return MEETS[read].label;
+    if (formulaOf(read) !== undefined) return formulaOf(read)!;
     const memory = memoryOf(read);
     const labelOf = (input: string) => hooks.inputs().find((one) => one.input === input)?.label ?? input;
     if (memory !== undefined) {
@@ -320,6 +333,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   const spanOf = (read: string): { readonly min: number; readonly max: number } => {
     if (read === "time") return { min: 0, max: 10 };
     if (isMeeting(read)) return MEETS[read];
+    if (formulaOf(read) !== undefined) return reaching.get(read) ?? { min: 0, max: 1 };
     const knob = knobOf(read);
     if (knob === undefined) return { min: 0, max: 1 };
     const channel = knob.channels?.indexOf(read) ?? -1;
@@ -337,6 +351,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   const counted = (read: string): Counted => {
     if (read === "time") return { per: 1, unit: "s" };
     if (isMeeting(read)) return { per: 1, unit: MEETS[read].unit };
+    if (formulaOf(read) !== undefined) return { per: 1, unit: "" };
     const knob = knobOf(read);
     if (knob === undefined) return countedOf(memoryOf(read)?.expression, lookingBack(read)?.within ?? 4);
     const measure = shownValue(read)?.measure;
@@ -918,6 +933,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     return [
       ["inputs", inputs],
       ["states", [...(of === undefined ? [{ read: "time", icon: "ago" } as const] : []), ...states.map((id): Offer => ({ read: chartRef(subject.on, id), icon: "state" })), ...elsewhere]],
+      ["formulas", hooks.formulas().map((name): Offer => ({ read: formulaRef(name), icon: "expression" }))],
       ["values", values.map((id): Offer => ({ read: chartRef(subject.on, id), icon: "level" }))],
       ...all.map((component, k): [string, Offer[]] => [names[k]!, properties(component)]),
     ];
@@ -1068,13 +1084,14 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   const viewOf = (read: string): View => {
     if (read === "time") return "Time";
     if (isMeeting(read)) return "Near";
+    if (formulaOf(read) !== undefined) return "Formulas";
     const section = sectionOf(read);
     if (section !== undefined) return VIEW_OF[section];
     return chartAt({ ...chartsOf(definition()), [subject.on]: chart }, read) !== undefined ? "States" : "Input";
   };
   /** What an arrow may wait for of what `of` finds, by its view: a thing's own as that thing's views show them. */
   const offered = (of: Selector | undefined, inside: boolean, now: Condition | undefined) => {
-    const [[, inputs], [, states], [, values], ...things] = offers(of, inside) as [[string, Offer[]], [string, Offer[]], [string, Offer[]], ...[string, Offer[]][]];
+    const [[, inputs], [, states], [, formulas], [, values], ...things] = offers(of, inside) as [[string, Offer[]], [string, Offer[]], [string, Offer[]], [string, Offer[]], ...[string, Offer[]][]];
     const kept = things.flatMap(([name, its]) => {
       const component = knobOf(its[0]?.read ?? "")?.component;
       const use = component === undefined ? undefined : definition().components?.[component];
@@ -1088,7 +1105,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
         return shows.has(key) && properties[key]?.choices === undefined;
       }) }];
     });
-    return { inputs, states: states.filter(({ read }) => read !== "time"), values, things: kept };
+    return { inputs, states: states.filter(({ read }) => read !== "time"), formulas, values, things: kept };
   };
   const conditionFor = (reading: Reading, rises: true | undefined): Condition => {
     if (isMeeting(reading.read)) return { ...reading, test: MEETS[reading.read].test, at: MEETS[reading.read].at };
@@ -1198,7 +1215,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     const wait = (offer: Offer) => place(conditionFor({ ...(finds === undefined || offer.read === "time" ? {} : { of: finds }), read: offer.read, ...(finds === "copies" ? { fold: "average" as const } : {}) }, offer.rises));
 
     // The views there are, whoever is read: those of anything it could wait for.
-    const has = new Set<View>(["Input", "States", ...(inside && subject.group !== undefined ? ["Near" as const] : []), "Time"]);
+    const has = new Set<View>(["Input", ...(hooks.formulas().length > 0 || (one !== undefined && formulaOf(one.read) !== undefined) ? ["Formulas" as const] : []), "States", ...(inside && subject.group !== undefined ? ["Near" as const] : []), "Time"]);
     for (const of of who) for (const { offers: its } of offered(of, inside, one).things) for (const { read } of its) has.add(viewOf(read));
     const now: View = view_ !== undefined && has.has(view_) ? view_ : one === undefined ? "Input" : viewOf(one.read);
     const said = new Set(arrow.when.map((it) => viewOf(it.read)));
@@ -1218,7 +1235,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
       it.style.setProperty("--state", colourOf(arrow.to));
     }
 
-    const { inputs, states, values, things } = offered(finds, inside, one);
+    const { inputs, states, formulas, values, things } = offered(finds, inside, one);
     const reading = one !== undefined && one.of === finds ? plainRead(one.read) : undefined;
     /** A tile as the views have them: what it is called, what it is now, and how far along. */
     const tile = (label: string, reads_: readonly string[], pick: () => void, value?: () => string): HTMLElement => {
@@ -1265,6 +1282,8 @@ export function createStateChart(hooks: ChartHooks): StateChart {
         }, icon("add"), el("small", "", "New value"));
         tiles.push(fresh);
       }
+    } else if (now === "Formulas") {
+      for (const offer of formulas) tiles.push(tile(called(offer.read), [offer.read], () => offer.read === reading || wait(offer)));
     } else if (now === "Near") {
       if (finds !== "group") for (const read of Object.keys(MEETS) as Meeting[]) tiles.push(tile(called(read), [read], () => read === reading || wait({ read, icon: "near" })));
     } else if (now === "Time") {

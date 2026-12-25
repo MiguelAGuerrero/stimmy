@@ -44,6 +44,9 @@
 
 import { carryLanes, carryState, compile, createLanes, createState, finiteInput, finish, isSettled, laneOutput, lanesSettled, LanesDiffer, laneView, step, stepLanes, type Lanes, type Pieces, type Source, type State } from "../core/index.ts";
 import { buildRack, expandRepeats, instantiate, instantiating, eventRules, type Entity, type EntityDefinition, type Feeds, type Parameter, type Registry } from "./entity.ts";
+import type { LibraryEntry } from "./arrange.ts";
+import type { OwnFunctions } from "./formula.ts";
+import { registryOf } from "./named.ts";
 import { collectEvents, type EventRule } from "./events.ts";
 import { createBars, stepBars, type Bars } from "./bars.ts";
 import { createBeat, stepBeat, type Beat, type BeatDefinition } from "./beat.ts";
@@ -116,6 +119,10 @@ export interface SceneDefinition {
   readonly entities: Readonly<Record<string, Placement>>;
   readonly templates?: Readonly<Record<string, Template>>;
   readonly routes?: readonly Route[];
+  /** Components of its own, by name: used anywhere in it and nowhere else, over the library's of the same name (named.ts). */
+  readonly components?: Readonly<Record<string, LibraryEntry>>;
+  /** Formulas of its own, by name: what each takes, and the formula. */
+  readonly formulas?: OwnFunctions;
   /** The inputs it defines, by name. An input an entity listens to that is not here is private to it. */
   readonly inputs?: InputDefinitions;
   /** Its beat: how fast it goes, and what sets it (beat.ts). One of a second without it. */
@@ -525,10 +532,11 @@ export function createScene(written: SceneDefinition, registry: Registry, option
 }
 
 /** The same, a piece at a time: for a page that is drawing another meanwhile. */
-export function* creatingScene(written: SceneDefinition, registry: Registry, options: SceneOptions = {}): Pieces<Scene> {
+export function* creatingScene(written: SceneDefinition, library: Registry, options: SceneOptions = {}): Pieces<Scene> {
+  const registry = registryOf(written, library);
   checkRoot(written);
   // Repeats made first: from here on every placement and definition is plain.
-  const definition = expandScene(written, registry);
+  const definition = expandScene(written, library);
   yield;
   // Names first: a name that is both would otherwise be misread by the checks below.
   checkNames(definition);
@@ -1153,7 +1161,8 @@ export function expandPlacements(entities: Readonly<Record<string, Placement>>):
  * Naming every copy at once waits for copies to run as one group
  * (docs/performance-plan.md, B).
  */
-export function expandScene(definition: SceneDefinition, registry?: Registry): SceneDefinition {
+export function expandScene(definition: SceneDefinition, library?: Registry): SceneDefinition {
+  const registry = library === undefined ? undefined : registryOf(definition, library);
   const repeated = new Set(Object.entries(definition.entities).filter(([, placement]) => placement.repeat !== undefined).map(([name]) => name));
   const refuse = (what: string, name: string) => {
     if (repeated.has(name)) throw new Error(`${what} names "${name}", which is repeated: name one of its copies ("${name} 1" ...)`);

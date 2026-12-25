@@ -1,4 +1,4 @@
-// The Singer: a component that comes with its states and its voice
+// The Singer: Choir's own component (choir.ts), with its states and its voice
 // (docs/component-props-plan.md). By itself it is one singer; a layout holds
 // as many as it likes, each told by a formula of which it is what its hue
 // and its part are. What it does beside others is one rule, for
@@ -9,8 +9,8 @@
 //   singing    its part, until it runs out of breath
 //   breathing  a few seconds in which nothing near makes it sing
 
-import { chartRef, SELF, shareRef, type BehaviourUse, type Chart, type Condition, type LibraryEntry, type RackDefinition } from "../scene/index.ts";
-import { soundNumber } from "./sounds.ts";
+import { chartRef, SELF, shareRef, type BehaviourUse, type Chart, type Condition, type LibraryEntry, type RackDefinition } from "../../src/scene/index.ts";
+import { soundNumber } from "../../src/library/index.ts";
 
 /** The parts it knows, of one song: a MIDI note for each of its chords, or one for each of a chord's four beats. */
 type Part = readonly (number | readonly [number, number, number, number])[];

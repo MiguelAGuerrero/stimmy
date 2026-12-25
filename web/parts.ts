@@ -3,10 +3,17 @@
 // (src/scene/component.ts). Each is a library entry named "part-<n>", which
 // is also the name of the scene it is edited in; what it is called is its
 // label, which may change without touching what uses it.
+//
+// Those kept here are the library's, published from a scene (named.ts). A
+// scene has its own, and a copy of each of the library's it uses: they are in
+// the scene (`SceneDefinition.components`), and the one being edited is
+// `partName(scene, key)`, "mine-3~part-17".
 
 import { LIBRARY as BUILT_IN } from "../src/library/index.ts";
-import { answering, chartsBy, componentsIn, controlsOf, createScene, expandRepeats, isArrangement, isBehaviour, isEntryUse, isHole, isMapping, isShapeMade, namesIn, SELF, slotsLeft, slotsOfEntry, type Arrangement, type ArrangementRoot, type Chart, type ComponentUse, type EntityDefinition, type EntryUse, type LibraryEntry, type Made, type Motion, type RackDefinition, type ShapeMade, type Registry, type SceneDefinition } from "../src/scene/index.ts";
-import { blankScene, broughtForward } from "./scenes/mine.ts";
+import { answering, chartsBy, componentsIn, controlsOf, createScene, expandRepeats, isArrangement, isBehaviour, isEntryUse, isHole, isMapping, isShapeMade, namesIn, SELF, slotsLeft, slotsOfEntry, withNamed, type Arrangement, type ArrangementRoot, type Chart, type ComponentUse, type EntityDefinition, type EntryUse, type KnobSpec, type LibraryEntry, type Made, type Motion, type OwnFunctions, type RackDefinition, type ShapeMade, type Registry, type SceneDefinition } from "../src/scene/index.ts";
+import { libraryFormulas } from "./kept-formulas.ts";
+import { blankScene, broughtForward, mineScenes, saveMine } from "./scenes/mine.ts";
+import { SINGER } from "./scenes/singer.ts";
 import { playedVoicesOf, voiceInput, voiceOf, wayTo } from "./ui/voices.ts";
 import { madeListed } from "./scenes/listed.ts";
 import { rackBy } from "./ui/compose.ts";
@@ -18,13 +25,33 @@ export interface Part {
   readonly racks: Readonly<Record<string, RackDefinition>>;
   /** Its states, by what in it has them: `SELF`, all of it. */
   readonly charts?: Readonly<Record<string, Chart>>;
+  /** The formulas it came with, which only it knows. */
+  readonly functions?: OwnFunctions;
+  /** The values it takes, and what it is: only for one made in code. */
+  readonly knobs?: Readonly<Record<string, KnobSpec>>;
+  readonly about?: string;
+  /** Here only because another uses it, so it is not offered by itself. */
+  readonly carried?: true;
   /** Kept since the list has been the order things are drawn in (scenes/listed.ts). */
   readonly listed?: true;
 }
 
 const KEY = "stimmy.components";
 
-export const isPart = (name: string): boolean => /^part-\d+$/.test(name);
+/** Entries the library once offered and a scene has of its own now: what still names one is given a copy. */
+export const FORMER: Readonly<Record<string, LibraryEntry>> = { singer: SINGER };
+
+/** Whether `key` is what a component goes by. */
+export const isPartKey = (key: string): boolean => /^part-\d+$/.test(key) || Object.hasOwn(FORMER, key);
+/** Whether `name` is the scene a component is edited in. */
+export const isPart = (name: string): boolean => /^(mine-\d+~)?part-\d+$/.test(name);
+/** The scene the component `key` of the scene `host` is edited in. */
+export const partName = (host: string, key: string): string => `${host}~${key}`;
+/** The component edited in the scene `name`, and the scene it is of; no scene for one of the library's. */
+export function partAt(name: string): { readonly key: string; readonly host?: string } {
+  const at = name.indexOf("~");
+  return at < 0 ? { key: name } : { host: name.slice(0, at), key: name.slice(at + 1) };
+}
 
 const listedPart = (part: Part): Part => (part.listed === true ? part : { ...part, makes: madeListed(part.makes), listed: true });
 
@@ -39,7 +66,7 @@ function read(): Record<string, Part> {
     const kept = JSON.parse(localStorage.getItem(KEY) ?? "{}") as unknown;
     if (kept === null || typeof kept !== "object") return {};
     return Object.fromEntries(Object.entries(kept).flatMap(([key, value]): [string, Part][] => {
-      const part = isPart(key) ? asPart(value) : undefined;
+      const part = isPartKey(key) ? asPart(value) : undefined;
       return part === undefined ? [] : [[key, part]];
     }));
   } catch {
@@ -47,21 +74,57 @@ function read(): Record<string, Part> {
   }
 }
 
-let own = read();
+/** `parts` with those of `FORMER` they use and lack. */
+function complete(parts: Record<string, Part>): Record<string, Part> {
+  const text = JSON.stringify(parts);
+  const lacks = Object.entries(FORMER).filter(([key]) => !Object.hasOwn(parts, key) && text.includes(`"use":${JSON.stringify(key)}`));
+  return lacks.length === 0 ? parts : { ...parts, ...Object.fromEntries(lacks.map(([key, entry]): [string, Part] => [key, { ...partOf(entry), carried: true }])) };
+}
+
+/** An entry as a component kept. */
+export function partOf({ label = "Component", makes, racks = {}, charts, functions, knobs, about }: LibraryEntry): Part {
+  return { label, makes: makes as Arrangement, racks, ...(charts === undefined ? {} : { charts }), ...(functions === undefined ? {} : { functions }), ...(knobs === undefined ? {} : { knobs, about }), listed: true };
+}
+
+let own = complete(read());
 
 /** The library's entries with the person's components: one object, kept up to date, that the registry holds. */
 export const PART_ENTRIES: Record<string, LibraryEntry> = {};
-export const partEntry = ({ label, makes, racks, charts }: Part): LibraryEntry => ({ group: "component", label, about: "a component of your own", makes, racks, ...(charts === undefined ? {} : { charts }) });
+export const partEntry = ({ label, makes, racks, charts, functions, knobs, about }: Part): LibraryEntry => ({ group: "component", label, about: about ?? "a component of your own", makes, racks, ...(charts === undefined ? {} : { charts }), ...(functions === undefined ? {} : { functions }), ...(knobs === undefined ? {} : { knobs }) });
+
+/** What a scene names for itself. */
+export type Named = Pick<SceneDefinition, "components" | "formulas">;
+/** The scene the page edits: what it names is over the library's (`editedNames`). */
+let here: Named | undefined;
+let functions: OwnFunctions = {};
+/** The formulas known everywhere, beside the entries: another object whenever they change. */
+export const partFormulas = (): OwnFunctions => functions;
 function offer(): void {
+  const kept = withNamed({ entries: {} } as Registry, Object.fromEntries(Object.entries(own).map(([key, part]) => [key, partEntry(part)])));
+  const all = here === undefined ? kept : withNamed(kept, here.components ?? {}, { ...libraryFormulas(), ...here.formulas });
+  functions = all.functions ?? {};
   for (const key of Object.keys(PART_ENTRIES)) delete PART_ENTRIES[key];
-  Object.assign(PART_ENTRIES, Object.fromEntries(Object.entries(own).map(([key, part]) => [key, partEntry(part)])), BUILT_IN.entries);
+  Object.assign(PART_ENTRIES, all.entries, BUILT_IN.entries);
 }
 offer();
+/** The page edits a scene that names `named` for itself: the library, as the page runs on it, knows them too, and the library's formulas. */
+export function editedNames(named: Named): void {
+  here = named;
+  offer();
+}
 
-/** The person's components, by key, oldest first. */
+/** The library's components, by key, oldest first. */
 export const ownParts = (): Readonly<Record<string, Part>> => own;
 
-function keep(next: Record<string, Part>): string | undefined {
+/** Keep `next` as all the library's there are; a message if they could not be. */
+export function keepParts(next: Record<string, Part>): string | undefined {
+  next = complete(next);
+  // One here for another goes with the last that uses it.
+  for (let spare = true; spare;) {
+    const gone = Object.keys(next).find((key) => next[key]!.carried === true && !Object.entries(next).some(([other, part]) => other !== key && JSON.stringify(part.makes).includes(`"use":${JSON.stringify(key)}`)));
+    spare = gone !== undefined;
+    if (gone !== undefined) next = Object.fromEntries(Object.entries(next).filter(([key]) => key !== gone));
+  }
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
   } catch (error) {
@@ -206,55 +269,84 @@ export function definitionOf(part: Part, blank: EntityDefinition): { readonly de
   };
 }
 
-/** The scene a component is edited in: one entity, and it is all there is. */
-export function partScene(part: Part): SceneDefinition {
+/** The scene a component is edited in: one entity, and it is all there is; with what the scene it is of names, `named`, its own formulas over that's. */
+export function partScene(part: Part, named: Named = {}): SceneDefinition {
   const { root: _root, ...blank } = blankScene();
   const canvas = blank.entities.canvas!;
-  return { ...blank, entities: { canvas: { ...canvas, ...definitionOf(part, canvas.definition) } } };
+  const formulas = { ...named.formulas, ...part.functions };
+  return { ...blank, ...(named.components === undefined ? {} : { components: named.components }), ...(Object.keys(formulas).length === 0 ? {} : { formulas }), entities: { canvas: { ...canvas, ...definitionOf(part, canvas.definition) } } };
 }
+/** Whether a component can be edited as a scene of its own: not one made in code, with values it takes. */
+export const isEditable = ({ knobs }: Pick<LibraryEntry, "knobs">): boolean => knobs === undefined;
 
-const freshLabel = (label: string): string => {
-  const has = new Set(Object.values(own).map((part) => part.label));
+let lastKey = 0;
+/** A key no component has, here or in another scene. */
+export const freshKey = (): string => `part-${(lastKey = Math.max(lastKey + 1, Date.now()))}`;
+
+/** `label`, numbered where a component of the library's or one of `more` is called that. */
+export const freshLabel = (label: string, more: readonly (string | undefined)[] = []): string => {
+  const has = new Set([...Object.values(own).map((part) => part.label), ...more]);
   let at = label;
   for (let n = 2; has.has(at); n++) at = `${label} ${n}`;
   return at;
 };
 
-/** Keep a new component; its key, or why it could not be. */
+/** Keep a new component in the library; its key, or why it could not be. */
 export function addPart(label: string, makes: Arrangement = { count: 1, each: {} }, racks: Part["racks"] = {}, charts?: Part["charts"]): { readonly key: string } | { readonly refused: string } {
-  let n = 1;
-  while (Object.hasOwn(own, `part-${n}`)) n++;
-  const key = `part-${n}`;
-  const refused = keep({ ...own, [key]: { label: freshLabel(label), makes, racks, ...(charts === undefined ? {} : { charts }), listed: true } });
+  const key = freshKey();
+  const refused = keepParts({ ...own, [key]: { label: freshLabel(label), makes, racks, ...(charts === undefined ? {} : { charts }), listed: true } });
   return refused === undefined ? { key } : { refused };
 }
 
-/** Keep components a file brought, each under a key nothing has. */
-export const bringParts = (parts: Readonly<Record<string, Part>>): string | undefined => (Object.keys(parts).length === 0 ? undefined : keep({ ...own, ...parts }));
-/** Take back what `bringParts` kept. */
-export function dropParts(keys: readonly string[]): void {
-  if (keys.some((key) => Object.hasOwn(own, key))) keep(Object.fromEntries(Object.entries(own).filter(([key]) => !keys.includes(key))));
-}
-
-/** Keep the component `key` as its scene is now. */
-export function savePart(key: string, scene: SceneDefinition, registry: Registry): string | undefined {
-  const was = own[key];
+/** Keep the component edited in the scene `name` as that is now: in the library, or in the scene it is of. */
+export function savePart(name: string, scene: SceneDefinition, registry: Registry): string | undefined {
+  const { key, host } = partAt(name);
+  const its = host === undefined ? undefined : mineScenes()[host]?.scene;
+  const was = host === undefined ? own[key] : its?.components?.[key];
   const canvas = scene.entities.canvas;
   if (was === undefined || canvas === undefined) return "not saved: it is gone";
   if (Object.values(canvas.definition.components ?? {}).some(({ plays }) => plays === undefined)) return "not saved: a component is made of groups";
   const { makes, racks, charts } = partFrom(canvas.definition, canvas.racks, Object.keys(canvas.definition.arrangements ?? {}), registry, true);
-  return keep({ ...own, [key]: { label: was.label, makes, racks, ...(charts === undefined ? {} : { charts }), listed: true } });
+  const { charts: _charts, functions: had = {}, ...rest } = was;
+  const formulas = Object.entries(scene.formulas ?? {});
+  // One of the library's knows no formulas but its own.
+  const mine = Object.fromEntries(formulas.filter(([it]) => host === undefined || Object.hasOwn(had, it)));
+  const made = { ...rest, makes, racks, ...(charts === undefined ? {} : { charts }), ...(Object.keys(mine).length === 0 ? {} : { functions: mine }) };
+  if (its === undefined) return keepParts({ ...own, [key]: { ...made, listed: true } as Part });
+  const others = Object.fromEntries(formulas.filter(([it]) => !Object.hasOwn(had, it)));
+  // One of the scene's that the component's own stands over is not seen here: it stays as it is.
+  for (const [it, fn] of Object.entries(its.formulas ?? {})) if (Object.hasOwn(had, it)) others[it] = fn;
+  const { formulas: _formulas, ...bare } = its;
+  return saveMine(host!, { ...bare, ...(Object.keys(others).length === 0 ? {} : { formulas: others }), components: { ...its.components, ...scene.components, [key]: made as LibraryEntry } });
 }
 
-export function renamePart(key: string, label: string): string | undefined {
-  const was = own[key];
-  return was === undefined ? undefined : keep({ ...own, [key]: { ...was, label } });
+/** Call the component edited in the scene `name` `label`. */
+export function renamePart(name: string, label: string): string | undefined {
+  const { key, host } = partAt(name);
+  if (host === undefined) {
+    const was = own[key];
+    return was === undefined ? undefined : keepParts({ ...own, [key]: { ...was, label } });
+  }
+  const scene = mineScenes()[host]?.scene;
+  const was = scene?.components?.[key];
+  return was === undefined ? undefined : saveMine(host, { ...scene!, components: { ...scene!.components, [key]: { ...was, label } } });
 }
 
-/** What uses the component `key`: the scenes given, and other components. */
-export function partUsers(key: string, scenes: readonly { readonly label: string; readonly scene: unknown }[]): string[] {
+/** Whether the component edited in the scene `name` is still kept. */
+export function isPartKept(name: string): boolean {
+  const { key, host } = partAt(name);
+  return host === undefined ? Object.hasOwn(own, key) : Object.hasOwn(mineScenes()[host]?.scene.components ?? {}, key);
+}
+
+/** What uses the component edited in the scene `name`: the library's others, or the scene it is of and what else that has. */
+export function partUsers(name: string): string[] {
+  const { key, host } = partAt(name);
   const uses = (value: unknown) => JSON.stringify(value)?.includes(`"use":${JSON.stringify(key)}`) === true;
-  return [...new Set([...scenes.filter(({ scene }) => uses(scene)).map(({ label }) => label), ...Object.entries(own).filter(([other, part]) => other !== key && uses(part.makes)).map(([, { label }]) => label)])];
+  if (host === undefined) return [...new Set(Object.entries(own).filter(([other, part]) => other !== key && uses(part.makes)).map(([, { label }]) => label))];
+  const entry = mineScenes()[host];
+  if (entry === undefined) return [];
+  const { components = {}, ...rest } = entry.scene;
+  return [...new Set([...(uses(rest) ? [entry.label] : []), ...Object.entries(components).filter(([other, it]) => other !== key && uses(it.makes)).map(([, { label = "" }]) => label)])];
 }
 
 /** Whether two versions of a component's groups differ in more than their shapes' own values, which break nothing that uses it. */
@@ -263,14 +355,16 @@ const builtAlike = (a: unknown, b: unknown): boolean => {
   return built(a) === built(b);
 };
 
-/** What would no longer open were the component `key` changed to `definition`, and why; undefined where all that uses it still would. What did not open before is not held against it. */
-export function brokenBy(key: string, definition: EntityDefinition, racks: readonly string[], scenes: () => readonly { readonly label: string; readonly scene: SceneDefinition }[], registry: Registry): string | undefined {
-  const was = own[key];
+/** What would no longer open were the component edited in the scene `name` changed to `definition`, and why; undefined where all that uses it still would. What did not open before is not held against it. */
+export function brokenBy(name: string, definition: EntityDefinition, racks: readonly string[], registry: Registry): string | undefined {
+  const { key, host } = partAt(name);
+  const entry = host === undefined ? undefined : mineScenes()[host];
+  const was = entry === undefined ? (host === undefined ? own[key] : undefined) : entry.scene.components?.[key];
   if (was === undefined) return undefined;
   const { makes, racks: its, charts } = partFrom(definition, racks, Object.keys(definition.arrangements ?? {}), registry, true);
   if (builtAlike([makes, charts], [was.makes, was.charts])) return undefined;
   const { charts: _were, ...rest } = was;
-  const next: Registry = { ...registry, entries: { ...registry.entries, [key]: partEntry({ ...rest, makes, racks: its, ...(charts === undefined ? {} : { charts }) }) } };
+  const changed = { ...rest, makes, racks: its, ...(charts === undefined ? {} : { charts }) };
   const refusal = (scene: SceneDefinition, by: Registry): string | undefined => {
     try {
       // A copy: what a definition expands to is kept by the definition itself.
@@ -280,29 +374,51 @@ export function brokenBy(key: string, definition: EntityDefinition, racks: reado
       return error instanceof Error ? error.message : String(error);
     }
   };
-  const holds = (it: unknown) => componentsIn(it, registry).has(key);
-  const using = [
-    ...scenes().filter(({ scene }) => holds(scene)),
-    ...Object.entries(own).filter(([it, part]) => it !== key && holds(part.makes)).map(([, part]) => ({ label: part.label, scene: partScene(part) })),
-  ];
-  for (const { label, scene } of using) {
+  const said = (label: string, why: string) => `${label} uses this and would not open: ${why}`;
+  if (entry !== undefined) {
+    const { scene } = entry;
+    const components = { ...scene.components, [key]: changed as LibraryEntry };
+    // The scene, and what else of its own holds it, whether or not it is in use.
+    const using = [
+      { label: entry.label, scene },
+      ...Object.entries(components).filter(([it, { makes: held }]) => it !== key && componentsIn(held, registry).has(key)).map(([, it]) => ({ label: it.label ?? "", scene: partScene(partOf(it), scene) })),
+    ];
+    for (const { label, scene: it } of using) {
+      const why = refusal({ ...it, components }, registry);
+      if (why !== undefined && refusal(it, registry) === undefined) return said(label, why);
+    }
+    return undefined;
+  }
+  const next = withNamed(registry, { [key]: partEntry(changed as Part) });
+  for (const [, part] of Object.entries(own).filter(([it, part]) => it !== key && componentsIn(part.makes, registry).has(key))) {
+    const scene = partScene(part);
     const why = refusal(scene, next);
-    if (why !== undefined && refusal(scene, registry) === undefined) return `${label} uses this and would not open: ${why}`;
+    if (why !== undefined && refusal(scene, registry) === undefined) return said(part.label, why);
   }
   return undefined;
 }
 
-/** Delete a component, unless something uses it: then what does. */
-export function deletePart(key: string, scenes: readonly { readonly label: string; readonly scene: unknown }[]): string | undefined {
-  const users = partUsers(key, scenes);
+/** Delete the component edited in the scene `name`, unless something uses it: then what does. */
+export function deletePart(name: string): string | undefined {
+  const users = partUsers(name);
   if (users.length > 0) return `used in ${users.join(", ")}`;
-  const { [key]: _gone, ...rest } = own;
-  return keep(rest);
+  const { key, host } = partAt(name);
+  if (host === undefined) {
+    const { [key]: _gone, ...rest } = own;
+    return keepParts(rest);
+  }
+  const scene = mineScenes()[host]?.scene;
+  if (scene === undefined) return undefined;
+  const { [key]: _gone, ...rest } = scene.components ?? {};
+  return saveMine(host, { ...scene, components: rest });
 }
+
+/** Whether a component is there only for another that uses it. */
+const isCarried = (key: string): boolean => ((here?.components?.[key] ?? own[key]) as Part | undefined)?.carried === true;
 
 /** The components that can go into what is being edited: not itself, nor one that holds it. */
 export function partsFor(editing: string | undefined, registry: Registry): [string, LibraryEntry][] {
-  return Object.entries(registry.entries ?? {}).filter(([key, entry]) => entry.group === "component" && (editing === undefined || (key !== editing && !componentsIn(entry.makes, registry).has(editing))));
+  return Object.entries(registry.entries ?? {}).filter(([key, entry]) => entry.group === "component" && !isCarried(key) && (editing === undefined || (key !== editing && !componentsIn(entry.makes, registry).has(editing))));
 }
 
 export const isPartUse = (made: Made, registry: Registry): boolean => isEntryUse(made) && registry.entries?.[made.use]?.group === "component";

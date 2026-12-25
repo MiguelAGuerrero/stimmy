@@ -230,7 +230,13 @@ function pictureWith(label: string, hooks: SlotsHooks, now: (value: Value) => Gi
     for (const h of [...handles].sort((a, b) => Number(isOn(a)) - Number(isOn(b)))) {
       const { min, max, per } = VALUES[h.value];
       const g = draw("g", { class: `slot-handle${isOn(h) ? " on" : ""}`, transform: `translate(${h.x.toFixed(1)} ${h.y.toFixed(1)})`, tabindex: 0, role: "slider", "aria-label": h.point === undefined ? h.value : `${h.value}, point ${h.point + 1}`, "aria-valuemin": min * per, "aria-valuemax": max * per, "aria-valuenow": +(h.now * per).toFixed(2), "data-value": h.value }, h.mark);
-      if (h.label !== undefined) g.append(draw("text", { x: h.label.dx, y: h.label.dy, "text-anchor": h.label.anchor }, h.label.text));
+      if (h.label !== undefined) {
+        // On its other side where the picture ends too soon for the word: about 7px a letter.
+        const { dx, dy, anchor, text } = h.label;
+        const long = Math.abs(dx) + 7 * text.length;
+        const over = anchor === "end" ? h.x < long : h.x + long > width;
+        g.append(draw("text", { x: over ? -dx : dx, y: dy, "text-anchor": over ? (anchor === "end" ? "start" : "end") : anchor }, text));
+      }
       g.addEventListener("keydown", (event) => {
         const by = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[(event as KeyboardEvent).key];
         if (by === undefined) return;

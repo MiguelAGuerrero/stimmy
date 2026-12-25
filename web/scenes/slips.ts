@@ -14,7 +14,7 @@ import { VOICE_GIVES, voiceInput, type VoiceGives } from "../ui/voices.ts";
 /** Every field of a T, each once: one missing, or one too many, is a type error. */
 type Fields<T> = Readonly<Record<keyof Required<T>, true>>;
 
-const SCENE: Fields<SceneDefinition> = { entities: true, templates: true, routes: true, inputs: true, root: true, beat: true };
+const SCENE: Fields<SceneDefinition> = { entities: true, templates: true, routes: true, inputs: true, root: true, beat: true, components: true, formulas: true };
 const BEAT: Fields<BeatDefinition> = { bpm: true, bar: true, setBy: true, barBy: true, leansTo: true };
 const PLACEMENT: Fields<Placement> = { definition: true, racks: true, position: true, parent: true, label: true, feeds: true, repeat: true };
 const ENTITY: Fields<EntityDefinition> = { components: true, order: true, blend: true, repeats: true, arrangements: true, effects: true, charts: true, properties: true, nodes: true, links: true, racks: true, feeds: true, exposes: true, reached: true, within: true, holding: true };
@@ -77,6 +77,10 @@ export function slipsIn(scene: SceneDefinition, registry: Registry): string[] {
     entity(name, placed.definition, placed.racks);
   }
   for (const [name, { definition, racks }] of Object.entries(scene.templates ?? {})) entity(name, definition, racks);
+  for (const [name, { makes, racks = {} }] of Object.entries(scene.components ?? {})) {
+    made(`the component ${name}`, makes as Made);
+    for (const [key, it] of Object.entries(racks)) rack(`the component ${name}: the motion ${key}`, it);
+  }
 
   let world: Scene;
   try {

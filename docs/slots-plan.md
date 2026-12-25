@@ -151,3 +151,5 @@ A value in no layout has none of these. A selector read in a formula (`previous`
 - Deleting a component in use is refused, saying where it is used (as built; the plan was to write its contents out there).
 - Links inside a component (a pulse on an Eye's pupil) travel with it.
 - The budget of 2,000 copies an entity stays, counted through every level.
+
+**As built** (step 488): a component, and a formula of one's own, is the scene's it was made in, and is offered in others only once published (`docs/scene-local-plan.md`).

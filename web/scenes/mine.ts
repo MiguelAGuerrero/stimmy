@@ -100,6 +100,23 @@ export function mineScenes(): Record<string, MineEntry> {
   }
 }
 
+/** Change every scene kept by `change`, and keep those it changes, when they were last edited left as it was. What cannot be kept stays as it is. */
+export function rewriteMine(change: (scene: SceneDefinition) => SceneDefinition): void {
+  const all = mineScenes();
+  let changed = false;
+  for (const [name, entry] of Object.entries(all)) {
+    try {
+      const scene = change(entry.scene);
+      if (scene === entry.scene) continue;
+      all[name] = { ...entry, scene };
+      changed = true;
+    } catch { /* one that cannot be read is left */ }
+  }
+  try {
+    if (changed) keep(all);
+  } catch { /* storage full or refused: tried again when it is next opened */ }
+}
+
 function keep(all: Record<string, MineEntry>): void {
   localStorage.setItem(KEY, JSON.stringify(all));
 }

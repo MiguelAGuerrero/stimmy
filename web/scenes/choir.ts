@@ -1,6 +1,6 @@
 // Choir: six singers by candlelight under a rose window (docs/voices-case-studies.md).
 // They are one Singer, a component with its states and its voice
-// (src/library/singer.ts), held six times by a layout that says by a formula
+// (singer.ts), the scene's own, held six times by a layout that says by a formula
 // where each stands and what its hue and its part are. Each knows only its own
 // part and whether the nearest to it are singing. That is all there is; how a
 // song starts, goes along them both ways, meets, dies out and comes round
@@ -25,6 +25,7 @@ import type { Harmony } from "../sources/harmony.ts";
 import { DEFAULT_INPUTS, HARMONY } from "../vocabulary.ts";
 import { colour, played, soundOf, TAPPED } from "./build.ts";
 import { backdrop, everywhere } from "./pictured.ts";
+import { SINGER } from "./singer.ts";
 
 /** How fast the song goes, in beats a minute: a note a beat, a chord a bar, and round again after eight. */
 const TEMPO = 75;
@@ -86,7 +87,7 @@ const CHOIRED: EntityDefinition = {
   },
   order: ["reach", "wall", "halo", "stones", "frame", "window", "petals", "tracery", "eye", "eye light", "floor", "pillars", "shafts", "pools", "warmth", "singers", "motes"],
   arrangements: {
-    // Six of one Singer (src/library/singer.ts), told apart by which each is.
+    // Six of one Singer (singer.ts), told apart by which each is.
     singers: {
       count: COUNT,
       steps: [{ set: { row: "floor(i / 2)", side: "2 * (i % 2) - 1", x: "side * (33 + 62 * row)", y: "173 + 4.5 * row * (row + 1)", scale: "pick(i + 1, 0.94, 0.9, 1.02, 0.96, 1.1, 1.08, 1, 1)" } }],
@@ -175,5 +176,6 @@ const SUNG: typeof HARMONY = { harmony: { ...HARMONY.harmony!, chords: SONG } };
 export const CHOIR = {
   inputs: { ...DEFAULT_INPUTS, ...SUNG },
   beat: { bpm: TEMPO },
+  components: { singer: SINGER },
   entities: { choir: { definition: CHOIRED, racks: Object.keys(CHOIRED.racks!), position: { x: 0, y: 0 } } },
 } satisfies SceneDefinition;

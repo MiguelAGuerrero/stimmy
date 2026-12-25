@@ -4,7 +4,7 @@
 // functions. Data in and data out: where a value is written, what it gives
 // each copy, what may be read there.
 
-import { isCurve as isPlainCurve, ALONG_SHAPE, namesIn, parseFormula, type Expr, pointOf, arrange, CONSTANTS, controlsOf, evaluate, withOwn, COPY_WORDS, PATH_RESTS, type Made, EMITTED, THROWN_AT_MOST, isBehaviour, type Arrangement, type Emits, PARENT_WORDS, NEAR, NEIGHBOURS, FAR_WORDS, motionWords, playedInput, rackWords, wordsOfMotion, inputShape, SENSE_WORDS, SENSES_AT_REST, FUNCTIONS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type PathSettings, type Formula, type OwnFunction, type Registry } from "../../src/scene/index.ts";
+import { isCurve as isPlainCurve, ALONG_SHAPE, namesIn, parseFormula, type Expr, pointOf, arrange, CONSTANTS, controlsOf, evaluate, withOwn, COPY_WORDS, PATH_RESTS, type Made, EMITTED, THROWN_AT_MOST, isBehaviour, type Arrangement, type Emits, PARENT_WORDS, NEAR, NEIGHBOURS, FAR_WORDS, motionWords, playedInput, rackWords, wordsOfMotion, inputShape, SENSE_WORDS, SENSES_AT_REST, FUNCTIONS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type PathSettings, type Formula, type OwnFunction, type OwnFunctions, type Registry } from "../../src/scene/index.ts";
 import { unitOf, type Unit } from "./formula-units.ts";
 
 /** A value that may be a formula: a property of what a group's copies hold. */
@@ -13,6 +13,8 @@ export interface FormulaAt {
   readonly property: string;
   readonly group: string;
   readonly root: ArrangementRoot;
+  /** The functions that may be called there: the group's own, over the scene's. */
+  readonly functions: OwnFunctions;
   /** The group's control for the shape, and the property's key on it. */
   readonly component: string;
   readonly key: string;
@@ -50,6 +52,10 @@ export interface FormulaAt {
  * for it is not one). Undefined for anything else: a group's place, which no copy reads.
  */
 export function formulaAt(definition: EntityDefinition, property: string, registry: Registry): FormulaAt | undefined {
+  const at = foundAt(definition, property, registry);
+  return at === undefined ? undefined : { ...at, functions: { ...registry.functions, ...at.root.functions } };
+}
+function foundAt(definition: EntityDefinition, property: string, registry: Registry): Omit<FormulaAt, "functions"> | undefined {
   const components = definition.components ?? {};
   const component = Object.keys(components).filter((name) => property.startsWith(`${name}.`)).sort((a, b) => b.length - a.length)[0];
   const use = component === undefined ? undefined : components[component];
@@ -147,7 +153,7 @@ function heldIn(root: ArrangementRoot, at: readonly (string | number)[], registr
   const [thrower] = levels.filter((level) => level.emits !== undefined).slice(-1);
   // A curve with nothing along it is one thing, not the copies it is traced through: a ring's radius is one number.
   const written = readAt(root, at);
-  const bent = typeof written === "string" && namesIn(withOwn(written, root.functions)).some((name) => ALONG_CURVE.includes(name));
+  const bent = typeof written === "string" && namesIn(withOwn(written, { ...registry.functions, ...root.functions })).some((name) => ALONG_CURVE.includes(name));
   const last = levels.filter((level) => bent || !isPlainCurve(level, registry)).at(-1);
   const count = last === undefined ? 1 : atCount(last);
   const words = [...(count > 1 ? COPY_WORDS : []), ...(thrower === undefined ? [] : EMITTED), ...(levels.length > 1 ? PARENT_WORDS : [])];
@@ -187,7 +193,7 @@ function rootWith(at: FormulaAt, root: ArrangementRoot, formula: Formula, regist
   const [where, name] = [at.at.slice(0, -1), String(at.at.at(-1))];
   const path = (readAt(root, where) ?? {}) as PathSettings;
   const { [name]: _was, ...rest } = path.formulas ?? {};
-  const gave = typeof formula === "number" ? formula : placeGives(formula, { ...copyAtRest(at, 0, at.copies.length), ...at.given }, root.functions);
+  const gave = typeof formula === "number" ? formula : placeGives(formula, { ...copyAtRest(at, 0, at.copies.length), ...at.given }, at.functions);
   const formulas = typeof formula === "number" ? rest : { ...rest, [name]: { is: formula, gave } };
   const { formulas: _had, ...bare } = path;
   return writtenAt(root, where, { ...bare, [name]: gave, ...(Object.keys(formulas).length === 0 ? {} : { formulas }) }) as ArrangementRoot;
@@ -204,7 +210,7 @@ function placeGives(formula: string, given: Readonly<Record<string, number>>, fu
  * numbers, and what reads it follows. One whose number was since set by hand (dragged on the scene) is a number
  * again; one that can no longer be worked out keeps what it last gave.
  */
-export function settled(definition: EntityDefinition): EntityDefinition {
+export function settled(definition: EntityDefinition, known?: OwnFunctions): EntityDefinition {
   let changed = false;
   const walk = (thing: unknown, functions: ArrangementRoot["functions"]): unknown => {
     if (Array.isArray(thing)) {
@@ -241,7 +247,7 @@ export function settled(definition: EntityDefinition): EntityDefinition {
     const { formulas: _had, ...bare } = next;
     return { ...out, path: Object.keys(formulas).length === 0 ? bare : { ...bare, formulas } };
   };
-  const arrangements = Object.fromEntries(Object.entries(definition.arrangements ?? {}).map(([name, root]) => [name, walk(root, root.functions) as ArrangementRoot]));
+  const arrangements = Object.fromEntries(Object.entries(definition.arrangements ?? {}).map(([name, root]) => [name, walk(root, { ...known, ...root.functions }) as ArrangementRoot]));
   return changed ? { ...definition, arrangements } : definition;
 }
 type Range = readonly [number, number];
@@ -306,7 +312,7 @@ export function roomed(definition: EntityDefinition, registry: Registry): Entity
         const { kind } = slots.find((slot) => slot.key === key && slot.at.at(-2) === "emits")!;
         const written = emits[key] ?? 0;
         const more = moves.reduce((sum, { to, scale }) => (to === `${component}.${key}` ? sum + Math.max(0, scale ?? 1) : sum), 0);
-        const top = typeof written === "number" ? written : rangeOf(parseFormula(withOwn(written, root.functions)))[1];
+        const top = typeof written === "number" ? written : rangeOf(parseFormula(withOwn(written, { ...registry.functions, ...root.functions })))[1];
         return Number.isFinite(top) ? top + more : kind.range!.max;
       };
       // With numbers alone it has what it was given.
@@ -334,10 +340,10 @@ export function withFormula(definition: EntityDefinition, at: FormulaAt, formula
 }
 
 /** Whether `formula` at `at` is a curve along the shape. */
-export const isCurve = (at: FormulaAt, formula: Formula, functions: ArrangementRoot["functions"] = at.root.functions): boolean => at.curve !== undefined && typeof formula === "string" && namesIn(withOwn(formula, functions)).includes(ALONG_SHAPE);
+export const isCurve = (at: FormulaAt, formula: Formula, functions: ArrangementRoot["functions"] = at.functions): boolean => at.curve !== undefined && typeof formula === "string" && namesIn(withOwn(formula, functions)).includes(ALONG_SHAPE);
 
 /** What `formula` at `at` gives each copy (one number for a shape that is not one of several), worked out as the scene would; throws, saying why, where it cannot be. */
-export function across(at: FormulaAt, formula: Formula, registry: Registry, functions: ArrangementRoot["functions"] = at.root.functions): number[] {
+export function across(at: FormulaAt, formula: Formula, registry: Registry, functions: ArrangementRoot["functions"] = at.functions): number[] {
   if (typeof formula === "string" && formula.trim() === "") throw new Error("nothing is written");
   if (at.context === "place") {
     if (typeof formula === "number") return at.copies.map(() => formula);
@@ -402,7 +408,8 @@ export function namesAt(at: FormulaAt): Named[] {
     ...at.others.map(({ key }) => ({ name: key, of: "value" as const })),
     // A neighbour's values, where there is one: a copy among several, reading what the shape has.
     ...(at.context === "copies" && at.words.length > 0 ? NEIGHBOURS.filter((which) => which !== "nearest" || !at.words.includes("parent.index")).flatMap((which) => at.others.filter(({ key }) => !PLACES.includes(key)).map(({ key }) => ({ name: `${which}.${key}`, of: "selector" as const }))) : []),
-    ...Object.entries(at.root.functions ?? {}).map(([name, fn]) => ({ name, of: "own" as const, takes: fn.params.length })),
+    // One of a component's, made for it alone, is named by it too ("part-3 early"): no formula can write that.
+    ...Object.entries(at.functions).filter(([name]) => /^\w+$/.test(name)).map(([name, fn]) => ({ name, of: "own" as const, takes: fn.params.length })),
     ...(at.scene.length === 0 ? [] : [...at.racks].filter(([name, ref]) => !name.includes(".") || at.racks.get(name.split(".")[0]!) !== ref).map(([name]) => ({ name, of: "named" as const }))),
     ...Object.entries(FUNCTIONS).map(([name, fn]) => ({ name, of: "function" as const, takes: fn.arity })),
     ...Object.keys(CONSTANTS).map((name) => ({ name, of: "constant" as const })),
