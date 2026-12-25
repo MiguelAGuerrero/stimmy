@@ -1,145 +1,201 @@
-// Light show: a mirror ball over a floor, and what it throws. The beams are
-// long triangles of light from behind it (Screen, so where two cross they are
-// brighter than either), the spots are what they land on, sweeping over a floor
-// drawn wide and low, and the ball is a grid of mirrors clipped to a disc, each
-// catching the light in its own time.
+// Light show: a mirror ball in a theatre, and nothing in the room is lit but
+// by it. Two lamps shine on the ball; every mirror on it sends its own spot
+// out, worked out as a real one does: which way it faces, as the ball turns,
+// is what it shows, where its spot falls (the curtain, or the floor) and
+// whether it flashes at whoever looks. So the spots go round the room with the
+// ball, twice as fast, in the lamps' colours, and none is placed by hand.
 //
-//   a tap     a step: the colours go on a fifth of the wheel, and all of it flashes
-//   a hold    the beams close to one, and the ball spins up; let go, they open
-//   a drag    aims the beams
-//   build-up  it throbs, and the sweeps go faster
-//   in time   four even taps, and the beams swing to the beat
+//   a tap     lights the mirror touched, and its spot with it; that lights the ones beside it on
+//             the ball's one long winding row, so light runs round the ball both ways and round the room
+//   a hold    haze: the ball spins up, and the rays are seen in it
+//   a drag    turns the ball on its cord; let go, it unwinds
+//   in time   four even taps, and it dances: the lamps change colour, and the ball swings to the beat
+//   enough    mirrors lit within a while, and the curtain opens on a night the spots go out into
+
+import { soundNumber } from "../../src/library/index.ts";
+import { chartRef, type Arrangement, type Chart, type Condition, type EntityDefinition } from "../../src/scene/index.ts";
+import { after, chartBy, colour, heldFor, IN_TIME, LETS_GO, looks, played, TAPPED, TAPS } from "./build.ts";
+import { backdrop, each, everywhere, sceneOf, sounding, surface } from "./pictured.ts";
+
+const R = 66;
+/** Where the ball hangs, and where the wall meets the floor. */
+const BALL = -84;
+const FLOOR = 128;
+
+// ---------------------------------------------------------------- the ball
 //
-// Relationships tried: light that adds, one turn at many rates, a step at each
-// beat that eases to where it goes, and a rhythm taken up by what is drawn.
+// Rows of mirrors from its top to its bottom, as many in each as go round
+// there; only the half that faces us is made, a mirror that goes out of sight
+// on the right coming in on the left. Which way one faces is `nx`, `ny`, `nz`:
+// right, down, and at us.
 
-import type { EntityDefinition, SceneDefinition } from "../../src/scene/index.ts";
-import { DEFAULT_INPUTS } from "../vocabulary.ts";
-import { BEHAVIOURS } from "../sources/voice.ts";
-import { colour, HELD, played, TAPPED, turning } from "./build.ts";
+const ROWS = [2, 5, 7, 9, 10, 10, 9, 7, 5, 2] as const;
+const MIRRORS = ROWS.reduce((sum, n) => sum + n, 0);
+const DEEP = 180 / ROWS.length;
+const starts = ROWS.map((_, row) => ROWS.slice(0, row).reduce((sum, n) => sum + n, 0));
+/** `of` each row, picked by `row`. */
+const byRow = (of: (row: number) => number) => ROWS.map((_, row) => `(row == ${row}) * ${of(row)}`).join(" + ");
+/** Where a lamp's light comes from, as `lx`, `ly`, `lz`: high on the left, and lower on the right. A mirror is given one of the two. */
+const LAMPS = { lx: [-0.66, 0.74], ly: [-0.5, -0.24], lz: [0.56, 0.63] } as const;
 
-const BEAMS = 9;
-const BALL = { y: -92, radius: 40 } as const;
+/** Which way mirror `at` faces, and where the light of its lamp goes from it: `rx`, `ry`, `rz`. What does not move is worked out once. */
+const faces = (at: string) => {
+  const lamp = (name: keyof typeof LAMPS) => `mix(${LAMPS[name][0]}, ${LAMPS[name][1]}, lamp)`;
+  return {
+    at,
+    row: starts.slice(1).map((from) => `(at >= ${from})`).join(" + "),
+    from: byRow((row) => starts[row]!),
+    many: byRow((row) => ROWS[row]!),
+    down: `rad(${DEEP} * (row + 0.5) - 90)`,
+    flat: "cos(down)",
+    ny: "sin(down)",
+    round: "pi * fract((at - from + 0.5) / many + turned) - pi / 2",
+    sl: "sin(round)",
+    cl: "cos(round)",
+    lamp: "hash(at * 3 + 1) > 0.5",
+    lx: lamp("lx"),
+    ly: lamp("ly"),
+    lz: lamp("lz"),
+    // Twice how squarely its lamp is on it.
+    lit: "(2 * flat * lx) * sl + (2 * flat * lz) * cl + 2 * ny * ly",
+    rx: "(flat * sl) * lit - lx",
+    ry: "ny * lit - ly",
+    rz: "(flat * cl) * lit - lz",
+    // How far it goes before it meets the wall behind the ball or the floor under it, and how far out from the wall that is.
+    goes: `min(700, min(deep / max(-rz, 0.02), ${FLOOR - BALL} / max(ry, 0.02)))`,
+    out: "max(0, deep + goes * rz)",
+    // Out in the room it is nearer us, so farther out and lower.
+    sx: "goes * rx * (1 + out / 420)",
+    sy: "goes * ry + 0.62 * out",
+    // None from a mirror its lamp is behind, nor from one that sends it over our heads.
+    // Nor one the ball itself is in front of.
+    shows: `clamp(3 * lit, 0, 1) * clamp(3.45 - goes / 200, 0, 1) * clamp((sx * sx + sy * sy) / 900 - ${(R * R) / 900}, 0, 1)`,
+  };
+};
+/** How far the ball has turned, by itself and on its cord, and how far behind it the wall is, or the night. */
+const MOVING = { turned: "turn + 0.6 * wound", deep: "150 + 130 * opens" };
+
+/** A corner of a mirror, half a mirror off its middle each way, as the ball's own curve has it. */
+const HALF = 0.93 / 2;
+const SIZE = 14;
+const corner = (n: number, across: 1 | -1, below: 1 | -1) => {
+  const level = `down + rad(${DEEP * HALF * below})`;
+  const beside = `(pi / many * ${HALF})`;
+  return {
+    [`x${n}`]: `(${R / SIZE} * (cos(${level}) * cos${beside} - flat)) * sl + (${(across * R) / SIZE} * cos(${level}) * sin${beside}) * cl - ${across * Math.SQRT1_2}`,
+    [`y${n}`]: `${R / SIZE} * (sin(${level}) - ny) - ${below * Math.SQRT1_2}`,
+  };
+};
+
 const MIRROR = "mirrors › mirror (each)";
+const SPOT = "mirrors › spot (each)";
+/** The lamps' two colours, gold and rose; as it dances they go by way of magenta to blue, and back. */
+const COOLS = "(130 * dances) * sways";
+const HUE = `mix(68, 350, lamp) - ${COOLS}`;
+/** Where on the ball lamp `k` is seen from here: halfway between it and us. */
+const seen = (k: 0 | 1) => {
+  const way = [LAMPS.lx[k], LAMPS.ly[k], LAMPS.lz[k] + 1] as const;
+  return way.map((one) => one / Math.hypot(...way)) as unknown as readonly [number, number, number];
+};
+/** How much of lamp `k` a mirror shows: no two are set quite alike, so they flash as they pass it. */
+const shine = (k: 0 | 1) => {
+  const [x, y, z] = seen(k);
+  return `max(0, (flat * (${x} + 0.2 * (hash(i + 0.3) - 0.5))) * sl + (flat * ${z}) * cl + ny * ${y} + 0.05 * (hash(i + 0.7) - 0.5)) ^ 16`;
+};
+const mirrors: Arrangement = {
+  count: MIRRORS,
+  path: { y: BALL },
+  steps: [{ set: { ...MOVING, ...faces("i"), x: `(${R} * flat) * sl`, y: `${R} * ny`, warm: shine(0), cool: shine(1) } }],
+  each: {
+    // Soft at its edge, as light is; on the curtain it falls in the folds.
+    spot: { kind: "disc", properties: {
+      x: "sx - x", y: "sy - y", radius: "4 + 0.012 * goes", tall: "1 - 0.6 * min(1, out / 20)", fillAmount: "0.62 * shows", shadowAmount: "0.55 * shows", shadowY: 0, shadowBlur: 9,
+      "fill.l": 0.86, "fill.c": 0.1, "fill.h": HUE, "shadow.l": 0.7, "shadow.c": 0.16, "shadow.h": HUE,
+    } },
+    mirror: { kind: "free", properties: {
+      radius: SIZE, corners: 4, ...corner(1, -1, 1), ...corner(2, -1, -1), ...corner(3, 1, -1), ...corner(4, 1, 1),
+      "fill.l": "0.3 + 0.13 * hash(i + 0.5) - 0.16 * cl + 0.7 * (warm + cool)", "fill.c": "0.035 + 0.09 * (warm + cool)", "fill.h": `(320 + 50 * hash(i + 0.9)) + 90 * warm + 20 * cool - ${COOLS}`,
+    } },
+  },
+};
+
+/** The rays the haze shows: some of the mirrors', from the ball to where their spots are. */
+const RAYS = 16;
+const rays: Arrangement = {
+  count: RAYS,
+  path: { y: BALL, opacity: 0.22 },
+  steps: [{ set: { ...MOVING, ...faces(`floor((i + 0.5) * ${MIRRORS / RAYS})`), far: "sqrt(sx * sx + sy * sy)", angle: "deg(atan2(sy, sx))" } }],
+  each: { ray: each("streak", [0.82, 0.1, HUE], [0.5, 0.15, HUE], { frame: 3, x: "0.55 * far", angle: 90, radius: "0.8 * far", stretch: 0.26, alpha: "shows" }) },
+};
+
+// ---------------------------------------------------------------- the house
+
+/** Half of the curtain, from the middle out. */
+const curtain = (side: 1 | -1) => surface("velvet", [0.36, 0.14, 12], [0.07, 0.035, 345], { repeat: 330, stretch: 2, x: side * 1400, y: FLOOR - 700 });
+/** And the same in the floor's polish. */
+const reflected = (side: 1 | -1) => ({ ...curtain(side), properties: { ...curtain(side).properties, y: { rest: FLOOR + 700 }, alpha: { rest: 0.2 } } });
+
+const LIT = "mirrors (path)";
+/** One that is touched, or beside one lit on the winding row, is lit in turn, then spent for a while: a run of light each way, and two that meet put each other out. */
+const RUNS: Chart = (() => {
+  const beside = (of: "previous" | "next"): Condition => ({ of, read: chartRef(LIT, "lit"), test: ">", at: 0.5, ago: 0.04 });
+  const chart = chartBy({
+    all: { at: [0, 0] },
+    quiet: { at: [0, 0], in: "all", comes: 0.8, goes: [{ to: "lit", when: [TAPS, beside("previous"), beside("next")] }] },
+    lit: { at: [240, 0], in: "all", comes: 0.05, goes: [{ to: "spent", when: [after(0.22)] }] },
+    spent: { at: [120, 160], in: "all", comes: 0.7, goes: [{ to: "quiet", when: [after(1)] }] },
+  });
+  return { ...chart, states: { ...chart.states, all: { ...chart.states.all!, does: { charge: -0.03 } }, lit: { ...chart.states.lit!, does: { charge: 0.022 } } }, values: { charge: { name: "charge", start: 0 } } };
+})();
+const ENOUGH: Condition = { read: chartRef(LIT, "charge"), test: ">", at: 0.8 };
 
 export const RIG = {
   components: {
-    haze: { kind: "glow", properties: { spread: { rest: 170 }, strength: { rest: 0.16 }, y: { rest: -40 }, ...colour("fill", 0.45, 0.17, 290) } },
-    floor: { kind: "disc", properties: { radius: { rest: 235 }, tall: { rest: 0.3 }, y: { rest: 150 }, ...colour("fill", 0.17, 0.05, 285) } },
-    // Where all the beams come from: aimed as one.
-    head: { kind: "pivot", properties: { y: { rest: BALL.y } } },
-    cord: { kind: "line", properties: { length: { rest: 120 }, width: { rest: 1.5 }, angle: { rest: -90 }, y: { rest: BALL.y - 30 }, alpha: { rest: 0.5 }, ...colour("fill", 0.6, 0.03, 280) } },
-    ball: { kind: "disc", properties: { radius: { rest: BALL.radius }, y: { rest: BALL.y }, ...colour("fill", 0.3, 0.05, 285) } },
-    halo: { kind: "glow", properties: { y: { rest: BALL.y }, spread: { rest: 44 }, strength: { rest: 0.22, maxRate: 5 }, ...colour("fill", 0.8, 0.1, 290) } },
-    voice: played(BEHAVIOURS.Skip!, undefined, { level: 0.6, note: 50, wave: 2, bright: 2200 }),
-    kick: { kind: "voice", strikes: ["step"], properties: { level: { rest: 0 }, note: { rest: 38 }, wave: { rest: 0 }, bright: { rest: 1800 }, strike: { rest: 0.9 }, ring: { rest: 0.45 } } },
+    reach: everywhere,
+    night: backdrop(0.15, 0.06, 275),
+    stars: surface("stars", [0.95, 0.03, 80], [0.5, 0.13, 290], { repeat: 330, alpha: 0 }),
+    dawn: { kind: "glow", properties: { spread: { rest: 120 }, stretch: { rest: 4 }, strength: { rest: 0.7 }, y: { rest: FLOOR }, ...colour("fill", 0.45, 0.14, 330) } },
+    left: curtain(-1),
+    right: curtain(1),
+    floor: { kind: "free", properties: { radius: { rest: 700 }, corners: { rest: 4 }, stretch: { rest: 5 }, tall: { rest: 0.6 }, y: { rest: FLOOR + 297 }, ...colour("fill", 0.1, 0.03, 330) } },
+    "left below": reflected(-1),
+    "right below": reflected(1),
+    // The ball in the floor's polish.
+    polish: { kind: "glow", properties: { spread: { rest: 34 }, tall: { rest: 2.6 }, strength: { rest: 0.22 }, y: { rest: FLOOR + 110 }, ...colour("fill", 0.5, 0.08, 340) } },
+    haze: { kind: "glow", properties: { spread: { rest: 120 }, radius: { rest: 40 }, strength: { rest: 0.16 }, y: { rest: BALL }, ...colour("fill", 0.45, 0.1, 345) } },
+    cord: { kind: "line", properties: { length: { rest: 700 }, width: { rest: 1.5 }, angle: { rest: -90 }, y: { rest: BALL - R }, alpha: { rest: 0.35 }, ...colour("fill", 0.5, 0.03, 340) } },
+    ball: { kind: "disc", properties: { radius: { rest: R }, y: { rest: BALL }, ...colour("fill", 0.07, 0.03, 320) } },
+    glass: played({ slots: { touch: { how: "Once", spot: "hit" }, go: { how: "Echo", spot: "hit" } }, bends: { across: [{ to: "pitch", amount: 0.5 }], up: [{ to: "brightness", amount: 0.4 }] } }, undefined, { level: 0.42, note: 69, wave: soundNumber("glass"), bright: 9000, space: 0.8, echo: 0.4 }),
+    bowed: sounding("strings", 0.05, 1600, 45),
+    choir: sounding("choir", 0, 2600, 57),
+    drum: { kind: "voice", strikes: ["step"], properties: { level: { rest: 0 }, note: { rest: 50 }, wave: { rest: soundNumber("drum") }, bright: { rest: 2600 }, strike: { rest: 0 }, ring: { rest: 0.6 } } },
   },
-  order: ["haze", "floor", ...Array.from({ length: 7 }, (_, i) => `spot ${i + 1}`), ...Array.from({ length: BEAMS }, (_, i) => `beam ${i + 1}`), "cord", "halo", "ball", "mirrors"],
-  arrangements: {
-    // The ball's own: rows of small squares, clipped to it. Going along, they pass across it.
-    mirrors: {
-      count: 81,
-      path: { clip: "inside", y: BALL.y },
-      steps: [{ use: "grid", knobs: { columns: 9, gap: 9.6 } }, { use: "twinkle", knobs: { amount: 0.55, period: 1.3 } }],
-      each: { mirror: { kind: "form", properties: { radius: 5.6, points: 4, pinch: 14, round: 14, "fill.l": "0.55 + 0.4 * hash", "fill.c": 0.09, "fill.h": 285, alpha: 0.6 } } },
-      reach: { hit: { delay: { along: "chance", points: [{ at: 0, value: 0 }, { at: 1, value: 0.25 }] } } },
-    },
-  },
-  repeats: {
-    // A beam: a triangle, its point at the ball. Fanned over the lower half, each swaying at a rate of its own.
-    beam: {
-      count: BEAMS,
-      components: {
-        arm: { kind: "pivot", parent: "head" },
-        beam: { kind: "polygon", parent: "arm", blend: "screen", properties: { sides: { rest: 3 }, radius: { rest: 200 }, stretch: { rest: 0.1 }, y: { rest: 200 }, alpha: { rest: 0.4 }, ...colour("fill", 0.55, 0.2, 0) } },
-      },
-      nodes: {
-        fanAt: { op: "add", a: "@share", b: -0.5 + 0.5 / BEAMS },
-        fanned: { op: "multiply", a: "fanAt", b: "fan" },
-        rateBy: { op: "multiply", a: "@share", b: 0.9 },
-        rate: { op: "add", a: "rateBy", b: 0.6 },
-        swayAt: { op: "multiply", a: "sweep", b: "rate" },
-        swayFrom: { op: "add", a: "swayAt", b: "@share" },
-        swayWave: { op: "wave", x: "swayFrom", shape: "sine" },
-        sway: { op: "add", a: "swayWave", b: -0.5 },
-        swayed: { op: "multiply", a: "sway", b: "loose" },
-        aim: { op: "add", a: "fanned", b: "swayed" },
-        hue: { op: "multiply", a: "@share", b: 300 },
-      },
-      links: [
-        { from: "aim", to: "arm.angle", scale: 1 },
-        { from: "hue", to: "beam.fill.h", scale: 1 },
-        { from: "shift", to: "beam.fill.h", scale: 1, transition: { duration: 0.4, curve: "easeOut" as const } },
-        { from: "flare.amount", to: "beam.alpha", scale: 0.45 },
-        { from: "flare.amount", to: "beam.stretch", scale: 0.05 },
-        { from: "throb", to: "beam.alpha", scale: -0.4 },
-      ],
-    },
-    // What lands on the floor: wide and low, on paths of two rates.
-    spot: {
-      count: 7,
-      components: { spot: { kind: "glow", clip: "inside" as const, properties: { spread: { rest: 30 }, tall: { rest: 0.34 }, strength: { rest: 0.6, maxRate: 5 }, y: { rest: 144 }, ...colour("fill", 0.65, 0.21, 0) } } },
-      nodes: {
-        fxBy: { op: "multiply", a: "@share", b: 1.1 },
-        fx: { op: "add", a: "fxBy", b: 0.6 },
-        fyBy: { op: "multiply", a: "@share", b: -1.1 },
-        fy: { op: "add", a: "fyBy", b: 1.9 },
-        acrossTurn: { op: "multiply", a: "sweep", b: "fx" },
-        downTurn: { op: "multiply", a: "sweep", b: "fy" },
-        acrossAt: { op: "add", a: "acrossTurn", b: "@share" },
-        downAt: { op: "add", a: "downTurn", b: "@share" },
-        acrossWave: { op: "wave", x: "acrossAt", shape: "sine" },
-        downWave: { op: "wave", x: "downAt", shape: "sine" },
-        acrossC: { op: "add", a: "acrossWave", b: -0.5 },
-        downC: { op: "add", a: "downWave", b: -0.5 },
-        x: { op: "multiply", a: "acrossC", b: "spanX" },
-        y: { op: "multiply", a: "downC", b: 70 },
-        hue: { op: "multiply", a: "@share", b: 360 },
-      },
-      links: [
-        { from: "x", to: "spot.x", scale: 1 },
-        { from: "y", to: "spot.y", scale: 1 },
-        { from: "hue", to: "spot.fill.h", scale: 1 },
-        { from: "shift", to: "spot.fill.h", scale: 1, transition: { duration: 0.4, curve: "easeOut" as const } },
-        { from: "flare.amount", to: "spot.strength", scale: 0.35 },
-        { from: "flare.amount", to: "spot.spread", scale: 18 },
-      ],
-    },
-  },
+  order: ["reach", "night", "stars", "dawn", "left", "right", "floor", "left below", "right below", "polish", "haze", "rays", "cord", "ball", "mirrors"],
+  arrangements: { rays, mirrors },
   properties: {},
-  nodes: {
-    // The sweeps' clock: 0.1 turns a second, up to 0.35 with build-up.
-    hurry: { op: "multiply", a: "mod", b: 0.25 },
-    pace: { op: "add", a: "hurry", b: 0.1 },
-    ...turning("sweep", "pace"),
-    // How far the beams fan, in degrees, and how loosely each sways: held, they close to one.
-    held: { op: "clamp", x: "gather.amount", min: 0, max: 1 },
-    fan: { op: "mix", a: 150, b: 7, t: "held" },
-    loose: { op: "mix", a: 34, b: 3, t: "held" },
-    spanX: { op: "mix", a: 340, b: 40, t: "held" },
-    // A build-up makes it throb, as deep as it is up: twice a second, kept under the three flashes a second that can harm.
-    ...turning("flicker", 2),
-    flick: { op: "wave", x: "flicker", shape: "sine" },
-    throb: { op: "multiply", a: "flick", b: "mod" },
-    // A colour step at each tap: 72 degrees on.
-    landed: { preset: "gate", input: "hit" },
-    stepBy: { op: "multiply", a: "landed.on", b: 72 },
-    shiftWas: { op: "previous", x: "shift" },
-    shift: { op: "add", a: "shiftWas", b: "stepBy" },
+  nodes: { landed: { preset: "gate", input: "hit" } },
+  charts: {
+    "": chartBy({
+      house: { at: [0, 0], comes: 2.5, goes: [{ to: "hazy", when: [heldFor(0.3)] }, { to: "dancing", when: [IN_TIME] }, { to: "open", when: [ENOUGH] }] },
+      hazy: { at: [260, 0], comes: 1.4, goes: [{ to: "house", when: [LETS_GO] }, { to: "open", when: [ENOUGH] }] },
+      dancing: { at: [0, 190], comes: 0.6, goes: [{ to: "open", when: [ENOUGH] }, { to: "house", when: [after(14)] }] },
+      open: { at: [260, 190], comes: 3.2, goes: [{ to: "house", when: [after(20)] }] },
+    }),
+    [LIT]: RUNS,
   },
-  links: [{ from: "shift", to: "haze.fill.h", scale: 1, transition: { duration: 0.8, curve: "easeOut" as const } }],
+  links: [],
   racks: {
-    flare: { ...TAPPED, on: "ball", moves: [{ to: "halo.strength", scale: 0.4 }, { to: "haze.strength", scale: 0.12 }, { to: "ball.radius", scale: 3 }] },
-    glints: { ...TAPPED, on: "mirrors (path)", knobs: { rise: 0.05, fall: 0.6 }, moves: [{ to: `${MIRROR}.fill.l`, scale: 0.3 }, { to: `${MIRROR}.alpha`, scale: 0.4 }] },
-    gather: { ...HELD, on: "ball", knobs: { build: 1.8, release: 1 }, moves: [{ to: "halo.spread", scale: 20 }, { to: "halo.strength", scale: 0.1 }] },
-    aims: { behaviour: "eases", on: "head", in: { to: "dragAcross" }, knobs: { time: 0.2 }, moves: [{ to: "head.angle", scale: -55 }] },
-    turns: { behaviour: "spins", on: "mirrors (path)", in: { speed: 0.06 }, adds: { speed: [{ from: "gather.amount", amount: 0.5 }] }, moves: [{ to: "mirrors (path).along", scale: 1 }] },
-    dances: { behaviour: "swing", on: "ball", in: { beat: "hit" }, knobs: { depth: 1, lapse: 2.5, settle: 0.5 }, moves: [{ to: "head.angle", scale: 26 }, { to: "ball.x", scale: 9 }, { to: "mirrors (path).x", scale: 9 }, { to: "halo.x", scale: 9 }] },
+    runs: looks(LIT, "lit", MIRROR, [{ to: `${MIRROR}.fill.l`, scale: 0.8 }, { to: `${SPOT}.radius`, scale: 9 }, { to: `${SPOT}.fill.l`, scale: 0.14 }, { to: `${SPOT}.shadowBlur`, scale: 14 }]),
+    mists: looks("", "hazy", "haze", [{ to: "rays (path).opacity", scale: 0.4 }, { to: "haze.strength", scale: 0.12 }, { to: "haze.spread", scale: 50 }, { to: "bowed.level", scale: 0.3 }, { to: "bowed.bright", scale: 1800 }]),
+    dances: looks("", "dancing", "haze", [{ to: "rays (path).opacity", scale: 0.25 }, { to: "drum.strike", scale: 0.9 }, { to: "bowed.level", scale: 0.1 }]),
+    opens: looks("", "open", "stars", [{ to: "stars.alpha", scale: 0.9 }, ...["left.x", "left below.x"].map((to) => ({ to, scale: -160 })), ...["right.x", "right below.x"].map((to) => ({ to, scale: 160 })), { to: "floor.fill.h", scale: -50 }, { to: "floor.fill.l", scale: 0.03 }, { to: "haze.fill.h", scale: -60 }, { to: "polish.strength", scale: 0.1 }, { to: "choir.level", scale: 0.3 }]),
+    turn: { behaviour: "spins", on: "ball", in: { speed: 0.02 }, adds: { speed: [{ from: "mists.amount", amount: 0.09 }, { from: "dances.amount", amount: 0.05 }, { from: "mod", amount: 0.1 }] }, moves: [{ to: "stars.slideX", scale: 60 }] },
+    wound: { behaviour: "eases", on: "ball", in: { to: "dragAcross" }, knobs: { time: 0.5 }, moves: [{ to: "cord.width", scale: 0.2 }] },
+    sways: { behaviour: "breathes", on: "haze", knobs: { period: 7 }, moves: [{ to: "haze.fill.h", scale: -40 }, { to: "haze.strength", scale: 0.03 }] },
+    beat: { ...TAPPED, on: "ball", knobs: { rise: 0.04, fall: 0.6 }, moves: [{ to: "haze.strength", scale: 0.12 }, { to: "polish.strength", scale: 0.12 }] },
+    swings: { behaviour: "swing", on: "ball", in: { beat: "hit" }, knobs: { depth: 1, lapse: 2.5, settle: 0.8 }, moves: [...["ball.x", "mirrors (path).x", "rays (path).x", "haze.x"].map((to) => ({ to, scale: 16 })), { to: "polish.x", scale: 12 }, { to: "cord.x", scale: 16 }, { to: "cord.angle", scale: 1.3 }] },
   },
   exposes: { properties: [], events: { step: { when: "landed.on" } } },
 } as const satisfies EntityDefinition;
 
-export const LIGHT_SHOW = {
-  inputs: DEFAULT_INPUTS,
-  entities: { rig: { definition: RIG, racks: ["flare", "glints", "gather", "aims", "turns", "dances"], position: { x: 0, y: 0 }, label: "light rig" } },
-} as const satisfies SceneDefinition;
+export const LIGHT_SHOW = sceneOf("rig", RIG);

@@ -5529,3 +5529,19 @@ The owner found the canvas a flat block of colour with the drawer up. What the v
 - What each is there to show is tested (`test/examples.test.ts`). The test of a layout's sizes gives a group its entity's motions, which its formulas may read (`test/well-formed.test.ts`).
 
 Checked: type check, tests, build; by touch on an emulated iPhone 13, in the editor, and at 1300 wide; the sound recorded and measured, not listened to. Not tried on a real phone.
+
+### Step 447: Light show made again (the owner: "Revamp light show"; "The lights look tacky and don't mesh well into the ball")
+
+The beams were flat triangles laid over the ball, in every colour, and the spots went their own way. Now nothing in the room is lit but by the ball (`web/scenes/light-show.ts`).
+
+- **A globe of 66 mirrors that turns**: each is cut to the ball's curve. Only the half that faces us is made; one that goes out of sight on the right comes in on the left.
+- **A spot is its mirror's**: two lamps, gold and rose, shine on the ball, and which way a mirror faces gives both what it shows and where its light falls, the curtain or the floor. So the spots go round with the ball, in the lamps' colours, and none is placed by hand. 16 of the mirrors have a ray too, faint until there is haze.
+- **A theatre**: velvet curtains, the same in the floor's polish, and a night behind. `velvet` is a new surface among the images (`web/render/images/velvet.py`).
+- **What it does**: a tap lights a mirror, and light runs from it along the ball's winding row both ways, each mirror's spot with it; two runs that meet put each other out. A hold brings haze and spins it up. A drag turns it on its cord, and it unwinds. Four even taps and it dances: the lamps go to blue, it swings, a drum to each tap. Enough mirrors lit within a while and the curtain opens, the spots going farther out into the night; it closes by itself.
+- **Sound**: glass to the touch, strings in the haze, a choir as the curtain opens.
+- **A layout may be placed by a motion's name** (`wordsAtRest`, `src/scene/senses.ts`): "turn" in a step's formula was refused wherever a group's copies are laid out at rest, for its guide, its reach and its states.
+- **A motion a formula reads stays** when what it moved is taken away (`withoutComponent`, `web/ui/compose.ts`): the ball's turn also slides the stars, and without them it went, and the ball could not be made.
+
+A step costs about 1.2 ms here, a few times Moonrise's, most of it the mirrors' formulas.
+
+Checked: type check, tests (`test/light-show.test.ts`), build; at phone size, 1440 and 2560 wide, and opened in the editor, in a headless browser. Not listened to, nor tried on a real phone.

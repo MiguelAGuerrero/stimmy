@@ -33,7 +33,7 @@ The `image` kind has a size, a picture, a version, how far it has dissolved, how
 
 ## As built (step 443): surfaces and fills
 
-- **A surface** is an image with no seam (`SURFACES`, `src/library/images.ts`: stars, high cloud, pool light, marble, paper, foil, opal): the component is a window on it, `repeat` its size, `slideX` and `slideY` where it is, so a sky drifts and a sea's light moves while the window stays.
+- **A surface** is an image with no seam (`SURFACES`, `src/library/images.ts`: stars, high cloud, pool light, marble, paper, foil, opal, and velvet since step 447): the component is a window on it, `repeat` its size, `slideX` and `slideY` where it is, so a sky drifts and a sea's light moves while the window stays.
 - **Foil and opal give light back** by where it comes from: `shine`, a turn, run by a motion or a drag.
 - **A fill is a surface clipped inside** the shape or the group drawn just before it: `clip: "inside"`, as any layer. A ring of petals is filled as one leaf of foil. Nothing new was needed for it.
 - Four scenes, `web/scenes/surfaces.ts`: Moonrise, Ink, Tide, Gilt. They are in the mockup too; the rest of its 17 are not made.

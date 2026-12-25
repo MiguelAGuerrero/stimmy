@@ -115,7 +115,7 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   blast: { label: "Blast", about: "a ball of fire: tap to set one off, hold to wind it up and let go", scene: BLAST },
   incense: { label: "Incense", about: "one thread of smoke over a bowl: tap to ring it, hold for mist, drag to lean the smoke", scene: INCENSE },
   cloud: { label: "Cloud", about: "a cloud to press: hold to wring the rain from it, let go for a rainbow", scene: CLOUD },
-  lights: { label: "Light show", about: "a mirror ball and beams that mix on the floor: tap in time and they swing to it, hold to gather them into one", scene: LIGHT_SHOW },
+  lights: { label: "Light show", about: "a mirror ball in a theatre, each spot in the room thrown by one of its mirrors: tap for a run of light round it, hold for haze, drag to turn it, tap in time and it dances; enough light opens the curtain", scene: LIGHT_SHOW },
   tessellation: { label: "Tessellation", about: "a tiling that becomes others: tap for a wave from the tile touched, hold to fold stars into hexagons, drag to lean it", scene: TESSELLATION },
   ripples: { label: "Ripples", about: "a pond at night, with lilies and a koi: tap to throw a stone, hold for rain, drag to call the koi", scene: RIPPLES },
   hum: { label: "Hum", about: "the circle with a voice: its sound breathes, brightens and drops with it, and its petals show how loud; tap, hold, drag, a bar of four beats", scene: HUM },

@@ -9,6 +9,7 @@
 
 import { type Node } from "../core/index.ts";
 import type { Registry } from "./entity.ts";
+import { CONSTANTS } from "./formula.ts";
 import { atRest, isLive, type Emit, type Live, type Sums, type Val, type Vals } from "./live.ts";
 
 /** The words, and what each is while nothing plays: a tap long ago, no finger, the first moment. */
@@ -113,6 +114,21 @@ export function sensesOf(use: object, registry: Pick<Registry, "senses" | "entri
     put(`${what}.x`, sums.divide(sums.add(sums.multiply(dx, cos), sums.multiply(dy, sin)), by));
     put(`${what}.y`, sums.divide(sums.subtract(sums.multiply(dy, cos), sums.multiply(dx, sin)), by));
   }
+  return out;
+}
+
+/**
+ * Every word written in `use`, at rest, among a copy's numbers as a motion's name is: for what lays a group out by itself
+ * (its guide, where its copies are) and is not told the entity's motions, which come to nothing while nobody plays.
+ * They come before all else a formula reads, so only a word that nothing else is is read so.
+ */
+export function wordsAtRest(use: object): Vals {
+  const out: Record<string, Val> = {};
+  const read = (thing: unknown): void => {
+    if (typeof thing === "string") for (const name of thing.match(/[A-Za-z_][\w.]*/g) ?? []) if (!Object.hasOwn(CONSTANTS, name)) out[`${RACK}${name}`] = 0;
+    if (typeof thing === "object" && thing !== null) for (const one of Object.values(thing)) read(one);
+  };
+  read(use);
   return out;
 }
 

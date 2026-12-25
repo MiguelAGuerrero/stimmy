@@ -61,7 +61,7 @@ import { curved } from "./curved.ts";
 import { type Emitting, emitted, thrownBy } from "./emit.ts";
 import { atRest, isLive, restsOf, Sums, workOut, type Emit, type Live, type Val, type Vals } from "./live.ts";
 import { playerFor } from "./motions.ts";
-import { farFrom, NEAR, nearTo, sensed, sensesOf } from "./senses.ts";
+import { farFrom, NEAR, nearTo, sensed, sensesOf, wordsAtRest } from "./senses.ts";
 import type { ComponentKind, ComponentUse, PropertyKind, RackDefinition, Registry } from "./entity.ts";
 import { copyScope, ownOf, type OrderMade, type Reach } from "./reach.ts";
 import { belongsTo, withComponents } from "./component.ts";
@@ -2238,9 +2238,10 @@ function layoutPath(root: ArrangementRoot, registry: Registry, functions: Functi
   const unguided = steps.some((step) => isEntryUse(step) && registry.entries?.[step.use]?.guide === false);
   const cells = cellsOf(arrangement, count, { numbers: {}, knobs, values: sceneRoom(root, registry) }, making);
   const life = lifeOf(arrangement, knobs, functions, root.functions);
+  const words = restsOf(wordsAtRest([steps, root.functions]));
   const at = (index: number, hashed: number): GuidePoint => {
     const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
-    const env = { numbers: { ...copyNumbers(index, count, hashed, life), ...restsOf(cells(index)) }, knobs, values };
+    const env = { numbers: { ...words, ...copyNumbers(index, count, hashed, life), ...restsOf(cells(index)) }, knobs, values };
     const doing: Doing = { values, moves: {} };
     for (const step of steps) runStep(step, env, doing, making);
     return { x: values.x! * (root.path?.wide ?? 1), y: values.y! * (root.path?.tall ?? 1) };
@@ -2265,10 +2266,11 @@ export function copiesActedOn(root: ArrangementRoot, index: number, registry: Re
   if (step.off === true) return Array.from({ length: count }, () => false);
   const along = (root.path?.along ?? 0) * count;
   const cells = cellsOf(arrangement, count, { numbers: {}, knobs, values: sceneRoom(root, registry) }, making);
+  const words = restsOf(wordsAtRest([steps, root.functions]));
   return Array.from({ length: count }, (_, i) => {
     const at_ = along === 0 ? i : (((i + along) % count) + count) % count;
     const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
-    const env = { numbers: { ...copyNumbers(at_, count, hash(i), lifeOf(arrangement, knobs, FUNCTIONS, root.functions)), ...restsOf(cells(at_)) }, knobs, values };
+    const env = { numbers: { ...words, ...copyNumbers(at_, count, hash(i), lifeOf(arrangement, knobs, FUNCTIONS, root.functions)), ...restsOf(cells(at_)) }, knobs, values };
     const doing: Doing = { values, moves: {} };
     for (const before of steps.slice(0, index)) if (before.off !== true) runStep(before, env, doing, making);
     return acts(step, env, making) !== 0;
@@ -2310,9 +2312,10 @@ export function copiesAfter(root: ArrangementRoot, upto: number, registry: Regis
   const count = Math.min(resolved.count, ARRANGEMENT_BUDGET);
   const steps = (arrangement.steps ?? []).slice(0, upto).filter((step) => step.off !== true && !isMoveStep(step));
   const cells = cellsOf({ ...arrangement, steps }, resolved.count, { numbers: {}, knobs, values: sceneRoom(root, registry) }, making);
+  const words = restsOf(wordsAtRest([steps, root.functions]));
   return Array.from({ length: count }, (_, i) => {
     const values: Record<string, number> = { x: 0, y: 0, angle: 0, scale: 1 };
-    const env = { numbers: { ...copyNumbers(i, resolved.count, hash(i), lifeOf(arrangement, knobs, FUNCTIONS, root.functions)), ...restsOf(cells(i)) }, knobs, values };
+    const env = { numbers: { ...words, ...copyNumbers(i, resolved.count, hash(i), lifeOf(arrangement, knobs, FUNCTIONS, root.functions)), ...restsOf(cells(i)) }, knobs, values };
     const doing: Doing = { values, moves: {} };
     for (const step of steps) runStep(step, env, doing, making);
     return { x: values.x!, y: values.y!, angle: values.angle!, scale: values.scale!, values };
