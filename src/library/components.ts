@@ -22,6 +22,9 @@
 // A `free` polygon has corners of its own, each moved from where an even shape
 // has it (src/library/corners.ts): regular until one is.
 //
+// An `image` is a picture (src/library/images.ts) coloured by the component:
+// smoke, and whatever else would take a thousand shapes to draw.
+//
 // A kind may be heard rather than seen: a `voice` is a sound that plays for
 // as long as its entity is in the scene, its pitch, loudness and brightness
 // properties like a disc's radius, so whatever moves the entity can move its
@@ -38,6 +41,7 @@
 
 import type { ComponentKind, PropertyKind, ShapeHandle } from "../scene/index.ts";
 import { CORNERS_LEAST, CORNERS_MOST, SIDE_CURVES, SIDE_HOLDS } from "./corners.ts";
+import { IMAGE_FRAMES, IMAGES } from "./images.ts";
 
 /** What every component has: where it sits relative to its entity, and how large. */
 export const PLACE: Readonly<Record<string, PropertyKind>> = {
@@ -370,6 +374,24 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     },
     heard: true,
     glyph: "♪",
+  },
+  image: {
+    about: "a picture that holds only light and cover, smoke or a wisp of it, in two colours of its own: one where light falls on it, one where it does not",
+    properties: {
+      radius: { type: "length", rest: 100, range: { min: 0, max: 1000 }, label: "size", about: "from its centre to the edge of its picture" },
+      ...ALONE,
+      picture: { type: "number", rest: 0, range: { min: 0, max: IMAGES.length - 1 }, whole: true, choices: IMAGES, about: "which picture it is" },
+      frame: { type: "number", rest: 0, range: { min: 0, max: IMAGE_FRAMES - 1 }, whole: true, label: "version", about: "which of the picture's versions" },
+      dissolve: { type: "amount", rest: 0, range: { min: 0, max: 1 }, section: "appearance", about: "how far it has come apart, its thinnest parts first" },
+      alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", section: "appearance", about: "how visible it is" },
+      ...colour("fill", 0.8, 0.035, 60),
+      ...colour("shade", 0.22, 0.03, 290),
+    },
+    reach: "radius",
+    colours: ["fill", "shade"],
+    colourLabels: { fill: "light side", shade: "dark side" },
+    ...ROUND,
+    glyph: "▨",
   },
   // A copy of an arrangement whose place moves (docs/stack-plan.md): what it holds is nested in it.
   pivot: {

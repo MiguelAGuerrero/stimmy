@@ -12,7 +12,8 @@
 //
 // A kind drawn from a list of corners has them in a second buffer, in the same
 // order; it and the shader that reads it are made only once a scene has such a
-// kind, so the others cost what they did.
+// kind, so the others cost what they did. So with one drawn from images
+// (images.ts): only a scene that has some has the shader that reads them.
 //
 // Draw order is the scene's (src/scene/layers.ts): its entities as listed,
 // what one spawned just behind it, and within an entity its layers, back to
@@ -401,11 +402,13 @@ interface Batch {
   readonly rows: Float32Array;
   readonly buffer: THREE.InstancedInterleavedBuffer;
   readonly geometry: THREE.InstancedBufferGeometry;
+  /** Its shader reads images. */
+  readonly imaged: boolean;
   /** Each row's corners, for a scene with a kind drawn from them. */
   readonly corners?: { readonly rows: Float32Array; readonly buffer: THREE.InstancedInterleavedBuffer };
 }
 
-function batch(capacity: number, cornered: boolean): Batch {
+function batch(capacity: number, cornered: boolean, imaged: boolean): Batch {
   const square = new THREE.PlaneGeometry(1, 1);
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.index = square.index;
@@ -427,12 +430,12 @@ function batch(capacity: number, cornered: boolean): Batch {
     for (let k = 0; k < CORNER_ROW / 4; k++) geometry.setAttribute(`shapeCorners${k}`, new THREE.InterleavedBufferAttribute(corners.buffer, 4, k * 4));
   }
   geometry.instanceCount = 0;
-  const mesh = new THREE.Mesh(geometry, material(cornered));
+  const mesh = new THREE.Mesh(geometry, material(cornered, imaged));
   mesh.frustumCulled = false;
-  return { mesh, rows, buffer, geometry, ...(corners === undefined ? {} : { corners }) };
+  return { mesh, rows, buffer, geometry, imaged, ...(corners === undefined ? {} : { corners }) };
 }
 
-const shared = new Map<boolean, THREE.MeshBasicNodeMaterial>();
+const shared = new Map<string, THREE.MeshBasicNodeMaterial>();
 const inside = new WeakMap<THREE.Material, THREE.MeshBasicNodeMaterial>();
 /**
  * The same shader, laid only on what is there, whose cover it keeps: "over",
@@ -470,9 +473,10 @@ export function meeting(material: THREE.MeshBasicNodeMaterial, meets: (source: T
 /** Whether a layer clipped inside another is only shapes laid on it as they are: drawn one by one there, it is the same. */
 export const isPlainInside = (op: Laid): boolean => op.inside === true && op.apart === true && op.mask === undefined && op.blend === "normal" && op.opacity >= 1 && op.ops.every((it) => !isLaid(it) && !isFiltered(it));
 
-/** The shader every kind shares, made once, and once more with the kinds drawn from corners: a row's square in the vertex stage, its kind's shape in the fragment stage. */
-function material(cornered: boolean): THREE.MeshBasicNodeMaterial {
-  const had = shared.get(cornered);
+/** The shader every kind shares, made once, and once more with the kinds drawn from corners, or from images: a row's square in the vertex stage, its kind's shape in the fragment stage. */
+function material(cornered: boolean, imaged: boolean): THREE.MeshBasicNodeMaterial {
+  const which = `${cornered} ${imaged}`;
+  const had = shared.get(which);
   if (had !== undefined) return had;
   const where = attribute<"vec4">("shapePlace", "vec4");
   const lcha = attribute<"vec4">("shapeColour", "vec4");
@@ -500,7 +504,7 @@ function material(cornered: boolean): THREE.MeshBasicNodeMaterial {
     const kind = where.w;
     let chain: ReturnType<typeof If> | undefined;
     KINDS.forEach((name, i) => {
-      if (!cornered && SHAPES[name]!.corners !== undefined) return;
+      if ((!cornered && SHAPES[name]!.corners !== undefined) || (!imaged && SHAPES[name]!.imaged === true)) return;
       const draw = () => {
         out.assign(SHAPES[name]!.shade(p, colour, own, stretch, edge, listed));
       };
@@ -528,7 +532,7 @@ function material(cornered: boolean): THREE.MeshBasicNodeMaterial {
   made.blendDst = THREE.OneMinusSrcAlphaFactor;
   made.blendSrcAlpha = THREE.OneFactor;
   made.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
-  shared.set(cornered, made);
+  shared.set(which, made);
   return made;
 }
 
@@ -566,6 +570,8 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
   let changed = false;
   /** Whether anything drawn has corners of its own. */
   let cornered = false;
+  /** Whether anything drawn is an image. */
+  let imaged = false;
   let frame = 0;
   let count = 0;
   let calm = false;
@@ -604,6 +610,7 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
   const sort = () => {
     order = [...drawn.values()].sort((a, b) => a.seq - b.seq);
     cornered = order.some(({ parts }) => parts.some((part) => part.shape.corners !== undefined));
+    imaged = order.some(({ parts }) => parts.some((part) => part.shape.imaged === true));
     changed = false;
   };
   const drop = (at: number) => {
@@ -637,8 +644,8 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
   const room = (more: number): Batch => {
     const had = batches[run];
     const capacity = had === undefined ? 0 : had.rows.length / ROW;
-    if (had !== undefined && rows + more <= capacity && (had.corners !== undefined) === cornered) return had;
-    const made = batch(rows + more <= capacity ? capacity : Math.max(run === 0 ? 256 : 16, (rows + more) * 2), cornered);
+    if (had !== undefined && rows + more <= capacity && (had.corners !== undefined) === cornered && had.imaged === imaged) return had;
+    const made = batch(rows + more <= capacity ? capacity : Math.max(run === 0 ? 256 : 16, (rows + more) * 2), cornered, imaged);
     if (had !== undefined) {
       made.geometry.instanceCount = had.geometry.instanceCount;
       if (rows > 0) {

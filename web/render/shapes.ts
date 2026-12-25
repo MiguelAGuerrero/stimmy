@@ -18,9 +18,10 @@
 // its own way. A shape's `angle` is its turn in degrees, clockwise on the
 // screen, as laid out (its parents' turns added).
 
-import { abs, atan, clamp, cos, dot, exp, float, floor, fract, If, length, Loop, max, min, mix, PI, pow, sign as signs, sin, smoothstep, sqrt, step, TWO_PI, uniform, vec2, vec4 } from "three/tsl";
-import { cornerAt, cornerCount, CORNERS_MOST, formPeak, RIBBON_POINTS, roundedCorners, SIDE_CURVES, sideOf, sideReach } from "../../src/library/index.ts";
+import { abs, atan, clamp, cos, dot, exp, float, floor, fract, If, length, Loop, max, min, mix, PI, pow, sign as signs, sin, smoothstep, sqrt, step, texture, TWO_PI, uniform, vec2, vec4 } from "three/tsl";
+import { cornerAt, cornerCount, CORNERS_MOST, formPeak, IMAGE_FRAMES, RIBBON_POINTS, roundedCorners, SIDE_CURVES, sideOf, sideReach } from "../../src/library/index.ts";
 import type { Node } from "three/webgpu";
+import { IMAGE_SIZE, imageAt, imageTexture, wantImage } from "./images.ts";
 
 /**
  * The floats in one instance's row: where (x, y up, extent, kind), colour
@@ -77,6 +78,8 @@ export interface ShapeKind {
    * a buffer of their own, made only for a scene that has such a kind.
    */
   corners?(values: Values, out: Float32Array, o: number): void;
+  /** It is drawn from the images (images.ts), which only a scene that has such a kind asks for: its shader reads them. */
+  readonly imaged?: true;
   /**
    * Its premultiplied colour at `p`, from its colour (linear RGB and alpha),
    * its own numbers, its edge and, if it writes them, its corners. `p` is in its own
@@ -658,8 +661,55 @@ const ribbon: ShapeKind = {
   },
 };
 
+/** A picture's versions are two by two in its layer. */
+const SHEET = 2;
+/** How far from its own edge a version is read, as a share of the layer: never the one beside it. */
+const INSET = 1 / IMAGE_SIZE;
+
+/**
+ * A picture (images.ts), in two colours: its fill where light falls on it and
+ * its shade, which is where others have their stroke's, where none does. As it
+ * dissolves it is eaten from its thinnest parts. Own: radius, picture and
+ * version as one number, dissolve, how small it is drawn (`level`).
+ */
+const image: ShapeKind = {
+  imaged: true,
+  pack(values, x, y, out, o) {
+    // Never quite nothing: how tall its box is for its width is worked out from it.
+    const radius = Math.max(1e-3, values.radius!);
+    head(out, o, x, y, radius, values, Math.min(1, Math.max(0, values.alpha!)));
+    within(out, o, radius, radius);
+    const picture = imageAt(values.picture!);
+    void wantImage(picture);
+    out[o + 8] = radius;
+    out[o + 9] = picture * IMAGE_FRAMES + Math.min(IMAGE_FRAMES - 1, Math.max(0, Math.floor(values.frame!)));
+    out[o + 10] = Math.min(1, Math.max(0, values.dissolve!));
+    // Points of the picture for a point of a phone's screen, two to a scene pixel.
+    out[o + 11] = Math.max(0, Math.log2(IMAGE_SIZE / SHEET / Math.max(1, 4 * radius)));
+    out[o + 20] = values["shade.l"]!;
+    out[o + 21] = values["shade.c"]!;
+    out[o + 22] = wrap(values["shade.h"]!, 360);
+  },
+  shade(p, colour, own, _stretch, edge) {
+    const layer = floor(own.y.div(IMAGE_FRAMES).add(0.01));
+    const version = floor(own.y.sub(layer.mul(IMAGE_FRAMES)).add(0.5));
+    const row = floor(version.div(SHEET).add(0.01));
+    // The picture's own top is its first row.
+    const within = clamp(vec2(p.x, p.y.negate()).div(max(own.x, 1e-3)).mul(0.5).add(0.5), 0, 1);
+    const at = within.mul(1 / SHEET - 2 * INSET).add(INSET).add(vec2(version.sub(row.mul(SHEET)), row).div(SHEET));
+    // Its level is said, not worked out from the pixels beside: this is read in a branch, where that is not allowed.
+    const read = texture(imageTexture(), at).depth(layer.toInt()).level(own.w);
+    const [lit, cover] = [read.r, read.g];
+    const gone = own.z;
+    // Whole at 0, and from there on eaten.
+    const kept = mix(1, smoothstep(gone.sub(0.45), gone.add(0.4), cover).mul(gone.mul(0.4).add(1)), min(gone.mul(6), 1));
+    const rgb = edge.line.mul(cover).add(colour.rgb.sub(edge.line).mul(lit));
+    return vec4(rgb, cover).mul(min(kept, max(cover, 1e-3).reciprocal())).mul(colour.a);
+  },
+};
+
 /** How each component kind is drawn, by its name. */
-export const SHAPES: Readonly<Record<string, ShapeKind>> = { disc, ring, glow, line, polygon, form, free, ribbon, path, wedge };
+export const SHAPES: Readonly<Record<string, ShapeKind>> = { disc, ring, glow, line, polygon, form, free, ribbon, path, wedge, image };
 
 /** The kinds in the shader's order: a row's fourth number is a kind's place here. */
 export const KINDS: readonly string[] = Object.keys(SHAPES);

@@ -14,6 +14,7 @@
 import type { SceneDefinition } from "../../src/scene/index.ts";
 import { SCENE } from "../scene.ts";
 import { ORBITALS } from "./orbitals.ts";
+import { BREATH } from "./breath.ts";
 import { PARTICLES } from "./particles.ts";
 import { LIGHT_SHOW } from "./light-show.ts";
 import { TESSELLATION } from "./tessellation.ts";
@@ -89,6 +90,7 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   vigil: { label: "Vigil", about: "three trials, each a pattern of sparks over a field of its own: tap to strike it, hold to slow all that is in the air, drag to lead it", scene: VIGIL },
   orbitals: { label: "Orbitals", about: "a sun with worlds in day and night, moons, rings and a belt: tap for a flare, hold to draw them in, drag to tilt it", scene: ORBITALS },
   particles: { label: "Particles", about: "a fountain at night: tap for a firework where you touch, hold to pour, let go for a shell, drag to lean it", scene: PARTICLES },
+  breath: { label: "Breath", about: "an ember and its smoke, made of images: tap to blow on it, hold to burn it up, drag to lean the smoke", scene: BREATH },
   lights: { label: "Light show", about: "a mirror ball and beams that mix on the floor: tap in time and they swing to it, hold to gather them into one", scene: LIGHT_SHOW },
   tessellation: { label: "Tessellation", about: "a tiling that becomes others: tap for a wave from the tile touched, hold to fold stars into hexagons, drag to lean it", scene: TESSELLATION },
   ripples: { label: "Ripples", about: "a pond at night, with lilies and a koi: tap to throw a stone, hold for rain, drag to call the koi", scene: RIPPLES },
