@@ -1,6 +1,18 @@
 # Remembered bars, and states that read them
 
-Proposed, not built. Mockup, playable: `docs/mockups/remembered-bars.html`, which is Downbeat (`docs/downbeat.md`) as a chart. From the owner: "I'm surprised we don't handle rhythm and pattern detection, since don't we keep a history of events?"; "how do we interface between this enriched history and state management?"; and, asked whether a scene has one memory or each shape its own, "Both".
+**As built (step 462): one richer event, and one memory of it.** 1, 2 and most of 5 below; 3 and 4 not yet. It came out simpler than planned, after the owner asked "What part of this proposal requires we introduce anything new?" and "Why wouldn't a event carry the sound itself?":
+
+- **An event carries its sound** (`Signal.sound`, `src/scene/inputs.ts`): which sound it was, by name, and how loud, high and rough as it landed. Not the audio, which stays where it is played. It already said how strong, whose, where and on what. A finger has no sound, so where in the scene it lands says it: up is high, right is rough. A scene that asks for none of it hears what it did.
+- **One memory, not two** (`src/scene/bars.ts`): the scene keeps what landed, each with its step of the beat, for two bars. A shape's own memory is the part that reached it. Nothing is kept where nobody listens. When the beat is set again, what is remembered is counted again, so the four taps that set a pace are its first bar.
+- **Read as inputs**, as the beat is, rather than as motions: `barLike`, `barBusy`, `barOff`, `barRising` for the thing that listens, `sceneLike` and the rest for the whole scene, and `barHeard` as a bar ends. So links, formulas, mappings and arrows have them with no work in the editor and nothing new in the engine's nodes. An arrow waits for a bar with `barHeard` and All.
+- **For a scene that draws the bar** (`BAR_STEPS`): `barHighs`, how high each step was in one number (`stepOf` reads a step of it), and `lastLoud`, `lastHigh`, `lastRough`.
+- **A build-up** is no event: it goes on, so it keeps its live signals (`heardLoud`, `heardHigh`, `heardRough`), beside this.
+
+Off the beat was made stricter than the mockup's: the share of a bar's beats that are jumped over, with something struck just before and nothing on them. Hats between kicks are not off the beat; a rhythm pushed ahead of it is.
+
+Not covered: the copies inside one group share its memory; sounds a scene strikes itself are not remembered, only what is played to it; what a loop plays is, as if by hand; bars of more than four beats show their first sixteen steps in `barHighs`; and `web/sources/catch.ts` still keeps its own 16 beats for the stick.
+
+What follows is the plan as it was proposed. Mockup, playable: `docs/mockups/remembered-bars.html`, which is Downbeat (`docs/downbeat.md`) as a chart. From the owner: "I'm surprised we don't handle rhythm and pattern detection, since don't we keep a history of events?"; "how do we interface between this enriched history and state management?"; and, asked whether a scene has one memory or each shape its own, "Both".
 
 **What was played is history. What it means is a state. When it changes is the beat.**
 

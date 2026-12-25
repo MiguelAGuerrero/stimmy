@@ -31,6 +31,8 @@ A tap is judged by the beat it was heard with: what the page knows of how late i
 
 **Begun by an input** (`barBy`, step 457): as it lands, now is a bar's first beat, at the pace there is, so a drop is on the one for tunes, `onBar` and all else that goes by the beat. It, and what `setBy` names, may be given by a route, a step after what gave it (`web/scenes/downbeat.ts`).
 
+**Leaning to who plays** (`leansTo`, step 462): each time that input lands, the beat goes a tenth of the way to where it fell from its nearest sixteenth, and its pace a little the same way, as a band goes with whoever leads. Before, only its place moved: whoever played one part in a hundred slower than the four taps that set it was always a little late, for good.
+
 **Its tempo by a thumb** (`web/ui/tempo-control.ts`): in the top bar of a phone, and in a tune's view: − and + (held, they go on), the number dragged sideways, or Tap. It is one tempo with the metronome's and the loops', kept with the scene.
 
 ## The tune

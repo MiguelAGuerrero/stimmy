@@ -101,6 +101,27 @@ test("downbeat: the whole window lights less than three times in any second, at 
   }
 });
 
+test("downbeat: played by hand, a little slower than the four that set it, three taps to a bar still build", () => {
+  const beat = 60 / 108;
+  const steps = [0, 4, 10];
+  const taps = [0, 1, 2, 3].map((k) => 0.5 + k * beat);
+  for (let bar = 1; bar < 18; bar++) taps.push(...steps.map((step, k) => 0.5 + (bar * 4 + step / 4) * beat * 1.01 + 0.03 * [0.4, -0.9, 0.7, -0.2, 1, -0.6, 0.1][(bar * 3 + k) % 7]!));
+  const { drop } = played({ steps, taps, seconds: 39 });
+  assert.equal(drop?.values.heavy, 1);
+});
+
+test("downbeat: a sound stands on the wheel as high as it is, and builds to a drop as a tap does", () => {
+  const world = createScene(DOWNBEAT, LIBRARY);
+  const [kick, hat] = [{ of: "kick", loud: 0.9, high: 0, rough: 0 }, { of: "hat", loud: 0.5, high: 1, rough: 1 }];
+  for (let k = 0; k < 4.1 / DT; k++) stepScene(world, k >= 60 && (k - 60) % 60 === 0 ? [{ input: "hit", value: 0.9, sound: (k - 60) % 120 === 0 ? kick : hat }] : [], DT);
+  const wheel = world.entities.wheel!.state.nodes.wheel!.output;
+  assert.deepEqual([0, 4, 8, 12].map((step) => Math.floor(wheel / 8 ** step) % 8), [1, 7, 1, 7]);
+  // Kept up, they build and drop as taps do.
+  let dropped = false;
+  for (let k = 492; !dropped && k < 32 / DT; k++) dropped = stepScene(world, (k - 60) % 60 === 0 ? [{ input: "hit", value: 0.9, sound: (k - 60) % 120 === 0 ? kick : hat }] : [], DT).events.some(({ name }) => name === "dropped");
+  assert.ok(dropped);
+});
+
 // ---- On the beat (DOWNBEAT_SNAPPED): the click at once, the note on the next step.
 
 const STEP = 60 / 120 / 4;

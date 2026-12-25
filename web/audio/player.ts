@@ -10,6 +10,7 @@
 // round, without a seam, until stopped. Every voice and the reverb go out
 // through the master bus and its limiter (master.ts).
 
+import { createBench, createTravel, GLIDE, rateOf, STRAIGHT, type Bench, type Bend, type Travel } from "./bend.ts";
 import { newAudio, silence, takeEarly } from "./early.ts";
 import { masterOf } from "./master.ts";
 
@@ -26,7 +27,7 @@ export interface Playing {
   readonly loop: boolean;
   /** Seconds into its part, from `start`: counting on past the part's length while it loops. */
   travelled(): number;
-  /** Its speed: 1, as recorded; ½, half as fast (and an octave lower, as tape). */
+  /** The speed it was started at, before any bend: 1, as recorded; ½, half as fast (and an octave lower, as tape). */
   readonly rate: number;
   /** The audio it plays, in the sound's seconds. */
   readonly buffer: AudioBuffer;
@@ -81,6 +82,10 @@ export interface Player {
   playing(id: string): Playing | undefined;
   /** Every voice of `id` playing, oldest first. */
   voices(id: string): readonly Playing[];
+  /** Bend every sound, those that play and those to come, until told otherwise (bend.ts): called each frame. */
+  bend(to: Bend): void;
+  /** How far they are bent now. */
+  readonly bent: Bend;
   /** Hold every sound where it is (the transport's pause), or let them go on. */
   hold(on: boolean): void;
   /** While held, let the sounds play on for `seconds` and hold them again: the transport's Step. */
@@ -152,6 +157,16 @@ export function createPlayer(): Player {
     if (context.state !== "running" && !document.hidden && !held) void context.resume();
     return context;
   };
+  let bent: Bend = STRAIGHT;
+  /** What every voice, and their reverb, goes through on its way to the master. */
+  let bench: { ctx: AudioContext; made: Bench } | undefined;
+  const benchOf = (ctx: AudioContext): AudioNode => {
+    if (bench?.ctx !== ctx) {
+      bench = { ctx, made: createBench(ctx, masterOf(ctx)) };
+      bench.made.set(bent);
+    }
+    return bench.made.input;
+  };
   /** The shared reverb, made with the audio: one convolver every wet voice sends to. */
   let reverb: { ctx: AudioContext; input: AudioNode } | undefined;
   const reverbOf = (ctx: AudioContext): AudioNode => {
@@ -161,7 +176,7 @@ export function createPlayer(): Player {
       const buffer = ctx.createBuffer(channels.length, channels[0]!.length, ctx.sampleRate);
       channels.forEach((samples, c) => buffer.getChannelData(c).set(samples));
       convolver.buffer = buffer;
-      convolver.connect(masterOf(ctx));
+      convolver.connect(benchOf(ctx));
       reverb = { ctx, input: convolver };
     }
     return reverb.input;
@@ -209,7 +224,7 @@ export function createPlayer(): Player {
     // Every voice plays on, as many as there were.
     for (const entry of playing) if (entry.playing.loop || entry.at < entry.part.end) start(entry.id, entry.buffer, entry.part, entry.ended, entry.at, true, entry.playing.loop, entry.gain.gain.value, entry.playing.rate, entry.space);
   };
-  interface Entry { id: string; node: AudioBufferSourceNode; gain: GainNode; playing: Playing; buffer: AudioBuffer; part: Span; ended: () => void; space?: Space }
+  interface Entry { id: string; node: AudioBufferSourceNode; gain: GainNode; playing: Playing; buffer: AudioBuffer; part: Span; ended: () => void; travel: Travel; space?: Space }
   /** Every voice playing, oldest first. */
   const voices: Entry[] = [];
 
@@ -243,10 +258,10 @@ export function createPlayer(): Player {
     // report, step 91). A part of the buffer loops a buffer of that part alone.
     const whole = first <= 1e-6 && last >= buffer.duration - 1e-3;
     node.buffer = loop && !whole ? sliced(buffer, first, last) : buffer;
-    node.playbackRate.value = rate;
+    node.playbackRate.value = rate * rateOf(bent.pitch);
     const gain = ctx.createGain();
     gain.gain.value = Math.min(LOUDEST, Math.max(0, strength));
-    if (space === undefined || (space.wet <= 0 && space.cutoff >= ctx.sampleRate / 2)) node.connect(gain).connect(masterOf(ctx));
+    if (space === undefined || (space.wet <= 0 && space.cutoff >= ctx.sampleRate / 2)) node.connect(gain).connect(benchOf(ctx));
     else {
       // Darker first, then out both ways: straight, a little quieter the wetter it is, and to the reverb.
       const tone = ctx.createBiquadFilter();
@@ -256,7 +271,7 @@ export function createPlayer(): Player {
       node.connect(tone).connect(gain);
       const dry = ctx.createGain();
       dry.gain.value = 1 - space.wet / 2;
-      gain.connect(dry).connect(masterOf(ctx));
+      gain.connect(dry).connect(benchOf(ctx));
       const send = ctx.createGain();
       send.gain.value = space.wet;
       gain.connect(send).connect(reverbOf(ctx));
@@ -267,12 +282,13 @@ export function createPlayer(): Player {
       node.start(begun, whole ? from : from - first);
     } else node.start(begun, from, Math.max(0, last - from));
     // Seconds of the sound heard, at its speed. (A source's duration, given above, is already in the sound's own seconds.)
-    const travelled = () => from - first + (ctx.currentTime - begun) * rate;
+    const travel = createTravel(from - first, begun, rate * rateOf(bent.pitch));
+    const travelled = () => travel.gone(ctx.currentTime);
     const playing: Playing = {
       id, start: first, end: last, from, loop, travelled, rate, buffer, strength,
       position: () => first + (loop && length > 0 ? travelled() % length : Math.min(travelled(), length)),
     };
-    const entry: Entry = { id, node, gain, playing, buffer, part, ended, ...(space === undefined ? {} : { space }) };
+    const entry: Entry = { id, node, gain, playing, buffer, part, ended, travel, ...(space === undefined ? {} : { space }) };
     node.onended = () => {
       const at = voices.indexOf(entry);
       if (at < 0) return;
@@ -295,6 +311,23 @@ export function createPlayer(): Player {
       wake();
     },
     current: () => context,
+    get bent() {
+      return bent;
+    },
+    bend(to) {
+      if (to.pitch === bent.pitch && to.bright === bent.bright && to.rough === bent.rough) return;
+      bent = to;
+      if (context === undefined) return;
+      const now = context.currentTime;
+      if (bench?.ctx === context) bench.made.set(bent);
+      for (const { node, travel, playing } of voices) {
+        const rate = playing.rate * rateOf(bent.pitch);
+        if (rate === travel.rate) continue;
+        node.playbackRate.cancelScheduledValues(now);
+        node.playbackRate.setValueAtTime(travel.turn(rate, now, GLIDE), now);
+        node.playbackRate.linearRampToValueAtTime(rate, now + GLIDE);
+      }
+    },
     async decode(bytes) {
       return audio().decodeAudioData(await bytes.arrayBuffer());
     },

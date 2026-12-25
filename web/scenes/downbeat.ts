@@ -19,13 +19,15 @@
 //
 // Nothing is random, and no drop is written: the same playing is the same drop.
 //
-// All of it is one entity, its rules lines of formulas (./lines.ts). A bar is
-// one number: a digit from 0 to 7 for each of sixteen steps, 0 for nothing
-// played, so a step's is floor(wheel / 8 ^ step) % 8. It is exact: 2 ^ 48.
+// What was played is the scene's to remember, a finger or a sound alike, each
+// for what it was like (src/scene/bars.ts): a kick stands low and dark on the
+// wheel, a hat high and pale. Whether it is a rhythm, how busy and how far off
+// the beat it is are read of that. What is made of it is here: one entity, its
+// rules lines of formulas (./lines.ts).
 
-import { BEATS, type ArrangementRoot, type BehaviourUse, type ComponentUse, type EntityDefinition, type NodeDefinition, type SceneDefinition } from "../../src/scene/index.ts";
+import { BEATS, stepOf, type ArrangementRoot, type BehaviourUse, type ComponentUse, type EntityDefinition, type NodeDefinition, type SceneDefinition } from "../../src/scene/index.ts";
 import { FINGER_FAR, soundNumber, type Sound } from "../../src/library/index.ts";
-import { DEFAULT_INPUTS, LAG } from "../vocabulary.ts";
+import { BAR_STEPS, DEFAULT_INPUTS, LAG } from "../vocabulary.ts";
 import { chartBy, colour } from "./build.ts";
 import { written } from "./lines.ts";
 import { backdrop, everywhere } from "./pictured.ts";
@@ -59,8 +61,8 @@ const BEATEN = {
 type Part = keyof (typeof BEATEN)["floor"];
 /** Whether `part` is struck on this step, in the kind of drop it is. */
 const struck = (part: Part) => `floor((floorKind * ${BEATEN.floor[part]} + heavyKind * ${BEATEN.heavy[part]} + brokenKind * ${BEATEN.broken[part]}) / 2 ^ step) % 2`;
-/** The digit of step `at` of the bar `of`. */
-const digit = (of: string, at: string) => `floor(${of} / 8 ^ (${at})) % 8`;
+/** How high step `at` of the bar `of` was, 0 to 7. */
+const digit = stepOf;
 /** The pitch of digit `d`, over A: a scale of five that sits on all four chords. */
 const pitch = (d: string) => `12 * floor((${d} - 1) / 5) + 3 * ((${d} - 1) % 5 == 1) + 5 * ((${d} - 1) % 5 == 2) + 7 * ((${d} - 1) % 5 == 3) + 10 * ((${d} - 1) % 5 == 4)`;
 
@@ -68,65 +70,41 @@ const pitch = (d: string) => `12 * floor((${d} - 1) / 5) + 3 * ((${d} - 1) % 5 =
 export const PHASES = { building: 0, breath: 1, drop: 2, release: 3 } as const;
 
 const LINES: Record<string, string> = {
-  // Beats a second, smoothed: the sound's clock puts the count right by a little as it goes.
+  // Beats a second, smoothed: the sound's clock puts the count right by a little as it goes, and it goes to another bar as it is set.
   dt: "since(1)",
   went: "beats - was(beats)",
-  // The scene's count goes to a new bar as the pace is set and at a drop: this one goes on.
   gone: "went * (abs(went) < 0.2)",
   clock: "was(clock) + gone",
   pace: `mix(was(pace, ${TEMPO / 60}), clamp(gone / max(dt, 0.001), 0.5, 3.4), 0.05 * (gone > 0))`,
-  // Where in its bars it is: counted from the four that set the pace, the last of them its fourth beat, or from a drop.
-  // It leans to whoever keeps a rhythm, as a band does, a tenth of how far off each tap is.
-  origin: `mix(mix(was(origin) + was(leaning), clock - ${BAR - 1} - lag * pace, beatSet), clock, fires)`,
-  at: "clock - origin",
-  // Put back a little by the sound's clock, no step comes twice.
+  // Where in its bars it is, counted from a drop: a drop begins one, told to the scene's beat a step on.
+  from: "keep(beats, was(fires))",
+  at: "(beats - from) * unless(fires)",
+  // Put back a little, no step comes twice.
   half: "mix(max(floor(at * 4), was(half, -1)), floor(at * 4), beatSet or fires)",
   ticks: "half != was(half, -1)",
   step: `half % ${STEPS}`,
   bar: `floor(half / ${STEPS})`,
   opens: "ticks and step == 0",
 
-  // ---- What is played. By ear: a tap is for the step it was heard with.
+  // ---- What is played, a finger or a sound: the scene remembers it (src/scene/bars.ts).
   hits: "hit > 0.05",
   tap: "hits and not was(hits)",
   under: "note > 0.05",
-  high: "keep(clamp(round(4 + 4.5 * tapUp), 1, 7), tap, 4)",
-  now: "at - lag * pace",
-  here: "mix(max(round(now * 4), was(here)), round(now * 4), beatSet or fires)",
-  passes: "here != was(here)",
-  // How near the step it was, 1 to 0.
-  near: "clamp(1.4 - 3 * abs(now * 4 - here), 0, 1)",
-  leaning: "0.1 * (now - here / 4) * tap * (was(phase) != 1) * (was(kept) > 0.3)",
-  // Tapped in this step so far: which height. Read as the step passes.
-  fresh: "mix(was(fresh) * unless(passes), high, tap)",
+  high: "keep(1 + round(6 * lastHigh), tap, 4)",
+  // How near its step it was, 1 to 0, by ear.
+  near: "clamp(1.4 - 1.5 * abs(offStep), 0, 1)",
   building: "was(phase) == 0",
-  got: "was(fresh)",
-  slot: `was(here) % ${STEPS}`,
-  writes: "passes and building and not beatSet",
-  stood: digit("was(wheel)", "slot"),
-  again: "got > 0 and stood > 0",
-  // Two beats with nothing, and it is as the last whole bar was.
   playing: "since(tap) < 2 / pace",
-  lapses: "was(playing) and not playing and building",
-  first: `high * ${1 + 8 ** 4 + 8 ** 8 + 8 ** 12}`,
-  wheel: "mix(mix(was(wheel) + (got - stood) * 8 ^ slot * (writes and playing), was(motif), lapses), first, beatSet)",
-
-  // ---- Whether it is a rhythm: a bar like the one before it, more than chance would have it.
-  bars: `writes and slot == ${STEPS - 1}`,
-  count: "(was(count) + (writes and got > 0)) * unless(was(bars))",
-  same: "(was(same) + (writes and again)) * unless(was(bars))",
-  chance: `was(before) / ${STEPS}`,
-  before: "keep(mix(count, 4, beatSet), bars or beatSet)",
-  like: "clamp((same / max(count, 1) - chance) / (1.02 - chance), 0, 1) * (count >= 2)",
-  kept: "keep(mix(like, 0.6, beatSet), bars or beatSet)",
-  // Off the beat: struck in the three steps before a beat that is not.
-  hangs: "keep(got > 0 and slot % 4 > 0, writes and (got > 0 or slot % 4 == 0))",
-  leans: "writes and slot % 4 == 0 and got == 0 and was(hangs)",
-  offs: "(was(offs) + leans) * unless(was(bars))",
-  whole: "(bars and count >= 2) or beatSet",
-  motif: "keep(wheel, whole)",
-  taps: "keep(mix(count, 4, beatSet), whole, 4)",
-  offBeats: "keep(offs * unless(beatSet), whole)",
+  // Whether it is a rhythm: a bar like the one before it. The four that set the pace are the first.
+  whole: `(barHeard and barBusy >= ${2 / STEPS}) or beatSet`,
+  kept: "keep(mix(barLike, 0.6, beatSet), barHeard or beatSet)",
+  // The last bar that was one: what the drop is made of, and what is shown when nobody plays.
+  motif: "keep(barHighs, whole)",
+  taps: `keep(${STEPS} * barBusy, whole, 4)`,
+  offBeats: `keep(${BAR} * barOff, whole)`,
+  wheel: "mix(was(motif), barHighs, playing)",
+  // Whoever keeps a rhythm is gone along with, as a band does.
+  leads: "tap and was(phase) != 1 and was(kept) > 0.3",
 
   // ---- Energy: what keeps the rhythm adds, no faster than the bars can answer, and time takes.
   gain: `tap * building * ${WORTH} * near * (0.25 + 0.75 * was(kept))`,
@@ -155,7 +133,7 @@ const LINES: Record<string, string> = {
   free: "(was(free, 1) and not beatSet) or since(tap) > 4",
   paces: "tap and free and was(phase) == 0",
   // Given back to the scene for its beat: an entity must hear what a route gives it.
-  givenBack: "paced + downs",
+  givenBack: "paced + downs + led",
 
   // ---- What the drop is, from the bar it is of.
   brokenIs: "offBeats >= 2",
@@ -186,7 +164,7 @@ const LINES: Record<string, string> = {
   hats: `ticks and ((building and energy > ${JOINS.hats} and step % 4 == 2) or (inDrop and (${struck("hat")} or fuller)))`,
   hatHard: "mix(0.7, 1, step % 4 == 2)",
   basses: `ticks and ((building and energy > ${JOINS.bass} and step % 8 == 0) or (inDrop and ${struck("bass")} and not turns))`,
-  leads: "ticks and inDrop and sung > 0",
+  sings: "ticks and inDrop and sung > 0",
   echoes: `ticks and ((building and energy > ${JOINS.echo} and heard > 0 and since(tap) > 0.09) or (inRelease and sung > 0) or (fuller and sung > 0))`,
   dropped: "fires",
   // Tapped in the breath, it only clicks.
@@ -196,7 +174,7 @@ const LINES: Record<string, string> = {
 
   // ---- How high each is.
   touchNote: `57 + key + ${pitch("high")} + 12 * inDrop`,
-  leadNote: `keep(57 + key + ${pitch("(sung + 2 * (verse == 1))")}, leads, 57)`,
+  leadNote: `keep(57 + key + ${pitch("(sung + 2 * (verse == 1))")}, sings, 57)`,
   echoNote: `keep(69 + key + ${pitch("(mix(sung, heard, building))")}, echoes, 69)`,
   bassNote: "45 + chord - 12 * (chord > 3)",
   padNote: "57 + chord",
@@ -231,8 +209,8 @@ const TRIES = 8;
 /**
  * What is otherwise in the scene that puts what is tapped on its beat
  * (DOWNBEAT_SNAPPED): the tap clicks at once, and its note and light wait for
- * the next step. What is judged (`now`, `here`, `near`) is still when the
- * finger landed.
+ * the next step. What is judged (`near`, `barLike`) is still when the finger
+ * landed.
  */
 const SNAPS: Record<string, string> = {
   // The four that set the pace are the player's own, on no beat yet.
@@ -455,11 +433,12 @@ const HEARD: EntityDefinition = {
     properties: [],
     events: {
       paces: { when: "paces" },
+      leads: { when: "leads" },
       kicked: { when: "kicks", carry: { strength: "kickHard" } },
       clapped: { when: "claps", carry: { strength: "clapHard" } },
       ticked: { when: "hats", carry: { strength: "hatHard" } },
       bassed: { when: "basses" },
-      led: { when: "leads" },
+      led: { when: "sings" },
       echoed: { when: "echoes" },
       played: { when: "plays", carry: { strength: "tapHard" } },
       clicked: { when: "clicks" },
@@ -493,20 +472,22 @@ const SNAPPED: EntityDefinition = {
 };
 
 export const DOWNBEAT: SceneDefinition = {
-  beat: { bpm: TEMPO, setBy: "paced", barBy: "downs" },
+  beat: { bpm: TEMPO, setBy: "paced", barBy: "downs", leansTo: "led" },
   inputs: {
     ...DEFAULT_INPUTS,
     hit: { ...DEFAULT_INPUTS.hit!, anywhere: true },
     note: { ...DEFAULT_INPUTS.note!, anywhere: true },
-    ...LAG,
+    ...BAR_STEPS,
     paced: { shape: "moment", meaning: "a tap that may set the pace", label: "sets the pace" },
     downs: { shape: "moment", meaning: "a drop, the first beat of a bar", label: "drops" },
+    led: { shape: "moment", meaning: "a tap that keeps a rhythm", label: "leads" },
   },
   entities: { wheel: { definition: HEARD, racks: Object.keys(HEARD.racks!), position: { x: 0, y: 0 } } },
-  routes: [{ from: "wheel", on: "paces", give: { to: "wheel", input: "paced", value: 1 } }, { from: "wheel", on: "dropped", give: { to: "wheel", input: "downs", value: 1 } }],
+  routes: [{ from: "wheel", on: "leads", give: { to: "wheel", input: "led", value: 1 } }, { from: "wheel", on: "paces", give: { to: "wheel", input: "paced", value: 1 } }, { from: "wheel", on: "dropped", give: { to: "wheel", input: "downs", value: 1 } }],
 };
 /** Downbeat, with a tap's note and light put on the beat (docs/downbeat.md, "On the beat"): to compare, and either to become Downbeat or go. */
 export const DOWNBEAT_SNAPPED: SceneDefinition = {
   ...DOWNBEAT,
+  inputs: { ...DOWNBEAT.inputs, ...LAG },
   entities: { wheel: { definition: SNAPPED, racks: Object.keys(SNAPPED.racks!), position: { x: 0, y: 0 } } },
 };

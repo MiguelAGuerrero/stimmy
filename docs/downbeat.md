@@ -27,7 +27,9 @@ Nothing is random. The same playing is the same drop.
 
 ## Whether it is a rhythm
 
-Each tap goes to the nearest sixteenth of what was heard. A bar is like the last by the share of its taps that fall where the last one's did, less what chance would give for as many: so sixteen taps to a bar are no more a rhythm than none. What a tap adds goes by that and by how near its step it was, and no more is added in a beat than fills it in four bars. The bars lean a tenth of the way to each tap, as a band does.
+Each tap goes to the nearest sixteenth of what was heard. A bar is like the last by the share of its taps that fall where the last one's did, less what chance would give for as many: so sixteen taps to a bar are no more a rhythm than none. What a tap adds goes by that and by how near its step it was, and no more is added in a beat than fills it in four bars. The bars lean a tenth of the way to each tap, as a band does, and by and by to their pace.
+
+Since step 462 none of this is written in the scene. The scene remembers what is played and tells it (`src/scene/bars.ts`, `docs/bar-memory-plan.md`): how like the last bar, how busy, how far off the beat. Thirty-four of its rules became fourteen, held to the same tests. And a sound now stands on the wheel for what it is, where every one stood in the middle: a kick low, small and dark, a hat high, large and pale, and the drop sings that.
 
 ## What the engine was given
 
@@ -35,7 +37,7 @@ Each tap goes to the nearest sixteenth of what was heard. A bar is like the last
 
 ## On the beat: a second one, to compare
 
-**Downbeat on the beat** (`DOWNBEAT_SNAPPED`, step 461), next after Downbeat: a tap clicks at once, with a small light under the finger, and its note, its ring and the beat of the heart land on the next step. Sounds put on the beat are what made Rez feel musical to anyone; a touch that waits feels late. This tries for both.
+**Downbeat on the beat** (`DOWNBEAT_SNAPPED`, step 463), next after Downbeat: a tap clicks at once, with a small light under the finger, and its note, its ring and the beat of the heart land on the next step. Sounds put on the beat are what made Rez feel musical to anyone; a touch that waits feels late. This tries for both.
 
 - **A tap up to 0.3 of a step after one**, as it is heard, sounds at once, so nothing waits more than 0.7 of a step: 0.1 s at 108.
 - **At once always**: the taps before a pace is set, which are the player's own (eight of them at most, then they go on the scene's), and the drop.
@@ -55,8 +57,8 @@ It is the same definition but for `SNAPS`, one emitter and three racks. Either i
 
 **Lacking**, the most useful first
 
-1. **No memory of a pattern.** A node holds one number, so a bar is packed into one, eight levels to a step. Nobody could do that in the editor. Wanted: a recorder, a motion that keeps the last bar and can be read by step.
-2. **No detector of a rhythm.** Four even taps is all there is (`tapSteady`, `setBy`); likeness, density and leaning off the beat are written out here. Wanted as motions for any shape: how like the last bar, how busy, how far off the beat, rising or falling.
+1. **No memory of a pattern.** (Built since, step 462.) A node holds one number, so a bar is packed into one, eight levels to a step. Nobody could do that in the editor. Wanted: a recorder, a motion that keeps the last bar and can be read by step.
+2. **No detector of a rhythm.** (Built since, step 462.) Four even taps is all there is (`tapSteady`, `setBy`); likeness, density and leaning off the beat are written out here. Wanted as motions for any shape: how like the last bar, how busy, how far off the beat, rising or falling.
 3. **No song form.** Bars counted, phases that change on a bar and what each plays are formulas in code. States can wait for seconds, not bars.
 4. **No drum pattern or arrangement in the editor**: a tune is one voice's, so what a kit plays in each phase cannot be made or changed there.
 5. **A voice's own effects only.** The hold's "under water" is a link to each of eleven voices, for want of a filter over a group of them; ducking under the kick the same.
