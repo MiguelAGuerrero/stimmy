@@ -766,7 +766,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }
     // Another view: nothing is waiting to be linked.
     if (desk.matches && next.at !== "step") carried = into ??= carried;
-    if (into !== opened || value !== valued) picked = undefined;
+    if (into !== opened || value !== valued) picked = after = undefined;
+    if (value !== held?.key || levelKey(next) !== levelKey(focus)) held = undefined;
     opened = into;
     valued = value;
     if (into !== MOTIONS || value !== via?.rack) via = undefined;
@@ -1384,38 +1385,109 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     return true;
   };
 
-  /** Whether the link button of `property`, or of a link's amount on it, is all in sight in the list. */
+  /** Whether the link button of `property` is all in sight as it is drawn now. */
   const inSight = (property: string): boolean => {
-    const row = rows.find((r) => r.property === (amountOf(property)?.property ?? property))?.element;
-    const button = row?.isConnected !== true ? null : row.querySelector<HTMLElement>(".row-link");
-    if (button === null) return false;
+    const button = [...body.querySelectorAll<HTMLElement>(".linked-row")].find((row) => row.dataset.property === property)?.querySelector(":scope > .num > .row-link");
+    if (button === null || button === undefined) return false;
     const [box, view] = [button.getBoundingClientRect(), body.getBoundingClientRect()];
-    return amountOf(property) !== undefined || (box.top >= view.top && box.bottom <= view.bottom);
+    return box.height > 0 && box.top >= view.top && box.bottom <= view.bottom;
   };
-  /** What could move a value, in sight: in the list it is over the rows under it, or where there is no room under it, over what is above. */
-  const placePick = (tray: HTMLElement) => {
-    const pick = tray.closest<HTMLElement>(".value-rows .row-pick");
-    const its = pick?.previousElementSibling;
-    if (pick === null || its === null || its === undefined) return reveal(tray);
-    const [box, row, view] = [pick.getBoundingClientRect(), its.getBoundingClientRect(), body.getBoundingClientRect()];
-    if (box.bottom > view.bottom && row.top - box.height >= view.top) pick.style.marginTop = `${row.top - box.height - box.top}px`;
-    reveal(pick);
+  /**
+   * The value gone into whose link was pressed while nothing moved it, and how its page was laid out: it stays so while
+   * it is linked, what moves it over the page rather than in it, until it is left.
+   */
+  let held: { readonly key: string; readonly pictured: boolean; readonly tiles: boolean } | undefined;
+  /** The value just linked: how far it goes is over the rows, to be set there and then. */
+  let after: string | undefined;
+  /** The value a link asked for is on: itself, or whose amount it is. */
+  const ownerOf = (property: string): string => amountOf(property)?.property ?? property;
+  /** Which of several is linked, for what floats over the page held. */
+  let which: HTMLElement | undefined;
+  /**
+   * What moves a value, and what could, over the rows and never among them, so nothing moves as it is linked: in the
+   * list of a view's values, and on the page of one held. Closed, its link button is that of what moves it.
+   */
+  const float = () => {
+    for (const row of body.querySelectorAll<HTMLElement>(".value-rows .linked-row, .value-alone .linked-row")) {
+      const property = row.dataset.property!;
+      const listed = row.closest(".value-rows") !== null;
+      // Its settings unfolded, it is a page of its own.
+      if ((!listed && held?.key !== property) || row.querySelector(":scope > .fx-open") !== null) continue;
+      const button = row.querySelector<HTMLElement>(":scope > .num > .row-link");
+      if (button === null) continue;
+      const tags = [...row.querySelectorAll<HTMLElement>(":scope > .row-tag")];
+      const picks = [...row.querySelectorAll<HTMLElement>(":scope > .row-pick")];
+      const names = tags.filter((tag) => tag.dataset.tag !== undefined);
+      const [first] = names;
+      if (first !== undefined) {
+        const face = first.querySelector(".row-tag-name svg");
+        if (face !== null) button.replaceChildren(face.cloneNode(true));
+        button.classList.add("moved");
+        button.style.setProperty("--c", first.style.getPropertyValue("--c"));
+        button.title = names.map((tag) => tag.querySelector(".row-tag-name span")?.textContent ?? "").join(", ");
+      }
+      const open = after === property || (picked !== undefined && ownerOf(picked) === property);
+      if (open && tags.length > 0) {
+        button.setAttribute("aria-expanded", "true");
+        // Its motions first, then what else could move it; an amount's own under the amount.
+        const own = picked === property ? picks[0] : undefined;
+        const all = el("div", "row-pick");
+        const inside = [...row.children].filter((child) => child !== own && (tags.includes(child as HTMLElement) || picks.includes(child as HTMLElement)));
+        row.querySelector(":scope > .num")!.after(all);
+        all.append(...inside.flatMap((child) => (picks.includes(child as HTMLElement) ? [...child.children] : [child])), ...(own === undefined ? [] : [...own.children]));
+        for (const pick of picks) pick.remove();
+      } else for (const tag of tags) tag.remove();
+    }
+    const pick = body.querySelector<HTMLElement>(":is(.value-rows, .value-alone) .row-pick");
+    if (pick === null) return;
+    if (which !== undefined) pick.prepend(which);
+    // Under its row; where there is no room there, over what is above; with little either way, as tall as the larger.
+    const row = pick.previousElementSibling!.getBoundingClientRect();
+    const [box, view] = [pick.getBoundingClientRect(), body.getBoundingClientRect()];
+    const [under, over] = [view.bottom - row.bottom, row.top - view.top];
+    if (box.height <= under) return;
+    const above = box.height <= over || over > under;
+    const room = Math.max(above ? over : under, Math.min(box.height, 56));
+    const height = Math.min(box.height, room);
+    pick.style.maxHeight = `${height}px`;
+    pick.style.marginTop = `${(above ? Math.max(view.top, row.top - height) : Math.min(row.bottom, view.bottom - height)) - box.top}px`;
+    // What could move an amount is after what moves the value: it is what was asked for.
+    const tray = picked === undefined ? null : pick.querySelector(".tray");
+    if (tray !== null) pick.scrollTop += tray.getBoundingClientRect().bottom - pick.getBoundingClientRect().bottom + 4;
   };
+  // A touch beside what floats, on nothing of its own, puts it away.
+  body.addEventListener("click", (event) => {
+    if ((picked === undefined && after === undefined) || !(event.target instanceof Element) || body.querySelector(".row-pick") === null) return;
+    if (event.target.closest(".row-pick, button, input, select, a, .num-rail, [role='slider'], .picture-large, .colour-area") !== null) return;
+    after = undefined;
+    picked = undefined;
+    draw();
+  });
   const picking = {
     get property() {
       return picked;
     },
-    set: (property: string | undefined) => {
-      // Pressed in the list, its row is under the finger, and stays there.
-      const still = rich && valued === undefined && property !== undefined && inSight(property);
+    set: (asked: string | undefined) => {
+      // How far what was just linked goes is open there: its button puts it away.
+      const property = asked !== undefined && asked === after ? undefined : asked;
+      const list = rich && valued === undefined;
+      const from = picked === undefined ? undefined : ownerOf(picked);
+      // An amount's link put away, how far each goes is still there.
+      if (property === undefined && from !== undefined && from !== picked && (list || held?.key === from)) after = from;
+      else after = undefined;
+      // Pressed in the drawer, its row is under the finger, and stays there.
+      const still = property !== undefined && (list || valued === ownerOf(property)) && inSight(ownerOf(property));
+      if (property !== undefined && !list && valued === ownerOf(property) && held?.key !== valued && body.querySelector(".linked-row > .row-tag") === null) held = { key: valued!, pictured: body.querySelector(".picture-open") !== null, tiles: body.querySelector(".under-tiles") !== null };
       picked = property;
       asking = undefined;
       // At its lowest the drawer has no room for a row, nor for what could move it.
       if (property !== undefined && height === "low" && upright.matches) settle("mid", element.getBoundingClientRect().height);
       draw();
-      if (!still) showRow(property);
-      const under = property === undefined ? null : body.querySelector<HTMLElement>(".tray");
-      if (under !== null) placePick(under);
+      if (!still) {
+        showRow(property);
+        // Its row was brought into sight: what floats goes by where it is now.
+        if (property !== undefined) draw();
+      }
       hooks.moved(focus);
     },
   };
@@ -2333,18 +2405,20 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const written = hooks.expression?.view(heldBy(it.key), it.element, links(), picking, measures.get(it.key));
     if (written !== undefined) lively = written.now;
     const alone = el("div", "value-alone", written?.element ?? it.element, ...(written?.under ?? []), ...unsaid([it.key]));
+    // A motion's settings unfolded need the page to themselves.
+    const staying = held?.key === it.key && written?.element.querySelector(".fx-open") == null ? held : undefined;
     if (picked === it.key) {
       const pair = under !== undefined ? [[under.rows.h, "hue"], [under.rows.l, "lightness"], [under.rows.c, "vivid"]] as const : drawnRow ? together(it).map((row) => [row, row.label] as const) : [];
-      if (pair.length > 1) alone.prepend(whichOf(pair, it.key));
+      if (pair.length > 1) which = whichOf(pair, it.key);
     }
-    if (mover !== undefined && written?.pictured !== true) {
+    if (mover !== undefined && written?.pictured !== true && staying === undefined) {
       const trace = valueTrace(it, mover.colour);
       following.set(it.key, trace.now);
       alone.append(trace.element);
     }
     // At the drawer's usual height a plain number is set under the others, each a touch away; one that something moves, or that is a formula, has the room to itself.
     // A pictured one: its picture large, beside its numbers.
-    const its = (drawnRow || rich) && picked === undefined && written?.plain !== false ? together(it) : [];
+    const its = (staying === undefined ? (drawnRow || rich) && picked === undefined && written?.plain !== false : staying.pictured) ? together(it) : [];
     const large = its.length === 0 ? undefined : pictureFor(its);
     if (large !== undefined) {
       const [component] = splitKey(it.key);
@@ -2371,12 +2445,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       body.replaceChildren(el("div", "picture-open", surface, el("div", "picture-side", ...(parts.length === 0 ? [] : [el("div", "picture-parts", ...parts)]), alone)));
       return;
     }
-    if (upright.matches && !rich && !bare && !drawnRow && mover === undefined && taken === undefined && under === undefined && found.length > 1 && !isSaid(it.key) && written?.plain !== false) {
+    if (staying?.tiles === true || (upright.matches && !rich && !bare && !drawnRow && mover === undefined && taken === undefined && under === undefined && found.length > 1 && !isSaid(it.key) && written?.plain !== false)) {
       for (const nav of head.querySelectorAll(":scope > .focus-back")) nav.remove();
       tiled(spot);
       alone.classList.add("under-tiles");
-      // What could move it opens under it, and the slider stays where it was.
-      alone.classList.toggle("picking", picked !== undefined);
       body.replaceChildren(view, alone);
       return;
     }
@@ -3668,9 +3740,16 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     return b;
   }));
 
+  /** How far down the drawer was as it was last drawn. */
+  let resting = 0;
   const draw = () => {
+    resting = 0;
+    which = undefined;
     paint();
     head.append(hooks.isolate);
+    float();
+    // What it holds may have been shorter until now.
+    body.scrollTop = resting;
   };
   const paint = () => {
     const definition = hooks.definition();
@@ -3686,7 +3765,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // A motion taken off: what is left, or the ones to pick from.
     if (opened === MOTIONS && valued !== undefined && valued !== ADD_MOTION && !Object.hasOwn(hooks.definition().racks ?? {}, valued)) valued = undefined;
     // An edit draws the same level again: it stays where it was scrolled to.
-    const level = `${levelKey(focus)} ${opened ?? ""} ${opened === SLOTS ? "" : valued ?? ""}`;
+    // On a desktop how it is placed, shaped and looks is one view, whichever of them it was come to by.
+    const view = desk.matches && (opened === undefined || IN_DESIGN.has(opened)) ? DESIGN : opened ?? "";
+    const level = `${levelKey(focus)} ${view} ${opened === SLOTS ? "" : valued ?? ""}`;
     const again = level === drawnLevel;
     trailBefore = new Set(again || besideIt ? [] : came.map((crumb) => `${crumb.entity ?? cameOn} ${JSON.stringify(crumb.to)}`));
     besideIt = false;
@@ -3812,7 +3893,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (bare && !inRow && !again && opened !== undefined && !element.classList.contains("in-state") && (opened !== MOTIONS || valued !== undefined)) settle("mid", element.getBoundingClientRect().height);
     const wide = body.querySelector(".low-bar, .value-tiles.scroll-x");
     if (wide !== null && again) wide.scrollLeft = barred;
-    body.scrollTop = scrolled;
+    body.scrollTop = resting = scrolled;
     for (const row of body.querySelectorAll(".played-tiles, .slot-chips")) row.scrollLeft = swiped.shift() ?? 0;
     hooks.drawn();
   };
@@ -4545,8 +4626,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     linked(property) {
       picked = undefined;
       asking = undefined;
+      const floats = (rich && valued === undefined) || held?.key === property;
+      after = floats ? property : undefined;
+      const still = inSight(property);
       draw();
-      showRow(property);
+      if (!still) {
+        showRow(property);
+        if (floats) draw();
+      }
     },
     get scope() {
       return scope;

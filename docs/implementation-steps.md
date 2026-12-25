@@ -5921,3 +5921,14 @@ What could move a value opened in the list under its row, so every row after it 
 - Still so: once a motion is chosen, its own row is added under the value, and a turn's or a scale's card widens for it.
 
 Checked: type check, tests, build; the place of every field, slider and link button before and after each link was pressed, the same to the pixel, in Bars (Transform, Appearance, Layout) on an emulated iPhone 13, at 320×568 (Transform) and on a desktop, and in Lotus (Transform). Not tried on a real phone.
+
+### Step 484: linking moves nothing, from the press to how far (after the step before on links: choosing a motion still moved the rows, and so did a link at the drawer's middle height)
+
+- **How far each motion goes is over the rows too** (`float`, `web/ui/focus.ts`; `.row-pick`, `web/index.html`), in the list of a view's values: open once a motion is chosen, and again from the value's link button, with what else could move it under it. It used to be a row under the value, always there, and a turn's or a scale's card widened for it.
+- **Closed, the link button is that of what moves the value**: its picture, in its colour. It puts what is open away, and so does a touch on nothing.
+- **A value gone into stays laid out as it was** while its link is pressed and a motion chosen (`held`): its picture used to go, and the page to scroll. Left and come back to, it is as before, its motions as rows; so it is once a motion's settings are unfolded.
+- **Which of two or three is linked** (across or down) is beside what could move it.
+- It is under its row, or over what is above it; with little room either way it scrolls inside.
+- On a desktop the list kept its place only from the second press: how a thing is placed, shaped and looks is one view there, by any of its names.
+
+Checked: type check, tests, build; in Bars and Lotus, every link in Transform, Appearance and Layout pressed, a motion chosen, its amount typed and put away, with the place and size of everything else in the drawer the same to the pixel, on an emulated iPhone 13 at both heights, in Bars also at 320×568 and on a desktop. Not tried on a real phone.
