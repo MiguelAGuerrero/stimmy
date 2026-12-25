@@ -303,6 +303,7 @@ const knob = (r: number) => draw("circle", { class: "mark", r });
 /** The slots drawn, by which they are, and how far along each is on what `given` goes along. */
 const drawnOf = (spots: readonly Spot[]) => some(spots.length, DRAWN);
 const handlesOf = (given: Given, spots: readonly Spot[], drawn: readonly number[], main: number): readonly { readonly slot: number; readonly point?: number }[] => {
+  if (drawn.length === 0) return [];
   if (typeof given !== "object") return [{ slot: main }];
   const at = readings(given.along, spots);
   return pointsOn(given, drawn.map((i) => at[i]!));
