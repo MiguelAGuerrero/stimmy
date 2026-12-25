@@ -5835,8 +5835,15 @@ function inSmall(choices: readonly { readonly canvas: HTMLCanvasElement; readonl
     const one = held === undefined ? undefined : aloneOf(live.definition, held, [], places, LIBRARY);
     const its = one === undefined || one.members.size === 0 || one.members.size >= (only?.size ?? 0) ? undefined : filled(live, one, places);
     const components = its === undefined ? only : one!.members;
-    const cut = its ?? (close === true && only !== undefined && only.size > 0 && only.size < every ? filled(live, { id: "", members: only }, places) : undefined);
-    return { canvas, ...(cut === undefined ? {} : { frame: frameRound(cut.reduce(joined), 0.1) }), ...(components === undefined ? {} : { only: { entity: name, components } }), scene: (scene: typeof world) => ({ ...scene, entities: { ...scene.entities, [name]: { ...scene.entities[name]!, definition: (of ??= whole ? definition() : expandRepeats(definition(), LIBRARY)) } } }) };
+    // A layer in the tree is cut round where it is as it is drawn, some frames on: it may be going round.
+    const closely = its === undefined && close === true && only !== undefined && only.size > 0 && only.size < every ? () => {
+      const it = world.entities[name] ?? live;
+      const placed = layout(it.definition, exposedValues(it.entity, it.state), LIBRARY);
+      const members = new Set([...only].filter((component) => Object.hasOwn(placed, component)));
+      return frameRound(members.size === 0 ? box : filled(it, { id: "", members }, placed).reduce(joined), 0.1);
+    } : undefined;
+    const frame = its === undefined ? closely : frameRound(its.reduce(joined), 0.1);
+    return { canvas, ...(frame === undefined ? {} : { frame }), ...(components === undefined ? {} : { only: { entity: name, components } }), scene: (scene: typeof world) => ({ ...scene, entities: { ...scene.entities, [name]: { ...scene.entities[name]!, definition: (of ??= whole ? definition() : expandRepeats(definition(), LIBRARY)) } } }) };
   });
   return [ways, frameRound(box, 24)];
 }
