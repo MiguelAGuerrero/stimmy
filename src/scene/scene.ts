@@ -730,13 +730,14 @@ export function gather(scene: Scene, signals: readonly Signal[]): Record<string,
   // By signal, not by entity: a hand's signal is aimed at one, so a field of copies costs what it holds, not its square.
   const heard: Record<string, Record<string, number>> = {};
   for (const name in scene.entities) heard[name] = {};
-  for (const { input, value, to } of signals) {
+  for (const { input, value: said, to, aside } of signals) {
     // A signal that is not a finite number is not heard: it would spoil the others merged with it.
-    if (!Number.isFinite(value)) continue;
+    if (!Number.isFinite(said)) continue;
     const shape = Object.hasOwn(scene.inputs, input) ? scene.inputs[input]!.shape : undefined;
     const give = (name: string) => {
       if (!scene.entities[name]!.hears.includes(input)) return;
       const own = heard[name]!;
+      const value = aside?.includes(name) ? 0 : said;
       own[input] = mergeBy(shape, own[input], value);
     };
     if (to === undefined || heardAnywhere(input, scene.inputs)) for (const name in scene.entities) give(name);

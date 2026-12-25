@@ -50,8 +50,8 @@ export interface Beat {
   readonly setBy?: string;
   /** Seconds between what is counted here and what is heard and touched: a tap is judged by the beat it was heard with. */
   late: number;
-  /** Each input that is judged, as it was a step ago, and how far off its last was. */
-  readonly was: Record<string, number>;
+  /** Whose each input that is judged was a step ago, and how far off its last was. */
+  readonly was: Record<string, readonly string[]>;
   readonly off: Record<string, number>;
   /** When the last few that may set it came, in seconds. */
   taps: number[];
@@ -83,11 +83,19 @@ export function createBeat(definition: BeatDefinition | undefined): Beat {
 /** How far `at` is from its nearest beat, -1 (half a beat before one) to 1. */
 export const offBeat = (at: number): number => 2 * (at - Math.round(at));
 
-/** The largest value `signals` give `input`. */
-function strongest(signals: readonly Signal[], input: string): number {
-  let most = 0;
-  for (const signal of signals) if (signal.input === input) most = Math.max(most, signal.value);
-  return most;
+const NOBODY: readonly string[] = [];
+/**
+ * Whose `input` is on, of `signals`, `before` being whose was: a finger that
+ * lands while another is down is a landing too, once what it is on hears it
+ * (`Signal.aside`); and one set aside after that has not lifted.
+ */
+function whose(signals: readonly Signal[], input: string, before: readonly string[]): readonly string[] {
+  let on = NOBODY;
+  for (const { input: its, value, by = "", to, aside } of signals) {
+    if (its !== input || !(value > 0)) continue;
+    if (aside === undefined || before.includes(by) || to === undefined || !to.every((name) => aside.includes(name))) on = [...on, by];
+  }
+  return on;
 }
 
 /** The gap `taps` keep, if they are as many as set a beat and even. */
@@ -131,8 +139,9 @@ export function stepBeat(beat: Beat, inputs: InputDefinitions, signals: readonly
   const landing = (input: string): boolean => {
     let it = lands.get(input);
     if (it === undefined) {
-      const now = strongest(signals, input);
-      it = now > 0 && !((beat.was[input] ?? 0) > 0);
+      const before = beat.was[input] ?? NOBODY;
+      const now = whose(signals, input, before);
+      it = now.some((by) => !before.includes(by));
       beat.was[input] = now;
       lands.set(input, it);
     }

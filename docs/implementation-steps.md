@@ -5614,3 +5614,17 @@ The two things the voice case studies asked for first. The whole of it: `docs/be
 - **An older fault put right**: a shape with no voice could not be given one of the built-in sounds: choosing it threw an error.
 
 Checked: type check, tests (`test/beat.test.ts`, `test/tune.test.ts`), build, the bench before and after; by touch on an emulated iPhone 13, and at 1360 by 850. The drums' strokes, once going, start within a quarter of a millisecond of their grid, as the browser was asked to start them. Not listened to, and not tried on a real phone.
+
+### Step 455: overlapping taps, and exact time (the owner, of what the rhythm game showed: "I think the more relevant ones is the timing and the overlapping tabs")
+
+- **Each finger's tap is heard** (`web/landings.ts`): one that lands before another lifts was hidden by it, since an entity hears one value for a tap. The value now goes to 0 for one step and on again for the newcomer, as strong as it is and where it is; two that land together are heard one after the other. Copies of a group and voices played by touch told fingers apart already, and hear them as before.
+- **A touch is heard at the step it landed** (`web/ui/hand.ts`): a finger and a key say when they came down and lifted, and of the steps a frame runs, the first after that hears it. It was the first of the frame, up to a frame early. A touch never waits for another frame.
+- **What a scene strikes sounds evenly** (`web/audio/clock.ts`, `web/audio/voices.ts`): a note is started on the audio's clock 25 ms after its step, rather than whenever its frame ran. What a touch strikes still sounds at once.
+- **`lag`**, for a scene that asks (`LAG`, `web/vocabulary.ts`): how long what it strikes takes to be heard. Bud judges its touches, and draws its rings, by the beat as heard.
+- **What could be taken out of Bud** for any scene is listed in `docs/rhythm-game.md`.
+
+- **The scene's beat** (step 454) judges each finger's tap by itself too, and counts it as one that sets the tempo.
+
+Not yet: Bud on the scene's own beat; the same fixed delay for struck notes and a tune's; a device that reports no delay measured by hand.
+
+Checked: type check, tests (`test/landings.test.ts`, `test/hand.test.ts`, `test/audio-clock.test.ts`, `test/early-audio.test.ts`: notes 100 ms apart, struck by uneven frames at 60 a second, start within 1 ms of that), build; Bud and Pebble by the scene check; two fingers overlapping on an emulated iPhone 13, in the studio and in a session. In the container's browser, which drew only 22 to 37 frames a second, Bud's notes were off even by 14 ms before and 7 after (one run of each). Not listened to, and not tried on a real phone.

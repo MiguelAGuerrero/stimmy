@@ -18,8 +18,8 @@ export const GESTURES = played(BINDINGS);
 export const followsTouch = (live: LiveEntity): boolean => (live.definition.reached?.touching.length ?? 0) > 0;
 
 export interface SceneTouch {
-  /** What the hand gives now. A `peek` leaves a tap as short as a frame for the step to hear. `chosen`: read whatever it hears, and `told` how strongly each input is held on it. */
-  signals(peek?: boolean, chosen?: string, told?: (input: string, value: number) => void): Signal[];
+  /** What the hand gives now. A `peek` leaves a tap as short as a frame for the step to hear. `chosen`: read whatever it hears, and `told` how strongly each input is held on it. `until`: only what the hand had done by then (web/ui/hand.ts). */
+  signals(peek?: boolean, chosen?: string, told?: (input: string, value: number) => void, until?: number): Signal[];
   /** The entities that hear where a finger is, or what is touched. */
   hearing(where: { readonly on: string; readonly across: string; readonly up: string }): string[];
   /** A finger at (`x`, `y`) from the middle of `name`, in the scene's pixels, as it hears it. */
@@ -65,7 +65,7 @@ export function createSceneTouch(world: Scene, registry: Registry, surfaces: Sur
   const elsewhere = (input: string, said: readonly string[]) => goesTo(input) || said.some((one) => heardAnywhere(one, world.inputs) && Object.values(world.entities).some((entity) => entity.hears.includes(one)));
 
   return {
-    signals(peek = false, chosen, told) {
+    signals(peek = false, chosen, told, until) {
       const signals: Signal[] = [];
       for (const [name, live] of Object.entries(world.entities)) {
         // What it hears: its parameters, and what its feeds read (a tap, a hold).
@@ -78,7 +78,7 @@ export function createSceneTouch(world: Scene, registry: Registry, surfaces: Sur
           const root = world.root !== undefined && heardBy(world.entities[world.root]!);
           // The chosen entity's hand is read whatever it hears: what it remembers shows it (ui/history.ts).
           if (!heardBy(live) && !root && !past && name !== chosen) continue;
-          const holds = hand.read(name, input, peek);
+          const holds = hand.read(name, input, peek, until);
           if (name === chosen) told?.(input, Math.max(0, ...holds.map((hold) => hold.value)));
           // The root stands for the whole scene, so it hears a hand anywhere in it.
           const to = root && name !== world.root ? [name, world.root!] : [name];

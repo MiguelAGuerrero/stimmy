@@ -15,6 +15,7 @@ import { perform, type Ceremony } from "./ceremony.ts";
 import { effectsNow, type Picture } from "./render/effects.ts";
 import type { SceneDrawing } from "./render/draw.ts";
 import { softness } from "./render/shapes.ts";
+import { createLandings } from "./landings.ts";
 import { cameraNow, seenAt, seenThrough, unturned, type View } from "./render/view.ts";
 import { lyingScale, sessionScale } from "./room.ts";
 import { createSceneTouch, type SceneTouch } from "./scene-touch.ts";
@@ -24,7 +25,7 @@ import { createSurfaces } from "./surfaces.ts";
 import { SHOWN_BY } from "./ui/first-gesture.ts";
 import type { GestureOptions } from "./ui/gestures.ts";
 import { createHand, type Hand } from "./ui/hand.ts";
-import { harmonyOf, useInputs } from "./vocabulary.ts";
+import { harmonyOf, lagInput, useInputs } from "./vocabulary.ts";
 import { createVoiceTouch } from "./voice-touch.ts";
 
 /** How fast its loudness goes to what it is asked for, a second, unless told. */
@@ -49,8 +50,8 @@ export interface Play {
   aim(): { x: number; y: number } | undefined;
   /** Compile what drawing it needs, before it is shown. What is drawn is another's: to be drawn again before it is seen. */
   ready(): Promise<void>;
-  /** `seconds` went by: it is run that far, drawn, and heard. `leaving`: how it closes, and how far of the way it is (0 whole, 1 gone). */
-  frame(seconds: number, leaving?: { readonly ceremony: Ceremony; readonly gone: number }): void;
+  /** `seconds` went by: it is run that far, drawn, and heard. `leaving`: how it closes, and how far of the way it is (0 whole, 1 gone). `now`: when this is, in the page's milliseconds, for a touch to be heard at the step it landed. */
+  frame(seconds: number, leaving?: { readonly ceremony: Ceremony; readonly gone: number }, now?: number): void;
   /** Only heard, as it was left: it is going. */
   fade(seconds: number): void;
   /** How loud it is to be, 0 to 1, going there by `rate` a second. */
@@ -116,14 +117,18 @@ export function* creatingPlay(definition: SceneDefinition, player: Player, drawn
   const point = (at: { readonly x: number; readonly y: number }) => unturned(view(), at);
   const on = touch.onScreen(view, all);
 
-  const step = () => {
+  const landed = createLandings(world);
+  /** One step, the hand as it was `until` then; `at`: when it is. Both in the page's milliseconds. */
+  const step = (until?: number, at?: number) => {
     world.beat.late = heardLate(player.current());
-    const signals: Signal[] = [...touch.signals(), ...voiceTouch.signals()];
+    const signals: Signal[] = [...landed(touch.signals(false, undefined, undefined, until)), ...voiceTouch.signals()];
     const sounding = chordNow();
     if (sounding !== undefined) signals.push({ input: sounding.input, value: sounding.chord.lean });
+    const lag = lagInput();
+    if (lag !== undefined) signals.push({ input: lag, value: voices.lag });
     // The finger that shows what a touch does plays no voice.
     voiceTouch.step(signals.filter(({ by }) => by !== SHOWN_BY));
-    for (const event of stepScene(world, signals, STEP).events) voices.strike(world, event);
+    for (const event of stepScene(world, signals, STEP).events) voices.strike(world, event, undefined, landed.now ? undefined : at);
   };
   let [loudness, asked, rate] = [0, 1, HUSHES];
   const sound = (seconds: number) => {
@@ -173,12 +178,15 @@ export function* creatingPlay(definition: SceneDefinition, player: Player, drawn
       });
     },
     ready: () => drawn.picture().ready(arrange),
-    frame(seconds, leaving) {
+    frame(seconds, leaving, now) {
       useInputs(world.inputs);
       surfaces.fresh();
       const next = stepsFor(carry, seconds);
       carry = next.carry;
-      for (let k = 0; k < next.steps; k++) step();
+      for (let k = 0; k < next.steps; k++) {
+        const at = now === undefined ? undefined : now - (carry + (next.steps - 1 - k) * STEP) * 1000;
+        step(k === next.steps - 1 ? undefined : at, at);
+      }
       const [stage, camera, effects, drawing] = arrange();
       let shown: Pick<SceneDrawing, "lit" | "ops"> = drawing;
       if (leaving !== undefined) {

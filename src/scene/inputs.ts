@@ -69,6 +69,8 @@ export interface Signal {
   readonly by?: string;
   /** Where it landed, from the middle of the entity it is aimed at. */
   readonly place?: { readonly x: number; readonly y: number };
+  /** The entities it is not merged for, though their copies hear it: another's of the same input is the one they hear, or none this step (web/landings.ts). */
+  readonly aside?: readonly string[];
 }
 
 /** Values by entity and input, as signals aimed at each entity: what a touch, a key or a slider gives. */

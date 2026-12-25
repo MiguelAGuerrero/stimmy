@@ -95,9 +95,10 @@ import { isCurve, linedBy, SECTIONS, heardAnywhere, isBehaviour, curveAt, layout
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS } from "./bindings.ts";
 import { attachSounds, type Sounds } from "./ui/sounds.ts";
-import { givenBy, harmonyOf, inputNames, isLanding, markWords, SHAPE_COLOURS, useInputs, wordOf, type Word } from "./vocabulary.ts";
+import { givenBy, harmonyOf, inputNames, isLanding, lagInput, markWords, SHAPE_COLOURS, useInputs, wordOf, type Word } from "./vocabulary.ts";
 import { chordAt } from "./sources/harmony.ts";
 import { createActs, soundSource } from "./acts.ts";
+import { createLandings } from "./landings.ts";
 import { createSceneTouch, followsTouch, GESTURES } from "./scene-touch.ts";
 import { cameraNow, seenAt, seenThrough, unturned, type View } from "./render/view.ts";
 import { parseSoundSource } from "./sources/slices.ts";
@@ -616,17 +617,19 @@ const mappingsOpen = new Set<string>();
 let padOn = "";
 
 /** This frame's signals: aimed at one entity (a slider, a finger, a key) or broadcast (a source, a sound). A `peek` leaves a tap as short as a frame for the step to hear. */
-function signalsNow(peek = false): Signal[] {
+function signalsNow(peek = false, until?: number): Signal[] {
   const signals: Signal[] = [];
   for (const name in given) for (const [input, value] of Object.entries(given[name]!)) signals.push({ input, value, to: [name] });
   // The chosen entity's hand is read whatever it hears: what it remembers shows it (ui/history.ts).
-  const hands = sceneTouch.signals(peek, selected, (input, value) => (handNow[input] = value));
+  const hands = sceneTouch.signals(peek, selected, (input, value) => (handNow[input] = value), until);
   // Tried in Edit, a touch is for what is edited alone: the scene's root and what follows a finger elsewhere hear nothing of it.
   const only = triedAlone();
   signals.push(...(only === undefined ? hands : hands.flatMap((signal) => (signal.to?.includes(only) ? [{ ...signal, to: [only] }] : []))));
   signals.push(...voiceTouch.signals());
   const sounding = chordNow();
   if (sounding !== undefined) signals.push({ input: sounding.input, value: sounding.chord.lean });
+  const lag = lagInput();
+  if (lag !== undefined) signals.push({ input: lag, value: voices.lag });
   for (const source of sources) if (source.state) signals.push({ input: source.drives, value: source.value });
   soundsNow.forEach((values, i) => {
     for (const [input, value] of Object.entries(values)) signals.push({ input, value });
@@ -643,8 +646,8 @@ function signalsNow(peek = false): Signal[] {
 function heardNow(signals: readonly Signal[]): { tap: number; hold: number; x: number; y: number } {
   const { moment, span, lands } = markWords();
   const now = { tap: 0, hold: 0, x: 0, y: 0 };
-  for (const { input, value, to } of signals) {
-    if (to !== undefined && !to.includes(selected)) continue;
+  for (const { input, value, to, aside } of signals) {
+    if ((to !== undefined && !to.includes(selected)) || aside?.includes(selected)) continue;
     if (input === moment) now.tap = Math.max(now.tap, value);
     else if (input === span) now.hold = Math.max(now.hold, value);
     else if (input === lands?.across) now.x = value;
@@ -654,6 +657,8 @@ function heardNow(signals: readonly Signal[]): { tap: number; hold: number; x: n
 }
 /** What the sounds give this frame, read once per stepped frame. */
 let soundsNow: Record<string, number>[] = [];
+/** Each finger's tap made one that is heard, though another is down (landings.ts). */
+const landed = createLandings(world);
 const data = document.querySelector<HTMLElement>("#data")!;
 const debugFold = document.querySelector<HTMLDetailsElement>("#debugFold")!;
 debugFold.addEventListener("toggle", () => (needsDraw = true));
@@ -922,7 +927,7 @@ function advance(now: number): void {
   for (let i = 0; i < steps; i++) {
     // Seconds this step lies behind the frame: the steps still to come, and the remainder.
     const behind = stepping ? 0 : carry + (steps - 1 - i) * STEP;
-    stepOnce(behind);
+    stepOnce(behind, i === steps - 1 ? undefined : now - behind * 1000, stepping ? undefined : now - behind * 1000);
   }
   const t1 = performance.now();
   // Each shape reads only what its entity exposes, where it is placed.
@@ -957,9 +962,9 @@ function chordNow(): { readonly input: string; readonly key: number; readonly ch
 
 /**
  * One engine step of everything: sources, sounds (read at the step's own time,
- * `behind` seconds before this frame), the scene, and what its events did.
+ * `behind` seconds before this frame; and the hand, as it was `until` then), the scene (struck `at` that time), and what its events did.
  */
-function stepOnce(behind: number): void {
+function stepOnce(behind: number, until?: number, at?: number): void {
   const dt = STEP;
   shareTempo();
   world.beat.late = heardLate(player.current());
@@ -975,7 +980,7 @@ function stepOnce(behind: number): void {
   // frame of 0) is hidden while the other holds it (47.L6), and a direction's
   // larger lean wins.
   soundsNow = sounds?.frame(behind) ?? [];
-  const signals = signalsNow();
+  const signals = landed(signalsNow(false, until));
   voiceTouch.step(signals);
   history_?.step(heardNow(signals), dt);
   inputs = gather(world, signals);
@@ -983,7 +988,7 @@ function stepOnce(behind: number): void {
   const { events, routed } = stepScene(world, signals, dt);
   if (shell.showing("graph")) graphView.step(dt);
   for (const event of events) {
-    voices.strike(world, event, heardInScene);
+    voices.strike(world, event, heardInScene, landed.now ? undefined : at);
     const its = routed.filter((r) => r.event === event);
     const reached = its.some((r) => r.kind === "give" && r.route.give.to === selected);
     const did = its
@@ -6293,7 +6298,7 @@ window.addEventListener("keydown", (event) => {
   if (input === undefined || event.repeat || keysDown.has(key) || event.metaKey || event.ctrlKey || event.altKey || typing(event)) return;
   const on = triedAlone() ?? selected;
   keysDown.set(key, on);
-  acts.hand.set(on, input, `key ${key}`, true);
+  acts.hand.set(on, input, `key ${key}`, true, undefined, undefined, undefined, event.timeStamp);
 });
 window.addEventListener("keyup", (event) => {
   const key = event.key.toLowerCase();
@@ -6301,7 +6306,7 @@ window.addEventListener("keyup", (event) => {
   const entity = keysDown.get(key);
   if (input === undefined || entity === undefined) return;
   keysDown.delete(key);
-  acts.hand.set(entity, input, `key ${key}`, false);
+  acts.hand.set(entity, input, `key ${key}`, false, undefined, undefined, undefined, event.timeStamp);
 });
 // A key released while the window is not focused is never reported: let go of everything.
 const letGo = () => {

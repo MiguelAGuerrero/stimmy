@@ -59,6 +59,8 @@ export interface Word extends InputDefinition {
   readonly finds?: { readonly on: string; readonly thing: string; readonly across: string; readonly up: string };
   /** Where it is the scene's harmony (web/sources/harmony.ts): the chords that follow one another, each giving it its lean, and drawing to itself what the scene's voices play. */
   readonly chords?: Harmony;
+  /** Where it is how long, in seconds, what the scene strikes takes to be heard: what is judged by ear goes by it. */
+  readonly lags?: boolean;
 }
 
 /** How fast a harmony's lean is given, a second: a chord's colour comes over several seconds, as its notes come one by one. */
@@ -71,6 +73,13 @@ const DRIFTS = { preset: "limitRate", x: "signal", rate: 0.2, initial: 0 };
 export const HARMONY: Readonly<Record<string, Word>> = {
   harmony: { shape: "direction", meaning: "the chord of the moment, cool to warm", label: "harmony", shaping: DRIFTS, chords: CALM },
 };
+
+/** For a scene to add to its inputs: how late it is heard, which no scene is told unless it says so. */
+export const LAG: Readonly<Record<string, Word>> = {
+  lag: { shape: "level", meaning: "how long a note takes to be heard, in seconds", label: "sound delay", shaping: { preset: "limitRate", x: "signal", rate: 0.1, initial: 0 }, lags: true },
+};
+/** The input of the scene's that says so, if one does. */
+export const lagInput = (): string | undefined => Object.keys(defined).find((input) => (defined[input] as Partial<Word>).lags === true);
 
 /** The scene's harmony, read once for the inputs in use: undefined for a scene without one. */
 let harmony: { readonly input: string; readonly harmony: Harmony } | undefined | null = null;

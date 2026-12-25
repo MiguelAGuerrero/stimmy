@@ -139,3 +139,5 @@ With the core design adopted, steps 1 to 3 are in `src/scene` (definitions, deli
 3. **The core design** above: adopt it, or some of it? *Recommended:* 1 to 5 now, as they are what the steps need; 6 and 7 as decisions about form, built later.
 
 **As built (step 97): mappings.** Besides a feed, an input can now reach a component's properties directly through a mapping: a rack that hears one input word and sets its targets, each over its own range, in a mode (set, nudge, toggle, hold). It hears a broadcast as a feed does, once assigned. See `docs/mappings-plan.md`.
+
+**As built (step 455): overlapping taps.** Merging hid a tap that began while another was on. `createLandings` (`web/landings.ts`), run on a step's signals, gives each landing a step of nothing and then its own strength and place: a signal says for whom it is not merged (`Signal.aside`), and `gather` counts it as 0 there. Whose a signal is (`by`) is untouched, so copies and played voices hear every finger as they did. Only a tap is told apart so: a hold begun during another's was a tap first.

@@ -49,3 +49,29 @@ test("a peek leaves a tap shorter than a frame for the read after it", () => {
   assert.deepEqual(hand.read("circle", "hit").map((hold) => hold.value), [0.5]);
   assert.deepEqual(hand.read("circle", "hit"), []);
 });
+
+test("a touch that says when it was is read by the first step that comes after it", () => {
+  const hand = createHand();
+  hand.set("a", "tap", "one", true, 1, undefined, undefined, 1005);
+  hand.set("a", "tap", "one", false, undefined, undefined, undefined, 1007);
+  assert.equal(hand.isHeld("a", "tap"), false);
+  assert.equal(hand.read("a", "tap", true).length, 1, "a peek has it");
+  assert.equal(strongest(hand, "a", "tap"), 1, "and one that says nothing of when has all of it");
+  hand.set("a", "tap", "one", true, 1, undefined, undefined, 1005);
+  assert.equal(hand.isHeld("a", "tap"), true);
+  assert.equal(hand.read("a", "tap", false, 1000).length, 0);
+  assert.equal(hand.read("a", "tap", false, 1008).length, 1);
+  // Let go of without a time, though it is still to be heard: after it.
+  hand.set("a", "tap", "one", true, 0.5, undefined, undefined, 1020);
+  hand.set("a", "tap", "one", false);
+  assert.equal(hand.read("a", "tap", false, 1024)[0]!.value, 0.5);
+  assert.equal(hand.read("a", "tap", false, 1032).length, 0);
+});
+
+test("what is never read does not pile up, and what is let go of is still heard once", () => {
+  const hand = createHand();
+  for (let k = 0; k < 500; k++) hand.set("a", "drag", "one", true, 1, undefined, undefined, k);
+  hand.releaseAll();
+  assert.equal(hand.read("a", "drag").length, 1);
+  assert.equal(hand.read("a", "drag").length, 0);
+});

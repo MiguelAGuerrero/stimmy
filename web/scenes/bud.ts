@@ -24,7 +24,7 @@
 
 import { chartRef, type ArrangementRoot, type Condition, type EntityDefinition, type NodeDefinition, type SceneDefinition } from "../../src/scene/index.ts";
 import { soundNumber, type Sound } from "../../src/library/index.ts";
-import { DEFAULT_INPUTS } from "../vocabulary.ts";
+import { DEFAULT_INPUTS, LAG } from "../vocabulary.ts";
 import { after, chartBy, colour, looks, TAPS } from "./build.ts";
 import { backdrop, everywhere } from "./pictured.ts";
 import { written } from "./lines.ts";
@@ -90,8 +90,6 @@ const looked = (id: string, at: string): Record<string, NodeDefinition> => {
 
 const state = (name: string) => chartRef("", name);
 const STATES = Object.fromEntries([...PARTS, "asleep", "morning"].map((name) => [name, state(name)]));
-/** How late a touch is thought to be: a finger waits for what it hears, and that is a little after what is drawn. */
-const LATE = 0.03;
 const RULES: Record<string, NodeDefinition> = {
   ...written({
     // The clock: beats since the song began, a part's pace come to gradually, each morning seen making it quicker.
@@ -109,7 +107,8 @@ const RULES: Record<string, NodeDefinition> = {
     aheadPart: "keep(part, ticks and ahead % 16 == 0)",
     aheadAt: `aheadPart * ${LOOP} + ahead % ${LOOP}`,
     // The half beat a touch would be for, and how many seconds it is off it.
-    now: `beat - ${LATE} * pace`,
+    // By ear: the beat as it is heard, a little after it is struck (`LAG`), which is where the rings are drawn too.
+    now: "beat - lag * pace",
     here: "round(now * 2)",
     passes: "here != was(here)",
     herePart: "keep(aheadPart, passes and here % 16 == 0)",
@@ -122,8 +121,11 @@ const RULES: Record<string, NodeDefinition> = {
     cue: "ticks and playing and ahead >= 0 and comes > 0",
     cueDue: "ahead / 2",
     // What the finger does. Its tap is over a quarter of a second in, and its hold begins there.
-    down: "max(hit, note) > 0.05",
-    tap: "down and not was(down)",
+    // A second finger's is heard as a step of nothing, then it (web/landings.ts), so a hold is let go only after two.
+    hits: "hit > 0.05",
+    tap: "hits and not was(hits)",
+    touching: "max(hit, note) > 0.05",
+    down: "touching or was(touching)",
     // Whether there is a ring here, and this touch is the first for it.
     there: "wants > 0 and here >= 0 and playing",
     good: "tap and there and was(taken, -99) != here",
@@ -304,7 +306,7 @@ const FACE: EntityDefinition = {
   exposes: {
     properties: [],
     events: {
-      cue: { when: "cue", carry: { due: "cueDue", index: "ahead", beats: "comesBeats", gold: "comesGold", beat: "beat", taken: "taken", lost: "lost" } },
+      cue: { when: "cue", carry: { due: "cueDue", index: "ahead", beats: "comesBeats", gold: "comesGold", beat: "now", taken: "taken", lost: "lost" } },
       started: { when: "starts" },
       sung: { when: "plays" },
       rang: { when: "rings" },
@@ -479,6 +481,7 @@ export const BUD: SceneDefinition = {
     ...DEFAULT_INPUTS,
     hit: { ...DEFAULT_INPUTS.hit!, anywhere: true },
     note: { ...DEFAULT_INPUTS.note!, anywhere: true },
+    ...LAG,
     petals: told("how many petals are open", "petals"),
     mood: told("which part of the song it is in", "part"),
     stars: told("how many stars were ever won", "stars"),

@@ -31,11 +31,22 @@ One chart holds the parts of the song. The song is one table, looked up at two p
 
 1. **A tune, and a beat, for a scene.** As the voices' case studies found: both are written out by hand, some 370 of the scene's nodes to look up 62 notes twice. No song can be changed in the editor. (Both are there since step 454, `docs/beat-plan.md`; Bud is still as it was made.)
 2. **Rules as formulas.** An entity's nodes cannot be written as formulas, only values can, and a chart cannot count or add at a moment ("a petal more for a tap in time"). A chart's values only fill and drain with time. The game's rules are seen in the editor only as nodes.
-3. **Exact time.** A touch is judged on the frame that hears it, and a struck note sounds when a frame gets to it, not on the audio clock, so both are up to a frame out, plus the device's own delay. The game allows 0.03 s for that; it should be measured on each device, as rhythm games do.
-4. **Two fingers.** Touches by two fingers are one input, the larger: a second finger that lands before the first has lifted is not heard as a tap. Fast parts must be played with one, or without overlap.
+3. **Exact time.** *Built, step 455.* A touch was judged on the frame that heard it, and a struck note sounded when a frame got to it. A touch is now judged by the step it landed in, and what the scene strikes is started on the audio's clock, a fixed 25 ms after its step. The game goes by the beat as it is heard: `lag` says how late that is, the device's own delay with it, and the rings are drawn by it too. A device that reports no delay of its own is still out by it.
+4. **Two fingers.** *Built, step 455.* Touches by two fingers were one input, the larger, so a second that landed before the first had lifted was not heard. Each is now a tap of its own.
 5. **Keeping anything.** A scene forgets all when it is closed: no best score, no stars from yesterday.
 6. **Words and numbers.** There is no text shape, so a score cannot be shown as a number. Beads, petals and stars say it instead.
 7. **A vibration** as a ring is hit: scenes have no such output.
 8. **A stroke wider than 40**: a hold's ring is a ring of light and two outlines.
 
-**First to build, if the game is to go on: 3 and 1**, since it is felt in every touch, and a song that can be written in the editor makes it many games.
+**First to build, if the game is to go on: 1**, since a song that can be written in the editor makes it many games.
+
+## What could be taken out of it for any scene
+
+Each is written by hand here, and useful past a game. **Judged touch** and **tally** first, as motions to link like any other.
+
+1. **Judged touch**: a touch against a moment that is expected: just in time, early, late, missed, or not asked for (`good`, `perfect`, `wide`, `missed`, `stray`). Breathing or humming along with something is the same.
+2. **Tally**: a number that goes up and down by what happens, with limits, and starts again (`petals`, `run`, `slips`, `missedOn`, `mornings`, `earned`).
+3. **Levels**: a state gone on from by a tally, and fallen back from only some way under it.
+4. **Arrival**: something that sets out early, to land on its moment (`CUE`).
+5. **A score**: one list of notes that sends the rings, judges the touches and sets what is played.
+6. **Shared values**: one thing reading another's number. The face tells the flower how many petals are open by an event, squeezed into 0 to 1 and opened out again.

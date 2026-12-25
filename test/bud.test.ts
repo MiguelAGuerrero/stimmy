@@ -7,6 +7,8 @@ import { LIBRARY } from "../src/library/index.ts";
 import { createScene, stepScene, type Signal } from "../src/scene/index.ts";
 import { BUILT_IN } from "../web/scenes/index.ts";
 import { written } from "../web/scenes/lines.ts";
+import { createLandings } from "../web/landings.ts";
+import { useInputs } from "../web/vocabulary.ts";
 
 const DT = 1 / 120;
 const MOODS = ["asleep", "hum", "skip", "dance", "storm", "morning"];
@@ -81,4 +83,19 @@ test("a line is worked out as its formula says, and remembers", () => {
   }
   assert.deepEqual(kept, [1, 1, 3, 3, 5, 5, 5, 5]);
   assert.throws(() => written({ n: "sin(n)" }), /cannot/);
+});
+
+test("bud: a finger that lands before the last has lifted is a tap of its own, during a hold too", () => {
+  const world = createScene(BUILT_IN.bud!.scene, LIBRARY);
+  useInputs(world.inputs);
+  const landed = createLandings(world);
+  let slips = 0;
+  // Well into the count-in's end, where nothing is asked: each landing is a slip.
+  const fingers = [[0.5, 0.56, "one"], [4.2, 4.6, "one"], [4.3, 4.5, "two"], [4.55, 4.7, "three"]] as const;
+  for (let k = 0; k < 5 / DT; k++) {
+    const t = k * DT;
+    const signals = fingers.filter(([from, to]) => t >= from && t < to).map(([from, , by]): Signal => ({ input: t - from < 0.25 ? "hit" : "note", value: 0.8, to: ["flower"], by }));
+    for (const event of stepScene(world, landed(signals), DT).events) if (event.name === "slipped" && t < 4.7) slips++;
+  }
+  assert.ok(slips >= 2, `${slips}`);
 });

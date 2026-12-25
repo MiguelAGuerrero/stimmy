@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { createScene, offBeat, stepScene, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { DEFAULT_INPUTS, isOfBeat, markWords, soundWords, useInputs } from "../web/vocabulary.ts";
+import { createLandings } from "../web/landings.ts";
 
 const STEP = 1 / 120;
 /** Counts each beat, bar, and setting, and says how the last tap fell. */
@@ -130,4 +131,23 @@ test("the scene's own inputs are none a sound is marked with, or that comes firs
 test("a beat that cannot be is refused", () => {
   assert.throws(() => scene({ bpm: Number.NaN }), /beats a minute/);
   assert.throws(() => scene({ bpm: 90, bar: 0 }), /beats in a bar/);
+});
+
+test("a second finger's tap is judged as it is heard, though the first is still down", () => {
+  const { world, run, read } = scene({ bpm: 60 });
+  useInputs(DEFAULT_INPUTS);
+  const landed = createLandings(world);
+  const down = (seconds: number, ...by: string[]) => {
+    for (let i = 0; i < Math.round(seconds / STEP); i++) stepScene(world, landed(by.map((one) => ({ input: "hit", value: 1, to: ["one"], by: one }))), STEP);
+  };
+  run(1.8);
+  down(0.2, "one");
+  near(read("off"), -0.4, 0.03);
+  // The step it is heard in, after one of nothing: how well it was in time comes with it.
+  down(2 * STEP, "one", "two");
+  near(read("off"), 0, 0.04);
+  near(read("on"), 1, 0.06);
+  down(0.1, "one", "two");
+  down(0.1, "one");
+  near(read("off"), 0, 0.04);
 });

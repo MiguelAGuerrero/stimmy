@@ -25,7 +25,7 @@ What follows it:
 
 These inputs are data like any other: a definition with a `beat` is given by the scene (`{ every: 2 }`, `{ every: "bar" }`, `{ tells: "on", of: "hit" }`), so a scene may have one every second beat, or judge a drag.
 
-A tap is judged by the beat it was heard with: what the page knows of how late its sound comes out is taken off (`late`). Some wireless speakers do not say.
+A tap is judged by the beat it was heard with: what the page knows of how late its sound comes out is taken off (`late`). Some wireless speakers do not say. A tap is judged in the step it landed in, and each finger's by itself, though another is down (step 455). A note that is struck (a voice's `strikes`) is heard 25 ms after its step besides, so on a beat it is that much behind a tune played on it; `LAG` (`web/vocabulary.ts`) tells a scene the whole of it.
 
 **Set by taps** (`setBy`): four, evenly, set the pace, and the last of them is the last beat of a bar. Four that keep to the pace there is, or to twice or half it, are taken as playing along: they lean on it and do not start it over. `beat set` (`beatSet`) says when.
 
