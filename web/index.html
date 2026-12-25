@@ -1719,7 +1719,7 @@
       /* On a desktop, cards over the pad, the scene in view above them; the loop editor wider, for its grid. */
       @media (min-width: 900px) and (min-height: 501px) {
         .mix { left: 50%; right: auto; top: auto; bottom: 16px; width: min(100vw - 32px, 760px); height: min(46vh, 420px); transform: translateX(-50%); border: 1px solid #262a3d; border-radius: 22px; }
-        .mix:not(.loop-editor), body:has(#looper.folded) .mix:not(.loop-editor) { bottom: calc(24px + min(36vh, 300px)); height: min(46vh, 420px, 100vh - min(36vh, 300px) - 40px); padding-bottom: 10px; }
+        .mix:not(.loop-editor), body:has(#looper.folded) .mix:not(.loop-editor) { bottom: calc(24px + clamp(204px, 36vh, 300px)); height: min(46vh, 420px, 100vh - clamp(204px, 36vh, 300px) - 40px); padding-bottom: 10px; }
         .mix.loop-editor { top: auto; width: min(100vw - 32px, 1100px); height: min(48vh, 480px); }
       }
       .loop-editor:focus { outline: none; }
@@ -2780,7 +2780,7 @@
       }
       /* On a desktop the pad floats centred under the scene, as wide as its zones need, no taller than a hand of them. */
       @media (min-width: 900px) and (min-height: 501px) {
-        #looper { left: 50%; right: auto; bottom: 16px; width: min(100vw - 32px, max(720px, var(--zone-columns-wide, 1) * 210px)); height: min(36vh, 300px); padding: 10px 12px 12px;
+        #looper { left: 50%; right: auto; bottom: 16px; width: min(100vw - 32px, max(720px, var(--zone-columns-wide, 1) * 210px)); height: clamp(204px, 36vh, 300px); padding: 10px 12px 12px;
           transform: translateX(-50%); border: 1px solid var(--line); border-radius: 22px; background: #0b0c12d9; }
         #looper.folded { background: #0b0c12d9; }
         .pad-zones { grid-template-columns: repeat(var(--zone-columns-wide, 2), minmax(0, 1fr)); padding-right: 0; scrollbar-gutter: auto; }
