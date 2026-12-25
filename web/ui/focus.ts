@@ -468,7 +468,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   who.hidden = true;
   views.after(who);
   /** Each view's icon, by its name: one with none is its name alone. */
-  const VIEW_ICONS: Readonly<Record<string, IconName>> = { Transform: "move", Shape: "polygon", Appearance: "colour", Layer: "layers", Layout: "arrange", [CURVE]: "curve", [PLACE]: "arrange", [SLOTS]: "slots", History: "ago", Motions: "pulse", States: "state", Voice: "voice", Sound: "sound", Effect: "adjust", Slot: "inside", [ALL]: "faders", Inspector: "inspect" };
+  const VIEW_ICONS: Readonly<Record<string, IconName>> = { Transform: "move", Shape: "polygon", Appearance: "colour", Layer: "layers", Layout: "arrange", [CURVE]: "curve", [PLACE]: "arrange", [SLOTS]: "slots", History: "ago", Motions: "pulse", States: "state", Voice: "voice", Sound: "sound", Effect: "adjust", Slot: "inside", [ALL]: "inspect", Inspector: "inspect" };
   /** The views of the level, on the canvas, the one gone into pressed; what is added from is not a view of anything, and stays a row in the drawer. */
   const onCanvas = () => focus.at !== "adding";
   const showViews = (all: HTMLElement | null | undefined) => {
@@ -1595,7 +1595,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         draw();
       } })
         : filter === "moving" ? emptyView("Nothing moves here yet", sections.some(({ name }) => name === MOTIONS) ? { label: "Add a motion", icon: "add", run: () => go(focus, MOTIONS, ADD_MOTION) } : undefined)
-          : emptyView("Nothing changed yet", { label: "Show all", icon: "faders", run: () => {
+          : emptyView("Nothing changed yet", { label: "Show all", icon: "inspect", run: () => {
             filter = "all";
             draw();
           } }),
@@ -2624,7 +2624,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const pills = new Map([...body.querySelectorAll<HTMLElement>(".chart-pill")].map((pill) => [pill.textContent, pill]));
       const first = body.querySelector<HTMLElement>(".chart-item");
       if (pills.size === 0 && first === null) return false;
-      body.replaceChildren(toolbar(pills.size === 0 ? [first!] : [...pills.values()]));
+      body.replaceChildren(toolbar([...pills.values(), ...(first === null ? [] : [first])]));
       return true;
     }
     // A voice, or what is open of it, in one row; what a gesture changes has sliders, and needs the room.

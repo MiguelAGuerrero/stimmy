@@ -81,6 +81,7 @@ import { forgetScene, saveSceneSounds, saveSceneTempo, sceneSounds, sceneTempo, 
 import { keepBehind } from "./behind.ts";
 import { forgetStill, keepPlace, sceneIsAt, type Here } from "./opening.ts";
 import { playedRoom, playScale } from "./room.ts";
+import { historyOf, keepHistory, readBack } from "./undo-kept.ts";
 import { CANVAS, copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, saveMine, stashDeleted, type MineEntry } from "./scenes/mine.ts";
 import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
 import { caught, lineLabel, linesAt, spanOf, type Middle, type MiddleLine } from "./ui/middles.ts";
@@ -249,6 +250,7 @@ function edited(): void {
     if (refused !== undefined) say(refused);
     forgetStill(sceneName);
     showHistory();
+    if (mine) void keepHistory(sceneName, history);
   });
 }
 /**
@@ -329,10 +331,23 @@ function replay(at: number): void {
   }
   needsDraw = true;
   showHistory();
+  if (mine) void keepHistory(sceneName, history);
 }
 docUndo.addEventListener("click", () => replay(history.at - 1));
 docRedo.addEventListener("click", () => replay(history.at + 1));
 showHistory();
+// What was done before the page was loaded again can still be undone; an edit made while it is read comes after it.
+if (mine) {
+  const [name, now] = [sceneName, history.states[0]!];
+  void historyOf(name).then((read) => {
+    const before = readBack(read, now);
+    if (before === undefined || sceneName !== name) return;
+    const since = history.states.slice(1);
+    history.states = [...before.states.slice(0, before.at + 1), ...(since.length > 0 ? since : before.states.slice(before.at + 1))];
+    history.at += before.at;
+    showHistory();
+  });
+}
 
 // The app reads the inputs the scene defines, never a fixed list (docs/signals-plan.md).
 useInputs(world.inputs);
@@ -1009,7 +1024,6 @@ function setTrying(on: boolean): void {
     if (transport.paused) transport.setPaused(false);
   }
   tryButton.setAttribute("aria-pressed", String(on));
-  stateChart.tools.querySelector('[aria-label="Try"]')?.setAttribute("aria-pressed", String(on));
   // A state open is held while it is edited, and runs as it is kept while it is tried.
   if (holding !== undefined) holdState(holding);
   needsDraw = true;
@@ -1097,7 +1111,6 @@ const stateBand = createStateBand({
     holdState(held);
   },
   rename: (id, name) => stateChart.rename(id, name),
-  try: setTrying,
   back: () => {
     if (withinState()) return focusHead().querySelector<HTMLButtonElement>(".focus-where .focus-back")?.click();
     holdState(undefined);
@@ -1117,7 +1130,7 @@ function showBand(): void {
   const tools = focusBar.stating === undefined || stateChart.tools.childElementCount === 0 ? [] : [stateChart.tools];
   if (tools.length === 0) stateChart.tools.remove();
   const within = withinState() ? head.querySelector(".focus-crumb.here")?.textContent ?? undefined : undefined;
-  stateBand.show(holding === undefined || chart === undefined ? undefined : { chart, held: holding, trying: holding.trying, within, beside: [...besideNow.buttons, ...tools] });
+  stateBand.show(holding === undefined || chart === undefined ? undefined : { chart, held: holding, within, beside: [...besideNow.buttons, ...tools] });
   if (holding === undefined || chart === undefined) head.append(...besideNow.buttons, ...tools);
   document.body.toggleAttribute("data-states", focusBar.stating !== undefined);
   document.body.toggleAttribute("data-voice", focusBar.voice !== undefined);
@@ -1653,7 +1666,7 @@ const metronome = sources.find((source) => source.name === "metronome")!;
   const kept = sceneTempo(sceneName);
   if (kept !== undefined) setTempoPeriod(60 / kept);
 }
-const transport = attachTransport(document.querySelector("#topbar")!, {
+const transport = attachTransport(document.querySelector("#topbar")!, document.querySelector("#frameTime")!, {
   tempo: () => ({ period: metronome.settings.period!.value, on: metronome.state !== undefined }),
   setPeriod: setTempoPeriod,
   changed: () => {
@@ -3947,8 +3960,6 @@ const stateChart = createStateChart({
   phase: (node) => world.entities[selected]!.state.nodes[node]?.group?.phase,
   time: () => world.time,
   change: (definition, racks) => editStates({ definition, racks }),
-  tried: () => trying,
-  try: setTrying,
   enter: (held) => {
     if (holding === undefined) focusBar?.showWhole();
     else if (focusBar?.stating !== undefined) focusBar.showStates(chartKey(held.inner ?? held.outer));

@@ -442,8 +442,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     fxGrid.append(it);
     return it;
   };
-  const rollFx = fxPad("roll", "Roll", rollPicture(ROLL), "Roll: loops repeat their next quarter beat, and a hold repeats every quarter beat");
-  const echoFx = fxPad("echo", "Echo", echoPicture(ECHO_GAP, ECHO_FEEDBACK), "Echo: every tap and hold, yours and the loops', comes again half a beat later, weaker each time");
+  const rollFx = fxPad("roll", "Roll all", rollPicture(ROLL), "Roll all: loops repeat their next quarter beat, and a hold repeats every quarter beat");
+  const echoFx = fxPad("echo", "Echo all", echoPicture(ECHO_GAP, ECHO_FEEDBACK), "Echo all: every tap and hold, yours and the loops', comes again half a beat later, weaker each time");
   const fillFx = fxPad("fill", "Fill", bars([0, 0.25, 0.5, 0.625, 0.75, 0.875].map((at) => ({ at, value: 0.4 + 0.6 * at })), 1), "Fill: marks set to play in a fill play now");
   const everyLabel = el("p", "mix-label", "Every loop");
   const everyRow = el("div", "every-row");

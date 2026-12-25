@@ -441,7 +441,7 @@ export async function openSession(container: HTMLElement): Promise<void> {
     into.append(it);
     return it;
   };
-  button(container.querySelector(".session-room")!, "session-studio", "Studio", "faders").addEventListener("click", () => (location.href = studioAt().href));
+  button(container.querySelector(".session-room")!, "session-studio", "Studio", "edit").addEventListener("click", () => (location.href = studioAt().href));
 
   // ---- the strip under the scene: on, back, and its name, which goes with a finger along it
   const ways = new Map<Element, 1 | -1>([[button(strip, "session-previous", "Previous scene", "chev"), -1], [button(strip, "session-next", "Next scene", "chev"), 1]]);
