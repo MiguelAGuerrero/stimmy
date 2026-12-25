@@ -160,8 +160,8 @@ export function entryPicture(key: string, root: () => ArrangementRoot, registry:
 }
 
 /** Which kinds stand in which stack of columns, tall and at the usual height: any other kind is under the last. */
-const TALL = [{ kinds: ["Layouts", "Sounds"], across: 2 }, { kinds: ["Shapes", "Emitters", "Yours"], across: 2 }, { kinds: ["Paths"], across: 1 }];
-const USUAL = [{ kinds: ["Layouts"], across: 3 }, { kinds: ["Shapes"], across: 3 }, { kinds: ["Paths"], across: 2 }, { kinds: ["Emitters", "Sounds", "Yours"], across: 2 }];
+const TALL = [{ kinds: ["Layouts", "Sounds"], across: 2 }, { kinds: ["Shapes", "Emitters", "Yours"], across: 2 }, { kinds: ["Paths", "Effects"], across: 1 }];
+const USUAL = [{ kinds: ["Layouts"], across: 3 }, { kinds: ["Shapes"], across: 3 }, { kinds: ["Paths", "Effects"], across: 2 }, { kinds: ["Emitters", "Sounds", "Yours"], across: 2 }];
 
 /** The kinds in `panel` (`addPanel`), by name. */
 export const kindsIn = (panel: HTMLElement): { readonly name: string; readonly items: HTMLElement[] }[] =>

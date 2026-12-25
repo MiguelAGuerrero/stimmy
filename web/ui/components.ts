@@ -41,6 +41,8 @@ export interface ComponentsContext {
   readonly parts?: () => readonly (readonly [string, LibraryEntry])[];
   /** How many things the scene holds: a shape added over them is in a colour of its own. */
   readonly things?: () => number;
+  /** The effects it may be given, each to press. */
+  readonly effects?: () => HTMLElement[];
   /** Add a voice, a sound played by touch (ui/voices.ts), where one can be. */
   readonly voice?: () => void;
 }
@@ -707,5 +709,6 @@ export function addPanel(context: ComponentsContext): HTMLElement {
     const called = entryLabel(name, registry);
     return chip(called, entry.about, "arrange", () => add(called, curveOf(name) as ArrangementRoot), () => curveOf(name) as ArrangementRoot, `path ${name}`);
   }));
+  group("Effects", context.effects?.() ?? []);
   return box;
 }

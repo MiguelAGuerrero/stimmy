@@ -115,6 +115,8 @@ export interface FocusHooks {
   readonly play: () => void;
   /** Whether what is chosen is edited by itself, away from the scene: what is about its place there is not offered. */
   readonly isolated: () => boolean;
+  /** Into the component editor and out of it: a button of the page's, kept at the end of the drawer's first row. */
+  readonly isolate: HTMLElement;
   /** The person's own components (web/parts.ts). */
   readonly parts: {
     /** Those that may be used here: not the one being edited, nor what holds it. */
@@ -2584,7 +2586,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const label = (add.textContent ?? "").replace(/^＋ /, "");
         add.title = add.ariaLabel = label;
         add.className = "low-tool add";
-        add.replaceChildren(icon(label === "Effect" ? "wand" : "add"));
+        add.replaceChildren(icon("add"));
         list.append(add);
       }
       body.replaceChildren(list);
@@ -2643,40 +2645,47 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** A row's second line: its blend, when it has one, and its opacity, when it is not whole. */
   const laidOnAs = (blend: string | undefined, opacity = 1): string => [blend, opacity < 1 ? `${Math.round(opacity * 100)}%` : undefined].filter((it) => it !== undefined).join(" · ");
   const saidOf = (key: string): string => slotName(key) ?? key;
-  /** An effect in front of all the level holds, picked from what each would make of it. */
-  const effectChip = (): HTMLButtonElement => {
-    const b = chip("＋ Effect", "Add an effect on what is here", () => {
-      choice = choice === "effect" ? undefined : "effect";
-      if (choice === "effect") hooks.blending();
-      draw();
-    }, "add");
-    b.setAttribute("aria-expanded", String(choice === "effect"));
-    return b;
-  };
-  const effectChoices = (definition: EntityDefinition): HTMLElement[] => {
+  /** The effects Add offers, each a kind of thing to add (the owner: "effect should go under add"): in front of all the level holds, seen as each would make it, or on the whole scene. */
+  const effectsToAdd = (definition: EntityDefinition): HTMLElement[] => {
+    // Nothing here is nothing to change the look of (the owner).
+    if (hooks.scene.things() === 0) return [];
+    const item = (label: string, face: Element, run: () => void) => {
+      const b = el("button", "chip lib", face, el("span", "", label));
+      b.type = "button";
+      b.title = b.ariaLabel = label;
+      b.addEventListener("click", run);
+      return b;
+    };
+    const root = hooks.scene.root();
+    const onScene = (kinds: readonly string[]) => kinds.map((kind) => item(kind, icon(EFFECT_ICONS[kind] ?? "wand"), () => {
+      visit({ entity: root!, to: { at: "none" } });
+      addEffect(kind);
+    }));
+    const whole = root === undefined ? [] : effectKinds(hooks.scene.definition(root));
+    // Added to the scene itself, on the holder made for it: on the finished picture.
+    if (focus.at === "adding" && contentsOf(hooks.scene.chosen()).length === 0) return onScene(whole);
+    // A scene of one thing has no list of its own to add to: what moves the view is offered here, beside what changes the picture.
+    const views = focus.at !== "adding" || hooks.scene.only() === undefined ? [] : whole.filter((kind) => hooks.registry.effects![kind]!.view === true);
     const level = focus.at === "group" ? madeAt(definition.arrangements![focus.group]!, focus.inner ?? []) as Arrangement : undefined;
     const at: LayerAt | undefined = level === undefined || focus.at !== "group" ? undefined : { in: { group: focus.group, inner: focus.inner ?? [] }, key: Object.keys(level.each).at(-1)! };
-    // A scene of one thing has no list of its own to add to: what moves the view is offered here, beside what changes the picture.
-    const root = hooks.scene.root();
-    const views = focus.at !== "none" || root === undefined || hooks.scene.only() === undefined ? [] : effectKinds(hooks.scene.definition(root)).filter((kind) => hooks.registry.effects![kind]!.view === true);
-    const viewTiles = views.map((kind) => {
-      const b = el("button", "played-tile", el("span", "tile-icon", icon(kind === "camera" ? "camera" : "wand")), kind);
-      b.type = "button";
-      b.addEventListener("click", () => {
-        choice = undefined;
-        visit({ entity: root!, to: { at: "adding" } });
-        addEffect(kind);
-      });
-      return b;
-    });
-    return [...viewTiles, ...filtersIn(hooks.registry).map(([entry, { label = entry }]) => {
+    return [...onScene(views), ...filtersIn(hooks.registry).map(([entry, { label = entry }]) => {
       const made = () => putBeside(definition, at, { use: entry }, label, hooks.registry).definition;
-      const { element: tile, canvas } = previewTile(label, undefined, () => {
+      const picture = el("canvas", "");
+      strips = [...strips, { canvas: picture, definition: made }];
+      return item(label, picture, () => {
+        if (edit(made(), `${label} added`, definition) !== undefined) return;
         choice = undefined;
-        if (edit(made(), `${label} added`, definition) !== undefined) draw();
+        const beneath = focus.at === "adding";
+        go(beneath ? { at: "none" } : focus);
+        // It is in front of all there is: the first in the list, and the one in the band.
+        const first = rowCards.keys().next().value;
+        if (beneath && listLevel !== undefined && first !== undefined) {
+          pointedAt.set(listLevel, first);
+          draw();
+        }
+        // What is beneath it shows as it is, to see what it does.
+        hooks.blending();
       });
-      strips = [...strips, { canvas, definition: made }];
-      return tile;
     })];
   };
   /** The effects the whole scene, `definition`, may still be given: it has one camera. */
@@ -2704,7 +2713,6 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       if (wholeEntity()) return { label: "Blend", content: [...entityBlends(definition).childNodes] };
       return component !== undefined && blends(component) ? { label: "Blend", content: [...blendChoices(component).childNodes] } : undefined;
     }
-    if (choice === "effect") return { label: "Effect", content: effectChoices(definition) };
     if (choice === "save") return focus.at === "group" && (focus.inner ?? []).length === 0 ? { label: "Save as component", content: saver(focus.group) } : undefined;
     const still = valid(definition, choice);
     if (still.at !== "filling" && still.at !== "wrapping") return undefined;
@@ -2748,7 +2756,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       if (tabs) {
         b.setAttribute("role", "tab");
         b.setAttribute("aria-selected", String(kind === shown));
-      } else b.prepend(kind.label === "Shapes" ? icon("polygon") : kind.label === "Compositions" ? icon("arrange") : kind.label === "Layouts" ? entryFace("row", entryOf("row", hooks.registry), hooks.registry) : kind.label === "Paths" ? entryFace("ring", entryOf("ring", hooks.registry), hooks.registry) : icon("entity"));
+      } else b.prepend(kind.label === "Shapes" ? icon("polygon") : kind.label === "Compositions" ? icon("arrange") : kind.label === "Layouts" ? entryFace("row", entryOf("row", hooks.registry), hooks.registry) : kind.label === "Effects" ? icon("wand") : kind.label === "Paths" ? entryFace("ring", entryOf("ring", hooks.registry), hooks.registry) : icon("entity"));
       b.addEventListener("click", () => {
         fillKind = kind.label;
         draw();
@@ -2847,6 +2855,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         if (edit(movedInto(before, group, name, fit, inner), `${name} moved into ${where}`, before) === undefined) go({ at: "group", group, inner });
       }, entryPicture(JSON.stringify(definition.arrangements![name]), () => definition.arrangements![name]!, hooks.registry, icon("arrange")))));
     }
+    if (replace === undefined && holdsLayers(definition, { group, inner }) && Object.keys(isArrangement(level) ? level.each : {}).length > 0) section("Effects", effectsToAdd(definition));
     return box;
   };
   /** What a thing may be put inside: a layout, a component or a composition with slots, a path. */
@@ -2903,6 +2912,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   }));
 
   const draw = () => {
+    paint();
+    head.append(hooks.isolate);
+  };
+  const paint = () => {
     const definition = hooks.definition();
     const was = levelKey(focus);
     focus = valid(definition, focus);
@@ -3011,6 +3024,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const it = picker(fillChoices(definition, filled), true, whichSlots(filled));
       it.firstElementChild?.prepend(close);
       body.replaceChildren(it);
+      who.hidden = true;
     }
     const chosen = JSON.stringify([levelKey(focus), choice]);
     canvas.show(actions, open === undefined || open.content.length === 0 ? undefined : { ...open, keep: chosen === drawnChoice, close: () => {
@@ -3059,13 +3073,6 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         head.append(chip("＋ Add", "Add a shape or a layout of copies from the library", atRoot ? scene.add : () => go({ at: "adding" }), "add"));
         if (hooks.parts.editing !== undefined) head.append(chip("Done", "Back to where this component was opened", hooks.parts.done, "fill"));
         const held = top ? sceneContents() : contentsOf(scene.chosen());
-        // Nothing here is nothing to change the look of: an effect is offered once there is something (the owner).
-        if (held.length === 0) {
-          if (choice === "effect") choice = undefined;
-        }
-        // Where the scene holds several things, one on the finished picture; else a layer in front of all there is.
-        else if (atRoot && root !== undefined) head.append(chip("＋ Effect", "Add an effect on the whole scene", () => visit({ entity: root, to: { at: "adding" } }), "add"));
-        else head.append(effectChip());
         body.append(held.length > 0 ? layered(definition, held) : emptyView(hooks.parts.editing === undefined ? "This scene is empty" : "This component is empty", { label: "Add a shape", icon: "add", run: atRoot ? scene.add : () => go({ at: "adding" }) }));
         // The scene as a whole has no properties but its effects', which are theirs.
         // What every level has, whatever it is (the owner, step 295): its place first.
@@ -3093,17 +3100,6 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         break;
       }
       case "adding": {
-        // On the scene's root, which holds no shapes: an effect on the finished picture (docs/effects-plan.md).
-        if (definition.effects !== undefined) {
-          head.append(crumbs([...roots(), { label: "Effect" }]));
-          body.append(holding(effectKinds(definition).map((kind): Card => ({
-            label: kind,
-            face: icon(kind === "camera" ? "camera" : "wand"),
-            to: focus,
-            run: () => addEffect(kind),
-          }))));
-          break;
-        }
         const into = focus.into !== undefined && definition.components?.[focus.into] !== undefined ? focus.into : undefined;
         head.append(crumbs(into === undefined ? [...roots(), { label: "Add" }] : [...downTo(definition, into), { label: partLabel(definition, into), to: { at: "part", component: into } as Focus }, { label: "Add" }]));
         body.append(addPanel({
@@ -3114,6 +3110,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           announce: hooks.announce,
           parts: hooks.parts.offered,
           things: hooks.scene.things,
+          // Added to a group, a thing is nested in it, and an effect is on what is beside it.
+          ...(into === undefined ? { effects: () => effectsToAdd(definition) } : {}),
           voice: () => {
             const made = hooks.addVoice(into, undefined);
             if (made !== undefined) go({ at: "part", component: made }, VOICE);
@@ -3148,7 +3146,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const bare = isCurve(level, hooks.registry);
         // What every copy holds is a list as the scene's is, added to the same way; what is dealt out to them is filled on the canvas.
         const lists = holds.length > 0 && at === undefined && holdsLayers(definition, { group, inner });
-        if (lists) head.append(chip("＋ Add", "Put a shape, another path or a group of the scene on each copy", () => go({ at: "filling", group, inner }), "add"), effectChip());
+        if (lists) head.append(chip("＋ Add", "Put a shape, another path or a group of the scene on each copy", () => go({ at: "filling", group, inner }), "add"));
         else if (isArrangement(level) && !bare) actions.push(choosingAt({ at: "filling", group, inner }, "Fill", "add"));
         actions.push(choosingAt({ at: "wrapping", group, inner }, "Put inside", "inside"));
         actions.push(...duplicating(definition));
@@ -3898,7 +3896,7 @@ const IN_SCENE: ReadonlySet<string> = new Set(["Transform", "Slot"]);
 const BY_VALUE: ReadonlySet<string> = new Set(["Transform", "Shape", "Appearance", "Effect", "Sound", "Layout", CURVE, PLACE]);
 
 /** An action on the canvas with its choices open: one that is a place gone to, or one by name. */
-type Choice = (Focus & { at: "filling" | "wrapping" }) | "effect" | "blend" | "save";
+type Choice = (Focus & { at: "filling" | "wrapping" }) | "blend" | "save";
 
 /** The level a focus is on: the same for a group and a step of it opened, so going between them keeps its place. */
 /** The row of a list that is what `to` goes to. */
@@ -3907,6 +3905,8 @@ function rowId(to: Focus): string {
   if (to.at === "group" && to.inner !== undefined) return JSON.stringify([to.group, ...to.inner]);
   return "";
 }
+/** The effects on the whole scene, told apart where they are pictures alone. */
+const EFFECT_ICONS: Readonly<Record<string, IconName>> = { camera: "camera", adjust: "adjust", kaleidoscope: "form", trails: "ribbon", bloom: "glow" };
 /** The row that is the layout itself, over what it holds. */
 const WHOLE = "whole";
 

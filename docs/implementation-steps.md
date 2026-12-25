@@ -5275,3 +5275,12 @@ In a layout's list only its components had rows, so the first was lit and the vi
 - Not in the component editor (Edit alone), where there is no layout, nor with the drawer at its lowest, a toolbar.
 
 Checked: type check, tests, build; on an emulated iPhone 13 (Bars, Garden, Mandala), at 320×568, on its side and at 1280×800: rows and copies touched, the views opened and gone between, a handle dragged from the list, back, and Edit alone. Not tried on a real phone.
+
+### Step 425: Edit alone beside Add, and effects among what is added (the owner: "We can move the 'exit alone' to the same row as add. Also, effect should go under add")
+
+- **One button in the drawer's first row** (`#isolate`, kept at the end of the focus bar's head by `draw`): Edit alone, and in the component editor Exit alone, in the same place and lit. The scene's corner is clear, and the bar over the scene only says what is edited. With the drawer at its lowest it is its icon.
+- **Effects is a kind in Add**, and ＋ Effect is gone (`effectsToAdd`, `web/ui/focus.ts`; `effects` in `addPanel`): on the scene or a thing in it, in front of all it holds; from a group's Add, on each copy. Each is seen as it would make what is there. Added to a scene of several things, they are those on the finished picture.
+- **One just added is the row in the band**, with what is beneath it shown as it is.
+- Nothing in the scene, no effects offered (the owner's rule for ＋ Effect, kept).
+
+Checked: type check, tests, build; on an emulated iPhone 13 (Bars, Garden, a blank scene), the drawer at its lowest and usual heights, at 320×568, on its side and at 1280×800. Not tried on a real phone.

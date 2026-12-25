@@ -2239,8 +2239,8 @@ function drawGuides(): void {
   const bright = focus.at === "step";
   const fillingNow = focusBar?.filling;
   const key = `${JSON.stringify(fillingNow ?? "")}|${guideDragging ?? ""}|${focus.at}|${bright}|${partRing?.at ?? ""}|${focusBar?.point ?? ""}|` + drawn.map((d) => `${d.name}:${d.lines}|${d.inner}|${d.rooms}|${d.slots.join()}|${d.first}|${d.marks.join()}|${d.acted.join()}|${d.knobs.map((k) => k.spot + k.label).join()}|${d.count?.spot ?? ""}${d.count?.label ?? ""}|${d.nested?.lines ?? ""}|${d.near === undefined ? "" : `${d.near.x} ${d.near.y} ${d.near.r}`}|${d.tops === undefined ? "" : d.tops.line + d.tops.dots.join()}`).join(";") + (boxed === undefined ? "" : boxKey(boxed));
-  // The bar along the top while a driver is in hand, or the component editor's bar or button: no handle goes under it.
-  const bar = sceneView.querySelector<HTMLElement>(".pick-banner:not([hidden])") ?? [isolatedBar, isolateButton].find((it) => !it.hidden);
+  // The bar along the top while a driver is in hand, or the component editor's bar: no handle goes under it.
+  const bar = sceneView.querySelector<HTMLElement>(".pick-banner:not([hidden])") ?? (isolatedBar.hidden ? undefined : isolatedBar);
   const met = middleLines === undefined ? "" : JSON.stringify([middleLines.on.frame, middleLines.at]);
   const origin = boxed === undefined ? undefined : originNow();
   const shownAs = `${key}|${bar?.className ?? ""}|${met}|${origin === undefined ? "" : JSON.stringify(origin)}`;
@@ -4114,11 +4114,12 @@ focusBar = attachFocus({
   preview: (choices) => previews.show(...inSmall(choices, false)),
   thumbs: (pictures) => (toDraw = pictures),
   blending: () => {
-    if (blended) return;
     blended = true;
+    blendedNow = true;
     needsDraw = true;
   },
   isolated: () => isolated !== undefined,
+  isolate: document.querySelector<HTMLElement>("#isolate")!,
   parts: {
     offered: () => partsFor(part, LIBRARY),
     editing: part,
@@ -5427,6 +5428,8 @@ let aloneView: (Shown & { readonly x: number; readonly y: number; readonly scale
 let inScene = true;
 /** What is chosen is blended with what is beneath it: that shows as it is, until something else is chosen. */
 let blended = false;
+/** Asked for just now: what is chosen with it is what it is for. */
+let blendedNow = false;
 /** Whether the rest of the scene shows dulled behind what is chosen. */
 let dulled = false;
 /** The thing held by what is chosen that the list points at, lit in its place while the rest is dulled. */
@@ -5443,8 +5446,7 @@ const isolateButton = document.querySelector<HTMLButtonElement>("#isolate")!;
 const isolatedBar = document.querySelector<HTMLElement>("#isolatedBar")!;
 const isolatedName = isolatedBar.querySelector<HTMLElement>("b")!;
 const isolatedAll = isolatedBar.querySelector<HTMLElement>("small")!;
-isolateButton.addEventListener("click", isolate);
-isolatedBar.querySelector("button")!.addEventListener("click", () => leaveIsolated());
+isolateButton.addEventListener("click", () => (isolated === undefined ? isolate() : leaveIsolated()));
 /** Open the component editor on what is chosen. */
 function isolate(): void {
   if (focusBar === undefined) return;
@@ -5476,7 +5478,12 @@ function inIsolated(live: LiveEntity, now: Shown | undefined, places: Readonly<R
 }
 /** Its bar: what is edited, and how many copies of it change with it. */
 function placeIsolated(live: LiveEntity, on: boolean, now: Shown | undefined): void {
-  isolateButton.hidden = !on || now === undefined || isolated !== undefined;
+  isolateButton.hidden = !on || (now === undefined && isolated === undefined);
+  const said = isolated === undefined ? "Edit alone" : "Exit alone";
+  if (isolateButton.ariaLabel !== said) {
+    isolateButton.title = isolateButton.ariaLabel = isolateButton.lastElementChild!.textContent = said;
+    isolateButton.classList.toggle("fill", isolated !== undefined);
+  }
   isolatedBar.hidden = !on || isolated === undefined;
   sceneView.classList.toggle("isolated", !isolatedBar.hidden);
   if (isolatedBar.hidden) return;
@@ -5518,7 +5525,8 @@ function watchAlone(): boolean {
   // Out of what the component editor is open on: back in the scene.
   if (on && isolated !== undefined && !inIsolated(live, now, places)) queueMicrotask(leaveIsolated);
   // Another part: what is beneath it is dulled again.
-  if (now?.id !== aloneNow?.id) blended = false;
+  if (now?.id !== aloneNow?.id) blended = blendedNow;
+  blendedNow = false;
   // What is chosen is in the scene, where it is, with the rest dulled: by itself only in the component editor (the owner, step 418).
   // Blended, or a value written as a formula, which is of every copy: the scene as it is.
   inScene = isolated === undefined && (blended || (focusBar?.viewing === true && asFormula(live.definition, focusBar.value, LIBRARY)));
@@ -5651,7 +5659,7 @@ const panTouches = new Map<number, { x: number; y: number }>();
 sceneView.addEventListener("pointerdown", (event) => {
   if (!panning || shell.mode !== "edit" || previewed()) return;
   // The controls over the scene are still pressed; the scene, and the handles on it, are not.
-  if (event.target instanceof Element && event.target.closest(".canvas-views, #sceneTools, #sceneTry, #sceneBare, #isolate, #isolatedBar, #effectsShown, .canvas-actions, .canvas-choices") !== null) return;
+  if (event.target instanceof Element && event.target.closest(".canvas-views, #sceneTools, #sceneTry, #sceneBare, #isolatedBar, #effectsShown, .canvas-actions, .canvas-choices") !== null) return;
   event.stopPropagation();
   event.preventDefault();
   panTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -5813,7 +5821,7 @@ function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string
   // Changing with the drawer as it is moved, not at a stroke.
   const raised = !upright.matches ? 0 : taller !== undefined ? 1 : focusBar?.raised.t ?? 0;
   // The component editor's bar stays, whatever the height.
-  const [above, below, across, down] = [isolated !== undefined ? 44 : 48 * (1 - raised), 60 * (1 - raised), 36 + 20 * raised, 36 - 16 * raised] as const;
+  const [above, below, across, down] = [isolated !== undefined ? 32 : 48 * (1 - raised), 60 * (1 - raised), 36 + 20 * raised, 36 - 16 * raised] as const;
   const bottom = (drawer === undefined ? view.height : Math.min(view.height, drawer.top - view.top)) + (taller ?? 0) - below;
   const [top, middle] = [safe + above, view.width / 2];
   const [w, h] = [Math.max(middle - across, 24), Math.max((bottom - top) / 2 - down, 24)];
