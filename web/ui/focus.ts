@@ -2624,7 +2624,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const pills = new Map([...body.querySelectorAll<HTMLElement>(".chart-pill")].map((pill) => [pill.textContent, pill]));
       const first = body.querySelector<HTMLElement>(".chart-item");
       if (pills.size === 0 && first === null) return false;
-      body.replaceChildren(toolbar(pills.size === 0 ? [first!] : [...pills.values()]));
+      body.replaceChildren(toolbar([...pills.values(), ...(first === null ? [] : [first])]));
       return true;
     }
     // A voice, or what is open of it, in one row; what a gesture changes has sliders, and needs the room.

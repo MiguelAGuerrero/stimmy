@@ -216,7 +216,8 @@
       #sceneBare[aria-pressed="true"] { background: #1c1f3080; border-color: transparent; }
       #sceneBare[hidden], .picking #sceneBare { display: none; }
       /* Try, across from the eye: pressed, a touch on the scene plays what is being edited, and nothing is drawn over it (main.ts, triedNow). */
-      #sceneTry { position: absolute; left: var(--s2); bottom: calc(var(--s2) + var(--lift, 0px)); z-index: 2; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; color: var(--dim); background: #1c1f30e6; border: 1px solid var(--line2); border-radius: 20px; }
+      #sceneTry { position: absolute; left: var(--s2); bottom: calc(var(--s2) + var(--lift, 0px)); z-index: 2; display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 40px; height: 40px; padding: 0 11px; color: var(--dim); background: #1c1f30e6; border: 1px solid var(--line2); border-radius: 20px; font: inherit; font-size: 13px; }
+      @media (max-width: 370px) { #sceneTry { padding: 0; } #sceneTry > span { position: absolute; opacity: 0; } }
       #sceneTry[aria-pressed="true"] { background: var(--text); border-color: transparent; color: #0c0d14; }
       #sceneTry[hidden], .picking #sceneTry, #sceneView.listening #sceneTry, #sceneView.bare #sceneTry[aria-pressed="false"], #sceneView:has(> .canvas-choices:not([hidden])) #sceneTry { display: none; }
       /* A narrow phone: the tools between Try and the eye, clear of both. */
@@ -1020,7 +1021,7 @@
       /* A thing's states as one diagram (web/ui/state-chart.ts): the diagram, or its states and arrows a row each, or what is open. */
       .states > .chart { justify-self: stretch; }
       .chart { position: relative; min-width: 0; }
-      .chart-board { position: sticky; top: 0; z-index: 2; display: block; width: 100%; height: clamp(64px, var(--room, 200px) - 16px, 440px); background: var(--panel); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+      .chart-board { position: sticky; top: 0; z-index: 2; display: block; width: 100%; height: clamp(64px, var(--room, 200px) - 76px, 440px); background: var(--panel); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
       .chart-board text { fill: var(--text); font-size: 15px; dominant-baseline: central; pointer-events: none; }
       .chart-board .state text { text-anchor: middle; }
       .chart-board .words { fill: var(--dim); font-size: 14px; pointer-events: all; }
@@ -1054,7 +1055,7 @@
       .chart-line::before, .chart-line i { content: ""; position: absolute; left: 0; right: 7px; bottom: 11px; height: 2px; background: var(--line2); }
       .chart-line i { background: var(--c); transform: scaleX(0); transform-origin: left; }
       .chart-line::after { content: ""; position: absolute; right: 1px; bottom: 7px; border: 5px solid transparent; border-left: 7px solid var(--c, var(--line2)); border-right: 0; }
-      .chart-line.add { display: grid; place-items: center; padding-bottom: 14px; color: var(--dim); }
+      .chart-line.add { display: flex; align-items: center; justify-content: center; gap: 4px; padding-bottom: 14px; color: var(--dim); }
       .chart-line.add svg { width: 16px; height: 16px; }
       .chart-line.add::before { background: none; border-top: 2px dashed var(--line2); }
       .chart-pill { position: relative; flex: none; display: flex; align-items: center; justify-content: center; width: 100%; min-width: 0; height: 36px; padding: 0 8px; overflow: hidden; border: 1.5px solid var(--c); border-radius: 20px; background: #11131d; color: var(--text); font: inherit; font-size: 13px; font-weight: 600; touch-action: manipulation; }
@@ -1063,7 +1064,7 @@
       .chart-tools { flex: none; display: flex; }
       .chart-tools:empty { display: none; }
       .chart-bin[aria-expanded="true"] { background: #262b4d; color: #fff; }
-      .chart-pads { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+      .chart-pads { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
       .chart-pads:empty { display: none; }
       .chart-pads .focus-chip { flex: none; }
       .chart-pads .focus-chip.mine { border-color: #e58cff; color: #f0c4ff; }
@@ -1190,7 +1191,6 @@
       button.state-chip[aria-current] { display: inline-flex; align-items: center; gap: 6px; }
       .state-chip svg { width: 13px; height: 13px; }
       .state-name { box-sizing: border-box; width: 150px; height: 34px; border-radius: 17px; font-size: 16px; user-select: text; -webkit-user-select: text; }
-      .state-try[aria-pressed="true"] { background: var(--text); color: #0c0d14; }
       .state-within { flex: none; max-width: 40%; overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
       .in-state > .focus-head { display: none; }
       /* What the state open says, where it is among everything else: in the state's colour. */
@@ -3202,7 +3202,7 @@
           <button type="button" id="sceneSnap" aria-pressed="true" title="Snap" aria-label="Snap to middles" data-icon="magnet"></button>
           </div>
         </div>
-        <button type="button" id="sceneTry" aria-pressed="false" title="Try" aria-label="Try" data-icon="touch" hidden></button>
+        <button type="button" id="sceneTry" aria-pressed="false" title="Try" data-icon="touch" hidden><span>Try</span></button>
         <button type="button" id="sceneBare" aria-pressed="false" title="Hide tools" aria-label="Hide tools" hidden></button>
         <button type="button" id="effectsShown" aria-pressed="false" title="Effects" hidden></button>
         <button type="button" id="sceneHome" data-home aria-label="All scenes" title="All scenes" data-icon="back"></button>

@@ -5295,6 +5295,7 @@ Not done: the line on how to play each scene, which a phone never shows (step 19
 
 Checked: type check, tests (`test/marks.test.ts`, `test/mine.test.ts`), build; on an emulated iPhone 13, upright and on its side, and on a desktop for the keys. Not tried on a real phone.
 
+
 ### Step 426: Edit alone beside Add, and effects among what is added (the owner: "We can move the 'exit alone' to the same row as add. Also, effect should go under add")
 
 - **One button in the drawer's first row** (`#isolate`, kept at the end of the focus bar's head by `draw`): Edit alone, and in the component editor Exit alone, in the same place and lit. The scene's corner is clear, and the bar over the scene only says what is edited. With the drawer at its lowest it is its icon.
@@ -5315,3 +5316,15 @@ The strip of step 421 moved only a name, and changed the scene once let go. On a
 - **Patterns lie on their side** in a window wider than it is high (`PATTERNS`, `lyingScale`): Current, Loom, Fur, Pelt, Lace, Fault, Warp and Tissue stopped short of the sides there, and now reach them. Upright they are as they were.
 
 Checked: type check, tests (`test/session.test.ts`), build; on an emulated iPhone 13, upright, on its side and with Reduce Motion: a swipe held, taken back, crossed over, let go and thrown, and presses made fast; all 40 scenes upright, on their side and at 1280 by 720; touches on patterns lying on their side; Fault closing by itself there. Not tried on a real phone.
+
+### Step 428: States' buttons by name, and adding that hides nothing (the owner: "These buttons are very confusing ... even the add button toggled off the state I was trying to develop")
+
+The list of states had a finger, a ＋ and a ⋯ in the drawer's header, none named. ＋ put what may be added in place of the states, so the one being made was gone.
+
+- **What may be added is under the states, always there**: ＋ State and Ready made, with Save these inside it (it was "Save as a machine" behind ⋯). The diagram leaves room for them.
+- **A state added beside others is a row among them**; only the first is opened. In the drawer at its lowest ＋ State is beside the states.
+- **What is done to a state is under it by name** (Change by a value, State inside, Duplicate, Remove), in place of ⋯. Its name is changed on its chip in the band (step 386).
+- **Try is in one place**, on the scene, with its word (a sign alone under 370 px); the drawer's copies of it are gone, from the header and the band.
+- **The dashed line to add an arrow says "goes to".**
+
+Checked: type check, tests, build; on an emulated phone at 402×778 and 320×568 and at 1280×800: a first state, a second and a third added, joined, a state's own buttons. Not tried on a real phone.
