@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-visual" />
     <title>stimmy</title>
     <!-- Installable as an app: see public/manifest.webmanifest and public/sw.js. -->
     <link rel="manifest" href="./manifest.webmanifest" />
@@ -160,7 +160,8 @@
       /* The scene running, and a menu to switch to another (Edit only: Play hides the bar but its mode button). */
       /* The scene running, and a menu to switch to another (Edit only: Play hides the bar but its mode button).
          The name shows; the native menu lies over it, unseen, so a tap opens the phone's own picker. */
-      #topbar .scene-menu { position: relative; flex: 0 1 auto; min-width: 48px; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; max-width: 40vw; height: 32px; padding: 0 var(--s2);
+      /* The room left over is after the scene's name: a longer one (an edit makes a copy, "Circle 2") moves nothing after it. */
+      #topbar .scene-menu { position: relative; margin-right: auto; flex: 0 1 auto; min-width: 48px; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; max-width: 40vw; height: 32px; padding: 0 var(--s2);
         font-size: var(--t-title); font-weight: 600; border: 1px solid transparent; border-radius: var(--r1); cursor: pointer; }
       #topbar .scene-menu span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
       #topbar .scene-menu::after { content: ""; flex: none; width: 6px; height: 6px; margin-top: -3px; border: solid var(--dim); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
@@ -168,12 +169,9 @@
       #topbar .scene-menu select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
       /* A scene of one's own: its undo history (web/main.ts, docs/stack-plan.md). */
       #topbar .doc-tools { flex: none; display: inline-flex; gap: 2px; }
-      #topbar .doc-tools[hidden] { display: none; }
       #topbar .doc-button { flex: none; width: 32px; height: 32px; padding: 0; display: inline-grid; place-items: center; background: transparent; color: inherit; border: 1px solid transparent; border-radius: var(--r1); }
-      #topbar .doc-button[hidden] { display: none; }
       #topbar .doc-button:disabled { opacity: 0.3; }
       #topbar .doc-button:not(:disabled):hover { border-color: var(--line2); background: var(--raised); }
-      #topbar .scene-menu:not(:has(~ #docTools:not([hidden]))) { margin-right: auto; }
       .transport { display: flex; align-items: center; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
       .transport button { display: inline-grid; place-items: center; min-width: 32px; height: 32px; padding: 0; background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r1); }
       .transport .tempo svg.icon { color: var(--dim); }
@@ -192,14 +190,18 @@
       /* A narrow phone: the scene menu narrows, so the transport and the selection fit on one line. */
       /* Play is where the scene is for: the way there is the accent (Edit's way back is on the pad, ui/looper.ts). */
       body:not([data-mode="play"]) #mode { background: var(--accent); border-color: var(--accent); color: #0b0c12; font-weight: 600; }
-      /* Step once is only of use while paused: it leaves the bar while the scene runs, so a phone's bar fits. */
-      .transport [data-transport="step"]:disabled { display: none; }
-      /* A phone with a scene of one's own: its bin and history take the clock's place, and a long name shortens. */
-      @media (max-width: 480px) { body:has(#docTools:not([hidden])) .transport .clock { display: none; } body:has(#docTools:not([hidden])) #topbar { gap: 4px; } body:has(#docTools:not([hidden])) #topbar .scene-menu { min-width: min-content; padding: 0 4px; } #topbar .doc-tools { margin-right: auto; }
+      /* Step once is only of use while paused. On a phone the bar has no room for it: it hangs under Pause, over the scene, so nothing in the bar moves. */
+      @media (max-width: 500px) {
+        .transport { position: relative; }
+        #topbar .transport [data-transport="step"] { position: absolute; left: -4px; top: calc(100% + 14px); width: 40px; height: 40px; box-shadow: 0 6px 18px #000a; }
+        #topbar .transport [data-transport="step"]:disabled { display: none; }
+      }
+      /* On a phone the bin and the history take the clock's place, and a long name shortens. */
+      @media (max-width: 480px) { .transport .clock { display: none; } #topbar { gap: 4px; } #topbar .scene-menu { min-width: min-content; padding: 0 4px; }
         /* A name too long for one line goes on to a second, whole words of it. */
-        body:has(#docTools:not([hidden])) #topbar .scene-menu span { white-space: normal; font-size: 13px; line-height: 1.1; max-height: 2.2em; }
-        /* A scene of one's own has more to do: what is left says itself. */
-        body:has(#docTools:not([hidden])) #topbar :is(#mode, [data-transport="tempo"]) svg { display: none; } body:has(#docTools:not([hidden])) #topbar [data-transport="tempo"] { min-width: 38px; padding: 0 6px; gap: 0; justify-content: center; } }
+        #topbar .scene-menu span { white-space: normal; font-size: 13px; line-height: 1.1; max-height: 2.2em; }
+        /* What is left says itself. */
+        #topbar :is(#mode, [data-transport="tempo"]) svg { display: none; } #topbar [data-transport="tempo"] { min-width: 38px; padding: 0 6px; gap: 0; justify-content: center; } }
       @media (max-width: 359px) { #topbar .scene-menu { max-width: 28vw; } #topbar { gap: 6px; } #mode { padding: 0 10px; } .transport .clock { display: none; } }
       #centre { grid-area: centre; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
       #sceneView { position: relative; flex: 1; min-height: 0; overflow: clip; }
@@ -452,7 +454,6 @@
       .falls-pad { position: relative; overflow: hidden; border: 1px solid var(--line2); border-radius: 8px; background: #4b4f78; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
       .falls-pad > .value-picture { position: absolute; inset: 0; }
       .value-cells { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 8px; }
-      .value-cells > .linked-row:has(> .num-why:not(:empty)) { grid-column: 1 / -1; }
       .focus-bar .value-rows .value-cells .num:not(.row-tag, .row-wire) { grid-template-columns: minmax(0, 1fr) 30px; min-height: 0; padding: 0; }
       .focus-bar .value-rows .value-cells .num:not(.row-tag, .row-wire) > .num-head > .knob-name { grid-column: 1 / -1; grid-row: 1; color: var(--dim); font-size: 12px; }
       .focus-bar .value-rows .value-cells .num:not(.row-tag, .row-wire) > .num-head > .num-field { grid-column: 1; grid-row: 2; width: 100%; height: 34px; padding: 0 2px; text-align: center; }
@@ -603,6 +604,7 @@
       .taken-back svg { width: 16px; height: 16px; }
       .focus-patterns { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 6px; }
       .focus-pattern { padding: 4px 9px; border-radius: 6px; background: #0a0b12; border: 1px solid var(--line); color: var(--dim); font: inherit; font-size: 12px; }
+      .focus-pattern:disabled { opacity: 0.4; }
       .focus-pattern.on { color: var(--text); border-color: var(--accent); }
       .focus-cells { display: grid; gap: 3px; margin: 2px 0 10px; }
       .focus-cell { height: 22px; min-width: 0; padding: 0; border-radius: 4px; background: #0a0b12; border: 1px solid var(--line2); }
@@ -686,6 +688,8 @@
       .slot-moved span { overflow: hidden; text-overflow: ellipsis; }
       .slot-moved.add { border-color: var(--line2); color: var(--dim); }
       .slots-view > .num-why:empty { display: none; }
+      .slots-view:has(> .num-why:not(:empty)) { position: relative; }
+      .slots-view > .num-why:not(:empty) { position: absolute; z-index: 4; margin: 40px 0 0; padding: 4px 8px; border: 1px solid #ff8c9a66; border-radius: 8px; background: #2a1720; pointer-events: none; }
       .slot-stage { display: block; box-sizing: border-box; width: 100%; height: 98px; background: var(--well); border-radius: var(--r2); touch-action: none; user-select: none; -webkit-user-select: none; }
       .focus-bar[data-lay="high"] .slot-stage { height: 190px; }
       .slot-stage text { fill: var(--dim); stroke: var(--well); stroke-width: 3px; paint-order: stroke; font-size: 11px; font-weight: 600; pointer-events: none; }
@@ -915,6 +919,9 @@
       /* What the next one is to move, over them: its thing where there are several, then that one's values. */
       .motion-aim { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: var(--s2) 0; scrollbar-width: none; }
       .motion-aim::-webkit-scrollbar { display: none; }
+      .motion-moves { display: grid; grid-template-columns: minmax(0, 1fr); }
+      .motion-moves > .motion-aim { grid-area: 1 / 1; align-content: start; }
+      .motion-moves > [inert] { visibility: hidden; }
       .motion-aim-name { position: sticky; left: 0; z-index: 1; flex: none; align-self: stretch; display: grid; place-items: center start; min-width: 40px; padding-right: 6px; background: var(--panel); color: var(--dim); font-size: 13px; }
       .motion-aim .focus-chip { flex: none; min-height: 34px; padding: 0 10px; }
       .motion-aim .focus-chip svg.icon { width: 16px; height: 16px; color: var(--dim); }
@@ -931,6 +938,7 @@
       .motion-tile:not(.low-tool) { display: grid; place-items: center; place-content: center; gap: 4px; min-width: 0; height: 68px; padding: 0 2px; border: 0; border-radius: 10px; background: var(--raised); color: var(--text); font: inherit; }
       .motion-tile:not(.low-tool) small { font-size: 11px; line-height: 1.1; white-space: nowrap; }
       .low-tool.worded.motion-tile { flex: 1 0 auto; max-width: none; padding: 0 8px; }
+      .motion-tile:disabled, .motion-aim .focus-chip:disabled { opacity: 0.35; }
       .motion-tile svg.icon { width: 24px; height: 24px; color: var(--c); }
       .focus-body .motion-list .learn-button { display: none; }
       .beside-values .layer-look > .num { display: none; }
@@ -956,6 +964,9 @@
       :is(.focus-bar, .controls) .num-rail { grid-column: 2; grid-row: 1; }
       :is(.focus-bar, .controls) .num-field { grid-column: 3; grid-row: 1; width: 64px; height: 32px; padding: 0 6px; }
       :is(.focus-bar, .controls) .num-why { grid-column: 1 / -1; }
+      /* What was wrong with a number hangs under it, over what is there: no row moves for it. */
+      :is(.focus-bar, .controls) :is(.num, .linked-row, .value-cell):has(> .num-why:not(:empty)) { position: relative; }
+      :is(.focus-bar, .controls) :is(.num, .linked-row) > .num-why:not(:empty) { position: absolute; top: calc(100% - 4px); right: 0; z-index: 4; box-sizing: border-box; max-width: 100%; margin: 0; padding: 4px 8px; border: 1px solid #ff8c9a66; border-radius: 8px; background: #2a1720; pointer-events: none; }
       /* − and + at a value's number, in the list of a view and where it is alone (ui/number.ts, `nudging`). */
       .num-nudge { display: none; place-items: center; width: 28px; height: 40px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--dim); font: inherit; font-size: 20px; line-height: 1; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
       .num-nudge:active { background: #2a2f4d; color: #fff; }
@@ -1270,7 +1281,14 @@
       .chart-tools { flex: none; display: flex; }
       .chart-tools:empty { display: none; }
       .chart-bin[aria-expanded="true"] { background: #262b4d; color: #fff; }
-      .chart-pads { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+      .chart-pads { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 8px; }
+      .chart-pads > * { flex: none; }
+      /* A row each, they grow downwards: what adds one is over them. */
+      .chart.short { display: flex; flex-direction: column; }
+      .chart.short > .chart-pads { order: -1; margin: 0 0 8px; }
+      .chart-blank { display: grid; place-items: center; height: clamp(64px, var(--room, 200px) - 76px, 440px); }
+      .chart-blank[hidden] { display: none; }
+      .chart.short > .chart-blank { height: auto; }
       .chart-pads:empty { display: none; }
       .chart-pads .focus-chip { flex: none; }
       .chart-pads .focus-chip.mine { border-color: #e58cff; color: #f0c4ff; }
@@ -1691,7 +1709,11 @@
         .layer-face { width: 30px; height: 30px; }
         .layer-row > :is(.layer-eye, .layer-bin, .layer-grip, .layer-group) { width: 32px; }
         .slot-now { flex-wrap: wrap; }
-        :is(.focus-bar, .controls) .slot-field { flex-shrink: 0; }
+        :is(.focus-bar, .controls) .slot-field { flex: 0 0 48px; width: 48px; padding: 0 4px; }
+        /* On one line whichever value is in hand, its name as wide as the longest. */
+        .slot-now { gap: 4px; }
+        .slot-now > b { min-width: 58px; }
+        .slot-now > .slot-same button { padding: 0 5px; }
         .state-within { max-width: 60%; }
       }
       /* Phone: the scene under a top bar, panels as drawers. */
@@ -1743,16 +1765,15 @@
       /* The Graph stands over the scene there, and what is on the scene goes with it. */
       @media (max-width: 899px), (max-height: 500px) { #centre:has(#patch:not([hidden])) .canvas-actions { display: none; } }
       /* Stopped, there is a step to ask for: Play gives its word up for it, and the scene keeps its name. */
-      @media (max-width: 500px) { body:not([data-mode="play"]):has([data-paused]) #mode { width: 40px; padding: 0; font-size: 0; justify-content: center; } body:not([data-mode="play"]):has([data-paused]) #topbar #mode svg { display: block !important; } }
-      @media (max-width: 374px) { body:has(#docTools:not([hidden])) #topbar { gap: 2px; padding-left: 6px; padding-right: 6px; } body:has(#docTools:not([hidden])) #topbar .doc-button { width: 28px; } }
+      @media (max-width: 374px) { #topbar { gap: 2px; padding-left: 6px; padding-right: 6px; } #topbar .doc-button { width: 28px; } }
       /* The scene ends where the drawer begins, whichever it is. */
       @media (max-width: 899px) and (min-height: 501px) {
         /* Whether a drawer or the focus bar stands there, or for a frame neither: the scene's size never waits on which (the owner: "Switching between sounds and scene causes a layout shift"). */
         body:not([data-mode="play"], [data-preview], [data-sound-open]) #centre { bottom: calc(var(--inset) + var(--drawer)); }
         .focus-bar { position: fixed; z-index: 2; left: 0; right: 0; bottom: var(--inset); border-top: 1px solid #343a5c; border-radius: 14px 14px 0 0; box-shadow: 0 var(--inset) 0 var(--panel), 0 -8px 30px rgba(0, 0, 0, 0.5); }
-        /* Its three heights (ui/focus.ts; the owner, step 286): the trail and the tabs, its values, or nearly all the screen; as it is dragged, wherever the finger has it. Only the focus bar's: another drawer keeps the one size. */
+        /* Its three heights (ui/focus.ts; the owner, step 286): the trail and the tabs, its values, or nearly all the screen; as it is dragged, wherever the finger has it. Another drawer in its place (the sounds, from a voice) is as tall as it was; from the lowest, the usual size, for it has no toolbar. */
         body[data-drawer="low"]:has(.focus-bar:not([hidden])) { --drawer: 118px; }
-        body[data-drawer="high"]:has(.focus-bar:not([hidden])) { --drawer: max(280px, calc(100dvh - var(--top) - var(--inset) - 150px)); }
+        body[data-drawer="high"]:not([data-mode="play"]) { --drawer: max(280px, calc(100dvh - var(--top) - var(--inset) - 150px)); }
         body[data-drawer-live]:has(.focus-bar:not([hidden])) { --drawer: var(--drawer-live); }
         .focus-bar { padding-top: 0; }
         /* In the little room left over it at its highest, the part alone, and Try over it: values are tuned there. */
@@ -1931,9 +1952,15 @@
       .le-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
       .le-tools .mix-chip { height: 36px; }
       .le-tools .mix-chip b { color: #fff; font-weight: 600; }
+      /* As wide for every word each may say: what it says changes with the selection, and nothing beside it moves. */
+      .le-tools :is(.le-snap, .le-select, .le-quantize, .le-amount) { justify-content: center; }
+      .le-tools :is(.le-snap, .le-select) { min-width: 100px; }
+      .le-tools .le-quantize { min-width: 110px; }
+      .le-tools .le-amount { min-width: 66px; }
+      .le-foot .le-trig { min-width: 138px; }
       .le-length { display: inline-flex; align-items: center; gap: 4px; }
       .le-length .mix-chip { width: 36px; justify-content: center; padding: 0; }
-      .le-length-text { min-width: 50px; text-align: center; font-size: 13px; color: #e4e6f0; font-variant-numeric: tabular-nums; }
+      .le-length-text { min-width: 58px; text-align: center; font-size: 13px; color: #e4e6f0; font-variant-numeric: tabular-nums; }
       .le-nudge { display: inline-flex; align-items: center; gap: 4px; }
       .le-tools .le-slide { width: 44px; justify-content: center; padding: 0; font-size: 15px; }
       .le-ruler, .le-row { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 6px; }
@@ -1972,7 +1999,8 @@
       .mix-title { font-size: 16px; font-weight: 600; margin-right: 2px; }
       .mix-chip { height: 34px; padding: 0 12px; border-radius: 17px; display: inline-flex; align-items: center; gap: 6px; background: #151724; border: 1px solid #262a3d; color: #a8acc4; font-size: 13px; font-variant-numeric: tabular-nums; }
       .mix-chip.on, .mix-chip[aria-pressed="true"] { border-color: #8f96ff; color: #dfe2ff; background: #1e2246; }
-      .mix-chip.tapping { border: 2px solid #8a9aff; background: #1e2448; color: #fff; }
+      .mix-chip.tempo-tap { justify-content: center; min-width: 88px; }
+      .mix-chip.tapping { border-color: #8a9aff; box-shadow: inset 0 0 0 1px #8a9aff; background: #1e2448; color: #fff; }
       .mix-head [hidden] { display: none; }
       .sheet-back { flex: none; display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; margin-left: -10px; padding: 0; border: 0; background: none; color: inherit; }
       .sheet-back svg { width: 20px; height: 20px; }
@@ -1990,7 +2018,6 @@
       .empty-view button { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--accent); border-radius: 22px; background: color-mix(in srgb, var(--accent) 16%, var(--raised)); color: var(--text); font: inherit; font-size: 14px; }
       .empty-view button svg.icon { width: 18px; height: 18px; color: var(--accent); }
       .empty-line { margin: 0 0 var(--s2); color: var(--dim); font-size: 14px; line-height: 1.4; }
-      .chart-pads > .empty-line { flex: 1 0 100%; }
       .value-tiles > .empty-view { grid-column: 1 / -1; flex: 1 0 100%; }
       .focus-bar[data-bar] .focus-body > .empty-view.low-bar { flex-direction: row; justify-content: space-between; text-align: left; padding: 0 4px 0 16px; }
       .empty-view.low-bar button { min-height: 38px; }
@@ -2963,6 +2990,7 @@
       .import-row .import-into small { color: var(--dim); font-size: 12px; }
       .import-row .import-into svg:last-child { margin-left: auto; color: var(--faint); }
       .import-row .import-of { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .import-row .import-one { min-width: 92px; }
       .import-row .import-hear { flex: none; width: 44px; padding: 0; }
       .import-view .import-delete { flex: none; width: 44px; padding: 0; background: none; border-color: transparent; color: var(--dim); }
       .import-view :is(.import-one, .import-all) { flex: none; min-width: 72px; min-height: 36px; padding: 0 var(--s3); font-size: 13px; }
@@ -3396,8 +3424,8 @@
       <button type="button" class="doc-button" data-home aria-label="All scenes" title="All scenes" data-icon="back"></button>
       <button type="button" id="mode" data-mode-toggle>Play mode</button>
       <label class="scene-menu" title="Switch scene"><span id="sceneLabel"></span><select id="scenePick" aria-label="Scene"></select></label>
-      <button type="button" class="doc-button" id="docDelete" aria-label="Delete this scene" title="Delete this scene" hidden data-icon="trash"></button>
-      <span class="doc-tools" id="docTools" hidden><button type="button" class="doc-button" id="docUndo" aria-label="Undo" title="Undo" disabled data-icon="undo"></button><button type="button" class="doc-button" id="docRedo" aria-label="Redo" title="Redo" disabled data-icon="redo"></button></span>
+      <button type="button" class="doc-button" id="docDelete" aria-label="Delete this scene" title="Delete this scene" disabled data-icon="trash"></button>
+      <span class="doc-tools"><button type="button" class="doc-button" id="docUndo" aria-label="Undo" title="Undo" disabled data-icon="undo"></button><button type="button" class="doc-button" id="docRedo" aria-label="Redo" title="Redo" disabled data-icon="redo"></button></span>
       <div class="transport" role="group" aria-label="Transport">
         <button type="button" data-transport="play" aria-pressed="false">❚❚</button>
         <button type="button" data-transport="step" aria-label="Step once" disabled data-icon="step"></button>

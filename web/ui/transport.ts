@@ -62,8 +62,6 @@ export function attachTransport(bar: HTMLElement, meter: HTMLElement, hooks: Tra
     play.replaceChildren(icon(paused ? "resume" : "pause"));
     play.setAttribute("aria-pressed", String(paused));
     step.disabled = !paused;
-    // On a phone the bar has a step to make room for (index.html).
-    bar.toggleAttribute("data-paused", paused);
   };
   const setPaused = (next: boolean) => {
     paused = next;

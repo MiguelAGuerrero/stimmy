@@ -17,13 +17,13 @@ What follows it:
 | | How |
 | --- | --- |
 | A shape on every beat, or every fourth | A motion linked to the inputs `every beat` (`onBeat`) and `every bar` (`onBar`), in the tray with the others |
-| A formula | `beat`, the beats gone by: `40 + 10 * wave(beat / 4)` |
-| A tap, judged | `tap in time` (`inTime`): 1 as a tap lands right on a beat, 0 from three fifths of the way to halfway between two. `early or late` (`offBeat`): the last tap, from -1 (half a beat early) to 1 (half a beat late) |
+| A formula | `beat`, the beats gone by: `40 + 10 * wave(beat / 4)`; and `tempo`, how many a minute |
+| A tap, judged | A formula of the scene's own: `beat - tap.ago * tempo / 60` is where in the beat the last tap fell (`docs/judging-plan.md`). `tap in time` (`inTime`) and `early or late` (`offBeat`), once inputs every scene was given, are not since step 491; a scene kept from before has them still |
 | A node or a state | The same inputs, and the count itself as `BEATS` |
 | A voice | A tune, below; and every pattern that goes by the tempo |
 | A harmony | How long each chord lasts |
 
-These inputs are data like any other: a definition with a `beat` is given by the scene (`{ every: 2 }`, `{ every: "bar" }`, `{ tells: "on", of: "hit" }`), so a scene may have one every second beat, or judge a drag.
+These inputs are data like any other: a definition with a `beat` is given by the scene (`{ every: 2 }`, `{ every: "bar" }`, `{ tells: "on", of: "hit" }`), so a scene may have one every second beat, or judge a tap or a drag, by asking for it in its own inputs.
 
 A tap is judged by the beat it was heard with: what the page knows of how late its sound comes out is taken off (`late`). Some wireless speakers do not say. A tap is judged in the step it landed in, and each finger's by itself, though another is down (step 455). A note that is struck (a voice's `strikes`) is heard 25 ms after its step besides, so on a beat it is that much behind a tune played on it; `LAG` (`web/vocabulary.ts`) tells a scene the whole of it.
 

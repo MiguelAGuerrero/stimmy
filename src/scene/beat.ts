@@ -14,7 +14,7 @@
 //   { tells: "set" }             as four of `setBy` have set it
 //
 // And how many have gone by, whole and part, is given as BEATS: a formula's
-// `beat`. A scene that says nothing of its beat has one all the same, of a second.
+// `beat`; and how many a minute, as TEMPO: its `tempo`. A scene that says nothing of its beat has one all the same, of a second.
 
 import { type InputDefinitions, type Signal } from "./inputs.ts";
 
@@ -40,6 +40,8 @@ export type BeatInput =
 
 /** The input that says how many beats have gone by: no scene defines it, and nothing offers to link it. */
 export const BEATS = "beats gone by";
+/** And the one that says how many beats a minute it goes at now. */
+export const TEMPO = "beats a minute";
 
 /** The beat as it runs. */
 export interface Beat {
@@ -184,7 +186,7 @@ export function stepBeat(beat: Beat, inputs: InputDefinitions, signals: readonly
   // Gone back further than it is ever put right by: told again from there.
   const before = beat.upTo > beat.at + 0.5 ? beat.at : beat.upTo;
   beat.upTo = Math.max(before, beat.at);
-  const out: Signal[] = [{ input: BEATS, value: beat.at }];
+  const out: Signal[] = [{ input: BEATS, value: beat.at }, { input: TEMPO, value: 60 / beat.period }];
   for (const input in inputs) {
     const tells = inputs[input]!.beat;
     if (tells === undefined) continue;

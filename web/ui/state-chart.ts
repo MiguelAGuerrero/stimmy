@@ -182,14 +182,17 @@ const WHO: Readonly<Record<Selector, string>> = { group: "group", previous: "pre
 
 export function createStateChart(hooks: ChartHooks): StateChart {
   const board = svg("svg", { class: "chart-board", role: "group", "aria-label": "States" });
-  const pads = el("div", "chart-pads");
+  /** What may be added, one line of it, swiped along: as many as there are never move the diagram, nor it them. */
+  const pads = el("div", "chart-pads scroll-x");
+  /** With no states yet: where the diagram will be, as tall, so what is pressed to fill it stays where it is. */
+  const blank = el("div", "chart-blank");
   const panel = el("div", "chart-panel");
   const list = el("div", "chart-list");
   const tools = el("span", "chart-tools");
   // The list, until the drawer is known to have room for the diagram.
   /** Under the diagram, what each state drives. */
   const under_ = el("div", "chart-drives");
-  const element = el("div", "chart short", list, board, under_, pads, panel);
+  const element = el("div", "chart short", list, board, blank, under_, pads, panel);
   const still = matchMedia("(prefers-reduced-motion: reduce)");
 
   let at: ChartAt;
@@ -1670,9 +1673,12 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   };
   /** What may be added: a state, a machine ready made, one's own; and, under ⋯, the diagram kept as one. */
   const renderPads = () => {
+    const along = pads.scrollLeft;
     pads.replaceChildren();
-    if (opened() !== undefined) return;
     const empty = Object.keys(chart.states).length === 0;
+    blank.replaceChildren(...(empty && at.none !== "" ? [emptyLine(at.none)] : []));
+    blank.hidden = !empty || opened() !== undefined;
+    if (opened() !== undefined) return;
     const mine = keptMachines();
     // Machines ready made and one's own: one chosen is put beside what is there, a diagram like any other, to be joined by arrows.
     const inputs = { tap: hooks.tap()?.input, hold: hooks.hold()?.input };
@@ -1685,7 +1691,6 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     }, "Ready made", icon("chev"));
     fold.setAttribute("aria-expanded", String(ready));
     pads.append(
-      ...(empty && at.none !== "" ? [emptyLine(at.none)] : []),
       button("chart-item", undefined, () => addState(), icon("add"), "State"),
       fold,
       ...(!ready ? [] : [...Object.values(RECIPES).filter((recipe) => recipeFits(recipe, inputs)).map((recipe) =>
@@ -1700,6 +1705,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
         renderPads();
       })])]),
     );
+    pads.scrollLeft = along;
   };
   // One state, with nothing joined to it, opened to be named: what it is and what leads to it are the person's to say.
   const addState = (box?: string) => {
@@ -1788,13 +1794,14 @@ export function createStateChart(hooks: ChartHooks): StateChart {
       return element;
     },
     draw() {
-      if (!element.isConnected || element.offsetParent === null || statesInside(chart).length === 0) return;
+      if (!element.isConnected || element.offsetParent === null) return;
       const sheet = element.closest(".sheet-scroll");
       if (sheet !== scroller) {
         fitted.disconnect();
         scroller = sheet;
         if (sheet !== null) fitted.observe(sheet);
       }
+      if (statesInside(chart).length === 0) return;
       const now = performance.now();
       const dt = Math.min(0.1, (now - drawnAt) / 1000);
       drawnAt = now;

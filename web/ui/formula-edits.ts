@@ -261,7 +261,7 @@ function rangeOf(e: Expr): Range {
   if ("num" in e) return [e.num, e.num];
   if ("name" in e) {
     if (Object.hasOwn(CONSTANTS, e.name)) return [CONSTANTS[e.name]!, CONSTANTS[e.name]!];
-    return e.name === "time" || e.name === "beat" || /\.(ago|x|y)$/.test(e.name) || e.name === "age" || e.name === "throw" ? [0, Infinity] : [0, 1];
+    return e.name === "time" || e.name === "beat" || e.name === "tempo" || /\.(ago|x|y)$/.test(e.name) || e.name === "age" || e.name === "throw" ? [0, Infinity] : [0, 1];
   }
   if ("motion" in e) return [0, 1];
   if ("not" in e) return [0, 1];

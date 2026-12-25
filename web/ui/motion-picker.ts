@@ -74,15 +74,38 @@ export function motionPicker({ things, aim: first, groups, aimed, aimedLow, pick
     row.setAttribute("aria-label", name);
     return row;
   };
+  /** The motions of whatever is aimed at, each in its place: one that cannot move that is dimmed there, never gone. */
+  const every = (at: MotionAim) => {
+    const can = new Map(groups(at).map(({ name, tiles }) => [name, new Map(tiles.map((tile) => [tile.key, tile]))]));
+    return groups({ values: [] }).map(({ name, tiles }) => {
+      const now = can.get(name) ?? new Map<string, MotionTile>();
+      const usual = new Set(tiles.map(({ key }) => key));
+      return { name, tiles: [
+        ...tiles.map((tile) => ({ ...(now.get(tile.key) ?? tile), cannot: !now.has(tile.key) })),
+        ...[...now.values()].filter(({ key }) => !usual.has(key)).map((tile) => ({ ...tile, cannot: false })),
+      ] };
+    });
+  };
   const box = el("div", "motion-picker");
   const draw = () => {
     // Each row stays where it was scrolled to.
     const was = [...box.querySelectorAll(".motion-aim")].map((row) => row.scrollLeft);
     const focused = box.contains(document.activeElement) ? document.activeElement!.getAttribute("aria-label") : null;
     const only = things.length === 1 ? things[0]! : things.find(({ key }) => key === aim.thing);
+    // Which thing first: until then what it could move is there dimmed. What each of the others could is under it unseen, so the room is the most any needs, and the motions stay where they are.
+    const shown = only ?? things[0];
+    const moves = things.map((thing) => {
+      const row = rowOf("Move", thing.values.map(({ key, label, icon: face }) => {
+        const it = chip(label, `Move ${label}`, thing === shown && aim.values.includes(key), () => (aim = toggled(aim, thing.key, key)), face);
+        it.disabled = only === undefined;
+        return it;
+      }));
+      row.inert = thing !== shown;
+      return row;
+    });
     const rows = [
       ...(things.length < 2 ? [] : [rowOf("On", things.map(({ key, label }) => chip(label, `On ${label}`, aim.thing === key, () => (aim = aim.thing === key ? { values: [] } : { thing: key, values: [] }))))]),
-      ...(only === undefined ? [] : [rowOf("Move", only.values.map(({ key, label, icon: face }) => chip(label, `Move ${label}`, aim.values.includes(key), () => (aim = toggled(aim, only.key, key)), face)))]),
+      ...(shown === undefined ? [] : [el("div", "motion-moves", ...moves)]),
     ];
     // The same in one control, for the lowest drawer's one row.
     const low = el("select", "");
@@ -105,11 +128,12 @@ export function motionPicker({ things, aim: first, groups, aimed, aimedLow, pick
     });
     box.replaceChildren(
       ...(message === undefined ? [] : [emptyLine(message)]), ...rows, el("label", "motion-aim-low", el("b", "", picked ?? "usual"), el("small", "", "Move"), low),
-      ...groups(aim).filter(({ tiles }) => tiles.length > 0).map(({ name, tiles }) => {
+      ...every(aim).filter(({ tiles }) => tiles.length > 0).map(({ name, tiles }) => {
         const row = el("div", "motion-tiles", ...tiles.map((tile) => {
-          // Picked, what it moves is said above: not on every tile too.
-          const button = el("button", "motion-tile", icon(tile.icon), el("small", "", tile.label), ...(aim.values.length > 0 ? [] : [el("small", "moves", tile.moves)]));
+          // Picked, what it moves is said above: not on every tile too, its line kept so the tile is as tall.
+          const button = el("button", "motion-tile", icon(tile.icon), el("small", "", tile.label), el("small", "moves", aim.values.length > 0 ? "\u00a0" : tile.moves));
           button.type = "button";
+          button.disabled = tile.cannot;
           button.dataset.motion = tile.key;
           button.style.setProperty("--c", tile.colour);
           button.title = button.ariaDescription = tile.about;
@@ -125,7 +149,7 @@ export function motionPicker({ things, aim: first, groups, aimed, aimedLow, pick
       const row = box.querySelectorAll(".motion-aim")[k];
       if (row !== undefined) row.scrollLeft = left;
     });
-    if (focused !== null) [...box.querySelectorAll<HTMLElement>("button")].find((button) => button.getAttribute("aria-label") === focused)?.focus({ preventScroll: true });
+    if (focused !== null) [...box.querySelectorAll<HTMLElement>("button")].find((button) => button.closest("[inert]") === null && button.getAttribute("aria-label") === focused)?.focus({ preventScroll: true });
   };
   draw();
   return box;
