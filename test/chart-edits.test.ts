@@ -167,6 +167,9 @@ test("a state copied moves what the first moves, under its own name, and is join
 
 test("a state is called what is typed, and left as it is where nothing is", () => {
   assert.equal(withCalled(first, "s1", "  resting ").states.s1!.name, "resting");
+  // A name another has is numbered.
+  const two = { ...first, states: { ...first.states, other: { ...first.states.s1!, name: "wide" } } };
+  assert.equal(withCalled(two, "s1", "wide").states.s1!.name, "wide 2");
   assert.deepEqual({ ...withCalled(first, "s1", "resting").states.s1, name: "calm" }, first.states.s1);
   for (const [id, name] of [["s1", "  "], ["s1", "calm"], ["none", "x"]] as const) assert.equal(withCalled(first, id, name), first);
 });

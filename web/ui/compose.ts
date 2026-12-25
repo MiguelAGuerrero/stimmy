@@ -10,7 +10,7 @@
 import { playedVoicesOf, strayVoices, voiceOf, voicesBy, wayTo } from "./voices.ts";
 import { chartsTidied } from "./chart-edits.ts";
 import { isState, playedBy, tidied } from "./motion-links.ts";
-import { chartsBy, copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isCurve, isEntryUse, isHeld, isHole, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, readBy, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type PathSettings, type RackDefinition, type Registry, type Step, slotKey, slotsOf, spacing, slotsOfEntry, type Hole } from "../../src/scene/index.ts";
+import { chartsBy, copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isCurve, isEntryUse, isHeld, isHole, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, readBy, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type PathSettings, type RackDefinition, type Registry, type Step, slotKey, slotsOf, spacing, slotsOfEntry, withProperty, type Hole } from "../../src/scene/index.ts";
 import { unlisted } from "./stacking.ts";
 import type { Link } from "../../src/core/index.ts";
 
@@ -301,7 +301,7 @@ export const STARTERS: readonly { readonly label: string; readonly use: string; 
 export const EMITTERS: readonly { readonly label: string; readonly about: string; readonly root: Arrangement }[] = [
   { label: "fountain", about: "sparks thrown up, falling", root: { count: 60, emits: { rate: 18, life: 1.8 }, steps: [{ use: "flies", knobs: { speed: 330, spread: 40, fall: 330 } }, { use: "comes and goes" }], each: { spark: { use: "star", knobs: { size: 7 } } } } },
   { label: "sparks", about: "thrown every way from the middle", root: { count: 50, emits: { rate: 14, life: 1.8 }, steps: [{ use: "flies" }, { use: "comes and goes" }], each: { spark: { use: "circle", knobs: { size: 5 } } } } },
-  { label: "wave", about: "arms that wind, scatter and wind again", root: { count: 90, emits: { rate: 24, life: 3 }, steps: [{ use: "winds" }, { use: "comes and goes" }], each: { spark: { use: "petal", knobs: { size: 9 } } } } },
+  { label: "pinwheel", about: "arms that wind, scatter and wind again", root: { count: 90, emits: { rate: 24, life: 3 }, steps: [{ use: "winds" }, { use: "comes and goes" }], each: { spark: { use: "petal", knobs: { size: 9 } } } } },
   { label: "rain", about: "let go along a line, falling", root: { count: 50, emits: { rate: 9, life: 4 }, steps: [{ use: "falls" }, { use: "comes and goes" }], each: { drop: { use: "drop", knobs: { size: 7 } } } } },
   { label: "bubbles", about: "rising, and swaying as they rise", root: { count: 40, emits: { rate: 5, life: 6 }, steps: [{ use: "falls", knobs: { speed: -100, height: -260, sway: 16 } }, { use: "comes and goes" }], each: { bubble: { use: "solid ring", knobs: { size: 9 } } } } },
   { label: "tap burst", about: "a ring of sparks from the middle at each tap", root: { count: 6, emits: { life: 1.2, on: "tap" }, steps: [], each: { burst: { count: 12, steps: [{ use: "ring", knobs: { radius: "170 * (1 - (1 - age / life) ^ 3)" } }, { use: "face out" }], each: { spark: { kind: "form", properties: { radius: "9 * (1 - age / life)", points: 2, pinch: 0.7, round: 0.7, "fill.h": "360 * hash(parent.throw)" } } } } } } },
@@ -649,6 +649,16 @@ export function byItself(root: ArrangementRoot, registry: Registry): Arrangement
   if (!isEntryUse(root)) return root;
   const entry = entryOf(root.use, registry);
   return entry.group !== "shape" || entry.knobs?.size === undefined || root.knobs?.size !== undefined ? root : { ...root, knobs: { ...(root.knobs ?? {}), size: Math.min(ALONE, entry.knobs.size.max) } };
+}
+
+/** Round the colour wheel by the golden angle: each next hue as far from all those before as can be. */
+const NEXT_HUE = 137.5;
+/** `definition` with the shape `name`, the `k`th thing in its scene, in a hue of its own, so that one put over another is told from it; the first, and what has no fill, as it is. */
+export function hued(definition: EntityDefinition, name: string, k: number, registry: Registry): EntityDefinition {
+  if (k === 0) return definition;
+  const all = expandRepeats(definition, registry);
+  const rest = propertiesOfComponents(all, registry)[`${name}.fill.h`]?.rest;
+  return rest === undefined ? definition : withProperty(all, `${name}.fill.h`, { rest: +((rest + NEXT_HUE * k) % 360).toFixed(1) }, registry);
 }
 
 /** A shape that is to be repeated `room` apart, made smaller if its copies would run together. */

@@ -550,6 +550,8 @@
       .size-lock svg { width: 18px; height: 18px; vertical-align: middle; }
       .focus-body .value-rows .size-lock { justify-self: start; min-width: 96px; }
       .value-tile { position: relative; display: grid; align-content: center; gap: 2px; min-width: 0; min-height: 48px; padding: 3px 9px; overflow: hidden; text-align: left; background: var(--raised); color: var(--text); border: 1px solid var(--line2); border-radius: var(--r2); font: inherit; }
+      .value-tile.slides:not(.fx-tile) { touch-action: pan-y; }
+      .canvas-views > .value-tile.slides { touch-action: manipulation; }
       .value-tile small { overflow: hidden; color: var(--dim); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
       .value-tile small span { color: var(--c); }
       .value-tile b { overflow: hidden; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
@@ -645,7 +647,7 @@
       .focus-bar[data-lay="mid"] .value-tile.moved { border-color: color-mix(in srgb, var(--c) 60%, transparent); }
       .focus-bar[data-lay="mid"] .value-tile .slot-picture { width: 48px; }
       .value-tile[aria-pressed="true"] { border-color: var(--accent); background: #1d2350; }
-      .value-alone.under-tiles { position: sticky; bottom: 0; margin-top: 6px; background: var(--panel); }
+      .value-alone.under-tiles { position: sticky; z-index: 2; bottom: 0; margin-top: 6px; background: var(--panel); }
       .focus-bar .under-tiles .num { grid-template-columns: 78px minmax(0, 1fr) 64px 40px !important; }
       .focus-bar .under-tiles .num > .num-head > .knob-name { display: block !important; }
       .focus-bar .under-tiles .num .num-field { grid-column: 3 !important; width: 64px !important; height: 36px !important; font-size: 16px !important; }
@@ -1028,6 +1030,7 @@
       /* An arrow as it runs: from one state along a line to the next. */
       .chart-row-way { display: grid; grid-template-columns: 88px minmax(0, 1fr) 88px 40px; align-items: center; min-width: 0; }
       .chart-again { justify-self: end; align-self: stretch; width: 44px; margin-top: -26px; margin-bottom: 19px; border: solid var(--line2); border-width: 0 0 2px 2px; border-bottom-left-radius: 10px; }
+      .chart-row-way > .chart-line.add { grid-column: 2 / 4; }
       .chart-line { position: relative; height: 40px; padding: 0 14px 6px 8px; overflow: hidden; border: 0; background: none; color: var(--text); font: inherit; font-size: 13px; text-align: center; touch-action: manipulation; }
       .chart-line span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .chart-line::before, .chart-line i { content: ""; position: absolute; left: 0; right: 7px; bottom: 11px; height: 2px; background: var(--line2); }

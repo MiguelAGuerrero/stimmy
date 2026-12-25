@@ -76,7 +76,7 @@ import { changed, hasLanes } from "./ui/lanes.ts";
 import { GROUP_COLOURS, modulations } from "./ui/patch-graph.ts";
 import { deviceChain } from "./ui/devices.ts";
 import { createGraph } from "./ui/graph-view.ts";
-import { askedScene, BUILT_IN, goHome, isMine, keepMode, modeKept, nowScene, pickScene, readMine, rooted, sceneArriving, SCENES } from "./scenes/index.ts";
+import { askedScene, BUILT_IN, goHome, isMine, nowScene, pickScene, readMine, rooted, sceneArriving, SCENES } from "./scenes/index.ts";
 import { forgetScene, saveSceneSounds, saveSceneTempo, sceneSounds, sceneTempo, scenesWith } from "./scenes/sounds.ts";
 import { keepBehind } from "./behind.ts";
 import { forgetStill, keepPlace, sceneIsAt, type Here } from "./opening.ts";
@@ -691,14 +691,14 @@ function keepBack(back: readonly string[]): void {
 /** Open a component to edit it: once the edit before it is kept. */
 function openPart(name: string, fresh = false): void {
   keepBack([...(part === undefined ? [] : partsBack()), sceneName]);
-  setTimeout(() => void (fresh ? choose(name, true) : pickScene(name, { mode: "edit" })), 20);
+  setTimeout(() => void (fresh ? choose(name, true) : pickScene(name, {})), 20);
 }
 /** Back to where the component was opened from. */
 function leavePart(): void {
   const back = partsBack();
   const to = back.pop() ?? "circle";
   keepBack(back);
-  setTimeout(() => pickScene(to, { mode: "edit" }), 20);
+  setTimeout(() => pickScene(to, {}), 20);
 }
 /** A new blank scene; the still of a deleted one whose name it takes is not its. */
 function blank(): string {
@@ -726,8 +726,8 @@ function sceneHere(): Here {
 /** Run another scene. */
 function choose(name: string, fresh = false): void {
   keepSceneAt();
-  // The mode now carries over; a new scene opens in Edit with the library, to add to it.
-  pickScene(name, fresh ? { mode: "edit", add: true } : { mode: shell.mode });
+  // A new scene opens with the library, to add to it.
+  pickScene(name, fresh ? { add: true } : {});
 }
 function scenesAll(): { name: string; label: string; about: string }[] {
   return Object.entries(SCENES).map(([name, { label, about }]) => ({ name, label, about }));
@@ -1609,8 +1609,8 @@ const transport = attachTransport(document.querySelector("#topbar")!, {
   },
 });
 
-// Which panels show: it opens in Play, as someone uses it to feel better, the
-// site as the installed app; and again where it was left, as apps do (`modeKept`, scenes/index.ts).
+// Which panels show: a scene always opens in the editor, however it was left
+// (the owner: "It should always land in the editor"). Played alone it is in a session (session.ts).
 /** Whether the Graph showed, and on a phone, when last looked at: only its showing draws it again (review finding 36.M5). */
 let shown = "";
 decorateIcons(document);
@@ -1623,7 +1623,7 @@ document.addEventListener("contextmenu", (event) => {
 const sceneArrived = sceneArriving();
 /** The mode when last looked at: only a change of it leaves or enters Play. */
 let modeWas: "edit" | "play" | undefined;
-const shell = attachShell(document.body, sceneArrived?.mode ?? modeKept(), () => {
+const shell = attachShell(document.body, "edit", () => {
   // Play is the experience: it never starts paused.
   if (shell.mode === "play" && transport.paused) transport.setPaused(false);
   if (shell.mode !== modeWas) {
@@ -1635,7 +1635,6 @@ const shell = attachShell(document.body, sceneArrived?.mode ?? modeKept(), () =>
     }
     else looper.leave();
     modeWas = shell.mode;
-    keepMode(shell.mode);
   }
   // Under the Sounds, the pad takes no focus or touch.
   looperElement.inert = shell.mode === "play" && shell.showing("sounds");
@@ -3829,7 +3828,7 @@ function addAtTop(): void {
   })();
   const refused = mine ? saved(next) : ownCopy(next);
   if (refused !== undefined) return say(refused);
-  pickScene(sceneName, { mode: "edit", add: true, entity: name! });
+  pickScene(sceneName, { add: true, entity: name! });
 }
 /**
  * A thing held by another, with every shape of its own removed and nothing under it: there is nothing of it to see,
@@ -4054,6 +4053,7 @@ focusBar = attachFocus({
     label: sceneLabel,
     chosen: () => selected,
     root: () => world.root,
+    things: () => Object.values(world.entities).reduce((n, { definition }) => n + Object.values(definition.components ?? {}).filter((use) => use.parent === undefined && use.made === undefined).length + Object.values(definition.arrangements ?? {}).filter((root) => root.parent === undefined).length, 0),
     only: onlyOne,
     definition: (name) => world.entities[name]!.definition,
     down: (name) => {
@@ -6045,7 +6045,7 @@ resize();
 nextFrame = requestAnimationFrame(frame);
 
 // A new scene: the Scene panel open on its library, so the first thing to do is add to it.
-if (sceneArrived?.add === true && shell.mode === "edit") {
+if (sceneArrived?.add === true) {
   // Added to at its top (`addAtTop`): the holder made for it is what is added to.
   if (sceneArrived.entity !== undefined && world.entities[sceneArrived.entity] !== undefined) select(sceneArrived.entity);
   focusBar.set({ at: "adding" });
@@ -6065,6 +6065,9 @@ keepBehind({
   leave() {
     keepSceneAt();
     letGo();
+    // Gone back to, it is in the editor, as any scene opened, its loops ended.
+    shell.setMode("edit");
+    looper.end();
     held = true;
     cancelAnimationFrame(nextFrame);
     player.hold(true);

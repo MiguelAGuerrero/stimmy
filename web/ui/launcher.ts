@@ -87,7 +87,6 @@ export function openLauncher(container: HTMLElement): () => void {
     const remove = item("trash", "Delete", () => removeOwn(name, holder));
     remove.classList.add("launch-delete");
     const menu = el("div", "launch-menu",
-      item("inspect", "Edit", () => pickScene(name, { mode: "edit" }, opens.querySelector("canvas")!)),
       item("edit", "Rename", () => rename(name, holder, more)),
       remove);
     menu.setAttribute("role", "menu");
@@ -178,7 +177,7 @@ export function openLauncher(container: HTMLElement): () => void {
       const name = newMine();
       // A name freed by a scene deleted is used again.
       forgetStill(name);
-      pickScene(name, { mode: "edit", add: true });
+      pickScene(name, { add: true });
     } catch (error) {
       say(`No new scene could be kept: ${error instanceof Error ? error.message : String(error)}`);
     }
