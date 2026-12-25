@@ -16,7 +16,7 @@ import { effectsNow, type Picture } from "./render/effects.ts";
 import type { SceneDrawing } from "./render/draw.ts";
 import { softness } from "./render/shapes.ts";
 import { cameraNow, seenAt, seenThrough, unturned, type View } from "./render/view.ts";
-import { playScale } from "./room.ts";
+import { lyingScale, sessionScale } from "./room.ts";
 import { createSceneTouch, type SceneTouch } from "./scene-touch.ts";
 import { chordAt } from "./sources/harmony.ts";
 import { STEP, stepsFor } from "./stepper.ts";
@@ -63,13 +63,20 @@ export interface Play {
   end(): void;
 }
 
-/** `room`: how much there is to draw in, in CSS pixels. `calm`: Reduce Motion. */
-export function createPlay(definition: SceneDefinition, player: Player, drawn: DrawnWith, room: () => { readonly width: number; readonly height: number }, calm: () => boolean): Play {
-  return finish(creatingPlay(definition, player, drawn, room, calm));
+/** What a scene is drawn in, in CSS pixels: the room it is whole in, and how much more is under that, which it only goes on into. */
+export interface Room {
+  readonly width: number;
+  readonly height: number;
+  readonly foot: number;
+}
+
+/** `room`: how much there is to draw in. `calm`: Reduce Motion. `tall`: it is all pattern, so high, and in a wide window lies on its side to fill it. */
+export function createPlay(definition: SceneDefinition, player: Player, drawn: DrawnWith, room: () => Room, calm: () => boolean, tall?: number): Play {
+  return finish(creatingPlay(definition, player, drawn, room, calm, tall));
 }
 
 /** The same, a piece at a time: while another is played, its inputs to be used again after each (`useInputs`, vocabulary.ts). */
-export function* creatingPlay(definition: SceneDefinition, player: Player, drawn: DrawnWith, room: () => { readonly width: number; readonly height: number }, calm: () => boolean): Pieces<Play> {
+export function* creatingPlay(definition: SceneDefinition, player: Player, drawn: DrawnWith, room: () => Room, calm: () => boolean, tall?: number): Pieces<Play> {
   const world = yield* creatingScene(definition, LIBRARY);
   // Its first step ties its nodes together, which every other then uses.
   stepScene(world, [], STEP);
@@ -91,10 +98,23 @@ export function* creatingPlay(definition: SceneDefinition, player: Player, drawn
   const voiceTouch = createVoiceTouch({ world, registry: LIBRARY, surfaces, played, touch: BINDINGS.touch, playing: all, paused: () => false, shown: all });
 
   const rootValues: Record<string, number> = {};
+  /** Turned on its side, a pattern reaches every edge of the window; upright, it is a scene like any other. */
+  const lies = () => {
+    const { width, height, foot } = room();
+    return tall !== undefined && width > height + foot;
+  };
+  /** How large its pixel is drawn, before its camera. */
+  const size = () => {
+    const { width, height, foot } = room();
+    return lies() ? lyingScale(width, height + foot, tall!) : sessionScale(width, height);
+  };
   const view = (): View => {
-    const { width, height } = room();
+    const { width, height, foot } = room();
     const root = world.root;
-    return seenThrough({ x: width / 2, y: height / 2, scale: playScale(width, height) }, root === undefined || calm() ? undefined : cameraNow(world.entities[root]!.definition, exposedInto(world, root, rootValues), world.placed[root]!, LIBRARY));
+    const camera = root === undefined || calm() ? undefined : cameraNow(world.entities[root]!.definition, exposedInto(world, root, rootValues), world.placed[root]!, LIBRARY);
+    if (!lies()) return seenThrough({ x: width / 2, y: height / 2, scale: size() }, camera);
+    const { x, y, zoom, turn } = camera ?? { x: 0, y: 0, zoom: 1, turn: 0 };
+    return seenThrough({ x: width / 2, y: (height + foot) / 2, scale: size() }, { x, y, zoom, turn: turn + Math.PI / 2 });
   };
   const point = (at: { readonly x: number; readonly y: number }) => unturned(view(), at);
   const on = touch.onScreen(view, all);
@@ -121,12 +141,12 @@ export function* creatingPlay(definition: SceneDefinition, player: Player, drawn
   const arrange = () => {
     surfaces.fresh();
     const { stage, camera, drawing } = drawn;
-    const { width, height } = room();
+    const { width, height, foot } = room();
     const { x, y, scale, turn } = view();
-    [camera.left, camera.right, camera.top, camera.bottom] = [-x / scale, (width - x) / scale, y / scale, (y - height) / scale];
+    [camera.left, camera.right, camera.top, camera.bottom] = [-x / scale, (width - x) / scale, y / scale, (y - height - foot) / scale];
     camera.rotation.z = turn;
     camera.updateProjectionMatrix();
-    softness.value = playScale(width, height) / scale;
+    softness.value = size() / scale;
     drawing.calm = calm();
     drawing.sync(world);
     const root = world.root;
@@ -165,7 +185,7 @@ export function* creatingPlay(definition: SceneDefinition, player: Player, drawn
       const [stage, camera, effects, drawing] = arrange();
       let shown: Pick<SceneDrawing, "lit" | "ops"> = drawing;
       if (leaving !== undefined) {
-        // About the middle of the window, wherever the scene's camera is.
+        // About the middle of the room, wherever the scene's camera is.
         const { width, height } = room();
         const seen = view();
         const middle = unturned(seen, { x: width / 2, y: height / 2 });

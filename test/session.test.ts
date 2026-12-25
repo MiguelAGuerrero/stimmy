@@ -1,7 +1,7 @@
 // A session: several scenes, each melting into the next.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { due, JOURNEY, LINGERS, placeFrom, STAYS, swiped } from "../web/session.ts";
+import { due, goesOn, JOURNEY, LINGERS, placeFrom, settled, STAYS } from "../web/session.ts";
 import { BUILT_IN, SCENES } from "../web/scenes/index.ts";
 import { sounds } from "../web/scenes/heard.ts";
 
@@ -25,9 +25,21 @@ test("the journey goes round, both ways", () => {
   assert.equal(placeFrom(0, -1), JOURNEY.length - 1);
 });
 
-test("a swipe along the strip goes on or back, a short one or one across it does not", () => {
-  assert.equal(swiped(-60, 6), 1);
-  assert.equal(swiped(60, 6), -1);
-  assert.equal(swiped(-40, 70), undefined);
-  assert.equal(swiped(-12, 0), undefined);
+test("a swipe let go past a third of the way, or thrown, goes on; a short one, or one thrown back, does not", () => {
+  assert.equal(goesOn(0.4, 0), true);
+  assert.equal(goesOn(0.1, 0), false);
+  assert.equal(goesOn(0.12, 0.002), true);
+  assert.equal(goesOn(0.5, -0.002), false);
+});
+
+test("what is let go comes to rest without swinging, alike however the time is cut", () => {
+  let it = { at: 0.3, speed: 0 };
+  for (let i = 0; i < 60; i++) {
+    const next = settled(it.at, it.speed, 1, 13, 1 / 60);
+    assert.ok(next.at >= it.at && next.at <= 1);
+    it = next;
+  }
+  assert.ok(it.at > 0.998);
+  const whole = settled(0.3, 0, 1, 13, 1);
+  assert.ok(Math.abs(whole.at - it.at) < 1e-9);
 });
