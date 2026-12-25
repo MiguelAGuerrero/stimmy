@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, exposedValues, layout, pathName, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
-import { aloneOf, between, framed, isWithin, wholeOf } from "../web/ui/alone.ts";
+import { aloneOf, atFullest, between, framed, onto, outgrown, within, isWithin, wholeOf } from "../web/ui/alone.ts";
 import type { Focus } from "../web/ui/focus.ts";
 
 const RINGS: ArrangementRoot = {
@@ -99,4 +99,32 @@ test("the component editor stays on what is in the thing it opened on, and on no
   // A whole entity has all of its own in it, and is in none of its parts.
   assert.equal(isWithin(star, { id: "e" }), true);
   assert.equal(isWithin({ id: "e" }, star), false);
+});
+
+test("at its fullest, a length has all that is added to it, and a turn, a place or a colour is as it is", () => {
+  const values = { "a.radius": 3, "a.angle": 0, "a.fill.l": 0.5, "a.width": 9 };
+  const rests = { "a.radius": 0, "a.angle": 0, "a.fill.l": 0.5, "a.width": 2 };
+  const links = [{ to: "a.radius", scale: 248 }, { to: "a.radius", scale: -20 }, { to: "a.angle", scale: 90 }, { to: "a.fill.l", scale: 0.3 }, { to: "a.width", scale: 4 }, { to: "gone.radius", scale: 5 }];
+  assert.deepEqual(atFullest(values, rests, links), { "a.radius": 248, "a.angle": 0, "a.fill.l": 0.5, "a.width": 9 });
+  assert.equal(atFullest(values, rests, [{ to: "a.radius", scale: 50, blend: "mix" }])["a.radius"], 3);
+});
+
+test("a frame stays while what is in it fits, and is made anew once that is past the view, or lost in it after an edit", () => {
+  const about = (w: number, h = w) => ({ left: -w, right: w, top: -h, bottom: h });
+  const spare = { x: 20, y: 5 };
+  assert.equal(outgrown(about(100), about(104), spare, false), false);
+  assert.equal(outgrown(about(100), about(104, 106), spare, false), true);
+  assert.equal(outgrown(about(100), about(10), spare, false), false, "between two pulses it is small");
+  assert.equal(outgrown(about(100), about(10), spare, true), true);
+  assert.equal(outgrown(about(100), about(60), spare, true), false);
+  assert.deepEqual(within({ left: 0, right: 100, top: 0, bottom: 10 }, { width: 40, height: 40 }), { left: 30, right: 70, top: 0, bottom: 10 });
+});
+
+test("what is chosen is framed with what it lies on, but not with a background or what is beside it", () => {
+  const about = (r: number, x = 0) => ({ left: x - r, right: x + r, top: -r, bottom: r });
+  const canvas = { width: 430, height: 600 };
+  assert.deepEqual(onto(about(3), [about(60)], canvas), about(60));
+  assert.deepEqual(onto(about(3), [about(300)], canvas), about(3));
+  assert.deepEqual(onto(about(3), [about(60, 100)], canvas), about(3));
+  assert.deepEqual(onto(about(80), [about(60)], canvas), about(80));
 });

@@ -17,6 +17,7 @@
 // left out. What there is to draw it with, the page knows (web/main.ts); this
 // only says what, and how to frame a box.
 
+import type { Link } from "../../src/core/index.ts";
 import { componentKind, componentProperties, isSeen, pathName, type ComponentPlace, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
 import { located, type Focus } from "./focus.ts";
 
@@ -176,4 +177,56 @@ export function between(from: Framing, to: Framing, point: { readonly x: number;
   const scale = from.scale * (to.scale / from.scale) ** t;
   const along = (a: number, b: number, p: number) => (a + p * from.scale) * (1 - t) + (b + p * to.scale) * t - p * scale;
   return { x: along(from.x, to.x, point.x), y: along(from.y, to.y, point.y), scale };
+}
+
+/** A property's name says what of a shape it is; its turn and place make it no larger. */
+const NO_LARGER = /\.(x|y|angle|start|along|opacity)$|\.(l|c|h)$/;
+
+/**
+ * `values` with everything that is added to its lengths added whole: how large
+ * a thing gets when it is played, whatever it is at the moment. `rests` are
+ * its properties at rest. A value that something mixes or sets is as it is.
+ */
+export function atFullest(values: Readonly<Record<string, number>>, rests: Readonly<Record<string, number>>, links: readonly Pick<Link, "to" | "scale" | "blend">[]): Record<string, number> {
+  const out: Record<string, number> = { ...values };
+  const most: Record<string, number> = {};
+  for (const { to, scale, blend } of links) {
+    if ((blend !== undefined && blend !== "add") || !(scale > 0) || rests[to] === undefined || NO_LARGER.test(to)) continue;
+    most[to] = (most[to] ?? rests[to]) + scale;
+  }
+  for (const [name, value] of Object.entries(most)) out[name] = Math.max(value, values[name] ?? 0);
+  return out;
+}
+
+/** `box` about its own middle, no larger than `most` either way. */
+export function within(box: Box, most: { readonly width: number; readonly height: number }): Box {
+  const [cx, cy] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
+  const [w, h] = [Math.min((box.right - box.left) / 2, most.width / 2), Math.min((box.bottom - box.top) / 2, most.height / 2)];
+  return { left: cx - w, right: cx + w, top: cy - h, bottom: cy + h };
+}
+
+/**
+ * `box` with what it lies on, `behind`: seen up close, that would fill the
+ * view edge to edge and nothing could be told. Only what holds the whole of
+ * it, and is itself no more than half the `canvas`: a background is one
+ * however far off it is seen.
+ */
+export function onto(box: Box, behind: readonly Box[], canvas: { readonly width: number; readonly height: number }): Box {
+  const under = behind.filter((b) =>
+    b.left < box.left && b.right > box.right && b.top < box.top && b.bottom > box.bottom && b.right - b.left <= canvas.width / 2 && b.bottom - b.top <= canvas.height / 2);
+  return under.reduce(joined, box);
+}
+
+/** Smaller than this share of what is framed, after an edit, it is framed anew. */
+const LOST = 1 / 3;
+
+/**
+ * Whether what is framed by `box` is to be framed anew, now that it fills
+ * `now`: it reaches past what shows, `spare` round the box, or, once `edited`,
+ * it is lost in it. Else the frame stays: made larger, it is seen larger.
+ */
+export function outgrown(box: Box, now: Box, spare: { readonly x: number; readonly y: number }, edited: boolean): boolean {
+  const past = now.left < box.left - spare.x || now.right > box.right + spare.x || now.top < box.top - spare.y || now.bottom > box.bottom + spare.y;
+  const size = (b: Box) => Math.max(b.right - b.left, b.bottom - b.top);
+  return past || (edited && size(now) < size(box) * LOST);
 }

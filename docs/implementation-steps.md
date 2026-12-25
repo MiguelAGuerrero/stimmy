@@ -5498,3 +5498,12 @@ Checked: type check, tests (`test/nudge.test.ts`, `test/value-pictures.test.ts`)
 - **Moonrise**: stars that light one another over a lake; a hold raises the moon, enough stars keep it up. **Ink**: drops stay put on dry paper; a hold wets it and they creep, until they cover it, flower and are washed off. **Tide**: small lights that pass it on; a hold brings the sun, enough of them the night. **Gilt**: petals of opal and gold foil on marble; a tap goes round them, a drag moves the light, a hold closes them.
 - With the sounds of step 437: glass, crickets, choir, harp, water, strings, kalimba, sea, bowl, chimes. What is said of the rule is tested (`test/surfaces.test.ts`).
 - Looked at in a browser emulating a phone, a desktop and a very wide window; not on a phone itself, and not listened to.
+
+### Step 444: the view with the drawer at its highest fits what is played, not what is there at first (the owner: "Responsiveness issue again with components switching drawer levels")
+
+The owner found the canvas a flat block of colour with the drawer up. What the view frames was measured once, as it was first shown: a ring of radius 0 that a tap makes large was measured at 0, so the view was some 35 times too close, and stayed so.
+
+- **How large it gets** (`atFullest`, `web/ui/alone.ts`): what is framed is the box round it as it is and with all that moves its lengths at its most, no more than three times its size at rest or half the canvas, so a very large amount does not make it tiny. A path's guide counts, in a level's list too.
+- **What it lies on** (`onto`): a shape that holds the whole of it, and is no more than half the canvas, is framed with it, or its colour alone would fill the view.
+- **Measured anew** each time the drawer goes up; and, with no finger down and the drawer at rest, where it is played past the edge of the view or an edit leaves it past the edge or lost in it (`outgrown`). The view eases there. Under a finger it holds still.
+- Checked in a browser emulating a phone, at each height both ways, chosen in the scene and in Edit alone, with a tap: a ring, a layout of discs, a disc, a layout that stands still. Not on a phone itself.
