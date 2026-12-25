@@ -908,7 +908,9 @@ function propertyOf(kind: PropertyKind): Property {
   let kept = propertyKept.get(kind);
   if (kept === undefined) {
     const { type: _, about: __, label: ___, section: ____, advanced: _____, with: ________, wraps: ______, choices: _______, ...property } = kind;
-    propertyKept.set(kind, (kept = property));
+    // What goes round is not held at its range's end: how far through its film a fire is goes on and on.
+    const { range: _________, ...round } = property;
+    propertyKept.set(kind, (kept = kind.wraps === true ? round : property));
   }
   return kept;
 }
