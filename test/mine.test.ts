@@ -137,5 +137,6 @@ test("a scene is never called what another is: it is numbered", () => {
   assert.equal(renameMine(name, "Circle", ["Circle", "Rose"]), "Circle 2");
   assert.equal(mineScenes()[name]!.label, "Circle 2");
   assert.equal(renameMine(name, "Circle 2", ["Circle", "Rose"]), "Circle 2", "its own name is no other's");
+  assert.equal(renameMine(name, "Circle 2", ["Circle", "Circle 2"]), "Circle 3", "on from its number");
   assert.equal(renameMine(name, "Dusk", ["Circle"]), "Dusk");
 });

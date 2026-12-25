@@ -29,7 +29,7 @@ One chart holds the parts of the song. The song is one table, looked up at two p
 
 ## What the current system could not do
 
-1. **A tune, and a beat, for a scene.** As the voices' case studies found: both are written out by hand, some 370 of the scene's nodes to look up 62 notes twice. No song can be changed in the editor. (Both are there since step 453, `docs/beat-plan.md`; Bud is still as it was made.)
+1. **A tune, and a beat, for a scene.** As the voices' case studies found: both are written out by hand, some 370 of the scene's nodes to look up 62 notes twice. No song can be changed in the editor. (Both are there since step 454, `docs/beat-plan.md`; Bud is still as it was made.)
 2. **Rules as formulas.** An entity's nodes cannot be written as formulas, only values can, and a chart cannot count or add at a moment ("a petal more for a tap in time"). A chart's values only fill and drain with time. The game's rules are seen in the editor only as nodes.
 3. **Exact time.** A touch is judged on the frame that hears it, and a struck note sounds when a frame gets to it, not on the audio clock, so both are up to a frame out, plus the device's own delay. The game allows 0.03 s for that; it should be measured on each device, as rhythm games do.
 4. **Two fingers.** Touches by two fingers are one input, the larger: a second finger that lands before the first has lifted is not heard as a tap. Fast parts must be played with one, or without overlap.

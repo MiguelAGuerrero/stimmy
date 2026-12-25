@@ -25,13 +25,20 @@ export const isPart = (name: string): boolean => /^part-\d+$/.test(name);
 
 const listedPart = (part: Part): Part => (part.listed === true ? part : { ...part, makes: madeListed(part.makes), listed: true });
 
+/** A component as kept, or read from a file (scenes/file.ts), in today's words; undefined if it is none. */
+export function asPart(value: unknown): Part | undefined {
+  const part = value as Part | null | undefined;
+  return typeof part?.label === "string" && typeof part.makes?.each === "object" && part.makes.each !== null && typeof part.racks === "object" && part.racks !== null ? listedPart(broughtForward(part)) : undefined;
+}
+
 function read(): Record<string, Part> {
   try {
     const kept = JSON.parse(localStorage.getItem(KEY) ?? "{}") as unknown;
     if (kept === null || typeof kept !== "object") return {};
-    return Object.fromEntries(Object.entries(kept as Record<string, Part>)
-      .filter(([key, part]) => isPart(key) && typeof part?.label === "string" && typeof part.makes?.each === "object" && part.makes.each !== null && typeof part.racks === "object" && part.racks !== null)
-      .map(([key, part]) => [key, listedPart(broughtForward(part))]));
+    return Object.fromEntries(Object.entries(kept).flatMap(([key, value]): [string, Part][] => {
+      const part = isPart(key) ? asPart(value) : undefined;
+      return part === undefined ? [] : [[key, part]];
+    }));
   } catch {
     return {};
   }
@@ -41,10 +48,10 @@ let own = read();
 
 /** The library's entries with the person's components: one object, kept up to date, that the registry holds. */
 export const PART_ENTRIES: Record<string, LibraryEntry> = {};
-const entryOf = ({ label, makes, racks }: Part): LibraryEntry => ({ group: "component", label, about: "a component of your own", makes, racks });
+export const partEntry = ({ label, makes, racks }: Part): LibraryEntry => ({ group: "component", label, about: "a component of your own", makes, racks });
 function offer(): void {
   for (const key of Object.keys(PART_ENTRIES)) delete PART_ENTRIES[key];
-  Object.assign(PART_ENTRIES, Object.fromEntries(Object.entries(own).map(([key, part]) => [key, entryOf(part)])), BUILT_IN.entries);
+  Object.assign(PART_ENTRIES, Object.fromEntries(Object.entries(own).map(([key, part]) => [key, partEntry(part)])), BUILT_IN.entries);
 }
 offer();
 
@@ -172,6 +179,13 @@ export function addPart(label: string, makes: Arrangement = { count: 1, each: {}
   const key = `part-${n}`;
   const refused = keep({ ...own, [key]: { label: freshLabel(label), makes, racks, listed: true } });
   return refused === undefined ? { key } : { refused };
+}
+
+/** Keep components a file brought, each under a key nothing has. */
+export const bringParts = (parts: Readonly<Record<string, Part>>): string | undefined => (Object.keys(parts).length === 0 ? undefined : keep({ ...own, ...parts }));
+/** Take back what `bringParts` kept. */
+export function dropParts(keys: readonly string[]): void {
+  if (keys.some((key) => Object.hasOwn(own, key))) keep(Object.fromEntries(Object.entries(own).filter(([key]) => !keys.includes(key))));
 }
 
 /** Keep the component `key` as its scene is now. */

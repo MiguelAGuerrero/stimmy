@@ -1,6 +1,6 @@
 # The scene's beat, and a voice's tune
 
-Two things the voice case studies asked for first (`docs/voices-case-studies.md`), built together, step 453: the beat says when, a tune says what.
+Two things the voice case studies asked for first (`docs/voices-case-studies.md`), built together, step 454: the beat says when, a tune says what.
 
 ## The beat
 

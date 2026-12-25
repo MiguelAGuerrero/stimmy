@@ -36,6 +36,7 @@ Saving to a file and importing, sharing between devices, a selector picked by to
 - The motion entry that turns for ever is **rotate**: Turn's **spin** (each copy turned a little more than the last) had the name.
 - Pick (⌖, the Inspector's crumbs) is the touch that selects a group: a made shape opens its group's folder.
 - Rename and Delete are in the scene menu, under New scene, for one's own scene.
+- **As built** (step 453): one's own scene is exported to a file, with the sounds, components and motions it uses, from its ⋯ in the launcher, and imported there (`web/scenes/file.ts`).
 
 ## As built: moves a tap plays (step 202)
 
