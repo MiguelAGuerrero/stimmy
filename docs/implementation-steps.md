@@ -5650,7 +5650,7 @@ The scene checker (step 452), run over every scene, found taps that changed next
 - **Wind bells**: a tap on the air is a puff of wind with petals on it, and the bells swing away from it, the nearest furthest: the evening tells each bell, by a route, how much reaches it.
 - **Patterns stand to the top and the bottom** (`standingScale`, `web/room.ts`): Current, Fault, Fur, Lace, Loom, Pelt, Tissue and Warp are drawn as much larger as an upright window asks in a session, as they already lay on their side in a wide one. No copies are added, so it costs no more to run.
 
-### Step 457: a stick for the thumb, and what was just played kept (the owner: "It's very awkward. It's like I have to toggle on and off, whereas in my head, I would imagine there were gestures to activate that feature while I'm interacting with the scene elsewhere"; and "latching onto them and playing them back at a time I feel is necessary, so I can sustain a source of input while I develop another part")
+### Step 458: a stick for the thumb, and what was just played kept (the owner: "It's very awkward. It's like I have to toggle on and off, whereas in my head, I would imagine there were gestures to activate that feature while I'm interacting with the scene elsewhere"; and "latching onto them and playing them back at a time I feel is necessary, so I can sustain a source of input while I develop another part")
 
 Three gestures were sketched to be played (`docs/mockups/effect-gestures.html`: thumb rails at the edges, a stick, pulling the shape itself); the owner chose the stick. It takes the place of the pad's Roll, Echo and ● Loop.
 
