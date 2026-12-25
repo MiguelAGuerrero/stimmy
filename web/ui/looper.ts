@@ -177,10 +177,12 @@ export interface Looper {
   active(): boolean;
   /**
    * Play mode ended: what is caught is dropped, what is pressed let go, and Mix
-   * closes. Loops and sounds fade out; the loops wait on their zones for `enter`.
+   * closes. Loops and sounds fade out and end: none outlasts the time in Play it was made in (the owner).
    */
   leave(): void;
-  /** Play mode began: the loops play again, where the clock says they are. */
+  /** End every loop now, with no fade: the scene is held behind the launcher, where nothing steps. */
+  end(): void;
+  /** Play mode began, its pad empty. */
   enter(): void;
 }
 
@@ -242,7 +244,7 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
   /** Whether what loops record lands on the adaptive grid. */
   let aligned = true;
   let count = 0;
-  /** Set once Play is left: seconds of the fade still to go (0, faded: the loops wait), and the sounds loops started in it, which fade with it. */
+  /** Set once Play is left: seconds of the fade still to go (0, faded: the loops have ended), and the sounds loops started in it, which fade with it. */
   let away: { left: number; readonly started: Set<string> } | undefined;
   /** Do a loop's or an effect's act, softer as Play fades out. */
   const perform = (act: Act) => {
@@ -1350,6 +1352,11 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
     if (chosen === ring) choose(undefined);
     showAll();
   };
+  /** Every loop ended, with its echoes and repeats. */
+  const endAll = () => {
+    for (const ring of [...rings]) removeRing(ring);
+    forgetEchoes(fx, () => true);
+  };
   /** Play `loop` on a ring in step with the clock; what it held is let go. */
   const reshapeRing = (ring: Ring, loop: Loop) => {
     for (const act of reshape(ring.play, loop, now())) acts.apply(act);
@@ -1937,15 +1944,10 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
         // A sound may start a moment after it is asked to, so each is looked for until the fade ends.
         for (const source of away.started) hooks.fadeSounds(Math.max(away.left, 0.05), source);
         if (away.left === 0) {
-          for (const ring of rings) {
-            for (const act of letGo(ring.play)) acts.apply(act);
-            endRepeats(fx, ring.play.owner);
-          }
-          forgetEchoes(fx, () => true);
+          endAll();
         }
       }
-      // Faded out, the loops wait for Play.
-      if (away?.left !== 0) for (const ring of [...rings]) {
+      for (const ring of [...rings]) {
         for (const act of advance(ring.play, d)) perform(act);
         // Faded out by its decay: it ends by itself.
         if (ring.play.faded) removeRing(ring);
@@ -1970,8 +1972,8 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       showAll();
       editor.update();
     },
-    // While catching, the clock must run under what is caught. A muted loop keeps its time, so it counts too. Faded out in Edit, loops wait and count for nothing.
-    active: () => (rings.length > 0 && away?.left !== 0) || busy(fx) || catching !== undefined,
+    // While catching, the clock must run under what is caught. A muted loop keeps its time, so it counts too.
+    active: () => (rings.length > 0) || busy(fx) || catching !== undefined,
     // Leaving Play: nothing caught is kept, nothing stays pressed or on, and what plays fades out.
     leave() {
       if (away === undefined) {
@@ -1988,15 +1990,14 @@ export function attachLooper(container: HTMLElement, acts: Acts, hooks: LooperHo
       closeMix();
       showAll();
     },
+    end: endAll,
     enter() {
       if (away === undefined) return;
-      const waited = away.left === 0;
+      // Back before they had faded, or while the scene was paused: they end all the same.
+      endAll();
       away = undefined;
-      // Back before they had faded: they never stopped.
-      if (!waited) return;
       // The clock may have rested with the page: it carries on from here.
       wallAt = seconds();
-      for (const ring of rings) for (const act of reshape(ring.play, ring.play.loop, now())) acts.apply(act);
     },
   };
 }

@@ -26,7 +26,7 @@ import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
 import { measuredRows, shownAs, type Measure, type Measuring } from "./measures.ts";
 import { counted, fallbackScale, numberControl, placeScale, type NumberControl, type Scale } from "./number.ts";
-import { givesRooms, applyEntry, byItself, curveOf, EMITTERS, entriesIn, entryLabel, pathsIn, shapesIn, spreadsIn, formulaOf, freshName, knobNumber, madeCount, movedStep, openAsComponents, repeatGroup, rollRoot, rootFor, STARTERS, starterRoot, selected, switched, withArrangement } from "./compose.ts";
+import { givesRooms, applyEntry, byItself, curveOf, EMITTERS, entriesIn, entryLabel, pathsIn, shapesIn, spreadsIn, formulaOf, freshName, hued, knobNumber, madeCount, movedStep, openAsComponents, repeatGroup, rollRoot, rootFor, STARTERS, starterRoot, selected, switched, withArrangement } from "./compose.ts";
 
 export interface ComponentsContext {
   readonly definition: EntityDefinition;
@@ -39,6 +39,8 @@ export interface ComponentsContext {
   readonly reveal: (name: string, root: ArrangementRoot) => void;
   /** The person's own components that may go here (web/parts.ts). */
   readonly parts?: () => readonly (readonly [string, LibraryEntry])[];
+  /** How many things the scene holds: a shape added over them is in a colour of its own. */
+  readonly things?: () => number;
   /** Add a voice, a sound played by touch (ui/voices.ts), where one can be. */
   readonly voice?: () => void;
 }
@@ -330,7 +332,8 @@ export function rowScale(row: { readonly range: { readonly min: number; readonly
   if (row.open === true) return placeScale(value);
   const { to } = shownAs(row);
   const [now, min, max] = [to(value), to(row.range.min), to(row.range.max)];
-  return counted(fallbackScale(now, min, max >= 500 ? Math.min(max, Math.max(60, Math.abs(now) * 4)) : max), row.whole);
+  const wide = max >= 500;
+  return counted({ ...fallbackScale(now, min, wide ? Math.min(max, Math.max(60, Math.abs(now) * 4)) : max), ...(wide ? { loose: true } : {}) }, row.whole);
 }
 
 /** A height with what locks it to its width after it. */
@@ -664,11 +667,11 @@ export function addPanel(context: ComponentsContext): HTMLElement {
   const status = el("p", "inspector-status");
   status.setAttribute("role", "status");
   box.append(status);
-  const add = (entryName: string, root: ArrangementRoot, called = entryName) => {
+  const add = (entryName: string, root: ArrangementRoot, called = entryName, k = 0) => {
     const name = freshName(definition, called);
     // Marked open first: the change redraws the inspector at once.
     context.reveal(name, root);
-    const refused = context.change(withArrangement(definition, name, root));
+    const refused = context.change(hued(withArrangement(definition, name, root), name, k, registry));
     if (refused !== undefined) return void (status.textContent = refused);
     context.announce?.(`${name} added`, definition);
   };
@@ -697,7 +700,7 @@ export function addPanel(context: ComponentsContext): HTMLElement {
     ...entriesIn(registry, "composition").map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)), () => rootFor(name, entry))),
     ...spreadsIn(registry).map(([name, entry]) => chip(name, entry.about, "arrange", () => add(name, rootFor(name, entry)), () => rootFor(name, entry))),
   ]);
-  group("Shapes", shapesIn(registry).map(([name, entry]) => chip(name, entry.about, componentIcon((entry.makes as ShapeMade).kind), () => add(name, byItself(rootFor(name, entry), registry)), () => rootFor(name, entry))));
+  group("Shapes", shapesIn(registry).map(([name, entry]) => chip(name, entry.about, componentIcon((entry.makes as ShapeMade).kind), () => add(name, byItself(rootFor(name, entry), registry), name, context.things?.() ?? 0), () => rootFor(name, entry))));
   group("Emitters", EMITTERS.map(({ label, about, root }) => chip(label, about, "arrange", () => add(label, root), () => root)));
   if (context.voice !== undefined) group("Sounds", [chip("voice", "A sound played by touch", "voice", context.voice)]);
   group("Paths", pathsIn(registry).map(([name, entry]) => {

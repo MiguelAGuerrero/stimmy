@@ -185,6 +185,8 @@ export interface SceneTree {
   readonly chosen: () => string;
   /** The unseen entity that holds the scene's effects. */
   readonly root: () => string | undefined;
+    /** How many things it holds: shapes and groups by themselves, in every entity. */
+    readonly things: () => number;
   /** The one entity of a scene that has no other: it is the scene, not a level of its own. */
   readonly only: () => string | undefined;
   readonly definition: (name: string) => EntityDefinition;
@@ -282,14 +284,14 @@ export interface FocusBar {
 
 export function attachFocus(hooks: FocusHooks): FocusBar {
   const element = el("section", "focus-bar sheet");
-  // A swipe to the right goes up a level, as ‹ does, and one to the left back to the view left (the list's own drag goes the same ways, ui/layers-panel.ts): across the drawer, not on what is itself dragged sideways (a slider, a pad or a dial, a row that scrolls back, a card's grip).
+  // A swipe to the right goes up a level, as ‹ does, and one to the left back to the view left (the list's own drag goes the same ways, ui/layers-panel.ts): across the drawer, not on what is itself dragged sideways (a slider, a value's tile, a pad or a dial, a row that scrolls back, a card's grip).
   /** The views a swipe went up from, the last first to go back to; anything else gone to empties it. */
   let forward: Crumb[] = [];
   let swiping = false;
   const backButton = () => element.querySelector<HTMLButtonElement>(".focus-where .focus-back");
   swipes(element, {
     slide: () => body,
-    not: ".num-rail, input, select, .colour-area, .card-grip, .stack-tile, .row-tag, .layer-rows, canvas, svg.strip",
+    not: ".num-rail, input, select, .colour-area, .card-grip, .stack-tile, .row-tag, .layer-rows, .value-tile.slides:not(.fx-tile), canvas, svg.strip",
     can: (way) => (way === -1 ? backButton() !== null : forward.length > 0),
     go: (way, from) => {
       arriving = { way, from };
@@ -655,6 +657,17 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** Those of the list now, to be drawn. */
   /** The row each level's list was last on, by level; whether a list was drawn this time; and the side the level drawn next arrives from. */
   const pointedAt = new Map<string, string>();
+  /** What the trail named before this level was gone to: come back up from one of its rows, or from one just added, that row is the one in the band. */
+  let trailBefore: ReadonlySet<string> = new Set();
+  /** Gone up by a touch beside a layout's component on the scene: to the layout, not to the row come from. */
+  let besideIt = false;
+  /** The row a list begins on: that one, else the one it was last on, else the first; in a level gone into, none, so that its tabs are of what its title names. */
+  const beginAt = (level: string, inside: boolean): string | undefined => {
+    const from = [...rowCards].find(([, card]) => trailBefore.has(`${card.entity ?? hooks.scene.chosen()} ${JSON.stringify(card.to)}`))?.[0];
+    if (from !== undefined) pointedAt.set(level, from);
+    else if (inside && !pointedAt.has(level)) pointedAt.set(level, NONE);
+    return pointedAt.get(level);
+  };
   /** The level whose list is shown, if one is. */
   let listLevel: string | undefined;
   /** Whether a row of the list shown is in the band. */
@@ -1897,7 +1910,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       return own.row!(key, numberControl({
         label: label ?? key,
         value: rest,
-        scale: key === "angle" ? { min: Math.min(-180, rest), max: Math.max(180, rest) } : key === "scale" || key === "wide" || key === "tall" ? { min: 0, max: Math.max(2, 2 * rest) } : placeScale(rest),
+        scale: key === "angle" ? { min: Math.min(-180, rest), max: Math.max(180, rest) } : key === "scale" || key === "wide" || key === "tall" ? { min: 0, max: Math.max(2, 2 * rest), loose: true } : placeScale(rest),
         home: key === "scale" || key === "wide" || key === "tall" ? 1 : 0,
         zero: key === "angle" || key === "x" || key === "y",
         key: `level:${component}.${key}`,
@@ -2499,7 +2512,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const marked = said.size === 0 ? list : list.map((row): LayerRow => (row.shows !== undefined && "only" in row.shows && [...row.shows.only ?? []].some((name) => things.has(name)) ? { ...row, said: true } : row));
     wholeRow = whole !== undefined;
     return layerList(whole === undefined ? marked : [whole, ...marked.map((row) => ({ ...row, depth: row.depth + 1 }))], inside === undefined ? undefined : outOf(definition, inside), {
-      at: pointedAt.get(level),
+      // A layout gone into has a row for what its title names.
+      at: beginAt(level, whole === undefined && chosen !== hooks.scene.root() && focus.at !== "none"),
       point: (row) => {
         if (row !== undefined) pointedAt.set(level, row.id);
         // The layout's own row is the level itself.
@@ -2893,6 +2907,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const was = levelKey(focus);
     focus = valid(definition, focus);
     const entity = hooks.scene.chosen();
+    const [came, cameOn] = [shown, drawnEntity];
     if (levelKey(focus) !== was || (drawnEntity !== undefined && entity !== drawnEntity)) [opened, choice] = [undefined, undefined];
     drawnEntity = entity;
     if (focus.at === "step") opened = layoutView(levelOf(rootOf(focus.group)!, focus.inner ?? []));
@@ -2903,6 +2918,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // An edit draws the same level again: it stays where it was scrolled to.
     const level = `${levelKey(focus)} ${opened ?? ""} ${opened === SLOTS ? "" : valued ?? ""}`;
     const again = level === drawnLevel;
+    trailBefore = new Set(again || besideIt ? [] : came.map((crumb) => `${crumb.entity ?? cameOn} ${JSON.stringify(crumb.to)}`));
+    besideIt = false;
     const scrolled = again && asking === undefined ? body.scrollTop : 0;
     // And each row of tiles stays where it was swiped to.
     const barred = body.querySelector(".low-bar, .value-tiles.scroll-x")?.scrollLeft ?? 0;
@@ -3096,6 +3113,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           change: (next) => edit(into === undefined ? next : { ...next, arrangements: Object.fromEntries(Object.entries(next.arrangements ?? {}).map(([name, root]) => [name, Object.hasOwn(definition.arrangements ?? {}, name) ? root : { ...root, parent: into }])) }),
           announce: hooks.announce,
           parts: hooks.parts.offered,
+          things: hooks.scene.things,
           voice: () => {
             const made = hooks.addVoice(into, undefined);
             if (made !== undefined) go({ at: "part", component: made }, VOICE);
@@ -3689,7 +3707,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     },
     out() {
       // Beside a component of a layout is the layout.
-      if (focus.at === "held") pointedAt.delete(whereOf({ at: "group", group: focus.group, inner: focus.inner ?? [] }));
+      if (focus.at === "held") {
+        besideIt = true;
+        pointedAt.delete(whereOf({ at: "group", group: focus.group, inner: focus.inner ?? [] }));
+      }
       const above = shown.at(-2);
       if (above !== undefined && (opened !== undefined || above.section !== undefined)) visit(above);
       else {

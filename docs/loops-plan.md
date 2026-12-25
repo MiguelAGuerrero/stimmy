@@ -271,3 +271,4 @@ How it works:
 - **The ring:** a looping zone shows its loop as a ring at its right, the playhead going round. Dragged across, speed in steps from ½ to ×2; up and down, strength (10% to 100%, the loop's `gain`). Dragged down below the zone, its loop echoes out, and the zone offers Undo for 6 seconds. Tapped, it mutes. The badge says the length, or what is bent. Keys: arrows bend it, Enter mutes, Delete lets it go.
 - Halving, doubling, fades, trigs and stems stay in Mix.
 
+**As built (the review of step 422 on):** a loop lasts as long as the time in Play it was made in (the owner: "I don't want loops to last beyond just a play session"): leaving Play fades it out and ends it, where it used to wait on its zone.
