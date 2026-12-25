@@ -7,6 +7,7 @@ import { LIBRARY, SINGER } from "../src/library/index.ts";
 import { chartsOf, createScene, shareRef, stepScene, valuesTaken, type Arrangement, type BehaviourUse, type Chart, type EntryUse, type EntityDefinition, type LibraryEntry, type Registry, type Scene } from "../src/scene/index.ts";
 import { CHOIR } from "../web/scenes/choir.ts";
 import type { Play } from "../web/sources/voice.ts";
+import { playedIn } from "../web/parts.ts";
 import { pruned } from "../web/ui/compose.ts";
 import { grouped } from "../web/ui/layer-edits.ts";
 import { playedVoicesOf } from "../web/ui/voices.ts";
@@ -131,4 +132,18 @@ test("a singer grouped in the editor is still there, its voices with it", () => 
   const { definition, racks } = createScene(CHOIR, LIBRARY).entities.choir!;
   const { definition: next } = pruned(grouped(definition, { in: { group: "singers", inner: [] }, key: "singer" }, LIBRARY).definition, racks, LIBRARY);
   assert.deepEqual(Object.keys((next.arrangements!.singers as Arrangement).each), ["group"]);
+});
+
+test("one added by itself shows how it plays: its groups know the values it takes, given or its own", () => {
+  const hue = (use: EntryUse) => {
+    const plays = playedIn(use, LIBRARY)!;
+    assert.equal(plays.group, "body");
+    const scene = createScene({ entities: { it: { definition: plays.definition, racks: [], position: { x: 0, y: 0 } } } }, LIBRARY);
+    stepScene(scene, [], 1 / 60);
+    return Object.entries(scene.entities.it!.state.values).find(([key]) => key.endsWith("robe.fill.h"))?.[1];
+  };
+  assert.equal(hue({ use: "singer" }), 25);
+  assert.equal(hue({ use: "singer", knobs: { hue: 200 } }), 200);
+  // By which copy it is, in a layout: not known here, so its own.
+  assert.equal(hue({ use: "singer", knobs: { hue: "40 * i" } }), 25);
 });

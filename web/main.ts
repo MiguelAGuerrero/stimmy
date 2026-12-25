@@ -1184,12 +1184,14 @@ function rebuild(name: string, change: { definition?: EntityDefinition; racks?: 
   needsDraw = true;
   edited();
   guidesShown = "";
-  if (name === selected) refreshFocus();
+  sceneEmpty.hidden = !sceneIsEmpty();
   if (name !== selected) return;
+  // What runs, before any panel is drawn: one that fails to draw leaves the scene as it was edited.
   entity = live.entity;
   patch = entity.patch;
   state = live.state;
   program = compile(patch);
+  refreshFocus();
   shownNodes = named();
   showPanels();
   showPatch();
