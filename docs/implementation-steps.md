@@ -5887,6 +5887,12 @@ Still refused, with its reason: a Singer, or a component that holds one, inside 
 
 Checked: type check, tests (`test/parts.test.ts`, `test/colour-pad.test.ts`, `test/slots-view.test.ts`), build, and on an emulated iPhone 13. Not tried on a real phone.
 
-### Step 479: no folder on a group's row (the owner: "The folder here does nothing different the the chevron")
+### Step 479: the box round a ring takes in its line (the owner, of a ring of three with a stroke: "The selection box is off")
+
+The box was round the copies alone: three on a ring reach half as far to one side as to the other, so it cut through the line. A path with a stroke or a fill is something seen, and is now measured as one (`lineBox`, `web/main.ts`; `linedBounds`, `web/ui/shape-box.ts`), as thick as its stroke and as its knobs have it now. So is a path nested in another's copies. The box round the whole entity while it is moved, the framing of what is edited alone and the rows' pictures go by it too. A path that shows nothing is still boxed by its copies.
+
+Checked: type check, tests (`test/shape-box.test.ts`), build, and on an emulated iPhone 13, before and after: a ring with a stroke, one without, one moved, turned and scaled, and three rings on a ring. Not tried on a real phone.
+
+### Step 480: no folder on a group's row (the owner: "The folder here does nothing different the the chevron")
 
 - **The folder puts a row in a group of its own**, to add others beside it; the chevron goes into it. On a group that is one already it only put a group in a group, which looked like nothing. A plain group, one copy laid out by nothing, no longer has it (`plainGroup`, `web/ui/layer-edits.ts`), in the phone's list and in a desktop's tree. Shapes and layouts (`ring ×3`) keep it.

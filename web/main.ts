@@ -63,7 +63,7 @@ import { bringCards } from "./ui/bring-cards.ts";
 import { emptyView } from "./ui/empty-view.ts";
 import { attachColourPad } from "./ui/colour-pad.ts";
 import { canvasValues, dragged, type CanvasValue } from "./ui/canvas-values.ts";
-import { boundsOf, draggedTo, drawnValues, handlesOf, NO_CHANGE, ovalOf, previewed as previewedAs, sidesOf, snapped, turned, written, type Change, type HandleAt, type Oval, type Point, type Shaping, type Sides } from "./ui/shape-box.ts";
+import { boundsOf, draggedTo, drawnValues, handlesOf, linedBounds, NO_CHANGE, ovalOf, previewed as previewedAs, sidesOf, snapped, turned, written, type Change, type HandleAt, type Oval, type Point, type Shaping, type Sides } from "./ui/shape-box.ts";
 import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
 import { aloneOf, atFullest, between, framed, inCopy, isWithin, joined, onto, outgrown, wholeOf, within, type Box, type Framing } from "./ui/alone.ts";
 import { ADD_MOTION, attachFocus, located, steppedInto, type EntityCard, type Focus, type FocusBar, type FocusHooks } from "./ui/focus.ts";
@@ -1897,7 +1897,7 @@ function markPointed(): void {
     if (pointed.only === undefined) box = round(at.x, at.y, reachNow(name) || 24);
     else {
       const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
-      const members = new Set([...pointed.only].filter((component) => places[component] !== undefined && !isUnseen(live.definition.components?.[component]?.kind ?? "")));
+      const members = new Set([...pointed.only].filter((component) => places[component] !== undefined && (!isUnseen(live.definition.components?.[component]?.kind ?? "") || drawsLine(live, component))));
       if (members.size > 0) {
         const all = filled(live, { id: name, members }, places).reduce(joined);
         // Something flat or gone small still has a box to see.
@@ -2461,11 +2461,24 @@ function propertiesOn(use: ComponentUse): Record<string, Partial<PropertyKind>> 
 }
 /** Where a shape's shadow falls, from its middle, while it has one. */
 const shadowOf = ({ shape }: Boxed): Point | undefined => ((shape?.drawn.shadowAmount ?? 0) > 0 ? { x: shape!.drawn.shadowX ?? 0, y: shape!.drawn.shadowY ?? 0 } : undefined);
+/** Whether `component` is a path that shows by itself now: with a stroke or a fill. */
+function drawsLine(live: LiveEntity, component: string, values: Readonly<Record<string, number>> = live.state.values): boolean {
+  return live.definition.components?.[component]?.traces !== undefined && ((values[`${component}.strokeWidth`] ?? 0) > 0 || (values[`${component}.fillAmount`] ?? 0) > 0);
+}
+/** Round the line and the fill of a path that shows by itself, from its entity's middle; undefined for anything else. */
+function lineBox(live: LiveEntity, component: string, place: ComponentPlace, values: Readonly<Record<string, number>> = live.state.values): Sides | undefined {
+  if (!drawsLine(live, component, values)) return undefined;
+  const use = live.definition.components![component]!;
+  // A group's own line goes as its knobs do; one nested in another is as it was made, as it is drawn (render/draw.ts).
+  const root = use.made !== undefined && component === pathName(use.made) ? liveRoot(live, use.made, values) : (use.traces as ArrangementRoot);
+  return root === undefined ? undefined : linedBounds(guidesFor(root).lines, values[`${component}.strokeWidth`] ?? 0, place);
+}
 /** Round all that is seen of the entity `name` and of what belongs to it, from its own middle; nothing seen, just there. */
 function sidesOfWhole(name: string): Sides {
   const from = world.placed[name]!;
   let round: Sides | undefined;
-  for (const [each, { definition, entity, state, parent }] of Object.entries(world.entities)) {
+  for (const [each, live] of Object.entries(world.entities)) {
+    const { definition, entity, state, parent } = live;
     let up: string | undefined = each;
     if (each !== name) for (up = parent; up !== undefined && up !== name; ) up = world.entities[up]!.parent;
     if (up === undefined || !shownInScene(each)) continue;
@@ -2474,10 +2487,11 @@ function sidesOfWhole(name: string): Sides {
     for (const [component, use] of Object.entries(definition.components ?? {})) {
       const kind = componentKind(use, LIBRARY);
       const at = places[component];
-      if (at === undefined || kind.heard === true || isUnseen(use.kind)) continue;
-      const own = sidesOf(kind, drawnValues(component, use, kind, at, state.values, LIBRARY));
-      if (own === undefined) continue;
-      const box = boundsOf(own, { ...at, x: at.x + dx, y: at.y + dy });
+      if (at === undefined || kind.heard === true) continue;
+      const there = { ...at, x: at.x + dx, y: at.y + dy };
+      const own = isUnseen(use.kind) ? undefined : sidesOf(kind, drawnValues(component, use, kind, at, state.values, LIBRARY));
+      const box = own === undefined ? lineBox(live, component, there) : boundsOf(own, there);
+      if (box === undefined) continue;
       round = round === undefined ? box : { left: Math.min(round.left, box.left), right: Math.max(round.right, box.right), top: Math.min(round.top, box.top), bottom: Math.max(round.bottom, box.bottom) };
     }
   }
@@ -6004,7 +6018,7 @@ function filled(live: LiveEntity, now: Shown, places: Readonly<Record<string, Co
     const use = live.definition.components![name]!;
     const kind = isUnseen(use.kind) ? undefined : componentKind(use, LIBRARY);
     const sides = kind === undefined ? undefined : sidesOf(kind, drawnValues(name, use, kind, place, values, LIBRARY));
-    boxes.push(sides === undefined ? round(place.x, place.y, place.reach) : boundsOf(sides, place, OVALS.has(use.kind)));
+    boxes.push(sides === undefined ? lineBox(live, name, place, values) ?? round(place.x, place.y, place.reach) : boundsOf(sides, place, OVALS.has(use.kind)));
   }
   return boxes;
 }
@@ -6159,7 +6173,7 @@ function behind(live: LiveEntity, now: Shown, places: Readonly<Record<string, Co
     boxes.push(round(at.x - from.x, at.y - from.y, reachNow(name)));
   }
   if (now.members !== undefined) {
-    const others = Object.entries(live.definition.components ?? {}).filter(([name, { kind }]) => !now.members!.has(name) && !isUnseen(kind) && places[name] !== undefined);
+    const others = Object.entries(live.definition.components ?? {}).filter(([name, { kind }]) => !now.members!.has(name) && (!isUnseen(kind) || drawsLine(live, name)) && places[name] !== undefined);
     boxes.push(...filled(live, { id: "", members: new Set(others.map(([name]) => name)) }, places));
   }
   return boxes;

@@ -7,7 +7,7 @@ import { COMPONENTS, cornerAt, LIBRARY, SIDE_CURVES, SIDE_HOLDS, sideOf, sideOff
 import { componentKind, controlName, evaluate, copyCentres, guideOf, isUnseen, layout, slotsOf, withProperty, arrange, controlsOf, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
 import { createScene } from "../src/scene/index.ts";
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";
-import { boundsOf, draggedTo, drawnValues, handlesOf, NO_CHANGE, ovalOf, previewed, sidesOf, snapped, turned, written, type Shaping } from "../web/ui/shape-box.ts";
+import { boundsOf, draggedTo, drawnValues, handlesOf, linedBounds, NO_CHANGE, ovalOf, previewed, sidesOf, snapped, turned, written, type Shaping } from "../web/ui/shape-box.ts";
 import { spotsAt } from "../web/ui/pick.ts";
 
 const BASE: EntityDefinition = { properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } };
@@ -213,4 +213,14 @@ test("the room a shape takes is its box's, turned; an oval's is its own, not its
   near(boundsOf(even, { x: 0, y: 0, angle: 45, scale: 1 }, true), { left: -10, right: 10, top: -10, bottom: 10 });
   // A line lies along its turn from its place.
   near(boundsOf({ left: 0, right: 20, top: -1, bottom: 1 }, { x: 0, y: 0, angle: 90, scale: 1 }), { left: -1, right: 1, top: 0, bottom: 20 });
+});
+
+test("a drawn path's box is round its line and how thick it is, wherever it is put", () => {
+  const lines = guideOf({ count: 3, steps: [{ use: "ring", knobs: { radius: 50 } }], each: {} } as unknown as ArrangementRoot, LIBRARY);
+  // Three copies on it reach only half as far to one side; the line goes all the way round.
+  const box = linedBounds(lines, 6, { x: 10, y: -20, angle: 0, scale: 2 })!;
+  for (const [side, at] of Object.entries({ left: 10 - 106, right: 10 + 106, top: -20 - 106, bottom: -20 + 106 })) near(box[side as keyof typeof box], at, side, 0.5);
+  const upright = linedBounds([[{ x: -30, y: 0 }, { x: 30, y: 0 }]], 0, { x: 0, y: 0, angle: 90, scale: 1 })!;
+  for (const [side, at] of Object.entries({ left: 0, right: 0, top: -30, bottom: 30 })) near(upright[side as keyof typeof upright], at, side);
+  assert.equal(linedBounds([], 6, { x: 0, y: 0, angle: 0, scale: 1 }), undefined);
 });

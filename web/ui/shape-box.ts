@@ -76,6 +76,20 @@ export function boundsOf(sides: Sides, at: { readonly x: number; readonly y: num
   return { left: at.x + middle.x - across, right: at.x + middle.x + across, top: at.y + middle.y - down, bottom: at.y + middle.y + down };
 }
 
+/** The box, unturned, round the lines a path is drawn along, put at `at`, each `thick` wide in the path's own pixels; undefined with no point on them. */
+export function linedBounds(lines: readonly (readonly Point[])[], thick: number, at: { readonly x: number; readonly y: number; readonly angle: number; readonly scale: number }): Sides | undefined {
+  let [left, right, top, bottom] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const line of lines) {
+    for (const point of line) {
+      const { x, y } = turned(point, at.angle, at.scale);
+      [left, right, top, bottom] = [Math.min(left, x), Math.max(right, x), Math.min(top, y), Math.max(bottom, y)];
+    }
+  }
+  if (left > right) return undefined;
+  const half = (thick * Math.abs(at.scale)) / 2;
+  return { left: at.x + left - half, right: at.x + right + half, top: at.y + top - half, bottom: at.y + bottom + half };
+}
+
 /** Its handles, where they are; one whose `when` is not above 0 is not there. */
 export function handlesOf(kind: ComponentKind, drawn: Scope): HandleAt[] {
   return (kind.handles ?? []).filter((h) => h.when === undefined || evaluate(h.when, drawn) > 0).map((h) => ({ name: h.name, x: evaluate(h.x, drawn), y: evaluate(h.y, drawn), ...(h.own === true ? { own: true } : {}), ...(h.between === true ? { between: true } : {}) }));
