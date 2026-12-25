@@ -4210,6 +4210,7 @@ focusBar = attachFocus({
   parts: {
     offered: () => partsFor(part, LIBRARY),
     editing: part,
+    mine: (name) => ownParts()[name] !== undefined,
     open: (name) => openPart(name),
     done: leavePart,
     save: (group, label) => {

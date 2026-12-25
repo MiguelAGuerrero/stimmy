@@ -63,6 +63,7 @@ import { atRest, isLive, restsOf, Sums, workOut, type Emit, type Live, type Val,
 import { playerFor } from "./motions.ts";
 import { farFrom, NEAR, nearTo, sensed, sensesOf, wordsAtRest } from "./senses.ts";
 import type { ComponentKind, ComponentUse, PropertyKind, RackDefinition, Registry } from "./entity.ts";
+import type { Chart } from "./chart.ts";
 import { copyScope, ownOf, type OrderMade, type Reach } from "./reach.ts";
 import { belongsTo, withComponents } from "./component.ts";
 import { roomsOf, type Container, type LiveItem } from "./flex.ts";
@@ -257,6 +258,9 @@ export interface ShapeMade extends Held, Looks {
   readonly fits?: Readonly<Record<string, number>>;
   /** Held by a path's copies: what some copies change over it (`Override`). */
   readonly over?: readonly Override[];
+  /** Heard: what it plays when it is touched and the inputs that play it (`ComponentUse`), each copy's by a touch of that copy unless it says what it is on. */
+  readonly plays?: object;
+  readonly hears?: readonly string[];
 }
 
 /**
@@ -288,6 +292,13 @@ export interface Arrangement extends Held {
   /** A component's contents, in place of its use (component.ts): it reads nothing of where it is but the values handed down, and `fill` fills its slots. */
   readonly open?: true;
   readonly fill?: Readonly<Record<string, Made>>;
+  /**
+   * Of a component: the values it reads, each with its own, so it is whole by itself. What it is used in may give any
+   * of them: by the use's `knobs`, or, where that does not say, by a value of the same name handed down to it.
+   */
+  readonly takes?: Readonly<Record<string, number>>;
+  /** Once it is put in place: what its use gives, formulas read where it is used. */
+  readonly given?: Readonly<Record<string, Formula>>;
   /** A group kept in a component: who among its copies answers, and when, as it did alone; and once the component is put in place, what its controls are named by. */
   readonly reach?: Readonly<Record<string, Reach>>;
   readonly as?: string;
@@ -360,6 +371,8 @@ export interface LibraryEntry {
   readonly makes: Step | Made | SelectMade | OrderMade;
   /** For a component of one's own: its motions, on what it holds (component.ts). */
   readonly racks?: Readonly<Record<string, RackDefinition>>;
+  /** And its states: a chart on "@", which each copy of what uses it has for itself. */
+  readonly charts?: Readonly<Record<string, Chart>>;
   /** For a layout that gives each copy a room of its own ("slot.w", "slot.h"), as CSS's do: which, laid out by the registry's `layOut`, its copies reading theirs as "cell.x", "cell.y", "cell.w" and "cell.h". */
   readonly container?: Container;
   /** For a shape: how it first takes the room it is put in, when not fitted to it. */
@@ -428,6 +441,8 @@ interface Env {
   readonly base?: number;
   /** The name of what copy `j` holds where this copy holds the thing being made. */
   readonly beside?: (j: number) => string;
+  /** The name of the copy this is on: what all it holds is named from. */
+  readonly on?: string;
 }
 
 /**
@@ -909,6 +924,16 @@ function movedPath(path: PathSettings | undefined, count: Formula | undefined, d
 /** Its place, and how much of it shows. */
 const placedOf = (path: PathSettings | undefined): Readonly<Record<(typeof PLACED)[number], number>> => ({ ...frameOf(path), opacity: path?.opacity ?? 1 });
 
+/** The values a component reads, each as its use gives it, or as it is handed down by name, or its own. */
+function ownValues({ takes, given }: Arrangement, env: Env, making: Making): Vals {
+  if (takes === undefined) return {};
+  const scope = scopeOf(env);
+  return Object.fromEntries(Object.entries(takes).map(([key, own]): [string, Val] => {
+    if (given !== undefined && Object.hasOwn(given, key)) return [key, workOut(withOwnIn(given[key]!, making), scope, making.sums, making.functions)];
+    return [key, (Object.hasOwn(env.knobs, key) ? env.knobs[key] : env.values[key]) ?? own];
+  }));
+}
+
 /** Make `made`, named `name`, at `at`: shapes become components, arrangements their copies, `laid` along their path. */
 function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<Record<string, readonly Move[]>>, depth: number, making: Making, frameMoves?: FrameMoves, over: Overridden = { layers: {} }, laid: Laid = UNLAID): void {
   const driven = making.live?.get(made);
@@ -972,7 +997,7 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
     return;
   }
   if (isShapeMade(made)) return shape(made, name, at, env, moves, making, frameMoves, over);
-  if (made.open === true) env = { numbers: env.numbers, knobs: {}, values: env.values, fill: { with: made.fill ?? {}, env }, base: depth };
+  if (made.open === true) env = { numbers: env.numbers, knobs: ownValues(made, env, making), values: env.values, fill: { with: made.fill ?? {}, env }, base: depth };
   const { sums } = making;
   // Its count is fixed: worked out as everything is at rest.
   const counted = atRest(workOut(made.count, scopeOf(env), sums));
@@ -1038,7 +1063,7 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
       }
       // What the copy beside this one calls the same thing, for a formula that reads a neighbour as it moves.
       const beside = on === 0 ? { beside: (j: number) => `${name} ${j + 1}${child === "" ? "" : ` ${child}`}` } : {};
-      make(held, `${name} ${i + 1}${child === "" ? "" : ` ${child}`}`, { frame: fit === undefined ? slot : composeLive(slot, fit, sums), anchor }, { ...its, ...beside }, handedMoves, depth + 1, making, handedFrame, given === undefined ? over : { ...(over ?? { layers: {} }), given });
+      make(held, `${name} ${i + 1}${child === "" ? "" : ` ${child}`}`, { frame: fit === undefined ? slot : composeLive(slot, fit, sums), anchor }, { ...its, ...beside, on: `${name} ${i + 1}` }, handedMoves, depth + 1, making, handedFrame, given === undefined ? over : { ...(over ?? { layers: {} }), given });
     }
   }
 }
@@ -1665,6 +1690,8 @@ function shape(given: ShapeMade, name: string, at: Anchored, env: Env, moves: Re
     kind: made.kind,
     properties,
     made: making.root,
+    ...(made.plays === undefined ? {} : { plays: { ...(env.on === undefined ? {} : { on: env.on }), ...made.plays } }),
+    ...(made.hears === undefined ? {} : { hears: made.hears }),
     ...(at.anchor === undefined ? {} : { parent: at.anchor }),
     ...(Object.keys(fitted).length === 0 ? {} : { fitted }),
     ...looksIn({ ...overIn.looks, ...looksOf(made) }, overIn),

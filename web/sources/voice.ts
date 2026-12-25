@@ -118,7 +118,15 @@ export interface Play {
   readonly blend?: Blend;
   /** The notes it knows, for a slot that plays them (`Tune`, `Note`). */
   readonly tune?: Tune;
+  /** Several it knows, in place of `tune`: which it plays is its property `part`, so the voices of a group's copies may each have their own. */
+  readonly tunes?: readonly Tune[];
 }
+/** `play` with the tune it plays as `part` is now. */
+export const inPart = (play: Play, part: number | undefined): Play => {
+  if (play.tunes === undefined || play.tunes.length === 0) return play;
+  const { tunes, ...rest } = play;
+  return { ...rest, tune: tunes[clamp(Math.round(part ?? 0), 0, tunes.length - 1)]! };
+};
 /** Whether a moment of `play` plays its tune. */
 export const isTuned = (play: Pick<Play, "slots">): boolean => SLOTS.some((slot) => HOWS[play.slots[slot]?.how ?? ""]?.tune !== undefined);
 /** `play`, with a tune to start from where it is to play one and has none. */
@@ -166,12 +174,14 @@ const objectOf = (value: unknown): Record<string, unknown> => (typeof value === 
 export function checkPlay(value: unknown): Play | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const given = objectOf(value);
+  const tunes = (Array.isArray(given.tunes) ? given.tunes : []).flatMap((one) => checkTune(one) ?? []);
   const [slots, bends, blend, tune] = [objectOf(given.slots), objectOf(given.bends), checkBlend(given.blend), checkTune(given.tune)];
   return {
     ...(typeof given.sound === "string" ? { sound: given.sound } : {}),
     ...(typeof given.on === "string" ? { on: given.on } : {}),
     ...(blend === undefined ? {} : { blend }),
     ...(tune === undefined ? {} : { tune }),
+    ...(tunes.length === 0 ? {} : { tunes }),
     slots: Object.fromEntries(SLOTS.flatMap((slot) => {
       const { how, spot, part } = objectOf(slots[slot]);
       return typeof how === "string" && Object.hasOwn(HOWS, how) ? [[slot, { how, spot: SPOTS.find((s) => s === spot) ?? "hit", ...(typeof part === "string" ? { part } : {}) }]] : [];

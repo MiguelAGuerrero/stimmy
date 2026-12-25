@@ -5699,3 +5699,15 @@ Checked: type check, tests (one new in `test/downbeat.test.ts`), build, the scen
 - **Morph** has one, moved by two fingers: apart is higher and brighter, together lower and darker, round is rougher or smoother.
 
 Checked: type check, tests (`test/bend.test.ts`, `test/heard-scenes.test.ts`), build; the kind's sound measured on a tone, a saw, a chord and noise; and Morph in the studio on an emulated phone, two touches over a sound playing from the pad, the output's spectrum read. Not listened to, and not tried on a real phone.
+
+### Step 463: Choir from one Singer (the owner: "unifying templates with effectively filling them with components rather than basic shapes")
+
+- **One Singer** (`src/library/singer.ts`), a component with its shapes, motions, states, two voices and the six parts of the song. By itself it is a soprano that begins after 13 seconds, and answers a touch.
+- **One layout of six** (`web/scenes/choir.ts`) says by formulas where each stands, how tall it is, its hue and its part. No singer is named, but for which panes of the window are whose.
+- **What the engine lacked** (`docs/component-props-plan.md`): a component's own values, given by its use or handed down; states a component brings; touch-played voices in copies; a copy's own voice as something it reads; a voice that knows several tunes. One of a component's states is each copy's, so `nearest` is whoever stands beside it.
+- **In the editor** the singers are one row, `singers ×6`, where there were six, so what is changed is changed for all; one alone is not yet. Grouping what holds a voice took away the whole group (a copy's voice was taken for one left behind); it no longer does.
+- **The scene check** made the sounds of voices written in the scene, not those a component brings, so Choir looked unanswered.
+
+Not yet: what a component takes and its states are not shown in the editor.
+
+Checked: type check, tests (`test/singer.test.ts`), build, the scene check. Each singer's start and stop over 75 seconds, left alone and with one led, is the same as before to a tenth of a second. Not listened to, and not tried on a real phone.

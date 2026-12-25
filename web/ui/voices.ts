@@ -30,7 +30,7 @@ function isThere(definition: EntityDefinition, on: string): boolean {
   return made !== undefined && !isHole(made);
 }
 /** The voices whose shape or group an edit took away. */
-export const strayVoices = (definition: EntityDefinition): string[] => playedVoicesOf(definition).filter(({ play: { on } }) => on !== undefined && !isThere(definition, on)).map(({ name }) => name);
+export const strayVoices = (definition: EntityDefinition): string[] => playedVoicesOf(definition).filter(({ name, play: { on } }) => on !== undefined && definition.components?.[name]?.made === undefined && !isThere(definition, on)).map(({ name }) => name);
 /** `definition` with every voice on what `to` renames on it by its new name. */
 export function voicesBy(definition: EntityDefinition, to: (on: string) => string): EntityDefinition {
   return playedVoicesOf(definition).reduce((now, { name, play }) => (play.on === undefined || to(play.on) === play.on ? now : withPlay(now, name, { ...play, on: to(play.on) })), definition);
@@ -122,6 +122,6 @@ export function withVoice(definition: EntityDefinition, racks: readonly string[]
 export function idleIn(definition: EntityDefinition, name: string): ReadonlySet<string> {
   const play = playOf(definition, name);
   if (definition.components?.[name]?.kind !== "voice") return new Set();
-  if (play === undefined) return new Set(["place", "tempo", "length"]);
-  return new Set(["strike", "ring", "opacity", ...(play.sound === undefined ? [] : ["wave"])]);
+  if (play === undefined) return new Set(["place", "tempo", "length", "part"]);
+  return new Set(["strike", "ring", "opacity", ...(play.tunes === undefined ? ["part"] : []), ...(play.sound === undefined ? [] : ["wave"])]);
 }

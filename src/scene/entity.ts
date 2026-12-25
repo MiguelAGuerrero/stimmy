@@ -34,7 +34,7 @@ import { rackWords } from "./motions.ts";
 import { arrangeAll, ARRANGEMENT_BUDGET, controlLook, copyCentres, isMadeLink, isMadeNode, pathName, withControl, withControlLook, type ArrangementRoot, type Clip, type LibraryEntry, type Looks } from "./arrange.ts";
 import { heardIn, resolveHeld, withComponents } from "./component.ts";
 import { compose, type Rack } from "./rack.ts";
-import { asHeard, checkReach, copyScope, ownOf, says, type Reach, type Reached, type ReachedParts, type Spread } from "./reach.ts";
+import { asHeard, checkReach, copyScope, isThing, ownOf, says, type Reach, type Reached, type ReachedParts, type Spread } from "./reach.ts";
 import type { Touching } from "./touched.ts";
 import { chartNodes, ownInputs, ownRefs, readingOf, TOUCHED, type Chart, type Charted } from "./chart.ts";
 import { checkEvents, type EventRule } from "./events.ts";
@@ -642,7 +642,10 @@ export function buildNodes(definitions: Readonly<Record<string, NodeDefinition>>
  */
 function* buildSpread(use: BehaviourUse, registry: Registry, name: string, spreads: readonly Spread[], rests: (component: string) => ComponentPlace | undefined): Pieces<Rack> {
   const { events: _events, ...silent } = use;
-  const built = [buildRack({ ...use, moves: use.moves.filter((move) => !spreads.some((spread) => spread.own.has(move.to))) }, registry, name, movedAt(use, rests))];
+  const rest = use.moves.filter((move) => !spreads.some((spread) => spread.own.has(move.to)));
+  // One that hears what a copy's thing sounds has nothing to hear for all of them at once.
+  const alone = rest.length === 0 && sourcesOf(use).some((from) => spreads.some(({ arrangement }) => isThing(from, arrangement)));
+  const built: Rack[] = [alone ? { nodes: {}, links: [] } : buildRack({ ...use, moves: rest }, registry, name, movedAt(use, rests))];
   for (const spread of spreads) {
     const moves = use.moves.filter((move) => spread.own.has(move.to));
     const path = rests(pathName(spread.arrangement));
@@ -1159,7 +1162,8 @@ export function* instantiating(written: EntityDefinition, assigned: readonly str
   yield;
   const { reached } = definition;
   const properties = { ...fromComponents, ...definition.properties, ...reached?.properties };
-  const charted = definition.charts === undefined && reached?.charted === undefined ? {} : chartNodes(definition.charts ?? {}, { properties, charted: reached?.charted ?? [] });
+  const charts = { ...definition.charts, ...reached?.charts };
+  const charted = Object.keys(charts).length === 0 && reached?.charted === undefined ? {} : chartNodes(charts, { properties, charted: reached?.charted ?? [] });
   const base: Entity = {
     patch: {
       properties,
@@ -1326,6 +1330,12 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
   const starts: Link[] = [];
   const touching: Touching[] = [];
   const charted: Charted[] = [];
+  // The states its components bring, on the groups that use them.
+  const states: Record<string, Chart> = {};
+  for (const { charts } of Object.values(placed)) for (const [path, chart] of Object.entries(charts)) {
+    if (Object.hasOwn(definition.charts ?? {}, path)) throw new Error(`"${path}" has states, and so has the component its copies hold`);
+    states[path] = chart;
+  }
   let total = 0;
   for (const [name, root] of Object.entries(definition.arrangements!)) {
     if (root.parent !== undefined && !Object.hasOwn(components, root.parent)) throw new Error(`the arrangement "${name}" is nested in "${root.parent}", which is not one of the entity's own components`);
@@ -1337,10 +1347,10 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
     const groups = [[name, root, above] as const, ...Object.entries(placed[name]!.groups).map(([as, group]) => [as, group as ArrangementRoot, said(group.reach).filter(([input]) => !above.some(([one]) => one === input))] as const)]
       .map(([as, group, reach]) => {
         // Its states, if it has them: what each copy has of its own is played by each.
-        const chart = definition.charts?.[pathName(as)];
+        const chart = states[pathName(as)] ?? definition.charts?.[pathName(as)];
         const its = new Set(chart === undefined ? [] : ownRefs(pathName(as), chart));
         // The motions that hear an input this group's copies hear for themselves, and what they move.
-        const playing = Object.entries(offered).filter((entry): entry is [string, BehaviourUse] => isBehaviour(entry[1]) && ((entry[1].slots !== undefined && entry[1].on === pathName(as)) || eachOf(entry[1]) !== undefined || heardIn(entry[1]).some((input) => reach.some(([one]) => one === input)) || sourcesOf(entry[1]).some((from) => its.has(from) || readingOf(from)?.group === as)));
+        const playing = Object.entries(offered).filter((entry): entry is [string, BehaviourUse] => isBehaviour(entry[1]) && ((entry[1].slots !== undefined && entry[1].on === pathName(as)) || eachOf(entry[1]) !== undefined || heardIn(entry[1]).some((input) => reach.some(([one]) => one === input)) || sourcesOf(entry[1]).some((from) => its.has(from) || readingOf(from)?.group === as || isThing(from, as))));
         const readings = [...new Set(playing.flatMap(([, use]) => sourcesOf(use)).filter((from) => readingOf(from)?.group === as))];
         return { as, group, reach, playing, chart, its: [...its, ...readings], readings, each: new Set(playing.flatMap(([, use]) => use.moves.map((move) => move.to))) };
       })
@@ -1393,7 +1403,7 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
     }
   }
   const { reached: _reached, within: _within, holding: _holding, ...written } = definition;
-  return { ...written, components, nodes, links, ...(Object.keys(within).length === 0 ? {} : { within }), ...(Object.keys(holding).length === 0 ? {} : { holding }), ...(inputs.length === 0 && Object.keys(racks).length === 0 && touching.length === 0 && charted.length === 0 ? {} : { reached: { inputs, racks, properties, links: starts, touching, ...(charted.length === 0 ? {} : { charted }) } }) };
+  return { ...written, components, nodes, links, ...(Object.keys(within).length === 0 ? {} : { within }), ...(Object.keys(holding).length === 0 ? {} : { holding }), ...(inputs.length === 0 && Object.keys(racks).length === 0 && touching.length === 0 && charted.length === 0 && Object.keys(states).length === 0 ? {} : { reached: { inputs, racks, properties, links: starts, touching, ...(charted.length === 0 ? {} : { charted }), ...(Object.keys(states).length === 0 ? {} : { charts: states }) } }) };
 }
 
 /** Every name the entity's links and racks mention, running or not: among them, each property something may drive. */

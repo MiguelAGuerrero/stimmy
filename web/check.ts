@@ -5,7 +5,8 @@
 // long, so what a scene does by itself is not taken for its answer.
 
 import * as THREE from "three/webgpu";
-import { soundOfNumber } from "../src/library/index.ts";
+import { LIBRARY, soundOfNumber } from "../src/library/index.ts";
+import { createScene } from "../src/scene/index.ts";
 import { createPlayer } from "./audio/player.ts";
 import { isPlain, timbreOf } from "./audio/timbres.ts";
 import { BINDINGS, strengthOf } from "./bindings.ts";
@@ -177,7 +178,8 @@ async function take(name: string): Promise<Taken[]> {
   const { scene } = SCENES[name]!;
   // Long after the last scene, whose images then make room.
   clock += 10_000;
-  makeSounds(scene);
+  // As it is made, what its components bring with it too.
+  for (const { definition } of Object.values(createScene(rooted(scene), LIBRARY).entities)) makeSounds(definition);
   await Promise.all(imagesIn(scene).map((image) => wantImage(image)));
   const alone = new Map<number, ImageData>();
   const taken: Taken[] = [];

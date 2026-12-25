@@ -32,10 +32,10 @@ test("a component is edited as a scene; it cannot hold itself, and one in use is
   const [key] = Object.keys(ownParts());
   const scene = partScene(ownParts()[key!]!);
   assert.equal(savePart(key!, scene, LIBRARY), undefined);
-  assert.deepEqual(partsFor(key, LIBRARY).map(([name]) => name), []);
+  assert.deepEqual(partsFor(key, LIBRARY).map(([name]) => name), ["singer"], "the ones built in");
   const outer = addPart("Outer", { count: 1, each: { it: { use: key! } } });
   assert.ok("key" in outer);
-  assert.deepEqual(partsFor(key, LIBRARY).map(([name]) => name), [], "nor one that holds it");
+  assert.deepEqual(partsFor(key, LIBRARY).map(([name]) => name), ["singer"], "nor one that holds it");
   assert.deepEqual(partUsers(key!, []), ["Outer"]);
   assert.match(deletePart(key!, []) ?? "", /used in Outer/);
   assert.equal(renamePart(outer.key, "Pair"), undefined);

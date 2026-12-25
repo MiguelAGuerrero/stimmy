@@ -129,6 +129,8 @@ export interface FocusHooks {
     readonly offered: () => readonly (readonly [string, LibraryEntry])[];
     /** The component being edited, when the scene is one. */
     readonly editing: string | undefined;
+    /** Whether it is the person's own, to be edited, and not one built in. */
+    readonly mine: (name: string) => boolean;
     readonly open: (name: string) => void;
     readonly done: () => void;
     /** Keep a group as a component: its name, and the motions that went into it. */
@@ -3740,7 +3742,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const where = crumbs(at === undefined ? trail(definition, group, inner) : [...trail(definition, group, inner), layoutCrumb(group, inner), { label: stepLabel(level, at) }]);
         head.append(where);
         const its = partOf(level);
-        if (its !== undefined) head.append(chip("Edit", `Edit ${madeName(level, hooks.registry, its)}, everywhere it is used`, () => hooks.parts.open(its), "small"));
+        if (its !== undefined && hooks.parts.mine(its)) head.append(chip("Edit", `Edit ${madeName(level, hooks.registry, its)}, everywhere it is used`, () => hooks.parts.open(its), "small"));
         const holds = heldCards(definition, group, inner);
         const line = linedBy(level, hooks.registry);
         const bare = isCurve(level, hooks.registry);
@@ -3973,7 +3975,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         head.append(crumbs([...trail(definition, group, inner), { label: name, ...(chosen === undefined ? {} : { to: base }) }, ...(chosen === undefined ? [] : [{ label: chosen.name }])]));
         if (chosen === undefined) {
           // The base: change what it is, or take it off.
-          if (its !== undefined) head.append(chip("Edit", `Edit ${name}, everywhere it is used`, () => hooks.parts.open(its), "small"));
+          if (its !== undefined && hooks.parts.mine(its)) head.append(chip("Edit", `Edit ${name}, everywhere it is used`, () => hooks.parts.open(its), "small"));
           actions.push(choosingAt({ at: "filling", group, inner, replace: key }, `Change ${slotName(key) ?? key}`, "swap"));
           if (!stands) actions.push(
             choosingAt({ at: "wrapping", group, inner: [...inner, key] }, "Put inside", "inside"),
