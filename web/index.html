@@ -119,12 +119,18 @@
       .launch-still canvas { display: block; width: 100%; height: 100%; min-height: 0; }
       .launch-still canvas + svg.icon { display: none; width: 28px; height: 28px; color: var(--faint); }
       .launch-still canvas.missing + svg.icon { display: block; }
+      /* The two ways in, Play and Edit, over the picture's foot: each a finger's size round what shows of it. */
+      .launch-held { position: relative; min-width: 0; }
+      .launch-held > .launch-card { width: 100%; }
+      .launch-ways { display: flex; justify-content: space-between; }
+      .launch-held > .launch-ways { position: absolute; inset: 0 0 auto; box-sizing: border-box; aspect-ratio: 1; align-items: flex-end; padding: 2px; pointer-events: none; }
+      #launcher .launch-way { display: grid; place-items: center; flex: none; width: 44px; height: 44px; color: var(--text); pointer-events: auto; }
+      .launch-way > span { display: grid; place-items: center; width: 34px; height: 34px; background: #1c1f30e6; border: 1px solid #ffffff24; border-radius: 50%; }
+      .launch-way:is(:hover, :focus-visible) > span { color: #07070c; background: var(--accent); }
       .launch-new .launch-still { background: var(--panel); border: 1px dashed var(--line2); color: var(--accent); }
       .launch-new .launch-still svg.icon { width: 28px; height: 28px; }
       .launch-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--t-title); }
-      /* One of the person's own: its name's row is a finger's height, with ⋯ at its end (Edit, Rename, Delete). */
-      .launch-own { position: relative; min-width: 0; }
-      .launch-own .launch-card { width: 100%; }
+      /* One of the person's own: its name's row is a finger's height, with ⋯ at its end (Rename, Export, Delete). */
       .launch-own .launch-name { padding-right: 40px; }
       :is(.launch-own, .launch-new) .launch-name { line-height: 28px; }
       #launcher .launch-more { position: absolute; right: -8px; bottom: -8px; display: grid; place-items: center; width: 44px; height: 44px; color: var(--dim); }
@@ -134,9 +140,10 @@
       #launcher .launch-menu button:is(:hover, :focus-visible) { background: #2a2f4a; }
       #launcher .launch-menu .launch-delete { color: #ff8c9a; }
       .launch-field { position: absolute; left: 0; right: 0; bottom: -4px; z-index: 1; width: 100%; height: 36px; box-sizing: border-box; padding: 0 var(--s2); font: inherit; font-size: 16px; color: var(--text); background: var(--well); border: 1px solid var(--accent); border-radius: var(--r1); }
-      #launcher .launch-last { display: flex; align-items: center; gap: var(--s3); box-sizing: border-box; width: 100%; max-width: 420px; padding: var(--s2) var(--s3) var(--s2) var(--s2); background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r2); }
+      #launcher .launch-again { flex: 1; display: flex; align-items: center; gap: var(--s3); min-width: 0; }
+      #launcher .launch-last { display: flex; align-items: center; gap: var(--s2); box-sizing: border-box; width: 100%; max-width: 420px; padding: var(--s2) var(--s3) var(--s2) var(--s2); background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r2); }
       .launch-last .launch-still { flex: none; width: 64px; border-radius: var(--r1); }
-      .launch-last > span { flex: 1; min-width: 0; display: grid; gap: 2px; }
+      .launch-again > span:last-child { flex: 1; min-width: 0; display: grid; gap: 2px; }
       .launch-last b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--t-title); }
       .launch-last small { font-size: var(--t-label); color: var(--dim); }
       .launch-note { position: sticky; top: calc(var(--s2) + env(safe-area-inset-top)); z-index: 3; display: flex; align-items: center; gap: var(--s2); min-height: 44px; margin: 0 0 var(--s4); padding: 0 var(--s3); background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r2); }

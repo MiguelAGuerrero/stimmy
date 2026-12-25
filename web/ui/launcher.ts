@@ -1,6 +1,7 @@
 // The launcher: what the app opens on, before any scene (web/start.ts). The
 // scene last opened, the person's own with New scene first, then the presets
 // (the built-in scenes), each a card with a still of it (render/stills.ts).
+// On each picture are two ways in, Play and Edit; the card itself is Edit.
 // Opening one is going to its address (scenes/index.ts); the scene's own way
 // back here is Scenes (`goHome`). A card of the person's own has a ⋯: Edit,
 // Rename, Export to a file, and Delete with its Undo. Import, beside their heading,
@@ -52,17 +53,35 @@ export function openLauncher(container: HTMLElement): () => void {
     made.addEventListener("click", run);
     return made;
   };
+  /** Open a scene from what shows it: `shown` holds its picture. */
+  const open = (name: string, shown: HTMLElement, mode: "edit" | "play" = "edit") => pickScene(name, undefined, shown.querySelector("canvas")!, mode);
+  /** The two ways into a scene, side by side: played at once, or edited. */
+  const ways = (name: string, shown: () => HTMLElement) => {
+    const way = (mode: "edit" | "play", says: string) => {
+      const made = button("launch-way", () => open(name, shown(), mode), el("span", "", icon(mode)));
+      made.dataset.way = says;
+      return made;
+    };
+    return el("div", "launch-ways", way("play", "Play"), way("edit", "Edit"));
+  };
+  /** Say which scene each of its two ways opens. */
+  const named = (holder: HTMLElement, label: string) => {
+    for (const way of holder.querySelectorAll<HTMLElement>(".launch-way")) way.setAttribute("aria-label", `${way.dataset.way} ${label}`);
+  };
   const card = (name: string) => {
     const { label } = SCENES[name]!;
-    const made = button("launch-card", () => pickScene(name, undefined, made.querySelector("canvas")!), still(name), el("span", "launch-name", label));
-    made.dataset.scene = name;
-    return made;
+    const opens = button("launch-card", () => open(name, holder), still(name), el("span", "launch-name", label));
+    opens.dataset.scene = name;
+    const holder: HTMLElement = el("div", "launch-held", opens, ways(name, (): HTMLElement => holder));
+    named(holder, label);
+    return holder;
   };
   /** The menu open, closed by a touch anywhere else, Escape, or another opened. */
   let closeMenu = () => {};
   /** One of the person's own: its card, with ⋯ for what can be done to it. */
   const own = (name: string) => {
-    const opens = card(name);
+    const holder = card(name);
+    holder.classList.add("launch-own");
     const more = button("launch-more", () => {
       const was = !menu.hidden;
       closeMenu();
@@ -95,7 +114,7 @@ export function openLauncher(container: HTMLElement): () => void {
       remove);
     menu.setAttribute("role", "menu");
     menu.hidden = true;
-    const holder = el("div", "launch-own", opens, more, menu);
+    holder.append(more, menu);
     holder.addEventListener("keydown", (event) => {
       if (event.key !== "Escape" || menu.hidden) return;
       closeMenu();
@@ -108,6 +127,7 @@ export function openLauncher(container: HTMLElement): () => void {
   const called = (holder: HTMLElement, label: string) => {
     holder.querySelector(".launch-name")!.textContent = label;
     holder.querySelector(".launch-more")!.setAttribute("aria-label", `More for ${label}`);
+    named(holder, label);
   };
   /** Its name typed where it is shown: kept by Enter or a touch elsewhere, left by Escape. */
   const rename = (name: string, holder: HTMLElement, more: HTMLElement) => {
@@ -128,7 +148,11 @@ export function openLauncher(container: HTMLElement): () => void {
       }
       SCENES[name] = { ...SCENES[name]!, label };
       called(holder, label);
-      if (name === last) container.querySelector(".launch-last b")!.textContent = label;
+      if (name === last) {
+        const row = container.querySelector<HTMLElement>(".launch-last")!;
+        row.querySelector("b")!.textContent = label;
+        named(row, label);
+      }
     };
     field.addEventListener("blur", () => finish(true));
     field.addEventListener("keydown", (event) => {
@@ -236,7 +260,16 @@ export function openLauncher(container: HTMLElement): () => void {
   const bring = button("launch-import", () => picker.click(), icon("import"), "Import");
 
   const last = lastScene();
-  const again = last === undefined ? [] : [button("launch-last", () => pickScene(last, undefined, container.querySelector(".launch-last canvas")!), still(last), el("span", "", el("small", "", "Last opened"), el("b", "", SCENES[last]!.label)), icon("chev"))];
+  /** The scene last opened, in a row of its own. */
+  const lately = (name: string) => {
+    const { label } = SCENES[name]!;
+    const row: HTMLElement = el("div", "launch-last",
+      button("launch-again", () => open(name, row), still(name), el("span", "", el("small", "", "Last opened"), el("b", "", label))),
+      ways(name, (): HTMLElement => row));
+    named(row, label);
+    return row;
+  };
+  const again = last === undefined ? [] : [lately(last)];
   container.replaceChildren(
     el("div", "sheet-scroll", el("div", "launch-page", el("div", "launch-head", el("h1", "", "stimmy"), button("launch-session", () => (location.href = location.pathname), icon("play"), "Session")), note, ...again,
       section("Your scenes", [bring, picker], fresh, ...mineByChanged(mineScenes()).filter((name) => Object.hasOwn(SCENES, name)).map(own)),

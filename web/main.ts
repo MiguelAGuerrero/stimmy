@@ -6367,6 +6367,8 @@ if (opened.refused !== undefined) {
   console.error(`the scene "${name}" could not be opened: ${why}`);
   say(`${SCENES[name]!.label} could not be opened: ${why}`, isMine(name) || isPart(name) ? [{ label: "Delete it", run: () => deleteScene(name) }] : [], 20000);
 }
+// Opened by its card's Play: nothing of the editor is seen first.
+if (sceneArrived?.play === true && opened.refused === undefined) shell.setMode("play");
 // Where the scene is, for the picture that stands for the next one while it opens (opening.ts).
 keepSceneAt();
 sceneIsAt(sceneHere);
@@ -6376,16 +6378,17 @@ keepBehind({
   leave() {
     keepSceneAt();
     letGo();
-    // Gone back to, it is in the editor, as any scene opened, its loops ended.
+    // Gone back to, it is in the editor unless its card's Play was touched, its loops ended.
     shell.setMode("edit");
     looper.end();
     held = true;
     cancelAnimationFrame(nextFrame);
     player.hold(true);
   },
-  back() {
+  back(mode) {
     held = false;
     player.hold(transport.paused);
+    if (mode === "play") shell.setMode("play");
     // The time away is not the scene's: it goes on from where it was held.
     lastFrame = undefined;
     needsDraw = true;

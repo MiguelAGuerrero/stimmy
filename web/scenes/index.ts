@@ -204,9 +204,11 @@ export function goHome(gone = false): void {
 /** Run `name` from now on: kept, and the page reloaded on it. */
 const ARRIVING = "stimmy.sceneArriving";
 
-/** How a scene is arrived at, always in the editor (the owner: "It should always land in the editor"): whether the library opens to add to it (a new scene). */
+/** How a scene is arrived at, in the editor (the owner: "It should always land in the editor") unless Play was what was touched on its card: whether the library opens to add to it (a new scene). */
 export interface SceneArriving {
   readonly add?: boolean;
+  /** Opened to play, from its card's Play. */
+  readonly play?: boolean;
   /** What is chosen as it opens, if not the first thing in it. */
   readonly entity?: string;
 }
@@ -238,19 +240,19 @@ export function openHere(opens: OpensHere): void {
   opensHere = opens;
 }
 
-/** Go to the scene `name`; `from`, the picture of it that was touched. The one held behind the launcher goes on, and the first one opened runs in the launcher's own page; another is another page. */
-export function pickScene(name: string, arriving?: SceneArriving, from?: Element): void {
+/** Go to the scene `name`; `from`, the picture of it that was touched; `mode`, what it opens in. The one held behind the launcher goes on, and the first one opened runs in the launcher's own page; another is another page. */
+export function pickScene(name: string, arriving?: SceneArriving, from?: Element, mode: "edit" | "play" = "edit"): void {
   try { localStorage.setItem(KEPT, name); } catch { /* storage refused: the address carries it */ }
   const there = new URL(location.href);
   there.searchParams.delete("studio");
   there.searchParams.set("scene", name);
-  if (arriving === undefined && uncoverAt(name, there)) return;
+  if (arriving === undefined && uncoverAt(name, there, mode)) return;
   try {
-    if (arriving !== undefined) sessionStorage.setItem(ARRIVING, JSON.stringify(arriving));
+    if (arriving !== undefined || mode === "play") sessionStorage.setItem(ARRIVING, JSON.stringify({ ...arriving, ...(mode === "play" ? { play: true } : {}) }));
   } catch { /* storage refused: the page opens as it would */ }
   // One just made is not among those there were as the page loaded.
   const label = SCENES[name]?.label ?? mineScenes()[name]?.label ?? "";
   const open = arriving === undefined ? opensHere?.(name, there) : undefined;
   if (open !== undefined) opensHere = undefined;
-  leaveFor(there, `Opening ${label}`.trimEnd(), { name, mode: "edit", from }, open);
+  leaveFor(there, `Opening ${label}`.trimEnd(), { name, mode, from }, open);
 }

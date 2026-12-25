@@ -14,8 +14,8 @@ export interface Behind {
   readonly kept: () => boolean;
   /** Hold it: let go of everything, and neither step, draw nor sound. */
   readonly leave: () => void;
-  /** Go on from where it was held. */
-  readonly back: () => void;
+  /** Go on from where it was held, in the editor or played. */
+  readonly back: (mode: "edit" | "play") => void;
 }
 
 let behind: Behind | undefined;
@@ -58,13 +58,13 @@ function cover(): boolean {
   return true;
 }
 
-function uncover(): boolean {
+function uncover(mode: "edit" | "play" = "edit"): boolean {
   if (behind === undefined || !behind.kept()) return false;
   if (close === undefined) return true;
   close();
   close = undefined;
   document.documentElement.dataset.at = "scene";
-  behind.back();
+  behind.back(mode);
   return true;
 }
 
@@ -76,9 +76,9 @@ export function coverAt(url: URL): boolean {
   return true;
 }
 
-/** Go back to `name` at `url`, if it is the scene held behind the launcher; whether it was. */
-export function uncoverAt(name: string, url: URL): boolean {
+/** Go back to `name` at `url`, if it is the scene held behind the launcher, in `mode`; whether it was. */
+export function uncoverAt(name: string, url: URL, mode: "edit" | "play"): boolean {
   if (close === undefined || behind?.name() !== name || !behind.kept()) return false;
   window.history.pushState(null, "", url);
-  return uncover();
+  return uncover(mode);
 }

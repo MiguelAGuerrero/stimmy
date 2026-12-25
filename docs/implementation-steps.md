@@ -4682,6 +4682,16 @@ Checked: type check, 1366 tests, build; at 390×780, twelve lines scattered, a t
 
 Checked: type check, tests (`test/downbeat.test.ts`, `test/beat.test.ts`), build, bench (a step about 1 ms on the container, near Choir and Drums), the scene check, each phase photographed on a phone and a desktop; played in real time in an emulated iPhone 13 with its loudness measured: the breath some 20 dB under the build, the drop the loudest thing in it. Not listened to, not played by hand, not tried on a real phone.
 
+### Step 469: Play and Edit on each scene's card (the owner: "On the scenes list, offer both a quick play and edit mode")
+
+Every scene opened in the editor (step 423), so playing one took a second touch on Play once it had loaded.
+
+- **Each picture in the launcher has two buttons at its foot**, Play and Edit (`ways`, `web/ui/launcher.ts`), and so has the row of the scene last opened, in place of its chevron. The card itself still opens the editor. New scene has neither: there is nothing to play.
+- **Play opens straight into Play**, with nothing of the editor seen first: a scene in the launcher's own page, one on another page (`SceneArriving.play`), and the one held behind the launcher (`uncoverAt`, `web/behind.ts`).
+- **The mode is still kept nowhere**: a reload, or the browser's back, is in the editor, as step 423 has it.
+
+Checked: type check, tests, build; on an emulated iPhone 13 and at 1400 px, each way in for a preset, the one last opened, the one held, another page and one of one's own; no page errors. Not tried on a real phone, and its sound was not listened to.
+
 ## Not built yet, or open
 
 | Item | Status |
