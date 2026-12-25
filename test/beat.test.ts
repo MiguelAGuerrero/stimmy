@@ -3,12 +3,17 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chartRef, createBeat, createScene, formulaRef, offBeat, stepBeat, stepScene, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
+import { chartRef, createBeat, createScene, formulaRef, offBeat, stepBeat, stepScene, type EntityDefinition, type InputDefinitions, type SceneDefinition } from "../src/scene/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { DEFAULT_INPUTS, isOfBeat, markWords, soundWords, useInputs } from "../web/vocabulary.ts";
 import { createLandings } from "../web/landings.ts";
 
 const STEP = 1 / 120;
+/** Inputs a scene asks for itself, of how its taps fall; every scene was given them until step 490, and one kept from before has them written in it so. */
+const JUDGED: InputDefinitions = {
+  inTime: { shape: "moment", meaning: "a tap, as strong as it is on the beat", label: "tap in time", beat: { tells: "on", of: "hit" } },
+  offBeat: { shape: "direction", meaning: "how far the last tap was from the beat: -1 early, 1 late", label: "early or late", beat: { tells: "off", of: "hit" } },
+};
 /** Counts each beat, bar, and setting, and says how the last tap fell. */
 const LISTENER: EntityDefinition = {
   components: { dot: { kind: "disc", properties: { radius: { rest: 10 } } } },
@@ -26,7 +31,7 @@ const LISTENER: EntityDefinition = {
   exposes: { properties: [], events: {} },
 };
 const scene = (beat?: SceneDefinition["beat"]) => {
-  const world = createScene({ inputs: DEFAULT_INPUTS, ...(beat === undefined ? {} : { beat }), entities: { one: { definition: LISTENER, racks: [], position: { x: 0, y: 0 } } } }, LIBRARY);
+  const world = createScene({ inputs: { ...DEFAULT_INPUTS, ...JUDGED }, ...(beat === undefined ? {} : { beat }), entities: { one: { definition: LISTENER, racks: [], position: { x: 0, y: 0 } } } }, LIBRARY);
   let now = 0;
   const run = (seconds: number, hit = false) => {
     const steps = Math.round(seconds / STEP);

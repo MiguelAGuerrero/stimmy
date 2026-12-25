@@ -5986,3 +5986,9 @@ Checked: type check, tests (`test/named.test.ts`, `test/scene-names.test.ts`), b
 - **`tempo`**, a word beside `beat`: the beats a minute the scene goes at now, followed as it is changed or tapped (`TEMPO`, `src/scene/beat.ts`; `src/library/senses.ts`). With it `beat - tap.ago * tempo / 60` is where in the beat the last tap fell, so what a scene calls early, or missed, is a formula of its own: `docs/judging-plan.md`.
 
 Checked: type check, tests (`test/beat.test.ts`), build, and on an emulated iPhone 13: `tempo` offered in the formula line, and a disc sized by it growing as the tempo is turned up. Not tried on a real phone.
+
+### Step 490: a tap in time, and early or late, out of what every scene is given (the owner: such things "shouldn't actually be in the preset library")
+
+- **`inTime` and `offBeat`** are gone from the inputs a new scene starts with (`web/vocabulary.ts`): what counts as on the beat is a scene's to say, by a formula or an input it asks for itself, as Downbeat does. No built-in scene used them. The engine still gives them to a scene that asks, so one kept from before, whose inputs are written in it, plays as it did.
+
+Checked: type check, tests (`test/mine.test.ts` opens and plays such a kept scene), build, and an emulated iPhone 13. Not tried on a real phone.
