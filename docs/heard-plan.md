@@ -53,7 +53,7 @@ A sound's marks said *when* something happens in it. Nothing said *what it is*, 
 
 1. A pinch or a twist did not reach a sound on the pad: built since, below.
 2. A session has no pad, so a person's own sounds play nowhere but the studio.
-3. The rules cannot be made in the editor: they are lines in a file (`written`, `web/scenes/lines.ts`), and the new inputs are not offered to scenes of one's own.
+3. (In part since, step 468: each scene has states, and the States view shows which sounds and shapes each drives.) The rules cannot be made in the editor: they are lines in a file (`written`, `web/scenes/lines.ts`), and the new inputs are not offered to scenes of one's own.
 4. The note itself (a pitch) as an input, for a melody to be seen.
 5. Each sound heard by itself, so a scene can answer two at once by what each is.
 6. A voice that plays a person's sound by touch is not heard by the scene, only the pad is.

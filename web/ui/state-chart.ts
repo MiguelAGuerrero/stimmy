@@ -1582,7 +1582,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   let ringing = false;
   /** Chips of what plays or is moved, each lit by `lit` as far as it is, 0 to 1. */
   const drivenChips = (names: readonly string[], sound: boolean, lit: (all: readonly string[]) => number): HTMLElement[] =>
-    alike(names, (name) => partLabel(definition(), name).split(" › ").at(-1)!).map(({ name, all }) => {
+    alike(names, (name) => partLabel(definition(), name).split(" › ").at(-1)!.replace(/^.* \d+ (?=\D)/, "")).map(({ name, all }) => {
       const kind = definition().components?.[all[0]!]?.kind ?? "";
       const it = el("span", `chart-driven${sound ? " sound" : ""}`, icon(sound ? "voice" : componentIcon(kind)), el("span", "", name));
       lights.push(() => {

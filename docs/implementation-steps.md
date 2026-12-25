@@ -5766,3 +5766,16 @@ Checked: type check, tests (`test/singer.test.ts`), build, the scene check. Each
 Not yet: a shape inside one copy changed for it alone; a component of one's own that takes values or has states.
 
 Checked: type check, tests, build, the scene check, and the editor on an emulated phone and at a desktop's size: a singer touched, its hue changed and put back, a state opened and a value changed in it. Not tried on a real phone.
+
+### Step 468: what each state drives, and the scenes' rules held in states (the owner: "externalize the design rules into the UI so I can observe the rules that are driving audio responses through the visuals"; "If we can observe them through just the use of state, then that's okay")
+
+A sound was made to play in two ways: moved or struck by a state (Kindling, Choir), or by a line of the scene's rules that nothing in the editor showed (Downbeat, Resonance, Morph, Leap, Orchard, Confluence).
+
+- **What a state drives** (`web/ui/drives.ts`): worked out from what is there, never written by hand. With one state on and those beside it off, the most every sound and shape can come to; what can come to more there than in another is that state's. A sound no state has a say in is under *any state*.
+- **In the States view** (`web/ui/state-chart.ts`): under each state its sounds, then its shapes, each lit as it sounds or is moved. The diagram takes only the height it needs, and they go under it.
+- **Downbeat's form is its states**: building (start, kick, echo, hats, bass, roll, each at its own energy), breath, drop, release. Its rules read them, so moving an arrow's line moves when a sound joins. Before, five lines of formulas.
+- **Resonance** (sowing, bursting) and **Morph** (gathering: still, sounding, climbing; opening) hold theirs in states too. **Leap**, **Orchard** and **Confluence** have states that say theirs: smooth or rough, rain, sun or wind, by the same lines.
+
+Not yet: a sound that answers a touch at once (a tone or a knock, rain or wind) is still struck by its rule, as a state comes a step later, so moving that arrow's line does not change it; Resonance's rules for each seed, Confluence's meetings, the forces that move shapes, the kinds of drop, and Vigil have no states.
+
+Checked: type check, tests (`test/drives.test.ts`: Choir's Singer among them, and six scenes played, and whatever is struck is struck in a state that lists it), Downbeat's sounds against the old ones for 60 s of three rhythms (the same but for one softer kick after the release), build, the scene check, and the States view on an emulated phone and a desktop. Not listened to, and not tried on a real phone.

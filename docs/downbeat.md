@@ -59,7 +59,7 @@ It is the same definition but for `SNAPS`, one emitter and three racks. Either i
 
 1. **No memory of a pattern.** (Built since, step 462.) A node holds one number, so a bar is packed into one, eight levels to a step. Nobody could do that in the editor. Wanted: a recorder, a motion that keeps the last bar and can be read by step.
 2. **No detector of a rhythm.** (Built since, step 462.) Four even taps is all there is (`tapSteady`, `setBy`); likeness, density and leaning off the beat are written out here. Wanted as motions for any shape: how like the last bar, how busy, how far off the beat, rising or falling.
-3. **No song form.** Bars counted, phases that change on a bar and what each plays are formulas in code. States can wait for seconds, not bars.
+3. **No song form.** (Built since for this scene, step 468: its phases and what joins at each energy are its states, in the States view with the sounds each drives. The kinds of drop are formulas still.) Bars counted, phases that change on a bar and what each plays are formulas in code. States can wait for seconds, not bars.
 4. **No drum pattern or arrangement in the editor**: a tune is one voice's, so what a kit plays in each phase cannot be made or changed there.
 5. **A voice's own effects only.** The hold's "under water" is a link to each of eleven voices, for want of a filter over a group of them; ducking under the kick the same.
 6. **Little weight in the sound.** Voices are single waves or single hits, with no layers and no drive, and imported samples cannot be struck by a scene's events. A drop leans on exactly that.

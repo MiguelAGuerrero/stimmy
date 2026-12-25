@@ -24,6 +24,14 @@ test("drives: a state that moves a voice and shapes drives them, and one its cop
   assert.deepEqual(any, []);
 });
 
+test("drives: a component's own states drive what each of its copies has", () => {
+  const { of, any } = driven("choir", "choir");
+  const singing = of("singers (path)", "singing");
+  assert.equal(singing.sounds.length, 6);
+  assert.ok(singing.sounds.every((name) => name.endsWith(" joined")) && singing.shapes.includes("singers 1 singer 1 body 1 robe"));
+  assert.ok(any.includes("singers 1 singer 1 body 1 led"), "a touch plays that one, whatever its state");
+});
+
 test("drives: Downbeat says which sounds join at each level, and the tap that drops is the drop's", () => {
   const { of, any } = driven("downbeat", "wheel");
   const joined = ["kick", "echo", "hats", "bass", "roll"].map((state) => of("", state).sounds.filter((name) => !["riser", "climbs"].includes(name)));

@@ -15,7 +15,7 @@
 // happen in the one before: the tap that is the drop is the drop's.
 
 import type { Node, Ref } from "../../src/core/index.ts";
-import { chartAt, inputOf, statesInside, type BehaviourUse, type EntityDefinition, type NodeDefinition } from "../../src/scene/index.ts";
+import { chartAt, chartsOf, inputOf, statesInside, type BehaviourUse, type EntityDefinition, type NodeDefinition } from "../../src/scene/index.ts";
 
 /** What one state drives, each by its component. */
 export interface Drives {
@@ -104,9 +104,12 @@ export function drivenBy(definition: EntityDefinition, racks: readonly string[])
 }
 
 function worked(definition: EntityDefinition, racks: readonly string[]): Driven {
-  const { charts = {}, components = {}, links, exposes, reached } = definition;
-  const on = racks.flatMap((name) => (definition.racks?.[name] === undefined ? [] : [[name, definition.racks[name]] as const]));
-  const uses: Readonly<Record<string, BehaviourUse>> = Object.fromEntries([...on, ...Object.entries(reached?.racks ?? {})].filter((entry): entry is [string, BehaviourUse] => "behaviour" in entry[1]));
+  const { components = {}, links, exposes, within = {}, holding = {} } = definition;
+  // A component's own with the rest.
+  const charts = chartsOf(definition);
+  // A component's motions are always on, whichever racks are.
+  const on = [...racks.flatMap((name) => { const rack = holding[name] ?? definition.racks?.[name]; return rack === undefined ? [] : [[name, rack] as const]; }), ...Object.entries(within)];
+  const uses: Readonly<Record<string, BehaviourUse>> = Object.fromEntries(on.filter((entry): entry is [string, BehaviourUse] => "behaviour" in entry[1]));
   const nodes: Readonly<Record<string, NodeDefinition>> = Object.assign({}, definition.nodes, ...on.map(([, rack]) => ("nodes" in rack ? rack.nodes : {})));
   const events = Object.assign({}, exposes.events, ...Object.values(uses).map((use) => use.events ?? {})) as Readonly<Record<string, { readonly when: string; readonly carry?: Readonly<Record<string, string>> }>>;
 
@@ -137,6 +140,14 @@ function worked(definition: EntityDefinition, racks: readonly string[]): Driven 
     const node = nodes[one!.read]!;
     takes.set(isNode(node) && node.op === "add" && node.b === 0 && typeof node.a === "string" ? node.a : one!.read, { chart, to });
   }
+
+  /** What moves a property, and by how much of it: links and motions alike. */
+  const movers = [
+    ...links.map(({ from, to, scale }) => ({ from, to, scale: scale ?? 1 })),
+    ...Object.entries(uses).flatMap(([name, use]) => use.moves.map((move) => ({ from: `${name}.${move.from ?? "amount"}`, to: move.to, scale: move.scale ?? 1 }))),
+  ];
+  const moved = new Map<string, typeof movers>();
+  for (const mover of movers) moved.set(mover.to, [...(moved.get(mover.to) ?? []), mover]);
 
   /** What anything comes to with the state `id` of `chart` on; without one, whatever is. */
   const worldOf = (chart?: string, id?: string) => {
@@ -171,7 +182,12 @@ function worked(definition: EntityDefinition, racks: readonly string[]): Driven 
         if (its === undefined || state.on !== chart || its.in === id) return UP_TO_ONE;
         return state.id === id || state.id === box ? [1, 1] : NOTHING;
       }
-      if (base === undefined) return ANYTHING;
+      if (base === undefined) {
+        // What each copy of a group has, moved for them all.
+        const every = ref.replace(/^~.*\/\d+\//, "");
+        const its = every === ref ? undefined : moved.get(every);
+        return its === undefined ? ANYTHING : its.reduce<Range>((sum, { from, scale }) => plus(sum, times(of(from), [scale, scale])), [0, 0]);
+      }
       const taken = takes.get(base);
       if (taken !== undefined && taken.chart === chart) return taken.to === id ? UP_TO_ONE : NOTHING;
       // A motion may be called what a node is: its outputs are read by theirs.
@@ -193,11 +209,6 @@ function worked(definition: EntityDefinition, racks: readonly string[]): Driven 
   };
   const free: { readonly of: (ref: Ref) => Range } = worldOf();
 
-  /** What moves a property, and by how much of it: links and motions alike. */
-  const movers = [
-    ...links.map(({ from, to, scale }) => ({ from, to, scale: scale ?? 1 })),
-    ...Object.entries(uses).flatMap(([name, use]) => use.moves.map((move) => ({ from: `${name}.${move.from ?? "amount"}`, to: move.to, scale: move.scale ?? 1 }))),
-  ];
   const moving = new Map<string, typeof movers>();
   for (const mover of movers) {
     const name = mover.to.slice(0, mover.to.indexOf("."));
