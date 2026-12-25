@@ -2,8 +2,8 @@
 // scene last opened, the person's own with New scene first, then the presets
 // (the built-in scenes), each a card with a still of it (render/stills.ts).
 // Opening one is going to its address (scenes/index.ts); the scene's own way
-// back here is Scenes (`goHome`). Each card has a ⋯: how a built-in scene is
-// played; for the person's own, Rename, and Delete with its Undo.
+// back here is Scenes (`goHome`). A card of the person's own has a ⋯: Edit,
+// Rename, and Delete with its Undo.
 
 import { LIBRARY } from "../library.ts";
 import { forgetStill, keepStill, stillArea, stillShort } from "../opening.ts";
@@ -57,8 +57,8 @@ export function openLauncher(container: HTMLElement): () => void {
   };
   /** The menu open, closed by a touch anywhere else, Escape, or another opened. */
   let closeMenu = () => {};
-  /** A scene's card with ⋯ on it, which opens `menu`. */
-  const withMore = (name: string, menu: HTMLElement) => {
+  /** One of the person's own: its card, with ⋯ for what can be done to it. */
+  const own = (name: string) => {
     const opens = card(name);
     const more = button("launch-more", () => {
       const was = !menu.hidden;
@@ -71,33 +71,11 @@ export function openLauncher(container: HTMLElement): () => void {
         more.setAttribute("aria-expanded", "false");
         closeMenu = () => {};
       };
-      // At the end of its card, unless that puts it off the screen.
-      menu.style.right = "";
-      menu.style.right = `${Math.min(0, menu.getBoundingClientRect().left - 12)}px`;
       reveal(menu);
-      (menu.querySelector("button") ?? menu).focus({ preventScroll: true });
+      menu.querySelector("button")!.focus({ preventScroll: true });
     }, icon("more"));
+    more.setAttribute("aria-haspopup", "menu");
     more.setAttribute("aria-expanded", "false");
-    menu.classList.add("launch-menu");
-    menu.hidden = true;
-    const holder = el("div", "launch-own", opens, more, menu);
-    holder.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape" || menu.hidden) return;
-      closeMenu();
-      more.focus();
-    });
-    called(holder, SCENES[name]!.label);
-    return { holder, more };
-  };
-  /** A built-in scene: ⋯ says how it is played. */
-  const preset = (name: string) => {
-    const said = el("div", "", el("p", "launch-about", SCENES[name]!.about));
-    said.tabIndex = -1;
-    said.setAttribute("role", "note");
-    return withMore(name, said).holder;
-  };
-  /** One of the person's own: ⋯ has what can be done to it. */
-  const own = (name: string) => {
     const item = (glyph: Parameters<typeof icon>[0], label: string, run: () => void) => {
       const made = button("", () => {
         closeMenu();
@@ -108,15 +86,21 @@ export function openLauncher(container: HTMLElement): () => void {
     };
     const remove = item("trash", "Delete", () => removeOwn(name, holder));
     remove.classList.add("launch-delete");
-    const menu = el("div", "",
+    const menu = el("div", "launch-menu",
       item("edit", "Rename", () => rename(name, holder, more)),
       remove);
     menu.setAttribute("role", "menu");
-    const { holder, more } = withMore(name, menu);
-    more.setAttribute("aria-haspopup", "menu");
+    menu.hidden = true;
+    const holder = el("div", "launch-own", opens, more, menu);
+    holder.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || menu.hidden) return;
+      closeMenu();
+      more.focus();
+    });
+    called(holder, SCENES[name]!.label);
     return holder;
   };
-  /** Show what a scene is called, on its card. */
+  /** Show what a scene of one's own is called, on its card. */
   const called = (holder: HTMLElement, label: string) => {
     holder.querySelector(".launch-name")!.textContent = label;
     holder.querySelector(".launch-more")!.setAttribute("aria-label", `More for ${label}`);
@@ -204,7 +188,7 @@ export function openLauncher(container: HTMLElement): () => void {
   container.replaceChildren(
     el("div", "sheet-scroll", el("div", "launch-page", el("div", "launch-head", el("h1", "", "stimmy"), button("launch-session", () => (location.href = location.pathname), icon("play"), "Session")), note, ...again,
       section("Your scenes", fresh, ...mineByChanged(mineScenes()).filter((name) => Object.hasOwn(SCENES, name)).map(own)),
-      section("Presets", ...Object.keys(BUILT_IN).map(preset)))),
+      section("Presets", ...Object.keys(BUILT_IN).map(card)))),
   );
   container.hidden = false;
   const away = new AbortController();

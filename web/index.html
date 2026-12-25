@@ -119,7 +119,7 @@
       .launch-new .launch-still { background: var(--panel); border: 1px dashed var(--line2); color: var(--accent); }
       .launch-new .launch-still svg.icon { width: 28px; height: 28px; }
       .launch-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--t-title); }
-      /* Its name's row is a finger's height, with ⋯ at its end: how a built-in scene is played, or what can be done to one of the person's own (Rename, Delete). */
+      /* One of the person's own: its name's row is a finger's height, with ⋯ at its end (Edit, Rename, Delete). */
       .launch-own { position: relative; min-width: 0; }
       .launch-own .launch-card { width: 100%; }
       .launch-own .launch-name { padding-right: 40px; }
@@ -127,9 +127,6 @@
       #launcher .launch-more { position: absolute; right: -8px; bottom: -8px; display: grid; place-items: center; width: 44px; height: 44px; color: var(--dim); }
       #launcher .launch-more:is(:hover, :focus-visible, [aria-expanded="true"]) { color: var(--text); }
       .launch-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 2; min-width: 148px; padding: 6px; background: #1c1f30; border: 1px solid #3a4066; border-radius: 12px; box-shadow: 0 16px 40px #000c; }
-      .launch-menu:focus { outline: none; }
-      .launch-about { width: min(240px, 60vw); margin: 0; padding: 6px 8px; font-size: 14px; line-height: 1.45; color: var(--text); }
-      .launch-about::first-letter { text-transform: uppercase; }
       #launcher .launch-menu button { display: flex; align-items: center; gap: 10px; width: 100%; height: 44px; padding: 0 10px; border-radius: var(--r1); font-size: 14px; }
       #launcher .launch-menu button:is(:hover, :focus-visible) { background: #2a2f4a; }
       #launcher .launch-menu .launch-delete { color: #ff8c9a; }
