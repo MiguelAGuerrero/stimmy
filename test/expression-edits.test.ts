@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { expandRepeats, instantiate, isBehaviour, type ArrangementRoot, type BehaviourUse, type EntityDefinition } from "../src/scene/index.ts";
+import { expandRepeats, instantiate, isBehaviour, registryOf, type ArrangementRoot, type BehaviourUse, type EntityDefinition } from "../src/scene/index.ts";
 import type { Knob } from "../web/ui/entity-graph.ts";
 import { calledPart, expressionOf, sumOf, sumText, valueAt, withExpression, withPart, withTerm, written, type Value } from "../web/ui/expression-edits.ts";
 import { renamed, unlink } from "../web/ui/links.ts";
@@ -130,12 +130,13 @@ test("a row changes its own part and no other", () => {
 test("every value of every scene reads as one formula, and written back changes nothing", () => {
   let linked = 0;
   for (const [scene, { scene: made }] of Object.entries(SCENES)) for (const [name, { definition: kept, racks }] of Object.entries(made.entities as Record<string, { definition: EntityDefinition; racks: readonly string[] }>)) {
-    const definition = expandRepeats(kept, LIBRARY);
+    const registry = registryOf(made, LIBRARY);
+    const definition = expandRepeats(kept, registry);
     for (const [component, use] of Object.entries(definition.components ?? {})) {
       if (use.made !== undefined && !component.endsWith(")") && component !== use.made) continue;
-      for (const [key, spec] of Object.entries(componentProperties(use, LIBRARY))) {
+      for (const [key, spec] of Object.entries(componentProperties(use, registry))) {
         const property = `${component}.${key}`;
-        const at = valueAt(definition, racks, property, LIBRARY, { property, component, label: key, type: spec.type, rest: spec.rest, ...(spec.range ?? {}) });
+        const at = valueAt(definition, racks, property, registry, { property, component, label: key, type: spec.type, rest: spec.rest, ...(spec.range ?? {}) });
         if (at === undefined) continue;
         const { text, parts } = expressionOf(at);
         linked += parts.filter(({ rack }) => rack !== undefined).length;
