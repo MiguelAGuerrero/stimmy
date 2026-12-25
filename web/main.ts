@@ -1009,7 +1009,6 @@ function setTrying(on: boolean): void {
     if (transport.paused) transport.setPaused(false);
   }
   tryButton.setAttribute("aria-pressed", String(on));
-  stateChart.tools.querySelector('[aria-label="Try"]')?.setAttribute("aria-pressed", String(on));
   // A state open is held while it is edited, and runs as it is kept while it is tried.
   if (holding !== undefined) holdState(holding);
   needsDraw = true;
@@ -1097,7 +1096,6 @@ const stateBand = createStateBand({
     holdState(held);
   },
   rename: (id, name) => stateChart.rename(id, name),
-  try: setTrying,
   back: () => {
     if (withinState()) return focusHead().querySelector<HTMLButtonElement>(".focus-where .focus-back")?.click();
     holdState(undefined);
@@ -1117,7 +1115,7 @@ function showBand(): void {
   const tools = focusBar.stating === undefined || stateChart.tools.childElementCount === 0 ? [] : [stateChart.tools];
   if (tools.length === 0) stateChart.tools.remove();
   const within = withinState() ? head.querySelector(".focus-crumb.here")?.textContent ?? undefined : undefined;
-  stateBand.show(holding === undefined || chart === undefined ? undefined : { chart, held: holding, trying: holding.trying, within, beside: [...besideNow.buttons, ...tools] });
+  stateBand.show(holding === undefined || chart === undefined ? undefined : { chart, held: holding, within, beside: [...besideNow.buttons, ...tools] });
   if (holding === undefined || chart === undefined) head.append(...besideNow.buttons, ...tools);
   document.body.toggleAttribute("data-states", focusBar.stating !== undefined);
   document.body.toggleAttribute("data-voice", focusBar.voice !== undefined);
@@ -3947,8 +3945,6 @@ const stateChart = createStateChart({
   phase: (node) => world.entities[selected]!.state.nodes[node]?.group?.phase,
   time: () => world.time,
   change: (definition, racks) => editStates({ definition, racks }),
-  tried: () => trying,
-  try: setTrying,
   enter: (held) => {
     if (holding === undefined) focusBar?.showWhole();
     else if (focusBar?.stating !== undefined) focusBar.showStates(chartKey(held.inner ?? held.outer));

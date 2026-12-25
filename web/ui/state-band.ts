@@ -1,8 +1,7 @@
 // The drawer's one header row while a state's view is open (docs/mockups/state-view.html,
 // docs/mockups/nested-states.html), in place of its trail (step 345): back, what of
 // the thing is open where that is not the state itself, the states to go to (the
-// one open named by pressing it), the
-// values beside the one open, and Try, to play the thing as it is kept.
+// one open named by pressing it), and the values beside the one open.
 
 import { statesInside, type Chart } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
@@ -14,13 +13,11 @@ export interface BandHooks {
   readonly go: (held: Held) => void;
   /** Call the state `id` something else. */
   readonly rename: (id: string, name: string) => void;
-  readonly try: (on: boolean) => void;
   readonly back: () => void;
 }
 export interface BandView {
   readonly chart: Chart;
   readonly held: Held;
-  readonly trying: boolean;
   /** What is open, gone into from the state's own view. */
   readonly within?: string | undefined;
   /** More of the header: the values beside the one open, and what is done to the state. */
@@ -45,7 +42,7 @@ export function createStateBand(hooks: BandHooks): StateBand {
       element.hidden = view === undefined;
       element.parentElement?.classList.toggle("in-state", view !== undefined);
       if (view === undefined) return void element.replaceChildren();
-      const { chart, held, trying, within, beside } = view;
+      const { chart, held, within, beside } = view;
       const open = held.inner ?? held.outer;
       const colour = stateColour(chart, open);
       element.style.setProperty("--c", colour);
@@ -93,12 +90,7 @@ export function createStateBand(hooks: BandHooks): StateBand {
       back.type = "button";
       back.setAttribute("aria-label", within === undefined ? `Leave ${chart.states[open]!.name}` : "Back");
       back.addEventListener("click", hooks.back);
-      const play = el("button", "chart-bin state-try", icon("touch"));
-      play.type = "button";
-      play.setAttribute("aria-label", "Try");
-      play.setAttribute("aria-pressed", String(trying));
-      play.addEventListener("click", () => hooks.try(!trying));
-      element.replaceChildren(back, ...(within === undefined ? [] : [el("b", "state-within", within)]), states, play, ...beside);
+      element.replaceChildren(back, ...(within === undefined ? [] : [el("b", "state-within", within)]), states, ...beside);
       // The one open in view, however many there are.
       const now = [...states.querySelectorAll<HTMLElement>("[aria-current]")].at(-1);
       if (now !== undefined) states.scrollLeft = now.offsetLeft - states.offsetLeft - (states.clientWidth - now.offsetWidth) / 2;
