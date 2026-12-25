@@ -26,8 +26,8 @@
 // rules lines of formulas (./lines.ts).
 
 import { BEATS, stepOf, type ArrangementRoot, type BehaviourUse, type ComponentUse, type EntityDefinition, type NodeDefinition, type SceneDefinition } from "../../src/scene/index.ts";
-import { soundNumber, type Sound } from "../../src/library/index.ts";
-import { BAR_STEPS, DEFAULT_INPUTS } from "../vocabulary.ts";
+import { FINGER_FAR, soundNumber, type Sound } from "../../src/library/index.ts";
+import { BAR_STEPS, DEFAULT_INPUTS, LAG } from "../vocabulary.ts";
 import { chartBy, colour } from "./build.ts";
 import { written } from "./lines.ts";
 import { backdrop, everywhere } from "./pictured.ts";
@@ -69,7 +69,7 @@ const pitch = (d: string) => `12 * floor((${d} - 1) / 5) + 3 * ((${d} - 1) % 5 =
 /** Its phases, as `phase` counts them. */
 export const PHASES = { building: 0, breath: 1, drop: 2, release: 3 } as const;
 
-const RULES: Record<string, NodeDefinition> = written({
+const LINES: Record<string, string> = {
   // Beats a second, smoothed: the sound's clock puts the count right by a little as it goes, and it goes to another bar as it is set.
   dt: "since(1)",
   went: "beats - was(beats)",
@@ -199,7 +199,35 @@ const RULES: Record<string, NodeDefinition> = written({
   heavyLook: "heavyKind * (inDrop or inRelease)",
   brokenLook: "brokenKind * (inDrop or inRelease)",
   tone: "drops % 4",
-}, { beats: BEATS });
+};
+const RULES: Record<string, NodeDefinition> = written(LINES, { beats: BEATS });
+
+/** Of a step: a tap this soon after one, as it is heard, sounds with it, at once. */
+const SOON = 0.3;
+/** Taps that set no pace, before they are put on the scene's own. */
+const TRIES = 8;
+/**
+ * What is otherwise in the scene that puts what is tapped on its beat
+ * (DOWNBEAT_SNAPPED): the tap clicks at once, and its note and light wait for
+ * the next step. What is judged (`near`, `barLike`) is still when the finger
+ * landed.
+ */
+const SNAPS: Record<string, string> = {
+  // The four that set the pace are the player's own, on no beat yet.
+  tries: "(was(tries) + tap) * free",
+  snaps: `not free or tries > ${TRIES}`,
+  soon: `at * 4 - half < ${SOON} + lag * pace * 4`,
+  sounds: "tap and phase != 1",
+  waits: "(was(waits) or sounds) and not plays and phase != 1",
+  // The drop's tap is never late.
+  plays: "phase != 1 and ((sounds and (fires or soon or not snaps)) or (was(waits) and ticks))",
+  clicks: "tap and not fires",
+  tapHard: `keep(${LINES.tapHard!}, tap)`,
+  // Not with its own echo, which would come on the same step.
+  echoes: LINES.echoes!.replace("since(tap) > 0.09", "since(tap) > 0.09 and since(plays) > 0.09"),
+  acrossAt: `keep(tapAcross * ${FINGER_FAR}, tap)`,
+  downAt: `keep(tapUp * ${-FINGER_FAR}, tap)`,
+};
 
 // ---------------------------------------------------------------- the picture
 
@@ -419,6 +447,30 @@ const HEARD: EntityDefinition = {
     },
   },
 };
+
+const { touched: TOUCHED, ...REST } = HEARD.arrangements!;
+/** The same, but for `SNAPS`: a small light under the finger at once, and the one there was as the note lands. */
+const SNAPPED: EntityDefinition = {
+  ...HEARD,
+  nodes: written({ ...LINES, ...SNAPS }, { beats: BEATS }),
+  order: [...HEARD.order!, "landed"],
+  arrangements: {
+    ...REST,
+    touched: {
+      count: 8,
+      emits: { life: 0.25, rate: 0, on: "tap" },
+      steps: [{ set: { x: "thrown(tap.x)", y: "thrown(tap.y)" } }],
+      each: { dot: { kind: "glow", blend: "add", properties: { spread: "14 + 14 * t", strength: "0.6 * (1 - t)", "fill.l": 0.85, "fill.c": 0.06, "fill.h": 300 } } },
+    },
+    landed: {
+      ...TOUCHED!,
+      emits: { life: 0.7, rate: 0, on: "lands" },
+      steps: [{ set: { x: "thrown(landsAcross)", y: "thrown(landsDown)", up: "clamp(0.5 - thrown(landsDown) / 700, 0, 1)" } }],
+    },
+  },
+  racks: { ...HEARD.racks!, lands: told("plays"), landsAcross: told("acrossAt"), landsDown: told("downAt") },
+};
+
 export const DOWNBEAT: SceneDefinition = {
   beat: { bpm: TEMPO, setBy: "paced", barBy: "downs", leansTo: "led" },
   inputs: {
@@ -432,4 +484,10 @@ export const DOWNBEAT: SceneDefinition = {
   },
   entities: { wheel: { definition: HEARD, racks: Object.keys(HEARD.racks!), position: { x: 0, y: 0 } } },
   routes: [{ from: "wheel", on: "leads", give: { to: "wheel", input: "led", value: 1 } }, { from: "wheel", on: "paces", give: { to: "wheel", input: "paced", value: 1 } }, { from: "wheel", on: "dropped", give: { to: "wheel", input: "downs", value: 1 } }],
+};
+/** Downbeat, with a tap's note and light put on the beat (docs/downbeat.md, "On the beat"): to compare, and either to become Downbeat or go. */
+export const DOWNBEAT_SNAPPED: SceneDefinition = {
+  ...DOWNBEAT,
+  inputs: { ...DOWNBEAT.inputs, ...LAG },
+  entities: { wheel: { definition: SNAPPED, racks: Object.keys(SNAPPED.racks!), position: { x: 0, y: 0 } } },
 };

@@ -28,7 +28,7 @@ A step with a chart on a group: 7 copies 0.03 ms, 60 copies 0.17 ms, 300 copies 
 
 ## Not built
 
-- Selectors that are worked out as it runs: the biggest, or the nearest where copies move. Nearest is by where the layout puts them.
+- The biggest, or the nearest where copies move, as selectors. Nearest is by where the layout puts them. Those touching and those near are worked out as it runs (step 464).
 - Reading a separate entity. Entities still see each other through events only.
 - A curve per arrow (an overshoot, a bounce). Every change eases.
 - Changes that are not numbers do not cross over: how many copies, which layout, a swapped shape, a blend.
@@ -54,3 +54,5 @@ A step with a chart on a group: 7 copies 0.03 ms, 60 copies 0.17 ms, 300 copies 
 Still not read: a separate entity, and one value against another.
 
 **As built (step 407).** The built-in scenes made before charts (Pebble, Locket, Seasons) have them. A memory may say how far back it looks (`tapCount(hit) in 0.75`). States of another part, or of the whole, are a row in the States view that goes there.
+
+**As built (step 464).** Two selectors go by where copies are as they move, `touching` and `near`, and a copy reads five things of its own: the gap to the closest, how many it touches, how many are near, how far across and how far down it is (`MEETING`, `src/scene/chart.ts`). What touches is a circle round each. In the editor, Whose has the two, and the view Near the five. Four scenes are made of them: `docs/meetings.md`.

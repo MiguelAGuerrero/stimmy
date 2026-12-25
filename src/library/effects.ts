@@ -42,6 +42,16 @@ export const EFFECTS: Readonly<Record<string, EffectKind>> = {
       mix: { type: "amount", rest: 1, range: { min: 0, max: 1 }, about: "how much of it shows over the picture as it was: 0, none" },
     },
   },
+  contour: {
+    about: "the picture as a map, its brightness the height: lines run where it is as bright, and what is above a level is one body with one edge, so lights near each other join",
+    properties: {
+      level: { type: "number", rest: 0.12, range: { min: 0.005, max: 1 }, about: "how bright it is at the edge: lower, and bodies are larger and join sooner" },
+      lines: { type: "number", rest: 2.6, range: { min: 0, max: 8 }, about: "how close together the lines are: 0, none" },
+      slide: { type: "number", rest: 0, range: { min: 0, max: 1 }, wraps: true, about: "how far the lines have moved outward: 1, each where the next one was" },
+      filled: { type: "amount", rest: 1, range: { min: 0, max: 1 }, about: "how much of the inside of a body shows" },
+      mix: { type: "amount", rest: 1, range: { min: 0, max: 1 }, about: "how much of it shows over the picture as it was: 0, none" },
+    },
+  },
   trails: {
     about: "what moves leaves its light behind it, fading",
     properties: {
@@ -88,6 +98,7 @@ export const FILTER_ENTRIES: Readonly<Record<string, LibraryEntry>> = {
   vivid: layer("adjust", "more colour", { saturation: 1.8 }),
   "hue shift": layer("adjust", "every colour turned round the wheel", { hue: 90 }),
   "bloom light": layer("bloom", EFFECTS.bloom!.about, {}, "bloom"),
+  contour: layer("contour", EFFECTS.contour!.about),
   trails: layer("trails", EFFECTS.trails!.about),
   kaleidoscope: layer("kaleidoscope", EFFECTS.kaleidoscope!.about),
 };

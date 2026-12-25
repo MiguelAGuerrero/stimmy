@@ -34,6 +34,10 @@ const USUAL_LINKS: Readonly<Record<string, readonly UsualLink[]>> = {
     { by: "hold", knob: "amount", scale: 0.6 },
     { by: "tap", knob: "amount", scale: 0.6 },
   ],
+  contour: [
+    { by: "hold", knob: "level", scale: -0.08 },
+    { by: "tap", knob: "slide", scale: 1 },
+  ],
 };
 
 const PLAYS = { tap: TAPPED, hold: HELD } as const;

@@ -5710,7 +5710,41 @@ Checked: type check, tests (`test/bend.test.ts`, `test/heard-scenes.test.ts`), b
 
 Next: states that keep a bar, play it back and forget it (`docs/bar-memory-plan.md`).
 
-### Step 463: Choir from one Singer (the owner: "unifying templates with effectively filling them with components rather than basic shapes")
+### Step 463: shapes that change one another (the owner: "focus on how different components within the scene interact with each other to produce striking visual effects on the basis of their own visual properties")
+
+`docs/mingling.md`. Five ways to interact were sketched to be played (`docs/mockups/interactions.html`: Merge, Interfere, Flow, Spread, Chase), and Merge grown into a scene.
+
+- **Confluence** (`web/scenes/confluence.ts`): twelve shapes under three rules, by hue, size and outline alone. Alike draw together and opposite push apart; where outlines touch they are one, sound and agree a little; company fills a shape until it turns to the far hue and throws off the rest. A finger or a sound is one more shape.
+- **`among`, a primitive** (`src/core/graph.ts`): for each other thing, a small patch without memory, added up. In the three engines alike (`test/among.test.ts`), and as lines with `their.x` (`among`, `web/scenes/lines.ts`).
+- **`contour`, an effect** (`src/library/effects.ts`): the picture as a map, near lights one body with one edge. In Add; a hold and a tap play it.
+- **A glow's outline**: `lobes` and `wavy`.
+
+Not yet: `among` in the editor; shapes of different entities knowing one another; more than some dozens.
+
+Checked: type check, tests (`test/among.test.ts`, `test/confluence.test.ts`, `test/effects.test.ts`), build, the scene check, flashing measured, and on an emulated phone in the studio, played and edited. Not listened to, and not tried on a real phone.
+
+### Step 464: states taken as shapes meet, and a case study of each way to interact (the owner: "create case studies from these, and implement state")
+
+`docs/meetings.md`.
+
+- **States by where copies are as they move** (`src/scene/chart.ts`): the selectors `touching` and `near`, and five readings of a copy's own, its gap to the closest, how many it touches, how many are near, how far across and down it is. In the States view, under Whose and in a view of their own, Near.
+- **Four scenes**: Kindling (a state passed by touch), Pursuit (three kinds that catch one another), Wells (a field bent by what draws and what sends), Crossing (rings that fall into step). A crowd that moves by its states is `crowd` (`web/scenes/crowd.ts`).
+- **`among`** keeps the most or the least where told, passes over those that do not count, and runs as one loop (`src/core/among.ts`).
+
+Not yet: forces in the editor; copies of different groups knowing one another; an outline other than a circle for what touches.
+
+Checked: type check, tests (`test/meeting.test.ts`, `test/meetings.test.ts`, `test/among.test.ts`), build, the bench, the scene check, flashing measured, and the States view on an emulated phone. Not listened to, and not tried on a real phone.
+
+### Step 465: Downbeat on the beat, a second one to compare
+
+From the design rules drawn from Golan Levin's thesis and Rez (rule 2: answer now, pay off on the beat). What is tapped in Downbeat clicks at once and its note and light land on the next sixteenth; Downbeat itself is as it was.
+
+- **`DOWNBEAT_SNAPPED`** (`web/scenes/downbeat.ts`, `docs/downbeat.md`): the same definition but for a few lines of rules. A tap just after a step sounds at once; the count in and the drop never wait. What is judged goes by when the finger landed, as before.
+- **Next after Downbeat** in a session, so a swipe goes between them.
+
+Checked: type check, tests (`test/downbeat.test.ts`: the same energy, phases and tune as Downbeat, with sound on time and 60 ms late; every tap clicks in its own step; a note that waited lands with the kick), build, the scene check, both played for 24 s by touch on an emulated iPhone 13 with no errors. Not listened to, not played by hand: whether it feels better is what it is there to find out.
+
+### Step 466: Choir from one Singer (the owner: "unifying templates with effectively filling them with components rather than basic shapes")
 
 - **One Singer** (`src/library/singer.ts`), a component with its shapes, motions, states, two voices and the six parts of the song. By itself it is a soprano that begins after 13 seconds, and answers a touch.
 - **One layout of six** (`web/scenes/choir.ts`) says by formulas where each stands, how tall it is, its hue and its part. No singer is named, but for which panes of the window are whose.
@@ -5722,7 +5756,7 @@ Not yet: what a component takes and its states are not shown in the editor.
 
 Checked: type check, tests (`test/singer.test.ts`), build, the scene check. Each singer's start and stop over 75 seconds, left alone and with one led, is the same as before to a tenth of a second. Not listened to, and not tried on a real phone.
 
-### Step 464: a component's values and states in the editor, and one copy changed alone
+### Step 467: a component's values and states in the editor, and one copy changed alone
 
 - **Values**, a view of a component in a slot (`takenView`, `web/ui/focus.ts`): every value it takes, whose each is (the component's, the layout's, the copy's own), and ↺ to put back what was given. A chip a copy, or a touch on it in the scene, shows and changes that one alone.
 - **One copy's own value** is an override on the use, by which copy it is (`over`, `alone` in `src/scene/arrange.ts`), so a slot still gives all the rest, and goes on giving it.

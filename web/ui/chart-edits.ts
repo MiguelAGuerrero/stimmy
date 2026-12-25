@@ -6,7 +6,7 @@
 // linked as any. Its move may be by what a selector reads too: "size, by the
 // nearest one's size" is the amount changed by that reading, from its rest.
 
-import { chartsOf, chartAt, chartRef, inputOf, isBehaviour, readingOf, shareRef, sourcesOf, statesInside, written, type BehaviourMove, type BehaviourUse, type BehaviourWire, type Chart, type ChartArrow, type ChartState, type Condition, type EntityDefinition, type RackDefinition, type Reading, type Selector } from "../../src/scene/index.ts";
+import { chartsOf, chartAt, chartRef, inputOf, isMeeting, isBehaviour, readingOf, shareRef, sourcesOf, statesInside, written, type BehaviourMove, type BehaviourUse, type BehaviourWire, type Chart, type ChartArrow, type ChartState, type Condition, type EntityDefinition, type RackDefinition, type Reading, type Selector } from "../../src/scene/index.ts";
 import type { Knob } from "./entity-graph.ts";
 import { freshRack } from "./links.ts";
 
@@ -128,7 +128,7 @@ export function joined(chart: Chart, piece: Chart, on: string, from: string = on
 /** `piece` reading only what every thing has: an input, what is remembered of one, the time, and itself. For a thing it was not made on. */
 export function portable({ label, on, chart }: KeptMachine): KeptMachine {
   const mine = chartRef(on, "");
-  const stays = ({ read }: Condition) => read === "time" || read.startsWith(mine) || inputOf(read) !== undefined;
+  const stays = ({ read }: Condition) => read === "time" || isMeeting(read) || read.startsWith(mine) || inputOf(read) !== undefined;
   return { label, on, chart: { ...chart, arrows: Object.fromEntries(Object.entries(chart.arrows).map(([id, arrow]) => [id, { ...arrow, when: arrow.when.filter(stays) }])) } };
 }
 /** What a diagram is called when kept: its one outer state's name, or its first and how many more. */
@@ -161,7 +161,7 @@ function readable(on: string, chart: Chart, { of, read }: Reading, inside: boole
 
 /** The selectors offered: in a group, a copy's or the group's own; a thing alone has only itself, and the others by name. */
 export const selectorsFor = (group: boolean, inside: boolean): readonly (Selector | undefined)[] =>
-  !group ? [undefined] : inside ? [undefined, "group", "previous", "next", "nearest", "others"] : [undefined, "copies"];
+  !group ? [undefined] : inside ? [undefined, "group", "previous", "next", "nearest", "touching", "near", "others"] : [undefined, "copies"];
 
 type Edit = { readonly definition: EntityDefinition; readonly racks: readonly string[] };
 /** The motions that `state` of the chart on `on` plays, by rack: what it moves. */
@@ -201,7 +201,7 @@ export function chartsTidied(definition: EntityDefinition, racks: readonly strin
   if (all === undefined && !text.includes(" states.") && !text.includes("› ")) return { definition, racks };
   let cut = false;
   const charts = Object.fromEntries(Object.entries(all ?? {}).filter(([on]) => on === "" || Object.hasOwn(components, on) || ((cut = true), false)));
-  const found = (read: string): boolean => read === "time" || inputOf(read) !== undefined || Object.hasOwn(properties, read) || Object.hasOwn(definition.properties, read) || chartAt({ ...brought, ...charts }, read) !== undefined;
+  const found = (read: string): boolean => read === "time" || isMeeting(read) || inputOf(read) !== undefined || Object.hasOwn(properties, read) || Object.hasOwn(definition.properties, read) || chartAt({ ...brought, ...charts }, read) !== undefined;
   for (const [on, chart] of Object.entries(charts)) {
     const arrows = Object.fromEntries(Object.entries(chart.arrows).map(([id, arrow]): [string, ChartArrow] => {
       const when = arrow.when.filter((one) => found(one.read));

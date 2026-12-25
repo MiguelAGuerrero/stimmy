@@ -12,6 +12,11 @@
 // (step 348) and five textures (step 364) are written as formulas.
 
 import type { SceneDefinition } from "../../src/scene/index.ts";
+import { CONFLUENCE } from "./confluence.ts";
+import { CROSSING } from "./crossing.ts";
+import { KINDLING } from "./kindling.ts";
+import { PURSUIT } from "./pursuit.ts";
+import { WELLS_SCENE } from "./wells.ts";
 import { LEAP } from "./leap.ts";
 import { MORPH } from "./morph.ts";
 import { ORCHARD } from "./orchard.ts";
@@ -35,7 +40,7 @@ import { CHOIR } from "./choir.ts";
 import { FIREFLIES } from "./fireflies.ts";
 import { DRUMS_SCENE } from "./drums.ts";
 import { BUD } from "./bud.ts";
-import { DOWNBEAT } from "./downbeat.ts";
+import { DOWNBEAT, DOWNBEAT_SNAPPED } from "./downbeat.ts";
 import { WIND_BELLS } from "./windbells.ts";
 import { WHALES_SCENE } from "./whales.ts";
 import { BARS } from "./bars.ts";
@@ -95,6 +100,7 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   drums: { label: "Drums", about: "four drums on a rug that learn a beat: tap one four times evenly and it goes on, and the others join in", scene: DRUMS_SCENE },
   bud: { label: "Bud", about: "a rhythm game: a face in a flower, and rings that close on it in time with its song. Touch as one meets the rim and petals open, miss and one folds; hold a thick one, gold is worth three; all 32 open is morning, with one to three stars", scene: BUD },
   downbeat: { label: "Downbeat", about: "a wheel of a bar that hears the rhythm it is played: keep one and energy builds, a part at a time, until all goes quiet; the next tap is the drop, made of what was played, and leaves its bar in the sky. Hold for under water, higher taps are higher notes", scene: DOWNBEAT },
+  downbeatSnapped: { label: "Downbeat on the beat", about: "Downbeat, but what is tapped clicks at once and its note and light land on the next step of the beat", scene: DOWNBEAT_SNAPPED },
   bars: { label: "Bars", about: "a row of bars to play like keys: tap for a wave, hold for an arpeggio, drag to change its notes", scene: BARS },
   lotus: { label: "Lotus", about: "a flower to breathe with: hold to close its petals, three seconds or more for gold, tap for light", scene: LOTUS },
   quilt: { label: "Quilt", about: "tiles and flowers that gather where you touch: tap for a wave, hold to turn them", scene: QUILT },
@@ -126,6 +132,11 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   incense: { label: "Incense", about: "one thread of smoke over a bowl: tap to ring it, hold for mist, drag to lean the smoke", scene: INCENSE },
   cloud: { label: "Cloud", about: "a cloud to press: hold to wring the rain from it, let go for a rainbow", scene: CLOUD },
   resonance: { label: "Resonance", about: "a field that rings: up is high, right is rough; one sound opens a light, a different one takes it, twelve and it bursts; a roll winds its ring up, an echo comes from further round each time", scene: RESONANCE, sounds: ["Kick", "Chime", "Snare", "Bubble"] },
+  confluence: { label: "Confluence", about: "twelve shapes that change one another by hue, size and outline: alike draw together, opposites part, and where outlines touch they join and sound; full of company, one turns to the other side of the wheel. A finger or a sound is one more: up is high, right is rough; hold to draw its own hues in, twist to stir them", scene: CONFLUENCE, sounds: ["Kick", "Chime", "Riser", "Bubble"] },
+  kindling: { label: "Kindling", about: "a state that passes by touch: seeds gather, one too long in the thick of them lights, lights what it touches and is spent, and the fire flings them apart. Tap to light one, hold to draw them in", scene: KINDLING, sounds: ["Kick", "Chime", "Riser", "Bubble"] },
+  pursuit: { label: "Pursuit", about: "three kinds that hunt one another round and round, and what is caught changes sides. Tap to change one, hold and they circle", scene: PURSUIT, sounds: ["Kick", "Chime", "Riser", "Bubble"] },
+  wells: { label: "Wells", about: "a field of needles bent by wells that draw in or send out; the two sorts seek one another, and touching, both are spent. Tap to turn one over, hold to be one", scene: WELLS_SCENE, sounds: ["Kick", "Chime", "Riser", "Bubble"] },
+  crossing: { label: "Crossing", about: "pools sending out rings, and an edge drawn where two are more than either; near they quicken, touching they fall into step, then part. Tap to throw one clear, hold to draw them together", scene: CROSSING, sounds: ["Kick", "Chime", "Riser", "Bubble"] },
   morph: { label: "Morph", about: "one shape that is what is heard: high for corners, rough for spikes, loud for size; pinch and twist it, and what rose far enough is kept", scene: MORPH, sounds: ["Riser", "Fall", "Whoosh", "Wide pad"] },
   leap: { label: "Leap", about: "a game: a sound is a leap as high as it is, a rough one breaks blocks; sixteen coins and the sun comes up", scene: LEAP, sounds: ["Kick", "Bubble", "Chime", "Snare"] },
   orchard: { label: "Orchard", about: "a tree: low sounds are rain and it buds, high ones sun and it flowers, rough ones wind and the fruit falls; twelve and the year turns", scene: ORCHARD, sounds: ["Kick", "Chime", "Snare", "Whoosh"] },

@@ -27,7 +27,7 @@
 //
 // It is kept between renders: the panel is drawn afresh, the diagram glides.
 
-import { chartsOf, componentKind, isUnseen, CHART_OVER, chartAt, chartRef, controlsOf, copyCentres, copyScope, componentProperties, foundFrom, inputOf, isArrangement, machineRef, MANY, memoryOf, memoryRead, OFF, ownOf, ownRefs, pathName, refOf, SECTIONS, shareRef, statesInside, type BehaviourMove, type BehaviourUse, type Chart, type ChartArrow, type ChartState, type Condition, type EntityDefinition, type Fold, type PropertySection, type Reader, type Reading, type Registry, type Scope, type Selector } from "../../src/scene/index.ts";
+import { chartsOf, componentKind, isUnseen, CHART_OVER, chartAt, chartRef, controlsOf, copyCentres, copyScope, componentProperties, foundFrom, inputOf, isArrangement, isMeeting, machineRef, MANY, meetingBy, metBy, MOVING, memoryOf, memoryRead, OFF, ownOf, ownRefs, pathName, refOf, SECTIONS, shareRef, statesInside, type BehaviourMove, type BehaviourUse, type Chart, type ChartArrow, type ChartState, type Condition, type Meeting, type EntityDefinition, type Fold, type PropertySection, type Reader, type Reading, type Registry, type Scope, type Selector } from "../../src/scene/index.ts";
 import { dropMachine, keepMachine, keptMachines } from "../kept-machines.ts";
 import { amountOf, boundsOf, calledOf, chartOf, countedOf, distinct, fromCounted, joined, portable, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, readingFrom, recipeFits, RECIPES, rectOf, runOf, selectorsFor, sideShown, sourceOf, toCounted, withCalled, withCopied, withMoved, withoutArrow, withoutChartState, wordsAt, type Counted, type Points, type Rect } from "./chart-edits.ts";
 import { partLabel } from "./compose.ts";
@@ -155,13 +155,22 @@ interface Sample {
 }
 
 /** The views an arrow has: what it may wait for, under the names and in the order the drawer has them. */
-const VIEWS = ["Input", "Transform", "Shape", "Appearance", "Voice", "States", "Time"] as const;
+const VIEWS = ["Input", "Transform", "Shape", "Appearance", "Voice", "States", "Near", "Time"] as const;
 type View = (typeof VIEWS)[number];
-const VIEW_FACES: Readonly<Record<View, IconName>> = { Input: "touch", Transform: "move", Shape: "polygon", Appearance: "colour", Voice: "voice", States: "state", Time: "after" };
+const VIEW_FACES: Readonly<Record<View, IconName>> = { Input: "touch", Transform: "move", Shape: "polygon", Appearance: "colour", Voice: "voice", States: "state", Near: "near", Time: "after" };
 const VIEW_OF: Readonly<Record<PropertySection, View>> = { transform: "Transform", shape: "Shape", appearance: "Appearance", sound: "Voice" };
 
+/** What a copy is among the rest, in words, and what an arrow first waits for of it. */
+const MEETS: Readonly<Record<Meeting, { readonly label: string; readonly min: number; readonly max: number; readonly unit: string; readonly test: ">" | "<"; readonly at: number }>> = {
+  "its gap": { label: "gap", min: -50, max: 200, unit: " px", test: "<", at: 20 },
+  "its touching": { label: "touches", min: 0, max: 6, unit: "", test: ">", at: 0.5 },
+  "its near": { label: "near it", min: 0, max: 12, unit: "", test: ">", at: 2.5 },
+  "its across": { label: "across", min: -250, max: 250, unit: " px", test: ">", at: 0 },
+  "its down": { label: "down", min: -250, max: 250, unit: " px", test: ">", at: 0 },
+};
+
 /** Whose value, as the picker shows it. */
-const WHO: Readonly<Record<Selector, string>> = { group: "group", previous: "previous", next: "next", nearest: "nearest", others: "others", copies: "copies" };
+const WHO: Readonly<Record<Selector, string>> = { group: "group", previous: "previous", next: "next", nearest: "nearest", touching: "touching", near: "near", others: "others", copies: "copies" };
 
 export function createStateChart(hooks: ChartHooks): StateChart {
   const board = svg("svg", { class: "chart-board", role: "group", "aria-label": "States" });
@@ -210,11 +219,14 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   };
   /** What a reading comes to, given what each name is: for the copy `i`, or the whole. */
   const worked = ({ of, read, fold = "most" }: Reading, box: string | undefined, i: number | undefined, value: (name: string) => number | undefined): number | undefined => {
+    const bodies = definition().reached?.charted?.find(({ arrangement }) => arrangement === subject.group)?.bodies ?? [];
+    if (isMeeting(read) && (of === undefined || of === "group")) return i === undefined || of === "group" ? undefined : meetingBy(read, i, bodies, value);
     if (of === undefined || of === "group" || subject.group === undefined) {
       const ref = refOf(read, of === "group" ? readerOf(undefined, undefined) : readerOf(box, i));
       return ref === undefined ? undefined : value(ref);
     }
-    const found = foundFrom(of, i ?? 0, subject.copies).flatMap((j) => {
+    const found = (MOVING.has(of) ? metBy(of, i ?? 0, bodies, value) : foundFrom(of, i ?? 0, subject.copies)).flatMap((j) => {
+      if (isMeeting(read)) return meetingBy(read, j, bodies, value) ?? [];
       const ref = refOf(read, readerOf(box, j));
       const is = ref === undefined ? undefined : value(ref);
       return is === undefined ? [] : [is];
@@ -268,6 +280,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   /** What is read, in words. */
   const called = (read: string): string => {
     if (read === "time") return "time";
+    if (isMeeting(read)) return MEETS[read].label;
     const memory = memoryOf(read);
     const labelOf = (input: string) => hooks.inputs().find((one) => one.input === input)?.label ?? input;
     if (memory !== undefined) {
@@ -298,6 +311,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   /** Where a reading may be, for its lane and its line. */
   const spanOf = (read: string): { readonly min: number; readonly max: number } => {
     if (read === "time") return { min: 0, max: 10 };
+    if (isMeeting(read)) return MEETS[read];
     const knob = knobOf(read);
     if (knob === undefined) return { min: 0, max: 1 };
     const channel = knob.channels?.indexOf(read) ?? -1;
@@ -314,6 +328,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   };
   const counted = (read: string): Counted => {
     if (read === "time") return { per: 1, unit: "s" };
+    if (isMeeting(read)) return { per: 1, unit: MEETS[read].unit };
     const knob = knobOf(read);
     if (knob === undefined) return countedOf(memoryOf(read)?.expression, lookingBack(read)?.within ?? 4);
     const measure = shownValue(read)?.measure;
@@ -862,6 +877,8 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   const face = (of: Selector | undefined, inside: boolean) => {
     if (of === "group" || (of === undefined && !inside)) return svg("svg", { viewBox: "0 0 58 12", class: "chart-who" }, svg("rect", { x: 3, y: 1.5, width: 52, height: 9, rx: 4.5, class: "all" }));
     const row = Array.from({ length: 7 }, (_, x) => ({ x, y: 0 }));
+    // Two that lie on this one, or are by it, wherever they come in the row.
+    if (of !== undefined && MOVING.has(of)) return svg("svg", { viewBox: "0 0 58 12", class: "chart-who" }, ...[-1, 1].map((side) => svg("circle", { cx: 29 + side * (of === "near" ? 10 : 5.4), cy: 6, r: 3, class: "found" })), svg("circle", { cx: 29, cy: 6, r: 3.6, class: "this" }));
     const found = new Set(of === undefined ? [] : foundFrom(of, 3, row));
     return svg("svg", { viewBox: "0 0 58 12", class: "chart-who" }, ...row.map((_, k) => svg("circle", { cx: 5 + k * 8, cy: 6, r: inside && k === 3 ? 3.6 : 3, class: inside && k === 3 ? "this" : found.has(k) ? "found" : "" })));
   };
@@ -1041,6 +1058,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   /** The view a reading is in. */
   const viewOf = (read: string): View => {
     if (read === "time") return "Time";
+    if (isMeeting(read)) return "Near";
     const section = sectionOf(read);
     if (section !== undefined) return VIEW_OF[section];
     return chartAt({ ...chartsOf(definition()), [subject.on]: chart }, read) !== undefined ? "States" : "Input";
@@ -1064,6 +1082,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     return { inputs, states: states.filter(({ read }) => read !== "time"), values, things: kept };
   };
   const conditionFor = (reading: Reading, rises: true | undefined): Condition => {
+    if (isMeeting(reading.read)) return { ...reading, test: MEETS[reading.read].test, at: MEETS[reading.read].at };
     const { min, max } = spanOf(reading.read);
     const knob = knobOf(reading.read);
     const start = inputOf(reading.read) === reading.read ? 0.1 : reading.read === "time" ? 1 : knob === undefined || knob.channels !== undefined ? (min + max) / 2 : roundTo(reading.read, knob.rest + (max - Math.max(min, knob.rest)) / 4);
@@ -1170,7 +1189,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     const wait = (offer: Offer) => place(conditionFor({ ...(finds === undefined || offer.read === "time" ? {} : { of: finds }), read: offer.read, ...(finds === "copies" ? { fold: "average" as const } : {}) }, offer.rises));
 
     // The views there are, whoever is read: those of anything it could wait for.
-    const has = new Set<View>(["Input", "States", "Time"]);
+    const has = new Set<View>(["Input", "States", ...(inside && subject.group !== undefined ? ["Near" as const] : []), "Time"]);
     for (const of of who) for (const { offers: its } of offered(of, inside, one).things) for (const { read } of its) has.add(viewOf(read));
     const now: View = view_ !== undefined && has.has(view_) ? view_ : one === undefined ? "Input" : viewOf(one.read);
     const said = new Set(arrow.when.map((it) => viewOf(it.read)));
@@ -1237,6 +1256,8 @@ export function createStateChart(hooks: ChartHooks): StateChart {
         }, icon("add"), el("small", "", "New value"));
         tiles.push(fresh);
       }
+    } else if (now === "Near") {
+      if (finds !== "group") for (const read of Object.keys(MEETS) as Meeting[]) tiles.push(tile(called(read), [read], () => read === reading || wait({ read, icon: "near" })));
     } else if (now === "Time") {
       const here = tile(`in ${chart.states[arrow.from]!.name}`, ["time"], () => {
         crossing = false;

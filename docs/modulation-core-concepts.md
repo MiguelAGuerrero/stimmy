@@ -63,6 +63,8 @@ Streams become signals in the sampling module; values and their relationships st
 
 > **As built (formulas that move, step 196):** a primitive was added, `math` (sine, cosine, atan2, root, power, floor, hash), as no composition of the others gives them. An arrangement's formulas become nodes where what they read is driven (`src/scene/live.ts`), and stay numbers everywhere else.
 
+> **As built (each among the rest, step 463):** a primitive was added, `among`: for each of several others, a small patch without memory that reads what that one gives (`@x`), its outcomes added up. So one thing is drawn to, crowded by or touching the rest with no pair written out. It reads the others as nodes of its own entity, so entities still see each other through events only. See `docs/mingling.md`. Since step 464 it may keep the most or the least of its outcomes rather than add them (`fold`), and pass over those that do not count (`only`).
+
 > **As built (the scene, step 27):** a scene is plain data too (`src/scene/scene.ts`): entities by name, each with its definition and assigned behaviours. `stepScene` steps every entity on its own inputs, then collects their events, tagged with the entity. Entities do not read each other during a step, so the order they step in does not matter.
 
 > **As built (inputs on the surface, step 28):** an entity may declare the inputs it reads, each with its range, so an editor can offer them. Definitions are edited while running: the scene rebuilds the entity and carries over every unchanged node's memory.

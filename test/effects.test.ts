@@ -168,3 +168,19 @@ test("an effect can be added to every built-in scene, as it is opened", () => {
     assert.ok(Object.keys(world.entities[world.root!]!.definition.effects!).length > Object.keys(root.effects!).length, name);
   }
 });
+
+test("a contour added to a scene of one's own is played by a hold and a tap, and rests after", () => {
+  const { definition } = withEffect(blankScene().entities.scene!.definition, "contour");
+  const world = createScene(blankScene(), LIBRARY);
+  replaceEntity(world, "scene", { definition, racks: Object.keys(definition.racks!) });
+  const values = () => world.entities.scene!.state.values;
+  const rest = values()["contour.level"] ?? 0.12;
+  let slid = 0;
+  for (let i = 0; i < 240; i++) {
+    stepScene(world, [{ input: "note", value: 1 }, ...(i < 3 ? [{ input: "hit", value: 1 }] : [])], 1 / 120);
+    slid = Math.max(slid, values()["contour.slide"]!);
+  }
+  assert.ok(slid > 0.5 && values()["contour.level"]! < rest - 0.04, JSON.stringify(values()));
+  for (let i = 0; i < 120 * 20 && !isSceneSettled(world); i++) stepScene(world, [], 1 / 120);
+  assert.ok(isSceneSettled(world));
+});

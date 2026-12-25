@@ -35,6 +35,18 @@ Since step 462 none of this is written in the scene. The scene remembers what is
 
 `barBy`, on a scene's beat (`src/scene/beat.ts`): an input that begins a bar. A drop does not wait for the bar, the bar begins with it, for tunes, `onBar` and all else on the beat. What sets the beat or begins a bar may now be given by a route.
 
+## On the beat: a second one, to compare
+
+**Downbeat on the beat** (`DOWNBEAT_SNAPPED`, step 465), next after Downbeat: a tap clicks at once, with a small light under the finger, and its note, its ring and the beat of the heart land on the next step. Sounds put on the beat are what made Rez feel musical to anyone; a touch that waits feels late. This tries for both.
+
+- **A tap up to 0.3 of a step after one**, as it is heard, sounds at once, so nothing waits more than 0.7 of a step: 0.1 s at 108.
+- **At once always**: the taps before a pace is set, which are the player's own (eight of them at most, then they go on the scene's), and the drop.
+- **What is judged is unchanged**: energy, likeness, the wheel and the pace go by when the finger landed. A test holds the two scenes to the same energy and phases.
+- **Two taps before one step** are one note, the later's.
+- **Where sound comes out late** (a wireless speaker) the step has gone by when it is heard, so most taps sound at once, as in Downbeat.
+
+It is the same definition but for `SNAPS`, one emitter and three racks. Either it becomes Downbeat or it goes.
+
 ## What it showed
 
 **Strong**

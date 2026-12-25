@@ -4628,7 +4628,7 @@ function rowId(to: Focus): string {
   return "";
 }
 /** The effects on the whole scene, told apart where they are pictures alone. */
-const EFFECT_ICONS: Readonly<Record<string, IconName>> = { camera: "camera", adjust: "adjust", kaleidoscope: "form", trails: "ribbon", bloom: "glow" };
+const EFFECT_ICONS: Readonly<Record<string, IconName>> = { camera: "camera", adjust: "adjust", kaleidoscope: "form", trails: "ribbon", bloom: "glow", contour: "halo" };
 /** The row that is the layout itself, over what it holds. */
 const WHOLE = "whole";
 

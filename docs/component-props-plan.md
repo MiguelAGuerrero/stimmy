@@ -1,6 +1,6 @@
 # Components in slots
 
-A template's slots hold components as they hold shapes: what the template says by a formula of which slot it is, the component in it reads. The smallest of it is built (step 463): one Singer, held six times by a layout, is Choir.
+A template's slots hold components as they hold shapes: what the template says by a formula of which slot it is, the component in it reads. The smallest of it is built (step 466): one Singer, held six times by a layout, is Choir.
 
 ## The owner's words
 
@@ -34,7 +34,7 @@ These last two replaced a larger plan, of props declared with kinds and ranges a
 
 Layouts of any count, each copy placed and valued by a formula; components as what fills a slot, with their motions; a group's copies each with states of their own, reading the one before, after or nearest.
 
-## What was missing, and is built (step 463)
+## What was missing, and is built (step 466)
 
 1. Values of its own, given by its use or handed down (`ownValues`, `src/scene/arrange.ts`). `knobs` on a component were ignored without a word.
 2. States brought by a component (`charts` on an entry, `src/scene/component.ts`).
@@ -54,7 +54,7 @@ Left alone, touched, and in all six singing, each starts and stops at the same t
 
 ## In the editor
 
-**As built** (step 464). A component in a slot has a **Values** view: a chip for each copy and one for All, and a row a value.
+**As built** (step 467). A component in a slot has a **Values** view: a chip for each copy and one for All, and a row a value.
 
 - **Whose a value is** is said on its row: `from Singer`, `from the layout`, or `copy 3`. One set at this level has ↺, back to what it was given. A copy with a value of its own has a dot on its chip.
 - **One copy alone** is an override of the use, `over: [{ name: "copy 3", where: "i == 2", set: { hue: 120 } }]`, the form a layout's groups have. The nearest wins: the copy's, then the slot's, then what is handed down by name, then the component's own (`valuesTaken`).
