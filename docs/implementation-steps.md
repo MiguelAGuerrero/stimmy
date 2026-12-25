@@ -5576,3 +5576,17 @@ Checked: type check, tests (`test/image-face.test.ts`), build; heart, moon, opal
 - **What was missing** is listed there: exact time, and a song and rules that can be written in the editor, first.
 
 Checked: type check, tests (`test/bud.test.ts`: won in time, lost when left, a clumsy player told from a good one, tapping all the time wins nothing), build; a step costs about 1 ms on the container, as Vigil's; played through by touch events on an emulated iPhone 13 and with a mouse-sized window of 1300. Not played by hand or on a real phone, nor listened to.
+
+### Step 452: a scene as a file, exported and imported (the owner: "Build the import/export")
+
+In the launcher, a scene of one's own has **Export** in its ⋯, and **Import** is beside "Your scenes" (`web/ui/launcher.ts`). Exported, it goes to the share sheet on a phone that has one for files, or is downloaded, as `Dusk.stimmy.json`.
+
+- **The file** (`web/scenes/file.ts`) is JSON: `stimmy: "scene"`, a `version` (1), the scene as it is kept, its tempo and pad, and what it uses that is not in the scene itself: components and motions of one's own, those they use in turn, and sounds, with their audio in base 64. State machines are copied into a scene as they are used, so need nothing.
+- **Names** are by number ("part-1", "pulse#1"), so another device may have others of the same. Each thing brought takes a free name and what uses it follows, a formula that calls a motion by its label too. One that is there already is used as it is; a sound changed since is left alone and the file's comes beside it. So a file imported twice adds the scene twice and nothing else.
+- **Checked first**: a file from an older app is brought forward as a kept scene is (`readEntry`); one from a newer version, one that is no scene, and one that cannot be made and run are refused, saying so, with nothing kept. Where not all of it can be kept, none is.
+- **A number goes on**: a scene called "Garden 2" where there is one is "Garden 3", not "Garden 2 2" (`freeLabel`).
+- **Mended on the way**: the words formulas call motions by were remembered from the first time they were read, so a motion of one's own kept since could not be called until the page was loaded again (`keep`, `web/library.ts`).
+
+Not yet: exporting a built-in scene as it is (edited, it is one's own and can be); a file dropped on the launcher; a component by itself.
+
+Checked: type check, tests (`test/scene-file.test.ts`: every built-in scene through a file and played the same; names that clash; refusals; storage full), build; on an emulated iPhone 13 and at 1440 wide, exported from one browser and imported in another with its sound, from the launcher alone and over a scene. The share sheet was stood in for, not tried on a real phone.

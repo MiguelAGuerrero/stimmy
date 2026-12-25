@@ -119,6 +119,9 @@ const isOwn = (value: unknown): value is OwnExpression => {
     && typeof definition.label === "string" && [definition.inputs, definition.outputs, definition.nodes].every((part) => typeof part === "object" && part !== null);
 };
 
+/** A motion of one's own as kept, or read from a file (scenes/file.ts), in today's words; undefined if it is none. */
+export const asOwnExpression = (value: unknown): OwnExpression | undefined => (isOwn(value) ? broughtForward(value) : undefined);
+
 function read(): Record<string, OwnExpression> {
   try {
     const kept = JSON.parse(localStorage.getItem(KEY) ?? "{}") as unknown;
@@ -130,19 +133,14 @@ function read(): Record<string, OwnExpression> {
 }
 
 let own: Record<string, OwnExpression> = read();
-const expressions: Record<string, ExpressionDefinition> = {};
-function offer(): void {
-  for (const key of Object.keys(expressions)) delete expressions[key];
-  // The person's own first, wherever the library is listed.
-  Object.assign(expressions, Object.fromEntries(Object.entries(own).map(([key, { definition }]) => [key, definition])), BUILT_IN.expressions);
-}
-offer();
+/** The person's own first, wherever the library is listed. */
+const offered = (): Record<string, ExpressionDefinition> => ({ ...Object.fromEntries(Object.entries(own).map(([key, { definition }]) => [key, definition])), ...BUILT_IN.expressions });
 
 /** How large the scene is, as the page draws it in Play: the page says, and what fills the scene is laid out in it. */
 export const ROOM = { w: 0, h: 0 };
 
 /** The engine's library with the person's own motions and components. */
-export const LIBRARY: Registry = { ...BUILT_IN, expressions, entries: PART_ENTRIES, room: ROOM };
+export const LIBRARY: Registry = { ...BUILT_IN, expressions: offered(), entries: PART_ENTRIES, room: ROOM };
 
 /** The person's own motions, by key, oldest first. */
 export const ownExpressions = (): Readonly<Record<string, OwnExpression>> => own;
@@ -154,7 +152,8 @@ function keep(next: Record<string, OwnExpression>): string | undefined {
     return `not saved: ${error instanceof Error ? error.message : String(error)}`;
   }
   own = next;
-  offer();
+  // Another object each time: the words formulas call motions by are remembered for the one they were read from (`motionWords`).
+  Object.assign(LIBRARY, { expressions: offered() });
   return undefined;
 }
 
@@ -166,6 +165,13 @@ export function keepExpression(definition: EntityDefinition, rack: string, label
   let n = 1;
   while (Object.hasOwn(own, `${kind}#${n}`)) n++;
   return keep({ ...own, [`${kind}#${n}`]: ownExpression(definition, rack, label, LIBRARY, heard) });
+}
+
+/** Keep motions a file brought, each under a key nothing has. */
+export const bringExpressions = (motions: Readonly<Record<string, OwnExpression>>): string | undefined => (Object.keys(motions).length === 0 ? undefined : keep({ ...own, ...motions }));
+/** Take back what `bringExpressions` kept. */
+export function dropExpressions(keys: readonly string[]): void {
+  if (keys.some((key) => Object.hasOwn(own, key))) keep(Object.fromEntries(Object.entries(own).filter(([key]) => !keys.includes(key))));
 }
 
 /** Call a motion of one's own `label`. */

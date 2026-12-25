@@ -3,14 +3,17 @@
 // (the built-in scenes), each a card with a still of it (render/stills.ts).
 // Opening one is going to its address (scenes/index.ts); the scene's own way
 // back here is Scenes (`goHome`). A card of the person's own has a ⋯: Edit,
-// Rename, and Delete with its Undo.
+// Rename, Export to a file, and Delete with its Undo. Import, beside their heading,
+// brings scenes from files (scenes/file.ts).
 
+import { openSoundStore, type SoundStore } from "../audio/store.ts";
 import { LIBRARY } from "../library.ts";
 import { forgetStill, keepStill, stillArea, stillShort } from "../opening.ts";
 import { arrived, missing } from "../render/arrived.ts";
 import { imagesIn, wantImage } from "../render/images.ts";
 import { createStills } from "../render/stills.ts";
 import { BUILT_IN, lastScene, pickScene, readMine, rooted, SCENES } from "../scenes/index.ts";
+import { fileName, keepBrought, readSceneFile, writeSceneFile } from "../scenes/file.ts";
 import { deleteMine, mineScenes, newMine, renameMine, restoreMine, takeDeleted } from "../scenes/mine.ts";
 import { el } from "./dom.ts";
 import { icon } from "./icons.ts";
@@ -28,7 +31,7 @@ const drawnStills = new Map<string, HTMLCanvasElement>();
 export function openLauncher(container: HTMLElement): () => void {
   readMine();
   /** The stills still to be drawn, by card. */
-  const waiting = new Map<HTMLCanvasElement, string>();
+  let waiting = new Map<HTMLCanvasElement, string>();
   const still = (name: string) => {
     const canvas = el("canvas", "");
     // What is seen in its place if it cannot be drawn.
@@ -88,6 +91,7 @@ export function openLauncher(container: HTMLElement): () => void {
     remove.classList.add("launch-delete");
     const menu = el("div", "launch-menu",
       item("edit", "Rename", () => rename(name, holder, more)),
+      item("export", "Export", () => void exportOwn(name)),
       remove);
     menu.setAttribute("role", "menu");
     menu.hidden = true;
@@ -163,7 +167,47 @@ export function openLauncher(container: HTMLElement): () => void {
       note.hidden = true;
     }, "Undo"));
   };
-  const section = (title: string, ...cards: HTMLElement[]) => el("section", "", el("h2", "", title), el("div", "launch-grid", ...cards));
+  /** The sounds kept on this device, opened when first asked for; none where they cannot be. */
+  let store: Promise<SoundStore | undefined> | undefined;
+  const soundStore = () => (store ??= openSoundStore().catch(() => undefined));
+  /** Give a scene of one's own as a file: to the share sheet on a phone that has one for files, or else downloaded. */
+  const exportOwn = async (name: string) => {
+    const { label } = SCENES[name]!;
+    try {
+      const entry = mineScenes()[name];
+      if (entry === undefined) return say(`${label} was already deleted`);
+      const { text, missing: gone } = await writeSceneFile(entry, await (await soundStore())?.list() ?? []);
+      const file = new File([text], fileName(label), { type: "application/json" });
+      if (!(await give(file))) return;
+      say(`${label} exported${gone === 0 ? "" : `, without ${gone === 1 ? "a sound" : `${gone} sounds`} no longer on this device`}`);
+    } catch (error) {
+      say(`${label} could not be exported: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+  /** Bring scenes from files, each one's card put first. */
+  const importFiles = async (files: readonly File[]) => {
+    const brought: { readonly name: string; readonly label: string }[] = [];
+    const refused: string[] = [];
+    for (const file of files) {
+      try {
+        const sounds = await soundStore();
+        const it = await keepBrought(readSceneFile(await file.text(), await sounds?.list() ?? []), sounds, Object.values(SCENES).map(({ label }) => label));
+        // A name freed by a scene deleted is used again.
+        forgetStill(it.name);
+        brought.push(it);
+        readMine();
+        // The first ones may be drawing still: these are drawn beside them.
+        waiting = new Map();
+        fresh.after(own(it.name));
+        void drawStills(waiting, away.signal);
+      } catch (error) {
+        refused.push(`${file.name} could not be imported: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    const [one] = brought;
+    say([...(one === undefined ? [] : [`${brought.map(({ label }) => label).join(", ")} imported`]), ...refused].join(". "), ...(one === undefined || brought.length > 1 ? [] : [button("", () => pickScene(one.name), "Open")]));
+  };
+  const section = (title: string, tools: readonly HTMLElement[], ...cards: HTMLElement[]) => el("section", "", el("div", "launch-title", el("h2", "", title), ...tools), el("div", "launch-grid", ...cards));
 
   const note = el("p", "launch-note");
   note.setAttribute("role", "status");
@@ -183,12 +227,20 @@ export function openLauncher(container: HTMLElement): () => void {
     }
   }, el("span", "launch-still", icon("add")), el("span", "launch-name", "New scene"));
 
+  const picker = Object.assign(el("input", ""), { type: "file", accept: ".json,application/json", multiple: true, hidden: true });
+  picker.addEventListener("change", () => {
+    const files = [...picker.files ?? []];
+    picker.value = "";
+    if (files.length > 0) void importFiles(files);
+  });
+  const bring = button("launch-import", () => picker.click(), icon("import"), "Import");
+
   const last = lastScene();
   const again = last === undefined ? [] : [button("launch-last", () => pickScene(last, undefined, container.querySelector(".launch-last canvas")!), still(last), el("span", "", el("small", "", "Last opened"), el("b", "", SCENES[last]!.label)), icon("chev"))];
   container.replaceChildren(
     el("div", "sheet-scroll", el("div", "launch-page", el("div", "launch-head", el("h1", "", "stimmy"), button("launch-session", () => (location.href = location.pathname), icon("play"), "Session")), note, ...again,
-      section("Your scenes", fresh, ...mineByChanged(mineScenes()).filter((name) => Object.hasOwn(SCENES, name)).map(own)),
-      section("Presets", ...Object.keys(BUILT_IN).map(card)))),
+      section("Your scenes", [bring, picker], fresh, ...mineByChanged(mineScenes()).filter((name) => Object.hasOwn(SCENES, name)).map(own)),
+      section("Presets", [], ...Object.keys(BUILT_IN).map(card)))),
   );
   container.hidden = false;
   const away = new AbortController();
@@ -206,6 +258,24 @@ export function openLauncher(container: HTMLElement): () => void {
     container.hidden = true;
     container.replaceChildren();
   };
+}
+
+/** Hand `file` over: shared where a finger is what the device is used by, or else downloaded. Whether it was, not called off. */
+async function give(file: File): Promise<boolean> {
+  if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] }) === true) {
+    try {
+      await navigator.share({ files: [file] });
+      return true;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return false;
+      // Refused, as too long after the touch: downloaded.
+    }
+  }
+  const link = Object.assign(el("a", ""), { href: URL.createObjectURL(file), download: file.name });
+  link.click();
+  // Once the browser has surely begun to read it.
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+  return true;
 }
 
 /** Of these places down the page, in the order they came, the one to draw first: the first in view, or else the nearest to it. */

@@ -103,6 +103,7 @@ const PATHS = {
   dice: '<rect x="3.500" y="3.500" width="13" height="13" rx="3"/><path d="M7.500 7.500h.01M12.500 7.500h.01M10 10h.01M7.500 12.500h.01M12.500 12.500h.01" stroke-width="2.200"/>',
   loop: '<path d="M5 8a5 5 0 0 1 9-2l1 1M15 12a5 5 0 0 1-9 2l-1-1"/><path d="M15 3v4h-4M5 17v-4h4"/>',
   import: '<path d="M3 10h9M9 7l3 3-3 3"/><path d="M8 5.500V4h8.500v12H8v-1.500"/>',
+  export: '<path d="M10 12.5V3M7 6l3-3 3 3"/><path d="M6 8.500H4.500V17h11V8.500H14"/>',
   tree: '<rect x="3" y="3" width="6" height="4" rx="1"/><rect x="11" y="9" width="6" height="4" rx="1"/><rect x="11" y="14" width="6" height="4" rx="1"/><path d="M6 7v9h5M6 11h5"/>',
   inspect: '<path d="M4 5h12M4 10h12M4 15h12"/><circle cx="8" cy="5" r="1.6" fill="currentColor"/><circle cx="13" cy="10" r="1.6" fill="currentColor"/><circle cx="7" cy="15" r="1.6" fill="currentColor"/>',
   graph: '<circle cx="5" cy="6" r="2"/><circle cx="5" cy="14" r="2"/><circle cx="15" cy="10" r="2"/><path d="M7 6.5l6 2.8M7 13.5l6-2.8"/>',

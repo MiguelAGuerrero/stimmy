@@ -82,13 +82,19 @@ function withParts(): Registry {
   return { ...LIBRARY, entries: { ...LIBRARY.entries, ...Object.fromEntries(Object.entries(parts ?? {}).map(([key, { makes, racks }]) => [key, { group: "component" as const, about: "", makes, racks }])) } };
 }
 
+/** What was kept as `entry`, in today's words, its components' found in `registry`. */
+export function readEntry(entry: MineEntry, registry: Registry): MineEntry {
+  const scene = rooted(entry.of === undefined ? plainly(broughtForward(entry.scene)) : broughtForward(entry.scene));
+  return { ...entry, listed: true, scene: entry.listed === true ? scene : sceneAsDrawn(scene, registry) };
+}
+
 /** The person's scenes, by name, oldest first; none if storage is refused or what it holds cannot be read. */
 export function mineScenes(): Record<string, MineEntry> {
   try {
     const kept = JSON.parse(localStorage.getItem(KEY) ?? "{}") as unknown;
     if (kept === null || typeof kept !== "object" || Array.isArray(kept)) return {};
     const registry = withParts();
-    return Object.fromEntries(Object.entries(kept as Record<string, MineEntry>).filter(([name, entry]) => isMine(name) && typeof entry?.label === "string" && typeof entry.scene === "object").map(([name, entry]) => [name, { ...entry, listed: true, scene: ((scene) => (entry.listed === true ? scene : sceneAsDrawn(scene, registry)))(rooted(entry.of === undefined ? plainly(broughtForward(entry.scene)) : broughtForward(entry.scene))) }]));
+    return Object.fromEntries(Object.entries(kept as Record<string, MineEntry>).filter(([name, entry]) => isMine(name) && typeof entry?.label === "string" && typeof entry.scene === "object").map(([name, entry]) => [name, readEntry(entry, registry)]));
   } catch {
     return {};
   }
@@ -201,14 +207,31 @@ export function saveMineTempo(name: string, tempo: number): void {
   if (was !== undefined) keep({ ...all, [name]: { ...was, tempo } });
 }
 
+/** `label`, numbered where one of `labels` is that already ("Circle 2"). */
+function freeLabel(label: string, labels: readonly string[]): string {
+  const taken = new Set(labels.map((it) => it.toLowerCase()));
+  // One numbered already goes on from its number: "Circle 3", not "Circle 2 2".
+  const [, base = label, n = "1"] = /^(.+) (\d{1,6})$/.exec(label) ?? [];
+  let free = label;
+  for (let k = Number(n) + 1; taken.has(free.toLowerCase()); k++) free = `${base} ${k}`;
+  return free;
+}
+
+/** Keep `entry`, read from a file (file.ts), as a new scene: its name, and what it is called, numbered as `renameMine` does. Throws where storage is full or refused. */
+export function bringMine(entry: MineEntry, labels: readonly string[] = []): { readonly name: string; readonly label: string } {
+  const all = mineScenes();
+  const name = freeName(all);
+  const label = freeLabel(entry.label, [...labels, ...Object.values(all).map((it) => it.label)]);
+  keep({ ...all, [name]: { ...entry, label } });
+  return { name, label };
+}
+
 /** Call the scene `name` `label`, numbered where another in `labels` is called so already ("Circle 2"). What it is called now. */
 export function renameMine(name: string, label: string, labels: readonly string[] = []): string {
   const all = mineScenes();
   const was = all[name];
   if (was === undefined) return label;
-  const taken = new Set([...labels, ...Object.keys(all).filter((it) => it !== name).map((it) => all[it]!.label)].map((it) => it.toLowerCase()));
-  let free = label;
-  for (let k = 2; taken.has(free.toLowerCase()); k++) free = `${label} ${k}`;
+  const free = freeLabel(label, [...labels, ...Object.keys(all).filter((it) => it !== name).map((it) => all[it]!.label)]);
   keep({ ...all, [name]: { ...was, label: free } });
   return free;
 }
