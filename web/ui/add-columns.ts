@@ -244,4 +244,9 @@ export function inColumns(panel: HTMLElement, tall: boolean): void {
   box.classList.toggle("whole", !kinds.some(({ name, items }) => name === "Yours" && items.length > 0));
   for (const kind of panel.querySelectorAll(".add-kind")) kind.remove();
   panel.append(box);
+  // More rows than the drawer has room for, once laid out: scrolled to as well.
+  requestAnimationFrame(() => {
+    const sheet = box.closest(".sheet-scroll");
+    if (sheet !== null && sheet.scrollHeight > sheet.clientHeight + 1) box.classList.remove("whole");
+  });
 }
