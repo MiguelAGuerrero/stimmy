@@ -5892,3 +5892,13 @@ Checked: type check, tests (`test/parts.test.ts`, `test/colour-pad.test.ts`, `te
 The box was round the copies alone: three on a ring reach half as far to one side as to the other, so it cut through the line. A path with a stroke or a fill is something seen, and is now measured as one (`lineBox`, `web/main.ts`; `linedBounds`, `web/ui/shape-box.ts`), as thick as its stroke and as its knobs have it now. So is a path nested in another's copies. The box round the whole entity while it is moved, the framing of what is edited alone and the rows' pictures go by it too. A path that shows nothing is still boxed by its copies.
 
 Checked: type check, tests (`test/shape-box.test.ts`), build, and on an emulated iPhone 13, before and after: a ring with a stroke, one without, one moved, turned and scaled, and three rings on a ring. Not tried on a real phone.
+
+### Step 480: pressing a link moves nothing (the owner, of the Transform view at its highest: "Clicking link caused a layout shift")
+
+What could move a value opened in the list under its row, so every row after it went down by as much; a turn's or a scale's card went to the drawer's full width as well, and a colour's number took a line to itself.
+
+- **It opens over the rows** (`.row-pick`, `web/index.html`; `placePick`, `web/ui/focus.ts`), as wide as the list, right under the row whose link was pressed, or over what is above it where there is no room under it. A link's amount opens the same way, with its *sec ago*.
+- **The list does not scroll** for a link button that is in sight as it is pressed; one asked for from the scene is still brought into view.
+- Still so: once a motion is chosen, its own row is added under the value, and a turn's or a scale's card widens for it.
+
+Checked: type check, tests, build; the place of every field, slider and link button before and after each link was pressed, the same to the pixel, in Bars (Transform, Appearance, Layout) on an emulated iPhone 13, at 320×568 (Transform) and on a desktop, and in Lotus (Transform). Not tried on a real phone.

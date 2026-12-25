@@ -1384,19 +1384,38 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     return true;
   };
 
+  /** Whether the link button of `property`, or of a link's amount on it, is all in sight in the list. */
+  const inSight = (property: string): boolean => {
+    const row = rows.find((r) => r.property === (amountOf(property)?.property ?? property))?.element;
+    const button = row?.isConnected !== true ? null : row.querySelector<HTMLElement>(".row-link");
+    if (button === null) return false;
+    const [box, view] = [button.getBoundingClientRect(), body.getBoundingClientRect()];
+    return amountOf(property) !== undefined || (box.top >= view.top && box.bottom <= view.bottom);
+  };
+  /** What could move a value, in sight: in the list it is over the rows under it, or where there is no room under it, over what is above. */
+  const placePick = (tray: HTMLElement) => {
+    const pick = tray.closest<HTMLElement>(".value-rows .row-pick");
+    const its = pick?.previousElementSibling;
+    if (pick === null || its === null || its === undefined) return reveal(tray);
+    const [box, row, view] = [pick.getBoundingClientRect(), its.getBoundingClientRect(), body.getBoundingClientRect()];
+    if (box.bottom > view.bottom && row.top - box.height >= view.top) pick.style.marginTop = `${row.top - box.height - box.top}px`;
+    reveal(pick);
+  };
   const picking = {
     get property() {
       return picked;
     },
     set: (property: string | undefined) => {
+      // Pressed in the list, its row is under the finger, and stays there.
+      const still = rich && valued === undefined && property !== undefined && inSight(property);
       picked = property;
       asking = undefined;
       // At its lowest the drawer has no room for a row, nor for what could move it.
       if (property !== undefined && height === "low" && upright.matches) settle("mid", element.getBoundingClientRect().height);
       draw();
-      showRow(property);
+      if (!still) showRow(property);
       const under = property === undefined ? null : body.querySelector<HTMLElement>(".tray");
-      if (under !== null) reveal(under);
+      if (under !== null) placePick(under);
       hooks.moved(focus);
     },
   };
