@@ -5543,8 +5543,6 @@ Checked: type check, tests, build; by touch on an emulated iPhone 13, in the edi
 - **A picture has the look of what it is of** (`asSet`, `coloursOf`, `web/ui/value-pictures.ts`): a curve's were white and pale blue whatever its colour. Its stroke and its fill are now its own, and as thick for its size; a shape with a stroke, or no fill, is pictured so.
 - **A stroke along a path has no bumps** (`joinsOf`, `web/render/draw.ts`; `path`, `web/render/shapes.ts`): it is drawn in short straight pieces with round ends, and where two lay over each other their soft edges added up, so a ring looked like a polygon, in Play too. Where the path goes smoothly on, the two are cut along the line between them; only a corner or an end is round. The pieces are shorter also, about a hundred to a ring.
 
-Not yet: an image component (heart, moon) is pictured as a disc of its colour.
-
 Checked: type check, tests (`test/joins.test.ts`), build; looked at on an emulated iPhone 13 and at 1440 pixels wide.
 
 ### Step 449: Light show made again (the owner: "Revamp light show"; "The lights look tacky and don't mesh well into the ball")
@@ -5562,3 +5560,30 @@ The beams were flat triangles laid over the ball, in every colour, and the spots
 A step costs about 1.2 ms here, a few times Moonrise's, most of it the mirrors' formulas.
 
 Checked: type check, tests (`test/light-show.test.ts`), build; at phone size, 1440 and 2560 wide, and opened in the editor, in a headless browser. Not listened to, nor tried on a real phone.
+
+### Step 450: an image pictured as itself (the owner: "be careful that the references of the component are in sync")
+
+- **The heart, the moon, a fire** were a plain disc in every picture of the drawer. Each is now its image, the version or the moment of its film it is at, in its two colours, as far dissolved and as wide for its height as on the canvas (`imageFace`, `web/ui/image-face.ts`): an SVG filter on the file, whose tables are worked out as the shader works them out, so nothing is fetched twice or drawn off screen. A surface repeats and slides in it.
+- Which image it is, its version, dissolve, shine and film each have the picture too; they were blank.
+- **A size locked to its shape is pictured in proportion**: with one number to go by, a thing half as wide as it is tall was drawn square.
+
+Checked: type check, tests (`test/image-face.test.ts`), build; heart, moon, opal and fire on an emulated iPhone 13, dragged by touch.
+
+### Step 451: Bud, a rhythm game (the owner: "create a rhythm game. With the current feature set"; "Think Pebble but gamified"; "You can add extra gaming elements to really enhance the experience, rather than it just be a state machine")
+
+- **The game** (`web/scenes/bud.ts`, `docs/rhythm-game.md`): a face asleep in a closed flower. Rings close on it in time with its song; touched as one meets the rim, the note sounds and petals open; missed, one folds. Four parts of eight petals each, quicker and denser, the last a storm; holds, gold rings, a run of ten that glows, one to three stars, and a quicker song each time it is won.
+- **Nothing in the engine or the app changed.** The song is a table looked up at two places, where rings set out and where a touch is judged. The rules are lines of formulas made into nodes (`web/scenes/lines.ts`).
+- **What was missing** is listed there: exact time, and a song and rules that can be written in the editor, first.
+
+Checked: type check, tests (`test/bud.test.ts`: won in time, lost when left, a clumsy player told from a good one, tapping all the time wins nothing), build; a step costs about 1 ms on the container, as Vigil's; played through by touch events on an emulated iPhone 13 and with a mouse-sized window of 1300. Not played by hand or on a real phone, nor listened to.
+
+### Step 452: a scene checked and photographed by a command (the owner: "Would it be easier for the agents to work with a standardized file format", and of a checker in its place: "Proceed")
+
+Scenes are data already, and code writes them shorter; what let unfinished ones through was that nobody looked at them all ways. `npm run scene -- <name>` does (`docs/scene-check.md`).
+
+- **Slips** (`web/scenes/slips.ts`): what making a scene lets through, such as a misspelt field, an input nobody gives, a layer that is gone or a value past its range. No built-in scene has any, and a test keeps it so.
+- **A sheet of twelve pictures** (`check/scene.ts`, `web/check.ts`): a phone, a desktop and a very wide window, each left alone, tapped, held and dragged, with how much each touch changed near the finger and in all, against the same scene left alone.
+- **It plays by a clock of its own**, voices included, unheard: what goes by how loud a voice is moves as it would.
+- **Films had been standing still**: `plays` was held at the end of its range, so the fire of Campfire, the smoke of Incense and Blast stopped a few seconds in. A property that goes round (`wraps`) is no longer held by the engine (`propertyOf`, `src/scene/entity.ts`).
+- Three widths written below what is drawn (Wind bells, Bud), and a mirror brighter than white (Light show), now say what is drawn.
+

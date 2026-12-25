@@ -1919,7 +1919,16 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const pictureTile = (its: readonly ValueRow[]): HTMLElement => {
       const picture = pictureFor(its);
       const taken = takenFrom(its[0]!.key);
-      if (picture === undefined || taken?.own === false) return tileFor(its[0]!);
+      if (picture === undefined || taken?.own === false) {
+        const tile = tileFor(its[0]!);
+        // Which image it is: the image, chosen by going into it.
+        const [component, key] = splitKey(its[0]!.key);
+        if (key === "picture" && taken?.own !== false && subjectOf(component).shape?.kind === "image") {
+          tile.classList.add("pictured-tile", "chosen");
+          tile.prepend(valuePicture({ name: "image", parts: [], subject: subjectOf(component) }).element);
+        }
+        return tile;
+      }
       const known = its.filter((row) => links().has(row.key));
       const movers = known.flatMap((row) => links().tags(row.key)).filter((tag, i, all) => all.findIndex((other) => other.label === tag.label) === i);
       const armed = known.map((row) => links().armed(row.key)).find((colour) => colour !== undefined);
