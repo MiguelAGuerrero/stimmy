@@ -666,8 +666,15 @@ const INSET = 1;
 /** Frames on a layer are numbered below this, and a layer has fewer across. */
 const [MOST_FRAMES, MOST_ACROSS] = [64, 16];
 
+interface FramePlace {
+  readonly across: number;
+  readonly down: number;
+  readonly at: number;
+  readonly next: number;
+  readonly on: number;
+}
 /** Where a picture is in its layer: how many frames across and down, the frame it is at, the next, and how far on toward that. */
-export function frameOf(picture: number, version: number, plays: number): { readonly across: number; readonly down: number; readonly at: number; readonly next: number; readonly on: number } {
+export function frameOf(picture: number, version: number, plays: number): FramePlace {
   const film = FILMS[IMAGES[picture]!];
   if (film === undefined) {
     const at = Math.min(IMAGE_FRAMES - 1, Math.max(0, Math.floor(version)));
@@ -679,6 +686,10 @@ export function frameOf(picture: number, version: number, plays: number): { read
   const at = Math.min(count - 1, Math.floor(place));
   return { across, down, at, next: film.once === true ? Math.min(count - 1, at + 1) : (at + 1) % count, on: place - at };
 }
+
+/** That as two numbers, as a shape is given it: its layer and both frames, then the sheet and how far on. */
+export const framePacked = (layer: number, { across, down, at, next, on }: FramePlace): [number, number] =>
+  [(layer * MOST_FRAMES + at) * MOST_FRAMES + next, across * MOST_ACROSS + down + Math.min(0.99, on)];
 
 /**
  * A picture (images.ts), in two colours: its fill where light falls on it and
@@ -697,15 +708,14 @@ const image: ShapeKind = {
     within(out, o, radius, radius);
     const picture = imageAt(values.picture!);
     const layer = layerOf(picture);
-    const { across, down, at, next, on } = frameOf(picture, values.frame!, values.plays!);
+    const place = frameOf(picture, values.frame!, values.plays!);
     // Not here yet.
     if (layer < 0) out[o + 7] = 0;
     out[o + 8] = radius;
-    out[o + 9] = (Math.max(0, layer) * MOST_FRAMES + at) * MOST_FRAMES + next;
-    out[o + 16] = across * MOST_ACROSS + down + Math.min(0.99, on);
+    [out[o + 9], out[o + 16]] = framePacked(Math.max(0, layer), place);
     out[o + 10] = Math.min(1, Math.max(0, values.dissolve!));
     // Points of the picture for a point of a phone's screen, two to a scene pixel.
-    out[o + 11] = Math.max(0, Math.log2(IMAGE_SIZE / down / Math.max(1, 4 * radius)));
+    out[o + 11] = Math.max(0, Math.log2(IMAGE_SIZE / place.down / Math.max(1, 4 * radius)));
     out[o + 20] = values["shade.l"]!;
     out[o + 21] = values["shade.c"]!;
     out[o + 22] = wrap(values["shade.h"]!, 360);

@@ -90,6 +90,7 @@ import { isAside, type Placing, type Standing } from "./ui/visual-controls.ts";
 import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { addPart, deletePart, isPart, ownParts, isPartUse, partFrom, partsFor, partUsers, renamePart, savePart } from "./parts.ts";
 import { ROOM, deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
+import { soundNumber, soundOfNumber, type Sound } from "../src/library/index.ts";
 import { isCurve, linedBy, SECTIONS, heardAnywhere, isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type ComponentUse, type EntityDefinition, type PropertyKind, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesNow, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS } from "./bindings.ts";
@@ -1514,28 +1515,29 @@ function editVoices(edit: { readonly definition: EntityDefinition; readonly rack
   return refused === undefined;
 }
 /** A voice on `target` of the chosen entity, and what it is on moved by it: its name. It has one: where there is one already, that one, given the sound. */
-function addVoice(target: string | undefined, sound: string | undefined): string | undefined {
+function addVoice(target: string | undefined, sound: string | undefined, tone?: Sound): string | undefined {
   const live = world.entities[selected]!;
   const has = voiceOn(live.definition, target);
   if (has !== undefined) {
-    if (sound !== undefined) voiceSound(has, sound);
+    if (sound !== undefined || tone !== undefined) voiceSound(has, sound, tone);
     return has;
   }
   const { tap, hold, drag } = BINDINGS.touch;
-  const made = withVoice(live.definition, live.racks, target, sound, [tap, hold, ...(drag === undefined ? [] : givenBy(drag))], LIBRARY);
+  const made = withVoice(live.definition, live.racks, target, sound, [tap, hold, ...(drag === undefined ? [] : givenBy(drag))], LIBRARY, tone);
   if (!editVoices(made)) return undefined;
   say(`${made.name} added`);
   return made.name;
 }
-/** Another sound for `voice` of the chosen entity, or a tone of its own. */
-function voiceSound(voice: string, sound: string | undefined): void {
+/** Another sound for `voice` of the chosen entity, or one of its own, `tone`. */
+function voiceSound(voice: string, sound: string | undefined, tone?: Sound): void {
   const { definition, racks } = world.entities[selected]!;
   const play = playOf(definition, voice);
   if (play === undefined) return;
   const { sound: _was, ...kept } = play;
   // The parts picked were of the sound before: the same kinds are played of this one.
   const rest = sound === play.sound ? kept : { ...kept, slots: Object.fromEntries(Object.entries(play.slots).map(([slot, { part: _part, ...slotted }]) => [slot, slotted])) };
-  editVoices({ definition: withPlay(definition, voice, sound === undefined ? rest : { ...rest, sound }), racks });
+  const next = withPlay(definition, voice, sound === undefined ? rest : { ...rest, sound });
+  editVoices({ definition: tone === undefined ? next : withProperty(next, `${voice}.wave`, { rest: soundNumber(tone) }, LIBRARY), racks });
 }
 /** A voice played in Edit, from its view or on what it is on. */
 function pressVoice(key: string, touch: Touch | undefined, alone?: Slot): void {
@@ -1605,13 +1607,22 @@ function voiceOfChosen(target: string | undefined, named: string | undefined, at
   const key = voiceKey(entity, voice ?? "");
   const own = soundsOffered();
   const all = sounds?.list() ?? [];
+  // As it is written, not as the scene has it: that comes a step after a choice.
+  const tone = () => (voice === undefined ? undefined : componentProperties(now().definition.components![voice]!, LIBRARY).wave?.rest);
   return voiceView({
     key,
     at,
     play,
     // The scene's own first, then the rest of the library.
     sounds: { scene: own, library: all.filter((sound) => !own.some(({ id }) => id === sound.id)) },
-    choose: (sound) => void (voice === undefined ? addVoice(target, sound) : voiceSound(voice, sound)),
+    choose: (sound) => {
+      const id = "id" in sound ? sound.id : undefined;
+      const tone = "own" in sound ? sound.own : undefined;
+      // Heard a moment later, when only a press may still let the page sound.
+      player.unlock();
+      void (voice === undefined ? addVoice(target, id, tone) : voiceSound(voice, id, tone));
+    },
+    own: () => soundOfNumber(tone()),
     bring: (by) => {
       bringingFor = { entity, target, voice, had: own.map(({ id }) => id) };
       shell.open("sounds");
@@ -1628,7 +1639,7 @@ function voiceOfChosen(target: string | undefined, named: string | undefined, at
       if (refused !== undefined) say(refused);
     },
     set: (next) => void (voice !== undefined && editVoices({ definition: withPlay(now().definition, voice, next), racks: now().racks })),
-    loaded: () => (play === undefined ? undefined : playedVoices.loaded(play.sound, exposedValues(now().entity, now().state)[`${voice}.wave`])),
+    loaded: () => (play === undefined ? undefined : playedVoices.loaded(play.sound, tone())),
     period: () => metronome.settings.period!.value,
     measures: (loaded) => measuresOf(loaded, metronome.settings.period!.value),
     press: (touch, alone) => pressVoice(key, touch, alone),

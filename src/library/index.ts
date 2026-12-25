@@ -10,6 +10,7 @@ export * from "./corners.ts";
 export * from "./effects.ts";
 export * from "./blends.ts";
 export * from "./forms.ts";
+export * from "./sounds.ts";
 export * from "./images.ts";
 export * from "./entries.ts";
 export * from "./registry.ts";

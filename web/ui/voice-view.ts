@@ -19,6 +19,7 @@
 //
 // Its loudness, pitch and brightness are values like any other, in its Sound view.
 
+import { SOUND_GROUPS, type Sound } from "../../src/library/index.ts";
 import type { Loaded } from "../audio/played.ts";
 import { BEHAVIOURS, behaviourOf, BENT, BENT_LABELS, blockOf, GESTURE_BENDS, gestureAt, GESTURES, HOWS, MOST_PULLS, PART_GESTURES, partsPlayed, placeOf, proposed, sketch, SLOT_LABELS, SLOTS, type Gesture, type GestureName, type Ground, type Play, type Pull, type Slot, type Slotted, type Spot, type Touch, type VoiceStep } from "../sources/voice.ts";
 import { MOST_PARTS, named, newPart, newPartId, partAt, partName, ROLE_LABELS, ROLES, roomFor, slidTo, withEnd, type SoundPart, type Stretch } from "../sources/parts.ts";
@@ -51,8 +52,10 @@ export interface VoiceViewHooks {
   /** What it plays; undefined where there is no voice yet. */
   readonly play: Play | undefined;
   readonly sounds: Readonly<Record<"scene" | "library", readonly { readonly id: string; readonly name: string }[]>>;
-  /** A sound was chosen: undefined, a tone. Where there is no voice, one is added. */
-  readonly choose: (sound: string | undefined) => void;
+  /** A sound was chosen: one of the scene's or the library's by id, or one of a voice's own by name. Where there is no voice, one is added. */
+  readonly choose: (sound: { readonly id: string } | { readonly own: Sound }) => void;
+  /** The one of its own that it sounds, where it plays no other. */
+  readonly own: () => Sound;
   /** Bring a sound for it to play: import one, or make one. */
   readonly bring: (by: "import" | "make") => void;
   /** The Sounds: the scene's list, or one of them open to edit. */
@@ -78,6 +81,8 @@ export interface VoiceViewHooks {
 
 const SPOT_COLOURS: Record<Spot, string> = { region: "#7fe0a8", windup: "#ffd35a", attack: "#ff8c9a", release: "#6fc3ff", hit: "#c3a6e8", all: "#9ba4dc" };
 const SOUND = "Sound";
+/** A voice's own sound, by its name as it is shown. */
+const titled = (own: Sound) => own[0]!.toUpperCase() + own.slice(1);
 const BEHAVIOUR = "Behaviour";
 const BLEND = "Blend";
 const AS_IT_IS = "As it is";
@@ -94,8 +99,13 @@ const sum = (list: readonly number[]) => list.reduce((a, b) => a + b, 0);
 
 /** Milliseconds a moment waits to be heard once a part was changed: the sound is read again with it first. */
 const READ_AGAIN = 160;
+/** One of a voice's own sounds, once it was chosen, waits to be heard for this many frames, for the scene to have it, and at most for this many milliseconds, to be made. */
+const CHOSEN = 3;
+const CHOSEN_MOST = 3000;
 /** What is to be heard by the view made next: a gesture, a moment alone, or a part of the sound. */
 let toHear: GestureName | Slot | Stretch | Gesture | { readonly soon: Slot } | undefined;
+/** One of its own sounds was chosen for a voice: heard once it is made and the scene has it, by whichever view of the voice is there then. Without a key, a voice added by it. */
+let picked: { readonly key: string | undefined; readonly until: number } | undefined;
 /** The touch a blend is shown and heard by: a tap, whose hit may outlast it, or a hold. */
 let tapping = false;
 const blendGesture = (): Gesture => ({ lasts: tapping ? 0.12 : 1.5, speed: 0.5 });
@@ -225,13 +235,19 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
   // ---- The sounds, and where there is no voice yet nothing else ----
   const sounds = () => {
     const one = (name: string, face: IconName, on: boolean, run: () => void) => button("voice-field", name, on, run, icon(face), el("span", "", name));
-    const some = (list: readonly { readonly id: string; readonly name: string }[]) => list.map(({ id, name }) => one(name, "sound", play?.sound === id, () => heard("Hold", () => hooks.choose(id))));
+    const some = (list: readonly { readonly id: string; readonly name: string }[]) => list.map(({ id, name }) => one(name, "sound", play?.sound === id, () => heard("Hold", () => hooks.choose({ id }))));
     return group("Sounds", "voice-sounds", [
       one("None", "x", play === undefined, () => play !== undefined && hooks.remove()),
-      one("Tone", "voice", play !== undefined && play.sound === undefined, () => heard("Hold", () => hooks.choose(undefined))),
       one("Import", "import", false, () => hooks.bring("import")),
       one("Make", "add", false, () => hooks.bring("make")),
       ...some(hooks.sounds.scene),
+      ...Object.entries(SOUND_GROUPS).flatMap(([name, list]) => [el("small", "", name), ...list.map((own) => one(titled(own), "voice", play !== undefined && play.sound === undefined && hooks.own() === own, () => {
+        picked = { key: play === undefined ? undefined : hooks.key, until: performance.now() + CHOSEN_MOST };
+        // What was still heard here is let go of first.
+        if (trying !== undefined) press(undefined);
+        trying = undefined;
+        hooks.choose({ own });
+      }))]),
       ...(hooks.sounds.library.length === 0 ? [] : [el("small", "", "Library"), ...some(hooks.sounds.library)]),
       // Not one to choose: where the scene's are edited and taken out.
       ...(hooks.sounds.scene.length === 0 ? [] : [button("voice-manage", "Manage sounds", undefined, () => hooks.manage(), "Manage sounds", icon("chev"))]),
@@ -790,7 +806,7 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
     })), el("div", "voice-amounts", ...amounts(gesture, ({ to }) => el("span", "", BENT_LABELS[to]))));
   } else {
     const all = [...hooks.sounds.scene, ...hooks.sounds.library];
-    const name = play.sound === undefined ? "Tone" : all.find(({ id }) => id === play.sound)?.name ?? "Missing";
+    const name = play.sound === undefined ? titled(hooks.own()) : all.find(({ id }) => id === play.sound)?.name ?? "Missing";
     const add = button("voice-field add", "New region", undefined, () => {
       const free = roomFor(parts, within);
       region(free.start, free.end);
@@ -885,6 +901,7 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
     if (it.then !== undefined) start(it.then, performance.now() + it.then.after * 1000);
   };
 
+  let frames = 0;
   let shape = "";
   let lit = false;
   const frame = () => {
@@ -894,6 +911,11 @@ export function voiceView(hooks: VoiceViewHooks): VoiceShown {
     }
     // More room or less, or the sound is read: made for what there is now.
     if (drag === undefined && (at.room() !== room || (loaded === undefined && hooks.loaded() !== undefined))) return at.go(at.open);
+    if (picked !== undefined && performance.now() > picked.until) picked = undefined;
+    if (picked !== undefined && (picked.key ?? hooks.key) === hooks.key && loaded !== undefined && ++frames > CHOSEN) {
+      picked = undefined;
+      start(GESTURES.Hold, performance.now());
+    }
     go();
     loaded = hooks.loaded() ?? loaded;
     const size = `${box.clientWidth} ${map.clientHeight}`;

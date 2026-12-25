@@ -40,6 +40,7 @@
 // enough to fold under Advanced (docs/mockups/lanes.html).
 
 import type { ComponentKind, PropertyKind, ShapeHandle } from "../scene/index.ts";
+import { SOUNDS } from "./sounds.ts";
 import { CORNERS_LEAST, CORNERS_MOST, SIDE_CURVES, SIDE_HOLDS } from "./corners.ts";
 import { IMAGE_FRAMES, IMAGES } from "./images.ts";
 
@@ -362,7 +363,7 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
       edge: { type: "number", rest: 1, range: { min: 0.5, max: 15 }, section: "sound", advanced: true, about: "the filter's resonance: a ring at the cutoff" },
       wobble: { type: "number", rest: 0, range: { min: 0, max: 2 }, section: "sound", advanced: true, about: "a wobble of the pitch, ± semitones: 0, none" },
       rate: { type: "number", rest: 5, range: { min: 0.2, max: 24 }, section: "sound", advanced: true, label: "wobble speed", about: "the wobble's speed, in hertz" },
-      wave: { type: "number", rest: 1, range: { min: 0, max: 4 }, whole: true, section: "sound", advanced: true, about: "its tone: 0 sine, 1 triangle, 2 square, 3 sawtooth, 4 noise; rounded to a whole number" },
+      wave: { type: "number", rest: 1, range: { min: 0, max: SOUNDS.length - 1 }, whole: true, choices: SOUNDS, section: "sound", label: "tone", about: "what it sounds like, of the sounds a voice has of its own: a plain wave, a note, something of nature or a hit" },
       strike: { type: "amount", rest: 0.8, range: { min: 0, max: 1 }, section: "sound", advanced: true, label: "pluck", about: "how loud a struck note is: the voice is struck by the events its use names (`strikes`), at its pitch and brightness" },
       space: { type: "amount", rest: 0, range: { min: 0, max: 1 }, section: "sound", about: "how much of it sounds in the scene's room, ringing on after it: 0, dry" },
       echo: { type: "amount", rest: 0, range: { min: 0, max: 1 }, section: "sound", about: "how much of it is repeated, each time quieter, darker and further off: 0, none" },

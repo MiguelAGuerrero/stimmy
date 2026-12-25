@@ -4,11 +4,11 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
 import * as THREE from "three/webgpu";
-import { IMAGES, LIBRARY } from "../src/library/index.ts";
+import { FILMS, imageOf, IMAGES, LIBRARY } from "../src/library/index.ts";
 import { createScene, machineRef, stepScene } from "../src/scene/index.ts";
 import { drawScene } from "../web/render/draw.ts";
 import { freeLayer, imageAt, imageFile, imagesIn, LAYERS, lightAndCover } from "../web/render/images.ts";
-import { KINDS, ROW } from "../web/render/shapes.ts";
+import { frameOf, framePacked, KINDS, ROW } from "../web/render/shapes.ts";
 import { BUILT_IN } from "../web/scenes/index.ts";
 import { imagesOffered, shapesIn } from "../web/ui/compose.ts";
 
@@ -34,7 +34,7 @@ test("smoke, wisps and light are drawn in one call, on numbers all of them finit
   assert.ok(images.length > 60, `${images.length}`);
   for (const row of rows) for (const it of row) assert.ok(Number.isFinite(it));
   // None has come, in a test: each is its version, unseen.
-  assert.deepEqual([...new Set(images.map((row) => row[9]))].sort(), [0, 1, 2, 3]);
+  assert.deepEqual([...new Set(images.map((row) => Math.floor(row[9]! / 64)))].sort(), [0, 1, 2, 3]);
   for (const row of images) assert.equal(row[7], 0);
 });
 
@@ -126,4 +126,29 @@ test("each tap is the next hour of the afternoon, and round again", () => {
 test("every image is offered in Add by its own name, once", () => {
   assert.deepEqual(imagesOffered(LIBRARY).map(([, entry]) => entry.label), [...IMAGES]);
   assert.ok(shapesIn(LIBRARY).every(([name]) => !name.endsWith(" image")));
+});
+
+test("a film goes from each frame into the next: one that loops back into its first, one that ends stays there", () => {
+  const { across, down } = FILMS.fire!;
+  const [last, fire, blast] = [across * down - 1, imageOf("fire"), imageOf("explosion")];
+  assert.deepEqual(frameOf(fire, 0, 0), { across, down, at: 0, next: 1, on: 0 });
+  const late = frameOf(fire, 0, 7 + (last + 0.5) / (last + 1));
+  assert.deepEqual([late.at, late.next], [last, 0]);
+  assert.ok(Math.abs(late.on - 0.5) < 1e-6);
+  assert.equal(frameOf(fire, 0, -0.25).at, 24);
+  assert.deepEqual([frameOf(blast, 0, -1), frameOf(blast, 0, 3)].map(({ at, next, on }) => [at, next, on]), [[0, 1, 0], [15, 15, 0]]);
+  assert.deepEqual(frameOf(imageOf("smoke"), 3, 0.5), { across: 2, down: 2, at: 3, next: 3, on: 0 });
+});
+
+test("what a film is, packed as numbers, comes out as it went in, at every frame", () => {
+  // As the shader reads it, on numbers of 32 bits.
+  for (const picture of IMAGES.keys()) for (let k = 0; k < 64; k++) for (const layer of [0, 7]) {
+    const { across, down, at, next, on } = frameOf(picture, k % 4, k / 64);
+    const [which, cells] = framePacked(layer, { across, down, at, next, on }).map(Math.fround) as [number, number];
+    const both = Math.floor(which / 64 + 0.001);
+    assert.deepEqual([Math.floor((which % 64) + 0.01), Math.floor((both % 64) + 0.01), Math.floor(both / 64 + 0.001)], [next, at, layer]);
+    const wide = Math.floor(cells / 16 + 0.0001);
+    assert.deepEqual([wide, Math.floor(cells - wide * 16 + 0.0001)], [across, down]);
+    assert.ok(Math.abs(cells % 1 - Math.min(0.99, on)) < 1e-4);
+  }
 });

@@ -5417,3 +5417,27 @@ Checked: type check, tests (`test/images.test.ts`), build, bench; on an emulated
 Checked: type check, tests (`test/canvas-values.test.ts`), build; on an emulated iPhone 13 by touch: each button on a star, a path's and a group's, a glow, a ring, and a phone on its side.
 
 Proposed, not built: the pictures small at the left of each slider in the drawer at its highest, in place of the dial and the pad: `docs/mockups/pictures-beside-sliders.html`.
+
+### Step 435: a voice is more than a tone (the owner: "extend voice to include a richer set of potential sounds besides just tone")
+
+A voice had five plain waves of its own; anything else had to be imported or made. It has twenty-five more.
+
+- **Notes**: hum, choir, strings, organ, flute, glass, bowl, bell, kalimba, marimba, harp, keys. **Nature**: wind, sea, rain, water, fire, purr, crickets, birds, chimes. **Hits**: drum, wood, shaker, pop. The waves are last, as they were (`src/library/sounds.ts`). In a scene, `wave: soundNumber("choir")`; a kept scene's numbers mean what they did.
+- **Made in code** (`web/audio/timbres.ts`): overtones, struck tones that die at their own speeds, and filtered noise, from a fixed seed. Nothing is recorded, downloaded or licensed. Each is made when a scene first asks for it, one at a time between frames, 15 to 150 ms each here, and the voice sounds as it did until then.
+- **Each is struck and held.** Held is a loop with no seam, laid after the sound's end (`Ground.loop`): Sustain goes round it at any pitch, on from where it really was, so it neither fades nor pulses. The plain waves have one too: theirs went round a tail that was dying away.
+- **All as loud as each other**, by the measure Even out uses, and as the waves were.
+- **In the Voice's Sound list by group**, in place of Tone, each heard as it is picked; and as `tone` among the voice's values, so a state or a motion may change it.
+- Fixed on the way: a sound picked while the last was still heard could stay silent.
+
+Checked: type check, tests (`test/timbres.test.ts`), build; in a browser emulating an iPhone 13, every sound picked in the list and its level measured, three held for three seconds and slid higher; voices that hum by themselves and are struck, measured in Web Audio. Measured, not listened to; not tried on a real phone.
+
+### Step 438: films, and four simple scenes made of them (the same ask as step 435)
+
+- **Eight of Unity's VFX image sequences** (CC0, checked at its page), made in Houdini: fire, torch, column, incense, fireball, explosion, cloud, fog. `web/render/images/unity.py` makes the sheets again; `CREDITS.md` says whose they are.
+- **An image may be a film** (`FILMS`, `src/library/images.ts`), and `plays` is how far through it is: run by a formula, an age, a motion or a state. It is drawn between two frames, so it is smooth at 16 or 32 of them (`frameOf`, `framePacked`, `web/render/shapes.ts`). Added from Add, one plays by itself at the pace it was made.
+- **Four scenes** (`web/scenes/filmed.ts`), with the new sounds of a voice: Campfire (fire and wood; it dies to embers when left), Blast (a drum; explosions under the finger, and one a state plays on and back), Incense (a bowl, wind; smoke bent by a drag, mist by a hold), Cloud (rain, birds, a kalimba; wrung until it rains, then a rainbow).
+- **Images are kept as they are asked for** by the installed app (`web/public/sw.js`), not all at its first visit.
+
+As built: Kenney's Smoke Particles and Splat Pack were not fetched: its site gives no file to a program.
+
+Checked: type check, tests (`test/images.test.ts`), build, bench; on an emulated iPhone 13, each scene in each of its states, and Add. Not yet timed on a real phone.
