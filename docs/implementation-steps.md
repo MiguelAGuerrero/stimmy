@@ -5416,7 +5416,7 @@ Checked: type check, tests (`test/images.test.ts`), build, bench; on an emulated
 
 Checked: type check, tests (`test/canvas-values.test.ts`), build; on an emulated iPhone 13 by touch: each button on a star, a path's and a group's, a glow, a ring, and a phone on its side.
 
-Proposed, not built: the pictures small at the left of each slider in the drawer at its highest, in place of the dial and the pad: `docs/mockups/pictures-beside-sliders.html`.
+Built in step 442: the pictures small at the left of each slider in the drawer at its highest, in place of the dial and the pad: `docs/mockups/pictures-beside-sliders.html`.
 
 ### Step 437: a voice is more than a tone (the owner: "extend voice to include a richer set of potential sounds besides just tone")
 
@@ -5476,3 +5476,19 @@ Checked: type check, 1,496 tests, build; in Chromium at 1920, 1440, 1280 and 118
 - **Afternoon made again**: only light on a wall, and in it the shadow of a vase of leaves, which sway and are blown by a tap. Shadows are laid by `darken` in the wall's own colour, so where two cross it is no darker. Each hour colours the wall, the light and the shadows, and has its sounds (birds, crickets).
 - **Ground, and light on things**: hills under Storm and Cloud, a dish and lit wax for Candles, stones round Campfire, a shaded bowl in Incense, Heart lit from above in place of a second heart inside it.
 - A scene is looked at in a wide window as well as on a phone before it is done.
+
+### Step 442: room for fill, stroke and shadow (the owner: "we just have to afford more control over things like fill, stroke, and shadow, which can each have their own color"; "right now, there's a lot of empty, unused space in the expanded view")
+
+The drawer at its highest, and a desktop's Design, after `docs/mockups/roomy-drawer.html`:
+
+- **Appearance in parts** (`inParts`, `web/ui/focus.ts`): a tab for each colour a kind has, drawn as it is now, and Whole for what is of all of it (opacity, blend modes as a grid). A part open has its colour field, how vivid, its hue, lightness and vividness as numbers that link, and all that goes with it. The parts are read from the kind (`colours`, and each property's `with`), so a new kind has its own.
+- **Nothing hidden while it is off**: a stroke's or a shadow's colour was shown only once it was above 0 (`wantsPart`). Choosing a colour for one that is off turns it on, in the same edit.
+- **Where a shadow falls** is dragged on a pad beside its colour (the picture `falls`, `web/ui/value-pictures.ts`), which shows it off or on. The shadow's picture has its own colour.
+- **Transform and Shape** have their pictures large (`roomed`): two values that are one thing beside their two sliders, the others a card each, as tall as there is room for. They stand in for the dial and the place pad, which are gone. A value something moves has the width to itself, with its links under it.
+- **All** is a list still, a small picture beside each slider (`beside`, `docs/mockups/pictures-beside-sliders.html`).
+- **− and + on a number** (`nudgeOf`, `web/ui/number.ts`; the owner: "should we have a nudger so we can increment easily by one?"): one at a time, or 0.1 or 0.01 where there are few units; held, it goes on, as one edit.
+- **Two numbers moved by one finger are both kept** on a shape in a group: each was written onto the shape as it was drawn, so the second undid the first (`writing`, `web/ui/components.ts`).
+
+As built: a colour's three numbers have no − and +, for want of width; a shadow's strength is a scroll away on the smallest phones.
+
+Checked: type check, tests (`test/nudge.test.ts`, `test/value-pictures.test.ts`), build; by touch on an emulated iPhone 13, the same on its side, and at 1440 by 900.
