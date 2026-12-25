@@ -38,7 +38,8 @@ export function createInset(stage: THREE.Scene, behind?: { readonly dim: number 
   const material = new THREE.MeshBasicNodeMaterial({ map: target.texture, depthTest: false, depthWrite: false, transparent: true, blending: THREE.NoBlending, side: THREE.DoubleSide });
   const card = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
   card.frustumCulled = false;
-  let layers: Layers | undefined;
+  /** Its layers, and the renderer they are of: another once the GPU is lost (main.ts, `recoverRenderer`). */
+  let made: { readonly renderer: THREE.WebGPURenderer; readonly layers: Layers } | undefined;
   // Over every shape.
   card.renderOrder = behind === undefined ? 1 : -1;
   if (behind !== undefined) material.color.setScalar(behind.dim);
@@ -56,7 +57,10 @@ export function createInset(stage: THREE.Scene, behind?: { readonly dim: number 
       softness.value = canvas.width / width;
       renderer.setRenderTarget(target);
       if (drawing.ops === undefined) renderer.render(own, camera);
-      else (layers ??= createLayers(renderer)).draw(own, drawing.ops, camera, target, [0, 0, width, height]);
+      else {
+        if (made?.renderer !== renderer) made = { renderer, layers: createLayers(renderer) };
+        made.layers.draw(own, drawing.ops, camera, target, [0, 0, width, height]);
+      }
       renderer.setRenderTarget(null);
       softness.value = was;
       card.position.set(at.left + at.width / 2, -at.top - at.height / 2, 0);

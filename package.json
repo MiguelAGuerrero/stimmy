@@ -11,12 +11,12 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "@types/three": "^0.187.0",
+    "@types/three": "^0.188.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.4"
   },
   "dependencies": {
-    "three": "^0.187.0",
+    "three": "^0.188.0",
     "yoga-layout": "3.2.1"
   }
 }

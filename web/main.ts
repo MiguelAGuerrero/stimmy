@@ -150,9 +150,12 @@ let picture = createPicture(renderer);
  */
 function makeRenderer(): THREE.WebGPURenderer {
   // No multisampling: every shape's edge is softened by its own shader, on a square larger than it is, so the
-  // four samples a pixel would all be the same, and cost a large window much of its frame.
-  const made = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false });
+  // four samples a pixel would all be the same, and cost a large window much of its frame. No depth buffer: shapes are
+  // drawn back to front, none tested against it. Dithered: a glow fading into black has fewer steps on the screen than
+  // the eye can see between, and shows as bands.
+  const made = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false, depth: false });
   made.setClearColor(0x000000, 1);
+  made.dithering = true;
   made.onDeviceLost = (info: { api: string; message: string }) => {
     console.warn(`The GPU was lost (${info.api}: ${info.message}); drawing again once it is back.`);
     void recoverRenderer(made, info.api);
