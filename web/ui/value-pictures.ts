@@ -47,6 +47,8 @@ export interface Subject {
   readonly face?: () => SVGElement;
   /** A layout's line, for what fills it and draws it. */
   readonly line?: readonly (readonly Point[])[];
+  /** It is that line and no more: a curve with nothing along it. */
+  readonly bare?: boolean;
 }
 
 /** A number in a picture: its property's name, and its control. */
@@ -77,13 +79,13 @@ export function pathOf(points: readonly Point[], closed: boolean, rounding = 0):
 }
 
 /** The shape, `size` px at its longest, or `per` px a unit, round its middle; and how many px a unit is. */
-function shapeAt({ shape, face, line: lines }: Subject, size: number, change: Readonly<Record<string, number>> = {}, look: Record<string, string | number> = {}, per?: number): SVGElement {
+function shapeAt({ shape, face, line: lines, bare }: Subject, size: number, change: Readonly<Record<string, number>> = {}, look: Record<string, string | number> = {}, per?: number): SVGElement {
   if (shape === undefined) {
-    if (lines !== undefined && (look.stroke !== undefined || look["fill-opacity"] !== undefined)) {
+    if (lines !== undefined && (bare === true || look.stroke !== undefined || look["fill-opacity"] !== undefined)) {
       const [xs, ys] = [lines.flat().map((p) => p.x), lines.flat().map((p) => p.y)];
       const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
       const k = size / Math.max(right - left, bottom - top, 1);
-      return S("path", { d: lines.map((line) => pathOf(line.map((p) => ({ x: (p.x - (left + right) / 2) * k, y: (p.y - (top + bottom) / 2) * k })), false)).join(""), fill: "#a9c4ff", ...look });
+      return S("path", { d: lines.map((line) => pathOf(line.map((p) => ({ x: (p.x - (left + right) / 2) * k, y: (p.y - (top + bottom) / 2) * k })), false)).join(""), ...(bare === true ? { fill: "none", stroke: "#a9c4ff", "stroke-width": 3 } : { fill: "#a9c4ff" }), ...look });
     }
     const its = face?.();
     if (its === undefined || look.fill === "none") return S("rect", { x: -size * 0.36, y: -size * 0.36, width: size * 0.72, height: size * 0.72, rx: size * 0.12, fill: "#a9c4ff", ...look });
@@ -104,6 +106,9 @@ function shapeAt({ shape, face, line: lines }: Subject, size: number, change: Re
   if (!closed || hollow === true) return S("path", { d, fill: "none", stroke: own, "stroke-width": clamp((values.width ?? 2) * k, 1.5, size / 2), "stroke-linecap": "round", ...look });
   return S("path", { d, fill: own, ...(glow ? { style: `filter:blur(${(size / 9).toFixed(1)}px)` } : {}), ...look });
 }
+
+/** As far as one stroke counts on what doubles every 110 px: four times what it was. */
+const DOUBLED = 220;
 
 /** `from` after a finger has gone `px` toward more: the whole track is `TRAVEL` px. */
 export function pulled(from: number, px: number, scale: Scale): number {
@@ -330,12 +335,12 @@ export function valuePicture({ name, parts, subject, standing, placing }: Pictur
         } else if (name === "falls") {
           // Never past where its slider goes.
           for (const [i, by] of [[0, dx], [1, dy]] as const) put(i, clamp(from[i]! + by, parts[i]!.held.scale.min, parts[i]!.held.scale.max));
-        } else if (name === "scale") put(0, Math.max(from[0]!, 0.05) * 2 ** ((dx - dy) / 110));
+        } else if (name === "scale") put(0, Math.max(from[0]!, 0.05) * 2 ** (clamp(dx - dy, -DOUBLED, DOUBLED) / 110));
         else if (name === "size") {
           // A layout's are how many times its own.
           if (subject.shape === undefined) {
-            put(at("width"), Math.max(from[at("width")] ?? 1, 0.05) * 2 ** (dx / 110));
-            put(at("height"), Math.max(from[at("height")] ?? 1, 0.05) * 2 ** (-dy / 110));
+            put(at("width"), Math.max(from[at("width")] ?? 1, 0.05) * 2 ** (clamp(dx, -DOUBLED, DOUBLED) / 110));
+            put(at("height"), Math.max(from[at("height")] ?? 1, 0.05) * 2 ** (clamp(-dy, -DOUBLED, DOUBLED) / 110));
           }
           // Locked, they are one number.
           else if (parts.length === 1) put(0, from[0]! + (at("height") === 0 ? -dy : dx - dy));

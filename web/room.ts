@@ -31,6 +31,6 @@ export function playedRoom(): { width: number; height: number; scale: number } {
   // The pad's room there, as web/index.html gives it (#looper): beside the scene on a phone on its side, else under it.
   const aside = padBeside();
   const width = aside ? innerWidth - Math.min(innerWidth * 0.46, 420) : innerWidth;
-  const height = aside ? innerHeight : innerHeight - (matchMedia(PHONE).matches ? Math.min(innerHeight * 0.46, 440) : Math.min(innerHeight * 0.36, 300) + 16);
+  const height = aside ? innerHeight : innerHeight - (matchMedia(PHONE).matches ? Math.min(innerHeight * 0.46, 440) : Math.min(Math.max(innerHeight * 0.36, 204), 300) + 16);
   return { width, height, scale: playScale(width, height) };
 }

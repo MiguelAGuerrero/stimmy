@@ -4,7 +4,7 @@
 // functions. Data in and data out: where a value is written, what it gives
 // each copy, what may be read there.
 
-import { ALONG_SHAPE, namesIn, parseFormula, type Expr, pointOf, arrange, CONSTANTS, controlsOf, evaluate, withOwn, COPY_WORDS, PATH_RESTS, type Made, EMITTED, THROWN_AT_MOST, isBehaviour, type Arrangement, type Emits, PARENT_WORDS, NEAR, NEIGHBOURS, FAR_WORDS, motionWords, playedInput, rackWords, wordsOfMotion, inputShape, SENSE_WORDS, SENSES_AT_REST, FUNCTIONS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type PathSettings, type Formula, type OwnFunction, type Registry } from "../../src/scene/index.ts";
+import { isCurve as isPlainCurve, ALONG_SHAPE, namesIn, parseFormula, type Expr, pointOf, arrange, CONSTANTS, controlsOf, evaluate, withOwn, COPY_WORDS, PATH_RESTS, type Made, EMITTED, THROWN_AT_MOST, isBehaviour, type Arrangement, type Emits, PARENT_WORDS, NEAR, NEIGHBOURS, FAR_WORDS, motionWords, playedInput, rackWords, wordsOfMotion, inputShape, SENSE_WORDS, SENSES_AT_REST, FUNCTIONS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type PathSettings, type Formula, type OwnFunction, type Registry } from "../../src/scene/index.ts";
 import { unitOf, type Unit } from "./formula-units.ts";
 
 /** A value that may be a formula: a property of what a group's copies hold. */
@@ -80,7 +80,7 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
     delete given[slot.key];
     const others = [...(typeof holder?.count === "number" ? [{ key: "count", label: "count", unit: "" as const }] : []), ...beside.map((one) => ({ key: one.key, label: one.key, unit: unitOf(one.kind) }))];
     // Held by the copies of a group, each works it out for itself.
-    const { count: of, words, life } = heldIn(root, slot.at);
+    const { count: of, words, life } = heldIn(root, slot.at, registry);
     return { property, group, root, component, key, label, unit, written: is ?? (typeof kept === "number" ? kept : slot.kind.rest), copies: of > 1 ? Array.from({ length: of }, (_, i) => String(i)) : [component], words: words.filter((word) => !Object.hasOwn(given, word)), context: "place", scene: SENSE_WORDS, racks, others, given, at: slot.at, ...(life === undefined ? {} : { life }) };
   }
   if (use.kind === "each") {
@@ -105,7 +105,7 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
   if (use.kind === "path") {
     // A knob of a layout: every copy works it out for itself. How an emitter throws is one number for all it throws, and reads the others that are written as numbers.
     if (!isArrangement(root) || slot.of !== "knobs") return undefined;
-    const { count, words, life } = heldIn(root, slot.at);
+    const { count, words, life } = heldIn(root, slot.at, registry);
     const beside = control.slots.filter((one) => one.of === "knobs" && one.part === slot.part && one.key !== slot.key && (slot.at.at(-2) !== "emits" || typeof readAt(root, one.at) === "number"));
     const others = beside.map((one) => ({ key: one.key, label: one.key, unit: unitOf(one.kind) }));
     const given = Object.fromEntries(beside.map((one) => [one.key, readAt(root, one.at) ?? one.kind.rest]).filter(([, value]) => typeof value === "number")) as Record<string, number>;
@@ -136,14 +136,19 @@ function numbered(root: ArrangementRoot): ArrangementRoot {
 }
 /** Whether what is written at `at` is in something an emitter throws. */
 const emitsAt = (root: ArrangementRoot, at: readonly (string | number)[]): boolean => at.some((_, k) => (readAt(root, at.slice(0, k)) as { readonly emits?: unknown } | undefined)?.emits !== undefined);
+/** What bends a curve where a value of it reads it: how far along. */
+const ALONG_CURVE: readonly string[] = [...COPY_WORDS, "i", "t", "u"];
 /** The copies that each work out for themselves what is written at `at`: how many, what they know of themselves, and how long each lives where they are thrown. */
-function heldIn(root: ArrangementRoot, at: readonly (string | number)[]): { readonly count: number; readonly words: readonly string[]; readonly life?: number } {
+function heldIn(root: ArrangementRoot, at: readonly (string | number)[], registry: Registry): { readonly count: number; readonly words: readonly string[]; readonly life?: number } {
   const levels = at.flatMap((key, k) => {
     const level = key === "each" || key === "steps" ? (readAt(root, at.slice(0, k)) as Made | undefined) : undefined;
     return level !== undefined && isArrangement(level) ? [level] : [];
   });
   const [thrower] = levels.filter((level) => level.emits !== undefined).slice(-1);
-  const last = levels.at(-1);
+  // A curve with nothing along it is one thing, not the copies it is traced through: a ring's radius is one number.
+  const written = readAt(root, at);
+  const bent = typeof written === "string" && namesIn(withOwn(written, root.functions)).some((name) => ALONG_CURVE.includes(name));
+  const last = levels.filter((level) => bent || !isPlainCurve(level, registry)).at(-1);
   const count = last === undefined ? 1 : atCount(last);
   const words = [...(count > 1 ? COPY_WORDS : []), ...(thrower === undefined ? [] : EMITTED), ...(levels.length > 1 ? PARENT_WORDS : [])];
   return { count, words, ...(thrower === undefined ? {} : { life: typeof thrower.emits!.life === "number" ? thrower.emits!.life : 1 }) };

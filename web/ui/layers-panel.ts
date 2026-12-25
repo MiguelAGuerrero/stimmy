@@ -47,6 +47,8 @@ export interface LayerRow {
   readonly shows?: Pointed | undefined;
   readonly eye?: () => void;
   readonly remove?: () => void;
+  /** Put in a group of its own, to add others to: offered on the row in the band, or the one chosen. */
+  readonly group?: () => void;
   /** Where it is, front first, among those beside it, and whether it can go anywhere else; none for what cannot be moved. */
   readonly spot?: LayerList & { readonly index: number; readonly free: boolean };
   /** Moved to `to`, with `above` of the others there in front of it. */
@@ -294,6 +296,7 @@ export function layerList(rows: readonly LayerRow[], out?: LayerOut, scrub?: Lay
       cell.append(mark);
     }
     cell.append(name);
+    if (row.group !== undefined) cell.append(button("layer-group", `Group ${row.label}`, icon("group"), row.group));
     if (row.remove !== undefined) cell.append(button("layer-bin", `Remove ${row.label}`, icon("trash"), row.remove));
     if (row.spot !== undefined && row.move !== undefined) cell.append(button("layer-grip", `Move ${row.label}`, icon("grip")));
     return cell;

@@ -53,7 +53,7 @@ import { motionPicker, type MotionAim, type MotionThing, type MotionTile } from 
 import { amountOf, type Picking, type RowLinks, type RowMotion } from "./ui/link-rows.ts";
 import { addsTo, changesControls, controlAmount, controlsOf, controlSpan, cutFrom, fedBy, givesOf, isState, playPort, rackOf, setAdd, tidied, wireAmount, wiresAt, withWires, type LinkAt } from "./ui/motion-links.ts";
 import { propertyLabel as propertyName } from "./ui/components.ts";
-import { amountSpan, byUse, followSizes, freshRack, kindOf, link, linksOn, looksBack, motionsByPlayer, movedOnWhole, renamed, valuesFor, withAgo, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type PlayedBy, type Uses } from "./ui/links.ts";
+import { amountMost, amountSpan, byUse, followSizes, freshRack, kindOf, link, linksOn, looksBack, motionsByPlayer, movedOnWhole, renamed, valuesFor, withAgo, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type PlayedBy, type Uses } from "./ui/links.ts";
 import { expressionIcon, propertyIcon, shapeIcon, valueIcon } from "./ui/icons.ts";
 import { dragging, whenSettled } from "./ui/number.ts";
 import { hueTowards, oklchToHex, type Oklch } from "./render/colour.ts";
@@ -4680,7 +4680,7 @@ const rowLinks: RowLinks = {
     // What the state open says is the value shown, not a link on it (ui/state-lens.ts).
     const said = holding?.entity !== selected ? [] : [holding.outer, holding.inner].flatMap((id) => (id === undefined ? [] : movedByState(live.definition, holding!.on, id).map(([rack]) => rack)));
     return linksOn(live.definition, live.racks, knob).filter(({ rack }) => !said.includes(rack)).map(({ rack, use, amount, mixes, ago }) => ({
-      key: rack, label: rack, icon: expressionIcon(use.behaviour), colour: expressionColour(use.behaviour), amount, mixes, ago, span: amountSpan(knob, amount),
+      key: rack, label: rack, icon: expressionIcon(use.behaviour), colour: expressionColour(use.behaviour), amount, mixes, ago, span: amountSpan(knob, amount), most: amountMost(knob),
       ...(wiresAt(use, { to: knob.channels ?? [knob.property, ...(colourOf(live, property)?.channels ?? [])] }).length === 0 ? {} : { now: () => world.entities[selected]?.state.nodes[`${amountNode(rack, property)}.now`]?.output }),
     }));
   },
