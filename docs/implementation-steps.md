@@ -5929,3 +5929,12 @@ What could move a value opened in the list under its row, so every row after it 
 - Still so: once a motion is chosen, its own row is added under the value, and a turn's or a scale's card widens for it.
 
 Checked: type check, tests, build; the place of every field, slider and link button before and after each link was pressed, the same to the pixel, in Bars (Transform, Appearance, Layout) on an emulated iPhone 13, at 320×568 (Transform) and on a desktop, and in Lotus (Transform). Not tried on a real phone.
+
+### Step 484: a path told from a group (the owner: "a path represents its fill shape the same as a group")
+
+Mockup: `docs/mockups/group-or-path.html`. A ring with three discs and a group with a ring in it had the same row, and inside either what it holds was a row under its first one.
+
+- **A row says what it is** (`pathSaid`, `web/ui/compose.ts`): a path what is on it (`Path · 3 discs on it`), its name without its ×3; a group how many it holds (`Group · 1 inside`), its picture a stack. A shape that holds others is a group too. Where one is blended or faint, that takes the place of the count.
+- **Inside a path**, the path is a line and which, and what is on it is under words of their own, `On each of its 3 places` (`placesSaid`; `under` on a row, `web/ui/layers-panel.ts`), no longer set in as a group's would be. The same for a layout that is no line.
+- **Inside a group** there is no Layout row: only what it holds, its name marked with a folder. With no row in the band the views are the group's own, Layout among them, as in a shape that holds others.
+- **The folder that puts a row in a new group has a plus** (`groupAdd`).
