@@ -63,7 +63,7 @@ import { attachColourPad } from "./ui/colour-pad.ts";
 import { canvasValues, dragged, type CanvasValue } from "./ui/canvas-values.ts";
 import { boundsOf, draggedTo, drawnValues, handlesOf, NO_CHANGE, ovalOf, previewed as previewedAs, sidesOf, snapped, turned, written, type Change, type HandleAt, type Oval, type Point, type Shaping, type Sides } from "./ui/shape-box.ts";
 import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
-import { aloneOf, between, framed, inCopy, isWithin, joined, wholeOf, type Box, type Framing } from "./ui/alone.ts";
+import { aloneOf, atFullest, between, framed, inCopy, isWithin, joined, onto, outgrown, wholeOf, within, type Box, type Framing } from "./ui/alone.ts";
 import { ADD_MOTION, attachFocus, located, steppedInto, type EntityCard, type Focus, type FocusBar, type FocusHooks } from "./ui/focus.ts";
 import { allApart, groupedRound } from "./ui/layer-edits.ts";
 import { playedVoicesOf, playOf, VOICE_GIVES, voiceInput, voiceLabel, voiceOf, voiceOn, voicesOn, withPlay, withVoice, type VoiceGives } from "./ui/voices.ts";
@@ -1936,12 +1936,12 @@ function movedPaths(live: LiveEntity, group: string): readonly { component: stri
   return moved;
 }
 /** A group as its links have it now (a radius that breathes, rings that turn), so its lines and handles follow what is drawn; as written when nothing in it moves, or it is too big to work out every frame. */
-function liveRoot(live: LiveEntity, group: string): ArrangementRoot | undefined {
+function liveRoot(live: LiveEntity, group: string, values: Readonly<Record<string, number>> = live.state.values): ArrangementRoot | undefined {
   let root = knobPreview?.name === group ? knobPreview.root : live.definition.arrangements?.[group];
   if (root === undefined) return undefined;
   const moved = movedPaths(live, group);
   if (moved.length === 0 || madeCount(live.definition, group) > KNOB_LIVE_UP_TO) return root;
-  for (const { component, key, property } of moved) root = withControl(group, root, component, key, live.state.values[property] ?? 0, LIBRARY) ?? root;
+  for (const { component, key, property } of moved) root = withControl(group, root, component, key, values[property] ?? 0, LIBRARY) ?? root;
   return root;
 }
 /** Where a frame is, and `at`, a point in it there. */
@@ -5454,7 +5454,20 @@ let aloneSeen = false;
 /** What `aloneNow` was worked out from. */
 let aloneFrom: { readonly definition: EntityDefinition; readonly focus: Focus; readonly touched: readonly number[]; readonly selected: string; readonly pointing: boolean } | undefined;
 /** What the view frames: where the part was in its holder as it was chosen, and the box about there that it filled. */
-let aloneBox: { readonly of: string; readonly at: { readonly x: number; readonly y: number }; readonly box: Box } | undefined;
+let aloneBox: { readonly of: string; readonly definition: EntityDefinition; readonly at: Point; readonly box: Box } | undefined;
+/** What is framed as it is drawn: on its way to `aloneBox`, where that was measured anew with the same thing in view. */
+let aloneShown: { readonly of: string; readonly at: Point; readonly box: Box; readonly when: number } | undefined;
+/** When what is framed was last looked at, to see that it still fits. */
+let aloneWatched = 0;
+/** The fingers down anywhere: nothing is framed anew under one. */
+const fingers = new Set<number>();
+window.addEventListener("pointerdown", (event) => fingers.add(event.pointerId), { capture: true });
+for (const type of ["pointerup", "pointercancel"] as const) {
+  window.addEventListener(type, (event) => {
+    fingers.delete(event.pointerId);
+    needsDraw = true;
+  }, { capture: true });
+}
 const isolateButton = document.querySelector<HTMLButtonElement>("#isolate")!;
 const isolatedBar = document.querySelector<HTMLElement>("#isolatedBar")!;
 const isolatedName = isolatedBar.querySelector<HTMLElement>("b")!;
@@ -5569,7 +5582,11 @@ function watchAlone(): boolean {
  */
 function raisedView(live: LiveEntity, now: Shown, places: Readonly<Record<string, ComponentPlace>>): Framing {
   const { t, overMid, overHigh } = focusBar?.raised ?? { t: 0, overMid: 0, overHigh: 0 };
-  if (t === 0) return { ...sceneOrigin(), scale: editScale() };
+  if (t === 0) {
+    // Measured anew each time the drawer goes up: it may have been edited since.
+    aloneBox = undefined;
+    return { ...sceneOrigin(), scale: editScale() };
+  }
   const high = aloneFrame(live, now, places, overHigh);
   if (t === 1) return high;
   const { width, height } = editRoom();
@@ -5800,19 +5817,19 @@ const round = (x: number, y: number, r: number): Box => ({ left: x - r, right: x
 /** The kinds that are ovals within their boxes: turned, they reach less far than the box's corners. */
 const OVALS: ReadonlySet<string> = new Set(["disc", "ring", "glow"]);
 /** The boxes of everything `now` draws, from the entity's middle; an entity's of its own, from the scene's. */
-function filled(live: LiveEntity, now: Shown, places: Readonly<Record<string, ComponentPlace>>): Box[] {
+function filled(live: LiveEntity, now: Shown, places: Readonly<Record<string, ComponentPlace>>, values: Readonly<Record<string, number>> = live.state.values, reach: (name: string) => number = reachNow): Box[] {
   const boxes: Box[] = [];
   if (now.members === undefined) {
     for (const name of Object.keys(world.entities)) {
       if (now.things === undefined ? name !== selected && !under(name, selected) : !now.things.includes(name)) continue;
       const at = world.placed[name]!;
-      boxes.push(round(at.x, at.y, reachNow(name)));
+      boxes.push(round(at.x, at.y, reach(name)));
     }
   } else for (const name of now.members) {
     const place = places[name]!;
     const use = live.definition.components![name]!;
     const kind = isUnseen(use.kind) ? undefined : componentKind(use, LIBRARY);
-    const sides = kind === undefined ? undefined : sidesOf(kind, drawnValues(name, use, kind, place, live.state.values, LIBRARY));
+    const sides = kind === undefined ? undefined : sidesOf(kind, drawnValues(name, use, kind, place, values, LIBRARY));
     boxes.push(sides === undefined ? round(place.x, place.y, place.reach) : boundsOf(sides, place, OVALS.has(use.kind)));
   }
   return boxes;
@@ -5893,43 +5910,135 @@ function aloneFrame(live: LiveEntity, now: Shown, places: Readonly<Record<string
   const [top, middle] = [safe + above, view.width / 2];
   const [w, h] = [Math.max(middle - across, 24), Math.max((bottom - top) / 2 - down, 24)];
   const room: Box = { left: middle - w, right: middle + w, top: (top + bottom) / 2 - h, bottom: (top + bottom) / 2 + h };
-  const boxes = filled(live, now, places);
   // What holds it carries it: a place in that, now.
   const holder = now.holder === undefined ? undefined : places[now.holder];
   const turn = ((holder?.angle ?? 0) * Math.PI) / 180;
   const [cos, sin, size] = [Math.cos(turn), Math.sin(turn), holder?.scale || 1];
+  /** A point of the holder, in the entity; and back. */
+  const out = (p: Point): Point => ({ x: (holder?.x ?? 0) + (p.x * cos - p.y * sin) * size, y: (holder?.y ?? 0) + (p.x * sin + p.y * cos) * size });
+  const back = (p: Point): Point => {
+    const [dx, dy] = [(p.x - (holder?.x ?? 0)) / size, (p.y - (holder?.y ?? 0)) / size];
+    return { x: dx * cos + dy * sin, y: dy * cos - dx * sin };
+  };
   // Measured anew once something is put on a path or in the level, or taken off it.
   const group = focusBar !== undefined && "group" in focusBar.focus ? live.definition.arrangements?.[focusBar.focus.group] : undefined;
   const of = `${now.id} ${now.chain?.join(".") ?? ""} ${group === undefined ? "" : heldIn(group)} ${!dulled ? "" : (now.things?.length ?? Object.keys(live.definition.components ?? {}).length)}`;
-  if (aloneBox?.of !== of) {
-    // A path is framed with its guide: with nothing on it, that is all there is of it.
-    const focus = focusBar!.focus;
-    if (now.members !== undefined && "group" in focus && !(focus.at === "held" && focus.over === undefined)) {
-      const root = liveRoot(live, focus.group);
-      const frame = root === undefined ? undefined : frameOf(focus.group, root, places);
-      if (root !== undefined && frame !== undefined) {
-        const guides = guidesIn(root, focus.inner ?? [], now.chain);
-        for (const p of [...guides.lines.flat(), ...guides.centres, ...guides.slots, ...guides.rooms.flatMap((r) => r.corners), ...guides.paths.flatMap((path) => path.lines.flat())]) {
-          const { x, y } = frame.at(p);
-          boxes.push(round(x, y, 0));
-        }
-      }
-    }
-    const all = boxes.length === 0 ? round(0, 0, 8) : boxes.reduce(joined);
-    // Of what is in the scene, no more than its canvas: a wide glow would have the rest tiny.
-    const box = now.members === undefined ? onCanvas(all) : all;
-    const [cx, cy] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
+  const kept = (box: Box) => {
     const [w, h] = [Math.max((box.right - box.left) / 2, 2), Math.max((box.bottom - box.top) / 2, 2)];
-    const [dx, dy] = [(cx - (holder?.x ?? 0)) / size, (cy - (holder?.y ?? 0)) / size];
-    aloneBox = { of, at: { x: dx * cos + dy * sin, y: dy * cos - dx * sin }, box: { left: -w, right: w, top: -h, bottom: h } };
+    return { of, definition: live.definition, at: back({ x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 }), box: { left: -w, right: w, top: -h, bottom: h } };
+  };
+  /** How far it reaches when it is played, with what it lies on, where that shows. */
+  const whole = () => {
+    const box = joined(extentOf(live, now, places, false), extentOf(live, now, places, true));
+    return dulled ? onto(box, behind(live, now, places), playedFrame()) : box;
+  };
+  if (aloneBox?.of !== of) aloneBox = kept(whole());
+  else {
+    // It is played, or edited, and no longer fits: a few times a second, with no finger down and the drawer at rest.
+    const [when, edited] = [performance.now(), aloneBox.definition !== live.definition];
+    if (fingers.size === 0 && (taller ?? 0) === 0 && (edited || when - aloneWatched > 120)) {
+      aloneWatched = when;
+      const { box: held, at } = aloneBox;
+      const about = out(at);
+      const framedNow = { left: about.x + held.left, right: about.x + held.right, top: about.y + held.top, bottom: about.y + held.bottom };
+      const seen = extentOf(live, now, places, false);
+      const { scale } = framed(held, room);
+      // To the edge of what shows, which is past the box where the room is of other proportions.
+      const spare = { x: Math.max(middle / scale - held.right, 0), y: Math.max(((bottom - top) / 2 + below / 2) / scale - held.bottom, 0) };
+      const box = edited ? whole() : seen;
+      if (outgrown(framedNow, box, spare, edited)) aloneBox = kept(edited ? box : joined(framedNow, seen));
+      else if (edited) aloneBox = { ...aloneBox, definition: live.definition };
+    }
   }
-  const { at } = aloneBox;
-  const about = { x: (holder?.x ?? 0) + (at.x * cos - at.y * sin) * size, y: (holder?.y ?? 0) + (at.x * sin + at.y * cos) * size };
+  // The same thing measured anew: the view goes there, not at a stroke.
+  const when = performance.now();
+  let shown = aloneBox as { readonly at: Point; readonly box: Box };
+  if (aloneShown?.of === of && when - aloneShown.when < 500 && fingers.size === 0) {
+    const k = 1 - Math.exp(-(when - aloneShown.when) / 80);
+    const [from, to] = [aloneShown, aloneBox];
+    const toward = (a: number, b: number) => (Math.abs(b - a) * framed(to.box, room).scale < 0.5 ? b : a + (b - a) * k);
+    const [w, h] = [toward(from.box.right, to.box.right), toward(from.box.bottom, to.box.bottom)];
+    shown = { at: { x: toward(from.at.x, to.at.x), y: toward(from.at.y, to.at.y) }, box: { left: -w, right: w, top: -h, bottom: h } };
+    if (w !== to.box.right || h !== to.box.bottom || shown.at.x !== to.at.x || shown.at.y !== to.at.y) needsDraw = true;
+  }
+  aloneShown = { of, at: shown.at, box: shown.box, when };
+  const about = out(shown.at);
   const [ox, oy] = now.members === undefined ? [0, 0] : [placed.x, placed.y];
-  // Never framed anew for what is done to it: made larger, it is seen larger.
-  const fit = framed(aloneBox.box, room);
+  const fit = framed(shown.box, room);
   const seen = { x: about.x + ox, y: about.y + oy };
   return { x: fit.x - seen.x * fit.scale, y: fit.y - seen.y * fit.scale, scale: fit.scale, middle: seen };
+}
+
+/** An entity's properties at rest. */
+const restsOf = (live: LiveEntity): Record<string, number> => Object.fromEntries(Object.entries(live.entity.patch.properties).map(([name, { rest }]) => [name, rest]));
+
+/** An entity's values with all that moves its lengths at its most (`atFullest`). */
+const fullest = (live: LiveEntity): Record<string, number> => atFullest(live.state.values, restsOf(live), live.entity.patch.links);
+
+/** The boxes of what is seen round `now` and is no part of it, measured from where its own are. */
+function behind(live: LiveEntity, now: Shown, places: Readonly<Record<string, ComponentPlace>>): Box[] {
+  const from = now.members === undefined ? { x: 0, y: 0 } : world.placed[selected]!;
+  const boxes: Box[] = [];
+  for (const name of Object.keys(world.entities)) {
+    if (name === world.root || (now.members !== undefined ? name === selected : now.things === undefined ? name === selected || under(name, selected) : now.things.includes(name))) continue;
+    const at = world.placed[name]!;
+    boxes.push(round(at.x - from.x, at.y - from.y, reachNow(name)));
+  }
+  if (now.members !== undefined) {
+    const others = Object.entries(live.definition.components ?? {}).filter(([name, { kind }]) => !now.members!.has(name) && !isUnseen(kind) && places[name] !== undefined);
+    boxes.push(...filled(live, { id: "", members: new Set(others.map(([name]) => name)) }, places));
+  }
+  return boxes;
+}
+
+/** The box round `now`, as it is or, `full`, as large as what moves it makes it: from the entity's middle; an entity's of its own, from the scene's. */
+function extentOf(live: LiveEntity, now: Shown, places: Readonly<Record<string, ComponentPlace>>, full: boolean): Box {
+  const all = full ? reached(live, now, layout(live.definition, fullest(live), LIBRARY), fullest) : reached(live, now, places);
+  // Of what is in the scene, no more than its canvas: a wide glow would have the rest tiny.
+  if (now.members === undefined) return onCanvas(all);
+  // What moves it by very much would have it tiny too: a few times its size at rest, or half the canvas.
+  const still = reached(live, now, layout(live.definition, restsOf(live), LIBRARY), restsOf);
+  const { width, height } = playedFrame();
+  const most = (rest: number, canvas: number) => Math.min(Math.max(3 * rest, canvas / 2), 2 * canvas);
+  return within(all, { width: most(still.right - still.left, width), height: most(still.bottom - still.top, height) });
+}
+
+/** The box round `now` with its entity's components at `at`, whose values, where they are not as they are now, are `valuesOf` it. */
+function reached(live: LiveEntity, now: Shown, at: Readonly<Record<string, ComponentPlace>>, valuesOf?: (live: LiveEntity) => Record<string, number>): Box {
+  const set = (its: LiveEntity) => (valuesOf === undefined ? its.state.values : { ...its.state.values, ...valuesOf(its) });
+  const boxes = filled(live, now, at, set(live), valuesOf === undefined ? reachNow : (name) => reachOf(world.entities[name]!.definition, set(world.entities[name]!), LIBRARY));
+  // A path is framed with its guide: with nothing on it, that is all there is of it.
+  const focus = focusBar!.focus;
+  if (now.members === undefined) {
+    // Things of the scene: each of their paths.
+    for (const name of Object.keys(world.entities)) {
+      if (now.things === undefined ? name !== selected && !under(name, selected) : !now.things.includes(name)) continue;
+      const its = world.entities[name]!;
+      const groups = Object.keys(its.definition.arrangements ?? {});
+      if (groups.length === 0) continue;
+      const { x, y } = world.placed[name]!;
+      const places = valuesOf === undefined ? surfaces.places(name) : layout(its.definition, set(its), LIBRARY);
+      for (const group of groups) boxes.push(...guideBoxes(its, group, places, set(its), valuesOf !== undefined).map((b) => ({ left: b.left + x, right: b.right + x, top: b.top + y, bottom: b.bottom + y })));
+    }
+  } else if ("group" in focus && !(focus.at === "held" && focus.over === undefined)) {
+    boxes.push(...guideBoxes(live, focus.group, at, set(live), valuesOf !== undefined, focus.inner, now));
+  }
+  return boxes.length === 0 ? round(0, 0, 8) : boxes.reduce(joined);
+}
+
+/** The boxes of a group's guide, of all of it or of what is at `inner` in it; with `moved`, by values it does not have now, its copies' own size at each place of theirs too. */
+function guideBoxes(live: LiveEntity, group: string, places: Readonly<Record<string, ComponentPlace>>, values: Readonly<Record<string, number>>, moved: boolean, inner: readonly string[] = [], now?: Shown): Box[] {
+  const root = liveRoot(live, group, values);
+  const frame = root === undefined ? undefined : frameOf(group, root, places);
+  if (root === undefined || frame === undefined) return [];
+  const guides = guidesIn(root, inner, now?.chain ?? []);
+  const members = !moved ? [] : [...(now?.members ?? Object.keys(live.definition.components ?? {}).filter((name) => live.definition.components![name]!.made === group))];
+  const held = members.reduce((most, name) => Math.max(most, places[name]?.reach ?? 0), 0);
+  const put = (points: readonly GuidePoint[], r: number) => points.map((p) => {
+    const { x, y } = frame.at(p);
+    return round(x, y, r);
+  });
+  return [...put(guides.centres, held), ...put([...guides.lines.flat(), ...guides.slots, ...guides.rooms.flatMap((r) => r.corners), ...guides.paths.flatMap((path) => path.lines.flat())], 0)];
 }
 
 /** Whether a sound is open over the scene on a phone: what shows of the scene is that sound's preview, only watched. */

@@ -5511,7 +5511,16 @@ Checked: type check, tests (`test/nudge.test.ts`, `test/value-pictures.test.ts`)
 
 Checked: type check, tests (`test/number.test.ts`, `test/formula-edits.test.ts`), build; by touch on an emulated iPhone 13, and at 1440 by 900.
 
-### Step 445: Choir made again, and four more scenes that try the voice (the owner: "Revamp the choir scene to be more expressive and melodic. It should be a test of the voice feature, and create several more case studies to see what could be improved"; "The shapes can be more visually impressive or placed in a more appealing contezt")
+### Step 445: the view with the drawer at its highest fits what is played, not what is there at first (the owner: "Responsiveness issue again with components switching drawer levels")
+
+The owner found the canvas a flat block of colour with the drawer up. What the view frames was measured once, as it was first shown: a ring of radius 0 that a tap makes large was measured at 0, so the view was some 35 times too close, and stayed so.
+
+- **How large it gets** (`atFullest`, `web/ui/alone.ts`): what is framed is the box round it as it is and with all that moves its lengths at its most, no more than three times its size at rest or half the canvas, so a very large amount does not make it tiny. A path's guide counts, in a level's list too.
+- **What it lies on** (`onto`): a shape that holds the whole of it, and is no more than half the canvas, is framed with it, or its colour alone would fill the view.
+- **Measured anew** each time the drawer goes up; and, with no finger down and the drawer at rest, where it is played past the edge of the view or an edit leaves it past the edge or lost in it (`outgrown`). The view eases there. Under a finger it holds still.
+- Checked in a browser emulating a phone, at each height both ways, chosen in the scene and in Edit alone, with a tap: a ring, a layout of discs, a disc, a layout that stands still. Not on a phone itself.
+
+### Step 446: Choir made again, and four more scenes that try the voice (the owner: "Revamp the choir scene to be more expressive and melodic. It should be a test of the voice feature, and create several more case studies to see what could be improved"; "The shapes can be more visually impressive or placed in a more appealing contezt")
 
 - **Choir**: six singers by candlelight under a rose window, one song of 32 notes in six parts in a harmony of its own. Each singer has a chart (quiet, singing, breathing) that hears only the two beside it, so a song spreads, dies out and comes round; all six light the window.
 - **Whales** answer what the other sang two seconds before, slide and all. **Fireflies** hurry one another by a flash and fall into time. **Wind bells** are pendulums that ring through the middle, and light a lantern. **Drums** keep a beat tapped four times evenly, at its pace, and call the others in by routes, a bar apart.
