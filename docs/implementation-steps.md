@@ -5454,3 +5454,10 @@ All of it is in `docs/three-practices.md`: what was in line already, what was pu
 - **A still gives its buffers back** once drawn.
 
 Checked: type check, tests (`test/three.test.ts`), build, bench as before. Every scene drawn in r187 and r188 before the changes to it: on WebGPU the same to the pixel in all 41; on WebGL in 39, the other two within 1 of 255 in a few pixels. Not tried on a real phone.
+
+### Step 440: the image scenes finished (the owner: "some of the scenes, like afternoon, seem unpolished or unfinished", with a picture of it in a very wide window)
+
+- **What is behind a scene is wider than any window** (`backdrop`, `ridge` in `web/scenes/pictured.ts`): Afternoon's wall and Cloud's sky ended at 877 pixels, and Afternoon's cloud, waiting beside the scene, showed where the wall did not reach. Now it fades in from nothing.
+- **Afternoon made again**: only light on a wall, and in it the shadow of a vase of leaves, which sway and are blown by a tap. Shadows are laid by `darken` in the wall's own colour, so where two cross it is no darker. Each hour colours the wall, the light and the shadows, and has its sounds (birds, crickets).
+- **Ground, and light on things**: hills under Storm and Cloud, a dish and lit wax for Candles, stones round Campfire, a shaded bowl in Incense, Heart lit from above in place of a second heart inside it.
+- A scene is looked at in a wide window as well as on a phone before it is done.

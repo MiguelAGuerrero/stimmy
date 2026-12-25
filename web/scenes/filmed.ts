@@ -11,7 +11,7 @@ import { FILMS, soundNumber, type ImageName } from "../../src/library/index.ts";
 import type { EntityDefinition } from "../../src/scene/index.ts";
 import { BEHAVIOURS } from "../sources/voice.ts";
 import { after, chartBy, colour, HELD, heldFor, LETS_GO, looks, played, TAPPED, TAPS } from "./build.ts";
-import { each, everywhere, picture, sceneOf, sounding } from "./pictured.ts";
+import { backdrop, each, everywhere, picture, ridge, sceneOf, sounding } from "./pictured.ts";
 
 /** A film going round at `pace` times the pace it was made, `from` so far in. */
 const rolling = (name: ImageName, pace = 1, from: number | string = 0) => `time * ${pace / FILMS[name]!.lasts} + ${from}`;
@@ -23,19 +23,31 @@ const rolling = (name: ImageName, pace = 1, from: number | string = 0) => `time 
 
 const log = (angle: number, light: number) =>
   ({ kind: "free", properties: { radius: { rest: 84 }, corners: { rest: 4 }, stretch: { rest: 1.4 }, tall: { rest: 0.24 }, rounding: { rest: 9 }, angle: { rest: angle }, y: { rest: 162 }, ...colour("fill", light, 0.05, 40) } });
+/** Half a ring of stones round it, from `from` degrees: those behind it, or those before. */
+const stones = (count: number, from: number) => ({
+  count,
+  path: { y: 176 },
+  steps: [{ set: { way: `rad(${from} + 180 * (i + 0.5) / count)`, x: "134 * cos(way)", y: "42 * sin(way)", angle: "14 * (hash - 0.5)" } }],
+  each: {
+    stone: { kind: "form", properties: { radius: "21 + 6 * hash", points: 4, pinch: 2.4, round: 2.6, tall: 0.72, "fill.l": from === 0 ? 0.22 : 0.3, "fill.c": 0.035, "fill.h": 35 } },
+  },
+});
 const FIRE = {
   components: {
     reach: everywhere,
     ground: { kind: "glow", properties: { spread: { rest: 90 }, stretch: { rest: 1.5 }, tall: { rest: 0.9 }, strength: { rest: 0.22 }, y: { rest: 150 }, ...colour("fill", 0.55, 0.17, 38) } },
     air: { kind: "glow", properties: { spread: { rest: 130 }, strength: { rest: 0.06 }, y: { rest: 40 }, ...colour("fill", 0.55, 0.17, 45) } },
+    bed: { kind: "disc", properties: { radius: { rest: 128 }, tall: { rest: 0.3 }, y: { rest: 176 }, ...colour("fill", 0.13, 0.04, 35) } },
     left: log(17, 0.2),
     right: log(-15, 0.26),
     coals: { kind: "glow", blend: "add", properties: { spread: { rest: 30 }, stretch: { rest: 2.2 }, tall: { rest: 0.7 }, strength: { rest: 0.7 }, y: { rest: 142 }, ...colour("fill", 0.65, 0.22, 35) } },
     crackle: sounding("fire", 0.12, 5000),
     wood: played({ slots: { touch: { how: "Once", spot: "hit" } }, bends: { across: [{ to: "pitch", amount: 0.3 }], strength: [{ to: "loudness", amount: 0.6 }] } }, undefined, { level: 0.45, note: 48, wave: soundNumber("wood"), bright: 4000 }),
   },
-  order: ["reach", "ground", "air", "smoke", "flames", "left", "right", "coals", "sparks", "thrown"],
+  order: ["reach", "ground", "air", "smoke", "bed", "back", "flames", "left", "right", "coals", "front", "sparks", "thrown"],
   arrangements: {
+    back: stones(7, 180),
+    front: stones(7, 0),
     smoke: {
       count: 1,
       path: { y: 40, opacity: 0.5 },
@@ -79,7 +91,7 @@ const FIRE = {
   links: [],
   racks: {
     burns: looks("", "burning", "coals", [{ to: "flames (path).scale", scale: 0.65 }, { to: "flames (path).opacity", scale: 0.8 }, { to: "ground.strength", scale: 0.35 }, { to: "air.strength", scale: 0.2 }, { to: "sparks (path).rate", scale: 3 }, { to: "crackle.level", scale: 0.25 }]),
-    roars: looks("", "roaring", "coals", [{ to: "flames (path).scale", scale: 1.15 }, { to: "flames (path).opacity", scale: 0.85 }, { to: "ground.strength", scale: 0.6 }, { to: "ground.spread", scale: 40 }, { to: "air.strength", scale: 0.45 }, { to: "smoke (path).y", scale: -70 }, { to: "sparks (path).rate", scale: 14 }, { to: "crackle.level", scale: 0.55 }, { to: "crackle.note", scale: -4 }]),
+    roars: looks("", "roaring", "coals", [{ to: "flames (path).scale", scale: 1.15 }, { to: "flames (path).opacity", scale: 0.85 }, { to: "ground.strength", scale: 0.6 }, { to: "ground.spread", scale: 40 }, { to: "air.strength", scale: 0.45 }, { to: "smoke (path).y", scale: -70 }, { to: "sparks (path).rate", scale: 14 }, { to: "back › stone (each).fill.l", scale: 0.12 }, { to: "crackle.level", scale: 0.55 }, { to: "crackle.note", scale: -4 }]),
     struck: { ...TAPPED, on: "coals", knobs: { rise: 0.04, fall: 0.6 }, moves: [{ to: "flames (path).scale", scale: 0.16 }, { to: "ground.strength", scale: 0.3 }, { to: "coals.spread", scale: 16 }, { to: "thrown (path).rate", scale: 70 }] },
     leans: { behaviour: "eases", on: "coals", in: { to: "dragAcross" }, knobs: { time: 0.25 }, moves: [{ to: "flames (path).angle", scale: 24 }, { to: "smoke (path).angle", scale: 14 }, { to: "sparks (path).angle", scale: 28 }] },
     glows: { behaviour: "breathes", on: "coals", knobs: { period: 3.1 }, moves: [{ to: "coals.strength", scale: 0.25 }, { to: "ground.spread", scale: 9 }] },
@@ -155,11 +167,14 @@ const BOWL = {
     stick: { kind: "line", properties: { length: { rest: 92 }, width: { rest: 3 }, angle: { rest: -90 }, y: { rest: 174 }, ...colour("fill", 0.5, 0.07, 50) } },
     tip: { kind: "glow", blend: "add", properties: { radius: { rest: 2.5 }, spread: { rest: 9 }, strength: { rest: 0.9 }, y: { rest: 82 }, ...colour("fill", 0.72, 0.2, 40) } },
     bowl: { kind: "form", properties: { radius: { rest: 62 }, points: { rest: 4 }, pinch: { rest: 3 }, round: { rest: 3 }, tall: { rest: 0.6 }, y: { rest: 200 }, ...colour("fill", 0.36, 0.06, 190) } },
+    sheen: { kind: "glow", clip: "inside", properties: { spread: { rest: 30 }, tall: { rest: 1.2 }, x: { rest: -26 }, y: { rest: 198 }, strength: { rest: 0.4 }, ...colour("fill", 0.72, 0.08, 180) } },
+    ash: { kind: "disc", properties: { radius: { rest: 50 }, tall: { rest: 0.17 }, y: { rest: 172 }, ...colour("fill", 0.24, 0.04, 200) } },
+    under: { kind: "glow", properties: { spread: { rest: 70 }, stretch: { rest: 2 }, tall: { rest: 0.24 }, y: { rest: 234 }, strength: { rest: 0.4 }, ...colour("fill", 0.4, 0.08, 195) } },
     rim: { kind: "disc", properties: { radius: { rest: 57 }, tall: { rest: 0.2 }, y: { rest: 171 }, ...colour("fill", 0.5, 0.07, 185) } },
     rings: played({ slots: { touch: { how: "Once", spot: "hit" }, go: { how: "Echo", spot: "hit" } }, bends: { across: [{ to: "pitch", amount: 0.3 }] } }, undefined, { level: 0.55, note: 57, wave: soundNumber("bowl"), bright: 7000 }),
     hush: sounding("wind", 0.05, 2600),
   },
-  order: ["reach", "room", "waves", "far", "smoke", "stick", "tip", "bowl", "rim", "mist"],
+  order: ["reach", "room", "far", "under", "waves", "smoke", "bowl", "sheen", "rim", "ash", "stick", "tip", "mist"],
   arrangements: {
     // The same film twice, the one behind wider and turned over.
     smoke: {
@@ -176,16 +191,16 @@ const BOWL = {
       each: { wave: { ...each("ripple", [0.85, 0.08, 185], [0.45, 0.12, 200], { frame: 0, radius: "50 + 260 * sqrt(t)", tall: 0.32, alpha: "0.6 * (1 - t) ^ 2" }), blend: "add" } },
     },
     far: {
-      count: 3,
+      count: 5,
       path: { opacity: 0.25 },
-      steps: [{ set: { x: "150 * (i - 1) + 24 * sin(time * 0.2 + 2 * i)", y: "40 * (i % 2) - 60" } }],
+      steps: [{ set: { x: "210 * (i - 2) + 24 * sin(time * 0.2 + 2 * i)", y: "40 * (i % 2) - 60" } }],
       each: { bank: each("fog", [0.5, 0.06, "185 + 40 * i"], [0.2, 0.06, 230], { plays: rolling("fog", 0.3, "i / 3"), radius: 190, stretch: 1.3, alpha: 0.6 }) },
     },
     mist: {
-      count: 4,
+      count: 9,
       path: { y: 260, opacity: 0, blend: "screen" },
-      steps: [{ set: { x: "110 * (i - 1.5) + 30 * sin(time * 0.3 + i)", y: "24 * (i % 2)" } }],
-      each: { bank: each("fog", [0.75, 0.05, "180 + 35 * i"], [0.3, 0.08, 240], { plays: rolling("fog", 0.4, "i * 0.23"), radius: 165, stretch: 1.4, alpha: 0.8 }) },
+      steps: [{ set: { x: "125 * (i - 4) + 30 * sin(time * 0.3 + i)", y: "24 * (i % 2)" } }],
+      each: { bank: each("fog", [0.75, 0.05, "180 + 90 * wave(i / 8)"], [0.3, 0.08, 240], { plays: rolling("fog", 0.4, "i * 0.23"), radius: 165, stretch: 1.4, alpha: 0.8 }) },
     },
   },
   properties: {},
@@ -217,22 +232,32 @@ export const INCENSE = sceneOf("bowl", BOWL);
 const WRUNG = {
   components: {
     reach: everywhere,
-    sky: { kind: "free", properties: { radius: { rest: 620 }, corners: { rest: 4 }, ...colour("fill", 0.62, 0.09, 235) } },
+    sky: backdrop(0.6, 0.095, 240),
+    // Paler toward the land.
+    low: { kind: "glow", properties: { spread: { rest: 150 }, stretch: { rest: 8 }, strength: { rest: 0.75 }, y: { rest: 200 }, ...colour("fill", 0.88, 0.06, 215) } },
     sun: { kind: "glow", blend: "screen", properties: { spread: { rest: 170 }, strength: { rest: 0.3 }, x: { rest: 110 }, y: { rest: -230 }, ...colour("fill", 0.9, 0.09, 85) } },
     behind: picture("cloud", [0.97, 0.015, 80], [0.72, 0.05, 260], { radius: 92, stretch: 1.35, x: 72, y: -110 }),
     cloud: picture("cloud", [0.99, 0.012, 85], [0.68, 0.06, 265], { radius: 128, stretch: 1.25, x: -18, y: -60 }),
-    hill: { kind: "disc", properties: { radius: { rest: 420 }, stretch: { rest: 1.3 }, y: { rest: 595 }, ...colour("fill", 0.5, 0.11, 145) } },
     rain: sounding("rain", 0, 10000),
     birds: sounding("birds", 0.1, 10000),
     note: played({ slots: { touch: { how: "Once", spot: "hit" }, go: { how: "Arp", spot: "hit" } }, bends: { across: [{ to: "pitch", amount: 0.4 }] } }, undefined, { level: 0.4, note: 69, wave: soundNumber("kalimba"), bright: 6000 }),
   },
-  order: ["reach", "sky", "sun", "bow", "hill", "behind", "pours", "drops", "cloud"],
+  order: ["reach", "sky", "low", "sun", "wisps", "bow", "away", "beyond", "hill", "behind", "pours", "drops", "cloud"],
   arrangements: {
+    away: ridge(3, 128, 50, 0.7, 0.07, 180),
+    beyond: ridge(9, 165, 60, 0.61, 0.1, 158),
+    hill: ridge(14, 215, 60, 0.52, 0.12, 145),
+    // More of the same sky, a long way off, going by.
+    wisps: {
+      count: 9,
+      steps: [{ set: { x: "(230 * i + 6 * time) % 2070 - 1035", y: "-30 - 250 * hash" } }],
+      each: { wisp: each("cloud", [0.97, 0.02, 90], [0.78, 0.05, 240], { plays: "hash(i + 3)", radius: "34 + 34 * hash(i + 7)", stretch: 1.9, alpha: 0.6 }) },
+    },
     bow: {
       count: 7,
-      path: { y: 170, opacity: 0 },
+      path: { y: 190, opacity: 0 },
       steps: [],
-      each: { band: { kind: "ring", properties: { radius: "118 + 9 * i", width: 9.5, alpha: 0.7, "fill.l": 0.76, "fill.c": 0.13, "fill.h": "300 - 46 * i" } } },
+      each: { band: { kind: "ring", properties: { radius: "118 + 9 * i", width: 9.5, alpha: 0.6, "fill.l": 0.5, "fill.c": 0.13, "fill.h": "300 - 46 * i" } } },
     },
     pours: {
       count: 60,
@@ -261,8 +286,8 @@ const WRUNG = {
   links: [],
   racks: {
     turns: { behaviour: "spins", on: "cloud", in: { speed: 0.06 }, moves: [{ to: "cloud.plays", scale: 1 }, { to: "behind.plays", scale: 1 }] },
-    rains: looks("", "raining", "cloud", [{ to: "pours (path).rate", scale: 65 }, { to: "cloud.fill.l", scale: -0.28 }, { to: "cloud.shade.l", scale: -0.32 }, { to: "cloud.tall", scale: -0.2 }, { to: "cloud.stretch", scale: 0.12 }, { to: "behind.fill.l", scale: -0.32 }, { to: "behind.shade.l", scale: -0.3 }, { to: "sky.fill.l", scale: -0.27 }, { to: "sky.fill.c", scale: -0.04 }, { to: "hill.fill.l", scale: -0.2 }, { to: "hill.fill.c", scale: -0.05 }, { to: "sun.strength", scale: -0.3 }, { to: "rain.level", scale: 0.6 }, { to: "birds.level", scale: -0.1 }]),
-    clears: looks("", "after", "cloud", [{ to: "bow (path).opacity", scale: 0.9 }, { to: "bow (path).scale", scale: 0.08 }, { to: "sun.strength", scale: 0.3 }, { to: "sky.fill.l", scale: 0.05 }, { to: "hill.fill.l", scale: 0.08 }, { to: "cloud.fill.h", scale: -20 }, { to: "cloud.shade.h", scale: 50 }, { to: "birds.level", scale: 0.15 }]),
+    rains: looks("", "raining", "cloud", [{ to: "pours (path).rate", scale: 65 }, { to: "cloud.fill.l", scale: -0.28 }, { to: "cloud.shade.l", scale: -0.32 }, { to: "cloud.tall", scale: -0.2 }, { to: "cloud.stretch", scale: 0.12 }, { to: "behind.fill.l", scale: -0.32 }, { to: "behind.shade.l", scale: -0.3 }, { to: "sky.fill.l", scale: -0.27 }, { to: "sky.fill.c", scale: -0.04 }, ...["hill", "beyond", "away"].flatMap((it) => [{ to: `${it} › hill (each).fill.l`, scale: -0.24 }, { to: `${it} › hill (each).fill.c`, scale: -0.05 }]), { to: "low.strength", scale: -0.45 }, { to: "wisps (path).opacity", scale: -0.75 }, { to: "sun.strength", scale: -0.3 }, { to: "rain.level", scale: 0.6 }, { to: "birds.level", scale: -0.1 }]),
+    clears: looks("", "after", "cloud", [{ to: "bow (path).opacity", scale: 0.9 }, { to: "bow (path).scale", scale: 0.08 }, { to: "sun.strength", scale: 0.3 }, { to: "sky.fill.l", scale: 0.05 }, { to: "hill › hill (each).fill.l", scale: 0.07 }, { to: "beyond › hill (each).fill.l", scale: 0.05 }, { to: "cloud.fill.h", scale: -20 }, { to: "cloud.shade.h", scale: 50 }, { to: "birds.level", scale: 0.15 }]),
     springs: { ...TAPPED, on: "cloud", knobs: { rise: 0.08, fall: 0.6 }, moves: [{ to: "cloud.scale", scale: 0.12 }, { to: "behind.scale", scale: 0.08 }, { to: "drops (path).rate", scale: 22 }] },
     wrung: { ...HELD, on: "cloud", moves: [{ to: "cloud.scale", scale: -0.1 }] },
     pushed: { behaviour: "eases", on: "cloud", in: { to: "dragAcross" }, knobs: { time: 0.35 }, moves: [{ to: "cloud.x", scale: 70 }, { to: "behind.x", scale: 30 }, { to: "pours (path).x", scale: 70 }, { to: "drops (path).x", scale: 70 }] },

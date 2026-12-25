@@ -29,6 +29,16 @@ export const everywhere = { kind: "ring", properties: { radius: { rest: 300 }, a
 /** A sound that goes on by itself, as loud as its level. */
 export const sounding = (name: Sound, level: number, bright: number, note = 57) =>
   ({ kind: "voice", properties: { level: { rest: level }, wave: { rest: soundNumber(name) }, note: { rest: note }, bright: { rest: bright } } });
+/** What is behind it all, wider than any window. */
+export const backdrop = (l: number, c: number, h: number) =>
+  ({ kind: "free", properties: { radius: { rest: 700 }, corners: { rest: 4 }, stretch: { rest: 5 }, tall: { rest: 1.4 }, ...colour("fill", l, c, h) } } as const);
+/** Hills one beside another as far as any window goes, their tops about `y` down: `seed` makes them others. */
+export const ridge = (seed: number, y: number, high: number, l: number, c: number, h: number): Arrangement => ({
+  count: 11,
+  path: { y },
+  steps: [{ set: { x: `260 * (i - 5) + 90 * hash(i + ${seed})`, y: `460 + ${high} * hash(i + ${seed + 20})` } }],
+  each: { hill: { kind: "disc", properties: { radius: 460, stretch: `0.62 + 0.5 * hash(i + ${seed + 40})`, "fill.l": l, "fill.c": c, "fill.h": h } } },
+});
 const VERSION = "floor(4 * hash(throw * 7 + 8))";
 export const sceneOf = (name: string, definition: EntityDefinition): SceneDefinition => ({
   inputs: DEFAULT_INPUTS,
@@ -44,24 +54,26 @@ export const sceneOf = (name: string, definition: EntityDefinition): SceneDefini
 
 /** Cloud crossing from the left, a bank of it `y` down. */
 const bank = (y: number, high: number, size: number, speed: number, light: Lch, dark: Lch, shows: number): Arrangement => ({
-  count: 12,
-  emits: { life: 18, rate: 0.62 },
+  count: 26,
+  emits: { life: 18, rate: 1.4 },
   path: { y },
-  steps: [{ set: { x: `${speed} * (age - 9)`, y: `(hash(throw * 7 + 1) - 0.5) * ${high}`, angle: "40 * (hash(throw * 7 + 3) - 0.5) + 2 * age", version: VERSION } }],
+  steps: [{ set: { x: `${speed} * (age - 9) + 1100 * (hash(throw * 7 + 2) - 0.5)`, y: `(hash(throw * 7 + 1) - 0.5) * ${high}`, angle: "40 * (hash(throw * 7 + 3) - 0.5) + 2 * age", version: VERSION } }],
   each: { cloud: each("plume", light, dark, { frame: "version", radius: `${size} * (0.8 + 0.5 * hash(throw * 7 + 5))`, alpha: `${shows} * min(1, t * 5) * min(1, (1 - t) * 5)` }) },
 });
 const flicker = "(1 - t) * (0.35 + 0.65 * wave(age * 11))";
 const SKY = {
   components: {
     reach: everywhere,
-    dusk: { kind: "glow", properties: { spread: { rest: 190 }, stretch: { rest: 1.6 }, strength: { rest: 0.35 }, y: { rest: 190 }, ...colour("fill", 0.45, 0.1, 285) } },
-    flash: { kind: "glow", properties: { spread: { rest: 170 }, stretch: { rest: 1.4 }, strength: { rest: 0 }, y: { rest: -110 }, ...colour("fill", 0.8, 0.09, 280) } },
+    dusk: { kind: "glow", properties: { spread: { rest: 190 }, stretch: { rest: 3 }, strength: { rest: 0.4 }, y: { rest: 190 }, ...colour("fill", 0.45, 0.1, 285) } },
+    flash: { kind: "glow", properties: { spread: { rest: 180 }, stretch: { rest: 2.4 }, strength: { rest: 0 }, y: { rest: -110 }, ...colour("fill", 0.8, 0.09, 280) } },
     thunder: played({ slots: { rest: { how: "Breathe", spot: "release" }, touch: { how: "Fall", spot: "attack" }, hold: { how: "Freeze", spot: "release" } }, bends: { held: [{ to: "pitch", amount: -0.3 }] } }, undefined, { level: 0.4, note: 31, wave: 2, bright: 420 }),
     wind: sounding("wind", 0.08, 2200, 52),
     showers: sounding("rain", 0, 10000),
   },
-  order: ["reach", "dusk", "far", "flash", "strikes", "near", "rain"],
+  order: ["reach", "dusk", "far", "flash", "strikes", "near", "hills", "land", "rain"],
   arrangements: {
+    hills: ridge(1, 165, 60, 0.2, 0.05, 285),
+    land: ridge(5, 215, 50, 0.12, 0.035, 285),
     far: bank(-120, 130, 125, 22, [0.62, 0.05, 280], [0.2, 0.06, 285], 0.75),
     near: bank(-190, 70, 150, 34, [0.4, 0.05, 275], [0.09, 0.04, 285], 0.95),
     strikes: {
@@ -75,10 +87,10 @@ const SKY = {
       },
     },
     rain: {
-      count: 46,
+      count: 90,
       emits: { life: 0.9, rate: 0 },
       path: { y: -40 },
-      steps: [{ set: { x: "(hash(throw * 7 + 1) - 0.5) * 420 - 50 * age", y: "520 * age - 120 * hash(throw * 7 + 2)", angle: 6 } }],
+      steps: [{ set: { x: "(hash(throw * 7 + 1) - 0.5) * 900 - 50 * age", y: "520 * age - 120 * hash(throw * 7 + 2)", angle: 6 } }],
       each: { drop: { ...each("streak", [0.8, 0.05, 260], [0.5, 0.08, 270], { frame: 3, radius: 32, stretch: 0.35, alpha: "0.4 * min(1, t * 8) * min(1, (1 - t) * 5)" }), blend: "add" } },
     },
   },
@@ -93,9 +105,9 @@ const SKY = {
   },
   links: [],
   racks: {
-    strikes: { ...TAPPED, on: "flash", knobs: { rise: 0.03, fall: 0.7 }, moves: [{ to: "flash.strength", scale: 0.75 }] },
+    strikes: { ...TAPPED, on: "flash", knobs: { rise: 0.03, fall: 0.7 }, moves: [{ to: "flash.strength", scale: 0.75 }, { to: "hills › hill (each).fill.l", scale: 0.2 }, { to: "land › hill (each).fill.l", scale: 0.07 }] },
     gathers: looks("", "gathering", "flash", [{ to: "near (path).y", scale: 55 }, { to: "far (path).y", scale: 35 }, { to: "dusk.fill.l", scale: -0.2 }, { to: "far › cloud (each).fill.l", scale: -0.2 }, { to: "thunder.bright", scale: 500 }, { to: "wind.level", scale: 0.4 }, { to: "wind.note", scale: 5 }]),
-    breaks: looks("", "breaking", "flash", [{ to: "strikes (path).rate", scale: 1.5 }, { to: "rain (path).rate", scale: 50 }, { to: "near (path).y", scale: 30 }, { to: "flash.strength", scale: 0.16 }, { to: "dusk.fill.h", scale: -40 }, { to: "thunder.level", scale: 0.25 }, { to: "showers.level", scale: 0.6 }, { to: "wind.level", scale: 0.2 }]),
+    breaks: looks("", "breaking", "flash", [{ to: "strikes (path).rate", scale: 1.5 }, { to: "rain (path).rate", scale: 100 }, { to: "near (path).y", scale: 30 }, { to: "flash.strength", scale: 0.16 }, { to: "dusk.fill.h", scale: -40 }, { to: "thunder.level", scale: 0.25 }, { to: "showers.level", scale: 0.6 }, { to: "wind.level", scale: 0.2 }]),
     leans: { behaviour: "eases", on: "flash", in: { to: "dragAcross" }, knobs: { time: 0.4 }, moves: [{ to: "far (path).x", scale: 40 }, { to: "near (path).x", scale: 90 }] },
   },
   exposes: { properties: [], events: {} },
@@ -116,12 +128,17 @@ const candle = (note: number, tall: number, hue: number, lit = false) => ({
   components: {
     reach: { kind: "ring", properties: { radius: { rest: 62 }, tall: { rest: 2.6 }, alpha: { rest: 0 } } },
     pool: { kind: "glow", properties: { spread: { rest: 70 }, strength: { rest: 0.07 }, y: { rest: -tall / 2 - 34 }, ...colour("fill", 0.6, 0.16, hue) } },
-    wax: { kind: "free", properties: { radius: { rest: 34 }, corners: { rest: 4 }, stretch: { rest: 0.95 }, tall: { rest: tall / 48 }, rounding: { rest: 7 }, ...colour("fill", 0.3, 0.05, hue - 30) } },
-    lip: { kind: "disc", properties: { radius: { rest: 22 }, tall: { rest: 0.26 }, y: { rest: -tall / 2 + 5 }, ...colour("fill", 0.4, 0.07, hue - 25) } },
+    wax: { kind: "free", properties: { radius: { rest: 34 }, corners: { rest: 4 }, stretch: { rest: 0.95 }, tall: { rest: tall / 48 }, rounding: { rest: 7 }, ...colour("fill", 0.22, 0.055, hue - 30) } },
+    // Lit from within, near its flame.
+    melt: { kind: "glow", clip: "inside", properties: { spread: { rest: 34 }, tall: { rest: 1.3 }, strength: { rest: 0 }, y: { rest: -tall / 2 + 2 }, ...colour("fill", 0.8, 0.15, hue) } },
+    spill: { kind: "glow", properties: { spread: { rest: 58 }, stretch: { rest: 1.5 }, tall: { rest: 0.3 }, strength: { rest: 0.05 }, y: { rest: tall / 2 + 6 }, ...colour("fill", 0.6, 0.15, hue) } },
+    dish: { kind: "disc", properties: { radius: { rest: 44 }, tall: { rest: 0.26 }, y: { rest: tall / 2 + 1 }, ...colour("fill", 0.2, 0.035, hue - 20) } },
+    hollow: { kind: "disc", properties: { radius: { rest: 38 }, tall: { rest: 0.24 }, y: { rest: tall / 2 - 1 }, ...colour("fill", 0.13, 0.03, hue - 20) } },
+    lip: { kind: "disc", properties: { radius: { rest: 22 }, tall: { rest: 0.26 }, y: { rest: -tall / 2 + 5 }, ...colour("fill", 0.29, 0.07, hue - 25) } },
     wick: { kind: "line", properties: { length: { rest: 13 }, width: { rest: 2 }, angle: { rest: -90 }, alpha: { rest: 0.35 }, y: { rest: -tall / 2 + 3 }, ...colour("fill", 0.6, 0.12, hue) } },
     voice: played({ ...BEHAVIOURS.Pluck!, slots: { ...BEHAVIOURS.Pluck!.slots, hold: { how: "Freeze", spot: "release" } } }, undefined, { level: 0.5, note, wave: 1, bright: 1800 }),
   },
-  order: ["reach", "pool", "wax", "lip", "wick", "smoke", "flame"],
+  order: ["reach", "pool", "spill", "dish", "hollow", "wax", "melt", "lip", "wick", "smoke", "flame"],
   arrangements: {
     smoke: {
       count: 12,
@@ -136,8 +153,8 @@ const candle = (note: number, tall: number, hue: number, lit = false) => ({
       path: { y: -tall / 2 - 34, opacity: 0 },
       steps: [{ set: { gust: `wave(time * 0.7 + i / 2 + ${note} / 7)` } }],
       each: {
-        body: { ...each("candle", [0.93, 0.12, hue + 22], [0.55, 0.2, hue - 12], { frame: "i", radius: 52, tall: "0.92 + 0.16 * wave(time * 2.3 + i / 2)", angle: "7 * (wave(time * 0.9 + i / 3) - 0.5)", alpha: "0.35 + 0.5 * gust" }), blend: "add" },
-        core: { ...each("candle", [1, 0.03, 95], [0.7, 0.16, hue + 15], { frame: "i", y: 11, radius: 28, alpha: "0.3 + 0.5 * gust" }), blend: "add" },
+        body: { ...each("candle", [0.8, 0.16, hue + 18], [0.42, 0.18, hue - 14], { frame: "i", radius: 52, tall: "0.92 + 0.16 * wave(time * 2.3 + i / 2)", angle: "7 * (wave(time * 0.9 + i / 3) - 0.5)", alpha: "0.35 + 0.5 * gust" }), blend: "add" },
+        core: { ...each("candle", [0.88, 0.12, 88], [0.5, 0.16, hue + 12], { frame: "i", y: 11, radius: 28, alpha: "0.3 + 0.5 * gust" }), blend: "add" },
       },
     },
   },
@@ -151,7 +168,7 @@ const candle = (note: number, tall: number, hue: number, lit = false) => ({
   },
   links: [],
   racks: {
-    burns: looks("", "lit", "wax", [{ to: "flame (path).opacity", scale: 1 }, { to: "pool.strength", scale: 0.5 }, { to: "wax.fill.l", scale: 0.16 }, { to: "wax.fill.c", scale: 0.06 }, { to: "lip.fill.l", scale: 0.42 }, { to: "lip.fill.c", scale: 0.07 }, { to: "wick.alpha", scale: 0.65 }]),
+    burns: looks("", "lit", "wax", [{ to: "flame (path).opacity", scale: 1 }, { to: "pool.strength", scale: 0.5 }, { to: "wax.fill.l", scale: 0.13 }, { to: "wax.fill.c", scale: 0.05 }, { to: "melt.strength", scale: 0.75 }, { to: "spill.strength", scale: 0.4 }, { to: "dish.fill.l", scale: 0.14 }, { to: "dish.fill.c", scale: 0.05 }, { to: "lip.fill.l", scale: 0.45 }, { to: "lip.fill.c", scale: 0.07 }, { to: "wick.alpha", scale: 0.65 }]),
     smokes: looks("", "smoking", "wax", [{ to: "smoke (path).rate", scale: 6 }]),
     swells: { ...HELD, on: "wax", moves: [{ to: "flame (path).scale", scale: 0.35 }, { to: "flame (path).y", scale: -14 }, { to: "pool.spread", scale: 34 }] },
     leans: { behaviour: "eases", on: "wax", in: { to: "dragAcross" }, knobs: { time: 0.12 }, moves: [{ to: "flame (path).angle", scale: 26 }, { to: "flame (path).x", scale: 9 }] },
@@ -227,60 +244,110 @@ export const SIGIL = sceneOf("seal", SEAL);
 
 // ---------------------------------------------------------------- Afternoon
 //
-//   a tap     the hour goes on: noon, evening, night, morning
+// Nothing in the room is seen but its light: a window's on the wall, and in it
+// the shadow of a vase of leaves.
+//
+//   a tap     wind in the leaves, and the hour goes on: evening, night, morning
 //   a hold    a cloud goes over the sun
 //   a drag    the light slides along the wall
 
+/** The wall with no light on it, which is what a shadow is: where two cross it is no darker. */
+const UNLIT: Lch = [0.37, 0.065, 46];
+const shadow = { "fill.l": UNLIT[0], "fill.c": UNLIT[1], "fill.h": UNLIT[2] };
+const CAST = ["vase › body (each)", "vase › neck (each)", "leaves › leaf (each)", "leaves › soft (each)", "stems › stem (each)"] as const;
+/** An hour: what it adds to the wall, and to the light on it, each a lightness, a colourfulness and a hue. */
+const hour = (state: string, wall: Lch, light: Lch, more: readonly { readonly to: string; readonly scale: number }[]) =>
+  looks("", state, "light", [
+    ...(["l", "c", "h"] as const).flatMap((part, k) => [
+      ...["wall", "warm", ...CAST].map((it) => ({ to: `${it}.fill.${part}`, scale: wall[k]! })),
+      ...["light.fill", "light.shade", "haze.fill", "haze.shade"].map((it) => ({ to: `${it}.${part}`, scale: light[k]! })),
+    ]),
+    ...more,
+  ]);
+/** The light goes along the wall, and the shadows in it. */
+const along = (scale: number) => ["light.x", "haze.x", "vase (path).x", "leaves (path).x", "stems (path).x"].map((to) => ({ to, scale }));
+// Three branches of nine leaves: which branch, how far up it, how far it leans.
+const BRANCH = "-30 + 30 * branch + 2.6 * sin(0.8 * time + 1.7 * branch)";
 const ROOM = {
   components: {
     reach: everywhere,
-    wall: { kind: "free", properties: { radius: { rest: 620 }, corners: { rest: 4 }, ...colour("fill", 0.27, 0.04, 45) } },
-    warm: { kind: "glow", properties: { spread: { rest: 150 }, strength: { rest: 0.14 }, ...colour("fill", 0.6, 0.12, 60) } },
-    shelf: { kind: "free", properties: { radius: { rest: 100 }, corners: { rest: 4 }, stretch: { rest: 1.9 }, tall: { rest: 0.1 }, y: { rest: 150 }, ...colour("fill", 0.17, 0.03, 35) } },
-    vase: { kind: "form", properties: { radius: { rest: 46 }, points: { rest: 4 }, pinch: { rest: 3 }, round: { rest: 3 }, tall: { rest: 1.15 }, x: { rest: -52 }, y: { rest: 93 }, ...colour("fill", 0.36, 0.05, 215) } },
-    neck: { kind: "free", parent: "vase", properties: { radius: { rest: 21 }, corners: { rest: 4 }, stretch: { rest: 0.9 }, tall: { rest: 1.3 }, y: { rest: -56 }, rounding: { rest: 4 }, ...colour("fill", 0.32, 0.05, 215) } },
-    fruit: { kind: "disc", properties: { radius: { rest: 25 }, x: { rest: 52 }, y: { rest: 117 }, ...colour("fill", 0.42, 0.11, 45) } },
-    // Laid over the wall and what is on the shelf alike: they are lit, not painted.
-    light: { ...picture("window", [0.74, 0.035, 75], [0.4, 0.06, 60], { frame: 1, radius: 195, stretch: 0.85, angle: 14, x: 10, y: -10, alpha: 0.85 }), blend: "dodge" },
-    shine: { ...picture("window", [0.8, 0.09, 72], [0.4, 0.1, 50], { frame: 1, radius: 195, stretch: 0.85, angle: 14, x: 10, y: -10, alpha: 0.3 }), blend: "screen" },
-    shade: { kind: "free", blend: "multiply", properties: { radius: { rest: 620 }, corners: { rest: 4 }, alpha: { rest: 0 }, ...colour("fill", 0.35, 0.09, 275) } },
-    voice: played({ slots: { rest: MUSES, touch: { how: "Once", spot: "hit" }, hold: { how: "Sustain", spot: "release" } }, bends: { up: [{ to: "brightness", amount: 0.5 }] } }, undefined, { level: 0.35, note: 65, wave: 1, bright: 1500 }),
+    wall: backdrop(0.4, 0.065, 48),
+    warm: { kind: "glow", blend: "screen", properties: { spread: { rest: 240 }, strength: { rest: 0.3 }, y: { rest: -30 }, ...colour("fill", 0.5, 0.09, 55) } },
+    // The light twice, the wider fainter: its edge is as soft as a far window's.
+    haze: { ...picture("window", [0.89, 0.1, 82], [0.89, 0.1, 82], { frame: 0, radius: 236, angle: 8, y: -14, alpha: 0.12 }), blend: "screen" },
+    light: picture("window", [0.89, 0.1, 82], [0.89, 0.1, 82], { frame: 0, radius: 228, angle: 8, y: -14, alpha: 0.88 }),
+    voice: played({ slots: { rest: MUSES, touch: { how: "Once", spot: "hit" }, hold: { how: "Sustain", spot: "release" } }, bends: { up: [{ to: "brightness", amount: 0.5 }] } }, undefined, { level: 0.4, note: 65, wave: soundNumber("keys"), bright: 4200, space: 0.5 }),
+    outside: sounding("birds", 0.06, 9000),
+    dark: sounding("crickets", 0, 9000),
   },
-  order: ["reach", "wall", "warm", "shelf", "neck", "vase", "fruit", "light", "shine", "clouds", "shade", "dust"],
+  order: ["reach", "wall", "warm", "haze", "light", "stems", "leaves", "vase", "clouds", "dust"],
   arrangements: {
-    // Their shadows: multiplied, as shadows are, all three as one.
-    clouds: {
+    vase: {
+      count: 1,
+      path: { y: 116, scale: 0.88, blend: "darken", opacity: 0.94 },
+      steps: [],
+      each: {
+        body: { kind: "form", properties: { radius: 52, points: 4, pinch: 3, round: 3, tall: 1.05, ...shadow } },
+        neck: { kind: "free", properties: { radius: 24, corners: 4, stretch: 0.8, tall: 1.5, y: -54, rounding: 5, ...shadow } },
+      },
+    },
+    leaves: {
+      count: 27,
+      path: { y: 60, scale: 0.88, blend: "darken", opacity: 0.94 },
+      steps: [
+        { set: { branch: "floor(i / 9)", up: "i % 9" } },
+        { set: { out: "44 + 21 * up", lean: `${BRANCH} + 1.4 * (branch - 1) * up`, side: "(2 * (i % 2) - 1) * (up < 7.5)" } },
+        { set: { x: "out * sin(rad(lean))", y: "-1 * out * cos(rad(lean))", angle: "lean - 90 + 48 * side + 5 * sin(1.6 * time + 2.1 * i)", size: "24 - 1.1 * up + 5 * hash" } },
+      ],
+      each: {
+        // Its edge soft, as the light's: the leaf again, wider and fainter.
+        soft: { kind: "ribbon", properties: { radius: "size * 1.08", x: "size", width: "size * sin(pi * along) + 4", rise: "size * 0.16 * sin(pi * along)", alpha: 0.4, ...shadow } },
+        leaf: { kind: "ribbon", properties: { radius: "size", x: "size", width: "size * 0.85 * sin(pi * along)", rise: "size * 0.16 * sin(pi * along)", ...shadow } },
+      },
+    },
+    stems: {
       count: 3,
-      path: { x: -640, blend: "multiply" },
-      steps: [{ set: { x: "150 * (i - 1)", y: "90 * (i % 2) - 60", angle: "70 * i" } }],
-      each: { cloud: each("plume", [0.5, 0.05, 270], [0.25, 0.06, 280], { frame: "i", radius: 260, alpha: 0.9 }) },
+      path: { y: 60, scale: 0.88, blend: "darken", opacity: 0.94 },
+      steps: [
+        { set: { branch: "i" } },
+        { set: { angle: `${BRANCH} - 90` } },
+      ],
+      each: { stem: { kind: "ribbon", properties: { radius: 112, x: 100, width: "5 - 3 * along", rise: "40 * (i - 1) * along ^ 2", ...shadow } } },
+    },
+    // Their shadows: multiplied, as shadows are, all as one, and gone where there is none.
+    clouds: {
+      count: 9,
+      path: { x: -170, blend: "multiply", opacity: 0 },
+      steps: [{ set: { x: "190 * (i - 4) + 14 * sin(0.3 * time + i)", y: "90 * (i % 2) - 60", angle: "70 * i" } }],
+      each: { cloud: each("plume", [0.5, 0.05, 270], [0.25, 0.06, 280], { frame: "i % 4", radius: 260, alpha: 0.8 }) },
     },
     dust: {
-      count: 20,
-      emits: { life: 8, rate: 2.4 },
-      steps: [{ set: { x: "(hash(throw * 7 + 1) - 0.5) * 300 + 22 * sin(0.5 * age + throw)", y: "(hash(throw * 7 + 2) - 0.6) * 340 + 9 * age" } }],
-      each: { mote: { ...each("glimmer", [1, 0.04, 90], [0.8, 0.1, 70], { frame: 2, radius: "5 + 6 * hash(throw * 3)", alpha: "0.8 * min(1, t * 4) * min(1, (1 - t) * 4) * wave(0.35 * age + hash(throw))" }), blend: "add" } },
+      count: 30,
+      emits: { life: 9, rate: 3.2 },
+      steps: [{ set: { x: "(hash(throw * 7 + 1) - 0.5) * 290 + 20 * sin(0.4 * age + throw)", y: "(hash(throw * 7 + 2) - 0.6) * 380 + 8 * age" } }],
+      each: { mote: { kind: "glow", blend: "add", properties: { spread: "2 + 2.5 * hash(throw * 5)", strength: "0.75 * min(1, t * 4) * min(1, (1 - t) * 4) * wave(0.3 * age + hash(throw))", "fill.l": 0.95, "fill.c": 0.07, "fill.h": 85 } } },
     },
   },
   properties: {},
   nodes: {},
   charts: {
     "": chartBy({
-      afternoon: { at: [0, 0], comes: 2.2, goes: [{ to: "evening", when: TAPPED_ONLY, all: true }] },
-      evening: { at: [240, 0], comes: 2.2, goes: [{ to: "night", when: TAPPED_ONLY, all: true }] },
-      night: { at: [240, 180], comes: 2.2, goes: [{ to: "morning", when: TAPPED_ONLY, all: true }] },
-      morning: { at: [0, 180], comes: 2.2, goes: [{ to: "afternoon", when: TAPPED_ONLY, all: true }] },
+      afternoon: { at: [0, 0], comes: 3, goes: [{ to: "evening", when: TAPPED_ONLY, all: true }] },
+      evening: { at: [240, 0], comes: 3, goes: [{ to: "night", when: TAPPED_ONLY, all: true }] },
+      night: { at: [240, 180], comes: 3, goes: [{ to: "morning", when: TAPPED_ONLY, all: true }] },
+      morning: { at: [0, 180], comes: 3, goes: [{ to: "afternoon", when: TAPPED_ONLY, all: true }] },
     }),
   },
   links: [],
   racks: {
-    evening: looks("", "evening", "vase", [...["light", "shine"].flatMap((it) => [{ to: `${it}.fill.h`, scale: -48 }, { to: `${it}.fill.c`, scale: 0.1 }, { to: `${it}.angle`, scale: 16 }, { to: `${it}.x`, scale: 45 }, { to: `${it}.tall`, scale: 0.25 }]), { to: "shine.alpha", scale: 0.12 }, { to: "shade.alpha", scale: 0.35 }, { to: "shade.fill.h", scale: 60 }, { to: "voice.note", scale: -5 }]),
-    night: looks("", "night", "vase", [...["light", "shine"].flatMap((it) => [{ to: `${it}.fill.h`, scale: 165 }, { to: `${it}.fill.l`, scale: -0.12 }, { to: `${it}.angle`, scale: -30 }, { to: `${it}.x`, scale: -30 }]), { to: "light.alpha", scale: -0.25 }, { to: "shade.alpha", scale: 0.85 }, { to: "voice.note", scale: -12 }, { to: "voice.bright", scale: -700 }]),
-    morning: looks("", "morning", "vase", [...["light", "shine"].flatMap((it) => [{ to: `${it}.fill.h`, scale: 25 }, { to: `${it}.fill.c`, scale: -0.02 }, { to: `${it}.angle`, scale: -24 }, { to: `${it}.x`, scale: -55 }, { to: `${it}.y`, scale: -20 }]), { to: "shade.alpha", scale: 0.12 }, { to: "voice.note", scale: 7 }]),
-    clouded: { behaviour: "eases", on: "vase", in: { to: "note" }, knobs: { time: 0.9 }, moves: [{ to: "clouds (path).x", scale: 640 }, { to: "light.alpha", scale: -0.45 }, { to: "shine.alpha", scale: -0.16 }] },
-    slides: { behaviour: "eases", on: "vase", in: { to: "dragAcross" }, knobs: { time: 0.25 }, moves: [{ to: "light.x", scale: 80 }, { to: "shine.x", scale: 80 }] },
-    stirs: { ...TAPPED, on: "vase", knobs: { rise: 0.1, fall: 1 }, moves: [{ to: "dust (path).scale", scale: 0.12 }] },
-    sways: { behaviour: "breathes", on: "vase", knobs: { period: 9 }, moves: [{ to: "light.angle", scale: 1.5 }, { to: "shine.angle", scale: 1.5 }] },
+    evening: hour("evening", [-0.09, 0.025, -34], [-0.11, 0.055, -40], [...along(34), { to: "light.angle", scale: 10 }, { to: "haze.angle", scale: 10 }, { to: "voice.note", scale: -5 }, { to: "outside.level", scale: -0.04 }]),
+    night: hour("night", [-0.2, 0.0, -136], [-0.27, -0.03, -190], [...along(-26), { to: "light.angle", scale: -17 }, { to: "haze.angle", scale: -17 }, { to: "voice.note", scale: -12 }, { to: "voice.bright", scale: -2400 }, { to: "outside.level", scale: -0.06 }, { to: "dark.level", scale: 0.12 }]),
+    morning: hour("morning", [0.1, -0.03, 32], [0.06, -0.045, 14], [...along(-38), { to: "light.angle", scale: -13 }, { to: "haze.angle", scale: -13 }, { to: "voice.note", scale: 7 }, { to: "outside.level", scale: 0.12 }]),
+    clouded: { behaviour: "eases", on: "light", in: { to: "note" }, knobs: { time: 0.9 }, moves: [{ to: "clouds (path).x", scale: 170 }, { to: "clouds (path).opacity", scale: 0.85 }, { to: "light.alpha", scale: -0.55 }, { to: "haze.alpha", scale: -0.08 }] },
+    slides: { behaviour: "eases", on: "light", in: { to: "dragAcross" }, knobs: { time: 0.25 }, moves: along(70) },
+    // The leaves first, and the branches after them.
+    stirs: { ...TAPPED, on: "light", knobs: { rise: 0.18, fall: 1.5 }, moves: [{ to: "leaves › leaf (each).angle", scale: 24 }, { to: "leaves › soft (each).angle", scale: 24 }, { to: "leaves (path).angle", scale: 6 }, { to: "stems (path).angle", scale: 6 }, { to: "dust (path).x", scale: 26 }] },
+    sways: { behaviour: "breathes", on: "light", knobs: { period: 9 }, moves: [{ to: "light.angle", scale: 0.8 }, { to: "haze.angle", scale: 1.6 }] },
   },
   exposes: { properties: [], events: {} },
 } as const satisfies EntityDefinition;
@@ -297,11 +364,12 @@ const PULSE = {
     reach: everywhere,
     warmth: { kind: "glow", properties: { radius: { rest: 30 }, spread: { rest: 75 }, strength: { rest: 0.26 }, ...colour("fill", 0.55, 0.2, 5) } },
     heart: picture("heart", [0.86, 0.11, 15], [0.42, 0.2, 5], { radius: 92, frame: 0 }),
-    // Its gloss: the same picture smaller, laid on as light.
-    gloss: { ...picture("heart", [0.95, 0.06, 40], [0.5, 0.2, 340], { frame: 0, radius: 66, y: -6, alpha: 0.35 }), parent: "heart", blend: "screen" },
+    // The light on it, from above, and what comes back from under it.
+    gloss: { kind: "glow", parent: "heart", clip: "inside", properties: { spread: { rest: 26 }, stretch: { rest: 1.3 }, x: { rest: -34 }, y: { rest: -36 }, angle: { rest: -30 }, strength: { rest: 0.75 }, ...colour("fill", 0.97, 0.04, 40) } },
+    under: { kind: "glow", parent: "heart", clip: "inside", properties: { spread: { rest: 34 }, x: { rest: 26 }, y: { rest: 48 }, strength: { rest: 0.4 }, ...colour("fill", 0.7, 0.2, 340) } },
     voice: played(BEHAVIOURS.Heartbeat!, undefined, { level: 0.55, note: 38, wave: 0, bright: 600 }),
   },
-  order: ["reach", "warmth", "veils", "rings", "heart", "gloss", "sparks"],
+  order: ["reach", "warmth", "veils", "rings", "heart", "under", "gloss", "sparks"],
   arrangements: {
     veils: {
       count: 4,
@@ -336,7 +404,7 @@ const PULSE = {
     struck: { ...TAPPED, on: "heart", knobs: { rise: 0.06, fall: 0.45 }, moves: [{ to: "heart.scale", scale: 0.24 }, { to: "warmth.spread", scale: 40 }] },
     sounds: { behaviour: "follows", on: "heart", in: { value: "level of voice voice" }, moves: [{ to: "heart.scale", scale: 0.1 }, { to: "warmth.strength", scale: 0.25 }] },
     races: looks("", "racing", "heart", [{ to: "sparks (path).rate", scale: 16 }, { to: "rings (path).rate", scale: 1.5 }, { to: "heart.fill.h", scale: 40 }, { to: "heart.shade.h", scale: 22 }, { to: "warmth.fill.h", scale: 35 }, { to: "warmth.strength", scale: 0.25 }, { to: "voice.tempo", scale: 0.8 }]),
-    held: looks("", "held", "heart", [{ to: "heart.scale", scale: 0.2 }, { to: "heart.fill.h", scale: -35 }, { to: "heart.shade.h", scale: -55 }, { to: "warmth.fill.h", scale: -60 }, { to: "warmth.spread", scale: 45 }, { to: "gloss.alpha", scale: 0.4 }, { to: "veils (path).scale", scale: -0.25 }, { to: "voice.tempo", scale: -0.35 }]),
+    held: looks("", "held", "heart", [{ to: "heart.scale", scale: 0.2 }, { to: "heart.fill.h", scale: -35 }, { to: "heart.shade.h", scale: -55 }, { to: "warmth.fill.h", scale: -60 }, { to: "warmth.spread", scale: 45 }, { to: "gloss.strength", scale: 0.2 }, { to: "veils (path).scale", scale: -0.25 }, { to: "voice.tempo", scale: -0.35 }]),
     follows: { behaviour: "eases", on: "heart", in: { to: "dragAcross" }, knobs: { time: 0.15 }, moves: [{ to: "heart.angle", scale: 16 }, { to: "heart.x", scale: 30 }] },
   },
   exposes: { properties: [], events: {} },
