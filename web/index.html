@@ -2558,6 +2558,8 @@
       :is(.arrangement-panel, .focus-bar) .step-fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0; background: none; color: inherit; border: 0; font: inherit; text-align: left; }
       :is(.arrangement-panel, .focus-bar) .step-fold b { overflow-wrap: anywhere; }
       :is(.arrangement-panel, .focus-bar) .step-fold .sec-chev { flex: none; transition: transform 0.15s; }
+      /* A layout's step is a card, its knobs and which copies it is for under each other: never the chain of a link, which has the same class. */
+      :is(.arrangement-panel, .focus-bar) .chain-step:has(> .step-head) { display: block; }
       :is(.arrangement-panel, .focus-bar) .chain-step.folded .step-fold .sec-chev { transform: rotate(-90deg); }
       :is(.arrangement-panel, .focus-bar) .chain-step.folded > :not(.step-head) { display: none; }
       :is(.arrangement-panel, .focus-bar) .step-where { flex: none; padding: 1px 6px; border-radius: 8px; background: #1e2440; color: var(--accent); font-size: 11px; }
