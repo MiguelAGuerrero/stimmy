@@ -28,4 +28,5 @@ The `image` kind has a size, a picture, a version, how far it has dissolved, how
 - `plays` is how far through it is, 0 to 1: a value like any other, so a formula runs it (`time / 2.1`), an age (`t`, for one thrown), a motion (`spins`) or a state. A state leaving takes it back: Blast's explosion is drawn in again.
 - It is drawn between two of its frames, so 16 or 32 are enough to look smooth, at the cost of a second reading of the picture.
 - Light and cover as the others: a fire's brightness is its light, so its heart takes one colour and its smoke the other.
+- Images that come close together go to the graphics card at once (`sendTogether`, `web/render/images.ts`): each sending is of all eight layers.
 - The app keeps an image once a scene has asked for it, no longer all of them from the first visit: with films they are 1.1 MB.
