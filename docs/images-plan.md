@@ -39,3 +39,5 @@ The `image` kind has a size, a picture, a version, how far it has dissolved, how
 - Four scenes, `web/scenes/surfaces.ts`: Moonrise, Ink, Tide, Gilt. They are in the mockup too; the rest of its 17 are not made.
 - A shadow under each petal of a clipped ring took some ten times the drawing here; one disc's under the whole ring looks the same.
 - An `image` of eight kinds at most is drawn at a time in one scene, surfaces included.
+
+Ink's own images since (`web/render/images/ink.py`): a bloom is where ink has got to by a time, let loose at one point in paper that lets it through faster here than there (the shortest way to every point), so it feathers and dries darkest at its edge. A landscape is a surface one repeat high (`range`, `mountains` in `web/scenes/surfaces.ts`).
