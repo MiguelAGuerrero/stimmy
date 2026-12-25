@@ -273,7 +273,7 @@ How it works:
 
 **As built (the review of step 422 on):** a loop lasts as long as the time in Play it was made in (the owner: "I don't want loops to last beyond just a play session"): leaving Play fades it out and ends it, where it used to wait on its zone.
 
-## The stick (built, step 458)
+## The stick (built, step 459)
 
 One thumb under the scene bends what the other hand plays, only while it is pushed; mockup `docs/mockups/effect-gestures.html`. Up is a generator that runs while something is held (a roll), aside one that runs after it (an echo), down keeps the last beats played, and out past the rim leaves what sounds going by itself. A way holds a row of generators, so another musical structure is another row (`web/sources/stick.ts`).
 

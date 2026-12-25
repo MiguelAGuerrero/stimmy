@@ -28,6 +28,10 @@ export interface Playing {
   travelled(): number;
   /** Its speed: 1, as recorded; ½, half as fast (and an octave lower, as tape). */
   readonly rate: number;
+  /** The audio it plays, in the sound's seconds. */
+  readonly buffer: AudioBuffer;
+  /** How loud it was started, 0 to 1 and a little over: an echo's is less each time. */
+  readonly strength: number;
 }
 /** A part of a sound, in its seconds. */
 export interface Span {
@@ -265,7 +269,7 @@ export function createPlayer(): Player {
     // Seconds of the sound heard, at its speed. (A source's duration, given above, is already in the sound's own seconds.)
     const travelled = () => from - first + (ctx.currentTime - begun) * rate;
     const playing: Playing = {
-      id, start: first, end: last, from, loop, travelled, rate,
+      id, start: first, end: last, from, loop, travelled, rate, buffer, strength,
       position: () => first + (loop && length > 0 ? travelled() % length : Math.min(travelled(), length)),
     };
     const entry: Entry = { id, node, gain, playing, buffer, part, ended, ...(space === undefined ? {} : { space }) };

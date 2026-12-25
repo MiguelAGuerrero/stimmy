@@ -61,6 +61,10 @@ export interface Word extends InputDefinition {
   readonly chords?: Harmony;
   /** Where it is how long, in seconds, what the scene strikes takes to be heard: what is judged by ear goes by it. */
   readonly lags?: boolean;
+  /** Where it is what a sound is like as it is heard, read from the sound itself (web/sources/ear.ts): which part of that. */
+  readonly ear?: "lands" | "loud" | "high" | "rough";
+  /** Where it is what two fingers on one thing do together (web/two-fingers.ts): that there are two, how far apart they went, or how far round. */
+  readonly two?: "on" | "pinch" | "twist";
 }
 
 /** How fast a harmony's lean is given, a second: a chord's colour comes over several seconds, as its notes come one by one. */
@@ -80,6 +84,38 @@ export const LAG: Readonly<Record<string, Word>> = {
 };
 /** The input of the scene's that says so, if one does. */
 export const lagInput = (): string | undefined => Object.keys(defined).find((input) => (defined[input] as Partial<Word>).lags === true);
+
+/**
+ * For a scene to add to its inputs: what the sounds on its pad are like, read
+ * from each sound itself, so that another sound is another input. When one
+ * lands is its marks' to say; all that play at once are told as one
+ * (`createListener`, web/sources/ear.ts).
+ */
+export const HEARD: Readonly<Record<string, Word>> = {
+  heardHit: { shape: "moment", meaning: "a sound lands", label: "sound lands", ear: "lands" },
+  heardLoud: { shape: "level", meaning: "how loud what is heard is", label: "sound loudness", ear: "loud" },
+  heardHigh: { shape: "level", meaning: "how high it is, from a deep kick to a hat", label: "sound height", ear: "high" },
+  heardRough: { shape: "level", meaning: "how rough it is, from a pure tone to noise", label: "sound roughness", ear: "rough" },
+};
+/** The scene's inputs that say what is heard, each with what of it; empty for a scene that does not listen. */
+export const earInputs = (): readonly (readonly [string, NonNullable<Word["ear"]>])[] => (ears ??= Object.entries(defined).flatMap(([input, word]) => {
+  const { ear } = word as Partial<Word>;
+  return ear === undefined ? [] : [[input, ear] as const];
+}));
+let ears: readonly (readonly [string, NonNullable<Word["ear"]>])[] | undefined;
+
+/** For a scene to add to its inputs: a pinch and a twist, each from where the second finger came down, while `pinching`. */
+export const TWO_FINGERS: Readonly<Record<string, Word>> = {
+  pinching: { shape: "span", meaning: "two fingers on it", label: "two fingers", two: "on" },
+  pinch: { shape: "direction", meaning: "how far apart they have gone, or together", label: "pinch", two: "pinch" },
+  twist: { shape: "direction", meaning: "how far round they have gone", label: "twist", two: "twist" },
+};
+/** The scene's inputs that two fingers give, each with what of it. */
+export const twoInputs = (): readonly (readonly [string, NonNullable<Word["two"]>])[] => (twos ??= Object.entries(defined).flatMap(([input, word]) => {
+  const { two } = word as Partial<Word>;
+  return two === undefined ? [] : [[input, two] as const];
+}));
+let twos: readonly (readonly [string, NonNullable<Word["two"]>])[] | undefined;
 
 /** The scene's harmony, read once for the inputs in use: undefined for a scene without one. */
 let harmony: { readonly input: string; readonly harmony: Harmony } | undefined | null = null;
@@ -144,6 +180,8 @@ let defined: InputDefinitions = DEFAULT_INPUTS;
 /** Read `inputs` from now on: the scene's own. */
 export function useInputs(inputs: InputDefinitions): void {
   defined = inputs;
+  ears = undefined;
+  twos = undefined;
   harmony = null;
 }
 
@@ -210,7 +248,7 @@ export const isOfBeat = (input: string): boolean => wordOf(input)?.beat !== unde
 /** The inputs a sound may be given on their own: all but those another's event gives, and the scene's own. */
 export function soundWords(shape?: Shape): string[] {
   const given = new Set(inputNames().flatMap((name) => givenBy(name).slice(1)));
-  return inputNames(shape).filter((name) => !given.has(name) && !isLanding(name) && !isOfBeat(name));
+  return inputNames(shape).filter((name) => !given.has(name) && !isLanding(name) && !isOfBeat(name) && wordOf(name)?.ear === undefined && wordOf(name)?.two === undefined);
 }
 /** `word`'s colour and glyph where sounds are edited: its shape's, but a drag's its own, so it is not taken for a hold. */
 export const wordColour = (word: string): string => SHAPE_COLOURS[moves(word) ? "direction" : wordOf(word)?.shape ?? "level"];

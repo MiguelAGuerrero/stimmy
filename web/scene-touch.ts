@@ -9,8 +9,9 @@ import { foundIn } from "./found.ts";
 import { cameraRest, type View } from "./render/view.ts";
 import type { Surfaces } from "./surfaces.ts";
 import type { GestureOptions } from "./ui/gestures.ts";
-import type { Hand } from "./ui/hand.ts";
-import { givenBy, wordOf, type Word } from "./vocabulary.ts";
+import type { Hand, Place } from "./ui/hand.ts";
+import { createTwoFingers } from "./two-fingers.ts";
+import { givenBy, twoInputs, wordOf, type Word } from "./vocabulary.ts";
 
 /** Inputs given by the hand, as bound (web/bindings.ts). */
 export const GESTURES = played(BINDINGS);
@@ -37,6 +38,7 @@ export function createSceneTouch(world: Scene, registry: Registry, surfaces: Sur
     const far = (v: number) => Math.min(1, Math.max(-1, v / FINGER_FAR));
     return [{ input: finger.on, value, to: [name], by }, { input: finger.across, value: far(x) * value, to: [name], by }, { input: finger.up, value: far(-y) * value, to: [name], by }];
   }
+  const twoFingers = createTwoFingers();
   /** Whether anything goes to what a tap or a hold touches. */
   const goesTo = (input: string): boolean => {
     const { finds } = input === BINDINGS.touch.tap || input === BINDINGS.touch.hold ? wordOf(BINDINGS.touch.tap) ?? {} : {};
@@ -68,6 +70,9 @@ export function createSceneTouch(world: Scene, registry: Registry, surfaces: Sur
     signals(peek = false, chosen, told, until) {
       const signals: Signal[] = [];
       for (const [name, live] of Object.entries(world.entities)) {
+        const two = twoInputs().filter(([input]) => live.hears.includes(input));
+        /** Where each finger on it is now. */
+        const fingers = new Map<string, Place>();
         // What it hears: its parameters, and what its feeds read (a tap, a hold).
         for (const input of GESTURES) {
           const { said, by: heardBy } = heard(input);
@@ -77,8 +82,12 @@ export function createSceneTouch(world: Scene, registry: Registry, surfaces: Sur
           const past = following.length > 0 || elsewhere(input, said);
           const root = world.root !== undefined && heardBy(world.entities[world.root]!);
           // The chosen entity's hand is read whatever it hears: what it remembers shows it (ui/history.ts).
-          if (!heardBy(live) && !root && !past && name !== chosen) continue;
+          if (!heardBy(live) && !root && !past && name !== chosen && two.length === 0) continue;
           const holds = hand.read(name, input, peek, until);
+          if (two.length > 0) for (const { owner, place, way } of holds) {
+            const now = way?.at ?? (fingers.has(owner) ? undefined : place);
+            if (now !== undefined) fingers.set(owner, now);
+          }
           if (name === chosen) told?.(input, Math.max(0, ...holds.map((hold) => hold.value)));
           // The root stands for the whole scene, so it hears a hand anywhere in it.
           const to = root && name !== world.root ? [name, world.root!] : [name];
@@ -116,6 +125,10 @@ export function createSceneTouch(world: Scene, registry: Registry, surfaces: Sur
               signals.push(...fingerAt(finger, other, owner, value, x + off.x, y + off.y));
             }
           }
+        }
+        if (two.length > 0) {
+          const now = twoFingers(name, fingers);
+          if (now !== undefined) for (const [input, what] of two) signals.push({ input, value: what === "on" ? 1 : now[what], to: [name] });
         }
       }
       return signals;

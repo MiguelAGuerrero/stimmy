@@ -28,7 +28,7 @@ export interface LibraryHooks {
   /** The library: each sound's id and name. */
   sounds(): readonly { readonly id: string; readonly name: string }[];
   /** The scene's own sounds as kept, and how to keep them (a message if they could not be). */
-  readonly own: { read(): readonly PadEntry[]; keep(pad: readonly PadEntry[]): string | undefined };
+  readonly own: { read(): readonly PadEntry[]; keep(pad: readonly PadEntry[]): string | undefined; /** The presets it starts with, by name, where it was never given any (web/scenes/index.ts). */ readonly starts?: readonly string[] | undefined };
   /** Make a sound from one of the synthesizer's presets, at a tempo, and keep it in the library: its id. */
   bake(preset: string, tempo: number): Promise<string | undefined>;
   /** Hear a sound, or stop it. */
@@ -343,6 +343,15 @@ export function createSoundLibrary(hooks: LibraryHooks): SoundLibrary {
       }
       show();
       hooks.changed();
+      const { starts } = hooks.own;
+      if (starts === undefined) return;
+      const ids: string[] = [];
+      for (const name of starts) {
+        const presets = PRESET_FOLDERS.find((folder) => folder.presets.includes(name));
+        const id = presets === undefined ? undefined : (await idsOf({ presets: presets.key }))?.[presets.presets.indexOf(name)];
+        if (id !== undefined) ids.push(id);
+      }
+      edit(withSounds(own, ids));
     },
     scene,
     joined: (sound) => edit(withSounds(own, [sound])),

@@ -5650,7 +5650,22 @@ The scene checker (step 452), run over every scene, found taps that changed next
 - **Wind bells**: a tap on the air is a puff of wind with petals on it, and the bells swing away from it, the nearest furthest: the evening tells each bell, by a route, how much reaches it.
 - **Patterns stand to the top and the bottom** (`standingScale`, `web/room.ts`): Current, Fault, Fur, Lace, Loom, Pelt, Tissue and Warp are drawn as much larger as an upright window asks in a session, as they already lay on their side in a wide one. No copies are added, so it costs no more to run.
 
-### Step 458: a stick for the thumb, and what was just played kept (the owner: "It's very awkward. It's like I have to toggle on and off, whereas in my head, I would imagine there were gestures to activate that feature while I'm interacting with the [scene] elsewhere"; and "latching onto them and playing them back at a time I feel is necessary, so I can sustain a source of input while I develop another part")
+### Step 458: scenes that see a sound for what it is (the owner: "Create several test cases covering broad classes of interactions and imagery. From abstract to something concrete")
+
+What is heard as an input, two fingers as an input, and four scenes made to find where seeing a sound holds and where it does not. The whole of it, with the findings: `docs/heard-plan.md`.
+
+- **An ear** (`web/sources/ear.ts`): how loud, how high and how rough what plays is, read from its audio as it plays, and when it lands. For a scene that asks (`HEARD`, `web/vocabulary.ts`); an echo lands as softly as it is played.
+- **A pinch and a twist** (`TWO_FINGERS`, `web/two-fingers.ts`), from the places of the holds and drags there are, so a loop replays them.
+- **A finger is a kind of sound** (`web/scenes/stimulus.ts`): up is high, right is rough, so the four play without a pad.
+- **Resonance, Morph, Leap, Orchard**: in the session too. A roll and an echo look unlike each other in Resonance (a ring wound up, rings that walk round) and in Leap (a hover, bounces).
+- **A scene may start with sounds** (`sounds` on a built-in one), and a folder of presets, Sweeps: a riser, a fall, a whoosh.
+- **A formula reads its entity's own nodes** by name (`rackWords`), so what a scene has worked out shapes a layout's copies; and lines may call sin, cos, sqrt and hash.
+
+Not yet, in the order it would matter: a pinch that reaches the person's own sound; a pad in a session; rules made in the editor.
+
+Checked: type check, tests (`test/ear.test.ts`, `test/two-fingers.test.ts`, `test/heard-scenes.test.ts`), build; the four by the scene check; and in the studio on an emulated phone, with their real sounds from the pad, a roll, and two touches pinching and twisting. Not listened to, and not tried on a real phone.
+
+### Step 459: a stick for the thumb, and what was just played kept (the owner: "It's very awkward. It's like I have to toggle on and off, whereas in my head, I would imagine there were gestures to activate that feature while I'm interacting with the [scene] elsewhere"; and "latching onto them and playing them back at a time I feel is necessary, so I can sustain a source of input while I develop another part")
 
 Three gestures were sketched to be played (`docs/mockups/effect-gestures.html`: thumb rails at the edges, a stick, pulling the shape itself); the owner chose the stick. It takes the place of the pad's Roll, Echo and ● Loop.
 

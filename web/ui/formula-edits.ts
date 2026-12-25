@@ -58,7 +58,7 @@ export function formulaAt(definition: EntityDefinition, property: string, regist
   const root = definition.arrangements?.[group];
   if (root === undefined) return undefined;
   const key = property.slice(component.length + 1);
-  const racks = rackWords(definition.racks ?? {}, registry);
+  const racks = rackWords(definition.racks ?? {}, registry, definition.nodes);
   // A layout's knob written as a formula is no property of the group's path (nothing can drive it, for each copy has its own): found as it would be were it a number.
   const control = controlsOf(group, use.kind === "path" ? numbered(root) : root, registry).find((one) => one.component === component);
   const slot = control?.slots.find((one) => one.property === key);

@@ -12,6 +12,10 @@
 // (step 348) and five textures (step 364) are written as formulas.
 
 import type { SceneDefinition } from "../../src/scene/index.ts";
+import { LEAP } from "./leap.ts";
+import { MORPH } from "./morph.ts";
+import { ORCHARD } from "./orchard.ts";
+import { RESONANCE } from "./resonance.ts";
 import { SCENE } from "../scene.ts";
 import { ORBITALS } from "./orbitals.ts";
 import { BREATH } from "./breath.ts";
@@ -61,6 +65,8 @@ export interface SceneEntry {
   /** What it is and how it answers, for whoever works on it: never shown, as finding out is the novelty of a scene (the owner). */
   readonly about: string;
   readonly scene: SceneDefinition;
+  /** Presets of the library's it starts with on its pad, by name, until its sounds are changed: for a scene that is to be played with sounds. */
+  readonly sounds?: readonly string[];
   /** One of the person's own, kept on this device. */
   readonly mine?: boolean;
 }
@@ -119,6 +125,10 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   blast: { label: "Blast", about: "a ball of fire: tap to set one off, hold to wind it up and let go", scene: BLAST },
   incense: { label: "Incense", about: "one thread of smoke over a bowl: tap to ring it, hold for mist, drag to lean the smoke", scene: INCENSE },
   cloud: { label: "Cloud", about: "a cloud to press: hold to wring the rain from it, let go for a rainbow", scene: CLOUD },
+  resonance: { label: "Resonance", about: "a field that rings: up is high, right is rough; one sound opens a light, a different one takes it, twelve and it bursts; a roll winds its ring up, an echo comes from further round each time", scene: RESONANCE, sounds: ["Kick", "Chime", "Snare", "Bubble"] },
+  morph: { label: "Morph", about: "one shape that is what is heard: high for corners, rough for spikes, loud for size; pinch and twist it, and what rose far enough is kept", scene: MORPH, sounds: ["Riser", "Fall", "Whoosh", "Wide pad"] },
+  leap: { label: "Leap", about: "a game: a sound is a leap as high as it is, a rough one breaks blocks; sixteen coins and the sun comes up", scene: LEAP, sounds: ["Kick", "Bubble", "Chime", "Snare"] },
+  orchard: { label: "Orchard", about: "a tree: low sounds are rain and it buds, high ones sun and it flowers, rough ones wind and the fruit falls; twelve and the year turns", scene: ORCHARD, sounds: ["Kick", "Chime", "Snare", "Whoosh"] },
   lights: { label: "Light show", about: "a mirror ball in a theatre, each spot in the room thrown by one of its mirrors: tap for a run of light round it, hold for haze, drag to turn it, tap in time and it dances; enough light opens the curtain", scene: LIGHT_SHOW },
   tessellation: { label: "Tessellation", about: "a tiling that becomes others: tap for a wave from the tile touched, hold to fold stars into hexagons, drag to lean it", scene: TESSELLATION },
   ripples: { label: "Ripples", about: "a pond at night, with lilies and a koi: tap to throw a stone, hold for rain, drag to call the koi", scene: RIPPLES },

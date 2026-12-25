@@ -40,6 +40,7 @@ export const PRESET_FOLDERS: readonly Presets[] = [
   { key: "soft", name: "Soft", tempo: 70, presets: ["Chime", "Bubble", "Pad", "Pop"] },
   { key: "drums", name: "Drums", tempo: 100, presets: ["Kick", "Snare", "Clap", "Hat"] },
   { key: "synths", name: "Synths", tempo: 90, presets: ["Wide pad", "Keys", "Sub", "Stab"] },
+  { key: "sweeps", name: "Sweeps", tempo: 90, presets: ["Riser", "Fall", "Whoosh"] },
 ];
 
 /** The tempo's range: the metronome's period, 0.3 to 2 s (web/main.ts). */

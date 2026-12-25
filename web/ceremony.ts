@@ -120,6 +120,14 @@ export const CEREMONIES: Readonly<Record<string, Ceremony>> = {
   ink: { first: "outside", to: 0.2, turn: 120, size: 0.2 },
   // Its lights go out, from the edge in.
   tide: { first: "outside", to: 1, turn: 0, size: 0.1 },
+  // Rings down to nothing where it was struck.
+  resonance: { first: "outside", to: 0.3, turn: -90, size: 0.1 },
+  // Winds back in, as it was written out.
+  morph: { first: "outside", to: 0, turn: -200, size: 0.1 },
+  // The country goes by.
+  leap: { first: "left", to: 1, turn: 0, size: 0.2 },
+  // Its leaves come down.
+  orchard: { first: "outside", to: 0.8, turn: 0, size: 0.2, sinks: 200 },
   // Folds shut.
   gilt: { first: "outside", to: 0, turn: 180, size: 0.1 },
   // Dies down into its coals.
