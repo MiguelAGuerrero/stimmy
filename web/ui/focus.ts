@@ -878,8 +878,40 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         nav.append(here);
       }
     });
-    // Where it is in view, however deep.
-    requestAnimationFrame(() => (nav.scrollLeft = nav.scrollWidth));
+    // Where it is, in whole words: the levels there is no room for are behind "…", which shows them all.
+    const levels = [...nav.children].slice(0, -1) as HTMLElement[];
+    const more = el("button", "focus-crumb", "…");
+    more.type = "button";
+    more.title = more.ariaLabel = "Show every level";
+    const after = el("span", "focus-crumb-sep", "›");
+    nav.prepend(more, after);
+    const fit = () => {
+      const whole = nav.classList.contains("whole");
+      for (const part of levels) part.hidden = false;
+      more.hidden = after.hidden = true;
+      if (whole || nav.clientWidth === 0) return;
+      const over = () => nav.scrollWidth > nav.clientWidth + 1;
+      for (let k = 0; k < levels.length && over(); k += 2) {
+        more.hidden = after.hidden = false;
+        levels[k]!.hidden = levels[k + 1]!.hidden = true;
+      }
+      // No room even so: ‹ is the way up.
+      if (over()) more.hidden = after.hidden = true;
+    };
+    more.addEventListener("click", () => {
+      nav.classList.add("whole");
+      fit();
+      nav.scrollLeft = nav.scrollWidth;
+      const away = (event: Event) => {
+        if (nav.contains(event.target as Node)) return;
+        document.removeEventListener("pointerdown", away, true);
+        nav.classList.remove("whole");
+        fit();
+      };
+      document.addEventListener("pointerdown", away, true);
+    });
+    more.hidden = after.hidden = true;
+    new ResizeObserver(fit).observe(nav);
     const box = el("div", "focus-title focus-where");
     const up = items.at(-2);
     // From a view of a row, back to the list the row is in.
