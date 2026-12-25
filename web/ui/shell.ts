@@ -117,6 +117,15 @@ export function reveal(element: HTMLElement): void {
   else if (box.bottom > bottom) area.scrollTop += Math.min(box.bottom - bottom, box.top - top);
 }
 
+/** Bring `element` into view in the row it is in, sideways only, and only where some of it is out of sight: one just pressed stays under the finger. */
+export function revealAcross(row: HTMLElement, element: HTMLElement): void {
+  const [box, view] = [element.getBoundingClientRect(), row.getBoundingClientRect()];
+  // A little of what is beside it, so that there is more is seen.
+  const beside = Math.min(40, Math.max(0, (view.width - box.width) / 2));
+  if (box.left < view.left) row.scrollLeft -= view.left + beside - box.left;
+  else if (box.right > view.right) row.scrollLeft += box.right + beside - view.right;
+}
+
 /**
  * Keep every sheet's scroll area where a finger would: a scroll area clips
  * sideways, but focus or a script can still move it, leaving its content

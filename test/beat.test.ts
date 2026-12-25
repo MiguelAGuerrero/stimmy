@@ -9,7 +9,7 @@ import { DEFAULT_INPUTS, isOfBeat, markWords, soundWords, useInputs } from "../w
 import { createLandings } from "../web/landings.ts";
 
 const STEP = 1 / 120;
-/** Inputs a scene asks for itself, of how its taps fall; every scene was given them until step 490, and one kept from before has them written in it so. */
+/** Inputs a scene asks for itself, of how its taps fall; every scene was given them until step 491, and one kept from before has them written in it so. */
 const JUDGED: InputDefinitions = {
   inTime: { shape: "moment", meaning: "a tap, as strong as it is on the beat", label: "tap in time", beat: { tells: "on", of: "hit" } },
   offBeat: { shape: "direction", meaning: "how far the last tap was from the beat: -1 early, 1 late", label: "early or late", beat: { tells: "off", of: "hit" } },

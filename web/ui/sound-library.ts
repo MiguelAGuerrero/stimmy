@@ -243,7 +243,8 @@ export function createSoundLibrary(hooks: LibraryHooks): SoundLibrary {
   const drawFolders = (): HTMLElement[] => {
     const file = button("import-file", "import", "From a file", "From a file", hooks.file);
     const list = el("ul", "import-list");
-    list.append(...(rowsOf("yours").length === 0 ? [] : [folderRow("Your sounds", "yours")]), ...yourFolders(folders).map((folder) => folderRow(folder.name, { folder: folder.id })), ...PRESET_FOLDERS.map((presets) => folderRow(presets.name, { presets: presets.key })));
+    // Yours is there from the start: a preset imported puts its sounds in it, and the rows stay where they are.
+    list.append(folderRow("Your sounds", "yours"), ...yourFolders(folders).map((folder) => folderRow(folder.name, { folder: folder.id })), ...PRESET_FOLDERS.map((presets) => folderRow(presets.name, { presets: presets.key })));
     const its = scene();
     if (its.length === 0) return [file, list];
     // A folder of what the scene has, to import into another.

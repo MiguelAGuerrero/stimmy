@@ -18,7 +18,7 @@ What follows it:
 | --- | --- |
 | A shape on every beat, or every fourth | A motion linked to the inputs `every beat` (`onBeat`) and `every bar` (`onBar`), in the tray with the others |
 | A formula | `beat`, the beats gone by: `40 + 10 * wave(beat / 4)`; and `tempo`, how many a minute |
-| A tap, judged | A formula of the scene's own: `beat - tap.ago * tempo / 60` is where in the beat the last tap fell (`docs/judging-plan.md`). `tap in time` (`inTime`) and `early or late` (`offBeat`), once inputs every scene was given, are not since step 490; a scene kept from before has them still |
+| A tap, judged | A formula of the scene's own: `beat - tap.ago * tempo / 60` is where in the beat the last tap fell (`docs/judging-plan.md`). `tap in time` (`inTime`) and `early or late` (`offBeat`), once inputs every scene was given, are not since step 491; a scene kept from before has them still |
 | A node or a state | The same inputs, and the count itself as `BEATS` |
 | A voice | A tune, below; and every pattern that goes by the tempo |
 | A harmony | How long each chord lasts |

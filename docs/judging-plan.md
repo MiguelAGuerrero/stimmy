@@ -40,7 +40,7 @@ What adds up over a whole session, such as Bud's petals, its run of good taps an
 
 ## The two that were in the app
 
-`tap in time` (`inTime`) and `early or late` (`offBeat`) are such meanings, given to every scene from step 454. By the same rule they were taken out, step 490:
+`tap in time` (`inTime`) and `early or late` (`offBeat`) are such meanings, given to every scene from step 454. By the same rule they were taken out, step 491:
 
 - **No built-in scene used either.** Pebble, Locket, Heart and Light show are played by tapping in time, but read `tap steady`, whether the last four taps came evenly, which is a general memory.
 - **Downbeat** has one like them of its own, `offStep`, how far a tap was from its quarter of a beat, asked for in its own inputs. It can stay, or become a formula.
