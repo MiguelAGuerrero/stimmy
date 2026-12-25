@@ -224,6 +224,10 @@ export interface FocusBar {
   enter(): void;
   /** Up a level, as a touch outside goes: out of a section first. */
   out(): void;
+  /** Take what is chosen away, as its bin does, and go up from it; whether it is a thing that can be. */
+  remove(): boolean;
+  /** Another of what is chosen, chosen in its place; whether there can be. */
+  duplicate(): boolean;
   /** The entity changed (an edit, undo): draw again, the focus kept if what it names is still there. */
   refresh(): void;
   /** The row in the band let go of, so the level itself is what is chosen: whether there was one. */
@@ -283,7 +287,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const backButton = () => element.querySelector<HTMLButtonElement>(".focus-where .focus-back");
   swipes(element, {
     slide: () => body,
-    not: ".num-rail, input, select, .colour-area, .card-grip, .stack-tile, .row-tag, .layer-rows, .value-tile.slides:not(.fx-tile), canvas, svg.strip",
+    not: ".num-rail, input, select, .colour-area, .card-grip, .stack-tile, .row-tag, .layer-rows, .value-tile.slides:not(.fx-tile), .add-columns:not(.named), canvas, svg.strip",
     can: (way) => (way === -1 ? backButton() !== null : forward.length > 0),
     go: (way, from) => {
       arriving = { way, from };
@@ -1803,10 +1807,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       alone.append(trace.element);
     }
     // At the drawer's usual height a plain number is set under the others, each a touch away; one that something moves, or that is a formula, has the room to itself.
-    if (upright.matches && !rich && !bare && mover === undefined && picked === undefined && taken === undefined && under === undefined && found.length > 1 && !isSaid(it.key) && written?.plain !== false) {
+    if (upright.matches && !rich && !bare && mover === undefined && taken === undefined && under === undefined && found.length > 1 && !isSaid(it.key) && written?.plain !== false) {
       for (const nav of head.querySelectorAll(":scope > .focus-back")) nav.remove();
       tiled(spot);
       alone.classList.add("under-tiles");
+      // What could move it opens under it, and the slider stays where it was.
+      alone.classList.toggle("picking", picked !== undefined);
       body.replaceChildren(view, alone);
       return;
     }
@@ -3591,6 +3597,19 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     set(next) {
       // Chosen again, it stays where it is.
       go(next, ...(JSON.stringify(next) === JSON.stringify(focus) ? [opened, valued] as const : []));
+    },
+    remove() {
+      const definition = hooks.definition();
+      const at = layerHere(definition);
+      if (at === undefined) return false;
+      if (at.in === undefined) remove(at.key);
+      else if (takeOff(at) === undefined) go({ at: "group", group: at.in.group, inner: at.in.inner });
+      return true;
+    },
+    duplicate() {
+      const [action] = duplicating(hooks.definition());
+      action?.run();
+      return action !== undefined;
     },
     out() {
       const above = shown.at(-2);

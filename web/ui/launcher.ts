@@ -114,11 +114,11 @@ export function openLauncher(container: HTMLElement): () => void {
     const finish = (keep: boolean) => {
       if (done) return;
       done = true;
-      const label = field.value.trim();
+      let label = field.value.trim();
       field.remove();
       if (!keep || label === "" || label === now) return;
       try {
-        renameMine(name, label);
+        label = renameMine(name, label, Object.keys(SCENES).filter((it) => it !== name).map((it) => SCENES[it]!.label));
       } catch (error) {
         return say(`The name could not be kept: ${error instanceof Error ? error.message : String(error)}`);
       }

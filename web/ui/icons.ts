@@ -88,6 +88,8 @@ const PATHS = {
   map: '<circle cx="4.5" cy="10" r="2.2"/><path d="M6.7 10h5M11.7 10l3.8-4.5M11.7 10l3.8 4.5"/><circle cx="16" cy="5" r="1.4" fill="currentColor"/><circle cx="16" cy="15" r="1.4" fill="currentColor"/>',
   learn: '<circle cx="10" cy="10" r="6.5"/><circle cx="10" cy="10" r="2.5" fill="currentColor"/>',
   run: '<path d="M3 16V4h14v12"/><path d="M7 15v-4M10 15V9M13 15V7"/>',
+  // On again from where it was stopped: not Play, which leaves the editor.
+  resume: '<path d="M4 4v12" stroke-width="3"/><path d="M8 4l9 6-9 6z" fill="currentColor"/>',
   step: '<path d="M4 4l8 6-8 6z" fill="currentColor"/><path d="M15 4v12" stroke-width="2"/>',
   keep: '<path d="M5.5 3h9v14L10 13.5 5.5 17z"/>',
   edit: '<path d="M4 16l1-4 8-8 3 3-8 8z"/>',

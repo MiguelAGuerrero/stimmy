@@ -648,6 +648,7 @@
       .focus-bar[data-lay="mid"] .value-tile .slot-picture { width: 48px; }
       .value-tile[aria-pressed="true"] { border-color: var(--accent); background: #1d2350; }
       .value-alone.under-tiles { position: sticky; z-index: 2; bottom: 0; margin-top: 6px; background: var(--panel); }
+      .value-alone.under-tiles.picking { position: static; }
       .focus-bar .under-tiles .num { grid-template-columns: 78px minmax(0, 1fr) 64px 40px !important; }
       .focus-bar .under-tiles .num > .num-head > .knob-name { display: block !important; }
       .focus-bar .under-tiles .num .num-field { grid-column: 3 !important; width: 64px !important; height: 36px !important; font-size: 16px !important; }
@@ -711,6 +712,10 @@
       .focus-bar .add-columns.named .chip.lib svg { width: 24px; height: min(24px, calc(var(--row) - 16px)); }
       .add-stack .chip.lib span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
       .add-columns:not(.named) .chip.lib span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .add-columns:not(.named) { touch-action: pan-y; }
+      .add-columns.whole:not(.named) { touch-action: none; }
+      .focus-bar .add-stack .chip.lib.under { background: #303a75; }
+      .add-name { position: fixed; z-index: 9; padding: 7px 12px; border-radius: 10px; background: #303a75; color: #fff; font-size: 15px; white-space: nowrap; transform: translate(-50%, -100%); pointer-events: none; box-shadow: 0 4px 16px #0009; }
       .entry-picture path { fill: currentColor; fill-opacity: 0.2; stroke: currentColor; stroke-width: 1; }
       .entry-picture path.open { fill: none; }
       .entry-picture path.thin { stroke-width: 0.5; }
@@ -863,6 +868,8 @@
       .voice-fields > .voice-field.add { flex: none; }
       .voice-field { display: flex; align-items: center; gap: 8px; height: 40px; min-width: 0; padding: 0 10px; border: 1px solid var(--line2); border-radius: 12px; background: var(--raised); color: inherit; font: inherit; font-size: 14px; text-align: left; white-space: nowrap; }
       .voice-field:disabled { opacity: 0.4; }
+      .voice-manage { display: flex; align-items: center; justify-content: flex-end; gap: 4px; grid-column: 1 / -1; min-height: 40px; padding: 0 4px; border: 0; background: none; color: var(--accent); font: inherit; }
+      .voice-manage svg { width: 16px; height: 16px; }
       .voice-field span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .voice-field svg { flex: none; width: 16px; height: 16px; color: var(--dim); }
       .voice-field[aria-pressed="true"] { border-color: var(--accent); background: #1d2140; }
@@ -1407,6 +1414,8 @@
       }
       /* The Graph stands over the scene there, and what is on the scene goes with it. */
       @media (max-width: 799px), (max-height: 500px) { #centre:has(#patch:not([hidden])) .canvas-actions { display: none; } }
+      /* Stopped, there is a step to ask for: Play gives its word up for it, and the scene keeps its name. */
+      @media (max-width: 500px) { body:not([data-mode="play"]):has([data-paused]) #mode { width: 40px; padding: 0; font-size: 0; justify-content: center; } }
       /* The scene ends where the drawer begins, whichever it is. */
       @media (max-width: 799px) and (min-height: 501px) {
         /* Whether a drawer or the focus bar stands there, or for a frame neither: the scene's size never waits on which (the owner: "Switching between sounds and scene causes a layout shift"). */
@@ -1435,9 +1444,15 @@
         /* The scene is as tall as the screen allows there, so what stands on it stands at its sides: the actions down the left,
            the switch and the view's tools down the right (the owner: "the panels are taking up more space than the preview itself"; main.ts, editScale). */
         .canvas-actions { bottom: var(--s2); }
-        #sceneTools { left: auto; right: var(--s2); bottom: var(--s2); width: 40px; max-width: none; transform: none; overflow: visible; background: none; border: 0; }
+        #sceneTools { left: auto; right: var(--s2); bottom: var(--s2); width: 40px; max-width: none; height: auto; transform: none; overflow: visible; background: none; border: 0; }
         .scene-nav { flex-direction: column-reverse; height: auto; background: #1c1f30e6; border: 1px solid var(--line2); border-radius: 20px; overflow: hidden; }
         #sceneTools .scene-nav > button { width: 40px; min-width: 0; height: 36px; padding: 0; font-size: 12px; }
+        /* The column is narrow: a layer's row gives its name the room. */
+        .layer-row > .layer-eye { width: 32px; }
+        .layer-row > .layer-bin, .layer-row > .layer-grip { width: 34px; }
+        .layer-row > .layer-bin:last-child { margin-right: 34px; }
+        .layer-face { width: 38px; height: 32px; }
+        .layer-row > .layer-name { gap: 6px; }
         /* The view's tools stand at the right there: the eye goes to the other corner. */
         #sceneBare { right: auto; left: var(--s2); }
         #sceneTry { left: calc(var(--s2) + 48px); }
@@ -1528,6 +1543,9 @@
       /* The loop being caught, drawn as it would close now, where its ring will be. */
       .zone-catching { position: absolute; right: 8px; bottom: 6px; height: min(68px, calc(100% - 12px)); aspect-ratio: 1; overflow: visible; pointer-events: none; }
       .pad-zone.rec .zone-ring { visibility: hidden; }
+      .zone-off { position: absolute; z-index: 1; top: 0; right: 0; display: grid; place-items: center; width: 44px; height: 40px; min-height: 0; padding: 0; border: 0; background: none; color: var(--dim); touch-action: manipulation; }
+      .zone-off svg { width: 14px; height: 14px; }
+      .pad-zone:is(.rec, .down) .zone-off, .pad-zone:has(.zone-ring:not([hidden])) .zone-off { display: none; }
       .zone-undo { font-size: 13px; border-color: #7cf0c0; color: #e4fff4; }
       .pad-mods { display: flex; gap: 8px; }
       .pad-mod { flex: 1; min-width: 0; min-height: 50px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; background: #151724; border: 1px solid #262a3d; color: #e4e6f0; font-size: 14px; touch-action: none; }
@@ -1538,7 +1556,6 @@
       @keyframes catching { to { opacity: 0.4; } }
       .pad-mod.loop { flex: 1.2; border-color: #ff5c6c88; }
       /* Roll and Echo are the zone's in hand: outlined as it is. */
-      .pad-mod:is(.roll, .echo):not(:disabled, .held) { border-color: #8f96ff; }
       .pad-mod.held { background: #343a80; border-color: #d0d4ff; box-shadow: 0 0 18px #8f96ff66; }
       .pad-mod.loop.held { background: #3a1219; border-color: #ff5c6c; box-shadow: 0 0 18px #ff5c6c66; }
       .pad-mix { flex: none; width: 42px; padding: 0; min-height: 50px; border-radius: 14px; background: #151724; border: 1px solid #262a3d; color: #d8d8e0; font-size: 18px; }
@@ -1627,7 +1644,8 @@
       .mix-chip.on, .mix-chip[aria-pressed="true"] { border-color: #8f96ff; color: #dfe2ff; background: #1e2246; }
       .mix-chip.tapping { border: 2px solid #8a9aff; background: #1e2448; color: #fff; }
       .mix-head [hidden] { display: none; }
-      .mix-close { margin-left: auto; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #151724; border: 1px solid #262a3d; color: #a8acc4; font-size: 15px; }
+      .sheet-back { flex: none; display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; margin-left: -10px; padding: 0; border: 0; background: none; color: inherit; }
+      .sheet-back svg { width: 20px; height: 20px; }
       .mix-tabs { display: flex; gap: 3px; padding: 3px; border-radius: 12px; background: #090a10; border: 1px solid #262a3d; margin-bottom: 10px; }
       .mix-tab { flex: 1; height: 36px; border: 0; border-radius: 9px; background: none; color: #8a8fa8; font-size: 14px; }
       .mix-tab.on, .mix-tab.on:hover { background: #23264a; color: #fff; }
@@ -2441,8 +2459,8 @@
       .sounds .empty .example[hidden] { display: none; }
       ul.sound-list .play, ul.sound-list .delete { display: inline-grid; place-items: center; }
       /* The status keeps a line of its own, so a message coming and going does not move the list (45.L4). */
-      .sounds .status { flex: 1 1 0; min-width: 0; min-height: 32px; margin: 0; font-size: 12px; opacity: 0.85; }
-      .sounds .status button { min-height: 32px; padding: 2px 10px; font-size: 12px; }
+      .sounds .status { flex: 1 1 0; min-width: 0; min-height: 32px; margin: 0; font-size: 12px; }
+      .sounds .status button { color: var(--accent); min-height: 32px; padding: 2px 10px; font-size: 12px; }
       .sounds .kept, .sounds .hint { margin: 2px 0; font-size: 11px; opacity: 0.7; }
       ul.sound-list { margin: 4px 0 8px; padding: 0; list-style: none; }
       /* On a desktop's wide dock, as many columns of sounds as fit. */

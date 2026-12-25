@@ -96,6 +96,8 @@ export interface InspectorHooks {
   readonly definitionNow?: () => EntityDefinition;
   /** The definition the entity started with, for the reset button and the Changed filter. */
   readonly original: EntityDefinition;
+  /** Put it back as `original` has it, and say so, with Undo. */
+  readonly reset: () => void;
   /** The position was edited: move the entity there. */
   readonly setPosition: (position: Position) => void;
   /** Where the scene first placed the entity, for Reset. */
@@ -568,7 +570,8 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
     }
     const body = el("div", "lane-body");
     element.append(head, body);
-    const lane: Lane = { property, label, component, moving: links.length > 0, changed: changed(definition, hooks.original, keys), element, match: true, shown: false };
+    const lane: Lane = { property, label, component, moving: links.length > 0, // One put in since is new, not changed.
+      changed: (component === "" || hooks.original.components?.[component] !== undefined || hooks.original.effects?.[component] !== undefined) && changed(definition, hooks.original, keys), element, match: true, shown: false };
     if (lane.changed) element.classList.add("changed");
 
     // Opened: its rest, then its links. Built when opened, so a folded lane costs a row.
@@ -1135,10 +1138,9 @@ export function renderInspector(container: HTMLElement, name: string, live: Live
   }
 
   if (definition !== hooks.original && drill?.scope === undefined) {
-    const reset = el("button", "reset", icon("reset"), "Reset changes");
+    const reset = el("button", "reset", icon("reset"), "Back to how it opened");
     reset.type = "button";
-    reset.setAttribute("aria-label", "Reset to the definition");
-    reset.addEventListener("click", () => hooks.setDefinition(hooks.original));
+    reset.addEventListener("click", hooks.reset);
     container.append(reset);
   }
 

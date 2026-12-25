@@ -90,8 +90,8 @@ const ROUNDING: PropertyKind = { type: "length", rest: 0, range: { min: 0, max: 
  * property, so one link grows a shape evenly.
  */
 const ALONE: Readonly<Record<"stretch" | "tall", PropertyKind>> = {
-  stretch: { type: "number", rest: 1, range: { min: 0.05, max: 20 }, label: "width", about: "its width alone, for its size: 2 twice as wide" },
-  tall: { type: "number", rest: 1, range: { min: 0.05, max: 20 }, label: "height", about: "its height alone, for its size: 2 twice as tall" },
+  stretch: { type: "number", rest: 1, range: { min: 0.05, max: 20 }, label: "stretch across", about: "its width alone, for its size: 2 twice as wide" },
+  tall: { type: "number", rest: 1, range: { min: 0.05, max: 20 }, label: "stretch up", about: "its height alone, for its size: 2 twice as tall" },
 };
 
 /**

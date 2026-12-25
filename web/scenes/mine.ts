@@ -157,9 +157,16 @@ export function copyBuiltIn(of: string, label: string, scene: SceneDefinition, o
   return { name, entry };
 }
 
-/** A new blank scene, kept, and its name; "Scene 1", "Scene 2" … for its label. */
+/** Whether nothing was ever put in a scene made blank: no shape, effect, sound or name of its own. */
+const untouched = ({ label, scene, sounds }: MineEntry): boolean =>
+  /^Scene \d+$/.test(label) && (sounds ?? []).length === 0 && Object.values(scene.entities).every(({ definition }) => typeof definition === "object"
+    && [definition.components, definition.arrangements, definition.effects, definition.racks].every((held) => Object.keys(held ?? {}).length === 0));
+
+/** A new blank scene, kept, and its name; "Scene 1", "Scene 2" … for its label. One made before and left with nothing in it is that one again, so empty ones never pile up. */
 export function newMine(): string {
   const all = mineScenes();
+  const empty = Object.keys(all).find((name) => untouched(all[name]!));
+  if (empty !== undefined) return empty;
   const name = freeName(all);
   const labels = new Set(Object.values(all).map((entry) => entry.label));
   let k = 1;
@@ -194,12 +201,16 @@ export function saveMineTempo(name: string, tempo: number): void {
   if (was !== undefined) keep({ ...all, [name]: { ...was, tempo } });
 }
 
-/** Call the scene `name` `label`. */
-export function renameMine(name: string, label: string): void {
+/** Call the scene `name` `label`, numbered where another in `labels` is called so already ("Circle 2"). What it is called now. */
+export function renameMine(name: string, label: string, labels: readonly string[] = []): string {
   const all = mineScenes();
   const was = all[name];
-  if (was === undefined) return;
-  keep({ ...all, [name]: { ...was, label } });
+  if (was === undefined) return label;
+  const taken = new Set([...labels, ...Object.keys(all).filter((it) => it !== name).map((it) => all[it]!.label)].map((it) => it.toLowerCase()));
+  let free = label;
+  for (let k = 2; taken.has(free.toLowerCase()); k++) free = `${label} ${k}`;
+  keep({ ...all, [name]: { ...was, label: free } });
+  return free;
 }
 
 /** Delete the scene `name`; what it was, so it can be put back (`restoreMine`). */

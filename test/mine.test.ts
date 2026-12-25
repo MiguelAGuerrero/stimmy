@@ -22,7 +22,11 @@ test("a blank scene runs, with nothing to see and what a tap, a hold and a build
 test("new scenes are kept, numbered and labelled in turn; saved, renamed and deleted", () => {
   kept.clear();
   const one = newMine();
+  assert.equal(newMine(), one, "one left with nothing in it is opened again, not another made");
+  const shaped = { ...blankScene(), entities: { canvas: { ...blankScene().entities.canvas!, definition: { ...CANVAS, components: { disc: { kind: "disc" } } } } } };
+  saveMine(one, shaped);
   const two = newMine();
+  saveMine(two, shaped);
   assert.deepEqual([one, two], ["mine-1", "mine-2"]);
   assert.ok(isMine(one) && !isMine("circle") && !isMine("mine-x"));
   assert.deepEqual(Object.values(mineScenes()).map((e) => e.label), ["Scene 1", "Scene 2"]);
@@ -125,4 +129,13 @@ test("a pulse whose height was its beat's strength hears it once", () => {
   assert.deepEqual(forward({ expression: "pulse", in: { beat: "a", height: "a" } }), { expression: "pulse", in: { beat: "a" } }, "inside an expression of one's own");
   assert.deepEqual(forward({ behaviour: "pulse", in: { beat: "hit", height: 0 }, adds: { height: [{ from: "hit", amount: 0.6 }] } }), { behaviour: "pulse", in: { beat: "hit", height: 0.6 } }, "at an amount");
   for (const kept of [{ behaviour: "pulse", in: { beat: "hit", height: "mod" } }, { behaviour: "pulse", in: { beat: "hit", height: 0.5 } }, { behaviour: "pulse", in: { beat: "hit" } }]) assert.deepEqual(forward(kept), kept, "anything else is as it was");
+});
+
+test("a scene is never called what another is: it is numbered", () => {
+  kept.clear();
+  const name = newMine();
+  assert.equal(renameMine(name, "Circle", ["Circle", "Rose"]), "Circle 2");
+  assert.equal(mineScenes()[name]!.label, "Circle 2");
+  assert.equal(renameMine(name, "Circle 2", ["Circle", "Rose"]), "Circle 2", "its own name is no other's");
+  assert.equal(renameMine(name, "Dusk", ["Circle"]), "Dusk");
 });
