@@ -32,7 +32,7 @@
 import type { Node, Property, Ref } from "../core/index.ts";
 import type { NodeDefinition } from "./entity.ts";
 import type { Scope } from "./formula.ts";
-import { heardBy, ownOf } from "./reach.ts";
+import { heardBy, ownOf, thingOf } from "./reach.ts";
 
 /** Finds components from one: absent, the one that reads. */
 export const SELECTORS = ["group", "previous", "next", "nearest", "touching", "near", "others", "copies"] as const;
@@ -217,7 +217,8 @@ export function ownInputs(chart: Chart): string[] {
   const out = new Set<string>();
   for (const { from, when } of Object.values(chart.arrows)) for (const { of, read } of when) {
     const input = inputOf(read);
-    if (input === undefined || of === "group") continue;
+    // What one of its things sounds is that thing's, not a touch.
+    if (input === undefined || of === "group" || input.endsWith(" (each)")) continue;
     if (chart.states[from]?.in !== undefined || of === "copies") out.add(input);
   }
   return [...out];
@@ -246,6 +247,7 @@ export function foundFrom(of: Selector | undefined, i: number, copies: readonly 
 /** The machine that says which of a chart's states is on: the outermost, or those inside `box`. Its phase is the state's id; while `box` is off, `OFF`. */
 export const machineRef = (on: string, box?: string): string => `${chartRef(on, "")}at${box === undefined ? "" : ` in ${box}`}`;
 
+const PATH = " (path)";
 /** Who reads, for `refOf`. */
 export interface Reader {
   /** What the chart is on. */
@@ -265,6 +267,10 @@ export function refOf(read: string, reader: Reader): string | undefined {
   const mine = (name: string) => (arrangement === undefined || copy === undefined ? name : ownOf(arrangement, copy, name));
   if (read === "time") return mine(machineRef(on, box));
   if (isMeeting(read)) return copy === undefined ? undefined : mine(`${chartRef(on, "")}${read}`);
+  // What a thing of this copy's sounds, or a property of it that is not the group's to say; one that has none reads its first, as a component by itself.
+  const group = arrangement ?? (on.endsWith(PATH) ? on.slice(0, -PATH.length) : undefined);
+  const thing = group === undefined ? undefined : thingOf(read, group, copy ?? 0);
+  if (thing !== undefined && (read.endsWith(" (each)") || (!isOwn(read) && !hasOwn(mine(read)) && hasOwn(thing)))) return thing;
   if (memoryOf(read) !== undefined) return `${mine(chartRef(on, ""))}${read}.amount`;
   if (isInput(read)) return arrangement === undefined || copy === undefined ? read : heardBy(arrangement, copy, `${TOUCHED}${read}`);
   if (arrangement !== undefined && copy === undefined) return isOwn(read) ? undefined : read;

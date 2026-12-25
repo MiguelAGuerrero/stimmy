@@ -5743,3 +5743,26 @@ From the design rules drawn from Golan Levin's thesis and Rez (rule 2: answer no
 - **Next after Downbeat** in a session, so a swipe goes between them.
 
 Checked: type check, tests (`test/downbeat.test.ts`: the same energy, phases and tune as Downbeat, with sound on time and 60 ms late; every tap clicks in its own step; a note that waited lands with the kick), build, the scene check, both played for 24 s by touch on an emulated iPhone 13 with no errors. Not listened to, not played by hand: whether it feels better is what it is there to find out.
+
+### Step 466: Choir from one Singer (the owner: "unifying templates with effectively filling them with components rather than basic shapes")
+
+- **One Singer** (`src/library/singer.ts`), a component with its shapes, motions, states, two voices and the six parts of the song. By itself it is a soprano that begins after 13 seconds, and answers a touch.
+- **One layout of six** (`web/scenes/choir.ts`) says by formulas where each stands, how tall it is, its hue and its part. No singer is named, but for which panes of the window are whose.
+- **What the engine lacked** (`docs/component-props-plan.md`): a component's own values, given by its use or handed down; states a component brings; touch-played voices in copies; a copy's own voice as something it reads; a voice that knows several tunes. One of a component's states is each copy's, so `nearest` is whoever stands beside it.
+- **In the editor** the singers are one row, `singers ×6`, where there were six, so what is changed is changed for all; one alone is not yet. Grouping what holds a voice took away the whole group (a copy's voice was taken for one left behind); it no longer does.
+- **The scene check** made the sounds of voices written in the scene, not those a component brings, so Choir looked unanswered.
+
+Not yet: what a component takes and its states are not shown in the editor.
+
+Checked: type check, tests (`test/singer.test.ts`), build, the scene check. Each singer's start and stop over 75 seconds, left alone and with one led, is the same as before to a tenth of a second. Not listened to, and not tried on a real phone.
+
+### Step 467: a component's values and states in the editor, and one copy changed alone
+
+- **Values**, a view of a component in a slot (`takenView`, `web/ui/focus.ts`): every value it takes, whose each is (the component's, the layout's, the copy's own), and ↺ to put back what was given. A chip a copy, or a touch on it in the scene, shows and changes that one alone.
+- **One copy's own value** is an override on the use, by which copy it is (`over`, `alone` in `src/scene/arrange.ts`), so a slot still gives all the rest, and goes on giving it.
+- **A component's states** are shown and changed as anything's (`chartsOf`, `src/scene/entity.ts`). Its diagram changed is the scene's from then on; the component is as it was.
+- **Found on the way**, in any scene. Where something in a scene is blended, what was chosen was never lit: the dulled scene was laid over it (`web/render/inset.ts`). On a larger screen a state pressed did not open.
+
+Not yet: a shape inside one copy changed for it alone; a component of one's own that takes values or has states.
+
+Checked: type check, tests, build, the scene check, and the editor on an emulated phone and at a desktop's size: a singer touched, its hue changed and put back, a state opened and a value changed in it. Not tried on a real phone.

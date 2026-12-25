@@ -80,7 +80,7 @@ import type { StatesAt } from "./states.ts";
 import { copiesOf, PLAYED_MOTIONS, playing, withPlayed, type Heard, type Played } from "./reach.ts";
 import { givenPage, givenTile, LOOK_OF, pictureOf, withGiven, type PlayedHooks } from "./slots.ts";
 import { slotPictures } from "./slot-pictures.ts";
-import { isCurve, linedBy, isBehaviour, type BehaviourUse, ARRANGEMENT_BUDGET, blendOf, layerLook, layout, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, guideOf, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step, type Given, type Spot } from "../../src/scene/index.ts";
+import { isCurve, linedBy, isBehaviour, type BehaviourUse, ARRANGEMENT_BUDGET, blendOf, layerLook, layout, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, valuesTaken, type Formula, type Scope, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, guideOf, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step, type Given, type Spot } from "../../src/scene/index.ts";
 import { BLENDS, THROUGH } from "../../src/library/index.ts";
 
 export type Focus =
@@ -129,6 +129,8 @@ export interface FocusHooks {
     readonly offered: () => readonly (readonly [string, LibraryEntry])[];
     /** The component being edited, when the scene is one. */
     readonly editing: string | undefined;
+    /** Whether it is the person's own, to be edited, and not one built in. */
+    readonly mine: (name: string) => boolean;
     readonly open: (name: string) => void;
     readonly done: () => void;
     /** Keep a group as a component: its name, and the motions that went into it. */
@@ -283,6 +285,8 @@ export interface FocusBar {
   readonly scope: string | undefined;
   /** Whether a view of what is chosen is open: its values worked on, rather than the list gone through. */
   readonly viewing: boolean;
+  /** Whose values are shown, while a component's are: the group it fills, and which copy (from 0), or every one. */
+  readonly one: { readonly group: string; readonly i: number | undefined } | undefined;
   /** Whether the drawer is at its highest, the scene left only a little room: what is chosen is shown as large as fits it. */
   readonly tall: boolean;
   /** Where the drawer is between its middle height and its highest, 0 to 1, as it is dragged and as it comes to rest; and how many px it is over each. */
@@ -486,7 +490,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   who.hidden = true;
   views.after(who);
   /** Each view's icon, by its name: one with none is its name alone. */
-  const VIEW_ICONS: Readonly<Record<string, IconName>> = { Transform: "move", Shape: "polygon", Appearance: "colour", Layer: "layers", Layout: "arrange", [CURVE]: "curve", [PLACE]: "arrange", [SLOTS]: "slots", History: "ago", Motions: "pulse", States: "state", Voice: "voice", Sound: "sound", Effect: "adjust", Slot: "inside", [ALL]: "inspect", Inspector: "inspect" };
+  const VIEW_ICONS: Readonly<Record<string, IconName>> = { Transform: "move", Shape: "polygon", Appearance: "colour", Layer: "layers", Layout: "arrange", [CURVE]: "curve", [PLACE]: "arrange", [SLOTS]: "slots", History: "ago", Motions: "pulse", States: "state", Voice: "voice", Sound: "sound", Effect: "adjust", Slot: "inside", [VALUES]: "adjust", [ALL]: "inspect", Inspector: "inspect" };
   /** A button for each view of the level: on a desktop those of how it looks are one, their values under each other. */
   const tabsOf = (): HTMLElement[] => {
     const looks = !desk.matches ? [] : sections.filter(({ name }) => IN_DESIGN.has(name));
@@ -625,6 +629,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (to.at !== "held") return 1;
     const root = rootOf(to.group);
     if (root === undefined) return 1;
+    // A component is changed as one, whatever it is made of.
+    const held = madeAt(root, [...(to.inner ?? []), to.key]);
+    if (held !== undefined && partOf(held) !== undefined) return copiesHolding(to.group, [...(to.inner ?? []), to.key]).length;
     const way = (to.inner ?? []).join("\u0000");
     return Object.entries(definition.components ?? {}).filter(([name, use]) => {
       if (use.made !== to.group || use.kind === "path" || use.kind === "pivot") return false;
@@ -653,7 +660,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const tabs = [whole, ...cards].map((card) => {
       const on = levelKey(card.to) === levelKey(focus);
       const n = copiesOfCard(definition, card);
-      const b = el("button", "pair-tab", el("span", "", card.label), ...(n > 1 ? [el("small", "", `all ${n}`)] : []));
+      const taking = opened === VALUES && on ? keysOf(focus) : undefined;
+      const one = taking === undefined ? undefined : shownCopy(`${taking.group}/${taking.keys.join("/")}`);
+      const b = el("button", "pair-tab", el("span", "", card.label), ...(n > 1 ? [el("small", "", one === undefined ? `all ${n}` : `copy ${one + 1}`)] : []));
       b.type = "button";
       b.prepend(icon(card === whole ? "arrange" : "polygon"));
       b.setAttribute("aria-pressed", String(on));
@@ -2593,6 +2602,90 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     return row;
   };
   /** How what is at `keys` takes the room it is in: fitted, filling it or at its own size; how much of it, where in it, and how much its copies grow. */
+  /** The thing held the focus is on: its group, and the names down to it. */
+  const keysOf = (at: Focus): { readonly group: string; readonly keys: readonly string[] } | undefined =>
+    at.at === "group" ? { group: at.group, keys: at.inner ?? [] } : at.at === "held" && at.over === undefined ? { group: at.group, keys: [...(at.inner ?? []), at.key] } : undefined;
+  /** The copy whose values are shown in the Values view, of the component there: every one's, if none. */
+  let copyShown: { readonly at: string; readonly i: number } | undefined;
+  const shownCopy = (at: string): number | undefined => (copyShown?.at === at ? copyShown.i : undefined);
+  const copiesHolding = (group: string, inner: readonly string[]): readonly Scope[] => (inner.length === 0 ? [] : (slotsOf(rootOf(group)!, hooks.registry, inner.slice(0, -1)).copies ?? []).map(({ scope }) => scope));
+  /**
+   * The values the component `use` reads: of every copy, or of one of them alone, each with whose it is, the
+   * component's, what it is used in's, or that copy's; and a way back to the one it is in place of.
+   */
+  const takenView = (group: string, inner: readonly string[], use: EntryUse): HTMLElement[] => {
+    const entry = hooks.registry.entries![use.use]!;
+    const knobs = Object.entries(entry.knobs ?? {});
+    if (knobs.length === 0) return [];
+    const at = `${group}/${inner.join("/")}`;
+    const copies = copiesHolding(group, inner);
+    const i = copies.some((scope) => scope.i === shownCopy(at)) ? shownCopy(at) : undefined;
+    const put = (next: EntryUse) => setLevel(group, inner, next as ArrangementRoot);
+    const over = use.over ?? [];
+    const alone = over.findIndex((one) => one.where === `i == ${i}` && one.off !== true && one.weighted !== true);
+    const withOver = (next: readonly Override[]): EntryUse => {
+      const { over: _over, ...rest } = use;
+      return next.length === 0 ? rest : { ...rest, over: next };
+    };
+    const without = (all: Readonly<Record<string, Formula>>, knob: string) => Object.fromEntries(Object.entries(all).filter(([key]) => key !== knob));
+    const write = (knob: string, value: Formula | undefined) => {
+      if (i === undefined) {
+        const { knobs: said = {}, ...rest } = use;
+        const next = value === undefined ? without(said, knob) : { ...said, [knob]: value };
+        return put(Object.keys(next).length === 0 ? rest : { ...rest, knobs: next });
+      }
+      if (alone < 0) return value === undefined ? undefined : put(withOver([...over, { name: `copy ${i + 1}`, where: `i == ${i}`, set: { [knob]: value } }]));
+      const set = value === undefined ? without(over[alone]!.set, knob) : { ...over[alone]!.set, [knob]: value };
+      return put(withOver(Object.keys(set).length === 0 ? over.filter((_, k) => k !== alone) : over.map((one, k) => (k === alone ? { ...one, set } : one))));
+    };
+    const body: HTMLElement[] = [];
+    if (copies.length > 1 && copies.length <= 48) {
+      const pick = el("div", "focus-chips taken-copies scroll-x");
+      const one = (label: string, aria: string, which: number | undefined, own: boolean) => {
+        const it = chip(label, aria, () => {
+          copyShown = which === undefined ? undefined : { at, i: which };
+          draw();
+          hooks.moved(focus);
+        }, `${i === which ? "on" : ""}${own ? " own" : ""}`);
+        it.setAttribute("aria-pressed", String(i === which));
+        pick.append(it);
+      };
+      one("All", "Every copy", undefined, false);
+      for (const scope of copies) one(String(scope.i! + 1), `Copy ${scope.i! + 1}`, scope.i, Object.values(valuesTaken(use, scope, hooks.registry)).some(({ from }) => from === "copy"));
+      body.push(pick);
+    }
+    const now = valuesTaken(use, copies.find((scope) => scope.i === i) ?? copies[0] ?? {}, hooks.registry);
+    const name = madeName(use, hooks.registry, use.use);
+    for (const [knob, spec] of knobs) {
+      const { value, from } = now[knob]!;
+      const label = spec.label ?? knob;
+      // Whose it is: one of its own here can be put back.
+      const mine = i === undefined ? use.knobs?.[knob] !== undefined : from === "copy";
+      const whose = el("span", `taken-from${mine ? " mine" : ""}`, from === "copy" ? `copy ${i! + 1}` : from === "use" ? (inner.length === 0 ? "set here" : "from the layout") : `from ${name}`);
+      const tools: HTMLElement[] = [el("span", "taken-name", label), whose];
+      if (mine) {
+        const back = el("button", "taken-back", icon("reset"));
+        back.type = "button";
+        back.title = back.ariaLabel = i === undefined ? `Put back ${name}'s ${label}` : `Put back the ${label} copy ${i + 1} is given`;
+        back.addEventListener("click", () => void write(knob, undefined));
+        tools.push(back);
+      }
+      const said = use.knobs?.[knob];
+      const row = i === undefined && typeof said === "string"
+        ? formulaField(label, said, (formula) => write(knob, formula))
+        : numberControl({
+          label: `${label}${i === undefined ? "" : `, copy ${i + 1}`}`,
+          value,
+          scale: counted({ min: spec.min, max: spec.max }, spec.whole),
+          home: spec.default,
+          key: `taken:${at}:${knob}:${i ?? "all"}`,
+          head: [el("span", "knob-name", label)],
+          set: (next, final) => (final ? write(knob, spec.whole === true ? Math.round(next) : +next.toFixed(3)) : undefined),
+        }).element;
+      body.push(el("div", `taken${mine ? " mine" : ""}`, el("div", "taken-tools", ...tools), row));
+    }
+    return [section(VALUES, ...body)];
+  };
   const inSlot = (group: string, keys: readonly string[]): HTMLElement[] => {
     const root = rootOf(group)!;
     const inner = keys.slice(0, -1);
@@ -2673,7 +2766,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** What the bar is on made again beside itself, and that one chosen. */
   const duplicating = (definition: EntityDefinition): CanvasAction[] => {
     const at = layerNow(definition);
-    if (at === undefined || !canDuplicate(definition, at)) return [];
+    if (at === undefined || !canDuplicate(definition, at, hooks.registry)) return [];
     return [{ name: "Duplicate", icon: "duplicate", run: () => {
       const now = hooks.definition();
       const made = duplicated(now, hooks.racks(), at, hooks.registry)!;
@@ -3740,7 +3833,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const where = crumbs(at === undefined ? trail(definition, group, inner) : [...trail(definition, group, inner), layoutCrumb(group, inner), { label: stepLabel(level, at) }]);
         head.append(where);
         const its = partOf(level);
-        if (its !== undefined) head.append(chip("Edit", `Edit ${madeName(level, hooks.registry, its)}, everywhere it is used`, () => hooks.parts.open(its), "small"));
+        if (its !== undefined && hooks.parts.mine(its)) head.append(chip("Edit", `Edit ${madeName(level, hooks.registry, its)}, everywhere it is used`, () => hooks.parts.open(its), "small"));
         const holds = heldCards(definition, group, inner);
         const line = linedBy(level, hooks.registry);
         const bare = isCurve(level, hooks.registry);
@@ -3780,7 +3873,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           const knobs = shape ?? (isEntryUse(level) ? knobRows(level, linkable(controls, component), (next) => keep({ ...level, knobs: next }), `focus:${group}`) : madeBody(root as Made, controls, remake, `focus:${group}`));
           const apply = el("div", "focus-chips", chip("＋", "Apply a layout, a turn, a variation or a motion to it", () => go({ at: "applying", group, inner }), "add"));
           // A component is changed where it is edited: here, only what it is used in.
-          if (its !== undefined) body.append(...usePlayed(group, inner, level as EntryUse, controls.live), el("div", "focus-tools", allLink(component)), ...(inner.length === 0 ? [section("Layout", apply)] : []));
+          if (its !== undefined) body.append(...takenView(group, inner, level as EntryUse), ...usePlayed(group, inner, level as EntryUse, controls.live), el("div", "focus-tools", allLink(component)), ...(inner.length === 0 ? [section("Layout", apply)] : []));
           else if (shape === undefined) body.append(section("Layout", knobs, ...along, ...(looksIt ? opacity : []), apply), ...(stroke.length > 0 ? [section("Appearance", ...stroke, ...opacity)] : []), givesView(definition, group, inner, level, controls.live), el("div", "focus-tools", allLink(component)));
           else body.append(...looked(knobs, ...along, ...(looksIt ? opacity : []), ...(filter ? [] : [apply])), el("div", "focus-tools", allLink(component)));
           break;
@@ -3973,7 +4066,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         head.append(crumbs([...trail(definition, group, inner), { label: name, ...(chosen === undefined ? {} : { to: base }) }, ...(chosen === undefined ? [] : [{ label: chosen.name }])]));
         if (chosen === undefined) {
           // The base: change what it is, or take it off.
-          if (its !== undefined) head.append(chip("Edit", `Edit ${name}, everywhere it is used`, () => hooks.parts.open(its), "small"));
+          if (its !== undefined && hooks.parts.mine(its)) head.append(chip("Edit", `Edit ${name}, everywhere it is used`, () => hooks.parts.open(its), "small"));
           actions.push(choosingAt({ at: "filling", group, inner, replace: key }, `Change ${slotName(key) ?? key}`, "swap"));
           if (!stands) actions.push(
             choosingAt({ at: "wrapping", group, inner: [...inner, key] }, "Put inside", "inside"),
@@ -4028,7 +4121,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           const placed = bare && shape === undefined ? placeRows(held as ShapeMade | EntryUse | Arrangement, ui_, (next) => setHeld(next), path_) : undefined;
           if (parts !== undefined) body.append(...(parts.transform.length === 0 ? [] : [section("Transform", ...parts.transform)]), ...(parts.shape.length === 0 ? [] : [section("Shape", ...parts.shape)]), ...(parts.appearance.length === 0 ? [] : [section("Appearance", ...parts.appearance)]));
           else if (placed !== undefined) body.append(section("Transform", ...placed.transform), section("Layout", madeBody(held as Made, ui_, (next) => setHeld(next), path_)), section("Appearance", ...placed.opacity));
-          else if (its !== undefined) body.append(...transform(component, ui(group), opacity));
+          else if (its !== undefined) body.append(...takenView(group, [...inner, key], held as EntryUse), ...transform(component, ui(group), opacity));
           else body.append(...transform(component, ui(group), shape === undefined ? opacity : []), ...(shape === undefined ? [section("Layout", madeBody(held as Made, ui_, (next) => setHeld(next), path_))] : looked(shape, ...opacity)));
           body.append(el("div", "focus-tools", allLink(component)));
           break;
@@ -4359,6 +4452,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       go(focus, MOTIONS, rack);
     },
     showWhole() {
+      // On a larger screen too: out of the view that is open, to the first.
+      carried = undefined;
       go(focus);
     },
     showStates(key) {
@@ -4378,6 +4473,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     },
     get scope() {
       return scope;
+    },
+    get one() {
+      const taking = opened === VALUES ? keysOf(focus) : undefined;
+      const i = taking === undefined ? undefined : shownCopy(`${taking.group}/${taking.keys.join("/")}`);
+      return taking?.keys.length !== 1 ? undefined : { group: taking.group, i };
     },
     get viewing() {
       return opened !== undefined;
@@ -4445,6 +4545,16 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         go(only.length === 0 ? { at: "group", group: focus.group, inner: focus.inner ?? [] } : { ...focus, only });
         return true;
       }
+      const taking = opened === VALUES ? keysOf(focus) : undefined;
+      if (taking !== undefined && taking.keys.length > 0) {
+        // Its values shown: the copy touched is the one they are of.
+        const i = copyOf(component, taking.group, taking.keys.slice(0, -1));
+        if (i === undefined || hooks.definition().components?.[component]?.made !== taking.group) return false;
+        copyShown = { at: `${taking.group}/${taking.keys.join("/")}`, i };
+        draw();
+        hooks.moved(focus);
+        return true;
+      }
       if (focus.at === "step" && typeof focus.step === "number") return stepTouched(component, focus.group, focus.inner ?? [], focus.step);
       if (focus.at !== "held" || focus.over === undefined) return false;
       const definition = hooks.definition();
@@ -4488,6 +4598,8 @@ const ALL = "All";
 const OF_ALL = "whole";
 /** What a layout gives each of its slots (web/ui/slots.ts). */
 const SLOTS = "Slots";
+/** The view of a component's values: what it reads, and who says it. */
+const VALUES = "Values";
 /** A path's own shape, and what is put along it: the two halves of a layout that is a line (step 416). */
 const CURVE = "Curve";
 const PLACE = "Place";

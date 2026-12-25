@@ -27,7 +27,7 @@ import { mergeBy, type Shape } from "./inputs.ts";
 import { checkGiven, givenEach, type Given } from "./given.ts";
 import type { EntryUse } from "./arrange.ts";
 import type { Registry } from "./entity.ts";
-import type { Charted } from "./chart.ts";
+import type { Chart, Charted } from "./chart.ts";
 import type { Touching } from "./touched.ts";
 
 /** How one input reaches a group's copies. */
@@ -103,12 +103,29 @@ export interface ReachedParts {
   readonly touching: readonly Touching[];
   /** The groups whose copies have states, or read each other. */
   readonly charted?: readonly Charted[];
+  /** The states their components brought, by the path that has them (component.ts). */
+  readonly charts?: Readonly<Record<string, Chart>>;
 }
 
 /** What copy `i` (from 0) of `arrangement` hears `input` as. */
 export const heardBy = (arrangement: string, i: number, input: string): string => `~${arrangement}/${i + 1}/${input}`;
 /** Copy `i`'s own version of the property `ref`. */
 export const ownOf = (arrangement: string, i: number, ref: string): string => `~${arrangement}/${i + 1}/${ref}`;
+
+/**
+ * What copy `i` of `arrangement` has where `text` names a thing all its copies hold: its component there
+ * ("level of voice row › bell (each)" is "level of voice row 2 bell" for the second), or a property of that.
+ * Undefined where it names none. Of a group of several inside a copy, the first of them.
+ */
+export function thingOf(text: string, arrangement: string, i: number): string | undefined {
+  const at = text.indexOf(`${arrangement} › `);
+  const end = text.indexOf(" (each)");
+  if (end < 0 || at < 0 || (at > 0 && text[at - 1] !== " ")) return undefined;
+  const [group, ...inner] = text.slice(at, end).split(" › ");
+  return `${text.slice(0, at)}${group} ${i + 1} ${inner.join(" 1 ")}${text.slice(end + " (each)".length)}`;
+}
+/** Whether it is one heard, rather than a property. */
+export const isThing = (text: string, arrangement: string): boolean => text.endsWith(" (each)") && thingOf(text, arrangement, 0) !== undefined;
 
 /** A `who` or an `order` as a formula, and its knobs. */
 function meant(what: Formula | EntryUse, registry: Registry): { readonly formula: Formula; readonly knobs: Scope } {
@@ -268,5 +285,7 @@ export function travel(reached: Reached, running: Reaching, given: readonly Sent
 
 /** `value` (a rack's input) with each reached input named as copy `i` hears it. */
 export function asHeard<T extends string | number>(value: T, spread: Spread, i: number): T {
-  return (typeof value === "string" && spread.inputs.includes(value) ? heardBy(spread.arrangement, i, value) : value) as T;
+  if (typeof value !== "string") return value;
+  if (spread.inputs.includes(value)) return heardBy(spread.arrangement, i, value) as T;
+  return (isThing(value, spread.arrangement) ? thingOf(value, spread.arrangement, i) : value) as T;
 }

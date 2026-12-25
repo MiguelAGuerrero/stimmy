@@ -11,7 +11,7 @@
 import { componentProperties, type ComponentPlace, type EntityDefinition, type LiveEntity, type Registry, type Scene, type Signal } from "../src/scene/index.ts";
 import type { PlayedVoices, VoiceNow } from "./audio/played.ts";
 import type { Bindings } from "./bindings.ts";
-import type { Play, Slot, Touch } from "./sources/voice.ts";
+import { inPart, type Play, type Slot, type Touch } from "./sources/voice.ts";
 import type { Surfaces } from "./surfaces.ts";
 import { playedVoicesOf, VOICE_GIVES, voiceInput, wayTo, type VoiceGives } from "./ui/voices.ts";
 import { wordOf } from "./vocabulary.ts";
@@ -82,7 +82,8 @@ export function componentsIn(definition: EntityDefinition, target: string, names
     if (name === undefined) return false;
     const made = components[name]?.made;
     if (held !== undefined) return made === way[0] && held.test(name);
-    return name === target || made === target || within(components[name]?.parent) || (made !== undefined && within(arrangements[made]?.parent));
+    // One copy of a group, and all it holds ("wheel 3").
+    return name === target || made === target || (made !== undefined && name.startsWith(`${target} `)) || within(components[name]?.parent) || (made !== undefined && within(arrangements[made]?.parent));
   };
   return names.filter(within);
 }
@@ -98,6 +99,17 @@ export function createVoiceTouch(hooks: VoiceTouchHooks): VoiceTouch {
       kept.set(definition, found);
     }
     return found;
+  };
+  // One object for each of a voice's tunes, so a voice that goes on as it was is seen to.
+  const parts = new WeakMap<Play, Map<number, Play>>();
+  const partOf = (play: Play, part = 0): Play => {
+    if (play.tunes === undefined) return play;
+    let known = parts.get(play);
+    if (known === undefined) parts.set(play, (known = new Map()));
+    const which = Math.round(part);
+    let now = known.get(which);
+    if (now === undefined) known.set(which, (now = inPart(play, which)));
+    return now;
   };
   let pad: { readonly key: string; readonly touch: Touch } | undefined;
   /** The part last tried by itself: still it alone as it dies away. */
@@ -183,7 +195,7 @@ export function createVoiceTouch(hooks: VoiceTouchHooks): VoiceTouch {
           const only = triedOf(key);
           const rests = only?.rests === true || ((hooks.playing() || hooks.tried?.(name, play.on) === true) && (play.slots.rest === undefined || resting < MOST_RESTING));
           if (rests && play.slots.rest !== undefined) resting++;
-          now.push({ key, play, own, rests, ...(only === undefined ? {} : { alone: only.alone }) });
+          now.push({ key, play: partOf(play, own.part), own, rests, ...(only === undefined ? {} : { alone: only.alone }) });
         }
       }
       played.sync(now);

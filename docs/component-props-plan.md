@@ -1,12 +1,17 @@
-# Components with props (plan)
+# Components in slots
 
-Proposed, not built. The mockups: `docs/mockups/component-props.html`, a Singer and a Choir already set up, and `docs/mockups/component-journey.html`, how a person makes and sets them up, step by step.
+A template's slots hold components as they hold shapes: what the template says by a formula of which slot it is, the component in it reads. The smallest of it is built (step 466): one Singer, held six times by a layout, is Choir.
 
 ## The owner's words
 
 - "You see 6 choirs. It would have been easier and helpful to just have a single abstract concept of a choir man or woman, whatever, and you just vary it enough, like a component type."
 - "This might be a further enriching of templates, which are supposed to pass down props into their child components, but this might just be a more encapsulated idea of a template."
 - "I want to lean into an outcome of emerging complexity, whereas a single instance of an abstract structure, varied enough, they interact in pleasing ways without having to overly specify any which one."
+
+- "How much of this is solved by just allowing a component to be instanced and you can arbitrarily change the properties therein as overrides? … to see the simplest allowance that covers most of the requirements, so that we don't over-engineer."
+- "In the case of one change that moves several things, I go back to like templates with the slots feature, where you can again use an expression to define the properties of an element based on its index. For them to inherit. … I think it would just be unifying templates with effectively filling them with components rather than basic shapes."
+
+These last two replaced a larger plan, of props declared with kinds and ranges and a journey of ten steps to make one: `docs/mockups/component-props.html` and `docs/mockups/component-journey.html` are of that plan, and set aside. What they found still holds: identical singers all fall silent soon after a touch, and ones a little different go on.
 
 ## What the voice scenes repeat
 
@@ -18,41 +23,48 @@ Proposed, not built. The mockups: `docs/mockups/component-props.html`, a Singer 
 | Drums | Drum | 4 times, an entity each | place, size, hue, sound, note, rhythm, petals |
 | Whales | Whale | twice, 30 of 34 | place, size, hue, note, facing, pace |
 
-## What a component cannot do today
-
-Tried with a small singer, as a component and as a layout of six:
-
-- `knobs` given to a use of a component are ignored without a word (`withComponents`, `src/scene/component.ts`). What it reads it takes from whatever happens to be set around it, so by itself it fails.
-- A voice in a layout keeps its note and loses its `plays`: a touch does not sound it (`ShapeMade` has no such field).
-- A tune is one voice's; a motion has one set of amounts for all copies.
-- A component is kept with its motions, not its states (`Part`, `web/parts.ts`).
-
-Copies with places, hues and states of their own, reading the one before and after, already work in a layout.
-
 ## The model
 
-- **A component declares its props**: a name, a kind (number, colour, tune, sound, choice), a default and a range. Inside, it reads those and nothing round it.
-- **A use gives them**: one value for all, a formula, or one copy's own. What is not given is the default; a name it does not have is refused.
-- **A template hands its props to what it holds**, by a formula that names them (`glow`), never by a name that happens to match.
-- **It says what it is doing** (singing, how loud), for what is near it and the rest of the scene.
-- **One rule, varied**: its states read whoever is near, never one by name. In the mockup six to twenty-four identical singers fall silent within 9 seconds of a touch; with two props varied, how long each waits and sings, eight or more often go on for minutes.
+- **A component has a value of its own for all it reads** (`knobs`: a Singer's hue, part, sway and flicker), so it works by itself.
+- **What holds it gives another**: a use says one by a formula of which copy it is (`knobs: { hue: "pick(i + 1, 330, 25, …)", part: "i" }`), or it is handed down by name from the layout. In that order: said by the use, handed down, its own.
+- **A name it does not take is refused**, by name. Only a name it takes can be handed down, so nothing else set round it reaches in.
+- **It comes with its motions, its states and its voices.** Each copy has them for itself, and what a state reads as `nearest` is the copy beside it, whoever that is.
 
-## Making one
+## What was there already
 
-1. **Make component**, on a group drawn; or on copies already there, noticed as alike, where what differs becomes the props and each copy keeps its values.
-2. **The diamond** beside any value in the design makes it a prop. Its value then is what is usual.
-3. **Least, usual, most**: how far a prop goes, the three shown side by side in the scene. It is what lets a group vary it without being told numbers.
-4. **How many, and the layout**, once back in the scene.
-5. **A lane for each prop**, a bar a copy: Same, Spread or Shuffle, each a formula underneath, or a bar dragged for one copy's own. Variety is how far from the middle they all go.
-6. **Reacts**: when touched, when someone near sings, when left alone, sing; its times are values with diamonds too.
-7. **Make component** on the group: the same diamond gives it props of its own, passed down as the middle its copies vary about.
+Layouts of any count, each copy placed and valued by a formula; components as what fills a slot, with their motions; a group's copies each with states of their own, reading the one before, after or nearest.
 
-In the mockup six identical singers stop 6 seconds after a touch. With how long each waits (0.4 to 3 s) and sings (3 to 9 s) shuffled, eight shuffles gave 15 to 45 seconds, or past the two minutes timed; two choirs of six went past two minutes every time.
+## What was missing, and is built (step 466)
 
-## Steps, least first
+1. Values of its own, given by its use or handed down (`ownValues`, `src/scene/arrange.ts`). `knobs` on a component were ignored without a word.
+2. States brought by a component (`charts` on an entry, `src/scene/component.ts`).
+3. Voices in copies played by touch (`plays` and `hears` on a shape held). They were dropped, and the copy was silent.
+4. What a copy's own voice sounds, read by its motions and states (`thingOf`, `src/scene/reach.ts`).
+5. A tune a copy: a voice knows several (`tunes`) and a number says which it plays (`part`).
 
-1. Props declared, given at a use, and refused where unknown.
-2. States, voices played by touch, and a tune as a prop, kept with a component.
-3. What a component announces, heard by neighbours and the scene.
-4. Choir made again as six Singers, as it is now to see and hear.
-5. Bells, drums, fireflies, whales.
+## Choir, before and after
+
+| | Before | Now |
+|---|---|---|
+| Written | six singers in a loop of code, with their racks and charts, each naming the two beside it | one Singer (`src/library/singer.ts`), and a layout of six |
+| Rows in the editor's list | six, each its own seventeen things | one, `singers ×6`, over one Singer |
+| A seventh | a new entry, and its neighbours told | the count, and a place, a hue and a part for it |
+
+Left alone, touched, and in all six singing, each starts and stops at the same tenth of a second as before. One thing differs: led higher, all lean the same way, where every other one leaned the other.
+
+## In the editor
+
+**As built** (step 467). A component in a slot has a **Values** view: a chip for each copy and one for All, and a row a value.
+
+- **Whose a value is** is said on its row: `from Singer`, `from the layout`, or `copy 3`. One set at this level has ↺, back to what it was given. A copy with a value of its own has a dot on its chip.
+- **One copy alone** is an override of the use, `over: [{ name: "copy 3", where: "i == 2", set: { hue: 120 } }]`, the form a layout's groups have. The nearest wins: the copy's, then the slot's, then what is handed down by name, then the component's own (`valuesTaken`).
+- **Touching a copy** in the scene, with Values open, is choosing it: it is lit and the others dulled. With All, every one is lit.
+- **Its states** are in States as anything's are. A value changed in one is a motion of the scene's; a change to the diagram is kept on the scene, whole, in place of the component's (`chartsOf`).
+
+## Not built
+
+1. A component of one's own (`web/parts.ts`) is not kept with states or with values it takes. The Singer is built in, and cannot be opened to edit.
+2. One copy's own is of the values the component takes. A shape inside one copy, or its states, cannot be changed for that copy alone.
+3. States of a component in a group that has several inside each copy of another: refused.
+4. A shape's index formulas when it is put in a group of its own inside a copy: `i` is then the inner group's, as for any shape.
+5. Bells, drums, fireflies and whales made this way.

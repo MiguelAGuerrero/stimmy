@@ -371,6 +371,7 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
       echo: { type: "amount", rest: 0, range: { min: 0, max: 1 }, section: "sound", about: "how much of it is repeated, each time quieter, darker and further off: 0, none" },
       ring: { type: "number", rest: 0.6, range: { min: 0.05, max: 4 }, section: "sound", advanced: true, about: "seconds a struck note takes to fade" },
       // Read by one that is played by touch (`ComponentUse.plays`), as each of its steps is made.
+      part: { type: "number", rest: 0, range: { min: 0, max: 15 }, whole: true, section: "sound", advanced: true, about: "which of the tunes it knows it plays, from 0, for one that knows several" },
       place: { type: "amount", rest: 0, range: { min: 0, max: 1 }, section: "sound", advanced: true, about: "how much further into its sound a touch plays from" },
       tempo: { type: "number", rest: 1, range: { min: 0.25, max: 4 }, section: "sound", advanced: true, about: "how fast its steps come: 2, twice as fast" },
       length: { type: "number", rest: 1, range: { min: 0.1, max: 4 }, section: "sound", advanced: true, about: "how long each of its steps sounds" },
