@@ -64,6 +64,25 @@ test("a formula reads the beats gone by", () => {
   near(radius, 8, 0.05);
 });
 
+test("a formula reads the tempo, as it changes, and with it where the last tap fell in the beat", () => {
+  const spot = (text: string): EntityDefinition => ({ ...LISTENER, arrangements: { row: { count: 2, steps: [], each: { bead: { kind: "disc", properties: { radius: text } } } } } });
+  const world = createScene({ inputs: DEFAULT_INPUTS, beat: { bpm: 100 }, entities: { one: { definition: spot("tempo"), racks: [], position: { x: 0, y: 0 } }, two: { definition: spot("beat - tap.ago * tempo / 60"), racks: [], position: { x: 0, y: 0 } } } }, LIBRARY);
+  const read = (name: string) => Object.entries(world.entities[name]!.state.values).find(([key]) => /bead.*radius/.test(key))![1];
+  const run = (seconds: number, hit = false) => {
+    for (let i = 0; i < Math.round(seconds / STEP); i++) stepScene(world, hit && i === 0 ? [{ input: "hit", value: 1, to: ["two"] }] : [], STEP);
+  };
+  run(2.9);
+  near(read("one"), 100, 1e-6);
+  // A tenth of a second before the fifth beat, and the same however long after it is read.
+  run(0.1, true);
+  near(read("two"), 5 - 0.1 / 0.6, 0.03);
+  run(1.3);
+  near(read("two"), 5 - 0.1 / 0.6, 0.03);
+  world.beat.period = 0.5;
+  run(0.1);
+  near(read("one"), 120, 1e-6);
+});
+
 test("a tap is judged by the nearest beat", () => {
   const { run, read } = scene({ bpm: 60 });
   run(1.9);

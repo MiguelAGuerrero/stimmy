@@ -5951,3 +5951,9 @@ Checked: type check, tests (`test/compose.test.ts`), build, and in a browser emu
 - On a desktop the list kept its place only from the second press: how a thing is placed, shaped and looks is one view there, by any of its names.
 
 Checked: type check, tests, build; in Bars and Lotus, every link in Transform, Appearance and Layout pressed, a motion chosen, its amount typed and put away, with the place and size of everything else in the drawer the same to the pixel, on an emulated iPhone 13 at both heights, in Bars also at 320×568 and on a desktop. Not tried on a real phone.
+
+### Step 487: a formula reads the tempo (the owner, of the beat a tap landed on: "isn't that just tap.ago?"; "Read tempo")
+
+- **`tempo`**, a word beside `beat`: the beats a minute the scene goes at now, followed as it is changed or tapped (`TEMPO`, `src/scene/beat.ts`; `src/library/senses.ts`). With it `beat - tap.ago * tempo / 60` is where in the beat the last tap fell, so what a scene calls early, or missed, is a formula of its own: `docs/judging-plan.md`.
+
+Checked: type check, tests (`test/beat.test.ts`), build, and on an emulated iPhone 13: `tempo` offered in the formula line, and a disc sized by it growing as the tempo is turned up. Not tried on a real phone.

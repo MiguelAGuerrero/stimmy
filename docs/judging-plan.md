@@ -24,13 +24,15 @@ On the engine as it is, with a tap at known times against a beat of 100 a minute
 
 So a miss is a computation too: nothing happened, but the time now and the last tap say so.
 
-## The one fact missing
+## The one fact missing: `tempo` (built)
 
-`b`, the beat a tap landed on, had to be worked back from how long ago it was. That is wrong once the tempo changes, has the tempo written into it, and takes no account of the sound's delay. It should be a fact like where the tap landed:
+`b`, the beat a tap landed on, is itself worked out, from now and how long ago the tap was (the owner: "isn't that just `tap.ago`?"), so it needs no value of its own. What it lacked was the tempo, which had to be typed in and was wrong once someone changed it. A formula now reads **`tempo`**, in beats a minute:
 
-**`tap.beat`**: the beat, as it was heard, when the last tap landed.
+`beat - tap.ago * tempo / 60`
 
-Then, in any scene's own formulas: too early is `tap.beat - round(tap.beat)` under -0.15; missed is `floor(beat - 0.3) - round(tap.beat)` over 0, while `beat - tap.beat` is under 4, so a scene left alone has missed nothing.
+Then, in any scene's own formulas, `b` being that: too early is `b - round(b)` under -0.15; missed is `floor(beat - 0.3) - round(b)` over 0, while `beat - b` is under 4, so a scene left alone has missed nothing.
+
+Two limits. If the tempo changes after a tap, that tap reads wrong until the next. And `beat` is the count, not when it is heard, so through a speaker that is late a tap reads late by as much.
 
 ## What is not a computation from now
 
@@ -41,14 +43,13 @@ What adds up over a whole session, such as Bud's petals, its run of good taps an
 `tap in time` (`inTime`) and `early or late` (`offBeat`) are such meanings, built in since step 454, and by the same rule should go:
 
 - **No built-in scene uses either.** Pebble, Locket, Heart and Light show are played by tapping in time, but read `tap steady`, whether the last four taps came evenly, which is a general memory.
-- **Downbeat** has one like them of its own, `offStep`, how far a tap was from its quarter of a beat, asked for in its own inputs. It can stay, or become a formula of `tap.beat`; it would play the same.
+- **Downbeat** has one like them of its own, `offStep`, how far a tap was from its quarter of a beat, asked for in its own inputs. It can stay, or become a formula.
 - **Scenes a person kept** may link to them. Each keeps its own inputs, so taking the two off the list for new scenes leaves those playing as they do.
 
 `every beat`, `every bar` and `beat set` stay: they are facts of the scene's time.
 
-## Steps, none begun
+## Next
 
-1. `tap.beat`.
-2. The two taken off the inputs a new scene starts with.
+The two taken off the inputs a new scene starts with: put to the owner, not begun.
 
 How a scene keeps formulas of its own by name, and links and states read them, is another piece of work.
