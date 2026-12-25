@@ -5492,3 +5492,11 @@ The drawer at its highest, and a desktop's Design, after `docs/mockups/roomy-dra
 As built: a colour's three numbers have no − and +, for want of width; a shadow's strength is a scroll away on the smallest phones.
 
 Checked: type check, tests (`test/nudge.test.ts`, `test/value-pictures.test.ts`), build; by touch on an emulated iPhone 13, the same on its side, and at 1440 by 900.
+
+### Step 443: images as places, surfaces and fills, in four scenes (the owner: "some of the scene proposals using fills and other interesting uses of image assets outside of being used as particles weren't included", with "a rich set of interactive states, demonstrating emergent complexity")
+
+- **Eleven more images**, made for the app by a script, as in the mockup: moon, bubble, rays, ink, and seven surfaces with no seam. A surface repeats and slides inside its component; foil and opal answer the light (`docs/images-plan.md`). A surface clipped inside a group is its fill.
+- **A rule, not a picture** (`spreads`, `web/scenes/build.ts`): a copy that is touched, or beside one that is lit, is lit in turn, then spent for a while. From that alone a touch goes out as a wave, waves that meet put each other out, and one round a ring dies where it meets itself. All that are lit add to a charge that leaks, and enough of it turns the whole scene: one touch never does.
+- **Moonrise**: stars that light one another over a lake; a hold raises the moon, enough stars keep it up. **Ink**: drops stay put on dry paper; a hold wets it and they creep, until they cover it, flower and are washed off. **Tide**: small lights that pass it on; a hold brings the sun, enough of them the night. **Gilt**: petals of opal and gold foil on marble; a tap goes round them, a drag moves the light, a hold closes them.
+- With the sounds of step 437: glass, crickets, choir, harp, water, strings, kalimba, sea, bowl, chimes. What is said of the rule is tested (`test/surfaces.test.ts`).
+- Looked at in a browser emulating a phone, a desktop and a very wide window; not on a phone itself, and not listened to.

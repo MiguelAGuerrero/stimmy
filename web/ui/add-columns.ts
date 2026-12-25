@@ -8,7 +8,7 @@
 // own: what it makes, expanded, each thing's outline where it stands; a path, as
 // dots along it.
 
-import { cornerAt, cornerCount, FILMS, formPeak, IMAGES, RIBBON_POINTS, superformula } from "../../src/library/index.ts";
+import { cornerAt, cornerCount, FILMS, formPeak, IMAGES, sheetOf, RIBBON_POINTS, superformula } from "../../src/library/index.ts";
 import { arrange, copiesAfter, guideOf, isCurve, isUnseen, pointOf, type ArrangementRoot, type ComponentUse, type LibraryEntry, type Registry } from "../../src/scene/index.ts";
 import { imageUrl } from "../render/images.ts";
 import { el } from "./dom.ts";
@@ -136,7 +136,8 @@ export function imagePicture(entry: LibraryEntry): SVGSVGElement | undefined {
   svg.setAttribute("aria-hidden", "true");
   const image = document.createElementNS(SVG, "image");
   const film = FILMS[IMAGES[picture]!];
-  const { across, down, wide = 1 } = film ?? { across: 2, down: 2 };
+  const { across, down } = sheetOf(IMAGES[picture]!);
+  const wide = film?.wide ?? 1;
   const at = film === undefined ? 0 : 5;
   // The frame, in the middle, as wide as it is made.
   svg.setAttribute("viewBox", `${at % across} ${Math.floor(at / across)} 1 1`);

@@ -6,7 +6,7 @@
 // Copies are no longer written by hand: a definition repeats a block
 // (`repeats`), and a placement repeats in a pattern (`repeat`), step 101.
 
-import { shareRef, type BehaviourUse, type Chart, type ChartArrow, type ComponentUse, type Condition, type NodeDefinition } from "../../src/scene/index.ts";
+import { chartRef, shareRef, type BehaviourUse, type Chart, type ChartArrow, type ComponentUse, type Condition, type NodeDefinition } from "../../src/scene/index.ts";
 import { FINGER_FAR, LONGEST } from "../../src/library/index.ts";
 import type { Behaviour } from "../sources/voice.ts";
 
@@ -184,6 +184,28 @@ export function chartBy(states: Readonly<Record<string, { readonly at: readonly 
       const again = goes.slice(0, k).filter(({ to }) => to === arrow.to).length;
       return [`${from} to ${arrow.to}${again === 0 ? "" : ` ${again + 1}`}`, { from, ...arrow, ...(over === undefined ? {} : { over }) }];
     }))),
+  };
+}
+
+/**
+ * The chart of a group of `path` whose copies set one another off, as fire or
+ * nerves do: one that is touched, or beside one that is `lit`, is lit in turn
+ * (`every` seconds later), then is spent for a while and cannot be. From this
+ * rule alone a touch goes out as a wave, two waves that meet put each other
+ * out, and one that goes round a ring ends where it is met. All that are lit
+ * add to `charge`, which leaks: a value for the rest of the scene to go by.
+ */
+export function spreads(path: string, { every, lit, spent, gains, leaks }: { readonly every: number; readonly lit: number; readonly spent: number; readonly gains: number; readonly leaks: number }): Chart {
+  const chart = chartBy({
+    all: { at: [0, 0] },
+    quiet: { at: [0, 0], in: "all", comes: 0.8, goes: [{ to: "lit", when: [TAPS, { of: "nearest", read: chartRef(path, "lit"), test: ">", at: 0.5, ago: every }] }] },
+    lit: { at: [240, 0], in: "all", comes: 0.18, goes: [{ to: "spent", when: [after(lit)] }] },
+    spent: { at: [120, 160], in: "all", comes: 1.4, goes: [{ to: "quiet", when: [after(spent)] }] },
+  });
+  return {
+    ...chart,
+    states: { ...chart.states, all: { ...chart.states.all!, does: { charge: -leaks } }, lit: { ...chart.states.lit!, does: { charge: gains } } },
+    values: { charge: { name: "charge", start: 0 } },
   };
 }
 /** What a state of the chart on `chart` ("" for the whole entity) looks like: moved as far as it is on. */
