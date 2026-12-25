@@ -346,11 +346,16 @@ const line: ShapeKind = {
 
 /**
  * A stretch of a path's stroke (draw.ts lays one from each point of the path
- * to the next): a line with round ends, half its length either side of its
- * place, covering what is beneath it. Its ends go half its thickness past the
- * points, so stretches that meet at a point make one round corner there.
- * Own: its length, its thickness. Its colour is its stroke's.
+ * to the next): a line half its length either side of its place, covering
+ * what is beneath it. Where the path goes smoothly on at a point, the two
+ * stretches are cut hard along the line half way between them, so each pixel
+ * of its edge is one's: laid over each other there, their soft edges added up
+ * to a bump at every point, and a ring looked like a polygon. At a corner, or
+ * where the path ends, a stretch has a round end, half its thickness past.
+ * Own: its length, its thickness, and how each end is cut (`from`, `to`): the
+ * tangent of half the turn there, or `ROUND_END`. Its colour is its stroke's.
  */
+export const ROUND_END = 9;
 const path: ShapeKind = {
   pack(values, x, y, out, o) {
     const half = values.length! / 2;
@@ -361,10 +366,18 @@ const path: ShapeKind = {
     out[o + 6] = wrap(values["stroke.h"]!, 360);
     out[o + 8] = values.length!;
     out[o + 9] = values.strokeWidth!;
+    out[o + 10] = values.from ?? ROUND_END;
+    out[o + 11] = values.to ?? ROUND_END;
   },
   shade(p, colour, own) {
     const half = own.x.mul(0.5);
-    const cover = inside(length(vec2(p.x.sub(clamp(p.x, half.negate(), half)), p.y)).sub(own.y.mul(0.5))).mul(colour.a);
+    // How far past each end it is, and whether that end is round.
+    const [before, past] = [half.negate().sub(p.x), p.x.sub(half)];
+    const [roundFrom, roundTo] = [step(ROUND_END / 2, own.z), step(ROUND_END / 2, own.w)];
+    const over = max(before, 0).mul(roundFrom).add(max(past, 0).mul(roundTo));
+    // Cut a hair past the line they share, so no seam shows.
+    const cut = max(roundFrom, step(before, p.y.mul(own.z).add(0.02))).mul(max(roundTo, step(past, p.y.mul(own.w).add(0.02))));
+    const cover = inside(length(vec2(over, p.y)).sub(own.y.mul(0.5))).mul(cut).mul(colour.a);
     return vec4(colour.rgb.mul(cover), cover);
   },
 };

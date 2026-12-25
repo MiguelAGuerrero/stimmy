@@ -5529,3 +5529,13 @@ The owner found the canvas a flat block of colour with the drawer up. What the v
 - What each is there to show is tested (`test/examples.test.ts`). The test of a layout's sizes gives a group its entity's motions, which its formulas may read (`test/well-formed.test.ts`).
 
 Checked: type check, tests, build; by touch on an emulated iPhone 13, in the editor, and at 1300 wide; the sound recorded and measured, not listened to. Not tried on a real phone.
+
+### Step 447: each value its own name, a ring drawn smooth and pictured as it is (the owner: "Stroke is labeled twice")
+
+- **Names** (`label`, `colourLabels` in `src/library/components.ts`): stroke width and stroke colour, fill opacity and fill colour, shadow opacity, colour and blur. A picture of a colour no longer drops the word. In the parts of the taller drawer the tab says whose they are, and the rows are width, opacity, blur.
+- **A picture has the look of what it is of** (`asSet`, `coloursOf`, `web/ui/value-pictures.ts`): a curve's were white and pale blue whatever its colour. Its stroke and its fill are now its own, and as thick for its size; a shape with a stroke, or no fill, is pictured so.
+- **A stroke along a path has no bumps** (`joinsOf`, `web/render/draw.ts`; `path`, `web/render/shapes.ts`): it is drawn in short straight pieces with round ends, and where two lay over each other their soft edges added up, so a ring looked like a polygon, in Play too. Where the path goes smoothly on, the two are cut along the line between them; only a corner or an end is round. The pieces are shorter also, about a hundred to a ring.
+
+Not yet: an image component (heart, moon) is pictured as a disc of its colour.
+
+Checked: type check, tests (`test/joins.test.ts`), build; looked at on an emulated iPhone 13 and at 1440 pixels wide.
