@@ -517,7 +517,10 @@ export function entriesIn(registry: Registry, group: EntryGroup): [string, Libra
 }
 
 /** The shapes offered: all but those another took the place of. */
-export const shapesIn = (registry: Registry): [string, LibraryEntry][] => entriesIn(registry, "shape").filter(([, entry]) => entry.former !== true);
+export const shapesIn = (registry: Registry): [string, LibraryEntry][] => entriesIn(registry, "shape").filter(([, entry]) => entry.former !== true && !isPictured(entry));
+/** The images offered, each a shape too. */
+export const imagesOffered = (registry: Registry): [string, LibraryEntry][] => entriesIn(registry, "shape").filter(([, entry]) => isPictured(entry));
+const isPictured = (entry: LibraryEntry): boolean => (entry.makes as { readonly kind?: string }).kind === "image";
 
 /** Whether something made draws nothing and changes what is beneath it (docs/layers-plan.md): a layer like a shape, and listed apart. */
 export function isFilter(made: LibraryEntry["makes"] | undefined, registry: Registry): boolean {
