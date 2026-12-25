@@ -1,7 +1,7 @@
 // A session: several scenes, each melting into the next.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { due, flicked, JOURNEY, LINGERS, placeFrom, STAYS } from "../web/session.ts";
+import { due, JOURNEY, LINGERS, placeFrom, STAYS, swiped } from "../web/session.ts";
 import { BUILT_IN, SCENES } from "../web/scenes/index.ts";
 import { sounds } from "../web/scenes/heard.ts";
 
@@ -25,10 +25,9 @@ test("the journey goes round, both ways", () => {
   assert.equal(placeFrom(0, -1), JOURNEY.length - 1);
 });
 
-test("a flick goes on or back; a drag, a stroke up and a tap do not", () => {
-  assert.equal(flicked(-120, 10, 180), 1);
-  assert.equal(flicked(120, 10, 180), -1);
-  assert.equal(flicked(-120, 10, 900), undefined);
-  assert.equal(flicked(-80, 70, 180), undefined);
-  assert.equal(flicked(-8, 0, 80), undefined);
+test("a swipe along the strip goes on or back, a short one or one across it does not", () => {
+  assert.equal(swiped(-60, 6), 1);
+  assert.equal(swiped(60, 6), -1);
+  assert.equal(swiped(-40, 70), undefined);
+  assert.equal(swiped(-12, 0), undefined);
 });

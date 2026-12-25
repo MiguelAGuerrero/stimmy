@@ -5224,3 +5224,15 @@ Checked: type check, tests (`test/slot-pictures.test.ts`), build, bench; on an e
 Not changed: the squircle, a form with round corners of its own.
 
 Checked: type check, tests (`test/compose.test.ts`), build; on an emulated iPhone 13, a box added, a side dragged wide, one put in a row's slots, and a scene with a square and a rectangle opened. Not tried on a real phone.
+
+### Step 421: going on and back, off the scene (the owner: "explicit next and previous could be like a gesture in a specifically dedicated gesture panel outside the scene canvas")
+
+In a session a quick stroke across went to another scene, and the textures are played by just that stroke. There was a way on and none back.
+
+- **A strip under the scene** (`.session-strip`, `web/session.ts`): Previous, the scene's name, Next. A swipe along it goes on or back too, from anywhere on it and at any speed (`swiped`), the name going with the finger.
+- **Every touch on the scene is the scene's**: the flick and its rule for combed scenes (`flicked`, `PLAYING`, steps 382 and 393) are gone.
+- **Pressed quickly, each press counts**: those made while a scene is changing are added up, and gone by at once.
+- Going on by itself is as it was: a scene closes in its own way after a minute, and a touched one stays. The arrow keys are as they were.
+- The scene has the room above the strip (56 px, 48 on a phone on its side); the picture of the first scene is kept at that size, under a new name (`stimmy.first.2`).
+
+Checked: type check, tests (`test/session.test.ts`), build; on an emulated iPhone 13, upright and on its side: quick strokes on the scene, one ending on the strip, swipes quick, slow and too short, both buttons, pressed fast, and a scene closing by itself; on a desktop, the mouse and keys. Not tried on a real phone.
