@@ -191,10 +191,10 @@ export const STRANDS = seen({
       steps: [{ set: { y: `${NOW} - (beat - 4 * (bar + ${TO_COME} - i)) * ${BEAT}` } }],
       each: { bar: { kind: "line", properties: { length: 2000, x: -1000, width: "1 + ((bar - i) % 2 == 0)", "fill.l": 0.7, "fill.c": 0.05, "fill.h": "hue", alpha: 0.16 } } },
     },
-    ground: strands("ground", 0, 20),
-    middle: strands("middle", 1, 9),
-    "middle over": strands("middle", 2, 9),
-    lead: strands("lead", 3, 5),
+    "ground strand": strands("ground", 0, 20),
+    "middle strand": strands("middle", 1, 9),
+    "middle strand over": strands("middle", 2, 9),
+    "lead strand": strands("lead", 3, 5),
     // Each of the lead's notes, on its strand.
     beads: {
       count: 2 * DRAWN * CHANGED.length,
