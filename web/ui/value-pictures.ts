@@ -1,0 +1,377 @@
+// A view's values as pictures, at the drawer's usual height (docs/mockups/value-pictures.html;
+// the owner: "I'm not sure if pills are the most effective control to communicate
+// the quality of the property"): each a small drawing of the shape doing what the
+// value does, one row of them, swiped along. A turn is a dial round it, a scale the
+// shape on its own outline. It is the same shape in each, in the middle and of one
+// size (`sizeIn`), so the eye goes along what differs; only a place, which is where
+// it is, has it elsewhere. Values that are one thing are one picture: across and
+// down a place, width and height a size.
+//
+// A picture is dragged. Where the row is longer than the drawer a sideways
+// stroke swipes it, and one that starts up or down takes hold of the picture;
+// from there it goes any way. A touch that stays opens it.
+//
+// What a picture moves is its numbers' own controls (`Held`, ui/number.ts), as
+// the dial and the pad do, so what an edit does is as it is on their sliders.
+
+import { el } from "./dom.ts";
+import { outline } from "./add-columns.ts";
+import { fromFraction, grab, toFraction, type Held } from "./number.ts";
+import { snapped, turned, type Point } from "./shape-box.ts";
+import { TRAVEL } from "./value-tiles.ts";
+import { wrapped, type Placing, type Standing } from "./visual-controls.ts";
+
+export type PictureName = "turn" | "scale" | "place" | "size" | "points" | "shape" | "fill" | "stroke" | "shadow" | "opacity";
+
+/** The picture of a shape's property, by its name; undefined for one that has none. */
+export function pictureName(key: string, label: string): PictureName | undefined {
+  if (key === "x" || key === "y") return "place";
+  if (label === "width" && key !== "width") return "size";
+  if (label === "height") return "size";
+  return Object.hasOwn(NAMES, key) ? NAMES[key] : undefined;
+}
+const NAMES: Readonly<Record<string, PictureName>> = {
+  angle: "turn", scale: "scale",
+  points: "points", sides: "points", corners: "points",
+  pinch: "shape", round: "shape", star: "shape", width: "shape", rise: "shape", rounding: "shape",
+  fillAmount: "fill", strokeWidth: "stroke",
+  shadowAmount: "shadow", shadowX: "shadow", shadowY: "shadow", shadowBlur: "shadow",
+  alpha: "opacity", opacity: "opacity", strength: "opacity",
+};
+/** The pictures that need no shape to be drawn: what is moved may be a whole scene, or a layout. */
+export const PLACED: ReadonlySet<PictureName> = new Set(["turn", "scale", "place"]);
+
+/** What a picture is of: a shape, or what stands for a thing that is none (a layout's copies). */
+export interface Subject {
+  readonly shape?: { readonly kind: string; readonly values: Readonly<Record<string, number>>; readonly colours: Readonly<Record<string, string>> };
+  readonly face?: () => SVGElement;
+  /** A layout's line, for what fills it and draws it. */
+  readonly line?: readonly (readonly Point[])[];
+}
+
+/** A number in a picture: its property's name, and its control. */
+export interface Part {
+  readonly key: string;
+  readonly held: Held;
+}
+
+const NS = "http://www.w3.org/2000/svg";
+const S = (tag: string, attributes: Record<string, string | number> = {}, ...children: SVGElement[]): SVGElement => {
+  const it = document.createElementNS(NS, tag);
+  for (const [name, value] of Object.entries(attributes)) it.setAttribute(name, String(value));
+  it.append(...children);
+  return it;
+};
+const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
+
+/** A line through `points`, with corners `rounding` in, as far as its sides leave room. */
+export function pathOf(points: readonly Point[], closed: boolean, rounding = 0): string {
+  const at = ({ x, y }: Point) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+  if (rounding <= 0 || !closed) return `M${points.map(at).join("L")}${closed ? "Z" : ""}`;
+  const n = points.length;
+  const toward = (from: Point, to: Point): Point => {
+    const t = Math.min(0.5, rounding / Math.max(Math.hypot(to.x - from.x, to.y - from.y), 1e-6));
+    return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+  };
+  return `${points.map((p, i) => `${i === 0 ? "M" : "L"}${at(toward(p, points[(i + n - 1) % n]!))}Q${at(p)} ${at(toward(p, points[(i + 1) % n]!))}`).join("")}Z`;
+}
+
+/** The shape, `size` px at its longest, or `per` px a unit, round its middle; and how many px a unit is. */
+function shapeAt({ shape, face, line: lines }: Subject, size: number, change: Readonly<Record<string, number>> = {}, look: Record<string, string | number> = {}, per?: number): SVGElement {
+  if (shape === undefined) {
+    if (lines !== undefined && (look.stroke !== undefined || look["fill-opacity"] !== undefined)) {
+      const [xs, ys] = [lines.flat().map((p) => p.x), lines.flat().map((p) => p.y)];
+      const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      const k = size / Math.max(right - left, bottom - top, 1);
+      return S("path", { d: lines.map((line) => pathOf(line.map((p) => ({ x: (p.x - (left + right) / 2) * k, y: (p.y - (top + bottom) / 2) * k })), false)).join(""), fill: "#a9c4ff", ...look });
+    }
+    const its = face?.();
+    if (its === undefined || look.fill === "none") return S("rect", { x: -size * 0.36, y: -size * 0.36, width: size * 0.72, height: size * 0.72, rx: size * 0.12, fill: "#a9c4ff", ...look });
+    for (const [name, value] of Object.entries({ x: -size / 2, y: -size / 2, width: size, height: size, ...look })) its.setAttribute(name, String(value));
+    return its;
+  }
+  const values = { ...shape.values, ...change };
+  const glow = shape.kind === "glow";
+  const { line, closed, hollow } = outline(shape.kind === "glow" ? "disc" : shape.kind, glow ? { ...values, radius: (values.radius ?? 0) + (values.spread ?? 1) } : values, 72);
+  const [xs, ys] = [line.map((p) => p.x), line.map((p) => p.y)];
+  const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const k = per ?? size / Math.max(right - left, bottom - top, 1);
+  const moved = line.map((p) => ({ x: (p.x - (left + right) / 2) * k, y: (p.y - (top + bottom) / 2) * k }));
+  const d = pathOf(moved, closed, (values.rounding ?? 0) * k);
+  const own = shape.colours.fill ?? "#a9c4ff";
+  if (look.fill === "none") return S("path", { d, ...look });
+  // What is only a line is as thick as it is.
+  if (!closed || hollow === true) return S("path", { d, fill: "none", stroke: own, "stroke-width": clamp((values.width ?? 2) * k, 1.5, size / 2), "stroke-linecap": "round", ...look });
+  return S("path", { d, fill: own, ...(glow ? { style: `filter:blur(${(size / 9).toFixed(1)}px)` } : {}), ...look });
+}
+
+/** What a picture is drawn from: the numbers as set, those moved now, and the room there is. */
+interface Drawing {
+  readonly subject: Subject;
+  readonly width: number;
+  readonly height: number;
+  readonly set: Readonly<Record<string, number>>;
+  readonly now: Readonly<Record<string, number>>;
+  readonly standing?: Standing | undefined;
+  /** Its numbers when the picture was made. */
+  readonly first: Readonly<Record<string, number>>;
+  /** Where a middle is met, as it is dragged. */
+  readonly met: readonly ("x" | "y")[];
+}
+/** What moves is drawn in the colour of what moves it. */
+const LIVE = { fill: "none", stroke: "var(--c, #ffab5e)", "stroke-width": 2 };
+const DASHED = { fill: "none", stroke: "#fff", "stroke-opacity": 0.7, "stroke-dasharray": "3 3" };
+
+/** How large the shape is in every picture, at its longest. */
+const sizeIn = ({ width, height }: Pick<Drawing, "width" | "height">): number => Math.min(width, height) * 0.62;
+
+const DRAWN: Readonly<Record<PictureName, (on: Drawing) => SVGElement[]>> = {
+  turn({ subject, width, height, set, now }) {
+    const size = sizeIn({ width, height });
+    const r = size / 2 + 6;
+    const [at, a] = [set.angle!, ((((set.angle! % 360) + 540) % 360) - 180) * (Math.PI / 180)];
+    return [
+      ...Array.from({ length: 24 }, (_, i) => S("line", { y1: -r - 2, y2: -r - (i % 6 === 0 ? 8 : 5), stroke: i % 6 === 0 ? "#8b91ab" : "#3a3f5e", transform: `rotate(${i * 15})` })),
+      S("path", { d: `M0 0V${-r}A${r} ${r} 0 0 ${a > 0 ? 1 : 0} ${(Math.sin(a) * r).toFixed(2)} ${(-Math.cos(a) * r).toFixed(2)}Z`, fill: "#7f95ff33" }),
+      S("g", { transform: `rotate(${at})` }, shapeAt(subject, size), S("circle", { cy: -r, r: 5, fill: "#fff" })),
+      ...(now.angle === undefined ? [] : [S("g", { transform: `rotate(${now.angle})` }, S("circle", { cy: -r, r: 4, fill: "var(--c, #ffab5e)" }))]),
+    ];
+  },
+  scale({ subject, width, height, set, now }) {
+    const room = Math.min(width, height);
+    const most = Math.max(set.scale!, now.scale ?? 0, 0.01);
+    const one = Math.min(sizeIn({ width, height }), room / most);
+    return [
+      ...(set.scale! > 0 ? [shapeAt(subject, one * set.scale!)] : []),
+      shapeAt(subject, one, {}, DASHED),
+      ...(now.scale === undefined || now.scale <= 0 ? [] : [shapeAt(subject, one * now.scale, {}, LIVE)]),
+    ];
+  },
+  place({ subject, width, height, set, now, standing, met }) {
+    const { canvas, origin, angle, scale } = standing ?? { canvas: { width: 390, height: 390 }, origin: { x: 0, y: 0 }, angle: 0, scale: 1 };
+    const k = Math.min(width / canvas.width, height / canvas.height);
+    const [w, h] = [canvas.width * k, canvas.height * k];
+    const on = (values: Readonly<Record<string, number>>): Point => {
+      const by = turned({ x: values.x ?? set.x ?? 0, y: values.y ?? set.y ?? 0 }, angle, scale);
+      return { x: (origin.x + by.x) * k, y: (origin.y + by.y) * k };
+    };
+    const spot = ({ x, y }: Point, live: boolean): SVGElement => {
+      const edge = { x: clamp(x, -w / 2 + 5, w / 2 - 5), y: clamp(y, -h / 2 + 5, h / 2 - 5) };
+      // Off the canvas, which way it went.
+      if (Math.abs(x) > w / 2 || Math.abs(y) > h / 2) return S("path", { d: "M7 0L-4 -6V6Z", fill: live ? "var(--c, #ffab5e)" : "#ffd27a", transform: `translate(${edge.x} ${edge.y}) rotate(${(Math.atan2(y - edge.y, x - edge.x) * 180) / Math.PI})` });
+      return S("g", { transform: `translate(${x} ${y})` }, live ? S("circle", { r: 4, fill: "var(--c, #ffab5e)" }) : shapeAt(subject, clamp(standing === undefined ? 0 : Math.max(standing.box.right - standing.box.left, standing.box.bottom - standing.box.top) * k, 12, Math.min(w, h))));
+    };
+    const at = on(set);
+    const line = (axis: "x" | "y", d: string) => S("path", { d, stroke: met.includes(axis) ? "#ffd27a" : "#2b2f45" });
+    const from = { x: origin.x * k, y: origin.y * k };
+    return [
+      S("rect", { x: -w / 2, y: -h / 2, width: w, height: h, fill: "#000", stroke: "#3a3f5e" }),
+      line("x", `M0 ${-h / 2}V${h / 2}`), line("y", `M${-w / 2} 0H${w / 2}`),
+      S("line", { x1: from.x, y1: from.y, x2: clamp(at.x, -w / 2, w / 2), y2: clamp(at.y, -h / 2, h / 2), stroke: "#7f95ff", "stroke-dasharray": "2 3" }),
+      spot(at, false),
+      ...(now.x === undefined && now.y === undefined ? [] : [spot(on({ ...set, ...now }), true)]),
+    ];
+  },
+  size({ subject, width, height, set, now, first }) {
+    const [w, h] = [set.width ?? set.height!, set.height ?? set.width!];
+    const [nw, nh] = [now.width ?? w, now.height ?? h];
+    // As large as in the others at the size it was; dragged, it grows from there as far as there is room.
+    const k = Math.min(sizeIn({ width, height }) / (Math.max(first.width ?? 0, first.height ?? 0) || 1), (width - 8) / Math.max(w, nw), (height - 8) / Math.max(h, nh));
+    const values = subject.shape?.values ?? {};
+    // As it is, stretched to the two: its own middle is the picture's.
+    const it = shapeAt(subject, 100, { stretch: 1, tall: 1 });
+    const { stretch = 1, tall = 1 } = values;
+    const flat = outline(subject.shape?.kind === "glow" ? "disc" : subject.shape?.kind ?? "disc", { ...values, radius: 1, stretch, tall }, 72).line;
+    const span = (axis: "x" | "y") => Math.max(...flat.map((p) => p[axis])) - Math.min(...flat.map((p) => p[axis]));
+    const long = Math.max(span("x") / stretch, span("y") / tall);
+    return [
+      S("g", { transform: `scale(${(w * k) / ((100 * span("x")) / stretch / long)} ${(h * k) / ((100 * span("y")) / tall / long)})` }, it),
+      S("rect", { x: (-w * k) / 2, y: (-h * k) / 2, width: w * k, height: h * k, fill: "none", stroke: "#7f95ff" }),
+      ...(now.width === undefined && now.height === undefined ? [] : [S("rect", { x: (-nw * k) / 2, y: (-nh * k) / 2, width: nw * k, height: nh * k, ...LIVE })]),
+      S("circle", { cx: (w * k) / 2, cy: (-h * k) / 2, r: 5, fill: "#fff" }),
+    ];
+  },
+  points({ subject, width, height, set, now }) {
+    const [key, n] = Object.entries(set)[0]!;
+    const room = sizeIn({ width, height });
+    const count = Math.round(now[key] ?? n);
+    // A dot over each, unless its corners were moved from their even places.
+    const even = subject.shape?.kind !== "free";
+    const { stretch = 1, tall = 1 } = subject.shape?.values ?? {};
+    const dots = even && stretch === tall && count <= 24 ? Array.from({ length: count }, (_, i) => S("circle", { r: count > 12 ? 2 : 3, cy: -room / 2 - 6, fill: "#fff", transform: `rotate(${(i * 360) / count})` })) : [];
+    return [shapeAt(subject, room, { ...set, ...now }), ...dots];
+  },
+  shape({ subject, width, height, set, now }) {
+    const room = sizeIn({ width, height });
+    return [shapeAt(subject, room, set), ...(Object.keys(now).length === 0 ? [] : [shapeAt(subject, room, { ...set, ...now }, LIVE)])];
+  },
+  fill({ subject, width, height, set, now }) {
+    const own = subject.shape?.colours.fill ?? "#a9c4ff";
+    return [shapeAt(subject, sizeIn({ width, height }), {}, { "fill-opacity": now.fillAmount ?? set.fillAmount!, stroke: own, "stroke-width": 1.5 })];
+  },
+  stroke({ subject, width, height, set, now }) {
+    // As thick as it is for the shape's size, and seen however thin.
+    const size = sizeIn({ width, height });
+    const { radius = 40, stretch = 1, tall = 1 } = subject.shape?.values ?? {};
+    const thick = ((now.strokeWidth ?? set.strokeWidth!) * size) / Math.max(2 * radius * Math.max(stretch, tall), 1);
+    const edge = thick > 0 ? { fill: "none", stroke: subject.shape?.colours.stroke ?? "#fff", "stroke-width": clamp(thick, 1.5, size / 2), "stroke-linejoin": "round" } : DASHED;
+    return [shapeAt(subject, size, {}, { "fill-opacity": 0.4 }), shapeAt(subject, size, {}, edge)];
+  },
+  shadow({ subject, width, height, set, now }) {
+    const values = { shadowX: 0, shadowY: 8, shadowBlur: 12, shadowAmount: 1, ...subject.shape?.values, ...set, ...now };
+    const size = sizeIn({ width, height });
+    return [
+      shapeAt(subject, size, {}, { fill: "#10132a", stroke: "none", opacity: clamp(values.shadowAmount, 0, 1), transform: `translate(${clamp(values.shadowX * 0.6, -30, 30)} ${clamp(values.shadowY * 0.6, -30, 30)})`, style: `filter:blur(${clamp(values.shadowBlur * 0.35, 0, 14).toFixed(1)}px)` }),
+      shapeAt(subject, size),
+    ];
+  },
+  opacity({ subject, width, height, set, now }) {
+    const [key, value] = Object.entries(set)[0]!;
+    return [shapeAt(subject, sizeIn({ width, height }), {}, { opacity: clamp(now[key] ?? value, 0, 1) })];
+  },
+};
+
+export interface PictureOptions {
+  readonly name: PictureName;
+  readonly parts: readonly Part[];
+  readonly subject: Subject;
+  readonly standing?: () => Standing | undefined;
+  readonly placing?: () => Placing | undefined;
+}
+export interface ValuePicture {
+  readonly element: HTMLElement;
+  /** Draw it again, if something has moved it since. */
+  readonly now: () => void;
+  /** Its numbers from where they are, for a finger `dx` and `dy` px from where it began, the px of it from the picture's middle. */
+  readonly take: () => { move(dx: number, dy: number, from: Point): void; done(): void };
+}
+
+/** A picture of `parts`, in the room its element has. */
+export function valuePicture({ name, parts, subject, standing, placing }: PictureOptions): ValuePicture {
+  const element = el("span", `value-picture of-${name}`);
+  let met: ("x" | "y")[] = [];
+  const read = (of: (held: Held) => number | undefined) => Object.fromEntries(parts.flatMap(({ key, held }) => {
+    const value = of(held);
+    return value === undefined ? [] : [[key, value]];
+  }));
+  /** What moves it now, where that shows. */
+  const moving = (held: Held) => (held.now === undefined || Math.abs(held.now - held.value) <= (held.scale.max - held.scale.min) / 400 ? undefined : held.now);
+  const first = read((held) => held.value);
+  const paint = () => {
+    const [width, height] = [element.clientWidth, element.clientHeight];
+    if (width === 0 || height === 0) return;
+    const svg = S("svg", { viewBox: `${-width / 2} ${-height / 2} ${width} ${height}`, "aria-hidden": "true" });
+    svg.append(...DRAWN[name]({ subject, width: width - 4, height: height - 4, first, set: read((held) => held.value), now: read(moving), standing: standing?.(), met }));
+    element.replaceChildren(svg);
+  };
+  let was = "";
+  const now = () => {
+    const is = parts.map(({ held }) => moving(held)?.toPrecision(3)).join();
+    if (is === was) return;
+    was = is;
+    paint();
+  };
+  // Known once it is on the page; and a slider beside it moves it too.
+  new ResizeObserver(paint).observe(element);
+  for (const { held } of parts) held.moved = held.settled = paint;
+  const take = () => {
+    const from = parts.map(({ held }) => held.value);
+    const at = (key: string) => parts.findIndex((part) => part.key === key);
+    const put = (i: number, to: number) => void (i >= 0 && parts[i]!.held.drag(to));
+    const catching = name === "place" ? placing?.() : undefined;
+    const on = name === "place" ? standing?.() : undefined;
+    let [turn, last] = [from[0]!, undefined as number | undefined];
+    return {
+      move(dx: number, dy: number, { x, y }: Point) {
+        if (name === "turn") {
+          const a = (Math.atan2(x, -y) * 180) / Math.PI;
+          // By how far round the finger goes, from wherever it took hold.
+          if (Math.hypot(x, y) > 6) {
+            turn += last === undefined ? 0 : ((a - last + 540) % 360) - 180;
+            last = a;
+          }
+          put(0, wrapped(snapped(turn), parts[0]!.held.scale));
+        } else if (name === "place") {
+          // As far on the canvas as the finger goes, in the place's own numbers.
+          const asked = turned({ x: dx, y: dy }, -(on?.angle ?? 0), 1 / (on?.scale ?? 1));
+          const [i, j] = [at("x"), at("y")];
+          const free = { x: i < 0 ? 0 : asked.x, y: j < 0 ? 0 : asked.y };
+          const to = catching?.move(free, 7 / (on?.scale ?? 1));
+          met = (to?.lines ?? []).filter((line) => line.met).map((line) => line.axis);
+          put(i, from[i]! + (to ?? free).x);
+          put(j, from[j]! + (to ?? free).y);
+        } else if (name === "scale") put(0, Math.max(from[0]!, 0.05) * 2 ** ((dx - dy) / 110));
+        else if (name === "size") {
+          // A layout's are how many times its own.
+          if (subject.shape === undefined) {
+            put(at("width"), Math.max(from[at("width")] ?? 1, 0.05) * 2 ** (dx / 110));
+            put(at("height"), Math.max(from[at("height")] ?? 1, 0.05) * 2 ** (-dy / 110));
+          }
+          // Locked, they are one number.
+          else if (parts.length === 1) put(0, from[0]! + (at("height") === 0 ? -dy : dx - dy));
+          else {
+            put(at("width"), from[at("width")]! + dx);
+            put(at("height"), from[at("height")]! - dy);
+          }
+        } else {
+          const { scale } = parts[0]!.held;
+          // One that spans many times its least (a star's pinch) goes by how many times itself, as a scale does.
+          if (scale.min > 0 && scale.max / scale.min >= 50) put(0, clamp(from[0]! * 2 ** ((dx - dy) / 110), scale.min, scale.max));
+          else put(0, fromFraction(clamp(toFraction(from[0]!, scale) + (dx - dy) / TRAVEL, 0, 1), scale));
+        }
+        paint();
+      },
+      done() {
+        met = [];
+        catching?.done();
+        parts.forEach(({ held }, i) => {
+          if (held.value !== from[i]) held.drop();
+        });
+        paint();
+      },
+    };
+  };
+  return { element, now, take };
+}
+
+/**
+ * A finger on `surface`: what `take` gives is moved by it, once it has gone far enough to be a drag. The panels hold
+ * still meanwhile. When it was last dragged is given, so that the click after it is not taken for a touch.
+ */
+export function dragsPicture(surface: HTMLElement, middle: HTMLElement, take: () => ReturnType<ValuePicture["take"]>): { readonly at: number } {
+  const last = { at: -Infinity };
+  surface.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    const box = middle.getBoundingClientRect();
+    let [x0, y0] = [event.clientX, event.clientY];
+    let going: { readonly taken: ReturnType<ValuePicture["take"]>; readonly release: () => void } | undefined;
+    const ended = new AbortController();
+    const { signal } = ended;
+    surface.addEventListener("pointermove", (e) => {
+      if (e.pointerId !== event.pointerId) return;
+      if (going === undefined) {
+        const [dx, dy] = [e.clientX - x0, e.clientY - y0];
+        if (Math.hypot(dx, dy) < 6) return;
+        // Sideways along a row that goes on is the row's own; a mouse has its wheel for that.
+        if (e.pointerType !== "mouse" && surface.closest(".value-pictures.long") !== null && Math.abs(dx) > Math.abs(dy)) return ended.abort();
+        [x0, y0] = [e.clientX, e.clientY];
+        going = { taken: take(), release: grab() };
+        surface.setPointerCapture(e.pointerId);
+        surface.classList.add("drag");
+      }
+      going.taken.move(e.clientX - x0, e.clientY - y0, { x: e.clientX - box.left - box.width / 2, y: e.clientY - box.top - box.height / 2 });
+    }, { signal });
+    const done = (e: PointerEvent) => {
+      if (e.pointerId !== event.pointerId) return;
+      ended.abort();
+      if (going === undefined) return;
+      last.at = e.timeStamp;
+      surface.classList.remove("drag");
+      going.taken.done();
+      going.release();
+    };
+    surface.addEventListener("pointerup", done, { signal });
+    surface.addEventListener("pointercancel", done, { signal });
+  });
+  return last;
+}
