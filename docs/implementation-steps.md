@@ -5464,6 +5464,8 @@ Checked: type check, tests (`test/three.test.ts`), build, bench as before. Every
 - **The Inspector and the Hierarchy are gone** (`web/ui/inspector.ts`, `web/ui/hierarchy.ts`, the lanes' plan, their CSS). The mappings were in a whole entity's Motions already.
 - The arrows, Delete, Escape and Ctrl D act on a layer chosen in the tree too, with no click on the scene first.
 
+The pad in Play is never less than 204 px high (`#looper`, and `playedRoom` in `web/room.ts`): in a window 501 to 566 px high its last row stuck out past its edge.
+
 Gone with the Inspector, and nowhere else yet: a slider for each input to try it by (Try plays the scene itself), the list of what an entity's events cause, a reset of the whole entity (Undo, and each value's own), and Dice, Mutate and Open as components for a group.
 
 Checked: type check, 1,496 tests, build; in Chromium at 1920, 1440, 1280 and 1180 px and across 899, 900, 1199 and 1200: every view, and hiding, removing, dragging, adding, nudging and undoing from the tree; at 320, 390, 820 and 844 px the drawer as before. Not tried on a real tablet.
@@ -5499,7 +5501,17 @@ Checked: type check, tests (`test/nudge.test.ts`, `test/value-pictures.test.ts`)
 - With the sounds of step 437: glass, crickets, choir, harp, water, strings, kalimba, sea, bowl, chimes. What is said of the rule is tested (`test/surfaces.test.ts`).
 - Looked at in a browser emulating a phone, a desktop and a very wide window; not on a phone itself, and not listened to.
 
-### Step 444: Choir made again, and four more scenes that try the voice (the owner: "Revamp the choir scene to be more expressive and melodic. It should be a test of the voice feature, and create several more case studies to see what could be improved"; "The shapes can be more visually impressive or placed in a more appealing contezt")
+### Step 444: links back on the pictures, tracks that do not run away (the owner: "we lost the linking"; "and again with the absurd values. Also I'm not sure why we're showing that index column graph"; and of Blend, Clip, Mask and Group, "an awkward group")
+
+- **Every picture has its link button**, at its corner, lit in the colour of what moves it (`linking`, `web/ui/focus.ts`). Pressed, the value opens with what could move it under it; of a colour, a place or a size, which of its numbers is chosen there (`whichOf`).
+- **A track grows by as much each time** (`steady`, `web/ui/number.ts`). A slider with no end of its own was made again from its value after each drag, so each went half as far again as the last: a pulse on a radius came to 3010 in a few. Now a drag to the end adds as much as the track first had, and an amount stops at the property's range, or a frame's width (`amountScale`, `amountMost` in `web/ui/links.ts`). Typed, a number may be anything. The same for a scale, a count, how much a behaviour moves and how often a wave repeats.
+- **A curve with nothing along it is one thing** (`formulaAt`, `web/ui/formula-edits.ts`): it is traced through 12 copies, and its radius was shown as 12 numbers by index. Only one bent by `index` or `position` has that graph. Its opacity is drawn on the curve, not on 12 dots.
+- **Blend says its name, Clip and Mask are a pair, and Group is in the list of layers**, on the row in the band, or the one chosen in a desktop's tree.
+- **A value by itself under its tiles** has its name, slider, −, number, + and link side by side: since step 442 the link was under the thumb.
+
+Checked: type check, tests (`test/number.test.ts`, `test/formula-edits.test.ts`), build; by touch on an emulated iPhone 13, and at 1440 by 900.
+
+### Step 445: Choir made again, and four more scenes that try the voice (the owner: "Revamp the choir scene to be more expressive and melodic. It should be a test of the voice feature, and create several more case studies to see what could be improved"; "The shapes can be more visually impressive or placed in a more appealing contezt")
 
 - **Choir**: six singers by candlelight under a rose window, one song of 32 notes in six parts in a harmony of its own. Each singer has a chart (quiet, singing, breathing) that hears only the two beside it, so a song spreads, dies out and comes round; all six light the window.
 - **Whales** answer what the other sang two seconds before, slide and all. **Fireflies** hurry one another by a flash and fall into time. **Wind bells** are pendulums that ring through the middle, and light a lantern. **Drums** keep a beat tapped four times evenly, at its pace, and call the others in by routes, a bar apart.

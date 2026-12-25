@@ -15,7 +15,7 @@
 import { el } from "./dom.ts";
 import { icon, type IconName } from "./icons.ts";
 import { LONGEST_AGO } from "./links.ts";
-import { numberControl, type NumberControl } from "./number.ts";
+import { amountScale, numberControl, type NumberControl } from "./number.ts";
 
 /** A motion that could move a property, as its chip shows it. */
 export interface RowMotion {
@@ -30,6 +30,8 @@ export interface RowTag extends RowMotion {
   /** How far it moves it, and the most the slider gives either way; a colour is mixed instead, 0 to 1. */
   readonly amount: number;
   readonly span: number;
+  /** Where the slider stops growing, if it does. */
+  readonly most?: number;
   readonly mixes: boolean;
   /** The amount now, while something changes it. */
   readonly now?: () => number | undefined;
@@ -118,7 +120,7 @@ export function linkedRow(property: string, label: string, control: NumberContro
       label: `${tag.label} on ${label}`,
       key: `row-amount:${tag.key}:${property}`,
       value: tag.amount,
-      scale: tag.mixes ? { min: 0, max: 1 } : { min: -tag.span, max: tag.span },
+      scale: tag.mixes ? { min: 0, max: 1 } : amountScale(tag.span, tag.most),
       zero: !tag.mixes,
       head: [named],
       set: (value, final) => (final || live ? links.setAmount(property, tag.key, value) : undefined),
@@ -235,7 +237,7 @@ export function amountRows(property: string, tag: string, label: string, all: Ro
       label: `${wire.label} on ${label}`,
       key: `row-amount:${wire.key}:${key}`,
       value: wire.amount,
-      scale: { min: -wire.span, max: wire.span },
+      scale: amountScale(wire.span, wire.most),
       zero: true,
       head: [named],
       set: (value, final) => (final || live ? links.setAmount(key, wire.key, value) : undefined),

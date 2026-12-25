@@ -1489,7 +1489,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const by = pixelsOf(name);
       const tags = from.tags(heldBy(name));
       return by === 1 ? tags : tags.map(({ amount, span, now, ...tag }) => (tag.mixes ? { ...tag, amount, span, ...(now === undefined ? {} : { now }) } : {
-        ...tag, amount: amount * by, span: span * by,
+        ...tag, amount: amount * by, span: span * by, ...(tag.most === undefined ? {} : { most: tag.most * by }),
         ...(now === undefined ? {} : { now: () => {
           const it = now();
           return it === undefined ? undefined : it * by;
@@ -1885,7 +1885,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const level = focus.at === "group" ? levelOf(rootOf(focus.group)!, focus.inner ?? []) : undefined;
         if (level === undefined || !isArrangement(level)) return {};
         const lines = guideOf(level as ArrangementRoot, hooks.registry, 8).filter((line) => line.length > 1);
-        return { face: () => copiesFace(level) as SVGElement, ...(lines.length === 0 ? {} : { line: lines }) };
+        return { face: () => copiesFace(level) as SVGElement, ...(lines.length === 0 ? {} : { line: lines, bare: isCurve(level, hooks.registry) }) };
       }
       const properties = componentProperties(use, hooks.registry);
       const colours = Object.fromEntries((kind.colours ?? []).flatMap((colour) => {
@@ -1946,6 +1946,41 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       });
       for (const row of its) following.set(row.key, picture.now);
       return tile;
+    };
+    /** `tile` with the button that links what it shows, at its corner: lit in the colour of what moves it, where something does. */
+    const linking = (tile: HTMLElement, rows: readonly ValueRow[], label: string): HTMLElement => {
+      const known = rows.filter(({ key }) => links().has(key));
+      if (known.length === 0 || known.some(({ key }) => takenFrom(key)?.own === false || links().armed(key) !== undefined)) return tile;
+      const moved = known.find(({ key }) => links().tags(key).length > 0);
+      const b = el("button", "tile-link", icon("link"));
+      b.type = "button";
+      b.setAttribute("aria-label", moved === undefined ? `Link ${label}` : `Links of ${label}`);
+      b.classList.toggle("moved", moved !== undefined);
+      if (moved !== undefined) b.style.setProperty("--c", links().tags(moved.key)[0]!.colour);
+      b.addEventListener("click", () => {
+        const { key } = moved ?? known[0]!;
+        go(focus, name, key);
+        // What moves it already is what is asked for first; what else could, by its row's own button.
+        if (moved === undefined) picking.set(key);
+      });
+      return el("div", "tile-held", tile, b);
+    };
+    /** While what could move one of `its` is asked for, which of them it is to move. */
+    const whichOf = (its: readonly (readonly [ValueRow, string])[], on: string): HTMLElement => {
+      const box = el("div", "slot-same link-which", ...its.map(([row, says]) => {
+        const b = el("button", "", says);
+        b.type = "button";
+        b.setAttribute("aria-pressed", String(row.key === on));
+        b.addEventListener("click", () => {
+          if (row.key === on) return;
+          go(focus, name, row.key);
+          picking.set(row.key);
+        });
+        return b;
+      }));
+      box.setAttribute("role", "group");
+      box.setAttribute("aria-label", "Which to link");
+      return box;
     };
     /** A colour's: its field, the colour's place on it, dragged across for the hue and up and down for how light. */
     const colourPicture = (prefix: string, label: string): HTMLElement => {
@@ -2189,7 +2224,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const tile = drawnRow ? colourPicture(prefix, label) : colourTile(prefix, label);
         for (let box = rows.l.element.parentElement!; box !== view; box = box.parentElement!) box.classList.add("value-through");
         view.classList.add("value-tiles");
-        rows.l.element.replaceWith(tile);
+        rows.l.element.replaceWith(drawnRow ? linking(tile, [rows.h, rows.l, rows.c], label) : tile);
         rows.c.element.remove();
         rows.h.element.remove();
       }
@@ -2204,7 +2239,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         // One grid of them, whatever they were grouped in.
         for (let box = was.parentElement!; box !== view; box = box.parentElement!) box.classList.add("value-through");
         view.classList.add("value-tiles");
-        was.replaceWith(tile);
+        was.replaceWith(drawnRow ? linking(tile, its, its.length > 1 ? its.map(({ label }) => label).join(" and ") : row.label) : tile);
         if (row === it) pressedTile(tile);
       }
     };
@@ -2238,6 +2273,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const written = hooks.expression?.view(heldBy(it.key), it.element, links(), picking, measures.get(it.key));
     if (written !== undefined) lively = written.now;
     const alone = el("div", "value-alone", written?.element ?? it.element, ...(written?.under ?? []), ...unsaid([it.key]));
+    if (picked === it.key) {
+      const pair = under !== undefined ? [[under.rows.h, "hue"], [under.rows.l, "lightness"], [under.rows.c, "vivid"]] as const : drawnRow ? together(it).map((row) => [row, row.label] as const) : [];
+      if (pair.length > 1) alone.prepend(whichOf(pair, it.key));
+    }
     if (mover !== undefined && written?.pictured !== true) {
       const trace = valueTrace(it, mover.colour);
       following.set(it.key, trace.now);
@@ -2294,7 +2333,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       return own.row!(key, numberControl({
         label: label ?? key,
         value: rest,
-        scale: key === "angle" ? { min: Math.min(-180, rest), max: Math.max(180, rest) } : key === "scale" || key === "wide" || key === "tall" ? { min: 0, max: Math.max(2, 2 * rest), loose: true } : placeScale(rest),
+        scale: key === "angle" ? { min: Math.min(-180, rest), max: Math.max(180, rest) } : key === "scale" || key === "wide" || key === "tall" ? { min: 0, max: Math.max(2, 2 * rest), loose: true, most: 10 } : placeScale(rest),
         home: key === "scale" || key === "wide" || key === "tall" ? 1 : 0,
         zero: key === "angle" || key === "x" || key === "y",
         key: `level:${component}.${key}`,
@@ -2399,6 +2438,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     return measuredRows(shown.map(([key, spec]): MeasuredRow => ({
       key, label: propertyLabel(key, spec, kind.colourLabels ?? {}), base: spec.rest, rest: kind.properties[key]?.rest ?? spec.rest,
       range: spec.range ?? (spec.type === "angle" ? { min: 0, max: 360 } : { min: Math.min(0, spec.rest), max: Math.max(1, 2 * spec.rest) }),
+      ...(spec.range === undefined && spec.type !== "angle" ? { loose: true } : {}),
     })), { ...measuring, kind });
   };
   const looks = (component: string, ui: Ui, more: readonly HTMLElement[] = []): HTMLElement[] => {
@@ -2456,7 +2496,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     return numberControl({
       label: "how many",
       value: count,
-      scale: counted(fallbackScale(count, 1, Math.min(ARRANGEMENT_BUDGET, Math.max(64, count * 4))), true),
+      scale: counted({ min: 1, max: Math.min(ARRANGEMENT_BUDGET, Math.max(64, count * 4)), loose: true, most: ARRANGEMENT_BUDGET }, true),
       key: `focus-count:${group}/${inner.join("/")}`,
       head: [el("span", "knob-name", "how many")],
       set: (value, final) => (final || ui.live ? setLevel(group, inner, { ...level, count: Math.max(1, Math.round(value)) } as ArrangementRoot) : undefined),
@@ -2732,7 +2772,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // At its highest the modes are there to choose from, each in small, with no button to open them.
     const modes = rich && !mode.disabled ? (entity ? entityBlends(definition) : blendChoices(component!)) : undefined;
     modes?.classList.add("blend-rows");
-    const look = el("section", "level-section", ...(modes === undefined ? [] : [el("div", "tiles-head", "Opacity")]), el("div", "layer-look", ...(modes === undefined ? [mode] : []), opacity.element), ...(modes === undefined ? [] : [el("div", "tiles-head", "Blend"), modes]));
+    if (modes === undefined) mode.prepend(el("small", "", "Blend"));
+    const look = el("section", "level-section layer-part", ...(modes === undefined ? [] : [el("div", "tiles-head", "Opacity")]), el("div", "layer-look", ...(modes === undefined ? [mode] : []), opacity.element), ...(modes === undefined ? [] : [el("div", "tiles-head", "Blend"), modes]));
     // ---- what is done to it
     if (at === undefined) return look;
     const name = saidOf(at.key);
@@ -2748,7 +2789,6 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const its = maskOf(hooks.definition(), at, hooks.registry);
         if (its !== undefined) go(focusOf(hooks.definition(), its));
       } },
-      { name: "Group", icon: "group", disabled: !movable(definition, at) || (clip !== undefined && masked === undefined) || (at.in !== undefined && !holdsLayers(definition, at.in)), run: () => void put(grouped(hooks.definition(), at, hooks.registry), `${name} grouped`) },
     ] satisfies CanvasAction[];
     look.append(el("div", "layer-tools", ...tools.map((tool) => {
       const b = el("button", "focus-chip", icon(tool.icon), tool.name);
@@ -2881,6 +2921,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         ...(mask === undefined ? { tie: clip } : {}),
         ...(opacity === undefined ? {} : eyeOf(component, card.label)),
         spot: { ...spot, index, free: movable(definition, at) && !spot.list.startsWith("in:") },
+        // A layer clipped goes with the one it is clipped to, not into a group of its own.
+        ...(movable(definition, at) && !spot.list.startsWith("in:") && (clip === undefined || mask !== undefined) && (at.in === undefined || holdsLayers(definition, at.in)) ? { group: () => void put(grouped(hooks.definition(), at, hooks.registry), `${card.label} grouped`) } : {}),
         move: (place, above) => void edit(movedLayer(hooks.definition(), at, place.place, above, hooks.registry).definition, `${card.label} moved`, hooks.definition()),
       };
       if (mask === undefined) return [layer];
@@ -3012,7 +3054,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const held = heldBy(entity, card);
       const open = held.length > 0 && spread.has(key);
       const placed = (it: LayerRow, id: string): LayerRow => {
-        const { eye, remove, move, spot, within: into, holds: _, ...rest } = it;
+        const { eye, remove, group, move, spot, within: into, holds: _, ...rest } = it;
         return {
           ...rest,
           id,
@@ -3021,6 +3063,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           // An entity's own eye and bin choose for themselves.
           ...(eye === undefined ? {} : { eye: card.to.at === "none" ? eye : () => onEntity(entity, eye) }),
           ...(remove === undefined ? {} : { remove: card.to.at === "none" ? remove : () => onEntity(entity, remove) }),
+          ...(group === undefined ? {} : { group: () => onEntity(entity, group) }),
           ...(move === undefined ? {} : { move: (to, above) => onEntity(entity, () => move(to, above)) }),
           ...(spot === undefined ? {} : { spot: { ...spot, entity } }),
           ...(into === undefined ? {} : { within: { ...into, entity } }),

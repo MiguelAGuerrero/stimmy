@@ -151,3 +151,11 @@ test("in a group that is itself one of several copies, a shape reads which copy 
   assert.deepEqual(top.words, ["index", "count", "position"]);
   assert.match(refusal(top, "parent.index", LIBRARY)!, /parent\.index.*not known here/);
 });
+
+test("a curve with nothing along it is one thing, whatever it is traced through; bent by how far along it is, it is as many as it reads", () => {
+  const curve = (radius: number | string) => open({ ...base, arrangements: { ring: { count: 12, steps: [{ use: "ring", knobs: { radius } }], each: {} } as unknown as ArrangementRoot } } as unknown as EntityDefinition);
+  const at = formulaAt(curve(80), "ring (path).ring.radius", LIBRARY)!;
+  assert.deepEqual([at.copies.length, at.words], [1, []]);
+  assert.equal(formulaAt(curve("80 + 4 * index"), "ring (path).ring.radius", LIBRARY)!.copies.length, 12);
+  assert.equal(formulaAt(open(ring(12)), "ring (path).ring.radius", LIBRARY)!.copies.length, 12);
+});
