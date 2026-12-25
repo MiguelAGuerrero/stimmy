@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Singer and Choir props</title>
+<meta name="claude:search" content="A pressable mockup of a scene editor in which one Singer component is designed once and used six times by a Choir template. A person changes the Singer's design and all six follow, gives each singer its own hue, size, tune and lean by slider or formula, turns a value into a prop, adds singers, and touches one to hear a song spread by the one rule they share. Dark, with a candlelit choir under a rose window.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--panel:#0d0d15;--raised:#141623;--line:#23263a;--line2:#2f3350;--text:#e4e6f0;--dim:#9aa0b8;--accent:#8a9aff;--comp:#d7a6ff}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:#050508;color:var(--text);font:15px/1.4 Inter,system-ui,sans-serif;overflow:hidden;display:grid;grid-template:52px minmax(0,46fr) minmax(0,54fr)/minmax(0,1fr)}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+:is(button,input):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+[hidden]{display:none!important}
+svg.i{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;width:20px;height:20px;flex:none;display:block}
+header{display:flex;align-items:center;gap:6px;padding:0 10px 0 16px;border-bottom:1px solid var(--line)}
+header b{font-weight:600;margin-right:auto}
+.sq{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;color:var(--dim);flex:none}
+.sq:disabled{opacity:.3}
+.seg{display:flex;padding:3px;border:1px solid var(--line2);border-radius:12px;background:var(--raised)}
+.seg button{min-height:38px;padding:0 14px;border-radius:9px;color:var(--dim)}
+.seg [aria-pressed=true]{background:#2a3170;color:#fff}
+#stage{position:relative;background:#0b0913}
+#stage>svg{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:manipulation}
+#stage [data-s],#stage [data-p]{cursor:pointer}
+.dull{opacity:.32}
+#drawer{display:flex;flex-direction:column;background:var(--panel);border-top:1px solid var(--line2);border-radius:20px 20px 0 0}
+#drawer.comp{border-color:var(--comp)}
+.trail{flex:none;display:flex;align-items:center;min-height:52px;padding:4px 10px 0 14px;white-space:nowrap}
+.trail button{min-height:44px;padding:0 6px;color:var(--accent)}.trail i{font-style:normal;color:var(--dim)}.trail b{padding:0 6px;font-weight:600}
+.trail .end{margin-left:auto;padding:0 14px;border:1px solid var(--line2);border-radius:12px;color:var(--comp);min-height:40px}
+.comp .trail b:first-child{color:var(--comp);padding-left:0;display:flex;align-items:center;gap:8px}
+.bd{flex:1;overflow-y:auto;padding:4px 14px 14px;overscroll-behavior:contain}
+.row{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:0 10px;border:1px solid transparent;border-radius:12px;text-align:left}
+.row small{color:var(--dim);font-size:13px;margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.row.on{border-color:var(--accent);background:#161a33}
+.comp .row.on{border-color:var(--comp);background:#241a33}
+.row svg.pic{width:34px;height:46px;flex:none}
+.count{display:flex;align-items:center;gap:4px;padding:2px 0 6px 10px}.count span{margin-right:auto}.count output{width:28px;text-align:center;font-variant-numeric:tabular-nums}
+h3{margin:14px 0 2px;font-size:13px;font-weight:500;color:var(--dim)}h3:first-child{margin-top:4px}
+.val{display:grid;grid-template-columns:88px minmax(0,1fr) 46px 44px;align-items:center;gap:8px;min-height:46px}
+.val>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.val output{text-align:right;font-variant-numeric:tabular-nums;color:var(--dim)}
+.val.own output{color:var(--accent)}
+.val .sq{color:var(--accent)}
+.val .tie{grid-column:2/4;justify-self:start;display:flex;align-items:center;gap:8px;height:36px;padding:0 14px 0 10px;border-radius:10px;background:#2d1f40;color:var(--comp)}
+.val .pr{color:var(--dim)}.val .pr.on{color:var(--comp)}
+input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--accent)}
+.comp input[type=range]{accent-color:var(--comp)}
+input.f{width:100%;height:46px;padding:0 12px;border:1px solid var(--line2);border-radius:12px;background:var(--raised);color:var(--text);font:16px ui-monospace,Menlo,Consolas,monospace}
+input.f.bad{border-color:#ff7a7a}
+.err{min-height:20px;color:#ff9a9a;font-size:13px;padding:2px 4px}
+.words{display:flex;gap:6px;overflow-x:auto;padding-top:8px}
+.words button,.tunes button{flex:none;min-height:40px;padding:0 12px;border:1px solid var(--line2);border-radius:10px;background:var(--raised)}
+.tunes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;grid-column:1/-1;padding-bottom:6px}
+.tunes button{padding:4px 6px;color:var(--dim);font-size:13px;display:grid;justify-items:center;align-content:center;gap:2px;min-height:50px}
+.tunes svg{width:56px;height:18px}
+.tunes [aria-pressed=true]{border-color:var(--accent);color:#fff;background:#1c2146}
+.bar{flex:none;display:flex;margin:0 12px 10px;padding:4px;border:1px solid var(--line2);border-radius:16px;background:var(--raised)}
+.bar button{flex:1;min-height:44px;border-radius:12px;color:var(--dim)}
+.bar [aria-pressed=true]{background:#2a3170;color:#fff}.comp .bar [aria-pressed=true]{background:#47306a}
+@media(min-width:820px){body{grid-template:56px minmax(0,1fr)/minmax(0,1fr) 380px}header{grid-column:1/-1}#drawer{border:0;border-left:1px solid var(--line2);border-radius:0}.bar{order:-1;margin-top:10px}.trail{order:-2}}
+</style>
+</head>
+<body>
+<header><b>Choir</b>
+<button class="sq" id="undo" aria-label="Undo"><svg class="i" viewBox="0 0 20 20"><path d="M7 4 3.500 7.500 7 11M4 7.500h7.500a4.500 4.500 0 0 1 0 9H8"/></svg></button>
+<div class="seg" role="group" aria-label="Mode"><button data-mode="edit" aria-pressed="true">Edit</button><button data-mode="play" aria-pressed="false">Play</button></div></header>
+<div id="stage"></div>
+<section id="drawer" aria-label="Editor"></section>
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const ic=(d,c='i')=>`<svg class="${c}" viewBox="0 0 20 20" aria-hidden="true">${d}</svg>`;
+const DIA='<path d="M10 3.500 16.500 10 10 16.500 3.500 10Z"/>',DIAF='<path d="M10 3.500 16.500 10 10 16.500 3.500 10Z" fill="currentColor"/>',BACK='<path d="M7 5 3.500 8.500 7 12M4 8.500h7a4 4 0 0 1 0 8H9"/>',BIN='<path d="M4 6h12M8 6V4h4v2M6 6l.7 10h6.600L14 6"/>';
+const TUNES=[['Bass',[41,41,40,38,46,45,43,41]],['Tenor',[57,55,57,58,53,58,55,57]],['Alto',[60,60,62,62,60,62,65,60]],['Melody',[69,70,72,67,74,72,69,65]],['Mezzo',[65,64,65,69,65,70,67,65]],['Baritone',[48,48,53,53,48,53,48,48]],['Descant',[77,76,77,74,72,74,76,77]]];
+// The parts of the design: what each is called and its values, from, to and step.
+const PARTS={
+ singer:['Singer',{size:['Size',.6,1.4,.01],lean:['Lean',-14,14,1],tune:['Tune',0,6,1]}],
+ hood:['Hood',{width:['Width',18,38,1],point:['Point',0,26,1]}],
+ face:['Face',{size:['Size',11,24,1],eyes:['Eyes',1,6,.1]}],
+ mouth:['Mouth',{size:['Size',1.5,9,.1],open:['Open',.2,1.4,.05]}],
+ robe:['Robe',{width:['Width',26,60,1],height:['Height',60,120,1],hue:['Hue',0,360,1]}],
+ candle:['Candle',{height:['Height',12,40,1],light:['Light',0,1,.01]}],
+ // The one rule: hearing somebody near for as long as it waits, it sings; then it must rest.
+ listens:['Listens',{hears:['Hears',1,4,1],waits:['Waits',.2,4,.1],sings:['Sings',1,12,.1],rests:['Rests',.2,8,.1]}]};
+const spec=key=>{const[p,v]=key.split('.');return PARTS[p][1][v];};
+const START={n:6,choir:{mood:0,glow:.55,variety:.6},
+ design:{'singer.size':1,'singer.lean':0,'singer.tune':3,'hood.width':25,'hood.point':10,'face.size':17,'face.eyes':3.4,'mouth.size':3.2,'mouth.open':.45,'robe.width':38,'robe.height':92,'robe.hue':25,'candle.height':24,'candle.light':.5,'listens.hears':1,'listens.waits':.6,'listens.sings':3,'listens.rests':2},
+ props:[
+  {id:'hue',label:'Hue',key:'robe.hue',def:25,by:'formula',same:25,f:'250 + 55 * index + 120 * mood',own:{3:25}},
+  {id:'size',label:'Size',key:'singer.size',def:1,by:'formula',same:1,f:'0.9 + 0.2 * abs(2 * position - 1)',own:{}},
+  {id:'tune',label:'Tune',key:'singer.tune',def:3,by:'same',same:3,f:'index',own:{0:0,1:1,2:2,4:4,5:5}},
+  {id:'lean',label:'Lean',key:'singer.lean',def:0,by:'formula',same:0,f:'4 - 8 * (index % 2)',own:{}},
+  {id:'light',label:'Light',key:'candle.light',def:.5,by:'formula',same:.5,f:'glow',own:{}},
+  {id:'waits',label:'Waits',key:'listens.waits',def:.6,by:'formula',same:.6,f:'0.5 + 2 * variety * hash(index)',own:{}},
+  {id:'sings',label:'Sings',key:'listens.sings',def:3,by:'formula',same:3,f:'3 + 6 * variety * hash(index + 7)',own:{}}]};
+const copy=o=>JSON.parse(JSON.stringify(o));
+let S=copy(START),at={level:'choir',tab:'Singers',k:0,prop:null,part:'mouth'},mode='edit',past=[],sung={};
+const $=q=>document.querySelector(q);
+const FN={abs:Math.abs,sin:x=>Math.sin(2*Math.PI*x),wave:x=>.5-.5*Math.cos(2*Math.PI*x),min:Math.min,max:Math.max,hash:x=>{const v=Math.sin(x*127.1+11.7)*43758.5453;return v-Math.floor(v);}};
+// A formula, read left to right and never run as code.
+function work(text,vars){const t=text.match(/\d*\.?\d+|[a-z]\w*|\S/gi)||[];let i=0;
+ const eat=c=>t[i]===c&&++i,need=c=>{if(!eat(c))throw Error(`${c} is missing`);};
+ const sum=()=>{let v=mul();for(;;){if(eat('+'))v+=mul();else if(eat('-'))v-=mul();else return v;}};
+ const mul=()=>{let v=pow();for(;;){if(eat('*'))v*=pow();else if(eat('/'))v/=pow();else if(eat('%')){const d=pow();v=((v%d)+d)%d;}else return v;}};
+ const pow=()=>{const v=one();return eat('^')?v**pow():v;};
+ const one=()=>{if(eat('-'))return -one();if(eat('(')){const v=sum();need(')');return v;}const x=t[i++];
+  if(x===undefined)throw Error('it stops short');if(/^[\d.]/.test(x))return +x;
+  if(Object.hasOwn(FN,x)){need('(');const a=[sum()];while(eat(','))a.push(sum());need(')');return FN[x](...a);}
+  if(Object.hasOwn(vars,x))return vars[x];throw Error(`${x} is not known here`);};
+ const v=sum();if(i<t.length)throw Error(`${t[i]} is not expected`);if(!Number.isFinite(v))throw Error('it gives no number');return v;}
+const WORDS=['index','count','position','mood','glow','variety'];
+const vars=k=>({index:k,count:S.n,position:S.n>1?k/(S.n-1):.5,...S.choir});
+const fit=(key,v)=>{const[,a,b,st]=spec(key);if(key==='robe.hue')v=((v%360)+360)%360;v=Math.min(b,Math.max(a,v));return +(Math.round(v/st)*st).toFixed(2);};
+const rule=(p,k)=>{if(p.by==='same')return p.same;try{return work(p.f,vars(k));}catch{return p.def;}};
+const given=(p,k)=>fit(p.key,p.own[k]??rule(p,k));
+const propOf=key=>S.props.find(p=>p.key===key);
+// What a singer is: the design, with what its props are given; by itself (k null), their defaults.
+const look=k=>Object.fromEntries(Object.keys(S.design).map(key=>{const p=propOf(key);return[key,!p?S.design[key]:k===null?p.def:given(p,k)];}));
+const nameOf=k=>`Singer ${k+1}`;
+const show=(key,v)=>key==='singer.tune'?TUNES[v][0]:String(+(+v).toFixed(2));
+
+function singer(v,open=0,own=true){const g=(k)=>own?`data-p="${k}"`:'',h=v['robe.hue'],w=v['robe.width'],t=v['robe.height'],top=-t-8,r=v['face.size'],hw=v['hood.width'],pt=v['hood.point'],ms=v['mouth.size']*(1+.9*open),mo=Math.min(1.5,v['mouth.open']+.9*open),c=v['candle.height'],l=Math.min(1,v['candle.light']+.4*open),cy=-t*.5;
+ return `<g transform="rotate(${v['singer.lean']*(1+.6*open)}) scale(${v['singer.size']})">
+ <ellipse cy="1" rx="${w*.95}" ry="6" fill="#0006"/>
+ ${[1,.78,.56,.34].map(q=>`<circle cy="${top-6}" r="${(46+34*open)*q}" fill="oklch(.8 .13 ${h})" opacity="${.018+.07*open}"/>`).join('')}
+ <g ${g('robe')}><path d="M${-w*.42} ${-t+4}Q0 ${-t-10} ${w*.42} ${-t+4}L${w} -6Q${w} 0 ${w-7} 0H${-w+7}Q${-w} 0 ${-w} -6Z" fill="oklch(${.4+.1*open} .11 ${h})"/>
+ <path d="M${-w*.16} ${-t*.62}Q${-w*.5} ${-t*.3} ${-w*.52} 0H${-w*.3}Q${-w*.24} ${-t*.3} ${-w*.16} ${-t*.62}ZM${w*.18} ${-t*.62}Q${w*.55} ${-t*.3} ${w*.6} 0H${w*.4}Q${w*.3} ${-t*.3} ${w*.18} ${-t*.62}Z" fill="oklch(.32 .1 ${h})"/></g>
+ <ellipse cy="${cy}" rx="${w*.5}" ry="${t*.3}" fill="oklch(.8 .14 65)" opacity="${.34*l}"/>
+ <g ${g('hood')}><path d="M0 ${top-hw-pt}C${hw*.75} ${top-hw*.95} ${hw} ${top-hw*.3} ${hw} ${top+3}A${hw} ${hw*.92} 0 0 1 ${-hw} ${top+3}C${-hw} ${top-hw*.3} ${-hw*.75} ${top-hw*.95} 0 ${top-hw-pt}Z" fill="oklch(.33 .1 ${h})"/></g>
+ <g ${g('face')}><ellipse cy="${top+3}" rx="${r}" ry="${r*1.1}" fill="oklch(${.79+.05*open} .065 60)"/><ellipse cx="${-r*.4}" cy="${top}" rx="${v['face.eyes']}" ry="${v['face.eyes']*.32}" fill="oklch(.3 .05 40)"/><ellipse cx="${r*.4}" cy="${top}" rx="${v['face.eyes']}" ry="${v['face.eyes']*.32}" fill="oklch(.3 .05 40)"/></g>
+ <g ${g('mouth')}><rect x="-9" y="${top+4}" width="18" height="13" fill="#0000"/><ellipse cy="${top+3+r*.5}" rx="${ms}" ry="${ms*mo}" fill="oklch(.27 .09 20)"/></g>
+ <g ${g('candle')}><circle cy="${cy-c+2}" r="${8+20*l}" fill="oklch(.82 .15 65)" opacity="${.1+.3*l}"/><rect x="-4" y="${cy-c+8}" width="8" height="${c}" rx="2" fill="oklch(.88 .05 85)"/><ellipse cy="${cy+8}" rx="13" ry="7" fill="oklch(.47 .12 ${h})"/><path d="M0 ${cy-c-6-6*l}Q5 ${cy-c+2} 0 ${cy-c+7}Q-5 ${cy-c+2} 0 ${cy-c-6-6*l}Z" fill="oklch(.94 .12 85)" opacity="${.35+.65*l}"/></g></g>`;}
+// Where each stands: eight to a row, those behind higher and smaller.
+const spot=k=>{const R=Math.ceil(S.n/8),r=R-1-Math.floor(k*R/S.n),first=[...Array(S.n).keys()].filter(j=>R-1-Math.floor(j*R/S.n)===r),m=first.length,i=k-first[0],q=m>1?2*i/(m-1)-1:0,z=1-.13*r;return[(i-(m-1)/2)*62*z*(m<8?1.02:1),158-56*r+24*Math.abs(q)**1.5*z,z,r];};
+function hall(){const n=S.n,m=Math.max(12,2*n);let s='<rect x="-1500" y="-900" width="3000" height="1800" fill="oklch(.17 .035 280)"/>';
+ for(let r=0;r<7;r++)for(let c=0;c<9;c++)s+=`<rect x="${-460+c*104+(r%2)*52}" y="${-235+r*50}" width="100" height="46" rx="4" fill="oklch(${.18+.02*FN.hash(r*9+c)} .035 ${275+14*FN.hash(r+c*5)})"/>`;
+ s+='<rect x="-1500" y="112" width="3000" height="900" fill="oklch(.13 .035 290)"/><g transform="translate(0 -92)"><circle r="86" fill="oklch(.11 .03 285)" stroke="oklch(.36 .05 285)" stroke-width="4"/>';
+ // A pane is a singer's: it knows her hue and that she sings, and nothing else of her.
+ for(let i=0;i<m;i++){const k=i%n,o=sung[k]||0;s+=`<ellipse transform="rotate(${360*i/m})" cy="-57" rx="${Math.min(12,150/m)}" ry="23" fill="oklch(${.33+.38*o} ${.11+.07*o} ${look(k)['robe.hue']})"/>`;}
+ return s+'<circle r="22" fill="oklch(.2 .06 285)"/><circle r="13" fill="oklch(.62 .13 85)"/></g>';}
+function choir(small){const order=[...Array(S.n).keys()].sort((a,b)=>spot(a)[1]-spot(b)[1]),sel=!small&&at.level==='singer'&&mode==='edit';
+ return order.map(k=>{const[x,y,z]=spot(k);return `<g transform="translate(${x} ${y}) scale(${z})" ${small?'':`data-s="${k}" role="button" aria-label="${nameOf(k)}"`} class="${sel&&k!==at.k?'dull':''}">${singer(look(k),sung[k]||0,false)}${sel&&k===at.k?`<rect x="-46" y="-160" width="92" height="168" rx="8" fill="none" stroke="#8a9aff" stroke-width="1.500"/>`:''}</g>`;}).join('');}
+function stage(){const w=Math.max(400,Math.min(8,S.n)*62+90);
+ if(at.level==='design'&&mode==='edit'){
+  $('#stage').innerHTML=`<svg viewBox="-200 -190 400 380" role="img" aria-label="The Singer's design, and the choir made of it"><rect x="-1500" y="-900" width="3000" height="1800" fill="#120d1b"/><g transform="translate(0 72) scale(1.45)">${singer(look(null))}</g><g transform="translate(0 ${158-150*.42}) scale(${Math.min(.42,.42*8/S.n)})">${choir(true)}</g></svg>`;return;}
+ $('#stage').innerHTML=`<svg viewBox="${-w/2} -190 ${w} 384">${hall()}${choir()}</svg>`;}
+const pic=k=>`<svg class="pic" viewBox="-46 -158 92 166" aria-hidden="true">${singer(look(k),0,false)}</svg>`;
+const line=t=>{const n=TUNES[t][1],a=Math.min(...n),b=Math.max(...n);return `<svg viewBox="0 0 56 18" aria-hidden="true">${n.map((x,i)=>`<rect x="${i*7}" y="${14-12*(x-a)/(b-a||1)}" width="6" height="3" rx="1" fill="currentColor"/>`).join('')}</svg>`;};
+const tunes=(v,id)=>`<div class="tunes" role="group" aria-label="Tune">${TUNES.map((t,i)=>`<button data-tune="${i}" data-id="${id}" aria-pressed="${v===i}">${line(i)}${t[0]}</button>`).join('')}</div>`;
+// A value: a slider, or a tune's choices. `id` says whose it is.
+function value(id,label,key,v,o={}){const[,a,b,st]=spec(key);
+ const end=o.end??'<i></i>';
+ if(key==='singer.tune')return `<div class="val ${o.own?'own':''}"><span>${esc(label)}</span><i></i><output></output>${end}</div>${tunes(v,id)}`;
+ return `<div class="val ${o.own?'own':''}"><span>${esc(label)}</span><input type="range" id="${id}" aria-label="${esc(label)}" min="${a}" max="${b}" step="${st}" value="${v}"><output>${show(key,v)}</output>${end}</div>`;}
+const back=(p,k)=>p.own[k]!==undefined?`<button class="sq" data-back="${p.id}:${k}" aria-label="Back to the Choir's">${ic(BACK)}</button>`:'<i></i>';
+const says=p=>{const o=Object.keys(p.own).filter(k=>k<S.n).length,r=p.by==='same'?show(p.key,p.same):p.f;return o===S.n?'each its own':o?`${r}, ${o} own`:r;};
+function drawer(){const d=$('#drawer'),L=at.level,scroll=d.querySelector('.bd')?.scrollTop??0,was=d.dataset.v,now=[L,at.tab,at.prop,at.k].join();
+ d.className=L==='design'?'comp':'';d.dataset.v=now;
+ let trail,bar='',body='';
+ if(L==='choir'){trail='<b>Choir</b><button class="end" data-go="design">Edit Singer</button>';bar=['Singers','Props'];
+  if(at.tab==='Singers')body=`<div class="count"><span>Singers</span><button class="sq" data-n="-1" aria-label="One fewer" ${S.n<2?'disabled':''}>${ic('<path d="M4 10h12"/>')}</button><output>${S.n}</output><button class="sq" data-n="1" aria-label="One more" ${S.n>23?'disabled':''}>${ic('<path d="M4 10h12M10 4v12"/>')}</button></div>`+[...Array(S.n).keys()].map(k=>`<button class="row" data-k="${k}">${pic(k)}<span>${nameOf(k)}</span><small>${propOf('singer.tune')?TUNES[look(k)['singer.tune']][0]:''}</small></button>`).join('');
+  else body=`<h3>Choir</h3>${['mood','glow','variety'].map(c=>`<div class="val"><span>${c[0].toUpperCase()+c.slice(1)}</span><input type="range" id="choir-${c}" aria-label="${c}" min="0" max="1" step=".01" value="${S.choir[c]}"><output>${S.choir[c]}</output><i></i></div>`).join('')}<h3>Given to each Singer</h3>${S.props.map(p=>`<button class="row" data-prop="${p.id}">${ic(DIAF)}<span>${esc(p.label)}</span><small>${esc(says(p))}</small></button>`).join('')}`;}
+ else if(L==='prop'){const p=S.props.find(q=>q.id===at.prop);trail=`<button data-go="choir">Choir</button><i>›</i><b>${esc(p.label)}</b>`;
+  body=`<div class="seg" role="group" aria-label="Given" style="width:max-content;margin:2px 0 10px">${[['same','Same'],['formula','Formula']].map(([b,l])=>`<button data-by="${b}" aria-pressed="${p.by===b}">${l}</button>`).join('')}</div>`
+   +(p.by==='same'?value('same','All',p.key,p.same):`<input class="f" id="formula" aria-label="Formula" value="${esc(p.f)}" spellcheck="false" autocapitalize="off" autocomplete="off"><div class="words">${WORDS.map(w=>`<button data-word="${w}">${w}</button>`).join('')}</div><div class="err" role="status"></div>`)
+   +'<h3>Singers</h3>'+[...Array(S.n).keys()].map(k=>p.key==='singer.tune'?`<button class="row" data-k="${k}">${pic(k)}<span>${nameOf(k)}</span><small>${TUNES[given(p,k)][0]}</small></button>`:value(`own-${k}`,nameOf(k),p.key,given(p,k),{own:p.own[k]!==undefined,end:back(p,k)})).join('');}
+ else if(L==='singer'){trail=`<button data-go="choir">Choir</button><i>›</i><b>${nameOf(at.k)}</b><button class="end" data-go="design">Edit Singer</button>`;
+  body=S.props.map(p=>value(`its-${p.id}`,p.label,p.key,given(p,at.k),{own:p.own[at.k]!==undefined,end:back(p,at.k)})).join('');}
+ else{trail=`<b>${ic(DIAF)}Singer</b><button class="end" data-go="choir">Done</button>`;bar=['Parts','Props'];
+  if(at.tab==='Parts')body=Object.entries(PARTS).map(([id,[label,vals]])=>`<button class="row ${at.part===id?'on':''}" data-part="${id}" aria-expanded="${at.part===id}"><span>${label}</span></button>`+(at.part!==id?'':Object.keys(vals).map(v=>{const key=`${id}.${v}`,p=propOf(key),b=`<button class="sq pr ${p?'on':''}" data-tie="${key}" aria-label="${p?'Stop being a prop':'Make it a prop'}" aria-pressed="${!!p}">${ic(p?DIAF:DIA)}</button>`;
+    return p?`<div class="val"><span>${vals[v][0]}</span><button class="tie" data-to="Props">${ic(DIAF)}${esc(p.label)}</button>${b}</div>`:value(`design-${key}`,vals[v][0],key,S.design[key],{end:b});}).join(''))).join('');
+  else body=S.props.map(p=>value(`def-${p.id}`,p.label,p.key,p.def,{end:`<button class="sq" data-bin="${p.id}" aria-label="Remove ${esc(p.label)}" style="color:var(--dim)">${ic(BIN)}</button>`})).join('');}
+ d.innerHTML=`<div class="trail">${trail}</div><div class="bd">${body}</div>${bar?`<div class="bar" role="group" aria-label="Views">${bar.map(t=>`<button data-tab="${t}" aria-pressed="${at.tab===t}">${t}</button>`).join('')}</div>`:''}`;
+ if(was===now)d.querySelector('.bd').scrollTop=scroll;}
+function draw(){stage();drawer();$('#undo').disabled=!past.length;document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));}
+const keep=()=>{past.push(copy(S));if(past.length>60)past.shift();};
+const go=(level,more={})=>{at={...at,level,...more};draw();};
+// What a control's id says it sets.
+function set(id,v){
+ if(id==='same')S.props.find(p=>p.id===at.prop).same=v;
+ else if(id.startsWith('own-'))S.props.find(p=>p.id===at.prop).own[id.slice(4)]=v;
+ else if(id.startsWith('its-'))S.props.find(p=>p.id===id.slice(4)).own[at.k]=v;
+ else if(id.startsWith('choir-'))S.choir[id.slice(6)]=v;
+ else if(id.startsWith('design-'))S.design[id.slice(7)]=v;
+ else if(id.startsWith('def-'))S.props.find(p=>p.id===id.slice(4)).def=v;}
+let held=null;
+$('#drawer').addEventListener('input',e=>{const el=e.target;if(held!==el){keep();held=el;}
+ if(el.id==='formula'){const p=S.props.find(q=>q.id===at.prop);p.f=el.value;let bad='';try{work(p.f,vars(0));}catch(x){bad=x.message;}el.classList.toggle('bad',!!bad);$('.err').textContent=bad;stage();return;}
+ set(el.id,+el.value);const key=el.id.startsWith('choir')?null:el.id.startsWith('design-')?el.id.slice(7):S.props.find(p=>p.id===(/^(its|def)-/.test(el.id)?el.id.slice(4):at.prop))?.key;
+ el.parentNode.querySelector('output').textContent=key?show(key,+el.value):el.value;stage();});
+$('#drawer').addEventListener('change',()=>{held=null;draw();});
+$('#drawer').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const x=b.dataset;
+ if(x.go==='design')return go('design',{tab:'Parts'});if(x.go==='choir')return go('choir',{tab:at.level==='prop'?'Props':'Singers'});
+ if(x.tab)return go(at.level,{tab:x.tab});if(x.to)return go(at.level,{tab:x.to});
+ if(x.k)return go('singer',{k:+x.k});if(x.prop)return go('prop',{prop:x.prop});if(x.part)return go('design',{part:at.part===x.part?null:x.part});
+ if(x.word){const f=$('#formula');f.setRangeText(x.word,f.selectionStart,f.selectionEnd,'end');f.focus();f.dispatchEvent(new Event('input',{bubbles:true}));return;}
+ keep();
+ if(x.n)S.n+=+x.n;
+ else if(x.by)S.props.find(p=>p.id===at.prop).by=x.by;
+ else if(x.tune)set(x.id,+x.tune);
+ else if(x.back){const[p,k]=x.back.split(':');delete S.props.find(q=>q.id===p).own[k];}
+ else if(x.bin||x.tie){const p=x.bin?S.props.find(q=>q.id===x.bin):propOf(x.tie);
+  if(p){S.design[p.key]=p.def;S.props=S.props.filter(q=>q!==p);}
+  else{const[part]=x.tie.split('.'),v=S.design[x.tie];S.props.push({id:x.tie.replace('.','_'),label:part==='singer'?spec(x.tie)[0]:`${PARTS[part][0]} ${spec(x.tie)[0].toLowerCase()}`,key:x.tie,def:v,by:'same',same:v,f:String(v),own:{}});}}
+ draw();});
+$('#undo').addEventListener('click',()=>{if(!past.length)return;S=past.pop();held=null;if(at.level==='prop'&&!S.props.some(p=>p.id===at.prop))at.level='choir';if(at.k>=S.n)at={...at,level:'choir',tab:'Singers',k:0};draw();});
+$('header .seg').addEventListener('click',e=>{const m=e.target.closest('button')?.dataset.mode;if(!m)return;if(m===mode)return;mode=m;if(m==='play'&&at.level==='choir')at.tab='Props';playing();draw();});
+let ctx,bus,raf,last=0,beat=0,to=0,acts=[];
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches,BEAT=.5;
+const near=(a,b,reach)=>{const p=spot(a),q=spot(b);return Math.hypot((p[0]-q[0])/60,p[3]-q[3])<=reach+.25;};
+const singing=k=>acts[k]?.is==='sings';
+// Each follows the same rule by its own numbers, and knows only who is near.
+function live(dt){const was=acts.map(a=>a.is);
+ for(let k=0;k<S.n;k++){const a=acts[k]??={is:'quiet',t:0,open:0},v=look(k);
+  if(a.is==='quiet'){a.t=was.some((w,j)=>w==='sings'&&j!==k&&j<S.n&&near(k,j,v['listens.hears']))?a.t+dt:0;if(a.t>=v['listens.waits']){a.is='sings';a.t=0;}}
+  else{a.t+=dt;if(a.is==='sings'&&a.t>=v['listens.sings']){a.is='rests';a.t=0;}else if(a.is==='rests'&&a.t>=v['listens.rests']){a.is='quiet';a.t=0;}}
+  a.open+=((singing(k)?1:0)-a.open)*Math.min(1,dt*7);
+  sung[k]=a.open*(calm?.7:.6+.4*Math.cos(2*Math.PI*beat));}
+ acts.length=S.n;}
+function sound(){if(!ctx)return;while(to<=beat+.3){const on=[...Array(S.n).keys()].filter(singing),t=ctx.currentTime+Math.max(0,(to-beat)*BEAT)+.02;
+  for(const k of on){const n=TUNES[look(k)['singer.tune']][1][to%8],g=ctx.createGain(),pan=ctx.createStereoPanner(),loud=.16/Math.sqrt(on.length+1);pan.pan.value=Math.max(-.8,Math.min(.8,spot(k)[0]/260));g.connect(pan);pan.connect(bus);
+   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(loud,t+.1);g.gain.setValueAtTime(loud,t+BEAT*.7);g.gain.linearRampToValueAtTime(0,t+BEAT*1.4);
+   for(const[ty,c]of[['sawtooth',-6],['triangle',5]]){const o=ctx.createOscillator();o.type=ty;o.detune.value=c;o.frequency.value=440*2**((n-69)/12);o.connect(g);o.start(t);o.stop(t+BEAT*1.5);}}
+  to++;}}
+function tick(now){const dt=Math.min(.05,(now-last)/1000);last=now;beat+=dt/BEAT;live(dt);sound();stage();raf=mode==='play'?requestAnimationFrame(tick):0;}
+function playing(){if(mode==='play'){acts=[];sung={};beat=0;to=0;last=performance.now();if(!raf)raf=requestAnimationFrame(tick);}else{acts=[];sung={};ctx?.suspend();}}
+function touch(k){try{ctx??=new(window.AudioContext||window.webkitAudioContext)();ctx.resume();if(!bus){bus=ctx.createBiquadFilter();bus.frequency.value=1700;const lid=ctx.createDynamicsCompressor();bus.connect(lid);lid.connect(ctx.destination);}}catch{}
+ const a=acts[k]??={open:0};a.is='sings';a.t=0;}
+$('#stage').addEventListener('pointerdown',e=>{const p=e.target.closest('[data-p]'),s=e.target.closest('[data-s]');
+ if(mode==='play'){if(s)touch(+s.dataset.s);return;}
+ if(at.level==='design'){if(p)go('design',{tab:'Parts',part:p.dataset.p});return;}
+ if(s)go('singer',{k:+s.dataset.s});else if(at.level==='singer')go('choir',{tab:'Singers'});});
+const start=d=>{if(d?.S){S=d.S;at=d.at;}draw();};
+window.claude?.hot?.snapshot?.(()=>({S,at}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
+}
+</script>
+</body>
+</html>
