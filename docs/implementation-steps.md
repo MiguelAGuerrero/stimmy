@@ -5813,3 +5813,12 @@ Three things took the drawer aside with a finger that was not swiping between it
 And every sheet has `touch-action: pan-y pinch-zoom` (`web/index.html`, "Sheets"), so the browser itself only scrolls it up and down. A swipe still takes the view aside with the finger where there is a level that way, as before.
 
 Checked: type check, tests (`test/swipe.test.ts`), build, and by touch on an emulated iPhone 13 in Chromium: pictures, sliders and fields dragged in Transform, Appearance and All with the drawer still, and swipes back and forward between views and in Import. Not tried in Safari or on a real phone.
+
+### Step 471: pinching, and what other gestures are missing (the owner: "There's some other gestures we haven't supported yet, like pinching"; "and find other gaps")
+
+- **The view is pinched in Edit** without Pan. Before, a pinch chose whatever the first finger landed on, and then sized it. A finger now chooses as it lifts (`chooseOnLift`, `web/main.ts`), and a second one before that has the two move and zoom the view (`moveView`). A mouse chooses as it is pressed. Begun on the shape chosen, a pinch still sizes and turns that.
+- **A sound's wave is pinched** in the clip editor, about the fingers and to any width between the buttons' steps (`zoomWide`, `web/ui/clip-editor.ts`). What the first finger had begun is given up, unless it was dragging something already.
+- **`pinch`, `twist` and `two fingers` are among the default inputs**, so any property can be linked to them in any scene, one kept before included. Let go, they slide back as a drag does.
+- **The gaps** are ranked in `docs/gestures.md`: a flick, a double tap and a two-finger tap to undo first.
+
+Checked: type check, tests, build; on an emulated iPhone 13, the view pinched with nothing and with something chosen, taps after it, a wave pinched out and in, and a disc's scale linked to `pinch` and played. Not tried on a real phone.

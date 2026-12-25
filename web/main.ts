@@ -4418,9 +4418,22 @@ function placeFocus(): void {
 }
 // In Edit a touch in the scene chooses (docs/mockups/focus-edit.html): a group's copy chooses its group, a
 // second touch in it the copy; a thing of its own, that thing; nothing, nothing. Playing is Play's.
+/** A finger down on the scene that chooses as it lifts, unless another comes down first: then the two move the view. */
+let choosing: { readonly id: number; readonly at: { readonly x: number; readonly y: number }; readonly drop: () => void } | undefined;
 sceneView.addEventListener("pointerdown", (event) => {
   // Tried: the touch goes on to the gestures, as in Play. What is drawn over the scene is hidden (`.trying`, web/index.html).
   if (triedNow()) return;
+  // A second finger, wherever it lands but on what is pressed over the scene: the two pan and zoom, and nothing is chosen.
+  if (choosing !== undefined && choosing.id !== event.pointerId && event.target instanceof Element && event.target.closest(OVER_SCENE) === null) {
+    event.stopPropagation();
+    event.preventDefault();
+    const { id, at, drop } = choosing;
+    drop();
+    moveView(id, at);
+    return moveView(event.pointerId, { x: event.clientX, y: event.clientY });
+  }
+  // And one more while they do is only in the way.
+  if (panTouches.size > 0 && !panning) return event.stopPropagation();
   if (shell.mode === "edit" && !panning && !listening() && !previewed() && pickControl?.on !== true && event.target instanceof Element && (event.target === canvas || guideMark.contains(event.target)) && playVoiceAt(event)) {
     event.stopPropagation();
     event.preventDefault();
@@ -4438,6 +4451,12 @@ sceneView.addEventListener("pointerdown", (event) => {
     // Pressed and held on a group's copy: the first of several picked, each touch after it another (step 292).
     const hit = touchedAt(event.clientX, event.clientY);
     const start = { x: event.clientX, y: event.clientY };
+    // A mouse has one pointer, and chooses as it is pressed.
+    if (event.pointerType !== "mouse") {
+      // While a finger is on a handle, another chooses nothing.
+      if (fingers.size > 1) return;
+      return chooseOnLift(event.pointerId, start, hit);
+    }
     let held: number | undefined = hit?.component === undefined || hit.group === undefined ? undefined : window.setTimeout(() => {
       held = undefined;
       done();
@@ -4465,6 +4484,38 @@ sceneView.addEventListener("pointerdown", (event) => {
   window.addEventListener("pointerup", up);
   window.addEventListener("pointercancel", up);
 }, { capture: true });
+/** Finger `id`, down at `start` on `hit`: it chooses as it lifts, or, held on a group's copy, picks that as the first of several. */
+function chooseOnLift(id: number, start: { readonly x: number; readonly y: number }, hit: Touched | undefined): void {
+  let at = start;
+  let still = true;
+  const held = window.setTimeout(() => {
+    if (!still || hit?.component === undefined || hit.group === undefined) return;
+    drop();
+    chooseAt(start.x, start.y);
+    if (hit.entity === selected && focusBar!.pick(hit.component)) navigator.vibrate?.(10);
+  }, 450);
+  const moved = (e: PointerEvent) => {
+    if (e.pointerId !== id) return;
+    at = { x: e.clientX, y: e.clientY };
+    if (Math.hypot(at.x - start.x, at.y - start.y) > 8) still = false;
+  };
+  const lift = (e: PointerEvent) => {
+    if (e.pointerId !== id) return;
+    drop();
+    if (e.type === "pointerup") chooseAt(start.x, start.y);
+  };
+  const drop = () => {
+    window.clearTimeout(held);
+    window.removeEventListener("pointermove", moved);
+    window.removeEventListener("pointerup", lift);
+    window.removeEventListener("pointercancel", lift);
+    choosing = undefined;
+  };
+  choosing = { id, get at() { return at; }, drop };
+  window.addEventListener("pointermove", moved);
+  window.addEventListener("pointerup", lift);
+  window.addEventListener("pointercancel", lift);
+}
 /** What a touch at (x, y) on the page lands on in the scene: a shape, or a path's line, and in a group what it is in it. */
 interface Touched {
   readonly entity: string;
@@ -5786,7 +5837,7 @@ function holdSpace(on: boolean): void {
 }
 /** What stands over the scene and takes its own touches: the scene, and the handles on it, are not in it. */
 const OVER_SCENE = ".canvas-views, #sceneTools, #sceneTry, #sceneBare, #isolatedBar, #effectsShown, .canvas-actions, .canvas-choices";
-/** The fingers down while panning, each where it last was. */
+/** The fingers moving the view, each where it last was. */
 const panTouches = new Map<number, { x: number; y: number }>();
 sceneView.addEventListener("pointerdown", (event) => {
   // The middle button moves the view whatever tool is in hand.
@@ -5795,7 +5846,11 @@ sceneView.addEventListener("pointerdown", (event) => {
   if (event.target instanceof Element && event.target.closest(OVER_SCENE) !== null) return;
   event.stopPropagation();
   event.preventDefault();
-  panTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  moveView(event.pointerId, { x: event.clientX, y: event.clientY });
+}, { capture: true });
+/** Finger `id`, at `at` on the page, moves the view until it lifts; two zoom it as well, about where they are. */
+function moveView(id: number, at: { readonly x: number; readonly y: number }): void {
+  panTouches.set(id, at);
   if (panTouches.size > 1) return;
   const middle = () => {
     const all = [...panTouches.values()];
@@ -5823,7 +5878,7 @@ sceneView.addEventListener("pointerdown", (event) => {
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
   window.addEventListener("pointercancel", up);
-}, { capture: true });
+}
 // In Edit the wheel, or two fingers on a trackpad, move the view; with Ctrl, ⌘ or Alt, or a pinch on a trackpad
 // (which arrives as Ctrl), they zoom it about the pointer: as Illustrator and Figma have it.
 sceneView.addEventListener("wheel", (event) => {
