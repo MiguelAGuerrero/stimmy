@@ -157,7 +157,7 @@ const madeHere = (definition: EntityDefinition, { in: place, key }: LayerAt): Ma
   const root = definition.arrangements?.[place?.group ?? key];
   if (root === undefined) return undefined;
   if (place !== undefined) return madeAt(root, [...place.inner, key]);
-  const { parent: _parent, reach: _reach, ...made } = root;
+  const { parent: _parent, reach: _reach, main: _main, ...made } = root;
   return made as Made;
 };
 const placeOf = ({ x, y, angle, scale }: PathSettings = {}): PathSettings => Object.fromEntries(Object.entries({ x, y, angle, scale }).filter(([, value]) => value !== undefined));

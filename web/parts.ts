@@ -10,13 +10,14 @@
 // `partName(scene, key)`, "mine-3~part-17".
 
 import { LIBRARY as BUILT_IN } from "../src/library/index.ts";
-import { answering, chartsBy, componentsIn, controlsOf, createScene, expandRepeats, isArrangement, isBehaviour, isEntryUse, isHole, isMapping, isShapeMade, namesIn, SELF, slotsLeft, slotsOfEntry, withNamed, type Arrangement, type ArrangementRoot, type Chart, type ComponentUse, type EntityDefinition, type EntryUse, type KnobSpec, type LibraryEntry, type Made, type Motion, type OwnFunctions, type RackDefinition, type ShapeMade, type Registry, type SceneDefinition } from "../src/scene/index.ts";
+import { answering, chartsBy, componentsIn, controlsOf, createScene, expandRepeats, isArrangement, isBehaviour, isEntryUse, isHole, isMapping, isShapeMade, namesIn, SELF, slotsLeft, slotsOfEntry, withNamed, type Arrangement, type ArrangementRoot, type Chart, type ComponentUse, type EntityDefinition, type InputDefinitions, type EntryUse, type KnobSpec, type LibraryEntry, type Made, type Motion, type OwnFunctions, type RackDefinition, type ShapeMade, type Registry, type SceneDefinition } from "../src/scene/index.ts";
 import { libraryFormulas } from "./kept-formulas.ts";
 import { blankScene, broughtForward, mineScenes, saveMine } from "./scenes/mine.ts";
+import { inputsBrought, reached, strings, withInputsOf } from "./reads.ts";
 import { SINGER } from "./scenes/singer.ts";
 import { playedVoicesOf, voiceInput, voiceOf, wayTo } from "./ui/voices.ts";
 import { madeListed } from "./scenes/listed.ts";
-import { rackBy } from "./ui/compose.ts";
+import { pathSplit, rackBy } from "./ui/compose.ts";
 
 /** What a component keeps: one copy of its groups, by their names, and its motions (`SELF` where it is used). */
 export interface Part {
@@ -27,9 +28,13 @@ export interface Part {
   readonly charts?: Readonly<Record<string, Chart>>;
   /** The formulas it came with, which only it knows. */
   readonly functions?: OwnFunctions;
+  /** The inputs it reads that not every scene has, of the scene its main is in: a scene that takes it is given those it lacks. */
+  readonly inputs?: InputDefinitions;
   /** The values it takes, and what it is: only for one made in code. */
   readonly knobs?: Readonly<Record<string, KnobSpec>>;
   readonly about?: string;
+  /** The scene its main is in (scenes/mine.ts), where it is changed: this is a copy of it. Where that is gone, or it says none, it is changed here. */
+  readonly home?: string;
   /** Here only because another uses it, so it is not offered by itself. */
   readonly carried?: true;
   /** Kept since the list has been the order things are drawn in (scenes/listed.ts). */
@@ -43,6 +48,12 @@ export const FORMER: Readonly<Record<string, LibraryEntry>> = { singer: SINGER }
 
 /** Whether `key` is what a component goes by. */
 export const isPartKey = (key: string): boolean => /^part-\d+$/.test(key) || Object.hasOwn(FORMER, key);
+/** The components `value` holds, by key: not what those hold. */
+export function componentsUsed(value: unknown): Set<string> {
+  const out = new Set<string>();
+  strings(value, (text, key) => key === "use" && isPartKey(text) && out.add(text));
+  return out;
+}
 /** Whether `name` is the scene a component is edited in. */
 export const isPart = (name: string): boolean => /^(mine-\d+~)?part-\d+$/.test(name);
 /** The scene the component `key` of the scene `host` is edited in. */
@@ -93,7 +104,7 @@ export const PART_ENTRIES: Record<string, LibraryEntry> = {};
 export const partEntry = ({ label, makes, racks, charts, functions, knobs, about }: Part): LibraryEntry => ({ group: "component", label, about: about ?? "a component of your own", makes, racks, ...(charts === undefined ? {} : { charts }), ...(functions === undefined ? {} : { functions }), ...(knobs === undefined ? {} : { knobs }) });
 
 /** What a scene names for itself. */
-export type Named = Pick<SceneDefinition, "components" | "formulas">;
+export type Named = Pick<SceneDefinition, "components" | "formulas" | "inputs">;
 /** The scene the page edits: what it names is over the library's (`editedNames`). */
 let here: Named | undefined;
 let functions: OwnFunctions = {};
@@ -115,6 +126,15 @@ export function editedNames(named: Named): void {
 
 /** The library's components, by key, oldest first. */
 export const ownParts = (): Readonly<Record<string, Part>> => own;
+
+/** `scene` with the inputs that the components it uses read and it lacks: each as it was where that was made. One it has, whatever it is, stays its own. The same scene where it lacks none. */
+export function givenInputs(scene: SceneDefinition): SceneDefinition {
+  const { components = {}, ...rest } = scene;
+  const all = { ...Object.fromEntries(Object.entries(own).map(([key, part]) => [key, partEntry(part)])), ...components };
+  let inputs = scene.inputs ?? {};
+  for (const [key, { makes, racks, charts, functions: its }] of Object.entries(reached(all, rest, componentsUsed))) inputs = withInputsOf(inputs, [makes, racks, charts, its], own[key]?.inputs);
+  return inputs === (scene.inputs ?? inputs) ? scene : { ...scene, inputs };
+}
 
 /** Keep `next` as all the library's there are; a message if they could not be. */
 export function keepParts(next: Record<string, Part>): string | undefined {
@@ -195,7 +215,7 @@ export function partFrom(definition: EntityDefinition, on: readonly string[], gr
   const listed = definition.order?.filter((name) => groups.includes(name)) ?? [];
   for (const group of [...listed, ...groups.filter((name) => !listed.includes(name))]) {
     const root = definition.arrangements![group]!;
-    const { parent: _parent, ...made } = root;
+    const { parent: _parent, main: _main, ...made } = root;
     each[group] = withSlots(made as Made, registry, taken);
     for (const { component } of controlsOf(group, root, registry)) {
       names.set(component, component === group ? `${SELF} › ${group} (each)` : `${SELF} › ${component}`);
@@ -239,6 +259,27 @@ export function partFrom(definition: EntityDefinition, on: readonly string[], gr
   return { makes: { count: 1, each }, racks, ...(Object.keys(charts).length === 0 ? {} : { charts }), own };
 }
 
+/** `definition` with its group `group` where a component has it: its place is the whole's, not the component's. */
+export function withoutPlace(definition: EntityDefinition, group: string): EntityDefinition {
+  const { path, ...root } = definition.arrangements![group]!;
+  const { shape } = pathSplit(path);
+  return { ...definition, arrangements: { ...definition.arrangements, [group]: { ...root, ...(shape === undefined ? {} : { path: shape }) } as ArrangementRoot } };
+}
+/** The group of `definition` that is the main of the component `key`, if one is. */
+export const mainGroup = (definition: EntityDefinition, key: string): string | undefined => Object.entries(definition.arrangements ?? {}).find(([, { main }]) => main === key)?.[0];
+/** `components`, a scene's, as the mains among an entity's groups have them now: undefined where that is as they are. */
+export function fromMains(definition: EntityDefinition, on: readonly string[], components: NonNullable<Named["components"]>, registry: Registry): NonNullable<Named["components"]> | undefined {
+  let next: NonNullable<Named["components"]> | undefined;
+  for (const [group, { main }] of Object.entries(definition.arrangements ?? {})) {
+    if (main === undefined || mainGroup(definition, main) !== group || !Object.hasOwn(components, main)) continue;
+    const { makes, racks, charts } = partFrom(withoutPlace(definition, group), on, [group], registry);
+    const { charts: _charts, ...was } = components[main]!;
+    const now = { ...was, makes, racks, ...(charts === undefined ? {} : { charts }) } as LibraryEntry;
+    if (JSON.stringify([now.makes, now.racks, now.charts]) !== JSON.stringify([was.makes, was.racks, _charts])) next = { ...(next ?? components), [main]: now };
+  }
+  return next;
+}
+
 /** A voice of the component's own, as the editor makes it: played by touch, its properties numbers. */
 const isVoice = (made: Made): boolean => isShapeMade(made) && made.plays !== undefined && Object.values(made.properties ?? {}).every((value) => typeof value === "number");
 
@@ -269,12 +310,13 @@ export function definitionOf(part: Part, blank: EntityDefinition): { readonly de
   };
 }
 
-/** The scene a component is edited in: one entity, and it is all there is; with what the scene it is of names, `named`, its own formulas over that's. */
+/** The scene a component is edited in: one entity, and it is all there is; with what the scene it is of names, `named`, its own formulas over that's, and the inputs of that scene, or, for one of the library's, those it brings. */
 export function partScene(part: Part, named: Named = {}): SceneDefinition {
   const { root: _root, ...blank } = blankScene();
   const canvas = blank.entities.canvas!;
   const formulas = { ...named.formulas, ...part.functions };
-  return { ...blank, ...(named.components === undefined ? {} : { components: named.components }), ...(Object.keys(formulas).length === 0 ? {} : { formulas }), entities: { canvas: { ...canvas, ...definitionOf(part, canvas.definition) } } };
+  const inputs = withInputsOf(named.inputs ?? blank.inputs!, [part.makes, part.racks, part.charts, part.functions], part.inputs);
+  return givenInputs({ ...blank, inputs, ...(named.components === undefined ? {} : { components: named.components }), ...(Object.keys(formulas).length === 0 ? {} : { formulas }), entities: { canvas: { ...canvas, ...definitionOf(part, canvas.definition) } } });
 }
 /** Whether a component can be edited as a scene of its own: not one made in code, with values it takes. */
 export const isEditable = ({ knobs }: Pick<LibraryEntry, "knobs">): boolean => knobs === undefined;
@@ -312,12 +354,17 @@ export function savePart(name: string, scene: SceneDefinition, registry: Registr
   // One of the library's knows no formulas but its own.
   const mine = Object.fromEntries(formulas.filter(([it]) => host === undefined || Object.hasOwn(had, it)));
   const made = { ...rest, makes, racks, ...(charts === undefined ? {} : { charts }), ...(Object.keys(mine).length === 0 ? {} : { functions: mine }) };
-  if (its === undefined) return keepParts({ ...own, [key]: { ...made, listed: true } as Part });
+  if (its === undefined) {
+    // Changed here, it is the library's from now on, though its scene come back.
+    const { home: _home, inputs: _inputs, ...part } = made as Part;
+    const inputs = inputsBrought([makes, racks, charts, mine], scene.inputs);
+    return keepParts({ ...own, [key]: { ...part, ...(Object.keys(inputs).length === 0 ? {} : { inputs }), listed: true } });
+  }
   const others = Object.fromEntries(formulas.filter(([it]) => !Object.hasOwn(had, it)));
   // One of the scene's that the component's own stands over is not seen here: it stays as it is.
   for (const [it, fn] of Object.entries(its.formulas ?? {})) if (Object.hasOwn(had, it)) others[it] = fn;
   const { formulas: _formulas, ...bare } = its;
-  return saveMine(host!, { ...bare, ...(Object.keys(others).length === 0 ? {} : { formulas: others }), components: { ...its.components, ...scene.components, [key]: made as LibraryEntry } });
+  return saveMine(host!, givenInputs({ ...bare, ...(Object.keys(others).length === 0 ? {} : { formulas: others }), components: { ...its.components, ...scene.components, [key]: made as LibraryEntry } }));
 }
 
 /** Call the component edited in the scene `name` `label`. */

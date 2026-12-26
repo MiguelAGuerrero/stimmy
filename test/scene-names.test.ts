@@ -11,12 +11,13 @@ kept.set("stimmy.components", JSON.stringify({ "part-1": { label: "Petal", makes
 kept.set("stimmy.mine", JSON.stringify({ "mine-1": { label: "A", changed: 7, listed: true, scene: old("part-1") }, "mine-2": { label: "B", changed: 8, listed: true, scene: old("singer") }, "mine-3": { label: "C", changed: 9, listed: true, scene: old("part-2") } }));
 Object.assign(globalThis, { localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } });
 
-const { createScene, stepScene, withOwn } = await import("../src/scene/index.ts");
+const { createScene, SELF, stepScene, withOwn } = await import("../src/scene/index.ts");
 type SceneDefinition = import("../src/scene/index.ts").SceneDefinition;
 const { LIBRARY } = await import("../web/library.ts");
+const { DEFAULT_INPUTS } = await import("../web/vocabulary.ts");
 const { deletePart, editedNames, keepParts, ownParts, partAt, partName, partScene, partsFor, savePart } = await import("../web/parts.ts");
 const { SCENES } = await import("../web/scenes/index.ts");
-const { mineScenes, saveMine } = await import("../web/scenes/mine.ts");
+const { deleteMine, mineScenes, saveMine } = await import("../web/scenes/mine.ts");
 const named = await import("../web/named.ts");
 const { libraryFormulas } = await import("../web/kept-formulas.ts");
 
@@ -37,17 +38,17 @@ test("a scene kept before is given its copies as the app opens, and is not said 
 
 test("the library changed, a scene stays as it was, is offered the update, and takes it whole", () => {
   const scene = mineScenes()["mine-1"]!.scene;
-  assert.deepEqual(named.componentStanding("part-1", scene), { library: true, update: false, publish: false });
+  assert.deepEqual(named.componentStanding("part-1", scene, "mine-1"), { main: false, library: true, update: false });
   assert.equal(keepParts({ ...ownParts(), "part-1": { ...ownParts()["part-1"]!, makes: petal(30) as never } }), undefined);
   assert.deepEqual(radius(scene), [10]);
-  assert.deepEqual(named.componentStanding("part-1", scene), { library: true, update: true, publish: false });
+  assert.deepEqual(named.componentStanding("part-1", scene, "mine-1"), { main: false, library: true, update: true });
   assert.equal(named.withCopies(scene), scene, "nothing takes it by itself");
-  const next = named.updateComponent("part-1", scene);
+  const next = named.updateComponent("part-1", scene, "mine-1");
   assert.deepEqual(radius(next), [30]);
-  assert.deepEqual(named.componentStanding("part-1", next), { library: true, update: false, publish: false });
+  assert.deepEqual(named.componentStanding("part-1", next, "mine-1"), { main: false, library: true, update: false });
   // Called something else, it is the same.
   assert.equal(keepParts({ ...ownParts(), "part-1": { ...ownParts()["part-1"]!, label: "Leaf" } }), undefined);
-  assert.equal(named.componentStanding("part-1", next).update, false);
+  assert.equal(named.componentStanding("part-1", next, "mine-1").update, false);
 });
 
 test("what is made in a scene is its own, until it is published with all it needs", () => {
@@ -57,23 +58,25 @@ test("what is made in a scene is its own, until it is published with all it need
   assert.deepEqual(radius(scene), [7, 7]);
   assert.equal(named.withCopies(scene), scene, "a formula made in it stays, unused");
   assert.ok(!Object.hasOwn(ownParts(), outer));
-  const done = named.publishComponent(outer, scene);
+  const done = named.publishComponent(outer, scene, "mine-1");
   assert.ok("scene" in done);
   scene = done.scene;
   assert.deepEqual(ownParts()[inner]!.functions, { gap: { params: ["x"], body: "wide() * x" }, wide: { params: [], body: "7" } });
   assert.equal(ownParts()[inner]!.carried, true);
   assert.ok(partsFor(undefined, LIBRARY).some(([key]) => key === outer) && !partsFor(undefined, LIBRARY).some(([key]) => key === inner));
-  assert.deepEqual([outer, inner].map((key) => named.componentStanding(key, scene)), Array(2).fill({ library: true, update: false, publish: false }));
+  assert.deepEqual([outer, inner].map((key) => named.componentStanding(key, scene, "mine-1")), Array(2).fill({ main: true, library: true, update: false }));
   // In another scene, whose own formula of that name is another.
   const other = named.withCopies({ ...old(outer), formulas: { wide: { params: [], body: "100" } } } as unknown as SceneDefinition);
   assert.deepEqual(radius(other), [7, 7]);
-  // Its formula changed here, it can be published again, and there it is an update.
+  assert.deepEqual(named.componentStanding(outer, other, "mine-2"), { main: false, library: true, update: false });
+  // Its formula changed here, where its main is, the library follows, and there it is an update.
   scene = { ...scene, formulas: { ...scene.formulas, wide: { params: [], body: "9" } } };
-  assert.equal(named.componentStanding(outer, scene).publish, true);
-  assert.ok("scene" in named.publishComponent(outer, scene));
+  assert.equal(named.shareMains("mine-2", scene), undefined);
+  assert.equal(named.componentStanding(outer, other, "mine-2").update, false, "only its main's scene changes it");
+  assert.equal(named.shareMains("mine-1", scene), undefined);
   assert.deepEqual(radius(other), [7, 7]);
-  assert.equal(named.componentStanding(outer, other).update, true);
-  assert.deepEqual(radius(named.updateComponent(outer, other)), [9, 9]);
+  assert.equal(named.componentStanding(outer, other, "mine-2").update, true);
+  assert.deepEqual(radius(named.updateComponent(outer, other, "mine-2")), [9, 9]);
   // Taken out of the library, what it alone used goes too, and scenes have theirs.
   assert.equal(deletePart(outer), undefined);
   assert.ok(!Object.hasOwn(ownParts(), inner));
@@ -83,7 +86,7 @@ test("what is made in a scene is its own, until it is published with all it need
 test("a component of the library's that only has the same key is not written over", () => {
   const scene = { ...old("part-1"), components: { "part-1": { group: "component", label: "Mine", about: "", makes: petal(3), racks: {} } } } as unknown as SceneDefinition;
   const was = ownParts()["part-1"];
-  const done = named.publishComponent("part-1", scene);
+  const done = named.publishComponent("part-1", scene, "mine-1");
   assert.ok("scene" in done && done.key !== "part-1");
   assert.equal(ownParts()["part-1"], was);
   assert.equal(ownParts()[done.key!]!.label, "Mine");
@@ -126,4 +129,72 @@ test("a component edited on its own page is kept in its scene, with the scene's 
   editedNames(now);
   assert.deepEqual(radius(now), [6]);
   assert.deepEqual(named.formulaUsers("gap", now, "A"), ["Petal"]);
+});
+
+test("a component's main is in one scene: gone, it is the library's", () => {
+  const { key, components } = named.addedComponent({}, { makes: petal(5) as never, racks: {} }, "Lamp");
+  const home = { ...old(key), components } as unknown as SceneDefinition;
+  saveMine("mine-8", home);
+  assert.deepEqual(named.componentStanding(key, home, "mine-8"), { main: true, library: false, update: false });
+  const done = named.publishComponent(key, home, "mine-8");
+  assert.ok("scene" in done && done.key === key);
+  const other = named.withCopies(old(key) as unknown as SceneDefinition);
+  assert.deepEqual([named.mainAt(key, home, "mine-8"), named.mainAt(key, other, "mine-2")], [{ scene: "mine-8" }, { scene: "mine-8" }]);
+  // Its scene made again is one with a main of its own.
+  assert.deepEqual(named.componentStanding(key, home, "mine-9"), { main: true, library: false, update: false });
+  deleteMine("mine-8");
+  assert.deepEqual(named.mainAt(key, other, "mine-2"), {});
+  assert.equal(deletePart(key), undefined);
+  assert.deepEqual(named.mainAt(key, other, "mine-2"), { scene: "mine-2" }, "in no library either, a copy is all there is of it");
+});
+
+const early = { shape: "direction", meaning: "how far from its step", label: "off its step", beat: { tells: "off", of: "clap" } } as const;
+const clap = { shape: "moment", label: "clap" } as const;
+/** A petal moved by `input`, as a component. */
+const moved = (input: string) => ({ makes: petal(5) as never, racks: { beats: { behaviour: "pulse", on: `${SELF} › p (each)`, in: { beat: input }, moves: [{ to: `${SELF} › p (each).radius`, scale: 20 }] } } }) as never;
+const inputsOf = (scene: SceneDefinition) => Object.keys(scene.inputs ?? {}).filter((input) => !Object.hasOwn(DEFAULT_INPUTS, input)).sort();
+
+test("a component brings the inputs it reads, and what those are told of, into a scene that lacks them", () => {
+  const { key, components } = named.addedComponent({}, moved("offStep"), "Early");
+  const home = { ...old(key), inputs: { ...DEFAULT_INPUTS, offStep: early, clap, spare: clap }, components } as unknown as SceneDefinition;
+  assert.ok("scene" in named.publishComponent(key, home, "mine-8"));
+  assert.deepEqual(Object.keys(ownParts()[key]!.inputs!).sort(), ["clap", "offStep"], "not one it does not read, nor those every scene has");
+  const other = named.withCopies({ ...old(key), inputs: DEFAULT_INPUTS } as unknown as SceneDefinition);
+  assert.deepEqual(inputsOf(other), ["clap", "offStep"]);
+  assert.equal(named.componentStanding(key, other, "mine-9").update, false);
+  assert.equal(named.withCopies(other), other);
+  // An input the scene has by that name is the scene's.
+  const its = { ...early, label: "mine" };
+  assert.equal(named.withCopies({ ...old(key), inputs: { ...DEFAULT_INPUTS, offStep: its } } as unknown as SceneDefinition).inputs!.offStep, its);
+  // By itself, and held by another.
+  assert.deepEqual(inputsOf(partScene(ownParts()[key]!)), ["clap", "offStep"]);
+  assert.deepEqual(inputsOf(partScene({ label: "", racks: {}, makes: { count: 1, each: { h: { use: key } } } as never })), ["clap", "offStep"]);
+  // One read since its main was put in the library comes with the update.
+  const next = { ...home, components: { [key]: { ...home.components![key]!, ...(moved("spare") as object) } } } as unknown as SceneDefinition;
+  assert.equal(named.shareMains("mine-8", next), undefined);
+  assert.deepEqual(Object.keys(ownParts()[key]!.inputs!), ["spare"]);
+  assert.deepEqual(inputsOf(other), ["clap", "offStep"], "never by itself");
+  assert.deepEqual(inputsOf(named.updateComponent(key, other, "mine-9")), ["clap", "offStep", "spare"]);
+  // Changed on a page of its own in the library, it keeps them.
+  assert.equal(savePart(key, partScene(ownParts()[key]!), LIBRARY), undefined);
+  assert.deepEqual(Object.keys(ownParts()[key]!.inputs!), ["spare"]);
+  assert.equal(deletePart(key), undefined);
+});
+
+test("a component kept when every scene was given a tap in time answers one still, in a new scene", () => {
+  const all = ownParts();
+  assert.equal(keepParts({ ...all, "part-77": { label: "Kept", listed: true, ...(moved("inTime") as object) } as never }), undefined);
+  const scene = named.withCopies({ ...old("part-77"), inputs: DEFAULT_INPUTS } as unknown as SceneDefinition);
+  assert.deepEqual(inputsOf(scene), ["inTime"]);
+  const world = createScene(structuredClone(scene), LIBRARY);
+  const { state } = world.entities.canvas!;
+  const at = () => Object.entries(state.values).find(([name]) => /p\.radius$/.test(name))![1];
+  let most = 0;
+  for (let i = 0; i < 180; i++) {
+    stepScene(world, i === 119 ? [{ input: "hit", value: 1, to: ["canvas"] }] : [], 1 / 120);
+    if (i < 119) assert.equal(at(), 5);
+    most = Math.max(most, at());
+  }
+  assert.ok(most > 10, `it went to ${most}`);
+  assert.equal(deletePart("part-77"), undefined);
 });

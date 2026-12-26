@@ -75,6 +75,34 @@ A check for what comes next, from the owner: music has different instruments, of
 
 It fails if two forms that belong together cannot be found with the sound off, or if what is found is no better to hear.
 
+## What the owner found of Overtone
+
+"Just having different objects in a scene doesn't produce visual harmony": it is their relations that do. And it is self-contained: "its visual outputs can[not] be layered across different types of compositions", where instruments always can be. What was agreed in talking it through, as working ideas and no design:
+
+- **Qualities are the vocabulary, relations the grammar.** A sight always has shape and colour, as a sound has pitch and loudness; what an instrument allows of time and of recognition is what makes it that one.
+- **Time is the bridge.** Pitch is pulses too fast to count, so a fifth is three against two at a speed the eye can follow.
+- **Two kinds of relation**: within one frame, as a chord, and from frame to frame, as a progression.
+- **Layers agree in something and differ in something**: alike in all they merge, in nothing they are clutter.
+
+## Weave: harmony in what they share
+
+`web/scenes/weave.ts`. Overtone's rules are in its bodies, each reading the others', so nothing of another kind could join. In Weave two instruments, ripples and threads, are written with no line that reads both. What they share is a medium, which does three things for whatever is in it: carries every pattern's lines as fast, adds their light, and keeps for a while the places where that comes to more than one line's.
+
+| | Ripples: a tap | Threads: a pull |
+|---|---|---|
+| note | how close the lines are, pulled in or out | the same |
+| loud | how bright | the same |
+| tone | pulled round the heart, a circle comes to a star, and brighter | a net opens, and brighter |
+| time | heard as touched, spread from the point, fade slowly | heard as let go, there at once, fade sooner |
+
+A crossing of the two, both going as fast, always goes along one curve (a parabola about the ripples' heart, or of two ripples a hyperbola). How many such curves there are is the ratio of the spacings: one a line for a unison, two for an octave, three for a fifth, and for a pair that does not fit so many that they run into grey. `test/weave.test.ts` holds both: that neither instrument reads the other, and that a tritone has more curves than a fifth.
+
+**First simulated**, to see whether adding alone would do. It would not: with light only added, a unison stood out and an octave a little, and a fifth no more than a tritone. It is the keeping of the crossings that shows the rest.
+
+**Where it does not hold.** A half tone, the roughest to hear, is not the roughest to see: its curves are few and clean, and only slide. So near a unison, being out of tune is seen as moving, not as disorder. And the curves count the ratio, not how sweet it is: a third is more tangled than a fifth, but a wide spacing looks calmer than a close one whatever the ratio.
+
+It fails if, with the sound off, a pull cannot be stopped where the figure clears, or if where it clears is no better to hear; or if the two cannot be told apart once laid over one another.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?
@@ -94,7 +122,7 @@ Measured on the safe side of WCAG's limit: the share of any 341 by 256 pixels th
 
 - **Left alone, no scene in the app is past it** (six seconds each, 78 scenes; Rings was, at 0.39, and is made calmer: its lines dimmer, and its pools drawn by a hold and no longer shaken by a tap).
 - **Tapped five times a second**, these are: Circle, Saw blade, Current, Pelt, Tissue, Fault, Lace, Warp, Moiré, Resonance, Arms, Strands, Canon, Ripples, Hum and Kaleidoscope. Tissue, Saw blade and Campfire have much red too. Each flash is then a tap's own answer. Not changed.
-- Overtone 0 and 0.10, Sculpt 0 and 0.02.
+- Overtone 0 and 0.10, Sculpt 0 and 0.02, Weave 0 with all six patterns on and 0 tapped fast.
 
 ## How it is made
 

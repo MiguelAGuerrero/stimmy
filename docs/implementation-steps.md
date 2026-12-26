@@ -6008,13 +6008,30 @@ Left as they are: Images raising the drawer (step 477), a list one longer or sho
 
 Checked: the crawl again on what was changed, and what it had left out: long presses (some 300 controls held, nothing moves), the loop editor, and fields with the keyboard up, which is told in the page's `viewport` to cover it and never resize it. Not tried on a real phone.
 
+The same on every screen (the owner: "Ensure this is equal across desktop, tablet, and mobile"): each fix was pressed again on a phone upright and on its side, a tablet both ways and a desktop. Three things differed, and are put right: Images took a tablet's drawer nearly to the top, up 710, and now only as far as its rows need, 107 (`raisedFor`); in a step of a layout a desktop's Design tab came apart into a phone's Transform and Appearance (`stepViews`); and a step's knobs were squeezed beside which copies it is for, their sliders with no width, because a link's chain had the same class.
+
 ### Step 491: a tap in time, and early or late, out of what every scene is given (the owner: such things "shouldn't actually be in the preset library")
 
 - **`inTime` and `offBeat`** are gone from the inputs a new scene starts with (`web/vocabulary.ts`): what counts as on the beat is a scene's to say, by a formula or an input it asks for itself, as Downbeat does. No built-in scene used them. The engine still gives them to a scene that asks, so one kept from before, whose inputs are written in it, plays as it did.
 
 Checked: type check, tests (`test/mine.test.ts` opens and plays such a kept scene), build, and an emulated iPhone 13. Not tried on a real phone.
 
-### Step 492: six scenes, one piece of music, six guesses at a visual grammar (the owner: "build all of them and have different perspectives and implementations of this visual grammar, each being individual hypotheses to test out")
+### Step 492: one main component, and its instances (the owner, of Publish and Update: "any scene that holds the component will broadcast changes to its own local instance rather than it being changes made on a template"; of what other scenes do: ask first)
+
+- **A group is made a component from its row**, in place, and is its main: editing it changes every instance in the scene at once (`ArrangementRoot.main`, `fromMains` in `web/parts.ts`). What Add gives is an instance.
+- **An instance has values of its own** over the main's (`sets`, `withSets` in `src/scene/component.ts`), each with a way back to the main's; a way to its main, in another scene too, and back; and Detach, which makes it shapes of the scene's own (`detachedAt`).
+- **＋ Library once**, on the main's row. The library then follows the main (`shareMains`, `web/named.ts`), and the instances in other scenes show Update, and stay as they were until it is pressed.
+- **Publish is gone** for components. A formula still has it.
+
+Checked: type check, tests, build, and the whole journey across two scenes on an emulated iPhone 13 (made, added, a value of its own, the main edited, undone and redone, in the library, taken in the other scene, gone to its main and back, updated, detached), and a desktop window. Not tried on a real phone.
+
+### Step 493: a component brings the inputs it reads
+
+- **`Part.inputs`** (`web/parts.ts`, `web/named.ts`, `web/reads.ts`): what a component reads that not every scene has goes to the library with it, and into a scene that takes it, as its formulas do. Taking `tap in time` and `early or late` from what every scene is given (step 491) had left a component that used one unanswered in a new scene. `docs/scene-local-plan.md`, "The inputs a component reads".
+
+Checked: type check, tests (`test/scene-names.test.ts`), build, and on an emulated iPhone 13: a component kept from before, played by a tap in time, added to a new scene, answers at once, and after undo, redo and a reload. Not tried on a real phone.
+
+### Step 494: six scenes, one piece of music, six guesses at a visual grammar (the owner: "build all of them and have different perspectives and implementations of this visual grammar, each being individual hypotheses to test out")
 
 `docs/visual-grammar.md`: what they share, what each guesses, how it would fail, how to try them.
 
@@ -6025,18 +6042,18 @@ Checked: type check, tests (`test/mine.test.ts` opens and plays such a kept scen
 
 Checked: type check, tests (`test/score.test.ts`), build, `npm run scene` for the six, its sheets looked at, and a session of them in a browser emulating a phone. Not heard, not tried on a real phone. On a branch until the owner has tried them.
 
-### Step 493: Sculpt, an instrument whose sound is read off its picture (the owner: the six kept time, but "I didn't get a feel for what was a note or what was a chord or what was a progression"; "if I start from nothing, the ways in which I interact with the scene should demonstrate these constructs emerging", "like playing an instrument")
+### Step 495: Sculpt, an instrument whose sound is read off its picture (the owner: the six kept time, but "I didn't get a feel for what was a note or what was a chord or what was a progression"; "if I start from nothing, the ways in which I interact with the scene should demonstrate these constructs emerging", "like playing an instrument")
 
 `docs/visual-grammar.md`, "Sculpt".
 
 - **Sculpt** (`web/scenes/sculpt.ts`): it begins with nothing. A tap is a petal and a note, a drag a tune, a hold a chord, a longer one a progression, letting go home, a tap in the middle a second part. Nothing is unlocked or timed; a light touches again what was touched, once a bar.
 - **Sculpt, no rules**: the same hands without the rules, to compare.
-- **Flashing measured**, for every scene in step 494.
+- **Flashing measured**, for every scene in step 496.
 - Nothing new in the engine or the library.
 
 Checked: type check, tests (`test/sculpt.test.ts`), build, `npm run scene` for both, a made-up player's pictures looked at. Not heard, not tried on a real phone. On a branch.
 
-### Step 494: Overtone, one instrument with guardrails and without (the owner: "I should be playing with a visual output as its own instrument"; "the scene with no rules should be able to produce the exact same output as the scene with rules")
+### Step 496: Overtone, one instrument with guardrails and without (the owner: "I should be playing with a visual output as its own instrument"; "the scene with no rules should be able to produce the exact same output as the scene with rules")
 
 `docs/visual-grammar.md`, "Overtone".
 
@@ -6045,3 +6062,12 @@ Checked: type check, tests (`test/sculpt.test.ts`), build, `npm run scene` for b
 - Nothing new in the engine or the library.
 
 Checked: type check, tests (`test/overtone.test.ts`), build, `npm run scene` for both, a made-up player's pictures looked at. Not heard, not tried on a real phone. On a branch.
+
+### Step 497: Weave, two instruments that meet only in what carries them (the owner: Overtone is "very self-contained, in a way where instruments can always be layered with other instruments")
+
+`docs/visual-grammar.md`, "Weave".
+
+- **Weave** (`web/scenes/weave.ts`): ripples and threads, neither reading the other; one medium that carries lines as fast, adds their light and keeps their crossings, whose curves are the ratio of the two spacings. Made of layers there were: two `adjust` and a `trails` over the lines, which are then drawn again.
+- Nothing new in the engine or the library.
+
+Checked: type check, tests (`test/weave.test.ts`), build, `npm run scene`, its sheet and a made-up player's pictures looked at, flashing (0). A step costs 0.8 ms here, among the dearer scenes (Overtone 0.2, Chase 1.1). Not heard, not tried on a real phone. On a branch.

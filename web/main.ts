@@ -88,13 +88,13 @@ import { CANVAS, copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, saveM
 import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
 import { caught, lineLabel, linesAt, spanOf, type Middle, type MiddleLine } from "./ui/middles.ts";
 import { isAside, type Placing, type Standing } from "./ui/visual-controls.ts";
-import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, withArrangement, withoutComponent } from "./ui/compose.ts";
-import { addPart, brokenBy, deletePart, editedNames, isEditable, isPart, isPartKept, ownParts, isPartUse, partAt, partFrom, partName, partsFor, partUsers, renamePart, savePart, type Named } from "./parts.ts";
-import { addedComponent, badName, componentStanding, formulaStanding, formulaUsers, goesRound, publishComponent, publishFormula, unpublishFormula, updateComponent, updateFormula, withCopies, type Done } from "./named.ts";
+import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, unmade, withArrangement, withoutComponent } from "./ui/compose.ts";
+import { addPart, brokenBy, deletePart, editedNames, fromMains, isEditable, mainGroup, isPart, isPartKept, ownParts, isPartUse, partAt, partFrom, partName, partsFor, partUsers, renamePart, savePart, withoutPlace, type Named } from "./parts.ts";
+import { addedComponent, badName, componentStanding, formulaStanding, formulaUsers, goesRound, mainAt, publishComponent, publishFormula, shareMains, unpublishFormula, updateComponent, updateFormula, withCopies, type Done } from "./named.ts";
 import { libraryFormulas } from "./kept-formulas.ts";
 import { ROOM, deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
 import { soundNumber, soundOfNumber, type Sound } from "../src/library/index.ts";
-import { chartsOf, formulaRef, motionWords, type OwnFunction, isCurve, linedBy, SECTIONS, heardAnywhere, isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, remembersBars, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type ComponentUse, type EntityDefinition, type PropertyKind, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesNow, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, periodOf, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
+import { componentsIn as componentsUsed, detachedAt, chartsOf, formulaRef, motionWords, type OwnFunction, isCurve, linedBy, SECTIONS, heardAnywhere, isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, remembersBars, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type ComponentUse, type EntityDefinition, type PropertyKind, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesNow, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, periodOf, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS } from "./bindings.ts";
 import { attachSounds, type Sounded, type Sounds } from "./ui/sounds.ts";
@@ -236,9 +236,23 @@ const PLACED = expandScene(SCENE, LIBRARY).entities;
 /** The component being edited, when that is what the page is on (parts.ts). */
 const part = isPart(sceneName) ? sceneName : undefined;
 let mine = isMine(sceneName) || part !== undefined;
-const saved = (scene: SceneDefinition): string | undefined => (part === undefined ? saveMine(sceneName, scene) : savePart(part, scene, LIBRARY));
-/** What the scene names for itself now is `named`. */
-function setNames({ components, formulas }: Named): void {
+/** Keep `scene`, and with it the library's copies of the components whose main is in it (named.ts). */
+function saved(scene: SceneDefinition): string | undefined {
+  const refused = part === undefined ? saveMine(sceneName, scene) : savePart(part, scene, LIBRARY);
+  if (refused !== undefined) return refused;
+  const host = part === undefined ? sceneName : partAt(part).host;
+  const kept = host === undefined ? undefined : mineScenes()[host]?.scene;
+  return kept === undefined ? undefined : shareMains(host!, kept);
+}
+/** What the scene names for itself now is `named`, and the inputs it has, where that says. */
+function setNames({ components, formulas, inputs }: Named): void {
+  // Those a component brought, or that went with it as it was undone.
+  if (inputs !== undefined && JSON.stringify(inputs) !== JSON.stringify(SCENE.inputs)) {
+    SCENE = { ...SCENE, inputs };
+    Object.assign(world, { inputs });
+    useInputs(inputs);
+    whenSettled(() => focusBar?.refresh());
+  }
   if (JSON.stringify([SCENE.components, SCENE.formulas]) === JSON.stringify([components, formulas])) return;
   const { components: _components, formulas: _formulas, ...rest } = SCENE;
   SCENE = { ...rest, ...(components === undefined ? {} : { components }), ...(formulas === undefined || Object.keys(formulas).length === 0 ? {} : { formulas }) };
@@ -367,11 +381,49 @@ function published(done: Done, label: string): void {
   if (mine) renameIn(() => done.scene);
   editedNames(SCENE);
   history.last = 0;
-  say(`${label} published`);
+  say(`${label} is in the library`);
   focusBar?.refresh();
 }
 /** Where the component `key` stands to the library, from here: of what the scene holds, and on a component's own page, that of the scene it is of. */
-const standingHere = (key: string) => (part !== undefined && partAt(part).host === undefined) || SCENE.components?.[key] === undefined ? undefined : componentStanding(key, SCENE);
+const standingHere = (key: string) => (part !== undefined && partAt(part).host === undefined) || SCENE.components?.[key] === undefined ? undefined : componentStanding(key, SCENE, sceneOf());
+/** The scene of what is edited: this one, or the one the component is of. */
+const sceneOf = (): string => (part === undefined ? sceneName : partAt(part).host ?? "");
+/** Whether the main of the component `key` is a group of `scene`, as it is kept. */
+const isGroupIn = (scene: SceneDefinition | undefined, key: string): boolean =>
+  Object.values(scene?.entities ?? {}).some(({ definition }) => mainGroup(definition, key) !== undefined);
+/** Choose the main of the component `key` where it is a group of the scene running. Whether it is. */
+function showMain(key: string): boolean {
+  if (part !== undefined) return false;
+  const at = Object.entries(world.entities).find(([, { definition }]) => mainGroup(definition, key) !== undefined);
+  if (at === undefined) return false;
+  if (at[0] !== selected) select(at[0]);
+  focusBar?.set({ at: "group", group: mainGroup(at[1].definition, key)! });
+  return true;
+}
+const MAIN_FROM = "stimmy.mainFrom";
+/** The scene a main was gone to from, while this is where it is. */
+function mainFrom(): { readonly key: string; readonly from: string } | undefined {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(MAIN_FROM) ?? "null") as { key: string; to: string; from: string } | null;
+    return kept !== null && kept.to === sceneName && Object.hasOwn(SCENES, kept.from) ? kept : undefined;
+  } catch {
+    return undefined;
+  }
+}
+/** Go to the main of the component `key`, the one place it is changed: a group here, in another scene, or a page of its own. */
+function toMain(key: string): void {
+  if (showMain(key)) return;
+  const { scene } = mainAt(key, SCENE, sceneOf());
+  // Once an edit just made is kept, which may make this scene one of the person's own.
+  setTimeout(() => {
+    if (scene !== undefined && isGroupIn(mineScenes()[scene]?.scene, key)) {
+      try { sessionStorage.setItem(MAIN_FROM, JSON.stringify({ key, to: scene, from: sceneName })); } catch { /* storage refused: there is no way back but the menu */ }
+      return pickScene(scene, { main: key });
+    }
+    keepBack([...(part === undefined ? [] : partsBack()), sceneName]);
+    pickScene(scene === undefined ? key : partName(scene, key), {});
+  }, 20);
+}
 /** Do `then`, once it is said that the library's own newer version goes where there is one. */
 function overNewer(label: string, newer: boolean, then: () => void): void {
   if (!newer) return then();
@@ -757,8 +809,9 @@ function listScenes(): void {
   group("Yours", Object.entries(SCENES).filter(([name]) => isMine(name)));
   const parts = Object.entries(SCENES).filter(([name]) => isPart(name));
   const host = part === undefined ? sceneName : partAt(part).host;
-  group("This scene's components", parts.filter(([name]) => partAt(name).host !== undefined && partAt(name).host === host));
-  group("Library components", parts.filter(([name]) => partAt(name).host === undefined && ownParts()[name]?.carried !== true));
+  // Those changed here: what is an instance only is changed where its main is.
+  group("This scene's components", parts.filter(([name]) => partAt(name).host !== undefined && partAt(name).host === host && (name === part || mainAt(partAt(name).key, SCENE, host!).scene === host)));
+  group("Library components", parts.filter(([name]) => partAt(name).host === undefined && ownParts()[name]?.carried !== true && (name === part || mainAt(name, {}, "").scene === undefined)));
   const actions = document.createElement("optgroup");
   actions.label = "Make";
   actions.append(new Option("+ New scene", "~new"), new Option("+ New component", "~part"));
@@ -797,6 +850,7 @@ scenePick.addEventListener("change", () => {
     });
   }
   if (asked === "~delete") return deleteScene();
+  if (isPart(asked) && showMain(partAt(asked).key)) return;
   void choose(asked);
 });
 /** Delete a scene of the person's own, the one in view unless another is named, and go to the launcher, where Undo brings it back. */
@@ -1251,6 +1305,33 @@ function showBand(): void {
  * on (review finding 38.H1).
  */
 function rebuild(name: string, change: { definition?: EntityDefinition; racks?: string[] }): void {
+  const live = world.entities[name]!;
+  const mains = history.replaying || part !== undefined || SCENE.components === undefined ? undefined
+    : fromMains(change.definition ?? live.definition, change.racks ?? live.racks, SCENE.components, LIBRARY);
+  if (mains === undefined) return rebuiltAs(name, change);
+  // A main was changed: so is every instance of it in the scene.
+  const { components, formulas } = SCENE;
+  const changed = Object.keys(mains).filter((key) => mains[key] !== components![key]);
+  // Copies: what a definition expands to is kept by the definition itself.
+  const written = (definition: EntityDefinition) => structuredClone(unmade(definition));
+  const using = Object.entries(world.entities).filter(([other, { definition }]) => other !== name && [...componentsUsed(definition.arrangements, LIBRARY)].some((key) => changed.includes(key)));
+  const before = [[name, live] as const, ...using].map(([at, { definition, racks }]) => ({ at, definition: written(definition), racks: [...racks] }));
+  let done = 0;
+  try {
+    setNames({ components: mains, ...(formulas === undefined ? {} : { formulas }) });
+    rebuiltAs(name, { ...change, definition: written(change.definition ?? live.definition) });
+    done = 1;
+    for (const { at, definition } of before.slice(1)) {
+      rebuiltAs(at, { definition: structuredClone(definition) });
+      done++;
+    }
+  } catch (error) {
+    setNames({ components: components!, ...(formulas === undefined ? {} : { formulas }) });
+    for (const { at, definition, racks } of before.slice(0, done)) rebuiltAs(at, { definition, racks });
+    throw error;
+  }
+}
+function rebuiltAs(name: string, change: { definition?: EntityDefinition; racks?: string[] }): void {
   // A state whose view is open is what runs, held; what is kept is the thing as it is (ui/state-lens.ts).
   const truth = holding?.entity === name ? expanded(change.definition ?? world.entities[name]!.definition) : change.definition ?? world.entities[name]!.definition;
   if (holding?.entity === name && !holds(truth, holding)) holding = undefined;
@@ -4389,42 +4470,77 @@ focusBar = attachFocus({
   parts: {
     offered: () => partsFor(part === undefined ? undefined : partAt(part).key, LIBRARY),
     editing: part,
-    mine: (key) => {
+    main: (key) => {
       const its = SCENE.components?.[key] ?? ownParts()[key];
-      return its !== undefined && mine && isEditable(its);
+      if (its === undefined || !isEditable(its)) return undefined;
+      const { scene } = mainAt(key, SCENE, sceneOf());
+      // One of a built-in scene's own has no page until that is one's own.
+      if (scene !== undefined && scene === sceneOf() && !mine) return undefined;
+      return { where: scene === undefined ? (part !== undefined && partAt(part).host === undefined ? undefined : "the library") : scene === sceneOf() ? undefined : mineScenes()[scene]!.label, go: () => toMain(key) };
+    },
+    from: (key) => {
+      const came = mainFrom();
+      return came?.key !== key ? undefined : { label: SCENES[came.from]!.label, go: () => {
+        try { sessionStorage.removeItem(MAIN_FROM); } catch { /* it was never kept */ }
+        setTimeout(() => pickScene(came.from, {}), 20);
+      } };
     },
     standing: standingHere,
-    publish: (key) => {
-      const label = SCENE.components![key]!.label ?? key;
-      overNewer(label, standingHere(key)!.update, () => published(publishComponent(key, writtenNow()), label));
-    },
+    share: (key) => published(publishComponent(key, writtenNow(), sceneName), SCENE.components![key]!.label ?? key),
     itself: () => {
       const { key, host } = part === undefined ? { key: "", host: undefined } : partAt(part);
       const scene = host === undefined ? undefined : mineScenes()[host]?.scene;
-      if (scene?.components?.[key] === undefined || !componentStanding(key, scene).publish) return undefined;
+      if (scene?.components?.[key] === undefined) return undefined;
+      const { main, library } = componentStanding(key, scene, host!);
+      if (!main || library) return undefined;
       const label = scene.components[key].label ?? key;
-      return { label, publish: () => overNewer(label, componentStanding(key, scene).update, () => {
-        const done = publishComponent(key, mineScenes()[host!]!.scene);
+      return { label, share: () => {
+        const done = publishComponent(key, mineScenes()[host!]!.scene, host!);
         const refused = "refused" in done ? done.refused : saveMine(host!, done.scene);
         if (refused !== undefined || "refused" in done) return say(refused!);
         setNames({ components: done.scene.components, formulas: SCENE.formulas });
-        say(`${label} published`);
+        say(`${label} is in the library`);
         if (done.key !== key) return pickScene(partName(host!, done.key!), {});
         focusBar?.refresh();
-      }) };
+      } };
     },
     update: (key) => {
       const label = SCENE.components![key]!.label ?? key;
-      const refused = renameIn((scene) => updateComponent(key, scene));
+      const refused = renameIn((scene) => updateComponent(key, scene, sceneOf()));
       say(refused === undefined ? `${label} updated` : `${label} was not updated: ${refused}`);
     },
-    open: (name) => openPart(name),
+    detach: (group, inner) => {
+      const { definition, racks } = world.entities[selected]!;
+      const before = { definition, racks: [...racks] };
+      const placed = detachedAt(group, definition.arrangements![group]!, inner, LIBRARY);
+      if (typeof placed === "string") return say(placed);
+      const now = withArrangement(definition, group, placed.root);
+      const refused = tryRebuild(selected, {
+        definition: { ...now, racks: { ...now.racks, ...placed.racks }, ...(Object.keys(placed.charts).length === 0 ? {} : { charts: { ...now.charts, ...placed.charts } }) },
+        racks: [...racks.filter((rack) => !Object.hasOwn(placed.racks, rack)), ...Object.keys(placed.racks)],
+      });
+      if (refused !== undefined) return say(refused);
+      sayRemoved(selected, "Detached", before);
+    },
     done: leavePart,
-    save: (group, label) => {
-      const live = world.entities[selected]!;
-      const { makes, racks, charts, own } = partFrom(withoutPlace(live.definition, group), live.racks, [group], LIBRARY);
-      const made = addComponent(label, { makes, racks, ...(charts === undefined ? {} : { charts }) });
-      return "refused" in made ? made : { ...made, own };
+    make: (group) => {
+      const at = selected;
+      askName("The component's name", group.charAt(0).toUpperCase() + group.slice(1), (label) => {
+        const live = world.entities[at];
+        const root = live?.definition.arrangements?.[group];
+        if (live === undefined || root === undefined) return;
+        const { components, formulas } = SCENE;
+        const { makes, racks, charts } = partFrom(withoutPlace(live.definition, group), live.racks, [group], LIBRARY);
+        const made = addedComponent(SCENE, { makes, racks, ...(charts === undefined ? {} : { charts }) }, label);
+        history.last = 0;
+        setNames({ ...SCENE, components: made.components });
+        const refused = tryRebuild(at, { definition: withArrangement(live.definition, group, { ...root, main: made.key }) });
+        if (refused !== undefined) {
+          setNames({ components, formulas });
+          return say(refused);
+        }
+        say(`${made.components[made.key]!.label} is a component`);
+      }, true);
     },
   },
   remove: (name, from) => removeComponent(selected, name, from),
@@ -5495,13 +5611,13 @@ function ask(text: string, answers: readonly { label: string; run: () => void }[
   toast.classList.add("asking");
 }
 /** A name asked for along the scene's top, as the app asks everything: a field with what it is called now, kept by OK or Enter. */
-function askName(label: string, now: string, then: (name: string) => void): void {
+function askName(label: string, now: string, then: (name: string) => void, same = false): void {
   const field = Object.assign(document.createElement("input"), { type: "text", value: now, className: "toast-name", enterKeyHint: "done", autocomplete: "off" });
   field.setAttribute("aria-label", label);
   const keep = () => {
     const name = field.value.trim();
     toast.hidden = true;
-    if (name !== "" && name !== now) then(name);
+    if (name !== "" && (same || name !== now)) then(name);
   };
   say("", [{ label: "OK", run: keep }, { label: "Cancel", run: () => {} }]);
   clearTimeout(toastTimer);
@@ -6186,12 +6302,6 @@ function filled(live: LiveEntity, now: Shown, places: Readonly<Record<string, Co
   }
   return boxes;
 }
-/** `definition` with the group where paths start: its place stays with what uses it. */
-function withoutPlace(definition: EntityDefinition, group: string): EntityDefinition {
-  const { path, ...root } = definition.arrangements![group]!;
-  const { shape } = pathSplit(path);
-  return { ...definition, arrangements: { ...definition.arrangements, [group]: { ...root, ...(shape === undefined ? {} : { path: shape }) } as ArrangementRoot } };
-}
 /** The scene with the chosen entity as each of these has it, in small: all of it, or cut round what is chosen. */
 function inSmall(choices: readonly { readonly canvas: HTMLCanvasElement; readonly definition: () => EntityDefinition; readonly only?: ReadonlySet<string>; readonly held?: Focus; readonly close?: true }[], whole: boolean, name = selected): Parameters<typeof previews.show> {
   if (choices.length === 0) return [[]];
@@ -6652,6 +6762,7 @@ if (sceneArrived?.add === true) {
   if (sceneArrived.entity !== undefined && world.entities[sceneArrived.entity] !== undefined) select(sceneArrived.entity);
   focusBar.set({ at: "adding" });
 }
+if (sceneArrived?.main !== undefined) showMain(sceneArrived.main);
 // The scene asked for could not be opened: it is kept as it was, and can be deleted.
 if (opened.refused !== undefined) {
   const { name, why } = opened.refused;

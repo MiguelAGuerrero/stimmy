@@ -44,7 +44,7 @@ What adds up over a whole session, such as Bud's petals, its run of good taps an
 
 - **No built-in scene used either.** Pebble, Locket, Heart and Light show are played by tapping in time, but read `tap steady`, whether the last four taps came evenly, which is a general memory.
 - **Downbeat** has one like them of its own, `offStep`, how far a tap was from its quarter of a beat, asked for in its own inputs. It can stay, or become a formula.
-- **Scenes a person kept** may link to them. Each keeps its own inputs, so those play as they did (`test/mine.test.ts`). A component or a motion linked to one and carried into a scene without it hears nothing there, as with any input of a scene's own.
+- **Scenes a person kept** may link to them. Each keeps its own inputs, so those play as they did (`test/mine.test.ts`). A component that reads one brings it into a scene that lacks it, as with any input of a scene's own (step 493).
 
 `every beat`, `every bar` and `beat set` stay: they are facts of the scene's time.
 

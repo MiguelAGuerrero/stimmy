@@ -2,7 +2,7 @@
 
 A scene has components and formulas of its own, used anywhere in it and seen in no other scene. What is worth having elsewhere is published to the library. The owner: "the singer shouldn't be accessible throughout the app, but it's certainly reusable within the component, within the scene it was created."
 
-Built in step 488.
+Built in step 488. A component's one main and its instances, step 492, below: they replaced Publish and Update from any copy.
 
 ## What the owner chose
 
@@ -22,14 +22,14 @@ formulas: { sway: { params: ["x"], body: "wave(x * 3)" }, near: { params: [], bo
 - **The scene runs on its own registry**, the library with its names laid over it (`registryOf`). A component of the scene shadows the library's of the same key.
 - **A formula is put in where it is called**, so it costs nothing and can read what the place it is in can. Formulas may call one another, not themselves, and are read inside the scene's components too.
 - **One that takes nothing is a value**: a link and a state's arrow read it as an input, `"formula near"` (`formulaRef`).
-- **A copy remembers the library's as it was taken** (`took`, a print of it). Another print there now is an update; the scene's own changed since is something to publish (`componentStanding`, `formulaStanding`, `web/named.ts`).
+- **A copy remembers the library's as it was taken** (`took`, a print of it). Another print there now is an update; the scene's own changed since is something to publish (`formulaStanding`, `web/named.ts`; a component's is told by its main, `componentStanding`).
 
-The library is on the device: components (`web/parts.ts`) and formulas (`web/kept-formulas.ts`). A component published brings the components inside it and the formulas they call. One brought only that way is kept, not offered (`carried`), and goes with the last that needs it.
+The library is on the device: components (`web/parts.ts`) and formulas (`web/kept-formulas.ts`). A component put in it brings the components inside it and the formulas they call. One brought only that way is kept, not offered (`carried`), and goes with the last that needs it.
 
 ## In the editor
 
 - **The scene's menu** lists This scene's components and Library components. ＋ New component makes one of the scene's.
-- **Publish** and **Update** are on a component's row, only while there is something to do, and beside Done on a component's own page.
+- **＋ Library** is on a main's row, once; **Update** is on an instance's, only while the main has changed since (step 492, below).
 - **Formulas** are in a value's formula view: the scene's first, each written in place, with Publish or Update; then the library's, pressed to put one in. One in use is not removed or renamed: it says where it is used.
 - Formulas that take nothing are in the tray of what can be linked, and in the arrows' **Formulas** view.
 - Every change to a scene is a step to undo. Publishing changes the library, and is not.
@@ -44,11 +44,12 @@ The library is on the device: components (`web/parts.ts`) and formulas (`web/kep
 ## Not built
 
 1. Motions of one's own are still the whole app's (`web/library.ts`).
-2. A group that is already in a scene has no button to save it as a component: that action has had no place since the column was retired (step 287).
-3. The library's and the scene's differ in both ways at once (each changed since): publishing asks first, and updating replaces the scene's. Nothing merges them.
-4. A library shared between devices or people.
+2. A formula has no main: it is still published, and updated, from any scene that has it. The library's and the scene's each changed since, publishing asks first and updating replaces the scene's.
+3. A library shared between devices or people.
 
-## One main, and its instances (proposed)
+## One main, and its instances
+
+Built in step 492.
 
 The owner, of Publish and Update as built: "it's kind of confusing in the sense that any scene that holds the component will broadcast changes to its own local instance rather than it being changes made on a template." Every scene's copy is the equal of every other, and any of them can be published over the library's.
 
@@ -57,6 +58,28 @@ Mockup, playable: `docs/mockups/main-component.html`, after [Figma](https://help
 - **One main**, in the scene it was made in: a group made a component from its row becomes it, where it is. Only there is it changed.
 - **An instance** is the main with values of its own over it. Gone into, it offers This one, Main (which goes to the scene the main is in, and back) and Detach. It never publishes.
 - **In the library once**, from the main's row. No publishing again after each edit, which is where it is simpler than Figma.
-- **Other scenes** ask first or follow at once: to be chosen. The mockup has both.
+- **Other scenes ask first** (the owner): each shows Update on its instance and stays as it was until it is pressed.
 
-What it changes of what is built: a scene's own component stays as it is in the data and is the main; what another scene takes keeps its copy (`took`), but is no longer opened to edit or published from there, and knows the scene its main is in. Publish becomes ＋ Library, once. To settle: a main whose scene is deleted, and components already in the library, whose main is in no scene.
+**As built**
+
+- **The main is a group like any other** in the scene, with `main: key` on it (`ArrangementRoot.main`). What the component is, is read from the group after every edit (`fromMains`, `web/parts.ts`), so the instances beside it follow at once, and undo takes back both.
+- **An instance keeps its own values in `sets`** on its use, by the shape of the component and the property: `sets: { "lantern › shade": { "fill.h": 360 } }` (`withSets`, `src/scene/component.ts`). A value set to what the main has is no longer its own. Its row says how many it has, and each has a way back to the main's.
+- **The library knows the scene** the main is in (`Part.home`), and is written again as the main changes (`shareMains`, `web/named.ts`). Main in Pond goes there, and ‹ Night comes back.
+- **Detach** writes the instance's shapes and motions into the scene (`detachedAt`). It is refused, saying why, for one with values of its own by name (`knobs`), slots filled, or formulas that take nothing.
+- **A main duplicated** is an instance. A main put inside something else is a plain group again, and the component stays.
+- **A main whose scene is gone**, one made with ＋ New component, and those put in the library before this, are edited on a page of their own.
+
+**Not built**: an instance's own motions, over the main's; values of one copy's own where a layout holds the instance (it is the instance's, in every copy).
+
+## The inputs a component reads
+
+Built in step 493.
+
+A component hears the inputs of the scene it is in, by name. One read an input that only its own scene had (`inputs` on a scene) and, taken elsewhere, heard nothing.
+
+- **They go to the library with it** (`Part.inputs`): those it reads that not every scene has, and what those are told of in turn (a tap in time, of a tap). They follow the main as it changes.
+- **A scene that takes it is given those it lacks** (`givenInputs`, `web/parts.ts`), as it is added, updated or opened, for the components it holds too. One the scene has by that name stays the scene's.
+- **They are not in a component's print**, so no scene is offered an update for them alone.
+- **One kept in the library before this** has none written: `tap in time` and `early or late`, which every scene once had, are known still (`FORMER_INPUTS`). Another input of a scene's own is written as its main is next edited.
+
+**Not brought**: what gives an input, where that is a route of the scene (Wind bells' `rung`): it has the input, and nothing in the new scene gives it. A motion copied by itself, not in a component, brings none.

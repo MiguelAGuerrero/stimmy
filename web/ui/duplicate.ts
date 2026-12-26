@@ -4,7 +4,7 @@
 // to the next slot nothing fills, or one more, where they take turns.
 
 import { componentProperties, isArrangement, isBehaviour, isEntryUse, isHole, isMadeLink, isMapping, isShapeMade, spacing, slotsOf, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type Formula, type Made, type PathSettings, type RackDefinition, type Registry } from "../../src/scene/index.ts";
-import { freshName, goneWith, madeAt, placedIn, rackBy, ruleOf, withArrangement, withPathAt } from "./compose.ts";
+import { freshName, goneWith, madeAt, pathSplit, placedIn, rackBy, ruleOf, withArrangement, withPathAt } from "./compose.ts";
 import { putBeside, type LayerAt } from "./layer-edits.ts";
 import type { Play } from "../sources/voice.ts";
 import { heardBy, playedVoicesOf, wayTo, withPlay } from "./voices.ts";
@@ -76,7 +76,13 @@ function ownAgain(definition: EntityDefinition, racks: readonly string[], key: s
   }));
   next = { ...next, components: { ...next.components, ...added } };
   for (const group of arrangements) {
-    const root = definition.arrangements![group]!;
+    const { main, ...root } = definition.arrangements![group]!;
+    // Of a main there is one: made again, it is an instance of it.
+    if (main !== undefined) {
+      const { place } = pathSplit(root.path);
+      next = withArrangement(next, to(group), { use: main, ...nested(root.parent), path: group === key ? pathMoved(place, ASIDE) : place ?? {} });
+      continue;
+    }
     next = withArrangement(next, to(group), { ...root, ...nested(root.parent), ...(group === key ? { path: pathMoved(root.path, ASIDE) } : {}) } as ArrangementRoot);
   }
 

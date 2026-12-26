@@ -21,6 +21,7 @@ import { CHASE } from "./chase.ts";
 import { ARMS, CANON, MEASURE, RINGS, STRANDS } from "./seen.ts";
 import { OVERTONE, OVERTONE_GUIDED } from "./overtone.ts";
 import { SCULPT, SCULPT_FREE } from "./sculpt.ts";
+import { WEAVE } from "./weave.ts";
 import { LEAP } from "./leap.ts";
 import { MORPH } from "./morph.ts";
 import { ORCHARD } from "./orchard.ts";
@@ -148,6 +149,7 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   strands: { label: "Strands", about: "the same piece: music as lines, rising. Tap to pluck them, hold to spread them", scene: STRANDS },
   canon: { label: "Canon", about: "the same piece: one figure passed round six dancers. Tap and each in turn leaps there, hold and all move as one", scene: CANON },
   measure: { label: "Measure", about: "the same piece: squares one in another, twice as large for twice as long. Tap to turn one, hold to let them lean", scene: MEASURE },
+  weave: { label: "Weave", about: "two instruments that know nothing of each other, ripples and threads, whose crossings the medium keeps (docs/visual-grammar.md): tap for ripples, pull for threads, pull either to space it, its heart to move it, keep still to swell it", scene: WEAVE },
   overtoneGuided: { label: "Overtone, guided", about: "Overtone with guardrails on where a hand can leave things: at whole waves, and where they fit", scene: OVERTONE_GUIDED },
   overtone: { label: "Overtone", about: "bodies of light with waves round them, heard as those waves (docs/visual-grammar.md): tap for one, draw its edge to change it, its middle to move it, keep still to swell it; two that fit lie still, two that do not shiver", scene: OVERTONE },
   sculpt: { label: "Sculpt", about: "nothing, until it is played (docs/visual-grammar.md): tap round the middle for a note, drag for a tune, hold for a chord and on for a progression, tap the middle to put what was made round and play over it", scene: SCULPT },
@@ -236,6 +238,8 @@ export interface SceneArriving {
   readonly play?: boolean;
   /** What is chosen as it opens, if not the first thing in it. */
   readonly entity?: string;
+  /** Gone to for the main of this component, a group in it. */
+  readonly main?: string;
 }
 
 /** What the last switch asked of this page, read once. */
