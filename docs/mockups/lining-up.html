@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lining up</title>
+<meta name="claude:search" content="A silent phrase for two mandalas. One leaves the other in turn, size and width, then comes back a step at a time until they are one shape. Three endings to compare: it arrives on the beat, it waits a bar first, or it stops one step short.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Lining up"). The
+  owner: harmony is visual properties lining up on a scale, and one shape is
+  the payoff of an anticipation that motion builds. So: home is shown first,
+  three properties leave it, each on a scale of its own, and come back one
+  after another. The endings differ in one property from the sixteenth beat.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #14121b; --panel: #1f1b29; --line: #3b3449; --ink: #efe6dc; --quiet: #aca3b5; --warm: #f0cb84; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 760px; margin: 0 auto; padding: 28px 20px 80px; }
+  h1 { font-size: 32px; line-height: 1.15; font-weight: 600; margin: 0 0 4px; }
+  p { margin: 0 0 16px; color: var(--quiet); max-width: 62ch; }
+  canvas { display: block; width: 100%; aspect-ratio: 1; }
+  #big { max-width: min(100%, 62vh); margin: 0 auto; }
+  #scale { aspect-ratio: auto; height: 132px; margin: 16px 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  button { font: inherit; color: var(--ink); background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 44px; padding: 0 16px; cursor: pointer; }
+  button:hover { background: var(--panel); }
+  button[aria-pressed=true] { border-color: var(--warm); }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Lining up</h1>
+  <p>Blue leaves purple, then comes back to it a step at a time.</p>
+  <canvas id="big" role="img" aria-label="The two together"></canvas>
+  <canvas id="scale" role="img" aria-label="How many steps from purple blue is, in turn, size and width"></canvas>
+  <div class="row"><span id="endings" class="row" role="group" aria-label="Endings"></span><button id="play">Pause</button></div>
+</main>
+<script>
+{
+// ---- the shapes: how wide, how pointed, where widest, how far out they start
+const PETALS = [0.62, 0.9, 0.55, 0.6], STAR = [1.1, 1, 0.5, 0.36], LOOPS = [0.8, 0.5, 0.5, 0.33];
+// ---- the phrase: at each beat, how many steps from purple blue is
+const BEAT = 0.62, LONG = 26;
+const LEAVES = {
+  Turn: [0, 0, 0, 0, 5, 5, 5, 5, 5, 5, 5, 5, 4, 3, 2, 1],
+  Size: [0, 0, 0, 0, 0, 4, 4, 4, 4, 4, 3, 2, 1, 0, 0, 0],
+  Width: [0, 0, 0, 0, 0, 0, 3, 3, 2, 1, 0, 0, 0, 0, 0, 0],
+};
+/** The turn from the sixteenth beat on: what comes last. */
+const ENDINGS = { "Arrives": [0], "Waits, then arrives": [1, 1, 1, 1, 0], "Stops one short": [1] };
+const FRAGMENT = `#version 300 es
+precision highp float;
+uniform float size, much, turn, countA, countB, only;
+uniform vec4 shapeA, shapeB;
+out vec4 color;
+const float PI = 3.14159265;
+vec3 oklch(float l, float c, float h) {
+  float a = c * cos(radians(h)), b = c * sin(radians(h));
+  vec3 m = vec3(l + 0.3963377774 * a + 0.2158037573 * b, l - 0.1055613458 * a - 0.0638541728 * b, l - 0.0894841775 * a - 1.2914855480 * b);
+  m = m * m * m;
+  vec3 rgb = clamp(vec3(4.0767416621 * m.x - 3.3077115913 * m.y + 0.2309699292 * m.z, -1.2684380046 * m.x + 2.6097574011 * m.y - 0.3413193965 * m.z, -0.0041960863 * m.x - 0.7034186147 * m.y + 1.7076147010 * m.z), 0.0, 1.0);
+  return mix(12.92 * rgb, 1.055 * pow(rgb, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, rgb));
+}
+// How many of a voice's shapes a point lies in.
+float lies(vec2 p, float n, vec4 shape) {
+  float width = shape.x, point = shape.y, from = mix(-0.75, 0.85, shape.w), tall = 1.0 - from, half_ = 0.5 * width * tall;
+  float r = length(p), way = atan(p.x, p.y), k = log(0.5) / log(shape.z), pixel = 2.0 * fwidth(p.x), many = 0.0;
+  for (int i = 0; i < 24; i++) {
+    if (float(i) >= n) break;
+    float a = way - float(i) * 2.0 * PI / n;
+    vec2 q = r * vec2(sin(a), cos(a));
+    float t = (q.y - from) / tall;
+    if (t <= 0.0 || t >= 1.0 || abs(q.x) > half_ + 6.0 * pixel) continue;
+    float up = pow(t, k), s = max(sin(PI * up), 1e-4), leans = clamp(cos(PI * up) * PI * k * up / t / tall, -0.12 / pixel, 0.12 / pixel), d;
+    if (point < 1.0) { float over = max(abs(q.x) / half_, 1e-4), bent = pow(over, 1.0 / point); d = (bent - s) / length(vec2(bent / over / point / half_, leans)); }
+    else { float w = half_ * pow(s, point); d = (abs(q.x) - w) / length(vec2(1.0, w * point * leans / s)); }
+    many += clamp(0.5 - d / pixel * 2.0, 0.0, 1.0);
+  }
+  return many;
+}
+// Light in an odd number of them, dark in an even: soft between.
+float light(float n) { return 1.0 - abs(mod(n, 2.0) - 1.0); }
+void main() {
+  vec2 p = (gl_FragCoord.xy / size * 2.0 - 1.0) * 1.03;
+  float c = cos(turn), s = sin(turn), a = lies(p, countA, shapeA), b = lies(vec2(c * p.x - s * p.y, s * p.x + c * p.y) / much, countB, shapeB);
+  if (only > 1.5) a = 0.0; else if (only > 0.5) b = 0.0;
+  float la = light(a), lb = light(b), in_ = min(1.0, a + b);
+  vec3 none = mix(vec3(0.078, 0.071, 0.106), oklch(0.2, 0.045, 290.0), in_);
+  color = vec4(mix(mix(none, oklch(0.42, 0.12, 297.0), la), mix(oklch(0.46, 0.09, 238.0), oklch(0.87, 0.1, 84.0), la), lb), 1.0);
+}`;
+const glass = document.createElement("canvas"), gl = glass.getContext("webgl2", { preserveDrawingBuffer: true });
+let program;
+if (gl) {
+  program = gl.createProgram();
+  for (const [kind, text] of [[gl.VERTEX_SHADER, "#version 300 es\nvoid main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0; gl_Position = vec4(p, 0.0, 1.0); }"], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+    const shader = gl.createShader(kind);
+    gl.shaderSource(shader, text); gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program); gl.useProgram(program);
+} else { const it = document.createElement("p"); it.textContent = "This page needs WebGL, which this browser has turned off."; document.querySelector("main").prepend(it); }
+/** Both, or `only` the still one (1) or the moving one (2). */
+function draw(canvas, { still, moving, size, turn, count = moving[1] }, only = 0) {
+  if (!gl || !canvas.clientWidth) return;
+  const wide = Math.min(1200, Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1)));
+  if (canvas.width !== wide) canvas.width = canvas.height = wide;
+  if (glass.width !== wide) glass.width = glass.height = wide;
+  gl.viewport(0, 0, wide, wide);
+  const set = (name, ...values) => gl[`uniform${values.length}f`](gl.getUniformLocation(program, name), ...values);
+  set("size", wide); set("much", size); set("turn", turn * Math.PI / 180); set("only", only);
+  set("countA", still[1]); set("countB", count); set("shapeA", ...still[0]); set("shapeB", ...moving[0]);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  canvas.getContext("2d").drawImage(glass, 0, 0);
+}
+
+const $ = (id) => document.getElementById(id);
+const add = (tag, into, text) => { const it = document.createElement(tag); if (text) it.textContent = text; into.append(it); return it; };
+const COLOR = { Turn: "#f0cb84", Size: "#8fb8d6", Width: "#b79be0" };
+let ending = "Arrives", time = 0, last = 0, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+if (!playing) time = 15.5 * BEAT;
+const stepAt = (name, beat) => {
+  if (beat < 0) return 0;
+  if (beat < 16) return LEAVES[name][beat];
+  const ends = ENDINGS[ending];
+  return name === "Turn" ? ends[Math.min(beat - 16, ends.length - 1)] : 0;
+};
+/** Steps from purple at a time in beats: on each beat it goes to the next, and is there within half of it. */
+function steps(name, beats) {
+  const beat = Math.floor(beats), gone = Math.min(1, (beats - beat) / 0.5), eased = 1 - (1 - gone) ** 3;
+  return stepAt(name, beat - 1) + (stepAt(name, beat) - stepAt(name, beat - 1)) * eased;
+}
+function drawScale(beats) {
+  const canvas = $("scale"), much = Math.min(2, devicePixelRatio || 1), w = canvas.clientWidth, h = canvas.clientHeight, c = canvas.getContext("2d");
+  if (canvas.width !== Math.round(w * much)) { canvas.width = Math.round(w * much); canvas.height = Math.round(h * much); }
+  c.setTransform(much, 0, 0, much, 0, 0); c.clearRect(0, 0, w, h);
+  const left = 52, x = (beat) => left + ((w - left - 4) * beat) / LONG, y = (many) => h - 14 - (many * (h - 30)) / 5;
+  c.strokeStyle = "#3b3449"; c.lineWidth = 1;
+  for (let many = 0; many <= 5; many++) { c.beginPath(); c.moveTo(left, y(many)); c.lineTo(w, y(many)); c.stroke(); }
+  c.font = "14px ui-sans-serif, system-ui, sans-serif";
+  Object.keys(LEAVES).forEach((name, k) => {
+    c.fillStyle = c.strokeStyle = COLOR[name]; c.lineWidth = 3; c.lineJoin = "round";
+    c.fillText(name, 0, 22 + k * 24);
+    c.beginPath();
+    // A hair apart, so that lines at the same step are all seen.
+    for (let beat = 0; beat <= beats; beat += 0.05) c[beat ? "lineTo" : "moveTo"](x(beat), y(steps(name, beat)) + (k - 1) * 3);
+    c.stroke();
+    c.beginPath(); c.arc(x(beats), y(steps(name, beats)) + (k - 1) * 3, 5, 0, 7); c.fill();
+  });
+}
+function show() {
+  const beats = time / BEAT, [width, ...rest] = LOOPS;
+  draw($("big"), { still: [LOOPS, 6], moving: [[width * (1 - 0.14 * steps("Width", beats)), ...rest], 6], size: 1 - 0.07 * steps("Size", beats), turn: 5 * steps("Turn", beats) });
+  drawScale(beats);
+}
+const buttons = Object.keys(ENDINGS).map((name) => {
+  const button = add("button", $("endings"), name);
+  button.addEventListener("click", () => { ending = name; time = 0; playing = true; says(); });
+  return [button, name];
+});
+function says() {
+  $("play").textContent = playing ? "Pause" : "Play";
+  for (const [button, name] of buttons) button.setAttribute("aria-pressed", String(name === ending));
+}
+$("play").addEventListener("click", () => { if (!playing && time >= LONG * BEAT) time = 0; playing = !playing; says(); });
+function frame(ms) {
+  if (playing) {
+    // Once through: begun again by itself it would show home, and the one that stops short would have its end.
+    time = Math.min(LONG * BEAT, time + Math.min(0.1, (ms - last) / 1000));
+    if (time >= LONG * BEAT) { playing = false; says(); }
+    show();
+  }
+  last = ms;
+  requestAnimationFrame(frame);
+}
+addEventListener("resize", show); says(); show(); requestAnimationFrame(frame);
+window.study = { at: (beats, name = ending) => { playing = false; ending = name; time = beats * BEAT; show(); } };
+}
+</script>
+</body>
+</html>

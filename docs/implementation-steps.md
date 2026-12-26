@@ -6095,3 +6095,7 @@ Checked: each looked at on a desktop and at a phone's width (shapes-between fram
 ### Step 501: every interval between two voices, in stills
 
 `docs/visual-grammar.md`, "The note is a turn". Not in the app. `docs/mockups/intervals.html`: thirteen steps from one petal to the next, with shape, count, size and color fixed, for five pairs. Checked on a desktop and at a phone's width, not on a real phone.
+
+### Step 502: lining up, a phrase with three endings (the owner: one-to-one "is the payoff from anticipation, which is developed through motion")
+
+`docs/visual-grammar.md`, "Lining up". Not in the app. `docs/mockups/lining-up.html`. Checked at a phone's width and on a desktop, played through to its end; not on a real phone.

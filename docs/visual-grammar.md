@@ -197,6 +197,14 @@ After a violin: the shape is the instrument, how far it is turned is the note, a
 
 By eye: 0, 6 and 12 are settled, the only ones that are the same left and right. 1 and 2 (and 11 and 10) are the tense ones, all thin edges, nearly together and not. 3 to 5 lean. Two things are not as in music. Halfway is at rest, where a tritone is not. And a step up and a step down are one picture mirrored, so there are seven looks and not twelve. The turn alone gives rest, tension and leaning, and no richer kinds of interval.
 
+## Lining up (a study, not a scene)
+
+The owner, of the row of turns: "harmonics is the alignment of visual properties on a scale. In this case, aligning purely one-to-one in shape is the payoff from anticipation, which is developed through motion."
+
+`docs/mockups/lining-up.html`: one silent phrase of 26 beats. The two begin as one, so that home is known. Blue leaves in turn, size and width, each on steps of its own, and comes back in one after another, each begun before the one before it is done. Three endings differ only in the turn from the sixteenth beat: it arrives, it waits a bar and arrives, or it stops one step short. It plays once and stops, since beginning again would show home.
+
+One-to-one is unison, the end of the scale: nothing is left of two voices. Lined up in some properties and not in others is where they can be in harmony and still be two. Not tried here.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?
