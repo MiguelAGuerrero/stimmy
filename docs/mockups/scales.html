@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A scale for each property</title>
+<meta name="claude:search" content="Two mandalas compared in one property at a time: turn, color, size, stretch and distance. For each, how broken up the picture gets as they come apart, the places where they line up again, and a five-step scale made from those places.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "A scale for each
+  property"). The owner: harmony is properties lining up on a scale. Each is
+  moved alone. The curve is how much of the picture is thin pieces, worked out
+  beforehand from the pictures themselves (the mean of four sizes of piece, 320
+  points across): where it dips, edges meet. Color has no edges to count, so it
+  has no curve.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #14121b; --panel: #1f1b29; --line: #3b3449; --ink: #efe6dc; --quiet: #aca3b5; --warm: #f0cb84; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 80px; }
+  h1 { font-size: 32px; line-height: 1.15; font-weight: 600; margin: 0 0 4px; }
+  p { margin: 0 0 16px; color: var(--quiet); max-width: 62ch; }
+  canvas { display: block; width: 100%; aspect-ratio: 1; }
+  .top { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px 40px; align-items: center; margin: 20px 0 48px; }
+  h2 { font-size: 22px; font-weight: 600; margin: 0 0 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .row button { border-color: var(--line); min-height: 44px; padding: 0 14px; }
+  #voices canvas { width: 44px; } #voices button { padding: 4px 8px; }
+  #curve { aspect-ratio: auto; height: 120px; }
+  input { width: 100%; height: 44px; margin: 0; accent-color: var(--warm); }
+  .ends { display: flex; justify-content: space-between; color: var(--quiet); font-size: 14px; }
+  .notes { display: grid; grid-template-columns: 76px repeat(5, 1fr); gap: 4px 8px; align-items: center; text-align: center; color: var(--quiet); }
+  .notes > b { font-weight: 400; color: var(--ink); text-align: left; }
+  .notes i { font-style: normal; font-size: 14px; }
+  button { font: inherit; color: var(--ink); background: none; border: 2px solid transparent; border-radius: 12px; padding: 4px; cursor: pointer; }
+  button:hover { background: var(--panel); }
+  button[aria-pressed=true] { border-color: var(--warm); }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  @media (max-width: 700px) { .top { grid-template-columns: minmax(0, 1fr); } .notes { grid-template-columns: repeat(5, 1fr); gap: 4px; } .notes > b { grid-column: 1 / -1; margin-top: 12px; } .notes > u { display: none; } .notes button { padding: 2px; } main { padding: 24px 16px 64px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>A scale for each property</h1>
+  <p>The two mandalas differ in one property at a time.</p>
+  <div class="top">
+    <canvas id="big" role="img" aria-label="The two together"></canvas>
+    <div>
+      <div class="row" id="properties" role="group" aria-label="Property"></div>
+      <div id="curved"><span class="ends"><span id="says">How broken up it looks</span></span><canvas id="curve" role="img" aria-label="How broken up the picture is, from together to apart"></canvas></div>
+      <input id="at" type="range" min="0" max="1" step="0.002" aria-label="How far apart">
+      <div class="ends"><span id="first"></span><span id="final"></span></div>
+      <div class="row" id="voices" role="group" aria-label="Shape" style="margin: 16px 0 0"></div>
+    </div>
+  </div>
+  <h2>The scale</h2>
+  <div class="notes" id="notes"></div>
+</main>
+<script>
+{
+// ---- the shapes: how wide, how pointed, where widest, how far out they start
+const PETALS = [0.62, 0.9, 0.55, 0.6], STAR = [1.1, 1, 0.5, 0.36], LOOPS = [0.8, 0.5, 0.5, 0.33];
+const VOICES = [LOOPS, STAR], PETALS_EACH = 6;
+/** How broken up it looks, from together to apart, for each of the two shapes. */
+const CURVES = [{Turn: [3, 5, 8, 11, 13, 14, 15, 16, 17, 18, 18, 18, 18, 18, 17, 16, 16, 16, 15, 14, 13, 12, 11, 11, 11, 11, 10, 10, 10, 10, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 10, 10, 10, 10, 11, 11, 11, 11, 12, 13, 14, 15, 16, 16, 16, 17, 18, 18, 18, 18, 18, 17, 16, 15, 14, 13, 11, 8, 5, 3], Size: [3, 7, 10, 13, 15, 17, 18, 18, 18, 17, 17, 17, 15, 14, 14, 14, 13, 12, 12, 12, 12, 11, 11, 11, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 9, 9, 9, 9, 10, 10, 11, 10, 11, 11, 11, 11, 11, 10, 10, 10, 9, 9, 8, 8, 7, 7, 7, 8, 8, 9, 9, 8, 9, 8, 8, 8, 8, 7, 7, 7, 7, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6], Stretch: [3, 5, 7, 8, 10, 11, 12, 12, 13, 13, 13, 14, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 12, 12, 12, 12, 12, 11, 12, 11, 11, 11, 11, 11, 11, 11, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 11, 11, 11, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 9, 10, 10, 10, 9, 9, 10, 9, 10, 10, 10, 10, 10, 11], Distance: [6, 17, 23, 27, 28, 28, 26, 24, 23, 22, 22, 21, 21, 21, 20, 19, 17, 17, 16, 16, 16, 15, 15, 14, 14, 15, 14, 15, 14, 14, 13, 13, 12, 11, 12, 12, 13, 13, 12, 12, 12, 11, 11, 10, 9, 9, 9, 9, 10, 10, 10, 10, 9, 9, 9, 9, 9, 9, 9, 8, 8, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6]}, {Turn: [3, 6, 9, 11, 13, 15, 16, 17, 18, 18, 18, 18, 18, 18, 18, 17, 16, 16, 15, 15, 15, 15, 14, 14, 14, 14, 14, 14, 14, 13, 14, 14, 14, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 14, 14, 14, 13, 14, 14, 14, 14, 14, 14, 14, 15, 15, 15, 15, 16, 16, 17, 18, 18, 18, 18, 18, 18, 18, 17, 16, 15, 13, 11, 9, 6, 3], Size: [3, 7, 11, 13, 15, 17, 17, 18, 18, 17, 17, 17, 17, 15, 15, 15, 15, 15, 14, 14, 14, 14, 14, 14, 14, 14, 14, 13, 13, 13, 12, 12, 12, 12, 12, 12, 12, 12, 11, 11, 11, 10, 11, 10, 10, 10, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 8, 9, 9, 9, 8, 8, 9, 8, 8, 8, 8, 8, 8, 8, 7, 7, 7, 7, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6], Stretch: [3, 5, 7, 9, 10, 11, 12, 13, 13, 13, 14, 14, 14, 14, 14, 14, 14, 14, 15, 15, 14, 15, 14, 15, 15, 15, 14, 14, 14, 14, 14, 15, 15, 15, 14, 15, 14, 14, 14, 14, 14, 13, 13, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 11, 11, 11, 12, 11, 11, 11, 11, 11, 11, 11, 11, 10, 10, 11, 12, 11, 12, 11, 12, 12, 12, 12, 13, 12, 12, 12, 11], Distance: [7, 18, 25, 29, 29, 30, 28, 27, 27, 24, 24, 23, 23, 21, 21, 20, 18, 16, 15, 14, 14, 15, 15, 15, 16, 17, 16, 16, 15, 15, 15, 15, 15, 15, 13, 13, 12, 12, 11, 11, 10, 10, 10, 11, 10, 10, 10, 10, 10, 10, 9, 9, 9, 9, 8, 9, 9, 9, 9, 8, 8, 8, 8, 8, 8, 8, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7]}];
+/**
+ * Each property: what it is together and as far apart as it goes, what that is
+ * called, and its notes, for each shape. A turn has four: a whole petal round it is the first again.
+ */
+const PROPERTIES = {
+  Turn: { from: 0, to: 1, ends: ["Together", "One petal round"], notes: [[0, 0.12, 0.3, 0.5], [0, 0.12, 0.3, 0.5]] },
+  Color: { from: 0, to: 180, ends: ["Same hue", "Opposite hue"], notes: [[0, 30, 60, 120, 180], [0, 30, 60, 120, 180]] },
+  Size: { from: 1, to: 0.2, ends: ["Same size", "A fifth of the size"], notes: [[1, 0.94, 0.72, 0.438, 0.267], [1, 0.92, 0.7, 0.43, 0.238]] },
+  Stretch: { from: 1, to: 0.2, ends: ["Same width", "A fifth of the width"], notes: [[1, 0.9, 0.62, 0.419, 0.276], [1, 0.9, 0.7, 0.333, 0.2]] },
+  Distance: { from: 0, to: 2.1, ends: ["Same center", "Side by side"], notes: [[0, 0.09, 0.36, 0.825, 2], [0, 0.09, 0.34, 1, 1.95]] },
+};
+const DEGREES = ["Same", "Close", "Crossing", "Meeting", "Apart"];
+const FRAGMENT = `#version 300 es
+precision highp float;
+uniform float size, much, turn, countA, countB, only;
+uniform vec4 shapeA, shapeB;
+uniform float room, wide, away, hue;
+out vec4 color;
+const float PI = 3.14159265;
+vec3 oklch(float l, float c, float h) {
+  float a = c * cos(radians(h)), b = c * sin(radians(h));
+  vec3 m = vec3(l + 0.3963377774 * a + 0.2158037573 * b, l - 0.1055613458 * a - 0.0638541728 * b, l - 0.0894841775 * a - 1.2914855480 * b);
+  m = m * m * m;
+  vec3 rgb = clamp(vec3(4.0767416621 * m.x - 3.3077115913 * m.y + 0.2309699292 * m.z, -1.2684380046 * m.x + 2.6097574011 * m.y - 0.3413193965 * m.z, -0.0041960863 * m.x - 0.7034186147 * m.y + 1.7076147010 * m.z), 0.0, 1.0);
+  return mix(12.92 * rgb, 1.055 * pow(rgb, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, rgb));
+}
+// How many of a voice's shapes a point lies in.
+float lies(vec2 p, float n, vec4 shape) {
+  float width = shape.x, point = shape.y, from = mix(-0.75, 0.85, shape.w), tall = 1.0 - from, half_ = 0.5 * width * tall;
+  float r = length(p), way = atan(p.x, p.y), k = log(0.5) / log(shape.z), pixel = 2.0 * fwidth(p.x), many = 0.0;
+  for (int i = 0; i < 24; i++) {
+    if (float(i) >= n) break;
+    float a = way - float(i) * 2.0 * PI / n;
+    vec2 q = r * vec2(sin(a), cos(a));
+    float t = (q.y - from) / tall;
+    if (t <= 0.0 || t >= 1.0 || abs(q.x) > half_ + 6.0 * pixel) continue;
+    float up = pow(t, k), s = max(sin(PI * up), 1e-4), leans = clamp(cos(PI * up) * PI * k * up / t / tall, -0.12 / pixel, 0.12 / pixel), d;
+    if (point < 1.0) { float over = max(abs(q.x) / half_, 1e-4), bent = pow(over, 1.0 / point); d = (bent - s) / length(vec2(bent / over / point / half_, leans)); }
+    else { float w = half_ * pow(s, point); d = (abs(q.x) - w) / length(vec2(1.0, w * point * leans / s)); }
+    many += clamp(0.5 - d / pixel * 2.0, 0.0, 1.0);
+  }
+  return many;
+}
+// Light in an odd number of them, dark in an even: soft between.
+float light(float n) { return 1.0 - abs(mod(n, 2.0) - 1.0); }
+void main() {
+  vec2 p = (gl_FragCoord.xy / size * 2.0 - 1.0) * room;
+  p.x += 0.5 * away;
+  float c = cos(turn), s = sin(turn), a = lies(p, countA, shapeA), b = lies(vec2(c * (p.x - away) - s * p.y, s * (p.x - away) + c * p.y) / much / vec2(wide, 1.0), countB, shapeB);
+  if (only > 1.5) a = 0.0; else if (only > 0.5) b = 0.0;
+  float la = light(a), lb = light(b), in_ = min(1.0, a + b);
+  vec3 none = mix(vec3(0.078, 0.071, 0.106), oklch(0.2, 0.045, 290.0), in_);
+  // By hue, all three are of one lightness each, and what is between is halfway round.
+  vec3 one = oklch(0.42, 0.12, 297.0), two = oklch(0.46, 0.09, 238.0), both = oklch(0.87, 0.1, 84.0);
+  if (hue >= 0.0) { one = oklch(0.5, 0.12, 297.0); two = oklch(0.5, 0.12, 297.0 - hue); both = oklch(0.82, 0.11 * cos(radians(0.5 * hue)), 297.0 - 0.5 * hue); }
+  color = vec4(mix(mix(none, one, la), mix(two, both, la), lb), 1.0);
+}`;
+const glass = document.createElement("canvas"), gl = glass.getContext("webgl2", { preserveDrawingBuffer: true });
+let program;
+if (gl) {
+  program = gl.createProgram();
+  for (const [kind, text] of [[gl.VERTEX_SHADER, "#version 300 es\nvoid main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0; gl_Position = vec4(p, 0.0, 1.0); }"], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+    const shader = gl.createShader(kind);
+    gl.shaderSource(shader, text); gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program); gl.useProgram(program);
+} else { const it = document.createElement("p"); it.textContent = "This page needs WebGL, which this browser has turned off."; document.querySelector("main").prepend(it); }
+/** The two as a property has them, at a share from together to apart. */
+function draw(canvas, { shape, count = 6, size = 1, turn = 0, wide: stretch = 1, away = 0, hue = -1 }, only = 0) {
+  if (!gl || !canvas.clientWidth) return;
+  const wide = Math.min(1200, Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1)));
+  if (canvas.width !== wide) canvas.width = canvas.height = wide;
+  if (glass.width !== wide) glass.width = glass.height = wide;
+  gl.viewport(0, 0, wide, wide);
+  const set = (name, ...values) => gl[`uniform${values.length}f`](gl.getUniformLocation(program, name), ...values);
+  set("size", wide); set("much", size); set("turn", turn * Math.PI / 180); set("only", only);
+  set("countA", count); set("countB", count); set("shapeA", ...shape); set("shapeB", ...shape);
+  set("wide", stretch); set("away", away); set("hue", hue); set("room", 1.04 + 0.5 * away);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  canvas.getContext("2d").drawImage(glass, 0, 0);
+}
+
+const $ = (id) => document.getElementById(id);
+const add = (tag, into, text) => { const it = document.createElement(tag); if (text) it.textContent = text; into.append(it); return it; };
+let voice = 0, property = "Turn", share = 0;
+const names = Object.keys(PROPERTIES);
+const valueAt = (name, part) => PROPERTIES[name].from + (PROPERTIES[name].to - PROPERTIES[name].from) * part;
+const shareOf = (name, value) => (value - PROPERTIES[name].from) / (PROPERTIES[name].to - PROPERTIES[name].from);
+function stateOf(name, value, k = voice) {
+  const shape = VOICES[k], petal = 360 / PETALS_EACH;
+  return { shape, ...{ Turn: { turn: value * petal }, Color: { turn: petal / 2, hue: value }, Size: { size: value }, Stretch: { wide: value }, Distance: { away: value } }[name] };
+}
+const tabs = names.map((name) => {
+  const button = add("button", $("properties"), name);
+  button.addEventListener("click", () => { property = name; share = shareOf(name, PROPERTIES[name].notes[voice][name === "Color" ? 1 : 3]); drawTop(); });
+  return [button, name];
+});
+const shapes = VOICES.map((shape, k) => {
+  const button = add("button", $("voices")), canvas = add("canvas", button);
+  button.setAttribute("aria-label", `Shape ${k + 1}`);
+  button.addEventListener("click", () => { voice = k; drawAll(); });
+  return [button, canvas, k];
+});
+const notes = [];
+add("u", $("notes")); for (const degree of DEGREES) add("i", $("notes"), degree);
+for (const name of names.filter((it) => it !== "Color")) row(name);
+add("u", $("notes")); for (const degree of ["Same", "30° apart", "60°", "120°", "Opposite"]) add("i", $("notes"), degree);
+row("Color");
+function row(name) {
+  add("b", $("notes"), name);
+  for (let k = 0; k < 5; k++) {
+    if (k >= PROPERTIES[name].notes[0].length) { add("span", $("notes")); continue; }
+    const button = add("button", $("notes")), canvas = add("canvas", button);
+    button.setAttribute("aria-label", `${name}, note ${k + 1}`);
+    button.addEventListener("click", () => { property = name; share = shareOf(name, PROPERTIES[name].notes[voice][k]); drawTop(); $("big").scrollIntoView({ block: "nearest", behavior: "smooth" }); });
+    notes.push([button, canvas, name, k]);
+  }
+}
+$("at").addEventListener("input", () => { share = +$("at").value; drawTop(); });
+function drawCurve() {
+  const canvas = $("curve"), much = Math.min(2, devicePixelRatio || 1), w = canvas.clientWidth, h = canvas.clientHeight, c = canvas.getContext("2d");
+  canvas.width = Math.round(w * much); canvas.height = Math.round(h * much); c.scale(much, much);
+  // As far in as the slider's own thumb is at its ends.
+  const x = (part) => 8 + (w - 16) * part;
+  if (property === "Color") {
+    for (let k = 0; k < 60; k++) { c.fillStyle = `oklch(0.6 0.12 ${297 - k * 3})`; c.fillRect(x(k / 60), h - 40, (w - 16) / 60 + 1, 32); }
+  } else {
+    const values = CURVES[voice][property], y = (much) => h - 6 - (much * (h - 16)) / 30;
+    c.strokeStyle = "#aca3b5"; c.lineWidth = 2; c.lineJoin = "round"; c.beginPath();
+    values.forEach((value, k) => c[k ? "lineTo" : "moveTo"](x(k / (values.length - 1)), y(value))); c.stroke();
+    for (const note of PROPERTIES[property].notes[voice]) {
+      const part = shareOf(property, note), at = part * (values.length - 1), low = Math.floor(at), value = values[low] + ((values[low + 1] ?? values[low]) - values[low]) * (at - low);
+      c.fillStyle = "#f0cb84"; c.beginPath(); c.arc(x(part), y(value), 5, 0, 7); c.fill();
+    }
+  }
+  c.strokeStyle = "#efe6dc"; c.lineWidth = 1; c.beginPath(); c.moveTo(x(share), 0); c.lineTo(x(share), h); c.stroke();
+}
+function drawTop() {
+  const { ends } = PROPERTIES[property];
+  $("at").value = share; $("first").textContent = ends[0]; $("final").textContent = ends[1];
+  $("says").textContent = property === "Color" ? "Hue of the second" : "How broken up it looks";
+  $("at").setAttribute("aria-label", property);
+  draw($("big"), stateOf(property, valueAt(property, share))); drawCurve();
+  for (const [button, name] of tabs) button.setAttribute("aria-pressed", String(name === property));
+  for (const [button, , name, k] of notes) button.setAttribute("aria-pressed", String(name === property && Math.abs(share - shareOf(name, PROPERTIES[name].notes[voice][k])) < 0.0015));
+}
+function drawAll() {
+  for (const [button, canvas, k] of shapes) { button.setAttribute("aria-pressed", String(k === voice)); draw(canvas, stateOf("Turn", 0, k), 1); }
+  for (const [, canvas, name, k] of notes) draw(canvas, stateOf(name, PROPERTIES[name].notes[voice][k]));
+  drawTop();
+}
+share = 0.5; addEventListener("resize", drawAll); drawAll();
+}
+</script>
+</body>
+</html>

@@ -205,6 +205,17 @@ The owner, of the row of turns: "harmonics is the alignment of visual properties
 
 One-to-one is unison, the end of the scale: nothing is left of two voices. Lined up in some properties and not in others is where they can be in harmony and still be two. Not tried here.
 
+## A scale for each property (a study, not a scene)
+
+The owner asked for a study of each property alone, and a scale made from them. `docs/mockups/scales.html`: turn, color, size, stretch and distance, for two shapes of six petals. The first four were measured: how much of the picture is thin pieces, as the two come apart. (The share a square of each of four sizes does not fit in, 320 points across. It depends on those sizes, and is a stand-in for how it looks, not a measure of what is felt.) Turn, size and distance were also run for eight petals, five petals and a third shape, and had the same form.
+
+- **The most broken is right beside the same**: about a tenth off in size or stretch, an eighth to a sixth of a petal in turn, a tenth of the radius in distance. In music the roughest interval is also beside unison.
+- Past it, it calms, and there are places where other edges meet. Turn has the clearest, halfway. Size has one near 0.44 for both shapes. Distance has some, at other places for each shape. Stretch hardly has any: a poor scale.
+- That gives five steps: **same, close, crossing, meeting, apart**. Turn has four, since it comes round.
+- Color has no edges to count and is by eye only. Near hues belong together and opposite ones divide. Nothing jars beside the same, so it is a scale of near and far, not of rest and tension.
+
+The owner's reading: in the mandala, harmony comes from angle and color; how to shape one, and its range of expression, is not found; mixing instruments is the design work; and instruments need **a shared vocabulary that they can all target**. The medium is pixels, and the grammar is the arrangements of them that carry meaning.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?

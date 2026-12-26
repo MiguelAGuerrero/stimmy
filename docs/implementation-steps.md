@@ -6099,3 +6099,7 @@ Checked: each looked at on a desktop and at a phone's width (shapes-between fram
 ### Step 502: lining up, a phrase with three endings (the owner: one-to-one "is the payoff from anticipation, which is developed through motion")
 
 `docs/visual-grammar.md`, "Lining up". Not in the app. `docs/mockups/lining-up.html`. Checked at a phone's width and on a desktop, played through to its end; not on a real phone.
+
+### Step 503: a scale for each property (the owner: "individual test studies on visual harmonics... And let's create a scale from that")
+
+`docs/visual-grammar.md`, "A scale for each property". Not in the app. `docs/mockups/scales.html`. Next: whether two different instruments can meet on the same steps, and how far a mandala can be shaped and still be itself. Checked at a phone's width and on a desktop, not on a real phone.
