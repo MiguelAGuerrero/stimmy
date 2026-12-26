@@ -21,6 +21,8 @@ import { CHASE } from "./chase.ts";
 import { ARMS, CANON, MEASURE, RINGS, STRANDS } from "./seen.ts";
 import { OVERTONE, OVERTONE_GUIDED } from "./overtone.ts";
 import { SCULPT, SCULPT_FREE } from "./sculpt.ts";
+import { REED } from "./reed.ts";
+import { REED_PLAYED } from "./reed-played.ts";
 import { WEAVE } from "./weave.ts";
 import { WEAVE_PLAYED } from "./weave-played.ts";
 import type { Performance } from "../performed.ts";
@@ -153,6 +155,8 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   strands: { label: "Strands", about: "the same piece: music as lines, rising. Tap to pluck them, hold to spread them", scene: STRANDS },
   canon: { label: "Canon", about: "the same piece: one figure passed round six dancers. Tap and each in turn leaps there, hold and all move as one", scene: CANON },
   measure: { label: "Measure", about: "the same piece: squares one in another, twice as large for twice as long. Tap to turn one, hold to let them lean", scene: MEASURE },
+  reed: { label: "Reed", about: "one instrument with one movement, after a flute (docs/visual-grammar.md): press to sound it, slide up and down for its eight notes, each the same shape turned a little further, and what was played goes out from it as fast", scene: REED },
+  reedPlayed: { label: "Reed, played", about: "the first two lines of the Ode to Joy on Reed, by a finger that only presses and lifts; a touch takes it over", scene: REED, performance: REED_PLAYED },
   weave: { label: "Weave", about: "two instruments that know nothing of each other, ripples and threads, whose crossings the medium keeps (docs/visual-grammar.md): tap for ripples, pull for threads, pull either to space it, its heart to move it, keep still to swell it", scene: WEAVE },
   weavePlayed: { label: "Weave, played", about: "a minute of Weave played by itself, by gestures a hand could make; a touch takes it over", scene: WEAVE, performance: WEAVE_PLAYED },
   overtoneGuided: { label: "Overtone, guided", about: "Overtone with guardrails on where a hand can leave things: at whole waves, and where they fit", scene: OVERTONE_GUIDED },

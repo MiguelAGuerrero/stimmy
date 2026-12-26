@@ -6072,3 +6072,12 @@ Checked: type check, tests (`test/overtone.test.ts`), build, `npm run scene` for
 - Nothing new in the engine or the library.
 
 Checked: type check, tests (`test/weave.test.ts`), build, `npm run scene`, its sheet and a made-up player's pictures looked at, flashing (0). A step costs 0.8 ms here, among the dearer scenes (Overtone 0.2, Chase 1.1). Not heard, not tried on a real phone. On a branch.
+
+### Step 498: Reed, one instrument with one movement (the owner: "I don't know what I'm really moving and how to move it to get a desired visual output")
+
+`docs/visual-grammar.md`, "Reed: the limits are the instrument".
+
+- **Reed** (`web/scenes/reed.ts`): a finger says whether it sounds and which of eight notes; a note is a turn of the one shape, and what was played goes out from it as fast. Each beginning and end is laid over the last, 48 of them, kept in lines.
+- **Reed, played**: the first two lines of the Ode to Joy (`performance`).
+
+Checked: type check, tests (`test/reed.test.ts`), build, `npm run scene`, pictures of a scale, a slide, a tune, one note repeated, a chord a note at a time and a long note looked at, flashing. Not heard as it was made, nor tried on a real phone.

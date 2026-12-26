@@ -107,6 +107,23 @@ A crossing of the two, both going as fast, always goes along one curve (a parabo
 
 It fails if, with the sound off, a pull cannot be stopped where the figure clears, or if where it clears is no better to hear; or if the two cannot be told apart once laid over one another.
 
+## Reed: the limits are the instrument
+
+`web/scenes/reed.ts`. The owner found something expressive in Weave and could not trace it: a finger changed where, how close, how sharp and how bright, and all of it met. They set a flute beside it, whose hand does little, in steps, and hears a small and definite difference; and saw that a canvas has no tube of its own, so the limits placed in the model are what makes an instrument.
+
+| The hand says | The picture answers | Never changes |
+|---|---|---|
+| whether it sounds: down or up | a band leaves the middle for as long as it does | its place, its shape, its colour, its loudness |
+| which of eight notes: how high the finger is | how far round the shape is turned, 10 degrees a semitone | how fast what was played goes out |
+
+The shape has three lobes, so an octave, a third of a turn, lies on itself again. As all of it goes out as fast, how far out is how long ago. The rest follows, with no line for it: an even beat is even bands, one note repeated lies in itself, a scale is a spiral, a chord played a note at a time a star, and a tune come round again the same figure again.
+
+**Where it does not hold.** How far two notes are turned apart is how far apart they are, not how sweet they sound together: a tritone is furthest from lying on the note below, but a fifth is nearly as far. It has one note at a time, so harmony is only what is left on the canvas from before. And its eight marks at the side are nearer to a keyboard than to a picture.
+
+**Reed, played** (`web/scenes/reed-played.ts`): the first two lines of the Ode to Joy, nearly all steps and nearly alike.
+
+It fails if a person cannot say, after a minute, what a finger moved up will do before it does it; or cannot tell, with the sound off, a steady rhythm from an uneven one.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?
@@ -126,7 +143,7 @@ Measured on the safe side of WCAG's limit: the share of any 341 by 256 pixels th
 
 - **Left alone, no scene in the app is past it** (six seconds each, 78 scenes; Rings was, at 0.39, and is made calmer: its lines dimmer, and its pools drawn by a hold and no longer shaken by a tap).
 - **Tapped five times a second**, these are: Circle, Saw blade, Current, Pelt, Tissue, Fault, Lace, Warp, Moiré, Resonance, Arms, Strands, Canon, Ripples, Hum and Kaleidoscope. Tissue, Saw blade and Campfire have much red too. Each flash is then a tap's own answer. Not changed.
-- Overtone 0 and 0.10, Sculpt 0 and 0.02, Weave 0 with all six patterns on, 0 tapped fast and 0.02 (red) as it plays itself.
+- Overtone 0 and 0.10, Sculpt 0 and 0.02, Weave 0 with all six patterns on, 0 tapped fast and 0.02 (red) as it plays itself, Reed 0.15 tapped five times a second and 0.09 as it plays itself (its bands were past the limit, at 0.39, until they were made dimmer than their edges).
 
 ## How it is made
 
