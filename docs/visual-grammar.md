@@ -271,6 +271,14 @@ The owner: "see how different instruments composite and mix together, given this
 
 As stills, by eye, these mix far better than bands over a mandala: at rest each pair reads as one thing. Whether that is the shared rest or only better shapes is not known.
 
+## Peaks (a study, not a scene)
+
+The owner: "what are the extremes on these transformations, and what sort of states are observed when I get that feeling of satisfaction. My intuition is telling me that to look at this is peak alignment and oscillations."
+
+`docs/mockups/peaks.html`: the mixes above, with the moment each instrument turns known from its path. A button marks what felt good. The marks are counted by what was turning just before (0.6 s, for a finger to answer), beside how many there would be if they were made at any time at all.
+
+What the paths say by themselves, before any mark: peaks line up all the time in A, C, D and E and almost never in B. So lined-up peaks tell related from unrelated. They do not tell tension from release: in A the peaks line up at both ends, furthest apart and touching, and only half are meetings. The guess to test is that satisfaction is a peak that lines up **and** touches; if marks fall as much on the far ends, lined-up peaks are enough.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?

@@ -6115,3 +6115,7 @@ Checked: each looked at on a desktop and at a phone's width (shapes-between fram
 ### Step 506: mixing by relationship (the owner: "see how different instruments composite and mix together, given this idea of visual harmonics")
 
 `docs/visual-grammar.md`, "Mixing by relationship". Not in the app. `docs/mockups/mixing-by-relationship.html`: a flower, a ring and a braid with one rest where they touch, and five ways to leave it and return. Looked at still, at rest and apart, at a phone's width; not on a real phone.
+
+### Step 507: peaks (the owner: "provide some sort of quantitative analysis... peak alignment and oscillations")
+
+`docs/visual-grammar.md`, "Peaks". Not in the app. `docs/mockups/peaks.html`: the mixes with their oscillations and peaks plotted, and a button to mark what feels good, counted against chance. No marks of the owner's yet. Checked at a phone's width with touches; not on a real phone.

@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Peaks</title>
+<meta name="claude:search" content="The mixes of a flower, a ring and a braid, measured: when each turns, when they turn together, and whether they touch as they do. A button marks what felt good, and the marks are counted against what chance would give.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Peaks"). The mixes
+  of mixing-by-relationship.html, with where each instrument turns (its peaks)
+  known exactly, since each path is written as places and seconds. The marks are
+  the person's own; the plot is hidden at first, so that they are of the picture.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #14121b; --panel: #1f1b29; --line: #3b3449; --ink: #efe6dc; --quiet: #aca3b5; --warm: #f0cb84; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 560px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 28px; line-height: 1.15; font-weight: 600; margin: 0 0 12px; }
+  h2 { font-size: 16px; font-weight: 600; margin: 24px 0 4px; }
+  canvas { display: block; width: 100%; margin: 8px 0; }
+  #big { aspect-ratio: 1; }
+  .plotted #big { width: 62%; margin: 0 auto 4px; }
+  #plot { height: 170px; }
+  #numbers { display: none; }
+  .plotted #numbers { display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  th { font-weight: 400; color: var(--quiet); text-align: left; vertical-align: bottom; }
+  th, td { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); }
+  tr[aria-current=true] td { color: var(--warm); }
+  .key { display: flex; gap: 16px; font-size: 14px; }
+  .key i { display: inline-block; width: 16px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+  #good { background: var(--panel); touch-action: manipulation; }
+  #good:active { background: var(--warm); color: #221a10; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 12px; }
+  button { font: inherit; color: var(--ink); background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 48px; padding: 0 8px; cursor: pointer; }
+  button:hover { background: var(--panel); }
+  button[aria-pressed=true] { background: var(--warm); border-color: var(--warm); color: #221a10; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Peaks</h1>
+  <div class="set" id="mix"></div>
+  <canvas id="big" role="img" aria-label="Instruments mixed, moving"></canvas>
+  <div class="set" id="cases"></div>
+  <div class="set"><button id="good">Felt good</button></div>
+  <div class="set"><button id="play"></button><button id="again">Restart</button><button id="reveal"></button></div>
+  <div id="numbers">
+    <div class="key" id="key"></div>
+    <canvas id="plot" role="img" aria-label="How far each has grown or shrunk over the last seconds, with its peaks"></canvas>
+    <h2>What you marked</h2>
+    <table><thead><tr><th>As it happened</th><th>Marks</th><th>By chance</th></tr></thead><tbody id="marked"></tbody></table>
+    <h2>The five</h2>
+    <table><thead><tr><th></th><th>Peaks that line up</th><th>Touching as they do</th><th>From one meeting to the next</th></tr></thead><tbody id="five"></tbody></table>
+    <div class="set" style="margin-top: 16px"><button id="clear">Clear marks</button></div>
+  </div>
+</main>
+<script>
+{
+const TURN = 2 * Math.PI, $ = (id) => document.getElementById(id), mix = (a, b, t) => a + (b - a) * t;
+// ---- the instruments. Each has one thing it does, by `x`: 0 at rest, 1 grown as far as it goes, -1 shrunk as far.
+const REST = 0.5, GOES = 0.36, THICK = 0.15, EYE = 0.8;
+const INSTRUMENTS = {
+  /** Its petals reach further or less far. */
+  Flower: { color: "#6b3f8f", line: "#b57be0", path(r, x) {
+    const all = new Path2D(), far = r * REST * (1 + GOES * x), start = 0.14, width = 0.66;
+    for (let n = 0; n < 6; n++) {
+      const a = (n * TURN) / 6, cos = Math.cos(a), sin = Math.sin(a);
+      const at = (side, step) => {
+        const t = (1 - Math.cos((Math.PI * step) / 48)) / 2, along = start + (1 - start) * t, off = side * 0.5 * width * (1 - start) * Math.max(0, Math.sin(Math.PI * t)) ** 0.9;
+        return [far * (off * cos + along * sin), -far * (along * cos - off * sin)];
+      };
+      all.moveTo(...at(1, 0));
+      for (let step = 1; step <= 48; step++) all.lineTo(...at(1, step));
+      for (let step = 48; step >= 0; step--) all.lineTo(...at(-1, step));
+      all.closePath();
+    }
+    return all;
+  } },
+  /** Its edge is nearer or further. */
+  Ring: { color: "#1d6a70", line: "#1f9e9a", path(r, x) {
+    const all = new Path2D(), far = r * REST * (1 + GOES * x);
+    all.arc(0, 0, far, 0, TURN); all.closePath();
+    all.moveTo(far - r * THICK, 0); all.arc(0, 0, far - r * THICK, 0, TURN); all.closePath();
+    return all;
+  } },
+  /** Two waves across, one the other's mirror: the eyes between them grow or shrink. */
+  Braid: { color: "#7c3a3a", line: "#d2553f", path(r, x) {
+    const all = new Path2D(), grown = 1 + GOES * x, high = r * REST * grown;
+    const y = (at) => high * Math.cos((Math.PI / 2) * (at / EYE / grown));
+    for (let at = -1.1; at <= 1.1; at += 0.02) all.lineTo(at * r, -y(at));
+    for (let at = 1.1; at >= -1.1; at -= 0.02) all.lineTo(at * r, y(at));
+    all.closePath();
+    return all;
+  } },
+};
+const MIXES = { "Flower, ring": ["Flower", "Ring"], "Flower, braid": ["Flower", "Braid"], "Ring, braid": ["Ring", "Braid"], "All": ["Flower", "Ring", "Braid"] };
+/** Where two are, and where all three are. */
+const TWO = "#f0cb84", THREE = "#a5563c";
+// ---- how they relate: for each of so many instruments, places to go to, each with its seconds.
+const SWING = 2, APART = [1, -1, 0.3];
+function chance(seed) { return () => ((seed = (seed * 48271) % 2147483647) - 1) / 2147483646; }
+/** Apart and back together, the same each time. */
+const apart = (k, times) => Array.from({ length: times }, () => [[APART[k], SWING], [0, SWING], [0, 0.4]]).flat();
+const CASES = {
+  A: ["Apart, and meet", (k) => apart(k, 1)],
+  B: ["Nothing to do with each other", (k) => { const any = chance(11 + 18 * k); return Array.from({ length: 24 }, (_, n) => [(n % 2 ? -1 : 1) * mix(0.25, 1, any()), mix(1.1, 3.4, any())]); }],
+  // The first is home on time. The others wait, and come after.
+  C: ["Apart, and one is late", (k) => [...apart(k, 3), [APART[k], SWING], ...(k ? [[APART[k], 4.6], [0, 1.4], [0, 2]] : [[0, SWING], [0, 6]])]],
+  D: ["As one", () => [[0.7, SWING], [0, SWING], [0, 0.4]]],
+  E: ["One answers another", (k, many) => [[0, 2.4 * k + 0.01], [0.9, 1.2], [0, 1.2], [0, 2.4 * (many - 1 - k) + 0.6]]],
+};
+function placeAt(steps, seconds) {
+  let left = seconds % steps.reduce((all, [, long]) => all + long, 0), from = steps.at(-1)[0];
+  for (const [to, long] of steps) {
+    if (left < long) return mix(from, to, (1 - Math.cos((Math.PI * left) / long)) / 2);
+    left -= long; from = to;
+  }
+  return from;
+}
+const placesAt = (names, letter, seconds) => names.map((_, k) => placeAt(CASES[letter][1](k, names.length), seconds));
+function draw(names, places) {
+  const canvas = $("big"), w = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1));
+  if (!w) return;
+  if (canvas.width !== w) canvas.width = canvas.height = w;
+  const c = canvas.getContext("2d"), all = names.map((name, k) => ({ ...INSTRUMENTS[name], drawn: INSTRUMENTS[name].path(w / 2, places[k]) }));
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, w); c.translate(w / 2, w / 2);
+  for (const it of [...all].reverse()) { c.fillStyle = it.color; c.fill(it.drawn, "evenodd"); }
+  /** What is in all of these, in a color of its own. */
+  const both = (color, first, ...rest) => { c.save(); for (const it of rest) c.clip(it.drawn, "evenodd"); c.fillStyle = color; c.fill(first.drawn, "evenodd"); c.restore(); };
+  all.forEach((a, k) => all.slice(k + 1).forEach((b) => both(TWO, a, b)));
+  if (all.length > 2) both(THREE, ...all);
+}
+// ---- the peaks: where each turns, known from its places and seconds
+/** A path's turns up to `until`: where it comes to, having moved, and does not go on the same way. */
+function peaksOf(steps, until) {
+  const all = [];
+  let at = 0, from = steps.at(-1)[0];
+  for (let k = 0; at < until; k++) {
+    const [to, long] = steps[k % steps.length], next = steps[(k + 1) % steps.length][0];
+    at += long;
+    if (to !== from && Math.sign(next - to) !== Math.sign(to - from)) all.push({ at, x: to });
+    from = to;
+  }
+  return all;
+}
+/** As one, if within this many seconds; touching, if this near in how far each has grown. */
+const AS_ONE = 0.15, TOUCHING = 0.06, LONG = 240;
+const KINDS = { meet: "All turn or rest, touching", apart: "All turn or rest, apart", alone: "One turns, others moving" };
+/** Every moment something turns, and what kind it is. One about to move, or barely moving, is at rest. */
+const kept = new Map();
+function momentsOf(name, letter) {
+  const key = name + letter;
+  if (kept.has(key)) return kept.get(key);
+  const names = MIXES[name], paths = names.map((_, k) => CASES[letter][1](k, names.length)), peaks = paths.map((path) => peaksOf(path, LONG)), all = [];
+  const still = (k, at) => peaks[k].some((it) => Math.abs(it.at - at) < AS_ONE) || Math.abs(placeAt(paths[k], at + 0.02) - placeAt(paths[k], Math.max(0, at - 0.02))) < 0.004;
+  for (const it of peaks.flat().sort((a, b) => a.at - b.at)) {
+    if (all.length && it.at - all.at(-1).at < AS_ONE) continue;
+    const xs = paths.map((path) => placeAt(path, it.at)), together = names.every((_, k) => still(k, it.at));
+    all.push({ at: it.at, kind: !together ? "alone" : Math.max(...xs) - Math.min(...xs) < TOUCHING ? "meet" : "apart" });
+  }
+  const found = { moments: all, peaks };
+  kept.set(key, found);
+  return found;
+}
+/** What a mark is of: the last thing to turn, from just after to the time a finger takes to answer. */
+function kindAt(name, letter, seconds) { return momentsOf(name, letter).moments.findLast((it) => it.at < seconds + 0.15 && it.at > seconds - 0.6)?.kind ?? "between"; }
+const shares = new Map();
+/** How much of the time a mark made anywhere would be of each kind. */
+function chanceOf(name, letter) {
+  const key = name + letter;
+  if (!shares.has(key)) { const many = {}; for (let at = 1; at < 200; at += 0.1) { const kind = kindAt(name, letter, at); many[kind] = (many[kind] ?? 0) + 1 / 1990; } shares.set(key, many); }
+  return shares.get(key);
+}
+function numbersOf(name, letter) {
+  const { moments } = momentsOf(name, letter), some = moments.filter((it) => it.at < 200), aligned = some.filter((it) => it.kind !== "alone"), meets = some.filter((it) => it.kind === "meet"), gaps = meets.slice(1).map((it, k) => it.at - meets[k].at);
+  const low = Math.min(...gaps), high = Math.max(...gaps);
+  return { aligned: aligned.length / some.length, touching: aligned.length ? meets.length / aligned.length : 0, between: !gaps.length ? "never" : high - low < 0.1 ? `${low.toFixed(1)} s` : `${low.toFixed(1)} to ${high.toFixed(1)} s` };
+}
+// ---- the plot
+const SPAN = 12;
+function plot() {
+  const canvas = $("plot"), much = Math.min(2, devicePixelRatio || 1), w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w) return;
+  if (canvas.width !== Math.round(w * much)) { canvas.width = Math.round(w * much); canvas.height = Math.round(h * much); }
+  const c = canvas.getContext("2d"), names = MIXES[now.mix], left = 52, right = w - 10, foot = h - 24, { moments, peaks } = momentsOf(now.mix, now.letter);
+  const X = (at) => right - ((time - at) / SPAN) * (right - left), Y = (x) => mix(foot - 8, 10, (x + 1) / 2);
+  c.setTransform(much, 0, 0, much, 0, 0); c.clearRect(0, 0, w, h);
+  c.font = "12px ui-sans-serif, system-ui, sans-serif"; c.fillStyle = "#aca3b5"; c.textBaseline = "middle";
+  for (const [x, name] of [[1, "Grown"], [0, "Rest"], [-1, "Shrunk"]]) c.fillText(name, 0, Y(x));
+  c.strokeStyle = "#3b3449"; c.lineWidth = 1; c.beginPath(); c.moveTo(left, Y(0)); c.lineTo(right, Y(0)); c.stroke();
+  const seen = (at) => at <= time && at > time - SPAN;
+  // Where all turn or rest: bright if touching.
+  for (const it of moments) if (seen(it.at) && it.kind !== "alone") { c.strokeStyle = it.kind === "meet" ? "#efe6dc" : "#655c74"; c.lineWidth = it.kind === "meet" ? 2 : 1; c.beginPath(); c.moveTo(X(it.at), 4); c.lineTo(X(it.at), foot); c.stroke(); }
+  names.forEach((name, k) => {
+    const path = CASES[now.letter][1](k, names.length);
+    c.strokeStyle = INSTRUMENTS[name].line; c.lineWidth = 2; c.lineJoin = "round"; c.beginPath();
+    for (let at = Math.max(0, time - SPAN); at <= time; at += 0.05) c.lineTo(X(at), Y(placeAt(path, at)));
+    c.stroke();
+    for (const it of peaks[k]) if (seen(it.at)) { c.fillStyle = INSTRUMENTS[name].line; c.strokeStyle = "#14121b"; c.lineWidth = 2; c.beginPath(); c.arc(X(it.at), Y(it.x), 5, 0, 7); c.fill(); c.stroke(); }
+  });
+  c.fillStyle = "#f0cb84";
+  for (const it of marks) if (it.mix === now.mix && it.letter === now.letter && seen(it.at)) { const x = X(it.at); c.beginPath(); c.moveTo(x, foot + 4); c.lineTo(x + 7, h - 4); c.lineTo(x - 7, h - 4); c.fill(); }
+}
+function row(into, cells, current = false) { const tr = document.createElement("tr"); if (current) tr.setAttribute("aria-current", "true"); for (const it of cells) { const td = document.createElement("td"); td.textContent = it; tr.append(td); } $(into).append(tr); }
+function tables() {
+  $("marked").textContent = ""; $("five").textContent = ""; $("key").textContent = "";
+  for (const [kind, name] of [...Object.entries(KINDS), ["between", "Nothing turning"]]) {
+    const by = marks.reduce((all, it) => all + (chanceOf(it.mix, it.letter)[kind] ?? 0), 0);
+    row("marked", [name, marks.filter((it) => kindAt(it.mix, it.letter, it.at) === kind).length, marks.length ? by.toFixed(1) : "0"]);
+  }
+  for (const letter in CASES) { const it = numbersOf(now.mix, letter), whole = (v) => `${Math.round(100 * v)}%`; row("five", [`${letter} ${CASES[letter][0]}`, whole(it.aligned), whole(it.touching), it.between], letter === now.letter); }
+  for (const name of MIXES[now.mix]) { const it = document.createElement("span"), i = document.createElement("i"); i.style.background = INSTRUMENTS[name].line; it.append(i, name); $("key").append(it); }
+}
+// ---- the page
+const now = { mix: "Flower, ring", letter: "A" };
+let time = 0, last = 0, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches, told = false, marks = [];
+try { marks = JSON.parse(localStorage.getItem("peaks-marks") ?? "[]"); } catch { marks = []; }
+const keep = () => { try { localStorage.setItem("peaks-marks", JSON.stringify(marks)); } catch { /* Kept for this visit only. */ } };
+const says = [], moved = () => draw(MIXES[now.mix], placesAt(MIXES[now.mix], now.letter, time));
+function shown() {
+  for (const it of says) it();
+  $("play").textContent = playing ? "Pause" : "Play";
+  $("reveal").textContent = told ? "Hide peaks" : "Show peaks";
+  $("good").textContent = marks.length ? `Felt good · ${marks.length}` : "Felt good";
+  document.body.classList.toggle("plotted", told);
+  if (told) { tables(); plot(); }
+  moved();
+}
+function choices(into, names, key) {
+  for (const name of names) {
+    const it = document.createElement("button"); it.textContent = name; $(into).append(it);
+    says.push(() => it.setAttribute("aria-pressed", String(now[key] === name)));
+    it.addEventListener("click", () => { now[key] = name; time = 0; shown(); });
+  }
+}
+choices("mix", Object.keys(MIXES), "mix");
+choices("cases", Object.keys(CASES), "letter");
+$("play").addEventListener("click", () => { playing = !playing; shown(); });
+$("again").addEventListener("click", () => { time = 0; playing = true; shown(); });
+$("reveal").addEventListener("click", () => { told = !told; shown(); });
+// As the finger lands, not as it lifts.
+const mark = () => { marks.push({ mix: now.mix, letter: now.letter, at: time }); keep(); shown(); };
+$("good").addEventListener("pointerdown", mark);
+$("good").addEventListener("keydown", (event) => { if (!event.repeat && (event.key === " " || event.key === "Enter")) mark(); });
+$("clear").addEventListener("click", () => { marks = []; keep(); shown(); });
+function frame(ms) {
+  const step = Math.min(0.1, (ms - last) / 1000); last = ms;
+  if (playing) { time += step; moved(); if (told) plot(); }
+  requestAnimationFrame(frame);
+}
+addEventListener("resize", shown); shown(); requestAnimationFrame(frame);
+// For checking it from outside.
+window.study = { CASES, MIXES, momentsOf, numbersOf, chanceOf, kindAt };
+}
+</script>
+</body>
+</html>
