@@ -456,6 +456,16 @@ It is where the owner's two philosophies meet. "A model and computation fed into
 
 Statement 23, order matters: the same chords feel different in another order. Against it: Shuffled is liked as much as Play. Statement 24: harmonies can be found by hand. Against it: the chords kept are mostly those that were aligned.
 
+## Brush to mandala (step 518)
+
+The owner: a brush is a visual instrument, "it takes coordinates and applies a pixel arrangement at that position"; meaning comes from the principles of design, features that can be identified, to be listed and used to say what a picture offers and by how much, never how good it is (the list, 18 of them, is in the running document); and do instruments help to make meaningful designs? "If you can solve a brush, you can solve a mandala."
+
+`docs/mockups/brush-to-mandala.html`. **Compare**: two sets of strokes drawn with care, and two random ones of as many strokes, as long, as wide and of the same colors, each by a plain brush and by a mandala tool of eight copies, mirrored; rated by letter for how meaningful, in five steps. The random ones are the first two seeds tried, not chosen. **Draw**: one brush, and how many times it is copied round the middle, from 1, the brush, to 12, the same strokes drawn again as it changes.
+
+Statement 25: a mandala tool makes strokes more meaningful, whoever made them. Against it: the mandalas are rated no higher than the brush. Statement 26: meaning needs the player too. Against it: random strokes in the mandala tool are rated as high as careful ones there. The careful strokes were made to grow from the middle, so they are careful for the mandala first.
+
+On the app, the owner: a scene has a base state to be upheld, and a touch changes it in meaningful ways, but its notes do not carry from scene to scene. The gestures do; what they draw does not. A mandala has a defined set of outputs, and gestures varied enough to say much with it.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?

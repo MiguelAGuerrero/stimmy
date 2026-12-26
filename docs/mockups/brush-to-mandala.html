@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Brush to mandala</title>
+<meta name="claude:search" content="The same strokes, careful and random, drawn by a plain brush and by a mandala tool, rated by letter; and a page to draw on, where one brush becomes a mandala by how many times it is copied round.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Brush to mandala").
+  A mandala is a brush and one thing more: each stroke copied evenly round a middle. Copied once, it is the brush.
+-->
+<style>
+  :root { color-scheme: light; --ground: #f6f0e4; --ink: #2b2620; --line: #b9af9d; --gold: #f0b03c; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 520px; margin: 0 auto; padding: 12px 16px 32px; }
+  h1 { font-size: 24px; line-height: 1.2; font-weight: 600; margin: 0 0 8px; }
+  canvas { display: block; width: 100%; aspect-ratio: 1; }
+  #sheet { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; border: 1px solid var(--line); margin: 0 0 8px; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 8px; }
+  .rate { display: grid; grid-template-columns: 96px 1fr; align-items: center; margin: 8px 0; }
+  .rate .set { margin: 0; }
+  button { font: inherit; color: inherit; background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 48px; padding: 0 4px; cursor: pointer; touch-action: manipulation; }
+  button[aria-pressed=true], button[aria-selected=true] { background: var(--gold); border-color: var(--gold); }
+  #colors button[aria-pressed=true] { background: none; border-color: var(--ink); }
+  button:disabled { opacity: 0.35; cursor: default; }
+  button i { display: block; margin: 0 auto; border-radius: 50%; background: var(--ink); }
+  #all { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px 8px; margin: 0 0 12px; }
+  figure { margin: 0; } small { display: block; font-size: 14px; }
+  p { margin: 0; min-height: 24px; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Brush to mandala</h1>
+  <div class="set" role="tablist"><button role="tab" id="to-judge">Compare</button><button role="tab" id="to-draw">Draw</button></div>
+  <section id="judge">
+    <div id="asking">
+      <p id="round"></p>
+      <canvas id="big" role="img"></canvas>
+      <div class="rate"><span>Meaningful</span><div class="set" id="meaning" role="group" aria-label="Meaningful"></div></div>
+      <div class="set"><button id="back">Back</button><button id="next">Next</button></div>
+    </div>
+    <div id="results" hidden><div id="all"></div><div class="set"><button id="reveal">Reveal</button><button id="over">Start over</button></div></div>
+  </section>
+  <section id="draw" hidden>
+    <canvas id="sheet" role="img" aria-label="Your drawing"></canvas>
+    <div class="set" id="copies" role="group" aria-label="Copies round the middle"></div>
+    <div class="set" id="colors" role="group" aria-label="Color"></div>
+    <div class="set"><button id="mirror">Mirror</button><button id="undo">Undo</button><button id="clear">Clear</button></div>
+  </section>
+  <div class="set"><button id="send" hidden>Send to Claude</button></div>
+  <p id="said" role="status"></p>
+</main>
+<script>
+{
+const $ = (id) => document.getElementById(id), LETTERS = "ABCDEFGH", TURN = 2 * Math.PI, KEY = "brush-to-mandala", copy = (it) => JSON.parse(JSON.stringify(it));
+const COLORS = { rust: "#b8553f", gold: "#e3a02f", teal: "#25868c", ink: "#2d3a5e" };
+// ---- a stroke: its color, how wide, and the points it goes through. The canvas is -1 to 1; up is less
+/** A smooth line through a few points. */
+function through(points) {
+  const all = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const [a, b, c, d] = [points[Math.max(0, i - 1)], points[i], points[i + 1], points[Math.min(points.length - 1, i + 2)]];
+    for (let k = 0; k < 12; k++) { const t = k / 12, of = (j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t); all.push([of(0), of(1)]); }
+  }
+  return [...all, points.at(-1)];
+}
+/** The brush: a stroke laid where it was drawn. The mandala: the brush, for each copy round the middle, and each mirrored. */
+function paint(canvas, strokes, copies = 1, mirror = false) {
+  const w = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1)); if (!w) return;
+  if (canvas.width !== w) canvas.width = canvas.height = w;
+  const c = canvas.getContext("2d"); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = "#f6f0e4"; c.fillRect(0, 0, w, w); c.lineCap = c.lineJoin = "round";
+  for (const { color, wide, points } of strokes) {
+    c.strokeStyle = COLORS[color]; c.lineWidth = wide;
+    for (let k = 0; k < copies; k++) for (const side of mirror ? [1, -1] : [1]) {
+      c.setTransform(w / 2, 0, 0, w / 2, w / 2, w / 2); c.rotate((k * TURN) / copies); c.scale(side, 1);
+      c.beginPath(); points.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); if (points.length === 1) c.lineTo(...points[0]); c.stroke();
+    }
+  }
+}
+// ---- strokes made with care: two plants, each growing out from the middle
+const line = (color, wide, ...points) => ({ color, wide, points: through(points) });
+const CAREFUL = {
+  Sprig: [
+    line("teal", 0.022, [0.02, -0.12], [0.05, -0.34], [0.02, -0.58], [0.06, -0.8]),
+    line("teal", 0.022, [0.05, -0.34], [0.19, -0.38], [0.27, -0.54], [0.13, -0.5], [0.05, -0.34]),
+    line("teal", 0.022, [0.02, -0.56], [-0.1, -0.6], [-0.15, -0.74], [-0.03, -0.69], [0.02, -0.56]),
+    line("rust", 0.03, [0.06, -0.8], [0.13, -0.86], [0.08, -0.95], [0, -0.88], [0.06, -0.8]),
+    line("gold", 0.045, [0.2, -0.72], [0.201, -0.721]),
+    line("gold", 0.03, [0.1, -0.22], [0.12, -0.23]),
+    line("ink", 0.014, [0.29, -0.5], [0.36, -0.6], [0.33, -0.74]),
+  ],
+  Fern: [
+    line("ink", 0.024, [0, -0.1], [0.1, -0.3], [0.27, -0.45], [0.46, -0.5], [0.58, -0.62], [0.52, -0.73], [0.42, -0.68], [0.46, -0.61]),
+    line("teal", 0.018, [0.08, -0.27], [0.02, -0.4], [0.05, -0.52]),
+    line("teal", 0.018, [0.18, -0.39], [0.13, -0.52], [0.17, -0.65]),
+    line("teal", 0.018, [0.31, -0.47], [0.27, -0.6], [0.3, -0.74]),
+    line("rust", 0.04, [0.055, -0.58], [0.056, -0.581]),
+    line("rust", 0.04, [0.18, -0.72], [0.181, -0.721]),
+    line("rust", 0.04, [0.31, -0.82], [0.311, -0.821]),
+  ],
+};
+/** The same number of strokes, as long, as wide and of the same colors, wandering anywhere on the canvas. */
+function random(strokes, seed) {
+  const next = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+  return strokes.map(({ color, wide, points }) => {
+    let [x, y] = [0, 0], way = next() * TURN, bend = 0; const long = points.slice(1).map(([a, b], i) => Math.hypot(a - points[i][0], b - points[i][1]));
+    const far = 0.1 + 0.85 * next(), at = next() * TURN; x = far * Math.cos(at); y = far * Math.sin(at);
+    const all = [[x, y]];
+    long.forEach((d, i) => { if (i % 9 === 0) bend = (next() - 0.5) * 18; way += bend * d; if (Math.hypot(x + d * Math.cos(way), y + d * Math.sin(way)) > 0.96) way += 0.4; x += d * Math.cos(way); y += d * Math.sin(way); all.push([x, y]); });
+    return { color, wide, points: all };
+  });
+}
+const STROKES = { "Careful 1": CAREFUL.Sprig, "Careful 2": CAREFUL.Fern, "Random 1": random(CAREFUL.Sprig, 101), "Random 2": random(CAREFUL.Fern, 202) };
+const TOOLS = { Brush: [1, false], Mandala: [8, true] };
+const show = (canvas, [name, tool]) => paint(canvas, STROKES[name], ...TOOLS[tool]);
+// ---- rated by letter, never the same strokes twice in a row
+const shuffled = (list) => list.map((v) => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+function order() { const all = Object.keys(STROKES).flatMap((n) => Object.keys(TOOLS).map((t) => [n, t])); for (;;) { const o = shuffled(all); if (o.every((it, i) => !i || it[0] !== o[i - 1][0])) return o; } }
+let test, at, revealed, tab = "judge";
+const start = () => { test = order().map((still) => ({ still, said: 0 })); at = 0; revealed = false; shown(); };
+const dots = Array.from({ length: 5 }, (_, i) => { const b = document.createElement("button"), dot = document.createElement("i"); dot.style.width = dot.style.height = `${10 + i * 5}px`; b.append(dot); b.setAttribute("aria-label", `${i + 1} of 5`); b.addEventListener("click", () => { test[at].said = i + 1; shown(); }); $("meaning").append(b); return b; });
+// ---- drawing one's own
+let mine = { strokes: [], copies: 1, mirror: false, color: "rust" }, hand = null;
+try { mine = JSON.parse(localStorage.getItem(KEY)) ?? mine; } catch { /* Begins with none. */ }
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* Kept for this visit only. */ } };
+const counts = [1, 2, 4, 6, 8, 12].map((n) => { const b = document.createElement("button"); b.textContent = n; b.addEventListener("click", () => { mine.copies = n; keep(); shown(); }); $("copies").append(b); return [b, n]; });
+const inks = Object.entries(COLORS).map(([name, hex]) => { const b = document.createElement("button"), dot = document.createElement("i"); dot.style.cssText = `width:24px;height:24px;background:${hex}`; b.append(dot); b.setAttribute("aria-label", name); b.addEventListener("click", () => { mine.color = name; keep(); shown(); }); $("colors").append(b); return [b, name]; });
+const spot = (event) => { const box = $("sheet").getBoundingClientRect(); return [((event.clientX - box.left) / box.width) * 2 - 1, ((event.clientY - box.top) / box.height) * 2 - 1]; };
+const sheet = () => paint($("sheet"), mine.strokes, mine.copies, mine.mirror);
+$("sheet").addEventListener("pointerdown", (event) => { if (hand !== null) return; hand = event.pointerId; $("sheet").setPointerCapture(hand); mine.strokes.push({ color: mine.color, wide: 0.024, points: [spot(event)] }); sheet(); });
+$("sheet").addEventListener("pointermove", (event) => { if (hand !== event.pointerId) return; const { points } = mine.strokes.at(-1); for (const e of event.getCoalescedEvents?.().length ? event.getCoalescedEvents() : [event]) { const to = spot(e), last = points.at(-1); if (Math.hypot(to[0] - last[0], to[1] - last[1]) > 0.006) points.push(to); } sheet(); });
+for (const kind of ["pointerup", "pointercancel"]) $("sheet").addEventListener(kind, (event) => { if (hand !== event.pointerId) return; hand = null; keep(); shown(); });
+$("mirror").addEventListener("click", () => { mine.mirror = !mine.mirror; keep(); shown(); });
+$("undo").addEventListener("click", () => { mine.strokes.pop(); keep(); shown(); });
+$("clear").addEventListener("click", () => { mine.strokes = []; keep(); shown(); });
+// ---- the page
+function shown() {
+  for (const name of ["judge", "draw"]) { $(name).hidden = tab !== name; $(`to-${name}`).setAttribute("aria-selected", String(tab === name)); }
+  if (tab === "draw") {
+    for (const [b, n] of counts) b.setAttribute("aria-pressed", String(n === mine.copies)); for (const [b, n] of inks) b.setAttribute("aria-pressed", String(n === mine.color));
+    $("mirror").setAttribute("aria-pressed", String(mine.mirror)); $("undo").disabled = $("clear").disabled = !mine.strokes.length; sheet(); return;
+  }
+  const done = at >= test.length; $("asking").hidden = done; $("results").hidden = !done;
+  if (!done) {
+    $("round").textContent = `${LETTERS[at]}, ${at + 1} of ${test.length}`; $("big").setAttribute("aria-label", `Picture ${LETTERS[at]}`); show($("big"), test[at].still);
+    dots.forEach((b, i) => b.setAttribute("aria-pressed", String(test[at].said >= i + 1))); $("back").disabled = !at; $("next").disabled = !test[at].said; return;
+  }
+  $("reveal").disabled = revealed;
+  const names = Object.keys(STROKES), list = test.map((t, i) => ({ ...t, letter: LETTERS[i] })), place = ({ still: [n, t] }) => names.indexOf(n) * 2 + (t === "Mandala"); if (revealed) list.sort((a, b) => place(a) - place(b));
+  const made = list.map((t) => { const f = document.createElement("figure"), c = document.createElement("canvas"), n = document.createElement("figcaption"); n.textContent = `${t.letter}: ${t.said} of 5`; if (revealed) { const s = document.createElement("small"); s.textContent = `${t.still[0]}, ${t.still[1].toLowerCase()}`; n.append(s); } c.setAttribute("role", "img"); c.setAttribute("aria-label", `Picture ${t.letter}`); f.append(c, n); return [f, c, t.still]; });
+  $("all").replaceChildren(...made.map(([f]) => f)); for (const [, c, still] of made) show(c, still);
+}
+$("next").addEventListener("click", () => { at++; shown(); }); $("back").addEventListener("click", () => { at--; shown(); });
+$("reveal").addEventListener("click", () => { revealed = true; shown(); }); $("over").addEventListener("click", start);
+for (const name of ["judge", "draw"]) $(`to-${name}`).addEventListener("click", () => { tab = name; shown(); });
+addEventListener("resize", shown); start();
+// For checking it from outside.
+window.study = { get test() { return test; }, get mine() { return mine; }, STROKES, TOOLS, paint };
+(async () => {
+  let db = null; try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  $("send").hidden = false;
+  $("send").addEventListener("click", async () => {
+    $("said").textContent = "Sending"; const round = (v) => Math.round(v * 1000) / 1000;
+    const drawing = { ...copy(mine), strokes: mine.strokes.map(({ points, ...it }) => ({ ...it, points: points.flat().map(round) })) };
+    try { await db.doc(`answers/${Date.now()}`).set({ sent: new Date().toISOString(), revealed, answers: test.map(({ still: [strokes, tool], said }, i) => ({ letter: LETTERS[i], strokes, tool, said })), drawing }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Not sent"; }
+  });
+})();
+}
+</script>
+</body>
+</html>

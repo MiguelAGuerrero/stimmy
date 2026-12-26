@@ -6159,3 +6159,7 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 ### Step 517: chords, a page to compose on (the owner: "You're finding the right notes to play in the order in which to play them")
 
 `docs/mockups/chords.html`: discs and bars placed by hand, kept as chords, ordered, played in order or shuffled, and an aligner to ask. See "Chords" in `docs/visual-grammar.md`. Checked in a headless browser at 390 px by touch, and the aligner on 20,000 random chords. No answers yet.
+
+### Step 518: brush to mandala (the owner: "If you can solve a brush, you can solve a mandala")
+
+`docs/mockups/brush-to-mandala.html`: careful and random strokes, by a brush and by a mandala tool, rated by letter, and a page to draw on that goes from one to the other. See "Brush to mandala" in `docs/visual-grammar.md`. Checked in a headless browser at 390 px, drawing included. No answers yet.
