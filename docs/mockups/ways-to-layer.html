@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ways to layer two mandalas</title>
+<meta name="claude:search" content="The same two mandalas layered in twenty-one ways, all stills: how the overlap is drawn, how large one is beside the other, how many petals it has, and how light one is against the other. Switch between four pairs to see whether a way of layering holds for more than one.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Ways to layer").
+  Stills only: the picture has to hold before anything moves. The same two
+  mandalas throughout, and one thing about how they are laid together changed
+  at a time.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #14121b; --panel: #1f1b29; --ink: #efe6dc; --quiet: #aca3b5; --warm: #f0cb84; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 1120px; margin: 0 auto; padding: 28px 20px 80px; }
+  h1 { font-size: 32px; line-height: 1.15; font-weight: 600; margin: 0 0 4px; }
+  h2 { font-size: 22px; font-weight: 600; margin: 48px 0 12px; }
+  p { margin: 0 0 16px; color: var(--quiet); max-width: 62ch; }
+  canvas { display: block; width: 100%; aspect-ratio: 1; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px 16px; }
+  figure { margin: 0; } figcaption { color: var(--quiet); text-align: center; margin-top: 6px; line-height: 1.3; }
+  .pairs { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { background: none; border: 2px solid transparent; border-radius: 12px; padding: 6px; cursor: pointer; display: flex; gap: 4px; }
+  button canvas { width: 64px; }
+  button:hover { background: var(--panel); }
+  button[aria-pressed=true] { border-color: var(--warm); }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  @media (max-width: 700px) { .grid { grid-template-columns: 1fr 1fr; } button canvas { width: 60px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Ways to layer two mandalas</h1>
+  <p>The same two throughout. Only how they are laid together changes.</p>
+  <div class="pairs" id="pairs" role="group" aria-label="Pairs"></div>
+</main>
+<script>
+{
+const PETALS = [0.62, 0.9, 0.55, 0.6], STAR = [1.1, 1, 0.5, 0.36], LOOPS = [0.8, 0.5, 0.5, 0.33];
+const PAIRS = [
+  { one: [PETALS, 12], two: [LOOPS, 6], size: 0.807, turn: 0 },
+  { one: [PETALS, 12], two: [PETALS, 6], size: 0.807, turn: 0 },
+  { one: [STAR, 12], two: [PETALS, 6], size: 0.741, turn: 0 },
+  { one: [PETALS, 8], two: [STAR, 8], size: 0.8, turn: 22.5 },
+];
+const FRONT = 0, BEHIND = 1, THROUGH = 2, CUT = 3, SWAP = 4, THIRD = 5, LINES = 6, GAPS = 7, INSIDE = 8;
+//        how light, how much color, what hue: the light of one, of two, and of both
+const COLORS = [[0.5, 0.13, 297], [0.51, 0.1, 238], [0.87, 0.1, 84]];
+/** Each a name and what it changes. */
+const WAYS = {
+  "How the overlap is drawn": [
+    ["Blue in front", { how: FRONT }], ["Blue behind", { how: BEHIND }], ["See-through", { how: THROUGH }], ["Cut out", { how: CUT }],
+    ["Only in the gaps", { how: GAPS }], ["Only inside", { how: INSIDE }], ["As lines", { how: LINES }],
+    ["Light and dark swap", { how: SWAP }], ["A color of its own", { how: THIRD }],
+  ],
+  "Size": [["Small in the middle", { size: 0.42 }], ["Ends at a crossing", {}], ["The same size", { size: 1 }], ["Larger, around it", { size: 1.5, room: 1.5 }]],
+  "Number of blue petals": [["Half", { few: 0.5 }], ["As they are", {}], ["Twice", { few: 2 }], ["Four times", { few: 4 }]],
+  "Light against dark": [
+    ["Equally light", { colors: [[0.6, 0.13, 297], [0.6, 0.1, 238], [0.6, 0.12, 60]] }], ["Purple dark, blue light", { colors: [[0.33, 0.1, 297], [0.66, 0.1, 238], [0.9, 0.08, 84]] }],
+    ["One hue, three lights", { colors: [[0.36, 0.09, 297], [0.55, 0.13, 297], [0.86, 0.08, 297]] }], ["Both dark, overlap light", { colors: [[0.33, 0.09, 297], [0.33, 0.08, 238], [0.88, 0.1, 84]] }],
+  ],
+};
+const FRAGMENT = `#version 300 es
+precision highp float;
+uniform float size, room, much, turn, countA, countB, only, how;
+uniform vec4 shapeA, shapeB;
+uniform vec3 toneA, toneB, toneBoth;
+out vec4 color;
+const float PI = 3.14159265;
+vec3 oklch(float l, float c, float h) {
+  float a = c * cos(radians(h)), b = c * sin(radians(h));
+  vec3 m = vec3(l + 0.3963377774 * a + 0.2158037573 * b, l - 0.1055613458 * a - 0.0638541728 * b, l - 0.0894841775 * a - 1.2914855480 * b);
+  m = m * m * m;
+  vec3 rgb = clamp(vec3(4.0767416621 * m.x - 3.3077115913 * m.y + 0.2309699292 * m.z, -1.2684380046 * m.x + 2.6097574011 * m.y - 0.3413193965 * m.z, -0.0041960863 * m.x - 0.7034186147 * m.y + 1.7076147010 * m.z), 0.0, 1.0);
+  return mix(12.92 * rgb, 1.055 * pow(rgb, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, rgb));
+}
+// How many of a voice's shapes a point lies in, and how far the nearest edge is, in pixels.
+vec2 lies(vec2 p, float n, vec4 shape) {
+  float width = shape.x, point = shape.y, from = mix(-0.75, 0.85, shape.w), tall = 1.0 - from, half_ = 0.5 * width * tall;
+  float r = length(p), way = atan(p.x, p.y), k = log(0.5) / log(shape.z), pixel = 2.0 * fwidth(p.x), many = 0.0, near = 99.0;
+  for (int i = 0; i < 48; i++) {
+    if (float(i) >= n) break;
+    float a = way - float(i) * 2.0 * PI / n;
+    vec2 q = r * vec2(sin(a), cos(a));
+    float t = (q.y - from) / tall;
+    if (t <= 0.0 || t >= 1.0 || abs(q.x) > half_ + 12.0 * pixel) continue;
+    float up = pow(t, k), s = max(sin(PI * up), 1e-4), leans = clamp(cos(PI * up) * PI * k * up / t / tall, -0.12 / pixel, 0.12 / pixel), d;
+    if (point < 1.0) { float over = max(abs(q.x) / half_, 1e-4), bent = pow(over, 1.0 / point); d = (bent - s) / length(vec2(bent / over / point / half_, leans)); }
+    else { float w = half_ * pow(s, point); d = (abs(q.x) - w) / length(vec2(1.0, w * point * leans / s)); }
+    many += clamp(0.5 - d / pixel * 2.0, 0.0, 1.0);
+    near = min(near, abs(d) / pixel * 2.0);
+  }
+  return vec2(many, near);
+}
+float light(float n) { return 1.0 - abs(mod(n, 2.0) - 1.0); }
+vec3 tone(vec3 it) { return oklch(it.x, it.y, it.z); }
+const vec3 GROUND = vec3(0.078, 0.071, 0.106);
+void main() {
+  vec2 p = (gl_FragCoord.xy / size * 2.0 - 1.0) * 1.03 * room;
+  float c = cos(turn), s = sin(turn);
+  vec2 a = lies(p, countA, shapeA), b = lies(vec2(c * p.x - s * p.y, s * p.x + c * p.y) / much, countB, shapeB);
+  if (only > 1.5) a = vec2(0.0, 99.0); else if (only > 0.5) b = vec2(0.0, 99.0);
+  float la = light(a.x), lb = light(b.x), inA = min(1.0, a.x), inB = min(1.0, b.x), wide = max(1.0, size / 260.0);
+  vec3 darkA = oklch(0.21, 0.05, toneA.z), darkB = oklch(0.21, 0.05, toneB.z), lightA = tone(toneA), lightB = tone(toneB), both = tone(toneBoth);
+  vec3 one = mix(GROUND, mix(darkA, lightA, la), inA), two = mix(darkB, lightB, lb), rgb;
+  if (how < 0.5) rgb = mix(one, two, inB);
+  else if (how < 1.5) rgb = mix(mix(GROUND, two, inB), mix(darkA, lightA, la), inA);
+  else if (how < 2.5) rgb = mix(one, mix(one, two, mix(1.0, 0.5, inA)), inB);
+  else if (how < 3.5) rgb = mix(one, GROUND, lb);
+  else if (how < 4.5) rgb = mix(mix(GROUND, darkA, max(inA, inB)), both, abs(la - lb));
+  else if (how < 5.5) rgb = mix(mix(mix(GROUND, darkA, max(inA, inB)), lightA, la), mix(lightB, both, la), lb);
+  else if (how < 6.5) rgb = mix(one, both, clamp(1.1 * wide + 0.5 - b.y, 0.0, 1.0));
+  else if (how < 7.5) rgb = mix(mix(GROUND, darkA, max(inA, inB)), mix(lightB, lightA, la), max(la, lb));
+  else rgb = mix(one, lightB, la * lb);
+  color = vec4(rgb, 1.0);
+}`;
+const glass = document.createElement("canvas"), gl = glass.getContext("webgl2", { preserveDrawingBuffer: true });
+let program;
+if (gl) {
+  program = gl.createProgram();
+  for (const [kind, text] of [[gl.VERTEX_SHADER, "#version 300 es\nvoid main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0; gl_Position = vec4(p, 0.0, 1.0); }"], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+    const shader = gl.createShader(kind);
+    gl.shaderSource(shader, text); gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program); gl.useProgram(program);
+} else { const it = document.createElement("p"); it.textContent = "This page needs WebGL, which this browser has turned off."; document.querySelector("main").prepend(it); }
+/** Both, or `only` the first (1) or the second (2). */
+function draw(canvas, { one, two, size, turn, how = THIRD, few = 1, room = 1, colors = COLORS }, only = 0) {
+  if (!gl || !canvas.clientWidth) return;
+  const wide = Math.min(900, Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1)));
+  canvas.width = canvas.height = glass.width = glass.height = wide;
+  gl.viewport(0, 0, wide, wide);
+  const set = (name, ...values) => gl[`uniform${values.length}f`](gl.getUniformLocation(program, name), ...values);
+  set("size", wide); set("room", room); set("much", size); set("turn", (turn * Math.PI) / 180); set("only", only); set("how", how);
+  set("countA", one[1]); set("countB", Math.round(two[1] * few)); set("shapeA", ...one[0]); set("shapeB", ...two[0]);
+  ["toneA", "toneB", "toneBoth"].forEach((name, k) => set(name, ...colors[k]));
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  canvas.getContext("2d").drawImage(glass, 0, 0);
+}
+const add = (tag, into, text) => { const it = document.createElement(tag); if (text) it.textContent = text; into.append(it); return it; };
+const main = document.querySelector("main"), stills = [];
+let pair = PAIRS[0];
+const picks = PAIRS.map((it, n) => {
+  const button = add("button", document.getElementById("pairs")), canvases = [add("canvas", button), add("canvas", button)];
+  button.setAttribute("aria-label", `Pair ${n + 1}`);
+  button.addEventListener("click", () => { pair = it; drawAll(); });
+  return [button, canvases, it];
+});
+for (const [title, ways] of Object.entries(WAYS)) {
+  add("h2", main, title);
+  const grid = add("div", main); grid.className = "grid";
+  for (const [name, change] of ways) {
+    const figure = add("figure", grid), canvas = add("canvas", figure);
+    canvas.setAttribute("role", "img"); canvas.setAttribute("aria-label", name);
+    add("figcaption", figure, name);
+    stills.push([canvas, change]);
+  }
+}
+function drawAll() {
+  for (const [button, [first, second], it] of picks) { button.setAttribute("aria-pressed", String(it === pair)); draw(first, it, 1); draw(second, { ...it, size: 1, turn: 0 }, 2); }
+  for (const [canvas, change] of stills) draw(canvas, { ...pair, ...change });
+}
+addEventListener("resize", drawAll); drawAll();
+}
+</script>
+</body>
+</html>

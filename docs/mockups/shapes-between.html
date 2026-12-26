@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shapes between two mandalas</title>
+<meta name="claude:search" content="A test of one idea: that shapes which appear where two mandalas overlap can take a signal and change both. The same two mandalas make the same movement twice, once only overlapping and once with the shapes between them struck on each beat. Press a yellow shape to strike it.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Shapes between").
+  A shape that appears where two mandalas overlap is known by which petals of
+  each it lies in. It is the same shape for as long as there is any of it, so
+  it can be given a signal. What it does with one: the petals that make it, in
+  both mandalas, reach further and grow wider, and so it does too.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #14121b; --panel: #1f1b29; --line: #3b3449; --ink: #efe6dc; --quiet: #aca3b5; --warm: #f0cb84; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 1120px; margin: 0 auto; padding: 28px 20px 64px; }
+  h1 { font-size: 32px; line-height: 1.15; font-weight: 600; margin: 0 0 4px; }
+  p { margin: 0 0 16px; color: var(--quiet); max-width: 62ch; }
+  canvas { display: block; width: 100%; aspect-ratio: 1; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 32px; }
+  figure { margin: 0; } figcaption { color: var(--quiet); text-align: center; margin-top: 4px; }
+  #on { cursor: pointer; touch-action: manipulation; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; align-items: center; }
+  button { font: inherit; color: var(--ink); background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 44px; padding: 0 16px; cursor: pointer; }
+  .pick { padding: 4px; border-color: transparent; } .pick canvas { width: 72px; }
+  button:hover { background: var(--panel); }
+  .pick[aria-pressed=true] { border-color: var(--warm); }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  @media (max-width: 640px) { .two { grid-template-columns: minmax(0, 330px); justify-content: center; } .two figure:last-child { order: -1; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Shapes between two mandalas</h1>
+  <p>The same movement twice. On one, each beat strikes a yellow shape, and the petals that make it answer in both mandalas. Press a yellow shape there to strike it yourself.</p>
+  <div class="two">
+    <figure><canvas id="off" role="img" aria-label="Two mandalas, only overlapping"></canvas><figcaption>Only overlapping</figcaption></figure>
+    <figure><canvas id="on" role="img" aria-label="The same two, with the shapes between them struck"></canvas><figcaption>Shapes between are struck</figcaption></figure>
+  </div>
+  <div class="bar" id="bar"><button id="play">Pause</button></div>
+</main>
+<script>
+{
+const PETALS = [0.62, 0.9, 0.55, 0.6], STAR = [1.1, 1, 0.5, 0.36], LOOPS = [0.8, 0.5, 0.5, 0.33];
+const PAIRS = [
+  { still: [PETALS, 12], moving: [LOOPS, 6], size: 0.807, turn: 0 },
+  { still: [PETALS, 12], moving: [PETALS, 6], size: 0.807, turn: 0 },
+  { still: [STAR, 12], moving: [PETALS, 6], size: 0.741, turn: 0 },
+  { still: [PETALS, 8], moving: [STAR, 8], size: 0.8, turn: 22.5 },
+];
+const HITS = 8, REACH = 0.2, WIDER = 0.4;
+const FRAGMENT = `#version 300 es
+precision highp float;
+precision highp int;
+uniform float size, much, turn, countA, countB;
+uniform vec4 shapeA, shapeB;
+uniform float moreA[12], moreB[12], glow[${HITS}];
+uniform ivec2 struck[${HITS}];
+out vec4 color;
+const float PI = 3.14159265;
+vec3 oklch(float l, float c, float h) {
+  float a = c * cos(radians(h)), b = c * sin(radians(h));
+  vec3 m = vec3(l + 0.3963377774 * a + 0.2158037573 * b, l - 0.1055613458 * a - 0.0638541728 * b, l - 0.0894841775 * a - 1.2914855480 * b);
+  m = m * m * m;
+  vec3 rgb = clamp(vec3(4.0767416621 * m.x - 3.3077115913 * m.y + 0.2309699292 * m.z, -1.2684380046 * m.x + 2.6097574011 * m.y - 0.3413193965 * m.z, -0.0041960863 * m.x - 0.7034186147 * m.y + 1.7076147010 * m.z), 0.0, 1.0);
+  return mix(12.92 * rgb, 1.055 * pow(rgb, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, rgb));
+}
+int within;
+// How many of a voice's shapes a point lies in, and which; each as much more than it is at rest as it has been given.
+float lies(vec2 p, float n, vec4 shape, float more[12]) {
+  float point = shape.y, from = mix(-0.75, 0.85, shape.w);
+  float r = length(p), way = atan(p.x, p.y), k = log(0.5) / log(shape.z), pixel = 2.0 * fwidth(p.x), many = 0.0;
+  within = 0;
+  for (int i = 0; i < 12; i++) {
+    if (float(i) >= n) break;
+    float tall = 1.0 + ${REACH} * more[i] - from, half_ = 0.5 * shape.x * (1.0 - from) * (1.0 + ${WIDER} * more[i]);
+    float a = way - float(i) * 2.0 * PI / n;
+    vec2 q = r * vec2(sin(a), cos(a));
+    float t = (q.y - from) / tall;
+    if (t <= 0.0 || t >= 1.0 || abs(q.x) > half_ + 6.0 * pixel) continue;
+    float up = pow(t, k), s = max(sin(PI * up), 1e-4), leans = clamp(cos(PI * up) * PI * k * up / t / tall, -0.12 / pixel, 0.12 / pixel), d;
+    if (point < 1.0) { float over = max(abs(q.x) / half_, 1e-4), bent = pow(over, 1.0 / point); d = (bent - s) / length(vec2(bent / over / point / half_, leans)); }
+    else { float w = half_ * pow(s, point); d = (abs(q.x) - w) / length(vec2(1.0, w * point * leans / s)); }
+    many += clamp(0.5 - d / pixel * 2.0, 0.0, 1.0);
+    if (d < 0.0) within |= 1 << i;
+  }
+  return many;
+}
+float light(float n) { return 1.0 - abs(mod(n, 2.0) - 1.0); }
+void main() {
+  vec2 p = (gl_FragCoord.xy / size * 2.0 - 1.0) * 1.2;
+  float c = cos(turn), s = sin(turn), a = lies(p, countA, shapeA, moreA);
+  int inA = within;
+  float b = lies(vec2(c * p.x - s * p.y, s * p.x + c * p.y) / much, countB, shapeB, moreB), lit = 0.0;
+  for (int i = 0; i < ${HITS}; i++) if (struck[i].x == inA && struck[i].y == within) lit = max(lit, glow[i]);
+  float la = light(a), lb = light(b);
+  vec3 none = mix(vec3(0.078, 0.071, 0.106), oklch(0.2, 0.045, 290.0), min(1.0, a + b));
+  color = vec4(mix(mix(none, oklch(0.5, 0.13, 297.0), la), mix(oklch(0.51, 0.1, 238.0), mix(oklch(0.8, 0.11, 78.0), oklch(0.96, 0.05, 95.0), lit), la), lb), 1.0);
+}`;
+const glass = document.createElement("canvas"), gl = glass.getContext("webgl2", { preserveDrawingBuffer: true });
+let program;
+if (gl) {
+  program = gl.createProgram();
+  for (const [kind, text] of [[gl.VERTEX_SHADER, "#version 300 es\nvoid main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0; gl_Position = vec4(p, 0.0, 1.0); }"], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+    const shader = gl.createShader(kind);
+    gl.shaderSource(shader, text); gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program); gl.useProgram(program);
+} else { const it = document.createElement("p"); it.textContent = "This page needs WebGL, which this browser has turned off."; document.querySelector("main").prepend(it); }
+const places = new Map(), place = (name) => { if (!places.has(name)) places.set(name, gl.getUniformLocation(program, name)); return places.get(name); };
+const REST = { a: new Float32Array(12), b: new Float32Array(12), hits: [] };
+function draw(canvas, { still, moving, size, turn }, { a, b, hits } = REST) {
+  if (!gl || !canvas.clientWidth) return;
+  const wide = Math.min(1000, Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1)));
+  if (canvas.width !== wide) canvas.width = canvas.height = wide;
+  if (glass.width !== wide) glass.width = glass.height = wide;
+  gl.viewport(0, 0, wide, wide);
+  const set = (name, ...values) => gl[`uniform${values.length}f`](place(name), ...values);
+  set("size", wide); set("much", size); set("turn", (turn * Math.PI) / 180);
+  set("countA", still[1]); set("countB", moving[1]); set("shapeA", ...still[0]); set("shapeB", ...moving[0]);
+  gl.uniform1fv(place("moreA"), a); gl.uniform1fv(place("moreB"), b);
+  gl.uniform2iv(place("struck"), Array.from({ length: HITS }, (_, k) => (hits[k] ? [hits[k].inA, hits[k].inB] : [0, 0])).flat());
+  gl.uniform1fv(place("glow"), Array.from({ length: HITS }, (_, k) => hits[k]?.lit ?? 0));
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  canvas.getContext("2d").drawImage(glass, 0, 0);
+}
+
+// ---- the shapes between: each known by which petals of each mandala it lies in
+function within(x, y, [[width, point, lean, reach], n], more) {
+  const r = Math.hypot(x, y), way = Math.atan2(x, y), from = -0.75 + 1.6 * reach, k = Math.log(0.5) / Math.log(lean);
+  let which = 0;
+  for (let i = 0; i < n; i++) {
+    const a = way - (i * 2 * Math.PI) / n, t = (r * Math.cos(a) - from) / (1 + REACH * more[i] - from);
+    if (t > 0 && t < 1 && Math.abs(r * Math.sin(a)) < 0.5 * width * (1 - from) * (1 + WIDER * more[i]) * Math.max(0, Math.sin(Math.PI * t ** k)) ** point) which |= 1 << i;
+  }
+  return which;
+}
+const odd = (which) => { let many = 0; for (; which; which &= which - 1) many++; return many % 2 === 1; };
+/** The shape between at a point, or nothing. */
+function between(x, y, { still, moving, size, turn }, { a, b } = REST) {
+  const inA = within(x, y, still, a);
+  if (!odd(inA)) return null;
+  const c = Math.cos((turn * Math.PI) / 180), s = Math.sin((turn * Math.PI) / 180), inB = within((c * x - s * y) / size, (s * x + c * y) / size, moving, b);
+  return odd(inB) ? { inA, inB } : null;
+}
+/** The larger of them, in order round. */
+function shapes(state) {
+  const all = new Map(), many = 90;
+  for (let j = 0; j < many; j++) for (let i = 0; i < many; i++) {
+    const x = ((i + 0.5) / many) * 2 - 1, y = ((j + 0.5) / many) * 2 - 1, it = between(x, y, state);
+    if (!it) continue;
+    const key = `${it.inA} ${it.inB}`, was = all.get(key) ?? { ...it, area: 0, x: 0, y: 0 };
+    was.area++; was.x += x; was.y += y; all.set(key, was);
+  }
+  const most = Math.max(...[...all.values()].map((it) => it.area));
+  return [...all.values()].filter((it) => it.area > 0.45 * most).sort((p, q) => way(p) - way(q));
+}
+const way = (it) => (Math.atan2(it.x, it.y) + 2 * Math.PI + 0.05) % (2 * Math.PI);
+
+// ---- the movement, the same for both; and what is struck, for one
+const BEAT = 0.8;
+const moved = (pair, time) => ({ ...pair, turn: pair.turn + 9 * Math.sin((time / BEAT / 16) * 2 * Math.PI), size: pair.size * (1 + 0.05 * Math.sin((time / BEAT / 8) * 2 * Math.PI)) });
+let pair = PAIRS[0], time = 0, beat = 0, last = 0, struck = [], playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+const strike = (it) => { struck = [{ inA: it.inA, inB: it.inB, at: time }, ...struck.filter((was) => was.inA !== it.inA || was.inB !== it.inB)].slice(0, HITS); };
+/** Up in a sixth of a second and slowly down. */
+const answer = (since) => (since < 0.17 ? Math.sin((since / 0.17) * Math.PI / 2) : Math.exp(-(since - 0.17) * 1.9));
+function answers() {
+  const it = { a: new Float32Array(12), b: new Float32Array(12), hits: [] };
+  for (const { inA, inB, at } of struck) {
+    const much = answer(time - at);
+    if (much < 0.01) continue;
+    it.hits.push({ inA, inB, lit: much });
+    for (let i = 0; i < 12; i++) { if (inA & (1 << i)) it.a[i] = Math.max(it.a[i], much); if (inB & (1 << i)) it.b[i] = Math.max(it.b[i], much); }
+  }
+  return it;
+}
+/** On a beat: one shape, the next a third of the way round; on the last of four, three at once. */
+function play(n) {
+  const all = shapes(moved(pair, time));
+  if (!all.length) return;
+  const at = (share) => all[Math.floor(((share % 1) + 1) % 1 * all.length + 1e-6) % all.length], on = Math.floor(n / 4) / all.length + (n % 4) / 3;
+  if (n % 4 === 3) for (const k of [0, 1, 2]) strike(at(on + k / 3 + 0.5)); else strike(at(on));
+}
+const $ = (id) => document.getElementById(id);
+function show() { const now = moved(pair, time); draw($("off"), now); draw($("on"), now, answers()); }
+function step(seconds) {
+  time += seconds;
+  if (playing && Math.floor(time / BEAT) !== beat) { beat = Math.floor(time / BEAT); play(beat); }
+}
+$("on").addEventListener("pointerdown", (event) => {
+  const box = $("on").getBoundingClientRect(), x = ((event.clientX - box.left) / box.width * 2 - 1) * 1.2, y = (1 - (event.clientY - box.top) / box.height * 2) * 1.2;
+  const it = between(x, y, moved(pair, time), answers());
+  if (it) strike(it);
+});
+const picks = PAIRS.map((it, n) => {
+  const button = document.createElement("button"), canvas = document.createElement("canvas");
+  button.className = "pick"; button.setAttribute("aria-label", `Pair ${n + 1}`); button.append(canvas); $("bar").append(button);
+  button.addEventListener("click", () => { pair = it; struck = []; pressed(); show(); });
+  return [button, canvas, it];
+});
+const pressed = () => picks.forEach(([button, , it]) => button.setAttribute("aria-pressed", String(it === pair)));
+const says = () => { $("play").textContent = playing ? "Pause" : "Play"; };
+$("play").addEventListener("click", () => { playing = !playing; says(); });
+function frame(ms) {
+  const passed = Math.min(0.1, (ms - last) / 1000); last = ms;
+  // Paused, the movement stops and what was struck still answers.
+  if (playing) step(passed); else if (struck.length) { for (const it of struck) it.at -= passed; }
+  if (playing || struck.some((it) => time - it.at < 4)) show();
+  requestAnimationFrame(frame);
+}
+function drawAll() { for (const [, canvas, it] of picks) draw(canvas, it); show(); }
+addEventListener("resize", drawAll);
+pressed(); says(); drawAll(); requestAnimationFrame(frame);
+window.study = { step, show, shapes: () => shapes(moved(pair, time)), pick: (n) => { pair = PAIRS[n]; struck = []; } };
+}
+</script>
+</body>
+</html>

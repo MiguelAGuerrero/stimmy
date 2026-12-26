@@ -6085,3 +6085,9 @@ Checked: type check, tests (`test/reed.test.ts`), build, `npm run scene`, pictur
 ### Step 499: studies for the visual grammar, silent and in the browser only (the owner: "We have to figure out the rules and limits for any virtual canvas")
 
 `docs/visual-grammar.md`. None is in the app. `docs/mockups/form-study.html`: Reed's form with four signals and one limit, nested, as a mandala, a fractal and both. `docs/mockups/mandala-levers.html`: good and bad on one symmetry, by seven levers, picked blind. `docs/mockups/mandala-instrument.html`: twelve inputs that act on one another, by one rule, overlaps are new shapes. `docs/mockups/ensemble.html`: three unlike instruments, alone and together, sharing a beat, colours and proportions or not.
+
+### Step 500: layering, in stills (the owner: "Layering still is probably the point to refine. A visual output stands in frame 1")
+
+`docs/visual-grammar.md`, "Ways to layer". None is in the app. The ensemble of step 499 had no harmony, and Bands and Thread no range. `docs/mockups/ways-to-layer.html`: two mandalas laid together in 21 ways, for four pairs. `docs/mockups/two-mandalas.html`: six pairs, lined up, turned, and with counts that do not divide. `docs/mockups/bands-and-thread.html`: the two made again, twelve types of each. `docs/mockups/shapes-between.html`: a shape between two that takes a signal and changes both, set aside.
+
+Checked: each looked at on a desktop and at a phone's width (shapes-between frame by frame only). Not tried on a real phone; flashing not measured on shapes-between, the only one that moves by itself.

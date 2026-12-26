@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bands and Thread</title>
+<meta name="claude:search" content="Two visual instruments that have no center, made again so that each has a range of its own: Bands, a field of waving lines, and Thread, one line and its reflection. Twelve types of each to start from, and sliders to move between them.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Two voices of one
+  instrument"). Bands and Thread as they were in ensemble.html had no way to
+  overlap themselves, so there was little either could become. Here each does,
+  by the mandala's own rule: light and dark by turns, wherever a part of it lies
+  over another.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #14121b; --panel: #1f1b29; --line: #3b3449; --ink: #efe6dc; --quiet: #aca3b5; --warm: #f0cb84; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 1120px; margin: 0 auto; padding: 28px 20px 80px; }
+  h1 { font-size: 32px; line-height: 1.15; font-weight: 600; margin: 0 0 4px; }
+  h2 { font-size: 22px; font-weight: 600; margin: 48px 0 4px; }
+  p { margin: 0 0 16px; color: var(--quiet); max-width: 62ch; }
+  canvas { display: block; width: 100%; aspect-ratio: 3 / 2; border-radius: 8px; }
+  .top { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px 40px; align-items: center; }
+  label { display: grid; grid-template-columns: 84px 1fr; align-items: center; min-height: 44px; }
+  input { width: 100%; height: 44px; margin: 0; accent-color: var(--warm); }
+  .types { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 20px; }
+  button { background: none; border: 2px solid transparent; border-radius: 12px; padding: 4px; cursor: pointer; }
+  button:hover { background: var(--panel); }
+  button[aria-pressed=true] { border-color: var(--warm); }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  @media (max-width: 760px) { .top { grid-template-columns: minmax(0, 1fr); } .types { grid-template-columns: repeat(3, 1fr); gap: 4px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bands and Thread</h1>
+  <p>Each on its own, before either plays with anything else.</p>
+</main>
+<script>
+{
+const TURN = Math.PI * 2, mix = (a, b, t) => a + (b - a) * t;
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** One wave, from -1 to 1: round, or with its low side drawn to points (1), or straight (-1). */
+const wave = (at, point) => {
+  const round = Math.cos(at);
+  return point >= 0 ? mix(round, 1 - 2 * Math.abs(Math.sin(at / 2)), point) : mix(round, (2 / Math.PI) * Math.asin(round), -point);
+};
+const INSTRUMENTS = [
+  {
+    name: "Bands", says: "Lines one over another, across everything. Light turns to dark at each one.", color: "#2f78a3",
+    //       least, most, step
+    inputs: { Lines: [2, 24, 1], Waves: [0, 10, 0.5], Height: [0, 0.4, 0.005], Shift: [0, 1, 0.005], Point: [-1, 1, 0.01], Swell: [0, 1, 0.01] },
+    types: [[9, 4, 0, 0.5, 0, 0], [10, 4, 0.1, 0.5, 0, 0], [6, 2, 0.06, 0, 0, 0], [12, 5, 0.09, 0.5, 1, 0], [8, 3, 0.18, 0.25, 0, 0], [20, 1.5, 0.25, 0.5, 0, 1],
+      [10, 2, 0.3, 0.5, 0, 0], [16, 1, 0.35, 0.12, 0, 0], [7, 8, 0.12, 0.5, 0.8, 0], [7, 5, 0.16, 0, -1, 0], [12, 3, 0.2, 0.33, -1, 0], [4, 3, 0.25, 0.5, -0.5, 0]],
+    path(w, h, [lines, waves, height, shift, point, swell]) {
+      const path = new Path2D(), many = Math.ceil(lines / 2 + lines * 0.45) * 2;
+      for (let k = -many / 2; k < many / 2; k++) {
+        const y = h / 2 + ((k + 0.5) * h) / lines, inward = 1 - Math.abs((2 * y) / h - 1), high = height * h * mix(1, Math.max(0, 2 * inward), swell);
+        path.moveTo(-9, 3 * h);
+        for (let x = -9; x <= w + 9; x += Math.max(1, w / 400)) path.lineTo(x, y - high * wave(TURN * (waves * (x / w - 0.5) + shift * k), point));
+        path.lineTo(w + 9, 3 * h); path.closePath();
+      }
+      return path;
+    },
+  },
+  {
+    name: "Thread", says: "One line and its reflection, going from side to side. It can loop back over itself.", color: "#c25c84",
+    inputs: { Turns: [1, 14, 0.5], Loop: [-1.5, 1.5, 0.01], Height: [0.1, 0.95, 0.01], Sway: [0, 0.6, 0.01], Again: [-1, 1, 0.01], Copies: [1, 5, 1] },
+    types: [[6, 0, 0.6, 0, 0, 1], [5, 0, 0.8, 0, 0.8, 1], [6, 0.6, 0.7, 0, 0, 1], [6, -1, 0.7, 0, 0.4, 1], [4, 0.8, 0.8, 0, 1, 1], [9, 0.6, 0.4, 0.5, 0, 1],
+      [4, 0, 0.6, 0, 0, 3], [4, 1.2, 0.7, 0, 0, 2], [6, 0, 0.35, 0.45, 0, 2], [12, 1, 0.35, 0.5, 0, 1], [6, 1, 0.8, 0, -0.5, 1], [2, 0, 0.85, 0, 0, 5]],
+    path(w, h, [turns, loop, height, sway, again, copies]) {
+      const path = new Path2D(), many = 900, tall = (h / 2) * height, all = Math.ceil(copies);
+      for (let c = 0; c < all; c++) {
+        const at = (n, side) => {
+          const s = (n / many - 0.5) * 1.5, turn = TURN * (turns * s + (c - (copies - 1) / 2) / (2 * copies));
+          const out = (tall * (1 + again * Math.cos(2 * turn))) / (1 + Math.abs(again));
+          return [w * (0.5 + s) + loop * out * Math.sin(turn), h / 2 + side * (out * Math.cos(turn) + sway * (h / 2) * Math.cos(TURN * s))];
+        };
+        for (let n = 0; n <= many; n++) path[n ? "lineTo" : "moveTo"](...at(n, 1));
+        for (let n = many; n >= 0; n--) path.lineTo(...at(n, -1));
+        path.closePath();
+      }
+      return path;
+    },
+  },
+];
+const add = (tag, into, text) => { const it = document.createElement(tag); if (text) it.textContent = text; into.append(it); return it; };
+function draw(canvas, it, values) {
+  if (!canvas.clientWidth) return;
+  const much = Math.min(2, devicePixelRatio || 1), w = Math.round(canvas.clientWidth * much), h = Math.round(canvas.clientHeight * much);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  const c = canvas.getContext("2d");
+  c.fillStyle = "#1c1630"; c.fillRect(0, 0, w, h);
+  c.fillStyle = it.color; c.fill(it.path(w, h, values), "evenodd");
+}
+const redraws = [];
+for (const it of INSTRUMENTS) {
+  const main = document.querySelector("main"), names = Object.keys(it.inputs);
+  add("h2", main, it.name); add("p", main, it.says);
+  const top = add("div", main); top.className = "top";
+  const big = add("canvas", add("div", top)), inputs = add("div", top), types = add("div", main);
+  big.setAttribute("role", "img"); big.setAttribute("aria-label", it.name); types.className = "types";
+  let now = [...it.types[1]], going = 0;
+  const show = () => { draw(big, it, now); sliders.forEach((slider, k) => { if (document.activeElement !== slider) slider.value = now[k]; }); };
+  const sliders = names.map((name, k) => {
+    const row = add("label", inputs), [min, max, step] = it.inputs[name];
+    add("span", row, name);
+    const slider = Object.assign(add("input", row), { type: "range", min, max, step });
+    slider.addEventListener("input", () => { cancelAnimationFrame(going); now[k] = +slider.value; press(-1); show(); });
+    return slider;
+  });
+  const buttons = it.types.map((values, n) => {
+    const button = add("button", types), canvas = add("canvas", button);
+    button.setAttribute("aria-label", `${it.name}, type ${n + 1}`);
+    button.addEventListener("click", () => {
+      cancelAnimationFrame(going); press(n);
+      const from = [...now], began = performance.now();
+      const step = (ms) => {
+        const t = still ? 1 : Math.min(1, Math.max(0, (ms - began) / 1600)), eased = t * t * (3 - 2 * t);
+        // Whole numbers go in whole steps, or lines would slide in from outside.
+        now = values.map((to, k) => (["Lines", "Copies"].includes(names[k]) ? Math.round(mix(from[k], to, eased)) : mix(from[k], to, eased)));
+        show();
+        if (t < 1) going = requestAnimationFrame(step);
+      };
+      going = requestAnimationFrame(step);
+    });
+    return [button, canvas, values];
+  });
+  const press = (n) => buttons.forEach(([button], k) => button.setAttribute("aria-pressed", String(k === n)));
+  press(1);
+  redraws.push(() => { show(); for (const [, canvas, values] of buttons) draw(canvas, it, values); });
+}
+const drawAll = () => redraws.forEach((redraw) => redraw());
+addEventListener("resize", drawAll); drawAll();
+}
+</script>
+</body>
+</html>

@@ -172,6 +172,25 @@ None is written with a word of the others. One medium holds them, and has the on
 
 Seen as it was made: with none shared the same three look laid on one another by chance, and shared they look one picture. Colours do most of that in a still, proportion next, so that on a beat the thread crosses at the mandala's middle and its edges; the beat can only be seen moving. A first thread, one line going from height to height, looked like a chart, and was thrown away. Whether a picture none of them has alone comes of it is for the owner to say, as is whether any two would do as well.
 
+### What the owner found of it
+
+"There's no harmony between these three, and two of them lack real expressive range": Bands and Thread. Sharing a beat, colors and proportions was matching, not harmony. Then: "Layering still is probably the point to refine. A visual output stands in frame 1."
+
+## Ways to layer (studies, not scenes)
+
+`docs/mockups/ways-to-layer.html`: the same two mandalas in 21 stills, one thing about how they are laid together changed at a time, for four pairs. By eye, as they were made, and still for the owner to judge:
+
+- What decides it is **light against dark**. Two quiet voices and an overlap much lighter than either read as one picture, even in one hue. All three equally light, it comes apart into pieces.
+- A plain front and back loses a voice, and see-through dulls both. An overlap with a **color of its own** keeps both and adds a third figure.
+- Drawn over and under by turns, filled petals were only cut up; it was left out.
+- Fine beside coarse works to about twice as many petals; at four times it is texture.
+
+`docs/mockups/two-mandalas.html`: six pairs, each lined up, turned a little, and with counts that do not divide. Lined up, what is between them is a figure as balanced as they are. Turned, it leans one way: the clearest pull there is. With counts that do not divide (7 on 12) it is lopsided, not a clash. A size off by a twentieth is hardly seen.
+
+**What appears lasts.** A shape between is known by which petals of each it lies in. Turning the second mandala 7.5 degrees, 93% or more of the yellow (by area) was still in shapes of the same petals for five of six pairs, and half for the sixth; from 0.9 to 1.1 times the size, 92% or more for all six. A new count changes which petals there are, and so all of them. `docs/mockups/shapes-between.html` uses that: a yellow shape struck, on the beat or by a finger, makes its petals in both mandalas answer. Set aside until a still holds by layering alone.
+
+`docs/mockups/bands-and-thread.html`: the two made again. Neither could overlap itself, so there was little either could become; now each does, by the mandala's rule (light and dark by turns), twelve types of each. They have not been put with the mandala again.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?
