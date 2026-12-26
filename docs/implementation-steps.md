@@ -6111,3 +6111,7 @@ Checked: each looked at on a desktop and at a phone's width (shapes-between fram
 ### Step 505: return or symmetry (the owner: "Make that and provide several test cases that test that principle")
 
 `docs/visual-grammar.md`, "Fit, inside symmetry" and "Return or symmetry". Not in the app. `docs/mockups/return-or-symmetry.html`: six cases for three properties, by letter. Checked at a phone's width, each case's path measured (the ones that never line up do not, and the paces are close); not on a real phone.
+
+### Step 506: mixing by relationship (the owner: "see how different instruments composite and mix together, given this idea of visual harmonics")
+
+`docs/visual-grammar.md`, "Mixing by relationship". Not in the app. `docs/mockups/mixing-by-relationship.html`: a flower, a ring and a braid with one rest where they touch, and five ways to leave it and return. Looked at still, at rest and apart, at a phone's width; not on a real phone.

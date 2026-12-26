@@ -258,6 +258,19 @@ What may follow, not tried: what instruments share is relationships (returning t
 
 What the hypothesis expects, written before the owner tried it: C pleases most of the four that go on, E least. If A pleases, regular return is harmony by itself, in memory. If B pleases more than A, symmetry counts for more. D should fulfil most of all, and F leave something owed. If stretch, size and turn come out in different orders, it is about the property and not a principle.
 
+## Mixing by relationship (a study, not a scene)
+
+The owner: "see how different instruments composite and mix together, given this idea of visual harmonics... Where there is some relationship that establishes a way to get satisfaction and a way to discern tension from balance, anticipation from release, and dissonance with congruency."
+
+`docs/mockups/mixing-by-relationship.html`: a flower, a ring and a braid, which share no shape and no property, in pairs or all three. What they share is a rest at which they touch: the flower's tips, the ring's edge, the top of the braid's middle eye. Each does one thing, grows and shrinks in its own way. Five cases by letter: A apart, and meet; B nothing to do with each other; C apart and meeting, then one is late; D as one; E one answers another.
+
+- **Congruent or dissonant** is whether they touch. Where two overlap is gold, so at rest the gold is whole petals, tips or a ring, and off it petals stick out and the gold is cut.
+- **Balance or tension** is how far they are from touching.
+- **Anticipation and release** need both time and a rest known already: C, once three meetings have taught it.
+- B holds the same instruments and colors with no meeting, so if it pleases as much, the relationship is not what does it.
+
+As stills, by eye, these mix far better than bands over a mandala: at rest each pair reads as one thing. Whether that is the shared rest or only better shapes is not known.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?
