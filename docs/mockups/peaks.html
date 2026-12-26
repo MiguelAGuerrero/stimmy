@@ -21,15 +21,25 @@
   canvas { display: block; width: 100%; margin: 8px 0; }
   #big { aspect-ratio: 1; }
   .plotted #big { width: 62%; margin: 0 auto 4px; }
-  #plot { height: 170px; }
+  #plot { height: 150px; }
   #numbers { display: none; }
   .plotted #numbers { display: block; }
+  #key, #plot { display: none; }
+  .plotted #key { display: flex; }
+  .plotted #plot { display: block; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
   th { font-weight: 400; color: var(--quiet); text-align: left; vertical-align: bottom; }
   th, td { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); }
   tr[aria-current=true] td { color: var(--warm); }
-  .key { display: flex; gap: 16px; font-size: 14px; }
+  .key { gap: 16px; font-size: 14px; }
   .key i { display: inline-block; width: 16px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+  input { display: block; width: 100%; height: 40px; margin: 0; accent-color: var(--warm); }
+  .step { display: grid; grid-template-columns: 56px 1fr 56px; gap: 8px; align-items: center; text-align: center; margin: 0 0 8px; font-variant-numeric: tabular-nums; }
+  .step button { touch-action: none; user-select: none; -webkit-user-select: none; }
+  #values { color: var(--quiet); font-size: 14px; }
+  #sizes { grid-template-columns: auto; align-items: center; }
+  #sizes button { min-height: 44px; font-size: 14px; }
+  #plot { touch-action: none; cursor: ew-resize; }
   #good { background: var(--panel); touch-action: manipulation; }
   #good:active { background: var(--warm); color: #221a10; }
   .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 12px; }
@@ -44,12 +54,15 @@
   <h1>Peaks</h1>
   <div class="set" id="mix"></div>
   <canvas id="big" role="img" aria-label="Instruments mixed, moving"></canvas>
+  <div class="key" id="key"></div>
+  <canvas id="plot" role="img" aria-label="How far each has grown or shrunk over the last seconds, with its peaks"></canvas>
+  <input id="time" type="range" min="0" step="any" value="0" aria-label="Time">
+  <div class="step"><button id="back" aria-label="One step back">◂</button><div><div id="now"></div><div id="values"></div></div><button id="on" aria-label="One step on">▸</button></div>
+  <div class="set" id="sizes" role="group" aria-label="Step"><span>Δt</span></div>
   <div class="set" id="cases"></div>
   <div class="set"><button id="good">Felt good</button></div>
   <div class="set"><button id="play"></button><button id="again">Restart</button><button id="reveal"></button></div>
   <div id="numbers">
-    <div class="key" id="key"></div>
-    <canvas id="plot" role="img" aria-label="How far each has grown or shrunk over the last seconds, with its peaks"></canvas>
     <h2>What you marked</h2>
     <table><thead><tr><th>As it happened</th><th>Marks</th><th>By chance</th></tr></thead><tbody id="marked"></tbody></table>
     <h2>The five</h2>
@@ -165,13 +178,13 @@ function momentsOf(name, letter) {
   kept.set(key, found);
   return found;
 }
-/** What a mark is of: the last thing to turn, from just after to the time a finger takes to answer. */
-function kindAt(name, letter, seconds) { return momentsOf(name, letter).moments.findLast((it) => it.at < seconds + 0.15 && it.at > seconds - 0.6)?.kind ?? "between"; }
+/** What a mark is of: the last thing to turn, from just after to the time a finger takes to answer. One made on a held frame is of that frame. */
+function kindAt(name, letter, seconds, exact = false) { return momentsOf(name, letter).moments.findLast((it) => it.at < seconds + 0.15 && it.at > seconds - (exact ? 0.15 : 0.6))?.kind ?? "between"; }
 const shares = new Map();
 /** How much of the time a mark made anywhere would be of each kind. */
-function chanceOf(name, letter) {
-  const key = name + letter;
-  if (!shares.has(key)) { const many = {}; for (let at = 1; at < 200; at += 0.1) { const kind = kindAt(name, letter, at); many[kind] = (many[kind] ?? 0) + 1 / 1990; } shares.set(key, many); }
+function chanceOf(name, letter, exact = false) {
+  const key = name + letter + exact;
+  if (!shares.has(key)) { const many = {}; for (let at = 1; at < 200; at += 0.1) { const kind = kindAt(name, letter, at, exact); many[kind] = (many[kind] ?? 0) + 1 / 1990; } shares.set(key, many); }
   return shares.get(key);
 }
 function numbersOf(name, letter) {
@@ -180,53 +193,69 @@ function numbersOf(name, letter) {
   return { aligned: aligned.length / some.length, touching: aligned.length ? meets.length / aligned.length : 0, between: !gaps.length ? "never" : high - low < 0.1 ? `${low.toFixed(1)} s` : `${low.toFixed(1)} to ${high.toFixed(1)} s` };
 }
 // ---- the plot
-const SPAN = 12;
+const SPAN = 12, NOW = 0.6;
+/** How long a case is scrubbed over: whole rounds of it, or a minute of the one that never comes round. */
+function lengthOf(letter) {
+  if (letter === "B") return 60;
+  const round = CASES[letter][1](0, MIXES[now.mix].length).reduce((all, [, long]) => all + long, 0);
+  return round * Math.ceil(SPAN / round);
+}
 function plot() {
   const canvas = $("plot"), much = Math.min(2, devicePixelRatio || 1), w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w) return;
   if (canvas.width !== Math.round(w * much)) { canvas.width = Math.round(w * much); canvas.height = Math.round(h * much); }
   const c = canvas.getContext("2d"), names = MIXES[now.mix], left = 52, right = w - 10, foot = h - 24, { moments, peaks } = momentsOf(now.mix, now.letter);
-  const X = (at) => right - ((time - at) / SPAN) * (right - left), Y = (x) => mix(foot - 8, 10, (x + 1) / 2);
+  const X = (at) => left + (NOW + (at - time) / SPAN) * (right - left), Y = (x) => mix(foot - 8, 10, (x + 1) / 2);
   c.setTransform(much, 0, 0, much, 0, 0); c.clearRect(0, 0, w, h);
   c.font = "12px ui-sans-serif, system-ui, sans-serif"; c.fillStyle = "#aca3b5"; c.textBaseline = "middle";
   for (const [x, name] of [[1, "Grown"], [0, "Rest"], [-1, "Shrunk"]]) c.fillText(name, 0, Y(x));
   c.strokeStyle = "#3b3449"; c.lineWidth = 1; c.beginPath(); c.moveTo(left, Y(0)); c.lineTo(right, Y(0)); c.stroke();
-  const seen = (at) => at <= time && at > time - SPAN;
+  const first = Math.max(0, time - NOW * SPAN), final = Math.min(lengthOf(now.letter), time + (1 - NOW) * SPAN), seen = (at) => at >= first && at <= final;
+  c.strokeStyle = "#f0cb84"; c.beginPath(); c.moveTo(X(time), 0); c.lineTo(X(time), h - 20); c.stroke();
   // Where all turn or rest: bright if touching.
   for (const it of moments) if (seen(it.at) && it.kind !== "alone") { c.strokeStyle = it.kind === "meet" ? "#efe6dc" : "#655c74"; c.lineWidth = it.kind === "meet" ? 2 : 1; c.beginPath(); c.moveTo(X(it.at), 4); c.lineTo(X(it.at), foot); c.stroke(); }
   names.forEach((name, k) => {
     const path = CASES[now.letter][1](k, names.length);
     c.strokeStyle = INSTRUMENTS[name].line; c.lineWidth = 2; c.lineJoin = "round"; c.beginPath();
-    for (let at = Math.max(0, time - SPAN); at <= time; at += 0.05) c.lineTo(X(at), Y(placeAt(path, at)));
+    for (let at = first; at <= final; at += 0.05) c.lineTo(X(at), Y(placeAt(path, at)));
     c.stroke();
     for (const it of peaks[k]) if (seen(it.at)) { c.fillStyle = INSTRUMENTS[name].line; c.strokeStyle = "#14121b"; c.lineWidth = 2; c.beginPath(); c.arc(X(it.at), Y(it.x), 5, 0, 7); c.fill(); c.stroke(); }
   });
   c.fillStyle = "#f0cb84";
-  for (const it of marks) if (it.mix === now.mix && it.letter === now.letter && seen(it.at)) { const x = X(it.at); c.beginPath(); c.moveTo(x, foot + 4); c.lineTo(x + 7, h - 4); c.lineTo(x - 7, h - 4); c.fill(); }
+  for (const it of marks) if (it.mix === now.mix && it.letter === now.letter && seen(it.at % lengthOf(it.letter))) { const x = X(it.at % lengthOf(it.letter)); c.beginPath(); c.moveTo(x, foot + 4); c.lineTo(x + 7, h - 4); c.lineTo(x - 7, h - 4); c.fill(); }
 }
 function row(into, cells, current = false) { const tr = document.createElement("tr"); if (current) tr.setAttribute("aria-current", "true"); for (const it of cells) { const td = document.createElement("td"); td.textContent = it; tr.append(td); } $(into).append(tr); }
 function tables() {
   $("marked").textContent = ""; $("five").textContent = ""; $("key").textContent = "";
   for (const [kind, name] of [...Object.entries(KINDS), ["between", "Nothing turning"]]) {
-    const by = marks.reduce((all, it) => all + (chanceOf(it.mix, it.letter)[kind] ?? 0), 0);
-    row("marked", [name, marks.filter((it) => kindAt(it.mix, it.letter, it.at) === kind).length, marks.length ? by.toFixed(1) : "0"]);
+    const by = marks.reduce((all, it) => all + (chanceOf(it.mix, it.letter, it.exact)[kind] ?? 0), 0);
+    row("marked", [name, marks.filter((it) => kindAt(it.mix, it.letter, it.at, it.exact) === kind).length, marks.length ? by.toFixed(1) : "0"]);
   }
   for (const letter in CASES) { const it = numbersOf(now.mix, letter), whole = (v) => `${Math.round(100 * v)}%`; row("five", [`${letter} ${CASES[letter][0]}`, whole(it.aligned), whole(it.touching), it.between], letter === now.letter); }
   for (const name of MIXES[now.mix]) { const it = document.createElement("span"), i = document.createElement("i"); i.style.background = INSTRUMENTS[name].line; it.append(i, name); $("key").append(it); }
 }
 // ---- the page
-const now = { mix: "Flower, ring", letter: "A" };
+const now = { mix: "Flower, ring", letter: "A", step: 1 / 60 };
 let time = 0, last = 0, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches, told = false, marks = [];
 try { marks = JSON.parse(localStorage.getItem("peaks-marks") ?? "[]"); } catch { marks = []; }
 const keep = () => { try { localStorage.setItem("peaks-marks", JSON.stringify(marks)); } catch { /* Kept for this visit only. */ } };
-const says = [], moved = () => draw(MIXES[now.mix], placesAt(MIXES[now.mix], now.letter, time));
+const says = [], signed = (x) => (Math.abs(x) < 0.005 ? "0.00" : (x > 0 ? "+" : "−") + Math.abs(x).toFixed(2));
+function moved() {
+  const names = MIXES[now.mix], places = placesAt(names, now.letter, time);
+  draw(names, places);
+  $("time").value = time;
+  $("now").textContent = `${time.toFixed(3)} s`;
+  $("values").textContent = names.map((name, k) => `${name} ${signed(places[k])}`).join("  ");
+  if (told) plot();
+}
 function shown() {
   for (const it of says) it();
   $("play").textContent = playing ? "Pause" : "Play";
   $("reveal").textContent = told ? "Hide peaks" : "Show peaks";
   $("good").textContent = marks.length ? `Felt good · ${marks.length}` : "Felt good";
   document.body.classList.toggle("plotted", told);
-  if (told) { tables(); plot(); }
+  $("time").max = lengthOf(now.letter);
+  if (told) tables();
   moved();
 }
 function choices(into, names, key) {
@@ -238,17 +267,48 @@ function choices(into, names, key) {
 }
 choices("mix", Object.keys(MIXES), "mix");
 choices("cases", Object.keys(CASES), "letter");
-$("play").addEventListener("click", () => { playing = !playing; shown(); });
+/** Goes to a time and holds there. */
+function scrub(to) { if (playing) { playing = false; shown(); } time = Math.min(lengthOf(now.letter), Math.max(0, to)); moved(); }
+$("time").addEventListener("input", () => scrub(+$("time").value));
+const STEPS = { "1/60 s": 1 / 60, "0.05 s": 0.05, "0.1 s": 0.1, "0.5 s": 0.5 };
+for (const name in STEPS) {
+  const it = document.createElement("button"); it.textContent = name; $("sizes").append(it);
+  says.push(() => it.setAttribute("aria-pressed", String(now.step === STEPS[name])));
+  it.addEventListener("click", () => { now.step = STEPS[name]; shown(); });
+}
+/** One step as it is pressed, and more while it is held. */
+function steps(id, way) {
+  let held = 0;
+  const go = () => scrub(time + way * now.step), stop = () => { clearTimeout(held); held = 0; };
+  const more = () => { go(); held = setTimeout(more, 90); };
+  $(id).addEventListener("pointerdown", (event) => { $(id).setPointerCapture(event.pointerId); go(); stop(); held = setTimeout(more, 400); });
+  for (const it of ["pointerup", "pointercancel", "lostpointercapture"]) $(id).addEventListener(it, stop);
+  $(id).addEventListener("keydown", (event) => { if (event.key === " " || event.key === "Enter") { event.preventDefault(); go(); } });
+  $(id).addEventListener("contextmenu", (event) => event.preventDefault());
+}
+steps("back", -1); steps("on", 1);
+// The plot itself is dragged through time.
+let from = null;
+$("plot").addEventListener("pointerdown", (event) => { $("plot").setPointerCapture(event.pointerId); from = { x: event.clientX, time }; scrub(time); });
+$("plot").addEventListener("pointermove", (event) => { if (from) scrub(from.time - ((event.clientX - from.x) / ($("plot").clientWidth - 62)) * SPAN); });
+for (const it of ["pointerup", "pointercancel"]) $("plot").addEventListener(it, () => { from = null; });
+$("play").addEventListener("click", () => { playing = !playing; if (playing && time >= lengthOf(now.letter)) time = 0; shown(); });
 $("again").addEventListener("click", () => { time = 0; playing = true; shown(); });
 $("reveal").addEventListener("click", () => { told = !told; shown(); });
 // As the finger lands, not as it lifts.
-const mark = () => { marks.push({ mix: now.mix, letter: now.letter, at: time }); keep(); shown(); };
+const mark = () => { marks.push({ mix: now.mix, letter: now.letter, at: time, exact: !playing }); keep(); shown(); };
 $("good").addEventListener("pointerdown", mark);
 $("good").addEventListener("keydown", (event) => { if (!event.repeat && (event.key === " " || event.key === "Enter")) mark(); });
 $("clear").addEventListener("click", () => { marks = []; keep(); shown(); });
 function frame(ms) {
   const step = Math.min(0.1, (ms - last) / 1000); last = ms;
-  if (playing) { time += step; moved(); if (told) plot(); }
+  if (playing) {
+    const whole = lengthOf(now.letter);
+    time += step;
+    // Round again, unseen; the one that does not come round stops.
+    if (time >= whole) { if (now.letter === "B") { time = whole; playing = false; shown(); } else time -= whole; }
+    moved();
+  }
   requestAnimationFrame(frame);
 }
 addEventListener("resize", shown); shown(); requestAnimationFrame(frame);

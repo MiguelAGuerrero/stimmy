@@ -279,6 +279,8 @@ The owner: "what are the extremes on these transformations, and what sort of sta
 
 What the paths say by themselves, before any mark: peaks line up all the time in A, C, D and E and almost never in B. So lined-up peaks tell related from unrelated. They do not tell tension from release: in A the peaks line up at both ends, furthest apart and touching, and only half are meetings. The guess to test is that satisfaction is a peak that lines up **and** touches; if marks fall as much on the far ends, lined-up peaks are enough.
 
+For trial and error (the owner: "navigate each frame by frame based on the inputs into the functions where I change delta time") time can be scrubbed, by a slider or by dragging the plot, or stepped by a Δt that is picked, with what each instrument is given at that moment. A mark made on a held frame counts for that frame alone.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?
