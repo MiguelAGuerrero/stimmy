@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Every interval between two voices</title>
+<meta name="claude:search" content="Two mandalas as two voices, one still and one turned a step at a time until its petals meet again, as an octave does. Thirteen stills in order, with shape, count, size and color all fixed. Switch between five pairs of shapes, press a still to see it large, or turn it by hand.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "The note is a turn").
+  A note is how far a mandala is turned. Turned by a whole petal it is itself
+  again, an octave; that is cut in twelve. Nothing else changes along a row.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #14121b; --panel: #1f1b29; --line: #3b3449; --ink: #efe6dc; --quiet: #aca3b5; --warm: #f0cb84; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 80px; }
+  h1 { font-size: 32px; line-height: 1.15; font-weight: 600; margin: 0 0 4px; }
+  p { margin: 0 0 16px; color: var(--quiet); max-width: 62ch; }
+  canvas { display: block; width: 100%; aspect-ratio: 1; }
+  .top { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px 40px; align-items: center; margin: 20px 0 32px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; max-width: 320px; margin-bottom: 16px; }
+  figure { margin: 0; } figcaption { color: var(--quiet); font-size: 14px; text-align: center; margin-top: 4px; }
+  label { display: grid; grid-template-columns: 84px 1fr; align-items: center; min-height: 44px; }
+  input { width: 100%; height: 44px; margin: 0; accent-color: var(--warm); }
+  .steps { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+  .steps button { line-height: 1.2; } .steps span { display: block; padding: 4px 0; font-variant-numeric: tabular-nums; }
+  .voices { display: flex; flex-wrap: wrap; gap: 8px; } .voices button { display: flex; gap: 4px; } .voices canvas { width: 56px; }
+  button { font: inherit; color: var(--ink); background: none; border: 2px solid transparent; border-radius: 12px; padding: 6px; cursor: pointer; }
+  button:hover { background: var(--panel); }
+  button[aria-pressed=true] { border-color: var(--warm); }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  @media (max-width: 700px) { .top { grid-template-columns: minmax(0, 1fr); } .steps { grid-template-columns: repeat(3, 1fr); gap: 4px; } .top { gap: 12px; } button { padding: 2px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Every interval between two voices</h1>
+  <p>Purple holds one note. Blue goes up a step at a time, until its petals meet purple's again at 12. Yellow is where both are light.</p>
+  <div class="voices" id="voices" role="group" aria-label="Voices"></div>
+  <div class="top">
+    <canvas id="big" role="img" aria-label="The two together"></canvas>
+    <div>
+      <div class="two">
+        <figure><canvas id="still"></canvas><figcaption>Holding</figcaption></figure>
+        <figure><canvas id="moved"></canvas><figcaption>Going up</figcaption></figure>
+      </div>
+      <label><span>Step</span><input id="step" type="range" min="0" max="12" step="0.05"></label>
+    </div>
+  </div>
+  <div class="steps" id="steps"></div>
+</main>
+<script>
+{
+// ---- the shapes: how wide, how pointed, where widest, how far out they start
+const PETALS = [0.62, 0.9, 0.55, 0.6], STAR = [1.1, 1, 0.5, 0.36], LOOPS = [0.8, 0.5, 0.5, 0.33];
+const FLOWER = [0.9, 0.8, 0.6, 0.5];
+/** The one that holds and the one that goes up, as many petals each, and how large the second is. */
+const VOICES = [
+  { still: [LOOPS, 6], moving: [LOOPS, 6], size: 1 },
+  { still: [STAR, 6], moving: [STAR, 6], size: 1 },
+  { still: [PETALS, 8], moving: [PETALS, 8], size: 1 },
+  { still: [STAR, 8], moving: [PETALS, 8], size: 0.9 },
+  { still: [LOOPS, 6], moving: [FLOWER, 6], size: 0.9 },
+];
+const FRAGMENT = `#version 300 es
+precision highp float;
+uniform float size, much, turn, countA, countB, only;
+uniform vec4 shapeA, shapeB;
+out vec4 color;
+const float PI = 3.14159265;
+vec3 oklch(float l, float c, float h) {
+  float a = c * cos(radians(h)), b = c * sin(radians(h));
+  vec3 m = vec3(l + 0.3963377774 * a + 0.2158037573 * b, l - 0.1055613458 * a - 0.0638541728 * b, l - 0.0894841775 * a - 1.2914855480 * b);
+  m = m * m * m;
+  vec3 rgb = clamp(vec3(4.0767416621 * m.x - 3.3077115913 * m.y + 0.2309699292 * m.z, -1.2684380046 * m.x + 2.6097574011 * m.y - 0.3413193965 * m.z, -0.0041960863 * m.x - 0.7034186147 * m.y + 1.7076147010 * m.z), 0.0, 1.0);
+  return mix(12.92 * rgb, 1.055 * pow(rgb, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, rgb));
+}
+// How many of a voice's shapes a point lies in.
+float lies(vec2 p, float n, vec4 shape) {
+  float width = shape.x, point = shape.y, from = mix(-0.75, 0.85, shape.w), tall = 1.0 - from, half_ = 0.5 * width * tall;
+  float r = length(p), way = atan(p.x, p.y), k = log(0.5) / log(shape.z), pixel = 2.0 * fwidth(p.x), many = 0.0;
+  for (int i = 0; i < 24; i++) {
+    if (float(i) >= n) break;
+    float a = way - float(i) * 2.0 * PI / n;
+    vec2 q = r * vec2(sin(a), cos(a));
+    float t = (q.y - from) / tall;
+    if (t <= 0.0 || t >= 1.0 || abs(q.x) > half_ + 6.0 * pixel) continue;
+    float up = pow(t, k), s = max(sin(PI * up), 1e-4), leans = clamp(cos(PI * up) * PI * k * up / t / tall, -0.12 / pixel, 0.12 / pixel), d;
+    if (point < 1.0) { float over = max(abs(q.x) / half_, 1e-4), bent = pow(over, 1.0 / point); d = (bent - s) / length(vec2(bent / over / point / half_, leans)); }
+    else { float w = half_ * pow(s, point); d = (abs(q.x) - w) / length(vec2(1.0, w * point * leans / s)); }
+    many += clamp(0.5 - d / pixel * 2.0, 0.0, 1.0);
+  }
+  return many;
+}
+// Light in an odd number of them, dark in an even: soft between.
+float light(float n) { return 1.0 - abs(mod(n, 2.0) - 1.0); }
+void main() {
+  vec2 p = (gl_FragCoord.xy / size * 2.0 - 1.0) * 1.03;
+  float c = cos(turn), s = sin(turn), a = lies(p, countA, shapeA), b = lies(vec2(c * p.x - s * p.y, s * p.x + c * p.y) / much, countB, shapeB);
+  if (only > 1.5) a = 0.0; else if (only > 0.5) b = 0.0;
+  float la = light(a), lb = light(b), in_ = min(1.0, a + b);
+  vec3 none = mix(vec3(0.078, 0.071, 0.106), oklch(0.2, 0.045, 290.0), in_);
+  color = vec4(mix(mix(none, oklch(0.42, 0.12, 297.0), la), mix(oklch(0.46, 0.09, 238.0), oklch(0.87, 0.1, 84.0), la), lb), 1.0);
+}`;
+const glass = document.createElement("canvas"), gl = glass.getContext("webgl2", { preserveDrawingBuffer: true });
+let program;
+if (gl) {
+  program = gl.createProgram();
+  for (const [kind, text] of [[gl.VERTEX_SHADER, "#version 300 es\nvoid main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0; gl_Position = vec4(p, 0.0, 1.0); }"], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+    const shader = gl.createShader(kind);
+    gl.shaderSource(shader, text); gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program); gl.useProgram(program);
+} else { const it = document.createElement("p"); it.textContent = "This page needs WebGL, which this browser has turned off."; document.querySelector("main").prepend(it); }
+/** Both, or `only` the still one (1) or the moving one (2). */
+function draw(canvas, { still, moving, size, turn, count = moving[1] }, only = 0) {
+  if (!gl || !canvas.clientWidth) return;
+  const wide = Math.min(1200, Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1)));
+  if (canvas.width !== wide) canvas.width = canvas.height = wide;
+  if (glass.width !== wide) glass.width = glass.height = wide;
+  gl.viewport(0, 0, wide, wide);
+  const set = (name, ...values) => gl[`uniform${values.length}f`](gl.getUniformLocation(program, name), ...values);
+  set("size", wide); set("much", size); set("turn", turn * Math.PI / 180); set("only", only);
+  set("countA", still[1]); set("countB", count); set("shapeA", ...still[0]); set("shapeB", ...moving[0]);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  canvas.getContext("2d").drawImage(glass, 0, 0);
+}
+
+const $ = (id) => document.getElementById(id);
+const add = (tag, into, text) => { const it = document.createElement(tag); if (text) it.textContent = text; into.append(it); return it; };
+let voices = VOICES[0], step = 0;
+/** The two, the second so many twelfths of a petal up. */
+const at = (steps, pair = voices) => ({ ...pair, turn: (steps / 12) * (360 / pair.still[1]) });
+const picks = VOICES.map((pair, n) => {
+  const button = add("button", $("voices")), canvases = [add("canvas", button), add("canvas", button)];
+  button.setAttribute("aria-label", `Voices ${n + 1}`);
+  button.addEventListener("click", () => { voices = pair; drawAll(); });
+  return [button, canvases, pair];
+});
+const stills = Array.from({ length: 13 }, (_, n) => {
+  const button = add("button", $("steps")), canvas = add("canvas", button);
+  add("span", button, String(n)); button.setAttribute("aria-label", `Step ${n}`);
+  button.addEventListener("click", () => { step = n; $("step").value = n; drawTop(); $("big").scrollIntoView({ block: "nearest", behavior: "smooth" }); });
+  return [button, canvas];
+});
+$("step").value = step;
+$("step").addEventListener("input", () => { step = +$("step").value; drawTop(); });
+function drawTop() {
+  draw($("big"), at(step)); draw($("still"), at(step), 1); draw($("moved"), at(step), 2);
+  stills.forEach(([button], n) => button.setAttribute("aria-pressed", String(n === step)));
+}
+function drawAll() {
+  for (const [button, [first, second], pair] of picks) { button.setAttribute("aria-pressed", String(pair === voices)); draw(first, at(0, pair), 1); draw(second, at(0, pair), 2); }
+  drawTop(); stills.forEach(([, canvas], n) => draw(canvas, at(n)));
+}
+addEventListener("resize", drawAll);
+drawAll();
+}
+</script>
+</body>
+</html>

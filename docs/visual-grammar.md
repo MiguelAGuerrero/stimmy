@@ -191,6 +191,12 @@ Seen as it was made: with none shared the same three look laid on one another by
 
 `docs/mockups/bands-and-thread.html`: the two made again. Neither could overlap itself, so there was little either could become; now each does, by the mandala's rule (light and dark by turns), twelve types of each. They have not been put with the mandala again.
 
+## The note is a turn (a study, not a scene)
+
+After a violin: the shape is the instrument, how far it is turned is the note, and how it moves is the bow (proposed to the owner, not yet answered). Turned by a whole petal it is itself again, an octave, here cut in twelve. `docs/mockups/intervals.html`: one voice holds and the other goes up a step at a time, nothing else changed, for five pairs of shapes with as many petals each.
+
+By eye: 0, 6 and 12 are settled, the only ones that are the same left and right. 1 and 2 (and 11 and 10) are the tense ones, all thin edges, nearly together and not. 3 to 5 lean. Two things are not as in music. Halfway is at rest, where a tritone is not. And a step up and a step down are one picture mirrored, so there are seven looks and not twelve. The turn alone gives rest, tension and leaning, and no richer kinds of interval.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?

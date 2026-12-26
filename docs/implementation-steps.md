@@ -6091,3 +6091,7 @@ Checked: type check, tests (`test/reed.test.ts`), build, `npm run scene`, pictur
 `docs/visual-grammar.md`, "Ways to layer". None is in the app. The ensemble of step 499 had no harmony, and Bands and Thread no range. `docs/mockups/ways-to-layer.html`: two mandalas laid together in 21 ways, for four pairs. `docs/mockups/two-mandalas.html`: six pairs, lined up, turned, and with counts that do not divide. `docs/mockups/bands-and-thread.html`: the two made again, twelve types of each. `docs/mockups/shapes-between.html`: a shape between two that takes a signal and changes both, set aside.
 
 Checked: each looked at on a desktop and at a phone's width (shapes-between frame by frame only). Not tried on a real phone; flashing not measured on shapes-between, the only one that moves by itself.
+
+### Step 501: every interval between two voices, in stills
+
+`docs/visual-grammar.md`, "The note is a turn". Not in the app. `docs/mockups/intervals.html`: thirteen steps from one petal to the next, with shape, count, size and color fixed, for five pairs. Checked on a desktop and at a phone's width, not on a real phone.
