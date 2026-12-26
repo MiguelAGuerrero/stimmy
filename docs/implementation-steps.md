@@ -6135,3 +6135,7 @@ Checked: each looked at on a desktop and at a phone's width (shapes-between fram
 ### Step 511: definitions, kept (the owner: "a running document that lists the concepts we're trying to establish and rigid definitions")
 
 A document of its own, linked at the top of `docs/visual-grammar.md`: definitions, statements with evidence for and against, the studies tied to them, and how the definitions changed. `docs/mockups/compose.html`, a canvas whose shapes ease to the nearest place where they meet another, is made and paused, not shown to the owner; checked only in part.
+
+### Step 512: ways to mix (the owner: "let's establish the two instruments we want to test")
+
+`docs/mockups/mixed.html`: two instruments, Discs and Bars, one instant played two ways, each mixed four ways, judged blind. See "Ways to mix" in `docs/visual-grammar.md`. Checked in a headless browser at 390 px: ten pictures, no errors, nothing wider than the screen. No answers yet.
