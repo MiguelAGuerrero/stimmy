@@ -283,6 +283,8 @@ For trial and error (the owner: "navigate each frame by frame based on the input
 
 **The owner's first 20 marks do not support the guess.** All turning or resting and touching: 1, where chance gives 0.9; so but apart: 2 against 1.0; one turning as others move: 2 against 3.2; nothing turning: 15 against 14.9. So neither peaks that line up, nor those that touch, were marked more than any other time. Worked back from the chance column (if all were of pairs): 14 to 18 of them were made on held frames, and 7 to 13 on B, the mix with no relationship. A held frame has no return in it, so this says little yet of time, and says that stills which please are found outside the shared rest. The page now shows the frames marked, and tells them also by whether the instruments were closing in and how far apart they were. Those tellings were added after the marks, so they can suggest and not prove.
 
+Export (the owner: "a clear export to capture the state of each capture"): each capture with its picture, mix, case and time, each instrument's value, size, speed and way, how long since its last peak and to its next, how far apart they are and whether closing in, and how it was marked. As one picture, as data, as text, or sent to where Claude can read it (the page's own store, its owner's alone).
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?

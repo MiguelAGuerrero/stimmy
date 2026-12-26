@@ -45,6 +45,8 @@
   #frames canvas { aspect-ratio: 1; margin: 0; }
   thead + tbody + thead th { padding-top: 24px; }
   textarea { width: 100%; height: 120px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 8px; font: 14px/1.4 ui-monospace, monospace; }
+  #said { margin: 0 0 8px; color: var(--quiet); font-size: 14px; }
+  #said:empty { display: none; }
   #good { background: var(--panel); touch-action: manipulation; }
   #good:active { background: var(--warm); color: #221a10; }
   .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 12px; }
@@ -67,6 +69,10 @@
   <div class="set" id="cases"></div>
   <div class="set"><button id="good">Felt good</button></div>
   <div class="set"><button id="play"></button><button id="again">Restart</button><button id="reveal"></button></div>
+  <h2>Export</h2>
+  <div class="set" id="exports"><button id="send" hidden>Send to Claude</button><button id="picture" hidden>Picture</button><button id="data" hidden>Data</button><button id="copy">Copy</button></div>
+  <p id="said" role="status"></p>
+  <textarea id="text" readonly aria-label="The captures as text" hidden></textarea>
   <div id="numbers">
     <h2>What you marked</h2>
     <div id="frames"></div>
@@ -74,8 +80,6 @@
       <thead><tr><th>Where they were going</th><th></th><th></th></tr></thead><tbody id="going"></tbody>
       <thead><tr><th>How far from each other</th><th></th><th></th></tr></thead><tbody id="near"></tbody>
       <thead><tr><th>As it was marked</th><th></th><th></th></tr></thead><tbody id="held"></tbody></table>
-    <div class="set" style="margin-top: 16px"><button id="copy">Copy marks</button></div>
-    <textarea id="text" readonly aria-label="Marks as text" hidden></textarea>
     <h2>The five</h2>
     <table><thead><tr><th></th><th>Peaks that line up</th><th>Touching as they do</th><th>From one meeting to the next</th></tr></thead><tbody id="five"></tbody></table>
     <div class="set" style="margin-top: 16px"><button id="clear">Clear marks</button></div>
@@ -145,8 +149,7 @@ function placeAt(steps, seconds) {
   return from;
 }
 const placesAt = (names, letter, seconds) => names.map((_, k) => placeAt(CASES[letter][1](k, names.length), seconds));
-function draw(names, places, canvas = $("big")) {
-  const w = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1));
+function draw(names, places, canvas = $("big"), w = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1))) {
   if (!w) return;
   if (canvas.width !== w) canvas.width = canvas.height = w;
   const c = canvas.getContext("2d"), all = names.map((name, k) => ({ ...INSTRUMENTS[name], drawn: INSTRUMENTS[name].path(w / 2, places[k]) }));
@@ -337,10 +340,60 @@ $("reveal").addEventListener("click", () => { told = !told; shown(); });
 const mark = () => { marks.push({ mix: now.mix, letter: now.letter, at: time, exact: !playing }); keep(); shown(); };
 $("good").addEventListener("pointerdown", mark);
 $("good").addEventListener("keydown", (event) => { if (!event.repeat && (event.key === " " || event.key === "Enter")) mark(); });
-$("copy").addEventListener("click", async () => {
-  const text = marks.map((it) => `${it.mix} | ${it.letter} | ${it.at.toFixed(3)} | ${it.exact ? "held" : "playing"}`).join("\n");
-  $("text").value = text; $("text").hidden = false; $("text").select();
-  try { await navigator.clipboard.writeText(text); $("copy").textContent = "Copied"; setTimeout(() => { $("copy").textContent = "Copy marks"; }, 1500); } catch { /* It is there, chosen, to copy by hand. */ }
+// ---- export: every capture with all there was to it at that moment
+const round = (v, to = 3) => Number(v.toFixed(to));
+/** A capture as data. Seconds are of the frame itself; `marked` is when the button went down. */
+function stateOf(it, k) {
+  const at = whenOf(it), names = MIXES[it.mix], paths = names.map((_, n) => CASES[it.letter][1](n, names.length)), { moments, peaks } = momentsOf(it.mix, it.letter), meets = moments.filter((m) => m.kind === "meet");
+  /** How long since the last of these, and until the next. */
+  const around = (all) => { const before = all.findLast((m) => m.at <= at), after = all.find((m) => m.at > at); return { since: before ? round(at - before.at) : null, until: after ? round(after.at - at) : null }; };
+  return {
+    capture: k + 1, mix: it.mix, case: it.letter, relationship: CASES[it.letter][0], seconds: round(at), marked: round(it.at), made: it.exact ? "Held still" : "Playing",
+    instruments: Object.fromEntries(names.map((name, n) => {
+      const value = placeAt(paths[n], at), speed = (placeAt(paths[n], at + 0.01) - value) / 0.01;
+      return [name, { value: round(value), size: `${Math.round(100 * (1 + GOES * value))}%`, speed: round(speed), going: Math.abs(speed) < 0.03 ? "still" : speed > 0 ? "growing" : "shrinking", peak: around(peaks[n]) }];
+    })),
+    apart: round(apartAt(it.mix, it.letter, at)), distance: nearAt(it.mix, it.letter, at), going: goingAt(it.mix, it.letter, at), turning: KINDS[kindAt(it.mix, it.letter, it.at, it.exact)] ?? "Nothing turning", meeting: around(meets),
+  };
+}
+const states = () => marks.map(stateOf);
+const linesOf = (it) => [`${it.capture}. ${it.mix} · ${it.case} · ${it.seconds.toFixed(2)} s`, ...Object.entries(it.instruments).map(([name, one]) => `${name} ${signed(one.value)} · ${one.size} · ${one.going}`), `${it.distance}, ${it.apart.toFixed(2)} apart`, it.going, it.turning, it.made];
+/** Every capture's picture beside its state, on one sheet. */
+function sheet() {
+  const all = states(), wide = 1080, card = 540, high = 300, rows = Math.ceil(all.length / 2), scale = Math.min(1, 15000 / (rows * high)), canvas = document.createElement("canvas"), one = document.createElement("canvas"), c = canvas.getContext("2d");
+  canvas.width = wide * scale; canvas.height = rows * high * scale; c.scale(scale, scale);
+  c.fillStyle = "#14121b"; c.fillRect(0, 0, wide, rows * high); c.textBaseline = "top";
+  all.forEach((it, k) => {
+    const x = (k % 2) * card, y = Math.floor(k / 2) * high;
+    draw(MIXES[it.mix], Object.values(it.instruments).map((n) => n.value), one, 260);
+    c.drawImage(one, x + 8, y + 20);
+    linesOf(it).forEach((line, n) => { c.fillStyle = n ? "#aca3b5" : "#efe6dc"; c.font = `${n ? 17 : 19}px ui-sans-serif, system-ui, sans-serif`; c.fillText(line, x + 276, y + 28 + n * 28, card - 284); });
+  });
+  return new Promise((done) => canvas.toBlob(done, "image/png"));
+}
+const tell = (text) => { $("said").textContent = text; };
+const asData = () => JSON.stringify({ study: "Peaks", exported: new Date().toISOString(), captures: states() }, null, 2);
+/** What a button does, once there is something to export, and what came of it. */
+const exporting = (id, does) => $(id).addEventListener("click", async () => {
+  if (!marks.length) return tell("Nothing marked yet");
+  try { tell(await does()); } catch { tell("That did not work"); }
+});
+exporting("copy", async () => {
+  $("text").value = states().map((it) => linesOf(it).join("\n")).join("\n\n"); $("text").hidden = false; $("text").select();
+  try { await navigator.clipboard.writeText($("text").value); return `Copied ${marks.length}`; } catch { return ""; }
+});
+const use = async (name) => { try { return (await window.claude?.use(name)) ?? null; } catch { return null; } };
+use("downloads").then((downloads) => {
+  if (!downloads) return;
+  $("picture").hidden = $("data").hidden = false;
+  exporting("picture", async () => { await downloads.save({ filename: "peaks-captures.png", data: await sheet() }); return "Picture saved"; });
+  exporting("data", async () => { await downloads.save({ filename: "peaks-captures.json", data: asData() }); return "Data saved"; });
+});
+// Kept with this page, which only its owner can open.
+use("db").then((db) => {
+  if (!db) return;
+  $("send").hidden = false;
+  exporting("send", async () => { tell("Sending"); await db.doc(`exports/${Date.now()}`).set(JSON.parse(asData())); return `Sent ${marks.length}`; });
 });
 $("clear").addEventListener("click", () => { marks = []; keep(); shown(); });
 function frame(ms) {
@@ -356,7 +409,7 @@ function frame(ms) {
 }
 addEventListener("resize", shown); shown(); requestAnimationFrame(frame);
 // For checking it from outside.
-window.study = { CASES, MIXES, momentsOf, numbersOf, chanceOf, kindAt };
+window.study = { states, sheet, CASES, MIXES, momentsOf, numbersOf, chanceOf, kindAt };
 }
 </script>
 </body>
