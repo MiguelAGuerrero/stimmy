@@ -6081,3 +6081,7 @@ Checked: type check, tests (`test/weave.test.ts`), build, `npm run scene`, its s
 - **Reed, played**: the first two lines of the Ode to Joy (`performance`).
 
 Checked: type check, tests (`test/reed.test.ts`), build, `npm run scene`, pictures of a scale, a slide, a tune, one note repeated, a chord a note at a time and a long note looked at, flashing. Not heard as it was made, nor tried on a real phone.
+
+### Step 499: studies for the visual grammar, silent and in the browser only (the owner: "We have to figure out the rules and limits for any virtual canvas")
+
+`docs/visual-grammar.md`. None is in the app. `docs/mockups/form-study.html`: Reed's form with four signals and one limit, nested, as a mandala, a fractal and both. `docs/mockups/mandala-levers.html`: good and bad on one symmetry, by seven levers, picked blind. `docs/mockups/mandala-instrument.html`: twelve inputs that act on one another, by one rule, overlaps are new shapes. `docs/mockups/ensemble.html`: three unlike instruments, alone and together, sharing a beat, colours and proportions or not.

@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A small ensemble</title>
+<meta name="claude:search" content="Three visual instruments, bands, a thread and a mandala, seen each alone and then played together in a silent piece just under a minute long. Switches take each one out, and three more choose whether they share a beat, colors and proportions.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "An ensemble"). Three
+  instruments with nothing in common in how they are made:
+
+    bands    ground: across all of it, no middle, slow
+    thread   lead: a line and its reflection, crossing on each beat, as far apart
+             between as the note says, let out from left to right
+    mandala  chords: one shape round a middle, in rings
+
+  Each is written without a word of the others. What they may share is said
+  outside them: one beat, one set of colours, and one proportion, which is how
+  much smaller a ring is than the next, how far apart the bands' edges are, and
+  how far apart the thread goes. What lies over what is another colour,
+  by the one rule the mandala has within itself.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #14121b; --panel: #1f1b29; --line: #3b3449; --ink: #efe6dc; --quiet: #aca3b5; --warm: #f0a07c; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 1120px; margin: 0 auto; padding: 28px 20px 64px; }
+  h1 { font-size: 32px; line-height: 1.15; font-weight: 600; margin: 0 0 4px; }
+  p { margin: 0 0 16px; color: var(--quiet); max-width: 62ch; }
+  canvas { display: block; width: 100%; aspect-ratio: 5 / 3; border-radius: 12px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 16px 40px; margin: 20px 0 32px; align-items: end; }
+  fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  legend { padding: 0 0 6px; color: var(--quiet); font-size: 14px; }
+  button { font: inherit; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 8px; min-height: 44px; padding: 0 16px; cursor: pointer; }
+  button[aria-pressed=true] { background: var(--warm); border-color: var(--warm); color: #201510; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .alone { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  figure { margin: 0; } figcaption { color: var(--quiet); margin-top: 6px; }
+  @media (max-width: 680px) { .alone { grid-template-columns: 1fr; } #all { aspect-ratio: 4 / 5; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>A small ensemble</h1>
+  <p>Three instruments that know nothing of each other, in one silent piece.</p>
+  <canvas id="all" role="img" aria-label="The three together"></canvas>
+  <div class="bar">
+    <fieldset id="who"><legend>Playing</legend></fieldset>
+    <fieldset id="what"><legend>Sharing</legend></fieldset>
+    <fieldset><button id="play">Pause</button></fieldset>
+  </div>
+  <div class="alone" id="alone"></div>
+</main>
+<script>
+{
+const FRAGMENT = `#version 300 es
+precision highp float;
+uniform vec2 size;
+uniform float ground, lead, chords;            // how much of each is there
+uniform float beatG, beatL, beatC;             // where each is in its own time, in beats
+uniform float starts, long_;                    // where the thread is let out, and how long a beat of it is
+uniform float hueG, hueL, hueC, spread, cut;
+uniform float repeats, turn, width, point, lean, reach, growth;
+uniform float edges[8], notes[16];
+out vec4 color;
+const float PI = 3.14159265;
+float pixel;
+vec3 oklch(float l, float c, float h) {
+  float a = c * cos(radians(h)), b = c * sin(radians(h));
+  vec3 m = vec3(l + 0.3963377774 * a + 0.2158037573 * b, l - 0.1055613458 * a - 0.0638541728 * b, l - 0.0894841775 * a - 1.2914855480 * b);
+  m = m * m * m;
+  vec3 rgb = clamp(vec3(4.0767416621 * m.x - 3.3077115913 * m.y + 0.2309699292 * m.z, -1.2684380046 * m.x + 2.6097574011 * m.y - 0.3413193965 * m.z, -0.0041960863 * m.x - 0.7034186147 * m.y + 1.7076147010 * m.z), 0.0, 1.0);
+  return mix(12.92 * rgb, 1.055 * pow(rgb, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, rgb));
+}
+
+const vec3 GROUND = vec3(0.078, 0.071, 0.106);
+const float HIGH = 0.78;
+// A beat: up at once and slowly down.
+float hit(float beat) { float t = fract(beat); return exp(-3.2 * t) * smoothstep(0.0, 0.12, t); }
+
+// How far inside a band a point is, 0 or 1: the bands lie the same above and below, and bend more the further out, so that none meets another.
+float bands(vec2 p) {
+  float bend = 1.0 + 0.09 * sin(p.x * 1.9 + beatG * PI / 8.0) + 0.05 * sin(p.x * 3.7 - beatG * PI / 4.0);
+  float y = abs(p.y) / bend, soft = pixel / bend, lies = 0.0;
+  for (int k = 0; k < 8; k += 2) {
+    float thick = mix(0.0, 1.0, ground), low = edges[k + 1], high = edges[k], middle = 0.5 * (low + high), half_ = 0.5 * (high - low) * thick;
+    lies += clamp((half_ - abs(y - middle)) / soft + 0.5, 0.0, 1.0) * step(0.001, thick);
+  }
+  return min(lies, 1.0);
+}
+// The thread: a line and itself upside down, crossing at each beat, as far apart between as the note says.
+float height(float beat) { float n = floor(beat); return notes[int(mod(n, 16.0))] * sin(PI * (beat - n)); }
+// How much a point is on it, and how much between the two.
+vec2 thread(vec2 p) {
+  float head = starts, beat = beatL - (head - p.x) / long_, close = smoothstep(0.0, 0.9, head - p.x) * lead;
+  if (p.x > head + 0.1 || lead < 0.001) return vec2(0.0);
+  float y = height(beat) * close, slope = (height(beat + 0.01) * close - y) / 0.01 / long_;
+  float off = (abs(p.y) - y) / sqrt(1.0 + slope * slope), fat = 0.008 + 0.012 * hit(beatL) * smoothstep(1.4, 0.0, head - p.x);
+  float on = p.x > head ? 0.0 : clamp((fat - abs(off)) / pixel + 0.5, 0.0, 1.0);
+  float bead = clamp((0.022 + 0.03 * hit(beatL) - length(p - vec2(head, 0.0))) / pixel + 0.5, 0.0, 1.0);
+  return vec2(max(on, bead) * min(1.0, lead * 3.0), p.x > head ? 0.0 : clamp(0.5 - off / pixel, 0.0, 1.0));
+}
+// How many of the mandala's shapes a point is in.
+float mandala(vec2 p) {
+  float r = length(p), way = atan(p.x, p.y), step_ = 2.0 * PI / repeats, k = log(0.5) / log(lean), lies = 0.0, outer = HIGH * chords;
+  if (chords < 0.001) return 0.0;
+  for (int ring = 0; ring < 5; ring++) {
+    // It opens from the middle outward, with the beat.
+    float opens = hit(beatC - 0.14 * float(4 - ring));
+    float to = outer, from = outer * mix(-0.75, 0.85, reach), tall = to - from, half_ = 0.5 * width * tall * (1.0 + 0.22 * opens);
+    if (r < length(vec2(max(abs(from), to), half_)) + pixel) {
+      float off = way - turn * step_ * float(ring), first = floor(off / step_ + 0.5);
+      for (int i = 0; i < 12; i++) {
+        float a = off - (first + float(i - 6)) * step_;
+        vec2 q = r * vec2(sin(a), cos(a));
+        float t = (q.y - from) / tall;
+        if (t <= 0.0 || t >= 1.0 || abs(q.x) > half_ + 4.0 * pixel) continue;
+        float up = pow(t, k), s = max(sin(PI * up), 1e-4), leans = clamp(cos(PI * up) * PI * k * up / t / tall, -0.12 / pixel, 0.12 / pixel), d;
+        if (point < 1.0) { float over = max(abs(q.x) / half_, 1e-4), bent = pow(over, 1.0 / point); d = (bent - s) / length(vec2(bent / over / point / half_, leans)); }
+        else { float w = half_ * pow(s, point); d = (abs(q.x) - w) / length(vec2(1.0, w * point * leans / s)); }
+        lies += clamp(0.5 - d / pixel, 0.0, 1.0);
+      }
+    }
+    outer *= growth;
+  }
+  return lies;
+}
+// Of so many shapes over one another, on a band or not.
+vec3 cell(float n, float band, float between) {
+  if (n < 0.5) return mix(mix(GROUND, oklch(0.27, 0.075, hueG), band), oklch(0.36 + 0.09 * band, 0.1, hueL), between);
+  n += floor(between + 0.5);
+  float many = min(n - 1.0, 14.0), odd = mod(n, 2.0);
+  float l = mix(0.38 + 0.5 * (1.0 - exp(-0.3 * many)), mix(0.24, 0.72, odd) + 0.02 * min(many, 6.0), cut);
+  float h = hueC + spread * (1.0 - exp(-0.45 * many));
+  vec3 off = oklch(l, mix(0.12, mix(0.06, 0.13, odd), cut), h), on = oklch(l + 0.12, 0.14, h + 0.45 * spread);
+  return mix(off, on, band);
+}
+void main() {
+  float side = min(size.x, size.y);
+  vec2 p = (gl_FragCoord.xy * 2.0 - size) / side;
+  pixel = 2.0 / side;
+  float n = mandala(p) + 1e-3, band = bands(p);
+  vec2 line = thread(p);
+  vec3 rgb = mix(mix(cell(floor(n), band, 0.0), cell(floor(n) + 1.0, band, 0.0), fract(n)), mix(cell(floor(n), band, 1.0), cell(floor(n) + 1.0, band, 1.0), fract(n)), line.y);
+  vec3 over = oklch(n < 0.5 ? 0.8 : 0.93, 0.1, hueL + 20.0 * band);
+  color = vec4(mix(rgb, over, line.x), 1.0);
+}`;
+const glass = document.createElement("canvas"), gl = glass.getContext("webgl2", { preserveDrawingBuffer: true });
+let program;
+if (gl) {
+  program = gl.createProgram();
+  for (const [kind, text] of [[gl.VERTEX_SHADER, "#version 300 es\nvoid main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0; gl_Position = vec4(p, 0.0, 1.0); }"], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+    const shader = gl.createShader(kind);
+    gl.shaderSource(shader, text); gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program); gl.useProgram(program);
+} else { const it = document.createElement("p"); it.textContent = "This page needs WebGL, which this browser has turned off."; document.querySelector("main").prepend(it); }
+const mix = (a, b, t) => a + (b - a) * t, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), ease = (t) => { const u = clamp(t, 0, 1); return u * u * (3 - 2 * u); };
+
+// ---- the piece: 64 beats round
+const BEAT = 0.8, LONG = 64, HIGH = 0.78, GROWTH = 0.66;
+/** Four bars of four, two each: a hue, and how the mandala stands for it. */
+const CHORDS = [
+  { hue: 268, spread: 62, turn: 0.5, width: 0.62, point: 0.9, lean: 0.55, reach: 0.6, cut: 0 },
+  { hue: 300, spread: 58, turn: 0.5, width: 0.7, point: 0.7, lean: 0.5, reach: 0.45, cut: 0.15 },
+  { hue: 345, spread: 55, turn: 0.18, width: 0.55, point: 1.35, lean: 0.5, reach: 0.4, cut: 0.75 },
+  { hue: 235, spread: 70, turn: 0.5, width: 1.05, point: 0.75, lean: 0.6, reach: 0.62, cut: 0.35 },
+];
+/** How far apart it goes in each beat: the size of which of the mandala's rings, the largest 3. */
+const TUNE = [1, 2, 3, 2, 1, 1, 3, 2, 1, 2, 3, 3, 2, 1, 2, 1];
+/** When each is there: comes in, and goes. */
+const THERE = { bands: [[0, 60]], thread: [[8, 64]], mandala: [[16, 58]] };
+const there = (name, beat) => Math.max(...THERE[name].map(([from, to]) => ease((beat - from) / 4) * (1 - ease((beat - to) / 4))));
+function chordAt(beat) {
+  const at = ((beat % 32) + 32) % 32, n = Math.floor(at / 8), into = ease((at % 8) / 1.6);
+  const [was, is] = [CHORDS[(n + 3) % 4], CHORDS[n]];
+  return Object.fromEntries(Object.keys(is).map((key) => {
+    const to = key === "hue" ? was.hue + ((is.hue - was.hue + 540) % 360) - 180 : is[key];
+    return [key, mix(was[key], to, into)];
+  }));
+}
+const NAMES = ["Bands", "Thread", "Mandala"], SHARES = ["Beat", "Colors", "Proportions"];
+const on = { Bands: 1, Thread: 1, Mandala: 1, Beat: 1, Colors: 1, Proportions: 1 }, now = { ...on };
+/** How far out the kth height is by the one proportion, and by one of its own. */
+const heightOf = (k) => (k === 0 ? 0 : Math.sign(k) * mix([0, 0.17, 0.36, 0.93][Math.abs(k)], HIGH * GROWTH ** (3 - Math.abs(k)), now.Proportions));
+const places = new Map();
+function draw(canvas, time, only) {
+  if (!gl || !canvas.clientWidth) return;
+  const many = Math.min(2, devicePixelRatio || 1, 1300 / canvas.clientWidth), w = Math.round(canvas.clientWidth * many), h = Math.round(canvas.clientHeight * many);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  if (glass.width !== w || glass.height !== h) { glass.width = w; glass.height = h; }
+  gl.viewport(0, 0, w, h);
+  const place = (name) => { if (!places.has(name)) places.set(name, gl.getUniformLocation(program, name)); return places.get(name); };
+  const set = (name, value) => gl.uniform1f(place(name), value);
+  const beat = time / BEAT, round = beat % LONG;
+  // Each in its own time, unless they share one.
+  const own = (rate, late) => mix(beat * rate + late, beat, now.Beat);
+  const beats = { bands: own(0.71, 1.3), thread: own(1.27, 0.4), mandala: own(0.86, 2.1) };
+  const chord = chordAt(beats.mandala), other = chordAt(beats.bands);
+  const much = (name, label) => (only ? Number(only === label) : now[label] * there(name, round));
+  gl.uniform2f(place("size"), w, h);
+  set("ground", much("bands", "Bands")); set("lead", much("thread", "Thread")); set("chords", much("mandala", "Mandala"));
+  set("beatG", beats.bands); set("beatL", beats.thread); set("beatC", beats.mandala);
+  set("hueC", chord.hue); set("spread", chord.spread); set("cut", chord.cut);
+  set("hueG", mix(other.hue + 215, chord.hue - 15, now.Colors)); set("hueL", mix(130, chord.hue + chord.spread + 30, now.Colors));
+  // Shared, a beat of the thread is as long as the mandala is from middle to edge, so on the beat it crosses at both.
+  const side = w / Math.min(w, h);
+  set("long_", mix(1.02, HIGH, now.Proportions)); set("starts", mix(side * 0.7, side > 1.59 ? 2 * HIGH : HIGH, now.Proportions));
+  set("repeats", 12); set("growth", GROWTH);
+  for (const name of ["turn", "width", "point", "lean", "reach"]) set(name, chord[name]);
+  gl.uniform1fv(place("edges"), Array.from({ length: 8 }, (_, k) => mix([2.6, 2.1, 1.7, 1.22, 1.02, 0.6, 0.43, 0.12][k], HIGH * GROWTH ** (k - 3), now.Proportions)));
+  gl.uniform1fv(place("notes"), TUNE.map(heightOf));
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  canvas.getContext("2d").drawImage(glass, 0, 0);
+}
+
+const $ = (id) => document.getElementById(id);
+const add = (tag, into, text) => { const it = document.createElement(tag); if (text) it.textContent = text; into.append(it); return it; };
+let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches, time = playing ? 0 : 27 * BEAT, last = 0;
+for (const [id, names] of [["who", NAMES], ["what", SHARES]]) for (const name of names) {
+  const button = add("button", $(id), name);
+  const show = () => button.setAttribute("aria-pressed", String(on[name] === 1));
+  button.addEventListener("click", () => { on[name] = 1 - on[name]; show(); if (!playing) { now[name] = on[name]; drawAll(); } });
+  show();
+}
+const alone = NAMES.map((name) => { const it = add("figure", $("alone")), canvas = add("canvas", it); add("figcaption", it, name); return [name, canvas]; });
+const inView = (it) => { const { top, bottom } = it.getBoundingClientRect(); return bottom > 0 && top < innerHeight; };
+function drawAll() {
+  if (inView($("all"))) draw($("all"), time);
+  for (const [name, canvas] of alone) if (inView(canvas)) draw(canvas, time, name);
+}
+const says = () => { $("play").textContent = playing ? "Pause" : "Play"; };
+$("play").addEventListener("click", () => { playing = !playing; says(); });
+function frame(ms) {
+  const step = Math.min(0.1, (ms - last) / 1000); last = ms;
+  if (playing) {
+    time += step;
+    for (const name of Object.keys(on)) now[name] += (on[name] - now[name]) * Math.min(1, step * 4);
+    drawAll();
+  }
+  requestAnimationFrame(frame);
+}
+addEventListener("resize", drawAll); addEventListener("scroll", () => { if (!playing) drawAll(); }, { passive: true });
+says(); drawAll(); requestAnimationFrame(frame);
+window.study = { draw, now, on, BEAT };
+}
+</script>
+</body>
+</html>

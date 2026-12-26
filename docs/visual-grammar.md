@@ -158,6 +158,20 @@ Twelve inputs: repeats, rings, step (how far each ring is turned from the last);
 
 Twelve types of it, each unlike the rest, go into one another without a jump, but for the repeats, which fade from a number to the next. Set at random it is mostly good to look at, and where it is not it is sparse, or full of shapes pressed to one light mass in the middle: many repeats, wide, with overlaps built up.
 
+## An ensemble (a study, not a scene)
+
+`docs/mockups/ensemble.html`. The owner: each of these is one instrument, and visual harmony comes as instruments are stacked and played together. So three that are nothing alike in how they are made, each seen alone and then together, in a silent piece of 64 beats:
+
+| Instrument | Its part | What it is |
+|---|---|---|
+| Bands | ground | across all of it, with no middle, slow |
+| Thread | lead | a line and its reflection, crossing on each beat, a note how far apart they go between |
+| Mandala | chords | one shape round a middle; a chord a stance of its shape, and a hue |
+
+None is written with a word of the others. One medium holds them, and has the one rule the mandala has within itself: what lies over what is another colour. What they may share is said outside them, each with a switch: one **beat**, one set of **colours**, one **proportion** (a ring to the next, one band's edge to the next, how far apart the thread goes, and a beat of the thread as long as the mandala is from middle to edge).
+
+Seen as it was made: with none shared the same three look laid on one another by chance, and shared they look one picture. Colours do most of that in a still, proportion next, so that on a beat the thread crosses at the mandala's middle and its edges; the beat can only be seen moving. A first thread, one line going from height to height, looked like a chart, and was thrown away. Whether a picture none of them has alone comes of it is for the owner to say, as is whether any two would do as well.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?
