@@ -360,6 +360,33 @@ only the steps can tell them apart; 3 of 12 are right by chance. The steps are
 even in how far things go, not measured as even to the eye. If the four can be
 told on all three, the steps are a scale in common.
 
+## Where they meet
+
+The owner: "apply principles of alignment across these three otherwise separate
+components, see if we can compute where they meet visually or over time, and
+allow this to be the serving hypothesis for limits and range of expression", all
+movement eased. Distilled: an instrument's notes are not chosen but found, where
+it lines up with the others. Those places are its limits and its range; moving
+between them is tension, and arriving together is harmony. (Sethares computes a
+scale from a sound's own partials in the same way.)
+
+`docs/mockups/where-they-meet.html` lays the three of the score over one another.
+How much two line up is how long their outlines run along each other, within
+about two pixels and in the same direction. That is worked out for every pair of
+positions, and each instrument's stops are the tops of its curve with the others
+where they are. With the others at home, home among them: the edge has five (0,
+0.75, 1.3, 2.75, 3.3 of 4), the bars five (0, 0.95, 1.85, 2.8, 3.75), the rings
+three (0, 2, 3). They are unevenly spaced, and the bars' and the rings' move as
+the other moves, so what one can play depends on the rest, as in a chord. The edge
+and the rings hardly meet at all. The bars and the rings always line up somewhat,
+arcs along flat sides, and their tops are low over that.
+
+One phrase is played two ways, A and B, eased throughout: stopping at meetings
+(1.05 to 1.17 on the measure) and each instrument stopping 0.35 to one side
+(0.54 to 0.69), with the same order and times. Whether the eye tells them apart,
+and likes one, is what is asked. The measure is ours and counts outlines only: not
+fit, centers, weight or negative space.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?

@@ -6127,3 +6127,7 @@ Checked: each looked at on a desktop and at a phone's width (shapes-between fram
 ### Step 509: a score (the owner: "let's develop a score, and try to interpret it")
 
 `docs/visual-grammar.md`, "What an instrument is, and a score". Not in the app. `docs/mockups/score.html`: a score in five steps from home, written by touch, played by three unlike pictures, and a test of whether four like scores can be told apart on each. No answers of the owner's yet. Checked at a phone's width; not on a real phone.
+
+### Step 510: where they meet (the owner: "see if we can compute where they meet visually or over time")
+
+`docs/visual-grammar.md`, "Where they meet". Not in the app. `docs/mockups/where-they-meet.html`: how much the score's three instruments line up at every position, each dragged along its curve and stopping at its tops, and one phrase that lands on the meetings or just misses them. No answer of the owner's yet. Checked at a phone's width; not on a real phone.
