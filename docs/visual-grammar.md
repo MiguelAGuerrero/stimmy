@@ -292,6 +292,8 @@ Export (the owner: "a clear export to capture the state of each capture"): each 
 
 So there may be two harmonies: arriving, in time, and composition, in the frame. Limits: one person who knew the guess, few marks, the plot perhaps in view, and the window of 0.25 s seen only after.
 
+The owner: "compositionally, the flower and braid didn't really resonate so much with me." It has 2 of the marks, none held; ring and braid 10 held, flower and ring 3, all three 4. A guess, not tried: two mix as far as the parts of one each have a counterpart in the other. Six tips meet the ring; two meet the braid and four point at nothing. A ring, having no direction, may join two that do not fit alone.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?
