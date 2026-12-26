@@ -6146,4 +6146,8 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 
 ### Step 514: fit and balance (the owner: "finer grain captures over principles so that it's not an all or nothing")
 
-`docs/mockups/fit-and-balance.html`: three things changed each by itself, four ratings in five steps. See "Fit and balance" in `docs/visual-grammar.md`. Checked in a headless browser at 390 px, and the edges' misses measured. No answers yet.
+`docs/mockups/fit-and-balance.html`: three things changed each by itself, four ratings in five steps. See "Fit and balance" in `docs/visual-grammar.md`. Checked in a headless browser at 390 px, and the edges' misses measured. The owner's answers: balance raised Harmony by 1.5 steps of 5; anchoring did not, though its discs also stood out further, so it was not a fair test.
+
+### Step 515: one span, an instrument to play (the owner: the bars don't vary with respect to the circles)
+
+`docs/mockups/span.html`: discs that together are as wide as the bars, and bars that end where the discs over them do, each rule one to turn off. See "One span" in `docs/visual-grammar.md`. Checked in a headless browser at 390 px, and the rule on 200,000 random moves.

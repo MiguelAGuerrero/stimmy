@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>One span</title>
+<meta name="claude:search" content="A first instrument to play: discs placed, moved and sized over four bars, which together always reach exactly as wide as the bars, while each bar ends where the discs over it end.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  An instrument for the visual grammar (docs/visual-grammar.md, "One span").
+  Its rule: the discs together reach exactly as far as the bars do, left and right.
+  Theirs, when they answer: each bar reaches exactly as far up and down as the discs over it.
+  The finger always has its way with the disc it holds; the others make up the rest.
+-->
+<style>
+  :root { color-scheme: light; --ground: #f3eee3; --ink: #2b2620; --line: #b9af9d; --gold: #f0b03c; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 560px; margin: 0 auto; padding: 16px 16px 32px; }
+  h1 { font-size: 24px; line-height: 1.2; font-weight: 600; margin: 0 0 8px; }
+  canvas { display: block; width: 100%; aspect-ratio: 1; touch-action: none; user-select: none; -webkit-user-select: none; margin: 0 0 12px; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 8px; }
+  button { font: inherit; color: inherit; background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 48px; padding: 0 4px; cursor: pointer; touch-action: manipulation; }
+  button[aria-pressed=true] { background: var(--gold); border-color: var(--gold); }
+  button:disabled { opacity: 0.35; cursor: default; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  p { margin: 0; min-height: 24px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>One span</h1>
+  <canvas id="big" role="img" aria-label="Discs over four bars"></canvas>
+  <div class="set"><button id="undo">Undo</button><button id="remove">Remove</button><button id="clear">Clear</button></div>
+  <div class="set"><button id="rule" aria-pressed="true">Discs fit bars</button><button id="answer" aria-pressed="true">Bars fit discs</button></div>
+  <div class="set"><button id="send" hidden>Send to Claude</button></div>
+  <p id="said" role="status"></p>
+</main>
+<script>
+{
+const $ = (id) => document.getElementById(id), KEY = "one-span";
+// ---- measured in bars' widths: four bars, from -3.5 to 3.5
+const BARS = [-3, -1, 1, 3], END = 3.5, TALL = 4.9, VIEW = 5.5, LEAST = 0.4, NEW = 1.2, NEAR = 1e-6;
+const held = (v, low, high) => Math.min(high, Math.max(low, v)), copy = (all) => all.map((it) => ({ ...it }));
+const reach = (all) => [Math.min(...all.map((it) => it.x - it.r)), Math.max(...all.map((it) => it.x + it.r))];
+/** The discs under the rule. `mine` is the one in hand: as it is moved it keeps its place, as it is sized its size. */
+function ruled(discs, mine = null, sizing = false) {
+  const all = copy(discs), it = mine === null ? null : all[mine], others = all.filter((other) => other !== it);
+  for (const one of all) {
+    one.r = held(one.r, LEAST, END);
+    if (one === it && !sizing) { one.x = held(one.x, LEAST - END, END - LEAST); one.r = Math.min(one.r, END - Math.abs(one.x)); }
+    else one.x = held(one.x, one.r - END, END - one.r);
+  }
+  if (all.length === 1) { all[0].x = 0; all[0].r = END; }
+  if (all.length < 2) return all;
+  const [low, high] = reach(all), left = low > NEAR - END, right = high < END - NEAR;
+  if (!left && !right) return all;
+  const to = (one, side) => { one.x = side * (END - one.r); };
+  if (it && others.length === 1) {
+    // Two only: the one in hand has the end it is nearer, the other the other.
+    const side = it.x < 0 ? -1 : 1;
+    if (sizing) to(it, side); else it.r = END - Math.abs(it.x);
+    if (Math.abs(it.x) + it.r < END + NEAR && it.r < END - NEAR) to(others[0], -side);
+    return all;
+  }
+  // The nearest to each end left empty goes to it; one disc never has to go to both.
+  const near = (side, but) => others.filter((one) => one !== but).sort((a, b) => side * (b.x - a.x) + b.r - a.r)[0];
+  if (left && right) { const a = near(-1), b = near(1); if (a !== b) { to(a, -1); to(b, 1); } else if (a.x < 0) { to(a, -1); to(near(1, a), 1); } else { to(a, 1); to(near(-1, a), -1); } }
+  else {
+    const side = left ? -1 : 1, keeps = [it, ...others].filter((one) => one && Math.abs(one.x - side * (one.r - END)) < NEAR);
+    to(near(side, keeps.length === 1 ? keeps[0] : null), side);
+  }
+  return all;
+}
+/** Each bar's top and foot: where the discs over it end, or its whole length where it does not answer or has none over it. */
+const lengths = (all) => BARS.map((x) => {
+  let top = TALL, foot = -TALL;
+  for (const it of all) { const off = Math.max(0, Math.abs(it.x - x) - 0.5); if (off < it.r - 0.01) { const h = Math.sqrt(it.r ** 2 - off ** 2); top = Math.min(top, it.y - h); foot = Math.max(foot, it.y + h); } }
+  return answer && foot > top ? [top, foot] : [-TALL, TALL];
+});
+// ---- what is there, and what is shown on its way to it
+let discs = [], seen = [], past = [], chosen = null, rule = true, answer = true, hand = null;
+try { discs = JSON.parse(localStorage.getItem(KEY) ?? "[]"); } catch { /* Begins with none. */ }
+seen = copy(discs);
+let bars = BARS.map(() => [0, 0]);
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(discs)); } catch { /* Kept for this visit only. */ } };
+/** None goes past the bars' whole length, up or down. */
+const under = (list, mine, sizing) => (rule ? ruled(list, mine, sizing) : copy(list)).map((it) => { const r = Math.min(it.r, TALL); return { ...it, r, y: held(it.y, r - TALL, TALL - r) }; });
+function paint() {
+  const canvas = $("big"), w = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1)); if (!w) return;
+  if (canvas.width !== w) canvas.width = canvas.height = w;
+  const c = canvas.getContext("2d"), s = w / 2 / VIEW, path = new Path2D(), stripes = new Path2D();
+  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = "#f3eee3"; c.fillRect(0, 0, w, w); c.setTransform(s, 0, 0, s, w / 2, w / 2);
+  for (const it of seen) { path.moveTo(it.x + it.r, it.y); path.arc(it.x, it.y, it.r, 0, 2 * Math.PI); }
+  BARS.forEach((x, i) => stripes.rect(x - 0.5, bars[i][0], 1, bars[i][1] - bars[i][0]));
+  c.fillStyle = "#5492c8"; c.fill(stripes); c.fillStyle = "#f0b03c"; c.fill(path);
+  c.save(); c.clip(path); c.fillStyle = "#4f652f"; c.fill(stripes); c.restore();
+}
+function buttons() { $("undo").disabled = !past.length; $("remove").disabled = chosen === null; $("clear").disabled = !discs.length; $("rule").setAttribute("aria-pressed", String(rule)); $("answer").setAttribute("aria-pressed", String(answer)); }
+const changed = (now, next) => { past.push(copy(discs)); if (past.length > 100) past.shift(); discs = now; chosen = next; keep(); buttons(); };
+let last = 0;
+function frame(now) {
+  const t = 1 - Math.exp(-Math.min(50, now - last) / 45); last = now;
+  while (seen.length < discs.length) seen.push({ ...discs[seen.length], r: 0 });
+  seen.length = discs.length;
+  discs.forEach((it, i) => { const mine = hand && hand.at === i; for (const k of ["x", "y", "r"]) { const off = it[k] - seen[i][k]; seen[i][k] = (mine && k !== "r") || Math.abs(off) < 0.002 ? it[k] : seen[i][k] + off * t; } });
+  bars = lengths(seen).map((to, i) => to.map((v, k) => { const off = v - bars[i][k]; return Math.abs(off) < 0.002 ? v : bars[i][k] + off * Math.sqrt(t); }));
+  paint(); requestAnimationFrame(frame);
+}
+// ---- by touch: a tap puts a disc there; a drag moves one, sizes it by its edge, or draws a new one where there is none
+const spot = (event) => { const box = $("big").getBoundingClientRect(); return [((event.clientX - box.left) / box.width * 2 - 1) * VIEW, ((event.clientY - box.top) / box.height * 2 - 1) * VIEW]; };
+const far = (it, [x, y]) => Math.hypot(it.x - x, it.y - y);
+function grabbed(at) {
+  const edge = discs.map((it, i) => [Math.abs(far(it, at) - it.r), i]).filter(([off, i]) => off < Math.min(0.35, discs[i].r * 0.4)).sort((a, b) => a[0] - b[0])[0];
+  if (edge) return { at: edge[1], sizing: true };
+  const inside = discs.map((it, i) => [it.r, i]).filter(([r, i]) => far(discs[i], at) < r).sort((a, b) => a[0] - b[0])[0];
+  return inside ? { at: inside[1], sizing: false } : null;
+}
+$("big").addEventListener("pointerdown", (event) => { if (hand) return; $("big").setPointerCapture(event.pointerId); hand = { id: event.pointerId, from: spot(event), px: [event.clientX, event.clientY], was: copy(discs), before: copy(discs), at: -1, moved: false }; });
+$("big").addEventListener("pointermove", (event) => {
+  if (hand?.id !== event.pointerId) return;
+  const at = spot(event);
+  if (!hand.moved) {
+    if (Math.hypot(event.clientX - hand.px[0], event.clientY - hand.px[1]) < 8) return;
+    hand.moved = true; const got = grabbed(hand.from);
+    if (got) Object.assign(hand, got); else { hand.was.push({ x: hand.from[0], y: hand.from[1], r: LEAST }); hand.at = hand.was.length - 1; hand.sizing = true; }
+  }
+  // Always from how it was when touched, so what gave way comes back.
+  const list = copy(hand.was), it = list[hand.at];
+  if (hand.sizing) it.r = Math.max(LEAST, it.r + far(hand.was[hand.at], at) - far(hand.was[hand.at], hand.from)); else { it.x += at[0] - hand.from[0]; it.y = held(it.y + at[1] - hand.from[1], -TALL, TALL); }
+  discs = under(list, hand.at, hand.sizing);
+});
+$("big").addEventListener("pointerup", (event) => {
+  if (hand?.id !== event.pointerId) return;
+  const { was, before, moved, from, at } = hand, now = moved ? discs : under([...was, { x: from[0], y: held(from[1], -TALL, TALL), r: NEW }], was.length, false);
+  discs = before; hand = null;
+  changed(now, moved ? at : was.length);
+});
+$("big").addEventListener("pointercancel", (event) => { if (hand?.id === event.pointerId) { discs = hand.before; hand = null; } });
+$("undo").addEventListener("click", () => { discs = past.pop() ?? discs; discs = under(discs); chosen = null; keep(); buttons(); });
+$("remove").addEventListener("click", () => { const i = chosen; seen.splice(i, 1); changed(under(discs.filter((_, k) => k !== i)), null); });
+$("clear").addEventListener("click", () => changed([], null));
+$("rule").addEventListener("click", () => { rule = !rule; if (rule) changed(under(discs), chosen); buttons(); });
+$("answer").addEventListener("click", () => { answer = !answer; buttons(); });
+buttons(); requestAnimationFrame(frame);
+// For checking it from outside.
+window.study = { ruled, reach, get discs() { return discs; }, get bars() { return bars; }, lengths, get past() { return past; }, END };
+(async () => {
+  let db = null; try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  $("send").hidden = false;
+  $("send").addEventListener("click", async () => { if (!discs.length) return; $("said").textContent = "Sending"; try { await db.doc(`compositions/${Date.now()}`).set({ sent: new Date().toISOString(), discsFit: rule, barsFit: answer, discs: copy(discs) }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Not sent"; } });
+})();
+}
+</script>
+</body>
+</html>
