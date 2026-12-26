@@ -6107,3 +6107,7 @@ Checked: each looked at on a desktop and at a phone's width (shapes-between fram
 ### Step 504: two instruments on the same steps, how far a mandala bends, and what holds still
 
 `docs/visual-grammar.md`, the sections of those names. None is in the app. `docs/mockups/two-instruments.html`: angle and color carry over from mandalas to bands, size does not. `docs/mockups/how-far-it-bends.html`: a mandala shaped on a pad, with the lines where its overlaps change. `docs/mockups/what-holds-still.html`: from the owner, that a transition did not feel broken since size and shape stayed the same; the measure of the scales is of stills only; and that stretch was the tensest, since it changes the petals and the outline at once, each of which can be moved alone. Checked at a phone's width and on a desktop, not on a real phone.
+
+### Step 505: return or symmetry (the owner: "Make that and provide several test cases that test that principle")
+
+`docs/visual-grammar.md`, "Fit, inside symmetry" and "Return or symmetry". Not in the app. `docs/mockups/return-or-symmetry.html`: six cases for three properties, by letter. Checked at a phone's width, each case's path measured (the ones that never line up do not, and the paces are close); not on a real phone.

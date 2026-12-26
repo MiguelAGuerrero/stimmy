@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Return or symmetry</title>
+<meta name="claude:search" content="Six ways the same mandala can move, for stretch, size and turn, told only by letter until revealed: they differ in whether it comes back regularly and in whether it ever lines up.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Return or symmetry").
+  A stretch that always came back pleased, but its rest was also where it was
+  symmetric. Here the two are apart. Every case goes about as far, at about the
+  same pace. They have letters, so that a name does not give the answer.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #14121b; --panel: #1f1b29; --line: #3b3449; --ink: #efe6dc; --quiet: #aca3b5; --warm: #f0cb84; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 560px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 28px; line-height: 1.15; font-weight: 600; margin: 0 0 12px; }
+  canvas { display: block; width: 100%; aspect-ratio: 1; margin: 8px 0; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 12px; }
+  button { font: inherit; color: var(--ink); background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 48px; padding: 0 8px; cursor: pointer; }
+  button:hover { background: var(--panel); }
+  button[aria-pressed=true] { background: var(--warm); border-color: var(--warm); color: #221a10; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  #told { min-height: 28px; margin: 0 0 8px; text-align: center; color: var(--quiet); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Return or symmetry</h1>
+  <div class="set" id="properties"></div>
+  <canvas id="big" role="img" aria-label="A mandala, moving"></canvas>
+  <p id="told" aria-live="polite"></p>
+  <div class="set" id="cases"></div>
+  <div class="set"><button id="play"></button><button id="again">Restart</button><button id="reveal"></button></div>
+</main>
+<script>
+{
+const TURN = 2 * Math.PI, $ = (id) => document.getElementById(id), mix = (a, b, t) => a + (b - a) * t;
+// ---- how each case moves: places to go to, each with its seconds. 0 is lined up, 1 as far from it as can be.
+const SWING = 2, FAR = 0.5, SHORT = 0.3;
+/** There and back, the same each time: from `low` to as far again as every other. */
+const swings = (low, times) => Array.from({ length: times }, () => [[low + FAR, SWING], [low, SWING]]).flat();
+/** The same way each time it is played, and no two swings of it alike. */
+function chance(seed) { return () => ((seed = (seed * 48271) % 2147483647) - 1) / 2147483646; }
+/** There and back, with no two as long or as far. `low`: where it comes back to, if to one place. */
+function uneven(seed, low) {
+  const any = chance(seed), all = [];
+  for (let k = 0; k < 12; k++) all.push([low + mix(0.25, low ? 0.55 : 0.75, any()), mix(1, 3.2, any())], [low ? low + mix(-0.15, 0.15, any()) : 0, mix(1, 3.2, any())]);
+  return all;
+}
+const CASES = {
+  A: ["Regular, never lines up", swings(SHORT, 1)],
+  B: ["Irregular, lines up", uneven(7, 0)],
+  C: ["Regular, lines up", swings(0, 1)],
+  D: ["Regular, lines up only at the end", [...swings(SHORT, 3), [SHORT + FAR, SWING], [0, SWING], [0, 3]]],
+  E: ["Irregular, never lines up", uneven(29, SHORT)],
+  F: ["Regular, stops short at the end", [...swings(0, 3), [FAR, SWING], [SHORT, SWING * 0.6], [SHORT, 3]]],
+};
+/** How far from lined up a case is, so long after it began. It goes round. */
+function placeAt(steps, seconds) {
+  let left = seconds % steps.reduce((all, [, long]) => all + long, 0), from = steps.at(-1)[0];
+  for (const [to, long] of steps) {
+    if (left < long) return mix(from, to, (1 - Math.cos((Math.PI * left) / long)) / 2);
+    left -= long; from = to;
+  }
+  return from;
+}
+// ---- the pictures
+/** Petals that cross in the middle, and ones that stand apart: how wide, how pointed, where from. */
+const CROSSING = [0.8, 0.5, -0.222], OPEN = [0.62, 0.9, 0.21];
+function mandala([width, point, start], r, turn = 0, wide = 1, high = 1) {
+  const all = new Path2D(), tall = 1 - start;
+  for (let n = 0; n < 6; n++) {
+    const a = turn + (n * TURN) / 6, cos = Math.cos(a), sin = Math.sin(a);
+    const at = (side, step) => {
+      const t = (1 - Math.cos((Math.PI * step) / 64)) / 2, along = start + tall * t, off = side * 0.5 * width * tall * Math.max(0, Math.sin(Math.PI * t)) ** point;
+      return [r * wide * (off * cos + along * sin), -r * high * (along * cos - off * sin)];
+    };
+    all.moveTo(...at(1, 0));
+    for (let step = 1; step <= 64; step++) all.lineTo(...at(1, step));
+    for (let step = 64; step >= 0; step--) all.lineTo(...at(-1, step));
+    all.closePath();
+  }
+  return all;
+}
+/** Each property: the mandala that holds still, if there is one, and the one that moves, `x` from lined up. */
+const PROPERTIES = {
+  // By itself, so that lined up is symmetric and nothing else.
+  Stretch: (r, x) => [null, mandala(CROSSING, r * 0.72, 0, mix(1, 1.5, x), mix(1, 0.6, x))],
+  // Lined up: the smaller one's tips on the points where the larger's petals cross.
+  Size: (r, x) => [mandala(CROSSING, r), mandala(CROSSING, r * mix(0.554, 0.704, x))],
+  Turn: (r, x) => [mandala(OPEN, r), mandala(OPEN, r, (x * TURN) / 12)],
+};
+const spare = document.createElement("canvas");
+function draw(x) {
+  const canvas = $("big"), w = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1));
+  if (!w) return;
+  if (canvas.width !== w) canvas.width = canvas.height = spare.width = spare.height = w;
+  const c = canvas.getContext("2d"), s = spare.getContext("2d"), [still, moving] = PROPERTIES[now.property](w * 0.46, x);
+  for (const it of [c, s]) { it.setTransform(1, 0, 0, 1, 0, 0); it.globalCompositeOperation = "source-over"; it.clearRect(0, 0, w, w); it.translate(w / 2, w / 2); }
+  if (!still) { c.fillStyle = "#f0cb84"; c.fill(moving, "evenodd"); return; }
+  c.fillStyle = "#6b3f8f"; c.fill(still, "evenodd");
+  c.fillStyle = "#2b6a93"; c.fill(moving, "evenodd");
+  s.fillStyle = "#f0cb84"; s.fill(still, "evenodd"); s.globalCompositeOperation = "destination-in"; s.fill(moving, "evenodd");
+  c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(spare, 0, 0);
+}
+// ---- the page
+const now = { property: "Stretch", letter: "A" };
+let time = 0, last = 0, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches, told = false;
+const says = [];
+function shown() {
+  for (const it of says) it();
+  $("play").textContent = playing ? "Pause" : "Play";
+  $("reveal").textContent = told ? "Hide" : "Reveal";
+  $("told").textContent = told ? CASES[now.letter][0] : "";
+  draw(placeAt(CASES[now.letter][1], time));
+}
+function choices(into, names, key) {
+  for (const name of names) {
+    const it = document.createElement("button"); it.textContent = name; $(into).append(it);
+    says.push(() => it.setAttribute("aria-pressed", String(now[key] === name)));
+    it.addEventListener("click", () => { now[key] = name; time = 0; shown(); });
+  }
+}
+choices("properties", Object.keys(PROPERTIES), "property");
+choices("cases", Object.keys(CASES), "letter");
+$("play").addEventListener("click", () => { playing = !playing; shown(); });
+$("again").addEventListener("click", () => { time = 0; playing = true; shown(); });
+$("reveal").addEventListener("click", () => { told = !told; shown(); });
+function frame(ms) {
+  const step = Math.min(0.1, (ms - last) / 1000); last = ms;
+  if (playing) { time += step; draw(placeAt(CASES[now.letter][1], time)); }
+  requestAnimationFrame(frame);
+}
+addEventListener("resize", shown); shown(); requestAnimationFrame(frame);
+// For checking it from outside.
+window.study = { CASES, placeAt, PROPERTIES, now, draw };
+}
+</script>
+</body>
+</html>

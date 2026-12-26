@@ -252,6 +252,12 @@ So tension is in how a shape made by the mixing relates to the one that contains
 
 What may follow, not tried: what instruments share is relationships (returning together, one fitting in another) rather than properties. Open: whether the return pleased, or the symmetry it returned to, since the stretch's rest was both.
 
+## Return or symmetry (a study, not a scene)
+
+`docs/mockups/return-or-symmetry.html`: the open question above. Six ways to move, each for stretch, size and turn, told by letter until revealed: A regular, never lines up; B irregular, lines up; C both; D regular, and lines up only at the end; E neither; F regular and lining up, then stops short. Lined up is symmetric (stretch), its tips on the larger one's crossings (size), or the same angle (turn).
+
+What the hypothesis expects, written before the owner tried it: C pleases most of the four that go on, E least. If A pleases, regular return is harmony by itself, in memory. If B pleases more than A, symmetry counts for more. D should fulfil most of all, and F leave something owed. If stretch, size and turn come out in different orders, it is about the property and not a principle.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?
