@@ -60,7 +60,9 @@ const CASES = {
 };
 /** How far from lined up a case is, so long after it began. It goes round. */
 function placeAt(steps, seconds) {
-  let left = seconds % steps.reduce((all, [, long]) => all + long, 0), from = steps.at(-1)[0];
+  const round = steps.reduce((all, [, long]) => all + long, 0);
+  // It begins where its first swing comes back to, and not at the end that is still to come.
+  let left = seconds % round, from = (seconds < round ? steps[1] : steps.at(-1))[0];
   for (const [to, long] of steps) {
     if (left < long) return mix(from, to, (1 - Math.cos((Math.PI * left) / long)) / 2);
     left -= long; from = to;
