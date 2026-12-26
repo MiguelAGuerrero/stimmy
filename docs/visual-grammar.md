@@ -150,6 +150,14 @@ Measured of the nested one, over its phrase and at the ends of every signal: no 
 
 Which end is good is a guess of ours, and the picking is there to find it wrong. Seen as it was made: all loose is plainly worse than all held; of one at a time, proportion, fit and colour are plainest, family and lead leave a picture some may like better loose, and quiet is slight. So a lever by itself may matter less than how many are held at once.
 
+## A mandala instrument (a study, not a scene)
+
+`docs/mockups/mandala-instrument.html`. The owner found the mandalas before it static: no way to say the shapes, the symmetry, the placing, the colours or the proportions, where what is interesting is how inputs act on one another. So: one shape, repeated round a middle, in rings, each the one outside it made smaller, and one rule for what they make together: **where shapes lie over one another there is a new shape, coloured by how many lie there**.
+
+Twelve inputs: repeats, rings, step (how far each ring is turned from the last); width, point and lean of the shape; reach (how far in it goes, past the middle at its least) and growth (how much smaller each ring is); hue, spread, cut (overlaps build up light, or are light and dark by turns) and line. Few have an effect of their own only: width says nothing of how things meet until there are repeats enough, nor growth until shapes reach the next ring, and one step is a gap to rise in, a line or a spiral by the rest. Two are shown crossed, 25 at a time.
+
+Twelve types of it, each unlike the rest, go into one another without a jump, but for the repeats, which fade from a number to the next. Set at random it is mostly good to look at, and where it is not it is sparse, or full of shapes pressed to one light mass in the middle: many repeats, wide, with overlaps built up.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?

@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mandala instrument</title>
+<meta name="claude:search" content="An instrument for making mandalas: one shape repeated round a centre in rings, where overlaps become new shapes. Pick among very different types and watch one turn into another, move ten sliders, or cross any two inputs in a grid of twenty-five.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "A mandala
+  instrument"). One shape, repeated round a middle, in rings, each ring the one
+  outside it made smaller. One rule for what they make together: where shapes
+  lie over one another there is a new shape, coloured by how many lie there.
+
+  So no input has an effect of its own only. How wide a shape is says nothing
+  until there are enough of them round to meet; how much smaller a ring is,
+  nothing until the shapes reach the next; and the step from ring to ring is a
+  gap to rise in, a line, or a spiral by what the other two are.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #14121b; --panel: #1f1b29; --line: #3b3449; --ink: #efe6dc; --quiet: #aca3b5; --warm: #f0a07c; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 1180px; margin: 0 auto; padding: 28px 20px 80px; }
+  h1 { font-size: 32px; line-height: 1.15; font-weight: 600; margin: 0 0 4px; }
+  h2 { font-size: 22px; font-weight: 600; margin: 64px 0 4px; }
+  p { margin: 0 0 16px; color: var(--quiet); max-width: 62ch; }
+  canvas { display: block; width: 100%; aspect-ratio: 1; }
+  .top { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px 40px; align-items: center; }
+  button, select { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; min-height: 44px; padding: 0 16px; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--warm); outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  label.s { display: grid; grid-template-columns: 84px 1fr; align-items: center; min-height: 40px; }
+  input { width: 100%; height: 40px; margin: 0; accent-color: var(--warm); }
+  fieldset { border: 0; padding: 0; margin: 0 0 12px; }
+  legend { padding: 0; color: var(--quiet); font-size: 14px; }
+  #types { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 24px; }
+  #types button, #grid button { background: none; border: 2px solid transparent; border-radius: 12px; padding: 6px; }
+  #types button:hover, #grid button:hover { background: var(--panel); }
+  #types button[aria-pressed=true] { border-color: var(--warm); background: var(--panel); }
+  #grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+  .cross { display: flex; flex-wrap: wrap; gap: 12px 24px; margin: 8px 0 16px; }
+  .cross label { display: flex; align-items: center; gap: 8px; }
+  @media (max-width: 760px) { .top { grid-template-columns: minmax(0, 1fr); } #types { grid-template-columns: repeat(4, 1fr); gap: 4px; } #types button, #grid button { padding: 2px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Mandala instrument</h1>
+  <p>One shape, repeated round a center. Where copies overlap, a new shape appears.</p>
+  <div class="top">
+    <div><canvas id="big" role="img" aria-label="The mandala"></canvas></div>
+    <div>
+      <div id="inputs"></div>
+      <div class="row"><button id="play">Pause</button><button id="any">Surprise me</button></div>
+    </div>
+  </div>
+  <div id="types" role="group" aria-label="Types to start from"></div>
+  <h2>Two inputs at once</h2>
+  <p>Everything else stays as it is above. Press one to go there.</p>
+  <div class="cross"><label>Across <select id="across"></select></label><label>Down <select id="down"></select></label></div>
+  <div id="grid"></div>
+</main>
+<script>
+{
+// ---- the inputs: their least and most, as they are worked with
+const INPUTS = {
+  repeats: { group: "Symmetry", min: 3, max: 24, step: 1 },
+  rings: { group: "Symmetry", min: 1, max: 7, step: 1 },
+  step: { group: "Symmetry", min: 0, max: 1, step: 0.01 },
+  width: { group: "Shape", min: 0.08, max: 1.5, step: 0.01 },
+  point: { group: "Shape", min: 0.3, max: 2.2, step: 0.01 },
+  lean: { group: "Shape", min: 0.2, max: 0.8, step: 0.01 },
+  reach: { group: "Proportion", min: 0, max: 1, step: 0.01 },
+  growth: { group: "Proportion", min: 0.42, max: 0.9, step: 0.01 },
+  hue: { group: "Color", min: 0, max: 360, step: 1 },
+  spread: { group: "Color", min: -120, max: 120, step: 1 },
+  cut: { group: "Color", min: 0, max: 1, step: 0.01 },
+  line: { group: "Color", min: 0, max: 1, step: 0.01 },
+};
+const NAMES = Object.keys(INPUTS);
+const of = (...values) => Object.fromEntries(NAMES.map((name, k) => [name, values[k]]));
+//          repeats rings step width point lean reach growth hue spread cut line
+const TYPES = [
+  of(12, 5, 0.5, 0.62, 0.9, 0.55, 0.62, 0.7, 285, 60, 0, 0.35),
+  of(6, 3, 0, 1, 0.5, 0.5, 0.33, 0.6, 200, 45, 0.15, 0.5),
+  of(16, 4, 0.5, 0.42, 1.6, 0.5, 0.3, 0.66, 20, 40, 1, 0.1),
+  of(10, 7, 0.22, 0.5, 0.75, 0.6, 0.62, 0.78, 160, -50, 0.1, 0.3),
+  of(24, 3, 0, 0.75, 0.5, 0.5, 0.42, 0.55, 250, 35, 1, 0.1),
+  of(5, 4, 0.5, 1.15, 1, 0.42, 0.36, 0.62, 330, 70, 0.25, 0.4),
+  of(8, 6, 0.5, 1.1, 1.35, 0.5, 0.6, 0.72, 60, 90, 0.8, 0.2),
+  of(18, 2, 0.5, 0.2, 1, 0.65, 0.3, 0.6, 95, -60, 0.2, 0.6),
+  of(3, 7, 0.5, 1.2, 0.6, 0.5, 0.34, 0.8, 265, 55, 0.6, 0.3),
+  of(20, 6, 0.5, 0.7, 2, 0.5, 0.7, 0.8, 35, -70, 0, 0.25),
+  of(7, 5, 0.12, 0.8, 0.55, 0.7, 0.45, 0.82, 215, 110, 1, 0),
+  of(14, 4, 0, 0.55, 0.4, 0.75, 0.5, 0.64, 350, 30, 0.45, 0.45),
+];
+
+// ---- drawn: for each point, how many shapes it lies in, and how near an edge
+const FRAGMENT = `#version 300 es
+precision highp float;
+uniform float size, repeats, rings, turn, width, point, lean, reach, growth, hue, spread, cut, line;
+out vec4 color;
+const float PI = 3.14159265;
+vec2 count(vec2 p, float n) {
+  float r = length(p), way = atan(p.x, p.y), step = 2.0 * PI / n, k = log(0.5) / log(lean);
+  float lies = 0.0, near = 9.0, outer = 1.0, pixel = 2.1 / size;
+  for (int ring = 0; ring < 7; ring++) {
+    float there = clamp(rings - float(ring), 0.0, 1.0);
+    if (there <= 0.0) break;
+    // A share of the ring's own size: less than a third of the way up, it reaches back over the middle.
+    float to = outer, from = outer * mix(-0.75, 0.85, reach), tall = to - from, half_ = 0.5 * width * tall * there;
+    if (r < max(length(vec2(max(abs(from), to), half_)), to) + pixel) {
+      float off = way - turn * step * float(ring), first = floor(off / step + 0.5);
+      float across = from <= 0.02 * outer ? n : ceil(atan(half_, from) / step) + 1.0;
+      int most = int(min(n, 2.0 * across + 1.0)), back = most / 2;
+      for (int i = 0; i < 24; i++) {
+        if (i >= most) break;
+        float a = off - (first + float(i - back)) * step;
+        vec2 q = r * vec2(sin(a), cos(a));
+        float t = (q.y - from) / tall;
+        if (t <= 0.0 || t >= 1.0 || abs(q.x) > half_ + 6.0 * pixel) continue;
+        float up = pow(t, k), s = max(sin(PI * up), 1e-4), w = half_ * pow(s, point);
+        float leans = clamp(cos(PI * up) * PI * k * up / t / tall, -0.12 / pixel, 0.12 / pixel), d;
+        // Blunt, its ends are measured as a circle's are, by a power of how far across; sharp, by the width there.
+        if (point < 1.0) {
+          float over = max(abs(q.x) / half_, 1e-4), bent = pow(over, 1.0 / point);
+          d = (bent - s) / length(vec2(bent / over / point / half_, leans));
+        } else d = (abs(q.x) - w) / length(vec2(1.0, w * point * leans / s));
+        lies += clamp(0.5 - d / pixel, 0.0, 1.0);
+        near = min(near, abs(d) / pixel);
+      }
+    }
+    outer *= growth;
+  }
+  return vec2(lies, near);
+}
+vec3 oklch(float l, float c, float h) {
+  float a = c * cos(radians(h)), b = c * sin(radians(h));
+  vec3 m = vec3(l + 0.3963377774 * a + 0.2158037573 * b, l - 0.1055613458 * a - 0.0638541728 * b, l - 0.0894841775 * a - 1.2914855480 * b);
+  m = m * m * m;
+  vec3 rgb = clamp(vec3(4.0767416621 * m.x - 3.3077115913 * m.y + 0.2309699292 * m.z, -1.2684380046 * m.x + 2.6097574011 * m.y - 0.3413193965 * m.z, -0.0041960863 * m.x - 0.7034186147 * m.y + 1.7076147010 * m.z), 0.0, 1.0);
+  return mix(12.92 * rgb, 1.055 * pow(rgb, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, rgb));
+}
+const vec3 GROUND = vec3(0.078, 0.071, 0.106);
+// Of so many over one another: lighter the more there are, or, cut, light and dark by turns.
+vec3 cell(float n) {
+  if (n < 0.5) return GROUND;
+  float many = min(n - 1.0, 16.0), odd = mod(n, 2.0);
+  float l = mix(0.34 + 0.54 * (1.0 - exp(-0.24 * many)), mix(0.2, 0.74, odd) + 0.02 * min(many, 6.0), cut);
+  float c = mix(0.13, mix(0.05, 0.13, odd), cut) * (1.0 - 0.45 * smoothstep(6.0, 16.0, many));
+  return oklch(l, c, hue + spread * (1.0 - exp(-0.35 * many)));
+}
+vec3 whole(vec2 p, float n) {
+  vec2 it = count(p, n);
+  vec3 rgb = mix(cell(floor(it.x + 1e-3)), cell(floor(it.x + 1e-3) + 1.0), fract(it.x + 1e-3));
+  float wide = line * 1.5 * max(1.0, size / 700.0);
+  return mix(rgb, oklch(0.9, 0.05, hue + 0.5 * spread), 0.85 * min(1.0, 2.0 * line) * clamp(wide + 0.5 - it.y, 0.0, 1.0));
+}
+void main() {
+  vec2 p = (gl_FragCoord.xy / size * 2.0 - 1.0) * 1.05;
+  float n = floor(repeats), part = smoothstep(0.0, 1.0, repeats - n);
+  vec3 rgb = whole(p, n);
+  if (part > 0.001) rgb = mix(rgb, whole(p, n + 1.0), part);
+  color = vec4(rgb, 1.0);
+}`;
+const glass = document.createElement("canvas"), gl = glass.getContext("webgl2", { preserveDrawingBuffer: true });
+const said = (it) => { const box = document.createElement("p"); box.textContent = it; document.querySelector("main").prepend(box); };
+let program;
+if (gl) {
+  program = gl.createProgram();
+  for (const [kind, text] of [[gl.VERTEX_SHADER, "#version 300 es\nvoid main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0; gl_Position = vec4(p, 0.0, 1.0); }"], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+    const shader = gl.createShader(kind);
+    gl.shaderSource(shader, text); gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program); gl.useProgram(program);
+} else said("This page needs WebGL, which this browser has turned off.");
+const places = {};
+function draw(canvas, state, most = 900) {
+  if (!gl || !canvas.clientWidth) return;
+  const size = Math.min(most, Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1)));
+  if (canvas.width !== size) canvas.width = canvas.height = size;
+  if (glass.width !== size) glass.width = glass.height = size;
+  gl.viewport(0, 0, size, size);
+  const set = (name, value) => gl.uniform1f(places[name] ??= gl.getUniformLocation(program, name), value);
+  set("size", size);
+  for (const name of NAMES) set(name === "step" ? "turn" : name, state[name]);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  canvas.getContext("2d").drawImage(glass, 0, 0);
+}
+
+const $ = (id) => document.getElementById(id);
+const add = (tag, into, text) => { const it = document.createElement(tag); if (text) it.textContent = text; into.append(it); return it; };
+const label = (word) => word[0].toUpperCase() + word.slice(1);
+const mix = (a, b, t) => a + (b - a) * t;
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+let playing = !still, from = { ...TYPES[0] }, to = { ...TYPES[0] }, gone = 1, stays = 0, type = 0, breath = 0, crossed = true;
+const now = { ...TYPES[0] };
+/** To `state`, everything at once, the short way round in hue. */
+function go(state, which = -1) {
+  from = { ...now }; to = { ...state }; type = which; gone = still ? 1 : 0; stays = 0; crossed = false;
+  to.hue = from.hue + ((((to.hue - from.hue) % 360) + 540) % 360) - 180;
+  if (still) Object.assign(now, to);
+  show();
+}
+const sliders = {};
+for (const name of NAMES) {
+  const { group, min, max, step } = INPUTS[name];
+  let set = $(`in-${group}`);
+  if (!set) { set = add("fieldset", $("inputs")); set.id = `in-${group}`; add("legend", set, group); }
+  const row = add("label", set); row.className = "s"; add("span", row, label(name));
+  const slider = sliders[name] = add("input", row);
+  Object.assign(slider, { type: "range", min, max, step, id: `input-${name}` });
+  slider.addEventListener("input", () => {
+    // Taken in hand: it stops going by itself, and what was on its way is where it was going.
+    if (gone < 1) { gone = 1; Object.assign(now, to); }
+    playing = false; type = -1; breath = 0; now[name] = to[name] = +slider.value; crossed = false; show();
+  });
+}
+const buttons = TYPES.map((state, n) => {
+  const button = add("button", $("types")), canvas = add("canvas", button);
+  button.setAttribute("aria-label", `Type ${n + 1}`);
+  button.addEventListener("click", () => go(state, n));
+  return [button, canvas, state];
+});
+function show() {
+  $("play").textContent = playing ? "Pause" : "Play";
+  buttons.forEach(([button], n) => button.setAttribute("aria-pressed", String(n === type)));
+  for (const name of NAMES) if (document.activeElement !== sliders[name] || playing || gone < 1) sliders[name].value = name === "hue" ? ((now.hue % 360) + 360) % 360 : now[name];
+}
+$("play").addEventListener("click", () => { playing = !playing; show(); });
+$("any").addEventListener("click", () => go(Object.fromEntries(NAMES.map((name) => { const { min, max, step } = INPUTS[name]; return [name, min + Math.round((Math.random() * (max - min)) / step) * step]; }))));
+
+// ---- two inputs across and down
+for (const [id, first] of [["across", "repeats"], ["down", "width"]]) {
+  for (const name of NAMES) { const it = add("option", $(id), label(name)); it.value = name; }
+  $(id).value = first;
+  $(id).addEventListener("change", () => { crossed = false; });
+}
+const cells = Array.from({ length: 25 }, (_, n) => {
+  const button = add("button", $("grid")), canvas = add("canvas", button), cell = { canvas, state: now };
+  button.addEventListener("click", () => { playing = false; go(cell.state); });
+  button.setAttribute("aria-label", `Column ${(n % 5) + 1}, row ${Math.floor(n / 5) + 1}`);
+  return cell;
+});
+function cross() {
+  crossed = true;
+  cells.forEach((cell, n) => {
+    const at = (id, share) => { const { min, max, step } = INPUTS[$(id).value]; return min + Math.round((share * (max - min)) / step) * step; };
+    cell.state = { ...to, [$("across").value]: at("across", (n % 5) / 4), [$("down").value]: at("down", Math.floor(n / 5) / 4) };
+    draw(cell.canvas, cell.state, 340);
+  });
+}
+const inView = (it) => { const { top, bottom } = it.getBoundingClientRect(); return bottom > 0 && top < innerHeight; };
+let last = 0, shown = "";
+function frame(ms) {
+  const step = Math.min(0.1, (ms - last) / 1000); last = ms;
+  if (gone < 1) {
+    gone = Math.min(1, gone + step / 3.2);
+    const eased = gone * gone * (3 - 2 * gone);
+    for (const name of NAMES) now[name] = mix(from[name], to[name], eased);
+    show();
+  } else if (playing) {
+    stays += step;
+    if (stays > 3.5) go(TYPES[(type + 1) % TYPES.length], (type + 1) % TYPES.length);
+  }
+  if (playing && gone >= 1) breath += step;
+  // Kept still by itself, it breathes: wider and back.
+  const seen = playing && gone >= 1 ? { ...now, width: now.width * (1 + 0.05 * Math.sin((stays / 3.5) * Math.PI) ** 2) } : now;
+  const says = JSON.stringify(seen);
+  if (says !== shown && inView($("big"))) { shown = says; draw($("big"), seen); }
+  if (!crossed && gone >= 1 && inView($("grid"))) cross();
+  requestAnimationFrame(frame);
+}
+const drawTypes = () => buttons.forEach(([, canvas, state]) => draw(canvas, state, 340));
+addEventListener("resize", () => { drawTypes(); crossed = false; shown = ""; });
+show(); drawTypes(); draw($("big"), now); requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
