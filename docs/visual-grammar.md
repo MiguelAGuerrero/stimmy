@@ -51,6 +51,30 @@ What follows from it, in the owner's words: touches shape the picture, and its c
 
 It fails if careless playing is no better to hear in one than in the other, or if someone who has played for a few minutes cannot say what makes a note, a chord and a way home.
 
+## What the owner found of Sculpt
+
+It makes "some interesting melodies", but by reading it: "I'm using my understanding of music notation to interact with this visual output, when in reality I should be playing with a visual output as its own instrument". Its elements only stand beside one another; "nothing with these elements is interacting with each other in a way that's expressive". What is wanted is few rules and what emerges of them, played well or badly, "visually pleasing first and foremost", and happening to be pleasing to hear; a melody still exact; and guardrails, if any, only on what a hand can leave, so that without them the same can be made.
+
+## Overtone: one grammar, seen and heard
+
+`web/scenes/overtone.ts`. A body of light has waves round its edge, 4 to 12 of them, and is heard as that overtone of one deep note. Nothing stands for anything: one number is both.
+
+| Rule | Seen | Heard |
+|---|---|---|
+| a whole number of waves fits | a form at rest, its waves deep; between two, flat | an exact note; between, out of tune |
+| two lie on one another | crests that meet, and a shape of so many points in the middle | the deep note between them, which neither has |
+| how soon their patterns come round together | still, or shivering | sweet, or rough (`test/overtone.test.ts` holds one to the other) |
+| a struck body sends its form out | what was played crosses what is | what fits it answers, when the wave gets there |
+| kept pressed | deeper waves, and what fits it swells along | a held, brighter tone |
+
+Its hues are its numbers' too: twice the waves is the same hue.
+
+**Overtone, guided** is the same with guardrails: forms come to rest at whole waves, and lying on another, at one that fits; laid nearly on another, they lie on it. In **Overtone** all of that is the hand's to do. The test holds the two to the same bodies and the same notes for the same careful touches.
+
+A check for what comes next, from the owner: music has different instruments, of one grammar, that together make a new sound. A picture's would be the same form in another character: the shape of its edge (a wave's shape is its tone), how it comes and goes, its substance. Overtone leaves these free and has one instrument.
+
+It fails if two forms that belong together cannot be found with the sound off, or if what is found is no better to hear.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?
@@ -66,22 +90,11 @@ Each was filmed for sixteen beats, 30 pictures a second, and how much of the pic
 
 ## Flashing
 
-Measured on the safe side of WCAG's limit: the share of any 341 by 256 pixels that flashes more than three times in some second, together or not; past 0.25 is past it. Twelve seconds left alone and twelve played hard, five taps a second at worst.
+Measured on the safe side of WCAG's limit: the share of any 341 by 256 pixels that flashes more than three times in some second, together or not; past 0.25 is past it. Measure at one pixel to a pixel of the page or finer: at half that, thin edges shimmer between pixels, which first made Crossing look past the limit when it is not (0.01 left alone, 0.02 played, at twice).
 
-| Scene | Left alone | Played hard |
-|---|---|---|
-| Sculpt | 0 | 0.02 |
-| Sculpt, no rules | 0 | 0.01 |
-| **Rings** | **0.81** | **0.81** |
-| Arms | 0.15 | **0.55** |
-| Canon | 0 | **0.54** |
-| Strands | 0 | **0.26** |
-| Measure | 0.01 | 0.20 |
-| Chase | 0.02 | 0.07 |
-| **Crossing** (in the app) | **0.39** | **0.48** |
-| Pursuit (in the app) | 0 | 0 |
-
-**Rings is past it by itself**, and so is Crossing, which it was made from: their lines cross one another all over. Neither should be shown to others until it is slower or dimmer. Arms, Canon and Strands are past it only under five taps a second. An earlier note here said the whole picture's brightness never moved by a tenth; that was true and missed this.
+- **Left alone, no scene in the app is past it** (six seconds each, 78 scenes; Rings was, at 0.39, and is made calmer: its lines dimmer, and its pools drawn by a hold and no longer shaken by a tap).
+- **Tapped five times a second**, these are: Circle, Saw blade, Current, Pelt, Tissue, Fault, Lace, Warp, Moiré, Resonance, Arms, Strands, Canon, Ripples, Hum and Kaleidoscope. Tissue, Saw blade and Campfire have much red too. Each flash is then a tap's own answer. Not changed.
+- Overtone 0 and 0.10, Sculpt 0 and 0.02.
 
 ## How it is made
 

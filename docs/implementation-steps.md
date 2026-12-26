@@ -6031,7 +6031,17 @@ Checked: type check, tests (`test/score.test.ts`), build, `npm run scene` for th
 
 - **Sculpt** (`web/scenes/sculpt.ts`): it begins with nothing. A tap is a petal and a note, a drag a tune, a hold a chord, a longer one a progression, letting go home, a tap in the middle a second part. Nothing is unlocked or timed; a light touches again what was touched, once a bar.
 - **Sculpt, no rules**: the same hands without the rules, to compare.
-- **Flashing measured** in all eight: Rings is past the limit by itself, and three more under very fast tapping.
+- **Flashing measured**, for every scene in step 494.
 - Nothing new in the engine or the library.
 
 Checked: type check, tests (`test/sculpt.test.ts`), build, `npm run scene` for both, a made-up player's pictures looked at. Not heard, not tried on a real phone. On a branch.
+
+### Step 494: Overtone, one instrument with guardrails and without (the owner: "I should be playing with a visual output as its own instrument"; "the scene with no rules should be able to produce the exact same output as the scene with rules")
+
+`docs/visual-grammar.md`, "Overtone".
+
+- **Overtone** and **Overtone, guided** (`web/scenes/overtone.ts`): bodies with waves round their edge, heard as that overtone; what two are to each other seen and heard of the same two numbers; a struck form goes out as a wave, and what fits it answers.
+- **Flashing** checked in all 78 scenes: none is past the limit left alone. Rings was, and is calmer. What fast tapping does to sixteen is written there, not changed.
+- Nothing new in the engine or the library.
+
+Checked: type check, tests (`test/overtone.test.ts`), build, `npm run scene` for both, a made-up player's pictures looked at. Not heard, not tried on a real phone. On a branch.
