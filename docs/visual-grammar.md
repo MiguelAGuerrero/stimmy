@@ -4,6 +4,8 @@ The owner's proposal: scenes that let forces decide everything read as chaos, be
 
 Which block carries the feeling is not known. So there were first six scenes, each a guess, all playing **the same piece** (`web/scenes/score.ts`): 92 beats a minute, four chords of two bars (home, away, further, tense), three parts (ground, once a bar; middle, twice; lead, a figure said three times and then changed). Only the picture differs.
 
+**Definitions, the statements being tested and which study bears on each** are kept in one running document, the owner's to change: https://claude.ai/artifact/1W39179pAiGU3RxFyMj7rg. Read it before a new study, name the statement the study tests and what would count against it, and write the result there. What follows here is how each was made.
+
 ## The grammar they share
 
 - A shape is an instrument, and its arrival is the note: moves end as notes sound, they do not begin there.

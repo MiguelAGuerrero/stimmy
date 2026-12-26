@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Everything meets</title>
+<meta name="claude:search" content="A canvas with one rule it never breaks: a shape let go eases to the nearest place where its outline meets another's, or the canvas's edge. Six plain shapes to place, size and turn, and five compositions made with it by agents, built up a shape at a time.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Everything meets").
+  The rule: every shape's outline runs along another's, or along the canvas's
+  edge, somewhere. A shape let go goes to the nearest place where it does; the
+  others hold still, unless they are left meeting nothing. All outlines are made
+  of straight lines and arcs, so nearness and direction are exact.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #14121b; --panel: #1f1b29; --line: #3b3449; --ink: #efe6dc; --quiet: #aca3b5; --warm: #f0cb84; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: #0d0b12; color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 560px; margin: 0 auto; padding: 16px 16px 48px; }
+  h1 { font-size: 28px; line-height: 1.15; font-weight: 600; margin: 0 0 12px; }
+  canvas { display: block; width: 100%; }
+  #big { aspect-ratio: 1; touch-action: none; margin: 0 0 12px; user-select: none; -webkit-user-select: none; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 12px; }
+  #kinds svg { width: 28px; height: 28px; display: block; margin: 0 auto; fill: var(--ink); }
+  #colors button { min-height: 44px; border-radius: 22px; }
+  #colors button[aria-pressed=true] { outline: 2px solid var(--ink); outline-offset: 2px; }
+  #works { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 12px; }
+  #works button { padding: 0 0 6px; border-radius: 8px; overflow: hidden; font-size: 14px; }
+  #works canvas { aspect-ratio: 1; margin: 0 0 4px; }
+  label { display: grid; grid-template-columns: 56px 1fr; align-items: center; font-size: 14px; }
+  input { width: 100%; height: 40px; margin: 0; accent-color: var(--warm); }
+  button { font: inherit; color: var(--ink); background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 48px; padding: 0 4px; cursor: pointer; touch-action: manipulation; }
+  button:hover { background: var(--panel); }
+  button:disabled { opacity: 0.35; cursor: default; }
+  #works button[aria-pressed=true] { border-color: var(--warm); }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  p { margin: 0 0 12px; color: var(--quiet); }
+  #values { margin: 0 0 12px; }
+  #values[inert] { opacity: 0.35; }
+  @media (max-width: 600px) { #big { position: sticky; top: 0; z-index: 1; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Everything meets</h1>
+  <canvas id="big" role="img" aria-label="The composition"></canvas>
+  <div class="set" id="kinds" role="group" aria-label="Add a shape"></div>
+  <div class="set" id="colors" role="group" aria-label="Color"></div>
+  <div id="values">
+    <label>Size<input id="size" type="range" min="0.04" max="1.4" step="0.01"></label>
+    <label>Turn<input id="turn" type="range" min="-180" max="180" step="1"></label>
+    <label id="wide-row">Width<input id="wide" type="range" min="0.03" max="1" step="0.01"></label>
+    <label id="sweep-row">Sweep<input id="sweep" type="range" min="30" max="330" step="1"></label>
+  </div>
+  <div class="set"><button id="forward">Forward</button><button id="behind">Behind</button><button id="remove">Remove</button><button id="undo">Undo</button></div>
+  <div class="set"><button id="build">Build up</button><button id="clear">Clear</button><button id="send" hidden>Send to Claude</button></div>
+  <p id="said" role="status"></p>
+  <div id="works"></div>
+</main>
+<script>
+{
+const TURN = 2 * Math.PI, RAD = Math.PI / 180, $ = (id) => document.getElementById(id), mix = (a, b, t) => a + (b - a) * t;
+// ---- shapes: a place, a size, a turn, and for some a width and a sweep. The canvas is -1 to 1, right and down.
+const COLORS = { ground: "#14121b", ink: "#efe6dc", gold: "#f0cb84", rust: "#b8553f", teal: "#25868c", purple: "#7a4aa3" };
+/** Each kind's outline round its own middle: arcs [x, y, radius, from, to] and lines [x, y, x, y], in order. */
+const KINDS = {
+  Circle: ({ size }) => [{ arc: [0, 0, size, 0, TURN] }],
+  Ring: ({ size, wide }) => [{ arc: [0, 0, size, 0, TURN] }, { arc: [0, 0, size * (1 - 0.95 * wide), TURN, 0], apart: true }],
+  Half: ({ size }) => [{ arc: [0, 0, size, Math.PI, TURN] }, { line: [size, 0, -size, 0] }],
+  Bar: ({ size, wide }) => { const h = size * wide; return [{ line: [-size, -h, size, -h] }, { line: [size, -h, size, h] }, { line: [size, h, -size, h] }, { line: [-size, h, -size, -h] }]; },
+  Arc: ({ size, wide, sweep }) => { const a = -Math.PI / 2 - (sweep * RAD) / 2, b = -Math.PI / 2 + (sweep * RAD) / 2, r = size * (1 - 0.95 * wide), on = (q, t) => [q * Math.cos(t), q * Math.sin(t)]; return [{ arc: [0, 0, size, a, b] }, { line: [...on(size, b), ...on(r, b)] }, { arc: [0, 0, r, b, a] }, { line: [...on(r, a), ...on(size, a)] }]; },
+  Leaf: ({ size, wide }) => { const h = size * Math.min(0.98, wide), r = (size * size + h * h) / (2 * h), a = Math.atan2(r - h, size); return [{ arc: [0, r - h, r, Math.PI + a, TURN - a] }, { arc: [0, h - r, r, a, Math.PI - a] }]; },
+};
+const START = { Circle: { size: 0.3 }, Ring: { size: 0.35, wide: 0.25 }, Half: { size: 0.35 }, Bar: { size: 0.45, wide: 0.2 }, Arc: { size: 0.4, wide: 0.25, sweep: 180 }, Leaf: { size: 0.4, wide: 0.4 } };
+function placed({ kind, x, y, turn, ...rest }) {
+  const a = (turn ?? 0) * RAD, cos = Math.cos(a), sin = Math.sin(a), to = (u, v) => [x + u * cos - v * sin, y + u * sin + v * cos];
+  return KINDS[kind](rest).map((it) => (it.arc ? { arc: [...to(it.arc[0], it.arc[1]), it.arc[2], it.arc[3] + a, it.arc[4] + a], apart: it.apart } : { line: [...to(it.line[0], it.line[1]), ...to(it.line[2], it.line[3])] }));
+}
+const FRAME = [{ line: [-1, -1, 1, -1] }, { line: [1, -1, 1, 1] }, { line: [1, 1, -1, 1] }, { line: [-1, 1, -1, -1] }];
+function pathOf(shape) {
+  const path = new Path2D();
+  for (const it of placed(shape)) if (it.arc) { const [x, y, r, a, b] = it.arc; if (it.apart) { path.closePath(); path.moveTo(x + r * Math.cos(a), y + r * Math.sin(a)); } path.arc(x, y, r, a, b, b < a); } else path.lineTo(it.line[2], it.line[3]);
+  path.closePath();
+  return path;
+}
+// ---- meeting: how much of one outline runs along another
+/** An outline in bits: where each is, which way it runs, how long it is. */
+function bitsOf(parts, long) {
+  const all = [];
+  for (const it of parts) {
+    if (it.arc) { const [x, y, r, a, b] = it.arc, whole = Math.abs(b - a) * r, n = Math.max(8, Math.ceil(whole / long)); for (let k = 0; k < n; k++) { const t = a + ((b - a) * (k + 0.5)) / n; all.push([x + r * Math.cos(t), y + r * Math.sin(t), -Math.sin(t), Math.cos(t), whole / n]); } }
+    else { const [x, y, X, Y] = it.line, whole = Math.hypot(X - x, Y - y), n = Math.max(2, Math.ceil(whole / long)); for (let k = 0; k < n; k++) { const t = (k + 0.5) / n; all.push([mix(x, X, t), mix(y, Y, t), (X - x) / whole, (Y - y) / whole, whole / n]); } }
+  }
+  return all;
+}
+/** How much a bit runs along this part, 0 to 1, for so close. */
+function beside(it, px, py, dx, dy, close) {
+  let off, tx, ty;
+  if (it.arc) {
+    const [x, y, r, a, b] = it.arc, u = px - x, v = py - y, far = Math.hypot(u, v);
+    off = far - r;
+    if (Math.abs(off) > 3 * close || !far) return 0;
+    const low = Math.min(a, b), span = Math.abs(b - a), on = ((((Math.atan2(v, u) - low) % TURN) + TURN) % TURN);
+    if (on > span + 1e-6) return 0;
+    tx = -v / far; ty = u / far;
+  } else {
+    const [x, y, X, Y] = it.line, whole = Math.hypot(X - x, Y - y);
+    tx = (X - x) / whole; ty = (Y - y) / whole; off = (px - x) * ty - (py - y) * tx;
+    if (Math.abs(off) > 3 * close) return 0;
+    const on = (px - x) * tx + (py - y) * ty;
+    if (on < 0 || on > whole) return 0;
+  }
+  return Math.exp(-((off / close) ** 2)) * Math.abs(dx * tx + dy * ty) ** 12;
+}
+function meets(bits, by, others, close) {
+  let all = 0;
+  for (const [x, y, dx, dy, long] of bits) { let most = 0; for (const part of others) most = Math.max(most, beside(part, x + by[0], y + by[1], dx, dy, close)); all += most * long; }
+  return all;
+}
+const FINE = 0.005, ROUGH = 0.03, LEAST = 0.014;
+/** How much a shape meets these others and the frame. */
+const meetingOf = (shape, others) => meets(bitsOf(placed(shape), 0.006), [0, 0], [...others.flatMap(placed), ...FRAME], FINE);
+const inside = (x, y) => Math.abs(x) <= 1.3 && Math.abs(y) <= 1.3;
+/** The nearest place to where it is, at which it meets something; where two are about as near, the one it meets more. Null if there is none. */
+function settledAt(shape, others) {
+  const parts = [...others.flatMap(placed), ...FRAME];
+  const good = (much, least, by) => (much >= least ? 1 : much / least) + 0.35 * Math.tanh(much / 0.12) - Math.hypot(...by) / 0.3;
+  let best = null;
+  for (const turn of turnsFor(shape, parts)) {
+    const it = { ...shape, turn }, rough = bitsOf(placed(it), 0.03), fine = bitsOf(placed(it), 0.008), lean = Math.abs(turn - (shape.turn ?? 0)) / 40, seeds = [];
+    for (let i = -14; i <= 14; i++) for (let j = -14; j <= 14; j++) { const by = [i * 0.04, j * 0.04]; if (inside(it.x + by[0], it.y + by[1])) seeds.push([good(meets(rough, by, parts, ROUGH), 0.07, by), by]); }
+    seeds.sort((a, b) => b[0] - a[0]);
+    const tried = [];
+    for (const [, seed] of seeds) {
+      if (tried.length >= 7) break;
+      if (tried.some((by) => Math.hypot(by[0] - seed[0], by[1] - seed[1]) < 0.07)) continue;
+      tried.push(seed);
+      let by = seed;
+      // Closer and closer, as what counts as close shrinks.
+      for (const close of [0.02, 0.01, FINE]) {
+        let step = close * 1.5, now = good(meets(fine, by, parts, close), LEAST * Math.sqrt(close / FINE), by);
+        while (step > close / 12) { let moved = false; for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]]) { const to = [by[0] + u * step, by[1] + v * step], as = good(meets(fine, to, parts, close), LEAST * Math.sqrt(close / FINE), to); if (as > now + 1e-6) { by = to; now = as; moved = true; } } if (!moved) step /= 2; }
+      }
+      const much = meets(fine, by, parts, FINE), as = good(much, LEAST, by) - lean;
+      if (much >= LEAST && (!best || as > best.as)) best = { as, shape: { ...it, x: it.x + by[0], y: it.y + by[1] } };
+    }
+  }
+  return best && best.shape;
+}
+/** Its turn, and those within 10 degrees that make one of its sides run with one that is there. */
+function turnsFor(shape, parts) {
+  const turn = shape.turn ?? 0, mine = placed(shape).filter((it) => it.line), way = ([x, y, X, Y]) => Math.atan2(Y - y, X - x) / RAD, all = [turn];
+  for (const a of mine) for (const b of parts) if (b.line) { const by = ((((way(b.line) - way(a.line)) % 180) + 270) % 180) - 90; if (Math.abs(by) > 0.01 && Math.abs(by) <= 10 && !all.some((it) => Math.abs(it - turn - by) < 0.05)) all.push(turn + by); }
+  return all.slice(0, 4);
+}
+/** Where the outlines meet, for the gold. */
+function touchesOf(shape, others) { const parts = [...others.flatMap(placed), ...FRAME]; return bitsOf(placed(shape), 0.01).map(([x, y, dx, dy, long]) => [x, y, dx, dy, long, Math.max(0, ...parts.map((it) => beside(it, x, y, dx, dy, FINE)))]).filter((it) => it[5] > 0.3); }
+/** A list of shapes put down one by one, each going to where it meets those before it. The first is where it is put. */
+function putDown(list) {
+  const all = [];
+  for (const it of list) { const to = all.length ? settledAt(it, all) : { ...it }; if (to) all.push(to); }
+  return all;
+}
+// ---- drawing
+function paint(canvas, shapes, over = null) {
+  const w = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1));
+  if (!w) return;
+  if (canvas.width !== w) canvas.width = canvas.height = w;
+  const c = canvas.getContext("2d");
+  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = COLORS.ground; c.fillRect(0, 0, w, w); c.setTransform(w / 2, 0, 0, w / 2, w / 2, w / 2);
+  for (const it of shapes) { c.fillStyle = COLORS[it.color]; c.globalAlpha = it.seen ?? 1; c.fill(pathOf(it), "evenodd"); }
+  c.globalAlpha = 1;
+  over?.(c);
+}
+/** Compositions made with this page by agents: each shape as it was put, and as it settled. */
+const WORKS = [/*WORKS*/];
+// ---- the page
+const KEY = "everything-meets", copy = (all) => all.map((it) => ({ ...it }));
+let shapes = [], chosen = null, history = [], moves = [], glow = null, building = null, open = null, color = "gold", mine = [];
+try { mine = JSON.parse(localStorage.getItem(KEY) ?? "[]"); shapes = copy(mine); } catch { shapes = []; }
+const keep = () => { if (open !== null) return; mine = copy(shapes); try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* Kept for this visit only. */ } };
+const remember = () => { history.push(copy(shapes)); if (history.length > 60) history.shift(); };
+/** A change to someone else's makes it one's own. */
+function own() { if (open !== null) { open = null; history = [copy(mine)]; } }
+function show() {
+  const now = performance.now();
+  paint($("big"), shapes, (c) => {
+    if (glow) { const left = 1 - (now - glow.at) / 900; if (left > 0) { c.strokeStyle = "#ffe9b8"; c.lineWidth = 0.022; c.lineCap = "round"; for (const [x, y, dx, dy, long, much] of glow.touches) { c.globalAlpha = much * left; c.beginPath(); c.moveTo(x - (dx * long) / 2, y - (dy * long) / 2); c.lineTo(x + (dx * long) / 2, y + (dy * long) / 2); c.stroke(); } c.globalAlpha = 1; } else glow = null; }
+    if (chosen && shapes.includes(chosen) && !building) { const path = pathOf(chosen); c.setLineDash([0.03, 0.03]); c.lineWidth = 0.008; c.strokeStyle = "#efe6dc"; c.stroke(path); c.lineDashOffset = 0.03; c.strokeStyle = "#14121b"; c.stroke(path); c.setLineDash([]); c.lineDashOffset = 0; }
+  });
+}
+function shown() {
+  const it = chosen && shapes.includes(chosen) ? chosen : null;
+  $("values").inert = !it; $("wide-row").hidden = it?.wide === undefined; $("sweep-row").hidden = it?.sweep === undefined;
+  $("wide-row").style.display = it && it.wide === undefined ? "none" : ""; $("sweep-row").style.display = !it || it.sweep === undefined ? "none" : "";
+  if (it) for (const id of ["size", "turn", "wide", "sweep"]) if (it[id] !== undefined) $(id).value = it[id];
+  for (const id of ["forward", "behind", "remove"]) $(id).disabled = !it;
+  $("undo").disabled = !history.length; $("build").disabled = shapes.length < 2; $("clear").disabled = !shapes.length;
+  for (const [button, name] of swatches) button.setAttribute("aria-pressed", String(name === (it ? it.color : color)));
+  works.forEach(([button, canvas], k) => { button.setAttribute("aria-pressed", String(open === (k ? k - 1 : null))); paint(canvas, k ? WORKS[k - 1].settled : mine); });
+  show();
+}
+/** Eases a shape from where it is to there. */
+function ease(shape, to, long = 420, after = null) { moves = moves.filter((it) => it.shape !== shape); moves.push({ shape, from: { x: shape.x, y: shape.y, turn: shape.turn ?? 0 }, to: { x: to.x, y: to.y, turn: to.turn ?? 0 }, at: performance.now(), long, after }); }
+/** The one just changed goes to where it meets the rest. Then any left meeting nothing goes to where it does. */
+function settle(shape) {
+  const spots = new Map(shapes.map((it) => [it, { ...it }])), rest = (it) => shapes.filter((other) => other !== it).map((other) => spots.get(other));
+  if (shapes.length > 1) {
+    if (shape) { const to = settledAt(shape, rest(shape)); if (to) spots.set(shape, to); }
+    for (let round = 0; round < 3; round++) { const left = shapes.filter((it) => it !== shape && meetingOf(spots.get(it), rest(it)) < LEAST); if (!left.length) break; for (const it of left) { const to = settledAt(spots.get(it), rest(it)); if (to) spots.set(it, to); } }
+  }
+  const final = shape && spots.get(shape), others = shape ? rest(shape) : [];
+  for (const [it, to] of spots) if (Math.hypot(to.x - it.x, to.y - it.y) > 1e-4 || Math.abs((to.turn ?? 0) - (it.turn ?? 0)) > 0.01) ease(it, to);
+  if (final && shapes.length > 1) setTimeout(() => { glow = { touches: touchesOf(final, others), at: performance.now() }; }, 380);
+  shown(); setTimeout(() => { keep(); shown(); }, 480);
+}
+const stop = () => { if (building) { shapes = copy(building.all); building = null; moves = []; chosen = null; } finish(); };
+const finish = () => { for (const it of moves) Object.assign(it.shape, it.to); moves = []; };
+function changed(does) { stop(); own(); remember(); does(); }
+const icon = (kind) => { const parts = KINDS[kind]({ size: 11, wide: { Ring: 0.4, Bar: 0.4, Arc: 0.4, Leaf: 0.5 }[kind], sweep: 200 }), on = (x, y, r, a) => `${x + r * Math.cos(a)} ${y + r * Math.sin(a)}`; let d = ""; for (const it of parts) if (it.arc) { const [x, y, r, a, b] = it.arc, half = (a + b) / 2, flag = b > a ? 1 : 0; d += `${!d || it.apart ? "M" : "L"}${on(x, y, r, a)}A${r} ${r} 0 0 ${flag} ${on(x, y, r, half)}A${r} ${r} 0 0 ${flag} ${on(x, y, r, b)}`; } else d += `${d ? "L" : "M"}${it.line[0]} ${it.line[1]}L${it.line[2]} ${it.line[3]}`; return `<svg viewBox="-14 -14 28 28" aria-hidden="true"><path fill-rule="evenodd" d="${d}Z"/></svg>`; };
+for (const kind of Object.keys(KINDS)) {
+  const it = document.createElement("button"); it.innerHTML = icon(kind); it.setAttribute("aria-label", kind); $("kinds").append(it);
+  it.addEventListener("click", () => changed(() => { const n = shapes.length, at = n * 2.4; chosen = { kind, x: n ? 0.45 * Math.cos(at) : 0, y: n ? 0.45 * Math.sin(at) : 0, turn: 0, color, ...START[kind] }; shapes.push(chosen); settle(chosen); }));
+}
+const swatches = Object.entries(COLORS).map(([name, hex]) => { const it = document.createElement("button"); it.style.background = hex; it.setAttribute("aria-label", name); $("colors").append(it); it.addEventListener("click", () => { color = name; if (chosen && shapes.includes(chosen)) changed(() => { chosen.color = name; keep(); }); shown(); }); return [it, name]; });
+for (const id of ["size", "turn", "wide", "sweep"]) {
+  let began = false;
+  $(id).addEventListener("input", () => { if (!chosen) return; if (!began) { began = true; changed(() => {}); } chosen[id] = +$(id).value; show(); });
+  $(id).addEventListener("change", () => { began = false; if (chosen) settle(chosen); });
+}
+$("forward").addEventListener("click", () => changed(() => { const k = shapes.indexOf(chosen); if (k < shapes.length - 1) [shapes[k], shapes[k + 1]] = [shapes[k + 1], shapes[k]]; keep(); shown(); }));
+$("behind").addEventListener("click", () => changed(() => { const k = shapes.indexOf(chosen); if (k > 0) [shapes[k], shapes[k - 1]] = [shapes[k - 1], shapes[k]]; keep(); shown(); }));
+$("remove").addEventListener("click", () => changed(() => { shapes = shapes.filter((it) => it !== chosen); chosen = null; settle(null); }));
+$("clear").addEventListener("click", () => changed(() => { shapes = []; chosen = null; keep(); shown(); }));
+$("undo").addEventListener("click", () => { stop(); if (history.length) shapes = history.pop(); chosen = null; keep(); shown(); });
+// ---- by touch: one finger moves the shape under it, two size and turn it
+const fingers = new Map();
+let held = null;
+const spot = (event) => { const box = $("big").getBoundingClientRect(); return [((event.clientX - box.left) / box.width) * 2 - 1, ((event.clientY - box.top) / box.height) * 2 - 1]; };
+const probe = document.createElement("canvas").getContext("2d");
+const under = ([x, y]) => shapes.findLast((it) => probe.isPointInPath(pathOf(it), x, y, "evenodd")) ?? shapes.findLast((it) => Math.hypot(it.x - x, it.y - y) < 0.12);
+const two = () => { const [a, b] = [...fingers.values()]; return { far: Math.hypot(b[0] - a[0], b[1] - a[1]), way: Math.atan2(b[1] - a[1], b[0] - a[0]) / RAD, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; };
+$("big").addEventListener("pointerdown", (event) => {
+  $("big").setPointerCapture(event.pointerId); stop(); fingers.set(event.pointerId, spot(event));
+  if (fingers.size === 1) { chosen = under(spot(event)) ?? null; held = chosen && { from: spot(event), was: { ...chosen }, moved: false }; shown(); }
+  else if (fingers.size === 2 && held) { held.two = two(); held.was = { ...chosen }; }
+});
+$("big").addEventListener("pointermove", (event) => {
+  if (!fingers.has(event.pointerId)) return;
+  fingers.set(event.pointerId, spot(event));
+  if (!held) return;
+  const [x, y] = spot(event);
+  if (!held.moved) { if (fingers.size < 2 && Math.hypot(x - held.from[0], y - held.from[1]) < 0.02) return; held.moved = true; const k = shapes.indexOf(chosen); own(); remember(); chosen = shapes[k]; }
+  if (held.two && fingers.size === 2) { const on = two(); chosen.size = Math.max(0.04, Math.min(1.4, (held.was.size * on.far) / Math.max(0.05, held.two.far))); chosen.turn = ((((held.was.turn ?? 0) + on.way - held.two.way + 540) % 360) + 360) % 360 - 180; chosen.x = held.was.x + on.mid[0] - held.two.mid[0]; chosen.y = held.was.y + on.mid[1] - held.two.mid[1]; }
+  else if (!held.two) { chosen.x = held.was.x + x - held.from[0]; chosen.y = held.was.y + y - held.from[1]; }
+  chosen.x = Math.max(-1.3, Math.min(1.3, chosen.x)); chosen.y = Math.max(-1.3, Math.min(1.3, chosen.y));
+  show();
+});
+for (const kind of ["pointerup", "pointercancel"]) $("big").addEventListener(kind, (event) => { fingers.delete(event.pointerId); if (!fingers.size && held) { const moved = held.moved; held = null; if (moved) settle(chosen); } });
+// ---- built up: each comes in where it was put, and goes to where it meets
+function buildUp() {
+  stop(); chosen = null;
+  const all = copy(shapes), put = open !== null ? WORKS[open].put : all.map((it) => ({ ...it, x: it.x * 1.12 + 0.03, y: it.y * 1.12 - 0.05 }));
+  building = { all, put, next: 0, at: performance.now() }; shapes = []; shown();
+}
+$("build").addEventListener("click", buildUp);
+const works = [{ name: "Yours" }, ...WORKS].map((work, k) => {
+  const button = document.createElement("button"), canvas = document.createElement("canvas"); button.append(canvas, work.name); $("works").append(button);
+  button.addEventListener("click", () => { stop(); if (open === null) mine = copy(shapes); open = k ? k - 1 : null; shapes = copy(k ? work.settled : mine); chosen = null; history = []; shown(); if (k) buildUp(); });
+  return [button, canvas];
+});
+(async () => {
+  let db = null;
+  try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  $("send").hidden = false;
+  $("send").addEventListener("click", async () => { stop(); if (!shapes.length) return; $("said").textContent = "Sending"; try { await db.doc(`compositions/${Date.now()}`).set({ sent: new Date().toISOString(), shapes: copy(shapes) }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Could not send"; } });
+})();
+const STAGGER = 620;
+function frame() {
+  const now = performance.now(), busy = moves.length || glow || building;
+  if (building && building.next < building.all.length && now >= building.at + building.next * STAGGER) { const k = building.next++, it = { ...building.all[k], x: building.put[k].x, y: building.put[k].y, turn: building.put[k].turn ?? 0, seen: 0 }; shapes.push(it); ease(it, building.all[k], 560); }
+  for (const it of moves) { const t = Math.min(1, (now - it.at) / it.long), eased = (1 - Math.cos(Math.PI * t)) / 2; for (const key of ["x", "y", "turn"]) it.shape[key] = mix(it.from[key], it.to[key], eased); if (it.shape.seen !== undefined) it.shape.seen = Math.min(1, t * 3); if (t === 1) it.done = true; }
+  moves = moves.filter((it) => !it.done);
+  if (building && building.next === building.all.length && !moves.length) { shapes = copy(building.all); building = null; shown(); }
+  if (busy) show();
+  requestAnimationFrame(frame);
+}
+addEventListener("resize", shown); shown(); requestAnimationFrame(frame);
+// For checking it from outside, and for composing with it.
+window.study = { putDown, settledAt, meetingOf, touchesOf, paint, LEAST, shapes: () => shapes, WORKS };
+}
+</script>
+</body>
+</html>

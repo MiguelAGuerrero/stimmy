@@ -6131,3 +6131,7 @@ Checked: each looked at on a desktop and at a phone's width (shapes-between fram
 ### Step 510: where they meet (the owner: "see if we can compute where they meet visually or over time")
 
 `docs/visual-grammar.md`, "Where they meet". Not in the app. `docs/mockups/where-they-meet.html`: how much the score's three instruments line up at every position, each dragged along its curve and stopping at its tops, and one phrase that lands on the meetings or just misses them. No answer of the owner's yet. Checked at a phone's width; not on a real phone.
+
+### Step 511: definitions, kept (the owner: "a running document that lists the concepts we're trying to establish and rigid definitions")
+
+A document of its own, linked at the top of `docs/visual-grammar.md`: definitions, statements with evidence for and against, the studies tied to them, and how the definitions changed. `docs/mockups/compose.html`, a canvas whose shapes ease to the nearest place where they meet another, is made and paused, not shown to the owner; checked only in part.
