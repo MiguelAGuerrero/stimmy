@@ -46,12 +46,12 @@ const pool = (k: number): Arrangement => {
   return {
     count: Math.round(out / gap),
     steps: [{ set: {
-      x: `mix(${place(0)}, hereX, 0.5 * pressed)`, y: `mix(${place(1)}, hereY, 0.5 * pressed)`,
+      x: `mix(${place(0)}, drawX, 0.5 * drawn)`, y: `mix(${place(1)}, drawY, 0.5 * drawn)`,
       off: `i + fract(${part}N)`, share: `off * ${gap / out}`, born: `floor(${part}N) - i`, hard: sum, up: `${part}Hit * (i == 0)`,
     } }],
     each: { ring: { kind: "ring", blend: "add", properties: {
       radius: `${gap} * off + 2`, width: `${wide} * (0.35 + 0.8 * hard) * (1 + 0.6 * up)`,
-      alpha: "min(1, 3 * off) * min(0.95, (0.16 + 0.5 * hard) * sqrt(max(0, 1 - share)) + 0.5 * up)", ...tint(part, "up"),
+      alpha: `min(1, 3 * off) * min(0.95, (0.16 + 0.5 * hard) * sqrt(max(0, 1 - share)) * ${{ ground: 1, middle: 0.7, lead: 0.4 }[part]} + 0.35 * up)`, ...tint(part, "up"),
     } } },
   };
 };
@@ -59,13 +59,19 @@ const HEARTS: Arrangement = {
   count: POOLS.length,
   steps: [{ set: {
     p: `pick(i + 1, ${POOLS.map(({ part }) => PARTS.indexOf(part)).join(", ")}, 0, 0, 0)`,
-    x: `mix(${byChord(several(CHORDS.length, (c) => `pick(i + 1, ${POOLS.map(({ at }) => at[c]![0]).join(", ")}, 0, 0, 0)`))}, hereX, 0.5 * pressed)`,
-    y: `mix(${byChord(several(CHORDS.length, (c) => `pick(i + 1, ${POOLS.map(({ at }) => at[c]![1]).join(", ")}, 0, 0, 0)`))}, hereY, 0.5 * pressed)`,
+    x: `mix(${byChord(several(CHORDS.length, (c) => `pick(i + 1, ${POOLS.map(({ at }) => at[c]![0]).join(", ")}, 0, 0, 0)`))}, drawX, 0.5 * drawn)`,
+    y: `mix(${byChord(several(CHORDS.length, (c) => `pick(i + 1, ${POOLS.map(({ at }) => at[c]![1]).join(", ")}, 0, 0, 0)`))}, drawY, 0.5 * drawn)`,
     up: table("p", PARTS.map((part) => `${part}Hit`)),
   } }],
   each: { heart: { kind: "glow", blend: "add", properties: { radius: "5 - p", spread: "(34 - 8 * p) * (1 + 0.5 * up)", strength: "0.4 + 0.55 * up", "fill.l": table("p", PARTS.map((part) => LIGHT[part])), "fill.c": 0.13, "fill.h": `hue + ${table("p", PARTS.map((part) => OFF[part]))}` } } },
 };
 export const RINGS = seen({
+  // Drawn by a hold and not by a tap, and never faster than an eye follows: many quick ones would shake the whole field.
+  lines: {
+    drawn: "was(drawn) + ((down and hereAgo > 0.25) - was(drawn)) * 0.025",
+    drawX: "was(drawX) + (hereX - was(drawX)) * 0.04 * (down and hereAgo > 0.25)",
+    drawY: "was(drawY) + (hereY - was(drawY)) * 0.04 * (down and hereAgo > 0.25)",
+  },
   arrangements: {
     ...Object.fromEntries(several(POOLS.length, (k) => [`pool ${k + 1}`, pool(k)])),
     hearts: HEARTS,
@@ -78,7 +84,7 @@ export const RINGS = seen({
       each: { ring: { kind: "ring", blend: "add", properties: { radius: "max(0, 30 * off)", width: "8 * (1 - 0.1 * i)", alpha: "touched * (off > 0) * 0.85 * max(0, 1 - sinceTap / 8) * max(0, 1 - off / 12)", "fill.l": 0.88, "fill.c": 0.11, "fill.h": "tapHue" } } },
     },
   },
-  components: { lattice: { kind: "contour", properties: { level: { rest: 0.6 }, lines: { rest: 0 }, opacity: { rest: 0.55 } } } },
+  components: { lattice: { kind: "contour", properties: { level: { rest: 0.6 }, lines: { rest: 0 }, opacity: { rest: 0.3 } } } },
 });
 
 // ---------------------------------------------------------------- Arms
