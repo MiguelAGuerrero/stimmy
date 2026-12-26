@@ -294,6 +294,16 @@ So there may be two harmonies: arriving, in time, and composition, in the frame.
 
 The owner: "compositionally, the flower and braid didn't really resonate so much with me." It has 2 of the marks, none held; ring and braid 10 held, flower and ring 3, all three 4. A guess, not tried: two mix as far as the parts of one each have a counterpart in the other. Six tips meet the ring; two meet the braid and four point at nothing. A ring, having no direction, may join two that do not fit alone.
 
+## Direction and arrival (a hypothesis)
+
+The owner, of why the flower and the braid did not mix: "following curves or objects that indicate direction throughout a composition guides the eye, and if it guides it to a place that rewards anticipation, there's some satisfaction in that, or resolves to something meaningful... in traditional compositions there's a focal point and the composition seeks to make that focal point emphasized."
+
+So the two harmonies of "Peaks" may be one: direction, anticipation, arrival. As things move, the shape travels and arrives at a meeting; in a still, the eye does and arrives at a focal point. What instruments share would then be two things each has: where it points, and where it receives. Two mix as one points to where the other receives; tension is pointing at what is not reached; a focal point is where several point.
+
+What is known of the eye: points where lines converge draw it (https://arxiv.org/pdf/1512.01722, 10 and 14 people); a painting's composition holds for which parts are looked at and not for their order (https://pmc.ncbi.nlm.nih.gov/articles/PMC7963460/, 65 people); photographs with leading lines were liked more with their subject than with it taken out (https://pmc.ncbi.nlm.nih.gov/articles/PMC11763225/, 34 people, none without the lines, so not of the lines themselves).
+
+Not tried yet: the same instruments pointing at nothing, at each other, and at one place.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?
