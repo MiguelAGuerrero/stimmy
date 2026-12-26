@@ -234,7 +234,11 @@ The owner's reading: in the mandala, harmony comes from angle and color; how to 
 
 The owner, of Lining up: "in between frames, there's always one consistent thing for the eye to latch onto... I didn't feel any sense of brokenness from the transition period, because I recognized that they were the same size and had the same shape."
 
-So how broken a frame is (the scales, above) says something of stills and does not say where tension is as things move. The scales' "just off" is to be read that way only. The guess in its place: what holds still is what the rest is heard against, as a key is, and tension is how far what moves has still to go. `docs/mockups/what-holds-still.html` tests it: turn, size, shape, color and place each move or hold, gliding or jumping, together or each at its own pace. Not yet tried by the owner.
+So how broken a frame is (the scales, above) says something of stills and does not say where tension is as things move. The scales' "just off" is to be read that way only. The guess in its place: what holds still is what the rest is heard against, as a key is, and tension is how far what moves has still to go.
+
+Then the owner found the clearest tension in **stretch**, which the measure of the scales had called weak: "you change not only the shape, the individual shapes of the pattern, but the visual box that you try to identify the mandala in... my mind is trying to understand quickly what's going on." So a mandala is known by at least two things, its petals and its outline, and a change that leaves one alone is followed, while one that takes both is not. (A stretch also ends the even turn from petal to petal, a third thing that may count.) Tension is then how much of what a figure is known by is changing at once, and rest is knowing it again.
+
+`docs/mockups/what-holds-still.html` tests it: stretch, its petals alone, its outline alone, turn, size, color and place each move or hold, gliding or jumping, together or each at its own pace.
 
 ## How to try the six
 

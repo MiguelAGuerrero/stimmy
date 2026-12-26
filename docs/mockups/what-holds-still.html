@@ -3,13 +3,15 @@
 <head>
 <meta charset="utf-8">
 <title>What holds still</title>
-<meta name="claude:search" content="Two mandalas over each other, and five properties of the second that can each move or hold still: turn, size, shape, color and place. Glide or jump, together or each at its own pace, to find where the eye loses the pattern.">
+<meta name="claude:search" content="Two mandalas over each other, and properties of the second that can each move or hold still: stretch, its petals alone, its outline alone, turn, size, color and place. Glide or jump, together or each at its own pace, to find where the eye loses the pattern.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!--
   A study for the visual grammar (docs/visual-grammar.md, "What holds still").
   A frame between two alignments can look broken and yet not feel so as it
-  moves, since what did not change is still there to follow. Here any of five
+  moves, since what did not change is still there to follow. Here any of its
   properties moves or holds, the same way every time, so only that differs.
+  Stretch changes two things at once, the petals and the outline they are in:
+  Petals and Outline are each of those by itself.
 -->
 <style>
   :root { color-scheme: dark; --ground: #14121b; --panel: #1f1b29; --line: #3b3449; --ink: #efe6dc; --quiet: #aca3b5; --warm: #f0cb84; }
@@ -48,8 +50,10 @@
 {
 const TURN = 2 * Math.PI, $ = (id) => document.getElementById(id), mix = (a, b, t) => a + (b - a) * t;
 /** Each property: how far it goes, and its own pace, in seconds there and back. */
-const PROPERTIES = { Turn: 8, Size: 6.5, Shape: 9.7, Color: 11.3, Place: 7.3 };
-const now = { moving: new Set(["Turn"]), how: "Glide", when: "Together" };
+const PROPERTIES = { Stretch: 8.9, Petals: 9.7, Outline: 7.9, Turn: 8, Size: 6.5, Color: 11.3, Place: 7.3 };
+const now = { moving: new Set(["Stretch"]), how: "Glide", when: "Together" };
+/** How far along a petal its middle is, about. */
+const MIDDLE = 0.62;
 const FIRST = [0.62, 0.9, 0.55, 0.6], SECOND = [1.1, 0.5, 0.5, 0.36];
 let time = 0, last = 0, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** How far a property has gone from lined up: 0, all the way at 1, and back, resting a little at each end. */
@@ -60,13 +64,14 @@ function gone(name) {
   const t = Math.min(1, Math.max(0, (at < 0.5 ? at : 1 - at) * 2.5 - 0.125));
   return t * t * (3 - 2 * t);
 }
-function mandala([width, point, lean, reach], r, turn, x) {
+/** `wide`, `high`: the whole pulled. `outX`, `outY`: each petal moved as that would move it, and not changed. */
+function mandala([width, point, lean, reach], r, turn, x, wide = 1, high = 1, outX = 1, outY = 1) {
   const all = new Path2D(), start = -0.75 + 1.6 * reach, tall = 1 - start, k = Math.log(0.5) / Math.log(lean);
   for (let n = 0; n < 6; n++) {
     const a = turn + (n * TURN) / 6, cos = Math.cos(a), sin = Math.sin(a);
     const to = (side, step) => {
       const t = (1 - Math.cos((Math.PI * step) / 48)) / 2, along = start + tall * t, off = side * 0.5 * width * tall * Math.max(0, Math.sin(Math.PI * t ** k)) ** point;
-      return [x + r * (off * cos + along * sin), -r * (along * cos - off * sin)];
+      return [x + r * wide * (off * cos + along * sin + (outX - 1) * MIDDLE * sin), -r * high * (along * cos - off * sin + (outY - 1) * MIDDLE * cos)];
     };
     all.moveTo(...to(1, 0));
     for (let step = 1; step <= 48; step++) all.lineTo(...to(1, step));
@@ -79,10 +84,13 @@ const spare = document.createElement("canvas");
 function draw() {
   const canvas = $("big"), w = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1));
   if (canvas.width !== w) canvas.width = canvas.height = spare.width = spare.height = w;
-  const c = canvas.getContext("2d"), s = spare.getContext("2d"), r = w * 0.36;
+  const c = canvas.getContext("2d"), s = spare.getContext("2d"), r = w * 0.28;
   const one = mandala(FIRST, r, 0, 0);
-  const shape = FIRST.map((it, k) => mix(it, SECOND[k], gone("Shape")));
-  const two = mandala(shape, r * mix(1, 0.62, gone("Size")), (gone("Turn") * TURN) / 12, w * 0.15 * gone("Place"));
+  const shape = FIRST.map((it, k) => mix(it, SECOND[k], gone("Petals")));
+  // A stretch moves the outline already.
+  const outline = now.moving.has("Stretch") ? 0 : gone("Outline");
+  const two = mandala(shape, r * mix(1, 0.62, gone("Size")), (gone("Turn") * TURN) / 12, w * 0.1 * gone("Place"),
+    mix(1, 1.4, gone("Stretch")), mix(1, 0.68, gone("Stretch")), mix(1, 1.4, outline), mix(1, 0.68, outline));
   const fill = (to, path, color) => { to.fillStyle = color; to.fill(path, "evenodd"); };
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, w); c.translate(w / 2, w / 2);
   s.setTransform(1, 0, 0, 1, 0, 0); s.globalCompositeOperation = "source-over"; s.clearRect(0, 0, w, w); s.translate(w / 2, w / 2);
