@@ -304,6 +304,33 @@ What is known of the eye: points where lines converge draw it (https://arxiv.org
 
 Not tried yet: the same instruments pointing at nothing, at each other, and at one place.
 
+## Direction and arrival, tried, and a beat
+
+The owner: following curves, or things that show a direction, guides the eye, and
+where it is led somewhere that rewards the wait there is satisfaction.
+`docs/mockups/direction-and-arrival.html` tests it: nine leaves and a ring, in
+three layouts, each made three ways. Within a layout the leaves have the same
+shape, color and place, and only the way they are turned differs: past
+everything, each at the tail of the next, or all at the ring. The nine pictures
+come one at a time, mixed and unnamed. Each is a still first, where a tap says
+where the eye came to rest, and then moves: each leaf reaches as far as what it
+points at, and all arrive at once. The end compares how far the taps were from
+the ring, how far they moved when only direction changed, and what felt good
+still, moving and on the beat. Two things are not held equal: where they point
+at nothing some reach less far, for want of room, and all at one ring is also the
+most regular of the three.
+
+The owner then asked for a beat, an addition to the smooth motion and not in its
+place, that can be aimed at any property, as pulses are in the app. It is in that
+page (reach, size, turn, width, light) and in `docs/mockups/peaks.html` (size,
+turn, width, light, over the mixes' own motion). Each beat is a pulse, there at
+once and fading, or a step, one of four up and four down, with a tempo, a
+strength and a length (a share of the beat). With nothing on the beat both pages
+move as before. In Peaks the beat moves all the instruments alike, so how far
+apart they are, and what is counted from it, stays the relationship's own. What
+the beat was set to is kept with each mark. A tap is asked for rather than the
+eye followed, and one person who knows the guess is not proof.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?

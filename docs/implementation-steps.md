@@ -6119,3 +6119,7 @@ Checked: each looked at on a desktop and at a phone's width (shapes-between fram
 ### Step 507: peaks (the owner: "provide some sort of quantitative analysis... peak alignment and oscillations")
 
 `docs/visual-grammar.md`, "Peaks". Not in the app. `docs/mockups/peaks.html`: the mixes with their oscillations and peaks plotted, and a button to mark what feels good, counted against chance. No marks of the owner's yet. Checked at a phone's width with touches; not on a real phone.
+
+### Step 508: direction and arrival, and a beat (the owner: "built that"; "properties change on a tempo instead of gradually"; "you can target that tempo at any of the properties")
+
+`docs/visual-grammar.md`, "Direction and arrival, tried, and a beat". Not in the app. `docs/mockups/direction-and-arrival.html`: the same leaves in the same places pointing at nothing, at each other or at one ring, shown unnamed, still and moving. A beat in it and in `docs/mockups/peaks.html`, as a pulse or a step, aimed at any property, beside the smooth motion. Checked at a phone's width with touches; not on a real phone.

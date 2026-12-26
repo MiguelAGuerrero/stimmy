@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Direction and arrival</title>
+<meta name="claude:search" content="Nine pictures, one at a time, each a still that can be set moving: the same leaves in the same places, pointing at nothing, at each other, or all at one ring. A tap records where the eye came to rest, and the three ways are compared at the end.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Direction and
+  arrival"). Three layouts, each made three ways. Within a layout every leaf has
+  the same shape, color and place: only the way it is turned differs, and so
+  what it points at. Moving, each reaches out from where it is, as far as what
+  it points at, and all arrive at the same moment. A beat can be aimed at the reach, and at the
+  leaves' size, turn, width and light, as a pulse or a step. The nine come in
+  a mixed order and are not named until the end.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #14121b; --panel: #1f1b29; --line: #3b3449; --ink: #efe6dc; --quiet: #aca3b5; --warm: #f0cb84; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 560px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 28px; line-height: 1.15; font-weight: 600; margin: 0 0 4px; }
+  h2 { font-size: 16px; font-weight: 600; margin: 24px 0 8px; }
+  p { margin: 0 0 8px; color: var(--quiet); }
+  canvas { display: block; width: 100%; aspect-ratio: 1; }
+  #big { border-radius: 16px; background: #1a1723; touch-action: manipulation; cursor: crosshair; margin: 0 0 12px; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 12px; align-items: center; text-align: center; }
+  button { font: inherit; color: var(--ink); background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 48px; padding: 0 8px; cursor: pointer; }
+  button:hover { background: var(--panel); }
+  button:disabled { opacity: 0.35; cursor: default; }
+  button[aria-pressed=true] { background: var(--warm); border-color: var(--warm); color: #221a10; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  #aims { gap: 6px; } #aims button { padding: 0 2px; font-size: 14px; }
+  #beat label { display: grid; grid-template-columns: 72px 1fr 64px; align-items: center; font-size: 14px; }
+  #beat input { width: 100%; height: 44px; margin: 0; accent-color: #f0cb84; }
+  #beat output { text-align: right; font-variant-numeric: tabular-nums; }
+  #beat { margin: 0 0 12px; }
+  .nine { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 16px; }
+  .nine canvas { border-radius: 8px; background: #1a1723; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; margin: 0 0 16px; }
+  th { font-weight: 400; color: var(--quiet); text-align: left; vertical-align: bottom; }
+  th, td { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); }
+  [hidden] { display: none !important; }
+  /* In view as what is under it is set. */
+  @media (max-width: 600px) { #big { position: sticky; top: 0; z-index: 1; background: #1a1723; } }
+</style>
+</head>
+<body>
+<main>
+  <section id="one">
+    <h1>Direction and arrival</h1>
+    <p>Tap where your eye comes to rest.</p>
+    <canvas id="big" role="img" aria-label="Leaves and a ring"></canvas>
+    <div class="set" role="group" aria-label="Motion"><button id="still">Still</button><button id="smooth">Move</button></div>
+    <h2 id="beat-name">On the beat</h2>
+    <div class="set" id="aims" role="group" aria-labelledby="beat-name"><button id="Reach">Reach</button><button id="Size">Size</button><button id="Turn">Turn</button><button id="Width">Width</button><button id="Light">Light</button></div>
+    <div id="beat" hidden>
+      <div class="set" role="group" aria-label="Each beat"><button id="Pulse">Pulse</button><button id="Step">Step</button></div>
+      <label><span>Tempo</span><input id="tempo" type="range" min="40" max="180" step="1"><output id="tempo-now"></output></label>
+      <label><span>Strength</span><input id="strength" type="range" min="0.1" max="1" step="0.05"><output id="strength-now"></output></label>
+      <label><span>Length</span><input id="length" type="range" min="0.1" max="1" step="0.05"><output id="length-now"></output></label>
+    </div>
+    <div class="set"><button id="good" aria-pressed="false">Felt good</button></div>
+    <div class="set"><button id="back">Back</button><span id="count"></span><button id="next"></button></div>
+  </section>
+  <section id="all" hidden>
+    <h1>What they pointed at</h1>
+    <div id="groups"></div>
+    <table><thead><tr><th></th><th>Tap to the ring</th><th>Between your taps</th><th>Good still</th><th>Good smooth</th><th>Good on the beat</th></tr></thead><tbody id="numbers"></tbody></table>
+    <div class="set"><button id="send" hidden>Send to Claude</button><button id="copy">Copy</button></div>
+    <p id="said" role="status"></p>
+    <div class="set"><button id="return">Back</button><button id="over">Start over</button></div>
+  </section>
+</main>
+<script>
+{
+const TURN = 2 * Math.PI, $ = (id) => document.getElementById(id), mix = (a, b, t) => a + (b - a) * t;
+const way = (a) => [Math.cos(a), Math.sin(a)], far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+/** How far apart two directions are, 0 to half a turn. */
+const between = (a, b) => Math.abs(((a - b) % TURN + 1.5 * TURN) % TURN - TURN / 2);
+const RING = 0.15, THICK = 0.055, REACH = 0.04;
+// ---- a layout: where the ring is, and the leaves. Places from -1 to 1, right and down.
+const LAYOUTS = [
+  { ring: [0.26, -0.2], leaves: [[0.72, 0.24, 0.42, 1], [0.38, 0.62, 0.46, -1], [-0.1, 0.4, 0.36, 1], [-0.5, 0.7, 0.44, 1], [-0.74, 0.16, 0.4, -1], [-0.36, -0.12, 0.42, 1], [-0.62, -0.62, 0.46, -1], [-0.06, -0.72, 0.4, 1], [0.68, -0.66, 0.36, -1]] },
+  { ring: [-0.3, 0.22], leaves: [[0.7, 0.62, 0.44, -1], [0.16, 0.7, 0.38, 1], [-0.42, 0.74, 0.36, -1], [-0.78, 0.36, 0.36, 1], [-0.68, -0.3, 0.44, 1], [-0.3, -0.74, 0.4, -1], [0.1, -0.34, 0.42, 1], [0.62, -0.66, 0.46, -1], [0.64, 0.02, 0.4, 1]] },
+  { ring: [0.08, 0.34], leaves: [[0.72, 0.5, 0.4, 1], [0.44, 0.8, 0.34, -1], [-0.3, 0.76, 0.38, 1], [-0.66, 0.34, 0.42, -1], [-0.3, -0.02, 0.36, 1], [-0.72, -0.44, 0.44, 1], [-0.12, -0.66, 0.46, -1], [0.44, -0.64, 0.42, 1], [0.6, -0.08, 0.42, -1]] },
+];
+const WAYS = { nothing: "Nothing", others: "Each other", ring: "The ring" };
+const BENDS = 0.5;
+/** A leaf turned so: along it from its tail to its tip, an even bend, `t` 0 to 1. Its middle is its place. */
+function along([x, y, long, bends], turned, t) {
+  const bend = BENDS * bends, at = (u) => { const a = bend * (u - 0.5); return [(Math.sin(a) * long) / bend, ((1 - Math.cos(a)) * long) / bend]; }, [u, v] = at(t), [c, s] = way(turned);
+  return [x + c * u - s * v, y + s * u + c * v];
+}
+/** The way its tip points. */
+const points = (leaf, turned) => turned + (BENDS * leaf[3]) / 2;
+/** Turned so that its tip points there. */
+function toward(leaf, [x, y]) {
+  let turned = Math.atan2(y - leaf[1], x - leaf[0]);
+  for (let k = 0; k < 12; k++) { const tip = along(leaf, turned, 1); turned = Math.atan2(y - tip[1], x - tip[0]) - (BENDS * leaf[3]) / 2; }
+  return turned;
+}
+/** How near a line through a leaf's tip, both ways, passes to a place. */
+function misses(leaf, turned, [x, y]) { const tip = along(leaf, turned, 1), [c, s] = way(points(leaf, turned)); return Math.abs((x - tip[0]) * s - (y - tip[1]) * c); }
+function chance(seed) { return () => ((seed = (seed * 48271) % 2147483647) - 1) / 2147483646; }
+/** How each leaf is turned, for what they point at. */
+function turnsOf({ ring, leaves }, what, seed) {
+  if (what === "ring") return leaves.map((leaf) => toward(leaf, ring));
+  if (what === "others") {
+    // Round, each at the tail of the next.
+    let turns = leaves.map((leaf, k) => toward(leaf, leaves[(k + 1) % leaves.length]));
+    for (let n = 0; n < 40; n++) turns = leaves.map((leaf, k) => toward(leaf, along(leaves[(k + 1) % leaves.length], turns[(k + 1) % leaves.length], 0)));
+    return turns;
+  }
+  // Past the ring and the others both ways, and no two alike, so that they do not gather anywhere either.
+  const any = chance(seed), turns = [];
+  leaves.forEach((leaf, k) => {
+    let best = [-9, 0];
+    for (let n = 0; n < 240; n++) {
+      const turned = any() * TURN, tip = along(leaf, turned, 1), [c, s] = way(points(leaf, turned));
+      const ahead = Math.min(...leaves.map((other, j) => { const by = (other[0] - tip[0]) * c + (other[1] - tip[1]) * s; return j === k || by < 0 ? 0.5 : Math.min(0.5, misses(leaf, turned, other) + by * 0.2); }));
+      const unlike = Math.min(1, ...turns.map((it) => between(it, turned)));
+      const score = Math.min(0.5, misses(leaf, turned, ring)) * 2 + ahead + 0.7 * unlike + Math.min(0.5, roomFor(leaf, turned));
+      if (score > best[0]) best = [score, turned];
+    }
+    turns.push(best[1]);
+  });
+  return turns;
+}
+/** How far each tip reaches: to what it points at; where that is nothing, as far as to the ring, or as there is room for. */
+function goesOf(layout, what, turns) {
+  const { ring, leaves } = layout, ringTurns = turnsOf(layout, "ring");
+  return leaves.map((leaf, k) => {
+    const n = (k + 1) % leaves.length, tip = along(leaf, turns[k], 1);
+    if (what === "others") return far(tip, along(leaves[n], turns[n], 0)) + REACH;
+    const goes = far(along(leaf, ringTurns[k], 1), ring) - RING + REACH;
+    return what === "ring" ? goes : Math.min(goes, roomFor(leaf, turns[k]));
+  });
+}
+/** How far a tip can go and be in the picture. */
+function roomFor(leaf, turned) { const tip = along(leaf, turned, 1), d = way(points(leaf, turned)); return Math.max(0, Math.min(...[0, 1].map((n) => (Math.sign(d[n]) * 0.94 - tip[n]) / d[n]))); }
+const PICTURES = LAYOUTS.flatMap((layout, n) => Object.keys(WAYS).map((what) => { const turns = turnsOf(layout, what, 17 + n * 5); return { layout: n, what, turns, goes: goesOf(layout, what, turns) }; }));
+/** One of each three before any comes again, and no layout twice running. */
+const ORDER = [[0, "others"], [1, "ring"], [2, "nothing"], [1, "others"], [0, "nothing"], [2, "ring"], [1, "nothing"], [2, "others"], [0, "ring"]].map(([n, what]) => PICTURES.findIndex((it) => it.layout === n && it.what === what));
+// ---- drawing
+/** What the beat makes of a leaf's length, its turn and its width. */
+const BIGGER = 0.5, ROUND = 0.6, WIDER = 0.8;
+/** A leaf from its tail, which stays, to its tip, gone on so much the way it points. */
+function leafPath([x0, y0, long0, bends], turned0, goes, out, r, { Size = 0, Turn = 0, Width = 0 } = {}) {
+  // Its tip arrives at the same place whatever its size: what it has grown by is not gone on again.
+  const leaf = [x0, y0, long0 * (1 + BIGGER * Size), bends], turned = turned0 + ROUND * Turn, gone = out * (goes - (long0 * BIGGER * Size) / 2);
+  const path = new Path2D(), aims = points(leaf, turned), long = leaf[2] + gone, wide = 0.062 * (1 + BIGGER * Size) * (1 + WIDER * Width) * Math.sqrt(leaf[2] / long);
+  const edge = (side, k) => {
+    const t = k / 40, on = (t * long) / leaf[2], past = Math.max(0, on - 1) * leaf[2], [x, y] = along(leaf, turned, Math.min(1, on)), a = on < 1 ? turned + BENDS * leaf[3] * (on - 0.5) : aims;
+    const half = side * wide * Math.sin(Math.PI * t ** 0.55) ** 0.9 * (1 - 0.25 * t);
+    return [r * (x + Math.cos(aims) * past - Math.sin(a) * half), r * (y + Math.sin(aims) * past + Math.cos(a) * half)];
+  };
+  for (let k = 0; k <= 40; k++) path.lineTo(...edge(1, k));
+  for (let k = 40; k >= 0; k--) path.lineTo(...edge(-1, k));
+  path.closePath();
+  return path;
+}
+/** `out`: 0 at rest, 1 arrived. */
+function draw(canvas, picture, out, kicks = {}, w = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1))) {
+  if (!w) return;
+  if (canvas.width !== w) canvas.width = canvas.height = w;
+  const { ring: [x, y], leaves } = LAYOUTS[picture.layout], c = canvas.getContext("2d"), r = w / 2, ring = new Path2D();
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, w); c.translate(r, r);
+  ring.arc(x * r, y * r, RING * r, 0, TURN); ring.closePath(); ring.moveTo((x + RING - THICK) * r, y * r); ring.arc(x * r, y * r, (RING - THICK) * r, 0, TURN);
+  const all = [[ring, "#1f7378"], ...leaves.map((leaf, k) => [leafPath(leaf, picture.turns[k], picture.goes[k], out, r, kicks), lighter("#7a4aa3", kicks.Light)])];
+  for (const [path, color] of all) { c.fillStyle = color; c.fill(path, "evenodd"); }
+  c.fillStyle = "#f0cb84";
+  all.forEach(([a], k) => { for (const [b] of all.slice(k + 1)) { c.save(); c.clip(a, "evenodd"); c.fill(b, "evenodd"); c.restore(); } });
+}
+function dot(canvas, [x, y], size) { const c = canvas.getContext("2d"), r = canvas.width / 2; c.beginPath(); c.arc(x * r, y * r, size * r, 0, TURN); c.lineWidth = size * r * 0.5; c.strokeStyle = "#efe6dc"; c.stroke(); }
+/** There, a rest, back, a rest. */
+function outAt(seconds) {
+  const at = seconds % 5, eased = (t) => (1 - Math.cos(Math.PI * t)) / 2; return at < 2 ? eased(at / 2) : at < 2.5 ? 1 : at < 4.5 ? eased((4.5 - at) / 2) : 0; }
+// ---- the beat, aimed at any property: how far on it is, 0 to 1, by the beats gone
+/** Four steps up, the last on the first of a bar, and four down. */
+const STAIRS = [0.25, 0.5, 0.75, 1, 0.75, 0.5, 0.25, 0], RISE = 0.05;
+/** A pulse goes there at once and fades; a step goes on from where the last left it, fastest first. Both over `length`, a share of a beat. */
+function levelAt(beats, { form, length }) {
+  const beat = Math.floor(beats), t = beats - beat;
+  if (form === "Pulse") return t < RISE ? t / RISE : Math.max(0, 1 - (t - RISE) / Math.max(0.01, length - RISE)) ** 2;
+  return mix(beat ? STAIRS[(beat - 1) % 8] : 0, STAIRS[beat % 8], 1 - Math.max(0, 1 - t / length) ** 3);
+}
+/** What the beat gives each property it is aimed at. */
+function kicksAt(beats, beat) { const level = levelAt(beats, beat) * beat.strength; return Object.fromEntries(beat.on.map((name) => [name, level])); }
+/** A color so much nearer white. */
+function lighter(color, much = 0) { return much ? `rgb(${[1, 3, 5].map((k) => Math.round(mix(parseInt(color.slice(k, k + 2), 16), 255, 0.5 * much))).join(" ")})` : color; }
+// ---- the page
+const KEY = "direction-and-arrival";
+let at = 0, moving = false, time = 0, beats = 0, last = 0, came = performance.now(), answers = {};
+try { answers = JSON.parse(localStorage.getItem(KEY) ?? "{}"); } catch { answers = {}; }
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(answers)); } catch { /* Kept for this visit only. */ } };
+const pictureNow = () => PICTURES[ORDER[at]], answer = () => (answers[at] ??= {}), when = () => (!moving ? "still" : beat.on.length ? "beat" : "moving");
+function show() {
+  const kicks = moving ? kicksAt(beats, beat) : {};
+  draw($("big"), pictureNow(), kicks.Reach ?? (moving ? outAt(time) : 0), kicks);
+  if (answers[at]?.tap && !moving) dot($("big"), answers[at].tap, 0.035);
+}
+function shown() {
+  $("still").setAttribute("aria-pressed", String(!moving)); $("smooth").setAttribute("aria-pressed", String(moving)); beatShown();
+  $("good").setAttribute("aria-pressed", String(Boolean(answers[at]?.[when()])));
+  $("count").textContent = `${at + 1} of ${ORDER.length}`;
+  $("back").disabled = at === 0; $("next").textContent = at === ORDER.length - 1 ? "Results" : "Next";
+  show();
+}
+function go(to) { at = to; moving = false; time = beats = 0; came = performance.now(); shown(); }
+$("big").addEventListener("pointerdown", (event) => {
+  if (moving) return;
+  const box = $("big").getBoundingClientRect(), it = answer();
+  it.tap = [((event.clientX - box.left) / box.width) * 2 - 1, ((event.clientY - box.top) / box.height) * 2 - 1]; it.after ??= (performance.now() - came) / 1000;
+  keep(); shown();
+});
+for (const [id, does] of [["still", false], ["smooth", true]]) $(id).addEventListener("click", () => { moving = does; time = beats = 0; shown(); });
+const AIMS = ["Reach", "Size", "Turn", "Width", "Light"], beat = { on: [], form: "Pulse", tempo: 90, strength: 1, length: 0.6 };
+/** The beat as it is set now, to keep with a mark. */
+const beatNow = () => ({ ...beat, on: [...beat.on] });
+function beatShown() {
+  for (const name of AIMS) $(name).setAttribute("aria-pressed", String(beat.on.includes(name)));
+  for (const name of ["Pulse", "Step"]) $(name).setAttribute("aria-pressed", String(beat.form === name));
+  $("beat").hidden = !beat.on.length;
+  for (const id of ["tempo", "strength", "length"]) { $(id).value = beat[id]; $(`${id}-now`).textContent = id === "tempo" ? `${beat.tempo} bpm` : `${Math.round(100 * beat[id])}%`; }
+}
+for (const name of AIMS) $(name).addEventListener("click", () => { beat.on = AIMS.filter((it) => (it === name) !== beat.on.includes(it)); if (!moving && beat.on.length) { moving = true; time = beats = 0; } shown(); });
+for (const name of ["Pulse", "Step"]) $(name).addEventListener("click", () => { beat.form = name; shown(); });
+for (const id of ["strength", "length"]) $(id).addEventListener("input", () => { beat[id] = +$(id).value; shown(); });
+$("tempo").addEventListener("input", () => { beat.tempo = +$("tempo").value; shown(); });
+$("good").addEventListener("click", () => { const it = answer(); it[when()] = !it[when()]; if (when() === "beat") it.with = beatNow(); keep(); shown(); });
+$("back").addEventListener("click", () => go(at - 1));
+$("next").addEventListener("click", () => { if (at < ORDER.length - 1) go(at + 1); else results(true); });
+$("return").addEventListener("click", () => { results(false); go(ORDER.length - 1); });
+$("over").addEventListener("click", () => { answers = {}; keep(); results(false); go(0); });
+/** The nine answers with what each picture was. */
+const told = () => ORDER.map((n, k) => { const { layout, what } = PICTURES[n], it = answers[k] ?? {}; return { shown: k + 1, layout: layout + 1, pointsAt: WAYS[what], tap: it.tap?.map((v) => Number(v.toFixed(3))) ?? null, ring: LAYOUTS[layout].ring, tapToRing: it.tap ? Number(far(it.tap, LAYOUTS[layout].ring).toFixed(3)) : null, secondsToTap: it.after ? Number(it.after.toFixed(1)) : null, feltGoodStill: Boolean(it.still), feltGoodSmooth: Boolean(it.moving), feltGoodOnBeat: Boolean(it.beat), beat: it.beat ? it.with : null }; });
+/** In pictures' widths. */
+const share = (all) => (all.length ? `${Math.round((50 * all.reduce((a, v) => a + v, 0)) / all.length)}%` : "–");
+function results(on) {
+  $("all").hidden = !on; $("one").hidden = on; $("said").textContent = "";
+  if (!on) return;
+  $("groups").textContent = ""; $("numbers").textContent = "";
+  for (const what in WAYS) {
+    const head = document.createElement("h2"), row = document.createElement("div"), mine = told().filter((it) => it.pointsAt === WAYS[what]), tr = document.createElement("tr");
+    head.textContent = WAYS[what]; row.className = "nine"; $("groups").append(head, row);
+    LAYOUTS.forEach((_, n) => { const canvas = document.createElement("canvas"); row.append(canvas); draw(canvas, PICTURES.find((it) => it.layout === n && it.what === what), 0); const tap = mine.find((it) => it.layout === n + 1).tap; if (tap) dot(canvas, tap, 0.07); });
+    // How far the tap was from where the same layout was tapped the other ways.
+    const moved = mine.filter((it) => it.tap).flatMap((it) => told().filter((o) => o.layout === it.layout && o.pointsAt !== it.pointsAt && o.tap).map((o) => far(o.tap, it.tap)));
+    for (const text of [WAYS[what], share(mine.filter((it) => it.tap).map((it) => it.tapToRing)), share(moved), `${mine.filter((it) => it.feltGoodStill).length} of 3`, `${mine.filter((it) => it.feltGoodSmooth).length} of 3`, `${mine.filter((it) => it.feltGoodOnBeat).length} of 3`]) { const td = document.createElement("td"); td.textContent = text; tr.append(td); }
+    $("numbers").append(tr);
+  }
+  scrollTo(0, 0);
+}
+$("copy").addEventListener("click", async () => { try { await navigator.clipboard.writeText(JSON.stringify(told(), null, 1)); $("said").textContent = "Copied"; } catch { $("said").textContent = "Could not copy"; } });
+// Kept with this page, which only its owner can open.
+(async () => {
+  let db = null;
+  try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  $("send").hidden = false;
+  $("send").addEventListener("click", async () => { $("said").textContent = "Sending"; try { await db.doc(`answers/${Date.now()}`).set({ sent: new Date().toISOString(), answers: told() }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Could not send"; } });
+})();
+function frame(ms) {
+  const step = Math.min(0.1, (ms - last) / 1000); last = ms;
+  if (moving && !$("one").hidden) { time += step; beats += (step * beat.tempo) / 60; show(); }
+  requestAnimationFrame(frame);
+}
+addEventListener("resize", () => { if ($("one").hidden) results(true); else shown(); });
+shown(); requestAnimationFrame(frame);
+// For checking it from outside.
+window.study = { levelAt, PICTURES, LAYOUTS, draw, along, points, misses };
+}
+</script>
+</body>
+</html>
