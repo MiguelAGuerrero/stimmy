@@ -6155,3 +6155,7 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 ### Step 516: one score, two players (the owner: "I'm curious to see what would happen if they both play the score")
 
 `docs/mockups/duet.html`: two instruments that never see each other playing one score, beside one that follows the other and two that play different scores, by letter. See "One score, two players" in `docs/visual-grammar.md`. Checked in a headless browser at 390 px, and how far the bars end from the discs measured on every beat. No answers yet.
+
+### Step 517: chords, a page to compose on (the owner: "You're finding the right notes to play in the order in which to play them")
+
+`docs/mockups/chords.html`: discs and bars placed by hand, kept as chords, ordered, played in order or shuffled, and an aligner to ask. See "Chords" in `docs/visual-grammar.md`. Checked in a headless browser at 390 px by touch, and the aligner on 20,000 random chords. No answers yet.

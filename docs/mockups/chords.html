@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chords</title>
+<meta name="claude:search" content="A page to compose on: discs and four bars placed by hand with nothing correcting them unless asked to, kept as chords, put in an order and played back, or played in another order to compare.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Chords").
+  Composition: finding the notes that harmonize, and their order. Nothing here lines anything up unless asked:
+  Align takes the chord there is, as a seed, and gives the nearest one its model allows.
+-->
+<style>
+  :root { color-scheme: light; --ground: #f3eee3; --ink: #2b2620; --line: #b9af9d; --gold: #f0b03c; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 520px; margin: 0 auto; padding: 12px 16px 32px; }
+  h1 { font-size: 24px; line-height: 1.2; font-weight: 600; margin: 0 0 8px; }
+  canvas { display: block; width: 100%; aspect-ratio: 1; }
+  #big { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; margin: 0 0 8px; border: 1px solid var(--line); }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 8px; }
+  #strip { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 0 0 8px; }
+  #strip button { aspect-ratio: 1; padding: 0; overflow: hidden; font-size: 24px; }
+  #strip button[aria-pressed=true] { background: none; box-shadow: 0 0 0 2px var(--gold); }
+  button { font: inherit; color: inherit; background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 48px; padding: 0 4px; cursor: pointer; touch-action: manipulation; }
+  button[aria-pressed=true] { background: var(--gold); border-color: var(--gold); }
+  button:disabled { opacity: 0.35; cursor: default; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  p { margin: 0; min-height: 24px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Chords</h1>
+  <canvas id="big" role="img" aria-label="The chord open"></canvas>
+  <div class="set"><button id="discs">Discs</button><button id="bars">Bars</button><button id="steps">Steps</button></div>
+  <div id="strip" role="group" aria-label="Chords, in order"></div>
+  <div class="set"><button id="play">Play</button><button id="other">Shuffled</button></div>
+  <div class="set"><button id="undo">Undo</button><button id="remove">Remove disc</button><button id="align">Align</button></div>
+  <div class="set"><button id="earlier">Earlier</button><button id="later">Later</button><button id="drop">Delete</button></div>
+  <div class="set"><button id="send" hidden>Send to Claude</button></div>
+  <p id="said" role="status"></p>
+</main>
+<script>
+{
+const $ = (id) => document.getElementById(id), KEY = "chords", copy = (it) => JSON.parse(JSON.stringify(it)), held = (v, low, high) => Math.min(high, Math.max(low, v)), mix = (a, b, t) => a + (b - a) * t;
+// ---- measured in bars' widths; four bars whose places never move
+const BARS = [-3, -1, 1, 3], TALL = 4.9, VIEW = 5.5, LEAST = 0.4, MOST = 4, NEW = 1, FULL = 10, STEP = 1500;
+/** A chord: discs, each with a name that a copy of the chord keeps, and each bar's top and foot. */
+let song = { chords: [{ discs: [{ id: 1, x: 0, y: 0, r: 1.5 }], bars: BARS.map(() => [-2, 2]) }], open: 0, next: 2 };
+try { song = JSON.parse(localStorage.getItem(KEY)) ?? song; } catch { /* Begins anew. */ }
+let past = [], tool = "discs", steps = false, chosen = null, hand = null, playing = null, going = null;
+const now = () => song.chords[song.open], keep = () => { try { localStorage.setItem(KEY, JSON.stringify(song)); } catch { /* Kept for this visit only. */ } };
+const before = (was = copy(song)) => { past.push(was); if (past.length > 100) past.shift(); };
+/** To the nearest half where Steps is on; as the finger has it where it is not. */
+const at = (v) => (steps ? Math.round(v * 2) / 2 : v);
+function paint(canvas, { discs, bars }, mark = null) {
+  const w = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1)); if (!w) return;
+  if (canvas.width !== w) canvas.width = canvas.height = w;
+  const c = canvas.getContext("2d"), s = w / 2 / VIEW, round = new Path2D(), long = new Path2D();
+  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = "#f3eee3"; c.fillRect(0, 0, w, w); c.setTransform(s, 0, 0, s, w / 2, w / 2);
+  for (const { x, y, r } of discs) { round.moveTo(x + r, y); round.arc(x, y, r, 0, 2 * Math.PI); }
+  bars.forEach(([a, b], i) => long.rect(BARS[i] - 0.5, a, 1, b - a));
+  c.fillStyle = "#5492c8"; c.fill(long); c.fillStyle = "#f0b03c"; c.fill(round);
+  c.save(); c.clip(round); c.fillStyle = "#4f652f"; c.fill(long); c.restore();
+  if (mark) { c.fillStyle = "#f3eee3"; c.beginPath(); c.arc(mark.x, mark.y, 0.13, 0, 2 * Math.PI); c.fill(); }
+}
+/** Between two chords: a disc in both goes from one to the other, and one in only one of them grows or shrinks where it is. */
+function between(a, b, t) {
+  const ids = [...new Set([...a.discs, ...b.discs].map((it) => it.id))];
+  return {
+    discs: ids.map((id) => { const p = a.discs.find((it) => it.id === id), q = b.discs.find((it) => it.id === id), from = p ?? { ...q, r: 0 }, to = q ?? { ...p, r: 0 }; return { x: mix(from.x, to.x, t), y: mix(from.y, to.y, t), r: mix(from.r, to.r, t) }; }),
+    bars: a.bars.map(([top, foot], i) => [mix(top, b.bars[i][0], t), mix(foot, b.bars[i][1], t)]),
+  };
+}
+/** The aligner's model: each disc's two sides on the nearest sides of bars, and each bar ending where the discs over it end. Done again, it changes nothing. */
+function aligned({ discs, bars }) {
+  const side = (v) => held(Math.round(v - 0.5) + 0.5, -3.5, 3.5);
+  const placed = discs.map((it) => { const wide = held(Math.round(2 * it.r), 1, 7), a = Math.min(side(it.x - it.r), 3.5 - wide); return { ...it, x: a + wide / 2, r: wide / 2 }; });
+  return { discs: placed, bars: bars.map((bar, i) => {
+    const over = placed.flatMap(({ x, y, r }) => { const off = Math.max(0, Math.abs(x - BARS[i]) - 0.5); if (off > r - 0.01) return []; const h = Math.sqrt(r * r - off * off); return [[y - h, y + h]]; });
+    return over.length ? [Math.min(...over.map(([a]) => a)), Math.max(...over.map(([, b]) => b))] : [...bar];
+  }) };
+}
+const thumbs = [];
+function shown() {
+  const it = now(), n = song.chords.length, busy = Boolean(playing);
+  while (thumbs.length < n) { const b = document.createElement("button"), c = document.createElement("canvas"), i = thumbs.length; b.append(c); b.setAttribute("aria-label", `Chord ${i + 1}`); b.addEventListener("click", () => { stop(); song.open = i; chosen = null; keep(); shown(); }); thumbs.push([b, c]); }
+  thumbs.length = n; $("strip").replaceChildren(...thumbs.map(([b]) => b), ...(n < FULL ? [plus] : []));
+  thumbs.forEach(([, c], i) => paint(c, song.chords[i])); lit(song.open);
+  for (const id of ["discs", "bars"]) $(id).setAttribute("aria-pressed", String(tool === id));
+  $("steps").setAttribute("aria-pressed", String(steps)); $("undo").disabled = !past.length; $("remove").disabled = !it.discs.some((d) => d.id === chosen);
+  $("earlier").disabled = !song.open; $("later").disabled = song.open === n - 1; $("drop").disabled = n < 2;
+  $("play").disabled = n < 2; $("other").disabled = n < 3;
+  $("play").textContent = busy && !playing.other ? "Stop" : "Play"; $("other").textContent = busy && playing.other ? "Stop" : "Shuffled";
+  if (!busy && !going) paint($("big"), it, tool === "discs" ? it.discs.find((d) => d.id === chosen) : null);
+}
+const lit = (which) => thumbs.forEach(([b], i) => b.setAttribute("aria-pressed", String(i === which)));
+const plus = document.createElement("button"); plus.textContent = "+"; plus.setAttribute("aria-label", "Add a chord");
+plus.addEventListener("click", () => { stop(); before(); song.chords.splice(song.open + 1, 0, copy(now())); song.open++; keep(); shown(); });
+// ---- playing them, round and round, in order or in another
+function shuffled(n) {
+  const line = Array.from({ length: n }, (_, i) => i);
+  for (;;) { const o = line.map((i) => [Math.random(), i]).sort((a, b) => a[0] - b[0]).map(([, i]) => i); if (o.some((v, i) => o[(i + 1) % n] !== (v + 1) % n)) return o; }
+}
+function start(other) { const same = playing?.other === other; stop(); if (!same) { const n = song.chords.length; playing = { other, order: other ? shuffled(n) : [...Array(n).keys()], from: performance.now() }; heard[other ? "shuffled" : "inOrder"]++; } shown(); }
+const heard = { inOrder: 0, shuffled: 0, aligned: 0 };
+function stop() { playing = going = null; }
+function frame(t) {
+  if (going && !playing) { const u = held((t - going.from) / 600, 0, 1); paint($("big"), between(going.was, now(), (1 - Math.cos(Math.PI * u)) / 2)); if (u === 1) { going = null; shown(); } }
+  if (playing) {
+    const { order, from } = playing, p = Math.max(0, t - from) / STEP, k = Math.floor(p) % order.length, u = held((p - Math.floor(p) - 0.45) / 0.55, 0, 1);
+    paint($("big"), between(song.chords[order[k]], song.chords[order[(k + 1) % order.length]], (1 - Math.cos(Math.PI * u)) / 2)); lit(order[u < 0.5 ? k : (k + 1) % order.length]);
+  }
+  requestAnimationFrame(frame);
+}
+// ---- by touch. Discs: a tap puts one there, a drag moves one, or sizes it by its edge. Bars: a drag moves an end, or the whole by its middle
+const spot = (event) => { const box = $("big").getBoundingClientRect(); return [((event.clientX - box.left) / box.width * 2 - 1) * VIEW, ((event.clientY - box.top) / box.height * 2 - 1) * VIEW]; };
+const far = (it, [x, y]) => Math.hypot(it.x - x, it.y - y);
+function grabbed(spot) {
+  if (tool === "bars") {
+    const i = BARS.reduce((near, x, k) => (Math.abs(x - spot[0]) < Math.abs(BARS[near] - spot[0]) ? k : near), 0), [a, b] = now().bars[i], y = spot[1], room = Math.min(0.8, (b - a) / 3);
+    return { bar: i, part: y > a + room && y < b - room ? "all" : Math.abs(y - a) < Math.abs(y - b) ? 0 : 1 };
+  }
+  const discs = now().discs, edge = discs.map((it) => [far(it, spot) - it.r, it]).filter(([off, it]) => off < 0.5 && off > -Math.min(0.35, it.r * 0.35)).sort((a, b) => Math.abs(a[0]) - Math.abs(b[0]))[0];
+  if (edge) return { disc: edge[1].id, sizing: true };
+  const inside = discs.filter((it) => far(it, spot) < it.r).sort((a, b) => a.r - b.r)[0];
+  return inside ? { disc: inside.id } : null;
+}
+$("big").addEventListener("pointerdown", (event) => {
+  if (hand) return;
+  if (playing || going) { stop(); shown(); }
+  $("big").setPointerCapture(event.pointerId); hand = { id: event.pointerId, from: spot(event), px: [event.clientX, event.clientY], was: copy(song), got: null, moved: false };
+});
+$("big").addEventListener("pointermove", (event) => {
+  if (hand?.id !== event.pointerId) return;
+  const to = spot(event), [dx, dy] = [to[0] - hand.from[0], to[1] - hand.from[1]];
+  if (!hand.moved) { if (Math.hypot(event.clientX - hand.px[0], event.clientY - hand.px[1]) < 6) return; hand.moved = true; hand.got = grabbed(hand.from); }
+  const { got } = hand; if (!got) return;
+  const was = hand.was.chords[song.open];
+  if (got.disc) {
+    const it = now().discs.find((d) => d.id === got.disc), old = was.discs.find((d) => d.id === got.disc); chosen = got.disc;
+    if (got.sizing) it.r = held(at(old.r + far(old, to) - far(old, hand.from)), steps ? 0.5 : LEAST, MOST); else { it.x = held(at(old.x + dx), -5, 5); it.y = held(at(old.y + dy), -5, 5); }
+  } else {
+    const [a, b] = was.bars[got.bar], bar = now().bars[got.bar], low = steps ? 0.5 : LEAST;
+    if (got.part === "all") { const by = held(at(a + dy), -5, 5 - (b - a)) - a; bar[0] = a + by; bar[1] = b + by; }
+    else if (got.part === 0) bar[0] = held(at(a + dy), -5, b - low); else bar[1] = held(at(b + dy), a + low, 5);
+  }
+  shown();
+});
+$("big").addEventListener("pointerup", (event) => {
+  if (hand?.id !== event.pointerId) return;
+  const { was, moved, got, from } = hand; hand = null;
+  if (moved) { if (got) before(was); }
+  else if (tool === "discs") {
+    before(was); chosen = song.next++; now().discs.push({ id: chosen, x: at(from[0]), y: at(from[1]), r: NEW });
+  }
+  keep(); shown();
+});
+$("big").addEventListener("pointercancel", (event) => { if (hand?.id === event.pointerId) { song = hand.was; hand = null; shown(); } });
+// ---- the buttons
+const does = (id, what) => $(id).addEventListener("click", () => { what(); keep(); shown(); });
+does("discs", () => { stop(); tool = "discs"; }); does("bars", () => { stop(); tool = "bars"; }); does("steps", () => { steps = !steps; });
+does("undo", () => { stop(); song = past.pop() ?? song; });
+does("remove", () => { stop(); before(); now().discs = now().discs.filter((it) => it.id !== chosen); chosen = null; });
+does("align", () => { stop(); before(); const was = copy(now()); song.chords[song.open] = aligned(was); going = { was, from: performance.now() }; heard.aligned++; });
+const swap = (by) => { stop(); before(); const { chords, open } = song; [chords[open], chords[open + by]] = [chords[open + by], chords[open]]; song.open += by; };
+does("earlier", () => swap(-1)); does("later", () => swap(1));
+does("drop", () => { stop(); before(); song.chords.splice(song.open, 1); song.open = Math.min(song.open, song.chords.length - 1); chosen = null; });
+$("play").addEventListener("click", () => start(false)); $("other").addEventListener("click", () => start(true));
+addEventListener("resize", shown); shown(); requestAnimationFrame(frame);
+// For checking it from outside.
+window.study = { get song() { return song; }, get playing() { return playing; }, between, shuffled, aligned };
+(async () => {
+  let db = null; try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  $("send").hidden = false;
+  $("send").addEventListener("click", async () => { $("said").textContent = "Sending"; try { await db.doc(`songs/${Date.now()}`).set({ sent: new Date().toISOString(), steps, heard: { ...heard }, chords: copy(song.chords) }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Not sent"; } });
+})();
+}
+</script>
+</body>
+</html>

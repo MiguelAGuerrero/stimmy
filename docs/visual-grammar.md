@@ -446,6 +446,16 @@ The owner: what would happen if they both play the score? `docs/mockups/duet.htm
 
 The statement (22): two instruments that never see each other are in harmony when they play one score in one tuning. Against it: the same score is rated no higher than different ones, or well below the bars that follow. On the beat the same score puts the bars' ends 0.15 of a bar from where following would, and different ones 1.6, so the two that play one score differ from the composite mostly in how they move. That they fit is partly the score's doing, since both read its sizes in the same way: it is a duet in unison, the easiest case.
 
+## Chords (step 517)
+
+The owner: that the discs and bars "actually can harmonize is proof that something is working. And that's composition. You're finding the right notes to play in the order in which to play them." Tuning bears it out: the same two instruments, with nothing correcting them, were Harmony in every picture placed with care and in none placed loosely. So an instrument makes harmony possible, and need not guarantee it.
+
+`docs/mockups/chords.html`, a page to compose on: discs and bars placed by hand, free or on half steps, up to ten chords kept in an order, played round and round, or played shuffled to compare. **Align** is the aligner, asked for and never by itself. It takes the chord there is and gives the nearest its model allows: each disc's sides on the nearest sides of bars, its size to the nearest step, and each bar ending where the discs over it end. Done again it changes nothing.
+
+It is where the owner's two philosophies meet. "A model and computation fed into the virtual canvas to produce shape": either way a state goes in, a model computes, shape comes out. A made canvas is played by a person putting in the next state; a seeded one is given its own output until nothing changes. Here the hand draws the seed, one step of the aligner reaches the state it seeks, and the hand goes on from there.
+
+Statement 23, order matters: the same chords feel different in another order. Against it: Shuffled is liked as much as Play. Statement 24: harmonies can be found by hand. Against it: the chords kept are mostly those that were aligned.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?
