@@ -70,3 +70,16 @@ Mockup, playable: `docs/mockups/main-component.html`, after [Figma](https://help
 - **A main whose scene is gone**, one made with ＋ New component, and those put in the library before this, are edited on a page of their own.
 
 **Not built**: an instance's own motions, over the main's; values of one copy's own where a layout holds the instance (it is the instance's, in every copy).
+
+## The inputs a component reads
+
+Built in step 493.
+
+A component hears the inputs of the scene it is in, by name. One read an input that only its own scene had (`inputs` on a scene) and, taken elsewhere, heard nothing.
+
+- **They go to the library with it** (`Part.inputs`): those it reads that not every scene has, and what those are told of in turn (a tap in time, of a tap). They follow the main as it changes.
+- **A scene that takes it is given those it lacks** (`givenInputs`, `web/parts.ts`), as it is added, updated or opened, for the components it holds too. One the scene has by that name stays the scene's.
+- **They are not in a component's print**, so no scene is offered an update for them alone.
+- **One kept in the library before this** has none written: `tap in time` and `early or late`, which every scene once had, are known still (`FORMER_INPUTS`). Another input of a scene's own is written as its main is next edited.
+
+**Not brought**: what gives an input, where that is a route of the scene (Wind bells' `rung`): it has the input, and nothing in the new scene gives it. A motion copied by itself, not in a component, brings none.

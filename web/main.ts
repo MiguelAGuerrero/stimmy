@@ -244,8 +244,15 @@ function saved(scene: SceneDefinition): string | undefined {
   const kept = host === undefined ? undefined : mineScenes()[host]?.scene;
   return kept === undefined ? undefined : shareMains(host!, kept);
 }
-/** What the scene names for itself now is `named`. */
-function setNames({ components, formulas }: Named): void {
+/** What the scene names for itself now is `named`, and the inputs it has, where that says. */
+function setNames({ components, formulas, inputs }: Named): void {
+  // Those a component brought, or that went with it as it was undone.
+  if (inputs !== undefined && JSON.stringify(inputs) !== JSON.stringify(SCENE.inputs)) {
+    SCENE = { ...SCENE, inputs };
+    Object.assign(world, { inputs });
+    useInputs(inputs);
+    whenSettled(() => focusBar?.refresh());
+  }
   if (JSON.stringify([SCENE.components, SCENE.formulas]) === JSON.stringify([components, formulas])) return;
   const { components: _components, formulas: _formulas, ...rest } = SCENE;
   SCENE = { ...rest, ...(components === undefined ? {} : { components }), ...(formulas === undefined || Object.keys(formulas).length === 0 ? {} : { formulas }) };

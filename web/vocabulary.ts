@@ -211,6 +211,12 @@ export const DEFAULT_INPUTS: Readonly<Record<string, Word>> = {
   doubleTap: { shape: "moment", meaning: "a second tap where the first was, soon after", label: "double tap", byHand: true },
 };
 
+/** Inputs every scene was given once, and none is now (step 491): for a component kept from then that hears one (reads.ts). */
+export const FORMER_INPUTS: Readonly<Record<string, Word>> = {
+  inTime: { shape: "moment", meaning: "a tap, as strong as it is on the beat", label: "tap in time", beat: { tells: "on", of: "hit" } },
+  offBeat: { shape: "direction", meaning: "how far the last tap was from the beat: -1 early, 1 late", label: "early or late", beat: { tells: "off", of: "hit" } },
+};
+
 /** The inputs the app reads: the running scene's, set once it is made. */
 let defined: InputDefinitions = DEFAULT_INPUTS;
 

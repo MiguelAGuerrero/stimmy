@@ -15,12 +15,18 @@
 // (`shareMains`); another scene has a copy that remembers what it took, and
 // is changed only by an update. A main whose scene is gone is the library's.
 //
+// A component reads the inputs of the scene it is in. Those not every scene has
+// go to the library with it (`Part.inputs`), and are added to a scene that
+// takes it and has none of the name (`givenInputs`). They are not in its print:
+// an input a scene has is that scene's.
+//
 // A copy goes by the library's key, so what uses it reads the same whichever
 // it is, and the scene's stands over the library's.
 
 import { FUNCTIONS, withOwn, type LibraryEntry, type OwnFunction, type OwnFunctions, type SceneDefinition } from "../src/scene/index.ts";
 import { keepFormulas, libraryFormulas } from "./kept-formulas.ts";
-import { FORMER, freshKey, freshLabel, isPartKey, keepParts, ownParts, partEntry, partOf, type Named, type Part } from "./parts.ts";
+import { componentsUsed, FORMER, freshKey, freshLabel, givenInputs, keepParts, ownParts, partEntry, partOf, type Named, type Part } from "./parts.ts";
+import { inputsBrought, reached, strings } from "./reads.ts";
 import { mineScenes } from "./scenes/mine.ts";
 
 /** How the library's was when the scene's copy was last the same as it. */
@@ -51,18 +57,6 @@ export interface InLibrary {
 
 // ---------------------------------------------------------------- what is used
 
-/** Every string in `value`, with the key it is under. */
-function strings(value: unknown, on: (text: string, key: string) => void, key = ""): void {
-  if (typeof value === "string") on(value, key);
-  else if (Array.isArray(value)) for (const one of value) strings(one, on, key);
-  else if (value !== null && typeof value === "object") for (const [at, inner] of Object.entries(value)) strings(inner, on, at);
-}
-/** The components `value` holds, by key: not what those hold. */
-function componentsUsed(value: unknown): Set<string> {
-  const out = new Set<string>();
-  strings(value, (text, key) => key === "use" && isPartKey(text) && out.add(text));
-  return out;
-}
 /** The names `value` calls, or reads as the scene's formulas. */
 function formulasUsed(value: unknown): Set<string> {
   const out = new Set<string>();
@@ -74,18 +68,6 @@ function formulasUsed(value: unknown): Set<string> {
   });
   return out;
 }
-/** Those of `all` that `value` uses, and what they use in turn. */
-function reached<T>(all: Readonly<Record<string, T>>, value: unknown, used: (value: unknown) => Set<string>): Record<string, T> {
-  const out: Record<string, T> = {};
-  const look: unknown[] = [value];
-  while (look.length > 0) for (const name of used(look.pop())) {
-    if (!Object.hasOwn(all, name) || Object.hasOwn(out, name)) continue;
-    out[name] = all[name]!;
-    look.push(all[name]);
-  }
-  return out;
-}
-
 // ---------------------------------------------------------------- prints
 
 /** A short print of a text: two alike are the same, for all that matters here. */
@@ -161,7 +143,7 @@ export function formulaStanding(name: string, { formulas = {} }: Named): InLibra
 
 /**
  * `scene` with a copy of each of the library's components and formulas it uses
- * and has none of, and without those copies nothing in it uses any more. What
+ * and has none of, with the inputs those read that it lacks, and without those copies nothing in it uses any more. What
  * was made in it stays, used or not. The same scene where that is all so. With
  * `only` formulas, for a component of the library's, which uses its others.
  */
@@ -193,8 +175,8 @@ export function withCopies(scene: SceneDefinition, only?: "formulas"): SceneDefi
     ...Object.entries(calls).filter(([name]) => !Object.hasOwn(knew, name)).map(([name, fn]): [string, SceneFormula] => [name, { ...fn, took: formulaPrint(name, its.formulas!) }]),
   ]);
   const same = (a: object, b: object) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((key) => Object.hasOwn(b, key));
-  if (same(components, had) && same(formulas, knew)) return scene;
-  return { ...rest, ...(Object.keys(components).length === 0 ? {} : { components }), ...(Object.keys(formulas).length === 0 ? {} : { formulas }) } as SceneDefinition;
+  if (same(components, had) && same(formulas, knew)) return givenInputs(scene);
+  return givenInputs({ ...rest, ...(Object.keys(components).length === 0 ? {} : { components }), ...(Object.keys(formulas).length === 0 ? {} : { formulas }) } as SceneDefinition);
 }
 
 /** `scene` with its component `from` called `to`. */
@@ -244,6 +226,8 @@ export function publishComponent(key: string, scene: SceneDefinition, name: stri
   if (stale !== undefined) return { refused: `${scene.components![stale]!.label ?? stale}, which it uses, has an update to take first` };
   return put(key, scene, name);
 }
+/** The inputs a component of `scene` brings, with the formulas it takes along. */
+const broughtBy = ({ makes, racks, charts }: LibraryEntry, functions: OwnFunctions, { inputs }: SceneDefinition) => inputsBrought([makes, racks, charts, functions], inputs);
 function put(key: string, scene: SceneDefinition, name: string): Done {
   const all = ownParts();
   // Those it uses whose main is elsewhere are the library's already.
@@ -259,9 +243,10 @@ function put(key: string, scene: SceneDefinition, name: string): Done {
   const labels = Object.entries(all).filter(([it]) => !going.includes(it)).map(([, { label }]) => label);
   for (const it of going) {
     const functions = functionsOf(scene.components![it]!, scene.formulas ?? {});
+    const inputs = broughtBy(scene.components![it]!, functions, scene);
     const { functions: _own, ...part } = partOf(scene.components![it]!);
     const carried = it !== key && (all[it] === undefined || all[it].carried === true);
-    parts[it] = { ...part, home: name, label: numbered(part.label, labels), ...(Object.keys(functions).length === 0 ? {} : { functions }), ...(carried ? { carried: true } : {}) };
+    parts[it] = { ...part, home: name, label: numbered(part.label, labels), ...(Object.keys(functions).length === 0 ? {} : { functions }), ...(Object.keys(inputs).length === 0 ? {} : { inputs }), ...(carried ? { carried: true } : {}) };
   }
   const refused = keepParts(parts);
   if (refused !== undefined) return { refused };
@@ -277,7 +262,8 @@ function put(key: string, scene: SceneDefinition, name: string): Done {
 export function shareMains(name: string, scene: SceneDefinition): string | undefined {
   for (const [key, part] of Object.entries(ownParts())) {
     if (part.home !== name || scene.components?.[key] === undefined) continue;
-    if (componentPrint(key, scene) === componentPrint(key, library()) && part.label === (scene.components[key].label ?? part.label)) continue;
+    const inputs = broughtBy(scene.components[key], functionsOf(scene.components[key], scene.formulas ?? {}), scene);
+    if (JSON.stringify(inputs) === JSON.stringify(part.inputs ?? {}) && componentPrint(key, scene) === componentPrint(key, library()) && part.label === (scene.components[key].label ?? part.label)) continue;
     const done = put(key, scene, name);
     if ("refused" in done) return done.refused;
   }
@@ -290,13 +276,13 @@ function numbered(label: string, labels: readonly string[]): string {
   return at;
 }
 
-/** `scene`, called `name`, with the library's component `key` as it is now, and those it uses; and those copied here that use it, which hold it. */
+/** `scene`, called `name`, with the library's component `key` as it is now, and those it uses; and those copied here that use it, which hold it. An input they read that it has none of comes too. */
 export function updateComponent(key: string, scene: SceneDefinition, name: string): SceneDefinition {
   const its = library();
   const holding = Object.keys(scene.components ?? {}).filter((it) => it !== key && !isMain(it, scene, name, its) && Object.hasOwn(reached(its.components!, { use: it }, componentsUsed), key));
   const taking = Object.assign({}, ...[key, ...holding].map((it) => reached(its.components!, { use: it }, componentsUsed))) as Record<string, LibraryEntry>;
   const taken = Object.fromEntries(Object.entries(taking).filter(([it]) => !isMain(it, scene, name, its)).map(([it, entry]): [string, Component] => [it, { ...entry, took: componentPrint(it, its) }]));
-  return { ...scene, components: { ...scene.components, ...taken } };
+  return givenInputs({ ...scene, components: { ...scene.components, ...taken } });
 }
 
 /** Publish the formula `name` of `scene`, with those it calls. */

@@ -6024,3 +6024,9 @@ Checked: type check, tests (`test/mine.test.ts` opens and plays such a kept scen
 - **Publish is gone** for components. A formula still has it.
 
 Checked: type check, tests, build, and the whole journey across two scenes on an emulated iPhone 13 (made, added, a value of its own, the main edited, undone and redone, in the library, taken in the other scene, gone to its main and back, updated, detached), and a desktop window. Not tried on a real phone.
+
+### Step 493: a component brings the inputs it reads
+
+- **`Part.inputs`** (`web/parts.ts`, `web/named.ts`, `web/reads.ts`): what a component reads that not every scene has goes to the library with it, and into a scene that takes it, as its formulas do. Taking `tap in time` and `early or late` from what every scene is given (step 491) had left a component that used one unanswered in a new scene. `docs/scene-local-plan.md`, "The inputs a component reads".
+
+Checked: type check, tests (`test/scene-names.test.ts`), build, and on an emulated iPhone 13: a component kept from before, played by a tap in time, added to a new scene, answers at once, and after undo, redo and a reload. Not tried on a real phone.
