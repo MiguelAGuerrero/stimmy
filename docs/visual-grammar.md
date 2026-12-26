@@ -393,6 +393,17 @@ fit, centers, weight or negative space.
 
 `docs/mockups/mixed.html`, for statement 16 of the definitions: the same instruments playing the same score can feel harmonious under one mixing model and not under another. An instrument is now a tool that transforms the state of a canvas by a rule it never breaks; each in an ensemble has a canvas of its own, and mixing makes them one picture. **Discs** allows only circles, each touching another at one point; **Bars** only bars of one lean, each gap as wide as a bar. They play one instant, a chord, twice: with every disc's edges on a bar's, and with the places transposed (x for y), the same sizes, every edge missing by about a quarter of a bar (47% of the discs over bars against 51%). Each is covered, blended, cut and joined: eight stills, one of each chord again to see if the answer holds, in a random order, called Harmony, Some or None. Meet, where the mix moves shapes until they line up, is left out, since it only turns the second chord into the first.
 
+The owner's answers, before Reveal:
+
+| Mix | Lined up | Just missing |
+|---|---|---|
+| Cover | Harmony | None |
+| Blend | Harmony | Some |
+| Cut | Harmony | Some, Some |
+| Join | Some, Some | Harmony |
+
+Where edges can be seen, lining up decides; the overlap showing softens a miss from None to Some; joined, the order turns round. Both repeats agreed. One person, each picture once or twice, and they knew lining up was in question.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?

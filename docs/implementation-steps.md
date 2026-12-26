@@ -6138,4 +6138,4 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 
 ### Step 512: ways to mix (the owner: "let's establish the two instruments we want to test")
 
-`docs/mockups/mixed.html`: two instruments, Discs and Bars, one instant played two ways, each mixed four ways, judged blind. See "Ways to mix" in `docs/visual-grammar.md`. Checked in a headless browser at 390 px: ten pictures, no errors, nothing wider than the screen. No answers yet.
+`docs/mockups/mixed.html`: two instruments, Discs and Bars, one instant played two ways, each mixed four ways, judged blind. See "Ways to mix" in `docs/visual-grammar.md`. Checked in a headless browser at 390 px: ten pictures, no errors, nothing wider than the screen. The owner's answers are there: lining up decided it wherever edges could be seen, and turned round where the shapes were joined.
