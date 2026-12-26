@@ -438,6 +438,14 @@ What the owner said, Harmony out of 5 on average: balanced 3.5, lopsided 2.0; cl
 
 The first of these to be played rather than judged: `docs/mockups/span.html`. Two instruments, each with a rule of its own that can be turned off to compare. **Discs fit bars**: the discs together reach exactly from the bars' left edge to their right. The finger always has its way with the disc it holds; the disc nearest an end left empty goes to it, a disc pushed to an end shrinks, and one alone fills the span. **Bars fit discs**, from the owner's remark: each bar ends, up and down, where the discs over it end, and is whole where there are none. A tap puts a disc, a drag moves one, a drag of its edge sizes it. What would count against it: compositions made with the rules on are liked no more than those made with them off, or playing does not get better with practice.
 
+The owner found "some harmony when these two visual instruments are tuned together", and argued that it is one instrument all the same: one input, and a rule that is a composite of the two. So its harmony is what its rule guarantees, and says nothing yet of an ensemble.
+
+## One score, two players (step 516)
+
+The owner: what would happen if they both play the score? `docs/mockups/duet.html`: eight steps of three notes, each note roughly where across, how high and how large. The discs give each note a disc, and the outermost two reach the ends; the bars never move, and each reaches over the notes it is under. Each has the score, the span and the beat before it plays, and nothing of the other; they move differently between steps (the discs glide, the bars wait and then go) and are blended. Beside it, by letter until revealed: bars that follow the discs (one instrument, as in One span), and bars that play another score of the same notes, upside down and four steps on. Rated for harmony in five steps, and for whether one or two are playing.
+
+The statement (22): two instruments that never see each other are in harmony when they play one score in one tuning. Against it: the same score is rated no higher than different ones, or well below the bars that follow. On the beat the same score puts the bars' ends 0.15 of a bar from where following would, and different ones 1.6, so the two that play one score differ from the composite mostly in how they move. That they fit is partly the score's doing, since both read its sizes in the same way: it is a duet in unison, the easiest case.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>One score, two players</title>
+<meta name="claude:search" content="Discs and bars, two instruments that never see each other, playing one score; beside it bars that follow the discs, and bars that play another score. Told apart by letter only, until revealed.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "One score, two players").
+  Each instrument reads the score by its own rule, on a canvas of its own; the two are then blended.
+  Nothing of one is ever given to the other, but in the version where the bars follow the discs.
+-->
+<style>
+  :root { color-scheme: light; --ground: #f3eee3; --ink: #2b2620; --line: #b9af9d; --gold: #f0b03c; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 520px; margin: 0 auto; padding: 12px 16px 32px; }
+  h1 { font-size: 24px; line-height: 1.2; font-weight: 600; margin: 0 0 8px; }
+  canvas { display: block; width: 100%; aspect-ratio: 1; margin: 0 0 4px; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 8px; }
+  .rate { display: grid; grid-template-columns: 84px 1fr; align-items: center; margin: 0 0 8px; }
+  .rate .set { margin: 0; }
+  button { font: inherit; color: inherit; background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 48px; padding: 0 4px; cursor: pointer; touch-action: manipulation; }
+  button[aria-pressed=true] { background: var(--gold); border-color: var(--gold); }
+  button:disabled { opacity: 0.35; cursor: default; }
+  button i { display: block; margin: 0 auto; border-radius: 50%; background: var(--ink); }
+  button small { display: block; font-size: 13px; line-height: 1.2; }
+  input { width: 100%; height: 40px; margin: 0; accent-color: var(--ink); }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  p { margin: 0; min-height: 24px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>One score, two players</h1>
+  <div class="set" id="letters" role="group" aria-label="Version"></div>
+  <canvas id="big" role="img" aria-label="Discs and bars, playing"></canvas>
+  <input id="time" type="range" min="0" max="1" step="0.001" value="0" aria-label="Time">
+  <div class="set"><button id="play">Pause</button><button id="discs" aria-pressed="true">Discs</button><button id="bars" aria-pressed="true">Bars</button></div>
+  <div class="rate"><span>Harmony</span><div class="set" id="harmony" role="group" aria-label="Harmony"></div></div>
+  <div class="rate"><span>Players</span><div class="set" id="players" role="group" aria-label="Players"></div></div>
+  <div class="set"><button id="reveal">Reveal</button><button id="send" hidden>Send to Claude</button></div>
+  <p id="said" role="status"></p>
+</main>
+<script>
+{
+const $ = (id) => document.getElementById(id), LETTERS = "ABC", mix = (a, b, t) => a + (b - a) * t;
+// ---- what both know before they play, their tuning: from -3.5 to 3.5 across, 4.9 up and down; the beat
+const END = 3.5, TALL = 4.9, VIEW = 5.5, STEP = 1700;
+/** The score: at each step three notes, each roughly where across, how high (up is less) and how large. */
+const SCORE = [
+  [[-2, 0, 1.5], [0, 0, 2], [2, 0, 1.5]],
+  [[-2, -1, 1.5], [0, 0, 1.5], [2, 1, 1]],
+  [[-2, -2.5, 1], [0, -0.5, 1.5], [1.5, 2, 2]],
+  [[-1.5, -2, 2], [0.5, 1, 1], [2, 3, 1.5]],
+  [[-1.5, 2, 2], [0, -1, 1.5], [2, -3, 1]],
+  [[-2, 3, 1.5], [0, 0, 1], [2, -3, 1.5]],
+  [[-2, 1.5, 1], [0, 0, 2], [2, -1, 1.5]],
+  [[-2, 0.5, 1.5], [0, 0, 1.5], [2, -0.5, 1.5]],
+];
+/** Another score, of the same notes: upside down, and four steps on. */
+const OTHER = SCORE.map((_, k) => SCORE[(k + 4) % SCORE.length].map(([x, y, s]) => [x, -y || 0, s]));
+// ---- the discs: a disc a note, and the outermost two always reach the ends
+const discsAt = (notes) => notes.map(([x, y, r], i) => ({ x: i === 0 ? r - END : i === notes.length - 1 ? END - r : x, y, r }));
+// ---- the bars: four, never moved; each reaches over every note it is under, and is as nothing where it is under none
+const BARS = [-3, -1, 1, 3];
+const over = (spans, x, y) => (spans.length ? [Math.min(...spans.map(([a]) => a)), Math.max(...spans.map(([, b]) => b))] : [y, y]);
+const barsAt = (notes) => BARS.map((x) => over(notes.filter(([a, , s]) => Math.abs(a - x) < s + 0.01).map(([, y, s]) => [y - s, y + s]), x, notes.reduce((near, it) => (Math.abs(it[0] - x) < Math.abs(near[0] - x) ? it : near))[1]));
+/** Bars that see the discs, and end where they do. */
+const following = (discs) => BARS.map((x) => over(discs.flatMap(({ x: a, y, r }) => { const off = Math.max(0, Math.abs(a - x) - 0.5); if (off >= r) return []; const h = Math.sqrt(r * r - off * off); return [[y - h, y + h]]; }), x, 0));
+// ---- each plays a step in its own way: the discs glide, the bars wait and then go; both are there on the beat
+const eased = (t) => (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, t)))) / 2;
+const GLIDE = (t) => eased((t - 0.35) / 0.65), GO = (t) => eased((t - 0.7) / 0.3);
+function play(score, reads, way, at) {
+  const k = Math.floor(at) % score.length, t = way(at - Math.floor(at)), a = reads(score[k]), b = reads(score[(k + 1) % score.length]);
+  return a.map((it, i) => (Array.isArray(it) ? it.map((v, j) => mix(v, b[i][j], t)) : { x: mix(it.x, b[i].x, t), y: mix(it.y, b[i].y, t), r: mix(it.r, b[i].r, t) }));
+}
+const VERSIONS = {
+  "Bars follow discs": (at) => {
+    // Over the last fifth of a step, so that a disc coming over a bar does not make it jump.
+    const seen = Array.from({ length: 9 }, (_, i) => following(play(SCORE, discsAt, GLIDE, at + SCORE.length - i / 40)));
+    return [play(SCORE, discsAt, GLIDE, at), BARS.map((_, i) => [0, 1].map((k) => seen.reduce((sum, bars) => sum + bars[i][k], 0) / seen.length))];
+  },
+  "Same score": (at) => [play(SCORE, discsAt, GLIDE, at), play(SCORE, barsAt, GO, at)],
+  "Different scores": (at) => [play(SCORE, discsAt, GLIDE, at), play(OTHER, barsAt, GO, at)],
+};
+// ---- the page
+const order = Object.keys(VERSIONS).map((v) => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+const said = order.map(() => ({})), on = { discs: true, bars: true };
+let open = 0, playing = true, at = 0, revealed = false, last = null;
+function paint() {
+  const canvas = $("big"), w = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1)); if (!w) return;
+  if (canvas.width !== w) canvas.width = canvas.height = w;
+  const c = canvas.getContext("2d"), s = w / 2 / VIEW, [discs, bars] = VERSIONS[order[open]](at), round = new Path2D(), long = new Path2D();
+  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = "#f3eee3"; c.fillRect(0, 0, w, w); c.setTransform(s, 0, 0, s, w / 2, w / 2);
+  if (on.discs) for (const { x, y, r } of discs) { round.moveTo(x + r, y); round.arc(x, y, r, 0, 2 * Math.PI); }
+  if (on.bars) bars.forEach(([a, b], i) => long.rect(BARS[i] - 0.5, a, 1, b - a));
+  c.fillStyle = "#5492c8"; c.fill(long); c.fillStyle = "#f0b03c"; c.fill(round);
+  c.save(); c.clip(round); c.fillStyle = "#4f652f"; c.fill(long); c.restore();
+}
+const press = (list, which) => list.forEach((b, i) => b.setAttribute("aria-pressed", String(which(i))));
+const button = (into, label, does) => { const b = document.createElement("button"); b.append(label); b.addEventListener("click", () => { does(); shown(); }); $(into).append(b); return b; };
+const letters = order.map((_, i) => button("letters", LETTERS[i], () => { open = i; at = 0; }));
+const steps = Array.from({ length: 5 }, (_, i) => { const dot = document.createElement("i"); dot.style.width = dot.style.height = `${10 + i * 5}px`; const b = button("harmony", dot, () => { said[open].harmony = i + 1; }); b.setAttribute("aria-label", `${i + 1} of 5`); return b; });
+const many = ["One", "Two"].map((word) => button("players", word, () => { said[open].players = word; }));
+function shown() {
+  press(letters, (i) => i === open); press(steps, (i) => said[open].harmony >= i + 1); press(many, (i) => said[open].players === ["One", "Two"][i]);
+  if (revealed) letters.forEach((b, i) => { const s = document.createElement("small"); s.textContent = order[i]; b.replaceChildren(LETTERS[i], s); });
+  $("play").textContent = playing ? "Pause" : "Play"; for (const id of ["discs", "bars"]) $(id).setAttribute("aria-pressed", String(on[id]));
+  $("reveal").disabled = revealed; $("send").disabled = said.some((it) => !it.harmony || !it.players); paint();
+}
+$("play").addEventListener("click", () => { playing = !playing; shown(); });
+for (const id of ["discs", "bars"]) $(id).addEventListener("click", () => { on[id] = !on[id]; shown(); });
+$("time").addEventListener("input", () => { playing = false; at = Math.min(0.9999, +$("time").value) * SCORE.length; shown(); });
+$("reveal").addEventListener("click", () => { revealed = true; shown(); });
+function frame(now) {
+  if (playing && last !== null) { at = (at + Math.min(100, now - last) / STEP) % SCORE.length; $("time").value = at / SCORE.length; paint(); }
+  last = now; requestAnimationFrame(frame);
+}
+addEventListener("resize", paint); shown(); requestAnimationFrame(frame);
+// For checking it from outside.
+window.study = { order, VERSIONS, SCORE, OTHER, said, see(name, when) { playing = false; open = order.indexOf(name); at = when; shown(); } };
+(async () => {
+  let db = null; try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  $("send").hidden = false;
+  $("send").addEventListener("click", async () => { $("said").textContent = "Sending"; try { await db.doc(`answers/${Date.now()}`).set({ sent: new Date().toISOString(), revealed, answers: said.map((it, i) => ({ letter: LETTERS[i], version: order[i], ...it })) }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Not sent"; } });
+})();
+}
+</script>
+</body>
+</html>
