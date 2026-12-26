@@ -285,6 +285,13 @@ For trial and error (the owner: "navigate each frame by frame based on the input
 
 Export (the owner: "a clear export to capture the state of each capture"): each capture with its picture, mix, case and time, each instrument's value, size, speed and way, how long since its last peak and to its next, how far apart they are and whether closing in, and how it was marked. As one picture, as data, as text, or sent to where Claude can read it (the page's own store, its owner's alone).
 
+**29 captures, 12 playing and 17 on held frames, and the two differ.** The owner: "the experience I had scrubbing and seeing the moment to moment felt different from seeing the animation."
+
+- **Playing, the guess holds so far.** 6 of the 12 fell as all turned or rested and touched, where chance gives 1.6 (p about 0.001). All six were of the nine in mixes with a relationship, and came 0.05 to 0.23 s after the meeting began, sooner than an eye and a finger usually answer: they were probably expected. Of the three left in those mixes one fell on the furthest turn (0.06 s after) and two on the way back.
+- **Held, it does not.** None of 17 fell on a meeting, and 13 were far apart, where chance gives 8.1. 13 were on the way back together, where chance gives 6.8. Most, by eye, are one thing whole inside another, or a corner on an edge the rest was not made for: two of ring and braid lie either side of where the braid's corners meet the ring's outer edge. Edges meeting in general is not shown (9 of 15 against 5.8, p 0.07).
+
+So there may be two harmonies: arriving, in time, and composition, in the frame. Limits: one person who knew the guess, few marks, the plot perhaps in view, and the window of 0.25 s seen only after.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?
