@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tuning</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Tuning"). Statement
+  17: instruments tuned to one another feel more harmonious than untuned ones,
+  even when played loosely. Discs and Bars play two chords. Tuned, the discs are
+  four, three and two bars across; untuned, a tenth smaller or larger, so their
+  sizes keep to each other but not to the bars. Played carefully, as many edges
+  as can be are on a bar's: all six tuned, three of six untuned. Played loosely
+  none is, and each misses by as much tuned as untuned.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #14121b; --panel: #1f1b29; --line: #3b3449; --ink: #efe6dc; --quiet: #aca3b5; --warm: #f0cb84; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 560px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 28px; line-height: 1.15; font-weight: 600; margin: 0 0 12px; }
+  h2 { font-size: 16px; font-weight: 600; margin: 24px 0 8px; }
+  canvas { display: block; width: 100%; aspect-ratio: 1; border-radius: 12px; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 12px 0; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 12px; }
+  figure { margin: 0; } figcaption { padding-top: 6px; }
+  figcaption small { display: block; font-size: 14px; color: var(--quiet); }
+  button { font: inherit; color: var(--ink); background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 48px; padding: 0 8px; cursor: pointer; touch-action: manipulation; }
+  button:hover { background: var(--panel); }
+  button:disabled { opacity: 0.35; cursor: default; }
+  button[aria-pressed=true] { background: var(--warm); border-color: var(--warm); color: #221a10; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  p { margin: 0 0 12px; color: var(--quiet); font-variant-numeric: tabular-nums; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tuning</h1>
+  <section id="asking">
+    <p id="round"></p>
+    <canvas id="big" width="720" height="720" role="img"></canvas>
+    <div class="set" id="answers" role="group" aria-label="Harmony"></div>
+    <div class="set"><button id="back">Back</button></div>
+  </section>
+  <section id="results" hidden>
+    <div class="grid" id="all"></div>
+    <div class="set"><button id="reveal">Reveal</button><button id="send" hidden>Send to Claude</button></div>
+    <div class="set"><button id="over">Start over</button></div>
+    <p id="said" role="status"></p>
+  </section>
+</main>
+<script>
+{
+const $ = (id) => document.getElementById(id), LETTERS = "ABCDEFGHIJ", SAY = ["Harmony", "Some", "None"];
+// ---- the two instruments, measured in bars' widths: a bar's edges are at every half (-3.5, -2.5 ... 3.5)
+const BARS = [-3, -1, 1, 3], HALF = 4.4;
+/** A chord: each disc's radius and middle across, and up (-1) or down (1) from the one before, touching it. */
+const chord = (y, ...discs) => {
+  const at = [];
+  for (const [r, x, way] of discs) { const q = at.at(-1); at.push([x, q ? q[1] + way * Math.sqrt((q[2] + r) ** 2 - (x - q[0]) ** 2) : y, r]); }
+  const top = Math.min(...at.map(([, b, r]) => b - r)), foot = Math.max(...at.map(([, b, r]) => b + r));
+  return at.map(([x, b, r]) => [x, b - (top + foot) / 2, r]);
+};
+const CHORDS = {
+  Rising: {
+    "Tuned, careful": chord(0, [2, -1.5], [1.5, 1, -1], [1, 2.5, -1]),
+    "Tuned, loose": chord(0, [2, -1.8], [1.5, 0.65, -1], [1, 2.9, -1]),
+    "Untuned, careful": chord(0, [1.8, -1.7], [1.35, 1.15, -1], [0.9, 2.6, -1]),
+    "Untuned, loose": chord(0, [1.8, -2], [1.35, 0.5, -1], [0.9, 2, -1]),
+  },
+  Dipping: {
+    "Tuned, careful": chord(0, [1, -2.5], [2, -0.5, 1], [1.5, 2, -1]),
+    "Tuned, loose": chord(0, [1, -2.9], [2, -0.8, 1], [1.5, 2.35, -1]),
+    "Untuned, careful": chord(0, [1.1, -2.4], [2.2, -0.7, 1], [1.65, 1.85, -1]),
+    "Untuned, loose": chord(0, [1.1, -3], [2.2, -1, 1], [1.65, 2.5, -1]),
+  },
+};
+/** How far a point is outside the discs, or the bars; below nothing inside them. */
+const toDiscs = (discs, x, y) => Math.min(...discs.map(([a, b, r]) => Math.hypot(x - a, y - b) - r));
+const toBars = (x, y) => Math.min(...BARS.map((b) => { const p = Math.abs(x - b) - 0.5, q = Math.abs(y) - HALF; return Math.hypot(Math.max(p, 0), Math.max(q, 0)) + Math.min(Math.max(p, q), 0); }));
+const GROUND = [243, 238, 227], GOLD = [240, 176, 60], BLUE = [84, 146, 200], BOTH = GOLD.map((c, i) => c * BLUE[i] / 255);
+const mix = (a, b, t) => a.map((c, i) => c + (b[i] - c) * t), held = (v) => Math.min(1, Math.max(0, v));
+/** Blended, so every edge of both can be seen. */
+const blend = (d, b) => mix(mix(GROUND, BLUE, b), mix(GOLD, BOTH, b), d);
+const made = {};
+function picture(name, way) {
+  const key = name + way; if (made[key]) return made[key];
+  const N = 720, px = 10.4 / N, canvas = document.createElement("canvas"); canvas.width = canvas.height = N;
+  const g = canvas.getContext("2d"), image = g.createImageData(N, N);
+  for (let j = 0, at = 0; j < N; j++) for (let i = 0; i < N; i++, at += 4) {
+    const x = (i + 0.5 - N / 2) * px, y = (j + 0.5 - N / 2) * px, D = toDiscs(CHORDS[name][way], x, y), B = toBars(x, y);
+    const c = blend(held(0.5 - D / px), held(0.5 - B / px));
+    image.data[at] = c[0]; image.data[at + 1] = c[1]; image.data[at + 2] = c[2]; image.data[at + 3] = 255;
+  }
+  g.putImageData(image, 0, 0); return (made[key] = canvas);
+}
+const show = (canvas, still) => { canvas.width = canvas.height = 720; canvas.getContext("2d").drawImage(picture(...still), 0, 0); };
+// ---- the order: all eight, and one of each chord again, never two of one kind together
+const shuffled = (list) => list.map((v) => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+function order() {
+  const ways = Object.keys(CHORDS.Rising), all = Object.keys(CHORDS).flatMap((c) => ways.map((w) => [c, w]));
+  const again = shuffled(ways), list = [...all, ["Rising", again[0]], ["Dipping", again[1]]];
+  for (;;) { const o = shuffled(list); if (o.every((s, i) => !i || s[1] !== o[i - 1][1])) return o; }
+}
+let test, at, revealed;
+function draw() {
+  const done = at >= test.length;
+  $("asking").hidden = done; $("results").hidden = !done;
+  if (!done) {
+    $("round").textContent = `${LETTERS[at]}, ${at + 1} of ${test.length}`;
+    show($("big"), test[at].still); $("big").setAttribute("aria-label", `Picture ${LETTERS[at]}`);
+    [...$("answers").children].forEach((b, i) => b.setAttribute("aria-pressed", test[at].said === SAY[i]));
+    $("back").disabled = !at; return;
+  }
+  $("reveal").disabled = revealed;
+  const names = Object.keys(CHORDS.Rising), chords = Object.keys(CHORDS), place = ({ still: [c, w] }) => names.indexOf(w) * 2 + chords.indexOf(c);
+  const list = test.map((t, i) => ({ ...t, letter: LETTERS[i] })); if (revealed) list.sort((a, b) => place(a) - place(b));
+  $("all").replaceChildren(...list.map((t) => {
+    const f = document.createElement("figure"), c = document.createElement("canvas"), n = document.createElement("figcaption");
+    show(c, t.still); c.setAttribute("role", "img"); c.setAttribute("aria-label", `Picture ${t.letter}`);
+    n.textContent = `${t.letter}: ${t.said}`;
+    if (revealed) { const s = document.createElement("small"); s.textContent = t.still[1]; n.append(s); }
+    f.append(c, n); return f;
+  }));
+}
+const start = () => { test = order().map((still) => ({ still, said: null })); at = 0; revealed = false; $("said").textContent = ""; draw(); };
+SAY.forEach((word) => { const b = document.createElement("button"); b.textContent = word; b.addEventListener("click", () => { test[at].said = word; at++; draw(); }); $("answers").append(b); });
+$("back").addEventListener("click", () => { at--; draw(); });
+$("reveal").addEventListener("click", () => { revealed = true; draw(); });
+$("over").addEventListener("click", start);
+start();
+window.study = { get test() { return test; }, CHORDS, toBars, picture };
+(async () => {
+  let db = null; try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  $("send").hidden = false;
+  $("send").addEventListener("click", async () => {
+    $("said").textContent = "Sending";
+    try { await db.doc(`answers/${Date.now()}`).set({ sent: new Date().toISOString(), revealed, answers: test.map(({ still: [name, way], said }, i) => ({ letter: LETTERS[i], chord: name, played: way, said })) }); $("said").textContent = "Sent"; }
+    catch { $("said").textContent = "Not sent"; }
+  });
+})();
+}
+</script>
+</body>
+</html>

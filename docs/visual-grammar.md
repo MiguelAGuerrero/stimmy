@@ -415,6 +415,10 @@ Five agents (two Opus, two Sonnet, one Haiku) then judged the same ten, each in 
 
 Four of the five said by themselves that the discs' edges landing on the bars' decided it. Both answers of Harmony for the chord that misses are Haiku's, which took it for the other. The turn-round under Join is the owner's alone. Agents are not people, and may prize an exact fit more.
 
+## Tuning (step 513)
+
+`docs/mockups/tuning.html`, for statement 17: instruments tuned to one another feel more harmonious than untuned ones, even when played loosely. The owner's idea: an instrument's settings shaped before playing so that several play well together, each keeping its rule. Discs and Bars again, always blended, in two chords. Tuned, the discs are 4, 3 and 2 bars across; untuned, a tenth smaller (one chord) or larger (the other), so they keep to each other but not to the bars. Careful, as many edges as can be are on a bar's: six of six tuned, three of six untuned. Loose, none is, and each misses by the same 0.3, 0.35 and 0.4 of a bar tuned or untuned, so only the sizes differ. The bars run past the discs, so their ends are not part of it. The owner puts the turn-round under Join in Ways to mix down to natural variance: one odd answer counts only if it comes back across studies.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?

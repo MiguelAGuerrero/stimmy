@@ -6139,3 +6139,7 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 ### Step 512: ways to mix (the owner: "let's establish the two instruments we want to test")
 
 `docs/mockups/mixed.html`: two instruments, Discs and Bars, one instant played two ways, each mixed four ways, judged blind. See "Ways to mix" in `docs/visual-grammar.md`. Checked in a headless browser at 390 px: ten pictures, no errors, nothing wider than the screen. The owner's answers are there: lining up decided it wherever edges could be seen, and turned round where the shapes were joined.
+
+### Step 513: tuning (the owner: "yeah, let's build that")
+
+`docs/mockups/tuning.html`: sizes matched to the other instrument or not, played carefully or loosely, judged blind as in step 512. See "Tuning" in `docs/visual-grammar.md`. Checked in a headless browser at 390 px, and the edges' misses and the discs' touching measured. No answers yet.
