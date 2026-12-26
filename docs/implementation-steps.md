@@ -6068,6 +6068,7 @@ Checked: type check, tests (`test/overtone.test.ts`), build, `npm run scene` for
 `docs/visual-grammar.md`, "Weave".
 
 - **Weave** (`web/scenes/weave.ts`): ripples and threads, neither reading the other; one medium that carries lines as fast, adds their light and keeps their crossings, whose curves are the ratio of the two spacings. Made of layers there were: two `adjust` and a `trails` over the lines, which are then drawn again.
+- **Weave, played**: a scene of a session played by itself by gestures written down (`web/performed.ts`, `performance` in `web/scenes/index.ts`), until it is touched.
 - Nothing new in the engine or the library.
 
 Checked: type check, tests (`test/weave.test.ts`), build, `npm run scene`, its sheet and a made-up player's pictures looked at, flashing (0). A step costs 0.8 ms here, among the dearer scenes (Overtone 0.2, Chase 1.1). Not heard, not tried on a real phone. On a branch.

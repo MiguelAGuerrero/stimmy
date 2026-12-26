@@ -22,6 +22,8 @@ import { ARMS, CANON, MEASURE, RINGS, STRANDS } from "./seen.ts";
 import { OVERTONE, OVERTONE_GUIDED } from "./overtone.ts";
 import { SCULPT, SCULPT_FREE } from "./sculpt.ts";
 import { WEAVE } from "./weave.ts";
+import { WEAVE_PLAYED } from "./weave-played.ts";
+import type { Performance } from "../performed.ts";
 import { LEAP } from "./leap.ts";
 import { MORPH } from "./morph.ts";
 import { ORCHARD } from "./orchard.ts";
@@ -78,6 +80,8 @@ export interface SceneEntry {
   readonly scene: SceneDefinition;
   /** Presets of the library's it starts with on its pad, by name, until its sounds are changed: for a scene that is to be played with sounds. */
   readonly sounds?: readonly string[];
+  /** Played by itself in a session, by gestures written down, until it is touched. */
+  readonly performance?: Performance;
   /** One of the person's own, kept on this device. */
   readonly mine?: boolean;
 }
@@ -150,6 +154,7 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   canon: { label: "Canon", about: "the same piece: one figure passed round six dancers. Tap and each in turn leaps there, hold and all move as one", scene: CANON },
   measure: { label: "Measure", about: "the same piece: squares one in another, twice as large for twice as long. Tap to turn one, hold to let them lean", scene: MEASURE },
   weave: { label: "Weave", about: "two instruments that know nothing of each other, ripples and threads, whose crossings the medium keeps (docs/visual-grammar.md): tap for ripples, pull for threads, pull either to space it, its heart to move it, keep still to swell it", scene: WEAVE },
+  weavePlayed: { label: "Weave, played", about: "a minute of Weave played by itself, by gestures a hand could make; a touch takes it over", scene: WEAVE, performance: WEAVE_PLAYED },
   overtoneGuided: { label: "Overtone, guided", about: "Overtone with guardrails on where a hand can leave things: at whole waves, and where they fit", scene: OVERTONE_GUIDED },
   overtone: { label: "Overtone", about: "bodies of light with waves round them, heard as those waves (docs/visual-grammar.md): tap for one, draw its edge to change it, its middle to move it, keep still to swell it; two that fit lie still, two that do not shiver", scene: OVERTONE },
   sculpt: { label: "Sculpt", about: "nothing, until it is played (docs/visual-grammar.md): tap round the middle for a note, drag for a tune, hold for a chord and on for a progression, tap the middle to put what was made round and play over it", scene: SCULPT },

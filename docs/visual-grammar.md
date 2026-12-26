@@ -101,6 +101,10 @@ A crossing of the two, both going as fast, always goes along one curve (a parabo
 
 **Where it does not hold.** A half tone, the roughest to hear, is not the roughest to see: its curves are few and clean, and only slide. So near a unison, being out of tune is seen as moving, not as disorder. And the curves count the ratio, not how sweet it is: a third is more tangled than a fifth, but a wide spacing looks calmer than a close one whatever the ratio.
 
+**Three at once tangle.** Ripples laid on ripples and threads over both fill in, a major chord as much as any: the figures of each two cross one another. Kept apart, so that each ripples draw their own with the threads, they stay clear.
+
+**Weave, played** (`web/scenes/weave-played.ts`) is a minute of it by itself, for what it can come to: a tune, a turn of chords (C, F, G, C), their tone, and all three brought home to one spacing. It is gestures written as data and given to the scene as a finger's are (`web/performed.ts`), so nothing in it is out of a person's reach, and a touch takes it over. Any scene of a session may come with one (`performance`).
+
 It fails if, with the sound off, a pull cannot be stopped where the figure clears, or if where it clears is no better to hear; or if the two cannot be told apart once laid over one another.
 
 ## How to try the six
@@ -122,7 +126,7 @@ Measured on the safe side of WCAG's limit: the share of any 341 by 256 pixels th
 
 - **Left alone, no scene in the app is past it** (six seconds each, 78 scenes; Rings was, at 0.39, and is made calmer: its lines dimmer, and its pools drawn by a hold and no longer shaken by a tap).
 - **Tapped five times a second**, these are: Circle, Saw blade, Current, Pelt, Tissue, Fault, Lace, Warp, Moiré, Resonance, Arms, Strands, Canon, Ripples, Hum and Kaleidoscope. Tissue, Saw blade and Campfire have much red too. Each flash is then a tap's own answer. Not changed.
-- Overtone 0 and 0.10, Sculpt 0 and 0.02, Weave 0 with all six patterns on and 0 tapped fast.
+- Overtone 0 and 0.10, Sculpt 0 and 0.02, Weave 0 with all six patterns on, 0 tapped fast and 0.02 (red) as it plays itself.
 
 ## How it is made
 

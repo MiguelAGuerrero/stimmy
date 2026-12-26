@@ -27,6 +27,7 @@ import { creatingPlay, type Play } from "./play.ts";
 import { PATTERNS } from "./room.ts";
 import { drawScene } from "./render/draw.ts";
 import { createPicture } from "./render/effects.ts";
+import { perform, type Performer } from "./performed.ts";
 import { imagesIn, wantImage } from "./render/images.ts";
 import { createPace } from "./render/pace.ts";
 import { BUILT_IN, rooted, SCENES, studioAt } from "./scenes/index.ts";
@@ -387,12 +388,26 @@ export async function openSession(container: HTMLElement): Promise<void> {
     hit: (x, y) => play.on.hit(x, y),
     place: (name) => play.on.place(name),
     point: (where) => play.point(where),
-    aim: () => play.aim(),
+    // One that plays itself shows how by that.
+    aim: () => (SCENES[JOURNEY[at]!]!.performance === undefined ? play.aim() : undefined),
     answers: (name) => play.touch.answers(name),
     calm: () => lessMotion.matches,
     quiet: (quiet) => play.loud(quiet ? 0 : 1, quiet ? undefined : 1000),
   });
   for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, () => finger.stop(), { capture: true, passive: true });
+  /** The scene showing played by itself, where it comes with how: from when it has come to rest until it is touched. */
+  let performer: Performer | undefined;
+  let performed: Play | undefined;
+  const performs = (seconds: number) => {
+    const { performance } = SCENES[JOURNEY[at]!]!;
+    if (performed !== play) {
+      performer?.stop();
+      performed = play;
+      performer = performance === undefined ? undefined : perform(performance, play.hand, () => play.on.place(performance.on));
+    }
+    // Not to be gone on from meanwhile.
+    if (performer?.step(seconds) === true) touched = now;
+  };
   // iOS lets a page sound as a finger lifts, not as it lands.
   for (const type of ["touchend", "pointerup", "click", "keydown"]) document.addEventListener(type, () => play.waits && player.unlock(), { capture: true, passive: true });
   /** Each finger's own scene: one that lifts after a change lets go of what it held. */
@@ -421,6 +436,7 @@ export async function openSession(container: HTMLElement): Promise<void> {
   };
   canvas.addEventListener("pointerdown", (event) => {
     down.add(event.pointerId);
+    performer?.stop();
     touched = now;
     // One that is touched stays.
     if (passing?.way === "closing" && !waiting) {
@@ -506,6 +522,7 @@ export async function openSession(container: HTMLElement): Promise<void> {
     if (turn !== undefined && !follow(turn, seconds)) return;
     resize();
     finger.step(seconds);
+    if (turn === undefined && passing === undefined) performs(seconds);
     pass(seconds, time);
     frameRate?.frame(time, pace.scale);
     if (turn !== undefined) {

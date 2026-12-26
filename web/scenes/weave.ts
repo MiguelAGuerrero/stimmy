@@ -150,7 +150,8 @@ const pattern = (k: number, width: number, colour: Readonly<Record<"l" | "c" | "
     each: Object.fromEntries([1, -1].map((side) => {
       const way = `(lean${k} ${side > 0 ? "+" : "-"} bent${k})`;
       return [side > 0 ? "line" : "across", { kind: "disc", blend: "add" as const, properties: {
-        x: `x${k} + out * cos(${way})`, y: `y${k} + out * sin(${way})`, angle: `57.29578 * ${way} + 90`, radius: `max(0.1, ${10 * width} * (lit > 0))`, stretch: 20, tall: 0.05, opacity: `${shows}${side > 0 ? "" : ` * min(1, 2.5 * sharp${k})`}`, ...of("fill"),
+        // Its middle as near the scene's as it goes, so that both ends are off the screen.
+        x: `cos(${way}) * (x${k} * cos(${way}) + y${k} * sin(${way}) + out)`, y: `sin(${way}) * (x${k} * cos(${way}) + y${k} * sin(${way}) + out)`, angle: `57.29578 * ${way} + 90`, radius: `max(0.1, ${10 * width} * (lit > 0))`, stretch: 20, tall: 0.05, opacity: `${shows}${side > 0 ? "" : ` * min(1, 2.5 * sharp${k})`}`, ...of("fill"),
       } }];
     })),
   };
@@ -166,14 +167,14 @@ const DEFINITION: EntityDefinition = {
     // The medium: only what adds to more than one line gives is left, and that is kept a while.
     adds: { kind: "adjust", properties: { contrast: { rest: 4 }, brightness: { rest: 1 }, saturation: { rest: 0 } } },
     enough: { kind: "adjust", properties: { contrast: { rest: 4 }, brightness: { rest: 1.25 } } },
-    keeps: { kind: "trails", properties: { length: { rest: 3 } } },
-    dims: { kind: "adjust", properties: { brightness: { rest: 0.78 } } },
+    keeps: { kind: "trails", properties: { length: { rest: 2.2 } } },
+    dims: { kind: "adjust", properties: { brightness: { rest: 0.7 } } },
     ...Object.fromEntries(all.map((k) => [`strike ${k + 1}`, isRipple(k) ? voice("kalimba", [`struck ${k + 1}`], 60, { bright: 3000, strike: 0.75, ring: 1.8, space: 0.4 }) : voice("harp", [`struck ${k + 1}`], 60, { bright: 2600, strike: 0.75, ring: 2, space: 0.4 })])),
     ...Object.fromEntries(all.map((k) => [`hum ${k + 1}`, voice(isRipple(k) ? "flute" : "strings", [], 60, { bright: 1600, space: 0.45 })])),
   },
   order: ["reach", ...all.map((k) => `under ${named(k)}`), "adds", "enough", "keeps", "dims", "behind", "seed", ...all.map(named), "hearts"],
   arrangements: {
-    ...Object.fromEntries(all.map((k) => [`under ${named(k)}`, pattern(k, 2.8, { l: 0.52, c: 0, h: 0 }, `min(1, 4 * lit * light${k})`)])),
+    ...Object.fromEntries(all.map((k) => [`under ${named(k)}`, pattern(k, 2.4, { l: 0.52, c: 0, h: 0 }, `min(1, 2.6 * lit * light${k})`)])),
     behind: { count: 1, each: { dark: { kind: "free", blend: "add", properties: { radius: 700, corners: 4, stretch: 5, tall: 1.4, "fill.l": 0.08, "fill.c": 0.02, "fill.h": 270 } } } },
     seed: { count: 1, steps: [{ set: { x: "mix(hereX, 0, none)", y: "mix(hereY, 0, none)" } }], each: { seed: { kind: "glow", blend: "add", properties: { radius: 0, spread: "16 + 3 * sin(time * 1.5)", strength: "max(0.5 * none, 0.7 * pressed)", "fill.l": 0.8, "fill.c": 0.06, "fill.h": 270 } } } },
     ...Object.fromEntries(all.map((k) => [named(k), pattern(k, 2.4, colourOf(k, 0.62), `0.75 * lit * light${k}`)])),

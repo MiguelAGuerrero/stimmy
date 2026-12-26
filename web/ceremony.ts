@@ -144,6 +144,7 @@ export const CEREMONIES: Readonly<Record<string, Ceremony>> = {
   // The dancers leave as they came in, in turn.
   canon: { first: "around", to: 0, turn: 60, size: 0.1 },
   // Unwinds.
+  weavePlayed: { first: "outside", to: 0, turn: 60, size: 0.1 },
   weave: { first: "outside", to: 0, turn: 60, size: 0.1 },
   overtone: { first: "outside", to: 0, turn: 60, size: 0.1 },
   overtoneGuided: { first: "outside", to: 0, turn: 60, size: 0.1 },

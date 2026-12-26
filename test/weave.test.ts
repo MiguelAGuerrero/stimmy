@@ -95,3 +95,36 @@ test("weave: left alone it dies away, and there is nothing again", () => {
   assert.deepEqual([read("light0"), read("light3")], [0, 0]);
   assert.ok(read("none") > 0.99);
 });
+
+const { perform } = await import("../web/performed.ts");
+const { createHand } = await import("../web/ui/hand.ts");
+/** The scene as its performance plays it, through a hand's own signals. */
+function performed(seconds: number, stopped = Infinity) {
+  const { scene, performance } = BUILT_IN.weavePlayed!;
+  const world = createScene(scene, LIBRARY);
+  const hand = createHand();
+  const player = perform(performance!, hand, () => ({ scale: 1, reach: 400 }));
+  const read = (node: string) => world.entities.patterns!.state.nodes[node]!.output;
+  const heard: { name: string; at: number; tones: number[] }[] = [];
+  for (let k = 0; k < seconds * 120; k++) {
+    if (k === stopped * 120) player.stop();
+    player.step(1 / 120);
+    const signals: Signal[] = [];
+    for (const input of ["hit", "note", "drag"]) for (const { value, place, way } of hand.read("patterns", input)) {
+      signals.push(...(input === "drag" ? [{ input: "finger", value: 1 }, { input: "fingerAcross", value: way!.at!.x / FINGER_FAR }, { input: "fingerUp", value: -way!.at!.y / FINGER_FAR }] : [{ input, value }, { input: "tapAcross", value: place!.x / FINGER_FAR }, { input: "tapUp", value: -place!.y / FINGER_FAR }]).map((it) => ({ ...it, to: ["patterns"] })));
+    }
+    for (const { name } of stepScene(world, signals, 1 / 120).events) heard.push({ name, at: k / 120, tones: [0, 1, 3].map((it) => read(`tone${it}`)) });
+  }
+  return { read, heard };
+}
+test("weave, played: its tune is the notes written, on the beat, and it ends with all three alike", () => {
+  const { read, heard } = performed(61);
+  const tune = heard.filter(({ name, at }) => name === "struck 4" && at < 16);
+  assert.deepEqual(tune.map(({ tones }) => +(tones[2]! - 60).toFixed(1)), [0, 12, 7, 3.9, 5, 7, 3.9, 2, 0]);
+  for (const { at } of tune) assert.ok(Math.abs(at / 0.75 - Math.round(at / 0.75)) < 0.06, `${at}`);
+  assert.deepEqual(["gap0", "gap1", "gap3"].map((it) => +read(it).toFixed(2)), [32, 32, 32]);
+  assert.deepEqual(["sharp0", "sharp1", "sharp3"].map(read), [0, 0, 0]);
+});
+test("weave, played: stopped, it does nothing more", () => {
+  assert.equal(performed(20, 5).heard.filter(({ at }) => at > 5.1).length, 0);
+});
