@@ -428,6 +428,10 @@ The owner's answers, before Reveal:
 
 How they are played decides it, and tuning hardly counts by itself, against statement 17 (sizes only, a tenth out). Untuned and careful was Harmony with one edge of each disc on a bar and the other 0.2 to 0.4 of a bar off: one place each may be enough (statement 18, not yet tested by itself).
 
+## Fit and balance (step 514)
+
+The owner found that in Tuning the way the discs travel mattered, and that some had balance in how they "clipped out and produced more shapes", and asked for finer answers over principles rather than all or nothing. `docs/mockups/fit-and-balance.html` changes three things, each by itself, over the same three discs and four bars, blended: **anchored** (each disc one edge on a bar's and 0.4 of a bar off at the other) or not (0.2 off at both, as much in all); **balanced** (past the bars by as much on the left as on the right) or lopsided (the same discs moved by one bar, so the fit is the same); **climbing** or falling (upside down). Eight pictures and one of them again, each rated in five steps for Harmony, Fit, Balance and Flow. Statements 18, 19 and 20.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?

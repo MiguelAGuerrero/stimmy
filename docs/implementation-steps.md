@@ -6143,3 +6143,7 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 ### Step 513: tuning (the owner: "yeah, let's build that")
 
 `docs/mockups/tuning.html`: sizes matched to the other instrument or not, played carefully or loosely, judged blind as in step 512. See "Tuning" in `docs/visual-grammar.md`. Checked in a headless browser at 390 px, and the edges' misses and the discs' touching measured. The owner's answers: careful was Harmony tuned or not, loose never.
+
+### Step 514: fit and balance (the owner: "finer grain captures over principles so that it's not an all or nothing")
+
+`docs/mockups/fit-and-balance.html`: three things changed each by itself, four ratings in five steps. See "Fit and balance" in `docs/visual-grammar.md`. Checked in a headless browser at 390 px, and the edges' misses measured. No answers yet.
