@@ -72,15 +72,17 @@ const LINES: Record<string, string> = {
   best: least(all.map((k) => `score${k}`)),
   onAny: "best < 900",
   gone: "sqrt((hereX - tapX) ^ 2 + (hereY - tapY) ^ 2)",
-  moved: "down and (was(moved) and not byFinger or gone > 12)",
-  still: "down and not moved and hereAgo > 0.25",
+  moved: "down and (was(moved) and not byFinger or gone > 5)",
+  // Let go for more than a moment: a press becoming a hold is none.
+  up: "mix(was(up) + 1 / 120, 0, down)",
+  lifted: "up > 0.025 and was(up) <= 0.025",
+  still: "down and not moved and hereAgo > 0.4",
   // On nothing, it is ripples once it is let go or kept still, and threads once it is pulled.
   stretched: "was(waits) and moved",
-  dropped: "was(waits) and not stretched and (not down or still)",
+  dropped: "was(waits) and not stretched and (lifted or still)",
   waits: "byFinger and not onAny or was(waits) and not stretched and not dropped",
   who: `keep(mix(mix(mix(9, ${which(all, (k) => `score${k} == best`)}, onAny), ${spare(all.filter(isRipple))}, dropped), ${spare(all.filter((k) => !isRipple(k)))}, stretched), byFinger or dropped or stretched, 9)`,
   middled: `keep(${any(all.map((k) => `(who == ${k}) * (off${k} < ${HEART})`))} and not stretched and not dropped, byFinger or dropped or stretched)`,
-  letGo: "was(down) and not down",
 
   ...Object.assign({}, ...all.map((k) => {
     const starts = isRipple(k) ? "dropped" : "stretched";
@@ -111,7 +113,7 @@ const LINES: Record<string, string> = {
       [`carried${k}`]: `was(carried${k}) + ${CARRIES} / 120 / gap${k}`,
       [`on${k}`]: `carried${k} - floor(carried${k})`,
       // Ripples sound as they are touched, threads as they are let go.
-      [`strikes${k}`]: isRipple(k) ? `starts${k} or grabbed${k}` : `mine${k} and letGo and not middled`,
+      [`strikes${k}`]: isRipple(k) ? `starts${k} or grabbed${k}` : `mine${k} and lifted and not middled`,
       [`hit${k}`]: `strikes${k} * (0.45 + 0.5 * hard)`,
       [`light${k}`]: `(was(light${k}) > 0.03 or strikes${k} or starts${k}) * max(max(was(light${k}) * ${isRipple(k) ? 0.9997 : 0.9994}, hit${k}), max(0.4 * pulled${k}, min(1, was(light${k}) + 0.006) * (mine${k} and still)))`,
       [`since${k}`]: `since(starts${k})`,
@@ -128,7 +130,7 @@ const LINES: Record<string, string> = {
   none: `was(none, 1) + (((${all.map((k) => `light${k}`).join(" + ")}) == 0) - was(none, 1)) * 0.03`,
 };
 
-/** The lines of one, as thick and bright as is said. */
+/** The lines of one, as thick and bright as is said: `lit` is how far one shows, fainter further out. */
 const pattern = (k: number, width: number, colour: Readonly<Record<"l" | "c" | "h", number | string>>, shows: string): Arrangement => {
   const count = Math.ceil(REACH / CLOSE);
   const of = (which: "fill" | "stroke") => Object.fromEntries(Object.entries(colour).map(([key, value]) => [`${which}.${key}`, value]));
@@ -138,7 +140,7 @@ const pattern = (k: number, width: number, colour: Readonly<Record<"l" | "c" | "
     steps: [{ set: { out: `(i + on${k}) * gap${k}`, lit: `clamp(1 - (out / ${REACH}) ^ 2, 0, 1) * clamp((since${k} * 210 - out) / 24, 0, 1) * clamp(out / 9, 0, 1)` } }],
     each: { line: { kind: "polygon", blend: "add", properties: {
       x: `x${k}`, y: `y${k}`, sides: POINTS, radius: `max(1, out * (lit > 0) * ${+(1 / Math.cos(Math.PI / POINTS) / LARGER).toFixed(4)} * (1 + 0.12 * sharp${k}))`, rounding: `out / ${LARGER} * (1 - sharp${k}) ^ 1.5`, star: `0.42 * sharp${k}`,
-      scale: LARGER, alpha: `lit * ${shows}`, fillAmount: 0, strokeWidth: width / LARGER, ...of("stroke"),
+      scale: LARGER, alpha: shows, fillAmount: 0, strokeWidth: width / LARGER, ...of("stroke"),
     } } },
   };
   return {
@@ -148,7 +150,7 @@ const pattern = (k: number, width: number, colour: Readonly<Record<"l" | "c" | "
     each: Object.fromEntries([1, -1].map((side) => {
       const way = `(lean${k} ${side > 0 ? "+" : "-"} bent${k})`;
       return [side > 0 ? "line" : "across", { kind: "disc", blend: "add" as const, properties: {
-        x: `x${k} + out * cos(${way})`, y: `y${k} + out * sin(${way})`, angle: `57.29578 * ${way} + 90`, radius: `max(0.1, ${10 * width} * (lit > 0))`, stretch: 20, tall: 0.05, opacity: `lit * ${shows}${side > 0 ? "" : ` * min(1, 2.5 * sharp${k})`}`, ...of("fill"),
+        x: `x${k} + out * cos(${way})`, y: `y${k} + out * sin(${way})`, angle: `57.29578 * ${way} + 90`, radius: `max(0.1, ${10 * width} * (lit > 0))`, stretch: 20, tall: 0.05, opacity: `${shows}${side > 0 ? "" : ` * min(1, 2.5 * sharp${k})`}`, ...of("fill"),
       } }];
     })),
   };
@@ -171,10 +173,10 @@ const DEFINITION: EntityDefinition = {
   },
   order: ["reach", ...all.map((k) => `under ${named(k)}`), "adds", "enough", "keeps", "dims", "behind", "seed", ...all.map(named), "hearts"],
   arrangements: {
-    ...Object.fromEntries(all.map((k) => [`under ${named(k)}`, pattern(k, 2.8, { l: 0.52, c: 0, h: 0 }, `min(1, 2.2 * light${k})`)])),
+    ...Object.fromEntries(all.map((k) => [`under ${named(k)}`, pattern(k, 2.8, { l: 0.52, c: 0, h: 0 }, `min(1, 4 * lit * light${k})`)])),
     behind: { count: 1, each: { dark: { kind: "free", blend: "add", properties: { radius: 700, corners: 4, stretch: 5, tall: 1.4, "fill.l": 0.08, "fill.c": 0.02, "fill.h": 270 } } } },
     seed: { count: 1, steps: [{ set: { x: "mix(hereX, 0, none)", y: "mix(hereY, 0, none)" } }], each: { seed: { kind: "glow", blend: "add", properties: { radius: 0, spread: "16 + 3 * sin(time * 1.5)", strength: "max(0.5 * none, 0.7 * pressed)", "fill.l": 0.8, "fill.c": 0.06, "fill.h": 270 } } } },
-    ...Object.fromEntries(all.map((k) => [named(k), pattern(k, 2.4, colourOf(k, 0.62), `0.75 * light${k}`)])),
+    ...Object.fromEntries(all.map((k) => [named(k), pattern(k, 2.4, colourOf(k, 0.62), `0.75 * lit * light${k}`)])),
     hearts: { count: 1, each: Object.fromEntries(all.map((k) => [`heart ${k + 1}`, { kind: "disc", blend: "add" as const, properties: { x: `x${k}`, y: `y${k}`, radius: `(5 + 3 * light${k}) * min(1, 6 * light${k})`, "fill.l": 0.85, "fill.c": 0.1, "fill.h": hue(k) } }])) },
   },
   properties: {},
