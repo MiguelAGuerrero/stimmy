@@ -11,7 +11,8 @@
   moves, since what did not change is still there to follow. Here any of its
   properties moves or holds, the same way every time, so only that differs.
   Stretch changes two things at once, the petals and the outline they are in:
-  Petals and Outline are each of those by itself.
+  Petals and Outline are each of those by itself. In front takes away the
+  shapes made between the two, and leaves the change itself.
 -->
 <style>
   :root { color-scheme: dark; --ground: #14121b; --panel: #1f1b29; --line: #3b3449; --ink: #efe6dc; --quiet: #aca3b5; --warm: #f0cb84; }
@@ -42,6 +43,10 @@
       <div class="set" id="how"></div>
       <h2>When</h2>
       <div class="set" id="when"></div>
+      <h2>Overlap</h2>
+      <div class="set" id="overlap"></div>
+      <h2>Mandala</h2>
+      <div class="set" id="mandala"></div>
       <button id="play"></button>
     </div>
   </div>
@@ -51,10 +56,10 @@
 const TURN = 2 * Math.PI, $ = (id) => document.getElementById(id), mix = (a, b, t) => a + (b - a) * t;
 /** Each property: how far it goes, and its own pace, in seconds there and back. */
 const PROPERTIES = { Stretch: 8.9, Petals: 9.7, Outline: 7.9, Turn: 8, Size: 6.5, Color: 11.3, Place: 7.3 };
-const now = { moving: new Set(["Stretch"]), how: "Glide", when: "Together" };
+const now = { moving: new Set(["Stretch"]), how: "Glide", when: "Together", overlap: "New shapes", mandala: "Crossing" };
 /** How far along a petal its middle is, about. */
 const MIDDLE = 0.62;
-const FIRST = [0.62, 0.9, 0.55, 0.6], SECOND = [1.1, 0.5, 0.5, 0.36];
+const MANDALAS = { Crossing: [0.8, 0.5, 0.5, 0.33], Open: [0.62, 0.9, 0.55, 0.6] }, SECOND = [1.1, 1, 0.5, 0.36];
 let time = 0, last = 0, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** How far a property has gone from lined up: 0, all the way at 1, and back, resting a little at each end. */
 function gone(name) {
@@ -85,18 +90,21 @@ function draw() {
   const canvas = $("big"), w = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1));
   if (canvas.width !== w) canvas.width = canvas.height = spare.width = spare.height = w;
   const c = canvas.getContext("2d"), s = spare.getContext("2d"), r = w * 0.28;
-  const one = mandala(FIRST, r, 0, 0);
+  const FIRST = MANDALAS[now.mandala], one = mandala(FIRST, r, 0, 0);
   const shape = FIRST.map((it, k) => mix(it, SECOND[k], gone("Petals")));
   // A stretch moves the outline already.
   const outline = now.moving.has("Stretch") ? 0 : gone("Outline");
-  const two = mandala(shape, r * mix(1, 0.62, gone("Size")), (gone("Turn") * TURN) / 12, w * 0.1 * gone("Place"),
+  const two = mandala(shape, r * mix(1, 0.36, gone("Size")), (gone("Turn") * TURN) / 12, w * 0.1 * gone("Place"),
     mix(1, 1.4, gone("Stretch")), mix(1, 0.68, gone("Stretch")), mix(1, 1.4, outline), mix(1, 0.68, outline));
   const fill = (to, path, color) => { to.fillStyle = color; to.fill(path, "evenodd"); };
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, w); c.translate(w / 2, w / 2);
   s.setTransform(1, 0, 0, 1, 0, 0); s.globalCompositeOperation = "source-over"; s.clearRect(0, 0, w, w); s.translate(w / 2, w / 2);
   fill(c, one, "#6b3f8f");
+  // Two whole things, one in front, and nothing made between them.
+  if (now.overlap === "In front") { c.fillStyle = "#14121b"; c.fill(two, "nonzero"); }
   fill(c, two, `oklch(0.5 0.12 ${mix(250, 30, gone("Color"))})`);
-  // Where both are light, a third color.
+  if (now.overlap === "In front") return;
+  // Where both are light, a third color: shapes that neither has.
   fill(s, one, "#f0cb84"); s.globalCompositeOperation = "destination-in"; fill(s, two, "#000");
   c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(spare, 0, 0);
 }
@@ -109,6 +117,8 @@ function button(into, name, on, press) {
 for (const name in PROPERTIES) button("moves", name, () => now.moving.has(name), () => { if (!now.moving.delete(name)) now.moving.add(name); });
 for (const name of ["Glide", "Jump"]) button("how", name, () => now.how === name, () => { now.how = name; });
 for (const name of ["Together", "Each at its own pace"]) button("when", name, () => now.when === name, () => { now.when = name; });
+for (const name of ["New shapes", "In front"]) button("overlap", name, () => now.overlap === name, () => { now.overlap = name; });
+for (const name in MANDALAS) button("mandala", name, () => now.mandala === name, () => { now.mandala = name; });
 function changed() { for (const it of says) it(); $("play").textContent = playing ? "Pause" : "Play"; draw(); }
 $("play").addEventListener("click", () => { playing = !playing; changed(); });
 function frame(ms) {

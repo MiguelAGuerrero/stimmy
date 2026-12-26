@@ -240,6 +240,14 @@ Then the owner found the clearest tension in **stretch**, which the measure of t
 
 `docs/mockups/what-holds-still.html` tests it: stretch, its petals alone, its outline alone, turn, size, color and place each move or hold, gliding or jumping, together or each at its own pace.
 
+Of size the owner said the same: "individual shapes come into view that aren't represented elsewhere in the canvas. And there's multiple things that have changed as a result of one parameter changing." Counted (pieces told apart by color, area and widths, two mandalas, 21 steps each): the kinds of piece go from 5 to 16 as one shrinks, and settle back to about 8 as it comes clear of the other. But a turn makes as many, 5 to 17, and did not feel broken. So new shapes are not enough by themselves to tell the two apart. The page has a switch for it: with one mandala laid in front there are no new colors between them, and what is left is the change itself.
+
+## Fit, inside symmetry (a hypothesis, from the owner's observations)
+
+Of a small mandala inside a large one: "the yellow doesn't quite align in scale with its containing shape, which is the purple... It broke the pattern I was holding in my head." And: "it's still visually pleasing to look at because there is a sense of symmetry still there, but now there's tension."
+
+So tension is in how a shape made by the mixing relates to the one that contains it, not in how chopped up the whole is, and symmetry is what keeps it pleasing. A guess from that: release is the made shape coming to fit, and losing the symmetry is noise rather than more tension. These are observations to refine a hypothesis with, not faults to fix. `docs/mockups/fit-and-symmetry.html` is a sketch of the four cases (fits or not, symmetric or not), not shown to the owner.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?

@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fit and symmetry</title>
+<meta name="claude:search" content="Two things that can each hold or break as one mandala sits inside another: whether the shapes made between them fit the shape that holds them, and whether the whole is still symmetric. Four stills, and a slider that catches where they fit.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Fit and symmetry").
+  A mandala's edges cross at points on its lines of symmetry. A smaller one
+  inside it fits where such a point of its own lands on one of the larger's.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #14121b; --panel: #1f1b29; --line: #3b3449; --ink: #efe6dc; --quiet: #aca3b5; --warm: #f0cb84; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 20px 64px; }
+  h1 { font-size: 32px; line-height: 1.15; font-weight: 600; margin: 0 0 20px; }
+  .all { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 48px; align-items: center; }
+  canvas { display: block; width: 100%; aspect-ratio: 1; }
+  .set { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+  button { font: inherit; color: var(--ink); background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 44px; padding: 0 14px; cursor: pointer; }
+  button:hover { background: var(--panel); }
+  button[aria-pressed=true] { background: var(--warm); border-color: var(--warm); color: #221a10; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  input { display: block; width: 100%; height: 44px; margin: 0; accent-color: var(--warm); }
+  .four { display: grid; grid-template-columns: auto 1fr 1fr; gap: 8px; align-items: center; text-align: center; }
+  .four > span { color: var(--quiet); font-size: 14px; }
+  .four > .side { writing-mode: vertical-rl; transform: rotate(180deg); }
+  .four button { padding: 6px; border-color: transparent; }
+  .four button[aria-pressed=true] { background: none; border-color: var(--warm); }
+  @media (max-width: 760px) { .all { grid-template-columns: minmax(0, 1fr); } main { padding: 20px 16px 48px; } h1 { font-size: 28px; margin-bottom: 8px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Fit and symmetry</h1>
+  <div class="all">
+    <div class="four" id="four"><span></span><span>Fits</span><span>Doesn't fit</span></div>
+    <div>
+      <canvas id="big" role="img" aria-label="A small mandala inside a large one"></canvas>
+      <input id="size" type="range" min="0.25" max="0.65" step="0.001" aria-label="Size of the small one">
+      <div class="set" id="fits"></div>
+      <button id="even"></button>
+      <button id="play"></button>
+    </div>
+  </div>
+</main>
+<script>
+{
+const TURN = 2 * Math.PI, $ = (id) => document.getElementById(id), mix = (a, b, t) => a + (b - a) * t;
+const WIDTH = 0.8, POINT = 0.5, START = -0.222;
+/** Where a point of the small one lands on one of the large one's, and a size that misses them. */
+const FITS = [0.554, 0.444, 0.286], MISS = 0.394;
+const now = { size: MISS, off: 0 };
+let to = null, playing = false, time = 0, last = 0;
+function mandala(r, x, y, turn) {
+  const all = new Path2D(), tall = 1 - START;
+  for (let n = 0; n < 6; n++) {
+    const a = turn + (n * TURN) / 6, cos = Math.cos(a), sin = Math.sin(a);
+    const at = (side, step) => {
+      const t = (1 - Math.cos((Math.PI * step) / 64)) / 2, along = START + tall * t;
+      const off = side * 0.5 * WIDTH * tall * Math.max(0, Math.sin(Math.PI * t)) ** POINT;
+      return [x + r * (off * cos + along * sin), y - r * (along * cos - off * sin)];
+    };
+    all.moveTo(...at(1, 0));
+    for (let step = 1; step <= 64; step++) all.lineTo(...at(1, step));
+    for (let step = 64; step >= 0; step--) all.lineTo(...at(-1, step));
+    all.closePath();
+  }
+  return all;
+}
+const spare = document.createElement("canvas");
+/** `off`: how far from symmetric, 0 to 1: beside the middle and a little turned. */
+function draw(canvas, { size, off }) {
+  if (!canvas.clientWidth) return;
+  const w = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1));
+  if (canvas.width !== w) canvas.width = canvas.height = w;
+  if (spare.width !== w) spare.width = spare.height = w;
+  const c = canvas.getContext("2d"), s = spare.getContext("2d"), r = w * 0.47, m = w / 2;
+  const one = mandala(r, m, m, 0), two = mandala(r * size, m + r * 0.13 * off, m - r * 0.07 * off, 0.2 * off);
+  c.clearRect(0, 0, w, w);
+  c.fillStyle = "#6b3f8f"; c.fill(one, "evenodd");
+  c.fillStyle = "#2b6a93"; c.fill(two, "evenodd");
+  s.globalCompositeOperation = "source-over"; s.clearRect(0, 0, w, w);
+  s.fillStyle = "#f0cb84"; s.fill(one, "evenodd"); s.globalCompositeOperation = "destination-in"; s.fill(two, "evenodd");
+  c.drawImage(spare, 0, 0);
+}
+const near = (a, b) => Math.abs(a - b) < 0.004;
+const says = [];
+function pressed(it, on) { says.push(() => it.setAttribute("aria-pressed", String(on()))); }
+const stills = [];
+for (const [name, off] of [["Symmetric", 0], ["Not", 1]]) {
+  const side = document.createElement("span"); side.className = "side"; side.textContent = name; $("four").append(side);
+  for (const size of [FITS[0], MISS]) {
+    const it = document.createElement("button"), canvas = document.createElement("canvas");
+    it.setAttribute("aria-label", `${size === MISS ? "Doesn't fit" : "Fits"}, ${off ? "not symmetric" : "symmetric"}`);
+    it.append(canvas); $("four").append(it); stills.push([canvas, { size, off }]);
+    pressed(it, () => near(now.size, size) && near(now.off, off));
+    it.addEventListener("click", () => go({ size, off }));
+  }
+}
+FITS.forEach((size, k) => {
+  const it = document.createElement("button"); it.textContent = `Fit ${k + 1}`; $("fits").append(it);
+  pressed(it, () => near(now.size, size));
+  it.addEventListener("click", () => go({ size, off: to?.off ?? now.off }));
+});
+/** Glides there. */
+function go(there) { playing = false; to = there; }
+$("size").addEventListener("input", () => { playing = false; to = null; now.size = +$("size").value; shown(); });
+$("even").addEventListener("click", () => go({ size: to?.size ?? now.size, off: now.off > 0.5 ? 0 : 1 }));
+$("play").addEventListener("click", () => { playing = !playing; to = null; time = 0; shown(); });
+function shown() {
+  for (const it of says) it();
+  if (document.activeElement !== $("size") || to || playing) $("size").value = now.size;
+  $("even").textContent = now.off > 0.5 ? "Make symmetric" : "Break symmetry";
+  $("play").textContent = playing ? "Stop" : "Play through the fits";
+  draw($("big"), now);
+}
+/** From a miss into each fit, held there, and out again. */
+const PATH = [MISS, FITS[0], 0.5, FITS[1], 0.36, FITS[2], 0.34];
+function frame(ms) {
+  const step = Math.min(0.1, (ms - last) / 1000); last = ms;
+  if (playing) {
+    time += step;
+    const at = time / 2.4, k = Math.floor(at), t = Math.min(1, (at - k) / 0.7);
+    now.size = mix(PATH[k % PATH.length], PATH[(k + 1) % PATH.length], t * t * (3 - 2 * t)); shown();
+  } else if (to) {
+    const close = 1 - Math.exp(-step * 6);
+    now.size = mix(now.size, to.size, close); now.off = mix(now.off, to.off, close);
+    if (Math.abs(now.size - to.size) < 0.0005 && Math.abs(now.off - to.off) < 0.002) { Object.assign(now, to); to = null; }
+    shown();
+  }
+  requestAnimationFrame(frame);
+}
+const all = () => { for (const [canvas, at] of stills) draw(canvas, at); shown(); };
+addEventListener("resize", all); all(); requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
