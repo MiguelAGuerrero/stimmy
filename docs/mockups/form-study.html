@@ -4,8 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>One form, four signals</title>
-<meta name="claude:search" content="A silent moving study of one geometric form: a soft triangle nested in itself, shaped by four signals called twist, open, edge and weight. It plays a thirty second phrase, shows a grid of stills from least to most, and has sliders to shape it.">
+<meta name="claude:search" content="A silent moving study of one geometric form: a soft triangle nested in itself, alone, as a mandala of six, as a fractal and as both, shaped by four signals called twist, open, edge and weight. It plays a thirty second phrase, shows a grid of stills from least to most, and has sliders to shape it.">
 <!--
+  Four pictures made of one form by the same rules, to compare: nested in
+  itself, six of those about a middle (a mandala), cut in four over and over (a
+  fractal), and six of that. What follows is of the first; the others say
+  theirs where they are drawn.
+
   A silent study for the visual grammar (docs/visual-grammar.md, "A form with
   range"): Reed's form given four signals, and one limit.
 
@@ -38,6 +43,10 @@
   .signal { display: grid; grid-template-columns: 64px 1fr; gap: 4px 12px; align-items: center; }
   .signal canvas { height: 40px; touch-action: none; }
   input[type=range] { width: 100%; height: 44px; margin: 0; accent-color: var(--warm); }
+  #kinds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 24px 0; }
+  #kinds button { padding: 8px 8px 12px; background: none; border-color: transparent; }
+  #kinds button[aria-pressed=true] { background: var(--panel); border-color: var(--line); }
+  #kinds canvas { aspect-ratio: 1; margin-bottom: 4px; }
   .grid { display: grid; grid-template-columns: 72px repeat(5, minmax(0, 1fr)); gap: 12px 8px; align-items: center; }
   .grid canvas, .pairs canvas { aspect-ratio: 1; }
   .grid span { font-size: 15px; }
@@ -46,6 +55,7 @@
   figcaption { font-size: 14px; color: var(--quiet); text-align: center; margin-top: 4px; }
   @media (max-width: 720px) {
     .stage { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    #kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
     .grid span { grid-column: 1 / -1; margin-top: 12px; }
     .pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -55,24 +65,24 @@
 <body>
 <main>
   <h1>One form, four signals</h1>
-  <p>No line ever crosses the one around it. At the most, they touch.</p>
+  <p>Four ways to build with the same soft triangle, moved by the same phrase. No line ever crosses another; at the most, they touch.</p>
   <div class="stage">
-    <canvas id="form" role="img" aria-label="The form, moving through the phrase"></canvas>
+    <canvas id="form" role="img" aria-label="The one chosen, moving through the phrase"></canvas>
     <div class="side">
       <div id="signals" class="side"></div>
       <div><button id="play">Pause</button></div>
     </div>
   </div>
+  <div id="kinds" role="group" aria-label="Which to look at closely"></div>
 
-  <h2>From least to most</h2>
+  <h2><span class="kind"></span>, from least to most</h2>
   <p>One signal at a time.</p>
   <div class="grid" id="grid"></div>
 
-  <h2>Together</h2>
-  <p>Signals combined, each at a value you can reach.</p>
+  <h2><span class="kind"></span>, signals together</h2>
   <div class="pairs" id="pairs"></div>
 
-  <h2>Shape it</h2>
+  <h2><span class="kind"></span>, shaped by you</h2>
   <p>Changes start in the middle and travel outward.</p>
   <div class="stage">
     <canvas id="own" role="img" aria-label="The form, shaped by the four sliders"></canvas>
@@ -131,45 +141,121 @@ function touches(outer, inner, ratio) {
   return low;
 }
 
-// ---- drawn, outermost first; `heard(k)` is what the kth line from the middle hears
+// ---- drawn; `heard(k)` is what was said k steps of `LATER` ago
 const COOL = [0.74, 0.075, 285], HOT = [0.84, 0.13, 58];
-function draw(canvas, heard, dpr = Math.min(2, devicePixelRatio || 1)) {
+/** Cool at rest and warm as it is tense; lighter further in, `deep` 0 to 1. */
+const colourOf = (tense, deep) => `oklch(${mix(COOL[0], HOT[0], tense) * mix(0.82, 1.1, deep)} ${mix(COOL[1], HOT[1], tense)} ${(mix(COOL[2], HOT[2] + 360, tense)) % 360})`;
+/** One form's edge, `radius` to its corners, `turn` from upright, every `skip`th of its points. */
+function edge(g, form, x, y, radius, turn, skip = 1) {
+  for (let i = 0; i < 3 * STEPS; i += skip) {
+    const way = (i / STEPS) * THIRD + turn, r = radius * form[i % STEPS];
+    g[i ? "lineTo" : "moveTo"](x + r * Math.sin(way), y - r * Math.cos(way));
+  }
+  g.closePath();
+}
+const finer = (radius) => (radius > 90 ? 1 : radius > 30 ? 3 : radius > 10 ? 6 : 9);
+
+/** One inside another, and so on in: every line of it, for a form 1 to its corners. */
+function linesOf(heard) {
+  let radius = 1, turn = 0, outer = null;
+  const lines = [];
+  for (let n = 0; n < LINES; n++) {
+    const s = heard(LINES - 1 - n), form = formOf(s.edge);
+    let ratio = mix(0.945, 0.8, clamp(s.open, 0, 1));
+    if (outer) {
+      ratio = Math.min(ratio, 0.985 * room(outer, form, 0));
+      turn += clamp(s.twist, -1, 1) * touches(outer, form, ratio);
+      radius *= ratio;
+    }
+    outer = form;
+    lines.push({
+      form, radius, turn, gap: radius * (1 - ratio),
+      colour: colourOf(Math.abs(s.twist), n / (LINES - 1)),
+      wide: radius * (1 - ratio) * mix(0.07, 0.62, clamp(s.weight, 0, 1)),
+    });
+  }
+  return lines;
+}
+/** They, `size` to the corners, wound one way or, `hand` -1, the other, as many as there is room to see. */
+function nest(g, lines, x, y, size, turn, hand, thin) {
+  let last = Infinity;
+  for (const it of lines) {
+    // Too small for them all, some are left out.
+    const gap = Math.min(last - it.radius, 9 * it.gap);
+    if (gap * size < 2.2 * thin) continue;
+    if (it.radius < 0.015) break;
+    last = it.radius;
+    g.beginPath();
+    edge(g, it.form, x, y, it.radius * size, turn + hand * it.turn, finer(it.radius * size));
+    g.strokeStyle = it.colour;
+    g.lineWidth = Math.max(thin * 0.6, it.wide * size * (it === lines[0] ? 1 : Math.max(1, gap / it.gap)));
+    g.stroke();
+  }
+}
+
+/** The largest there is room for, of what `holds` says. */
+function largest(holds, most) {
+  let [low, high] = [0, most];
+  for (let k = 0; k < 9; k++) { const half = (low + high) / 2; if (holds(half)) low = half; else high = half; }
+  return low;
+}
+const kept2 = new Map();
+const keep = (name, form, work) => {
+  let by = kept2.get(form);
+  if (!by) kept2.set(form, (by = {}));
+  return (by[name] ??= work());
+};
+/** Every few points of `form`, `size` large, `far` up from a middle and turned by `turn`. */
+const pointsOf = (form, size, far, turn) => Array.from({ length: STEPS }, (_, i) => {
+  const way = (i / STEPS) * 3 * THIRD + turn, r = size * at(form, way - turn);
+  return [r * Math.sin(way), far + r * Math.cos(way)];
+});
+/** A petal: its corner at the middle, in its sixth of the whole. */
+const petalOf = (form) => keep("petal", form, () => largest((q) => pointsOf(form, q, 1, Math.PI).every(([x, y]) => Math.abs(Math.atan2(x, y)) <= Math.PI / 6 + 1e-6), 1.02));
+/** Three of it in its corners, and one between them upside down. */
+const fourOf = (form) => keep("four", form, () => {
+  let corner = { far: 0.5, size: 0 };
+  for (let far = 0.4; far < 0.6; far += 0.02) {
+    const size = largest((q) => pointsOf(form, q, far, 0).every(([x, y]) => { const a = Math.atan2(x, y); return Math.abs(a) <= THIRD / 2 + 1e-6 && Math.hypot(x, y) <= at(form, a) + 1e-6; }), 0.6);
+    if (size > corner.size) corner = { far, size };
+  }
+  const middle = largest((q) => pointsOf(form, q, 0, Math.PI).every(([x, y]) => Math.hypot(x, y - corner.far) >= corner.size * at(form, Math.atan2(x, y - corner.far)) - 1e-6), 0.6);
+  return { ...corner, middle };
+});
+
+const nested = (g, size, heard, thin) => {
+  const lines = linesOf(heard);
+  // It turns about a line some way in, so what winds the middle one way swings the outside a little the other.
+  nest(g, lines, size / 2, size / 2, size * 0.465, -0.22 * lines[LINES - 1].turn, 1, thin);
+};
+/** The form cut in four, the three in its corners cut again, and each of what is left one inside another. */
+function cut(g, lines, x, y, size, turn, hand, times, thin) {
+  if (times === 0) return nest(g, lines, x, y, size, turn, hand, thin);
+  const { far, size: q, middle } = fourOf(lines[0].form);
+  nest(g, lines, x, y, size * middle, turn + Math.PI, -hand, thin);
+  for (let k = 0; k < 3; k++) cut(g, lines, x + far * size * Math.sin(turn + k * THIRD), y - far * size * Math.cos(turn + k * THIRD), size * q, turn + k * THIRD, hand, times - 1, thin);
+}
+const fractal = (g, size, heard, thin) => cut(g, linesOf(heard), size / 2, size * 0.58, size * 0.52, 0, 1, 2, thin);
+/** Six about a middle, a corner of each on it, each wound against those beside it. */
+function mandala(g, size, heard, thin, times = 0) {
+  const lines = linesOf(heard), far = size * 0.272, q = petalOf(lines[0].form);
+  for (let k = 0; k < 6; k++) {
+    const way = (k * Math.PI) / 3;
+    cut(g, lines, size / 2 + far * Math.sin(way), size / 2 - far * Math.cos(way), far * q, way + Math.PI, k % 2 ? -1 : 1, times, thin);
+  }
+}
+const KINDS = { Nested: nested, Mandala: mandala, Fractal: fractal, Both: (g, size, heard, thin) => mandala(g, size, heard, thin, 1) };
+let kind = "Mandala";
+function draw(canvas, heard, which = kind) {
   const wide = canvas.clientWidth;
   if (!wide) return;
-  const size = Math.round(wide * dpr);
+  const size = Math.round(wide * Math.min(2, devicePixelRatio || 1));
   if (canvas.width !== size) canvas.width = canvas.height = size;
+  canvas.dataset.drawn = "yes";
   const g = canvas.getContext("2d");
   g.clearRect(0, 0, size, size);
   g.lineJoin = "round";
-  let radius = size * 0.465, turn = 0, outer = null;
-  const lines = [];
-  for (let n = 0; n < LINES; n++) {
-    const s = heard(LINES - 1 - n), inner = formOf(s.edge);
-    let ratio = mix(0.945, 0.8, clamp(s.open, 0, 1));
-    if (outer) {
-      ratio = Math.min(ratio, 0.985 * room(outer, inner, 0));
-      turn += clamp(s.twist, -1, 1) * touches(outer, inner, ratio);
-      radius *= ratio;
-    }
-    outer = inner;
-    if (radius < size * 0.006) break;
-    lines.push({ inner, radius, turn, ratio, s, deep: n / (LINES - 1) });
-  }
-  // It turns about a line some way in, so what winds the middle one way swings the outside a little the other.
-  const swing = 0.22 * turn;
-  for (const { inner, radius, turn, ratio, s, deep } of lines) {
-    const tense = Math.abs(s.twist);
-    const [l, c, h] = [0, 1, 2].map((i) => i === 2 ? (COOL[2] + ((HOT[2] + 360 - COOL[2]) * tense)) % 360 : mix(COOL[i], HOT[i], tense));
-    g.beginPath();
-    for (let i = 0; i <= 3 * STEPS; i++) {
-      const way = (i / STEPS) * THIRD, r = radius * inner[i % STEPS];
-      g[i ? "lineTo" : "moveTo"](size / 2 + r * Math.sin(way + turn - swing), size / 2 - r * Math.cos(way + turn - swing));
-    }
-    g.closePath();
-    g.strokeStyle = `oklch(${mix(l * 0.82, l * 1.1, deep)} ${c} ${h})`;
-    g.lineWidth = Math.max(0.6 * dpr, radius * (1 - ratio) * mix(0.07, 0.62, clamp(s.weight, 0, 1)));
-    g.stroke();
-  }
+  KINDS[which](g, size, heard, size / wide);
 }
 
 // ---- the phrase: where each signal is, in seconds, and eased between
@@ -195,6 +281,16 @@ const make = (tag, into, text) => { const it = document.createElement(tag); if (
 const label = (name) => name[0].toUpperCase() + name.slice(1);
 
 let time = 0, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+const shown = Object.keys(KINDS).map((name) => {
+  const button = make("button", $("kinds")), canvas = make("canvas", button);
+  make("span", button, name);
+  button.addEventListener("click", () => { kind = name; choose(); drawStills(); drawPhrase(); drawOwn(); });
+  return [name, canvas, button];
+});
+function choose() {
+  for (const [name, , button] of shown) button.setAttribute("aria-pressed", name === kind);
+  document.querySelectorAll(".kind").forEach((it) => { it.textContent = kind; });
+}
 const traces = NAMES.map((name) => {
   const row = make("div", $("signals")); row.className = "signal";
   make("span", row, label(name));
@@ -204,8 +300,11 @@ const traces = NAMES.map((name) => {
   canvas.addEventListener("pointermove", seek);
   return { name, canvas };
 });
+/** Whether any of it is in the window: what is not is not drawn as it moves. */
+const inView = (canvas) => { const { top, bottom } = canvas.getBoundingClientRect(); return bottom > 0 && top < innerHeight; };
 function drawPhrase() {
-  draw($("form"), (k) => phraseAt(time - k * LATER));
+  if (inView($("form"))) draw($("form"), (k) => phraseAt(time - k * LATER));
+  for (const [name, canvas] of shown) if (inView(canvas)) draw(canvas, (k) => phraseAt(time - k * LATER), name);
   for (const { name, canvas } of traces) {
     const dpr = devicePixelRatio || 1, w = canvas.clientWidth * dpr, h = canvas.clientHeight * dpr;
     if (canvas.width !== Math.round(w)) { canvas.width = w; canvas.height = h; }
@@ -267,13 +366,13 @@ function frame(ms) {
       for (const name of NAMES) now[name] += (wants[name] - now[name]) * 0.09;
       past.unshift({ ...now }); if (past.length > LINES * LATER * 60 + 2) past.pop();
     }
-    drawOwn();
-  }
+    if (inView($("own"))) drawOwn();
+  } else for (const [name, canvas] of [[kind, $("form")], ...shown]) if (!canvas.dataset.drawn && inView(canvas)) draw(canvas, (k) => phraseAt(time - k * LATER), name);
   requestAnimationFrame(frame);
 }
 addEventListener("resize", () => { drawStills(); drawPhrase(); drawOwn(); });
 if (location.hash.startsWith("#t=")) { time = +location.hash.slice(3); playing = false; }
-says(); drawStills(); drawPhrase(); drawOwn(); requestAnimationFrame(frame);
+choose(); says(); drawStills(); drawPhrase(); drawOwn(); requestAnimationFrame(frame);
 </script>
 </body>
 </html>

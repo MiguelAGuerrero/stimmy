@@ -140,7 +140,9 @@ It fails if a person cannot say, after a minute, what a finger moved up will do 
 - **They lean on one another**: how far it can turn is worked out from how open and how pointed it is, so the same twist is a different turn in each.
 - **Time is in it**: a change enters at the middle and goes outward, 0.11 s a line, so a still picture holds the last two and a half seconds.
 
-Measured over its phrase and at the ends of every signal: no line crosses. Not answered: harmony between two forms, and whether what a line has to do with the next is felt as harmony at all.
+Asked what looks harmonious to them, the owner said a mandala, balanced by design, and fractals. So the same form and rules are built up three more ways, moved by the same phrase: **Mandala**, six about a middle, each wound against its neighbours; **Fractal**, cut in four over and over; **Both**. A first mandala, of loose shapes in rings, was thrown away: it was well ordered and formed nothing. In this one the six are separate at rest, and as they wind and sharpen their edges meet and curves run from one through the next, a figure none has alone. That is the nearest so far to harmony between parts, and its degrees are the same as the one form's.
+
+Measured of the nested one, over its phrase and at the ends of every signal: no line crosses. Not answered: harmony between two forms, and whether what a line has to do with the next is felt as harmony at all.
 
 ## How to try the six
 
