@@ -216,6 +216,26 @@ The owner asked for a study of each property alone, and a scale made from them. 
 
 The owner's reading: in the mandala, harmony comes from angle and color; how to shape one, and its range of expression, is not found; mixing instruments is the design work; and instruments need **a shared vocabulary that they can all target**. The medium is pixels, and the grammar is the arrangements of them that carry meaning.
 
+## Two instruments on the same steps (a study, not a scene)
+
+`docs/mockups/two-instruments.html`: the five steps of the scales, tried with bands against a mandala rather than two mandalas. They carry over only in part.
+
+- **Two instruments that share no shape have no "same".** The nearest is fitted: the bands along the mandala's own lines.
+- **Angle carries over.** Fitted is the calmest, and it grows less settled the further it tilts, with no sharp clash just beside it.
+- **Color carries over**, by eye, as near and far.
+- **Size does not.** Bands just off a petal's edge are hardly seen to be off.
+- The bands mostly cut the mandala up; they make no third figure as two mandalas do. What an ensemble can share so far is angle and color.
+
+## How far a shape bends (a study, not a scene)
+
+`docs/mockups/how-far-it-bends.html`: one mandala on a pad, how wide its petals are across, how far from the center they begin up. Its overlaps come and go at lines on the pad. Between two lines is a guess at one voice's range, and a line at where another voice begins. It is told by the most petals over one another anywhere, which is rough: a thin star whose petals only cross at the center counts with the full ones.
+
+## What holds still (a study, not a scene)
+
+The owner, of Lining up: "in between frames, there's always one consistent thing for the eye to latch onto... I didn't feel any sense of brokenness from the transition period, because I recognized that they were the same size and had the same shape."
+
+So how broken a frame is (the scales, above) says something of stills and does not say where tension is as things move. The scales' "just off" is to be read that way only. The guess in its place: what holds still is what the rest is heard against, as a key is, and tension is how far what moves has still to go. `docs/mockups/what-holds-still.html` tests it: turn, size, shape, color and place each move or hold, gliding or jumping, together or each at its own pace. Not yet tried by the owner.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?

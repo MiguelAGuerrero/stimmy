@@ -6103,3 +6103,7 @@ Checked: each looked at on a desktop and at a phone's width (shapes-between fram
 ### Step 503: a scale for each property (the owner: "individual test studies on visual harmonics... And let's create a scale from that")
 
 `docs/visual-grammar.md`, "A scale for each property". Not in the app. `docs/mockups/scales.html`. Next: whether two different instruments can meet on the same steps, and how far a mandala can be shaped and still be itself. Checked at a phone's width and on a desktop, not on a real phone.
+
+### Step 504: two instruments on the same steps, how far a mandala bends, and what holds still
+
+`docs/visual-grammar.md`, the sections of those names. None is in the app. `docs/mockups/two-instruments.html`: angle and color carry over from mandalas to bands, size does not. `docs/mockups/how-far-it-bends.html`: a mandala shaped on a pad, with the lines where its overlaps change. `docs/mockups/what-holds-still.html`: from the owner, that a transition did not feel broken since size and shape stayed the same; the measure of the scales is of stills only. Checked at a phone's width and on a desktop, not on a real phone.

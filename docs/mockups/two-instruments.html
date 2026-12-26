@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bands and a mandala on the same steps</title>
+<meta name="claude:search" content="Two different instruments, bands and a mandala, compared in one property at a time: angle, size and color. Stills and a slider show which of the steps found between two mandalas hold between instruments that share no shape.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Two instruments on
+  the same steps"). Bands against a mandala, moved in one property at a time.
+  The bands always have their middle on the mandala's.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #14121b; --panel: #1f1b29; --line: #3b3449; --ink: #efe6dc; --quiet: #aca3b5; --warm: #f0cb84; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 80px; }
+  h1 { font-size: 32px; line-height: 1.15; font-weight: 600; margin: 0 0 4px; }
+  p { margin: 0 0 16px; color: var(--quiet); max-width: 62ch; }
+  canvas { display: block; width: 100%; aspect-ratio: 1; }
+  .top { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px 40px; align-items: center; margin: 20px 0 48px; }
+  h2 { font-size: 22px; font-weight: 600; margin: 0 0 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .row button { border-color: var(--line); min-height: 44px; padding: 0 14px; }
+  #voices canvas { width: 44px; } #voices button { padding: 4px 8px; }
+  input { width: 100%; height: 44px; margin: 0; accent-color: var(--warm); }
+  .notes { display: grid; grid-template-columns: 76px repeat(4, 1fr); gap: 4px 8px; align-items: center; text-align: center; color: var(--quiet); }
+  .notes > b { font-weight: 400; color: var(--ink); text-align: left; }
+  .notes i { font-style: normal; font-size: 14px; line-height: 1.3; align-self: end; margin-top: 12px; }
+  button { font: inherit; color: var(--ink); background: none; border: 2px solid transparent; border-radius: 12px; padding: 4px; cursor: pointer; }
+  button:hover { background: var(--panel); }
+  button[aria-pressed=true] { border-color: var(--warm); }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  @media (max-width: 700px) { .top { grid-template-columns: minmax(0, 1fr); } .notes { grid-template-columns: repeat(4, 1fr); gap: 4px; } .notes > b { grid-column: 1 / -1; margin-top: 12px; } .notes > u { display: none; } .notes button { padding: 2px; } main { padding: 24px 16px 64px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bands and a mandala on the same steps</h1>
+  <p>The two differ in one property at a time.</p>
+  <div class="top">
+    <canvas id="big" role="img" aria-label="The two together"></canvas>
+    <div>
+      <div class="row" id="properties" role="group" aria-label="Property"></div>
+      <input id="at" type="range" min="0" max="1" step="0.002" aria-label="How far apart">
+      <div class="row" id="voices" role="group" aria-label="Shape" style="margin: 16px 0 0"></div>
+    </div>
+  </div>
+  <h2>The steps</h2>
+  <div class="notes" id="notes"></div>
+</main>
+<script>
+{
+// ---- the shapes: how wide, how pointed, where widest, how far out they start
+const STAR = [1.1, 1, 0.5, 0.36], LOOPS = [0.8, 0.5, 0.5, 0.33];
+const VOICES = [LOOPS, STAR], PETALS_EACH = 6;
+/** Each property: where it starts and ends, and its notes for each shape, with what they are called. */
+const PROPERTIES = {
+  Angle: { from: 0, to: 60, notes: [[0, 5, 15, 30], [0, 5, 15, 30]], called: ["Along an axis", "Just off", "Between", "Along the next"] },
+  Size: { from: 0.2, to: 1.1, notes: [[0.304, 0.35, 0.467, 0.9], [0.314, 0.37, 0.5, 0.9]], called: ["Edges meet", "Just off", "Wider", "Widest"] },
+  Color: { from: 0, to: 180, notes: [[0, 30, 90, 180], [0, 30, 90, 180]], called: ["Same", "30° apart", "90°", "Opposite"] },
+};
+const REST = [0.304, 0.314];
+const FRAGMENT = `#version 300 es
+precision highp float;
+uniform float size, turn, countA, only;
+uniform vec4 shapeA;
+uniform float room, band, hue;
+out vec4 color;
+const float PI = 3.14159265;
+vec3 oklch(float l, float c, float h) {
+  float a = c * cos(radians(h)), b = c * sin(radians(h));
+  vec3 m = vec3(l + 0.3963377774 * a + 0.2158037573 * b, l - 0.1055613458 * a - 0.0638541728 * b, l - 0.0894841775 * a - 1.2914855480 * b);
+  m = m * m * m;
+  vec3 rgb = clamp(vec3(4.0767416621 * m.x - 3.3077115913 * m.y + 0.2309699292 * m.z, -1.2684380046 * m.x + 2.6097574011 * m.y - 0.3413193965 * m.z, -0.0041960863 * m.x - 0.7034186147 * m.y + 1.7076147010 * m.z), 0.0, 1.0);
+  return mix(12.92 * rgb, 1.055 * pow(rgb, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, rgb));
+}
+// How many of a voice's shapes a point lies in.
+float lies(vec2 p, float n, vec4 shape) {
+  float width = shape.x, point = shape.y, from = mix(-0.75, 0.85, shape.w), tall = 1.0 - from, half_ = 0.5 * width * tall;
+  float r = length(p), way = atan(p.x, p.y), k = log(0.5) / log(shape.z), pixel = 2.0 * fwidth(p.x), many = 0.0;
+  for (int i = 0; i < 24; i++) {
+    if (float(i) >= n) break;
+    float a = way - float(i) * 2.0 * PI / n;
+    vec2 q = r * vec2(sin(a), cos(a));
+    float t = (q.y - from) / tall;
+    if (t <= 0.0 || t >= 1.0 || abs(q.x) > half_ + 6.0 * pixel) continue;
+    float up = pow(t, k), s = max(sin(PI * up), 1e-4), leans = clamp(cos(PI * up) * PI * k * up / t / tall, -0.12 / pixel, 0.12 / pixel), d;
+    if (point < 1.0) { float over = max(abs(q.x) / half_, 1e-4), bent = pow(over, 1.0 / point); d = (bent - s) / length(vec2(bent / over / point / half_, leans)); }
+    else { float w = half_ * pow(s, point); d = (abs(q.x) - w) / length(vec2(1.0, w * point * leans / s)); }
+    many += clamp(0.5 - d / pixel * 2.0, 0.0, 1.0);
+  }
+  return many;
+}
+// Light in an odd number of them, dark in an even: soft between.
+float light(float n) { return 1.0 - abs(mod(n, 2.0) - 1.0); }
+void main() {
+  vec2 p = (gl_FragCoord.xy / size * 2.0 - 1.0) * room;
+  float c = cos(turn), s = sin(turn), v = (s * p.x + c * p.y) / band + 0.5, soft = 2.0 * room / size / band;
+  // Light and dark by turns: how far a point is from the nearest edge, on the light side or the dark.
+  float off = 0.5 - abs(fract(v) - 0.5), b = clamp(0.5 + (mod(floor(v), 2.0) < 0.5 ? off : -off) / soft, 0.0, 1.0), a = lies(p, countA, shapeA);
+  if (only > 0.5) b = 0.0;
+  float la = light(a), lb = b, in_ = min(1.0, a);
+  vec3 none = mix(vec3(0.078, 0.071, 0.106), oklch(0.2, 0.045, 290.0), in_);
+  // By hue, all three are of one lightness each, and what is between is halfway round.
+  vec3 one = oklch(0.42, 0.12, 297.0), two = oklch(0.32, 0.065, 238.0), both = oklch(0.87, 0.1, 84.0);
+  if (hue >= 0.0) { one = oklch(0.5, 0.12, 297.0); two = oklch(0.36, 0.08, 297.0 - hue); both = oklch(0.82, 0.11 * cos(radians(0.5 * hue)), 297.0 - 0.5 * hue); }
+  color = vec4(mix(mix(none, one, la), mix(two, both, la), lb), 1.0);
+}`;
+const glass = document.createElement("canvas"), gl = glass.getContext("webgl2", { preserveDrawingBuffer: true });
+let program;
+if (gl) {
+  program = gl.createProgram();
+  for (const [kind, text] of [[gl.VERTEX_SHADER, "#version 300 es\nvoid main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0; gl_Position = vec4(p, 0.0, 1.0); }"], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+    const shader = gl.createShader(kind);
+    gl.shaderSource(shader, text); gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program); gl.useProgram(program);
+} else { const it = document.createElement("p"); it.textContent = "This page needs WebGL, which this browser has turned off."; document.querySelector("main").prepend(it); }
+/** Both, or `only` the mandala. */
+function draw(canvas, { shape, count = 6, turn = 0, band = 0.3, hue = -1 }, only = 0) {
+  if (!gl || !canvas.clientWidth) return;
+  const wide = Math.min(1200, Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1)));
+  if (canvas.width !== wide) canvas.width = canvas.height = wide;
+  if (glass.width !== wide) glass.width = glass.height = wide;
+  gl.viewport(0, 0, wide, wide);
+  const set = (name, ...values) => gl[`uniform${values.length}f`](gl.getUniformLocation(program, name), ...values);
+  set("size", wide); set("turn", (turn * Math.PI) / 180); set("only", only); set("countA", count); set("shapeA", ...shape); set("band", band); set("hue", hue); set("room", only ? 1.04 : 1.35);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  canvas.getContext("2d").drawImage(glass, 0, 0);
+}
+
+const $ = (id) => document.getElementById(id);
+const add = (tag, into, text) => { const it = document.createElement(tag); if (text) it.textContent = text; into.append(it); return it; };
+let voice = 0, property = "Angle", share = 0;
+const names = Object.keys(PROPERTIES);
+const valueAt = (name, part) => PROPERTIES[name].from + (PROPERTIES[name].to - PROPERTIES[name].from) * part;
+const shareOf = (name, value) => (value - PROPERTIES[name].from) / (PROPERTIES[name].to - PROPERTIES[name].from);
+function stateOf(name, value, k = voice) {
+  return { shape: VOICES[k], band: REST[k], ...{ Angle: { turn: value }, Size: { band: value }, Color: { hue: value } }[name] };
+}
+const tabs = names.map((name) => {
+  const button = add("button", $("properties"), name);
+  button.addEventListener("click", () => { property = name; share = shareOf(name, PROPERTIES[name].notes[voice][0]); drawTop(); });
+  return [button, name];
+});
+const shapes = VOICES.map((shape, k) => {
+  const button = add("button", $("voices")), canvas = add("canvas", button);
+  button.setAttribute("aria-label", `Shape ${k + 1}`);
+  button.addEventListener("click", () => { voice = k; drawAll(); });
+  return [button, canvas, k];
+});
+const notes = [];
+for (const name of names) row(name);
+function row(name) {
+  add("u", $("notes")); for (const called of PROPERTIES[name].called) add("i", $("notes"), called);
+  add("b", $("notes"), name);
+  for (let k = 0; k < 4; k++) {
+    const button = add("button", $("notes")), canvas = add("canvas", button);
+    button.setAttribute("aria-label", `${name}, note ${k + 1}`);
+    button.addEventListener("click", () => { property = name; share = shareOf(name, PROPERTIES[name].notes[voice][k]); drawTop(); $("big").scrollIntoView({ block: "nearest", behavior: "smooth" }); });
+    notes.push([button, canvas, name, k]);
+  }
+}
+$("at").addEventListener("input", () => { share = +$("at").value; drawTop(); });
+function drawTop() {
+  $("at").value = share;
+  $("at").setAttribute("aria-label", property);
+  draw($("big"), stateOf(property, valueAt(property, share)));
+  for (const [button, name] of tabs) button.setAttribute("aria-pressed", String(name === property));
+  for (const [button, , name, k] of notes) button.setAttribute("aria-pressed", String(name === property && Math.abs(share - shareOf(name, PROPERTIES[name].notes[voice][k])) < 0.0015));
+}
+function drawAll() {
+  for (const [button, canvas, k] of shapes) { button.setAttribute("aria-pressed", String(k === voice)); draw(canvas, stateOf("Angle", 0, k), 1); }
+  for (const [, canvas, name, k] of notes) draw(canvas, stateOf(name, PROPERTIES[name].notes[voice][k]));
+  drawTop();
+}
+addEventListener("resize", drawAll); drawAll();
+}
+</script>
+</body>
+</html>
