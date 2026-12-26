@@ -331,6 +331,35 @@ apart they are, and what is counted from it, stays the relationship's own. What
 the beat was set to is kept with each mark. A tap is asked for rather than the
 eye followed, and one person who knows the guess is not proof.
 
+## What an instrument is, and a score
+
+On Direction and arrival the owner found that only the leaves pointing at the
+ring came near to feeling congruent, and that the ring, not answering, felt out
+of balance. Anticipation, squash and stretch and the rest of animation's
+principles were named, and set aside: space is to be understood first. Then, the
+two of us thinking aloud, none of it tested:
+
+- Negative space belongs to the composition. An instrument divides the canvas,
+  and both parts have weight; a radial design is one way to balance, not the way.
+- The principle being looked for: nothing in the picture is left over.
+- Rules alone produce nothing. An instrument is what makes a mark, with the few
+  rules it cannot break; a rule the player could break is technique. So harmony
+  is the player's to reach, not the tool's to give.
+- The app is a workshop of instruments, a scene each, which is why playing it is
+  opaque. The same gestures everywhere say how it is played and not what is
+  played: for a score the scenes need steps in common. When, how long and how
+  strong they have; which note they do not.
+
+The owner: "let's develop a score, and try to interpret it".
+`docs/mockups/score.html`: a note says how far from home (five steps), when, how
+long and how strong, and nothing of how it looks. Three unlike instruments play
+it: an edge that bends, its halves always equal; bars that slide; rings that
+leave their center. The score is written by touch. In Match an instrument plays
+one of four scores with the same times, strengths and steps in another order, so
+only the steps can tell them apart; 3 of 12 are right by chance. The steps are
+even in how far things go, not measured as even to the eye. If the four can be
+told on all three, the steps are a scale in common.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?

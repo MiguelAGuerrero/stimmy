@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A score</title>
+<meta name="claude:search" content="One short score, written in steps away from home, how long and how strong, that can be changed by touch and is played by three unlike pictures: an edge that bends, bars that slide and rings that leave their center. A second page plays one of four scores and asks which it was.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "A score"). A note says
+  how far from home (0 to 4), when, how long and how strong, and nothing of how
+  it looks. Each instrument has its own way of being that far from home. In
+  Match the four scores have the same times and strengths and the same steps in
+  them, so only the order of the steps can tell them apart.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #14121b; --panel: #1f1b29; --line: #3b3449; --ink: #efe6dc; --quiet: #aca3b5; --warm: #f0cb84; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 560px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 28px; line-height: 1.15; font-weight: 600; margin: 0 0 12px; }
+  h2 { font-size: 16px; font-weight: 600; margin: 24px 0 8px; }
+  canvas { display: block; width: 100%; }
+  #big, #trio canvas, #stills canvas { aspect-ratio: 1; background: #1a1723; border-radius: 12px; }
+  #big, #trio { margin: 0 0 12px; }
+  #trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  #score { height: 180px; margin: 0 0 12px; touch-action: none; cursor: crosshair; }
+  #stills { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  #stills canvas { border-radius: 6px; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 12px; }
+  #choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 12px; }
+  #choices canvas { height: 64px; pointer-events: none; }
+  #choices button { padding: 8px; }
+  button { font: inherit; color: var(--ink); background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 48px; padding: 0 8px; cursor: pointer; touch-action: manipulation; }
+  button:hover { background: var(--panel); }
+  button:disabled { opacity: 0.35; cursor: default; }
+  button[aria-pressed=true] { background: var(--warm); border-color: var(--warm); color: #221a10; }
+  button.right { border-color: var(--warm); opacity: 1; }
+  button.wrong { border-color: #d2553f; opacity: 1; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  p { margin: 0 0 12px; color: var(--quiet); font-variant-numeric: tabular-nums; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; margin: 0 0 16px; }
+  td { padding: 6px 0; border-bottom: 1px solid var(--line); } td + td { text-align: right; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>A score</h1>
+  <div class="set" id="pages"><button id="to-score">Score</button><button id="to-match">Match</button></div>
+  <canvas id="big" role="img" aria-label="The score as one instrument plays it"></canvas>
+  <div id="trio" role="img" aria-label="The score as all three play it"></div>
+  <section id="writing">
+    <div class="set" id="who" role="group" aria-label="Instrument"></div>
+    <canvas id="score" role="img" aria-label="The score: how far from home, over time"></canvas>
+    <div class="set" id="edits"><button id="softer">Softer</button><button id="louder">Stronger</button><button id="remove">Remove</button></div>
+    <div class="set"><button id="play"></button><button id="again">Restart</button><button id="first">As written</button></div>
+    <h2>Note by note</h2>
+    <div id="stills"></div>
+  </section>
+  <section id="matching" hidden>
+    <p id="round"></p>
+    <div id="choices"></div>
+    <div class="set"><button id="hear">Play again</button><button id="next">Next</button></div>
+  </section>
+  <section id="results" hidden>
+    <h2>Matched</h2>
+    <table><tbody id="numbers"></tbody></table>
+    <div class="set"><button id="send" hidden>Send to Claude</button><button id="over">Start over</button></div>
+    <p id="said" role="status"></p>
+  </section>
+</main>
+<script>
+{
+const TURN = 2 * Math.PI, $ = (id) => document.getElementById(id), mix = (a, b, t) => a + (b - a) * t;
+// ---- the instruments: what each is at so many steps from home, in a square from -1 to 1. At home all is in line.
+const INSTRUMENTS = {
+  /** One edge between two halves. It bends, and the halves stay as large as each other. */
+  Edge: { color: "#8a57b5", path(step) {
+    const path = new Path2D();
+    for (let k = 0; k <= 60; k++) { const x = -1 + k / 30; path.lineTo(x, 0.17 * step * Math.sin(Math.PI * x)); }
+    path.lineTo(1, 1); path.lineTo(-1, 1); path.closePath();
+    return path;
+  } },
+  /** Five bars, one above another. Every other one slides the other way. */
+  Bars: { color: "#b8553f", path(step) {
+    const path = new Path2D();
+    for (let k = 0; k < 5; k++) path.rect((k % 2 ? 1 : -1) * 0.1 * step - 0.5, -0.8 + k * 0.34, 1, 0.24);
+    return path;
+  } },
+  /** Three rings, one inside another. The inner ones leave the middle, until they touch. */
+  Rings: { color: "#25868c", path(step) {
+    const path = new Path2D();
+    [0.78, 0.5, 0.22].forEach((r, k) => { const x = k * 0.0475 * step; for (const it of [r, r - 0.09]) { path.moveTo(x + it, 0); path.arc(x, 0, it, 0, TURN); path.closePath(); } });
+    return path;
+  } },
+};
+const NAMES = Object.keys(INSTRUMENTS);
+/** `strong` 0 to 1: how much it stands out from the ground. */
+function draw(canvas, name, { step, strong }) {
+  const w = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1));
+  if (!w) return;
+  if (canvas.width !== w) canvas.width = canvas.height = w;
+  const c = canvas.getContext("2d");
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, w); c.setTransform(w / 2, 0, 0, w / 2, w / 2, w / 2);
+  c.globalAlpha = mix(0.1, 1, strong); c.fillStyle = INSTRUMENTS[name].color; c.fill(INSTRUMENTS[name].path(step), "evenodd"); c.globalAlpha = 1;
+}
+// ---- a score: notes in beats
+const STEPS = 5, BEATS = 16, TEMPO = 96, SOFT = 0.4, HALF = 0.7, FULL = 1;
+/** Goes out and stops short of home; goes out again, further, waits, and comes home. */
+const WRITTEN = [[0, 1, 0, HALF], [1, 1, 1, HALF], [2, 2, 2, HALF], [4, 1, 1, HALF], [5, 1, 2, HALF], [6, 2, 3, FULL], [8, 1, 0, SOFT], [9, 1, 1, HALF], [10, 1, 2, HALF], [11, 2, 4, FULL], [14, 2, 0, HALF]].map(([at, long, step, strong]) => ({ at, long, step, strong }));
+/** What it is at a beat. A note is reached at once, held, and let go a little before its end; with none, the last one is left, faint. */
+function stateAt(notes, beat) {
+  const k = notes.findLastIndex((it) => it.at <= beat);
+  if (k < 0) return { step: notes[0]?.step ?? 0, strong: 0 };
+  const it = notes[k], from = notes[k - 1]?.step ?? it.step, on = beat - it.at, left = it.long - on, GLIDE = 0.22, OFF = 0.18;
+  return { step: mix(from, it.step, 1 - Math.max(0, 1 - on / GLIDE) ** 3), strong: it.strong * Math.min(1, on / 0.08) * Math.max(0, Math.min(1, left / OFF)) };
+}
+function drawScore(canvas, notes, beats, { beat = null, chosen = null, color = "#f0cb84" } = {}) {
+  const much = Math.min(2, devicePixelRatio || 1), w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w) return;
+  if (canvas.width !== Math.round(w * much)) { canvas.width = Math.round(w * much); canvas.height = Math.round(h * much); }
+  const c = canvas.getContext("2d"), tall = h / STEPS, wide = w / beats;
+  c.setTransform(much, 0, 0, much, 0, 0); c.clearRect(0, 0, w, h);
+  c.strokeStyle = "#2c2638"; c.lineWidth = 1; c.beginPath();
+  for (let k = 0; k < STEPS; k++) { const y = Math.round((k + 1) * tall) - 0.5; c.moveTo(0, y); c.lineTo(w, y); }
+  for (let k = 0; k <= beats; k += 4) { const x = Math.min(w - 0.5, k * wide + 0.5); c.moveTo(x, 0); c.lineTo(x, h); }
+  c.stroke();
+  for (const it of notes) {
+    c.globalAlpha = it.strong; c.fillStyle = color; c.beginPath(); c.roundRect(it.at * wide + 1.5, (STEPS - 1 - it.step) * tall + 2, it.long * wide - 3, tall - 4, 4); c.fill(); c.globalAlpha = 1;
+    if (it === chosen) { c.strokeStyle = "#efe6dc"; c.lineWidth = 2; c.stroke(); }
+  }
+  if (beat !== null) { c.fillStyle = "#efe6dc"; c.fillRect(Math.min(w - 2, beat * wide), 0, 2, h); }
+}
+// ---- the page
+const KEY = "a-score", copy = (notes) => notes.map((it) => ({ ...it }));
+let page = "score", who = "Edge", notes = copy(WRITTEN), chosen = null, beat = 0, playing = false, last = 0;
+const kept = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? "{}"); } catch { return {}; } })();
+if (Array.isArray(kept.notes)) notes = kept.notes;
+let test = kept.test ?? null;
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ notes, test })); } catch { /* Kept for this visit only. */ } };
+const trio = NAMES.map((name) => { const canvas = document.createElement("canvas"); $("trio").append(canvas); return [canvas, name]; });
+const buttons = [...NAMES, "All"].map((name) => { const it = document.createElement("button"); it.textContent = name; $("who").append(it); it.addEventListener("click", () => { who = name; shown(); }); return [it, name]; });
+// ---- Match: the same times and strengths, the same steps, in four orders
+const ORDERS = [[0, 1, 2, 3, 0], [0, 2, 1, 3, 0], [0, 3, 1, 2, 0], [0, 2, 3, 1, 0]], LONG = 8;
+const asNotes = (order) => order.map((step, k) => ({ at: [0, 1, 2, 4, 6][k], long: [1, 1, 2, 2, 2][k], step, strong: FULL }));
+const shuffled = (all) => { const out = [...all]; for (let k = out.length - 1; k > 0; k--) { const n = Math.floor(Math.random() * (k + 1)); [out[k], out[n]] = [out[n], out[k]]; } return out; };
+/** Four of each instrument, one of each order. */
+const newTest = () => ({ rounds: shuffled(NAMES.flatMap((name) => ORDERS.map((_, order) => ({ name, order })))), at: 0 });
+const roundNow = () => test.rounds[test.at];
+const choices = ORDERS.map((order, k) => {
+  const button = document.createElement("button"), canvas = document.createElement("canvas");
+  button.setAttribute("aria-label", `Steps ${order.join(", ")}`); button.append(canvas); $("choices").append(button);
+  button.addEventListener("click", () => { const it = roundNow(); if (it.said !== undefined) return; it.said = k; keep(); shown(); });
+  return [button, canvas, order];
+});
+function show() {
+  const on = page === "score" ? stateAt(notes, beat) : test && test.at < test.rounds.length ? (playing ? stateAt(asNotes(ORDERS[roundNow().order]), beat) : { step: 0, strong: 0 }) : { step: 0, strong: 0 };
+  if (page === "score" && who === "All") for (const [canvas, name] of trio) draw(canvas, name, on);
+  else if (!$("big").hidden) draw($("big"), page === "score" ? who : roundNow().name, on);
+  if (page === "score") drawScore($("score"), notes, BEATS, { beat, chosen });
+}
+function stills() {
+  $("stills").textContent = "";
+  // Shown three at a time for all of them, a row each.
+  for (const name of who === "All" ? NAMES : [who]) for (const it of notes) { const canvas = document.createElement("canvas"); $("stills").append(canvas); draw(canvas, name, it); }
+  $("stills").style.gridTemplateColumns = who === "All" ? `repeat(${Math.max(1, notes.length)}, 1fr)` : "";
+}
+function shown() {
+  const done = page === "match" && test.at >= test.rounds.length;
+  $("to-score").setAttribute("aria-pressed", String(page === "score")); $("to-match").setAttribute("aria-pressed", String(page === "match"));
+  $("writing").hidden = page !== "score"; $("matching").hidden = page !== "match" || done; $("results").hidden = !done;
+  $("big").hidden = done || (page === "score" && who === "All"); $("trio").hidden = page !== "score" || who !== "All";
+  if (page === "score") {
+    for (const [it, name] of buttons) it.setAttribute("aria-pressed", String(who === name));
+    $("play").textContent = playing ? "Pause" : "Play";
+    $("softer").disabled = !chosen || chosen.strong <= SOFT; $("louder").disabled = !chosen || chosen.strong >= FULL; $("remove").disabled = !chosen;
+    stills();
+  } else if (!done) {
+    const { said, order } = roundNow();
+    $("round").textContent = `${test.at + 1} of ${test.rounds.length}`;
+    choices.forEach(([button, canvas, steps], k) => { button.className = said === undefined ? "" : k === order ? "right" : k === said ? "wrong" : ""; button.disabled = said !== undefined; drawScore(canvas, asNotes(steps), LONG); });
+    $("next").disabled = said === undefined;
+  } else {
+    $("numbers").textContent = "";
+    for (const name of [...NAMES, "All"]) {
+      const mine = test.rounds.filter((it) => name === "All" || it.name === name), tr = document.createElement("tr");
+      for (const text of [name, `${mine.filter((it) => it.said === it.order).length} of ${mine.length}`]) { const td = document.createElement("td"); td.textContent = text; tr.append(td); }
+      $("numbers").append(tr);
+    }
+    const tr = document.createElement("tr"); for (const text of ["By chance", `${test.rounds.length / ORDERS.length} of ${test.rounds.length}`]) { const td = document.createElement("td"); td.textContent = text; tr.append(td); } $("numbers").append(tr);
+  }
+  show();
+}
+$("to-score").addEventListener("click", () => { page = "score"; playing = false; beat = 0; shown(); });
+$("to-match").addEventListener("click", () => { page = "match"; test ??= newTest(); beat = 0; playing = test.at < test.rounds.length && roundNow().said === undefined; keep(); shown(); });
+$("play").addEventListener("click", () => { playing = !playing; if (beat >= BEATS) beat = 0; shown(); });
+$("again").addEventListener("click", () => { beat = 0; playing = true; shown(); });
+$("first").addEventListener("click", () => { notes = copy(WRITTEN); chosen = null; keep(); shown(); });
+$("hear").addEventListener("click", () => { beat = 0; playing = true; shown(); });
+$("next").addEventListener("click", () => { test.at++; beat = 0; playing = test.at < test.rounds.length; keep(); shown(); });
+$("over").addEventListener("click", () => { test = newTest(); beat = 0; playing = true; $("said").textContent = ""; keep(); shown(); });
+// ---- writing: a touch makes a note, a drag along makes it longer; on a note, it moves up and down and along
+const STRENGTHS = [SOFT, HALF, FULL];
+const strengthen = (by) => { chosen.strong = STRENGTHS[Math.max(0, Math.min(2, STRENGTHS.indexOf(chosen.strong) + by))]; keep(); shown(); };
+$("softer").addEventListener("click", () => strengthen(-1)); $("louder").addEventListener("click", () => strengthen(1));
+$("remove").addEventListener("click", () => { notes = notes.filter((it) => it !== chosen); chosen = null; keep(); shown(); });
+let held = null;
+function placeOf(event) { const box = $("score").getBoundingClientRect(), on = (v, many) => Math.max(0, Math.min(many - 1, Math.floor(v * many))); return { at: on((event.clientX - box.left) / box.width, BEATS), step: STEPS - 1 - on((event.clientY - box.top) / box.height, STEPS) }; }
+/** Only one note at a time: what this one covers of the others is gone. */
+function roomFor(note, others) {
+  return others.flatMap((it) => {
+    const end = it.at + it.long, mine = note.at + note.long;
+    if (end <= note.at || it.at >= mine) return [it];
+    if (it.at < note.at) return [{ ...it, long: note.at - it.at }];
+    return end > mine ? [{ ...it, at: mine, long: end - mine }] : [];
+  });
+}
+$("score").addEventListener("pointerdown", (event) => {
+  $("score").setPointerCapture(event.pointerId);
+  const to = placeOf(event), under = notes.find((it) => it.at <= to.at && it.at + it.long > to.at);
+  const moves = under && under.step === to.step, note = moves ? under : { at: to.at, long: 1, step: to.step, strong: HALF };
+  held = { note, moves, from: to, was: { ...note }, others: notes.filter((it) => it !== note) };
+  chosen = note; place(to);
+});
+function place(to) {
+  const { note, moves, from, was, others } = held;
+  if (moves) { note.step = Math.max(0, Math.min(STEPS - 1, was.step + to.step - from.step)); note.at = Math.max(0, Math.min(BEATS - note.long, was.at + to.at - from.at)); }
+  else { note.step = to.step; note.at = Math.min(from.at, to.at); note.long = Math.abs(to.at - from.at) + 1; }
+  notes = [...roomFor(note, others), note].sort((a, b) => a.at - b.at);
+  shown();
+}
+$("score").addEventListener("pointermove", (event) => { if (held) place(placeOf(event)); });
+for (const it of ["pointerup", "pointercancel"]) $("score").addEventListener(it, () => { if (held) { held = null; keep(); } });
+// ---- sent, kept with this page, which only its owner can open
+(async () => {
+  let db = null;
+  try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  $("send").hidden = false;
+  $("send").addEventListener("click", async () => { $("said").textContent = "Sending"; try { await db.doc(`answers/${Date.now()}`).set({ sent: new Date().toISOString(), rounds: test.rounds.map(({ name, order, said }) => ({ instrument: name, played: ORDERS[order], said: ORDERS[said] })), score: notes }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Could not send"; } });
+})();
+function frame(ms) {
+  const step = Math.min(0.1, (ms - last) / 1000); last = ms;
+  if (playing) {
+    beat += (step * TEMPO) / 60;
+    if (page === "match" && beat >= LONG) { playing = false; shown(); }
+    else { if (beat >= BEATS) beat -= BEATS; show(); }
+  }
+  requestAnimationFrame(frame);
+}
+addEventListener("resize", shown); shown(); requestAnimationFrame(frame);
+// For checking it from outside.
+window.study = { stateAt, asNotes, ORDERS, WRITTEN, round: () => test && roundNow(), notes: () => notes };
+}
+</script>
+</body>
+</html>
