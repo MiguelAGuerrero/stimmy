@@ -248,6 +248,10 @@ Of a small mandala inside a large one: "the yellow doesn't quite align in scale 
 
 So tension is in how a shape made by the mixing relates to the one that contains it, not in how chopped up the whole is, and symmetry is what keeps it pleasing. A guess from that: release is the made shape coming to fit, and losing the symmetry is noise rather than more tension. These are observations to refine a hypothesis with, not faults to fix. `docs/mockups/fit-and-symmetry.html` is a sketch of the four cases (fits or not, symmetric or not), not shown to the owner.
 
+**Over time.** The owner, next: the frame alone "would feel a little off because it would be imbalanced. However, the balance comes from the pattern I held in my head as I transformed the mandala. I held a model of change that matched my expectations. This is the time lever." Watching gives the same expectation as doing. A stretch that always came back was "somewhat pleasing, but not fulfilling" as true symmetry is. So harmony "is alignment within some dimension of visual perception, whether that be through memory... or something within the composition itself. But there's always a relationship."
+
+What may follow, not tried: what instruments share is relationships (returning together, one fitting in another) rather than properties. Open: whether the return pleased, or the symmetry it returned to, since the stretch's rest was both.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?
