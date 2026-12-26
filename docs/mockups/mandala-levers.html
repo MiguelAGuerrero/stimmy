@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Which mandala holds together?</title>
+<meta name="claude:search" content="Pairs of mandalas with the same fixed symmetry, side by side, where a person picks the one that holds together before seeing what differs. Below are five steps from loose to held, and one mandala with a slider for each design principle.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Good and bad on one
+  symmetry"). The symmetry never changes: as many round as `fold` says, each
+  ring in step or half a step out, the same left and right. What is laid on it
+  does, by levers, each from 0, loose, to 1, held:
+
+    proportion  each ring larger than the last by one share, or by any
+    fit         a ring's petals come up in the gaps of the one before and fill
+                their room, or behind it, too wide or too thin
+    family      every ring one shape, or each its own
+    lead        one ring heavier and brighter than the rest, or all alike
+    quiet       plain rings between worked ones, or every one worked
+    colour      two hues, light in the middle and dark out, or any
+    time        rings open one after another on one beat, or each at its own
+-->
+<style>
+  :root { color-scheme: dark; --ground: #14121b; --panel: #1f1b29; --line: #3b3449; --ink: #efe6dc; --quiet: #aca3b5; --warm: #f0a07c; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 1040px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 32px; line-height: 1.15; font-weight: 600; margin: 0 0 8px; text-wrap: balance; }
+  h2 { font-size: 22px; font-weight: 600; margin: 72px 0 4px; }
+  p { margin: 0 0 16px; color: var(--quiet); max-width: 62ch; }
+  canvas { display: block; width: 100%; aspect-ratio: 1; }
+  button { font: inherit; color: var(--ink); background: none; border: 2px solid transparent; border-radius: 12px; padding: 8px; cursor: pointer; }
+  button:hover { background: var(--panel); }
+  button[aria-pressed=true] { border-color: var(--warm); background: var(--panel); }
+  :focus-visible { outline: 2px solid var(--warm); outline-offset: 2px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; margin: 32px 0 0; }
+  .pair output { grid-column: 1 / -1; min-height: 52px; text-align: center; color: var(--quiet); text-wrap: balance; }
+  .pair output b { color: var(--ink); font-weight: 600; }
+  .five { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-top: 16px; }
+  .own { display: grid; grid-template-columns: 1.3fr 1fr; gap: 32px; align-items: center; margin-top: 16px; }
+  label { display: grid; grid-template-columns: 96px 1fr; align-items: center; min-height: 44px; }
+  input { width: 100%; height: 44px; margin: 0; accent-color: var(--warm); }
+  @media (max-width: 680px) { .own { grid-template-columns: 1fr; } .pair { gap: 8px; } .five { gap: 4px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Which one holds together?</h1>
+  <p>In each pair the symmetry is the same and one thing differs. Pick the one that feels better.</p>
+  <div id="pairs"></div>
+  <p id="sum" aria-live="polite"></p>
+  <h2>From loose to held</h2>
+  <p>One mandala, with every lever moved together.</p>
+  <div class="five" id="five"></div>
+  <h2>Pull the levers</h2>
+  <p>Left is loose, right is held.</p>
+  <div class="own"><canvas id="own" role="img" aria-label="A mandala shaped by the levers"></canvas><div id="levers"></div></div>
+</main>
+<script>
+{
+const mix = (a, b, t) => a + (b - a) * t, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+/** Scattered but the same each time, 0 to 1. */
+const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+const HELD = { proportion: 1, fit: 1, family: 1, lead: 1, quiet: 1, colour: 1, time: 1 };
+
+// ---- a petal: a line out along which it is so wide: widest at `at`, its ends as sharp as `sharp`
+const wide = (t, at, sharp) => Math.pow(Math.sin(Math.PI * Math.pow(t, Math.log(0.5) / Math.log(at))), sharp);
+function petal(g, from, to, half, at, sharp, inset) {
+  // Closer together towards its ends, where it turns most.
+  const N = 26, along = (i) => (1 - Math.cos((Math.PI * i) / N)) / 2;
+  const [a, b] = [mix(from, to, inset * 0.62), mix(to, from, inset * 0.38)], w = half * (1 - inset);
+  g.moveTo(0, -a);
+  for (let i = 1; i <= N; i++) g.lineTo(w * wide(along(i), at, sharp), -mix(a, b, along(i)));
+  for (let i = N - 1; i >= 0; i--) g.lineTo(-w * wide(along(i), at, sharp), -mix(a, b, along(i)));
+  g.closePath();
+}
+
+/** `make`: what it is made of. `levers`: how far each is held. `now`: seconds. */
+function mandala(canvas, make, levers, now) {
+  const css = canvas.clientWidth;
+  if (!css) return;
+  const size = Math.round(css * Math.min(2, devicePixelRatio || 1));
+  if (canvas.width !== size) canvas.width = canvas.height = size;
+  const g = canvas.getContext("2d"), L = { ...HELD, ...levers }, { fold, rings, share, at, sharp, hues, lead, seed } = make;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, size, size);
+  g.translate(size / 2, size / 2);
+  g.lineJoin = "round";
+  const R = size * 0.47, step = (2 * Math.PI) / fold;
+  // Where each ring ends, the middle first.
+  const even = Array.from({ length: rings + 1 }, (_, n) => R * share ** (rings - n));
+  const any = [0]; for (let n = 0; n <= rings; n++) any.push(any[n] + 0.12 + 1.5 * hash(seed + n * 7.3) ** 2.2);
+  const ends = even.map((r, n) => mix(even[0] + ((R - even[0]) * (any[n + 1] - any[1])) / (any[rings + 1] - any[1]), r, L.proportion));
+  for (let n = rings; n >= 1; n--) {
+    const leads = n === lead, worked = leads || n === rings;
+    // Its root under the ring before last, so that it comes up between the last one's.
+    const from = n >= 2 ? ends[n - 2] : ends[0] * 0.25, to = ends[n];
+    // ---- time
+    const beat = 5, late = (t) => { const u = (((t / beat) % 1) + 1) % 1; return Math.exp(-((u - 0.3) ** 2) / 0.02); };
+    const inTurn = late(now - n * 0.32), alone = late((now + 9 * hash(seed + n)) * (0.6 + 1.6 * hash(seed + n * 3.1)));
+    const opens = now === undefined ? 0 : mix(alone, inTurn, L.time);
+    // ---- shape
+    const own = [[0.5, 0.35], [0.2, 1.8], [0.8, 0.5], [0.42, 1], [0.7, 2.4], [0.3, 0.3]][(n * 5 + seed) % 6];
+    const [a, s] = [mix(own[0], at, L.family), mix(own[1], sharp, L.family)];
+    const middle = mix(from, to, a), most = middle * Math.tan(step / 2);
+    const half = most * mix([0.42, 1.9, 0.6, 1.5][Math.floor(4 * hash(seed + n * 5.9))], 0.97, L.fit) * (1 + 0.14 * opens);
+    const out = to * (1 + 0.05 * opens);
+    const turned = n % 2 ? mix(0, step / 2, L.fit > 0.5 ? 1 : 0) : 0;
+    // ---- colour: outside dark, inside light, the one that leads in the other hue
+    const deep = 1 - (n - 1) / (rings - 1), odd = hash(seed + n * 11.3);
+    const hue = mix(360 * odd, mix(hues[0] + 18 * (deep - 0.5), hues[1], leads ? L.lead : 0), L.colour);
+    const strong = mix(0.45, leads ? 1 : 0.28, L.lead);
+    const l = mix(0.34 + 0.26 * hash(seed + n * 1.9), mix(0.29, 0.52, deep) + (leads ? 0.16 * L.lead : 0), L.colour);
+    const c = mix(0.15, mix(0.055, 0.14, strong), L.colour);
+    const fill = `oklch(${l + 0.08 * opens} ${c} ${hue})`, line = `oklch(${Math.min(0.95, l + mix(0.26, 0.36, strong))} ${c * 0.8} ${hue})`;
+    const thick = (size / 1000) * mix(3.4, leads ? 5.5 : 2.2, L.lead);
+    // Worked: echoes inside it, a bead at its heart and one between it and the next.
+    const work = worked ? 1 : 1 - L.quiet;
+    const echoes = Math.round(4 * work);
+    for (let k = 0; k < fold; k++) {
+      g.save();
+      g.rotate(k * step + turned);
+      g.beginPath();
+      petal(g, from, out, half, a, s, 0);
+      g.fillStyle = fill; g.fill();
+      g.strokeStyle = line; g.lineWidth = thick; g.stroke();
+      g.lineWidth = thick * mix(1, 0.6, L.quiet);
+      for (let e = 1; e <= echoes; e++) { g.beginPath(); petal(g, mix(from, middle, 0.3), out, half, a, s, e * 0.17); g.stroke(); }
+      if (work > 0.05) {
+        g.fillStyle = line;
+        g.beginPath(); g.arc(0, -mix(middle, out, 0.1), half * 0.13 * work, 0, 7); g.fill();
+        g.rotate(step / 2);
+        g.beginPath(); g.arc(0, -out * 0.985, Math.min(half * 0.16, (out - from) * 0.09) * work, 0, 7); g.fill();
+      }
+      g.restore();
+    }
+  }
+  g.beginPath(); g.arc(0, 0, ends[0] * 0.8, 0, 7);
+  g.fillStyle = `oklch(0.86 0.09 ${mix(140, hues[1], L.colour)})`; g.fill();
+}
+
+// ---- what they are made of: each pair has its own, so that the held one is not known by having been seen
+const MAKES = [
+  { fold: 12, rings: 6, share: 0.72, at: 0.55, sharp: 0.9, hues: [285, 45], lead: 4, seed: 3 },
+  { fold: 10, rings: 5, share: 0.66, at: 0.6, sharp: 0.7, hues: [200, 25], lead: 3, seed: 8 },
+  { fold: 16, rings: 6, share: 0.74, at: 0.5, sharp: 1.15, hues: [330, 80], lead: 5, seed: 14 },
+  { fold: 8, rings: 6, share: 0.68, at: 0.6, sharp: 0.85, hues: [250, 350], lead: 4, seed: 21 },
+  { fold: 14, rings: 6, share: 0.73, at: 0.62, sharp: 0.75, hues: [170, 60], lead: 5, seed: 33 },
+  { fold: 12, rings: 5, share: 0.67, at: 0.52, sharp: 1, hues: [20, 95], lead: 3, seed: 41 },
+  { fold: 12, rings: 6, share: 0.71, at: 0.58, sharp: 0.8, hues: [265, 15], lead: 4, seed: 52 },
+];
+// The held one is on the left where `left` says.
+const PAIRS = [
+  ["proportion", 0, "each ring grows by the same share, or by any amount"],
+  ["colour", 1, "two hues that go from light to dark, or hues with nothing in common"],
+  ["family", 0, "one petal shape throughout, or a different one in every ring"],
+  ["lead", 1, "one ring leads, or all are equal"],
+  ["fit", 1, "petals rise in each other's gaps, or stand in front of one another"],
+  ["quiet", 0, "plain rings between busy ones, or all of them busy"],
+  ["time", 1, "the rings open one after another, or each in its own time"],
+].map(([lever, left, says], n) => ({ lever, left: left === 1, says, make: MAKES[n] }));
+
+const $ = (id) => document.getElementById(id);
+const add = (tag, into, text) => { const it = document.createElement(tag); if (text) it.textContent = text; into.append(it); return it; };
+const label = (word) => word[0].toUpperCase() + word.slice(1);
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const moving = [], stills = [], picked = new Map();
+
+for (const { lever, left, says, make } of PAIRS) {
+  const row = add("div", $("pairs")), said = document.createElement("output");
+  row.className = "pair";
+  const buttons = [0, 1].map((side) => {
+    const held = (side === 0) === left, button = add("button", row), canvas = add("canvas", button);
+    button.setAttribute("aria-label", side === 0 ? "The left one" : "The right one");
+    button.setAttribute("aria-pressed", "false");
+    (lever === "time" ? moving : stills).push([canvas, make, { [lever]: held ? 1 : 0 }]);
+    button.addEventListener("click", () => {
+      buttons.forEach((it) => it.setAttribute("aria-pressed", String(it === button)));
+      picked.set(lever, held);
+      said.replaceChildren();
+      add("b", said, label(lever)); said.append(`: ${says}. ${held ? "You picked the held one." : "You picked the loose one."}`);
+      const loose = [...picked].filter(([, was]) => !was).map(([it]) => it);
+      $("sum").textContent = picked.size < PAIRS.length ? "" : loose.length === 0 ? `You picked the held one in all ${PAIRS.length}.` : `You picked the held one in ${PAIRS.length - loose.length} of ${PAIRS.length}. The loose one won on ${loose.join(", ")}.`;
+    });
+    return button;
+  });
+  row.append(said);
+}
+for (const much of [0, 0.25, 0.5, 0.75, 1]) stills.push([add("canvas", $("five")), MAKES[0], Object.fromEntries(Object.keys(HELD).map((name) => [name, much]))]);
+const own = { ...HELD };
+for (const name of Object.keys(HELD)) {
+  const row = add("label", $("levers")); add("span", row, label(name));
+  const slider = add("input", row);
+  Object.assign(slider, { type: "range", min: 0, max: 1, step: 0.01, value: 1, id: `lever-${name}` });
+  slider.addEventListener("input", () => { own[name] = +slider.value; if (still) mandala($("own"), MAKES[6], own); });
+}
+moving.push([$("own"), MAKES[6], own]);
+const drawStills = () => stills.forEach(([canvas, make, levers]) => mandala(canvas, make, levers));
+const inView = (canvas) => { const { top, bottom } = canvas.getBoundingClientRect(); return bottom > 0 && top < innerHeight; };
+const frame = (ms) => { for (const [canvas, make, levers] of moving) if (inView(canvas)) mandala(canvas, make, levers, ms / 1000); requestAnimationFrame(frame); };
+drawStills();
+addEventListener("resize", () => { drawStills(); if (still) moving.forEach(([canvas, make, levers]) => mandala(canvas, make, levers)); });
+if (still) moving.forEach(([canvas, make, levers]) => mandala(canvas, make, levers)); else requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

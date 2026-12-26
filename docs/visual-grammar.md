@@ -144,6 +144,12 @@ Asked what looks harmonious to them, the owner said a mandala, balanced by desig
 
 Measured of the nested one, over its phrase and at the ends of every signal: no line crosses. Not answered: harmony between two forms, and whether what a line has to do with the next is felt as harmony at all.
 
+## Good and bad on one symmetry (a study, not a scene)
+
+`docs/mockups/mandala-levers.html`. The owner: the symmetry is fixed, and what is laid on it, shapes, lines and colours, makes a good mandala or a bad one; an instrument gives a class of pictures that differ by degrees, whose good can be told from its bad. So the symmetry never changes there, and seven levers do, each from loose to held: **proportion** (rings grow by one share), **fit** (petals rise in the gaps before them and fill their room), **family** (one petal shape), **lead** (one ring heavier and brighter), **quiet** (plain rings between worked ones), **colour** (two hues, light in the middle), **time** (rings open in turn on one beat). Pairs differ in one lever and are picked before it is said which is which; then five steps with all of them together, and a slider for each.
+
+Which end is good is a guess of ours, and the picking is there to find it wrong. Seen as it was made: all loose is plainly worse than all held; of one at a time, proportion, fit and colour are plainest, family and lead leave a picture some may like better loose, and quiet is slight. So a lever by itself may matter less than how many are held at once.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?
