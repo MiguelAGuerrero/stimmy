@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One form, four signals</title>
+<meta name="claude:search" content="A silent moving study of one geometric form: a soft triangle nested in itself, shaped by four signals called twist, open, edge and weight. It plays a thirty second phrase, shows a grid of stills from least to most, and has sliders to shape it.">
+<!--
+  A silent study for the visual grammar (docs/visual-grammar.md, "A form with
+  range"): Reed's form given four signals, and one limit.
+
+    the form    a soft triangle, inside it the same again, and so on inward
+    the limit   no line ever crosses the one round it; at the most they touch
+    twist       how far each is turned in the one round it, as a share of the
+                turn at which they would touch: 0 lies even, 1 touches
+    open        how much smaller each is than the one round it
+    edge        round to pointed
+    weight      how much of the room between two is line
+
+  How far it can turn depends on how open and how pointed it is, so the signals
+  lean on one another. What is said enters at the middle and goes outward, so
+  the picture is also the last few seconds of it.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #14121b; --panel: #1c1925; --line: #373145; --ink: #efe6dc; --quiet: #a59cae; --warm: #f0a07c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 32px 20px 72px; }
+  h1 { font-size: 28px; line-height: 1.2; font-weight: 600; margin: 0 0 8px; text-wrap: balance; }
+  h2 { font-size: 20px; font-weight: 600; margin: 56px 0 4px; }
+  p { margin: 0 0 16px; color: var(--quiet); max-width: 62ch; }
+  canvas { display: block; width: 100%; }
+  button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; min-height: 44px; padding: 0 18px; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--warm); outline-offset: 2px; }
+  .stage { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 32px; align-items: center; }
+  .stage > canvas { aspect-ratio: 1; }
+  .side { display: grid; gap: 16px; }
+  .signal { display: grid; grid-template-columns: 64px 1fr; gap: 4px 12px; align-items: center; }
+  .signal canvas { height: 40px; touch-action: none; }
+  input[type=range] { width: 100%; height: 44px; margin: 0; accent-color: var(--warm); }
+  .grid { display: grid; grid-template-columns: 72px repeat(5, minmax(0, 1fr)); gap: 12px 8px; align-items: center; }
+  .grid canvas, .pairs canvas { aspect-ratio: 1; }
+  .grid span { font-size: 15px; }
+  .pairs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px 16px; margin: 16px 0 0; }
+  figure { margin: 0; }
+  figcaption { font-size: 14px; color: var(--quiet); text-align: center; margin-top: 4px; }
+  @media (max-width: 720px) {
+    .stage { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+    .grid span { grid-column: 1 / -1; margin-top: 12px; }
+    .pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>One form, four signals</h1>
+  <p>No line ever crosses the one around it. At the most, they touch.</p>
+  <div class="stage">
+    <canvas id="form" role="img" aria-label="The form, moving through the phrase"></canvas>
+    <div class="side">
+      <div id="signals" class="side"></div>
+      <div><button id="play">Pause</button></div>
+    </div>
+  </div>
+
+  <h2>From least to most</h2>
+  <p>One signal at a time.</p>
+  <div class="grid" id="grid"></div>
+
+  <h2>Together</h2>
+  <p>Signals combined, each at a value you can reach.</p>
+  <div class="pairs" id="pairs"></div>
+
+  <h2>Shape it</h2>
+  <p>Changes start in the middle and travel outward.</p>
+  <div class="stage">
+    <canvas id="own" role="img" aria-label="The form, shaped by the four sliders"></canvas>
+    <div class="side" id="sliders"></div>
+  </div>
+</main>
+<script>
+const LINES = 24;
+/** Seconds between a line and the one outside it hearing the same thing. */
+const LATER = 0.11;
+const REST = { twist: 0, open: 0.3, edge: 0.3, weight: 0.3 };
+const NAMES = ["twist", "open", "edge", "weight"];
+const mix = (a, b, t) => a + (b - a) * t;
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+
+// ---- the form: a triangle as round as `p` says, 1 at its corners
+const THIRD = (2 * Math.PI) / 3;
+const pointed = (edge) => 2.12 + 26 * Math.pow(edge, 2.2);
+function shape(p, way) {
+  let sum = 0;
+  for (let k = 0; k < 3; k++) { const c = Math.cos(way - k * THIRD - Math.PI); if (c > 0) sum += Math.pow(c, p); }
+  // At a corner two sides meet, each a cosine of a half.
+  return Math.pow(sum, -1 / p) * Math.pow(2 * Math.pow(0.5, p), 1 / p);
+}
+const STEPS = 72;
+const kept = new Map();
+/** The form for `edge`, all round, read between its samples. */
+function formOf(edge) {
+  const key = Math.round(clamp(edge, 0, 1) * 200);
+  let it = kept.get(key);
+  if (!it) {
+    it = Float64Array.from({ length: STEPS }, (_, i) => shape(pointed(key / 200), (i / STEPS) * THIRD));
+    kept.set(key, it);
+  }
+  return it;
+}
+const at = (form, way) => {
+  const x = (((way / THIRD) % 1) + 1) % 1 * STEPS, i = Math.floor(x);
+  return mix(form[i % STEPS], form[(i + 1) % STEPS], x - i);
+};
+/** How much smaller `inner` must be than `outer`, turned by `turn` in it, to touch it and no more. */
+function room(outer, inner, turn) {
+  let least = Infinity;
+  for (let i = 0; i < STEPS; i++) {
+    const way = (i / STEPS) * THIRD;
+    least = Math.min(least, at(outer, way) / at(inner, way - turn));
+    least = Math.min(least, at(outer, way + turn) / inner[i]);
+  }
+  return least;
+}
+/** The turn at which `inner`, `ratio` as large, touches `outer`: none is more than halfway to lying on itself. */
+function touches(outer, inner, ratio) {
+  let [low, high] = [0, THIRD / 2];
+  if (room(outer, inner, high) >= ratio) return high;
+  for (let k = 0; k < 10; k++) { const half = (low + high) / 2; if (room(outer, inner, half) >= ratio) low = half; else high = half; }
+  return low;
+}
+
+// ---- drawn, outermost first; `heard(k)` is what the kth line from the middle hears
+const COOL = [0.74, 0.075, 285], HOT = [0.84, 0.13, 58];
+function draw(canvas, heard, dpr = Math.min(2, devicePixelRatio || 1)) {
+  const wide = canvas.clientWidth;
+  if (!wide) return;
+  const size = Math.round(wide * dpr);
+  if (canvas.width !== size) canvas.width = canvas.height = size;
+  const g = canvas.getContext("2d");
+  g.clearRect(0, 0, size, size);
+  g.lineJoin = "round";
+  let radius = size * 0.465, turn = 0, outer = null;
+  const lines = [];
+  for (let n = 0; n < LINES; n++) {
+    const s = heard(LINES - 1 - n), inner = formOf(s.edge);
+    let ratio = mix(0.945, 0.8, clamp(s.open, 0, 1));
+    if (outer) {
+      ratio = Math.min(ratio, 0.985 * room(outer, inner, 0));
+      turn += clamp(s.twist, -1, 1) * touches(outer, inner, ratio);
+      radius *= ratio;
+    }
+    outer = inner;
+    if (radius < size * 0.006) break;
+    lines.push({ inner, radius, turn, ratio, s, deep: n / (LINES - 1) });
+  }
+  // It turns about a line some way in, so what winds the middle one way swings the outside a little the other.
+  const swing = 0.22 * turn;
+  for (const { inner, radius, turn, ratio, s, deep } of lines) {
+    const tense = Math.abs(s.twist);
+    const [l, c, h] = [0, 1, 2].map((i) => i === 2 ? (COOL[2] + ((HOT[2] + 360 - COOL[2]) * tense)) % 360 : mix(COOL[i], HOT[i], tense));
+    g.beginPath();
+    for (let i = 0; i <= 3 * STEPS; i++) {
+      const way = (i / STEPS) * THIRD, r = radius * inner[i % STEPS];
+      g[i ? "lineTo" : "moveTo"](size / 2 + r * Math.sin(way + turn - swing), size / 2 - r * Math.cos(way + turn - swing));
+    }
+    g.closePath();
+    g.strokeStyle = `oklch(${mix(l * 0.82, l * 1.1, deep)} ${c} ${h})`;
+    g.lineWidth = Math.max(0.6 * dpr, radius * (1 - ratio) * mix(0.07, 0.62, clamp(s.weight, 0, 1)));
+    g.stroke();
+  }
+}
+
+// ---- the phrase: where each signal is, in seconds, and eased between
+const LASTS = 30;
+const PHRASE = {
+  twist:  [[0, 0], [2, 0], [4.5, 0.35], [7, 0], [9.5, -0.55], [12, -0.1], [16, 0.75], [19, 1], [21, 1], [25, 0], [30, 0]],
+  open:   [[0, 0.3], [4.5, 0.42], [7, 0.3], [9.5, 0.5], [12, 0.35], [17, 0.7], [21, 0.8], [25.5, 0.3], [30, 0.3]],
+  edge:   [[0, 0.3], [4.5, 0.2], [7, 0.3], [9.5, 0.1], [12, 0.3], [18, 0.85], [21, 0.95], [26, 0.3], [30, 0.3]],
+  weight: [[0, 0.3], [4.5, 0.5], [7, 0.3], [9.5, 0.7], [12, 0.3], [18, 0.75], [20.5, 0.9], [25, 0.2], [30, 0.3]],
+};
+function valueAt(name, t) {
+  const points = PHRASE[name];
+  t = clamp(t, 0, LASTS);
+  const k = Math.max(1, points.findIndex(([when]) => when >= t));
+  const [[t0, a], [t1, b]] = [points[k - 1], points[k]];
+  const u = clamp((t - t0) / (t1 - t0), 0, 1);
+  return mix(a, b, u * u * (3 - 2 * u));
+}
+const phraseAt = (t) => Object.fromEntries(NAMES.map((name) => [name, valueAt(name, t)]));
+
+const $ = (id) => document.getElementById(id);
+const make = (tag, into, text) => { const it = document.createElement(tag); if (text) it.textContent = text; into.append(it); return it; };
+const label = (name) => name[0].toUpperCase() + name.slice(1);
+
+let time = 0, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+const traces = NAMES.map((name) => {
+  const row = make("div", $("signals")); row.className = "signal";
+  make("span", row, label(name));
+  const canvas = make("canvas", row);
+  const seek = (e) => { if (e.type === "pointermove" && !e.buttons) return; const r = canvas.getBoundingClientRect(); time = clamp((e.clientX - r.left) / r.width, 0, 1) * LASTS; drawPhrase(); };
+  canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); seek(e); });
+  canvas.addEventListener("pointermove", seek);
+  return { name, canvas };
+});
+function drawPhrase() {
+  draw($("form"), (k) => phraseAt(time - k * LATER));
+  for (const { name, canvas } of traces) {
+    const dpr = devicePixelRatio || 1, w = canvas.clientWidth * dpr, h = canvas.clientHeight * dpr;
+    if (canvas.width !== Math.round(w)) { canvas.width = w; canvas.height = h; }
+    const g = canvas.getContext("2d"), low = name === "twist" ? -1 : 0;
+    const y = (v) => h - 4 * dpr - ((v - low) / (1 - low)) * (h - 8 * dpr);
+    g.clearRect(0, 0, w, h);
+    g.lineWidth = dpr; g.strokeStyle = "#373145";
+    g.beginPath(); g.moveTo(0, y(REST[name])); g.lineTo(w, y(REST[name])); g.stroke();
+    g.lineWidth = 2 * dpr; g.strokeStyle = "#a59cae"; g.beginPath();
+    for (let x = 0; x <= w; x += 2) g.lineTo(x, y(valueAt(name, (x / w) * LASTS)));
+    g.stroke();
+    g.fillStyle = "#f0a07c"; g.beginPath(); g.arc((time / LASTS) * w, y(valueAt(name, time)), 4.5 * dpr, 0, 7); g.fill();
+  }
+}
+const says = () => { $("play").textContent = playing ? "Pause" : "Play"; };
+$("play").addEventListener("click", () => { playing = !playing; says(); });
+
+const still = (canvas, state) => draw(canvas, () => ({ ...REST, ...state }));
+const stills = [];
+for (const name of NAMES) {
+  make("span", $("grid"), label(name));
+  for (const value of [0, 0.25, 0.5, 0.75, 1]) stills.push([make("canvas", $("grid")), { [name]: value }]);
+}
+for (const [says, state] of [
+  ["Rest", {}],
+  ["A little twist, heavy", { twist: 0.4, weight: 0.8 }],
+  ["Open and pointed", { open: 0.7, edge: 1, weight: 0.4 }],
+  ["Close and round", { open: 0, edge: 0, weight: 0.5 }],
+  ["Twisted, close", { twist: 0.8, open: 0.05, edge: 0.6 }],
+  ["Twisted, open", { twist: 0.8, open: 0.7, edge: 0.6, weight: 0.5 }],
+  ["Twisted, round, heavy", { twist: 0.9, edge: 0.1, weight: 0.8 }],
+  ["Everything at once", { twist: 1, open: 1, edge: 1, weight: 1 }],
+]) {
+  const figure = make("figure", $("pairs"));
+  stills.push([make("canvas", figure), state]);
+  make("figcaption", figure, says);
+}
+const drawStills = () => stills.forEach(([canvas, state]) => still(canvas, state));
+
+// ---- one's own: what the sliders say, eased, and remembered as far back as the outermost line hears
+const wants = { ...REST }, now = { ...REST }, past = [];
+for (const name of NAMES) {
+  const row = make("label", $("sliders")); row.className = "signal";
+  make("span", row, label(name));
+  const slider = make("input", row);
+  Object.assign(slider, { type: "range", min: name === "twist" ? -1 : 0, max: 1, step: 0.01, value: REST[name] });
+  slider.addEventListener("input", () => { wants[name] = +slider.value; if (!playing) settleOwn(); });
+}
+function settleOwn() { Object.assign(now, wants); past.length = 0; drawOwn(); }
+const drawOwn = () => draw($("own"), (k) => past[Math.min(past.length - 1, Math.round(k * LATER * 60))] ?? now);
+
+let last = 0, owed = 0;
+function frame(ms) {
+  const step = Math.min(0.1, (ms - last) / 1000); last = ms;
+  if (playing) {
+    time = (time + step) % LASTS;
+    drawPhrase();
+    for (owed += step; owed >= 1 / 60; owed -= 1 / 60) {
+      for (const name of NAMES) now[name] += (wants[name] - now[name]) * 0.09;
+      past.unshift({ ...now }); if (past.length > LINES * LATER * 60 + 2) past.pop();
+    }
+    drawOwn();
+  }
+  requestAnimationFrame(frame);
+}
+addEventListener("resize", () => { drawStills(); drawPhrase(); drawOwn(); });
+if (location.hash.startsWith("#t=")) { time = +location.hash.slice(3); playing = false; }
+says(); drawStills(); drawPhrase(); drawOwn(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

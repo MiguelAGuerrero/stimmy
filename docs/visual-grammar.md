@@ -124,6 +124,24 @@ The shape has three lobes, so an octave, a third of a turn, lies on itself again
 
 It fails if a person cannot say, after a minute, what a finger moved up will do before it does it; or cannot tell, with the sound off, a steady rhythm from an uneven one.
 
+## A form with range (a study, not a scene)
+
+`docs/mockups/form-study.html`. The owner found Reed clear and without range, Weave with range and neither clear nor good to look at, and asked for the rules and limits first, with neither sound nor gestures. So Reed's form alone: a soft triangle, the same again inside it, 24 deep, and one limit: **no line crosses the one round it; at the most they touch**. Weave's disorder was lines crossing.
+
+| Signal | What it changes |
+|---|---|
+| twist, either way | how far each is turned in the one round it, as a share of the turn at which they touch |
+| open | how much smaller each is than the one round it |
+| edge | round to pointed |
+| weight | how much of the room between two is line |
+
+- **Degrees**: twist is how near to touching. Even spacing is rest, crowded lines are tense, and as they crowd they warm in colour, which is worked out and not a signal.
+- **Direction**: the way it winds is the way it has to unwind.
+- **They lean on one another**: how far it can turn is worked out from how open and how pointed it is, so the same twist is a different turn in each.
+- **Time is in it**: a change enters at the middle and goes outward, 0.11 s a line, so a still picture holds the last two and a half seconds.
+
+Measured over its phrase and at the ends of every signal: no line crosses. Not answered: harmony between two forms, and whether what a line has to do with the next is felt as harmony at all.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?
