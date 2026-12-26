@@ -419,6 +419,15 @@ Four of the five said by themselves that the discs' edges landing on the bars' d
 
 `docs/mockups/tuning.html`, for statement 17: instruments tuned to one another feel more harmonious than untuned ones, even when played loosely. The owner's idea: an instrument's settings shaped before playing so that several play well together, each keeping its rule. Discs and Bars again, always blended, in two chords. Tuned, the discs are 4, 3 and 2 bars across; untuned, a tenth smaller (one chord) or larger (the other), so they keep to each other but not to the bars. Careful, as many edges as can be are on a bar's: six of six tuned, three of six untuned. Loose, none is, and each misses by the same 0.3, 0.35 and 0.4 of a bar tuned or untuned, so only the sizes differ. The bars run past the discs, so their ends are not part of it. The owner puts the turn-round under Join in Ways to mix down to natural variance: one odd answer counts only if it comes back across studies.
 
+The owner's answers, before Reveal:
+
+| | Careful | Loose |
+|---|---|---|
+| Tuned | Harmony, Harmony | Some, Some, Some |
+| Untuned | Harmony, Harmony | Some, Some, None (one picture was given both) |
+
+How they are played decides it, and tuning hardly counts by itself, against statement 17 (sizes only, a tenth out). Untuned and careful was Harmony with one edge of each disc on a bar and the other 0.2 to 0.4 of a bar off: one place each may be enough (statement 18, not yet tested by itself).
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?

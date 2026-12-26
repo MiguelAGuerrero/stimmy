@@ -6142,4 +6142,4 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 
 ### Step 513: tuning (the owner: "yeah, let's build that")
 
-`docs/mockups/tuning.html`: sizes matched to the other instrument or not, played carefully or loosely, judged blind as in step 512. See "Tuning" in `docs/visual-grammar.md`. Checked in a headless browser at 390 px, and the edges' misses and the discs' touching measured. No answers yet.
+`docs/mockups/tuning.html`: sizes matched to the other instrument or not, played carefully or loosely, judged blind as in step 512. See "Tuning" in `docs/visual-grammar.md`. Checked in a headless browser at 390 px, and the edges' misses and the discs' touching measured. The owner's answers: careful was Harmony tuned or not, loose never.
