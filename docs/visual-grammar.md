@@ -404,6 +404,17 @@ The owner's answers, before Reveal:
 
 Where edges can be seen, lining up decides; the overlap showing softens a miss from None to Some; joined, the order turns round. Both repeats agreed. One person, each picture once or twice, and they knew lining up was in question.
 
+Five agents (two Opus, two Sonnet, one Haiku) then judged the same ten, each in its own order, told what harmony means but not the statement or the owner's answers. How many said Harmony:
+
+| Mix | Lined up | Just missing |
+|---|---|---|
+| Cover | 4 of 5 | 1 |
+| Blend | 5 | 1 |
+| Cut | 4 | 0 |
+| Join | 1 | 0 |
+
+Four of the five said by themselves that the discs' edges landing on the bars' decided it. Both answers of Harmony for the chord that misses are Haiku's, which took it for the other. The turn-round under Join is the owner's alone. Agents are not people, and may prize an exact fit more.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?
