@@ -40,6 +40,11 @@
   #sizes { grid-template-columns: auto; align-items: center; }
   #sizes button { min-height: 44px; font-size: 14px; }
   #plot { touch-action: none; cursor: ew-resize; }
+  #frames { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 8px 0; }
+  #frames button { padding: 2px; border-color: transparent; font-size: 12px; color: var(--quiet); }
+  #frames canvas { aspect-ratio: 1; margin: 0; }
+  thead + tbody + thead th { padding-top: 24px; }
+  textarea { width: 100%; height: 120px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 8px; font: 14px/1.4 ui-monospace, monospace; }
   #good { background: var(--panel); touch-action: manipulation; }
   #good:active { background: var(--warm); color: #221a10; }
   .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 12px; }
@@ -64,7 +69,13 @@
   <div class="set"><button id="play"></button><button id="again">Restart</button><button id="reveal"></button></div>
   <div id="numbers">
     <h2>What you marked</h2>
-    <table><thead><tr><th>As it happened</th><th>Marks</th><th>By chance</th></tr></thead><tbody id="marked"></tbody></table>
+    <div id="frames"></div>
+    <table><thead><tr><th>As it happened</th><th>Marks</th><th>By chance</th></tr></thead><tbody id="marked"></tbody>
+      <thead><tr><th>Where they were going</th><th></th><th></th></tr></thead><tbody id="going"></tbody>
+      <thead><tr><th>How far from each other</th><th></th><th></th></tr></thead><tbody id="near"></tbody>
+      <thead><tr><th>As it was marked</th><th></th><th></th></tr></thead><tbody id="held"></tbody></table>
+    <div class="set" style="margin-top: 16px"><button id="copy">Copy marks</button></div>
+    <textarea id="text" readonly aria-label="Marks as text" hidden></textarea>
     <h2>The five</h2>
     <table><thead><tr><th></th><th>Peaks that line up</th><th>Touching as they do</th><th>From one meeting to the next</th></tr></thead><tbody id="five"></tbody></table>
     <div class="set" style="margin-top: 16px"><button id="clear">Clear marks</button></div>
@@ -134,8 +145,8 @@ function placeAt(steps, seconds) {
   return from;
 }
 const placesAt = (names, letter, seconds) => names.map((_, k) => placeAt(CASES[letter][1](k, names.length), seconds));
-function draw(names, places) {
-  const canvas = $("big"), w = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1));
+function draw(names, places, canvas = $("big")) {
+  const w = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1));
   if (!w) return;
   if (canvas.width !== w) canvas.width = canvas.height = w;
   const c = canvas.getContext("2d"), all = names.map((name, k) => ({ ...INSTRUMENTS[name], drawn: INSTRUMENTS[name].path(w / 2, places[k]) }));
@@ -195,9 +206,9 @@ function numbersOf(name, letter) {
 // ---- the plot
 const SPAN = 12, NOW = 0.6;
 /** How long a case is scrubbed over: whole rounds of it, or a minute of the one that never comes round. */
-function lengthOf(letter) {
+function lengthOf(letter, name = now.mix) {
   if (letter === "B") return 60;
-  const round = CASES[letter][1](0, MIXES[now.mix].length).reduce((all, [, long]) => all + long, 0);
+  const round = CASES[letter][1](0, MIXES[name].length).reduce((all, [, long]) => all + long, 0);
   return round * Math.ceil(SPAN / round);
 }
 function plot() {
@@ -222,15 +233,42 @@ function plot() {
     for (const it of peaks[k]) if (seen(it.at)) { c.fillStyle = INSTRUMENTS[name].line; c.strokeStyle = "#14121b"; c.lineWidth = 2; c.beginPath(); c.arc(X(it.at), Y(it.x), 5, 0, 7); c.fill(); c.stroke(); }
   });
   c.fillStyle = "#f0cb84";
-  for (const it of marks) if (it.mix === now.mix && it.letter === now.letter && seen(it.at % lengthOf(it.letter))) { const x = X(it.at % lengthOf(it.letter)); c.beginPath(); c.moveTo(x, foot + 4); c.lineTo(x + 7, h - 4); c.lineTo(x - 7, h - 4); c.fill(); }
+  for (const it of marks) if (it.mix === now.mix && it.letter === now.letter && seen(it.at % lengthOf(it.letter, it.mix))) { const x = X(it.at % lengthOf(it.letter, it.mix)); c.beginPath(); c.moveTo(x, foot + 4); c.lineTo(x + 7, h - 4); c.lineTo(x - 7, h - 4); c.fill(); }
+}
+/** What a frame is by two other tellings: whether they are closing in on each other, and how far from it they are. */
+const GOING = ["Coming together", "Going apart", "Neither"], NEAR = ["Touching", "Near", "Far"];
+function apartAt(name, letter, at) { const xs = placesAt(MIXES[name], letter, Math.max(0, at)); return Math.max(...xs) - Math.min(...xs); }
+function goingAt(name, letter, at) { const by = apartAt(name, letter, at + 0.05) - apartAt(name, letter, at); return Math.abs(by) < 0.005 ? "Neither" : by < 0 ? "Coming together" : "Going apart"; }
+function nearAt(name, letter, at) { const far = apartAt(name, letter, at); return far < TOUCHING ? "Touching" : far < 0.6 ? "Near" : "Far"; }
+const rest = new Map();
+/** How much of a case's time is so. */
+function shareOf(tell, name, letter, what) {
+  const key = tell.name + name + letter;
+  if (!rest.has(key)) { const many = {}; for (let k = 0; k < 2000; k++) { const it = tell(name, letter, (k * lengthOf(letter, name)) / 2000); many[it] = (many[it] ?? 0) + 1 / 2000; } rest.set(key, many); }
+  return rest.get(key)[what] ?? 0;
+}
+/** When a mark is of: a little before, where it was playing, for a finger to answer. */
+const whenOf = (it) => (it.exact ? it.at : Math.max(0, it.at - 0.25));
+function frames() {
+  $("frames").textContent = "";
+  for (const it of marks) {
+    const button = document.createElement("button"), canvas = document.createElement("canvas"), at = whenOf(it) % lengthOf(it.letter, it.mix);
+    button.append(canvas, `${it.letter} ${at.toFixed(1)} s`); $("frames").append(button);
+    draw(MIXES[it.mix], placesAt(MIXES[it.mix], it.letter, whenOf(it)), canvas);
+    button.addEventListener("click", () => { now.mix = it.mix; now.letter = it.letter; time = at; playing = false; shown(); $("big").scrollIntoView({ block: "center" }); });
+  }
 }
 function row(into, cells, current = false) { const tr = document.createElement("tr"); if (current) tr.setAttribute("aria-current", "true"); for (const it of cells) { const td = document.createElement("td"); td.textContent = it; tr.append(td); } $(into).append(tr); }
 function tables() {
-  $("marked").textContent = ""; $("five").textContent = ""; $("key").textContent = "";
+  for (const id of ["marked", "going", "near", "held"]) $(id).textContent = "";
+  frames();
+  $("five").textContent = ""; $("key").textContent = "";
   for (const [kind, name] of [...Object.entries(KINDS), ["between", "Nothing turning"]]) {
     const by = marks.reduce((all, it) => all + (chanceOf(it.mix, it.letter, it.exact)[kind] ?? 0), 0);
     row("marked", [name, marks.filter((it) => kindAt(it.mix, it.letter, it.at, it.exact) === kind).length, marks.length ? by.toFixed(1) : "0"]);
   }
+  for (const [id, tell, names] of [["going", goingAt, GOING], ["near", nearAt, NEAR]]) for (const name of names) row(id, [name, marks.filter((it) => tell(it.mix, it.letter, whenOf(it)) === name).length, marks.reduce((all, it) => all + shareOf(tell, it.mix, it.letter, name), 0).toFixed(1)]);
+  for (const [name, exact] of [["Playing", false], ["Held still", true]]) row("held", [name, marks.filter((it) => Boolean(it.exact) === exact).length, ""]);
   for (const letter in CASES) { const it = numbersOf(now.mix, letter), whole = (v) => `${Math.round(100 * v)}%`; row("five", [`${letter} ${CASES[letter][0]}`, whole(it.aligned), whole(it.touching), it.between], letter === now.letter); }
   for (const name of MIXES[now.mix]) { const it = document.createElement("span"), i = document.createElement("i"); i.style.background = INSTRUMENTS[name].line; it.append(i, name); $("key").append(it); }
 }
@@ -299,6 +337,11 @@ $("reveal").addEventListener("click", () => { told = !told; shown(); });
 const mark = () => { marks.push({ mix: now.mix, letter: now.letter, at: time, exact: !playing }); keep(); shown(); };
 $("good").addEventListener("pointerdown", mark);
 $("good").addEventListener("keydown", (event) => { if (!event.repeat && (event.key === " " || event.key === "Enter")) mark(); });
+$("copy").addEventListener("click", async () => {
+  const text = marks.map((it) => `${it.mix} | ${it.letter} | ${it.at.toFixed(3)} | ${it.exact ? "held" : "playing"}`).join("\n");
+  $("text").value = text; $("text").hidden = false; $("text").select();
+  try { await navigator.clipboard.writeText(text); $("copy").textContent = "Copied"; setTimeout(() => { $("copy").textContent = "Copy marks"; }, 1500); } catch { /* It is there, chosen, to copy by hand. */ }
+});
 $("clear").addEventListener("click", () => { marks = []; keep(); shown(); });
 function frame(ms) {
   const step = Math.min(0.1, (ms - last) / 1000); last = ms;
