@@ -856,6 +856,20 @@ Six are shown, 30 to 40 seconds each, and each is said to be one piece or separa
 
 Statement 67: the rules alone, with nobody's eye on the result, make a piece feel like one thing. Against it: those by the rules are called one piece no more often than the broken ones. To get all six right by guessing is one in 64. What it cannot say: whether they are good, or whether six pieces in one key tire. If the broken ones feel whole too, the key and the turning do the work, and not the score.
 
+What was said of it, with none of the six picked: "I didn't get a sense of chords, progressions, melodies, or motifs", and "They felt sequential". The rules agree. What repeats is a timing, each time at a new place and often on another instrument; the notes go from instrument to instrument, so there is no line to follow; until the ending each note waits for the one before it to fade; and all four play together by design once, at home, so there is one chord and nothing for it to come from. These are rules for energy, and the musical words were used of them too freely.
+
+## Figure and chords (step 548)
+
+`docs/mockups/figure-and-chords.html`. Two layers at once, in place of one thing after another. Seven places round a circle stay on the paper, as a staff does.
+
+- The figure: four notes at places of its own, 3 4 3 1, the last held, drawn by one brush. It is the same all four times.
+- The chord: three rounds about every other place, each open in the middle by a note's width. It holds, then all three go together to the next chord, each by a short way.
+- What one is to the other: a note on a place the chord holds fills an opening, and its round sounds with it. A note between two rounds is cut by an edge.
+
+The chords are home (1 3 5), away (4 6 1), tense (5 7 2) and home, and hold 3, 2, none and 3 of the figure's four notes. The last note is still there as the tense chord goes home, and an opening closes round it. It is seen as the figure alone, the chords alone and both, 26 seconds each.
+
+Statement 68: one figure feels settled over one chord and unsettled over another, and the two together are one thing. Against it: both together still feel like one after another, or like two separate things, or the bar picked as least settled is not the third. What it cannot say: whether a figure is known again when it is moved or turned over; and the third bar is also the one before the end, so its place in the order may help it.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.

@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Figure and chords</title>
+<meta name="claude:search" content="A silent study in ink on paper: one short figure of four notes, a chord of three rounds that holds and then moves together, and the two at once. Does the same figure feel settled over one chord and pulling over another?">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Figure and chords").
+  Seven places round a circle, always there, as a staff is. A figure is four notes at places of its own, 3 4 3 1, the last held; it is the same every time. A chord is three rounds, each open in the middle by exactly a note's width, about every other place, so a note on a place the chord holds fills an opening, and one between two rounds is cut by the edges of both.
+  Four chords: home (1 3 5), away (4 6 1), tense (5 7 2), home. Each voice goes to the nearest place, all three together. The figure's notes held by the chord: 3 of 4, 2 of 4, none, 3 of 4. The last note is still there as the tense chord goes home, and an opening closes round it.
+-->
+<style>
+  :root { color-scheme: light; --paper: #f3ebdc; --sheet: #faf5ea; --ink: #2e2a3c; --rule: #c9bda6; --quiet: #675e55; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 ui-serif, Georgia, "Times New Roman", serif; overflow-x: clip; }
+  main { max-width: 520px; margin: 0 auto; padding: 8px 16px 24px; }
+  header { display: flex; justify-content: space-between; align-items: center; margin: 0 0 8px; }
+  h1 { font-size: 22px; line-height: 1.2; font-weight: 600; margin: 0; }
+  canvas { display: block; width: 100%; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #last:empty { display: none; }
+  #last { margin-top: 16px; }
+  #sheet { aspect-ratio: 25 / 27; background: var(--sheet); border-radius: 4px; box-shadow: 0 1px 2px #5a46281f, 0 8px 24px #5a46281a; margin: 0 0 12px; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 8px; }
+  button { font: inherit; color: inherit; background: none; border: 1.5px solid var(--rule); border-radius: 4px; padding: 0 8px; min-height: 48px; cursor: pointer; touch-action: manipulation; } button:disabled { opacity: 0.35; }
+  button[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: var(--sheet); }
+  h2 { font-size: 16px; line-height: 1.5; font-weight: 400; color: var(--quiet); margin: 12px 0 4px; }
+  #bars button.now { box-shadow: inset 0 -4px 0 #4a4080; }
+  p { margin: 0; min-height: 24px; } [hidden] { display: none !important; }
+  #play { background: var(--ink); color: var(--sheet); border-color: var(--ink); padding: 0 20px; text-align: center; min-width: 116px; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Figure and chords</h1><button id="play"></button></header>
+  <canvas id="sheet" role="img" aria-label="The piece"></canvas>
+  <div class="set" id="views" role="group" aria-label="What plays"></div>
+  <h2>Both feels like</h2><div class="set" id="feels" role="group" aria-label="Both feels like"></div>
+  <h2>Least settled</h2><div class="set" id="bars" role="group" aria-label="Least settled"></div>
+  <div class="set" id="last"></div>
+  <p id="said" role="status"></p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id), TURN = Math.PI * 2, { min, max, sin, cos, hypot, exp, PI } = Math;
+const clamp = (x) => max(0, min(1, x)), mix = (a, b, x) => a + (b - a) * x, ease = (x) => { const k = clamp(x); return k * k * k * (k * (6 * k - 15) + 10); };
+const KEY = "figure-and-chords", lot = (i, by = 12.9898) => { const v = sin(i * by + 4.1) * 43758.5453; return v - Math.floor(v); };
+
+// ---- the places, the figure and the chords
+const OUT = 0.52, ROUND = 0.4, NOTE = 0.15, MIDDLE = 0.04; // How far out a place is, how large a round of a chord and a note are, and how far down the middle is.
+const place = (d) => { const a = -PI / 2 + ((d - 3) * TURN) / 7; return [OUT * cos(a), MIDDLE + OUT * sin(a)]; }, same = (a, b) => (((a - b) % 7) + 7) % 7 === 0;
+const BEAT = 0.72, BAR = 8 * BEAT, LEAD = 2.4, FIGURE = [[0, 3], [1, 4], [2, 3], [3, 1]], CHORDS = [[1, 3, 5], [1, 4, 6], [0, 2, 5], [1, 3, 5]], END = LEAD + 4 * BAR + 0.6; // 0 is 7, an octave down, so that a voice goes the short way.
+const notes = CHORDS.flatMap((_, bar) => FIGURE.map(([beat, degree], i) => ({ at: LEAD + bar * BAR + beat * BEAT, degree, bar, held: i === 3 })));
+const holds = (chord, degree) => chord.findIndex((d) => same(d, degree));
+const heard = (note, t) => { const from = t - note.at + 0.14; if (from <= 0) return 0; const rise = 1 - exp(-from * 16) * cos(from * 15), gone = note.held ? ease((from - 4.2 * BEAT) / (2.4 * BEAT)) : ease((from - 0.3) / 2.1); return rise * (1 - gone); };
+const GLIDE = 1.35; // Seconds a chord takes to go to the next, ending on the beat.
+const voice = (v, t) => { let d = CHORDS[0][v]; for (let bar = 1; bar < 4; bar++) d = mix(d, CHORDS[bar][v], ease((t - (LEAD + bar * BAR - GLIDE)) / GLIDE)); return d; };
+
+// ---- ink and paper
+const sheet = $("sheet"), grain = document.createElement("canvas"); let g = sheet.getContext("2d"), W = 0, H = 0;
+function paper() {
+  const w = Math.round(sheet.clientWidth * min(2, devicePixelRatio)); if (!w || w === W) return; W = sheet.width = grain.width = w; H = sheet.height = grain.height = Math.round(w * 1.08);
+  const q = grain.getContext("2d"), image = q.createImageData(W, H); let seed = 7; const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < image.data.length; i += 4) { const v = 15 * chance() ** 2; image.data[i] = 250 - v; image.data[i + 1] = 245 - v; image.data[i + 2] = 234 - v; image.data[i + 3] = 255; } q.putImageData(image, 0, 0);
+}
+const washes = {}; // A round wash in an ink: many thin uneven rounds over one another, darker where they end.
+function wash(ink, by) {
+  const c = document.createElement("canvas"); c.width = c.height = 560; const q = c.getContext("2d"); q.translate(280, 280); q.fillStyle = q.strokeStyle = ink;
+  for (let n = 0; n < 16; n++) { q.beginPath(); for (let k = 0; k <= 90; k++) { const a = (k / 90) * TURN, r = 250 * (1 - 0.012 * (n % 4) + 0.012 * sin(3 * a + by + n * 0.7) + 0.008 * sin(7 * a + n * 1.9) + 0.004 * sin(17 * a + n * 3.1)); q[k ? "lineTo" : "moveTo"](r * cos(a), r * sin(a)); } q.globalAlpha = 0.085; q.fill(); if (n % 4 === 0) { q.globalAlpha = 0.16; q.lineWidth = 3; q.stroke(); } }
+  for (let n = 0; n < 7; n++) { const a = lot(n + by, 5.3) * TURN, r = 150 * lot(n + by, 8.7), s = 60 + 90 * lot(n + by, 2.9), blot = q.createRadialGradient(r * cos(a), r * sin(a), 0, r * cos(a), r * sin(a), s); blot.addColorStop(0, ink); blot.addColorStop(1, ink + "00"); q.globalAlpha = 0.16; q.fillStyle = blot; q.globalCompositeOperation = "source-atop"; q.fillRect(-280, -280, 560, 560); }
+  return c;
+}
+const round = (x, y, r, ink, much = 1) => { if (r <= 0.002) return; const c = (washes[ink] ??= wash(ink, ink.length + ink.charCodeAt(2))), R = (r * 280) / 250; g.globalAlpha = much; g.drawImage(c, x - R, y - R, 2 * R, 2 * R); };
+const stroke = (points, wide, ink, much = 1) => { // A brush stroke along points, as wide at each as `wide` says.
+  if (points.length < 2) return; const left = [], right = []; points.forEach((p, i) => { const a = points[max(0, i - 1)], b = points[min(points.length - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1, w = wide(i / (points.length - 1), i) / 2, nx = (-(b[1] - a[1]) / l) * w, ny = ((b[0] - a[0]) / l) * w; left.push([p[0] + nx, p[1] + ny]); right.unshift([p[0] - nx, p[1] - ny]); });
+  g.globalAlpha = much; g.fillStyle = ink; g.beginPath(); [...left, ...right].forEach((p, i) => g[i ? "lineTo" : "moveTo"](p[0], p[1])); g.closePath(); g.fill();
+};
+const INDIGO = "#4a4080", VOICES = ["#5b9fc4", "#eda84f", "#e0667c"];
+
+const opened = {}; // A round of a chord: a wash with an opening a note's width across, and fine rings about it.
+function open(ink) {
+  const c = document.createElement("canvas"); c.width = c.height = 560; const q = c.getContext("2d"), hole = (250 * NOTE) / ROUND; q.drawImage((washes[ink] ??= wash(ink, ink.length + ink.charCodeAt(2))), 0, 0); q.translate(280, 280);
+  const about = (r, by) => { q.beginPath(); for (let k = 0; k <= 90; k++) { const a = (k / 90) * TURN, w = r * (1 + 0.008 * sin(3 * a + by) + 0.004 * sin(8 * a + by * 2)); q[k ? "lineTo" : "moveTo"](w * cos(a), w * sin(a)); } };
+  q.globalCompositeOperation = "destination-out"; about(hole, 1); q.fill(); q.globalCompositeOperation = "source-over"; q.strokeStyle = ink; [0, 1, 2, 3].forEach((n) => { about(hole + 5 + n * 38, n); q.lineWidth = n ? 2.5 : 5; q.globalAlpha = n ? 0.5 : 0.8; q.stroke(); }); return c;
+}
+function chord(t) {
+  const there = clamp(1 - exp(-max(0, t - 0.3) * 3.2) * cos(max(0, t - 0.3) * 3));
+  VOICES.forEach((ink, v) => {
+    const [x, y] = place(voice(v, t)); let ring = 0; if (view === 2) for (const n of notes) if (n.at < t + 0.14 && same(CHORDS[n.bar][v], n.degree)) { const from = t - n.at + 0.14; ring += min(1, from * 9) * exp(-from * 1.9); } // The round a note falls in the middle of sounds with it.
+    let lands = 0; for (let bar = 1; bar < 4; bar++) { const from = t - LEAD - bar * BAR; if (from > 0) lands += exp(-from * 3.5) * sin(from * 9); }
+    const r = ROUND * there * (1 + 0.07 * min(1, ring) + 0.035 * lands + 0.008 * sin(t * 0.9 + v * 2)), R = (r * 280) / 250; if (r < 0.004) return; g.globalAlpha = 0.72 + 0.28 * min(1, ring); g.drawImage((opened[ink] ??= open(ink)), x - R, y - R, 2 * R, 2 * R);
+  });
+}
+const BOWS = [0.2, 0.2, -0.16]; // How far each stroke between two notes bows to its left.
+function pen(bar, beat) { // Where the brush is in the figure: still at a note, quick between two.
+  const i = min(2, Math.floor(beat)), x = ease(clamp((beat - i - 0.12) / 0.86)), a = place(FIGURE[i][1]), b = place(FIGURE[i + 1][1]), dx = b[0] - a[0], dy = b[1] - a[1], bow = 4 * x * (1 - x) * BOWS[i]; return [a[0] + dx * x + dy * bow, a[1] + dy * x - dx * bow];
+}
+const layer = document.createElement("canvas"), over = layer.getContext("2d"); // The figure is one ink, so its line and its notes do not darken one another.
+function figure(t) {
+  if (layer.width !== W || layer.height !== H) { layer.width = W; layer.height = H; } const under = g; over.setTransform(1, 0, 0, 1, 0, 0); over.clearRect(0, 0, W, H); over.setTransform(W / 2, 0, 0, W / 2, W / 2, H / 2); g = over;
+  for (let bar = 0; bar < 4; bar++) {
+    const now = (t - LEAD - bar * BAR) / BEAT, long = 2.6, from = max(0, now - long), to = min(3, now); if (to - from < 0.02) continue; const points = [], many = Math.ceil((to - from) * 40) + 2; for (let k = 0; k < many; k++) points.push(pen(bar, mix(from, to, k / (many - 1))));
+    stroke(points, (k) => { const beat = mix(from, to, k), left = clamp(1 - (now - beat) / long); return 0.034 * left ** 0.7 * (0.8 + 0.2 * cos(beat * TURN)); }, INDIGO, 0.78);
+  }
+  for (const n of notes) { const much = heard(n, t); if (much > 0.003) { const [x, y] = place(n.degree); round(x, y, NOTE * 0.98 * (much > 1 ? much : much ** 0.6), INDIGO, min(1, 0.25 + much)); } }
+  g = under; g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.drawImage(layer, 0, 0); g.restore();
+}
+function draw(t) {
+  paper(); if (!W) return; g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.drawImage(grain, 0, 0); g.setTransform(W / 2, 0, 0, W / 2, W / 2, H / 2); g.globalCompositeOperation = "multiply";
+  g.fillStyle = "#b9ab92"; for (let d = 1; d <= 7; d++) { const [x, y] = place(d); g.globalAlpha = 0.8; g.beginPath(); g.arc(x, y, 0.013, 0, TURN); g.fill(); }
+  if (view !== 0) chord(t); if (view !== 1) figure(t);
+}
+
+// ---- playing it, and what it was like
+let view = 0, t = 0, going = true, last = 0, send = null, lit = -1, mine = {}; try { mine = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { /* Begins as it is. */ }
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* Not kept. */ } };
+const button = (into, text, what) => { const b = document.createElement("button"); b.textContent = text; b.addEventListener("click", what); into.append(b); return b; };
+const FEELS = ["One after another", "Two separate things", "One thing"], sets = { views: ["Figure", "Chords", "Both"].map((text, i) => button($("views"), text, () => { view = i; t = 0; going = true; shown(); })) };
+for (const [id, names] of [["feels", FEELS], ["bars", ["1", "2", "3", "4"]]]) sets[id] = names.map((text, i) => button($(id), text, () => { mine[id] = i; keep(); if (send) send.disabled = false; $("said").textContent = ""; shown(); }));
+$("play").addEventListener("click", () => { if (!going && t >= END) t = 0; going = !going; shown(); });
+function shown() { $("play").textContent = going ? "Pause" : t >= END ? "Play again" : "Play"; for (const [id, all] of Object.entries(sets)) all.forEach((b, i) => b.setAttribute("aria-pressed", String((id === "views" ? view : mine[id]) === i))); }
+function frame(time) {
+  const gone = min(0.05, (time - last) / 1000); last = time; if (going) { t += gone; if (t >= END) { t = END; going = false; shown(); } }
+  const bar = t < LEAD - 0.1 || t >= END ? -1 : min(3, Math.floor((t - LEAD + 0.1) / BAR)); if (bar !== lit) { lit = bar; sets.bars.forEach((b, i) => b.classList.toggle("now", i === bar)); }
+  draw(t); requestAnimationFrame(frame);
+}
+shown(); requestAnimationFrame(frame);
+window.study = { get t() { return t; }, get mine() { return mine; }, get view() { return view; }, notes, CHORDS, holds, place, voice, draw, LEAD, BAR, BEAT, END, use: (to) => { view = to; going = false; shown(); }, go: (to) => { t = to; going = false; } }; // For checking it from outside.
+(async () => {
+  let db = null; try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  send = button($("last"), "Send to Claude", async () => { send.disabled = true; $("said").textContent = "Sending"; try { await db.doc(`answers/${Date.now()}`).set({ sent: new Date().toISOString(), feels: FEELS[mine.feels] ?? "not said", leastSettled: mine.bars === undefined ? "not said" : `bar ${mine.bars + 1} of home, away, tense, home` }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Not sent"; send.disabled = false; } });
+})();
+</script>
+</body>
+</html>

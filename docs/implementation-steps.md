@@ -6259,3 +6259,7 @@ Steps 541 to 545 are left for playable studies made in another thread. `docs/moc
 ### Step 547: six scores
 
 `docs/mockups/six-scores.html`: scores for the four instruments written by the rules alone from a number, four of them so and two with the rules broken, each said to be one piece or separate moments. See "Six scores" in `docs/visual-grammar.md`. Checked over 400 scores: every note has a place and a time, 96 builds in 100 begin inside the tail before them, and a broken score keeps the length, the home and the sun of its pair; at 390 px by touch; and by stills of seven. No answers yet.
+
+### Step 548: a figure over chords
+
+Six scores gave no sense of chords, progressions, melodies or motifs, and felt sequential. `docs/mockups/figure-and-chords.html`: a figure of four notes, the same each time, over a chord of three rounds that holds and moves together, seen apart and at once. See "Figure and chords" in `docs/visual-grammar.md`. Checked at 390 px by touch, by stills, and for sudden jumps between frames. No answers yet.
