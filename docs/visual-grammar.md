@@ -811,6 +811,10 @@ Statement 60: the way into a peak and out of it is part of the structure, not on
 
 What it cannot say: two picks at each distance are a first guess at the number, not a measure of it. A shape is also when things begin and end, so a person may go by the start and not the peak. And it is one shape at a time: whether two at once feel in harmony when that number is small is still to be tried.
 
+**First try.** The owner could not answer: the two picks were locked until all three clips had been shown to the end, and pressing a clip early stopped the others from being shown, so they stayed locked and said nothing of it. Synonyms had the same fault. In both the picks are now open from the start, and a clip pressed early is followed by those not yet seen.
+
+The owner also found that where the marks come into view it "feels very discrete and not continuous like the other motions". That is taken to be crowding: height, thickness and speed slide, and a crowd was counted in, a mark at a time. Each mark now grows in while the ones before it still do, some 26 at once. Worth keeping as a note: a word that counts says steps as well as energy, so it may suit a beat better than a swell. Not tried.
+
 ## Every instrument so far, against the two tests
 
 The owner asked for all of them to be held to the refined definition: it can be played by itself, given ink; and what it puts on the canvas comes from its player and not from what is there (statement 45). Judged from their rules as written here, not by playing them again.

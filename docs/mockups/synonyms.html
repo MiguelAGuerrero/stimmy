@@ -74,12 +74,13 @@ function mark(x, y, long, thick, turn, ink, much) {
   const k = W / 2; g.fillStyle = INKS[ink]; for (const [wide, a] of WASHES) { g.globalAlpha = a * much; g.beginPath(); g.ellipse((x + 1) * k, (y + 1) * k, long * (0.86 + 0.14 * wide) * k, thick * wide * k, turn, 0, TURN); g.fill(); }
 }
 const PLAIN = { long: 0.52, thick: 0.05 }, scatter = (i, by) => { const v = Math.sin(i * by) * 43758.5453; return v - Math.floor(v); };
+const MOST = 54, SOFT = 26; // Marks in the fullest crowd, and how many are on their way in at once.
 const SAYS = {
   Height: (name, t, a) => { const up = energy(name, t); for (let i = 0; i < 3; i++) mark(0, 0.72 - 1.04 * up - 0.2 * i, PLAIN.long, PLAIN.thick, 0, i, a); },
   Thickness: (name, t, a) => { const e = energy(name, t); for (let i = 0; i < 3; i++) mark(0, 0.3 - 0.3 * i, PLAIN.long, 0.018 + 0.23 * e, 0, i, a); },
   Speed: (name, t, a) => { const turn = 0.4 + gone(name, t) * 1.5 * TURN; for (let i = 0; i < 3; i++) { const to = turn + (i * TURN) / 3; mark(0.4 * Math.cos(to), 0.4 * Math.sin(to), 0.36, PLAIN.thick, to, i, a); } },
-  Crowding: (name, t, a) => { // As many a second as there is energy, each there for as long.
-    const now = gone(name, t) * 58; let i = Math.floor(gone(name, t - 0.5) * 58); for (; i < now; i++) { let from = t, low = t - 0.5; for (let k = 0; k < 9; k++) { const mid = (from + low) / 2; if (gone(name, mid) * 58 > i) from = mid; else low = mid; } const age = (t - from) / 0.5, r = 0.74 * Math.sqrt(scatter(i + 1, 12.9898)), to = TURN * scatter(i + 1, 78.233); mark(r * Math.cos(to), r * Math.sin(to), 0.13, 0.032, TURN * scatter(i + 1, 37.719), i % 3, a * Math.min(1, age * 8, (1 - age) * 3)); }
+  Crowding: (name, t, a) => { // As many as there is energy, there and gone with it; each grows in while the ones before it still do, so the crowd swells and is not counted in.
+    const many = energy(name, t) * (MOST + SOFT); for (let i = 0; i < Math.min(MOST, many); i++) { const x = Math.min(1, (many - i) / SOFT), here = x * x * (3 - 2 * x), r = 0.8 * Math.sqrt(scatter(i + 1, 12.9898)), to = TURN * scatter(i + 1, 78.233); mark(r * Math.cos(to), r * Math.sin(to), 0.12 * here, 0.03 * here, TURN * scatter(i + 1, 37.719), i % 3, a * here); }
   },
 };
 function draw(clip, t) {
@@ -100,20 +101,20 @@ const over = () => mine.at >= 12, right = (i) => mine.picks[i] === mine.all[i].s
 const clipsOf = (one) => { const same = { way: one.to, name: one.name }, not = { way: one.to, name: one.other }; return [{ way: one.from, name: one.name }, ...(one.side ? [not, same] : [same, not])]; };
 
 // ---- showing: First, then A, then B, by themselves; any of them again when pressed
-let line = [], now = null, from = 0, held = null, seen = new Set();
+let line = [], now = null, from = 0, held = null, seen = new Set(), chosen = null; // The pick just made, shown for a moment.
 const show = (list) => { line = [...list]; follow(); };
 function follow() { now = line.shift() ?? null; from = performance.now() + GAP * 1000; shown(); }
 const begin = () => { seen = new Set(); show(clipsOf(mine.all[mine.at]).map((clip, i) => ({ ...clip, i }))); };
 
 // ---- the controls
 const button = (into, text, what) => { const b = document.createElement("button"); b.textContent = text; b.addEventListener("click", what); into.append(b); return b; };
-const clips = ["First", "A", "B"].map((text, i) => button($("clips"), text, () => { mine.shows++; show([{ ...clipsOf(mine.all[mine.at])[i], i }]); }));
-const picks = ["A", "B"].map((text, i) => button($("pick"), text, () => { mine.picks[mine.at] = i; mine.took[mine.at] = mine.shows; mine.shows = 0; mine.at++; keep(); if (over()) { now = null; line = []; shown(); } else begin(); }));
+const clips = ["First", "A", "B"].map((text, i) => button($("clips"), text, () => { if (chosen !== null) return; mine.shows++; const all = clipsOf(mine.all[mine.at]).map((clip, k) => ({ ...clip, i: k })); show([all[i], ...all.filter((clip) => clip.i !== i && !seen.has(clip.i))]); }));
+const picks = ["A", "B"].map((text, i) => button($("pick"), text, () => { if (chosen !== null) return; chosen = i; line = []; now = null; shown(); setTimeout(() => { chosen = null; mine.picks[mine.at] = i; mine.took[mine.at] = mine.shows; mine.shows = 0; mine.at++; keep(); if (over()) { now = null; line = []; shown(); } else begin(); }, 350); }));
 button($("last"), "Start over", () => { mine = fresh(); keep(); $("said").textContent = ""; if (send) send.disabled = false; begin(); });
 let send = null;
 function shown() {
   $("test").hidden = over(); $("after").hidden = !over(); $("count").textContent = over() ? "" : `${mine.at + 1} of 12`;
-  clips.forEach((b, i) => b.setAttribute("aria-pressed", String(now?.i === i))); picks.forEach((b) => { b.disabled = seen.size < 3; });
+  clips.forEach((b, i) => b.setAttribute("aria-pressed", String(now?.i === i))); picks.forEach((b, i) => b.setAttribute("aria-pressed", String(chosen === i)));
   if (!over()) return;
   $("score").textContent = `${mine.all.filter((_, i) => right(i)).length} of 12`;
   const grid = $("grid"), head = document.createElement("tr"), body = document.createElement("tbody"), cell = (kind, text = "") => Object.assign(document.createElement(kind), { textContent: text }); grid.replaceChildren(Object.assign(document.createElement("thead"), {}), body); grid.tHead.append(head); head.append(cell("td"), ...WAYS.map((w) => cell("th", w)));
@@ -123,7 +124,7 @@ function frame() {
   if (held) draw(...held); else { const t = (performance.now() - from) / 1000; draw(now, t); if (now && t > LONG + 0.2) { if (now.i !== undefined) seen.add(now.i); follow(); } }
   requestAnimationFrame(frame);
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden && !over()) begin(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !over() && chosen === null) begin(); });
 shown(); if (!over()) begin(); requestAnimationFrame(frame);
 // For checking it from outside.
 window.study = { get mine() { return mine; }, GONE, clipsOf, drawn, hold: (way, name, t) => { held = way ? [{ way, name }, t] : null; }, set: (o) => { Object.assign(mine, o); keep(); shown(); } };
