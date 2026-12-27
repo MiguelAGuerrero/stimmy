@@ -487,6 +487,20 @@ Worked out on six random strokes, each pair both ways round: the instrument play
 
 Seen in the stills, one person's eye (Claude's): balance is exact by the numbers and hardly seen. Symmetry, rhythm and direction are each about how every mark stands to the next; balance is one sum over the whole picture.
 
+## Pulled toward a principle (step 520)
+
+The owner, having played One principle each: brush strokes do not mesh well with several of these instruments, and it is hard to create anything with them, where Stimmy has shapes and paths that are interesting in themselves. So, instead of creating: to what extent can an instrument modify what already exists? And: the brush is the standard, as what can be drawn with it is where expression, technique and mastery are; how much each instrument builds on the brush is where the design work is.
+
+`docs/mockups/pulled.html`. Four pictures already there, Scattered, Landscape, Plant and Mandala, and the six instruments as dials, each from nothing to all the way. An instrument here adds and removes nothing: it moves, sizes and turns the shapes there toward the nearest arrangement that keeps its principle (in Symmetry, like shapes in a ring; in Balance and Proportion, sizes only; in Direction, turns only). They pull in the order they are taken up. A press on the picture shows it as it was.
+
+Statement 29: pulling a picture toward a principle makes it better up to a point, past which it is no longer that picture. Against it: the best place for a dial is always nothing or always all the way.
+
+Seen in the stills, all the way (Claude's eye): Scattered gains most, from Symmetry above all. Landscape and Plant stop being a landscape and a plant under Symmetry, Rhythm and Direction, and stay themselves under Balance and Proportion. Mandala is left as it was by Symmetry and Balance, and Rhythm makes it a square.
+
+Statement 30, proposed: an instrument either **answers** a stroke, leaving it as drawn and adding to it, or **corrects** it, changing the stroke itself. One that answers keeps all that a brush can say; one that corrects gives some of it up. In One principle each, Symmetry, Balance, Proportion and Rhythm answer; Alignment and Direction correct. Against it: the instruments that do not mesh with the brush are not the ones that correct.
+
+`docs/mockups/shapes-by-principle.html`, made between the owner's two messages and set aside: a page to compose on, shapes in place of strokes, any copy dragged.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?

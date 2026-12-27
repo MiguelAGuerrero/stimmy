@@ -6167,3 +6167,7 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 ### Step 519: an instrument for each principle
 
 `docs/mockups/one-principle.html`: six instruments, each a brush and a rule that solves one principle of design, played by the same random hand and rated by letter, and two players who combine them. See "One principle each" in `docs/visual-grammar.md`. A tap, a stroke of one point, drew nothing here and in Brush to mandala: fixed in both. Checked in a headless browser at 390 px. No answers yet.
+
+### Step 520: a picture already there, pulled toward a principle
+
+`docs/mockups/pulled.html`: four pictures and six dials, each pulling what is there toward one principle, adding nothing (the owner: "to what extent can it modify something already pre-existing"). See "Pulled toward a principle" in `docs/visual-grammar.md`. Checked: at 390 px, and each instrument all the way keeps its principle, changing nothing when used again. No answers yet. `docs/mockups/shapes-by-principle.html`, the instruments with shapes in place of strokes, set aside.

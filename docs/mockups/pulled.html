@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pulled toward a principle</title>
+<meta name="claude:search" content="Four pictures that already exist, from scattered to ordered, and six instruments that each pull what is there toward one principle of design by an amount, adding and removing nothing.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Pulled toward a principle").
+  The six instruments given a picture that is already there: each only moves, sizes and turns its shapes, by an amount.
+-->
+<style>
+  :root { color-scheme: light; --ground: #f6f0e4; --ink: #2b2620; --line: #b9af9d; --gold: #f0b03c; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 520px; margin: 0 auto; padding: 8px 16px 32px; }
+  h1 { font-size: 20px; line-height: 1.2; font-weight: 600; margin: 0 0 8px; }
+  #sheet { display: block; width: 100%; aspect-ratio: 1; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; border: 1px solid var(--line); margin: 0 0 8px; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 8px; }
+  #rules { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; margin: 0 0 8px; }
+  button { font: inherit; color: inherit; background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 48px; padding: 0 4px; cursor: pointer; touch-action: manipulation; }
+  button[aria-pressed=true] { background: var(--gold); border-color: var(--gold); }
+  button:disabled { opacity: 0.35; cursor: default; }
+  button canvas { display: block; width: 100%; aspect-ratio: 1; border-radius: 9px; }
+  #pictures button { padding: 3px; }
+  label { display: block; line-height: 20px; }
+  input { display: block; width: 100%; height: 44px; margin: 0; accent-color: var(--ink); touch-action: none; }
+  p { margin: 0; min-height: 24px; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Pulled toward a principle</h1>
+  <canvas id="sheet" role="img" aria-label="Your picture"></canvas>
+  <div class="set" id="pictures" role="group" aria-label="Picture"></div>
+  <div id="rules"></div>
+  <div class="set"><button id="reset">Reset</button></div>
+  <div class="set"><button id="send" hidden>Send to Claude</button></div>
+  <p id="said" role="status"></p>
+</main>
+<script>
+{
+const $ = (id) => document.getElementById(id), TURN = 2 * Math.PI, KEY = "pulled", copy = (it) => JSON.parse(JSON.stringify(it));
+const COLORS = { rust: "#b8553f", gold: "#e3a02f", teal: "#25868c", ink: "#2d3a5e" };
+// ---- shapes, each an outline of size 1 pointing up, as a path
+const round = (r) => `M0 ${-r}A${r} ${r} 0 1 1 0 ${r}A${r} ${r} 0 1 1 0 ${-r}Z`;
+const outline = (r, n = 120) => `M${Array.from({ length: n }, (_, i) => { const a = (i / n) * TURN, d = r(a); return `${(d * Math.sin(a)).toFixed(4)} ${(-d * Math.cos(a)).toFixed(4)}`; }).join("L")}Z`;
+const KINDS = {
+  disc: round(0.8), ring: round(0.85) + round(0.62),
+  petal: "M0 -1C0.62 -0.35 0.5 0.5 0 1C-0.5 0.5 -0.62 -0.35 0 -1Z",
+  flower: outline((a) => 0.62 + 0.32 * Math.cos(5 * a)),
+  triangle: outline((a) => 0.52 / Math.cos(((a + TURN / 6 + TURN / 6) % (TURN / 3)) - TURN / 6), 360),
+  moon: "M0.45 -0.85A0.95 0.95 0 1 0 0.45 0.85A0.98 0.98 0 0 1 0.45 -0.85Z",
+};
+const PATHS = Object.fromEntries(Object.entries(KINDS).map(([k, d]) => [k, new Path2D(d)]));
+// ---- pictures already there: shapes, each a kind, a color, a place, a size and a turn in degrees
+const it = (kind, color, x, y, size, turn = 0) => ({ kind, color, x, y, size, turn });
+function scatter(seed) { const next = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; }, all = []; const kinds = [["petal", "teal", 8], ["disc", "gold", 7], ["moon", "ink", 5], ["triangle", "rust", 5]]; for (const [kind, color, n] of kinds) for (let i = 0; i < n; i++) all.push(it(kind, color, 1.7 * next() - 0.85, 1.7 * next() - 0.85, 0.06 + 0.13 * next(), 360 * next())); return all; }
+const ring = (n, r, kind, color, size, from = 0) => Array.from({ length: n }, (_, k) => { const a = from + (k * TURN) / n; return it(kind, color, r * Math.sin(a), -r * Math.cos(a), size, (a * 360) / TURN); });
+const PICTURES = {
+  Scattered: scatter(11),
+  Landscape: [it("disc", "gold", 0.48, -0.5, 0.2), it("triangle", "ink", -0.5, 0.2, 0.42), it("triangle", "teal", 0.02, 0.28, 0.34), it("triangle", "ink", 0.52, 0.34, 0.28), it("moon", "rust", -0.42, -0.62, 0.1, -60), it("moon", "rust", -0.2, -0.72, 0.08, -60), it("moon", "rust", -0.12, -0.5, 0.07, -60), ...[-0.8, -0.55, -0.32, -0.02, 0.2, 0.5, 0.78].map((x, i) => it("petal", "teal", x, 0.7 + 0.06 * (i % 2), 0.13 + 0.03 * (i % 3), 8 - 5 * (i % 4))), it("flower", "rust", -0.68, 0.82, 0.08), it("flower", "rust", 0.1, 0.84, 0.09), it("flower", "rust", 0.64, 0.86, 0.07)],
+  Plant: [it("flower", "rust", 0.2, -0.55, 0.26, 10), it("disc", "gold", 0.2, -0.55, 0.08), it("flower", "rust", -0.42, -0.3, 0.16, -20), it("disc", "gold", -0.42, -0.3, 0.05), ...[[0.16, -0.2, 0.1, 5], [0.1, 0, 0.1, 15], [0.04, 0.2, 0.1, 15], [0, 0.4, 0.1, 5], [-0.33, -0.08, 0.08, -30], [-0.21, 0.1, 0.09, -35], [-0.09, 0.27, 0.09, -35]].map(([x, y, z, t]) => it("petal", "teal", x, y, z, t)), it("petal", "teal", 0.34, 0.02, 0.2, 60), it("petal", "teal", 0.26, 0.26, 0.17, 65), it("petal", "teal", -0.3, 0.4, 0.18, -65), it("triangle", "ink", 0, 0.72, 0.34, 180), it("disc", "gold", 0.62, -0.72, 0.04), it("disc", "gold", -0.7, -0.6, 0.04), it("disc", "gold", 0.7, -0.25, 0.04)],
+  Mandala: [it("flower", "rust", 0, 0, 0.17), ...ring(8, 0.4, "petal", "teal", 0.19), ...ring(8, 0.62, "disc", "gold", 0.07, TURN / 16), ...ring(8, 0.8, "moon", "ink", 0.11)],
+};
+// ---- the instruments: each takes the shapes there and says where every one would be if the principle were kept
+const GOLDEN = 0.618, CELL = 0.3, rad = (d) => (d * TURN) / 360, deg = (a) => (a * 360) / TURN, within = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const flow = (x, y) => -0.45 + 0.9 * Math.sin(2.4 * x + 1.1 * y), mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+const middle = (angles) => Math.atan2(mean(angles.map(Math.sin)), mean(angles.map(Math.cos)));
+const RULES = {
+  /** Shapes that look the same make a ring round the middle, each as large and as turned as the next; one by itself is the middle. */
+  Symmetry(all) {
+    const out = copy(all), groups = {}; all.forEach((s, i) => (groups[`${s.kind} ${s.color}`] ??= []).push(i));
+    for (const is of Object.values(groups)) {
+      const n = is.length, size = mean(is.map((i) => all[i].size)); if (n === 1) { Object.assign(out[is[0]], { x: 0, y: 0, turn: 0 }); continue; }
+      const r = mean(is.map((i) => Math.hypot(all[i].x, all[i].y))), at = (i) => Math.atan2(all[i].x, -all[i].y), order = [...is].sort((a, b) => at(a) - at(b)), lean = middle(is.map((i) => rad(all[i].turn) - at(i)));
+      // Every ring stands the same on the upright line: a shape on it, or the line half way between two. Whichever moves them less.
+      const cost = (from) => order.reduce((sum, i, k) => sum + within(from + (k * TURN) / n - at(i)) ** 2, 0);
+      const from = Array.from({ length: 2 * n }, (_, k) => (k * TURN) / (2 * n)).reduce((a, b) => (cost(b) < cost(a) - 1e-9 ? b : a));
+      order.forEach((i, k) => { const a = from + (k * TURN) / n; Object.assign(out[i], { x: r * Math.sin(a), y: -r * Math.cos(a), size, turn: deg(a + lean) }); });
+    }
+    return out;
+  },
+  /** What is on the heavy side shrinks and what is on the light side grows, until the whole weighs the same all round. */
+  Balance(all) {
+    const w = all.map((s) => s.size ** 2); let [u, v] = [0, 0]; const by = (s) => Math.exp(-(u * s.x + v * s.y));
+    for (let n = 0; n < 200; n++) { let [m, x, y] = [0, 0, 0]; all.forEach((s, i) => { const g = w[i] * by(s); m += g; x += g * s.x; y += g * s.y; }); u += (2 * x) / m; v += (2 * y) / m; }
+    const before = w.reduce((a, b) => a + b), after = all.reduce((sum, s, i) => sum + w[i] * by(s), 0);
+    return all.map((s) => ({ ...s, size: s.size * Math.sqrt((by(s) * before) / after) }));
+  },
+  /** Three sizes, each the golden section of the last: a few large, more of the next, the rest small. What was the same size stays so. */
+  Proportion(all) {
+    const order = all.map((_, i) => i).sort((a, b) => all[b].size - all[a].size), n = all.length, large = Math.max(1, Math.round(n * 0.12)), next = Math.round(n * 0.32), first = (k) => order.findIndex((i) => all[i].size < all[order[k]].size * 1.001), rung = (k) => (first(k) < large ? 0 : first(k) < large + next ? 1 : 2);
+    const most = Math.sqrt(all.reduce((sum, s) => sum + s.size ** 2, 0) / order.reduce((sum, _, k) => sum + GOLDEN ** (4 * rung(k)), 0)), out = copy(all); order.forEach((i, k) => { out[i].size = most * GOLDEN ** (2 * rung(k)); }); return out;
+  },
+  /** Rows, and even steps along each. */
+  Rhythm(all) {
+    const order = all.map((_, i) => i).sort((a, b) => all[a].y - all[b].y), rows = Math.round(Math.sqrt(all.length)), out = copy(all);
+    for (let r = 0; r < rows; r++) { const is = order.slice(Math.round((r * all.length) / rows), Math.round(((r + 1) * all.length) / rows)).sort((a, b) => all[a].x - all[b].x), y = 0.78 * ((2 * r) / (rows - 1) - 1); is.forEach((i, k) => Object.assign(out[i], { x: ((2 * k + 1) / is.length - 1) * 0.95, y })); }
+    return out;
+  },
+  /** Each to the nearest crossing of one grid that is free, upright, aslant or on its side. */
+  Alignment(all) {
+    const free = []; for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) free.push([i * CELL, j * CELL]); const out = copy(all);
+    for (const i of all.map((_, k) => k).sort((a, b) => all[b].size - all[a].size)) { const s = all[i], k = free.reduce((best, [x, y], j) => (Math.hypot(x - s.x, y - s.y) < Math.hypot(free[best][0] - s.x, free[best][1] - s.y) - 1e-9 ? j : best), 0), [x, y] = free.length > 1 ? free.splice(k, 1)[0] : free[0]; Object.assign(out[i], { x, y, turn: Math.round(s.turn / 45) * 45 }); }
+    return out;
+  },
+  /** All pointing the way one current goes. */
+  Direction: (all) => all.map((s) => ({ ...s, turn: deg(flow(s.x, s.y)) + 90 })),
+};
+/** The picture as the instruments leave it: each pulls what the one before it left, by its amount. */
+const pulled = (all, amounts) => Object.entries(amounts).reduce((now, [name, by]) => { if (!by) return now; const to = RULES[name](now); return now.map((s, i) => ({ ...s, x: s.x + (to[i].x - s.x) * by, y: s.y + (to[i].y - s.y) * by, size: s.size * (to[i].size / s.size) ** by, turn: s.turn + deg(within(rad(to[i].turn - s.turn))) * by })); }, all);
+function paint(canvas, all) {
+  const w = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1)); if (!w) return;
+  if (canvas.width !== w) canvas.width = canvas.height = w;
+  const c = canvas.getContext("2d"); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "source-over"; c.globalAlpha = 1; c.fillStyle = "#f6f0e4"; c.fillRect(0, 0, w, w); c.globalCompositeOperation = "multiply"; c.globalAlpha = 0.85;
+  for (const s of all) { c.fillStyle = COLORS[s.color]; c.setTransform(w / 2, 0, 0, w / 2, w / 2, w / 2); c.translate(s.x, s.y); c.rotate(rad(s.turn)); c.scale(s.size, s.size); c.fill(PATHS[s.kind], "evenodd"); }
+}
+// ---- the page: a picture, how far each instrument pulls it in the order they were taken up, and the picture as it was while it is pressed
+let mine = { on: "Scattered", by: {} }, held = false; try { mine = JSON.parse(localStorage.getItem(KEY)) ?? mine; } catch { /* Begins with the first. */ }
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* Kept for this visit only. */ } }, now = () => (mine.by[mine.on] ??= {});
+const pictures = Object.keys(PICTURES).map((name) => { const b = document.createElement("button"), c = document.createElement("canvas"); b.setAttribute("aria-label", name); b.append(c); b.addEventListener("click", () => { mine.on = name; keep(); shown(); }); $("pictures").append(b); return [b, name, c]; });
+const dials = Object.keys(RULES).map((name) => {
+  const l = document.createElement("label"), n = document.createElement("span"), r = document.createElement("input"); Object.assign(r, { type: "range", min: 0, max: 1, step: 0.01 }); r.setAttribute("aria-label", name);
+  r.addEventListener("input", () => { const by = now(), v = Number(r.value); if (v) by[name] = v; else delete by[name]; shown(); }); r.addEventListener("change", keep); l.append(n, r); $("rules").append(l); return [n, r, name];
+});
+$("reset").addEventListener("click", () => { mine.by[mine.on] = {}; keep(); shown(); });
+$("sheet").addEventListener("pointerdown", (event) => { $("sheet").setPointerCapture(event.pointerId); held = true; draw(); });
+for (const kind of ["pointerup", "pointercancel"]) $("sheet").addEventListener(kind, () => { held = false; draw(); });
+const draw = () => { paint($("sheet"), held ? PICTURES[mine.on] : pulled(PICTURES[mine.on], now())); };
+function shown() {
+  const names = Object.keys(now()); for (const [n, r, name] of dials) { n.textContent = names.length > 1 && names.includes(name) ? `${names.indexOf(name) + 1} ${name}` : name; r.value = now()[name] ?? 0; }
+  for (const [b, name, c] of pictures) { b.setAttribute("aria-pressed", String(name === mine.on)); paint(c, pulled(PICTURES[name], mine.by[name] ?? {})); }
+  $("reset").disabled = !names.length; draw();
+}
+addEventListener("resize", shown); shown();
+// For checking it from outside.
+window.study = { get mine() { return mine; }, RULES, PICTURES, paint, pulled };
+(async () => {
+  let db = null; try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  $("send").hidden = false;
+  $("send").addEventListener("click", async () => { $("said").textContent = "Sending"; try { await db.doc(`answers/${Date.now()}`).set({ sent: new Date().toISOString(), pictures: Object.keys(PICTURES).map((name) => ({ name, pulls: Object.entries(mine.by[name] ?? {}).map(([instrument, by]) => ({ instrument, by })) })) }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Not sent"; } });
+})();
+}
+</script>
+</body>
+</html>

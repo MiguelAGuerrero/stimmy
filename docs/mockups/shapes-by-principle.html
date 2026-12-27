@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shapes by principle</title>
+<meta name="claude:search" content="A page to compose on: shapes placed by hand, each played through one or two of six visual instruments, symmetry, balance, proportion, rhythm, alignment and direction. Any copy can be dragged and the rest answer.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Shapes by principle").
+  The six instruments of One principle each, given shapes in place of strokes: a place, a size and a turn.
+-->
+<style>
+  :root { color-scheme: light; --ground: #f6f0e4; --ink: #2b2620; --line: #b9af9d; --gold: #f0b03c; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 520px; margin: 0 auto; padding: 8px 16px 32px; }
+  h1 { font-size: 20px; line-height: 1.2; font-weight: 600; margin: 0 0 8px; }
+  #sheet { display: block; width: 100%; aspect-ratio: 1; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; border: 1px solid var(--line); margin: 0 0 8px; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 8px; }
+  #rules { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 8px; }
+  button { font: inherit; color: inherit; background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 48px; padding: 0 4px; cursor: pointer; touch-action: manipulation; }
+  button[aria-pressed=true] { background: var(--gold); border-color: var(--gold); }
+  #colors button[aria-pressed=true] { background: none; border-color: var(--ink); }
+  button:disabled { opacity: 0.35; cursor: default; }
+  button svg, button i { display: block; margin: 0 auto; width: 26px; height: 26px; border-radius: 50%; overflow: visible; }
+  label { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px; min-height: 48px; }
+  input { width: 100%; height: 48px; margin: 0; accent-color: var(--ink); touch-action: none; }
+  p { margin: 0; min-height: 24px; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Shapes by principle</h1>
+  <canvas id="sheet" role="img" aria-label="Your picture"></canvas>
+  <div class="set"><label>Size<input type="range" id="size" min="0.04" max="0.6" step="0.005"></label><label>Turn<input type="range" id="turn" min="-180" max="180" step="1"></label></div>
+  <div class="set" id="kinds" role="group" aria-label="Shape"></div>
+  <div class="set" id="colors" role="group" aria-label="Color"></div>
+  <div id="rules" role="group" aria-label="Instruments"></div>
+  <div class="set"><button id="random">Random</button><button id="undo">Undo</button><button id="remove">Remove</button><button id="clear">Clear</button></div>
+  <div class="set"><button id="send" hidden>Send to Claude</button></div>
+  <p id="said" role="status"></p>
+</main>
+<script>
+{
+const $ = (id) => document.getElementById(id), TURN = 2 * Math.PI, KEY = "shapes-by-principle", copy = (it) => JSON.parse(JSON.stringify(it));
+const COLORS = { rust: "#b8553f", gold: "#e3a02f", teal: "#25868c", ink: "#2d3a5e" };
+// ---- shapes, each an outline of size 1 pointing up, as a path
+const round = (r) => `M0 ${-r}A${r} ${r} 0 1 1 0 ${r}A${r} ${r} 0 1 1 0 ${-r}Z`;
+const outline = (r, n = 120) => `M${Array.from({ length: n }, (_, i) => { const a = (i / n) * TURN, d = r(a); return `${(d * Math.sin(a)).toFixed(4)} ${(-d * Math.cos(a)).toFixed(4)}`; }).join("L")}Z`;
+const KINDS = {
+  disc: round(0.8), ring: round(0.85) + round(0.62),
+  petal: "M0 -1C0.62 -0.35 0.5 0.5 0 1C-0.5 0.5 -0.62 -0.35 0 -1Z",
+  flower: outline((a) => 0.62 + 0.32 * Math.cos(5 * a)),
+  triangle: outline((a) => 0.52 / Math.cos(((a + TURN / 6 + TURN / 6) % (TURN / 3)) - TURN / 6), 360),
+  moon: "M0.45 -0.85A0.95 0.95 0 1 0 0.45 0.85A0.98 0.98 0 0 1 0.45 -0.85Z",
+};
+const PATHS = Object.fromEntries(Object.entries(KINDS).map(([k, d]) => [k, new Path2D(d)]));
+// ---- the instruments: a shape is a place, a size, a turn, and which way round it is. Each gives the shape itself first
+const GOLDEN = 0.618, CELL = 0.25, within = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const flow = (x, y) => -0.45 + 0.9 * Math.sin(2.4 * x + 1.1 * y);
+const about = (s, a, g = 1, flip = 1) => { const x = s.x * flip, c = Math.cos(a) * g, d = Math.sin(a) * g; return { ...s, x: x * c - s.y * d, y: x * d + s.y * c, size: s.size * g, turn: s.turn * flip + a, flip: s.flip * flip }; };
+const RULES = {
+  /** Eight round the middle, each mirrored. */
+  Symmetry: (s) => Array.from({ length: 16 }, (_, k) => about(s, ((k >> 1) * TURN) / 8, 1, k % 2 ? -1 : 1)),
+  /** Answered across the middle: the nearer one is larger, so that the two weigh the same. */
+  Balance: (s) => { const d = Math.hypot(s.x, s.y); if (d < 0.02) return [s]; const e = Math.max(0.25, 0.95 - d), g = e / d; return [s, { ...s, x: -s.x * g, y: -s.y * g, size: s.size * Math.sqrt(1 / g), turn: s.turn + Math.PI }]; },
+  /** Wound in to the middle, the golden section smaller each quarter turn. */
+  Proportion: (s) => Array.from({ length: 13 }, (_, k) => about(s, (k * TURN) / 8, GOLDEN ** (k / 2))),
+  /** At even steps across, each step as wide as the shape and a little more. */
+  Rhythm: (s) => { const step = 2 / Math.max(2, Math.round(2 / (s.size * 2.1))), many = Math.ceil(2.4 / step); return [0, ...Array.from({ length: many }, (_, k) => [k + 1, -k - 1]).flat()].map((k) => ({ ...s, x: s.x + k * step })); },
+  /** Its place, size and turn each the nearest one of a grid. */
+  Alignment: (s) => [{ ...s, x: Math.round(s.x / CELL) * CELL, y: Math.round(s.y / CELL) * CELL, size: Math.max(1, Math.round((2 * s.size) / CELL)) * (CELL / 2), turn: (Math.round((s.turn / TURN) * 8) * TURN) / 8 }],
+  /** Laid along the current that goes through it, before and after, each pointing the way it goes. */
+  Direction: (s) => {
+    const all = [{ ...s, turn: s.turn + flow(s.x, s.y) + TURN / 4 }], gap = s.size * 1.9;
+    for (const way of [1, -1]) { let { x, y } = s; for (let k = 0; k < Math.min(24, Math.ceil(2.2 / gap)); k++) { for (let i = 0; i < 8; i++) { const a = flow(x, y); x += (way * gap * Math.cos(a)) / 8; y += (way * gap * Math.sin(a)) / 8; } all.push({ ...s, x, y, turn: s.turn + flow(x, y) + TURN / 4 }); } }
+    return all;
+  },
+};
+const played = (s) => s.rules.reduce((all, name) => all.flatMap(RULES[name]), [{ x: s.x, y: s.y, size: s.size, turn: (s.turn * TURN) / 360, flip: 1 }]);
+const near = ({ x, y, size }) => Math.abs(x) < 1 + size && Math.abs(y) < 1 + size && size > 0.004;
+function paint(canvas, shapes, chosen = -1) {
+  const w = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1)); if (!w) return;
+  if (canvas.width !== w) canvas.width = canvas.height = w;
+  const c = canvas.getContext("2d"), put = (it) => { c.setTransform(w / 2, 0, 0, w / 2, w / 2, w / 2); c.translate(it.x, it.y); c.rotate(it.turn); c.scale(it.size * it.flip, it.size); };
+  c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "source-over"; c.fillStyle = "#f6f0e4"; c.fillRect(0, 0, w, w); c.globalCompositeOperation = "multiply"; c.globalAlpha = 0.82;
+  for (const s of shapes) { c.fillStyle = COLORS[s.color]; for (const it of played(s)) if (near(it)) { put(it); c.fill(PATHS[s.kind], "evenodd"); } }
+  c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
+  if (shapes[chosen]) { const it = played(shapes[chosen])[0]; put(it); c.lineWidth = 0.014 / it.size; c.strokeStyle = "#2b2620"; c.stroke(PATHS[shapes[chosen].kind]); }
+}
+// ---- the picture: shapes, each with its own instruments, and the one chosen
+const FIRST = [{ kind: "petal", color: "teal", x: 0, y: -0.52, size: 0.26, turn: 0, rules: ["Symmetry"] }, { kind: "disc", color: "gold", x: 0.12, y: -0.76, size: 0.07, turn: 0, rules: ["Symmetry"] }];
+let mine = { shapes: copy(FIRST), chosen: 0, next: { kind: "petal", color: "teal", size: 0.26, turn: 0, rules: ["Symmetry"] } }, past = [], hand = null;
+try { mine = JSON.parse(localStorage.getItem(KEY)) ?? mine; } catch { /* Begins with the first. */ }
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* Kept for this visit only. */ } };
+const before = () => { past.push(JSON.stringify(mine)); past = past.slice(-50); };
+const now = () => mine.shapes[mine.chosen] ?? mine.next;
+/** Changes the chosen shape, and what the next one will be. */
+const change = (what) => { Object.assign(now(), copy(what)); Object.assign(mine.next, copy(what)); };
+const pressed = (b, act) => b.addEventListener("click", () => { before(); act(); keep(); shown(); });
+const row = (id, names, face, act) => names.map((name) => { const b = document.createElement("button"); b.setAttribute("aria-label", name); face(b, name); pressed(b, () => act(name)); $(id).append(b); return [b, name]; });
+const kinds = row("kinds", Object.keys(KINDS), (b, k) => { b.innerHTML = `<svg viewBox="-1 -1 2 2" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${KINDS[k]}"/></svg>`; }, (kind) => change({ kind }));
+const colors = row("colors", Object.keys(COLORS), (b, k) => { const i = document.createElement("i"); i.style.background = COLORS[k]; b.append(i); }, (color) => change({ color }));
+const rules = row("rules", Object.keys(RULES), () => {}, (name) => { const has = now().rules; change({ rules: has.includes(name) ? has.filter((r) => r !== name) : [...has, name].slice(-2) }); });
+for (const id of ["size", "turn"]) { $(id).addEventListener("pointerdown", before); $(id).addEventListener("input", () => { change({ [id]: Number($(id).value) }); shown(); }); $(id).addEventListener("change", keep); }
+const some = (list) => list[Math.floor(Math.random() * list.length)];
+const anyone = (kind, color) => { const size = some([0.07, 0.11, 0.17, 0.26]), a = Math.random() * TURN, d = 0.2 + 0.55 * Math.random(); return { kind, color, x: d * Math.cos(a), y: d * Math.sin(a), size, turn: some([0, 0, 45, 90, 180]), rules: Math.random() < 0.7 ? [some(Object.keys(RULES))] : some([["Symmetry", "Proportion"], ["Balance", "Symmetry"], ["Rhythm", "Balance"], ["Proportion", "Balance"], ["Alignment", "Rhythm"]]) }; };
+const random = () => { const ks = Object.keys(KINDS).sort(() => Math.random() - 0.5), cs = Object.keys(COLORS).sort(() => Math.random() - 0.5); return [0, 1, 2].map((i) => anyone(ks[i], cs[i])); };
+pressed($("random"), () => { mine.shapes = random(); mine.chosen = 0; });
+pressed($("remove"), () => { mine.shapes.splice(mine.chosen, 1); mine.chosen = mine.shapes.length - 1; });
+pressed($("clear"), () => { mine.shapes = []; mine.chosen = -1; });
+$("undo").addEventListener("click", () => { if (past.length) mine = JSON.parse(past.pop()); keep(); shown(); });
+// ---- the hand: any copy is caught and dragged, and the shape goes where that copy has to be under the finger
+const spot = (event) => { const box = $("sheet").getBoundingClientRect(); return [((event.clientX - box.left) / box.width) * 2 - 1, ((event.clientY - box.top) / box.height) * 2 - 1]; };
+const probe = document.createElement("canvas").getContext("2d");
+function found([x, y]) {
+  const order = [...mine.shapes.keys()].reverse(); if (mine.shapes[mine.chosen]) order.unshift(mine.chosen);
+  for (const i of order) { let best = null; played(mine.shapes[i]).forEach((it, k) => { if (!near(it)) return; const d = Math.hypot(x - it.x, y - it.y), a = Math.atan2(y - it.y, x - it.x) - it.turn, in_ = probe.isPointInPath(PATHS[mine.shapes[i].kind], (d * Math.cos(a) * it.flip) / it.size, (d * Math.sin(a)) / it.size); if ((in_ || d < Math.max(0.05, it.size * 0.6)) && (!best || d < best.d)) best = { d, k, off: [x - it.x, y - it.y] }; }); if (best) return { i, ...best }; }
+  return null;
+}
+function drag(to) {
+  const s = mine.shapes[hand.i]; if (hand.off && s.rules.length && !s.rules.includes("Alignment")) {
+    const at = (x, y) => played({ ...s, x, y })[hand.k], want = [to[0] - hand.off[0], to[1] - hand.off[1]]; let { x, y } = s;
+    for (let n = 0; n < 6; n++) { const o = at(x, y), a = at(x + 1e-4, y), b = at(x, y + 1e-4); if (!o || !a || !b) break; const [p, q, r, t] = [(a.x - o.x) / 1e-4, (b.x - o.x) / 1e-4, (a.y - o.y) / 1e-4, (b.y - o.y) / 1e-4], det = p * t - q * r, [ex, ey] = [want[0] - o.x, want[1] - o.y]; if (Math.abs(det) < 1e-3 || Math.hypot(ex, ey) < 1e-4) break; const [dx, dy] = [(t * ex - q * ey) / det, (p * ey - r * ex) / det], g = Math.min(1, 0.3 / Math.hypot(dx, dy)); x += dx * g; y += dy * g; }
+    [s.x, s.y] = [x, y];
+  } else { s.x = hand.from[0] + to[0] - hand.at[0]; s.y = hand.from[1] + to[1] - hand.at[1]; }
+  s.x = Math.max(-1.2, Math.min(1.2, s.x)); s.y = Math.max(-1.2, Math.min(1.2, s.y));
+}
+$("sheet").addEventListener("pointerdown", (event) => {
+  if (hand) return; const at = spot(event), hit = found(at); before(); $("sheet").setPointerCapture(event.pointerId);
+  if (!hit) { mine.shapes.push({ ...copy(mine.next), x: at[0], y: at[1] }); mine.chosen = mine.shapes.length - 1; } else { mine.chosen = hit.i; const { kind, color, size, turn, rules } = mine.shapes[hit.i]; mine.next = copy({ kind, color, size, turn, rules }); }
+  const s = mine.shapes[mine.chosen]; hand = { id: event.pointerId, at, from: [s.x, s.y], i: mine.chosen, k: hit?.k ?? 0, off: hit?.off ?? [0, 0] }; shown();
+});
+$("sheet").addEventListener("pointermove", (event) => { if (hand?.id !== event.pointerId) return; drag(spot(event)); draw(); });
+for (const kind of ["pointerup", "pointercancel"]) $("sheet").addEventListener(kind, (event) => { if (hand?.id !== event.pointerId) return; hand = null; keep(); shown(); });
+// ---- the page
+const draw = () => paint($("sheet"), mine.shapes, mine.chosen);
+function shown() {
+  const s = now(); for (const [list, is] of [[kinds, (n) => s.kind === n], [colors, (n) => s.color === n], [rules, (n) => s.rules.includes(n)]]) for (const [b, name] of list) b.setAttribute("aria-pressed", String(is(name)));
+  for (const [b, name] of rules) b.textContent = s.rules.length > 1 && s.rules.includes(name) ? `${s.rules.indexOf(name) + 1} ${name}` : name;
+  $("size").value = s.size; $("turn").value = s.turn; $("undo").disabled = !past.length; $("remove").disabled = $("clear").disabled = !mine.shapes.length; draw();
+}
+addEventListener("resize", draw); shown();
+// For checking it from outside.
+window.study = { get mine() { return mine; }, RULES, KINDS, FIRST, paint, played, random };
+(async () => {
+  let db = null; try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  $("send").hidden = false;
+  $("send").addEventListener("click", async () => { $("said").textContent = "Sending"; try { await db.doc(`pictures/${Date.now()}`).set({ sent: new Date().toISOString(), shapes: copy(mine.shapes) }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Not sent"; } });
+})();
+}
+</script>
+</body>
+</html>
