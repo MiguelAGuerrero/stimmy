@@ -533,6 +533,20 @@ The owner: part of the skill and mastery of a visual instrument is setting up th
 
 Statement 36: setting up is a skill: a second or third setup, made after playing the first, plays better. Against it: the ratings do not rise. Not told apart by it: a brush that flatters may make every setup good, and later setups have more in them.
 
+The owner on it: playing did not transform the canvas, which always came back to rest, so the only change was what was added by drawing. It was calming, from symmetry and color, and "it's hard to make glow particles look bad". What an instrument leaves has to be what is played next, by one instrument or by an ensemble; and a rule that acts by itself may be another instrument playing alongside. (By the definition, a tool that transforms the state of a canvas, Play there was not an instrument: only the brush was.)
+
+## Two players (step 524)
+
+`docs/mockups/two-players.html`. The same glowing brush, and three things changed.
+
+- **What is played stays.** Each gesture is a bend of the whole plane: a drag pushes, a hold turns what is round it, a tap opens it. A bend never cuts a stroke or lays one place on another, which is why it may be kept: when pushes were kept in the study of step 521, every canvas ended as the same heap. A stroke that is stretched is filled in.
+- **Another player.** A rule as a player: it hears one principle, balance (the middle of the light on the middle of the canvas) or symmetry (as in a mirror), and nothing else. It takes the phrase just played, a stroke or a gesture, tries it at 48 places round the canvas, and plays it where the canvas gains most, or stays quiet. So neither sees the other: they share only the canvas and the phrase.
+- **Alone** is the same without it, to compare.
+
+Computed on one run of two strokes, a hold and seven random drags: symmetry (0 is a perfect mirror) ends at 0.92 alone and 0.22 with the player that hears it; balance (0 is centered) ends at 0.46 alone and 0.03. The first two strokes give most of that, and the player mostly keeps it. It says nothing of how it feels.
+
+Statement 38: what is played can be what is played next, for as long as one likes, where each change keeps strokes whole. Against it: the canvas gets worse the longer it is played, and is cleared rather than gone on with. Statement 39: a second player that hears one principle keeps a canvas well formed while the first plays freely. Against it: playing alone is rated as high.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?

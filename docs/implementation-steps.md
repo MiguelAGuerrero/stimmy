@@ -6183,3 +6183,7 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 ### Step 523: set up, then play
 
 `docs/mockups/set-up-and-play.html`: strokes of glowing particles drawn, then played as strings, up to five setups kept and rated (the owner: setting up the canvas is part of the mastery). See "Set up, then play" in `docs/visual-grammar.md`. Checked at 390 px: three strokes drawn, a tap, a hold, a drag and a second setup. How smooth it is on a phone with a full canvas (1,100 particles) is not measured. No answers yet.
+
+### Step 524: two players
+
+`docs/mockups/two-players.html`: what is played on a canvas of glowing particles stays and is played again, alone or with a second player that hears balance or symmetry and answers with the phrase just played (the owner: what transforms the canvas has to be the output for further interaction, by one instrument or an ensemble). See "Two players" in `docs/visual-grammar.md`. Checked at 390 px, and with 60 gestures kept one after another. No answers yet.

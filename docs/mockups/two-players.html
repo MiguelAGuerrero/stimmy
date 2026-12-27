@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Two players</title>
+<meta name="claude:search" content="A canvas of glowing particles that every gesture changes for good, and a second player that hears balance or symmetry and answers on the same canvas">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Two players").
+  Draw lays strokes of glowing particles. Play bends them, and what it leaves is what is played next: every gesture is a bend of the whole plane, so a stroke is never cut.
+  The other player hears one principle. It takes the phrase just played, tries it all round the canvas, and plays it where the canvas gains most, or stays quiet.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #0a0b16; --ink: #ece8f4; --line: #45475f; --lit: #f0b03c; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 520px; margin: 0 auto; padding: 8px 16px 32px; }
+  h1 { font-size: 20px; line-height: 1.2; font-weight: 600; margin: 0 0 8px; }
+  canvas { display: block; width: 100%; aspect-ratio: 4 / 5; }
+  #sheet { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; border: 1px solid var(--line); margin: 0 0 8px; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 8px; }
+  button { font: inherit; color: inherit; background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 48px; padding: 0 4px; cursor: pointer; touch-action: manipulation; }
+  button[aria-pressed=true], button[aria-selected=true] { background: var(--lit); border-color: var(--lit); color: #17130a; }
+  #colors button[aria-pressed=true], #setups button[aria-pressed=true] { background: none; border-color: var(--ink); color: inherit; }
+  #setups { grid-auto-flow: row; grid-template-columns: repeat(5, 1fr); }
+  #setups button { padding: 2px; overflow: hidden; }
+  #setups canvas { border-radius: 8px; }
+  button:disabled { opacity: 0.35; cursor: default; }
+  button i { display: block; margin: 0 auto; border-radius: 50%; background: currentColor; }
+  .rate { grid-template-columns: 88px repeat(5, 1fr); grid-auto-flow: row; align-items: center; }
+  p { margin: 0; min-height: 24px; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Two players</h1>
+  <canvas id="sheet" role="img" aria-label="Your canvas"></canvas>
+  <div class="set" role="tablist"><button role="tab" id="to-draw">Draw</button><button role="tab" id="to-play">Play</button></div>
+  <div class="set" id="others" role="group" aria-label="Other player"></div>
+  <div class="set" id="colors" role="group" aria-label="Color"></div>
+  <div class="set rate" id="good" role="group" aria-label="Feels good"><span>Feels good</span></div>
+  <div class="set" id="setups" role="group" aria-label="Canvases"></div>
+  <div class="set"><button id="undo">Undo</button><button id="clear">Clear</button><button id="send" hidden>Send to Claude</button></div>
+  <p id="said" role="status"></p>
+</main>
+<script>
+{
+const $ = (id) => document.getElementById(id), TURN = 2 * Math.PI, KEY = "two-players", TALL = 1.25, copy = (it) => JSON.parse(JSON.stringify(it));
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// ---- light: each color runs between two hues along its stroke
+const COLORS = { ember: [48, 338, 100], sea: [168, 222, 95], violet: [318, 258, 95], moon: [44, 200, 35] };
+const SHADES = 16, sprites = {};
+for (const [name, [from, to, full]] of Object.entries(COLORS)) sprites[name] = Array.from({ length: SHADES }, (_, i) => {
+  const c = document.createElement("canvas"), g = c.getContext("2d"), t = i / (SHADES - 1), far = ((to - from + 540) % 360) - 180, hue = from + far * t; c.width = c.height = 64;
+  const light = g.createRadialGradient(32, 32, 0, 32, 32, 32); light.addColorStop(0, `hsla(${hue}, ${full}%, 92%, 1)`); light.addColorStop(0.12, `hsla(${hue}, ${full}%, 76%, 0.85)`); light.addColorStop(0.3, `hsla(${hue}, ${full}%, 58%, 0.26)`); light.addColorStop(0.6, `hsla(${hue}, ${full}%, 50%, 0.07)`); light.addColorStop(1, `hsla(${hue}, ${full}%, 45%, 0)`);
+  g.fillStyle = light; g.fillRect(0, 0, 64, 64); return c;
+});
+// ---- the brush: particles at even steps along a stroke, scattered to either side, wider where the hand went faster
+const GAP = 0.016, MOST = 1400;
+const chance = (seed, n) => { const v = Math.sin(seed * 127.1 + n * 311.7) * 43758.5453; return v - Math.floor(v); };
+function laid({ color, seed, points }) {
+  const all = []; let along = 0, due = 0;
+  for (let i = 0; i < points.length; i++) {
+    const [x, y, wide] = points[i], [px, py] = points[Math.max(0, i - 1)], d = Math.hypot(x - px, y - py);
+    for (; due <= along + d + 1e-9; due += GAP) {
+      const t = d ? (due - along) / d : 0, n = all.length, side = (chance(seed, n) + chance(seed, n + 0.37) - 1) * wide, [nx, ny] = d ? [-(y - py) / d, (x - px) / d] : [0, 0], loose = chance(seed, n + 0.71);
+      all.push({ s: 0, x: px + (x - px) * t + nx * side, y: py + (y - py) * t + ny * side, size: 0.03 + 0.075 * loose ** 5 + 0.02 * loose, shade: Math.round((0.5 - 0.5 * Math.cos(due * 2.2 + seed)) * (SHADES - 1)), color, beat: TURN * chance(seed, n + 0.53) });
+    }
+    along += d;
+  }
+  return all;
+}
+// ---- the body: every particle, what it is joined to, and how far it is from its place. h is its light
+const STEP = 1 / 240, LIGHT = { back: 10, pass: 6600, loss: 2.4 }, PLACE = { back: 60, pass: 1500, loss: 6 }, NEAR = 0.09;
+const apart = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+/** A canvas's particles, stroke by stroke, with what joins them. A stroke that was stretched is filled in. */
+function bodyOf(marks) {
+  const all = [], links = [];
+  for (const [n, p] of marks.entries()) {
+    const q = all.at(-1), own = { h: 0, dx: 0, dy: 0, v: 0, u: 0, w: 0, ...p };
+    if (q && q.s === p.s) {
+      own.born ??= Math.max(0.03, apart(p, q)); const more = Math.min(6, Math.floor(apart(p, q) / own.born - 0.8));
+      for (let i = 1; i <= more && all.length + marks.length - n < 0.7 * MOST; i++) { const t = i / (more + 1), mix = (k) => q[k] + (own[k] - q[k]) * t; all.push({ ...own, x: mix("x"), y: mix("y"), dx: mix("dx"), dy: mix("dy"), h: mix("h"), size: 0.7 * mix("size"), beat: own.beat + i, born: own.born }); }
+    }
+    all.push(own);
+  }
+  all.forEach((p, n) => { if (n && all[n - 1].s === p.s) links.push([n - 1, n, 1]); });
+  // Where two strokes, or two parts of one, pass close, light and movement cross.
+  const cells = new Map(), key = (x, y) => `${Math.floor(x / NEAR)} ${Math.floor(y / NEAR)}`; all.forEach((p, n) => { const k = key(p.x, p.y); (cells.get(k) ?? cells.set(k, []).get(k)).push(n); });
+  all.forEach((p, n) => { let best = NEAR, to = -1; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const m of cells.get(key(p.x + i * NEAR, p.y + j * NEAR)) ?? []) { const q = all[m]; if (q.s === p.s && Math.abs(m - n) < 12) continue; const d = apart(p, q); if (d < best) { best = d; to = m; } } if (to >= 0) links.push([n, to, 0.35]); });
+  return { all, links };
+}
+// ---- a gesture bends the plane, and the bend stays. A drag pushes, a hold turns what is round it, a tap opens it
+const fall = (d2, wide) => Math.exp(-d2 / (2 * wide * wide)), rim = (p) => Math.min(1, Math.max(0, (0.97 - Math.abs(p.x)) / 0.2)) * Math.min(1, Math.max(0, (TALL - 0.03 - Math.abs(p.y)) / 0.2));
+const PUSH = 0.17, TURNS = 0.24, OPEN = 0.13;
+function bend(all, { from, at, held, way }, dt, tap) {
+  const mx = at[0] - from[0], my = at[1] - from[1], quick = Math.hypot(mx, my) / Math.max(dt, 1e-4), turn = way * 2.6 * Math.min(1, held / 0.6) * Math.max(0, 1 - quick / 0.25) * dt;
+  for (const p of all) {
+    const x = p.x - at[0], y = p.y - at[1], d2 = x * x + y * y; if (d2 > 0.8) continue; const free = rim(p), f = 0.65 * free * fall(d2, PUSH), a = turn * free * fall(d2, TURNS), o = tap ? 0.55 * free * fall(d2, OPEN) : 0;
+    const nx = x * Math.cos(a) - y * Math.sin(a) + x * o + mx * f - x, ny = x * Math.sin(a) + y * Math.cos(a) + y * o + my * f - y;
+    p.x += nx; p.y += ny; if (p.dx !== undefined) { p.dx -= nx; p.dy -= ny; }
+  }
+}
+const strike = (all, at) => { for (const p of all) p.v += 20 * fall((p.x - at[0]) ** 2 + (p.y - at[1]) ** 2, 0.08); };
+function step({ all, links }, hands) {
+  for (const { at } of hands) for (const p of all) p.v += 30 * fall((p.x + p.dx - at[0]) ** 2 + (p.y + p.dy - at[1]) ** 2, 0.2) * (0.5 - p.h) * STEP;
+  for (const [i, j, by] of links) { const a = all[i], b = all[j], h = LIGHT.pass * by * STEP * (b.h - a.h), x = PLACE.pass * by * STEP * (b.dx - a.dx), y = PLACE.pass * by * STEP * (b.dy - a.dy); a.v += h; b.v -= h; a.u += x; b.u -= x; a.w += y; b.w -= y; }
+  for (const p of all) { p.v -= (LIGHT.back * p.h + LIGHT.loss * p.v) * STEP; p.u -= (PLACE.back * p.dx + PLACE.loss * p.u) * STEP; p.w -= (PLACE.back * p.dy + PLACE.loss * p.w) * STEP; p.h += p.v * STEP; p.dx += p.u * STEP; p.dy += p.w * STEP; }
+}
+// ---- what the other player hears: how far the canvas is from its principle, 0 when it is there
+const HEARS = {
+  Balance: (all) => { let x = 0, y = 0, w = 0; for (const p of all) { const by = p.size * p.size; x += by * p.x; y += by * p.y; w += by; } return w ? Math.hypot(x, y) / w : 0; },
+  Symmetry: (all) => { const W = 14, H = 17, grid = new Float64Array(W * H); let sum = 0; for (const p of all) { const u = ((p.x + 1) / 2) * (W - 1), v = ((p.y / TALL + 1) / 2) * (H - 1), i = Math.max(0, Math.min(W - 2, Math.floor(u))), j = Math.max(0, Math.min(H - 2, Math.floor(v))), a = u - i, b = v - j, by = p.size; grid[j * W + i] += by * (1 - a) * (1 - b); grid[j * W + i + 1] += by * a * (1 - b); grid[(j + 1) * W + i] += by * (1 - a) * b; grid[(j + 1) * W + i + 1] += by * a * b; sum += by; } let off = 0; for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) off += Math.abs(grid[j * W + i] - grid[j * W + W - 1 - i]); return sum ? off / (2 * sum) : 0; },
+};
+/** Every place the phrase could be played: turned round the middle, and as in a mirror. */
+const PLACES = Array.from({ length: 48 }, (_, i) => { const a = (TURN * (i % 24)) / 24, m = i < 24 ? 1 : -1, c = Math.cos(a), s = Math.sin(a); return { way: m, to: ([x, y]) => [m * x * c - y * s, m * x * s + y * c] }; });
+const inside = ([x, y]) => Math.abs(x) < 0.97 && Math.abs(y) < TALL - 0.03;
+/** The place that leaves the canvas nearest to the principle, or none where none helps. phrase: a stroke, or a trail of [time, x, y]. */
+function placed(all, phrase, hears) {
+  const off = HEARS[hears], marks = all.map(({ x, y, size }) => ({ x, y, size })), before = off(marks); let best = before - 0.004, found = null;
+  for (const place of PLACES) {
+    let after;
+    if (phrase.points) { const points = phrase.points.map(([x, y, w]) => [...place.to([x, y]), w]); if (!points.every(inside)) continue; after = off([...marks, ...laid({ ...phrase, points })]); }
+    else {
+      const { trail } = phrase, many = Math.min(14, trail.length); if (!trail.every(([, x, y]) => inside(place.to([x, y])))) continue; const tried = marks.map((p) => ({ ...p })); let last = null;
+      for (let i = 0; i < many; i++) { const [t, x, y] = trail[Math.round((i / Math.max(1, many - 1)) * (trail.length - 1))], at = place.to([x, y]); bend(tried, { from: last?.at ?? at, at, held: t, way: place.way }, last ? t - last.t : 0, !last); last = { t, at }; }
+      after = off(tried);
+    }
+    if (after < best) { best = after; found = place; }
+  }
+  return found;
+}
+function paint(canvas, all, time = 0, others = []) {
+  const w = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1)), h = Math.round(w * TALL); if (!w) return;
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  const c = canvas.getContext("2d"), k = w / 2; c.globalCompositeOperation = "source-over"; c.globalAlpha = 1; c.fillStyle = "#070812"; c.fillRect(0, 0, w, h); c.globalCompositeOperation = "lighter";
+  all.forEach((p, n) => {
+    const lit = Math.max(-0.6, Math.min(1.6, p.h ?? 0)), size = p.size * k * (1 + 0.5 * lit), x = (p.x + (p.dx ?? 0)) * k + k, y = (p.y + (p.dy ?? 0)) * k + k * TALL, sprite = sprites[p.color][p.shade];
+    c.globalAlpha = Math.min(1, Math.max(0.1, 0.62 + 0.16 * Math.sin(time * 1.6 + p.beat) + 0.3 * lit)); c.drawImage(sprite, x - size, y - size, 2 * size, 2 * size);
+    if (n % 5 === 0) { const far = 0.17 * k * (1 + 0.5 * lit); c.globalAlpha = Math.min(0.5, Math.max(0.03, 0.11 + 0.12 * lit)); c.drawImage(sprite, x - far, y - far, 2 * far, 2 * far); }
+  });
+  for (const { at } of others) { c.globalAlpha = 0.7; c.strokeStyle = "#fff"; c.lineWidth = w / 260; c.beginPath(); c.arc(at[0] * k + k, at[1] * k + k * TALL, 0.07 * k, 0, TURN); c.stroke(); }
+}
+// ---- canvases: each its particles, how many phrases were played on it by each player, and how good it feels
+const EMPTY = { marks: [], good: 0, mine: 0, theirs: 0 };
+let mine = { on: 0, mode: "draw", color: "ember", other: "Alone", kept: [copy(EMPTY)] }; try { mine = JSON.parse(localStorage.getItem(KEY)) ?? mine; } catch { /* Begins with none. */ }
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* Kept for this visit only. */ } }, now = () => mine.kept[mine.on];
+const round = (v) => Math.round(v * 1000) / 1000, plain = ({ s, x, y, size, shade, color, beat, born }) => ({ s, x: round(x), y: round(y), size: round(size), shade, color, beat: round(beat), born: born && round(born) });
+let body = bodyOf(now().marks), live = null, theirs = null, due = null, past = [];
+/** After a phrase: the canvas as it is now becomes the canvas. */
+const settle = () => { body = bodyOf(body.all); now().marks = body.all.map(plain); };
+const open = () => { body = bodyOf(now().marks); theirs = due = null; };
+const remember = () => { past.push(copy(now())); past = past.slice(-30); };
+const lay = (stroke) => { const s = body.all.reduce((most, p) => Math.max(most, p.s + 1), 0); body = { all: [...body.all, ...bodyOf(laid(stroke).slice(0, Math.max(0, MOST - body.all.length)).map((p) => ({ ...p, s }))).all], links: [] }; settle(); };
+const act = (id, what) => $(id).addEventListener("click", () => { what(); keep(); shown(); });
+for (const mode of ["draw", "play"]) act(`to-${mode}`, () => { mine.mode = mode; });
+const others = ["Alone", "Balance", "Symmetry"].map((name) => { const b = document.createElement("button"); b.textContent = name; b.addEventListener("click", () => { mine.other = name; theirs = due = null; keep(); shown(); }); $("others").append(b); return [b, name]; });
+const colors = Object.entries(COLORS).map(([name, [from, to, full]]) => { const b = document.createElement("button"), i = document.createElement("i"); i.style.cssText = `width:56%;height:18px;border-radius:9px;background:linear-gradient(90deg, hsl(${from} ${full}% 65%), hsl(${to} ${full}% 65%))`; b.append(i); b.setAttribute("aria-label", name); b.addEventListener("click", () => { mine.color = name; keep(); shown(); }); $("colors").append(b); return [b, name]; });
+const dots = Array.from({ length: 5 }, (_, i) => { const b = document.createElement("button"), dot = document.createElement("i"); dot.style.width = dot.style.height = `${10 + i * 5}px`; b.append(dot); b.setAttribute("aria-label", `${i + 1} of 5`); b.addEventListener("click", () => { now().good = i + 1; keep(); shown(); }); $("good").append(b); return b; });
+act("undo", () => { mine.kept[mine.on] = past.pop(); open(); }); act("clear", () => { remember(); mine.kept[mine.on] = copy(EMPTY); open(); });
+// ---- the hand
+const hands = new Map(), spot = (event) => { const box = $("sheet").getBoundingClientRect(); return [((event.clientX - box.left) / box.width) * 2 - 1, (((event.clientY - box.top) / box.height) * 2 - 1) * TALL]; };
+$("sheet").addEventListener("pointerdown", (event) => {
+  const at = spot(event); $("sheet").setPointerCapture(event.pointerId);
+  if (mine.mode === "play") { if (!hands.size) remember(); const hand = { from: at, at, held: 0, way: 1, trail: [[0, ...at]] }; hands.set(event.pointerId, hand); strike(body.all, at); bend(body.all, hand, 0, true); return; }
+  if (live) return; remember(); live = { id: event.pointerId, t: event.timeStamp, wide: 0.02, stroke: { color: mine.color, seed: Math.floor(Math.random() * 1000), points: [[...at, 0.02]] } };
+});
+$("sheet").addEventListener("pointermove", (event) => {
+  const hand = hands.get(event.pointerId); if (hand) { hand.at = spot(event); return; }
+  if (live?.id !== event.pointerId) return; const { points } = live.stroke;
+  for (const e of event.getCoalescedEvents?.().length ? event.getCoalescedEvents() : [event]) { const at = spot(e), last = points.at(-1), d = Math.hypot(at[0] - last[0], at[1] - last[1]); if (d < 0.012) continue; const dt = Math.max(4, e.timeStamp - live.t) / 1000; live.wide += 0.15 * (Math.min(0.16, 0.012 + 0.035 * (d / dt)) - live.wide); live.t = e.timeStamp; points.push([...at, live.wide].map((v) => Math.round(v * 1000) / 1000)); }
+});
+for (const kind of ["pointerup", "pointercancel"]) $("sheet").addEventListener(kind, (event) => {
+  const hand = hands.get(event.pointerId); hands.delete(event.pointerId); let phrase = null;
+  if (hand) { phrase = { trail: hand.trail }; settle(); } else if (live?.id === event.pointerId) { phrase = live.stroke; live = null; lay(phrase); } else return;
+  now().mine++; now().good = 0; if (mine.other !== "Alone") due = { phrase, wait: 0.35 }; keep(); shown();
+});
+// ---- the other player: waits a moment, finds where, and plays the same phrase there at the same pace
+function answered(dt) {
+  if (due && !theirs) { due.wait -= dt; if (due.wait > 0) return; const { phrase } = due, place = placed(body.all, phrase, mine.other); due = null; if (!place) return;
+    if (phrase.points) theirs = { stroke: { ...phrase, points: phrase.points.map(([x, y, w]) => [...place.to([x, y]), w].map(round)) }, t: 0, long: Math.min(1.2, 0.25 + phrase.points.length * 0.01) };
+    else { const trail = phrase.trail.map(([t, x, y]) => [t, ...place.to([x, y])]), at = trail[0].slice(1); theirs = { trail, t: 0, i: 0, hand: { from: at, at, held: 0, way: place.way } }; strike(body.all, at); bend(body.all, theirs.hand, 0, true); }
+    return; }
+  if (!theirs) return; theirs.t += dt; let over = false;
+  if (theirs.stroke) { over = theirs.t >= theirs.long; if (over) lay(theirs.stroke); }
+  else { const { trail, hand } = theirs; while (theirs.i < trail.length - 1 && trail[theirs.i + 1][0] <= theirs.t) theirs.i++; hand.from = hand.at; hand.at = trail[theirs.i].slice(1); hand.held = theirs.t; bend(body.all, hand, dt); over = theirs.t >= trail.at(-1)[0]; if (over) settle(); }
+  if (over) { theirs = null; now().theirs++; now().good = 0; keep(); shown(); }
+}
+// ---- the page
+function shown() {
+  if (!now().marks.length) mine.mode = "draw"; const play = mine.mode === "play";
+  for (const mode of ["draw", "play"]) $(`to-${mode}`).setAttribute("aria-selected", String(mine.mode === mode)); $("to-play").disabled = !now().marks.length;
+  for (const [b, name] of others) b.setAttribute("aria-pressed", String(name === mine.other)); $("colors").hidden = play; $("good").hidden = !play; for (const [b, name] of colors) b.setAttribute("aria-pressed", String(name === mine.color)); dots.forEach((b, i) => b.setAttribute("aria-pressed", String(now().good >= i + 1)));
+  $("undo").disabled = !past.length; $("clear").disabled = !now().marks.length;
+  const tiles = mine.kept.map((s, i) => { const b = document.createElement("button"), c = document.createElement("canvas"); b.setAttribute("aria-label", `Canvas ${i + 1}`); b.setAttribute("aria-pressed", String(i === mine.on)); b.append(c); b.addEventListener("click", () => { mine.on = i; past = []; open(); keep(); shown(); }); return [b, c, s]; });
+  const more = document.createElement("button"); more.textContent = "＋"; more.setAttribute("aria-label", "Keep this and go on from it"); more.disabled = !now().marks.length; more.addEventListener("click", () => { mine.kept.push(copy(now())); mine.on = mine.kept.length - 1; past = []; open(); keep(); shown(); });
+  $("setups").replaceChildren(...tiles.map(([b]) => b), ...(mine.kept.length < 5 ? [more] : [])); for (const [, c, s] of tiles) paint(c, s.marks);
+}
+let last = 0, left = 0;
+function frame(t) {
+  const dt = Math.min(0.04, Math.max(0, (t - last) / 1000)); left += dt; last = t;
+  for (const hand of hands.values()) { hand.held += dt; bend(body.all, hand, dt); hand.trail.push([round(hand.held), ...hand.at]); hand.from = hand.at; }
+  answered(dt);
+  const all = [...hands.values(), ...(theirs?.hand ? [theirs.hand] : [])], moving = all.length || body.all.some((p) => Math.abs(p.h) + Math.abs(p.dx) + Math.abs(p.dy) + 0.05 * (Math.abs(p.v) + Math.abs(p.u) + Math.abs(p.w)) > 0.002);
+  for (; left >= STEP; left -= STEP) if (moving) step(body, all);
+  const wet = live ? laid(live.stroke) : []; let tips = theirs?.hand ? [theirs.hand] : [];
+  if (theirs?.stroke) { const part = laid(theirs.stroke), many = Math.ceil((part.length * theirs.t) / theirs.long); wet.push(...part.slice(0, many)); if (part[many - 1]) tips = [{ at: [part[many - 1].x, part[many - 1].y] }]; }
+  paint($("sheet"), [...body.all, ...wet], still ? 0 : t / 1000, tips); requestAnimationFrame(frame);
+}
+addEventListener("resize", shown); shown(); requestAnimationFrame(frame);
+// For checking it from outside.
+window.study = { get mine() { return mine; }, get body() { return body; }, bodyOf, laid, strike, bend, placed, HEARS, lay, step, paint };
+(async () => {
+  let db = null; try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  $("send").hidden = false;
+  $("send").addEventListener("click", async () => { $("said").textContent = "Sending"; try { await db.doc(`answers/${Date.now()}`).set({ sent: new Date().toISOString(), other: mine.other, kept: mine.kept.map(({ marks, good, mine: own, theirs: their }) => ({ good, mine: own, theirs: their, places: marks.flatMap((p) => [p.x, p.y]) })) }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Not sent"; } });
+})();
+}
+</script>
+</body>
+</html>
