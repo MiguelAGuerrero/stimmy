@@ -614,6 +614,10 @@ So the definition stands as it was, a rule that gives the next canvas from the o
 
 What it is for in design: something in an ensemble has to work on a blank canvas; and a tool whose notes become one has its expression in time, as a melody, not in a stack. To lay the turned canvas over the unturned one is a third tool, Copy, and not a setting of Turn. Statement 44: turning and moving have chords once each note leaves a mark of its own beside those already there. Against it: in a still, one stack of turns cannot be told from another, or none is more settled than the rest.
 
+The owner was not satisfied: every musical instrument can be played by itself, and turn and move cannot; the leeway is that a paintbrush does nothing without ink. So an eighth thing an instrument must have: it can be played by itself, given ink. Turn and Move are then ways of playing, as bowing is: Move with ink is a brush, Turn with ink a compass. Ink is put down in more than one way: drawn (a tip along a path), struck (a whole shape at once), spread (placed, then it goes on by itself).
+
+The owner, further: every such change reduces to adding, since erasing is adding negative pixels. That alone lets a turn back in, as any change is the old canvas plus a difference. What tells them apart is where the difference comes from: a brush's from its player, a turn's from what is already on the canvas. Sound is like the first. Statement 45: an instrument adds light or takes it away, and what it adds depends on its player and not on what is there. Against it: something people feel is an instrument, and can play alone, has to read the canvas.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?
