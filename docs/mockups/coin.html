@@ -83,9 +83,9 @@ const along = (list, u) => { const x = Math.max(0, Math.min(1, u)) * (list.lengt
 const player = (n) => (n.lasts < 0.2 && !n.slides ? "drop" : "arc");
 
 // ---- the table. A note half as high is twice as large, as a string is twice as long; louder is heavier and goes faster
-const TABLE = { size: (pitch) => 0.19 * 2 ** ((81 - pitch) / 12), height: (pitch) => -0.045 * pitch, weight: (loud) => 0.1 + 0.5 * loud, speed: (loud) => 2.3 * loud };
+const TABLE = { size: (pitch) => 0.19 * 2 ** ((81 - pitch) / 12), height: (pitch) => -0.045 * pitch, weight: (loud) => loud, speed: (loud) => 1.9 * Math.sqrt(loud) };
 const OWN = { ...TABLE, size: (pitch) => 0.19 * 2 ** ((pitch - 81) / 12), height: (pitch) => 0.045 * pitch };
-const SWINGS = 2.6, FINE = 240; // Turns of the pen and looks at it, a second.
+const SWINGS = 3.1, FINE = 240; // Turns of the pen and looks at it, a second.
 
 // ---- the score: each note laid where the one before it ended
 function scored(notes, own) {
@@ -122,8 +122,8 @@ const made = (fragment, vertex) => { const p = gl.createProgram(); for (const [t
 let ribbon, spot, over, seen, W = 0, kept = null, live = null, parts, box;
 if (sums) {
   ribbon = made(`in vec2 at; flat in vec4 ends; flat in vec2 heavy; flat in float tint; out vec4 light; uniform vec3 one, two;
-    float line(float d, float w) { float wide = exp2((w - 0.5) * 3.2); return (0.45 + 0.8 * w) * (exp(-d * d / (0.0001 * wide)) + 0.22 * exp(-d * d / (0.0016 * wide))); }
-    void main() { vec2 way = ends.zw - ends.xy; float u = clamp(dot(at - ends.xy, way) / max(dot(way, way), 1e-9), 0.0, 1.0), w = mix(heavy.x, heavy.y, u); light = vec4(mix(one, two, tint) * line(length(at - ends.xy - way * u), w) * smoothstep(0.0, 0.08, w), 1.0); }`,
+    float line(float d, float w) { float core = 0.0035 + 0.021 * w, glow = 0.012 + 0.05 * w; return pow(w, 0.55) * (exp(-d * d / (core * core)) + 0.2 * exp(-d * d / (glow * glow))); } // As wide and as bright as it is strong, down to nothing.
+    void main() { vec2 way = ends.zw - ends.xy; float u = clamp(dot(at - ends.xy, way) / max(dot(way, way), 1e-9), 0.0, 1.0), w = mix(heavy.x, heavy.y, u); light = vec4(mix(one, two, tint) * line(length(at - ends.xy - way * u), w), 1.0); }`,
     `layout(location = 0) in vec4 seg; layout(location = 1) in vec3 how; out vec2 at; flat out vec4 ends; flat out vec2 heavy; flat out float tint;
     void main() { vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1), lo = min(seg.xy, seg.zw) - 0.13, hi = max(seg.xy, seg.zw) + 0.13; at = mix(lo, hi, c); ends = seg; heavy = how.xy; tint = how.z; gl_Position = vec4(at.x, -at.y, 0.0, 1.0); }`);
   spot = made(`in vec2 at; out vec4 light; uniform vec2 middle; uniform vec3 one, two; uniform float wide, space, open, level; const float TURN = 6.28318530718;

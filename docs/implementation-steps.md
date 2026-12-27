@@ -6223,3 +6223,7 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 ### Step 533: coin
 
 `docs/mockups/coin.html`: three short sounds transcribed for the drop and the compass (the owner: what would the process be?): notes read from the audio, each given to the player it suits, and one table from sound to picture that both read, against a version in which the compass has its own. See "Coin" in `docs/visual-grammar.md`. Checked at 390 px: every note found, pitches within 0.2% and times within 10 ms of how the sounds were made, the picture going by the sound's clock, answers kept. No answers yet.
+
+### Step 534: a taper for coin
+
+In `docs/mockups/coin.html` the compass's line is as wide and as bright as its note is loud, down to nothing (the owner: the sound dies away and the compass does not show it). The grammar so far is written down, with what it lacks: a rule for the shape of the whole picture. See "Coin" in `docs/visual-grammar.md`. Checked at 390 px: the page's checks pass, and its stills show the taper in all three sounds.

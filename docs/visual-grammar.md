@@ -728,6 +728,15 @@ Statement 53: a sound's picture fits it better when all its instruments read one
 
 What it needs of the app: the note itself as an input ("Missing", 4, in `docs/heard-plan.md`), a player for each kind of note, and a table that several read. Not known: real sounds, which have noise, chords and several things at once; this listener takes one clear tone at a time.
 
+The owner, of the first version: it follows the sound for the most part, but is not quite aesthetic, and the compass does not show the sound dying away; a taper was expected. The line's weight did follow loudness, but never went below a tenth and thinned too little to see. Since step 534 the line is as wide and as bright as its note is loud, down to nothing. The size of the swing still stays with the pitch.
+
+### The grammar so far, proposed
+
+- **Words.** A note is a drop (struck) or a stroke of the compass (held).
+- **How a word is said.** Louder is thicker, brighter and faster; higher is smaller and higher up; longer travels further; dying away tapers.
+- **How words join.** The next note starts at the last one's edge, as that edge arrives.
+- **Missing: the sentence.** Nothing says how the whole picture is shaped: how it fills the canvas, which part is the largest, how it ends. These rules make a picture true to its sound, which is not the same as pleasing. Of the owner's three (alignment, shape, movement), joining gives alignment and the compass gives movement; the shape of the whole is left to chance.
+
 ## Every instrument so far, against the two tests
 
 The owner asked for all of them to be held to the refined definition: it can be played by itself, given ink; and what it puts on the canvas comes from its player and not from what is there (statement 45). Judged from their rules as written here, not by playing them again.
