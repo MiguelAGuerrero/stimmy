@@ -790,6 +790,14 @@ The owner: imagine a composition in which place does not stand for energy one to
 
 The owner, of that: it is a finding and not a fault. Space can show energy and how it goes on, and that is one way of achieving the grammar, "different words that satisfy the same structure". So the structure is the grammar, and height, thickness, speed and crowding are words for it, which can be said together, shared among instruments or set against each other. Proposed in place of the three placements: a silent phrase said by height alone, then two said by thickness or speed alone, and which of them says the same. Against it: the picks are no better than guesses.
 
+## Synonyms (step 538)
+
+`docs/mockups/synonyms.html`. The same three brush marks say a structure of energy, 3.4 seconds long and silent, in one way at a time: how high they are, how thick, how fast they turn, or how many there are. One is shown, then two said another way, and the person picks the one that says the same as the first. The two are said alike, so only the structure tells them apart, and the wrong one is of the same family: swells that peak early, midway or late, or three pulses that come quicker, evenly or slower. Those of a family have the same energy in all. Every way is matched with every other, both ways round: twelve, of which guessing gets six.
+
+Statement 59: height, thickness, speed and crowding are words for one structure, and it is recognised from one to another. Against it: about six of twelve. Ten or more would come by guessing about one time in fifty.
+
+What it cannot say: a person may match when things happen, as one would two rhythms, without feeling them as energy. A pair of ways that fails while the others do not would say which words are not synonyms, but each is tried once each way, so it would only be a hint.
+
 ## Every instrument so far, against the two tests
 
 The owner asked for all of them to be held to the refined definition: it can be played by itself, given ink; and what it puts on the canvas comes from its player and not from what is there (statement 45). Judged from their rules as written here, not by playing them again.

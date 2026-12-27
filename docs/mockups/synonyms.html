@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Synonyms</title>
+<meta name="claude:search" content="A silent structure of energy said by height alone, thickness alone, speed alone or crowding alone, with the same brush marks. One is shown, then two said another way; which of them says the same thing? Twelve times, then a score for each pair.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Synonyms").
+  A structure is how much energy there is over 3.4 seconds. The same three brush marks say it in one way at a time: by how high they are, how thick, how fast they turn, or how many there are, with the rest held still.
+  Each time one structure is shown in one way, then two in another way, and the person picks the one that says the same. Both of those are said alike, so only the structure can tell them apart. The other one is always of the same family: a swell that peaks early, midway or late, or three pulses that come quicker, slower or evenly. Those of a family have the same energy in all.
+  Every way is matched with every other, both ways round, so there are twelve. By guessing, six would be right.
+-->
+<style>
+  :root { color-scheme: light; --paper: #f3ebdc; --sheet: #faf5ea; --ink: #2e2a3c; --rule: #c9bda6; --quiet: #675e55; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 ui-serif, Georgia, "Times New Roman", serif; overflow-x: clip; }
+  main { max-width: 520px; margin: 0 auto; padding: 8px 16px 32px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; }
+  h1 { font-size: 22px; line-height: 1.2; font-weight: 600; margin: 0; }
+  #count { color: var(--quiet); font-variant-numeric: tabular-nums; }
+  canvas { display: block; width: 100%; aspect-ratio: 1; background: var(--sheet); border-radius: 4px; box-shadow: 0 1px 2px #5a46281f, 0 8px 24px #5a46281a; margin: 0 0 16px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 12px; align-items: center; }
+  .pick { grid-template-columns: 1.2fr; }
+  button { font: inherit; color: inherit; background: none; border: 1.5px solid var(--rule); border-radius: 4px; min-height: 48px; padding: 0 4px; cursor: pointer; touch-action: manipulation; }
+  button[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: var(--sheet); }
+  button:disabled { opacity: 0.35; cursor: default; }
+  #score { font-size: 28px; line-height: 1.2; margin: 0 0 8px; font-variant-numeric: tabular-nums; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0 0 16px; }
+  th { font-weight: 400; color: var(--quiet); font-size: 14px; height: 40px; text-align: center; } tbody th { text-align: left; }
+  td { padding: 2px; } td button { width: 100%; } td button[data-right=false] { border-style: dashed; }
+  p { margin: 0; min-height: 24px; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Synonyms</h1><span id="count" role="status"></span></header>
+  <canvas id="sheet" role="img" aria-label="What is shown"></canvas>
+  <div id="test">
+    <div class="set" id="clips" role="group" aria-label="Show"></div>
+    <div class="set pick" id="pick" role="group" aria-label="Says the same as First"><span>Same as First</span></div>
+  </div>
+  <div id="after" hidden>
+    <div id="score"></div>
+    <table id="grid"></table>
+    <div class="set" id="last"></div>
+  </div>
+  <p id="said" role="status"></p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id), TURN = Math.PI * 2, KEY = "synonyms";
+const LONG = 3.4, GAP = 0.6, FINE = 100; // Seconds one is shown, seconds of bare paper before it, looks a second.
+const WAYS = ["Height", "Thickness", "Speed", "Crowding"];
+
+// ---- the structures, each a family of three that differ only in when
+const swell = (peak) => (u) => { const x = u < peak ? u / peak : (1 - u) / (1 - peak); return x * x * (3 - 2 * x); };
+const pulses = (when) => (u) => when.reduce((most, w) => Math.max(most, Math.exp(-(((u - w) / 0.052) ** 2))), 0);
+const FAMILIES = [{ early: swell(0.16), midway: swell(0.5), late: swell(0.84) }, { quicker: pulses([0.14, 0.62, 0.86]), even: pulses([0.14, 0.5, 0.86]), slower: pulses([0.14, 0.38, 0.86]) }];
+const SHAPES = Object.assign({}, ...FAMILIES), energy = (name, t) => Math.max(0, SHAPES[name](Math.max(0, Math.min(1, t / LONG))));
+const GONE = Object.fromEntries(Object.keys(SHAPES).map((name) => { const all = [0]; for (let i = 1; i <= LONG * FINE; i++) all.push(all[i - 1] + energy(name, (i - 0.5) / FINE) / FINE); return [name, all]; })); // Energy spent so far.
+const gone = (name, t) => { const x = Math.max(0, Math.min(LONG, t)) * FINE, i = Math.min(GONE[name].length - 2, Math.floor(x)); return GONE[name][i] + (GONE[name][i + 1] - GONE[name][i]) * (x - i); };
+
+// ---- the marks: three brush strokes in three inks, on a sheet from -1 to 1, laid in three washes
+const INKS = ["#5b9fc4", "#eda84f", "#e2788c"], WASHES = [[1, 0.42], [0.74, 0.4], [0.42, 0.36]];
+const sheet = $("sheet"), g = sheet.getContext("2d"), grain = document.createElement("canvas"); let W = 0;
+function paper() {
+  const w = Math.round(sheet.clientWidth * Math.min(2, devicePixelRatio)); if (!w || w === W) return; W = sheet.width = sheet.height = grain.width = grain.height = w;
+  const q = grain.getContext("2d"), image = q.createImageData(w, w); let seed = 7; const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < image.data.length; i += 4) { const v = 15 * chance() ** 2; image.data[i] = 250 - v; image.data[i + 1] = 245 - v; image.data[i + 2] = 234 - v; image.data[i + 3] = 255; } q.putImageData(image, 0, 0);
+}
+function mark(x, y, long, thick, turn, ink, much) {
+  const k = W / 2; g.fillStyle = INKS[ink]; for (const [wide, a] of WASHES) { g.globalAlpha = a * much; g.beginPath(); g.ellipse((x + 1) * k, (y + 1) * k, long * (0.86 + 0.14 * wide) * k, thick * wide * k, turn, 0, TURN); g.fill(); }
+}
+const PLAIN = { long: 0.52, thick: 0.05 }, scatter = (i, by) => { const v = Math.sin(i * by) * 43758.5453; return v - Math.floor(v); };
+const SAYS = {
+  Height: (name, t, a) => { const up = energy(name, t); for (let i = 0; i < 3; i++) mark(0, 0.72 - 1.04 * up - 0.2 * i, PLAIN.long, PLAIN.thick, 0, i, a); },
+  Thickness: (name, t, a) => { const e = energy(name, t); for (let i = 0; i < 3; i++) mark(0, 0.3 - 0.3 * i, PLAIN.long, 0.018 + 0.23 * e, 0, i, a); },
+  Speed: (name, t, a) => { const turn = 0.4 + gone(name, t) * 1.5 * TURN; for (let i = 0; i < 3; i++) { const to = turn + (i * TURN) / 3; mark(0.4 * Math.cos(to), 0.4 * Math.sin(to), 0.36, PLAIN.thick, to, i, a); } },
+  Crowding: (name, t, a) => { // As many a second as there is energy, each there for as long.
+    const now = gone(name, t) * 58; let i = Math.floor(gone(name, t - 0.5) * 58); for (; i < now; i++) { let from = t, low = t - 0.5; for (let k = 0; k < 9; k++) { const mid = (from + low) / 2; if (gone(name, mid) * 58 > i) from = mid; else low = mid; } const age = (t - from) / 0.5, r = 0.74 * Math.sqrt(scatter(i + 1, 12.9898)), to = TURN * scatter(i + 1, 78.233); mark(r * Math.cos(to), r * Math.sin(to), 0.13, 0.032, TURN * scatter(i + 1, 37.719), i % 3, a * Math.min(1, age * 8, (1 - age) * 3)); }
+  },
+};
+function draw(clip, t) {
+  paper(); if (!W) return; g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.drawImage(grain, 0, 0); if (!clip || t < -0.2 || t > LONG + 0.2) return;
+  g.globalCompositeOperation = "multiply"; SAYS[clip.way](clip.name, t, Math.min(1, (t + 0.2) / 0.2, (LONG + 0.2 - t) / 0.2)); g.globalAlpha = 1;
+}
+
+// ---- the twelve: every way against every other, half of them swells and half pulses, in an order by lot
+const byLot = (list) => list.map((v) => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map((v) => v[1]);
+function drawn() {
+  const pairs = WAYS.flatMap((from) => WAYS.filter((to) => to !== from).map((to) => [from, to])), sides = byLot(pairs.map((_, i) => i % 2)), one = Math.random() < 0.5 ? 0 : 1;
+  return byLot(pairs.map(([from, to], i) => { const family = Object.keys(FAMILIES[(WAYS.indexOf(from) + WAYS.indexOf(to) + (WAYS.indexOf(from) < WAYS.indexOf(to) ? one : 1 - one)) % 2]), [name, other] = byLot(family); return { from, to, name, other, side: sides[i] }; }));
+}
+const fresh = () => ({ all: drawn(), at: 0, picks: [], took: [], shows: 0 });
+let mine = fresh(); try { const old = JSON.parse(localStorage.getItem(KEY)); if (old?.all?.length === 12) mine = old; } catch { /* Begins as it is. */ }
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* Not kept. */ } };
+const over = () => mine.at >= 12, right = (i) => mine.picks[i] === mine.all[i].side;
+const clipsOf = (one) => { const same = { way: one.to, name: one.name }, not = { way: one.to, name: one.other }; return [{ way: one.from, name: one.name }, ...(one.side ? [not, same] : [same, not])]; };
+
+// ---- showing: First, then A, then B, by themselves; any of them again when pressed
+let line = [], now = null, from = 0, held = null, seen = new Set();
+const show = (list) => { line = [...list]; follow(); };
+function follow() { now = line.shift() ?? null; from = performance.now() + GAP * 1000; shown(); }
+const begin = () => { seen = new Set(); show(clipsOf(mine.all[mine.at]).map((clip, i) => ({ ...clip, i }))); };
+
+// ---- the controls
+const button = (into, text, what) => { const b = document.createElement("button"); b.textContent = text; b.addEventListener("click", what); into.append(b); return b; };
+const clips = ["First", "A", "B"].map((text, i) => button($("clips"), text, () => { mine.shows++; show([{ ...clipsOf(mine.all[mine.at])[i], i }]); }));
+const picks = ["A", "B"].map((text, i) => button($("pick"), text, () => { mine.picks[mine.at] = i; mine.took[mine.at] = mine.shows; mine.shows = 0; mine.at++; keep(); if (over()) { now = null; line = []; shown(); } else begin(); }));
+button($("last"), "Start over", () => { mine = fresh(); keep(); $("said").textContent = ""; if (send) send.disabled = false; begin(); });
+let send = null;
+function shown() {
+  $("test").hidden = over(); $("after").hidden = !over(); $("count").textContent = over() ? "" : `${mine.at + 1} of 12`;
+  clips.forEach((b, i) => b.setAttribute("aria-pressed", String(now?.i === i))); picks.forEach((b) => { b.disabled = seen.size < 3; });
+  if (!over()) return;
+  $("score").textContent = `${mine.all.filter((_, i) => right(i)).length} of 12`;
+  const grid = $("grid"), head = document.createElement("tr"), body = document.createElement("tbody"), cell = (kind, text = "") => Object.assign(document.createElement(kind), { textContent: text }); grid.replaceChildren(Object.assign(document.createElement("thead"), {}), body); grid.tHead.append(head); head.append(cell("td"), ...WAYS.map((w) => cell("th", w)));
+  for (const a of WAYS) { const row = document.createElement("tr"); row.append(cell("th", a)); body.append(row); for (const b of WAYS) { const box = cell("td"), i = mine.all.findIndex((one) => one.from === a && one.to === b); row.append(box); if (i < 0) continue; const one = button(box, right(i) ? "✓" : "✗", () => show([{ way: a, name: mine.all[i].name }, { way: b, name: mine.all[i].name }])); one.dataset.right = String(right(i)); one.setAttribute("aria-label", `${a}, then ${b}: ${right(i) ? "right" : "wrong"}`); } }
+}
+function frame() {
+  if (held) draw(...held); else { const t = (performance.now() - from) / 1000; draw(now, t); if (now && t > LONG + 0.2) { if (now.i !== undefined) seen.add(now.i); follow(); } }
+  requestAnimationFrame(frame);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !over()) begin(); });
+shown(); if (!over()) begin(); requestAnimationFrame(frame);
+// For checking it from outside.
+window.study = { get mine() { return mine; }, GONE, clipsOf, drawn, hold: (way, name, t) => { held = way ? [{ way, name }, t] : null; }, set: (o) => { Object.assign(mine, o); keep(); shown(); } };
+(async () => {
+  let db = null; try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  send = button($("last"), "Send to Claude", async () => { send.disabled = true; $("said").textContent = "Sending"; try { await db.doc(`answers/${Date.now()}`).set({ sent: new Date().toISOString(), right: mine.all.filter((_, i) => right(i)).length, each: mine.all.map((one, i) => `${one.from} > ${one.to}, ${one.name} not ${one.other}, same was ${"AB"[one.side]}, picked ${"AB"[mine.picks[i]]}, shown again ${mine.took[i]}`) }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Not sent"; send.disabled = false; } });
+})();
+</script>
+</body>
+</html>

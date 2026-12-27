@@ -6239,3 +6239,7 @@ Endings was answered: finished, waiting and gone as guessed; the line for the st
 ### Step 537: energy, followed without sound
 
 Pace was answered: as fast as it is loud for all but the wobble. `docs/mockups/energy.html`: three silent phrases with chords and a melody, each drawn by three instruments, now ink on paper, and a finger that follows the energy it sees (the owner: the grammar may be the structure). See "Energy" in `docs/visual-grammar.md`. Checked at 390 px by touch: a traced curve is kept as drawn; made-up curves that follow the phrases come out alike at 0.97 across instruments and 0.04 across phrases; the sound plays after the nine; answers are kept. No answers yet.
+
+### Step 538: synonyms
+
+Energy was answered: the fingers followed the melody's height more than the loudness, which the owner reads as place being one word among several for the same structure. `docs/mockups/synonyms.html`: a silent structure said by height, thickness, speed or crowding alone, and which of two others says the same, twelve times. See "Synonyms" in `docs/visual-grammar.md`. Checked at 390 px by touch: each family's three have the same energy in all, six of every twelve are swells and six have B right over 500 draws, the picks open once all three have been shown, answers are kept. No answers yet.
