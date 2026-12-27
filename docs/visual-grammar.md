@@ -788,6 +788,8 @@ What the test cannot say: a finger may be following how wide the ink is, and not
 
 The owner: imagine a composition in which place does not stand for energy one to one. Proposed: one phrase placed three ways (louder higher, louder lower, and free, for the picture's sake), followed on a round pad where outward is more.
 
+The owner, of that: it is a finding and not a fault. Space can show energy and how it goes on, and that is one way of achieving the grammar, "different words that satisfy the same structure". So the structure is the grammar, and height, thickness, speed and crowding are words for it, which can be said together, shared among instruments or set against each other. Proposed in place of the three placements: a silent phrase said by height alone, then two said by thickness or speed alone, and which of them says the same. Against it: the picks are no better than guesses.
+
 ## Every instrument so far, against the two tests
 
 The owner asked for all of them to be held to the refined definition: it can be played by itself, given ink; and what it puts on the canvas comes from its player and not from what is there (statement 45). Judged from their rules as written here, not by playing them again.
