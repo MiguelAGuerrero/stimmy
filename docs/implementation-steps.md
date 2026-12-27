@@ -6219,3 +6219,7 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 ### Step 532: meeting
 
 `docs/mockups/meeting.html`: one score for a compass whose anchor travels as it draws and a drop, in which they meet in place and in time, and the same with every meeting missed by a little, told only as A and B (the owner: move the anchor while it draws; and harmony needs a score in which the instruments do meet). Play a picture (step 531) is set aside: it does what the app does. See "Meeting" in `docs/visual-grammar.md`. Checked at 390 px by touch: seven drops touch the line to within 0.001, all eight are off by 0.065 in the other, answers are kept. No answers yet.
+
+### Step 533: coin
+
+`docs/mockups/coin.html`: three short sounds transcribed for the drop and the compass (the owner: what would the process be?): notes read from the audio, each given to the player it suits, and one table from sound to picture that both read, against a version in which the compass has its own. See "Coin" in `docs/visual-grammar.md`. Checked at 390 px: every note found, pitches within 0.2% and times within 10 ms of how the sounds were made, the picture going by the sound's clock, answers kept. No answers yet.

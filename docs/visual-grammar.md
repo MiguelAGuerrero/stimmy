@@ -714,6 +714,20 @@ The owner's next thought: where instruments line up was computed once ("Where th
 
 The owner on it, without ratings: "okay", and that several instruments harmonize over what they put out; what they take from it is alignment, shape and a sense of movement. Then: how would a sound effect be transcribed for these instruments, a coin's for one? (The golden ratio, which they guessed was behind the placing, sized the arcs of Spiral. Here the anchor's way is a coil drawn in evenly and each drop is put where it touches.)
 
+## Coin (step 533)
+
+The owner: to transcribe a sound effect for these instruments, what notes are taken from it, and how are the instruments tuned so that they answer it and still harmonize? `docs/mockups/coin.html`, with three sounds made there: Coin (two notes a fourth apart, the first short), Climb (three short, then one that rings) and Fall (a short one, then a long slide down).
+
+1. **Listen.** The notes are read from the samples alone, a look every 5 ms: where each starts, how long it lasts, and its pitch and loudness as they go. Coin gives 880.1 Hz for 0.095 s and 1174.5 Hz for 0.945 s; it was made with 880 for 0.09 s and 1174.66.
+2. **Arrange.** A short note is struck, so the drop has it. One that rings or slides is held, so the compass has it.
+3. **Tune.** One table for both players. A note half as high is twice as large, as a string is, so a fourth is sizes of 4 to 3. Higher is higher up. Louder is heavier and faster, so as a note dies away the line goes from an arch to loops and nearly to rest. Where notes meet is the score's, as in "Meeting": a drop's edge arrives as its note ends, and the next note starts there and then.
+
+The other version has the same notes, times and meetings, but the compass has a table of its own, in which higher is lower and larger. A and B, by lot, rated for how well each fits the sound.
+
+Statement 53: a sound's picture fits it better when all its instruments read one table. Against it: the two are rated alike. The test is not clean: the compass's own table also puts high notes low, which feels wrong whoever else is playing. If the shared one wins, a table that is upside down for both would tell which it was.
+
+What it needs of the app: the note itself as an input ("Missing", 4, in `docs/heard-plan.md`), a player for each kind of note, and a table that several read. Not known: real sounds, which have noise, chords and several things at once; this listener takes one clear tone at a time.
+
 ## Every instrument so far, against the two tests
 
 The owner asked for all of them to be held to the refined definition: it can be played by itself, given ink; and what it puts on the canvas comes from its player and not from what is there (statement 45). Judged from their rules as written here, not by playing them again.
