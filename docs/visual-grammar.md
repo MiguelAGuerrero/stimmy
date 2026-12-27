@@ -841,6 +841,8 @@ Any moment can be paused and marked Works or Doesn't. Against it: marks that say
 
 Statement 66: a piece made from a score, with a motif passed between instruments, a shared key and overlap, feels like one thing where a choreographed one felt like moments. Against it: it feels like parts again, or like a pattern filling in. What it cannot say: which of the motif, the key, the overlap or the turning does it, as all came at once. And the choreography is still there: the key and the turn were chosen by eye, for this piece.
 
+**Answer (one person, once).** "One piece it felt like." The first whole composition here that has, where Falling into place, in the same ink and with much the same shapes, felt like three good moments. Statement 66 has support, from one piece that was tuned by eye: whether the grammar holds it together or the tuning does is not known. Proposed, not built: scores written by the rules alone, a new one at each press, none touched up.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.
