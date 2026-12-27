@@ -815,6 +815,8 @@ What it cannot say: two picks at each distance are a first guess at the number, 
 
 The owner also found that where the marks come into view it "feels very discrete and not continuous like the other motions". That is taken to be crowding: height, thickness and speed slide, and a crowd was counted in, a mark at a time. Each mark now grows in while the ones before it still do, some 26 at once. Worth keeping as a note: a word that counts says steps as well as energy, so it may suit a beat better than a swell. Not tried.
 
+The owner, of the crowd as it was before: "there is definitely a felt difference between the discrete removal of those shapes versus a continuous fading over time. It's almost as if each discrete step is itself a mini peak." A thought, not a rule. If it holds, energy is not only how much there is, which is how every study so far has reckoned it, but also how suddenly it changes, less as well as more; and it is on two levels, the long shape and the small peaks inside it. Two instruments could then agree on one level and not on the other. Proposed, not built: one fade, smooth, in even steps, and in steps that come further apart.
+
 ## Every instrument so far, against the two tests
 
 The owner asked for all of them to be held to the refined definition: it can be played by itself, given ink; and what it puts on the canvas comes from its player and not from what is there (statement 45). Judged from their rules as written here, not by playing them again.
