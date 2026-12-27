@@ -784,7 +784,7 @@ Statement 58: a structure of energy is felt from the picture alone, and the same
 
 What the test cannot say: a finger may be following how wide the ink is, and not a feeling; and by the third time a phrase may be known by its melody's outline and followed from memory. The order is sent with the answers, so the first time each phrase was seen can be read by itself.
 
-**Answers (one person, once).** The curves of one phrase are alike at 0.71 across instruments, and those of one instrument at 0.28 across phrases. That does not support statement 58 as it looks to. The owner noticed that where things were placed told how much energy there was, and the curves agree: they are nearer to the melody's height (0.59 on average) than to the loudness (0.35), and in the third phrase 0.83 to 0.86 against 0.28 to 0.37. All three instruments put the melody in the same places, so that alone could make their curves alike; and a pad on which up is more invites a finger to copy height. The first showing of each phrase cannot be compared across instruments, since each was one instrument's.
+**Answers (one person, once).** The curves of one phrase are alike at 0.71 across instruments, and those of one instrument at 0.28 across phrases. (Both are the best of eleven shifts in time, allowed because a finger is sometimes late. With none, they are 0.54 and 0.07.) That does not support statement 58 as it looks to. The owner noticed that where things were placed told how much energy there was, and the curves agree: they are nearer to the melody's height (0.59 on average) than to the loudness (0.35), and in the third phrase 0.83 to 0.86 against 0.28 to 0.37. All three instruments put the melody in the same places, so that alone could make their curves alike; and a pad on which up is more invites a finger to copy height. The first showing of each phrase cannot be compared across instruments, since each was one instrument's.
 
 The owner: imagine a composition in which place does not stand for energy one to one. Proposed: one phrase placed three ways (louder higher, louder lower, and free, for the picture's sake), followed on a round pad where outward is more.
 
@@ -816,6 +816,18 @@ What it cannot say: two picks at each distance are a first guess at the number, 
 The owner also found that where the marks come into view it "feels very discrete and not continuous like the other motions". That is taken to be crowding: height, thickness and speed slide, and a crowd was counted in, a mark at a time. Each mark now grows in while the ones before it still do, some 26 at once. Worth keeping as a note: a word that counts says steps as well as energy, so it may suit a beat better than a swell. Not tried.
 
 The owner, of the crowd as it was before: "there is definitely a felt difference between the discrete removal of those shapes versus a continuous fading over time. It's almost as if each discrete step is itself a mini peak." A thought, not a rule. If it holds, energy is not only how much there is, which is how every study so far has reckoned it, but also how suddenly it changes, less as well as more; and it is on two levels, the long shape and the small peaks inside it. Two instruments could then agree on one level and not on the other. Proposed, not built: one fade, smooth, in even steps, and in steps that come further apart.
+
+## Falling into place (step 540)
+
+`docs/mockups/falling-into-place.html`. The owner, after Around the peak: "we're applying this over simple transforms and over simple objects. I have yet to see a complex composition arise and feel coherent over time", and the way things are arranged on the canvas "is still just as important". So a piece and not a test: 32 seconds, silent, ink on paper, no radial symmetry. The finished picture was composed first: a sun off to one side, sizes that go down from it, hills whose bands cross under a stone, stems that lean to the sun, seeds along one line that runs through everything and ends on the sun's rim, and empty paper.
+
+The guess, statement 61: a peak in time is the moment things fall into place in space. How unsettled the picture is rises through each of three phrases and is gone at its arrival, and everything reads it: the bands come apart, the stems lean away, the rounds stand off. The arrivals are at 8 s (hills and a stone), 16.5 s (stems and an ochre round beside a place left empty) and 26 s (the sun in that place, the line met with its rim, the seeds settling after).
+
+Any moment can be paused and marked Works or Doesn't. Against it: marks that say Doesn't at the arrivals and rests, or it feeling like parts and not one thing. What it cannot say: whether the arrivals matter, since there is no version without them. The next step, if this one holds, is the same piece with things landing on the peaks, off them, and at random.
+
+## What research says
+
+Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.
 
 ## Every instrument so far, against the two tests
 

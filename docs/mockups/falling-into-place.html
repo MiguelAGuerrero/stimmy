@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Falling into place</title>
+<meta name="claude:search" content="A silent piece of thirty seconds in ink on paper: hills, stems, seeds, a line and a sun, put together by four instruments. It is unsettled as it builds and falls into place at three arrivals. Paused anywhere, marked where it works and where it does not.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Falling into place").
+  The finished picture was composed first, as a still; the piece is how it gets there. The guess is that a peak in time is the moment things fall into place in space.
+  Four instruments, each with one rule: a compass sweeps bands about a far centre, a brush draws one line from its start to its end, a stem grows and leans, a drop lets a round wash fall. Seeds are let go by the stems.
+  How unsettled the picture is (`unrest`) rises through each of three phrases and is gone at its arrival, and everything reads it: the bands come apart, the stems lean away from where the sun will be, the round washes stand off. 8 s: hills, and a stone where they cross. 16.5 s: stems, and an ochre round beside a place still empty. 26 s: the sun in that place, the line met with its rim, the seeds settled.
+  Everything is worked out from the time alone, so any moment can be gone to and is always the same.
+-->
+<style>
+  :root { color-scheme: light; --paper: #f3ebdc; --sheet: #faf5ea; --ink: #2e2a3c; --rule: #c9bda6; --quiet: #675e55; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 ui-serif, Georgia, "Times New Roman", serif; overflow-x: clip; }
+  main { max-width: 520px; margin: 0 auto; padding: 8px 16px 32px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; }
+  h1 { font-size: 22px; line-height: 1.2; font-weight: 600; margin: 0; }
+  #clock { color: var(--quiet); font-variant-numeric: tabular-nums; }
+  canvas { display: block; width: 100%; aspect-ratio: 4 / 5; background: var(--sheet); border-radius: 4px; box-shadow: 0 1px 2px #5a46281f, 0 8px 24px #5a46281a; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #track { position: relative; height: 48px; margin: 8px 0; touch-action: none; cursor: pointer; }
+  #track::before { content: ""; position: absolute; inset: 23px 0 auto; height: 2px; background: var(--rule); }
+  #track i { position: absolute; top: 14px; width: 2px; height: 20px; margin-left: -1px; background: var(--ink); } #track i[data-works=false] { background: none; border-left: 2px dashed var(--ink); }
+  #at { position: absolute; top: 15px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: var(--ink); }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 8px; }
+  button { font: inherit; color: inherit; background: none; border: 1.5px solid var(--rule); border-radius: 4px; min-height: 48px; padding: 0 4px; cursor: pointer; touch-action: manipulation; }
+  #play { background: var(--ink); border-color: var(--ink); color: var(--sheet); } button:disabled { opacity: 0.35; }
+  p { margin: 0; min-height: 24px; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Falling into place</h1><span id="clock"></span></header>
+  <canvas id="sheet" role="img" aria-label="The piece"></canvas>
+  <div id="track" role="slider" tabindex="0" aria-label="Time" aria-valuemin="0" aria-valuemax="32"><div id="at"></div></div>
+  <div class="set" id="controls"></div>
+  <div class="set" id="last"></div>
+  <p id="said" role="status"></p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id), TURN = Math.PI * 2, KEY = "falling-into-place", { min, max, sin, cos, hypot, atan2, sqrt, exp, PI } = Math;
+const clamp = (x) => max(0, min(1, x)), mix = (a, b, x) => a + (b - a) * x, soft = (a, b, t) => { const x = clamp((t - a) / (b - a)); return x * x * (3 - 2 * x); };
+const lot = (i, by = 12.9898) => { const v = sin(i * by + 4.1) * 43758.5453; return v - Math.floor(v); };
+
+// ---- time: three phrases, each a build from `from` to its arrival `to`, then a rest
+const END = 32, SNAP = 0.35, PHRASES = [{ from: 0, to: 8, much: 0.5 }, { from: 9.6, to: 16.5, much: 0.75 }, { from: 18.4, to: 26, much: 1 }];
+const lands = (t, at) => { const x = (t - at + SNAP) / SNAP; if (x <= 0) return 0; if (x < 1) return x * x * (2 - x); const since = t - at; return 1 + 0.07 * exp(-since * 3.2) * sin(since * 9); }; // From nothing to there: fast, a little past, and still.
+const unrest = (t) => { let all = 0; for (const { from, to, much } of PHRASES) if (t > from) all += much * clamp((t - from) / (to - SNAP - from)) ** 1.6 * (1 - lands(t, to)); return all; };
+const build = (t, k, power = 2) => clamp((t - PHRASES[k].from) / (PHRASES[k].to - PHRASES[k].from)) ** power; // How far through a phrase, slow and then fast.
+
+// ---- the finished picture, on a sheet from -1 to 1 across and -1.25 to 1.25 down. Sizes go down by the golden ratio.
+const BLUE = "#5b9fc4", OCHRE = "#eda84f", ROSE = "#e0667c", INDIGO = "#4a4080";
+const SUN = { x: 0.36, y: -0.4, r: 0.4 }, ROUND = { x: -0.03, y: 0.03, r: 0.2 }, STONE = { x: 0.13, y: 0.735, r: 0.1 };
+const HILLS = [ // Bands about a far centre: how far out, how wide, from where to where across, in which ink.
+  { x: -0.55, y: 2.75, bands: [[2.0, 0.12], [1.85, 0.085], [1.735, 0.055], [1.65, 0.034]], from: -1.03, to: 0.62, ink: BLUE },
+  { x: 1.0, y: 2.5, bands: [[1.85, 0.1], [1.72, 0.07], [1.62, 0.045]], from: 1.03, to: -0.3, ink: OCHRE },
+];
+const RIM = 0.3, COIL = [[-1.72, 0.65], [-1.15, 0.6], [-0.62, 0.535], [-0.12, 0.45]].map(([a, r]) => [SUN.x + r * cos(a), SUN.y + r * sin(a)]), WAY = [[1.12, 0.52], [0.62, 0.74], [0.13, 0.735], [-0.34, 0.9], [-0.76, 0.6], [-0.86, 0.1], [-0.68, -0.44], [-0.26, -0.87], ...COIL, [SUN.x + SUN.r * cos(RIM), SUN.y + SUN.r * sin(RIM)]];
+const LINE = []; { // The line's points, evenly along it.
+  const raw = []; for (let i = 0; i < WAY.length - 1; i++) { const p = [WAY[max(0, i - 1)], WAY[i], WAY[i + 1], WAY[min(WAY.length - 1, i + 2)]]; for (let k = 0; k < 40; k++) { const u = k / 40, at = (n) => 0.5 * (2 * p[1][n] + (p[2][n] - p[0][n]) * u + (2 * p[0][n] - 5 * p[1][n] + 4 * p[2][n] - p[3][n]) * u * u + (3 * p[1][n] - p[0][n] - 3 * p[2][n] + p[3][n]) * u ** 3); raw.push([at(0), at(1)]); } } raw.push(WAY.at(-1));
+  const far = [0]; for (let i = 1; i < raw.length; i++) far.push(far[i - 1] + hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]));
+  for (let i = 0, k = 0; i <= 300; i++) { const d = (far.at(-1) * i) / 300; while (k < far.length - 2 && far[k + 1] < d) k++; const u = (d - far[k]) / (far[k + 1] - far[k]); LINE.push([mix(raw[k][0], raw[k + 1][0], u), mix(raw[k][1], raw[k + 1][1], u)]); }
+}
+const online = (s) => { const x = clamp(s) * 300, i = min(299, Math.floor(x)), a = LINE[i], b = LINE[i + 1], turn = atan2(b[1] - a[1], b[0] - a[0]); return [mix(a[0], b[0], x - i), mix(a[1], b[1], x - i), turn]; };
+const near = (x, y) => { let best = 0, d = 9; LINE.forEach((p, i) => { const e = hypot(p[0] - x, p[1] - y); if (e < d) { d = e; best = i / 300; } }); return best; };
+const REST = [near(STONE.x, STONE.y), near(-0.68, -0.44), 1]; // Where the line is at each arrival.
+const STEMS = [[-0.93, 0.5], [-0.8, 0.86], [-0.66, 1.1], [-0.53, 0.94], [-0.41, 0.66], [-0.28, 0.42]].map(([x, tall], i) => ({ x, tall, y: 2.75 - sqrt(4.1 - (x + 0.55) ** 2), i, late: [0.3, 0.1, 0, 0.12, 0.24, 0.36][i] }));
+const SEEDS = Array.from({ length: 40 }, (_, i) => { const u = (i + 0.5) / 40, s = mix(REST[1] - 0.05, 0.86, u ** 1.15), [x, y, turn] = online(s), off = [-1, 0.55, -0.45, 1, 0.3, -0.75, 0.75, -0.25][i % 8] * mix(0.17, 0.055, u) * mix(0.85, 1.15, lot(i)); return { x: x - sin(turn) * off, y: y + cos(turn) * off, turn: turn + (off < 0 ? -1 : 1) * mix(0.15, 0.6, lot(i, 31.7)), size: mix(0.052, 0.02, u) * mix(0.8, 1.2, lot(i, 9.1)), ink: i % 9 === 4 ? ROSE : i % 3 === 1 ? OCHRE : INDIGO, stem: STEMS[(i * 5) % 6], i }; }); // On either side of the line, smaller as they go.
+
+// ---- ink and paper
+const sheet = $("sheet"), g = sheet.getContext("2d"), grain = document.createElement("canvas"); let W = 0, H = 0;
+function paper() {
+  const w = Math.round(sheet.clientWidth * min(2, devicePixelRatio)); if (!w || w === W) return; W = sheet.width = grain.width = w; H = sheet.height = grain.height = Math.round(w * 1.25);
+  const q = grain.getContext("2d"), image = q.createImageData(W, H); let seed = 7; const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < image.data.length; i += 4) { const v = 15 * chance() ** 2; image.data[i] = 250 - v; image.data[i + 1] = 245 - v; image.data[i + 2] = 234 - v; image.data[i + 3] = 255; } q.putImageData(image, 0, 0);
+}
+const washes = {}; // A round wash in an ink: many thin uneven rounds over one another, darker where they end.
+function wash(ink, by) {
+  const c = document.createElement("canvas"); c.width = c.height = 560; const q = c.getContext("2d"); q.translate(280, 280); q.fillStyle = q.strokeStyle = ink;
+  for (let n = 0; n < 16; n++) { q.beginPath(); for (let k = 0; k <= 90; k++) { const a = (k / 90) * TURN, r = 250 * (1 - 0.012 * (n % 4) + 0.012 * sin(3 * a + by + n * 0.7) + 0.008 * sin(7 * a + n * 1.9) + 0.004 * sin(17 * a + n * 3.1)); q[k ? "lineTo" : "moveTo"](r * cos(a), r * sin(a)); } q.globalAlpha = 0.085; q.fill(); if (n % 4 === 0) { q.globalAlpha = 0.16; q.lineWidth = 3; q.stroke(); } }
+  for (let n = 0; n < 7; n++) { const a = lot(n + by, 5.3) * TURN, r = 150 * lot(n + by, 8.7), s = 60 + 90 * lot(n + by, 2.9), blot = q.createRadialGradient(r * cos(a), r * sin(a), 0, r * cos(a), r * sin(a), s); blot.addColorStop(0, ink); blot.addColorStop(1, ink + "00"); q.globalAlpha = 0.16; q.fillStyle = blot; q.globalCompositeOperation = "source-atop"; q.fillRect(-280, -280, 560, 560); }
+  return c;
+}
+const round = (x, y, r, ink, much = 1) => { if (r <= 0.002) return; const c = (washes[ink] ??= wash(ink, ink.length + ink.charCodeAt(2))), R = (r * 280) / 250; g.globalAlpha = much; g.drawImage(c, x - R, y - R, 2 * R, 2 * R); };
+const stroke = (points, wide, ink, much = 1) => { // A brush stroke along points, as wide at each as `wide` says.
+  if (points.length < 2) return; const left = [], right = []; points.forEach((p, i) => { const a = points[max(0, i - 1)], b = points[min(points.length - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1, w = wide(i / (points.length - 1), i) / 2, nx = (-(b[1] - a[1]) / l) * w, ny = ((b[0] - a[0]) / l) * w; left.push([p[0] + nx, p[1] + ny]); right.unshift([p[0] - nx, p[1] - ny]); });
+  g.globalAlpha = much; g.fillStyle = ink; g.beginPath(); [...left, ...right].forEach((p, i) => g[i ? "lineTo" : "moveTo"](p[0], p[1])); g.closePath(); g.fill();
+};
+const leaf = (x, y, long, thick, turn, ink, much = 1) => { g.fillStyle = ink; for (const [k, a] of [[1, 0.42], [0.62, 0.4]]) { g.globalAlpha = a * much; g.save(); g.translate(x, y); g.rotate(turn); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(long * 0.45, -thick * k * 1.5, long * (0.9 + 0.1 * k), 0); g.quadraticCurveTo(long * 0.45, thick * k * 1.5, 0, 0); g.fill(); g.restore(); } };
+
+// ---- the instruments
+function hills(t, u) {
+  HILLS.forEach((hill, h) => hill.bands.forEach(([out, wide], i) => {
+    const said = clamp((t - i * 0.7 - h * 0.5) / (8 - i * 0.7 - h * 0.5)) ** 1.2; if (said <= 0) return; // Each band begins a little after the one above; all end together.
+    const apart = u * (h ? 1 : -1) * (0.05 * i + 0.03) - (t < 8 ? 0 : 0.012 * u * sin(t * 1.7 + i)), r = out + apart * 0.7, tilt = u * (h ? -0.035 : 0.035) * (1 + i * 0.35), end = mix(hill.from, hill.to - (hill.to - hill.from) * i * 0.09, said), points = [];
+    for (let k = 0; k <= 60; k++) { const x = mix(hill.from, end, k / 60) - hill.x, a = atan2(-sqrt(max(0, r * r - x * x)), x) + tilt; points.push([hill.x + r * cos(a), hill.y + r * sin(a)]); }
+    for (const [k, much] of [[1, 0.36], [0.74, 0.3]]) stroke(points, (x, n) => wide * k * min(1, (1 - x) * 3.2) ** 0.7 * (1 + 0.09 * sin(n * 0.31 + i * 2 + k * 5)), hill.ink, much);
+  }));
+}
+const reached = (t) => { let s = 0; PHRASES.forEach((_, k) => { const from = k ? REST[k - 1] : 0; if (t > PHRASES[k].from) s = mix(from, REST[k], build(t, k, k ? 2.1 : 1.6)); }); return s; };
+function line(t) {
+  const s = reached(t), last = s * 300, n = Math.floor(last), points = LINE.slice(0, n + 1); const [x, y] = online(s); points.push([x, y]);
+  const still = t >= PHRASES[2].to ? soft(26, 27, t) : 0; // Its point is a brush's until it meets the rim.
+  stroke(points, (_, i) => { const a = i / 300; return (0.006 + 0.016 * (0.5 - 0.5 * cos(a * TURN * 3.1 + 0.6)) ** 1.4) * mix(min(1, (last - i) / 14 + 0.12), 1, still); }, INDIGO, 0.88);
+}
+function stemAt(stem, t, u) { // Its points, from the ground up.
+  const grown = max(0, min(1, build(t, 1, 1.5) * 1.15 - stem.late * 0.4 * (1 - build(t, 1, 1.5)))) * (t < 16.5 ? 0.86 + 0.14 * lands(t, 16.5) : 1), points = [[stem.x, stem.y]]; if (grown <= 0) return { grown: 0, points };
+  const toward = atan2(SUN.y - (stem.y - stem.tall * 0.9), SUN.x - stem.x) + PI / 2, bow = (t < 16.5 ? -0.12 : mix(toward * 0.42, toward * 0.62, lands(t, 26))) * (t < 16.5 ? 1 - lands(t, 16.5) : 1) + (t < 16.5 ? toward * 0.42 * lands(t, 16.5) : 0), sway = 0.035 * sin(t * 1.15 + stem.i * 0.8) * (1 - 0.7 * soft(27, 32, t)), bend = bow - 0.62 * u + sway;
+  let x = stem.x, y = stem.y; for (let k = 1; k <= 24; k++) { const a = -PI / 2 + (stem.i - 2) * 0.03 + bend * (k / 24) ** 1.3 * 1.25, step = (stem.tall * grown) / 24; x += cos(a) * step; y += sin(a) * step; points.push([x, y, a]); }
+  return { grown, points };
+}
+function stems(t, u) {
+  for (const stem of STEMS) {
+    const { grown, points } = stemAt(stem, t, u); if (!grown) continue; stroke(points, (x) => 0.013 * (1.05 - x * 0.75) * min(1, 0.2 + x * 9), INDIGO, 0.8);
+    const many = 3 + Math.round(stem.tall * 6); for (let k = 0; k < many; k++) { const s = mix(0.3, 0.97, k / (many - 1)), open = soft(s, s + 0.25, grown * 1.27); if (!open) continue; const p = points[Math.round(s * 24)], side = k === many - 1 ? 0 : k % 2 ? 1 : -1, long = 0.19 * (1.12 - 0.55 * s) * (0.72 + stem.tall * 0.32) * open; leaf(p[0], p[1], long, long * 0.2, p[2] + side * mix(0.25, 0.78 - 0.25 * s, open) * (1 - 0.3 * u), (k + stem.i) % 4 === 2 ? OCHRE : BLUE, 1); }
+  }
+}
+function seedAt(seed, t) { // Let go at the second arrival, drawn round the empty place through the third phrase, home at the last.
+  const tip = stemAt(seed.stem, 16.5, 0).points.at(-1), a0 = seed.i * 2.39996, wind = 0.35 * (t - 16.5) + 9.5 * build(t, 2, 2.6), far = mix(0.62 + 0.42 * lot(seed.i, 3.7), 0.47 + 0.16 * lot(seed.i, 3.7), build(t, 2, 1.5)), ox = SUN.x + far * cos(a0 + wind), oy = SUN.y + far * sin(a0 + wind), go = soft(16.5 + 1.3 * lot(seed.i, 6.1), 20 + 1.6 * lot(seed.i, 6.1), t);
+  const x = mix(tip[0], ox, go), y = mix(tip[1], oy, go) - 0.12 * sin(PI * go), home = t < 26 ? 0 : 1 - exp(-(t - 26) * mix(2.6, 1.3, lot(seed.i, 5.5))); return [mix(x, seed.x, home), mix(y, seed.y, home), home];
+}
+function seeds(t) {
+  if (t < 16.4) return;
+  for (const seed of SEEDS) { const here = soft(16.5 + 1.3 * lot(seed.i, 6.1), 17.4 + 1.3 * lot(seed.i, 6.1), t); if (!here) continue; const [x, y, home] = seedAt(seed, min(t, 60)), [px, py] = seedAt(seed, t - 0.03), going = atan2(y - py, x - px), turn = going + atan2(sin(seed.turn - going), cos(seed.turn - going)) * soft(0.6, 1, home), long = seed.size * 2; leaf(x - (cos(turn) * long) / 2, y - (sin(turn) * long) / 2, long * here, seed.size * 0.42 * here, turn, seed.ink, 1.25); }
+}
+function rounds(t, u) {
+  const stone = lands(t, 8), away = [ROUND.x - SUN.x, ROUND.y - SUN.y], l = hypot(...away); round(STONE.x, STONE.y - 0.05 * (t > 9 ? u : 0), STONE.r * stone, INDIGO, 0.92);
+  const off = t > 17 ? 0.16 * u : 0; round(ROUND.x + (away[0] / l) * off, ROUND.y + (away[1] / l) * off, ROUND.r * lands(t, 16.5), OCHRE);
+  const ring = build(t, 2, 1.3); if (ring > 0) { g.globalAlpha = 0.55; g.strokeStyle = INDIGO; g.lineWidth = 0.005; g.beginPath(); g.arc(SUN.x, SUN.y, SUN.r, RIM - TURN * ring, RIM); g.stroke(); } // Where the sun will be, by the compass.
+  round(SUN.x, SUN.y, SUN.r * 1.015 * lands(t, 26), ROSE);
+}
+function draw(t) {
+  paper(); if (!W) return; g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.drawImage(grain, 0, 0); g.setTransform(W / 2, 0, 0, W / 2, W / 2, H / 2); g.globalCompositeOperation = "multiply";
+  const u = unrest(t); hills(t, u); rounds(t, u); stems(t, u); seeds(t); line(t);
+}
+
+// ---- playing it, going anywhere in it, and marking a moment
+let mine = { marks: [] }; try { const old = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(old?.marks)) mine = old; } catch { /* Begins as it is. */ }
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* Not kept. */ } };
+let t = 0, playing = true, last = 0, send = null; const track = $("track");
+const button = (into, text, what) => { const b = document.createElement("button"); b.textContent = text; b.addEventListener("click", what); into.append(b); return b; };
+const play = button($("controls"), "Pause", () => { if (!playing && t >= END) t = 0; playing = !playing; shown(); }); play.id = "play";
+const marked = (works) => { mine.marks.push({ t: Math.round(t * 10) / 10, works, playing }); keep(); if (send) send.disabled = false; shown(); };
+button($("controls"), "Works", () => marked(true)); button($("controls"), "Doesn't", () => marked(false));
+const undo = button($("last"), "Remove last mark", () => { mine.marks.pop(); keep(); if (send) send.disabled = !mine.marks.length; shown(); });
+function shown() { play.textContent = playing ? "Pause" : t >= END ? "Play again" : "Play"; undo.disabled = !mine.marks.length; track.querySelectorAll("i").forEach((i) => i.remove()); for (const mark of mine.marks) { const i = document.createElement("i"); i.dataset.works = mark.works; i.style.left = `${(mark.t / END) * 100}%`; track.append(i); } }
+const go = (to) => { t = max(0, min(END, to)); playing = false; shown(); };
+const at = (e) => { const box = track.getBoundingClientRect(); go(((e.clientX - box.left) / box.width) * END); };
+track.addEventListener("pointerdown", (e) => { try { track.setPointerCapture(e.pointerId); } catch { /* Goes on without. */ } at(e); }); track.addEventListener("pointermove", (e) => { if (e.buttons) at(e); });
+track.addEventListener("keydown", (e) => { const by = { ArrowLeft: -0.5, ArrowRight: 0.5 }[e.key]; if (by) { e.preventDefault(); go(t + by); } });
+function frame(now) {
+  const gone = min(0.05, (now - last) / 1000); last = now; if (playing) { t += gone; if (t >= END) { t = END; playing = false; shown(); } }
+  draw(t); $("at").style.left = `${(t / END) * 100}%`; $("clock").textContent = `${Math.floor(t)} s`; track.setAttribute("aria-valuenow", t.toFixed(1)); requestAnimationFrame(frame);
+}
+shown(); requestAnimationFrame(frame);
+window.study = { get t() { return t; }, get mine() { return mine; }, go, unrest, draw, reached }; // For checking it from outside.
+(async () => {
+  let db = null; try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  send = button($("last"), "Send to Claude", async () => { send.disabled = true; $("said").textContent = "Sending"; try { await db.doc(`answers/${Date.now()}`).set({ sent: new Date().toISOString(), marks: mine.marks.map((m) => `${m.t} s ${m.works ? "works" : "doesn't"}, ${m.playing ? "playing" : "paused"}`) }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Not sent"; send.disabled = false; } }); send.disabled = !mine.marks.length;
+})();
+</script>
+</body>
+</html>
