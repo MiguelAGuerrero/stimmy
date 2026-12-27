@@ -12,7 +12,7 @@ The record supports a small grammar of arrangement and answer, not a musical one
 
 **Contradicted.** Order gives chords direction. Matching sizes matters by itself. Turning shapes along the flow helps. Sharing beat, colors and proportion makes harmony.
 
-**Not established: radial symmetry.** Rows tied Ring, and the repaired stream, which is not radial, got a 5. The remark may describe the studies rather than the owner's taste.
+**Not established: radial symmetry.** Rows tied Ring, and the repaired stream, which is not radial, got a 5. The remark may describe the studies rather than the owner's taste. (It did, as the owner has since said.)
 
 **True by definition.** What counts as an instrument, and the table that holds each to it: they sort tools and do not predict what feels good.
 

@@ -659,7 +659,7 @@ Statement 47: order gives chords a direction: the same ones are better where the
 
 Seen in the stills (Claude's eye): Home, Away and Whole each read as one figure made by two, and Tense as unsettled. Two weaknesses. Tense is off in three ways at once, its points, its spacing and its balance, so it does not say which of them makes tension. And one chord replaces another: nothing is held over from one to the next, as a common tone is in music, so it may feel as slides changing more than as a progression.
 
-The owner's answer: "Both feels the same." That is against 47: one order resolves the tense chord and the other stops on it. First, with both players and touch, was rated 4 of 5; Second was not rated. And: "there's a distinct preference for radial symmetry. We need to see this developed across different types of compositions."
+The owner's answer: "Both feels the same." That is against 47: one order resolves the tense chord and the other stops on it. First, with both players and touch, was rated 4 of 5; Second was not rated. And: "there's a distinct preference for radial symmetry. We need to see this developed across different types of compositions." The preference is the study's, not the owner's taste, as they said afterwards: the study leaned on radial symmetry. Symmetry settles several principles of design at once, so it is hard to make it look bad; and it limits what these tools can put out, which are not confined to it.
 
 ## Beyond radial (step 530)
 
@@ -676,9 +676,9 @@ Radial has several things at once, which the others take apart:
 | Spiral | yes | each larger than the last | no |
 | Off center | no | no | no, it leans on weight |
 
-Statement 49: two instruments can make a picture in harmony without radial symmetry. Against it: only Radial is rated high. If Mirror and Field are with it, it is repeating and equal sides that please, and not the middle.
+Statement 49: these instruments can make a picture in harmony with no symmetry to lean on. Against it: only the types with a symmetry (Radial, Mirror, Field, Wave) are rated high. By this the study is only partly beyond what it set out to leave: four of its six repeat a figure exactly, and only Spiral and Off center do not.
 
-Seen in the stills (Claude's eye): Radial, Field and Wave hold best. Mirror reads as a creature, a moth, which may be liked for that. Spiral holds at home, and away its arcs cut through the drops. Off center is the weakest, near to a part of Radial with the rest missing. The amount of light and the number of notes differ (11 to 46), so a high rating of Field may be for how full it is.
+Seen in the stills (Claude's eye): Radial, Field and Wave hold best. Mirror reads as a creature, a moth, which may be liked for that. Spiral holds at home, and away its arcs cut through the drops. Off center is the weakest, near to a part of Radial with the rest missing. So the best by eye all have a symmetry and the two that do not are the weaker ones: the harmony seen so far may be the symmetry's and not the instruments'. The amount of light and the number of notes differ (11 to 46), so a high rating of Field may be for how full it is.
 
 An independent review of all of this, and what it would do: `docs/grammar-review.md`.
 
