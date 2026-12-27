@@ -6199,3 +6199,7 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 ### Step 527: drawn on a moving canvas
 
 `docs/mockups/moving-canvas.html`: the hand adds light while one player turns the canvas and another moves it, each with a range and a scale (the owner: the tools had no degree of freedom and played one after another). See "Drawn on a moving canvas" in `docs/visual-grammar.md`. Checked at 390 px, in five settings: the light is laid under the finger however the canvas goes. No answers yet.
+
+### Step 528: compass and drop
+
+`docs/mockups/compass-and-drop.html`: two instruments made of light, each played by itself and then together, one drawn round a point and one let go to open by itself, with dark light that takes away and a scale they share (the owner: every musical instrument can be played by itself, turn and move cannot, and erasing is adding negative pixels). See "Compass and drop" in `docs/visual-grammar.md`. Checked at 390 px by touch, replayed and opened again; the sum is the same in any order. No answers yet.

@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Compass and drop</title>
+<meta name="claude:search" content="Two instruments made of light, each played alone and then together. A compass draws arcs round a point; a drop is let go and opens into rings by itself. Light adds up, and dark light takes away.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Compass and drop").
+  Two instruments, each of which can be played by itself. The compass: a line goes round its point, at the distance it was begun at. The drop: held it swells, let go it opens into rings.
+  What either adds comes from its player and never from what is on the canvas, so the picture is a sum: light adds, dark adds less than nothing, in any order, and only what is shown stops at black.
+  With Scale on, points, distances, turns and sizes keep to steps the two instruments share: U apart, and twelfths of a turn.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #0a0b16; --ink: #ece8f4; --line: #45475f; --lit: #f0b03c; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 520px; margin: 0 auto; padding: 8px 16px 32px; }
+  h1 { font-size: 20px; line-height: 1.2; font-weight: 600; margin: 0 0 8px; }
+  #sheet { position: relative; aspect-ratio: 1; border: 1px solid var(--line); margin: 0 0 8px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #sheet canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 8px; align-items: center; }
+  .named { grid-template-columns: 64px; }
+  .rate { grid-template-columns: 96px; }
+  button { font: inherit; color: inherit; background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 48px; padding: 0 4px; cursor: pointer; touch-action: manipulation; }
+  button[aria-pressed=true] { background: var(--lit); border-color: var(--lit); color: #17130a; }
+  button:disabled { opacity: 0.35; cursor: default; }
+  button i { display: block; margin: 0 auto; border-radius: 50%; background: currentColor; }
+  #colors button[aria-pressed=true] { background: none; border-color: var(--ink); }
+  p { margin: 0; min-height: 24px; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Compass and drop</h1>
+  <div id="sheet" role="img" aria-label="The canvas"><canvas id="light"></canvas><canvas id="over"></canvas></div>
+  <div class="set" id="tools" role="group" aria-label="Instrument"></div>
+  <div class="set" id="colors" role="group" aria-label="Color"></div>
+  <div class="set" id="acts"></div>
+  <div class="set named" id="show" role="group" aria-label="Show"><span>Show</span></div>
+  <div class="set rate" id="good" role="group" aria-label="Feels good"><span>Feels good</span></div>
+  <div class="set"><button id="send" hidden>Send to Claude</button></div>
+  <p id="said" role="status"></p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id), TURN = Math.PI * 2;
+const U = 1 / 8, TWELFTH = TURN / 12, APART = 3 * U, FULL = 7, BIGGEST = 6, OPENS = 3, SETTLES = 0.2, KEY = "compass-and-drop", MANY = 300;
+const COLORS = { ember: [14, 46, 95], sea: [196, 160, 80], violet: [262, 318, 80], ice: [214, 190, 35] };
+const POINTS = []; for (let j = -3; j <= 3; j++) for (let i = -4; i <= 4; i++) { const x = (i + (j & 1) / 2) * APART, y = (j * APART * Math.sqrt(3)) / 2; if (Math.abs(x) < 0.97 && Math.abs(y) < 0.99) POINTS.push([x, y]); }
+let mine = { tool: "arc", color: "ember", dark: false, scale: true, show: "both", good: { arc: 0, drop: 0, both: 0 }, point: [0, 0], notes: [] };
+try { const kept = JSON.parse(localStorage.getItem(KEY)); if (kept?.notes) mine = { ...mine, ...kept }; } catch { /* Begins blank. */ }
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* Not kept. */ } };
+
+// ---- a note, at a time since it began: how it stands then, a function of the note alone
+const eased = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+const lasts = (n) => (n.kind === "arc" ? n.held + SETTLES : n.held + OPENS);
+const swells = (held, scale) => { const n = Math.min(BIGGEST, 1 + held / 0.28); return scale ? Math.floor(n) : n; };
+function stands(n, t) {
+  if (n.kind === "drop") { if (t < n.held) return { open: 0, size: swells(t, n.scale) }; const x = Math.min(1, (t - n.held) / OPENS); return { open: (1 - Math.exp(-6 * x)) / (1 - Math.exp(-6)), size: n.size }; }
+  const p = n.path, end = p[p.length - 1][1];
+  if (t >= n.held) return { sweep: end + (n.sweep - end) * eased((t - n.held) / SETTLES) };
+  let i = 1; while (i < p.length && p[i][0] < t) i++;
+  if (i >= p.length) return { sweep: end };
+  const [a, b] = [p[i - 1], p[i]]; return { sweep: a[1] + ((b[1] - a[1]) * Math.min(1, Math.max(0, t - a[0]))) / Math.max(1e-4, b[0] - a[0]) };
+}
+
+// ---- the light: a sum, kept in numbers that may be less than nothing
+const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const rgb = (h, s, l = 60) => { const a = (s / 100) * Math.min(l / 100, 1 - l / 100); return [0, 8, 4].map((n) => { const k = (n + h / 30) % 12; return linear(l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))); }); };
+const TINTS = Object.fromEntries(Object.entries(COLORS).map(([name, [a, b, s]]) => [name, [rgb(a, s), rgb(b, s)]]));
+const gl = $("light").getContext("webgl2", { antialias: false, alpha: false, preserveDrawingBuffer: true });
+const sums = gl && (gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"));
+const made = (fragment, vertex) => { const p = gl.createProgram(); for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) { const s = gl.createShader(type); gl.shaderSource(s, `#version 300 es\nprecision highp float;\n${text}`); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); } gl.linkProgram(p); return { p, at: (name) => gl.getUniformLocation(p, name) }; };
+let laid, seen, W = 0, kept = null, live = null;
+if (sums) {
+  laid = made(`
+    in vec2 at; out vec4 light; uniform vec2 middle; uniform vec3 one, two; uniform float kind, far, from, sweep, open, size, space, sign_;
+    const float TURN = 6.28318530718;
+    float line(float d) { return exp(-d * d / 0.0001) + 0.22 * exp(-d * d / 0.0016); }
+    void main() {
+      vec2 p = at - middle; float away = length(p), much = 0.0, tint = 0.0;
+      if (kind < 0.5) {
+        float all = abs(sweep), over = floor(all / TURN + 0.0001), rest = max(0.0, all - over * TURN);
+        float round_ = mod((atan(p.y, p.x) - from) * (sweep < 0.0 ? -1.0 : 1.0), TURN);
+        float d = abs(away - far); much = over * line(d);
+        if (rest > 0.001 || over < 0.5) { if (round_ > rest) { float end = from + (sweep < 0.0 ? -rest : rest); d = min(length(p - far * vec2(cos(from), sin(from))), length(p - far * vec2(cos(end), sin(end)))); } much += line(d); }
+        tint = 0.5 - 0.5 * cos(round_); much *= 0.85;
+      } else if (open <= 0.0) { float wide = 0.012 + 0.009 * size; much = exp(-away * away / (wide * wide)); }
+      else { float x = away / (space * open), last = size / space + 0.5; float wave = 0.5 + 0.5 * cos(TURN * x); tint = clamp(x / last, 0.0, 1.0); much = x < last ? wave * wave * pow(1.0 - x / last, 0.7) * 0.62 : 0.0; }
+      light = vec4(mix(one, two, tint) * much * sign_, 1.0);
+    }`, `uniform vec4 box; out vec2 at; void main() { vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); at = mix(box.xy, box.zw, c); gl_Position = vec4(at.x, -at.y, 0.0, 1.0); }`);
+  seen = made(`in vec2 at; out vec4 color; uniform sampler2D sum;
+    void main() { vec3 c = max(vec3(0.0), texture(sum, at).rgb) * 1.5; float most = max(c.r, max(c.g, c.b)), shown = 1.0 - exp(-most); c = most > 0.0 ? c / most * shown : c; c = mix(c, vec3(shown), 0.35 * smoothstep(0.75, 1.0, shown));
+      c += vec3(0.0024, 0.0027, 0.0065); color = vec4(mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)), 1.0); }`,
+    `out vec2 at; void main() { vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); at = c; gl_Position = vec4(c * 2.0 - 1.0, 0.0, 1.0); }`);
+  gl.bindVertexArray(gl.createVertexArray());
+} else $("said").textContent = "This browser can't show this page";
+const sheetOf = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, W, W); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return { t, f }; };
+function lay(n, t) {
+  const now = stands(n, t), arc = n.kind === "arc", many = arc ? 1 : Math.max(1, Math.round(now.size)), wide = now.size * U, space = wide / many;
+  const reach = arc ? n.far + 0.13 : now.open > 0 ? (wide + space / 2) * now.open + 0.01 : 0.2, [x, y] = n.at, [one, two] = TINTS[n.color];
+  gl.useProgram(laid.p); gl.uniform4f(laid.at("box"), x - reach, y - reach, x + reach, y + reach); gl.uniform2f(laid.at("middle"), x, y); gl.uniform3fv(laid.at("one"), one); gl.uniform3fv(laid.at("two"), two);
+  for (const [name, v] of Object.entries({ kind: arc ? 0 : 1, far: n.far ?? 0, from: n.from ?? 0, sweep: now.sweep ?? 0, open: now.open ?? 0, size: now.open > 0 ? wide : now.size ?? 0, space, sign_: n.dark ? -1 : 1 })) gl.uniform1f(laid.at(name), v);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+// What has settled is added once and kept; the sum is made again only when something is taken out of it.
+let settled = [];
+function sum(list) {
+  const w = Math.round($("sheet").clientWidth * Math.min(2, devicePixelRatio)); if (!w) return;
+  if (w !== W) { for (const s of [kept, live]) if (s) { gl.deleteTexture(s.t); gl.deleteFramebuffer(s.f); } W = $("light").width = $("light").height = w; kept = sheetOf(); live = sheetOf(); settled = null; }
+  const done = list.filter(([n, t]) => t >= lasts(n)), ids = new Set(done.map(([n]) => n)); gl.viewport(0, 0, W, W); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.clearColor(0, 0, 0, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, kept.f);
+  if (!settled || settled.some((n) => !ids.has(n))) { gl.clear(gl.COLOR_BUFFER_BIT); settled = []; }
+  const had = new Set(settled); for (const [n, t] of done) if (!had.has(n)) { lay(n, t); settled.push(n); }
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, kept.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, live.f); gl.blitFramebuffer(0, 0, W, W, 0, 0, W, W, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, live.f); for (const [n, t] of list) if (t < lasts(n)) lay(n, t);
+}
+function show() { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.BLEND); gl.useProgram(seen.p); gl.bindTexture(gl.TEXTURE_2D, live.t); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+
+// ---- playing
+const time = () => performance.now() / 1000, hands = new Map(); let again = null;
+const spot = (e) => { const b = $("sheet").getBoundingClientRect(); return [((e.clientX - b.left) / b.width) * 2 - 1, ((e.clientY - b.top) / b.height) * 2 - 1]; };
+const nearest = (p) => (mine.scale ? POINTS.reduce((a, b) => (Math.hypot(b[0] - p[0], b[1] - p[1]) < Math.hypot(a[0] - p[0], a[1] - p[1]) ? b : a)) : p.map((v) => Math.max(-1, Math.min(1, v))));
+const changed = () => { mine.good = { arc: 0, drop: 0, both: 0 }; $("said").textContent = ""; };
+function begins(id, p, t) {
+  if (again) { again = null; shown(); } if (mine.notes.length >= MANY) return;
+  const same = { color: mine.color, dark: mine.dark, scale: mine.scale, began: t };
+  if (mine.tool === "drop") { hands.set(id, { note: { kind: "drop", at: nearest(p), held: Infinity, size: 1, ...same } }); return; }
+  const [x, y] = [p[0] - mine.point[0], p[1] - mine.point[1]], away = Math.hypot(x, y), angle = Math.atan2(y, x);
+  if (away < U * 0.8) { hands.set(id, { point: true }); return; }
+  const far = mine.scale ? Math.max(1, Math.round(away / U)) * U : away, from = mine.scale ? Math.round(angle / TWELFTH) * TWELFTH : angle;
+  hands.set(id, { p, angle, note: { kind: "arc", at: mine.point, far, from, path: [[0, 0]], held: Infinity, sweep: 0, ...same }, turned: angle - from });
+}
+function goes(id, p, t) {
+  const hand = hands.get(id); if (!hand) return;
+  if (hand.point) { mine.point = nearest(p); return; }
+  const n = hand.note; if (n.kind === "drop") { n.at = nearest(p); return; }
+  if (!hand.moved && Math.hypot(p[0] - hand.p[0], p[1] - hand.p[1]) < 0.035) return;
+  hand.moved = true; const angle = Math.atan2(p[1] - n.at[1], p[0] - n.at[0]); let by = angle - hand.angle; by -= TURN * Math.round(by / TURN); hand.angle = angle; hand.turned += by; n.path.push([t - n.began, hand.turned]);
+}
+function ends(id, t, p) {
+  const hand = hands.get(id); if (!hand) return; hands.delete(id); if (hand.point) return keep();
+  const n = hand.note; n.held = t - n.began;
+  if (n.kind === "drop") n.size = swells(n.held, n.scale);
+  else { if (!hand.moved) { if (p) mine.point = nearest(p); return keep(); } n.sweep = n.scale ? Math.round(hand.turned / TWELFTH) * TWELFTH : hand.turned; if (Math.abs(n.sweep) < 0.02) return; n.path = n.path.filter((_, i, all) => !i || i === all.length - 1 || i % 2 === 0).map((v) => v.map((x) => Math.round(x * 1e4) / 1e4)); }
+  mine.notes.push(n); changed(); keep(); shown();
+}
+const sheet = $("sheet");
+sheet.addEventListener("pointerdown", (e) => { sheet.setPointerCapture(e.pointerId); begins(e.pointerId, spot(e), time()); });
+sheet.addEventListener("pointermove", (e) => goes(e.pointerId, spot(e), time()));
+sheet.addEventListener("pointerup", (e) => ends(e.pointerId, time(), spot(e))); sheet.addEventListener("pointercancel", (e) => ends(e.pointerId, time()));
+
+// ---- played again: every note when it was played, long waits made short
+function played() { let last = 0, cut = 0; const all = [...mine.notes].sort((a, b) => a.began - b.began); return all.map((n, i) => { if (!i) { cut = n.began; last = 0; } const rest = n.began - cut - last; if (rest > 0.8) cut += rest - 0.8; const at = n.began - cut; last = Math.max(last, at + n.held); return [n, at]; }); }
+const list = (t) => { const all = again ? again.notes.map(([n, at]) => [n, t - again.since - at]).filter(([, since]) => since >= 0) : [...mine.notes, ...[...hands.values()].flatMap((h) => (h.note && (h.moved || h.note.kind === "drop") ? [h.note] : []))].map((n) => [n, t < n.began ? 1e9 : t - n.began]); return all.filter(([n]) => mine.show === "both" || mine.show === n.kind); };
+function example() { // Three arcs and three drops, answered; a dark circle on the middle drop's own ring.
+  const out = []; let t = 0; const S = { scale: true }, arc = (at, far, from, sweep, held, color, dark = false) => out.push({ kind: "arc", at, far: far * U, from: from * TWELFTH, sweep: sweep * TWELFTH, held, path: Array.from({ length: 13 }, (_, i) => [(held * i) / 12, sweep * TWELFTH * eased(i / 12)]), color, dark, began: t, ...S }), drop = (at, size, color, dark = false) => out.push({ kind: "drop", at, size, held: (size - 1) * 0.28 + 0.1, color, dark, began: t, ...S });
+  drop([0, 0], 4, "sea"); t = 1.8; for (const from of [0, 4, 8]) { arc([0, 0], 6, from - 1.5, 3, 0.9, "ember"); t += 0.6; } t += 0.6;
+  for (const k of [1, 5, 9]) { drop([Math.cos(k * TWELFTH * 1 + TWELFTH) * APART, Math.sin(k * TWELFTH + TWELFTH) * APART], 2, "violet"); t += 0.6; } t += 0.6;
+  for (const from of [2, 6, 10]) { arc([0, 0], 7, from - 0.5, 1, 0.5, "ice"); t += 0.6; } arc([0, 0], 2, 0, 12, 1.8, "ice", true); return out;
+}
+let lit = false;
+function over(t) {
+  const c = $("over"), k = Math.min(2, devicePixelRatio), w = Math.round(sheet.clientWidth * k), g = c.getContext("2d"); if (c.width !== w) c.width = c.height = w;
+  const X = (v) => ((v + 1) / 2) * w; g.clearRect(0, 0, w, w); g.fillStyle = g.strokeStyle = "#ece8f4";
+  if (mine.scale && !again) { g.globalAlpha = 0.3; for (const [x, y] of POINTS) { g.beginPath(); g.arc(X(x), X(y), 1.4 * k, 0, TURN); g.fill(); } }
+  const arm = (n, now) => { const a = n.from + now.sweep, e = [n.at[0] + n.far * Math.cos(a), n.at[1] + n.far * Math.sin(a)]; g.globalAlpha = 0.5; g.lineWidth = 1.5 * k; g.beginPath(); g.moveTo(X(n.at[0]), X(n.at[1])); g.lineTo(X(e[0]), X(e[1])); g.stroke(); g.globalAlpha = 0.9; g.beginPath(); g.arc(X(e[0]), X(e[1]), 3.5 * k, 0, TURN); g.fill(); if (n.dark) { g.globalAlpha = 0.4; g.beginPath(); g.arc(X(n.at[0]), X(n.at[1]), (n.far * w) / 2, n.from, a, now.sweep < 0); g.stroke(); } };
+  for (const [n, s] of list(t)) { const now = stands(n, s); if (n.kind === "arc" && s < n.held) arm(n, now); if (n.kind === "drop" && n.dark && s < n.held + 0.8) { g.globalAlpha = 0.5 * Math.min(1, (n.held + 0.8 - s) / 0.8); g.lineWidth = 1.5 * k; g.beginPath(); g.arc(X(n.at[0]), X(n.at[1]), ((now.open ? now.size * U * now.open : 0.02 + 0.01 * now.size) * w) / 2, 0, TURN); g.stroke(); } }
+  for (const h of hands.values()) if (h.note?.kind === "arc" && !h.moved) arm(h.note, { sweep: 0 });
+  if (mine.tool === "arc" && !again) { g.globalAlpha = 0.9; g.lineWidth = 2 * k; g.beginPath(); g.arc(X(mine.point[0]), X(mine.point[1]), 7 * k, 0, TURN); g.stroke(); g.beginPath(); g.arc(X(mine.point[0]), X(mine.point[1]), 1.8 * k, 0, TURN); g.fill(); }
+}
+
+// ---- the controls
+const button = (into, text, what) => { const b = document.createElement("button"); if (text) b.textContent = text; b.addEventListener("click", () => { what(); keep(); shown(); }); $(into).append(b); return b; };
+const pressed = [], choice = (into, text, is, what) => { const b = button(into, text, what); pressed.push([b, is]); return b; };
+for (const [kind, text] of [["arc", "Compass"], ["drop", "Drop"]]) choice("tools", text, () => mine.tool === kind, () => { mine.tool = kind; if (mine.show !== "both") mine.show = "both"; });
+choice("tools", "Dark", () => mine.dark, () => { mine.dark = !mine.dark; }); choice("tools", "Scale", () => mine.scale, () => { mine.scale = !mine.scale; mine.point = nearest(mine.point); });
+for (const [name, [a, b, s]] of Object.entries(COLORS)) { const c = choice("colors", "", () => mine.color === name, () => { mine.color = name; }), i = document.createElement("i"); i.style.cssText = `width:56%;height:18px;border-radius:9px;background:linear-gradient(90deg, hsl(${a} ${s}% 65%), hsl(${b} ${s}% 65%))`; c.append(i); c.setAttribute("aria-label", name); }
+const replay = button("acts", "Replay", () => { if (again) { again = null; return; } if (!mine.notes.length) { mine.notes = example(); mine.show = "both"; changed(); } again = { since: time() + 0.15, notes: played() }; });
+const undo = button("acts", "Undo", () => { again = null; mine.notes.pop(); changed(); }), clear = button("acts", "Clear", () => { again = null; mine.notes = []; mine.show = "both"; changed(); });
+for (const [kind, text] of [["arc", "Compass"], ["drop", "Drop"], ["both", "Both"]]) choice("show", text, () => mine.show === kind, () => { mine.show = kind; if (kind !== "both") mine.tool = kind; });
+const dots = Array.from({ length: 5 }, (_, i) => { const b = choice("good", "", () => mine.good[mine.show] > i, () => { mine.good[mine.show] = i + 1; }), dot = document.createElement("i"); dot.style.width = dot.style.height = `${10 + i * 5}px`; b.append(dot); b.setAttribute("aria-label", `${i + 1} of 5`); return b; });
+function shown() { for (const [b, is] of pressed) b.setAttribute("aria-pressed", String(!!is())); const none = !mine.notes.length; undo.disabled = clear.disabled = none; for (const b of dots) b.disabled = none; replay.textContent = again ? "Stop" : none ? "Example" : "Replay"; }
+function frame() { const t = time(); if (again && again.notes.every(([n, at]) => t - again.since - at > lasts(n))) { again = null; shown(); } sum(list(t)); if (W) show(); over(t); requestAnimationFrame(frame); }
+// A note kept from another visit began on another clock: all of it is past.
+{ const last = Math.max(0, ...mine.notes.map((n) => n.began + lasts(n))), by = time() - last - 1; if (mine.notes.length) for (const n of mine.notes) n.began += by; }
+shown(); if (sums) requestAnimationFrame(frame);
+$("light").addEventListener("webglcontextlost", (e) => e.preventDefault()); $("light").addEventListener("webglcontextrestored", () => location.reload());
+// For checking it from outside: the sum as numbers, before it is shown.
+window.study = { get mine() { return mine; }, begins, goes, ends, stands, sum, played, example, U, sums: (notes) => { settled = null; sum(notes.map((n) => [n, 1e9])); gl.bindFramebuffer(gl.FRAMEBUFFER, live.f); const out = new Float32Array(W * W * 4); gl.readPixels(0, 0, W, W, gl.RGBA, gl.FLOAT, out); settled = null; return out; } };
+(async () => {
+  let db = null; try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  $("send").hidden = false;
+  $("send").addEventListener("click", async () => { $("said").textContent = "Sending"; try { const notes = mine.notes.map(({ path, began, ...n }) => ({ ...n, began: Math.round(began * 100) / 100 })); await db.doc(`answers/${Date.now()}`).set({ sent: new Date().toISOString(), good: mine.good, notes }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Not sent"; } });
+})();
+</script>
+</body>
+</html>

@@ -618,6 +618,23 @@ The owner was not satisfied: every musical instrument can be played by itself, a
 
 The owner, further: every such change reduces to adding, since erasing is adding negative pixels. That alone lets a turn back in, as any change is the old canvas plus a difference. What tells them apart is where the difference comes from: a brush's from its player, a turn's from what is already on the canvas. Sound is like the first. Statement 45: an instrument adds light or takes it away, and what it adds depends on its player and not on what is there. Against it: something people feel is an instrument, and can play alone, has to read the canvas.
 
+## Compass and drop (step 528)
+
+`docs/mockups/compass-and-drop.html`. Two instruments, each of which plays by itself on a blank canvas. The **compass** has a point, moved by a tap or a drag from it; a line begun anywhere else goes round the point, at the distance it was begun at. The **drop** swells while it is held and, let go, opens into rings by itself. One is drawn, the other spread.
+
+| | Compass | Drop |
+|---|---|---|
+| The player gives | the point, how wide, from where, how far round | where, and how large, by how long it is held |
+| The instrument decides | that every line curves round a point | all that comes after it is let go |
+| Range | up to the edge, any part of a turn and past a whole one | one ring to six |
+| Scale | an eighth of half the canvas wide, a twelfth of a turn | the same eighth a ring |
+
+The scales are shared, and points keep to a lattice three of those steps apart, so an arc round a drop's middle lies on its rings; with Scale off nothing keeps to anything. Dark light takes away what light adds, and on black does nothing until light comes there. Compass, Drop or Both are shown, and rated, apart.
+
+Computed on the example, before it is shown: the picture is the sum of the two instruments' pictures, and the same in the reverse order, to within the rounding of the numbers it is kept in (under a thousandth), with its darkest place less than nothing. So statement 45 is true of these two by how they are made; whether that is what makes a thing feel like an instrument is what is being asked.
+
+Statement 46: two instruments, each good alone, are better together. Against it: Both is rated no higher than the better of the two alone, or as high with Scale off.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?
