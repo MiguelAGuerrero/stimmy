@@ -3780,7 +3780,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const room = roomIn(root, hooks.registry, inner);
     // In a room of its own it fits that, again as the room changes; so does a component, wherever it goes.
     const fit = (made: Made): Made => (made.fit !== undefined && slotted ? made : slotted || partOf(made) !== undefined ? inRoom(made, level, hooks.registry) : fitted(isArrangement(made) ? plainly(made) : made, room, hooks.registry));
-    const fill = (made: Made, said: string, name?: string) => {
+    const fill = (picked: Made, said: string, name?: string) => {
+      // In a group, or one place alone, there is nothing to fit it between: as large as it is added to the scene.
+      const made = slotted || room > 0 ? picked : byItself(picked, hooks.registry);
       if (replace !== undefined && everySlot && allAlike(level)) {
         const { root: next, key } = inEverySlot(root, inner, fit(made), name);
         if (setRoot(group, next, said) === undefined) {
