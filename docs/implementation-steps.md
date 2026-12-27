@@ -6211,3 +6211,7 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 ### Step 530: beyond radial, and a review
 
 `docs/mockups/beyond-radial.html`: the compass and the drop in six types of composition, radial, mirrored, across a field, along a wave, in a spiral and off center (the owner: both orders of the chords feel the same, and the study had a distinct preference for radial symmetry, which hides whether the instruments harmonize; see them across other types). See "Beyond radial" in `docs/visual-grammar.md`. Checked at 390 px: home, away and the end of each looked at, no errors. One answer: Spiral 4 of 5. And `docs/grammar-review.md`: an independent agent's opinion of the whole record and of a grammar for the app, which the owner asked for, with where Claude agrees and does not.
+
+### Step 531: play a picture
+
+`docs/mockups/play-a-picture.html`: the reviewer's suggestions as a study (the owner): two finished pictures by the compass and the drop, played by touch, the answer going from the finger through its neighbors, each note moving as its instrument does, with two endings told only as A and B, and how tense one is before and after. See "Play a picture" in `docs/visual-grammar.md`. Checked at 390 px by tap, hold and drag: all comes back to rest, the endings' speeds are each other's in reverse, answers are kept when it is opened again. No answers yet.

@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Play a picture</title>
+<meta name="claude:search" content="A finished picture made by a compass and a drop, played by touch: a change starts under the finger and travels through its neighbors. Two pictures, one with no symmetry, and two endings, A and B, told apart only by how they feel.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Play a picture").
+  Two finished pictures by the compass and the drop, Spiral and Field. A touch plays the notes nearest it first and then their neighbors, each by its own instrument's rule: an arc slides along its circle, a drop swells and its rings open. Let go, all of it comes back to where it was.
+  A and B are the two ways back. Both go as far, take as long and have the same speeds, in the opposite order: one is quick and then ever slower, the other slow and then ever quicker, and stops dead. Which letter is which is drawn by lot on each device and goes with the answers.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #0a0b16; --ink: #ece8f4; --line: #45475f; --lit: #f0b03c; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 520px; margin: 0 auto; padding: 8px 16px 32px; }
+  h1 { font-size: 20px; line-height: 1.2; font-weight: 600; margin: 0 0 8px; }
+  #sheet { position: relative; aspect-ratio: 1; border: 1px solid var(--line); margin: 0 0 8px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #sheet canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #minute { height: 4px; border-radius: 2px; background: var(--line); margin: 0 0 8px; overflow: hidden; } #minute i { display: block; height: 100%; width: 100%; background: var(--ink); transform: scaleX(0); transform-origin: left; }
+  #what { grid-template-columns: 56px 56px; }
+  #what button { height: 56px; } #what .picture { padding: 0; } #what canvas { display: block; width: 100%; aspect-ratio: 1; border-radius: 10px; }
+  #what .picture[aria-pressed=true] { background: none; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 8px; align-items: center; }
+  .rate { grid-template-columns: 104px; }
+  button { font: inherit; color: inherit; background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 48px; padding: 0 4px; cursor: pointer; touch-action: manipulation; }
+  button[aria-pressed=true] { background: var(--lit); border-color: var(--lit); color: #17130a; }
+  button:disabled { opacity: 0.35; cursor: default; }
+  button i { display: block; margin: 0 auto; border-radius: 50%; background: currentColor; }
+  p { margin: 0; min-height: 24px; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Play a picture</h1>
+  <div id="sheet" role="img" aria-label="The canvas"><canvas id="light"></canvas></div>
+  <div id="minute" role="progressbar" aria-label="A minute of playing" aria-valuemin="0" aria-valuemax="60"><i></i></div>
+  <div class="set" id="what" role="group" aria-label="Picture and ending"></div>
+  <div class="set rate" id="before" role="group" aria-label="Tense before"><span>Tense before</span></div>
+  <div class="set rate" id="after" role="group" aria-label="Tense after"><span>Tense after</span></div>
+  <div class="set rate" id="more" role="group" aria-label="Want more"><span>Want more</span></div>
+  <div class="set"><button id="send" hidden>Send to Claude</button></div>
+  <p id="said" role="status"></p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id), TURN = Math.PI * 2, U = 1 / 8, KEY = "play-a-picture";
+const COLORS = { ember: [14, 46, 95], sea: [196, 160, 80], ice: [214, 190, 35] };
+
+let mine = { piece: "Spiral", letter: "A", settles: Math.random() < 0.5 ? "A" : "B", tries: {} };
+try { mine = { ...mine, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* Begins as it is. */ }
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* Not kept. */ } };
+keep();
+const tried = () => (mine.tries[`${mine.piece}, ${mine.letter}`] ??= { seconds: 0, touches: 0 });
+
+// ---- the pictures, as they ended in "Beyond radial". Places are in steps of U from the middle, up is up; angles are clock hours
+const drop = (at, size, color = "sea") => ({ kind: "drop", place: at, size, color });
+const arc = (at, far, middle, hours, color = "ember", shape = "swell") => ({ kind: "arc", place: at, far, middle, hours, color, shape });
+const thin = (n, by = 1) => ({ ...n, far: n.far + by, hours: n.hours * 0.72, shape: "light" });
+// Quarter turns, each larger than the last and each going on from where the one before it ended.
+function spiral(least) {
+  const out = []; let far = least, hour = 9, x = 0, y = 0;
+  for (let i = 0; i < 6; i++) { out.push(arc([x, y], far, hour + 1.5, 3, "ember", "even")); hour += 3; const next = far * 1.618, a = (hour * TURN) / 12; x -= (next - far) * Math.sin(a); y -= (next - far) * Math.cos(a); far = next; }
+  const pts = out.flatMap((n) => [0, 1, 2, 3].map((k) => { const a = ((n.middle - 1.5 + k) * TURN) / 12; return [n.place[0] + n.far * Math.sin(a), n.place[1] + n.far * Math.cos(a)]; })), middle = [0, 1].map((d) => (Math.min(...pts.map((q) => q[d])) + Math.max(...pts.map((q) => q[d]))) / 2);
+  return out.map((n) => ({ ...n, place: n.place.map((v, d) => v - middle[d]) }));
+}
+const COILED = spiral(0.72), FIELD = [-5, -2.5, 0, 2.5].flatMap((y, j) => (j % 2 ? [-2.5, 2.5] : [-5, 0, 5]).map((x) => [x, y]));
+const PICTURES = {
+  Spiral: [...COILED.slice(1).map((n) => { const a = (n.middle * TURN) / 12; return drop([n.place[0] + 0.56 * n.far * Math.sin(a), n.place[1] + 0.56 * n.far * Math.cos(a)], n.far * 0.36); }), ...COILED, ...COILED.slice(3).map((n) => ({ ...thin(n, 0.6), hours: 3 }))],
+  Field: [...FIELD.map((p) => drop(p, 1)), ...FIELD.map((p) => arc(p, 2.5, 0, 6)), ...[-5, 0, 5].map((x) => arc([x, 5], 2.5, 0, 6, "ember", "light")), ...[-5, 0, 5].map((x) => drop([x, 5], 1, "ice"))],
+};
+const SHAPES = { swell: (x) => 0.25 + 0.75 * Math.sin(Math.PI * x) ** 1.5, light: () => 0.12, even: () => 0.55 };
+for (const notes of Object.values(PICTURES)) for (const n of notes) {
+  n.at = [n.place[0] * U, -n.place[1] * U];
+  if (n.kind === "arc") { n.far *= U; n.from = ((n.middle - n.hours / 2 - 3) * TURN) / 12; n.sweep = (n.hours * TURN) / 12; n.touch = Float32Array.from({ length: 33 }, (_, k) => SHAPES[n.shape](k / 32)); }
+}
+
+// ---- the answer. A touch is where it was, when it began and how long it lasted; what a note does is worked out from the touches alone
+const CROSSES = 0.55, NEAR = 0.6, TAP = 0.25, GATHERS = 2.2, BACK = 2.8, BEND = 3, SLIDES = 0.5, SWELLS = 0.4;
+const eased = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+const gathered = (s) => 0.35 * eased(s / TAP) + 0.65 * eased((s - TAP) / GATHERS);
+const WAYS = { settles: (x) => (1 - x) ** BEND, stops: (x) => 1 - x ** BEND };
+const wayNow = () => (mine.letter === mine.settles ? "settles" : "stops");
+const played = (s, lasted, way) => (s <= 0 ? 0 : s <= lasted ? gathered(s) : s < lasted + BACK ? gathered(lasted) * WAYS[way]((s - lasted) / BACK) : 0);
+function fromNote(n, x, y) {
+  const dx = x - n.at[0], dy = y - n.at[1], d = Math.hypot(dx, dy);
+  if (n.kind === "drop") return Math.max(0, d - n.size * U);
+  if ((((Math.atan2(dy, dx) - n.from) % TURN) + TURN) % TURN <= n.sweep) return Math.abs(d - n.far);
+  return Math.min(...[n.from, n.from + n.sweep].map((a) => Math.hypot(dx - n.far * Math.cos(a), dy - n.far * Math.sin(a))));
+}
+let touches = [];
+function begin(x, y, now) { const notes = PICTURES[mine.piece], t = { x, y, began: now, lasted: Infinity, apart: notes.map((n) => fromNote(n, x, y)) }; touches.push(t); return t; }
+const finish = (t, now) => { t.lasted = Math.max(TAP, now - t.began); };
+const amount = (i, now) => Math.tanh(touches.reduce((sum, t) => sum + played(now - t.began - t.apart[i] * CROSSES, t.lasted, wayNow()) * Math.exp(-t.apart[i] / NEAR), 0));
+
+// ---- the light: a sum, kept in numbers that may be less than nothing
+const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const rgb = (h, s, l = 60) => { const a = (s / 100) * Math.min(l / 100, 1 - l / 100); return [0, 8, 4].map((n) => { const k = (n + h / 30) % 12; return linear(l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))); }); };
+const TINTS = Object.fromEntries(Object.entries(COLORS).map(([name, [a, b, s]]) => [name, [rgb(a, s), rgb(b, s)]]));
+const gl = $("light").getContext("webgl2", { antialias: false, alpha: false, preserveDrawingBuffer: true });
+const sums = gl && (gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"));
+const made = (fragment, vertex) => { const p = gl.createProgram(); for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) { const s = gl.createShader(type); gl.shaderSource(s, `#version 300 es\nprecision highp float;\n${text}`); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); } gl.linkProgram(p); return { p, at: (name) => gl.getUniformLocation(p, name) }; };
+let laid, seen, W = 0, kept = null, live = null;
+if (sums) {
+  laid = made(`
+    in vec2 at; out vec4 light; uniform vec2 middle; uniform vec3 one, two; uniform float kind, far, from, sweep, open, size, space, sign_;
+    const float TURN = 6.28318530718;
+    uniform float touch[33];
+    float weight(float share) { float x = clamp(share, 0.0, 1.0) * 32.0; int i = int(min(31.0, floor(x))); return mix(touch[i], touch[i + 1], x - float(i)); }
+    float line(float d, float w) { float wide = exp2((w - 0.5) * 3.2); return (0.45 + 0.8 * w) * (exp(-d * d / (0.0001 * wide)) + 0.22 * exp(-d * d / (0.0016 * wide))); }
+    void main() {
+      vec2 p = at - middle; float away = length(p), much = 0.0, tint = 0.0;
+      if (kind < 0.5) {
+        float all = abs(sweep), way = sweep < 0.0 ? -1.0 : 1.0, round_ = mod((atan(p.y, p.x) - from) * way, TURN), end = from + sweep;
+        for (int k = 0; k < 24; k++) { // Once for every time round.
+          float before = float(k) * TURN, a = before + round_; if (before > all) break;
+          if (a <= all) much += line(abs(away - far), weight(a / max(all, 0.0001)));
+          else { float d = length(p - far * vec2(cos(end), sin(end))), w = weight(1.0); if (k == 0) { float first = length(p - far * vec2(cos(from), sin(from))); if (first < d) { d = first; w = weight(0.0); } } much += line(d, w); }
+        }
+        tint = 0.5 - 0.5 * cos(round_);
+      } else if (open <= 0.0) { float wide = 0.012 + 0.009 * size; much = exp(-away * away / (wide * wide)); }
+      else { float x = away / (space * open), last = size / space + 0.5; float wave = 0.5 + 0.5 * cos(TURN * x); tint = clamp(x / last, 0.0, 1.0); much = x < last ? wave * wave * pow(1.0 - x / last, 0.7) * 0.62 : 0.0; }
+      light = vec4(mix(one, two, tint) * much * sign_, 1.0);
+    }`, `uniform vec4 box; out vec2 at; void main() { vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); at = mix(box.xy, box.zw, c); gl_Position = vec4(at.x, -at.y, 0.0, 1.0); }`);
+  seen = made(`in vec2 at; out vec4 color; uniform sampler2D sum;
+    void main() { vec3 c = max(vec3(0.0), texture(sum, at).rgb) * 1.5; float most = max(c.r, max(c.g, c.b)), shown = 1.0 - exp(-most); c = most > 0.0 ? c / most * shown : c; c = mix(c, vec3(shown), 0.35 * smoothstep(0.75, 1.0, shown));
+      c += vec3(0.0024, 0.0027, 0.0065); color = vec4(mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)), 1.0); }`,
+    `out vec2 at; void main() { vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); at = c; gl_Position = vec4(c * 2.0 - 1.0, 0.0, 1.0); }`);
+  gl.bindVertexArray(gl.createVertexArray());
+} else $("said").textContent = "This browser can't show this page";
+const sheetOf = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, W, W); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return { t, f }; };
+function lay(n, much) {
+  const arc = n.kind === "arc", wide = (n.size ?? 0) * U * (1 + SWELLS * much), space = wide / Math.max(1, Math.round(n.size ?? 1)), reach = arc ? n.far + 0.2 : wide + space / 2 + 0.01, [x, y] = n.at, [one, two] = TINTS[n.color];
+  gl.useProgram(laid.p); gl.uniform4f(laid.at("box"), x - reach, y - reach, x + reach, y + reach); gl.uniform2f(laid.at("middle"), x, y); gl.uniform3fv(laid.at("one"), one); gl.uniform3fv(laid.at("two"), two);
+  for (const [name, v] of Object.entries({ kind: arc ? 0 : 1, far: n.far ?? 0, from: arc ? n.from + Math.min(Math.PI, SLIDES / n.far) * much : 0, sweep: n.sweep ?? 0, open: 1, size: wide, space, sign_: 1 })) gl.uniform1f(laid.at(name), v);
+  if (arc) gl.uniform1fv(laid.at("touch"), n.touch);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+function draw(now) {
+  const w = Math.round($("sheet").clientWidth * Math.min(2, devicePixelRatio)); if (!w) return;
+  if (w !== W) { if (live) { gl.deleteTexture(live.t); gl.deleteFramebuffer(live.f); } W = $("light").width = $("light").height = w; live = sheetOf(); }
+  gl.viewport(0, 0, W, W); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.clearColor(0, 0, 0, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, live.f); gl.clear(gl.COLOR_BUFFER_BIT);
+  PICTURES[mine.piece].forEach((n, i) => lay(n, amount(i, now)));
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.BLEND); gl.useProgram(seen.p); gl.bindTexture(gl.TEXTURE_2D, live.t); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+// ---- the hand. Dragged, a finger lets go of where it was and takes hold where it is
+const STEP = 0.09, fingers = new Map(), clock = () => performance.now() / 1000;
+const placeOf = (e) => { const b = $("sheet").getBoundingClientRect(); return [((e.clientX - b.left) / b.width) * 2 - 1, ((e.clientY - b.top) / b.height) * 2 - 1]; };
+$("sheet").addEventListener("pointerdown", (e) => { $("sheet").setPointerCapture(e.pointerId); fingers.set(e.pointerId, begin(...placeOf(e), clock())); tried().touches++; shown(); });
+$("sheet").addEventListener("pointermove", (e) => { const t = fingers.get(e.pointerId); if (!t) return; const [x, y] = placeOf(e); if (Math.hypot(x - t.x, y - t.y) < STEP) return; finish(t, clock()); fingers.set(e.pointerId, begin(x, y, clock())); });
+for (const kind of ["pointerup", "pointercancel"]) $("sheet").addEventListener(kind, (e) => { const t = fingers.get(e.pointerId); if (t) finish(t, clock()); fingers.delete(e.pointerId); keep(); });
+
+// ---- the controls
+function write(g, n, x, y, s, k, much) {
+  const [a, , full] = COLORS[n.color], X = x + n.at[0] * s, Y = y + n.at[1] * s; g.globalAlpha = much; g.strokeStyle = `hsl(${a} ${full}% 68%)`;
+  if (n.kind === "drop") { const many = Math.max(1, Math.round(n.size)); g.lineWidth = k; for (let i = 1; i <= many; i++) { g.beginPath(); g.arc(X, Y, ((i * n.size) / many) * U * s, 0, TURN); g.stroke(); } }
+  else for (let i = 0; i < 12; i++) { const a0 = n.from + (n.sweep * i) / 12, a1 = n.from + (n.sweep * (i + 1.15)) / 12; g.lineWidth = (0.6 + 2.6 * SHAPES[n.shape]((i + 0.5) / 12)) * k; g.beginPath(); g.arc(X, Y, n.far * s, a0, a1, n.sweep < 0); g.stroke(); }
+}
+const button = (into, text, what) => { const b = document.createElement("button"); if (text) b.textContent = text; b.addEventListener("click", () => { what(); $("said").textContent = ""; keep(); shown(); }); $(into).append(b); return b; };
+const pressed = [], choice = (into, text, is, what) => { const b = button(into, text, what); pressed.push([b, is]); return b; };
+const fresh = () => { touches = []; fingers.clear(); };
+for (const name of Object.keys(PICTURES)) {
+  const b = choice("what", "", () => mine.piece === name, () => { mine.piece = name; fresh(); }), c = document.createElement("canvas"); c.width = c.height = 156; b.className = "picture"; b.append(c); b.setAttribute("aria-label", name);
+  for (const n of PICTURES[name]) write(c.getContext("2d"), n, 78, 78, 74, 2.2, 1);
+}
+for (const letter of ["A", "B"]) choice("what", letter, () => mine.letter === letter, () => { mine.letter = letter; fresh(); });
+const later = [];
+for (const [row, text] of [["before", "Tense before"], ["after", "Tense after"], ["more", "Want more"]]) for (let i = 1; i <= 5; i++) {
+  const b = choice(row, "", () => (tried()[row] ?? 0) >= i, () => { tried()[row] = i; }), dot = document.createElement("i"); dot.style.width = dot.style.height = `${5 + i * 5}px`; b.append(dot); b.setAttribute("aria-label", `${text}, ${i} of 5`); if (row !== "before") later.push(b);
+}
+function shown() { for (const [b, is] of pressed) b.setAttribute("aria-pressed", String(!!is())); for (const b of later) b.disabled = !tried().touches; }
+
+let was = 0;
+function frame(ms) {
+  const dt = Math.min(0.1, (ms - was) / 1000), now = clock(); was = ms;
+  touches = touches.filter((t) => now - t.began < t.lasted + BACK + 2 * CROSSES + 1);
+  if (touches.length) { const t = tried(); t.seconds += dt; $("minute").setAttribute("aria-valuenow", String(Math.min(60, Math.round(t.seconds)))); }
+  $("minute").firstElementChild.style.transform = `scaleX(${Math.min(1, tried().seconds / 60)})`;
+  draw(now); requestAnimationFrame(frame);
+}
+$("light").addEventListener("webglcontextlost", (e) => e.preventDefault()); $("light").addEventListener("webglcontextrestored", () => location.reload());
+shown(); if (sums) requestAnimationFrame(frame);
+// For checking it from outside.
+window.study = { get mine() { return mine; }, get touches() { return touches; }, PICTURES, WAYS, played, amount, begin, finish, clock, BACK, TAP };
+(async () => {
+  let db = null; try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  $("send").hidden = false;
+  $("send").addEventListener("click", async () => { $("said").textContent = "Sending"; try { await db.doc(`answers/${Date.now()}`).set({ sent: new Date().toISOString(), settles: mine.settles, tries: mine.tries }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Not sent"; } });
+})();
+</script>
+</body>
+</html>

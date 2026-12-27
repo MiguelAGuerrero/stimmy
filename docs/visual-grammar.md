@@ -684,6 +684,20 @@ The owner's one rating so far: Spiral, both players, 4 of 5. It has no symmetry,
 
 An independent review of all of this, and what it would do: `docs/grammar-review.md`.
 
+## Play a picture (step 531)
+
+The owner: how do the reviewer's suggestions become a case study? `docs/mockups/play-a-picture.html`: the compass and the drop compose a picture, and then it is played. Two of them, finished: Spiral, which has no symmetry and was rated 4, and Field, which repeats.
+
+- **Touch.** A tap does a third of what a long hold does; a hold gathers for some two seconds; a drag leaves a wake.
+- **Answer.** It begins at the notes nearest the finger and goes on through their neighbors, weaker as it goes. Each moves by its own instrument's rule: an arc slides along its circle, a drop swells and its rings open.
+- **Ending.** A and B are the two ways back. They go as far, take as long (2.8 s) and have the same speeds in the opposite order: one quick and then ever slower, the other slow and then ever quicker, stopping dead. Which is which is drawn by lot and sent with the answers. They do not spend the same time far from rest: the one that stops stays out longer.
+
+Asked of each of the four: how tense before, how tense after, and whether more is wanted, with the time played and the number of touches kept.
+
+Statement 50: an answer that settles calms more than one that stops short. Against it: the two leave one as tense. Statement 51: a picture with no symmetry is as good to play as one that repeats. Against it: Field is wanted more, whatever the ending.
+
+Left for after: the trace, what stays of a touch, so that one thing changes at a time; the same again on other days; and other people.
+
 ## Every instrument so far, against the two tests
 
 The owner asked for all of them to be held to the refined definition: it can be played by itself, given ink; and what it puts on the canvas comes from its player and not from what is there (statement 45). Judged from their rules as written here, not by playing them again.
