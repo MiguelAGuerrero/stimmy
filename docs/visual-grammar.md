@@ -817,6 +817,8 @@ The owner also found that where the marks come into view it "feels very discrete
 
 The owner, of the crowd as it was before: "there is definitely a felt difference between the discrete removal of those shapes versus a continuous fading over time. It's almost as if each discrete step is itself a mini peak." A thought, not a rule. If it holds, energy is not only how much there is, which is how every study so far has reckoned it, but also how suddenly it changes, less as well as more; and it is on two levels, the long shape and the small peaks inside it. Two instruments could then agree on one level and not on the other. Proposed, not built: one fade, smooth, in even steps, and in steps that come further apart.
 
+**Answers (one person, once, after the fixes).** The shape was picked twelve times of twelve: six of six with the peaks together, and six of six with the peak moved, by 0.3, 0.6 and 1 second alike. By guessing that would come about once in four thousand. Statement 60 has support, and "peak alignment", which Synonyms seemed to say, was not what carried here. No distance tried was worth a change of shape, so the number looked for was not found: it is over a second, or there is none. The clips are seen one after another, where a second's shift is hard to notice; side by side it may count for much. So shape may be how a structure is known, and the moment how two are felt to be together. The second half is not tested. Clips were shown again 48 times in twelve rounds, most often in the first.
+
 ## Falling into place (step 540)
 
 `docs/mockups/falling-into-place.html`. The owner, after Around the peak: "we're applying this over simple transforms and over simple objects. I have yet to see a complex composition arise and feel coherent over time", and the way things are arranged on the canvas "is still just as important". So a piece and not a test: 32 seconds, silent, ink on paper, no radial symmetry. The finished picture was composed first: a sun off to one side, sizes that go down from it, hills whose bands cross under a stone, stems that lean to the sun, seeds along one line that runs through everything and ends on the sun's rim, and empty paper.
@@ -824,6 +826,8 @@ The owner, of the crowd as it was before: "there is definitely a felt difference
 The guess, statement 61: a peak in time is the moment things fall into place in space. How unsettled the picture is rises through each of three phrases and is gone at its arrival, and everything reads it: the bands come apart, the stems lean away, the rounds stand off. The arrivals are at 8 s (hills and a stone), 16.5 s (stems and an ochre round beside a place left empty) and 26 s (the sun in that place, the line met with its rim, the seeds settling after).
 
 Any moment can be paused and marked Works or Doesn't. Against it: marks that say Doesn't at the arrivals and rests, or it feeling like parts and not one thing. What it cannot say: whether the arrivals matter, since there is no version without them. The next step, if this one holds, is the same piece with things landing on the peaks, off them, and at random.
+
+**Answers (one person, once).** Three marks, all Works, all made while it played: 8.5, 17 and 26.4 s, each about half a second after an arrival. The owner had been told when the arrivals were, so this fits statement 61 and does not test it. Nothing was marked while paused, and nothing Doesn't.
 
 ## What research says
 
