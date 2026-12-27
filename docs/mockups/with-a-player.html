@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>With a player</title>
+<meta name="claude:search" content="Four short silent studies played by touch, in ink on paper: tap, press, hold and let go. Each has three unnamed versions that answer the hand differently, and one is picked. At the end it says what each version did.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Studies for the visual grammar: can it handle a player? (docs/player-studies.md)
+  A score knows when its peaks are; a player does not say. Each study asks one thing a player raises, in three versions in an order by lot, not named until the end:
+  1 Touch: does the picture take the touch's own shape, only its moment, or its shape late?
+  2 Landing: held, the picture comes apart. Does it fall into place on letting go, ease back, or land at a moment of its own?
+  3 Company: a second instrument plays its own part, plays along, or listens and answers.
+  4 Tapping: does each tap count by itself, do taps add up, or both?
+  Gestures are Stimmy's (web/ui/gestures.ts): a touch acts at once, is a hold after 0.25 s, every finger is its own, and sliding up is stronger.
+  Everything between "the model" and "the pictures" is worked out in fixed steps and reads no page, so test/player-studies.test.ts can play it.
+-->
+<style>
+  :root { color-scheme: light; --paper: #f3ebdc; --sheet: #faf5ea; --ink: #2e2a3c; --rule: #c9bda6; --quiet: #675e55; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.4 ui-serif, Georgia, "Times New Roman", serif; overflow-x: clip; }
+  main { max-width: 520px; margin: 0 auto; padding: 8px 16px 24px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 4px; }
+  h1 { font-size: 22px; line-height: 1.2; font-weight: 600; margin: 0; }
+  #count { color: var(--quiet); font-variant-numeric: tabular-nums; }
+  p { margin: 0 0 8px; }
+  canvas { display: block; width: min(100%, max(240px, (100svh - 262px) * 0.8)); margin: 0 auto 8px; aspect-ratio: 4 / 5; background: var(--sheet); border-radius: 4px; box-shadow: 0 1px 2px #5a46281f, 0 8px 24px #5a46281a; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 8px; }
+  button { font: inherit; color: inherit; background: none; border: 1.5px solid var(--rule); border-radius: 4px; min-height: 48px; padding: 0 4px; cursor: pointer; touch-action: manipulation; }
+  button[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: var(--sheet); }
+  button:disabled { opacity: 0.35; cursor: default; }
+  h2 { font-size: 18px; margin: 16px 0 4px; } li[data-picked=true] { font-weight: 700; } ul { margin: 0; padding: 0 0 0 20px; }
+  #said { min-height: 24px; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1 id="name"></h1><span id="count" role="status"></span></header>
+  <div id="test">
+    <p id="how"></p>
+    <canvas id="sheet" tabindex="0" role="img" aria-label="The picture. Touch it, or hold the space bar."></canvas>
+    <div class="set" id="versions" role="group" aria-label="Version"></div>
+    <p id="ask"></p>
+    <div class="set" id="pick"></div>
+  </div>
+  <div id="after" hidden><div id="list"></div><div class="set" id="last" style="margin-top:16px"></div></div>
+  <p id="said" role="status"></p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id), KEY = "with-a-player";
+// ---- the model
+const TURN = Math.PI * 2, { min, max, sin, cos, hypot, atan2, sqrt, exp, PI } = Math;
+const clamp = (x) => max(0, min(1, x)), mix = (a, b, x) => a + (b - a) * x, soft = (a, b, t) => { const x = clamp((t - a) / (b - a)); return x * x * (3 - 2 * x); };
+const lot = (i, by = 12.9898) => { const v = sin(i * by + 4.1) * 43758.5453; return v - Math.floor(v); };
+const HOLD = 0.25, QUICK = 0.12, SLOW = 1.6, BUILD = 2.4, LATE = 0.4, SNAP = 0.35; // Seconds.
+const lands = (since) => { const x = since / SNAP; return x <= 0 ? 0 : x < 1 ? x * x * (2 - x) : 1 + 0.07 * exp(-(since - SNAP) * 3.2) * sin((since - SNAP) * 9); }; // From nothing to there: fast, a little past, and still.
+const strong = (f) => max(0.35, min(1, 0.75 + 0.5 * (f.rise ?? 0)));
+
+// How much energy a touch gives, from when it came down and went up. It is never nothing on landing, so the hand is answered at once.
+const pressed = (f, age) => 0.3 * soft(0, 0.08, age) + 0.7 * clamp((age - 0.08) / BUILD) ** 1.5 * (1 - 0.05 * (1 - cos(max(0, age - BUILD) * 1.6)));
+function shaped(f, now) { // A tap snaps up and has a long tail; a hold builds, and drops when let go.
+  const age = now - f.down; if (age < 0) return 0; if (f.up === null || now < f.up) return strong(f) * pressed(f, age);
+  const held = f.up - f.down, since = now - f.up, had = pressed(f, held);
+  if (held < HOLD) { const top = 0.85; return strong(f) * (since < QUICK ? mix(had, top, soft(0, QUICK, since)) : top * clamp(1 - (since - QUICK) / SLOW) ** 2); }
+  return strong(f) * had * clamp(1 - since / 0.3) ** 2;
+}
+function momentary(f, now) { const age = now - f.down; return age < 0 ? 0 : strong(f) * 0.85 * (age < QUICK ? soft(0, QUICK, age) : clamp(1 - (age - QUICK) / SLOW) ** 2); } // The same for every touch.
+const over = (f, now, late = 0) => f.up !== null && now - late - max(f.up, f.down + QUICK) > SLOW + QUICK;
+const together = (list, of) => 1 - list.reduce((left, f) => left * (1 - of(f)), 1); // Fingers add, never past all there is.
+
+const STUDIES = [
+  { id: "touch", name: "Touch", how: "Tap it, then press and hold for a few seconds and let go. Try both in each version.", ask: "Which one moves the way your finger does?", kinds: { shape: "Took the shape of your touch: a tap snaps and trails off, a hold builds and drops", moment: "Took only the moment you landed, and did the same thing every time", late: "Took the shape of your touch, 0.4 seconds late" } },
+  { id: "landing", name: "Landing", how: "Press and hold until the picture comes apart, then let go.", ask: "In which one do you put the picture back together?", kinds: { snap: "Fell into place as you let go", ease: "Drifted back over 2.4 seconds", own: "Fell into place at a moment of its own, up to 1.7 seconds later" } },
+  { id: "company", name: "Company", how: "The round marks are yours: tap a few, hold one, then pause. The bands are someone else.", ask: "Which one is playing with you?", kinds: { own: "Kept to its own part and never heard you", along: "Did what you did as you did it", answer: "Listened, then answered with your own phrase" } },
+  { id: "tapping", name: "Tapping", how: "Tap over and over, for as long as you like, then stop and watch.", ask: "Which one would you keep tapping?", kinds: { each: "Each tap was its own small peak", sum: "Taps added up to one slow swell", both: "Each tap was a small peak, and they added up to a swell" } },
+];
+function play(study, kind) { // One study being played: told of fingers, stepped, and read by its picture.
+  const s = { study, kind, now: 0, fingers: [], u: 0, from: 0, let: -9, wait: 0, lets: 0, heard: [], saying: [], next: null, sum: 0, last: -9, blades: Array.from({ length: 15 }, () => ({ x: 0, v: 0 })), hits: [], at: { x: 0, y: 0 } };
+  const down = () => s.fingers.filter((f) => f.up === null);
+  s.press = (id, x, y) => { const f = { id, x, y, down: s.now, up: null, rise: 0 }; s.fingers.push(f); s.at = { x, y }; if (s.fingers.length > 24) s.fingers.splice(s.fingers.findIndex((o) => o.up !== null), 1);
+    if (study === "company") s.heard.push(f); if (study === "tapping") { s.sum += (1 - s.sum) * 0.05; s.last = s.now; s.hits.push({ x, at: s.now }); if (s.hits.length > 24) s.hits.shift(); } };
+  s.move = (id, x, y, rise) => { const f = down().find((o) => o.id === id); if (f) { f.x = x; f.y = y; f.rise = rise; s.at = { x, y }; } };
+  s.lift = (id) => { const f = down().find((o) => o.id === id); if (!f) return; f.up = s.now; if (study === "landing" && !down().length) { s.from = s.u; s.let = s.now; s.wait = kind === "own" ? 0.5 + 1.2 * lot(++s.lets, 7.7) : 0; } };
+  s.step = (dt) => {
+    s.now += dt; const now = s.now, held = down(); s.fingers = s.fingers.filter((f) => !over(f, now, LATE));
+    if (study === "landing") {
+      if (held.length) { const age = now - max(...held.map((f) => f.down)); s.u += (1 - s.u) * dt * (age < 0.1 ? 2.6 : 0.62 + 0.2 * max(...held.map((f) => f.rise))); }
+      else { const since = now - s.let - s.wait; s.u = kind === "ease" ? s.from * (1 - soft(0, 2.4, since)) : s.from * (1 - lands(since)); }
+    }
+    if (study === "company" && kind === "answer") {
+      const quiet = !held.length && s.heard.length && now - max(...s.heard.map((f) => f.up)) > 0.45, full = s.heard.length > 1 && (s.heard.length >= 5 || now - s.heard[0].down > 3); // One who never pauses is answered anyway.
+      if (quiet || full) { const ended = s.heard.filter((f) => f.up !== null); if (ended.length) { const t0 = ended[0].down; s.next = ended.map((f) => ({ after: f.down - t0, held: min(3, f.up - f.down), rise: f.rise })); s.heard = s.heard.filter((f) => f.up === null); } }
+      s.saying = s.saying.filter((f) => !over(f, now));
+      if (s.next && s.saying.every((f) => now > f.up + 0.3)) { s.saying.push(...s.next.map((n) => ({ down: now + n.after, up: now + n.after + n.held, rise: n.rise }))); s.next = null; }
+    }
+    if (study === "tapping") {
+      if (held.length) { s.sum += (1 - s.sum) * dt * 0.12; s.last = now; }
+      const still = now - s.last; if (still > 0.7) s.sum *= exp(-dt * 0.45 * soft(0.7, 2.5, still));
+      s.blades.forEach((b, i) => { const home = -1 + (2 * i) / 14; let push = 0; for (const hit of s.hits) { const away = home - hit.x, t = now - hit.at - Math.abs(away) * 0.28; if (t >= 0 && t < 0.07) push += (away < 0 ? -1 : 1) * 46 * exp(-Math.abs(away) * 1.1); } b.v += (push - 90 * b.x - 7 * b.v) * dt; b.x = max(-1, min(1, b.x + b.v * dt)); });
+    }
+  };
+  s.energy = () => study !== "touch" ? together(s.fingers, (f) => shaped(f, s.now)) : together(s.fingers, (f) => kind === "moment" ? momentary(f, s.now) : shaped(f, s.now - (kind === "late" ? LATE : 0)));
+  s.other = () => { if (kind === "along") return s.energy(); if (kind === "answer") return together(s.saying, (f) => shaped(f, s.now)); const t = s.now % 3.4; return max(shaped({ down: 0.3, up: 0.4, rise: 0 }, t), shaped({ down: 1.3, up: 2.7, rise: 0.2 }, t)); };
+  s.swell = () => (kind === "each" ? 0.3 : s.sum); s.lean = (i) => (kind === "sum" ? 0 : s.blades[i].x);
+  return s;
+}
+
+// ---- the pictures
+// ---- the finished picture, on a sheet from -1 to 1 across and -1.25 to 1.25 down. Sizes go down by the golden ratio.
+const BLUE = "#5b9fc4", OCHRE = "#eda84f", ROSE = "#e0667c", INDIGO = "#4a4080";
+const SUN = { x: 0.36, y: -0.4, r: 0.4 }, ROUND = { x: -0.03, y: 0.03, r: 0.2 }, STONE = { x: 0.13, y: 0.735, r: 0.1 };
+const HILLS = [ // Bands about a far centre: how far out, how wide, from where to where across, in which ink.
+  { x: -0.55, y: 2.75, bands: [[2.0, 0.12], [1.85, 0.085], [1.735, 0.055], [1.65, 0.034]], from: -1.03, to: 0.62, ink: BLUE },
+  { x: 1.0, y: 2.5, bands: [[1.85, 0.1], [1.72, 0.07], [1.62, 0.045]], from: 1.03, to: -0.3, ink: OCHRE },
+];
+const RIM = 0.3, COIL = [[-1.72, 0.65], [-1.15, 0.6], [-0.62, 0.535], [-0.12, 0.45]].map(([a, r]) => [SUN.x + r * cos(a), SUN.y + r * sin(a)]), WAY = [[1.12, 0.52], [0.62, 0.74], [0.13, 0.735], [-0.34, 0.9], [-0.76, 0.6], [-0.86, 0.1], [-0.68, -0.44], [-0.26, -0.87], ...COIL, [SUN.x + SUN.r * cos(RIM), SUN.y + SUN.r * sin(RIM)]];
+const LINE = []; { // The line's points, evenly along it.
+  const raw = []; for (let i = 0; i < WAY.length - 1; i++) { const p = [WAY[max(0, i - 1)], WAY[i], WAY[i + 1], WAY[min(WAY.length - 1, i + 2)]]; for (let k = 0; k < 40; k++) { const u = k / 40, at = (n) => 0.5 * (2 * p[1][n] + (p[2][n] - p[0][n]) * u + (2 * p[0][n] - 5 * p[1][n] + 4 * p[2][n] - p[3][n]) * u * u + (3 * p[1][n] - p[0][n] - 3 * p[2][n] + p[3][n]) * u ** 3); raw.push([at(0), at(1)]); } } raw.push(WAY.at(-1));
+  const far = [0]; for (let i = 1; i < raw.length; i++) far.push(far[i - 1] + hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]));
+  for (let i = 0, k = 0; i <= 300; i++) { const d = (far.at(-1) * i) / 300; while (k < far.length - 2 && far[k + 1] < d) k++; const u = (d - far[k]) / (far[k + 1] - far[k]); LINE.push([mix(raw[k][0], raw[k + 1][0], u), mix(raw[k][1], raw[k + 1][1], u)]); }
+}
+const online = (s) => { const x = clamp(s) * 300, i = min(299, Math.floor(x)), a = LINE[i], b = LINE[i + 1], turn = atan2(b[1] - a[1], b[0] - a[0]); return [mix(a[0], b[0], x - i), mix(a[1], b[1], x - i), turn]; };
+const near = (x, y) => { let best = 0, d = 9; LINE.forEach((p, i) => { const e = hypot(p[0] - x, p[1] - y); if (e < d) { d = e; best = i / 300; } }); return best; };
+const REST = [near(STONE.x, STONE.y), near(-0.68, -0.44), 1]; // Where the line is at each arrival.
+const STEMS = [[-0.93, 0.5], [-0.8, 0.86], [-0.66, 1.1], [-0.53, 0.94], [-0.41, 0.66], [-0.28, 0.42]].map(([x, tall], i) => ({ x, tall, y: 2.75 - sqrt(4.1 - (x + 0.55) ** 2), i, late: [0.3, 0.1, 0, 0.12, 0.24, 0.36][i] }));
+const SEEDS = Array.from({ length: 40 }, (_, i) => { const u = (i + 0.5) / 40, s = mix(REST[1] - 0.05, 0.86, u ** 1.15), [x, y, turn] = online(s), off = [-1, 0.55, -0.45, 1, 0.3, -0.75, 0.75, -0.25][i % 8] * mix(0.17, 0.055, u) * mix(0.85, 1.15, lot(i)); return { x: x - sin(turn) * off, y: y + cos(turn) * off, turn: turn + (off < 0 ? -1 : 1) * mix(0.15, 0.6, lot(i, 31.7)), size: mix(0.052, 0.02, u) * mix(0.8, 1.2, lot(i, 9.1)), ink: i % 9 === 4 ? ROSE : i % 3 === 1 ? OCHRE : INDIGO, stem: STEMS[(i * 5) % 6], i }; }); // On either side of the line, smaller as they go.
+
+// ---- ink and paper
+const sheet = $("sheet"), g = sheet.getContext("2d"), grain = document.createElement("canvas"); let W = 0, H = 0;
+function paper() {
+  const w = Math.round(sheet.clientWidth * min(2, devicePixelRatio)); if (!w || w === W) return; W = sheet.width = grain.width = w; H = sheet.height = grain.height = Math.round(w * 1.25);
+  const q = grain.getContext("2d"), image = q.createImageData(W, H); let seed = 7; const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < image.data.length; i += 4) { const v = 15 * chance() ** 2; image.data[i] = 250 - v; image.data[i + 1] = 245 - v; image.data[i + 2] = 234 - v; image.data[i + 3] = 255; } q.putImageData(image, 0, 0);
+}
+const washes = {}; // A round wash in an ink: many thin uneven rounds over one another, darker where they end.
+function wash(ink, by) {
+  const c = document.createElement("canvas"); c.width = c.height = 560; const q = c.getContext("2d"); q.translate(280, 280); q.fillStyle = q.strokeStyle = ink;
+  for (let n = 0; n < 16; n++) { q.beginPath(); for (let k = 0; k <= 90; k++) { const a = (k / 90) * TURN, r = 250 * (1 - 0.012 * (n % 4) + 0.012 * sin(3 * a + by + n * 0.7) + 0.008 * sin(7 * a + n * 1.9) + 0.004 * sin(17 * a + n * 3.1)); q[k ? "lineTo" : "moveTo"](r * cos(a), r * sin(a)); } q.globalAlpha = 0.085; q.fill(); if (n % 4 === 0) { q.globalAlpha = 0.16; q.lineWidth = 3; q.stroke(); } }
+  for (let n = 0; n < 7; n++) { const a = lot(n + by, 5.3) * TURN, r = 150 * lot(n + by, 8.7), s = 60 + 90 * lot(n + by, 2.9), blot = q.createRadialGradient(r * cos(a), r * sin(a), 0, r * cos(a), r * sin(a), s); blot.addColorStop(0, ink); blot.addColorStop(1, ink + "00"); q.globalAlpha = 0.16; q.fillStyle = blot; q.globalCompositeOperation = "source-atop"; q.fillRect(-280, -280, 560, 560); }
+  return c;
+}
+const round = (x, y, r, ink, much = 1) => { if (r <= 0.002) return; const c = (washes[ink] ??= wash(ink, ink.length + ink.charCodeAt(2))), R = (r * 280) / 250; g.globalAlpha = much; g.drawImage(c, x - R, y - R, 2 * R, 2 * R); };
+const stroke = (points, wide, ink, much = 1) => { // A brush stroke along points, as wide at each as `wide` says.
+  if (points.length < 2) return; const left = [], right = []; points.forEach((p, i) => { const a = points[max(0, i - 1)], b = points[min(points.length - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1, w = wide(i / (points.length - 1), i) / 2, nx = (-(b[1] - a[1]) / l) * w, ny = ((b[0] - a[0]) / l) * w; left.push([p[0] + nx, p[1] + ny]); right.unshift([p[0] - nx, p[1] - ny]); });
+  g.globalAlpha = much; g.fillStyle = ink; g.beginPath(); [...left, ...right].forEach((p, i) => g[i ? "lineTo" : "moveTo"](p[0], p[1])); g.closePath(); g.fill();
+};
+const leaf = (x, y, long, thick, turn, ink, much = 1) => { g.fillStyle = ink; for (const [k, a] of [[1, 0.42], [0.62, 0.4]]) { g.globalAlpha = a * much; g.save(); g.translate(x, y); g.rotate(turn); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(long * 0.45, -thick * k * 1.5, long * (0.9 + 0.1 * k), 0); g.quadraticCurveTo(long * 0.45, thick * k * 1.5, 0, 0); g.fill(); g.restore(); } };
+
+// ---- the instruments, each reading how much energy there is (e) or how unsettled it is (u)
+function bands(hill, h, e, u, t, reach = 1, swell = 0) {
+  hill.bands.forEach(([out, wide], i) => {
+    const r = out + u * (h ? 1 : -1) * (0.05 * i + 0.03) * 0.9 + swell * (0.09 - i * 0.012) - 0.012 * u * sin(t * 1.7 + i), tilt = u * (h ? -0.05 : 0.05) * (1 + i * 0.35), end = mix(hill.from, hill.to - (hill.to - hill.from) * i * 0.09, reach), points = [];
+    for (let k = 0; k <= 60; k++) { const x = mix(hill.from * (1 + 0.16 * u), end, k / 60) - hill.x, a = atan2(-sqrt(max(0, r * r - x * x)), x) + tilt; points.push([hill.x + r * cos(a), hill.y + r * sin(a)]); }
+    for (const [k, much] of [[1, 0.36], [0.74, 0.3]]) stroke(points, (x, n) => wide * e * k * min(1, (1 - x) * 3.2) ** 0.7 * (1 + 0.09 * sin(n * 0.31 + i * 2 + k * 5)), hill.ink, much);
+  });
+}
+function stem(x0, y0, tall, bend, open, i, many) {
+  const points = [[x0, y0, -PI / 2]]; let x = x0, y = y0; for (let k = 1; k <= 24; k++) { const a = -PI / 2 + bend * (k / 24) ** 1.3 * 1.25, step = tall / 24; x += cos(a) * step; y += sin(a) * step; points.push([x, y, a]); }
+  stroke(points, (v) => 0.013 * (1.05 - v * 0.75) * min(1, 0.2 + v * 9), INDIGO, 0.8);
+  for (let k = 0; k < many; k++) { const s = mix(0.3, 0.97, k / (many - 1)), p = points[Math.round(s * 24)], side = k === many - 1 ? 0 : k % 2 ? 1 : -1, long = 0.19 * (1.12 - 0.55 * s) * (0.72 + tall * 0.32) * open; leaf(p[0], p[1], long, long * 0.2, p[2] + side * mix(0.25, 0.78 - 0.25 * s, open), (k + i) % 4 === 2 ? OCHRE : BLUE); }
+  return points.at(-1);
+}
+const DRAWS = {
+  touch(s) { // Bands say it by thickness, a round by size, a line by height, where the finger is.
+    const e = s.energy(); bands(HILLS[0], 0, 0.3 + 1.7 * e, 0, s.now); bands(HILLS[1], 1, 0.3 + 1.7 * e, 0, s.now);
+    round(0.36, -0.62, 0.1 + 0.34 * e, ROSE); const points = []; for (let k = 0; k <= 120; k++) { const x = -1.05 + (2.1 * k) / 120; points.push([x, 0.2 + 0.03 * sin(x * 5 + s.now * 0.6) - 0.72 * e * exp(-(((x - s.at.x) / 0.32) ** 2))]); } stroke(points, (x) => 0.014 + 0.012 * sin(x * PI), INDIGO, 0.88);
+  },
+  landing(s) { // The picture of Falling into place, finished, and how far it is from that.
+    const u = s.u, t = s.now, off = (p, by, way) => { const x = p.x - s.at.x, y = p.y - s.at.y, l = hypot(x, y) + 0.3; return [p.x + ((x / l) * 0.6 + way[0]) * by * u, p.y + ((y / l) * 0.6 + way[1]) * by * u, p.r * (1 - 0.12 * u)]; };
+    HILLS.forEach((hill, h) => bands(hill, h, 1, u, t)); round(...off(STONE, 0.16, [0.3, 0.5]), INDIGO, 0.92); round(...off(ROUND, 0.26, [-0.7, 0.3]), OCHRE);
+    for (const b of STEMS) { const toward = atan2(SUN.y - (b.y - b.tall * 0.9), SUN.x - b.x) + PI / 2; stem(b.x, b.y, b.tall, toward * 0.62 - 0.75 * u + 0.012 * sin(t * 1.15 + b.i * 0.8), 1 - 0.2 * u, b.i, 3 + Math.round(b.tall * 6)); }
+    for (const seed of SEEDS) { const a = -u * (0.35 + 0.9 * lot(seed.i, 3.7) + 0.12 * sin(t * 0.7 + seed.i)), k = 1 + 0.35 * u * (lot(seed.i, 8.3) - 0.4), x = (seed.x - SUN.x) * k, y = (seed.y - SUN.y) * k, turn = seed.turn + a + u * 1.6 * (lot(seed.i, 2.2) - 0.5), long = seed.size * 2; leaf(SUN.x + x * cos(a) - y * sin(a) - (cos(turn) * long) / 2, SUN.y + x * sin(a) + y * cos(a) - (sin(turn) * long) / 2, long, seed.size * 0.42, turn, seed.ink, 1.25); }
+    round(...off({ ...SUN, r: SUN.r * 1.015 }, 0.3, [0.5, -0.5]), ROSE);
+    stroke(LINE.map(([x, y], i) => [x + 0.06 * u * sin(i * 0.09 + t * 0.9), y + 0.06 * u * cos(i * 0.075 + t * 0.7)]), (_, i) => 0.006 + 0.016 * (0.5 - 0.5 * cos((i / 300) * TURN * 3.1 + 0.6)) ** 1.4, INDIGO, 0.88);
+  },
+  company(s) { // Yours: a round where each finger is. Theirs: the bands.
+    const o = s.other(); HILLS.forEach((hill, h) => bands(hill, h, 0.4 + 1.3 * o, 0, s.now, 0.55 + 0.45 * o, 3.2 * o));
+    for (const f of s.fingers) { const e = shaped(f, s.now); round(f.x, f.y, 0.36 * sqrt(e), ROSE, min(1, e * 6)); }
+  },
+  tapping(s) {
+    const w = s.swell(); round(0.3, -0.2 - 0.4 * w, 0.14 + 0.34 * w, ROSE, 0.9);
+    s.blades.forEach((_, i) => { const x = -0.98 + (1.96 * i) / 14, tall = (0.34 + 0.95 * w) * mix(0.72, 1.2, lot(i, 5.1)); const tip = stem(x, 1.27, tall, 0.12 * sin(s.now * 0.8 + i * 0.9) + 1.5 * s.lean(i), 0.4 + 0.75 * w, i, 5 + Math.round(4 * lot(i, 2.7))); if (w > 0.02) round(tip[0], tip[1], 0.055 * w * mix(0.6, 1.2, lot(i, 9.4)), i % 3 ? OCHRE : INDIGO); });
+  },
+};
+function draw(s) { paper(); if (!W) return; g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.drawImage(grain, 0, 0); g.setTransform(W / 2, 0, 0, W / 2, W / 2, H / 2); g.globalCompositeOperation = "multiply"; DRAWS[s.study](s); }
+
+// ---- the order, by lot, and what was picked
+const byLot = (list) => list.map((v) => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map((v) => v[1]);
+const fresh = () => ({ at: 0, orders: STUDIES.map((s) => byLot(Object.keys(s.kinds))), picks: [], did: {} });
+let mine = fresh(); try { const old = JSON.parse(localStorage.getItem(KEY)); if (old?.orders?.length === STUDIES.length) mine = old; } catch { /* Begins as it is. */ }
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* Not kept. */ } };
+let which = 0, s = null, last = 0, spare = 0, send = null, frozen = false; const DT = 1 / 120;
+const did = (kind = s.kind) => (mine.did[`${s.study}/${kind}`] ??= { seconds: 0, taps: 0, holds: 0, longest: 0, fingers: 0 });
+const done = () => mine.at >= STUDIES.length, current = () => STUDIES[mine.at];
+const start = (v) => { which = v; s = play(current().id, mine.orders[mine.at][v]); shown(); };
+
+// ---- the controls
+const button = (into, text, what) => { const b = document.createElement("button"); b.textContent = text; b.addEventListener("click", what); into.append(b); return b; };
+const versions = ["1", "2", "3"].map((text, i) => button($("versions"), text, () => start(i)));
+const picked = (kind) => { mine.picks[mine.at] = kind; mine.at++; keep(); if (done()) { s = null; shown(); } else start(0); };
+const one = button($("pick"), "", () => picked(s.kind)), none = button($("pick"), "No difference", () => picked("none"));
+button($("last"), "Start over", () => { mine = fresh(); keep(); $("said").textContent = ""; if (send) send.disabled = false; start(0); });
+function shown() {
+  $("test").hidden = done(); $("after").hidden = !done(); $("count").textContent = done() ? "" : `${mine.at + 1} of ${STUDIES.length}`; $("name").textContent = done() ? "What each one did" : current().name;
+  if (!done()) { $("how").textContent = current().how;  versions.forEach((b, i) => b.setAttribute("aria-pressed", String(which === i))); one.textContent = `Number ${which + 1}`; const all = mine.orders[mine.at].every((kind) => { const d = mine.did[`${current().id}/${kind}`]; return d && d.taps + d.holds > 0; }); one.disabled = none.disabled = !all; $("ask").textContent = all ? current().ask : "Play all three, then pick one."; return; } // All three are played before one is picked.
+  $("list").replaceChildren(...STUDIES.flatMap((st, i) => { const h = document.createElement("h2"), ul = document.createElement("ul"); h.textContent = st.name; mine.orders[i].forEach((kind, k) => { const li = document.createElement("li"), yes = mine.picks[i] === kind; li.dataset.picked = yes; li.textContent = `${k + 1}: ${st.kinds[kind]}${yes ? " (your pick)" : ""}`; ul.append(li); }); if (mine.picks[i] === "none") { const li = document.createElement("li"); li.dataset.picked = true; li.textContent = "You found no difference"; ul.append(li); } return [h, ul]; }));
+}
+
+// ---- the hand, as in Stimmy
+const landed = new Map(), spot = (e) => { const b = sheet.getBoundingClientRect(); return [((e.clientX - b.left) / b.width) * 2 - 1, (((e.clientY - b.top) / b.height) * 2 - 1) * 1.25]; };
+const press = (id, x, y, py) => { if (!s) return; landed.set(id, { py, since: s.now, s }); s.press(id, x, y); did().fingers = max(did().fingers, landed.size); };
+const lift = (id) => { const f = landed.get(id); landed.delete(id); if (!f || f.s !== s) return; s.lift(id); const held = s.now - f.since, d = did(); if (held < HOLD) d.taps++; else { d.holds++; d.longest = max(d.longest, Math.round(held * 10) / 10); } keep(); shown(); };
+sheet.addEventListener("pointerdown", (e) => { if (e.button) return; e.preventDefault(); try { sheet.setPointerCapture(e.pointerId); } catch { /* Goes on without. */ } press(e.pointerId, ...spot(e), e.clientY); });
+sheet.addEventListener("pointermove", (e) => { const f = landed.get(e.pointerId); if (f && f.s === s) s.move(e.pointerId, ...spot(e), max(-1, min(1, (f.py - e.clientY) / 160))); });
+for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) sheet.addEventListener(name, (e) => lift(e.pointerId));
+sheet.addEventListener("contextmenu", (e) => e.preventDefault());
+sheet.addEventListener("keydown", (e) => { if (e.key === " ") { e.preventDefault(); if (!e.repeat) press("key", 0, 0, 0); } }); sheet.addEventListener("keyup", (e) => { if (e.key === " ") lift("key"); });
+const letGo = () => { for (const id of [...landed.keys()]) lift(id); }; window.addEventListener("blur", letGo); document.addEventListener("visibilitychange", () => { if (document.hidden) letGo(); });
+
+function frame(now) {
+  const gone = min(0.1, (now - last) / 1000); last = now;
+  if (s && !frozen) { spare += gone; while (spare >= DT) { s.step(DT); spare -= DT; } if (did().taps + did().holds || landed.size) did().seconds += gone; draw(s); }
+  requestAnimationFrame(frame);
+}
+if (done()) shown(); else start(0); requestAnimationFrame(frame);
+window.study = { STUDIES, play, draw, get mine() { return mine; }, get s() { return s; }, freeze: (v) => { frozen = v; } }; // For checking it from outside.
+(async () => {
+  let db = null; try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  send = button($("last"), "Send to Claude", async () => { send.disabled = true; $("said").textContent = "Sending"; try { await db.doc(`answers/${Date.now()}`).set({ sent: new Date().toISOString(), picks: Object.fromEntries(STUDIES.map((st, i) => [st.id, { picked: mine.picks[i], order: mine.orders[i].join(", ") }])), did: Object.fromEntries(Object.entries(mine.did).map(([k, d]) => [k.replace("/", "_"), { ...d, seconds: Math.round(d.seconds) }])) }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Not sent"; send.disabled = false; } });
+})();
+</script>
+</body>
+</html>

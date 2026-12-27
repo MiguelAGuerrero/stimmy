@@ -6096,3 +6096,10 @@ Linked, a drive was played by a hold and a tap that nobody had chosen, and only 
 - **At the drawer's middle height** on a phone the list has the value's page while it is open. Once linked, what plays the motion is said under its name, which opens the rest: there is no room for the timeline beside the numbers.
 
 Checked: type check, tests (`test/played-by.test.ts`, `test/over-time.test.ts`, `test/links.test.ts`), build; on an emulated phone (393×852 at both heights, 320×568) and at 1280×800: scale, turn, width, opacity and a colour linked by typing, inputs changed and taken away, undo, settings unfolded with the list open. Not tried on a real phone.
+
+
+### Step 541: With a player, four studies of the visual grammar
+
+The grammar's earlier studies were scores and clips; these are played by touch (`docs/player-studies.md`, `docs/mockups/with-a-player.html`): whether a touch is a motif, whether letting go is an arrival, how a second instrument plays with a person, and what tapping adds up to. Three unnamed versions each. Steps 502 to 540 are on the grammar thread's own branch.
+
+Checked: type check, `test/player-studies.test.ts` (seven simulated players on all twelve versions), and played by touch in a headless browser as a phone, two fingers included, and laid out at 320×568. Not tried on a real phone. The app is unchanged.
