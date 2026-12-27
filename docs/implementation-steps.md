@@ -6171,3 +6171,7 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 ### Step 520: a picture already there, pulled toward a principle
 
 `docs/mockups/pulled.html`: four pictures and six dials, each pulling what is there toward one principle, adding nothing (the owner: "to what extent can it modify something already pre-existing"). See "Pulled toward a principle" in `docs/visual-grammar.md`. Checked: at 390 px, and each instrument all the way keeps its principle, changing nothing when used again. No answers yet. `docs/mockups/shapes-by-principle.html`, the instruments with shapes in place of strokes, set aside.
+
+### Step 521: the canvas is the instrument
+
+`docs/mockups/canvas-instrument.html`: the same shapes put four ways under one law, every touch playing all four (the owner: "the starting state of the canvas itself may in fact just be the shape of the instrument"). See "The canvas is the instrument" in `docs/visual-grammar.md`. Checked at 390 px: a hold with a drag, Play to its end, and all four back at rest. No answers yet.

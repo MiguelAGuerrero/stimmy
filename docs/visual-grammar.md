@@ -501,6 +501,16 @@ Statement 30, proposed: an instrument either **answers** a stroke, leaving it as
 
 `docs/mockups/shapes-by-principle.html`, made between the owner's two messages and set aside: a page to compose on, shapes in place of strokes, any copy dragged.
 
+## The canvas is the instrument (step 521)
+
+What the owner drew from Pulled toward a principle: a principle can only act on a well-formed composition, "garbage in, garbage out" (statement 31); symmetry, which did improve the scatter, is then not a principle but a type of design, resting on balance, rhythm and to some extent direction (32; by geometry, copies spaced evenly round a middle always have all three); and a shape that enters a scene should have to meet an interface, a direction, a part in a rhythm, a weight, so that any principle works on it (33). Then: there always has to be a shape already, as a real instrument's body dictates what it gives; so the starting state of the canvas may itself be the shape of the instrument. "Just a working idea."
+
+`docs/mockups/canvas-instrument.html`. The same 24 shapes, of the same sizes, put four ways: Ring, Rows, Stream and Scattered. One law for all, with nothing in it about any of them: a touch pushes what is near it, the push goes on through each shape to the nearest four, and all come back to rest. Every touch plays all four at once; Play gives all four the same touches; each is rated for how good it feels.
+
+Statement 34: the starting canvas is the instrument: with one law and the same touch, what comes out is dictated by how the shapes are placed at rest. Against it: the four feel the same to play. With it, 33 has a first test: against that one, Scattered feels as good to play as the others.
+
+Seen in the stills (Claude's eye): a tap near the top goes round Ring both ways, down through Rows as a lean, along Stream as a wave, and in Scattered to whatever happens to be near. Not matched: the four are not equally spread, so a push goes further in some.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?
