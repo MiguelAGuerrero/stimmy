@@ -784,6 +784,10 @@ Statement 58: a structure of energy is felt from the picture alone, and the same
 
 What the test cannot say: a finger may be following how wide the ink is, and not a feeling; and by the third time a phrase may be known by its melody's outline and followed from memory. The order is sent with the answers, so the first time each phrase was seen can be read by itself.
 
+**Answers (one person, once).** The curves of one phrase are alike at 0.71 across instruments, and those of one instrument at 0.28 across phrases. That does not support statement 58 as it looks to. The owner noticed that where things were placed told how much energy there was, and the curves agree: they are nearer to the melody's height (0.59 on average) than to the loudness (0.35), and in the third phrase 0.83 to 0.86 against 0.28 to 0.37. All three instruments put the melody in the same places, so that alone could make their curves alike; and a pad on which up is more invites a finger to copy height. The first showing of each phrase cannot be compared across instruments, since each was one instrument's.
+
+The owner: imagine a composition in which place does not stand for energy one to one. Proposed: one phrase placed three ways (louder higher, louder lower, and free, for the picture's sake), followed on a round pad where outward is more.
+
 ## Every instrument so far, against the two tests
 
 The owner asked for all of them to be held to the refined definition: it can be played by itself, given ink; and what it puts on the canvas comes from its player and not from what is there (statement 45). Judged from their rules as written here, not by playing them again.
