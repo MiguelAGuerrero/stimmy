@@ -64,6 +64,7 @@ import { canDuplicate, duplicated } from "./duplicate.ts";
 import { beforeGone, groupedRound, clippable, componentOf, grouped, hasSlots, holdsLayers, maskable, maskedBy, maskOf, movable, movedLayer, onlyLayer, plainGroup, putBeside, withClip, withEntityOpacity, withMask, withoutMask, type LayerAt, type Place } from "./layer-edits.ts";
 import { arrive, layerList, NONE, type LayerList, type LayerOut, type LayerRow, type Pointed } from "./layers-panel.ts";
 import { swipes } from "./swipe.ts";
+import { scrubTabs } from "./tab-scrub.ts";
 import { stacked } from "./stacking.ts";
 import { effectMoved, effectSwitched, withEffect, withoutEffect } from "./effect-edits.ts";
 import { lookAfter, reachOf, thumb } from "./thumbs.ts";
@@ -327,7 +328,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const backButton = () => element.querySelector<HTMLButtonElement>(".focus-where .focus-back");
   swipes(element, {
     slide: () => body,
-    not: ".num-track, input, select, .colour-area, .card-grip, .stack-tile, .row-tag, .layer-rows, .value-pictures, .picture-open, canvas, svg.strip",
+    not: ".canvas-views, .num-track, input, select, .colour-area, .card-grip, .stack-tile, .row-tag, .layer-rows, .value-pictures, .picture-open, canvas, svg.strip",
     can: (way) => (way === -1 ? backButton() !== null : forward.length > 0),
     go: (way, from) => {
       arriving = { way, from };
@@ -502,8 +503,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   let choice: Choice | undefined;
   const canvas = canvasActions();
   const views = el("div", "canvas-views scroll-x");
-  /** The view open, brought into the row where there are more than fit (the owner, step 309: "We should start allowing scrolling"). */
-  const inView = () => requestAnimationFrame(() => {
+  /** The view open, brought into the row where there are more than fit (the owner, step 309: "We should start allowing scrolling"); on a phone, chosen as the list's rows are, by the one in the middle (ui/tab-scrub.ts). */
+  const inView = scrubTabs(views, matchMedia("(max-width: 899px), (max-height: 500px)"), () => {
     const on = views.querySelector<HTMLElement>('[aria-pressed="true"]');
     if (on === null) return;
     const [left, right] = [on.offsetLeft - views.offsetLeft, on.offsetLeft - views.offsetLeft + on.offsetWidth];
@@ -3542,6 +3543,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       return b;
     }));
     views.hidden = false;
+    inView();
   };
   /** The level drawn, as a toolbar where it can be: its list with what is added to it, a view's values or the one gone into, its motions, its states, Add a kind at a time. Whether it could; else the trail and the tabs are shown as ever. */
   const lowered = (): boolean => {
