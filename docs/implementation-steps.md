@@ -6235,3 +6235,7 @@ In `docs/mockups/coin.html` the compass's line is as wide and as bright as its n
 ### Step 536: pace, alone and together
 
 Endings was answered: finished, waiting and gone as guessed; the line for the steady note, and no choice for the slide and the wobble. `docs/mockups/pace.html`: a compass that draws evenly or as fast as its note is loud, for one note and in a phrase of three instruments (the owner: quicker at the peak, slower as it dies; and small findings may not hold at a larger scale). See "Pace" in `docs/visual-grammar.md`. Checked at 390 px by touch: every note of both parts is found, half the path is done after 0.26 to 0.39 of a note alone against 0.50, the drops' edges are on the compass's first point, answers are kept. No answers yet.
+
+### Step 537: energy, followed without sound
+
+Pace was answered: as fast as it is loud for all but the wobble. `docs/mockups/energy.html`: three silent phrases with chords and a melody, each drawn by three instruments, now ink on paper, and a finger that follows the energy it sees (the owner: the grammar may be the structure). See "Energy" in `docs/visual-grammar.md`. Checked at 390 px by touch: a traced curve is kept as drawn; made-up curves that follow the phrases come out alike at 0.97 across instruments and 0.04 across phrases; the sound plays after the nine; answers are kept. No answers yet.

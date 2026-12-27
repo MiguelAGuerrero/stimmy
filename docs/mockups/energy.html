@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Energy</title>
+<meta name="claude:search" content="Three silent phrases with chords and a melody, each drawn in ink by a drop, a line and a compass. A finger follows the energy it sees; the curves are compared across the instruments and across the phrases. The sound is heard only afterwards.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Energy").
+  Three phrases as long as each other, each with chords and a melody and a structure of its own: one builds and lets go, one is four pulses, one is struck, rests and snaps. Each is drawn by each of three instruments from the same score, so there are nine to watch, in an order drawn by lot and with no sound.
+  The person's finger goes up and down with the energy it sees. Then the curves are compared: those of one phrase drawn by different instruments, against those of different phrases drawn by one. The sound can be heard once all nine are done.
+  All three read one thing, how loud each note is as it goes, and do it in their own way: the line and the compass are as wide as it and go as fast as it; the drop is as large as what it has been given.
+-->
+<style>
+  :root { color-scheme: light; --paper: #f3ebdc; --sheet: #faf5ea; --ink: #2e2a3c; --rule: #c9bda6; --quiet: #675e55; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 ui-serif, Georgia, "Times New Roman", serif; overflow-x: clip; }
+  main { max-width: 520px; margin: 0 auto; padding: 8px 16px 32px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; }
+  h1 { font-size: 22px; line-height: 1.2; font-weight: 600; margin: 0; }
+  #count { color: var(--quiet); font-variant-numeric: tabular-nums; }
+  canvas { display: block; width: 100%; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #sheet { aspect-ratio: 1; background: var(--sheet); border-radius: 4px; box-shadow: 0 1px 2px #5a46281f, 0 8px 24px #5a46281a; margin: 0 0 16px; }
+  #pad { height: 190px; border: 1.5px solid var(--rule); border-radius: 4px; margin: 0 0 12px; touch-action: none; cursor: ns-resize; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 8px; }
+  button { font: inherit; color: inherit; background: none; border: 1.5px solid var(--rule); border-radius: 4px; min-height: 48px; padding: 0 4px; cursor: pointer; touch-action: manipulation; }
+  button[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: var(--sheet); }
+  button:disabled { opacity: 0.35; cursor: default; }
+  button i { display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin: 0 8px 4px 0; }
+  dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; margin: 8px 0 12px; }
+  dt { color: var(--quiet); } dd { margin: 0; font-size: 28px; line-height: 1.2; font-variant-numeric: tabular-nums; } dl div { display: grid; }
+  p { margin: 0; min-height: 24px; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Energy</h1><span id="count" role="status"></span></header>
+  <canvas id="sheet" role="img" aria-label="The phrase"></canvas>
+  <canvas id="pad" role="slider" tabindex="0" aria-label="Energy" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas>
+  <div class="set" id="tracing"></div>
+  <div id="after" hidden>
+    <div class="set" id="phrases" role="group" aria-label="Phrase"></div>
+    <div class="set" id="tools" role="group" aria-label="Instrument"></div>
+    <dl><div><dt>Same phrase</dt><dd id="across"></dd></div><div><dt>Same instrument</dt><dd id="within"></dd></div></dl>
+    <div class="set" id="last"></div>
+  </div>
+  <p id="said" role="status"></p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id), TURN = Math.PI * 2, KEY = "energy";
+const LONG = 6.5, LEAD = 0.6, LOOKS = 65; // Seconds a phrase lasts, seconds before it starts, looks kept of a curve.
+const TOOLS = ["Drop", "Line", "Compass"], MARKS = { Drop: "#2f7f86", Line: "#c4502f", Compass: "#5a4a9c" };
+
+// ---- the phrases: [when, how long, pitches, how loud, how it goes]. The first pitch of a chord is its root
+const PHRASES = [
+  [ // Builds and lets go: D, G, A, then D with a long tail.
+    [0, 1.5, [62, 66, 69], 0.26, "swell"], [1.5, 1.25, [67, 71, 74], 0.46, "swell"], [2.75, 0.75, [69, 73, 76], 0.72, "swell"], [3.5, 3, [62, 66, 69], 1, "ring"],
+    [0.5, 0.5, 74, 0.2, "ring"], [1, 0.5, 76, 0.26, "ring"], [1.5, 0.5, 78, 0.34, "ring"], [2, 0.375, 79, 0.42, "ring"], [2.375, 0.375, 81, 0.52, "ring"], [2.75, 0.25, 83, 0.62, "ring"], [3, 0.25, 85, 0.72, "ring"], [3.25, 0.25, 88, 0.8, "ring"], [3.5, 3, 86, 1, "ring"],
+  ],
+  [ // Four pulses: Bm, G, D, A, with a small answer after each.
+    ...[[59, 62, 66], [55, 59, 62], [62, 66, 69], [57, 61, 64]].flatMap((chord, i) => [[i * 1.6, 0.6, chord, 1, "hit"]]),
+    [0, 0.6, 78, 0.9, "hit"], [0.8, 0.35, 74, 0.3, "ring"], [1.15, 0.4, 76, 0.26, "ring"], [1.6, 0.6, 79, 0.9, "hit"], [2.4, 0.35, 74, 0.3, "ring"], [2.75, 0.4, 71, 0.26, "ring"], [3.2, 0.6, 81, 0.9, "hit"], [4, 0.35, 78, 0.3, "ring"], [4.35, 0.4, 74, 0.26, "ring"], [4.8, 0.6, 76, 0.9, "hit"], [5.6, 0.35, 73, 0.3, "ring"], [5.95, 0.45, 74, 0.26, "ring"],
+  ],
+  [ // Struck, rests, snaps: Em, a held G far off, a short A, then D.
+    [0, 2.6, [64, 67, 71], 1, "ring"], [2.7, 2, [55, 59, 62], 0.2, "hold"], [4.8, 0.6, [57, 61, 64], 0.75, "swell"], [5.4, 1, [62, 66, 69], 1, "hit"],
+    [0, 1.2, 83, 0.95, "ring"], [1.2, 0.6, 81, 0.32, "ring"], [1.8, 0.6, 79, 0.22, "ring"], [2.8, 0.9, 74, 0.15, "ring"], [3.8, 0.9, 71, 0.13, "ring"], [4.8, 0.2, 76, 0.35, "ring"], [5, 0.2, 78, 0.5, "ring"], [5.2, 0.2, 81, 0.7, "ring"], [5.4, 1, 86, 1, "hit"],
+  ],
+];
+const SHAPES = { // How loud a note is, from its time and how long it has.
+  ring: (t, long) => Math.min(1, t / 0.02) * Math.exp((-2.6 * t) / long), hit: (t) => Math.min(1, t / 0.015) * Math.exp(-t / 0.13),
+  swell: (t, long) => 0.12 + 0.88 * (t / long) ** 2, hold: (t, long) => Math.min(1, t / 0.4, (long - t) / 0.5),
+};
+const INKS = ["#5b9fc4", "#eda84f", "#e2788c", "#4a4080"]; // The chord's three notes and the melody.
+const STEP = 1 / 60;
+const notes = PHRASES.map((phrase) => phrase.flatMap(([start, lasts, pitches, loud, shape]) => [pitches].flat().map((pitch, i) => {
+  const many = Math.round(lasts / STEP), fades = (t) => Math.min(1, (lasts - t) / 0.05), louds = Array.from({ length: many + 1 }, (_, k) => loud * Math.max(0, SHAPES[shape](k * STEP, lasts) * fades(k * STEP)));
+  const gone = [0]; for (let k = 1; k <= many; k++) gone.push(gone[k - 1] + Math.max(0.02 * loud, louds[k]) ** 0.7); // How far along it is: as fast as it is loud.
+  return { start, lasts, pitch, louds, gone: gone.map((g) => g / gone[many]), peak: Math.max(...louds), ink: INKS[Array.isArray(pitches) ? i : 3], melody: !Array.isArray(pitches) };
+})));
+const loudAt = (n, t) => { const x = (t - n.start) / STEP, i = Math.floor(x); return x < 0 || i >= n.louds.length - 1 ? 0 : n.louds[i] + (n.louds[i + 1] - n.louds[i]) * (x - i); };
+const TRUE = notes.map((all) => { const e = Array.from({ length: LOOKS }, (_, i) => Math.sqrt(all.reduce((sum, n) => sum + loudAt(n, (i / (LOOKS - 1)) * LONG) ** 2, 0))), most = Math.max(...e); return e.map((v) => v / most); });
+
+// ---- what each instrument makes of a note, on a sheet from -1 to 1: points along it, each as wide as the note is loud there
+const X = (t) => -0.72 + (t / LONG) * 1.5, Y = (pitch) => (72 - pitch) * 0.043;
+function played(n, tool) {
+  const x = X(n.start), long = X(n.start + n.lasts) - x, y = Y(n.pitch), strong = n.melody ? 0.62 : 1;
+  if (tool === "Drop") return { at: [x + long * 0.3, y], size: (0.05 + 0.2 * n.peak * Math.min(1, 0.55 + n.lasts * 0.2)) * strong };
+  if (tool === "Line") return { points: n.louds.map((w, k) => [x + long * n.gone[k], y, 0.1 * w * strong, k]) };
+  const size = Math.min(0.035 + 0.055 * 2 ** ((64 - n.pitch) / 24), 0.04 + long / 2.2), rounds = Math.max(1, Math.round(n.lasts * 2.2)) + 0.5, on = Math.max(0, long - 2 * size);
+  const points = []; // Where the pen goes round fast, as many looks at it as keep the round round.
+  n.gone.forEach((to, k) => { const from = n.gone[k - 1] ?? to, many = Math.max(1, Math.ceil(((to - from) * rounds * TURN) / 0.16)); for (let i = 1; i <= many; i++) { const u = from + ((to - from) * i) / many, w = (n.louds[k - 1] ?? n.louds[k]) + ((n.louds[k] - (n.louds[k - 1] ?? n.louds[k])) * i) / many, a = Math.PI + u * rounds * TURN; points.push([x + size + on * u + size * Math.cos(a), y + size * Math.sin(a), 0.048 * w * (n.melody ? 0.75 : 1), Math.max(0, k - 1 + i / many)]); } });
+  return { points };
+}
+const MADE = notes.map((all) => Object.fromEntries(TOOLS.map((tool) => [tool, all.map((n) => ({ ...n, ...played(n, tool) }))])));
+
+// ---- the ink: three washes, each narrower, so a stroke is darker along its middle; inks laid over one another darken
+const sheet = $("sheet"), g = sheet.getContext("2d"), dry = document.createElement("canvas"), d = dry.getContext("2d"), grain = document.createElement("canvas");
+const WASHES = [[1, 0.42], [0.74, 0.4], [0.42, 0.36]]; let W = 0, shownFor = "", done = new Set();
+function paper() {
+  const w = Math.round(sheet.clientWidth * Math.min(2, devicePixelRatio)); if (!w || w === W) return; W = sheet.width = sheet.height = dry.width = dry.height = grain.width = grain.height = w; shownFor = "";
+  const q = grain.getContext("2d"), image = q.createImageData(w, w); let seed = 7; const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < image.data.length; i += 4) { const v = 255 - 15 * chance() ** 2; image.data[i] = v; image.data[i + 1] = v; image.data[i + 2] = v - 2; image.data[i + 3] = 255; } q.putImageData(image, 0, 0);
+}
+function ink(c, n, t) { // One note as far as it has gone.
+  const k = W / 2, now = Math.min(n.louds.length - 1, (t - n.start) / STEP), whole = Math.floor(now); if (now <= 0) return;
+  c.globalCompositeOperation = "multiply"; c.fillStyle = n.ink;
+  if (n.size) {
+    const open = n.gone[whole] + ((n.gone[whole + 1] ?? 1) - n.gone[whole]) * (now - whole), r = n.size * Math.sqrt(open) * k, x = (n.at[0] + 1) * k, y = (n.at[1] + 1) * k; if (r < 0.5) return;
+    const wash = c.createRadialGradient(x, y, 0, x, y, r); for (const [at, a] of [[0, "b8"], [0.55, "82"], [0.86, "a0"], [0.95, "f0"], [1, "00"]]) wash.addColorStop(at, n.ink + a);
+    c.fillStyle = wash; c.beginPath(); c.arc(x, y, r, 0, TURN); c.fill(); return;
+  }
+  for (const [wide, much] of WASHES) {
+    const path = new Path2D(); c.globalAlpha = much;
+    for (let i = 0; i < n.points.length - 1 && n.points[i + 1][3] <= now; i++) { const [ax, ay, aw] = n.points[i], [bx, by, bw] = n.points[i + 1], far = Math.hypot(bx - ax, by - ay) || 1, nx = (ay - by) / far, ny = (bx - ax) / far, p = (x, y, w, s) => [(x + nx * w * wide * s + 1) * k, (y + ny * w * wide * s + 1) * k];
+      path.moveTo(...p(ax, ay, aw, 1)); path.lineTo(...p(bx, by, bw, 1)); path.lineTo(...p(bx, by, bw, -1)); path.lineTo(...p(ax, ay, aw, -1)); path.closePath();
+      const r = bw * wide * k; if (r > 0.4) { path.moveTo((bx + 1) * k + r, (by + 1) * k); path.arc((bx + 1) * k, (by + 1) * k, r, 0, TURN, true); } }
+    c.fill(path);
+  }
+  c.globalAlpha = 1;
+}
+function draw(phrase, tool, t) {
+  paper(); if (!W) return; const now = `${phrase} ${tool}`, all = MADE[phrase][tool];
+  if (now !== shownFor || [...done].some((n) => n.start + n.lasts > t)) { shownFor = now; done = new Set(); d.globalCompositeOperation = "source-over"; d.globalAlpha = 1; d.fillStyle = "#faf5ea"; d.fillRect(0, 0, W, W); d.globalCompositeOperation = "multiply"; d.drawImage(grain, 0, 0); }
+  for (const n of all) if (!done.has(n) && n.start + n.lasts <= t) { ink(d, n, 99); done.add(n); }
+  g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.drawImage(dry, 0, 0); for (const n of all) if (!done.has(n) && n.start < t) ink(g, n, t);
+}
+
+// ---- what is kept: the nine in their order, and a curve for each
+const byLot = (list) => list.map((v) => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map((v) => v[1]);
+function order() { // No phrase twice in a row, nor an instrument.
+  for (;;) { const all = byLot(PHRASES.flatMap((_, p) => TOOLS.map((tool) => [p, tool]))); if (all.every(([p, tool], i) => !i || (all[i - 1][0] !== p && all[i - 1][1] !== tool))) return all; }
+}
+const fresh = () => ({ order: order(), at: 0, curves: {}, phrase: 0, tool: "Line" });
+let mine = fresh(); try { const old = JSON.parse(localStorage.getItem(KEY)); if (old?.order) mine = old; } catch { /* Begins as it is. */ }
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* Not kept. */ } };
+const over = () => mine.at >= 9, now = () => (over() ? [mine.phrase, mine.tool] : mine.order[mine.at]), curve = () => mine.curves[now().join(" ")];
+
+// ---- following it: the phrase begins at the first touch
+let run = null, level = 0, held = null, at = -1;
+const begin = () => { run = { from: performance.now(), looks: [] }; at = -LEAD; };
+const take = (e) => { const b = $("pad").getBoundingClientRect(); level = Math.max(0, Math.min(1, 1 - (e.clientY - b.top - 14) / (b.height - 28))); };
+$("pad").addEventListener("pointerdown", (e) => { if (over() || curve() || held !== null) return; held = e.pointerId; $("pad").setPointerCapture(held); take(e); if (!run) begin(); });
+$("pad").addEventListener("pointermove", (e) => { if (e.pointerId === held) take(e); });
+for (const kind of ["pointerup", "pointercancel"]) $("pad").addEventListener(kind, (e) => { if (e.pointerId === held) { held = null; level = 0; } });
+$("pad").addEventListener("keydown", (e) => { const by = { ArrowUp: 0.08, ArrowDown: -0.08 }[e.key]; if (!by || over() || curve()) return; e.preventDefault(); level = Math.max(0, Math.min(1, level + by)); if (!run) begin(); });
+function finish() {
+  const { looks } = run; run = null; let i = 0; mine.curves[now().join(" ")] = Array.from({ length: LOOKS }, (_, k) => { const t = (k / (LOOKS - 1)) * LONG; while (i < looks.length - 1 && looks[i + 1][0] <= t) i++; return Math.round((looks[i]?.[1] ?? 0) * 100) / 100; });
+  level = 0; keep(); shown();
+}
+
+// ---- how alike two curves are, the best of a few shifts, since a finger is sometimes late
+function alike(a, b) {
+  let best = -1; for (let s = -5; s <= 5; s++) { let n = 0, x = 0, y = 0, xx = 0, yy = 0, xy = 0; for (let i = Math.max(0, -s); i < LOOKS - Math.max(0, s); i++) { const p = a[i], q = b[i + s]; n++; x += p; y += q; xx += p * p; yy += q * q; xy += p * q; } const under = Math.sqrt((n * xx - x * x) * (n * yy - y * y)); best = Math.max(best, under > 1e-9 ? (n * xy - x * y) / under : 0); }
+  return best;
+}
+function compared() {
+  const all = Object.entries(mine.curves).map(([key, c]) => [...key.split(" "), c]), same = [[], []]; // One phrase, two instruments; one instrument, two phrases.
+  all.forEach(([p, tool, c], i) => all.slice(i + 1).forEach(([q, other, e]) => { if (p === q) same[0].push(alike(c, e)); else if (tool === other) same[1].push(alike(c, e)); }));
+  return same.map((list) => list.reduce((a, b) => a + b, 0) / (list.length || 1));
+}
+
+// ---- the pad: the finger's height while it is followed, and the curve once it is over
+function drawPad() {
+  const c = $("pad"), k = Math.min(3, devicePixelRatio), w = Math.round(c.clientWidth * k), h = Math.round(c.clientHeight * k), q = c.getContext("2d"); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } q.clearRect(0, 0, w, h);
+  const up = (v) => h - 14 * k - v * (h - 28 * k), trace = (list, color, wide) => { q.beginPath(); list.forEach((v, i) => q.lineTo((i / (LOOKS - 1)) * w, up(v))); q.strokeStyle = color; q.lineWidth = wide * k; q.lineJoin = "round"; q.stroke(); };
+  if (over()) {
+    q.beginPath(); q.moveTo(0, h); TRUE[mine.phrase].forEach((v, i) => q.lineTo((i / (LOOKS - 1)) * w, up(v))); q.lineTo(w, h); q.fillStyle = "#2e2a3c1c"; q.fill();
+    for (const tool of TOOLS) { const list = mine.curves[`${mine.phrase} ${tool}`]; if (list) trace(list, MARKS[tool], tool === mine.tool ? 4 : 1.75); }
+    if (at >= 0 && at < LONG) { q.fillStyle = "#2e2a3c"; q.fillRect((at / LONG) * w, 0, 1.5 * k, h); } return;
+  }
+  if (curve()) { trace(curve(), "#2e2a3c", 3); return; }
+  q.fillStyle = "#2e2a3c18"; q.fillRect(0, up(level), w, h - up(level)); q.fillStyle = "#2e2a3c"; q.fillRect(0, up(level) - k, w, 2 * k); q.beginPath(); q.arc(w / 2, up(level), 13 * k, 0, TURN); q.fill();
+  c.setAttribute("aria-valuenow", String(Math.round(level * 100)));
+}
+
+// ---- the sound, for afterwards: soft tones, as loud as the ink is wide
+let audio = null, playing = null; const BAKED = [];
+function baked(phrase) {
+  if (BAKED[phrase]) return BAKED[phrase]; const rate = 32000, out = new Float32Array((LONG + 0.1) * rate);
+  for (const n of notes[phrase]) { const f = 440 * 2 ** ((n.pitch - 69) / 12), first = Math.round(n.start * rate), many = Math.round(n.lasts * rate); for (let i = 0; i < many; i++) { const t = i / rate, x = t / STEP, j = Math.min(n.louds.length - 2, Math.floor(x)), loud = n.louds[j] + (n.louds[j + 1] - n.louds[j]) * (x - j), a = TURN * f * t; out[first + i] += loud * (n.melody ? 0.2 : 0.12) * (Math.sin(a) + 0.35 * loud * Math.sin(2 * a) + 0.18 * loud * Math.sin(3 * a)); } }
+  return (BAKED[phrase] = { out, rate });
+}
+function stop() { try { playing?.source.stop(); } catch { /* It had ended. */ } playing = null; }
+function hear() {
+  stop(); audio ??= new (window.AudioContext ?? window.webkitAudioContext)(); audio.resume(); const { out, rate } = baked(mine.phrase), buffer = audio.createBuffer(1, out.length, rate); buffer.copyToChannel(out, 0);
+  const source = audio.createBufferSource(); source.buffer = buffer; source.connect(audio.destination); const from = audio.currentTime + 0.06; source.start(from); playing = { source, from }; at = 0;
+}
+
+// ---- the controls
+const button = (into, text, what) => { const b = document.createElement("button"); b.textContent = text; b.addEventListener("click", () => { what(); keep(); shown(); }); $(into).append(b); return b; }, pressed = [];
+const again = button("tracing", "Again", () => { delete mine.curves[now().join(" ")]; at = -1; }), next = button("tracing", "Next", () => { mine.at++; at = over() ? 99 : -1; scrollTo(0, 0); });
+PHRASES.forEach((_, i) => pressed.push([button("phrases", String(i + 1), () => { mine.phrase = i; hear(); }), () => mine.phrase === i]));
+for (const tool of TOOLS) { const b = button("tools", tool, () => { mine.tool = tool; hear(); }), i = document.createElement("i"); i.style.background = MARKS[tool]; b.prepend(i); pressed.push([b, () => mine.tool === tool]); }
+button("last", "Start over", () => { stop(); mine = fresh(); at = -1; $("said").textContent = ""; if (send) send.disabled = false; });
+let send = null;
+function shown() {
+  $("after").hidden = !over(); $("tracing").hidden = over(); again.disabled = next.disabled = !curve(); $("count").textContent = over() ? "" : `${mine.at + 1} of 9`;
+  for (const [b, is] of pressed) b.setAttribute("aria-pressed", String(is())); if (over()) { const [a, b] = compared(); $("across").textContent = a.toFixed(2); $("within").textContent = b.toFixed(2); }
+}
+if (over() || curve()) at = 99;
+function frame() {
+  if (run) { at = (performance.now() - run.from) / 1000 - LEAD; if (at >= 0) run.looks.push([at, level]); if (at >= LONG) finish(); }
+  else if (playing) { at = Math.max(0, audio.currentTime - playing.from - (audio.outputLatency || 0)); if (at > LONG) { stop(); at = 99; } }
+  draw(...now(), at); drawPad(); requestAnimationFrame(frame);
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden && run) { run = null; held = null; level = 0; at = -1; } });
+shown(); requestAnimationFrame(frame);
+// For checking it from outside.
+window.study = { get mine() { return mine; }, TRUE, notes, alike, compared, get at() { return at; }, get audio() { return audio?.state; }, show: (p, tool, t) => { mine.at = 9; mine.phrase = p; mine.tool = tool; at = t; shown(); }, set: (o) => { Object.assign(mine, o); keep(); shown(); } };
+(async () => {
+  let db = null; try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  send = button("last", "Send to Claude", async () => { send.disabled = true; $("said").textContent = "Sending"; try { const [across, within] = compared(); await db.doc(`answers/${Date.now()}`).set({ sent: new Date().toISOString(), order: mine.order.map((o) => o.join(" ")), curves: Object.fromEntries(Object.entries(mine.curves).map(([k, c]) => [k, c.join(",")])), across, within }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Not sent"; send.disabled = false; } });
+})();
+</script>
+</body>
+</html>

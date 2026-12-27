@@ -772,6 +772,18 @@ The owner, after watching with the sound off: the grammar seems to emerge from s
 
 Thinking aloud, not a rule (the owner's words for it): long tails ease out, short sustains are pulses of high energy, short build-ups snap; and harmony may be how instruments work together to bring about each of these.
 
+## Energy (step 537)
+
+The owner: the grammar seems to be structure, build-ups, attacks and easing, and it had a rhythm with the sound off. Then: change the look and feel of the tools, and have chords and melodic progressions.
+
+`docs/mockups/energy.html`. Three phrases of 6.5 seconds, each with chords and a melody: one builds and lets go, one is four pulses with small answers, one is struck, rests and snaps. A drop, a line and a compass each draw each of them, so there are nine, in an order drawn by lot and with no sound. A finger goes up and down with the energy seen. The curves of one phrase by different instruments are then compared with those of different phrases by one instrument, and only then can the sound be heard. The phrases' own curves are unlike one another (0.14, -0.20 and 0.21, where 1 is alike).
+
+The tools are ink on paper now, in washes: a chord is a note each of blue, ochre and rose, the melody indigo, and inks darken where they overlap, which they do more the louder the chord is. All three read only how loud a note is as it goes: the line and the compass are as wide and as quick, the drop as large as all it has been given.
+
+Statement 58: a structure of energy is felt from the picture alone, and the same whichever instrument draws it. Against it: the curves of one phrase are no more alike across instruments than those of different phrases by one instrument.
+
+What the test cannot say: a finger may be following how wide the ink is, and not a feeling; and by the third time a phrase may be known by its melody's outline and followed from memory. The order is sent with the answers, so the first time each phrase was seen can be read by itself.
+
 ## Every instrument so far, against the two tests
 
 The owner asked for all of them to be held to the refined definition: it can be played by itself, given ink; and what it puts on the canvas comes from its player and not from what is there (statement 45). Judged from their rules as written here, not by playing them again.
