@@ -321,6 +321,16 @@ export function plainGroup(definition: EntityDefinition, place: Place): boolean 
   return level !== undefined && isArrangement(level) && level.count === 1 && (level.steps ?? []).length === 0 && level.emits === undefined && holdsLayers(definition, place);
 }
 
+/** Whether what is at `place` has slots to give things to: a layout has; a plain group has none, and shows them only where it was given something by them before, to see it and take it away. */
+export function hasSlots(definition: EntityDefinition, place: Place): boolean {
+  if (!plainGroup(definition, place)) return true;
+  const root = definition.arrangements![place.group]!;
+  if (Object.keys((madeAt(root, place.inner) as Arrangement).gives ?? {}).length > 0) return true;
+  // A curve over one copy says nothing: a wave from the touch is what any motion linked to a group starts as.
+  const heard = place.inner.length > 0 ? [] : Object.values(root.reach ?? {});
+  return heard.some(({ delay = 0, strength = 1 }) => (typeof delay !== "object" && delay !== 0) || (typeof strength !== "object" && strength !== 1));
+}
+
 /** `at` put in a group of its own, in its place: one copy, laid out by nothing, to put others in. */
 export function grouped(definition: EntityDefinition, at: LayerAt, registry: Registry): { readonly definition: EntityDefinition; readonly at: LayerAt } {
   const put = putBeside(definition, at, { count: 1, steps: [], each: {} }, "group", registry);

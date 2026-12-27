@@ -6030,3 +6030,10 @@ Checked: type check, tests, build, and the whole journey across two scenes on an
 - **`Part.inputs`** (`web/parts.ts`, `web/named.ts`, `web/reads.ts`): what a component reads that not every scene has goes to the library with it, and into a scene that takes it, as its formulas do. Taking `tap in time` and `early or late` from what every scene is given (step 491) had left a component that used one unanswered in a new scene. `docs/scene-local-plan.md`, "The inputs a component reads".
 
 Checked: type check, tests (`test/scene-names.test.ts`), build, and on an emulated iPhone 13: a component kept from before, played by a tap in time, added to a new scene, answers at once, and after undo, redo and a reload. Not tried on a real phone.
+
+### Step 494: a plain group has no Slots (the owner: "Group has slots when it shouldn't have, and this UI looks broken")
+
+- **No Slots view on a plain group**, one copy laid out by nothing: slots are a layout's (`hasSlots`, `web/ui/layer-edits.ts`). One that was given something by its Slots before (a turn, a delay) keeps the view until that is taken away. A motion applied to a plain group opens Motions.
+- **The Slots picture is whole** at the drawer's middle height on a phone: the row of the layout and what it holds, over it, pushed its lower half under the tray, on layouts too. That row is not shown there; it is at the highest.
+
+Checked: type check, tests (`test/layers-panel.test.ts`), build, and on an emulated phone (390 and 360 wide, and on its side): a group, a ring and a row. Not tried on a real phone.

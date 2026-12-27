@@ -61,7 +61,7 @@ import { colourAreas, fieldChroma } from "./colour-pad.ts";
 import { oklchToHex, type Oklch } from "../render/colour.ts";
 import { el } from "./dom.ts";
 import { canDuplicate, duplicated } from "./duplicate.ts";
-import { beforeGone, groupedRound, clippable, componentOf, grouped, holdsLayers, maskable, maskedBy, maskOf, movable, movedLayer, onlyLayer, plainGroup, putBeside, withClip, withEntityOpacity, withMask, withoutMask, type LayerAt, type Place } from "./layer-edits.ts";
+import { beforeGone, groupedRound, clippable, componentOf, grouped, hasSlots, holdsLayers, maskable, maskedBy, maskOf, movable, movedLayer, onlyLayer, plainGroup, putBeside, withClip, withEntityOpacity, withMask, withoutMask, type LayerAt, type Place } from "./layer-edits.ts";
 import { arrive, layerList, NONE, type LayerList, type LayerOut, type LayerRow, type Pointed } from "./layers-panel.ts";
 import { swipes } from "./swipe.ts";
 import { stacked } from "./stacking.ts";
@@ -4335,7 +4335,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         body.append(layout);
         if (stroke.length > 0) body.append(section("Appearance", ...stroke, ...opacity));
         // What it gives each of its slots; and for the whole group, when and how strongly each answers, and what it does.
-        if (at === undefined && !bare) body.append(givesView(definition, group, inner, level, controls.live));
+        if (at === undefined && !bare && hasSlots(definition, { group, inner })) body.append(givesView(definition, group, inner, level, controls.live));
         if (at === undefined) body.append(el("div", "focus-tools", allLink(component)));
         break;
       }
@@ -4373,7 +4373,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           }
           hooks.announce(`${entry} on ${group}`, definition);
           hearing.set(group, heard.input);
-          go({ at: "group", group }, SLOTS);
+          go({ at: "group", group }, hasSlots(hooks.definition(), { group, inner: [] }) ? SLOTS : MOTIONS);
           hooks.play();
           return true;
         }, only !== undefined));

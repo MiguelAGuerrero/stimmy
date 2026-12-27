@@ -517,6 +517,8 @@
       .focus-who b { color: var(--text); font-weight: 600; }
       .focus-who[hidden], .focus-bar:is([data-bar], [data-lay="low"], .in-state) > .focus-who { display: none; }
       .focus-bar:has(> .focus-who:not([hidden])) .layer-rows.scrub { height: calc(var(--drawer) - 144px); }
+      /* The slots are the layout's alone, and their picture needs the room at the middle height: whole there, or its foot is under the tray. */
+      .focus-bar[data-lay="mid"] .pair:has(~ .level-section > .slots-view) { display: none; }
       .pair { display: flex; gap: 4px; flex: none; margin-bottom: 8px; padding: 3px; border-radius: 12px; background: var(--well); }
       .pair-tab { display: flex; flex: 1 0 auto; align-items: center; justify-content: center; gap: 6px; height: 38px; padding: 0 12px; border: 0; border-radius: 9px; background: none; color: var(--dim); font: inherit; font-size: 13px; }
       .pair-tab svg { width: 16px; height: 16px; }

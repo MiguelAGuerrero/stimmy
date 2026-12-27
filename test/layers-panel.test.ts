@@ -8,7 +8,7 @@ import * as THREE from "three/webgpu";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, expandRepeats, layerLook, withLayerLook, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
 import { drawScene, isFiltered, isLaid, type Op } from "../web/render/draw.ts";
-import { beforeGone, clippable, componentOf, grouped, maskable, maskedBy, maskOf, movedLayer, plainGroup, putBeside, withClip, withEntityOpacity, withMask, withoutMask } from "../web/ui/layer-edits.ts";
+import { beforeGone, clippable, componentOf, grouped, hasSlots, maskable, maskedBy, maskOf, movedLayer, plainGroup, putBeside, withClip, withEntityOpacity, withMask, withoutMask } from "../web/ui/layer-edits.ts";
 import { dropAt, type LayerRow } from "../web/ui/layers-panel.ts";
 import { nestedIn } from "../web/ui/focus.ts";
 import { restacked, stacked } from "../web/ui/stacking.ts";
@@ -105,6 +105,18 @@ test("a group is told from a layout, which can still be put in one", () => {
   const inside = grouped(ring, { key: "ring" }, LIBRARY);
   assert.equal(plainGroup(inside.definition, { group: inside.at.key, inner: [] }), true);
   assert.equal(plainGroup(inside.definition, { group: inside.at.key, inner: ["ring"] }), false);
+});
+
+test("a plain group has no slots, unless it was given something by them", () => {
+  const { definition, at } = grouped(THREE_, { key: "b" }, LIBRARY);
+  const place = { group: at.key, inner: [] };
+  const given = (more: object) => ({ ...definition, arrangements: { ...definition.arrangements, [at.key]: { ...definition.arrangements![at.key]!, ...more } } }) as unknown as EntityDefinition;
+  assert.equal(hasSlots(definition, place), false);
+  assert.equal(hasSlots(given({ gives: {} }), place), false);
+  assert.equal(hasSlots(given({ gives: { turn: 30 } }), place), true);
+  assert.equal(hasSlots(given({ reach: { tap: { delay: { along: "touch", points: [{ at: 0, value: 0 }, { at: 1, value: 0.5 }] } } } }), place), false);
+  assert.equal(hasSlots(given({ reach: { tap: { delay: 0.5 } } }), place), true);
+  assert.equal(hasSlots(given({ count: 3, steps: [{ use: "ring" }] }), place), true);
 });
 
 test("a mask goes into a group with what it cuts, and motions follow", () => {
