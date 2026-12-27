@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pace</title>
+<meta name="claude:search" content="A compass draws the same path at an even pace or at the pace of its sound, quick where it is loud and slow as it dies away: for one note alone, and in a phrase with a drop and a line. Asked each time which fits the sound better. Told apart as A and B.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Pace"). The listener and the light are those of coin.html.
+  The compass draws one path in both versions. In one it goes along it evenly; in the other it goes as fast as the note is loud, so it is quick at the peak and slow as the note dies away. The line tapers with the loudness in both.
+  Alone: one note, struck, swelling or wobbling. Together: a phrase of four chords, with a drop before each note of the compass and a line below. All of them go left to right by one clock, and the drop's edge arrives where and when the compass begins. Only the compass's pace is different there too.
+  Which letter is which is drawn by lot for each sound and goes with the answers.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #0a0b16; --ink: #ece8f4; --line: #45475f; --lit: #f0b03c; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 520px; margin: 0 auto; padding: 8px 16px 32px; }
+  h1 { font-size: 20px; line-height: 1.2; font-weight: 600; margin: 0 0 8px; }
+  #sheet { position: relative; aspect-ratio: 1; border: 1px solid var(--line); margin: 0 0 8px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #sheet canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #score { display: block; width: 100%; height: 116px; margin: 0 0 8px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 8px; align-items: center; }
+  .rate { grid-template-columns: 96px; }
+  #views { margin-bottom: 16px; }
+  button { font: inherit; color: inherit; background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 48px; padding: 0 4px; cursor: pointer; touch-action: manipulation; }
+  button[aria-pressed=true] { background: var(--lit); border-color: var(--lit); color: #17130a; }
+  button:disabled { opacity: 0.35; cursor: default; }
+  button i { display: block; margin: 0 auto; border-radius: 50%; background: currentColor; }
+  p { margin: 0; min-height: 24px; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Pace</h1>
+  <div class="set" id="views" role="group" aria-label="Test"></div>
+  <div id="sheet" role="button" tabindex="0" aria-label="Play"><canvas id="light"></canvas></div>
+  <canvas id="score" role="slider" tabindex="0" aria-label="The sound and its notes" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas>
+  <div class="set" id="sounds" role="group" aria-label="Sound"></div>
+  <div class="set" id="which" role="group" aria-label="Version"></div>
+  <div class="set rate" id="fits" role="group" aria-label="Fits the sound better"><span>Fits better</span></div>
+  <div class="set"><button id="send" hidden>Send to Claude</button></div>
+  <p id="said" role="status"></p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id), TURN = Math.PI * 2, KEY = "pace";
+const COLORS = { ember: [14, 46, 95], sea: [196, 160, 80], dusk: [262, 292, 70] };
+const NAMES = ["Struck", "Swell", "Wobble", "Phrase"];
+let mine = { view: "Alone", sound: "Struck", letter: "A", quiet: false, first: Object.fromEntries(NAMES.map((n) => [n, Math.random() < 0.5 ? "even" : "loud"])), fits: {} };
+try { mine = { ...mine, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* Begins as it is. */ }
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* Not kept. */ } };
+keep();
+
+// ---- the sounds, a part at a time: each note's pitch, how long it is, how fast it dies away, and for some how it slides, wobbles or rises
+const RATE = 44100, WOBBLES = 5;
+const hz = (pitch) => 440 * 2 ** ((pitch - 69) / 12), tap = (pitch) => ({ pitch, lasts: 0.25, dies: 0.045 });
+const RECIPES = {
+  Struck: [[{ pitch: 86, lasts: 1.2, dies: 0.36 }]], Swell: [[{ pitch: 83, lasts: 1.6, dies: 0.4, rise: 0.5 }]], Wobble: [[{ pitch: 84, lasts: 1.3, dies: 0.5, wobble: 1.5 }]],
+  Phrase: [[tap(86), { pitch: 86, lasts: 1, dies: 0.36 }, tap(83), { pitch: 83, lasts: 1, dies: 0.5, wobble: 1.5 }, tap(81), { pitch: 81, lasts: 1, dies: 0.3, rise: 0.4 }, tap(86), { pitch: 86, lasts: 1.3, dies: 0.4 }], [{ pitch: 62, lasts: 1.25, dies: 1 }, { pitch: 55, lasts: 1.25, dies: 1 }, { pitch: 57, lasts: 1.25, dies: 1 }, { pitch: 62, lasts: 1.55, dies: 0.6 }]],
+};
+function rendered(recipe) {
+  const long = recipe.reduce((t, r) => t + r.lasts, 0), out = new Float32Array(Math.ceil((long + 0.06) * RATE)); let i = 0, phase = 0;
+  for (const { pitch, lasts, dies, wobble = 0, rise = 0.003 } of recipe) { const many = Math.round(lasts * RATE); for (let k = 0; k < many; k++, i++) { const t = k / RATE, f = hz(pitch + wobble * Math.sin(TURN * WOBBLES * t)); phase += f / RATE; let v = 0; for (let h = 1; h <= 9 && h * f < RATE / 2.2; h += 2) v += Math.sin(TURN * phase * h) / h; out[i] = v * 0.7 * Math.min(1, t / rise) ** 1.5 * Math.exp(-Math.max(0, t - rise) / dies) * Math.min(1, (lasts - t) / 0.004); } }
+  return out;
+}
+
+// ---- listening: from the samples alone, a look every 5 ms
+const HOP = 0.005, LOOK = 0.02;
+const middle = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+function heard(whole) { // At half the samples, which is enough for a pitch.
+  const RATE = 22050, samples = Float32Array.from({ length: whole.length >> 1 }, (_, i) => (whole[2 * i] + whole[2 * i + 1]) / 2);
+  const size = Math.round(LOOK * RATE), hop = Math.round(HOP * RATE), low = Math.ceil(RATE / 2400), high = Math.floor(RATE / 150), looks = [];
+  for (let from = 0; from + size + high < samples.length; from += hop) {
+    let all = 0; for (let i = 0; i < size; i++) all += samples[from + i] ** 2; const loud = Math.sqrt(all / size); if (loud < 0.012) { looks.push({ loud, pitch: 0 }); continue; }
+    const alike = new Float32Array(high + 2); let most = 0;
+    for (let lag = low - 1; lag <= high; lag++) { let a = 0, b = 0; for (let i = 0; i < size; i++) { a += samples[from + i] * samples[from + i + lag]; b += samples[from + i + lag] ** 2; } alike[lag] = a / Math.sqrt(all * b + 1e-9); if (lag >= low && alike[lag] > most) most = alike[lag]; }
+    let lag = low; while (lag < high && !(alike[lag] > 0.9 * most && alike[lag] >= alike[lag - 1] && alike[lag] >= alike[lag + 1])) lag++;
+    const [a, b, c] = [alike[lag - 1], alike[lag], alike[lag + 1]], off = (a - c) / (2 * (a - 2 * b + c) || 1);
+    looks.push({ loud, pitch: 69 + 12 * Math.log2(RATE / (lag + Math.max(-0.5, Math.min(0.5, off))) / 440) });
+  }
+  // A pitch is the middle one of five looks, so one odd look at a seam is not a note.
+  const sure = looks.map((l, i) => (l.pitch ? [-2, -1, 0, 1, 2].map((d) => looks[i + d]?.pitch || l.pitch).sort((a, b) => a - b)[2] : 0)), notes = []; let now = null, last = 0;
+  looks.forEach((l, i) => { if (!l.pitch) { now = null; return; } if (!now || Math.abs(sure[i] - last) > 0.7) { now = { from: i, looks: [] }; notes.push(now); } last = sure[i]; now.looks.push({ loud: l.loud, pitch: sure[i] }); });
+  const most = Math.max(...looks.map((l) => l.loud)), kept = notes.filter((n) => n.looks.length >= 6);
+  return kept.map((n, i) => { const start = i ? n.from * HOP + LOOK / 2 : 0, next = kept[i + 1], end = next ? next.from * HOP + LOOK / 2 : (n.from + n.looks.length) * HOP + LOOK / 2, pitches = n.looks.map((l) => l.pitch); return { start, lasts: end - start, pitches, louds: n.looks.map((l) => l.loud / most), pitch: [...pitches].sort((a, b) => a - b)[pitches.length >> 1], slides: Math.abs(middle(pitches.slice(-(pitches.length >> 2))) - middle(pitches.slice(0, pitches.length >> 2))) > 1 }; });
+}
+const along = (list, u) => { const x = Math.max(0, Math.min(1, u)) * (list.length - 1), i = Math.min(list.length - 2, Math.floor(x)); return list[i] + (list[i + 1] - list[i]) * (x - i); };
+
+// ---- arranging: a short note is struck and the rest are held, by the line or by the compass
+const struck = (n) => n.lasts < 0.3 && !n.slides;
+const wobbling = (n) => { let many = 0, side = 0; for (const p of n.pitches) { const now = p - n.pitch > 0.4 ? 1 : p - n.pitch < -0.4 ? -1 : 0; if (now && now !== side) { many++; side = now; } } return !n.slides && many > 3 ? many / 2 / n.lasts : 0; }; // Times a second, as it was heard.
+
+// ---- the table. A note half as high is twice as large, as a string is twice as long; louder is heavier and goes faster
+const TABLE = { size: (pitch) => 0.19 * 2 ** ((81 - pitch) / 12), height: (pitch) => -0.045 * pitch, weight: (loud) => loud };
+const SWINGS = 3.1, FINE = 240; // Turns of the pen and looks at it, a second.
+
+// ---- the score: every part goes left to right by one clock, each note as high as its pitch
+function scored(parts, pace) {
+  const alone = parts.length < 2, wide = alone ? 1.1 : 0.55, out = [], high = TABLE.height(parts[0][0].pitch);
+  parts.forEach((notes, low) => notes.forEach((n) => {
+    const x = n.start * wide, long = n.lasts * wide, y = TABLE.height(n.pitch) - high, part = { start: n.start, lasts: n.lasts, loud: Math.max(...n.louds), at: [x, y] };
+    if (struck(n)) { out.push({ ...part, kind: "drop", size: long }); return; } // Its edge arrives where the next note begins, as it begins.
+    const many = Math.ceil(n.lasts * FINE), ends = (i) => Math.min(1, (many - i) / 14 + 0.01), round = wobbling(n);
+    if (low) { out.push({ ...part, kind: "line", points: Array.from({ length: many + 1 }, (_, i) => [x + (long * i) / many, y, TABLE.weight(along(n.louds, i / many)) * ends(i) * 0.8, 2 + i / many]) }); return; }
+    // The compass: a whole number of rounds and a half, so its pen begins at one end of the note and stops at the other.
+    const size = TABLE.size(n.pitch), rounds = Math.max(1, Math.round(n.lasts * (round || SWINGS) - 0.5)) + 0.5, gone = [0];
+    for (let i = 1; i <= many; i++) gone.push(gone[i - 1] + (pace === "even" ? 1 : Math.max(0.03, along(n.louds, (i - 0.5) / many)) ** 0.7));
+    out.push({ ...part, kind: "arc", gone: gone.map((g) => g / gone[many]), points: gone.map((g, i) => { const u = g / gone[many], a = Math.PI + u * rounds * TURN; return [x + size + (long - 2 * size) * u + size * Math.cos(a), y + size * Math.sin(a), TABLE.weight(along(n.louds, i / many)) * ends(i), 0.5 - 0.5 * Math.cos(u * rounds * TURN)]; }) });
+  }));
+  // Fitted whole to the sheet, which changes no proportion of it.
+  const box = [9, 9, -9, -9]; const see = (x, y, r = 0) => { box[0] = Math.min(box[0], x - r); box[1] = Math.min(box[1], y - r); box[2] = Math.max(box[2], x + r); box[3] = Math.max(box[3], y + r); };
+  for (const p of out) if (p.points) p.points.forEach(([x, y]) => see(x, y)); else see(...p.at, p.size);
+  const k = 1.7 / Math.max(box[2] - box[0], box[3] - box[1]), fit = ([x, y]) => [(x - (box[0] + box[2]) / 2) * k, (y - (box[1] + box[3]) / 2) * k];
+  for (const p of out) { p.at = fit(p.at); if (p.size) p.size *= k; if (p.points) p.points = p.points.map(([x, y, w, c]) => [...fit([x, y]), w * (alone ? 1 : 0.6), c]); }
+  return out;
+}
+const SOUNDS = Object.fromEntries(Object.entries(RECIPES).map(([name, recipes]) => { const parts = recipes.map(rendered), notes = parts.map(heard), samples = parts[0].map((v, i) => parts.reduce((all, p) => all + (p[i] ?? 0), 0) / parts.length); return [name, { samples, notes, lasts: samples.length / RATE, even: scored(notes, "even"), loud: scored(notes, "loud") }]; }));
+const name = () => (mine.view === "Alone" ? mine.sound : "Phrase"), sound = () => SOUNDS[name()], other = { even: "loud", loud: "even" }, parts_ = () => sound()[mine.letter === "A" ? mine.first[name()] : other[mine.first[name()]]];
+
+// ---- the light: a sum. The line is laid by itself first, the most of its parts and not their sum, so it has no seams
+const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const rgb = (h, s, l = 60) => { const a = (s / 100) * Math.min(l / 100, 1 - l / 100); return [0, 8, 4].map((n) => { const k = (n + h / 30) % 12; return linear(l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))); }); };
+const TINTS = Object.fromEntries(Object.entries(COLORS).map(([name, [a, b, s]]) => [name, [rgb(a, s), rgb(b, s)]]));
+const gl = $("light").getContext("webgl2", { antialias: false, alpha: false, preserveDrawingBuffer: true });
+const sums = gl && (gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"));
+const made = (fragment, vertex) => { const p = gl.createProgram(); for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) { const s = gl.createShader(type); gl.shaderSource(s, `#version 300 es\nprecision highp float;\n${text}`); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); } gl.linkProgram(p); return { p, at: (name) => gl.getUniformLocation(p, name) }; };
+let ribbon, spot, over, seen, W = 0, kept = null, live = null, parts, box;
+if (sums) {
+  ribbon = made(`in vec2 at; flat in vec4 ends; flat in vec2 heavy; flat in float tint; out vec4 light; uniform vec3 one, two, three, four;
+    float line(float d, float w) { float core = 0.0035 + 0.021 * w, glow = 0.012 + 0.05 * w; return pow(w, 0.55) * (exp(-d * d / (core * core)) + 0.2 * exp(-d * d / (glow * glow))); } // As wide and as bright as it is strong, down to nothing.
+    void main() { vec2 way = ends.zw - ends.xy; float u = clamp(dot(at - ends.xy, way) / max(dot(way, way), 1e-9), 0.0, 1.0), w = mix(heavy.x, heavy.y, u); light = vec4((tint < 1.5 ? mix(one, two, tint) : mix(three, four, tint - 2.0)) * line(length(at - ends.xy - way * u), w), 1.0); }`,
+    `layout(location = 0) in vec4 seg; layout(location = 1) in vec3 how; out vec2 at; flat out vec4 ends; flat out vec2 heavy; flat out float tint;
+    void main() { vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1), lo = min(seg.xy, seg.zw) - 0.13, hi = max(seg.xy, seg.zw) + 0.13; at = mix(lo, hi, c); ends = seg; heavy = how.xy; tint = how.z; gl_Position = vec4(at.x, -at.y, 0.0, 1.0); }`);
+  spot = made(`in vec2 at; out vec4 light; uniform vec2 middle; uniform vec3 one, two; uniform float wide, space, open, level; const float TURN = 6.28318530718;
+    void main() { float x = length(at - middle) / (space * open), last = wide / space + 0.5, wave = 0.5 + 0.5 * cos(TURN * x), u = clamp(x / last, 0.0, 1.0); light = vec4(mix(one, two, u) * (x < last ? wave * wave * (1.0 - 0.45 * u) * 0.5 : 0.0) * level, 1.0); }`,
+    `uniform vec4 box; out vec2 at; void main() { vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); at = mix(box.xy, box.zw, c); gl_Position = vec4(at.x, -at.y, 0.0, 1.0); }`);
+  over = made(`in vec2 at; out vec4 light; uniform sampler2D sum; void main() { light = vec4(texture(sum, at).rgb, 1.0); }`, `out vec2 at; void main() { vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); at = c; gl_Position = vec4(c * 2.0 - 1.0, 0.0, 1.0); }`);
+  seen = made(`in vec2 at; out vec4 color; uniform sampler2D sum;
+    void main() { vec3 c = max(vec3(0.0), texture(sum, at).rgb) * 1.5; float most = max(c.r, max(c.g, c.b)), shown = 1.0 - exp(-most); c = most > 0.0 ? c / most * shown : c; c = mix(c, vec3(shown), 0.35 * smoothstep(0.75, 1.0, shown));
+      c += vec3(0.0024, 0.0027, 0.0065); color = vec4(mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)), 1.0); }`,
+    `out vec2 at; void main() { vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); at = c; gl_Position = vec4(c * 2.0 - 1.0, 0.0, 1.0); }`);
+  box = gl.createVertexArray(); parts = gl.createVertexArray(); gl.bindVertexArray(parts); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  for (const [k, many, from] of [[0, 4, 0], [1, 3, 16]]) { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, many, gl.FLOAT, false, 28, from); gl.vertexAttribDivisor(k, 1); }
+} else $("said").textContent = "This browser can't show this page";
+const sheetOf = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, W, W); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return { t, f }; };
+const inks = (p, color) => { const [one, two] = TINTS[color]; gl.uniform3fv(p.at("one"), one); gl.uniform3fv(p.at("two"), two); };
+let laidFor = null, begins = [];
+function lineUp() { // The compass's line, in short pieces, for the picture there is.
+  const now = `${mine.view} ${mine.sound} ${mine.letter}`; if (laidFor === now) return; laidFor = now; const data = [];
+  for (const p of parts_()) if (p.points) for (let i = 0; i < p.points.length - 1; i++) { const a = p.points[i], b = p.points[i + 1]; data.push([p.start + (i / (p.points.length - 1)) * p.lasts, a[0], a[1], b[0], b[1], a[2], b[2], a[3]]); }
+  data.sort((a, b) => a[0] - b[0]); begins = data.map((d) => d[0]);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data.flatMap((d) => d.slice(1))), gl.STATIC_DRAW);
+}
+function draw(t) {
+  const w = Math.round($("sheet").clientWidth * Math.min(2, devicePixelRatio)); if (!w) return;
+  if (w !== W) { for (const old of [live, kept]) if (old) { gl.deleteTexture(old.t); gl.deleteFramebuffer(old.f); } W = $("light").width = $("light").height = w; live = sheetOf(); kept = sheetOf(); }
+  lineUp(); gl.viewport(0, 0, W, W); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.clearColor(0, 0, 0, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, kept.f); gl.clear(gl.COLOR_BUFFER_BIT);
+  let many = begins.findIndex((b) => b >= t); if (many < 0) many = begins.length;
+  if (many) { gl.useProgram(ribbon.p); inks(ribbon, "ember"); gl.uniform3fv(ribbon.at("three"), TINTS.dusk[0]); gl.uniform3fv(ribbon.at("four"), TINTS.dusk[1]); gl.blendEquation(gl.MAX); gl.bindVertexArray(parts); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, many); gl.blendEquation(gl.FUNC_ADD); }
+  gl.bindVertexArray(box); gl.bindFramebuffer(gl.FRAMEBUFFER, live.f); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(over.p); gl.bindTexture(gl.TEXTURE_2D, kept.t); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  for (const p of parts_()) if (p.kind === "drop") { // Open when its note is over, which is when the next begins.
+    const x = Math.min(1, (t - p.start) / p.lasts); if (x <= 0) continue; const open = Math.max(0.02, 1 - (1 - x) ** 2), space = p.size / 3, reach = (p.size + space / 2) * open + 0.01, [X, Y] = p.at;
+    gl.useProgram(spot.p); inks(spot, "sea"); gl.uniform4f(spot.at("box"), X - reach, Y - reach, X + reach, Y + reach); gl.uniform2f(spot.at("middle"), X, Y); for (const [name, v] of Object.entries({ wide: p.size, space, open, level: p.loud })) gl.uniform1f(spot.at(name), v); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.BLEND); gl.useProgram(seen.p); gl.bindTexture(gl.TEXTURE_2D, live.t); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+// ---- the sound above, and below it what was heard in it: each note as high as it is, as thick as it is loud, in its player's color
+let at = 9, playing = null, held = false;
+function readScore() {
+  const c = $("score"), k = Math.min(3, devicePixelRatio), w = Math.round(c.clientWidth * k), h = Math.round(c.clientHeight * k), g = c.getContext("2d"); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  const { samples, lasts } = sound(), X = (t) => (t / lasts) * w; g.fillStyle = "#12131f"; g.fillRect(0, 0, w, h);
+  g.fillStyle = "#8d8fae"; const middle = 0.5, step = Math.floor(samples.length / w); for (let x = 0; x < w; x++) { let most = 0; for (let i = x * step; i < (x + 1) * step; i += 3) most = Math.max(most, Math.abs(samples[i])); g.fillRect(x, h * middle - most * h * 0.21, 1, Math.max(1, most * h * 0.42)); }
+  g.fillStyle = "#ece8f4"; g.fillRect(Math.min(w - 2 * k, X(Math.min(at, lasts))), 0, 2 * k, h); c.setAttribute("aria-valuenow", String(Math.round(Math.min(1, at / lasts) * 100)));
+}
+const goTo = (e) => { const b = $("score").getBoundingClientRect(); at = Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)) * sound().lasts; };
+$("score").addEventListener("pointerdown", (e) => { stop(); $("score").setPointerCapture(e.pointerId); held = true; goTo(e); });
+$("score").addEventListener("pointermove", (e) => { if (held) goTo(e); });
+for (const kind of ["pointerup", "pointercancel"]) $("score").addEventListener(kind, () => { held = false; });
+$("score").addEventListener("keydown", (e) => { const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (by) { e.preventDefault(); stop(); at = Math.max(0, Math.min(sound().lasts, at + by * 0.05)); } });
+
+// ---- playing it. The picture goes by the sound's own clock
+let audio = null;
+function stop() { try { playing?.source.stop(); } catch { /* It had ended. */ } playing = null; }
+function play() {
+  stop(); audio ??= new (window.AudioContext ?? window.webkitAudioContext)(); audio.resume();
+  const { samples } = sound(), buffer = audio.createBuffer(1, samples.length, RATE); buffer.copyToChannel(samples, 0);
+  const source = audio.createBufferSource(), level = audio.createGain(); level.gain.value = mine.quiet ? 0 : 0.22; source.buffer = buffer; source.connect(level).connect(audio.destination);
+  const from = audio.currentTime + 0.05; source.start(from); playing = { source, from }; at = 0;
+}
+$("sheet").addEventListener("pointerdown", play);
+$("sheet").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); play(); } });
+
+// ---- the controls
+const button = (into, text, what) => { const b = document.createElement("button"); if (text) b.textContent = text; b.addEventListener("click", () => { what(); $("said").textContent = ""; keep(); shown(); }); $(into).append(b); return b; };
+const pressed = [], choice = (into, text, is, what) => { const b = button(into, text, what); pressed.push([b, is]); return b; };
+for (const view of ["Alone", "Together"]) choice("views", view, () => mine.view === view, () => { mine.view = view; stop(); at = 9; });
+for (const one of NAMES.slice(0, 3)) choice("sounds", one, () => mine.sound === one, () => { mine.sound = one; play(); });
+for (const letter of ["A", "B"]) choice("which", letter, () => mine.letter === letter, () => { mine.letter = letter; play(); });
+choice("which", "Silent", () => mine.quiet, () => { mine.quiet = !mine.quiet; play(); });
+for (const [answer, text] of [["A", "A"], ["B", "B"], ["same", "Same"]]) choice("fits", text, () => mine.fits[name()] === answer, () => { mine.fits[name()] = answer; $("send").disabled = false; });
+function shown() { for (const [b, is] of pressed) b.setAttribute("aria-pressed", String(!!is())); $("sounds").hidden = mine.view !== "Alone"; }
+function frame() { if (playing) { at = Math.max(0, audio.currentTime - playing.from - (audio.outputLatency || 0)); if (at > sound().lasts) stop(); } draw(at); readScore(); requestAnimationFrame(frame); }
+$("light").addEventListener("webglcontextlost", (e) => e.preventDefault()); $("light").addEventListener("webglcontextrestored", () => location.reload());
+shown(); if (sums) requestAnimationFrame(frame);
+// For checking it from outside.
+window.study = { get mine() { return mine; }, SOUNDS, RECIPES, struck, wobbling, get at() { return at; }, get audio() { return audio?.state; }, goes: (t) => { stop(); at = t; }, set: (o) => { Object.assign(mine, o); shown(); } };
+(async () => {
+  let db = null; try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  $("send").hidden = false;
+  $("send").addEventListener("click", async () => { $("said").textContent = "Sending"; $("send").disabled = true; try { await db.doc(`answers/${Date.now()}`).set({ sent: new Date().toISOString(), first: mine.first, fits: mine.fits }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Not sent"; $("send").disabled = false; } });
+})();
+</script>
+</body>
+</html>

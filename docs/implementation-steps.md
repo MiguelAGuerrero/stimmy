@@ -6231,3 +6231,7 @@ In `docs/mockups/coin.html` the compass's line is as wide and as bright as its n
 ### Step 535: endings, and line or compass
 
 `docs/mockups/endings.html`: one coin sound with three endings, each to be called finished, waiting, gone or none; and a steady, a sliding and a wobbling note, each drawn by a line and by a compass (the owner: a curve that goes up makes one expect the sound to). See "Endings" in `docs/visual-grammar.md`. Checked at 390 px by touch: the line ends on the ring to four decimals in one version, 0.49 short of it in another, the wobble is heard as 4.98 a second where 5 was made, answers are kept. No answers yet.
+
+### Step 536: pace, alone and together
+
+Endings was answered: finished, waiting and gone as guessed; the line for the steady note, and no choice for the slide and the wobble. `docs/mockups/pace.html`: a compass that draws evenly or as fast as its note is loud, for one note and in a phrase of three instruments (the owner: quicker at the peak, slower as it dies; and small findings may not hold at a larger scale). See "Pace" in `docs/visual-grammar.md`. Checked at 390 px by touch: every note of both parts is found, half the path is done after 0.26 to 0.39 of a note alone against 0.50, the drops' edges are on the compass's first point, answers are kept. No answers yet.

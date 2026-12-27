@@ -754,6 +754,20 @@ The owner asked whether the stroke is part of the grammar, or how each instrumen
 
 Not known: the sound dies away in all three endings, which may itself say finished; Silent plays the picture alone.
 
+**Answers (one person, once).** The ending that meets the ring is finished, the one that stops short is waiting and the one that leaves is gone, as statement 54 has it; but the three words were on the page and the idea had been told beforehand. The line fits the steady note better. For the slide and the wobble the two fit alike. So statement 55 is half right: the line suits the steady note, and the compass is no worse where the sound moves too. A reading that fits all three: a movement in the picture wants something in the sound that moves with it. The compass's rounds have the wobble, its way down has the slide, and in the steady note its rounds have nothing.
+
+The owner, of the wobble: it felt in tune, perhaps by the peaks as it changes direction or the swing about a point, and what satisfied was that it went one way in the end, evenly.
+
+## Pace (step 536)
+
+The owner: the compass might fit better if it drew quicker as the sound reaches its peak and slower as it dies away. And what holds for one instrument may not hold in a whole composition, as one physics is not the other's.
+
+`docs/mockups/pace.html`. The compass draws one path, evenly or as fast as the note is loud (to the power 0.7), so the two end as nearly the same picture and only the going differs. Alone: a note struck, one that swells and one that wobbles. Together: a phrase of four chords with a drop before each note of the compass and a line below, all by one clock; only the compass's pace differs there. Which fits better, or the same, by lot for each.
+
+Statement 56: a line drawn at the pace of its loudness fits its sound better than one drawn evenly. Against it: the even one is chosen, or they are alike. The wobble is the hard case, since rounds that slow down no longer keep the wobble's time. Statement 57: what is chosen alone is chosen in the phrase. Against it: the choice changes there.
+
+Thinking aloud, not a rule (the owner's words for it): long tails ease out, short sustains are pulses of high energy, short build-ups snap; and harmony may be how instruments work together to bring about each of these.
+
 ## Every instrument so far, against the two tests
 
 The owner asked for all of them to be held to the refined definition: it can be played by itself, given ink; and what it puts on the canvas comes from its player and not from what is there (statement 45). Judged from their rules as written here, not by playing them again.
