@@ -1515,6 +1515,21 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }
     const pick = body.querySelector<HTMLElement>(":is(.value-rows, .value-alone) .row-pick");
     if (pick === null) return;
+    laid(pick);
+    clearOf(pick);
+  };
+  /** The picture beside the numbers, in the room `pick` leaves over or under it: smaller and whole, never cut. */
+  const clearOf = (pick: HTMLElement) => {
+    const picture = body.querySelector<HTMLElement>(".picture-large");
+    if (picture === null) return;
+    const [box, over] = [picture.getBoundingClientRect(), pick.getBoundingClientRect()];
+    if (over.top >= box.bottom || over.bottom <= box.top) return;
+    const [above, under] = [over.top - box.top - 6, box.bottom - over.bottom - 6];
+    picture.style.height = `${Math.max(above, under, 0)}px`;
+    if (under > above) picture.style.marginTop = `${over.bottom + 6 - box.top}px`;
+  };
+  /** `pick` put where there is room for it. */
+  const laid = (pick: HTMLElement) => {
     if (which !== undefined) pick.prepend(which);
     // Under its row; where there is no room there, over what is above; with little either way, as tall as the larger.
     const row = pick.previousElementSibling!.getBoundingClientRect();

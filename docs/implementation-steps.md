@@ -6062,3 +6062,10 @@ A library shape held in a group has its place beside it (`path`). The first chan
 - **Put in a group or taken out of one** (`movedTo`, `web/ui/layer-edits.ts`), a shape written out is drawn as large and where it was; before, one taken out of a scaled group lost the group's scale.
 
 Checked: type check, tests (`test/written-out.test.ts`), build, and on an emulated iPhone 13: a scaled ring in a group, its stroke width dragged. Not tried on a real phone.
+
+### Step 499: a value's picture is whole while what could move it is open (the owner: "Notice the cropped out preview panel")
+
+- **What could move a value** floats over its page (`float`, `web/ui/focus.ts`), and on a phone's drawer it lay over the lower half of the picture beside the numbers, in a state and out of one. The picture now takes the room left over or under it, smaller and whole (`clearOf`), and is as large as before once it is put away. The numbers do not move.
+- **The link button** beside those numbers had its right edge cut off by 4 px: its column was narrower than it.
+
+Checked: type check, tests, build, and on emulated phones (393 and 360 wide, the drawer at its middle and highest): scale, place, turn, size and opacity, in a state and out of one, with a motion on it and without. Not tried on a real phone.
