@@ -72,7 +72,7 @@ function laid({ color, seed, points }) {
 }
 // ---- the score: four bars of four beats. The brush lays one stroke a bar; the bend plays on the beats after the first
 const BEAT = 60 / 84, BAR = 4 * BEAT, BARS = 4, LONG = BARS * BAR + BEAT, NOTES = [1, 2, 3], LASTS = 0.8 * BEAT, FAR = 0.26, WIDE = 0.115, BEHIND = 0.34;
-const PIECES = { Along: () => 0, Across: () => 90, Return: (bar) => [0, 45, 90, 0][bar], Loose: (bar, i) => [[70, 15, 50], [5, 85, 30], [60, 40, 10], [25, 75, 55]][bar][i] };
+const PIECES = { Along: () => 0, Across: () => 90, Return: (bar) => [0, 45, 90, 0][bar], Loose: (bar, i) => [[90, 0, 45], [0, 45, 0], [90, 0, 90], [45, 0, 0]][bar][i] };
 const HUES = ["ember", "violet", "sea", "violet"];
 const LINE = Array.from({ length: BARS }, (_, bar) => { const points = Array.from({ length: 61 }, (_, i) => { const t = i / 60, a = (bar * TURN) / 4 - 0.6 + 2.5 * t, r = 0.12 + 0.72 * t ** 0.85; return [r * Math.cos(a), 1.12 * r * Math.sin(a), 0.03 + 0.045 * Math.sin(Math.PI * t)]; }); return { color: HUES[bar], seed: 11 + bar * 7, points }; });
 const parts = LINE.map((stroke, bar) => laid(stroke).map((p, i, all) => ({ ...p, s: bar, due: bar * BAR + (0.94 * BAR * i) / all.length })));
