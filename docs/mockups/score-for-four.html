@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Score for four</title>
+<meta name="claude:search" content="A silent piece of forty-four seconds in ink on paper, written as a score for four visual instruments: compass, brush, drop and stems. One motif, a slow build, a snap and a long tail, is passed between them and played by all of them together only at the end. Any instrument can be left out.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Score for four").
+  A score says who plays, when, at which degree, in which shape of energy and how strongly. It never says where anything is drawn or what it looks like: that is the key's and the instruments'.
+  The key is one spiral that closes on home. Its degrees are places on it, each a sixth of a turn from the last and a quarter further out, and sizes go with them, so whatever is played stands in proportion to the rest.
+  Compass: an arc about home, as far out as its degree. Brush: a line along the spiral from its degree to the next one in. Drop: a round at its degree. Stems: one stem from its degree, curling the way the spiral goes.
+  The motif is a slow build, a snap and a long tail. It is given out by the compass, answered by the brush, played faster, turned round and cut short in the middle, and played by all four at once only at the end. A build begins while the tail before it is still going. Every snap runs through the paper as a wave and moves what is already there.
+  Away from home is the whole picture turned about home, and drawn closer the tenser it is; home is it turned back and seen whole.
+-->
+<style>
+  :root { color-scheme: light; --paper: #f3ebdc; --sheet: #faf5ea; --ink: #2e2a3c; --rule: #c9bda6; --quiet: #675e55; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 ui-serif, Georgia, "Times New Roman", serif; overflow-x: clip; }
+  main { max-width: 520px; margin: 0 auto; padding: 8px 16px 24px; }
+  header { display: flex; justify-content: space-between; align-items: center; margin: 0 0 8px; }
+  h1 { font-size: 22px; line-height: 1.2; font-weight: 600; margin: 0; }
+  canvas { display: block; width: 100%; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #sheet { aspect-ratio: 4 / 5; background: var(--sheet); border-radius: 4px; box-shadow: 0 1px 2px #5a46281f, 0 8px 24px #5a46281a; margin: 0 0 12px; }
+  #score { display: grid; grid-template-columns: 84px 1fr; }
+  #names { display: grid; grid-template-rows: repeat(4, 48px); }
+  #staff { height: 192px; touch-action: none; cursor: pointer; }
+  button { font: inherit; color: inherit; background: none; border: 0; text-align: left; padding: 0; min-height: 48px; cursor: pointer; touch-action: manipulation; }
+  #names button[aria-pressed=false] { color: var(--quiet); text-decoration: line-through; }
+  #play { background: var(--ink); color: var(--sheet); border-radius: 4px; padding: 0 20px; text-align: center; min-width: 116px; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Score for four</h1><button id="play"></button></header>
+  <canvas id="sheet" role="img" aria-label="The piece"></canvas>
+  <div id="score"><div id="names" role="group" aria-label="Who plays"></div><canvas id="staff" role="slider" tabindex="0" aria-label="Time" aria-valuemin="0" aria-valuemax="44"></canvas></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id), TURN = Math.PI * 2, { min, max, sin, cos, hypot, atan2, exp, PI } = Math;
+const clamp = (x) => max(0, min(1, x)), mix = (a, b, x) => a + (b - a) * x, soft = (a, b, t) => { const x = clamp((t - a) / (b - a)); return x * x * (3 - 2 * x); };
+const lot = (i, by = 12.9898) => { const v = sin(i * by + 4.1) * 43758.5453; return v - Math.floor(v); };
+
+// ---- the score: who, at which degree, when it peaks (seconds), in which shape, how strongly
+const SHAPES = { // Seconds up to the peak and seconds away from it, and how much of its ink stays.
+  motif: { up: 2.7, off: 3.8, stay: 0.8 }, quick: { up: 1.3, off: 1.8, stay: 0.7 }, turned: { up: 2.6, off: 0.3, stay: 0.8 }, cut: { up: 1.3, off: 0.55, stay: 0 },
+  gentle: { up: 1.8, off: 4.5, stay: 0.75 }, pulse: { up: 0.3, off: 1.6, stay: 0.85 }, full: { up: 3.4, off: 5.5, stay: 0.9 },
+};
+const END = 44, HOME = 33, WHO = ["Compass", "Brush", "Drop", "Stems"];
+const SCORE = [
+  // Opening: the compass gives the motif out.
+  ["Compass", 6, 2.6, "motif", 0.85], ["Drop", 6, 5.4, "gentle", 0.6], ["Compass", 5, 7.8, "motif", 0.85],
+  // Answer: the brush takes it up, over the compass's tail.
+  ["Brush", 7, 10.6, "motif", 0.9], ["Stems", 6, 12.4, "pulse", 0.6], ["Stems", 6, 13.2, "pulse", 0.7], ["Stems", 6, 14, "pulse", 0.8], ["Compass", 4, 14.9, "gentle", 0.55], ["Brush", 6, 16.8, "motif", 1], ["Drop", 5, 18.6, "gentle", 0.7],
+  // Tension: faster, turned round, cut short, and always nearer to home.
+  ["Compass", 3, 20.2, "quick", 0.8], ["Stems", 5, 20.9, "pulse", 0.7], ["Stems", 5, 21.5, "pulse", 0.8], ["Brush", 5, 22.6, "turned", 0.9], ["Drop", 4, 23.4, "cut", 0.8], ["Compass", 2, 24.2, "quick", 0.9], ["Stems", 4, 24.8, "pulse", 0.8], ["Stems", 4, 25.3, "pulse", 0.9], ["Brush", 4, 26.1, "turned", 1], ["Drop", 3, 26.8, "cut", 0.9], ["Compass", 1, 27.4, "quick", 1], ["Stems", 3, 27.8, "pulse", 0.9], ["Drop", 2, 28.2, "cut", 1],
+  // Home: a breath, and the motif from all four at once; what was cut short is given its place.
+  ["Drop", 0, HOME, "full", 1], ["Compass", 0, HOME, "full", 1], ["Brush", 3, HOME, "full", 1], ["Stems", 3, HOME, "full", 1], ["Drop", 4, HOME + 0.25, "quick", 0.8], ["Drop", 3, HOME + 0.45, "quick", 0.8], ["Drop", 2, HOME + 0.6, "quick", 0.8], ["Stems", 4, 35.2, "gentle", 0.6], ["Stems", 2, 37.6, "gentle", 0.6],
+].map(([who, degree, at, shape, much], i) => ({ who, degree, at, shape, much, i, ...SHAPES[shape] }));
+for (const who of WHO) { const seen = {}; for (const note of SCORE) if (note.who === who) note.nth = seen[note.degree] = (seen[note.degree] ?? -1) + 1; }
+
+const SNAP = 0.16;
+function energy(note, t) { // The shape of a note: 0 to 1, whoever plays it.
+  const from = t - note.at, x = 1 + from / note.up; if (x <= 0) return 0;
+  if (note.shape === "turned") return from < 0 ? (exp(3 * x) - 1) / (exp(3) - 1) : exp((-4 * from) / note.off);
+  if (note.shape === "gentle") return from < 0 ? 0.6 * soft(0, 1, x) : 0.6 * exp((-3 * from) / note.off);
+  if (from < -SNAP) return 0.4 * x ** 2.2; if (from < 0) { const k = 1 + from / SNAP, low = 0.4 * (1 - SNAP / note.up) ** 2.2; return mix(low, 1, k * k); } return exp((-3.2 * from) / note.off);
+}
+function said(note, t) { // How much of it is there: what the energy has paid for so far, and a little past at a snap.
+  const from = t - note.at, x = 1 + from / note.up; if (x <= 0) return 0;
+  if (note.shape === "turned") return clamp((exp(2.4 * x) - 1) / (exp(2.4) - 1));
+  if (note.shape === "gentle") return soft(-note.up, note.off * 0.45, from);
+  if (from < -SNAP) return 0.45 * x ** 1.9; if (from < 0) { const k = 1 + from / SNAP, low = 0.45 * (1 - SNAP / note.up) ** 1.9; return mix(low, 1, k * k); } return 1 + 0.06 * exp(-from * 3.4) * sin(from * 10);
+}
+const inked = (note, t) => { const left = mix(note.stay, 1, energy(note, t)); return note.stay ? left : t < note.at ? 1 : clamp(1 - (t - note.at) / note.off) ** 1.5; };
+
+// ---- the key: a spiral that closes on home
+const CENTRE = { x: 0.12, y: -0.28 }, OUT = 1.25, STEP = -PI / 3, FIRST = 0.42, START = 0.7;
+const far = (d) => FIRST * OUT ** (d - 1), angle = (d) => START + (d - 1) * STEP, size = (d) => (d ? 0.205 * far(d) : 0.3);
+const place = (d) => [CENTRE.x + far(d) * cos(angle(d)), CENTRE.y + far(d) * sin(angle(d))];
+
+// ---- the paper: every snap runs through it, and it is turned away from home and back
+let playing = []; // The notes that sound: those of who plays.
+const VIEW = [[0, -0.55, 0.72], [9, -0.32, 0.79], [19, 0, 0.9], [29, 0.5, 1.12], [HOME - 0.2, 0.56, 1.15]];
+function view(t) {
+  let k = 0; while (k < VIEW.length - 2 && t > VIEW[k + 1][0]) k++; const [a, b] = [VIEW[k], VIEW[k + 1]], x = clamp((t - a[0]) / (b[0] - a[0])), away = 1 - lands(t); return { turn: mix(a[1], b[1], x) * (t > HOME - 0.2 ? away : 1), zoom: t > HOME - 0.2 ? mix(1, 1.15, away) : mix(a[2], b[2], x) };
+}
+const lands = (t) => { const from = t - HOME + 0.2; if (from < 0) return 0; return 1 - exp(-from * 5) * cos(from * 5.5); }; // Home: there, a little past, and still.
+let waves = [];
+const moved = (p) => { let [x, y] = p; for (const w of waves) { const dx = p[0] - w.x, dy = p[1] - w.y, d = hypot(dx, dy) || 1, near = (d - w.far) / 0.24, by = (w.much * exp(-near * near) * min(1, d * 4)) / d; x += dx * by; y += dy * by; } return [x, y]; };
+
+// ---- ink and paper
+const sheet = $("sheet"), g = sheet.getContext("2d"), grain = document.createElement("canvas"); let W = 0, H = 0;
+function paper() {
+  const w = Math.round(sheet.clientWidth * min(2, devicePixelRatio)); if (!w || w === W) return; W = sheet.width = grain.width = w; H = sheet.height = grain.height = Math.round(w * 1.25);
+  const q = grain.getContext("2d"), image = q.createImageData(W, H); let seed = 7; const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < image.data.length; i += 4) { const v = 15 * chance() ** 2; image.data[i] = 250 - v; image.data[i + 1] = 245 - v; image.data[i + 2] = 234 - v; image.data[i + 3] = 255; } q.putImageData(image, 0, 0);
+}
+const washes = {}; // A round wash in an ink: many thin uneven rounds over one another, darker where they end.
+function wash(ink, by) {
+  const c = document.createElement("canvas"); c.width = c.height = 560; const q = c.getContext("2d"); q.translate(280, 280); q.fillStyle = q.strokeStyle = ink;
+  for (let n = 0; n < 16; n++) { q.beginPath(); for (let k = 0; k <= 90; k++) { const a = (k / 90) * TURN, r = 250 * (1 - 0.012 * (n % 4) + 0.012 * sin(3 * a + by + n * 0.7) + 0.008 * sin(7 * a + n * 1.9) + 0.004 * sin(17 * a + n * 3.1)); q[k ? "lineTo" : "moveTo"](r * cos(a), r * sin(a)); } q.globalAlpha = 0.085; q.fill(); if (n % 4 === 0) { q.globalAlpha = 0.16; q.lineWidth = 3; q.stroke(); } }
+  for (let n = 0; n < 7; n++) { const a = lot(n + by, 5.3) * TURN, r = 150 * lot(n + by, 8.7), s = 60 + 90 * lot(n + by, 2.9), blot = q.createRadialGradient(r * cos(a), r * sin(a), 0, r * cos(a), r * sin(a), s); blot.addColorStop(0, ink); blot.addColorStop(1, ink + "00"); q.globalAlpha = 0.16; q.fillStyle = blot; q.globalCompositeOperation = "source-atop"; q.fillRect(-280, -280, 560, 560); }
+  return c;
+}
+const round = (x, y, r, ink, much = 1) => { if (r <= 0.002) return; const c = (washes[ink] ??= wash(ink, ink.length + ink.charCodeAt(2))), R = (r * 280) / 250; g.globalAlpha = much; g.drawImage(c, x - R, y - R, 2 * R, 2 * R); };
+const stroke = (points, wide, ink, much = 1) => { // A brush stroke along points, as wide at each as `wide` says.
+  if (points.length < 2) return; const left = [], right = []; points.forEach((p, i) => { const a = points[max(0, i - 1)], b = points[min(points.length - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1, w = wide(i / (points.length - 1), i) / 2, nx = (-(b[1] - a[1]) / l) * w, ny = ((b[0] - a[0]) / l) * w; left.push([p[0] + nx, p[1] + ny]); right.unshift([p[0] - nx, p[1] - ny]); });
+  g.globalAlpha = much; g.fillStyle = ink; g.beginPath(); [...left, ...right].forEach((p, i) => g[i ? "lineTo" : "moveTo"](p[0], p[1])); g.closePath(); g.fill();
+};
+const leaf = (x, y, long, thick, turn, ink, much = 1) => { g.fillStyle = ink; for (const [k, a] of [[1, 0.42], [0.62, 0.4]]) { g.globalAlpha = a * much; g.save(); g.translate(x, y); g.rotate(turn); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(long * 0.45, -thick * k * 1.5, long * (0.9 + 0.1 * k), 0); g.quadraticCurveTo(long * 0.45, thick * k * 1.5, 0, 0); g.fill(); g.restore(); } };
+
+// ---- the instruments: each draws a note by its own rule
+const BLUE = "#5b9fc4", OCHRE = "#eda84f", ROSE = "#e0667c", INDIGO = "#4a4080";
+const PLAYS = {
+  Compass(note, t) { // An arc about home, that ends over its degree.
+    const d = note.degree, r = d ? far(d) * 1.13 : 0.36, all = d ? 2.5 : TURN * 0.94, much = said(note, t), e = energy(note, t), end = angle(d || 1) + (d ? 0.5 : 0), from = end + all, points = [], many = Math.ceil(70 * all * min(1, much) * max(0.5, r)) + 2, wide = (d ? 0.13 * far(d) : 0.022) * note.much * (0.72 + 0.5 * e);
+    for (let i = 0; i <= many; i++) { const a = mix(from, from - all * min(1.02, much), i / many); points.push(moved([CENTRE.x + r * cos(a), CENTRE.y + r * sin(a)])); }
+    for (const [k, a] of [[1, 0.34], [0.7, 0.3]]) stroke(points, (x, i) => wide * k * min(1, x * 5, (1 - x) * 2.4) ** 0.8 * (1 + 0.07 * sin(i * 0.23 + d * 2 + k * 5)), BLUE, a * inked(note, t));
+    if (!d) return; const thin = points.map(([x, y]) => [CENTRE.x + (x - CENTRE.x) * 0.905, CENTRE.y + (y - CENTRE.y) * 0.905]); stroke(thin.slice(0, max(2, Math.floor(thin.length * 0.86))), (x) => wide * 0.3 * min(1, x * 5, (1 - x) * 2) ** 0.8, BLUE, 0.42 * inked(note, t)); // And a thin one inside it.
+  },
+  Brush(note, t) { // A line along the spiral, from its degree inwards.
+    const d = note.degree, inward = note.shape === "full" ? 2.72 : 1, much = clamp(said(note, t)), e = energy(note, t), points = [], many = Math.ceil(80 * inward * much) + 2; if (much <= 0) return;
+    const goes = (x) => { const k = d - inward * x; if (note.shape !== "full") { const r = far(k), a = angle(k); return [CENTRE.x + r * cos(a), CENTRE.y + r * sin(a)]; } const r = mix(far(k), 0.303, soft(0.55, 1, x)), a = angle(k); return [CENTRE.x + r * cos(a), CENTRE.y + r * sin(a)]; };
+    for (let i = 0; i <= many; i++) points.push(moved(goes((i / many) * much)));
+    const last = far(d) * (0.02 + 0.012 * e) * note.much; stroke(points, (x) => { const at = x * much; return last * mix(0.3, 1, sin(PI * clamp(at)) ** 1.3) * min(1, (1 - x) * 9 + (much >= 1 ? 0.3 : 0.08)); }, INDIGO, 0.88 * inked(note, t));
+  },
+  Drop(note, t) { // A round at its degree.
+    const d = note.degree, [x, y] = d ? moved(place(d)) : [CENTRE.x, CENTRE.y], r = size(d) * (d ? 0.55 + 0.5 * note.much : 1) * said(note, t), e = energy(note, t);
+    if (t > note.at && note.stay) round(x, y, r * (1 + 0.5 * (1 - e)), d ? (d === 5 ? INDIGO : OCHRE) : ROSE, 0.35 * e); // What spreads into the paper as it dies away.
+    round(x, y, r, d ? (d === 5 ? INDIGO : OCHRE) : ROSE, inked(note, t));
+  },
+  Stems(note, t) { // A stem from its degree, curling the way the spiral goes, its leaves opening after it.
+    const d = note.degree, much = said(note, t), e = energy(note, t), spread = [0.5, 0.95, 1.35, 1.7][note.nth] ?? 0.5, tall = far(d) * (note.shape === "full" ? 0.62 : 0.5) * (0.6 + 0.4 * note.much) * (1 - 0.12 * note.nth), [x0, y0] = place(d), out = angle(d) + PI / 2, points = []; if (much <= 0) return;
+    const inkedNow = inked(note, t), sway = 0.05 * sin(t * 1.2 + note.i), many = 22; let x = x0 + cos(out) * size(d) * 0.2, y = y0 + sin(out) * size(d) * 0.2, a = out + spread; points.push([...moved([x, y]), a]);
+    for (let i = 1; i <= many; i++) { a = out + spread - (0.95 + sway + 0.3 * e) * (i / many) ** 1.2; x += (cos(a) * tall * much) / many; y += (sin(a) * tall * much) / many; points.push([...moved([x, y]), a]); }
+    stroke(points, (s) => 0.012 * far(d) * (1.1 - 0.8 * s), INDIGO, 0.8 * inkedNow);
+    const leaves = 8; for (let i = 0; i < leaves; i++) { const s = mix(0.28, 0.98, i / (leaves - 1)), open = soft(s * 0.9, s * 0.9 + 0.2, much * 1.12); if (!open) continue; const p = points[Math.round(s * many)], long = 0.17 * far(d) * (1.15 - 0.55 * s) * open; leaf(p[0], p[1], long, long * 0.21, p[2] + (i === leaves - 1 ? 0 : i % 2 ? 1 : -1) * mix(0.2, 0.75 - 0.25 * s, open), (i + note.i) % 4 === 2 ? OCHRE : BLUE, inkedNow); }
+  },
+};
+function draw(t) {
+  paper(); if (!W) return; g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.drawImage(grain, 0, 0);
+  const { turn, zoom } = view(t); g.setTransform(W / 2, 0, 0, W / 2, W / 2, H / 2); g.translate(CENTRE.x, CENTRE.y); g.rotate(turn); g.scale(zoom, zoom); g.translate(-CENTRE.x, -CENTRE.y); g.globalCompositeOperation = "multiply";
+  waves = playing.filter((n) => t > n.at && t < n.at + 2.6 && n.shape !== "gentle").map((n) => { const from = t - n.at, [x, y] = n.degree ? place(n.degree) : [CENTRE.x, CENTRE.y]; return { x, y, far: from * 1.15, much: 0.05 * n.much * (n.shape === "pulse" ? 0.45 : n.shape === "full" ? 0.8 : 1) * exp(-from * 1.5) * min(1, from * 8) }; });
+  for (const who of ["Compass", "Drop", "Stems", "Brush"]) for (const note of playing) if (note.who === who && t > note.at - note.up && (note.stay || t < note.at + note.off)) PLAYS[who](note, t);
+}
+
+// ---- the score as written: a row for each, a note its own shape
+const INKS = { Compass: BLUE, Brush: INDIGO, Drop: ROSE, Stems: "#c98425" }, staff = $("staff"), q = staff.getContext("2d");
+function write(t) {
+  const k = min(3, devicePixelRatio), w = Math.round(staff.clientWidth * k), h = Math.round(192 * k); if (staff.width !== w || staff.height !== h) { staff.width = w; staff.height = h; } q.setTransform(k, 0, 0, k, 0, 0); const wide = w / k, X = (s) => 6 + (s / END) * (wide - 12); q.clearRect(0, 0, wide, 192);
+  WHO.forEach((who, row) => { const y = 48 * row + 38; q.globalAlpha = 1; q.fillStyle = "#c9bda6"; q.fillRect(X(0), y, X(END) - X(0), 1); q.fillStyle = INKS[who]; for (const note of SCORE) { if (note.who !== who) continue; q.globalAlpha = !on.has(who) ? 0.15 : t >= note.at - note.up && t < note.at + note.off * 0.6 ? 1 : 0.5; q.beginPath(); q.moveTo(X(note.at - note.up), y); for (let i = 0; i <= 40; i++) { const s = note.at - note.up + (i / 40) * (note.up + note.off); q.lineTo(X(min(END, s)), y - 28 * note.much * energy(note, s)); } q.lineTo(X(min(END, note.at + note.off)), y); q.fill(); } });
+  q.globalAlpha = 1; q.fillStyle = "#2e2a3c"; q.fillRect(X(t) - 1, 0, 2, 192);
+}
+
+// ---- playing it
+const on = new Set(WHO); let t = 0, going = true, last = 0;
+const sound = () => { playing = SCORE.filter((note) => on.has(note.who)); }; sound();
+for (const who of WHO) { const b = document.createElement("button"); b.textContent = who; b.setAttribute("aria-pressed", "true"); b.addEventListener("click", () => { on.has(who) ? on.delete(who) : on.add(who); b.setAttribute("aria-pressed", String(on.has(who))); sound(); }); $("names").append(b); }
+const shown = () => { $("play").textContent = going ? "Pause" : t >= END ? "Play again" : "Play"; };
+$("play").addEventListener("click", () => { if (!going && t >= END) t = 0; going = !going; shown(); });
+const go = (to) => { t = max(0, min(END, to)); going = false; shown(); }, at = (e) => { const box = staff.getBoundingClientRect(); go(((e.clientX - box.left - 6) / (box.width - 12)) * END); };
+staff.addEventListener("pointerdown", (e) => { try { staff.setPointerCapture(e.pointerId); } catch { /* Goes on without. */ } at(e); }); staff.addEventListener("pointermove", (e) => { if (e.buttons) at(e); });
+staff.addEventListener("keydown", (e) => { const by = { ArrowLeft: -0.5, ArrowRight: 0.5 }[e.key]; if (by) { e.preventDefault(); go(t + by); } });
+function frame(time) {
+  const gone = min(0.05, (time - last) / 1000); last = time; if (going) { t += gone; if (t >= END) { t = END; going = false; shown(); } }
+  draw(t); write(t); staff.setAttribute("aria-valuenow", t.toFixed(1)); requestAnimationFrame(frame);
+}
+shown(); requestAnimationFrame(frame);
+window.study = { get t() { return t; }, go, draw, on, SCORE, energy, said }; // For checking it from outside.
+</script>
+</body>
+</html>

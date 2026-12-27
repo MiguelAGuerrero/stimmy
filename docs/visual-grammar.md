@@ -829,6 +829,18 @@ Any moment can be paused and marked Works or Doesn't. Against it: marks that say
 
 **Answers (one person, once).** Three marks, all Works, all made while it played: 8.5, 17 and 26.4 s, each about half a second after an arrival. The owner had been told when the arrivals were, so this fits statement 61 and does not test it. Nothing was marked while paused, and nothing Doesn't.
 
+## Score for four (step 546)
+
+`docs/mockups/score-for-four.html`. The owner found Falling into place "like three good moments. This is choreographed which make sense", and asked how it would be "if you had to write a score for which visual instruments played"; then to build it "with a choreography, a score, and see how it feels first". So one piece of 44 seconds to be watched, with no questions on it.
+
+- **The score** says who plays, when, at which degree, in which shape of energy and how strongly. Nothing in it is a place on the canvas.
+- **The key** is one spiral that closes on home. A degree is a place on it, a sixth of a turn from the last and a quarter further out, and sizes go with it. It is what arranges the picture, in place of placing by hand.
+- **The instruments**: a compass (an arc about home at its degree), a brush (a line along the spiral), a drop (a round at its degree), stems (a leafy stem from its degree). Each can be left out or played alone.
+- **The motif** is a slow build, a snap and a long tail, since shapes of energy were known from one way of saying to another (Around the peak). The compass gives it out, the brush answers, it comes faster, turned round and cut short, then a breath, and all four play it at once at home, where the rounds that were cut short are given their places.
+- **What joins it**: a build begins while the last tail is still going, every snap runs through the paper as a wave that moves what is already there, and the whole picture turns slowly away from home and is turned back at the end.
+
+Statement 66: a piece made from a score, with a motif passed between instruments, a shared key and overlap, feels like one thing where a choreographed one felt like moments. Against it: it feels like parts again, or like a pattern filling in. What it cannot say: which of the motif, the key, the overlap or the turning does it, as all came at once. And the choreography is still there: the key and the turn were chosen by eye, for this piece.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.

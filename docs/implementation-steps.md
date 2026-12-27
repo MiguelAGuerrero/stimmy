@@ -6251,3 +6251,7 @@ Energy was answered: the fingers followed the melody's height more than the loud
 ### Step 540: falling into place
 
 `docs/mockups/falling-into-place.html`: one whole piece of 32 seconds, composed as a still first and then taken apart in time, with three arrivals where what was unsettled falls into place. Any moment can be gone to and marked. See "Falling into place" in `docs/visual-grammar.md`. Checked at 390 px by touch and by looking at twenty stills: no sudden jumps between frames, and most changes at the three arrivals. And `docs/grammar-research.md`, an independent agent's map of the findings to research. The likeness of the curves in Energy is now given without shifts in time as well (0.54 and 0.07 beside 0.71 and 0.28). Answered: Works, half a second after each arrival.
+
+### Step 546: score for four
+
+Steps 541 to 545 are left for playable studies made in another thread. `docs/mockups/score-for-four.html`: a silent piece written as a score for compass, brush, drop and stems, in a key that is one spiral, with a motif passed between them and played by all at once only at the end; the score is drawn under the picture as it plays, and any of the four can be left out. See "Score for four" in `docs/visual-grammar.md`. Checked at 390 px by touch, by stills of the whole and of each instrument alone, and for sudden jumps between frames (none). No answer yet.
