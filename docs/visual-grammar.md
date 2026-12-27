@@ -523,6 +523,14 @@ The owner on why Stream was a 1 (read as: the composition was not made for a str
 
 Statement 35: a shape fits an arrangement when its own direction goes with the arrangement's, and it makes no shapes by accident with its neighbours. Against it: both together are rated no higher than as it was. Not settled by it: a touch turns and grows shapes, so as it is played even the one with both leaves the flow and overlaps for a moment.
 
+## Set up, then play (step 523)
+
+The owner: part of the skill and mastery of a visual instrument is setting up the canvas for success, whether as a state it starts from or one developed over time, and what changes it is a gesture or a rule. No study had let one hand do both: set a canvas up, and then play what was set up. Asked for with strokes that look good by themselves, "a stroke of particles that have glow effects", so that no shape has to be placed.
+
+`docs/mockups/set-up-and-play.html`. **Draw**: a brush of glowing particles, four colors, each running between two hues; a faster hand scatters them wider. **Play**: the drawing is the body. Each stroke is a string, joined to another where they pass close; a tap is light that runs along it, a hold gathers what is near into a ring about the finger, a drag takes it along, and all come back to how it was drawn. So how the strokes are laid, near or apart, crossing or not, decides where a touch goes. The ＋ begins another setup from the one in view, up to five, each rated.
+
+Statement 36: setting up is a skill: a second or third setup, made after playing the first, plays better. Against it: the ratings do not rise. Not told apart by it: a brush that flatters may make every setup good, and later setups have more in them.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?

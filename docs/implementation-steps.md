@@ -6179,3 +6179,7 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 ### Step 522: made for a stream
 
 `docs/mockups/made-for-a-stream.html`: the stream of step 521 four ways, its moons along the flow or across it, its petals apart or overlapping, after the owner's reasons for rating it low. See "Made for a stream" in `docs/visual-grammar.md`. Checked at 390 px. No answers yet.
+
+### Step 523: set up, then play
+
+`docs/mockups/set-up-and-play.html`: strokes of glowing particles drawn, then played as strings, up to five setups kept and rated (the owner: setting up the canvas is part of the mastery). See "Set up, then play" in `docs/visual-grammar.md`. Checked at 390 px: three strokes drawn, a tap, a hold, a drag and a second setup. How smooth it is on a phone with a full canvas (1,100 particles) is not measured. No answers yet.

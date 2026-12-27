@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Set up, then play</title>
+<meta name="claude:search" content="A canvas set up with strokes of glowing particles and then played: a tap runs along the strokes as light, a hold gathers them, a drag pulls them, and all come back. Several setups are kept, adjusted and rated.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Set up, then play").
+  Draw lays strokes of glowing particles. Play makes the drawing a body: each stroke is a string, joined to others where they pass close, and always comes back to how it was drawn.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #0a0b16; --ink: #ece8f4; --line: #45475f; --lit: #f0b03c; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 520px; margin: 0 auto; padding: 8px 16px 32px; }
+  h1 { font-size: 20px; line-height: 1.2; font-weight: 600; margin: 0 0 8px; }
+  canvas { display: block; width: 100%; aspect-ratio: 4 / 5; }
+  #sheet { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; border: 1px solid var(--line); margin: 0 0 8px; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 8px; }
+  button { font: inherit; color: inherit; background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 48px; padding: 0 4px; cursor: pointer; touch-action: manipulation; }
+  button[aria-pressed=true], button[aria-selected=true] { background: var(--lit); border-color: var(--lit); color: #17130a; }
+  #colors button[aria-pressed=true], #setups button[aria-pressed=true] { background: none; border-color: var(--ink); color: inherit; }
+  #setups { grid-auto-flow: row; grid-template-columns: repeat(5, 1fr); }
+  #setups button { padding: 2px; overflow: hidden; }
+  #setups canvas { border-radius: 8px; }
+  button:disabled { opacity: 0.35; cursor: default; }
+  button i { display: block; margin: 0 auto; border-radius: 50%; background: currentColor; }
+  .rate { grid-template-columns: 88px repeat(5, 1fr); grid-auto-flow: row; align-items: center; }
+  p { margin: 0; min-height: 24px; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Set up, then play</h1>
+  <canvas id="sheet" role="img" aria-label="Your canvas"></canvas>
+  <div class="set" role="tablist"><button role="tab" id="to-draw">Draw</button><button role="tab" id="to-play">Play</button></div>
+  <div class="set" id="colors" role="group" aria-label="Color"></div>
+  <div class="set rate" id="good" role="group" aria-label="Feels good"><span>Feels good</span></div>
+  <div class="set" id="setups" role="group" aria-label="Setups"></div>
+  <div class="set"><button id="undo">Undo</button><button id="clear">Clear</button><button id="send" hidden>Send to Claude</button></div>
+  <p id="said" role="status"></p>
+</main>
+<script>
+{
+const $ = (id) => document.getElementById(id), TURN = 2 * Math.PI, KEY = "set-up-and-play", TALL = 1.25, copy = (it) => JSON.parse(JSON.stringify(it));
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// ---- light: each color runs between two hues along its stroke
+const COLORS = { ember: [48, 338, 100], sea: [168, 222, 95], violet: [318, 258, 95], moon: [44, 200, 35] };
+const SHADES = 16, sprites = {};
+for (const [name, [from, to, full]] of Object.entries(COLORS)) sprites[name] = Array.from({ length: SHADES }, (_, i) => {
+  const c = document.createElement("canvas"), g = c.getContext("2d"), t = i / (SHADES - 1), far = ((to - from + 540) % 360) - 180, hue = from + far * t; c.width = c.height = 64;
+  const light = g.createRadialGradient(32, 32, 0, 32, 32, 32); light.addColorStop(0, `hsla(${hue}, ${full}%, 92%, 1)`); light.addColorStop(0.12, `hsla(${hue}, ${full}%, 76%, 0.85)`); light.addColorStop(0.3, `hsla(${hue}, ${full}%, 58%, 0.26)`); light.addColorStop(0.6, `hsla(${hue}, ${full}%, 50%, 0.07)`); light.addColorStop(1, `hsla(${hue}, ${full}%, 45%, 0)`);
+  g.fillStyle = light; g.fillRect(0, 0, 64, 64); return c;
+});
+// ---- the brush: particles at even steps along a stroke, scattered to either side, wider where the hand went faster
+const GAP = 0.016, MOST = 1100;
+const chance = (seed, n) => { const v = Math.sin(seed * 127.1 + n * 311.7) * 43758.5453; return v - Math.floor(v); };
+function laid({ color, seed, points }) {
+  const all = []; let along = 0, due = 0;
+  for (let i = 0; i < points.length; i++) {
+    const [x, y, wide] = points[i], [px, py] = points[Math.max(0, i - 1)], d = Math.hypot(x - px, y - py);
+    for (; due <= along + d + 1e-9; due += GAP) {
+      const t = d ? (due - along) / d : 0, n = all.length, side = (chance(seed, n) + chance(seed, n + 0.37) - 1) * wide, [nx, ny] = d ? [-(y - py) / d, (x - px) / d] : [0, 0], loose = chance(seed, n + 0.71);
+      all.push({ x: px + (x - px) * t + nx * side, y: py + (y - py) * t + ny * side, size: 0.03 + 0.075 * loose ** 5 + 0.02 * loose, shade: Math.round((0.5 - 0.5 * Math.cos(due * 2.2 + seed)) * (SHADES - 1)), color, beat: TURN * chance(seed, n + 0.53) });
+    }
+    along += d;
+  }
+  return all;
+}
+// ---- the body: every particle, what it is joined to, and how far it is from where it was drawn. h is its light
+const STEP = 1 / 240, LIGHT = { back: 10, pass: 6600, loss: 2.4 }, PLACE = { back: 24, pass: 1500, loss: 2.6 }, NEAR = 0.09;
+function bodyOf(strokes) {
+  const all = []; const links = [];
+  strokes.forEach((stroke, s) => { const own = laid(stroke).slice(0, MOST - all.length); own.forEach((p, i) => { if (i) links.push([all.length - 1, all.length, 1]); all.push({ ...p, s, i, h: 0, dx: 0, dy: 0, v: 0, u: 0, w: 0 }); }); });
+  // Where two strokes, or two parts of one, pass close, light and movement cross.
+  const cells = new Map(), key = (x, y) => `${Math.floor(x / NEAR)} ${Math.floor(y / NEAR)}`; all.forEach((p, n) => { const k = key(p.x, p.y); (cells.get(k) ?? cells.set(k, []).get(k)).push(n); });
+  all.forEach((p, n) => { let best = NEAR, to = -1; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const m of cells.get(key(p.x + i * NEAR, p.y + j * NEAR)) ?? []) { const q = all[m]; if (q.s === p.s && Math.abs(q.i - p.i) < 12) continue; const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < best) { best = d; to = m; } } if (to >= 0) links.push([n, to, 0.35]); });
+  return { all, links };
+}
+const fall = (p, at, wide) => Math.exp(-((p.x + p.dx - at[0]) ** 2 + (p.y + p.dy - at[1]) ** 2) / (2 * wide * wide));
+/** A tap: light, and a push outward. */
+const strike = ({ all }, at) => { for (const p of all) { const f = fall(p, at, 0.08), x = p.x - at[0], y = p.y - at[1], d = Math.hypot(x, y) + 0.02; p.v += 24 * f; p.u += (2.4 * f * x) / d; p.w += (2.4 * f * y) / d; } };
+function step({ all, links }, hands) {
+  for (const { at, speed, held } of hands) for (const p of all) {
+    // A hold gathers what is round it into a ring about the finger, more the longer it is held; a drag takes it along.
+    const f = fall(p, at, 0.26), g = fall(p, at, 0.15), far = Math.hypot(p.x + p.dx - at[0], p.y + p.dy - at[1]) + 1e-3, pull = 130 * Math.min(1, held / 0.8) * f * (1 - 0.17 / Math.max(0.06, far));
+    p.v += 34 * f * (0.5 - p.h) * STEP; p.u += (pull * (at[0] - p.x - p.dx) + 16 * g * (speed[0] - p.u)) * STEP; p.w += (pull * (at[1] - p.y - p.dy) + 16 * g * (speed[1] - p.w)) * STEP;
+  }
+  for (const [i, j, by] of links) { const a = all[i], b = all[j], h = LIGHT.pass * by * STEP * (b.h - a.h), x = PLACE.pass * by * STEP * (b.dx - a.dx), y = PLACE.pass * by * STEP * (b.dy - a.dy); a.v += h; b.v -= h; a.u += x; b.u -= x; a.w += y; b.w -= y; }
+  for (const p of all) { p.v -= (LIGHT.back * p.h + LIGHT.loss * p.v) * STEP; p.u -= (PLACE.back * p.dx + PLACE.loss * p.u) * STEP; p.w -= (PLACE.back * p.dy + PLACE.loss * p.w) * STEP; p.h += p.v * STEP; p.dx += p.u * STEP; p.dy += p.w * STEP; }
+}
+function paint(canvas, all, time = 0) {
+  const w = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1)), h = Math.round(w * TALL); if (!w) return;
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  const c = canvas.getContext("2d"), k = w / 2; c.globalCompositeOperation = "source-over"; c.globalAlpha = 1; c.fillStyle = "#070812"; c.fillRect(0, 0, w, h); c.globalCompositeOperation = "lighter";
+  all.forEach((p, n) => {
+    const lit = Math.max(-0.6, Math.min(1.6, p.h ?? 0)), size = p.size * k * (1 + 0.5 * lit), x = (p.x + (p.dx ?? 0)) * k + k, y = (p.y + (p.dy ?? 0)) * k + k * TALL, sprite = sprites[p.color][p.shade];
+    c.globalAlpha = Math.min(1, Math.max(0.1, 0.62 + 0.16 * Math.sin(time * 1.6 + p.beat) + 0.3 * lit)); c.drawImage(sprite, x - size, y - size, 2 * size, 2 * size);
+    if (n % 5 === 0) { const far = 0.17 * k * (1 + 0.5 * lit); c.globalAlpha = Math.min(0.5, Math.max(0.03, 0.11 + 0.12 * lit)); c.drawImage(sprite, x - far, y - far, 2 * far, 2 * far); }
+  });
+}
+// ---- setups: each its strokes and how good it feels to play
+let mine = { on: 0, mode: "draw", color: "ember", setups: [{ strokes: [], good: 0 }] }; try { mine = JSON.parse(localStorage.getItem(KEY)) ?? mine; } catch { /* Begins with none. */ }
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* Kept for this visit only. */ } }, now = () => mine.setups[mine.on];
+let body = bodyOf(now().strokes), live = null;
+const rebuilt = () => { body = bodyOf(now().strokes); };
+const act = (id, what) => $(id).addEventListener("click", () => { what(); keep(); shown(); });
+for (const mode of ["draw", "play"]) act(`to-${mode}`, () => { mine.mode = mode; });
+const colors = Object.entries(COLORS).map(([name, [from, to, full]]) => { const b = document.createElement("button"), i = document.createElement("i"); i.style.cssText = `width:56%;height:18px;border-radius:9px;background:linear-gradient(90deg, hsl(${from} ${full}% 65%), hsl(${to} ${full}% 65%))`; b.append(i); b.setAttribute("aria-label", name); b.addEventListener("click", () => { mine.color = name; keep(); shown(); }); $("colors").append(b); return [b, name]; });
+const dots = Array.from({ length: 5 }, (_, i) => { const b = document.createElement("button"), dot = document.createElement("i"); dot.style.width = dot.style.height = `${10 + i * 5}px`; b.append(dot); b.setAttribute("aria-label", `${i + 1} of 5`); b.addEventListener("click", () => { now().good = i + 1; keep(); shown(); }); $("good").append(b); return b; });
+act("undo", () => { now().strokes.pop(); now().good = 0; rebuilt(); }); act("clear", () => { now().strokes = []; now().good = 0; rebuilt(); });
+// ---- the hand
+const hands = new Map(), spot = (event) => { const box = $("sheet").getBoundingClientRect(); return [((event.clientX - box.left) / box.width) * 2 - 1, (((event.clientY - box.top) / box.height) * 2 - 1) * TALL]; };
+$("sheet").addEventListener("pointerdown", (event) => {
+  const at = spot(event); $("sheet").setPointerCapture(event.pointerId);
+  if (mine.mode === "play") { hands.set(event.pointerId, { at, speed: [0, 0], held: 0, t: event.timeStamp }); strike(body, at); return; }
+  if (live) return; live = { id: event.pointerId, t: event.timeStamp, wide: 0.02, stroke: { color: mine.color, seed: Math.floor(Math.random() * 1000), points: [[...at, 0.02]] } };
+});
+$("sheet").addEventListener("pointermove", (event) => {
+  const hand = hands.get(event.pointerId); if (hand) { const at = spot(event), dt = Math.max(4, event.timeStamp - hand.t) / 1000; hand.speed = [0, 1].map((d) => Math.max(-4, Math.min(4, 0.5 * hand.speed[d] + (0.5 * (at[d] - hand.at[d])) / dt))); hand.at = at; hand.t = event.timeStamp; return; }
+  if (live?.id !== event.pointerId) return; const { points } = live.stroke;
+  for (const e of event.getCoalescedEvents?.().length ? event.getCoalescedEvents() : [event]) { const at = spot(e), last = points.at(-1), d = Math.hypot(at[0] - last[0], at[1] - last[1]); if (d < 0.012) continue; const dt = Math.max(4, e.timeStamp - live.t) / 1000; live.wide += 0.15 * (Math.min(0.16, 0.012 + 0.035 * (d / dt)) - live.wide); live.t = e.timeStamp; points.push([...at, live.wide].map((v) => Math.round(v * 1000) / 1000)); }
+});
+for (const kind of ["pointerup", "pointercancel"]) $("sheet").addEventListener(kind, (event) => { hands.delete(event.pointerId); if (live?.id !== event.pointerId) return; now().strokes.push(live.stroke); now().good = 0; live = null; rebuilt(); keep(); shown(); });
+// ---- the page
+function shown() {
+  if (!now().strokes.length) mine.mode = "draw"; const play = mine.mode === "play";
+  for (const mode of ["draw", "play"]) $(`to-${mode}`).setAttribute("aria-selected", String(mine.mode === mode)); $("to-play").disabled = !now().strokes.length;
+  $("colors").hidden = play; $("good").hidden = !play; for (const [b, name] of colors) b.setAttribute("aria-pressed", String(name === mine.color)); dots.forEach((b, i) => b.setAttribute("aria-pressed", String(now().good >= i + 1)));
+  $("undo").disabled = $("clear").disabled = !now().strokes.length;
+  const tiles = mine.setups.map((s, i) => { const b = document.createElement("button"), c = document.createElement("canvas"); b.setAttribute("aria-label", `Setup ${i + 1}`); b.setAttribute("aria-pressed", String(i === mine.on)); b.append(c); b.addEventListener("click", () => { mine.on = i; rebuilt(); keep(); shown(); }); return [b, c, s]; });
+  const more = document.createElement("button"); more.textContent = "＋"; more.setAttribute("aria-label", "New setup from this one"); more.disabled = !now().strokes.length; more.addEventListener("click", () => { mine.setups.push({ strokes: copy(now().strokes), good: 0 }); mine.on = mine.setups.length - 1; mine.mode = "draw"; rebuilt(); keep(); shown(); });
+  $("setups").replaceChildren(...tiles.map(([b]) => b), ...(mine.setups.length < 5 ? [more] : [])); for (const [, c, s] of tiles) paint(c, s === now() ? body.all.map(({ h, dx, dy, ...p }) => p) : bodyOf(s.strokes).all);
+}
+let last = 0, left = 0;
+function frame(t) {
+  left += Math.min(0.04, Math.max(0, (t - last) / 1000)); last = t;
+  const moving = hands.size || body.all.some((p) => Math.abs(p.h) + Math.abs(p.dx) + Math.abs(p.dy) + 0.05 * (Math.abs(p.v) + Math.abs(p.u) + Math.abs(p.w)) > 0.002);
+  for (; left >= STEP; left -= STEP) { if (!moving) continue; for (const hand of hands.values()) { hand.held += STEP; hand.speed = hand.speed.map((v) => v * 0.97); } step(body, [...hands.values()]); }
+  paint($("sheet"), live ? [...body.all, ...laid(live.stroke).slice(0, MOST - body.all.length)] : body.all, still ? 0 : t / 1000); requestAnimationFrame(frame);
+}
+addEventListener("resize", shown); shown(); requestAnimationFrame(frame);
+// For checking it from outside.
+window.study = { get mine() { return mine; }, get body() { return body; }, bodyOf, laid, strike, step, paint };
+(async () => {
+  let db = null; try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  $("send").hidden = false;
+  $("send").addEventListener("click", async () => { $("said").textContent = "Sending"; try { await db.doc(`answers/${Date.now()}`).set({ sent: new Date().toISOString(), setups: mine.setups.map(({ strokes, good }) => ({ good, strokes: strokes.map((s) => ({ ...s, points: s.points.flat() })) })) }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Not sent"; } });
+})();
+}
+</script>
+</body>
+</html>
