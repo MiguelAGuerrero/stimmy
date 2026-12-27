@@ -601,6 +601,10 @@ Computed: the light laid is under the finger to within rounding, whatever the pl
 
 Statement 43: two players who each do one simple thing, at once, give a simple stroke more than either alone. Against it: with one of them at none it is rated as high; or the figure is felt to be the players' and not the hand's.
 
+The owner, having played it: it gave things none of the tools gave by itself, so there is some harmony in it (some support for 43; the one drawing sent had Move at none, and no rating). But turn and move need time, so neither is there on frame 1, and there are no chords: a turn on a turn is only a further turn. They make nothing, they change what is there, which puts the model of an instrument in question.
+
+Proposed, not settled: a tool whose edits replace the state before them is an **effect**, as a pedal is; an instrument's notes stay, so one shows in a still and several can be there at once. The same turn can be either. Statement 44: turning and moving have chords once each note leaves a mark of its own, the instrument's shape at that turn, beside those already there. Against it: in a still, one stack of turns cannot be told from another, or none is more settled than the rest.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?
