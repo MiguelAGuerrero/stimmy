@@ -635,6 +635,8 @@ Computed on the example, before it is shown: the picture is the sum of the two i
 
 Statement 46: two instruments, each good alone, are better together. Against it: Both is rated no higher than the better of the two alone, or as high with Scale off.
 
+The owner, having played it: forward, in the right direction, and there is range. What it achieves on its own is perhaps not powerful enough, or that is a want of mastery; and a compass can be reduced to a brush, by never drawing the whole arc. Their picture was dark and light circles of the compass, close together, where taking away left a deep blue nobody had picked: dark light takes from red, green and blue apart, and blue was what was left. One thing in the tool, not the player: a note has no touch. How fast or how hard an arc is drawn changes nothing of it.
+
 ## Every instrument so far, against the two tests
 
 The owner asked for all of them to be held to the refined definition: it can be played by itself, given ink; and what it puts on the canvas comes from its player and not from what is there (statement 45). Judged from their rules as written here, not by playing them again.
