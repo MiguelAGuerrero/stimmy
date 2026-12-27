@@ -6227,3 +6227,7 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 ### Step 534: a taper for coin
 
 In `docs/mockups/coin.html` the compass's line is as wide and as bright as its note is loud, down to nothing (the owner: the sound dies away and the compass does not show it). The grammar so far is written down, with what it lacks: a rule for the shape of the whole picture. See "Coin" in `docs/visual-grammar.md`. Checked at 390 px: the page's checks pass, and its stills show the taper in all three sounds.
+
+### Step 535: endings, and line or compass
+
+`docs/mockups/endings.html`: one coin sound with three endings, each to be called finished, waiting, gone or none; and a steady, a sliding and a wobbling note, each drawn by a line and by a compass (the owner: a curve that goes up makes one expect the sound to). See "Endings" in `docs/visual-grammar.md`. Checked at 390 px by touch: the line ends on the ring to four decimals in one version, 0.49 short of it in another, the wobble is heard as 4.98 a second where 5 was made, answers are kept. No answers yet.

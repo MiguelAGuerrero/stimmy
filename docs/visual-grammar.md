@@ -737,6 +737,23 @@ The owner, of the first version: it follows the sound for the most part, but is 
 - **How words join.** The next note starts at the last one's edge, as that edge arrives.
 - **Missing: the sentence.** Nothing says how the whole picture is shaped: how it fills the canvas, which part is the largest, how it ends. These rules make a picture true to its sound, which is not the same as pleasing. Of the owner's three (alignment, shape, movement), joining gives alignment and the compass gives movement; the shape of the whole is left to chance.
 
+## Endings (step 535)
+
+The owner asked whether a grammar is a map or a prescription. A map: it says what each choice does to a picture, and the player decides. Read so, the list under "Coin" mixes three things. Louder is thicker and higher is smaller are a tuning, and another could do. "The next note starts at the last one's edge" was written as a rule and should be entries: touching reads as one phrase, a gap as two, a near miss perhaps as a mistake. One main shape and an ending that comes home is a recipe for one kind of picture, and is taken back as the missing sentence.
+
+The owner also found that as the compass curves upward the sound is expected to go up with it, and that the coin asks for a line, as level as its pitch and dying away as it does. **A shape makes a promise about the sound.** So a player is chosen by how a note moves and not by how long it is: struck, a drop; steady or sliding, a line; wobbling, a compass.
+
+`docs/mockups/endings.html` has two tests, told by letter.
+
+- **Endings.** The coin's drop and a level, tapering line, the same in all three, while the drop's last ring goes on spreading. The line meets that ring as the sound ends, stops before it, or crosses it and leaves the canvas. For each: finished, waiting, gone or none. The line does not bend back to the start, as first proposed, because that would promise a falling pitch; the start's ring comes out to it.
+- **Line or compass.** A steady, a sliding and a wobbling note, each drawn by both; which fits better, or the same. For the wobble the compass goes round once a wobble, a rate the listener reads from the sound. The strip shows the wave only, since the notes drawn there are lines already.
+
+Statement 54: how a line ends says finished, waiting or gone. Against it: the three are felt alike, or each is given a different word each time. Statement 55: a shape promises a movement of the sound, so the compass fits a wobble and a line fits a steady or sliding note. Against it: the line is chosen for the wobble as well, which would say that a picture need only follow the pitch, or the compass is chosen for the steady one.
+
+The owner asked whether the stroke is part of the grammar, or how each instrument realizes it. What a stroke says to the eye is in the grammar: going up reads as rising, whoever draws it. How a note is drawn is the instrument's. Both the line and the compass keep the table (louder is wider), and the compass adds a movement of its own, up and round, that a steady note did not ask for. So a player can read a note correctly and still not fit the sound: it fits when what it adds does not contradict the note. Choosing the player for a note is a third thing, as orchestration is in music.
+
+Not known: the sound dies away in all three endings, which may itself say finished; Silent plays the picture alone.
+
 ## Every instrument so far, against the two tests
 
 The owner asked for all of them to be held to the refined definition: it can be played by itself, given ink; and what it puts on the canvas comes from its player and not from what is there (statement 45). Judged from their rules as written here, not by playing them again.
