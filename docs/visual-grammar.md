@@ -581,6 +581,26 @@ The canvas is worked out from the list of what was played and nothing else. Chec
 
 Statement 42: an instrument is an editing tool played in time. Against it: the finished picture is rated as high as the performance. Not told apart by it: anything that moves may hold the eye more than a still, so a next one would play the same edits with their timing shuffled.
 
+## Drawn on a moving canvas (step 527)
+
+The owner on Three tools: each does one transformation with no degree of freedom, and one after another, which does not appeal; better to see how what is added is shaped over time while two players play turn and move. And, as it was being built: an instrument has to have a range, a scale within it, and be consistent in what it does.
+
+`docs/mockups/moving-canvas.html`. The hand adds light where the finger is. Under it, all the while, one player turns the canvas and another moves it. So a line is the hand's way as seen from a canvas on its own way: a finger held still draws, a straight line comes out as loops. Twelve faint marks show the canvas moving before anything is on it.
+
+| | Turn | Move |
+|---|---|---|
+| How far (up the pad) | none to a whole turn a note, in twelfths | none to three tenths of the canvas either way, in twelve steps |
+| How long (across it) | 1, 2, 3, 4, 6 or 8 beats | the same |
+| On / Back | adds up / swings and returns | goes round / to and fro |
+| All / Each | the canvas about its middle / each stroke about where it began | the canvas / each stroke out from the middle |
+| Same / Varies | one part / four parts of eight beats | the same, in another order |
+
+Range is from the least to the most, the scale is the steps between that can be told apart. A turn has a scale of its own, set by the shape: one that repeats five times round comes home at a fifth. Move, and a smudge, have none: theirs has to be chosen, or measured against something, such as the width of the tip. The steps of Move here are chosen.
+
+Computed: the light laid is under the finger to within rounding, whatever the players do, over fifteen seconds in five settings. Turn alone gives rings, Move alone gives back the line, thicker; together, a finger held still gives a rosette. As every length is a whole number of beats and every turn a twelfth, every figure closes sooner or later.
+
+Statement 43: two players who each do one simple thing, at once, give a simple stroke more than either alone. Against it: with one of them at none it is rated as high; or the figure is felt to be the players' and not the hand's.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?

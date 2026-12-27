@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Drawn on a moving canvas</title>
+<meta name="claude:search" content="Three instruments at once: a hand that adds glowing light, while one player turns the canvas and another moves it. Each player has a range: how far, how long, all of the canvas or each stroke, on or back again.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Drawn on a moving canvas").
+  The hand adds light where the finger is; under it, one player turns the canvas and one moves it, all the while. So a line drawn is the hand's way seen from a canvas that is itself on its way.
+  A player's notes: how far is up its pad, how long is across it. On goes on (a turn adds up, a move goes round); Back comes back. All is the canvas; Each is every stroke about itself.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #0a0b16; --ink: #ece8f4; --line: #45475f; --lit: #f0b03c; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 520px; margin: 0 auto; padding: 8px 16px 32px; }
+  h1 { font-size: 20px; line-height: 1.2; font-weight: 600; margin: 0 0 8px; }
+  canvas { display: block; width: 100%; }
+  #sheet { aspect-ratio: 1; }
+  #colors button { border-color: transparent; }
+  #colors button[aria-pressed=true] { background: none; border-color: var(--ink); }
+  #sheet { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; border: 1px solid var(--line); margin: 0 0 8px; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 8px; }
+  button { font: inherit; color: inherit; background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 48px; padding: 0 4px; cursor: pointer; touch-action: manipulation; }
+  button[aria-pressed=true], button[aria-selected=true] { background: var(--lit); border-color: var(--lit); color: #17130a; }
+  button:disabled { opacity: 0.35; cursor: default; }
+  button i { display: block; margin: 0 auto; border-radius: 50%; background: currentColor; }
+  .rate { grid-template-columns: 104px repeat(5, 1fr); grid-auto-flow: row; align-items: center; }
+  p { margin: 0; min-height: 24px; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  #pads canvas { height: 116px; border: 2px solid var(--line); border-radius: 12px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .pairs { grid-template-columns: 1fr 1fr 1fr 1fr; grid-auto-flow: row; }
+  .pairs button { font-size: 15px; min-height: 44px; }
+  #colors { margin-top: 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Drawn on a moving canvas</h1>
+  <canvas id="sheet" role="img" aria-label="The canvas"></canvas>
+  <div class="set" id="colors" role="group" aria-label="Color"></div>
+  <div class="set" id="pads"><canvas id="turn" role="img" aria-label="Turn: how far up, how long across"></canvas><canvas id="move" role="img" aria-label="Move: how far up, how long across"></canvas></div>
+  <div class="set pairs" id="ways" role="group" aria-label="Players"></div>
+  <div class="set rate" id="good" role="group" aria-label="Feels good"><span>Feels good</span></div>
+  <div class="set"><button id="send" hidden>Send to Claude</button></div>
+  <p id="said" role="status"></p>
+</main>
+<script>
+{
+const $ = (id) => document.getElementById(id), TURN = 2 * Math.PI, KEY = "moving-canvas", TALL = 1;
+// ---- light: each color runs between two hues along its stroke
+const COLORS = { ember: [48, 338, 100], sea: [168, 222, 95], violet: [318, 258, 95], moon: [44, 200, 35] };
+const SHADES = 16, sprites = {};
+for (const [name, [from, to, full]] of Object.entries(COLORS)) sprites[name] = Array.from({ length: SHADES }, (_, i) => {
+  const c = document.createElement("canvas"), g = c.getContext("2d"), t = i / (SHADES - 1), far = ((to - from + 540) % 360) - 180, hue = from + far * t; c.width = c.height = 64;
+  const light = g.createRadialGradient(32, 32, 0, 32, 32, 32); light.addColorStop(0, `hsla(${hue}, ${full}%, 92%, 1)`); light.addColorStop(0.12, `hsla(${hue}, ${full}%, 76%, 0.85)`); light.addColorStop(0.3, `hsla(${hue}, ${full}%, 58%, 0.26)`); light.addColorStop(0.6, `hsla(${hue}, ${full}%, 50%, 0.07)`); light.addColorStop(1, `hsla(${hue}, ${full}%, 45%, 0)`);
+  g.fillStyle = light; g.fillRect(0, 0, 64, 64); return c;
+});
+const chance = (seed, n) => { const v = Math.sin(seed * 127.1 + n * 311.7) * 43758.5453; return v - Math.floor(v); };
+// ---- the players. A note is so far (a step up the pad) in so long (beats)
+const BEAT = 0.6, LONGS = [1, 2, 3, 4, 6, 8], FARS = 12, MOST = 1800, GAP = 0.02;
+const FAR = { turn: (n) => (n * TURN) / 12, move: (n) => n * 0.05 };
+/** What a varying player does with its part, eight beats at a time: steps up, and lengths shorter. */
+const PHRASE = { turn: [[0, 0], [2, 0], [2, -1], [0, -1]], move: [[0, 0], [0, -1], [2, -1], [2, 0]] };
+let mine = { color: "ember", good: 0, turn: { far: 5, long: 1, way: "On", on: "All", same: true }, move: { far: 6, long: 1, way: "Back", on: "All", same: true } };
+try { mine = JSON.parse(localStorage.getItem(KEY)) ?? mine; } catch { /* Begins as above. */ }
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* Kept for this visit only. */ } };
+const player = () => ({ phase: 0, rate: 0, All: { base: 0, on: 0, back: 0 }, Each: { base: 0, on: 0, back: 0 } }), playing = { turn: player(), move: player() }; let clock = 0;
+const part = (name) => { const { far, long, same } = mine[name], [up, short] = same || !far ? [0, 0] : PHRASE[name][Math.floor(clock / (8 * BEAT)) % 4]; return { far: Math.min(FARS, far + up), long: Math.max(0, long + short) }; };
+/** A moment on: what is asked is come to within a quarter of a second, so nothing jumps. */
+function advance(dt) {
+  clock += dt; const near = 1 - Math.exp(-dt / 0.12);
+  for (const name of ["turn", "move"]) {
+    const p = playing[name], { far, long } = part(name), { way, on } = mine[name], rate = 1 / (LONGS[long] * BEAT); p.rate = p.rate ? p.rate + near * (rate - p.rate) : rate; p.phase += p.rate * dt;
+    for (const what of ["All", "Each"]) { const c = p[what], is = FAR[name](far) * (what === on); c.on += near * ((way === "On" ? is : 0) - c.on); c.back += near * ((way === "Back" ? is : 0) - c.back); if (name === "turn") c.base += c.on * p.rate * dt * (1 - 0.6 * Math.cos(TURN * p.phase)); }
+  }
+}
+const turned = (what) => { const p = playing.turn, c = p[what]; return c.base + 0.5 * c.back * Math.sin(TURN * p.phase); };
+const moved = (what) => { const p = playing.move, c = p[what], a = TURN * p.phase; return [(c.on + c.back) * Math.cos(a), c.on * Math.sin(a)]; };
+/** Where every stroke is now: each about itself, then all together. */
+const now = () => ({ a: turned("All"), m: moved("All"), b: turned("Each"), n: moved("Each") });
+const spun = ([x, y], a) => { const c = Math.cos(a), s = Math.sin(a); return [x * c - y * s, x * s + y * c]; };
+const each = (stroke, { n }) => spun(n, stroke.way);
+function seen(stroke, q, at) { const [px, py] = stroke.about, [x, y] = spun([q[0] - px, q[1] - py], at.b), [ex, ey] = each(stroke, at), [u, v] = spun([x + px + ex, y + py + ey], at.a); return [u + at.m[0], v + at.m[1]]; }
+function under(stroke, f, at) { const [px, py] = stroke.about, [x, y] = spun([f[0] - at.m[0], f[1] - at.m[1]], -at.a), [ex, ey] = each(stroke, at), [u, v] = spun([x - ex - px, y - ey - py], -at.b); return [u + px, v + py]; }
+// ---- the hand: light laid at even steps along its way over the canvas
+let all = [], strokes = 0; const hands = new Map();
+function begin(f, color) { const at = now(), [x, y] = spun([f[0] - at.m[0], f[1] - at.m[1]], -at.a), far = Math.hypot(x, y), id = strokes++, stroke = { id, color, way: far > 0.05 ? Math.atan2(y, x) : id * 2.4, about: [0, 0], n: 0, due: 0 }; const [ex, ey] = each(stroke, at); stroke.about = [x - ex, y - ey]; stroke.last = under(stroke, f, at); return stroke; }
+function draws(stroke, f, dt) {
+  const q = under(stroke, f, now()), [px, py] = stroke.last, d = Math.hypot(q[0] - px, q[1] - py); if (d < 1e-6) return; const nx = -(q[1] - py) / d, ny = (q[0] - px) / d, wide = Math.min(0.045, 0.01 + 0.012 * (d / dt));
+  for (; stroke.due <= d; stroke.due += GAP) { const t = stroke.due / d, n = stroke.n++, loose = chance(stroke.id, n + 0.71), side = (chance(stroke.id, n) + chance(stroke.id, n + 0.37) - 1) * wide; all.push({ stroke, x: px + (q[0] - px) * t + nx * side, y: py + (q[1] - py) * t + ny * side, size: 0.03 + 0.06 * loose ** 5 + 0.018 * loose, shade: Math.round((0.5 - 0.5 * Math.cos(n * 0.03 + stroke.id)) * (SHADES - 1)), far: n % 5 === 0, h: 1 }); }
+  stroke.due -= d; stroke.last = q; if (all.length > MOST) all.splice(0, all.length - MOST);
+}
+const spot = (sheet, event) => { const box = sheet.getBoundingClientRect(); return [(event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height]; }, on = ([x, y]) => [x * 2 - 1, y * 2 - 1];
+$("sheet").addEventListener("pointerdown", (event) => { $("sheet").setPointerCapture(event.pointerId); const f = on(spot($("sheet"), event)); hands.set(event.pointerId, { f, was: f, stroke: begin(f, mine.color) }); mine.good = 0; shown(); });
+$("sheet").addEventListener("pointermove", (event) => { const hand = hands.get(event.pointerId); if (hand) hand.f = on(spot($("sheet"), event)); });
+for (const kind of ["pointerup", "pointercancel"]) $("sheet").addEventListener(kind, (event) => { hands.delete(event.pointerId); keep(); shown(); });
+// ---- the pads
+const inset = 18; for (const name of ["turn", "move"]) {
+  const pad = $(name), set = (event) => { const box = pad.getBoundingClientRect(), u = (event.clientX - box.left - inset) / (box.width - 2 * inset), v = (event.clientY - box.top - inset) / (box.height - 2 * inset); Object.assign(mine[name], { long: Math.max(0, Math.min(LONGS.length - 1, Math.round(u * (LONGS.length - 1)))), far: Math.max(0, Math.min(FARS, Math.round((1 - v) * FARS))) }); };
+  pad.addEventListener("pointerdown", (event) => { pad.setPointerCapture(event.pointerId); set(event); }); pad.addEventListener("pointermove", (event) => { if (pad.hasPointerCapture(event.pointerId)) set(event); }); pad.addEventListener("pointerup", () => { mine.good = 0; keep(); shown(); });
+}
+function drawPad(name) {
+  const pad = $(name), k = Math.min(2, devicePixelRatio || 1), w = Math.round(pad.clientWidth * k), h = Math.round(pad.clientHeight * k); if (pad.width !== w || pad.height !== h) { pad.width = w; pad.height = h; }
+  const c = pad.getContext("2d"), i = inset * k, x = (long) => i + ((w - 2 * i) * long) / (LONGS.length - 1), y = (far) => h - i - ((h - 2 * i) * far) / FARS; c.clearRect(0, 0, w, h); c.fillStyle = "#45475f"; for (let l = 0; l < LONGS.length; l++) for (let f = 0; f <= FARS; f += 2) { c.beginPath(); c.arc(x(l), y(f), 1.3 * k, 0, TURN); c.fill(); }
+  c.fillStyle = "#ece8f4"; c.font = `${15 * k}px ui-sans-serif, system-ui, sans-serif`; c.textBaseline = "top"; const text = name === "turn" ? "Turn" : "Move"; c.globalAlpha = 0.75; c.fillText(text, 8 * k, 5 * k); c.globalAlpha = 1;
+  const { far, long } = part(name), beat = playing[name].phase % 1; c.strokeStyle = "#ece8f4"; c.lineWidth = 2 * k; c.beginPath(); c.arc(x(mine[name].long), y(mine[name].far), 11 * k, 0, TURN); c.stroke(); c.fillStyle = "#f0b03c"; c.beginPath(); c.arc(x(long), y(far), (4 + (far ? 5 * (1 - beat) ** 2 : 0)) * k, 0, TURN); c.fill();
+}
+// ---- drawing
+function paint() {
+  const sheet = $("sheet"), w = Math.round(sheet.clientWidth * Math.min(2, devicePixelRatio || 1)), k = w / 2; if (sheet.width !== w) sheet.width = sheet.height = w; const c = sheet.getContext("2d"), at = now(); c.globalCompositeOperation = "source-over"; c.globalAlpha = 1; c.fillStyle = "#070812"; c.fillRect(0, 0, w, w);
+  // The canvas itself, twelve marks round its middle, so that it is seen to move with nothing on it.
+  c.fillStyle = "#3a3d58"; for (let i = 0; i < 12; i++) { const [x, y] = spun([0.5, 0], at.a + (i * TURN) / 12); c.beginPath(); c.arc((x + at.m[0]) * k + k, (y + at.m[1]) * k + k, (i ? 0.007 : 0.014) * k, 0, TURN); c.fill(); }
+  c.globalCompositeOperation = "lighter"; const places = new Map(), ca = Math.cos(at.a), sa = Math.sin(at.a), cb = Math.cos(at.b), sb = Math.sin(at.b);
+  all.forEach((p, n) => {
+    const { stroke } = p; let e = places.get(stroke); if (!e) places.set(stroke, (e = each(stroke, at))); const [px, py] = stroke.about, u = p.x - px, v = p.y - py, qx = u * cb - v * sb + px + e[0], qy = u * sb + v * cb + py + e[1], x = (qx * ca - qy * sa + at.m[0]) * k + k, y = (qx * sa + qy * ca + at.m[1]) * k + k;
+    // The oldest go as new ones come, once the canvas is full.
+    const old = Math.min(1, (n + 1 + Math.max(0, MOST - 200 - all.length)) / 200), size = p.size * k * (1 + 0.5 * p.h), sprite = sprites[stroke.color][p.shade]; c.globalAlpha = old * Math.min(1, 0.62 + 0.38 * p.h); c.drawImage(sprite, x - size, y - size, 2 * size, 2 * size); if (p.far) { const far = 0.14 * k; c.globalAlpha = old * (0.09 + 0.1 * p.h); c.drawImage(sprite, x - far, y - far, 2 * far, 2 * far); }
+  });
+}
+// ---- the page
+const button = (into, text, what) => { const b = document.createElement("button"); if (text) b.textContent = text; b.addEventListener("click", () => { what(); keep(); shown(); }); $(into).append(b); return b; };
+const colors = Object.entries(COLORS).map(([name, [from, to, full]]) => { const b = button("colors", "", () => { mine.color = name; }), i = document.createElement("i"); i.style.cssText = `width:56%;height:18px;border-radius:9px;background:linear-gradient(90deg, hsl(${from} ${full}% 65%), hsl(${to} ${full}% 65%))`; b.append(i); b.setAttribute("aria-label", name); return [b, name]; });
+const clear = button("colors", "Clear", () => { all = []; hands.clear(); mine.good = 0; }); clear.id = "clear";
+const ways = [["way", "On", "Back"], ["on", "All", "Each"], ["same", "Same", "Varies"]].flatMap(([key, ...two]) => ["turn", "move"].flatMap((name) => two.map((text) => { const value = key === "same" ? text === "Same" : text, b = button("ways", text, () => { mine[name][key] = value; mine.good = 0; }); b.setAttribute("aria-label", `${name === "turn" ? "Turn" : "Move"}: ${text}`); return [b, name, key, value]; })));
+const dots = Array.from({ length: 5 }, (_, i) => { const b = button("good", "", () => { mine.good = i + 1; }), dot = document.createElement("i"); dot.style.width = dot.style.height = `${10 + i * 5}px`; b.append(dot); b.setAttribute("aria-label", `${i + 1} of 5`); return b; });
+function shown() { for (const [b, name] of colors) b.setAttribute("aria-pressed", String(name === mine.color)); for (const [b, name, key, value] of ways) b.setAttribute("aria-pressed", String(mine[name][key] === value)); dots.forEach((b, i) => b.setAttribute("aria-pressed", String(mine.good >= i + 1))); }
+function passes(dt) { const many = Math.max(1, Math.ceil(dt / 0.004)); for (let i = 1; i <= many; i++) { advance(dt / many); for (const hand of hands.values()) draws(hand.stroke, [0, 1].map((d) => hand.was[d] + ((hand.f[d] - hand.was[d]) * i) / many), dt / many); } for (const hand of hands.values()) hand.was = hand.f; for (const p of all) p.h *= Math.exp(-2.6 * dt); }
+let last = 0; function frame(t) { const dt = Math.min(0.05, Math.max(0.001, (t - last) / 1000)); last = t; passes(dt); paint(); drawPad("turn"); drawPad("move"); requestAnimationFrame(frame); }
+shown(); requestAnimationFrame(frame);
+// For checking it from outside.
+window.study = { get mine() { return mine; }, get all() { return all; }, hands, now, seen, passes, begin, paint };
+(async () => {
+  let db = null; try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  $("send").hidden = false;
+  $("send").addEventListener("click", async () => { $("said").textContent = "Sending"; try { await db.doc(`answers/${Date.now()}`).set({ sent: new Date().toISOString(), good: mine.good, turn: mine.turn, move: mine.move, strokes, lights: all.length }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Not sent"; } });
+})();
+}
+</script>
+</body>
+</html>

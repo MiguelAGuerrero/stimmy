@@ -6195,3 +6195,7 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 ### Step 526: three tools in time
 
 `docs/mockups/three-tools.html`: add, turn and bend on one canvas, all that is played kept with its time, replayed and played over, the finished picture and the performance rated apart (the owner: these instruments converge on image editing tools, and how many are enough). See "Three tools in time" in `docs/visual-grammar.md`. Checked at 390 px: replayed, the canvas is the same as played. No answers yet.
+
+### Step 527: drawn on a moving canvas
+
+`docs/mockups/moving-canvas.html`: the hand adds light while one player turns the canvas and another moves it, each with a range and a scale (the owner: the tools had no degree of freedom and played one after another). See "Drawn on a moving canvas" in `docs/visual-grammar.md`. Checked at 390 px, in five settings: the light is laid under the finger however the canvas goes. No answers yet.
