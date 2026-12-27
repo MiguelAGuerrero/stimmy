@@ -1531,6 +1531,17 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** `pick` put where there is room for it. */
   const laid = (pick: HTMLElement) => {
     if (which !== undefined) pick.prepend(which);
+    // Under all of the value's page, its picture and its formula, where there is room for it there.
+    const page = pick.closest(".picture-open") ?? pick.closest(".value-alone");
+    if (page !== null) {
+      const [from, foot] = [page.getBoundingClientRect().bottom + 6, body.getBoundingClientRect().bottom];
+      const tall = pick.getBoundingClientRect();
+      if (foot - from >= Math.min(tall.height, 88)) {
+        pick.style.maxHeight = `${foot - from}px`;
+        pick.style.marginTop = `${from - tall.top}px`;
+        return;
+      }
+    }
     // Under its row; where there is no room there, over what is above; with little either way, as tall as the larger.
     const row = pick.previousElementSibling!.getBoundingClientRect();
     const [box, view] = [pick.getBoundingClientRect(), body.getBoundingClientRect()];

@@ -6079,3 +6079,9 @@ Checked: type check, tests (`test/written-out.test.ts`), build, and on an emulat
 - **The link button** beside those numbers had its right edge cut off by 4 px: its column was narrower than it.
 
 Checked: type check, tests, build, and on emulated phones (393 and 360 wide, the drawer at its middle and highest): scale, place, turn, size and opacity, in a state and out of one, with a motion on it and without. Not tried on a real phone.
+
+### Step 500: what moves a value is under its page, never over its formula, where there is room (the owner's picture of a taller drawer, a motion linked)
+
+- **At the drawer's highest**, and wherever there is room, what moves a value and what could go under all of its page, picture and formula, both whole and as large as before (`laid`, `web/ui/focus.ts`). At the middle height there is no such room: it is over the formula still, and the picture is smaller (step 499).
+
+Checked: type check, tests, build, and on emulated phones (393 and 360 wide, the drawer at its middle and highest): scale with nothing on it, with one motion and with two, and place. Not tried on a real phone.
