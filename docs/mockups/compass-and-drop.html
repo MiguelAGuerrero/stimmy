@@ -8,6 +8,7 @@
 <!--
   A study for the visual grammar (docs/visual-grammar.md, "Compass and drop").
   Two instruments, each of which can be played by itself. The compass: a line goes round its point, at the distance it was begun at. The drop: held it swells, let go it opens into rings.
+  The compass has a touch: a slow hand leaves a heavy, bright line and a fast one a thin, faint one, along the arc as it was drawn.
   What either adds comes from its player and never from what is on the canvas, so the picture is a sum: light adds, dark adds less than nothing, in any order, and only what is shown stops at black.
   With Scale on, points, distances, turns and sizes keep to steps the two instruments share: U apart, and twelfths of a turn.
 -->
@@ -66,6 +67,14 @@ function stands(n, t) {
   const [a, b] = [p[i - 1], p[i]]; return { sweep: a[1] + ((b[1] - a[1]) * Math.min(1, Math.max(0, t - a[0]))) / Math.max(1e-4, b[0] - a[0]) };
 }
 
+// How heavy the arc is along its way, in 33 places from its start to where it has got: each as the hand last went over it.
+function touches(n, sweep, t) {
+  const out = new Float32Array(33).fill(0.5), all = Math.abs(sweep), way = Math.sign(sweep) || 1; let had = false; if (!all || n.path[0].length < 3) return out;
+  for (let i = 1; i < n.path.length && (i === 1 || n.path[i - 1][0] <= t); i++) { const a = (n.path[i - 1][1] * way) / all, b = (n.path[i][1] * way) / all; for (let k = Math.max(0, Math.floor(Math.min(a, b) * 32)); k <= Math.min(32, Math.ceil(Math.max(a, b) * 32)); k++) out[k] = n.path[i][2]; had = true; }
+  if (!had) return out; for (let twice = 0; twice < 2; twice++) { const was = out.slice(); for (let k = 0; k < 33; k++) out[k] = (was[Math.max(0, k - 1)] + 2 * was[k] + was[Math.min(32, k + 1)]) / 4; } return out;
+}
+const heavy = (speed) => Math.max(0, Math.min(1, 1 - Math.log2(Math.max(0.01, speed) / 0.6) / 4));
+
 // ---- the light: a sum, kept in numbers that may be less than nothing
 const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const rgb = (h, s, l = 60) => { const a = (s / 100) * Math.min(l / 100, 1 - l / 100); return [0, 8, 4].map((n) => { const k = (n + h / 30) % 12; return linear(l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))); }); };
@@ -78,15 +87,19 @@ if (sums) {
   laid = made(`
     in vec2 at; out vec4 light; uniform vec2 middle; uniform vec3 one, two; uniform float kind, far, from, sweep, open, size, space, sign_;
     const float TURN = 6.28318530718;
-    float line(float d) { return exp(-d * d / 0.0001) + 0.22 * exp(-d * d / 0.0016); }
+    uniform float touch[33];
+    float weight(float share) { float x = clamp(share, 0.0, 1.0) * 32.0; int i = int(min(31.0, floor(x))); return mix(touch[i], touch[i + 1], x - float(i)); }
+    float line(float d, float w) { float wide = exp2((w - 0.5) * 3.2); return (0.45 + 0.8 * w) * (exp(-d * d / (0.0001 * wide)) + 0.22 * exp(-d * d / (0.0016 * wide))); }
     void main() {
       vec2 p = at - middle; float away = length(p), much = 0.0, tint = 0.0;
       if (kind < 0.5) {
-        float all = abs(sweep), over = floor(all / TURN + 0.0001), rest = max(0.0, all - over * TURN);
-        float round_ = mod((atan(p.y, p.x) - from) * (sweep < 0.0 ? -1.0 : 1.0), TURN);
-        float d = abs(away - far); much = over * line(d);
-        if (rest > 0.001 || over < 0.5) { if (round_ > rest) { float end = from + (sweep < 0.0 ? -rest : rest); d = min(length(p - far * vec2(cos(from), sin(from))), length(p - far * vec2(cos(end), sin(end)))); } much += line(d); }
-        tint = 0.5 - 0.5 * cos(round_); much *= 0.85;
+        float all = abs(sweep), way = sweep < 0.0 ? -1.0 : 1.0, round_ = mod((atan(p.y, p.x) - from) * way, TURN), end = from + sweep;
+        for (int k = 0; k < 24; k++) { // Once for every time round.
+          float before = float(k) * TURN, a = before + round_; if (before > all) break;
+          if (a <= all) much += line(abs(away - far), weight(a / max(all, 0.0001)));
+          else { float d = length(p - far * vec2(cos(end), sin(end))), w = weight(1.0); if (k == 0) { float first = length(p - far * vec2(cos(from), sin(from))); if (first < d) { d = first; w = weight(0.0); } } much += line(d, w); }
+        }
+        tint = 0.5 - 0.5 * cos(round_);
       } else if (open <= 0.0) { float wide = 0.012 + 0.009 * size; much = exp(-away * away / (wide * wide)); }
       else { float x = away / (space * open), last = size / space + 0.5; float wave = 0.5 + 0.5 * cos(TURN * x); tint = clamp(x / last, 0.0, 1.0); much = x < last ? wave * wave * pow(1.0 - x / last, 0.7) * 0.62 : 0.0; }
       light = vec4(mix(one, two, tint) * much * sign_, 1.0);
@@ -100,9 +113,10 @@ if (sums) {
 const sheetOf = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, W, W); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return { t, f }; };
 function lay(n, t) {
   const now = stands(n, t), arc = n.kind === "arc", many = arc ? 1 : Math.max(1, Math.round(now.size)), wide = now.size * U, space = wide / many;
-  const reach = arc ? n.far + 0.13 : now.open > 0 ? (wide + space / 2) * now.open + 0.01 : 0.2, [x, y] = n.at, [one, two] = TINTS[n.color];
+  const reach = arc ? n.far + 0.2 : now.open > 0 ? (wide + space / 2) * now.open + 0.01 : 0.2, [x, y] = n.at, [one, two] = TINTS[n.color];
   gl.useProgram(laid.p); gl.uniform4f(laid.at("box"), x - reach, y - reach, x + reach, y + reach); gl.uniform2f(laid.at("middle"), x, y); gl.uniform3fv(laid.at("one"), one); gl.uniform3fv(laid.at("two"), two);
   for (const [name, v] of Object.entries({ kind: arc ? 0 : 1, far: n.far ?? 0, from: n.from ?? 0, sweep: now.sweep ?? 0, open: now.open ?? 0, size: now.open > 0 ? wide : now.size ?? 0, space, sign_: n.dark ? -1 : 1 })) gl.uniform1f(laid.at(name), v);
+  if (arc) gl.uniform1fv(laid.at("touch"), touches(n, now.sweep, t));
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 // What has settled is added once and kept; the sum is made again only when something is taken out of it.
@@ -130,14 +144,14 @@ function begins(id, p, t) {
   const [x, y] = [p[0] - mine.point[0], p[1] - mine.point[1]], away = Math.hypot(x, y), angle = Math.atan2(y, x);
   if (away < U * 0.8) { hands.set(id, { point: true }); return; }
   const far = mine.scale ? Math.max(1, Math.round(away / U)) * U : away, from = mine.scale ? Math.round(angle / TWELFTH) * TWELFTH : angle;
-  hands.set(id, { p, angle, note: { kind: "arc", at: mine.point, far, from, path: [[0, 0]], held: Infinity, sweep: 0, ...same }, turned: angle - from });
+  hands.set(id, { p, angle, note: { kind: "arc", at: mine.point, far, from, path: [[0, 0, 0.5]], held: Infinity, sweep: 0, ...same }, turned: angle - from, soft: null });
 }
 function goes(id, p, t) {
   const hand = hands.get(id); if (!hand) return;
   if (hand.point) { mine.point = nearest(p); return; }
   const n = hand.note; if (n.kind === "drop") { n.at = nearest(p); return; }
   if (!hand.moved && Math.hypot(p[0] - hand.p[0], p[1] - hand.p[1]) < 0.035) return;
-  hand.moved = true; const angle = Math.atan2(p[1] - n.at[1], p[0] - n.at[0]); let by = angle - hand.angle; by -= TURN * Math.round(by / TURN); hand.angle = angle; hand.turned += by; n.path.push([t - n.began, hand.turned]);
+  hand.moved = true; const angle = Math.atan2(p[1] - n.at[1], p[0] - n.at[0]); let by = angle - hand.angle; by -= TURN * Math.round(by / TURN); hand.angle = angle; hand.turned += by; const last = n.path[n.path.length - 1], since = t - n.began - last[0], w = heavy((Math.abs(hand.turned - last[1]) * n.far) / Math.max(0.004, since)); hand.soft = hand.soft === null ? w : hand.soft + (w - hand.soft) * (1 - Math.exp(-since / 0.07)); if (n.path.length === 1) last[2] = hand.soft; n.path.push([t - n.began, hand.turned, hand.soft]);
 }
 function ends(id, t, p) {
   const hand = hands.get(id); if (!hand) return; hands.delete(id); if (hand.point) return keep();
@@ -155,7 +169,7 @@ sheet.addEventListener("pointerup", (e) => ends(e.pointerId, time(), spot(e))); 
 function played() { let last = 0, cut = 0; const all = [...mine.notes].sort((a, b) => a.began - b.began); return all.map((n, i) => { if (!i) { cut = n.began; last = 0; } const rest = n.began - cut - last; if (rest > 0.8) cut += rest - 0.8; const at = n.began - cut; last = Math.max(last, at + n.held); return [n, at]; }); }
 const list = (t) => { const all = again ? again.notes.map(([n, at]) => [n, t - again.since - at]).filter(([, since]) => since >= 0) : [...mine.notes, ...[...hands.values()].flatMap((h) => (h.note && (h.moved || h.note.kind === "drop") ? [h.note] : []))].map((n) => [n, t < n.began ? 1e9 : t - n.began]); return all.filter(([n]) => mine.show === "both" || mine.show === n.kind); };
 function example() { // Three arcs and three drops, answered; a dark circle on the middle drop's own ring.
-  const out = []; let t = 0; const S = { scale: true }, arc = (at, far, from, sweep, held, color, dark = false) => out.push({ kind: "arc", at, far: far * U, from: from * TWELFTH, sweep: sweep * TWELFTH, held, path: Array.from({ length: 13 }, (_, i) => [(held * i) / 12, sweep * TWELFTH * eased(i / 12)]), color, dark, began: t, ...S }), drop = (at, size, color, dark = false) => out.push({ kind: "drop", at, size, held: (size - 1) * 0.28 + 0.1, color, dark, began: t, ...S });
+  const out = []; let t = 0; const S = { scale: true }, arc = (at, far, from, sweep, held, color, dark = false) => out.push({ kind: "arc", at, far: far * U, from: from * TWELFTH, sweep: sweep * TWELFTH, held, path: Array.from({ length: 13 }, (_, i) => [(held * i) / 12, sweep * TWELFTH * eased(i / 12), 0.35 + 0.5 * Math.sin((Math.PI * i) / 12)]), color, dark, began: t, ...S }), drop = (at, size, color, dark = false) => out.push({ kind: "drop", at, size, held: (size - 1) * 0.28 + 0.1, color, dark, began: t, ...S });
   drop([0, 0], 4, "sea"); t = 1.8; for (const from of [0, 4, 8]) { arc([0, 0], 6, from - 1.5, 3, 0.9, "ember"); t += 0.6; } t += 0.6;
   for (const k of [1, 5, 9]) { drop([Math.cos(k * TWELFTH * 1 + TWELFTH) * APART, Math.sin(k * TWELFTH + TWELFTH) * APART], 2, "violet"); t += 0.6; } t += 0.6;
   for (const from of [2, 6, 10]) { arc([0, 0], 7, from - 0.5, 1, 0.5, "ice"); t += 0.6; } arc([0, 0], 2, 0, 12, 1.8, "ice", true); return out;

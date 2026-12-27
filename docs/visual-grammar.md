@@ -637,6 +637,28 @@ Statement 46: two instruments, each good alone, are better together. Against it:
 
 The owner, having played it: forward, in the right direction, and there is range. What it achieves on its own is perhaps not powerful enough, or that is a want of mastery; and a compass can be reduced to a brush, by never drawing the whole arc. One picture was sent, the compass alone rated 4 of 5, the drop and both together not rated, so 46 is not answered. It is pale blue circles with dark orange ones laid close to them, nearly all with Scale off: orange taken from pale blue leaves a deep blue that was never picked. And the drop had been tapped along in rows, some thirty small ones, as a brush of dots. One thing in the tool, not the player: a note has no touch. How fast or how hard an arc is drawn changes nothing of it.
 
+## Chords for compass and drop (step 529)
+
+The owner: consider chords; write a score for two players, one on the drop and one on the compass. And: simple instruments are fine, as there are musical ones with little skill to them, tuned tubes that are only hit, maracas. (With those the music is in who plays what when, so in the score.)
+
+First the compass was given a **touch**, in both pages: a slow hand leaves a heavy, bright line and a fast one a thin, faint one, as it was drawn along the arc.
+
+`docs/mockups/compass-and-drop-chords.html`: eight bars, each player with a part and neither reading the other's. A chord is several notes at once. For one to follow another a note has to end, so each has a length, and the canvas then lets it go. The score is written as a guitar's chords are, a small picture a bar, the compass above and the drop below.
+
+| Chord | Bars | Written as |
+|---|---|---|
+| Home | 2 | both on one point, one spacing, even in three round it |
+| Away | 2 | the point goes to three places, evenly; the same spacing, so all still fits |
+| Tense | 2 | two points that do not meet, a spacing half a step off, all to one side |
+| Breath | 1 | the least of home: its point, and one thin line where it will be |
+| Whole | 1 | home, all of it at once |
+
+**First** plays them so. **Second** plays the same chords in another order and stops on the tense one.
+
+Statement 47: order gives chords a direction: the same ones are better where the tense one is resolved. Against it: Second is rated as high as First. Statement 48: touch gives a simple instrument more to say. Against it: with Touch off, the same score is rated as high.
+
+Seen in the stills (Claude's eye): Home, Away and Whole each read as one figure made by two, and Tense as unsettled. Two weaknesses. Tense is off in three ways at once, its points, its spacing and its balance, so it does not say which of them makes tension. And one chord replaces another: nothing is held over from one to the next, as a common tone is in music, so it may feel as slides changing more than as a progression.
+
 ## Every instrument so far, against the two tests
 
 The owner asked for all of them to be held to the refined definition: it can be played by itself, given ink; and what it puts on the canvas comes from its player and not from what is there (statement 45). Judged from their rules as written here, not by playing them again.

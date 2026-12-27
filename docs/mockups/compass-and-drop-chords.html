@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chords for compass and drop</title>
+<meta name="claude:search" content="A score of chords for two players, one on the compass and one on the drop. Each chord is several shapes sounding at once; the chords leave home, go away, turn tense and come home, or stop before they do.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Chords for compass and drop").
+  Two players, each with a part of its own in one score, and neither sees the other. A chord is several notes at once. A note comes, is held for its length, and is let go by the canvas, so that the next chord has room.
+  What makes a chord settled or tense is written in the places: at home both players share one point and one spacing; tense, their points and their spacings do not fit.
+  The score is a row of small pictures, a bar each, as a guitar's chords are written: the compass above, the drop below.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #0a0b16; --ink: #ece8f4; --line: #45475f; --lit: #f0b03c; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 520px; margin: 0 auto; padding: 8px 16px 32px; }
+  h1 { font-size: 20px; line-height: 1.2; font-weight: 600; margin: 0 0 8px; }
+  #sheet { position: relative; aspect-ratio: 1; border: 1px solid var(--line); margin: 0 0 8px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #sheet canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #score { display: block; width: 100%; height: 116px; margin: 0 0 8px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 8px; align-items: center; }
+  .named { grid-template-columns: 64px; }
+  .rate { grid-template-columns: 96px; }
+  button { font: inherit; color: inherit; background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 48px; padding: 0 4px; cursor: pointer; touch-action: manipulation; }
+  button[aria-pressed=true] { background: var(--lit); border-color: var(--lit); color: #17130a; }
+  button:disabled { opacity: 0.35; cursor: default; }
+  button i { display: block; margin: 0 auto; border-radius: 50%; background: currentColor; }
+  p { margin: 0; min-height: 24px; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Chords for compass and drop</h1>
+  <div id="sheet" role="img" aria-label="The canvas"><canvas id="light"></canvas></div>
+  <canvas id="score" role="slider" tabindex="0" aria-label="Score" aria-valuemin="1" aria-valuemax="8" aria-valuenow="1"></canvas>
+  <div class="set" id="acts"></div>
+  <div class="set named" id="show" role="group" aria-label="Show"><span>Show</span></div>
+  <div class="set rate" id="good" role="group" aria-label="Feels good"><span>Feels good</span></div>
+  <div class="set"><button id="send" hidden>Send to Claude</button></div>
+  <p id="said" role="status"></p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id), TURN = Math.PI * 2;
+const U = 1 / 8, BEAT = 0.72, BAR = 4, BARS = 8, OPENS = 2.4, GOES = 1.1, REST = 3, KEY = "compass-and-drop-chords";
+const COLORS = { ember: [14, 46, 95], sea: [196, 160, 80], violet: [262, 318, 80], ice: [214, 190, 35] };
+
+let mine = { piece: "First", touch: true, show: "both", good: {} };
+try { mine = { ...mine, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* Begins as it is. */ }
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* Not kept. */ } };
+
+// ---- the score. Places are in steps of U from the middle, up is up; angles are clock hours; times are beats from the chord's start
+const round = (n, far, by = 0) => Array.from({ length: n }, (_, i) => { const a = ((i / n) * 12 + by) * (TURN / 12); return [far * Math.sin(a), far * Math.cos(a)]; });
+const drop = (at, size, color, beat = 0, more = {}) => ({ kind: "drop", place: at, size, color, beat, ...more });
+const arc = (at, far, middle, hours, color, beat = 0, draws = 2, shape = "swell", more = {}) => ({ kind: "arc", place: at, far, middle, hours, color, beat, draws, shape, ...more });
+const three = (by) => [0, 4, 8].map((h) => h + by);
+const CHORDS = {
+  // One point, one spacing, even all the way round.
+  home: { bars: 2, notes: [drop([0, 0], 4, "sea"), ...three(0).map((h) => arc([0, 0], 6, h, 3, "ember", 1)), ...three(2).map((h) => arc([0, 0], 7, h, 1.5, "ember", 4, 1.5, "light")), ...round(3, 6, 2).map((p) => drop(p, 1, "ice", 4))] },
+  // The point has moved to three places, evenly; the spacing is the same, so all rings pass through the middle.
+  away: { bars: 2, notes: [...round(3, 3).map((p, i) => drop(p, 2, "violet", i * 0.5)), ...round(3, 3).map((p, i) => arc(p, 3, i * 4, 6.5, "sea", 1.5 + i * 0.5)), ...round(3, 3).map((p, i) => arc(p, 4, i * 4, 4, "ice", 4 + i * 0.5, 1.5, "light"))] },
+  // Two points that do not meet, and a spacing half a step off.
+  tense: { bars: 2, notes: [drop([-2.5, 0.5], 4, "ember"), arc([1.5, -1], 2.5, 9, 9, "violet", 1, 2, "grows"), arc([1.5, -1], 3.5, 8, 8, "violet", 1.5, 2, "grows"), arc([1.5, -1], 4.5, 9, 7, "ember", 2, 2, "grows"), drop([2.5, 2.5], 3, "ember", 4), arc([1.5, -1], 5.5, 10, 5, "violet", 4, 2, "grows")] },
+  // Nearly nothing: the point is home, and one light line goes round to say how wide home will be.
+  breath: { bars: 1, notes: [drop([0, 0], 1, "sea"), arc([0, 0], 6, 6, 12, "ice", 0.5, 3, "light")] },
+  // Home again, all of it, struck together.
+  whole: { bars: 1, notes: [drop([0, 0], 5, "sea"), ...three(0).map((h) => arc([0, 0], 6, h, 3, "ember")), ...three(2).map((h) => arc([0, 0], 7, h, 1.5, "ember", 1, 1, "light")), ...round(3, 6, 2).map((p) => drop(p, 1, "ice", 1))] },
+};
+const PIECES = { First: ["home", "away", "tense", "breath", "whole"], Second: ["whole", "breath", "away", "home", "tense"] };
+const eased = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+const SHAPES = { swell: (x) => 0.25 + 0.75 * Math.sin(Math.PI * x) ** 1.5, light: () => 0.12, grows: (x) => 0.1 + 0.85 * x * x };
+function written(piece) {
+  let bar = 0; const out = [];
+  PIECES[piece].forEach((name, i, all) => {
+    const { bars, notes } = CHORDS[name], last = i === all.length - 1;
+    for (const n of notes) { const [x, y] = n.place, base = { ...n, chord: name, at: [x * U, -y * U], began: (bar * BAR + n.beat) * BEAT, ends: last ? Infinity : (bar + bars) * BAR * BEAT - 0.35 }; if (n.kind === "arc") { base.far = n.far * U; base.from = ((n.middle - n.hours / 2 - 3) * TURN) / 12; base.sweep = (n.hours * TURN) / 12; } out.push(base); }
+    bar += bars;
+  });
+  return out;
+}
+const SCORES = Object.fromEntries(Object.keys(PIECES).map((name) => [name, written(name)])), LASTS = BARS * BAR * BEAT + REST;
+
+// ---- a note, at a time since it began: how it stands, and how much of it is left
+function stands(n, t) {
+  if (n.kind === "drop") { const x = Math.min(1, t / OPENS); return { open: Math.max(0.02, (1 - Math.exp(-6 * x)) / (1 - Math.exp(-6))), size: n.size }; }
+  return { sweep: n.sweep * eased(t / (n.draws * BEAT)) };
+}
+const rings = (n, t) => eased(t / 0.12) * (1 - eased((t + n.began - n.ends) / GOES));
+// How heavy the arc is along its way. It is the note's, so a part of it drawn is that part of the shape.
+function touches(n) { const share = Math.max(0.001, Math.abs(n.now / n.sweep)); return Float32Array.from({ length: 33 }, (_, k) => (mine.touch ? SHAPES[n.shape]((k / 32) * share) : 0.5)); }
+
+// ---- the light: a sum, kept in numbers that may be less than nothing
+const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const rgb = (h, s, l = 60) => { const a = (s / 100) * Math.min(l / 100, 1 - l / 100); return [0, 8, 4].map((n) => { const k = (n + h / 30) % 12; return linear(l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))); }); };
+const TINTS = Object.fromEntries(Object.entries(COLORS).map(([name, [a, b, s]]) => [name, [rgb(a, s), rgb(b, s)]]));
+const gl = $("light").getContext("webgl2", { antialias: false, alpha: false, preserveDrawingBuffer: true });
+const sums = gl && (gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"));
+const made = (fragment, vertex) => { const p = gl.createProgram(); for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) { const s = gl.createShader(type); gl.shaderSource(s, `#version 300 es\nprecision highp float;\n${text}`); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); } gl.linkProgram(p); return { p, at: (name) => gl.getUniformLocation(p, name) }; };
+let laid, seen, W = 0, kept = null, live = null;
+if (sums) {
+  laid = made(`
+    in vec2 at; out vec4 light; uniform vec2 middle; uniform vec3 one, two; uniform float kind, far, from, sweep, open, size, space, sign_;
+    const float TURN = 6.28318530718;
+    uniform float touch[33];
+    float weight(float share) { float x = clamp(share, 0.0, 1.0) * 32.0; int i = int(min(31.0, floor(x))); return mix(touch[i], touch[i + 1], x - float(i)); }
+    float line(float d, float w) { float wide = exp2((w - 0.5) * 3.2); return (0.45 + 0.8 * w) * (exp(-d * d / (0.0001 * wide)) + 0.22 * exp(-d * d / (0.0016 * wide))); }
+    void main() {
+      vec2 p = at - middle; float away = length(p), much = 0.0, tint = 0.0;
+      if (kind < 0.5) {
+        float all = abs(sweep), way = sweep < 0.0 ? -1.0 : 1.0, round_ = mod((atan(p.y, p.x) - from) * way, TURN), end = from + sweep;
+        for (int k = 0; k < 24; k++) { // Once for every time round.
+          float before = float(k) * TURN, a = before + round_; if (before > all) break;
+          if (a <= all) much += line(abs(away - far), weight(a / max(all, 0.0001)));
+          else { float d = length(p - far * vec2(cos(end), sin(end))), w = weight(1.0); if (k == 0) { float first = length(p - far * vec2(cos(from), sin(from))); if (first < d) { d = first; w = weight(0.0); } } much += line(d, w); }
+        }
+        tint = 0.5 - 0.5 * cos(round_);
+      } else if (open <= 0.0) { float wide = 0.012 + 0.009 * size; much = exp(-away * away / (wide * wide)); }
+      else { float x = away / (space * open), last = size / space + 0.5; float wave = 0.5 + 0.5 * cos(TURN * x); tint = clamp(x / last, 0.0, 1.0); much = x < last ? wave * wave * pow(1.0 - x / last, 0.7) * 0.62 : 0.0; }
+      light = vec4(mix(one, two, tint) * much * sign_, 1.0);
+    }`, `uniform vec4 box; out vec2 at; void main() { vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); at = mix(box.xy, box.zw, c); gl_Position = vec4(at.x, -at.y, 0.0, 1.0); }`);
+  seen = made(`in vec2 at; out vec4 color; uniform sampler2D sum;
+    void main() { vec3 c = max(vec3(0.0), texture(sum, at).rgb) * 1.5; float most = max(c.r, max(c.g, c.b)), shown = 1.0 - exp(-most); c = most > 0.0 ? c / most * shown : c; c = mix(c, vec3(shown), 0.35 * smoothstep(0.75, 1.0, shown));
+      c += vec3(0.0024, 0.0027, 0.0065); color = vec4(mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)), 1.0); }`,
+    `out vec2 at; void main() { vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); at = c; gl_Position = vec4(c * 2.0 - 1.0, 0.0, 1.0); }`);
+  gl.bindVertexArray(gl.createVertexArray());
+} else $("said").textContent = "This browser can't show this page";
+const sheetOf = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, W, W); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return { t, f }; };
+function lay(n, t) {
+  const now = stands(n, t), level = rings(n, t), arc = n.kind === "arc", many = arc ? 1 : Math.max(1, Math.round(now.size)), wide = now.size * U, space = wide / many;
+  const reach = arc ? n.far + 0.2 : now.open > 0 ? (wide + space / 2) * now.open + 0.01 : 0.2, [x, y] = n.at, [one, two] = TINTS[n.color];
+  gl.useProgram(laid.p); gl.uniform4f(laid.at("box"), x - reach, y - reach, x + reach, y + reach); gl.uniform2f(laid.at("middle"), x, y); gl.uniform3fv(laid.at("one"), one); gl.uniform3fv(laid.at("two"), two);
+  for (const [name, v] of Object.entries({ kind: arc ? 0 : 1, far: n.far ?? 0, from: n.from ?? 0, sweep: now.sweep ?? 0, open: now.open ?? 0, size: now.open > 0 ? wide : now.size ?? 0, space, sign_: n.dark ? -level : level })) gl.uniform1f(laid.at(name), v);
+  if (arc) gl.uniform1fv(laid.at("touch"), touches(n));
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+// The picture at a moment is worked out from the score alone, so any moment can be gone to.
+function sum(t) {
+  const w = Math.round($("sheet").clientWidth * Math.min(2, devicePixelRatio)); if (!w) return;
+  if (w !== W) { if (live) { gl.deleteTexture(live.t); gl.deleteFramebuffer(live.f); } W = $("light").width = $("light").height = w; live = sheetOf(); }
+  gl.viewport(0, 0, W, W); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.clearColor(0, 0, 0, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, live.f); gl.clear(gl.COLOR_BUFFER_BIT);
+  for (const n of SCORES[mine.piece]) { const since = t - n.began; if (since <= 0 || t > n.ends + GOES || (mine.show !== "both" && mine.show !== n.kind)) continue; if (n.kind === "arc") n.now = stands(n, since).sweep; lay(n, since); }
+}
+function show() { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.BLEND); gl.useProgram(seen.p); gl.bindTexture(gl.TEXTURE_2D, live.t); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+
+// ---- the score as it is read
+let at = LASTS, playing = false, was = 0, held = false;
+const rowsOf = (kind) => Array.from({ length: BARS }, (_, bar) => { const from = bar * BAR * BEAT, to = from + BAR * BEAT; return SCORES[mine.piece].filter((n) => n.kind === kind && n.began < to - 0.01 && n.ends > from + 0.5); });
+function readScore() {
+  const c = $("score"), k = Math.min(3, devicePixelRatio), w = Math.round(c.clientWidth * k), h = Math.round(c.clientHeight * k), g = c.getContext("2d"); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } g.clearRect(0, 0, w, h);
+  const wide = w / BARS, side = Math.min(wide - 4 * k, h / 2 - 5 * k), now = Math.min(BARS - 0.001, at / (BAR * BEAT));
+  ["arc", "drop"].forEach((kind, row) => rowsOf(kind).forEach((notes, bar) => {
+    const x = (bar + 0.5) * wide, y = (row + 0.5) * (h / 2), s = side / 2 / 1.02, dim = mine.show !== "both" && mine.show !== kind; g.save(); g.beginPath(); g.rect(x - side / 2, y - side / 2, side, side); g.clip(); g.fillStyle = "#12131f"; g.fillRect(x - side / 2, y - side / 2, side, side);
+    for (const n of notes) { const fresh = n.began >= bar * BAR * BEAT - 0.01, [a, , full] = COLORS[n.color]; g.globalAlpha = (fresh ? 1 : 0.4) * (dim ? 0.3 : 1); g.strokeStyle = `hsl(${a} ${full}% 68%)`; const X = x + n.at[0] * s, Y = y + n.at[1] * s;
+      if (n.kind === "drop") { g.lineWidth = 1 * k; for (let i = 1; i <= n.size; i++) { g.beginPath(); g.arc(X, Y, i * U * s, 0, TURN); g.stroke(); } }
+      else for (let i = 0; i < 12; i++) { g.lineWidth = (mine.touch ? 0.6 + 2.6 * SHAPES[n.shape]((i + 0.5) / 12) : 1.6) * k; g.beginPath(); g.arc(X, Y, n.far * s, n.from + (n.sweep * i) / 12, n.from + (n.sweep * (i + 1.15)) / 12); g.stroke(); } }
+    g.restore();
+  }));
+  g.fillStyle = "#ece8f4"; const x = Math.max(k, Math.min(w - k, (at / (BARS * BAR * BEAT)) * w)); g.fillRect(x - k, 0, 2 * k, h); c.setAttribute("aria-valuenow", String(Math.floor(now) + 1));
+}
+const goTo = (e) => { const b = $("score").getBoundingClientRect(); at = Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)) * BARS * BAR * BEAT; };
+$("score").addEventListener("pointerdown", (e) => { $("score").setPointerCapture(e.pointerId); held = true; goTo(e); });
+$("score").addEventListener("pointermove", (e) => { if (held) goTo(e); });
+for (const kind of ["pointerup", "pointercancel"]) $("score").addEventListener(kind, () => { held = false; });
+$("score").addEventListener("keydown", (e) => { const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (by) { e.preventDefault(); at = Math.max(0, Math.min(BARS * BAR * BEAT, at + by * BEAT)); } });
+
+// ---- the controls
+const button = (into, text, what) => { const b = document.createElement("button"); if (text) b.textContent = text; b.addEventListener("click", () => { what(); keep(); shown(); }); $(into).append(b); return b; };
+const pressed = [], choice = (into, text, is, what) => { const b = button(into, text, what); pressed.push([b, is]); return b; };
+const play = button("acts", "Play", () => { playing = !playing; if (playing && at >= BARS * BAR * BEAT - 0.01) at = 0; });
+for (const name of Object.keys(PIECES)) choice("acts", name, () => mine.piece === name, () => { if (mine.piece !== name) { mine.piece = name; at = 0; playing = true; } });
+choice("acts", "Touch", () => mine.touch, () => { mine.touch = !mine.touch; });
+for (const [kind, text] of [["arc", "Compass"], ["drop", "Drop"], ["both", "Both"]]) choice("show", text, () => mine.show === kind, () => { mine.show = kind; });
+const which = () => `${mine.piece}, ${mine.show}, ${mine.touch ? "touch" : "flat"}`;
+Array.from({ length: 5 }, (_, i) => { const b = choice("good", "", () => (mine.good[which()] ?? 0) > i, () => { mine.good[which()] = i + 1; $("said").textContent = ""; }), dot = document.createElement("i"); dot.style.width = dot.style.height = `${10 + i * 5}px`; b.append(dot); b.setAttribute("aria-label", `${i + 1} of 5`); });
+function shown() { for (const [b, is] of pressed) b.setAttribute("aria-pressed", String(!!is())); play.textContent = playing ? "Stop" : "Play"; }
+function frame(ms) { const dt = Math.min(0.1, (ms - was) / 1000); was = ms; if (playing && !held) { at += dt; if (at >= LASTS) { at = LASTS; playing = false; shown(); } } sum(at); if (W) show(); readScore(); requestAnimationFrame(frame); }
+$("light").addEventListener("webglcontextlost", (e) => e.preventDefault()); $("light").addEventListener("webglcontextrestored", () => location.reload());
+shown(); if (sums) requestAnimationFrame(frame);
+// For checking it from outside.
+window.study = { get mine() { return mine; }, SCORES, CHORDS, PIECES, BEAT, BAR, LASTS, goes: (t) => { playing = false; at = t; shown(); }, get at() { return at; } };
+(async () => {
+  let db = null; try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  $("send").hidden = false;
+  $("send").addEventListener("click", async () => { $("said").textContent = "Sending"; try { await db.doc(`answers/${Date.now()}`).set({ sent: new Date().toISOString(), good: mine.good }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Not sent"; } });
+})();
+</script>
+</body>
+</html>

@@ -6203,3 +6203,7 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 ### Step 528: compass and drop
 
 `docs/mockups/compass-and-drop.html`: two instruments made of light, each played by itself and then together, one drawn round a point and one let go to open by itself, with dark light that takes away and a scale they share (the owner: every musical instrument can be played by itself, turn and move cannot, and erasing is adding negative pixels). See "Compass and drop" in `docs/visual-grammar.md`. Checked at 390 px by touch, replayed and opened again; the sum is the same in any order. No answers yet.
+
+### Step 529: chords for compass and drop
+
+`docs/mockups/compass-and-drop-chords.html`: a score of eight bars for two players, chords that leave home, turn tense and come back, or stop before they do; and a touch for the compass, in both pages, a slow hand heavy and a fast one light (the owner: write a score for two players, look at what comes out, and make the suggestions). See "Chords for compass and drop" in `docs/visual-grammar.md`. Checked at 390 px: sixteen moments of it looked at, the score gone to by touch. No answers yet.
