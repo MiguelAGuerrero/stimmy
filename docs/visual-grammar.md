@@ -513,6 +513,8 @@ Seen in the stills (Claude's eye): a tap near the top goes round Ring both ways,
 
 The owner, before trying it: uncompelling, as after the first transformation the starting state no longer decides what comes out; "at best, it's like a seed", where a physical object's shape is consistent. So a switch, **Returns**: on, every shape goes back to its own place, and each touch plays the same body; off, wherever it was left is its new rest, and the start is only a seed. Tried by the same twelve pushes on all four with it off: each ends as much the same heap. With it on, all four are back as they were. So statement 34 is put more narrowly: not the starting state but the shape a canvas always comes back to is the instrument's body. The body stays, the state is how far from it the canvas is now. The definition of an instrument is left as it is. A brush has no body of this kind: what it draws stays, and what is consistent is its rule.
 
+The owner's ratings, Returns on, of 5: Ring 3, Rows 3, Stream 1, Scattered 1. The four do not feel the same with one law and one touch, which is for statement 34. Scattered is at the bottom, which is for 33; so is Stream, which has a direction and a rhythm, which is against it, or says that those two are not enough. A push is not cut short in Stream (a tap moves 23 of its 24 shapes, 24 in Ring and Rows, 20 in Scattered), so it is not that. What Ring and Rows have and Stream has not: weight even about the middle, as Stream has all its leaves along the top; and no shapes overlapping. The first agrees with Fit and balance, where balanced did better than lopsided. One person, once; none was rated above 3.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?
