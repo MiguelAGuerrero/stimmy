@@ -6103,3 +6103,9 @@ Checked: type check, tests (`test/played-by.test.ts`, `test/over-time.test.ts`, 
 The grammar's earlier studies were scores and clips; these are played by touch (`docs/player-studies.md`, `docs/mockups/with-a-player.html`): whether a touch is a motif, whether letting go is an arrival, how a second instrument plays with a person, and what tapping adds up to. Three unnamed versions each. Steps 502 to 540 are on the grammar thread's own branch.
 
 Checked: type check, `test/player-studies.test.ts` (seven simulated players on all twelve versions), and played by touch in a headless browser as a phone, two fingers included, and laid out at 320×568. Not tried on a real phone. The app is unchanged.
+
+### Step 542: Bent by each other, what is between instruments
+
+A study of how instruments are composed (`docs/player-studies.md`, `docs/mockups/bent-by-each-other.html`): each moves the ground the others are drawn on, and they pull each other toward simple ratios, so the picture knots and comes clear at moments nobody wrote. Laid over, Bending and Listening are switches, and each instrument can be played alone.
+
+Checked: type check, `test/bent-by-each-other.test.ts`, and played by touch in a headless browser as a phone. The app is unchanged.

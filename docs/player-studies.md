@@ -22,3 +22,31 @@ These are guesses, not findings. 62 leans on Around the peak, where the owner pi
 ## Not known
 
 Whether any version feels right, whether any of it calms, and whether it holds for anyone but the owner. What was played (how many taps and holds, how long) is sent with the picks, so what is said can be set beside what was done.
+
+## What the owner found
+
+"This feels like something Stimmy already does": a touch that is answered confirms the direction and is no discovery. Not found yet is "a system for emergent complexity for which the interactions between instruments are producing a feel-good sensation through visual harmonics". One instrument alone can have a wide range; "the way we composite and arrange them is something we still have to really hammer out".
+
+## Bent by each other (step 542)
+
+`docs/mockups/bent-by-each-other.html`. The gap, read from the record: **Weave had harmonics and no interaction** (neither instrument is changed by the other), **Confluence had interaction and no harmonics** (shapes act on each other, by no ratio), and the ensemble shared a beat, colours and proportions, which the owner called matching. Nothing had both.
+
+Three ways to combine rings, rows and a swirl were tried as stills:
+
+| Way | What came of it |
+|---|---|
+| Added, grains settling where the sum is still | Two make a clean net; three make worms, in tune or not |
+| Only the lines where two agree | A diagram |
+| **Each moves the ground the others are drawn on** | One picture, with forms none of them has. Kept |
+
+The third is what frequency modulation is to sound, where one oscillator moves another instead of being mixed with it (Chowning 1973, https://web.eecs.umich.edu/%7Efessler/course/100/misc/chowning-73-tso.pdf). So, on trial, statement 63a: **instruments are arranged by what each does to the ground of the others, not by where they are put or how they are laid over**.
+
+Each instrument is a standing wave with one number for how close its lines are and how fast it breathes. As it passes the middle of its breath it bends nothing. When all pass it together the picture comes clear, and how often that can happen is the ratio of their paces. Statement 64a: **consonance, to the eye, is how often the picture comes clear.** Listening, they also pull each other's pace toward simple ratios, the simpler the harder. That two coupled oscillators hold simple ratios most firmly, in about the order of consonance, is a model of hearing (Shapira Lots and Stone 2008, https://pmc.ncbi.nlm.nih.gov/articles/PMC2607353; Large and others 2016); that it does anything for the eye is our guess. A rest held some seconds goes stale and lets go, as fullness does in Confluence.
+
+(63a and 64a, so as not to take the numbers given to the player studies above.)
+
+**Measured, left alone, 12 starts of 4 minutes** (`test/bent-by-each-other.test.ts`): the picture comes clear about 13 times a minute listening and 2 apart; in even time 73% against 12%; in a chord 53% of the time against 2%. Four or so chords follow one another in four minutes, in an order that differs from start to start and is written nowhere. How long a rest lasts was set by hand, for about half the time in tune: longer, it hardly changes; shorter, it seldom rests. "Clear" is the model's own number, not what an eye says.
+
+**Where it is weak.** A ratio is seen over time and not in a still: one frame in tune looks like one out of it. The rows, the rings and the swirl are all waves, so whether an instrument of another kind (a brush, a drop) can bend and be bent is not known. The whole is one look. And it fails if Listening feels no different from Bending.
+
+Flashing: with the pitches shaken hard for 20 s, the worst block of a 16 by 20 grid brightened and dimmed 1.4 times a second. Not tried on a real phone, and its sound was not listened to.

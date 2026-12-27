@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bent by each other</title>
+<meta name="claude:search" content="Three visual instruments, rings, rows and a swirl, played by touch. They can be laid over one another, bend one another, or bend and pull each other into tune, so the picture knots and comes clear. Soft bands of violet, blue and coral on a dark ground, with sound if wanted.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar: what is between instruments (docs/player-studies.md, "Bent by each other").
+  Rings, rows and a swirl. Each is a standing wave: a pitch (how close its lines are and how fast it breathes, one number for both), a place and a character. Each breathes by itself.
+  Laid over: their pictures are added. Bending: what each puts out moves the ground the other two are drawn on, and nothing else is shared. Listening: they also pull each other's pace toward a simple ratio, as coupled oscillators do, and a rest held too long goes stale.
+  When every one passes through the middle of its breath at once nothing is bent and the picture is clear. No line says when: it comes often and evenly if the paces fit, and hardly ever if they do not. Which chord follows which is written nowhere.
+  "The model" reads no page: test/bent-by-each-other.test.ts runs it.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #0d0c1c; --ink: #ece6f5; --rule: #4a4468; --quiet: #a9a1c4; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; overflow-x: clip; }
+  main { max-width: 520px; margin: 0 auto; padding: 8px 12px 16px; }
+  canvas { display: block; width: min(100%, max(240px, (100svh - 190px) * 0.8)); aspect-ratio: 4 / 5; margin: 0 auto 10px; border-radius: 6px; background: #0a0918; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 8px; }
+  button { font: inherit; font-size: 15px; color: inherit; background: none; border: 1.5px solid var(--rule); border-radius: 6px; min-height: 46px; padding: 0 4px; cursor: pointer; touch-action: manipulation; }
+  button[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: var(--ground); }
+  p { margin: 0; color: var(--quiet); } [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <canvas id="sheet" role="img" aria-label="Three instruments. Touch to play the one chosen."></canvas>
+  <div class="set" id="ways" role="group" aria-label="Between them"></div>
+  <div class="set" id="who" role="group" aria-label="Your instrument"></div>
+  <div class="set" id="more"></div>
+  <p id="said" role="status" hidden></p>
+</main>
+<script>
+// ---- the model
+const { min, max, abs, sin, cos, exp, hypot, atan2, sqrt, PI } = Math, TURN = PI * 2;
+// Where two may come to rest, as ratios. The simpler, the wider and the stronger its hold (after mode-locking: Shapira Lots and Stone 2008, Large and others 2016).
+const RATIOS = [[1, 1], [2, 1], [3, 2], [4, 3], [5, 3], [5, 4], [3, 1], [5, 2], [4, 1]].map(([n, m]) => { const simple = 2 / (n + m); return { n, m, at: Math.log2(n / m), hold: n === m ? 0.15 : simple ** 0.7, wide: 0.03 + 0.05 * simple }; });
+const chance = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const PACE = 0.2, PULL = 0.6, PHASE = 1.6, HOME = 0.012, STRAY = 0.04, TIRE = 12, FRESH = 24; // Turns a second of the lowest; octaves a second at the most a pair pulls; how hard it pulls in step; how weakly home calls; how far each strays alone; seconds a rest takes to grow stale, and to be fresh again.
+function band(seed = 1, listen = true) { // Three that each breathe at a pace of their own, x octaves above PACE. Each hears the others and nothing else.
+  const lot = chance(seed), homes = [0, 0.75, 1.45], stale = new Map(), b = { now: 0, listen, voices: homes.map((home, i) => ({ i, home, x: home + (lot() - 0.5) * 0.3, turn: lot() * TURN, own: 0, held: false, on: true })) };
+  b.pairs = () => { const v = b.voices.filter((o) => o.on), all = []; for (let i = 0; i < v.length; i++) for (let j = i + 1; j < v.length; j++) all.push(v[i].x <= v[j].x ? [v[i], v[j]] : [v[j], v[i]]); return all; };
+  b.nearest = (low, high) => RATIOS.reduce((best, r) => (abs(high.x - low.x - r.at) / r.wide < abs(high.x - low.x - best.at) / best.wide ? r : best));
+  b.step = (dt) => {
+    b.now += dt; for (const v of b.voices) { v.own += -v.own * dt / 3 + STRAY * sqrt(dt) * (lot() + lot() + lot() - 1.5) * 2; v.to = v.held ? 0 : v.own + (v.home - v.x) * HOME; v.spin = 0; }
+    if (b.listen) for (const [low, high] of b.pairs()) for (const r of RATIOS) {
+      const u = (high.x - low.x - r.at) / r.wide; if (abs(u) > 4) continue; const bell = exp(-u * u / 2), id = `${low.i}${high.i}${r.at}`, fresh = stale.get(id)?.much ?? 1;
+      stale.set(id, { much: max(0.02, fresh - (bell > 0.6 ? fresh / TIRE : 0) * dt), at: b.now });
+      const f = -PULL * r.hold * fresh * u * bell, step = -PHASE * r.hold * fresh * bell * sin(r.m * high.turn - r.n * low.turn); // Toward the ratio, and toward turning over together.
+      high.to += high.held ? 0 : f * 0.6; low.to -= low.held ? 0 : f * 0.4; high.spin += step * 0.6; low.spin -= step * 0.4;
+    }
+    for (const [id, s] of stale) if (s.at !== b.now || true) s.much += (1 - s.much) * dt / FRESH;
+    const off = b.voices.reduce((s, v) => s + v.x - v.home, 0) / 3; // All three together never wander far: only how they stand to one another is theirs to find.
+    for (const v of b.voices) { if (!v.held) v.to -= off * 0.12; v.x = max(-0.7, min(2.6, v.x + v.to * dt)); v.turn += (TURN * PACE * 2 ** v.x + v.spin) * dt; }
+  };
+  b.bend = (v) => sin(v.turn); // How far it bends the rest now: one way, not at all, the other way.
+  b.knot = () => { const v = b.voices.filter((o) => o.on); return sqrt(v.reduce((s, o) => s + b.bend(o) ** 2, 0) / v.length); }; // 0 when every one passes through rest at once: the picture is clear.
+  b.chord = () => b.pairs().map(([l, h]) => { const r = b.nearest(l, h); return abs(h.x - l.x - r.at) < 0.03 ? `${r.n}:${r.m}` : "·"; }).join(" ");
+  return b;
+}
+
+// ---- the picture: each wave is worked out where the others have moved it to, three times over
+const $ = (id) => document.getElementById(id), sheet = $("sheet"), gl = sheet.getContext("webgl", { antialias: false, alpha: false, preserveDrawingBuffer: true });
+const NEAR = 4.6, PLACES = [[0.3, 0.35, 0], [0, 0, 0.15], [-0.35, -0.5, 0.6]]; // Waves of the lowest across half the sheet; where each stands, and its character.
+const LOOK = `precision highp float; uniform vec2 R; uniform float I; uniform vec3 K, B, ON; uniform vec4 P[3];
+vec3 rings(vec2 p){ vec2 d = p - P[0].xy; float r = length(d) + 1e-4, a = atan(d.y, d.x), q = 1. + P[0].z * cos(5. * a); vec2 e = d / r; return vec3(K.x * r * q, normalize(e * q + vec2(e.y, -e.x) * 5. * P[0].z * sin(5. * a))); }
+vec3 rows(vec2 p){ vec2 u = vec2(cos(P[1].w), sin(P[1].w)), v = vec2(-u.y, u.x), d = p - P[1].xy; float c = dot(d, v); return vec3(K.y * (dot(d, u) + P[1].z * c * c), normalize(u + 2. * P[1].z * c * v)); }
+vec3 swirl(vec2 p){ vec2 d = p - P[2].xy; float r = length(d) + .05; vec2 e = d / r; return vec3(5. * atan(d.y, d.x) + K.z * P[2].z * r, normalize(vec2(-e.y, e.x) * 5. / (r * K.z) + e * P[2].z)); }
+void main(){ vec2 p = (gl_FragCoord.xy * 2. - R) / R.x; float eye = smoothstep(0., .4, length(p - P[2].xy)); vec3 a = rings(p), b = rows(p), c = swirl(p);
+  for (int n = 0; n < 3; n++) { vec2 x = B.x * sin(a.x) * a.yz / K.x, y = B.y * sin(b.x) * b.yz / K.y, z = B.z * sin(c.x) * c.yz / K.z;
+    a = rings(p + I * (y * .8 + z * .7) + .35 * x); b = rows(p + I * (x * 1.3 + z * .7) + .35 * y); c = swirl(p + eye * (I * (x * 1.3 + y * 1.3) + .35 * z)); }
+  float g = mix(.45, .5 + .5 * cos(a.x), ON.x), m = .5 + .5 * cos(b.x), l = .5 + .5 * cos(c.x), mm = mix(.8, m, ON.y), gi = mix(.85, g, ON.x);
+  vec3 col = mix(vec3(.05, .05, .16), mix(vec3(.75, .26, .5), vec3(.42, .16, .42), max(ON.y, ON.z)), g * g);
+  col = mix(col, mix(vec3(.06, .3, .5), vec3(.96, .45, .42), gi), ON.y * smoothstep(.35, .95, m) * .85);
+  col += ON.z * smoothstep(.72, .98, l) * mix(vec3(.25, .35, .7), vec3(1., .8, .45), gi * mm) * (.25 + .75 * max(mm, gi * .6));
+  col += vec3(1., .75, .45) * pow(g * m, 4.) * .35 * ON.x * ON.y; col = col / (1. + .25 * col);
+  gl_FragColor = vec4(col + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255., 1.); }`;
+let at = null;
+function ready() {
+  const program = gl.createProgram(); for (const [kind, text] of [[gl.VERTEX_SHADER, "attribute vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }"], [gl.FRAGMENT_SHADER, LOOK]]) { const s = gl.createShader(kind); gl.shaderSource(s, text); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(program, s); }
+  gl.linkProgram(program); gl.useProgram(program); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); const a = gl.getAttribLocation(program, "a"); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+  at = Object.fromEntries(["R", "I", "K", "B", "ON", "P"].map((n) => [n, gl.getUniformLocation(program, n)]));
+}
+if (gl) { ready(); sheet.addEventListener("webglcontextlost", (e) => { e.preventDefault(); at = null; }); sheet.addEventListener("webglcontextrestored", ready); } else { $("said").hidden = false; $("said").textContent = "This browser can't draw this picture (no WebGL)."; }
+
+// ---- the players
+const WAYS = ["Laid over", "Bending", "Listening"], NAMES = ["Rings", "Rows", "Swirl"];
+let b = band(1 + Math.floor(Math.random() * 1e9)), way = 2, mine = 0, alone = false, bent = 1; const look = PLACES.map(([x, y, c], i) => ({ x, y, c, tx: x, ty: y, tc: c, on: 1, swell: 0, drift: i * 2.1 })), fingers = new Map();
+function tick(dt) {
+  b.listen = way === 2; b.voices.forEach((v, i) => { v.on = !alone || i === mine; v.held = [...fingers.values()].some((f) => f.i === i && f.held); }); b.step(dt);
+  bent += ((way ? 1 : 0) - bent) * min(1, dt * 3);
+  look.forEach((l, i) => { const f = [...fingers.values()].find((o) => o.i === i); l.x += (l.tx - l.x) * min(1, dt * 5); l.y += (l.ty - l.y) * min(1, dt * 5); l.c += (l.tc - l.c) * min(1, dt * 7); l.on += ((b.voices[i].on ? 1 : 0) - l.on) * min(1, dt * 4); l.swell += ((f ? 1 : 0) - l.swell) * min(1, dt * (f ? 9 : 1.6)); l.drift += dt * 0.05;
+    if (f) { f.held ||= b.now - f.since > 0.25; b.voices[i].x += (f.x - b.voices[i].x) * min(1, dt * (f.moved ? 9 : 0)); } });
+}
+function draw() {
+  if (!at) return; const w = Math.round(sheet.clientWidth * min(2, devicePixelRatio)), h = Math.round(w * 1.25); if (sheet.width !== w) { sheet.width = w; sheet.height = h; } gl.viewport(0, 0, w, h);
+  gl.uniform2f(at.R, w, h); gl.uniform1f(at.I, bent); gl.uniform3fv(at.K, b.voices.map((v) => NEAR * 2 ** v.x * (v.i === 2 ? 1.25 : 1))); gl.uniform3fv(at.B, b.voices.map((v, i) => b.bend(v) * look[i].on * (0.95 + 0.4 * look[i].swell))); gl.uniform3fv(at.ON, look.map((l) => l.on));
+  gl.uniform4fv(at.P, look.flatMap((l, i) => [l.x + 0.05 * sin(l.drift * 2.3), l.y + 0.05 * cos(l.drift * 1.7), l.c, i === 1 ? 0.9 + 0.25 * sin(l.drift * 1.3) : 0])); gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+const spot = (e) => { const r = sheet.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * 2 - 1, (1 - ((e.clientY - r.top) / r.height) * 2) * 1.25]; };
+sheet.addEventListener("pointerdown", (e) => { if (e.button) return; e.preventDefault(); try { sheet.setPointerCapture(e.pointerId); } catch { /* Goes on without. */ } const taken = [...fingers.values()].map((f) => f.i), i = [mine, (mine + 1) % 3, (mine + 2) % 3].find((k) => !taken.includes(k) && (!alone || k === mine)); if (i === undefined) return; // A second finger plays the next.
+  const [x, y] = spot(e), l = look[i]; l.tx = x; l.ty = y; fingers.set(e.pointerId, { i, since: b.now, held: false, moved: false, px: e.clientX, py: e.clientY, x0: b.voices[i].x, x: b.voices[i].x, c0: l.tc }); });
+sheet.addEventListener("pointermove", (e) => { const f = fingers.get(e.pointerId); if (!f) return; const up = (f.py - e.clientY) / 180, side = (e.clientX - f.px) / 180; if (!f.moved && hypot(up, side) < 0.04) return; f.moved = f.held = true; f.x = max(-0.7, min(2.6, f.x0 + up * 1.2)); look[f.i].tc = [max(-0.3, min(0.3, f.c0 + side * 0.25)), max(-0.9, min(0.9, f.c0 + side * 0.8)), max(-1.3, min(1.3, f.c0 + side))][f.i]; }); // Up: closer and faster. Aside: its character.
+for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) sheet.addEventListener(name, (e) => fingers.delete(e.pointerId));
+sheet.addEventListener("contextmenu", (e) => e.preventDefault()); window.addEventListener("blur", () => fingers.clear());
+
+// ---- heard, if wanted: the same numbers, an octave of pace an octave of pitch
+let audio = null, tones = [], loud = false;
+function sound(on) { loud = on; if (on && !audio) { audio = new (window.AudioContext || window.webkitAudioContext)(); const all = audio.createGain(), soft = audio.createBiquadFilter(); all.gain.value = 0.5; soft.type = "lowpass"; soft.frequency.value = 1400; soft.connect(all).connect(audio.destination); tones = b.voices.map(() => { const o = audio.createOscillator(), g = audio.createGain(); o.type = "triangle"; g.gain.value = 0; o.connect(g).connect(soft); o.start(); return { o, g }; }); } audio?.resume(); }
+const hear = () => tones.forEach(({ o, g }, i) => { const v = b.voices[i]; o.frequency.setTargetAtTime(130.8 * 2 ** v.x, audio.currentTime, 0.03); g.gain.setTargetAtTime(loud && !document.hidden ? look[i].on * (0.07 + 0.09 * abs(b.bend(v)) + 0.07 * look[i].swell) : 0, audio.currentTime, 0.06); });
+
+const button = (into, text, what) => { const el = document.createElement("button"); el.type = "button"; el.textContent = text; el.addEventListener("click", () => { what(); shown(); }); $(into).append(el); return el; };
+const ways = WAYS.map((t, i) => button("ways", t, () => { way = i; alone = false; })), who = NAMES.map((t, i) => button("who", t, () => { mine = i; })), solo = button("more", "Alone", () => { alone = !alone; }), heard = button("more", "Sound", () => { try { sound(!loud); } catch { loud = false; } });
+function shown() { const press = (el, on) => el.setAttribute("aria-pressed", String(on)); ways.forEach((el, i) => press(el, way === i && !alone)); who.forEach((el, i) => press(el, mine === i)); press(solo, alone); press(heard, loud); }
+let last = 0, spare = 0, still = false; const DT = 1 / 120;
+function frame(now) { const gone = min(0.1, (now - last) / 1000); last = now; if (!still) { spare += gone; while (spare >= DT) { tick(DT); spare -= DT; } draw(); if (audio) hear(); } requestAnimationFrame(frame); }
+shown(); requestAnimationFrame(frame);
+window.study = { band, get b() { return b; }, set: (o) => { if ("way" in o) way = o.way; if ("alone" in o) alone = o.alone; if ("mine" in o) mine = o.mine; if ("seed" in o) b = band(o.seed); shown(); }, freeze: (v) => { still = v; }, tick, draw, look }; // For checking it from outside.
+</script>
+</body>
+</html>
