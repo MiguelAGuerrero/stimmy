@@ -8,7 +8,7 @@
 // of its own behind the one it cuts, which is clipped to it; it goes where
 // that goes, and the panel shows it on that one's row.
 
-import { baseAt, chartsBy, controlName, expandRepeats, isArrangement, isEntryUse, isShapeMade, layersOf, looksOf, pathName, withLayerLook, type Arrangement, type ArrangementRoot, type Clip, type ComponentUse, type EntityDefinition, type EntryUse, type Layer, type Made, type PathSettings, type Registry } from "../../src/scene/index.ts";
+import { baseAt, chartsBy, controlName, expandRepeats, isArrangement, isEntryUse, isShapeMade, layersOf, looksOf, pathName, placedWithin, withLayerLook, type Arrangement, type ArrangementRoot, type Clip, type ComponentUse, type EntityDefinition, type EntryUse, type Layer, type Made, type PathSettings, type Registry } from "../../src/scene/index.ts";
 import { freshName, isFilter, madeAt, rackBy, ruleOf, withArrangement, withPathAt } from "./compose.ts";
 import { voicesBy } from "./voices.ts";
 import { stacked } from "./stacking.ts";
@@ -199,10 +199,18 @@ function frameIn(definition: EntityDefinition, place: Place | undefined): Frame 
   return frame;
 }
 const tidy = (n: number) => +n.toFixed(3) + 0;
-const movedTo = (made: Made, by: Frame): Made => {
-  if (by === HOME || isShapeMade(made)) return made;
-  const { x, y, angle, scale } = compose(by, { ...HOME, ...placeOf((made as EntryUse).path) });
+const movedTo = (given: Made, by: Frame): Made => {
+  const made = placedWithin(given);
+  if (by === HOME) return made;
+  const own = isShapeMade(made) ? made.properties ?? {} : (made as EntryUse).path ?? {};
+  // A place that is a formula is each copy's to work out: left as it is written.
+  if (["x", "y", "angle", "scale"].some((key) => typeof (own as Readonly<Record<string, unknown>>)[key] === "string")) return made;
+  const { x, y, angle, scale } = compose(by, { ...HOME, ...placeOf(own as PathSettings) });
   const place = Object.fromEntries(Object.entries({ x: tidy(x), y: tidy(y), angle: tidy(angle), scale: tidy(scale) }).filter(([key, value]) => value !== HOME[key as keyof Frame]));
+  if (isShapeMade(made)) {
+    const { x: _x, y: _y, angle: _a, scale: _s, ...rest } = made.properties ?? {};
+    return { ...made, properties: { ...rest, ...place } };
+  }
   const { x: _x, y: _y, angle: _a, scale: _s, ...rest } = (made as EntryUse).path ?? {};
   const { path: _path, ...bare } = made as EntryUse;
   const path = { ...rest, ...place };

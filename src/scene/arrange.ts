@@ -2195,8 +2195,9 @@ export function withControl(name: string, root: ArrangementRoot, component: stri
 export function heldValues(made: Made, registry: Registry): Record<string, Formula> | undefined {
   const opened = openShape(made, registry);
   if (opened === undefined) return undefined;
-  const { path } = made as EntryUse;
-  const placed = isShapeMade(made) || path === undefined ? {} : Object.fromEntries(PLACED.flatMap((key) => (path[key] === undefined ? [] : [[key, path[key]!]])));
+  // As `asShape` writes them: a formula, where its place is one.
+  const own = isShapeMade(made) ? {} : asShape(opened.shape, (made as EntryUse).path).properties ?? {};
+  const placed = Object.fromEntries(PLACED.flatMap((key) => (own[key] === undefined ? [] : [[key, own[key]!]])));
   return { ...opened.shape.properties, ...placed };
 }
 /** A held shape with its property `key` at `value`: its knob's, for a library shape that has one, else the shape written out, as large in its room as it was. The same where it has no such property. */
@@ -2256,6 +2257,12 @@ function asShape(shape: ShapeMade, settings: PathSettings | undefined): Partial<
   const { blend, clip, mask, hidden, formulas, ...numbers } = settings;
   const place = { ...numbers, ...Object.fromEntries(Object.entries(formulas ?? {}).filter(([key, { gave }]) => (numbers as Readonly<Record<string, unknown>>)[key] === gave).map(([key, { is }]) => [key, is])) };
   return { ...looksOf({ blend, clip, mask, hidden }), properties: { ...shape.properties, ...place } };
+}
+
+/** A shape kept with its place beside it, as a root's is (`path`), with it among its properties, where one that is held has it: beside them, nothing there reads it. */
+export function placedWithin(made: Made): Made {
+  const { path, ...shape } = made as ShapeMade & { readonly path?: PathSettings };
+  return isShapeMade(made) && path !== undefined ? { ...shape, ...asShape(shape, path) } : made;
 }
 
 /** Where what a control says of how it meets the others is written: beside its opacity, for a shape written out, beside its properties. None for a group of copies over one. */

@@ -82,7 +82,7 @@ import type { StatesAt } from "./states.ts";
 import { copiesOf, PLAYED_MOTIONS, playing, withPlayed, type Heard, type Played } from "./reach.ts";
 import { givenPage, givenTile, LOOK_OF, pictureOf, withGiven, type PlayedHooks } from "./slots.ts";
 import { slotPictures } from "./slot-pictures.ts";
-import { heldValues, partShapes, withSets, isCurve, linedBy, isBehaviour, type BehaviourUse, ARRANGEMENT_BUDGET, blendOf, layerLook, layout, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, valuesTaken, type Formula, type Scope, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, guideOf, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step, type Given, type Spot } from "../../src/scene/index.ts";
+import { heldValues, withHeldValue, partShapes, withSets, isCurve, linedBy, isBehaviour, type BehaviourUse, ARRANGEMENT_BUDGET, blendOf, layerLook, layout, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, valuesTaken, type Formula, type Scope, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, guideOf, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step, type Given, type Spot } from "../../src/scene/index.ts";
 import { BLENDS, THROUGH } from "../../src/library/index.ts";
 
 export type Focus =
@@ -4207,7 +4207,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         if (!isArrangement(level)) {
           // One thing from the library: a shape's own look, or a composition's knobs.
           const remake = (made: Made) => inner.length > 0 ? keep(made as ArrangementRoot) : setRoot(group, { ...(made as ArrangementRoot), ...(root.parent === undefined ? {} : { parent: root.parent }), ...(root.path === undefined ? {} : { path: root.path }), ...(root.reach === undefined ? {} : { reach: root.reach }) });
-          const shape = shapeBody(level as EntryUse | ShapeMade, linkable(controls, component), remake, `focus:${group}`);
+          // A root's place is kept beside what is made (`remake`), so it is not written into the shape too.
+          const { path: _place, ...unplaced } = level as EntryUse;
+          const shape = shapeBody((inner.length > 0 ? level : unplaced) as EntryUse | ShapeMade, linkable(controls, component), remake, `focus:${group}`);
           const knobs = shape ?? (isEntryUse(level) ? knobRows(level, linkable(controls, component), (next) => keep({ ...level, knobs: next }), `focus:${group}`) : madeBody(root as Made, controls, remake, `focus:${group}`));
           const apply = el("div", "focus-chips", chip("＋", "Apply a layout, a turn, a variation or a motion to it", () => go({ at: "applying", group, inner }), "add"));
           // A component is changed where it is edited: here, only what it is used in.
@@ -4561,10 +4563,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
             for (const [property, value] of Object.entries(chosen.set)) {
               const knob = of.fromKnob[property];
               if (isEntryUse(next) && knob !== undefined) next = { ...next, knobs: { ...(next.knobs ?? {}), [knob]: value } };
-              else {
-                const now = shapeOf(next as Made, hooks.registry)!;
-                next = { ...now.shape, properties: { ...(now.shape.properties ?? {}), [property]: value }, ...(next.over === undefined ? {} : { over: next.over }) };
-              }
+              else next = withHeldValue(next, property, value, hooks.registry);
             }
             const { over: _o, ...plain } = next as EntryUse & ShapeMade;
             const left = groups.filter((_, k) => k !== index);

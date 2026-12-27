@@ -6038,3 +6038,12 @@ Checked: type check, tests (`test/scene-names.test.ts`), build, and on an emulat
 - **As before**: what goes on a path or in a layout's slots is fitted to its room, and what was added already keeps its size.
 
 Checked: type check, tests (`test/compose.test.ts`: every shape and image offered), build, and on an emulated iPhone 13: a solid ring, a box and a line each added to a group with a circle in it. Not tried on a real phone.
+
+### Step 495: a shape in a group keeps its scale (the owner: "When modifying the stroke width it's scale reset")
+
+A library shape held in a group has its place beside it (`path`). The first change to a value it has no knob for (its stroke, its fill, a colour) writes the shape out, and the drawer's writer left that place behind: its scale, turn, position, opacity and blend went back to rest.
+
+- **One way to write a held shape out**, `withHeldValue` (`src/scene/arrange.ts`), now used by the drawer's rows (`writer`, `web/ui/components.ts`) and by Apply to base.
+- **Put in a group or taken out of one** (`movedTo`, `web/ui/layer-edits.ts`), a shape written out is drawn as large and where it was; before, one taken out of a scaled group lost the group's scale.
+
+Checked: type check, tests (`test/written-out.test.ts`), build, and on an emulated iPhone 13: a scaled ring in a group, its stroke width dragged. Not tried on a real phone.

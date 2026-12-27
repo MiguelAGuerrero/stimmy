@@ -10,7 +10,7 @@
 // A slider changes the entity as it is dragged for a small group, and when it is
 // let go of for a large one, since every copy is made again.
 
-import { ARRANGEMENT_BUDGET, componentKind, isShapeMade, entryOf, guideOf, isArrangement, isHole, isEntryUse, linedBy, isMoveStep, openShape, parseFormula, sizedAsBefore, type Arrangement, type LibraryEntry, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
+import { ARRANGEMENT_BUDGET, componentKind, isShapeMade, entryOf, guideOf, isArrangement, isHole, isEntryUse, linedBy, isMoveStep, openShape, parseFormula, withHeldValue, type Arrangement, type LibraryEntry, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
 import { entryPicture, imagePicture } from "./add-columns.ts";
 import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
@@ -343,12 +343,12 @@ export const writing = <T extends Made>(made: T, set: (made: Made) => string | u
   return its;
 };
 
-/** Writes a held shape's property `key`: its knob's, for a library shape that has one, else the shape written out, as large in its room as it was. */
-const writer = (its: Written<EntryUse | ShapeMade>, ui: Ui, key: string) => (value: Formula): string | undefined => {
+/** Writes a held shape's property `key`: its knob's, for a library shape that has one, else the shape written out, as large in its room as it was, and placed, turned and scaled as it was. */
+export const writer = (its: Written<EntryUse | ShapeMade>, ui: Ui, key: string) => (value: Formula): string | undefined => {
   const { made, set } = its;
   const of = shapeOf(made, ui.registry)!;
   if (isEntryUse(made) && of.fromKnob[key] !== undefined && typeof value === "number") return set({ ...made, knobs: { ...(made.knobs ?? {}), [of.fromKnob[key]!]: value } });
-  return set(sizedAsBefore(made, { ...of.shape, properties: { ...(of.shape.properties ?? {}), [key]: value }, ...(made.over === undefined ? {} : { over: made.over }) }, ui.registry));
+  return set(withHeldValue(made, key, value, ui.registry));
 };
 
 /**
