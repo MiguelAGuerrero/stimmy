@@ -616,7 +616,7 @@ What it is for in design: something in an ensemble has to work on a blank canvas
 
 The owner was not satisfied: every musical instrument can be played by itself, and turn and move cannot; the leeway is that a paintbrush does nothing without ink. So an eighth thing an instrument must have: it can be played by itself, given ink. Turn and Move are then ways of playing, as bowing is: Move with ink is a brush, Turn with ink a compass. Ink is put down in more than one way: drawn (a tip along a path), struck (a whole shape at once), spread (placed, then it goes on by itself).
 
-The owner, further: every such change reduces to adding, since erasing is adding negative pixels. That alone lets a turn back in, as any change is the old canvas plus a difference. What tells them apart is where the difference comes from: a brush's from its player, a turn's from what is already on the canvas. Sound is like the first. Statement 45: an instrument adds light or takes it away, and what it adds depends on its player and not on what is there. Against it: something people feel is an instrument, and can play alone, has to read the canvas.
+The owner, further: every such change reduces to adding, since erasing is adding negative pixels. That alone lets a turn back in, as any change is the old canvas plus a difference. What tells them apart is where the difference comes from: a brush's from its player, a turn's from what is already on the canvas. Sound is like the first. Statement 45 (its first half since taken out, see below): an instrument adds light or takes it away, and what it adds depends on its player and not on what is there. Against it: something people feel is an instrument, and can play alone, has to read the canvas.
 
 ## Compass and drop (step 528)
 
@@ -634,6 +634,37 @@ The scales are shared, and points keep to a lattice three of those steps apart, 
 Computed on the example, before it is shown: the picture is the sum of the two instruments' pictures, and the same in the reverse order, to within the rounding of the numbers it is kept in (under a thousandth), with its darkest place less than nothing. So statement 45 is true of these two by how they are made; whether that is what makes a thing feel like an instrument is what is being asked.
 
 Statement 46: two instruments, each good alone, are better together. Against it: Both is rated no higher than the better of the two alone, or as high with Scale off.
+
+## Every instrument so far, against the two tests
+
+The owner asked for all of them to be held to the refined definition: it can be played by itself, given ink; and what it puts on the canvas comes from its player and not from what is there (statement 45). Judged from their rules as written here, not by playing them again.
+
+| Instrument | Plays alone | From its player only | Verdict |
+|---|---|---|---|
+| Reed | Yes | Yes | An instrument, one note at a time like a flute. Its range is small |
+| Ripples and Threads, in Weave | Yes | Yes, neither knows of the other | Two instruments, the clearest pair so far |
+| Bands and Thread | Yes | Yes | Instruments, with too little range |
+| The nested form, and the mandala | Yes | Yes | Instruments, one voice each |
+| Edge, bars and rings, in the score study | Yes | Yes | Instruments with five notes each |
+| Discs and bars, in the duet | Yes | Yes, neither sees the other | Two instruments |
+| Brush, and the mandala tool | Yes | Yes, a copy comes from the stroke, not the canvas | Instruments |
+| Brushes with one principle each | Yes | Yes, each changes only its own stroke | Instruments |
+| Compass and drop | Yes | Yes | Instruments |
+| Sculpt | Yes | No, petals join the ones beside them | One instrument that can’t be split up or joined |
+| Overtone | Yes | No, its bodies read each other | One instrument, closed to any other |
+| Discs and bars, in One span | Together | No, each changes to fit the other | One instrument, as Miguel said |
+| Shapes that spring back when pushed | Yes, if the shapes are part of it | Yes | An instrument with a body, like a string |
+| Turn, Move and Bend | No | No, they rearrange what’s there | Ways of playing |
+| Aligner, and the six principles as dials | No | No | Effects |
+| The second player that hears balance or symmetry | No | No, it listens and then chooses | A player, not an instrument |
+
+Not judged: the flower, ring and braid of the mixes, and the leaves and their ring, which nobody plays.
+
+- **It agrees with what the owner had already found** of One span (one instrument), Overtone (cannot be layered with others), and turn, move and bend.
+- **It does not say what is good.** Bands and Thread pass, and lacked range; the brushes with a principle pass, and it was hard to make anything with them. Range is a test of its own.
+- **Chords are not required.** Reed has one note at a time and passes.
+- **Players may look at the canvas; instruments may not.**
+- **"Adds light" was too narrow, and is taken out of 45.** Bands, Thread and the mandala were mixed by turns of light and dark, and in Weave adding alone did not show a fifth from a tritone: it took the canvas keeping the crossings. So an instrument gives its part, and how the parts mix is a rule of the canvas. Compass and drop is mixed by plain adding, so its harmony may be faint for the same reason.
 
 ## How to try the six
 
