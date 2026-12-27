@@ -4692,6 +4692,16 @@ Every scene opened in the editor (step 423), so playing one took a second touch 
 
 Checked: type check, tests, build; on an emulated iPhone 13 and at 1400 px, each way in for a preset, the one last opened, the one held, another page and one of one's own; no page errors. Not tried on a real phone, and its sound was not listened to.
 
+### Step 498: every empty view laid out alike (the owner: "the empty states UI isn't consistent")
+
+Step 396 gave the empty views one layout, words over one button, but a shape's States kept its own: an outlined ＋ State, with the words under it, or far above it in a tall drawer. Motions and Voice had their words at the left, and the Console its button beside them.
+
+- **States**: "No states yet" over Add a state, as every other, with Ready made beside it (`other` of `emptyView`); what is ready made comes in a row under them, and neither button moves. In the lowest drawer, the words and the button side by side, as elsewhere. With a state there, ＋ State and Ready made are as they were.
+- **Motions, Voice and an empty path**, whose choices are already there: the same words in the same place, centred (`emptyLine`), so they stay put from one view to the next.
+- **The Console**: its button under its words.
+
+Checked: type check, tests, build, and Chromium on an emulated iPhone 13 at the drawer's three heights and on its side, and at 1280 by 800; Add a state and a ready made one pressed. Not tried on a real phone.
+
 ## Not built yet, or open
 
 | Item | Status |
