@@ -712,6 +712,8 @@ Statement 52: two instruments are in harmony when their score has them meet. Aga
 
 The owner's next thought: where instruments line up was computed once ("Where they meet"), so work out which notes, as a chord or in order, reach those states. In part it is done here: each drop's place was computed from the compass's line.
 
+The owner on it, without ratings: "okay", and that several instruments harmonize over what they put out; what they take from it is alignment, shape and a sense of movement. Then: how would a sound effect be transcribed for these instruments, a coin's for one? (The golden ratio, which they guessed was behind the placing, sized the arcs of Spiral. Here the anchor's way is a coil drawn in evenly and each drop is put where it touches.)
+
 ## Every instrument so far, against the two tests
 
 The owner asked for all of them to be held to the refined definition: it can be played by itself, given ink; and what it puts on the canvas comes from its player and not from what is there (statement 45). Judged from their rules as written here, not by playing them again.
