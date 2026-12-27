@@ -6047,7 +6047,14 @@ Checked: type check, tests (`test/compose.test.ts`: every shape and image offere
 
 Checked: type check, tests, build, and touches sent to an emulated iPhone 13 at the drawer's three heights and on its side: swipes both ways, a flick, a drag down, a tap; the drawer never moved. Not tried on a real phone.
 
-### Step 496: a shape in a group keeps its scale (the owner: "When modifying the stroke width it's scale reset")
+### Step 496: a plain group has no Slots (the owner: "Group has slots when it shouldn't have, and this UI looks broken")
+
+- **No Slots view on a plain group**, one copy laid out by nothing: slots are a layout's (`hasSlots`, `web/ui/layer-edits.ts`). One that was given something by its Slots before (a turn, a delay) keeps the view until that is taken away. A motion applied to a plain group opens Motions.
+- **The Slots picture is whole** at the drawer's middle height on a phone: the row of the layout and what it holds, over it, pushed its lower half under the tray, on layouts too. That row is not shown there; it is at the highest.
+
+Checked: type check, tests (`test/layers-panel.test.ts`), build, and on an emulated phone (390 and 360 wide, and on its side): a group, a ring and a row. Not tried on a real phone.
+
+### Step 497: a shape in a group keeps its scale (the owner: "When modifying the stroke width it's scale reset")
 
 A library shape held in a group has its place beside it (`path`). The first change to a value it has no knob for (its stroke, its fill, a colour) writes the shape out, and the drawer's writer left that place behind: its scale, turn, position, opacity and blend went back to rest.
 
