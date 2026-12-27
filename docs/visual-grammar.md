@@ -603,11 +603,16 @@ Statement 43: two players who each do one simple thing, at once, give a simple s
 
 The owner, having played it: it gave things none of the tools gave by itself, so there is some harmony in it (some support for 43; the one drawing sent had Move at none, and no rating). But turn and move need time, so neither is there on frame 1, and there are no chords: a turn on a turn is only a further turn. They make nothing, they change what is there, which puts the model of an instrument in question.
 
-Proposed, not settled: a tool whose edits replace the state before them is an **effect**, as a pedal is; an instrument's notes stay, so one shows in a still and several can be there at once. The same turn can be either. Statement 44: turning and moving have chords once each note leaves a mark of its own, the instrument's shape at that turn, beside those already there. Against it: in a still, one stack of turns cannot be told from another, or none is more settled than the rest.
+Two answers of mine to that were tried and withdrawn the same night: that a turn is an **effect** and no instrument, and that every note draws and erases, with how much is kept a setting. The second took for a definition what the owner meant as a test of whether the definitions are consistent. And it was not true of a turn: a turn erases nothing. It redraws the whole canvas, each point taking what was so many degrees back round the middle.
 
-The owner's answer, which replaces that: every instrument puts pixels on the canvas, and black is one of them. A turn draws black where the shape was and a replica where it goes, which a brush could do in a roundabout way. So there is no second class of effects; an edit draws, erases, or both. What differs is how much is **kept** of what was there: nothing, and turns follow one another as a melody; everything, and they stack as a chord. That a note takes time does not count against it: a brush too is a dot at first.
+So the definition stands as it was, a rule that gives the next canvas from the one before. A brush gives the old canvas and a mark, a turn the old canvas read from elsewhere. Nothing has to be added for both to be instruments. That tools differ is found by asking the same three things of each:
 
-Statement 45: how much a note erases is part of an instrument's expression, and the most expressive is in between, since all kept ends in noise and none kept has no chords. Against it: the same notes are rated highest at either end.
+| | On a blank canvas | Can its own next note undo it | Two notes of it |
+|---|---|---|---|
+| Brush | makes a mark | no | stay two |
+| Turn, Move | nothing | yes, turned back as far | become one, 3 and 4 are 7 |
+
+What it is for in design: something in an ensemble has to work on a blank canvas; and a tool whose notes become one has its expression in time, as a melody, not in a stack. To lay the turned canvas over the unturned one is a third tool, Copy, and not a setting of Turn. Statement 44: turning and moving have chords once each note leaves a mark of its own beside those already there. Against it: in a still, one stack of turns cannot be told from another, or none is more settled than the rest.
 
 ## How to try the six
 
