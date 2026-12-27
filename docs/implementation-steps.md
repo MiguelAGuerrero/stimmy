@@ -6207,3 +6207,7 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 ### Step 529: chords for compass and drop
 
 `docs/mockups/compass-and-drop-chords.html`: a score of eight bars for two players, chords that leave home, turn tense and come back, or stop before they do; and a touch for the compass, in both pages, a slow hand heavy and a fast one light (the owner: write a score for two players, look at what comes out, and make the suggestions). See "Chords for compass and drop" in `docs/visual-grammar.md`. Checked at 390 px: sixteen moments of it looked at, the score gone to by touch. No answers yet.
+
+### Step 530: beyond radial, and a review
+
+`docs/mockups/beyond-radial.html`: the compass and the drop in six types of composition, radial, mirrored, across a field, along a wave, in a spiral and off center (the owner: both orders of the chords feel the same, and there is a distinct preference for radial symmetry; see it across other types). See "Beyond radial" in `docs/visual-grammar.md`. Checked at 390 px: home, away and the end of each looked at, no errors. No answers yet. And `docs/grammar-review.md`: an independent agent's opinion of the whole record and of a grammar for the app, which the owner asked for, with where Claude agrees and does not.

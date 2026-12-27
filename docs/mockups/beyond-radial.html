@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Beyond radial</title>
+<meta name="claude:search" content="The same two players, compass and drop, in six types of composition: radial, mirrored, repeated across a field, along a wave, in a spiral, and off center. Each goes away from its first chord and comes back.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Beyond radial").
+  The same two players, the same colors and the same form in six types of composition, of which one is radial. In each the drop lays a ground and holds it; the compass plays a chord on it, changes one thing about that chord, and comes back with more.
+  What radial has is taken apart among them: Mirror has two equal sides, Field repeats and has no middle, Wave repeats along a way, Spiral has a middle and no equal sides, Off center has neither and leans on weight.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #0a0b16; --ink: #ece8f4; --line: #45475f; --lit: #f0b03c; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 520px; margin: 0 auto; padding: 8px 16px 32px; }
+  h1 { font-size: 20px; line-height: 1.2; font-weight: 600; margin: 0 0 8px; }
+  #sheet { position: relative; aspect-ratio: 1; border: 1px solid var(--line); margin: 0 0 8px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #sheet canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #score { display: block; width: 100%; height: 116px; margin: 0 0 8px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #kinds button { padding: 0; } #kinds canvas { display: block; width: 100%; aspect-ratio: 1; border-radius: 10px; }
+  #kinds button[aria-pressed=true] { background: none; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 8px; align-items: center; }
+  .rate { grid-template-columns: 96px; }
+  button { font: inherit; color: inherit; background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 48px; padding: 0 4px; cursor: pointer; touch-action: manipulation; }
+  button[aria-pressed=true] { background: var(--lit); border-color: var(--lit); color: #17130a; }
+  button:disabled { opacity: 0.35; cursor: default; }
+  button i { display: block; margin: 0 auto; border-radius: 50%; background: currentColor; }
+  p { margin: 0; min-height: 24px; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Beyond radial</h1>
+  <div id="sheet" role="img" aria-label="The canvas"><canvas id="light"></canvas></div>
+  <canvas id="score" role="slider" tabindex="0" aria-label="Score" aria-valuemin="1" aria-valuemax="6" aria-valuenow="1"></canvas>
+  <div class="set" id="kinds" role="group" aria-label="Composition"></div>
+  <div class="set" id="show" role="group" aria-label="Show"></div>
+  <div class="set rate" id="good" role="group" aria-label="Feels good"><span>Feels good</span></div>
+  <div class="set"><button id="send" hidden>Send to Claude</button></div>
+  <p id="said" role="status"></p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id), TURN = Math.PI * 2;
+const U = 1 / 8, BEAT = 0.72, BAR = 4, BARS = 6, OPENS = 2.4, GOES = 1.1, REST = 3, KEY = "beyond-radial";
+const COLORS = { ember: [14, 46, 95], sea: [196, 160, 80], violet: [262, 318, 80], ice: [214, 190, 35] };
+
+let mine = { piece: "Radial", show: "both", good: {} };
+try { mine = { ...mine, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* Begins as it is. */ }
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* Not kept. */ } };
+
+// ---- the score. Places are in steps of U from the middle, up is up; angles are clock hours; times are beats from the chord's start
+const round = (n, far, by = 0) => Array.from({ length: n }, (_, i) => { const a = ((i / n) * 12 + by) * (TURN / 12); return [far * Math.sin(a), far * Math.cos(a)]; });
+const drop = (at, size, color = "sea") => ({ kind: "drop", place: at, size, color });
+const arc = (at, far, middle, hours, color = "ember", shape = "swell") => ({ kind: "arc", place: at, far, middle, hours, color, shape });
+const thin = (n, by = 1) => ({ ...n, far: n.far + by, hours: n.hours * 0.72, shape: "light" });
+// Quarter turns, each larger than the last and each going on from where the one before it ended.
+function spiral(least) {
+  const out = []; let far = least, hour = 9, x = 0, y = 0;
+  for (let i = 0; i < 6; i++) { out.push(arc([x, y], far, hour + 1.5, 3, "ember", "even")); hour += 3; const next = far * 1.618, a = (hour * TURN) / 12; x -= (next - far) * Math.sin(a); y -= (next - far) * Math.cos(a); far = next; }
+  const pts = out.flatMap((n) => [0, 1, 2, 3].map((k) => { const a = ((n.middle - 1.5 + k) * TURN) / 12; return [n.place[0] + n.far * Math.sin(a), n.place[1] + n.far * Math.cos(a)]; })), middle = [0, 1].map((d) => (Math.min(...pts.map((q) => q[d])) + Math.max(...pts.map((q) => q[d]))) / 2);
+  return out.map((n) => ({ ...n, place: n.place.map((v, d) => v - middle[d]) }));
+}
+const three = (by) => [0, 4, 8].map((h) => h + by), WAVE = [-6, -2, 2, 6], FIELD = [-5, -2.5, 0, 2.5].flatMap((y, j) => (j % 2 ? [-2.5, 2.5] : [-5, 0, 5]).map((x) => [x, y]));
+const along = (up) => WAVE.flatMap((x, i) => { const top = (i % 2 === 0) === up; return [arc([x, 0], 2, top ? 0 : 6, top ? 6 : -6), arc([x, 0], top ? 3 : 1, top ? 0 : 6, top ? 6 : -6, "ember", "light")]; });
+const COILED = spiral(0.72);
+// ground is the drop's, held to the end; home is the compass's chord, away the same with one thing changed, more what both add as it comes back.
+const KINDS = {
+  Radial: { ground: [drop([0, 0], 4)], home: three(0).map((h) => arc([0, 0], 6, h, 3)), away: three(2).map((h) => arc([0, 0], 5, h, 3)), more: [...three(2).map((h) => arc([0, 0], 7, h, 1.5, "ember", "light")), ...round(3, 6, 2).map((p) => drop(p, 1, "ice"))] },
+  Mirror: { ground: [drop([0, 3.5], 2), drop([0, -1.5], 3)], home: [arc([2.5, 3], 4, 2, 6), arc([-2.5, 3], 4, 10, -6), arc([2, -2.5], 3, 4, 6), arc([-2, -2.5], 3, 8, -6)], away: [arc([2.5, 3], 4, 11, 6), arc([-2.5, 3], 4, 1, -6), arc([2, -2.5], 3, 7, 6), arc([-2, -2.5], 3, 5, -6)], more: [arc([2.5, 3], 5, 2.8, 3, "ember", "light"), arc([-2.5, 3], 5, 9.2, -3, "ember", "light"), arc([2, -2.5], 4, 4, 3.5, "ember", "light"), arc([-2, -2.5], 4, 8, -3.5, "ember", "light"), drop([0, 6.5], 1, "ice"), drop([0, -5.5], 1, "ice")] },
+  Field: { ground: FIELD.map((p) => drop(p, 1)), home: FIELD.map((p) => arc(p, 2.5, 0, 6)), away: FIELD.map((p) => arc(p, 2.5, 6, 6)), more: [...[-5, 0, 5].map((x) => arc([x, 5], 2.5, 0, 6, "ember", "light")), ...[-5, 0, 5].map((x) => drop([x, 5], 1, "ice"))] },
+  Wave: { ground: [...WAVE.map((x) => drop([x, 0], 1)), drop([-2, 5], 2), drop([2, -5], 2)], home: along(true), away: along(false), more: [drop([-6, 5], 1, "ice"), drop([6, -5], 1, "ice"), drop([2, 5], 1, "ice"), drop([-2, -5], 1, "ice")] },
+  Spiral: { ground: COILED.slice(1).map((n) => { const a = ((n.middle) * TURN) / 12; return drop([n.place[0] + 0.56 * n.far * Math.sin(a), n.place[1] + 0.56 * n.far * Math.cos(a)], n.far * 0.36); }), home: COILED, away: COILED.map((n) => ({ ...n, place: n.place.map((v) => -v), middle: n.middle + 6 })), more: COILED.slice(3).map((n) => ({ ...thin(n, 0.6), hours: 3 })) },
+  "Off center": { ground: [drop([-2.5, 1.5], 5)], home: [arc([-2.5, 1.5], 7, 4, 4), arc([-2.5, 1.5], 6, 4.5, 2)], away: [arc([-2.5, 1.5], 7, 7, 4), arc([-2.5, 1.5], 6, 6.5, 2)], more: [drop([5.5, -4.5], 1, "ice"), drop([5, 5], 1, "ice"), arc([-2.5, 1.5], 8, 4.5, 2.5, "ember", "light"), arc([5.5, -4.5], 2, 4, 6, "ember", "light")] },
+};
+const eased = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+const SHAPES = { swell: (x) => 0.25 + 0.75 * Math.sin(Math.PI * x) ** 1.5, light: () => 0.12, even: () => 0.55, grows: (x) => 0.1 + 0.85 * x * x };
+function written(piece) {
+  const { ground, home, away, more } = KINDS[piece], out = [];
+  const put = (notes, beat, over, ends, draws) => notes.forEach((n, i) => { const [x, y] = n.place, base = { ...n, draws, at: [x * U, -y * U], began: (beat + (over * i) / notes.length) * BEAT, ends: ends * BEAT }; if (n.kind === "arc") { base.far = n.far * U; base.from = ((n.middle - n.hours / 2 - 3) * TURN) / 12; base.sweep = (n.hours * TURN) / 12; } out.push(base); });
+  put(ground, 0, 2, Infinity, 2); put(home, 2, 3, 8, 2); put(away, 8, 2, 16, 2); put(home, 16, 1, Infinity, 2); put(more, 18, 3, Infinity, 2);
+  return out;
+}
+const SCORES = Object.fromEntries(Object.keys(KINDS).map((name) => [name, written(name)])), LASTS = BARS * BAR * BEAT + REST;
+
+// ---- a note, at a time since it began: how it stands, and how much of it is left
+function stands(n, t) {
+  if (n.kind === "drop") { const x = Math.min(1, t / OPENS); return { open: Math.max(0.02, (1 - Math.exp(-6 * x)) / (1 - Math.exp(-6))), size: n.size }; }
+  return { sweep: n.sweep * eased(t / (n.draws * BEAT)) };
+}
+const rings = (n, t) => eased(t / 0.12) * (1 - eased((t + n.began - n.ends) / GOES));
+// How heavy the arc is along its way. It is the note's, so a part of it drawn is that part of the shape.
+function touches(n) { const share = Math.max(0.001, Math.abs(n.now / n.sweep)); return Float32Array.from({ length: 33 }, (_, k) => SHAPES[n.shape]((k / 32) * share)); }
+
+// ---- the light: a sum, kept in numbers that may be less than nothing
+const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const rgb = (h, s, l = 60) => { const a = (s / 100) * Math.min(l / 100, 1 - l / 100); return [0, 8, 4].map((n) => { const k = (n + h / 30) % 12; return linear(l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))); }); };
+const TINTS = Object.fromEntries(Object.entries(COLORS).map(([name, [a, b, s]]) => [name, [rgb(a, s), rgb(b, s)]]));
+const gl = $("light").getContext("webgl2", { antialias: false, alpha: false, preserveDrawingBuffer: true });
+const sums = gl && (gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"));
+const made = (fragment, vertex) => { const p = gl.createProgram(); for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) { const s = gl.createShader(type); gl.shaderSource(s, `#version 300 es\nprecision highp float;\n${text}`); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); } gl.linkProgram(p); return { p, at: (name) => gl.getUniformLocation(p, name) }; };
+let laid, seen, W = 0, kept = null, live = null;
+if (sums) {
+  laid = made(`
+    in vec2 at; out vec4 light; uniform vec2 middle; uniform vec3 one, two; uniform float kind, far, from, sweep, open, size, space, sign_;
+    const float TURN = 6.28318530718;
+    uniform float touch[33];
+    float weight(float share) { float x = clamp(share, 0.0, 1.0) * 32.0; int i = int(min(31.0, floor(x))); return mix(touch[i], touch[i + 1], x - float(i)); }
+    float line(float d, float w) { float wide = exp2((w - 0.5) * 3.2); return (0.45 + 0.8 * w) * (exp(-d * d / (0.0001 * wide)) + 0.22 * exp(-d * d / (0.0016 * wide))); }
+    void main() {
+      vec2 p = at - middle; float away = length(p), much = 0.0, tint = 0.0;
+      if (kind < 0.5) {
+        float all = abs(sweep), way = sweep < 0.0 ? -1.0 : 1.0, round_ = mod((atan(p.y, p.x) - from) * way, TURN), end = from + sweep;
+        for (int k = 0; k < 24; k++) { // Once for every time round.
+          float before = float(k) * TURN, a = before + round_; if (before > all) break;
+          if (a <= all) much += line(abs(away - far), weight(a / max(all, 0.0001)));
+          else { float d = length(p - far * vec2(cos(end), sin(end))), w = weight(1.0); if (k == 0) { float first = length(p - far * vec2(cos(from), sin(from))); if (first < d) { d = first; w = weight(0.0); } } much += line(d, w); }
+        }
+        tint = 0.5 - 0.5 * cos(round_);
+      } else if (open <= 0.0) { float wide = 0.012 + 0.009 * size; much = exp(-away * away / (wide * wide)); }
+      else { float x = away / (space * open), last = size / space + 0.5; float wave = 0.5 + 0.5 * cos(TURN * x); tint = clamp(x / last, 0.0, 1.0); much = x < last ? wave * wave * pow(1.0 - x / last, 0.7) * 0.62 : 0.0; }
+      light = vec4(mix(one, two, tint) * much * sign_, 1.0);
+    }`, `uniform vec4 box; out vec2 at; void main() { vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); at = mix(box.xy, box.zw, c); gl_Position = vec4(at.x, -at.y, 0.0, 1.0); }`);
+  seen = made(`in vec2 at; out vec4 color; uniform sampler2D sum;
+    void main() { vec3 c = max(vec3(0.0), texture(sum, at).rgb) * 1.5; float most = max(c.r, max(c.g, c.b)), shown = 1.0 - exp(-most); c = most > 0.0 ? c / most * shown : c; c = mix(c, vec3(shown), 0.35 * smoothstep(0.75, 1.0, shown));
+      c += vec3(0.0024, 0.0027, 0.0065); color = vec4(mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)), 1.0); }`,
+    `out vec2 at; void main() { vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); at = c; gl_Position = vec4(c * 2.0 - 1.0, 0.0, 1.0); }`);
+  gl.bindVertexArray(gl.createVertexArray());
+} else $("said").textContent = "This browser can't show this page";
+const sheetOf = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, W, W); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return { t, f }; };
+function lay(n, t) {
+  const now = stands(n, t), level = rings(n, t), arc = n.kind === "arc", many = arc ? 1 : Math.max(1, Math.round(now.size)), wide = now.size * U, space = wide / many;
+  const reach = arc ? n.far + 0.2 : now.open > 0 ? (wide + space / 2) * now.open + 0.01 : 0.2, [x, y] = n.at, [one, two] = TINTS[n.color];
+  gl.useProgram(laid.p); gl.uniform4f(laid.at("box"), x - reach, y - reach, x + reach, y + reach); gl.uniform2f(laid.at("middle"), x, y); gl.uniform3fv(laid.at("one"), one); gl.uniform3fv(laid.at("two"), two);
+  for (const [name, v] of Object.entries({ kind: arc ? 0 : 1, far: n.far ?? 0, from: n.from ?? 0, sweep: now.sweep ?? 0, open: now.open ?? 0, size: now.open > 0 ? wide : now.size ?? 0, space, sign_: n.dark ? -level : level })) gl.uniform1f(laid.at(name), v);
+  if (arc) gl.uniform1fv(laid.at("touch"), touches(n));
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+// The picture at a moment is worked out from the score alone, so any moment can be gone to.
+function sum(t) {
+  const w = Math.round($("sheet").clientWidth * Math.min(2, devicePixelRatio)); if (!w) return;
+  if (w !== W) { if (live) { gl.deleteTexture(live.t); gl.deleteFramebuffer(live.f); } W = $("light").width = $("light").height = w; live = sheetOf(); }
+  gl.viewport(0, 0, W, W); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.clearColor(0, 0, 0, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, live.f); gl.clear(gl.COLOR_BUFFER_BIT);
+  for (const n of SCORES[mine.piece]) { const since = t - n.began; if (since <= 0 || t > n.ends + GOES || (mine.show !== "both" && mine.show !== n.kind)) continue; if (n.kind === "arc") n.now = stands(n, since).sweep; lay(n, since); }
+}
+function show() { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.BLEND); gl.useProgram(seen.p); gl.bindTexture(gl.TEXTURE_2D, live.t); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+
+// ---- the score as it is read
+let at = LASTS, playing = false, was = 0, held = false;
+const rowsOf = (kind) => Array.from({ length: BARS }, (_, bar) => { const from = bar * BAR * BEAT, to = from + BAR * BEAT; return SCORES[mine.piece].filter((n) => n.kind === kind && n.began < to - 0.01 && n.ends > from + 0.5); });
+function write(g, n, x, y, s, k, much) {
+  const [a, , full] = COLORS[n.color], X = x + n.at[0] * s, Y = y + n.at[1] * s; g.globalAlpha = much; g.strokeStyle = `hsl(${a} ${full}% 68%)`;
+  if (n.kind === "drop") { const many = Math.max(1, Math.round(n.size)); g.lineWidth = k; for (let i = 1; i <= many; i++) { g.beginPath(); g.arc(X, Y, ((i * n.size) / many) * U * s, 0, TURN); g.stroke(); } }
+  else for (let i = 0; i < 12; i++) { const a0 = n.from + (n.sweep * i) / 12, a1 = n.from + (n.sweep * (i + 1.15)) / 12; g.lineWidth = (0.6 + 2.6 * SHAPES[n.shape]((i + 0.5) / 12)) * k; g.beginPath(); g.arc(X, Y, n.far * s, a0, a1, n.sweep < 0); g.stroke(); }
+}
+function readScore() {
+  const c = $("score"), k = Math.min(3, devicePixelRatio), w = Math.round(c.clientWidth * k), h = Math.round(c.clientHeight * k), g = c.getContext("2d"); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } g.clearRect(0, 0, w, h);
+  const wide = w / BARS, side = Math.min(wide - 4 * k, h / 2 - 5 * k), now = Math.min(BARS - 0.001, at / (BAR * BEAT));
+  ["arc", "drop"].forEach((kind, row) => rowsOf(kind).forEach((notes, bar) => {
+    const x = (bar + 0.5) * wide, y = (row + 0.5) * (h / 2), s = side / 2 / 1.02, dim = mine.show !== "both" && mine.show !== kind; g.save(); g.beginPath(); g.rect(x - side / 2, y - side / 2, side, side); g.clip(); g.fillStyle = "#12131f"; g.fillRect(x - side / 2, y - side / 2, side, side);
+    for (const n of notes) write(g, n, x, y, s, k, (n.began >= bar * BAR * BEAT - 0.01 ? 1 : 0.4) * (dim ? 0.3 : 1));
+    g.restore();
+  }));
+  g.fillStyle = "#ece8f4"; const x = Math.max(k, Math.min(w - k, (at / (BARS * BAR * BEAT)) * w)); g.fillRect(x - k, 0, 2 * k, h); c.setAttribute("aria-valuenow", String(Math.floor(now) + 1));
+}
+const goTo = (e) => { const b = $("score").getBoundingClientRect(); at = Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)) * BARS * BAR * BEAT; };
+$("score").addEventListener("pointerdown", (e) => { $("score").setPointerCapture(e.pointerId); held = true; goTo(e); });
+$("score").addEventListener("pointermove", (e) => { if (held) goTo(e); });
+for (const kind of ["pointerup", "pointercancel"]) $("score").addEventListener(kind, () => { held = false; });
+$("score").addEventListener("keydown", (e) => { const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (by) { e.preventDefault(); at = Math.max(0, Math.min(BARS * BAR * BEAT, at + by * BEAT)); } });
+
+// ---- the controls
+const button = (into, text, what) => { const b = document.createElement("button"); if (text) b.textContent = text; b.addEventListener("click", () => { what(); keep(); shown(); }); $(into).append(b); return b; };
+const pressed = [], choice = (into, text, is, what) => { const b = button(into, text, what); pressed.push([b, is]); return b; };
+for (const name of Object.keys(KINDS)) {
+  const b = choice("kinds", "", () => mine.piece === name, () => { mine.piece = name; at = 0; playing = true; }), c = document.createElement("canvas"); c.width = c.height = 156; b.append(c); b.setAttribute("aria-label", name);
+  for (const n of SCORES[name]) if (n.ends === Infinity) write(c.getContext("2d"), n, 78, 78, 74, 2.2, 1);
+}
+const play = button("show", "Play", () => { playing = !playing; if (playing && at >= BARS * BAR * BEAT - 0.01) at = 0; });
+for (const [kind, text] of [["arc", "Compass"], ["drop", "Drop"], ["both", "Both"]]) choice("show", text, () => mine.show === kind, () => { mine.show = kind; });
+const which = () => `${mine.piece}, ${mine.show}`;
+Array.from({ length: 5 }, (_, i) => { const b = choice("good", "", () => (mine.good[which()] ?? 0) > i, () => { mine.good[which()] = i + 1; $("said").textContent = ""; }), dot = document.createElement("i"); dot.style.width = dot.style.height = `${10 + i * 5}px`; b.append(dot); b.setAttribute("aria-label", `${i + 1} of 5`); });
+function shown() { for (const [b, is] of pressed) b.setAttribute("aria-pressed", String(!!is())); play.textContent = playing ? "Stop" : "Play"; }
+function frame(ms) { const dt = Math.min(0.1, (ms - was) / 1000); was = ms; if (playing && !held) { at += dt; if (at >= LASTS) { at = LASTS; playing = false; shown(); } } sum(at); if (W) show(); readScore(); requestAnimationFrame(frame); }
+$("light").addEventListener("webglcontextlost", (e) => e.preventDefault()); $("light").addEventListener("webglcontextrestored", () => location.reload());
+shown(); if (sums) requestAnimationFrame(frame);
+// For checking it from outside.
+window.study = { get mine() { return mine; }, SCORES, KINDS, BEAT, BAR, LASTS, goes: (t) => { playing = false; at = t; shown(); }, get at() { return at; } };
+(async () => {
+  let db = null; try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  $("send").hidden = false;
+  $("send").addEventListener("click", async () => { $("said").textContent = "Sending"; try { await db.doc(`answers/${Date.now()}`).set({ sent: new Date().toISOString(), good: mine.good }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Not sent"; } });
+})();
+</script>
+</body>
+</html>

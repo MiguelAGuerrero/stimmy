@@ -659,6 +659,29 @@ Statement 47: order gives chords a direction: the same ones are better where the
 
 Seen in the stills (Claude's eye): Home, Away and Whole each read as one figure made by two, and Tense as unsettled. Two weaknesses. Tense is off in three ways at once, its points, its spacing and its balance, so it does not say which of them makes tension. And one chord replaces another: nothing is held over from one to the next, as a common tone is in music, so it may feel as slides changing more than as a progression.
 
+The owner's answer: "Both feels the same." That is against 47: one order resolves the tense chord and the other stops on it. First, with both players and touch, was rated 4 of 5; Second was not rated. And: "there's a distinct preference for radial symmetry. We need to see this developed across different types of compositions."
+
+## Beyond radial (step 530)
+
+`docs/mockups/beyond-radial.html`: the same two players, colors and form in six types of composition. The drop lays a ground and holds it to the end; the compass plays a chord on it, changes one thing about that chord, and comes back with more. Both are answers to the last study: something is held over, and one thing changes at a time.
+
+Radial has several things at once, which the others take apart:
+
+| Type | A middle | Repeats | Equal sides |
+|---|---|---|---|
+| Radial | yes | by turning | yes |
+| Mirror | an upright line | once, reflected | two |
+| Field | no | both ways | two |
+| Wave | no | along a way | no |
+| Spiral | yes | each larger than the last | no |
+| Off center | no | no | no, it leans on weight |
+
+Statement 49: two instruments can make a picture in harmony without radial symmetry. Against it: only Radial is rated high. If Mirror and Field are with it, it is repeating and equal sides that please, and not the middle.
+
+Seen in the stills (Claude's eye): Radial, Field and Wave hold best. Mirror reads as a creature, a moth, which may be liked for that. Spiral holds at home, and away its arcs cut through the drops. Off center is the weakest, near to a part of Radial with the rest missing. The amount of light and the number of notes differ (11 to 46), so a high rating of Field may be for how full it is.
+
+An independent review of all of this, and what it would do: `docs/grammar-review.md`.
+
 ## Every instrument so far, against the two tests
 
 The owner asked for all of them to be held to the refined definition: it can be played by itself, given ink; and what it puts on the canvas comes from its player and not from what is there (statement 45). Judged from their rules as written here, not by playing them again.
