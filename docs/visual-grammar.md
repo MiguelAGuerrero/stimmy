@@ -523,6 +523,8 @@ The owner on why Stream was a 1 (read as: the composition was not made for a str
 
 Statement 35: a shape fits an arrangement when its own direction goes with the arrangement's, and it makes no shapes by accident with its neighbours. Against it: both together are rated no higher than as it was. Not settled by it: a touch turns and grows shapes, so as it is played even the one with both leaves the flow and overlaps for a moment.
 
+The owner's ratings: petals apart 5, both 5, moons along 2, as it was 2. So the overlapping petals were the whole of it: apart, the stream is as good as with both; the moons turned along the flow change nothing. The half of statement 35 about accidental shapes is supported, more strongly than any other here; the half about direction is counted against, for these moons.
+
 ## Set up, then play (step 523)
 
 The owner: part of the skill and mastery of a visual instrument is setting up the canvas for success, whether as a state it starts from or one developed over time, and what changes it is a gesture or a rule. No study had let one hand do both: set a canvas up, and then play what was set up. Asked for with strokes that look good by themselves, "a stroke of particles that have glow effects", so that no shape has to be placed.

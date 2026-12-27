@@ -6178,7 +6178,7 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 
 ### Step 522: made for a stream
 
-`docs/mockups/made-for-a-stream.html`: the stream of step 521 four ways, its moons along the flow or across it, its petals apart or overlapping, after the owner's reasons for rating it low. See "Made for a stream" in `docs/visual-grammar.md`. Checked at 390 px. No answers yet.
+`docs/mockups/made-for-a-stream.html`: the stream of step 521 four ways, its moons along the flow or across it, its petals apart or overlapping, after the owner's reasons for rating it low. See "Made for a stream" in `docs/visual-grammar.md`. Checked at 390 px. Rated by the owner: petals apart 5, both 5, moons along 2, as it was 2.
 
 ### Step 523: set up, then play
 
