@@ -6039,7 +6039,15 @@ Checked: type check, tests (`test/scene-names.test.ts`), build, and on an emulat
 
 Checked: type check, tests (`test/compose.test.ts`: every shape and image offered), build, and on an emulated iPhone 13: a solid ring, a box and a line each added to a group with a circle in it. Not tried on a real phone.
 
-### Step 495: a shape in a group keeps its scale (the owner: "When modifying the stroke width it's scale reset")
+### Step 495: the drawer's views chosen as the list's rows are (the owner: "Have the toolbar have the same selection strategy as the component list. Ensure it doesn't drag the drawer when it's being swiped")
+
+- **The row of views at a phone drawer's foot follows the finger** (`web/ui/tab-scrub.ts`), and the view that comes to its middle is opened, there and then; let go moving, it carries a little and rests on one. A touch on a view brings it to the middle. With none open (a list), the row rests from its start, all of it in sight. The kinds in Add and the values beside one at the drawer's lowest are the same row, and go the same way.
+- **It is never the drawer's swipe**: a finger that begins on the row does not take the drawer aside, up or down (`not` in `web/ui/focus.ts`, on every screen).
+- A desktop's tabs, which wrap, are as they were.
+
+Checked: type check, tests, build, and touches sent to an emulated iPhone 13 at the drawer's three heights and on its side: swipes both ways, a flick, a drag down, a tap; the drawer never moved. Not tried on a real phone.
+
+### Step 496: a shape in a group keeps its scale (the owner: "When modifying the stroke width it's scale reset")
 
 A library shape held in a group has its place beside it (`path`). The first change to a value it has no knob for (its stroke, its fill, a colour) writes the shape out, and the drawer's writer left that place behind: its scale, turn, position, opacity and blend went back to rest.
 
