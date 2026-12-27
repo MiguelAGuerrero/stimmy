@@ -466,6 +466,27 @@ Statement 25: a mandala tool makes strokes more meaningful, whoever made them. A
 
 On the app, the owner: a scene has a base state to be upheld, and a touch changes it in meaningful ways, but its notes do not carry from scene to scene. The gestures do; what they draw does not. A mandala has a defined set of outputs, and gestures varied enough to say much with it.
 
+## One principle each (step 519)
+
+The owner: "when an instrument solves for a specific quality, it seems to produce a visually esteemed outcome"; so make instruments that each go toward one principle of design, see what they give, and how they composite and are arranged against one another.
+
+`docs/mockups/one-principle.html`. Six instruments, each a brush and one rule:
+
+- Symmetry: a stroke copied eight times round the middle, each mirrored.
+- Balance: answered by a disc of as much paint, as far the other side of the middle.
+- Proportion: said again smaller, each the golden section of the last, toward the middle.
+- Rhythm: said again at even steps across.
+- Alignment: moved, turned and sized to begin and end where the lines of one grid cross.
+- Direction: its length and bends kept, but never far from the way one current goes.
+
+**Compare**: one random hand through each, and through none, stopped at about 48 marks to see, so no picture wins by having more; rated by letter. **Play**: two players on one canvas, each with up to two of the instruments, one after the other.
+
+Statement 27: an instrument that solves any one principle makes a random hand feel better than none does. Against it: only symmetry is rated above none, so it was symmetry and not solving a principle. Statement 28: two instruments keep both their principles only where they share a middle or a step. Against it: a pair that shares neither and keeps both.
+
+Worked out on six random strokes, each pair both ways round: the instrument played last always keeps its principle (proportion only down to its smallest copies, which have none smaller). The one before it keeps its own only in some pairs. Symmetry, balance and proportion share the middle and leave one another whole; rhythm then alignment keeps both, as a step of the one is two of the other. Direction shares neither and breaks what came before it, balance nearly apart. The measure is loose where a picture is crowded, so symmetry with rhythm is not settled by it.
+
+Seen in the stills, one person's eye (Claude's): balance is exact by the numbers and hardly seen. Symmetry, rhythm and direction are each about how every mark stands to the next; balance is one sum over the whole picture.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?

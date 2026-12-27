@@ -6163,3 +6163,7 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 ### Step 518: brush to mandala (the owner: "If you can solve a brush, you can solve a mandala")
 
 `docs/mockups/brush-to-mandala.html`: careful and random strokes, by a brush and by a mandala tool, rated by letter, and a page to draw on that goes from one to the other. See "Brush to mandala" in `docs/visual-grammar.md`. Checked in a headless browser at 390 px, drawing included. No answers yet.
+
+### Step 519: an instrument for each principle
+
+`docs/mockups/one-principle.html`: six instruments, each a brush and a rule that solves one principle of design, played by the same random hand and rated by letter, and two players who combine them. See "One principle each" in `docs/visual-grammar.md`. A tap, a stroke of one point, drew nothing here and in Brush to mandala: fixed in both. Checked in a headless browser at 390 px. No answers yet.

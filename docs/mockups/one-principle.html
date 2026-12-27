@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>One principle each</title>
+<meta name="claude:search" content="Six visual instruments, each a brush and a rule that solves one principle of design: symmetry, balance, proportion, rhythm, alignment, direction. The same random hand plays each, rated by letter; and two players combine them on one canvas.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "One principle each").
+  Each instrument is a brush and one rule that keeps one principle of design, whatever is drawn.
+-->
+<style>
+  :root { color-scheme: light; --ground: #f6f0e4; --ink: #2b2620; --line: #b9af9d; --gold: #f0b03c; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 520px; margin: 0 auto; padding: 12px 16px 32px; }
+  h1 { font-size: 24px; line-height: 1.2; font-weight: 600; margin: 0 0 8px; }
+  canvas { display: block; width: 100%; aspect-ratio: 1; }
+  #sheet { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; border: 1px solid var(--line); margin: 0 0 8px; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 8px; }
+  .rate { display: grid; grid-template-columns: 96px 1fr; align-items: center; margin: 8px 0; }
+  .rate .set { margin: 0; }
+  button { font: inherit; color: inherit; background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 48px; padding: 0 4px; cursor: pointer; touch-action: manipulation; }
+  button[aria-pressed=true], button[aria-selected=true] { background: var(--gold); border-color: var(--gold); }
+  #rules { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 8px; }
+  #players i { display: inline-block; width: 14px; height: 14px; margin: 0 8px 0 0; vertical-align: -1px; }
+  button:disabled { opacity: 0.35; cursor: default; }
+  button i { display: block; margin: 0 auto; border-radius: 50%; background: var(--ink); }
+  #all { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px 8px; margin: 0 0 12px; }
+  figure { margin: 0; } small { display: block; font-size: 14px; }
+  p { margin: 0; min-height: 24px; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>One principle each</h1>
+  <div class="set" role="tablist"><button role="tab" id="to-judge">Compare</button><button role="tab" id="to-draw">Play</button></div>
+  <section id="judge">
+    <div id="asking">
+      <p id="round"></p>
+      <canvas id="big" role="img"></canvas>
+      <div class="rate"><span>Feels good</span><div class="set" id="meaning" role="group" aria-label="Feels good"></div></div>
+      <div class="set"><button id="back">Back</button><button id="next">Next</button></div>
+    </div>
+    <div id="results" hidden><div id="all"></div><div class="set"><button id="reveal">Reveal</button><button id="over">Start over</button></div></div>
+  </section>
+  <section id="draw" hidden>
+    <canvas id="sheet" role="img" aria-label="Your drawing"></canvas>
+    <div class="set" id="players" role="group" aria-label="Player"></div>
+    <div id="rules" role="group" aria-label="Instruments"></div>
+    <div class="set"><button id="random">Random</button><button id="undo">Undo</button><button id="clear">Clear</button></div>
+  </section>
+  <div class="set"><button id="send" hidden>Send to Claude</button></div>
+  <p id="said" role="status"></p>
+</main>
+<script>
+{
+const $ = (id) => document.getElementById(id), LETTERS = "ABCDEFGH", TURN = 2 * Math.PI, KEY = "one-principle", copy = (it) => JSON.parse(JSON.stringify(it));
+const COLORS = { rust: "#b8553f", gold: "#e3a02f", teal: "#25868c", ink: "#2d3a5e" };
+// ---- a stroke: its color, how wide, and the points it goes through. The canvas is -1 to 1; up is less
+/** A smooth line through a few points. */
+function through(points) {
+  const all = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const [a, b, c, d] = [points[Math.max(0, i - 1)], points[i], points[i + 1], points[Math.min(points.length - 1, i + 2)]];
+    for (let k = 0; k < 12; k++) { const t = k / 12, of = (j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t); all.push([of(0), of(1)]); }
+  }
+  return [...all, points.at(-1)];
+}
+/** The brush: each stroke laid as it is, on a canvas already clear or over what is there. */
+function paint(canvas, strokes, over = false) {
+  const w = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1)); if (!w) return;
+  if (canvas.width !== w) canvas.width = canvas.height = w;
+  const c = canvas.getContext("2d"); c.setTransform(1, 0, 0, 1, 0, 0); if (!over) { c.fillStyle = "#f6f0e4"; c.fillRect(0, 0, w, w); }
+  c.lineCap = c.lineJoin = "round"; c.setTransform(w / 2, 0, 0, w / 2, w / 2, w / 2);
+  for (const { color, wide, points } of strokes) { c.strokeStyle = COLORS[color]; c.lineWidth = wide; c.beginPath(); points.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); if (points.length === 1) c.lineTo(points[0][0] + 1e-4, points[0][1]); c.stroke(); }
+}
+// ---- the instruments: each takes strokes and gives strokes that keep one principle
+const GOLDEN = 0.618, GRID = 0.25, STEP = 0.5, STRAY = 0.3;
+const moved = (stroke, at, scale = 1) => ({ ...stroke, wide: stroke.wide * scale, points: stroke.points.map(at) });
+const legs = (points) => points.slice(1).map(([x, y], i) => Math.hypot(x - points[i][0], y - points[i][1]));
+/** How much paint a stroke is, and its middle. */
+function weight({ wide, points }) {
+  if (points.length === 1) return [(Math.PI * wide * wide) / 4, ...points[0]];
+  let m = 0, x = 0, y = 0; legs(points).forEach((d, i) => { m += d; x += (d * (points[i][0] + points[i + 1][0])) / 2; y += (d * (points[i][1] + points[i + 1][1])) / 2; });
+  return m ? [m * wide, x / m, y / m] : [(Math.PI * wide * wide) / 4, ...points[0]];
+}
+const flow = (x, y) => -0.45 + 0.8 * Math.sin(2.4 * x + 1.1 * y);
+const within = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const RULES = {
+  /** Copied eight times round the middle, each mirrored. */
+  Symmetry: (s) => Array.from({ length: 16 }, (_, k) => { const a = ((k >> 1) * TURN) / 8, side = k % 2 ? -1 : 1, [u, v] = [Math.cos(a), Math.sin(a)]; return moved(s, ([x, y]) => [x * side * u - y * v, x * side * v + y * u]); }),
+  /** Answered by a disc of as much paint, as far the other side of the middle. */
+  Balance: (s) => { const [m, x, y] = weight(s); return [s, { ...s, wide: 2 * Math.sqrt(m / Math.PI), points: [[-x, -y]] }]; },
+  /** Said again smaller, each the golden section of the last, toward the middle. */
+  Proportion: (s) => Array.from({ length: 5 }, (_, k) => GOLDEN ** k).map((g) => moved(s, ([x, y]) => [x * g, y * g], g)),
+  /** Said again at even steps across, for as far as the canvas goes. */
+  Rhythm: (s) => { const all = s.points.map(([x]) => x), from = Math.ceil((-1 - Math.max(...all)) / STEP), to = Math.floor((1 - Math.min(...all)) / STEP); return Array.from({ length: to - from + 1 }, (_, k) => moved(s, ([x, y]) => [x + (from + k) * STEP, y])); },
+  /** Moved, turned and sized so that it begins and ends where the lines of one grid cross. */
+  Alignment: (s) => {
+    const snap = ([x, y]) => [Math.round(x / GRID) * GRID, Math.round(y / GRID) * GRID], a = s.points[0], b = s.points.at(-1), A = snap(a), B = snap(b), [dx, dy] = [b[0] - a[0], b[1] - a[1]], [ex, ey] = [B[0] - A[0], B[1] - A[1]], d = dx * dx + dy * dy;
+    const same = d < 1e-6 || Math.hypot(ex, ey) < 1e-6, u = same ? 1 : (ex * dx + ey * dy) / d, v = same ? 0 : (ey * dx - ex * dy) / d;
+    return [moved(s, ([x, y]) => [A[0] + (x - a[0]) * u - (y - a[1]) * v, A[1] + (x - a[0]) * v + (y - a[1]) * u])];
+  },
+  /** Follows one current: its length and its bends are kept, but it never strays far from the way the current goes. */
+  Direction: (s) => {
+    if (s.points.length === 1) return [s];
+    let [x, y] = s.points[0]; const end = s.points.at(-1), back = Math.cos(Math.atan2(end[1] - y, end[0] - x) - flow(x, y)) < 0 ? Math.PI : 0, points = [[x, y]];
+    legs(s.points).forEach((d, i) => { const p = s.points[i], q = s.points[i + 1], way = flow(x, y) + back, off = Math.max(-STRAY, Math.min(STRAY, within(Math.atan2(q[1] - p[1], q[0] - p[0]) - way))); x += d * Math.cos(way + off); y += d * Math.sin(way + off); points.push([x, y]); });
+    return [{ ...s, points }];
+  },
+};
+/** Strokes through one instrument after another. */
+const played = (strokes, rules) => rules.reduce((all, name) => all.flatMap(RULES[name]), strokes);
+// ---- one random hand
+function hand(seed) {
+  const next = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; }, names = Object.keys(COLORS);
+  return (color) => {
+    const far = 0.9 * Math.sqrt(next()), a = next() * TURN; let x = far * Math.cos(a), y = far * Math.sin(a), way = next() * TURN, bend = 0; const long = 12 + Math.floor(next() * 30), points = [[x, y]], wide = 0.012 + 0.02 * next();
+    for (let i = 0; i < long; i++) { if (i % 9 === 0) bend = (next() - 0.5) * 0.35; way += bend; if (Math.hypot(x + 0.016 * Math.cos(way), y + 0.016 * Math.sin(way)) > 0.95) way += 0.5; x += 0.016 * Math.cos(way); y += 0.016 * Math.sin(way); points.push([x, y]); }
+    return { color: color ?? names[Math.floor(next() * 4)], wide, points };
+  };
+}
+/** The same hand for every instrument, stopped once there are 48 marks to see, so none wins by having more. */
+const MARKS = 48, seen = (s) => s.points.some(([x, y]) => Math.abs(x) < 1 && Math.abs(y) < 1);
+function filled(rules, seed = 7) { const draw = hand(seed); let all = []; while (all.length < MARKS) all = [...all, ...played([draw()], rules).filter(seen)]; return all; }
+// ---- rated by letter
+const shuffled = (list) => list.map((v) => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+const KINDS = ["None", ...Object.keys(RULES)], PICTURES = Object.fromEntries(KINDS.map((k) => [k, filled(k === "None" ? [] : [k])]));
+let test, at, revealed, tab = "judge";
+const start = () => { test = shuffled(KINDS).map((still) => ({ still, said: 0 })); at = 0; revealed = false; shown(); };
+const dots = Array.from({ length: 5 }, (_, i) => { const b = document.createElement("button"), dot = document.createElement("i"); dot.style.width = dot.style.height = `${10 + i * 5}px`; b.append(dot); b.setAttribute("aria-label", `${i + 1} of 5`); b.addEventListener("click", () => { test[at].said = i + 1; shown(); }); $("meaning").append(b); return b; });
+// ---- two players on one canvas, each with a hand and up to two instruments, one after the other
+const none = () => ({ now: 0, players: [{ color: "rust", rules: ["Symmetry"], strokes: [] }, { color: "teal", rules: ["Rhythm"], strokes: [] }] });
+let mine = none(), finger = null; try { mine = JSON.parse(localStorage.getItem(KEY)) ?? mine; } catch { /* Begins with none. */ }
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* Kept for this visit only. */ } }, me = () => mine.players[mine.now];
+const pressed = (b, act) => b.addEventListener("click", () => { act(); keep(); shown(); });
+const seats = ["One", "Two"].map((name, i) => { const b = document.createElement("button"), dot = document.createElement("i"); dot.style.background = COLORS[mine.players[i].color]; b.append(dot, name); pressed(b, () => { mine.now = i; }); $("players").append(b); return b; });
+const picks = Object.keys(RULES).map((name) => { const b = document.createElement("button"); pressed(b, () => { const p = me(); p.rules = p.rules.includes(name) ? p.rules.filter((r) => r !== name) : [...p.rules, name].slice(-2); }); $("rules").append(b); return [b, name]; });
+// What a player has made is kept as it was worked out, and only the stroke in hand is worked out as it goes.
+const made = mine.players.map(() => ({ key: "", all: [] }));
+function sheet() {
+  mine.players.forEach((p, i) => {
+    const live = finger !== null && i === mine.now, done = live ? p.strokes.slice(0, -1) : p.strokes, key = JSON.stringify([p.rules, done.length, done.at(-1)?.points[0], done.at(-1)?.points.length]);
+    if (made[i].key !== key) made[i] = { key, all: played(done, p.rules) };
+    paint($("sheet"), live ? [...made[i].all, ...played(p.strokes.slice(-1), p.rules)] : made[i].all, i > 0);
+  });
+}
+const spot = (event) => { const box = $("sheet").getBoundingClientRect(); return [((event.clientX - box.left) / box.width) * 2 - 1, ((event.clientY - box.top) / box.height) * 2 - 1]; };
+$("sheet").addEventListener("pointerdown", (event) => { if (finger !== null) return; finger = event.pointerId; $("sheet").setPointerCapture(finger); me().strokes.push({ color: me().color, wide: 0.024, points: [spot(event)] }); sheet(); });
+$("sheet").addEventListener("pointermove", (event) => { if (finger !== event.pointerId) return; const { points } = me().strokes.at(-1); for (const e of event.getCoalescedEvents?.().length ? event.getCoalescedEvents() : [event]) { const to = spot(e), last = points.at(-1); if (Math.hypot(to[0] - last[0], to[1] - last[1]) > 0.01) points.push(to); } sheet(); });
+for (const kind of ["pointerup", "pointercancel"]) $("sheet").addEventListener(kind, (event) => { if (finger !== event.pointerId) return; finger = null; keep(); shown(); });
+pressed($("random"), () => { me().strokes = Array.from({ length: 4 }, hand(1 + Math.floor(Math.random() * 1e9))).map((s) => ({ ...s, color: me().color })); });
+pressed($("undo"), () => me().strokes.pop()); pressed($("clear"), () => { me().strokes = []; });
+// ---- the page
+function shown() {
+  for (const name of ["judge", "draw"]) { $(name).hidden = tab !== name; $(`to-${name}`).setAttribute("aria-selected", String(tab === name)); }
+  if (tab === "draw") {
+    seats.forEach((b, i) => b.setAttribute("aria-pressed", String(i === mine.now)));
+    for (const [b, name] of picks) { const k = me().rules.indexOf(name); b.setAttribute("aria-pressed", String(k >= 0)); b.textContent = me().rules.length > 1 && k >= 0 ? `${k + 1} ${name}` : name; }
+    $("undo").disabled = $("clear").disabled = !me().strokes.length; sheet(); return;
+  }
+  const done = at >= test.length; $("asking").hidden = done; $("results").hidden = !done;
+  if (!done) {
+    $("round").textContent = `${LETTERS[at]}, ${at + 1} of ${test.length}`; $("big").setAttribute("aria-label", `Picture ${LETTERS[at]}`); paint($("big"), PICTURES[test[at].still]);
+    dots.forEach((b, i) => b.setAttribute("aria-pressed", String(test[at].said >= i + 1))); $("back").disabled = !at; $("next").disabled = !test[at].said; return;
+  }
+  $("reveal").disabled = revealed;
+  const figures = test.map((t, i) => { const f = document.createElement("figure"), c = document.createElement("canvas"), n = document.createElement("figcaption"); n.textContent = `${LETTERS[i]}: ${t.said} of 5`; if (revealed) { const s = document.createElement("small"); s.textContent = t.still; n.append(s); } c.setAttribute("role", "img"); c.setAttribute("aria-label", `Picture ${LETTERS[i]}`); f.append(c, n); return [f, c, t.still]; });
+  $("all").replaceChildren(...figures.map(([f]) => f)); for (const [, c, still] of figures) paint(c, PICTURES[still]);
+}
+$("next").addEventListener("click", () => { at++; shown(); }); $("back").addEventListener("click", () => { at--; shown(); });
+$("reveal").addEventListener("click", () => { revealed = true; shown(); }); $("over").addEventListener("click", start);
+for (const name of ["judge", "draw"]) $(`to-${name}`).addEventListener("click", () => { tab = name; shown(); });
+addEventListener("resize", shown); start();
+// For checking it from outside.
+window.study = { get test() { return test; }, get mine() { return mine; }, RULES, PICTURES, KINDS, STEP, GRID, STRAY, GOLDEN, paint, played, filled, hand, weight, flow };
+(async () => {
+  let db = null; try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  $("send").hidden = false;
+  $("send").addEventListener("click", async () => {
+    $("said").textContent = "Sending"; const round = (v) => Math.round(v * 1000) / 1000;
+    const players = copy(mine).players.map((p) => ({ ...p, strokes: p.strokes.map(({ points, ...it }) => ({ ...it, points: points.flat().map(round) })) }));
+    try { await db.doc(`answers/${Date.now()}`).set({ sent: new Date().toISOString(), revealed, answers: test.map(({ still, said }, i) => ({ letter: LETTERS[i], instrument: still, said })), players }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Not sent"; }
+  });
+})();
+}
+</script>
+</body>
+</html>
