@@ -6243,3 +6243,7 @@ Pace was answered: as fast as it is loud for all but the wobble. `docs/mockups/e
 ### Step 538: synonyms
 
 Energy was answered: the fingers followed the melody's height more than the loudness, which the owner reads as place being one word among several for the same structure. `docs/mockups/synonyms.html`: a silent structure said by height, thickness, speed or crowding alone, and which of two others says the same, twelve times. See "Synonyms" in `docs/visual-grammar.md`. Checked at 390 px by touch: each family's three have the same energy in all, six of every twelve are swells and six have B right over 500 draws, the picks open once all three have been shown, answers are kept. No picks recorded; the owner found that what matched was when the peaks land.
+
+### Step 539: around the peak
+
+`docs/mockups/around-the-peak.html`: one silent peak, a snap with a long tail or a slow build that drops, said in one way and then twice in another; which is more like it, the one that peaks when it did or the one of its shape, with the peak moved by 0, 0.3, 0.6 or 1 second. For a number that says how far apart two structures are, which harmony could be worked out from. See "Around the peak" in `docs/visual-grammar.md`. Checked at 390 px by touch: both shapes have the same energy, and over 500 draws every pair of ways is met once in each half and sides and shapes are six and six. No answers yet.

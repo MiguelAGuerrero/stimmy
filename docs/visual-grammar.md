@@ -800,6 +800,17 @@ What it cannot say: a person may match when things happen, as one would two rhyt
 
 **What came of it.** No picks were recorded. The owner: "what I got from them was peak alignment". When the peak lands is what carries from one word to another. The study leant that way, since the timing of the peaks was the main thing that told the two choices apart: it shows peaks are enough to match by, not that they are all that matters. Open: whether the way into a peak and out of it (a snap, a long tail) is part of the structure too, with the peak held at the same moment.
 
+## Around the peak (step 539)
+
+`docs/mockups/around-the-peak.html`. The owner wants the grammar so that harmony can be worked out as shapes coordinate towards one structure. For that, how far two structures are from each other has to be a number, and this asks what goes into it. A structure here is one peak that snaps up (0.12 s) and eases out (1.6 s), or the same in reverse; both have the same energy. It is said in one of the four ways of Synonyms, then two are said in another way, and the person picks the one more like the first.
+
+- In six of twelve both peak at the same moment as the first and only one has its shape. Guessing gets three.
+- In six the two pull apart: one keeps the moment and has the other shape, one keeps the shape and peaks 0.3, 0.6 or 1 second away. These have no right answer. Where picks turn from shape to moment is what the shape is worth, in seconds.
+
+Statement 60: the way into a peak and out of it is part of the structure, not only when it lands. Against it: about three of six with the peaks together, and the moment picked whenever the two pull apart.
+
+What it cannot say: two picks at each distance are a first guess at the number, not a measure of it. A shape is also when things begin and end, so a person may go by the start and not the peak. And it is one shape at a time: whether two at once feel in harmony when that number is small is still to be tried.
+
 ## Every instrument so far, against the two tests
 
 The owner asked for all of them to be held to the refined definition: it can be played by itself, given ink; and what it puts on the canvas comes from its player and not from what is there (statement 45). Judged from their rules as written here, not by playing them again.
