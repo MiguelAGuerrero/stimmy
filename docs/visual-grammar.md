@@ -605,6 +605,10 @@ The owner, having played it: it gave things none of the tools gave by itself, so
 
 Proposed, not settled: a tool whose edits replace the state before them is an **effect**, as a pedal is; an instrument's notes stay, so one shows in a still and several can be there at once. The same turn can be either. Statement 44: turning and moving have chords once each note leaves a mark of its own, the instrument's shape at that turn, beside those already there. Against it: in a still, one stack of turns cannot be told from another, or none is more settled than the rest.
 
+The owner's answer, which replaces that: every instrument puts pixels on the canvas, and black is one of them. A turn draws black where the shape was and a replica where it goes, which a brush could do in a roundabout way. So there is no second class of effects; an edit draws, erases, or both. What differs is how much is **kept** of what was there: nothing, and turns follow one another as a melody; everything, and they stack as a chord. That a note takes time does not count against it: a brush too is a dot at first.
+
+Statement 45: how much a note erases is part of an instrument's expression, and the most expressive is in between, since all kept ends in noise and none kept has no chords. Against it: the same notes are rated highest at either end.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?
