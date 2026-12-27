@@ -766,6 +766,10 @@ The owner: the compass might fit better if it drew quicker as the sound reaches 
 
 Statement 56: a line drawn at the pace of its loudness fits its sound better than one drawn evenly. Against it: the even one is chosen, or they are alike. The wobble is the hard case, since rounds that slow down no longer keep the wobble's time. Statement 57: what is chosen alone is chosen in the phrase. Against it: the choice changes there.
 
+**Answers (one person, once).** As fast as it is loud for the struck note, the swell and the phrase; evenly for the wobble, whose time the even rounds keep. So 56 has some support but not for a wobble, and 57 has some. The letter picked was B all four times, so a liking for the second one shown is not ruled out.
+
+The owner, after watching with the sound off: the grammar seems to emerge from structure, build-ups, attacks, easing in and out, with the visuals mapped to it; and there was a rhythm whatever the sound. So the sound and the picture may be two performances of one structure of energy. Not known: whether that is seen by one who has not heard the sound first.
+
 Thinking aloud, not a rule (the owner's words for it): long tails ease out, short sustains are pulses of high energy, short build-ups snap; and harmony may be how instruments work together to bring about each of these.
 
 ## Every instrument so far, against the two tests
