@@ -515,6 +515,14 @@ The owner, before trying it: uncompelling, as after the first transformation the
 
 The owner's ratings, Returns on, of 5: Ring 3, Rows 3, Stream 1, Scattered 1. The four do not feel the same with one law and one touch, which is for statement 34. Scattered is at the bottom, which is for 33; so is Stream, which has a direction and a rhythm, which is against it, or says that those two are not enough. A push is not cut short in Stream (a tap moves 23 of its 24 shapes, 24 in Ring and Rows, 20 in Scattered), so it is not that. Balance alone does not say it either: how far the weight is from the middle, measured, is 0.00 in Ring, 0.07 in Rows, 0.10 in Stream and 0.20 in Scattered, in order but with Rows and Stream close. What Ring and Rows have and Stream has not is a repeat of the whole: Ring turned an eighth, or Rows moved three columns, falls on itself, where Stream bends as it goes, is a strand of each kind, and has shapes that overlap. That is symmetry in the wide sense, which fits statement 32, and is a guess. One person, once; none was rated above 3.
 
+## Made for a stream (step 522)
+
+The owner on why Stream was a 1 (read as: the composition was not made for a stream): a stream is a wave, and moons have a sense of direction of their own, which conflicts with it; and the petals clipped one another in a way that made shapes, and empty space, that do not belong with the rest. So it is not enough that a shape has a direction: it has to go with the direction of the arrangement it enters. The same moons and petals fit in Ring.
+
+`docs/mockups/made-for-a-stream.html`: that stream four ways, one law, every touch playing all four, each rated: as it was; the same moons turned a quarter, to lead along the flow; the petals smaller, so that they no longer overlap; and both. Nothing else differs, though smaller petals are also less paint.
+
+Statement 35: a shape fits an arrangement when its own direction goes with the arrangement's, and it makes no shapes by accident with its neighbours. Against it: both together are rated no higher than as it was. Not settled by it: a touch turns and grows shapes, so as it is played even the one with both leaves the flow and overlaps for a moment.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?

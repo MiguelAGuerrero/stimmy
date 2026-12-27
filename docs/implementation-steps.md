@@ -6175,3 +6175,7 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 ### Step 521: the canvas is the instrument
 
 `docs/mockups/canvas-instrument.html`: the same shapes put four ways under one law, every touch playing all four (the owner: "the starting state of the canvas itself may in fact just be the shape of the instrument"). See "The canvas is the instrument" in `docs/visual-grammar.md`. Checked at 390 px: a hold with a drag, Play to its end, and all four back at rest. A switch, Returns, off, keeps what each touch leaves (the owner: a start alone is only a seed). Rated by the owner: Ring 3, Rows 3, Stream 1, Scattered 1.
+
+### Step 522: made for a stream
+
+`docs/mockups/made-for-a-stream.html`: the stream of step 521 four ways, its moons along the flow or across it, its petals apart or overlapping, after the owner's reasons for rating it low. See "Made for a stream" in `docs/visual-grammar.md`. Checked at 390 px. No answers yet.
