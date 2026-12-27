@@ -843,6 +843,19 @@ Statement 66: a piece made from a score, with a motif passed between instruments
 
 **Answer (one person, once).** "One piece it felt like." The first whole composition here that has, where Falling into place, in the same ink and with much the same shapes, felt like three good moments. Statement 66 has support, from one piece that was tuned by eye: whether the grammar holds it together or the tuning does is not known. Proposed, not built: scores written by the rules alone, a new one at each press, none touched up.
 
+## Six scores (step 547)
+
+`docs/mockups/six-scores.html`. Is it the grammar that held Score for four together, or the tuning by eye? The same instruments and key, with scores written from a number by the rules alone and touched up by nobody:
+
+- one instrument gives the motif out twice, another answers it twice, with softer notes and pulses between; the motif is a snap with a long tail or a slow build that drops;
+- a build begins inside the tail before it;
+- then quicker, turned round and cut short, each nearer to the last and stronger;
+- a breath of 1 to 1.7 seconds, and all four at once at home, where what was cut short is given its place.
+
+Six are shown, 30 to 40 seconds each, and each is said to be one piece or separate moments. Four are by the rules. In two they are broken: the same instruments, degrees, inks, length and turning, and the sun still lands at home, but every other note comes at a moment and in a shape by lot. All end in much the same picture, so only the way there can tell them apart. Which is which is shown after the sixth.
+
+Statement 67: the rules alone, with nobody's eye on the result, make a piece feel like one thing. Against it: those by the rules are called one piece no more often than the broken ones. To get all six right by guessing is one in 64. What it cannot say: whether they are good, or whether six pieces in one key tire. If the broken ones feel whole too, the key and the turning do the work, and not the score.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.

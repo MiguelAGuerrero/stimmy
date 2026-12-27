@@ -6255,3 +6255,7 @@ Energy was answered: the fingers followed the melody's height more than the loud
 ### Step 546: score for four
 
 Steps 541 to 545 are left for playable studies made in another thread. `docs/mockups/score-for-four.html`: a silent piece written as a score for compass, brush, drop and stems, in a key that is one spiral, with a motif passed between them and played by all at once only at the end; the score is drawn under the picture as it plays, and any of the four can be left out. See "Score for four" in `docs/visual-grammar.md`. Checked at 390 px by touch, by stills of the whole and of each instrument alone, and for sudden jumps between frames (none). Answered: it felt like one piece.
+
+### Step 547: six scores
+
+`docs/mockups/six-scores.html`: scores for the four instruments written by the rules alone from a number, four of them so and two with the rules broken, each said to be one piece or separate moments. See "Six scores" in `docs/visual-grammar.md`. Checked over 400 scores: every note has a place and a time, 96 builds in 100 begin inside the tail before them, and a broken score keeps the length, the home and the sun of its pair; at 390 px by touch; and by stills of seven. No answers yet.
