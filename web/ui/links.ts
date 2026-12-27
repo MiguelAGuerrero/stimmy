@@ -94,6 +94,30 @@ function landing(behaviour: string, fed: Readonly<Record<string, string | number
   const inputs = BUILT_IN.expressions?.[kindOf(behaviour)]?.inputs ?? {};
   return lands === undefined ? {} : { ...("x" in inputs ? { x: lands.across } : {}), ...("y" in inputs ? { y: lands.up } : {}) };
 }
+/** The inputs something plays a motion on, each to be chosen: not where a finger is, which comes with the finger, nor how it goes (a push, a drag). None for one that goes by itself. */
+export function playPorts(behaviour: string, takes: Takes = takesOf(behaviour)): readonly string[] {
+  const all = Object.keys(takes);
+  if (all.length === 0) return Object.keys(BUILT_IN.expressions?.[behaviour]?.inputs ?? {}).slice(0, 1);
+  const played = all.filter((port) => typeof takes[port] === "string");
+  return played.length > 0 ? played : all.filter((port) => typeof takes[port] === "number");
+}
+/** Whether what gives `shape` can play an input of `port`'s: a beat is struck by a beat or as a hold begins, and what lasts by all that does. */
+export const canPlay = (port: Shape, shape: Shape): boolean => (port === "moment" ? shape === "moment" || shape === "span" : shape !== "moment");
+
+/** `use` with `from` alone playing its input `port`; undefined, nothing does: it is as it is by itself, or still where it must be played. */
+export function playedOnly(use: BehaviourUse, port: string, from: string | undefined, takes: Takes = takesOf(use.behaviour)): BehaviourUse {
+  const { [port]: was, ...others } = use.in ?? {};
+  // Where the tap it was played by lands goes with that tap.
+  const gone = landing(use.behaviour, typeof was === "string" ? { [port]: was } : {});
+  const rest = Object.fromEntries(Object.entries(others).filter(([key, input]) => gone[key] !== input));
+  const alone = takes[port];
+  const must = typeof BUILT_IN.expressions?.[kindOf(use.behaviour)]?.inputs[port] === "string" || kindOf(use.behaviour) !== use.behaviour;
+  const by = from ?? (typeof alone === "number" ? alone : must ? 0 : undefined);
+  const { adds, ...plain } = use;
+  const left = Object.fromEntries(Object.entries(adds ?? {}).filter(([key]) => key !== port));
+  return { ...plain, in: { ...rest, ...(by === undefined ? {} : { [port]: by }), ...(from === undefined ? {} : landing(use.behaviour, { [port]: from })) }, ...(Object.keys(left).length === 0 ? {} : { adds: left }) };
+}
+
 /** Whether a motion looks back a while (its `within`), rather than at the last one alone. */
 export const looksBack = (behaviour: string): boolean => remembers(behaviour) !== undefined && "within" in (BUILT_IN.expressions?.[kindOf(behaviour)]?.knobs ?? {});
 
@@ -611,22 +635,30 @@ export function swapped(definition: EntityDefinition, racks: readonly string[], 
   return { definition: made, racks: racks.map((one) => (one === rack ? name : one)), rack: name, moved: moves.map((move) => move.to) };
 }
 
-/** How often each chip has been used, and the tray's order: the most used first (`byUse`). */
-export type Uses = Readonly<Record<string, number>>;
 
 /**
- * The chips in the tray's order (docs/mockups/links.html, question 2): the
- * entity's own motions first, then those used most (up to six), then the
- * rest in their groups. `group` and `key` are all it reads.
+ * The chips in the tray's order: those linked last (up to six, `recent`, the
+ * latest first), then the entity's own motions, then the rest in their groups. `group` and `key` are all it reads.
  */
-export function byUse<T extends { readonly key: string; readonly group: string }>(chips: readonly T[], uses: Uses, most = 6): (T & { readonly used?: boolean })[] {
+export function byRecent<T extends { readonly key: string; readonly group: string }>(chips: readonly T[], recent: readonly string[], most = 6): (T & { readonly used?: boolean })[] {
   const here = chips.filter((chip) => chip.group === "here");
-  const used = chips
-    .filter((chip) => chip.group !== "here" && (uses[chip.key] ?? 0) > 0)
-    .sort((a, b) => (uses[b.key] ?? 0) - (uses[a.key] ?? 0))
-    .slice(0, most);
+  const used = recent.flatMap((key) => chips.find((chip) => chip.key === key && chip.group !== "here") ?? []).slice(0, most);
   const rest = chips.filter((chip) => chip.group !== "here" && !used.includes(chip));
-  return [...here, ...used.map((chip) => ({ ...chip, used: true })), ...rest];
+  return [...used.map((chip) => ({ ...chip, used: true })), ...here, ...rest];
+}
+
+/** What `text` finds among `chips`, the likeliest first: what is called that, then what has a word that starts so, then what has it anywhere; last, what says it of itself. */
+export function found<T extends { readonly label: string; readonly title: string }>(chips: readonly T[], text: string): T[] {
+  const asked = text.trim().toLowerCase();
+  if (asked === "") return [...chips];
+  const rank = ({ label, title }: T): number => {
+    const [name, about] = [label.toLowerCase(), title.toLowerCase()];
+    if (name.startsWith(asked)) return 0;
+    if (name.includes(` ${asked}`)) return 1;
+    if (name.includes(asked)) return 2;
+    return about.includes(asked) ? 3 : 4;
+  };
+  return chips.map((chip) => ({ chip, at: rank(chip) })).filter(({ at }) => at < 4).sort((a, b) => a.at - b.at).map(({ chip }) => chip);
 }
 
 /** `rack` called `name`, and whatever reads it reading it by that. A message if it cannot be. */

@@ -245,17 +245,25 @@ function rowsOf(hooks: ExpressionHooks, value: Value, expression: Expression, la
     }
     named.setAttribute("aria-label", `Open ${name}`);
     named.setAttribute("aria-expanded", String(open));
-    named.querySelector("span")?.append(el("small", "", playedBy(value, part, by)));
+    // What plays each of its inputs is under it, to be chosen (web/ui/link-rows.ts).
+    const inputs = linked !== undefined && line.nextElementSibling?.classList.contains("row-inputs") === true ? line.nextElementSibling : undefined;
+    // Where there is no room for that, it is said beside its name, which opens it.
+    const said = inputs === undefined ? playedBy(value, part, by) : [...inputs.querySelectorAll(".row-by .focus-chip > span")].map((one) => one.textContent).join(", ");
+    named.querySelector("span")?.append(el("small", inputs === undefined ? "" : "said-under", said));
     // Its settings unfold here, rather than on a level of their own.
     named.addEventListener("click", (event) => {
       event.stopImmediatePropagation();
       opened = open ? undefined : { property, part: id };
+      // What else could move it is put away: they would be over its settings.
+      if (picking.property === property) picking.set(undefined);
       hooks.again();
     }, { capture: true });
     if (open) {
-      const settings = settingsOf(hooks, value, expression, k, label, picking, write);
+      const settings = settingsOf(hooks, value, expression, k, label, picking, write, inputs !== undefined);
       settings.style.setProperty("--c", line.style.getPropertyValue("--c"));
-      line.after(settings);
+      let above: Element = inputs ?? line;
+      if (above.nextElementSibling?.classList.contains("row-over") === true) above = above.nextElementSibling;
+      above.after(settings);
     }
   });
   return { element: box, ...(moving === undefined ? {} : { moving }) };
@@ -278,8 +286,8 @@ function lookOf(hooks: ExpressionHooks, { factors }: Part): { readonly icon: Ico
   return { icon: "arrange", colour: COPY };
 }
 
-/** The settings of part `k`, each thing multiplied in it in turn. */
-function settingsOf(hooks: ExpressionHooks, value: Value, expression: Expression, k: number, label: string, picking: Picking, write: (text: string | number) => string | undefined): HTMLElement {
+/** The settings of part `k`, each thing multiplied in it in turn; `chosen`, what plays its motion is chosen over them. */
+function settingsOf(hooks: ExpressionHooks, value: Value, expression: Expression, k: number, label: string, picking: Picking, write: (text: string | number) => string | undefined, chosen: boolean): HTMLElement {
   const { registry } = hooks;
   const part = expression.parts[k]!;
   const { rack } = part;
@@ -310,7 +318,7 @@ function settingsOf(hooks: ExpressionHooks, value: Value, expression: Expression
     if (shaped.is !== "motion") return;
     const one = registry.expressions![shaped.behaviour]!;
     const port = playedInput(one);
-    if (port !== undefined && !(typeof one.takes?.[port] === "number" && use?.in?.[port] === undefined && shaped.by === undefined)) {
+    if (port !== undefined && !(chosen && use !== undefined && use === value.definition.racks?.[rack ?? ""]) && !(typeof one.takes?.[port] === "number" && use?.in?.[port] === undefined && shaped.by === undefined)) {
       const now = use === undefined ? shaped.by : Object.keys(EVENT_INPUTS).find((word) => EVENT_INPUTS[word] === use.in?.[port]);
       const near = value.at?.scene.includes("near") === true && (use === undefined || (rack !== undefined && callOfUse(use, registry) !== undefined && !words.has(text)));
       const chips = el("div", "fx-by scroll-x", ...[...Object.keys(EVENT_INPUTS), ...(near ? ["near"] : [])].map((word) => {

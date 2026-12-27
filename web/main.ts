@@ -46,16 +46,18 @@ import { createStateBand } from "./ui/state-band.ts";
 import { movedByState } from "./ui/chart-edits.ts";
 import { roomed, settled } from "./ui/formula-edits.ts";
 import { asFormula, expressionView, formulaText, timesOf, type ExpressionHooks } from "./ui/expression-view.ts";
-import { expressionOf, firstAmount, racksByWord, READINGS, termOf, unnamed, valueAt, withExpression, withNamed, withPart, withTerm, type Value, type Written } from "./ui/expression-edits.ts";
+import { EVENT_INPUTS, expressionOf, firstAmount, isNamed, racksByWord, READINGS, termOf, unnamed, valueAt, withExpression, withNamed, withPart, withTerm, type Value, type Written } from "./ui/expression-edits.ts";
 import { said, type Shown as Measured } from "./ui/formula-edits.ts";
 import { heldIn as heldInState, holds, lensed, ownKnobs, saidBy, unlensed, type Held } from "./ui/state-lens.ts";
 import { createStates, STATE_COLOUR, statesIn, withoutState, type States } from "./ui/states.ts";
+import { unitOf } from "./ui/formula-units.ts";
+import { runOver } from "./ui/over-time.ts";
 import { createTray, type Armed, type TrayChip } from "./ui/tray.ts";
 import { motionPicker, type MotionAim, type MotionThing, type MotionTile } from "./ui/motion-picker.ts";
-import { amountOf, type Picking, type RowLinks, type RowMotion } from "./ui/link-rows.ts";
+import { amountOf, type Picking, type RowInput, type RowLinks, type RowMotion, type RowTag } from "./ui/link-rows.ts";
 import { addsTo, changesControls, controlAmount, controlsOf, controlSpan, cutFrom, fedBy, givesOf, isState, playPort, rackOf, setAdd, tidied, wireAmount, wiresAt, withWires, type LinkAt } from "./ui/motion-links.ts";
 import { propertyLabel as propertyName } from "./ui/components.ts";
-import { amountMost, amountSpan, byUse, followSizes, freshRack, kindOf, link, linksOn, looksBack, motionsByPlayer, movedOnWhole, renamed, valuesFor, withAgo, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type PlayedBy, type Uses } from "./ui/links.ts";
+import { amountMost, amountSpan, byRecent, followSizes, freshRack, kindOf, link, linksOn, looksBack, motionsByPlayer, movedOnWhole, canPlay, goesRound as knobGoesRound, heardShape, playedOnly, playPorts, renamed, valuesFor, withAgo, MOTIONS, suits, unlink, withAmount, soundInput, useOf, usualProperties, type Driver, type PlayedBy } from "./ui/links.ts";
 import { expressionIcon, propertyIcon, shapeIcon, valueIcon } from "./ui/icons.ts";
 import { dragging, whenSettled } from "./ui/number.ts";
 import { hueTowards, oklchToHex, type Oklch } from "./render/colour.ts";
@@ -5056,8 +5058,8 @@ function trayChips(): TrayChip[] {
     if (heard === undefined) continue;
     chips.push({ key: `sound:${sound.id}`, label: sound.name, icon: "sound", colour: "#ff8c9a", title: `${sound.name}: its ${wordOf(heard.word)?.label ?? heard.word}, this sound's alone`, driver: { kind: "sound", input: soundInput(sound.id, heard.word), shape: heard.shape }, group: "sound" });
   }
-  // The entity's own motions first, then the chips used most, then the rest.
-  return byUse(chips, usesNow()).map((chip) => (chip.used ? { ...chip, group: "used" as const } : chip));
+  // The chips linked last first, then the entity's own motions, then the rest.
+  return byRecent(chips, recentNow()).map((chip) => (chip.used ? { ...chip, group: "used" as const } : chip));
 }
 /** The entity whose motion a shared chip names: the one selected when it was armed. */
 let armedFrom = "";
@@ -5130,7 +5132,7 @@ const rowLinks: RowLinks = {
     // What the state open says is the value shown, not a link on it (ui/state-lens.ts).
     const said = holding?.entity !== selected ? [] : [holding.outer, holding.inner].flatMap((id) => (id === undefined ? [] : movedByState(live.definition, holding!.on, id).map(([rack]) => rack)));
     return linksOn(live.definition, live.racks, knob).filter(({ rack }) => !said.includes(rack)).map(({ rack, use, amount, mixes, ago }) => ({
-      key: rack, label: rack, icon: expressionIcon(use.behaviour), colour: expressionColour(use.behaviour), amount, mixes, ago, span: amountSpan(knob, amount), most: amountMost(knob),
+      key: rack, label: rack, icon: expressionIcon(use.behaviour), colour: expressionColour(use.behaviour), amount, mixes, ago, inputs: playedInputs(rack), over: overTime(use, knob, mixes), span: amountSpan(knob, amount), most: amountMost(knob),
       ...(wiresAt(use, { to: knob.channels ?? [knob.property, ...(colourOf(live, property)?.channels ?? [])] }).length === 0 ? {} : { now: () => world.entities[selected]?.state.nodes[`${amountNode(rack, property)}.now`]?.output }),
     }));
   },
@@ -5176,6 +5178,7 @@ const rowLinks: RowLinks = {
     // Two that follow each other go round for ever unless one looks back.
     return tryRebuild(selected, { definition: withAgo(live.definition, rack, knob, seconds) })?.replace(/^.*part of a loop.*$/s, "they move each other");
   },
+  playBy: (rack, port, by) => playedAnew(rack, port, by === "" ? undefined : by),
   open: (rack) => openMotion(selected, rack),
   plays: (rack) => {
     const armed = tray?.current;
@@ -5281,6 +5284,63 @@ function sourceTag(from: string): RowMotion {
     icon: behaviour !== undefined ? expressionIcon(behaviour) : chip?.icon ?? "param",
     colour: behaviour === undefined ? chip?.colour ?? "#b08cff" : expressionColour(behaviour),
   };
+}
+/** What the motion `use` does to `knob` over time, on an example of what plays it (ui/over-time.ts); a state's is its own diagram. */
+function overTime(use: BehaviourUse, knob: Knob, mixes: boolean): RowTag["over"] {
+  const live = world.entities[selected]!;
+  const expression = LIBRARY.expressions?.[use.behaviour];
+  if (expression === undefined || isState(use)) return undefined;
+  const move = use.moves.find(({ to }) => to === knob.property || knob.channels?.includes(to) === true);
+  const dot = knob.property.indexOf(".");
+  const on = live.definition.components?.[knob.property.slice(0, dot)];
+  const spec = on === undefined ? undefined : componentProperties(on, LIBRARY)[knob.property.slice(dot + 1)];
+  return {
+    run: () => runOver(use, move?.from ?? Object.keys(expression.outputs)[0]!, LIBRARY, (from) => (rackOf(live.definition, from) !== undefined ? "motion" : heardShape(from) ?? "level")),
+    // Mixed, it is how much of the other colour it has.
+    moved: mixes ? { rest: 0, min: 0, max: 1, unit: "" } : { rest: knob.rest, ...(knobGoesRound(knob) || knob.min === undefined ? {} : { min: knob.min }), ...(knobGoesRound(knob) || knob.max === undefined ? {} : { max: knob.max }), unit: spec === undefined ? "" : unitOf(spec) },
+    called: sourceTag,
+  };
+}
+/** What plays each input of the chosen entity's motion `rack`, and what could: the scene's inputs and sounds, and for what is no beat the motions here. */
+function playedInputs(rack: string): RowInput[] {
+  const use = motionAt(rack);
+  if (use === undefined || isState(use)) return [];
+  const takes = ownExpressions()[use.behaviour]?.takes;
+  const ports = playPorts(use.behaviour, takes);
+  return controlsOf(use, LIBRARY).filter(({ port }) => ports.includes(port)).map(({ port, label, shape }) => {
+    const by = fedBy(use, port);
+    const { in: alone } = playedOnly(use, port, undefined, takes);
+    const goes = (alone?.[port] ?? controlsOf({ ...use, in: {} }, LIBRARY).find((c) => c.port === port)!.value) !== 0;
+    const nothing: RowMotion = { key: "", label: goes ? "itself" : "nothing", icon: goes ? "loop" : "x", colour: "#8a8fb0" };
+    return {
+      port, label: ports.length === 1 ? "played by" : label,
+      by: by.length === 0 ? [nothing] : by.map(({ from }) => sourceTag(from)),
+      choices: () => {
+        // What a person does first, then all else in its order.
+        const could = [...Object.values(EVENT_INPUTS).filter((input) => canPlay(shape, wordOf(input)?.shape ?? "level") && inputNames().includes(input)), ...trayChips().flatMap(({ driver }): string[] => {
+          if (driver.kind === "input" || driver.kind === "sound") return canPlay(shape, driver.shape) ? [driver.input] : [];
+          if (driver.kind !== "shared" || driver.rack === rack || shape === "moment") return [];
+          const { behaviour } = motionAt(driver.rack)!;
+          return changesControls(behaviour) ? [givesOf(driver.rack, behaviour, LIBRARY)] : [];
+        })];
+        // What plays it now is there to be seen, whatever it is; nothing, only where it still goes.
+        const all = [...new Set([...by.map(({ from }) => from).filter((from) => !could.includes(from)), ...could])];
+        return [...(goes || ports.length > 1 || by.length === 0 ? [nothing] : []), ...all.map(sourceTag)];
+      },
+    };
+  });
+}
+/** `by` alone made to play the input `port` of `rack`. One called after what played it, by nobody, is called what it is. A message if refused. */
+function playedAnew(rack: string, port: string, by: string | undefined): string | undefined {
+  const live = world.entities[selected]!;
+  const was = motionAt(rack);
+  if (was === undefined) return undefined;
+  const use = playedOnly(was, port, by, ownExpressions()[was.behaviour]?.takes);
+  const left = tidied(live.definition, { ...live.definition, racks: { ...live.definition.racks, [rack]: use } }, live.racks);
+  const plain = expressionLabel(was.behaviour);
+  const after = isNamed(rack, was, LIBRARY) || rack.replace(/ \d+$/, "") === plain ? left : renamed(left.definition, left.racks, rack, freshRack(left.definition, plain));
+  if (typeof after === "string") return after;
+  return tryRebuild(selected, { definition: after.definition, racks: [...after.racks] })?.replace(/^.*part of a loop.*$/s, "they play each other");
 }
 /** The settings of the motion a reference is an output of. */
 function openSource(from: string): void {
@@ -5665,22 +5725,23 @@ function undo(entity: string, before: { readonly definition: EntityDefinition; r
     say(error instanceof Error ? error.message : String(error));
   }
 }
-/** How often each tray chip has made a link, kept on this device: the tray puts the most used first (`byUse`). */
-const USES_KEY = "stimmy.tray.uses";
-function usesNow(): Uses {
+/** The tray chips linked last, the latest first, kept on this device: the tray offers them first (`byRecent`). */
+const RECENT_KEY = "stimmy.tray.recent";
+function recentNow(): string[] {
   try {
-    const kept = JSON.parse(localStorage.getItem(USES_KEY) ?? "{}") as unknown;
-    return kept !== null && typeof kept === "object" ? (kept as Uses) : {};
+    const kept = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "null") as unknown;
+    if (Array.isArray(kept)) return kept.filter((key) => typeof key === "string");
+    // Before what was linked last was kept, how often each was.
+    return Object.entries(JSON.parse(localStorage.getItem("stimmy.tray.uses") ?? "{}") as Record<string, number>).sort(([, a], [, b]) => b - a).map(([key]) => key);
   } catch {
-    return {};
+    return [];
   }
 }
 function used(key: string): void {
-  const uses = { ...usesNow(), [key]: (usesNow()[key] ?? 0) + 1 };
   try {
-    localStorage.setItem(USES_KEY, JSON.stringify(uses));
+    localStorage.setItem(RECENT_KEY, JSON.stringify([key, ...recentNow().filter((one) => one !== key)].slice(0, 24)));
   } catch {
-    // Private browsing: the order is for this visit only.
+    // Private browsing: none are kept.
   }
 }
 /** To rename and delete a motion of the person's own, while it is in hand. */

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { instantiate, withProperty, type EntityDefinition } from "../src/scene/index.ts";
 import { toggled } from "../web/ui/motion-picker.ts";
-import { byUse, followSizes, link, linksOn, motionsByPlayer, movedOnWhole, movesOn, soundInput, toMove, toSet, unlink, useOf, usualProperties, withAmount } from "../web/ui/links.ts";
+import { byRecent, followSizes, found, link, linksOn, motionsByPlayer, movedOnWhole, movesOn, soundInput, toMove, toSet, unlink, useOf, usualProperties, withAmount } from "../web/ui/links.ts";
 import type { Knob } from "../web/ui/entity-graph.ts";
 
 const size: Knob = { property: "disc.radius", component: "disc", label: "size", type: "length", rest: 80, min: 0, max: 1000 };
@@ -90,14 +90,21 @@ test("a motion that plays on its own cannot set, nor can a colour", () => {
   assert.match(toSet(tint.definition, tint.racks, "follows", colour, () => "level") as string, /colour/);
 });
 
-test("the tray: the entity's own first, then the most used, then the rest in order", () => {
+test("the tray: what was linked last, then the entity's own, then the rest in order", () => {
   const chips = [
     { key: "here:a", group: "here" }, { key: "motion:breathes", group: "motion" }, { key: "motion:pulse", group: "motion" },
     { key: "input:note", group: "input" }, { key: "input:mod", group: "input" },
   ];
-  const ordered = byUse(chips, { "input:mod": 3, "motion:pulse": 1 });
-  assert.deepEqual(ordered.map((c) => c.key), ["here:a", "input:mod", "motion:pulse", "motion:breathes", "input:note"]);
-  assert.deepEqual(ordered.map((c) => c.used ?? false), [false, true, true, false, false]);
+  const ordered = byRecent(chips, ["input:mod", "gone", "here:a", "motion:pulse"]);
+  assert.deepEqual(ordered.map((c) => c.key), ["input:mod", "motion:pulse", "here:a", "motion:breathes", "input:note"]);
+  assert.deepEqual(ordered.map((c) => c.used ?? false), [true, true, false, false, false]);
+});
+
+test("the tray finds by name: what starts so, then a word of it, then any part, then what it says of itself", () => {
+  const chips = [{ label: "adds up", title: "its drag lets it leak away" }, { label: "tap spot up", title: "" }, { label: "drag", title: "" }, { label: "two drags", title: "" }, { label: "updrag", title: "" }, { label: "pulse", title: "rises" }];
+  assert.deepEqual(found(chips, " Drag").map((c) => c.label), ["drag", "two drags", "updrag", "adds up"]);
+  assert.deepEqual(found(chips, "").length, 6);
+  assert.deepEqual(found(chips, "zz"), []);
 });
 
 test("drives: a hold pushes and a tap shoves unless one input is picked; it turns what shows a turn, else moves with its speed", () => {

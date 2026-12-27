@@ -5,6 +5,9 @@
 //   picking    the button pressed: what could move it, under it, as chips or the
 //              page's own strip of them (the tray)
 //   linked     each motion that moves it, under it: how far, and unlink
+//   played by  what plays each of a motion's inputs, under its amount: pressed,
+//              all that could, one of them to be chosen
+//   over time  what it does to the value, on an example (web/ui/over-time.ts)
 //   ago        a link reads what drives it as it was, up to 2 seconds ago: a row
 //              under it while it does, or while its amount is being linked
 //   amount     each amount links the same way, what changes it under it, set in
@@ -16,6 +19,8 @@ import { el } from "./dom.ts";
 import { icon, type IconName } from "./icons.ts";
 import { LONGEST_AGO } from "./links.ts";
 import { amountScale, numberControl, type NumberControl } from "./number.ts";
+import { timeline, type Moved, type Run } from "./over-time.ts";
+import { reveal } from "./shell.ts";
 
 /** A motion that could move a property, as its chip shows it. */
 export interface RowMotion {
@@ -23,6 +28,17 @@ export interface RowMotion {
   readonly label: string;
   readonly icon: IconName;
   readonly colour: string;
+}
+
+/** One of a motion's inputs that something plays: a drive is pushed by one and shoved by another. */
+export interface RowInput {
+  readonly port: string;
+  /** "played by", "pushed by". */
+  readonly label: string;
+  /** What plays it now; what it does with nothing playing it where none does. */
+  readonly by: readonly RowMotion[];
+  /** What could, one with no key for nothing. */
+  readonly choices: () => readonly RowMotion[];
 }
 
 /** A motion that moves a property now. */
@@ -37,6 +53,10 @@ export interface RowTag extends RowMotion {
   readonly now?: () => number | undefined;
   /** How long ago what drives it is read, in seconds. */
   readonly ago?: number;
+  /** What plays it, input by input. */
+  readonly inputs?: readonly RowInput[];
+  /** What it does to the property over time: the motion run on an example, what it moves, and what each thing that plays it is called. */
+  readonly over?: { readonly run: () => Run; readonly moved: Moved; readonly called: (from: string) => RowMotion };
 }
 
 /** What the page knows and does about links, for the chosen entity. Each edit gives a message if it was refused. */
@@ -57,6 +77,8 @@ export interface RowLinks {
   readonly unlink: (property: string, tag: string) => string | undefined;
   /** Read what drives the link `tag` as it was `seconds` ago. */
   readonly setAgo?: (property: string, tag: string, seconds: number) => string | undefined;
+  /** `by` alone plays the input `port` of the motion `tag`; "", nothing does. */
+  readonly playBy?: (tag: string, port: string, by: string) => string | undefined;
   /** Open a motion's own settings. */
   readonly open: (tag: string) => void;
   /** The colour of the driver in hand, when it could play the motion `tag` itself, as a touch shoves a drive. */
@@ -74,6 +96,9 @@ export const amountOf = (key: string): { readonly property: string; readonly tag
   const at = key.indexOf("\n");
   return at < 0 ? undefined : { property: key.slice(0, at), tag: key.slice(at + 1) };
 };
+
+/** What names an input of the `k`th motion on `property`, where a property is named: by its place, as a motion may be renamed. */
+const inputKey = (property: string, k: number, port: string): string => `${property}\n?${k} ${port}`;
 
 /** What draws the row again shows: which property's motions are open. */
 export interface Picking {
@@ -111,11 +136,12 @@ export function linkedRow(property: string, label: string, control: NumberContro
   if (armed !== undefined) box.classList.add("can");
   if (chips !== undefined) box.append(chips);
   control.element.append(button);
-  for (const tag of tags) {
+  for (const [k, tag] of tags.entries()) {
     const named = el("button", "row-tag-name", icon(tag.icon), el("span", "", tag.label));
     named.type = "button";
     named.setAttribute("aria-label", `Open ${tag.label}`);
     named.addEventListener("click", () => links.open(tag.key));
+    const over = tag.over === undefined ? undefined : timeline(tag.over.run(), tag.over.moved, tag.amount, `${tag.label} on ${label}`, tag.over.called);
     const amount = numberControl({
       label: `${tag.label} on ${label}`,
       key: `row-amount:${tag.key}:${property}`,
@@ -123,7 +149,10 @@ export function linkedRow(property: string, label: string, control: NumberContro
       scale: tag.mixes ? { min: 0, max: 1 } : amountScale(tag.span, tag.most),
       zero: !tag.mixes,
       head: [named],
-      set: (value, final) => (final || live ? links.setAmount(property, tag.key, value) : undefined),
+      set: (value, final) => {
+        over?.set(value);
+        return final || live ? links.setAmount(property, tag.key, value) : undefined;
+      },
     });
     const plays = links.plays?.(tag.key);
     if (plays !== undefined) {
@@ -150,7 +179,12 @@ export function linkedRow(property: string, label: string, control: NumberContro
     // Only there to be set as the amount is linked, it opens with what could change it.
     const pick = (tag.ago ?? 0) > 0 ? undefined : wires?.rows.find((row) => row.classList.contains("row-pick"));
     if (late !== undefined) pick?.prepend(late);
-    box.append(amount.element, ...(late === undefined || pick !== undefined ? [] : [late]), ...(wires?.rows ?? []));
+    const played = inputsRow(property, k, tag, label, links, picking, done);
+    if (over !== undefined) {
+      over.element.classList.add("row-tag", "row-over");
+      over.element.style.setProperty("--c", tag.colour);
+    }
+    box.append(amount.element, ...(played === undefined ? [] : [played]), ...(over === undefined ? [] : [over.element]), ...(late === undefined || pick !== undefined ? [] : [late]), ...(wires?.rows ?? []));
   }
   if (others.length > 0) box.append(el("div", "row-others", ...others.map((name) => el("span", "", name))));
   box.append(why);
@@ -160,6 +194,57 @@ export function linkedRow(property: string, label: string, control: NumberContro
       for (const now of nows) now();
     },
   }) };
+}
+
+/** How far along the choices open were swiped: drawn again, they would start over. */
+let swiped = { key: "", along: 0 };
+
+/** What plays each input of `tag`, a button each; pressed, what could play it instead. */
+function inputsRow(property: string, k: number, tag: RowTag, label: string, links: RowLinks, picking: Picking, done: (refused: string | undefined) => void): HTMLElement | undefined {
+  const { inputs = [] } = tag;
+  if (inputs.length === 0 || links.playBy === undefined) return undefined;
+  const row = el("div", "row-tag row-inputs");
+  row.style.setProperty("--c", tag.colour);
+  const faces = el("div", "row-by");
+  row.append(faces);
+  for (const { port, label: what, by, choices } of inputs) {
+    const key = inputKey(property, k, port);
+    const open = picking.property === key;
+    const names = by.map((one) => one.label).join(" + ");
+    const face = el("button", "focus-chip", el("small", "", what), ...by.slice(0, 1).map((one) => icon(one.icon)), el("span", "", names));
+    face.type = "button";
+    face.setAttribute("aria-label", `${tag.label} on ${label}: ${what} ${names}`);
+    face.setAttribute("aria-expanded", String(open));
+    face.addEventListener("click", () => {
+      swiped = { key: "", along: 0 };
+      picking.set(open ? undefined : key);
+    });
+    faces.append(face);
+    if (!open) continue;
+    const strip = el("div", "row-choices scroll-x");
+    strip.setAttribute("role", "group");
+    strip.setAttribute("aria-label", what);
+    for (const one of choices()) {
+      const chip = el("button", "focus-chip row-motion", icon(one.icon), one.label);
+      chip.type = "button";
+      chip.style.setProperty("--c", one.colour);
+      chip.setAttribute("aria-pressed", String(by.some((now) => now.key === one.key)));
+      chip.addEventListener("click", () => done(links.playBy!(tag.key, port, one.key)));
+      strip.append(chip);
+    }
+    const first = swiped.key !== key;
+    if (first) swiped = { key, along: 0 };
+    const { along } = swiped;
+    requestAnimationFrame(() => {
+      if (first && strip.isConnected) reveal(strip);
+      strip.scrollLeft = along;
+      strip.addEventListener("scroll", () => {
+        if (strip.isConnected) swiped = { key, along: strip.scrollLeft };
+      }, { passive: true });
+    });
+    row.append(strip);
+  }
+  return row;
 }
 
 /** How long ago the link `tag` reads what drives it. */

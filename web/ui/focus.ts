@@ -71,7 +71,7 @@ import { lookAfter, reachOf, thumb } from "./thumbs.ts";
 import { componentIcon, expressionIcon, icon, type IconName } from "./icons.ts";
 import { amountOf, linkedRow, type Picking, type RowLinks } from "./link-rows.ts";
 import { playedIn, withMotion } from "../parts.ts";
-import { liesFlat, measuredRows, measureOf, shownAs, SIDE_OF, sideOf, SIDES, sizeKey, type MeasuredRow, type Measuring, type ShownValue, type Side } from "./measures.ts";
+import { inPixels, liesFlat, measuredRows, measureOf, shownAs, SIDE_OF, sideOf, SIDES, sizeKey, type MeasuredRow, type Measuring, type ShownValue, type Side } from "./measures.ts";
 import { counted, fallbackScale, heldIn, numberControl, placeScale } from "./number.ts";
 import { reveal, revealAcross } from "./shell.ts";
 import { DESK, padBeside, WIDE } from "../room.ts";
@@ -1542,6 +1542,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         return;
       }
     }
+    // What could move it is a list to choose from: with no room beside the row, it has the page while it is open.
+    const asks = pick.querySelector<HTMLElement>(".tray");
+    const whole = body.getBoundingClientRect();
+    if (asks !== null && page !== null) {
+      pick.style.maxHeight = `${whole.height}px`;
+      pick.style.marginTop = `${whole.top - pick.getBoundingClientRect().top}px`;
+      if (pick.firstElementChild !== asks) pick.scrollTop = asks.offsetTop;
+      return;
+    }
     // Under its row; where there is no room there, over what is above; with little either way, as tall as the larger.
     const row = pick.previousElementSibling!.getBoundingClientRect();
     const [box, view] = [pick.getBoundingClientRect(), body.getBoundingClientRect()];
@@ -1551,10 +1560,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const room = Math.max(above ? over : under, Math.min(box.height, 56));
     const height = Math.min(box.height, room);
     pick.style.maxHeight = `${height}px`;
+    pick.classList.add("short");
     pick.style.marginTop = `${(above ? Math.max(view.top, row.top - height) : Math.min(row.bottom, view.bottom - height)) - box.top}px`;
+    const choices = pick.querySelector(".row-choices");
+    if (choices !== null) pick.scrollTop += choices.getBoundingClientRect().bottom - pick.getBoundingClientRect().bottom + 4;
     // What could move an amount is after what moves the value: it is what was asked for.
-    const tray = picked === undefined ? null : pick.querySelector(".tray");
-    if (tray !== null) pick.scrollTop += tray.getBoundingClientRect().bottom - pick.getBoundingClientRect().bottom + 4;
+    if (asks !== null) pick.scrollTop += asks.getBoundingClientRect().top - pick.getBoundingClientRect().top;
   };
   // A touch beside what floats, on nothing of its own, puts it away.
   body.addEventListener("click", (event) => {
@@ -1697,6 +1708,16 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const held = heldBy(property);
     return measureOf(kind, drawnFrom(component, kind), held.slice(held.lastIndexOf(".") + 1), side).per || 1;
   };
+  /** What `value` of `name` is in pixels, where its row is; else as it is. */
+  const inPixelsOf = (name: string, value: number): number => {
+    const dot = name.lastIndexOf(".");
+    const component = name.slice(0, dot);
+    const side = shownSide(component, name.slice(dot + 1));
+    if (side === undefined) return value;
+    const kind = sidedKind(component)!;
+    const held = heldBy(name);
+    return inPixels(measureOf(kind, drawnFrom(component, kind), held.slice(held.lastIndexOf(".") + 1), side), value);
+  };
   /** The page's links as the rows show them: a height locked to its width has its, and an amount on either is in pixels. */
   const measuredLinks = (from: RowLinks): RowLinks => ({
     ...from,
@@ -1704,8 +1725,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     tags: (name) => {
       const by = pixelsOf(name);
       const tags = from.tags(heldBy(name));
-      return by === 1 ? tags : tags.map(({ amount, span, now, ...tag }) => (tag.mixes ? { ...tag, amount, span, ...(now === undefined ? {} : { now }) } : {
-        ...tag, amount: amount * by, span: span * by, ...(tag.most === undefined ? {} : { most: tag.most * by }),
+      return by === 1 ? tags : tags.map(({ amount, span, now, over, ...tag }) => (tag.mixes ? { ...tag, amount, span, ...(over === undefined ? {} : { over }), ...(now === undefined ? {} : { now }) } : {
+        ...tag, amount: amount * by, span: span * by, ...(over === undefined ? {} : { over: { ...over, moved: { unit: "px", rest: inPixelsOf(name, over.moved.rest) } } }), ...(tag.most === undefined ? {} : { most: tag.most * by }),
         ...(now === undefined ? {} : { now: () => {
           const it = now();
           return it === undefined ? undefined : it * by;

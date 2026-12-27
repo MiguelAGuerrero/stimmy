@@ -1,16 +1,19 @@
-// The tray (docs/mockups/links.html): what could move a value, in a strip right
-// under the row whose link was pressed (step 301), never over the scene. A chip
-// is a driver: the motions already on the selected entity (to share one), the
-// library's motions, the scene's inputs and the sounds. A tap links the row
-// waiting (web/main.ts). With none waiting a tap arms it, and the page
-// outlines what it can move; touching a shape or a property links it
-// (web/ui/links.ts). An input then a motion arms the motion played by that
-// input (hold, then trembles: a tremble while held). A tap on the armed chip,
-// or Cancel, puts it down. The search at its start narrows the chips.
+// The tray (docs/mockups/links.html): what could move a value, found by name
+// right under the row whose link was pressed (step 301), never over the scene:
+// a field, and under it what there is, what was linked last before the rest; typed in,
+// only what is called so. A row is a driver: the motions already on the
+// selected entity (to share one), the library's motions, the scene's inputs and
+// the sounds. A tap links the row waiting (web/main.ts), and so does Enter the
+// first. With none waiting one can be armed (a motion in hand, picked up
+// elsewhere), and the page outlines what it can move; touching a shape or a
+// property links it (web/ui/links.ts). An input then a motion arms the motion
+// played by that input (hold, then trembles: a tremble while held).
 
 import { el } from "./dom.ts";
 import { icon, type IconName } from "./icons.ts";
-import type { Driver } from "./links.ts";
+import { found, type Driver } from "./links.ts";
+import { reveal } from "./shell.ts";
+import { DESK } from "../room.ts";
 
 /** A chip: what it says, its icon and colour, and the driver it gives. */
 export interface TrayChip {
@@ -52,113 +55,129 @@ export interface Tray {
   readonly current: Armed | undefined;
 }
 
+/** What each group is called over its rows. */
+const GROUPS: Readonly<Record<TrayChip["group"], string>> = { here: "Already here", used: "Recent", own: "Yours", motion: "Motions", input: "Inputs", formula: "Formulas", sound: "Sounds", copy: "From copy to copy" };
+
 export function createTray(hooks: TrayHooks): Tray {
   const element = el("section", "tray");
-  element.setAttribute("aria-label", "Drivers: tap one, then touch a shape or a property");
-  const find = el("button", "tray-find", icon("find"));
-  find.type = "button";
-  find.title = "Find a driver";
-  find.setAttribute("aria-label", "Find a driver");
+  element.setAttribute("aria-label", "What moves it");
   const field = el("input", "tray-field");
-  Object.assign(field, { type: "search", placeholder: "Find", autocomplete: "off", spellcheck: false });
-  field.setAttribute("aria-label", "Find a driver");
-  field.hidden = true;
-  const strip = el("div", "tray-chips scroll-x");
-  element.append(find, field, strip);
-  /** Whose row it is under, and how far along it was swiped: put in the page again, it would start over. */
+  Object.assign(field, { type: "search", placeholder: "Find a motion or an input", autocomplete: "off", autocapitalize: "off", spellcheck: false, enterKeyHint: "done" });
+  field.setAttribute("aria-label", "Find what moves it");
+  field.setAttribute("role", "combobox");
+  field.setAttribute("aria-expanded", "true");
+  field.setAttribute("aria-controls", "tray-list");
+  const list = el("div", "tray-list");
+  list.id = "tray-list";
+  list.setAttribute("role", "listbox");
+  list.setAttribute("aria-label", "What moves it");
+  element.append(el("label", "tray-find", icon("find"), field), list);
+  /** Whose row it is under. */
   let at: string | undefined;
-  let along = 0;
-  let restoring = false;
-  strip.addEventListener("scroll", () => {
-    if (element.isConnected && !restoring) along = strip.scrollLeft;
-  }, { passive: true });
+  /** Being typed in: put in the page again, it would lose the keyboard. */
+  let typing = false;
+  field.addEventListener("focus", () => (typing = true));
+  field.addEventListener("blur", () => {
+    if (element.isConnected) typing = false;
+  });
 
   let armed: Armed | undefined;
-  /** An input armed just before a motion is tapped plays it. */
-  let pending: TrayChip | undefined;
+  /** The row Enter takes: the first of what was found, or where the arrows are; none until something is typed. */
+  let on = -1;
   const set = (next: Armed | undefined) => {
     armed = next;
     render();
     hooks.armed(next);
   };
-  find.addEventListener("click", () => {
-    field.hidden = !field.hidden;
-    if (field.hidden) field.value = "";
-    else field.focus();
+  const options = () => [...list.querySelectorAll<HTMLButtonElement>(".tray-chip")];
+  const pointed = () => {
+    options().forEach((option, k) => {
+      option.setAttribute("aria-selected", String(k === on));
+      if (k === on) field.setAttribute("aria-activedescendant", option.id);
+    });
+    if (on < 0) field.removeAttribute("aria-activedescendant");
+  };
+  field.addEventListener("input", () => {
+    on = field.value.trim() === "" ? -1 : 0;
     render();
+    element.closest<HTMLElement>(".row-pick")?.scrollTo(0, element.offsetTop);
   });
-  field.addEventListener("input", render);
   field.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
+    const all = options();
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      on = Math.max(0, Math.min(all.length - 1, on + (event.key === "ArrowDown" ? 1 : -1)));
+      pointed();
+      const now = all[on];
+      if (now !== undefined) reveal(now);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      all[on]?.click();
+    } else if (event.key === "Escape" && field.value !== "") {
+      event.stopPropagation();
+      event.preventDefault();
       field.value = "";
-      field.hidden = true;
+      on = -1;
       render();
     }
   });
 
   function tap(chip: TrayChip): void {
-    if (armed?.chip.key === chip.key) {
-      pending = undefined;
-      return set(undefined);
-    }
+    if (armed?.chip.key === chip.key) return set(undefined);
     // An input armed, then a motion: the motion, played by that input.
     if (chip.driver.kind === "motion" && armed !== undefined && armed.driver.kind === "input") {
       const by = armed.driver.input;
       const label = `${chip.label}, played by ${armed.chip.label}`;
-      pending = undefined;
       return set({ chip, driver: { ...chip.driver, by, shape: armed.driver.shape }, label });
     }
-    pending = chip.driver.kind === "input" ? chip : undefined;
     set({ chip, driver: chip.driver, label: chip.label });
   }
 
   function render(): void {
-    const text = field.value.trim().toLowerCase();
-    const chips = hooks.chips().filter((chip) => text === "" || chip.label.toLowerCase().includes(text) || chip.title.toLowerCase().includes(text));
-    strip.replaceChildren();
+    const chips = found(hooks.chips(), field.value);
+    const asked = field.value.trim() !== "";
+    list.replaceChildren();
     let last: TrayChip["group"] | undefined;
-    for (const chip of chips) {
-      if (last !== undefined && chip.group !== last) strip.append(el("span", "tray-rule"));
+    chips.forEach((chip, k) => {
+      // What is typed is found in the order it is likely, whatever it is.
+      if (!asked && chip.group !== last) {
+        const name = el("p", "tray-group", GROUPS[chip.group]);
+        name.setAttribute("role", "presentation");
+        list.append(name);
+      }
       last = chip.group;
-      const on = armed?.chip.key === chip.key;
-      const button = el("button", on ? "tray-chip armed" : armed !== undefined && pending === undefined ? "tray-chip dim" : "tray-chip", icon(chip.icon), el("span", "", chip.label));
+      const about = chip.driver.kind === "motion" ? chip.title : "";
+      const button = el("button", "tray-chip", icon(chip.icon), el("span", "", chip.label, ...(about === "" ? [] : [el("small", "", about)])));
       button.type = "button";
+      button.id = `tray-${k}`;
+      button.tabIndex = -1;
       button.dataset.driver = chip.key;
       button.style.setProperty("--c", chip.colour);
+      button.setAttribute("role", "option");
+      button.setAttribute("aria-label", chip.label);
       button.ariaDescription = chip.title;
-      button.setAttribute("aria-pressed", String(on));
       button.addEventListener("click", () => tap(chip));
-      strip.append(button);
-    }
-    if (chips.length === 0) {
-      const clear = el("button", "tray-chip", icon("x"), "Clear");
-      clear.type = "button";
-      clear.addEventListener("click", () => {
-        field.value = "";
-        field.focus();
-        render();
-      });
-      strip.append(el("span", "tray-none", text === "" ? "Nothing here can move it" : `Nothing named “${text}”`), ...(text === "" ? [] : [clear]));
-    }
+      list.append(button);
+    });
+    if (chips.length === 0) list.append(el("p", "tray-none", asked ? `Nothing named “${field.value.trim()}”` : "Nothing here can move it"));
+    pointed();
   }
-  render();
 
   return {
     element,
-    render,
+    render: () => {
+      if (element.isConnected) render();
+    },
     under: (row) => {
+      const again = row === at && typing;
       if (row !== at) {
         at = row;
-        along = 0;
         field.value = "";
-        field.hidden = true;
+        on = -1;
       }
       render();
-      restoring = true;
-      requestAnimationFrame(() => {
-        strip.scrollLeft = along;
-        restoring = false;
-      });
+      // On a phone the keyboard would cover what was linked last: it comes when the field is touched.
+      if (again || matchMedia(DESK).matches) requestAnimationFrame(() => field.focus({ preventScroll: true }));
       return element;
     },
     arm: (key) => {
@@ -166,7 +185,8 @@ export function createTray(hooks: TrayHooks): Tray {
       if (chip !== undefined) tap(chip);
     },
     disarm: () => {
-      pending = undefined;
+      typing = false;
+      at = undefined;
       if (armed !== undefined) set(undefined);
     },
     get current() {
