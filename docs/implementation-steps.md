@@ -6191,3 +6191,7 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 ### Step 525: brush and bend
 
 `docs/mockups/brush-and-bend.html`: two unlike instruments on one canvas at the same time, one that only adds light and one that only moves it, with a score in which the bend's notes are written by how they meet the stroke; four pieces, and either part by hand (the owner: Two players was one instrument played by two people). See "Brush and bend" in `docs/visual-grammar.md`. Checked at 390 px: the four pieces to their end, and each part by hand. No answers yet.
+
+### Step 526: three tools in time
+
+`docs/mockups/three-tools.html`: add, turn and bend on one canvas, all that is played kept with its time, replayed and played over, the finished picture and the performance rated apart (the owner: these instruments converge on image editing tools, and how many are enough). See "Three tools in time" in `docs/visual-grammar.md`. Checked at 390 px: replayed, the canvas is the same as played. No answers yet.

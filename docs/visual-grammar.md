@@ -569,6 +569,18 @@ Statement 40: two unlike instruments harmonize by how one's movement meets the o
 
 The owner then: what is the simplest transformation that gives the widest variety, and what are the classes of instruments, since the brush is the standard of expression but is not congruent with musical thinking. Proposed classes, by what they do to a canvas: add (the brush), turn, move, size, bend, copy, color. Turning is the one with something like notes: one number, the same turn always giving the same result, going back to where it began after a full turn as a scale does after an octave, sooner for a shape that repeats round its middle. Statement 41, not tested.
 
+## Three tools in time (step 526)
+
+The owner on Brush and bend: more in line, since each has a range and changes the canvas in one consistent way. The one rule, said better: for every input, the same output (read with the canvas as part of it: the same input on the same canvas). Whether what comes of it is pleasing is up to the player's ability. And these instruments converge on image editing tools: how many are enough to make expressive compositions, in predictable ways, by automation or by hand?
+
+`docs/mockups/three-tools.html`. Three tools: **Add** lays light; **Turn** turns the stroke that is held, or the whole canvas where none is, and comes to rest on twelfths of a turn (a tap is one); **Bend** moves light. Everything is kept with its time, and time runs only while something is played, a pause of up to a second and a half included. **Replay** plays it over and over, and what is played over it joins the piece. Not replaying, the finished picture is there. Each way is rated: Picture, Performance. Under the canvas is what was played, a line a tool: how long each note is, and how far it goes by its thickness.
+
+The owner, as it was being built: one can time the degree, length and target of each edit. So a note is an edit: a target, a degree, a length, and when it begins.
+
+The canvas is worked out from the list of what was played and nothing else. Checked: played by hand, worked out at once and replayed, the same canvas to six decimals; a stroke laid over the replay joins it, and undone leaves the canvas as it was.
+
+Statement 42: an instrument is an editing tool played in time. Against it: the finished picture is rated as high as the performance. Not told apart by it: anything that moves may hold the eye more than a still, so a next one would play the same edits with their timing shuffled.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?
