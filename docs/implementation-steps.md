@@ -6031,7 +6031,15 @@ Checked: type check, tests, build, and the whole journey across two scenes on an
 
 Checked: type check, tests (`test/scene-names.test.ts`), build, and on an emulated iPhone 13: a component kept from before, played by a tap in time, added to a new scene, answers at once, and after undo, redo and a reload. Not tried on a real phone.
 
-### Step 494: the drawer's views chosen as the list's rows are (the owner: "Have the toolbar have the same selection strategy as the component list. Ensure it doesn't drag the drawer when it's being swiped")
+### Step 494: every shape starts as large as any other (the owner: "The circle shape was bigger than the solid ring by defaults which was so small in comparison. Ensure we have a normalized starting size for our shapes where they make sense")
+
+- **In a group**: a shape added to the scene was 120 px across, but one put in a group beside it was the library's default, 24 px. A group lays nothing out, so there was no room to fit it to and it was left as it was (`fill` in `web/ui/focus.ts`). With no room to fit, it is now as large as one added to the scene.
+- **By its box**: a size is from a circle's middle to its edge, to a square's corner, and a line's whole length, so the one number, 60, made a box 85 px wide, a triangle 104 and a line 60. `byItself` (`web/ui/compose.ts`) now measures the shape: the longer side of its box is 120 px, images too.
+- **As before**: what goes on a path or in a layout's slots is fitted to its room, and what was added already keeps its size.
+
+Checked: type check, tests (`test/compose.test.ts`: every shape and image offered), build, and on an emulated iPhone 13: a solid ring, a box and a line each added to a group with a circle in it. Not tried on a real phone.
+
+### Step 495: the drawer's views chosen as the list's rows are (the owner: "Have the toolbar have the same selection strategy as the component list. Ensure it doesn't drag the drawer when it's being swiped")
 
 - **The row of views at a phone drawer's foot follows the finger** (`web/ui/tab-scrub.ts`), and the view that comes to its middle is opened, there and then; let go moving, it carries a little and rests on one. A touch on a view brings it to the middle. With none open (a list), the row rests from its start, all of it in sight. The kinds in Add and the values beside one at the drawer's lowest are the same row, and go the same way.
 - **It is never the drawer's swipe**: a finger that begins on the row does not take the drawer aside, up or down (`not` in `web/ui/focus.ts`, on every screen).

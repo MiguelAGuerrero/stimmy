@@ -3,8 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { arrange, copyCentres, createScene, expandRepeats, instantiate, isEntryUse, registryOf, replaceEntity, slotsOf, spacing, stepScene, withProperty, type Arrangement, type EntityDefinition } from "../src/scene/index.ts";
-import { addedAt, applyEntry, byItself, emptied, emptyPath, entriesIn, filled, fitted, heldLabel, inRoom, pathAt, pathSaid, placesSaid, takenOffAt, withPathAt, holdings, holdsNothing, movedInto, formulaOf, freshName, madeCount, movedStep, nestedCount, openAsComponents, repeatGroup, rolled, rollRoot, rootFor, shapesIn, selected, switched, unmade, withArrangement, withoutComponent, roomIn } from "../web/ui/compose.ts";
+import { arrange, componentProperties, copyCentres, createScene, expandRepeats, instantiate, isEntryUse, registryOf, replaceEntity, slotsOf, spacing, stepScene, withProperty, type Arrangement, type EntityDefinition } from "../src/scene/index.ts";
+import { addedAt, applyEntry, byItself, imagesOffered, emptied, emptyPath, entriesIn, filled, fitted, heldLabel, inRoom, pathAt, pathSaid, placesSaid, takenOffAt, withPathAt, holdings, holdsNothing, movedInto, formulaOf, freshName, madeCount, movedStep, nestedCount, openAsComponents, repeatGroup, rolled, rollRoot, rootFor, shapesIn, selected, switched, unmade, withArrangement, withoutComponent, roomIn } from "../web/ui/compose.ts";
+import { sidesOf } from "../web/ui/shape-box.ts";
 import { hasLanes } from "../web/ui/lanes.ts";
 import { GARDEN_ENTITY } from "./wheel.ts";
 import { SCENES } from "../web/scenes/index.ts";
@@ -251,6 +252,15 @@ test("a path nested in a group is a level of its own: its copies filled beside w
   assert.equal(slotsOf(full, LIBRARY, ["spiral"]).slots.length, 72);
   assert.equal(slotsOf(full, LIBRARY, []).slots.length, 12);
   assert.equal(pathAt(full, ["star"]), undefined);
+});
+
+test("every shape added by itself is as large as any other: the longer side of its box, whatever its size is measured from", () => {
+  for (const [name] of [...shapesIn(LIBRARY), ...imagesOffered(LIBRARY)]) {
+    const { components } = expandRepeats(withArrangement(empty, "it", byItself({ use: name }, LIBRARY)), LIBRARY);
+    const [use] = Object.values(components!);
+    const { left, right, top, bottom } = sidesOf(LIBRARY.components![use!.kind]!, Object.fromEntries(Object.entries(componentProperties(use!, LIBRARY)).map(([key, { rest }]) => [key, rest])))!;
+    assert.ok(Math.abs(Math.max(right - left, bottom - top) - 120) < 0.05, `${name}: ${right - left} × ${bottom - top}`);
+  }
 });
 
 test("a shape added by itself is large enough to see; laid out, its copies stay apart; anything else is as it was", () => {

@@ -10,7 +10,8 @@
 import { playedVoicesOf, strayVoices, voiceOf, voicesBy, wayTo } from "./voices.ts";
 import { chartsTidied } from "./chart-edits.ts";
 import { formulasRead, isState, playedBy, tidied } from "./motion-links.ts";
-import { chartsBy, copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isCurve, isEntryUse, isHeld, isHole, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, linedBy, readBy, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type PathSettings, type RackDefinition, type Registry, type Step, slotKey, slotsOf, spacing, slotsOfEntry, withProperty, type Hole } from "../../src/scene/index.ts";
+import { chartsBy, componentProperties, copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isCurve, isEntryUse, isHeld, isHole, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, linedBy, readBy, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type PathSettings, type RackDefinition, type Registry, type Step, slotKey, slotsOf, spacing, slotsOfEntry, withProperty, type Hole } from "../../src/scene/index.ts";
+import { sidesOf } from "./shape-box.ts";
 import { unlisted } from "./stacking.ts";
 import type { Link } from "../../src/core/index.ts";
 
@@ -663,13 +664,30 @@ export function emptied(root: ArrangementRoot): ArrangementRoot {
   return isArrangement(made) ? back(into(made) as Arrangement) : root;
 }
 
-/** How large a shape added by itself is: seen well on a phone, its handles clear of it. */
-const ALONE = 60;
-/** A shape as it is added by itself, not to a path: large enough to see and to take hold of; anything else, as it is. */
-export function byItself(root: ArrangementRoot, registry: Registry): ArrangementRoot {
-  if (!isEntryUse(root)) return root;
-  const entry = entryOf(root.use, registry);
-  return entry.group !== "shape" || entry.knobs?.size === undefined || root.knobs?.size !== undefined ? root : { ...root, knobs: { ...(root.knobs ?? {}), size: Math.min(ALONE, entry.knobs.size.max) } };
+/** How long the longer side of a shape added by itself is, in pixels, whatever the shape: seen well on a phone, its handles clear of it. */
+const ALONE = 120;
+/** A shape as it is added by itself, not to a path: large enough to see and to take hold of, and as large as any other; anything else, as it is. */
+export function byItself<M extends Made | ArrangementRoot>(made: M, registry: Registry): M {
+  if (!isEntryUse(made as Made)) return made;
+  const { use, knobs } = made as EntryUse;
+  const entry = entryOf(use, registry);
+  const spec = entry.knobs?.size;
+  if (entry.group !== "shape" || spec === undefined || knobs?.size !== undefined) return made;
+  const sized = (size: number): M => ({ ...made, knobs: { ...(knobs ?? {}), size } });
+  // A size is from a circle's middle to its edge, to a square's corner, a line's whole length: what it comes to is measured.
+  const longest = longerSide(sized(ALONE) as EntryUse, registry);
+  return sized(Math.min(spec.max, longest > 0 ? +((ALONE * ALONE) / longest).toFixed(2) : ALONE / 2));
+}
+
+/** How long the longer side of a library shape's box is, in pixels; 0 for one that has none. */
+function longerSide(shape: EntryUse, registry: Registry): number {
+  const { components = {} } = expandRepeats({ properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} }, arrangements: { shape } }, registry);
+  return Math.max(0, ...Object.values(components).map((use) => {
+    const kind = registry.components?.[use.kind];
+    if (kind === undefined) return 0;
+    const sides = sidesOf(kind, Object.fromEntries(Object.entries(componentProperties(use, registry)).map(([key, { rest }]) => [key, rest])));
+    return sides === undefined ? 0 : Math.max(sides.right - sides.left, sides.bottom - sides.top);
+  }));
 }
 
 /** Round the colour wheel by the golden angle: each next hue as far from all those before as can be. */
