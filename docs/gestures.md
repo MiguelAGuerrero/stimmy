@@ -15,7 +15,7 @@ Tried by touch on an emulated iPhone 13 (step 471). A gesture on the scene in Pl
 | Two fingers, round | `twist`, the same | on the shape chosen, turns it |
 | Two fingers tapped, or three | | undo, redo (step 476) |
 | On a sound's wave | | two fingers zoom it (step 471); one scrolls or edits |
-| Swipe | the strip goes between scenes | the drawer goes between views |
+| Swipe | the strip goes between scenes | the drawer goes between levels; on its row of views, opens the one that comes to the middle (step 494) |
 
 ## Not there, what would matter most first
 

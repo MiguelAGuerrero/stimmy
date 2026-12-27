@@ -1743,8 +1743,11 @@
         .focus-bar { padding-bottom: 0; }
         .focus-bar > .focus-who { order: 8; padding: 0 4px; }
         .focus-bar > .canvas-views { order: 9; height: 52px; margin: 6px 0 8px; padding: 3px; border: 1px solid var(--line2); border-radius: 16px; background: var(--raised); }
+        /* Swiped along, the one in the middle opened (ui/tab-scrub.ts): room at each end for the first and the last to come there. */
+        .scroll-x.canvas-views { touch-action: none; animation: none; }
+        .canvas-views::before, .canvas-views::after { content: ""; flex: 0 0 50%; }
         /* All of them in a phone's width, each as wide as its word. */
-        .canvas-views > .level-action { min-width: 26px; height: 44px; padding: 0 2px; border-radius: 12px; }
+        .canvas-views > .level-action { flex: none; min-width: 26px; height: 44px; padding: 0 calc(2px + var(--tab-room, 0px)); border-radius: 12px; }
         .canvas-views > .level-action[aria-pressed="true"] { background: #303a75; }
         .canvas-views > .level-action[aria-pressed="true"]::after { display: none; }
         /* As a toolbar: what there is over the tray, and ‹ beside it. */

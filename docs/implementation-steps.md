@@ -6030,3 +6030,11 @@ Checked: type check, tests, build, and the whole journey across two scenes on an
 - **`Part.inputs`** (`web/parts.ts`, `web/named.ts`, `web/reads.ts`): what a component reads that not every scene has goes to the library with it, and into a scene that takes it, as its formulas do. Taking `tap in time` and `early or late` from what every scene is given (step 491) had left a component that used one unanswered in a new scene. `docs/scene-local-plan.md`, "The inputs a component reads".
 
 Checked: type check, tests (`test/scene-names.test.ts`), build, and on an emulated iPhone 13: a component kept from before, played by a tap in time, added to a new scene, answers at once, and after undo, redo and a reload. Not tried on a real phone.
+
+### Step 494: the drawer's views chosen as the list's rows are (the owner: "Have the toolbar have the same selection strategy as the component list. Ensure it doesn't drag the drawer when it's being swiped")
+
+- **The row of views at a phone drawer's foot follows the finger** (`web/ui/tab-scrub.ts`), and the view that comes to its middle is opened, there and then; let go moving, it carries a little and rests on one. A touch on a view brings it to the middle. With none open (a list), the row rests from its start, all of it in sight. The kinds in Add and the values beside one at the drawer's lowest are the same row, and go the same way.
+- **It is never the drawer's swipe**: a finger that begins on the row does not take the drawer aside, up or down (`not` in `web/ui/focus.ts`, on every screen).
+- A desktop's tabs, which wrap, are as they were.
+
+Checked: type check, tests, build, and touches sent to an emulated iPhone 13 at the drawer's three heights and on its side: swipes both ways, a flick, a drag down, a tap; the drawer never moved. Not tried on a real phone.
