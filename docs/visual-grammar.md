@@ -678,7 +678,9 @@ Radial has several things at once, which the others take apart:
 
 Statement 49: these instruments can make a picture in harmony with no symmetry to lean on. Against it: only the types with a symmetry (Radial, Mirror, Field, Wave) are rated high. By this the study is only partly beyond what it set out to leave: four of its six repeat a figure exactly, and only Spiral and Off center do not.
 
-Seen in the stills (Claude's eye): Radial, Field and Wave hold best. Mirror reads as a creature, a moth, which may be liked for that. Spiral holds at home, and away its arcs cut through the drops. Off center is the weakest, near to a part of Radial with the rest missing. So the best by eye all have a symmetry and the two that do not are the weaker ones: the harmony seen so far may be the symmetry's and not the instruments'. The amount of light and the number of notes differ (11 to 46), so a high rating of Field may be for how full it is.
+Seen in the stills (Claude's eye): Radial, Field and Wave hold best. Mirror reads as a creature, a moth, which may be liked for that. Spiral holds at home, and away its arcs cut through the drops. Off center is the weakest, near to a part of Radial with the rest missing. So the best by eye all have a symmetry and the two that do not are the weaker ones: the harmony seen so far may be the symmetry's and not the instruments'.
+
+The owner's one rating so far: Spiral, both players, 4 of 5. It has no symmetry, so it is for 49, and against Claude's eye. The others are not rated. The amount of light and the number of notes differ (11 to 46), so a high rating of Field may be for how full it is.
 
 An independent review of all of this, and what it would do: `docs/grammar-review.md`.
 
