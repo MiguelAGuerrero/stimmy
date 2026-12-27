@@ -698,6 +698,20 @@ Statement 50: an answer that settles calms more than one that stops short. Again
 
 Left for after: the trace, what stays of a touch, so that one thing changes at a time; the same again on other days; and other people.
 
+The owner, before rating it: "I feel like we just reinvented Stimmy." It is so: how a picture answers a touch is what the app's scenes do already. It is set aside, unrated. The purpose, in the owner's words: visual instruments that "transform a canvas to produce visually pleasing output", tools that "when played along its range of expression, can help produce visually pleasing aesthetics", and that "work together in unison". That a compass can be used as a brush does not count against it: it makes some outcomes easy that a brush makes hard.
+
+## Meeting (step 532)
+
+The owner: a compass only draws points a set distance from its anchor, so why not move the anchor while it draws? The rule is kept, and its range grows: with a pen that swings at an even pace, an anchor held still gives a circle, slow loops, as fast as the pen points, faster waves. Does that freedom lend itself to harmony with other instruments? And then: to be in harmony the score has to play them so that they do meet, as the discs and bars did when they were placed with care (Ways to mix, Tuning).
+
+`docs/mockups/meeting.html`. The compass draws one line, its anchor going in along a coil, from loops to points to wide arches and to rest on a circle. Eight drops, each larger than the one before but the last. Each opens so that its edge comes to the line where the pen is, as the pen gets there; the last opens round the circle, one of its rings on it. So they meet in place and in time. Neither player sees the other; whoever wrote the score knew both.
+
+The other version has the same line, and the same drops, sizes and moments, each off by one small distance (0.065 of half the canvas), too near and too far by turns. A and B, drawn by lot. Compass, Drop and Both are rated each by itself.
+
+Statement 52: two instruments are in harmony when their score has them meet. Against it: the version that misses is rated as high. It is a test of 46 too: Both against the better of the two alone. Not tested here: whether the anchor's freedom is what helps, for there is no part with a still anchor.
+
+The owner's next thought: where instruments line up was computed once ("Where they meet"), so work out which notes, as a chord or in order, reach those states. In part it is done here: each drop's place was computed from the compass's line.
+
 ## Every instrument so far, against the two tests
 
 The owner asked for all of them to be held to the refined definition: it can be played by itself, given ink; and what it puts on the canvas comes from its player and not from what is there (statement 45). Judged from their rules as written here, not by playing them again.

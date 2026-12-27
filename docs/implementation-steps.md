@@ -6215,3 +6215,7 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 ### Step 531: play a picture
 
 `docs/mockups/play-a-picture.html`: the reviewer's suggestions as a study (the owner): two finished pictures by the compass and the drop, played by touch, the answer going from the finger through its neighbors, each note moving as its instrument does, with two endings told only as A and B, and how tense one is before and after. See "Play a picture" in `docs/visual-grammar.md`. Checked at 390 px by tap, hold and drag: all comes back to rest, the endings' speeds are each other's in reverse, answers are kept when it is opened again. No answers yet.
+
+### Step 532: meeting
+
+`docs/mockups/meeting.html`: one score for a compass whose anchor travels as it draws and a drop, in which they meet in place and in time, and the same with every meeting missed by a little, told only as A and B (the owner: move the anchor while it draws; and harmony needs a score in which the instruments do meet). Play a picture (step 531) is set aside: it does what the app does. See "Meeting" in `docs/visual-grammar.md`. Checked at 390 px by touch: seven drops touch the line to within 0.001, all eight are off by 0.065 in the other, answers are kept. No answers yet.

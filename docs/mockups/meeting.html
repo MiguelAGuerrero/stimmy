@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Meeting</title>
+<meta name="claude:search" content="One score for two players, a compass whose anchor travels as it draws and a drop. In one version each drop opens until its edge reaches the line just as the pen gets there; in the other every meeting is missed by a little. Told apart as A and B.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Meeting").
+  The compass keeps its rule, ink always one distance from its anchor and a pen that swings at an even pace, and its anchor now travels: slowly it draws loops, as fast as the pen it draws points, faster it draws waves. The drop's edge arrives where the pen is, when it is there.
+  Neither player sees the other: the meetings are in the score, which was written knowing both. In the other version the same drops, of the same sizes and at the same moments, are each off by one small distance, half of them too near and half too far. Which letter is which is drawn by lot on each device and goes with the answers.
+-->
+<style>
+  :root { color-scheme: dark; --ground: #0a0b16; --ink: #ece8f4; --line: #45475f; --lit: #f0b03c; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; overflow-x: clip; }
+  main { max-width: 520px; margin: 0 auto; padding: 8px 16px 32px; }
+  h1 { font-size: 20px; line-height: 1.2; font-weight: 600; margin: 0 0 8px; }
+  #sheet { position: relative; aspect-ratio: 1; border: 1px solid var(--line); margin: 0 0 8px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #sheet canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #score { display: block; width: 100%; height: 88px; margin: 0 0 8px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .set { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 0 0 8px; align-items: center; }
+  .rate { grid-template-columns: 96px; }
+  button { font: inherit; color: inherit; background: none; border: 2px solid var(--line); border-radius: 12px; min-height: 48px; padding: 0 4px; cursor: pointer; touch-action: manipulation; }
+  button[aria-pressed=true] { background: var(--lit); border-color: var(--lit); color: #17130a; }
+  button:disabled { opacity: 0.35; cursor: default; }
+  button i { display: block; margin: 0 auto; border-radius: 50%; background: currentColor; }
+  p { margin: 0; min-height: 24px; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Meeting</h1>
+  <div id="sheet" role="img" aria-label="The canvas"><canvas id="light"></canvas></div>
+  <canvas id="score" role="slider" tabindex="0" aria-label="Score" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas>
+  <div class="set" id="which" role="group" aria-label="Version"></div>
+  <div class="set" id="show" role="group" aria-label="Show"></div>
+  <div class="set rate" id="good" role="group" aria-label="Feels good"><span>Feels good</span></div>
+  <div class="set"><button id="send" hidden>Send to Claude</button></div>
+  <p id="said" role="status"></p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id), TURN = Math.PI * 2, KEY = "meeting";
+const COLORS = { ember: [14, 46, 95], sea: [196, 160, 80], ice: [214, 190, 35] };
+let mine = { letter: "A", meets: Math.random() < 0.5 ? "A" : "B", show: "both", good: {} };
+try { mine = { ...mine, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* Begins as it is. */ }
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* Not kept. */ } };
+keep();
+
+// ---- the compass's part. The sheet runs from -1 to 1, down is up in numbers; time is counted in turns of the pen
+const FAR = 0.085, PACE = 1.9, LEADS = 1.2, OPENS = 1.7, REST = 3, OFF = 0.065;
+const WAY = [[-0.545, 0.437], [-0.627, 0.175], [-0.602, -0.084], [-0.481, -0.3], [-0.293, -0.441], [-0.074, -0.492], [0.134, -0.451], [0.3, -0.336], [0.398, -0.172], [0.42, 0.006], [0.37, 0.168], [0.264, 0.288], [0.129, 0.349], [-0.009, 0.349], [-0.126, 0.295], [-0.204, 0.206], [-0.234, 0.102], [-0.219, 0.005], [-0.169, -0.069], [-0.101, -0.109], [-0.031, -0.114], [0.025, -0.091], [0.058, -0.052]]; // Where the anchor is taken.
+const GOES = [0.18, 0.18, 0.2, 0.3, 0.55, 0.55, 0.55, 0.75, 0.75, 0.55, 0.3, 0.02, 0, 0]; // How far it goes in each turn, before all are fitted to the way.
+const TURNS = GOES.length, ENDS = LEADS + TURNS * PACE, LASTS = ENDS + REST;
+const line = (() => { // The way, smooth, measured along itself.
+  const at = (i) => WAY[Math.max(0, Math.min(WAY.length - 1, i))], out = [[...WAY[0], 0]];
+  for (let i = 0; i < WAY.length - 1; i++) for (let k = 1; k <= 60; k++) { const u = k / 60, p = [0, 1].map((d) => { const [a, b, c, e] = [at(i - 1)[d], at(i)[d], at(i + 1)[d], at(i + 2)[d]]; return 0.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - e) * u * u + (3 * b - a - 3 * c + e) * u ** 3); }), q = out.at(-1); out.push([...p, q[2] + Math.hypot(p[0] - q[0], p[1] - q[1])]); }
+  return out;
+})();
+const LONG = line.at(-1)[2], SUM = GOES.reduce((a, b) => a + b, 0);
+const speed = (n) => { const x = Math.max(0, Math.min(TURNS - 1.0001, n - 0.5)), i = Math.floor(x), u = x - i, e = u * u * (3 - 2 * u); return GOES[i] + (GOES[i + 1] - GOES[i]) * e; };
+const FINE = 90, gone = (() => { const out = [0]; for (let i = 0; i < TURNS * FINE; i++) out.push(out[i] + speed((i + 0.5) / FINE) / FINE); return out.map((v) => (v / out.at(-1)) * LONG); })();
+const anchor = (n) => { const x = Math.max(0, Math.min(TURNS, n)) * FINE, i = Math.min(gone.length - 2, Math.floor(x)), d = gone[i] + (gone[i + 1] - gone[i]) * (x - i); let a = 0, b = line.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (line[m][2] <= d) a = m; else b = m; } const u = (d - line[a][2]) / (line[b][2] - line[a][2] || 1); return [0, 1].map((k) => line[a][k] + (line[b][k] - line[a][k]) * u); };
+const pen = (n) => { const [x, y] = anchor(n), a = n * TURN; return [x + FAR * Math.cos(a), y + FAR * Math.sin(a)]; };
+const weight = (n) => { const x = n / TURNS; return (0.34 + 0.2 * Math.sin(TURN * n + 0.6)) * Math.min(1, x * 14, (1 - x) * 14); };
+
+// ---- the drop's part: [which side of the way, nearest which turn, how large, how many rings, color, and in if it lies inside the curve]. A drop meets the line where the pen is furthest to that side, along the same tangent. The last is round the anchor where it comes to rest, and one of its rings is the circle the pen draws there
+const MEETS = [[-1, 1.5, 0.06, 1, "ice"], [-1, 2.6, 0.08, 2, "sea"], [-1, 3.6, 0.1, 2, "ice"], [-1, 4.7, 0.125, 2, "sea"], [-1, 5.8, 0.15, 3, "ice"], [-1, 6.9, 0.18, 3, "sea"], [-1, 8, 0.21, 4, "ice"], [1, 12.6, 0.17, 2, "sea", "round"]];
+const heading = (n) => { const a = anchor(n - 0.01), b = anchor(n + 0.01); return Math.atan2(b[1] - a[1], b[0] - a[0]); };
+const DROPS = MEETS.map(([side, near, size, rings, color, within], i) => {
+  let best = near, least = 9; for (let n = Math.max(0.02, near - 0.5); n <= Math.min(TURNS - 0.02, near + 0.5); n += 0.002) { const off = Math.abs(Math.sin((n * TURN - heading(n) - side * (TURN / 4)) / 2)); if (off < least) { least = off; best = n; } }
+  const a = best * TURN, p = pen(best), way = within === "in" ? -1 : 1, put = (more) => (within === "round" ? anchor(TURNS).map((v, d) => v + (d ? 0.6 : 0.8) * more) : [p[0] + way * (size + more) * Math.cos(a), p[1] + way * (size + more) * Math.sin(a)]);
+  return { n: best, touch: p, size, rings, color, meets: put(0), misses: put(i % 2 ? OFF : -OFF), at: LEADS + best * PACE };
+});
+const meeting = () => mine.letter === mine.meets;
+
+// ---- the light: a sum. The line is laid by itself first, the most of its parts and not their sum, so it has no seams
+const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const rgb = (h, s, l = 60) => { const a = (s / 100) * Math.min(l / 100, 1 - l / 100); return [0, 8, 4].map((n) => { const k = (n + h / 30) % 12; return linear(l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))); }); };
+const TINTS = Object.fromEntries(Object.entries(COLORS).map(([name, [a, b, s]]) => [name, [rgb(a, s), rgb(b, s)]]));
+const gl = $("light").getContext("webgl2", { antialias: false, alpha: false, preserveDrawingBuffer: true });
+const sums = gl && (gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"));
+const made = (fragment, vertex) => { const p = gl.createProgram(); for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) { const s = gl.createShader(type); gl.shaderSource(s, `#version 300 es\nprecision highp float;\n${text}`); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); } gl.linkProgram(p); return { p, at: (name) => gl.getUniformLocation(p, name) }; };
+let ribbon, spot, over, seen, W = 0, kept = null, live = null, parts, box;
+const SEGMENTS = TURNS * FINE;
+if (sums) {
+  ribbon = made(`in vec2 at; flat in vec4 ends; flat in vec2 heavy; flat in float tint; out vec4 light; uniform vec3 one, two;
+    float line(float d, float w) { float wide = exp2((w - 0.5) * 3.2); return (0.45 + 0.8 * w) * (exp(-d * d / (0.0001 * wide)) + 0.22 * exp(-d * d / (0.0016 * wide))); }
+    void main() { vec2 way = ends.zw - ends.xy; float u = clamp(dot(at - ends.xy, way) / max(dot(way, way), 1e-9), 0.0, 1.0), w = mix(heavy.x, heavy.y, u); light = vec4(mix(one, two, tint) * line(length(at - ends.xy - way * u), w) * smoothstep(0.0, 0.08, w), 1.0); }`,
+    `layout(location = 0) in vec4 seg; layout(location = 1) in vec3 how; out vec2 at; flat out vec4 ends; flat out vec2 heavy; flat out float tint;
+    void main() { vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1), lo = min(seg.xy, seg.zw) - 0.13, hi = max(seg.xy, seg.zw) + 0.13; at = mix(lo, hi, c); ends = seg; heavy = how.xy; tint = how.z; gl_Position = vec4(at.x, -at.y, 0.0, 1.0); }`);
+  spot = made(`in vec2 at; out vec4 light; uniform vec2 middle; uniform vec3 one, two; uniform float wide, space, open, level; const float TURN = 6.28318530718;
+    void main() { float x = length(at - middle) / (space * open), last = wide / space + 0.5, wave = 0.5 + 0.5 * cos(TURN * x), u = clamp(x / last, 0.0, 1.0); light = vec4(mix(one, two, u) * (x < last ? wave * wave * (1.0 - 0.45 * u) * 0.5 : 0.0) * level, 1.0); }`,
+    `uniform vec4 box; out vec2 at; void main() { vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); at = mix(box.xy, box.zw, c); gl_Position = vec4(at.x, -at.y, 0.0, 1.0); }`);
+  over = made(`in vec2 at; out vec4 light; uniform sampler2D sum; void main() { light = vec4(texture(sum, at).rgb, 1.0); }`, `out vec2 at; void main() { vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); at = c; gl_Position = vec4(c * 2.0 - 1.0, 0.0, 1.0); }`);
+  seen = made(`in vec2 at; out vec4 color; uniform sampler2D sum;
+    void main() { vec3 c = max(vec3(0.0), texture(sum, at).rgb) * 1.5; float most = max(c.r, max(c.g, c.b)), shown = 1.0 - exp(-most); c = most > 0.0 ? c / most * shown : c; c = mix(c, vec3(shown), 0.35 * smoothstep(0.75, 1.0, shown));
+      c += vec3(0.0024, 0.0027, 0.0065); color = vec4(mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)), 1.0); }`,
+    `out vec2 at; void main() { vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); at = c; gl_Position = vec4(c * 2.0 - 1.0, 0.0, 1.0); }`);
+  box = gl.createVertexArray(); parts = gl.createVertexArray(); gl.bindVertexArray(parts); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  const data = new Float32Array(SEGMENTS * 7); for (let i = 0; i < SEGMENTS; i++) { const a = i / FINE, b = (i + 1) / FINE; data.set([...pen(a), ...pen(b), weight(a), weight(b), 0.5 - 0.5 * Math.cos(a * TURN)], i * 7); }
+  gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); for (const [k, many, from] of [[0, 4, 0], [1, 3, 16]]) { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, many, gl.FLOAT, false, 28, from); gl.vertexAttribDivisor(k, 1); }
+} else $("said").textContent = "This browser can't show this page";
+const sheetOf = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, W, W); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return { t, f }; };
+const inks = (p, color) => { const [one, two] = TINTS[color]; gl.uniform3fv(p.at("one"), one); gl.uniform3fv(p.at("two"), two); };
+// The picture at a moment is worked out from the score alone, so any moment can be gone to.
+function draw(t) {
+  const w = Math.round($("sheet").clientWidth * Math.min(2, devicePixelRatio)); if (!w) return;
+  if (w !== W) { for (const old of [live, kept]) if (old) { gl.deleteTexture(old.t); gl.deleteFramebuffer(old.f); } W = $("light").width = $("light").height = w; live = sheetOf(); kept = sheetOf(); }
+  gl.viewport(0, 0, W, W); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.clearColor(0, 0, 0, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, kept.f); gl.clear(gl.COLOR_BUFFER_BIT);
+  const many = Math.max(0, Math.min(SEGMENTS, Math.round(((t - LEADS) / PACE) * FINE)));
+  if (many && mine.show !== "drop") { gl.useProgram(ribbon.p); inks(ribbon, "ember"); gl.blendEquation(gl.MAX); gl.bindVertexArray(parts); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, many); gl.blendEquation(gl.FUNC_ADD); }
+  gl.bindVertexArray(box); gl.bindFramebuffer(gl.FRAMEBUFFER, live.f); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(over.p); gl.bindTexture(gl.TEXTURE_2D, kept.t); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  if (mine.show !== "arc") for (const d of DROPS) {
+    const x = Math.min(1, (t - d.at + OPENS) / OPENS); if (x <= 0) continue; const open = Math.max(0.02, 1 - (1 - x) ** 2), space = d.size / d.rings, reach = (d.size + space / 2) * open + 0.01, [X, Y] = meeting() ? d.meets : d.misses;
+    gl.useProgram(spot.p); inks(spot, d.color); gl.uniform4f(spot.at("box"), X - reach, Y - reach, X + reach, Y + reach); gl.uniform2f(spot.at("middle"), X, Y); for (const [name, v] of Object.entries({ wide: d.size, space, open, level: Math.min(1, x * 6) })) gl.uniform1f(spot.at(name), v); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.BLEND); gl.useProgram(seen.p); gl.bindTexture(gl.TEXTURE_2D, live.t); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+// ---- the score: above, how fast the compass's anchor goes; below, each drop as it opens, up to the moment it is full
+let at = LASTS, playing = false, was = 0, held = false;
+function readScore() {
+  const c = $("score"), k = Math.min(3, devicePixelRatio), w = Math.round(c.clientWidth * k), h = Math.round(c.clientHeight * k), g = c.getContext("2d"); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  g.fillStyle = "#12131f"; g.fillRect(0, 0, w, h); const X = (t) => (t / LASTS) * w, most = Math.max(...GOES);
+  g.globalAlpha = mine.show === "drop" ? 0.3 : 1; g.strokeStyle = "hsl(14 95% 68%)"; g.lineWidth = 2 * k; g.beginPath(); for (let i = 0; i <= 160; i++) { const n = (i / 160) * TURNS; g.lineTo(X(LEADS + n * PACE), h * 0.47 - (speed(n) / most) * h * 0.4); } g.stroke();
+  g.globalAlpha = mine.show === "arc" ? 0.3 : 1; for (const d of DROPS) { g.fillStyle = `hsl(${COLORS[d.color][0]} ${COLORS[d.color][2]}% 68%)`; const y = h * 0.76, r = d.size * h * 0.85, a = X(d.at - OPENS), b = X(d.at); g.beginPath(); g.moveTo(a, y); g.lineTo(b, y - r); g.lineTo(b, y + r); g.fill(); }
+  g.globalAlpha = 1; g.fillStyle = "#ece8f4"; g.fillRect(Math.min(w - 2 * k, X(at)), 0, 2 * k, h); c.setAttribute("aria-valuenow", String(Math.round((at / LASTS) * 100)));
+}
+const goTo = (e) => { const b = $("score").getBoundingClientRect(); at = Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)) * LASTS; };
+$("score").addEventListener("pointerdown", (e) => { $("score").setPointerCapture(e.pointerId); held = true; goTo(e); });
+$("score").addEventListener("pointermove", (e) => { if (held) goTo(e); });
+for (const kind of ["pointerup", "pointercancel"]) $("score").addEventListener(kind, () => { held = false; });
+$("score").addEventListener("keydown", (e) => { const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (by) { e.preventDefault(); at = Math.max(0, Math.min(LASTS, at + by * 0.6)); } });
+
+// ---- the controls
+const button = (into, text, what) => { const b = document.createElement("button"); if (text) b.textContent = text; b.addEventListener("click", () => { what(); $("said").textContent = ""; keep(); shown(); }); $(into).append(b); return b; };
+const pressed = [], choice = (into, text, is, what) => { const b = button(into, text, what); pressed.push([b, is]); return b; };
+const play = button("which", "Play", () => { playing = !playing; if (playing && at >= LASTS - 0.01) at = 0; });
+for (const letter of ["A", "B"]) choice("which", letter, () => mine.letter === letter, () => { mine.letter = letter; at = 0; playing = true; });
+for (const [kind, text] of [["arc", "Compass"], ["drop", "Drop"], ["both", "Both"]]) choice("show", text, () => mine.show === kind, () => { mine.show = kind; });
+const which = () => (mine.show === "arc" ? "compass" : `${mine.letter}, ${mine.show}`); // The compass plays the same in both.
+Array.from({ length: 5 }, (_, i) => { const b = choice("good", "", () => (mine.good[which()] ?? 0) > i, () => { mine.good[which()] = i + 1; }), dot = document.createElement("i"); dot.style.width = dot.style.height = `${10 + i * 5}px`; b.append(dot); b.setAttribute("aria-label", `${i + 1} of 5`); });
+function shown() { for (const [b, is] of pressed) b.setAttribute("aria-pressed", String(!!is())); play.textContent = playing ? "Stop" : "Play"; }
+function frame(ms) { const dt = Math.min(0.1, (ms - was) / 1000); was = ms; if (playing && !held) { at += dt; if (at >= LASTS) { at = LASTS; playing = false; shown(); } } draw(at); readScore(); requestAnimationFrame(frame); }
+$("light").addEventListener("webglcontextlost", (e) => e.preventDefault()); $("light").addEventListener("webglcontextrestored", () => location.reload());
+shown(); if (sums) requestAnimationFrame(frame);
+// For checking it from outside.
+window.study = { get mine() { return mine; }, DROPS, LASTS, LEADS, PACE, TURNS, FAR, LONG, pen, anchor, goes: (t) => { playing = false; at = t; shown(); }, set: (o) => { Object.assign(mine, o); shown(); } };
+(async () => {
+  let db = null; try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
+  if (!db) return;
+  $("send").hidden = false;
+  $("send").addEventListener("click", async () => { $("said").textContent = "Sending"; try { await db.doc(`answers/${Date.now()}`).set({ sent: new Date().toISOString(), meets: mine.meets, good: mine.good }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Not sent"; } });
+})();
+</script>
+</body>
+</html>
