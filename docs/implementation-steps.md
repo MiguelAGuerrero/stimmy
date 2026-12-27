@@ -6031,7 +6031,15 @@ Checked: type check, tests, build, and the whole journey across two scenes on an
 
 Checked: type check, tests (`test/scene-names.test.ts`), build, and on an emulated iPhone 13: a component kept from before, played by a tap in time, added to a new scene, answers at once, and after undo, redo and a reload. Not tried on a real phone.
 
-### Step 494: a plain group has no Slots (the owner: "Group has slots when it shouldn't have, and this UI looks broken")
+### Step 494: every shape starts as large as any other (the owner: "The circle shape was bigger than the solid ring by defaults which was so small in comparison. Ensure we have a normalized starting size for our shapes where they make sense")
+
+- **In a group**: a shape added to the scene was 120 px across, but one put in a group beside it was the library's default, 24 px. A group lays nothing out, so there was no room to fit it to and it was left as it was (`fill` in `web/ui/focus.ts`). With no room to fit, it is now as large as one added to the scene.
+- **By its box**: a size is from a circle's middle to its edge, to a square's corner, and a line's whole length, so the one number, 60, made a box 85 px wide, a triangle 104 and a line 60. `byItself` (`web/ui/compose.ts`) now measures the shape: the longer side of its box is 120 px, images too.
+- **As before**: what goes on a path or in a layout's slots is fitted to its room, and what was added already keeps its size.
+
+Checked: type check, tests (`test/compose.test.ts`: every shape and image offered), build, and on an emulated iPhone 13: a solid ring, a box and a line each added to a group with a circle in it. Not tried on a real phone.
+
+### Step 495: a plain group has no Slots (the owner: "Group has slots when it shouldn't have, and this UI looks broken")
 
 - **No Slots view on a plain group**, one copy laid out by nothing: slots are a layout's (`hasSlots`, `web/ui/layer-edits.ts`). One that was given something by its Slots before (a turn, a delay) keeps the view until that is taken away. A motion applied to a plain group opens Motions.
 - **The Slots picture is whole** at the drawer's middle height on a phone: the row of the layout and what it holds, over it, pushed its lower half under the tray, on layouts too. That row is not shown there; it is at the highest.
