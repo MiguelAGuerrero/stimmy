@@ -35,7 +35,7 @@ import { dropMachine, keepMachine, keptMachines } from "../kept-machines.ts";
 import { amountOf, boundsOf, calledOf, chartOf, countedOf, distinct, fromCounted, joined, portable, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, readingFrom, recipeFits, RECIPES, rectOf, runOf, selectorsFor, sideShown, sourceOf, toCounted, withCalled, withCopied, withMoved, withoutArrow, withoutChartState, wordsAt, type Counted, type Points, type Rect } from "./chart-edits.ts";
 import { partLabel } from "./compose.ts";
 import { el } from "./dom.ts";
-import { emptyLine } from "./empty-view.ts";
+import { emptyView } from "./empty-view.ts";
 import { oklchToHex } from "../render/colour.ts";
 import type { Knob } from "./entity-graph.ts";
 import { alike, drivenBy } from "./drives.ts";
@@ -184,7 +184,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   const board = svg("svg", { class: "chart-board", role: "group", "aria-label": "States" });
   /** What may be added, one line of it, swiped along: as many as there are never move the diagram, nor it them. */
   const pads = el("div", "chart-pads scroll-x");
-  /** With no states yet: where the diagram will be, as tall, so what is pressed to fill it stays where it is. */
+  /** With no states yet: what every empty view says (ui/empty-view.ts), a first state or one ready made. */
   const blank = el("div", "chart-blank");
   const panel = el("div", "chart-panel");
   const list = el("div", "chart-list");
@@ -1676,8 +1676,10 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     const along = pads.scrollLeft;
     pads.replaceChildren();
     const empty = Object.keys(chart.states).length === 0;
-    blank.replaceChildren(...(empty && at.none !== "" ? [emptyLine(at.none)] : []));
-    blank.hidden = !empty || opened() !== undefined;
+    /** Nothing at all here: the ways to add are the empty view's own, and the pads only what is ready made. */
+    const bare = empty && at.none !== "" && opened() === undefined;
+    blank.replaceChildren();
+    blank.hidden = !bare;
     if (opened() !== undefined) return;
     const mine = keptMachines();
     // Machines ready made and one's own: one chosen is put beside what is there, a diagram like any other, to be joined by arrows.
@@ -1690,9 +1692,9 @@ export function createStateChart(hooks: ChartHooks): StateChart {
       renderPads();
     }, "Ready made", icon("chev"));
     fold.setAttribute("aria-expanded", String(ready));
+    if (bare) blank.append(emptyView(at.none, { label: "Add a state", icon: "add", run: () => addState() }, fold));
     pads.append(
-      button("chart-item", undefined, () => addState(), icon("add"), "State"),
-      fold,
+      ...(bare ? [] : [button("chart-item", undefined, () => addState(), icon("add"), "State"), fold]),
       ...(!ready ? [] : [...Object.values(RECIPES).filter((recipe) => recipeFits(recipe, inputs)).map((recipe) =>
         button("focus-chip small", undefined, () => put(chartOf(recipe, inputs, subject.group === undefined ? undefined : recipe.label.toLowerCase())), recipe.label)),
       // One's own, each with its bin.

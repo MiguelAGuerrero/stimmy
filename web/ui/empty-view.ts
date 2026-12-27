@@ -11,17 +11,17 @@ export interface EmptyAction {
   readonly run: () => void;
 }
 
-/** `message` over a button for `action`, if there is one thing to do about it. */
-export function emptyView(message: string, action?: EmptyAction): HTMLElement {
+/** `message` over a button for `action`, if there is one thing to do about it; `other` is a quieter way beside it. */
+export function emptyView(message: string, action?: EmptyAction, other?: HTMLElement): HTMLElement {
   const view = el("div", "empty-view", el("p", "", message));
   if (action !== undefined) {
     const b = el("button", "", icon(action.icon), action.label);
     b.type = "button";
     b.addEventListener("click", action.run);
-    view.append(b);
+    view.append(other === undefined ? b : el("div", "empty-ways", b, other));
   }
   return view;
 }
 
-/** The same words where the ways to fill the view are already in it, under them. */
+/** The same words, in the same place, where the ways to fill the view are already in it, under them. */
 export const emptyLine = (message: string): HTMLElement => el("p", "empty-line", message);
