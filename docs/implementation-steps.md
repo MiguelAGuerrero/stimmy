@@ -6174,4 +6174,4 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 
 ### Step 521: the canvas is the instrument
 
-`docs/mockups/canvas-instrument.html`: the same shapes put four ways under one law, every touch playing all four (the owner: "the starting state of the canvas itself may in fact just be the shape of the instrument"). See "The canvas is the instrument" in `docs/visual-grammar.md`. Checked at 390 px: a hold with a drag, Play to its end, and all four back at rest. No answers yet.
+`docs/mockups/canvas-instrument.html`: the same shapes put four ways under one law, every touch playing all four (the owner: "the starting state of the canvas itself may in fact just be the shape of the instrument"). See "The canvas is the instrument" in `docs/visual-grammar.md`. Checked at 390 px: a hold with a drag, Play to its end, and all four back at rest. A switch, Returns, off, keeps what each touch leaves (the owner: a start alone is only a seed). No answers yet.

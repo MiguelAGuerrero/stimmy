@@ -36,7 +36,7 @@
   <canvas id="sheet" role="img" aria-label="Your picture"></canvas>
   <div class="set" id="pictures" role="group" aria-label="Picture"></div>
   <div class="rate"><span>Feels good</span><div class="set" id="good" role="group" aria-label="Feels good"></div></div>
-  <div class="set"><button id="play">Play</button></div>
+  <div class="set"><button id="returns">Returns</button><button id="play">Play</button></div>
   <div class="set"><button id="send" hidden>Send to Claude</button></div>
   <p id="said" role="status"></p>
 </main>
@@ -66,23 +66,24 @@ const BODIES = {
   Stream: body((g, k) => { const x = (k - 3.5) * 0.25; return { x, y: (g - 1) * 0.5 + flow(x), turn: 90 + (Math.atan(0.64 * Math.cos(3.2 * x + 0.6)) * 360) / TURN }; }),
   Scattered: body(free(29)),
 };
+// Its rest is where a shape goes back to: its own place, or, where the canvas keeps what is done to it, wherever it was left.
 // ---- one law for all of them. h is how far a shape is raised, x and y how far it is pushed; v, u and w how fast
 const BACK = 16, PASS = 42, LOSS = 2, WIDE = 0.17, STEP = 1 / 120;
 /** Each shape and the four nearest it, joined both ways. */
 const joined = (all) => { const pairs = new Set(); all.forEach((s, i) => all.map((t, j) => [Math.hypot(t.x - s.x, t.y - s.y), j]).filter(([, j]) => j !== i).sort((a, b) => a[0] - b[0]).slice(0, 4).forEach(([, j]) => pairs.add(Math.min(i, j) * 100 + Math.max(i, j)))); return [...pairs].map((p) => [Math.floor(p / 100), p % 100]); };
-const alive = Object.fromEntries(Object.entries(BODIES).map(([name, all]) => [name, { all, pairs: joined(all), now: all.map(() => ({ h: 0, x: 0, y: 0, v: 0, u: 0, w: 0 })) }]));
+const alive = Object.fromEntries(Object.entries(BODIES).map(([name, all]) => [name, { all, pairs: joined(all), now: all.map(() => ({ h: 0, x: 0, y: 0, v: 0, u: 0, w: 0, rest: [0, 0, 0] })) }]));
 /** How near a touch is to a shape, 1 on it. */
 const nearness = (s, at) => Math.exp(-(((s.x - at[0]) ** 2 + (s.y - at[1]) ** 2) / (2 * WIDE * WIDE)));
 const strike = (at) => { for (const { all, now } of Object.values(alive)) all.forEach((s, i) => { now[i].v += 17 * nearness(s, at); }); };
 function step(touches) {
   for (const { all, pairs, now } of Object.values(alive)) {
-    const push = now.map((n) => [-BACK * n.h - LOSS * n.v, -BACK * n.x - LOSS * n.u, -BACK * n.y - LOSS * n.w]);
-    for (const [i, j] of pairs) ["h", "x", "y"].forEach((k, d) => { const p = PASS * (now[j][k] - now[i][k]); push[i][d] += p; push[j][d] -= p; });
+    const push = now.map(({ h, x, y, v, u, w, rest }) => [BACK * (rest[0] - h) - LOSS * v, BACK * (rest[1] - x) - LOSS * u, BACK * (rest[2] - y) - LOSS * w]);
+    for (const [i, j] of pairs) ["h", "x", "y"].forEach((k, d) => { const p = PASS * (now[j][k] - now[j].rest[d] - now[i][k] + now[i].rest[d]); push[i][d] += p; push[j][d] -= p; });
     for (const { from, at } of touches) all.forEach((s, i) => { const g = 220 * nearness(s, from), n = now[i]; push[i][0] += g * (1 - n.h); push[i][1] += g * (at[0] - from[0] - n.x); push[i][2] += g * (at[1] - from[1] - n.y); });
-    now.forEach((n, i) => { n.v += push[i][0] * STEP; n.u += push[i][1] * STEP; n.w += push[i][2] * STEP; n.h += n.v * STEP; n.x += n.u * STEP; n.y += n.w * STEP; });
+    now.forEach((n, i) => { n.v += push[i][0] * STEP; n.u += push[i][1] * STEP; n.w += push[i][2] * STEP; n.h += n.v * STEP; n.x += n.u * STEP; n.y += n.w * STEP; n.rest = [n.h, n.x, n.y].map((at, d) => n.rest[d] + (mine.returns ? -n.rest[d] : Math.max(-0.7, Math.min(1.2, at)) - n.rest[d]) * 3 * STEP); });
   }
 }
-const energy = () => Math.max(...Object.values(alive).flatMap(({ now }) => now.map((n) => Math.abs(n.h) + Math.abs(n.x) + Math.abs(n.y) + 0.1 * (Math.abs(n.v) + Math.abs(n.u) + Math.abs(n.w)))));
+const energy = () => Math.max(...Object.values(alive).flatMap(({ now }) => now.map((n) => Math.abs(n.h - n.rest[0]) + Math.abs(n.x - n.rest[1]) + Math.abs(n.y - n.rest[2]) + (mine.returns ? Math.abs(n.rest[0]) + Math.abs(n.rest[1]) + Math.abs(n.rest[2]) : 0) + 0.1 * (Math.abs(n.v) + Math.abs(n.u) + Math.abs(n.w)))));
 function paint(canvas, { all, now }) {
   const w = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1)); if (!w) return;
   if (canvas.width !== w) canvas.width = canvas.height = w;
@@ -93,7 +94,7 @@ function paint(canvas, { all, now }) {
 const SCORE = [[0, 0, -0.6], [0.5, 0, 0.6], [1, -0.6, 0], [1.5, 0.6, 0], [2.4, -0.45, -0.45], [2.7, 0, 0], [3, 0.45, 0.45], [4.2, 0.55, -0.5, 0.25, -0.1]];
 let playing = null;
 // ---- the page
-let mine = { on: "Ring", good: {} }; try { mine = JSON.parse(localStorage.getItem(KEY)) ?? mine; } catch { /* Begins with the first. */ }
+let mine = { on: "Ring", good: {}, returns: true }; try { mine = JSON.parse(localStorage.getItem(KEY)) ?? mine; } catch { /* Begins with the first. */ }
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch { /* Kept for this visit only. */ } };
 const pictures = Object.keys(BODIES).map((name) => { const b = document.createElement("button"), c = document.createElement("canvas"); b.setAttribute("aria-label", name); b.append(c); b.addEventListener("click", () => { mine.on = name; keep(); shown(); }); $("pictures").append(b); return [b, name, c]; });
 const dots = Array.from({ length: 5 }, (_, i) => { const b = document.createElement("button"), dot = document.createElement("i"); dot.style.width = dot.style.height = `${10 + i * 5}px`; b.append(dot); b.setAttribute("aria-label", `${i + 1} of 5`); b.addEventListener("click", () => { mine.good[mine.on] = i + 1; keep(); shown(); }); $("good").append(b); return b; });
@@ -101,6 +102,7 @@ const hands = new Map(), spot = (event) => { const box = $("sheet").getBoundingC
 $("sheet").addEventListener("pointerdown", (event) => { $("sheet").setPointerCapture(event.pointerId); const at = spot(event); hands.set(event.pointerId, { from: at, at }); strike(at); wake(); });
 $("sheet").addEventListener("pointermove", (event) => { const hand = hands.get(event.pointerId); if (hand) hand.at = spot(event); });
 for (const kind of ["pointerup", "pointercancel"]) $("sheet").addEventListener(kind, (event) => hands.delete(event.pointerId));
+$("returns").addEventListener("click", () => { mine.returns = !mine.returns; keep(); shown(); wake(); });
 $("play").addEventListener("click", () => { playing = playing ? null : { t: 0, next: 0, held: null }; shown(); wake(); });
 function perform() {
   if (!playing) return [];
@@ -113,7 +115,7 @@ let last = 0, left = 0, awake = false;
 const wake = () => { if (awake) return; awake = true; last = performance.now(); requestAnimationFrame(frame); };
 function frame(t) { left += Math.min(0.05, Math.max(0, (t - last) / 1000)); last = t; while (left >= STEP) { step([...hands.values(), ...perform()]); left -= STEP; } draw(); awake = hands.size > 0 || !!playing || energy() > 0.002; if (awake) requestAnimationFrame(frame); }
 function shown() {
-  for (const [b, name] of pictures) b.setAttribute("aria-pressed", String(name === mine.on)); dots.forEach((b, i) => b.setAttribute("aria-pressed", String((mine.good[mine.on] ?? 0) >= i + 1))); $("play").textContent = playing ? "Stop" : "Play"; draw();
+  for (const [b, name] of pictures) b.setAttribute("aria-pressed", String(name === mine.on)); dots.forEach((b, i) => b.setAttribute("aria-pressed", String((mine.good[mine.on] ?? 0) >= i + 1))); $("returns").setAttribute("aria-pressed", String(mine.returns)); $("play").textContent = playing ? "Stop" : "Play"; draw();
 }
 addEventListener("resize", draw); shown();
 // For checking it from outside.
@@ -122,7 +124,7 @@ window.study = { get mine() { return mine; }, BODIES, alive, strike, step, energ
   let db = null; try { db = (await window.claude?.use("db")) ?? null; } catch { /* No sending here. */ }
   if (!db) return;
   $("send").hidden = false;
-  $("send").addEventListener("click", async () => { $("said").textContent = "Sending"; try { await db.doc(`answers/${Date.now()}`).set({ sent: new Date().toISOString(), good: Object.keys(BODIES).map((name) => ({ name, said: mine.good[name] ?? 0 })) }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Not sent"; } });
+  $("send").addEventListener("click", async () => { $("said").textContent = "Sending"; try { await db.doc(`answers/${Date.now()}`).set({ sent: new Date().toISOString(), returns: mine.returns, good: Object.keys(BODIES).map((name) => ({ name, said: mine.good[name] ?? 0 })) }); $("said").textContent = "Sent"; } catch { $("said").textContent = "Not sent"; } });
 })();
 }
 </script>
