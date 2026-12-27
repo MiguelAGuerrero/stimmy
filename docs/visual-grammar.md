@@ -547,6 +547,28 @@ Computed on one run of two strokes, a hold and seven random drags: symmetry (0 i
 
 Statement 38: what is played can be what is played next, for as long as one likes, where each change keeps strokes whole. Against it: the canvas gets worse the longer it is played, and is cleared rather than gone on with. Statement 39: a second player that hears one principle keeps a canvas well formed while the first plays freely. Against it: playing alone is rated as high.
 
+The owner on Two players: it did feel answered, but as call and response, one instrument played by two people, and nothing leaned into a score. So cooperation is possible; harmony was not shown. The reading taken: the second player had the same rule, the same phrase, and waited its turn. And the owner's question: particles and gestures may be two instruments, one rule each, so what is the harmony between them, and what does it look like in a score?
+
+## Brush and bend (step 525)
+
+`docs/mockups/brush-and-bend.html`. Two instruments that play at the same time.
+
+| | Brush | Bend |
+|---|---|---|
+| Rule | adds light, never moves any | moves light, never adds any |
+| Shape | its tip, a scatter of glowing particles | a round, soft push |
+| Input | where the hand goes, how fast | where the hand goes |
+| Range | every line, wide or narrow | every direction and length |
+| By itself | seen | nothing, on an empty canvas: it needs another before it, as an effect does |
+
+The brush's part is one stroke a bar for four bars. The bend's is three notes a bar, on the beats the brush is still sounding. A note of the bend is written against the brush, as an interval is: flat, it goes along the stroke it touches; upright, straight across it. Four pieces with the same brush, the same number of notes at the same times: Along, Across, Return (along, slanting, across, along again) and Loose (as many of each, in no order). Either part can be taken by hand; what is bent by hand is written into the score as it is played.
+
+Computed: how far particles end from the stroke as it was drawn, Along 0.019, Return 0.036, Loose 0.038, Across 0.060. So going along keeps a stroke's shape and going across changes it, and Return and Loose change it as much, which leaves only the order between them.
+
+Statement 40: two unlike instruments harmonize by how one's movement meets the other's mark, and a piece that goes across and comes back along is better than the same notes in no order. Against it: Loose is rated as high as Return. A reason for doubt: in the stream (step 522) turning the moons along the flow changed nothing for the owner.
+
+The owner then: what is the simplest transformation that gives the widest variety, and what are the classes of instruments, since the brush is the standard of expression but is not congruent with musical thinking. Proposed classes, by what they do to a canvas: add (the brush), turn, move, size, bend, copy, color. Turning is the one with something like notes: one number, the same turn always giving the same result, going back to where it began after a full turn as a scale does after an octave, sooner for a shape that repeats round its middle. Statement 41, not tested.
+
 ## How to try the six
 
 1. Sound off, half a minute each. Tap a finger on the table with it. Is there one beat to tap?

@@ -6187,3 +6187,7 @@ A document of its own, linked at the top of `docs/visual-grammar.md`: definition
 ### Step 524: two players
 
 `docs/mockups/two-players.html`: what is played on a canvas of glowing particles stays and is played again, alone or with a second player that hears balance or symmetry and answers with the phrase just played (the owner: what transforms the canvas has to be the output for further interaction, by one instrument or an ensemble). See "Two players" in `docs/visual-grammar.md`. Checked at 390 px, and with 60 gestures kept one after another. No answers yet.
+
+### Step 525: brush and bend
+
+`docs/mockups/brush-and-bend.html`: two unlike instruments on one canvas at the same time, one that only adds light and one that only moves it, with a score in which the bend's notes are written by how they meet the stroke; four pieces, and either part by hand (the owner: Two players was one instrument played by two people). See "Brush and bend" in `docs/visual-grammar.md`. Checked at 390 px: the four pieces to their end, and each part by hand. No answers yet.
