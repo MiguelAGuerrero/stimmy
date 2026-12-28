@@ -1,0 +1,265 @@
+<!doctype html>
+<!-- Light's part (step 554): Light, as in crossings.html, playing a part of eight beats that loops, written by touch while the canvas is arranged. See "Light's part" in docs/visual-grammar.md. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:search" content="light instrument, score, eight beats, loop, strike, swell, hold, rest, visual grammar">
+<title>Light's part</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #07080d; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding-bottom: 12px; }
+  canvas { display: block; width: min(100vw, calc(100vh - 230px)); aspect-ratio: 1; touch-action: none; }
+  .row { display: flex; gap: 6px; align-items: center; width: min(100vw - 16px, 420px); }
+  .row button { flex: 1; }
+  button { min-width: 0; height: 50px; border-radius: 14px; border: 2px solid transparent; background: #171923; color: #a9adbd; display: grid; place-items: center; padding: 0; touch-action: manipulation; -webkit-tap-highlight-color: transparent; font: 600 17px/1 system-ui, sans-serif; }
+  button svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  button[aria-pressed="true"] { color: #fff; border-color: #e9e4d8; }
+  .gap { flex: 0 0 8px; }
+  #part { gap: 4px; }
+  .beat { height: 78px; border-radius: 10px; grid-template-rows: 44px 1fr; overflow: hidden; position: relative; }
+  .beat svg { width: 100%; height: 40px; stroke: none; fill: #cdb98c; align-self: end; }
+  .beat b { font: 600 14px/1 system-ui, sans-serif; }
+  .beat.now { background: #3a3424; color: #ffe9bd; } .beat.now svg { fill: #ffe9bd; }
+  button:focus-visible { outline: 2px solid #8fb6ff; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="Discs"></canvas>
+<div class="row">
+  <button class="canvas" aria-label="Discs" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg></button>
+  <button class="canvas" aria-label="Bars" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M8 3l8 18M12 3v18M16 3L8 21"/></svg></button>
+  <button class="canvas" aria-label="Petals" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 12c-4-3-3-8 0-9 3 1 4 6 0 9zM12 12c4 3 3 8 0 9-3-1-4-6 0-9zM12 12c-3 4-8 3-9 0 1-3 6-4 9 0zM12 12c3-4 8-3 9 0-1 3-6 4-9 0z"/></svg></button>
+  <span class="gap"></span>
+  <button id="drift" aria-label="Shapes move" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 9c3-4 6-4 9 0s6 4 9 0M3 16c3-4 6-4 9 0s6 4 9 0"/></svg></button>
+</div>
+<div class="row" id="part"></div>
+<div class="row">
+  <button class="way" data-way="strike" aria-label="Strike"><svg viewBox="0 0 24 24"><path d="M4 20V4c2 9 7 14 16 16"/></svg></button>
+  <button class="way" data-way="swell" aria-label="Swell"><svg viewBox="0 0 24 24"><path d="M4 20c9-1 14-6 16-16v16"/></svg></button>
+  <button class="way" data-way="hold" aria-label="Hold"><svg viewBox="0 0 24 24"><path d="M4 20V9h16v11"/></svg></button>
+  <button class="way" data-way="rest" aria-label="Rest"><svg viewBox="0 0 24 24"><path d="M4 20h16"/></svg></button>
+  <span class="gap"></span>
+  <button class="level" data-level="2" aria-label="2 shapes or more">2</button>
+  <button class="level" data-level="3" aria-label="3 shapes or more">3</button>
+  <button class="level" data-level="4" aria-label="4 shapes or more">4</button>
+</div>
+<script>
+const canvas = document.getElementById("scene");
+const gl = canvas.getContext("webgl2", { antialias: false, alpha: false });
+const ONE = 0.24, COUNT = 6, LOOP = 36, TURN = Math.PI * 2;
+const DISC = 0, BAR = 1, PETALS = 2;
+
+// The canvases: plain shapes on paths that repeat a whole number of times in one loop, so that they meet in
+// passing and all together once. None of them knows of the light.
+const swing = (times, angle, far) => (t) => {
+  const s = Math.sin(TURN * times * t) * far;
+  return { x: Math.cos(angle) * s, y: Math.sin(angle) * s, turn: 0 };
+};
+const CANVASES = [
+  { name: "Discs", shapes: [
+    { kind: DISC, size: [0.40, 0], ink: [0.12, 0.22, 0.62], at: swing(2, 0.25, 0.62) },
+    { kind: DISC, size: [0.34, 0], ink: [0.60, 0.13, 0.30], at: swing(3, 1.40, 0.60) },
+    { kind: DISC, size: [0.28, 0], ink: [0.09, 0.45, 0.45], at: swing(4, 2.45, 0.68) },
+    { kind: DISC, size: [0.22, 0], ink: [0.66, 0.32, 0.08], at: swing(5, 0.80, 0.70) },
+    { kind: DISC, size: [0.16, 0], ink: [0.36, 0.16, 0.62], at: swing(6, 1.95, 0.72) },
+  ] },
+  { name: "Bars", shapes: [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5].map((k, i) => ({
+    kind: BAR, size: [0.085, 0.72],
+    ink: [[0.62, 0.14, 0.26], [0.64, 0.30, 0.08], [0.42, 0.40, 0.14], [0.10, 0.44, 0.40], [0.12, 0.26, 0.60], [0.40, 0.15, 0.55]][i],
+    at: (t) => ({ x: Math.sin(TURN * (i + 2) * t) * 0.62, y: 0, turn: k * 0.17 }),
+  })) },
+  { name: "Petals", shapes: [[1, 0.92], [-2, 0.78], [4, 0.64], [-5, 0.50]].map(([times, far], i) => ({
+    kind: PETALS, size: [far, 0],
+    ink: [[0.14, 0.22, 0.60], [0.56, 0.12, 0.36], [0.10, 0.42, 0.44], [0.64, 0.32, 0.10]][i],
+    at: (t) => ({ x: 0, y: 0, turn: TURN * times * t / 6 * 2 }),
+  })) },
+];
+
+const VERTEX = `#version 300 es
+out vec2 uv; void main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0; uv = p; gl_Position = vec4(p * 2.0 - 1.0, 0, 1); }`;
+const HEAD = `#version 300 es
+precision highp float; in vec2 uv; out vec4 color;
+`;
+// The picture: every shape see-through, flat, as bright as any other, and added to what is beneath it. So how bright a place is
+// says how many shapes cross there.
+const PICTURE = HEAD + `
+uniform vec4 place[${COUNT}]; uniform vec4 form[${COUNT}]; uniform vec3 ink[${COUNT}]; uniform float px;
+float away(vec2 p, vec4 f) {
+  if (f.x < 0.5) return length(p) - f.y;
+  if (f.x < 1.5) { vec2 q = abs(p) - vec2(0.0, f.z - f.y); return length(vec2(q.x, max(q.y, 0.0))) - f.y; }
+  float part = 1.0471976, a = mod(atan(p.x, p.y) + part * 0.5, part) - part * 0.5, r = length(p);
+  vec2 q = vec2(abs(sin(a) * r), cos(a) * r - f.y * 0.56); float h = f.y * 0.44, w = f.y * 0.105;
+  float R = (h * h + w * w) / (2.0 * w); // A petal is where two circles cross.
+  return length(q + vec2(R - w, 0.0)) - R;
+}
+void main() {
+  vec2 p = uv * 2.0 - 1.0; vec3 sum = vec3(0); 
+  for (int i = 0; i < ${COUNT}; i++) {
+    if (place[i].w <= 0.0) continue;
+    float c = cos(place[i].z), s = sin(place[i].z); vec2 q = p - place[i].xy; q = vec2(c * q.x + s * q.y, c * q.y - s * q.x);
+    float d = away(q, form[i]), in_ = smoothstep(px, -px, d);
+    sum += ink[i] * in_;
+  }
+  color = vec4(sum, 1);
+}`;
+// Light reads that picture and nothing else. It plays where the picture is at least as bright as its threshold, and nowhere else.
+const READ = HEAD + `
+uniform sampler2D picture; uniform float threshold;
+void main() {
+  vec3 c = texture(picture, uv).rgb; float bright = (c.r + c.g + c.b) / 3.0 / ${ONE};
+  color = vec4(smoothstep(threshold - 0.5, threshold - 0.2, bright));
+}`;
+const SHOW = HEAD + `
+uniform sampler2D picture, source; uniform float note, veil;
+float grain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+void main() {
+  vec3 c = texture(picture, uv).rgb, ground = vec3(0.012, 0.014, 0.026) * (1.3 - length(uv - 0.5));
+  float s = texture(source, uv).r, deep = textureLod(source, uv, 4.5).r; // Fuller toward the middle of a crossing.
+  vec3 v = ground + c * 0.62 + s * note * (c * (2.2 + 3.4 * deep) + 0.25 * deep);
+  float top = max(v.r, max(v.g, v.b)), kept = 1.0 - exp(-top * 1.25); // Bright without losing its colour.
+  v = mix(v / max(top, 0.0001) * kept, vec3(kept), 0.75 * smoothstep(0.9, 5.0, top)); v = pow(v * veil, vec3(0.86));
+  color = vec4(v + (grain(gl_FragCoord.xy) - 0.5) / 200.0, 1);
+}`;
+
+function program(fragment) {
+  const p = gl.createProgram();
+  for (const [type, text] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, fragment]]) {
+    const s = gl.createShader(type); gl.shaderSource(s, text); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    gl.attachShader(p, s);
+  }
+  gl.linkProgram(p);
+  const where = new Map();
+  return { p, at: (name) => { if (!where.has(name)) where.set(name, gl.getUniformLocation(p, name)); return where.get(name); } };
+}
+const picture = program(PICTURE), read = program(READ), show = program(SHOW);
+gl.bindVertexArray(gl.createVertexArray());
+const half = gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float");
+
+function target(size, mips) {
+  const texture = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texStorage2D(gl.TEXTURE_2D, mips ? Math.log2(size) + 1 : 1, half ? gl.RGBA16F : gl.RGBA8, size, size);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const frame = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  return { texture, frame, size, mips };
+}
+const drawn = target(1024, true), found = target(512, true);
+
+function draw(shader, to, textures, set) {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, to ? to.frame : null);
+  gl.viewport(0, 0, to ? to.size : canvas.width, to ? to.size : canvas.height);
+  gl.useProgram(shader.p);
+  Object.entries(textures).forEach(([name, from], i) => {
+    gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, from.texture); gl.uniform1i(shader.at(name), i);
+  });
+  set?.(shader.at); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  if (to?.mips) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, to.texture); gl.generateMipmap(gl.TEXTURE_2D); }
+}
+
+// Light's part: eight beats, each a way to play it and a threshold, the fewest shapes that must cross for it to be seen.
+// The same way twice running is one longer note, so three swells are one swell of three beats.
+const BEAT = 0.75, BEATS = 8;
+const part = [["strike", 2], ["hold", 2], ["rest", 2], ["strike", 3], ["strike", 3], ["swell", 4], ["swell", 3], ["swell", 2]].map(([way, level]) => ({ way, level }));
+const HELD = 0.55;
+function runOf(i) { // Where a beat is in its note, and how many beats that note has. A note does not go over the end of the part.
+  let from = i, to = i; const { way } = part[i];
+  while (from > 0 && part[from - 1].way === way) from--;
+  while (to < BEATS - 1 && part[to + 1].way === way) to++;
+  return { at: i - from, of: to - from + 1 };
+}
+const smooth = (x) => x * x * (3 - 2 * x);
+
+const study = window.study = { t: 1 / 6, at: 0, next: 0, veil: 0, time: 6, level: 0, from: 0, threshold: 2, drift: true, chosen: 0, beat: -1, part, running: true, step, render };
+// A shape in hand goes where the finger is; let go, it drifts back to its path.
+const moved = Array.from({ length: COUNT }, () => ({ x: 0, y: 0 })), hands = new Map();
+const placeOf = (i) => { const p = CANVASES[study.at].shapes[i].at(study.t); return { x: p.x + moved[i].x, y: p.y + moved[i].y, turn: p.turn }; };
+
+function step(dt) {
+  if (study.drift) study.t = (study.t + dt / LOOP) % 1;
+  study.time += dt;
+  const beats = study.time / BEAT, i = Math.floor(beats) % BEATS, p = beats % 1, { way, level } = part[i];
+  if (i !== study.beat) { study.beat = i; if (runOf(i).at === 0) study.from = study.level; if (way === "strike") study.from = study.level; }
+  study.threshold += (level - study.threshold) * (1 - Math.exp(-dt * 22));
+  if (way === "strike") study.level = p < 0.07 ? study.from + (1.2 - study.from) * smooth(p / 0.07) : 1.2 * Math.pow(1 - (p - 0.07) / 0.93, 2.2);
+  else if (way === "swell") { const run = runOf(i), q = (run.at + p) / run.of; study.level = study.from * Math.pow(1 - q, 3) + Math.pow(q, 1.7); }
+  else study.level += ((way === "hold" ? HELD : 0) - study.level) * (1 - Math.exp(-dt * 9));
+  if (study.next !== study.at) {
+    study.veil = Math.max(0, study.veil - dt * 3);
+    if (study.veil === 0) { study.at = study.next; hands.clear(); moved.forEach((m) => { m.x = m.y = 0; }); }
+  } else study.veil = Math.min(1, study.veil + dt * 2);
+  const held = new Set();
+  for (const hand of hands.values()) {
+    held.add(hand.shape); const path = CANVASES[study.at].shapes[hand.shape].at(study.t), m = moved[hand.shape], k = 1 - Math.exp(-dt * 16);
+    m.x += (hand.x - hand.dx - path.x - m.x) * k; m.y += (hand.y - hand.dy - path.y - m.y) * k;
+  }
+  if (study.drift) moved.forEach((m, i) => { if (!held.has(i)) { const k = Math.exp(-dt * 1.1); m.x *= k; m.y *= k; } });
+}
+
+const even = (ink) => { const k = 3 * ONE / (ink[0] + ink[1] + ink[2]); return ink.map((v) => v * k); };
+const place = new Float32Array(COUNT * 4), form = new Float32Array(COUNT * 4), ink = new Float32Array(COUNT * 3);
+function render() {
+  const shapes = CANVASES[study.at].shapes; place.fill(0);
+  shapes.forEach((shape, i) => { const p = placeOf(i); place.set([p.x, p.y, p.turn, 1], i * 4); form.set([shape.kind, ...shape.size], i * 4); ink.set(even(shape.ink), i * 3); });
+  draw(picture, drawn, {}, (at) => { gl.uniform4fv(at("place"), place); gl.uniform4fv(at("form"), form); gl.uniform3fv(at("ink"), ink); gl.uniform1f(at("px"), 0.0022); });
+  draw(read, found, { picture: drawn }, (at) => gl.uniform1f(at("threshold"), study.threshold));
+  draw(show, null, { picture: drawn, source: found }, (at) => {
+    gl.uniform1f(at("note"), study.level);
+    gl.uniform1f(at("veil"), study.veil * study.veil * (3 - 2 * study.veil));
+  });
+}
+
+function fit() { const size = Math.min(1100, Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2))); if (canvas.width !== size) canvas.width = canvas.height = size; }
+new ResizeObserver(fit).observe(canvas); fit();
+let last = 0;
+function frame(now) { if (study.running) { step(Math.min(0.05, (now - last) / 1000 || 0.016)); render(); cells.forEach((b, i) => b.classList.toggle("now", i === study.beat)); } last = now; requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+
+const pointOf = (e) => { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * 2 - 1, y: 1 - (e.clientY - r.top) / r.height * 2 }; };
+// How far a finger is from a shape, in the shape's own terms: a small shape under the finger is chosen over a large one.
+function farFrom(i, at) {
+  const { kind, size } = CANVASES[study.at].shapes[i], p = placeOf(i), x = at.x - p.x, y = at.y - p.y;
+  if (kind === BAR) return Math.abs(Math.cos(p.turn) * x + Math.sin(p.turn) * y);
+  const d = Math.hypot(x, y); return kind === DISC ? Math.max(0, d - size[0]) * 4 + size[0] * 0.3 + d * 0.1 : Math.abs(d - size[0] * 0.8);
+}
+canvas.addEventListener("pointerdown", (e) => {
+  const at = pointOf(e), taken = new Set([...hands.values()].map((h) => h.shape));
+  const free = CANVASES[study.at].shapes.map((_, i) => i).filter((i) => !taken.has(i)); if (!free.length || study.next !== study.at) return;
+  const shape = free.reduce((a, b) => farFrom(b, at) < farFrom(a, at) ? b : a), p = placeOf(shape), near = CANVASES[study.at].shapes[shape];
+  const inside = near.kind === DISC ? Math.hypot(at.x - p.x, at.y - p.y) < near.size[0] : true;
+  canvas.setPointerCapture(e.pointerId); hands.set(e.pointerId, { shape, ...at, dx: inside ? at.x - p.x : 0, dy: inside ? at.y - p.y : 0 });
+});
+canvas.addEventListener("pointermove", (e) => { const hand = hands.get(e.pointerId); if (hand) Object.assign(hand, pointOf(e)); });
+for (const type of ["pointerup", "pointercancel"]) canvas.addEventListener(type, (e) => hands.delete(e.pointerId));
+const buttons = [...document.querySelectorAll(".canvas")], drift = document.getElementById("drift");
+buttons.forEach((b, i) => b.addEventListener("click", () => { study.next = i; canvas.setAttribute("aria-label", CANVASES[i].name); buttons.forEach((o) => o.setAttribute("aria-pressed", o === b)); }));
+// With the shapes still, each stays where it is put.
+drift.addEventListener("click", () => { study.drift = !study.drift; drift.setAttribute("aria-pressed", study.drift); });
+
+const row = document.getElementById("part"), ways = [...document.querySelectorAll(".way")], levels = [...document.querySelectorAll(".level")];
+const cells = part.map((_, i) => { const b = document.createElement("button"); b.className = "beat"; b.addEventListener("click", () => { study.chosen = i; showPart(); }); row.append(b); return b; });
+const heightIn = (i, p) => {
+  const { way } = part[i], run = runOf(i);
+  return way === "strike" ? Math.min(1, p / 0.05) * Math.pow(1 - p, 2.2) * 1.05 : way === "swell" ? Math.pow((run.at + p) / run.of, 1.7) : way === "hold" ? HELD : 0.03;
+};
+function showPart() {
+  cells.forEach((b, i) => {
+    const line = Array.from({ length: 21 }, (_, k) => `${k * 2} ${(39 - 36 * Math.min(1, heightIn(i, k / 20))).toFixed(1)}`).join("L"), { way, level } = part[i];
+    b.innerHTML = `<svg viewBox="0 0 40 40" preserveAspectRatio="none"><path d="M0 40L${line}L40 40Z"/></svg><b>${way === "rest" ? "" : level}</b>`;
+    b.setAttribute("aria-label", `Beat ${i + 1}, ${way}${way === "rest" ? "" : `, ${level} shapes`}`); b.setAttribute("aria-pressed", i === study.chosen);
+  });
+  const { way, level } = part[study.chosen];
+  ways.forEach((b) => b.setAttribute("aria-pressed", b.dataset.way === way)); levels.forEach((b) => b.setAttribute("aria-pressed", way !== "rest" && Number(b.dataset.level) === level));
+}
+ways.forEach((b) => b.addEventListener("click", () => { part[study.chosen].way = b.dataset.way; showPart(); }));
+levels.forEach((b) => b.addEventListener("click", () => { const beat = part[study.chosen]; beat.level = Number(b.dataset.level); if (beat.way === "rest") beat.way = "strike"; showPart(); }));
+showPart();
+study.moved = moved; study.hands = hands;
+</script>
+</body>
+</html>

@@ -928,6 +928,27 @@ As first made, light went out from a crossing over the shapes round it. The owne
 
 Statement 71: an instrument that plays all the time, and is seen only when the canvas lets it be, is felt as keeping time through the gaps. Against it: each crossing seems to blink by itself, with no beat that goes on between them. What it cannot say: whether designs emerge in general, for the paths were chosen so that everything meets.
 
+## Light's part (step 554)
+
+`docs/mockups/light-score.html`. The owner found Crossings much better, and arranging the canvas so that light comes out a technique; and asked where rules and triggers, setting and looping them, and playing a score over a scene fit, and whether a light builds up, swells, sustains, releases or attacks.
+
+Proposed: four jobs. Building an instrument, where rules and triggers belong; arranging the canvas, which decides what can be heard; playing a note, where attack, swell, sustain and release are; and writing the score, where a build-up is, since it takes many notes.
+
+So Light has a part of eight beats that loops, changed by touch as it plays. A beat is a strike, a swell, a hold or a rest, with a threshold. The same way twice running is one longer note: three swells are one swell of three beats, its threshold falling from four to two as it opens. The shapes can be set still, and each then stays where it is put.
+
+Statement 72: a part that loops can be written while the canvas is arranged, and the two are felt as one performance. Against it: it takes the eyes off the canvas, or the part is not seen in what happens there.
+
+### Instruments by their shape
+
+The owner then asked to define the instruments, their range of expression and their shape. Proposed, with only Light built; a shape is how the effect rises, stays and fades. Each works on any canvas and is silent where there is nothing for it.
+
+| Instrument | Does | Needs | Notes | Shape | Cannot |
+|---|---|---|---|---|---|
+| Light | brightens where it is brightest | shapes that cross | how many must cross | any: quick or slow to rise, stays while held, fades | move anything |
+| Ripple | one ring out from a point; what it passes is pushed and settles | something to pass through | how wide the ring is | rises at once, never stays, fades as it travels | hold |
+| Current | carries what is there the way it already runs | shapes with a direction | how far it carries | slow to rise, stays while held, coasts | strike |
+| Trace | leaves the outline of what moves | something moving | how long an outline is kept | builds up by itself, stays, let go at once | start loud |
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.

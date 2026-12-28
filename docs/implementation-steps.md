@@ -6283,3 +6283,7 @@ Figure and chords had no range of expression and nothing new in it. `docs/mockup
 ### Step 553: only the crossings light, from a threshold up
 
 `docs/mockups/crossings.html`, as the owner asked: light stays inside the crossings, and plays only where at least two, three or four shapes cross, as chosen. Checked by stills of all three canvases at each threshold and by touch at 390 px.
+
+### Step 554: a part for Light, and instruments by their shape
+
+`docs/mockups/light-score.html`: Light plays eight beats that loop, each a strike, swell, hold or rest with a threshold, changed as it plays; shapes can be set still and arranged. Four instruments defined by how their effect rises, stays and fades (Light, Ripple, Current, Trace; the last three not built), in `docs/visual-grammar.md`. Checked by stills over two passes of the part and by touch at 390 px. No answers yet.
