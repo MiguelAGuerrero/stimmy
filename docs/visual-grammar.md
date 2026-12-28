@@ -890,6 +890,12 @@ The beat is 92 a minute, with a little swing. The form: the kick alone, the beat
 
 Statement 69: a beat that repeats, in one part of a picture, lets a phrase in another part be followed as a melody. Against it: the drums and the phrase are one busy thing, the phrase is as easily followed with the drums left out, or nothing is felt at the return of everything. What it cannot say: whether it is the picture that pleases and not the playing; to leave all five out leaves the picture, still beautiful, to compare. Nothing in it is played by hand, and there is one canvas and no passage to another.
 
+What was said of it: "Again, this just feels like stimmy"; each frame must be complete and satisfying to look at, driven by a narrative and by knowing the scenery as something seen in real life. To change a property of a component is not an instrument.
+
+## Weather (step 550, stopped)
+
+`docs/mockups/weather.html`, unfinished. A lake that looks real, in one shader, with two instruments that are causes (wind, light) and six states that can only follow one another as they would. The owner stopped it before it was shown: wind and light over a lake do not carry over to another scene, so they are not instruments, and do not follow a clear visual grammar. What is asked of an instrument is now three things: it works on any canvas; it does more than set a property of a component; and each frame it leaves is whole. The lake can still be one of the canvases. Its rules for what follows what are the lake's, and no grammar.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Weather</title>
+<meta name="claude:search" content="A mountain lake that looks real, played by touch, silent. Two instruments, wind and light, are causes that the whole place answers; six states, night, dawn, grey, storm, hush and gold, follow one another by what could really happen.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Weather").
+  The canvas is a place that looks real: a lake among mountains, a line of firs, a boat at rest. An instrument is a cause and not a property, and everything in the place answers it as it would.
+    Wind   (a hand that goes across) darkens the water where it passes, breaks the reflections, rocks the boat, drives the cloud and gathers it.
+    Light  (a hand held still) opens the cloud over it: a shaft, a patch of sun on the mountains and the water, mist lit up, and in time the cloud is gone.
+  The place has six states, each a whole picture (`AIRS`), and `FOLLOWS` says which can come of which and by what. Let go half way and it goes on to the nearer. A storm wears itself out and leaves mist, and only light after rain makes gold. As a state comes a long wave goes out from the far shore.
+  Play is the same two causes written down (`DO`), worked by the same rules.
+-->
+<style>
+  :root { color-scheme: dark; } * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0c1016; color: #f4efe6; font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  canvas { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: pointer; }
+  button { position: fixed; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); width: 48px; height: 48px; border: 0; border-radius: 50%; background: #0c101680; color: inherit; display: grid; place-items: center; cursor: pointer; touch-action: manipulation; } svg { width: 20px; height: 20px; fill: currentColor; }
+  :focus-visible { outline: 2px solid #f4efe6; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<canvas id="scene" role="img" aria-label="A lake among mountains"></canvas>
+<button id="play"></button>
+<script id="shader" type="x-shader/x-fragment">
+precision highp float;
+uniform vec2 size; uniform float time; // Seconds into the piece.
+uniform vec3 zenith, low, sunInk, cloudInk; uniform vec2 sun; uniform float cover, mist, wind, wet, warm; // The air. sun: across, up.
+uniform vec4 beam; // The light: across, how much, how wide, how far down the lake.
+uniform vec4 swells[4]; uniform vec4 gusts[4]; uniform float lift, tip, bolt, drift; // swells: how far off, how much. gusts: across, off, how much, how large.
+float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+const mat2 M = mat2(1.6, 1.2, -1.2, 1.6);
+float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 6; i++) { s += a * noise(p); p = M * p; a *= 0.5; } return s; }
+float fbm3(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 3; i++) { s += a * noise(p); p = M * p; a *= 0.5; } return s; }
+float ridge(vec2 p) { float a = 0.5, s = 0.0, w = 1.0; for (int i = 0; i < 6; i++) { float n = 1.0 - abs(2.0 * noise(p) - 1.0); n *= n; s += a * n * w; w = clamp(n * 1.6, 0.0, 1.0); p = M * p; a *= 0.5; } return s; }
+
+vec3 sunDir() { return normalize(vec3(sun.x, sun.y, -1.0)); }
+vec3 sky(vec3 d, float rough) {
+  float y = max(d.y, 0.0); vec3 s = sunDir(); float near = max(dot(d, s), 0.0);
+  vec3 c = mix(low, zenith, 1.0 - exp(-y * 4.2)); c += sunInk * (0.35 * pow(near, 7.0) + 0.5 * pow(near, 60.0)) * (1.0 - 0.6 * cover);
+  c += sunInk * 9.0 * smoothstep(0.99955, 0.9998, near) * (1.0 - rough) * pow(1.0 - cover, 1.5) * (1.0 - smoothstep(0.75, 0.9, cover));
+  vec2 p = d.xz / (y + 0.16) * 1.15 + vec2(drift, time * 0.004); vec2 q = p + 0.55 * vec2(fbm3(p * 1.3 + 3.1), fbm3(p * 1.3 + 8.4)); // Cloud on a ceiling, so it draws together at the horizon.
+  float n = fbm(q * vec2(0.9, 1.5)), edge = mix(0.66, 0.24, cover), thick = smoothstep(edge, edge + 0.34, n); vec2 to = normalize(vec2(s.x, s.z) + 1e-4) * 0.16; float ahead = smoothstep(edge, edge + 0.4, fbm3((q + to) * vec2(0.9, 1.5)) + 0.06), lit = clamp(1.0 - 0.95 * ahead + 0.35 * (1.0 - thick), 0.0, 1.0);
+  vec3 dark = cloudInk * (0.5 + 0.9 * (1.0 - n)), bright = mix(cloudInk * 1.5, low * 0.6 + sunInk * (0.75 + 0.9 * pow(near, 4.0)), 0.85 - 0.6 * cover); vec3 k = mix(dark, bright, lit * lit * (1.0 - 0.45 * cover)); k += sunInk * 0.5 * beam.y * exp(-pow((d.x / -min(d.z, -0.05) - beam.x) / 0.35, 2.0)) * smoothstep(0.05, 0.4, y) * smoothstep(0.95, 0.3, y) * lit; // Where the cloud is broken it is brighter.
+  c = mix(c, k, thick * smoothstep(0.0, 0.10, y + 0.02) * 0.94); return c + vec3(0.55, 0.6, 0.8) * bolt * (0.25 + thick) * exp(-pow((d.x + 0.35) * 1.6, 2.0));
+}
+float firs(float x) { float h = 0.0; for (int k = 0; k < 2; k++) { float scale = k == 0 ? 46.0 : 71.0, i = floor(x * scale), f = fract(x * scale) - 0.5, r = hash(vec2(i, 7.0 + float(k))), tall = 0.018 + 0.034 * r * r + 0.014 * noise(vec2(x * 5.0, 2.0)); float at = (hash(vec2(i, 3.0)) - 0.5) * 0.4, off = abs(f - at); h = max(h, tall * (1.0 - off * 2.3) ); } return h; }
+float fir(vec2 p) { // Firs as they stand: a spire, its branches in steps.
+  float found = 0.0; for (int k = 0; k < 3; k++) { float fk = float(k), scale = 34.0 + 17.0 * fk, i = floor(p.x * scale + fk * 0.37); for (int j = -1; j <= 1; j++) { float n = i + float(j), r = hash(vec2(n, 7.0 + fk)), tall = (0.022 + 0.040 * r) * (0.65 + 0.8 * noise(vec2(n / scale * 3.0, 5.0))), at = (n + 0.5 + 0.5 * (hash(vec2(n, 3.0 + fk)) - 0.5) - fk * 0.37) / scale; float up = p.y / tall; if (up > 1.0) continue; float step_ = fract(up * (7.0 + 4.0 * r)), wide = (1.0 - up) * (0.23 + 0.05 * r) * tall * (0.55 + 0.75 * (1.0 - step_)) + 0.0004; found = max(found, smoothstep(wide + 0.0009, wide - 0.0002, abs(p.x - at))); } } return found;
+}
+vec3 land(vec3 d, vec3 back, bool still) { // The mountains and the far shore, over what is behind them.
+  float x = d.x / -d.z, y = d.y / -d.z; vec3 c = back, haze = mix(low, cloudInk * 1.6, 0.35 + 0.35 * cover), s = sunDir(); float day = dot(sunInk, vec3(0.33)); if (d.z > -0.05) return back;
+  float spot = beam.y * exp(-pow((x - beam.x) / beam.z, 2.0));
+  for (int k = 0; k < 3; k++) {
+    float f = float(k), at = 13.7 * f + 2.3, peak = k == 0 ? 0.10 + 0.40 * ridge(vec2(x * 1.35 + at, 0.5)) * (0.75 + 0.5 * smoothstep(-0.5, 0.35, x)) : k == 1 ? 0.045 + 0.21 * ridge(vec2(x * 1.9 + at, 1.5)) * (1.1 - 0.7 * smoothstep(-0.7, 0.5, x)) : 0.022 + 0.085 * ridge(vec2(x * 2.6 + at, 2.5)) * smoothstep(-0.4, 0.75, x + 0.15);
+    if (y > peak + 0.002) continue; vec2 g = vec2(x * 5.0 + at, y * 9.0 - x * 1.7 * (k == 1 ? -1.0 : 1.0)); float e = 0.05, h0 = ridge(g), hx = ridge(g + vec2(e, 0.0)), slope = clamp(0.5 + (hx - h0) / e * 0.32 * sign(s.x + 0.001), 0.0, 1.0); // A flank turned to the sun or from it.
+    vec3 rock = mix(vec3(0.055, 0.062, 0.078), vec3(0.17, 0.16, 0.16), h0), snow = vec3(0.74, 0.79, 0.88); float up = y / peak; float white = k == 0 ? smoothstep(0.50, 0.74, up * 0.72 + 0.42 * h0 * (0.6 + peak)) : k == 1 ? 0.55 * smoothstep(0.72, 0.95, up * 0.7 + 0.45 * h0) : 0.0; if (k > 0) rock = mix(rock, vec3(0.035, 0.062, 0.050), smoothstep(0.9, 0.35, up)); vec3 body = mix(rock, snow, white);
+    vec3 light = low * 0.42 + zenith * 0.55 + sunInk * (1.15 * slope * (1.0 - 0.8 * cover) + (2.4 * slope + 0.9) * spot); body *= light; float far = k == 0 ? 0.33 : k == 1 ? 0.20 : 0.10, low_ = exp(-y * (k == 0 ? 9.0 : 16.0)); body = mix(body, haze, clamp(far * (0.55 + 0.6 * mist) + low_ * (0.05 + 0.80 * mist) * (0.6 + 0.6 * fbm3(vec2(x * 3.0 - time * 0.02, y * 14.0 + f))), 0.0, 0.97)); c = mix(c, body, smoothstep(peak + 0.0015, peak - 0.0005, y));
+  }
+  float shore = 0.006 + 0.012 * noise(vec2(x * 2.2, 9.0)) + 0.016 * smoothstep(0.1, -0.7, x); vec2 t = vec2(x, y - shore); float tree = y < shore ? 1.0 : y < 0.12 ? fir(t) : 0.0; vec3 green = vec3(0.012, 0.022, 0.020) * (low * 1.2 + zenith) * 1.6 + vec3(0.05, 0.065, 0.03) * sunInk * (spot * 1.6 + 0.1) * (0.4 + 0.9 * noise(vec2(x * 260.0, y * 300.0))); green = mix(green, haze, clamp(0.05 + 0.62 * mist * exp(-y * 22.0) * (0.5 + fbm3(vec2(x * 5.0 + time * 0.03, y * 20.0))), 0.0, 0.95)); return mix(c, green, tree);
+}
+vec3 beyond(vec3 d, float rough) { vec3 c = land(d, sky(d, rough), rough < 0.5); // Shafts of light under a break in the cloud.
+  float x = d.x / -min(d.z, -0.05), y = max(0.0, d.y / -min(d.z, -0.05)); float a = (x - beam.x) - (y - 0.1) * (sun.x - beam.x) * 0.45, shaft = exp(-pow(a / (beam.z * (0.75 + 0.2 * noise(vec2(a * 9.0, time * 0.1)))), 2.0)) * (0.55 + 0.45 * noise(vec2(a * 22.0, time * 0.15))); return c + sunInk * beam.y * shaft * smoothstep(0.9, 0.12, y) * 0.17 * (0.5 + mist); }
+
+vec2 slope(vec2 p, float far, float ruffle) { // The water's tilt at a place: fine ripples near, only the broad ones far off.
+  vec2 n = vec2(0.0); float a = 0.018 + 0.075 * wind, f = 0.55; vec2 q = p; float t = time; for (int i = 0; i < 6; i++) { float seen = 1.0 / (1.0 + pow(far * f * 0.022, 2.0)); vec2 e = vec2(0.09, 0.0), at = q * f * vec2(0.62, 1.0) + vec2(t * (0.22 + 0.11 * float(i)), t * (0.5 + 0.2 * float(i))); float h = noise(at); n += a * seen * vec2(noise(at + e.xy) - h, noise(at + e.yx) - h) / e.x * (i > 2 ? 0.55 + ruffle * 3.2 : 1.0); q = mat2(0.8, 0.6, -0.6, 0.8) * q; f *= 1.95; a *= 0.66; } 
+  for (int i = 0; i < 4; i++) { float w = (-p.y - swells[i].x) / (2.2 + 0.16 * swells[i].x); n.y += swells[i].y * -2.0 * w * exp(-w * w) * 0.16; } return n;
+}
+vec3 stones(vec2 p) { // The bed of the lake near the shore, seen through the water.
+  vec2 i = floor(p), f = fract(p); float near = 9.0, next = 9.0; vec2 id = vec2(0.0), off = vec2(0.0); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 c = vec2(float(x), float(y)), at = c + 0.15 + 0.7 * vec2(hash(i + c), hash(i + c + 17.0)) - f; float a = length(at * vec2(1.0, 0.85 + 0.3 * hash(i + c + 5.0))) / (0.75 + 0.5 * hash(i + c + 9.0)); if (a < near) { next = near; near = a; id = i + c; off = at; } else next = min(next, a); }
+  float h = hash(id + 3.0), body = smoothstep(0.02, 0.22, next - near); vec3 ink = h < 0.3 ? vec3(0.20, 0.24, 0.24) : h < 0.55 ? vec3(0.34, 0.29, 0.22) : h < 0.75 ? vec3(0.33, 0.20, 0.16) : h < 0.9 ? vec3(0.42, 0.42, 0.38) : vec3(0.13, 0.15, 0.16); return ink * (0.12 + 0.88 * body) * (0.75 + 0.35 * clamp(0.5 - off.y + 0.4 * off.x, 0.0, 1.0)) * (0.8 + 0.4 * noise(p * 9.0)); }
+float rings(vec2 p, out vec2 n) { n = vec2(0.0); float s = 0.0; for (int k = 0; k < 2; k++) { vec2 q = p * (k == 0 ? 1.7 : 2.9) + float(k) * 5.3, i = floor(q); float when = time * 1.15 + 9.0 * hash(i + 2.7), turn = floor(when), age = fract(when); if (hash(i + turn * 1.37) > wet) continue; vec2 at = q - i - 0.5 - 0.42 * (vec2(hash(i + turn), hash(i + turn + 4.0)) - 0.5); float r = length(at), w = (r - 0.36 * age) * 26.0, e = exp(-w * w) * (1.0 - age) * (1.0 - age); n += at / (r + 0.01) * e * cos(w * 1.5) * 0.55; s += e; } return s; }
+vec2 boat(vec2 q) { // A rowing boat from the side, 2 long: how much is there, and how light.
+  float x = q.x, sheer = 0.23 + 0.13 * x * x + 0.03 * x, keel = -0.10 + 0.30 * pow(abs(x), 6.0); float in_ = smoothstep(0.012, -0.004, max(max(q.y - sheer, keel - q.y), abs(x) - 1.0 - 0.10 * q.y)); float strake = 0.10 * smoothstep(0.02, 0.0, abs(q.y - sheer + 0.035)) + 0.035 * smoothstep(0.012, 0.0, abs(fract((q.y - sheer) * 9.0) - 0.5) * 0.11), oar = smoothstep(0.016, 0.004, abs(q.y - (0.31 - 0.10 * (x - 0.1)))) * step(-0.55, x) * step(x, 0.75), seat = step(abs(x - 0.18), 0.05) * step(sheer - 0.02, q.y) * step(q.y, sheer + 0.035); return vec2(max(in_, max(oar * 0.95, seat)), 0.35 + strake * 4.0 + 0.5 * smoothstep(-0.1, 0.3, q.y)); }
+vec3 water(vec3 d, vec3 o) {
+  float t = o.y / max(-d.y, 0.0012); vec2 p = (o + d * t).xz; float far = t, ruffle = 0.25 * wind; for (int i = 0; i < 4; i++) { vec2 k = (vec2(p.x, -p.y) - gusts[i].xy) / (gusts[i].w * vec2(1.5, 1.0)); float n = fbm3(p * vec2(0.25, 0.5) + float(i)); ruffle += gusts[i].z * smoothstep(1.1, 0.1, length(k) + 0.9 * (n - 0.45)); }
+  vec2 n = slope(p, far, ruffle), r = vec2(0.0); if (wet > 0.01 && far < 26.0) { rings(p, r); n += r * smoothstep(26.0, 5.0, far); } n *= mix(1.0, 0.32, smoothstep(8.0, 160.0, far)); vec3 up = normalize(vec3(-n.x, 1.0, -n.y)), m = reflect(d, up); m.y = abs(m.y) + 0.012 * ruffle + 0.004; m = normalize(m);
+  float f = 0.03 + 0.97 * pow(1.0 - clamp(dot(-d, up), 0.0, 1.0), 5.0); f = mix(f, 0.75, smoothstep(25.0, 250.0, far) * 0.5); vec3 seen = beyond(m, 1.0) * (0.93 - 0.32 * clamp(ruffle, 0.0, 1.0)), deep = (zenith * vec3(0.10, 0.15, 0.17) + low * vec3(0.035, 0.05, 0.05)) + sunInk * vec3(0.012, 0.022, 0.02);
+  if (far < 0.0) { vec2 b = p + d.xz / max(-d.y, 0.1) * (0.16 + 0.05 * far) * 0.7 + n * 0.8; vec3 bed = mix(stones(b * 2.3), stones(b * 5.1 + 3.0), smoothstep(0.35, 0.6, noise(b * 0.9))); deep = mix(deep, bed * (zenith * 1.1 + low * 0.55 + sunInk * 0.32) + deep * 0.4, smoothstep(9.0, 2.6, far) * (1.0 - 0.65 * clamp(ruffle, 0.0, 1.0))); }
+  vec3 c = mix(deep, seen, clamp(f * 1.12 + 0.10, 0.0, 1.0)); float g = max(dot(m, sunDir()), 0.0); c += sunInk * (pow(g, 900.0) * 7.0 + pow(g, 90.0) * 0.35) * pow(1.0 - cover, 1.4) * (1.0 + 2.0 * wind); 
+  float x = p.x / max(-p.y, 0.5), on = beam.y * exp(-pow((x - beam.x) / (beam.z * 1.1), 2.0)) * exp(-pow((log(far + 1.0) - beam.w) / 0.75, 2.0)); float spark = pow(clamp(noise(p * vec2(5.0, 9.0) / (1.0 + far * 0.035) + time * vec2(0.6, 1.6)) * 1.25, 0.0, 1.0), 14.0); c += sunInk * on * (0.20 + 5.0 * spark * (0.4 + wind)); // Light on the water, broken by it.
+  vec3 haze = mix(low, cloudInk * 1.6, 0.35 + 0.35 * cover); return mix(c, haze, clamp(mist * smoothstep(20.0, 260.0, far) * (0.35 + 0.6 * fbm3(vec2(p.x * 0.02 + time * 0.03, far * 0.01))), 0.0, 0.8));
+}
+void main() {
+  vec2 uv = (gl_FragCoord.xy - 0.5 * size) / min(size.y * 0.62, size.x * 1.15) ; float line = mix(-0.04, -0.13, smoothstep(0.9, 2.0, size.y / size.x)); vec3 o = vec3(0.0, 1.55 + 0.03 * lift, 0.0), d = normalize(vec3(uv.x, uv.y - line, -1.18)); vec3 c = d.y > 0.0 ? beyond(d, 0.0) : water(d, o);
+  vec2 q; { float z = 15.0; vec2 at = vec2(-1.15, 0.0); vec2 w = vec2(d.x / -d.z * z, d.y / -d.z * z + o.y); float bob = 0.16 * lift; w -= vec2(at.x, 0.0); w /= 1.75; float a = 0.10 * tip; vec2 b = mat2(cos(a), -sin(a), sin(a), cos(a)) * (w - vec2(0.0, bob)); vec2 hull = boat(b); vec3 wood = vec3(0.115, 0.075, 0.055) * hull.y * (low * 1.1 + zenith * 1.2 + sunInk * (0.35 + 1.3 * beam.y * exp(-pow((at.x / z - beam.x) / beam.z, 2.0)))); 
+    vec2 m = vec2(w.x, -w.y - 0.03); float t = o.y / max(-d.y, 0.01); vec2 n = slope(vec2(d.x, d.z) * t, t, 0.3 * wind); m += n * vec2(0.5, 1.5); m = mat2(cos(-a), -sin(-a), sin(-a), cos(-a)) * (m - vec2(0.0, bob)); if (d.y < 0.0) c = mix(c, wood * 0.42 + c * 0.12, 0.86 * boat(m).x * smoothstep(0.02, -0.02, w.y)); if (w.y > -0.03 + 0.4 * bob) c = mix(c, wood, hull.x); }
+  if (wet > 0.01) { for (int k = 0; k < 3; k++) { float f = float(k), s = 26.0 + 22.0 * f; vec2 p = uv * mat2(0.995, -0.1, 0.1, 0.995) * vec2(s, 2.2 + 0.7 * f) + vec2(f * 7.3, time * (9.0 - 1.4 * f)); vec2 i = floor(p), e = fract(p); float r = hash(i + f * 31.0); c += (low * 0.4 + zenith * 0.35 + sunInk * 0.25) * step(r, wet * 0.55) * smoothstep(0.13, 0.0, abs(e.x - 0.5)) * smoothstep(0.0, 0.5, e.y) * smoothstep(1.0, 0.6, e.y) * 0.16; } c = mix(c, low * 0.5 + cloudInk * 0.8, 0.13 * wet); }
+  c *= 1.0 - 0.32 * pow(length((gl_FragCoord.xy / size - 0.5) * vec2(1.0, 1.05)) * 1.25, 3.0); c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14); c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)); c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.0 + 0.12 * warm); c += (hash(gl_FragCoord.xy + fract(time) * 61.0) - 0.5) * 0.022; gl_FragColor = vec4(c, 1.0);
+}
+</script>
+<script>
+const $ = (id) => document.getElementById(id), { min, max, exp, sin, cos, PI } = Math, clamp = (x) => max(0, min(1, x)), mix = (a, b, x) => a + (b - a) * x, soft = (x) => { const k = clamp(x); return k * k * k * (k * (6 * k - 15) + 10); };
+
+// ---- the air, a chord: everything about the hour and the weather at once, as light and not as paint
+const AIRS = {
+  night: { zenith: [0.030, 0.052, 0.115], low: [0.13, 0.155, 0.23], sunInk: [0.16, 0.15, 0.19], cloudInk: [0.045, 0.058, 0.10], sun: [0.24, 0.02], cover: 0.30, mist: 0.75, wind: 0.06, wet: 0, warm: 0 },
+  dawn: { zenith: [0.10, 0.17, 0.34], low: [0.80, 0.42, 0.29], sunInk: [1.0, 0.46, 0.22], cloudInk: [0.17, 0.14, 0.21], sun: [0.24, 0.10], cover: 0.22, mist: 0.62, wind: 0.10, wet: 0, warm: 1 },
+  grey: { zenith: [0.15, 0.19, 0.25], low: [0.38, 0.41, 0.45], sunInk: [0.62, 0.56, 0.48], cloudInk: [0.145, 0.16, 0.19], sun: [0.24, 0.30], cover: 0.72, mist: 0.35, wind: 0.42, wet: 0, warm: 0 },
+  storm: { zenith: [0.045, 0.062, 0.085], low: [0.15, 0.185, 0.21], sunInk: [0.30, 0.30, 0.29], cloudInk: [0.055, 0.066, 0.082], sun: [0.24, 0.34], cover: 0.97, mist: 0.6, wind: 0.85, wet: 0.95, warm: 0 },
+  hush: { zenith: [0.09, 0.12, 0.17], low: [0.33, 0.32, 0.34], sunInk: [0.72, 0.50, 0.33], cloudInk: [0.10, 0.11, 0.14], sun: [0.24, 0.20], cover: 0.80, mist: 0.95, wind: 0.10, wet: 0.08, warm: 0 },
+  gold: { zenith: [0.13, 0.25, 0.46], low: [0.98, 0.62, 0.36], sunInk: [1.35, 0.80, 0.40], cloudInk: [0.22, 0.18, 0.23], sun: [0.24, 0.17], cover: 0.34, mist: 0.48, wind: 0.16, wet: 0, warm: 1 },
+};
+// ---- the rules: what can follow what, and because of what. Nothing else leads anywhere.
+const FOLLOWS = {
+  night: { light: "dawn", wind: "grey" }, dawn: { wind: "grey" }, grey: { wind: "storm", light: "dawn" },
+  storm: { light: "hush", spent: "hush" }, hush: { light: "gold", wind: "grey" }, gold: { wind: "grey", evening: "night" },
+};
+const TAKES = 4.2, SPENT = 4, EVENING = 30; // Seconds of a cause to get to the next; how long a storm lasts with no wind; how long a fine day is left alone.
+const copy = (air) => Object.fromEntries(Object.entries(air).map(([k, v]) => [k, Array.isArray(v) ? [...v] : v])), blend = (a, b, x) => Object.fromEntries(Object.keys(a).map((k) => [k, Array.isArray(a[k]) ? a[k].map((v, i) => mix(v, b[k][i], x)) : mix(a[k], b[k], x)]));
+const begun = (state) => ({ t: 0, state, to: null, gone: 0, calm: 0, air: copy(AIRS[state]), breeze: 0, light: 0, across: 0.2, down: 3.6, drift: 0, swells: [], gusts: [], since: 9, bolt: -9, tilt: 0 });
+let lake = begun("dawn");
+function step(w, dt, hand) { // hand: where it is on the lake (across, off), how fast it goes, and which way; or null.
+  w.t += dt; w.since += dt; const wind = hand ? clamp((Math.abs(hand.speed) - 0.35) / 1.6) : 0, light = hand && hand.held > 0.12 ? 1 - clamp(wind * 4) : 0;
+  w.breeze += (wind - w.breeze) * (1 - exp(-dt * (wind > w.breeze ? 5 : 0.8))); w.light += (light - w.light) * (1 - exp(-dt * (light > w.light ? 2.6 : 1.1))); w.drift -= dt * (0.012 + 0.10 * w.breeze) * (w.way ?? 1); w.calm = hand ? 0 : w.calm + dt; const still = w.breeze < 0.12;
+  if (hand) { w.way = mix(w.way ?? 1, Math.sign(hand.speed) || 1, wind * 0.2); const by = w.light < 0.05 ? 1 : 1 - exp(-dt * 5); w.across = mix(w.across, hand.across, by); w.down = mix(w.down, Math.log(1 + min(120, hand.off)), by); if (wind > 0.08 && w.since > 0.42) { w.since = 0; w.gusts.push({ at: w.t, x: hand.across * min(40, hand.off), off: min(40, hand.off), way: Math.sign(hand.speed), much: 0.45 + 0.75 * wind }); } }
+  const next = FOLLOWS[w.state], cause = wind > 0.05 && next.wind ? ["wind", 0.35 + 0.9 * wind] : light > 0.5 && next.light ? ["light", 1] : w.state === "storm" && still && w.calm > SPENT ? ["spent", 0.6] : w.state === "gold" && w.calm > EVENING ? ["evening", 0.35] : null;
+  if (cause) { const to = next[cause[0]]; if (w.to && w.to !== to && w.gone > 0) w.gone -= (dt / TAKES) * 1.6; else { w.to = to; w.gone += (dt / TAKES) * cause[1]; } } else if (w.to) w.gone += w.gone > 0.5 ? dt / 5 : -dt / 5; // Let go half way, it goes to whichever is nearer.
+  if (w.gone <= 0) { w.gone = 0; w.to = null; } if (w.gone >= 1) { w.state = w.to; w.to = null; w.gone = 0; w.calm = 0; w.swells.push({ at: w.t, much: w.state === "storm" ? 1.1 : 0.8 }); if (w.state === "storm") w.bolt = w.t + 0.6; } // It has come: a long wave goes out from the far shore.
+  if (w.state === "storm" && !w.to) { const last = w.swells.at(-1); if (!last || w.t - last.at > 1.7) w.swells.push({ at: w.t, much: 0.9 }); if (w.breeze > 0.5 && w.t - w.bolt > 6) w.bolt = w.t; }
+  w.air = blend(w.air, w.to ? blend(AIRS[w.state], AIRS[w.to], soft(w.gone)) : AIRS[w.state], 1 - exp(-dt * 1.5)); w.swells = w.swells.filter((n) => w.t - n.at < 12).slice(-8); w.gusts = w.gusts.filter((n) => w.t - n.at < 3.6).slice(-4); return w;
+}
+function told(w) { // What the picture is drawn from.
+  let lift = 0.08 * sin(w.t * 0.9), tip = 0.12 * sin(w.t * 0.7 + 1), bolt = 0; const swells = w.swells.map((n) => ({ far: 70 * exp(-(w.t - n.at) * 0.62) - 1, much: n.much * clamp((w.t - n.at) / 0.8), from: w.t - n.at })).filter((n) => n.from < 6).slice(-4);
+  for (const n of w.swells) { const y = w.t - n.at - Math.log(70 / 16) / 0.62; if (y > -1.2 && y < 4) { const e = n.much * exp(-y * y * (y < 0 ? 2.6 : 0.5)); lift += e * cos(max(-1, y) * 1.9); tip += e * sin(y * 2.2 + 0.4) * 0.8; } } // The boat is 15 off, and rides each as it goes under.
+  const gusts = w.gusts.map((n) => { const x = w.t - n.at; tip += 0.3 * n.much * n.way * soft(x / 0.4) * exp(-x * 0.9) * cos(x * 2.4); return { x: n.x + n.way * (3 + 0.12 * n.off) * x, off: n.off, much: n.much * soft(x / 0.35) * soft((3.6 - x) / 2.2), wide: (2.2 + 0.16 * n.off) * (1 + 0.3 * x) }; });
+  for (const x of [w.t - w.bolt, w.t - w.bolt - 0.35]) if (x > 0) bolt += 0.8 * exp(-x * 5) * min(1, x * 30); const air = { ...w.air, wind: min(1, w.air.wind + 0.35 * w.breeze) }; return { ...air, beam: [w.across, 1.15 * w.light, 0.17, w.down], swells, gusts, lift, tip, bolt, drift: w.drift };
+}
+
+// ---- drawing it
+const canvas = $("scene"), gl = canvas.getContext("webgl", { antialias: false, preserveDrawingBuffer: true }), made = (type, text) => { const s = gl.createShader(type); gl.shaderSource(s, text); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+const program = gl.createProgram(); gl.attachShader(program, made(gl.VERTEX_SHADER, "attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }")); gl.attachShader(program, made(gl.FRAGMENT_SHADER, $("shader").textContent)); gl.linkProgram(program); gl.useProgram(program); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.bindAttribLocation(program, 0, "p"); gl.vertexAttribPointer(gl.getAttribLocation(program, "p"), 2, gl.FLOAT, false, 0, 0);
+const where = {}, put = (name, v) => { const l = (where[name] ??= gl.getUniformLocation(program, name)); Array.isArray(v) ? gl[`uniform${v.length}f`](l, ...v) : gl.uniform1f(l, v); };
+let fine = min(1.5, devicePixelRatio), slow = 0; // Pixels a point: fewer where the device cannot keep up.
+function draw() {
+  const w = Math.round(innerWidth * fine), h = Math.round(innerHeight * fine); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } gl.viewport(0, 0, w, h); const { swells, gusts, ...now } = told(lake); put("size", [w, h]); put("time", lake.t); for (const [name, v] of Object.entries(now)) put(name, v);
+  const four = (list, of) => new Float32Array([0, 1, 2, 3].flatMap((i) => (list[i] ? of(list[i]) : [999, 0, 0, 1]))); gl.uniform4fv((where.swells ??= gl.getUniformLocation(program, "swells")), four(swells, (s) => [s.far, s.much, 0, 0])); gl.uniform4fv((where.gusts ??= gl.getUniformLocation(program, "gusts")), four(gusts, (s) => [s.x, s.off, s.much, s.wide])); gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+// ---- the hand: fast across is wind, still is light. A piece is the same hand, written down.
+let hand = null, piece = null; const VIEW = 1.18, sees = () => { const by = min(innerHeight * 0.62, innerWidth * 1.15), k = innerHeight / innerWidth, x = clamp((k - 0.9) / 1.1); return { by, line: mix(-0.04, -0.13, x * x * (3 - 2 * x)) }; };
+const onLake = (px, py) => { const { by, line } = sees(), x = (px - innerWidth / 2) / by / VIEW, y = ((innerHeight / 2 - py) / by - line) / VIEW; return { across: x, off: y < -0.012 ? 1.55 / -y : 45 }; };
+const DO = [["light", 2, 8.5, [0.5, 0.5], [0.72, 0.6]], ["wind", 12, 1.1, 1], ["wind", 14, 1.1, -1], ["wind", 16, 1.1, 1], ["wind", 17.6, 1.1, -1], ["wind", 19.2, 1.1, 1], ["wind", 20.6, 1.1, 1], ["wind", 22, 1, -1], ["wind", 23.2, 1, 1], ["wind", 24.4, 1, -1], ["wind", 25.6, 1, 1], ["wind", 26.8, 1, 1], ["wind", 28, 1, -1], ["wind", 29.2, 1, 1], ["wind", 30.4, 1, 1], ["light", 47, 9, [0.3, 0.42], [0.72, 0.62]]], LASTS = 66;
+const written = (t) => { const now = DO.find(([, at, long]) => t >= at && t < at + long); if (!now) return null; const [what, at, long, a, b] = now, k = (t - at) / long; if (what === "wind") return { ...onLake(innerWidth * (a > 0 ? k : 1 - k), innerHeight * (0.66 + 0.1 * sin(at * 3))), speed: 1.5 * a * sin(PI * k), held: 0 }; const x = soft(k); return { ...onLake(innerWidth * mix(a[0], b[0], x), innerHeight * mix(a[1], b[1], x)), speed: 0, held: t - at }; };
+canvas.addEventListener("pointerdown", (e) => { if (hand) return; canvas.setPointerCapture(e.pointerId); if (piece) { piece = null; shown(); } hand = { id: e.pointerId, px: e.clientX, py: e.clientY, from: e.clientX, speed: 0, held: 0 }; });
+canvas.addEventListener("pointermove", (e) => { if (hand?.id === e.pointerId) { hand.px = e.clientX; hand.py = e.clientY; } }); for (const end of ["pointerup", "pointercancel"]) canvas.addEventListener(end, (e) => { if (hand?.id === e.pointerId) hand = null; });
+const shown = () => { $("play").setAttribute("aria-label", piece ? "Stop" : "Play"); $("play").innerHTML = piece ? '<svg viewBox="0 0 20 20"><path d="M4 4h12v12H4z"/></svg>' : '<svg viewBox="0 0 20 20"><path d="M5 2v16l13-8z"/></svg>'; };
+$("play").addEventListener("click", () => { piece = piece ? null : { t: 0 }; if (piece) lake = begun("night"); shown(); });
+function go(dt) { // A moment on.
+  let by = null; if (piece) { piece.t += dt; by = written(piece.t); if (piece.t > LASTS) { piece = null; shown(); } } else if (hand) { const wide = min(innerWidth, 560), now = (hand.px - hand.from) / wide / max(dt, 0.004); hand.from = hand.px; hand.speed = mix(hand.speed, now, 1 - exp(-dt * 9)); hand.held += dt; by = { ...onLake(hand.px, hand.py), speed: hand.speed, held: hand.held }; } step(lake, dt, by);
+}
+let last = 0; function frame(time) { const gone = (time - last) / 1000; last = time; go(min(0.05, gone)); if (gone < 0.5) slow = mix(slow, gone, 0.05); if (slow > 0.024 && fine > 0.6) { fine *= 0.88; slow = 0.012; } draw(); requestAnimationFrame(frame); }
+window.study = { get lake() { return lake; }, set lake(w) { lake = w; }, begun, step, go, draw, onLake, get piece() { return piece; }, set piece(p) { piece = p; }, get fine() { return fine; }, set fine(v) { fine = v; } }; // For checking it from outside.
+shown(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

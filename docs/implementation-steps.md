@@ -6267,3 +6267,7 @@ Six scores gave no sense of chords, progressions, melodies or motifs, and felt s
 ### Step 549: a beat and phrases over it
 
 Figure and chords had no range of expression and nothing new in it. `docs/mockups/beat-and-phrases.html`: kick, snare and hats, and two instruments that play phrases over them, each with its own part of a finished picture, a lotus on a pond. See "Beat and phrases" in `docs/visual-grammar.md`. Checked at 390 px by touch, by stills through the piece, and for sudden jumps between frames; not timed on a phone. No answers yet.
+
+### Step 550: weather, stopped
+
+`docs/mockups/weather.html`: a lake that looks real, played by wind and light. Stopped unfinished: its instruments are the lake's own and carry over to no other scene. See "Weather" in `docs/visual-grammar.md`.
