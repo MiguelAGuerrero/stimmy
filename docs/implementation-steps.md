@@ -6271,3 +6271,7 @@ Figure and chords had no range of expression and nothing new in it. `docs/mockup
 ### Step 550: weather, stopped
 
 `docs/mockups/weather.html`: a lake that looks real, played by wind and light. Stopped unfinished: its instruments are the lake's own and carry over to no other scene. See "Weather" in `docs/visual-grammar.md`.
+
+### Step 551: light, one instrument on any picture
+
+`docs/mockups/light/`: an instrument that reads a picture for its bright places and plays them, with one phrase on three photographs (CC BY-SA 3.0, credited in `CREDITS.md`) and by touch. See "Light" in `docs/visual-grammar.md`. Checked by stills on all three, and at 390 px by one and two touches; to read a picture took some 0.2 s here; not timed on a phone. No answers yet.

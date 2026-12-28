@@ -896,6 +896,19 @@ What was said of it: "Again, this just feels like stimmy"; each frame must be co
 
 `docs/mockups/weather.html`, unfinished. A lake that looks real, in one shader, with two instruments that are causes (wind, light) and six states that can only follow one another as they would. The owner stopped it before it was shown: wind and light over a lake do not carry over to another scene, so they are not instruments, and do not follow a clear visual grammar. What is asked of an instrument is now three things: it works on any canvas; it does more than set a property of a component; and each frame it leaves is whole. The lake can still be one of the canvases. Its rules for what follows what are the lake's, and no grammar.
 
+## Light (step 551)
+
+`docs/mockups/light/`. One instrument that carries over to any picture, because it reads the picture and is told nothing of what is in it. The owner put it so: compute is fed into the instruments, and they work on the canvas; the rule of a light is that it brightens where the picture is brightest; most visual instruments are very simple, akin to tools.
+
+- Its notes are the seven brightest places of the picture, in order, none beside another. 1 is the brightest, and home.
+- A note lets light out from its place. It goes easily over what is bright, and slowly into the dark and across an edge, so it takes the shape of what is there.
+- How hard a note is says how large a share of the picture it reaches, the same share of every picture.
+- Its colour is that of the place it comes from. What is dim takes little of it, until a note is hard enough for the whole.
+
+It is played on three photographs with nothing in common: a boat on a lake, a lily, a city at dusk. At rest each is itself, in low light. One phrase of 19 seconds, the same numbers for all, is left open, answered, gathers, and comes home with everything lit; the picture can be changed as it plays. A finger plays the bright place nearest to it, a longer hold reaches further, and more fingers are more notes.
+
+Statement 70: an instrument that reads the picture is known as the same instrument on pictures with nothing in common. Against it: it feels like a filter or a slider of brightness, or the phrase is not known again on another picture. What it cannot say: anything of harmony, for there is one instrument; or of a way from one scene to another, for the change is a plain fade. The photographs are finished and beautiful before anything is played, so to like them is no evidence.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.
