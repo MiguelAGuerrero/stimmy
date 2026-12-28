@@ -1074,7 +1074,7 @@ Statement 82: the ink decides what kind of mandala it becomes, and the mandala's
 
 ## Harmonics (step 565)
 
-`docs/mockups/harmonics.html`: the mandala alone. **One petal is drawn, and as many as fit go round**: its width gives the count, so a petal drawn wider under the finger runs down through the counts. Only a whole count closes a circle, as only whole waves fit a string, so the notes are not chosen but come with the shape. A tap rings a ring; a hold takes it, to pull, turn and let go. Up to five sound at once, each a number at the foot, pressed to take it away.
+`docs/mockups/harmonics.html`: the mandala alone. **One petal is drawn, and as many as fit go round**: its width gives the count, so a petal drawn wider under the finger runs down through the counts. Only a whole count closes a circle, as only whole waves fit a string, so the notes are not chosen but come with the shape. A tap rings a ring; a hold takes it, to pull, turn and let go. Up to five sound at once, each a number at the top, pressed to take it away.
 
 - **A note** is a petal count. Twice the count is the same colour, as an octave is the same note.
 - **An interval** is a ratio of counts, and how well two fit is how many places their petals share: 6 with 12 share six, 6 with 9 three, 6 with 8 two, 6 with 7 one (their greatest common divisor).
@@ -1084,6 +1084,16 @@ Statement 82: the ink decides what kind of mandala it becomes, and the mandala's
 Light gathers where petals of two rings line up as both reach out. That glow is a rule written here, not a finding: what is to be found is whether the shapes feel related.
 
 Statement 83: rings whose counts share places feel as if they belong, and the others feel apart. Against it: In tune and Free feel the same, or In tune only feels tidier. Not tested.
+
+### Loops for the mandala (step 566)
+
+In the same page, asked for by the owner: a gesture that keeps changing a ring by itself. **A finger pulls down from a ring's number and, without lifting, moves**: down is out, up is in, across turns it. Lifted, what it did repeats, its place shown round the number. Pulled down again it is recorded afresh; a tap on the number stops the loop, and a tap on a ring without one takes it away. The hand is then free to draw petals over it.
+
+- Two rules make any gesture a loop. Its length goes to the nearest of 1, 2, 3, 4, 6, 8 and 12 seconds, all of which divide the 24 the rings breathe in, so the whole comes home together. Its ends are joined: a turn of about a whole petal goes on turning, a smaller one comes back.
+- Turned, two rings line up at one place after another, so the light where they meet travels round. The light is now worked out petal by petal, wherever two stand together.
+- What repeats is a movement of pull and turn, never a ring by name, so the same loop could be put on another ring or another scene: a first piece of a score that carries.
+
+Not made: a loop of the count itself, which would be a melody.
 
 ### Playing any scene
 

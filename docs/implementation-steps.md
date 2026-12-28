@@ -6331,3 +6331,7 @@ Figure and chords had no range of expression and nothing new in it. `docs/mockup
 ### Step 565: Harmonics
 
 `docs/mockups/harmonics.html`: a mandala alone, played by drawing one petal, its counts as notes, in tune or free. See "Harmonics" in `docs/visual-grammar.md`, with the owner's idea of patches and scores that carry between scenes. Checked: stills of eight chords and two open strokes; by touch at 390 by 700, drawing, both modes, a tap, a pull, taking a ring away and Clear; no overflow at 390, 375 and 1280 px. Not tried on a phone. No answers yet.
+
+### Step 566: Loops for the mandala
+
+`docs/mockups/harmonics.html`: a swipe down from a ring's number records how the finger then moves the ring, and repeats it. See "Loops for the mandala" in `docs/visual-grammar.md`. Checked by touch at 390 by 700: a pull and a turn recorded and looped, recorded again, stopped, a ring taken away, a petal drawn beside a loop; a loop has no jump and is where it began after 24 seconds; no overflow at 375 and 1280 px. Not tried on a phone.

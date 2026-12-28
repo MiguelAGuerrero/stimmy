@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- "Harmonics (step 565)" in docs/visual-grammar.md: a mandala alone. One petal is drawn, and as many as fit go round. -->
+<!-- "Harmonics (step 565)" and "Loops for the mandala (step 566)" in docs/visual-grammar.md: a mandala alone. One petal is drawn, and as many as fit go round. A swipe down from a ring's number records how the ring is moved, and repeats it. -->
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="claude:search" content="mandala, harmonics, petals, chords, visual grammar">
@@ -17,8 +17,9 @@ button:focus-visible{outline:2px solid #ffc878;outline-offset:2px}
 #mode [aria-pressed=true]{background:#2b2742;color:#fff}
 #clear{position:absolute;right:10px;top:3px;border-radius:14px;background:#12121ee0}
 #clear svg{display:block;margin:auto}
-#notes{position:fixed;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:10px;pointer-events:none}
-#notes button{pointer-events:auto;width:52px;height:52px;border-radius:50%;background:#12121ee0;border:2px solid;font-size:18px;font-variant-numeric:tabular-nums}
+#notes{position:fixed;left:0;right:0;top:calc(76px + env(safe-area-inset-top));display:flex;justify-content:center;gap:10px;pointer-events:none}
+#notes button{pointer-events:auto;width:52px;height:52px;border-radius:50%;background:#12121ee0;border:0;padding:0;font-size:18px;font-variant-numeric:tabular-nums;touch-action:none;position:relative}
+#notes svg{position:absolute;inset:0;transform:rotate(-90deg);fill:none;stroke-width:2.5;pointer-events:none}
 </style></head><body>
 <canvas id="c" aria-label="Mandala"></canvas>
 <div id="top"><div id="mode"><button aria-pressed="true">In tune</button><button aria-pressed="false">Free</button></div>
@@ -30,7 +31,7 @@ let W,H,X,Y,R,tuned=true,voices=[],base=null,t=0,hand=null,id=0;
 const gcd=(a,b)=>b?gcd(b,a%b):a,wrap=a=>a-TAU*Math.round(a/TAU),clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 // Twice as many petals is the same colour, as an octave is the same note.
 const ink=(n,l,a)=>`oklch(${l} 0.15 ${(20+360*(Math.log2(n/6)%1+1))%360} / ${clamp(a,0,1)})`;
-function size(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0);X=W/2;Y=H*.48;R=Math.min(W,H-150)*.47}
+function size(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0);X=W/2;R=Math.min(W,H-170)*.47;Y=Math.max(H*.53,R*1.04+134)}
 addEventListener('resize',size);size();
 const root=()=>voices.filter(v=>v.n>1&&!v.gone).reduce((a,v)=>gcd(a,v.n),0);
 // The count: how many petals this wide close the circle. In tune, only those that share a symmetry with all that sounds.
@@ -71,7 +72,7 @@ function trace(v,k){ // One petal, the k-th.
   v.shape.forEach(([a,r],i)=>{const q=r/v.tip,rr=r*(1+(v.pull-1)*q)*(1+s*q)*R,x=X+Math.cos(a0+a)*rr,y=Y+Math.sin(a0+a)*rr;i?g.lineTo(x,y):g.moveTo(x,y)});
 }
 function paint(v,much){
-  const far=v.tip*v.pull*R*1.15,a=much*(.62+.38*v.lit),up=.5+.5*beat(v),f=g.createRadialGradient(X,Y,0,X,Y,Math.max(far,1));
+  const far=v.tip*v.pull*R*1.15,a=much*(.8+.2*v.lit),up=.5+.5*beat(v),f=g.createRadialGradient(X,Y,0,X,Y,Math.max(far,1));
   f.addColorStop(0,ink(v.n,.5,0));f.addColorStop(.55,ink(v.n,.55,.10*a));f.addColorStop(1,ink(v.n,.68,(.20+.16*up)*a));
   for(let k=0;k<v.n;k++){trace(v,k);
     if(v.open&&v.n>1){g.lineTo(X,Y)}g.fillStyle=f;g.fill();
@@ -81,15 +82,28 @@ function paint(v,much){
 function meet(){ // Where the petals of two counts stand at one place, light gathers as both reach out at once.
   const live=voices.filter(v=>!v.gone&&v.n>1);
   for(let i=0;i<live.length;i++)for(let j=i+1;j<live.length;j++){
-    const a=live[i],b=live[j],m=gcd(a.n,b.n),both=Math.max(0,beat(a))*Math.max(0,beat(b))*(.45+.55*Math.max(a.e,b.e));
-    if(both<.02||Math.abs(wrap((a.at+a.twist-b.at-b.twist)*m))>.35*m)continue;
-    for(let k=0;k<m;k++){const w=a.at+a.twist+k*TAU/m;for(const v of[a,b]){const r=v.tip*v.pull*(1+swing(v))*R,x=X+Math.cos(w)*r,y=Y+Math.sin(w)*r,z=R*.15,f=g.createRadialGradient(x,y,0,x,y,z);
-      f.addColorStop(0,`rgba(255,244,226,${.62*both})`);f.addColorStop(.25,ink(v.n,.8,.28*both));f.addColorStop(1,ink(v.n,.7,0));g.fillStyle=f;g.fillRect(x-z,y-z,2*z,2*z)}}
+    const a=live[i],b=live[j],both=(.25+.75*Math.max(0,beat(a))*Math.max(0,beat(b)))*(.5+.5*Math.max(a.e,b.e)),sb=TAU/b.n,b0=b.at+b.twist;
+    for(let k=0;k<a.n;k++){const w=a.at+a.twist+k*TAU/a.n,m=Math.round((w-b0)/sb),off=w-b0-m*sb,near=1-Math.abs(off)/.07;if(near<=0)continue;
+      const l=both*near;for(const[v,at]of[[a,w],[b,w-off]]){const r=v.tip*v.pull*(1+swing(v))*R,x=X+Math.cos(at)*r,y=Y+Math.sin(at)*r,z=R*.14,f=g.createRadialGradient(x,y,0,x,y,z);
+      f.addColorStop(0,`rgba(255,244,226,${.6*l})`);f.addColorStop(.25,ink(v.n,.8,.28*l));f.addColorStop(1,ink(v.n,.7,0));g.fillStyle=f;g.fillRect(x-z,y-z,2*z,2*z)}}
   }
 }
+// A loop: a ring's pull and turn as a finger moved it, played over and over. Its length is one that divides ROUND, so that every loop comes home together.
+const LONG=[1,2,3,4,6,8,12];
+function close(pts,from){ // pts: [time, pull, petals turned]
+  const last=pts[pts.length-1],took=Math.max(last[0]-pts[0][0],.2),len=LONG.reduce((a,b)=>Math.abs(Math.log(b/took))<Math.abs(Math.log(a/took))?b:a);
+  const whole=Math.round(last[2]),N=96,out=[];let j=1; // Turned about a whole petal, it goes on turning; else it comes back.
+  for(let i=0;i<=N;i++){const u=i/N,w=pts[0][0]+took*u;while(j<pts.length-1&&pts[j][0]<w)j++;const a=pts[j-1],b=pts[j],f=clamp((w-a[0])/((b[0]-a[0])||1),0,1);
+    out.push([a[1]+(b[1]-a[1])*f-u*(last[1]-pts[0][1]),a[2]+(b[2]-a[2])*f-u*(last[2]-whole)])}
+  for(let pass=0;pass<4;pass++){const was=out.map(p=>[...p]);for(let i=0;i<=N;i++){const a=i?was[i-1]:[was[N-1][0],was[N-1][1]-whole],b=i<N?was[i+1]:[was[1][0],was[1][1]+whole];for(const m of[0,1])out[i][m]=(a[m]+2*was[i][m]+b[m])/4}}
+  return{len,whole,at:out,from:Math.round(from)};
+}
+function played(l){const u=(t-l.from)/l.len,k=Math.floor(u),x=(u-k)*96,i=Math.min(95,Math.floor(x)),f=x-i,a=l.at[i],b=l.at[i+1];return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f+k*l.whole]}
 function step(dt){t+=dt;
   for(const v of voices){v.at+=(v.to-v.at)*(1-Math.exp(-dt*7));v.e*=Math.exp(-dt/7);v.lit*=Math.exp(-dt/2.5);
-    if(!(hand&&hand.v===v)){for(const[k,rest]of[['pull',1],['twist',0]]){const s='_'+k;v[s]=(v[s]||0)+(-(v[k]-rest)*70-(v[s]||0)*5)*dt;v[k]+=v[s]*dt}}
+    if(v.rec){v.pull+=(v.rec.to[0]-v.pull)*(1-Math.exp(-dt*22));v.twist+=(v.rec.to[1]*TAU/v.n-v.twist)*(1-Math.exp(-dt*22));v.lit=1;v.rec.pts.push([t,...v.rec.to]);if(t-v.rec.pts[0][0]>12)v.rec.done()}
+    else if(v.loop&&!(hand&&hand.v===v)){const[a,b]=played(v.loop),g=1-Math.exp(-dt*(4+30*Math.min(1,(t-v.loop.since)/1.2))),to=b*TAU/v.n;v.pull+=(a-v.pull)*g;v.twist+=wrap((to-v.twist)*v.n)/v.n*g;v._pull=v._twist=0}
+    else if(!(hand&&hand.v===v)){for(const[k,rest]of[['pull',1],['twist',0]]){const s='_'+k;v[s]=(v[s]||0)+(-(v[k]-rest)*70-(v[s]||0)*5)*dt;v[k]+=v[s]*dt}}
     if(v.gone)v.gone+=dt*1.6}
   voices=voices.filter(v=>v.gone<1);
 }
@@ -114,12 +128,25 @@ function up(e){const h=hand;if(!h||h.id!==e.pointerId)return;clearTimeout(h.wait
   else{const v=near(h.from);if(v){v.e=Math.min(1.2,v.e+.5);v.lit=1}}}
 c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
 const modes=[...document.querySelectorAll('#mode button')];modes.forEach((b,i)=>b.onclick=()=>{tuned=!i;modes.forEach((o,j)=>o.setAttribute('aria-pressed',i===j))});
-function chips(){const box=document.getElementById('notes');box.replaceChildren(...voices.filter(v=>!v.gone).map(v=>{const b=document.createElement('button');b.textContent=v.n;b.style.borderColor=ink(v.n,.75,1);b.setAttribute('aria-label','Remove '+v.n);b.onclick=()=>{v.gone=1e-3;if(!voices.some(o=>!o.gone))base=null;chips()};return b}))}
-document.getElementById('clear').onclick=()=>{for(const v of voices)v.gone||=1e-3;base=null;chips()};
+const CIRC=TAU*24;
+function chips(){const box=document.getElementById('notes');box.replaceChildren(...voices.filter(v=>!v.gone).map(v=>{
+  const b=document.createElement('button');b.innerHTML=`<svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" stroke="${ink(v.n,.75,.35)}"/><circle cx="26" cy="26" r="24" stroke="${ink(v.n,.88,1)}" stroke-dasharray="0 999"/></svg>${v.n}`;b.setAttribute('aria-label','Ring of '+v.n);v.arc=b.querySelectorAll('circle')[1];
+  let from=null;
+  const done=()=>{if(!v.rec)return;const q=v.rec.pts;v.rec=null;if(q.length>2){v.loop=close(q,q[0][0]);v.loop.since=t;v.e=Math.min(1.2,v.e+.3)}};
+  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);from=[e.clientX,e.clientY]};
+  b.onpointermove=e=>{if(!from)return;const dx=e.clientX-from[0],dy=e.clientY-from[1];
+    if(!v.rec&&!from[2]&&dy>34){from=[e.clientX,e.clientY,true];const now=v.loop?[v.pull,0]:[1,0];if(v.loop){v.at+=v.twist;v.to=v.at;v.twist=0;v.loop=null}v.rec={to:now,pull:now[0],pts:[[t,...now]],done}}
+    else if(v.rec)v.rec.to=[clamp(v.rec.pull+dy/R*1.1,.3,1.9),dx/R]}; // Down is out, up is in, and across by the mandala's own half-width is one petal.
+  b.onpointerup=()=>{if(!from)return;const swiped=from[2];from=null;if(swiped)return done();if(v.loop){v.loop=null;v.twist=wrap(v.twist*v.n)/v.n;chips();return}drop(v)};
+  b.onpointercancel=()=>{from=null;done()};b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){if(v.loop)v.loop=null;else drop(v)}};return b}))}
+function drop(v){v.gone=1e-3;if(!voices.some(o=>!o.gone))base=null;chips()}
+function arcs(){for(const v of voices)if(v.arc){const u=v.rec?1:v.loop?(((t-v.loop.from)/v.loop.len)%1+1)%1:0;v.arc.setAttribute('stroke-dasharray',`${CIRC*u} 999`);v.arc.style.opacity=v.rec?.5+.5*Math.cos(t*9):1}}
+document.getElementById('clear').onclick=()=>{for(const v of voices)v.gone||=1e-3,v.rec=null;base=null;chips()};
 // A petal of a given width, as a finger would draw it.
 const leaf=(n,at,out,inner=.12,fat=.5)=>Array.from({length:41},(_,i)=>{const u=i/40*TAU,k=(1-Math.cos(u))/2,r=inner+(out-inner)*k,a=at+Math.sin(u)*fat*TAU/n*(1.02);return[Math.cos(a)*r,Math.sin(a)*r]});
-add(leaf(6,-Math.PI/2,.62));
-let then=performance.now();function frame(now){if(!study.held){step(Math.min(.05,(now-then)/1000));render()}then=now;requestAnimationFrame(frame)}
+add(leaf(6,-Math.PI/2,.52));
+{const v=add(leaf(9,-Math.PI/2,.8));v.loop=close(Array.from({length:61},(_,i)=>[i*.1,1+.13*Math.sin(i/60*TAU),i/60]),0);v.loop.since=t}
+let then=performance.now();function frame(now){if(!study.held){step(Math.min(.05,(now-then)/1000));render();arcs()}then=now;requestAnimationFrame(frame)}
 window.study={held:false,get voices(){return voices},add,leaf,step,render,count,clear(){voices=[];base=null;chips()},tune(b){tuned=b},get hand(){return hand}};
 requestAnimationFrame(frame);
 </script></body></html>
