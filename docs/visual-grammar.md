@@ -1072,6 +1072,23 @@ In stills, one stroke of each and the same mandala: a slash gives a soft rosette
 
 Statement 82: the ink decides what kind of mandala it becomes, and the mandala's settings what is made of the ink, so that a player plays both. Against it: every mandala looks alike whatever the ink, or the mandala's knobs do all the work. Not tested.
 
+## Harmonics (step 565)
+
+`docs/mockups/harmonics.html`: the mandala alone. **One petal is drawn, and as many as fit go round**: its width gives the count, so a petal drawn wider under the finger runs down through the counts. Only a whole count closes a circle, as only whole waves fit a string, so the notes are not chosen but come with the shape. A tap rings a ring; a hold takes it, to pull, turn and let go. Up to five sound at once, each a number at the foot, pressed to take it away.
+
+- **A note** is a petal count. Twice the count is the same colour, as an octave is the same note.
+- **An interval** is a ratio of counts, and how well two fit is how many places their petals share: 6 with 12 share six, 6 with 9 three, 6 with 8 two, 6 with 7 one (their greatest common divisor).
+- **In time** each ring breathes as many times in 24 seconds as it has petals, so rings that share many places also reach out together often.
+- **In tune** allows only counts that share three places or more with all that sounds (or all of its places, where it has fewer); **Free** allows any.
+
+Light gathers where petals of two rings line up as both reach out. That glow is a rule written here, not a finding: what is to be found is whether the shapes feel related.
+
+Statement 83: rings whose counts share places feel as if they belong, and the others feel apart. Against it: In tune and Free feel the same, or In tune only feels tidier. Not tested.
+
+### Playing any scene
+
+The owner: gestures, scores and effects should carry from one scene to another, as a DJ's do; an effect could look for circles, or for overlaps as Light did, and be applied across scenes as a patch. Distilled, not agreed: a **scene** is arranged as it likes; a **patch** is an effect and the kind of feature it listens for, never a shape by name; a **score** is gestures over time that play the patch. They meet in a short list of features any scene can be read for (circles, crossings, edges, tips, a centre, a beat). Where a scene lacks the feature the patch is silent. To try next: one patch and one score, unchanged, over two unlike scenes.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.

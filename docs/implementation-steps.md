@@ -6327,3 +6327,7 @@ Figure and chords had no range of expression and nothing new in it. `docs/mockup
 ### Step 564: Ink
 
 `docs/mockups/ink.html`: the VFX synth and a mandala with its own knobs, each played by touch, meeting only on the canvas. See "Ink" in `docs/visual-grammar.md`. Checked: stills of the same two strokes as a slash, a beam, an explosion and between, with five settings of the mandala, and of four kinds of ink one after another; choosing an instrument, a touch that moves the mandala's middle and makes it breathe while the synth stays quiet, a knob of each, the fold and the freeze by touch at 390 px, and its size at 1280 by 800. Not timed on a phone. No answers yet.
+
+### Step 565: Harmonics
+
+`docs/mockups/harmonics.html`: a mandala alone, played by drawing one petal, its counts as notes, in tune or free. See "Harmonics" in `docs/visual-grammar.md`, with the owner's idea of patches and scores that carry between scenes. Checked: stills of eight chords and two open strokes; by touch at 390 by 700, drawing, both modes, a tap, a pull, taking a ring away and Clear; no overflow at 390, 375 and 1280 px. Not tried on a phone. No answers yet.

@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<!-- "Harmonics (step 565)" in docs/visual-grammar.md: a mandala alone. One petal is drawn, and as many as fit go round. -->
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="claude:search" content="mandala, harmonics, petals, chords, visual grammar">
+<title>Harmonics</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:#0a0a14;color:#eeeaf6;font:600 15px/1 system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+button{font:inherit;color:inherit;border:0;background:none;min-width:48px;height:48px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:2px solid #ffc878;outline-offset:2px}
+#top{position:fixed;top:calc(10px + env(safe-area-inset-top));left:0;right:0;display:flex;justify-content:center;pointer-events:none}
+#top>*{pointer-events:auto}
+#mode{display:flex;background:#12121ee0;border-radius:15px;padding:3px}
+#mode button{padding:0 20px;border-radius:12px;color:#a39fb4}
+#mode [aria-pressed=true]{background:#2b2742;color:#fff}
+#clear{position:absolute;right:10px;top:3px;border-radius:14px;background:#12121ee0}
+#clear svg{display:block;margin:auto}
+#notes{position:fixed;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:10px;pointer-events:none}
+#notes button{pointer-events:auto;width:52px;height:52px;border-radius:50%;background:#12121ee0;border:2px solid;font-size:18px;font-variant-numeric:tabular-nums}
+</style></head><body>
+<canvas id="c" aria-label="Mandala"></canvas>
+<div id="top"><div id="mode"><button aria-pressed="true">In tune</button><button aria-pressed="false">Free</button></div>
+<button id="clear" aria-label="Clear"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 7h14M10 4h4M7 7l1 13h8l1-13"/></svg></button></div>
+<div id="notes"></div>
+<script>
+const c=document.getElementById('c'),g=c.getContext('2d'),TAU=Math.PI*2,MOST=24,VOICES=5,ROUND=24; // ROUND: seconds in which a count of 1 would breathe once.
+let W,H,X,Y,R,tuned=true,voices=[],base=null,t=0,hand=null,id=0;
+const gcd=(a,b)=>b?gcd(b,a%b):a,wrap=a=>a-TAU*Math.round(a/TAU),clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+// Twice as many petals is the same colour, as an octave is the same note.
+const ink=(n,l,a)=>`oklch(${l} 0.15 ${(20+360*(Math.log2(n/6)%1+1))%360} / ${clamp(a,0,1)})`;
+function size(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0);X=W/2;Y=H*.48;R=Math.min(W,H-150)*.47}
+addEventListener('resize',size);size();
+const root=()=>voices.filter(v=>v.n>1&&!v.gone).reduce((a,v)=>gcd(a,v.n),0);
+// The count: how many petals this wide close the circle. In tune, only those that share a symmetry with all that sounds.
+function count(wide){
+  if(wide>5.2)return 1;
+  const want=clamp(TAU/Math.max(wide,.05),2,MOST),G=root();let best=0,far=9;
+  for(let n=2;n<=MOST;n++){if(tuned&&G&&gcd(n,G)<Math.min(3,G))continue;const d=Math.abs(Math.log(n/want));if(d<far){far=d;best=n}}
+  return best||Math.round(want);
+}
+// A stroke as points round the middle, its angles unwound.
+function petal(pts){
+  const q=[];let last=null;
+  for(const[x,y]of pts){const r=Math.hypot(x,y);if(r<.05&&pts.length>3)continue;let a=Math.atan2(y,x);if(last!==null)a=last+wrap(a-last);last=a;q.push([a,r])}
+  if(q.length<2)return null;
+  const far=q.filter(p=>p[1]>.14),use=far.length>1?far:q;let lo=1e9,hi=-1e9,tip=use[0];
+  for(const p of use){lo=Math.min(lo,p[0]);hi=Math.max(hi,p[0]);if(p[1]>tip[1])tip=p}
+  const wide=Math.max(hi-lo,.02),open=Math.abs(q[0][0]-q[q.length-1][0])>.6*wide,n=count(wide),mid=(lo+hi)/2;
+  const fit=n===1?1:Math.min(TAU/n/wide,3),lift=open?q[q.length-1][1]-q[0][1]:0;
+  // An open stroke's ends are brought to one height, so that each copy goes on into the next.
+  const shape=q.map(([a,r],i)=>[(a-mid)*fit,Math.max(.02,r-lift*(i/(q.length-1)-.5))]);
+  return {n,shape:even(shape),open,at:mid,tip:Math.max(...shape.map(p=>p[1]))};
+}
+function even(p){let s=[0];for(let i=1;i<p.length;i++)s.push(s[i-1]+Math.hypot((p[i][0]-p[i-1][0])*p[i][1],p[i][1]-p[i-1][1]));
+  const all=s[s.length-1]||1,out=[];let j=1;for(let k=0;k<=36;k++){const w=all*k/36;while(j<p.length-1&&s[j]<w)j++;const f=clamp((w-s[j-1])/((s[j]-s[j-1])||1),0,1);out.push([0,1].map(m=>p[j-1][m]+(p[j][m]-p[j-1][m])*f))}
+  for(let pass=0;pass<3;pass++)for(let k=1;k<36;k++)for(const m of[0,1])out[k][m]=(out[k-1][m]+2*out[k][m]+out[k+1][m])/4;return out}
+function add(pts,force=.6){
+  const p=petal(pts);if(!p)return null;
+  if(base===null)base=p.at;
+  const step=TAU/p.n,to=p.n===1?p.at:p.at+wrap((base-p.at)*p.n)/p.n; // Every count has a petal at one shared place, reached by the shortest turn.
+  const v={...p,id:++id,at:p.at,to,e:force,lit:1,pull:1,gone:0,born:t,speed:0,twist:0};voices.push(v);
+  const live=voices.filter(o=>!o.gone);if(live.length>VOICES)live[0].gone=1e-3;
+  chips();return v;
+}
+const beat=v=>Math.cos(TAU*v.n*t/ROUND);
+const swing=v=>(.035+.16*v.e)/Math.sqrt(Math.max(v.n,3)/6)*beat(v);
+function trace(v,k){ // One petal, the k-th.
+  const a0=v.at+v.twist+k*TAU/v.n,s=swing(v);g.beginPath();
+  v.shape.forEach(([a,r],i)=>{const q=r/v.tip,rr=r*(1+(v.pull-1)*q)*(1+s*q)*R,x=X+Math.cos(a0+a)*rr,y=Y+Math.sin(a0+a)*rr;i?g.lineTo(x,y):g.moveTo(x,y)});
+}
+function paint(v,much){
+  const far=v.tip*v.pull*R*1.15,a=much*(.62+.38*v.lit),up=.5+.5*beat(v),f=g.createRadialGradient(X,Y,0,X,Y,Math.max(far,1));
+  f.addColorStop(0,ink(v.n,.5,0));f.addColorStop(.55,ink(v.n,.55,.10*a));f.addColorStop(1,ink(v.n,.68,(.20+.16*up)*a));
+  for(let k=0;k<v.n;k++){trace(v,k);
+    if(v.open&&v.n>1){g.lineTo(X,Y)}g.fillStyle=f;g.fill();
+    trace(v,k);g.lineWidth=7;g.strokeStyle=ink(v.n,.65,.10*a);g.stroke();
+    g.lineWidth=1.1+.9*v.lit;g.strokeStyle=ink(v.n,.86,(.55+.3*up)*a);g.stroke()}
+}
+function meet(){ // Where the petals of two counts stand at one place, light gathers as both reach out at once.
+  const live=voices.filter(v=>!v.gone&&v.n>1);
+  for(let i=0;i<live.length;i++)for(let j=i+1;j<live.length;j++){
+    const a=live[i],b=live[j],m=gcd(a.n,b.n),both=Math.max(0,beat(a))*Math.max(0,beat(b))*(.45+.55*Math.max(a.e,b.e));
+    if(both<.02||Math.abs(wrap((a.at+a.twist-b.at-b.twist)*m))>.35*m)continue;
+    for(let k=0;k<m;k++){const w=a.at+a.twist+k*TAU/m;for(const v of[a,b]){const r=v.tip*v.pull*(1+swing(v))*R,x=X+Math.cos(w)*r,y=Y+Math.sin(w)*r,z=R*.15,f=g.createRadialGradient(x,y,0,x,y,z);
+      f.addColorStop(0,`rgba(255,244,226,${.62*both})`);f.addColorStop(.25,ink(v.n,.8,.28*both));f.addColorStop(1,ink(v.n,.7,0));g.fillStyle=f;g.fillRect(x-z,y-z,2*z,2*z)}}
+  }
+}
+function step(dt){t+=dt;
+  for(const v of voices){v.at+=(v.to-v.at)*(1-Math.exp(-dt*7));v.e*=Math.exp(-dt/7);v.lit*=Math.exp(-dt/2.5);
+    if(!(hand&&hand.v===v)){for(const[k,rest]of[['pull',1],['twist',0]]){const s='_'+k;v[s]=(v[s]||0)+(-(v[k]-rest)*70-(v[s]||0)*5)*dt;v[k]+=v[s]*dt}}
+    if(v.gone)v.gone+=dt*1.6}
+  voices=voices.filter(v=>v.gone<1);
+}
+function render(){
+  g.globalCompositeOperation='source-over';const b=g.createRadialGradient(X,Y,0,X,Y,R*1.9);b.addColorStop(0,'#17142a');b.addColorStop(1,'#0a0a14');g.fillStyle=b;g.fillRect(0,0,W,H);
+  g.globalCompositeOperation='lighter';g.lineJoin=g.lineCap='round';
+  const dim=hand&&hand.draw?.55:1;for(const v of voices)paint(v,(1-v.gone)*dim*Math.min(1,.4+(t-v.born)*3));meet();
+  if(hand&&hand.draw){const p=petal(hand.pts);if(p)paint({...p,e:0,lit:1,pull:1,twist:0},1)}
+  g.fillStyle='#fff6e8b0';g.beginPath();g.arc(X,Y,2,0,TAU);g.fill();
+}
+// The hand. A drag draws a petal; a tap rings what is under it; a hold takes a petal, to pull, turn and let go.
+const place=e=>[(e.clientX-X)/R,(e.clientY-Y)/R];
+function near(p){const r=Math.hypot(...p);let best=null,far=9;for(const v of voices){if(v.gone)continue;const d=Math.abs(v.tip-r);if(d<far){far=d;best=v}}return best}
+c.addEventListener('pointerdown',e=>{if(hand)return;c.setPointerCapture(e.pointerId);const p=place(e);hand={id:e.pointerId,pts:[p],from:p,down:performance.now()};const h=hand;h.wait=setTimeout(()=>{if(hand===h&&!h.draw){h.v=near(p);if(h.v)h.v.lit=1}},260)});
+c.addEventListener('pointermove',e=>{const h=hand;if(!h||h.id!==e.pointerId)return;const p=place(e);
+  if(h.v){const a=Math.hypot(...h.from),b=Math.hypot(...p);h.v.pull=clamp(1+(b-a)/Math.max(h.v.tip,.2),.35,1.9);h.v.twist=clamp(wrap(Math.atan2(p[1],p[0])-Math.atan2(h.from[1],h.from[0])),-1.5,1.5);h.v.lit=1;return}
+  if(!h.draw&&Math.hypot(p[0]-h.from[0],p[1]-h.from[1])*R>9){h.draw=true;clearTimeout(h.wait)}
+  if(h.draw)for(const o of(e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e]))h.pts.push(place(o))});
+function up(e){const h=hand;if(!h||h.id!==e.pointerId)return;clearTimeout(h.wait);hand=null;if(e.type==='pointercancel')return;
+  if(h.v){h.v.e=clamp(h.v.e+Math.abs(h.v.pull-1)+Math.abs(h.v.twist)*.5,0,1.2);return}
+  if(h.draw){let l=0;for(let i=1;i<h.pts.length;i++)l+=Math.hypot(h.pts[i][0]-h.pts[i-1][0],h.pts[i][1]-h.pts[i-1][1]);add(h.pts,clamp(l/((performance.now()-h.down)/1000)/5,.25,1))}
+  else{const v=near(h.from);if(v){v.e=Math.min(1.2,v.e+.5);v.lit=1}}}
+c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
+const modes=[...document.querySelectorAll('#mode button')];modes.forEach((b,i)=>b.onclick=()=>{tuned=!i;modes.forEach((o,j)=>o.setAttribute('aria-pressed',i===j))});
+function chips(){const box=document.getElementById('notes');box.replaceChildren(...voices.filter(v=>!v.gone).map(v=>{const b=document.createElement('button');b.textContent=v.n;b.style.borderColor=ink(v.n,.75,1);b.setAttribute('aria-label','Remove '+v.n);b.onclick=()=>{v.gone=1e-3;if(!voices.some(o=>!o.gone))base=null;chips()};return b}))}
+document.getElementById('clear').onclick=()=>{for(const v of voices)v.gone||=1e-3;base=null;chips()};
+// A petal of a given width, as a finger would draw it.
+const leaf=(n,at,out,inner=.12,fat=.5)=>Array.from({length:41},(_,i)=>{const u=i/40*TAU,k=(1-Math.cos(u))/2,r=inner+(out-inner)*k,a=at+Math.sin(u)*fat*TAU/n*(1.02);return[Math.cos(a)*r,Math.sin(a)*r]});
+add(leaf(6,-Math.PI/2,.62));
+let then=performance.now();function frame(now){if(!study.held){step(Math.min(.05,(now-then)/1000));render()}then=now;requestAnimationFrame(frame)}
+window.study={held:false,get voices(){return voices},add,leaf,step,render,count,clear(){voices=[];base=null;chips()},tune(b){tuned=b},get hand(){return hand}};
+requestAnimationFrame(frame);
+</script></body></html>
