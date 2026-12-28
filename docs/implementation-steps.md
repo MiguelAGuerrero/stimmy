@@ -6319,3 +6319,7 @@ Figure and chords had no range of expression and nothing new in it. `docs/mockup
 ### Step 562: VFX and mandala
 
 `docs/mockups/vfx-and-mandala.html`: the VFX instrument by hand and a mandala by itself, sharing only the light on the canvas. See "VFX and mandala" in `docs/visual-grammar.md`. Checked: stills of the mandala alone through its part, VFX alone, two strokes 2 to 4 seconds apart, bursts of 3 and of 4 at the middle, shapes off the middle, and six gestures in a row on all five notes; the mandala's switch, a second finger on the notes and the freeze by touch at 390 px. Not timed on a phone, and it does more a frame than the ones before. No answers yet.
+
+### Step 563: VFX synth
+
+`docs/mockups/vfx-synth.html`: slash, laser beam and explosion as three settings of one engine with twelve knobs, a strip between them, and four things a gesture says that turn the knobs. See "VFX synth" in `docs/visual-grammar.md`. Checked: stills of six places along the strip, of a tap, of strokes fast, slow, pressed, and high, and of some knobs at their ends; the strip, a knob, a gesture's amount, the keys, the fold and the freeze by touch at 390 px; its size at 375 by 560 and 1280 by 800. Lighter than the ones before it in software; not timed on a phone. No answers yet.

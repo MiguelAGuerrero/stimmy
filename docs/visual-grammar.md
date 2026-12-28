@@ -1046,6 +1046,20 @@ An interval between a burst's count and the mandala's shows only where the burst
 
 Statement 80: two instruments that share only the canvas make pictures neither would make alone, and most moments of it are worth freezing. Against it: it is a kaleidoscope laid over a brush; the mandala does the work whatever is played; or the two seem to take turns and not to answer each other. Not tested.
 
+## VFX synth (step 563)
+
+The owner: "the shapes can't alter, the colors can't alter, the stroke can't alter [...] imagine you brought out a synthesizer and had knobs [...] how do we go from a slash to a laser beam, from a laser beam to an explosion within the same instrument?"; "how can gestures interact with these knobs so that notes can drive the production of these VFX?"; and of the smoke, that it is hard on performance.
+
+`docs/mockups/vfx-synth.html`: one engine. A strike throws blades from where the gesture was: how many (Count), how far round (Spread), how long, how wide, straight or bent (Bend), thin at the ends or an even bar lit along its middle (Taper), Soft, Rough, how long it is held (Hold), Sparks, Smoke, Color. Slash, Laser beam and Explosion are three settings of those twelve and share all their code: a slash is one tapering blade as drawn, a beam one even blade, straight, across everything and held, an explosion many short broad ones every way. A strip goes between the three, every knob moving at once; between beam and explosion there is a fan of beams, which nobody asked for. While a knob is turned the last gesture is struck again and again.
+
+Gestures turn knobs. **Speed**, **Press** (how long the finger was still first), **Curve** and **Height** each have an amount for each knob, as a synthesizer's velocity or wheel has: one is chosen, and the knobs then show and set how far it turns them. As it opens, Press opens Count and Spread, so that a slash pressed for longer first becomes a fan and then an explosion.
+
+The air is no longer evened out, which took sixteen passes a frame; it is stirred by a field that only turns, at fewer points, and the pixels are brought down where a device does not keep up. A frame took 410 ms here in software against 620 for Slash, widened and 650 for Five notes; no phone was timed.
+
+Statement 81: slash, beam and explosion are places in one instrument, and what lies between them is of use. Against it: it feels like three effects with a crossfade, or the between is never where one stops. Not tested.
+
+**How it and the mandala meet.** The owner: "Don't put the synth over the mandala. They're two separate instruments"; "how does the mandala and the synth meet over the canvas? That's the visual harmony that we needed to develop through an established visual grammar." So the synth is alone here. Offered, not agreed: harmony belongs to the medium, as in air. The canvas has one law: where two lights cross, those that agree strengthen each other and stay, those that do not shimmer and fade. To agree is to share a direction, a count, a place or a time; the more of them, the more consonant. Direction first. In VFX and mandala nothing could clash, since the mandala repeated all it found, so nothing there could be harmony either.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.
