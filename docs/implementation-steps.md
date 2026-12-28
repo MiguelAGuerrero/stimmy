@@ -6287,3 +6287,7 @@ Figure and chords had no range of expression and nothing new in it. `docs/mockup
 ### Step 554: a part for Light, and instruments by their shape
 
 `docs/mockups/light-score.html`: Light plays eight beats that loop, each a strike, swell, hold or rest with a threshold, changed as it plays; shapes can be set still and arranged. Four instruments defined by how their effect rises, stays and fades (Light, Ripple, Current, Trace; the last three not built), in `docs/visual-grammar.md`. Checked by stills over two passes of the part and by touch at 390 px. No answers yet.
+
+### Step 555: Swarm, four instruments on particles, and a canvas arranged for the score
+
+`docs/mockups/swarm.html`: Light, Ripple, Current and Trace on 52,000 particles moved on the GPU, in a part of 32 beats that loops, the three bodies of particles moved by hand to meet its arrival. See "Swarm" in `docs/visual-grammar.md`. Checked by stills apart and together in both canvases, and by two touches at once at 390 px; not timed on a phone. No answers yet.

@@ -949,6 +949,23 @@ The owner then asked to define the instruments, their range of expression and th
 | Current | carries what is there the way it already runs | shapes with a direction | how far it carries | slow to rise, stays while held, coasts | strike |
 | Trace | leaves the outline of what moves | something moving | how long an outline is kept | builds up by itself, stays, let go at once | start loud |
 
+The owner: the four "feel right as a proof of concept", but as a performance the composition is lacking; to try particles, and see what feelings they bring. And that part of the interactivity is "aligning the composition to produce these effects that are on a schedule or on a beat or on a score".
+
+## Swarm (step 555)
+
+`docs/mockups/swarm.html`. All four instruments, on a canvas of 52,000 particles, playing one part of 32 beats (24 seconds) that loops: calm, a build, two beats of quiet, an arrival on beat 25, and letting go. The hand plays no instrument. It arranges the canvas, and what comes of the arrival is in where things are when it falls.
+
+- **The canvas** is three bodies of particles: three folded ribbons (Silk), or three wreaths that fit inside one another as one flower (Bloom). Each is moved by a finger, two or three at once, and trails behind it. They stay where they are put until the part ends, and then drift apart.
+- **Light** brightens particles only where two bodies or more cross, most where all three do. Unlike in Crossings it reads which bodies are where, not only how bright the picture is, since a ribbon folded on itself is as bright as two that cross.
+- **Ripple** strikes from the middle of the three bodies, closer together through the build, hardest at the arrival.
+- **Current** carries the particles along their ribbons and petals, and stirs them.
+- **Trace** draws the paths they take, and is let go at once before the quiet.
+- The part is shown as a lane for each instrument, with the beat going over them; a lane pressed leaves that instrument out.
+
+Two seconds after the arrival, with the bodies in one place the picture was some twice as bright as with them apart, in one form that opens from its middle; apart, three pieces blown outward and hardly any light.
+
+Statement 73: getting the canvas ready for a moment that is coming on a score is felt as playing. Against it: it is felt as a task or a game with a right answer, or the arrival is as good whatever was done. What it cannot say: which instrument a feeling comes from, unless lanes are left out in turn; and there is one best place for the three bodies, all in the middle, so it says little yet of a range of good arrangements.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.
