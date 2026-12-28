@@ -6311,3 +6311,7 @@ Figure and chords had no range of expression and nothing new in it. `docs/mockup
 ### Step 560: Combining shapes
 
 `docs/mockups/combining-shapes.html`: a stroke an arc, a tap a burst, a circle a ring, each pushing the others, the sparks and the smoke in one way. See "Combining shapes" in `docs/visual-grammar.md`. Checked: stills of seven of the nine pairs, not a burst on a burst or a ring on an unbroken ring, and of a chain of four, by pointer events at a finger's speeds; soft, jagged, heavy and small ones; a ring, a tap, two fingers at once, a mute and the freeze by touch at 390 px. Working out the pushes took under a millisecond a step on average here, 16 at worst; not timed on a phone. No answers yet.
+
+### Step 561: Five notes
+
+`docs/mockups/five-notes.html`: the shapes of step 560 on a scale of five steps. See "Five notes" in `docs/visual-grammar.md`. Checked: stills of each note as a burst, a ring, an arc and a slow arc, and of two mixes; a note taken by a second finger while the first is down, by a key and by a tap, and the freeze, at 390 px. Not timed on a phone. The steps are in order but not measured as even. No answers yet.

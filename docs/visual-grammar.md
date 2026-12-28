@@ -1022,6 +1022,18 @@ Statement 78: three forms that each push in one way combine into more than the t
 
 The owner's answer: "The shared combinations is a cool interaction. However, I don't see it transferable beyond just the instrument itself [...] it's very self-contained, which may just be instrument design. That being said, I still feel like the instrument is lacking expression because it's just the same color, the same sorts of shapes, with no variation and no obvious scale." So steps 559 and 560 widened how it is struck and never which note is. Offered, not agreed: a scale of five steps, low large, few, slow and deep in colour, high small, many, quick and bright, picked by one thumb while the other hand strikes; then a second instrument that answers the note.
 
+## Five notes (step 561)
+
+`docs/mockups/five-notes.html`: Combining shapes with a scale of five steps, picked by a thumb at the foot while the other hand strikes. Low is few, large, slow, heavy and deep in colour (3 blades, one band, one sweep, red); high is many, small, quick, light and pale (26 needles, nine threads, a fan of ten slivers, near white). The hand still says how each is struck; colour now says only which note.
+
+While it was being made the owner said what a scale is: "a way to measure degrees of change between one note and the other in a harmonic way"; notes on it "can perform consonance or dissonance", and the progression "should be perceived as uniform". By that these five are in order and no more: their steps were set by eye, never measured as even, and nothing says which two go together.
+
+And what they are working towards: an instrument that uses the canvas "as the medium", as a wind instrument needs air, producing or transforming; a VFX instrument and a mandala instrument, "that's the ensemble".
+
+Offered, not agreed: VFX produces light and pushes whatever is on the canvas; the mandala transforms, folding whatever light is on the canvas round its middle, and draws a figure of its own when it plays alone. Neither knows of the other. Then a VFX note and a fold have an interval, by whether their counts share a divisor: 3, 6 and 12 on a fold of 6 land on themselves, 4 does not. Known already: counts that do not divide (7 on 12) looked lopsided, not a clash.
+
+Statement 79: five steps that change number, size, colour and time together are told apart and put in order without being told. Against it: they are taken for five presets with no order, or a step cannot be aimed for. Not tested.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.
