@@ -988,6 +988,16 @@ Statement 75: a picture whose symmetry comes from its rhythm is worth looking at
 
 Asked whether they would keep any of the frozen pictures, and whether those felt like theirs, the owner said "No not at all": against statement 75. A guess at why, not theirs: the rule makes a neat figure of almost any stroke, so the picture is the rule's and looks like a diagram. What is beautiful to the owner has been guessed at throughout; next is an image or clip they would keep, to work back from, before another rule.
 
+## Slash (step 558)
+
+The owner named what inspired the app to begin with: the effects of video games. Asked what the instruments are there, and "what is playing over time that transforms the canvas", heat was offered, and refused: "visual instruments produce pixels. Heat seems very abstract"; at best "the visual grammar must produce heat as meaning" (their dictated message has "he as meaning"). So two jobs: instruments make pixels, and the grammar, how marks are put together, makes them mean something. Offered, not agreed: the instruments are the layers such an effect is built of, each drawing one kind of mark.
+
+`docs/mockups/slash.html`: one stroke played by five. Blade, a crescent; Lines, thin strokes that go with it; Sparks, shards that fly off; Flash, a star where it lands; Smoke, wisps left behind, which the next slash pushes about. Each can be switched off, and a level behind its button shows it come and go. The stroke is drawn again: its way is kept, its tremble taken out, a crescent put on its hollow side; fast is long and sharp, slow is soft and broad, a pause before it is weight; turned back on itself, it is another slash. A button freezes it.
+
+Statement 76: an effect built of a few instruments that each draw one kind of mark, played by one stroke, is worth looking at when it is frozen, and the stroke can be told from it. Against it: a frozen slash is not worth keeping, every swing looks the same, or no instrument is worth playing alone. Not tested.
+
+Next, from the owner's words: the same five and the same stroke made to say hot, then cold, to see whether it is known which without being told.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.

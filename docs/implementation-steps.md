@@ -6299,3 +6299,7 @@ Figure and chords had no range of expression and nothing new in it. `docs/mockup
 ### Step 557: Woven, a rhythm that draws its own symmetry
 
 `docs/mockups/woven.html`: Orbits on a canvas that turns once in 24 beats, so that each path weaves a flower of 12, 8, 6, 4 or 3 petals, whole when all come home, with a button to freeze it. See "Woven" in `docs/visual-grammar.md`. Checked: stills at five moments of five sets of throws (loops, flicks, three at random); a loop and a flick by touch, frozen and let run, at 390 px. Not timed on a phone. No answers yet.
+
+### Step 558: Slash, an effect of video games as five instruments
+
+`docs/mockups/slash.html`: a stroke drawn again as a crescent by Blade, Lines, Sparks, Flash and Smoke, each switched on or off. See "Slash" in `docs/visual-grammar.md`. Checked: stills through one quick slash, one slow, a run of four and each instrument alone; a flick, a zigzag, a hold then a stroke, a mute and the freeze by touch at 390 px. Not timed on a phone. No answers yet.
