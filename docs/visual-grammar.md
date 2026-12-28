@@ -998,6 +998,8 @@ Statement 76: an effect built of a few instruments that each draw one kind of ma
 
 Next, from the owner's words: the same five and the same stroke made to say hot, then cold, to see whether it is known which without being told.
 
+The owner: "we have an instrument with limited range of expression". One instrument, then, whose five layers are parts of its sound. Its range is narrow because all five always play, in the same balance: the hand changes the crescent's size, curve and edge, never its character. Proposed next: how the hand moves decides which parts lead, a flick Blade and Lines, a slow drag Smoke, a pause then a strike Flash and a thick Blade, a jagged stroke Sparks, and everything between a blend of them, timing too.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.
