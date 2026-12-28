@@ -6263,3 +6263,7 @@ Steps 541 to 545 are left for playable studies made in another thread. `docs/moc
 ### Step 548: a figure over chords
 
 Six scores gave no sense of chords, progressions, melodies or motifs, and felt sequential. `docs/mockups/figure-and-chords.html`: a figure of four notes, the same each time, over a chord of three rounds that holds and moves together, seen apart and at once. See "Figure and chords" in `docs/visual-grammar.md`. Checked at 390 px by touch, by stills, and for sudden jumps between frames. No answers yet.
+
+### Step 549: a beat and phrases over it
+
+Figure and chords had no range of expression and nothing new in it. `docs/mockups/beat-and-phrases.html`: kick, snare and hats, and two instruments that play phrases over them, each with its own part of a finished picture, a lotus on a pond. See "Beat and phrases" in `docs/visual-grammar.md`. Checked at 390 px by touch, by stills through the piece, and for sudden jumps between frames; not timed on a phone. No answers yet.

@@ -870,6 +870,26 @@ The chords are home (1 3 5), away (4 6 1), tense (5 7 2) and home, and hold 3, 2
 
 Statement 68: one figure feels settled over one chord and unsettled over another, and the two together are one thing. Against it: both together still feel like one after another, or like two separate things, or the bar picked as least settled is not the third. What it cannot say: whether a figure is known again when it is moved or turned over; and the third bar is also the one before the end, so its place in the order may help it.
 
+What was said of it, with nothing picked: they did not feel what it was meant to do, there was no range of expression in it, "it still feels like stimmy", and nothing felt new. So statement 68 is counted against. They asked for a drum beat, and instruments that play melodic phrases on top of it.
+
+They were also thinking aloud: a well-formed canvas changed live, and the passage from one canvas to another (a lotus that becomes a scene of nature), with what is in each still subject to the instruments. It bridges a picture designed by hand and a player who changes it in ways that can be foretold. That is an idea, and not a rule.
+
+## Beat and phrases (step 549)
+
+`docs/mockups/beat-and-phrases.html`. A silent piece of 56 seconds, played on a picture that is whole before anything is played: a lotus on a pond at dusk. Each of five instruments has a part of it and one rule.
+
+| Instrument | What it does |
+| --- | --- |
+| Kick | pushes the water down under the flower; a ring goes out, and the pads ride it as it passes |
+| Snare | is a gust from one side and then the other; reeds and petals whip over and swing back |
+| Hats | are glints on the far water, each at its sixteenth's place across the bar |
+| Petals | play phrases, a petal a pitch from left to right; a note lifts and lights its petal for as long as it is held |
+| Line | plays phrases as one stroke across the sky, its height the pitch, so the whole phrase is still there as it ends |
+
+The beat is 92 a minute, with a little swing. The form: the kick alone, the beat, a phrase over it left open and then brought home, the phrase again answered by the line, quiet with no drums, a build that closes the flower, an empty beat, and everything at once with the flower open and the sky lit. The range is in the notes (how hard a note is struck, from 0.3 to 1.4, moves how far, how bright and how long a tail) and in the form. Each instrument can be left out, and the score is drawn and can be gone through by hand.
+
+Statement 69: a beat that repeats, in one part of a picture, lets a phrase in another part be followed as a melody. Against it: the drums and the phrase are one busy thing, the phrase is as easily followed with the drums left out, or nothing is felt at the return of everything. What it cannot say: whether it is the picture that pleases and not the playing; to leave all five out leaves the picture, still beautiful, to compare. Nothing in it is played by hand, and there is one canvas and no passage to another.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.

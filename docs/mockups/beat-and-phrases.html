@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Beat and phrases</title>
+<meta name="claude:search" content="A silent piece played on a finished picture, a lotus on a pond at dusk: kick, snare and hats move the water, the reeds and the glints, and two instruments play phrases over them, one in the petals and one as a line in the sky.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  A study for the visual grammar (docs/visual-grammar.md, "Beat and phrases").
+  The canvas is a whole picture before anything is played: a lotus, its pads, reeds, a pond, hills and a moon. Each instrument has a part of it and one rule:
+    Kick    pushes the water down under the flower; a ring goes out, and what floats rides it as it passes.
+    Snare   is a gust, from one side and then the other; reeds and petals whip over and swing back.
+    Hats    are glints on the far water, each at its sixteenth's place across the bar.
+    Petals  play phrases, a petal a pitch from left to right; a note lifts and lights its petal for as long as it is held.
+    Line    plays phrases as one stroke across the sky, its height the pitch, so that the whole of a phrase is still there as it ends.
+  Twenty bars: the kick, the beat, a phrase over it, a phrase and its answer, quiet with no drums, a build that closes the flower, a breath, and everything at once. The score is `SCORE`; the flower's opening and the light follow the form (`OPEN`, `LIGHT`).
+-->
+<style>
+  :root { color-scheme: dark; --night: #14162b; --row: #1e2140; --ink: #f1e9e4; --quiet: #a9a6c4; --line: #3a3d66; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--night); color: var(--ink); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; overflow-x: clip; }
+  main { max-width: 520px; margin: 0 auto; padding: 8px 16px 24px; }
+  header { display: flex; justify-content: space-between; align-items: center; margin: 0 0 8px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0; }
+  canvas { display: block; width: 100%; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #scene { aspect-ratio: 1 / 1.12; border-radius: 12px; margin: 0 0 12px; }
+  button { font: inherit; color: inherit; background: none; border: 0; border-radius: 8px; min-height: 48px; cursor: pointer; touch-action: manipulation; }
+  #play { background: var(--ink); color: var(--night); min-width: 112px; font-weight: 600; }
+  #desk { display: grid; grid-template-columns: 84px 1fr; background: var(--row); border-radius: 12px; overflow: hidden; }
+  #rows { display: grid; grid-template-rows: repeat(5, 48px); }
+  #rows button { display: flex; align-items: center; gap: 8px; padding: 0 0 0 12px; border-radius: 0; text-align: left; color: var(--quiet); }
+  #rows button::before { content: ""; width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid var(--of); }
+  #rows button[aria-pressed=true] { color: var(--ink); } #rows button[aria-pressed=true]::before { background: var(--of); }
+  #score { height: 240px; touch-action: none; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Beat and phrases</h1><button id="play"></button></header>
+  <canvas id="scene" role="img" aria-label="A lotus on a pond at dusk"></canvas>
+  <div id="desk"><div id="rows" role="group" aria-label="Instruments"></div><canvas id="score" role="slider" tabindex="0" aria-label="Where in the piece" aria-valuemin="0"></canvas></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id), { min, max, sin, cos, hypot, exp, PI, abs, floor } = Math, TURN = PI * 2;
+const clamp = (x) => max(0, min(1, x)), mix = (a, b, x) => a + (b - a) * x, soft = (x) => { const k = clamp(x); return k * k * (3 - 2 * k); };
+const lot = (i, by = 12.9898) => { const v = sin(i * by + 4.1) * 43758.5453; return v - floor(v); };
+const along = (keys, t) => { let i = 0; while (i < keys.length - 2 && t > keys[i + 1][0]) i++; const [a, b] = [keys[i], keys[i + 1]]; return mix(a[1], b[1], soft((t - a[0]) / (b[0] - a[0]))); };
+
+// ---- the score, in bars and sixteenths
+const STEP = 60 / 92 / 4, BAR = 16 * STEP, LEAD = 0.9, BARS = 20, END = LEAD + BARS * BAR + 3.2, when = (bar, step) => LEAD + bar * BAR + (step + (step % 2 === 1 ? 0.14 : 0)) * STEP; // A little swing.
+const WHO = ["Kick", "Snare", "Hats", "Petals", "Line"], INKS = { Kick: "#5fb3c9", Snare: "#9fd08c", Hats: "#fff2c4", Petals: "#f58bb0", Line: "#f7b767" };
+const SCORE = { Kick: [], Snare: [], Hats: [], Petals: [], Line: [] };
+const hits = (who, bars, list) => { for (const bar of bars) for (const [step, much, long] of list) SCORE[who].push({ at: when(bar, step), step, much, long: (long ?? 1) * STEP }); };
+const phrase = (who, bar, list, up = 0, much = 1) => { const notes = list.map(([step, long, pitch, loud]) => ({ at: when(bar + floor(step / 16), step % 16), long: long * STEP * 0.96, pitch: pitch + up, much: loud * much })); const from = notes[0].at, to = notes.at(-1).at + notes.at(-1).long; for (const n of notes) SCORE[who].push(Object.assign(n, { from, to })); };
+const FIRST = [[0, 3, 2, 0.75], [3, 3, 3, 0.65], [6, 2, 4, 0.75], [8, 8, 3, 1]], ASKS = [...FIRST, [18, 2, 2, 0.55], [20, 2, 3, 0.65], [22, 2, 4, 0.75], [24, 7, 5, 1]], ANSWERS = [...FIRST, [18, 2, 2, 0.6], [20, 2, 1, 0.7], [22, 2, 2, 0.6], [24, 7, 0, 0.95]]; // One figure, left open and then brought home.
+hits("Kick", [0, 2, 4, 6, 8, 10], [[0, 1], [7, 0.55], [10, 0.8]]); hits("Kick", [1, 3, 5, 7, 9, 11], [[0, 1], [6, 0.6], [10, 0.8], [15, 0.45]]);
+hits("Snare", [2, 3, 4, 5, 6, 7, 8, 9, 10, 11], [[4, 0.85], [12, 0.9]]); hits("Snare", [3, 7, 11], [[14, 0.45], [15, 0.6]]);
+hits("Hats", [2, 3, 4, 5, 6, 7, 8, 9, 10, 11], [[0, 0.7], [2, 0.45], [4, 0.7], [6, 0.45], [8, 0.7], [10, 0.45], [11, 0.3], [12, 0.7], [14, 1, 3]]);
+phrase("Petals", 4, ASKS, 0, 0.8); phrase("Petals", 6, ANSWERS, 0, 0.85); phrase("Petals", 8, ASKS); phrase("Line", 10, ANSWERS, 3);
+phrase("Line", 12, [[0, 10, 6, 0.4], [10, 6, 5, 0.35], [16, 14, 3, 0.45]]); phrase("Petals", 12, [[8, 7, 1, 0.3], [24, 8, 2, 0.35]]); // Quiet.
+hits("Kick", [14], [[0, 0.5], [4, 0.55], [8, 0.6], [12, 0.65]]); hits("Kick", [15], [[0, 0.7], [4, 0.8], [8, 0.9]]); hits("Snare", [14], [[4, 0.3], [8, 0.35], [12, 0.4], [14, 0.4]]); hits("Snare", [15], [0, 2, 4, 6, 8, 9, 10, 11].map((s) => [s, 0.45 + s * 0.045]));
+phrase("Petals", 14, [0, 1, 2, 1, 2, 3, 2, 3, 4, 3, 4, 5, 6].map((p, i) => [i * 2 + (i > 11 ? 1 : 0), 2, p, 0.45 + i * 0.045])); // A build; the last beat is left empty.
+hits("Kick", [16, 17, 18, 19], [[0, 1.25], [3, 0.6], [6, 0.8], [10, 1]]); hits("Kick", [20], [[0, 1.4]]); hits("Snare", [16, 17, 18, 19], [[4, 1.1], [12, 1.15]]); hits("Snare", [17, 19], [[7, 0.4], [15, 0.6]]); hits("Hats", [16, 17, 18, 19], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map((s) => [s, s % 4 === 0 ? 0.9 : s % 2 ? 0.35 : 0.6]).concat([[14, 1, 3]]));
+phrase("Petals", 16, ASKS, 0, 1.2); phrase("Petals", 18, ANSWERS, 0, 1.2); phrase("Line", 16, [[4, 4, 6, 0.8], [8, 8, 8, 1], [20, 4, 7, 0.8], [24, 8, 9, 1.1]]); phrase("Line", 18, [...FIRST.map(([s, l, p, m]) => [s, l, p + 5, m]), [18, 2, 7, 0.8], [20, 2, 6, 0.8], [22, 2, 5, 0.8], [24, 8, 3, 1]]);
+for (const who of WHO) SCORE[who].sort((a, b) => a.at - b.at); SCORE.Snare.forEach((n, i) => { n.side = n.step >= 8 ? -1 : 1; if (n.step % 2) n.side *= -1; });
+const bar = (b) => LEAD + b * BAR, HOME = bar(16);
+const OPEN = [[0, 0.16], [bar(4), 0.22], [bar(8), 0.46], [bar(12), 0.6], [bar(14), 0.42], [bar(15.75), 0.06], [HOME, 0.04]], LIGHT = [[0, 0], [bar(4), 0.08], [bar(8), 0.32], [bar(12), 0.4], [bar(14), 0.16], [bar(15.7), 0], [HOME, 0]];
+const burst = (t) => { const from = t - HOME + 0.05; return from < 0 ? 0 : 1 - exp(-from * 6) * cos(from * 8); }; // Everything opens at once: there, a little past, and settling.
+const opens = (t) => mix(along(OPEN, t), 0.94, burst(t)), light = (t) => mix(along(LIGHT, t), 0.95, t < HOME ? 0 : 1 - exp(-(t - HOME) * 3));
+
+// ---- the instruments
+const on = Object.fromEntries(WHO.map((w) => [w, true])), played = (who) => (on[who] ? SCORE[who] : []);
+const push = (t, far = 0) => { let y = 0; for (const n of played("Kick")) { const x = t - n.at - far / 210 + 0.03; if (x > 0 && x < 2.4) y += n.much * (1 - exp(-x * 45)) * exp(-x * 4.2) * cos(x * 7.5) * exp(-far / 420); } return y; }; // Down under the flower, then as far off as it has got.
+const gust = (t, late = 0) => { let g = 0; for (const n of played("Snare")) { const x = t - n.at - late + 0.03; if (x > 0 && x < 1.8) g += n.side * n.much * (1 - exp(-x * 40)) * exp(-x * 4.4) * cos(x * 11); } return g; };
+const sung = (n, t) => { const x = t - n.at + 0.05; if (x <= 0) return 0; const left = x - n.long; return n.much * (1 - exp(-x * 20) * cos(x * 14)) * (left > 0 ? exp(-left * 4.5) : mix(1, 0.86, clamp(x / n.long))); };
+
+// ---- the picture, 400 wide and 448 high
+const scene = $("scene"), g = scene.getContext("2d"), WIDE = 400, HIGH = 448, SHORE = 232, BASE = [200, 338]; let W = 0, H = 0;
+const under = document.createElement("canvas"), dawn = document.createElement("canvas"), flower = document.createElement("canvas"), f = flower.getContext("2d");
+const down = (q, y0, y1, stops) => { const c = q.createLinearGradient(0, y0, 0, y1); stops.forEach(([k, ink]) => c.addColorStop(k, ink)); return c; };
+const hill = (q, y, tall, by, ink) => { q.fillStyle = ink; q.beginPath(); q.moveTo(0, SHORE + 1); for (let x = 0; x <= WIDE; x += 4) q.lineTo(x, y - tall * (0.5 + 0.32 * sin(x / 61 + by) + 0.18 * sin(x / 23 + by * 2.3))); q.lineTo(WIDE, SHORE + 1); q.fill(); };
+function backdrop(c, sky, hills, water, moon) {
+  const q = c.getContext("2d"); c.width = W; c.height = H; q.scale(W / WIDE, W / WIDE); q.fillStyle = down(q, 0, SHORE, sky); q.fillRect(0, 0, WIDE, SHORE + 1);
+  for (let i = 0; i < 46; i++) { q.globalAlpha = 0.15 + 0.5 * lot(i, 3.7); q.fillStyle = "#fff"; q.beginPath(); q.arc(lot(i) * WIDE, lot(i, 7.3) * 150, 0.4 + 0.7 * lot(i, 5.1), 0, TURN); q.fill(); } q.globalAlpha = 1;
+  const [mx, my] = [306, 78], halo = q.createRadialGradient(mx, my, 10, mx, my, 120); halo.addColorStop(0, moon + "5c"); halo.addColorStop(1, moon + "00"); q.fillStyle = halo; q.fillRect(0, 0, WIDE, SHORE); q.fillStyle = moon; q.beginPath(); q.arc(mx, my, 23, 0, TURN); q.fill();
+  hill(q, SHORE - 14, 54, 0.6, hills[0]); hill(q, SHORE - 5, 34, 2.4, hills[1]); hill(q, SHORE - 1, 14, 4.4, hills[2]);
+  q.fillStyle = down(q, SHORE, HIGH, water); q.fillRect(0, SHORE, WIDE, HIGH - SHORE);
+  q.fillStyle = moon; for (let i = 0; i < 26; i++) { const y = SHORE + 5 + i * i * 0.21; q.globalAlpha = 0.2 * (1 - i / 26); const w = 11 + 20 * lot(i, 2.9); q.beginPath(); q.ellipse(mx + 8 * (lot(i) - 0.5), y, w, 0.8 + i * 0.05, 0, 0, TURN); q.fill(); } q.globalAlpha = 1;
+}
+function sized() {
+  const w = Math.round(scene.clientWidth * min(2, devicePixelRatio)); if (!w || w === W) return; W = scene.width = flower.width = w; H = scene.height = flower.height = Math.round((w * HIGH) / WIDE);
+  backdrop(under, [[0, "#141537"], [0.55, "#3a2f66"], [1, "#8b5680"]], ["#3b315f", "#2a2650", "#1c1c3d"], [[0, "#5a4274"], [0.25, "#2c2c5a"], [1, "#10142e"]], "#f3e2d0");
+  backdrop(dawn, [[0, "#38377e"], [0.5, "#c0629a"], [1, "#ffc38f"]], ["#8a4f86", "#5d3d77", "#392f61"], [[0, "#f0a08d"], [0.3, "#8a5794"], [1, "#27305f"]], "#fff3dc");
+}
+const glows = {}; const glow = (q, x, y, r, ink, much) => { if (much <= 0.004) return; const c = (glows[ink] ??= (() => { const c = document.createElement("canvas"); c.width = c.height = 128; const q = c.getContext("2d"), r = q.createRadialGradient(64, 64, 0, 64, 64, 64); [[0, 1], [0.3, 0.42], [0.65, 0.1], [1, 0]].forEach(([k, a]) => r.addColorStop(k, ink + Math.round(a * 255).toString(16).padStart(2, "0"))); q.fillStyle = r; q.fillRect(0, 0, 128, 128); return c; })()); q.globalAlpha = min(1, much); q.drawImage(c, x - r, y - r, 2 * r, 2 * r); q.globalAlpha = 1; };
+const TINTS = { back: ["#c99a9c", "#c5628f", "#8f2f6e"], middle: ["#ffe9d2", "#f7a3bd", "#d14b86"], front: ["#fff3de", "#fbbccb", "#e0699a"] };
+function petal(q, turn, long, wide, tint, lit, sway) { // From its foot at 0, 0, its tip leaning by `sway`.
+  q.save(); q.rotate(turn); const lean = sway * long * 0.5, shape = () => { q.beginPath(); q.moveTo(0, 0); q.bezierCurveTo(-wide * 0.95, -long * 0.26, -wide * 0.72 + lean * 0.4, -long * 0.74, lean, -long); q.bezierCurveTo(wide * 0.72 + lean * 0.4, -long * 0.74, wide * 0.95, -long * 0.26, 0, 0); };
+  shape(); q.fillStyle = down(q, 0, -long, tint.map((ink, i) => [[0.05, 0.55, 1][i], ink])); q.fill(); q.lineWidth = 0.7; q.strokeStyle = "#7a2a5c55"; q.stroke();
+  q.strokeStyle = "#b8447e2e"; q.lineWidth = 0.6; for (const k of [-0.5, -0.25, 0, 0.25, 0.5]) { q.beginPath(); q.moveTo(0, -long * 0.08); q.quadraticCurveTo(wide * k * 1.1, -long * 0.5, wide * k * 0.35 + lean * 0.9, -long * 0.9); q.stroke(); }
+  if (lit > 0.01) { q.save(); q.globalCompositeOperation = "lighter"; shape(); q.globalAlpha = min(1, lit) * 0.6; q.fillStyle = down(q, 0, -long, [[0, "#6a2a10"], [0.5, "#a85a34"], [1, "#ffb070"]]); q.fill(); q.restore(); q.lineWidth = 1.6; q.globalAlpha = min(1, lit); q.strokeStyle = "#fff0cf"; shape(); q.stroke(); q.globalAlpha = 1; }
+  q.restore();
+}
+const tips = []; // Where each playing petal's tip is.
+function lotus(t) {
+  const o = opens(t), sink = push(t), wind = gust(t, 0.03), late = gust(t, 0.09), R = PI / 180; f.setTransform(1, 0, 0, 1, 0, 0); f.clearRect(0, 0, W, H); f.setTransform(W / WIDE, 0, 0, W / WIDE, 0, 0); f.translate(BASE[0], BASE[1] + 8 * sink);
+  const sung7 = Array(7).fill(0), after = Array(7).fill(0); for (const n of played("Petals")) if (t > n.at - 0.05) { sung7[n.pitch] += sung(n, t); const x = t - n.at; if (x > 0 && n.at < bar(14)) after[n.pitch] = max(after[n.pitch], n.much * (1 - exp(-x * 5)) * exp(-x / 5) * (1 - soft((t - bar(14)) / BAR))); }
+  const press = 3.5 * sink, breath = 0.6 * sin(t * 0.8);
+  for (const k of [-2.5, 2.5, -1.5, 1.5, -0.5, 0.5]) petal(f, (k * (7 + 21 * o) + press * k * 0.5 + 9 * late + breath) * R, 124 - abs(k) * 5, 30, TINTS.back, 0, late * 0.35);
+  const gold = clamp((o - 0.35) * 2); if (gold > 0) { glow(f, 0, -52, 60, "#ffc861", 0.55 * gold); f.lineWidth = 1.3; for (let i = 0; i < 25; i++) { const a = ((i - 12) * (2 + 3.4 * o) + 8 * wind) * R, l = 58 + 13 * lot(i, 4.3); f.strokeStyle = "#f4b54c"; f.globalAlpha = 0.8 * gold; f.beginPath(); f.moveTo(0, -14); f.lineTo(l * sin(a), -l * cos(a)); f.stroke(); f.fillStyle = "#ffe6a0"; f.beginPath(); f.arc(l * sin(a), -l * cos(a), 1.7, 0, TURN); f.fill(); } f.globalAlpha = 1; }
+  for (const i of [0, 6, 1, 5, 2, 4, 3]) { const k = i - 3, e = sung7[i], more = 0.1 * after[i], wave = e > 0.2 ? 0.7 * sin(t * 26) * e * 0.5 : 0; const a = (k * (5.5 + 21 * o + 22 * more) + press * k * 0.45 + 10 * wind + (k ? Math.sign(k) : 0) * 9 * e + wave + breath) * R, long = (118 - abs(k) * 6) * (1 + 0.3 * e); petal(f, a, long, 25 + 5 * e, TINTS.middle, e, wind * 0.4); tips[i] = [BASE[0] + long * sin(a), BASE[1] + 8 * sink - long * cos(a)]; }
+  for (const k of [-2, 2, -1, 1, 0]) petal(f, (k * (10 + 27 * o) + press * k * 0.6 + 7 * wind + breath) * R, (80 - abs(k) * 4) * (1 - 0.18 * o), 29, TINTS.front, 0, wind * 0.3);
+}
+const PADS = [[96, 366, 58, 0.4], [318, 352, 50, 2.6], [250, 404, 74, 1.2], [46, 312, 30, 2.1], [352, 296, 26, 0.9], [128, 288, 22, 1.8]];
+function pads(t) {
+  for (const [x, y, r, by] of PADS) { const far = hypot(x - BASE[0], (y - BASE[1]) * 2.6), ride = push(t, far), yy = y + 7 * ride * (r / 50), flat = 0.33 - 0.07 * ride; g.save(); g.translate(x + 3 * gust(t, 0.05 + x / 4000) * (r / 50), yy); g.rotate(0.05 * ride * (x < BASE[0] ? 1 : -1)); g.scale(1, flat); g.fillStyle = "#0b0f2266"; g.beginPath(); g.arc(3, r * 0.17, r, 0, TURN); g.fill();
+    const green = g.createRadialGradient(-r * 0.3, -r * 0.3, 0, 0, 0, r); green.addColorStop(0, "#6fae8a"); green.addColorStop(0.7, "#35705f"); green.addColorStop(1, "#234c4f"); g.fillStyle = green; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, r, by + 0.2, by + TURN - 0.2); g.closePath(); g.fill(); g.strokeStyle = "#a8d9b03a"; g.lineWidth = 1.2; for (let i = 1; i < 9; i++) { const a = by + (i * TURN) / 9; g.beginPath(); g.moveTo(0, 0); g.lineTo(r * 0.9 * cos(a), r * 0.9 * sin(a)); g.stroke(); } g.restore(); }
+}
+const REEDS = Array.from({ length: 26 }, (_, i) => { const left = i % 2 === 0; return { x: left ? 4 + 60 * lot(i, 6.1) ** 1.3 : 396 - 54 * lot(i, 6.1) ** 1.3, y: 408 + 44 * lot(i, 2.2), tall: 120 + 120 * lot(i, 9.4), lean: (left ? 1 : -1) * (0.05 + 0.16 * lot(i, 3.3)), head: i % 4 < 2, late: 0.07 * lot(i, 8.8) }; });
+function reeds(t, day) {
+  g.lineCap = "round"; for (const r of REEDS) { const a = r.lean + 0.42 * gust(t, r.late) + 0.02 * sin(t * 0.9 + r.x), tx = r.x + r.tall * sin(a), ty = r.y - r.tall * cos(a), mx = r.x + r.tall * 0.5 * sin(a * 0.35), my = r.y - r.tall * 0.55; g.strokeStyle = day > 0.5 ? "#2f5a55" : "#1d3a44"; g.lineWidth = 2.6; g.beginPath(); g.moveTo(r.x, r.y + 30); g.quadraticCurveTo(mx, my, tx, ty); g.stroke();
+    if (r.head) { g.save(); g.translate(tx, ty); g.rotate(a * 1.5); g.fillStyle = "#6d4248"; g.beginPath(); g.ellipse(0, 0, 4.2, 15, 0, 0, TURN); g.fill(); g.restore(); } }
+}
+function rings(t) {
+  for (const n of played("Kick")) { const x = t - n.at + 0.03; if (x <= 0 || x > 2.2) continue; for (const [late, k] of [[0, 1], [0.16, 0.5]]) { const y = x - late; if (y <= 0) continue; const r = 34 + 210 * y; g.globalAlpha = min(1, y * 12) * n.much * k * 0.75 * exp(-y * 2.1); g.strokeStyle = "#d8f3f4"; g.lineWidth = 0.8 + 5 * n.much * k * exp(-y * 3); g.beginPath(); g.ellipse(BASE[0], BASE[1] + 6, r, r * 0.36, 0, 0, TURN); g.save(); const clip = new Path2D(); clip.rect(0, SHORE + 2, WIDE, HIGH); g.clip(clip); g.stroke(); g.restore(); } } g.globalAlpha = 1;
+}
+function glints(t) {
+  g.save(); g.globalCompositeOperation = "lighter"; for (const n of played("Hats")) { const x = t - n.at + 0.02; if (x < 0 || x > 1) continue; const e = n.much * min(1, x * 50) * exp(-x * (n.long > STEP * 1.5 ? 4.5 : 11)), px = 30 + (n.step * 340) / 15, py = SHORE + 13 + 13 * (n.step % 4 === 0 ? 0 : n.step % 2 ? 1.5 : 0.8), l = 7 + 17 * e; glow(g, px, py, 24 * (0.4 + e), "#fff0c0", 0.8 * e); g.globalAlpha = min(1, e * 1.4); g.fillStyle = "#fffbe8"; g.beginPath(); g.moveTo(px - l, py); g.quadraticCurveTo(px, py, px, py - l * 0.8); g.quadraticCurveTo(px, py, px + l, py); g.quadraticCurveTo(px, py, px, py + l * 0.8); g.quadraticCurveTo(px, py, px - l, py); g.fill(); } g.restore();
+}
+function streaks(t) { // The gust itself, as it goes by.
+  g.lineCap = "round"; for (const n of played("Snare")) { const x = t - n.at + 0.03; if (x <= 0 || x > 0.5) continue; for (let i = 0; i < 6; i++) { const k = 1 - exp(-x * 9), head = (n.side > 0 ? k : 1 - k) * 480 - 40, tail = head - n.side * (120 * exp(-x * 6) + 8) * (0.6 + lot(i, 3.1)), y = 130 + 190 * lot(i + n.step, 5.7); g.globalAlpha = 0.6 * n.much * exp(-x * 7); g.strokeStyle = "#eaf6e4"; g.lineWidth = 1.4; g.beginPath(); g.moveTo(tail, y + 5); g.quadraticCurveTo((head + tail) / 2, y - 4, head, y); g.stroke(); } } g.globalAlpha = 1;
+}
+const tall = (pitch) => 178 - 14.5 * pitch;
+function line(t) { // One stroke a phrase: across by time, up by pitch, thick as it is struck, thin as it is held.
+  const all = [...new Set(played("Line").map((n) => n.from))]; for (const from of all) {
+    const notes = SCORE.Line.filter((n) => n.from === from), to = notes[0].to; if (t < from || t > to + 2.6) continue; const span = 2 * BAR, now = min(t, to), many = Math.ceil((now - from) * 70) + 2, points = [];
+    for (let j = 0; j < many; j++) { const s = mix(from, now, j / (many - 1)); let pitch = notes[0].pitch, i = 0; for (let m = 1; m < notes.length; m++) { pitch = mix(pitch, notes[m].pitch, soft((s - notes[m].at + 0.17) / 0.34)); if (s >= notes[m].at - 0.05) i = m; } const n = notes[i], x = max(0, s - n.at + 0.05); pitch += soft((x - 0.4) / 0.6) * 0.2 * sin(x * 13) * clamp((n.at + n.long - s) / 0.3); const wide = n.much * (2.6 + 8.5 * soft(x / 0.1) * exp(-x * 4)) * soft((s - from) / 0.12 + 0.1) * (0.2 + 0.8 * soft((to - s) / 0.7)); points.push([46 + 308 * ((s - from) / span) + 14, tall(pitch), wide]); }
+    const fade = t > to ? 1 - soft((t - to) / 2.6) : 1, loud = max(...notes.map((n) => n.much)), draws = (q, much, more) => {
+      const left = [], right = []; points.forEach(([x, y, w], i) => { const a = points[max(0, i - 3)], b = points[min(points.length - 1, i + 3)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1, by = (w * more) / 2 / l; left.push([x - (b[1] - a[1]) * by, y + (b[0] - a[0]) * by]); right.unshift([x + (b[1] - a[1]) * by, y - (b[0] - a[0]) * by]); });
+      q.beginPath(); [...left, ...right].forEach((p, i) => q[i ? "lineTo" : "moveTo"](...p)); q.closePath(); q.globalAlpha = much * fade; q.fill(); };
+    for (const flip of [true, false]) { g.save(); g.globalCompositeOperation = "lighter"; if (flip) { g.translate(0, SHORE * 1.5); g.scale(1, -0.5); } const k = flip ? 0.3 : 1; g.fillStyle = "#c9662a"; draws(g, 0.14 * k, 4); draws(g, 0.26 * k, 2.2); g.fillStyle = "#ffd9a0"; draws(g, 0.95 * k, 1); if (!flip && t <= to) { const [x, y, w] = points.at(-1); glow(g, x, y, 14 + 3.4 * w, "#ffcf8a", (0.5 + 0.5 * clamp(w / 8)) * loud); } g.restore(); }
+  }
+}
+function pollen(t) { // A petal struck hard throws light from its tip.
+  g.save(); g.globalCompositeOperation = "lighter"; for (const n of played("Petals")) { const x = t - n.at; if (n.much < 0.78 || x < 0 || x > 2) continue; const k = n.pitch - 3, a = (k * 25 * PI) / 180, many = Math.round(9 * n.much); for (let i = 0; i < many; i++) { const s = lot(i + n.at * 7, 3.9), b = a + (lot(i + n.at * 3, 8.1) - 0.5) * 0.9, d = 122 + (30 + 70 * s) * (1 - exp(-x * 2.2)), px = BASE[0] + d * sin(b) + 5 * sin(x * 3 + i), py = BASE[1] - d * cos(b) - 8 * x; glow(g, px, py, 5 + 4 * s, "#ffd6a8", 0.95 * n.much * exp(-x * 2) * min(1, x * 20)); } } g.restore();
+}
+function draw(t) {
+  sized(); if (!W) return; const day = clamp(light(t)), sink = push(t), near = 1.016 + 0.014 * sink + 0.03 * burst(t) * exp(-max(0, t - HOME) * 0.8), u = W / WIDE;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; g.setTransform(near, 0, 0, near, BASE[0] * u * (1 - near), BASE[1] * u * (1 - near)); g.drawImage(under, 0, 0); g.globalAlpha = day; g.drawImage(dawn, 0, 0); g.globalAlpha = 1; g.transform(u, 0, 0, u, 0, 0);
+  line(t); glints(t); rings(t); lotus(t);
+  g.save(); g.globalAlpha = 0.3; g.translate(0, BASE[1] + 6 + 0.6 * BASE[1]); g.scale(1, -0.6); g.drawImage(flower, 0, 0, WIDE, HIGH); g.restore(); pads(t);
+  g.save(); g.globalCompositeOperation = "lighter"; glow(g, BASE[0], BASE[1] - 60, 150, "#ff9d8a", 0.12 + 0.3 * day); for (const n of played("Petals")) { const e = t > n.at - 0.05 ? sung(n, t) : 0; if (e > 0.02 && tips[n.pitch]) glow(g, ...tips[n.pitch], 46 + 26 * e, "#ff9f6e", 0.75 * e); } g.restore();
+  g.drawImage(flower, 0, 0, WIDE, HIGH); pollen(t); streaks(t); reeds(t, day);
+}
+
+// ---- the score, a row an instrument, and where it has got to
+const score = $("score"), q = score.getContext("2d");
+function write(t) {
+  const k = min(3, devicePixelRatio), w = Math.round(score.clientWidth * k), h = Math.round(240 * k); if (!w) return; if (score.width !== w || score.height !== h) { score.width = w; score.height = h; } q.setTransform(k, 0, 0, k, 0, 0); const wide = w / k, X = (s) => ((s - LEAD) / (END - LEAD)) * (wide - 16) + 6; q.clearRect(0, 0, wide, 240);
+  q.fillStyle = "#3a3d66"; for (let b = 0; b <= BARS; b += 4) q.fillRect(X(bar(b)), 0, 1, 240); for (let r = 1; r < 5; r++) q.fillRect(0, 48 * r, wide, 1);
+  WHO.forEach((who, r) => { q.fillStyle = INKS[who]; for (const n of SCORE[who]) { const now = t >= n.at && t < n.at + max(0.12, n.long); q.globalAlpha = !on[who] ? 0.18 : now ? 1 : 0.6; if (n.pitch === undefined) { const tall = 30 * min(1.2, n.much); q.fillRect(X(n.at) - 0.75, 48 * r + 24 - tall / 2, 1.5, tall); } else q.fillRect(X(n.at), 48 * r + 38 - n.pitch * (who === "Line" ? 3.3 : 4.6), max(1.5, X(n.at + n.long) - X(n.at) - 0.5), 1.5 + 2.5 * min(1.2, n.much)); } });
+  q.globalAlpha = 1; q.fillStyle = "#f1e9e4"; q.fillRect(X(max(LEAD, t)) - 1, 0, 2, 240); score.setAttribute("aria-valuenow", String(Math.round(t))); score.setAttribute("aria-valuemax", String(Math.round(END)));
+}
+let t = 0, going = true, last = 0, held = false; const shown = () => { $("play").textContent = going ? "Pause" : t >= END ? "Play again" : "Play"; };
+for (const who of WHO) { const b = document.createElement("button"); b.textContent = who; b.style.setProperty("--of", INKS[who]); b.setAttribute("aria-pressed", "true"); b.addEventListener("click", () => { on[who] = !on[who]; b.setAttribute("aria-pressed", String(on[who])); }); $("rows").append(b); }
+$("play").addEventListener("click", () => { if (!going && t >= END) t = 0; going = !going; shown(); });
+const seek = (e) => { const r = score.getBoundingClientRect(); t = mix(LEAD, END, clamp((e.clientX - r.left - 6) / (r.width - 16))); shown(); };
+score.addEventListener("pointerdown", (e) => { held = true; score.setPointerCapture(e.pointerId); seek(e); }); score.addEventListener("pointermove", (e) => held && seek(e)); for (const end of ["pointerup", "pointercancel"]) score.addEventListener(end, () => (held = false));
+score.addEventListener("keydown", (e) => { const by = { ArrowRight: BAR, ArrowLeft: -BAR }[e.key]; if (by) { t = max(0, min(END, t + by)); shown(); e.preventDefault(); } });
+function frame(time) { const gone = min(0.05, (time - last) / 1000); last = time; if (going && !held) { t += gone; if (t >= END) { t = END; going = false; shown(); } } draw(t); write(t); requestAnimationFrame(frame); }
+shown(); requestAnimationFrame(frame);
+window.study = { get t() { return t; }, SCORE, on, END, BAR, LEAD, HOME, draw, go: (to) => { t = to; going = false; shown(); } }; // For checking it from outside.
+</script>
+</body>
+</html>
