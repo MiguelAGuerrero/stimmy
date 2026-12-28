@@ -1060,6 +1060,8 @@ Statement 81: slash, beam and explosion are places in one instrument, and what l
 
 **How it and the mandala meet.** The owner: "Don't put the synth over the mandala. They're two separate instruments"; "how does the mandala and the synth meet over the canvas? That's the visual harmony that we needed to develop through an established visual grammar." So the synth is alone here. Offered, not agreed: harmony belongs to the medium, as in air. The canvas has one law: where two lights cross, those that agree strengthen each other and stay, those that do not shimmer and fade. To agree is to share a direction, a count, a place or a time; the more of them, the more consonant. Direction first. In VFX and mandala nothing could clash, since the mandala repeated all it found, so nothing there could be harmony either.
 
+The owner, of VFX and mandala: "the artifact you produce is one approach of mixing that feels appropriate. I like the fact that these VFX produce effectively ink that the mandala uses and constructs itself with. That's one strategy." So **ink**, one makes light and the other builds itself of it, is a way of mixing they like, and one of several; the law of agreement above is offered as another beside it, not in its place.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.
