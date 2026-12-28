@@ -1034,6 +1034,18 @@ Offered, not agreed: VFX produces light and pushes whatever is on the canvas; th
 
 Statement 79: five steps that change number, size, colour and time together are told apart and put in order without being told. Against it: they are taken for five presets with no order, or a step cannot be aimed for. Not tested.
 
+## VFX and mandala (step 562)
+
+The owner: "imagine a VFX instrument and a [m]andala instrument [...] that's the ensemble", the canvas being "the medium through which the instrument realizes its desired state".
+
+`docs/mockups/vfx-and-mandala.html`: two instruments that share only the canvas. The canvas holds the light left on it for a few seconds, fading, and is moved by the air. **VFX**, played by hand, is Five notes: it makes light and pushes what is there, the mandala's lines too. **The mandala** plays by itself, a breath of 3.4 seconds going out from its middle: where the breath passes, whatever light is there is found again at each turn of its count, whoever made it, and a thin green line of its own is laid. Its part is 6, 6, 8, 8, 12, 12 repeats and round again. Neither has a line of code that asks after the other. A button leaves VFX alone; touching nothing leaves the mandala alone.
+
+Seen in stills: a stroke becomes a six-pointed star at the next breath; a ring off the middle a wheel of combs; a second stroke bends the star, and the breath after that makes the bend itself regular. What the mandala finds again is what is brightest, never a sum, so a figure already regular stays as it is.
+
+An interval between a burst's count and the mandala's shows only where the burst is made at the middle: 3 blades on 6 fall on six, 4 on 6 make twelve. Bursts have even blades here for that reason, and the highest note 24 of them and not 26.
+
+Statement 80: two instruments that share only the canvas make pictures neither would make alone, and most moments of it are worth freezing. Against it: it is a kaleidoscope laid over a brush; the mandala does the work whatever is played; or the two seem to take turns and not to answer each other. Not tested.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.
