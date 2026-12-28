@@ -986,6 +986,8 @@ The owner, on terms: the genre is particle effects; what were called instruments
 
 Statement 75: a picture whose symmetry comes from its rhythm is worth looking at whenever it is frozen, and different throws give different ones. Against it: the stills are not worth looking at; they all look the same whoever threw them; or it is only a mandala tool again. Not tested.
 
+Asked whether they would keep any of the frozen pictures, and whether those felt like theirs, the owner said "No not at all": against statement 75. A guess at why, not theirs: the rule makes a neat figure of almost any stroke, so the picture is the rule's and looks like a diagram. What is beautiful to the owner has been guessed at throughout; next is an image or clip they would keep, to work back from, before another rule.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.
