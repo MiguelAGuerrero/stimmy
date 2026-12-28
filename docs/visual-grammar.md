@@ -976,6 +976,8 @@ The instruments play what comes of it. Ripple strikes where two bodies pass clos
 
 Statement 74: how a gesture is made can be heard in what it sets going, so that two ways of moving give two results, neither the right one. Against it: whatever is thrown looks and feels alike; it is still a toy, with nothing to get better at; or it feels like Stimmy's loops. Not tested.
 
+The owner: "the interactivity is a step forward", but "the composition itself is not arising quite": what there is is of the moment, "experienced through a payoff and anticipation that's built up over time, but freeze framing won't necessarily produce a pretty picture or a transition to a well-formed composition". Time has frets here and space has none, so the orbits have nothing to do with one another. Proposed next: a stroke keeps its shape while its size, tilt and place ease into a relation with the orbits already there, so that their lines are a picture at any instant, and the moment all return together, at most every 24 beats, is an arrival in the picture too.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.
