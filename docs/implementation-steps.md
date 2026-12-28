@@ -6307,3 +6307,7 @@ Figure and chords had no range of expression and nothing new in it. `docs/mockup
 ### Step 559: Slash, widened, its parts led by the hand
 
 `docs/mockups/slash-widened.html`: speed, softness, weight and jaggedness of a stroke say which of Slash's parts lead, and how they come and go. See "Slash, widened" in `docs/visual-grammar.md`. Checked: stills through a flick, a slow, a heavy, a jagged and a middling stroke, and a phrase of four; the same by pointer events at a finger's speeds, each read as meant, with a long back and forth still three slashes; a mute and the freeze by touch at 390 px. Not timed on a phone. No answers yet.
+
+### Step 560: Combining shapes
+
+`docs/mockups/combining-shapes.html`: a stroke an arc, a tap a burst, a circle a ring, each pushing the others, the sparks and the smoke in one way. See "Combining shapes" in `docs/visual-grammar.md`. Checked: stills of seven of the nine pairs, not a burst on a burst or a ring on an unbroken ring, and of a chain of four, by pointer events at a finger's speeds; soft, jagged, heavy and small ones; a ring, a tap, two fingers at once, a mute and the freeze by touch at 390 px. Working out the pushes took under a millisecond a step on average here, 16 at worst; not timed on a phone. No answers yet.

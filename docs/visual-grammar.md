@@ -1010,6 +1010,16 @@ Statement 77: one instrument whose parts are led by how the hand moves has a ran
 
 Next, if VFX is the instrument: form, a stroke an arc, a tap a burst, a circle drawn a ring, to see whether they are still one instrument.
 
+## Combining shapes (step 560)
+
+The owner: "Make it so that I'm able to combine these shapes with gestures. I think that will open up possibilities."
+
+`docs/mockups/combining-shapes.html`: Slash, widened, with form unlocked. A stroke is an arc, a tap a burst (heavier for a hold first), a circle drawn a ring, made as soon as it meets itself. Speed, softness, weight and jaggedness still say how each looks.
+
+No pair has an effect of its own. Each form pushes whatever is there in its one way: an arc carries it along, a burst drives it out, a ring draws it in and round for as long as it lasts. The push is the same on other shapes, sparks and smoke. A new shape is stronger for what it lands on and takes some of its colour, and what it touches stays alight longer, so that a third can follow. What comes of it was not written anywhere: a burst inside a ring opens the ring and curls into it; an arc through a ring drags it into a heart and then a loop; an arc through a burst combs it into a comet; a ring round an arc winds it up. Order matters: an arc and a burst push only what was there before them.
+
+Statement 78: three forms that each push in one way combine into more than the three, and can be combined on purpose. Against it: two shapes only seem to lie on each other, the outcome cannot be foreseen well enough to aim at, or every chain ends in the same tangle. Not tested.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.
