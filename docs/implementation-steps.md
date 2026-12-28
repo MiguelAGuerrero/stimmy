@@ -6295,3 +6295,7 @@ Figure and chords had no range of expression and nothing new in it. `docs/mockup
 ### Step 556: Orbits, a stroke that becomes the motion
 
 `docs/mockups/orbits.html`: four bodies of particles at rest, each thrown by a stroke that becomes its orbit, its time drawn to whole beats, with Light, Ripple, Current and Trace playing what comes of them. See "Orbits" in `docs/visual-grammar.md`. Checked: nothing strikes with nothing thrown; one circle drawn in one, two and four seconds, over the same second orbit, gives three different patterns of strikes; a circle, a flick and a hold by touch at 390 px; stills with four orbits in both forms. Not timed on a phone. No answers yet.
+
+### Step 557: Woven, a rhythm that draws its own symmetry
+
+`docs/mockups/woven.html`: Orbits on a canvas that turns once in 24 beats, so that each path weaves a flower of 12, 8, 6, 4 or 3 petals, whole when all come home, with a button to freeze it. See "Woven" in `docs/visual-grammar.md`. Checked: stills at five moments of five sets of throws (loops, flicks, three at random); a loop and a flick by touch, frozen and let run, at 390 px. Not timed on a phone. No answers yet.

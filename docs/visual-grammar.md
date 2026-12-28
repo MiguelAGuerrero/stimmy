@@ -978,6 +978,14 @@ Statement 74: how a gesture is made can be heard in what it sets going, so that 
 
 The owner: "the interactivity is a step forward", but "the composition itself is not arising quite": what there is is of the moment, "experienced through a payoff and anticipation that's built up over time, but freeze framing won't necessarily produce a pretty picture or a transition to a well-formed composition". Time has frets here and space has none, so the orbits have nothing to do with one another. Proposed next: a stroke keeps its shape while its size, tilt and place ease into a relation with the orbits already there, so that their lines are a picture at any instant, and the moment all return together, at most every 24 beats, is an arrival in the picture too.
 
+## Woven (step 557)
+
+The owner, on terms: the genre is particle effects; what were called instruments are tools; so "one instrument with a variety of parameters", and "the notes are then what?", "or is this more aligned to a drum kit?". Offered, not agreed: the instrument is the particle field, and Light, Ripple, Current and Trace are parts of its sound. A note is one gesture that puts the field into a state that can be recognised and come back to; its pitch the one thing with steps (the beats its path takes), its dynamics the stroke's speed and size, its colour the shape, its length how long it is left to run. Orbits is a drum kit: its hits are gone as they land, related only in time. A composition needs notes that last and stack, as strings do: paths held together are a chord, and the chord is the picture.
+
+`docs/mockups/woven.html`: Orbits on a canvas that turns once every 24 beats, which every length goes into. A path of 3 beats goes round 8 times in that turn, and weaves eight petals: the rhythm is the symmetry, and nothing is copied. The whole flower is there faintly at once and brightens as it is gone over; when all come home, 24 beats after the last throw, a wave of light goes out through it. A path's reach is drawn to one already there where it is near it, so that flowers touch or nest. Those already there do not move to make room, as first proposed. A button freezes it.
+
+Statement 75: a picture whose symmetry comes from its rhythm is worth looking at whenever it is frozen, and different throws give different ones. Against it: the stills are not worth looking at; they all look the same whoever threw them; or it is only a mandala tool again. Not tested.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.
