@@ -1,0 +1,403 @@
+<!doctype html>
+<!-- Ink (step 564): two instruments, each with its own controls and each played by touch, that meet only on the canvas. The VFX synth leaves light on it; the mandala builds itself of whatever light it finds. See "Ink" in docs/visual-grammar.md. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:search" content="ensemble, mandala, ink, canvas, medium, synthesizer, modulation, gesture, knobs, presets, morph, laser beam, explosion, slash, burst, ring, combine, game vfx, blade, lines, sparks, flash, smoke, gesture, visual instrument, visual grammar">
+<title>Ink</title>
+<style>
+  * { box-sizing: border-box; } html, body { margin: 0; height: 100%; overflow: hidden; background: #05050d; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #still { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 10px; }
+  #fold { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: 10px; } #fold[aria-pressed="true"] { color: #fff; } .stopped #fold { opacity: 0; pointer-events: none; } .folded :is(#knobs, #sources) { display: none; }
+  #which { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; padding: 4px; border-radius: 16px; background: #0e0c18d9; } #which button { width: 88px; height: 48px; border-radius: 12px; background: none; font: 600 14px system-ui, sans-serif; } #which button[aria-pressed="true"] { background: #2b2740; color: #fff; } .stopped #which { opacity: 0; pointer-events: none; }
+  #panel { height: 260px; } .folded #panel { height: auto; } #forms { display: none; height: 100%; grid-template-columns: repeat(5, 1fr); align-content: space-evenly; } #forms .knob { height: 92px; font-size: 12px; } #forms .knob svg { width: 58px; height: 58px; } .second :is(#strip, #sources, #knobs) { display: none; } .second #forms { display: grid; } .second.folded #panel { display: none; }
+  #sources { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0 2px 2px; } #sources button { width: auto; height: 40px; border-radius: 12px; background: #1c1929; color: var(--ink); font: inherit; font-size: 12px; } #sources button[aria-pressed="true"] { background: var(--ink); color: #0e0c18; }
+  #panel { position: fixed; left: 50%; bottom: calc(8px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(100vw - 12px, 420px); padding: 6px 8px 8px; border-radius: 20px; background: #0e0c18d9; font: 600 11px/1.2 system-ui, sans-serif; color: #a9a4bd; user-select: none; -webkit-user-select: none; transition: opacity 0.3s; } .stopped #panel { opacity: 0; pointer-events: none; }
+  #strip { position: relative; height: 52px; margin: 0 6px 4px; touch-action: none; cursor: pointer; } #strip b { position: absolute; top: 6px; transform: translateX(-50%); font-size: 12px; white-space: nowrap; color: #cfc9e2; } #strip b:first-of-type { transform: none; } #strip b:last-of-type { transform: translateX(-100%); }
+  #strip::before { content: ""; position: absolute; left: 0; right: 0; top: 36px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #ff4f9a, #46d9f2 50%, #ff8a35); } #strip i { position: absolute; top: 27px; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px #0e0c18; transition: opacity 0.2s; } #strip.off i { opacity: 0.35; } #strip:focus-visible, .knob:focus-visible { outline: 2px solid #ffc97a; outline-offset: 2px; border-radius: 10px; }
+  #knobs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; } .knob { height: 66px; display: grid; justify-items: center; align-content: center; gap: 2px; touch-action: none; cursor: ns-resize; } .knob svg { width: 42px; height: 42px; fill: none; stroke-width: 3.5; stroke-linecap: round; }
+  button { width: 48px; height: 48px; border: 0; padding: 0; border-radius: 14px; color: #a9a4bd; background: #14121f99; display: grid; place-items: center; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  button svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } button:focus-visible { outline: 2px solid #ffc97a; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="Canvas"></canvas>
+<button id="still" aria-label="Freeze" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg></button>
+<button id="fold" aria-label="Knobs" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="4"/><circle cx="16" cy="16" r="4"/><path d="M8 8V4M16 16l3-3"/></svg></button>
+<div id="which" role="group" aria-label="Instrument"><button aria-pressed="true">VFX</button><button aria-pressed="false">Mandala</button></div>
+<div id="panel"><div id="strip" role="slider" tabindex="0" aria-label="Slash, Laser beam, Explosion" aria-valuemin="0" aria-valuemax="100"><b style="left:0">Slash</b><b style="left:50%">Laser beam</b><b style="left:100%">Explosion</b><i></i></div><div id="sources" role="group" aria-label="Gesture"></div><div id="knobs"></div><div id="forms"></div></div>
+<script>
+const canvas = document.getElementById("scene"), gl = canvas.getContext("webgl2", { antialias: false, alpha: false });
+gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float");
+
+// Places are in units of half the shorter side, from the middle, up being up; half is how far the canvas reaches either way.
+const HEAD = `#version 300 es
+precision highp float; precision highp sampler2D;
+float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.0), f.x), f.y); }
+float cloud(vec2 p) { return noise(p) * 0.55 + noise(p * 2.1 + 7.0) * 0.29 + noise(p * 4.3 + 19.0) * 0.16; }
+// A colour is a place on a line, red to orange, gold, green, cyan, blue, violet, pink; what is cooling leans to the one before it, darker.
+vec3 hue(float n) { vec3 c = 0.5 + 0.5 * cos(6.2831853 * (vec3(0.0, 0.33, 0.67) - n)); return c * c * (3.0 - 2.0 * c); }
+vec3 full(float n) { vec3 c = hue(n); return (c * 1.15 + vec3(0.06)) * mix(1.25, 0.95, c.g); }
+vec3 deep(float n) { return hue(n - 0.07 * sign(n - 0.6 + 1e-3)) * 0.52 + vec3(0.03, 0.0, 0.08); }
+vec3 toned(float h, float at) {
+  float n = clamp(at, 0.0, 1.1), b = h * 7.0; h = mix(h, (floor(b) + smoothstep(0.25, 0.75, fract(b))) / 7.0, 0.45 * smoothstep(0.25, 0.5, h)); vec3 d = deep(n), f = full(n); // Laid in soft bands, as paint is.
+  vec3 c = mix(vec3(0), d * 0.30, smoothstep(0.0, 0.20, h)); c = mix(c, d, smoothstep(0.14, 0.40, h)); c = mix(c, f, smoothstep(0.36, 0.72, h)); return mix(c, f * 1.1 + vec3(0.85, 0.80, 0.78), smoothstep(0.76, 1.12, h));
+}
+`;
+const FULL = `#version 300 es
+out vec2 uv; void main() { uv = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0; gl_Position = vec4(uv * 2.0 - 1.0, 0, 1); }`;
+const FLOW = HEAD + `in vec2 uv; out vec4 color; uniform sampler2D flow, heat; uniform vec2 half_; uniform float dt, time;
+void main() {
+  vec2 v = texture(flow, uv - texture(flow, uv).xy * dt / (2.0 * half_)).xy, p = (uv * 2.0 - 1.0) * half_; vec2 h = texture(heat, uv).xy;
+  vec2 a = p * 2.6 + vec2(0.0, -time * 0.35), e = vec2(0.25, 0.0); float o = noise(a); v += vec2(noise(a + e.yx) - o, o - noise(a + e)) * dt * 26.0 * smoothstep(0.02, 0.4, h.x + h.y); // Stirred by a field that only turns.
+  v.y += dt * (0.75 * min(h.x, 1.0) + 0.16 * min(h.y, 1.0)); color = vec4(v * exp(-dt * 1.7), 0, 1); // What is hot rises.
+}`;
+// The canvas's one law: heat goes, faster here and slower there so that a shape comes apart into shreds, and leaves smoke, which thins.
+const COOL = HEAD + `in vec2 uv; out vec4 color; uniform sampler2D flow, heat; uniform vec2 half_; uniform float dt, time;
+void main() {
+  vec2 from = uv - texture(flow, uv).xy * dt / (2.0 * half_), p = (uv * 2.0 - 1.0) * half_; vec4 h = max(texture(heat, from), 0.0);
+  vec2 e = 1.0 / vec2(textureSize(flow, 0)); float swells = (texture(flow, uv + vec2(e.x, 0)).x - texture(flow, uv - vec2(e.x, 0)).x + texture(flow, uv + vec2(0, e.y)).y - texture(flow, uv - vec2(0, e.y)).y) * 32.0; h *= exp(-dt * clamp(swells, -2.0, 30.0)); // Spread out, there is less of it in any one place.
+  float grain = cloud(p * 6.0 + vec2(0, -time * 0.35)), was = min(h.x, 1.7), lasts = dt * mix(1.0, 0.45, clamp(h.z / max(h.x, 1e-3), 0.0, 1.1)), now = max(0.0, was * exp(-lasts * 0.55) - lasts * (0.03 + 0.46 * smoothstep(0.38, 0.72, grain)) * (0.3 + 0.7 * smoothstep(0.0, 0.5, was)));
+  float cool = clamp(h.z / max(h.x, 1e-3), 0.0, 1.1), thin = exp(-dt * 0.75); // z and w say how much of the heat and of the smoke is cool in colour.
+  color = vec4(now, min(1.4, h.y * thin + (was - now) * 0.8), now * cool, min(1.4, h.w * thin + (was - now) * 0.8 * cool));
+}`;
+// A slash as a ribbon: u along it, v from outside its edge (below 0) through the edge (0) to the hollow side (1).
+const RIBBON = `#version 300 es
+layout(location = 0) in vec4 where; layout(location = 1) in vec4 which; out vec2 at; out vec2 way; out vec2 inward; out vec2 uv; uniform vec2 half_;
+void main() { at = which.xy; way = which.zw; inward = where.zw; gl_Position = vec4(where.xy / half_, 0, 1); uv = gl_Position.xy * 0.5 + 0.5; }`;
+const BLADE = `in vec2 at; in vec2 way; in vec2 inward; in vec2 uv; uniform float from, head, force, seed, sharp, soft, rough, cool, even, beat;
+float torn(vec2 a) { return rough * (noise(vec2(a.x * 26.0 + seed, 1.0)) - 0.35) * 0.45; }
+float strokes(vec2 a) { return noise(vec2(a.x * 5.0 + seed, a.y * 22.0 + seed * 3.0)) * 0.6 + noise(vec2(a.x * 11.0 + seed, a.y * 55.0)) * 0.4; } // Brush hairs, drawn out along it.
+float bar(vec2 a) { float y = abs(a.y - 0.25), live = 0.86 + 0.24 * noise(vec2(a.x * 9.0 - beat * 22.0, beat * 9.0)); return (exp(-pow(y / mix(0.13, 0.34, soft), 2.0)) * 1.25 + exp(-pow(y / 0.36, 2.0)) * 0.5) * live; } // A beam: hottest along its middle, running.
+float body(vec2 a) { float straight = bar(a); a.y -= max(0.0, torn(a)); float veil = pow(max(0.0, sin(3.14159 * clamp((a.y + 0.5) / 1.5, 0.0, 1.0))), 1.6) * mix(0.35, 1.0, strokes(a * vec2(0.8, 0.35))) * smoothstep(0.0, 0.2, a.x) * smoothstep(1.0, 0.75, a.x) * 0.95; return mix(mix(a.y < 0.0 ? 0.0 : pow(max(0.0, 1.0 - a.y), 1.5) * mix(0.55, 1.0, strokes(a)) * smoothstep(0.0, mix(0.10, 0.02, sharp), a.y), veil * 1.45, soft), straight, even); }
+float beside(vec2 a) { // Two thin strokes that go with it outside, each shorter.
+  float x = smoothstep(0.018, 0.0, abs(a.y + 0.16 - 0.05 * a.x)) * smoothstep(0.22, 0.45, a.x) * smoothstep(0.93, 0.7, a.x), y = smoothstep(0.012, 0.0, abs(a.y + 0.33 - 0.12 * a.x)) * smoothstep(0.45, 0.62, a.x) * smoothstep(1.0, 0.82, a.x); return x * 0.8 + y * 0.6;
+}
+`;
+const LAY = HEAD + BLADE + `out vec4 color; uniform sampler2D heat; uniform float asking, laid, share;
+void main() {
+  if (at.x > head || at.x <= from) discard; float b = body(at), edge = exp(-pow((at.y - 0.05) / 0.07, 2.0));
+  if (asking > 0.5) { float side = at.y < 0.05 ? -1.0 : 1.0, near = exp(-pow((at.y - 0.05) / 0.45, 2.0)); color = vec4(way * force * 2.2 * (b + 0.5 * edge) + inward * side * near * (0.5 + force) * 0.9, 0, 0) * (1.0 - 0.88 * soft); }
+  else { float h = (b * 0.72 + (1.0 - even) * (1.0 - soft) * (edge * 0.35 + beside(at) * 0.4 * sharp)) * (0.62 + 0.5 * force) * laid; color = vec4(h, -1.2 * edge * (1.0 - soft) * (1.0 - even), h * cool, 0); }
+  color *= share; // It cuts smoke open.
+}`;
+const SEE = HEAD + BLADE + `out vec4 color; uniform sampler2D heat; uniform float age, blade, lines, took, life;
+void main() {
+  vec2 at = at; float going = smoothstep(mix(took * 0.8, took + life * 0.65, even), took + life, age); at.y = 0.25 + (at.y - 0.25) / (1.0 - 0.92 * going * even); // A beam holds, then closes to a line.
+  if (at.x + (head < 1.0 ? 0.22 * abs(at.y - 0.05) : 0.0) > head) discard; float wet = smoothstep(0.0, 1.0, age / took); float gone = mix(going, going * going * going, even), keep = strokes(at * vec2(0.7, 0.6)) * 0.55 + (1.0 - at.y) * 0.25 + at.x * 0.3; // It wears away from where it began, and from its hollow side.
+  float left = mix(smoothstep(gone * 1.12, gone * 1.12 + 0.16, keep + 0.10), 1.0, even), front = exp(-(head - at.x) * 9.0) * smoothstep(0.16, 0.0, age), edge = exp(-pow((at.y - max(0.0, torn(at)) - 0.04) / mix(0.09, 0.035, sharp), 2.0)) * (1.0 - soft) * (1.0 - even);
+  vec2 g = vec2(at.x * 17.0 + at.y * 2.2, at.y * 3.2 + seed), cell = floor(g), in_ = abs(fract(g) - 0.5); float crack = rough * smoothstep(0.0, 0.6, age) * 0.42, whole = smoothstep(crack - 0.03, crack + 0.03, 0.5 - max(in_.x, in_.y)) ; whole = mix(1.0, whole * step(gone * 1.15, hash(cell + seed) * 0.9 + 0.12), smoothstep(0.15, 0.4, rough) * (1.0 - even)); // A torn one comes apart in pieces.
+  float under = min(1.0, texture(heat, uv).x), h = body(at) * (0.78 + 0.32 * force) * (1.0 - 0.3 * rough) + edge * (0.75 + 0.5 * force) * (1.0 - 0.35 * rough) + front * body(at) * 0.6 + under * 0.25 * body(at);
+  vec3 c = toned(h * mix(1.0, 0.62, gone), cool) * mix(1.0, wet, soft) * whole * left * (1.0 - 0.6 * gone) * blade + lines * toned(0.95, cool) * beside(at) * left * (1.0 - gone) * 0.9;
+  color = vec4(c * smoothstep(0.0, 0.03, at.x) * smoothstep(1.0, 0.985, at.x), 1);
+}`;
+const SPARK = `#version 300 es
+layout(location = 0) in vec4 place; layout(location = 1) in vec4 kind; out vec2 q; out vec2 told; uniform vec2 half_; // place: x, y, and its velocity. kind: size, heat, shape, stretch.
+void main() {
+  vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0; q = c; told = kind.yz; float fast = length(place.zw); vec2 way = fast > 1e-4 ? place.zw / fast : vec2(1, 0); if (kind.z > 1.5) way = normalize(vec2(1.0, 0.25));
+  gl_Position = vec4((place.xy + (way * c.x * (1.0 + kind.w) + vec2(-way.y, way.x) * c.y) * kind.x) / half_, 0, 1);
+}`;
+const SPARK_INK = HEAD + `in vec2 q; in vec2 told; out vec4 color;
+void main() {
+  float a = told.y > 1.5 ? max(smoothstep(1.0, 0.0, abs(q.x) + 16.0 * abs(q.y)), smoothstep(1.0, 0.0, 16.0 * abs(q.x) + abs(q.y) * 1.3)) + 0.7 * exp(-dot(q, q) * 26.0) : smoothstep(1.0, 0.55, abs(q.x) + abs(q.y));
+  color = vec4(toned(told.x, told.y > 1.5 ? told.y - 2.0 : told.y) * a, 1);
+}`;
+const DAB = `#version 300 es
+out vec2 q; uniform vec2 half_, place; uniform float wide; void main() { q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0; gl_Position = vec4((place + q * wide) / half_, 0, 1); }`;
+const DAB_INK = HEAD + `in vec2 q; out vec4 color; uniform vec4 gives; uniform float lumpy; void main() { float n = mix(1.0, smoothstep(0.25, 0.75, cloud(q * 2.4 + lumpy * 7.0)) * 1.7, step(0.001, lumpy)); color = gives * exp(-dot(q, q) * 4.5) * n; }`;
+// What a burst and a ring do to the air: out from a point, or in and round it.
+const PUSH_INK = HEAD + `in vec2 q; out vec4 color; uniform float out_, round_, wide; void main() { float r = dot(q, q), g = exp(-4.0 * r); color = vec4((q * out_ + vec2(-q.y, q.x) * round_) * g, out_ * g * (2.0 - 8.0 * r) / wide / 48.0, 0); }`;
+const PICTURE = HEAD + `in vec2 uv; out vec4 color; uniform sampler2D heat, light, kept; uniform vec2 half_; uniform float time, smoke;
+void main() {
+  vec2 p = (uv * 2.0 - 1.0) * half_; vec4 w = texture(heat, uv) * smoke; vec2 h = w.xy, e = vec2(0.006) / half_; float cold = clamp(w.z / max(w.x, 1e-3), 0.0, 1.1), mild = clamp(w.w / max(w.y, 1e-3), 0.0, 1.1); vec4 far = textureLod(heat, uv, 6.5); float airy = clamp(far.z / max(far.x, 1e-3), 0.0, 1.1); float mist = cloud(p * 1.6 + vec2(time * 0.03, -time * 0.05));
+  float lit = textureLod(heat, uv, 5.0).x * 0.6 + textureLod(heat, uv, 6.5).x; lit *= 0.35 + 0.65 * smoke; vec2 slope = vec2(texture(heat, uv + vec2(e.x, 0)).y - texture(heat, uv - vec2(e.x, 0)).y, texture(heat, uv + vec2(0, e.y)).y - texture(heat, uv - vec2(0, e.y)).y);
+  vec3 c = vec3(0.010, 0.010, 0.030) + vec3(0.020, 0.018, 0.055) * mist * (1.2 - 0.5 * length(p)); c += toned(min(0.5, lit * 1.1), airy) * (0.10 + 0.22 * mist);
+  float s = smoothstep(0.03, 0.75, h.y), rim = clamp(0.5 + slope.y * 5.0 - slope.x * 3.0, 0.0, 1.0);
+  c = mix(c, mix(vec3(0.045, 0.030, 0.105), (deep(mild) * 0.45 + vec3(0.06, 0.05, 0.12)), rim * (0.35 + 0.65 * cloud(p * 5.0 + h.y))) + toned(min(0.62, lit), airy) * 0.45, s * 0.8);
+  color = vec4(c + max(texture(light, uv).rgb, texture(kept, uv).rgb), 1);
+}`;
+// The canvas: the light left on it, whoever left it. It fades, is carried by the air, and takes the light of whatever is made on it.
+// Then the mandala: as its breath passes, it finds what light there is at each turn of its count, nearer in and mirrored too if it is set so, and lays a line of its own.
+const KEEP = HEAD + `in vec2 uv; out vec4 color; uniform sampler2D kept, light, flow; uniform vec2 half_, middle; uniform float dt, breath, turn, mirror, nest, petal, line, tone, fades, reach, grown; uniform int count;
+vec3 over(vec3 a, vec3 b) { float d = max(b.r, max(b.g, b.b)) - max(a.r, max(a.g, a.b)); return mix(a, b, smoothstep(-0.05, 0.05, d)); } // The brighter of two inks, whole, so that two colours meet and do not wash to white.
+vec3 found(vec2 q) { vec2 at = (middle + q) / half_; return max(abs(at.x), abs(at.y)) < 1.0 ? texture(kept, at * 0.5 + 0.5).rgb : vec3(0); }
+void main() {
+  vec2 p = (uv * 2.0 - 1.0) * half_, v = texture(flow, uv).xy, e = 1.0 / vec2(textureSize(flow, 0)); v *= min(1.0, 0.6 / max(length(v), 1e-4)); // Light on the canvas is heavier than air: it is moved, not blown away.
+  float swells = max(0.0, texture(flow, uv + vec2(e.x, 0)).x - texture(flow, uv - vec2(e.x, 0)).x + texture(flow, uv + vec2(0, e.y)).y - texture(flow, uv - vec2(0, e.y)).y) * 24.0;
+  vec2 from = uv - v * dt / (2.0 * half_); vec3 m = texture(kept, from).rgb * step(max(abs(from.x - 0.5), abs(from.y - 0.5)), 0.5); m = max(vec3(0), m * exp(-dt * (fades + min(swells, 1.5))) - dt * 0.05 * fades);
+  m += max(vec3(0), min(texture(light, uv).rgb, 1.3) * 0.8 - m) * (1.0 - exp(-dt * 6.0));
+  vec2 q = p - middle; float far = length(q), near = exp(-pow((far - breath) / 0.09, 2.0)) * smoothstep(reach + 0.03, reach - 0.03, far);
+  if (near > 0.01) {
+    float n = float(count), a = atan(q.y, q.x), drawn = 0.0; vec3 again = m;
+    for (int i = 0; i < count; i++) {
+      float t = 6.2831853 * float(i) / n + turn; mat2 R = mat2(cos(t), sin(t), -sin(t), cos(t)); vec2 g = R * q; again = over(again, found(g) * 0.95);
+      if (mirror > 0.02) again = over(again, found(vec2(-g.x, g.y)) * 0.95 * mirror); if (nest > 0.02) again = over(again, found(g * 1.9) * nest);
+    }
+    for (int k = 0; k < 5; k++) { float R = (0.17 + 0.17 * float(k)) * reach, lean = R * petal * (0.36 + 0.10 * sin(grown + float(k) * 1.7)), side = mod(float(k), 2.0) * 3.14159, d = abs(far - R - lean * cos(n * a + side)) / sqrt(1.0 + pow(lean * n * sin(n * a + side) / max(far, 0.05), 2.0)); drawn = max(drawn, exp(-pow(d / 0.0065, 2.0)) * (1.0 - 0.13 * float(k))); }
+    float much = max(again.r, max(again.g, again.b)); vec3 ink = mix(full(tone) * 0.42, again / max(much, 1e-3) * 1.15, smoothstep(0.04, 0.30, much)); // It draws in the ink it stands on, and faintly in its own colour where there is none.
+    m = mix(m, over(again, ink * drawn * line), 1.0 - exp(-dt * 16.0 * near));
+  }
+  color = vec4(m, 1);
+}`;
+const LIT = HEAD + `in vec2 uv; out vec4 color; uniform sampler2D heat; void main() { vec4 w = texture(heat, uv); color = vec4(toned(w.x, clamp(w.z / max(w.x, 1e-3), 0.0, 1.1)), 1); }`;
+const SHOW = HEAD + `in vec2 uv; out vec4 color; uniform sampler2D picture; uniform vec2 shake; uniform float flash, zoom;
+vec3 soft(vec2 at, float lod, float r) { vec3 v = vec3(0); for (int i = 0; i < 5; i++) { float a = float(i) * 2.4, q = r * sqrt((float(i) + 0.5) / 5.0); v += textureLod(picture, at + vec2(cos(a), sin(a)) * q, lod).rgb; } return v / 5.0; }
+void main() {
+  vec2 at = (uv - 0.5) * zoom + 0.5 + shake; vec3 c = texture(picture, at).rgb; c += soft(at, 3.0, 0.012) * 0.28 + soft(at, 5.0, 0.05) * 0.26 + soft(at, 6.5, 0.12) * 0.16; c *= 1.0 + flash * 0.25;
+  c *= 1.0 - 0.35 * dot(uv - 0.5, uv - 0.5) * 2.0; float top = max(c.r, max(c.g, c.b)), held = 1.0 - exp(-top * 1.55); c = mix(c / max(top, 1e-4) * held, vec3(held), smoothstep(1.4, 4.5, top) * 0.7);
+  color = vec4(pow(c, vec3(0.86)) + (hash(gl_FragCoord.xy) - 0.5) / 160.0, 1);
+}`;
+
+function program(vertex, fragment) {
+  const p = gl.createProgram();
+  for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) { const s = gl.createShader(type); gl.shaderSource(s, text); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const where = new Map(); return { p, at: (name) => { if (!where.has(name)) where.set(name, gl.getUniformLocation(p, name)); return where.get(name); } };
+}
+const flows = program(FULL, FLOW), cools = program(FULL, COOL), lays = program(RIBBON, LAY), sees = program(RIBBON, SEE), sparks = program(SPARK, SPARK_INK), dabs = program(DAB, DAB_INK), airs = program(DAB, PUSH_INK), keeps = program(FULL, KEEP), lits = program(FULL, LIT), pictures = program(FULL, PICTURE), shows = program(FULL, SHOW);
+
+let half = [1, 1], flow, heat, kept, light, picture, fine = 1; // fine: how many pixels there are, brought down where they cannot be kept up.
+function target(short, mips) {
+  const w = Math.round(short * half[0]), h = Math.round(short * half[1]), texture = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texStorage2D(gl.TEXTURE_2D, mips ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1, gl.RGBA16F, w, h); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const frame = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, frame); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  if (mips) gl.generateMipmap(gl.TEXTURE_2D); return { texture, frame, w, h, px: [1 / w, 1 / h] };
+}
+const two = (short, mips) => { const t = [target(short, mips), target(short, mips)]; return { get now() { return t[0]; }, get next() { return t[1]; }, turn: () => t.reverse(), all: t }; };
+function fit() {
+  const scale = Math.min(devicePixelRatio, 2) * fine, w = Math.round(innerWidth * scale), h = Math.round(innerHeight * scale); if (canvas.width === w && canvas.height === h && flow) return;
+  canvas.width = w; canvas.height = h; const s = Math.min(w, h); half = [w / s, h / s];
+  for (const t of [...(flow?.all ?? []), ...(heat?.all ?? []), ...(kept?.all ?? []), light, picture]) if (t) { gl.deleteTexture(t.texture); gl.deleteFramebuffer(t.frame); }
+  flow = two(96); heat = two(Math.min(300, s) * fine, true); picture = target(Math.min(720, s) * fine, true); light = target(Math.min(720, s) * fine); kept = two(Math.min(560, s) * fine); if (!study.running) render();
+}
+const blank = gl.createVertexArray();
+const use = (shader, to, textures = {}) => { gl.useProgram(shader.p); gl.bindFramebuffer(gl.FRAMEBUFFER, to ? to.frame : null); gl.viewport(0, 0, to ? to.w : canvas.width, to ? to.h : canvas.height); Object.entries(textures).forEach(([name, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t.texture); gl.uniform1i(shader.at(name), i); }); gl.uniform2f(shader.at("half_"), ...half); gl.uniform1f(shader.at("time"), study.time); };
+const full = () => { gl.bindVertexArray(blank); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+const mips = (t) => { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t.texture); gl.generateMipmap(gl.TEXTURE_2D); };
+
+// The instrument's settings, each from 0 to 1, and three places to put them.
+const KNOBS = ["Count", "Spread", "Length", "Width", "Bend", "Taper", "Soft", "Rough", "Hold", "Sparks", "Smoke", "Color"];
+const SOUNDS = [
+  [0, 0, 0.26, 0.72, 0.50, 1, 0.05, 0, 0.36, 0.30, 0.25, 0.855], // Slash: one blade, as drawn, thin at its ends, gone at once.
+  [0, 0, 1, 0.42, 0, 0, 0.20, 0, 0.74, 0.30, 0.12, 0.475], // Laser beam: one blade, straight, across everything, even, held.
+  [0.78, 1, 0.24, 0.66, 0.26, 0.85, 0.70, 0.35, 0.50, 1, 1, 0.945], // Explosion: many, every way, short, broad, soft, with all it throws.
+];
+// What a gesture says, each from 0 to 1 (Height from -1 to 1, 0 being the middle of the room above the knobs), and how far each turns each knob: how fast it was, how long it pressed first, how far it curved, how high it began.
+const SAYS = ["Speed", "Press", "Curve", "Height"], TURNS = [
+  [0, 0, 0.22, 0, 0, 0, -0.2, 0, 0, 0.30, 0, 0],
+  [0.70, 1, 0, 0.10, 0, 0, 0.35, 0, 0.20, 0.50, 0.70, 0],
+  [0, 0, 0, 0, 0.20, 0, 0, 0, 0.30, 0, 0.40, 0],
+  [0, 0, 0, -0.20, 0, 0, 0, 0, 0, 0, 0, -0.20],
+];
+const study = window.study = { time: 11, running: true, hold: 0, flash: 0, shake: 0, patch: [...SOUNDS[0]], heading: [0.75, 0.66], step, render, strike, SOUNDS, KNOBS, turns: TURNS, heard: null, live: () => live, fit };
+let roll = 5; const chance = () => { roll = (roll * 16807) % 2147483647; return roll / 2147483647; };
+
+// A stroke, drawn again. Its way is kept: long or short, bent or straight, looped or not. The hand's tremble is taken out, its ends run on as far as it was fast, and
+// it is given a crescent's body on its hollow side. Fast is long and sharp; slow is short, soft and broad; a pause before it is weight.
+const ROUGH = 72, ALONG = 200, live = []; let made = 0;
+const smooth = (a, b, x) => { const q = Math.min(1, Math.max(0, (x - a) / (b - a))); return q * q * (3 - 2 * q); };
+// How much of what is there a new shape lands on, from 0 up: it is the stronger for it, and keeps what it touched alight a while longer.
+function meets(near) {
+  let gain = 0; for (const o of live) { let least = 9; for (let i = 0; i < o.rows.length; i += 64) least = Math.min(least, near(o.rows[i], o.rows[i + 1])); if (least > 0) continue; const left = Math.max(0, 1 - Math.max(0, o.age - o.took) / o.life); gain += left; o.age = Math.min(o.age, o.took + 0.2 * o.life); o.life = Math.min(4.2, o.life + 0.5); }
+  return Math.min(2.5, gain);
+}
+// Adds a ribbon to what is there: where it goes, which way its hollow side is, how wide at each point, and how far along the whole each point is.
+function ribbon(rows, path, inward, wides, along, ways) {
+  const last = path.length - 1; path.forEach((c, i) => { const n = inward[i], w = wides[i] + 0.001; for (const v of [-0.5, 1]) { const row = [c[0] + n[0] * w * v, c[1] + n[1] * w * v, n[0], n[1], along[i], v, ways[i][0], ways[i][1]]; if (i === 0 && v < 0 && rows.length) rows.push(...rows.slice(-8), ...row); rows.push(...row); } });
+}
+function raise(rows, over) {
+  while (live.length > 13) { gl.deleteBuffer(live[0].buffer); gl.deleteVertexArray(live[0].array); live.shift(); }
+  const data = new Float32Array(rows), buffer = gl.createBuffer(), array = gl.createVertexArray(); gl.bindVertexArray(array); gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+  for (const k of [0, 1]) { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, 4, gl.FLOAT, false, 32, k * 16); } gl.bindVertexArray(null);
+  const one = { made: made++, rows: data, moves: new Float32Array(data.length / 4), count: data.length / 8, buffer, array, soft: 0, rough: 0, weight: 0, side: 1, age: 0, head: 0, from: 0, share: 1, seed: chance() * 40, landed: false, ...over }; live.push(one); return one;
+}
+// A strike: blades that begin where the gesture did. One, or many turned about that point; each as the hand drew it, or straightened, or bent further; long or short, broad or thin.
+const cut = (list, n) => { const d = [0]; for (let i = 1; i < list.length; i++) d.push(d[i - 1] + Math.hypot(list[i][0] - list[i - 1][0], list[i][1] - list[i - 1][1])); let k = 1; return { long: d.at(-1), points: Array.from({ length: n }, (_, i) => { const at = d.at(-1) * i / (n - 1); while (k < list.length - 1 && d[k] < at) k++; const q = (at - d[k - 1]) / Math.max(1e-6, d[k] - d[k - 1]); return [0, 1].map((a) => list[k - 1][a] + (list[k][a] - list[k - 1][a]) * Math.min(1, Math.max(0, q))); }) }; };
+const between = (a, b, x) => a * Math.pow(b / a, x), unit = (x, y) => { const d = Math.hypot(x, y) || 1; return [x / d, y / d]; };
+function strike(points, lasts, weight = 0) {
+  const tall = points[0][1], size = points.reduce((v, q, i) => i ? v + Math.hypot(q[0] - points[i - 1][0], q[1] - points[i - 1][1]) : 0, 0), even_ = cut(points, 10).points; let curl = 0; if (size > 0.12) for (let i = 2; i < 10; i++) { const a = Math.atan2(even_[i - 1][1] - even_[i - 2][1], even_[i - 1][0] - even_[i - 2][0]), b = Math.atan2(even_[i][1] - even_[i - 1][1], even_[i][0] - even_[i - 1][0]); curl += Math.atan2(Math.sin(b - a), Math.cos(b - a)); }
+  const said = [size > 0.12 ? Math.min(1, size / Math.max(0.03, lasts) / 7) : 0.5, weight, Math.min(1, Math.abs(curl) / 5), Math.min(1, Math.max(-1, (tall - 0.42) / Math.max(0.4, half[1] - 0.42)))];
+  const patch = study.patch.map((v, k) => Math.min(1, Math.max(0, v + said.reduce((sum, x, i) => sum + x * study.turns[i][k], 0)))); study.heard = patch; study.said = said; weight *= 0.4;
+  // Many with no spread go side by side; a spread with too few to show it gets some.
+  const [count, spread, length, width, bend, taper, soft, rough, hold, sparks, smoke, color] = patch, K = Math.max(Math.round(1 + 23 * Math.pow(count, 1.5)), 1 + Math.round(6 * spread)), even = 1 - taper;
+  let { long, points: p } = cut(points, ROUGH), force = 0.85; const from = [...p[0]];
+  if (long < 0.12) { const w = study.heading; p = p.map((_, i) => { const u = i / (ROUGH - 1), b = 0.12 * Math.sin(Math.PI * u); return [from[0] + 0.58 * (w[0] * u - w[1] * b), from[1] + 0.58 * (w[1] * u + w[0] * b)]; }); long = 0.6; } // A tap has no way of its own: it takes the last one.
+  else { force = 0.6 + 0.4 * Math.min(1, long / Math.max(0.03, lasts) / 5.5); for (let n = 0; n < 60; n++) p = p.map((a, i) => i === 0 || i === ROUGH - 1 ? a : [0, 1].map((k) => (p[i - 1][k] + a[k] * 2 + p[i + 1][k]) / 4)); }
+  const span = Math.hypot(p.at(-1)[0] - from[0], p.at(-1)[1] - from[1]), w = span > 0.25 * long ? unit(p.at(-1)[0] - from[0], p.at(-1)[1] - from[1]) : unit(p[8][0] - from[0], p[8][1] - from[1]), run = span > 0.25 * long ? span : long; study.heading = w;
+  const times = between(0.35, 5.6, length) * (1 + 0.35 * weight) * (1 - 0.35 * spread * Math.min(1, (K - 1) / 6)), shake = rough * rough * 0.16 * Math.min(1.4, long * times), seed = chance() * 90;
+  const wild = (x) => { let v = 0; for (const [f, a] of [[5, 1], [13, 0.6], [31, 0.35]]) { const i = Math.floor(x * f), q = x * f - i, h = (k) => { const z = Math.sin((k + seed + f) * 127.1) * 43758.5; return (z - Math.floor(z)) * 2 - 1; }; v += a * (h(i) * (1 - q) + h(i + 1) * q); } return v; };
+  p = p.map((c, i) => { const u = i / (ROUGH - 1), S = [from[0] + w[0] * run * u, from[1] + w[1] * run * u]; return [0, 1].map((k) => from[k] + (S[k] + (c[k] - S[k]) * bend * 2 - from[k]) * times); });
+  p = cut(p, ALONG).points.map((c, i) => { const u = i / (ALONG - 1), o = shake * wild(u) * Math.pow(Math.sin(Math.PI * u), 0.4); return [c[0] - w[1] * o, c[1] + w[0] * o]; }); ({ long, points: p } = cut(p, ALONG));
+  { const c = p[ALONG >> 1], o = spread * Math.min(1, (K - 1) / 6) * 0.8; const d = [(c[0] - from[0]) * o, (c[1] - from[1]) * o]; for (const q of [...p, from]) { q[0] += d[0]; q[1] += d[1]; } } // One that goes every way is centred on the gesture, not on where it began.
+  const ways = p.map((_, i) => unit(p[Math.min(ALONG - 1, i + 1)][0] - p[Math.max(0, i - 1)][0], p[Math.min(ALONG - 1, i + 1)][1] - p[Math.max(0, i - 1)][1])); let bent = 0; for (let i = 1; i < ALONG; i++) bent += Math.asin(Math.max(-1, Math.min(1, ways[i - 1][0] * ways[i][1] - ways[i - 1][1] * ways[i][0])));
+  const side = bent < 0 ? -1 : 1, gain = meets((x, y) => { let d = 9; for (let i = 0; i < ALONG; i += 10) d = Math.min(d, Math.hypot(x - p[i][0], y - p[i][1])); return d - 0.2; }), wide = between(0.014, 0.62, width) * Math.min(1.25, 0.45 + 0.6 * long) * (1 + 0.6 * weight + 0.12 * gain);
+  // No wider than its bend has room for on the hollow side, or it would fold over itself.
+  let room = p.map((_, i) => { const lo = Math.max(0, i - 5), hi = Math.min(ALONG - 1, i + 5), a = ways[lo], b = ways[hi], k = Math.max(0, (a[0] * b[1] - a[1] * b[0]) * side) / (hi - lo) * (ALONG - 1) / long, u = i / (ALONG - 1), thin = Math.pow(Math.sin(Math.PI * Math.pow(u, 1.3)), 0.85), flat = smooth(0, 0.015, u) * smooth(1, 0.98, u); return Math.min(wide, rough > 0.3 ? 9 : 0.82 / Math.max(k, 0.01)) * (flat + (thin - flat) * taper); });
+  for (let n = 0; n < 160 * taper; n++) room = room.map((q, i) => i === 0 || i === ALONG - 1 ? q : (room[i - 1] + 2 * q + room[i + 1]) / 4);
+  const inward = ways.map((q) => [-q[1] * side, q[0] * side]), every = K > 8 ? 9 : K > 3 ? 4 : 1, pick = p.map((_, i) => i).filter((i) => i % every === 0 || i === ALONG - 1), rows = [], all = [], allWays = [], turn = spread * 6.283;
+  for (let j = 0; j < K; j++) {
+    const a = turn * ((j + 0.5) / K - 0.5) * (K > 1 ? 1 : 0) + (chance() - 0.5) * turn / K * 0.7 * rough * (K > 1 ? 1 : 0), size = K > 3 ? 1 - (0.42 * (j % 2) + 0.25 * chance()) * spread : 1, c = Math.cos(a), q = Math.sin(a), beside = (j - (K - 1) / 2) * Math.min(wide * 1.5, 1.5 / K) * (1 - Math.min(1, spread * 5)), turned = (v) => [v[0] * c - v[1] * q, v[0] * q + v[1] * c];
+    const path = pick.map((i) => { const o = turned([(p[i][0] - from[0] - inward[i][0] * room[i] * 0.25 * even) * size, (p[i][1] - from[1] - inward[i][1] * room[i] * 0.25 * even) * size]); return [from[0] + o[0] - w[1] * beside, from[1] + o[1] + w[0] * beside]; }), way = pick.map((i) => turned(ways[i]));
+    ribbon(rows, path, pick.map((i) => turned(inward[i])), pick.map((i) => room[i] * size), pick.map((i) => i / (ALONG - 1)), way); all.push(...path); allWays.push(...way); }
+  const round = K > 2 ? spread * Math.min(1, K / 9) : 0, out = round > 0.45, first = 0.10 + 0.05 * round;
+  return raise(rows, { note: { push: 1, many: 1, grain: 1 + 0.5 * soft, slow: 1 }, form: out ? "burst" : "arc", p: out ? all : p, ways: out ? allWays : ways, side, wide, long: out ? 2.4 : Math.min(3, long), force, weight, soft, rough, even, cool: color * 1.1, x: from[0], y: from[1], reach: Math.min(1.1, long * 1.1), power: (1.1 + 0.8 * weight + 0.3 * gain) * round,
+    mix: { blade: K > 3 ? 1 - 0.35 * soft : 1, lines: K < 3 ? (1 - soft) * (1 - even) : 0, sparks: sparks * 1.3 * (1 + weight + 0.4 * gain), flash: Math.min(1.4, (0.16 + 1.0 * round) * (1 + 0.5 * weight)), smoke: smoke * 1.8 }, took: first, life: between(0.15, 3.2, hold) * (1 + 0.4 * weight) });
+}
+
+// Each form pushes what is there in its one way, whatever it is: another shape, sparks, smoke. A burst out, an arc along, a ring in and round.
+function pushed(s, x, y, vx, vy, dt) {
+  const dx = x - s.x, dy = y - s.y, d = Math.hypot(dx, dy) || 1e-3;
+  if (s.form === "burst") { if (s.age > 0.16) return null; const k = s.power * dt / 0.16 * smooth(0, 0.12, d) / (1 + (d / 0.5) ** 2); return [vx + dx / d * k, vy + dy / d * k]; }
+  if (s.form === "arc") { if (s.head <= s.from) return null; let near = 0.55, u = -1; for (let i = 0; i < ALONG - 8; i += 8) { const a = s.p[i], b = s.p[Math.min(ALONG - 1, i + 8)], bx = b[0] - a[0], by = b[1] - a[1], q = Math.min(1, Math.max(0, ((x - a[0]) * bx + (y - a[1]) * by) / (bx * bx + by * by || 1))), e = Math.hypot(x - a[0] - bx * q, y - a[1] - by * q); if (e < near) { near = e; u = (i + 8 * q) / ALONG; } } if (u < 0 || u >= s.head || u < s.from) return null; const at = Math.min(ALONG - 1, Math.round(u * ALONG)); const k = 2.5 * s.note.push * (0.25 + s.force) * s.share * Math.exp(-((near / 0.24) ** 2)); return [vx + s.ways[at][0] * k, vy + s.ways[at][1] * k]; }
+  return null;
+}
+function meet(dt) {
+  for (const o of live) {
+    const { rows, moves } = o; let most = 0;
+    for (const s of live) { if (s === o || (s.form !== "ring" && s.made < o.made)) continue; for (let i = 0; i < o.count; i++) { const v = pushed(s, rows[i * 8], rows[i * 8 + 1], moves[i * 2], moves[i * 2 + 1], dt); if (v) { moves[i * 2] = v[0]; moves[i * 2 + 1] = v[1]; } } }
+    const drag = Math.exp(-dt * 3), spin = o.form === "ring" ? 0.55 * o.turn * dt : 0, left = 1 - Math.min(1, Math.max(0, o.age - o.took) / o.life);
+    for (let i = 0; i < o.count; i++) { const vx = moves[i * 2], vy = moves[i * 2 + 1], fast = Math.hypot(vx, vy), x = rows[i * 8], y = rows[i * 8 + 1]; most = Math.max(most, fast); rows[i * 8] += vx * dt - (y - o.y) * spin; rows[i * 8 + 1] += vy * dt + (x - o.x) * spin; moves[i * 2] *= drag; moves[i * 2 + 1] *= drag;
+      if (fast > 0.35 && chance() < dt * fast * left * 220 / o.count * o.note.many * (1 - o.soft)) throwBit(x, y, vx * (0.6 + chance()), vy * (0.6 + chance()), (0.004 + 0.013 * Math.pow(chance(), 3)) * o.note.grain, 0.8 + 0.3 * chance(), (0.7 + chance()) / o.note.slow, 0, o.cool); } // Torn, it sheds.
+    if (most > 0.001 || spin) { gl.bindBuffer(gl.ARRAY_BUFFER, o.buffer); gl.bufferSubData(gl.ARRAY_BUFFER, 0, rows); }
+    if (most > 0.25 && left > 0) { // Moved, it leaves light where it was.
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); use(lays, heat.now); gl.uniform1f(lays.at("laid"), 1); gl.uniform1f(lays.at("share"), Math.min(0.12, dt * most * 1.6) * left); for (const k of ["force", "seed", "soft", "rough", "cool", "even"]) gl.uniform1f(lays.at(k), o[k]); gl.uniform1f(lays.at("from"), -1); gl.uniform1f(lays.at("head"), 1); gl.uniform1f(lays.at("sharp"), o.force); gl.uniform1f(lays.at("asking"), 0); gl.bindVertexArray(o.array); gl.drawArrays(gl.TRIANGLE_STRIP, 0, o.count); gl.disable(gl.BLEND); }
+  }
+  for (const s of live) for (const b of bits) { if (b.shape) continue; const v = pushed(s, b.x, b.y, b.vx, b.vy, dt); if (v) { b.vx = v[0]; b.vy = v[1]; } }
+}
+
+const bits = []; // Sparks: x, y, their velocity, size, heat, how fast they cool, shape, stretch.
+const throwBit = (x, y, vx, vy, size, hot, cool, shape = 0, tone = study.patch[11] * 1.1) => { if (bits.length > 520) bits.shift(); bits.push({ x, y, vx, vy, size, hot, cool, shape, tone }); };
+const bitRoom = new Float32Array(560 * 8), bitBuffer = gl.createBuffer(), bitArray = gl.createVertexArray(); gl.bindVertexArray(bitArray); gl.bindBuffer(gl.ARRAY_BUFFER, bitBuffer); gl.bufferData(gl.ARRAY_BUFFER, bitRoom.byteLength, gl.DYNAMIC_DRAW);
+for (const k of [0, 1]) { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, 4, gl.FLOAT, false, 32, k * 16); gl.vertexAttribDivisor(k, 1); } gl.bindVertexArray(null);
+
+// The mandala. It has its own settings and its own breath, and knows nothing but the canvas.
+const FORMS = ["Repeats", "Turn", "Mirror", "Nest", "Reach", "Petals", "Line", "Color", "Breath", "Memory"];
+const mandala = study.mandala = { set: [0.23, 0, 0, 0, 0.75, 0.6, 0.55, 0.36, 0.45, 0.55], at: 9, breaths: 0, middle: [0, 0.42], goes: [0, 0.42] }; study.FORMS = FORMS;
+const breathe = study.breathe = () => { mandala.at = 0; mandala.breaths++; };
+function keep(dt) { // Draws what is made now, by itself, and lets the canvas take it.
+  gl.disable(gl.BLEND); use(lits, light, { heat: heat.now }); full(); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+  for (const s of live) { use(sees, light, { heat: heat.now }); for (const k of ["head", "force", "seed", "age", "soft", "rough", "cool", "even", "took", "life"]) gl.uniform1f(sees.at(k), s[k]); gl.uniform1f(sees.at("sharp"), s.force); gl.uniform1f(sees.at("beat"), study.time); gl.uniform1f(sees.at("blade"), s.mix.blade); gl.uniform1f(sees.at("lines"), s.mix.lines); gl.bindVertexArray(s.array); gl.drawArrays(gl.TRIANGLE_STRIP, 0, s.count); }
+  gl.disable(gl.BLEND);
+  const [repeats, turn, mirror, nest, reach, petal, line, tone, breath, memory] = mandala.set, every = between(9, 1.2, breath), goes = between(0.25, 1.5, reach), count = 3 + Math.round(13 * repeats);
+  mandala.at += dt; if (breath > 0.01 && mandala.at > every) breathe(); mandala.middle = mandala.middle.map((v, i) => v + (mandala.goes[i] - v) * (1 - Math.exp(-dt * 12)));
+  use(keeps, kept.next, { kept: kept.now, light, flow: flow.now }); gl.uniform2f(keeps.at("middle"), ...mandala.middle); gl.uniform1i(keeps.at("count"), count);
+  for (const [k, v] of Object.entries({ dt, breath: mandala.at / Math.min(every, 3.4) * 1.05 * (goes + 0.2), turn: turn * Math.PI / count, mirror, nest, petal, line: line * 1.6, tone: tone * 1.1, fades: between(1.6, 0.05, memory), reach: goes, grown: mandala.breaths * 0.9 })) gl.uniform1f(keeps.at(k), v); full(); kept.turn();
+}
+const hands = new Map();
+function step(real) {
+  study.hold = Math.max(0, study.hold - real); const dt = real * (study.hold > 0 ? 0.1 : 1); study.time += dt; study.flash *= Math.exp(-real * 11); study.shake *= Math.exp(-real * 13);
+  gl.disable(gl.BLEND);
+  use(flows, flow.next, { flow: flow.now, heat: heat.now }); gl.uniform1f(flows.at("dt"), dt); full(); flow.turn();
+  for (const s of live) {
+    s.age += dt; s.from = s.head; const q = Math.min(1, s.age / s.took); s.head = s.age >= s.took ? 1 : 1 - (1 - q) * (1 - q);
+    const air = s.form === "burst" ? s.age < 0.16 ? [0.8 * s.power, 0, s.reach * 1.5] : null : s.form === "ring" ? [-0.55, 2.2 * s.turn, s.reach * 1.5].map((v, i) => i < 2 ? v * dt * 9 * Math.max(0, 1 - s.age / (s.took + s.life)) : v) : null;
+    if (air) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); use(airs, flow.now); gl.uniform2f(airs.at("place"), s.x, s.y); gl.uniform1f(airs.at("wide"), air[2]); gl.uniform1f(airs.at("out_"), air[0]); gl.uniform1f(airs.at("round_"), air[1]); gl.bindVertexArray(blank); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.disable(gl.BLEND); }
+    const share = 1; s.share = share; // A soft one does not sweep: it comes up all along at once.
+    if (s.head <= s.from) { s.head = 1; continue; }
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(s.array);
+    if (s.form === "burst") { const g = 0.42 * s.mix.smoke * (s.head - s.from); use(dabs, heat.now); gl.uniform1f(dabs.at("lumpy"), s.seed); gl.bindVertexArray(blank); for (let i = 0; i < 5; i++) { const a = i * 2.4 + s.seed, d = i ? s.reach * 0.30 : 0; gl.uniform2f(dabs.at("place"), s.x + Math.cos(a) * d, s.y + Math.sin(a) * d); gl.uniform1f(dabs.at("wide"), s.reach * (i ? 0.55 : 0.7)); gl.uniform4f(dabs.at("gives"), g, 0.35 * g, g * s.cool, 0.35 * g * s.cool); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } gl.uniform1f(dabs.at("lumpy"), 0); }
+    else for (const [to, asking] of [[flow.now, 1], [heat.now, 0]]) { use(lays, to); gl.uniform1f(lays.at("laid"), s.mix.smoke); gl.uniform1f(lays.at("share"), share); for (const k of ["from", "head", "force", "seed", "soft", "rough", "cool", "even"]) gl.uniform1f(lays.at(k), s[k]); gl.uniform1f(lays.at("sharp"), s.force); gl.uniform1f(lays.at("asking"), asking); gl.uniform1f(lays.at("beat"), study.time); gl.bindVertexArray(s.array); gl.drawArrays(gl.TRIANGLE_STRIP, 0, s.count); }
+    gl.disable(gl.BLEND);
+    const many = Math.floor(chance() + (s.head - s.from) * share * s.long * 100 * s.note.many * s.mix.sparks);
+    for (let i = 0; i < many; i++) { const u = s.from + (s.head - s.from) * chance(), k = Math.min(s.p.length - 1, Math.floor((s.form === "burst" ? chance() : u) * s.p.length)), c = s.p[k], w = s.ways[k], n = [w[1] * s.side, -w[0] * s.side], go = (0.4 + 2.6 * chance() * chance()) * (0.35 + s.force), out = (chance() * 0.9 - 0.15) * (0.4 + 0.9 * s.force), big = Math.pow(chance(), 5);
+      throwBit(c[0], c[1], w[0] * go + n[0] * out, w[1] * go + n[1] * out, (0.0035 + (0.017 + 0.016 * s.rough) * big + 0.006 * s.rough * chance()) * s.note.grain, 0.95 + 0.3 * chance(), (0.55 + 1.5 * chance()) / s.note.slow, 0, s.cool); }
+    if (s.head === 1 && !s.landed) { s.landed = true; const k = Math.floor(ALONG * 0.70), c = s.form === "burst" ? [s.x, s.y] : s.p[k]; const f = s.mix.flash; if (f < 0.05) continue; study.hold = 0.02 + 0.10 * f; study.flash = Math.min(1.3, f * 1.2); study.shake = 0.026 * f; study.way = s.ways[k % s.ways.length]; throwBit(c[0], c[1], 0, 0, 0.12 + 0.62 * f, 1.2, 6.5 - 2.5 * f, 1, s.cool); }
+  }
+  for (const s of live) if (s.even > 0.4 && s.age < s.took + s.life * 0.7) { // Held, a beam burns where it leaves.
+    throwBit(s.x, s.y, 0, 0, (0.10 + 0.9 * s.wide) * (0.8 + 0.5 * chance()) * s.even, 0.7 + 0.3 * chance(), 14, 1, s.cool); if (chance() < real * 50 * s.mix.sparks) { const w = s.ways[0], a = (chance() - 0.5) * 2.4, go = 0.6 + 1.8 * chance(); throwBit(s.x, s.y, (w[0] * Math.cos(a) - w[1] * Math.sin(a)) * go, (w[0] * Math.sin(a) + w[1] * Math.cos(a)) * go, 0.004 + 0.008 * chance(), 1, 1.2 + chance(), 0, s.cool); } }
+  meet(dt);
+  for (let i = live.length - 1; i >= 0; i--) if (live[i].age > live[i].took + live[i].life + 0.1) { gl.deleteBuffer(live[i].buffer); gl.deleteVertexArray(live[i].array); live.splice(i, 1); }
+  // A slow finger lays colour as it goes, so that a soft stroke is there under it and not only after.
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(blank);
+  for (const h of hands.values()) {
+    const dx = h.x - (h.wasX ?? h.x), dy = h.y - (h.wasY ?? h.y), went = Math.hypot(dx, dy); h.wasX = h.x; h.wasY = h.y; h.pace = (h.pace ?? 0) + (went / real - (h.pace ?? 0)) * (1 - Math.exp(-real * 9)); const slow = smooth(2.3, 0.7, h.pace) * (1 - h.weight); if (went < 1e-4) continue;
+    const n = Math.min(12, Math.ceil(went / 0.03)); for (let i = 1; i <= n; i++) for (const [to, gives] of [[heat.now, [1.5 * slow * went / n * 2.6, 0, 1.5 * slow * went / n * 2.6 * study.patch[11] * 1.1, 0]], [flow.now, [dx / real * 0.12 / n, dy / real * 0.12 / n, 0, 0]]]) { use(dabs, to); gl.uniform2f(dabs.at("place"), h.x - dx * (1 - i / n), h.y - dy * (1 - i / n)); gl.uniform1f(dabs.at("wide"), 0.24); gl.uniform4f(dabs.at("gives"), ...gives); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+    for (let i = 1; i <= n; i++) { use(dabs, heat.now); gl.uniform2f(dabs.at("place"), h.x - dx * (1 - i / n), h.y - dy * (1 - i / n)); gl.uniform1f(dabs.at("wide"), 0.035); gl.uniform4f(dabs.at("gives"), 9 * (1 - slow) * went / n, 0, 9 * (1 - slow) * went / n * study.patch[11] * 1.1, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); } // A quicker one leaves a thread.
+  }
+  gl.disable(gl.BLEND);
+  use(cools, heat.next, { flow: flow.now, heat: heat.now }); gl.uniform1f(cools.at("dt"), dt); full(); heat.turn();
+  for (const h of hands.values()) { // Kept still, a finger gathers weight.
+    h.still += real; if (h.still > 0.18) h.weight = Math.min(1, h.weight + real * 0.9);
+    if (h.weight > 0 && chance() < real * 40 * h.weight) { const a = chance() * 6.283, r = 0.12 + 0.2 * chance(); throwBit(h.x + Math.cos(a) * r, h.y + Math.sin(a) * r, -Math.cos(a) * r * 3.2, -Math.sin(a) * r * 3.2, 0.005 + 0.006 * chance(), 0.8 + 0.3 * h.weight, 2.4); }
+  }
+  for (let i = bits.length - 1; i >= 0; i--) { const b = bits[i], drag = Math.exp(-dt * 2.6); b.x += b.vx * dt; b.y += b.vy * dt; b.vx = b.vx * drag + (chance() - 0.5) * dt * 3.5; b.vy = b.vy * drag + dt * 0.16 + (chance() - 0.5) * dt * 3.5; b.hot -= dt * b.cool * (b.shape ? 1 : 0.62); if (b.hot < 0.06) bits.splice(i, 1); }
+  keep(dt);
+}
+
+function render() {
+  mips(heat.now); gl.disable(gl.BLEND); use(pictures, picture, { heat: heat.now, light, kept: kept.now }); gl.uniform1f(pictures.at("smoke"), 1); full(); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+  const seen = [...bits]; for (const h of hands.values()) seen.push({ x: h.x, y: h.y, vx: 0, vy: 0, size: 0.05 + 0.13 * h.weight, hot: 0.75 + 0.45 * h.weight, shape: 1, tone: study.patch[11] * 1.1 });
+  seen.slice(-560).forEach((b, i) => bitRoom.set([b.x, b.y, b.vx, b.vy, b.size * (b.shape ? Math.max(0.2, Math.min(1, b.hot)) : 0.4 + 0.6 * Math.min(1, b.hot)), Math.min(1.2, b.hot), b.shape * 2 + b.tone, b.shape ? 0 : Math.min(7, Math.hypot(b.vx, b.vy) * 2.6)], i * 8));
+  use(sparks, picture); gl.bindVertexArray(bitArray); gl.bindBuffer(gl.ARRAY_BUFFER, bitBuffer); gl.bufferSubData(gl.ARRAY_BUFFER, 0, bitRoom); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.min(560, seen.length)); gl.disable(gl.BLEND);
+  mips(picture); use(shows, null, { picture }); const way = study.way ?? [0, 0], jolt = study.shake * Math.cos(study.time * 90); gl.uniform2f(shows.at("shake"), way[0] * jolt, way[1] * jolt); gl.uniform1f(shows.at("flash"), study.flash); gl.uniform1f(shows.at("zoom"), 1 - 0.018 * study.flash); full();
+}
+
+let second = false, held = -1; // Whose hand it is: with the mandala's, a touch is where its middle goes, and a breath.
+const pointOf = (e) => { const s = Math.min(innerWidth, innerHeight) / 2; return [(e.clientX - innerWidth / 2) / s, (innerHeight / 2 - e.clientY) / s]; };
+canvas.addEventListener("pointerdown", (e) => { if (!study.running) return; canvas.setPointerCapture(e.pointerId); const [x, y] = pointOf(e); if (second) { held = e.pointerId; mandala.goes = [x, y]; breathe(); return; } hands.set(e.pointerId, { x, y, still: 0, weight: 0, points: [[x, y, e.timeStamp / 1000]] }); });
+const played = (h) => { const p = h.points; if (p.length < 2) return; h.struck = true; study.last = p; study.pressed = h.weight; if (strike(p, p.at(-1)[2] - p[0][2], h.weight)) h.weight = 0; };
+canvas.addEventListener("pointermove", (e) => {
+  if (e.pointerId === held) { mandala.goes = pointOf(e); return; }
+  const h = hands.get(e.pointerId); if (!h) return;
+  for (const one of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) {
+    const [x, y] = pointOf(one), t = one.timeStamp / 1000, last = h.points.at(-1); if (Math.hypot(x - last[0], y - last[1]) < 0.008) continue;
+    if (h.still > 0.22) { played(h); h.points = [last.slice(0, 2).concat(t - 0.016)]; h.corner = 0; } // It stood still: what comes now is a new stroke.
+    h.still = 0; h.x = x; h.y = y; h.points.push([x, y, t]);
+    // Turned back on itself, the hand has begun another, so that one drag back and forth is many.
+    const p = h.points, back = (from, d) => { let i = from; while (i > 0 && Math.hypot(p[from][0] - p[i][0], p[from][1] - p[i][1]) < d) i--; return i; }, m = back(p.length - 1, 0.09), k = back(m, 0.09);
+    if (k > 0) { const a = [p[m][0] - p[k][0], p[m][1] - p[k][1]], b = [x - p[m][0], y - p[m][1]], c = (a[0] * b[0] + a[1] * b[1]) / (Math.hypot(...a) * Math.hypot(...b) || 1); const from = p[Math.min(h.corner ?? 0, m)], leg = Math.hypot(p[m][0] - from[0], p[m][1] - from[1]); if (c < -0.35 && leg <= 0.85) h.corner = m; else if (c < -0.35) { h.corner = 0; const rest = p.splice(m + 1); played(h); h.points = [p[m], ...rest]; } }
+  }
+});
+const up = (e) => { if (e.pointerId === held) held = -1; const h = hands.get(e.pointerId); if (!h) return; hands.delete(e.pointerId); if (e.type !== "pointerup") return; const p = h.points; if (!h.struck && p.every((q) => Math.hypot(q[0] - p[0][0], q[1] - p[0][1]) < 0.1)) { study.last = [[h.x, h.y, 0], [h.x, h.y, 0.1]]; study.pressed = h.weight; strike(study.last, 0.1, h.weight); } else if (h.still < 0.25) played(h); };
+canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
+const fold = document.getElementById("fold"); fold.addEventListener("click", () => fold.setAttribute("aria-pressed", !document.body.classList.toggle("folded")));
+const still = document.getElementById("still");
+still.addEventListener("click", () => { study.running = !study.running; hands.clear(); document.body.classList.toggle("stopped", !study.running); still.setAttribute("aria-pressed", !study.running); still.firstElementChild.innerHTML = study.running ? '<path d="M9 6v12M15 6v12"/>' : '<path d="M8 5.5l10 6.5-10 6.5z"/>'; });
+
+// The knobs, and the strip between the three. As one is turned, the last gesture is played again and again, so that the change is seen as it is made.
+study.last = [[-0.62, 0.22, 0], [-0.1, 0.36, 0.05], [0.30, 0.66, 0.1], [0.45, 0.98, 0.15]];
+const strip = document.getElementById("strip"), puck = strip.querySelector("i"), touched = new Set(); let again = 0.25, at = 0;
+const arc = (x) => { const a = (-135 + 270 * x) * Math.PI / 180, end = `${(21 + 16 * Math.sin(a)).toFixed(2)} ${(21 - 16 * Math.cos(a)).toFixed(2)}`; return `M9.69 32.31A16 16 0 ${x > 2 / 3 ? 1 : 0} 1 ${end}`; };
+const tint = (n) => { const c = [0, 0.33, 0.67].map((k) => { const v = 0.5 + 0.5 * Math.cos(6.2831853 * (k - n)); return v * v * (3 - 2 * v); }); return `rgb(${c.map((v) => Math.round(70 + 185 * Math.min(1, v * 1.1)))})`; };
+const hold = (element, move) => { element.addEventListener("pointerdown", (e) => { e.preventDefault(); element.focus({ preventScroll: true }); element.setPointerCapture(e.pointerId); if (!touched.size) again = 0; touched.add(e.pointerId); move(e, true); }); element.addEventListener("pointermove", (e) => { if (touched.has(e.pointerId)) move(e, false); }); for (const t of ["pointerup", "pointercancel"]) element.addEventListener(t, (e) => touched.delete(e.pointerId)); };
+const arrows = (element, change) => element.addEventListener("keydown", (e) => { const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); change(d * 0.05); again = 0; } });
+const inks = ["#ffd052", "#ff6a7a", "#7fe0b4", "#7db8ff"]; let source = -1;
+const says = SAYS.map((name, i) => { const b = document.createElement("button"); b.textContent = name; b.style.setProperty("--ink", inks[i]); b.addEventListener("click", () => { source = source === i ? -1 : i; draw(); }); document.getElementById("sources").append(b); return b; });
+const range = (a, b) => { const [lo, hi] = a < b ? [a, b] : [b, a], at = (x) => { const t = (-135 + 270 * x) * Math.PI / 180; return `${(21 + 16 * Math.sin(t)).toFixed(2)} ${(21 - 16 * Math.cos(t)).toFixed(2)}`; }; return `M${at(lo)}A16 16 0 ${hi - lo > 2 / 3 ? 1 : 0} 1 ${at(hi)}`; };
+const dials = KNOBS.map((name, i) => {
+  const b = document.createElement("div"); b.className = "knob"; b.tabIndex = 0; b.setAttribute("role", "slider"); b.setAttribute("aria-label", name); b.setAttribute("aria-valuemin", 0); b.setAttribute("aria-valuemax", 100); b.innerHTML = `<svg viewBox="0 0 42 42"><path d="${arc(1)}" stroke="#2b2740"/><path/><circle r="2.6" fill="#fff"/><circle r="2"/></svg>${name}`; document.getElementById("knobs").append(b);
+  const now = () => source < 0 ? study.patch[i] : study.turns[source][i], set = (x) => { if (source < 0) { study.patch[i] = Math.min(1, Math.max(0, x)); strip.classList.add("off"); } else study.turns[source][i] = Math.min(1, Math.max(-1, x)); draw(); }; let y = 0, x = 0;
+  hold(b, (e, first) => { if (!first) set(now() - (e.clientY - y) / 150 + (e.clientX - x) / 150); y = e.clientY; x = e.clientX; }); arrows(b, (d) => set(now() + d)); return b;
+});
+function draw() {
+  const ink = tint(study.patch[11] * 1.1), spot = (dot, v, r) => { const a = (-135 + 270 * v) * Math.PI / 180; dot.setAttribute("cx", 21 + r * Math.sin(a)); dot.setAttribute("cy", 21 - r * Math.cos(a)); };
+  dials.forEach((b, i) => { const v = study.patch[i], t = source < 0 ? 0 : study.turns[source][i], [, line, dot, seen] = b.firstElementChild.children;
+    line.setAttribute("d", source < 0 ? range(0, Math.max(0.001, v)) : range(v, Math.min(1, Math.max(0, v + t)) + (t ? 0 : 0.001))); line.setAttribute("stroke", source < 0 ? ink : t ? inks[source] : "none"); spot(dot, v, 9); seen.setAttribute("fill", study.heard ? "#fff" : "none"); spot(seen, study.heard?.[i] ?? 0, 19);
+    b.setAttribute("aria-valuemin", source < 0 ? 0 : -100); b.setAttribute("aria-valuenow", Math.round((source < 0 ? v : t) * 100)); b.setAttribute("aria-label", source < 0 ? KNOBS[i] : `${SAYS[source]} to ${KNOBS[i]}`); });
+  says.forEach((b, i) => b.setAttribute("aria-pressed", i === source)); puck.style.left = `${at * 100}%`; strip.setAttribute("aria-valuenow", Math.round(at * 100));
+}
+function morph(x) { at = Math.min(1, Math.max(0, x)); for (const k of [0, 0.5, 1]) if (Math.abs(at - k) < 0.025) at = k; const q = at * 2, k = Math.min(1, Math.floor(q)); study.patch = SOUNDS[k].map((v, i) => v + (SOUNDS[k + 1][i] - v) * (q - k)); strip.classList.remove("off"); draw(); } study.morph = morph;
+hold(strip, (e) => { const r = strip.getBoundingClientRect(); morph((e.clientX - r.left) / r.width); }); arrows(strip, (d) => morph(at + d)); morph(0);
+const forms = FORMS.map((name, i) => {
+  const b = document.createElement("div"); b.className = "knob"; b.tabIndex = 0; b.setAttribute("role", "slider"); b.setAttribute("aria-label", name); b.setAttribute("aria-valuemin", 0); b.setAttribute("aria-valuemax", 100); b.innerHTML = `<svg viewBox="0 0 42 42"><path d="${arc(1)}" stroke="#2b2740"/><path/><circle r="2.6" fill="#fff"/></svg>${name}`; document.getElementById("forms").append(b);
+  const set = (x) => { mandala.set[i] = Math.min(1, Math.max(0, x)); drawForms(); }; let y = 0, x = 0; b.addEventListener("pointerdown", (e) => { e.preventDefault(); b.focus({ preventScroll: true }); b.setPointerCapture(e.pointerId); x = e.clientX; y = e.clientY; });
+  b.addEventListener("pointermove", (e) => { if (!b.hasPointerCapture(e.pointerId)) return; set(mandala.set[i] - (e.clientY - y) / 150 + (e.clientX - x) / 150); y = e.clientY; x = e.clientX; }); b.addEventListener("keydown", (e) => { const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); set(mandala.set[i] + d * 0.05); } }); return b;
+});
+function drawForms() { const ink = tint(mandala.set[7] * 1.1); forms.forEach((b, i) => { const v = mandala.set[i], [, line, dot] = b.firstElementChild.children, a = (-135 + 270 * v) * Math.PI / 180; line.setAttribute("d", range(0, Math.max(0.001, v))); line.setAttribute("stroke", ink); dot.setAttribute("cx", 21 + 9 * Math.sin(a)); dot.setAttribute("cy", 21 - 9 * Math.cos(a)); b.setAttribute("aria-valuenow", Math.round(v * 100)); }); }
+drawForms(); const which = [...document.getElementById("which").children]; which.forEach((b, i) => b.addEventListener("click", () => { second = !!i; document.body.classList.toggle("second", second); which.forEach((o) => o.setAttribute("aria-pressed", o === b)); }));
+let slow = 0, frames = 0, shown = null;
+function repeat(real) {
+  if (study.heard !== shown) { shown = study.heard; draw(); }
+  slow += (real - slow) * 0.05; if (++frames > 60 && slow > 0.024 && fine > 0.5) { fine *= 0.75; frames = 0; slow = 0; canvas.width = 0; fit(); } // It cannot keep up: fewer pixels.
+  again -= real; if (again <= 0 && (touched.size || again > -1)) { strike(study.last, study.last.at(-1)[2] - study.last[0][2] || 0.15, study.pressed ?? 0); again = touched.size ? Math.min(1.5, 0.55 + live.at(-1).life * 0.7) : -9; } }
+
+addEventListener("resize", fit); fit();
+let last = 0; function frame(now) { if (study.running) { const real = Math.min(0.05, (now - last) / 1000 || 0.016); repeat(real); step(real); render(); } last = now; requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

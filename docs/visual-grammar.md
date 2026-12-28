@@ -1062,6 +1062,16 @@ Statement 81: slash, beam and explosion are places in one instrument, and what l
 
 The owner, of VFX and mandala: "the artifact you produce is one approach of mixing that feels appropriate. I like the fact that these VFX produce effectively ink that the mandala uses and constructs itself with. That's one strategy." So **ink**, one makes light and the other builds itself of it, is a way of mixing they like, and one of several; the law of agreement above is offered as another beside it, not in its place.
 
+## Ink (step 564)
+
+`docs/mockups/ink.html`: the way of mixing the owner liked, with both instruments whole. **VFX** is the synth of step 563 as it is. **Mandala** is now an instrument too, with ten knobs of its own (Repeats, Turn, Mirror, Nest, Reach, Petals, Line, Color, Breath, Memory), and played by touch: with its side chosen, a touch is where its middle goes, and a breath from there. One hand plays one at a time; the other goes on, the mandala breathing by itself. They meet only on the canvas: neither reads the other's settings.
+
+The mandala builds itself of the ink: what it finds is repeated, and its own line is drawn in the colour of the ink it stands on, faintly in its own where there is none. Where two inks meet the brighter is kept whole, so that colours stay themselves and do not wash to white.
+
+In stills, one stroke of each and the same mandala: a slash gives a soft rosette, a beam a woven star, a fan of beams a dense wheel, an explosion a coral of torn petals. With Mirror and Nest up, a slash halfway to a beam gives a figure with a figure inside it.
+
+Statement 82: the ink decides what kind of mandala it becomes, and the mandala's settings what is made of the ink, so that a player plays both. Against it: every mandala looks alike whatever the ink, or the mandala's knobs do all the work. Not tested.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.

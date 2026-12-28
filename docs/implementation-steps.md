@@ -6323,3 +6323,7 @@ Figure and chords had no range of expression and nothing new in it. `docs/mockup
 ### Step 563: VFX synth
 
 `docs/mockups/vfx-synth.html`: slash, laser beam and explosion as three settings of one engine with twelve knobs, a strip between them, and four things a gesture says that turn the knobs. See "VFX synth" in `docs/visual-grammar.md`. Checked: stills of six places along the strip, of a tap, of strokes fast, slow, pressed, and high, and of some knobs at their ends; the strip, a knob, a gesture's amount, the keys, the fold and the freeze by touch at 390 px; its size at 375 by 560 and 1280 by 800. Lighter than the ones before it in software; not timed on a phone. No answers yet.
+
+### Step 564: Ink
+
+`docs/mockups/ink.html`: the VFX synth and a mandala with its own knobs, each played by touch, meeting only on the canvas. See "Ink" in `docs/visual-grammar.md`. Checked: stills of the same two strokes as a slash, a beam, an explosion and between, with five settings of the mandala, and of four kinds of ink one after another; choosing an instrument, a touch that moves the mandala's middle and makes it breathe while the synth stays quiet, a knob of each, the fold and the freeze by touch at 390 px, and its size at 1280 by 800. Not timed on a phone. No answers yet.
