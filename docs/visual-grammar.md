@@ -1099,6 +1099,23 @@ Not made: a loop of the count itself, which would be a melody.
 
 The owner: gestures, scores and effects should carry from one scene to another, as a DJ's do; an effect could look for circles, or for overlaps as Light did, and be applied across scenes as a patch. Distilled, not agreed: a **scene** is arranged as it likes; a **patch** is an effect and the kind of feature it listens for, never a shape by name; a **score** is gestures over time that play the patch. They meet in a short list of features any scene can be read for (circles, crossings, edges, tips, a centre, a beat). Where a scene lacks the feature the patch is silent. To try next: one patch and one score, unchanged, over two unlike scenes.
 
+## Over a track (step 567)
+
+`docs/mockups/over-a-track.html`: the mandala of steps 565 and 566 performed over a soundtrack, as the owner asked: build-ups, sustains, releases, beats and pulses, all of them played. **Nothing follows the sound by itself but the beat**, so what fits the music is what the person does; a picture that moved to the audio would be a visualiser. Each kind of moment has one touch:
+
+| In the music | The touch | What the mandala does |
+| --- | --- | --- |
+| Beat | tap a ring (the middle or outside: all) | it swells and leaves its outline going out |
+| Pulse | swipe down from a ring's number and move | the movement repeats, 1, 2, 4, 8 or 16 beats long |
+| Sustain | hold a ring | it stays open and lit, and can be pulled and turned |
+| Build-up | hold the middle | all draws in, winds round and quivers faster, over two bars; sliding out hurries it |
+| Release | let go of the middle | all opens at once, on the next half beat, as far as it was wound |
+| Note | draw a petal | a new ring |
+
+Rings breathe on the beat, and twice as many petals breathe twice as often. The track is made in the page: 28 bars at 100, air, groove, a build-up with a held breath at its end, a drop, a release. A track of one's own can be opened, which never leaves the page; its tempo is guessed from where its rises in level fall, and tapping the number along sets it.
+
+Statement 84: a hand can make the picture and the sound feel like one thing, given a touch for each kind of moment and a shared beat. Against it: it feels no better in time than touching at random, or the loops do all of it. Not tested. Not made: keeping a performance to watch again, or to play over another track or scene.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.

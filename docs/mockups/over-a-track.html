@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<!-- "Over a track (step 567)" in docs/visual-grammar.md: the mandala of harmonics.html, performed over a soundtrack. Nothing follows the sound by itself but the beat: a tap is a beat, a loop a pulse, a hold on a ring a sustain, a hold on the middle a build-up, and letting go of it the release. -->
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="claude:search" content="mandala, soundtrack, build-up, drop, perform, visual grammar">
+<title>Over a track</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:#0a0a14;color:#eeeaf6;font:600 15px/1 system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+button{font:inherit;color:inherit;border:0;background:none;min-width:48px;height:48px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:2px solid #ffc878;outline-offset:2px}
+#top{position:fixed;top:calc(10px + env(safe-area-inset-top));left:0;right:0;display:flex;justify-content:center;pointer-events:none}
+#top>*{pointer-events:auto}
+#mode{display:flex;background:#12121ee0;border-radius:15px;padding:3px}
+#mode button{padding:0 20px;border-radius:12px;color:#a39fb4}
+#mode [aria-pressed=true]{background:#2b2742;color:#fff}
+#clear{position:absolute;right:10px;top:3px;border-radius:14px;background:#12121ee0}
+#clear svg{display:block;margin:auto}
+#notes{position:fixed;left:0;right:0;top:calc(76px + env(safe-area-inset-top));display:flex;justify-content:center;gap:10px;pointer-events:none}
+#notes button{pointer-events:auto;width:52px;height:52px;border-radius:50%;background:#12121ee0;border:0;padding:0;font-size:18px;font-variant-numeric:tabular-nums;touch-action:none;position:relative}
+#notes svg{position:absolute;inset:0;transform:rotate(-90deg);fill:none;stroke-width:2.5;pointer-events:none}
+#deck{position:fixed;left:10px;right:10px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;background:#12121ee0;border-radius:18px;padding:6px}
+#deck button{border-radius:13px;background:#2b2742;flex:none}#deck svg{display:block;margin:auto}#wave{position:static;flex:1;min-width:0;width:0;height:48px;touch-action:none}
+#deck.busy #play{opacity:.45}#bpm{font-variant-numeric:tabular-nums}[hidden]{display:none!important}
+</style></head><body>
+<canvas id="c" aria-label="Mandala"></canvas>
+<div id="top"><div id="mode"><button aria-pressed="true">In tune</button><button aria-pressed="false">Free</button></div>
+<button id="clear" aria-label="Clear"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 7h14M10 4h4M7 7l1 13h8l1-13"/></svg></button></div>
+<div id="notes"></div>
+<div id="deck" class="busy"><button id="play" aria-label="Play"></button><canvas id="wave" role="slider" tabindex="0" aria-label="Place in the track" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas><button id="bpm" aria-label="Tempo" hidden></button><button id="open" aria-label="Your track"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v11"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/></svg></button><input id="file" type="file" accept="audio/*" hidden></div>
+<script>
+const c=document.getElementById('c'),g=c.getContext('2d'),TAU=Math.PI*2,MOST=24,VOICES=5;
+let W,H,X,Y,R,tuned=true,voices=[],base=null,t=0,B=0,hand=null,id=0,tense=0,build=null,ghosts=[],flash=0; // t: seconds. B: beats of the track.
+const gcd=(a,b)=>b?gcd(b,a%b):a,wrap=a=>a-TAU*Math.round(a/TAU),clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+// Twice as many petals is the same colour, as an octave is the same note.
+const ink=(n,l,a)=>`oklch(${l} 0.15 ${(20+360*(Math.log2(n/6)%1+1))%360} / ${clamp(a,0,1)})`;
+function size(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0);X=W/2;Y=(132+H-84)/2;R=Math.min(W*.47,(H-216)*.48)}
+addEventListener('resize',size);size();
+const root=()=>voices.filter(v=>v.n>1&&!v.gone).reduce((a,v)=>gcd(a,v.n),0);
+// The count: how many petals this wide close the circle. In tune, only those that share a symmetry with all that sounds.
+function count(wide){
+  if(wide>5.2)return 1;
+  const want=clamp(TAU/Math.max(wide,.05),2,MOST),G=root();let best=0,far=9;
+  for(let n=2;n<=MOST;n++){if(tuned&&G&&gcd(n,G)<Math.min(3,G))continue;const d=Math.abs(Math.log(n/want));if(d<far){far=d;best=n}}
+  return best||Math.round(want);
+}
+// A stroke as points round the middle, its angles unwound.
+function petal(pts){
+  const q=[];let last=null;
+  for(const[x,y]of pts){const r=Math.hypot(x,y);if(r<.05&&pts.length>3)continue;let a=Math.atan2(y,x);if(last!==null)a=last+wrap(a-last);last=a;q.push([a,r])}
+  if(q.length<2)return null;
+  const far=q.filter(p=>p[1]>.14),use=far.length>1?far:q;let lo=1e9,hi=-1e9,tip=use[0];
+  for(const p of use){lo=Math.min(lo,p[0]);hi=Math.max(hi,p[0]);if(p[1]>tip[1])tip=p}
+  const wide=Math.max(hi-lo,.02),open=Math.abs(q[0][0]-q[q.length-1][0])>.6*wide,n=count(wide),mid=(lo+hi)/2;
+  const fit=n===1?1:Math.min(TAU/n/wide,3),lift=open?q[q.length-1][1]-q[0][1]:0;
+  // An open stroke's ends are brought to one height, so that each copy goes on into the next.
+  const shape=q.map(([a,r],i)=>[(a-mid)*fit,Math.max(.02,r-lift*(i/(q.length-1)-.5))]);
+  return {n,shape:even(shape),open,at:mid,tip:Math.max(...shape.map(p=>p[1]))};
+}
+function even(p){let s=[0];for(let i=1;i<p.length;i++)s.push(s[i-1]+Math.hypot((p[i][0]-p[i-1][0])*p[i][1],p[i][1]-p[i-1][1]));
+  const all=s[s.length-1]||1,out=[];let j=1;for(let k=0;k<=36;k++){const w=all*k/36;while(j<p.length-1&&s[j]<w)j++;const f=clamp((w-s[j-1])/((s[j]-s[j-1])||1),0,1);out.push([0,1].map(m=>p[j-1][m]+(p[j][m]-p[j-1][m])*f))}
+  for(let pass=0;pass<3;pass++)for(let k=1;k<36;k++)for(const m of[0,1])out[k][m]=(out[k-1][m]+2*out[k][m]+out[k+1][m])/4;return out}
+function add(pts,force=.6){
+  const p=petal(pts);if(!p)return null;
+  if(base===null)base=p.at;
+  const step=TAU/p.n,to=p.n===1?p.at:p.at+wrap((base-p.at)*p.n)/p.n; // Every count has a petal at one shared place, reached by the shortest turn.
+  const v={...p,id:++id,at:p.at,to,e:force,lit:1,pull:1,gone:0,born:t,speed:0,twist:0};voices.push(v);
+  const live=voices.filter(o=>!o.gone);if(live.length>VOICES)live[0].gone=1e-3;
+  chips();return v;
+}
+// A ring breathes on the beat: twice as many petals, twice as often. A build-up makes it quicker by halves.
+const spell=v=>v.n<6?8:v.n<12?4:v.n<24?2:1,beat=v=>Math.cos(TAU*B/spell(v)*(1-tense))+ (tense>.02?tense*(Math.cos(TAU*B*(tense>.75?4:tense>.4?2:1))-Math.cos(TAU*B/spell(v)*(1-tense))):0);
+const ang=v=>v.at+v.twist+(v.wind||0)*TAU/v.n,grip=v=>1-.42*tense; // How it is turned, and how far a build-up has drawn it in.
+const swing=v=>(.035+.16*v.e)/Math.sqrt(Math.max(v.n,3)/6)*beat(v);
+function trace(v,k){ // One petal, the k-th.
+  const a0=ang(v)+k*TAU/v.n,s=swing(v);g.beginPath();
+  v.shape.forEach(([a,r],i)=>{const q=r/v.tip,rr=r*(1+(v.pull-1)*q)*(1+s*q)*R*(v.grow||grip(v)),x=X+Math.cos(a0+a)*rr,y=Y+Math.sin(a0+a)*rr;i?g.lineTo(x,y):g.moveTo(x,y)});
+}
+function shade(o){const u=(B-o.b)/o.last,a=o.much*(1-u)*(1-u),v={...o.v,grow:o.v.held0*(1+o.far*(1-Math.pow(1-u,2)))};if(u<0)return; // What a beat leaves: the ring's own outline, going out.
+  g.lineWidth=1.4;g.strokeStyle=ink(v.n,.82,.6*a);for(let k=0;k<v.n;k++){trace(v,k);g.stroke()}}
+function throws(v,much,far,last,wait=0){ghosts.push({v:{...v,twist:v.twist,held0:grip(v)},much,far,last,b:B+wait});if(ghosts.length>26)ghosts.shift()}
+function paint(v,much){
+  const far=v.tip*v.pull*R*1.15,a=much*(.8+.2*v.lit)*(1+.25*tense),up=.5+.5*beat(v),f=g.createRadialGradient(X,Y,0,X,Y,Math.max(far,1));
+  f.addColorStop(0,ink(v.n,.5,0));f.addColorStop(.55,ink(v.n,.55,.10*a));f.addColorStop(1,ink(v.n,.68,(.20+.16*up)*a));
+  for(let k=0;k<v.n;k++){trace(v,k);
+    if(v.open&&v.n>1){g.lineTo(X,Y)}g.fillStyle=f;g.fill();
+    trace(v,k);g.lineWidth=7;g.strokeStyle=ink(v.n,.65,.10*a);g.stroke();
+    g.lineWidth=1.1+.9*v.lit;g.strokeStyle=ink(v.n,.86,(.55+.3*up)*a);g.stroke()}
+}
+function meet(){ // Where the petals of two counts stand at one place, light gathers as both reach out at once.
+  const live=voices.filter(v=>!v.gone&&v.n>1);
+  for(let i=0;i<live.length;i++)for(let j=i+1;j<live.length;j++){
+    const a=live[i],b=live[j],both=(.25+.75*Math.max(0,beat(a))*Math.max(0,beat(b)))*(.5+.5*Math.max(a.e,b.e)),sb=TAU/b.n,b0=ang(b);
+    for(let k=0;k<a.n;k++){const w=ang(a)+k*TAU/a.n,m=Math.round((w-b0)/sb),off=w-b0-m*sb,near=1-Math.abs(off)/.07;if(near<=0)continue;
+      const l=both*near;for(const[v,at]of[[a,w],[b,w-off]]){const r=v.tip*v.pull*(1+swing(v))*R*grip(v),x=X+Math.cos(at)*r,y=Y+Math.sin(at)*r,z=R*.14,f=g.createRadialGradient(x,y,0,x,y,z);
+      f.addColorStop(0,`rgba(255,244,226,${.6*l})`);f.addColorStop(.25,ink(v.n,.8,.28*l));f.addColorStop(1,ink(v.n,.7,0));g.fillStyle=f;g.fillRect(x-z,y-z,2*z,2*z)}}
+  }
+}
+// A loop: a ring's pull and turn as a finger moved it, played over and over. Its length is beats: 1, 2, 4, 8 or 16, so that every loop keeps the bar.
+const LONG=[1,2,4,8,16];
+function close(pts,from){ // pts: [time, pull, petals turned]
+  const last=pts[pts.length-1],took=Math.max(last[0]-pts[0][0],.2),len=LONG.reduce((a,b)=>Math.abs(Math.log(b/took))<Math.abs(Math.log(a/took))?b:a);
+  const whole=Math.round(last[2]),N=96,out=[];let j=1; // Turned about a whole petal, it goes on turning; else it comes back.
+  for(let i=0;i<=N;i++){const u=i/N,w=pts[0][0]+took*u;while(j<pts.length-1&&pts[j][0]<w)j++;const a=pts[j-1],b=pts[j],f=clamp((w-a[0])/((b[0]-a[0])||1),0,1);
+    out.push([a[1]+(b[1]-a[1])*f-u*(last[1]-pts[0][1]),a[2]+(b[2]-a[2])*f-u*(last[2]-whole)])}
+  for(let pass=0;pass<4;pass++){const was=out.map(p=>[...p]);for(let i=0;i<=N;i++){const a=i?was[i-1]:[was[N-1][0],was[N-1][1]-whole],b=i<N?was[i+1]:[was[1][0],was[1][1]+whole];for(const m of[0,1])out[i][m]=(a[m]+2*was[i][m]+b[m])/4}}
+  return{len,whole,at:out,from:Math.round(from)};
+}
+function played(l){const u=(B-l.from)/l.len,k=Math.floor(u),x=(u-k)*96,i=Math.min(95,Math.floor(x)),f=x-i,a=l.at[i],b=l.at[i+1];return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f+k*l.whole]}
+function step(dt){t+=dt;const db=dt*tempo()/60;
+  if(build&&!build.end){build.t+=db;build.to=clamp(build.t/8+build.out,0,1)} // Held, it rises over two bars; a finger moving out hurries it.
+  if(build&&build.end!==undefined&&build.end!==false&&B>=build.end)drop2();
+  tense+=((build?build.to:0)-tense)*(1-Math.exp(-dt*(build?6:16)));flash*=Math.exp(-dt*3);
+  for(const[i,v]of voices.entries()){v.wind??=0;if(build)v.wind+=(i%2?-1:1)*db*tense*tense*2;else{v.windTo??=0;v.wind+=(v.windTo-v.wind)*(1-Math.exp(-dt*6))}}
+  ghosts=ghosts.filter(o=>B-o.b<o.last&&B-o.b>-9);
+  for(const v of voices){v.at+=(v.to-v.at)*(1-Math.exp(-dt*7));v.e*=Math.exp(-dt/(hand&&hand.v===v?60:5));v.lit*=Math.exp(-dt/2.5);
+    if(v.rec){v.pull+=(v.rec.to[0]-v.pull)*(1-Math.exp(-dt*22));v.twist+=(v.rec.to[1]*TAU/v.n-v.twist)*(1-Math.exp(-dt*22));v.lit=1;v.rec.pts.push([B,...v.rec.to]);if(B-v.rec.pts[0][0]>16)v.rec.done()}
+    else if(v.loop&&!(hand&&hand.v===v)){const[a,b]=played(v.loop),g=1-Math.exp(-dt*(4+30*Math.min(1,(t-v.loop.since)/1.2))),to=b*TAU/v.n;v.pull+=(a-v.pull)*g;v.twist+=wrap((to-v.twist)*v.n)/v.n*g;v._pull=v._twist=0}
+    else if(!(hand&&hand.v===v)){for(const[k,rest]of[['pull',1],['twist',0]]){const s='_'+k;v[s]=(v[s]||0)+(-(v[k]-rest)*70-(v[s]||0)*5)*dt;v[k]+=v[s]*dt}}
+    if(v.gone)v.gone+=dt*1.6}
+  voices=voices.filter(v=>v.gone<1);
+}
+function render(){
+  g.globalCompositeOperation='source-over';const b=g.createRadialGradient(X,Y,0,X,Y,R*1.9);b.addColorStop(0,`rgb(${23+flash*34},${20+flash*22},${42+flash*46})`);b.addColorStop(1,'#0a0a14');g.fillStyle=b;g.fillRect(0,0,W,H);
+  g.globalCompositeOperation='lighter';g.lineJoin=g.lineCap='round';
+  for(const o of ghosts)shade(o);const dim=hand&&hand.draw?.55:1;for(const v of voices)paint(v,(1-v.gone)*dim*Math.min(1,.4+(t-v.born)*3));meet();
+  if(hand&&hand.draw){const p=petal(hand.pts);if(p)paint({...p,e:0,lit:1,pull:1,twist:0},1)}
+  g.fillStyle='#fff6e8b0';g.beginPath();g.arc(X,Y,2,0,TAU);g.fill();
+}
+// Letting go of a build-up: everything opens at once, on the half beat it was meant for.
+function drop2(){const k=build.to;build=null;flash=k;for(const v of voices){if(v.gone)continue;v.e=Math.max(v.e,.4+.8*k);v.lit=1;v.windTo=Math.round(v.wind+Math.sign(v.wind)*k*.6);v.windTo-=0;if(!v.loop)v._pull=(v._pull||0)+5*k;for(let i=0;i<1+Math.round(3*k);i++)throws(v,.9*k+.1-i*.12,.7+.9*k,3+k*3,i*.5)}}
+function lets(){const past=((B*2)%1+1)%1;build.end=past<.3?B:Math.ceil(B*2)/2}
+function hits(v,much=1){v.e=Math.min(1.2,v.e+.4*much);v.lit=1;throws(v,.75*much,.45,1.5)}
+// The hand. A drag draws a petal; a tap rings what is under it; a hold takes a petal, to pull, turn and let go.
+const place=e=>[(e.clientX-X)/R,(e.clientY-Y)/R];
+function near(p){const r=Math.hypot(...p);let best=null,far=9;for(const v of voices){if(v.gone)continue;const d=Math.abs(v.tip-r);if(d<far){far=d;best=v}}return best}
+c.addEventListener('pointerdown',e=>{if(hand)return;c.setPointerCapture(e.pointerId);const p=place(e);hand={id:e.pointerId,pts:[p],from:p,down:performance.now()};const h=hand;h.wait=setTimeout(()=>{if(hand===h&&!h.draw){if(Math.hypot(...p)<.24){h.build=true;build={t:0,out:0,to:0,end:false};return}h.v=near(p);if(h.v){h.v.lit=1;h.v.e=Math.max(h.v.e,.6);h.v.pull=1.1}}},240)});
+c.addEventListener('pointermove',e=>{const h=hand;if(!h||h.id!==e.pointerId)return;const p=place(e);
+  if(h.build){if(build)build.out=clamp(Math.hypot(...p)-.12,0,1);return}
+  if(h.v){const a=Math.hypot(...h.from),b=Math.hypot(...p);h.v.pull=clamp(1.1+(b-a)/Math.max(h.v.tip,.2),.35,1.9);h.v.twist=clamp(wrap(Math.atan2(p[1],p[0])-Math.atan2(h.from[1],h.from[0])),-1.5,1.5);h.v.lit=1;return}
+  if(!h.draw&&Math.hypot(p[0]-h.from[0],p[1]-h.from[1])*R>9){h.draw=true;clearTimeout(h.wait)}
+  if(h.draw)for(const o of(e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e]))h.pts.push(place(o))});
+function up(e){const h=hand;if(!h||h.id!==e.pointerId)return;clearTimeout(h.wait);hand=null;if(h.build){if(build)lets();return}if(e.type==='pointercancel')return;
+  if(h.v){h.v.e=clamp(h.v.e+Math.abs(h.v.pull-1)+Math.abs(h.v.twist)*.5,0,1.2);return}
+  if(h.draw){let l=0;for(let i=1;i<h.pts.length;i++)l+=Math.hypot(h.pts[i][0]-h.pts[i-1][0],h.pts[i][1]-h.pts[i-1][1]);add(h.pts,clamp(l/((performance.now()-h.down)/1000)/5,.25,1))}
+  else{const l=Math.hypot(...h.from),v=near(h.from);if(l<.24||(v&&l>v.tip+.3)){for(const o of voices)if(!o.gone)hits(o,.8)}else if(v)hits(v)}}
+c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
+const modes=[...document.querySelectorAll('#mode button')];modes.forEach((b,i)=>b.onclick=()=>{tuned=!i;modes.forEach((o,j)=>o.setAttribute('aria-pressed',i===j))});
+const CIRC=TAU*24;
+function chips(){const box=document.getElementById('notes');box.replaceChildren(...voices.filter(v=>!v.gone).map(v=>{
+  const b=document.createElement('button');b.innerHTML=`<svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" stroke="${ink(v.n,.75,.35)}"/><circle cx="26" cy="26" r="24" stroke="${ink(v.n,.88,1)}" stroke-dasharray="0 999"/></svg>${v.n}`;b.setAttribute('aria-label','Ring of '+v.n);v.arc=b.querySelectorAll('circle')[1];
+  let from=null;
+  const done=()=>{if(!v.rec)return;const q=v.rec.pts;v.rec=null;if(q.length>2){v.loop=close(q,q[0][0]);v.loop.since=t;v.e=Math.min(1.2,v.e+.3)}};
+  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);from=[e.clientX,e.clientY]};
+  b.onpointermove=e=>{if(!from)return;const dx=e.clientX-from[0],dy=e.clientY-from[1];
+    if(!v.rec&&!from[2]&&dy>34){from=[e.clientX,e.clientY,true];const now=v.loop?[v.pull,0]:[1,0];if(v.loop){v.at+=v.twist;v.to=v.at;v.twist=0;v.loop=null}v.rec={to:now,pull:now[0],pts:[[B,...now]],done}}
+    else if(v.rec)v.rec.to=[clamp(v.rec.pull+dy/R*1.1,.3,1.9),dx/R]}; // Down is out, up is in, and across by the mandala's own half-width is one petal.
+  b.onpointerup=()=>{if(!from)return;const swiped=from[2];from=null;if(swiped)return done();if(v.loop){v.loop=null;v.twist=wrap(v.twist*v.n)/v.n;chips();return}drop(v)};
+  b.onpointercancel=()=>{from=null;done()};b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){if(v.loop)v.loop=null;else drop(v)}};return b}))}
+function drop(v){v.gone=1e-3;if(!voices.some(o=>!o.gone))base=null;chips()}
+function arcs(){for(const v of voices)if(v.arc){const u=v.rec?1:v.loop?(((B-v.loop.from)/v.loop.len)%1+1)%1:0;v.arc.setAttribute('stroke-dasharray',`${CIRC*u} 999`);v.arc.style.opacity=v.rec?.5+.5*Math.cos(t*9):1}}
+document.getElementById('clear').onclick=()=>{for(const v of voices)v.gone||=1e-3,v.rec=null;ghosts=[];base=null;chips()};
+// A petal of a given width, as a finger would draw it.
+const leaf=(n,at,out,inner=.12,fat=.5)=>Array.from({length:41},(_,i)=>{const u=i/40*TAU,k=(1-Math.cos(u))/2,r=inner+(out-inner)*k,a=at+Math.sin(u)*fat*TAU/n*(1.02);return[Math.cos(a)*r,Math.sin(a)*r]});
+add(leaf(6,-Math.PI/2,.52));
+{const v=add(leaf(9,-Math.PI/2,.84));v.loop=close(Array.from({length:81},(_,i)=>[i*.1,1+.1*Math.sin(i/80*TAU),i/80]),0);v.loop.since=t}
+// The track: rendered here, or the person's own. Its beat is the only thing the picture is given.
+const deck=document.getElementById('deck'),wave=document.getElementById('wave'),playBtn=document.getElementById('play'),bpmBtn=document.getElementById('bpm');
+let ctx=null,track=null,src=null,on=false,at=0,began=0;const tempo=()=>track?track.bpm:100;
+const icon=()=>{playBtn.innerHTML=`<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="${on?'M6 5h4v14H6zM14 5h4v14h-4z':'M8 5l11 7-11 7z'}"/></svg>`;playBtn.setAttribute('aria-label',on?'Pause':'Play')};icon();
+const pos=()=>!track?0:on?(((at+ctx.currentTime-began-(ctx.outputLatency||ctx.baseLatency||0))%track.buf.duration)+track.buf.duration)%track.buf.duration:at;
+function start(from){if(src){src.onended=null;src.stop()}src=ctx.createBufferSource();src.buffer=track.buf;src.loop=true;src.connect(ctx.destination);src.start(0,from);at=from;began=ctx.currentTime;on=true;icon()}
+function halt(){if(!on)return;at=pos();src.stop();src=null;on=false;icon()}
+async function toggle(){if(!track)return;if(on)return halt();try{navigator.audioSession&&(navigator.audioSession.type='playback')}catch{}ctx??=new AudioContext();await ctx.resume();start(at)}
+playBtn.onclick=toggle;
+function clock(dt){ // While it plays the track says which beat it is; stopped, the beat goes on by itself. A jump carries the loops along.
+  const free=B+dt*tempo()/60;if(!on){B=free;return}const now=(pos()-track.one)*track.bpm/60,by=now-free;
+  if(Math.abs(by)>.5){const k=Math.round(by);for(const v of voices){if(v.loop){v.loop.from+=k;v.loop.since=t}if(v.rec)for(const p of v.rec.pts)p[0]+=by}for(const o of ghosts)o.b+=by;if(build&&build.end)build.end+=by;B=now}else B=free+by*Math.min(1,dt*12)}
+async function made(){ // 28 bars at 100: 4 of air, 8 of groove, 4 of build-up with a held breath at its end, 8 of drop, 4 of release.
+  const bpm=100,q=60/bpm,bar=4*q,rate=32000,len=28*bar,o=new OfflineAudioContext(1,Math.round(len*rate),rate),out=o.createDynamicsCompressor(),all=o.createGain();all.gain.value=.8;out.connect(all).connect(o.destination);
+  const noise=o.createBuffer(1,rate*2,rate),nd=noise.getChannelData(0);let z=7;for(let i=0;i<nd.length;i++){z=(z*16807)%2147483647;nd[i]=z/1073741823-1}
+  const hz=m=>440*2**((m-69)/12);
+  const tone=(m,s,d,g0,type='sawtooth',cut=1200,a=.01,end=cut)=>{const x=o.createOscillator(),f=o.createBiquadFilter(),g=o.createGain();x.type=type;x.frequency.value=hz(m);f.type='lowpass';f.frequency.setValueAtTime(cut,s);f.frequency.linearRampToValueAtTime(end,s+d);g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(g0,s+a);g.gain.setTargetAtTime(0,s+Math.max(a,d*.7),d*.12);x.connect(f).connect(g).connect(out);x.start(s);x.stop(Math.min(len,s+d*1.4))};
+  const hiss=(s,d,g0,type,cut,end=cut,rise=false)=>{const x=o.createBufferSource(),f=o.createBiquadFilter(),g=o.createGain();x.buffer=noise;x.loop=true;f.type=type;f.frequency.setValueAtTime(cut,s);f.frequency.exponentialRampToValueAtTime(end,s+d);if(rise){g.gain.setValueAtTime(.001,s);g.gain.exponentialRampToValueAtTime(g0,s+d);g.gain.setValueAtTime(0,s+d)}else{g.gain.setValueAtTime(g0,s);g.gain.exponentialRampToValueAtTime(.001,s+d)}x.connect(f).connect(g).connect(out);x.start(s);x.stop(s+d+.01)};
+  const kick=(s,g0=.9)=>{const x=o.createOscillator(),g=o.createGain();x.frequency.setValueAtTime(140,s);x.frequency.exponentialRampToValueAtTime(46,s+.12);g.gain.setValueAtTime(g0,s);g.gain.exponentialRampToValueAtTime(.001,s+.34);x.connect(g).connect(out);x.start(s);x.stop(s+.36)};
+  const snare=(s,g0=.35)=>{hiss(s,.16,g0,'highpass',1500);tone(57,s,.08,g0*.5,'triangle',2000)};
+  const chords=[[57,60,64,67],[53,57,60,64],[48,55,60,64],[55,59,62,67]],lead=[76,74,72,69,72,74,76,79,76,74,72,71,67,69,71,74];
+  for(let b=0;b<28;b++){const s=b*bar,c=chords[b%4],part=b<4?0:b<12?1:b<16?2:b<24?3:4,open=part===2?700+(b-12)*900:part===3?2600:part===1?1100:700;
+    if(b!==15)for(const m of c)tone(m,s,bar,part===3?.075:.06,'sawtooth',open,part===3?.02:.25,part===2?open+900:open*.8);else for(const m of c)tone(m,s,bar*.75,.07,'sawtooth',3400,.02,4300);
+    if(part===0||part===4)for(let i=0;i<4;i++)tone(c[(i+b)%4]+12,s+i*q,q*1.8,.10,'triangle',2400);
+    if(part===1||part===3){for(let i=0;i<4;i++){kick(s+i*q);hiss(s+(i+.5)*q,.05,.16,'highpass',7000);if(part===3)hiss(s+(i+.25)*q,.03,.08,'highpass',8000)}snare(s+q);snare(s+3*q);for(let i=0;i<8;i++)tone(c[0]-24+(c[0]<50?12:0),s+(i+.5*(i%2?0:0))*q/2,q*.42,i%2?.2:.12,'square',360)}
+    if(part===2){const k=b-12,n=k===0?4:k===1?8:16;for(let i=0;i<n;i++){const w=i*4/n;if(k===3&&w>=3)break;snare(s+w*q,.12+.07*k+.06*w/4);}if(k<2)for(let i=0;i<4;i++)kick(s+i*q,.6)}
+    if(part===3)for(let i=0;i<8;i++)if(i!==3)tone(lead[(b%2)*8+i],s+i*q/2,q*.55,.13,'square',2600,.005,900);
+  }
+  hiss(12*bar,3.75*bar,.3,'bandpass',300,6000,true);hiss(16*bar,bar*1.5,.4,'highpass',2500,500);kick(16*bar,1);hiss(24*bar,bar*2,.3,'highpass',3000,400);
+  return{buf:await o.startRendering(),bpm,one:0};
+}
+// The tempo of any track: how strongly its rises in level fall in one place when it is folded at each tempo.
+function listen(buf){const x=buf.getChannelData(0),hop=Math.round(buf.sampleRate/100),n=Math.floor(x.length/hop),f=new Float32Array(n);let was=0,low=0,wl=0;const c=1-Math.exp(-TAU*160/buf.sampleRate);
+  for(let i=0;i<n;i++){let e=0,l=0;for(let k=i*hop;k<(i+1)*hop;k++){low+=c*(x[k]-low);e+=x[k]*x[k];l+=low*low}e=Math.log(1e-5+e/hop);l=Math.log(1e-5+l/hop);f[i]=Math.max(0,e-was)+2*Math.max(0,l-wl);if(!i)f[i]=0;was=e;wl=l}
+  let best=[-1];const bins=new Float32Array(32);for(let bpm=70;bpm<=170;bpm+=.05){bins.fill(0);const k=bpm/6000*32;for(let i=0;i<n;i++)if(f[i]>.1)bins[Math.floor(i*k)&31]+=f[i];let sum=0,top=0,w=0;for(let j=0;j<32;j++){sum+=bins[j];const v=bins[j]+.6*(bins[(j+1)&31]+bins[(j+31)&31]);if(v>top){top=v;w=j}}const sc=top/sum*Math.exp(-.5*(Math.log2(bpm/112)/.9)**2);if(sc>best[0]){best=[sc,bpm,w]}}
+  const near=Math.round(best[1]),bpm=Math.abs(best[1]-near)<.13?near:Math.round(best[1]*20)/20; // Most music is made at a whole tempo.return{bpm,one:(best[2]+.3)/32*60/bpm}}
+let peaks=[];function take(tr,own){halt();track=tr;at=0;const d=tr.buf.getChannelData(0),n=160,k=Math.floor(d.length/n);peaks=Array.from({length:n},(_,i)=>{let e=0;for(let j=i*k;j<(i+1)*k;j+=7)e+=d[j]*d[j];return Math.sqrt(e/(k/7))});const m=Math.max(...peaks,1e-4);peaks=peaks.map(p=>p/m);bpmBtn.hidden=!own;says();deck.className=''}
+const says=()=>bpmBtn.textContent=Math.round(track.bpm);
+function strip(){const d=Math.min(devicePixelRatio||1,2),w=wave.clientWidth,h=48;if(wave.width!==Math.round(w*d)){wave.width=Math.round(w*d);wave.height=h*d}const q=wave.getContext('2d');q.setTransform(d,0,0,d,0,0);q.clearRect(0,0,w,h);if(!track)return;const u=pos()/track.buf.duration,n=Math.max(1,Math.floor(w/4));
+  for(let i=0;i<n;i++){const p=peaks[Math.floor(i/n*160)],y=Math.max(2,p*40);q.fillStyle=i/n<u?'#f3c9d4':'#5b5674';q.fillRect(i*4,24-y/2,2.5,y)}q.fillStyle='#fff';q.fillRect(u*w-1,2,2,44);wave.setAttribute('aria-valuenow',Math.round(u*100))}
+const seek=e=>{if(!track)return;const b=wave.getBoundingClientRect(),q=60/track.bpm;let p=clamp((e.clientX-b.left)/b.width,0,.995)*track.buf.duration;p=Math.max(0,track.one%(4*q)+Math.round((p-track.one)/(4*q))*4*q);p=Math.min(p,track.buf.duration-.1);if(on)start(p);else at=p};
+wave.addEventListener('pointerdown',seek);wave.addEventListener('keydown',e=>{const k={ArrowRight:1,ArrowLeft:-1}[e.key];if(!k||!track)return;const p=((pos()+k*240/track.bpm)%track.buf.duration+track.buf.duration)%track.buf.duration;on?start(p):at=p});
+const pick=document.getElementById('file');document.getElementById('open').onclick=()=>pick.click();
+pick.onchange=async()=>{const f=pick.files[0];pick.value='';if(!f)return;halt();deck.className='busy';try{ctx??=new AudioContext();const buf=await ctx.decodeAudioData(await f.arrayBuffer());take({buf,...listen(buf)},true)}catch{deck.className=''}};
+let taps=[];bpmBtn.onclick=()=>{const n=performance.now();if(taps.length&&n-taps[taps.length-1]>2000)taps=[];taps.push(n);if(taps.length>3){track.bpm=clamp(60000*(taps.length-1)/(n-taps[0]),50,200)}if(on)track.one=pos()%(60/track.bpm);says()}; // Tapped along to, it takes the tempo and where the beat falls.
+made().then(m=>{if(!track)take(m,false)});
+let then=performance.now();function frame(now){if(!study.held){const dt=Math.min(.05,(now-then)/1000);clock(dt);step(dt);render();arcs();strip()}then=now;requestAnimationFrame(frame)}
+window.study={held:false,get voices(){return voices},add,leaf,step,render,count,clear(){voices=[];base=null;chips()},tune(b){tuned=b},get hand(){return hand},get B(){return B},get tense(){return tense},get build(){return build},get ghosts(){return ghosts},get track(){return track},listen,clock,pos,strip};
+requestAnimationFrame(frame);
+</script></body></html>

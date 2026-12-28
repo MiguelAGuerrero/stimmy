@@ -6335,3 +6335,7 @@ Figure and chords had no range of expression and nothing new in it. `docs/mockup
 ### Step 566: Loops for the mandala
 
 `docs/mockups/harmonics.html`: a swipe down from a ring's number records how the finger then moves the ring, and repeats it. See "Loops for the mandala" in `docs/visual-grammar.md`. Checked by touch at 390 by 700: a pull and a turn recorded and looped, recorded again, stopped, a ring taken away, a petal drawn beside a loop; a loop has no jump and is where it began after 24 seconds; no overflow at 375 and 1280 px. Not tried on a phone.
+
+### Step 567: Over a track
+
+`docs/mockups/over-a-track.html`: the mandala performed over a made soundtrack or one's own. See "Over a track" in `docs/visual-grammar.md`. Checked at 390 by 700 by touch: play, pause and seek with the beat within 0.03 of the track's; a tap, a sustain, a build-up and its release, a loop recorded as it plays; a test file at 127 read as 127; no overflow at 375 and 1280 px. Not heard by anyone yet, nor tried on a phone; the tempo guess not tried on real music.
