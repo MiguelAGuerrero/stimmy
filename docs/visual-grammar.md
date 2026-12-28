@@ -966,6 +966,8 @@ Two seconds after the arrival, with the bodies in one place the picture was some
 
 Statement 73: getting the canvas ready for a moment that is coming on a score is felt as playing. Against it: it is felt as a task or a game with a right answer, or the arrival is as good whatever was done. What it cannot say: which instrument a feeling comes from, unless lanes are left out in turn; and there is one best place for the three bodies, all in the middle, so it says little yet of a range of good arrangements.
 
+The owner found it "like completing a task" (against statement 73): their hand moves naturally while all else follows a computed path; there are no guardrails, no transformation of the gesture; and nothing emerges from what they do, since "the scene can play itself, and there's no real expression". Two faults, then. The hand goes in raw, as it would on a guitar with no frets. And how a thing is moved changes nothing, only where it is on the beat; for expression, how has to change what comes of it. Proposed next: a stroke becomes the body's orbit, its shape and speed kept and its time drawn to a whole number of beats, nothing plays by itself, and the instruments play where orbits cross.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.
