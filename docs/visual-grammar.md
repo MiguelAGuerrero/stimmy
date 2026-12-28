@@ -920,6 +920,12 @@ On it the owner said it was not what they expected, and to try it "maybe not on 
 - **It plays quarter notes**, 80 a minute, from first to last. Where nothing crosses, nothing is seen. The beat does not wait, so it is found again where it would have been.
 - Light can be put out, and its notes changed for a steady light, to compare. A shape can be dragged, so a crossing can be made.
 
+As first made, light went out from a crossing over the shapes round it. The owner asked for it to be plainer (step 553): only the crossings light, never the circles, and the light plays only from a threshold up, which is part of its tuning, or is the note itself. So now:
+
+- Every shape is flat and as bright as any other, so how bright a place is says how many shapes cross there.
+- Light has a threshold: two shapes or more, three, or four. Below it a crossing is only the two colours added, and nothing goes out from one that is lit.
+- The threshold is held as a tuning here. As a note, a phrase would be thresholds in turn (two, two, three, four), and is not made yet.
+
 Statement 71: an instrument that plays all the time, and is seen only when the canvas lets it be, is felt as keeping time through the gaps. Against it: each crossing seems to blink by itself, with no beat that goes on between them. What it cannot say: whether designs emerge in general, for the paths were chosen so that everything meets.
 
 ## What research says
