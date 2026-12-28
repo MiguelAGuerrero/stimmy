@@ -1020,6 +1020,8 @@ No pair has an effect of its own. Each form pushes whatever is there in its one 
 
 Statement 78: three forms that each push in one way combine into more than the three, and can be combined on purpose. Against it: two shapes only seem to lie on each other, the outcome cannot be foreseen well enough to aim at, or every chain ends in the same tangle. Not tested.
 
+The owner's answer: "The shared combinations is a cool interaction. However, I don't see it transferable beyond just the instrument itself [...] it's very self-contained, which may just be instrument design. That being said, I still feel like the instrument is lacking expression because it's just the same color, the same sorts of shapes, with no variation and no obvious scale." So steps 559 and 560 widened how it is struck and never which note is. Offered, not agreed: a scale of five steps, low large, few, slow and deep in colour, high small, many, quick and bright, picked by one thumb while the other hand strikes; then a second instrument that answers the note.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.
