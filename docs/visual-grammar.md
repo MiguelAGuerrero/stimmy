@@ -1000,6 +1000,16 @@ Next, from the owner's words: the same five and the same stroke made to say hot,
 
 The owner: "we have an instrument with limited range of expression". One instrument, then, whose five layers are parts of its sound. Its range is narrow because all five always play, in the same balance: the hand changes the crescent's size, curve and edge, never its character. Proposed next: how the hand moves decides which parts lead, a flick Blade and Lines, a slow drag Smoke, a pause then a strike Flash and a thick Blade, a jagged stroke Sparks, and everything between a blend of them, timing too.
 
+## Slash, widened (step 559)
+
+The owner: "either this instrument exists within a class of instruments, which is VFX, or this instrument is VFX, and we just haven't exposed the right parameters to really bring out the expressiveness". Taken as the second, offered and not agreed: VFX is the instrument, as a synthesizer is one, and Slash a sound it is set to. Its rule: a gesture becomes a shape that arrives, lands and breaks apart. Its parameters: form, arrival, weight, edge, ending.
+
+`docs/mockups/slash-widened.html`: all but form under the hand. Four things are read of a stroke: how fast it was, how soft (slow), how heavy (a pause before it), how jagged (how far it turns beyond what a hand does by itself). They say how loud each part is, how long it takes to come, how long to go, its edge and its colour. A flick is Blade and Lines, thin and gone; a slow drag is Smoke, laid under the finger as it goes and then blooming all along at once, blue; a pause then a strike is Flash and a thick Blade; a jagged stroke shatters into Sparks. What is between is a blend of these. A long drag back and forth is still a slash each way; short teeth are one jagged stroke.
+
+Statement 77: one instrument whose parts are led by how the hand moves has a range that can be played on purpose. Against it: the four cannot be reached on purpose, a soft stroke is only a weak slash, or the four seem four presets and not one instrument. Not tested.
+
+Next, if VFX is the instrument: form, a stroke an arc, a tap a burst, a circle drawn a ring, to see whether they are still one instrument.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.

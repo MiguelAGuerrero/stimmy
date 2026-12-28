@@ -6303,3 +6303,7 @@ Figure and chords had no range of expression and nothing new in it. `docs/mockup
 ### Step 558: Slash, an effect of video games as five instruments
 
 `docs/mockups/slash.html`: a stroke drawn again as a crescent by Blade, Lines, Sparks, Flash and Smoke, each switched on or off. See "Slash" in `docs/visual-grammar.md`. Checked: stills through one quick slash, one slow, a run of four and each instrument alone; a flick, a zigzag, a hold then a stroke, a mute and the freeze by touch at 390 px. Not timed on a phone. No answers yet.
+
+### Step 559: Slash, widened, its parts led by the hand
+
+`docs/mockups/slash-widened.html`: speed, softness, weight and jaggedness of a stroke say which of Slash's parts lead, and how they come and go. See "Slash, widened" in `docs/visual-grammar.md`. Checked: stills through a flick, a slow, a heavy, a jagged and a middling stroke, and a phrase of four; the same by pointer events at a finger's speeds, each read as meant, with a long back and forth still three slashes; a mute and the freeze by touch at 390 px. Not timed on a phone. No answers yet.
