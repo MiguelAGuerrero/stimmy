@@ -909,6 +909,19 @@ It is played on three photographs with nothing in common: a boat on a lake, a li
 
 Statement 70: an instrument that reads the picture is known as the same instrument on pictures with nothing in common. Against it: it feels like a filter or a slider of brightness, or the phrase is not known again on another picture. What it cannot say: anything of harmony, for there is one instrument; or of a way from one scene to another, for the change is a plain fade. The photographs are finished and beautiful before anything is played, so to like them is no evidence.
 
+On it the owner said it was not what they expected, and to try it "maybe not on a real photograph". They did not say whether it was one instrument on all three.
+
+## Crossings (step 552)
+
+`docs/mockups/crossings.html`, the owner's idea: shapes that overlap from time to time, their light added, so that a crossing is a source of light; and Light, to see what it does with it. Then, as it was being made: a canvas is a medium, and with nothing in it there is nothing to play on, as there is no sound in space; an instrument can play its notes all the same, and be heard only when the canvas comes to be such that it can.
+
+- **The canvas**: see-through shapes, each on a path of its own that repeats a whole number of times in 36 seconds. They meet in passing, and all together twice (discs, bars) or line up (petals). They know nothing of the light.
+- **Light** reads the finished picture for what is brighter than one shape alone. Light comes out there, goes every way, and is coloured and held back by the shapes it goes through. More shapes at one place are a harder note.
+- **It plays quarter notes**, 80 a minute, from first to last. Where nothing crosses, nothing is seen. The beat does not wait, so it is found again where it would have been.
+- Light can be put out, and its notes changed for a steady light, to compare. A shape can be dragged, so a crossing can be made.
+
+Statement 71: an instrument that plays all the time, and is seen only when the canvas lets it be, is felt as keeping time through the gaps. Against it: each crossing seems to blink by itself, with no beat that goes on between them. What it cannot say: whether designs emerge in general, for the paths were chosen so that everything meets.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.

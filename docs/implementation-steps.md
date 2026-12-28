@@ -6275,3 +6275,7 @@ Figure and chords had no range of expression and nothing new in it. `docs/mockup
 ### Step 551: light, one instrument on any picture
 
 `docs/mockups/light/`: an instrument that reads a picture for its bright places and plays them, with one phrase on three photographs (CC BY-SA 3.0, credited in `CREDITS.md`) and by touch. See "Light" in `docs/visual-grammar.md`. Checked by stills on all three, and at 390 px by one and two touches; to read a picture took some 0.2 s here; not timed on a phone. No answers yet.
+
+### Step 552: crossings, light where shapes overlap
+
+`docs/mockups/crossings.html`: discs, bars or petals added together where they overlap, and Light reading the picture for those places and playing quarter notes there, seen only when something crosses. See "Crossings" in `docs/visual-grammar.md`. Checked by stills of all three and by touch at 390 px; not timed on a phone. No answers yet.
