@@ -968,6 +968,14 @@ Statement 73: getting the canvas ready for a moment that is coming on a score is
 
 The owner found it "like completing a task" (against statement 73): their hand moves naturally while all else follows a computed path; there are no guardrails, no transformation of the gesture; and nothing emerges from what they do, since "the scene can play itself, and there's no real expression". Two faults, then. The hand goes in raw, as it would on a guitar with no frets. And how a thing is moved changes nothing, only where it is on the beat; for expression, how has to change what comes of it. Proposed next: a stroke becomes the body's orbit, its shape and speed kept and its time drawn to a whole number of beats, nothing plays by itself, and the instruments play where orbits cross.
 
+## Orbits (step 556)
+
+`docs/mockups/orbits.html`. Swarm's particles, four bodies of them at rest, and nothing plays by itself. A stroke throws a body, and becomes its orbit: the stroke's shape and where it was quick or slow are kept, smoothed to three waves, and the time it takes is drawn to 2, 3, 4, 6 or 8 beats. That is the guardrail, a fret in time: the shape is the hand's, the return is on the beat. A stroke that comes round is gone round; one that doesn't goes on the way it was going and comes back to where it began. Held still before it is let go, a body is put down there.
+
+The instruments play what comes of it. Ripple strikes where two bodies pass closest, as hard as they were quick and near. Light brightens where bodies cross. Current runs as fast as they go. Trace draws each orbit's line, growing the longer it is left to run, and gone at once when its body is caught.
+
+Statement 74: how a gesture is made can be heard in what it sets going, so that two ways of moving give two results, neither the right one. Against it: whatever is thrown looks and feels alike; it is still a toy, with nothing to get better at; or it feels like Stimmy's loops. Not tested.
+
 ## What research says
 
 Two independent readings of this record against established research were made on the same day: `docs/grammar-research.md`, in this repository, and "Visual grammar: findings and research", a Claude Doc made in a thread of its own (https://claude.ai/artifact/HkEgU5Kwt4hMYdh763s94E). Neither has changed a definition here; that is the owner's to decide.

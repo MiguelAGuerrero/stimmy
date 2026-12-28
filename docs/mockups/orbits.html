@@ -1,0 +1,307 @@
+<!doctype html>
+<!-- Orbits (step 556): a stroke becomes the orbit of a body of particles, its time drawn to whole beats, and Light, Ripple, Current and Trace play what comes of the orbits. See "Orbits" in docs/visual-grammar.md. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:search" content="particles, gesture, orbit, polyrhythm, visual instruments, light, ripple, current, trace, visual grammar">
+<title>Orbits</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #05060b; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding-bottom: 10px; }
+  #stage { position: relative; width: min(100vw, calc((100vh - 84px) / 1.5)); } canvas { display: block; width: 100%; aspect-ratio: 1 / 1.5; touch-action: none; }
+  #forms { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; }
+  button { border: 0; padding: 0; color: #8d93a6; background: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; font: 600 13px/1 system-ui, sans-serif; }
+  .form { width: 48px; height: 48px; border-radius: 14px; background: #14161fb0; display: grid; place-items: center; } .form svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+  .form[aria-pressed="true"] { color: #fff; box-shadow: inset 0 0 0 1.5px #e9e4d8; }
+  #orbits { display: flex; gap: 6px; width: min(100vw - 16px, 420px); }
+  .orbit { flex: 1; height: 56px; border-radius: 14px; background: #11131b; color: var(--ink); display: grid; place-items: center; } .orbit svg { width: 46px; height: 46px; }
+  button:focus-visible { outline: 2px solid #8fb6ff; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="scene" aria-label="Silk"></canvas>
+  <div id="forms">
+    <button class="form" aria-label="Silk" aria-pressed="true"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(30 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-30 12 12)"/><ellipse cx="12" cy="12" rx="4" ry="10"/></svg></button>
+    <button class="form" aria-label="Bloom" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 12c-4-3-3-8 0-9 3 1 4 6 0 9zM12 12c4 3 3 8 0 9-3-1-4-6 0-9zM12 12c-3 4-8 3-9 0 1-3 6-4 9 0zM12 12c3-4 8-3 9 0-1 3-6 4-9 0z"/></svg></button>
+  </div>
+</div>
+<div id="orbits"></div>
+<script>
+const canvas = document.getElementById("scene");
+const gl = canvas.getContext("webgl2", { antialias: false, alpha: false });
+const COUNT = Number(new URLSearchParams(location.search).get("n")) || 52000, RINGS = 8, TALL = 1.5, BODIES = 4, PAST = 18;
+
+// Where each particle belongs: two pictures of three bodies each, a function of the particle's four numbers and of the time.
+// How far the current has carried (flow) is a place along the way each one already runs. A body is where it has been these last moments (path):
+// most of it is where it is now, and the rest strung out behind, thinner the further back, so its orbit is seen as it is drawn.
+const HOME = `
+uniform float time, flow, form; uniform vec2 path[${BODIES * PAST}]; uniform float turned[4]; uniform vec2 middle[4]; uniform vec4 wave[12]; uniform float seen[4];
+const float T = 6.2831853;
+mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
+bool isThread(vec4 r) { return fract(r.w * 41.3) > 0.80; }
+float bodyOf(vec4 r) { return min(3.0, floor(r.x * 4.0)); }
+vec4 silk(vec4 r) { // A ribbon round a tilted ring, twisting as it goes, so that it folds over itself.
+  float k = bodyOf(r), a = T * (r.y + flow * (0.8 + 0.12 * k)), w = (r.z * 2.0 - 1.0) * (0.085 + 0.03 * sin(a * 2.0 + k * 2.0 + time * 0.17));
+  float twist = a * 1.5 + k * 1.3 + time * 0.13, R = 0.215 + 0.03 * cos(3.0 * a + k * 2.1 + time * 0.11);
+  vec3 p = vec3(cos(a) * (R + w * cos(twist)), sin(a) * (R + w * cos(twist)), w * sin(twist) + 0.04 * sin(2.0 * a + k * 2.1 + time * 0.15));
+  p.yz = turn(0.95 + 0.15 * sin(time * 0.09 + k)) * p.yz;
+  float near = 1.0 / (1.0 - p.z * 1.0); return vec4(p.xy * near, near, 1.0);
+}
+vec4 bloom(vec4 r) { // A flower of two rounds of petals, thick at the edges and running outward.
+  float k = bodyOf(r), n = 5.0 + k, second = step(0.6, fract(r.x * 4.0)), petal = floor(fract(r.w * 57.31) * n), q = fract(r.y + flow * 1.2 + r.z * 0.3), x = r.z * 2.0 - 1.0;
+  x = sign(x) * pow(abs(x), 0.36); float to = mix(0.30, 0.18, second), wide = mix(0.36, 0.22, second) / n * pow(sin(3.14159 * pow(q, 0.85)), 0.8);
+  vec2 p = vec2(x * wide + 0.008 * sin(q * 5.0 + k), 0.02 + q * to * (1.0 + 0.04 * sin(time * 0.8 - k * 0.7)));
+  return vec4(turn(T * (petal + 0.5 * second) / n) * p, 1.0, smoothstep(0.0, 0.08, q) * smoothstep(1.0, 0.9, q));
+}
+vec4 home(vec4 r) { // From one picture to the other, each particle in its own time.
+  float m = smoothstep(0.0, 1.0, clamp(form * 1.35 - r.w * 0.35, 0.0, 1.0)); int k = int(bodyOf(r));
+  if (isThread(r) && seen[k] > 0.0) { // Trace: some of it is laid along the whole orbit, a fine line that grows as it is left to run.
+    vec2 p = middle[k]; for (int n = 0; n < 3; n++) { float a = T * r.y * float(n + 1); vec4 w = wave[k * 3 + n]; p += vec2(w.x * cos(a) + w.y * sin(a), w.z * cos(a) + w.w * sin(a)); }
+    return vec4(mix(path[k * ${PAST}], p + (vec2(r.z, fract(r.z * 37.0)) - 0.5) * 0.007, smoothstep(0.0, 0.3, seen[k])), 1.0, seen[k] * 2.4);
+  }
+  vec4 v = m <= 0.0 ? silk(r) : m >= 1.0 ? bloom(r) : mix(silk(r), bloom(r), m); float past = max(0.0, fract(r.w * 13.7) - 0.72) / 0.28 * ${PAST - 1}.0; int i = min(int(past), ${PAST - 2}); float back = past / ${PAST - 1}.0;
+  v.xy = turn(turned[k]) * v.xy * mix(1.0, 0.07, smoothstep(0.0, 0.4, back)) + mix(path[k * ${PAST} + i], path[k * ${PAST} + i + 1], past - float(i)); v.w *= 1.0 - 0.75 * back; return v;
+}
+`;
+const MOVE = `#version 300 es
+precision highp float;
+layout(location = 0) in vec4 own; layout(location = 1) in vec4 state; out vec4 moved;
+uniform float dt, carry, loose; uniform vec2 went[4]; uniform vec4 ring[${RINGS}]; uniform float ringWide[${RINGS}];
+${HOME}
+vec2 stir(vec2 p) { // A field that turns and never gathers: the slope of a wavy height, taken sideways.
+  float t = time * 0.22;
+  return vec2(cos(p.y * 5.1 + t) * 0.9 + cos(p.y * 9.7 - p.x * 4.0 + t * 1.7) * 0.6, -cos(p.x * 4.7 - t) * 0.9 + 0.25 * cos(p.y * 9.7 - p.x * 4.0 + t * 1.7) - sin(p.x * 10.3 + t) * 0.5);
+}
+void main() {
+  vec2 at = home(own).xy + state.xy, push = -state.xy * mix(46.0, 18.0, loose) - state.zw * mix(8.5, 5.0, loose);
+  for (int i = 0; i < ${RINGS}; i++) {
+    vec2 away = at - ring[i].xy; float d = length(away), x = (d - ring[i].z) / ringWide[i];
+    push += away / max(d, 0.02) * exp(-x * x) * ring[i].w * (0.6 + 0.8 * own.w);
+  }
+  push += stir(at * 1.1 + own.w * 0.12) * carry * (0.7 + 0.8 * own.w);
+  vec2 v = state.zw + push * dt, lag = went[int(bodyOf(own))] * (0.03 + 0.12 * own.w); // A little of it is late.
+  moved = vec4(state.xy - lag + v * dt, v);
+}`;
+const DOT = `#version 300 es
+precision highp float;
+layout(location = 0) in vec4 own; layout(location = 1) in vec4 state; out vec4 tint;
+uniform sampler2D where; uniform float light, warm, size, thin, asking;
+${HOME}
+void main() {
+  vec4 h = home(own); vec2 p = (h.xy + state.xy) / vec2(1.0, 1.5); float k = bodyOf(own), speed = length(state.zw);
+  if (asking > 0.5) { tint = vec4(k < 0.5, k > 0.5 && k < 1.5, k > 1.5 && k < 2.5, k > 2.5) * (isThread(own) && seen[int(k)] > 0.0 ? 0.0 : h.w); gl_Position = vec4(p, 0, 1); gl_PointSize = 5.0; return; }
+  // Light reads how many bodies cross where this particle is, and brightens it only where there are two or more, most where three are.
+  vec4 there = smoothstep(vec4(0.10), vec4(0.5), textureLod(where, p * 0.5 + 0.5, 1.0) * thin); float many = dot(there, vec4(1));
+  float lit = (0.75 * smoothstep(1.35, 1.95, many) + 0.6 * smoothstep(2.3, 2.95, many)) * light;
+  vec3 cool = k < 0.5 ? vec3(0.16, 0.36, 1.0) : k < 1.5 ? vec3(0.08, 0.74, 0.78) : k < 2.5 ? vec3(0.55, 0.25, 1.0) : vec3(0.95, 0.24, 0.52);
+  vec3 hot = k < 0.5 ? vec3(0.45, 0.66, 1.0) : k < 1.5 ? vec3(0.62, 1.0, 0.52) : k < 2.5 ? vec3(1.0, 0.42, 0.85) : vec3(1.0, 0.62, 0.22);
+  vec3 c = mix(cool, hot, clamp(warm + min(speed * 0.45, 0.8) + (own.z - 0.5) * 0.35, 0.0, 1.0));
+  float star = step(0.985, fract(own.w * 91.7)), blink = 0.75 + 0.25 * sin(time * (1.0 + own.y * 2.0) + own.x * 60.0);
+  float bright = (0.50 + 0.5 * own.w) * blink * h.w * pow(clamp(h.z, 0.4, 1.7), 1.6) * (1.0 + star * 3.0);
+  c = mix(c, vec3(1.0, 0.90, 0.74), min(0.30, lit * 0.09));
+  tint = vec4(c * bright * (1.0 + 0.95 * lit) * 0.20 * thin, 0.10 * h.w * thin);
+  gl_Position = vec4(p, 0, 1); gl_PointSize = max(1.0, size * (1.5 + 1.3 * own.w + star * 2.5) * clamp(h.z, 0.6, 1.5) * (1.0 + 0.15 * min(lit, 1.5)));
+}`;
+const DOT_INK = `#version 300 es
+precision highp float; in vec4 tint; out vec4 color;
+void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = dot(p, p); if (d > 1.0) discard; color = tint * (1.0 - d) * (1.0 - d) * 1.8; }`;
+const FULL = `#version 300 es
+out vec2 uv; void main() { uv = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0; gl_Position = vec4(uv * 2.0 - 1.0, 0, 1); }`;
+const HEAD = `#version 300 es
+precision highp float; in vec2 uv; out vec4 color;
+`;
+const KEEP = HEAD + `uniform sampler2D drawn, kept; uniform float keep;
+void main() { color = max(texture(kept, uv) * keep - 0.0002, texture(drawn, uv)); }`;
+const SHOW = HEAD + `uniform sampler2D drawn, kept; uniform float trace, veil, glow;
+vec3 soft(float lod, float r) { vec3 v = vec3(0); for (int i = 0; i < 9; i++) { float a = float(i) * 2.4, q = r * sqrt((float(i) + 0.5) / 9.0); v += textureLod(drawn, uv + vec2(cos(a), sin(a)) * q, lod).rgb; } return v / 9.0; }
+float grain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+void main() {
+  vec3 now = texture(drawn, uv).rgb, was = texture(kept, uv).rgb;
+  vec3 v = mix(now, max(now, was * 0.3), smoothstep(0.0, 0.15, trace)) * 1.15 + soft(3.0, 0.012) * 0.5 * glow + soft(5.0, 0.05) * 0.55 * glow;
+  v += vec3(0.010, 0.012, 0.026) * (1.25 - length(uv - 0.5));
+  float top = max(v.r, max(v.g, v.b)), held = 1.0 - exp(-top * 1.5); v = mix(v / max(top, 1e-4) * held, vec3(held), 0.6 * smoothstep(0.9, 5.0, top));
+  color = vec4(pow(v * veil, vec3(0.88)) + (grain(gl_FragCoord.xy) - 0.5) / 190.0, 1);
+}`;
+
+function program(vertex, fragment, out) {
+  const p = gl.createProgram();
+  for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+    const s = gl.createShader(type); gl.shaderSource(s, text); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    gl.attachShader(p, s);
+  }
+  if (out) gl.transformFeedbackVaryings(p, [out], gl.INTERLEAVED_ATTRIBS);
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const where = new Map();
+  return { p, at: (name) => { if (!where.has(name)) where.set(name, gl.getUniformLocation(p, name)); return where.get(name); } };
+}
+gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"); gl.getExtension("OES_texture_float_linear");
+const move = program(MOVE, `#version 300 es
+precision mediump float; void main() {}`, "moved"), dots = program(DOT, DOT_INK), keep = program(FULL, KEEP), show = program(FULL, SHOW);
+
+let roll = 7; const chance = () => { roll = (roll * 1664525 + 1013904223) >>> 0; return roll / 4294967296; };
+const own = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, own); gl.bufferData(gl.ARRAY_BUFFER, Float32Array.from({ length: COUNT * 4 }, chance), gl.STATIC_DRAW);
+const states = [0, 1].map(() => {
+  const buffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferData(gl.ARRAY_BUFFER, COUNT * 16, gl.DYNAMIC_COPY);
+  const array = gl.createVertexArray(); gl.bindVertexArray(array);
+  [own, buffer].forEach((b, i) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 0, 0); });
+  gl.bindVertexArray(null); return { buffer, array };
+});
+gl.bindBuffer(gl.ARRAY_BUFFER, null);
+const empty = gl.createVertexArray(), feedback = gl.createTransformFeedback(); let turnOf = 0;
+
+function target(size, mips) {
+  const texture = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texStorage2D(gl.TEXTURE_2D, mips ? Math.floor(Math.log2(size * TALL)) + 1 : 1, gl.RGBA16F, size, Math.round(size * TALL));
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const frame = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, frame); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); if (mips) gl.generateMipmap(gl.TEXTURE_2D);
+  return { texture, frame, size, high: Math.round(size * TALL) };
+}
+const SIZE = Math.min(900, Math.max(480, Math.round(Math.min(innerWidth, innerHeight / TALL) * Math.min(devicePixelRatio, 2))));
+const where = target(160, true), blank = target(4, true); let drawn = target(SIZE, true), kept = target(SIZE), other = target(SIZE);
+const use = (shader, textures) => { gl.useProgram(shader.p); Object.entries(textures).forEach(([name, from], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, from.texture); gl.uniform1i(shader.at(name), i); }); };
+const onto = (to) => { gl.bindFramebuffer(gl.FRAMEBUFFER, to ? to.frame : null); gl.viewport(0, 0, to ? to.size : canvas.width, to ? to.high : canvas.height); };
+
+// Nothing here plays by itself. A stroke becomes an orbit: its shape and where it was quick or slow are kept, made smooth, and the
+// time it takes is drawn to a whole number of beats, so that it always comes back on the beat, as a fret makes a finger's place a note.
+const BEAT = 0.6, LENGTHS = [2, 3, 4, 6, 8], WAVES = 3, TURN = Math.PI * 2;
+function orbitOf(points) { // points: { x, y, t } in seconds, as drawn. Nothing where the finger hardly moved.
+  const end = points.at(-1), long = (a) => { let d = 0; for (let i = a + 1; i < points.length; i++) d += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y); return d; };
+  if (long(0) < 0.16) return null;
+  let from = 0, closed = false; // The last time round, where the finger came back to where it had been.
+  for (let i = points.length - 2; i > 0; i--) if (Math.hypot(points[i].x - end.x, points[i].y - end.y) < 0.17 && long(i) > 0.75) {
+    let best = i; while (best > 0 && Math.hypot(points[best - 1].x - end.x, points[best - 1].y - end.y) < Math.hypot(points[best].x - end.x, points[best].y - end.y)) best--;
+    from = best; closed = true; break;
+  }
+  const part = points.slice(from), start = part[0].t, lasts = Math.max(0.06, end.t - start);
+  const at = (t) => { let i = 1; while (i < part.length - 1 && part[i].t - start < t) i++; const a = part[i - 1], b = part[i], q = Math.min(1, Math.max(0, (t - (a.t - start)) / Math.max(1e-4, b.t - a.t))); return [a.x + (b.x - a.x) * q, a.y + (b.y - a.y) * q]; };
+  // An open stroke goes on the way it was going, and comes round to where it began the way it set out.
+  const way = (a, b) => { const p = at(a * lasts), q = at(b * lasts); return [(q[0] - p[0]) / (b - a), (q[1] - p[1]) / (b - a)]; }, out = way(0, 0.25), off = way(0.75, 1), first = at(0), last = at(lasts);
+  const round = (q, i) => { const a = q * q, b = a * q; return (2 * b - 3 * a + 1) * last[i] + (b - 2 * a + q) * off[i] + (3 * a - 2 * b) * first[i] + (b - a) * out[i]; };
+  const N = 96, waves = []; let mx = 0, my = 0;
+  const drawn = Array.from({ length: N }, (_, i) => { const u = i / N, p = closed ? at(u * lasts) : u < 0.5 ? [round(u * 2, 0), round(u * 2, 1)] : at((u * 2 - 1) * lasts); mx += p[0] / N; my += p[1] / N; return p; });
+  for (let n = 1; n <= WAVES; n++) { const w = [0, 0, 0, 0]; drawn.forEach(([x, y], i) => { const a = TURN * n * i / N; w[0] += x * Math.cos(a); w[1] += x * Math.sin(a); w[2] += y * Math.cos(a); w[3] += y * Math.sin(a); }); waves.push(w.map((v) => v * 2 / N)); }
+  const beats = closed ? lasts / BEAT : lasts * 2 / BEAT, length = LENGTHS.reduce((a, b) => Math.abs(Math.log(b / beats)) < Math.abs(Math.log(a / beats)) ? b : a);
+  return { x: mx, y: my, waves, length, closed };
+}
+const along = (o, u) => { let x = o.x, y = o.y; o.waves.forEach((w, i) => { const a = TURN * (i + 1) * u, c = Math.cos(a), s = Math.sin(a); x += w[0] * c + w[1] * s; y += w[2] * c + w[3] * s; }); return { x, y }; };
+
+const study = window.study = { time: 20, beat: 0, form: 0, wants: 0, flow: 0, running: true, step, render, orbitOf, along, veil: 1, light: 0, current: 0, trace: 0, warm: 0, calm: 0, struck: [] };
+const rings = Array.from({ length: RINGS }, () => ({ x: 0, y: 0, r: 9, force: 0, wide: 0.12 })); let nextRing = 0;
+const strike = (x, y, force, wide) => { rings[nextRing] = { x, y, r: 0, force, wide }; nextRing = (nextRing + 1) % RINGS; };
+const hands = new Map(), REST = [[-0.42, 0.72], [0.44, 0.38], [-0.40, -0.30], [0.36, -0.78]];
+const bodies = REST.map(([x, y]) => ({ x, y, orbit: null, at: 0, offX: 0, offY: 0, vx: 0, vy: 0, wentX: 0, wentY: 0, turned: 0, seen: 0, line: null, past: Array.from({ length: 40 }, () => [x, y]) })), pairs = [];
+for (let a = 0; a < BODIES; a++) for (let b = a + 1; b < BODIES; b++) pairs.push({ a, b, gap: 9, closing: false });
+study.bodies = bodies;
+function letGo(k, points) {
+  const b = bodies[k], o = orbitOf(points); b.orbit = o; if (!o) return;
+  b.began = Math.round(study.beat); const p = along(o, (study.beat - b.began) / o.length); b.offX = b.x - p.x; b.offY = b.y - p.y;
+}
+
+function step(dt) {
+  study.time += dt; study.dt = dt; study.beat += dt / BEAT;
+  const gap = study.wants - study.form; study.form += Math.sign(gap) * Math.min(Math.abs(gap), dt * 0.55);
+  for (const b of bodies) { if (b.orbit) { b.line = b.orbit; b.seen += (1 - b.seen) * (1 - Math.exp(-dt * 0.45)); } else b.seen = Math.max(0, b.seen - dt * 3); }
+  bodies.forEach((b, k) => {
+    const x = b.x, y = b.y, held = [...hands.values()].find((h) => h.body === k);
+    if (held) { const near = 1 - Math.exp(-dt * 22); b.x += (held.x - b.x) * near; b.y += (held.y - b.y) * near; }
+    else if (b.orbit) {
+      const p = along(b.orbit, (study.beat - b.began) / b.orbit.length), k2 = Math.exp(-dt * 2.6); b.offX *= k2; b.offY *= k2;
+      b.x = Math.max(-1.02, Math.min(1.02, p.x + b.offX)); b.y = Math.max(-1.52, Math.min(1.52, p.y + b.offY));
+    }
+    b.wentX = b.x - x; b.wentY = b.y - y; b.vx = b.wentX / dt; b.vy = b.wentY / dt; b.turned += dt * (0.05 + 0.5 * Math.hypot(b.vx, b.vy)) * (k % 2 ? -1 : 1);
+  });
+  // Where each has been, a place every thirtieth of a second, whatever the screen's own rate.
+  for (const b of bodies) { b.owed = (b.owed ?? 0) + dt * 30; const all = Math.min(4, Math.floor(b.owed)); b.owed -= Math.floor(b.owed); for (let i = all - 1; i >= 0; i--) { const q = 1 - i / Math.max(1, all); b.past.unshift([b.x - b.wentX * (1 - q), b.y - b.wentY * (1 - q)]); b.past.pop(); } }
+  // Where two pass closest, Ripple strikes there: as hard as they were quick and near. So how a stroke was made is in the note.
+  for (const pair of pairs) {
+    const a = bodies[pair.a], b = bodies[pair.b], d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (d > pair.gap && pair.closing && pair.gap < 0.30) {
+      const quick = Math.min(1, Math.hypot(a.vx - b.vx, a.vy - b.vy) / 2.4), near = 1 - pair.gap / 0.30, force = quick * (0.35 + 0.65 * near);
+      if (force > 0.16) { strike((a.x + b.x) / 2, (a.y + b.y) / 2, 6 + 26 * force, 0.07 + 0.09 * near); study.struck.push([study.beat, pair.a, pair.b, force]); if (study.struck.length > 200) study.struck.shift(); }
+    }
+    pair.closing = d < pair.gap; pair.gap = d;
+  }
+  study.trace = 0.5; // The short wake behind what moves. Trace proper is each orbit's own line (seen).
+  const go = bodies.reduce((v, b) => v + Math.hypot(b.vx, b.vy), 0) / BODIES; study.current += (Math.min(1, go * 0.8) - study.current) * (1 - Math.exp(-dt * 1.2)); study.light = 2.1;
+  study.flow += dt * (0.006 + 0.06 * study.current);
+  for (const ring of rings) { ring.r += dt * 1.25; ring.force *= Math.exp(-dt * 1.7); if (ring.r > 2.2) ring.force = 0; }
+
+  gl.useProgram(move.p); shared(move);
+  gl.uniform1f(move.at("dt"), dt); gl.uniform1f(move.at("carry"), study.current * 0.35 + 0.04); gl.uniform1f(move.at("loose"), Math.min(1, study.current * 0.4));
+  gl.uniform4fv(move.at("ring"), rings.flatMap((g) => [g.x, g.y, g.r, g.force])); gl.uniform1fv(move.at("ringWide"), rings.map((g) => g.wide + g.r * 0.05));
+  gl.uniform2fv(move.at("went"), bodies.flatMap((b) => [b.wentX, b.wentY]));
+  gl.bindVertexArray(states[turnOf].array); gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, feedback); gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, states[1 - turnOf].buffer);
+  gl.enable(gl.RASTERIZER_DISCARD); gl.beginTransformFeedback(gl.POINTS); gl.drawArrays(gl.POINTS, 0, COUNT); gl.endTransformFeedback(); gl.disable(gl.RASTERIZER_DISCARD);
+  gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null); gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null); turnOf = 1 - turnOf;
+}
+// The newest place is where it is now, and each one before it slides toward the next as time goes, so that the trail runs smoothly.
+const linesOf = (at) => { gl.uniform2fv(at("middle"), bodies.flatMap((b) => b.line ? [b.line.x, b.line.y] : [b.x, b.y])); gl.uniform4fv(at("wave"), bodies.flatMap((b) => b.line ? b.line.waves.flat() : Array(12).fill(0))); gl.uniform1fv(at("seen"), bodies.map((b) => b.line ? b.seen : 0)); };
+const trailOf = (b) => { const q = b.owed ?? 0, out = [b.x, b.y]; for (let i = 0; i < PAST - 1; i++) { const a = b.past[i], n = i ? b.past[i - 1] : [b.x, b.y]; out.push(a[0] + (n[0] - a[0]) * q, a[1] + (n[1] - a[1]) * q); } return out; };
+function shared(shader) { gl.uniform1f(shader.at("time"), study.time); gl.uniform1f(shader.at("flow"), study.flow % 1000); gl.uniform1f(shader.at("form"), study.form); gl.uniform2fv(shader.at("path"), bodies.flatMap(trailOf)); gl.uniform1fv(shader.at("turned"), bodies.map((b) => b.turned)); linesOf(shader.at); }
+
+function render() {
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.clearColor(0, 0, 0, 0); gl.bindVertexArray(states[turnOf].array);
+  // First where each body is, small, for Light to read; then the picture.
+  onto(where); gl.clear(gl.COLOR_BUFFER_BIT); use(dots, { where: blank }); shared(dots); gl.uniform1f(dots.at("asking"), 1); gl.uniform1f(dots.at("thin"), 1); gl.drawArrays(gl.POINTS, 0, COUNT);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, where.texture); gl.generateMipmap(gl.TEXTURE_2D);
+  onto(drawn); gl.clear(gl.COLOR_BUFFER_BIT); use(dots, { where }); gl.uniform1f(dots.at("asking"), 0);
+  gl.uniform1f(dots.at("light"), study.light);
+  gl.uniform1f(dots.at("warm"), study.warm); gl.uniform1f(dots.at("size"), SIZE / 620);
+  gl.uniform1f(dots.at("thin"), 52000 / COUNT * 0.42);
+  gl.bindVertexArray(states[turnOf].array); gl.drawArrays(gl.POINTS, 0, COUNT); gl.disable(gl.BLEND);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, drawn.texture); gl.generateMipmap(gl.TEXTURE_2D);
+  const trace = study.trace;
+  gl.bindVertexArray(empty); onto(other); use(keep, { drawn, kept }); gl.uniform1f(keep.at("keep"), Math.exp(-(study.dt ?? 0.016) * (14 * Math.pow(1 - trace, 2) + 0.55))); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  [kept, other] = [other, kept];
+  onto(null); use(show, { drawn, kept }); gl.uniform1f(show.at("trace"), trace); gl.uniform1f(show.at("veil"), study.veil); gl.uniform1f(show.at("glow"), 1); gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+function fit() { const size = Math.min(1100, Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2))); if (canvas.width !== size) { canvas.width = size; canvas.height = Math.round(size * TALL); } }
+new ResizeObserver(fit).observe(canvas); fit();
+let last = 0;
+function frame(now) { if (study.running) { step(Math.min(0.04, (now - last) / 1000 || 0.016)); render(); showOrbits(); } last = now; requestAnimationFrame(frame); }
+
+const pointOf = (e) => { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * 2 - 1, y: (1 - (e.clientY - r.top) / r.height * 2) * TALL }; };
+canvas.addEventListener("pointerdown", (e) => {
+  const at = pointOf(e), taken = [...hands.values()].map((h) => h.body), free = bodies.map((_, k) => k).filter((k) => !taken.includes(k)); if (!free.length) return;
+  const far = (k) => Math.hypot(bodies[k].x - at.x, bodies[k].y - at.y), body = free.reduce((a, b) => far(b) < far(a) ? b : a);
+  canvas.setPointerCapture(e.pointerId); bodies[body].orbit = null; hands.set(e.pointerId, { body, ...at, points: [{ ...at, t: e.timeStamp / 1000 }] });
+});
+canvas.addEventListener("pointermove", (e) => {
+  const h = hands.get(e.pointerId); if (!h) return;
+  for (const one of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) { const at = pointOf(one); h.points.push({ ...at, t: one.timeStamp / 1000 }); h.x = at.x; h.y = at.y; }
+  const now = h.points.at(-1).t; while (now - h.points[0].t > 9) h.points.shift();
+});
+canvas.addEventListener("pointerup", (e) => {
+  const h = hands.get(e.pointerId); if (!h) return; hands.delete(e.pointerId);
+  const still = e.timeStamp / 1000 - h.points.at(-1).t > 0.25; if (still) return; // Held still before it was let go, it is put down there.
+  letGo(h.body, h.points);
+});
+canvas.addEventListener("pointercancel", (e) => hands.delete(e.pointerId));
+const forms = [...document.querySelectorAll(".form")];
+forms.forEach((b, i) => b.addEventListener("click", () => { study.wants = i; canvas.setAttribute("aria-label", b.getAttribute("aria-label")); forms.forEach((o) => o.setAttribute("aria-pressed", o === b)); }));
+
+// Each orbit, seen as the beats it takes and where it is in them. Pressed, its body stops.
+const INKS = ["#6f93ff", "#4fd3d6", "#b083ff", "#ff7aa5"], row = document.getElementById("orbits");
+const shown = bodies.map((b, k) => { const e = document.createElement("button"); e.className = "orbit"; e.style.setProperty("--ink", INKS[k]); e.addEventListener("click", () => { b.orbit = null; }); row.append(e); return { e, length: -1 }; });
+function showOrbits() {
+  shown.forEach((s, k) => {
+    const o = bodies[k].orbit, length = o ? o.length : 0;
+    if (s.length !== length) {
+      s.length = length; const dots = Array.from({ length }, (_, i) => { const a = TURN * i / length; return `<circle cx="${(23 + 17 * Math.sin(a)).toFixed(1)}" cy="${(23 - 17 * Math.cos(a)).toFixed(1)}" r="2.4" fill="currentColor"/>`; }).join("");
+      s.e.innerHTML = `<svg viewBox="0 0 46 46">${length ? `<circle cx="23" cy="23" r="17" fill="none" stroke="currentColor" stroke-opacity="0.25"/>${dots}<circle class="on" r="4.5" fill="#fff"/><text x="23" y="28" text-anchor="middle" font-size="14" font-weight="600" fill="currentColor">${length}</text>` : '<circle cx="23" cy="23" r="4" fill="currentColor" fill-opacity="0.6"/>'}</svg>`;
+      s.on = s.e.querySelector(".on"); s.e.setAttribute("aria-label", length ? `Stop, ${length} beats` : "Still");
+    }
+    if (s.on) { const a = TURN * ((study.beat - bodies[k].began) / length); s.on.setAttribute("cx", 23 + 17 * Math.sin(a)); s.on.setAttribute("cy", 23 - 17 * Math.cos(a)); }
+  });
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
