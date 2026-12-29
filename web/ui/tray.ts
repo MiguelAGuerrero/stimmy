@@ -62,7 +62,7 @@ export function createTray(hooks: TrayHooks): Tray {
   const element = el("section", "tray");
   element.setAttribute("aria-label", "What moves it");
   const field = el("input", "tray-field");
-  Object.assign(field, { type: "search", placeholder: "Find a motion or an input", autocomplete: "off", autocapitalize: "off", spellcheck: false, enterKeyHint: "done" });
+  Object.assign(field, { type: "search", placeholder: "Motion or input", autocomplete: "off", autocapitalize: "off", spellcheck: false, enterKeyHint: "done" });
   field.setAttribute("aria-label", "Find what moves it");
   field.setAttribute("role", "combobox");
   field.setAttribute("aria-expanded", "true");
