@@ -6127,7 +6127,29 @@ Width and height were both 170 with the lock open, their thumbs at a quarter and
 
 Checked: type check, tests (`test/measures.test.ts`), build; on an emulated iPhone 13 and at 1280×800, a circle's height dragged to its end and typed back to 170: both thumbs at 12%, where they had been at 24% and 12%. Not tried on a real phone.
 
-### Step 505: a component's pictures (the owner: "It seems like the preview is breaking for components")
+### Step 505: a plain group is held by its box (the owner: "transforms on a group don't produce anything")
+
+A plain group, one copy laid out by nothing, was treated as a layout of one point. Its across, down, turn and scale did move what it holds, but the first two values shown, width and height, only set a layout's copies farther apart, so on one copy they did nothing; and with no path to go round it had no box or handles on the scene, and its pictures were empty.
+
+- **Its box is round all it holds** (`roundOf`, `boxNow` in `web/main.ts`), with ✛, ↻ and corners that scale, for a group in a group too. The place pad has it as well.
+- **No width and height** on a plain group (`isPlain`, `web/ui/focus.ts`): scale makes all of it larger. A layout keeps them, and their handles. A width or height set before stays in the data and does nothing, as before.
+- **Its pictures** are of the first shape in it, as another group's are.
+
+Not yet: a group stretched one way only, which needs a frame that can be wider than it is tall.
+
+Checked: type check, tests (`test/group-transform.test.ts`), build, and in a browser at 1440 by 900: a group, a group in a group and a ring, each moved, turned and scaled by its handles; a group's Transform on an emulated phone. Not tried on a real phone.
+
+### Step 506: a voice is listed under what it is on (the owner: "the voice isn't properly grouped with it's parent")
+
+A voice was at the end of the list, whatever it was on, and stayed there when that went into a group.
+
+- **A row under its shape or group**, indented as a mask is, on a desktop and on a phone (`voicesUnder`, `web/ui/focus.ts`; `voicedLayer`, `web/ui/layer-edits.ts`). It goes where that goes: dragged, put in a group or taken out of one. Only the list changed: what a voice is on was kept rightly before.
+- **The trail goes through it**: solid ring › solid ring voice, and ‹ goes back to the ring.
+- The whole entity's own voice is still at the end, on nothing in the list.
+
+Checked: type check, tests (`test/layers-panel.test.ts`), build, and at 1280×800 and on an emulated phone (390×844): voices on a shape, on a group and on a shape in one; the shape dragged, grouped and removed. Not tried on a real phone.
+
+### Step 507: a component's pictures (the owner: "It seems like the preview is breaking for components")
 
 - **Its Blend pictures**: to be blended as one, a copy of a group is held by a component of its own, and what it holds is placed in that. The pictures were drawn from the entity that runs, which has none, so where each copy is was counted twice: they were cut off, or black. Now each is the entity as it runs, blended otherwise (`reblended`, `web/ui/blend-section.ts`), and is cut round it as it is when drawn, so they are right just after a mode is chosen too (`inSmall`, `web/main.ts`).
 - **Its shapes' values** have the pictures, the width and height in pixels, the lock and the colour's field that any shape's have. The shape chosen in an instance is no component of the entity's; it stands as one in the drawer (`standsFor`, `web/ui/focus.ts`), and a change goes to the instance's own values.
