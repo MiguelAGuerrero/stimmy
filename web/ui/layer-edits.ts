@@ -8,7 +8,7 @@
 // of its own behind the one it cuts, which is clipped to it; it goes where
 // that goes, and the panel shows it on that one's row.
 
-import { baseAt, chartsBy, controlName, expandRepeats, isArrangement, isEntryUse, isShapeMade, layersOf, looksOf, pathName, placedWithin, withLayerLook, type Arrangement, type ArrangementRoot, type Clip, type ComponentUse, type EntityDefinition, type EntryUse, type Layer, type Made, type PathSettings, type Registry } from "../../src/scene/index.ts";
+import { baseAt, chartsBy, controlName, expandRepeats, isArrangement, isEntryUse, isShapeMade, layerLook, layersOf, looksOf, pathName, placedWithin, withLayerLook, type Arrangement, type ArrangementRoot, type Clip, type ComponentUse, type EntityDefinition, type EntryUse, type Layer, type Made, type PathSettings, type Registry } from "../../src/scene/index.ts";
 import { freshName, isFilter, madeAt, rackBy, ruleOf, withArrangement, withPathAt } from "./compose.ts";
 import { isThere, playOf, voicesBy, wayTo } from "./voices.ts";
 import { stacked } from "./stacking.ts";
@@ -349,10 +349,43 @@ export function hasSlots(definition: EntityDefinition, place: Place): boolean {
 }
 
 /** `at` put in a group of its own, in its place: one copy, laid out by nothing, to put others in. */
-export function grouped(definition: EntityDefinition, at: LayerAt, registry: Registry): { readonly definition: EntityDefinition; readonly at: LayerAt } {
-  const put = putBeside(definition, at, { count: 1, steps: [], each: {} }, "group", registry);
+export const grouped = (definition: EntityDefinition, at: LayerAt, registry: Registry): { readonly definition: EntityDefinition; readonly at: LayerAt } => groupedAll(definition, [at], registry);
+
+/** `ats` without those in another of them: that one brings them. */
+export function outermost(ats: readonly LayerAt[]): LayerAt[] {
+  const way = ({ in: place, key }: LayerAt) => (place === undefined ? [key] : [place.group, ...place.inner, key]);
+  return ats.filter((at) => !ats.some((other) => other !== at && way(other).length < way(at).length && way(other).every((name, k) => way(at)[k] === name)));
+}
+
+/** Whether `ats` can be put in one group (`groupedAll`): each can be moved, and what is clipped goes with what it is clipped to. */
+export function groupable(definition: EntityDefinition, ats: readonly LayerAt[], registry: Registry): boolean {
+  const all = outermost(ats);
+  return all.length > 0 && all.every((at) => {
+    if (!movable(definition, at) || (at.in === undefined ? parentOf(definition, at.key) !== undefined : !holdsLayers(definition, at.in))) return false;
+    const by = beside(definition, at, registry);
+    const k = by.findIndex((it) => it.key === at.key);
+    if (k < 0 || by[k]!.mask) return false;
+    if (!by[k]!.clip || by[k - 1]?.mask === true) return true;
+    const base = baseAt(by, k, (it) => it);
+    return all.some((other) => other.key === base?.key && JSON.stringify(other.in) === JSON.stringify(at.in));
+  });
+}
+
+/** `ats`, front first, put in one group where the first of them is, in that order, each where it was seen. */
+export function groupedAll(definition: EntityDefinition, ats: readonly LayerAt[], registry: Registry): { readonly definition: EntityDefinition; readonly at: LayerAt } {
+  const all = outermost(ats);
+  const clips = all.map((at) => (maskOf(definition, at, registry) === undefined ? layerLook(definition, componentOf(definition, at, registry), "clip", registry) : undefined));
+  const put = putBeside(definition, all[0], { count: 1, steps: [], each: {} }, "group", registry);
   const place: Place = put.at.in === undefined ? { group: put.at.key, inner: [] } : { group: put.at.in.group, inner: [...put.at.in.inner, put.at.key] };
-  return { definition: movedLayer(put.definition, at, place, 0, registry).definition, at: put.at };
+  let next = put.definition;
+  const ends = all.map((at, k) => {
+    const moved = movedLayer(expandRepeats(next, registry), at, place, k, registry);
+    next = moved.definition;
+    return moved.at;
+  });
+  // Clipped to one that came too, it still is.
+  ends.forEach((at, k) => clips[k] !== undefined && (next = withClip(next, at, clips[k], registry)));
+  return { definition: next, at: put.at };
 }
 
 /** `definition` with every layer but `at`, what is in it and what it is nested in not drawn, and it as it is by itself: its picture in the panel. `mine` says which components are its own. */

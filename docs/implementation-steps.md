@@ -6149,7 +6149,19 @@ A voice was at the end of the list, whatever it was on, and stayed there when th
 
 Checked: type check, tests (`test/layers-panel.test.ts`), build, and at 1280×800 and on an emulated phone (390×844): voices on a shape, on a group and on a shape in one; the shape dragged, grouped and removed. Not tried on a real phone.
 
-### Step 507: a component's pictures (the owner: "It seems like the preview is breaking for components")
+### Step 507: several layers chosen together on a desktop, and grouped (the owner: "There doesn't seem to be a way to multi-select on desktop to group things"; "hovering over the group button causes a layout shift and produces more buttons")
+
+Only one layer could be chosen, and grouped by itself for others to be dragged in.
+
+- **Shift-click in Layers** chooses all from the one chosen to the row pressed; **Ctrl- or ⌘-click** puts one more in or takes it out. In the scene any of the three puts what is touched in or out: the layer beside the one chosen, however deep in it the touch was (`also`, `web/ui/focus.ts`). Escape, or a plain press, lets go of them.
+- **Several chosen** have a box each in the scene, and the panel at the right says which they are, with Group and Remove, in place of one's values and handles. Ctrl or ⌘ G groups, one or several; Delete removes them all; each is one undo.
+- **The group** goes where the front one was, its layers in their order, each where it was seen (`groupedAll`, `web/ui/layer-edits.ts`; `grouped` is that of one). One clipped goes only with what it is clipped to; those of different entities, and a built-in scene's own components, cannot be grouped, and it says which.
+- **Nothing on a row moves as it is pointed at.** Make a component, Group, Remove and the library's Update or Publish left the rows for a bar under the list, always there, greyed where they do not apply. The grip lies over the end of the name. A phone's list is as it was.
+- Not built: several moved together without a group, by dragging or the arrows; several chosen by touch on a tablet.
+
+Checked: type check, tests (`test/layers-panel.test.ts`), build, and in a browser at 1280×800: chosen by each key in the list and the scene, grouped, removed, undone, and every button's place compared before and while hovered; opened at 1024×768 and 390×844.
+
+### Step 508: a component's pictures (the owner: "It seems like the preview is breaking for components")
 
 - **Its Blend pictures**: to be blended as one, a copy of a group is held by a component of its own, and what it holds is placed in that. The pictures were drawn from the entity that runs, which has none, so where each copy is was counted twice: they were cut off, or black. Now each is the entity as it runs, blended otherwise (`reblended`, `web/ui/blend-section.ts`), and is cut round it as it is when drawn, so they are right just after a mode is chosen too (`inSmall`, `web/main.ts`).
 - **Its shapes' values** have the pictures, the width and height in pixels, the lock and the colour's field that any shape's have. The shape chosen in an instance is no component of the entity's; it stands as one in the drawer (`standsFor`, `web/ui/focus.ts`), and a change goes to the instance's own values.

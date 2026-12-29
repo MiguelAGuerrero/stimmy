@@ -8,7 +8,7 @@ import * as THREE from "three/webgpu";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, expandRepeats, layerLook, withLayerLook, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
 import { drawScene, isFiltered, isLaid, type Op } from "../web/render/draw.ts";
-import { beforeGone, clippable, componentOf, grouped, hasSlots, maskable, maskedBy, maskOf, movedLayer, plainGroup, putBeside, voicedLayer, withClip, withEntityOpacity, withMask, withoutMask } from "../web/ui/layer-edits.ts";
+import { beforeGone, clippable, componentOf, groupable, grouped, groupedAll, hasSlots, maskable, maskedBy, maskOf, movedLayer, outermost, plainGroup, putBeside, voicedLayer, withClip, withEntityOpacity, withMask, withoutMask } from "../web/ui/layer-edits.ts";
 import { dropAt, type LayerRow } from "../web/ui/layers-panel.ts";
 import { nestedIn } from "../web/ui/focus.ts";
 import { restacked, stacked } from "../web/ui/stacking.ts";
@@ -195,6 +195,33 @@ test("a shape or a group nested in a shape of the entity's own is a level down, 
   assert.deepEqual(["arm", "planet", "sun", "moons", "sky"].map((name) => nestedIn(definition, name)), [undefined, "arm", undefined, "planet", undefined]);
   const made = { components: { "sky 1": { kind: "disc", made: "sky" }, dot: { kind: "disc", parent: "sky 1" } } } as unknown as EntityDefinition;
   assert.equal(nestedIn(made, "dot"), undefined);
+});
+
+test("several layers are put in one group, in their order, each where it was seen, with one undo's worth of change", () => {
+  const { definition, at } = groupedAll(THREE_, [{ key: "c" }, { key: "a" }], LIBRARY);
+  assert.deepEqual(names(definition), ["group", "b"], "where the front one was");
+  assert.deepEqual(Object.keys((definition.arrangements![at.key] as { each: object }).each), ["a", "c"]);
+  // One in another group comes out of it, where it was seen.
+  const moved = again({ ...definition, arrangements: { ...definition.arrangements, group: { ...definition.arrangements!.group!, path: { x: 100 } } } });
+  const two = groupedAll(moved, [{ key: "b" }, { in: { group: "group", inner: [] }, key: "a" }], LIBRARY);
+  const { each } = two.definition.arrangements![two.at.key] as { each: Record<string, { path?: { x?: number } }> };
+  assert.deepEqual(Object.keys(each), ["a", "b"]);
+  assert.equal(each.a!.path!.x, 100);
+  assert.deepEqual(Object.keys((two.definition.arrangements!.group as { each: object }).each), ["c"]);
+});
+
+test("a layer in another of those chosen goes with it, and one clipped goes only with what it is clipped to", () => {
+  const { definition, at } = grouped(THREE_, { key: "b" }, LIBRARY);
+  const inside = { in: { group: at.key, inner: [] }, key: "b" };
+  assert.deepEqual(outermost([{ key: "group" }, inside, { key: "a" }]), [{ key: "group" }, { key: "a" }]);
+  const whole = groupedAll(again(definition), [{ key: "group" }, inside, { key: "a" }], LIBRARY);
+  assert.deepEqual(Object.keys((whole.definition.arrangements![whole.at.key] as { each: object }).each), ["a", "group"]);
+  const clipped = again(withClip(THREE_, { key: "b" }, "inside", LIBRARY));
+  assert.equal(groupable(clipped, [{ key: "c" }, { key: "b" }], LIBRARY), false);
+  assert.equal(groupable(clipped, [{ key: "b" }, { key: "a" }], LIBRARY), true);
+  const both = groupedAll(clipped, [{ key: "b" }, { key: "a" }], LIBRARY);
+  const now = again(both.definition);
+  assert.equal(layerLook(now, componentOf(now, { in: { group: both.at.key, inner: [] }, key: "b" }, LIBRARY), "clip", LIBRARY), "inside");
 });
 
 test("a voice is listed under what it is on, wherever that goes; the entity's own, and one on a mask, are not", () => {
