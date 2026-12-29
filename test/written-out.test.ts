@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LIBRARY } from "../src/library/index.ts";
-import { createScene, expandRepeats, exposedValues, heldValues, layout, type EntityDefinition, type EntryUse, type Made, type ShapeMade } from "../src/scene/index.ts";
+import { createScene, expandRepeats, exposedValues, heldValues, layout, withProperty, type EntityDefinition, type EntryUse, type Made, type ShapeMade } from "../src/scene/index.ts";
 import { writer, writing } from "../web/ui/components.ts";
 import { grouped, movedLayer } from "../web/ui/layer-edits.ts";
 
@@ -46,4 +46,19 @@ test("a shape written out is drawn where it was, put in a group and taken out of
   assert.deepEqual(drawn(inside), [35, 0, 0, 3]);
   const taken = movedLayer(inside, { in: { group: "group", inner: [] }, key: "ring" }, undefined, 0, LIBRARY);
   assert.deepEqual(drawn(taken.definition), [35, 0, 0, 3]);
+});
+
+test("a solid ring made larger or smaller keeps its stroke as thick", () => {
+  for (const key of ["radius", "stretch", "tall"]) {
+    let kept: Made = RING;
+    const its = writing<EntryUse | ShapeMade>(RING, (next) => void (kept = next));
+    writer(its, UI, key)(key === "radius" ? 100 : 2);
+    writer(its, UI, "radius")(130);
+    const { strokeWidth, radius, scale } = heldValues(kept, LIBRARY)!;
+    assert.deepEqual([strokeWidth, radius, scale], [10, 130, 2], key);
+  }
+  const alone = definitionOf({ ring: { use: "solid ring", knobs: { size: 60 } } as never });
+  const now = withProperty(expandRepeats(alone, LIBRARY), "ring.radius", { rest: 120 }, LIBRARY);
+  const [use] = Object.values(expandRepeats(now, LIBRARY).components!);
+  assert.deepEqual([use!.properties!.radius!.rest, use!.properties!.strokeWidth!.rest], [120, 15]);
 });
