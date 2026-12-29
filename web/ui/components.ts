@@ -73,6 +73,8 @@ export interface Ui {
   readonly property?: (key: string) => string;
   /** Told the measure a row is shown in (its pixels), by what it sets: a formula on it is typed in that too. */
   readonly measured?: (key: string, measure: Measure | undefined, label: string) => void;
+  /** Of the shape whose rows these are, the values it takes from a group round it. */
+  readonly handed?: Readonly<Record<string, number>>;
   /** Whether a rare property has a row here all the same: it is linked, or being linked. */
   readonly wanted?: (key: string) => boolean;
   /** What is known of the shape whose rows these are, to show its width and height in pixels (measures.ts), and what goes after them. */
@@ -281,13 +283,13 @@ export function shapeOf(made: Made, registry: Registry): ShapeOf | undefined {
 }
 
 /** The properties a held shape's sliders show: its kind's, the advanced left out unless wanted. */
-export function shapeRowsOf(of: ShapeOf, wanted: (key: string) => boolean = () => false): { key: string; label: string; base: Formula; rest: number; range: { min: number; max: number }; whole?: boolean; choices?: readonly string[] }[] {
+export function shapeRowsOf(of: ShapeOf, wanted: (key: string) => boolean = () => false, handed: Readonly<Record<string, number>> = {}): { key: string; label: string; base: Formula; rest: number; range: { min: number; max: number }; whole?: boolean; choices?: readonly string[] }[] {
   const labels = of.kind.colourLabels ?? {};
   // What only goes with another shows once that one does something, or may.
-  const idle = (other: string | undefined) => other !== undefined && Number(of.shape.properties?.[other] ?? of.kind.properties[other]!.rest) <= 0 && !wanted(other);
+  const idle = (other: string | undefined) => other !== undefined && Number(handed[other] ?? of.shape.properties?.[other] ?? of.kind.properties[other]!.rest) <= 0 && !wanted(other);
   return Object.entries(of.kind.properties)
     .filter(([key, spec]) => spec.inner !== true && ((spec.advanced !== true && !idle(spec.with)) || wanted(key)))
-    .map(([key, spec]) => ({ key, label: propertyLabel(key, spec, labels), base: of.shape.properties?.[key] ?? spec.rest, rest: spec.rest, range: rangeOf(spec), ...(spec.whole === true ? { whole: true } : {}), ...(spec.choices === undefined ? {} : { choices: spec.choices }) }));
+    .map(([key, spec]) => ({ key, label: propertyLabel(key, spec, labels), base: handed[key] ?? of.shape.properties?.[key] ?? spec.rest, rest: spec.rest, range: rangeOf(spec), ...(spec.whole === true ? { whole: true } : {}), ...(spec.choices === undefined ? {} : { choices: spec.choices }) }));
 }
 
 /** One property's slider, or its formula when it is not a number. */
@@ -325,7 +327,7 @@ export const withLock = (row: { readonly key: string; readonly measure?: Measure
 
 /** The rows of a held shape, its width and height in pixels where the panel knows how large it comes out. */
 const rowsShown = (of: ShapeOf, ui: Ui) => {
-  const rows: (ReturnType<typeof shapeRowsOf>[number] & { sets?: string; measure?: Measure })[] = shapeRowsOf(of, ui.wanted);
+  const rows: (ReturnType<typeof shapeRowsOf>[number] & { sets?: string; measure?: Measure })[] = shapeRowsOf(of, ui.wanted, ui.handed);
   return ui.measuring === undefined ? rows : measuredRows(rows, { ...ui.measuring, kind: componentKind({ kind: of.shape.kind }, ui.registry) });
 };
 

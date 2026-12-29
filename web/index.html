@@ -725,6 +725,10 @@
       .slot-plays > .slot-motion { color: #ffab5e; }
       .slot-picture { display: block; width: 100%; height: 20px; fill: var(--accent); }
       .value-tile small .slot-from { color: var(--accent); }
+      .not-set > :is(.value-swatch, .value-picture, b), .unsaid-row .num-field { opacity: 0.45; }
+      .part-tab.not-set :is(.value-swatch, svg) { opacity: 0.45; }
+      .value-alone > .let-go { align-self: flex-start; color: var(--accent); }
+      .not-set small .slot-from { color: inherit; opacity: 0.7; }
       .value-tile b.slot-motion, .slot-motion { color: #ffab5e; }
       .slot-chips { display: flex; gap: 6px; min-width: 0; padding: 2px 0; scrollbar-width: none; }
       .slot-chips > .focus-chip { flex: none; }

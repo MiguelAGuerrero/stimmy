@@ -10,7 +10,7 @@
 import { playedVoicesOf, strayVoices, voiceOf, voicesBy, wayTo } from "./voices.ts";
 import { chartsTidied } from "./chart-edits.ts";
 import { formulasRead, isState, playedBy, tidied } from "./motion-links.ts";
-import { chartsBy, componentProperties, copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isCurve, isEntryUse, isHeld, isHole, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, linedBy, readBy, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type PathSettings, type RackDefinition, type Registry, type Step, slotKey, slotsOf, spacing, slotsOfEntry, withProperty, type Hole } from "../../src/scene/index.ts";
+import { chartsBy, componentProperties, copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isCurve, isEntryUse, isHeld, isHole, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, linedBy, readBy, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type PathSettings, type RackDefinition, type Registry, type ShapeMade, type Step, slotKey, slotsOf, spacing, slotsOfEntry, withProperty, type Hole } from "../../src/scene/index.ts";
 import { sidesOf } from "./shape-box.ts";
 import { unlisted } from "./stacking.ts";
 import type { Link } from "../../src/core/index.ts";
@@ -697,7 +697,12 @@ export function hued(definition: EntityDefinition, name: string, k: number, regi
   if (k === 0) return definition;
   const all = expandRepeats(definition, registry);
   const rest = propertiesOfComponents(all, registry)[`${name}.fill.h`]?.rest;
-  return rest === undefined ? definition : withProperty(all, `${name}.fill.h`, { rest: +((rest + NEXT_HUE * k) % 360).toFixed(1) }, registry);
+  if (rest === undefined) return definition;
+  const hue = +((rest + NEXT_HUE * k) % 360).toFixed(1);
+  const out = withProperty(all, `${name}.fill.h`, { rest: hue }, registry);
+  // Nobody chose it: a group round it that has a colour gives it that.
+  const shape = out.arrangements?.[name];
+  return shape === undefined || !isShapeMade(shape as Made) ? out : { ...out, arrangements: { ...out.arrangements, [name]: { ...shape, starts: { ...(shape as Made as ShapeMade).starts, "fill.h": hue } } as unknown as ArrangementRoot } };
 }
 
 /** A shape that is to be repeated `room` apart, made smaller if its copies would run together. */

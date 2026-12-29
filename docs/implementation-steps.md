@@ -6116,3 +6116,13 @@ Checked: type check, tests (`test/played-by.test.ts`, `test/over-time.test.ts`, 
 - **Scale is as it was**: it enlarges all of a shape, its stroke too.
 
 Checked: type check, tests (`test/written-out.test.ts`, `test/canvas-values.test.ts`), build, and on an emulated phone (393×852, the drawer at its three heights) and at 1280×800: a ring in the scene and one in a group resized, and the stroke's colour in Appearance. Not tried on a real phone.
+
+### Step 506: what is set on a group is what all in it defaults to (the owner: "have it so group properties cascade if they're set. For example, if I make a group and I set the red property, all of the components will default to that property"; "But nothing is set by default")
+
+- **A group's Appearance** has a fill, a stroke, a shadow and corners, those that something in it can have. None is set: each is dimmed, says "not set", and shows what the first shape has. Set, it is the group's (`Arrangement.hands`, `src/scene/arrange.ts`), and every shape in it, however deep, takes it unless it has its own. The nearest group that says wins. "Clear fill colour" takes it back. A motion may move it as any value. The line of a plain group's own path, which has nowhere to go, is no longer offered there.
+- **What nobody chose gives way.** Each shape added is given a hue of its own (`hued`), and a solid ring comes with a stroke: those are kept beside the shape as what it started with (`ShapeMade.starts`), and count as its own only once changed. One added before this is known by its hue, among those `hued` gives, when its group is first given something. Only a group's word goes over them, never a layout's step, so no scene made before looks different until a group's value is set.
+- **In a shape**, a value from its group says so ("from group"). Changed, it is the shape's own, a colour's hue, lightness and vividness each by itself; "Use group's fill colour" gives it back. A stroke, a fill or a shadow set to 0 is its own too: off, whatever the group says.
+- A hollow ring is seen by its stroke, so a group's fill does not colour it: its stroke colour does.
+- Not yet: size and shape are not handed down; the unseen points that hold things in some of the example scenes (`pivot`) hand nothing down; a layout still does it with steps (`colour`, `outline`, `shadow`), unless it was a group that said something first.
+
+Checked: type check, tests (`test/hands.test.ts`), build, and on an emulated iPhone 13 (the drawer at its middle and highest) and at 1280×800: a group set red, a shape in it given its own colour and given back. Not tried on a real phone.
