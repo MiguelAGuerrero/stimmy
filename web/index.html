@@ -912,6 +912,8 @@
       .add-grid .chip.lib span { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
       @media (max-width: 400px) { .add-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
       .add-grid:not(:has(> :nth-child(13))) { grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); }
+      /* More than fit at the drawer's usual height (the images, on a phone): they scroll, each as large as another kind's, and the row cut short says there are more. */
+      @media (max-width: 600px) { .focus-bar[data-lay="mid"] .add-grid:has(> :nth-child(37)) { grid-auto-rows: 56px; } }
       @media (max-width: 374px) { .focus-bar .add-grid .chip.lib { font-size: 9.5px; } }
       @media (max-height: 500px) { .add-grid { grid-auto-rows: minmax(34px, 74px); } .focus-bar .add-grid .chip.lib { font-size: 10px; } }
       .canvas-views > .add-tab { font-size: 13.5px; }

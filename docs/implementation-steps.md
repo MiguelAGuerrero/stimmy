@@ -6236,3 +6236,12 @@ The canvas in Edit was fitted in the middle of the view, with the same room each
 - **Zoomed in or moved by hand**, the canvas does go under the tools: there is no room for all of it. The eye hides them, and a press on the percentage fits it again. The view is zoomed about the middle of the room the canvas has (`middleOf`, `web/main.ts`).
 
 Checked: type check, tests (`test/room.test.ts`), build, and the canvas measured against every tool at fifteen sizes from 320×568 to 1600×1000, at the drawer's three heights where it has them, with effects and without; zoomed and fitted again, the drawer dragged up, and Edit alone. Not tried on a real phone.
+
+### Step 515: the drawer stays as it is on Images (the owner: "The image tab auto expands the drawer")
+
+Step 477 raised the drawer to its highest for the images, so that all of them were in view, and put it back after. A drawer that moves by itself is worse than a list that scrolls.
+
+- **The height is the person's**: no tab of Add moves the drawer (`raisedFor` is gone from `web/ui/focus.ts`). At a phone's usual height the images scroll in it, their rows 56 px and the last one cut short, so it is seen that there are more (`.add-grid`, `web/index.html`). With the drawer pulled up they are all in view, as before; a tablet's fit at its usual height.
+- **Pictures in their own proportions** (`imagePicture`, `web/ui/add-columns.ts`): each was stretched to the box it was given, and Safari's is as wide as the tile, so the moon was an oval and a film showed the frames beside it. It now fits in the box, whatever that is, in a window of its own that cuts off the rest of a film's sheet.
+
+Checked: type check, tests, build; every tab of Add at the drawer's three heights on emulated phones, on its side and on a tablet, and the pictures with their box made as wide as the tile, as Safari's is. Not tried in Safari or on a real phone.

@@ -468,8 +468,6 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   grab.addEventListener("pointerdown", (event) => {
     if (padBeside()) return;
     grab.setPointerCapture(event.pointerId);
-    // As the person puts it, from here.
-    lent = false;
     const all = heights();
     const [y0, h0] = [event.clientY, element.getBoundingClientRect().height];
     let [at, moved] = [h0, false];
@@ -4024,33 +4022,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   };
   /** The kind Add shows, once one is pressed; it opens on the first. */
   let addKind: string | undefined;
-  /** The images are many: the drawer is at its highest while they are shown, and back as it was after; where they need less (a tablet), as tall as they are. */
-  let lent = false;
-  const raisedFor = (kind: string | undefined) => {
-    const more = kind === "Images" && upright.matches;
-    if (more && height === "mid" && !lent) {
-      lent = true;
-      const now = element.getBoundingClientRect().height;
-      // They shrink to the room there is: as many rows as they make, each one easily touched.
-      const grid = body.querySelector<HTMLElement>(".add-grid:not([hidden])");
-      const rowsMade = grid === null ? 0 : getComputedStyle(grid).gridTemplateRows.split(" ").length;
-      const needs = grid === null ? now : Math.ceil(now + rowsMade * 62 - grid.clientHeight);
-      if (needs < heights().high) {
-        if (needs > now) glide(now, needs, () => {});
-        return;
-      }
-      settle("high", element.getBoundingClientRect().height, false);
-    } else if (!more && lent) {
-      lent = false;
-      settle("mid", element.getBoundingClientRect().height);
-    }
-  };
   /** Add, its kinds as tabs and one of them shown. */
   const addTabs = () => {
     const panel = focus.at === "adding" ? body.querySelector<HTMLElement>(".components-add") : null;
     if (panel === null) {
       addKind = undefined;
-      return raisedFor(undefined);
+      return;
     }
     const kinds = kindsIn(panel);
     const shown = kinds.find(({ name }) => name === addKind) ?? kinds[0]!;
@@ -4062,7 +4039,6 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       b.addEventListener("click", () => {
         addKind = name === kinds[0]!.name ? undefined : name;
         draw();
-        raisedFor(addKind);
       });
       return b;
     }));

@@ -137,12 +137,14 @@ export function imagePicture(entry: LibraryEntry): SVGSVGElement | undefined {
   const { across, down } = sheetOf(IMAGES[picture]!);
   const wide = film?.wide ?? 1;
   const at = film === undefined ? 0 : 5;
-  // The frame, in the middle, as wide as it is made.
-  svg.setAttribute("viewBox", `${at % across} ${Math.floor(at / across)} 1 1`);
-  svg.setAttribute("preserveAspectRatio", "none");
-  svg.style.padding = `0 ${50 * (1 - wide)}%`;
+  // The frame, in the middle and as wide as it is made, whatever box the page gives it: Safari's
+  // is as wide as the tile. A window of its own, so the frames beside it are cut off there.
+  svg.setAttribute("viewBox", "0 0 1 1");
+  const frame = document.createElementNS(SVG, "svg");
+  for (const [name, value] of Object.entries({ x: String((1 - wide) / 2), y: "0", width: String(wide), height: "1", viewBox: `${at % across} ${Math.floor(at / across)} 1 1`, preserveAspectRatio: "none", overflow: "hidden" })) frame.setAttribute(name, value);
   for (const [name, value] of Object.entries({ href: file, width: String(across), height: String(down), preserveAspectRatio: "none" })) image.setAttribute(name, value);
-  svg.append(image);
+  frame.append(image);
+  svg.append(frame);
   return svg;
 }
 
@@ -185,7 +187,7 @@ export function entryPicture(key: string, root: () => ArrangementRoot, registry:
 export const kindsIn = (panel: HTMLElement): { readonly name: string; readonly items: HTMLElement[] }[] =>
   [...panel.querySelectorAll<HTMLElement>(".add-kind")].map((kind) => ({ name: kind.dataset.kind!, items: [...kind.querySelectorAll<HTMLElement>(".chip")] }));
 
-/** One kind of `panel`, all of it in view: the rows share the room there is (web/index.html, .add-grid). */
+/** One kind of `panel`, all of it in view where it can be: the rows share the room there is (web/index.html, .add-grid), and the many images scroll at a phone's usual height. */
 export function showKind(panel: HTMLElement, items: readonly HTMLElement[]): void {
   for (const kind of panel.querySelectorAll(".add-kind")) kind.remove();
   panel.append(el("div", "add-grid", ...items));
