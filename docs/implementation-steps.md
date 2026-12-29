@@ -6108,3 +6108,15 @@ Linked, a drive was played by a hold and a tap that nobody had chosen, and only 
 - **At the drawer's middle height** on a phone the list has the value's page while it is open. Once linked, what plays the motion is said under its name, which opens the rest: there is no room for the timeline beside the numbers.
 
 Checked: type check, tests (`test/played-by.test.ts`, `test/over-time.test.ts`, `test/links.test.ts`), build; on an emulated phone (393×852 at both heights, 320×568) and at 1280×800: scale, turn, width, opacity and a colour linked by typing, inputs changed and taken away, undo, settings unfolded with the list open. Not tried on a real phone.
+
+### Step 505: several layers chosen together on a desktop, and grouped (the owner: "There doesn't seem to be a way to multi-select on desktop to group things"; "hovering over the group button causes a layout shift and produces more buttons")
+
+Only one layer could be chosen, and grouped by itself for others to be dragged in.
+
+- **Shift-click in Layers** chooses all from the one chosen to the row pressed; **Ctrl- or ⌘-click** puts one more in or takes it out. In the scene any of the three puts what is touched in or out: the layer beside the one chosen, however deep in it the touch was (`also`, `web/ui/focus.ts`). Escape, or a plain press, lets go of them.
+- **Several chosen** have a box each in the scene, and the panel at the right says which they are, with Group and Remove, in place of one's values and handles. Ctrl or ⌘ G groups, one or several; Delete removes them all; each is one undo.
+- **The group** goes where the front one was, its layers in their order, each where it was seen (`groupedAll`, `web/ui/layer-edits.ts`; `grouped` is that of one). One clipped goes only with what it is clipped to; those of different entities, and a built-in scene's own components, cannot be grouped, and it says which.
+- **Nothing on a row moves as it is pointed at.** Make a component, Group, Remove and the library's Update or Publish left the rows for a bar under the list, always there, greyed where they do not apply. The grip lies over the end of the name. A phone's list is as it was.
+- Not built: several moved together without a group, by dragging or the arrows; several chosen by touch on a tablet.
+
+Checked: type check, tests (`test/layers-panel.test.ts`), build, and in a browser at 1280×800: chosen by each key in the list and the scene, grouped, removed, undone, and every button's place compared before and while hovered; opened at 1024×768 and 390×844.
