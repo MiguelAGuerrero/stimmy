@@ -6181,13 +6181,23 @@ A shape's Shape section ended in a bare ＋ under the lock, which opened a page 
 
 Checked: type check, tests, build; at 1280×800 and on emulated phones (390×844 and 320×568, the drawer at its middle and highest): a solid ring added, the button pressed, a ring of twelve made from it. Not tried on a real phone.
 
+### Step 510: what is set on a group is what all in it defaults to (the owner: "have it so group properties cascade if they're set. For example, if I make a group and I set the red property, all of the components will default to that property"; "But nothing is set by default")
 
-### Step 510: a fill, a stroke and a shadow can be taken away (the owner: "I can't take away appearance properties. I can't nullify them. For example, once it's filled, it's going to stay filled"; "the whole appearance makes less sense to me because once you click it, you see blend")
+- **A group's Appearance** has a fill, a stroke, a shadow and corners, those that something in it can have. None is set: each is dimmed, says "not set", and shows what the first shape has. Set, it is the group's (`Arrangement.hands`, `src/scene/arrange.ts`), and every shape in it, however deep, takes it unless it has its own. The nearest group that says wins. "Clear fill colour" takes it back. A motion may move it as any value. The line of a plain group's own path, which has nowhere to go, is no longer offered there.
+- **What nobody chose gives way.** Each shape added is given a hue of its own (`hued`), and a solid ring comes with a stroke: those are kept beside the shape as what it started with (`ShapeMade.starts`), and count as its own only once changed. One added before this is known by its hue, among those `hued` gives, when its group is first given something. Only a group's word goes over them, never a layout's step, so no scene made before looks different until a group's value is set.
+- **In a shape**, a value from its group says so ("from group"). Changed, it is the shape's own, a colour's hue, lightness and vividness each by itself; "Use group's fill colour" gives it back. A stroke, a fill or a shadow set to 0 is its own too: off, whatever the group says.
+- A hollow ring is seen by its stroke, so a group's fill does not colour it: its stroke colour does.
+- Not yet: size and shape are not handed down; the unseen points that hold things in some of the example scenes (`pivot`) hand nothing down; a layout still does it with steps (`colour`, `outline`, `shadow`), unless it was a group that said something first.
+
+Checked: type check, tests (`test/hands.test.ts`), build, and on an emulated iPhone 13 (the drawer at its middle and highest) and at 1280×800: a group set red, a shape in it given its own colour and given back. Not tried on a real phone.
+
+
+### Step 511: a fill, a stroke and a shadow can be taken away (the owner: "I can't take away appearance properties. I can't nullify them. For example, once it's filled, it's going to stay filled"; "the whole appearance makes less sense to me because once you click it, you see blend")
 
 A touch on the fill's colour gave a hollow ring its fill, and only its opacity, far below the colour, took it off again.
 
 - **Remove and Add** (`lookSwitch`, `web/ui/focus.ts`) stand over the colour of a fill, a stroke and a shadow, in the drawer's parts on a phone at its highest and on a desktop. At the middle height it is on the value's page: a ✕ on its picture, or Remove under its colour. The lowest has no room for it: its number goes to 0 there.
-- **What is taken away is not set** (`withoutLook`, `web/ui/taken-away.ts`): a stroke's or a shadow's amount, colour and place are no longer written (`withoutControl`, `src/scene/arrange.ts`), and a motion that moved the amount no longer does. A fill is there unless said not to be, so its amount is written as 0. In a state, only that state has none. For some of the copies, it is written as 0 too, since they say it over the others.
+- **What is taken away is not set** (`withoutLook`, `web/ui/taken-away.ts`): a stroke's or a shadow's amount, colour and place are no longer written (`withoutControl`, `src/scene/arrange.ts`), and a motion that moved the amount no longer does. A fill is there unless said not to be, so its amount is written as 0. In a state, only that state has none. For some of the copies, and in a group that gives it one (step 510), it is written as 0 too. A group's own word is set or not, and cleared, as step 510 has it.
 - **Which are there is on the tabs**: one that is not is dashed and called so, "no stroke". Picking a colour still adds its part, a fill now whole rather than 0.7.
 - **"Whole" is called "blend"**, which is what it holds, with the opacity. The corner radius, which was in it, is with the shape, as the stroke width is (step 503).
 

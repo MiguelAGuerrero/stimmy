@@ -49,3 +49,11 @@ test("a motion that gives a stroke some goes with it, and stays on what else it 
 test("a part added is seen: all of a fill, some of a stroke and of a shadow", () => {
   assert.deepEqual(["fillAmount", "strokeWidth", "shadowAmount"].map((by) => amountOn(DISC, by)), [1, 4, 0.7]);
 });
+
+test("a stroke its group gives it is taken off one shape by a 0 of its own", () => {
+  const definition = definitionOf({ arrangements: { group: { count: 1, steps: [], hands: { strokeWidth: 6, "stroke.h": 20 }, each: { dot: { kind: "disc", properties: { radius: 40 } } } } as never } });
+  const component = Object.keys(definition.components!).find((key) => definition.components![key]!.kind === "each")!;
+  const now = off(definition, component, "strokeWidth");
+  assert.deepEqual(written((now.arrangements!.group as never as { each: { dot: unknown } }).each.dot), { radius: 40, strokeWidth: 0 });
+  assert.deepEqual((now.arrangements!.group as never as { hands: unknown }).hands, { strokeWidth: 6, "stroke.h": 20 });
+});

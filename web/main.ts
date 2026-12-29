@@ -99,7 +99,7 @@ import { addedComponent, badName, componentStanding, formulaStanding, formulaUse
 import { libraryFormulas } from "./kept-formulas.ts";
 import { ROOM, deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
 import { soundNumber, soundOfNumber, type Sound } from "../src/library/index.ts";
-import { componentsIn as componentsUsed, detachedAt, chartsOf, formulaRef, motionWords, type OwnFunction, isCurve, linedBy, SECTIONS, heardAnywhere, isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, remembersBars, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type ComponentUse, type EntityDefinition, type PropertyKind, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesNow, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, periodOf, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
+import { HANDED, propertiesOfComponents, componentsIn as componentsUsed, detachedAt, chartsOf, formulaRef, motionWords, type OwnFunction, isCurve, linedBy, SECTIONS, heardAnywhere, isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, remembersBars, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type ComponentUse, type EntityDefinition, type PropertyKind, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesNow, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, periodOf, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS } from "./bindings.ts";
 import { attachSounds, type Sounded, type Sounds } from "./ui/sounds.ts";
@@ -3692,6 +3692,16 @@ function tinting(prefix: string, colour: Oklch | undefined): void {
   const definition = live.definition;
   const own = definition.components?.[component];
   if (own === undefined) return;
+  if (key.startsWith(HANDED)) {
+    // A group's, on every shape that takes it: what each would be with it set, over what it was.
+    let next = definition;
+    for (const channel of ["l", "c", "h"] as const) next = withProperty(next, `${prefix}.${channel}`, { rest: colour[channel] }, LIBRARY);
+    const [was, is] = [expandRepeats(definition, LIBRARY), expandRepeats(next, LIBRARY)].map((of) => propertiesOfComponents(of, LIBRARY)) as [Readonly<Record<string, { rest: number }>>, Readonly<Record<string, { rest: number }>>];
+    const values = { ...tintFrom.values };
+    for (const [property, { rest }] of Object.entries(is)) if (was[property] !== undefined && was[property].rest !== rest && values[property] !== undefined) values[property] += rest - was[property].rest;
+    dragPreview = { entity: selected, values };
+    return applyDragPreview();
+  }
   const rests = componentProperties(own, LIBRARY);
   const rest = (channel: string) => rests[`${key}.${channel}`]?.rest ?? 0;
   const shaping = boxNow(live, aimedNow())?.shape?.shaping;

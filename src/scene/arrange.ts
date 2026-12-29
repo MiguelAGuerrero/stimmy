@@ -254,6 +254,8 @@ export interface SelectMade {
 export interface ShapeMade extends Held, Looks {
   readonly kind: string;
   readonly properties?: Readonly<Record<string, Formula>>;
+  /** Of its own values, those nobody chose (the hue it was added in, the stroke a solid ring comes with): while still so, they give way to what a group round it says (`Arrangement.hands`). */
+  readonly starts?: Readonly<Record<string, Formula>>;
   /**
    * For a shape in a room: the values of its own that come out just as large as the room gives. Without it they are
    * those it has, so its size there is always the room's; with it, a size half of `fits`' is half of that.
@@ -288,6 +290,8 @@ export interface Arrangement extends Held {
   readonly emits?: Emits;
   readonly steps?: readonly Step[];
   readonly each: Readonly<Record<string, Made>>;
+  /** Of how all in it looks, what is said here ("fill.h", "strokeWidth"): a shape takes each unless it has its own, or something nearer to it says. */
+  readonly hands?: Readonly<Record<string, Formula>>;
   /** What each copy gives whatever is on it, by where the copy is (given.ts): how high and wide it stands, its turn, its size, its hue, how much of it shows. */
   readonly gives?: Gives;
   /** Nested in another's copies: its path's place on each, turned and scaled, and how far along it its own copies sit. */
@@ -1023,7 +1027,8 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
     const entry = entryOf(made.use, making.registry);
     if (makesStep(entry.makes) || isSelectMade(entry.makes)) throw new Error(`"${made.use}" makes a ${isSelectMade(entry.makes) ? "selector" : "step"}, not a shape or a composition: use it in "steps"`);
     if (++making.uses > 64) throw new Error(`the entry "${made.use}" uses entries 64 deep: it may use itself`);
-    const makes = made.gives === undefined || entry.group === "component" || isShapeMade(entry.makes) || isHole(entry.makes) ? entry.makes as Made : { ...(entry.makes as Arrangement | EntryUse), gives: made.gives };
+    const written = made.gives === undefined || entry.group === "component" || isShapeMade(entry.makes) || isHole(entry.makes) ? entry.makes as Made : { ...(entry.makes as Arrangement | EntryUse), gives: made.gives };
+    const makes = entry.group === "shape" && isShapeMade(written) ? { ...written, ...startsOf(written.properties) } : written;
     make(makes, name, at, { numbers: env.numbers, knobs: knobsOf(made, entry, env, making), values: env.values, fill: { with: made.fill ?? {}, env }, base: entry.group === "component" ? depth : env.base ?? 0 }, moves, depth, making, frameMoves, over, laid);
     making.uses--;
     return;
@@ -1058,6 +1063,7 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
     const numbers: Record<string, Val> = { ...parent, i: at_, n: count, t: sums.divide(at_, count), u: count > 1 ? sums.divide(at_, count - 1) : 0, depth: deep, hash: again === undefined ? hash(i + seed) : sums.maths("hash", sums.add(sums.multiply(again, 104729), i + deep * 7919)), ...cells(atRest(at_)), ...thrown?.numbers };
     const values: Record<string, Val> = { ...env.values, ...HOME };
     const copyEnv: Env = { ...env, numbers, values };
+    for (const [key, value] of handsHere(made, copyEnv, making)) values[key] = values[`${HANDED}${key}`] = value;
     const doing: Doing = { values, moves: Object.fromEntries(Object.entries(moves).map(([key, list]) => [key, [...list]])) };
     for (const step of made.steps ?? []) runStep(step, copyEnv, doing, making);
     const local: LiveFrame = { x: sums.multiply(values.x!, laid.wide), y: sums.multiply(values.y!, laid.tall), angle: values.angle!, scale: thrown === undefined ? values.scale! : sums.multiply(values.scale!, thrown.lives) };
@@ -1105,6 +1111,32 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
 }
 
 // ---------------------------------------------------------------- slots
+
+/** Before the name of a value a group hands down, beside the value: which of a copy's values are a group's own word, and no step's; and before what sets it, among the group's controls. */
+export const HANDED = "all.";
+/** What a group may say for all in it: colours, a stroke, a shadow, corners. How much of a thing shows is each thing's own, the group's opacity being of all of it as one picture. */
+export const isHanded = (key: string): boolean => /^(?:(?:fill|stroke|shadow)\.[lch]|fillAmount|strokeWidth|shadow(?:Amount|X|Y|Blur)|rounding)$/.test(key);
+/** Of a library shape's values, those that are only what it starts as: its colours and its stroke's width. That it is hollow is what it is. */
+const isStart = (key: string): boolean => key === "strokeWidth" || /^(?:fill|stroke|shadow)\.[lch]$/.test(key);
+const startsOf = (properties: Readonly<Record<string, Formula>> | undefined): Pick<ShapeMade, "starts"> => {
+  const starts = Object.entries(properties ?? {}).filter(([key]) => isStart(key));
+  return starts.length === 0 ? {} : { starts: Object.fromEntries(starts) };
+};
+/** Whether a shape's own `key` is still what it started as, or not said at all. */
+const unchosen = ({ properties, starts }: ShapeMade, key: string): boolean => properties?.[key] === undefined || properties[key] === starts?.[key];
+
+/** What a group says for all in it, worked out for one of its copies; one that something moves goes on from what is written. */
+function handsHere(made: Arrangement, env: Env, making: Making): [string, Val][] {
+  const driven = Object.entries(making.live?.get(made)?.knobs ?? {}).filter(([key]) => isHanded(key));
+  if (made.hands === undefined && driven.length === 0) return [];
+  const scope = scopeOf(env);
+  const out = new Map<string, Val>(Object.entries(made.hands ?? {}).map(([key, written]) => [key, workOut(withOwnIn(written, making), scope, making.sums, making.functions)]));
+  for (const [key, by] of driven) {
+    const was = out.get(key);
+    out.set(key, was === undefined || was === by.at ? by : making.sums.add(was, making.sums.subtract(by, by.at)));
+  }
+  return [...out];
+}
 
 /** An arrangement's copies' numbers as what they hold reads them: `parent.` before each, but for what the scene is doing and an emitter's times, which are its own until it is an emitter itself. */
 const handedNumbers = (numbers: Vals): Record<string, Val> =>
@@ -1657,6 +1689,9 @@ function shape(given: ShapeMade, name: string, at: Anchored, env: Env, moves: Re
   };
   const base = (key: string): Val | undefined => {
     const given = made.properties?.[key];
+    // A group's word for it, no step's since, over what nobody chose.
+    const said = env.values[`${HANDED}${key}`];
+    if (said !== undefined && said === env.values[key] && unchosen(made, key)) return said;
     if (given !== undefined) return ownFormula(key, given);
     if (key !== "opacity" && isPlace(key)) return overIn.place?.[key as keyof Frame];
     if (key === "opacity" && overIn.opacity !== undefined) return overIn.opacity;
@@ -1989,7 +2024,7 @@ export function openShape(made: Made, registry: Registry): { shape: ShapeMade; f
       properties[key] = withNumbers(String(formula), knobs);
     }
   }
-  return { shape: { kind: makes.kind, properties, ...looksOf(makes) }, fromKnob };
+  return { shape: { kind: makes.kind, properties, ...startsOf(Object.fromEntries(Object.entries(properties).filter(([key]) => fromKnob[key] === undefined))), ...looksOf(makes) }, fromKnob };
 }
 
 /** A knob as a property: one called `angle` is one, and any other wide range from 0 is a length, moved by a share of what it is; one that goes round has no ends. */
@@ -2022,6 +2057,84 @@ const EMITS: Readonly<Record<"on" | "rate" | "life" | "pace", PropertyKind>> = {
   pace: { type: "number", rest: 1, range: { min: 0, max: 4 }, label: "pace", about: "how fast time goes for it and all it has thrown", section: "shape" },
 };
 const atCount = (made: Arrangement): number => (typeof made.count === "number" ? made.count : 1);
+
+/** What the groups round a thing say for it, where each is a number. */
+export type Handed = Readonly<Record<string, number>>;
+/** What is said round what `made` holds: what was, and its own word over that. */
+const handedOn = (made: Arrangement, handed: Handed): Handed => {
+  if (made.hands === undefined) return handed;
+  const { ...out } = handed as Record<string, number>;
+  for (const [key, value] of Object.entries(made.hands)) {
+    if (typeof value === "number") out[key] = value;
+    else delete out[key];
+  }
+  return out;
+};
+/** What is said for what is at `inner` in a group, by the groups round it. */
+export function handedAt(root: ArrangementRoot, inner: readonly string[]): Handed {
+  let at: Made | undefined = madeOf(root);
+  let handed: Handed = {};
+  for (const key of inner) {
+    if (at === undefined || !isArrangement(at)) break;
+    handed = handedOn(at, handed);
+    at = at.each[key];
+  }
+  return handed;
+}
+/** Of what is said round the shape `made`, what it takes, and what it has its own of instead; undefined for what is no shape. */
+export function takenHere(made: Made, handed: Handed, registry: Registry): { readonly taken: Handed; readonly own: readonly string[] } | undefined {
+  const shape = openShape(made, registry)?.shape;
+  if (shape === undefined) return undefined;
+  const has = Object.entries(handed).filter(([key]) => Object.hasOwn(registry.components?.[shape.kind]?.properties ?? {}, key));
+  return { taken: Object.fromEntries(has.filter(([key]) => unchosen(shape, key))), own: has.flatMap(([key]) => (unchosen(shape, key) ? [] : [key])) };
+}
+/** The shape `made` with nothing chosen for `keys`: as it started, so it takes what is said round it. */
+export function unchosenFor(made: EntryUse | ShapeMade, keys: readonly string[]): EntryUse | ShapeMade {
+  if (!isShapeMade(made)) return made;
+  const kept = Object.fromEntries(Object.entries(made.properties ?? {}).filter(([key]) => !keys.includes(key)));
+  const back = Object.fromEntries(Object.entries(made.starts ?? {}).filter(([key]) => keys.includes(key)));
+  return { ...made, properties: { ...kept, ...back } };
+}
+/** The shapes somewhere in `made`, opened. */
+function* shapesIn(made: Made, registry: Registry, depth = 0): Generator<ShapeMade> {
+  if (depth > 16) return;
+  if (isHole(made)) {
+    if (made.else !== undefined) yield* shapesIn(made.else, registry, depth + 1);
+  } else if (isArrangement(made)) for (const held of [...Object.values(made.each), ...Object.values(made.fill ?? {})]) yield* shapesIn(held, registry, depth + 1);
+  else {
+    const opened = openShape(made, registry);
+    if (opened !== undefined) yield opened.shape;
+    else if (isEntryUse(made)) yield* shapesIn(entryOf(made.use, registry).makes as Made, registry, depth + 1);
+  }
+}
+/** A group and nothing more: one copy, laid out by nothing. */
+const isPlain = (made: Arrangement): boolean => made.count === 1 && (made.steps ?? []).length === 0 && made.emits === undefined;
+/**
+ * What a group may say for all in it, with what it says now; where it says nothing, what is round it, or what the first
+ * shape that has it has, so that setting one goes on from what is seen. A layout has them once it says one: its steps
+ * say the rest (`colour`, `outline`, `shadow`).
+ */
+function handedSlots(made: Arrangement, handed: Handed, registry: Registry): [string, PropertyKind][] {
+  if (made.hands === undefined && !isPlain(made)) return [];
+  const out = new Map<string, PropertyKind>();
+  for (const shape of shapesIn(made, registry)) {
+    for (const [key, kind] of Object.entries(registry.components?.[shape.kind]?.properties ?? {})) {
+      if (!isHanded(key) || out.has(key)) continue;
+      const now = made.hands?.[key] ?? handed[key] ?? shape.properties?.[key];
+      out.set(key, { ...kind, rest: typeof now === "number" ? now : kind.rest, ...(kind.with === undefined ? {} : { with: `${HANDED}${kind.with}` }) });
+    }
+  }
+  return [...out];
+}
+/** The hues a shape was added in, before that was kept beside it: each the one before, turned by the golden angle (web/ui/compose.ts, `hued`). */
+const ADDED_IN = new Set(Array.from({ length: 100 }, (_, k) => +((258.2 + 137.5 * (k + 1)) % 360).toFixed(1)));
+/** `made` with the hue of each shape in it that nobody chose known as such. */
+function startsFound(made: Made): Made {
+  if (isArrangement(made)) return { ...made, each: Object.fromEntries(Object.entries(made.each).map(([key, held]) => [key, startsFound(held)])) };
+  if (!isShapeMade(made) || made.starts?.["fill.h"] !== undefined) return made;
+  const { "fill.h": h, "fill.l": l, "fill.c": c } = made.properties ?? {};
+  return typeof h === "number" && l === undefined && c === undefined && ADDED_IN.has(h) ? { ...made, starts: { ...made.starts, "fill.h": h } } : made;
+}
 
 /**
  * Every control of the group `name`, its own path first: a component for each
@@ -2062,7 +2175,7 @@ export function controlsOf(name: string, root: ArrangementRoot, registry: Regist
     }
     return undefined;
   };
-  const path = (made: Arrangement | EntryUse, settings: PathSettings | undefined, inner: readonly string[], at: readonly (string | number)[], parent: string | undefined, grows?: number) => {
+  const path = (made: Arrangement | EntryUse, settings: PathSettings | undefined, inner: readonly string[], at: readonly (string | number)[], parent: string | undefined, handed: Handed, grows?: number) => {
     const slots: Slot[] = [...placeSlots(made, settings, at), { property: "along", kind: { ...ALONG, rest: settings?.along ?? 0 }, part: made, of: "place", key: "along", at: [...at, "path", "along"] },
       ...(["wide", "tall"] as const).map((key): Slot => ({ property: key, kind: { ...LAID[key], rest: settings?.[key] ?? 1 }, part: made, of: "place", key, at: [...at, "path", key] }))];
     if (grows !== undefined) slots.push(grown(made, at, grows));
@@ -2070,6 +2183,8 @@ export function controlsOf(name: string, root: ArrangementRoot, registry: Regist
     for (const [key, kind] of Object.entries(registry.components?.[PATH]?.properties ?? {})) slots.push({ property: key, kind: { ...kind, rest: (settings as Readonly<Record<string, unknown>> | undefined)?.[key] as number | undefined ?? kind.rest }, part: made, of: "place", key, at: [...at, "path", key] });
     if (isEntryUse(made)) slots.push(...knobSlots(made, at, ""));
     else {
+      slots.push(...handedSlots(made, handed, registry).map(([key, kind]): Slot => ({ property: `${HANDED}${key}`, kind, part: made, of: "knobs", key, at: [...at, "hands", key] })));
+      handed = handedOn(made, handed);
       const { emits } = made;
       if (emits !== undefined) for (const [key, own] of Object.entries(EMITS)) {
         if (key === "on" && emits.on === undefined) continue;
@@ -2087,20 +2202,20 @@ export function controlsOf(name: string, root: ArrangementRoot, registry: Regist
     const extra = Object.fromEntries(slots.filter((slot) => !(slot.of === "place" && (PLACED as readonly string[]).includes(slot.key))).map((slot) => [slot.property, slot.kind]));
     const placed = Object.fromEntries(slots.filter((slot) => slot.of === "place" && (PLACED as readonly string[]).includes(slot.key)).map((slot) => [slot.property, { rest: slot.kind.rest }]));
     out.push({ component, slots, use: { kind: PATH, properties: placed, knobs: extra, made: name, ...(parent === undefined ? {} : { parent }), ...looksOf(settings ?? {}) } });
-    if (isArrangement(made)) for (const [key, held] of Object.entries(made.each)) holds(held, key, inner, [...at, "each", key], component, shares(made) ? held.grow ?? 1 : undefined);
+    if (isArrangement(made)) for (const [key, held] of Object.entries(made.each)) holds(held, key, inner, [...at, "each", key], component, handed, shares(made) ? held.grow ?? 1 : undefined);
     for (const [slot, held] of Object.entries(made.fill ?? {})) {
       const its = slotIn(made, slot);
-      holds(held, slotKey(slot), inner, [...at, "fill", slot], component, its?.shares === true ? its.hole.grow ?? held.grow ?? 1 : undefined);
+      holds(held, slotKey(slot), inner, [...at, "fill", slot], component, handed, its?.shares === true ? its.hole.grow ?? held.grow ?? 1 : undefined);
     }
   };
-  const holds = (held: Made, key: string, inner: readonly string[], at: readonly (string | number)[], parent: string | undefined, grows?: number) => {
+  const holds = (held: Made, key: string, inner: readonly string[], at: readonly (string | number)[], parent: string | undefined, handed: Handed, grows?: number) => {
     if (isHole(held)) {
       // What it holds until it is filled is the slot's: written there.
-      if (held.else !== undefined) holds(held.else, key, inner, [...at, "else"], parent, grows);
+      if (held.else !== undefined) holds(held.else, key, inner, [...at, "else"], parent, handed, grows);
       return;
     }
-    if (resolvesToArrangement(held, registry)) return path(held as Arrangement | EntryUse, (held as Arrangement).path, [...inner, key], at, parent, grows);
-    const { over, slots: shaped, kind } = shapeSlots(held as EntryUse | ShapeMade, at, (held as EntryUse).path) ?? {};
+    if (resolvesToArrangement(held, registry)) return path(held as Arrangement | EntryUse, (held as Arrangement).path, [...inner, key], at, parent, handed, grows);
+    const { over, slots: shaped, kind } = shapeSlots(held as EntryUse | ShapeMade, at, (held as EntryUse).path, handed) ?? {};
     if (shaped === undefined || kind === undefined) return;
     const slots = grows === undefined ? shaped : [...shaped, grown(held, at, grows)];
     const use = (of: readonly Slot[]): ComponentUse => ({ kind: EACH, of: kind, properties: Object.fromEntries(of.map((slot) => [slot.property, { rest: slot.kind.rest }])), ...(of.some((slot) => slot.of === "held") ? { knobs: { grow: GROW } } : {}), made: name, ...(parent === undefined ? {} : { parent }) });
@@ -2116,7 +2231,7 @@ export function controlsOf(name: string, root: ArrangementRoot, registry: Regist
       if (!out.some((control) => control.component === component)) out.push({ component, slots: own, use: use(own) });
     });
   };
-  const shapeSlots = (held: EntryUse | ShapeMade, at: readonly (string | number)[], settings: PathSettings | undefined): { over: readonly Override[]; slots: Slot[]; kind: string } | undefined => {
+  const shapeSlots = (held: EntryUse | ShapeMade, at: readonly (string | number)[], settings: PathSettings | undefined, handed: Handed = {}): { over: readonly Override[]; slots: Slot[]; kind: string } | undefined => {
     const opened = Object.hasOwn(registry.entries ?? {}, (held as EntryUse).use ?? "") || isShapeMade(held) ? openShape(held, registry) : undefined;
     const kinds = registry.components ?? {};
     if (opened === undefined || !Object.hasOwn(kinds, opened.shape.kind)) return undefined;
@@ -2124,7 +2239,7 @@ export function controlsOf(name: string, root: ArrangementRoot, registry: Regist
     const kind = kinds[shape.kind]!;
     const isUse = isEntryUse(held);
     const slots = [...Object.entries(kind.properties).filter(([, own]) => own.inner !== true), ...Object.entries(places)].map(([key, own]): Slot => {
-      const given = shape.properties?.[key];
+      const given = handed[key] !== undefined && unchosen(shape, key) ? handed[key] : shape.properties?.[key];
       const isPlace = (PLACED as readonly string[]).includes(key);
       const rest = typeof given === "number" ? given : isPlace && isUse ? placedOf(settings)[key as (typeof PLACED)[number]] : own.rest;
       const written = isPlace && isUse ? [...at, "path", key] : fromKnob[key] !== undefined ? [...at, "knobs", fromKnob[key]!] : [...at, "properties", key];
@@ -2135,7 +2250,7 @@ export function controlsOf(name: string, root: ArrangementRoot, registry: Regist
     });
     return { over: held.over ?? [], slots, kind: shape.kind };
   };
-  if (resolvesToArrangement(rootMade, registry)) path(rootMade as Arrangement | EntryUse, root.path, [], [], undefined);
+  if (resolvesToArrangement(rootMade, registry)) path(rootMade as Arrangement | EntryUse, root.path, [], [], undefined, {});
   else {
     // One shape: its own component is what is linked; this is where its properties are written.
     const { slots } = shapeSlots(rootMade as EntryUse | ShapeMade, [], root.path) ?? {};
@@ -2175,6 +2290,10 @@ export function withControl(name: string, root: ArrangementRoot, component: stri
       const holder = slot.at.slice(0, -2);
       const at = (from: unknown) => holder.reduce<unknown>((within, one) => (within as Record<string | number, unknown> | undefined)?.[one], from) as Arrangement;
       return setAt(written, [...holder, "count"], enough(at(root), at(written))) as ArrangementRoot;
+    }
+    if (slot.at.at(-2) === "hands") {
+      const holder = slot.at.slice(0, -2);
+      return setAt(written, holder, startsFound(holder.reduce<unknown>((within, one) => (within as Record<string | number, unknown>)[one], written) as Made)) as ArrangementRoot;
     }
     if (slot.of !== "values" || slot.at.at(-2) !== "properties") return written;
     const holder = slot.at.slice(0, -2);

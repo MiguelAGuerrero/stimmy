@@ -2,9 +2,10 @@
 // (the owner: "I can't take away appearance properties. I can't nullify them").
 // Off, a part draws nothing; and where a kind has none of it to begin with, as
 // with a stroke, what was written of it is gone too, so the shape says nothing
-// of it any more. A fill is there until it is said not to be: that is written.
+// of it any more, unless a group round it gives it one: then it says it has
+// none. A fill is there until it is said not to be: that is written.
 
-import { isBehaviour, withProperty, withoutControl, type ComponentKind, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
+import { controlsOf, isBehaviour, withProperty, withoutControl, type ComponentKind, type EntityDefinition, type Registry } from "../../src/scene/index.ts";
 import { unlink } from "./links.ts";
 import type { Knob } from "./entity-graph.ts";
 
@@ -38,6 +39,10 @@ export function withoutLook(definition: EntityDefinition, racks: readonly string
   const made = next.definition.components?.[component]?.made;
   let root = made === undefined ? undefined : next.definition.arrangements?.[made];
   if (made === undefined || root === undefined) return next;
-  for (const key of [...(kind.properties[by]!.rest === 0 ? [by] : []), ...goingWith(kind, by)]) root = withoutControl(made, root, component, key, registry);
+  for (const key of goingWith(kind, by)) root = withoutControl(made, root, component, key, registry);
+  // Left unsaid where that is none of it: a group round it that gives it some is answered with a 0 of its own.
+  const unsaid = withoutControl(made, root, component, by, registry);
+  const left = controlsOf(made, unsaid, registry).find((control) => control.component === component)?.slots.find(({ property: name }) => name === by)?.kind.rest;
+  if (left === 0) root = unsaid;
   return { ...next, definition: { ...next.definition, arrangements: { ...next.definition.arrangements, [made]: root } } };
 }
