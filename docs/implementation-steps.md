@@ -6096,3 +6096,13 @@ Linked, a drive was played by a hold and a tap that nobody had chosen, and only 
 - **At the drawer's middle height** on a phone the list has the value's page while it is open. Once linked, what plays the motion is said under its name, which opens the rest: there is no room for the timeline beside the numbers.
 
 Checked: type check, tests (`test/played-by.test.ts`, `test/over-time.test.ts`, `test/links.test.ts`), build; on an emulated phone (393×852 at both heights, 320×568) and at 1280×800: scale, turn, width, opacity and a colour linked by typing, inputs changed and taken away, undo, settings unfolded with the list open. Not tried on a real phone.
+
+### Step 503: a voice is listed under what it is on (the owner: "the voice isn't properly grouped with it's parent")
+
+A voice was at the end of the list, whatever it was on, and stayed there when that went into a group.
+
+- **A row under its shape or group**, indented as a mask is, on a desktop and on a phone (`voicesUnder`, `web/ui/focus.ts`; `voicedLayer`, `web/ui/layer-edits.ts`). It goes where that goes: dragged, put in a group or taken out of one. Only the list changed: what a voice is on was kept rightly before.
+- **The trail goes through it**: solid ring › solid ring voice, and ‹ goes back to the ring.
+- The whole entity's own voice is still at the end, on nothing in the list.
+
+Checked: type check, tests (`test/layers-panel.test.ts`), build, and at 1280×800 and on an emulated phone (390×844): voices on a shape, on a group and on a shape in one; the shape dragged, grouped and removed. Not tried on a real phone.

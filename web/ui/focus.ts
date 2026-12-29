@@ -61,7 +61,7 @@ import { colourAreas, fieldChroma } from "./colour-pad.ts";
 import { oklchToHex, type Oklch } from "../render/colour.ts";
 import { el } from "./dom.ts";
 import { canDuplicate, duplicated } from "./duplicate.ts";
-import { beforeGone, groupedRound, clippable, componentOf, grouped, hasSlots, holdsLayers, maskable, maskedBy, maskOf, movable, movedLayer, onlyLayer, plainGroup, putBeside, withClip, withEntityOpacity, withMask, withoutMask, type LayerAt, type Place } from "./layer-edits.ts";
+import { beforeGone, groupedRound, clippable, componentOf, grouped, hasSlots, holdsLayers, maskable, maskedBy, maskOf, movable, movedLayer, onlyLayer, plainGroup, putBeside, withClip, withEntityOpacity, voicedLayer, withMask, withoutMask, type LayerAt, type Place } from "./layer-edits.ts";
 import { arrive, layerList, NONE, type LayerList, type LayerOut, type LayerRow, type Pointed } from "./layers-panel.ts";
 import { swipes } from "./swipe.ts";
 import { scrubTabs } from "./tab-scrub.ts";
@@ -77,7 +77,7 @@ import { reveal, revealAcross } from "./shell.ts";
 import { DESK, padBeside, WIDE } from "../room.ts";
 import { pullable } from "./pull.ts";
 import type { VoiceAt, VoiceShown } from "./voice-view.ts";
-import { idleIn, voiceOn, wayOf } from "./voices.ts";
+import { idleIn, playedVoicesOf, voiceOn, wayOf } from "./voices.ts";
 import { subjectOf } from "./state-chart.ts";
 import type { StatesAt } from "./states.ts";
 import { copiesOf, PLAYED_MOTIONS, playing, withPlayed, type Heard, type Played } from "./reach.ts";
@@ -991,11 +991,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** What an entity holds, or, `within` a shape of its own, what is nested in that: its shapes, its groups, then what belongs to it. Those an arrangement made are in its group; those nested a level down, in what holds them. */
   const contentsOf = (entity: string, within?: string): Card[] => {
     const definition = hooks.scene.definition(entity);
-    // Front first; what draws nothing (a voice, a group with nothing in it) after.
+    // Front first; what draws nothing (the entity's own voice, a group with nothing in it) after. A voice on one of them is under it (`voicesUnder`).
     const order = stacked(definition, hooks.registry);
     const masks = new Set(order.map((it) => it.mask));
     const cards = [
-      ...Object.entries(definition.components ?? {}).filter(([component, use]) => use.made === undefined && component !== "" && use.kind !== "path" && !masks.has(component))
+      ...Object.entries(definition.components ?? {}).filter(([component, use]) => use.made === undefined && component !== "" && use.kind !== "path" && !masks.has(component) && voicedLayer(definition, component, hooks.registry) === undefined)
         .map(([component, use]): Card => ({ label: partLabel(definition, component), face: icon(componentIcon(use.kind)), entity, to: { at: "part", component } })),
       ...Object.entries(definition.arrangements ?? {}).filter(([group]) => !masks.has(group)).map(([group, root]): Card => ({ ...madeCard(levelName(groupLabel(definition, group, hooks.registry), root), root, definition, { at: "group", group }), entity })),
     ].flatMap((card): Card[] => {
@@ -1007,6 +1007,19 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       return [at < 0 ? card : { ...card, ...(blend === undefined ? {} : { blend }), layer: { at } }];
     });
     return [...inOrder(cards), ...(within === undefined ? hooks.scene.under(entity).map(entityCard) : [])];
+  };
+  /** The voices on what a card is of, listed under it. */
+  const voicesUnder = (definition: EntityDefinition, { to, entity, own, empty, standing }: Card): Card[] => {
+    if (own === true || empty === true || standing === true) return [];
+    const on = to.at === "part" ? to.component : to.at === "group" ? wayOf(to.group, to.inner ?? []) : to.at === "held" ? wayOf(to.group, to.inner ?? [], to.key) : undefined;
+    if (on === undefined) return [];
+    return playedVoicesOf(definition).filter(({ name, play }) => play.on === on && voicedLayer(definition, name, hooks.registry) !== undefined)
+      .map(({ name }): Card => ({ label: name, face: icon(componentIcon(definition.components![name]!.kind)), ...(entity === undefined ? {} : { entity }), to: { at: "part", component: name } }));
+  };
+  /** What a voice is on, to go to: undefined for anything else, and for a voice of the whole entity. */
+  const voicedBy = (definition: EntityDefinition, name: string): Focus | undefined => {
+    const at = voicedLayer(definition, name, hooks.registry);
+    return at === undefined ? undefined : focusOf(definition, at);
   };
   /** What each copy of a group's path holds. */
   const heldCards = (definition: EntityDefinition, group: string, inner: readonly string[]): Card[] => {
@@ -1047,6 +1060,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   };
   /** What the level at `focus` is beside, itself among them: what its parent holds. None where it is a choice being made. */
   const siblings = (definition: EntityDefinition): Card[] => {
+    // A voice is beside what it is on.
+    const its = focus.at === "part" ? voicedBy(definition, focus.component) : undefined;
+    return besides(definition, its ?? focus).flatMap((card) => [card, ...voicesUnder(card.entity === undefined ? definition : hooks.scene.definition(card.entity), card)]);
+  };
+  const besides = (definition: EntityDefinition, focus: Focus): Card[] => {
     const { scene } = hooks;
     const chosen = scene.chosen();
     const inEntity = (name: string) => {
@@ -1124,6 +1142,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     return component;
   };
   const downTo = (definition: EntityDefinition, name: string): Crumb[] => {
+    // A voice is in what it is on.
+    const on = voicedBy(definition, name);
+    if (on?.at === "part") return [...downTo(definition, on.component), { label: partLabel(definition, on.component), to: on }];
+    if (on?.at === "group") return trail(definition, on.group, on.inner ?? []);
+    if (on?.at === "held") {
+      const made = madeAt(definition.arrangements![on.group]!, [...(on.inner ?? []), on.key]);
+      return [...trail(definition, on.group, on.inner ?? []), { label: made === undefined ? on.key : madeName(made, hooks.registry, on.key), to: on }];
+    }
     const nest: Crumb[] = [];
     for (let at = nestedIn(definition, name); at !== undefined; at = nestedIn(definition, at)) nest.unshift({ label: partLabel(definition, at), to: { at: "part", component: at } });
     return [...roots(), ...nest];
@@ -3358,13 +3384,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // With the whole scene chosen, what its one thing holds is listed as that thing's own: read from it, and changed on it.
     const makers = new Map<string, (card: Card) => LayerRow[]>([[chosen, rowsIn(definition, chosen)]]);
     rowCards = new Map();
-    const list = cards.flatMap((card): LayerRow[] => {
+    const rowsOf = (card: Card): LayerRow[] => {
       const of = card.to.at === "none" || card.to.at === "effect" ? chosen : card.entity ?? chosen;
       if (!makers.has(of)) makers.set(of, rowsIn(hooks.scene.definition(of), of));
       const rows = makers.get(of)!(card).map((row) => (of === chosen ? row : actingOn(of, row)));
       if (rows[0] !== undefined) rowCards.set(rows[0].id, card);
-      return rows;
-    });
+      // Its voice is a row under it, as its mask is.
+      return [...rows, ...voicesUnder(of === chosen ? definition : hooks.scene.definition(of), card).flatMap((voice) => rowsOf(voice).map((row) => ({ ...row, depth: row.depth + 1 })))];
+    };
+    const list = cards.flatMap(rowsOf);
     const level = `${chosen} ${levelKey(focus)}`;
     listed = true;
     listLevel = level;
@@ -3428,6 +3456,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   };
   /** Every place `to` is in, outermost first. */
   const waysDown = (definition: EntityDefinition, to: Focus): string[] => {
+    const on = to.at === "part" ? voicedBy(definition, to.component) : undefined;
+    if (on !== undefined) return waysDown(definition, on);
     const down = hooks.scene.down(hooks.scene.chosen()).map(({ name }) => name);
     const entity = down.at(-1)!;
     const out = down.map((name) => placeKey(definition, name, { at: "none" }));
@@ -3495,6 +3525,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           draw();
         } }) },
         ...more.map((it) => placed(it, `${key} mask`)),
+        ...branch(voicesUnder(of(entity), card), entity, depth + 1),
         ...(open ? branch(held, entity, depth + 1) : []),
       ];
     });
@@ -4807,7 +4838,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       else {
         const name = focus.at === "part" ? focus.component : focus.at === "group" && (focus.inner ?? []).length === 0 ? focus.group : undefined;
         const holder = name === undefined ? undefined : nestedIn(hooks.definition(), name);
-        go(holder === undefined ? steppedOut(focus) : { at: "part", component: holder });
+        const on = name === undefined ? undefined : voicedBy(hooks.definition(), name);
+        go(on ?? (holder === undefined ? steppedOut(focus) : { at: "part", component: holder }));
       }
     },
     ask(properties = rows.map((row) => row.property)) {

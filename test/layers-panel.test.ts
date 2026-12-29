@@ -8,10 +8,11 @@ import * as THREE from "three/webgpu";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, expandRepeats, layerLook, withLayerLook, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
 import { drawScene, isFiltered, isLaid, type Op } from "../web/render/draw.ts";
-import { beforeGone, clippable, componentOf, grouped, hasSlots, maskable, maskedBy, maskOf, movedLayer, plainGroup, putBeside, withClip, withEntityOpacity, withMask, withoutMask } from "../web/ui/layer-edits.ts";
+import { beforeGone, clippable, componentOf, grouped, hasSlots, maskable, maskedBy, maskOf, movedLayer, plainGroup, putBeside, voicedLayer, withClip, withEntityOpacity, withMask, withoutMask } from "../web/ui/layer-edits.ts";
 import { dropAt, type LayerRow } from "../web/ui/layers-panel.ts";
 import { nestedIn } from "../web/ui/focus.ts";
 import { restacked, stacked } from "../web/ui/stacking.ts";
+import { BEHAVIOURS, FIRST_BEHAVIOUR } from "../web/sources/voice.ts";
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";
 
 const entity = (rest: Partial<EntityDefinition>): EntityDefinition => expandRepeats({ properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} }, ...rest }, LIBRARY);
@@ -194,4 +195,15 @@ test("a shape or a group nested in a shape of the entity's own is a level down, 
   assert.deepEqual(["arm", "planet", "sun", "moons", "sky"].map((name) => nestedIn(definition, name)), [undefined, "arm", undefined, "planet", undefined]);
   const made = { components: { "sky 1": { kind: "disc", made: "sky" }, dot: { kind: "disc", parent: "sky 1" } } } as unknown as EntityDefinition;
   assert.equal(nestedIn(made, "dot"), undefined);
+});
+
+test("a voice is listed under what it is on, wherever that goes; the entity's own, and one on a mask, are not", () => {
+  const voice = (on?: string) => ({ kind: "voice", plays: { ...(on === undefined ? {} : { on }), ...BEHAVIOURS[FIRST_BEHAVIOUR]! } });
+  const definition = again({ ...THREE_, components: { "b voice": voice("b"), hum: voice(), lost: voice("gone") } } as unknown as EntityDefinition);
+  assert.deepEqual(["b voice", "hum", "lost", "a"].map((name) => voicedLayer(definition, name, LIBRARY)), [{ key: "b" }, undefined, undefined, undefined]);
+  const held = again(grouped(definition, { key: "b" }, LIBRARY).definition);
+  assert.deepEqual(voicedLayer(held, "b voice", LIBRARY), { in: { group: "group", inner: [] }, key: "b" });
+  const masked = withMask(definition, { key: "a" }, LIBRARY).definition;
+  const onMask = again({ ...masked, components: { ...masked.components, unseen: voice("mask") } } as unknown as EntityDefinition);
+  assert.equal(voicedLayer(onMask, "unseen", LIBRARY), undefined);
 });

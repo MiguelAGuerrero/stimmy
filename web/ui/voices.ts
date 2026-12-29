@@ -22,7 +22,7 @@ import { freshRack } from "./links.ts";
 export const wayTo = (on: string): string[] => on.split(" › ");
 export const wayOf = (group: string, inner: readonly string[], key?: string): string => [group, ...inner, ...(key === undefined ? [] : [key])].join(" › ");
 /** Whether what a voice is on is still there. */
-function isThere(definition: EntityDefinition, on: string): boolean {
+export function isThere(definition: EntityDefinition, on: string): boolean {
   if (Object.hasOwn(definition.components ?? {}, on)) return true;
   const [group, ...inner] = wayTo(on);
   const root = Object.hasOwn(definition.arrangements ?? {}, group!) ? definition.arrangements![group!] : undefined;
