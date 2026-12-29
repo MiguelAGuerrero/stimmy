@@ -15,7 +15,7 @@ import { entryPicture, imagePicture } from "./add-columns.ts";
 import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
 import { measuredRows, shownAs, type Measure, type Measuring } from "./measures.ts";
-import { counted, fallbackScale, numberControl, placeScale, type NumberControl, type Scale } from "./number.ts";
+import { counted, fallbackScale, numberControl, placeScale, type NumberControl, type Scale, type SharedTrack } from "./number.ts";
 import { givesRooms, applyEntry, byItself, curveOf, EMITTERS, entriesIn, entryLabel, pathsIn, shapesIn, imagesOffered, spreadsIn, formulaOf, freshName, hued, knobNumber, madeCount, movedStep, rootFor, STARTERS, starterRoot, selected, switched, withArrangement } from "./compose.ts";
 
 export interface ComponentsContext {
@@ -291,7 +291,7 @@ export function shapeRowsOf(of: ShapeOf, wanted: (key: string) => boolean = () =
 }
 
 /** One property's slider, or its formula when it is not a number. */
-function propertyRow(row: { key: string; label: string; rest: number; range: { min: number; max: number }; whole?: boolean; /** A place: it has no ends. */ open?: boolean; choices?: readonly string[]; measure?: Measure }, value: Formula, ui: Ui, write: (value: Formula) => string | undefined, key: string, head: Node[] = []): HTMLElement {
+function propertyRow(row: { key: string; label: string; rest: number; range: { min: number; max: number }; whole?: boolean; /** A place: it has no ends. */ open?: boolean; choices?: readonly string[]; measure?: Measure }, value: Formula, ui: Ui, write: (value: Formula) => string | undefined, key: string, head: Node[] = [], sides?: SidesTrack): HTMLElement {
   // A formula's row is not measured (how large it comes out is not one number): it keeps the measure and the name it had as a number.
   if (typeof value === "number") ui.measured?.(row.key, row.measure, row.label);
   if (typeof value !== "number") {
@@ -301,7 +301,7 @@ function propertyRow(row: { key: string; label: string; rest: number; range: { m
   const made = rowOf(ui, row.key, numberControl({
     label: row.label,
     value: to(value),
-    scale: rowScale(row, value),
+    ...(row.measure !== undefined && sides !== undefined ? sides : { scale: rowScale(row, value) }),
     home: to(row.rest),
     key,
     ...(row.choices === undefined ? {} : { choices: row.choices }),
@@ -318,6 +318,22 @@ export function rowScale(row: { readonly range: { readonly min: number; readonly
   const [now, min, max] = [to(value), to(row.range.min), to(row.range.max)];
   const wide = max >= 500;
   return counted({ ...fallbackScale(now, min, wide ? Math.min(max, Math.max(60, Math.abs(now) * 4)) : max), ...(wide ? { loose: true, most: max } : row.loose === true ? { loose: true, most: 10 } : {}) }, row.whole);
+}
+
+/**
+ * The one track a shape's sides in pixels are on, a width of 170 as far along as a height of 170: as far as the largest
+ * of them needs. Undefined for rows with none.
+ */
+export function sidesTrack(rows: readonly { readonly base: unknown; readonly range: { readonly min: number; readonly max: number }; readonly measure?: Measure }[], key: string): SidesTrack | undefined {
+  const sides = rows.flatMap((row) => (row.measure === undefined || typeof row.base !== "number" ? [] : [{ base: row.base, range: row.range, to: shownAs(row).to }]));
+  if (sides.length === 0) return undefined;
+  const value = Math.max(...sides.map(({ to, base }) => to(base)));
+  const range = { min: Math.min(...sides.map(({ to, range }) => to(range.min))), max: Math.max(...sides.map(({ to, range }) => to(range.max))) };
+  return { scale: rowScale({ range }, value), track: { key: `${key}/sides`, value } };
+}
+export interface SidesTrack {
+  readonly scale: Scale;
+  readonly track: SharedTrack;
 }
 
 /** A height with what locks it to its width after it. */
@@ -364,7 +380,9 @@ export function shapeBody(made: EntryUse | ShapeMade, ui: Ui, set: (made: Made) 
   if (of === undefined) return undefined;
   const box = el("div", "made shape-body");
   const its = writing(made, set);
-  for (const row of rowsShown(of, ui)) box.append(propertyRow(row, row.base, ui, writer(its, ui, row.sets ?? row.key), `shape:${path}/${row.key}`));
+  const rows = rowsShown(of, ui);
+  const sides = sidesTrack(rows, `shape:${path}`);
+  for (const row of rows) box.append(propertyRow(row, row.base, ui, writer(its, ui, row.sets ?? row.key), `shape:${path}/${row.key}`, [], sides));
   return box;
 }
 
@@ -402,8 +420,10 @@ export function shapeSections(made: EntryUse | ShapeMade, ui: Ui, set: (made: Ma
   const out = { transform: placed.transform, shape: [] as HTMLElement[], appearance: [] as HTMLElement[], colour: [] as HTMLElement[] };
   let first: string | undefined;
   const sections = of.kind.properties as Readonly<Record<string, { readonly section?: string }>>;
-  for (const row of rowsShown(of, ui)) {
-    const line = propertyRow(row, row.base, ui, writer(its, ui, row.sets ?? row.key), `shape:${path}/${row.key}`);
+  const rows = rowsShown(of, ui);
+  const sides = sidesTrack(rows, `shape:${path}`);
+  for (const row of rows) {
+    const line = propertyRow(row, row.base, ui, writer(its, ui, row.sets ?? row.key), `shape:${path}/${row.key}`, [], sides);
     (sections[row.key]?.section === "appearance" ? out.appearance : out.shape).push(line);
     const colour = /^(.+)\.[lch]$/.exec(row.key)?.[1];
     if (colour !== undefined && colour === (first ??= colour)) out.colour.push(line);
@@ -425,7 +445,9 @@ export function groupBody(made: EntryUse | ShapeMade, index: number, ui: Ui, set
   if (of === undefined || group === undefined) return undefined;
   const withSet = (next: Readonly<Record<string, Formula>>) => set({ ...made, over: made.over!.map((g, k) => (k === index ? { ...g, set: next } : g)) });
   const box = el("div", "made shape-body group-body");
-  for (const row of rowsShown(of, ui)) {
+  const rows = rowsShown(of, ui);
+  const sides = sidesTrack(rows.map((row) => ({ ...row, base: group.set[row.sets ?? row.key] ?? row.base })), `group:${path}/${index}`);
+  for (const row of rows) {
     const key = row.sets ?? row.key;
     const sets = Object.hasOwn(group.set, key);
     const head: Node[] = [];
@@ -441,7 +463,7 @@ export function groupBody(made: EntryUse | ShapeMade, index: number, ui: Ui, set
       });
       head.push(back);
     }
-    const line = propertyRow(row, sets ? group.set[key]! : row.base, ui, (value) => withSet({ ...group.set, [key]: value }), `group:${path}/${index}/${row.key}`, head);
+    const line = propertyRow(row, sets ? group.set[key]! : row.base, ui, (value) => withSet({ ...group.set, [key]: value }), `group:${path}/${index}/${row.key}`, head, sides);
     if (!sets) line.classList.add("from-base");
     box.append(line);
   }

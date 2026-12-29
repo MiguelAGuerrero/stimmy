@@ -70,7 +70,7 @@ import { boundsOf, draggedTo, drawnValues, handlesOf, linedBounds, NO_CHANGE, ov
 import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
 import { aloneOf, atFullest, between, framed, inCopy, isWithin, joined, onto, outgrown, wholeOf, within, type Box, type Framing } from "./ui/alone.ts";
 import { ADD_MOTION, attachFocus, located, steppedInto, type EntityCard, type Focus, type FocusBar, type FocusHooks } from "./ui/focus.ts";
-import { allApart, groupedRound } from "./ui/layer-edits.ts";
+import { allApart, groupedRound, plainGroup } from "./ui/layer-edits.ts";
 import { playedVoicesOf, playOf, VOICE_GIVES, voiceInput, voiceLabel, voiceOf, voiceOn, voicesOn, withPlay, withVoice, type VoiceGives } from "./ui/voices.ts";
 import { voiceView, type VoiceAt, type VoiceShown } from "./ui/voice-view.ts";
 import { createSurfaces } from "./surfaces.ts";
@@ -2658,6 +2658,12 @@ function sidesOfWhole(name: string): Sides {
   }
   return round ?? { left: 0, right: 0, top: 0, bottom: 0 };
 }
+/** Round what a group holds, at rest, by the group or the level in it: nothing lays its one copy out, so it has no path to go round. */
+const roundCache = new WeakMap<object, ReturnType<typeof sizeOfGroup>>();
+function roundOf(level: ArrangementRoot): ReturnType<typeof sizeOfGroup> {
+  if (!roundCache.has(level)) roundCache.set(level, sizeOfGroup(level, LIBRARY));
+  return roundCache.get(level);
+}
 /** The box's names of what a path's corners and sides do. */
 const PATH_HANDLES = { corner: "scale", across: "wide", down: "tall" } as const;
 
@@ -2712,17 +2718,20 @@ function boxNow(live: LiveEntity, focus: Focus): Boxed | undefined {
       let frame: Boxed["frame"] = placed;
       let points: readonly GuidePoint[];
       const guide = guidesFor(root);
-      const round = inner.length === 0 && isPartUse(root as Made, LIBRARY) ? sizeOfGroup(root, LIBRARY) : undefined;
-      // A component is round all it draws: its paths are its own.
-      if (round !== undefined) points = [{ x: round.x - round.w / 2, y: round.y - round.h / 2 }, { x: round.x + round.w / 2, y: round.y + round.h / 2 }];
+      const plain = plainGroup(definition, { group, inner });
+      const level = inner.length === 0 ? root : pathAtRoot(root, inner);
+      const round = level !== undefined && (plain || (inner.length === 0 && isPartUse(root as Made, LIBRARY))) ? roundOf(level) : undefined;
+      // A component is round all it draws: its paths are its own. So is a plain group: one copy, laid out by nothing.
+      const corners = round === undefined ? undefined : [{ x: round.x - round.w / 2, y: round.y - round.h / 2 }, { x: round.x + round.w / 2, y: round.y + round.h / 2 }];
+      if (corners !== undefined && inner.length === 0) points = corners;
       else if (inner.length === 0) points = [...guide.lines.flat(), ...guide.centres, ...guide.slots, ...guide.rooms.flatMap((r) => r.corners)];
       else {
         const here = nestedHere(guide.paths, inner);
         if (here === undefined) return undefined;
         const at = here.frame;
         frame = { ...placed.at(at), angle: placed.angle + at.angle, scale: placed.scale * at.scale };
-        const all = [...here.lines.flat(), ...copiesOf(root, inner).filter((copy) => inCopy(copy.chain, here.chain)).map((copy) => copy.at)];
-        points = all.map((p) => turned({ x: p.x - at.x, y: p.y - at.y }, -at.angle, 1 / (at.scale || 1)));
+        const all = corners !== undefined ? [] : [...here.lines.flat(), ...copiesOf(root, inner).filter((copy) => inCopy(copy.chain, here.chain)).map((copy) => copy.at)];
+        points = corners ?? all.map((p) => turned({ x: p.x - at.x, y: p.y - at.y }, -at.angle, 1 / (at.scale || 1)));
       }
       if (points.length === 0) return undefined;
       const xs = points.map((p) => p.x);
@@ -2734,7 +2743,8 @@ function boxNow(live: LiveEntity, focus: Focus): Boxed | undefined {
       const side = (name: string, x: number, y: number) => (Math.abs(x) + Math.abs(y) < 1 ? [] : [{ name, x, y }]);
       const { corner, across, down } = PATH_HANDLES;
       const handles = [
-        ...side(across, left, 0), ...side(across, right, 0), ...side(down, 0, top), ...side(down, 0, bottom),
+        // A plain group has no copies to set farther apart.
+        ...(plain ? [] : [...side(across, left, 0), ...side(across, right, 0), ...side(down, 0, top), ...side(down, 0, bottom)]),
         ...side(corner, left, top), ...side(corner, right, top), ...side(corner, right, bottom), ...side(corner, left, bottom),
       ];
       return { frame, sides, handles, control, own: ownOf_(control), path: { group } };

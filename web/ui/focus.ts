@@ -45,7 +45,7 @@
 
 import type { ComponentStanding } from "../named.ts";
 import { roomIn, clearedCurve, CURVE_STROKE, curveOf, entryLabel, pathsIn, shapesIn, imagesOffered, spreadsIn, addedAt, EMITTERS, allAlike, inEverySlot, inRoom, fixedSize, byItself, emptyPath, emptySlots, entriesIn, filtersIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, wrappedIn, takenOffAt, withPathAt, movedInto, movedStep, partLabel, pathSaid, placesSaid, pathSplit, repeatGroup, rootFor, withArrangement } from "./compose.ts";
-import { asValue, formulaField, type Ui, addPanel, entryFace, partName, applyStrip, propertyLabel, rowScale, withLock, groupBody, knobRows, madeBody, pathPreview, placeRows, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
+import { asValue, formulaField, type Ui, addPanel, entryFace, partName, applyStrip, propertyLabel, rowScale, sidesTrack, withLock, groupBody, knobRows, madeBody, pathPreview, placeRows, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
 import { switched } from "./compose.ts";
 import type { Placing, Standing } from "./visual-controls.ts";
 import { blendStrip, previewTile, showChosen } from "./blend-section.ts";
@@ -2121,6 +2121,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const it = (compact || rich) && heldIn(row.element) !== undefined ? pictureName(property, row.label) : undefined;
       if (it === undefined || PLACED.has(it)) return it;
       const { shape, face, line } = subjectOf(component);
+      // A plain group is seen as what it holds, but has only its own opacity.
+      if (isPlain(component)) return it === "opacity" ? it : undefined;
       if (shape !== undefined) return it;
       // A layout has the pictures of what its copies can stand for, and those of its line.
       return (face !== undefined && (it === "size" || it === "opacity")) || (line !== undefined && (it === "fill" || it === "stroke")) ? it : undefined;
@@ -2157,6 +2159,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       if (kind === undefined || kind.unseen === true || kind.heard === true) {
         const level = focus.at === "group" ? levelOf(rootOf(focus.group)!, focus.inner ?? []) : undefined;
         if (level === undefined || !isArrangement(level)) return {};
+        // A plain group is drawn as the first shape in it too: its one copy is a dot.
+        const { group, inner = [] } = focus.at === "group" ? focus : { group: "" };
+        const first = isPlain(component) ? Object.keys(components).find((each) => {
+          const { made, kind: its } = components[each]!;
+          const { unseen, heard } = hooks.registry.components?.[its] ?? {};
+          return made === group && unseen !== true && heard !== true && inner.every((name, i) => located(rootOf(group)!, group, each)?.inner[i] === name);
+        }) : undefined;
+        if (first !== undefined) return subjectOf(first);
         const lines = guideOf(level as ArrangementRoot, hooks.registry, 8).filter((line) => line.length > 1);
         return { face: () => copiesFace(level) as SVGElement, ...(lines.length === 0 ? {} : {
           line: lines,
@@ -2608,18 +2618,30 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }
     body.replaceChildren(...(taken === undefined ? [] : [whose(taken)]), alone);
   };
+  /** Whether `component` is where the plain group chosen is: one copy, laid out by nothing. */
+  const isPlain = (component: string): boolean => {
+    if (focus.at !== "group") return false;
+    const { group, inner = [] } = focus;
+    return component === controlName.path(group, inner) && plainGroup(hooks.definition(), { group, inner });
+  };
   /** Where `component` is, and how it is turned and scaled: the first section of every level; none for what is only heard. */
   const transform = (component: string, ui: Ui, more: readonly HTMLElement[] = []): HTMLElement[] => {
     const use = hooks.definition().components?.[component];
     if (use === undefined || kindOf(use).heard === true || kindOf(use).nowhere === true) return [];
     const properties = componentProperties(use, hooks.registry);
     const own = linkable(ui, component);
-    return [folding(el("section", "level-section", ...(["angle", "scale", "wide", "tall", "x", "y"] as const).filter((key) => properties[key]?.section === "transform").map((key) => {
+    // Its width and height set a layout's copies farther apart: a plain group has one, so they would do nothing.
+    const still: readonly string[] = isPlain(component) ? ["wide", "tall"] : [];
+    const shown = (["angle", "scale", "wide", "tall", "x", "y"] as const).filter((key) => properties[key]?.section === "transform" && !still.includes(key));
+    // How many times as large, as wide and as tall are all on one track: 1.5 is as far along each.
+    const most = Math.max(...shown.filter((key) => key === "scale" || key === "wide" || key === "tall").map((key) => properties[key]!.rest));
+    return [folding(el("section", "level-section", ...shown.map((key) => {
       const { rest, label } = properties[key]!;
       return own.row!(key, numberControl({
         label: label ?? key,
         value: rest,
-        scale: key === "angle" ? { min: Math.min(-180, rest), max: Math.max(180, rest) } : key === "scale" || key === "wide" || key === "tall" ? { min: 0, max: Math.max(2, 2 * rest), loose: true, most: 10 } : placeScale(rest),
+        scale: key === "angle" ? { min: Math.min(-180, rest), max: Math.max(180, rest) } : key === "scale" || key === "wide" || key === "tall" ? { min: 0, max: Math.max(2, 2 * most), loose: true, most: 10 } : placeScale(rest),
+        ...(key === "scale" || key === "wide" || key === "tall" ? { track: { key: `level:${component}/times`, value: most } } : {}),
         home: key === "scale" || key === "wide" || key === "tall" ? 1 : 0,
         zero: key === "angle" || key === "x" || key === "y",
         key: `level:${component}.${key}`,
@@ -2732,7 +2754,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const kind = componentKind(use, hooks.registry);
     const own = linkable(ui, component);
     const properties = componentProperties(use, hooks.registry);
-    return (kind.heard === true ? (...rows: Node[]) => [section("Sound", ...rows)] : looked)(...valuesShown(component, own.measuring!).map((row) => {
+    const rows = valuesShown(component, own.measuring!);
+    const sides = sidesTrack(rows, `level:${component}`);
+    return (kind.heard === true ? (...rows: Node[]) => [section("Sound", ...rows)] : looked)(...rows.map((row) => {
       const { key, label } = row;
       const sets = row.sets ?? key;
       const spec = properties[sets]!;
@@ -2741,7 +2765,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       return withLock(row, own.row!(key, numberControl({
         label,
         value: to(spec.rest),
-        scale: rowScale({ ...row, whole: spec.whole === true }, spec.rest),
+        ...(row.measure !== undefined && sides !== undefined ? sides : { scale: rowScale({ ...row, whole: spec.whole === true }, spec.rest) }),
         home: to(row.rest),
         key: `level:${component}.${key}`,
         ...(spec.choices === undefined ? {} : { choices: spec.choices }),
