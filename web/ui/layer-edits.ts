@@ -10,7 +10,7 @@
 
 import { baseAt, chartsBy, controlName, expandRepeats, isArrangement, isEntryUse, isShapeMade, layerLook, layersOf, looksOf, pathName, placedWithin, withLayerLook, type Arrangement, type ArrangementRoot, type Clip, type ComponentUse, type EntityDefinition, type EntryUse, type Layer, type Made, type PathSettings, type Registry } from "../../src/scene/index.ts";
 import { freshName, isFilter, madeAt, rackBy, ruleOf, withArrangement, withPathAt } from "./compose.ts";
-import { voicesBy } from "./voices.ts";
+import { isThere, playOf, voicesBy, wayTo } from "./voices.ts";
 import { stacked } from "./stacking.ts";
 
 /** Where layers are beside each other: the entity itself, or what a group's copies hold at `inner`. */
@@ -79,6 +79,15 @@ export function maskedBy(definition: EntityDefinition, at: LayerAt, registry: Re
   const k = all.findIndex((it) => it.key === at.key);
   const over = all[k + 1];
   return k >= 0 && all[k]!.mask && over?.clip === true && over.key !== undefined ? { ...at, key: over.key } : undefined;
+}
+
+/** What a voice is listed under: the layer it is on. None on the whole entity, on one copy, or on what is not listed as a layer (a mask). */
+export function voicedLayer(definition: EntityDefinition, voice: string, registry: Registry): LayerAt | undefined {
+  const { on } = definition.components?.[voice]?.made === undefined ? playOf(definition, voice) ?? {} : {};
+  if (on === undefined || !isThere(definition, on) || definition.components?.[on]?.made !== undefined && !Object.hasOwn(definition.arrangements ?? {}, on)) return undefined;
+  const way = Object.hasOwn(definition.components ?? {}, on) || Object.hasOwn(definition.arrangements ?? {}, on) ? [on] : wayTo(on);
+  const layers = way.map((key, k): LayerAt => (k === 0 ? { key } : { in: { group: way[0]!, inner: way.slice(1, k) }, key }));
+  return layers.some((at) => maskedBy(definition, at, registry) !== undefined) ? undefined : layers.at(-1);
 }
 /** Whether it is clipped, or could be, to the one beneath it: there is one, that is no filter and has no mask of its own; and it has none itself. */
 export function clippable(definition: EntityDefinition, at: LayerAt, registry: Registry): boolean {

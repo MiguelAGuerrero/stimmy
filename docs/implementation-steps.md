@@ -6127,7 +6127,29 @@ Width and height were both 170 with the lock open, their thumbs at a quarter and
 
 Checked: type check, tests (`test/measures.test.ts`), build; on an emulated iPhone 13 and at 1280×800, a circle's height dragged to its end and typed back to 170: both thumbs at 12%, where they had been at 24% and 12%. Not tried on a real phone.
 
-### Step 505: several layers chosen together on a desktop, and grouped (the owner: "There doesn't seem to be a way to multi-select on desktop to group things"; "hovering over the group button causes a layout shift and produces more buttons")
+### Step 505: a plain group is held by its box (the owner: "transforms on a group don't produce anything")
+
+A plain group, one copy laid out by nothing, was treated as a layout of one point. Its across, down, turn and scale did move what it holds, but the first two values shown, width and height, only set a layout's copies farther apart, so on one copy they did nothing; and with no path to go round it had no box or handles on the scene, and its pictures were empty.
+
+- **Its box is round all it holds** (`roundOf`, `boxNow` in `web/main.ts`), with ✛, ↻ and corners that scale, for a group in a group too. The place pad has it as well.
+- **No width and height** on a plain group (`isPlain`, `web/ui/focus.ts`): scale makes all of it larger. A layout keeps them, and their handles. A width or height set before stays in the data and does nothing, as before.
+- **Its pictures** are of the first shape in it, as another group's are.
+
+Not yet: a group stretched one way only, which needs a frame that can be wider than it is tall.
+
+Checked: type check, tests (`test/group-transform.test.ts`), build, and in a browser at 1440 by 900: a group, a group in a group and a ring, each moved, turned and scaled by its handles; a group's Transform on an emulated phone. Not tried on a real phone.
+
+### Step 506: a voice is listed under what it is on (the owner: "the voice isn't properly grouped with it's parent")
+
+A voice was at the end of the list, whatever it was on, and stayed there when that went into a group.
+
+- **A row under its shape or group**, indented as a mask is, on a desktop and on a phone (`voicesUnder`, `web/ui/focus.ts`; `voicedLayer`, `web/ui/layer-edits.ts`). It goes where that goes: dragged, put in a group or taken out of one. Only the list changed: what a voice is on was kept rightly before.
+- **The trail goes through it**: solid ring › solid ring voice, and ‹ goes back to the ring.
+- The whole entity's own voice is still at the end, on nothing in the list.
+
+Checked: type check, tests (`test/layers-panel.test.ts`), build, and at 1280×800 and on an emulated phone (390×844): voices on a shape, on a group and on a shape in one; the shape dragged, grouped and removed. Not tried on a real phone.
+
+### Step 507: several layers chosen together on a desktop, and grouped (the owner: "There doesn't seem to be a way to multi-select on desktop to group things"; "hovering over the group button causes a layout shift and produces more buttons")
 
 Only one layer could be chosen, and grouped by itself for others to be dragged in.
 
