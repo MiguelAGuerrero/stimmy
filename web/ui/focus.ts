@@ -53,6 +53,7 @@ import { canvasActions, type CanvasAction } from "./canvas-actions.ts";
 import { hasPoints, pointsOf, withoutPoint } from "./curve.ts";
 import { emptyLine, emptyView } from "./empty-view.ts";
 import { entryPicture, kindsIn, showKind } from "./add-columns.ts";
+import { amountOn, withoutLook } from "./taken-away.ts";
 import { dragsPicture, pictureName, PLACED, valuePicture, type Part, type PictureName, type Subject } from "./value-pictures.ts";
 import { valuesIn, valueTile, valueTrace, type ValueRow } from "./value-tiles.ts";
 import type { ExpressionView } from "./expression-view.ts";
@@ -118,6 +119,8 @@ export interface FocusHooks {
   readonly drawn: () => void;
   /** While a state's view is open: the properties it says something of, each with what it is without it. */
   readonly said: () => ReadonlyMap<string, number>;
+  /** Whether a state's view is open: what is changed is that state's. */
+  readonly inState: () => boolean;
   /** What can play a group: the inputs a tap and a hold give first, then the others. */
   readonly heard: () => readonly Heard[];
   /** Play the chosen group once, where it was last touched: a choice of who, order or what they do was made. */
@@ -2033,6 +2036,35 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const by = specOf(`${prefix}.l`)?.with;
       return by === undefined ? undefined : `${prefix.slice(0, prefix.indexOf("."))}.${by}`;
     };
+    const kindBy = (property: string) => kindOf(hooks.definition().components![splitKey(property)[0]]!);
+    /** What the amount `by` is given as its part is added. */
+    const onAt = (by: string): number => amountOn(kindBy(by), splitKey(by)[1]);
+    /** Whether the part of a look that goes by the amount `by` is there: some of it, or a motion that gives it some. */
+    const isOn = (by: string): boolean => (specOf(by)?.rest ?? 0) > 0 || links().tags(by).length > 0;
+    /** A fill, a stroke or a shadow, `label`, taken away or added (ui/taken-away.ts). */
+    const lookSwitch = (by: string, label: string): HTMLElement => {
+      const on = isOn(by);
+      const b = el("button", "look-switch", icon(on ? "x" : "add"), `${on ? "Remove" : "Add"} ${label}`);
+      b.type = "button";
+      b.addEventListener("click", () => {
+        const now = hooks.definition();
+        if (!on) return void edit(withProperty(now, by, { rest: onAt(by) }, hooks.registry), `${label} added`, now);
+        const [component, key] = splitKey(by);
+        const { definition, racks } = withoutLook(now, hooks.racks(), component, key, kindBy(by), hooks.registry, hooks.inState());
+        const refused = hooks.change(definition, racks);
+        status.textContent = refused ?? "";
+        if (refused === undefined) hooks.announce(`${label} removed`, now);
+      });
+      return b;
+    };
+    /** What the part of the colour at `prefix` is called: "stroke". */
+    const partOfColour = (label: string): string => label.replace(/(.) colour$/, "$1");
+    /** To take away the part that `key`, an amount or a colour, is of, where it is there. */
+    const takingAway = (key: string): HTMLElement[] => {
+      const its = [...colours].find(([prefix]) => prefix === key || amountFor(prefix) === key);
+      const by = its === undefined ? undefined : amountFor(its[0]);
+      return by === undefined || !isOn(by) || takenFrom(by)?.own === false ? [] : [lookSwitch(by, partOfColour(its![1].label))];
+    };
     /** The scene shows a colour as the finger goes, and the edit is made as it lets go; chosen for what is off, it comes on, so it is seen. */
     const tint = (prefix: string) => (colour: Oklch, final: boolean) => {
       hooks.tinting?.(prefix, final ? undefined : colour);
@@ -2042,8 +2074,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const by = amountFor(prefix);
       const off = by === undefined ? undefined : specOf(by);
       if (off !== undefined && !(off.rest > 0) && links().tags(by!).length === 0) {
-        const most = off.range?.max ?? 1;
-        next = withProperty(next, by!, { rest: most > 1 ? most / 10 : 0.7 }, hooks.registry);
+        next = withProperty(next, by!, { rest: onAt(by!) }, hooks.registry);
       }
       edit(next);
     };
@@ -2274,7 +2305,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const by = amountFor(prefix);
         const amount = found.find(({ key }) => key === by);
         const its = by === undefined ? [] : found.filter((row) => row !== amount && row.key.startsWith(prefix.slice(0, prefix.indexOf(".") + 1)) && specOf(row.key)?.with === by.slice(by.indexOf(".") + 1));
-        return { key: prefix, label: label.replace(/(.) colour$/, "$1"), colour: rows, amount, its };
+        return { key: prefix, label: partOfColour(label), colour: rows, by, amount, its };
       });
       const theirs = new Set(parts.flatMap(({ amount, its }) => [...(amount === undefined ? [] : [amount]), ...its]));
       const whole = found.filter((row) => !theirs.has(row));
@@ -2286,7 +2317,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const tab = (key: string, label: string, rows: readonly ValueRow[], pictured?: ValueRow) => {
         const picture = pictured === undefined || takenFrom(pictured.key)?.own === false ? undefined : pictureFor([pictured]);
         const face = picture?.element ?? (key === OF_ALL ? icon("group") : el("i", "value-swatch"));
-        const b = el("button", "part-tab", face, el("small", "", label));
+        const by = parts.find((part) => part.key === key)?.by;
+        const none = by !== undefined && !isOn(by);
+        const b = el("button", `part-tab${none ? " none" : ""}`, face, el("small", "", none ? `no ${label}` : label));
         b.type = "button";
         b.setAttribute("role", "tab");
         b.setAttribute("aria-selected", String(key === partShown));
@@ -2308,13 +2341,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         });
         return b;
       };
-      const tabs = el("div", "part-tabs", ...parts.map((part) => tab(part.key, part.label, rowsOf(part), part.amount)), ...(any ? [tab(OF_ALL, "whole", whole, whole.find((row) => pictured(row) === "opacity"))] : []));
+      const tabs = el("div", "part-tabs", ...parts.map((part) => tab(part.key, part.label, rowsOf(part), part.amount)), ...(any ? [tab(OF_ALL, "blend", whole, whole.find((row) => pictured(row) === "opacity"))] : []));
       tabs.setAttribute("role", "tablist");
       const room = el("div", "value-room", tabs);
       const open = parts.find(({ key }) => key === partShown);
       if (open === undefined) room.append(...whole.map(lineOf));
       else {
-        const { key: prefix, colour, amount, its } = open;
+        const { key: prefix, colour, by, amount, its } = open;
+        if (by !== undefined && amount !== undefined && takenFrom(by)?.own !== false) room.append(lookSwitch(by, open.label));
         // Its tab says whose they are.
         for (const row of [...(amount === undefined ? [] : [amount]), ...its]) {
           if (row.label.startsWith(`${open.label} `)) row.element.querySelector(".knob-name")?.replaceChildren(row.label.slice(open.label.length + 1));
@@ -2413,7 +2447,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const pad = el("div", "value-colour", areas.field, areas.strip);
       pad.setAttribute("role", "group");
       pad.setAttribute("aria-label", `${hue.label}: hue across, lightness down, how vivid below`);
-      body.replaceChildren(...(taken === undefined ? [] : [whose(taken)]), el("div", "value-alone", pad, ...unsaid(["l", "c", "h"].map((channel) => `${prefix}.${channel}`)), el("div", "value-tiles", ...(["l", "c", "h"] as const).map((channel) => tileOf({ ...hue.rows[channel], label: { l: "lightness", c: "chroma", h: "hue" }[channel] })))));
+      body.replaceChildren(...(taken === undefined ? [] : [whose(taken)]), el("div", "value-alone", pad, ...unsaid(["l", "c", "h"].map((channel) => `${prefix}.${channel}`)), ...takingAway(prefix), el("div", "value-tiles", ...(["l", "c", "h"] as const).map((channel) => tileOf({ ...hue.rows[channel], label: { l: "lightness", c: "chroma", h: "hue" }[channel] })))));
       return;
     }
     const k = all.findIndex(({ key }) => key === valued);
@@ -2527,7 +2561,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     it.element.before(spot);
     const written = hooks.expression?.view(heldBy(it.key), it.element, links(), picking, measures.get(it.key));
     if (written !== undefined) lively = written.now;
-    const alone = el("div", "value-alone", written?.element ?? it.element, ...(written?.under ?? []), ...unsaid([it.key]));
+    const alone = el("div", "value-alone", written?.element ?? it.element, ...(written?.under ?? []), ...unsaid([it.key]), ...takingAway(it.key));
     // A motion's settings unfolded need the page to themselves.
     const staying = held?.key === it.key && written?.element.querySelector(".fx-open") == null ? held : undefined;
     if (picked === it.key) {
@@ -2565,6 +2599,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         }
       });
       if (large.parts.some(({ held }) => held.home !== undefined && held.value !== held.home)) surface.append(back);
+      // Over the picture, where it is in sight however little of the page is.
+      for (const away of alone.querySelectorAll<HTMLElement>(":scope > .look-switch")) {
+        away.className = "focus-back picture-away";
+        away.title = away.ariaLabel = away.textContent!;
+        away.replaceChildren(icon("x"));
+        surface.append(away);
+      }
       body.replaceChildren(el("div", "picture-open", surface, el("div", "picture-side", ...(parts.length === 0 ? [] : [el("div", "picture-parts", ...parts)]), alone)));
       return;
     }

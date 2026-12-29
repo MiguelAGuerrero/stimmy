@@ -4386,6 +4386,7 @@ focusBar = attachFocus({
     if (focusBar !== undefined) chosenTab.textContent = focusBar.label;
   },
   said: saidNow,
+  inState: () => holding?.entity === selected,
   registry: LIBRARY,
   definition: () => shownDefinition(selected),
   placing,

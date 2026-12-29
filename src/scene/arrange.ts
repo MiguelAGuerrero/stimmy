@@ -2191,6 +2191,12 @@ export function withControl(name: string, root: ArrangementRoot, component: stri
   return { ...opened, ...(parent === undefined ? {} : { parent }), ...(reach === undefined ? {} : { reach }), ...(functions === undefined ? {} : { functions }) } as unknown as ArrangementRoot;
 }
 
+/** `root` with nothing written for the look `property` of the control `component`, a shape's or a path's: what it is by itself. The same where nothing is, it is a knob's, or it is some of the copies', which say it over the others. */
+export function withoutControl(name: string, root: ArrangementRoot, component: string, property: string, registry: Registry): ArrangementRoot {
+  const slot = controlsOf(name, root, registry).find((control) => control.component === component)?.slots.find((s) => s.property === property);
+  return slot === undefined || slot.opens !== undefined || !["properties", "path"].includes(String(slot.at.at(-2))) ? root : (setAt(root, slot.at, undefined) as ArrangementRoot);
+}
+
 /** The values of a held shape, by property, its place in its copy among them; undefined for what is no shape. */
 export function heldValues(made: Made, registry: Registry): Record<string, Formula> | undefined {
   const opened = openShape(made, registry);

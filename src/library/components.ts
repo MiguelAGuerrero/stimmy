@@ -87,7 +87,7 @@ const EDGED: Readonly<Record<string, PropertyKind>> = {
 const FILL = onlyWith("fillAmount", colour("fill", 0.812, 0.086, 258.2));
 const EDGED_COLOURS = { colours: ["fill", "stroke", "shadow"], colourLabels: { fill: "fill colour", stroke: "stroke colour", shadow: "shadow colour" } } as const;
 /** How round a shape with corners has them, in pixels, as far as its sides leave room. */
-const ROUNDING: PropertyKind = { type: "length", rest: 0, range: { min: 0, max: 100 }, label: "corner radius", section: "appearance", about: "how round its corners are: 0 sharp" };
+const ROUNDING: PropertyKind = { type: "length", rest: 0, range: { min: 0, max: 100 }, label: "corner radius", section: "shape", about: "how round its corners are: 0 sharp" };
 
 /**
  * A shape's width and its height, each alone: its size, multiplied. An editor

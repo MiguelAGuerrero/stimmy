@@ -446,6 +446,11 @@
       .part-tab > .value-swatch { inset: 10px 14px 26px; }
       .part-tab > small { position: absolute; inset: auto 2px 4px; overflow: hidden; font-size: 12px; text-align: center; text-overflow: ellipsis; white-space: nowrap; text-transform: capitalize; pointer-events: none; }
       .part-tab.moved::after { content: ""; position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+      .part-tab.none { border-style: dashed; }
+      .part-tab.none:not([aria-selected="true"]) > .value-picture { opacity: 0.55; }
+      /* To take a fill, a stroke or a shadow away, or add it: over its colour, in sight at once. */
+      .look-switch { flex: none; justify-self: start; align-self: flex-start; display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px 0 10px; border: 1px solid var(--line2); border-radius: 10px; background: none; color: var(--text); font: inherit; touch-action: manipulation; }
+      .look-switch svg { width: 16px; height: 16px; }
       .part-tab.said { box-shadow: inset 0 0 0 1px var(--state, var(--accent)); }
       .part-colour { flex: 1 0 84px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
       .part-colour:has(> .falls-pad) { grid-template-columns: minmax(0, 1fr) 116px; }
@@ -793,6 +798,7 @@
       .picture-open { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 12px; align-items: start; }
       .picture-large { position: relative; height: 132px; overflow: hidden; border: 1px solid var(--line2); border-radius: 14px; background: var(--well, #090910); touch-action: none; cursor: grab; }
       .picture-large > .value-picture { position: absolute; inset: 8px; }
+      .focus-bar .picture-large > .picture-away { position: absolute; z-index: 1; right: 2px; top: 2px; }
       .picture-large > .picture-back { position: absolute; right: 2px; bottom: 2px; }
       .picture-side { display: grid; gap: 6px; min-width: 0; }
       .picture-parts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }

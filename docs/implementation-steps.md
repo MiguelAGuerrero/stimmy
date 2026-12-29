@@ -6096,3 +6096,14 @@ Linked, a drive was played by a hold and a tap that nobody had chosen, and only 
 - **At the drawer's middle height** on a phone the list has the value's page while it is open. Once linked, what plays the motion is said under its name, which opens the rest: there is no room for the timeline beside the numbers.
 
 Checked: type check, tests (`test/played-by.test.ts`, `test/over-time.test.ts`, `test/links.test.ts`), build; on an emulated phone (393×852 at both heights, 320×568) and at 1280×800: scale, turn, width, opacity and a colour linked by typing, inputs changed and taken away, undo, settings unfolded with the list open. Not tried on a real phone.
+
+### Step 503: a fill, a stroke and a shadow can be taken away (the owner: "I can't take away appearance properties. I can't nullify them. For example, once it's filled, it's going to stay filled"; "the whole appearance makes less sense to me because once you click it, you see blend")
+
+A touch on the fill's colour gave a hollow ring its fill, and only its opacity, far below the colour, took it off again.
+
+- **Remove and Add** (`lookSwitch`, `web/ui/focus.ts`) stand over the colour of a fill, a stroke and a shadow, in the drawer's parts on a phone at its highest and on a desktop. At the middle height it is on the value's page: a ✕ on its picture, or Remove under its colour. The lowest has no room for it: its number goes to 0 there.
+- **What is taken away is not set** (`withoutLook`, `web/ui/taken-away.ts`): a stroke's or a shadow's amount, colour and place are no longer written (`withoutControl`, `src/scene/arrange.ts`), and a motion that moved the amount no longer does. A fill is there unless said not to be, so its amount is written as 0. In a state, only that state has none. For some of the copies, it is written as 0 too, since they say it over the others.
+- **Which are there is on the tabs**: one that is not is dashed and called so, "no stroke". Picking a colour still adds its part, a fill now whole rather than 0.7.
+- **"Whole" is called "blend"**, which is what it holds, with the opacity. The corner radius, which was in it, is with the shape.
+
+Checked: type check, tests (`test/taken-away.test.ts`), build, and on an emulated phone (393 wide, the drawer at its three heights) and at 1280×800: a fill added to a solid ring by its colour and removed, undone and redone; a stroke removed in a group and out of one. Not tried on a real phone.
