@@ -4702,6 +4702,18 @@ Step 396 gave the empty views one layout, words over one button, but a shape's S
 
 Checked: type check, tests, build, and Chromium on an emulated iPhone 13 at the drawer's three heights and on its side, and at 1280 by 800; Add a state and a ready made one pressed. Not tried on a real phone.
 
+### Step 502: Add beside its button, on a desktop (the owner: "the adding of components and the panel to add them are so far apart. They should really be co-located next to each other")
+
+＋ is over the layers, at the left, and what it offered opened in the panel at the right, a whole window away.
+
+- **The library is a card by the button that asked for it** (`web/ui/add-pop.ts`; `spotBy`): right beside Layers' ＋, or under a button elsewhere, over it where there is more room. Its kinds, its pictures and Voice are the drawer's own (`library`, `web/ui/focus.ts`), and all of a kind is in view, the images too. It says what is added to: "Add to disc".
+- **What is chosen stays in its panel** while the card is open: `adding` is no longer a place gone to there. Something added is chosen, and the card goes.
+- **On a path or a layout**, ＋ fills its places: that picker is in the card too when Layers' ＋ asked, and stays in the right panel when asked for there.
+- **Put away** by a press anywhere else, which does what it does; by Escape, ×, or ＋ again.
+- On a tablet on its side, Add had opened in the tab that was not showing: nothing was seen to happen. It is the same card there. On a phone Add is the drawer's, as it was.
+
+Checked: type check, tests (`test/add-pop.test.ts`), build; in a headless browser at 1440×900, 1280×720 and 1000×760: shapes, images, effects, a path's places, a new scene, each way to put it away; a window made narrow and wide with it open; and Add on an emulated phone. Not tried on a real desktop.
+
 ## Not built yet, or open
 
 | Item | Status |

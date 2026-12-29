@@ -222,6 +222,8 @@ export interface SceneArriving {
   readonly play?: boolean;
   /** What is chosen as it opens, if not the first thing in it. */
   readonly entity?: string;
+  /** The button it was asked by, where it was: the library opens by it. */
+  readonly by?: { readonly left: number; readonly right: number; readonly top: number; readonly bottom: number };
   /** Gone to for the main of this component, a group in it. */
   readonly main?: string;
 }
