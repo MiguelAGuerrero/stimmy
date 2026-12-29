@@ -6117,7 +6117,17 @@ Checked: type check, tests (`test/played-by.test.ts`, `test/over-time.test.ts`, 
 
 Checked: type check, tests (`test/written-out.test.ts`, `test/canvas-values.test.ts`), build, and on an emulated phone (393×852, the drawer at its three heights) and at 1280×800: a ring in the scene and one in a group resized, and the stroke's colour in Appearance. Not tried on a real phone.
 
-### Step 504: a plain group is held by its box (the owner: "transforms on a group don't produce anything")
+### Step 504: the same number is as far along each slider that measures the same thing (the owner: "some inconsistency with the sliders based on their actual values")
+
+Width and height were both 170 with the lock open, their thumbs at a quarter and a sixth. Their ranges are the same. Each slider kept a track of its own (`steady`, as long from one drag to the next), so one that had once been dragged far stayed longer than the other.
+
+- **A width and a height are on one track** (`sidesTrack`, `web/ui/components.ts`; `track` on a number, `web/ui/number.ts`), as far as the larger needs, and still as steady between drags: a shape's own, a held shape's, a group's over it.
+- **Scale, wide and tall are on one** too, under Transform: each is how many times as large.
+- A flat shape's height is now near its track's start, as it is beside its width: the − and +, the field, and a finger slid below the rail are for the fine end.
+
+Checked: type check, tests (`test/measures.test.ts`), build; on an emulated iPhone 13 and at 1280×800, a circle's height dragged to its end and typed back to 170: both thumbs at 12%, where they had been at 24% and 12%. Not tried on a real phone.
+
+### Step 505: a plain group is held by its box (the owner: "transforms on a group don't produce anything")
 
 A plain group, one copy laid out by nothing, was treated as a layout of one point. Its across, down, turn and scale did move what it holds, but the first two values shown, width and height, only set a layout's copies farther apart, so on one copy they did nothing; and with no path to go round it had no box or handles on the scene, and its pictures were empty.
 
