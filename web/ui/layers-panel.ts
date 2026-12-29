@@ -328,7 +328,7 @@ export function layerList(rows: readonly LayerRow[], out?: LayerOut, scrub?: Lay
       cell.append(mark);
     }
     cell.append(name);
-    if (row.library !== undefined) cell.append(button("layer-library", row.library.title, el("span", "", el("b", "", row.library.label), icon(row.library.label === "Update" ? "reset" : "keep")), row.library.run));
+    if (row.library !== undefined) cell.append(button("layer-library", row.library.title, el("span", "", el("b", "", row.library.label), icon(row.library.label === "Update" ? "reset" : row.library.label === "Edit" ? "edit" : "keep")), row.library.run));
     if (row.component !== undefined) cell.append(button("layer-group", `Make ${row.label} a component`, icon("component"), row.component));
     if (row.group !== undefined) cell.append(button("layer-group", `Group ${row.label}`, icon("groupAdd"), row.group));
     if (row.remove !== undefined) cell.append(button("layer-bin", `Remove ${row.label}`, icon("trash"), row.remove));
