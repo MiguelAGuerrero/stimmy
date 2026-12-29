@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Curves on the tempo</title>
-<meta name="claude:search" content="A playable phone mockup for lining motion curves up with a tempo. The person picks a curve such as pulse, drives or flies off, chooses which of its moments lands (leaves, fastest, peak or home), touches the beats of the bar it lands on, and drags points on the curve to move or stretch it. Dark interface, a moving circle above a curve over a beat grid.">
+<meta name="claude:search" content="A playable phone mockup for lining motion curves up with a tempo. The person starts from a motion such as pulse or drives, picks the shape of its way up and its way home, what it moves (size, place, colour or shake), which moment lands and on which beats, and drags points on the curve to move or stretch it. Dark interface, a moving circle above a curve over a beat grid.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
 :root{color-scheme:dark;--panel:#0d0d15;--raised:#141623;--line:#23263a;--line2:#2f3350;--text:#e4e6f0;--dim:#a0a6be;--accent:#8a9aff;--on:#2b3157;--beat:#f1c76a}
@@ -31,7 +31,7 @@ svg{display:block}
 #head2{display:flex;align-items:center;gap:6px;height:44px;padding-left:4px}#say{flex:1;margin:0;font-size:14px;line-height:1.25;color:var(--dim)}#say b{color:var(--text);font-weight:600}
 #head2 button{height:44px;min-width:44px;font-size:14px;color:var(--accent);padding:0 6px}
 #graph *{pointer-events:none}
-#graph{width:100%;height:158px;touch-action:pan-y;cursor:grab}
+#graph{width:100%;height:140px;touch-action:pan-y;cursor:grab}
 #ruler{display:grid;gap:0}
 #ruler button{height:44px;display:grid;place-items:center}#ruler span{display:grid;place-items:center;width:calc(100% - 4px);max-width:40px;height:36px;border-radius:9px;border:1px solid var(--line2);background:var(--raised);font-size:15px}
 #ruler .and span{border-color:transparent;background:none;color:var(--dim);font-size:14px}#ruler button[aria-pressed=true]{background:none!important}
@@ -41,12 +41,16 @@ svg{display:block}
 #lands svg{width:14px;height:14px;overflow:visible}
 #lands [aria-pressed=true]{background:var(--beat)!important;border-color:var(--beat)!important;color:#1a1408!important;font-weight:600}
 #ways{grid-template-columns:repeat(2,minmax(0,1fr))}
-.way{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;border:1px solid var(--line2);border-radius:10px;background:var(--raised);height:48px;align-items:center;text-align:center}.way button{height:46px;font-size:20px}
+.way{border:1px solid var(--line2);border-radius:10px;background:var(--raised);overflow:hidden}.long{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;height:44px;align-items:center;text-align:center;border-top:1px solid var(--line)}.long button{height:44px;font-size:20px}
+.shapes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;padding:2px}.shapes button{height:46px;border:1px solid transparent;border-radius:8px;color:var(--dim);font-size:13px;display:grid;justify-items:center;align-content:center;gap:3px}.shapes svg{width:28px;height:16px;overflow:visible}
+#moves{grid-template-columns:repeat(4,minmax(0,1fr))}#moves button{height:44px;border:1px solid var(--line2);border-radius:10px;background:var(--raised);font-size:14px;color:var(--dim)}
+#kinds [data-same]{border-color:var(--text);border-style:dashed;color:var(--text)}
 .way small{display:block;color:var(--dim);font-size:13px}.way b{font-weight:600;font-size:14px}
 #acts{grid-template-columns:repeat(2,minmax(0,1fr))}#acts button{height:48px;border:1px solid var(--line2);border-radius:12px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px}
-#fit{background:#7f8dff;color:#0b0c18;border-color:#7f8dff!important}#fit svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
-@media(max-height:780px){#graph{height:122px}#ball{width:64px;height:64px;margin:-32px}#scene{min-height:96px}#kinds button{height:48px}.row,#card{margin-top:6px}}
-@media(max-width:350px){.way{grid-template-columns:30px minmax(0,1fr) 30px}.way div{white-space:nowrap}#top{gap:4px;padding:0 6px}#dots{display:none}#bpm{flex:1}#lands button{font-size:13px;gap:4px}}
+#fit{background:#7f8dff;color:#0b0c18;border-color:#7f8dff!important}#fit[aria-pressed=true]{border-color:var(--accent)!important}#fit svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+@media(max-height:780px){#graph{height:104px}#ball{width:64px;height:64px;margin:-32px}#scene{min-height:96px}#kinds button{height:48px}.row,#card{margin-top:6px}}
+@media(max-height:700px){#graph{height:86px}}
+@media(max-width:350px){.long{grid-template-columns:30px minmax(0,1fr) 30px}.long div{white-space:nowrap}#top{gap:4px;padding:0 6px}#dots{display:none}#bpm{flex:1}#lands button{font-size:13px;gap:4px}}
 </style>
 </head>
 <body>
@@ -62,6 +66,7 @@ svg{display:block}
 </div>
 <div class="row" id="lands" role="group" aria-label="What lands on the beat"></div>
 <div class="row" id="ways"></div>
+<div class="row" id="moves" role="group" aria-label="What it moves"></div>
 <div class="row" id="acts"><button id="own">Own pace</button><button id="fit"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M3 19 13 9M16 2v4M14 4h4M19 9v3M17.500 10.500h3M8 3v3M6.500 4.500h3"/></svg>Fit to tempo</button></div>
 </section>
 </main>
@@ -80,98 +85,109 @@ const COLOUR={breathes:'#b79bff',pulse:'#ff8d92',swell:'#6fdca8',charges:'#ffb86
 const $=s=>document.querySelector(s),clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),BAR=4,mod=(v,n)=>((v%n)+n)%n;
 const at=(v,x)=>{const f=clamp(x,0,1)*(v.length-1),k=Math.floor(f);return v[k]+((v[k+1]??v[k])-v[k])*(f-k)};
 
-// A curve's moments, as places along it: where it leaves, changes fastest, peaks, and is first home again.
-for(const c of Object.values(CURVES)){const v=c.v,n=v.length-1,p=c.pk[0];
-  if(c.loop){c.at={leaves:.75,fastest:0,peak:.25};continue}
-  let best=0,up=0,bi=0,ui=0;for(let i=1;i<=n;i++){const s=Math.abs(v[i]-v[i-1]);if(s>best)best=s,bi=i;if(i/n<=p+.001&&s>up)up=s,ui=i}
-  // The way up's, unless the way home is clearly faster.
-  const i=up>=best*.8?ui:bi;let h=Math.ceil(p*n)+1;while(h<n&&v[h]-c.rest>.04)h++;
-  c.at={leaves:0,fastest:(i-.5)/n,peak:p,home:h/n}}
+// Every curve is a way up and a way home, each from 0, at rest, to 1, its peak; and what is left of it once home. A half's fastest place, and how fast.
+const steep=f=>{let best=0,x=0;for(let i=1;i<=200;i++){const d=Math.abs(f(i/200)-f((i-1)/200))*200;if(d>best)best=d,x=(i-.5)/200}return{x,d:best}};
+for(const c of Object.values(CURVES)){const v=c.v,n=v.length-1;let p=c.pk[0],h;
+  if(c.loop){c.upF=x=>at(v,mod(.75+x/2,1));c.homeF=x=>at(v,.25+x/2);c.tailF=()=>0;c.tail=0;c.up=c.home=c.secs/2}
+  else{h=Math.ceil(p*n)+1;while(h<n&&v[h]-c.rest>.04)h++;h/=n;const y=x=>(at(v,x)-c.rest)/(1-c.rest);
+    c.upF=x=>y(x*p);c.homeF=x=>y(p+x*(h-p));c.tail=(1-h)/(h-p);c.tailF=x=>y(h+x*(1-h));c.up=p*c.secs;c.home=(h-p)*c.secs}
+  c.upS=steep(c.upF);c.homeS=steep(c.homeF)}
+// Trembles goes round far too fast for a beat to be told in it: what makes the journey is how hard it shakes.
+Object.assign(CURVES.tremble,{up:.5,home:.7});
+// The shapes there are, each with the curve it is taken from, and which curves have it.
+const UPS={quick:['Quick','pulse',['pulse','swell']],arc:['Arc','breathes',['breathes','fliesOff','tint','drives','tremble']],snap:['Snap','charges',['charges']]};
+const HOMES={fade:['Fade','pulse',['pulse','charges','drives']],arc:['Arc','breathes',['breathes','fliesOff','tremble']],hold:['Hold','tint',['tint','swell']]};
+const family=(F,k)=>Object.keys(F).find(f=>F[f][2].includes(k));
+const MOVES={size:'Size',place:'Place',colour:'Colour',shake:'Shake'},GIVES={fliesOff:'place',tint:'colour',tremble:'shake'};
 const NAMES={leaves:'Leaves',fastest:'Fastest',peak:'Peak',home:'Home'},SAYS={leaves:'Leaves',fastest:'Moves fastest',peak:'Peaks',home:'Gets home'};
 
-// What is set for each curve: which moment lands, on which beats, and how long its way up and way home take, in beats, or null: its own pace, in seconds.
-let id='fliesOff',bpm=90,triplet=false,sel=0,past=[],drag,beat=0,playing=!matchMedia('(prefers-reduced-motion:reduce)').matches;
-const sets={};const S=()=>sets[id];
+// What is set: whose way up and way home, what it moves, which moment lands, on which beats, and how long each way takes, in beats, or null: its own pace, in seconds.
+let bpm=90,triplet=false,sel=0,past=[],drag,beat=0,playing=!matchMedia('(prefers-reduced-motion:reduce)').matches;
+let set={of:'fliesOff',upOf:'fliesOff',homeOf:'fliesOff',moves:'place',on:[0,2],lands:'peak',up:null,home:null,fit:false};const S=()=>set;
 const step=()=>triplet?1/3:1/2,inBeats=s=>s*bpm/60;
-const own=c=>{const p=c.pk[0];return{up:inBeats(p*c.secs),home:inBeats((c.at.home-p)*c.secs)}};
-const ways=(c=CURVES[id],s=S())=>{const o=own(c);return{up:s.up??o.up,home:s.home??o.home}};
+const own=(s=set)=>({up:inBeats(CURVES[s.upOf].up),home:inBeats(CURVES[s.homeOf].home)});
+const ways=(s=set)=>{const o=own(s);return{up:s.up??o.up,home:s.home??o.home}};
 const gapOf=on=>Math.min(...on.map((t,i)=>(on[i+1]??on[0]+BAR)-t));
 const quarter=v=>Math.max(.25,Math.floor(v*4+.01)/4);
-// Fitted: as near its own pace as it can be, and home before it has to leave again.
-function fitted(c,on,lands){if(c.loop)return{on,lands,up:null,home:null,free:false};const gap=gapOf(on),o=own(c),up=o.up<=gap*.6?null:quarter(gap/2);return{on,lands,up,home:o.home<=gap-(up??o.up)?null:quarter(gap-(up??o.up)),free:false}}
-function first(k){const c=CURVES[k],b=inBeats(c.secs);return fitted(c,c.loop?(b>=3?[0]:b>=1.5?[0,2]:[0,1,2,3]):b<=2.6?[0,2]:[0],'peak')}
-for(const k in CURVES)sets[k]=first(k);
+// Its own pace where there is room for it, home before it has to leave again.
+function roomy(s){const gap=gapOf(s.on),o=own(s);s.up=o.up<=gap*.6?null:quarter(gap/2);const u=s.up??o.up;s.home=o.home<=gap-u?null:quarter(gap-u)}
 // Fit: each way as long as the nearest half beat (or third), so every moment falls on the grid; one too quick to fall on it keeps its own pace, and its character.
-function snapped(c,on,lands){if(c.loop)return fitted(c,on,lands);const gap=gapOf(on),o=own(c),u=step(),near=(v,most)=>v<.25&&v<most?null:Math.min(most,v<.75*u?u/2:Math.round(v/u)*u),up=near(o.up,gap/2);return{on,lands,up,home:near(o.home,gap-(up??o.up)),free:false}}
+function snapped(s){const gap=gapOf(s.on),o=own(s),u=step(),near=(v,most)=>v<.25&&v<most?null:Math.min(most,v<.75*u?u/2:Math.round(v/u)*u);s.up=near(o.up,gap/2);s.home=near(o.home,gap-(s.up??o.up))}
 
-// When a place along the curve comes, in beats from where it leaves.
-const when=(x,c,w)=>{const p=c.pk[0];return x<=p?x/p*w.up:w.up+(x-p)/(c.at.home-p)*w.home};
-function shape(on,lands,w){const c=CURVES[id],off=when(c.at[lands],c,w),long=when(1,c,w),p=c.pk[0],h=c.at.home;
-  return t=>{let v=c.rest;for(const b of on){for(let u=mod(t-(b-off),BAR);u<=long;u+=BAR){const y=at(c.v,u<w.up?u/w.up*p:p+(u-w.up)/w.home*(h-p));if(Math.abs(y-c.rest)>Math.abs(v-c.rest))v=y}}return v}}
+// A place along it: 0 leaves, 1 its peak, 2 home. When it comes, in beats from where it leaves.
+const when=(z,w)=>z<=1?z*w.up:w.up+(z-1)*w.home;
+const places=(s=set,w=ways(s))=>{const a=CURVES[s.upOf].upS,b=CURVES[s.homeOf].homeS;return{leaves:0,fastest:a.d/w.up>=.8*b.d/w.home?a.x:1+b.x,peak:1,home:2}};
+const high=(z,s=set)=>z<=1?CURVES[s.upOf].upF(z):CURVES[s.homeOf].homeF(z-1);
+function shape(on,z,w){const s=set,U=CURVES[s.upOf],H=CURVES[s.homeOf],off=when(z,w),tail=H.tail*w.home,long=w.up+w.home+tail;
+  return t=>{let v=0;for(const b of on)for(let u=mod(t-(b-off),BAR);u<=long;u+=BAR){const y=u<w.up?U.upF(u/w.up):u<w.up+w.home?H.homeF((u-w.up)/w.home):tail?H.tailF((u-w.up-w.home)/tail):0;if(Math.abs(y)>Math.abs(v))v=y}return v}}
 let run,ghost;
-function solve(){const c=CURVES[id],s=S();ghost=null;
-  if(c.loop){const per=inBeats(c.secs);if(s.free){run=(t,abs)=>at(c.v,mod(abs/per,1));return}
-    // As many rounds between two landings as is nearest its own pace.
-    run=t=>{let i=s.on.findLastIndex(b=>b<=t+1e-9);const a=i<0?s.on.at(-1)-BAR:s.on[i],b=s.on[i+1]??s.on[0]+BAR,n=Math.max(1,Math.round((b-a)/per));return at(c.v,mod(c.at[s.lands]+(t-a)/(b-a)*n,1))};return}
-  run=shape(s.on,s.lands,ways());if(s.up!==null||s.home!==null||s.lands!=='leaves')ghost=shape(s.on,'leaves',own(c))}
+// Its shakes: a whole number to a beat, as near its own pace as can be, one of them full on each beat.
+const shakes=()=>Math.max(1,Math.round(60/bpm/CURVES.tremble.secs)),shake=t=>Math.cos(2*Math.PI*shakes()*t);
+function solve(){const s=S();run=shape(s.on,places()[s.lands],ways());ghost=s.up!==null||s.home!==null||s.lands!=='leaves'?shape(s.on,0,own()):null}
 
 const wide=()=>$('#graph').clientWidth,cols=()=>triplet?12:8,X=t=>(mod(t+2/cols(),BAR))/BAR*wide(),tAt=x=>x/wide()*BAR-2/cols();
 const mark=(k,x,y,r,fill,line)=>k==='leaves'?`<rect x="${x-r}" y="${y-r}" width="${2*r}" height="${2*r}" rx="1.500" fill="${fill}" stroke="${line}" stroke-width="2"/>`:k==='fastest'?`<path d="M${x} ${y-r*1.300}L${x+r*1.300} ${y}L${x} ${y+r*1.300}L${x-r*1.300} ${y}Z" fill="${fill}" stroke="${line}" stroke-width="2"/>`:k==='peak'?`<circle cx="${x}" cy="${y}" r="${r*1.100}" fill="${fill}" stroke="${line}" stroke-width="2"/>`:`<path d="M${x-r*1.200} ${y+r}V${y-r*.2}L${x} ${y-r*1.300}L${x+r*1.200} ${y-r*.2}V${y+r}Z" fill="${fill}" stroke="${line}" stroke-width="2" stroke-linejoin="round"/>`;
 let marks=[];
 const onGrid=t=>Math.abs(t*cols()/BAR-Math.round(t*cols()/BAR))<.03;
-function graph(){const svg=$('#graph'),W=wide(),H=svg.clientHeight,Y=v=>H-14-v*(H-30),c=CURVES[id],s=S(),n=cols(),bar=Math.floor(beat/BAR)*BAR;if(!W)return;let o='';marks=[];
+function graph(){const svg=$('#graph'),W=wide(),H=svg.clientHeight,Y=v=>H*.78-v*(H*.78-14),s=S(),n=cols(),w=ways(),P=places();if(!W)return;let o='';marks=[];
   for(let i=0;i<n;i++){const t=i*BAR/n,x=X(t);o+=`<line x1="${x}" x2="${x}" y1="0" y2="${H}" stroke="#f1c76a" opacity="${t%1?.08:.2}"/>`}
-  if(!s.free)for(const t of s.on)o+=`<line x1="${X(t)}" x2="${X(t)}" y1="0" y2="${H}" stroke="#f1c76a" stroke-width="2" opacity=".8"/>`;
-  const path=f=>{let d='';for(let x=0;x<=W;x+=c.secs<1&&c.loop?.5:1){const t=tAt(x);d+=(x?'L':'M')+x+' '+Y(f(mod(t,BAR),bar+t)).toFixed(1)}return d};
+  for(const t of s.on)o+=`<line x1="${X(t)}" x2="${X(t)}" y1="0" y2="${H}" stroke="#f1c76a" stroke-width="2" opacity=".8"/>`;
+  const path=(f,d=1)=>{let o='';for(let x=0;x<=W;x+=d)o+=(x?'L':'M')+x+' '+Y(f(mod(tAt(x),BAR))).toFixed(1);return o},colour=COLOUR[s.of];
   if(ghost)o+=`<path d="${path(ghost)}" fill="none" stroke="#a0a6be" stroke-width="1.200" stroke-dasharray="3 3" opacity=".55"/>`;
-  o+=`<path d="${path(run)}" fill="none" stroke="${COLOUR[id]}" stroke-width="${id==='tremble'?1.3:2.6}" stroke-linejoin="round"/>`;
-  if(!s.free){sel=Math.min(sel,s.on.length-1);const w=c.loop?null:ways(),put=(k,t,b,big)=>{const x=X(t),y=Y(k===s.lands||!c.loop?at(c.v,c.at[k]):0);marks.push({k,b,x,y});o+=mark(k,x,y,big?6.5:5,big?'#f1c76a':onGrid(t)?'#f1c76a':'#14151f',big?'#050508':onGrid(t)?'#050508':'#e4e6f0')};
-    if(!c.loop){const b=s.on[sel],from=b-when(c.at[s.lands],c,w);for(const k in c.at)if(k!==s.lands)put(k,from+when(c.at[k],c,w),sel,false)}
-    s.on.forEach((b,i)=>put(s.lands,b,i,true))}
-  o+=`<line id="now" y1="0" y2="${H}" stroke="#fff" opacity=".8"/>`;svg.innerHTML=o;svg.setAttribute('aria-label',`${c.name} over one bar`);needle()}
+  if(s.moves==='shake')o+=`<path d="${path(t=>run(t)*(.5+.5*shake(t)),.5)}" fill="none" stroke="${colour}" stroke-width="1.200" opacity=".8"/>`;
+  o+=`<path d="${path(run)}" fill="none" stroke="${colour}" stroke-width="2.600" stroke-linejoin="round"/>`;
+  sel=Math.min(sel,s.on.length-1);const put=(k,t,b,big)=>{const x=X(t),y=Y(high(P[k])),g=big||onGrid(t);marks.push({k,b,x,y});o+=mark(k,x,y,big?6.5:5,g?'#f1c76a':'#14151f',g?'#050508':'#e4e6f0')};
+  const from=s.on[sel]-when(P[s.lands],w);for(const k in P)if(k!==s.lands)put(k,from+when(P[k],w),sel,false);
+  s.on.forEach((b,i)=>put(s.lands,b,i,true));
+  o+=`<line id="now" y1="0" y2="${H}" stroke="#fff" opacity=".8"/>`;svg.innerHTML=o;svg.setAttribute('aria-label',`${CURVES[s.of].name} over one bar`);needle()}
 const needle=()=>{const h=$('#now');if(h){const x=X(beat);h.setAttribute('x1',x);h.setAttribute('x2',x)}};
 
 const FR={.25:'¼',.333:'⅓',.5:'½',.667:'⅔',.75:'¾'},say=v=>{const n=Math.floor(v+1e-3),f=v-n;if(f<.01)return''+n;const k=Object.keys(FR).find(k=>Math.abs(f-k)<.01);return k?(n||'')+FR[k]:v.toFixed(2)};
 const label=t=>{const b=Math.floor(t+1e-3)+1,f=t-b+1;return f<.01?''+b:Math.abs(f-.5)<.01?`the & of ${b}`:`${b}${say(f)}`};
-function show(){const c=CURVES[id],s=S(),n=cols();
+function show(){const s=S(),n=cols();
   $('#ruler').style.gridTemplateColumns=`repeat(${n},minmax(0,1fr))`;
-  $('#ruler').innerHTML=[...Array(n)].map((_,i)=>{const t=i*BAR/n,whole=i%(n/BAR)===0;return `<button data-t="${i}" class="${whole?'':'and'}" aria-label="${whole?'beat '+(t+1):triplet?`beat ${Math.floor(t)+1}, ${i%3===1?'one third':'two thirds'}`:'and of '+Math.ceil(t)}" aria-pressed="${!s.free&&s.on.some(b=>Math.abs(b-t)<.01)}"><span>${whole?t+1:triplet?'·':'&amp;'}</span></button>`}).join('');
-  const keys=Object.keys(c.at);$('#lands').style.gridTemplateColumns=`repeat(${keys.length},minmax(0,1fr))`;
-  $('#lands').innerHTML=keys.map(k=>`<button data-l="${k}" aria-pressed="${!s.free&&k===s.lands}"><svg viewBox="0 0 14 14" aria-hidden="true">${mark(k,7,7,4.2,'none','currentColor')}</svg>${c.loop&&k==='leaves'?'Lowest':NAMES[k]}</button>`).join('');
-  const w=c.loop?{}:ways();$('#ways').style.visibility=c.loop?'hidden':'';
-  if(!c.loop)$('#ways').innerHTML=[['up','Way up'],['home','Way home']].map(([k,t])=>`<div class="way" role="group" aria-label="${t}"><button data-w="${k}" data-d="-1" aria-label="${t}, shorter">−</button><div><small>${t}</small><b>${s[k]===null?`own, ${w[k].toFixed(2)}`:say(s[k])+(s[k]>1.01?' beats':' beat')}</b></div><button data-w="${k}" data-d="1" aria-label="${t}, longer">+</button></div>`).join('');
-  $('#own').setAttribute('aria-pressed',c.loop?s.free:s.up===null&&s.home===null);
+  $('#ruler').innerHTML=[...Array(n)].map((_,i)=>{const t=i*BAR/n,whole=i%(n/BAR)===0;return `<button data-t="${i}" class="${whole?'':'and'}" aria-label="${whole?'beat '+(t+1):triplet?`beat ${Math.floor(t)+1}, ${i%3===1?'one third':'two thirds'}`:'and of '+Math.ceil(t)}" aria-pressed="${s.on.some(b=>Math.abs(b-t)<.01)}"><span>${whole?t+1:triplet?'·':'&amp;'}</span></button>`}).join('');
+  $('#lands').innerHTML=Object.keys(NAMES).map(k=>`<button data-l="${k}" aria-pressed="${k===s.lands}"><svg viewBox="0 0 14 14" aria-hidden="true">${mark(k,7,7,4.2,'none','currentColor')}</svg>${NAMES[k]}</button>`).join('');
+  const w=ways(),draw=f=>{let d='';for(let i=0;i<=28;i++)d+=(i?'L':'M')+i+' '+(12-11*f(i/28)).toFixed(1);return `<svg viewBox="0 0 28 16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linejoin="round"/></svg>`};
+  $('#ways').innerHTML=[['up','Way up',UPS,s.upOf],['home','Way home',HOMES,s.homeOf]].map(([k,t,F,of])=>`<div class="way" role="group" aria-label="${t}"><div class="shapes">${Object.entries(F).map(([f,[name,from]])=>`<button data-shape="${k}" data-f="${f}" aria-label="${t}: ${name}" aria-pressed="${family(F,of)===f}">${draw(CURVES[from][k+'F'])}${name}</button>`).join('')}</div><div class="long"><button data-w="${k}" data-d="-1" aria-label="${t}, shorter">−</button><div><small>${t}</small><b>${s[k]===null?`own, ${w[k].toFixed(2)}`:say(s[k])+(s[k]>1.01?' beats':' beat')}</b></div><button data-w="${k}" data-d="1" aria-label="${t}, longer">+</button></div></div>`).join('');
+  $('#moves').innerHTML=Object.entries(MOVES).map(([k,t])=>`<button data-m="${k}" aria-pressed="${k===s.moves}">${t}</button>`).join('');
+  $('#own').setAttribute('aria-pressed',s.up===null&&s.home===null);$('#fit').setAttribute('aria-pressed',s.fit);
+  // The ones it is the same journey as are told apart from it by nothing but how long they take and what they move.
+  for(const b of $('#kinds').children){const k=b.dataset.k,is=k===s.of&&s.upOf===k&&s.homeOf===k;b.setAttribute('aria-pressed',is);b.toggleAttribute('data-same',!is&&family(UPS,k)===family(UPS,s.upOf)&&family(HOMES,k)===family(HOMES,s.homeOf))}
   $('#grid').textContent=triplet?'Thirds':'Halves';$('#grid').setAttribute('aria-label',`Grid: ${triplet?'thirds':'halves'} of a beat`);$('#undo').disabled=!past.length;
   $('#bpm').innerHTML=`${bpm} <small>bpm</small>`;
   const list=s.on.map(label),on=list.length>4?list.length+' places in the bar':list.length>1?list.slice(0,-1).join(', ')+' and '+list.at(-1):list[0];
-  $('#say').innerHTML=s.free?'Goes at its own pace, <b>off the beat</b>':`${c.loop&&s.lands==='leaves'?'Is lowest':SAYS[s.lands]} on <b>${on}</b>`}
-function kinds(){$('#kinds').innerHTML=Object.entries(CURVES).map(([k,c])=>{let d='';for(let i=0;i<=60;i++)d+=(i?'L':'M')+(i/60*40).toFixed(1)+' '+(16-14*at(c.v,k==='tremble'?(i/60*5)%1:i/60)).toFixed(1);return `<button data-k="${k}" aria-pressed="${k===id}"><svg viewBox="0 0 40 18" aria-hidden="true"><path d="${d}" fill="none" stroke="${COLOUR[k]}" stroke-width="1.800"/></svg>${c.name}</button>`}).join('')}
+  $('#say').innerHTML=`${SAYS[s.lands]} on <b>${on}</b>`}
+function kinds(){$('#kinds').innerHTML=Object.entries(CURVES).map(([k,c])=>{let d='';for(let i=0;i<=60;i++)d+=(i?'L':'M')+(i/60*40).toFixed(1)+' '+(16-14*at(c.v,k==='tremble'?(i/60*5)%1:i/60)).toFixed(1);return `<button data-k="${k}"><svg viewBox="0 0 40 18" aria-hidden="true"><path d="${d}" fill="none" stroke="${COLOUR[k]}" stroke-width="1.800"/></svg>${c.name}</button>`}).join('')}
 const all=()=>{solve();show();graph()};
-const snapshot=()=>JSON.stringify({id,sets,triplet}),keep=()=>{past.push(snapshot());if(past.length>50)past.shift()};
+const snapshot=()=>JSON.stringify({set,triplet}),keep=()=>{past.push(snapshot());if(past.length>50)past.shift()};
 const change=f=>{keep();f();all()};
 const refocus=q=>$(q)?.focus({preventScroll:true});
 
-$('#kinds').addEventListener('click',e=>{const k=e.target.closest('button')?.dataset.k;if(!k)return;id=k;sel=0;for(const b of $('#kinds').children)b.setAttribute('aria-pressed',b.dataset.k===k);all()});
+// One to start from: its two ways and what it moves, landing as the last did. Once fitted, as long as the last too, so only the shape is another.
+$('#kinds').addEventListener('click',e=>{const k=e.target.closest('button')?.dataset.k;if(!k)return;change(()=>{Object.assign(set,{of:k,upOf:k,homeOf:k,moves:GIVES[k]??'size'});if(!set.fit)roomy(set)})});
+$('#moves').addEventListener('click',e=>{const k=e.target.closest('button')?.dataset.m;if(!k)return;change(()=>set.moves=k);refocus(`[data-m=${k}]`)});
 $('#ruler').addEventListener('click',e=>{const i=e.target.closest('button')?.dataset.t;if(i===undefined)return;const t=i*BAR/cols(),s=S(),k=s.on.findIndex(b=>Math.abs(b-t)<.01);
-  if(s.free)change(()=>{s.free=false;s.on=[t]});else if(k<0)change(()=>{s.on=[...s.on,t].sort((a,b)=>a-b);sel=s.on.indexOf(t)});else if(s.on.length>1)change(()=>s.on.splice(k,1));refocus(`[data-t="${i}"]`)});
-$('#lands').addEventListener('click',e=>{const k=e.target.closest('button')?.dataset.l;if(!k)return;change(()=>{S().lands=k;S().free=false});refocus(`[data-l=${k}]`)});
+  if(k<0)change(()=>{s.on=[...s.on,t].sort((a,b)=>a-b);sel=s.on.indexOf(t)});else if(s.on.length>1)change(()=>s.on.splice(k,1));refocus(`[data-t="${i}"]`)});
+$('#lands').addEventListener('click',e=>{const k=e.target.closest('button')?.dataset.l;if(!k)return;change(()=>S().lands=k);refocus(`[data-l=${k}]`)});
 const LENGTHS=[.25,.5,1,1.5,2,3,4];
-$('#ways').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.w,d=+b.dataset.d,v=ways()[k],next=d>0?LENGTHS.find(x=>x>v+.02):LENGTHS.findLast(x=>x<v-.02);if(next)change(()=>S()[k]=next);refocus(`[data-w=${k}][data-d="${d}"]`)});
-$('#own').addEventListener('click',()=>change(()=>{const s=S();if(CURVES[id].loop)s.free=!s.free;else s.up=s.home=null}));
-$('#fit').addEventListener('click',()=>change(()=>sets[id]=snapped(CURVES[id],S().on,S().lands)));
-$('#grid').addEventListener('click',()=>change(()=>{triplet=!triplet;for(const s of Object.values(sets))s.on=[...new Set(s.on.map(t=>mod(Math.round(t/step()),BAR/step())*step()))].sort((a,b)=>a-b)}));
-$('#undo').addEventListener('click',()=>{const p=past.pop();if(!p)return;const o=JSON.parse(p);id=o.id;triplet=o.triplet;Object.assign(sets,o.sets);kinds();all()});
+$('#ways').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.shape){const {shape,f}=b.dataset;change(()=>{const F=shape==='up'?UPS:HOMES,k=shape+'Of';if(family(F,set[k])!==f){const w=ways();set[k]=F[f][1];set[shape]=w[shape]}});return refocus(`[data-shape=${shape}][data-f=${f}]`)}
+  const k=b.dataset.w,d=+b.dataset.d,v=ways()[k],next=d>0?LENGTHS.find(x=>x>v+.02):LENGTHS.findLast(x=>x<v-.02);if(next)change(()=>S()[k]=next);refocus(`[data-w=${k}][data-d="${d}"]`)});
+$('#own').addEventListener('click',()=>change(()=>{set.up=set.home=null;set.fit=false}));
+$('#fit').addEventListener('click',()=>change(()=>{snapped(set);set.fit=true}));
+$('#grid').addEventListener('click',()=>change(()=>{triplet=!triplet;set.on=[...new Set(set.on.map(t=>mod(Math.round(t/step()),BAR/step())*step()))].sort((a,b)=>a-b)}));
+$('#undo').addEventListener('click',()=>{const p=past.pop();if(!p)return;const o=JSON.parse(p);set=o.set;triplet=o.triplet;all()});
 
 // A point taken hold of: the gold one moves where it lands; another stretches the way between them. Touched only, it becomes the one that lands.
 const graphEl=$('#graph');
 graphEl.addEventListener('pointerdown',e=>{const r=graphEl.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let best,far=30;for(const m of marks){const d=Math.hypot(m.x-x,(m.y-y)*.6);if(d<far-.01)far=d,best=m}
-  if(!best)return;const s=S();if(best.k===s.lands)sel=best.b;const c=CURVES[id];drag={...best,x0:e.clientX,moved:false,before:snapshot(),lands:s.on[sel],w:c.loop?null:ways(),others:s.on.filter((_,i)=>i!==sel)};
-  if(drag.w)drag.t0=drag.lands-when(c.at[s.lands],c,drag.w)+when(c.at[best.k],c,drag.w);graphEl.setPointerCapture(e.pointerId);graph()});
+  if(!best)return;const s=S();if(best.k===s.lands)sel=best.b;const P=places();drag={...best,x0:e.clientX,moved:false,before:snapshot(),lands:s.on[sel],P,w:ways(),others:s.on.filter((_,i)=>i!==sel)};
+  drag.t0=drag.lands-when(P[s.lands],drag.w)+when(P[best.k],drag.w);graphEl.setPointerCapture(e.pointerId);graph()});
 graphEl.addEventListener('pointermove',e=>{if(!drag)return;const px=e.clientX-drag.x0;if(!drag.moved&&Math.abs(px)<6)return;if(!drag.moved){drag.moved=true;past.push(drag.before)}
-  const s=S(),c=CURVES[id],g=step(),dt=px/wide()*BAR;
+  const s=S(),g=step(),dt=px/wide()*BAR;
   if(drag.k===s.lands){const t=mod(Math.round((drag.lands+dt)/g),BAR/g)*g;if(drag.others.some(b=>Math.abs(b-t)<.01))return;s.on=[...drag.others,t].sort((a,b)=>a-b);sel=s.on.indexOf(t)}
   else{// In beats from the point that lands; the way it changes is the one between the two.
-    const t=Math.round((drag.t0+dt)/g)*g-drag.lands,p=c.pk[0],h=c.at.home,L=c.at[s.lands],K=c.at[drag.k],lo=Math.min(L,K),hi=Math.max(L,K),inUp=Math.max(0,(Math.min(hi,p)-Math.min(lo,p))/p),inHome=Math.max(0,(Math.max(hi,p)-Math.max(lo,p))/(h-p)),span=Math.abs(t);
+    const t=Math.round((drag.t0+dt)/g)*g-drag.lands,L=drag.P[s.lands],K=drag.P[drag.k],lo=Math.min(L,K),hi=Math.max(L,K),inUp=Math.min(hi,1)-Math.min(lo,1),inHome=Math.max(hi,1)-Math.max(lo,1),span=Math.abs(t);
     if(Math.sign(t)!==Math.sign(K-L))return;
     // From leaving to home, both: the way home takes it, unless it was the leaving that was dragged.
     let way=inUp>.05&&(!inHome||drag.k==='leaves')?'up':'home';if(way==='home'&&!inHome)return;
@@ -192,19 +208,18 @@ $('#click').addEventListener('click',e=>{clicks=!clicks;e.currentTarget.setAttri
 // Where the curve lands is a knock, high enough for a phone's speaker; the other beats, a small tick.
 function sound(t,lands,one){for(const [f,g,len] of lands?[[420,.5,.12],[1260,.22,.05]]:[[one?2400:1900,.06,.03]]){const o=audio.createOscillator(),a=audio.createGain();o.type='triangle';o.frequency.setValueAtTime(f,t);if(lands)o.frequency.exponentialRampToValueAtTime(f*.6,t+len);a.gain.setValueAtTime(g,t);a.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(a).connect(audio.destination);o.start(t);o.stop(t+len+.01)}}
 function ahead(){if(!clicks||!playing||audio.state!=='running')return;const late=audio.outputLatency||0,unit=BAR/cols();
-  for(;counted*unit<beat+inBeats(.1+late);counted++){const b=counted*unit,p=mod(b,BAR),s=S(),lands=!s.free&&s.on.some(x=>Math.abs(x-p)<.01);if(!lands&&Math.abs(p-Math.round(p))>.01)continue;sound(Math.max(audio.currentTime,audio.currentTime+(b-beat)*60/bpm-late),lands,p<.01)}}
-const ball=$('#ball'),dots=[...document.querySelectorAll('#dots i')];let last=performance.now(),bar=0;
+  for(;counted*unit<beat+inBeats(.1+late);counted++){const b=counted*unit,p=mod(b,BAR),s=S(),lands=s.on.some(x=>Math.abs(x-p)<.01);if(!lands&&Math.abs(p-Math.round(p))>.01)continue;sound(Math.max(audio.currentTime,audio.currentTime+(b-beat)*60/bpm-late),lands,p<.01)}}
+const ball=$('#ball'),dots=[...document.querySelectorAll('#dots i')];let last=performance.now();
 function frame(t){const dt=Math.min(.25,(t-last)/1000);last=t;if(playing)beat+=inBeats(dt);ahead();
-  if(S().free&&Math.floor(beat/BAR)!==bar){bar=Math.floor(beat/BAR);graph()}
   dots.forEach((d,i)=>d.classList.toggle('now',i===Math.floor(beat)%BAR));
-  const c=CURVES[id],v=run(mod(beat,BAR),beat),r=c.rest;
-  ball.style.transform=id==='tremble'?`translateX(${(v-.5)*14}px)`:id==='fliesOff'?`translateX(${(v-r)*105}px)`:`scale(${1+.7*(v-r)})`;
-  ball.style.background=id==='tint'?`color-mix(in oklab,#9ec1f7,#ff8fc8 ${Math.round(clamp(v,0,1)*100)}%)`:'';
+  const v=run(mod(beat,BAR)),m=set.moves;
+  ball.style.transform=m==='shake'?`translateX(${v*16*shake(beat)}px)`:m==='place'?`translateX(${v*100}px)`:m==='size'?`scale(${1+.62*v})`:'';
+  ball.style.background=m==='colour'?`color-mix(in oklab,#9ec1f7,#ff6fbb ${Math.round(clamp(v,0,1)*100)}%)`:'';
   needle();requestAnimationFrame(frame)}
 const seen=new ResizeObserver(graph);kinds();all();seen.observe(graphEl);
-{const b=$('#kinds [aria-pressed=true]');$('#kinds').scrollLeft=b.offsetLeft-150}
+$('#kinds').scrollLeft=$('#kinds [aria-pressed=true]').offsetLeft-150;
 requestAnimationFrame(frame);
-window.tempoState=()=>({id,...S(),bpm,marks:marks.map(m=>({...m})),ways:CURVES[id].loop?null:ways(),at:CURVES[id].at,run:t=>run(t,t),rest:CURVES[id].rest});
+window.tempoState=()=>({...set,bpm,marks:marks.map(m=>({...m})),ways:ways(),at:places(),run:t=>run(t),ball:ball.style.transform});
 }
 </script>
 </body>
