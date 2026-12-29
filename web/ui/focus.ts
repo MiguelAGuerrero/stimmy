@@ -45,7 +45,7 @@
 
 import type { ComponentStanding } from "../named.ts";
 import { roomIn, clearedCurve, CURVE_STROKE, curveOf, entryLabel, pathsIn, shapesIn, imagesOffered, spreadsIn, addedAt, EMITTERS, allAlike, inEverySlot, inRoom, fixedSize, byItself, emptyPath, emptySlots, entriesIn, filtersIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, wrappedIn, takenOffAt, withPathAt, movedInto, movedStep, partLabel, pathSaid, placesSaid, pathSplit, repeatGroup, rootFor, withArrangement } from "./compose.ts";
-import { asValue, formulaField, type Ui, addPanel, entryFace, partName, applyStrip, propertyLabel, rowScale, withLock, groupBody, knobRows, madeBody, pathPreview, placeRows, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
+import { asValue, formulaField, type Ui, addPanel, entryFace, partName, applyStrip, propertyLabel, rowScale, sidesTrack, withLock, groupBody, knobRows, madeBody, pathPreview, placeRows, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
 import { switched } from "./compose.ts";
 import type { Placing, Standing } from "./visual-controls.ts";
 import { blendStrip, previewTile, showChosen } from "./blend-section.ts";
@@ -2090,11 +2090,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     };
     /** What the part of the colour at `prefix` is called: "stroke". */
     const partOfColour = (label: string): string => label.replace(/(.) colour$/, "$1");
-    /** To take away the part that `key`, an amount or a colour, is of, where it is there. */
+    /** To take away the part that `key`, an amount or a colour, is of, where it is there: whichever view it is in. */
     const takingAway = (key: string): HTMLElement[] => {
-      const its = [...colours].find(([prefix]) => prefix === key || amountFor(prefix) === key);
-      const by = its === undefined ? undefined : amountFor(its[0]);
-      return by === undefined || !isOn(by) || takenFrom(by)?.own === false ? [] : [lookSwitch(by, partOfColour(its![1].label))];
+      const [component] = splitKey(key);
+      if (hooks.definition().components?.[component] === undefined) return [];
+      const by = amountFor(key) ?? key;
+      const { properties, colourLabels = {} } = kindBy(by);
+      const colour = Object.keys(properties).find((one) => one.endsWith(".l") && `${component}.${properties[one]!.with}` === by)?.slice(0, -2);
+      return colour === undefined || !isOn(by) || takenFrom(by)?.own === false ? [] : [lookSwitch(by, partOfColour(colourLabels[colour] ?? colour))];
     };
     /** The scene shows a colour as the finger goes, and the edit is made as it lets go; chosen for what is off, it comes on, so it is seen. */
     const tint = (prefix: string) => (colour: Oklch, final: boolean) => {
@@ -2152,6 +2155,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const it = (compact || rich) && heldIn(row.element) !== undefined ? pictureName(property, row.label) : undefined;
       if (it === undefined || PLACED.has(it)) return it;
       const { shape, face, line } = subjectOf(component);
+      // A plain group is seen as what it holds, but has only its own opacity.
+      if (isPlain(component)) return it === "opacity" ? it : undefined;
       if (shape !== undefined) return it;
       // A layout has the pictures of what its copies can stand for, and those of its line.
       return (face !== undefined && (it === "size" || it === "opacity")) || (line !== undefined && (it === "fill" || it === "stroke")) ? it : undefined;
@@ -2188,6 +2193,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       if (kind === undefined || kind.unseen === true || kind.heard === true) {
         const level = focus.at === "group" ? levelOf(rootOf(focus.group)!, focus.inner ?? []) : undefined;
         if (level === undefined || !isArrangement(level)) return {};
+        // A plain group is drawn as the first shape in it too: its one copy is a dot.
+        const { group, inner = [] } = focus.at === "group" ? focus : { group: "" };
+        const first = isPlain(component) ? Object.keys(components).find((each) => {
+          const { made, kind: its } = components[each]!;
+          const { unseen, heard } = hooks.registry.components?.[its] ?? {};
+          return made === group && unseen !== true && heard !== true && inner.every((name, i) => located(rootOf(group)!, group, each)?.inner[i] === name);
+        }) : undefined;
+        if (first !== undefined) return subjectOf(first);
         const lines = guideOf(level as ArrangementRoot, hooks.registry, 8).filter((line) => line.length > 1);
         return { face: () => copiesFace(level) as SVGElement, ...(lines.length === 0 ? {} : {
           line: lines,
@@ -2379,7 +2392,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       if (open === undefined) room.append(...whole.map(lineOf));
       else {
         const { key: prefix, colour, by, amount, its } = open;
-        if (by !== undefined && amount !== undefined && takenFrom(by)?.own !== false) room.append(lookSwitch(by, open.label));
+        if (by !== undefined && takenFrom(by)?.own !== false) room.append(lookSwitch(by, open.label));
         // Its tab says whose they are.
         for (const row of [...(amount === undefined ? [] : [amount]), ...its]) {
           if (row.label.startsWith(`${open.label} `)) row.element.querySelector(".knob-name")?.replaceChildren(row.label.slice(open.label.length + 1));
@@ -2649,18 +2662,30 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }
     body.replaceChildren(...(taken === undefined ? [] : [whose(taken)]), alone);
   };
+  /** Whether `component` is where the plain group chosen is: one copy, laid out by nothing. */
+  const isPlain = (component: string): boolean => {
+    if (focus.at !== "group") return false;
+    const { group, inner = [] } = focus;
+    return component === controlName.path(group, inner) && plainGroup(hooks.definition(), { group, inner });
+  };
   /** Where `component` is, and how it is turned and scaled: the first section of every level; none for what is only heard. */
   const transform = (component: string, ui: Ui, more: readonly HTMLElement[] = []): HTMLElement[] => {
     const use = hooks.definition().components?.[component];
     if (use === undefined || kindOf(use).heard === true || kindOf(use).nowhere === true) return [];
     const properties = componentProperties(use, hooks.registry);
     const own = linkable(ui, component);
-    return [folding(el("section", "level-section", ...(["angle", "scale", "wide", "tall", "x", "y"] as const).filter((key) => properties[key]?.section === "transform").map((key) => {
+    // Its width and height set a layout's copies farther apart: a plain group has one, so they would do nothing.
+    const still: readonly string[] = isPlain(component) ? ["wide", "tall"] : [];
+    const shown = (["angle", "scale", "wide", "tall", "x", "y"] as const).filter((key) => properties[key]?.section === "transform" && !still.includes(key));
+    // How many times as large, as wide and as tall are all on one track: 1.5 is as far along each.
+    const most = Math.max(...shown.filter((key) => key === "scale" || key === "wide" || key === "tall").map((key) => properties[key]!.rest));
+    return [folding(el("section", "level-section", ...shown.map((key) => {
       const { rest, label } = properties[key]!;
       return own.row!(key, numberControl({
         label: label ?? key,
         value: rest,
-        scale: key === "angle" ? { min: Math.min(-180, rest), max: Math.max(180, rest) } : key === "scale" || key === "wide" || key === "tall" ? { min: 0, max: Math.max(2, 2 * rest), loose: true, most: 10 } : placeScale(rest),
+        scale: key === "angle" ? { min: Math.min(-180, rest), max: Math.max(180, rest) } : key === "scale" || key === "wide" || key === "tall" ? { min: 0, max: Math.max(2, 2 * most), loose: true, most: 10 } : placeScale(rest),
+        ...(key === "scale" || key === "wide" || key === "tall" ? { track: { key: `level:${component}/times`, value: most } } : {}),
         home: key === "scale" || key === "wide" || key === "tall" ? 1 : 0,
         zero: key === "angle" || key === "x" || key === "y",
         key: `level:${component}.${key}`,
@@ -2773,7 +2798,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const kind = componentKind(use, hooks.registry);
     const own = linkable(ui, component);
     const properties = componentProperties(use, hooks.registry);
-    return (kind.heard === true ? (...rows: Node[]) => [section("Sound", ...rows)] : looked)(...valuesShown(component, own.measuring!).map((row) => {
+    const rows = valuesShown(component, own.measuring!);
+    const sides = sidesTrack(rows, `level:${component}`);
+    return (kind.heard === true ? (...rows: Node[]) => [section("Sound", ...rows)] : looked)(...rows.map((row) => {
       const { key, label } = row;
       const sets = row.sets ?? key;
       const spec = properties[sets]!;
@@ -2782,7 +2809,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       return withLock(row, own.row!(key, numberControl({
         label,
         value: to(spec.rest),
-        scale: rowScale({ ...row, whole: spec.whole === true }, spec.rest),
+        ...(row.measure !== undefined && sides !== undefined ? sides : { scale: rowScale({ ...row, whole: spec.whole === true }, spec.rest) }),
         home: to(row.rest),
         key: `level:${component}.${key}`,
         ...(spec.choices === undefined ? {} : { choices: spec.choices }),

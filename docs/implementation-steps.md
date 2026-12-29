@@ -6109,13 +6109,44 @@ Linked, a drive was played by a hold and a tap that nobody had chosen, and only 
 
 Checked: type check, tests (`test/played-by.test.ts`, `test/over-time.test.ts`, `test/links.test.ts`), build; on an emulated phone (393×852 at both heights, 320×568) and at 1280×800: scale, turn, width, opacity and a colour linked by typing, inputs changed and taken away, undo, settings unfolded with the list open. Not tried on a real phone.
 
-### Step 503: a fill, a stroke and a shadow can be taken away (the owner: "I can't take away appearance properties. I can't nullify them. For example, once it's filled, it's going to stay filled"; "the whole appearance makes less sense to me because once you click it, you see blend")
+### Step 503: a shape's stroke width is in Shape, and stays when the shape is resized (the owner, of a solid ring: "there's no stroke control under the shape. I would have expected it to be with the shape and not necessarily the appearance"; "scale shouldn't be a substitute for changing the radius")
+
+- **`strokeWidth` is in Shape** on every body (`section`, `src/library/components.ts`), and its button on the canvas goes with it (`web/ui/canvas-values.ts`). It had been in Appearance since step 261, with the fill and the shadow. The stroke's colour is there still, and choosing one where there is no stroke still brings it on. A layout's line, which has no Shape, keeps its width in Appearance.
+- **A solid ring's stroke stays as thick** as its width or height is changed. Its entry says a quarter of its size, so a ring made twice as wide had a stroke twice as thick. A knob a stroke's width is worked out from no longer stands for a property (`openShape`, `src/scene/arrange.ts`), so the first change of size writes the ring out as it is. Rings already made look as they did until they are resized.
+- **Scale is as it was**: it enlarges all of a shape, its stroke too.
+
+Checked: type check, tests (`test/written-out.test.ts`, `test/canvas-values.test.ts`), build, and on an emulated phone (393×852, the drawer at its three heights) and at 1280×800: a ring in the scene and one in a group resized, and the stroke's colour in Appearance. Not tried on a real phone.
+
+### Step 504: the same number is as far along each slider that measures the same thing (the owner: "some inconsistency with the sliders based on their actual values")
+
+Width and height were both 170 with the lock open, their thumbs at a quarter and a sixth. Their ranges are the same. Each slider kept a track of its own (`steady`, as long from one drag to the next), so one that had once been dragged far stayed longer than the other.
+
+- **A width and a height are on one track** (`sidesTrack`, `web/ui/components.ts`; `track` on a number, `web/ui/number.ts`), as far as the larger needs, and still as steady between drags: a shape's own, a held shape's, a group's over it.
+- **Scale, wide and tall are on one** too, under Transform: each is how many times as large.
+- A flat shape's height is now near its track's start, as it is beside its width: the − and +, the field, and a finger slid below the rail are for the fine end.
+
+Checked: type check, tests (`test/measures.test.ts`), build; on an emulated iPhone 13 and at 1280×800, a circle's height dragged to its end and typed back to 170: both thumbs at 12%, where they had been at 24% and 12%. Not tried on a real phone.
+
+### Step 505: a plain group is held by its box (the owner: "transforms on a group don't produce anything")
+
+A plain group, one copy laid out by nothing, was treated as a layout of one point. Its across, down, turn and scale did move what it holds, but the first two values shown, width and height, only set a layout's copies farther apart, so on one copy they did nothing; and with no path to go round it had no box or handles on the scene, and its pictures were empty.
+
+- **Its box is round all it holds** (`roundOf`, `boxNow` in `web/main.ts`), with ✛, ↻ and corners that scale, for a group in a group too. The place pad has it as well.
+- **No width and height** on a plain group (`isPlain`, `web/ui/focus.ts`): scale makes all of it larger. A layout keeps them, and their handles. A width or height set before stays in the data and does nothing, as before.
+- **Its pictures** are of the first shape in it, as another group's are.
+
+Not yet: a group stretched one way only, which needs a frame that can be wider than it is tall.
+
+Checked: type check, tests (`test/group-transform.test.ts`), build, and in a browser at 1440 by 900: a group, a group in a group and a ring, each moved, turned and scaled by its handles; a group's Transform on an emulated phone. Not tried on a real phone.
+
+
+### Step 506: a fill, a stroke and a shadow can be taken away (the owner: "I can't take away appearance properties. I can't nullify them. For example, once it's filled, it's going to stay filled"; "the whole appearance makes less sense to me because once you click it, you see blend")
 
 A touch on the fill's colour gave a hollow ring its fill, and only its opacity, far below the colour, took it off again.
 
 - **Remove and Add** (`lookSwitch`, `web/ui/focus.ts`) stand over the colour of a fill, a stroke and a shadow, in the drawer's parts on a phone at its highest and on a desktop. At the middle height it is on the value's page: a ✕ on its picture, or Remove under its colour. The lowest has no room for it: its number goes to 0 there.
 - **What is taken away is not set** (`withoutLook`, `web/ui/taken-away.ts`): a stroke's or a shadow's amount, colour and place are no longer written (`withoutControl`, `src/scene/arrange.ts`), and a motion that moved the amount no longer does. A fill is there unless said not to be, so its amount is written as 0. In a state, only that state has none. For some of the copies, it is written as 0 too, since they say it over the others.
 - **Which are there is on the tabs**: one that is not is dashed and called so, "no stroke". Picking a colour still adds its part, a fill now whole rather than 0.7.
-- **"Whole" is called "blend"**, which is what it holds, with the opacity. The corner radius, which was in it, is with the shape.
+- **"Whole" is called "blend"**, which is what it holds, with the opacity. The corner radius, which was in it, is with the shape, as the stroke width is (step 503).
 
 Checked: type check, tests (`test/taken-away.test.ts`), build, and on an emulated phone (393 wide, the drawer at its three heights) and at 1280×800: a fill added to a solid ring by its colour and removed, undone and redone; a stroke removed in a group and out of one. Not tried on a real phone.

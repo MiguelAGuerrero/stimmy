@@ -73,7 +73,7 @@ const onlyWith = (other: string, properties: Record<string, PropertyKind>): Reco
  */
 const EDGED: Readonly<Record<string, PropertyKind>> = {
   fillAmount: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "fill opacity", section: "appearance", about: "how much of its inside shows: 0 hollow, only its stroke" },
-  strokeWidth: { type: "length", rest: 0, range: { min: 0, max: 40 }, label: "stroke width", section: "appearance", about: "how thick a line runs just inside its edge: 0 none" },
+  strokeWidth: { type: "length", rest: 0, range: { min: 0, max: 40 }, label: "stroke width", section: "shape", about: "how thick a line runs just inside its edge: 0 none" },
   ...onlyWith("strokeWidth", colour("stroke", 0.97, 0.02, 258.2)),
   shadowAmount: { type: "amount", rest: 0, range: { min: 0, max: 1 }, label: "shadow opacity", section: "appearance", about: "how strong the shadow behind it is: 0 none" },
   ...onlyWith("shadowAmount", {
