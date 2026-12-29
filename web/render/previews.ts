@@ -87,6 +87,8 @@ export function createPreviews(): Previews {
       const was = softness.value;
       softness.value = at.width / WIDTH;
       if (own.drawing.ops === undefined) {
+        // One drawn in layers leaves the last box it drew in: this one is drawn everywhere.
+        drawn.scissorTest = false;
         renderer.setRenderTarget(drawn);
         renderer.render(own.stage, camera);
       } else layers.draw(own.stage, own.drawing.ops, camera, drawn, [0, 0, WIDTH, HEIGHT]);

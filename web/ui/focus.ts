@@ -55,7 +55,7 @@ import { emptyLine, emptyView } from "./empty-view.ts";
 import { entryPicture, kindsIn, showKind } from "./add-columns.ts";
 import { amountOn, withoutLook } from "./taken-away.ts";
 import { createAddPop } from "./add-pop.ts";
-import { dragsPicture, pictureName, PLACED, valuePicture, type Part, type PictureName, type Subject } from "./value-pictures.ts";
+import { dragsPicture, pictureName, PLACED, shapesFace, valuePicture, type Part, type PictureName, type PlacedShape, type Subject } from "./value-pictures.ts";
 import { valuesIn, valueTile, valueTrace, type ValueRow } from "./value-tiles.ts";
 import type { ExpressionView } from "./expression-view.ts";
 import type { Shown } from "./formula-edits.ts";
@@ -85,7 +85,7 @@ import type { StatesAt } from "./states.ts";
 import { copiesOf, PLAYED_MOTIONS, playing, withPlayed, type Heard, type Played } from "./reach.ts";
 import { givenPage, givenTile, LOOK_OF, pictureOf, withGiven, type PlayedHooks } from "./slots.ts";
 import { slotPictures } from "./slot-pictures.ts";
-import { HANDED, handedAt, takenHere, unchosenFor, type Handed, heldValues, withHeldValue, partShapes, withSets, isCurve, linedBy, isBehaviour, type BehaviourUse, ARRANGEMENT_BUDGET, blendOf, layerLook, layout, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, valuesTaken, type Formula, type Scope, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, guideOf, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step, type Given, type Spot } from "../../src/scene/index.ts";
+import { expandRepeats, HANDED, handedAt, takenHere, unchosenFor, type Handed, heldValues, withHeldValue, partShapes, withSets, isCurve, linedBy, isBehaviour, type BehaviourUse, ARRANGEMENT_BUDGET, blendOf, layerLook, layout, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, valuesTaken, type Formula, type Scope, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, guideOf, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step, type Given, type Spot } from "../../src/scene/index.ts";
 import { BLENDS, THROUGH } from "../../src/library/index.ts";
 
 export type Focus =
@@ -113,7 +113,7 @@ export interface FocusHooks {
   /** Where a component's place, or a whole entity's (`entity:name`), is on the canvas, and what it is measured from. */
   readonly standing?: (component: string) => Standing | undefined;
   /** The colour at `prefix` (`circle.fill`) as a finger goes over its field, shown in the scene until it is made or let go of (undefined). */
-  readonly tinting?: (prefix: string, colour: Oklch | undefined) => void;
+  readonly tinting?: (prefix: string, colour: Oklch | undefined, copies?: readonly string[]) => void;
   /** The racks on the chosen entity. */
   readonly racks: () => readonly string[];
   /** The bar was drawn: its header is new. */
@@ -1022,6 +1022,28 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     return [top, ...scene.down(scene.chosen()).map(({ name, label }): Crumb => ({ label, entity: name, to: { at: "none" } }))];
   };
   /** An arrangement as a card's picture: where its copies are. */
+  /** What one of a component is made of, at rest, each shape where it is in it. */
+  const madeOf = ({ use, sets }: EntryUse): PlacedShape[] => {
+    const { registry } = hooks;
+    try {
+      const alone = expandRepeats({ nodes: {}, links: [], exposes: {}, arrangements: { it: { use, ...(sets === undefined ? {} : { sets }) } } } as unknown as EntityDefinition, registry);
+      const places = layout(alone, {}, registry);
+      return Object.entries(alone.components ?? {}).slice(0, MOST_DRAWN).flatMap(([name, part]) => {
+        const kind = kindOf(part);
+        if (kind.heard === true || kind.unseen === true || kind.filter === true || kind.box === undefined || part.hidden === true) return [];
+        const properties = componentProperties(part, registry);
+        return [{ kind: part.kind, values: Object.fromEntries(Object.entries(properties).map(([key, { rest }]) => [key, rest])), colours: coloursIn(kind, properties), place: places[name]! }];
+      });
+    } catch {
+      // It cannot be made by itself: it is drawn as anything is.
+      return [];
+    }
+  };
+  /** The colours of a shape, by what each is of. */
+  const coloursIn = (kind: ComponentKind, properties: Readonly<Record<string, { readonly rest: number }>>): Record<string, string> => Object.fromEntries((kind.colours ?? []).flatMap((colour) => {
+    const [l, c, h] = ["l", "c", "h"].map((channel) => properties[`${colour}.${channel}`]?.rest);
+    return l === undefined || c === undefined || h === undefined ? [] : [[colour, oklchToHex({ l, c, h })]];
+  }));
   const copiesFace = (level: Arrangement): Node => {
     const looks = lookAfter(level as ArrangementRoot, (level.steps ?? []).length, hooks.registry);
     return thumb(looks.at(-1) ?? [], reachOf(looks), false);
@@ -1755,12 +1777,18 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // Drawn again, it is another row.
     reveal(rows.find((r) => r.property === property)?.element ?? row.element);
   };
+  /**
+   * The shape of an instance whose values are shown (`instanceView`). It is no component of the entity's: it stands as
+   * one here, so that its values have the pictures any shape's have. `put` writes them, and `copies` are what is drawn of it.
+   */
+  let standsFor: { readonly name: string; readonly use: ComponentUse; readonly copies: readonly string[]; readonly put: (values: Readonly<Record<string, number>>) => string | undefined } | undefined;
+  const componentAt = (name: string): ComponentUse | undefined => (name === standsFor?.name ? standsFor.use : hooks.definition().components?.[name]);
   /** Shapes whose width and height were set free of each other, until the page is loaded again; one that a link moves alone is free anyway. */
   const freed = new Set<string>();
   const lockKey = (component: string) => `${hooks.scene.chosen()} ${component}`;
   /** The kind of shape `component` is, or stands for, with sides of its own. */
   const sidedKind = (component: string): ComponentKind | undefined => {
-    const use = hooks.definition().components?.[component];
+    const use = componentAt(component);
     const kind = use === undefined ? undefined : use.of === undefined ? componentKind(use, hooks.registry) : hooks.registry.components?.[use.of];
     return kind === undefined || sizeKey(kind) === undefined ? undefined : kind;
   };
@@ -1812,7 +1840,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** The shape's values as drawn, from those of what stands for it: as its room made them, and what has moved them since. */
   const drawnFrom = (component: string, kind: ComponentKind, values?: Readonly<Record<string, number>>): Record<string, number> => {
     const fitted = fittedOf(component) ?? {};
-    const properties = componentProperties(hooks.definition().components![component]!, hooks.registry);
+    const properties = componentProperties(componentAt(component)!, hooks.registry);
     const edge = edgeFrom(component);
     return Object.fromEntries(Object.keys(kind.properties).map((key) => {
       const rest = properties[key]?.rest ?? kind.properties[key]!.rest;
@@ -2145,8 +2173,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     its.classList.add("let-go");
     return [its];
   };
-  /** A section by its values: a tile each, or the one gone into, by itself, with ‹ › to those beside it. */
+  /** A section by its values, and over them which of an instance's shapes they are of: not over one gone into. */
   const byValue = (view: HTMLElement, name: string, trail: readonly Crumb[]) => {
+    const tops = [...view.querySelectorAll<HTMLElement>(":scope > :is(.instance-shapes, .instance-own)")];
+    for (const top of tops) top.remove();
+    valuesOf(view, name, trail);
+    if (view.parentElement !== null) view.before(...tops);
+  };
+  /** A tile each, or the one gone into, by itself, with ‹ › to those beside it. */
+  const valuesOf = (view: HTMLElement, name: string, trail: readonly Crumb[]) => {
     const all = valuesIn(view);
     const here = { ...trail.at(-1)!, to: focus, section: name };
     // A colour's three numbers are one value, picked as a colour (the owner, step 257); each is still a value under it.
@@ -2156,18 +2191,18 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       if (prefix === undefined || channel !== "l") continue;
       const [c, h] = [all.find((r) => r.key === `${prefix}.c`), all.find((r) => r.key === `${prefix}.h`)];
       const component = prefix.slice(0, prefix.indexOf("."));
-      if (c === undefined || h === undefined || hooks.definition().components?.[component] === undefined) continue;
+      if (c === undefined || h === undefined || componentAt(component) === undefined) continue;
       colours.set(prefix, { label: row.label.replace(/\s*lightness$/, "") || "colour", rows: { l: row, c, h } });
     }
     const colourOf = (prefix: string) => {
       const component = prefix.slice(0, prefix.indexOf("."));
-      const properties = componentProperties(hooks.definition().components![component]!, hooks.registry);
+      const properties = componentProperties(componentAt(component)!, hooks.registry);
       const rest = (channel: string) => properties[`${prefix.slice(component.length + 1)}.${channel}`]?.rest ?? 0;
       return { l: rest("l"), c: rest("c"), h: rest("h") };
     };
     const specOf = (key: string) => {
       const component = key.slice(0, key.indexOf("."));
-      const use = hooks.definition().components?.[component];
+      const use = componentAt(component);
       return use === undefined ? undefined : componentProperties(use, hooks.registry)[key.slice(component.length + 1)];
     };
     /** What a colour shows nothing without: a stroke's width, how much of the shadow; undefined for one always seen. */
@@ -2175,7 +2210,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const by = specOf(`${prefix}.l`)?.with;
       return by === undefined ? undefined : `${prefix.slice(0, prefix.indexOf("."))}.${by}`;
     };
-    const kindBy = (property: string) => kindOf(hooks.definition().components![splitKey(property)[0]]!);
+    const kindBy = (property: string) => kindOf(componentAt(splitKey(property)[0])!);
     /** What the amount `by` is given as its part is added. */
     const onAt = (by: string): number => {
       // A group's word is for what is in it: as a shape that has it.
@@ -2193,8 +2228,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       b.type = "button";
       b.addEventListener("click", () => {
         const now = hooks.definition();
-        if (!on) return void edit(withProperty(now, by, { rest: onAt(by) }, hooks.registry), `${label} added`, now);
         const [component, key] = splitKey(by);
+        // An instance's are its own: none of it is said there, or its main's would show.
+        if (component === standsFor?.name) {
+          if (standsFor.put({ [key]: on ? 0 : onAt(by) }) === undefined) hooks.announce(`${label} ${on ? "removed" : "added"}`, now);
+          return;
+        }
+        if (!on) return void edit(withProperty(now, by, { rest: onAt(by) }, hooks.registry), `${label} added`, now);
         const { definition, racks } = withoutLook(now, hooks.racks(), component, key, kindBy(by), hooks.registry, hooks.inState());
         const refused = hooks.change(definition, racks);
         status.textContent = refused ?? "";
@@ -2207,7 +2247,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     /** To take away the part that `key`, an amount or a colour, is of, where it is there: whichever view it is in. */
     const takingAway = (key: string): HTMLElement[] => {
       const [component] = splitKey(key);
-      if (hooks.definition().components?.[component] === undefined) return [];
+      if (componentAt(component) === undefined) return [];
       const by = amountFor(key) ?? key;
       if (isWord(by)) return [];
       const { properties, colourLabels = {} } = kindBy(by);
@@ -2216,16 +2256,17 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     };
     /** The scene shows a colour as the finger goes, and the edit is made as it lets go; chosen for what is off, it comes on, so it is seen. */
     const tint = (prefix: string) => (colour: Oklch, final: boolean) => {
-      hooks.tinting?.(prefix, final ? undefined : colour);
+      const instance = prefix.slice(0, prefix.indexOf(".")) === standsFor?.name ? standsFor : undefined;
+      hooks.tinting?.(prefix, final ? undefined : colour, instance?.copies);
       if (!final) return;
-      let next = hooks.definition();
-      for (const channel of ["l", "c", "h"] as const) next = withProperty(next, `${prefix}.${channel}`, { rest: +colour[channel].toFixed(channel === "h" ? 1 : 3) }, hooks.registry);
+      const values: Record<string, number> = Object.fromEntries((["l", "c", "h"] as const).map((channel) => [`${prefix}.${channel}`, +colour[channel].toFixed(channel === "h" ? 1 : 3)]));
       const by = amountFor(prefix);
       const off = by === undefined ? undefined : specOf(by);
       if (off !== undefined && !(off.rest > 0) && links().tags(by!).length === 0) {
-        next = withProperty(next, by!, { rest: onAt(by!) }, hooks.registry);
+          values[by!] = onAt(by!);
       }
-      edit(next);
+      if (instance !== undefined) return void instance.put(Object.fromEntries(Object.entries(values).map(([key, value]) => [key.slice(instance.name.length + 1), value])));
+      edit(Object.entries(values).reduce((next, [key, rest]) => withProperty(next, key, { rest }, hooks.registry), hooks.definition()));
     };
     /** A colour's field and strip. */
     const colourPicking = (prefix: string) => colourAreas(colourOf(prefix), tint(prefix));
@@ -2292,7 +2333,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     };
     const madeSubject = (component: string): Subject => {
       const components = hooks.definition().components ?? {};
-      const use = components[component];
+      const use = componentAt(component);
       // A group, or the whole of it, is drawn as the first shape in it.
       if (use === undefined || (use.kind === "pivot" && use.of === undefined)) {
         const held = Object.keys(components).find((each) => components[each]!.parent === (use === undefined ? undefined : component) && each !== component);
@@ -2301,12 +2342,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const name = use.of ?? use.kind;
       const kind = use.of === undefined ? kindOf(use) : hooks.registry.components?.[use.of];
       const properties = componentProperties(use, hooks.registry);
-      const colours = Object.fromEntries((kind?.colours ?? []).flatMap((colour) => {
-        const [l, c, h] = ["l", "c", "h"].map((channel) => properties[`${colour}.${channel}`]?.rest);
-        return l === undefined || c === undefined || h === undefined ? [] : [[colour, oklchToHex({ l, c, h })]];
-      }));
+      const colours = kind === undefined ? {} : coloursIn(kind, properties);
       if (kind === undefined || kind.unseen === true || kind.heard === true) {
         const level = focus.at === "group" ? levelOf(rootOf(focus.group)!, focus.inner ?? []) : undefined;
+        // A component is drawn as what it is made of.
+        const its = focus.at === "held" ? madeAt(rootOf(focus.group)!, [...(focus.inner ?? []), focus.key]) : level;
+        const parts = partOf(its) === undefined ? [] : madeOf(its as EntryUse);
+        if (parts.length > 0) return { face: () => shapesFace(parts), edge: (look) => shapesFace(parts, look) };
         if (level === undefined || !isArrangement(level)) return {};
         // A plain group is drawn as the first shape in it too: its one copy is a dot.
         const { group, inner = [] } = focus.at === "group" ? focus : { group: "" };
@@ -3271,7 +3313,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const instanceView = (group: string, inner: readonly string[], use: EntryUse, controls: Ui, opacity: readonly HTMLElement[]): HTMLElement[] => {
     const { registry } = hooks;
     const entry = registry.entries![use.use]!;
-    const mains = entry.knobs !== undefined ? {} : partShapes(entry.makes as Arrangement, registry);
+    // A voice has no shape and no look: its sound is in its main.
+    const mains = entry.knobs !== undefined ? {} : Object.fromEntries(Object.entries(partShapes(entry.makes as Arrangement, registry)).filter(([, shape]) => (shapeOf(shape, registry)?.kind as ComponentKind | undefined)?.heard !== true));
     const names = Object.keys(mains);
     if (names.length === 0) return opacity.length === 0 ? [] : [section("Appearance", ...opacity)];
     const at = `${group}/${inner.join("/")}`;
@@ -3284,11 +3327,24 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     };
     const made = partShapes(withSets(entry.makes as Arrangement, use.sets, registry), registry)[chosen]!;
     const [was, before] = [heldValues(mains[chosen]!, registry)!, heldValues(made, registry)!];
-    const its = shapeSections(made, { registry, live: controls.live }, (next) => {
-      const now = Object.entries(heldValues(next, registry)!).filter(([key, value]) => value !== before[key]);
-      // Back at the main's, it follows the main again.
-      return put(Object.fromEntries(Object.entries({ ...said, ...Object.fromEntries(now) }).filter(([key, value]) => value !== was[key])));
-    }, `instance:${at}/${chosen}`)!;
+    // Back at the main's, it follows the main again.
+    const change = (values: Readonly<Record<string, Formula>>) => put(Object.fromEntries(Object.entries({ ...said, ...values }).filter(([key, value]) => value !== was[key])));
+    const { shape: drawn } = shapeOf(made, registry)!;
+    const name = `${[group, ...inner, chosen].join(" › ")} (instance)`;
+    const copy = new RegExp(`^${[group, ...inner, ...chosen.split(" › ")].map((key) => key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(" \\d+ ")}$`);
+    standsFor = {
+      name,
+      use: { kind: drawn.kind, properties: Object.fromEntries(Object.entries(drawn.properties ?? {}).flatMap(([key, value]) => (typeof value === "number" ? [[key, { rest: value }]] : []))) },
+      copies: Object.keys(hooks.definition().components ?? {}).filter((it) => copy.test(it)),
+      put: change,
+    };
+    const its = shapeSections(made, {
+      registry, live: controls.live, measuring: measuringOf(name), lock: () => lockOf(name), wanted: wantsPart, property: (key) => `${name}.${key}`,
+      row: (key, control) => {
+        control.element.dataset.property = `${name}.${key}`;
+        return control.element;
+      },
+    }, (next) => change(Object.fromEntries(Object.entries(heldValues(next, registry)!).filter(([key, value]) => value !== before[key]))), `instance:${at}/${chosen}`)!;
     const label = (path: string) => path.split(" › ").at(-1)!;
     const { properties, colourLabels = {} } = shapeOf(made, registry)!.kind;
     const tops = (): HTMLElement[] => {
@@ -4426,6 +4482,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const along = again ? body.querySelector(".level-actions")?.scrollLeft ?? 0 : 0;
     drawnLevel = level;
     rows = [];
+    standsFor = undefined;
     sections = [];
     strips = [];
     faces = [];
@@ -5510,6 +5567,8 @@ const VOICE = "Voice";
 const IN_SCENE: ReadonlySet<string> = new Set(["Transform", "Slot"]);
 /** The views of how a thing looks, one on a desktop, and what that is called. */
 const DESIGN = "Design";
+/** The most shapes a component is pictured by. */
+const MOST_DRAWN = 120;
 const IN_DESIGN: ReadonlySet<string> = new Set(["Transform", "Shape", "Appearance"]);
 /** The one row a view is, at the drawer's lowest and its usual height. */
 const BAR = ".low-bar, .value-tiles.scroll-x";

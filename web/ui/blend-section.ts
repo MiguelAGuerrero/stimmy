@@ -3,7 +3,38 @@
 // one touched to blend it so. The page draws the pictures (render/previews.ts).
 
 import { BLENDS, THROUGH } from "../../src/library/index.ts";
+import type { ComponentUse, EntityDefinition } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
+
+/** Where its parent is, as it is: what holds others and moves none of them. */
+const NOWHERE: ComponentUse["properties"] = { x: { rest: 0 }, y: { rest: 0 }, angle: { rest: 0 }, scale: { rest: 1 } };
+
+/**
+ * `live`, an entity as it runs, blended as `next` is: the same made with another blend, both written out.
+ *
+ * To be blended as one, a group's copy is held by a component of its own, which one that is not has no need of, and
+ * what it holds is placed in that. The values that run are of what `live` has, so its components stay where they are:
+ * one `next` has besides holds them and moves nothing, and one it has not is left, without its blend.
+ */
+export function reblended(live: EntityDefinition, next: EntityDefinition): EntityDefinition {
+  const [had, now] = [live.components ?? {}, next.components ?? {}];
+  const components: Record<string, ComponentUse> = {};
+  /** `name`, which only `next` has, there before what it holds. */
+  const held = (name: string | undefined): void => {
+    if (name === undefined || Object.hasOwn(had, name) || Object.hasOwn(components, name)) return;
+    held(now[name]!.parent);
+    const { anchor: _anchor, around: _around, ...use } = now[name]!;
+    components[name] = { ...use, properties: { ...use.properties, ...NOWHERE } };
+  };
+  for (const [name, use] of Object.entries(had)) {
+    const { blend: _was, ...rest } = use;
+    const to = now[name];
+    held(to?.parent);
+    const parent = to?.parent !== undefined && !Object.hasOwn(had, to.parent) ? to.parent : use.parent;
+    components[name] = { ...rest, ...(parent === undefined ? {} : { parent }), ...(to?.blend === undefined ? {} : { blend: to.blend }) };
+  }
+  return { ...next, components };
+}
 
 /** A tile of a strip: a picture of the scene in small, and what it is. */
 export function previewTile(label: string, on: boolean | undefined, run: () => void): { element: HTMLButtonElement; canvas: HTMLCanvasElement } {

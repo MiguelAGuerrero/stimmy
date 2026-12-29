@@ -62,8 +62,12 @@ export function createInset(stage: THREE.Scene, behind?: { readonly dim: number 
       // Edges as soft as elsewhere, in the picture's own pixels.
       const was = softness.value;
       softness.value = canvas.width / width;
-      renderer.setRenderTarget(target);
-      if (drawing.ops === undefined) renderer.render(own, camera);
+      if (drawing.ops === undefined) {
+        // Drawn in layers before, it keeps the last box they drew in.
+        target.scissorTest = false;
+        renderer.setRenderTarget(target);
+        renderer.render(own, camera);
+      }
       else {
         if (made?.renderer !== renderer) made = { renderer, layers: createLayers(renderer) };
         made.layers.draw(own, drawing.ops, camera, target, [0, 0, width, height]);

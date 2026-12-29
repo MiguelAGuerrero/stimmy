@@ -6191,13 +6191,25 @@ Checked: type check, tests, build; at 1280×800 and on emulated phones (390×844
 
 Checked: type check, tests (`test/hands.test.ts`), build, and on an emulated iPhone 13 (the drawer at its middle and highest) and at 1280×800: a group set red, a shape in it given its own colour and given back. Not tried on a real phone.
 
+### Step 511: a component's pictures (the owner: "It seems like the preview is breaking for components")
 
-### Step 511: a fill, a stroke and a shadow can be taken away (the owner: "I can't take away appearance properties. I can't nullify them. For example, once it's filled, it's going to stay filled"; "the whole appearance makes less sense to me because once you click it, you see blend")
+- **Its Blend pictures**: to be blended as one, a copy of a group is held by a component of its own, and what it holds is placed in that. The pictures were drawn from the entity that runs, which has none, so where each copy is was counted twice: they were cut off, or black. Now each is the entity as it runs, blended otherwise (`reblended`, `web/ui/blend-section.ts`), and is cut round it as it is when drawn, so they are right just after a mode is chosen too (`inSmall`, `web/main.ts`).
+- **Its shapes' values** have the pictures, the width and height in pixels, the lock and the colour's field that any shape's have. The shape chosen in an instance is no component of the entity's; it stands as one in the drawer (`standsFor`, `web/ui/focus.ts`), and a change goes to the instance's own values.
+- **In its own turn, scale, place and size** a component is drawn as what it is made of (`madeOf`, `shapesFace`), where it was a blue square.
+- **A voice in a component** is not among the shapes its Shape and Appearance are of: it has neither.
+- At the drawer's middle height on a phone, the row of the layout and what it holds is not shown over an instance's values: it pushed them under the tray.
+
+Checked: type check, tests (`test/reblended.test.ts`), build, and at 1280 wide and on an emulated phone (390 wide, the drawer at its three heights): a component of a ring, a circle and a voice in a row of five, its colour and size dragged, its lock, undo, and a blend chosen. Not tried on a real phone.
+
+A picture in the Layers list could be cut to a band across its middle: one drawn in layers left the box it last drew in on the picture they share, and the next, drawn plainly, was cut to it (`scissorTest` in `web/render/previews.ts`; the same in `web/render/inset.ts`).
+
+
+### Step 512: a fill, a stroke and a shadow can be taken away (the owner: "I can't take away appearance properties. I can't nullify them. For example, once it's filled, it's going to stay filled"; "the whole appearance makes less sense to me because once you click it, you see blend")
 
 A touch on the fill's colour gave a hollow ring its fill, and only its opacity, far below the colour, took it off again.
 
 - **Remove and Add** (`lookSwitch`, `web/ui/focus.ts`) stand over the colour of a fill, a stroke and a shadow, in the drawer's parts on a phone at its highest and on a desktop. At the middle height it is on the value's page: a ✕ on its picture, or Remove under its colour. The lowest has no room for it: its number goes to 0 there.
-- **What is taken away is not set** (`withoutLook`, `web/ui/taken-away.ts`): a stroke's or a shadow's amount, colour and place are no longer written (`withoutControl`, `src/scene/arrange.ts`), and a motion that moved the amount no longer does. A fill is there unless said not to be, so its amount is written as 0. In a state, only that state has none. For some of the copies, and in a group that gives it one (step 510), it is written as 0 too. A group's own word is set or not, and cleared, as step 510 has it.
+- **What is taken away is not set** (`withoutLook`, `web/ui/taken-away.ts`): a stroke's or a shadow's amount, colour and place are no longer written (`withoutControl`, `src/scene/arrange.ts`), and a motion that moved the amount no longer does. A fill is there unless said not to be, so its amount is written as 0. In a state, only that state has none. For some of the copies, and in a group that gives it one (step 510), it is written as 0 too. A group's own word is set or not, and cleared, as step 510 has it. An instance of a component says 0 for itself, its main as it was.
 - **Which are there is on the tabs**: one that is not is dashed and called so, "no stroke". Picking a colour still adds its part, a fill now whole rather than 0.7.
 - **"Whole" is called "blend"**, which is what it holds, with the opacity. The corner radius, which was in it, is with the shape, as the stroke width is (step 503).
 
