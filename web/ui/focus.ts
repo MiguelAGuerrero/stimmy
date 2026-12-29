@@ -45,7 +45,7 @@
 
 import type { ComponentStanding } from "../named.ts";
 import { roomIn, clearedCurve, CURVE_STROKE, curveOf, entryLabel, pathsIn, shapesIn, imagesOffered, spreadsIn, addedAt, EMITTERS, allAlike, inEverySlot, inRoom, fixedSize, byItself, emptyPath, emptySlots, entriesIn, filtersIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, wrappedIn, takenOffAt, withPathAt, movedInto, movedStep, partLabel, pathSaid, placesSaid, pathSplit, repeatGroup, rootFor, withArrangement } from "./compose.ts";
-import { asValue, formulaField, type Ui, addPanel, entryFace, partName, applyStrip, propertyLabel, rowScale, sidesTrack, withLock, groupBody, knobRows, madeBody, pathPreview, placeRows, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
+import { asValue, formulaField, type Ui, addPanel, entryFace, partName, applyStrip, layoutChips, propertyLabel, rowScale, sidesTrack, withLock, groupBody, knobRows, madeBody, pathPreview, placeRows, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
 import { switched } from "./compose.ts";
 import type { Placing, Standing } from "./visual-controls.ts";
 import { blendStrip, previewTile, showChosen } from "./blend-section.ts";
@@ -4089,6 +4089,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       body.replaceChildren(toolbar([aim, ...picks]));
       return true;
     }
+    const layouts = [...body.querySelectorAll<HTMLElement>(".layout-chips > .chip")];
+    if (opened === "Layout" && layouts.length > 0 && body.querySelector(".num") === null) {
+      for (const chip of layouts) chip.className = "low-tool worded layout-tool";
+      body.replaceChildren(toolbar(layouts));
+      return true;
+    }
     if (opened === MOTIONS && valued === undefined) {
       const moving = Object.entries(hooks.definition().racks ?? {}).filter((it): it is [string, BehaviourUse] => isBehaviour(it[1]) && (scope === undefined || it[1].on === scope));
       body.replaceChildren(toolbar(moving.map(([rack, use]) => tool(rack, () => go(focus, MOTIONS, rack), icon(expressionIcon(use.behaviour)), "worded"))));
@@ -4750,11 +4756,15 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           const { path: _place, ...unplaced } = level as EntryUse;
           const shape = shapeBody((inner.length > 0 ? level : unplaced) as EntryUse | ShapeMade, linkable(controls, component), remake, `focus:${group}`);
           const knobs = shape ?? (isEntryUse(level) ? knobRows(level, linkable(controls, component), (next) => keep({ ...level, knobs: next }), `focus:${group}`) : madeBody(root as Made, controls, remake, `focus:${group}`));
-          const apply = el("div", "focus-chips", chip(el("span", "", icon("add"), REPEAT_OR_ANIMATE), "Make copies of it in a layout, or give it a motion", () => go({ at: "applying", group, inner }), "add repeats"));
+          // Copies of it, laid out: a view of its own, as what a layout already is has (step 513).
+          const copies = () => layoutChips(level, hooks.registry, (made) => {
+            const refused = setLevel(group, inner, made, `${inner.at(-1) ?? group} laid out`);
+            if (refused === undefined) go(isArrangement(made) ? { at: "step", group, inner, step: (made.steps ?? []).length - 1 } : { at: "group", group, inner });
+          });
           // A component is changed where it is edited: here, only what it is used in.
-          if (its !== undefined) body.append(...takenView(group, inner, level as EntryUse), ...instanceView(group, inner, level as EntryUse, controls, opacity), ...usePlayed(group, inner, level as EntryUse, controls.live), el("div", "focus-tools", allLink(component)), ...(inner.length === 0 ? [section("Layout", apply)] : []));
-          else if (shape === undefined) body.append(section("Layout", knobs, ...along, ...(looksIt ? opacity : []), apply), ...(stroke.length > 0 ? [section("Appearance", ...stroke, ...opacity)] : []), givesView(definition, group, inner, level, controls.live), el("div", "focus-tools", allLink(component)));
-          else body.append(...looked(knobs, ...along, ...(looksIt ? opacity : []), ...(filter ? [] : [apply])), el("div", "focus-tools", allLink(component)));
+          if (its !== undefined) body.append(...takenView(group, inner, level as EntryUse), ...instanceView(group, inner, level as EntryUse, controls, opacity), ...usePlayed(group, inner, level as EntryUse, controls.live), el("div", "focus-tools", allLink(component)), ...(inner.length === 0 ? [section("Layout", copies())] : []));
+          else if (shape === undefined) body.append(section("Layout", knobs, ...along, ...(looksIt ? opacity : []), copies()), ...(stroke.length > 0 ? [section("Appearance", ...stroke, ...opacity)] : []), givesView(definition, group, inner, level, controls.live), el("div", "focus-tools", allLink(component)));
+          else body.append(...looked(knobs, ...along, ...(looksIt ? opacity : [])), ...(filter ? [] : [section("Layout", copies())]), el("div", "focus-tools", allLink(component)));
           break;
         }
         const steps = level.steps ?? [];
@@ -4892,7 +4902,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const root = rootOf(group)!;
         const level = levelOf(root, inner)!;
         const only = focus.only;
-        head.append(crumbs([...trail(definition, group, inner), ...(isArrangement(level) ? [layoutCrumb(group, inner)] : []), { label: only === undefined ? (isArrangement(level) ? "Apply" : REPEAT_OR_ANIMATE) : `copy ${only.map((m) => m + 1).join(", ")}` }]));
+        head.append(crumbs([...trail(definition, group, inner), ...(isArrangement(level) ? [layoutCrumb(group, inner)] : []), { label: only === undefined ? "Apply" : `copy ${only.map((m) => m + 1).join(", ")}` }]));
         body.append(applyStrip(level, ui(group), (made) => {
           // On the copies picked alone: the step added says which (`where`), as one touched while it is open would.
           const added = only !== undefined && isArrangement(made) && isArrangement(level) && (made.steps ?? []).length === (level.steps ?? []).length + 1;
@@ -5537,8 +5547,6 @@ const FACES = "face along";
 const MOTIONS = "Motions";
 /** Under Motions, in place of a motion's name: the ones to add. */
 export const ADD_MOTION = "＋";
-/** What can be done to one thing that is not a group yet, on its button and over the page that opens. */
-const REPEAT_OR_ANIMATE = "Repeat or animate";
 const STATES = "States";
 const VOICE = "Voice";
 /** The views of where a thing is in what holds it, and not of the thing. */

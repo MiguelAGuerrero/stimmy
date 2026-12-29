@@ -562,6 +562,19 @@ export function pathPreview(name: string, registry: Registry, root = { count: 12
 /** Steps whose values the Slots view gives instead, by a curve: those a group has are kept, and no more are offered. */
 const BY_SLOTS = ["oval", "grow", "swell", "alternate", "hues", "fade"];
 
+/** Every layout that can make copies of `root`, one thing that is not a group yet: a touch lays it out. */
+export function layoutChips(root: ArrangementRoot, registry: Registry, apply: (next: ArrangementRoot) => void): HTMLElement {
+  const row = el("div", "apply-row layout-chips");
+  for (const [name, entry] of entriesIn(registry, "place")) {
+    if (entry.former === true || entry.needs !== undefined || BY_SLOTS.includes(name)) continue;
+    const chip = smallButton(name, `Layout: ${entry.about}`, () => apply(applyEntry(root, name, registry)), "chip apply-chip");
+    const preview = pathPreview(name, registry);
+    if (preview !== undefined) chip.prepend(preview);
+    row.append(chip);
+  }
+  return row;
+}
+
 export function applyStrip(root: ArrangementRoot, ui: Ui, apply: (next: ArrangementRoot) => string | undefined, repeat: () => void, instead: (entry: string) => boolean = () => false, some = false): HTMLElement {
   const box = el("div", "apply");
   // For some of its copies (`some`): what changes each, not where they all go or what a touch plays.
