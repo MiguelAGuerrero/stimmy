@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { COMPONENTS, LIBRARY } from "../src/library/index.ts";
 import { componentKind, componentProperties, controlName, expandRepeats, layout, withProperty, type ComponentUse, type EntityDefinition, type Made, type Registry } from "../src/scene/index.ts";
 import { draggedTo, drawnValues, handlesOf, sidesOf, written } from "../web/ui/shape-box.ts";
+import { sidesTrack } from "../web/ui/components.ts";
+import { steady, toFraction } from "../web/ui/number.ts";
 import { measuredRows, shownAs, sizeKey, type MeasuredRow, type Measuring } from "../web/ui/measures.ts";
 
 const near = (a: number, b: number, what = "") => assert.ok(Math.abs(a - b) <= 0.1, `${what}: ${a}, not ${b}`);
@@ -93,4 +95,27 @@ test("a kind's size: a glow's is how far it spreads", () => {
   assert.equal(sizeKey(COMPONENTS.glow!), "spread");
   assert.equal(sizeKey(COMPONENTS.disc!), "radius");
   assert.equal(sizeKey(COMPONENTS.line!), undefined);
+});
+
+test("a width and a height are on one track: the same number is as far along each, whatever each was before", () => {
+  const along = (kind: string, values: Record<string, number>, key: string, free = true) => {
+    const rows = measuredRows(rowsOf(kind, values), { kind: COMPONENTS[kind]!, free });
+    const { scale, track } = sidesTrack(rows, key)!;
+    return Object.fromEntries(rows.filter((row) => row.measure !== undefined).map((row) => [row.label, toFraction(shownAs(row).to(row.base as number), steady(track.key, track.value, scale))]));
+  };
+  // Made at 170, its height taken to 250 and back: each kept the track it had been on.
+  const start = along("disc", { radius: 85 }, "a");
+  assert.equal(start.width, start.height);
+  const taller = along("disc", { radius: 85, tall: 250 / 170 }, "a");
+  assert.equal(taller.width, start.width, "one dragged leaves the other's thumb where it was");
+  assert.ok(taller.height! > taller.width!);
+  assert.deepEqual(along("disc", { radius: 85 }, "a"), start);
+  // One far past the track takes both along.
+  const far = along("disc", { radius: 85, stretch: 10 }, "a");
+  assert.ok(far.width! < 1 && far.height! < start.height!);
+  const back = along("disc", { radius: 85 }, "a");
+  assert.equal(back.width, back.height);
+  const locked = along("disc", { radius: 85 }, "a", false);
+  assert.equal(locked.width, locked.height);
+  assert.equal(sidesTrack(measuredRows(rowsOf("line", {}), { kind: COMPONENTS.line!, free: true }), "b"), undefined);
 });

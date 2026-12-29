@@ -6108,3 +6108,13 @@ Linked, a drive was played by a hold and a tap that nobody had chosen, and only 
 - **At the drawer's middle height** on a phone the list has the value's page while it is open. Once linked, what plays the motion is said under its name, which opens the rest: there is no room for the timeline beside the numbers.
 
 Checked: type check, tests (`test/played-by.test.ts`, `test/over-time.test.ts`, `test/links.test.ts`), build; on an emulated phone (393×852 at both heights, 320×568) and at 1280×800: scale, turn, width, opacity and a colour linked by typing, inputs changed and taken away, undo, settings unfolded with the list open. Not tried on a real phone.
+
+### Step 503: the same number is as far along each slider that measures the same thing (the owner: "some inconsistency with the sliders based on their actual values")
+
+Width and height were both 170 with the lock open, their thumbs at a quarter and a sixth. Their ranges are the same. Each slider kept a track of its own (`steady`, as long from one drag to the next), so one that had once been dragged far stayed longer than the other.
+
+- **A width and a height are on one track** (`sidesTrack`, `web/ui/components.ts`; `track` on a number, `web/ui/number.ts`), as far as the larger needs, and still as steady between drags: a shape's own, a held shape's, a group's over it.
+- **Scale, wide and tall are on one** too, under Transform: each is how many times as large.
+- A flat shape's height is now near its track's start, as it is beside its width: the − and +, the field, and a finger slid below the rail are for the fine end.
+
+Checked: type check, tests (`test/measures.test.ts`), build; on an emulated iPhone 13 and at 1280×800, a circle's height dragged to its end and typed back to 170: both thumbs at 12%, where they had been at 24% and 12%. Not tried on a real phone.
