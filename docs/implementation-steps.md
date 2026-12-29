@@ -6108,3 +6108,15 @@ Linked, a drive was played by a hold and a tap that nobody had chosen, and only 
 - **At the drawer's middle height** on a phone the list has the value's page while it is open. Once linked, what plays the motion is said under its name, which opens the rest: there is no room for the timeline beside the numbers.
 
 Checked: type check, tests (`test/played-by.test.ts`, `test/over-time.test.ts`, `test/links.test.ts`), build; on an emulated phone (393×852 at both heights, 320×568) and at 1280×800: scale, turn, width, opacity and a colour linked by typing, inputs changed and taken away, undo, settings unfolded with the list open. Not tried on a real phone.
+
+### Step 503: a plain group is held by its box (the owner: "transforms on a group don't produce anything")
+
+A plain group, one copy laid out by nothing, was treated as a layout of one point. Its across, down, turn and scale did move what it holds, but the first two values shown, width and height, only set a layout's copies farther apart, so on one copy they did nothing; and with no path to go round it had no box or handles on the scene, and its pictures were empty.
+
+- **Its box is round all it holds** (`roundOf`, `boxNow` in `web/main.ts`), with ✛, ↻ and corners that scale, for a group in a group too. The place pad has it as well.
+- **No width and height** on a plain group (`isPlain`, `web/ui/focus.ts`): scale makes all of it larger. A layout keeps them, and their handles. A width or height set before stays in the data and does nothing, as before.
+- **Its pictures** are of the first shape in it, as another group's are.
+
+Not yet: a group stretched one way only, which needs a frame that can be wider than it is tall.
+
+Checked: type check, tests (`test/group-transform.test.ts`), build, and in a browser at 1440 by 900: a group, a group in a group and a ring, each moved, turned and scaled by its handles; a group's Transform on an emulated phone. Not tried on a real phone.

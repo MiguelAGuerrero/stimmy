@@ -2121,6 +2121,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const it = (compact || rich) && heldIn(row.element) !== undefined ? pictureName(property, row.label) : undefined;
       if (it === undefined || PLACED.has(it)) return it;
       const { shape, face, line } = subjectOf(component);
+      // A plain group is seen as what it holds, but has only its own opacity.
+      if (isPlain(component)) return it === "opacity" ? it : undefined;
       if (shape !== undefined) return it;
       // A layout has the pictures of what its copies can stand for, and those of its line.
       return (face !== undefined && (it === "size" || it === "opacity")) || (line !== undefined && (it === "fill" || it === "stroke")) ? it : undefined;
@@ -2157,6 +2159,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       if (kind === undefined || kind.unseen === true || kind.heard === true) {
         const level = focus.at === "group" ? levelOf(rootOf(focus.group)!, focus.inner ?? []) : undefined;
         if (level === undefined || !isArrangement(level)) return {};
+        // A plain group is drawn as the first shape in it too: its one copy is a dot.
+        const { group, inner = [] } = focus.at === "group" ? focus : { group: "" };
+        const first = isPlain(component) ? Object.keys(components).find((each) => {
+          const { made, kind: its } = components[each]!;
+          const { unseen, heard } = hooks.registry.components?.[its] ?? {};
+          return made === group && unseen !== true && heard !== true && inner.every((name, i) => located(rootOf(group)!, group, each)?.inner[i] === name);
+        }) : undefined;
+        if (first !== undefined) return subjectOf(first);
         const lines = guideOf(level as ArrangementRoot, hooks.registry, 8).filter((line) => line.length > 1);
         return { face: () => copiesFace(level) as SVGElement, ...(lines.length === 0 ? {} : {
           line: lines,
@@ -2608,13 +2618,21 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }
     body.replaceChildren(...(taken === undefined ? [] : [whose(taken)]), alone);
   };
+  /** Whether `component` is where the plain group chosen is: one copy, laid out by nothing. */
+  const isPlain = (component: string): boolean => {
+    if (focus.at !== "group") return false;
+    const { group, inner = [] } = focus;
+    return component === controlName.path(group, inner) && plainGroup(hooks.definition(), { group, inner });
+  };
   /** Where `component` is, and how it is turned and scaled: the first section of every level; none for what is only heard. */
   const transform = (component: string, ui: Ui, more: readonly HTMLElement[] = []): HTMLElement[] => {
     const use = hooks.definition().components?.[component];
     if (use === undefined || kindOf(use).heard === true || kindOf(use).nowhere === true) return [];
     const properties = componentProperties(use, hooks.registry);
     const own = linkable(ui, component);
-    return [folding(el("section", "level-section", ...(["angle", "scale", "wide", "tall", "x", "y"] as const).filter((key) => properties[key]?.section === "transform").map((key) => {
+    // Its width and height set a layout's copies farther apart: a plain group has one, so they would do nothing.
+    const still = isPlain(component) ? ["wide", "tall"] : [];
+    return [folding(el("section", "level-section", ...(["angle", "scale", "wide", "tall", "x", "y"] as const).filter((key) => properties[key]?.section === "transform" && !still.includes(key)).map((key) => {
       const { rest, label } = properties[key]!;
       return own.row!(key, numberControl({
         label: label ?? key,
