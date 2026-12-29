@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>One Layout view</title>
+<meta name="claude:search" content="A pressable phone mockup of a scene editor with one Layout view for a single shape, a curve and copies of a shape. The person picks a ring, spiral, grid, row or none, sets how many, and switches to the shape to change its size and colour. Dark interface, live scene above a drawer.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{color-scheme:dark;--panel:#0d0d15;--raised:#141623;--well:#0b0c13;--line:#23263a;--line2:#2f3350;--text:#e4e6f0;--dim:#a0a6be;--accent:#8a9aff;--on:#2b3157;--path:#f1c76a}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:#050508;color:var(--text);font:15px/1.3 Inter,system-ui,sans-serif}
+body{display:flex;justify-content:center}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+:is(button,input):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#page{width:100%;max-width:430px;height:100%;max-height:844px;display:flex;flex-direction:column;overflow:hidden;padding-top:env(safe-area-inset-top)}
+#starts{flex:none;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px 12px}
+#starts button{min-height:44px;border:1px solid var(--line2);border-radius:10px;font-size:13px;color:var(--dim);line-height:1.15;padding:4px}
+#starts [aria-pressed=true]{border-color:var(--accent);color:#fff}
+#scene{flex:1;min-height:120px;width:100%;background:#000;display:block}
+#drawer{flex:none;height:490px;display:flex;flex-direction:column;background:var(--panel);border-top:1px solid var(--line2);border-radius:20px 20px 0 0;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+#trail{flex:none;height:32px;padding:0 4px;color:var(--accent)}#trail b{color:#fff;font-weight:600}#trail i{color:var(--dim);font-style:normal;margin:0 6px}
+#two{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:var(--well);border-radius:12px;margin-bottom:10px}
+#two button{height:46px;border-radius:9px;display:flex;align-items:center;justify-content:center;gap:9px;color:var(--dim);text-align:left}
+#two svg{width:22px;height:22px;flex:none}#two small{display:block;font-size:12px;color:var(--dim)}#two span{line-height:1.15}
+#two [aria-pressed=true]{background:var(--on);color:#fff}#two [aria-pressed=true] small{color:#c3c9ea}
+#two .empty{border:1px dashed var(--line2);color:var(--accent)}
+#body{flex:1;overflow-y:auto;scrollbar-width:none}
+.kinds{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:6px}
+.kinds button{height:56px;border:1px solid var(--line);border-radius:10px;background:var(--raised);color:var(--dim);font-size:12px;display:grid;justify-items:center;align-content:center;gap:2px}
+.kinds svg{width:26px;height:26px;color:var(--path)}
+.kinds [aria-pressed=true]{border-color:var(--accent);background:var(--on);color:#fff}
+.row{display:grid;grid-template-columns:86px minmax(0,1fr) 54px;align-items:center;gap:12px;height:44px;padding:0 4px}
+.row output{border:1px solid var(--line2);border-radius:8px;height:32px;display:grid;place-items:center;background:var(--well);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--accent)}
+.seg{display:flex;grid-column:2/4;gap:6px}.seg button{flex:1;height:36px;border:1px solid var(--line2);border-radius:9px;color:var(--dim);font-size:14px}.seg [aria-pressed=true]{border-color:var(--accent);color:#fff}
+.say{color:var(--dim);padding:14px 4px}
+#tabs{flex:none;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--line);border-radius:14px;background:var(--raised);padding:4px;margin-top:8px}
+#tabs button{height:50px;border-radius:10px;font-size:12.5px;color:var(--dim);display:grid;justify-items:center;align-content:center;gap:3px}#tabs svg{width:20px;height:20px}
+#tabs [aria-selected=true]{background:var(--on);color:#fff}
+</style>
+</head>
+<body>
+<main id="page">
+<div id="starts"></div>
+<svg id="scene" viewBox="-195 -110 390 220" aria-label="The scene"></svg>
+<section id="drawer"><div id="trail"></div><div id="two"></div><div id="body"></div><div id="tabs" role="tablist"></div></section>
+</main>
+<script>
+const $=s=>document.querySelector(s),T=Math.PI*2;
+// Each layout: where copy i of n sits, the line it follows if it has one, and its own numbers.
+const poly=(f,k=120)=>'M'+Array.from({length:k+1},(_,j)=>f(j/k).map(v=>v.toFixed(1)).join(' ')).join('L');
+const L={
+ none:{name:'None',ic:'<circle cx="13" cy="13" r="5"/>',k:{}},
+ ring:{name:'Ring',k:{radius:[10,100,55]},at:(u,k)=>[k.radius*Math.cos(u*T),k.radius*Math.sin(u*T)],shut:1,ic:'<circle cx="13" cy="13" r="9"/>'},
+ spiral:{name:'Spiral',k:{radius:[20,100,85],turns:[1,6,2]},at:(u,k)=>{const r=k.radius*Math.sqrt(u);return[r*Math.sin(k.turns*T*r/k.radius),-r*Math.cos(k.turns*T*r/k.radius)]},ic:'<path d="M13 13c2-3 5 0 3 3s-8 2-8-3 7-9 12-4 2 13-5 13"/>'},
+ line:{name:'Line',k:{length:[40,340,260]},at:(u,k)=>[(u-.5)*k.length,0],ic:'<path d="M3 13h20"/>'},
+ wave:{name:'Wave',k:{length:[40,340,280],height:[0,90,40]},at:(u,k)=>[(u-.5)*k.length,k.height*Math.sin(u*T)],ic:'<path d="M2 13c4-10 7-10 11 0s7 10 11 0"/>'},
+ curve:{name:'Curve',k:{bend:[0,100,70]},at:(u,k)=>[(u-.5)*280,-k.bend*Math.sin(u*T*.5)*Math.cos(u*4)+20],ic:'<path d="M3 20C8 2 15 24 23 6"/>'},
+ grid:{name:'Grid',k:{columns:[1,8,4],gap:[20,80,48]},pt:(i,n,k)=>{const c=Math.min(k.columns,n),r=Math.ceil(n/c);return[(i%c-(c-1)/2)*k.gap,(Math.floor(i/c)-(r-1)/2)*k.gap]},ic:'<path d="M6 6h.1M13 6h.1M20 6h.1M6 13h.1M13 13h.1M20 13h.1M6 20h.1M13 20h.1M20 20h.1" stroke-width="3.4"/>'},
+ row:{name:'Row',k:{width:[60,360,300]},pt:(i,n,k)=>[((i+.5)/n-.5)*k.width,0],ic:'<rect x="3" y="7" width="5" height="12"/><rect x="10.5" y="7" width="5" height="12"/><rect x="18" y="7" width="5" height="12"/>'},
+ column:{name:'Column',k:{height:[40,210,190]},pt:(i,n,k)=>[0,((i+.5)/n-.5)*k.height],ic:'<rect x="7" y="3" width="12" height="5"/><rect x="7" y="10.5" width="12" height="5"/><rect x="7" y="18" width="12" height="5"/>'},
+ scatter:{name:'Scatter',k:{radius:[20,105,85]},pt:(i,n,k)=>{const h=x=>{const s=Math.sin(x*127.1+3)*43758.5;return s-Math.floor(s)},r=k.radius*Math.sqrt(h(i+1));return[r*Math.cos(h(i+50)*T),r*Math.sin(h(i+50)*T)]},ic:'<path d="M5 9h.1M12 4h.1M20 8h.1M9 15h.1M17 14h.1M22 20h.1M6 21h.1M14 21h.1" stroke-width="3.4"/>'},
+ rose:{name:'Rose',k:{radius:[20,100,85],petals:[2,7,5]},at:(u,k)=>{const a=u*T,r=k.radius*Math.cos(a*k.petals);return[r*Math.cos(a),r*Math.sin(a)]},shut:1,ic:'<path d="M13 13C6 2 20 2 13 13S4 26 2 14s11-1 11-1 13-9 11 1-11-1-11-1"/>'},
+ seeds:{name:'Seeds',k:{spread:[6,26,17]},pt:(i,n,k)=>{const r=k.spread*Math.sqrt(i+.5),a=i*2.39996;return[r*Math.cos(a),r*Math.sin(a)]},ic:'<path d="M13 13h.1M17 10h.1M10 9h.1M9 16h.1M17 17h.1M21 13h.1M13 5h.1M5 12h.1M13 21h.1" stroke-width="3.4"/>'}};
+const S={circle:'<circle cx="13" cy="13" r="8"/>',star:'<path d="M13 3l3 7 7 .6-5.4 4.8 1.7 7.1L13 18.700l-6.300 3.800 1.700-7.100L3 10.600l7-.6z"/>'};
+const I={Transform:'<path d="M10 2v16M2 10h16M7.500 4.500 10 2l2.500 2.500M7.500 15.500 10 18l2.500-2.500M4.500 7.500 2 10l2.500 2.500M15.500 7.500 18 10l-2.500 2.500"/>',Layout:'<circle cx="10" cy="4" r="1.800"/><circle cx="15.500" cy="7" r="1.800"/><circle cx="15.500" cy="13" r="1.800"/><circle cx="10" cy="16" r="1.800"/><circle cx="4.500" cy="13" r="1.800"/><circle cx="4.500" cy="7" r="1.800"/>',Shape:'<path d="m10 2 7 4v8l-7 4-7-4V6z"/>',Appearance:'<path d="M10 2c3 4 5 6.500 5 9.500a5 5 0 0 1-10 0C5 8.500 7 6 10 2z"/>',Motions:'<path d="M2 14h4l3-10 3 12 2-6h4"/>'};
+const svg=(d,v=26)=>`<svg viewBox="0 0 ${v} ${v}" aria-hidden="true">${d}</svg>`;
+const START={
+ 'One circle':{layout:'none',on:'circle',tab:'Layout',side:'on',size:60,hue:220},
+ 'One curve':{layout:'ring',on:null,tab:'Layout',side:'layout',size:14,hue:220},
+ 'Circles on a ring':{layout:'ring',on:'circle',tab:'Layout',side:'layout',size:52,hue:220},
+ 'Stars in a grid':{layout:'grid',on:'star',tab:'Layout',side:'layout',size:16,hue:45}};
+let s,which;
+const start=n=>{which=n;const k={};for(const l in L)k[l]=Object.fromEntries(Object.entries(L[l].k).map(([a,b])=>[a,b[2]]));s={...START[n],n:12,offset:0,face:'as drawn',line:START[n].on?0:6,lineHue:220,k};draw()};
+const has=()=>s.layout!=='none';
+const spot=i=>{const l=L[s.layout],k=s.k[s.layout],u=l.shut?(i/s.n+s.offset/100)%1:Math.min(1,i/Math.max(1,s.n-1));return l.at?l.at(l.shut?u:(s.offset?(u*.999+s.offset/100)%1:u),k):l.pt(i,s.n,k)};
+function scene(){let o='';const l=L[s.layout],k=s.k[s.layout],col=`hsl(${s.hue} 80% 80%)`;
+ if(has()&&l.at){const d=poly(u=>l.at(u,k));if(s.line)o+=`<path d="${d}" stroke="hsl(${s.lineHue} 80% 78%)" stroke-width="${s.line}"/>`;o+=`<path d="${d}" stroke="#f1c76a" stroke-width="1" opacity=".75"/>`}
+ const one=(x,y,a)=>s.on==='star'?`<path transform="translate(${x} ${y}) rotate(${a}) scale(${s.size/11}) translate(-13 -13)" d="${/d="([^"]+)/.exec(S.star)[1]}" fill="${col}" stroke="none"/>`:`<circle cx="${x}" cy="${y}" r="${s.size}" stroke="${col}" stroke-width="2.200"/>`;
+ if(s.on)for(let i=0;i<(has()?s.n:1);i++){const[x,y]=has()?spot(i):[0,0];const a=!has()||s.face==='as drawn'?0:Math.atan2(y,x)*360/T+(s.face==='outward'?90:180);o+=one(x,y,a);if(has()&&s.side==='layout')o+=`<circle cx="${x}" cy="${y}" r="2.500" fill="#f1c76a" stroke="none"/>`}
+ $('#scene').innerHTML=o}
+const R={};const row=(name,min,max,get,set)=>{R[name]=[get,set];return `<label class="row"><span>${name}</span><input type="range" data-r="${name}" min="${min}" max="${max}" value="${get()}"><output>${get()}</output></label>`};
+function draw(){
+ $('#starts').innerHTML=Object.keys(START).map(n=>`<button data-start="${n}" aria-pressed="${n===which}">${n}</button>`).join('');
+ const onLayout=s.side==='layout'||s.tab==='Layout',both=has()&&s.on;
+ $('#trail').innerHTML=`Scene 1<i>›</i>${both?`${s.on}s<i>›</i>`:`${s.on??L[s.layout].name.toLowerCase()}<i>›</i>`}<b>${s.tab}</b>`;
+ // The two halves: the layout, and what is on it.
+ $('#two').hidden=false;$('#two').style.display=both||s.tab==='Layout'?'':'none';
+ $('#two').innerHTML=`<button data-side="layout" aria-pressed="${onLayout}">${svg(L[s.layout].ic)}<span>Layout<small>${L[s.layout].name.toLowerCase()}</small></span></button>`+(s.on?`<button data-side="on" aria-pressed="${!onLayout}">${svg(S[s.on])}<span>${s.on}<small>${has()?`all ${s.n}`:'just one'}</small></span></button>`:`<button class="empty" data-put="1"><span>＋ Put something on it</span></button>`);
+ let b='';
+ if(s.tab==='Layout'){
+  b=`<div class="kinds">${Object.entries(L).map(([id,l])=>`<button data-l="${id}" aria-pressed="${id===s.layout}" ${id==='none'&&!s.on||!s.on&&!l.at?'disabled style="opacity:.3"':''}>${svg(l.ic)}${l.name}</button>`).join('')}</div>`;
+  if(has()&&s.on)b+=row('how many',1,40,()=>s.n,v=>s.n=v);
+  if(has())for(const[a,[lo,hi]]of Object.entries(L[s.layout].k))b+=row(a,lo,hi,()=>s.k[s.layout][a],v=>s.k[s.layout][a]=v);
+  if(both&&L[s.layout].at)b+=row('offset',0,100,()=>s.offset,v=>s.offset=v);
+  if(both)b+=`<div class="row"><span>facing</span><div class="seg">${['as drawn','outward','along'].filter(f=>f!=='along'||L[s.layout].at).map(f=>`<button data-face="${f}" aria-pressed="${f===s.face}">${f}</button>`).join('')}</div></div>`;
+  if(!has())b+=`<p class="say">Pick a layout to make copies of this ${s.on}. None takes it back to one.</p>`;
+ }else if(s.tab==='Shape')b=row('size',4,90,()=>s.size,v=>s.size=v);
+ else if(s.tab==='Appearance')b=s.side==='layout'&&has()?row('line width',0,30,()=>s.line,v=>s.line=v)+row('line hue',0,360,()=>s.lineHue,v=>s.lineHue=v):row('hue',0,360,()=>s.hue,v=>s.hue=v);
+ else b=`<p class="say">${s.tab} stays as it is today.</p>`;
+ $('#body').innerHTML=b;
+ const tabs=both?(onLayout?['Transform','Layout','Appearance','Motions']:['Transform','Shape','Appearance','Motions']):s.on?['Transform','Shape','Appearance','Layout','Motions']:['Transform','Layout','Appearance','Motions'];
+ $('#tabs').innerHTML=tabs.map(t=>`<button role="tab" data-t="${t}" aria-selected="${t===s.tab}">${svg(I[t],20)}${t}</button>`).join('');
+ scene()}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
+ if(d.start)return start(d.start);
+ if(d.l){const was=has();s.layout=d.l;if(!was&&has()){s.side='layout';s.size=Math.min(s.size,34)}if(!has())s.side='on'}
+ if(d.side==='layout'){s.side='layout';s.tab='Layout'}
+ if(d.side==='on'){s.side='on';s.tab='Shape'}
+ if(d.put){s.on='circle'}
+ if(d.face)s.face=d.face;
+ if(d.t){s.tab=d.t;if(!(has()&&s.on))s.side=s.on&&d.t!=='Layout'?'on':'layout'}
+ draw()});
+document.addEventListener('input',e=>{const r=e.target.dataset.r;if(!r)return;R[r][1](+e.target.value);e.target.nextElementSibling.textContent=e.target.value;scene();const c=$('#two [data-side=on] small');if(c&&has())c.textContent=`all ${s.n}`});
+start('Circles on a ring');
+</script>
+</body>
+</html>
