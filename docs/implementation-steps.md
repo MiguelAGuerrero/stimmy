@@ -6173,7 +6173,25 @@ Not yet: one with voices or states, or with something in its slots, is still cha
 
 Checked: type check, tests (`test/in-place.test.ts`), build; on an emulated iPhone 13, one in a row and one by itself opened, a shape and a motion added, undone, redone, reloaded, the main deleted, Edit alone inside it; and at 1400×850. Not tried on a real phone.
 
-### Step 509: a component's pictures (the owner: "It seems like the preview is breaking for components")
+### Step 509: the plus under a shape says what it does (the owner: "The add button here is very ambiguous")
+
+A shape's Shape section ended in a bare ＋ under the lock, which opened a page called Apply: layouts that make copies of the shape, turns, variations and motions.
+
+- **Repeat or animate** is on the button, in words, on a line of its own under the size, and is the title of the page it opens (`REPEAT_OR_ANIMATE`, `web/ui/focus.ts`). On a phone's row of pictures it is a tile with its ＋ over its words. For one of a library's compositions, or a component, the same button is under Layout. What it does is as before.
+
+Checked: type check, tests, build; at 1280×800 and on emulated phones (390×844 and 320×568, the drawer at its middle and highest): a solid ring added, the button pressed, a ring of twelve made from it. Not tried on a real phone.
+
+### Step 510: what is set on a group is what all in it defaults to (the owner: "have it so group properties cascade if they're set. For example, if I make a group and I set the red property, all of the components will default to that property"; "But nothing is set by default")
+
+- **A group's Appearance** has a fill, a stroke, a shadow and corners, those that something in it can have. None is set: each is dimmed, says "not set", and shows what the first shape has. Set, it is the group's (`Arrangement.hands`, `src/scene/arrange.ts`), and every shape in it, however deep, takes it unless it has its own. The nearest group that says wins. "Clear fill colour" takes it back. A motion may move it as any value. The line of a plain group's own path, which has nowhere to go, is no longer offered there.
+- **What nobody chose gives way.** Each shape added is given a hue of its own (`hued`), and a solid ring comes with a stroke: those are kept beside the shape as what it started with (`ShapeMade.starts`), and count as its own only once changed. One added before this is known by its hue, among those `hued` gives, when its group is first given something. Only a group's word goes over them, never a layout's step, so no scene made before looks different until a group's value is set.
+- **In a shape**, a value from its group says so ("from group"). Changed, it is the shape's own, a colour's hue, lightness and vividness each by itself; "Use group's fill colour" gives it back. A stroke, a fill or a shadow set to 0 is its own too: off, whatever the group says.
+- A hollow ring is seen by its stroke, so a group's fill does not colour it: its stroke colour does.
+- Not yet: size and shape are not handed down; the unseen points that hold things in some of the example scenes (`pivot`) hand nothing down; a layout still does it with steps (`colour`, `outline`, `shadow`), unless it was a group that said something first.
+
+Checked: type check, tests (`test/hands.test.ts`), build, and on an emulated iPhone 13 (the drawer at its middle and highest) and at 1280×800: a group set red, a shape in it given its own colour and given back. Not tried on a real phone.
+
+### Step 511: a component's pictures (the owner: "It seems like the preview is breaking for components")
 
 - **Its Blend pictures**: to be blended as one, a copy of a group is held by a component of its own, and what it holds is placed in that. The pictures were drawn from the entity that runs, which has none, so where each copy is was counted twice: they were cut off, or black. Now each is the entity as it runs, blended otherwise (`reblended`, `web/ui/blend-section.ts`), and is cut round it as it is when drawn, so they are right just after a mode is chosen too (`inSmall`, `web/main.ts`).
 - **Its shapes' values** have the pictures, the width and height in pixels, the lock and the colour's field that any shape's have. The shape chosen in an instance is no component of the entity's; it stands as one in the drawer (`standsFor`, `web/ui/focus.ts`), and a change goes to the instance's own values.

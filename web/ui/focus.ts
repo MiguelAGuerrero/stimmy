@@ -84,7 +84,7 @@ import type { StatesAt } from "./states.ts";
 import { copiesOf, PLAYED_MOTIONS, playing, withPlayed, type Heard, type Played } from "./reach.ts";
 import { givenPage, givenTile, LOOK_OF, pictureOf, withGiven, type PlayedHooks } from "./slots.ts";
 import { slotPictures } from "./slot-pictures.ts";
-import { expandRepeats, heldValues, withHeldValue, partShapes, withSets, isCurve, linedBy, isBehaviour, type BehaviourUse, ARRANGEMENT_BUDGET, blendOf, layerLook, layout, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, valuesTaken, type Formula, type Scope, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, guideOf, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step, type Given, type Spot } from "../../src/scene/index.ts";
+import { expandRepeats, HANDED, handedAt, takenHere, unchosenFor, type Handed, heldValues, withHeldValue, partShapes, withSets, isCurve, linedBy, isBehaviour, type BehaviourUse, ARRANGEMENT_BUDGET, blendOf, layerLook, layout, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, valuesTaken, type Formula, type Scope, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, guideOf, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step, type Given, type Spot } from "../../src/scene/index.ts";
 import { BLENDS, THROUGH } from "../../src/library/index.ts";
 
 export type Focus =
@@ -1386,6 +1386,31 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     };
   };
   type Taken = NonNullable<ReturnType<typeof takenFrom>>;
+  /** Where the value `key` ("<component>.<name>", a colour by its own) is from, where that is not plain: a group's that is not set, or a shape's that a group round it gives. */
+  const originOf = (key: string): string | undefined => {
+    const name = key.slice(key.indexOf(".") + 1);
+    const has = (its: object) => Object.hasOwn(its, name.replace(HANDED, "")) || ["l", "c", "h"].some((channel) => Object.hasOwn(its, `${name.replace(HANDED, "")}.${channel}`));
+    if (name.startsWith(HANDED)) {
+      const level = focus.at === "group" ? levelOf(rootOf(focus.group)!, focus.inner ?? []) : undefined;
+      return level === undefined || !isArrangement(level) || has(level.hands ?? {}) || links().tags(key).length > 0 ? undefined : "not set";
+    }
+    if (focus.at !== "held" || focus.over !== undefined) return undefined;
+    const root = rootOf(focus.group);
+    const held = root === undefined ? undefined : madeAt(root, [...(focus.inner ?? []), focus.key]);
+    if (held === undefined || isHole(held)) return undefined;
+    const its = takenHere(held, handedAt(root!, [...(focus.inner ?? []), focus.key]), hooks.registry);
+    // A colour with any of its three its own is its own.
+    return its !== undefined && has(its.taken) && !has(Object.fromEntries(its.own.map((one) => [one, true]))) ? `from ${focus.inner?.at(-1) ?? focus.group}` : undefined;
+  };
+  /** `tile`, saying where its value is from (`originOf`). */
+  const withOrigin = <T extends HTMLElement>(tile: T, key: string): T => {
+    const from = originOf(key);
+    if (from === undefined) return tile;
+    tile.classList.toggle("not-set", from === "not set");
+    (tile.querySelector("small") ?? tile.querySelector(".knob-name"))?.append(el("span", "slot-from", ` ${from}`));
+    tile.setAttribute("aria-label", `${tile.getAttribute("aria-label") ?? ""}, ${from}`.replace(/^, /, ""));
+    return tile;
+  };
   /** Whose a value is, the layout's or its own: a choice of the two. */
   const whose = ({ from, own, setOwn }: Taken): HTMLElement => el("div", "slot-chips", ...([[from, false], ["own", true]] as const).map(([label, its]) => {
     const b = el("button", `focus-chip${its === own ? " on" : ""}`, label);
@@ -2137,6 +2162,14 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     b.addEventListener("click", () => void edit(held.reduce((next, key) => withProperty(next, key, { rest: said.get(key)! }, hooks.registry), hooks.definition())));
     return [b];
   };
+  /** The chip of `view` that lets go of the value `key` (a group's, set; or a shape's own, over its group's), for the value's own page. */
+  const letGo = (view: HTMLElement, key: string): HTMLElement[] => {
+    const name = key.slice(key.indexOf(".") + 1).replace(HANDED, "").replace(/\.[lch]$/, "");
+    const its = [...view.querySelectorAll<HTMLElement>(".hands-said > [data-of]")].find((it) => it.dataset.of === name);
+    if (its === undefined) return [];
+    its.classList.add("let-go");
+    return [its];
+  };
   /** A section by its values, and over them which of an instance's shapes they are of: not over one gone into. */
   const byValue = (view: HTMLElement, name: string, trail: readonly Crumb[]) => {
     const tops = [...view.querySelectorAll<HTMLElement>(":scope > :is(.instance-shapes, .instance-own)")];
@@ -2209,7 +2242,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         tile.element.classList.add("fx-tile");
         tile.element.querySelector("b")!.textContent = formula;
       }
-      return tile.element;
+      return withOrigin(tile.element, row.key);
     };
     const colourTile = (prefix: string, label: string) => {
       const taken = takenFrom(prefix);
@@ -2219,7 +2252,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       tile.setAttribute("aria-label", label);
       tile.style.setProperty("--swatch", oklchToHex(colourOf(prefix)));
       tile.addEventListener("click", () => go(focus, name, prefix));
-      return tile;
+      return withOrigin(tile, prefix);
     };
     /** At the drawer's usual height on a phone, values are pictures in a row swiped along (ui/value-pictures.ts); taller, a slider each. */
     const compact = upright.matches && !rich && !bare;
@@ -2348,7 +2381,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         else status.textContent = links().link(its[0]!.key) ?? "";
       });
       for (const row of its) following.set(row.key, picture.now);
-      return tile;
+      return withOrigin(tile, its[0]!.key);
     };
     /** `tile` with the button that links what it shows, at its corner: lit in the colour of what moves it, where something does. */
     const linking = (tile: HTMLElement, rows: readonly ValueRow[], label: string): HTMLElement => {
@@ -2448,6 +2481,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         b.classList.toggle("moved", mover !== undefined);
         if (mover !== undefined) b.style.setProperty("--c", mover.colour);
         b.classList.toggle("said", rows.some((row) => isSaid(row.key)));
+        const from = key === OF_ALL ? undefined : originOf(key);
+        // Narrow, a tab has no room to say it: it is dimmed, and named so.
+        if (from !== undefined) b.setAttribute("aria-label", `${label}, ${from}`);
+        b.classList.toggle("not-set", from === "not set");
         const last = picture === undefined ? undefined : dragsPicture(b, picture.element, picture.take);
         if (picture !== undefined) following.set(pictured!.key, picture.now);
         b.addEventListener("click", (event) => {
@@ -2502,7 +2539,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       if (open === undefined) {
         for (const row of [...theirs, ...[...colours.values()].flatMap(({ rows }) => Object.values(rows))]) row.element.remove();
         view.prepend(room);
-      } else view.replaceChildren(room);
+      } else view.replaceChildren(...view.querySelectorAll(":scope > .hands-said"), room);
       return true;
     };
     /** A value's row; what its layout gives it, where it is the layout's. */
@@ -2566,7 +2603,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const pad = el("div", "value-colour", areas.field, areas.strip);
       pad.setAttribute("role", "group");
       pad.setAttribute("aria-label", `${hue.label}: hue across, lightness down, how vivid below`);
-      body.replaceChildren(...(taken === undefined ? [] : [whose(taken)]), el("div", "value-alone", pad, ...unsaid(["l", "c", "h"].map((channel) => `${prefix}.${channel}`)), el("div", "value-tiles", ...(["l", "c", "h"] as const).map((channel) => tileOf({ ...hue.rows[channel], label: { l: "lightness", c: "chroma", h: "hue" }[channel] })))));
+      body.replaceChildren(...(taken === undefined ? [] : [whose(taken)]), el("div", "value-alone", pad, ...unsaid(["l", "c", "h"].map((channel) => `${prefix}.${channel}`)), ...letGo(view, prefix), el("div", "value-tiles", ...(["l", "c", "h"] as const).map((channel) => tileOf({ ...hue.rows[channel], label: { l: "lightness", c: "chroma", h: "hue" }[channel] })))));
       return;
     }
     const k = all.findIndex(({ key }) => key === valued);
@@ -2680,7 +2717,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     it.element.before(spot);
     const written = hooks.expression?.view(heldBy(it.key), it.element, links(), picking, measures.get(it.key));
     if (written !== undefined) lively = written.now;
-    const alone = el("div", "value-alone", written?.element ?? it.element, ...(written?.under ?? []), ...unsaid([it.key]));
+    const alone = el("div", "value-alone", written?.element ?? it.element, ...(written?.under ?? []), ...unsaid([it.key]), ...letGo(view, it.key));
     // A motion's settings unfolded need the page to themselves.
     const staying = held?.key === it.key && written?.element.querySelector(".fx-open") == null ? held : undefined;
     if (picked === it.key) {
@@ -2797,6 +2834,64 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         set: (value, final) => (final || ui.live ? edit(withProperty(hooks.definition(), `${component}.${key}`, { rest: value }, hooks.registry)) : undefined),
       }));
     });
+  };
+  /** A value a group hands down, as its rows are named: "fill colour hue", "stroke width". */
+  const handedLabel = (key: string, spec: { readonly label?: string }): string => propertyLabel(key, spec, { fill: "fill colour", stroke: "stroke colour", shadow: "shadow colour" });
+  /** Those of `keys` a person takes for one value: a colour's three are the colour. */
+  const handedParts = (keys: readonly string[]): { readonly label: string; readonly keys: string[] }[] => {
+    const out = new Map<string, string[]>();
+    for (const key of keys) {
+      const colour = /^(.+)\.[lch]$/.exec(key)?.[1];
+      const label = colour !== undefined ? `${colour} colour` : Object.values(hooks.registry.components ?? {}).map(({ properties }) => properties[key]?.label).find((it) => it !== undefined) ?? key;
+      out.set(label, [...(out.get(label) ?? []), key]);
+    }
+    return [...out].map(([label, its]) => ({ label, keys: its }));
+  };
+  /** What a group says for all in it (its fill, its stroke, its shadow): nothing until one is set, and each a touch away from saying nothing again. */
+  const handsOf = (group: string, inner: readonly string[], level: Arrangement, component: string, ui: Ui): HTMLElement[] => {
+    const use = hooks.definition().components?.[component];
+    if (use === undefined) return [];
+    const properties = Object.entries(componentProperties(use, hooks.registry)).filter(([key]) => key.startsWith(HANDED));
+    if (properties.length === 0) return [];
+    const said = Object.keys(level.hands ?? {});
+    const all = Object.fromEntries(properties);
+    const own = linkable(ui, component);
+    const rows = properties.filter(([, spec]) => spec.with === undefined || (all[spec.with]?.rest ?? 0) > 0 || wantsPart(spec.with.slice(HANDED.length))).map(([key, spec]) => {
+      const label = handedLabel(key.slice(HANDED.length), spec);
+      const row = own.row!(key, numberControl({
+        label,
+        value: spec.rest,
+        scale: spec.range ?? (spec.type === "angle" ? { min: 0, max: 360 } : { min: 0, max: 1 }),
+        home: spec.rest,
+        key: `level:${component}.${key}`,
+        head: [el("span", "knob-name", label)],
+        set: (value, final) => (final || ui.live ? edit(withProperty(hooks.definition(), `${component}.${key}`, { rest: value }, hooks.registry)) : undefined),
+      }));
+      row.classList.toggle("unsaid-row", !said.includes(key.slice(HANDED.length)));
+      return row;
+    });
+    const chips = handedParts(said).map(({ label, keys }) => {
+      const drop = chip(`Clear ${label}`, `Stop setting ${label} for the group`, () => {
+        const { hands = {}, ...rest } = level;
+        const left = Object.entries(hands).filter(([key]) => !keys.includes(key));
+        void setLevel(group, inner, { ...rest, ...(left.length === 0 ? {} : { hands: Object.fromEntries(left) }) } as ArrangementRoot);
+      }, "small");
+      drop.append(icon("reset"));
+      drop.dataset.of = keys[0]!.replace(/\.[lch]$/, "");
+      return drop;
+    });
+    return [...(chips.length === 0 ? [] : [el("div", "focus-chips instance-own hands-said scroll-x", ...chips)]), ...rows];
+  };
+  /** Of a shape in a group that says something: a chip for each value it has its own of, to take the group's instead. */
+  const ownOver = (held: EntryUse | ShapeMade, handed: Handed, set: (next: Made) => string | undefined, from: string): HTMLElement[] => {
+    const own = takenHere(held, handed, hooks.registry)?.own ?? [];
+    if (own.length === 0) return [];
+    return [el("div", "focus-chips instance-own hands-said scroll-x", ...handedParts(own).map(({ label, keys }) => {
+      const back = chip(`Use group's ${label}`, `Take ${label} from ${from}`, () => void set(unchosenFor(held, keys)), "small");
+      back.append(icon("reset"));
+      back.dataset.of = keys[0]!.replace(/\.[lch]$/, "");
+      return back;
+    }))];
   };
   /** Whether how `component` blends can be chosen: it is seen, by itself or in what it holds. */
   const blends = (component: string): boolean => {
@@ -4602,6 +4697,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const opacity = opacityOf(component, controls);
         // A line along its path is how the group looks: with its blend and opacity.
         const stroke = at === undefined ? strokeOf(component, controls, guideOf(level as ArrangementRoot, hooks.registry).some((line) => line.length > 3 && Math.hypot(line[0]!.x - line.at(-1)!.x, line[0]!.y - line.at(-1)!.y) < 0.5)) : [];
+        // Of a group and nothing more, how it looks is what it says for all in it: it has no line of its own to draw.
+        const hands = at === undefined && isArrangement(level) ? handsOf(group, inner, level, component, controls) : [];
+        if (hands.length > 0 && plainGroup(definition, { group, inner })) stroke.splice(0, stroke.length, ...hands);
+        else stroke.push(...hands);
         const filter = filters(component);
         if (filter) actions = [];
         const edge = edgeOf(definition, inner.length === 0 ? { key: group } : { in: { group, inner: inner.slice(0, -1) }, key: inner.at(-1)! });
@@ -4617,7 +4716,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           const { path: _place, ...unplaced } = level as EntryUse;
           const shape = shapeBody((inner.length > 0 ? level : unplaced) as EntryUse | ShapeMade, linkable(controls, component), remake, `focus:${group}`);
           const knobs = shape ?? (isEntryUse(level) ? knobRows(level, linkable(controls, component), (next) => keep({ ...level, knobs: next }), `focus:${group}`) : madeBody(root as Made, controls, remake, `focus:${group}`));
-          const apply = el("div", "focus-chips", chip("＋", "Apply a layout, a turn, a variation or a motion to it", () => go({ at: "applying", group, inner }), "add"));
+          const apply = el("div", "focus-chips", chip(el("span", "", icon("add"), REPEAT_OR_ANIMATE), "Make copies of it in a layout, or give it a motion", () => go({ at: "applying", group, inner }), "add repeats"));
           // A component is changed where it is edited: here, only what it is used in.
           if (its !== undefined) body.append(...takenView(group, inner, level as EntryUse), ...instanceView(group, inner, level as EntryUse, controls, opacity), ...usePlayed(group, inner, level as EntryUse, controls.live), el("div", "focus-tools", allLink(component)), ...(inner.length === 0 ? [section("Layout", apply)] : []));
           else if (shape === undefined) body.append(section("Layout", knobs, ...along, ...(looksIt ? opacity : []), apply), ...(stroke.length > 0 ? [section("Appearance", ...stroke, ...opacity)] : []), givesView(definition, group, inner, level, controls.live), el("div", "focus-tools", allLink(component)));
@@ -4759,7 +4858,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const root = rootOf(group)!;
         const level = levelOf(root, inner)!;
         const only = focus.only;
-        head.append(crumbs([...trail(definition, group, inner), ...(isArrangement(level) ? [layoutCrumb(group, inner)] : []), { label: only === undefined ? "Apply" : `copy ${only.map((m) => m + 1).join(", ")}` }]));
+        head.append(crumbs([...trail(definition, group, inner), ...(isArrangement(level) ? [layoutCrumb(group, inner)] : []), { label: only === undefined ? (isArrangement(level) ? "Apply" : REPEAT_OR_ANIMATE) : `copy ${only.map((m) => m + 1).join(", ")}` }]));
         body.append(applyStrip(level, ui(group), (made) => {
           // On the copies picked alone: the step added says which (`where`), as one touched while it is open would.
           const added = only !== undefined && isArrangement(made) && isArrangement(level) && (made.steps ?? []).length === (level.steps ?? []).length + 1;
@@ -4852,7 +4951,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         if (chosen === undefined) body.append(...inSlot(group, [...inner, key]));
         const component = chosen !== undefined ? controlName.over(group, inner, key, chosen) : isShape ? controlName.each(group, inner, key) : controlName.path(group, [...inner, key]);
         scope = component;
-        const ui_ = linkable(ui(group), component);
+        const handed = handedAt(root, [...inner, key]);
+        const ui_ = { ...linkable(ui(group), component), handed: chosen === undefined ? takenHere(held as Made, handed, hooks.registry)?.taken ?? {} : {} };
         const opacity = opacityOf(component, ui(group));
         if (chosen === undefined) {
           // The copy touched, by itself: what it shows and where from, and a group of it alone.
@@ -4869,6 +4969,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           else if (placed !== undefined) body.append(section("Transform", ...placed.transform), section("Layout", madeBody(held as Made, ui_, (next) => setHeld(next), path_)), section("Appearance", ...placed.opacity));
           else if (its !== undefined) body.append(...takenView(group, [...inner, key], held as EntryUse), ...transform(component, ui(group), []), ...instanceView(group, [...inner, key], held as EntryUse, ui(group), opacity));
           else body.append(...transform(component, ui(group), shape === undefined ? opacity : []), ...(shape === undefined ? [section("Layout", madeBody(held as Made, ui_, (next) => setHeld(next), path_))] : looked(shape, ...opacity)));
+          if (its === undefined && shape !== undefined && !stands) sections.find(({ name }) => name === "Appearance")?.element.prepend(...ownOver(held, handed, setHeld, heldLabel(inner.at(-1) ?? group, level, hooks.registry)));
           body.append(el("div", "focus-tools", allLink(component)));
           break;
         }
@@ -5402,6 +5503,8 @@ const FACES = "face along";
 const MOTIONS = "Motions";
 /** Under Motions, in place of a motion's name: the ones to add. */
 export const ADD_MOTION = "＋";
+/** What can be done to one thing that is not a group yet, on its button and over the page that opens. */
+const REPEAT_OR_ANIMATE = "Repeat or animate";
 const STATES = "States";
 const VOICE = "Voice";
 /** The views of where a thing is in what holds it, and not of the thing. */
