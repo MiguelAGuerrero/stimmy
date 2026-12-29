@@ -6139,6 +6139,28 @@ Not yet: a group stretched one way only, which needs a frame that can be wider t
 
 Checked: type check, tests (`test/group-transform.test.ts`), build, and in a browser at 1440 by 900: a group, a group in a group and a ring, each moved, turned and scaled by its handles; a group's Transform on an emulated phone. Not tried on a real phone.
 
+### Step 506: a voice is listed under what it is on (the owner: "the voice isn't properly grouped with it's parent")
+
+A voice was at the end of the list, whatever it was on, and stayed there when that went into a group.
+
+- **A row under its shape or group**, indented as a mask is, on a desktop and on a phone (`voicesUnder`, `web/ui/focus.ts`; `voicedLayer`, `web/ui/layer-edits.ts`). It goes where that goes: dragged, put in a group or taken out of one. Only the list changed: what a voice is on was kept rightly before.
+- **The trail goes through it**: solid ring › solid ring voice, and ‹ goes back to the ring.
+- The whole entity's own voice is still at the end, on nothing in the list.
+
+Checked: type check, tests (`test/layers-panel.test.ts`), build, and at 1280×800 and on an emulated phone (390×844): voices on a shape, on a group and on a shape in one; the shape dragged, grouped and removed. Not tried on a real phone.
+
+### Step 507: several layers chosen together on a desktop, and grouped (the owner: "There doesn't seem to be a way to multi-select on desktop to group things"; "hovering over the group button causes a layout shift and produces more buttons")
+
+Only one layer could be chosen, and grouped by itself for others to be dragged in.
+
+- **Shift-click in Layers** chooses all from the one chosen to the row pressed; **Ctrl- or ⌘-click** puts one more in or takes it out. In the scene any of the three puts what is touched in or out: the layer beside the one chosen, however deep in it the touch was (`also`, `web/ui/focus.ts`). Escape, or a plain press, lets go of them.
+- **Several chosen** have a box each in the scene, and the panel at the right says which they are, with Group and Remove, in place of one's values and handles. Ctrl or ⌘ G groups, one or several; Delete removes them all; each is one undo.
+- **The group** goes where the front one was, its layers in their order, each where it was seen (`groupedAll`, `web/ui/layer-edits.ts`; `grouped` is that of one). One clipped goes only with what it is clipped to; those of different entities, and a built-in scene's own components, cannot be grouped, and it says which.
+- **Nothing on a row moves as it is pointed at.** Make a component, Group, Remove and the library's Update or Publish left the rows for a bar under the list, always there, greyed where they do not apply. The grip lies over the end of the name. A phone's list is as it was.
+- Not built: several moved together without a group, by dragging or the arrows; several chosen by touch on a tablet.
+
+Checked: type check, tests (`test/layers-panel.test.ts`), build, and in a browser at 1280×800: chosen by each key in the list and the scene, grouped, removed, undone, and every button's place compared before and while hovered; opened at 1024×768 and 390×844.
+
 ### Step 508: what is set on a group is what all in it defaults to (the owner: "have it so group properties cascade if they're set. For example, if I make a group and I set the red property, all of the components will default to that property"; "But nothing is set by default")
 
 - **A group's Appearance** has a fill, a stroke, a shadow and corners, those that something in it can have. None is set: each is dimmed, says "not set", and shows what the first shape has. Set, it is the group's (`Arrangement.hands`, `src/scene/arrange.ts`), and every shape in it, however deep, takes it unless it has its own. The nearest group that says wins. "Clear fill colour" takes it back. A motion may move it as any value. The line of a plain group's own path, which has nowhere to go, is no longer offered there.

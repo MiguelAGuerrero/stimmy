@@ -31,6 +31,7 @@ import { HOLD_AFTER, attachGestures, createDoubles, startDrag } from "./ui/gestu
 import { attachSurfaces } from "./ui/surfaces.ts";
 import { attachShell, PHONE } from "./ui/shell.ts";
 import { DESK, WIDE } from "./room.ts";
+import type { Pointed } from "./ui/layers-panel.ts";
 import type { TempoHooks } from "./ui/tempo-control.ts";
 import { attachTransport, clock } from "./ui/transport.ts";
 import { STEP, stepsFor } from "./stepper.ts";
@@ -2045,41 +2046,49 @@ function reachNow(name: string): number {
 // entity, over the canvas, so a touch shows what it chose (32.4).
 const selectionMark = Object.assign(document.createElement("div"), { className: "selection-mark", hidden: true });
 /** What the list in the drawer points at, the row in its band (ui/layers-panel.ts), and the box drawn round it in the scene. */
-let pointed: { readonly entity?: string | undefined; readonly only?: ReadonlySet<string> | undefined } | undefined;
+let pointed: Pointed | undefined;
 const pointMark = Object.assign(document.createElement("div"), { className: "point-mark", hidden: true });
 let pointShown = "";
+/** The boxes of several things pointed at together, past the first. */
+const moreMarks: HTMLElement[] = [];
 function markPointed(): void {
-  const name = pointed?.entity ?? selected;
-  const live = world.entities[name];
-  const at = world.placed[name];
-  // One box round all of what is pointed at: a group's copies together, never a box on each, which would bury them.
-  let box: Box | undefined;
-  if (pointed !== undefined && live !== undefined && at !== undefined && shell.mode === "edit" && shell.showing("scene") && !listening() && name !== world.root && shownInScene(name)) {
-    if (pointed.only === undefined) box = round(at.x, at.y, reachNow(name) || 24);
-    else {
-      const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
-      const members = new Set([...pointed.only].filter((component) => places[component] !== undefined && (!isUnseen(live.definition.components?.[component]?.kind ?? "") || drawsLine(live, component))));
-      if (members.size > 0) {
-        const all = filled(live, { id: name, members }, places).reduce(joined);
-        // Something flat or gone small still has a box to see.
-        const [x, y] = [at.x + (all.left + all.right) / 2, at.y + (all.top + all.bottom) / 2];
-        const [w, h] = [Math.max(8, (all.right - all.left) / 2), Math.max(8, (all.bottom - all.top) / 2)];
-        box = { left: x - w, right: x + w, top: y - h, bottom: y + h };
-      }
-    }
-  }
+  sceneView.classList.toggle("several", pointed?.each !== undefined);
+  const boxes = (pointed === undefined ? [] : pointed.each ?? [pointed]).flatMap((it) => pointedBox(it) ?? []);
   const centre = origin();
   const zoom = viewScale();
-  const placed = box === undefined ? undefined : [centre.x + box.left * zoom - 3, centre.y + box.top * zoom - 3, (box.right - box.left) * zoom + 6, (box.bottom - box.top) * zoom + 6].map(Math.round);
-  const key = placed?.join(" ") ?? "";
+  const placed = boxes.map((box) => [centre.x + box.left * zoom - 3, centre.y + box.top * zoom - 3, (box.right - box.left) * zoom + 6, (box.bottom - box.top) * zoom + 6].map(Math.round));
+  const key = placed.map((box) => box.join(" ")).join();
   if (key === pointShown) return;
   pointShown = key;
-  pointMark.hidden = placed === undefined;
-  if (placed === undefined) return;
-  const [x, y, w, h] = placed;
-  pointMark.style.width = `${w}px`;
-  pointMark.style.height = `${h}px`;
-  pointMark.style.transform = `translate(${x}px, ${y}px)`;
+  while (moreMarks.length < placed.length - 1) {
+    const mark = pointMark.cloneNode() as HTMLElement;
+    moreMarks.push(mark);
+    pointMark.after(mark);
+  }
+  [pointMark, ...moreMarks].forEach((mark, k) => {
+    mark.hidden = placed[k] === undefined;
+    if (placed[k] === undefined) return;
+    const [x, y, w, h] = placed[k];
+    mark.style.width = `${w}px`;
+    mark.style.height = `${h}px`;
+    mark.style.transform = `translate(${x}px, ${y}px)`;
+  });
+}
+/** One box round all of what is pointed at: a group's copies together, never a box on each, which would bury them. */
+function pointedBox(it: Pointed): Box | undefined {
+  const name = it.entity ?? selected;
+  const live = world.entities[name];
+  const at = world.placed[name];
+  if (live === undefined || at === undefined || shell.mode !== "edit" || !shell.showing("scene") || listening() || name === world.root || !shownInScene(name)) return undefined;
+  if (it.only === undefined) return round(at.x, at.y, reachNow(name) || 24);
+  const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
+  const members = new Set([...it.only].filter((component) => places[component] !== undefined && (!isUnseen(live.definition.components?.[component]?.kind ?? "") || drawsLine(live, component))));
+  if (members.size === 0) return undefined;
+  const all = filled(live, { id: name, members }, places).reduce(joined);
+  // Something flat or gone small still has a box to see.
+  const [x, y] = [at.x + (all.left + all.right) / 2, at.y + (all.top + all.bottom) / 2];
+  const [w, h] = [Math.max(8, (all.right - all.left) / 2), Math.max(8, (all.bottom - all.top) / 2)];
+  return { left: x - w, right: x + w, top: y - h, bottom: y + h };
 }
 selectionMark.setAttribute("aria-hidden", "true");
 canvas.after(selectionMark, pointMark);
@@ -4789,6 +4798,15 @@ sceneView.addEventListener("pointerdown", (event) => {
     event.preventDefault();
     return;
   }
+  // With Shift, Ctrl or ⌘ a mouse chooses one more, on the scene or on the handles of what is chosen.
+  if (shell.mode === "edit" && event.pointerType === "mouse" && (event.shiftKey || event.ctrlKey || event.metaKey) && desk.matches && !panning && !listening() && !previewed() && pickControl?.on !== true
+    && event.target instanceof Element && (event.target === canvas || guideMark.contains(event.target)) && focusBar !== undefined) {
+    event.stopPropagation();
+    event.preventDefault();
+    const hit = touchedAt(event.clientX, event.clientY);
+    if (hit !== undefined && !focusBar.also(hit.entity, hit.group === undefined ? undefined : [hit.group, ...hit.path ?? []], hit.component)) chooseTouched(hit);
+    return;
+  }
   if (shell.mode !== "edit" || panning || listening() || event.target !== canvas || pickControl?.on === true || focusBar === undefined) return;
   event.stopPropagation();
   event.preventDefault();
@@ -6763,7 +6781,8 @@ const keysFree = () => document.activeElement === null || document.activeElement
 window.addEventListener("keydown", (event) => {
   if (event.defaultPrevented || shell.mode !== "edit" || triedNow() || focusBar === undefined || !keysFree()) return;
   const nudge = NUDGES[event.key];
-  const done = event.metaKey || event.ctrlKey ? event.key.toLowerCase() === "d" && !event.altKey && focusBar.duplicate()
+  const done = event.metaKey || event.ctrlKey ? !event.altKey && (event.key.toLowerCase() === "d" ? focusBar.duplicate() : event.key.toLowerCase() === "g" && !event.shiftKey && focusBar.group())
+    : focusBar.several && nudge !== undefined ? true
     : nudge !== undefined ? nudged(nudge[0] * (event.shiftKey ? 10 : 1), nudge[1] * (event.shiftKey ? 10 : 1))
     : event.key === "Delete" || event.key === "Backspace" ? focusBar.remove()
     : event.key === "Escape" && (focusBar.out(), true);
