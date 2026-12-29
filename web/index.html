@@ -400,8 +400,9 @@
       .row-pick > .link-which:has(+ .tray) { position: sticky; top: 4px; z-index: 2; }
       .row-pick > .link-which + .tray { display: contents; }
       /* Nothing scrolled by is seen over them. */
-      .row-pick > .link-which:has(+ .tray) { box-shadow: 0 0 0 10px var(--panel); }
-      .row-pick > .tray > .tray-find { box-shadow: 0 0 0 10px var(--panel); }
+      .row-pick > .link-which:has(+ .tray) { box-shadow: 0 -4px 0 8px var(--panel); }
+      .row-pick > .tray > .tray-find { box-shadow: 0 -4px 0 4px var(--panel); }
+      .row-pick > .tray > .tray-find::before { content: ""; position: absolute; left: -100vw; right: -20px; bottom: calc(100% + 1px); height: 10px; background: var(--panel); pointer-events: none; }
       .row-pick > .link-which + .tray > .tray-find { flex: 1 1 150px; min-width: 0; box-sizing: border-box; top: 4px; margin: 4px 0; }
       .row-pick > .link-which + .tray > .tray-list { flex: 1 0 100%; min-width: 0; }
       .row-link.moved { color: var(--c); background: color-mix(in srgb, var(--c) 20%, transparent); }
