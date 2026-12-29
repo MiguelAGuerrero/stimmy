@@ -6214,3 +6214,12 @@ A touch on the fill's colour gave a hollow ring its fill, and only its opacity, 
 - **"Whole" is called "blend"**, which is what it holds, with the opacity. The corner radius, which was in it, is with the shape, as the stroke width is (step 503).
 
 Checked: type check, tests (`test/taken-away.test.ts`), build, and on an emulated phone (393 wide, the drawer at its three heights) and at 1280×800: a fill added to a solid ring by its colour and removed, undone and redone; a stroke removed in a group and out of one. Not tried on a real phone.
+
+### Step 513: a shape's layouts are a tab of their own, and no button among its values (the owner, of the plus in Shape: "There's this weird add button that doesn't make sense")
+
+The plus at the end of a shape's Shape view, named Repeat or animate since step 509, made copies of the shape or gave it a motion: neither is a value of the shape.
+
+- **Layout** is a view of a shape beside Appearance, as it is of a group: the layouts, one touch each (`layoutChips`, `web/ui/components.ts`). One pressed lays out twelve of the shape and opens on how. At the drawer's lowest they are a toolbar. A library composition and a component have them in the Layout view too.
+- **Motions** of one shape are in its Motions view only. The turns, variations and motions of copies are behind the add tile of a layout, as before.
+
+Checked: type check, tests, build; on emulated phones (390×844 and 320×568, the drawer at its three heights) and at 1280×900: a solid ring laid out in a ring, and undone. Not tried on a real phone.
