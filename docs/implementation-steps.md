@@ -6116,3 +6116,13 @@ Checked: type check, tests (`test/played-by.test.ts`, `test/over-time.test.ts`, 
 - **Scale is as it was**: it enlarges all of a shape, its stroke too.
 
 Checked: type check, tests (`test/written-out.test.ts`, `test/canvas-values.test.ts`), build, and on an emulated phone (393×852, the drawer at its three heights) and at 1280×800: a ring in the scene and one in a group resized, and the stroke's colour in Appearance. Not tried on a real phone.
+
+### Step 505: a component's pictures (the owner: "It seems like the preview is breaking for components")
+
+- **Its Blend pictures**: to be blended as one, a copy of a group is held by a component of its own, and what it holds is placed in that. The pictures were drawn from the entity that runs, which has none, so where each copy is was counted twice: they were cut off, or black. Now each is the entity as it runs, blended otherwise (`reblended`, `web/ui/blend-section.ts`), and is cut round it as it is when drawn, so they are right just after a mode is chosen too (`inSmall`, `web/main.ts`).
+- **Its shapes' values** have the pictures, the width and height in pixels, the lock and the colour's field that any shape's have. The shape chosen in an instance is no component of the entity's; it stands as one in the drawer (`standsFor`, `web/ui/focus.ts`), and a change goes to the instance's own values.
+- **In its own turn, scale, place and size** a component is drawn as what it is made of (`madeOf`, `shapesFace`), where it was a blue square.
+- **A voice in a component** is not among the shapes its Shape and Appearance are of: it has neither.
+- At the drawer's middle height on a phone, the row of the layout and what it holds is not shown over an instance's values: it pushed them under the tray.
+
+Checked: type check, tests (`test/reblended.test.ts`), build, and at 1280 wide and on an emulated phone (390 wide, the drawer at its three heights): a component of a ring, a circle and a voice in a row of five, its colour and size dragged, its lock, undo, and a blend chosen. Not tried on a real phone.

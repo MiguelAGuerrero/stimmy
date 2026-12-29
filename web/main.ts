@@ -69,6 +69,7 @@ import { canvasValues, dragged, type CanvasValue } from "./ui/canvas-values.ts";
 import { boundsOf, draggedTo, drawnValues, handlesOf, linedBounds, NO_CHANGE, ovalOf, previewed as previewedAs, sidesOf, snapped, turned, written, type Change, type HandleAt, type Oval, type Point, type Shaping, type Sides } from "./ui/shape-box.ts";
 import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
 import { aloneOf, atFullest, between, framed, inCopy, isWithin, joined, onto, outgrown, wholeOf, within, type Box, type Framing } from "./ui/alone.ts";
+import { reblended } from "./ui/blend-section.ts";
 import { ADD_MOTION, attachFocus, located, steppedInto, type EntityCard, type Focus, type FocusBar, type FocusHooks } from "./ui/focus.ts";
 import { allApart, groupedRound } from "./ui/layer-edits.ts";
 import { playedVoicesOf, playOf, VOICE_GIVES, voiceInput, voiceLabel, voiceOf, voiceOn, voicesOn, withPlay, withVoice, type VoiceGives } from "./ui/voices.ts";
@@ -3559,7 +3560,7 @@ function dragBox(event: PointerEvent, what: string): void {
 /** The running values as a finger came down on a colour's field in the drawer: what its changes are from. */
 let tintFrom: { readonly entity: string; readonly prefix: string; readonly values: Readonly<Record<string, number>> } | undefined;
 /** A colour in the drawer seen in the scene as the finger goes, on every copy of the shape chosen; the drawer makes the edit. */
-function tinting(prefix: string, colour: Oklch | undefined): void {
+function tinting(prefix: string, colour: Oklch | undefined, of?: readonly string[]): void {
   const live = world.entities[selected];
   needsDraw = true;
   if (colour === undefined || live === undefined) {
@@ -3568,15 +3569,17 @@ function tinting(prefix: string, colour: Oklch | undefined): void {
     return;
   }
   if (tintFrom?.entity !== selected || tintFrom.prefix !== prefix) tintFrom = { entity: selected, prefix, values: { ...live.state.values } };
-  const component = prefix.slice(0, prefix.indexOf("."));
-  const key = prefix.slice(component.length + 1);
+  const dot = prefix.indexOf(".");
+  // A shape of an instance is no component here: what is drawn of it is.
+  const component = of?.[0] ?? prefix.slice(0, dot);
+  const key = prefix.slice(dot + 1);
   const definition = live.definition;
   const own = definition.components?.[component];
   if (own === undefined) return;
   const rests = componentProperties(own, LIBRARY);
   const rest = (channel: string) => rests[`${key}.${channel}`]?.rest ?? 0;
   const shaping = boxNow(live, aimedNow())?.shape?.shaping;
-  const copies = shaping !== undefined && [shaping.shown, shaping.control, ...shaping.copies].includes(component) ? shaping.copies : [component];
+  const copies = of !== undefined ? of : shaping !== undefined && [shaping.shown, shaping.control, ...shaping.copies].includes(component) ? shaping.copies : [component];
   const by = { [`${key}.l`]: colour.l - rest("l"), [`${key}.c`]: colour.c - rest("c"), [`${key}.h`]: colour.h - rest("h") };
   dragPreview = { entity: selected, values: previewedAs(definition, { shown: component, control: component, copies }, { ...NO_CHANGE, by }, tintFrom.values, LIBRARY) };
   applyDragPreview();
@@ -6372,10 +6375,15 @@ function inSmall(choices: readonly { readonly canvas: HTMLCanvasElement; readonl
   if (choices.length === 0) return [[]];
   const live = world.entities[name]!;
   const places = layout(live.definition, exposedValues(live.entity, live.state), LIBRARY);
-  const now = whole ? undefined : aloneOf(live.definition, focusBar?.focus ?? { at: "none" }, touchedChain, places, LIBRARY);
-  const boxes = now === undefined ? [] : filled(live, now, places);
+  /** The box of what is chosen, in the entity as it runs now. */
+  const boxIn = (it: LiveEntity): Box => {
+    const placed = layout(it.definition, exposedValues(it.entity, it.state), LIBRARY);
+    const now = whole ? undefined : aloneOf(it.definition, focusBar?.focus ?? { at: "none" }, touchedChain, placed, LIBRARY);
+    const boxes = now === undefined ? [] : filled(it, now, placed);
+    return boxes.length === 0 ? round(0, 0, Math.max(reachNow(name), 20)) : boxes.reduce(joined);
+  };
   const at = world.placed[name]!;
-  const box = boxes.length === 0 ? round(0, 0, Math.max(reachNow(name), 20)) : boxes.reduce(joined);
+  const box = boxIn(live);
   // The tiles' proportions, with some of what is round it.
   const frameRound = (box: Box, least: number) => {
     const height = 1.25 * Math.max(box.bottom - box.top, ((box.right - box.left) * 100) / 128, least);
@@ -6383,8 +6391,22 @@ function inSmall(choices: readonly { readonly canvas: HTMLCanvasElement; readonl
     return { left: at.x + (box.left + box.right - width) / 2, top: at.y + (box.top + box.bottom - height) / 2, width, height };
   };
   const every = Object.keys(places).length;
+  // An edit draws the drawer before the entity it made has run: where things are in that is known once it is drawn.
+  let framed: { readonly of: EntityDefinition; readonly frame: Frame } | undefined;
+  const frameNow = (): Frame => {
+    const it = world.entities[name] ?? live;
+    if (framed?.of !== it.definition) framed = { of: it.definition, frame: frameRound(boxIn(it), 24) };
+    return framed.frame;
+  };
   const ways = choices.map(({ canvas, definition, only, held, close }) => {
     let of: EntityDefinition | undefined;
+    let written: EntityDefinition | undefined;
+    let from: EntityDefinition | undefined;
+    // Blended, it is as it runs when it is drawn, which may be made again since: its values are of the components it has then.
+    const blendedIn = (running: EntityDefinition) => {
+      if (from !== running) of = reblended((from = running), (written ??= expandRepeats(definition(), LIBRARY)));
+      return of!;
+    };
     // On many copies, a thing is one of them, close up: all of them would be a picture of the group.
     const one = held === undefined ? undefined : aloneOf(live.definition, held, [], places, LIBRARY);
     const its = one === undefined || one.members.size === 0 || one.members.size >= (only?.size ?? 0) ? undefined : filled(live, one, places);
@@ -6395,9 +6417,9 @@ function inSmall(choices: readonly { readonly canvas: HTMLCanvasElement; readonl
       const placed = layout(it.definition, exposedValues(it.entity, it.state), LIBRARY);
       const members = new Set([...only].filter((component) => Object.hasOwn(placed, component)));
       return frameRound(members.size === 0 ? box : filled(it, { id: "", members }, placed).reduce(joined), 0.1);
-    } : undefined;
+    } : whole ? undefined : frameNow;
     const frame = its === undefined ? closely : frameRound(its.reduce(joined), 0.1);
-    return { canvas, ...(frame === undefined ? {} : { frame }), ...(components === undefined ? {} : { only: { entity: name, components } }), scene: (scene: typeof world) => ({ ...scene, entities: { ...scene.entities, [name]: { ...scene.entities[name]!, definition: (of ??= whole ? definition() : expandRepeats(definition(), LIBRARY)) } } }) };
+    return { canvas, ...(frame === undefined ? {} : { frame }), ...(components === undefined ? {} : { only: { entity: name, components } }), scene: (scene: typeof world) => ({ ...scene, entities: { ...scene.entities, [name]: { ...scene.entities[name]!, definition: whole ? (of ??= definition()) : blendedIn(scene.entities[name]!.definition) } } }) };
   });
   return [ways, frameRound(box, 24)];
 }

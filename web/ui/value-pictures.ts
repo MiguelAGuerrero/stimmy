@@ -47,6 +47,8 @@ export const PLACED: ReadonlySet<PictureName> = new Set(["turn", "scale", "place
 export interface Subject {
   readonly shape?: { readonly kind: string; readonly values: Readonly<Record<string, number>>; readonly colours: Readonly<Record<string, string>> };
   readonly face?: () => SVGElement;
+  /** Its outline alone, drawn as `look` says; one without has a box for it. */
+  readonly edge?: (look: Readonly<Record<string, string | number>>) => SVGElement;
   /** The files its picture shows, where it is an image. */
   readonly files?: Kept;
   /** A layout's line, for what fills it and draws it. */
@@ -101,7 +103,7 @@ function lineScale(lines: readonly (readonly Point[])[], size: number): number {
 }
 
 /** The shape, `size` px at its longest, or `per` px a unit, round its middle; and how many px a unit is. */
-function shapeAt({ shape, face, line: lines, drawn, bare, files }: Subject, size: number, change: Readonly<Record<string, number>> = {}, look: Record<string, string | number> = {}, per?: number): SVGElement {
+function shapeAt({ shape, face, edge, line: lines, drawn, bare, files }: Subject, size: number, change: Readonly<Record<string, number>> = {}, look: Record<string, string | number> = {}, per?: number): SVGElement {
   if (shape === undefined) {
     if (lines !== undefined && (bare === true || look.stroke !== undefined || look["fill-opacity"] !== undefined)) {
       const [xs, ys] = [lines.flat().map((p) => p.x), lines.flat().map((p) => p.y)];
@@ -109,8 +111,8 @@ function shapeAt({ shape, face, line: lines, drawn, bare, files }: Subject, size
       const k = lineScale(lines, size);
       return S("path", { d: lines.map((line) => pathOf(line.map((p) => ({ x: (p.x - (left + right) / 2) * k, y: (p.y - (top + bottom) / 2) * k })), false)).join(""), ...asSet(drawn?.values ?? {}, drawn?.colours ?? {}, k), ...look });
     }
-    const its = face?.();
-    if (its === undefined || look.fill === "none") return S("rect", { x: -size * 0.36, y: -size * 0.36, width: size * 0.72, height: size * 0.72, rx: size * 0.12, fill: "#a9c4ff", ...look });
+    const its = look.fill === "none" && edge !== undefined ? edge(look) : face?.();
+    if (its === undefined || (look.fill === "none" && edge === undefined)) return S("rect", { x: -size * 0.36, y: -size * 0.36, width: size * 0.72, height: size * 0.72, rx: size * 0.12, fill: "#a9c4ff", ...look });
     for (const [name, value] of Object.entries({ x: -size / 2, y: -size / 2, width: size, height: size, ...look })) its.setAttribute(name, String(value));
     return its;
   }
@@ -135,6 +137,30 @@ function shapeAt({ shape, face, line: lines, drawn, bare, files }: Subject, size
   // What is only a line is as thick as it is.
   if (!closed || hollow === true) return S("path", { d, fill: "none", stroke: own, "stroke-width": clamp((values.width ?? 2) * k, 1.5, size / 2), "stroke-linecap": "round", ...look });
   return S("path", { d, ...seen, ...(glow ? { style: `filter:blur(${(size / 9).toFixed(1)}px)` } : {}), ...look });
+}
+
+/** A shape among others, where it is. */
+export interface PlacedShape {
+  readonly kind: string;
+  readonly values: Readonly<Record<string, number>>;
+  readonly colours: Readonly<Record<string, string>>;
+  readonly place: { readonly x: number; readonly y: number; readonly angle: number; readonly scale: number };
+}
+/** Several shapes as they are together, back to front: a component's; with `look`, their outlines alone. */
+export function shapesFace(shapes: readonly PlacedShape[], look?: Readonly<Record<string, string | number>>): SVGElement {
+  const reach: Point[] = [];
+  const drawn = shapes.map(({ kind, values, colours, place }) => {
+    const it = outline(kind === "glow" ? "disc" : kind, kind === "glow" ? { ...values, radius: (values.radius ?? 0) + (values.spread ?? 1) } : values, 72).line;
+    const [xs, ys] = [it.map((p) => p.x), it.map((p) => p.y)];
+    reach.push(...it.map((p) => turned(p, place.angle, place.scale)).map((p) => ({ x: p.x + place.x, y: p.y + place.y })));
+    // Drawn round its own middle: put back where that is.
+    const middle = `${(Math.min(...xs) + Math.max(...xs)) / 2} ${(Math.min(...ys) + Math.max(...ys)) / 2}`;
+    return S("g", { transform: `translate(${place.x} ${place.y}) rotate(${place.angle}) scale(${place.scale}) translate(${middle})`, opacity: look === undefined ? values.opacity ?? 1 : 1 }, shapeAt({ shape: { kind, values, colours } }, 1, {}, look === undefined ? {} : { ...look, "vector-effect": "non-scaling-stroke" }, 1));
+  });
+  const [xs, ys] = [reach.map((p) => p.x), reach.map((p) => p.y)];
+  const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const size = Math.max(right - left, bottom - top, 1);
+  return S("svg", { viewBox: `${(left + right - size) / 2} ${(top + bottom - size) / 2} ${size} ${size}`, overflow: "visible" }, ...drawn);
 }
 
 /** As far as one stroke counts on what doubles every 110 px: four times what it was. */
