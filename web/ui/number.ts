@@ -189,6 +189,14 @@ export interface NumberOptions {
   readonly choices?: readonly string[];
   /** A key for the field, so a rebuild can give it focus again. */
   readonly key?: string;
+  /** The track it is on with others that measure the same thing (a width and a height), so the same number is as far along each: `scale` is all of theirs, and `value` the largest of them. */
+  readonly track?: SharedTrack;
+}
+
+/** One track for several numbers: its key, and the largest of them. */
+export interface SharedTrack {
+  readonly key: string;
+  readonly value: number;
 }
 
 export interface NumberControl {
@@ -326,7 +334,7 @@ function nudging(button: HTMLButtonElement, step: () => void, done: () => void):
 export function numberControl(options: NumberOptions): NumberControl {
   if (options.choices !== undefined) return choiceControl(options, options.choices);
   let value = options.value;
-  let scale = steady(options.key, value, options.scale);
+  let scale = steady(options.track?.key ?? options.key, options.track?.value ?? value, options.scale);
   const root = el("div", "num");
   const why = el("p", "num-why");
   why.setAttribute("role", "status");
