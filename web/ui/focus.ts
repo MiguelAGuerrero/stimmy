@@ -4664,7 +4664,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           const { path: _place, ...unplaced } = level as EntryUse;
           const shape = shapeBody((inner.length > 0 ? level : unplaced) as EntryUse | ShapeMade, linkable(controls, component), remake, `focus:${group}`);
           const knobs = shape ?? (isEntryUse(level) ? knobRows(level, linkable(controls, component), (next) => keep({ ...level, knobs: next }), `focus:${group}`) : madeBody(root as Made, controls, remake, `focus:${group}`));
-          const apply = el("div", "focus-chips", chip("＋", "Apply a layout, a turn, a variation or a motion to it", () => go({ at: "applying", group, inner }), "add"));
+          const apply = el("div", "focus-chips", chip(el("span", "", icon("add"), REPEAT_OR_ANIMATE), "Make copies of it in a layout, or give it a motion", () => go({ at: "applying", group, inner }), "add repeats"));
           // A component is changed where it is edited: here, only what it is used in.
           if (its !== undefined) body.append(...takenView(group, inner, level as EntryUse), ...instanceView(group, inner, level as EntryUse, controls, opacity), ...usePlayed(group, inner, level as EntryUse, controls.live), el("div", "focus-tools", allLink(component)), ...(inner.length === 0 ? [section("Layout", apply)] : []));
           else if (shape === undefined) body.append(section("Layout", knobs, ...along, ...(looksIt ? opacity : []), apply), ...(stroke.length > 0 ? [section("Appearance", ...stroke, ...opacity)] : []), givesView(definition, group, inner, level, controls.live), el("div", "focus-tools", allLink(component)));
@@ -4806,7 +4806,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const root = rootOf(group)!;
         const level = levelOf(root, inner)!;
         const only = focus.only;
-        head.append(crumbs([...trail(definition, group, inner), ...(isArrangement(level) ? [layoutCrumb(group, inner)] : []), { label: only === undefined ? "Apply" : `copy ${only.map((m) => m + 1).join(", ")}` }]));
+        head.append(crumbs([...trail(definition, group, inner), ...(isArrangement(level) ? [layoutCrumb(group, inner)] : []), { label: only === undefined ? (isArrangement(level) ? "Apply" : REPEAT_OR_ANIMATE) : `copy ${only.map((m) => m + 1).join(", ")}` }]));
         body.append(applyStrip(level, ui(group), (made) => {
           // On the copies picked alone: the step added says which (`where`), as one touched while it is open would.
           const added = only !== undefined && isArrangement(made) && isArrangement(level) && (made.steps ?? []).length === (level.steps ?? []).length + 1;
@@ -5451,6 +5451,8 @@ const FACES = "face along";
 const MOTIONS = "Motions";
 /** Under Motions, in place of a motion's name: the ones to add. */
 export const ADD_MOTION = "＋";
+/** What can be done to one thing that is not a group yet, on its button and over the page that opens. */
+const REPEAT_OR_ANIMATE = "Repeat or animate";
 const STATES = "States";
 const VOICE = "Voice";
 /** The views of where a thing is in what holds it, and not of the thing. */
