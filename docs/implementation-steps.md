@@ -6161,7 +6161,19 @@ Only one layer could be chosen, and grouped by itself for others to be dragged i
 
 Checked: type check, tests (`test/layers-panel.test.ts`), build, and in a browser at 1280×800: chosen by each key in the list and the scene, grouped, removed, undone, and every button's place compared before and while hovered; opened at 1024×768 and 390×844.
 
-### Step 508: what is set on a group is what all in it defaults to (the owner: "have it so group properties cascade if they're set. For example, if I make a group and I set the red property, all of the components will default to that property"; "But nothing is set by default")
+### Step 508: a component edited where it is used (the owner: "There doesn't appear to be a way to edit a component in place. For example, if I create a component and use it in a fill, I can't necessarily edit the component anymore")
+
+In a layout's list nothing said what filled it was a component. The way to it was a small Main in its title, which went to another place in the scene, or to a page of its own where the main had been deleted.
+
+- **Edit on the row of an instance**, and in its title. It opens the component there, the scene around it, and every copy follows. A band says "Editing Lantern · all 3 change". Done goes back to the list.
+- **What changes is said for an instance too**: "only these 2 change".
+- **`web/in-place.ts`**, and `docs/scene-local-plan.md`, "Edited where it is used".
+
+Not yet: one with voices or states, or with something in its slots, is still changed at its main, which Edit goes to, with a way back.
+
+Checked: type check, tests (`test/in-place.test.ts`), build; on an emulated iPhone 13, one in a row and one by itself opened, a shape and a motion added, undone, redone, reloaded, the main deleted, Edit alone inside it; and at 1400×850. Not tried on a real phone.
+
+### Step 509: what is set on a group is what all in it defaults to (the owner: "have it so group properties cascade if they're set. For example, if I make a group and I set the red property, all of the components will default to that property"; "But nothing is set by default")
 
 - **A group's Appearance** has a fill, a stroke, a shadow and corners, those that something in it can have. None is set: each is dimmed, says "not set", and shows what the first shape has. Set, it is the group's (`Arrangement.hands`, `src/scene/arrange.ts`), and every shape in it, however deep, takes it unless it has its own. The nearest group that says wins. "Clear fill colour" takes it back. A motion may move it as any value. The line of a plain group's own path, which has nowhere to go, is no longer offered there.
 - **What nobody chose gives way.** Each shape added is given a hue of its own (`hued`), and a solid ring comes with a stroke: those are kept beside the shape as what it started with (`ShapeMade.starts`), and count as its own only once changed. One added before this is known by its hue, among those `hued` gives, when its group is first given something. Only a group's word goes over them, never a layout's step, so no scene made before looks different until a group's value is set.

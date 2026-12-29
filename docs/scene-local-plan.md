@@ -71,6 +71,17 @@ Mockup, playable: `docs/mockups/main-component.html`, after [Figma](https://help
 
 **Not built**: an instance's own motions, over the main's; values of one copy's own where a layout holds the instance (it is the instance's, in every copy).
 
+## Edited where it is used
+
+Built in step 508. The owner: "if I create a component and use it in a fill, I can't necessarily edit the component anymore. It's not very obvious how to do that."
+
+- **Edit** is on an instance's row, and in its title in place of Main. It opens the component where it is, in a layout or by itself, with the scene around it. A band over the scene says what is edited and how many change; Done, or going anywhere else, leaves it.
+- **There is still one component.** The main follows, and every instance, as each edit is made. The main may have been deleted.
+- **An instance's own values** are changed from its row's views as before, and what is under the list says so: "only these 2 change". They are put away while the component is open, and come back.
+- **As built** (`web/in-place.ts`): the use is put in the scene as its shapes and motions, as Detach does (`openedAt`), so the editor needs nothing of its own. The component is read back from them (`editedIn`), the main made as it is (`withMain`). What is kept, undone and shared has the use, never what is open (`folded`, in `writtenNow`).
+
+**Goes to its main instead**, with a way back: one with voices or states; one with something in its slots; one used inside the component that is open; one whose main is in another scene, where the button says which. Voice and States are not offered while one is open.
+
 ## The inputs a component reads
 
 Built in step 493.
