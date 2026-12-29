@@ -216,6 +216,8 @@
       /* In it: a bar across the top says what is edited; dots behind in place of the canvas, and a frame round it all. */
       #isolatedBar { position: absolute; left: 0; right: 0; top: 0; z-index: 3; display: flex; align-items: center; gap: var(--s2); height: 32px; padding: 0 var(--s3); color: #fff; background: #3a438f; font-size: var(--t-body); white-space: nowrap; }
       #isolatedBar > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+      #isolatedBar i { font-style: normal; }
+      #isolatedBar.in-place i { display: none; }
       #isolatedBar small { font-size: 12px; opacity: 0.8; }
       #sceneView.isolated::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; box-shadow: inset 0 0 0 2px #3a438f; background: radial-gradient(circle, #2c3152 1px, transparent 1.5px) center / 22px 22px; mix-blend-mode: lighten; }
       #isolate[hidden], #isolatedBar[hidden] { display: none; }
@@ -317,6 +319,8 @@
       /* Said and gone (main.ts, say): a pill in the corner, not a bar across the scene; touches go through it. */
       .link-toast.quiet { right: auto; min-height: 0; padding: 4px 10px; border-radius: 999px; background: #171a2ab3; box-shadow: none; font-size: 11.5px; color: var(--dim); pointer-events: none; }
       #sceneView:has(> .canvas-actions:not([hidden])) .link-toast.quiet { left: 60px; }
+      /* Under the band that says what is edited. */
+      #sceneView:is(.isolated, .in-place) .link-toast { top: calc(32px + var(--s2)); }
       .link-toast span { flex: 1; min-width: 0; }
       .link-toast button { flex: none; min-height: 36px; padding: 0 var(--s3); border: 0; border-radius: var(--r1); background: none; color: var(--accent); font-weight: 600; }
       /* A question (main.ts, ask): its answers under it, as chips. */
@@ -3512,7 +3516,7 @@
           <div id="hearHint" role="img" aria-label="Sound is off until you tap" data-icon="muted" hidden></div>
         <span id="safeArea" aria-hidden="true"></span>
         <button type="button" id="isolate" class="focus-chip" data-icon="fit" title="Edit alone" hidden><span>Edit alone</span></button>
-        <div id="isolatedBar" role="group" aria-label="Component editor" hidden><span>Editing <b></b> alone <small></small></span></div>
+        <div id="isolatedBar" role="group" aria-label="Component editor" hidden><span>Editing <b></b><i> alone</i> <small></small></span></div>
         <div id="sceneEdge" hidden></div>
         <div id="sceneTools" hidden>
           <div class="scene-nav">

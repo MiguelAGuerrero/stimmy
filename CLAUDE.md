@@ -86,6 +86,7 @@ web/                     the app: one consumer of the engine
   bindings.ts            what a tap, a hold, a drag and each key give, and how strong a touch is from its properties, as data
   parts.ts               components of one's own: a group under a name with its slots and motions, used by reference, edited as a scene of its own; a scene's, or the library's, kept on the device
   reads.ts               what a part of a scene uses of what is named elsewhere: components, formulas, the scene's inputs
+  in-place.ts            a component edited where it is used: that use opened as its shapes and motions, what is made of them the component, and folded back to a use in what is kept (step 508)
   named.ts               a scene's own components and formulas beside the library's: published, copied into a scene, updated when asked (docs/scene-local-plan.md)
   kept-formulas.ts       the library's formulas, kept on the device
   kept-machines.ts       state machines of one's own: a diagram kept under a name, used again on anything, kept on the device
