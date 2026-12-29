@@ -6245,3 +6245,18 @@ Step 477 raised the drawer to its highest for the images, so that all of them we
 - **Pictures in their own proportions** (`imagePicture`, `web/ui/add-columns.ts`): each was stretched to the box it was given, and Safari's is as wide as the tile, so the moon was an oval and a film showed the frames beside it. It now fits in the box, whatever that is, in a window of its own that cuts off the rest of a film's sheet.
 
 Checked: type check, tests, build; every tab of Add at the drawer's three heights on emulated phones, on its side and on a tablet, and the pictures with their box made as wide as the tile, as Safari's is. Not tried in Safari or on a real phone.
+
+### Step 516: one Layout view (the owner: "this screen right now is confusing. It feels like it's mixing two different sets of controls"; then, of `docs/mockups/one-layout-view.html`, "Build")
+
+A ring of circles had a Curve view and a Place view, and Place held the ring's numbers and the circles' size and colours on one screen. A lone shape had neither, and a plus among its Shape's values that made copies of it.
+
+- **One view, Layout, on everything that can be laid out**: a tile a layout, with a picture (`layoutTiles`, `web/ui/components.ts`), then how many, the layout's own numbers, how far along it they start, and which way copies face. Curve and Place are gone, and so is the plus.
+- **What it holds is not there.** Over the values are two tabs, the layout and the thing on it, with how many it is ("all 12", "just one"); the circles' size and colours are under theirs (`halfNow`, `showPair`, `web/ui/focus.ts`). A bare curve has ＋ Put on it for the second.
+- **A shape by itself is set to none.** A ring picked lays out twelve (fewer of something large), and what moved the shape moves each copy; none gives back the one, as large as one added, where the layout was, with what moved it (`laidOut`, `notLaidOut`, `web/ui/compose.ts`). A group of several is a group again (`unplaced`). A slot of one each has no none.
+- **Every other, ends and one each** only once more than one thing is on it. A ring's `start`, which only turns it, is shown once it is set or linked.
+- **The line's own stroke and colour** are in Appearance alone. The last thing taken off a line leaves it drawn.
+- **At a phone's usual height, and on a short screen**, the tiles are one row to swipe; at the lowest, pictures alone.
+
+How a shape is drawn has not changed: a shape is a kind of its own, not a path with settings.
+
+Checked: type check, tests (`test/layout-view.test.ts`), build; a ring, a circle, a curve, a grid, a row, a group and a sunflower on emulated phones at the drawer's three heights, on its side, at 320 px wide and on a desktop, laid out, taken back and undone. Not tried on a real phone.

@@ -562,17 +562,34 @@ export function pathPreview(name: string, registry: Registry, root = { count: 12
 /** Steps whose values the Slots view gives instead, by a curve: those a group has are kept, and no more are offered. */
 const BY_SLOTS = ["oval", "grow", "swell", "alternate", "hues", "fade"];
 
-/** Every layout that can make copies of `root`, one thing that is not a group yet: a touch lays it out. */
-export function layoutChips(root: ArrangementRoot, registry: Registry, apply: (next: ArrangementRoot) => void): HTMLElement {
-  const row = el("div", "apply-row layout-chips");
-  for (const [name, entry] of entriesIn(registry, "place")) {
-    if (entry.former === true || entry.needs !== undefined || BY_SLOTS.includes(name)) continue;
-    const chip = smallButton(name, `Layout: ${entry.about}`, () => apply(applyEntry(root, name, registry)), "chip apply-chip");
-    const preview = pathPreview(name, registry);
-    if (preview !== undefined) chip.prepend(preview);
-    row.append(chip);
+/** The layouts in the order they are offered: along a line, over a surface, then those that share out a room. */
+const LAYOUTS = ["ring", "coil", "line", "wave", "curve", "rose curve", "grid", "hex", "seeds", "scatter", "row", "column", "cells", "stack"];
+
+/**
+ * Every layout there is, a tile each, the one it has lit (`now`); "none" is one thing by itself. The same for one thing,
+ * a line with nothing on it and copies of anything (docs/mockups/one-layout-view.html).
+ */
+export function layoutTiles(registry: Registry, now: string | undefined, pick: (layout: string | undefined) => void, { none = true, only }: { readonly none?: boolean; readonly only?: (entry: LibraryEntry) => boolean } = {}): HTMLElement {
+  const box = el("div", "layout-tiles");
+  box.setAttribute("role", "group");
+  box.setAttribute("aria-label", "Layout");
+  const tile = (name: string | undefined, label: string, face: Element) => {
+    const b = el("button", `layout-tile${name === now ? " on" : ""}`, face, el("span", "", label));
+    b.type = "button";
+    b.ariaLabel = `Layout: ${label}`;
+    b.setAttribute("aria-pressed", String(name === now));
+    b.addEventListener("click", () => (name === now ? undefined : pick(name)));
+    box.append(b);
+  };
+  if (none) tile(undefined, "none", icon("disc"));
+  const offered = entriesIn(registry, "place");
+  const at = (name: string) => (LAYOUTS.includes(name) ? LAYOUTS.indexOf(name) : LAYOUTS.length);
+  for (const [name, entry] of [...offered].sort(([a], [b]) => at(a) - at(b))) {
+    // One no longer offered, or that needs something else, is there while it is the one in use.
+    if (name !== now && (entry.former === true || (entry.needs !== undefined && !(entry.needs === "emits" && only?.(entry) === true)) || name === "jitter" || (only !== undefined && !only(entry)))) continue;
+    tile(name, entryLabel(name, registry), (entry.line === undefined ? undefined : pathPreview(name, registry)) ?? entryFace(name, entry, registry));
   }
-  return row;
+  return box;
 }
 
 export function applyStrip(root: ArrangementRoot, ui: Ui, apply: (next: ArrangementRoot) => string | undefined, repeat: () => void, instead: (entry: string) => boolean = () => false, some = false): HTMLElement {
@@ -583,6 +600,8 @@ export function applyStrip(root: ArrangementRoot, ui: Ui, apply: (next: Arrangem
     const row = el("div", "apply-row", el("span", "apply-name", label));
     for (const [name, entry] of entriesIn(ui.registry, group)) {
       if (!some && BY_SLOTS.includes(name)) continue;
+      // Which layout, and which way its copies face, are chosen in the Layout view itself.
+      if (!some && isArrangement(root) && (LAYOUTS.includes(name) || (/^face /.test(name) && !givesRooms(root, ui.registry) && root.emits === undefined))) continue;
       if (entry.needs === "rooms" && !(isArrangement(root) && givesRooms(root, ui.registry))) continue;
       if (entry.former === true || (entry.needs === "line" && linedBy(root, ui.registry) === undefined)) continue;
       if (entry.needs === "emits" && !(isArrangement(root) && root.emits !== undefined)) continue;

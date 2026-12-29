@@ -10,7 +10,7 @@
 import { playedVoicesOf, strayVoices, voiceOf, voicesBy, wayTo } from "./voices.ts";
 import { chartsTidied } from "./chart-edits.ts";
 import { formulasRead, isState, playedBy, tidied } from "./motion-links.ts";
-import { chartsBy, componentProperties, copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isCurve, isEntryUse, isHeld, isHole, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, linedBy, readBy, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type PathSettings, type RackDefinition, type Registry, type ShapeMade, type Step, slotKey, slotsOf, spacing, slotsOfEntry, withProperty, type Hole } from "../../src/scene/index.ts";
+import { chartsBy, componentProperties, copyCentres, entryOf, expandRepeats, isArrangement, isBehaviour, isCurve, isEntryUse, isHeld, isHole, isMadeLink, isMadeNode, isMapping, isShapeMade, isUnseen, linedBy, pathName, readBy, propertiesOfComponents, propertiesOfEffects, type Arrangement, type ArrangementRoot, type ComponentUse, type EntityDefinition, type EntryGroup, type EntryUse, type Formula, type LibraryEntry, type Made, type NodeDefinition, type PathSettings, type RackDefinition, type Registry, type ShapeMade, type Step, slotKey, slotsOf, spacing, slotsOfEntry, withProperty, type Hole } from "../../src/scene/index.ts";
 import { sidesOf } from "./shape-box.ts";
 import { unlisted } from "./stacking.ts";
 import type { Link } from "../../src/core/index.ts";
@@ -484,7 +484,7 @@ export function addedAt(root: ArrangementRoot, keys: readonly string[], filler: 
 }
 
 /** What the copies of the path at `keys` hold, with the thing named `name` taken off. */
-export function takenOffAt(root: ArrangementRoot, keys: readonly string[], name: string): ArrangementRoot {
+export function takenOffAt(root: ArrangementRoot, keys: readonly string[], name: string, registry?: Registry): ArrangementRoot {
   const path = madeAt(root, keys);
   if (path === undefined) return root;
   if (isEntryUse(path)) return withPathAt(root, keys, holdingAt(path, name, undefined));
@@ -493,6 +493,8 @@ export function takenOffAt(root: ArrangementRoot, keys: readonly string[], name:
   // One of what its copies take turns at: their slot is empty again.
   if (was?.where !== undefined && !isHole(was)) return withPathAt(root, keys, withRule(path, ruleOf(path), name));
   const { [name]: _gone, ...each } = path.each;
+  // The last thing off a line leaves the line, drawn, or nothing would be seen of it.
+  if (registry !== undefined && Object.keys(each).length === 0 && linedBy(path, registry) !== undefined) return withPathAt(root, keys, clearedCurve(path));
   return withPathAt(root, keys, { ...path, each });
 }
 
@@ -610,6 +612,85 @@ export function applyEntry(root: ArrangementRoot, entryName: string, registry: R
   if (isArrangement(made)) return back({ ...made, steps: [...(made.steps ?? []), step] });
   const once: Arrangement = { count: entry.group === "place" ? 12 : 1, steps: [step], each: { [childName(made)]: made } };
   return back({ ...once, each: { [childName(made)]: roomFor(made, spacing(copyCentres(once as ArrangementRoot, registry)), registry) } });
+}
+
+/** What names a thing in a group, or what is in it (its motions, its states, its voices), named again by where it is now. */
+function calledAgain(definition: EntityDefinition, to: (component: string) => string): EntityDefinition {
+  const racks = definition.racks === undefined ? {} : { racks: Object.fromEntries(Object.entries(definition.racks).map(([rack, does]) => [rack, rackBy(does, to)])) };
+  return { ...definition, ...racks, ...(definition.charts === undefined ? {} : { charts: chartsBy(definition.charts, to) }) };
+}
+/** `component`, on or in what was at `was`, now that that is at `now`. */
+const movedName = (component: string, was: string, now: string): string => (component === was || component.startsWith(`${was} (`) || component.startsWith(`${was} › `) ? `${now}${component.slice(was.length)}` : component);
+
+/** One thing at `inner` in a group laid out in copies by `layout`: what moved it moves each copy. */
+export function laidOut(definition: EntityDefinition, group: string, inner: readonly string[], layout: string, registry: Registry): EntityDefinition {
+  const root = definition.arrangements![group]!;
+  const made = madeAt(root, inner);
+  if (made === undefined || isHole(made) || isArrangement(made)) return definition;
+  // Which copies hold it, and how it takes its room, are the whole's.
+  const sits = placedIn(made);
+  const { where: _where, fit: _fit, share: _share, align: _align, grow: _grow, ...thing } = made;
+  const next = { ...applyEntry(thing as ArrangementRoot, layout, registry), ...sits } as ArrangementRoot;
+  const was = [group, ...inner].join(" › ");
+  const now = `${was} › ${Object.keys((next as Arrangement).each)[0]!}`;
+  const shaped = isShapeMade(made) || registry.entries?.[(made as EntryUse).use]?.group === "shape";
+  const to = (component: string) => (shaped && inner.length === 0 && component === group ? `${now} (each)` : movedName(component, was, now));
+  const by = (count: Formula) => withArrangement(calledAgain(definition, to), group, withPathAt(root, inner, { ...next, count } as ArrangementRoot));
+  // Of something large, a sunflower's three hundred seeds, as many as a scene can hold.
+  const fits = [6, 3, 2].filter((count) => count < Number((next as Arrangement).count));
+  let laid = by((next as Arrangement).count);
+  for (const count of fits) {
+    try {
+      expandRepeats(laid, registry);
+      break;
+    } catch {
+      laid = by(count);
+    }
+  }
+  return laid;
+}
+
+/** What a layout's copies hold, where that is one thing, the same on all of them: what is left with no layout. */
+export function heldAlone(made: Made | ArrangementRoot | undefined): { readonly key: string; readonly made: Made } | undefined {
+  if (made === undefined || !isArrangement(made) || made.emits !== undefined || (made as ArrangementRoot).main !== undefined) return undefined;
+  const [only, ...more] = Object.entries(made.each);
+  return only === undefined || more.length > 0 || isHole(only[1]) || only[1].where !== undefined ? undefined : { key: only[0], made: only[1] };
+}
+
+/** The layout at `inner` in a group gone, and one of what it held in its place: what moved the copies moves that; what moved the layout goes with it, but for its place. */
+export function notLaidOut(definition: EntityDefinition, group: string, inner: readonly string[], registry: Registry): EntityDefinition {
+  const root = definition.arrangements![group]!;
+  const level = inner.length === 0 ? root : madeAt(root, inner);
+  const only = heldAlone(level);
+  if (level === undefined || only === undefined) return definition;
+  const { where: _where, fit: _fit, share: _share, align: _align, grow: _grow, ...had } = only.made;
+  // Made small to go between the others, it is as large again as one is added; in a room, that says how large.
+  const around = inner.length === 0 ? undefined : madeAt(root, inner.slice(0, -1));
+  const size = isEntryUse(had as Made) ? (had as EntryUse).knobs?.size ?? registry.entries?.[(had as EntryUse).use]?.knobs?.size?.default : undefined;
+  const { size: _size, ...knobs } = (had as EntryUse).knobs ?? {};
+  const large = typeof size === "number" && (around === undefined || (isArrangement(around) && around.count === 1)) ? byItself({ ...had, knobs } as Made, registry) as EntryUse : undefined;
+  const thing = large !== undefined && Number(large.knobs?.size) > (size as number) ? large : had;
+  // Its line and how its copies are spread are the layout's; where it is stays.
+  const { strokeWidth: _width, fillAmount: _amount, along: _along, wide: _wide, tall: _tall, ...place } = (level as Arrangement).path ?? {};
+  const path = { ...(thing as Arrangement).path, ...Object.fromEntries(Object.entries(place).filter(([name]) => !/^(stroke|inside)\./.test(name))) };
+  const next = { ...thing, ...placedIn(level), ...(Object.keys(path).length === 0 ? {} : { path }), ...(inner.length > 0 || root.parent === undefined ? {} : { parent: root.parent }) } as ArrangementRoot;
+  const now = [group, ...inner].join(" › ");
+  const was = `${now} › ${only.key}`;
+  const shaped = isShapeMade(only.made) || (isEntryUse(only.made) && registry.entries?.[only.made.use]?.group === "shape");
+  const to = (component: string) => {
+    if (shaped && inner.length === 0 && (component === `${was} (each)` || component === pathName(group))) return group;
+    if (shaped && component === pathName(now)) return `${now} (each)`;
+    return movedName(component, was, now);
+  };
+  return withArrangement(calledAgain(definition, to), group, inner.length === 0 ? next : withPathAt(root, inner, next));
+}
+
+/** A layout of several things with no layout: a group of them, one of each. */
+export function unplaced(path: Arrangement, registry: Registry): Arrangement {
+  const { gives: _gives, fit: _fit, path: settings, ...rest } = path;
+  const { strokeWidth: _width, fillAmount: _amount, along: _along, wide: _wide, tall: _tall, ...place } = settings ?? {};
+  const steps = (path.steps ?? []).filter((step) => !isEntryUse(step) || !["place", "turn"].includes(entryOf(step.use, registry).group));
+  return { ...rest, count: 1, steps, ...(Object.keys(place).length === 0 ? {} : { path: place }) };
 }
 
 /** A group repeated: six of it round a ring, each holding the group as it was (nested, so its own steps still apply inside). */

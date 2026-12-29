@@ -542,6 +542,7 @@
       .pair-tab { display: flex; flex: 1 0 auto; align-items: center; justify-content: center; gap: 6px; height: 38px; padding: 0 12px; border: 0; border-radius: 9px; background: none; color: var(--dim); font: inherit; font-size: 13px; }
       .pair-tab svg { width: 16px; height: 16px; }
       .pair-tab small { opacity: 0.75; }
+      .pair-tab.add { border: 1px dashed var(--line2); color: var(--accent); }
       .pair-tab[aria-pressed="true"] { background: #2b3056; color: var(--text); }
       .focus-bar { overflow: hidden; }
       .layer-row { position: relative; display: flex; align-items: center; height: 44px; border-bottom: 1px solid var(--line); background: var(--panel); }
@@ -1560,9 +1561,19 @@
       .focus-chip.path { border-color: #6b5a2a; color: #ffd27a; }
       .focus-card.empty { border-style: dashed; border-color: #ffd27a; color: #ffd27a; }
       .focus-card.standing { border-style: dashed; }
-      .focus-strategies { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-      .focus-strategies .focus-chip { flex: none; }
-      .focus-strategies .path-preview { width: 16px; height: 16px; margin-right: 5px; vertical-align: -3px; }
+      /* Every layout, a tile each (web/ui/components.ts, layoutTiles); at the drawer's middle height, one row swiped along. */
+      .layout-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; margin-bottom: 8px; }
+      .layout-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; height: 54px; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); color: var(--dim); font: inherit; font-size: 11.5px; line-height: 14px; white-space: nowrap; }
+      .layout-tile > svg { width: 24px; height: 24px; }
+      .layout-tile.on { border-color: var(--accent); background: #2b3056; color: var(--text); }
+      .focus-bar[data-lay="mid"] .layout-tiles { display: flex; overflow-x: auto; scrollbar-width: none; }
+      .focus-bar[data-lay="mid"] .layout-tile { flex: none; flex-direction: row; gap: 6px; height: 36px; padding: 0 10px; font-size: 12.5px; }
+      .focus-bar[data-lay="mid"] .layout-tile > svg { width: 18px; height: 18px; }
+      @media (max-height: 600px) {
+        .focus-bar .layout-tiles { display: flex; overflow-x: auto; scrollbar-width: none; }
+        .focus-bar .layout-tile { flex: none; flex-direction: row; gap: 6px; height: 36px; padding: 0 10px; font-size: 12.5px; }
+        .focus-bar .layout-tile > svg { width: 18px; height: 18px; }
+      }
       .slot-choice { display: flex; align-items: center; gap: 6px; min-height: 44px; }
       .slot-choice .knob-name { flex: 1; }
       .part-name { flex: 1; min-width: 0; min-height: 36px; padding: 0 10px; border: 1px solid var(--line2); border-radius: var(--r2); background: var(--raised); color: inherit; font: inherit; font-size: 16px; }

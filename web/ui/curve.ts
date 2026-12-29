@@ -1,6 +1,6 @@
 // A free curve's points as the person has them (the `curve` layout, src/library/entries.ts): kept as
 // its knobs, `x1`, `y1` ..., as many as `points`. One is dragged on the scene, put in by a tap on
-// the line and taken away from the Curve view (docs/implementation-steps.md, step 416).
+// the line and taken away from the Layout view (docs/implementation-steps.md, step 416).
 
 import { CURVE_POINTS } from "../../src/library/index.ts";
 import { entryOf, isArrangement, linedBy, type ArrangementRoot, type EntryUse, type Formula, type Made, type Registry } from "../../src/scene/index.ts";

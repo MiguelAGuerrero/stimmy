@@ -66,3 +66,5 @@ The owner: "is there a better model to have paths represent a series of points t
 - **As built** (step 388): a fill where its ends meet, a stroke or fill a motion raises from nothing, and both on a nested path, a path on each copy. A stroke by `along` is not built.
 
 **As built (step 416):** a path is a curve first: added, it is its line drawn, with no slots, and things go along it only from its Place view. A free curve goes through points of one's own; `face along` turns what is on a path the way it goes.
+
+**As built (step 516):** Curve and Place are one view, **Layout**, on everything: a shape by itself has it too, set to none, and picking a ring there makes copies of it. A shape is still drawn by its kind, not as a path; the two meet only in this view.

@@ -2500,7 +2500,7 @@ function drawGuides(): void {
     // With the group itself chosen, its layout's: what its path is reshaped by.
     const top = focus.at === "step" && focus.group === name && chosenInner.length === 0;
     const opened = top ? focus.step : focus.at === "group" && focus.group === name && chosenInner.length === 0 && focusBar?.view !== "Slots" ? layoutStep(root) : undefined;
-    const knobs = typeof opened === "number" ? knobHandles(root, opened).filter((h) => (h.knob.startsWith(POINT) ? focusBar?.view === "Curve" : top || !h.wraps)).map((h) => ({ spot: at(h.at), knob: h.knob, copy: h.copy, label: top ? h.label : "", step: opened })) : [];
+    const knobs = typeof opened === "number" ? knobHandles(root, opened).filter((h) => (h.knob.startsWith(POINT) ? focusBar?.view === "Layout" : top || !h.wraps)).map((h) => ({ spot: at(h.at), knob: h.knob, copy: h.copy, label: top ? h.label : "", step: opened })) : [];
     let count: (typeof drawn)[number]["count"];
     if (top && focus.step === "count" && isArrangement(root) && typeof root.count === "number") {
       let reach = 0;
@@ -3857,7 +3857,7 @@ guideMark.addEventListener("pointerdown", (event) => {
     middleLines = undefined;
     if (to !== undefined) return write(to, true);
     // On a free curve's line while it is shaped: a point there.
-    if (entity === selected && (!still || isolated !== undefined) && focusBar?.view === "Curve" && addPointAt(entity, name!, e)) return;
+    if (entity === selected && (!still || isolated !== undefined) && focusBar?.view === "Layout" && addPointAt(entity, name!, e)) return;
     // A touch on the line, not a drag: as a touch on the scene there (a copy under it, its group or the copy).
     if (entity === selected) {
       const release = playTouched(e.clientX, e.clientY);
