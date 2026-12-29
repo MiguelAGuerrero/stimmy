@@ -6173,8 +6173,16 @@ Not yet: one with voices or states, or with something in its slots, is still cha
 
 Checked: type check, tests (`test/in-place.test.ts`), build; on an emulated iPhone 13, one in a row and one by itself opened, a shape and a motion added, undone, redone, reloaded, the main deleted, Edit alone inside it; and at 1400×850. Not tried on a real phone.
 
+### Step 509: the plus under a shape says what it does (the owner: "The add button here is very ambiguous")
 
-### Step 509: a fill, a stroke and a shadow can be taken away (the owner: "I can't take away appearance properties. I can't nullify them. For example, once it's filled, it's going to stay filled"; "the whole appearance makes less sense to me because once you click it, you see blend")
+A shape's Shape section ended in a bare ＋ under the lock, which opened a page called Apply: layouts that make copies of the shape, turns, variations and motions.
+
+- **Repeat or animate** is on the button, in words, on a line of its own under the size, and is the title of the page it opens (`REPEAT_OR_ANIMATE`, `web/ui/focus.ts`). On a phone's row of pictures it is a tile with its ＋ over its words. For one of a library's compositions, or a component, the same button is under Layout. What it does is as before.
+
+Checked: type check, tests, build; at 1280×800 and on emulated phones (390×844 and 320×568, the drawer at its middle and highest): a solid ring added, the button pressed, a ring of twelve made from it. Not tried on a real phone.
+
+
+### Step 510: a fill, a stroke and a shadow can be taken away (the owner: "I can't take away appearance properties. I can't nullify them. For example, once it's filled, it's going to stay filled"; "the whole appearance makes less sense to me because once you click it, you see blend")
 
 A touch on the fill's colour gave a hollow ring its fill, and only its opacity, far below the colour, took it off again.
 
