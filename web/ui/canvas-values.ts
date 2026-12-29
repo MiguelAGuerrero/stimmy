@@ -34,7 +34,9 @@ export interface CanvasValue {
   readonly glyph: { readonly line: string; readonly filled?: string };
 }
 
-const OF = { shape: new Set<PictureName>(["points", "shape"]), look: new Set<PictureName>(["fill", "stroke", "shadow", "opacity"]) } as const;
+const OF = { shape: new Set<PictureName>(["points", "shape"]), look: new Set<PictureName>(["fill", "shadow", "opacity"]) } as const;
+/** Whether `view` has `picture`: a stroke is where its section is, a shape's with its shape, a layout's line with how it looks. */
+const inView = (view: "shape" | "look", picture: PictureName, section: PropertyKind["section"]): boolean => (picture === "stroke" ? (section === "shape") === (view === "shape") : OF[view].has(picture));
 
 /**
  * The buttons of a view of something with `properties`; `taken` is what its own handles set already. One button is for
@@ -45,7 +47,7 @@ export function canvasValues(view: "shape" | "look", properties: Readonly<Record
     const picture = pictureName(key, "");
     const { advanced, inner, label = key } = spec;
     // `alpha` is how much a shape shows by itself: it looks as its opacity does, and is in the drawer.
-    if (picture === undefined || !OF[view].has(picture) || taken.has(key) || advanced === true || inner === true || key === "alpha") return [];
+    if (picture === undefined || !inView(view, picture, spec.section) || taken.has(key) || advanced === true || inner === true || key === "alpha") return [];
     if (picture === "shadow" && key !== "shadowAmount") return [];
     return [{ key, label, glyph: Object.hasOwn(NAMED, key) ? NAMED[key]! : GLYPHS[picture] ?? OTHER }];
   });
