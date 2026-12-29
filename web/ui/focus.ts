@@ -1301,7 +1301,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const root = rootOf(focus.group);
     const held = root === undefined ? undefined : madeAt(root, [...(focus.inner ?? []), focus.key]);
     if (held === undefined || isHole(held)) return undefined;
-    return has(takenHere(held, handedAt(root!, [...(focus.inner ?? []), focus.key]), hooks.registry)?.taken ?? {}) ? `from ${focus.inner?.at(-1) ?? focus.group}` : undefined;
+    const its = takenHere(held, handedAt(root!, [...(focus.inner ?? []), focus.key]), hooks.registry);
+    // A colour with any of its three its own is its own.
+    return its !== undefined && has(its.taken) && !has(Object.fromEntries(its.own.map((one) => [one, true]))) ? `from ${focus.inner?.at(-1) ?? focus.group}` : undefined;
   };
   /** `tile`, saying where its value is from (`originOf`). */
   const withOrigin = <T extends HTMLElement>(tile: T, key: string): T => {

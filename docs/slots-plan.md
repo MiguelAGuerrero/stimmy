@@ -94,7 +94,7 @@ Each becomes a template whose slots are filled, by default, with what it holds t
 
 **As built** (step 280): a layout hands a colour, a stroke and a shadow down to all it holds, as steps (`colour`, `outline`, `shadow` in `src/library/entries.ts`), what has its own keeping it.
 
-**As built** (step 506): a plain group says the same in its Appearance, with no step: `Arrangement.hands`, over what a shape only started with (`ShapeMade.starts`).
+**As built** (step 508): a plain group says the same in its Appearance, with no step: `Arrangement.hands`, over what a shape only started with (`ShapeMade.starts`).
 
 **As built** (step 282): several slots are changed together by a step with a selector: `size` and `same size` say how large what is in the rooms comes out, and a copy touched while a step is open goes into or out of those it acts on (`stepTouched`).
 
