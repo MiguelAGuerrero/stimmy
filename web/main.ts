@@ -71,7 +71,7 @@ import { boundsOf, draggedTo, drawnValues, handlesOf, linedBounds, NO_CHANGE, ov
 import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
 import { aloneOf, atFullest, between, framed, inCopy, isWithin, joined, onto, outgrown, wholeOf, within, type Box, type Framing } from "./ui/alone.ts";
 import { reblended } from "./ui/blend-section.ts";
-import { ADD_MOTION, attachFocus, located, steppedInto, type EntityCard, type Focus, type FocusBar, type FocusHooks } from "./ui/focus.ts";
+import { ADD_MOTION, attachFocus, coreAt, located, steppedInto, type EntityCard, type Focus, type FocusBar, type FocusHooks } from "./ui/focus.ts";
 import { allApart, groupedRound, plainGroup } from "./ui/layer-edits.ts";
 import { playedVoicesOf, playOf, VOICE_GIVES, voiceInput, voiceLabel, voiceOf, voiceOn, voicesOn, withPlay, withVoice, type VoiceGives } from "./ui/voices.ts";
 import { voiceView, type VoiceAt, type VoiceShown } from "./ui/voice-view.ts";
@@ -95,6 +95,7 @@ import { caught, lineLabel, linesAt, spanOf, type Middle, type MiddleLine } from
 import { isAside, type Placing, type Standing } from "./ui/visual-controls.ts";
 import { emptySlots, fixedSize, madeCount, nestedCount, partLabel, pathSplit, pruned, pathAt as pathAtRoot, unmade, withArrangement, withoutComponent } from "./ui/compose.ts";
 import { addPart, brokenBy, deletePart, editedNames, fromMains, isEditable, mainGroup, isPart, isPartKept, ownParts, isPartUse, partAt, partFrom, partName, partsFor, partUsers, renamePart, savePart, withoutPlace, type Named } from "./parts.ts";
+import { drawnOf, editedIn, folded, madeIn, openedAt, withMain, type OpenPlace, type Written as Kept } from "./in-place.ts";
 import { addedComponent, badName, componentStanding, formulaStanding, formulaUsers, goesRound, mainAt, publishComponent, publishFormula, shareMains, unpublishFormula, updateComponent, updateFormula, withCopies, type Done } from "./named.ts";
 import { libraryFormulas } from "./kept-formulas.ts";
 import { ROOM, deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
@@ -265,9 +266,14 @@ function setNames({ components, formulas, inputs }: Named): void {
 }
 /** `scene` with its own copies of what it uses of the library's (named.ts); a component of the library's uses its others. */
 const withItsCopies = (scene: SceneDefinition): SceneDefinition => withCopies(scene, part !== undefined && partAt(part).host === undefined ? "formulas" : undefined);
+/** The component open where it is used (in-place.ts). */
+let placeOpen: OpenPlace | undefined;
 /** The scene as written, as it is now, its copies in it. */
 function writtenNow(): SceneDefinition {
-  const scene = withItsCopies(sceneWritten(SCENE, PLACED, world));
+  // A component open where it is used is kept as what it is: a use of it (in-place.ts).
+  const at = placeOpen === undefined ? undefined : world.entities[placeOpen.entity];
+  const kept = at === undefined ? world : { ...world, entities: { ...world.entities, [placeOpen!.entity]: { ...at, ...folded(at, placeOpen!) } as LiveEntity } };
+  const scene = withItsCopies(sceneWritten(SCENE, PLACED, kept));
   setNames(scene);
   return scene;
 }
@@ -354,6 +360,7 @@ function uncopied(): boolean {
 }
 /** Run `scene`, a version of the one that runs, in its place. */
 function putBack(scene: SceneDefinition): void {
+  placeOpen = undefined;
   setNames(scene);
   for (const [name, placement] of Object.entries(scene.entities)) {
     const at = standsFor(world, SCENE, name);
@@ -415,6 +422,60 @@ function mainFrom(): { readonly key: string; readonly from: string } | undefined
     return undefined;
   }
 }
+/** The instance a main in this scene was gone to from. */
+let cameBy: { readonly key: string; readonly entity: string; readonly group: string; readonly inner: readonly string[] } | undefined;
+const useAt = (group: string, inner: readonly string[]): Focus => (inner.length === 0 ? { at: "group", group } : { at: "held", group, inner: inner.slice(0, -1), key: inner.at(-1)! });
+/** Rebuild with nothing of the scene changed: a component opened where it is used, or shut. */
+function shownAs(name: string, now: Kept, open: OpenPlace | undefined): string | undefined {
+  const [was, replaying] = [placeOpen, history.replaying];
+  history.replaying = true;
+  try {
+    placeOpen = open;
+    rebuiltAs(name, { definition: now.definition, racks: [...now.racks] });
+    return undefined;
+  } catch (error) {
+    placeOpen = was;
+    return error instanceof Error ? error.message : String(error);
+  } finally {
+    history.replaying = replaying;
+  }
+}
+/** Open the component used at `inner` of a group where it is; why not, where it cannot be. */
+function openPlace(name: string, group: string, inner: readonly string[]): string | undefined {
+  const live = world.entities[name];
+  if (live === undefined) return "it is gone";
+  const made = openedAt(live, name, group, inner, LIBRARY);
+  return typeof made === "string" ? made : shownAs(name, made, made.open);
+}
+function shutPlace(): void {
+  if (placeOpen === undefined) return;
+  const open = placeOpen;
+  const live = world.entities[open.entity];
+  if (live === undefined) return void (placeOpen = undefined);
+  const refused = shownAs(open.entity, folded(live, open), undefined);
+  if (refused !== undefined) say(refused);
+}
+/** Whether the bar is on the component that is open, or in it. */
+function inPlace(focus: Focus | undefined): boolean {
+  if (placeOpen === undefined || focus === undefined || selected !== placeOpen.entity) return false;
+  const { group, inner } = placeOpen;
+  const root = world.entities[selected]!.definition.arrangements?.[group];
+  const way = "group" in focus && focus.group === group ? [...(focus.inner ?? []), ...(focus.at === "held" ? [focus.key] : [])]
+    : focus.at === "part" && root !== undefined ? ((at) => (at === undefined ? undefined : [...at.inner, ...(at.key === undefined ? [] : [at.key])]))(located(root, group, focus.component)) : undefined;
+  return way !== undefined && inner.every((key, k) => way[k] === key);
+}
+/** Change the component `key` where it is used, the scene around it; at its main, where that is in another scene or it cannot be opened here. */
+function editPlace(key: string, group: string, inner: readonly string[]): void {
+  const { scene } = mainAt(key, SCENE, sceneOf());
+  // One already open is another place: that is left first.
+  const nested = placeOpen !== undefined;
+  if (part === undefined && !nested && scene !== undefined && scene === sceneOf() && openPlace(selected, group, inner) === undefined) {
+    if (isolated !== undefined) leaveIsolated();
+    return void focusBar?.set({ at: "group", group, inner: [...coreAt(world.entities[selected]!.definition.arrangements![group]!, inner)] });
+  }
+  cameBy = part === undefined && !nested ? { key, entity: selected, group, inner } : undefined;
+  toMain(key);
+}
 /** Go to the main of the component `key`, the one place it is changed: a group here, in another scene, or a page of its own. */
 function toMain(key: string): void {
   if (showMain(key)) return;
@@ -439,11 +500,14 @@ function replay(at: number): void {
   if (at < 0 || at >= history.states.length) return;
   // One kept before scenes had copies of what they use is given them.
   const scene = withItsCopies(JSON.parse(history.states[at]!) as SceneDefinition);
+  const [was, focus] = [placeOpen, focusBar?.focus];
   history.replaying = true;
   // What was said of the edit is no longer so.
   document.querySelector<HTMLElement>(".link-toast")?.setAttribute("hidden", "");
   try {
     putBack(scene);
+    // A component open where it is used stays open, as it is now.
+    if (was !== undefined && selected === was.entity && openPlace(was.entity, was.group, was.inner) === undefined && focus !== undefined) focusBar?.set(focus);
     history.at = at;
     history.last = 0;
     if (at > 0 || !uncopied()) {
@@ -1311,23 +1375,59 @@ function showBand(): void {
  */
 function rebuild(name: string, change: { definition?: EntityDefinition; racks?: string[] }): void {
   const live = world.entities[name]!;
+  if (placeOpen?.entity === name && !history.replaying) return rebuiltOpen(name, change);
   const mains = history.replaying || part !== undefined || SCENE.components === undefined ? undefined
     : fromMains(change.definition ?? live.definition, change.racks ?? live.racks, SCENE.components, LIBRARY);
   if (mains === undefined) return rebuiltAs(name, change);
+  rebuiltWith(mains, name, change);
+}
+/** The same, of the entity that has a component open where it is used: what is made of it there is the component. */
+function rebuiltOpen(name: string, change: { definition?: EntityDefinition; racks?: string[] }): void {
+  const [live, open, components] = [world.entities[name]!, placeOpen!, SCENE.components!];
+  let now: Kept = { definition: change.definition ?? live.definition, racks: change.racks ?? live.racks };
+  const label = components[open.key]!.label ?? open.key;
+  const here = madeIn(now.definition, open) !== undefined;
+  if (JSON.stringify(now.definition.arrangements ?? {}).split('"open":true').length - 1 > (here ? 1 : 0)) throw new Error(`${label} is being edited where it is`);
+  if (!here) {
+    // Taken away with what held it.
+    placeOpen = undefined;
+    try {
+      return rebuild(name, change);
+    } catch (error) {
+      placeOpen = open;
+      throw error;
+    }
+  }
+  const entry = { ...components[open.key]!, ...editedIn(now, open) } as NonNullable<SceneDefinition["components"]>[string];
+  const same = JSON.stringify([entry.makes, entry.racks]) === JSON.stringify([components[open.key]!.makes, components[open.key]!.racks]);
+  if (!same) {
+    const main = mainGroup(now.definition, open.key);
+    if (main !== undefined) now = withMain(now, main, entry, LIBRARY);
+  }
+  const edited_ = same ? components : { ...components, [open.key]: entry };
+  const mains = fromMains(now.definition, now.racks, edited_, LIBRARY) ?? edited_;
+  if (mains === components) return rebuiltAs(name, change);
+  rebuiltWith(mains, name, { definition: now.definition, racks: [...now.racks] });
+}
+/** An entity rebuilt with the components of the scene as `mains` has them, and all that use those. */
+function rebuiltWith(mains: NonNullable<SceneDefinition["components"]>, name: string, change: { definition?: EntityDefinition; racks?: string[] }): void {
+  const live = world.entities[name]!;
   // A main was changed: so is every instance of it in the scene.
   const { components, formulas } = SCENE;
   const changed = Object.keys(mains).filter((key) => mains[key] !== components![key]);
   // Copies: what a definition expands to is kept by the definition itself.
   const written = (definition: EntityDefinition) => structuredClone(unmade(definition));
-  const using = Object.entries(world.entities).filter(([other, { definition }]) => other !== name && [...componentsUsed(definition.arrangements, LIBRARY)].some((key) => changed.includes(key)));
+  const using = Object.entries(world.entities).filter(([other, { definition }]) => other !== name && ([...componentsUsed(definition.arrangements, LIBRARY)].some((key) => changed.includes(key)) || (placeOpen !== undefined && mainGroup(definition, placeOpen.key) !== undefined)));
   const before = [[name, live] as const, ...using].map(([at, { definition, racks }]) => ({ at, definition: written(definition), racks: [...racks] }));
   let done = 0;
   try {
     setNames({ components: mains, ...(formulas === undefined ? {} : { formulas }) });
     rebuiltAs(name, { ...change, definition: written(change.definition ?? live.definition) });
     done = 1;
-    for (const { at, definition } of before.slice(1)) {
-      rebuiltAs(at, { definition: structuredClone(definition) });
+    for (const { at, definition, racks } of before.slice(1)) {
+      const main = placeOpen === undefined ? undefined : mainGroup(definition, placeOpen.key);
+      const now = main === undefined ? { definition, racks } : withMain({ definition, racks }, main, mains[placeOpen!.key]!, LIBRARY);
+      rebuiltAs(at, { definition: structuredClone(now.definition), racks: [...now.racks] });
       done++;
     }
   } catch (error) {
@@ -4494,7 +4594,7 @@ focusBar = attachFocus({
   isolated: () => isolated !== undefined,
   isolate: document.querySelector<HTMLElement>("#isolate")!,
   parts: {
-    offered: () => partsFor(part === undefined ? undefined : partAt(part).key, LIBRARY),
+    offered: () => partsFor(part === undefined ? placeOpen?.key : partAt(part).key, LIBRARY),
     editing: part,
     main: (key) => {
       const its = SCENE.components?.[key] ?? ownParts()[key];
@@ -4504,7 +4604,24 @@ focusBar = attachFocus({
       if (scene !== undefined && scene === sceneOf() && !mine) return undefined;
       return { where: scene === undefined ? (part !== undefined && partAt(part).host === undefined ? undefined : "the library") : scene === sceneOf() ? undefined : mineScenes()[scene]!.label, go: () => toMain(key) };
     },
+    edit: editPlace,
+    open: () => (placeOpen === undefined || placeOpen.entity !== selected ? undefined : { group: placeOpen.group, inner: placeOpen.inner, label: LIBRARY.entries?.[placeOpen.key]?.label ?? placeOpen.key }),
+    shut: () => {
+      if (placeOpen === undefined) return;
+      const { group, inner } = placeOpen;
+      shutPlace();
+      // The list it is in, on its row.
+      focusBar?.set(inner.length === 0 ? { at: "none" } : { at: "group", group, inner: inner.slice(0, -1) });
+    },
     from: (key) => {
+      if (cameBy?.key === key && world.entities[cameBy.entity]?.definition.arrangements?.[cameBy.group] !== undefined) {
+        const { entity: at, group, inner } = cameBy;
+        return { label: inner.length === 0 ? LIBRARY.entries?.[key]?.label ?? group : group, go: () => {
+          cameBy = undefined;
+          if (at !== selected) select(at);
+          focusBar?.set(useAt(group, inner));
+        } };
+      }
       const came = mainFrom();
       return came?.key !== key ? undefined : { label: SCENES[came.from]!.label, go: () => {
         try { sessionStorage.removeItem(MAIN_FROM); } catch { /* it was never kept */ }
@@ -4686,6 +4803,8 @@ focusBar = attachFocus({
   moved: (focus) => {
     // A state's view is of where it was opened: gone from there, it is left.
     queueMicrotask(checkHold);
+    // Gone from a component open where it is used, it is left; from a main gone to, the way back is.
+    if (placeOpen !== undefined) queueMicrotask(() => placeOpen !== undefined && !inPlace(focusBar?.focus) && shutPlace());
     // Another group: not played yet, so its middle.
     const group = focus.at === "group" ? `${selected}/${focus.group}` : undefined;
     if (group !== undefined && group !== playedGroup) {
@@ -6057,6 +6176,8 @@ function inIsolated(live: LiveEntity, now: Shown | undefined, places: Readonly<R
   const root = aloneOf(live.definition, isolated.focus, isolated.chain, places, LIBRARY);
   return root !== undefined && isWithin(now, wholeOf(live.definition, isolated.focus, root, LIBRARY));
 }
+/** How many of the component open where it is used the scene draws, counted once for each edit. */
+let placeCounted: { readonly defined: readonly EntityDefinition[]; readonly said: string } | undefined;
 /** Its bar: what is edited, and how many copies of it change with it. */
 function placeIsolated(live: LiveEntity, on: boolean, now: Shown | undefined): void {
   isolateButton.hidden = !on || (now === undefined && isolated === undefined);
@@ -6065,8 +6186,27 @@ function placeIsolated(live: LiveEntity, on: boolean, now: Shown | undefined): v
     isolateButton.title = isolateButton.ariaLabel = isolateButton.lastElementChild!.textContent = said;
     isolateButton.classList.toggle("fill", isolated !== undefined);
   }
-  isolatedBar.hidden = !on || isolated === undefined;
-  sceneView.classList.toggle("isolated", !isolatedBar.hidden);
+  const alone = on && isolated !== undefined;
+  const inside = placeOpen !== undefined && !alone && on;
+  isolatedBar.hidden = !alone && !inside;
+  isolatedBar.classList.toggle("in-place", inside);
+  sceneView.classList.toggle("isolated", alone);
+  sceneView.classList.toggle("in-place", inside);
+  if (inside) {
+    const { key } = placeOpen!;
+    const name = LIBRARY.entries?.[key]?.label ?? key;
+    const defined = Object.values(world.entities).map(({ definition }) => definition);
+    if (placeCounted === undefined || placeCounted.defined.length !== defined.length || placeCounted.defined.some((one, k) => one !== defined[k])) {
+      // One that others are made with is drawn in those too, uncounted.
+      const held = Object.entries(SCENE.components ?? {}).some(([other, { makes }]) => other !== key && componentsUsed(makes, LIBRARY).has(key));
+      const copies = held ? 0 : Object.entries(world.entities).reduce((sum, [at, { definition }]) => sum + drawnOf(definition, key, at === placeOpen!.entity ? placeOpen : undefined), 0);
+      placeCounted = { defined, said: held ? "· all change" : copies > 1 ? `· all ${copies} change` : "" };
+    }
+    const all = placeCounted.said;
+    if (isolatedName.textContent !== name) isolatedName.textContent = name;
+    if (isolatedAll.textContent !== all) isolatedAll.textContent = all;
+    return;
+  }
   if (isolatedBar.hidden) return;
   // While something is added to it, it is still what is edited.
   if (focusBar?.focus.at === "adding") return;

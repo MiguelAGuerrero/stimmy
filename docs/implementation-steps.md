@@ -6161,7 +6161,19 @@ Only one layer could be chosen, and grouped by itself for others to be dragged i
 
 Checked: type check, tests (`test/layers-panel.test.ts`), build, and in a browser at 1280×800: chosen by each key in the list and the scene, grouped, removed, undone, and every button's place compared before and while hovered; opened at 1024×768 and 390×844.
 
-### Step 508: a component's pictures (the owner: "It seems like the preview is breaking for components")
+### Step 508: a component edited where it is used (the owner: "There doesn't appear to be a way to edit a component in place. For example, if I create a component and use it in a fill, I can't necessarily edit the component anymore")
+
+In a layout's list nothing said what filled it was a component. The way to it was a small Main in its title, which went to another place in the scene, or to a page of its own where the main had been deleted.
+
+- **Edit on the row of an instance**, and in its title. It opens the component there, the scene around it, and every copy follows. A band says "Editing Lantern · all 3 change". Done goes back to the list.
+- **What changes is said for an instance too**: "only these 2 change".
+- **`web/in-place.ts`**, and `docs/scene-local-plan.md`, "Edited where it is used".
+
+Not yet: one with voices or states, or with something in its slots, is still changed at its main, which Edit goes to, with a way back.
+
+Checked: type check, tests (`test/in-place.test.ts`), build; on an emulated iPhone 13, one in a row and one by itself opened, a shape and a motion added, undone, redone, reloaded, the main deleted, Edit alone inside it; and at 1400×850. Not tried on a real phone.
+
+### Step 509: a component's pictures (the owner: "It seems like the preview is breaking for components")
 
 - **Its Blend pictures**: to be blended as one, a copy of a group is held by a component of its own, and what it holds is placed in that. The pictures were drawn from the entity that runs, which has none, so where each copy is was counted twice: they were cut off, or black. Now each is the entity as it runs, blended otherwise (`reblended`, `web/ui/blend-section.ts`), and is cut round it as it is when drawn, so they are right just after a mode is chosen too (`inSmall`, `web/main.ts`).
 - **Its shapes' values** have the pictures, the width and height in pixels, the lock and the colour's field that any shape's have. The shape chosen in an instance is no component of the entity's; it stands as one in the drawer (`standsFor`, `web/ui/focus.ts`), and a change goes to the instance's own values.
@@ -6170,3 +6182,5 @@ Checked: type check, tests (`test/layers-panel.test.ts`), build, and in a browse
 - At the drawer's middle height on a phone, the row of the layout and what it holds is not shown over an instance's values: it pushed them under the tray.
 
 Checked: type check, tests (`test/reblended.test.ts`), build, and at 1280 wide and on an emulated phone (390 wide, the drawer at its three heights): a component of a ring, a circle and a voice in a row of five, its colour and size dragged, its lock, undo, and a blend chosen. Not tried on a real phone.
+
+A picture in the Layers list could be cut to a band across its middle: one drawn in layers left the box it last drew in on the picture they share, and the next, drawn plainly, was cut to it (`scissorTest` in `web/render/previews.ts`; the same in `web/render/inset.ts`).
