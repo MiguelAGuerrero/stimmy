@@ -6108,3 +6108,11 @@ Linked, a drive was played by a hold and a tap that nobody had chosen, and only 
 - **At the drawer's middle height** on a phone the list has the value's page while it is open. Once linked, what plays the motion is said under its name, which opens the rest: there is no room for the timeline beside the numbers.
 
 Checked: type check, tests (`test/played-by.test.ts`, `test/over-time.test.ts`, `test/links.test.ts`), build; on an emulated phone (393×852 at both heights, 320×568) and at 1280×800: scale, turn, width, opacity and a colour linked by typing, inputs changed and taken away, undo, settings unfolded with the list open. Not tried on a real phone.
+
+### Step 503: the plus under a shape says what it does (the owner: "The add button here is very ambiguous")
+
+A shape's Shape section ended in a bare ＋ under the lock, which opened a page called Apply: layouts that make copies of the shape, turns, variations and motions.
+
+- **Repeat or animate** is on the button, in words, on a line of its own under the size, and is the title of the page it opens (`REPEAT_OR_ANIMATE`, `web/ui/focus.ts`). On a phone's row of pictures it is a tile with its ＋ over its words. For one of a library's compositions, or a component, the same button is under Layout. What it does is as before.
+
+Checked: type check, tests, build; at 1280×800 and on emulated phones (390×844 and 320×568, the drawer at its middle and highest): a solid ring added, the button pressed, a ring of twelve made from it. Not tried on a real phone.
