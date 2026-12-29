@@ -67,7 +67,7 @@ svg{display:block}
 <div class="row" id="lands" role="group" aria-label="What lands on the beat"></div>
 <div class="row" id="ways"></div>
 <div class="row" id="moves" role="group" aria-label="What it moves"></div>
-<div class="row" id="acts"><button id="own">Own pace</button><button id="fit"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M3 19 13 9M16 2v4M14 4h4M19 9v3M17.500 10.500h3M8 3v3M6.500 4.500h3"/></svg>Fit to tempo</button></div>
+<div class="row" id="acts"><button id="own">Natural speed</button><button id="fit"><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M3 19 13 9M16 2v4M14 4h4M19 9v3M17.500 10.500h3M8 3v3M6.500 4.500h3"/></svg>Fit to tempo</button></div>
 </section>
 </main>
 <script>
@@ -149,7 +149,7 @@ function show(){const s=S(),n=cols();
   $('#ruler').innerHTML=[...Array(n)].map((_,i)=>{const t=i*BAR/n,whole=i%(n/BAR)===0;return `<button data-t="${i}" class="${whole?'':'and'}" aria-label="${whole?'beat '+(t+1):triplet?`beat ${Math.floor(t)+1}, ${i%3===1?'one third':'two thirds'}`:'and of '+Math.ceil(t)}" aria-pressed="${s.on.some(b=>Math.abs(b-t)<.01)}"><span>${whole?t+1:triplet?'·':'&amp;'}</span></button>`}).join('');
   $('#lands').innerHTML=Object.keys(NAMES).map(k=>`<button data-l="${k}" aria-pressed="${k===s.lands}"><svg viewBox="0 0 14 14" aria-hidden="true">${mark(k,7,7,4.2,'none','currentColor')}</svg>${NAMES[k]}</button>`).join('');
   const w=ways(),draw=f=>{let d='';for(let i=0;i<=28;i++)d+=(i?'L':'M')+i+' '+(12-11*f(i/28)).toFixed(1);return `<svg viewBox="0 0 28 16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linejoin="round"/></svg>`};
-  $('#ways').innerHTML=[['up','Way up',UPS,s.upOf],['home','Way home',HOMES,s.homeOf]].map(([k,t,F,of])=>`<div class="way" role="group" aria-label="${t}"><div class="shapes">${Object.entries(F).map(([f,[name,from]])=>`<button data-shape="${k}" data-f="${f}" aria-label="${t}: ${name}" aria-pressed="${family(F,of)===f}">${draw(CURVES[from][k+'F'])}${name}</button>`).join('')}</div><div class="long"><button data-w="${k}" data-d="-1" aria-label="${t}, shorter">−</button><div><small>${t}</small><b>${s[k]===null?`own, ${w[k].toFixed(2)}`:say(s[k])+(s[k]>1.01?' beats':' beat')}</b></div><button data-w="${k}" data-d="1" aria-label="${t}, longer">+</button></div></div>`).join('');
+  $('#ways').innerHTML=[['up','Way up',UPS,s.upOf],['home','Way home',HOMES,s.homeOf]].map(([k,t,F,of])=>`<div class="way" role="group" aria-label="${t}"><div class="shapes">${Object.entries(F).map(([f,[name,from]])=>`<button data-shape="${k}" data-f="${f}" aria-label="${t}: ${name}" aria-pressed="${family(F,of)===f}">${draw(CURVES[from][k+'F'])}${name}</button>`).join('')}</div><div class="long"><button data-w="${k}" data-d="-1" aria-label="${t}, shorter">−</button><div><small>${t}</small><b>${s[k]===null?`${CURVES[of][k].toFixed(2)} s`:say(s[k])+(s[k]>1.01?' beats':' beat')}</b></div><button data-w="${k}" data-d="1" aria-label="${t}, longer">+</button></div></div>`).join('');
   $('#moves').innerHTML=Object.entries(MOVES).map(([k,t])=>`<button data-m="${k}" aria-pressed="${k===s.moves}">${t}</button>`).join('');
   $('#own').setAttribute('aria-pressed',s.up===null&&s.home===null);$('#fit').setAttribute('aria-pressed',s.fit);
   // The ones it is the same journey as are told apart from it by nothing but how long they take and what they move.
