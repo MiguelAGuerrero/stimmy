@@ -6214,3 +6214,15 @@ A touch on the fill's colour gave a hollow ring its fill, and only its opacity, 
 - **"Whole" is called "blend"**, which is what it holds, with the opacity. The corner radius, which was in it, is with the shape, as the stroke width is (step 503).
 
 Checked: type check, tests (`test/taken-away.test.ts`), build, and on an emulated phone (393 wide, the drawer at its three heights) and at 1280×800: a fill added to a solid ring by its colour and removed, undone and redone; a stroke removed in a group and out of one. Not tried on a real phone.
+
+
+### Step 514: the canvas clear of the tools that stand on the scene (the owner: "For visual clarity, I wouldn't want the pills to cover the canvas, like this")
+
+The canvas in Edit was fitted in the middle of the view, with the same room each side of it, less in a small one: over a phone's drawer at its middle height it ran under the view's tools and Try, by up to 19 px.
+
+- **Fitted above them** (`keptClear`, `web/room.ts`): the canvas keeps clear of the row at the scene's foot (Try, the view's tools, the eye), with 8 px between, and is in the middle of what is left. The empty room was over it, so it is as large as it was, or nearly.
+- **The other tools too**: a scene with effects keeps the room of their button at the top; the column of actions stands in the margin at the left. On a phone on its side Try is over the eye, its icon alone, and so is Effects, at the right.
+- **At the drawer's highest** the view is close round what is chosen, not the whole canvas. That is fitted between Try and the eye, so Try is its icon alone there, and the magnet of a place's pad is over it.
+- **Zoomed in or moved by hand**, the canvas does go under the tools: there is no room for all of it. The eye hides them, and a press on the percentage fits it again. The view is zoomed about the middle of the room the canvas has (`middleOf`, `web/main.ts`).
+
+Checked: type check, tests (`test/room.test.ts`), build, and the canvas measured against every tool at fifteen sizes from 320×568 to 1600×1000, at the drawer's three heights where it has them, with effects and without; zoomed and fitted again, the drawer dragged up, and Edit alone. Not tried on a real phone.

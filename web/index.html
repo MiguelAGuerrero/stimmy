@@ -209,6 +209,8 @@
       /* Edit shows the scene plain; this shows its effects (docs/effects-plan.md). */
       #effectsShown { position: absolute; right: var(--s3); top: var(--s3); z-index: 2; display: flex; align-items: center; gap: var(--s2); min-height: 40px; padding: 0 var(--s3); font-size: var(--t-body); color: var(--dim); background: #1c1f30d9; border: 1px solid var(--line2); border-radius: 20px; }
       #effectsShown[hidden] { display: none; }
+      /* Where there is no room for its word beside the canvas: a narrow phone, and one on its side. */
+      @media (max-width: 370px), (max-height: 500px) { #effectsShown { right: var(--s2); top: var(--s2); justify-content: center; width: 40px; padding: 0; gap: 0; font-size: 0; } }
       #effectsShown[aria-pressed="true"] { color: var(--text); border-color: var(--accent); }
       /* The way into the component editor and out of it (main.ts, isolate), at the end of the drawer's first row (ui/focus.ts), there while something is chosen. */
       #isolate { flex: none; min-height: 40px; padding: 0 12px 0 9px; color: var(--text); }
@@ -1866,10 +1868,16 @@
         body[data-drawer="high"]:not([data-mode="play"]) { --drawer: max(280px, calc(100dvh - var(--top) - var(--inset) - 150px)); }
         body[data-drawer-live]:has(.focus-bar:not([hidden])) { --drawer: var(--drawer-live); }
         .focus-bar { padding-top: 0; }
+        /* The column of actions in the room beside the canvas (room.ts, keptClear). */
+        .canvas-actions { left: var(--s1); }
+        .canvas-action { width: 40px; }
         /* In the little room left over it at its highest, the part alone, and Try over it: values are tuned there. */
         body[data-drawer="high"]:has(.focus-bar:not([hidden])) :is(#sceneTools, .canvas-actions, #sceneEdge) { display: none; }
-        /* A place's pad catches as a drag on the scene does: its magnet, beside Try. */
-        body[data-drawer="high"]:has(.focus-bar:not([hidden]) .set-picture > .of-place) #sceneTools:not([hidden]) { display: flex; left: calc(var(--s2) + 48px); transform: none; }
+        /* Try and the eye in the corners, each as wide as what the part is fitted between (main.ts, aloneFrame). */
+        body[data-drawer="high"]:has(.focus-bar:not([hidden])) #sceneTry { width: 40px; padding: 0; }
+        body[data-drawer="high"]:has(.focus-bar:not([hidden])) #sceneTry > span { position: absolute; opacity: 0; }
+        /* A place's pad catches as a drag on the scene does: its magnet, over Try. */
+        body[data-drawer="high"]:has(.focus-bar:not([hidden]) .set-picture > .of-place) #sceneTools:not([hidden]) { display: flex; left: var(--s2); bottom: calc(var(--s2) + 48px); transform: none; }
         body[data-drawer="high"]:has(.focus-bar:not([hidden]) .set-picture > .of-place) #sceneTools :is(button:not(#sceneSnap), output, span) { display: none !important; }
         .focus-grab { display: grid; place-items: center; width: 100%; height: 18px; padding: 0; border: 0; background: none; touch-action: none; }
         .focus-grab::before { content: ""; width: 40px; height: 4px; border-radius: 2px; background: var(--line2); }
@@ -1890,7 +1898,7 @@
         #dock > .body { padding-left: var(--s4); }
         /* The scene is as tall as the screen allows there, so what stands on it stands at its sides: the actions down the left,
            the switch and the view's tools down the right (the owner: "the panels are taking up more space than the preview itself"; main.ts, editScale). */
-        .canvas-actions { bottom: var(--s2); }
+        .canvas-actions { bottom: calc(var(--s2) + 96px); }
         #sceneTools { left: auto; right: var(--s2); bottom: var(--s2); width: 40px; max-width: none; height: auto; transform: none; overflow: visible; background: none; border: 0; }
         .scene-nav { flex-direction: column-reverse; height: auto; background: #1c1f30e6; border: 1px solid var(--line2); border-radius: 20px; overflow: hidden; }
         #sceneTools .scene-nav > button { width: 40px; min-width: 0; height: 36px; padding: 0; font-size: 12px; }
@@ -1902,7 +1910,9 @@
         .layer-row > .layer-name { gap: 6px; }
         /* The view's tools stand at the right there: the eye goes to the other corner. */
         #sceneBare { right: auto; left: var(--s2); }
-        #sceneTry { left: calc(var(--s2) + 48px); }
+        /* Try over it, its icon alone: beside it, it would be on the canvas. */
+        #sceneTry { bottom: calc(var(--s2) + 48px); width: 40px; padding: 0; }
+        #sceneTry > span { position: absolute; opacity: 0; }
       }
       /* Play: the scene alone. */
       body[data-mode="play"] #centre { position: fixed; inset: 0; }

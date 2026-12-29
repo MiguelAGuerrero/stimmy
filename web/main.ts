@@ -87,7 +87,7 @@ import { askedScene, BUILT_IN, goHome, isMine, nowScene, pickScene, readMine, ro
 import { forgetScene, saveSceneSounds, saveSceneTempo, sceneSounds, sceneTempo, scenesWith } from "./scenes/sounds.ts";
 import { keepBehind } from "./behind.ts";
 import { forgetStill, keepPlace, sceneIsAt, type Here } from "./opening.ts";
-import { lyingScale, padBeside, PATTERNS, playedRoom, playScale, wholeRoom } from "./room.ts";
+import { keptClear, lyingScale, padBeside, PATTERNS, playedRoom, playScale, wholeRoom } from "./room.ts";
 import { historyOf, keepHistory, readBack } from "./undo-kept.ts";
 import { CANVAS, copyBuiltIn, deleteMine, mineScenes, newMine, renameMine, saveMine, stashDeleted, type MineEntry } from "./scenes/mine.ts";
 import { placedAt, sceneWritten, standsFor } from "./scenes/written.ts";
@@ -1508,7 +1508,7 @@ effectsButton.addEventListener("click", () => setHidden(world.root!, !hidden.has
 /** The effects button as it is now: only in Edit, and only on a scene whose root has effects. */
 function placeEffectsButton(): void {
   const root = world.root;
-  effectsButton.hidden = root === undefined || shell.mode !== "edit" || !shell.showing("scene") || aloneView !== undefined || Object.keys(world.entities[root]!.definition.effects ?? {}).length === 0;
+  effectsButton.hidden = shell.mode !== "edit" || !shell.showing("scene") || aloneView !== undefined || !hasEffects();
   if (root === undefined) return;
   const on = !hidden.has(root);
   effectsButton.setAttribute("aria-pressed", String(on));
@@ -5979,7 +5979,10 @@ tray = createTray({
 });
 /** Keep what is over the scene above any drawer, and put down what is in hand once the scene is not being edited. */
 let liftedAt = "";
+let effectsKept: boolean | undefined;
 function placeOver(): void {
+  // The first effect given, or the last taken away: its button comes or goes, and the canvas is fitted again.
+  if (effectsKept !== (effectsKept = hasEffects())) resize();
   const box = sceneView.getBoundingClientRect();
   const drawer = shell.covering();
   const lift = drawer === undefined ? 0 : Math.max(box.bottom - drawer.top, 0);
@@ -6039,27 +6042,31 @@ function editRoom(): { width: number; height: number } {
   const drawer = shell.covering();
   return { width: box.width, height: drawer === undefined ? box.height : Math.max(Math.min(box.height, drawer.top - box.top), 0) };
 }
-/** The workspace round the canvas in Edit, in CSS pixels each side at most: room for the handles of what reaches its edge, and for what is past it. */
-const WORKSPACE = 48;
-/** A phone on its side, and the room kept each side of the canvas there for the controls that stand on the scene. */
+/** A phone on its side: what stands on the scene stands at its sides there, not along its foot. */
 const sideways = window.matchMedia("(max-height: 500px)");
-const SIDE_ROOM = 60;
+/** Whether the scene has effects, and so their button at the top right of the view, whatever is chosen. */
+const hasEffects = (): boolean => world.root !== undefined && Object.keys(world.entities[world.root]!.definition.effects ?? {}).length > 0;
+/** What is kept clear round the canvas in Edit (room.ts, `keptClear`); `raised`, how far the drawer is from its middle height to its highest, from 0 to 1. */
+const clearNow = (room: { readonly width: number; readonly height: number }, raised = focusBar?.raised.t ?? 0) => keptClear(room, { sideways: sideways.matches && phone.matches, desk: !phone.matches, effects: hasEffects(), raised: upright.matches ? raised : 0 });
+/** The middle of what the canvas is fitted in: what the view is moved and zoomed from. */
+const middleOf = (room: { readonly width: number; readonly height: number }, raised?: number): Point => {
+  const { side, top, foot } = clearNow(room, raised);
+  return { x: side + (room.width - 2 * side) / 2, y: top + (room.height - top - foot) / 2 };
+};
 /**
  * How large a scene pixel is in Edit: all that Play shows fitted into the
- * view with the workspace round it (after Procreate's canvas in its
+ * view, clear of the tools that stand on it (after Procreate's canvas in its
  * workspace), never larger than Play draws it. Play crops to the canvas.
+ * Zoomed or moved by hand, it goes under them.
  */
-function editScale(room = editRoom()): number {
+function editScale(room = editRoom(), raised?: number): number {
   const { width, height, scale } = playedRoom();
-  // Less of it where the view is small. On a phone on its side the height is what there is least of: little is kept
-  // above and below, and at the sides the room of what stands there (the actions, the switch and the view's tools).
-  const edge = Math.min(WORKSPACE, 0.12 * Math.min(room.width, room.height));
-  const [across, down] = sideways.matches && phone.matches ? [SIDE_ROOM, 16] : [edge, edge];
-  const [w, h] = [room.width - 2 * across, room.height - 2 * down];
+  const { side, top, foot } = clearNow(room, raised);
+  const [w, h] = [room.width - 2 * side, room.height - top - foot];
   if (w <= 0 || h <= 0) return scale * viewZoom;
   return Math.min(scale, (w * scale) / width, (h * scale) / height) * viewZoom;
 }
-/** The view in Edit, moved and zoomed by the Pan tool: how much larger than the canvas fitted, and how far its middle is from the view's, in CSS pixels. */
+/** The view in Edit, moved and zoomed by the Pan tool: how much larger than the canvas fitted, and how far its middle is from where it is fitted (`middleOf`), in CSS pixels. */
 let viewZoom = 1;
 let viewPan = { x: 0, y: 0 };
 /** Whether a touch on the scene moves the view rather than choosing. */
@@ -6100,10 +6107,10 @@ function sceneOrigin(): { x: number; y: number } {
   let height = drawer === undefined ? box.height : Math.max(Math.min(box.height, drawer.top - box.top), 0);
   let width = box.width;
   if (shell.mode === "play") ({ width, height } = playRoom(box));
-  // In Edit the whole canvas is fitted in: its middle is the view's.
+  // In Edit the whole canvas is fitted in, clear of the tools.
   else if (!previewed()) {
-    const room = editRoom();
-    return { x: room.width / 2 + viewPan.x, y: room.height / 2 + viewPan.y };
+    const { x, y } = middleOf(editRoom());
+    return { x: x + viewPan.x, y: y + viewPan.y };
   }
   // The same whatever is touched or chosen: only the scene's camera moves the view (`viewNow`).
   return { x: width / 2, y: height / 2 };
@@ -6302,7 +6309,8 @@ function raisedView(live: LiveEntity, now: Shown, places: Readonly<Record<string
   if (t === 1) return high;
   const { width, height } = editRoom();
   const room = { width, height: height + overMid };
-  const mid = { x: room.width / 2 + viewPan.x, y: room.height / 2 + viewPan.y, scale: editScale(room) };
+  const middle = middleOf(room, 0);
+  const mid = { x: middle.x + viewPan.x, y: middle.y + viewPan.y, scale: editScale(room, 0) };
   // By the middle of what is framed.
   return between(mid, high, high.middle, t);
 }
@@ -6310,15 +6318,14 @@ function raisedView(live: LiveEntity, now: Shown, places: Readonly<Record<string
 /** What the component editor is on, as large as fits, then moved and zoomed by the view's tools. */
 function isolatedView(live: LiveEntity, now: Shown, places: Readonly<Record<string, ComponentPlace>>): Framing {
   const { x, y, scale } = aloneFrame(live, now, places);
-  const room = editRoom();
-  const [cx, cy] = [room.width / 2, room.height / 2];
+  const { x: cx, y: cy } = middleOf(editRoom());
   return { x: cx + viewPan.x + (x - cx) * viewZoom, y: cy + viewPan.y + (y - cy) * viewZoom, scale: scale * viewZoom };
 }
 
 /** The whole canvas in what shows of the view, however that is moved and zoomed. */
 function canvasView(): Framing {
   const room = editRoom();
-  return { x: room.width / 2, y: room.height / 2, scale: editScale(room) / viewZoom };
+  return { ...middleOf(room), scale: editScale(room) / viewZoom };
 }
 function showOnPad(on: boolean): void {
   if (onPad === on) return;
@@ -6347,8 +6354,8 @@ function viewMoved(): void {
 function zoomAbout(by: number, at: { x: number; y: number }): void {
   const next = Math.min(Math.max(viewZoom * by, 0.25), 8);
   const k = next / viewZoom;
-  const room = editRoom();
-  const from = { x: at.x - room.width / 2, y: at.y - room.height / 2 };
+  const middle = middleOf(editRoom());
+  const from = { x: at.x - middle.x, y: at.y - middle.y };
   viewPan = { x: from.x - (from.x - viewPan.x) * k, y: from.y - (from.y - viewPan.y) * k };
   viewZoom = next;
   viewMoved();
@@ -6385,8 +6392,7 @@ function setPanning(on: boolean): void {
 panButton.addEventListener("click", () => setPanning(!panning));
 for (const [id, by] of [["#sceneOut", 1 / 1.25], ["#sceneIn", 1.25]] as const) {
   document.querySelector<HTMLButtonElement>(id)!.addEventListener("click", () => {
-    const room = editRoom();
-    zoomAbout(by, { x: room.width / 2, y: room.height / 2 });
+    zoomAbout(by, middleOf(editRoom()));
   });
 }
 sceneZoom.addEventListener("click", () => viewReset());
@@ -6407,11 +6413,13 @@ function zoomToChosen(): void {
   const { frame, sides } = boxed ?? { frame: { ...to({ x: 0, y: 0 }), angle: 0, scale: to.scale }, sides: sidesOfWhole(selected) };
   const { left, right, top, bottom } = boundsOf(sides, frame);
   const room = editRoom();
-  const by = Math.min(room.width / (right - left), room.height / (bottom - top)) * 0.75;
+  const clear = clearNow(room);
+  const by = Math.min(room.width / (right - left), (room.height - clear.top - clear.foot) / (bottom - top)) * 0.75;
   if (!Number.isFinite(by) || by <= 0) return;
   // Its middle to the view's, then zoomed about that.
-  viewPan = { x: viewPan.x + room.width / 2 - (left + right) / 2, y: viewPan.y + room.height / 2 - (top + bottom) / 2 };
-  zoomAbout(by, { x: room.width / 2, y: room.height / 2 });
+  const middle = middleOf(room);
+  viewPan = { x: viewPan.x + middle.x - (left + right) / 2, y: viewPan.y + middle.y - (top + bottom) / 2 };
+  zoomAbout(by, middle);
 }
 /** Space held: a drag moves the view, as in other design tools, until it is let go of. */
 let spaceHeld = false;
@@ -6957,8 +6965,7 @@ window.addEventListener("keydown", (event) => {
   if (event.defaultPrevented || shell.mode !== "edit" || !shell.showing("scene") || previewed() || triedNow()) return;
   if (document.activeElement !== null && document.activeElement !== document.body) return;
   const command = event.metaKey || event.ctrlKey;
-  const room = editRoom();
-  const middle = { x: room.width / 2, y: room.height / 2 };
+  const middle = middleOf(editRoom());
   if (event.code === "Space" && !command && !event.altKey) holdSpace(true);
   else if ((event.shiftKey && !command && event.code === "Digit1") || (command && !event.shiftKey && event.code === "Digit0")) viewReset();
   else if (event.shiftKey && !command && event.code === "Digit2") zoomToChosen();

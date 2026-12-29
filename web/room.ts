@@ -54,3 +54,24 @@ export function playedRoom(): { width: number; height: number; scale: number } {
 }
 /** The same with the pad beside it put away: all the window. */
 export const wholeRoom = (): { width: number; height: number; scale: number } => ({ width: innerWidth, height: innerHeight, scale: playScale(innerWidth, innerHeight) });
+
+/** What is kept clear round the canvas in Edit, in CSS pixels: each side, above it and below it. */
+export interface Clear {
+  readonly side: number;
+  readonly top: number;
+  readonly foot: number;
+}
+/**
+ * The room the tools on the scene take (web/index.html: Try, the view's tools and the eye along its foot, the column of
+ * actions at its left, Effects at its top right), so that the canvas, fitted, is never under one: a tool is 40 px, 8 from
+ * the view's edge, and the canvas as far from the tool. On a phone on its side (`sideways`) they all stand at its sides.
+ * With the drawer at its highest there are only Try and the eye, in the corners: `raised`, how near it is to that, from 0 to 1.
+ */
+export function keptClear(room: { readonly width: number; readonly height: number }, on: { readonly sideways: boolean; readonly desk: boolean; readonly effects: boolean; readonly raised: number }): Clear {
+  if (on.sideways) return { side: 60, top: 16, foot: 16 };
+  const TOOLS = 56;
+  // Less where the view is small, for the handles of what reaches the canvas's edge.
+  const edge = Math.min(on.desk ? 48 : 24, 0.12 * Math.min(room.width, room.height));
+  const between = (low: number) => low + (Math.min(edge, 20) - low) * on.raised;
+  return { side: on.desk ? TOOLS : 48, top: between(on.effects ? Math.max(edge, TOOLS + 4) : edge), foot: between(TOOLS) };
+}
