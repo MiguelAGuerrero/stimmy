@@ -6109,7 +6109,15 @@ Linked, a drive was played by a hold and a tap that nobody had chosen, and only 
 
 Checked: type check, tests (`test/played-by.test.ts`, `test/over-time.test.ts`, `test/links.test.ts`), build; on an emulated phone (393×852 at both heights, 320×568) and at 1280×800: scale, turn, width, opacity and a colour linked by typing, inputs changed and taken away, undo, settings unfolded with the list open. Not tried on a real phone.
 
-### Step 503: a voice is listed under what it is on (the owner: "the voice isn't properly grouped with it's parent")
+### Step 503: a shape's stroke width is in Shape, and stays when the shape is resized (the owner, of a solid ring: "there's no stroke control under the shape. I would have expected it to be with the shape and not necessarily the appearance"; "scale shouldn't be a substitute for changing the radius")
+
+- **`strokeWidth` is in Shape** on every body (`section`, `src/library/components.ts`), and its button on the canvas goes with it (`web/ui/canvas-values.ts`). It had been in Appearance since step 261, with the fill and the shadow. The stroke's colour is there still, and choosing one where there is no stroke still brings it on. A layout's line, which has no Shape, keeps its width in Appearance.
+- **A solid ring's stroke stays as thick** as its width or height is changed. Its entry says a quarter of its size, so a ring made twice as wide had a stroke twice as thick. A knob a stroke's width is worked out from no longer stands for a property (`openShape`, `src/scene/arrange.ts`), so the first change of size writes the ring out as it is. Rings already made look as they did until they are resized.
+- **Scale is as it was**: it enlarges all of a shape, its stroke too.
+
+Checked: type check, tests (`test/written-out.test.ts`, `test/canvas-values.test.ts`), build, and on an emulated phone (393×852, the drawer at its three heights) and at 1280×800: a ring in the scene and one in a group resized, and the stroke's colour in Appearance. Not tried on a real phone.
+
+### Step 504: a voice is listed under what it is on (the owner: "the voice isn't properly grouped with it's parent")
 
 A voice was at the end of the list, whatever it was on, and stayed there when that went into a group.
 

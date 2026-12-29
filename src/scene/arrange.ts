@@ -1963,6 +1963,8 @@ export function openShape(made: Made, registry: Registry): { shape: ShapeMade; f
   if (entry.group !== "shape" || !isShapeMade(entry.makes)) return undefined;
   const makes = entry.makes;
   const fromKnob: Record<string, string> = {};
+  // What a stroke's width is worked out from is no knob to turn on a shape in hand: made larger, its stroke stays as thick, so it is written out.
+  const strokes = Object.hasOwn(makes.properties ?? {}, "strokeWidth") ? namesIn(makes.properties!.strokeWidth!) : [];
   // A knob written as a formula is put in as it is written, for each copy to work out; the others as numbers.
   const written = Object.entries(made.knobs ?? {}).filter((one): one is [string, string] => typeof one[1] === "string" && Object.hasOwn(entry.knobs ?? {}, one[0]));
   let knobs: Record<string, number>;
@@ -1975,7 +1977,7 @@ export function openShape(made: Made, registry: Registry): { shape: ShapeMade; f
   const properties: Record<string, Formula> = {};
   for (const [key, formula] of Object.entries(makes.properties ?? {})) {
     const knob = typeof formula === "string" && Object.hasOwn(knobs, formula.trim()) ? formula.trim() : undefined;
-    if (knob !== undefined) fromKnob[key] = knob;
+    if (knob !== undefined && !strokes.includes(knob)) fromKnob[key] = knob;
     if (typeof formula === "string" && namesIn(formula).some((name) => written.some(([knob]) => knob === name))) {
       properties[key] = knob === undefined ? withNumbers(formula, put) : made.knobs![knob]!;
       continue;
