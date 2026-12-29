@@ -393,10 +393,17 @@
       .focus-body :is(.value-rows, .value-alone) .linked-row > .row-pick { position: absolute; z-index: 5; left: 0; right: 0; box-sizing: border-box; padding: 2px 8px; overflow: hidden auto; border: 1px solid var(--line2); border-radius: 14px; background: var(--panel); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6); }
       .row-pick > .tray { padding: 4px 0; }
       /* Which of two or three is linked, beside what could move it. */
-      .focus-body .linked-row > .row-pick:has(> .link-which) { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; }
+      .focus-body .linked-row > .row-pick:has(> .link-which) { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; column-gap: 8px; }
       .row-pick > :not(.link-which) { flex: 1 0 100%; box-sizing: border-box; }
       .row-pick > .link-which { flex: none; margin: 0; }
-      .row-pick > .link-which + .tray { flex: 1 1 150px; }
+      /* It is beside the field alone, and stays there with it; what is found has the whole width under both. */
+      .row-pick > .link-which:has(+ .tray) { position: sticky; top: 4px; z-index: 2; }
+      .row-pick > .link-which + .tray { display: contents; }
+      /* Nothing scrolled by is seen over them. */
+      .row-pick > .link-which:has(+ .tray) { box-shadow: 0 0 0 10px var(--panel); }
+      .row-pick > .tray > .tray-find { box-shadow: 0 0 0 10px var(--panel); }
+      .row-pick > .link-which + .tray > .tray-find { flex: 1 1 150px; min-width: 0; box-sizing: border-box; top: 4px; margin: 4px 0; }
+      .row-pick > .link-which + .tray > .tray-list { flex: 1 0 100%; min-width: 0; }
       .row-link.moved { color: var(--c); background: color-mix(in srgb, var(--c) 20%, transparent); }
       .focus-body .value-rows .value-colour { margin: 6px 0 10px; }
       .focus-body .value-rows .value-colour small { color: var(--dim); font-size: 12px; }
@@ -1828,6 +1835,8 @@
         .canvas-views > .level-action { flex: none; min-width: 26px; height: 44px; padding: 0 calc(2px + var(--tab-room, 0px)); border-radius: 12px; }
         .canvas-views > .level-action[aria-pressed="true"] { background: #303a75; }
         .canvas-views > .level-action[aria-pressed="true"]::after { display: none; }
+        /* What could move a value is a list to choose from: at the middle height it has the views' room too, until one is chosen. */
+        .focus-bar[data-lay="mid"]:has(.value-alone .row-pick .tray) > .canvas-views { display: none; }
         /* As a toolbar: what there is over the tray, and ‹ beside it. */
         .focus-bar[data-bar]:not([hidden], .in-state) { grid-template-rows: 16px 46px 48px; padding-bottom: 8px; }
         .focus-bar[data-bar]:not(.in-state) > .focus-body { grid-area: 2 / 1 / 3 / 3; }

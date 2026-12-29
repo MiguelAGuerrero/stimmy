@@ -1692,7 +1692,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (page !== null) {
       const [from, foot] = [page.getBoundingClientRect().bottom + 6, body.getBoundingClientRect().bottom];
       const tall = pick.getBoundingClientRect();
-      if (foot - from >= Math.min(tall.height, 88)) {
+      // A list to choose from needs a few of its rows seen.
+      if (foot - from >= Math.min(tall.height, pick.querySelector(".tray") === null ? 88 : 240)) {
         pick.style.maxHeight = `${foot - from}px`;
         pick.style.marginTop = `${from - tall.top}px`;
         return;
@@ -1702,8 +1703,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const asks = pick.querySelector<HTMLElement>(".tray");
     const whole = body.getBoundingClientRect();
     if (asks !== null && page !== null) {
-      pick.style.maxHeight = `${whole.height}px`;
-      pick.style.marginTop = `${whole.top - pick.getBoundingClientRect().top}px`;
+      // Clear of the buttons over it.
+      pick.style.maxHeight = `${whole.height - 6}px`;
+      pick.style.marginTop = `${whole.top + 6 - pick.getBoundingClientRect().top}px`;
       if (pick.firstElementChild !== asks) pick.scrollTop = asks.offsetTop;
       return;
     }

@@ -6214,3 +6214,14 @@ A touch on the fill's colour gave a hollow ring its fill, and only its opacity, 
 - **"Whole" is called "blend"**, which is what it holds, with the opacity. The corner radius, which was in it, is with the shape, as the stroke width is (step 503).
 
 Checked: type check, tests (`test/taken-away.test.ts`), build, and on an emulated phone (393 wide, the drawer at its three heights) and at 1280×800: a fill added to a solid ring by its colour and removed, undone and redone; a stroke removed in a group and out of one. Not tried on a real phone.
+
+### Step 513: what could move a value, right on a phone again (the owner: "The phone view for functions are off")
+
+- **Width or height** (hue, lightness or vivid) is asked beside the field that finds what moves it. The two stood beside the whole list, in the middle of its height: once the list was 1,400 px long or more they were far out of sight, and an empty column was left where they should be. They are beside the field alone, both stay as the list is scrolled, and the list has the whole width (`.link-which`, `web/index.html`).
+- **At the drawer's middle height** the list has the room of the views' row too until one is chosen, and the drawer stays as tall: about three rows are seen, where there was one and a half. The views come back with the link made. The list is clear of Edit alone over it, and what scrolls by is not seen over the field.
+- From the lowest height, where asking raises the drawer to its middle, it is the same list in the same place (`laid`, `web/ui/focus.ts`): one to choose from goes under a value's page only with room for a few of its rows.
+- The field says "Motion or input", which fits beside the two.
+
+It was not from the desktop's changes: the two have been beside the list since the links were first put over the rows. The room left of the views' row is as it was made: the one open is in the middle.
+
+Checked: type check, tests, build, and in a headless browser at 393×800 at the drawer's three heights, at 360×560, on its side (800×393) and at 1280×800: width, points and a fill's opacity, typed in, scrolled, height chosen instead, a motion linked. Not tried on a real phone.
