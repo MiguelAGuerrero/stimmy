@@ -12,6 +12,7 @@
 
 import * as THREE from "three/webgpu";
 import type { Patch, State } from "../src/core/index.ts";
+import { pressedBefore, pressedNow } from "./ui/add-pop.ts";
 import { compile, resolve, createState, step } from "../src/core/index.ts";
 import { drawScene } from "./render/draw.ts";
 import { createInset, type Frame } from "./render/inset.ts";
@@ -4112,7 +4113,8 @@ function addAtTop(): void {
   })();
   const refused = mine ? saved(next) : ownCopy(next);
   if (refused !== undefined) return say(refused);
-  pickScene(sceneName, { add: true, entity: name! });
+  const by = pressedNow();
+  pickScene(sceneName, { add: true, entity: name!, ...(by === undefined ? {} : { by }) });
 }
 /**
  * A thing held by another, with every shape of its own removed and nothing under it: there is nothing of it to see,
@@ -6050,6 +6052,8 @@ function placeIsolated(live: LiveEntity, on: boolean, now: Shown | undefined): v
 function shownAlone(live: LiveEntity, places: Readonly<Record<string, ComponentPlace>>): Shown | undefined {
   const focus: Focus = isolated === undefined ? aimedNow() : focusBar?.focus ?? { at: "none" };
   if (selected === world.root || focus.at === "adding" || focus.at === "effect") return undefined;
+  // One made to be added to holds nothing yet: the rest is seen as it is.
+  if (focusBar?.adding === true && Object.keys(live.definition.components ?? {}).length === 0 && Object.keys(live.definition.arrangements ?? {}).length === 0) return undefined;
   if (aloneFrom?.definition === live.definition && aloneFrom.focus === focus && aloneFrom.touched === touchedChain && aloneFrom.selected === selected && aloneFrom.one === focusBar?.one?.i && aloneFrom.all === (focusBar?.one !== undefined) && aloneFrom.pointing === (pointed?.only !== undefined)) return aloneNow;
   aloneFrom = { definition: live.definition, focus, touched: touchedChain, selected, one: focusBar?.one?.i, all: focusBar?.one !== undefined, pointing: pointed?.only !== undefined };
   // An entity that is all there is is the scene.
@@ -6822,6 +6826,7 @@ nextFrame = requestAnimationFrame(frame);
 if (sceneArrived?.add === true) {
   // Added to at its top (`addAtTop`): the holder made for it is what is added to.
   if (sceneArrived.entity !== undefined && world.entities[sceneArrived.entity] !== undefined) select(sceneArrived.entity);
+  if (sceneArrived.by !== undefined) pressedBefore(sceneArrived.by);
   focusBar.set({ at: "adding" });
 }
 if (sceneArrived?.main !== undefined) showMain(sceneArrived.main);
