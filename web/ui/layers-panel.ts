@@ -9,7 +9,7 @@
 
 import { el } from "./dom.ts";
 import { icon } from "./icons.ts";
-import type { Place } from "./layer-edits.ts";
+import type { LayerAt, Place } from "./layer-edits.ts";
 
 /** Layers beside each other: what `list` says is the same for all of them. */
 export interface LayerList {
@@ -42,6 +42,12 @@ export interface LayerRow {
   readonly toggle?: () => void;
   /** In a tree: it is what is chosen. */
   readonly here?: boolean;
+  /** In a tree: one of several chosen together. */
+  readonly chosen?: boolean;
+  /** Pressed with Ctrl or ⌘ (`one`: it goes in or out of those chosen) or with Shift (`to`: all from the one chosen to it). */
+  readonly pick?: (how: "one" | "to") => void;
+  /** Which layer of its entity it is, where it is one. */
+  readonly at?: LayerAt;
   /** It holds others, a level down. */
   readonly holds?: boolean;
   /** Where what is dropped on it goes, if anything can. */
@@ -79,6 +85,8 @@ export interface LayerOut {
 }
 
 export interface Pointed {
+  /** Several things, a box round each, in place of one. */
+  readonly each?: readonly Pointed[];
   readonly entity?: string | undefined;
   readonly only?: ReadonlySet<string> | undefined;
 }
@@ -291,7 +299,8 @@ export function layerList(rows: readonly LayerRow[], out?: LayerOut, scrub?: Lay
   box.setAttribute("aria-label", "Layers");
   const cells = rows.map((row) => {
     const eye = row.eye === undefined ? el("span", "layer-eye") : button("layer-eye", `${row.hidden ? "Show" : "Hide"} ${row.label}`, icon(row.hidden ? "eyeOff" : "eye"), row.eye);
-    const name = button("layer-name", row.label, el("span", `layer-face loads${row.stack === true ? " stack" : ""}`, row.face), row.go);
+    const name = button("layer-name", row.label, el("span", `layer-face loads${row.stack === true ? " stack" : ""}`, row.face));
+    name.addEventListener("click", (event) => (row.pick !== undefined && (event.shiftKey || event.ctrlKey || event.metaKey) ? row.pick(event.shiftKey ? "to" : "one") : row.go()));
     name.append(el("span", "layer-words", el("b", "", row.label), ...(row.detail === "" ? [] : [el("small", "", row.detail)])));
     if (row.holds === true) name.append(icon("chev"));
     const cell = el("div", `layer-row${row.hidden ? " off" : ""}${row.said === true ? " said" : ""}`, eye);
@@ -307,6 +316,10 @@ export function layerList(rows: readonly LayerRow[], out?: LayerOut, scrub?: Lay
     if (row.here === true) {
       cell.classList.add("here");
       name.setAttribute("aria-current", "true");
+    }
+    if (row.chosen === true) {
+      cell.classList.add("chosen");
+      name.setAttribute("aria-pressed", "true");
     }
     if (row.tie !== undefined) {
       const mark = el("span", `layer-clip ${row.tie}`, icon(row.tie === "mask" ? "mask" : "clip"));

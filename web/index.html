@@ -555,6 +555,7 @@
       .layer-row > .layer-bin { width: 40px; color: #ff9a8a; }
       .layer-bin svg, .layer-group svg { width: 18px; height: 18px; }
       /* Grouped from its row: the one in the band, or the one chosen in the tree. */
+      .several-view { display: none; }
       .layer-row > .layer-group { display: none; width: 40px; }
       .layer-row > .layer-library { display: none; padding: 0 var(--s2); color: var(--accent); font-size: 13px; }
       .layer-library b { font-weight: inherit; white-space: nowrap; }
@@ -1730,19 +1731,35 @@
         /* The name whole, what is said of it in the room left. */
         .layers-tree .layer-words b { flex: none; max-width: 100%; font-size: var(--t-body); }
         .layers-tree .layer-words small { font-size: var(--t-label); }
-        .layers-tree .layer-row > :is(.layer-bin, .layer-grip) { width: 26px; margin: 0; }
-        .layers-tree .layer-row:not(:hover, :focus-within, .dragged) > :is(.layer-bin, .layer-grip) { display: none; }
+        .layers-tree .layer-row.chosen:not(.here) { background: #1f2850; }
+        /* Over the end of the name as the row is pointed at: nothing on it moves. */
+        .layers-tree .layer-row > .layer-grip { position: absolute; top: 1px; right: 32px; width: 26px; height: calc(var(--high) - 2px); margin: 0; background: inherit; }
+        .layers-tree .layer-row:not(:hover, :focus-within, .dragged) > .layer-grip { display: none; }
+        .layers-foot { display: flex; align-items: center; flex: none; height: 40px; padding: 0 var(--s1) 0 var(--s3); border-top: 1px solid var(--line); }
+        .layers-count { flex: 1; min-width: 0; color: var(--dim); font-size: var(--t-label); }
+        .layers-tool { display: grid; place-items: center; flex: none; width: 32px; height: 36px; padding: 0; border: 0; border-radius: var(--r1); background: none; color: var(--text); }
+        .layers-tool svg { width: 18px; height: 18px; }
+        .layers-tool:hover:not(:disabled) { background: var(--raised); }
+        .layers-tool:disabled { opacity: 0.3; }
+        /* Several chosen: what is done to them all, in place of one's values and handles. */
+        .focus-bar.several > :not(.several-view), #sceneView.several :is(.guide-mark, .selection-mark, .canvas-views) { display: none; }
+        .focus-bar.several > .several-view { display: block; padding: var(--s3); }
+        .several-view .focus-chip:disabled { opacity: 0.4; }
+        .several-view .focus-chip svg { width: 18px; height: 18px; }
+        .several-view h2 { margin: 0 0 var(--s1); font-size: var(--t-body); font-weight: 600; }
+        .several-view p { margin: 0 0 var(--s3); color: var(--dim); overflow-wrap: anywhere; }
+        .several-view .several-note { margin: var(--s3) 0 0; }
         .layers-tree .layer-row > .layer-eye { order: 1; width: 32px; }
-        /* The tree is narrow: beside a name, what is done with the library is a picture. */
-        .layers-tree .layer-row > :is(.layer-group, .layer-library) { width: 26px; padding: 0; }
-        .layers-tree .layer-library b { display: none; }
-        .layers-tree .layer-library svg { display: block; }
         @media (pointer: coarse) {
           .layers-tree .layer-row { --high: 44px; }
           .layers-tree .layer-row > .layer-twist { width: 32px; }
           .layers-tree .layer-row:not(:has(> .layer-twist)) > .layer-name { padding-left: 32px; }
-          .layers-tree .layer-row > :is(.layer-bin, .layer-grip, .layer-eye) { width: 40px; opacity: 1; }
-          .layers-tree .layer-row:not(.here) > :is(.layer-bin, .layer-grip) { display: none; }
+          .layers-tree .layer-row > :is(.layer-grip, .layer-eye) { width: 40px; opacity: 1; }
+          .layers-tree .layer-row > .layer-grip { right: 40px; }
+          .layers-tree .layer-row:not(.here) > .layer-grip { display: none; }
+          .layers-foot { height: 48px; }
+          .layers-hint { display: none; }
+          .layers-tool { width: 44px; height: 44px; }
           #chosenDock .canvas-views > .level-action { height: 44px; }
           #chosenDock .focus-bar .num { min-height: 44px; }
           .layers-add { width: 44px; height: 44px; }
