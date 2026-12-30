@@ -7,7 +7,7 @@
 // that works out the same thing.
 
 import { MATHS, type Node, type Ref } from "../core/index.ts";
-import { CONSTANTS, evaluate, FUNCTIONS, motionsIn, namesIn, parseFormula, type Expr, type Formula, type Scope } from "./formula.ts";
+import { CONSTANTS, evaluate, FUNCTIONS, motionsIn, namesIn, parseFormula, readsSent, type Expr, type Formula, type OverSent, type Scope } from "./formula.ts";
 
 /** A value that moves: the node (or property) that gives it, and what it is at rest. */
 export interface Live {
@@ -49,6 +49,10 @@ export class Sums {
   private readonly emit: Emit;
   /** Plays one of the library's motions where a formula calls it (src/scene/motions.ts); none where nothing moves. */
   play?: Play;
+  /** Works something out for each thing sent (src/scene/sent.ts), the numbers it is in told; none where nothing moves. */
+  forSent?: (how: OverSent, of: (scope: Vals, sums: Sums) => Val, scope: Vals) => Val;
+  /** Inside one: whether what was sent gets here now, going this fast. */
+  arrives?: (speed: Val) => Val;
   constructor(emit: Emit) {
     this.emit = emit;
   }
@@ -138,7 +142,7 @@ export class Sums {
 /** A formula's value in `scope`: a number when all it reads is still, else live. */
 export function workOut(formula: Formula, scope: Vals, sums: Sums, functions: Readonly<Record<string, { readonly fn: (...a: number[]) => number }>> = FUNCTIONS): Val {
   if (typeof formula === "number") return formula;
-  const moves = sums.play !== undefined && playedIn(formula);
+  const moves = (sums.play !== undefined && playedIn(formula)) || (sums.forSent !== undefined && overIn(formula));
   if (!moves && !readsOf(formula).some((name) => isLive(Object.hasOwn(scope, name) ? scope[name] : undefined))) return evaluate(formula, scope as Scope, functions);
   // At rest it must be a number, as any formula must.
   const at = evaluate(formula, restsOf(scope), functions);
@@ -157,6 +161,13 @@ const plays = new Map<string, boolean>();
 function playedIn(formula: string): boolean {
   let is = plays.get(formula);
   if (is === undefined) plays.set(formula, (is = motionsIn(formula).length > 0));
+  return is;
+}
+
+const overs = new Map<string, boolean>();
+function overIn(formula: string): boolean {
+  let is = overs.get(formula);
+  if (is === undefined) overs.set(formula, (is = readsSent(formula)));
   return is;
 }
 
@@ -185,7 +196,8 @@ function walk(e: Expr, scope: Vals, sums: Sums): Val {
     // A hold it is given is the hold itself, not eased as one read by itself is.
     if (scope["hold.played"] !== undefined) scope = { ...scope, hold: scope["hold.played"] };
     const named = Object.fromEntries(Object.entries(e.named).map(([key, value]) => [key, "name" in value && !Object.hasOwn(scope, value.name) && !Object.hasOwn(CONSTANTS, value.name) ? value.name : walk(value, scope, sums)]));
-    return sums.play!({ word: e.motion, args: e.args.map((arg) => walk(arg, scope, sums)), named, ...(e.out === undefined ? {} : { out: e.out }), ...(typeof copy === "number" ? { copy } : {}) });
+    if (sums.play === undefined) throw new Error(`"${e.motion}" remembers, so it cannot be worked out for each thing sent: it may be given the sum`);
+    return sums.play({ word: e.motion, args: e.args.map((arg) => walk(arg, scope, sums)), named, ...(e.out === undefined ? {} : { out: e.out }), ...(typeof copy === "number" ? { copy } : {}) });
   }
   if (e.call === "pick") {
     const n = sums.maths("floor", sums.add(walk(e.args[0]!, scope, sums), 0.5));
@@ -193,6 +205,7 @@ function walk(e: Expr, scope: Vals, sums: Sums): Val {
     if (!isLive(n)) return e.args[n] === undefined || n < 1 ? 0 : walk(e.args[n]!, scope, sums);
     return e.args.slice(1).reduce<Val>((sum, arg, k) => sums.add(sum, sums.multiply(sums.compare(n, "==", k + 1), walk(arg, scope, sums))), 0);
   }
+  if (e.call === "sum" || e.call === "most" || e.call === "least") return sums.forSent === undefined ? 0 : sums.forSent(e.call, (inside, its) => walk(e.args[0]!, inside, its), scope);
   const [a, b, c] = e.args.map((arg) => walk(arg, scope, sums)) as [Val, Val, Val];
   switch (e.call) {
     case "sin": case "cos": case "sqrt": case "floor": case "hash": return sums.maths(e.call, a);
@@ -220,8 +233,10 @@ function walk(e: Expr, scope: Vals, sums: Sums): Val {
     // Kept from the step its copy was thrown on; where nothing is thrown, as it is.
     case "thrown": {
       const now = scope["throw.now"];
+      if (sums.arrives !== undefined) throw new Error('"thrown" remembers, so it cannot be worked out for each thing sent');
       return isLive(a) && isLive(now) ? sums.keep(a, now) : a;
     }
+    case "arrives": return sums.arrives!(a);
     case "deg": return sums.multiply(a, 180 / Math.PI);
     case "rad": return sums.multiply(a, Math.PI / 180);
     default: throw new Error(`"${e.call}" cannot be worked out as the scene runs`);

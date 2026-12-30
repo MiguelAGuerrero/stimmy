@@ -22,7 +22,7 @@ export interface AmongLoop {
 }
 
 export function amongLoop(among: CompiledAmong): AmongLoop {
-  const fields = among.others[0]?.length ?? 0;
+  const { fields } = among;
   const at = fields + among.steps.length;
   const outers: Source[] = [];
   const kept = new Map<string, number>();

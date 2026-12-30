@@ -20,7 +20,7 @@
 import { componentProperties, CONSTANTS, formulaOf, FUNCTIONS, playedInput, readFunction, writtenFunction, type BehaviourUse, type EntityDefinition, type Json, type OwnFunction, type Registry, type Sense } from "../../src/scene/index.ts";
 import { el } from "./dom.ts";
 import { calledPart, callOfUse, EVENT_INPUTS, expressionOf, isNamed, movesInside, racksByWord, shapedAs, shapedText, withBase, withPart, type Expression, type Part, type Shaped, type Value } from "./expression-edits.ts";
-import { across, formulaAt, isCurve, inserted, keptAs, shownAs, type Shown, motionNames, namesAt, tidied, withFunction, type FormulaAt, type Named } from "./formula-edits.ts";
+import { across, formulaAt, isCurve, inserted, keptAs, shownAs, type Shown, motionNames, namesAt, sentText, tidied, withFunction, type FormulaAt, type Named } from "./formula-edits.ts";
 import { inUnit, isSeconds, meantBy, Pace, paceSaid, rangeOf, unitOf, type Unit } from "./formula-units.ts";
 import { icon, type IconName } from "./icons.ts";
 import { linkedRow, type Picking, type RowLinks } from "./link-rows.ts";
@@ -595,7 +595,7 @@ function fieldOf(hooks: ExpressionHooks, value: Value, expression: Expression, l
     // The word being typed becomes the name, rather than what a function is given.
     if (word > 0) input.setRangeText("", (input.selectionStart ?? 0) - word, input.selectionStart ?? 0, "end");
     const [from, to] = [input.selectionStart ?? input.value.length, input.selectionEnd ?? input.value.length];
-    const next = inserted(input.value, from, to, named.text ?? named.name, named.takes, reads ? "position" : at.at?.others[0]?.key ?? "1");
+    const next = inserted(input.value, from, to, named.of === "sent" ? sentText(named.name, input.value, from) : named.text ?? named.name, named.takes, reads ? "position" : at.at?.others[0]?.key ?? "1");
     input.value = next.text;
     input.focus({ preventScroll: true });
     input.setSelectionRange(next.from, next.to);
@@ -621,7 +621,7 @@ function fieldOf(hooks: ExpressionHooks, value: Value, expression: Expression, l
         },
       };
     }
-    if (of === "copy" || of === "scene") {
+    if (of === "copy" || of === "scene" || of === "sent") {
       const text = meantBy(name, where?.copies.length);
       const node = registry.senses?.words[name as Sense];
       // It runs only once something reads it: until then, what it is measured in.
@@ -687,6 +687,7 @@ function fieldOf(hooks: ExpressionHooks, value: Value, expression: Expression, l
       ...row("Inputs", "scene", some("scene")),
       // A neighbour's value: one of each as a key, the rest found by typing.
       ...row("Copies", "copy", [...some("copy"), ...["previous.", "next.", "nearest."].flatMap((which) => some("selector", ({ name }) => name.startsWith(which)).slice(0, 1))]),
+      ...row("Sent", "sent", some("sent")),
       ...row("Motions", "motion", [...some("named", ({ name }) => !name.includes(".")), ...some("motion")]),
       ...row("Maths", "function", [...some("own"), ...KEYS.flatMap((name) => library.get(name) ?? []), ...Object.keys(CONSTANTS).filter((name) => name !== "e").map((name): Named => ({ name, of: "constant" }))]),
     );

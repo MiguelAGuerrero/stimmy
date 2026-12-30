@@ -42,6 +42,10 @@ export function everyNode(k = 2): Patch {
       echo: { op: "previous", x: "mood=on" },
       late: { op: "delay", x: "blend", seconds: 0.3 },
       taps: { op: "history", when: "gt", size: 3 },
+      happened: { op: "log", keeps: ["x", "by"], size: 5, lasts: 0.4, from: [{ when: "gt", gives: { x: "sum", by: 0 } }, { when: "echoed", gives: { x: "k", by: "far" } }] },
+      // Read by what makes the next thing happen: a loop, through the log.
+      heard: { op: "among", others: [], log: "happened", nodes: { due: { op: "compare", a: "@ago", test: ">", b: 0.1 }, pull: { op: "multiply", a: "@x", b: "k" } }, output: "pull", only: "due" },
+      echoed: { op: "compare", a: "heard", test: ">", b: 6 },
       latest: { op: "recall", from: "taps", index: 0, limit: 4 },
       older: { op: "recall", from: "taps", index: 2 },
       mood: {

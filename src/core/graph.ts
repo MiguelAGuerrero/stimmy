@@ -13,9 +13,11 @@
 //               previous  a value as it was one step ago
 //               history   when the last few triggers fired
 //               recall    seconds since one of a history's events
+//               log       what happened to several things, and what was so of each as it did
 //   Structure:  group     one active phase at a time, switched by triggers
 //
-// Loops are allowed only through `previous`, which reads the last step.
+// Loops are allowed only through `previous`, `delay` and `log`, which are read as
+// the last step left them.
 //
 // A group's phases are branches of memoryless nodes that read the group's
 // "@age" (seconds since the phase began) and "@from" (the value handed over
@@ -126,8 +128,25 @@ export type Node =
    * if there is none.
    */
   | { readonly op: "recall"; readonly from: string; readonly index: number; readonly limit?: number }
+  /**
+   * Remembers what happens to any of `from`, each with what is so as it does:
+   * on a step where a `when` is non-zero, the time and all its `gives`, by the
+   * names in `keeps`. One list for them all, the latest `size`, each for `lasts`
+   * seconds. It takes them in as the step ends, so what reads it (an among, by
+   * `log`) reads what had happened by the step before, and may itself be what
+   * makes the next thing happen. Its value is how many it holds.
+   */
+  | LogNode
   | AmongNode
   | GroupNode;
+
+export interface LogNode {
+  readonly op: "log";
+  readonly keeps: readonly string[];
+  readonly from: readonly { readonly when: Ref; readonly gives: Readonly<Record<string, Ref>> }[];
+  readonly size: number;
+  readonly lasts: number;
+}
 
 /**
  * What one thing has to do with several others, added up: `nodes`, memoryless
@@ -145,6 +164,12 @@ export interface AmongNode {
   readonly op: "among";
   /** What each gives, under the same names: usually its place, its size and so on, a step ago. */
   readonly others: readonly Readonly<Record<string, Ref>>[];
+  /**
+   * In place of `others` (then none): each happening the log node of this name
+   * keeps, oldest first. "@ago" is how many seconds ago it was, and "@x" what
+   * the log kept as `x`.
+   */
+  readonly log?: string;
   /** Which of `others` is the one asking, if it is among them: it is passed over. */
   readonly self?: number;
   readonly nodes: Readonly<Record<string, Node>>;
@@ -253,6 +278,10 @@ export interface CompiledGroup {
 
 /** An among, its insides in order and each other's values where "theirs" finds them. */
 export interface CompiledAmong {
+  /** How many things each gives. */
+  readonly fields: number;
+  /** The log its others are what is kept of, first how long ago each was: then `others` is empty. */
+  readonly log?: string;
   /** Each other but the one asking: what it gives, by index. */
   readonly others: readonly (readonly Source[])[];
   readonly steps: readonly CompiledStep[];
@@ -328,6 +357,14 @@ function refsOf(node: Node): Record<string, Ref> {
     case "recall":
       // Read for ordering only: a recall runs after the history it reads.
       return { from: node.from };
+    case "log": {
+      const refs: Record<string, Ref> = {};
+      node.from.forEach(({ when, gives }, k) => {
+        refs[`${k} when`] = when;
+        for (const name of node.keeps) refs[`${k} is ${name}`] = gives[name] ?? 0;
+      });
+      return refs;
+    }
     case "among": {
       const refs: Record<string, Ref> = {};
       node.others.forEach((other, k) => {
@@ -368,14 +405,18 @@ export function renameRefs(node: Node, rename: (ref: string) => Ref): Node {
   }
   if (node.op === "among") {
     const inner = (ref: Ref): Ref => (typeof ref === "string" && (ref.startsWith("@") || Object.hasOwn(node.nodes, ref)) ? ref : one(ref));
+    const log = node.log === undefined ? undefined : rename(node.log);
+    if (typeof log === "number") throw new Error(`an among's log must be a node, not ${log}`);
     return {
       ...node,
+      ...(log === undefined ? {} : { log }),
       others: node.others.map((other) => Object.fromEntries(Object.entries(other).map(([name, ref]) => [name, one(ref)]))),
       nodes: Object.fromEntries(Object.entries(node.nodes).map(([id, n]) => [id, renameFields(n, inner)])),
       output: inner(node.output),
       ...(node.only === undefined ? {} : { only: inner(node.only) }),
     };
   }
+  if (node.op === "log") return { ...node, from: node.from.map(({ when, gives }) => ({ when: one(when), gives: Object.fromEntries(Object.entries(gives).map(([name, ref]) => [name, one(ref)])) })) };
   return renameFields(node, one);
 }
 
@@ -615,7 +656,10 @@ export function* compiling(patch: Patch): Pieces<Compiled> {
   };
 
   const compileAmong = (id: string, node: AmongNode): CompiledAmong => {
-    const names = Object.keys(node.others[0] ?? {});
+    const log = node.log === undefined ? undefined : nodes.get(node.log);
+    if (node.log !== undefined && log?.op !== "log") throw new Error(`Among "${id}" reads "${node.log}", which is not a log`);
+    if (log !== undefined && node.others.length > 0) throw new Error(`Among "${id}" has both a log and others`);
+    const names = log?.op === "log" ? ["ago", ...log.keeps] : Object.keys(node.others[0] ?? {});
     const all = node.others.map((other, k) => {
       if (Object.keys(other).length !== names.length || names.some((name) => !Object.hasOwn(other, name))) throw new Error(`Among "${id}": other ${k} does not give what the first does`);
       return names.map((name) => resolveOuter(other[name]!));
@@ -624,7 +668,7 @@ export function* compiling(patch: Patch): Pieces<Compiled> {
     const resolve = (ref: Ref): Source => {
       if (typeof ref === "string" && ref.startsWith("@")) {
         const at = names.indexOf(ref.slice(1));
-        if (at < 0 && node.others.length > 0) throw new Error(`Among "${id}" reads "${ref}", which the others do not give`);
+        if (at < 0 && (node.others.length > 0 || log !== undefined)) throw new Error(`Among "${id}" reads "${ref}", which the others do not give`);
         return { kind: "theirs", index: at };
       }
       return typeof ref === "string" && index.has(ref) ? { kind: "local", index: index.get(ref)! } : resolveOuter(ref);
@@ -638,12 +682,17 @@ export function* compiling(patch: Patch): Pieces<Compiled> {
       const inner = node.nodes[name] as Memoryless;
       return { node: inner, sources: sourcesOf(inner, resolve), slot: index.get(name)! };
     });
-    return { others: all.filter((_, k) => k !== node.self), steps, output: resolve(node.output), fold: node.fold, ...(node.only === undefined ? {} : { only: resolve(node.only) }) };
+    return { fields: node.others.length === 0 && log === undefined ? 0 : names.length, ...(node.log === undefined ? {} : { log: node.log }), others: all.filter((_, k) => k !== node.self), steps, output: resolve(node.output), fold: node.fold, ...(node.only === undefined ? {} : { only: resolve(node.only) }) };
   };
 
   for (const [id, node] of nodes) {
     if (node.op === "history" && !(Number.isInteger(node.size) && node.size >= 1)) {
       throw new Error(`History "${id}" needs a size of 1 or more, not ${node.size}`);
+    }
+    if (node.op === "log") {
+      if (!(Number.isInteger(node.size) && node.size >= 1)) throw new Error(`Log "${id}" needs a size of 1 or more, not ${node.size}`);
+      if (!(node.lasts > 0)) throw new Error(`Log "${id}" needs to last longer than 0, not ${node.lasts}`);
+      for (const { gives } of node.from) for (const name of node.keeps) if (!Object.hasOwn(gives, name)) throw new Error(`Log "${id}" keeps "${name}", which one of those it is of does not give`);
     }
     if (node.op === "recall") {
       const history = nodes.get(node.from);
@@ -668,7 +717,7 @@ export function* compiling(patch: Patch): Pieces<Compiled> {
       if (source.kind === "node") deps.push(source.id);
       if (source.kind === "phase") deps.push(source.group);
     };
-    if (node.op !== "previous" && node.op !== "delay") Object.values(sources).forEach(reads);
+    if (node.op !== "previous" && node.op !== "delay" && node.op !== "log") Object.values(sources).forEach(reads);
     if (entry.group !== undefined) {
       for (const phase of entry.group.phases.values()) {
         for (const step of phase.steps) Object.values(step.sources).forEach(reads);

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { arrange, controlsOf, controlWritten, copiesAfter, copyCentres, createScene, evaluate, expandRepeats, exposedInto, guideOf, isArrangement, isEntryUse, rackWords, sizeOfGroup, slotsOf, stepScene, withControl, type ArrangementRoot, type EntityDefinition, type Formula, type Made } from "../src/scene/index.ts";
 import { byItself, EMITTERS, filled, rootFor, STARTERS, starterRoot } from "../web/ui/compose.ts";
-import { formulaAt, inserted, motionNames, namesAt, refusal, withFormula } from "../web/ui/formula-edits.ts";
+import { formulaAt, inserted, motionNames, namesAt, refusal, sentText, withFormula } from "../web/ui/formula-edits.ts";
 import { SCENES } from "../web/scenes/index.ts";
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";
 
@@ -123,7 +123,7 @@ test("every word the formula editor offers can be written where it offers it", (
       for (const { name, of, text, takes } of [...namesAt(at), ...(at.scene.length === 0 ? [] : motionNames(LIBRARY))]) {
         // The library's functions are the same everywhere: tried on each thing's first value.
         if (of === "function" && k > 0) continue;
-        const formula = inserted("", 0, 0, text ?? name, takes, first).text;
+        const formula = inserted("", 0, 0, of === "sent" ? sentText(name, "", 0) : text ?? name, takes, first).text;
         bad.try(`${where}, ${component}.${property}`, () => {
           const no = refusal(at, formula, LIBRARY);
           if (no !== undefined) throw new Error(`${formula}: ${no}`);

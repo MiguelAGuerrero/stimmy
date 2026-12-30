@@ -18,6 +18,7 @@
 // binding holds until the State's `nodes` object or the patch changes.
 
 import { delayed } from "./delay.ts";
+import { logged } from "./log.ts";
 import { finiteInput, keepFinite } from "./finite.ts";
 import { amongLoop } from "./among.ts";
 import { CURVES, MATHS, NEVER, SHAPES, type Compiled, type CompiledGroup, type CompiledNode, type CompiledPhase, type Source } from "./graph.ts";
@@ -53,6 +54,8 @@ export interface Runner {
   readonly run: readonly Run[];
   /** Previous nodes, which take their new values last. */
   readonly previous: readonly { readonly ns: NodeState; readonly x: Cell; /** Delay nodes: how long ago. */ readonly seconds?: number }[];
+  /** Log nodes, which take in what happened before those. */
+  readonly logs: readonly Run[];
   readonly links: readonly { readonly view: LinkState; readonly from: NodeState }[];
   readonly properties: readonly { readonly name: string; readonly wanted: Cell; readonly ns: NodeState }[];
 }
@@ -105,6 +108,7 @@ function bind(program: Compiled, state: State): Runner {
 
   const run: Run[] = [];
   const previous: Runner["previous"][number][] = [];
+  const logs: Run[] = [];
   for (const entry of program.order) {
     const node = entry.node;
     const ns = nodeOf(entry.id);
@@ -174,8 +178,17 @@ function bind(program: Compiled, state: State): Runner {
         });
         break;
       }
+      case "log": {
+        const cells = node.from.map((_, k) => [cell(`${k} when`), ...node.keeps.map((name) => cell(`${k} is ${name}`))]);
+        const read = (k: number, f: number) => cells[k]![f]!.output;
+        logs.push(() => {
+          ns.output = logged(ns.kept!, node, state.time, clock.dt, read);
+          ns.changed = ns.output > 0;
+        });
+        break;
+      }
       case "among":
-        run.push(bindAmong(entry, ns, outer));
+        run.push(entry.among!.log === undefined ? bindAmong(entry, ns, outer) : bindRecalled(entry, ns, outer, nodeOf(entry.among!.log), state));
         break;
       default:
         run.push(memoryless(entry, cell, ns));
@@ -189,6 +202,7 @@ function bind(program: Compiled, state: State): Runner {
     clock,
     run,
     previous,
+    logs,
     links: program.links.map((link, i) => ({ view: state.links[i]!, from: nodeOf(link.output) })),
     properties: program.properties.map((property) => ({ name: property.name, wanted: outer(property.wanted), ns: nodeOf(property.name) })),
   };
@@ -300,6 +314,23 @@ function bindAmong(entry: CompiledNode, out: Cell, outer: (source: Source) => Ce
   };
 }
 
+/** The same of what a log keeps (log.ts): each happening an other, how long ago it was worked out as it is given. */
+function bindRecalled(entry: CompiledNode, out: Cell, outer: (source: Source) => Cell, log: NodeState, state: State): Run {
+  const loop = amongLoop(entry.among!);
+  const { fields } = entry.among!;
+  const reads = loop.outers.map(outer);
+  const { values, at } = loop;
+  const give = (k: number) => {
+    const kept = log.kept!;
+    values[0] = state.time - kept[k * fields]!;
+    for (let f = 1; f < fields; f++) values[f] = kept[k * fields + f]!;
+  };
+  return () => {
+    for (let k = 0; k < reads.length; k++) values[at + k] = reads[k]!.output;
+    out.output = loop.run(log.kept!.length / fields, give);
+  };
+}
+
 /** A group as a function: its triggers, its phases' nodes and its state, all bound. Does what `stepGroup` does. */
 function bindGroup(entry: CompiledNode, ns: NodeState, outer: (source: Source) => Cell, clock: Clock): Run {
   const group: CompiledGroup = entry.group!;
@@ -366,7 +397,8 @@ export function runStep(runner: Runner, state: State, inputs: Readonly<Record<st
   for (let i = 0; i < cells.length; i++) cells[i]!.cell.output = finiteInput(inputs[cells[i]!.name]);
   const run = runner.run;
   for (let i = 0; i < run.length; i++) run[i]!();
-  const previous = runner.previous;
+  const { logs, previous } = runner;
+  for (let i = 0; i < logs.length; i++) logs[i]!();
   for (let i = 0; i < previous.length; i++) {
     const { ns, x, seconds } = previous[i]!;
     const now = keepFinite(x.output, ns.output);

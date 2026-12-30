@@ -53,6 +53,9 @@ export const PLACE: Readonly<Record<string, PropertyKind>> = {
   opacity: { type: "amount", rest: 1, range: { min: 0, max: 1 }, section: "appearance", about: "how much of it shows, with all that is nested in it, as one picture" },
 };
 
+/** What any shape may have that says when it sends, for others to answer (src/scene/sent.ts): only one that says so has it. */
+export const SENDS: PropertyKind = { type: "amount", rest: 0, range: { min: 0, max: 1 }, section: "transform", advanced: true, about: "when it sends, and how strongly: each time this comes on, what every formula reads as sent" };
+
 /** A colour in OKLCH, one property per channel: lightness, chroma, and hue in degrees (it wraps). */
 const colour = (name: string, l: number, c: number, h: number): Record<string, PropertyKind> => ({
   [`${name}.l`]: { type: "amount", rest: l, range: { min: 0, max: 1 }, section: "appearance", about: `${name}: lightness` },

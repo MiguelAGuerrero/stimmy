@@ -24,6 +24,8 @@ const WORDS: Readonly<Record<string, string>> = {
   time: "seconds", beat: "beats", tempo: "beats a minute", hold: SHARE, tap: SHARE, drag: SHARE, "tap.ago": "seconds", "tap.x": "px", "tap.y": "px", "tap.far": "px",
   "finger.on": SHARE, "finger.x": "px", "finger.y": "px", "finger.far": "px", near: SHARE,
   age: "seconds", life: "seconds", throw: "0, 1, 2 …", along: SHARE,
+  sum: "all, added", most: "the strongest", least: "the weakest", arrives: "as it gets here",
+  "sent.ago": "seconds", "sent.strength": SHARE, "sent.far": "px", "sent.dx": "px", "sent.dy": "px", "sent.mine": "0 or 1", "sent.kin": "0 or 1",
 };
 /** What the word `name` gives, in a word or two: what it is measured in, or the numbers it goes through; `count` copies read it. */
 export function meantBy(name: string, count = 0): string | undefined {

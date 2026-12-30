@@ -62,7 +62,8 @@ import { curved } from "./curved.ts";
 import { type Emitting, emitted, thrownBy } from "./emit.ts";
 import { atRest, isLive, restsOf, Sums, workOut, type Emit, type Live, type Val, type Vals } from "./live.ts";
 import { playerFor } from "./motions.ts";
-import { farFrom, NEAR, nearTo, sensed, sensesOf, wordsAtRest } from "./senses.ts";
+import { farFrom, LANDS, NEAR, nearTo, PLAYED, sensed, sensesOf, TAPPED, wordsAtRest } from "./senses.ts";
+import { arrivals, hereAt, hereOf, overSent, SENDS, touchedFrom } from "./sent.ts";
 import { componentKind, type ComponentKind, type ComponentUse, type PropertyKind, type RackDefinition, type Registry } from "./entity.ts";
 import type { Chart } from "./chart.ts";
 import { copyScope, ownOf, type OrderMade, type Reach } from "./reach.ts";
@@ -561,7 +562,7 @@ function compose(outer: Frame, local: Frame): Frame {
 }
 
 /** `compose`, where any part may be live. */
-function composeLive(outer: LiveFrame, local: LiveFrame, sums: Sums): LiveFrame {
+export function composeLive(outer: LiveFrame, local: LiveFrame, sums: Sums): LiveFrame {
   if (![outer, local].some((f) => FRAME.some((key) => isLive(f[key])))) return compose(outer as Frame, local as Frame);
   const turn = sums.multiply(outer.angle, Math.PI / 180);
   const [cos, sin] = [sums.maths("cos", turn), sums.maths("sin", turn)];
@@ -622,6 +623,10 @@ interface Making {
   named?: ReadonlyMap<string, readonly string[]>;
   /** The layouts whose looks follow the touch, as they are made. */
   readonly touching: Touching[];
+  /** The components whose place on the scene is read, by what was sent (sent.ts). */
+  readonly stands: Set<string>;
+  /** Nothing sent gets anywhere, for the moment: how a formula's arrivals are told from the rest of it. */
+  readonly quiet: { now: boolean };
 }
 
 /** What is driven, as copy `i` reads it: its own version of what it has for itself. */
@@ -654,7 +659,7 @@ function makingFor(registry: Registry, root: string, use: ArrangementRoot, funct
     nodes[id] = node;
     return id;
   };
-  return { registry, root, use, out: {}, nodes, links: [], shared, uses: 0, functions, sizes: new Map(), sums: new Sums(emit), emit, touching: [], ...(live === undefined ? {} : { live }) };
+  return { registry, root, use, out: {}, nodes, links: [], shared, uses: 0, functions, sizes: new Map(), sums: new Sums(emit), emit, touching: [], stands: new Set(), quiet: { now: false }, ...(live === undefined ? {} : { live }) };
 }
 
 /** The room a group of the scene has, where it fills it (`fit: "fill"`): the scene's own, which the registry says. None otherwise: it is as large as it says. */
@@ -1590,7 +1595,10 @@ function shape(given: ShapeMade, name: string, at: Anchored, env: Env, moves: Re
   if (Object.hasOwn(making.out, name)) throw new Error(`the arrangement "${making.root}" makes "${name}" twice`);
   const scope = scopeOf(env);
   const { sums } = making;
-  const isPlace = (key: string) => (PLACED as readonly string[]).includes(key);
+  const isPlace = (key: string) => (PLACED as readonly string[]).includes(key) || (key === SENDS && making.registry.sends !== undefined);
+  // What was sent is read from where this shape is, not from where its layout has it.
+  const { forSent } = sums;
+  if (forSent !== undefined) sums.forSent = overSent(() => hereOf(name, making.root, making.stands), making.emit, () => making.quiet.now);
   /** A property before any group: the shape's own formula, else what steps handed down, else (for its place) where it sits. */
   // A formula of the shape's own may call the group's functions and read the shape's other values: a taper reads
   // how long its bar is. Each is worked out once, whatever reads it, and one that comes round to itself is refused.
@@ -1667,6 +1675,10 @@ function shape(given: ShapeMade, name: string, at: Anchored, env: Env, moves: Re
       }
       // How far this copy is from a tap or a finger: from where its layout put it.
       const far = /^(tap|finger)\.far$/.exec(read)?.[1];
+      if (key === SENDS && far === "tap" && env.numbers[TAPPED.x] !== undefined) {
+        others[read] = touchedFrom(name, env.numbers[TAPPED.x]!, env.numbers[TAPPED.y]!, making.stands, sums);
+        continue;
+      }
       if (far !== undefined && env.numbers["at.x"] !== undefined && env.numbers["at.y"] !== undefined) {
         others[read] = farFrom(far as "tap" | "finger", env.numbers["at.x"], env.numbers["at.y"], scope, sums);
         continue;
@@ -1682,7 +1694,17 @@ function shape(given: ShapeMade, name: string, at: Anchored, env: Env, moves: Re
       // Its place, where none is written on it.
       else if (!Object.hasOwn(scope, read) && Object.hasOwn(making.registry.place ?? {}, read)) others[read] = making.registry.place![read]!.rest;
     }
-    const value = workOut(text, Object.keys(others).length === 0 ? scope : { ...scope, ...others }, sums);
+    // Each tap is one thing sent, and a hold as it is played: neither eased nor held on.
+    if (key === SENDS) Object.assign(others, { tap: scope[LANDS]!, hold: scope[PLAYED]! });
+    const its = Object.keys(others).length === 0 ? scope : { ...scope, ...others };
+    const value = workOut(text, its, sums);
+    if (key === SENDS && isLive(value)) {
+      making.quiet.now = true;
+      const without = workOut(text, its, sums);
+      making.quiet.now = false;
+      const arrive = sums.subtract(value, without);
+      if (isLive(arrive) && !(isLive(without) && without.ref === value.ref)) making.emit({ op: "add", a: arrive.ref, b: 0 }, arrivals(name));
+    }
     reading.pop();
     formulas.set(key, value);
     return value;
@@ -1699,7 +1721,7 @@ function shape(given: ShapeMade, name: string, at: Anchored, env: Env, moves: Re
   };
   const restOf = (key: string) => kind.properties[key]?.rest ?? (key === "scale" || key === "opacity" ? 1 : 0);
   const own: Record<string, Val> = {};
-  for (const key of new Set([...Object.keys(kind.properties), ...PLACED])) {
+  for (const key of new Set([...Object.keys(kind.properties), ...PLACED, SENDS])) {
     const value = base(key);
     if (value !== undefined) own[key] = value;
   }
@@ -1758,6 +1780,8 @@ function shape(given: ShapeMade, name: string, at: Anchored, env: Env, moves: Re
   for (const property of Object.keys(kind.properties)) if (Object.hasOwn(own, property)) properties[property] = settle(name, property, own[property]!, making);
   for (const key of FRAME) properties[key] = settle(name, key, placed[key], making);
   if (own.opacity !== undefined) properties.opacity = settle(name, "opacity", own.opacity, making);
+  if (own[SENDS] !== undefined && own[SENDS] !== 0) properties[SENDS] = settle(name, SENDS, own[SENDS], making);
+  if (forSent !== undefined) sums.forSent = forSent;
   making.out[name] = {
     kind: made.kind,
     properties,
@@ -1795,6 +1819,8 @@ export interface Arranged {
   readonly own: ReadonlyMap<string, Readonly<Record<string, Property>>>;
   /** Its layouts whose looks follow the touch. */
   readonly touching: readonly Touching[];
+  /** The components whose place on the scene what was sent is read from. */
+  readonly stands: ReadonlySet<string>;
 }
 
 /**
@@ -1850,6 +1876,9 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
   }
   let making = makingFor(registry, name, use, FUNCTIONS, live);
   making.sums.play = playerFor(registry, name, making.emit);
+  // Read by a copy, or a layout's knob on it: from where its layout has it. One shape alone is where it is.
+  const { stands, sums: arithmetic, emit, quiet } = making;
+  arithmetic.forSent = overSent((scope) => (!isPath ? hereOf(name, name, stands) : scope["at.x"] === undefined || scope["at.y"] === undefined ? undefined : hereAt(scope["at.x"], scope["at.y"], pathName(name), name, stands, arithmetic, emit)), emit, () => quiet.now);
   if (named.size > 0) making.named = named;
   if (own_.size > 0) making.own = new Map([...own_].map(([group, has]) => [group, new Set(Object.keys(has))]));
   // A group of copies has a path, an unseen component they are nested in (docs/path-plan.md): one shape alone has none.
@@ -1882,7 +1911,7 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
   make(made, name, { frame: isPath ? HOME : { ...frameOf(path), ...placed }, anchor }, { numbers: senses, knobs: {}, values: sceneRoom(use, registry) }, {}, 0, making, undefined, isPath || path === undefined ? undefined : { layers: {}, opacity: placed.opacity ?? path.opacity, looks: looksOf(path) }, laidBy(path, live?.get(made)?.place));
   const { [pathName(name)]: _path, ...inside } = own;
   if (making.emits === true) prune(making);
-  return { components: making.out, controls: inside, nodes: making.nodes, links: making.links, own: own_, touching: making.touching };
+  return { components: making.out, controls: inside, nodes: making.nodes, links: making.links, own: own_, touching: making.touching, stands: making.stands };
 }
 
 /** What the scene's formula `name`, one that takes nothing, says: every call in it written out. */
@@ -1899,6 +1928,7 @@ export function formulaNodes(names: Iterable<string>, registry: Registry, kept: 
   if (bodies.length === 0) return {};
   const making = makingFor(registry, "formulas ", { count: 1, each: {} }, FUNCTIONS);
   making.sums.play = playerFor(registry, "formulas ", making.emit);
+  making.sums.forSent = overSent(undefined, making.emit, () => false);
   const senses = sensesOf({ bodies: bodies.map(([, body]) => body) }, registry, {}, "formulas ", making.sums, making.emit, racks);
   const scope = scopeOf({ numbers: senses, knobs: {}, values: {} });
   for (const [name, body] of bodies) {
@@ -2238,7 +2268,7 @@ export function controlsOf(name: string, root: ArrangementRoot, registry: Regist
     const { shape, fromKnob } = opened;
     const kind = kinds[shape.kind]!;
     const isUse = isEntryUse(held);
-    const slots = [...Object.entries(kind.properties).filter(([, own]) => own.inner !== true), ...Object.entries(places)].map(([key, own]): Slot => {
+    const slots = [...Object.entries(kind.properties).filter(([, own]) => own.inner !== true), ...Object.entries(places), ...(registry.sends === undefined ? [] : [[SENDS, registry.sends] as const])].map(([key, own]): Slot => {
       const given = handed[key] !== undefined && unchosen(shape, key) ? handed[key] : shape.properties?.[key];
       const isPlace = (PLACED as readonly string[]).includes(key);
       const rest = typeof given === "number" ? given : isPlace && isUse ? placedOf(settings)[key as (typeof PLACED)[number]] : own.rest;

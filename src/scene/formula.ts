@@ -78,6 +78,25 @@ export const FUNCTIONS: Readonly<Record<string, { readonly arity: number; readon
   thrown: { arity: 1, fn: (x) => x, about: "in an emitter: as it was when this copy was thrown, kept for its life" },
   deg: { arity: 1, fn: (x) => (x * 180) / Math.PI, about: "radians as degrees" },
   rad: { arity: 1, fn: (x) => (x * Math.PI) / 180, about: "degrees as radians" },
+  // Nothing has been sent at rest: what they come to as the scene runs is src/scene/sent.ts's.
+  sum: { arity: 1, fn: () => 0, about: "worked out for each thing sent, and added up: sum(sent.strength * arrives(220))" },
+  most: { arity: 1, fn: () => 0, about: "worked out for each thing sent: the most it comes to, 0 where nothing was" },
+  least: { arity: 1, fn: () => 0, about: "worked out for each thing sent: the least it comes to, 0 where nothing was" },
+  arrives: { arity: 1, fn: () => 0, about: "inside sum, most or least: 1 on the one step in which what was sent gets here, going so many pixels a second" },
+};
+
+/** The functions worked out for each thing sent (src/scene/sent.ts), what is in their parentheses read once for each. */
+export const OVER_SENT = ["sum", "most", "least"] as const;
+export type OverSent = (typeof OVER_SENT)[number];
+const isOver = (name: string): name is OverSent => (OVER_SENT as readonly string[]).includes(name);
+/** What a formula reads of each, inside one of those: how long ago it was sent and how strongly, how far off and which way, and whether this very shape, or one of its group, sent it. */
+export const SENT = { "sent.ago": 0, "sent.strength": 0, "sent.far": 0, "sent.dx": 0, "sent.dy": 0, "sent.mine": 0, "sent.kin": 0 } as const;
+export type SentWord = keyof typeof SENT;
+export const SENT_WORDS = Object.keys(SENT) as SentWord[];
+/** Whether a formula reads what was sent. */
+export const readsSent = (formula: Formula): boolean => {
+  const reads = (e: Expr): boolean => ("call" in e && isOver(e.call)) || partsOf(e).some(reads);
+  return typeof formula === "string" && reads(parseFormula(formula));
 };
 
 /** Names every formula may read. */
@@ -168,6 +187,8 @@ export function parseFormula(text: string): Expr {
 
 class Parser {
   private at = 0;
+  /** Inside a sum, a most or a least of what was sent. */
+  private over = false;
   private readonly text: string;
   constructor(text: string) {
     this.text = text;
@@ -279,6 +300,11 @@ class Parser {
       if (this.eat("(")) {
         const args: Expr[] = [];
         const named: Record<string, Expr> = {};
+        const within = this.over;
+        if (isOver(name[0])) {
+          if (within) this.fail(`"${name[0]}" cannot be inside another`);
+          this.over = true;
+        } else if (name[0] === "arrives" && !within) this.fail('"arrives" is asked of each thing sent: inside sum, most or least');
         if (!this.eat(")")) {
           do {
             this.space();
@@ -290,6 +316,7 @@ class Parser {
           } while (this.eat(","));
           if (!this.eat(")")) this.fail(`a call to "${name[0]}" is not closed`);
         }
+        this.over = within;
         const out = /^\.([A-Za-z_][A-Za-z0-9_]*)/.exec(this.text.slice(this.at));
         const fn = Object.hasOwn(FUNCTIONS, name[0]) ? FUNCTIONS[name[0]] : undefined;
         // Whether the library has it is known where it is worked out.
@@ -300,6 +327,7 @@ class Parser {
         if (args.length !== fn.arity) this.fail(`"${name[0]}" takes ${fn.arity} argument${fn.arity === 1 ? "" : "s"}, not ${args.length}`);
         return { call: name[0], args };
       }
+      if (Object.hasOwn(SENT, name[0]) && !this.over) this.fail(`"${name[0]}" is of each thing sent: inside sum, most or least`);
       return { name: name[0] };
     }
     if (this.eat("(")) {
@@ -322,7 +350,7 @@ export function namesIn(formula: Formula): string[] {
   const out = new Set<string>();
   const walk = (e: Expr): void => {
     if ("name" in e) {
-      if (!Object.hasOwn(CONSTANTS, e.name)) out.add(e.name);
+      if (!Object.hasOwn(CONSTANTS, e.name) && !Object.hasOwn(SENT, e.name)) out.add(e.name);
     } else partsOf(e).forEach(walk);
   };
   walk(parseFormula(formula));
@@ -417,5 +445,7 @@ function walk(e: Expr, scope: Scope, text: string, functions: Readonly<Record<st
     for (const arg of e.args) walk(arg, scope, text, functions);
     return 0;
   }
+  // Nothing sent yet: what it would read must still be known.
+  if (isOver(e.call)) scope = { ...scope, ...SENT };
   return functions[e.call]!.fn(...e.args.map((arg) => walk(arg, scope, text, functions)));
 }

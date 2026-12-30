@@ -45,6 +45,7 @@ export * from "./chart.ts";
 export * from "./curves.ts";
 export * from "./given.ts";
 export * from "./touched.ts";
+export { FAINTEST, SENDS, SENT_KEPT, SENT_LASTS } from "./sent.ts";
 export { PER_BEAT, remembersBars, stepOf, tellBar, type BarInput, type Bars, type Struck } from "./bars.ts";
 export { copiesNow } from "./where.ts";
 export * from "./layers.ts";

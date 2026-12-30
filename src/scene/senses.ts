@@ -10,6 +10,7 @@
 import { type Node } from "../core/index.ts";
 import type { Registry } from "./entity.ts";
 import { CONSTANTS } from "./formula.ts";
+import { SENDS } from "./sent.ts";
 import { atRest, isLive, type Emit, type Live, type Sums, type Val, type Vals } from "./live.ts";
 
 /** The words, and what each is while nothing plays: a tap long ago, no finger, the first moment. */
@@ -20,6 +21,7 @@ export const SENSES = {
   hold: 0,
   "hold.played": 0,
   tap: 0,
+  "tap.lands": 0,
   drag: 0,
   "tap.ago": 60,
   "tap.x": 0,
@@ -31,7 +33,11 @@ export const SENSES = {
 export type Sense = keyof typeof SENSES;
 /** A hold as it is played, 0 or as strong as it is held: what a motion given `hold` hears, as how it comes up and goes is that motion's to say. */
 export const PLAYED = "hold.played";
-export const SENSE_WORDS = (Object.keys(SENSES) as Sense[]).filter((word) => word !== PLAYED);
+/** A tap on the one step it lands, as strong as it is: what a shape's `sends` reads as `tap`, each landing one thing sent (sent.ts). */
+export const LANDS = "tap.lands";
+/** Where a tap landed on the scene, whatever group reads it: what `sends` measures from. */
+export const TAPPED = { x: "sense.tapped.x", y: "sense.tapped.y" } as const;
+export const SENSE_WORDS = (Object.keys(SENSES) as Sense[]).filter((word) => word !== PLAYED && word !== LANDS);
 /** How far a copy is from a tap or from the finger, in pixels: only what sits somewhere in a layout has one. */
 export const FAR_WORDS = ["tap.far", "finger.far"] as const;
 /** How near a finger is, 1 under it and 0 a `near` away, for what has a far. */
@@ -56,7 +62,7 @@ interface Read {
 }
 
 /** The words a group's formulas read, wherever they are written in it. */
-function readIn(thing: unknown, read: Read, racks: ReadonlyMap<string, string>, entries: Entries, seen: Set<string>): void {
+function readIn(thing: unknown, read: Read, racks: ReadonlyMap<string, string>, entries: Entries, seen: Set<string>, sends = false): void {
   const { senses: found } = read;
   if (typeof thing === "string") {
     // By its names alone: it may call the group's own functions, which are read where they are written.
@@ -64,6 +70,7 @@ function readIn(thing: unknown, read: Read, racks: ReadonlyMap<string, string>, 
       if (racks.has(name)) read.racks.add(name);
       if (name === NEAR) for (const word of ["finger.on", "finger.x", "finger.y"] as const) found.add(word);
       if (name === "hold") found.add(PLAYED);
+      if (name === "tap" && sends) found.add(LANDS);
       const far = /^(tap|finger)\.far$/.exec(name)?.[1];
       for (const word of far === undefined ? [name] : [`${far}.x`, `${far}.y`]) if (Object.hasOwn(SENSES, word)) found.add(word as Sense);
     }
@@ -74,7 +81,7 @@ function readIn(thing: unknown, read: Read, racks: ReadonlyMap<string, string>, 
       seen.add(use);
       readIn(entries[use]!.makes, read, racks, entries, seen);
     }
-    for (const [key, value] of Object.entries(thing)) if (key !== "racks" && key !== "reach") readIn(value, read, racks, entries, seen);
+    for (const [key, value] of Object.entries(thing)) if (key !== "racks" && key !== "reach") readIn(value, read, racks, entries, seen, key === SENDS);
   }
 }
 
@@ -103,7 +110,8 @@ export function sensesOf(use: object, registry: Pick<Registry, "senses" | "entri
   };
   const live = (word: Sense): Live => ({ ref: write(senses.words[word]), at: SENSES[word] });
   const out: Record<string, Val> = others;
-  for (const word of ["time", "beat", "tempo", "hold", PLAYED, "tap", "drag", "tap.ago", "finger.on"] as const) if (read.has(word)) out[`sense.${word}`] = live(word);
+  for (const word of ["time", "beat", "tempo", "hold", PLAYED, "tap", LANDS, "drag", "tap.ago", "finger.on"] as const) if (read.has(word)) out[`sense.${word}`] = live(word);
+  if (read.has("tap.x")) [out[TAPPED.x], out[TAPPED.y]] = [live("tap.x"), live("tap.y")];
   for (const what of ["tap", "finger"] as const) {
     if (!read.has(`${what}.x`) && !read.has(`${what}.y`)) continue;
     const { x = 0, y = 0, angle = 0, scale = 1 } = frame;
@@ -141,7 +149,7 @@ export const SENSES_AT_REST: Readonly<Record<string, number>> = SENSES;
 export function sensed(numbers: Vals): Vals {
   const out: Record<string, Val> = { ...SENSES };
   for (const key in numbers) if (key.startsWith(RACK)) out[key.slice(RACK.length)] = numbers[key]!;
-  for (const word of [...SENSE_WORDS, PLAYED] as const) {
+  for (const word of [...SENSE_WORDS, PLAYED, LANDS] as const) {
     const live = numbers[`sense.${word}`];
     if (live !== undefined) out[word] = live;
   }

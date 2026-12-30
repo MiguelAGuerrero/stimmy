@@ -6272,3 +6272,15 @@ A motion was played by a tap or a beat and began there, so its peak was always l
 In a scene of another bar than four, one is told in fours until it is first changed. No scene has one.
 
 Checked: type check, tests (`test/beat-curve.test.ts`), build, and in a headless browser at 390×844 and 320×568 and on a desktop at 1280×800: added to the circle, every control pressed, points dragged, undone, and kept after a reload. Not tried on a real phone.
+
+### Step 518: what shapes send, remembered (the owner: "several touches overlap", of contours that reach one another, "if everything is a formula, you can calculate ahead of time whether something will intersect another")
+
+A formula knew the last tap only. `docs/memory-plan.md` has the words, what it costs and where it ends.
+
+- **A shape may send** (`sends`, a property of any shape, under All), and all that was sent is kept, 128 of them for 12 seconds.
+- **A formula reads all of it**: `sum`, `most` and `least`, and inside them `sent.ago`, `sent.strength`, `sent.far` and `arrives(speed)`. An answer to an answer is the same formula again.
+- **A primitive, `log`**, and `among` going through one. Nothing there was did it: a graph has a node a thing, and what is under way has no number.
+- **The editor** has them as a row of keys, Sent, each put in whole: `arrives` outside a sum brings the sum.
+- **Scene Answers**: a field of hexagons where contours are seen passing, and five shapes that answer, one another too.
+
+Checked: type check, tests (`test/log.test.ts`, `test/sent.test.ts`: overlapping taps, a shape moved meanwhile, answers to answers, another group), build, the scene's sheet, and in a headless browser at a phone's size, where a formula was written from its keys. Not heard, and not tried on a real phone.

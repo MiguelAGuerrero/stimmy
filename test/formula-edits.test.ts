@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { expandRepeats, type ArrangementRoot, type EntityDefinition } from "../src/scene/index.ts";
-import { across, formulaAt, inserted, namesAt, refusal, said, tidied, withFormula, withFunction } from "../web/ui/formula-edits.ts";
+import { across, formulaAt, inserted, namesAt, overSentAt, refusal, said, sentText, tidied, withFormula, withFunction } from "../web/ui/formula-edits.ts";
 
 const base = { properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } } as const;
 const ring = (count: number): EntityDefinition =>
@@ -48,6 +48,20 @@ test("a function of one's own is the group's, and known by name in its formulas"
   assert.deepEqual(namesAt(at).filter((one) => one.of === "own"), [{ name: "twice", of: "own", takes: 1 }]);
   assert.deepEqual(across(at, "twice(index)", LIBRARY), [0, 2, 4, 6]);
   assert.equal(withFunction(kept, "ring", "twice", undefined).arrangements!.ring!.functions, undefined);
+});
+
+test("what is sent is offered to a shape, and put in whole: with what goes through it all around it, or as it is inside that", () => {
+  const at = formulaAt(open(ring(4)), LENGTH, LIBRARY)!;
+  const sent = namesAt(at).filter((one) => one.of === "sent").map((one) => one.name);
+  assert.deepEqual(sent.slice(0, 5), ["sum", "most", "least", "arrives", "sent.ago"]);
+  for (const name of sent) assert.equal(refusal(at, `20 + ${sentText(name, "20 + ", 5)}`, LIBRARY), undefined, name);
+  assert.equal(sentText("arrives", "", 0), "sum(sent.strength * arrives(200))");
+  const inside = "20 + sum(sent.strength * min(1, )";
+  assert.ok(overSentAt(inside, inside.length - 1));
+  assert.ok(!overSentAt("sum(sent.strength) + ", 21));
+  assert.equal(sentText("arrives", inside, inside.length - 1), "arrives(200)");
+  assert.equal(refusal(at, "sum(sent.strength * min(1, arrives(200)))", LIBRARY), undefined);
+  assert.ok(refusal(at, "sent.strength", LIBRARY));
 });
 
 test("a key leaves the formula whole: it multiplies what is before it, and a function comes filled", () => {

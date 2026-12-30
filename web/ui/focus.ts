@@ -58,7 +58,7 @@ import { createAddPop } from "./add-pop.ts";
 import { dragsPicture, pictureName, PLACED, shapesFace, valuePicture, type Part, type PictureName, type PlacedShape, type Subject } from "./value-pictures.ts";
 import { valuesIn, valueTile, valueTrace, type ValueRow } from "./value-tiles.ts";
 import type { ExpressionView } from "./expression-view.ts";
-import type { Shown } from "./formula-edits.ts";
+import { formulaAt, type Shown } from "./formula-edits.ts";
 import { colourAreas, fieldChroma } from "./colour-pad.ts";
 import { oklchToHex, type Oklch } from "../render/colour.ts";
 import { el } from "./dom.ts";
@@ -85,7 +85,7 @@ import type { StatesAt } from "./states.ts";
 import { copiesOf, PLAYED_MOTIONS, playing, withPlayed, type Heard, type Played } from "./reach.ts";
 import { givenPage, givenTile, LOOK_OF, pictureOf, withGiven, type PlayedHooks } from "./slots.ts";
 import { slotPictures } from "./slot-pictures.ts";
-import { expandRepeats, HANDED, handedAt, takenHere, unchosenFor, type Handed, heldValues, withHeldValue, partShapes, withSets, isCurve, linedBy, isBehaviour, type BehaviourUse, ARRANGEMENT_BUDGET, blendOf, layerLook, layout, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, valuesTaken, type Formula, type Scope, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, guideOf, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step, type Given, type Spot } from "../../src/scene/index.ts";
+import { expandRepeats, SENDS, HANDED, handedAt, takenHere, unchosenFor, type Handed, heldValues, withHeldValue, partShapes, withSets, isCurve, linedBy, isBehaviour, type BehaviourUse, ARRANGEMENT_BUDGET, blendOf, layerLook, layout, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, valuesTaken, type Formula, type Scope, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, guideOf, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step, type Given, type Spot } from "../../src/scene/index.ts";
 import { BLENDS, THROUGH } from "../../src/library/index.ts";
 
 export type Focus =
@@ -2874,7 +2874,23 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         head: [el("span", "knob-name", label ?? key)],
         set: (value, final) => (final || ui.live ? edit(withProperty(hooks.definition(), `${component}.${key}`, { rest: value }, hooks.registry)) : undefined),
       }));
-    }), ...more), "Transform")];
+    }), ...sendsOf(component, own), ...more), "Transform")];
+  };
+  /** When a shape sends, for others to answer: under All, and wherever it is written. */
+  const sendsOf = (component: string, own: Ui): HTMLElement[] => {
+    const property = `${component}.${SENDS}`;
+    const use = hooks.definition().components![component]!;
+    const spec = componentProperties(use, hooks.registry)[SENDS];
+    if (spec === undefined || (opened !== ALL && !wanted(property) && use.properties?.[SENDS] === undefined && typeof formulaAt(hooks.definition(), property, hooks.registry)?.written !== "string")) return [];
+    return [own.row!(SENDS, numberControl({
+      label: SENDS,
+      value: spec.rest,
+      scale: spec.range!,
+      home: 0,
+      key: `level:${property}`,
+      head: [el("span", "knob-name", SENDS)],
+      set: (value, final) => (final || own.live ? edit(withProperty(hooks.definition(), property, { rest: value, range: spec.range! }, hooks.registry)) : undefined),
+    }))];
   };
   /** How much of `component` shows over what is beneath it. */
   const opacityOf = (component: string, ui: Ui): HTMLElement[] => {
@@ -3026,7 +3042,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // What only goes with another (a stroke's colour) shows once that one does something, or may.
     const idle = (other: string | undefined) => other !== undefined && !(properties[other]!.rest > 0) && !wantsPart(other) && !wanted(`${component}.${other}`);
     const still = idleIn(hooks.definition(), component);
-    const shown = Object.entries(properties).filter(([key, spec]) => !Object.hasOwn(hooks.registry.place ?? {}, key) && !still.has(key) && spec.inner !== true && ((spec.advanced !== true && !idle(spec.with)) || opened === ALL || wanted(`${component}.${key}`)));
+    const shown = Object.entries(properties).filter(([key, spec]) => !Object.hasOwn(hooks.registry.place ?? {}, key) && !still.has(key) && key !== SENDS && spec.inner !== true && ((spec.advanced !== true && !idle(spec.with)) || opened === ALL || wanted(`${component}.${key}`)));
     return measuredRows(shown.map(([key, spec]): MeasuredRow => ({
       key, label: propertyLabel(key, spec, kind.colourLabels ?? {}), base: spec.rest, rest: kind.properties[key]?.rest ?? spec.rest,
       range: spec.range ?? (spec.type === "angle" ? { min: 0, max: 360 } : { min: Math.min(0, spec.rest), max: Math.max(1, 2 * spec.rest) }),

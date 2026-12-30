@@ -31,7 +31,7 @@
 
 import type { SensesDefinition } from "./senses.ts";
 import { rackWords } from "./motions.ts";
-import { arrangeAll, ARRANGEMENT_BUDGET, formulaBody, formulaNodes, controlLook, copyCentres, isMadeLink, isMadeNode, pathName, withControl, withControlLook, type ArrangementRoot, type Clip, type LibraryEntry, type Looks } from "./arrange.ts";
+import { arrangeAll, ARRANGEMENT_BUDGET, composeLive, formulaBody, formulaNodes, controlLook, copyCentres, isMadeLink, isMadeNode, pathName, withControl, withControlLook, type ArrangementRoot, type Clip, type LibraryEntry, type Looks } from "./arrange.ts";
 import { heardIn, resolveHeld, withComponents } from "./component.ts";
 import { compose, type Rack } from "./rack.ts";
 import { asHeard, checkReach, copyScope, isThing, ownOf, says, type Reach, type Reached, type ReachedParts, type Spread } from "./reach.ts";
@@ -40,9 +40,10 @@ import { chartNodes, ownInputs, ownRefs, readingOf, TOUCHED, type Body, type Cha
 import { checkEvents, type EventRule } from "./events.ts";
 import { buildExpression, checkWires, expressionOf, isExpressionUse, type ExpressionDefinition, type ExpressionUse } from "./expression.ts";
 import type { LayOut } from "./flex.ts";
-import { evaluate, namesIn, type Formula, type OwnFunctions } from "./formula.ts";
+import { evaluate, namesIn, readsSent, type Formula, type OwnFunctions } from "./formula.ts";
 import { formulaIn, formulaRef } from "./named.ts";
 import type { Shape } from "./inputs.ts";
+import { SENDS, sentNodes } from "./sent.ts";
 import { compiling, finish, type Pieces } from "../core/index.ts";
 import type { GroupNode, GroupPhase, Link, Node, Patch, Property, Range, State, Switch } from "../core/index.ts";
 
@@ -571,6 +572,8 @@ export interface Registry {
   readonly effects?: Readonly<Record<string, EffectKind>>;
   /** What every component has besides its kind's properties: its place. */
   readonly place?: Readonly<Record<string, PropertyKind>>;
+  /** What one has besides where it says so: when it sends (src/scene/sent.ts). */
+  readonly sends?: PropertyKind;
   /** Library entries, as data: named steps, shapes and compositions that arrangements use (src/scene/arrange.ts). */
   readonly entries?: Readonly<Record<string, LibraryEntry>>;
   /** Formulas of the scene's own, by name (named.ts). */
@@ -900,8 +903,20 @@ export function componentProperties(use: ComponentUse, registry: Registry): Read
   return kept;
 }
 
+/** Whether a component is a shape, or a control of shapes: what may send (sent.ts). */
+const maySend = (use: ComponentUse, registry: Registry): boolean => use.properties?.[SENDS] !== undefined || use.kind === "each" || componentKind(use, registry).reach !== undefined;
+/** The components that do: one that says when, or that something linked to it does. The rest keep no property for it, so what is never used costs nothing. */
+function sending(definition: Pick<EntityDefinition, "components" | "links" | "racks">): (name: string) => boolean {
+  let moved: string | undefined;
+  return (name) => {
+    if (definition.components?.[name]?.properties?.[SENDS] !== undefined) return true;
+    moved ??= JSON.stringify([definition.links, definition.racks]);
+    return moved.includes(SENDS) && moved.includes(JSON.stringify(`${name}.${SENDS}`));
+  };
+}
+
 function propertiesOf(use: ComponentUse, registry: Registry): Record<string, PropertyKind> {
-  const all = { ...componentKind(use, registry).properties, ...use.knobs, ...(registry.place ?? {}) };
+  const all = { ...componentKind(use, registry).properties, ...use.knobs, ...(registry.place ?? {}), ...(registry.sends !== undefined && maySend(use, registry) ? { [SENDS]: registry.sends } : {}) };
   const out: Record<string, PropertyKind> = {};
   for (const key of Object.keys(use.properties ?? {})) {
     if (!Object.hasOwn(all, key)) throw new Error(`a ${use.kind} has no property "${key}"`);
@@ -941,9 +956,11 @@ function* gatheringProperties(definition: EntityDefinition, registry: Registry):
   if (kept !== undefined) return kept;
   const out: Record<string, Property> = {};
   let gone = 0;
+  const sends = sending(definition);
   for (const [name, use] of Object.entries(definition.components ?? {})) {
     if (++gone % 16 === 0) yield;
     for (const [key, kind] of Object.entries(componentProperties(use, registry))) {
+      if (key === SENDS && kind === registry.sends && !sends(name)) continue;
       const id = `${name}.${key}`;
       if (Object.hasOwn(definition.properties, id)) throw new Error(`the property "${id}" is both its own and its component's`);
       out[id] = propertyOf(kind);
@@ -1354,6 +1371,7 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
   const properties: Record<string, Property> = {};
   const starts: Link[] = [];
   const touching: Touching[] = [];
+  const stands = new Set<string>();
   const charted: Charted[] = [];
   // The states its components bring, on the groups that use them.
   const states: Record<string, Chart> = {};
@@ -1374,7 +1392,7 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
   }
   // The scene's formulas: which are read, and by the copies of which groups.
   const formulas = formulasRead(offered, { ...definition.charts, ...states }, links);
-  const isCopys = new Set([...formulas].filter((name) => namesIn(formulaBody(name, registry)).some((read) => COPYS.test(read))));
+  const isCopys = new Set([...formulas].filter((name) => readsSent(formulaBody(name, registry)) || namesIn(formulaBody(name, registry)).some((read) => COPYS.test(read))));
   const kept = new Set<string>();
   let total = 0;
   for (const [name, root] of Object.entries(definition.arrangements ?? {})) {
@@ -1434,6 +1452,7 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
     Object.assign(nodes, out.nodes);
     links.push(...out.links);
     touching.push(...out.touching);
+    for (const one of out.stands) stands.add(one);
   }
   Object.assign(nodes, formulaNodes(formulas, registry, kept, words));
   for (const [part, use] of Object.entries(controls)) {
@@ -1449,6 +1468,7 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
       if (on !== undefined) within[rack] = { ...use, on };
     }
   }
+  Object.assign(nodes, sentNodes(components, sending({ components, links, racks: offered }), stands, (node) => Object.hasOwn(nodes, node), (component, property) => componentProperties(components[component]!, registry)[property]?.rest ?? 0, composeLive));
   const { reached: _reached, within: _within, holding: _holding, ...written } = definition;
   return { ...written, components, nodes, links, ...(Object.keys(within).length === 0 ? {} : { within }), ...(Object.keys(holding).length === 0 ? {} : { holding }), ...(inputs.length === 0 && Object.keys(racks).length === 0 && touching.length === 0 && charted.length === 0 && Object.keys(states).length === 0 ? {} : { reached: { inputs, racks, properties, links: starts, touching, ...(charted.length === 0 ? {} : { charted }), ...(Object.keys(states).length === 0 ? {} : { charts: states }) } }) };
 }

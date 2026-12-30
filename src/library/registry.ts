@@ -12,7 +12,7 @@ import type { Curve, Envelope, Ref, Shape } from "../core/index.ts";
 import { buildPhase, type Drives, type PhaseUse, type Registry } from "../scene/index.ts";
 import { breathing } from "./racks/index.ts";
 import { ACCUMULATES, BEAT_CURVE, BREATHES, CHARGES, DRIFTS, DRIVES, EASES, FLIES_OFF, FOLLOWS, FOLLOWS_FINGER, GOES_TO_TOUCH, HOLD_MEMORY, LEADS, LOOKS_AT_FINGER, PULSE, RAMP, SPINS, STATE, SWELL, SWING, TAP_MEMORY, TINT, TREMBLE } from "./expressions/index.ts";
-import { COMPONENTS, PLACE } from "./components.ts";
+import { COMPONENTS, PLACE, SENDS } from "./components.ts";
 import { EFFECTS, FILTER_ENTRIES, FILTERS } from "./effects.ts";
 import { ENTRIES } from "./entries.ts";
 import { layOut } from "./flex.ts";
@@ -107,5 +107,6 @@ export const LIBRARY: Registry = {
   effects: EFFECTS,
   entries: { ...ENTRIES, ...FILTER_ENTRIES },
   place: PLACE,
+  sends: SENDS,
   senses: SENSES,
 };

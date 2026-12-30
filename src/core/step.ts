@@ -12,6 +12,7 @@
 // original would.
 
 import { delayed } from "./delay.ts";
+import { logged } from "./log.ts";
 import { finiteInput, keepFinite } from "./finite.ts";
 import type { Patch } from "./link.ts";
 import { compile, evaluate, folded, NEVER, type CompiledGroup, type CompiledNode, type CompiledPhase, type Source } from "./graph.ts";
@@ -39,12 +40,14 @@ export interface NodeState {
   limit?: number;
   /** Age nodes: whether the reset fired at the last step. */
   reset?: boolean;
-  /** Previous nodes: whether the value changed at the last step. Delay nodes: that, or whether it is still to. */
+  /** Previous nodes: whether the value changed at the last step. Delay nodes: that, or whether it is still to. Log nodes: whether it holds anything, how long ago that was still changing. */
   changed?: boolean;
   /** Delay nodes: what the value has been, each time it changed: time, value, time, value, oldest first (delay.ts). */
   past?: number[];
   /** History nodes: when each remembered event happened, newest first, in seconds on `time`'s clock. */
   events?: number[];
+  /** Log nodes: what happened, each its time and what was so then, oldest first (log.ts). */
+  kept?: number[];
   /** Groups only. */
   group?: GroupState;
 }
@@ -85,6 +88,7 @@ function copyOf(node: NodeState): NodeState {
   const copy = { ...node };
   if (node.events !== undefined) copy.events = [...node.events];
   if (node.past !== undefined) copy.past = [...node.past];
+  if (node.kept !== undefined) copy.kept = [...node.kept];
   if (node.group !== undefined) copy.group = { ...node.group };
   return copy;
 }
@@ -129,6 +133,9 @@ export function createState(patch: Patch): State {
       entry.changed = false;
     } else if (node.op === "delay") {
       entry.past = [];
+      entry.changed = false;
+    } else if (node.op === "log") {
+      entry.kept = [];
       entry.changed = false;
     } else if (node.op === "group") {
       entry.group = { phase: node.start, age: 0, from: 0, level: 0, holding: true };
@@ -247,6 +254,7 @@ function stepNode(entry: CompiledNode, state: State, inputs: Readonly<Record<str
       break;
     case "previous":
     case "delay":
+    case "log":
       // Reads the last step; takes its new value at the end of this one.
       break;
     case "group":
@@ -275,7 +283,11 @@ function stepNode(entry: CompiledNode, state: State, inputs: Readonly<Record<str
       break;
     }
     case "among": {
-      const { others, steps, output, fold, only } = entry.among!;
+      const { fields, log, steps, output, fold, only } = entry.among!;
+      const kept = log === undefined ? [] : state.nodes[log]!.kept!;
+      // Each of what a log keeps as numbers: how long ago, then what was so.
+      const others = log === undefined ? entry.among!.others : Array.from({ length: kept.length / fields }, (_, k) =>
+        Array.from({ length: fields }, (_, f): Source => ({ kind: "constant", value: f === 0 ? state.time - kept[k * fields]! : kept[k * fields + f]! })));
       const scratch: number[] = [];
       let sum = 0;
       let many = 0;
@@ -329,6 +341,13 @@ export function referenceStep(
   state.time += dt;
 
   for (const entry of program.order) stepNode(entry, state, inputs, dt);
+  // Logs first, so they keep what this step came to.
+  for (const { id, node, sources } of program.order) {
+    if (node.op !== "log") continue;
+    const ns = state.nodes[id]!;
+    ns.output = logged(ns.kept!, node, state.time, dt, (k, f) => read(sources[f === 0 ? `${k} when` : `${k} is ${node.keeps[f - 1]!}`]!, state, inputs));
+    ns.changed = ns.output > 0;
+  }
   for (const entry of program.order) {
     const node = entry.node;
     if (node.op !== "previous" && node.op !== "delay") continue;

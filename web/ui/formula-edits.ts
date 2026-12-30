@@ -4,7 +4,7 @@
 // functions. Data in and data out: where a value is written, what it gives
 // each copy, what may be read there.
 
-import { isCurve as isPlainCurve, ALONG_SHAPE, namesIn, parseFormula, type Expr, pointOf, arrange, CONSTANTS, controlsOf, evaluate, withOwn, COPY_WORDS, PATH_RESTS, type Made, EMITTED, THROWN_AT_MOST, isBehaviour, type Arrangement, type Emits, PARENT_WORDS, NEAR, NEIGHBOURS, FAR_WORDS, motionWords, playedInput, rackWords, wordsOfMotion, inputShape, SENSE_WORDS, SENSES_AT_REST, FUNCTIONS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type PathSettings, type Formula, type OwnFunction, type OwnFunctions, type Registry } from "../../src/scene/index.ts";
+import { isCurve as isPlainCurve, ALONG_SHAPE, namesIn, parseFormula, type Expr, pointOf, arrange, CONSTANTS, controlsOf, evaluate, withOwn, COPY_WORDS, PATH_RESTS, type Made, EMITTED, THROWN_AT_MOST, isBehaviour, type Arrangement, type Emits, PARENT_WORDS, NEAR, NEIGHBOURS, FAR_WORDS, motionWords, playedInput, rackWords, wordsOfMotion, inputShape, SENSE_WORDS, SENSES_AT_REST, FUNCTIONS, OVER_SENT, SENDS, SENT_WORDS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type PathSettings, type Formula, type OwnFunction, type OwnFunctions, type Registry } from "../../src/scene/index.ts";
 import { unitOf, type Unit } from "./formula-units.ts";
 
 /** A value that may be a formula: a property of what a group's copies hold. */
@@ -75,7 +75,8 @@ function foundAt(definition: EntityDefinition, property: string, registry: Regis
   const written: Formula = typeof kept === "number" || typeof kept === "string" ? kept : slot.kind.rest;
   const curves = registry.components?.[use.kind === "each" ? use.of ?? "" : use.kind]?.curves;
   const curve = curves?.[key] !== undefined ? { curve: Array.from({ length: curves[key]! }, (_, k) => pointOf(key, k + 1)) } : {};
-  const valuesOf = () => control.slots.filter((one) => one.property !== key && one.of === "values" && one.at[0] !== "path").map((one) => ({ key: one.property, label: one.property, unit: unitOf(one.kind) }));
+  // What it sends is read of what was sent, never as a value it has: most have none.
+  const valuesOf = () => control.slots.filter((one) => one.property !== key && one.key !== SENDS && one.of === "values" && one.at[0] !== "path").map((one) => ({ key: one.property, label: one.property, unit: unitOf(one.kind) }));
   // A place, turn, scale or opacity of a group or of one shape: one number, whatever copy reads it.
   if (slot.opens === undefined && slot.at.at(-2) === "path") {
     const holder = readAt(root, slot.at.slice(0, -2)) as { readonly count?: unknown; readonly path?: PathSettings } | undefined;
@@ -261,7 +262,8 @@ function rangeOf(e: Expr): Range {
   if ("num" in e) return [e.num, e.num];
   if ("name" in e) {
     if (Object.hasOwn(CONSTANTS, e.name)) return [CONSTANTS[e.name]!, CONSTANTS[e.name]!];
-    return e.name === "time" || e.name === "beat" || e.name === "tempo" || /\.(ago|x|y)$/.test(e.name) || e.name === "age" || e.name === "throw" ? [0, Infinity] : [0, 1];
+    if (/\.d[xy]$/.test(e.name)) return ANY;
+    return e.name === "time" || e.name === "beat" || e.name === "tempo" || /\.(ago|x|y|far)$/.test(e.name) || e.name === "age" || e.name === "throw" ? [0, Infinity] : [0, 1];
   }
   if ("motion" in e) return [0, 1];
   if ("not" in e) return [0, 1];
@@ -288,6 +290,10 @@ function rangeOf(e: Expr): Range {
     case "sqrt": return [0, Math.sqrt(Math.max(0, x[1]))];
     case "floor": case "ceil": case "round": return [Math.floor(x[0]), Math.ceil(x[1])];
     case "thrown": return x;
+    // Nothing sent, it is 0; many at once, any number of them.
+    case "sum": return [Math.min(0, x[0] * Infinity || 0), Math.max(0, x[1] * Infinity || 0)];
+    case "most": case "least": return [Math.min(0, x[0]), Math.max(0, x[1])];
+    case "arrives": return [0, 1];
     default: return ANY;
   }
 }
@@ -392,10 +398,29 @@ export const said = (message: string): string =>
 /** A name a formula may use at `at`: what it is, and for a function how many values it takes. */
 export interface Named {
   readonly name: string;
-  readonly of: "copy" | "scene" | "value" | "selector" | "own" | "motion" | "named" | "function" | "constant";
+  readonly of: "copy" | "scene" | "value" | "selector" | "own" | "motion" | "named" | "function" | "constant" | "sent";
   readonly takes?: number;
   /** What it is written as where it is put in, if not its name: a motion with what plays it. */
   readonly text?: string;
+}
+const ARRIVES = "arrives";
+const OF_SENT: ReadonlySet<string> = new Set([...OVER_SENT, ARRIVES]);
+/** Whether what shapes send may be read there: by a shape, wherever it reads the scene; no layout or group is at one place to hear it from. */
+const readsWhatIsSent = (at: FormulaAt): boolean => at.scene.length > 0 && at.curve === undefined && (at.context === "copies" || at.context === "one");
+/** Whether the caret, at `to`, is inside a call worked out for each thing sent. */
+export function overSentAt(text: string, to: number): boolean {
+  const open: boolean[] = [];
+  for (const [part] of text.slice(0, to).matchAll(/([A-Za-z_]\w*)?\s*\(|\)/g)) {
+    if (part === ")") open.pop();
+    else open.push((OVER_SENT as readonly string[]).includes(/^\w*/.exec(part)![0]));
+  }
+  return open.includes(true);
+}
+/** `name`, one of what is sent, as it is put in at `at`: inside a call over it as it is, elsewhere with one around it, so it is whole. */
+export function sentText(name: string, text: string, at: number): string {
+  if ((OVER_SENT as readonly string[]).includes(name)) return overSentAt(text, at) ? "sent.strength" : `${name}(sent.strength)`;
+  const it = name === ARRIVES ? `${ARRIVES}(200)` : name;
+  return overSentAt(text, at) ? it : name === ARRIVES ? `sum(sent.strength * ${it})` : `most(${it})`;
 }
 /** A copy's place is the layout's to give, not a value written on the shape: a neighbour's is not read. */
 const PLACES: readonly string[] = ["x", "y", "angle", "scale", "opacity"];
@@ -411,7 +436,8 @@ export function namesAt(at: FormulaAt): Named[] {
     // One of a component's, made for it alone, is named by it too ("part-3 early"): no formula can write that.
     ...Object.entries(at.functions).filter(([name]) => /^\w+$/.test(name)).map(([name, fn]) => ({ name, of: "own" as const, takes: fn.params.length })),
     ...(at.scene.length === 0 ? [] : [...at.racks].filter(([name, ref]) => !name.includes(".") || at.racks.get(name.split(".")[0]!) !== ref).map(([name]) => ({ name, of: "named" as const }))),
-    ...Object.entries(FUNCTIONS).map(([name, fn]) => ({ name, of: "function" as const, takes: fn.arity })),
+    ...(readsWhatIsSent(at) ? [...OVER_SENT, ARRIVES, ...SENT_WORDS].map((name) => ({ name, of: "sent" as const })) : []),
+    ...Object.entries(FUNCTIONS).filter(([name]) => !OF_SENT.has(name)).map(([name, fn]) => ({ name, of: "function" as const, takes: fn.arity })),
     ...Object.keys(CONSTANTS).map((name) => ({ name, of: "constant" as const })),
   ];
 }

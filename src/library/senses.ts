@@ -30,6 +30,7 @@ export const SENSES: SensesDefinition = {
     tapped: { op: "compare", a: "hit", test: ">", b: 0 },
     before: { op: "previous", x: "tapped" },
     lands: { op: "compare", a: "tapped", test: ">", b: "before" },
+    landing: { op: "multiply", a: "lands", b: "tap" },
     taps: { op: "history", when: "lands", size: 1 },
     ago: { op: "recall", from: "taps", index: 0, limit: 60 },
     across: { op: "multiply", a: "tapAcross", b: FINGER_FAR },
@@ -47,5 +48,5 @@ export const SENSES: SensesDefinition = {
     ...eased("fingerY", "lastY", FOLLOWS),
   },
   near: 120,
-  words: { time: "time", beat: "beats", tempo: "tempo", hold: "hold", "hold.played": "held", tap: "tap", drag: "drags", "tap.ago": "ago", "tap.x": "tapX", "tap.y": "tapY", "finger.on": "on", "finger.x": "fingerX", "finger.y": "fingerY" },
+  words: { time: "time", beat: "beats", tempo: "tempo", hold: "hold", "hold.played": "held", tap: "tap", "tap.lands": "landing", drag: "drags", "tap.ago": "ago", "tap.x": "tapX", "tap.y": "tapY", "finger.on": "on", "finger.x": "fingerX", "finger.y": "fingerY" },
 };

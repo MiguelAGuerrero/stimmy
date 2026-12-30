@@ -15,7 +15,7 @@
 // link is which; the page reads live values through the indices it gives.
 
 import { createState, step, type Blend, type Patch } from "../../src/core/index.ts";
-import { buildAdds, buildNodes, coloursOf, isBehaviour, isWithin, componentKind, componentProperties, effectProperties, isExpressionUse, type EntityDefinition, type ExpressionDefinition, type ExpressionUse, type Feeds, type Json, type LiveEntity, type NodeDefinition, type PropertyType, type RackDefinition, type Registry, type Shape, type BehaviourUse } from "../../src/scene/index.ts";
+import { SENDS, buildAdds, buildNodes, coloursOf, isBehaviour, isWithin, componentKind, componentProperties, effectProperties, isExpressionUse, type EntityDefinition, type ExpressionDefinition, type ExpressionUse, type Feeds, type Json, type LiveEntity, type NodeDefinition, type PropertyType, type RackDefinition, type Registry, type Shape, type BehaviourUse } from "../../src/scene/index.ts";
 
 /** Where something is written in a definition: keys and indices from its top. */
 export type Path = readonly (string | number)[];
@@ -482,6 +482,8 @@ export function knobPages(live: LiveEntity, registry: Registry, everyPlace = fal
     const done = new Set<string>();
     for (const [key, property] of Object.entries(properties)) {
       if (done.has(key) || property.inner === true) continue;
+      // When it sends, once it does.
+      if (key === SENDS && use.properties?.[SENDS] === undefined && !driven.has(`${component}.${SENDS}`)) continue;
       const dot = key.lastIndexOf(".");
       const colour = dot > 0 && colours.has(key.slice(0, dot)) ? key.slice(0, dot) : undefined;
       if (colour !== undefined) {

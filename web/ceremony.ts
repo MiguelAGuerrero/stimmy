@@ -132,6 +132,8 @@ export const CEREMONIES: Readonly<Record<string, Ceremony>> = {
   // All of it drawn down one well.
   wells: { first: "outside", to: 0, turn: 160, size: 0.05 },
   // The rings go back to where the stone fell.
+  // The field is put away, from its edge in.
+  answers: { first: "outside", to: 0, turn: 60, size: 0.1 },
   crossing: { first: "outside", to: 0, turn: 0, size: 0.1 },
   // Winds back in, as it was written out.
   morph: { first: "outside", to: 0, turn: -200, size: 0.1 },

@@ -12,6 +12,7 @@
 // (step 348) and five textures (step 364) are written as formulas.
 
 import type { SceneDefinition } from "../../src/scene/index.ts";
+import { ANSWERS } from "./answers.ts";
 import { CONFLUENCE } from "./confluence.ts";
 import { CROSSING } from "./crossing.ts";
 import { KINDLING } from "./kindling.ts";
@@ -138,6 +139,7 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   pursuit: { label: "Pursuit", about: "three kinds that hunt one another round and round, and what is caught changes sides. Tap to change one, hold and they circle", scene: PURSUIT, sounds: ["Kick", "Chime", "Riser", "Bubble"] },
   wells: { label: "Wells", about: "a field of needles bent by wells that draw in or send out; the two sorts seek one another, and touching, both are spent. Tap to turn one over, hold to be one", scene: WELLS_SCENE, sounds: ["Kick", "Chime", "Riser", "Bubble"] },
   crossing: { label: "Crossing", about: "pools sending out rings, and an edge drawn where two are more than either; near they quicken, touching they fall into step, then part. Tap to throw one clear, hold to draw them together", scene: CROSSING, sounds: ["Kick", "Chime", "Riser", "Bubble"] },
+  answers: { label: "Answers", about: "a field where a touch sends a contour out, and five shapes that answer what reaches them, and one another: tap again before it is gone, hold for one after another, drag to move the five and it is another rhythm", scene: ANSWERS },
   morph: { label: "Morph", about: "one shape that is what is heard: high for corners, rough for spikes, loud for size; pinch and twist it, and what rose far enough is kept", scene: MORPH, sounds: ["Riser", "Fall", "Whoosh", "Wide pad"] },
   leap: { label: "Leap", about: "a game: a sound is a leap as high as it is, a rough one breaks blocks; sixteen coins and the sun comes up", scene: LEAP, sounds: ["Kick", "Bubble", "Chime", "Snare"] },
   orchard: { label: "Orchard", about: "a tree: low sounds are rain and it buds, high ones sun and it flowers, rough ones wind and the fruit falls; twelve and the year turns", scene: ORCHARD, sounds: ["Kick", "Chime", "Snare", "Whoosh"] },

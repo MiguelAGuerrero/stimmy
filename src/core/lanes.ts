@@ -17,6 +17,7 @@
 // before a step (every input the patch reads has a column; unwritten, 0).
 
 import { delayed } from "./delay.ts";
+import { logged } from "./log.ts";
 import { keepFinite } from "./finite.ts";
 import { amongLoop } from "./among.ts";
 import { CURVES, MATHS, SHAPES, NEVER, compile, type CompiledGroup, type CompiledNode, type Node, type Source } from "./graph.ts";
@@ -40,6 +41,8 @@ export interface LaneNode {
   readonly has?: Uint8Array;
   /** Delay nodes: what each lane's value has been (delay.ts). */
   readonly past?: readonly number[][];
+  /** Log nodes: what each lane keeps (log.ts). */
+  readonly kept?: readonly number[][];
   /** History nodes: `size` times a lane, newest first, and how many each holds. */
   readonly events?: Float64Array;
   readonly held?: Int32Array;
@@ -142,7 +145,7 @@ export function createLanes(patches: readonly Patch[], states?: readonly State[]
     changed = false;
     for (const entry of first.order) {
       if (varying.has(entry.id)) continue;
-      if (readsOf(entry).some(differs) || (entry.node.op === "recall" && varying.has(entry.node.from))) {
+      if (readsOf(entry).some(differs) || (entry.node.op === "recall" && varying.has(entry.node.from)) || (entry.among?.log !== undefined && varying.has(entry.among.log))) {
         varying.add(entry.id);
         changed = true;
       }
@@ -183,6 +186,7 @@ export function createLanes(patches: readonly Patch[], states?: readonly State[]
       // The level is the output.
       lane.output.set(Float64Array.from({ length: n }, (_, j) => of(j).group!.level));
     }
+    if (node.op === "log") lane.kept = Array.from({ length: n }, (_, j) => [...of(j).kept!]);
     if (node.op === "delay") lane.past = Array.from({ length: n }, (_, j) => [...of(j).past!]);
     nodes[id] = lane;
   }
@@ -247,6 +251,7 @@ function bindLanes(patches: readonly Patch[], state: LaneState, varying: Readonl
   };
 
   const run: Run[] = [];
+  const logs: Run[] = [];
   const finish: Run[] = [];
   // Groups are bound after every flag column is known, so each updates its own.
   const groups: (() => Run)[] = [];
@@ -366,8 +371,21 @@ function bindLanes(patches: readonly Patch[], state: LaneState, varying: Readonl
         groups.push(() => (run[at] = bindGroup(entry, lane, n, outer, clock, flagColumns.get(entry.id))));
         break;
       }
+      case "log": {
+        const columns = node.from.map((_, k) => [col(`${k} when`), ...node.keeps.map((name) => col(`${k} is ${name}`))]);
+        const kept = lane.kept!;
+        logs.push(() => {
+          const mask = clock.mask;
+          for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) {
+            out[i] = logged(kept[i]!, node, state.times[i]!, clock.dt, (k, f) => columns[k]![f]!.values[i * columns[k]![f]!.stride]!);
+          }
+        });
+        break;
+      }
       case "among": {
         const loop = amongLoop(entry.among!);
+        const { fields } = entry.among!;
+        const log = entry.among!.log === undefined ? undefined : state.nodes[entry.among!.log]!;
         const others = entry.among!.others.map((other) => other.map(outer));
         const reads = loop.outers.map(outer);
         const { values, at } = loop;
@@ -375,6 +393,14 @@ function bindLanes(patches: readonly Patch[], state: LaneState, varying: Readonl
           const mask = clock.mask;
           for (let i = 0; i < n; i++) if (mask === null || mask[i] !== 0) {
             for (let k = 0; k < reads.length; k++) values[at + k] = reads[k]!.values[i * reads[k]!.stride]!;
+            if (log !== undefined) {
+              const kept = log.kept![log.shared ? 0 : i]!;
+              out[i] = loop.run(kept.length / fields, (k) => {
+                values[0] = state.times[i]! - kept[k * fields]!;
+                for (let f = 1; f < fields; f++) values[f] = kept[k * fields + f]!;
+              });
+              continue;
+            }
             out[i] = loop.run(others.length, (k) => {
               const other = others[k]!;
               for (let f = 0; f < other.length; f++) values[f] = other[f]!.values[i * other[f]!.stride]!;
@@ -410,7 +436,7 @@ function bindLanes(patches: readonly Patch[], state: LaneState, varying: Readonl
       for (let i = 0; i < count; i++) if (mask === null || mask[i] !== 0) wanted[i] = values[i * stride]!;
     });
   }
-  return { patches, state, inputs, shared: new Set(program.order.map((e) => e.id).filter((id) => !varying.has(id))), clock, run, finish };
+  return { patches, state, inputs, shared: new Set(program.order.map((e) => e.id).filter((id) => !varying.has(id))), clock, run, finish: [...logs, ...finish] };
 }
 
 /** A memoryless node over n lanes, as `evaluate`. */
@@ -723,6 +749,7 @@ export function lanesSettled(lanes: Lanes): boolean {
     const node = entry.node;
     for (let i = 0; i < n; i++) {
       if ((node.op === "previous" || node.op === "delay") && lane.flag![i] === 1) return false;
+      if (node.op === "log" && lane.output[i]! > 0) return false;
       if (node.op === "group" && lane.holding![i] === 0) return false;
       if (node.op === "age" && lane.flag![i] !== 1 && lane.output[i]! < (node.limit ?? Infinity)) return false;
       if (node.op === "recall" && lane.has![i] === 1 && lane.age![i]! < (node.limit ?? Infinity)) return false;
@@ -755,6 +782,10 @@ function nodeAt(lanes: Lanes, entry: CompiledNode, lane: number): NodeState {
     case "delay":
       ns.changed = ln.flag![i] === 1;
       ns.past = [...ln.past![i]!];
+      break;
+    case "log":
+      ns.changed = ln.output[i]! > 0;
+      ns.kept = [...ln.kept![i]!];
       break;
     case "group":
       ns.group = groupAt(entry, ln, i);
