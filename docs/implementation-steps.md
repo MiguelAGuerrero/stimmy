@@ -6133,3 +6133,7 @@ A playable study, not the app: `docs/mockups/laws-of-arrangement.html`. Dust, sm
 ### Step 593: Notes and chords, a score in the picture
 
 A playable study, not the app: `docs/mockups/notes-and-chords.html`. A note is its ratio to home; dust draws it as a figure, smoke folds by it, the current waves by it. Four chords are fed in and the hand carries them; two notes make a third; coming home spends what was stored. `docs/player-studies.md`, "Notes and chords". Tests: `test/notes-and-chords.test.ts`.
+
+### Step 594: The voices play the chord, and the view is composed
+
+In `docs/mockups/notes-and-chords.html`: each voice holds its own note of the chord from the start and nothing else plays it; the lead is kept on a crossing of the thirds by a camera that measures it, what answers across from it. `docs/player-studies.md`, "Notes and chords".

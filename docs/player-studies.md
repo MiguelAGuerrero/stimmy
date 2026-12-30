@@ -150,3 +150,10 @@ The only felt difference was autoplay. Composition means the placement of the th
 - **Tension** is stored while carried away from home, faster the rougher the chord, and spent on coming home.
 
 **Checked** (`test/notes-and-chords.test.ts`): each figure closes after as many turns as its ratio says and not before; every voice is in the chord whichever is fed; a drop only on arriving home, only when carried; none without a home in the score. By touch on an emulated phone, to a drop, and a chord changed. **Not known**: how it sounds, how fast it draws on a real phone, whether the notes can be told apart while playing. **Lacking**: the next scene is still the same materials in new colour.
+
+**The owner on this**: a chord belongs to the voices, and none of them were playing (it sounded behind them, and each lay still until touched); and the scene was not composed. So, step 594, the same page:
+
+- **Only the voices play the chord**, each its own note, low one first, softly, from the start, in sound and in picture. Nothing plays behind them. The hand makes one of them the lead. Each button says the note its voice is on.
+- **The view is always composed.** What leads (dust or smoke) is on a crossing of the thirds, the other across from it and smaller, smoke lying along the line of the thirds, the current leading to the focal point. The camera measures what is there, not what was meant, and comes as near as it can with none of the lead cut off. Each drop takes another crossing.
+
+**Checked**: over 45 s of playing, phone and wide, dust or smoke leading, outside the 3.5 s after a drop: the lead within 4% of its crossing, about 1% of the dust off the edge, the other across from it all the time. Without a hand the voices sing and nothing builds, is made or goes off.
