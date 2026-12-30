@@ -6153,3 +6153,7 @@ In `docs/mockups/notes-and-chords.html`: each voice holds its own note of the ch
 ### Step 598: Contours in layouts, bare
 
 `docs/mockups/contours-in-layouts.html`: the rules of step 597 in flat fills and plain outlines, on five basic layouts of slots after Stimmy's own, with Push, and Copy dividing a slot. `docs/player-studies.md`, "Contours in layouts".
+
+### Step 599: A contour's arrival, worked out ahead
+
+The owner doubted that a trigger was missing, and was right: `test/arrival.test.ts` writes a contour's arrival from every shape at every other in formulas as they are, and says where that stops (a second tap, what was not planned, another group). The app is unchanged. `docs/player-studies.md`, "The rules as a trigger and a transformation".

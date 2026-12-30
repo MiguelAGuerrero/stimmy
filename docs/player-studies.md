@@ -236,11 +236,20 @@ Held it is a shape, loose it is dust, fast it is light. None of the three is nam
 
 | Rule | Trigger | Transformation | The app today |
 |---|---|---|---|
-| Answer | a contour arrives | it sounds, and sends its own | From a tap, yes: `tap.far` and `tap.ago` in a formula (`src/scene/senses.ts`). From another shape, only a set time later (`ago` on an arrow, `src/scene/chart.ts`), not by how far it is |
-| Cross | two contours over each other | the place is filled | A look only: blend modes. Nothing can be triggered by it |
+| Answer | a contour arrives | it sounds, and sends its own | From a tap, yes: `tap.far` and `tap.ago` in a formula (`src/scene/senses.ts`). From another shape in its group, yes, worked out ahead (below) |
+| Cross | two contours over each other | the place is filled | The look by blend modes. When two outlines first meet can be worked out the same way; filling only the overlap cannot |
 | Push | a contour arrives | more of the layout's room | The transformation, yes: `grow`, driven live (`src/scene/arrange.ts`) |
 | Turn | a contour arrives | its angle | The transformation, yes: a property like any other |
 | Copy | two at once | its slot divided | No: a count is fixed when the scene is made. A pool or an emitter makes new things, but not in a slot |
-| Hit | three at once | figure and ground change | Near: `its touching` counts shapes touching now, not what arrives at one moment |
+| Hit | three at once | figure and ground change | Yes, as a sum of arrivals (below) |
 
-So most transformations are there, and one trigger is not: **what is reaching this now, from the others, by how far they are**. As a reading beside `MEETING`, how strongly and by how many, it would give Answer, Push, Turn and Hit to anything with states or a formula. Copy needs a slot that can divide.
+**Corrected (step 599).** This first said that one trigger was missing: what is reaching this now, from the others, by how far they are. The owner doubted it: "if everything is a formula, you can calculate ahead of time whether something will intersect another". They are right. A contour's arrival is when it left plus distance over speed, and `test/arrival.test.ts` runs it in the engine with formulas as they are: four discs in one group, a tap's contour reaching each, each sending its own, and every one arriving at every other when it is due. All the shapes share one line, with a term for each of the others (`from(0) + from(1) + ...`, a function of the group's own). Added up, the terms count what is arriving at once, so Hit is a formula too. A shape moved by a formula is met where it is.
+
+Where working it out ahead stops:
+
+- **A second tap.** Formulas know the last tap only. A contour still on its way from the one before is lost.
+- **What was not planned.** A shape dragged, or sounded by its own history (tired, resting, answering an answer), has no formula for where it was or when it sounded. Something has to remember that as it happens. A formula cannot read when another shape last sounded.
+- **Reach.** A formula names its own group's shapes, by functions that place them, and reads live only `previous`, `next` and `nearest`. Shapes in other groups would need their places written out again.
+- **Answers to answers** are a term for every route between shapes: 8 shapes, 7 terms for the first, 49 for the second, 343 for the third.
+
+So nothing is missing for one touch and a planned arrangement. What would be worth adding is memory, not a trigger: **when, and where, each shape last sounded**, as values a formula may read. Copy still needs a slot that can divide.
