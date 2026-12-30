@@ -6141,3 +6141,7 @@ In `docs/mockups/notes-and-chords.html`: each voice holds its own note of the ch
 ### Step 595: Rules by which what is on the scene makes more of itself
 
 `docs/mockups/rules-that-produce.html`: Meet, Close, Grow and Split, worked out only from where a thing is, the same on circles, strokes, sheets and all three together; paid for in energy only a hand gives; the hand's step carried by what grows. It brings three experiments together. `docs/player-studies.md`, "Rules that produce".
+
+### Step 596: One grain, that shape, dust and light are all made of
+
+`docs/mockups/one-grain.html`: one primitive and one law of contact, heat and holding on, from which light, dust and new shapes follow with no rule that names them. `docs/player-studies.md`, "One grain".

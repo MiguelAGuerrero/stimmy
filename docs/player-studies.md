@@ -174,3 +174,21 @@ So a material says one thing: where a thing of it is, as a few discs. Every rule
 - **The hand**: held, it gives energy; dragged from a thing, it says the step (which way the next turns, larger or smaller), and that travels with the energy. The turn is in the colour too.
 
 **Checked** (`test/rules-that-produce.test.ts`): circles, strokes, sheets, the three together, and a cross written in the test that the page never met, all make more by the same rules, most of it by Meet; nothing is made without a hand; one press ends in 3 to 5 s with about 30 things; the same play gives the same picture; one drag changed at the start leaves 1 to 9% in the same places over three minutes; the view keeps all of it in the frame. By touch on an emulated phone. **Not known**: how it sounds, how fast it draws on a real phone, whether what grew is felt to come from what was played. **Lacking**: anything that takes away, so after a minute or so strokes and sheets are nearly full and change slowly; one light and one way of drawing, no blending; no build-up and drop.
+
+**The owner on this**: they could not tell what was going on; a touch did not do the same sort of thing twice; and it was not generative: "This structure is recursive... nothing novel is going on. It's the same thing, just repeated." Generative is "allowing the system to produce conditions for which other forms of composition can be achieved": two circles cross and make something else, light, which sets off something else again, dust, which gathers at a focal point. And then: "light, dust, and shapes all have to be composed of a primitive that allows for those interactions to occur organically rather than hard-coded in."
+
+## One grain (step 596)
+
+`docs/mockups/one-grain.html`. There is one kind of thing, a grain: a place, a speed, some heat and two hands. There is one law, of what happens when two are near:
+
+- too near, they push apart, and the speed they lose is heat;
+- warm, with a hand free, they take hold; one that joins a line goes on with that line's turn;
+- too hot, one lets go, and its heat is speed. Everything cools.
+
+Held it is a shape, loose it is dust, fast it is light. None of the three is named in the model, and no line says that one makes another. What was seen to follow from it, and was not written: light from where two outlines are forced across each other; two circles healing into one closed outline with pieces of both inside it; a square and a triangle joined into one figure; spirals where a finger winds dust; light turning to warm dust as it slows. Grains are never made or lost, so a shape that gives light has less of itself.
+
+**Two things found on the way.** With light given more speed than it had heat, the whole scene caught fire and never went out: what a chain costs has to be exact, so heat and speed are now one quantity (`K`). And whether things are warm enough to take hold is what decides if a scene builds: cold it only lies there, hot it only comes apart.
+
+**The scene adds**: a focal point, a crossing of the thirds with room, that loose warm grains are drawn to; where the first shapes stand. **The hand**: on something held, it carries it; on nothing, it warms what is there and draws it in.
+
+**Checked** (`test/one-grain.test.ts`): circles, triangles, squares, a mix, and pentagons the page never offers; nothing happens untouched; crossing gives light and then new things held together; no grain made or lost; with no hand, heat and speed go down and it ends; the same touch does the same. By touch on an emulated phone. 1.3 ms a frame for the model here. **Not known**: sound, and speed on a real phone. **Lacking**: a zoom in where a shape is made inside another; fill, only outlines; the camera; a form in time.
