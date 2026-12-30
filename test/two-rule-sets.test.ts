@@ -14,9 +14,15 @@ test("whatever is set, once it is let alone every run ends, soon", () => { for (
 
 test("a run uses up what was kept: nothing comes from nowhere", () => { for (const light of [0, 0.5, 1]) { const H = begin({ light, keep: 1 }); for (const x of H.net.at.values()) x.q = 0.9; const sum = () => [...H.net.at.values()].reduce((m: number, x: any) => m + x.q, 0), had = sum(); [...H.net.at.values()][0].go = true; run(H, 12 * BEAT); assert.ok(H.net.total > 1); assert.ok(sum() < had * 0.8, `${had} to ${sum()}`); } });
 
-test("played, it fills over bars; full, it drops on the bar after a rest, and never without one", () => {
+test("played, it fills over bars; the crossings' drop waits for a rest and the bar, the contours' own comes as they meet", () => {
   const strike = (H: any, k: number) => { const h = H.down(PARTS[(k * 3) % 16].id, 0.5, 0.15 + 0.7 * ((k * 0.37) % 1)); H.step(1 / 60); H.up(h); };
-  for (const way of Object.keys(WAYS)) { const H = begin({}, way); let k = 0; while (!H.asked && k < 200) { strike(H, k++); run(H, BEAT / 2 - 1 / 60); } assert.ok(H.asked && k > 8, `${way}: ${k}`); for (let n = 0; n < 24; n++) { strike(H, k++); run(H, BEAT / 2 - 1 / 60); } assert.equal(H.drops.length, 0, "not while it is struck"); run(H, 5 * BEAT); assert.equal(H.drops.length, 1, way); assert.ok(H.drops[0] % 1 < 0.02, `on the bar: ${H.drops[0]}`); }
+  for (const way of Object.keys(WAYS)) {
+    const H = begin({}, way), from: string[] = [], at: number[] = []; H.heard.push((e: any) => { if (e.kind === "drop") { from.push(e.from); at.push(H.now / BEAT / 4); } });
+    let k = 0; while (!H.asked && k < 200) { strike(H, k++); run(H, BEAT / 2 - 1 / 60); } assert.ok(H.asked && k > 8, `${way}: ${k}`);
+    for (let n = 0; n < 24; n++) { strike(H, k++); run(H, BEAT / 2 - 1 / 60); } assert.ok(!from.includes("crossings"), `${way}: not while it is struck`);
+    const rest = begin({}, way), calls: any[] = []; rest.heard.push((e: any) => { if (e.kind === "drop") calls.push([e.from, rest.now / BEAT / 4]); }); rest.ask("crossings"); run(rest, 5 * BEAT);
+    assert.equal(calls.length, 1, way); assert.equal(calls[0][0], "crossings"); assert.ok(calls[0][1] % 1 < 0.02, `on the bar: ${calls[0][1]}`);
+  }
   const long = begin({ keep: 1 }), short = begin({ keep: 0 }); for (const H of [long, short]) for (let k = 0; k < 8; k++) { strike(H, k); run(H, BEAT); } assert.ok(long.net.held() > short.net.held() * 1.5);
 });
 

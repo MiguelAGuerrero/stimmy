@@ -350,7 +350,7 @@ From the case studies thread, which ran One shape's model: a contour's arrival h
 - **One owner for each thing seen**: tone belongs to one, light at the crossings to the other, so they are never at odds. The case studies thread came to the same rule.
 - **A state of potential** is light kept. A crossing fills with strong touches; past a mark it is ripe, in the third colour; then light along either line sets it off, and it sets off the next. Loaded, the whole rosette waits for one touch. It is the sandpile of Bak, Tang and Wiesenfeld (1987) on a net the petals draw.
 - **It cannot run away**: a crossing gives less than it held, whatever way it goes. Every run tested ends.
-- **The bar joins them.** A run through most of the crossings asks for a drop, which waits for a short rest and lands on the bar. Before that, the build of the score set it off early.
+- **The bar joins them.** A run through most of the crossings asks for a drop, which waits for a short rest and lands on the bar. The contours' own drop does not wait: it comes as two pieces meet. Before that, the build of the score set it off early.
 - **The scene is what is tuned**: Spread (how wide the petals are: from no crossings to 128), Turn (one ring against the other), Keep (how long light is kept: the potential), Light (how much of it goes into the petals rather than along the lines).
 
 What Stimmy has today: racks stack on an entity and their links are added up, so two may move one property. It has no reading of where two outlines cross, and nothing kept there. What one shape sends and another hears is on the formula memory branch, not in `main`.
