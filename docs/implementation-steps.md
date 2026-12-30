@@ -6284,3 +6284,16 @@ A formula knew the last tap only. `docs/memory-plan.md` has the words, what it c
 - **Scene Answers**: a field of hexagons where contours are seen passing, and five shapes that answer, one another too.
 
 Checked: type check, tests (`test/log.test.ts`, `test/sent.test.ts`: overlapping taps, a shape moved meanwhile, answers to answers, another group), build, the scene's sheet, and in a headless browser at a phone's size, where a formula was written from its keys. Not heard, and not tried on a real phone.
+
+### Step 519: components with states inside patterns (the owner: "ways in which we can compound these layouts … and have it interface with our components"; then "Fix")
+
+A motion pattern can be a component with a slot, filled by a shape or by another pattern. One with states was refused there: states were the outermost group's copies' own, and a pattern has copies inside those.
+
+- **Each place such a component is put in is a copy of its own**, however deep (`instances` on an arrangement, `src/scene/arrange.ts`, `src/scene/component.ts`): numbered as they are made, each named by where it is (`names`), in the frame of the outermost group's path. A component used by a group's copies straight, as in Choir, is as it was.
+- **Where they are is worked out as they move** (`instanceBodies`, `src/scene/entity.ts`): what is nearest at rest, and a touch, `touching` and `near` now, through every layout they are in.
+- **States** (`subjectOf`, `web/ui/state-chart.ts`) shows them all, a dot each.
+- **A property both a state and a who-and-when move** is each instance's by the state; the motion that hears the touch plays it for all of them at once.
+
+Still refused: states inside states, and states on a group inside the component.
+
+Checked: type check, tests (`test/singer.test.ts`: singers in an orbit and in an orbit inside itself, a tap where one has moved to, who is near across depths), build, and in a headless browser the Singer in an orbit, a mirror and an orbit inside itself, touched and left alone, Choir, and States on a desktop. Not heard, and not tried on a real phone.

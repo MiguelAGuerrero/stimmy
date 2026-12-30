@@ -206,6 +206,8 @@ export interface Charted {
   readonly arrangement: string;
   readonly path: string;
   readonly copies: readonly Scope[];
+  /** What each is called, for a component's instances. */
+  readonly names?: readonly string[];
   /** Where each is as it runs; none where one of them has no body. */
   readonly bodies: readonly Body[];
   /** What its copies' motions read through a selector. */
@@ -257,20 +259,22 @@ export interface Reader {
   /** Its group, and which copy; without them, the whole. */
   readonly arrangement?: string;
   readonly copy?: number;
+  /** What its copies are called, for a component's instances (`thingOf`). */
+  readonly names?: readonly string[] | undefined;
   /** Whether each copy has `name` for itself, among a chart's states and values, and properties. */
   readonly isOwn: (name: string) => boolean;
   readonly hasOwn: (property: string) => boolean;
 }
 /** The node, or the input, that is `read` for the reader, now; undefined where there is none (a copy's state, asked of the whole). */
 export function refOf(read: string, reader: Reader): string | undefined {
-  const { on, box, arrangement, copy, isOwn, hasOwn } = reader;
+  const { on, box, arrangement, copy, names, isOwn, hasOwn } = reader;
   const mine = (name: string) => (arrangement === undefined || copy === undefined ? name : ownOf(arrangement, copy, name));
   if (read === "time") return mine(machineRef(on, box));
   if (read.startsWith("formula ")) return mine(read);
   if (isMeeting(read)) return copy === undefined ? undefined : mine(`${chartRef(on, "")}${read}`);
   // What a thing of this copy's sounds, or a property of it that is not the group's to say; one that has none reads its first, as a component by itself.
   const group = arrangement ?? (on.endsWith(PATH) ? on.slice(0, -PATH.length) : undefined);
-  const thing = group === undefined ? undefined : thingOf(read, group, copy ?? 0);
+  const thing = group === undefined ? undefined : thingOf(read, group, copy ?? 0, names);
   if (thing !== undefined && (read.endsWith(" (each)") || (!isOwn(read) && !hasOwn(mine(read)) && hasOwn(thing)))) return thing;
   if (memoryOf(read) !== undefined) return `${mine(chartRef(on, ""))}${read}.amount`;
   if (isInput(read)) return arrangement === undefined || copy === undefined ? read : heardBy(arrangement, copy, `${TOUCHED}${read}`);
@@ -358,7 +362,7 @@ export function chartNodes(charts: Readonly<Record<string, Chart>>, { properties
 
   /** Where one value is now: copy `i` of `group`'s, or the whole's; undefined where there is none. `box` is the state the reader's is inside. */
   const one = (read: string, on: string, group: Charted | undefined, i: number | undefined, box: string | undefined): string | undefined => {
-    const reader: Reader = { on, ...(box === undefined ? {} : { box }), ...(group === undefined ? {} : { arrangement: group.arrangement }), ...(i === undefined ? {} : { copy: i }), isOwn: (name) => own.has(name), hasOwn: (name) => Object.hasOwn(properties, name) };
+    const reader: Reader = { on, ...(box === undefined ? {} : { box }), ...(group === undefined ? {} : { arrangement: group.arrangement, names: group.names }), ...(i === undefined ? {} : { copy: i }), isOwn: (name) => own.has(name), hasOwn: (name) => Object.hasOwn(properties, name) };
     const ref = refOf(read, reader);
     if (isMeeting(read)) return ref === undefined || group === undefined || group.bodies.length === 0 ? undefined : meeting(read, ref, group, i!);
     const memory = memoryOf(read);

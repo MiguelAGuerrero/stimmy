@@ -29,6 +29,8 @@ export interface Group {
   readonly on: string | undefined;
   readonly frame?: Within;
   readonly copies: readonly Scope[];
+  /** What each copy is called, if not by the group's name and its number: a component's instances. */
+  readonly names?: readonly string[] | undefined;
 }
 
 /** By how much a copy must have moved to have moved at all: less is how numbers round. */
@@ -56,7 +58,7 @@ function standsOf(group: Group, definition: EntityDefinition, registry: Registry
       if (i >= 0 && !first.has(i)) first.set(i, part);
     }
     stands = group.copies.map((_, i) => {
-      const pivot = `${group.name} ${i + 1} (pivot)`;
+      const pivot = `${group.names?.[i] ?? `${group.name} ${i + 1}`} (pivot)`;
       const part = Object.hasOwn(rests, pivot) ? pivot : first.get(i);
       return part === undefined ? undefined : { part, at: inGroup(rests[part]!, group, rests) };
     });

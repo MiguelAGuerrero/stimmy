@@ -44,8 +44,10 @@ import { evaluate, namesIn, readsSent, type Formula, type OwnFunctions } from ".
 import { formulaIn, formulaRef } from "./named.ts";
 import type { Shape } from "./inputs.ts";
 import { SENDS, sentNodes } from "./sent.ts";
+import { isLive, Sums, type Emit, type Val } from "./live.ts";
+import { within } from "./where.ts";
 import { compiling, finish, type Pieces } from "../core/index.ts";
-import type { GroupNode, GroupPhase, Link, Node, Patch, Property, Range, State, Switch } from "../core/index.ts";
+import type { GroupNode, GroupPhase, Link, Node, Patch, Property, Range, Ref, State, Switch } from "../core/index.ts";
 
 // ---------------------------------------------------------------- the surface
 
@@ -657,7 +659,7 @@ function* buildSpread(use: BehaviourUse, registry: Registry, name: string, sprea
   const built: Rack[] = [alone ? { nodes: {}, links: [] } : buildRack({ ...use, moves: rest }, registry, name, movedAt(use, rests))];
   for (const spread of spreads) {
     const moves = use.moves.filter((move) => spread.own.has(move.to));
-    const path = rests(pathName(spread.arrangement));
+    const path = rests(spread.path ?? pathName(spread.arrangement));
     for (let i = 0; i < spread.copies; i++) {
       if (spread.plays?.[i] === false) continue;
       yield;
@@ -1373,6 +1375,7 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
   const touching: Touching[] = [];
   const stands = new Set<string>();
   const charted: Charted[] = [];
+  let bodied = 0;
   // The states its components bring, on the groups that use them.
   const states: Record<string, Chart> = {};
   /** All the charts a group's copies have, by the paths they are on: the group's own, and those of what its copies hold. */
@@ -1419,20 +1422,27 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
     for (const { as, group, reach, playing, charts, its: refs, readings } of groups) {
       const its = out.own.get(as) ?? {};
       const own = new Set(Object.keys(its));
-      const centres = copyCentres(group, registry);
+      const names = out.instances.get(as);
+      const at = { ...components, ...out.components };
+      const centres = names === undefined ? copyCentres(group, registry) : instancesAt(names, name, at, registry);
+      const placing = names === undefined ? {} : { names, path: pathName(name) };
       const copies = (centres.length === 0 ? [{ x: 0, y: 0 }] : centres).map((at, i, all) => copyScope(at, i, all.length));
       for (const [input, one] of reach) {
         checkReach(one, copies, registry);
-        if (own.size > 0) inputs.push({ arrangement: as, input, reach: one, path: pathName(as), copies });
+        if (own.size > 0) inputs.push({ arrangement: as, input, reach: one, path: pathName(as), copies, ...placing });
       }
       if (charts.length > 0 || readings.length > 0) {
-        const bodies = charts.length === 0 && !readings.some((from) => /@(touching|near)\(|› its /.test(from)) ? [] : bodiesOf(as, copies.length, { ...components, ...out.components }, registry);
+        const bodies = charts.length === 0 && !readings.some((from) => /@(touching|near)\(|› its /.test(from)) ? [] : names === undefined ? bodiesOf(as, copies.length, at, registry) : instanceBodies(names, name, at, registry, (node) => {
+          const id = `~body ${bodied++}`;
+          nodes[id] = node;
+          return id;
+        });
         // What its copies' motions read is made once, with the first.
-        (charts.length === 0 ? [pathName(as)] : charts.map(([path]) => path)).forEach((path, k) => charted.push({ arrangement: as, path, copies, bodies, readings: k === 0 ? readings : [] }));
+        (charts.length === 0 ? [pathName(as)] : charts.map(([path]) => path)).forEach((path, k) => charted.push({ arrangement: as, path, copies, ...(names === undefined ? {} : { names }), bodies, readings: k === 0 ? readings : [] }));
       }
-      for (const input of new Set(charts.flatMap(([, chart]) => ownInputs(chart)))) inputs.push({ arrangement: as, input, as: `${TOUCHED}${input}`, reach: { who: "i == nearest" }, path: pathName(as), copies });
+      for (const input of new Set(charts.flatMap(([, chart]) => ownInputs(chart)))) inputs.push({ arrangement: as, input, as: `${TOUCHED}${input}`, reach: { who: "i == nearest" }, path: pathName(as), copies, ...placing });
       for (const [rack, use] of playing) {
-        if (use.moves.some((move) => own.has(move.to))) (racks[rack] ??= []).push({ copies: copies.length, ...(use.slots === undefined || use.on !== pathName(as) ? {} : { plays: copies.map((copy) => evaluate(use.slots!, copy) !== 0) }), inputs: [...reach.map(([input]) => input), ...refs], arrangement: as, own, ...(typeof eachOf(use) !== "string" ? {} : { each: eachOf(use) as string }), at: copies.map(({ x, y }) => ({ x: x!, y: y! })) });
+        if (use.moves.some((move) => own.has(move.to))) (racks[rack] ??= []).push({ copies: copies.length, ...(use.slots === undefined || use.on !== pathName(as) ? {} : { plays: copies.map((copy) => evaluate(use.slots!, copy) !== 0) }), inputs: [...reach.map(([input]) => input), ...refs], arrangement: as, own, ...(typeof eachOf(use) !== "string" ? {} : { each: eachOf(use) as string }), at: copies.map(({ x, y }) => ({ x: x!, y: y! })), ...placing });
       }
       for (const [ref, property] of Object.entries(its)) {
         copies.forEach((_, i) => {
@@ -1487,12 +1497,45 @@ function bodiesOf(group: string, n: number, components: Readonly<Record<string, 
     if (its.length === 0) return [];
     let hangs = its[0]![0];
     for (let up = components[hangs]?.parent; up !== undefined && up !== path && Object.hasOwn(components, up); up = components[up]!.parent) hangs = up;
-    const sized = its.map(([name, use]) => ({ name, has: componentProperties(use, registry) })).find(({ has }) => has.radius !== undefined || has.spread !== undefined);
-    // A light reaches past its edge: most of it is within one of its spreads and a half.
-    const radius = sized === undefined ? [] : [...(sized.has.radius === undefined ? [] : [{ ref: `${sized.name}.radius`, times: 1 }]), ...(sized.has.spread === undefined ? [] : [{ ref: `${sized.name}.spread`, times: 1.5 }])];
+    const radius = radiusOf(its.map(([name]) => name), components, registry);
     out.push({ x: `${hangs}.x`, y: `${hangs}.y`, radius, scale: `${hangs}.scale` });
   }
   return out;
+}
+
+/** The unseen component each instance of a component is nested in, where it is placed (`Arrangement.instances`). */
+const standOf = (instance: string): string => `${instance} (pivot)`;
+/** Where each of a component's instances is at rest, wherever it is nested, in the frame of the path of `group`. */
+function instancesAt(names: readonly string[], group: string, components: Readonly<Record<string, ComponentUse>>, registry: Registry): { x: number; y: number }[] {
+  const places = layout({ components, nodes: {}, links: [], properties: {}, exposes: { properties: [], events: {} } }, {}, registry);
+  return names.map((name) => within(places[standOf(name)]!, places[pathName(group)]));
+}
+/** The same as it runs, and how large, for what reads where the instances are (`bodiesOf`): each of the frames it is in, one in another. */
+function instanceBodies(names: readonly string[], group: string, components: Readonly<Record<string, ComponentUse>>, registry: Registry, emit: Emit): Body[] {
+  const sums = new Sums(emit);
+  const frames = new Map<string, Parameters<typeof composeLive>[0]>();
+  const frameOf = (component: string): Parameters<typeof composeLive>[0] => {
+    let frame = frames.get(component);
+    if (frame === undefined) {
+      const { parent } = components[component]!;
+      const has = componentProperties(components[component]!, registry);
+      const own = Object.fromEntries((["x", "y", "angle", "scale"] as const).map((key) => [key, { ref: `${component}.${key}`, at: has[key]!.rest }])) as unknown as Parameters<typeof composeLive>[0];
+      frames.set(component, (frame = parent === undefined || parent === pathName(group) ? own : composeLive(frameOf(parent), own, sums)));
+    }
+    return frame;
+  };
+  const ref = (value: Val): Ref => (isLive(value) ? value.ref : value);
+  const parts = Object.keys(components);
+  return names.map((name) => {
+    const { x, y, scale } = frameOf(standOf(name));
+    return { x: ref(x), y: ref(y), scale: ref(scale), radius: radiusOf(parts.filter((part) => part.startsWith(`${name} `)), components, registry) };
+  });
+}
+/** From the middle to the edge of the first of `parts` that has a size. */
+function radiusOf(parts: readonly string[], components: Readonly<Record<string, ComponentUse>>, registry: Registry): Body["radius"] {
+  const sized = parts.map((name) => ({ name, has: componentProperties(components[name]!, registry) })).find(({ has }) => has.radius !== undefined || has.spread !== undefined);
+  // A light reaches past its edge: most of it is within one of its spreads and a half.
+  return sized === undefined ? [] : [...(sized.has.radius === undefined ? [] : [{ ref: `${sized.name}.radius`, times: 1 }]), ...(sized.has.spread === undefined ? [] : [{ ref: `${sized.name}.spread`, times: 1.5 }])];
 }
 
 /** Every name the entity's links and racks mention, running or not: among them, each property something may drive. */

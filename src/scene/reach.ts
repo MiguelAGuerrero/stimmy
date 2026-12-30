@@ -70,6 +70,8 @@ export interface Reached {
   readonly path: string;
   /** Each copy's numbers at rest. */
   readonly copies: readonly Scope[];
+  /** What each copy is called, where they are the instances of a component inside copies of others (`Arrangement.instances`). */
+  readonly names?: readonly string[];
 }
 
 /** Whether a reach says anything of who answers or when: one that does not is as none, its copies playing as the group. */
@@ -89,6 +91,9 @@ export interface Spread {
   readonly each?: string;
   /** Where each copy is at rest, in the frame of the group's path. */
   readonly at: readonly { readonly x: number; readonly y: number }[];
+  /** For a component's instances: what each is called, and the path they are placed in. */
+  readonly names?: readonly string[];
+  readonly path?: string;
 }
 
 /** What reaches add to a definition when it is expanded: made afresh each time, never kept. */
@@ -115,12 +120,14 @@ export const ownOf = (arrangement: string, i: number, ref: string): string => `~
 /**
  * What copy `i` of `arrangement` has where `text` names a thing all its copies hold: its component there
  * ("level of voice row › bell (each)" is "level of voice row 2 bell" for the second), or a property of that.
- * Undefined where it names none. Of a group of several inside a copy, the first of them.
+ * Undefined where it names none. Of a group of several inside a copy, the first of them. `names` are the copies'
+ * own, for a component's instances.
  */
-export function thingOf(text: string, arrangement: string, i: number): string | undefined {
+export function thingOf(text: string, arrangement: string, i: number, names?: readonly string[]): string | undefined {
   const at = text.indexOf(`${arrangement} › `);
   const end = text.indexOf(" (each)");
   if (end < 0 || at < 0 || (at > 0 && text[at - 1] !== " ")) return undefined;
+  if (names !== undefined) return `${text.slice(0, at)}${[names[i], ...text.slice(at + arrangement.length + 3, end).split(" › ")].join(" 1 ")}${text.slice(end + " (each)".length)}`;
   const [group, ...inner] = text.slice(at, end).split(" › ");
   return `${text.slice(0, at)}${group} ${i + 1} ${inner.join(" 1 ")}${text.slice(end + " (each)".length)}`;
 }
@@ -287,5 +294,5 @@ export function travel(reached: Reached, running: Reaching, given: readonly Sent
 export function asHeard<T extends string | number>(value: T, spread: Spread, i: number): T {
   if (typeof value !== "string") return value;
   if (spread.inputs.includes(value)) return heardBy(spread.arrangement, i, value) as T;
-  return (isThing(value, spread.arrangement) ? thingOf(value, spread.arrangement, i) : value) as T;
+  return (isThing(value, spread.arrangement) ? thingOf(value, spread.arrangement, i, spread.names) : value) as T;
 }

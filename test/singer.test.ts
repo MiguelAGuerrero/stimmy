@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
 import { SINGER } from "../web/scenes/singer.ts";
-import { chartsOf, createScene, shareRef, stepScene, valuesTaken, type Arrangement, type BehaviourUse, type Chart, type EntryUse, type EntityDefinition, type LibraryEntry, type Registry, type Scene } from "../src/scene/index.ts";
+import { chartsOf, createScene, shareRef, stepScene, valuesTaken, type Arrangement, type BehaviourUse, type Chart, type Condition, type EntryUse, type EntityDefinition, type LibraryEntry, type Made, type Registry, type Scene } from "../src/scene/index.ts";
 import { CHOIR } from "../web/scenes/choir.ts";
 import type { Play } from "../web/sources/voice.ts";
 import { playedIn } from "../web/parts.ts";
@@ -98,12 +98,67 @@ test("the one a voice of its own sounds from sings, and the others by who is nea
   assert.deepEqual(startsIn(scene, 10, "row 2 singer 1 body 1 led").slice(1).sort(), ["1", "3", "4"]);
 });
 
-test("a singer keeps its states in a group of one inside each copy; where each copy has several, it is refused", () => {
-  const inside = (count: number) => singers(3, { each: { pair: { count, each: { singer: { use: "singer", knobs: { part: 0 } } } } } });
-  const scene = sceneOf(inside(1));
+test("a singer keeps its states in a group of one inside each copy", () => {
+  const scene = sceneOf(singers(3, { each: { pair: { count: 1, each: { singer: { use: "singer", knobs: { part: 0 } } } } } }));
   for (let k = 0; k < 8 * 30; k++) stepScene(scene, k < 30 ? [{ input: "level of voice row 2 pair 1 singer 1 body 1 led", value: 1, to: ["it"] }] : [], 1 / 30);
   assert.ok([1, 2, 3].every((i) => value(scene, `row ${i} pair 1 singer 1 body 1 joined.level`)! > 0.3));
-  assert.throws(() => sceneOf(inside(2)), /"Singer" has states, and is in a group inside "row" that has several/);
+});
+
+const slotted = (label: string, count: number, set: Record<string, string>): LibraryEntry => ({ group: "component", label, about: label, makes: { count: 1, each: { all: { count, steps: [{ set }], each: { it: { slot: "it" } } } } } });
+const orbit = slotted("Orbit", 4, { x: "80 * cos(t * tau + time)", y: "80 * sin(t * tau + time)" });
+const nest = slotted("Nest", 3, { scale: "0.5 ^ i" });
+const PATTERNS: Registry = { ...REGISTRY, entries: { ...REGISTRY.entries, orbit, nest } };
+const patterned = (use: Made, more: Partial<EntityDefinition> = {}): Scene =>
+  createScene({ inputs: { hit: { shape: "moment" } }, entities: { it: { definition: { components: {}, arrangements: { g: { count: 1, each: { it: use } } }, nodes: {}, links: [], properties: {}, exposes: { properties: [], events: {} }, ...more }, racks: [], position: { x: 0, y: 0 } } } }, PATTERNS);
+const IN = "g 1 it 1 all";
+
+test("a singer in a pattern has its states at each place, and the nearest joins in, however deep it is", () => {
+  const singer: EntryUse = { use: "singer", knobs: { part: 0 } };
+  const one = patterned({ use: "orbit", fill: { it: singer } });
+  const level = (scene: Scene, name: string) => value(scene, `${name} it 1 body 1 joined.level`)!;
+  const begin = (scene: Scene, name: string, seconds: number) => {
+    for (let k = 0; k < seconds * 30; k++) stepScene(scene, k < 30 ? [{ input: `level of voice ${name} it 1 body 1 led`, value: 1, to: ["it"] }] : [], 1 / 30);
+  };
+  begin(one, `${IN} 2`, 1.5);
+  assert.ok(level(one, `${IN} 2`) > 0.25);
+  assert.ok([1, 3, 4].every((i) => level(one, `${IN} ${i}`) < 0.05), "only the one sung to, at first");
+  begin(one, "nobody", 8);
+  assert.ok([1, 2, 3, 4].every((i) => level(one, `${IN} ${i}`) > 0.3));
+  const two = patterned({ use: "nest", fill: { it: { use: "orbit", fill: { it: singer } } } });
+  begin(two, `${IN} 2 it 1 all 3`, 1.5);
+  const names = [1, 2, 3].flatMap((i) => [1, 2, 3, 4].map((j) => `${IN} ${i} it 1 all ${j}`));
+  assert.deepEqual(names.filter((name) => level(two, name) > 0.2), [`${IN} 2 it 1 all 3`]);
+});
+
+const lamp = (when: Condition): LibraryEntry => ({
+  group: "component", label: "Lamp", about: "a lamp",
+  makes: { count: 1, each: { disc: { kind: "disc", properties: { radius: 10, "fill.l": 0 } } } },
+  racks: { lit: { behaviour: "follows", on: "@ (path)", in: { value: shareRef("@", "on") }, moves: [{ to: "@ › disc (each).fill.l", scale: 1 }] } },
+  charts: { "@": { states: { dark: { name: "dark", x: 0, y: 0 }, on: { name: "on", x: 1, y: 0 } }, arrows: { goes: { from: "dark", to: "on", over: 0.1, when: [when] } } } },
+});
+const lampsIn = (when: Condition, use: string): Scene => {
+  const entries = { ...PATTERNS.entries, lamp: lamp(when) };
+  return createScene({ inputs: { hit: { shape: "moment" } }, entities: { it: { definition: { components: {}, arrangements: { g: { count: 1, each: { it: { use, fill: { it: { use: "orbit", fill: { it: { use: "lamp" } } } } } } } }, nodes: {}, links: [], properties: {}, exposes: { properties: [], events: {} } }, racks: [], position: { x: 0, y: 0 } } } }, { ...PATTERNS, entries });
+};
+const lit = (scene: Scene): string[] => Object.entries(scene.entities.it!.state.values).filter(([key, now]) => !key.startsWith("~") && key.endsWith(" disc.fill.l") && now > 0.5).map(([key]) => key.slice(IN.length + 1));
+
+test("a touch changes the state of the one it lands on, where it has got to", () => {
+  const scene = lampsIn({ read: "hit", test: ">", at: 0.5 }, "nest");
+  // A quarter of the way round, the second is where the third was.
+  const steps = Math.round((Math.PI / 2) * 60);
+  for (let k = 0; k < steps; k++) stepScene(scene, [], 1 / 60);
+  stepScene(scene, [{ input: "hit", value: 1, by: "finger", to: ["it"], place: { x: -40, y: 0 } }], 1 / 60);
+  for (let k = 0; k < 60; k++) stepScene(scene, [], 1 / 60);
+  assert.deepEqual(lit(scene), ["2 it 1 all 2 it 1 disc.fill.l"]);
+});
+
+test("what one touches is told from where they all are, one inside another", () => {
+  // Side by side, 80 √2 apart in the largest ring; 28 in the smallest, whose discs are 2.5 from middle to edge: none touch.
+  assert.deepEqual(lit((() => { const it = lampsIn({ read: "its touching", test: ">", at: 0.5 }, "nest"); for (let k = 0; k < 60; k++) stepScene(it, [], 1 / 60); return it; })()), []);
+  // The closest to the smallest ring's are the next ring's, 20 out from them.
+  const near = lampsIn({ read: "its gap", test: "<", at: 14 }, "nest");
+  for (let k = 0; k < 60; k++) stepScene(near, [], 1 / 60);
+  assert.deepEqual(lit(near).map((name) => name[0]), ["2", "2", "2", "2", "3", "3", "3", "3"]);
 });
 
 test("a singer by itself works, its states its own", () => {

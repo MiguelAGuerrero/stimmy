@@ -100,7 +100,7 @@ import { addedComponent, badName, componentStanding, formulaStanding, formulaUse
 import { libraryFormulas } from "./kept-formulas.ts";
 import { ROOM, deleteExpression, keepExpression, LIBRARY, ownExpressions, renameExpression, restoreExpression } from "./library.ts";
 import { soundNumber, soundOfNumber, type Sound } from "../src/library/index.ts";
-import { HANDED, propertiesOfComponents, componentsIn as componentsUsed, detachedAt, chartsOf, formulaRef, motionWords, type OwnFunction, isCurve, linedBy, SECTIONS, heardAnywhere, isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, remembersBars, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type ComponentUse, type EntityDefinition, type PropertyKind, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesNow, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, periodOf, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
+import { type Reached, HANDED, propertiesOfComponents, componentsIn as componentsUsed, detachedAt, chartsOf, formulaRef, motionWords, type OwnFunction, isCurve, linedBy, SECTIONS, heardAnywhere, isBehaviour, curveAt, layout, isLive, createScene, expandRepeats, expandScene, stepScene, replaceEntity, moveEntity, isSceneSettled, gather, remembersBars, type Signal, amountNode, type BehaviourUse, type Shape, type BehaviourWire, type ComponentPlace, type ComponentUse, type EntityDefinition, type PropertyKind, type SceneDefinition, exposedInto, exposedValues, isHidden, reachOf, type LiveEntity, guideOf, copyCentres, copiesNow, copiesActedOn, entryOf, isArrangement, isEntryUse, ARRANGEMENT_BUDGET, groupsPicking, type Override, type Step, periodOf, sizeOfGroup, slotsOf, type Slots, withControl, withProperty, controlName, isUnseen, stepKeys, type ComponentKind, componentKind, componentProperties, pathName, type ArrangementRoot, type GuidePoint, type Made } from "../src/scene/index.ts";
 import { holderPatch, metronomePatch, OUT } from "./sources/index.ts";
 import { BINDINGS } from "./bindings.ts";
 import { attachSounds, type Sounded, type Sounds } from "./ui/sounds.ts";
@@ -707,11 +707,11 @@ function reachedCopies(name: string): GuidePoint[] {
   const places = surfaces.places(name);
   const live = world.entities[name]!;
   const { inputs = [], touching = [] } = live.definition.reached ?? {};
-  const groups = new Map([...touching.filter((one) => one.on === pathName(one.name)).map((one) => [one.name, { path: pathName(one.name), copies: one.copies }] as const), ...inputs.map((one) => [one.arrangement, one] as const)]);
+  const groups = new Map<string, { readonly path: string; readonly copies: Reached["copies"]; readonly names?: readonly string[] | undefined }>([...touching.filter((one) => one.on === pathName(one.name)).map((one) => [one.name, { path: pathName(one.name), copies: one.copies }] as const), ...inputs.map((one) => [one.arrangement, one] as const)]);
   return [...groups].flatMap(([as, one]) => {
     const { x = 0, y = 0, angle = 0, scale = 1 } = places[one.path] ?? {};
     const [cos, sin] = [Math.cos((angle * Math.PI) / 180) * scale, Math.sin((angle * Math.PI) / 180) * scale];
-    return copiesNow({ name: as, on: one.path, copies: one.copies }, live.definition, places, LIBRARY).map((copy) => ({ x: x + copy.x! * cos - copy.y! * sin, y: y + copy.x! * sin + copy.y! * cos }));
+    return copiesNow({ name: as, on: one.path, copies: one.copies, names: one.names }, live.definition, places, LIBRARY).map((copy) => ({ x: x + copy.x! * cos - copy.y! * sin, y: y + copy.x! * sin + copy.y! * cos }));
   });
 }
 /** Bring a sound in from Play: Import over the pad, or the synthesizer over everything. Play goes on under them. */

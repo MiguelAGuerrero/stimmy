@@ -147,10 +147,16 @@ export function withComponents(name: string, root: ArrangementRoot, registry: Re
     for (const key of [made.knobs ?? {}, ...(over ?? []).map(({ set }) => set)].flatMap(Object.keys)) if (takes === undefined || !Object.hasOwn(takes, key)) throw new Error(`the component "${entry!.label ?? made.use}" takes no "${key}"`);
     // Its states are the group's it is used by, so that its copies' neighbours are the group's copies; a second thing with states there has them where it is.
     const own = entry!.charts?.[SELF];
-    const path = own === undefined || (!Object.hasOwn(charts, pathName(name)) && !(nested(own) && prefix !== name)) ? pathName(name) : pathName(prefix);
+    // Inside a group of several within each copy, the copies that have them are its own instances, wherever they are.
+    const instances = own !== undefined && several.some((group) => prefix.startsWith(group));
+    const path = instances ? pathName(prefix) : own === undefined || (!Object.hasOwn(charts, pathName(name)) && !(nested(own) && prefix !== name)) ? pathName(name) : pathName(prefix);
     for (const [on, chart] of Object.entries(entry!.charts ?? {})) {
-      // It is each copy of the group, or the group itself, that may have states, so there is one of it in each.
-      if (several.some((group) => prefix.startsWith(group))) throw new Error(`"${entry!.label ?? made.use}" has states, and is in a group inside "${name}" that has several`);
+      if (instances) {
+        if (on !== SELF || nested(chart)) throw new Error(`"${entry!.label ?? made.use}" has states inside its states, and is in a group inside "${name}" that has several`);
+        charts[path] = placedChart(chart, prefix, path, true);
+        chartedOn[path] = prefix;
+        continue;
+      }
       const at = on === SELF ? path : inPlace(on, prefix, path);
       // States inside a state are those of a group's own copies, or of the whole: they are as they were made, one of them for all that use it.
       const copies = !nested(chart) && (prefix !== name || on !== SELF);
@@ -166,8 +172,8 @@ export function withComponents(name: string, root: ArrangementRoot, registry: Re
     Object.assign(racks, brought);
     if (made.motion !== undefined) for (const rack of Object.keys(brought)) given.add(rack);
     const contents = visit(withSets(answering(entry!.makes as Arrangement, made.motion), made.sets, registry), prefix, [...within, made.use]) as Arrangement;
-    return {
-      ...contents, ...(just === undefined ? { open: true as const } : {}),
+    const out: Arrangement = {
+      ...contents, ...(instances ? { instances: true as const, as: prefix } : {}), ...(just === undefined ? { open: true as const } : {}),
       ...(takes === undefined ? {} : { takes }),
       ...(made.knobs === undefined ? {} : { given: made.knobs }),
       ...(over === undefined ? {} : { alone: over }),
@@ -179,6 +185,8 @@ export function withComponents(name: string, root: ArrangementRoot, registry: Re
       ...(made.align === undefined ? {} : { align: made.align }),
       ...(made.grow === undefined ? {} : { grow: made.grow }),
     };
+    if (instances) groups[prefix] = out;
+    return out;
   };
   const { parent, path, reach, ...made } = root;
   const out = visit({ ...made, ...(path === undefined ? {} : { path }) } as Made, name, []);

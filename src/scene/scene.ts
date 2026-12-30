@@ -803,7 +803,7 @@ function reachCopies(scene: Scene, name: string, reached: readonly Reached[], si
     }
     if (given.length === 0 && going.touches.length === 0) continue;
     // Where its copies are now, for a touch that says where it landed.
-    const copies = places === undefined || !given.some(({ at }) => at !== undefined) ? one.copies : copiesNow({ name: one.arrangement, on: one.path, copies: one.copies }, scene.entities[name]!.definition, places, scene.registry);
+    const copies = places === undefined || !given.some(({ at }) => at !== undefined) ? one.copies : copiesNow({ name: one.arrangement, on: one.path, copies: one.copies, names: one.names }, scene.entities[name]!.definition, places, scene.registry);
     travel(one, going, given, copies, Object.hasOwn(scene.inputs, one.input) ? scene.inputs[one.input]!.shape : undefined, heard, dt, scene.registry);
   }
 }

@@ -63,10 +63,12 @@ Left alone, touched, and in all six singing, each starts and stops at the same t
 
 **As built** (step 488): the Singer is Choir's own and no longer in the library; it can be published from there (`docs/scene-local-plan.md`).
 
+**As built** (step 519): a component with states goes inside a pattern (a component with a slot: an orbit, a mirror, a picture inside itself), however deep. Each place it is put in is a copy of its own (`instances`, `src/scene/arrange.ts`), numbered as they are made, so each has its states, its motions and its voice, and all of them are beside each other: the nearest to one in an orbit may be in the next orbit out. A touch, `touching` and `near` go by where they have got to. States shows them all as one diagram, a dot each.
+
 ## Not built
 
 1. A component of one's own is not given values it takes in the editor; its states and voices are kept, since step 482. The Singer cannot be opened to edit.
 2. One copy's own is of the values the component takes. A shape inside one copy, or its states, cannot be changed for that copy alone.
-3. States of a component in a group that has several inside each copy of another: refused.
+3. In a component inside copies of others: states inside its states, or states on one of the groups in it. Refused.
 4. A shape's index formulas when it is put in a group of its own inside a copy: `i` is then the inner group's, as for any shape.
 5. Bells, drums, fireflies and whales made this way.

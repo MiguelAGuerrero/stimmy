@@ -182,7 +182,7 @@ test("a component is not edited into one that stops what uses it from opening", 
   const added = addPart("Bud", { count: 1, each: { dot: { use: "star" } } });
   assert.ok("key" in added);
   const { key } = added;
-  // Used in a ring inside a ring, where nothing with states goes.
+  // Used in a ring inside a ring, six times.
   const nested: Arrangement = { count: 1, each: { g: { count: 3, steps: [{ use: "ring" }], each: { it: { count: 2, steps: [{ use: "ring" }], each: { x: { use: key } } } } } } };
   editedNames({ components: { singer: SINGER } });
   const as = (each: Arrangement["each"]) => ({ ...definition, arrangements: each }) as unknown as EntityDefinition;
@@ -191,8 +191,10 @@ test("a component is not edited into one that stops what uses it from opening", 
   const local = partName(name, key);
   assert.equal(brokenBy(local, as({ dot: { use: "circle" } }), [], LIBRARY), undefined);
   assert.equal(brokenBy(local, as({}), [], LIBRARY), undefined, "emptied, it opens still");
-  assert.match(brokenBy(local, as({ s: { use: "singer" } }), [], LIBRARY) ?? "", /^Mine uses this and would not open: /);
-  assert.equal(brokenBy(key, as({ s: { use: "singer" } }), [], LIBRARY), undefined, "the library's is another");
+  const many = as({ s: { count: 400, each: { dot: { use: "circle" } } } });
+  assert.equal(brokenBy(local, as({ s: { use: "singer" } }), [], LIBRARY), undefined, "one with states goes there too");
+  assert.match(brokenBy(local, many, [], LIBRARY) ?? "", /^Mine uses this and would not open: /);
+  assert.equal(brokenBy(key, many, [], LIBRARY), undefined, "the library's is another");
   assert.deepEqual([partUsers(local), partUsers(key)], [["Mine"], []]);
   assert.match(deletePart(local) ?? "", /used in Mine/);
   assert.equal(renamePart(local, "Berry"), undefined);
@@ -201,7 +203,7 @@ test("a component is not edited into one that stops what uses it from opening", 
   // Nor one another component holds.
   const outer = addPart("Outer", nested);
   assert.ok("key" in outer);
-  assert.match(brokenBy(key, as({ s: { use: "singer" } }), [], LIBRARY) ?? "", /^Outer uses this/);
+  assert.match(brokenBy(key, many, [], LIBRARY) ?? "", /^Outer uses this/);
   assert.equal(deletePart(outer.key), undefined);
   // One already broken is not held against an edit.
   assert.equal(savePart(key, partScene({ label: "", makes: { count: 1, each: { s: { use: "singer" } } }, racks: {} }), LIBRARY), undefined);

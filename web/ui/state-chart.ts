@@ -57,6 +57,8 @@ export interface Subject {
   readonly on: string;
   readonly group?: string;
   readonly copies: readonly Scope[];
+  /** What each is called, where they are a component's instances inside copies of others. */
+  readonly names?: readonly string[] | undefined;
 }
 /** Whose states the level at `scope` shows: anywhere in a group, the group's. */
 export function subjectOf(definition: EntityDefinition, scope: string | undefined, registry: Registry): Subject {
@@ -67,6 +69,10 @@ export function subjectOf(definition: EntityDefinition, scope: string | undefine
   const at = scope ?? (own.length + groups.length === 1 ? own[0]?.[0] ?? pathName(groups[0]!) : undefined);
   if (at === undefined) return { on: "", copies: [] };
   const group = components[at]?.made ?? groups.find((name) => pathName(name) === at || name === at);
+  // A component inside copies of others has its states for each place it is in: there, or anywhere in a group that has no other.
+  const nested = definition.reached?.charted?.filter(({ names }) => names !== undefined && names[0]!.startsWith(`${group} `)) ?? [];
+  const its = nested.find(({ arrangement, path, names }) => at === path || at.startsWith(`${arrangement} › `) || names!.some((name) => at.startsWith(`${name} `))) ?? (group !== undefined && chartsOf(definition)[pathName(group)] === undefined ? nested[0] : undefined);
+  if (its !== undefined) return { on: its.path, group: its.arrangement, copies: its.copies, names: its.names };
   const root = group === undefined ? undefined : definition.arrangements?.[group];
   if (group === undefined || root === undefined || !isArrangement(root) || !Object.hasOwn(components, pathName(group))) return { on: at, copies: [] };
   return { on: pathName(group), group, copies: copyCentres(root, registry).map((one, i, all) => copyScope(one, i, all.length)) };
@@ -228,7 +234,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   const readerOf = (box: string | undefined, i: number | undefined): Reader => {
     const refs = new Set(own());
     const properties = definition().reached?.properties ?? {};
-    return { on: subject.on, ...(box === undefined ? {} : { box }), ...(subject.group === undefined ? {} : { arrangement: subject.group }), ...(i === undefined || subject.group === undefined ? {} : { copy: i }), isOwn: (name) => refs.has(name), hasOwn: (name) => Object.hasOwn(properties, name) };
+    return { on: subject.on, ...(box === undefined ? {} : { box }), ...(subject.group === undefined ? {} : { arrangement: subject.group, names: subject.names }), ...(i === undefined || subject.group === undefined ? {} : { copy: i }), isOwn: (name) => refs.has(name), hasOwn: (name) => Object.hasOwn(properties, name) };
   };
   /** What a reading comes to, given what each name is: for the copy `i`, or the whole. */
   const worked = (one: Reading, box: string | undefined, i: number | undefined, value: (name: string) => number | undefined): number | undefined => {

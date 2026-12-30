@@ -312,6 +312,8 @@ export interface Arrangement extends Held {
   /** A group kept in a component: who among its copies answers, and when, as it did alone; and once the component is put in place, what its controls are named by. */
   readonly reach?: Readonly<Record<string, Reach>>;
   readonly as?: string;
+  /** A component with states, inside copies of other groups: each place it is put in is a copy of its own, numbered as they are made, and all of them are beside each other. */
+  readonly instances?: true;
 }
 
 /** What a copy holds: a shape, an arrangement, an entry that makes one, or a slot left empty. */
@@ -621,6 +623,8 @@ interface Making {
   own?: ReadonlyMap<string, ReadonlySet<string>>;
   /** By group, as `own` is: the scene's formulas each of its copies works out for itself. */
   named?: ReadonlyMap<string, readonly string[]>;
+  /** By component with instances: what each is called, as they are made. */
+  readonly instances: Map<string, string[]>;
   /** The layouts whose looks follow the touch, as they are made. */
   readonly touching: Touching[];
   /** The components whose place on the scene is read, by what was sent (sent.ts). */
@@ -659,7 +663,7 @@ function makingFor(registry: Registry, root: string, use: ArrangementRoot, funct
     nodes[id] = node;
     return id;
   };
-  return { registry, root, use, out: {}, nodes, links: [], shared, uses: 0, functions, sizes: new Map(), sums: new Sums(emit), emit, touching: [], stands: new Set(), quiet: { now: false }, ...(live === undefined ? {} : { live }) };
+  return { registry, root, use, out: {}, nodes, links: [], shared, uses: 0, functions, sizes: new Map(), sums: new Sums(emit), emit, instances: new Map(), touching: [], stands: new Set(), quiet: { now: false }, ...(live === undefined ? {} : { live }) };
 }
 
 /** The room a group of the scene has, where it fills it (`fit: "fill"`): the scene's own, which the registry says. None otherwise: it is as large as it says. */
@@ -976,7 +980,16 @@ export function valuesTaken(use: EntryUse, scope: Scope, registry: Registry): Re
 }
 
 /** Make `made`, named `name`, at `at`: shapes become components, arrangements their copies, `laid` along their path. */
-function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<Record<string, readonly Move[]>>, depth: number, making: Making, frameMoves?: FrameMoves, over: Overridden = { layers: {} }, laid: Laid = UNLAID): void {
+function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<Record<string, readonly Move[]>>, depth: number, making: Making, frameMoves?: FrameMoves, over: Overridden = { layers: {} }, laid: Laid = UNLAID, nth?: number): void {
+  const isInstance = isArrangement(made) && made.instances === true;
+  if (isInstance && nth === undefined) {
+    const as = made.as!;
+    const names = making.instances.get(as) ?? [];
+    making.instances.set(as, names);
+    nth = names.push(name) - 1;
+    const own = making.own?.get(as);
+    if (own !== undefined && making.live !== undefined) making = { ...making, live: ownLive(making.live, as, nth, own) };
+  }
   const driven = making.live?.get(made);
   // A held shape's groups: what this copy takes over it, worked out here, where its numbers are its holder's copy.
   const groups = (made as EntryUse | ShapeMade).over;
@@ -997,9 +1010,9 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
     if (opacity !== 1) at = { frame: HOME, anchor: pivotAt(`${name} (slot)`, at.frame, at.anchor, making, opacity) };
     laid = { ...laid, wide: laid.wide === 1 ? width : laid.wide, tall: laid.tall === 1 ? height : laid.tall };
     const { given: _given, ...rest } = over;
-    return make(made, name, at, env, moves, depth, making, frameMoves, rest, laid);
+    return make(made, name, at, env, moves, depth, making, frameMoves, rest, laid, nth);
   }
-  if (depth > 0 && (path !== undefined || driven !== undefined)) {
+  if (depth > 0 && (path !== undefined || driven !== undefined || isInstance)) {
     if (resolvesToArrangement(made, making.registry)) {
       // A nested path's place on each copy: a pivot where it is driven, else folded into its copies' own.
       const moved = movedPath(path, (made as Arrangement).count, driven?.place, env, making);
@@ -1009,7 +1022,7 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
       // So is one that is faded or blended: what it holds is one picture on each copy.
       const opacity = moved.opacity ?? path?.opacity ?? 1;
       const draws = drawsItself(making.registry, path, moved);
-      if (draws || FRAME.some((key) => isLive(place[key])) || opacity !== 1 || over.whole === true || Object.keys(looksOf(path ?? {})).length > 0) at = { frame: HOME, anchor: pivotAt(`${name} (pivot)`, composeLive(at.frame, place, making.sums), at.anchor, making, opacity, looksIn(path, over)) };
+      if (draws || FRAME.some((key) => isLive(place[key])) || opacity !== 1 || isInstance || over.whole === true || Object.keys(looksOf(path ?? {})).length > 0) at = { frame: HOME, anchor: pivotAt(`${name} (pivot)`, composeLive(at.frame, place, making.sums), at.anchor, making, opacity, looksIn(path, over)) };
       else at = { frame: compose(at.frame as Frame, place as Frame), anchor: at.anchor };
       if (draws) {
         // One with a line of its own is a path on each copy, drawn there.
@@ -1052,7 +1065,8 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
   const on = made.emits === undefined ? sums.multiply(laid.along, count) : 0;
   const all = making;
   const as = depth === 0 ? all.root : made.as;
-  const own = as === undefined ? undefined : all.own?.get(as);
+  // An instance's are its own already, all through it.
+  const own = as === undefined || isInstance ? undefined : all.own?.get(as);
   const liveFor = (i: number) => (own !== undefined && all.live !== undefined ? ownLive(all.live, as!, i, own) : all.live);
   const cells = cellsOf(made, count, env, making, liveFor);
   const spaced = roomOf(made, count, laid, env, making);
@@ -1075,7 +1089,7 @@ function make(made: Made, name: string, at: Anchored, env: Env, moves: Readonly<
     const handed = handedDown(values);
     for (const one of (as === undefined ? undefined : all.named?.get(as)) ?? []) {
       const value = workOut(formulaBody(one, making.registry), scopeOf({ ...copyEnv, numbers: { ...numbers, "at.x": local.x, "at.y": local.y } }), sums);
-      making.emit({ op: "add", a: isLive(value) ? value.ref : value, b: 0 }, ownOf(as!, i, formulaRef(one)));
+      making.emit({ op: "add", a: isLive(value) ? value.ref : value, b: 0 }, ownOf(as!, nth ?? i, formulaRef(one)));
     }
     if (gives?.[i]?.hue !== undefined) handed["given.hue"] = gives[i]!.hue!;
     const holding = heldBy(made, i, { ...env, numbers: { ...numbers, "at.x": local.x, "at.y": local.y }, values: handed }, values, spaced, making, gives?.[i]);
@@ -1808,6 +1822,13 @@ function shape(given: ShapeMade, name: string, at: Anchored, env: Env, moves: Re
   }
 }
 
+/** The components with states in `made` that are inside copies of others, by what their controls are named by. */
+function instancesIn(made: Made, out = new Set<string>()): Set<string> {
+  if (isArrangement(made) && made.instances === true) out.add(made.as!);
+  for (const held of [...(isArrangement(made) ? Object.values(made.each) : []), ...(isArrangement(made) || isEntryUse(made) ? Object.values(made.fill ?? {}) : []), ...(isHole(made) && made.else !== undefined ? [made.else] : [])]) instancesIn(held, out);
+  return out;
+}
+
 /** What an arrangement makes: its components, in order, and the nodes and links that move them. */
 export interface Arranged {
   readonly components: Record<string, ComponentUse>;
@@ -1817,6 +1838,8 @@ export interface Arranged {
   readonly links: readonly Link[];
   /** What each copy of a group has for itself, by the group, then the control's property it stands for (`ownOf`). */
   readonly own: ReadonlyMap<string, Readonly<Record<string, Property>>>;
+  /** What each instance of a component with states is called, by what its controls are named by (`Arrangement.instances`). */
+  readonly instances: ReadonlyMap<string, readonly string[]>;
   /** Its layouts whose looks follow the touch. */
   readonly touching: readonly Touching[];
   /** The components whose place on the scene what was sent is read from. */
@@ -1855,6 +1878,7 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
     made = JSON.parse(JSON.stringify(made)) as Made;
     controls = controlled(made);
     live = new Map();
+    const instanced = instancesIn(made);
     for (const { component, slots, use: control } of controls) {
       if (control === undefined) continue;
       for (const slot of slots) {
@@ -1864,9 +1888,10 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
         part[slot.of][slot.key] = { ref, at: slot.kind.rest };
         live.set(slot.part, part);
         // The group's path, and the knobs of a composition it is, are the group's: worked out before there are copies.
-        const groups = slot.part === made ? [] : [...each].filter(([as, has]) => has.has(ref) && (as === name || isIn(as, component) || (component === pathName(as) && (slot.part as Arrangement).as !== as))).map(([as]) => as);
-        // Of groups within each other, the outermost says; one slot shown in two apart, each its own.
-        for (const group of groups.filter((as) => !groups.some((other) => other !== as && (other === name || isIn(other, pathName(as)))))) {
+        const groups = slot.part === made ? [] : [...each].filter(([as, has]) => has.has(ref) && (as === name || isIn(as, component) || (component === pathName(as) && ((slot.part as Arrangement).as !== as || (slot.part as Arrangement).instances === true)))).map(([as]) => as);
+        // Of groups within each other, a component's instances say, being each copy there is, else the outermost; one slot shown in two apart, each its own.
+        const apart = groups.filter((as) => instanced.has(as));
+        for (const group of apart.length > 0 ? apart.slice(-1) : groups.filter((as) => !groups.some((other) => other !== as && (other === name || isIn(other, pathName(as)))))) {
           const { type, rest, range } = slot.kind;
           if (!own_.has(group)) own_.set(group, {});
           own_.get(group)![ref] = { rest, ...(type === undefined ? {} : { type }), ...(range === undefined ? {} : { range }) } as Property;
@@ -1911,7 +1936,7 @@ export function arrangeAll(name: string, use: ArrangementRoot, registry: Registr
   make(made, name, { frame: isPath ? HOME : { ...frameOf(path), ...placed }, anchor }, { numbers: senses, knobs: {}, values: sceneRoom(use, registry) }, {}, 0, making, undefined, isPath || path === undefined ? undefined : { layers: {}, opacity: placed.opacity ?? path.opacity, looks: looksOf(path) }, laidBy(path, live?.get(made)?.place));
   const { [pathName(name)]: _path, ...inside } = own;
   if (making.emits === true) prune(making);
-  return { components: making.out, controls: inside, nodes: making.nodes, links: making.links, own: own_, touching: making.touching, stands: making.stands };
+  return { components: making.out, controls: inside, nodes: making.nodes, links: making.links, own: own_, instances: making.instances, touching: making.touching, stands: making.stands };
 }
 
 /** What the scene's formula `name`, one that takes nothing, says: every call in it written out. */
