@@ -229,3 +229,18 @@ Held it is a shape, loose it is dust, fast it is light. None of the three is nam
 - Carried to another slot, two shapes change places. A shape no longer stands just anywhere: when things meet is now set by the layout, who is in which slot, and Push.
 
 **Checked** (`test/contours-in-layouts.test.ts`): with every rule at its most, in all five layouts, tall and wide, no two rooms ever lie over each other and each shape ends in its own; Thirds; Push gives and gives back; Copy divides and heals; changing places; quiet when left alone. About 5 to 8 hits in a minute of playing all over. By touch on an emulated phone. **Not known**: sound, and speed on a real phone. **Lacking**: layouts are chosen, not made; a hit does not change the layout.
+
+**The owner, of what it is for**: Stimmy offering "transformative triggers": "a nice preset of basic transformations and primitives to perform those transformations on". Paths and shapes may be the primitives, "because they are defined by an expression".
+
+### The rules as a trigger and a transformation, and what the app can say of them (read, not changed)
+
+| Rule | Trigger | Transformation | The app today |
+|---|---|---|---|
+| Answer | a contour arrives | it sounds, and sends its own | From a tap, yes: `tap.far` and `tap.ago` in a formula (`src/scene/senses.ts`). From another shape, only a set time later (`ago` on an arrow, `src/scene/chart.ts`), not by how far it is |
+| Cross | two contours over each other | the place is filled | A look only: blend modes. Nothing can be triggered by it |
+| Push | a contour arrives | more of the layout's room | The transformation, yes: `grow`, driven live (`src/scene/arrange.ts`) |
+| Turn | a contour arrives | its angle | The transformation, yes: a property like any other |
+| Copy | two at once | its slot divided | No: a count is fixed when the scene is made. A pool or an emitter makes new things, but not in a slot |
+| Hit | three at once | figure and ground change | Near: `its touching` counts shapes touching now, not what arrives at one moment |
+
+So most transformations are there, and one trigger is not: **what is reaching this now, from the others, by how far they are**. As a reading beside `MEETING`, how strongly and by how many, it would give Answer, Push, Turn and Hit to anything with states or a formula. Copy needs a slot that can divide.
