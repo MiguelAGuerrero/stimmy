@@ -135,3 +135,18 @@ The only felt difference was autoplay. Composition means the placement of the th
 **Checked** (`test/laws-of-arrangement.test.ts`): each of three components turned and gathered goes off on a bar, in about 17 to 19 s; so does a rope written in the test, which the page has never met; left alone, nothing goes off, also after a drop. By touch on an emulated phone, to a drop. **Not known**: how it feels and sounds, how fast it draws on a real phone. **Lacking**: the scene after a drop is not rebuilt from the one before; new colour spreads and one component gives its place to another.
 
 **The owner, while it was made**: one primitive a scene, a genre being what can be built of it; what a meeting makes can set off more of its kind; two scenes of different primitives joined by what the primitives have in common, the scene rebuilt, not faded. That is built separately, from research, to be compared with this.
+
+**The owner on Laws of arrangement**: "This is visual coherence." The voices still lack a range of expression, and the score is not there to be seen: circling is a gesture and not a note. They asked what notes and chords fed to it would look like, and for rules that bring new primitives in. (The square blocks they met, where two voices turn against each other, were noise on a grid cut hard; mended.)
+
+## Notes and chords (step 593)
+
+`docs/mockups/notes-and-chords.html`. A note is its ratio to home and nothing else; each material shows the ratio in its own way, so the grammar is shared and the look is not.
+
+- **Dust** draws the note against home, as Lissajous compared tuning forks by light. Home is a circle, the octave an eight, the fifth closes after two turns, the seventh after eight. A figure that does not close soon keeps turning; one that does comes to rest.
+- **Smoke** folds by it; **the current** runs in waves of it. Both are home's wave and the note's together, so they repeat soon or late as the ratio does.
+- **The score** is four chords, two bars each, fed by pressing them. A voice left alone or held still is the nearest note in the chord, so a chord changing redraws them all.
+- **The hand** carries it: round is the bow, up and down the note (through the notes between), sideways fine or broad.
+- **A third from two.** Two notes sounding make their difference, once a bar, drawn by light as one against the other. In the chord it joins the figure; out of it, it strays. It is a note too, and makes others, each weaker, at most six at once.
+- **Tension** is stored while carried away from home, faster the rougher the chord, and spent on coming home.
+
+**Checked** (`test/notes-and-chords.test.ts`): each figure closes after as many turns as its ratio says and not before; every voice is in the chord whichever is fed; a drop only on arriving home, only when carried; none without a home in the score. By touch on an emulated phone, to a drop, and a chord changed. **Not known**: how it sounds, how fast it draws on a real phone, whether the notes can be told apart while playing. **Lacking**: the next scene is still the same materials in new colour.

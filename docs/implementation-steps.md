@@ -6129,3 +6129,7 @@ After the owner's verdict on step 544 (the voices composite, but meet without re
 ### Step 592: Laws of arrangement, a baseline
 
 A playable study, not the app: `docs/mockups/laws-of-arrangement.html`. Dust, smoke, a current and light each give one same report; one reader finds what turns, streams or gathers; laws written against that reading store tension and spend it on the bar. A component the laws have never met is under them. `docs/player-studies.md`, "Laws of arrangement". Tests: `test/laws-of-arrangement.test.ts`.
+
+### Step 593: Notes and chords, a score in the picture
+
+A playable study, not the app: `docs/mockups/notes-and-chords.html`. A note is its ratio to home; dust draws it as a figure, smoke folds by it, the current waves by it. Four chords are fed in and the hand carries them; two notes make a third; coming home spends what was stored. `docs/player-studies.md`, "Notes and chords". Tests: `test/notes-and-chords.test.ts`.
