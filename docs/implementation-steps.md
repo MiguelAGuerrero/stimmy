@@ -6121,3 +6121,7 @@ After the owner's verdict on step 543 (the trigger works; no range, no voices, n
 ### Step 545: Where voices meet, a composition with a focal point and a camera
 
 After the owner's verdict on step 544 (the voices composite, but meet without reason). A playable study, not the app: `docs/mockups/where-voices-meet.html`. Each voice has a seat the player drags; phrases are worked out from the seats so voices land together; cloth is background, the meeting the focal point, liquid the foreground; a camera frames each meeting on a third as it lands; all three at a point that leads on open the next scene. `docs/player-studies.md`, "Where voices meet". Tests: `test/where-voices-meet.test.ts`.
+
+### Step 591: Round the lens, an arrangement the scene answers
+
+(Numbered past the steps another branch has taken.) After the owner's verdict on step 545 (composition is placement, and the build-up and drop belong to the player). A playable study, not the app: `docs/mockups/round-the-lens.html`. Matter, ground and lens arranged by touch round one focal point; the scene reads how much of a circle borders the lens, whatever made it, and bursts on the bar; the next scene opens on a circle of something new at the same place; the music has parts that each voice answers, and its drop waits for the circle. `docs/player-studies.md`, "Round the lens". Tests: `test/round-the-lens.test.ts`.
