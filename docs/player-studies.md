@@ -50,3 +50,17 @@ Each instrument is a standing wave with one number for how close its lines are a
 **Where it is weak.** A ratio is seen over time and not in a still: one frame in tune looks like one out of it. The rows, the rings and the swirl are all waves, so whether an instrument of another kind (a brush, a drop) can bend and be bent is not known. The whole is one look. And it fails if Listening feels no different from Bending.
 
 Flashing: with the pitches shaken hard for 20 s, the worst block of a 16 by 20 grid brightened and dimmed 1.4 times a second. Not tried on a real phone, and its sound was not listened to.
+
+## Ways through (step 543)
+
+`docs/mockups/ways-through.html`. The owner's principle: scenes change through what they share, and the player sets the scene up for it. Reaching the alignment is the trigger, and different setups lead to different scenes. In film this is a graphic match, in music a pivot chord; here the player makes the match. The theory is in the Claude Doc "Grammars within and between scenes".
+
+- **What is shared** is one line of light. Level it is home in the first scene, closed into a ring in the second, upright in the third. Every scene is drawn in the line's own measure (along it, away from it), so all of it bends as the line does.
+- **What differs** is the material and how it moves: cloth sliding along the line, strands of light standing out from it, liquid running down it. No particles: the owner asked for visual effects of other kinds.
+- **The way through.** Near another scene's shape, that scene shows round the line, more the nearer. Kept there a third of a second it is taken, and on the next bar it opens outward from the line. The line goes on unchanged. Anywhere else, letting go sends the line home with a release as large as the pull.
+- **In sound** each scene has a chord and a way of playing it; one note, E, is in all three chords and never stops. It is the line, heard.
+- **Another way on**: untouched for 24 seconds, it goes to a scene by itself.
+
+"Shows through" and "On the bar" can be switched off, to feel what each is worth.
+
+**Checked** (`test/ways-through.test.ts`): all six crossings go where they should, within a fiftieth of a second of a bar; a shape passed through goes nowhere; the line never jumps as it crosses; a restless hand breaks nothing. Two crossings were made by touch on an emulated phone. **Not known**: how it feels, how it runs on a real phone, how it sounds, and whether anyone finds a way without being told. The three scenes were made for one line by one hand, so it doesn't show that scenes made apart could share one.

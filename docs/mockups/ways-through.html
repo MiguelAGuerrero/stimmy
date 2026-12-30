@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ways through</title>
+<meta name="claude:search" content="Three abstract scenes that share one line of light. Pull the line level, upright or closed into a ring, and the scene that shape belongs to shows through around it, then opens on the next bar. Cloth, strands of light and running liquid on dark grounds, with sound if wanted.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!--
+  A study of alignment as the trigger for a transition (docs/player-studies.md, "Ways through").
+  Three scenes, each made round one line of light. The line is the role they share: level in the first, a ring in the second, upright in the third.
+  A player takes hold of the line and changes its shape. Everything else in a scene is measured from the line, so all of it bends along.
+  The shape that is home in another scene is the way to it. Near one, that scene shows round the line. Kept there, it opens outward from the line on the next bar, and the line itself goes on unchanged.
+  Let go anywhere else and the line goes home, the scene released by as much as it was pulled.
+  "The model" reads no page: test/ways-through.test.ts runs it.
+-->
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; min-width: 0; }
+  html, body { height: 100%; }
+  body { margin: 0; background: #0b0709; color: #f6ece0; font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; overscroll-behavior: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  #set { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: 8px; padding: 8px 12px calc(14px + env(safe-area-inset-bottom)); pointer-events: none; }
+  button { font: inherit; font-size: 15px; color: inherit; background: rgb(12 9 12 / .62); border: 1px solid rgb(246 236 224 / .3); border-radius: 23px; min-height: 46px; padding: 0 16px; cursor: pointer; touch-action: manipulation; pointer-events: auto; }
+  button[aria-pressed=true] { background: #f6ece0; border-color: #f6ece0; color: #161014; }
+  #said { position: fixed; inset: auto 16px 50%; text-align: center; margin: 0; } [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid #f6ece0; outline-offset: 2px; } canvas:focus-visible { outline-offset: -3px; }
+</style>
+</head>
+<body>
+<canvas id="sheet" tabindex="0" role="application" aria-label="A line of light. Drag it, or use the arrow keys, to change its shape."></canvas>
+<p id="said" role="status" hidden></p>
+<div id="set"></div>
+<script>
+// ---- the model
+const { min, max, abs, sin, cos, exp, hypot, atan2, sqrt, PI, floor } = Math, TURN = PI * 2;
+const clamp = (v, a, b) => min(b, max(a, v)), ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+const BEAT = 60 / 90, BAR = BEAT * 4;
+// The line's shape is one place on a disc: how far out is how open it is (the middle a ring, the edge straight), and which way is which way it lies.
+const HOMES = [[[1, 0], [-1, 0]], [[0, 0]], [[0, 1], [0, -1]]], LEVEL = 0, RING = 1, UPRIGHT = 2;
+const DOOR = 0.2, NEAR = 0.82, KEPT = 0.35, ALONE = 24; // How near is there; from how far it shows; seconds it must stay; seconds untouched before it goes by itself.
+const nearest = (scene, v) => HOMES[scene].map((h) => ({ h, far: hypot(v[0] - h[0], v[1] - h[1]) })).reduce((a, b) => (b.far < a.far ? b : a));
+function line({ waits = true, shows = true } = {}) {
+  const m = { now: 0, waits, shows, scene: LEVEL, to: null, front: 0, v: [1, 0], dv: [0, 0], angle: 0, pull: null, kept: 0, armed: null, close: 0, door: RING, let: { at: -99, size: 0 }, crossed: [], idle: 0, turn: 0, degree: 0, own: null };
+  m.take = () => { m.pull = [...m.v]; m.idle = 0; m.own = null; };
+  m.move = (x, y) => { if (!m.pull) return; const r = hypot(x, y), k = r > 1 ? (1 + (1 - exp(-(r - 1) * 3)) * 0.1) / r : 1; m.pull = [x * k, y * k]; m.idle = 0; };
+  m.drop = () => { if (!m.pull) return; m.pull = null; if (m.armed === null && m.degree > 0.12) m.let = { at: m.now, size: min(1, m.degree) }; };
+  m.step = (dt, bar) => { // bar: which bar it is now, so whatever keeps time says when.
+    m.now += dt; m.idle = m.pull ? 0 : m.idle + dt;
+    if (m.idle > ALONE && !m.own && m.to === null) { const others = [0, 1, 2].filter((s) => s !== m.scene), s = others[m.turn++ % 2], from = [...m.v]; m.own = { s, from, at: m.now, h: nearest(s, m.v).h }; }
+    const home = nearest(m.scene, m.v).h; let want = m.pull ?? (m.armed !== null ? nearest(m.armed, m.v).h : home), stiff = m.pull ? 11 : m.armed !== null ? 6 : 3.2;
+    if (m.own) { const f = ease((m.now - m.own.at) / 7); want = [0, 1].map((i) => m.own.from[i] + (m.own.h[i] - m.own.from[i]) * f); stiff = 5; }
+    if (m.pull) for (const s of [0, 1, 2]) { const n = nearest(s, m.pull); if (n.far < DOOR * 1.3) want = want.map((w, i) => w + (n.h[i] - w) * 0.75 * (1 - n.far / (DOOR * 1.3))); } // It settles into a shape it is near.
+    for (const i of [0, 1]) { m.dv[i] += (stiff * stiff * (want[i] - m.v[i]) - 1.8 * stiff * m.dv[i]) * dt; m.v[i] += m.dv[i] * dt; }
+    const r = hypot(...m.v); let off = atan2(m.v[1], m.v[0]) - m.angle; off -= TURN * Math.round(off / TURN); m.angle += off * (1 - exp(-dt * 40 * r * r)); // A ring lies no way, so it does not spin when it is passed through.
+    m.degree = nearest(m.scene, m.v).far;
+    const near = [0, 1, 2].filter((s) => s !== m.scene).map((s) => ({ s, far: nearest(s, m.v).far })).reduce((a, b) => (b.far < a.far ? b : a));
+    if (m.to === null) {
+      if (near.s !== m.door && m.close < 0.02) m.door = near.s;
+      const c = near.s === m.door ? clamp(1 - near.far / NEAR, 0, 1) ** 1.4 : 0; m.close += (c - m.close) * (1 - exp(-dt * 7));
+      m.kept = near.far < DOOR && near.s === m.door && (m.pull || m.own || m.armed !== null) ? m.kept + dt : 0;
+      if (m.kept > (m.waits ? KEPT : 0.12)) { if (m.armed === null) { m.armed = near.s; m.bar = bar; } } else if (m.pull) m.armed = null;
+      m.front = m.shows ? 0.42 * m.close : 0;
+      if (m.armed !== null && (!m.waits || bar !== m.bar)) { m.to = m.armed; m.at = m.now; m.from = m.front; m.let = { at: m.now, size: 0.8 }; m.crossed.push({ from: m.scene, to: m.to, at: m.now }); m.last = m.scene; m.home = m.to; m.armed = null; m.own = null; m.idle = 0; m.under = m.scene; m.scene = m.to; if (m.pull) m.pull = [...nearest(m.scene, m.v).h]; }
+    } else { const f = (m.now - m.at) / BAR; m.front = m.from + 4.2 * (f * f * 0.75 + f * 0.25); m.close *= exp(-dt * 3); if (f >= 1) { m.to = null; m.front = 0; m.close = 0; m.kept = 0; m.door = (m.scene + 1) % 3; } }
+  };
+  // The scene beneath, the one showing round the line, and how far out it shows.
+  m.seen = () => (m.to === null ? { under: m.scene, over: m.door, front: m.front } : { under: m.under, over: m.to, front: m.front });
+  // The line as an arc: how sharply it bends, which way it lies, and where its middle is.
+  m.arc = () => { const r = min(1, hypot(...m.v)), half = PI * (1 - r) ** 0.8, k = max(1e-3, half / REACH), s = half < 1e-3 ? 1 : sin(half) / half; return { k, half, angle: m.angle, mid: -(1 - s) / k, open: r }; };
+  return m;
+}
+const REACH = 1.3; // Half the line's length, where 1 is half the shorter side.
+
+// ---- the picture
+const $ = (id) => document.getElementById(id), sheet = $("sheet"), gl = sheet.getContext("webgl", { antialias: false, alpha: false, preserveDrawingBuffer: true });
+const LOOK = `precision highp float; uniform vec2 R; uniform float T, front, over, under, degree, bright, rip, big, calm; uniform vec4 A; uniform float open;
+float h1(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6. - 15.) + 10.); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y); }
+float fb(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 4; i++) { s += a * n2(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 3.1; a *= .5; } return s; }
+// Everything is measured from the line: x along it, y away from it. Round a ring the two ends meet, so near there both are read and mixed.
+float P; float seam(float x){ return .5 * smoothstep(.30, .5, abs(x) / P); }
+// Cloth: folds lying along the line, lit from one side, with a weave in them.
+vec3 silk(vec2 q){ float x = q.x * .5 - T * .07, y = q.y; float w = fb(vec2(x * .9, y * .7 + 3.)), w2 = fb(vec2(x * 1.3 + 9. + w * 2., y * 2.6 - T * .03)); float f = y * 7. + 10. * w, g = y * 24. + 15. * w + 7. * w2;
+  float slope = cos(f) + .55 * cos(g) * (.4 + .6 * sin(f * .5 + 1.)), h = .5 + .5 * sin(f), lit = smoothstep(-.8, 1.45, slope) * (.30 + .70 * h); float thread = .5 + .5 * sin(y * 300. + g * 9.), wide = n2(vec2(x * .7 + 20., y * .8));
+  vec3 c = mix(vec3(.018, .006, .016), mix(vec3(.40, .03, .07), vec3(.62, .17, .04), wide), lit * lit * 1.1 + .015); c *= .80 + .32 * thread; return c + vec3(1., .62, .36) * pow(max(0., lit), 5.) * (.42 + .3 * thread) + vec3(.30, .05, .16) * pow(1. - h, 4.) * .14; }
+// Light: strands standing out from the line.
+vec3 fibre(vec2 q){ float y = q.y, u = q.x + .10 * T * .35 + .16 * sin(y * 1.7 + T * .11) + .25 * (fb(vec2(q.x * .8, y * 1.1 + T * .04)) - .5);
+  float a = n2(vec2(u * 26., y * 1.3 - T * .10)), b = n2(vec2(u * 61. + 5., y * 2.4 + T * .13)), c = n2(vec2(u * 7., y * .9 + T * .05)); float s = pow(a, 2.6) * 1.5 + pow(b, 4.) * 1.1; s *= .15 + 1.35 * c * c * 1.3;
+  float far = y > 0. ? exp(-y * 5.) * smoothstep(0., .25, 1. / (6.2832 / P) - y) : exp(y * .72); vec3 k = mix(vec3(.07, .10, .50), vec3(.50, .24, .80), c); return vec3(.008, .008, .036) + (k * s * 1.05 + vec3(.72, .88, 1.) * pow(s, 3.) * .30) * (.05 + 1.05 * far); }
+// Liquid: it runs along the line, and gathers light where it is steep.
+vec3 liquid(vec2 q){ float x = q.x * .55 + T * .13, y = q.y; float w = fb(vec2(x * .9 + 4., y * 1.5)), v = fb(vec2(x * .8 + 1.5 * w, y * 2.1 + 1.7 * w - T * .03)), z = fb(vec2(x * 1.9 - w * 2. + T * .06, y * 4.4 + v * 2.6));
+  float r = 1. - abs(2. * fract(v * 3.2) - 1.), a = pow(1. - abs(2. * v - .96), 9.), b = pow(1. - abs(2. * z - .98), 11.); float deep = smoothstep(.25, .75, w);
+  vec3 c = mix(vec3(.003, .022, .032), vec3(.010, .17, .19), deep * (.35 + .65 * r)); c += vec3(.10, .52, .50) * a * .30 + vec3(.70, 1., .88) * b * (.08 + .55 * deep) * (.4 + a); return c + vec3(1., .97, .82) * pow(a * b, 1.6) * 1.3; }
+vec3 one(float k, vec2 q){ return k < .5 ? silk(q) : k < 1.5 ? fibre(q) : liquid(q); }
+vec3 scene(float k, vec2 q){ vec3 c = one(k, q); float s = seam(q.x); if (s > .003) c = mix(c, one(k, q - vec2(sign(q.x) * P, 0.)), s); return c; }
+void main(){ vec2 p = (gl_FragCoord.xy * 2. - R) / min(R.x, R.y); float ca = cos(A.y), sa = sin(A.y); vec2 q = vec2(dot(p, vec2(ca, sa)), dot(p, vec2(-sa, ca)) - A.z); float K = A.x; P = 6.28318 / K;
+  float w = sqrt(max(0., 1. - 2. * K * q.y + K * K * dot(q, q))), d = (2. * q.y - K * dot(q, q)) / (1. + w), s = atan(K * q.x, 1. - K * q.y) / K;
+  float end = max(0., abs(s) - A.w), away = length(vec2(d, end * .8));
+  float wave = exp(-pow((abs(d) - rip * 1.5) * 3.2, 2.)) * big * exp(-rip * 1.1); vec2 at = vec2(s, d - sign(d) * wave * .20 * calm);
+  float rough = fb(p * 2.6 + T * .05) - .5, m = front > .001 ? smoothstep(-.10, .13, front - away * (1. + .25 * rough) + rough * .24 * min(1., front * 2.) - .05) : 0.;
+  vec3 c = vec3(0.); if (m < .997) c = scene(under, at) * (1. - m); if (m > .003) c += scene(over, at) * m;
+  c *= .80 + .5 * degree + wave * 1.1; float light = exp(-away * 2.4) * bright; c += c * vec3(1.5, 1.35, 1.15) * light * 1.5 + vec3(1., .82, .62) * light * .035;
+  c += vec3(1., .85, .7) * m * (1. - m) * .22 * step(front, 3.5);
+  // The line: a few filaments wound loosely together. It is the same in all three.
+  float fade = 1. - smoothstep(A.w * .72, A.w, abs(s)); fade = mix(fade, 1., smoothstep(.90, 1., 1. - open)); float px = 1.6 / min(R.x, R.y), core = 0.; float wide = .016 + .012 * degree;
+  for (int i = 0; i < 6; i++) { float z = float(i), n = 4. + mod(z * 2., 5.); float o = wide * sin(s * 6.28318 / (2.6) * n * .5 * 2. + z * 1.9 + T * (.35 + .11 * z)) * (.55 + .45 * sin(s * 4.8332 + z * 2.4 - T * .23)); float g = abs(d - o); core += px * .9 / (g + px * .6) * smoothstep(.05, .0, g) + .16 * exp(-g * g / .00018); }
+  c += vec3(1., .93, .82) * core * fade * bright * .55 + vec3(1., .78, .55) * exp(-away * away / .0035) * .24 * fade * bright;
+  vec2 v = (gl_FragCoord.xy * 2. - R) / R; c *= 1. - .30 * dot(v, v) * .6; c = c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14); c = pow(clamp(c, 0., 1.), vec3(.4545)); gl_FragColor = vec4(c + (h1(gl_FragCoord.xy + fract(T) * 91.) - .5) * .018, 1.); }`;
+const NAMES = ["R", "T", "front", "over", "under", "degree", "bright", "rip", "big", "calm", "A", "open"]; let at = null;
+function ready() {
+  const program = gl.createProgram(); for (const [kind, text] of [[gl.VERTEX_SHADER, "attribute vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }"], [gl.FRAGMENT_SHADER, LOOK]]) { const s = gl.createShader(kind); gl.shaderSource(s, text); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(program, s); }
+  gl.linkProgram(program); gl.useProgram(program); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); const a = gl.getAttribLocation(program, "a"); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+  at = Object.fromEntries(NAMES.map((n) => [n, gl.getUniformLocation(program, n)]));
+}
+if (gl) { ready(); sheet.addEventListener("webglcontextlost", (e) => { e.preventDefault(); at = null; }); sheet.addEventListener("webglcontextrestored", ready); } else { $("said").hidden = false; $("said").textContent = "This browser can't draw this picture (no WebGL)."; }
+const m = line(), still = matchMedia("(prefers-reduced-motion: reduce)"); let quality = 1.5, bright = 1, flow = 0;
+function draw() {
+  if (!at) return; const k = min(quality, devicePixelRatio || 1), w = Math.round(sheet.clientWidth * k), h = Math.round(sheet.clientHeight * k); if (sheet.width !== w || sheet.height !== h) { sheet.width = w; sheet.height = h; } gl.viewport(0, 0, w, h);
+  const a = m.arc(), s = m.seen(), long = max(w, h) / min(w, h) * 1.6, f = (n, v) => gl.uniform1f(at[n], v);
+  gl.uniform2f(at.R, w, h); gl.uniform4f(at.A, a.k, a.angle, a.mid, REACH + (long - REACH) * a.open ** 6); f("T", flow % 3600); f("front", s.front); f("over", s.over); f("under", s.under); f("degree", min(1, m.degree)); f("bright", bright); f("rip", m.now - m.let.at); f("big", m.let.size); f("calm", still.matches ? 0 : 1); f("open", a.open); gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+// ---- the hand
+const unit = () => 2 / min(sheet.clientWidth, sheet.clientHeight); let hand = null; const keys = new Set();
+sheet.addEventListener("pointerdown", (e) => { if (e.button || hand) return; e.preventDefault(); sheet.focus({ preventScroll: true }); try { sheet.setPointerCapture(e.pointerId); } catch { /* Goes on without. */ }
+  const r = sheet.getBoundingClientRect(), x = (e.clientX - r.left - r.width / 2), y = -(e.clientY - r.top - r.height / 2), side = hypot(...m.v) > 0.3 && x * m.v[0] + y * m.v[1] < 0 ? -1 : 1; m.take(); hand = { id: e.pointerId, x: e.clientX, y: e.clientY, v: [...m.v], side, scene: m.scene }; }); // The end nearest the finger is the one it has.
+sheet.addEventListener("pointermove", (e) => { if (hand?.id !== e.pointerId) return; if (hand.scene !== m.scene) Object.assign(hand, { x: e.clientX, y: e.clientY, v: [...(m.pull ?? m.v)], scene: m.scene }); const k = unit() * 1.2 * hand.side; m.move(hand.v[0] + (e.clientX - hand.x) * k, hand.v[1] - (e.clientY - hand.y) * k); });
+for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) sheet.addEventListener(name, (e) => { if (hand?.id === e.pointerId) { hand = null; m.drop(); } });
+sheet.addEventListener("contextmenu", (e) => e.preventDefault());
+const WAY = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+sheet.addEventListener("keydown", (e) => { if (!WAY[e.key] || hand) return; e.preventDefault(); if (!keys.size) m.take(); keys.add(e.key); });
+sheet.addEventListener("keyup", (e) => { if (keys.delete(e.key) && !keys.size) m.drop(); });
+window.addEventListener("blur", () => { hand = null; keys.clear(); m.drop(); });
+
+// ---- heard, if wanted. One note belongs to all three chords and never stops: it is the line, heard.
+const hz = (n) => 440 * 2 ** ((n - 69) / 12), CHORDS = [[36, 55, 60, 62], [33, 57, 60, 67], [41, 57, 65, 67]], HELD = 64;
+let audio = null, loud = false, out, wet, pads, own, clock = 0, next = 0;
+function wake() {
+  audio = new (window.AudioContext || window.webkitAudioContext)(); out = audio.createGain(); out.gain.value = 0; const c = audio.createDynamicsCompressor(); out.connect(c).connect(audio.destination);
+  const rate = audio.sampleRate, tail = audio.createBuffer(2, rate * 3, rate); for (const j of [0, 1]) { const b = tail.getChannelData(j); for (let i = 0; i < b.length; i++) b[i] = (Math.random() * 2 - 1) * exp(-i / rate * 2.2) * 0.5; } const room = audio.createConvolver(); room.buffer = tail; wet = audio.createGain(); wet.gain.value = 0.5; wet.connect(room).connect(out);
+  const voice = (n, type, to, much, off = 0) => { const o = audio.createOscillator(), g = audio.createGain(); o.type = type; o.frequency.value = hz(n); o.detune.value = off; g.gain.value = much; o.connect(g).connect(to); o.start(); return o; };
+  pads = CHORDS.map((notes, i) => { const g = audio.createGain(), f = audio.createBiquadFilter(); g.gain.value = 0; f.type = "lowpass"; f.frequency.value = 500; f.connect(g); g.connect(out); g.connect(wet); notes.forEach((n, j) => { voice(n, ["sawtooth", "triangle", "sine"][i], f, [0.05, 0.10, 0.11][i] * (j ? 0.7 : 1), -5); voice(n, ["sawtooth", "sine", "triangle"][i], f, [0.05, 0.10, 0.06][i] * (j ? 0.7 : 1), 5); }); return { g, f }; });
+  own = audio.createGain(); own.gain.value = 0; own.connect(out); own.connect(wet); own.o = [voice(HELD, "sine", own, 0.6), voice(HELD + 12, "sine", own, 0.16, 3)];
+}
+function struck(t, n, much, long, bite) { const o = audio.createOscillator(), o2 = audio.createOscillator(), g = audio.createGain(), g2 = audio.createGain(); o.frequency.value = hz(n); o2.frequency.value = hz(n) * bite; g2.gain.setValueAtTime(much * 0.4, t); g2.gain.exponentialRampToValueAtTime(1e-4, t + long * 0.25); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(much, t + 0.006); g.gain.exponentialRampToValueAtTime(1e-4, t + long); o.connect(g); o2.connect(g2); for (const x of [g, g2]) { x.connect(out); x.connect(wet); } o.start(t); o2.start(t); o.stop(t + long); o2.stop(t + long); }
+const share = (i) => { const s = m.seen(), f = clamp(m.to === null ? s.front * 0.9 : 0.4 + (s.front - 0.4) / 1.5, 0, 1); return (s.over === i && s.over !== s.under ? f : 0) + (s.under === i ? 1 - f * (m.to === null ? 0.5 : 1) : 0); };
+function hear() {
+  const t = audio.currentTime, set = (p, v, k = 0.08) => p.setTargetAtTime(v, t, k), d = min(1, m.degree); set(out.gain, loud && !document.hidden ? 0.8 : 0); pads.forEach((p, i) => { set(p.g.gain, share(i) * 0.75); set(p.f.frequency, 420 + 1900 * d + (i === 1 ? 300 : 0)); }); set(own.gain, 0.055 + 0.05 * d);
+  for (; next * BEAT / 2 < clock + 0.12; next++) { const when = t + max(0, next * BEAT / 2 - clock), e = ((next % 8) + 8) % 8; if (next * BEAT / 2 < clock - 0.1) continue;
+    if (e === 0 && share(0) > 0.05) struck(when, 36, 0.20 * share(0), 2.4, 2); if (e % 2 === 0 && share(1) > 0.05) struck(when, [81, 76, 72, 79][e / 2], 0.075 * share(1), 2.2, 2.76); if (share(2) > 0.05) struck(when, [84, 81, 79, 77, 76, 72, 69, 67][e], 0.05 * share(2), 0.7, 3); }
+}
+
+// ---- the page
+const button = (text, on, what) => { const b = document.createElement("button"); b.type = "button"; b.textContent = text; b.setAttribute("aria-pressed", String(on)); b.addEventListener("click", () => { on = what(!on) ?? !on; b.setAttribute("aria-pressed", String(on)); }); $("set").append(b); };
+button("Sound", false, (on) => { try { if (on && !audio) { wake(); next = Math.ceil(clock / (BEAT / 2)); } audio?.resume(); loud = on; } catch { loud = false; } return loud; });
+button("Shows through", true, (on) => { m.shows = on; }); button("On the bar", true, (on) => { m.waits = on; });
+let last = 0, spare = 0, held = false, slow = 0; const DT = 1 / 120;
+function tick(dt) { clock += dt; if (keys.size && m.pull) { const w = [...keys].reduce((a, k) => [a[0] + WAY[k][0], a[1] + WAY[k][1]], [0, 0]); m.move(m.pull[0] + w[0] * dt * 0.9, m.pull[1] + w[1] * dt * 0.9); } m.step(dt, floor(clock / BAR)); flow += dt * (still.matches ? 0.4 : 1) * (1 + 1.6 * min(1, m.degree) + 2.5 * m.let.size * exp(-(m.now - m.let.at) * 1.4)); bright += ((m.armed !== null ? 1.6 : 1 + 0.35 * m.close) - bright) * min(1, dt * 5); }
+function frame(now) { const gone = min(0.1, (now - last) / 1000); last = now; if (!held) { spare += gone; while (spare >= DT) { tick(DT); spare -= DT; } draw(); if (audio) hear(); slow = gone > 0.024 ? slow + 1 : max(0, slow - 0.5); if (slow > 40 && quality > 0.7) { quality -= 0.2; slow = 0; } } requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+window.study = { m, tick, draw, hold: (v) => { held = v; }, hear: () => audio }; // For checking it from outside.
+</script>
+</body>
+</html>

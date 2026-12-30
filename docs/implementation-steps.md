@@ -6109,3 +6109,7 @@ Checked: type check, `test/player-studies.test.ts` (seven simulated players on a
 A study of how instruments are composed (`docs/player-studies.md`, `docs/mockups/bent-by-each-other.html`): each moves the ground the others are drawn on, and they pull each other toward simple ratios, so the picture knots and comes clear at moments nobody wrote. Laid over, Bending and Listening are switches, and each instrument can be played alone.
 
 Checked: type check, `test/bent-by-each-other.test.ts`, and played by touch in a headless browser as a phone. The app is unchanged.
+
+### Step 543: Ways through, alignment as the trigger for a transition
+
+The owner's principle: scenes change through what they share, and the player sets one up for it. A playable study, not the app: `docs/mockups/ways-through.html`, three scenes (cloth, light, liquid) round one line. Level, a ring or upright, the line's shape chooses which scene opens on the next bar. What it does and what is not known: `docs/player-studies.md`, "Ways through". Tests: `test/ways-through.test.ts`.
