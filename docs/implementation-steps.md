@@ -6125,3 +6125,7 @@ After the owner's verdict on step 544 (the voices composite, but meet without re
 ### Step 591: Round the lens, an arrangement the scene answers
 
 (Numbered past the steps another branch has taken.) After the owner's verdict on step 545 (composition is placement, and the build-up and drop belong to the player). A playable study, not the app: `docs/mockups/round-the-lens.html`. Matter, ground and lens arranged by touch round one focal point; the scene reads how much of a circle borders the lens, whatever made it, and bursts on the bar; the next scene opens on a circle of something new at the same place; the music has parts that each voice answers, and its drop waits for the circle. `docs/player-studies.md`, "Round the lens". Tests: `test/round-the-lens.test.ts`.
+
+### Step 592: Laws of arrangement, a baseline
+
+A playable study, not the app: `docs/mockups/laws-of-arrangement.html`. Dust, smoke, a current and light each give one same report; one reader finds what turns, streams or gathers; laws written against that reading store tension and spend it on the bar. A component the laws have never met is under them. `docs/player-studies.md`, "Laws of arrangement". Tests: `test/laws-of-arrangement.test.ts`.

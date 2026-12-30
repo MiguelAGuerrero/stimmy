@@ -118,3 +118,20 @@ The only felt difference was autoplay. Composition means the placement of the th
 - **The music has parts**: verse, build, a held breath, chorus, bridge. Each quickens, hangs, widens or thins what the player has made, in proportion. The drop waits for the circle: without one the build comes round again. A circle closed early brings the breath early.
 
 **Checked** (`test/round-the-lens.test.ts`): left alone, nothing goes off; a ring off the rim holds ten seconds and does not; closed by dust, by the lens or by the ground, it goes off, always on a bar; opened during the breath it does not; the next scene's focal point is where the last one closed. By touch on an emulated phone: circled with the dust, then the lens dragged and pinched to the cloud, through two scenes. **Not known**: how it feels and sounds, how fast it draws on a real phone (the cloud costs most), whether a player finds the circling, and whether the third scene's light reads as an instrument before it is played.
+
+## Laws of arrangement (step 592)
+
+`docs/mockups/laws-of-arrangement.html`. A baseline: unlike materials (dust, smoke, a current, and light, which comes in after a drop) under laws that name none of them.
+
+- **One report.** Every component says where its parts are, how much is there and how each moves. The current has no parts; it reports what its formula moves.
+- **One reader** finds turning (about a centre it works out), closing, streaming and gathering in any report.
+- **Tendencies**, always on: what turns keeps its circle and settles to the beat, what is loose goes with what turns, what leads is at the focal point and the rest balances it.
+- **Tension.** Order stores it, more for being fast, close and shared, and for being kept up by a hand. Two against each other hold it down. Let go, it leaks, and nothing goes off by itself.
+- **Transitions.** Full, it is spent on the bar by the pattern that filled it: a hollow ring bursts, a filled whirl or a gathering falls in, a stream sweeps across.
+- **Anticipation.** A copy of the scene runs 1.6 s ahead twice a second, with the hand going on and with it gone.
+- **The hand** says how, never where: round turns, up gathers, down opens, sideways streams.
+- **The picture** is one: smoke casts shade and takes the light of the dust, the ground is pressed and lit by both, all in one range of colour.
+
+**Checked** (`test/laws-of-arrangement.test.ts`): each of three components turned and gathered goes off on a bar, in about 17 to 19 s; so does a rope written in the test, which the page has never met; left alone, nothing goes off, also after a drop. By touch on an emulated phone, to a drop. **Not known**: how it feels and sounds, how fast it draws on a real phone. **Lacking**: the scene after a drop is not rebuilt from the one before; new colour spreads and one component gives its place to another.
+
+**The owner, while it was made**: one primitive a scene, a genre being what can be built of it; what a meeting makes can set off more of its kind; two scenes of different primitives joined by what the primitives have in common, the scene rebuilt, not faded. That is built separately, from research, to be compared with this.
