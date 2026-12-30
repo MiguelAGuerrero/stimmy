@@ -188,6 +188,9 @@ export interface GroupNode {
   readonly switches: readonly Switch[];
 }
 
+/** From 0 to 1 as `t` is, level at both ends, and no further either side. */
+const eased = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+
 export const CURVES: Record<Curve, (t: number) => number> = {
   linear: (t) => t,
   easeIn: (t) => t * t * t,
@@ -197,6 +200,12 @@ export const CURVES: Record<Curve, (t: number) => number> = {
   backOut: (t) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2,
   // Rings past the end and back a few times, the first swing about 37%.
   elasticOut: (t) => (t <= 0 ? 0 : t >= 1 ? 1 : 2 ** (-10 * t) * Math.sin((t * 10 - 0.75) * ((2 * Math.PI) / 3)) + 1),
+  // As a breath goes: no part of it hurried.
+  arc: (t) => (1 - Math.cos(Math.PI * t)) / 2,
+  // Draws back by about a third, waits, then is there almost at once.
+  snap: (t) => (t < 0.94 ? -0.36 * eased(t / 0.5) : -0.36 + 1.36 * eased((t - 0.94) / 0.06)),
+  // Stays until near the end, then goes.
+  drop: (t) => eased((t - 0.85) / 0.15),
 };
 
 // ---------------------------------------------------------------- compiling

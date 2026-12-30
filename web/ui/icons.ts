@@ -47,6 +47,8 @@ const PATHS = {
   spins: '<path d="M16 10a6 6 0 1 1-2-4.5"/><path d="M14.5 2v4h-4"/>',
   swell: '<path d="M2 15c4 0 6-9 10-9h2c1 0 1 4 2 4s1-1 2-1"/>',
   drives: '<path d="M2 16c4 0 5-11 8-11s4 8 8 10"/><path d="M10 5v11" stroke-dasharray="1.5 2" stroke-opacity=".5"/>',
+  beatCurve: '<path d="M2 15c3 0 3-10 6-10s3 10 6 10h4"/><path d="M8 2v2M8 17v1.5M2.500 17v1.5M13.500 17v1.5"/>',
+  beat: '<path d="M7 3h6l3 14H4z"/><path d="M10 13l5-8"/>',
   ramp: '<path d="M3 15h3l8-10h3"/>',
   followsFinger: '<circle cx="13" cy="7" r="4" fill="currentColor" fill-opacity=".25"/><path d="M2 18c1-4 3-6 7-8"/>',
   looksAtFinger: '<path d="M2 10c4-6 12-6 16 0-4 6-12 6-16 0z"/><circle cx="12.5" cy="9.5" r="2.2" fill="currentColor"/>',

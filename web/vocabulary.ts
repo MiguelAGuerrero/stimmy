@@ -13,7 +13,7 @@
 // the scene does not define; the editor shows it as private, and nothing
 // offers to drive it.
 
-import { formulaOf, rangeOfShape, type InputDefinition, type InputDefinitions, type Shape } from "../src/scene/index.ts";
+import { BEATS, formulaOf, rangeOfShape, TEMPO, type InputDefinition, type InputDefinitions, type Shape } from "../src/scene/index.ts";
 import { CALM, checkHarmony, type Harmony } from "./sources/harmony.ts";
 
 export type { Shape };
@@ -290,6 +290,8 @@ export const isLanding = (input: string): boolean => inputNames().some((name) =>
   return [...Object.values(lands ?? {}), ...Object.values(flies ?? {}), ...Object.values(finger ?? {}), ...Object.values(finds ?? {})].includes(input);
 });
 /** Whether the scene itself gives `input`, of its beat or of the bar played on it: nothing else plays it. */
+/** Whether an input is the scene's own count of its beat, or its tempo: it plays nothing, and is no choice of anyone's. */
+export const isCount = (input: string): boolean => input === BEATS || input === TEMPO;
 export const isOfBeat = (input: string): boolean => wordOf(input)?.beat !== undefined || wordOf(input)?.bar !== undefined;
 /** The inputs a sound may be given on their own: all but those another's event gives, and the scene's own. */
 export function soundWords(shape?: Shape): string[] {

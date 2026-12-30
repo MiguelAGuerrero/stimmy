@@ -24,7 +24,7 @@
 import { LIBRARY as BUILT_IN } from "../../src/library/index.ts";
 import { componentProperties, expandRepeats, inputShape, isBehaviour, isMapping, type BehaviourMove, type BehaviourUse, type EntityDefinition, type MappingUse, type Registry, type Shape, type TakenInput } from "../../src/scene/index.ts";
 import type { Knob } from "./entity-graph.ts";
-import { wordOf } from "../vocabulary.ts";
+import { isCount, wordOf } from "../vocabulary.ts";
 import { remembers } from "./history.ts";
 import { VOICE_GIVES, voiceOf } from "./voices.ts";
 import { besidePlace, fedBy, formulasRead, formulasRenamed, givesOf, isState, playedBy, tidied } from "./motion-links.ts";
@@ -68,7 +68,7 @@ export interface Defaults {
 }
 
 /** How far a motion moves a property at first: a share of its rest (a length) or of its range. */
-const SHARE: Readonly<Record<string, number>> = { spins: 0.1, breathes: 0.08, tremble: 0.05, pulse: 0.3, swell: 0.5, drives: 0.3, follows: 0.5, swing: 1, tint: 1, charges: 0.4, leads: 0.2 };
+const SHARE: Readonly<Record<string, number>> = { spins: 0.1, breathes: 0.08, tremble: 0.05, pulse: 0.3, swell: 0.5, drives: 0.3, follows: 0.5, swing: 1, tint: 1, charges: 0.4, leads: 0.2, beatCurve: 0.3 };
 
 /**
  * What a motion is played by at first: what it says itself (`takes`), or
@@ -219,7 +219,7 @@ export function motionsByPlayer(): ReadonlyMap<PlayedBy, readonly string[]> {
   for (const motion of MOTIONS) {
     if (WORKINGS.has(motion) || remembers(motion) !== undefined) continue;
     const takes = Object.values(takesOf(motion));
-    by.get(takes.some((it) => typeof it === "object") ? "finger" : takes.includes("span") ? "hold" : takes.includes("moment") ? "tap" : "itself")!.push(motion);
+    by.get(takes.some((it) => typeof it === "object" && !isCount(it.input)) ? "finger" : takes.includes("span") ? "hold" : takes.includes("moment") ? "tap" : "itself")!.push(motion);
   }
   return by;
 }

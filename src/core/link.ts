@@ -73,7 +73,7 @@ export interface Link {
  * The curve a value takes from 0 to 1 over a phase. "backOut" and "elasticOut"
  * go past 1 before settling on it.
  */
-export type Curve = "linear" | "easeIn" | "easeOut" | "easeInOut" | "backOut" | "elasticOut";
+export type Curve = "linear" | "easeIn" | "easeOut" | "easeInOut" | "backOut" | "elasticOut" | "arc" | "snap" | "drop";
 
 export interface Transition {
   /** Seconds from the change to its full effect. */

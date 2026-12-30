@@ -80,7 +80,7 @@ export type Knobbed<T> = T extends number
   : T extends string
     ? string extends T ? T : T | KnobRef
   : T extends readonly (infer U)[]
-    ? readonly Knobbed<U>[]
+    ? readonly Knobbed<U>[] | KnobRef
     : T extends object
       ? { readonly [K in keyof T]: Knobbed<T[K]> }
       : T;
@@ -115,6 +115,13 @@ export interface ExpressionDefinition {
   /** Each copy of a group plays its own, as they do not go alike: `true`, or a knob each has a number of its own for. */
   readonly each?: true | string;
   readonly knobs?: Readonly<Record<string, Knob>>;
+  /**
+   * It is a way up and a way home that land on the scene's beat, its knobs
+   * those of `beatCurve` (src/library/expressions), so an editor can show them
+   * as one curve over a bar. Each start is what the motion of its name is as
+   * such a curve.
+   */
+  readonly lands?: { readonly starts: Readonly<Record<string, Readonly<Record<string, Json>>>> };
   /**
    * A state it has inside, for an editor to show as one: the states node, the
    * phase that is it, the one before it, and in a word or two what turns it on

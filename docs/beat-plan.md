@@ -48,6 +48,18 @@ Two behaviours to start from: Song and Music box.
 
 In a scene with a harmony, a tune's notes are drawn to the chord as every step of a voice is: written against it, some are heard elsewhere than they are drawn.
 
+## Curves on the beat
+
+A motion that leaves ahead of a beat so that a moment of it is on it (**on the beat**, `BEAT_CURVE` in `src/library/expressions/index.ts`; mockup `docs/mockups/tempo-curves.html`). A curve is two ways:
+
+- **Its way up**: quick, an arc, or a snap, which draws back and is then there at once. **Its way home**: a fade, an arc, or a hold and then a drop. `arc`, `snap` and `drop` are curves of the engine (`CURVES`, `src/core/graph.ts`), so any motion may take them.
+- **What lands**: where it leaves, where it moves fastest, its peak, or home, on any halves or thirds of the bar.
+- **How long each way is**: in beats, or at its natural speed, in seconds, the same at any tempo. Fit to tempo takes each to its nearest half beat (or third), but one too quick for that keeps its speed.
+
+The motions there were are starts of it, by their own names: many are the same shape and differ in length. Trembles is a shake as strong as the curve is far, whole shakes to a beat.
+
+**As built** (step 517): it reads the scene's count of its beat and its tempo and remembers nothing, so it follows a tempo tapped or dragged at once. Its landings are told over two bars, so one still on its way home as a bar ends goes on into the next; a way is a bar long at most. Where two are on at once the higher shows, less how far another draws back. A touch cannot play it: to land on a beat it has to leave before it. In the Motions view it is one curve over a bar with its moments as points to drag (`web/ui/beat-curve.ts`), shown for any motion whose definition has `lands`, one saved as the person's own included.
+
 ## Not yet
 
 - The metronome's taps and the loops' clock have the scene's tempo, not its place in the bar.

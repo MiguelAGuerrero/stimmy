@@ -8,7 +8,8 @@
 // taps for what listens for a pace, a level that rises and falls.
 
 import { createState, step, type Patch } from "../../src/core/index.ts";
-import { buildNodes, type BehaviourUse, type Registry, type Shape } from "../../src/scene/index.ts";
+import { BEATS, buildNodes, type BehaviourUse, type Registry, type Shape } from "../../src/scene/index.ts";
+import { isCount } from "../vocabulary.ts";
 import { el } from "./dom.ts";
 import { remembers } from "./history.ts";
 import { kindOf, playPorts } from "./links.ts";
@@ -29,6 +30,8 @@ export interface Run {
 
 const DT = 1 / 60;
 const LONGEST = 10;
+/** Beats a minute, for what goes by the beat. */
+const TEMPO_SHOWN = 120;
 /** When the example begins, how long it holds, and how long after that it taps. */
 const [BEGINS, HOLDS, AFTER] = [0.4, 2, 1.2];
 /** Those that listen for an even pace. */
@@ -48,7 +51,7 @@ const runs = new Map<string, Run>();
 /** `use` run alone, giving `out`, played by an example of each thing that plays it. */
 export function runOver(use: BehaviourUse, out: string, registry: Registry, heardOf: (from: string) => Heard): Run {
   const controls = controlsOf(use, registry);
-  const sources = [...new Set(controls.flatMap(({ port }) => fedBy(use, port).map(({ from }) => from)))].map((from) => ({ from, heard: heardOf(from) }));
+  const sources = [...new Set(controls.flatMap(({ port }) => fedBy(use, port).map(({ from }) => from)))].filter((from) => !isCount(from)).map((from) => ({ from, heard: heardOf(from) }));
   const key = JSON.stringify([use.behaviour, use.in, use.adds, use.knobs, out, sources, registry.expressions?.[use.behaviour]?.label]);
   const was = runs.get(key);
   if (was !== undefined) return was;
@@ -79,7 +82,9 @@ export function runOver(use: BehaviourUse, out: string, registry: Registry, hear
   for (let k = 0; k < steps; k++) {
     const now = new Map(sources.map(({ from, heard }) => [from, at(from, heard, k * DT)]));
     for (const lane of lanes) lane.values.push(now.get(lane.from)!);
-    const inputs = Object.fromEntries(fed.filter(({ by }) => by.length > 0).map(({ control, by }) => [`given.${control.port}`, (typeof use.in?.[control.port] === "string" ? 0 : control.value) + by.reduce((sum, { from, amount }) => sum + amount * (middle + range * now.get(from)!), 0)]));
+    const inputs = Object.fromEntries(fed.filter(({ by }) => by.length > 0).map(({ control, by }) => [`given.${control.port}`, (typeof use.in?.[control.port] === "string" ? 0 : control.value) + by.reduce((sum, { from, amount }) => sum + amount * (middle + range * (now.get(from) ?? 0)), 0)]));
+    // The scene's beat goes on by itself, at two bars in what is shown.
+    for (const { control: { port }, by } of fed) for (const { from } of by) if (isCount(from)) inputs[`given.${port}`] = from === BEATS ? (k * DT * TEMPO_SHOWN) / 60 : TEMPO_SHOWN;
     step(patch, state, inputs, DT);
     output.push(state.nodes[`it.${out}`]?.output ?? 0);
   }

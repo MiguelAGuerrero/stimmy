@@ -15,9 +15,10 @@
 //   drifts  moves about by itself, each copy its own way
 //   charges  builds while held, bursts when let go
 //   leads  takes up the pace it is tapped at, and slows it to a calm breath
+//   on the beat  a way up and a way home, one moment of them on chosen beats of the bar
 //   state  on from what is played lately, off by what comes after
 
-import type { ExpressionDefinition, NodeDefinition } from "../../scene/index.ts";
+import { BEATS, TEMPO, type ExpressionDefinition, type NodeDefinition } from "../../scene/index.ts";
 
 /**
  * On `start`, moves from `from` (read at that moment) to `to` over `duration`
@@ -296,6 +297,103 @@ export const SPINS = {
   nodes: {
     gone: { expression: "accumulates", in: { by: "speed" } },
     place: { op: "add", a: "gone.amount", b: 0 },
+  },
+} as const satisfies ExpressionDefinition;
+
+/** The journey each landing is on, one worked out for each: how long since it left, then how far up it is, less how far home. */
+const JOURNEY = {
+  "to it": { op: "multiply", a: "@at", b: -1 },
+  since: { op: "add", a: "now", b: "to it" },
+  rounds: { op: "divide", a: "since", b: "$every" },
+  whole: { op: "math", fn: "floor", a: "rounds" },
+  less: { op: "multiply", a: "whole", b: -1 },
+  part: { op: "add", a: "rounds", b: "less" },
+  gone: { op: "multiply", a: "part", b: "$every" },
+  "of up": { op: "divide", a: "gone", b: "up long" },
+  rising: { op: "clamp", x: "of up", min: 0, max: 1 },
+  risen: { op: "curve", x: "rising", curve: "$up" },
+  past: { op: "add", a: "gone", b: "up less" },
+  "of home": { op: "divide", a: "past", b: "home long" },
+  going: { op: "clamp", x: "of home", min: 0, max: 1 },
+  returned: { op: "curve", x: "going", curve: "$home" },
+  back: { op: "multiply", a: "returned", b: -1 },
+  left: { op: "add", a: 1, b: "back" },
+  high: { op: "multiply", a: "risen", b: "left" },
+} as const;
+
+/**
+ * Up and home again, over and over, on the scene's beat: a moment of it
+ * (`lands`: 0 as it leaves, 1 its peak, 2 as it is home, and between) falls on
+ * each of `beats`, so it sets off ahead of them. Those are told over `every`
+ * beats, twice a bar, for one still on its way home as the next bar comes.
+ * Each way has a length in beats, or with none (0) one in seconds, the same
+ * at any tempo; it is half of `every` at most. Of two at once, the higher
+ * shows. `shakes` a beat, it shakes that far instead.
+ *
+ * It remembers nothing: where it is follows from the beat alone.
+ */
+export const BEAT_CURVE = {
+  about: "goes up and home again, landing on the beats it is given",
+  label: "on the beat",
+  inputs: { beat: "level", tempo: "level" },
+  takes: { beat: { input: BEATS }, tempo: { input: TEMPO } },
+  outputs: { amount: "level" },
+  knobs: {
+    up: { default: "easeOut", about: "how it goes up" },
+    home: { default: "easeOut", about: "how it goes home" },
+    upTime: { default: 0.06, min: 0.01, max: 20, about: "seconds to go up, unless told in beats" },
+    homeTime: { default: 0.45, min: 0.01, max: 20, about: "seconds to go home, unless told in beats" },
+    upBeats: { default: 0, min: 0, max: 16, about: "beats to go up; at 0 it takes its seconds" },
+    homeBeats: { default: 0, min: 0, max: 16, about: "beats to go home; at 0 it takes its seconds" },
+    lands: { default: 1, min: 0, max: 2, about: "what lands: 0 leaving, 1 the peak, 2 home" },
+    shakes: { default: 0, min: 0, max: 12, whole: true, about: "shakes in a beat; at 0 it does not" },
+    every: { default: 8, min: 1, max: 64, about: "beats before it all comes round again" },
+    beats: { default: [{ at: 0 }, { at: 2 }, { at: 4 }, { at: 6 }], about: "the beats it lands on" },
+  },
+  lands: {
+    starts: {
+      pulse: { up: "easeOut", home: "easeOut", upTime: 0.06, homeTime: 0.45, shakes: 0 },
+      swell: { up: "easeOut", home: "drop", upTime: 1.2, homeTime: 0.9, shakes: 0 },
+      breathes: { up: "arc", home: "arc", upTime: 2.25, homeTime: 2.25, shakes: 0 },
+      fliesOff: { up: "arc", home: "arc", upTime: 0.31, homeTime: 0.35, shakes: 0 },
+      charges: { up: "snap", home: "easeOut", upTime: 2, homeTime: 0.7, shakes: 0 },
+      drives: { up: "arc", home: "easeOut", upTime: 2.1, homeTime: 7, shakes: 0 },
+      tint: { up: "arc", home: "drop", upTime: 0.3, homeTime: 2, shakes: 0 },
+      tremble: { up: "arc", home: "arc", upTime: 0.5, homeTime: 0.7, shakes: 4 },
+    },
+  },
+  nodes: {
+    "a second": { op: "divide", a: "tempo", b: 60 },
+    most: { op: "multiply", a: "$every", b: 0.5 },
+    "up own": { op: "multiply", a: "$upTime", b: "a second" },
+    "up told": { op: "compare", a: "$upBeats", test: ">", b: 0 },
+    "up asked": { op: "mix", a: "up own", b: "$upBeats", t: "up told" },
+    "up long": { op: "clamp", x: "up asked", min: 0.01, max: "most" },
+    "up less": { op: "multiply", a: "up long", b: -1 },
+    "home own": { op: "multiply", a: "$homeTime", b: "a second" },
+    "home told": { op: "compare", a: "$homeBeats", test: ">", b: 0 },
+    "home asked": { op: "mix", a: "home own", b: "$homeBeats", t: "home told" },
+    "home long": { op: "clamp", x: "home asked", min: 0.01, max: "most" },
+    // How long before a beat it leaves, for that moment to be on it.
+    "of the way up": { op: "clamp", x: "$lands", min: 0, max: 1 },
+    "after the peak": { op: "add", a: "$lands", b: -1 },
+    "of the way home": { op: "clamp", x: "after the peak", min: 0, max: 1 },
+    "up before": { op: "multiply", a: "of the way up", b: "up long" },
+    "home before": { op: "multiply", a: "of the way home", b: "home long" },
+    before: { op: "add", a: "up before", b: "home before" },
+    now: { op: "add", a: "beat", b: "before" },
+    // The farthest up of any, less the farthest one draws back past rest: neither jumps as one takes over.
+    highest: { op: "among", others: "$beats", nodes: JOURNEY, output: "high", fold: "most" },
+    lowest: { op: "among", others: "$beats", nodes: JOURNEY, output: "high", fold: "least" },
+    far: { op: "add", a: "highest", b: "lowest" },
+    // One of its shakes is full on each beat.
+    shaken: { op: "multiply", a: "beat", b: "$shakes" },
+    "from full": { op: "add", a: "shaken", b: 0.25 },
+    wave: { op: "wave", x: "from full", shape: "sine" },
+    swings: { op: "mix", a: -1, b: 1, t: "wave" },
+    shaking: { op: "compare", a: "$shakes", test: ">", b: 0 },
+    by: { op: "mix", a: 1, b: "swings", t: "shaking" },
+    amount: { op: "multiply", a: "far", b: "by" },
   },
 } as const satisfies ExpressionDefinition;
 

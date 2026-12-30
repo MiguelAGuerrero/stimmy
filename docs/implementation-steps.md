@@ -6260,3 +6260,15 @@ A ring of circles had a Curve view and a Place view, and Place held the ring's n
 How a shape is drawn has not changed: a shape is a kind of its own, not a path with settings.
 
 Checked: type check, tests (`test/layout-view.test.ts`), build; a ring, a circle, a curve, a grid, a row, a group and a sunflower on emulated phones at the drawer's three heights, on its side, at 320 px wide and on a desktop, laid out, taken back and undone. Not tried on a real phone.
+
+### Step 517: curves that land on the beat (the owner: "mock up a UI so that we can align our curves with tempo"; then, of `docs/mockups/tempo-curves.html`, "Build")
+
+A motion was played by a tap or a beat and began there, so its peak was always late by its own way up, and each was as long as it was whatever the tempo.
+
+- **A motion called on the beat** (`BEAT_CURVE`, `src/library/expressions/index.ts`; `docs/beat-plan.md`, Curves on the beat): a way up and a way home, each of three shapes, one moment of which falls on chosen beats of the bar. It leaves ahead of them. Data only: no primitive was added, only three curves, `arc`, `snap` and `drop`.
+- **Its view** (`web/ui/beat-curve.ts`): the curve over a bar, its moments dragged; the bar's halves or thirds under it to land on; the motions there were as starts; which moment lands; each way's shape and length; Natural speed, and Fit to tempo. At a phone's usual height the curve and its beats are in view and the rest a scroll away.
+- **It is linked as any motion is**: added in Motions under By itself, moving what is picked, or put in another's place on its card.
+
+In a scene of another bar than four, one is told in fours until it is first changed. No scene has one.
+
+Checked: type check, tests (`test/beat-curve.test.ts`), build, and in a headless browser at 390×844 and 320×568 and on a desktop at 1280×800: added to the circle, every control pressed, points dragged, undone, and kept after a reload. Not tried on a real phone.
