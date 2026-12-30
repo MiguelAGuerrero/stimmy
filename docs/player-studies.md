@@ -210,3 +210,22 @@ Held it is a shape, loose it is dust, fast it is light. None of the three is nam
 **The cloth**: the ground is folded, and seen only by the contours that cross it, so a contour uncovers what is there.
 
 **Checked** (`test/contours.test.ts`): the note is found again at a distance; arrival by distance alone; a chain ends by itself; left alone it keeps time, copies nothing and never goes off; three together is a hit and two is not; each rule does its own and nothing at none; the same playing gives the same. Tapping at random for a minute gave 1 to 7 hits, by how fast; before the rule was tightened it was 12, the most there could be. By touch on an emulated phone. **Not known**: sound, and speed on a real phone. **Lacking**: a crossing is seen but does not set anything off yet; the hit changes who has the beat and the colours, not the scene.
+
+**The owner on Contours** (30 December): "This is a step in the right direction. Now we just have to remove some of the opinionation on the look and feel and make it bare bones. So let's focus on simple fills and simple outlines. And then let's introduce some basic layouts."
+
+## Contours in layouts (step 598)
+
+`docs/mockups/contours-in-layouts.html`. The rules of Contours with nothing on them, in layouts.
+
+**The look** is two tones and one more. At rest a shape is an outline; it is filled from the middle as far as it sounds. A contour is two outlines, its front and its release, and a faint flat fill between. Where two lie over each other the place is filled in the third colour. A hit changes figure and ground about, outward from where it was. The cloth, the glow, the haze and the colours are gone.
+
+**The layouts** are Stimmy's own model (`docs/slots-plan.md`): rows and columns of slots, each a share of the room, filled by a shape or by another layout, a shape fitted to its room. Thirds, Row, Column, Cells and Nested, each a line of data. In Thirds the largest shape's slot is two thirds of each way, so its middle is where the thirds cross.
+
+**The rules act through the layout**, so the arrangement holds whatever they do:
+
+- **Push** (new; Stimmy has it, step 245): what is reached takes room, and its neighbours give it.
+- **Copy** divides the slot: it becomes a layout of two, the shape and its copy, for four bars, then is whole again. This is how a layout comes to be within a layout by itself.
+- **Turn** keeps a long shape as long as its room allows at that angle.
+- Carried to another slot, two shapes change places. A shape no longer stands just anywhere: when things meet is now set by the layout, who is in which slot, and Push.
+
+**Checked** (`test/contours-in-layouts.test.ts`): with every rule at its most, in all five layouts, tall and wide, no two rooms ever lie over each other and each shape ends in its own; Thirds; Push gives and gives back; Copy divides and heals; changing places; quiet when left alone. About 5 to 8 hits in a minute of playing all over. By touch on an emulated phone. **Not known**: sound, and speed on a real phone. **Lacking**: layouts are chosen, not made; a hit does not change the layout.

@@ -6149,3 +6149,7 @@ In `docs/mockups/notes-and-chords.html`: each voice holds its own note of the ch
 ### Step 597: Contours, a note sent out as an effect
 
 `docs/mockups/contours.html`: a component pulses, its attack, hold and release travel out as a contour in its own shape, and Answer, Cross, Turn and Copy act on contours, each by an amount; three arriving together is a hit. `docs/player-studies.md`, "Contours".
+
+### Step 598: Contours in layouts, bare
+
+`docs/mockups/contours-in-layouts.html`: the rules of step 597 in flat fills and plain outlines, on five basic layouts of slots after Stimmy's own, with Push, and Copy dividing a slot. `docs/player-studies.md`, "Contours in layouts".
