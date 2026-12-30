@@ -6137,3 +6137,7 @@ A playable study, not the app: `docs/mockups/notes-and-chords.html`. A note is i
 ### Step 594: The voices play the chord, and the view is composed
 
 In `docs/mockups/notes-and-chords.html`: each voice holds its own note of the chord from the start and nothing else plays it; the lead is kept on a crossing of the thirds by a camera that measures it, what answers across from it. `docs/player-studies.md`, "Notes and chords".
+
+### Step 595: Rules by which what is on the scene makes more of itself
+
+`docs/mockups/rules-that-produce.html`: Meet, Close, Grow and Split, worked out only from where a thing is, the same on circles, strokes, sheets and all three together; paid for in energy only a hand gives; the hand's step carried by what grows. It brings three experiments together. `docs/player-studies.md`, "Rules that produce".

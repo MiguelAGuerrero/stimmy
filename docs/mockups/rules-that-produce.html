@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rules that produce</title>
+<meta name="claude:search" content="Four rules by which what is on the scene makes more of itself, the same for circles, strokes, sheets and all of them together. What you play is carried by what grows.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!--
+  A study of rules that make things (docs/player-studies.md, step 595).
+  A thing is a place, a way it faces, a size, some energy, and a step: how the next one stands to it (a turn and a change of size). A material says one thing only: where a thing of it is (`body`, a few discs). Everything the rules need, its edge, whether two touch, whether there is room, is worked out from that.
+  Meet: two that touch make a third that touches both, as large as there is room for, with something of each.
+  Close: what others stand all the way round holds all of them, small, turned by its step.
+  Grow: with room beside it, a thing makes its next, by its step; then once more, the other way.
+  Split: with more energy than it can place, a thing is two, each the other's mirror.
+  All of it is paid for, on the beat: energy comes only from a hand, making costs, what is large is slow. So nothing starts by itself and nothing goes on for ever.
+  The hand gives energy and a step, and both travel along what has grown to where it is growing. So the form is a record of what was played.
+  "The model" reads no page: test/rules-that-produce.test.ts runs it.
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: #0c0a12; color: #f4eee6; font: 500 15px/1.2 system-ui, sans-serif; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+  button { font: inherit; color: inherit; border: 1px solid rgb(255 255 255 / .22); background: rgb(12 10 18 / .55); border-radius: 99px; min-height: 46px; padding: 0 16px; cursor: pointer; touch-action: manipulation; } button[aria-pressed="true"] { background: #f4eee6; color: #0c0a12; } button:focus-visible, canvas:focus-visible { outline: 2px solid #ffd9a0; outline-offset: 2px; } canvas:focus-visible { outline-offset: -3px; }
+  .row { position: fixed; left: 0; right: 0; display: flex; justify-content: center; gap: 8px; pointer-events: none; } .row button { pointer-events: auto; } #materials { top: calc(14px + env(safe-area-inset-top)); } #rules { bottom: calc(14px + env(safe-area-inset-bottom)); }
+  #rules button { position: relative; background: rgb(12 10 18 / .55); color: rgb(244 238 230 / .45); } #rules button[aria-pressed="true"] { color: #f4eee6; border-color: rgb(244 238 230 / .6); } #rules button::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; background: #ffd9a0; opacity: var(--lit, 0); mix-blend-mode: screen; pointer-events: none; }
+  #said { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; pointer-events: none; } #said[hidden] { display: none; }
+</style>
+</head>
+<body>
+<canvas id="sheet" tabindex="0" aria-label="Press a shape to give it energy; drag from it to say how what it makes will turn, and whether larger or smaller."></canvas>
+<div id="materials" class="row" role="group" aria-label="Material"></div><div id="rules" class="row" role="group" aria-label="Rules"></div><p id="said" hidden></p>
+<script>
+const { abs, min, max, exp, sin, cos, atan2, hypot, floor, sqrt, PI } = Math, clamp = (x, a, b) => max(a, min(b, x)), ease = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+
+// ---- the model. Lengths are in halves of the shorter side.
+const TICK = 0.3, LEAST = 0.028, MOST = 0.42, ALL = 460, COST = 0.045, FULL = 0.5, RULES = ["Grow", "Meet", "Split", "Close"];
+const CIRCLE = 0, STROKE = 1, SHEET = 2, half = (a) => a - 2 * PI * Math.round(a / (2 * PI));
+/** The one thing a material says: where a thing of it is, as discs [along it, across it, radius] in its own size. */
+const MATERIALS = [
+  { name: "Circles", body: () => [[0, 0, 1]] },
+  { name: "Strokes", body: (t) => [-1, -0.5, 0, 0.5, 1].map((x) => [x * 1.15, t.bend * (x * x - 0.4), 0.17 - 0.06 * abs(x)]) },
+  { name: "Sheets", body: (t) => [[-0.55 - 0.22 * t.bend, -0.22, 0.34], [0.55 - 0.22 * t.bend, -0.22, 0.34], [-0.55 + 0.22 * t.bend, 0.22, 0.34], [0.55 + 0.22 * t.bend, 0.22, 0.34]] },
+];
+const body = (t) => { const c = cos(t.a) * t.r, s = sin(t.a) * t.r; return MATERIALS[t.kind].body(t).map(([x, y, r]) => [t.x + x * c - y * s, t.y + x * s + y * c, r * t.r]); };
+/** How far it reaches one way from its place. */
+const edge = (t, way) => { const c = cos(way), s = sin(way); let far = 0; for (const [x, y, r] of t.body) far = max(far, (x - t.x) * c + (y - t.y) * s + r); return far; };
+/** How deep two are in each other, as a part of the smaller; less than nothing when apart. */
+const into = (t, u) => { if (hypot(t.x - u.x, t.y - u.y) > (t.r + u.r) * 1.45) return -1; let deep = -1; for (const [x, y, r] of t.body) for (const [p, q, s] of u.body) deep = max(deep, (r + s - hypot(x - p, y - q)) / (2 * min(r, s))); return deep; };
+function world() {
+  let S; const w = { on: [true, true, true, true], onMade: null };
+  const thing = (o) => { const t = { x: 0, y: 0, a: 0, r: 0.2, e: 0, turn: 0.5, scale: 0.88, bend: 0, kind: CIRCLE, tone: 0, made: 0, ready: 0, from: null, kids: [], gen: 0, at: S.now, id: ++S.ids, by: 0, hot: 0, ...o }; t.bend = clamp(t.turn * 0.45, -0.6, 0.6); t.body = body(t); return t; };
+  /** `set`: the material of each of the three it begins with. */
+  w.begin = (set = [0, 0, 0], wide = [1, 2]) => { S = w.S = { now: 0, tick: -1, wide, all: [], ids: 0, by: [0, 0, 0, 0], cam: [0, 0], zoom: 0.9, side: 1, hands: [], full: new Set() }; for (const [i, o] of [{ x: -0.12, y: 0.16, a: 0.9, r: 0.30, turn: 0.46, scale: 0.90, tone: 0 }, { x: 0.46, y: -0.24, a: -0.5, r: 0.17, turn: -0.62, scale: 0.90, tone: 0.5 }, { x: -0.34, y: -0.42, a: 3.6, r: 0.095, turn: 0.34, scale: 0.985, tone: 1 }].entries()) S.all.push(thing({ ...o, kind: set[i] })); S.cam = [...middle().at]; };
+  const near = (p, less = 0.02) => { let best = null, d = Infinity; for (const t of S.all) for (const [x, y, r] of t.body) { const q = hypot(x - p[0], y - p[1]) - r - less * (t.made < 2); if (q < d) { d = q; best = t; } } return best; };
+  w.near = near;
+  // A hand on a thing pours energy into it, and says by where it is drawn how the next is to stand to it.
+  w.down = (p) => { const t = near(p); const h = { t, p: [...p], from: [...p], drawn: false }; give(t, 0.34); S.hands.push(h); return h; }; w.move = (h, p) => { h.p = [...p]; const x = p[0] - h.from[0], y = p[1] - h.from[1], long = hypot(x, y); if (long > 0.07) { h.drawn = true; h.t.turn = clamp(half(atan2(y, x) - h.t.a), -1.9, 1.9); h.t.scale = clamp(0.70 + long * 0.62, 0.74, 1.12); h.t.told = true; } }; w.up = (h) => { const i = S.hands.indexOf(h); if (i >= 0) S.hands.splice(i, 1); };
+  const give = (t, much, as) => { t.e = min(t.e + much, 2.2); t.hot = min(1.4, t.hot + much * 1.6); t.done = false; if (as) { t.turn = as.turn; t.scale = as.scale; t.told = true; } };
+  /** How it is to turn is in its colour too: one way warmer, the other cooler. */
+  const hue = (tone, turn) => clamp(tone - turn * 0.11, 0, 1.5);
+  /** The next of a thing, by its step, touching it. */
+  const nextOf = (t, turn, o = {}) => { const way = t.a + turn, n = thing({ a: way, r: clamp(t.r * t.scale, LEAST, MOST), turn, scale: t.scale, kind: t.kind, tone: hue(t.tone, turn), gen: t.gen + 1, from: t, ...o }), at = (h) => { n.x = t.x + cos(way) * h; n.y = t.y + sin(way) * h; n.body = body(n); return into(n, t); }; let lo = 0, hi = (t.r + n.r) * 1.5; for (let i = 0; i < 9; i++) { const h = (lo + hi) / 2; at(h) > 0.02 ? lo = h : hi = h; } at(hi); return n; };
+  /** What it would stand on, the deepest first. Its own maker does not count, nor what that made beside it. */
+  const blocked = (n, but) => { let who = null, deep = 0.12; for (const u of S.all) { if (but.includes(u)) continue; const d = into(n, u); if (d > deep) { deep = d; who = u; } } return who; };
+  /** Whether what is beside it leaves no way out wider than a third of a turn. */
+  const round = (t, by) => { const a = by.map((u) => atan2(u.y - t.y, u.x - t.x)).sort((a, b) => a - b); return a.every((x, i) => (i + 1 < a.length ? a[i + 1] : a[0] + 2 * PI) - x < 1.75); };
+  /** A third for it and one of those beside it: the largest that touches both and stands on nothing. */
+  function third(t, by) { let best = null; for (const u of by) for (const s of [1, -1]) { const key = min(t.id, u.id) + ":" + max(t.id, u.id) + ":" + (t.id < u.id ? s : -s); if (S.full.has(key) || t.within || u.within) continue; const dx = u.x - t.x, dy = u.y - t.y, d = hypot(dx, dy) || 1, nx = -dy / d * s, ny = dx / d * s; let r = clamp(sqrt(t.r * u.r) * sqrt(t.scale * u.scale), LEAST, MOST), put = null;
+      for (; r > LEAST && !put; r *= 0.8) { const a = atan2(sin(t.a) + sin(u.a), cos(t.a) + cos(u.a)) + (t.turn + u.turn) / 2 * s, n = thing({ a, r, turn: clamp((t.turn + u.turn) / 2 * s || 0.3, -1.9, 1.9), scale: clamp(sqrt(t.scale * u.scale), 0.74, 1.12), kind: S.ids % 2 ? t.kind : u.kind, tone: hue((t.tone * t.r + u.tone * u.r) / (t.r + u.r), (t.turn + u.turn) / 2), gen: max(t.gen, u.gen) + 1, from: t }); const k = t.r / (t.r + u.r), put0 = (h) => { n.x = t.x + dx * k + nx * h; n.y = t.y + dy * k + ny * h; n.body = body(n); return max(into(n, t), into(n, u)); }; let lo = 0, hi = (t.r + u.r + r) * 1.5; for (let i = 0; i < 9; i++) { const h = (lo + hi) / 2; put0(h) > 0.02 ? lo = h : hi = h; } put0(hi); if (!S.all.some((o) => o !== t && o !== u && !o.gone && !o.within && into(n, o) > 0.05)) put = n; }
+      if (!put) { S.full.add(key); continue; } if (!best || put.r > best.t.r) best = { t: put, of: [u], key }; } if (best) S.full.add(best.key); return best; }
+  function put(n, rule, e) { n.e = e; n.hot = 0.5 + min(0.6, e); n.by = rule; n.ready = S.tick + rest(n); S.all.push(n); n.from?.kids.push(n); S.by[rule]++; w.onMade?.(n, rule); }
+  const rest = (t) => (t.r > 0.2 ? 4 : t.r > 0.1 ? 2 : 1); // What is large is slow.
+  function beat() {
+    const going = S.all.filter((t) => t.e > COST && t.ready <= S.tick).sort((a, b) => b.e - a.e || a.id - b.id); let made = 0;
+    for (const t of going) { if (made > 11 || S.all.length >= ALL) break; if (t.gone) continue;
+      const by = S.all.filter((u) => u !== t && !u.gone && into(t, u) > -0.12);
+      // Meet: two that touch make a third that touches both, as large as there is room for, with something of each.
+      if (w.on[1]) { const n = third(t, by); if (n) { const [u] = n.of, e = (t.e - COST) * 0.42; t.e -= e + COST; n.t.kin = [t.id, u.id]; put(n.t, 1, e); give(u, t.e * 0.35); t.e *= 0.65; t.ready = S.tick + rest(t); made++; continue; } }
+      // Close: what others stand all the way round holds all of them, small, turned as it was played.
+      if (w.on[3] && !t.shut && !t.within && t.r > LEAST * 2.4 && by.length > 3 && round(t, by)) { t.shut = true; const all = by.filter((u) => !u.within), k = min(...all.map((u) => { const way = atan2(u.y - t.y, u.x - t.x) + t.turn; return edge(t, way) * 0.9 / (hypot(u.x - t.x, u.y - t.y) + edge(u, way - t.turn)); })), e = (t.e - COST) * 0.7 / all.length, c = cos(t.turn) * k, z = sin(t.turn) * k; for (const u of all) { const dx = u.x - t.x, dy = u.y - t.y; if (u.r * k < LEAST * 0.25) continue; const n = thing({ x: t.x + dx * c - dy * z, y: t.y + dx * z + dy * c, a: u.a + t.turn, r: u.r * k, turn: u.turn, scale: u.scale, kind: u.kind, tone: abs(u.tone - t.tone) < 0.3 ? (t.tone + 0.55) % 1.5 : u.tone, gen: t.gen + 1, from: t }); n.within = t.id; put(n, 3, e); made++; } t.e *= 0.3; t.ready = S.tick + rest(t); continue; }
+      // Grow: with room beside it, it makes its next, by its step; then once more, the other way.
+      if (w.on[0] && t.made < 2 && !t.within) { const n = nextOf(t, t.made ? -t.turn : t.turn); t.made++; t.done = false; t.ready = S.tick + rest(t); if (n.r > LEAST && !blocked(n, [t])) { const e = (t.e - COST) * 0.55; t.e -= e + COST; put(n, 0, e); made++; } continue; }
+      // Split: more than it can hold, with nowhere beside it to put it, it is two, where it was, each the other's mirror.
+      if (w.on[2] && !t.within && t.e > FULL && t.r * 0.5 > LEAST) { const r = t.r * 0.5, e = (t.e - COST) / 2, two = [1, -1].map((s) => { const n = thing({ a: t.a + 0.55 * s, r, turn: (abs(t.turn) || 0.3) * s, scale: t.scale, kind: t.kind, tone: t.tone, gen: t.gen + 1, from: t.from }), d = t.r * 0.5 * s; n.x = t.x - sin(t.a) * d; n.y = t.y + cos(t.a) * d; n.body = body(n); return n; }); t.gone = true; S.all = S.all.filter((u) => u.within !== t.id); for (const k of t.kids) k.from = two[0]; two[0].kids.push(...t.kids); for (const n of two) put(n, 2, e); made += 2; continue; }
+      // With nothing left to make, it hands on what it has, and how it was played, to what is beside it with the most room.
+      const to = by.filter((u) => !u.within && !u.done).sort((a, b) => a.made - b.made || b.id - a.id).slice(0, 2); for (const u of to) give(u, t.e * 0.92 / to.length, t.told ? t : null); if (!to.length) t.done = true; t.e = 0; t.told = false; t.ready = S.tick + 1; }
+    S.all = S.all.filter((t) => !t.gone);
+    // Full, what was made long ago and holds nothing gives its place.
+    if (S.all.length > ALL * 0.92) { const old = S.all.filter((t) => t.e < COST && !t.kids.some((k) => !k.gone) && t.gen > 0).sort((a, b) => a.at - b.at).slice(0, 14); for (const t of old) { t.gone = true; if (t.from) t.from.kids = t.from.kids.filter((k) => k !== t); } S.all = S.all.filter((t) => !t.gone); }
+  }
+  /** Where what is going on is, and the edges of all there is. */
+  function middle() { let m = 0, x = 0, y = 0; for (const t of S.all) { const k = t.r * t.r * (0.12 + 3 * t.hot); m += k; x += t.x * k; y += t.y * k; } const low = [Infinity, Infinity], high = [-Infinity, -Infinity]; for (const t of S.all) if (!t.within) for (const [x, y, r] of t.body) { low[0] = min(low[0], x - r); high[0] = max(high[0], x + r); low[1] = min(low[1], y - r); high[1] = max(high[1], y + r); } return { at: [x / m, y / m], low, high }; }
+  w.middle = middle;
+  w.step = (dt) => { S.now += dt; for (const h of S.hands) { if (h.t.gone) h.t = near(h.from); give(h.t, dt * 0.42); } for (const t of S.all) t.hot *= exp(-dt * 1.5); const k = floor(S.now / TICK + 1e-6); if (k !== S.tick) { S.tick = k; beat(); }
+    // The view: what is going on, on a crossing of the thirds, and the most of it in the frame.
+    if (!S.hands.length) { const to = (x, y, k) => x + (y - x) * (1 - exp(-dt * k)), { at, low, high } = middle(), room = [S.wide[0] - 0.08, S.wide[1] - 0.34], z = clamp(min(...[0, 1].map((j) => room[j] * 2 / (high[j] - low[j]))), 0.15, 1.05); S.zoom = to(S.zoom, z, 0.9); S.cam = [0, 1].map((j) => { const third = (j ? -1 : 1) * S.wide[j] / 3 / S.zoom * (at[j] < (low[j] + high[j]) / 2 ? -1 : 1) * (j ? -1 : 1), a = high[j] - room[j] / S.zoom, b = low[j] + room[j] / S.zoom; return to(S.cam[j], a > b ? (a + b) / 2 : clamp(at[j] - third, a, b), 0.9); }); } };
+  return w;
+}
+
+// ---- the picture
+const $ = (id) => document.getElementById(id), sheet = $("sheet"), gl = sheet.getContext("webgl", { antialias: false, alpha: false, preserveDrawingBuffer: true }), still = matchMedia("(prefers-reduced-motion: reduce)");
+const HEAD = `precision highp float; float h1(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y); }
+vec3 tint(float t){ vec3 a = vec3(.86, .16, .13), b = vec3(.96, .58, .20), c = vec3(.10, .42, .62), d = vec3(.60, .36, .78); return t < .5 ? mix(a, b, t * 2.) : t < 1. ? mix(b, c, t * 2. - 1.) : mix(c, d, min(1., t * 2. - 2.)); }\n`;
+const GROUND = ["attribute vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }", `${HEAD}uniform vec2 R; uniform vec4 view; uniform vec3 lit; void main(){ vec2 e = (gl_FragCoord.xy * 2. - R) / min(R.x, R.y), p = view.xy + e / view.z; float d = length(p - lit.xy) * view.z, k = exp(-d * d * .55), g = n2(p * 3.) * .5 + n2(p * 9.) * .3; vec3 c = mix(vec3(.006, .007, .018), vec3(.040, .030, .062), k * (.6 + .5 * lit.z)) * (.8 + .35 * g); vec2 v = (gl_FragCoord.xy * 2. - R) / R; c *= 1. - .3 * dot(v, v) * .5; c = pow(c, vec3(.4545)); gl_FragColor = vec4(c + (h1(gl_FragCoord.xy) - .5) * .02, 1.); }`];
+// A thing: x, y, size, facing; its corner; material, bend, tone, heat; shade or body, opacity.
+const THING = ["attribute vec4 a; attribute vec2 e; attribute vec4 m; attribute vec2 o; uniform vec4 view; uniform vec2 U; varying vec2 q, w; varying vec4 M; varying vec3 O; void main(){ q = e * 1.75; M = m; float c = cos(a.w), s = sin(a.w); vec2 p = a.xy + mat2(c, s, -s, c) * q * a.z + (o.x > .5 ? vec2(.10, -.16) * a.z : vec2(0.)); w = vec2(c, s); O = vec3(o, a.z * view.z); gl_Position = vec4((p - view.xy) * view.z / U, 0., 1.); }",
+`${HEAD}varying vec2 q, w; varying vec4 M; varying vec3 O; uniform float px; uniform vec3 lit;
+float shape(vec2 p){ if (M.x < .5) return length(p) - 1.; if (M.x < 1.5) { float x = clamp(p.x / 1.15, -1., 1.); vec2 on = vec2(x * 1.15, M.y * (x * x - .4)); return length(p - on) * .96 - (.17 - .06 * abs(x)); } vec2 b = vec2(p.x - M.y * p.y, p.y); vec2 d = abs(b) - vec2(.80, .47); return length(max(d, 0.)) + min(max(d.x, d.y), 0.) - .09; }
+void main(){ float d = shape(q), one = px / O.z; if (O.x > .5) { gl_FragColor = vec4(0., 0., 0., (1. - smoothstep(-.30, .42, d)) * .50 * O.y); return; }
+  float a = 1. - smoothstep(-one, one, d); vec2 g = vec2(shape(q + vec2(.02, 0.)) - d, shape(q + vec2(0., .02)) - d) / .02; vec2 n = vec2(w.x * g.x - w.y * g.y, w.y * g.x + w.x * g.y), L = normalize(vec2(-.55, .83)); float deep = M.x > .5 && M.x < 1.5 ? .16 : M.x > 1.5 ? .5 : 1., in1 = clamp(-d / deep, 0., 1.), rim = 1. - smoothstep(0., .34, in1), up = dot(n, L);
+  // Coloured along the way it faces, from its shade to its light, so that how things stand to one another is seen.
+  float to = clamp(.5 + .5 * q.x / 1.05, 0., 1.), g1 = n2(q * 5. + M.z * 40.); vec3 t = tint(M.z), c = mix(t * t * .16, t * 1.15 + vec3(.10, .06, .02), pow(to, 1.7)); c *= .84 + .3 * g1; c += (t + vec3(.5, .4, .28)) * .55 * rim * rim * max(up, 0.);
+  c += (t * 1.6 + vec3(.55, .34, .16)) * M.w * (.12 + 1.1 * pow(1. - in1, 3.)); c = c / (1. + c * .5) * 1.4; gl_FragColor = vec4(pow(max(c, 0.), vec3(.4545)), 1.) * a * O.y; }`];
+let kit = null; const w = world(); const wideNow = () => { const a = sheet.clientWidth, b = sheet.clientHeight, u = min(a, b); return [a / u, b / u]; }, CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]], WIDE = 12;
+function ready() { const make = ([v, f]) => { const p = gl.createProgram(); for (const [k, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const o = gl.createShader(k); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); gl.attachShader(p, o); } ["a", "e", "m", "o"].forEach((n, i) => gl.bindAttribLocation(p, i, n)); gl.linkProgram(p); const at = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; at[n] = gl.getUniformLocation(p, n); } return { p, at }; }; const all = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, all); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); kit = { ground: make(GROUND), thing: make(THING), all, some: gl.createBuffer(), data: new Float32Array((ALL + 40) * 2 * 6 * WIDE) }; }
+if (gl) { ready(); sheet.addEventListener("webglcontextlost", (e) => { e.preventDefault(); kit = null; }); sheet.addEventListener("webglcontextrestored", ready); } else { $("said").hidden = false; $("said").textContent = "This browser can't draw this picture (no WebGL)."; }
+let glow = [0, 0, 0]; const shown = (t) => { const g = w.S.now - t.at; return still.matches ? min(1, g * 6) : g > 1.2 ? 1 : 1 - exp(-g * 9) * cos(g * 13); }; // It arrives a little past its size, and settles.
+function draw() {
+  if (!kit) return; const S = w.S, q = min(2, devicePixelRatio || 1), W = Math.round(sheet.clientWidth * q), H = Math.round(sheet.clientHeight * q), u = min(W, H); if (sheet.width !== W || sheet.height !== H) { sheet.width = W; sheet.height = H; } gl.viewport(0, 0, W, H); gl.disable(gl.BLEND); gl.useProgram(kit.ground.p); const { at } = w.middle(), hot = min(1, S.all.reduce((m, t) => m + t.hot, 0) / 4); glow = glow.map((x, i) => x + ([...at, hot][i] - x) * 0.08);
+  const view = [S.cam[0], S.cam[1], S.zoom, 0]; gl.uniform2f(kit.ground.at.R, W, H); gl.uniform4f(kit.ground.at.view, ...view); gl.uniform3f(kit.ground.at.lit, ...glow); gl.bindBuffer(gl.ARRAY_BUFFER, kit.all); for (const i of [1, 2, 3]) gl.disableVertexAttribArray(i); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  // Large beneath small, each with its shade.
+  const D = kit.data; let i = 0; for (const t of [...S.all].sort((a, b) => !!a.within - !!b.within || b.r - a.r || a.id - b.id)) { const r = t.r * max(0.01, shown(t)) * (1 + 0.10 * min(1, t.hot) * (still.matches ? 0 : 1)); for (const o of [1, 0]) for (const [x, y] of CORNERS) { D[i++] = t.x; D[i++] = t.y; D[i++] = r; D[i++] = t.a; D[i++] = x; D[i++] = y; D[i++] = t.kind; D[i++] = t.bend; D[i++] = t.tone; D[i++] = min(1.2, t.hot); D[i++] = o; D[i++] = 1; } }
+  gl.useProgram(kit.thing.p); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindBuffer(gl.ARRAY_BUFFER, kit.some); gl.bufferData(gl.ARRAY_BUFFER, D.subarray(0, i), gl.DYNAMIC_DRAW); [[4, 0], [2, 4], [4, 6], [2, 10]].forEach(([n, from], k) => { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, n, gl.FLOAT, false, WIDE * 4, from * 4); }); gl.uniform4f(kit.thing.at.view, ...view); gl.uniform2f(kit.thing.at.U, W / u, H / u); gl.uniform1f(kit.thing.at.px, 2 / u); gl.drawArrays(gl.TRIANGLES, 0, i / WIDE);
+}
+
+// ---- the hand
+const fingers = new Map(), spot = (e) => { const r = sheet.getBoundingClientRect(), u = 2 / min(r.width, r.height) / w.S.zoom; return [(e.clientX - r.left - r.width / 2) * u + w.S.cam[0], -(e.clientY - r.top - r.height / 2) * u + w.S.cam[1]]; };
+sheet.addEventListener("pointerdown", (e) => { if (e.button) return; e.preventDefault(); wake(); sheet.focus({ preventScroll: true }); try { sheet.setPointerCapture(e.pointerId); } catch { /* Goes on without. */ } fingers.set(e.pointerId, w.down(spot(e))); }); sheet.addEventListener("pointermove", (e) => { const h = fingers.get(e.pointerId); if (h) w.move(h, spot(e)); });
+const lift = (id) => { const h = fingers.get(id); if (h) { fingers.delete(id); w.up(h); } }; for (const n of ["pointerup", "pointercancel", "lostpointercapture"]) sheet.addEventListener(n, (e) => { lift(e.pointerId); audio?.resume(); }); addEventListener("blur", () => { for (const id of [...fingers.keys()]) lift(id); }); sheet.addEventListener("contextmenu", (e) => e.preventDefault());
+// By keys: the three it began with, or what stands nearest where they were, are 1, 2 and 3; arrows say the step.
+let typed = null; const says = { ArrowLeft: 1, ArrowRight: -1 }; addEventListener("keydown", (e) => { if ("123".includes(e.key) && !e.repeat) { wake(); typed = w.S.all[min(w.S.all.length - 1, +e.key - 1)]; const h = w.down([typed.x, typed.y]); setTimeout(() => w.up(h), 260); } else if (typed && e.key in says) { e.preventDefault(); typed.turn = clamp(typed.turn + says[e.key] * 0.2, -1.9, 1.9); typed.told = true; } });
+
+// ---- heard: each thing as it is made, large ones low; how it was made is how it sounds
+let audio = null, out, hall; const STEPS = [0, 2, 4, 7, 9], hz = (r) => { const n = Math.round(Math.log2(MOST / r) * 5), k = floor(n / 5); return 73.42 * 2 ** (k + STEPS[n - k * 5] / 12); };
+function wake() { if (audio) return audio.resume(); try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch { /* Not everywhere. */ } try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; } out = audio.createGain(); out.gain.value = 0.8; const c = audio.createDynamicsCompressor(); c.threshold.value = -18; c.ratio.value = 6; out.connect(c).connect(audio.destination); const n = audio.sampleRate * 2.6, tail = audio.createBuffer(2, n, audio.sampleRate); for (const j of [0, 1]) { const q = tail.getChannelData(j); for (let i = 0; i < n; i++) q[i] = (Math.random() * 2 - 1) * exp(-i / audio.sampleRate * 2.3) * 0.4; } const room = audio.createConvolver(); room.buffer = tail; hall = audio.createGain(); hall.gain.value = 0.4; hall.connect(room).connect(out); audio.resume(); }
+const note = (f, when, long, much, type) => { const o = audio.createOscillator(), g = audio.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(much, when + 0.006); g.gain.exponentialRampToValueAtTime(1e-4, when + long); o.connect(g); g.connect(out); g.connect(hall); o.start(when); o.stop(when + long + 0.05); };
+let loud = 0, lit = [0, 0, 0, 0]; w.onMade = (t, rule) => { lit[rule] = 1; if (!audio || loud > 4) return; loud++; const at = audio.currentTime + 0.012 + loud * 0.006, f = hz(t.r), long = 0.25 + t.r * 5; if (rule === 0) note(f, at, long, 0.16, t.r > 0.12 ? "sine" : "triangle"); else if (rule === 1) { note(f, at, long * 1.4, 0.13, "triangle"); note(f * 1.5, at + 0.02, long * 1.4, 0.08, "sine"); } else if (rule === 2) note(f / 2, at, 0.5, 0.26, "sine"); else for (const k of [1, 1.25, 1.5, 2]) note(110 * k, at, 2.6, 0.10, "triangle"); };
+
+// ---- the page
+const SETS = [["Circles", [0, 0, 0]], ["Strokes", [1, 1, 1]], ["Sheets", [2, 2, 2]], ["All three", [0, 1, 2]]]; let set = 0; const on = (el, v) => el.setAttribute("aria-pressed", String(v));
+const tabs = SETS.map(([name, kinds], i) => { const el = document.createElement("button"); el.type = "button"; el.textContent = name; el.addEventListener("click", () => { set = i; fingers.clear(); w.begin(kinds, wideNow()); tabs.forEach((x, k) => on(x, k === i)); }); $("materials").append(el); on(el, !i); return el; }); // Pressed again, it begins again.
+const rules = RULES.map((name, i) => { const el = document.createElement("button"); el.type = "button"; el.textContent = name; on(el, true); el.addEventListener("click", () => { w.on[i] = !w.on[i]; on(el, w.on[i]); }); $("rules").append(el); return el; });
+let last = 0, held = false; function tick(dt) { w.S.wide = wideNow(); loud = 0; w.step(dt); } function frame(now) { const gone = min(0.05, (now - last) / 1000); last = now; if (!held) { tick(gone); draw(); lit = lit.map((x, i) => { rules[i].style.setProperty("--lit", (x * 0.5).toFixed(2)); return x * exp(-gone * 5); }); } requestAnimationFrame(frame); }
+document.addEventListener("visibilitychange", () => { if (audio) document.hidden ? audio.suspend() : audio.resume(); }); w.begin(SETS[0][1], wideNow()); requestAnimationFrame(frame); window.study = { w, tick, draw, SETS, hold: (v) => { held = v; }, hear: () => audio }; // For checking it from outside.
+</script>
+</body>
+</html>

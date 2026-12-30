@@ -157,3 +157,20 @@ The only felt difference was autoplay. Composition means the placement of the th
 - **The view is always composed.** What leads (dust or smoke) is on a crossing of the thirds, the other across from it and smaller, smoke lying along the line of the thirds, the current leading to the focal point. The camera measures what is there, not what was meant, and comes as near as it can with none of the lead cut off. Each drop takes another crossing.
 
 **Checked**: over 45 s of playing, phone and wide, dust or smoke leading, outside the 3.5 s after a drop: the lead within 4% of its crossing, about 1% of the dust off the edge, the other across from it all the time. Without a hand the voices sing and nothing builds, is made or goes off.
+
+**The owner on this** (30 December): "As a cinematic, this is getting closer", but nothing is produced. Their proposal: "Rules define interactions between components on the scene that produce more components in interesting ways. The rules should be basic enough where they can be applied across a wide variety of compositing conditions." And to bring what the other experiments found together; the production work is here from now on.
+
+## Rules that produce (step 595)
+
+`docs/mockups/rules-that-produce.html`. What the three experiments agreed on: the material, the rules and the starting state are three things kept apart; rules of time carry over to any material, rules of space do once "touches" and "room" are worked out for it; and each stopped at the same place, where what an interaction made could not interact again.
+
+So a material says one thing: where a thing of it is, as a few discs. Every rule is worked out from that, and none names a material.
+
+- **Meet**: two that touch make a third that touches both, as large as there is room for, with something of each. The third touches both, so there are two new meetings: this is the chain.
+- **Close**: what others stand all the way round holds all of them, small, turned by its step.
+- **Grow**: with room beside it, a thing makes its next, by its step.
+- **Split**: with more energy than it can place, a thing is two, mirrored.
+- **What limits them**: energy comes only from a hand; making costs; what is large is slow; nothing is made where there is no room.
+- **The hand**: held, it gives energy; dragged from a thing, it says the step (which way the next turns, larger or smaller), and that travels with the energy. The turn is in the colour too.
+
+**Checked** (`test/rules-that-produce.test.ts`): circles, strokes, sheets, the three together, and a cross written in the test that the page never met, all make more by the same rules, most of it by Meet; nothing is made without a hand; one press ends in 3 to 5 s with about 30 things; the same play gives the same picture; one drag changed at the start leaves 1 to 9% in the same places over three minutes; the view keeps all of it in the frame. By touch on an emulated phone. **Not known**: how it sounds, how fast it draws on a real phone, whether what grew is felt to come from what was played. **Lacking**: anything that takes away, so after a minute or so strokes and sheets are nearly full and change slowly; one light and one way of drawing, no blending; no build-up and drop.
