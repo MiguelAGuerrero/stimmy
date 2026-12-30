@@ -64,3 +64,23 @@ Flashing: with the pitches shaken hard for 20 s, the worst block of a 16 by 20 g
 "Shows through" and "On the bar" can be switched off, to feel what each is worth.
 
 **Checked** (`test/ways-through.test.ts`): all six crossings go where they should, within a fiftieth of a second of a bar; a shape passed through goes nowhere; the line never jumps as it crosses; a restless hand breaks nothing. Two crossings were made by touch on an emulated phone. **Not known**: how it feels, how it runs on a real phone, how it sounds, and whether anyone finds a way without being told. The three scenes were made for one line by one hand, so it doesn't show that scenes made apart could share one.
+
+### What the owner found
+
+The trigger worked: "it felt like I caused it". The range of expression was "very low": no score could be played over it, the visual grammar was not in it, and "none of these three scenes are individual voices. They seem like completely separate contexts."
+
+## Voices on one line (step 544)
+
+`docs/mockups/voices-on-one-line.html`. Cloth, light and liquid stop being three places and become three voices in one picture. What were the three scenes are contexts: level, ring and upright now change the colours, the layout and the part of the score, and the voices go on through.
+
+- **One way to play, three voices.** Along the line is pitch, away from it is strength, the far side is another tone, and how long is how long. Cloth (bass) gathers its folds. Light (tune) lifts the line, with strands standing out from it. Liquid (rhythm) lets fall drops, which roll when held.
+- **They change one another in the picture**: the light moves the folds and lights them, the liquid bends both, the cloth is what both are seen on.
+- **A score** of 24 bars, played by the same moves a hand makes. Level sets out, the ring builds and leaves a breath, upright lands. A hand takes one voice from it and leaves the others.
+- **Knobs**, three a voice, for what it is like, apart from how it is played.
+- **A rule**: enough drops in one place, and on the next beat the light leaps up there, then rests eight beats. How many is a knob.
+- **Keep** repeats what was played every four bars, in whichever context comes.
+- **Two fingers** are the line's ends, and bend it to another context as in Ways through.
+
+Against the grammar's rules, from stills: **one lead** holds (the line is brightest; the voice in hand comes forward), least surely in the upright part's loudest bars, where lit folds stand beside it; **one direction** holds, everything measured from the line; **room**: the cloth dims for the others and steps back inside a ring; **one material** in colour and light; **one pulse** by the score, though what a hand plays is not moved to the beat; **one clear difference** is each voice's own kind of motion.
+
+**Checked** (`test/voices-on-one-line.test.ts`): every note of the score is one a hand can play; left alone it plays whole and changes on its bars; a hand stills its own voice only; takes come round through two changes of context; the rule fires for gathered drops and not for spread ones. By touch on an emulated phone: all three voices, a slide, Keep, the rule, a pinch to the ring and a turn to upright. **Not known**: how it feels and sounds, how it runs on a real phone, whether two fingers are found, and whether more than three voices would hold.

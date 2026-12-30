@@ -6113,3 +6113,7 @@ Checked: type check, `test/bent-by-each-other.test.ts`, and played by touch in a
 ### Step 543: Ways through, alignment as the trigger for a transition
 
 The owner's principle: scenes change through what they share, and the player sets one up for it. A playable study, not the app: `docs/mockups/ways-through.html`, three scenes (cloth, light, liquid) round one line. Level, a ring or upright, the line's shape chooses which scene opens on the next bar. What it does and what is not known: `docs/player-studies.md`, "Ways through". Tests: `test/ways-through.test.ts`.
+
+### Step 544: Voices on one line, three voices and a score in one picture
+
+After the owner's verdict on step 543 (the trigger works; no range, no voices, no score). A playable study, not the app: `docs/mockups/voices-on-one-line.html`. Cloth, light and liquid are voices along one line, each played by the same touch and by a score, with knobs, a rule that fires when drops gather, and takes that repeat; the line's shape is the context they play in. `docs/player-studies.md`, "Voices on one line". Tests: `test/voices-on-one-line.test.ts`.
