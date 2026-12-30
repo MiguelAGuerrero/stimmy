@@ -6165,3 +6165,7 @@ The owner doubted that a trigger was missing, and was right: `test/arrival.test.
 ### Step 601: One score, any shape
 
 `docs/mockups/one-shape-score.html`: the elements of the visual grammar as ways energy goes into One shape, each alone and in a score that is only touches, over a drum line; the rules moved from the shape to the slot, and tried with two layouts and four shapes. `docs/player-studies.md`, "One score, any shape", with what Stimmy's layouts pass down today. Tests in `test/one-shape-score.test.ts`. The app is unchanged.
+
+### Step 602: The rules as a module in a radial scene
+
+`docs/mockups/radial-module.html`: the rules of step 601 put over chosen parts of a radial design, together, in turn or joined, with a score that casts its rings. `docs/player-studies.md`, "The rules as a module, in a scene". Tests in `test/radial-module.test.ts`. The app is unchanged.

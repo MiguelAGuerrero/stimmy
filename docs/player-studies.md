@@ -317,3 +317,16 @@ The rules were moved from the triangle to the slot. The triangle's own results d
 | A slot that divides and closes as it is played | No: a count is fixed when the scene is made |
 
 From the case studies thread, which ran One shape's model: a contour's arrival has nothing to do with the beat, so over drums its notes sound loose. Here the picture is left as it was and the echoes' notes wait for the next sixteenth, the three loudest of each. And the cut gives the pitch: at 1 : √2 the two pieces are a third and two thirds of what was cut, so with a note as high as its piece is small, each cut goes up a fifth, with an octave between twins. Used in Triangles. Not taken up: one piece per sixteenth for the picture itself, which would make a drop easier to set up.
+
+## The rules as a module, in a scene (step 602)
+
+**The owner**: "Imagine this as a module, and I have something like a radial design, and I wanted to select parts of the radial design to apply this module over. What would that look like?... the whole point is to apply these VFX and set up scenes for which they make sense and provide a sense of satisfaction in composition. This is the instrumentality in choreography."
+
+`docs/mockups/radial-module.html`: a core of 6, 12 petals and a rim of 24.
+
+- **What a module asks of its host**: which parts, how large each is, which lie side by side, and where a point of a part is drawn. The rules are as they were; only their edges are bent round.
+- **What it gives back**: the tones in each part, and one event, the drop. The design answers that by swinging its rings.
+- **The design keeps rules of its own**: a part not chosen turns its ring when dragged, and the module rides along.
+- **How several parts take one module**: Together (a touch in one is the same touch in all), In turn (once round in a bar), Joined (one module over all; a contour goes from part to part). Together looks the most composed on a radial design, as whatever is done is done by the whole of it; Joined the most local.
+- **Choreography is casting**: each ring has a part to play, by where it stands. The innermost keeps the pulse, the middle has the riff and the held note, the outermost builds, and the drop is everyone's. So the whole has a lead, an answer and a ground at every moment, whichever parts are chosen.
+- Stimmy has the choosing (a group's `where`) and the together and in turn (`reach`). It has no module put over what is chosen, and none of the joining.
