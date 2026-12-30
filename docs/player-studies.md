@@ -192,3 +192,21 @@ Held it is a shape, loose it is dust, fast it is light. None of the three is nam
 **The scene adds**: a focal point, a crossing of the thirds with room, that loose warm grains are drawn to; where the first shapes stand. **The hand**: on something held, it carries it; on nothing, it warms what is there and draws it in.
 
 **Checked** (`test/one-grain.test.ts`): circles, triangles, squares, a mix, and pentagons the page never offers; nothing happens untouched; crossing gives light and then new things held together; no grain made or lost; with no hand, heat and speed go down and it ends; the same touch does the same. By touch on an emulated phone. 1.3 ms a frame for the model here. **Not known**: sound, and speed on a real phone. **Lacking**: a zoom in where a shape is made inside another; fill, only outlines; the camera; a form in time.
+
+**The owner on One grain** (30 December): they could tell what came of what, but "there's a level of unpredictability that is a bit too chaotic"; mastery is "knowing how to set up the environment for which I will get my desired outcome". The hit when a configuration is met is what to lean into. What is produced should be an effect: a pulsar on the beat, its note being how far it pulses over attack, sustain and release, sending out a contour that other things in the scene take up, turn and answer, and contours that make something else of each other. Then: self-replication is "just one of many production rules", to be paired with rules that transform; the rules work on things that are fundamentally the same, so that each is predictable, and are tuned to give what emerges. **For later, not now**: layouts within layouts, which Stimmy has, whose slots these shapes fill, so that a template (the thirds, say) keeps the composition.
+
+## Contours (step 597)
+
+`docs/mockups/contours.html`. A note is sent out at one speed, so what is seen at a distance is the note as it was that long ago: attack, hold and release become the front, the body and the tail of a contour, in the shape of what sent it. There is one kind of thing travelling, whatever sent it, so rules on it can be put together. Each is on a dial, and does nothing at none:
+
+- **Answer**: what a contour comes to sends out its own, weaker, on the next quarter of a beat. A distance is a time: 0.8 is a beat.
+- **Cross**: two contours in one place leave light there.
+- **Turn**: a contour turns what it comes to, and so what that one sends.
+- **Copy**: a component reached by two at once leaves a smaller copy one beat's way on. It lives four bars and all the rules act on it.
+- **Hit**: three at one component within an eighth of a second, none of them faint, and it goes off, and has the beat from then on.
+
+**The hand**: what is touched sounds for as long as it is held and goes where it is taken; an empty place sounds too, and can be the third.
+
+**The cloth**: the ground is folded, and seen only by the contours that cross it, so a contour uncovers what is there.
+
+**Checked** (`test/contours.test.ts`): the note is found again at a distance; arrival by distance alone; a chain ends by itself; left alone it keeps time, copies nothing and never goes off; three together is a hit and two is not; each rule does its own and nothing at none; the same playing gives the same. Tapping at random for a minute gave 1 to 7 hits, by how fast; before the rule was tightened it was 12, the most there could be. By touch on an emulated phone. **Not known**: sound, and speed on a real phone. **Lacking**: a crossing is seen but does not set anything off yet; the hit changes who has the beat and the colours, not the scene.

@@ -6145,3 +6145,7 @@ In `docs/mockups/notes-and-chords.html`: each voice holds its own note of the ch
 ### Step 596: One grain, that shape, dust and light are all made of
 
 `docs/mockups/one-grain.html`: one primitive and one law of contact, heat and holding on, from which light, dust and new shapes follow with no rule that names them. `docs/player-studies.md`, "One grain".
+
+### Step 597: Contours, a note sent out as an effect
+
+`docs/mockups/contours.html`: a component pulses, its attack, hold and release travel out as a contour in its own shape, and Answer, Cross, Turn and Copy act on contours, each by an amount; three arriving together is a hit. `docs/player-studies.md`, "Contours".
