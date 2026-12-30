@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Where voices meet</title>
+<meta name="claude:search" content="Cloth, light and liquid as three voices of one abstract picture, composed round three points on a line of light. Each voice has a place it can be dragged to. Where two meet something of its own happens, and where all three meet the next scene opens.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!--
+  A study of composition: where voices meet, and why there (docs/player-studies.md, "Where voices meet"). It follows Voices on one line, whose voices shared a picture and met by accident.
+  One scale lies along the line for all three, so the same note is the same place, an octave or two apart. Three places of it are points: the voices' own in a scene, and where they meet.
+  Each voice has a seat. A phrase is four bars and is worked out from the seats: the light sets out from its own, lands with the cloth, lands with the liquid, and comes home; the others wind up to be there as it lands. So every meeting is prepared, and moving a seat moves it.
+  What two do where they meet is their own: light on cloth runs along the folds, light in liquid breaks into colours, liquid on cloth runs down the crease. All three at once is the most there is.
+  The picture has a background, a focal point and a foreground: the cloth, the meeting, and the liquid nearest the eye. The camera frames each meeting before it lands, on a crossing of the thirds, with room left on the side the phrase goes to next. While it travels the three slide apart; as it arrives they line up.
+  The two outer points lead on, each to another scene. Meetings there fill it; the scene beyond shows at the point; full, it opens from the point on a bar.
+  A drag plays the voice chosen, and where it is left is its new seat. "The model" reads no page: test/where-voices-meet.test.ts runs it.
+-->
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; min-width: 0; }
+  html, body { height: 100%; }
+  body { margin: 0; background: #0b0709; color: #f6ece0; font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; overscroll-behavior: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  #set { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: 6px; padding: 8px 8px calc(14px + env(safe-area-inset-bottom)); pointer-events: none; }
+  button { font: inherit; font-size: 15px; color: inherit; background: rgb(12 9 12 / .62); border: 1px solid rgb(246 236 224 / .3); border-radius: 23px; min-height: 46px; padding: 0 clamp(6px, 2.9vw, 17px); cursor: pointer; touch-action: manipulation; pointer-events: auto; }
+  button[aria-pressed=true] { background: #f6ece0; border-color: #f6ece0; color: #161014; }
+  #said { position: fixed; inset: auto 16px 50%; text-align: center; margin: 0; } [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid #f6ece0; outline-offset: 2px; } canvas:focus-visible { outline-offset: -3px; }
+  #go { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 0 34px; background: #f6ece0; color: #161014; border: 0; font-size: 17px; font-weight: 600; min-height: 52px; border-radius: 26px; }
+  #knobs { position: fixed; left: 50%; bottom: calc(70px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(420px, calc(100% - 16px)); display: grid; padding: 6px 16px; border-radius: 20px; background: rgb(12 9 12 / .62); }
+  #knobs label { display: grid; grid-template-columns: 5em 1fr; align-items: center; min-height: 44px; font-size: 15px; } #knobs input { width: 100%; height: 44px; margin: 0; accent-color: #f6ece0; touch-action: none; }
+  #set i { width: 1px; margin: 8px 2px; background: rgb(246 236 224 / .3); }
+</style>
+</head>
+<body>
+<canvas id="sheet" tabindex="0" role="application" aria-label="Three voices on one line of light. Drag to play the voice chosen and to move where it sits; two fingers bend the line."></canvas>
+<p id="said" role="status" hidden></p>
+<div id="knobs" hidden></div>
+<div id="set" role="group" aria-label="Your voice"></div>
+<button id="go" type="button">Play</button>
+<script>
+// ---- the model
+const { min, max, abs, sin, cos, exp, hypot, atan2, sqrt, PI, floor } = Math, TURN = PI * 2;
+const clamp = (v, a, b) => min(b, max(a, v)), ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+const BEAT = 60 / 90, BAR = BEAT * 4;
+// The line's shape is one place on a disc: how far out is how open it is (the middle a ring, the edge straight), and which way is which way it lies.
+const HOMES = [[[1, 0], [-1, 0]], [[0, 0]], [[0, 1], [0, -1]]], LEVEL = 0, RING = 1, UPRIGHT = 2;
+const DOOR = 0.2, NEAR = 0.82, KEPT = 0.35; // How near is there; from how far it shows; seconds it must stay.
+const nearest = (scene, v) => HOMES[scene].map((h) => ({ h, far: hypot(v[0] - h[0], v[1] - h[1]) })).reduce((a, b) => (b.far < a.far ? b : a));
+function line({ waits = true, shows = true } = {}) {
+  const m = { now: 0, waits, shows, scene: LEVEL, to: null, front: 0, v: [1, 0], dv: [0, 0], angle: 0, pull: null, kept: 0, armed: null, close: 0, door: RING, let: { at: -99, size: 0 }, crossed: [], idle: 0, turn: 0, degree: 0, own: null };
+  m.take = () => { m.pull = [...m.v]; m.idle = 0; m.own = null; };
+  m.move = (x, y) => { if (!m.pull) return; const r = hypot(x, y), k = r > 1 ? (1 + (1 - exp(-(r - 1) * 3)) * 0.1) / r : 1; m.pull = [x * k, y * k]; m.idle = 0; };
+  m.drop = () => { if (!m.pull) return; m.pull = null; if (m.armed === null && m.degree > 0.12) m.let = { at: m.now, size: min(1, m.degree) }; };
+  m.guide = (s) => { if (m.own || m.pull || m.to !== null) return; m.own = { s, from: [...m.v], at: m.now, h: nearest(s, m.v).h }; };
+  m.step = (dt, bar) => { // bar: which bar it is now, so whatever keeps time says when.
+    m.now += dt; m.idle = m.pull ? 0 : m.idle + dt;
+    const home = nearest(m.scene, m.v).h; let want = m.pull ?? (m.armed !== null ? nearest(m.armed, m.v).h : home), stiff = m.pull ? 11 : m.armed !== null ? 6 : 3.2;
+    if (m.own) { const f = ease((m.now - m.own.at) / (BAR * 0.9)); want = [0, 1].map((i) => m.own.from[i] + (m.own.h[i] - m.own.from[i]) * f); stiff = 5; }
+    if (m.pull) for (const s of [0, 1, 2]) { const n = nearest(s, m.pull); if (n.far < DOOR * 1.3) want = want.map((w, i) => w + (n.h[i] - w) * 0.75 * (1 - n.far / (DOOR * 1.3))); } // It settles into a shape it is near.
+    for (const i of [0, 1]) { m.dv[i] += (stiff * stiff * (want[i] - m.v[i]) - 1.8 * stiff * m.dv[i]) * dt; m.v[i] += m.dv[i] * dt; }
+    const r = hypot(...m.v); let off = atan2(m.v[1], m.v[0]) - m.angle; off -= TURN * Math.round(off / TURN); m.angle += off * (1 - exp(-dt * 40 * r * r)); // A ring lies no way, so it does not spin when it is passed through.
+    m.degree = nearest(m.scene, m.v).far;
+    const near = [0, 1, 2].filter((s) => s !== m.scene).map((s) => ({ s, far: nearest(s, m.v).far })).reduce((a, b) => (b.far < a.far ? b : a));
+    if (m.to === null) {
+      if (near.s !== m.door && m.close < 0.02) m.door = near.s;
+      const c = near.s === m.door ? clamp(1 - near.far / NEAR, 0, 1) ** 1.4 : 0; m.close += (c - m.close) * (1 - exp(-dt * 7));
+      m.kept = near.far < DOOR && near.s === m.door && (m.pull || m.own || m.armed !== null) ? m.kept + dt : 0;
+      if (m.kept > (m.waits ? KEPT : 0.12)) { if (m.armed === null) { m.armed = near.s; m.bar = bar; } } else if (m.pull) m.armed = null;
+      m.front = m.shows && !m.own ? 0.42 * m.close : 0;
+      if (m.armed !== null && (!m.waits || bar !== m.bar)) { m.to = m.armed; m.at = m.now; m.from = max(m.front, m.shown ?? 0); m.let = { at: m.now, size: 0.8 }; m.crossed.push({ from: m.scene, to: m.to, at: m.now }); m.last = m.scene; m.home = m.to; m.armed = null; m.own = null; m.idle = 0; m.under = m.scene; m.scene = m.to; if (m.pull) m.pull = [...nearest(m.scene, m.v).h]; }
+    } else { const f = (m.now - m.at) / BAR; m.front = m.from + 4.2 * (f * f * 0.75 + f * 0.25); m.close *= exp(-dt * 3); if (f >= 1) { m.to = null; m.front = 0; m.close = 0; m.kept = 0; m.door = (m.scene + 1) % 3; } }
+  };
+  // The scene beneath, the one showing round the line, and how far out it shows.
+  m.seen = () => (m.to === null ? { under: m.scene, over: m.door, front: m.front } : { under: m.under, over: m.to, front: m.front });
+  // The line as an arc: how sharply it bends, which way it lies, and where its middle is.
+  m.arc = () => { const r = min(1, hypot(...m.v)), half = PI * (1 - r) ** 0.8, k = max(1e-3, half / REACH), s = half < 1e-3 ? 1 : sin(half) / half; return { k, half, angle: m.angle, mid: -(1 - s) / k, open: r }; };
+  return m;
+}
+const REACH = 1.3; // Half the line's length, where 1 is half the shorter side.
+
+
+// A place on the line and off it, as a place on the sheet, and back. The same sums as in the picture.
+function place(a, s, h) { const f = a.k * s, x = sin(f) / a.k + sin(f) * h, y = -((1 - cos(f)) / a.k - cos(f) * h + a.mid), c = cos(a.angle), n = sin(a.angle); return [x * c - y * n, x * n + y * c]; }
+function read(a, p) { const c = cos(a.angle), n = sin(a.angle), x = p[0] * c + p[1] * n, y = p[0] * n - p[1] * c - a.mid, k = a.k, r2 = x * x + y * y, w = sqrt(max(0, 1 - 2 * k * y + k * k * r2)); return [atan2(k * x, 1 - k * y) / k, -(2 * y - k * r2) / (1 + w)]; }
+
+// The voices. Whatever plays one, a hand or the composition, does it by a touch: where along the line (-1 to 1), how far off it (-1 to 1), and for how long.
+const CLOTH = 0, LIGHT = 1, LIQUID = 2, PLACES = 10, STEPS = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22], BASE = [33, 57, 69]; // One scale for all three, so the same note is the same place.
+const POINTS = [[1, 5, 8], [2, 5, 8], [1, 4, 8]], LEADS = [[RING, null, UPRIGHT], [UPRIGHT, null, LEVEL], [LEVEL, null, RING]]; // In each scene, the places that hold it together; the outer two lead on, the middle one is home.
+const RISE = [5, 13], FALL = [0.75, 1.05], LOOP = 16; // How fast each comes up under a touch and dies away after it; beats in a phrase.
+const KNOBS = [["Folds", "Reach", "Tail"], ["Strands", "Reach", "Tail"], ["Ripples", "Reach", "Tail"]]; // What each voice is like. Reach and tail are how wide and how long it can be met.
+const alongOf = (n) => ((n + 0.5) / PLACES) * 2 - 1, placeOf = (u) => (u + 1) / 2 * PLACES - 0.5, noteOf = (u) => clamp(Math.round(placeOf(u)), 0, PLACES - 1), pitchOf = (voice, n) => BASE[voice] + STEPS[n];
+const PAIRS = { "01": 0, "12": 1, "02": 2 }, ALL = 3; // Light on cloth, light in liquid, liquid on cloth, and all three.
+// A phrase, worked out from where the three sit: each voice's touches as [beat, place, beats long, how far, whether it lands].
+function phrase(scene, [cloth, light, liquid]) {
+  const on = [[], [], []], walk = (from, to, land, n, gap) => { for (let i = n; i >= 1; i--) { const f = 1 - i / (n + 1), at = Math.round(from + (to - from) * f); if (at !== to) on[LIGHT].push([land - i * gap, at, gap * 0.92, 0.22 + 0.30 * f, false]); } }, busy = scene === RING ? 3 : 2;
+  on[LIGHT].push([0, light, 1.6, 0.45, false]); walk(light, cloth, 4, busy, 0.5); on[LIGHT].push([4, cloth, 1.9, 0.75, true]); walk(cloth, liquid, 8, busy, 0.5); on[LIGHT].push([8, liquid, 1.9, 0.75, true]); walk(liquid, light, 12, busy, 0.5); on[LIGHT].push([12, light, 3, 1, true]);
+  const beside = cloth + (cloth < 5 ? 1 : -1); on[CLOTH].push([0, beside, 2.6, 0.30, false], [3.75, cloth, 3.6, 0.80, true], [8, beside, 2.6, 0.35, false], [11.75, cloth, 3.4, 1, true]);
+  // The liquid comes down onto its seat from out in the picture, faster in the ring, so its landing is seen coming.
+  const fall = (land, n, gap, much) => { for (let i = n; i >= 0; i--) on[LIQUID].push([land - i * gap, clamp(liquid + (i ? (i % 2 ? 1 : -1) * Math.ceil(i / 2) : 0), 0, PLACES - 1), 0.1, i ? 0.15 + 0.75 * i / n : much, !i]); }; const g = scene === RING ? 0.375 : 0.5; if (scene !== LEVEL) fall(4, 2, 0.5, 0.05); fall(8, scene === RING ? 6 : 4, g, 0.05); fall(12, scene === RING ? 5 : 3, g, 0.05); if (scene === UPRIGHT) on[LIQUID].push([13.5, liquid, 0.1, 0.35, false], [15, clamp(liquid + 1, 0, 9), 0.1, 0.5, false]);
+  return on;
+}
+function band(m = line()) {
+  const b = { m, beat: 0, seen: LEVEL, touches: [], marks: [], drops: [], meets: [], all: [], mine: LIGHT, seats: [1, 5, 8], full: [0, 0, 0], quiet: [0, 0, 0], left: 0, tight: 0, lead: [0, 1, 0], turn: 0, onDrop: null, onMeet: null, at: [0, 0], ahead: null, cam: { x: 0, y: 0, z: 1 }, gap: [0, 0], focus: [0, 0], third: [-1 / 3, -1 / 3], aim: null, near: 0, knobs: [[0.5, 0.5, 0.5], [0.5, 0.5, 0.5], [0.5, 0.5, 0.5]] }; let ids = 0, on = phrase(LEVEL, b.seats);
+  const reach = (v) => 0.35 + 1.0 * b.knobs[v][1], points = () => POINTS[m.scene];
+  b.wide = [1, 1.9]; b.span = () => { const a = m.arc(), far = min(1.75, 0.8 * min(b.wide[0] / max(1e-3, abs(cos(a.angle))), b.wide[1] / max(1e-3, abs(sin(a.angle))))); return REACH * 0.92 + (far - REACH * 0.92) * a.open ** 5; };
+  b.sit = (v, n) => { b.seats[v] = clamp(Math.round(n), 0, PLACES - 1); };
+  // How much a voice is at a place now: what is held or still dying away there, as wide as it reaches.
+  b.there = (v, n) => { const wide = 0.45 + 0.9 * b.knobs[v][1], near = (u) => exp(-(((placeOf(u) - n) / wide) ** 2)); return v === LIQUID ? max(0, ...b.drops.map((d) => d.much * near(d.u) * exp(-(m.now - d.at) / BEAT * 0.55 * 4 ** (0.5 - b.knobs[v][2])))) : max(0, ...b.marks.filter((x) => x.voice === v).map((x) => max(abs(x.h), x.t.lift === null ? abs(x.t.far) * 0.6 : 0) * near(x.u))); };
+  // Two that come to be at one place meet, once; a third makes it all three.
+  function meet(t) { const n = placeOf(t.u), much = t.voice === LIQUID ? 0.55 + 0.3 * abs(t.far) : abs(t.far), at = [0, 1, 2].map((v) => (v === t.voice ? much : b.there(v, n))), here = [0, 1, 2].filter((v) => at[v] > 0.24); if (here.length < 2) return;
+    const kind = here.length === 3 ? ALL : PAIRS[here.join("")], size = min(1, here.reduce((a, v) => a + at[v], 0) / here.length * 1.25); if (b.meets.some((x) => x.kind === kind && abs(x.n - n) < 1.2 && b.beat - x.beat < 1.5)) return;
+    const x = { n, u: t.u, kind, size, at: m.now, beat: b.beat, by: t.by }; b.meets.push(x); b.all.push(x); if (b.meets.length > 6) b.meets.shift(); if (kind === ALL) m.let = { at: m.now, size: 0.55 + 0.4 * size };
+    points().forEach((p, i) => { if (LEADS[m.scene][i] !== null && abs(p - n) < 0.8 && m.to === null) b.full[i] = min(1.05, b.full[i] + (kind === ALL ? 0.62 : 0.14) * size); }); b.onMeet?.(x); }
+  b.down = (voice, u, far, by, lands = true) => { const t = { id: ++ids, voice, u, far, by, at: b.beat, lift: null, note: noteOf(u), next: b.beat, far0: far }; b.touches.push(t); if (voice === LIQUID) drop(t); else { b.marks.push({ t, voice, u, h: 0, glow: 0 }); while (b.marks.filter((x) => x.voice === voice).length > [4, 8][voice]) b.marks.splice(b.marks.indexOf(b.marks.filter((x) => x.voice === voice && x.t !== t).reduce((q, r) => (abs(r.h) < abs(q.h) ? r : q))), 1); } if (lands) meet(t); return t; };
+  b.shift = (t, u, far) => { t.u = clamp(u, -1, 1); t.far = clamp(far, -1, 1); const n = noteOf(t.u); if (n !== t.note) { t.note = n; if (t.voice === LIQUID) drop(t); meet(t); } };
+  b.up = (t) => { if (t.lift !== null) return; t.lift = b.beat; b.touches.splice(b.touches.indexOf(t), 1); if (t.by === "hand" && b.beat - t.at > 0.45) { b.sit(t.voice, placeOf(t.u)); b.left = 0; } }; // A tap is a note. Anything longer is a new seat.
+  function drop(t) { b.drops.push({ u: t.u, far: t.far, at: m.now, much: 0.45 + 0.4 * abs(t.far) + 0.25 * b.knobs[LIQUID][1] }); if (b.drops.length > 10) b.drops.shift(); t.next = b.beat + (abs(t.far) > 0.62 ? 0.25 : 0.5); b.onDrop?.(t); }
+  b.step = (dt, wide) => {
+    if (wide) b.wide = wide; const was = b.beat; b.beat += dt / BEAT; b.left += b.touches.some((t) => t.by === "hand") ? -b.left : dt / BEAT; m.step(dt, floor(b.beat / 4 + 1e-9));
+    if (m.scene !== b.seen) { b.seen = m.scene; b.from = Math.round(b.beat / 4) * 4; b.full = [0, 0, 0]; b.ahead = null; b.seats = [...points()]; b.turn++; b.loops = -1; on = phrase(m.scene, b.seats); } // Let go, each to a point of its own in the new scene.
+    const from = b.from ?? 0, now = (b.beat - from) % LOOP, before = was < from ? -1e-9 : (was - from) % LOOP, round = now < before || before < 0;
+    if (round || b.loops === undefined) { b.loops = (b.loops ?? -1) + 1;
+      if (b.left > 30) { const to = points()[0]; if (b.loops === 1) b.seats[LIQUID] = to; if (b.loops >= 2) b.seats = [to, to, to]; } } // Left to itself it brings them together, one and then the rest.
+    on = phrase(m.scene, b.seats);
+    for (const v of [0, 1, 2]) {
+      const hand = b.touches.some((t) => t.by === "hand" && t.voice === v); b.quiet[v] = hand ? 0.75 : max(0, b.quiet[v] - dt / BEAT);
+      if (hand) for (const t of [...b.touches]) if (t.by === "score" && t.voice === v) b.up(t);
+      if (b.quiet[v] <= 0) for (const [at, n, long, far, lands] of on[v]) if ((at >= before && at < now) || (round && (at >= before && before >= 0 || at < now))) { const t = b.down(v, alongOf(n), clamp(far * (v === LIQUID ? 1 : reach(v)), -1, 1), "score", lands); t.till = b.beat + long * (v === LIQUID ? 1 : 0.75 + 0.5 * b.knobs[v][2]); }
+    }
+    for (const t of [...b.touches]) if (t.till !== undefined && b.beat >= t.till) b.up(t); else if (t.voice === LIQUID && b.beat >= t.next && b.beat - t.at > 0.45) { drop(t); meet(t); }
+    for (const x of b.marks) { const tail = 4 ** (1 - 2 * b.knobs[x.voice][2]), held = x.t.lift === null, sway = held && x.t.by === "score" && x.voice === LIGHT ? 0.05 * sin((b.beat - x.t.at) * 5) * ease(b.beat - x.t.at - 0.5) : 0, want = held ? x.t.far * (1 + sway) : 0; x.h += (want - x.h) * (1 - exp(-dt * (held ? RISE[x.voice] : FALL[x.voice] * tail))); x.u += (x.t.u - x.u) * (1 - exp(-dt * 12)); x.glow += ((held ? 0.45 + 0.75 * abs(x.t.far) : 0) - x.glow) * (1 - exp(-dt * (held ? 7 : 0.85 * tail))); }
+    b.marks = b.marks.filter((x) => x.t.lift === null || abs(x.h) > 0.012 || x.glow > 0.02); b.drops = b.drops.filter((d) => m.now - d.at < 5); b.meets = b.meets.filter((x) => m.now - x.at < 5);
+    b.full = b.full.map((f, i) => (b.ahead?.i === i ? 1 : f * exp(-dt / BEAT / 26))); const top = b.full.indexOf(max(...b.full));
+    if (b.ahead === null && b.full[top] >= 1 && m.to === null) b.ahead = { i: top, to: LEADS[m.scene][top] }; if (b.ahead && m.to === null) m.guide(b.ahead.to); // Full: the line takes the shape of what is ahead, and it opens on the bar.
+    if (m.to === null) { b.at = m.pull ? [0, 0] : place(m.arc(), alongOf(points()[top]) * b.span(), 0); }
+    const near = max(...b.full), pulled = max(0, ...b.marks.filter((x) => x.voice === CLOTH).map((x) => abs(x.h))); b.tight += (min(1, 0.55 * near + 0.4 * pulled) - b.tight) * (1 - exp(-dt * 2));
+    see(dt, now);
+    const front = b.touches.find((t) => t.by === "hand")?.voice ?? LIGHT; b.lead = b.lead.map((x, v) => x + ((v === front ? 1 : 0) - x) * (1 - exp(-dt * 3)));
+  };
+  // The camera. It frames the place where the light lands next, and is there as it lands. A hand on the picture holds it still.
+  let move = null; b.look = ([x, y]) => [b.cam.x + x / b.cam.z, b.cam.y + y / b.cam.z];
+  function see(dt, now) {
+    const lands = on[LIGHT].filter((x) => x[4]); let i = lands.findIndex((x) => x[0] >= now - 1.2), later = 0; if (i < 0) { i = 0; later = LOOP; } const [at, n] = lands[i], next = lands[(i + 1) % lands.length][1], due = b.beat + at + later - now;
+    const a = m.arc(), s = alongOf(n) * b.span(), spot = place(a, s, 0), out = place(a, s, 0.05), fore = place(a, s + 0.02, 0), way = [fore[0] - spot[0], fore[1] - spot[1]], up = [out[0] - spot[0], out[1] - spot[1]], on3 = (v) => (v < 0 ? -1 : 1) / 3, go = next === n ? (n > 4 ? -1 : 1) : Math.sign(next - n);
+    // Which third: a ring keeps its middle in the frame. A line lies on the third that leaves the light its room, and its meeting on the one that leaves room ahead.
+    const flat = abs(up[1]) > abs(up[0]), want = m.scene === RING ? [on3(up[0]), on3(up[1])] : flat ? [on3(-way[0] * go), on3(-up[1])] : [on3(-up[0]), on3(-way[1] * go)]; b.third = b.third.map((x, j) => x + (want[j] - x) * (1 - exp(-dt * 3.5)));
+    const all = b.seats.every((q) => q === n), z = (m.scene === RING ? 1.12 : 1) * (all ? 1.38 : 1 + 0.07 * (i + 1)) * (b.ahead ? 1.12 : 1), hand = b.touches.some((t) => t.by === "hand"), key = `${b.turn} ${b.loops + (later ? 1 : 0)} ${i} ${n}`;
+    if (hand) { move = null; b.gap = b.gap.map((x) => x * exp(-dt * 10)); return; }
+    if (!move || move.key !== key) { const long = max(1.5, min(4, due - b.beat)); move = { key, long, at: max(b.beat, due - long), cam: { ...b.cam }, focus: b.focus }; }
+    const e = ease((b.beat - move.at) / move.long), to = { x: spot[0] - b.third[0] * b.wide[0] / z, y: spot[1] - b.third[1] * b.wide[1] / z, z }, mix = (p, q) => p + (q - p) * e, apart = 2.2 * e * (1 - e);
+    b.cam = { x: mix(move.cam.x, to.x), y: mix(move.cam.y, to.y), z: mix(move.cam.z, to.z) * (1 - 0.10 * 4 * e * (1 - e)) }; b.focus = [mix(move.focus[0], spot[0]), mix(move.focus[1], spot[1])]; b.aim = { n, due, e };
+    b.gap = b.gap.map((x, j) => x + (clamp((j ? to.y - move.cam.y : to.x - move.cam.x) * apart, -0.5, 0.5) - x) * (1 - exp(-dt * 14))); }
+  // What shows of the scene ahead: at the point that leads there, more the fuller it is.
+  b.shows = () => { m.shown = m.to === null ? 0.45 * max(...b.full) : 0; const s = m.seen(); if (m.to !== null || m.pull) return s; const top = b.full.indexOf(max(...b.full)), f = b.full[top]; return f < 0.02 ? { ...s, front: 0 } : { under: m.scene, over: LEADS[m.scene][top] ?? m.scene, front: 0.05 + 0.40 * f }; };
+  return b;
+}
+
+// ---- the picture
+const $ = (id) => document.getElementById(id), sheet = $("sheet"), gl = sheet.getContext("webgl", { antialias: false, alpha: false, preserveDrawingBuffer: true });
+const LOOK = `precision highp float; uniform vec2 R; uniform float T, front, over, under, bright, rip, big, calm, open, tight; uniform vec3 lead, kc, kl, kw; uniform float whole, soak; uniform vec3 cam; uniform vec4 fo; uniform vec2 opp; uniform vec4 A, L[8], C[4], D[10], M[6], N[3]; uniform vec2 from;
+float h1(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6. - 15.) + 10.); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y); }
+float fb(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 4; i++) { s += a * n2(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 3.1; a *= .5; } return s; }
+
+// Everything is measured from the line: s along it, y away from it. Round a ring the two ends meet, so near there both are read and mixed.
+float P, steep, soft; float seam(float x){ return .5 * smoothstep(.30, .5, abs(x) / P); } float apart(float s, float a){ float x = s - a; return x - P * floor(x / P + .5); }
+struct Dye { vec3 deep, one, two, high, wet; };
+Dye dye(float k){ if (k < .5) return Dye(vec3(.018, .006, .016), vec3(.40, .03, .07), vec3(.60, .17, .04), vec3(1., .62, .36), vec3(.55, .20, .42)); if (k < 1.5) return Dye(vec3(.010, .008, .034), vec3(.13, .08, .44), vec3(.40, .07, .34), vec3(.86, .60, 1.), vec3(.22, .40, .95)); return Dye(vec3(.004, .018, .026), vec3(.010, .20, .25), vec3(.34, .22, .05), vec3(1., .86, .52), vec3(.18, .80, .74)); }
+// Cloth: folds lying along the line, lit from one side. x gathers them.
+vec3 cloth(vec2 q, Dye k, float hold){ float x = q.x * .5 - T * .06, y = q.y; float w = fb(vec2(x * .9, y * .7 + 3.)), w2 = fb(vec2(x * 1.3 + 9. + w * 2., y * 2.6 - T * .03)); y *= mix(.55, 1.75, kc.x); float f = y * 7. + 9. * w * (1. - .35 * tight), g = y * 24. + 15. * w + 7. * w2;
+  float slope = cos(f) + (.5 + .5 * hold) * cos(g) * (.4 + .6 * sin(f * .5 + 1.)), h = .5 + .5 * sin(f), lit = smoothstep(-.8, 1.45, slope) * (.30 + .70 * h); float thread = .5 + .5 * sin(y * 230. + g * 7.), wide = n2(vec2(x * .7 + 20., y * .8));
+  vec3 c = mix(k.deep, mix(k.one, k.two, wide), lit * lit * 1.1 + .015); thread = mix(thread, .5, min(1., hold * .8 + steep + soft)); c *= .80 + .32 * thread; return c + k.high * pow(max(0., lit), 5.) * (.20 + .22 * thread + .7 * hold) + k.one * pow(1. - h, 4.) * .10; }
+float strand(vec2 q){ float y = q.y, u = q.x + .035 * T + .10 * sin(y * 1.7 + T * .3) + .18 * (fb(vec2(q.x * .8, y * 1.1 + T * .04)) - .5); float a = n2(vec2(u * 30., y * 1.2 - T * .5)), b = n2(vec2(u * 71. + 5., y * 2.2 - T * .7)), c = n2(vec2(u * 8., y * .9 - T * .2)); float s = pow(a, 2.4) * 1.6 + pow(b, 3.6) * 1.2; return s * mix(.25 + 1.3 * c * c, 1.1, kl.x * kl.x * .6) * mix(.35, 1.5, kl.x); }
+vec2 water(vec2 q){ float x = q.x * .8 + T * .10, y = q.y; float w = fb(vec2(x * .9 + 4., y * 1.5)), v = fb(vec2(x * .8 + 1.5 * w, y * 2.1 + 1.7 * w - T * .03)); return vec2(pow(1. - abs(2. * v - .96), 9.), w); }
+void main(){ vec2 e0 = (gl_FragCoord.xy * 2. - R) / min(R.x, R.y), p = cam.xy + e0 / cam.z; float ca = cos(A.y), sa = sin(A.y); vec2 q = vec2(dot(p, vec2(ca, sa)), -dot(p, vec2(-sa, ca)) - A.z); float K = A.x; P = 6.28318 / K;
+  float w = sqrt(max(0., 1. - 2. * K * q.y + K * K * dot(q, q))), d = -(2. * q.y - K * dot(q, q)) / (1. + w), s = atan(K * q.x, 1. - K * q.y) / K;
+  // Liquid: each drop is a ring of waves that bends whatever is under it, and leaves the place wet a while.
+  vec2 lean = vec2(0.); float wet = 0., glint = 0.; for (int i = 0; i < 10; i++) { vec4 o = D[i]; if (o.w <= 0.) continue; vec2 v = p - o.xy; float r = length(v) + 1e-3, f = o.z * .62, u = r - f, a = o.w * exp(-o.z * 1.15) * exp(-u * u * mix(60., 22., min(1., o.z)) * mix(2.2, .45, kw.x)) * smoothstep(0., .05, o.z), c = cos(u * mix(70., 22., kw.x)); lean += v / r * a * c; glint += a * pow(max(0., c), 6.); wet += o.w * exp(-r * r / ((.05 + .10 * o.z) * mix(.5, 1.7, kw.y))) * exp(-o.z * mix(1.9, .35, kw.z)); }
+  // The foreground: liquid close to the eye, out of focus, in the corner across from the focal point. It slides furthest as the camera goes.
+  vec2 fp = e0 * .62 + cam.xy * 1.5 + fo.zw * 1.6 + vec2(T * .035, -T * .02); float fn = n2(fp * 1.5) * .65 + n2(fp * 3.1 + 7.) * .35, fx = n2(fp * 1.5 + vec2(.06, 0.)) * .65 + n2(fp * 3.1 + vec2(7.12, 7.)) * .35, fy = n2(fp * 1.5 + vec2(0., .06)) * .65 + n2(fp * 3.1 + vec2(7., 7.12)) * .35;
+  vec2 far0 = (e0 - opp) / (R / min(R.x, R.y)); float veil = smoothstep(.0, .42, .72 - length(far0) * .72 + (fn - .5) * 1.0) * (.35 + .65 * soak); lean += vec2(fx - fn, fy - fn) * veil * 34.;
+  wet = min(1., wet); float ta = A.y - K * s; vec2 bent = vec2(dot(lean, vec2(cos(ta), sin(ta))), dot(lean, vec2(-sin(ta), cos(ta)))) * mix(.03, .095, kw.x); s += bent.x; d += bent.y;
+  // Light: each held note lifts the line there, and the cloth goes with it.
+  float H = 0., S = 0., G = 0.; for (int i = 0; i < 8; i++) { vec4 o = L[i]; float x = apart(s, o.x), e = exp(-x * x / (o.z * o.z)); H += o.y * e; S += -2. * x / (o.z * o.z) * o.y * e; G += o.w * exp(-x * x / (o.z * o.z * 1.7)); }
+  if (H < 0.) { float cap = min(9., .60 / K); H = -cap * (1. - exp(H / cap)); } // Inside a ring there is only so much room.
+  float end = max(0., abs(s) - A.w), y = d - H / (1. + max(0., abs(d) - abs(H)) * 1.5), near = abs(y) / sqrt(1. + S * S * .8), away = length(vec2(near, end * .8));
+  vec2 dep = vec2(dot(fo.zw, vec2(cos(ta), sin(ta))), dot(fo.zw, vec2(-sin(ta), cos(ta)))) * .8; // The background lags behind the camera.
+  float inn = exp(-dot(p - fo.xy, p - fo.xy) * cam.z * cam.z * .85);
+  steep = min(1., abs(S) * .7); float hold = 0.; for (int i = 0; i < 4; i++) { vec4 o = C[i]; float x = apart(s + dep.x, o.x); hold += abs(o.y) * exp(-x * x / mix(.06, .30, kc.y)); } hold = min(1.6, hold * 1.15);
+  float wave = exp(-pow((abs(d) - rip * 1.5) * 3.2, 2.)) * big * exp(-rip * 1.1), gy = y * (1. + 1.5 * hold / (.55 + abs(y))) * (1. + .30 * tight); vec2 at = vec2(s + dep.x, gy + dep.y - sign(d) * wave * .20 * calm);
+  float rough = fb(p * 2.6 + T * .05) - .5, m = front > .001 ? smoothstep(-.10, .13, front - mix(length(p - from), away, whole) * (1. + .25 * rough) + rough * .24 * min(1., front * 2.) - .05) : 0.;
+  // Where voices meet. Light on cloth: a brightness runs out along the folds. Light in liquid: colours fan from the place. Liquid on cloth: it runs down the crease.
+  float inr = 1. - clamp(-d * K, 0., 1.); inr *= inr; float run = 0., fan = 0., pour = 0., hue = 0.; for (int i = 0; i < 6; i++) { vec4 o = M[i]; if (o.z <= 0.) continue; float x = apart(s, o.x), g = o.y, r = length(vec2(x, y)), all = step(2.5, o.w), k0 = max(all, 1. - step(.5, o.w)), k1 = max(all, step(.5, o.w) * (1. - step(1.5, o.w))), k2 = max(all, step(1.5, o.w) * (1. - step(2.5, o.w))), z = o.z * smoothstep(0., .14, g) * (1. - .35 * all);
+    run += k0 * z * exp(-pow((abs(x) - g * .75) * mix(5., 2.2, min(1., g)), 2.)) * exp(-abs(y) * 1.5) * exp(-g * .9) * 1.5; vec2 ab = vec2(x, y) / (r + 1e-3); float ang = ab.y * 1.6 + ab.x * .5, ray = pow(n2(ab * 4.5 + vec2(o.x * 7., r * .7 - g * .5)), 2.2) * 1.7 + pow(n2(ab * 12. + r * .8), 4.); float e = k1 * z * ray * exp(-pow(max(0., r - .10 - g * .5) * 2.4, 2.)) * exp(-g * 1.05) * smoothstep(.0, .12, r) * inr * (1. - smoothstep(.22, .42, abs(x) / P)); fan += e; hue += e * (ang * .8 + r * 1.6);
+    pour += k2 * z * exp(-pow(y / (.05 + .05 * g), 2.)) * smoothstep(g * .85 + .12, g * .85 - .15, abs(x)) * exp(-g * .55); }
+  hue /= max(fan, 1e-3); hold = min(1.8, hold + run * .5); wet = min(1., wet + pour);
+  Dye a = dye(under), b = dye(over), k = Dye(mix(a.deep, b.deep, m), mix(a.one, b.one, m), mix(a.two, b.two, m), mix(a.high, b.high, m), mix(a.wet, b.wet, m)); float sm = seam(s); vec2 sb = vec2(sign(s) * P, 0.);
+  soft = 1. - inn; vec3 c = cloth(at, k, hold); vec2 wa = water(at); if (sm > .003) { c = mix(c, cloth(at - sb, k, hold), sm); wa = mix(wa, water(at - sb), sm); }
+  c *= mix(.62, 1.15, lead.x) * (.85 + .55 * hold + .35 * tight + wave * 1.1);
+  c = mix(vec3(dot(c, vec3(.3, .5, .2))) * (k.one * 1.6 + .25), c, .45 + .55 * inn) * mix(.50, 1.25, inn); // Away from the focal point it is dimmer and flatter, as what is far off is.
+  c *= 1. - .6 * clamp(-d * K, 0., 1.); // Inside a ring the cloth steps back.
+  float light = exp(-away * mix(2.9, 1.7, min(1., G))) * bright; c += c * vec3(1.5, 1.35, 1.15) * light * (1.0 + .75 * min(1.6, G)) + k.high * light * (.02 + .05 * G);
+  // Wet cloth is darker and glossier, and the light gathers in what runs over it.
+  float film = clamp(wet * 1.25 + .10 * lead.z, 0., 1.); c = mix(c, c * .55 + k.wet * (.05 + .10 * wa.y), film * .8); c += (k.wet * .5 + .5) * wa.x * film * (.30 + 1.2 * light) * mix(.7, 1.1, lead.z) + mix(k.wet, vec3(1.), .55) * glint * (.30 + 1.1 * light) * mix(.75, 1.15, lead.z);
+  if (G > .01) { float st = strand(vec2(s, y)); if (sm > .003) st = mix(st, strand(vec2(s, y) - sb), sm); float reach = exp(-abs(y) * mix(7., 2.6, min(1., G * .8))); c += mix(k.high, vec3(1., .96, .90), .45) * (st + st * st * .6) * min(1.15, G) * reach * mix(.45, .72, lead.y) * inr; }
+  c += c * min(run, .9) * 1.5 + k.high * run * .05; float hu = .5 + .5 * cos(hue * 4.2 + .6); c += fan * mix(mix(k.wet * 1.5, k.high, hu), .5 + .5 * cos(6.28318 * (hue * .5 + vec3(.0, .33, .67))), .22) * .85; c += k.high * m * (1. - m) * .30 * step(front, 3.5);
+  float lum = dot(c, vec3(.3, .5, .2)); c *= 1. / (1. + max(0., lum - .55) * 1.25); // However much meets, the line stays the brightest.
+  // The line: a few filaments wound loosely together. It is the same in every context.
+  float fade = 1. - smoothstep(A.w * .72, A.w, abs(s)); fade = mix(fade, 1., smoothstep(.90, 1., 1. - open)); float px = 1.6 / min(R.x, R.y), core = 0., wide = .015 + .020 * min(1., G) + .008 * tight, ny = y / sqrt(1. + S * S * .8);
+  float knot = 1.; for (int i = 0; i < 3; i++) { float x = apart(s, N[i].x); knot *= 1. - .85 * exp(-x * x / .004); }
+  for (int i = 0; i < 6; i++) { float z = float(i), n = 4. + mod(z * 2., 5.); float o = wide * knot * sin(s * 2.41661 * n + z * 1.9 + T * (.35 + .11 * z)) * (.55 + .45 * sin(s * 4.83322 + z * 2.4 - T * .23)); float g = abs(ny - o); core += px * .9 / (g + px * .6) * smoothstep(.05, .0, g) + .16 * exp(-g * g / .00018); }
+  c += vec3(1., .93, .82) * core * fade * bright * (.36 + .30 * min(1., G)) + k.high * exp(-away * away / .0035) * (.12 + .22 * G) * fade * bright;
+  // The points: the line's filaments drawn together, a little light there, more as it fills. The outer two wear the colour of where they lead.
+  for (int i = 0; i < 3; i++) { vec4 o = N[i]; float x = apart(s, o.x), r = length(vec2(x, ny)); Dye z = dye(o.w); vec3 tint = o.w < -.5 ? vec3(1., .93, .82) : mix(z.one * 2.6 + z.two, z.high, .45); float n = .5 + .5 * o.y; c += tint * (exp(-r * r / (.00035 + .0009 * o.y)) * 1.5 + exp(-r * r / (.006 + .03 * o.y)) * (.22 + .5 * o.y) + exp(-abs(x) * 60.) * exp(-abs(ny) * 9.) * .5 * n) * (.55 + .8 * o.y + .5 * o.z); }
+  c = c * (1. - .42 * veil) + k.wet * veil * (.035 + .05 * fn) + mix(k.wet, k.high, .35) * (pow(max(0., 1. - abs(veil - .30) * 3.6), 2.) * .16 + pow(max(0., (fx - fn) * 9. + (fy - fn) * 7.), 2.) * veil * .9) * (.5 + .8 * soak);
+  vec2 v = (gl_FragCoord.xy * 2. - R) / R; c *= 1. - .22 * dot(v, v); c = c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14); c = pow(clamp(c, 0., 1.), vec3(.4545)); gl_FragColor = vec4(c + (h1(gl_FragCoord.xy + fract(T) * 91.) - .5) * .018, 1.); }`;
+const NAMES = ["R", "T", "front", "over", "under", "bright", "rip", "big", "calm", "open", "tight", "lead", "kc", "kl", "kw", "whole", "soak", "cam", "fo", "opp", "from", "A", "L", "C", "D", "M", "N"]; let at = null;
+function ready() {
+  const program = gl.createProgram(); for (const [kind, text] of [[gl.VERTEX_SHADER, "attribute vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }"], [gl.FRAGMENT_SHADER, LOOK]]) { const s = gl.createShader(kind); gl.shaderSource(s, text); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(program, s); }
+  gl.linkProgram(program); gl.useProgram(program); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); const a = gl.getAttribLocation(program, "a"); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+  at = Object.fromEntries(NAMES.map((n) => [n, gl.getUniformLocation(program, n)]));
+}
+if (gl) { ready(); sheet.addEventListener("webglcontextlost", (e) => { e.preventDefault(); at = null; }); sheet.addEventListener("webglcontextrestored", ready); } else { $("said").hidden = false; $("said").textContent = "This browser can't draw this picture (no WebGL)."; }
+const b = band(), m = b.m, still = matchMedia("(prefers-reduced-motion: reduce)"); let quality = 1.5, bright = 1, flow = 0;
+const wideNow = () => { const w = sheet.clientWidth, h = sheet.clientHeight, u = min(w, h); return [w / u, h / u]; }, FAR = 0.62; // How far off the line full strength is.
+function draw() {
+  if (!at) return; const k = min(quality, devicePixelRatio || 1), w = Math.round(sheet.clientWidth * k), h = Math.round(sheet.clientHeight * k); if (sheet.width !== w || sheet.height !== h) { sheet.width = w; sheet.height = h; } gl.viewport(0, 0, w, h);
+  const a = m.arc(), s = b.shows(), long = max(w, h) / min(w, h) * 1.6, sp = b.span(), f = (n, v) => gl.uniform1f(at[n], v), list = (n, all, size) => { const d = new Float32Array(size * 4).fill(0); for (let i = 0; i < size; i++) d.set(all[i] ?? [99, 0, 1, 0], i * 4); gl.uniform4fv(at[n], d); };
+  gl.uniform2f(at.R, w, h); gl.uniform4f(at.A, a.k, a.angle, a.mid, REACH + (long - REACH) * a.open ** 6); f("T", flow % 3600); f("front", s.front); f("over", s.over); f("under", s.under); f("bright", bright); f("rip", m.now - m.let.at); f("big", m.let.size); f("calm", still.matches ? 0 : 1); f("open", a.open); f("tight", b.tight); gl.uniform3fv(at.lead, b.lead); ["kc", "kl", "kw"].forEach((n, v) => gl.uniform3fv(at[n], b.knobs[v]));
+  f("whole", m.pull ? 1 : 0); f("soak", min(1, b.drops.reduce((q, d) => q + d.much * exp(-(m.now - d.at) * 0.9), 0) * 0.55)); gl.uniform3f(at.cam, b.cam.x, b.cam.y, b.cam.z); gl.uniform4f(at.fo, ...b.focus, ...(still.matches ? [0, 0] : b.gap)); gl.uniform2f(at.opp, -Math.sign(b.third[0]) * min(1, abs(b.third[0]) * 3) * b.wide[0], -Math.sign(b.third[1]) * min(1, abs(b.third[1]) * 3) * b.wide[1]); gl.uniform2fv(at.from, b.at); list("M", b.meets.map((x) => [x.u * sp, m.now - x.at, x.size, x.kind]), 6); list("N", POINTS[m.scene].map((n, i) => [alongOf(n) * sp, min(1, b.full[i]), b.seats.filter((q) => q === n).length / 3, LEADS[m.scene][i] ?? -1]), 3);
+  list("L", b.marks.filter((x) => x.voice === LIGHT).map((x) => [x.u * sp, x.h * FAR, (0.15 + 0.10 * abs(x.h) + 0.03 * sp) * 2.2 ** (2 * b.knobs[LIGHT][1] - 1), x.glow]), 8); list("C", b.marks.filter((x) => x.voice === CLOTH).map((x) => [x.u * sp, x.h, 1, 0]), 4); list("D", b.drops.map((d) => { const o = place(a, d.u * sp, d.far * FAR); return [o[0], o[1], m.now - d.at, d.much]; }), 10); gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+// ---- the hand: one finger plays the voice chosen, two hold the line's ends
+const fingers = new Map(); let bend = null, going = false;
+const spot = (x, y) => { const r = sheet.getBoundingClientRect(), u = 2 / min(r.width, r.height); return [(x - r.left - r.width / 2) * u, -(y - r.top - r.height / 2) * u]; };
+const reading = (f) => { const [s, d] = read(m.arc(), b.look(f.p)); return [clamp(s / b.span(), -1, 1), clamp(d / FAR, -1, 1)]; };
+function bending() { const [f, g] = [...fingers.values()]; let v = [(g.p[0] - f.p[0]) / 1.35, (g.p[1] - f.p[1]) / 1.35]; const r = hypot(...v); if (r < 0.32) v = v.map((x) => x * 0.3); return v; } // Close together is a ring; it needn't be a pinch to nothing.
+sheet.addEventListener("pointerdown", (e) => { if (e.button) return; e.preventDefault(); begin(); sheet.focus({ preventScroll: true }); try { sheet.setPointerCapture(e.pointerId); } catch { /* Goes on without. */ }
+  if (fingers.size >= 2) return; const f = { p: spot(e.clientX, e.clientY), t: null, born: performance.now() }; fingers.set(e.pointerId, f);
+  if (e.shiftKey) { f.pull = { p: f.p, v: [...m.v], side: hypot(...m.v) > 0.3 && f.p[0] * m.v[0] + f.p[1] * m.v[1] < 0 ? -1 : 1 }; m.take(); return; }
+  if (fingers.size === 2 && ![...fingers.values()].some((o) => o.pull)) { for (const o of fingers.values()) if (o.t) { const t = o.t; t.path = null; b.up(t); o.t = null; } const v = bending(), far = [1, -1].map((k) => hypot(v[0] - k * m.v[0], v[1] - k * m.v[1])); bend = far[0] <= far[1] ? 1 : -1; m.take(); return; } // The ends are alike, so the nearer way round is the one meant.
+  const [u, far] = reading(f); f.t = b.down(b.mine, u, far, "hand"); });
+sheet.addEventListener("pointermove", (e) => { const f = fingers.get(e.pointerId); if (!f) return; f.p = spot(e.clientX, e.clientY); if (f.pull) { m.move(f.pull.v[0] + (f.p[0] - f.pull.p[0]) * 1.2 * f.pull.side, f.pull.v[1] + (f.p[1] - f.pull.p[1]) * 1.2 * f.pull.side); } else if (bend && fingers.size === 2) { const v = bending(); m.move(v[0] * bend, v[1] * bend); } });
+const lift = (id) => { const f = fingers.get(id); if (!f) return; fingers.delete(id); if (f.t) b.up(f.t); if (bend || f.pull) { bend = null; m.drop(); } };
+for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) sheet.addEventListener(name, (e) => { lift(e.pointerId); audio?.resume(); }); window.addEventListener("blur", () => { for (const id of [...fingers.keys()]) lift(id); });
+sheet.addEventListener("contextmenu", (e) => e.preventDefault());
+// By keys: a row of letters is the line, and shift plays the other side of it.
+const ROW = "asdfghjkl;'\\", keyed = new Map(); sheet.addEventListener("keydown", (e) => { const i = ROW.indexOf(e.key.toLowerCase()); if (e.repeat || e.ctrlKey || e.metaKey || i < 0 || keyed.has(e.code)) return; e.preventDefault(); begin(); if (i < PLACES) keyed.set(e.code, b.down(b.mine, alongOf(i), e.shiftKey ? -0.6 : 0.6, "hand")); });
+window.addEventListener("keyup", (e) => { const t = keyed.get(e.code); if (t) { keyed.delete(e.code); b.up(t); } });
+
+// ---- heard: the same touches. How far off the line is how strong and how bright; the far side of it is another tone of the same voice.
+const hz = (n) => 440 * 2 ** ((n - 69) / 12); let audio = null, out, wet; const sung = new Map();
+function wake() {
+  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch { /* Not everywhere. */ }
+  audio = new (window.AudioContext || window.webkitAudioContext)(); out = audio.createGain(); out.gain.value = 0; const c = audio.createDynamicsCompressor(); c.threshold.value = -16; c.ratio.value = 5; out.connect(c).connect(audio.destination);
+  const rate = audio.sampleRate, tail = audio.createBuffer(2, rate * 2.8, rate); for (const j of [0, 1]) { const q = tail.getChannelData(j); for (let i = 0; i < q.length; i++) q[i] = (Math.random() * 2 - 1) * exp(-i / rate * 2.3) * 0.5; } const room = audio.createConvolver(); room.buffer = tail; wet = audio.createGain(); wet.gain.value = 0.42; wet.connect(room).connect(out);
+}
+function sing(x) { // One held note of the cloth or the light.
+  const low = x.voice === CLOTH, g = audio.createGain(), f = audio.createBiquadFilter(), under = x.t.far < 0, os = (low ? [[0, "sawtooth", -4], [0, "sine", 0], [7, "sine", 3], [12, "triangle", 5]] : under ? [[0, "triangle", -3], [0, "triangle", 4], [12, "sine", 0]] : [[0, "sawtooth", -6], [0, "sawtooth", 6], [-12, "sine", 0]]).map(([up, type, off], i) => { const o = audio.createOscillator(), a = audio.createGain(); o.type = type; o.detune.value = off; a.gain.value = low ? [0.35, 0.8, 0.22, 0.16][i] : [0.4, 0.4, 0.45][i]; o.frequency.value = hz(pitchOf(x.voice, x.t.note) + up); o.connect(a).connect(f); o.start(); return { o, up }; });
+  f.type = "lowpass"; f.Q.value = low ? 1 : 1.6; g.gain.value = 0; f.connect(g); g.connect(out); g.connect(wet); return { g, f, os, stop() { g.gain.setTargetAtTime(0, audio.currentTime, 0.08); os.forEach(({ o }) => o.stop(audio.currentTime + 0.6)); setTimeout(() => g.disconnect(), 900); } };
+}
+b.onDrop = (t) => { if (!audio) return; const now = audio.currentTime, n = pitchOf(LIQUID, t.note), much = (0.045 + 0.11 * abs(t.far)) * (t.by === "hand" ? 1.35 : 1); const rest = 0.5 + b.knobs[LIQUID][2] + 0.5 * b.knobs[LIQUID][0]; for (const [k, part, last] of t.far < 0 ? [[1, 0.9, 0.22], [2.4, 0.25, 0.06]] : [[1, 1, 0.9], [2.76, 0.32, 0.3]]) { const long = last * rest, o = audio.createOscillator(), g = audio.createGain(); o.frequency.setValueAtTime(hz(n) * k * 0.94, now); o.frequency.exponentialRampToValueAtTime(hz(n) * k, now + 0.03); g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(much * part, now + 0.004); g.gain.exponentialRampToValueAtTime(1e-4, now + long); o.connect(g); g.connect(out); g.connect(wet); o.start(); o.stop(now + long + 0.02); } };
+// What a meeting sounds like: light on cloth swells, light in liquid scatters upward, liquid on cloth is struck low, and all three are all of it.
+b.onMeet = (x) => { if (!audio) return; const now = audio.currentTime + 0.01, n = noteOf(x.u), all = x.kind === ALL, bell = (when, note, much, long, type = "sine") => { const o = audio.createOscillator(), g = audio.createGain(); o.type = type; o.frequency.value = hz(note); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(much, when + (type === "sine" ? 0.005 : 0.25)); g.gain.exponentialRampToValueAtTime(1e-4, when + long); o.connect(g); g.connect(out); g.connect(wet); o.start(when); o.stop(when + long + 0.05); };
+  if (all || x.kind === 0) for (const up of [7, 12]) bell(now, pitchOf(LIGHT, n) - 12 + up, 0.055 * x.size, 2.2, "triangle"); if (all || x.kind === 1) [0, 2, 4, 6].forEach((k, i) => { if (n + k < PLACES + 4) bell(now + i * BEAT / 6, BASE[LIQUID] + STEPS[(n + k) % PLACES] + (n + k >= PLACES ? 24 : 0), 0.05 * x.size, 0.9); }); if (all || x.kind === 2) { bell(now, pitchOf(CLOTH, n), 0.30 * x.size, 1.3); bell(now, pitchOf(CLOTH, n) + 12, 0.10 * x.size, 0.7); } };
+function hear() {
+  const t = audio.currentTime, set = (p, v, k) => p.setTargetAtTime(v, t, k); set(out.gain, going && !document.hidden ? 1.3 : 0, 0.04);
+  for (const x of b.marks) { let v = sung.get(x); if (!v) sung.set(x, v = sing(x)); const on = x.t.lift === null, h = abs(x.h), low = x.voice === CLOTH, mine = x.t.by === "hand", base = hz(pitchOf(x.voice, x.t.note)); v.os.forEach(({ o, up }, i) => { set(o.frequency, base * 2 ** (up / 12), low ? 0.05 : 0.022); if (!low) set(o.detune, [-1, 1, 0][i] * 14 * b.knobs[LIGHT][1], 0.05); }); set(v.g.gain, (low ? 0.20 : 0.105) * (on ? 0.35 + 0.65 * h : h * 0.7) * min(1, h * 6) * (mine ? 1.3 : 1), on ? 0.02 : 0.09); set(v.f.frequency, low ? (130 + 900 * h * h) * 2 ** (1.6 * b.knobs[CLOTH][0] - 0.8 ) : base * (1.3 + 6 * h * h) * 2 ** (2 * b.knobs[LIGHT][0] - 1), 0.04); }
+  for (const [x, v] of sung) if (!b.marks.includes(x)) { v.stop(); sung.delete(x); }
+}
+
+// ---- the page
+const button = (text, what) => { const el = document.createElement("button"); el.type = "button"; el.textContent = text; el.addEventListener("click", () => { what(); shown(); }); $("set").append(el); return el; };
+const who = ["Cloth", "Light", "Liquid"].map((name, i) => button(name, () => { b.mine = i; knobs(); })); $("set").append(document.createElement("i"));
+const tune = button("Knobs", () => { $("knobs").hidden = !$("knobs").hidden; });
+function knobs() { $("knobs").replaceChildren(...KNOBS[b.mine].map((name, i) => { const l = document.createElement("label"), n = document.createElement("span"), r = document.createElement("input"); n.textContent = name; Object.assign(r, { type: "range", min: 0, max: 1, step: 0.01, value: b.knobs[b.mine][i] }); r.addEventListener("input", () => { b.knobs[b.mine][i] = +r.value; }); l.append(n, r); return l; })); }
+function shown() { const press = (el, on) => el.setAttribute("aria-pressed", String(on)); who.forEach((el, i) => press(el, b.mine === i)); press(tune, !$("knobs").hidden); }
+function begin() { if (!audio) { try { wake(); } catch { audio = null; } } audio?.resume(); if (!going) { going = true; $("go").hidden = true; } }
+$("go").addEventListener("click", begin); document.addEventListener("visibilitychange", () => { if (!document.hidden) audio?.resume(); });
+let last = 0, spare = 0, held = false, slow = 0; const DT = 1 / 120;
+function tick(dt) { if (going) { for (const f of fingers.values()) if (f.t) { const [u, far] = reading(f); b.shift(f.t, u, far); } b.step(dt, wideNow()); } flow += dt * (still.matches ? 0.4 : 1) * (1 + 1.5 * b.tight + 2 * m.let.size * exp(-(m.now - m.let.at) * 1.4)); bright += ((m.armed !== null ? 1.35 : 1 + 0.2 * m.close) - bright) * min(1, dt * 5); }
+function frame(now) { const gone = min(0.1, (now - last) / 1000); last = now; if (!held) { spare += gone; while (spare >= DT) { tick(DT); spare -= DT; } draw(); if (audio) hear(); slow = gone > 0.024 ? slow + 1 : max(0, slow - 0.5); if (slow > 40 && quality > 0.7) { quality -= 0.2; slow = 0; } } requestAnimationFrame(frame); }
+knobs(); shown(); requestAnimationFrame(frame);
+window.study = { b, m, at: (n) => { const p = place(m.arc(), alongOf(n) * b.span(), 0), u = min(sheet.clientWidth, sheet.clientHeight) / 2; return [sheet.clientWidth / 2 + (p[0] - b.cam.x) * b.cam.z * u, sheet.clientHeight / 2 - (p[1] - b.cam.y) * b.cam.z * u]; }, tick, draw, begin, hold: (v) => { held = v; }, hear: () => audio, get out() { return out; } }; // For checking it from outside.
+</script>
+</body>
+</html>

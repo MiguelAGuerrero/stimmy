@@ -84,3 +84,20 @@ The trigger worked: "it felt like I caused it". The range of expression was "ver
 Against the grammar's rules, from stills: **one lead** holds (the line is brightest; the voice in hand comes forward), least surely in the upright part's loudest bars, where lit folds stand beside it; **one direction** holds, everything measured from the line; **room**: the cloth dims for the others and steps back inside a ring; **one material** in colour and light; **one pulse** by the score, though what a hand plays is not moved to the beat; **one clear difference** is each voice's own kind of motion.
 
 **Checked** (`test/voices-on-one-line.test.ts`): every note of the score is one a hand can play; left alone it plays whole and changes on its bars; a hand stills its own voice only; takes come round through two changes of context; the rule fires for gathered drops and not for spread ones. By touch on an emulated phone: all three voices, a slide, Keep, the rule, a pinch to the ring and a turn to upright. **Not known**: how it feels and sounds, how it runs on a real phone, whether two fingers are found, and whether more than three voices would hold.
+
+### What the owner found
+
+"A step in the right direction", a little short of complexity, which montage can make up. But "the voices don't cohere compositionally. They composite okay, but there's really no rhyme or reason on how and where they interact." The player should tune the parameters so that where voices meet feels more fulfilling, or so that the scene is set up for a transition. Rules of thumb to use: foreground, background and focal point; the rule of thirds; and a camera whose work is to set up the view in which the composition is met.
+
+## Where voices meet (step 545)
+
+`docs/mockups/where-voices-meet.html`. The same three voices, now with a reason to be where they are.
+
+- **Where.** One scale lies along the line for all three, so the same note is the same place, an octave or two apart. Each voice has a **seat**. A phrase is four bars worked out from the seats: the light sets out, lands with the cloth on its beat, then with the liquid, and comes home, and the others wind up to be there. So a meeting is prepared. Notes passed on the way meet nothing.
+- **How.** Each pair has its own meeting: light on cloth runs along the folds, light in liquid fans out in colour, liquid on cloth runs down the crease. All three together is the strongest.
+- **Three depths.** Cloth is the background, dimmer and softer away from the meeting. The meeting is the focal point. Liquid is the foreground: besides its drops, a veil close to the eye in the corner across from the focal point.
+- **The camera** frames the next meeting and arrives as it lands, on a crossing of the thirds, leaving the light its room and the phrase room ahead. While it travels the depths slide apart; as it arrives they line up. It holds still under a hand.
+- **The player tunes the meetings.** A drag plays a voice and leaves its seat where it ends; a tap only plays. Each voice's Reach and Tail decide how near and how late still counts as meeting.
+- **And sets up the transition.** Two points on the line lead on, each to another scene. All three voices brought to one fill it, the scene beyond shows there, and it opens from that point on a bar. At the middle point they meet as fully and stay.
+
+**Checked** (`test/where-voices-meet.test.ts`): the light lands with each voice at its seat on the beat; moving a seat moves the meeting; both leading points open their scene on a bar and home opens none; more reach and tail make more meetings; every framed meeting is on a crossing of the thirds with the layers lined up, at three window shapes. By touch on an emulated phone, three drags brought the voices together and opened the ring. **Not known**: how it feels and sounds, its speed on a real phone, whether a player finds that a drag moves a seat, and whether four bars is too long to wait to see what a move did. Inside the ring, the folds draw to a point at the centre, which pulls the eye from the focal point.

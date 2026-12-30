@@ -6117,3 +6117,7 @@ The owner's principle: scenes change through what they share, and the player set
 ### Step 544: Voices on one line, three voices and a score in one picture
 
 After the owner's verdict on step 543 (the trigger works; no range, no voices, no score). A playable study, not the app: `docs/mockups/voices-on-one-line.html`. Cloth, light and liquid are voices along one line, each played by the same touch and by a score, with knobs, a rule that fires when drops gather, and takes that repeat; the line's shape is the context they play in. `docs/player-studies.md`, "Voices on one line". Tests: `test/voices-on-one-line.test.ts`.
+
+### Step 545: Where voices meet, a composition with a focal point and a camera
+
+After the owner's verdict on step 544 (the voices composite, but meet without reason). A playable study, not the app: `docs/mockups/where-voices-meet.html`. Each voice has a seat the player drags; phrases are worked out from the seats so voices land together; cloth is background, the meeting the focal point, liquid the foreground; a camera frames each meeting on a third as it lands; all three at a point that leads on open the next scene. `docs/player-studies.md`, "Where voices meet". Tests: `test/where-voices-meet.test.ts`.
