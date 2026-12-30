@@ -253,3 +253,24 @@ Where working it out ahead stops:
 - **Answers to answers** are a term for every route between shapes: 8 shapes, 7 terms for the first, 49 for the second, 343 for the third.
 
 So nothing is missing for one touch and a planned arrangement. What would be worth adding is memory, not a trigger: **when, and where, each shape last sounded**, as values a formula may read. Copy still needs a slot that can divide.
+
+## One shape (step 600)
+
+**The owner, of Contours in layouts**: there is promise, and now it is design work. "We're working with a bunch of shapes that don't connect to each other in any way, and they're occupying space in a way that's not uniform or evenly distributed based on their shape. So let's work with a single shape and see how far we can take it", to find how a shape's form relates to its look, and its look to "rules of production, transformation, and removal".
+
+`docs/mockups/one-shape.html`. Read as one kind of shape at many sizes, not one on the screen. The shape is a right triangle, for one property: cut from its right angle square to its long side, it is two more of the same shape. So no layout is needed to hold the pieces; the form fills the sheet by itself, and always.
+
+| What the form has | What it decides in the look | The rule |
+|---|---|---|
+| The sheet cut corner to corner is two of it | The proportions of the sheet are those of every piece | None has to be fitted |
+| One cut makes two of itself | Large and small of one family, edge to edge | **Produce**: a strong contour through the long side cuts it. Held, it is cut on each beat |
+| The two are not equal, unless the sheet is square | The smaller takes the other tone: a figure on a ground | |
+| The foot of a cut stands on a line, and can slide on it | A piece grows and its twin gives way, with no gap | **Transform**: a contour through a short side |
+| A cut undone is the shape it came from | Rest, and large quiet ground | **Remove**: a faint contour through the cut closes it |
+| Its middle is as far from each side | Its own shape grows in it and meets all three sides at once | How it sounds |
+| Its short sides meet at a right angle | Two fronts crossing square | **Hit**: two contours in together by both. The tones change places and each pair passed closes |
+
+- **Proportions are character.** 1 : 1 is even and still, a pattern. 1 : √2 is one third to two at every cut, and the first lands where the thirds cross. 1 : 2 is one fifth to four: long, leaning, with a tight knot at one end.
+- **Loud makes detail, faint takes it away**, so the point of interest is where it is played.
+- Tested: the pieces always fill the sheet exactly, whatever is played; all are the one shape at rest; left alone nothing changes. Not heard, and not on a real phone.
+- Not known yet: whether another shape gives as much. What it needs is the same three things: to fill its room, to divide into itself, and to have sides that differ.

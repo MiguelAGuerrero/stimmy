@@ -6157,3 +6157,7 @@ In `docs/mockups/notes-and-chords.html`: each voice holds its own note of the ch
 ### Step 599: A contour's arrival, worked out ahead
 
 The owner doubted that a trigger was missing, and was right: `test/arrival.test.ts` writes a contour's arrival from every shape at every other in formulas as they are, and says where that stops (a second tap, what was not planned, another group). The app is unchanged. `docs/player-studies.md`, "The rules as a trigger and a transformation".
+
+### Step 600: One shape
+
+`docs/mockups/one-shape.html`: a sheet made only of right triangles, each cut into two more of itself; which side a contour comes through decides whether it cuts, gives room or closes. `docs/player-studies.md`, "One shape". Tests in `test/one-shape.test.ts`.
