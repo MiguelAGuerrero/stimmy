@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Masking, felt as pressure</title>
+<meta name="claude:search" content="One rule set alone: openings in a sheet, through which the next picture is seen. Held, one is squeezed shut and shakes; let go, it springs open, and wound up fully it opens on the whole of what was behind.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!--
+  Masking alone (docs/player-studies.md, step 604).
+  Two pictures lie one behind the other. The front one has openings, and through each a part of the one behind is seen. The openings move; the pictures never do.
+  The scale: how wide an opening is, in five steps. Shut 1/8, Narrow 1/2, Open 1, Wide 3/2, Whole (all there is).
+    rule     when                                  what                 how fast
+    Peek     touched, or given energy              size, up to Wide     0.05 s out, 0.45 s back
+    Squeeze  held still past a quarter second      size, down to Shut   one beat to eight, slower as it shuts (Stimmy's `charges`)
+    Strain   squeezed past half                    place, side to side  six shakes a second, wider the tighter (Stimmy's `trembles`)
+    Burst    let go                                size, past Open      0.05 s out, 0.8 s back, as far as it had built
+    Pass     squeezed: the area it lost, let go: its energy, to the openings beside it: at once, and as a Peek half as strong each time
+    Slide    dragged                               place                after the finger with a little lag, and springs home
+    Close    a bar with no energy                  size, to Narrow      over a bar
+    Whole    let go when full                      size, over everything  0.42 s; what was behind is in front, and new openings come, one each half beat
+  Four rules write one size, so they are joined in one place, `sized`: Close says where it rests, Squeeze takes a share of that, and the greater of Peek and Burst is added, less the tighter it is.
+  With other rules: a mask owns what is seen and nothing else. It tells what it lets go (`tell`) and takes energy (`give`); it knows no other rule set, no layout and no shape by name.
+  "The model" and "the score" read no page: test/masking.test.ts runs them, and holds the squeeze and the shake to the engine's own motions.
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: #111; color: #f2f2f2; font: 500 15px/1.3 system-ui, sans-serif; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+  .row { position: fixed; left: 12px; right: 12px; display: flex; justify-content: center; gap: 6px; pointer-events: none; }
+  .row > * { pointer-events: auto; flex: 1 1 0; min-width: 0; max-width: 130px; height: 44px; box-sizing: border-box; border: 1px solid #888; border-radius: 8px; background: #111; color: #f2f2f2; font: inherit; font-size: 14px; padding: 0; }
+  #names { top: calc(12px + env(safe-area-inset-top)); }
+  #dials { bottom: calc(68px + env(safe-area-inset-bottom)); }
+  #dials label { position: relative; overflow: hidden; display: grid; place-items: center; background: linear-gradient(90deg, #555 calc(var(--v) * 100%), #111 0); }
+  #dials input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: none; }
+  #dials label:focus-within { outline: 2px solid #ff5c38; outline-offset: 2px; }
+  #score { bottom: calc(12px + env(safe-area-inset-bottom)); }
+  #score canvas { position: static; max-width: 420px; flex: 4 1 0; height: 44px; }
+  button { cursor: pointer; touch-action: manipulation; } button[aria-pressed="true"] { background: #f2f2f2; color: #111; } button:focus-visible, canvas:focus-visible { outline: 2px solid #ff5c38; outline-offset: 2px; } #sheet:focus-visible { outline-offset: -3px; }
+</style>
+</head>
+<body>
+<canvas id="sheet" tabindex="0" aria-label="A sheet with openings on to another picture. Keys 1 to 9 press an opening."></canvas>
+<div id="names" class="row" role="group" aria-label="Setup"></div>
+<div id="dials" class="row" role="group" aria-label="Rules"></div>
+<div id="score" class="row" role="group" aria-label="Score"><button id="play" type="button" aria-pressed="false">Score</button><canvas id="strip" aria-hidden="true"></canvas></div>
+<script>
+// ---- the model. The sheet's shorter side is 1, its middle 0, 0; times in seconds.
+const { PI, sin, cos, min, max, hypot, sqrt, floor, abs } = Math, TAU = 2 * PI, clamp = (x, a, b) => max(a, min(b, x));
+const BEAT = 60 / 126, FULL = 0.9, REACH = 1.6, OPENS = 0.42, HOLD = 0.25, BAR = 4 * BEAT, SHUT = 1 / 8, NARROW = 1 / 2, OPEN = 1, WIDE = 3 / 2;
+const easeInOut = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2), easeOut = (t) => 1 - (1 - t) ** 3;
+
+/** Stimmy's motion `charges`, for one opening: builds while held, and let go, bursts as far as it had built. */
+function charges() {
+  let was = 0, on = false, t = 0, from = 0, had = 0;
+  const c = { charge: 0, let: 0 };
+  c.step = (dt, hold, build, release = 0.12) => {
+    const held = hold > 0; c.let = 0;
+    if (held !== on) { t = 0; if (held) from = was; else { had = was; c.let = had; } on = held; } else t += dt;
+    c.charge = was = held ? from + (hold - from) * easeInOut(clamp(t / build, 0, 1)) : had * (1 - easeInOut(clamp(t / release, 0, 1)));
+    return c;
+  };
+  return c;
+}
+/** Stimmy's `pulse`: up and back, from wherever it is. */
+function pulse(rise, fall) {
+  let from = 0, peak = 0, t = 99, now = 0;
+  return { hit: (k) => { from = now; peak = k; t = 0; }, step: (dt) => { t += dt; return (now = t < rise ? from + (peak - from) * easeOut(t / rise) : t < rise + fall ? peak * (1 - easeOut((t - rise) / fall)) : 0); } };
+}
+/** Stimmy's `trembles`. */
+const TREMBLE = 0.16, trembles = (t, by) => (sin(TAU * t / TREMBLE)) / 2 * clamp(by, 0, 1);
+
+/** The one place where size is decided. */
+const sized = (rest, tight, out) => rest * (1 - tight) + SHUT * tight + out * (1 - tight);
+
+/** The layouts: where each opening is and how much room it has. */
+const LAYOUTS = {
+  Ring: () => [{ x: 0, y: 0, r: 0.13, turn: 0 }, ...Array.from({ length: 6 }, (_, i) => { const a = i / 6 * TAU - PI / 2; return { x: 0.31 * cos(a), y: 0.31 * sin(a), r: 0.13, turn: a + PI / 2 }; })],
+  Grid: () => Array.from({ length: 9 }, (_, i) => ({ x: (i % 3 - 1) * 0.31, y: (floor(i / 3) - 1) * 0.31, r: 0.125, turn: 0 })),
+  Flower: () => Array.from({ length: 12 }, (_, i) => { const r = 0.13 * sqrt(i), a = i * 2.39996; return { x: r * cos(a), y: r * sin(a), r: 0.055 + 0.0052 * i, turn: a + PI / 2 }; }),
+  One: () => [{ x: 0, y: 0, r: 0.27, turn: 0 }],
+};
+/** The shapes: how far their edge is from the middle, by angle. Each has a circle's room. */
+const sided = (n) => (a) => { const w = TAU / n, b = ((a % w) + w) % w - w / 2; return cos(PI / n) / cos(b); };
+const SHAPES = { Circle: () => 1, Triangle: (a) => sided(3)(a + PI / 2 - PI / 3 + PI / 3) * 1.3, Square: (a) => sided(4)(a) * 1.18 };
+
+function masks() {
+  const H = { set: { squeeze: 1, shake: 0.6, pass: 0.5, build: 0.67 }, layout: "Ring", shape: "Circle", now: 0, sheet: 0, all: [], due: [], through: null, log: [], heard: [], did: {}, onNote: null, onOpen: null, turned: -99 };
+  /** What it does, for whoever listens: { kind: "touch" | "sound" | "drop", x, y, k }. */
+  H.tell = (e) => H.heard.forEach((f) => f(e)); const did = (rule) => { H.did[rule] = H.now; };
+  /** Energy from elsewhere: a peek, as strong as it is, and it is awake. */
+  H.give = (o, k) => { o.peek.hit((WIDE - OPEN) * k); o.last = H.now; did("Peek"); };
+  /** How long a hold takes to wind up fully: one beat to eight. */
+  H.build = () => BEAT * 2 ** (H.set.build * 3);
+  /** New openings, each from nothing: one every half beat, from the one the last came from, outward. */
+  H.lay = (from = null, still = false) => {
+    const places = LAYOUTS[H.layout](), near = places.map((p, i) => [hypot(p.x - (from?.x ?? 0), p.y - (from?.y ?? 0)), i]).sort((a, b) => a[0] - b[0]).map(([, i]) => i);
+    H.all = places.map((p, i) => ({ id: i, ...p, born: still ? -99 : H.now + (1 + near.indexOf(i) * 0.5) * BEAT, wind: charges(), burst: pulse(0.05, 0.8), peek: pulse(0.05, 0.45), last: still ? -99 : H.now + (1 + near.indexOf(i) * 0.5) * BEAT, rest: still ? NARROW : OPEN, sx: 0, sy: 0, vx: 0, vy: 0, holds: new Set(), charge: 0, own: 1, got: 0, size: 1, rim: 0, dx: 0, dy: 0 }));
+    // Beside: those no further than half as far again as the closest.
+    for (const o of H.all) { const d = H.all.filter((q) => q !== o).map((q) => [q, hypot(q.x - o.x, q.y - o.y)]), least = min(...d.map(([, x]) => x)); o.beside = d.filter(([, x]) => x < least * 1.45).map(([q]) => q); }
+  };
+  H.lay(null, true);
+  H.at = (x, y) => H.all.filter((o) => H.now >= o.born).map((o) => [o, hypot(x - o.x, y - o.y) / o.r]).filter(([, d]) => d < 1.5).sort((a, b) => a[1] - b[1])[0]?.[0] ?? null;
+  H.down = (o, k = 1) => { if (!o || H.through || !H.all.includes(o)) return null; const h = { o, k }; o.holds.add(h); h.from = H.now; h.x = h.y = 0; H.give(o, k); H.tell({ kind: "touch", x: o.x, y: o.y, k }); H.onNote?.(o, k, h); return h; };
+  /** A finger that has gone so far from where it landed. Before it is a hold, it slides and squeezes nothing. */
+  H.move = (h, x, y) => { if (!h) return; h.x = x; h.y = y; if (H.now - h.from < HOLD && hypot(x, y) > 0.03) h.slides = true; };
+  H.up = (h) => { if (!h) return; h.o.holds.delete(h); h.quiet?.(); };
+  function open(o) { H.through = { x: o.x + o.sx, y: o.y + o.sy, from: H.now, all: H.all.filter((q) => q === o || q.charge > 0.5).map((q) => ({ x: q.x + q.sx, y: q.y + q.sy, r: q.r * q.size, turn: q.turn, own: q === o })) }; H.log.push(H.now); did("Whole"); H.tell({ kind: "drop", x: o.x, y: o.y, k: 1 }); H.turned = H.now; for (const q of H.all) for (const h of [...q.holds]) H.up(h); H.onOpen?.(o); }
+  /** What is let go goes on, half as strong each time, to each opening once, until there is too little of it. */
+  const pass_ = (o, k, been) => { if (k * H.set.pass < 0.1) return; for (const q of o.beside) if (!been.has(q)) { been.add(q); H.due.push({ o: q, k: k * H.set.pass, been, at: H.now + hypot(q.x - o.x, q.y - o.y) / REACH }); } };
+  H.step = (dt) => {
+    H.now += dt; const { squeeze, shake, pass } = H.set;
+    if (H.through) { if (H.now - H.through.from < OPENS) return; const from = H.through; H.through = null; H.sheet++; H.lay(from); }
+    H.due = H.due.filter((e) => { if (H.now < e.at) return true; if (H.all.includes(e.o)) { H.give(e.o, e.k); did("Pass"); pass_(e.o, e.k, e.been); } return false; });
+    for (const o of H.all) {
+      const holds = [...o.holds], still = holds.filter((h) => !h.slides && H.now - h.from >= HOLD);
+      const { charge, let: go } = o.wind.step(dt, max(0, ...still.map((h) => h.k)), H.build()); o.charge = charge; if (holds.length) o.last = H.now;
+      if (go >= FULL && !H.through) { open(o); return; }
+      if (go > 0.05) { o.burst.hit(go); did("Burst"); H.tell({ kind: "sound", x: o.x + o.sx, y: o.y + o.sy, k: go }); pass_(o, go, new Set([o])); }
+      if (still.length) did("Squeeze"); if (still.length && charge > 0.5 && shake) did("Strain");
+      // Close: from a bar after its last energy, over a bar. Woken, it is open again in a beat.
+      const quiet = (H.now - o.last - BAR) / BAR, to = OPEN - (OPEN - NARROW) * easeInOut(clamp(quiet, 0, 1)); o.rest = to < o.rest ? to : min(to, o.rest + dt / BEAT * (OPEN - NARROW)); if (quiet > 0 && quiet < 1) did("Close");
+      o.out = max(o.peek.step(dt), 0.9 * o.burst.step(dt)); o.own = sized(o.rest, squeeze * charge, o.out);
+      const tense = (charge - 0.5) * 2 * shake; o.dx = trembles(H.now + o.id * 0.05, tense) * o.r * 0.2; o.dy = trembles(H.now * 1.31 + o.id * 0.09, tense) * o.r * 0.14; o.got = 0;
+      // Slide: a spring to the finger, or home.
+      const f = holds.at(-1), n = 4; for (let i = 0; i < n; i++) { const q = dt / n; o.vx += (((f?.x ?? 0) - o.sx) * 190 - o.vx * 17) * q; o.vy += (((f?.y ?? 0) - o.sy) * 190 - o.vy * 17) * q; o.sx += o.vx * q; o.sy += o.vy * q; } if (f && hypot(f.x, f.y) > 0.03) did("Slide");
+    }
+    // What a squeeze takes is not lost: some goes to those beside it that are not held, and the rest is its rim.
+    for (const o of H.all) { const lost = max(0, o.rest ** 2 - o.own ** 2) * o.r ** 2, to = o.beside.filter((q) => !q.holds.size && H.now >= q.born), gives = to.length ? lost * pass : 0; o.lost = lost; for (const q of to) q.got += gives / to.length; if (gives > 1e-5) did("Pass"); o.rim = lost - gives; }
+    for (const o of H.all) { const age = (H.now - o.born) / 0.32, come = age <= 0 ? 0 : age >= 1 ? 1 : 1 + 2.7 * (age - 1) ** 3 + 1.7 * (age - 1) ** 2; o.come = come; o.size = come * sqrt(o.own ** 2 + o.got / o.r ** 2) ; }
+  };
+  H.step(1e-6); return H;
+}
+
+// ---- the score: which are pressed, when and for how long, in beats. Which one `n` is, the layout says.
+const LENGTH = 48, tap = (at, n, k = 1) => ({ at, n, k, long: 0.2 });
+const SCORE = [
+  ...[0, 2, 4, 6].flatMap((b) => [tap(b, 0), tap(b + 1, 0, 0.6)]),
+  ...[8, 12].flatMap((b) => [0, 0.75, 1.5, 2, 2.75, 3.5].map((x, i) => tap(b + x, 1 + i, i % 3 ? 0.6 : 1))),
+  // The build: one after another shut, and kept shut. The middle last.
+  ...[1, 4, 2, 5, 3, 6].map((n, i) => ({ at: 16 + i * 1.5, n, k: 1, long: 16 - i * 1.5, build: true })), { at: 25, n: 0, k: 1, long: 7, build: true },
+  ...[40, 44].flatMap((b) => [0, 0.75, 1.5, 2, 2.75, 3.5].map((x, i) => tap(b + x, 6 - i, i % 3 ? 0.6 : 1))),
+];
+function player(H) {
+  const P = { from: null, notes: [] }; let i = 0, on = [];
+  P.play = () => { P.stop(); H.through = null; H.lay(null, true); P.from = Math.ceil(H.now / BEAT + 0.05) * BEAT; P.notes = [...SCORE].sort((a, b) => a.at - b.at); i = 0; };
+  P.stop = () => { for (const h of on) { h.h.o.holds.delete(h.h); h.h.quiet?.(); } on = []; P.from = null; };
+  P.beat = (t = H.now) => (P.from === null ? -1 : (t - P.from) / BEAT);
+  P.step = () => { if (P.from === null) return; const b = P.beat() + 1e-6; while (i < P.notes.length && P.notes[i].at <= b) { const e = P.notes[i++], h = H.down(H.all[e.n % H.all.length], e.k); if (h) on.push({ h, end: e.at + e.long }); } on = on.filter((x) => { if (b < x.end) return true; H.up(x.h); return false; }); if (b > LENGTH) P.stop(); };
+  return P;
+}
+/** The drums, a sixteenth at a time. Heard only: they move nothing. */
+const LINES = { light: { kick: "x...x...x...x...", hat: "..x...x...x...x." }, full: { kick: "x..x..x.x..x..x.", snare: "....x.......x..x", hat: "x.xxx.xxx.xxx.xx" }, big: { kick: "x.xx..x.x.xx.x..", snare: "....x..x....x.xx", hat: "xxxxxxxxxxxxxxxx" } };
+function drumsAt(b) { const i = Math.round(b * 4), at = ((i % 16) + 16) % 16; if (b >= 30.99 && b < 32) return []; if (b >= 16 && b < 31) { const every = b < 22 ? 4 : b < 27 ? 2 : 1; return [...(i % 4 ? [] : [["kick", 0.9]]), ...(i % every ? [] : [["snare", 0.3 + (b - 16) / 15 * 0.65]])]; } const line = LINES[b >= 32 ? "big" : b >= 8 ? "full" : "light"]; return Object.entries(line).filter(([, x]) => x[at] === "x").map(([name]) => [name, at % 4 ? 0.7 : 1]); }
+
+// ---- the picture
+const $ = (id) => document.getElementById(id), sheet = $("sheet"), g = sheet.getContext("2d"), H = masks(), P = player(H), calm = matchMedia("(prefers-reduced-motion: reduce)"), HOT = "#ff5c38";
+let view = { x: 0, y: 0, u: 1, w: 1, h: 1 };
+/** The pictures, one behind the other and round again: plain fills, each reaching past every edge. `a` and `b` are its two tones. */
+const PICTURES = [
+  (a, b, far) => { g.fillStyle = a; g.fillRect(-far, -far, 2 * far, 2 * far); g.fillStyle = b; g.beginPath(); for (let r = 0.12 + floor(far / 0.24 + 1) * 0.24; r > 0; r -= 0.12) { g.moveTo(r, 0); g.arc(0, 0, r, 0, TAU); } g.fill("evenodd"); },
+  (a, b, far) => { g.fillStyle = a; g.fillRect(-far, -far, 2 * far, 2 * far); g.fillStyle = b; g.beginPath(); for (let i = 0; i < 16; i++) { const t = i / 16 * TAU; g.moveTo(0, 0); g.arc(0, 0, far * 1.5, t, t + TAU / 32); } g.fill(); },
+  (a, b, far) => { g.fillStyle = a; g.fillRect(-far, -far, 2 * far, 2 * far); g.fillStyle = b; g.save(); g.rotate(PI / 4); for (let x = -Math.ceil(far * 1.5 / 0.16) * 0.16 - 0.04; x < far * 1.5; x += 0.16) g.fillRect(x, -far * 1.5, 0.08, far * 3); g.restore(); },
+];
+const grey = (x) => `rgb(${x},${x},${x})`, picture = (n, lit) => PICTURES[n % PICTURES.length](grey(17), grey(Math.round(52 + 190 * lit)), hypot(view.w, view.h) / 2 / view.u);
+function edge(o, r, dx = 0, dy = 0) { const f = SHAPES[H.shape], n = H.shape === "Circle" ? 48 : 60; for (let i = 0; i < n; i++) { const a = i / n * TAU, q = r * f(a), t = a + o.turn; g[i ? "lineTo" : "moveTo"](o.x + dx + q * cos(t), o.y + dy + q * sin(t)); } g.closePath(); }
+function draw() {
+  const q = min(2, devicePixelRatio || 1), w = sheet.clientWidth, h = sheet.clientHeight; if (sheet.width !== Math.round(w * q) || sheet.height !== Math.round(h * q)) { sheet.width = Math.round(w * q); sheet.height = Math.round(h * q); }
+  const top = 68, foot = 158, room = max(120, h - top - foot); view = { x: w / 2, y: top + room / 2, u: min(w - 16, room), w, h: 2 * max(top + room / 2, h - top - room / 2) };
+  g.setTransform(q * view.u, 0, 0, q * view.u, q * view.x, q * view.y);
+  // In front: as it was behind, and then darker, so that what is behind is the brighter of the two.
+  picture(H.sheet, 1 - easeInOut(clamp((H.now - H.turned - OPENS - BEAT) / BEAT, 0, 1)));
+  const far = hypot(view.w, view.h) / view.u, on = H.all.filter((o) => o.come > 0);
+  if (!H.through) for (const o of on) { const still = calm.matches ? 0 : 1, r = o.r * o.size, out = sqrt(r * r + o.rim) + 0.006; o.px = o.sx + o.dx * still; o.py = o.sy + o.dy * still; g.beginPath(); edge(o, out * min(1, o.come), o.sx + (o.px - o.sx) * 0.3, o.sy + (o.py - o.sy) * 0.3); g.fillStyle = grey(17); g.fill(); g.beginPath(); edge(o, (out - 0.003) * min(1, o.come), o.sx + (o.px - o.sx) * 0.3, o.sy + (o.py - o.sy) * 0.3); g.fillStyle = HOT; g.fill(); }
+  g.save(); g.beginPath();
+  if (H.through) { const t = (H.now - H.through.from) / OPENS; for (const o of H.through.all) edge(o, o.r + easeInOut(clamp(t, 0, 1)) * far * 1.7 * (o.own ? 1 : 0.6)); } else for (const o of on) edge(o, o.r * o.size, o.px, o.py);
+  g.clip(); picture(H.sheet + 1, 1); g.restore();
+  if (H.through) { const t = (H.now - H.through.from) / OPENS; g.beginPath(); for (const o of H.through.all.filter((o) => o.own)) edge(o, o.r + easeInOut(clamp(t, 0, 1)) * far * 1.7); g.strokeStyle = HOT; g.lineWidth = 0.05 * (1 - t); g.stroke(); }
+  // The rules by name, lit while each is at work.
+  g.setTransform(q, 0, 0, q, 0, 0); const names = ["Peek", "Squeeze", "Strain", "Burst", "Pass", "Slide", "Close", "Whole"], each = min(64, (w - 16) / names.length), y = h - 136; g.font = "500 11px system-ui, sans-serif"; g.textAlign = "center"; g.fillStyle = "#111"; g.fillRect(w / 2 - each * names.length / 2 - 4, y - 14, each * names.length + 8, 20); names.forEach((n, i) => { g.fillStyle = H.now - (H.did[n] ?? -9) < 0.3 ? "#f2f2f2" : "#777"; g.fillText(n, w / 2 + (i - (names.length - 1) / 2) * each, y); });
+}
+
+// ---- touched
+const fingers = new Map(), lift = (id) => { const f = fingers.get(id); if (!f) return; fingers.delete(id); H.up(f.h); };
+sheet.addEventListener("pointerdown", (e) => { wake(); sheet.setPointerCapture?.(e.pointerId); const x = (e.clientX - view.x) / view.u, y = (e.clientY - view.y) / view.u, h = H.down(H.at(x, y)); if (h) fingers.set(e.pointerId, { h, x, y }); });
+sheet.addEventListener("pointermove", (e) => { const f = fingers.get(e.pointerId); if (f) H.move(f.h, (e.clientX - view.x) / view.u - f.x, (e.clientY - view.y) / view.u - f.y); });
+for (const n of ["pointerup", "pointercancel", "lostpointercapture"]) sheet.addEventListener(n, (e) => { lift(e.pointerId); audio?.resume(); });
+addEventListener("blur", () => { for (const id of [...fingers.keys()]) lift(id); }); sheet.addEventListener("contextmenu", (e) => e.preventDefault());
+addEventListener("keydown", (e) => { if (e.target.type === "range" || e.repeat || !(+e.key >= 1)) return; wake(); lift(e.key); fingers.set(e.key, { h: H.down(H.all[(+e.key - 1) % H.all.length]) }); }); addEventListener("keyup", (e) => lift(e.key));
+
+// ---- heard: an opening's note is by its size; squeezed, it climbs and closes
+let audio = null, out, hall, noise;
+function wake() {
+  if (audio) return audio.resume(); try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch { /* Not everywhere. */ } try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
+  out = audio.createGain(); out.gain.value = 0.8; const c = audio.createDynamicsCompressor(); c.threshold.value = -18; c.ratio.value = 5; out.connect(c).connect(audio.destination);
+  const n = floor(audio.sampleRate * 2), tail = audio.createBuffer(2, n, audio.sampleRate); for (const j of [0, 1]) { const q = tail.getChannelData(j); for (let i = 0; i < n; i++) q[i] = (Math.random() * 2 - 1) * Math.exp(-i / audio.sampleRate * 2.6) * 0.4; } const room = audio.createConvolver(); room.buffer = tail; hall = audio.createGain(); hall.gain.value = 0.35; hall.connect(room).connect(out);
+  noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate); const q = noise.getChannelData(0); let bit = 1; for (let i = 0; i < q.length; i++) { if (i % 5 === 0) bit = Math.random() < 0.5 ? -1 : 1; q[i] = bit; } audio.resume();
+}
+const TUNE = [0, 7, 12, 3, 10, 15, 5, 14, 17, 19, 22, 24];
+H.onNote = (o, k, h) => { if (!audio) return; const t = audio.currentTime + 0.005, a = audio.createOscillator(), low = audio.createBiquadFilter(), v = audio.createGain(), f = 110 * 2 ** (TUNE[o.id % 12] / 12), long = H.build(); a.type = "sawtooth"; low.type = "lowpass"; low.Q.value = 6; a.frequency.setValueAtTime(f, t); a.frequency.setValueAtTime(f, t + 0.18); a.frequency.exponentialRampToValueAtTime(f * 2, t + 0.18 + long); low.frequency.setValueAtTime(1800, t); low.frequency.exponentialRampToValueAtTime(320, t + 0.16); low.frequency.exponentialRampToValueAtTime(1500, t + 0.18 + long); v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(0.2 * k, t + 0.01); v.gain.exponentialRampToValueAtTime(0.03, t + 0.3); v.gain.exponentialRampToValueAtTime(0.07, t + 0.3 + long); a.connect(low).connect(v); v.connect(out); v.connect(hall); a.start(t); h.quiet = () => { const now = audio.currentTime; v.gain.cancelScheduledValues(now); v.gain.setTargetAtTime(0, now, 0.06); a.stop(now + 0.5); }; };
+H.onOpen = () => { if (!audio) return; drum("crash", audio.currentTime + 0.005, 1); const t = audio.currentTime + 0.005, a = audio.createOscillator(), v = audio.createGain(); a.frequency.setValueAtTime(120, t); a.frequency.exponentialRampToValueAtTime(36, t + 0.35); v.gain.setValueAtTime(0.7, t); v.gain.exponentialRampToValueAtTime(1e-4, t + 1.3); a.connect(v).connect(out); a.start(t); a.stop(t + 1.4); for (const s of [0, 7, 12, 15, 22]) { const b = audio.createOscillator(), m = audio.createGain(); b.type = "triangle"; b.frequency.value = 110 * 2 ** (s / 12); m.gain.setValueAtTime(0, t); m.gain.linearRampToValueAtTime(0.09, t + 0.03); m.gain.exponentialRampToValueAtTime(1e-4, t + 2.6); b.connect(m); m.connect(out); m.connect(hall); b.start(t); b.stop(t + 2.7); } };
+function drum(name, t, k) { const v = audio.createGain(); v.connect(out); if (name === "kick" || name === "snare") { const o = audio.createOscillator(), z = audio.createGain(), kick = name === "kick"; o.type = kick ? "triangle" : "square"; o.frequency.setValueAtTime(kick ? 210 : 260, t); o.frequency.exponentialRampToValueAtTime(kick ? 44 : 130, t + 0.09); z.gain.setValueAtTime((kick ? 0.7 : 0.1) * k, t); z.gain.exponentialRampToValueAtTime(1e-4, t + (kick ? 0.2 : 0.09)); o.connect(z).connect(v); o.start(t); o.stop(t + 0.25); if (kick) return; } const b = audio.createBufferSource(), f = audio.createBiquadFilter(), long = { snare: 0.14, hat: 0.035, crash: 1.1 }[name]; b.buffer = noise; b.loop = true; f.type = "highpass"; f.frequency.value = name === "hat" ? 7000 : 1200; v.gain.setValueAtTime({ snare: 0.24, hat: 0.1, crash: 0.22 }[name] * k, t); v.gain.exponentialRampToValueAtTime(1e-4, t + long); b.connect(f).connect(v); b.start(t); b.stop(t + long + 0.02); }
+/** Put down a little ahead, on the audio's own clock. */
+let drumsOn = false, put = -1, lag = null;
+function drums() { const on = drumsOn || P.from !== null; if (!audio || audio.state !== "running" || !on) { lag = null; put = -1; return; } const now = audio.currentTime - H.now; lag = lag === null || abs(lag - now) > 0.08 ? now : lag + (now - lag) * 0.02; const q = BEAT / 4, to = floor((H.now + 0.09) / q); for (let i = max(put + 1, Math.ceil(H.now / q)); i <= to; i++) { put = i; const b = P.beat(i * q); if (P.from !== null && b < -1e-6) continue; for (const [name, k] of drumsAt(P.from === null ? 8 + i % 16 / 4 : b)) drum(name, max(audio.currentTime, lag + i * q + 0.02), k); } }
+
+// ---- the page
+const button = (name, act, held) => { const el = document.createElement("button"); el.type = "button"; el.textContent = name; if (held !== undefined) el.setAttribute("aria-pressed", String(held)); el.addEventListener("click", () => act(el)); $("names").append(el); return el; };
+const next = (all, now) => { const k = Object.keys(all); return k[(k.indexOf(now) + 1) % k.length]; };
+button("Ring", (el) => { P.stop(); H.through = null; H.layout = next(LAYOUTS, H.layout); H.lay(null, true); el.textContent = H.layout; }); button("Circle", (el) => { H.shape = next(SHAPES, H.shape); el.textContent = H.shape; }); button("Drums", (el) => { wake(); drumsOn = !drumsOn; el.setAttribute("aria-pressed", String(drumsOn)); }, false);
+for (const [key, name] of [["squeeze", "Squeeze"], ["shake", "Shake"], ["pass", "Pass on"], ["build", "Wind-up"]]) { const l = document.createElement("label"), t = document.createElement("span"), i = document.createElement("input"); t.textContent = name; i.type = "range"; i.min = 0; i.max = 1; i.step = 0.01; i.value = H.set[key]; const set = () => { H.set[key] = +i.value; l.style.setProperty("--v", i.value); }; i.addEventListener("input", set); set(); l.append(t, i); $("dials").append(l); }
+$("play").addEventListener("click", () => { wake(); if (P.from === null) P.play(); else P.stop(); });
+const strip = $("strip"), ink = strip.getContext("2d");
+function drawStrip() { const q = min(2, devicePixelRatio || 1), W = strip.clientWidth, h = strip.clientHeight; if (strip.width !== Math.round(W * q)) { strip.width = Math.round(W * q); strip.height = Math.round(h * q); } ink.setTransform(q, 0, 0, q, 0, 0); ink.clearRect(0, 0, W, h); const x = (b) => 2 + b / LENGTH * (W - 4), at = P.beat(); ink.fillStyle = "#2a2a2a"; for (let b = 0; b <= LENGTH; b += 4) ink.fillRect(x(b), 0, 1, h); for (const e of SCORE) { ink.fillStyle = at >= e.at ? "#f2f2f2" : "#8c8c8c"; ink.fillRect(x(e.at), 3 + e.n * (h - 6) / 7, max(2, x(e.long) - x(0)), 3); } if (at >= 0) { ink.fillStyle = HOT; ink.fillRect(x(at), 0, 1.5, h); } const v = String(P.from !== null); if ($("play").getAttribute("aria-pressed") !== v) $("play").setAttribute("aria-pressed", v); }
+let last = 0, held = false; const tick = (dt) => { P.step(); H.step(dt); };
+function frame(now) { const gone = min(0.05, max(0.001, (now - last) / 1000)); last = now; if (!held) { tick(gone); draw(); drawStrip(); drums(); } requestAnimationFrame(frame); }
+document.addEventListener("visibilitychange", () => { if (audio) document.hidden ? audio.suspend() : audio.resume(); }); requestAnimationFrame(frame);
+window.study = { H, P, tick, draw, drawStrip, hold: (v) => { held = v; }, view: () => view, hear: () => audio }; // For checking it from outside.
+</script>
+</body>
+</html>

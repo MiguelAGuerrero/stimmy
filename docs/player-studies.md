@@ -354,3 +354,39 @@ From the case studies thread, which ran One shape's model: a contour's arrival h
 - **The scene is what is tuned**: Spread (how wide the petals are: from no crossings to 128), Turn (one ring against the other), Keep (how long light is kept: the potential), Light (how much of it goes into the petals rather than along the lines).
 
 What Stimmy has today: racks stack on an entity and their links are added up, so two may move one property. It has no reading of where two outlines cross, and nothing kept there. What one shape sends and another hears is on the formula memory branch, not in `main`.
+
+## Masking, felt as pressure (step 604)
+
+**The owner**: "It looks incomplete because we're not utilizing the features of each shape to its fullest potential as a build-up... there's usually a compression, a shake, or some other physical movement, and color doesn't quite communicate that the most effectively." Then: "Let's try mask and let's define what its rule sets are, and what properties are targets, as well as its rate of change and the conditions for trigger", "and how it cooperates with different rule sets."
+
+`docs/mockups/masking.html`: two pictures, one behind the other; openings in the front one show parts of the one behind. The openings move and the pictures never do.
+
+**The scale**: how wide an opening is, in five steps. Shut 1/8, Narrow 1/2, Open 1, Wide 3/2, Whole.
+
+| Rule | When | What it moves | How fast |
+|---|---|---|---|
+| Peek | touched, or given energy | size, up to Wide | 0.05 s out, 0.45 s back |
+| Squeeze | held still past 0.25 s | size, down to Shut | one beat to eight, easing in and out (`charges`) |
+| Strain | squeezed past half | place, side to side | six shakes a second, wider the tighter (`trembles`) |
+| Burst | let go | size, past Open | 0.05 s out, 0.8 s back, as far as it had built |
+| Pass | while squeezed, and let go | the openings beside it | the area at once; the energy as a Peek half as strong at each step |
+| Slide | dragged | place | after the finger with a little lag, and springs home |
+| Close | a bar with no energy | size, down to Narrow | over a bar |
+| Whole | let go when full | size, over everything | 0.42 s; new openings then come, one each half beat |
+
+- **Production** is Whole (a new picture, new openings), **transformation** Squeeze, Strain, Burst, Pass and Slide, **erasure** Close, and Whole again, which removes the picture in front.
+- **Four rules write one size**, so they are joined in one place: Close says where it rests, Squeeze takes a share of that, and the greater of Peek and Burst is added, less the tighter it is. Added up freely they would fight.
+- **What a squeeze takes is not lost**: half goes to the openings beside it, which swell, and half gathers round it as its rim. All held, none can swell, and all of it is rim: the tightest the scene can be.
+- **Musical parts**: Peek is an attack, Peeks along the layout a riff, a hold on a full squeeze a sustain, one squeeze after another a build, all let go a drop, Close a rest.
+- The squeeze, peek and shake are held in the tests to the engine's own `charges`, `pulse` and `trembles`.
+- Changed from the first draft: the shake keeps its pace and grows wider, as `trembles` does; Burst comes as the finger lifts and not on the bar, so its cause is read.
+
+**With other rule sets.** Every set says what it owns, takes and gives, and none names another:
+
+| | Owns | Takes | Gives |
+|---|---|---|---|
+| Contours | tone inside a shape | touches, a drop | sounds, a swell, a drop |
+| Crossings | light where outlines cross | touches, sounds | soft touches, a drop |
+| Masking | what is seen | touches, energy at a place | the energy it lets go, a drop |
+
+Joined, the others would be the picture behind. What sounds there would make the opening over it Peek; a Burst would play what lies under it; Whole is how a drop looks, and one of them calls it for all. The one conflict is the finger: a touch goes to the mask, and what it lets go to the rest. Defined and its two ends tested (`give`, `tell`); not yet stacked.

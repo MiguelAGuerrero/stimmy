@@ -6173,3 +6173,7 @@ The owner doubted that a trigger was missing, and was right: `test/arrival.test.
 ### Step 603: Two rule sets, one scene
 
 `docs/mockups/two-rule-sets.html`: contours inside the petals of a rosette, and light kept where their outlines cross, sharing only energy, shape and the drop. `docs/player-studies.md`, "Two rule sets, one scene". Tests in `test/two-rule-sets.test.ts`. The app is unchanged.
+
+### Step 604: Masking, felt as pressure
+
+`docs/mockups/masking.html`: one rule set alone, openings that are squeezed shut, shake and burst, with its scale, its rules as a table of when, what and how fast, and what it owns, takes and gives beside other sets. `docs/player-studies.md`, "Masking, felt as pressure". Tests in `test/masking.test.ts`. The app is unchanged.
