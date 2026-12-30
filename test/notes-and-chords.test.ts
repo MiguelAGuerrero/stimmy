@@ -14,7 +14,7 @@ function begun(score = [D, BM, G, A], wide = PHONE) {
 }
 const cycles = (score: number[]) => score.length * 2 * BAR;
 
-test("the simpler a ratio the calmer: home, octave, fifth, third, seventh", () => { const r = [[1, 1], [3, 2], [5, 4], [15, 8]].map(rough); assert.equal(r[0], 0); assert.equal(rough([2, 1]), 0); for (let i = 1; i < r.length; i++) assert.ok(r[i] > r[i - 1], String(r)); assert.deepEqual(noteAt(11), [3, 1]); });
+test("the simpler a ratio the calmer: home, octave, fifth, third, seventh", () => { const r: number[] = [[1, 1], [3, 2], [5, 4], [15, 8]].map(rough); assert.equal(r[0], 0); assert.equal(rough([2, 1]), 0); for (let i = 1; i < r.length; i++) assert.ok(r[i]! > r[i - 1]!, String(r)); assert.deepEqual(noteAt(11), [3, 1]); });
 
 test("a figure closes after as many turns as its ratio asks, and not before", () => { for (const [p, q] of [[1, 1], [2, 1], [3, 2], [5, 4], [15, 8]] as [number, number][]) { const off = (turns: number) => { let most = 0; for (let k = 0; k < 40; k++) { const u = k * 0.157, a = spotOn(u, 1, p / q, 0.3), b = spotOn(u + turns * 2 * Math.PI, 1, p / q, 0.3); most = Math.max(most, Math.hypot(a[0] - b[0], a[1] - b[1])); } return most; }; assert.ok(off(q) < 1e-6); for (let t = 1; t < q; t++) assert.ok(off(t) > 0.05, `${p}:${q} after ${t}`); } });
 
