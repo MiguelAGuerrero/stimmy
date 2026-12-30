@@ -791,6 +791,156 @@ const COMPOSITIONS: Readonly<Record<string, LibraryEntry>> = {
   },
 };
 
+/**
+ * Layouts that move: each a pattern of motion with a slot (docs/patterns.md), so what fills it, a shape or another of
+ * them, goes as it says. Each hands down `phase`, how far on a copy is (0 to 1): a component that has a value of that
+ * name takes it, and so each copy of it may do the same thing at a time of its own.
+ */
+const PATTERNS: Readonly<Record<string, LibraryEntry>> = {
+  orbits: {
+    group: "composition",
+    about: "round and round a middle, evenly apart",
+    knobs: {
+      many: { default: 6, min: 1, max: 48, whole: true },
+      radius: { default: 100, min: 0, max: 600 },
+      speed: { default: 0.05, min: -2, max: 2, about: "turns a second; below 0, the other way" },
+      along: { default: 0, min: -1000, max: 1000, about: "how far on it has been moved, in turns" },
+      size: { default: 44, min: 1, max: 600 },
+      tilt: { default: 1, min: -1, max: 1, about: "how high the way round is beside its width: 0, seen from its edge" },
+    },
+    makes: {
+      count: "many",
+      steps: [{ set: { way: "(t + time * speed + along) * tau", x: "radius * cos(way)", y: "tilt * radius * sin(way)", angle: "deg(way) + 90", phase: "t", "slot.w": "size", "slot.h": "size" } }],
+      each: { it: slot("it", { use: "petal", knobs: { size: "size / 2" } }) },
+    },
+  },
+  droste: {
+    group: "composition",
+    about: "each inside a larger one, all of them growing, without end",
+    knobs: {
+      many: { default: 6, min: 2, max: 16, whole: true },
+      size: { default: 900, min: 10, max: 4000, about: "how large the largest gets" },
+      ratio: { default: 1.8, min: 1.05, max: 6, about: "how much larger each is than the one in it" },
+      speed: { default: 0.06, min: -2, max: 2, about: "how fast it is gone into, in times through them all a second; below 0, out of" },
+      along: { default: 0, min: -1000, max: 1000, about: "how far on it has been moved, in times through them all" },
+      twist: { default: 0, min: -360, max: 360, about: "degrees each turns as it grows from the least to the largest" },
+      fade: { default: 6, min: 1, max: 1000, about: "how sharply each comes and goes: the most, at once" },
+    },
+    makes: {
+      count: "many",
+      steps: [{ set: { d: "fract(t + time * speed + along)", scale: "ratio ^ ((d - 1) * many)", angle: "d * twist", opacity: "min(1, d * fade) * min(1, (1 - d) * fade)", phase: "t", "slot.w": "size", "slot.h": "size" } }],
+      each: { it: slot("it", { use: "square", knobs: { size: "size / 2" } }) },
+    },
+  },
+  scroll: {
+    group: "composition",
+    about: "a line of them going by, those that leave one end coming in at the other",
+    knobs: {
+      many: { default: 7, min: 2, max: 60, whole: true },
+      gap: { default: 70, min: 2, max: 600 },
+      speed: { default: 0.4, min: -10, max: 10, about: "how many go by a second; below 0, the other way" },
+      along: { default: 0, min: -1000, max: 1000, about: "how far on it has been moved, in how many have gone by" },
+      size: { default: 48, min: 1, max: 1000 },
+      heading: { default: 0, min: -360, max: 360, about: "which way it goes, in degrees clockwise from the right" },
+    },
+    makes: {
+      count: "many",
+      steps: [{ set: {
+        at: "(many * fract((i + 0.5 + time * speed + along) / many) - many / 2) * gap",
+        x: "at * cos(rad(heading))", y: "at * sin(rad(heading))", angle: "heading", phase: "t",
+        // The two at the ends come and go, so none is seen to jump.
+        opacity: "min(1, (many / 2) - abs(at) / gap)",
+        "slot.w": "size", "slot.h": "size",
+      } }],
+      each: { it: slot("it", { use: "circle", knobs: { size: "size / 2" } }) },
+    },
+  },
+  cascade: {
+    group: "composition",
+    about: "a grid in which each does what the first does, later the further from it",
+    knobs: {
+      columns: { default: 7, min: 1, max: 24, whole: true },
+      rows: { default: 7, min: 1, max: 24, whole: true },
+      gap: { default: 42, min: 4, max: 300 },
+      speed: { default: 0.3, min: -4, max: 4, about: "waves a second" },
+      late: { default: 0.09, min: 0, max: 1, about: "how much later each is than the one before it" },
+      least: { default: 0.35, min: 0, max: 1, about: "how small each gets" },
+    },
+    makes: {
+      count: "columns * rows",
+      steps: [{ set: {
+        column: "i % columns", row: "floor(i / columns)",
+        x: "(column - (columns - 1) / 2) * gap", y: "(row - (rows - 1) / 2) * gap",
+        phase: "(column + row) * late", scale: "mix(least, 1, wave(time * speed - phase))",
+        "slot.w": "gap * 0.9", "slot.h": "gap * 0.9",
+      } }],
+      each: { it: slot("it", { use: "square", knobs: { size: "gap * 0.45" } }) },
+    },
+  },
+  mirror: {
+    group: "composition",
+    about: "what is in it seen in a ring of mirrors",
+    knobs: {
+      folds: { default: 6, min: 1, max: 24, whole: true },
+      size: { default: 260, min: 1, max: 2000 },
+      sweep: { default: 8, min: -180, max: 180, about: "degrees a second the mirrors turn" },
+      turned: { default: 0, min: -100000, max: 100000, about: "how far they have been turned, in degrees" },
+    },
+    makes: {
+      count: 1,
+      path: { blend: "normal" },
+      steps: [{ set: { "slot.w": "size", "slot.h": "size" } }],
+      each: { it: slot("it", { use: "orbits", knobs: { radius: "size * 0.3", size: "size * 0.3" } }), mirrors: { kind: "kaleidoscope", properties: { folds: "folds", angle: "time * sweep + turned" } } },
+    },
+  },
+  depth: {
+    group: "composition",
+    about: "three layers, far, middle and close: moved past, the close one goes by the fastest",
+    knobs: {
+      side: { default: 0, min: -1000, max: 1000, about: "how far to one side it is seen from" },
+      up: { default: 0, min: -1000, max: 1000 },
+      near: { default: 0, min: 0, max: 0.9, about: "how far in it has been gone" },
+      lens: { default: 1, min: 0.1, max: 4, about: "how much it is magnified: less as it is gone into, and only what is far changes" },
+      size: { default: 200, min: 1, max: 2000 },
+    },
+    makes: {
+      count: 3,
+      steps: [{ set: { off: "max(0.1, 3 - i - near)", scale: "lens / off", x: "0 - side / off", y: "0 - up / off", phase: "i / 3", "slot.w": "size", "slot.h": "size" } }],
+      each: {
+        far: { ...slot("far", { use: "circle", knobs: { size: "size / 2" } }), where: "i == 0" } as Made,
+        middle: { ...slot("middle", { use: "squircle", knobs: { size: "size / 2" } }), where: "i == 1" } as Made,
+        close: { ...slot("close", { use: "solid ring", knobs: { size: "size / 2" } }), where: "i == 2" } as Made,
+      },
+    },
+  },
+  strips: {
+    group: "composition",
+    about: "one thing cut into strips, each a little later than the one above it",
+    knobs: {
+      many: { default: 9, min: 2, max: 32, whole: true },
+      tall: { default: 24, min: 2, max: 200 },
+      wide: { default: 400, min: 10, max: 4000 },
+      slide: { default: 30, min: 0, max: 600, about: "how far each slides" },
+      speed: { default: 0.3, min: -4, max: 4 },
+      late: { default: 0.06, min: 0, max: 1, about: "how much later each is than the one before it" },
+    },
+    makes: {
+      count: "many",
+      steps: [{ set: { phase: "i * late", down: "(i - (many - 1) / 2) * tall", slid: "slide * sin(tau * (time * speed - phase))" } }],
+      each: {
+        // Its corners drawn far out to the sides: wider than a stretch alone goes.
+        cut: { kind: "free", mask: true, properties: { corners: 4, radius: "(tall + 0.6) / sqrt(2)", stretch: "wide / (tall + 0.6) / (1 + 2 * sqrt(2))", x1: -2, x2: -2, x3: 2, x4: 2, y: "down" } },
+        what: {
+          count: 1,
+          path: { clip: "inside", blend: "normal" },
+          steps: [{ set: { x: "slid", "slot.w": "many * tall", "slot.h": "many * tall" } }],
+          each: { it: slot("it", { use: "circle", knobs: { size: "many * tall / 2" } }) },
+        },
+      },
+    },
+  },
+};
+
 /** A surface repeats at three times its size, so a piece of it is all one. A film plays from the start, over and over, at the pace and the width it was made. */
 const filmed = (name: (typeof IMAGES)[number]): Readonly<Record<string, string | number>> => {
   const film = FILMS[name];
@@ -809,7 +959,7 @@ const PICTURED: Readonly<Record<string, LibraryEntry>> = Object.fromEntries(IMAG
 /** Every entry, by name: one name, one entry, whatever it makes. */
 export const ENTRIES: Readonly<Record<string, LibraryEntry>> = (() => {
   const all: Record<string, LibraryEntry> = {};
-  for (const group of [PLACE, TURN, VARY, MOTION, REACH, SELECT, STRAIGHT, ROUNDED, PICTURED, COMPOSITIONS]) {
+  for (const group of [PLACE, TURN, VARY, MOTION, REACH, SELECT, STRAIGHT, ROUNDED, PICTURED, COMPOSITIONS, PATTERNS]) {
     for (const [name, entry] of Object.entries(group)) {
       if (Object.hasOwn(all, name)) throw new Error(`two library entries are called "${name}"`);
       all[name] = entry;

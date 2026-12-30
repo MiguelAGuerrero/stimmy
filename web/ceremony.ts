@@ -31,6 +31,26 @@ export const GATHERS: Ceremony = { first: "outside", to: 0, turn: 60, size: 0.1 
 
 /** Each scene's own. */
 export const CEREMONIES: Readonly<Record<string, Ceremony>> = {
+  // Goes back into the middle it came out of.
+  nest: { first: "outside", to: 0, turn: 120, size: 0.05 },
+  // Its mirrors close.
+  facets: { first: "outside", to: 0, turn: 60, size: 0 },
+  // Its discs draw in, one into the next, and cancel.
+  negative: { first: "outside", to: 0, turn: 0, size: 0.05 },
+  // Its strips are drawn out, from the left.
+  sliced: { first: "left", to: 1, turn: 0, size: 0 },
+  // Its flowers sink where they are.
+  bouquet: { first: "left", to: 1, turn: 40, size: 0, sinks: 60 },
+  // Its beads run in along the arm they are on.
+  rounds: { first: "outside", to: 0, turn: 180, size: 0.1 },
+  // Winds up its line.
+  epicycle: { first: "around", to: 0, turn: 200, size: 0.2 },
+  // Its petals go by, the closest first.
+  standpoint: { first: "inside", to: 2.2, turn: 0, size: 1.6 },
+  // Its strokes are taken up from the left.
+  maze: { first: "left", to: 1, turn: 90, size: 0 },
+  // Packs down to one.
+  crystal: { first: "outside", to: 0, turn: 0, size: 0.2 },
   // Folds its petals in, the outer ones first.
   lotus: { first: "outside", to: 0, turn: 70, size: 0.05 },
   // Everything drifts off, as rings do, until the water is still.

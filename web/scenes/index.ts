@@ -61,6 +61,7 @@ import { VIGIL } from "./vigil.ts";
 import { IRIS, ROSE, SAW, SHELL, SUNBURST, TAPERED } from "./radial.ts";
 import { CURRENT, FAULT_SCENE, LOOM_SCENE, PELT, TISSUE } from "./textures.ts";
 import { FUR, LACE, WARP } from "./simple-textures.ts";
+import { BOUQUET, CRYSTAL_SCENE, EPICYCLE, FACETS, MAZE_SCENE, NEGATIVE, NEST, ROUNDS, SLICED, STANDPOINT } from "./patterned.ts";
 import { isMine, mineScenes, rewriteMine, rooted, type MineEntry } from "./mine.ts";
 import { coverAt, uncoverAt } from "../behind.ts";
 import { leaveFor } from "../opening.ts";
@@ -139,6 +140,16 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   pursuit: { label: "Pursuit", about: "three kinds that hunt one another round and round, and what is caught changes sides. Tap to change one, hold and they circle", scene: PURSUIT, sounds: ["Kick", "Chime", "Riser", "Bubble"] },
   wells: { label: "Wells", about: "a field of needles bent by wells that draw in or send out; the two sorts seek one another, and touching, both are spent. Tap to turn one over, hold to be one", scene: WELLS_SCENE, sounds: ["Kick", "Chime", "Riser", "Bubble"] },
   crossing: { label: "Crossing", about: "pools sending out rings, and an edge drawn where two are more than either; near they quicken, touching they fall into step, then part. Tap to throw one clear, hold to draw them together", scene: CROSSING, sounds: ["Kick", "Chime", "Riser", "Bubble"] },
+  nest: { label: "Nest", about: "rings of cells one inside another without end, orbits in a droste: tap one and it sets off those beside it, hold to go in faster", scene: NEST },
+  facets: { label: "Facets", about: "a honeycomb with holes in it, seen in a ring of mirrors: tap for a wave that finds its way round them, hold to turn the mirrors", scene: FACETS },
+  negative: { label: "Negative", about: "discs that turn over what is under them: drag one about, tap for a ring, hold to gather them", scene: NEGATIVE },
+  sliced: { label: "Sliced", about: "squares turning, seen in strips, each a moment behind: tap to knock them aside, hold to wind them up", scene: SLICED },
+  bouquet: { label: "Bouquet", about: "flowers that open and go: tap for one whose petals end as flowers, hold for many", scene: BOUQUET },
+  rounds: { label: "Rounds", about: "a bead on each of twelve rings, each its own number of times round in eight bars: tap a ring to have it heard, hold for all of them", scene: ROUNDS },
+  epicycle: { label: "Epicycle", about: "pens on wheels on a wheel: tap for another figure, hold for a longer arm", scene: EPICYCLE },
+  standpoint: { label: "Standpoint", about: "petals at three depths that are one flower from one place: drag to find it, tap for a hint", scene: STANDPOINT },
+  maze: { label: "Maze", about: "strokes that lean as the one beside them has: tap to send a maze to diamonds, to waves, and back", scene: MAZE_SCENE },
+  crystal: { label: "Crystal", about: "discs that pack, each what it is by how many it touches: tap to break them up, hold to gather them", scene: CRYSTAL_SCENE },
   answers: { label: "Answers", about: "a field where a touch sends a contour out, and five shapes that answer what reaches them, and one another: tap again before it is gone, hold for one after another, drag to move the five and it is another rhythm", scene: ANSWERS },
   morph: { label: "Morph", about: "one shape that is what is heard: high for corners, rough for spikes, loud for size; pinch and twist it, and what rose far enough is kept", scene: MORPH, sounds: ["Riser", "Fall", "Whoosh", "Wide pad"] },
   leap: { label: "Leap", about: "a game: a sound is a leap as high as it is, a rough one breaks blocks; sixteen coins and the sun comes up", scene: LEAP, sounds: ["Kick", "Bubble", "Chime", "Snare"] },

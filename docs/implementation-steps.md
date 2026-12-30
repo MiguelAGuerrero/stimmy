@@ -6297,3 +6297,15 @@ A motion pattern can be a component with a slot, filled by a shape or by another
 Still refused: states inside states, and states on a group inside the component.
 
 Checked: type check, tests (`test/singer.test.ts`: singers in an orbit and in an orbit inside itself, a tap where one has moved to, who is near across depths), build, and in a headless browser the Singer in an orbit, a mirror and an orbit inside itself, touched and left alone, Choir, and States on a desktop. Not heard, and not tried on a real phone.
+
+### Step 520: seven patterns in the library, and ten scenes made of them (the owner: "create some presets with this new architecture. I want you to push the limits of expression")
+
+- **Patterns** (`PATTERNS`, `src/library/entries.ts`): orbits, droste, scroll, cascade, mirror, depth and strips, among Add's Layouts, each with a slot any other goes in. Each hands down `phase`, and is moved on by `along` (or `turned`), a place rather than a speed, so a motion may push it without a jump.
+- **Ten scenes** (`web/scenes/patterned.ts`): Nest, Facets, Negative, Sliced, Bouquet, Rounds, Epicycle, Standpoint, Maze and Crystal, each one layout or two and one rule: contagion, cancelling, lateness, age, the beat, two speeds, a place to stand, a cycle of three, a count of what is touched.
+- **One way of drawing** (`web/scenes/grammar.ts`): an outline waits, filled it plays; orange is what a touch began, blue what one of them began in answer. Flat.
+- They are in a session, apart from one another, each with a closing of its own (`web/ceremony.ts`).
+- Add's Layouts are 30 now: on a phone, from 25 on, they scroll as Images do rather than being too low to read.
+
+What each scene is, and what was found on the way: `docs/patterns.md`.
+
+Checked: type check, tests (`test/patterns.test.ts`: any pattern in any other), build, each scene's sheet, longer runs of six of them with several touches, what a step costs (0.1 to 1.5 ms, as others' do), and Add at a phone's size. Not heard, and not tried on a real phone.
