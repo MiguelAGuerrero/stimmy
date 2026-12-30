@@ -274,3 +274,46 @@ So nothing is missing for one touch and a planned arrangement. What would be wor
 - **Loud makes detail, faint takes it away**, so the point of interest is where it is played.
 - Tested: the pieces always fill the sheet exactly, whatever is played; all are the one shape at rest; left alone nothing changes. Not heard, and not on a real phone.
 - Not known yet: whether another shape gives as much. What it needs is the same three things: to fill its room, to divide into itself, and to have sides that differ.
+
+## One score, any shape (step 601)
+
+**The owner, of One shape**: "It's more so what sort of VFX we can offer and interactions that feel alive. And in this case, it's getting there... I like the way how the interaction between the components transfers energy." What do attacks, sustains, pulses, build-ups, drops and riffs look like, and how does a score play into it; over "a video game-esque drum line"; and "what abstractions does this suggest? How do we transfer this over to any arbitrary shape?... What is [the layout] passing down?"
+
+`docs/mockups/one-shape-score.html`.
+
+| Element | How energy goes in | What is seen |
+|---|---|---|
+| Attack | One strong strike | A contour leaves it and cuts what it meets by the long side. Soft, it only passes |
+| Sustain | A piece held | It stays lit, takes room, and feeds those beside it on each beat |
+| Pulse | A soft strike of the largest, each beat | A contour over most of the sheet, that changes nothing |
+| Riff | A soft path through the same few pieces | The same line of light, again. A drag is one, and Riff plays the last one dragged |
+| Build | Strikes so close that a piece is struck while it sounds | It breaks, finer and finer, and contours crowd over each other in the third colour |
+| Drop | After a build and a breath, two contours of one hand meet by two sides at a right angle | The tones change places and the cuts close until it is large |
+
+- **A score is touches and no more**: when, how strong, how long, and to which piece by what it is (the largest, the one last touched, where two will meet). It never says what is to be seen. The test plays its touches by hand and gets the same sheet. So it plays whatever sheet the person has made, and they play over it.
+- The drop had to be earned to land on its bar: before "a build and a breath" it went off by accident in the build.
+
+### What the layout owns, and what a shape does
+
+The rules were moved from the triangle to the slot. The triangle's own results did not change by a single cut. Then two layouts (Triangles, Halves) and four shapes (Whole, Circle, Square, Star), any in any, took the same score: it builds and drops on the same bar in both layouts, and the rules never ask what the shape is.
+
+- **The layout owns** the slots, which are beside which, what each side is (long, short, the cut), and cutting, giving room and closing. A star does not divide into stars; its slot divides, and each half is given a star.
+- **It passes down** the room, the tone, and each contour: by which side it came, how strong, since when, for how long.
+- **The shape owns** its outline, and how it shows a contour: a triangle is swept from the side, a circle is entered from where it touches.
+- **What a layout must have** to take the rules: slots with no gap, that divide into slots of the same kind, with sides that differ.
+- What changes with the layout is the character: Triangles gives large against small and a leaning line; Halves is even and upright, and builds to fewer pieces (16 against 29). An Attack there cuts nothing at first, as no two of its pieces meet by a long side with room to divide: it only gives room.
+
+### What Stimmy's layouts pass down today (read, not changed)
+
+| | Today |
+|---|---|
+| Room | Yes: a cell's width and height (`cell.w`, `room.w`), worked out by Yoga. Rectangles only |
+| Look, by where the slot is | Yes: height, width, turn, scale, hue, opacity (`src/scene/given.ts`). Tone as figure and ground would be a formula of these |
+| When and how strongly it hears a touch | Yes: a delay and a strength by its place (`src/scene/reach.ts`) |
+| Room taken from its neighbours | Yes: `grow`, live |
+| Which slots are beside it, and by which side | No: only `previous`, `next` and `nearest` |
+| By which side a contour came | No |
+| A contour that comes from another slot, not from the touch | No: it is what "Let formulas remember past sounds" is about |
+| A slot that divides and closes as it is played | No: a count is fixed when the scene is made |
+
+From the case studies thread, which ran One shape's model: a contour's arrival has nothing to do with the beat, so over drums its notes sound loose. Here the picture is left as it was and the echoes' notes wait for the next sixteenth, the three loudest of each. And the cut gives the pitch: at 1 : √2 the two pieces are a third and two thirds of what was cut, so with a note as high as its piece is small, each cut goes up a fifth, with an octave between twins. Used in Triangles. Not taken up: one piece per sixteenth for the picture itself, which would make a drop easier to set up.

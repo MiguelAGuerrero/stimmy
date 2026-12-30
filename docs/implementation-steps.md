@@ -6161,3 +6161,7 @@ The owner doubted that a trigger was missing, and was right: `test/arrival.test.
 ### Step 600: One shape
 
 `docs/mockups/one-shape.html`: a sheet made only of right triangles, each cut into two more of itself; which side a contour comes through decides whether it cuts, gives room or closes. `docs/player-studies.md`, "One shape". Tests in `test/one-shape.test.ts`.
+
+### Step 601: One score, any shape
+
+`docs/mockups/one-shape-score.html`: the elements of the visual grammar as ways energy goes into One shape, each alone and in a score that is only touches, over a drum line; the rules moved from the shape to the slot, and tried with two layouts and four shapes. `docs/player-studies.md`, "One score, any shape", with what Stimmy's layouts pass down today. Tests in `test/one-shape-score.test.ts`. The app is unchanged.
