@@ -6169,3 +6169,7 @@ The owner doubted that a trigger was missing, and was right: `test/arrival.test.
 ### Step 602: The rules as a module in a radial scene
 
 `docs/mockups/radial-module.html`: the rules of step 601 put over chosen parts of a radial design, together, in turn or joined, with a score that casts its rings. `docs/player-studies.md`, "The rules as a module, in a scene". Tests in `test/radial-module.test.ts`. The app is unchanged.
+
+### Step 603: Two rule sets, one scene
+
+`docs/mockups/two-rule-sets.html`: contours inside the petals of a rosette, and light kept where their outlines cross, sharing only energy, shape and the drop. `docs/player-studies.md`, "Two rule sets, one scene". Tests in `test/two-rule-sets.test.ts`. The app is unchanged.

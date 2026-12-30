@@ -330,3 +330,27 @@ From the case studies thread, which ran One shape's model: a contour's arrival h
 - **How several parts take one module**: Together (a touch in one is the same touch in all), In turn (once round in a bar), Joined (one module over all; a contour goes from part to part). Together looks the most composed on a radial design, as whatever is done is done by the whole of it; Joined the most local.
 - **Choreography is casting**: each ring has a part to play, by where it stands. The innermost keeps the pulse, the middle has the riff and the held note, the outermost builds, and the drop is everyone's. So the whole has a lead, an answer and a ground at every moment, whichever parts are chosen.
 - Stimmy has the choosing (a group's `where`) and the together and in turn (`reach`). It has no module put over what is chosen, and none of the joining.
+
+## Two rule sets, one scene (step 603)
+
+**The owner**: "The stackability of it is what I'm interested in. Imagine completely different rule sets that target features of the shape different than this. How do they cooperate?... a rule set where intersections light up. And my layout is a radial design. And I want to apply both these rule sets together and see if they unify. And also set up the scene, whether by tweaking parameters, where these two rule sets can harmonize... in a way that transforms the canvas towards a state of potential."
+
+`docs/mockups/two-rule-sets.html`: a rosette of two rings of petals over each other.
+
+| | Contours | Crossings |
+|---|---|---|
+| Lives in | the inside of a petal | the points where two outlines cross |
+| Moves | across an area | along the lines, crossing to crossing |
+| Keeps | cuts | light |
+| Writes | the tones, and how far a petal swells | the light at a crossing and on the lines |
+| Cannot do alone | leave its petal | move, or make more of itself |
+
+- **They cooperate through the design and never name each other.** Three things pass: energy (a touch, a sound), shape (a petal that sounds swells, which moves its crossings), and a drop, which either may call.
+- **They unify because each does what the other cannot.** With one petal touched and the crossings loaded, contours alone stay in 1 petal of 16; with both, more than 8 are reached.
+- **One owner for each thing seen**: tone belongs to one, light at the crossings to the other, so they are never at odds. The case studies thread came to the same rule.
+- **A state of potential** is light kept. A crossing fills with strong touches; past a mark it is ripe, in the third colour; then light along either line sets it off, and it sets off the next. Loaded, the whole rosette waits for one touch. It is the sandpile of Bak, Tang and Wiesenfeld (1987) on a net the petals draw.
+- **It cannot run away**: a crossing gives less than it held, whatever way it goes. Every run tested ends.
+- **The bar joins them.** A run through most of the crossings asks for a drop, which waits for a short rest and lands on the bar. Before that, the build of the score set it off early.
+- **The scene is what is tuned**: Spread (how wide the petals are: from no crossings to 128), Turn (one ring against the other), Keep (how long light is kept: the potential), Light (how much of it goes into the petals rather than along the lines).
+
+What Stimmy has today: racks stack on an entity and their links are added up, so two may move one property. It has no reading of where two outlines cross, and nothing kept there. What one shape sends and another hears is on the formula memory branch, not in `main`.
