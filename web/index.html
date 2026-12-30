@@ -2581,6 +2581,59 @@
       .chain-kind > svg.icon { color: var(--c); }
       .chain-kind > select.pick { field-sizing: content; width: auto; min-width: 0; height: 34px; padding: 0 4px; border: 0; background: none; }
       .chain-own { color: var(--dim); font-size: 13px; }
+      /* A motion that lands on the beat, as a curve over a bar (ui/beat-curve.ts). */
+      .beat-curve { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-top: 4px; }
+      .beat-curve button { font: inherit; color: inherit; }
+      .beat-curve svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+      .beat-curve button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+      .beat-starts { display: flex; gap: 6px; scrollbar-width: none; }
+      .beat-starts::-webkit-scrollbar { display: none; }
+      .beat-start { flex: none; display: grid; justify-items: center; gap: 2px; min-width: 62px; padding: 6px 6px 5px; border: 1px solid transparent; border-radius: 10px; background: var(--raised); font-size: 11px !important; white-space: nowrap; }
+      .beat-start svg { width: 44px; height: 24px; color: var(--c); }
+      .beat-start[aria-pressed="true"] { border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, var(--raised)); }
+      .beat-said { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; font-size: 13px; }
+      .beat-said b { min-width: 0; font-weight: 600; }
+      .beat-plot { position: relative; height: 92px; overflow: hidden; border-radius: 8px; background: #08090f; }
+      .beat-graph { display: block; width: 100%; height: 100%; touch-action: none; cursor: ew-resize; user-select: none; -webkit-user-select: none; }
+      .beat-graph * { pointer-events: none; }
+      .beat-graph .grid { stroke: #f1c76a; stroke-width: 1; opacity: 0.09; }
+      .beat-graph .grid.whole { opacity: 0.22; }
+      .beat-graph .lands { stroke: #f1c76a; stroke-width: 2; opacity: 0.8; }
+      .beat-graph .curve { stroke: var(--c); stroke-width: 2.4; }
+      .beat-graph .point { fill: #14151f; stroke: #e4e6f0; stroke-width: 2; }
+      .beat-graph .point.on { fill: #f1c76a; stroke: #050508; }
+      .beat-now { position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: #fff; opacity: 0.8; pointer-events: none; }
+      .beat-ruler { display: grid; margin-top: -4px; }
+      .beat-ruler button { min-width: 0; height: 40px; padding: 0 1px; border: 0; background: none; }
+      .beat-ruler button::first-letter { font-variant-numeric: tabular-nums; }
+      .beat-ruler button { font-size: 15px; font-weight: 600; border-radius: 8px; background: var(--raised); background-clip: content-box; }
+      .beat-ruler button.part { color: var(--dim); font-weight: 400; }
+      .beat-ruler button[aria-pressed="true"] { background-color: #f1c76a; color: #14151f; }
+      /* The drawer at its usual height: the curve and its beats are what is in view, the rest a scroll away. */
+      [data-lay="mid"] .beat-curve { gap: 6px; padding-top: 0; }
+      [data-lay="mid"] .beat-curve > :not(.beat-plot, .beat-ruler) { order: 1; }
+      [data-lay="mid"] .beat-plot { height: 62px; }
+      [data-lay="mid"] .beat-ruler button { height: 36px; }
+      .beat-lands { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+      .beat-lands button { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; height: 40px; padding: 0 2px; border: 1px solid var(--line2); border-radius: 10px; background: none; font-size: 12.5px; }
+      .beat-lands svg { flex: none; width: 14px; height: 14px; }
+      .beat-lands button[aria-pressed="true"] { border-color: #f1c76a; color: #f1c76a; }
+      .beat-ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .beat-way { min-width: 0; border: 1px solid var(--line2); border-radius: 12px; overflow: hidden; }
+      .beat-way .shapes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .beat-way button { min-width: 0; padding: 0; border: 0; background: none; }
+      .beat-way .shapes button { display: grid; justify-items: center; align-content: center; gap: 2px; height: 52px; font-size: 11px; color: var(--dim); }
+      .beat-way .shapes svg { width: 28px; height: 18px; }
+      .beat-way .shapes button[aria-pressed="true"] { background: color-mix(in srgb, var(--c) 20%, transparent); color: var(--text); }
+      .beat-way .shapes button[aria-pressed="true"] svg { color: var(--c); }
+      .beat-way .long { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: center; border-top: 1px solid var(--line2); }
+      .beat-way .long > button { height: 46px; font-size: 20px; touch-action: manipulation; }
+      .beat-way .long > span { display: grid; justify-items: center; line-height: 1.25; white-space: nowrap; }
+      .beat-way .long small { color: var(--dim); font-size: 11px; }
+      .beat-way .long b { font-size: 13.5px; font-variant-numeric: tabular-nums; }
+      .beat-speed { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .beat-speed .focus-chip { justify-content: center; min-height: 40px; }
+      .beat-speed .focus-chip[aria-pressed="true"] { border-color: var(--c); }
       /* Behind a part: its links, without the row's own name, as the part says it. */
       .behind > .linked-row:not(.ranged) > .num:first-child { display: none; }
       /* What plays it, then what else could. */

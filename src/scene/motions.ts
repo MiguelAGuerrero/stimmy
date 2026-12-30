@@ -42,10 +42,10 @@ export function motionWords(registry: Pick<Registry, "expressions">): ReadonlyMa
   return words;
 }
 
-/** The input what is written first in a call plays: the first its definition says is played, else its first. None for one that goes by itself. */
+/** The input what is written first in a call plays: the first its definition says is played, else its first. None for one that goes by itself, or by the beat. */
 export function playedInput(one: ExpressionDefinition): string | undefined {
   const takes = Object.entries(one.takes ?? {}).filter(([, from]) => typeof from !== "object");
-  return takes.find(([, from]) => typeof from === "string")?.[0] ?? takes[0]?.[0] ?? Object.keys(one.inputs)[0];
+  return takes.find(([, from]) => typeof from === "string")?.[0] ?? takes[0]?.[0] ?? (one.lands !== undefined ? undefined : Object.keys(one.inputs)[0]);
 }
 /** Whether a call must say what plays it: nothing stands in for it. */
 const mustBePlayed = (one: ExpressionDefinition): boolean => Object.values(one.inputs).some((input) => typeof input === "string") && one.takes === undefined;

@@ -25,7 +25,8 @@ import {
 } from "../../src/scene/index.ts";
 import { defaultDepth, effectKnobs, knobPages, type Knob } from "./entity-graph.ts";
 import { el } from "./dom.ts";
-import { isLanding, markWords, wordOf } from "../vocabulary.ts";
+import { isCount, isLanding, markWords, wordOf } from "../vocabulary.ts";
+import { beatCurve, type BeatHooks } from "./beat-curve.ts";
 import { voiceLabel } from "./voices.ts";
 import { heardShape, movesOn, suits, swapped } from "./links.ts";
 import { amountOf, linkedRow, playedControl, type Picking, type RowLinks } from "./link-rows.ts";
@@ -174,7 +175,7 @@ export interface Slot {
 export function chainOf(use: BehaviourUse, registry: Registry): Slot[] {
   return controlsOf(use, registry).flatMap(({ port, label, range }) => {
     const all = fedBy(use, port).map(({ from }) => from);
-    const from = all.filter((ref) => !isLanding(ref));
+    const from = all.filter((ref) => !isLanding(ref) && !isCount(ref));
     const open = range === undefined;
     return (open ? all.length > 0 && from.length === 0 : from.length === 0) ? [] : [{ port, label, from, open }];
   });
@@ -205,6 +206,8 @@ export interface BehaviourContext {
   readonly keep: (name: string, label: string) => string | undefined;
   /** What the inputs of one of the person's own motions are played by at first; none for the library's. */
   readonly takes: (expression: string) => Readonly<Record<string, Shape | TakenInput>> | undefined;
+  /** The scene's beat, for a motion that lands on it. */
+  readonly beat: BeatHooks;
   /** Say what was removed, with what there was before it, to put back. */
   readonly announce?: ((text: string, before: { readonly definition: EntityDefinition; readonly racks: readonly string[] }) => void) | undefined;
 }
@@ -254,11 +257,12 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
   const moved = targets.filter((knob) => moves(use, knob));
   const plays = playedBy(live.definition, name);
   const ends = [...moved.map((knob) => (knob.component === use.on ? knob.label : `${knob.component} ${knob.label}`)), ...plays.map((p) => `${p.rack} ${p.port ?? `on ${knobPages(live, registry, true).flatMap((page) => page.knobs).find((knob) => (knob.channels ?? [knob.property]).includes(p.to!))?.label ?? p.to}`}`)];
+  const clock = expression?.lands === undefined ? "own clock" : "the scene's beat";
   const line1 = el("small", "");
   // Each once, however many of its inputs it plays.
   const by = [...new Set(slots.flatMap(({ from }) => from))];
   if (by.length > 0) by.forEach((from, i) => line1.append(...(i > 0 ? [", "] : []), iconOf(from), labelOfRef(from)));
-  else line1.append(slots.some(({ open }) => open) ? icon("link") : "own clock");
+  else line1.append(slots.some(({ open }) => open) ? icon("link") : clock);
   line1.append(icon("chev", "sep"), title, icon("chev", "sep"), ends.length === 0 ? icon("link") : el("span", "to", ends.length > 3 ? `${ends.slice(0, 2).join(", ")} and ${ends.length - 2} more` : ends.join(", ")));
   const badge = el("span", "badge", icon(expressionIcon(use.behaviour)));
   const what = el("span", "what", el("b", "", name), line1);
@@ -291,6 +295,8 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
   let filled = false;
   /** The controls something plays, which follow their value now. */
   const nows: [string, (value: number) => void][] = [];
+  /** What the inside does as time goes. */
+  let goesOn = () => {};
   const fill = () => {
     if (filled) return;
     filled = true;
@@ -348,7 +354,7 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
         chain.append(here);
       } else chain.append(chip);
     }
-    if (slots.length === 0) chain.append(el("span", "chain-own", "own clock"));
+    if (slots.length === 0) chain.append(el("span", "chain-own", clock));
     const ending = part(ENDS, `${name} moves ${ends.length === 0 ? "nothing" : ends.join(", ")}`, ends.length === 0 ? icon("link") : el("span", "", ends.join(", ")));
     if (ends.length === 0) ending.classList.add("empty");
     // Each arrow stays with what it leads to where the chain wraps.
@@ -439,17 +445,23 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
       knobs.append(label);
     }
     if (knobs.childElementCount === 0) knobs.remove();
-    if (driving.childElementCount > 0) card.append(driving);
+    // One that lands on the beat is a curve over a bar, which shows how it works too.
+    if (expression?.lands !== undefined) {
+      const curve = beatCurve(name, use, registry, context.beat, (next) => set({ ...use, knobs: next }));
+      // First, so it is in view however low the drawer: what it moves is under it.
+      chain.before(curve.element);
+      goesOn = curve.update;
+    } else if (driving.childElementCount > 0) card.append(driving);
 
     // How it works: the motion alone, on an example.
     const working = el("div", "behaviour-sec", el("h5", "", "How it works"));
-    try {
+    if (expression?.lands === undefined) try {
       working.append(diagram(runBehaviour(use, registry, sources), context.colour(name)));
 
     } catch (error) {
       working.append(el("p", "hint", error instanceof Error ? error.message : String(error)));
     }
-    card.append(working);
+    if (expression?.lands === undefined) card.append(working);
 
     // What it moves, behind the chain's end.
     const moving = el("div", "behaviour-sec behind");
@@ -553,6 +565,7 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
   const out = `${name}.${use.moves[0]?.from ?? Object.keys(expression?.outputs ?? { amount: "level" })[0]!}`;
   const samples: number[] = [];
   const update = (now: LiveEntity) => {
+    goesOn();
     if (!now.racks.includes(name)) return;
     for (const [port, show] of nows) {
       const last = (use.adds?.[port]?.length ?? 0) - 1;

@@ -4771,6 +4771,7 @@ focusBar = attachFocus({
       },
       takes: (expression) => ownExpressions()[expression]?.takes,
       announce: (text, before) => sayRemoved(name, text, before),
+      beat: { at: () => world.beat.at, bpm: () => 60 / world.beat.period, bar: () => world.beat.bar },
       controls: controlsLinked,
     }));
     const list = document.createElement("div");

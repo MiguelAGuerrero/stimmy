@@ -160,7 +160,7 @@ test("a motion picked for a thing as a whole: a path is moved by the like of wha
 
 test("the motions to pick from, by what plays them: none that only works a number out", () => {
   const by = motionsByPlayer();
-  assert.deepEqual(by.get("itself"), ["spins", "breathes", "tremble", "drifts"]);
+  assert.deepEqual(by.get("itself"), ["spins", "breathes", "tremble", "drifts", "beatCurve"]);
   assert.ok(by.get("tap")!.includes("pulse") && by.get("hold")!.includes("swell") && by.get("finger")!.includes("followsFinger"));
   const all = [...by.values()].flat();
   assert.ok(!all.includes("state") && !all.includes("eases") && !all.includes("tapCount"));
