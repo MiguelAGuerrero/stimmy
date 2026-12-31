@@ -4982,7 +4982,7 @@ function chooseOnLift(id: number, start: { readonly x: number; readonly y: numbe
   let at = start;
   let still = true;
   const held = window.setTimeout(() => {
-    if (!still || hit?.component === undefined || hit.group === undefined) return;
+    if (!still || hit?.component === undefined || hit.group === undefined || focusBar?.ticking === true) return;
     drop();
     chooseAt(start.x, start.y);
     if (hit.entity === selected && focusBar!.pick(hit.component)) navigator.vibrate?.(10);
@@ -5135,6 +5135,7 @@ function chooseAt(clientX: number, clientY: number): void {
   if (panning || listening()) return;
   if (focusBar === undefined) return;
   const hit = touchedAt(clientX, clientY);
+  if (hit === undefined && focusBar.ticking) return;
   // Outside everything: the row in the band is let go of first, then a level up.
   if (hit === undefined) {
     // Twice, and the view is as it was before it was moved; where it was not, out again.
@@ -5151,6 +5152,8 @@ function chooseAt(clientX: number, clientY: number): void {
 }
 function chooseTouched(hit: Touched): void {
   if (focusBar === undefined) return;
+  // Several being chosen in the drawer: it goes in or out of them.
+  if (focusBar.ticking) return void focusBar.also(hit.entity, hit.group === undefined ? undefined : [hit.group, ...hit.path ?? []], hit.component);
   // A held shape's group open: a copy touched goes in or out of it.
   if (hit.entity === selected && hit.component !== undefined && focusBar.touched(hit.component)) return;
   if (hit.entity !== selected) select(hit.entity);

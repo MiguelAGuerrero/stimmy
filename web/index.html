@@ -546,6 +546,37 @@
       .pair-tab[aria-pressed="true"] { background: #2b3056; color: var(--text); }
       .focus-bar { overflow: hidden; }
       .layer-row { position: relative; display: flex; align-items: center; height: 44px; border-bottom: 1px solid var(--line); background: var(--panel); }
+      /* Several chosen (ui/layers-panel.ts, `picking`): a tick for each row's eye; held, a row is as it will be. */
+      .layer-tick { display: grid; place-items: center; flex: none; width: 40px; height: 44px; }
+      .layer-tick > svg { box-sizing: border-box; width: 22px; height: 22px; padding: 3px; border: 1.5px solid var(--dim); border-radius: 50%; color: transparent; }
+      .layer-tick.none { visibility: hidden; }
+      .layer-row.chosen > .layer-tick > svg { border-color: var(--accent); background: var(--accent); color: #0b0c14; }
+      .layer-rows.scrub .layer-row:is(.chosen, .held) { background: #29336b; }
+      .layer-rows.scrub.picking .layer-row .layer-name, .layer-rows.scrub .layer-row.held .layer-name { color: var(--text); }
+      .layer-rows:is(.picking, .carrying) > .layer-band { display: none; }
+      .layer-rows.scrub { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+      .ticked-count { flex: 1; font-size: 15px; }
+      .focus-bar.ticking > .canvas-views > .level-action { flex: 1; }
+      .focus-bar.ticking > .canvas-views::before, .focus-bar.ticking > .canvas-views::after { display: none; }
+      .focus-bar.ticking .level-action:disabled { opacity: 0.35; }
+      #sceneView.several :is(.guide-mark, .selection-mark, .canvas-views) { display: none; }
+      /* One dragged: it is under the finger, over the page, and where it would go is a gap in the list, as far in as it would be. */
+      .layer-row.carried { visibility: hidden; }
+      .layer-slot { position: absolute; left: 0; right: 0; top: 0; box-sizing: border-box; pointer-events: none; }
+      .layer-slot::after { content: ""; display: block; height: calc(100% - 6px); margin: 3px 4px; border: 1.5px dashed var(--accent); border-radius: 8px; box-sizing: border-box; background: #7c8cff1a; }
+      .layer-slot[hidden] { display: none; }
+      .layer-rows.carrying { position: relative; }
+      .layer-row.dragged { box-sizing: border-box; }
+      .layer-row.dragged > .layer-tick { visibility: hidden; }
+      .layer-row.dragged.over { width: 54px !important; justify-content: center; border-radius: 8px; opacity: 0.92; }
+      .layer-row.dragged.over > :not(.layer-name, .layer-many), .layer-row.dragged.over > .layer-name > :not(.layer-face) { display: none; }
+      .layer-row.dragged.over > .layer-name { flex: none; padding: 0 !important; }
+      /* A group's own row has no room for both on a phone: held, it goes in another group as any layer does. */
+      .layer-rows.scrub .layer-row.pointed > .layer-group:has(+ .layer-group) + .layer-group { display: none; }
+      .layer-many { position: absolute; left: 4px; top: 4px; min-width: 20px; padding: 0 5px; border-radius: 10px; box-sizing: border-box; background: var(--accent); color: #0b0c14; font-size: 12px; font-weight: 600; line-height: 20px; text-align: center; }
+      .focus-head[data-out] { position: relative; }
+      .focus-head[data-out]::after { content: attr(data-out); position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; border: 1.5px dashed #ffd27a; border-radius: var(--r2); background: var(--panel); color: #ffd27a; font-size: 14px; }
+      .focus-head.into[data-out]::after { border-style: solid; background: #3a3220; }
       .layer-row.dragged { z-index: 2; background: #313c78; box-shadow: 0 6px 20px #000; }
       .layer-row.into { box-shadow: inset 0 0 0 2px #ffd27a; }
       .layer-row:not(.dragged) { transition: transform 0.12s; }
@@ -1773,7 +1804,7 @@
         .layers-tool:hover:not(:disabled) { background: var(--raised); }
         .layers-tool:disabled { opacity: 0.3; }
         /* Several chosen: what is done to them all, in place of one's values and handles. */
-        .focus-bar.several > :not(.several-view), #sceneView.several :is(.guide-mark, .selection-mark, .canvas-views) { display: none; }
+        .focus-bar.several > :not(.several-view) { display: none; }
         .focus-bar.several > .several-view { display: block; padding: var(--s3); }
         .several-view .focus-chip:disabled { opacity: 0.4; }
         .several-view .focus-chip svg { width: 18px; height: 18px; }

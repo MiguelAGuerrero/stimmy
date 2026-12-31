@@ -8,8 +8,8 @@ import * as THREE from "three/webgpu";
 import { LIBRARY } from "../src/library/index.ts";
 import { createScene, expandRepeats, layerLook, withLayerLook, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
 import { drawScene, isFiltered, isLaid, type Op } from "../web/render/draw.ts";
-import { beforeGone, clippable, componentOf, groupable, grouped, groupedAll, hasSlots, maskable, maskedBy, maskOf, movedLayer, outermost, plainGroup, putBeside, voicedLayer, withClip, withEntityOpacity, withMask, withoutMask } from "../web/ui/layer-edits.ts";
-import { dropAt, type LayerRow } from "../web/ui/layers-panel.ts";
+import { beforeGone, clippable, componentOf, groupable, grouped, groupedAll, hasSlots, maskable, maskedBy, maskOf, movedAll, movedLayer, outermost, plainGroup, putBeside, voicedLayer, withClip, withEntityOpacity, withMask, withoutMask } from "../web/ui/layer-edits.ts";
+import { dropAt, landing, type LayerRow } from "../web/ui/layers-panel.ts";
 import { nestedIn } from "../web/ui/focus.ts";
 import { restacked, stacked } from "../web/ui/stacking.ts";
 import { BEHAVIOURS, FIRST_BEHAVIOUR } from "../web/sources/voice.ts";
@@ -233,4 +233,56 @@ test("a voice is listed under what it is on, wherever that goes; the entity's ow
   const masked = withMask(definition, { key: "a" }, LIBRARY).definition;
   const onMask = again({ ...masked, components: { ...masked.components, unseen: voice("mask") } } as unknown as EntityDefinition);
   assert.equal(voicedLayer(onMask, "unseen", LIBRARY), undefined);
+});
+
+const FIVE = entity({ arrangements: { a: circle(0), b: circle(10), c: circle(20), d: circle(30), e: circle(40) } });
+
+test("several dragged together land together, in their order, among those that stay", () => {
+  // Front first: e d c b a.
+  const to = (keys: readonly string[], above: number) => names(movedAll(FIVE, keys.map((key) => ({ key })), undefined, above, LIBRARY).definition);
+  assert.deepEqual(to(["e", "c"], 1), ["d", "e", "c", "b", "a"]);
+  assert.deepEqual(to(["e", "c"], 3), ["d", "b", "a", "e", "c"]);
+  assert.deepEqual(to(["d", "a"], 0), ["d", "a", "e", "c", "b"]);
+  assert.deepEqual(to(["d", "b"], 1), ["e", "d", "b", "c", "a"]);
+  assert.deepEqual(to(["e", "a"], 2), ["d", "c", "e", "a", "b"]);
+});
+
+test("dragged into a group and out again each is where it was seen, and a group left empty goes", () => {
+  const { definition, at } = groupedAll(FIVE, [{ key: "d" }, { key: "c" }], LIBRARY);
+  const group = { group: at.key, inner: [] };
+  const into = movedAll(again(definition), [{ key: "e" }, { key: "a" }], group, 1, LIBRARY);
+  assert.deepEqual(names(into.definition), ["group", "b"]);
+  assert.deepEqual(Object.keys((into.definition.arrangements!.group as { each: object }).each).reverse(), ["d", "e", "a", "c"]);
+  const out = movedAll(again(into.definition), ["d", "e", "a", "c"].map((key) => ({ in: group, key })), undefined, 0, LIBRARY).definition;
+  assert.deepEqual(names(out), ["d", "e", "a", "c", "b"]);
+  assert.equal(out.arrangements!.group, undefined);
+  assert.deepEqual(out.arrangements!.d!.path, { x: 30 });
+});
+
+test("in a tree, what is dropped by an open group goes in it or beside it, by how far aside it is", () => {
+  const top = { list: "", place: undefined };
+  const inside = { list: "g", place: { group: "g", inner: [] } };
+  const row = (id: string, spot: LayerRow["spot"], more: Partial<LayerRow> = {}): LayerRow => ({ id, label: id, detail: "", depth: 0, face: undefined as unknown as Node, hidden: false, go: () => {}, spot, ...more });
+  const rows = [row("a", { ...top, index: 0, free: true }), row("g", { ...top, index: 1, free: true }, { open: true, within: inside }), row("h", { ...inside, index: 0, free: true }, { depth: 1 }), row("b", { ...top, index: 2, free: true })];
+  const moved = [rows[0]!];
+  const others = rows.slice(1);
+  assert.deepEqual(landing(others, moved, 1), { to: inside, above: 0, depth: 1 }, "under its name: in it, in front");
+  assert.deepEqual(landing(others, moved, 2, undefined, 1), { to: { ...inside, index: 0, free: true }, above: 1, depth: 1 });
+  assert.equal(landing(others, moved, 2, undefined, 0)!.to.list, "", "less far in: beneath the group, beside it");
+  assert.equal(landing(others, moved, 2, undefined, 0)!.above, 1);
+  assert.equal(landing(others, moved, 3, undefined, 1)!.to.list, "", "nothing there is in a group");
+});
+
+test("a group left empty stays while something moves it", () => {
+  const { definition, at } = grouped(FIVE, { key: "b" }, LIBRARY);
+  const moving = again({ ...definition, racks: { beat: { behaviour: "pulse", on: "group (path)", moves: [{ to: "group (path).scale", from: "value", scale: 1 }] } } } as unknown as EntityDefinition);
+  const out = movedAll(moving, [{ in: { group: at.key, inner: [] }, key: "b" }], undefined, 0, LIBRARY).definition;
+  assert.notEqual(out.arrangements!.group, undefined);
+});
+
+test("a layer clipped to another dragged with it still is", () => {
+  const clipped = withClip(FIVE, { key: "c" }, "inside", LIBRARY);
+  const both = movedAll(clipped, [{ key: "c" }, { key: "b" }], undefined, 0, LIBRARY).definition;
+  assert.deepEqual(names(both), ["c", "b", "e", "d", "a"]);
+  assert.equal(layerLook(again(both), "c", "clip", LIBRARY), "inside");
 });

@@ -374,18 +374,59 @@ export function groupable(definition: EntityDefinition, ats: readonly LayerAt[],
 /** `ats`, front first, put in one group where the first of them is, in that order, each where it was seen. */
 export function groupedAll(definition: EntityDefinition, ats: readonly LayerAt[], registry: Registry): { readonly definition: EntityDefinition; readonly at: LayerAt } {
   const all = outermost(ats);
-  const clips = all.map((at) => (maskOf(definition, at, registry) === undefined ? layerLook(definition, componentOf(definition, at, registry), "clip", registry) : undefined));
   const put = putBeside(definition, all[0], { count: 1, steps: [], each: {} }, "group", registry);
-  const place: Place = put.at.in === undefined ? { group: put.at.key, inner: [] } : { group: put.at.in.group, inner: [...put.at.in.inner, put.at.key] };
-  let next = put.definition;
-  const ends = all.map((at, k) => {
-    const moved = movedLayer(expandRepeats(next, registry), at, place, k, registry);
+  return { definition: moveEach(put.definition, all, placeIn(put.at), 0, registry).definition, at: put.at };
+}
+/** What `at` holds, as a place to put things. */
+const placeIn = ({ in: place, key }: LayerAt): Place => (place === undefined ? { group: key, inner: [] } : { group: place.group, inner: [...place.inner, key] });
+
+/** `movedLayer` for several, front first: together, in that order, with `above` of those that stay in front of them. */
+function moveEach(definition: EntityDefinition, all: readonly LayerAt[], place: Place | undefined, above: number, registry: Registry): { readonly definition: EntityDefinition; readonly ats: readonly LayerAt[] } {
+  const listed = (it: Place | undefined) => JSON.stringify(it ?? null);
+  const clips = all.map((at) => (maskOf(definition, at, registry) === undefined ? layerLook(definition, componentOf(definition, at, registry), "clip", registry) : undefined));
+  // Of those there already, how many that stay are in front of each: until it is moved, it is in the way of those before it.
+  const there = all.map((at) => {
+    if (listed(at.in) !== listed(place)) return undefined;
+    const front = beside(definition, at, registry).filter((it) => it.key !== undefined && !it.mask).map((it) => it.key!).reverse();
+    return front.slice(0, front.indexOf(at.key)).filter((key) => !all.some((other) => other.key === key && listed(other.in) === listed(at.in))).length;
+  });
+  let next = definition;
+  const ats = all.map((at, k) => {
+    const waiting = there.filter((before, j) => j > k && before !== undefined && before < above).length;
+    const moved = movedLayer(expandRepeats(next, registry), at, place, above + k + waiting, registry);
     next = moved.definition;
     return moved.at;
   });
   // Clipped to one that came too, it still is.
-  ends.forEach((at, k) => clips[k] !== undefined && (next = withClip(next, at, clips[k], registry)));
-  return { definition: next, at: put.at };
+  ats.forEach((at, k) => {
+    if (clips[k] === undefined) return;
+    const now = expandRepeats(next, registry);
+    const by = beside(now, at, registry);
+    const base = baseAt(by, by.findIndex((it) => it.key === at.key), (it) => it);
+    if (base !== undefined && ats.some((other) => other.key === base.key)) next = withClip(next, at, clips[k], registry);
+  });
+  return { definition: next, ats };
+}
+
+/** Several layers dragged together, front first, to `place`, with `above` of those that stay there in front; a group they leave with nothing in it goes, as in Figma. */
+export function movedAll(definition: EntityDefinition, ats: readonly LayerAt[], place: Place | undefined, above: number, registry: Registry): { readonly definition: EntityDefinition; readonly ats: readonly LayerAt[] } {
+  const all = outermost(ats);
+  const moved = moveEach(definition, all, place, above, registry);
+  let next = moved.definition;
+  for (const at of all) for (let from = at.in; from !== undefined; from = from.inner.length === 0 ? undefined : { group: from.group, inner: from.inner.slice(0, -1) }) {
+    if (!plainGroup(next, from) || Object.keys((madeAt(next.arrangements![from.group]!, from.inner) as Arrangement).each).length > 0 || spokenOf(next, from)) break;
+    const own: LayerAt = from.inner.length === 0 ? { key: from.group } : { in: { group: from.group, inner: from.inner.slice(0, -1) }, key: from.inner.at(-1)! };
+    next = without(beforeGone(expandRepeats(next, registry), own, registry), own);
+  }
+  return { definition: next, ats: moved.ats };
+}
+/** Whether a motion, a state, a voice or anything else but its place in the list names what is at `place`: it is not only a group. */
+function spokenOf({ arrangements, components, order: _order, ...rest }: EntityDefinition, { group, inner }: Place): boolean {
+  const { [group]: _own, ...others } = arrangements ?? {};
+  const uses = Object.values(components ?? {}).filter((use) => use.made !== group);
+  const name = JSON.stringify([group, ...inner].join(" › ")).slice(0, -1);
+  const said = JSON.stringify([rest, uses]);
+  return Object.values(others).some((it) => it.parent === group) || ['"', " (", " ›", "."].some((end) => said.includes(name + end));
 }
 
 /** `definition` with every layer but `at`, what is in it and what it is nested in not drawn, and it as it is by itself: its picture in the panel. `mine` says which components are its own. */

@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Select, then group</title>
+<meta name="claude:search" content="A playable mock-up of a phone layers list where several layers are ticked and then put in one group. The person starts selecting from a row's group button or from a Select button, ticks rows or shapes in the scene, and presses Group, Hide or Delete. Dark editor interface with a scene above and a layers drawer below. Also called multi-select, batch selection or edit mode.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:dark;--panel:#0d0d15;--raised:#141623;--line:#1d2030;--line2:#2f3350;--ink:#e4e6f0;--dim:#8a90a8;--accent:#7f95ff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#1b2150;color:var(--ink);font:16px/1.5 system-ui,sans-serif;height:100dvh;display:grid;grid-template-columns:minmax(0,400px) 390px;gap:72px;justify-content:center;align-items:center;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:2px solid #fff;outline-offset:1px}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+h1{font-size:44px;line-height:1.05;margin:0 0 20px;font-weight:650}
+aside p{margin:0 0 28px;color:#c9cff2;max-width:36ch}
+.pick{display:flex;gap:4px;background:#0f1433;border-radius:12px;padding:4px}
+.pick button{flex:1;min-height:44px;border-radius:9px;font-size:15px;color:#c9cff2;padding:0 8px}
+.pick [aria-pressed=true]{background:var(--accent);color:#0b0c14;font-weight:600}
+.pick+button{margin-top:12px;min-height:44px;color:#c9cff2;text-decoration:underline;text-underline-offset:3px;font-size:15px}
+#phone{position:relative;height:min(844px,100dvh - 32px);background:#07080d;border-radius:36px;overflow:hidden;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#top{height:48px;flex:none;display:flex;align-items:center;gap:12px;padding:0 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+#top b{font-weight:600;font-size:14px;margin-right:auto}
+#top .play{background:var(--accent);color:#0b0c14;border-radius:8px;padding:5px 13px;font-size:14px;font-weight:600}
+#top button{width:44px;height:44px;display:grid;place-items:center}#top button:disabled{opacity:.3}
+#scene{flex:1;min-height:0;display:block;width:100%;touch-action:manipulation}
+#say{position:absolute;left:12px;top:60px;background:var(--raised);border:1px solid var(--line2);border-radius:16px;padding:4px 12px;font-size:13px;pointer-events:none;opacity:0;transition:opacity .2s}
+#say.on{opacity:1}
+#drawer{flex:none;height:272px;background:var(--panel);border-top:1px solid var(--line2);border-radius:16px 16px 0 0;display:flex;flex-direction:column;padding:0 12px 8px}
+#drawer>i{width:40px;height:4px;border-radius:2px;background:var(--line2);margin:7px auto 5px;flex:none}
+#head{display:flex;align-items:center;gap:8px;height:44px;flex:none;margin-bottom:6px;padding-left:6px}
+#head b{margin-right:auto;font-size:15px;font-weight:600;display:flex;align-items:center;gap:4px}
+#head b button{color:var(--accent);min-height:44px;font-weight:600;display:flex;align-items:center}
+.chip{height:40px;border-radius:20px;border:1px solid var(--line2);background:var(--raised);padding:0 13px;font-size:14px;display:flex;align-items:center;gap:7px}
+.chip.add{color:var(--accent);border-style:dashed}.chip.sq{padding:0 10px}
+.chip.text{background:none;border-color:transparent;color:var(--accent);padding:0 8px;font-weight:600}
+#rows{flex:1;overflow-y:auto;min-height:0}
+.row{display:flex;align-items:center;height:44px;border-radius:10px;color:var(--dim);touch-action:pan-y}
+.row.here{box-shadow:inset 0 0 0 1px var(--accent);color:var(--ink)}
+.row.ticked{background:#29336b;color:var(--ink)}
+.row.ticked+.row.ticked{border-top-left-radius:0;border-top-right-radius:0}
+.row.ticked:has(+.row.ticked){border-bottom-left-radius:0;border-bottom-right-radius:0}
+.row>button,.row>.tick{flex:none;width:40px;height:44px;display:grid;place-items:center}
+.row .name{flex:1;width:auto;display:flex;align-items:center;gap:8px;text-align:left;justify-content:flex-start;font-size:14px;line-height:1.2}
+.row .name small{display:block;font-size:12px;color:var(--dim)}.row .name svg.i{margin-left:auto;width:16px}
+.row.ticked small{color:#b9c1ee}
+.face{flex:none;width:46px;height:36px;border-radius:6px;background:#000;border:1px solid var(--line2)}
+.face.stack{box-shadow:3px -3px 0 -1px #000,3px -3px 0 0 var(--line2)}
+.bin{color:#ff9a8a}.off{opacity:.4}
+.tick span{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--dim);display:grid;place-items:center;color:#0b0c14}
+.tick svg.i{width:15px;height:15px;stroke-width:2.4;visibility:hidden}
+.ticked .tick span{background:var(--accent);border-color:var(--accent)}.ticked .tick svg{visibility:visible}
+#foot{flex:none;height:52px;margin-top:6px;border:1px solid var(--line2);border-radius:16px;background:var(--raised);display:flex;overflow:hidden}
+#foot>*{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;color:var(--dim)}
+#foot.do>*{flex-direction:row;gap:8px;font-size:15px;color:var(--ink)}
+#foot.do .go{flex:1.5;background:var(--accent);color:#0b0c14;font-weight:650}#foot.do .bin{color:#ff9a8a}#foot.do :disabled{opacity:.35}
+@media(max-width:899px){
+ body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:0;align-items:stretch}
+ aside{padding:6px 10px;display:flex;gap:10px;align-items:center;max-width:480px;width:100%;margin:auto}
+ aside h1,aside p{display:none}.pick{flex:1}.pick+button{margin:0;flex:none}
+ #phone{height:auto;border-radius:0;width:100%;max-width:480px;margin:auto;align-self:stretch;margin-block:0}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<aside>
+ <h1>Select, then group</h1>
+ <p>Tick the layers you want, in the list or by touching them in the scene. Then press Group. Holding any row starts it too.</p>
+ <div class="pick" role="group" aria-label="Where selecting starts"><button id="wayA" aria-pressed="true">Start with Group</button><button id="wayB" aria-pressed="false">Start with Select</button></div>
+ <button id="reset">Start over</button>
+</aside>
+<main id="phone">
+ <div id="top"><span class="play">Play</span><b>Scene 1</b><button id="undo" aria-label="Undo"></button></div>
+ <svg id="scene" viewBox="-150 -170 300 340" role="group" aria-label="Scene"></svg>
+ <div id="say" role="status"></div>
+ <section id="drawer" aria-label="Layers"><i></i><div id="head"></div><div id="rows"></div><div id="foot"></div></section>
+</main>
+<script>
+{
+const P={eye:'<path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z"/><circle cx="10" cy="10" r="2"/>',eyeOff:'<path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z" stroke-opacity=".4"/><path d="M3 17L17 3"/>',chev:'<path d="M8 5l5 5-5 5"/>',back:'<path d="M12 5l-5 5 5 5"/>',undo:'<path d="M7 4L3.5 7.5 7 11"/><path d="M3.5 7.5H12a4.5 4.5 0 0 1 0 9H8"/>',grip:'<path d="M4 7h12M4 10h12M4 13h12"/>',check:'<path d="M4 10.5l4 4 8-9"/>',trash:'<path d="M3.5 5.5h13M8 5.5V3.5h4v2M5.5 5.5l.8 11h7.4l.8-11M8.5 8.5v5.5M11.5 8.5v5.5"/>',groupAdd:'<path d="M2.5 6V4.5h5l1.5 2h8.5v9h-15zM10 8.5v5M7.5 11h5"/>',add:'<path d="M10 4v12M4 10h12"/>',alone:'<path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4M7 10h6"/>',move:'<path d="M10 3v14M3 10h14M10 3l-2 2M10 3l2 2M10 17l-2-2M10 17l2-2M3 10l2-2M3 10l2 2M17 10l-2-2M17 10l-2 2"/>',hex:'<path d="M10 3l6 3.5v7L10 17l-6-3.500v-7z"/>',drop:'<path d="M10 3c3 4 5 6 5 9a5 5 0 0 1-10 0c0-3 2-5 5-9z"/>',wave:'<path d="M3 14h4l3-9 3 9h4"/>',state:'<rect x="3" y="6" width="14" height="8" rx="4"/><circle cx="13" cy="10" r="2"/>'};
+const I=n=>`<svg class="i" viewBox="0 0 20 20" aria-hidden="true">${P[n]}</svg>`,$=i=>document.getElementById(i);
+const dots=Array.from({length:7},(_,k)=>{const a=k*2*Math.PI/7-1.57;return `<circle cx="${(105*Math.cos(a)).toFixed(1)}" cy="${(105*Math.sin(a)).toFixed(1)}" r="9"/>`}).join('');
+const ART={dots:{r:116,s:`<g fill="#ffd27a">${dots}</g>`},circle:{r:36,s:'<circle r="34" fill="#a3c3ff"/>'},ring:{r:72,s:'<circle r="67" fill="none" stroke="#a3c3ff" stroke-width="7"/>'}};
+const START=[{id:'a',name:'circle 2',sub:'Path · 7 forms on it',art:'dots'},{id:'b',name:'circle',art:'circle'},{id:'c',name:'solid ring',art:'ring'}];
+let list,inside,here,sel,past,way='A',n=1,swallow=false,timer;
+const copy=x=>JSON.parse(JSON.stringify(x));
+const level=()=>inside?list.find(l=>l.id===inside).kids:list;
+const flat=l=>l.kids?l.kids.flatMap(flat):[l];
+const size=l=>Math.max(...flat(l).map(x=>ART[x.art].r));
+const art=l=>l.hidden?'':(l.kids?[...l.kids].reverse().map(art).join(''):ART[l.art].s);
+const say=t=>{$('say').textContent=t;$('say').classList.add('on');clearTimeout(say.t);say.t=setTimeout(()=>$('say').classList.remove('on'),2200)};
+const keep=()=>past.push(copy({list,inside,here}));
+function begin(id){sel=new Set(id?[id]:[]);draw()}
+function toggle(id){sel.has(id)?sel.delete(id):sel.add(id);draw()}
+function group(){
+ keep();const L=level(),kids=L.filter(l=>sel.has(l.id)),at=L.indexOf(kids[0]);
+ const g={id:'g'+n,name:n>1?'group '+n:'group',kids};n++;
+ const rest=L.filter(l=>!sel.has(l.id));rest.splice(at,0,g);L.splice(0,L.length,...rest);
+ here=g.id;sel=null;say(kids.length+(kids.length>1?' layers grouped':' layer grouped'));draw();
+}
+function drop(ids){keep();const L=level();const rest=L.filter(l=>!ids.has(l.id));L.splice(0,L.length,...rest);say(ids.size+(ids.size>1?' layers removed':' layer removed'));sel=null;here=rest[0]?.id;draw()}
+function hide(ids){keep();const its=level().filter(l=>ids.has(l.id)),on=its.some(l=>!l.hidden);its.forEach(l=>l.hidden=on);sel=null;draw()}
+function start(){list=copy(START);inside=null;here='a';sel=null;past=[];n=1;draw()}
+function draw(){
+ const L=level(),on=sel!==null;
+ $('undo').innerHTML=I('undo');$('undo').disabled=!past.length;
+ $('head').innerHTML=on?`<b>${sel.size} selected</b><button class="chip text" data-do="all">${sel.size===L.length?'None':'All'}</button><button class="chip" data-do="cancel">Cancel</button>`
+  :`<b>${inside?`<button data-do="up">${I('back')}Scene 1</button>${I('chev')}${list.find(l=>l.id===inside).name}`:'Scene 1'}</b>${way==='B'?`<button class="chip" data-do="select">Select</button>`:''}<span class="chip add">${I('add')}${way==='B'||inside?'':'Add'}</span><span class="chip ${way==='B'||inside?'sq':''}">${I('alone')}${way==='B'||inside?'':'Edit alone'}</span>`;
+ const top=$('rows').scrollTop;
+ $('rows').innerHTML=L.map(l=>{
+  const r=size(l)*1.25,face=`<svg class="face${l.kids?' stack':''}" viewBox="${-r*1.28} ${-r} ${r*2.56} ${r*2}" aria-hidden="true">${art(l)}</svg>`,sub=l.kids?`Group · ${l.kids.length} inside`:l.sub;
+  const name=`<button class="name" data-do="row" ${on?`role="checkbox" aria-checked="${sel.has(l.id)}"`:''}>${face}<span>${l.name}${sub?`<small>${sub}</small>`:''}</span>${l.kids&&!on?I('chev'):''}</button>`;
+  return on?`<div class="row${sel.has(l.id)?' ticked':''}" data-id="${l.id}"><span class="tick" data-do="row"><span>${I('check')}</span></span>${name}</div>`
+  :`<div class="row${here===l.id?' here':''}" data-id="${l.id}"><button data-do="eye" aria-label="${l.hidden?'Show':'Hide'} ${l.name}">${I(l.hidden?'eyeOff':'eye')}</button>${name}${way==='A'&&here===l.id?`<button data-do="group" aria-label="Group ${l.name} with others">${I('groupAdd')}</button>`:''}<button class="bin" data-do="bin" aria-label="Remove ${l.name}">${I('trash')}</button><span class="tick">${I('grip').replace('class="i"','class="i" style="visibility:visible;width:20px;height:20px;stroke-width:1.5"')}</span></div>`}).join('');
+ $('rows').scrollTop=top;
+ $('foot').className=on?'do':'';
+ const no=on&&!sel.size?'disabled':'',shown=on&&level().some(l=>sel.has(l.id)&&!l.hidden);
+ $('foot').innerHTML=on?`<button class="go" data-do="go" ${no}>${I('groupAdd')}Group</button><button data-do="hide" ${no}>${I(shown||!sel.size?'eyeOff':'eye')}${shown||!sel.size?'Hide':'Show'}</button><button class="bin" data-do="drop" ${no}>${I('trash')}Delete</button>`
+  :[['move','Transform'],['hex','Shape'],['drop','Appearance'],['wave','Motions'],['state','States']].map(([i,t])=>`<span>${I(i)}${t}</span>`).join('');
+ const mark=l=>{const r=size(l)+5;return `<rect x="${-r}" y="${-r}" width="${2*r}" height="${2*r}" rx="6" fill="none" stroke="${on?'#7f95ff':'#fff'}" stroke-width="${on?2:1.3}" ${on?'':'stroke-dasharray="4 3"'} pointer-events="none"/>`};
+ $('scene').innerHTML='<rect x="-134" y="-157" width="268" height="314" fill="#000" stroke="#2f3350"/>'+[...list].reverse().map(t=>[...(inside===t.id?t.kids:[t])].reverse().map(l=>`<g data-id="${l.id}" opacity="${inside&&inside!==t.id?.25:1}">${art(l)}</g>`).join('')).join('')+L.filter(l=>on?sel.has(l.id):l.id===here).map(mark).join('');
+}
+$('phone').addEventListener('click',e=>{
+ if(swallow){swallow=false;return}
+ const what=e.target.closest('[data-do]')?.dataset.do,id=e.target.closest('[data-id]')?.dataset.id;
+ if(e.target.closest('#undo')){const p=past.pop();if(p){({list,inside,here}=p);sel=null;draw()}return}
+ if(e.target.closest('#scene')){if(!id||!level().some(l=>l.id===id))return;if(sel)toggle(id);else{here=id;draw()}return}
+ const L=level(),it=L.find(l=>l.id===id);
+ if(what==='row'){if(sel)return toggle(id);if(it.kids&&here===id){inside=id;here=it.kids[0]?.id}else here=id;draw()}
+ else if(what==='group')begin(id);
+ else if(what==='select')begin();
+ else if(what==='all'){sel=new Set(sel.size===L.length?[]:L.map(l=>l.id));draw()}
+ else if(what==='cancel'){sel=null;draw()}
+ else if(what==='go')group();
+ else if(what==='drop')drop(sel);
+ else if(what==='hide')hide(sel);
+ else if(what==='bin')drop(new Set([id]));
+ else if(what==='eye')hide(new Set([id]));
+ else if(what==='up'){here=inside;inside=null;draw()}
+});
+// Held, a row begins it: ticked itself.
+let from;
+$('rows').addEventListener('pointerdown',e=>{swallow=false;const id=e.target.closest('[data-id]')?.dataset.id;if(!id||sel)return;from=[e.clientX,e.clientY];timer=setTimeout(()=>{swallow=true;setTimeout(()=>swallow=false,900);navigator.vibrate?.(10);begin(id)},450)});
+addEventListener('pointermove',e=>{if(from&&Math.hypot(e.clientX-from[0],e.clientY-from[1])>8)clearTimeout(timer)});
+for(const t of['pointerup','pointercancel'])addEventListener(t,()=>{clearTimeout(timer);if(swallow)setTimeout(()=>swallow=false,60)});
+$('phone').addEventListener('contextmenu',e=>e.preventDefault());
+for(const w of['A','B'])$('way'+w).addEventListener('click',()=>{way=w;$('wayA').setAttribute('aria-pressed',w==='A');$('wayB').setAttribute('aria-pressed',w==='B');sel=null;draw()});
+$('reset').addEventListener('click',start);
+start();
+}
+</script></body></html>

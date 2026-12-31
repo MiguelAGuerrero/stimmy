@@ -6320,3 +6320,17 @@ Checked: type check, tests (`test/patterns.test.ts`: any pattern in any other), 
 What each is, how it plays and what was found: `docs/choreography.md`.
 
 Checked: type check, tests (`test/choreographed.test.ts`: each comes to its drop by its rule and begins again), build, each scene's sheet, and each played through to its drop and back, alone and touched. Not heard, and not tried on a real phone.
+
+### Step 522: several layers chosen on a phone, and dragged in and out of groups (the owner: "it makes more sense to select and then create a group"; "I like the hold to select"; "let's align ourselves with how figma or photoshop perform a group action"; "ensure seamless drag in and drag out of groups")
+
+Mockup: `docs/mockups/select-then-group.html`. Of the ways it starts there, a hold was chosen.
+
+- **Held, a row is chosen** (`scrubbed`, `web/ui/layers-panel.ts`); then a touch on a row, or on a shape in the scene (`also`), is one more or one less. The trail says how many, with All and Cancel, and Group, Hide and Delete are in the views' place (`drawTicked`, `web/ui/focus.ts`). With the last let go of, it ends. On a tablet a hold adds a row to those chosen in the tree.
+- **A group as in Figma and Photoshop**: of one layer or of several, it goes where the front one was, nothing moves in the scene, and it is what is chosen: on a phone the row in the band, no longer gone into (`putGroup`). A group can be put in a group.
+- **One drag** (`pickUp`) for the phone's list and the desktop's tree, by the grip, or by a row held and then dragged. Let go of over a group, it goes in; over the trail, out. Held over either, that opens and the drag goes on in it. Where it would go is a gap, as far in as it would be; under the last of an open group, dragged aside it is in the group or beside it (`landing`). At an edge the list scrolls, which the phone's did not.
+- **Those chosen are dragged together**, in their order (`movedAll`, `web/ui/layer-edits.ts`), one step to undo.
+- **A group left empty goes**, as in Figma, unless a motion, a state or a voice names it.
+
+Not built: Ungroup; a drag from the list onto the scene; what is in one entity dragged to another.
+
+Checked: type check, tests (`test/layers-panel.test.ts`), build, and in a headless browser each of these by touch at a phone's size and by mouse at a desktop's, with a hold on a tablet. Not tried on a real phone.
