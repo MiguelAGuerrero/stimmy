@@ -8,8 +8,8 @@
 // of its own behind the one it cuts, which is clipped to it; it goes where
 // that goes, and the panel shows it on that one's row.
 
-import { baseAt, chartsBy, controlName, expandRepeats, isArrangement, isEntryUse, isShapeMade, layerLook, layersOf, looksOf, pathName, placedWithin, withLayerLook, type Arrangement, type ArrangementRoot, type Clip, type ComponentUse, type EntityDefinition, type EntryUse, type Layer, type Made, type PathSettings, type Registry } from "../../src/scene/index.ts";
-import { freshName, isFilter, madeAt, rackBy, ruleOf, withArrangement, withPathAt } from "./compose.ts";
+import { baseAt, chartsBy, controlName, expandRepeats, isArrangement, isEntryUse, isShapeMade, layerLook, layersOf, looksOf, pathName, placedWithin, withLayerLook, type Arrangement, type ArrangementRoot, type Clip, type ComponentUse, type EntityDefinition, type EntryUse, type Formula, type Layer, type Made, type PathSettings, type Registry } from "../../src/scene/index.ts";
+import { addedAt, freshName, isFilter, madeAt, rackBy, ruleOf, withArrangement, withPathAt } from "./compose.ts";
 import { isThere, playOf, voicesBy, wayTo } from "./voices.ts";
 import { stacked } from "./stacking.ts";
 
@@ -408,17 +408,60 @@ function moveEach(definition: EntityDefinition, all: readonly LayerAt[], place: 
   return { definition: next, ats };
 }
 
-/** Several layers dragged together, front first, to `place`, with `above` of those that stay there in front; a group they leave with nothing in it goes, as in Figma. */
-export function movedAll(definition: EntityDefinition, ats: readonly LayerAt[], place: Place | undefined, above: number, registry: Registry): { readonly definition: EntityDefinition; readonly ats: readonly LayerAt[] } {
-  const all = outermost(ats);
-  const moved = moveEach(definition, all, place, above, registry);
-  let next = moved.definition;
-  for (const at of all) for (let from = at.in; from !== undefined; from = from.inner.length === 0 ? undefined : { group: from.group, inner: from.inner.slice(0, -1) }) {
+/**
+ * `at` put in a slot of the layout at `place`, in place of what is there, or, with no `key`, in every slot of one that
+ * holds nothing: in the middle of its room, as `fit` has it there, with what moves it. A main stays where it is and an
+ * instance of it goes in; the rest leave where they were.
+ */
+export function putInSlot(definition: EntityDefinition, at: LayerAt, place: Place, key: string | undefined, fit: (made: Made) => Made, registry: Registry): { readonly definition: EntityDefinition; readonly at: LayerAt } {
+  const main = at.in === undefined ? definition.arrangements![at.key]!.main : undefined;
+  const { where: _w, fit: _f, share: _s, align: _a, grow: _g, ...held } = placedWithin(main === undefined ? madeHere(definition, at)! : { use: main }) as Made & { readonly where?: unknown };
+  const made = roomy(centred(held as Made), registry);
+  let next = main === undefined ? without(beforeGone(definition, at, registry), at) : definition;
+  const before = next.arrangements![place.group]!;
+  const root = addedAt(before, place.inner, fit(made), at.key, key);
+  next = withArrangement(next, place.group, root);
+  const [was, now] = [before, root].map((it) => madeAt(it, place.inner)!);
+  // A slot left empty in a layout of one's own gives way to what fills it, by that one's name; a template's keeps its own.
+  const name = !isArrangement(now!) ? key! : Object.keys(now.each).find((one) => !Object.hasOwn((was as Arrangement).each, one)) ?? key!;
+  const end: LayerAt = { in: place, key: name };
+  if (main !== undefined) return { definition: next, at: end };
+  next = renamed(next, at, end, isShape(made, registry));
+  return { definition: withoutEmptied(next, at, registry), at: end };
+}
+/** `made` where it is put, not to one side of it, nor larger or smaller than its room has it. */
+function centred(made: Made): Made {
+  const bare = <T extends object>(own: T | undefined) => {
+    const { x: _x, y: _y, scale: _s, ...rest } = (own ?? {}) as Record<string, unknown>;
+    return rest;
+  };
+  if (isShapeMade(made)) return { ...made, properties: bare(made.properties) } as Made;
+  const { path, ...rest } = made as EntryUse;
+  const left = bare(path);
+  return { ...rest, ...(Object.keys(left).length === 0 ? {} : { path: left }) } as Made;
+}
+/** A library shape without its size, which is over what fits it: as large as it was made to be seen alone, it would run out of its room. */
+function roomy(made: Made, registry: Registry): Made {
+  if (!isEntryUse(made) || registry.entries?.[made.use]?.group !== "shape" || made.knobs?.size === undefined) return made;
+  const { knobs: { size: _size, ...knobs }, ...rest } = made as EntryUse & { readonly knobs: Readonly<Record<string, Formula>> };
+  return { ...rest, ...(Object.keys(knobs).length === 0 ? {} : { knobs }) } as Made;
+}
+/** `definition` without the groups `at` left with nothing in them. */
+function withoutEmptied(definition: EntityDefinition, at: LayerAt, registry: Registry): EntityDefinition {
+  let next = definition;
+  for (let from = at.in; from !== undefined; from = from.inner.length === 0 ? undefined : { group: from.group, inner: from.inner.slice(0, -1) }) {
     if (!plainGroup(next, from) || Object.keys((madeAt(next.arrangements![from.group]!, from.inner) as Arrangement).each).length > 0 || spokenOf(next, from)) break;
     const own: LayerAt = from.inner.length === 0 ? { key: from.group } : { in: { group: from.group, inner: from.inner.slice(0, -1) }, key: from.inner.at(-1)! };
     next = without(beforeGone(expandRepeats(next, registry), own, registry), own);
   }
-  return { definition: next, ats: moved.ats };
+  return next;
+}
+
+/** Several layers dragged together, front first, to `place`, with `above` of those that stay there in front; a group they leave with nothing in it goes, as in Figma. */
+export function movedAll(definition: EntityDefinition, ats: readonly LayerAt[], place: Place | undefined, above: number, registry: Registry): { readonly definition: EntityDefinition; readonly ats: readonly LayerAt[] } {
+  const all = outermost(ats);
+  const moved = moveEach(definition, all, place, above, registry);
+  return { definition: all.reduce((next, at) => withoutEmptied(next, at, registry), moved.definition), ats: moved.ats };
 }
 /** Whether a motion, a state, a voice or anything else but its place in the list names what is at `place`: it is not only a group. */
 function spokenOf({ arrangements, components, order: _order, ...rest }: EntityDefinition, { group, inner }: Place): boolean {

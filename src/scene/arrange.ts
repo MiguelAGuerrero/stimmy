@@ -172,6 +172,8 @@ export interface Held {
 /** A slot: left empty, for whoever uses the component it is in to fill, by its name; until then what `else` says, or nothing. */
 export interface Hole extends Held {
   readonly slot: string;
+  /** What it is called where it is shown, when that is not `slot`, the name its fill is kept under. */
+  readonly called?: string;
   readonly else?: Made;
 }
 

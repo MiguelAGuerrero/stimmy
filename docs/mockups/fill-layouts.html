@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filling a layout</title>
+<meta name="claude:search" content="A pressable phone mockup of a scene editor where a layout shows its named slots, each with a Fill button. The person picks a shape for a slot, or drags one from the scene's list into it, and the moving layout above changes at once. Dark interface.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{color-scheme:dark;--panel:#0d0d15;--raised:#141623;--well:#0b0c13;--line:#23263a;--line2:#2f3350;--text:#e4e6f0;--dim:#a0a6be;--accent:#8a9aff;--on:#2b3157;--path:#f1c76a}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:#050508;color:var(--text);font:15px/1.3 Inter,system-ui,sans-serif}
+body{display:flex;justify-content:center;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;width:20px;height:20px;flex:none}
+#page{position:relative;width:100%;max-width:430px;height:100%;max-height:844px;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+#starts{flex:none;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px 12px}
+#starts button{height:44px;border:1px solid var(--line2);border-radius:10px;font-size:14px;color:var(--dim)}
+#starts [aria-pressed=true]{border-color:var(--accent);color:#fff}
+#stage{position:relative;flex:1;min-height:120px;background:#000}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+#say{position:absolute;left:12px;right:12px;bottom:10px;text-align:center;pointer-events:none}
+#say span{display:inline-block;background:#141623e6;border:1px solid var(--line2);border-radius:16px;padding:6px 14px;font-size:14px;color:#d3d7ea}
+#drawer{flex:none;height:330px;display:flex;flex-direction:column;background:var(--panel);border-top:1px solid var(--line2);border-radius:20px 20px 0 0;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+#trail{flex:none;height:44px;display:flex;align-items:center;gap:8px;padding:0 4px;font-size:16px}
+#trail button{color:var(--accent);height:44px}#trail i{color:var(--dim);font-style:normal}#trail b{font-weight:600}
+#trail .undo{margin-left:auto;padding:0 12px;border:1px solid var(--line2);border-radius:18px;height:36px;color:var(--text);font-size:14px}
+#body{flex:1;overflow-y:auto;scrollbar-width:none}
+.row{display:flex;align-items:center;gap:10px;min-height:52px;padding:4px 6px;border:1px solid transparent;border-radius:12px}
+.row.in{margin-left:18px}
+.row.on{border-color:var(--accent)}
+.row .who{flex:1;text-align:left;display:flex;align-items:center;gap:12px;min-height:44px}
+.row small{display:block;color:var(--dim);font-size:13px}
+.pic{width:46px;height:40px;border:1px solid var(--line2);border-radius:8px;background:#000;display:grid;place-items:center;flex:none;position:static}
+.pic canvas,.tile canvas{position:static;width:36px;height:36px}
+.row.stand .pic{border-style:dashed;border-color:#6d78b8}
+.pic svg{color:var(--path);width:24px;height:24px}
+.fill{height:40px;padding:0 14px;border-radius:20px;display:flex;align-items:center;gap:6px;font-size:14px;border:1px solid var(--line2)}
+.stand .fill{background:var(--accent);border-color:var(--accent);color:#0b0c14;font-weight:600}
+.grip{width:44px;height:44px;display:grid;place-items:center;color:var(--dim);touch-action:none;cursor:grab}
+.targets{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;padding:2px 0 6px}
+.targets.one{grid-template-columns:1fr}
+.target{display:flex;align-items:center;gap:10px;height:54px;padding:0 10px;border:1.5px dashed #6d78b8;border-radius:12px;background:#141629}
+.target.over{background:var(--on);border-color:#fff}
+.target small{display:block;color:var(--dim);font-size:13px}
+.carried{opacity:.25}
+#ghost{position:fixed;z-index:9;pointer-events:none;display:flex;align-items:center;gap:8px;padding:4px 14px 4px 4px;border-radius:12px;background:#343d78;box-shadow:0 8px 24px #000;transform:translate(-50%,-120%)}
+.bar{display:flex;gap:6px;align-items:center;margin-bottom:8px}
+.bar .tabs{flex:1;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--well);border-radius:12px;padding:3px}
+.bar .tabs button{height:40px;border-radius:9px;color:var(--dim);font-size:14px}.bar .tabs [aria-selected=true]{background:var(--on);color:#fff}
+.done{height:44px;padding:0 14px;color:var(--accent);font-weight:600}
+.slots{display:flex;gap:6px;margin-bottom:8px;overflow-x:auto;scrollbar-width:none}
+.slots button{flex:1 0 auto;height:44px;padding:0 12px;border:1px solid var(--line2);border-radius:18px;font-size:14px;color:var(--dim)}.slots [aria-pressed=true]{border-color:var(--accent);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.tile{height:74px;border:1px solid var(--line);border-radius:10px;background:var(--raised);display:grid;justify-items:center;align-content:center;gap:4px;font-size:13px;line-height:1.1;color:var(--dim)}
+.tile[aria-pressed=true]{border-color:var(--accent);background:var(--on);color:#fff}
+.edit{color:var(--dim);font-size:14px;padding:8px 6px 0}.edit b{color:#fff;font-weight:600}
+</style>
+</head>
+<body>
+<main id="page">
+<div id="starts" role="group" aria-label="Which layout"></div>
+<div id="stage"><canvas id="scene" aria-label="The scene"></canvas><div id="say" role="status"></div></div>
+<section id="drawer"><div id="trail"></div><div id="body"></div></section>
+</main>
+<script>
+{
+const $=s=>document.querySelector(s),T=Math.PI*2,still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const I={grip:'<svg viewBox="0 0 20 20"><path d="M4 7h12M4 10h12M4 13h12"/></svg>',lay:'<svg viewBox="0 0 20 20"><circle cx="10" cy="4" r="1.6"/><circle cx="15.2" cy="7" r="1.6"/><circle cx="15.2" cy="13" r="1.6"/><circle cx="10" cy="16" r="1.6"/><circle cx="4.8" cy="13" r="1.6"/><circle cx="4.8" cy="7" r="1.6"/></svg>'};
+// Each layout: its slots, what stands in each, how many places each has, and how large it is.
+const L={
+ droste:{name:'Droste',slots:{nested:['square',6]}},
+ orbits:{name:'Orbits',slots:{orbiting:['petal',6]}},
+ depth:{name:'Depth',slots:{far:['circle',1],middle:['hexagon',1],close:['ring',1]}},
+ mandala:{name:'Mandala',slots:{spoke:['line',12],petal:['petal',12],star:['star',8],heart:['flower',1]}},
+};
+const HUE={square:'#9fc3fb',petal:'#f0a7c0',circle:'#8fd0c8',hexagon:'#b9a8f5',ring:'#f1c76a',line:'#7f8cc9',star:'#ffd98a',flower:'#ff9db1',triangle:'#9be0a8',bloom:'#ffb37a','ring of dots':'#a5b4ff','row of bars':'#a5b4ff'};
+const poly=(c,n,r,f=()=>1,o=-T/4)=>{c.beginPath();for(let i=0;i<n;i++){const a=o+i/n*T,q=r*f(i);c.lineTo(q*Math.cos(a),q*Math.sin(a))}c.closePath();c.fill()};
+function shape(c,k,r){c.fillStyle=c.strokeStyle=HUE[k];
+ if(k==='square')c.fillRect(-r,-r,2*r,2*r);
+ else if(k==='circle'){c.beginPath();c.arc(0,0,r,0,T);c.fill()}
+ else if(k==='ring'){c.lineWidth=r*.22;c.beginPath();c.arc(0,0,r*.88,0,T);c.stroke()}
+ else if(k==='line'){c.lineWidth=Math.max(1,r*.06);c.beginPath();c.moveTo(0,-r);c.lineTo(0,r);c.stroke()}
+ else if(k==='petal'){c.beginPath();c.moveTo(0,-r);c.quadraticCurveTo(r*.95,0,0,r);c.quadraticCurveTo(-r*.95,0,0,-r);c.fill()}
+ else if(k==='triangle')poly(c,3,r);else if(k==='hexagon')poly(c,6,r);
+ else if(k==='star')poly(c,10,r,i=>i%2?.45:1);
+ else if(k==='flower')poly(c,120,r,i=>.72+.28*Math.cos(i/120*T*6));
+ else if(k==='bloom'){for(let i=0;i<8;i++){c.save();c.rotate(i/8*T);c.translate(0,-r*.6);c.scale(.4,.4);c.fillStyle=i%2?'#ff8f6b':'#ffb37a';c.beginPath();c.moveTo(0,-r);c.quadraticCurveTo(r,0,0,r);c.quadraticCurveTo(-r,0,0,-r);c.fill();c.restore()}c.fillStyle='#fff0c9';c.beginPath();c.arc(0,0,r*.2,0,T);c.fill()}
+ else if(k==='ring of dots')for(let i=0;i<8;i++){c.beginPath();c.arc(r*.78*Math.cos(i/8*T),r*.78*Math.sin(i/8*T),r*.2,0,T);c.fill()}
+ else if(k==='row of bars')for(let i=0;i<4;i++)c.fillRect(-r+i*r*.53,-r*(.4+.15*i),r*.36,2*r*(.4+.15*i));
+}
+const KINDS={Yours:['star','bloom'],Shapes:['square','circle','triangle','hexagon','petal','flower','ring','line'],Layouts:['ring of dots','row of bars']};
+let S,past=[];
+const fresh=lay=>({lay,fill:{},scene:['star','bloom'],level:'layout',at:'layout',pick:null,tab:'Yours'});
+const keep=()=>past.push(JSON.stringify(S));
+const inSlot=n=>S.fill[n]??L[S.lay].slots[n][0],stands=n=>S.fill[n]===undefined;
+const about=n=>stands(n)?`${inSlot(n)}, until you fill it`:inSlot(n);
+const say=t=>{$('#say').innerHTML=t?`<span>${t}</span>`:''};
+let lit=null;
+// ---- the scene
+const cv=$('#scene'),c=cv.getContext('2d');
+function place(n,k,x,y,r,a,alpha){c.save();c.translate(x,y);c.rotate(a);const hot=lit??S.pick;c.globalAlpha=alpha*(hot&&hot!==n?.25:1);shape(c,k,r);
+ if(hot===n){c.globalAlpha=Math.min(1,alpha*1.2);c.setLineDash([5,4]);c.lineWidth=1.5;c.strokeStyle='#fff';c.strokeRect(-r-3,-r-3,2*r+6,2*r+6)}c.restore()}
+function frame(ms){const t=still?1:ms/1000,w=cv.clientWidth,h=cv.clientHeight,d=Math.min(2,devicePixelRatio);
+ if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}
+ c.setTransform(d,0,0,d,w*d/2,h*d/2-8);c.clearRect(-w,-h,2*w,2*h);const R=Math.min(w,h)*.44,s=S.lay;
+ if(s==='droste'){const all=[...Array(6)].map((_,i)=>(i/6+t*.05)%1).sort((a,b)=>b-a);for(const u of all)place('nested',inSlot('nested'),0,0,R*1.25*1.8**((u-1)*6),0,Math.min(1,u*6)*Math.min(1,(1-u)*6)*.8)}
+ if(s==='orbits')for(let i=0;i<6;i++){const a=(i/6+t*.05)*T;place('orbiting',inSlot('orbiting'),R*.7*Math.cos(a),R*.7*Math.sin(a),R*.24,a+T/4,1)}
+ if(s==='depth')['far','middle','close'].forEach((n,i)=>{const q=[.32,.5,.9][i];place(n,inSlot(n),Math.sin(t*.6)*R*q*.7,(1-i)*R*.12,R*q,0,.95)});
+ if(s==='mandala'){for(let i=0;i<12;i++){const a=i/12*T;place('spoke',inSlot('spoke'),R*.55*Math.sin(a),-R*.55*Math.cos(a),R*.4,a,.8)}
+  for(let i=0;i<12;i++){const a=(i+.5)/12*T+t*.05;place('petal',inSlot('petal'),R*.62*Math.sin(a),-R*.62*Math.cos(a),R*.17,a,1)}
+  for(let i=0;i<8;i++){const a=i/8*T-t*.08;place('star',inSlot('star'),R*.95*Math.sin(a),-R*.95*Math.cos(a),R*.09,a,1)}place('heart',inSlot('heart'),0,0,R*.26,t*.1,1)}
+ // What is in the scene beside the layout.
+ S.scene.forEach((k,i)=>{c.save();c.translate((i?1:-1)*(w/2-34),-h/2+36);c.globalAlpha=lit||S.pick?.35:1;shape(c,k,20);c.restore()});
+ requestAnimationFrame(frame)}
+// ---- the drawer
+const pic=k=>`<canvas width="72" height="72" data-k="${k}"></canvas>`;
+const paint=(root=document)=>root.querySelectorAll('canvas[data-k]').forEach(e=>{const g=e.getContext('2d');g.setTransform(1,0,0,1,36,36);g.clearRect(-36,-36,72,72);shape(g,e.dataset.k,k2(e.dataset.k))});
+const k2=k=>k==='square'?23:28;
+function draw(){
+ const {name,slots}=L[S.lay],names=Object.keys(slots);
+ $('#starts').innerHTML=Object.entries(L).map(([k,v])=>`<button data-lay="${k}" aria-pressed="${k===S.lay}">${v.name}</button>`).join('');
+ const undo=past.length?'<button class="undo" data-undo>Undo</button>':'';
+ $('#trail').innerHTML=S.level==='scene'?`<b>Scene 1</b>${undo}`:`<button data-up>Scene 1</button><i>›</i>${S.pick?`<button data-close>${name}</button><i>›</i><b>${S.pick}</b>`:`<b>${name}</b>`}${undo}`;
+ let h='';
+ if(S.level==='scene'){
+  h=`<div class="row" id="layrow"><button class="who" data-in><span class="pic">${I.lay}</span><span>${name}<small>${names.length>1?names.length+' slots':'1 slot'}: ${names.join(', ')}</small></span></button></div>`+
+   S.scene.map(k=>`<div class="row" data-thing="${k}"><span class="who"><span class="pic">${pic(k)}</span><span>${k}<small>${k==='bloom'?'component':'shape'}</small></span></span><span class="grip" data-grip="${k}" aria-label="Drag ${k}">${I.grip}</span></div>`).join('');
+ }else if(S.pick){
+  const n=S.pick,items=S.tab==='Yours'?KINDS.Yours:KINDS[S.tab];
+  h=`<div class="bar"><div class="tabs" role="tablist">${Object.keys(KINDS).map(k=>`<button role="tab" data-tab="${k}" aria-selected="${k===S.tab}">${k}</button>`).join('')}</div><button class="done" data-close>Done</button></div>`+
+   (names.length>1?`<div class="slots">${names.map(m=>`<button data-fill="${m}" aria-pressed="${m===n}">${m}</button>`).join('')}</div>`:'')+
+   `<div class="grid">${items.map(k=>`<button class="tile" data-put="${k}" aria-pressed="${S.fill[n]===k}">${pic(k)}${k}</button>`).join('')}${stands(n)?'':`<button class="tile" data-put="">${pic(slots[n][0])}as it came</button>`}</div>`;
+ }else{
+  h=`<div class="row${S.at==='layout'?' on':''}"><button class="who" data-at="layout"><span class="pic">${I.lay}</span><span>Layout</span></button></div>`+
+   names.map(n=>`<div class="row in${stands(n)?' stand':''}${S.at===n?' on':''}"><button class="who" data-at="${n}"><span class="pic">${pic(inSlot(n))}</span><span>${n}<small>${about(n)}</small></span></button><button class="fill" data-fill="${n}" aria-label="${stands(n)?'Fill':'Change'} ${n}">${stands(n)?'Fill':'Change'}</button></div>`).join('')+
+   `<p class="edit">Editing <b>${S.at==='layout'?'the layout':S.at}</b>${S.at!=='layout'&&slots[S.at][1]>1?`, all ${slots[S.at][1]} change`:''}</p>`;
+ }
+ $('#body').innerHTML=h;paint();
+}
+const hint=()=>say(S.level==='scene'?(S.scene.length?`Drag a ${S.scene[0]} by its grip onto ${L[S.lay].name}`:'Everything is in the layout'):S.pick||Object.keys(S.fill).length?'':'Press Fill, or go up to Scene 1 to drag');
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.lay){S=fresh(d.lay);past=[]}
+ else if('undo'in d)S=JSON.parse(past.pop());
+ else if('up'in d){S.level='scene';S.pick=null}
+ else if('in'in d){S.level='layout';S.at='layout'}
+ else if('close'in d)S.pick=null;
+ else if(d.fill){S.pick=S.at=d.fill}
+ else if(d.tab)S.tab=d.tab;
+ else if(d.at)S.at=d.at;
+ else if('put'in d){keep();if(d.put)S.fill[S.pick]=d.put;else delete S.fill[S.pick]}
+ else return;
+ draw();hint()});
+// ---- a thing dragged from the scene's list into a slot
+$('#body').addEventListener('pointerdown',e=>{const g=e.target.closest('[data-grip]');if(!g)return;e.preventDefault();
+ const k=g.dataset.grip,names=Object.keys(L[S.lay].slots),ghost=document.createElement('div');ghost.id='ghost';ghost.innerHTML=`<span class="pic">${pic(k)}</span>${k}`;document.body.append(ghost);paint(ghost);
+ document.querySelector(`[data-thing="${k}"]`).classList.add('carried');
+ const row=$('#layrow');row.outerHTML=`<div class="targets${names.length===1?' one':''}">${names.map(n=>`<div class="target" data-target="${n}"><span class="pic">${pic(inSlot(n))}</span><span>${n}<small>${inSlot(n)}</small></span></div>`).join('')}</div>`;paint($('#body'));$('#body').scrollTop=0;
+ say(`Drop it in ${names.length>1?'a slot':names[0]}`);
+ const move=v=>{ghost.style.left=Math.max(70,Math.min(innerWidth-70,v.clientX))+'px';ghost.style.top=v.clientY+'px';let on=null;
+  document.querySelectorAll('.target').forEach(t=>{const r=t.getBoundingClientRect(),y=v.clientY,hit=v.clientX>r.left&&v.clientX<r.right&&y>r.top&&y<r.bottom;t.classList.toggle('over',hit);if(hit)on=t.dataset.target});lit=on};
+ const end=v=>{removeEventListener('pointermove',move);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);ghost.remove();const n=v.type==='pointerup'?lit:null;lit=null;
+  if(n){keep();S.fill[n]=k;S.scene=S.scene.filter(x=>x!==k);S.level='layout';S.at=n}draw();if(n)say(`${k} moved into ${n}`);else hint()};
+ move(e);addEventListener('pointermove',move);addEventListener('pointerup',end);addEventListener('pointercancel',end)});
+S=fresh('droste');draw();hint();requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

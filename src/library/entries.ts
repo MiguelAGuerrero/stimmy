@@ -632,8 +632,8 @@ const ROUNDED: Record<string, LibraryEntry> = Object.fromEntries(
   ], ...(name === "circle" ? [["solid ring", RING] as [string, LibraryEntry]] : [])]),
 );
 
-/** What a composition holds until something else is put there, fitted where it was. */
-const slot = (name: string, otherwise: Made): Made => ({ slot: name, else: otherwise, fit: "fit" });
+/** What a composition holds until something else is put there, fitted where it was; `called`, its name for a person, where scenes already kept fill it by another. */
+const slot = (name: string, otherwise: Made, called?: string): Made => ({ slot: name, ...(called === undefined ? {} : { called }), else: otherwise, fit: "fit" });
 
 /** Templates: each a layout with slots, holding shapes of its own until they are filled. */
 const COMPOSITIONS: Readonly<Record<string, LibraryEntry>> = {
@@ -811,7 +811,7 @@ const PATTERNS: Readonly<Record<string, LibraryEntry>> = {
     makes: {
       count: "many",
       steps: [{ set: { way: "(t + time * speed + along) * tau", x: "radius * cos(way)", y: "tilt * radius * sin(way)", angle: "deg(way) + 90", phase: "t", "slot.w": "size", "slot.h": "size" } }],
-      each: { it: slot("it", { use: "petal", knobs: { size: "size / 2" } }) },
+      each: { it: slot("it", { use: "petal", knobs: { size: "size / 2" } }, "orbiting") },
     },
   },
   droste: {
@@ -829,7 +829,7 @@ const PATTERNS: Readonly<Record<string, LibraryEntry>> = {
     makes: {
       count: "many",
       steps: [{ set: { d: "fract(t + time * speed + along)", scale: "ratio ^ ((d - 1) * many)", angle: "d * twist", opacity: "min(1, d * fade) * min(1, (1 - d) * fade)", phase: "t", "slot.w": "size", "slot.h": "size" } }],
-      each: { it: slot("it", { use: "square", knobs: { size: "size / 2" } }) },
+      each: { it: slot("it", { use: "square", knobs: { size: "size / 2" } }, "nested") },
     },
   },
   scroll: {
@@ -852,7 +852,7 @@ const PATTERNS: Readonly<Record<string, LibraryEntry>> = {
         opacity: "min(1, (many / 2) - abs(at) / gap)",
         "slot.w": "size", "slot.h": "size",
       } }],
-      each: { it: slot("it", { use: "circle", knobs: { size: "size / 2" } }) },
+      each: { it: slot("it", { use: "circle", knobs: { size: "size / 2" } }, "passing") },
     },
   },
   cascade: {
@@ -874,7 +874,7 @@ const PATTERNS: Readonly<Record<string, LibraryEntry>> = {
         phase: "(column + row) * late", scale: "mix(least, 1, wave(time * speed - phase))",
         "slot.w": "gap * 0.9", "slot.h": "gap * 0.9",
       } }],
-      each: { it: slot("it", { use: "square", knobs: { size: "gap * 0.45" } }) },
+      each: { it: slot("it", { use: "square", knobs: { size: "gap * 0.45" } }, "cell") },
     },
   },
   mirror: {
@@ -890,7 +890,7 @@ const PATTERNS: Readonly<Record<string, LibraryEntry>> = {
       count: 1,
       path: { blend: "normal" },
       steps: [{ set: { "slot.w": "size", "slot.h": "size" } }],
-      each: { it: slot("it", { use: "orbits", knobs: { radius: "size * 0.3", size: "size * 0.3" } }), mirrors: { kind: "kaleidoscope", properties: { folds: "folds", angle: "time * sweep + turned" } } },
+      each: { it: slot("it", { use: "orbits", knobs: { radius: "size * 0.3", size: "size * 0.3" } }, "mirrored"), mirrors: { kind: "kaleidoscope", properties: { folds: "folds", angle: "time * sweep + turned" } } },
     },
   },
   depth: {
@@ -934,7 +934,7 @@ const PATTERNS: Readonly<Record<string, LibraryEntry>> = {
           count: 1,
           path: { clip: "inside", blend: "normal" },
           steps: [{ set: { x: "slid", "slot.w": "many * tall", "slot.h": "many * tall" } }],
-          each: { it: slot("it", { use: "circle", knobs: { size: "many * tall / 2" } }) },
+          each: { it: slot("it", { use: "circle", knobs: { size: "many * tall / 2" } }, "sliced") },
         },
       },
     },

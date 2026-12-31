@@ -17,6 +17,8 @@ import type { LayerAt, Place } from "./layer-edits.ts";
 export interface LayerList {
   readonly list: string;
   readonly place: Place | undefined;
+  /** One place in it that holds one thing, by its key, or every place of a layout that holds nothing yet (none named): let go of there, it fills that. */
+  readonly slot?: { readonly key?: string };
   /** In a tree of the whole scene, the entity they are in: a row never goes to another's. */
   readonly entity?: string;
 }
@@ -52,6 +54,10 @@ export interface LayerRow {
   readonly at?: LayerAt;
   /** It holds others, a level down. */
   readonly holds?: boolean;
+  /** A slot, or what is in one: what fills it picked, first or again. */
+  readonly fill?: { readonly label: "Fill" | "Change"; readonly run: () => void };
+  /** A layout of several slots: held over, it opens to show them. */
+  readonly slots?: true;
   /** Where what is dropped on it goes, if anything can. */
   readonly within?: LayerList | undefined;
   readonly go: () => void;
@@ -233,6 +239,10 @@ function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[
       pos = Math.max(0, Math.min(last, pos + by / high));
       place(false);
     },
+    rest: () => {
+      pos = Math.round(pos);
+      place(true);
+    },
     enter: (row) => leave(1, row.go),
     leave: out === undefined ? undefined : () => {
       const back = scrub.back();
@@ -395,6 +405,7 @@ export function layerList(rows: readonly LayerRow[], out?: LayerOut, scrub?: Lay
     }
     cell.append(name);
     if (picking && row.pick !== undefined) name.setAttribute("aria-pressed", String(row.chosen === true));
+    if (row.fill !== undefined && !picking) cell.append(button(`layer-fill${row.fill.label === "Fill" ? " first" : ""}`, `${row.fill.label} ${row.label}`, el("span", "", row.fill.label), row.fill.run));
     if (row.library !== undefined && !picking) cell.append(button("layer-library", row.library.title, el("span", "", el("b", "", row.library.label), icon(row.library.label === "Update" ? "reset" : row.library.label === "Edit" ? "edit" : "keep")), row.library.run));
     if (row.component !== undefined && !picking) cell.append(button("layer-group", `Make ${row.label} a component`, icon("component"), row.component));
     if (row.group !== undefined && !picking) cell.append(button("layer-group", `Group ${row.label}`, icon("groupAdd"), row.group));
@@ -469,7 +480,7 @@ export function dropAt(rows: readonly LayerRow[], from: number, to: number, into
  * on the `into`th. Under the last of an open group it is in that or beside it, whichever is nearest `depth`.
  */
 export function landing(others: readonly LayerRow[], moved: readonly LayerRow[], to: number, into?: number, depth = Infinity): { readonly to: LayerList; readonly above: number; readonly depth: number } | undefined {
-  const fits = (list: LayerList | undefined): list is LayerList => list !== undefined && moved.every(({ spot }) => list.entity === spot!.entity && (list.list === spot!.list || (spot!.free && !list.list.startsWith("in:"))));
+  const fits = (list: LayerList | undefined): list is LayerList => list !== undefined && moved.every(({ spot }) => list.entity === spot!.entity && (list.slot === undefined || moved.length === 1) && (list.list === spot!.list || (spot!.free && !list.list.startsWith("in:"))));
   /** How many of a list are in front of the row at `index` in it, those moved not counted. */
   const beforeIt = (spot: LayerList & { readonly index: number }) => spot.index - moved.filter((it) => it.spot!.list === spot.list && it.spot!.index < spot.index).length;
   if (into !== undefined) {
@@ -477,7 +488,7 @@ export function landing(others: readonly LayerRow[], moved: readonly LayerRow[],
     return fits(row?.within) ? { to: row!.within!, above: 0, depth: row!.depth + 1 } : undefined;
   }
   const [above, below] = [others[to - 1], others[to]];
-  if (above?.open === true && fits(above.within)) return { to: above.within, above: 0, depth: above.depth + 1 };
+  if (above?.open === true && above.within?.slot === undefined && fits(above.within)) return { to: above.within, above: 0, depth: above.depth + 1 };
   // Under a mask: after what it goes with. Under the last in a group: after it, or after the group.
   let found: { readonly to: LayerList; readonly above: number; readonly depth: number } | undefined;
   let seen = Infinity;
@@ -514,6 +525,8 @@ interface Under {
   readonly out: LayerOut | undefined;
   /** Scrolled on by this many px. */
   readonly scroll: (by: number) => void;
+  /** Let go of with nothing moved: it comes to rest on a row. */
+  readonly rest?: () => void;
   /** Into a group held over, or out of this one: what is drawn next is dragged over in its place. */
   readonly enter: (row: LayerRow) => void;
   readonly leave: (() => void) | undefined;
@@ -619,9 +632,11 @@ function pickUp(under: Under, from: number, event: { readonly pointerId: number;
     into = undefined;
     if (!leaving && on !== to) {
       const row = on < to ? on : on - 1;
-      const opens = others[row]?.open !== true && landing(others, all, 0, row) !== undefined;
-      if (opens && part > 0.25 && part < 0.75) into = row;
-      else if (others[row]?.whole !== true && (on < to ? part < (opens ? 0.25 : 0.5) : part > (opens ? 0.75 : 0.5))) to = on;
+      const opens = (others[row]?.slots === true && others[row]?.open !== true && all.length === 1 && held.spot!.free) || ((others[row]?.open !== true || others[row]?.within?.slot !== undefined) && landing(others, all, 0, row) !== undefined);
+      // Between slots there is nowhere to go: all of a row is the slot.
+      const between = landing(others, all, on) !== undefined;
+      if (opens && (!between || (part > 0.25 && part < 0.75))) into = row;
+      else if (between && others[row]?.whole !== true && (on < to ? part < (opens ? 0.25 : 0.5) : part > (opens ? 0.75 : 0.5))) to = on;
     }
     // Never over the layout's own row.
     if (others[0]?.whole === true) to = Math.max(1, to);
@@ -688,7 +703,7 @@ function pickUp(under: Under, from: number, event: { readonly pointerId: number;
     ghost?.remove();
     if (!dragged) return;
     settle();
-    if (!kept || drop === undefined || !under.box.isConnected) return;
+    if (!kept || drop === undefined || !under.box.isConnected) return under.rest?.();
     const [{ to: where, above }, one] = [drop, all[0]!];
     // Where it was already.
     if (all.length === 1 && where.list === one.spot!.list && above === one.spot!.index) return;

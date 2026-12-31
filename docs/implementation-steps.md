@@ -6373,3 +6373,15 @@ A step of Breach costs what it did (2.1 to 2.4 ms before and after, on this mach
 Not yet: a rule of each given to an arrow of the copies' own states, sets of two at once (a pair), and the other scenes written in lines (Bud, Downbeat, those of steps 458 and 463).
 
 Checked: type check, tests (`test/rules.test.ts`, `test/among.test.ts`, `test/choreographed.test.ts`), build, Breach's sheet, and in a headless browser as a phone: on a ring of twelve, `sum(triangle.lit) >= 3` typed, `triangle.lit` gone into and written, three taps and the arrow is taken; Breach, *it is full* gone into down to a shot's `stops`. Not heard, and not tried on a real phone.
+
+### Step 526: a layout's slots named, filled by a button or a drag (the owner, of a droste: "It wasn't very obvious how to fill in a layout. It came with this it shape that didn't make sense to me"; "if a layout has named slots, that you could drag components into those slots, or you can use the component selector"; then, of `docs/mockups/fill-layouts.html`, "Build both")
+
+Since step 287 took away the canvas's column of actions, and Change shape with it, what stood in a library layout's slot could not be replaced at all: fifteen of the layouts in Add were as they came. The slot of six of them was listed by its name in the data, `it`.
+
+- **A slot is called what it is** (`called` on a hole, `slotCalled` in `src/scene/component.ts`): orbiting, nested, passing, cell, mirrored, sliced. What fills it is still kept under `it`, so no scene kept changes. Its row says the slot and, under it, what is in it, before and after it is filled.
+- **Fill, or Change, on its row** (`LayerRow.fill`), its picture dashed until then. The picker stays open while one thing after another is tried, the one in it lit; the template's other slots are chips over it; Done goes back to the list, on that slot.
+- **Yours first** in the picker, for any slot: components, and, for a template's, one more of what is in the scene, which stays as it is.
+- **Dragged in** (`LayerList.slot`, `slotWith` in `web/ui/focus.ts`, `putInSlot` in `web/ui/layer-edits.ts`): let go of on a layout of one slot it fills that; one of several opens as it is held over, and each slot takes it. It goes with what moves it, to the middle of its room, a library shape's own size dropped, as `wrappedIn` does. A component's main stays and an instance goes in. Rows, columns, cells and stacks take things the same way.
+- **Which copies are in a template's slot** is told by their names (`madeInSlot`), so a filled one has its picture and says how many change.
+
+Checked: type check, tests (`test/layers-panel.test.ts`), build; on an emulated iPhone-sized screen all fifteen filled from their buttons, a star dragged into droste, mandala, cells and a row, undone, and one more of the scene's star put in; at 1280 by 800 a star dragged into depth, and Change. Not tried on a real phone.

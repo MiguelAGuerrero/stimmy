@@ -6,9 +6,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three/webgpu";
 import { LIBRARY } from "../src/library/index.ts";
-import { createScene, expandRepeats, layerLook, withLayerLook, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
+import { createScene, expandRepeats, layerLook, slotCalled, withLayerLook, type EntityDefinition, type SceneDefinition } from "../src/scene/index.ts";
 import { drawScene, isFiltered, isLaid, type Op } from "../web/render/draw.ts";
-import { beforeGone, clippable, componentOf, groupable, grouped, groupedAll, hasSlots, maskable, maskedBy, maskOf, movedAll, movedLayer, outermost, plainGroup, putBeside, voicedLayer, withClip, withEntityOpacity, withMask, withoutMask } from "../web/ui/layer-edits.ts";
+import { beforeGone, clippable, componentOf, groupable, grouped, groupedAll, hasSlots, maskable, maskedBy, maskOf, movedAll, movedLayer, outermost, plainGroup, putBeside, putInSlot, voicedLayer, withClip, withEntityOpacity, withMask, withoutMask } from "../web/ui/layer-edits.ts";
 import { dropAt, landing, type LayerRow } from "../web/ui/layers-panel.ts";
 import { nestedIn } from "../web/ui/focus.ts";
 import { restacked, stacked } from "../web/ui/stacking.ts";
@@ -285,4 +285,44 @@ test("a layer clipped to another dragged with it still is", () => {
   const both = movedAll(clipped, [{ key: "c" }, { key: "b" }], undefined, 0, LIBRARY).definition;
   assert.deepEqual(names(both), ["c", "b", "e", "d", "a"]);
   assert.equal(layerLook(again(both), "c", "clip", LIBRARY), "inside");
+});
+
+test("a layer put in a template's slot fills it, in the middle of its room, and what moved it still does", () => {
+  const fit = (made: object) => ({ ...made, fit: "fit" }) as never;
+  const definition = entity({
+    arrangements: { star: { use: "star", knobs: { size: 60 }, path: { x: 80, angle: 20, scale: 2 } }, droste: { use: "droste" } },
+    racks: { pulse: { behaviour: "pulse", on: "star (each)", in: {}, moves: [{ to: "star.scale", from: "amount", amount: 0.2 }] } as never },
+  });
+  const { definition: next, at } = putInSlot(definition, { key: "star" }, { group: "droste", inner: [] }, "[it]", fit, LIBRARY);
+  assert.deepEqual(at, { in: { group: "droste", inner: [] }, key: "[it]" });
+  assert.deepEqual(next.arrangements, { droste: { use: "droste", fill: { it: { use: "star", path: { angle: 20 }, fit: "fit" } } } });
+  assert.match(JSON.stringify(next.racks), /droste › \[it\]/);
+  again(next);
+});
+
+test("a layer put in an empty slot of a layout takes its place there; a main stays, and an instance of it goes in", () => {
+  const row = { count: 2, steps: [{ use: "row" }], each: { "slot 1": { slot: "slot 1", where: "i == 0" }, "slot 2": { slot: "slot 2", where: "i == 1" } } };
+  const its = { properties: {}, nodes: {}, links: [], exposes: { properties: [], events: {} } };
+  const definition = { ...its, arrangements: { star: { use: "star" }, row } } as unknown as EntityDefinition;
+  const put = putInSlot(definition, { key: "star" }, { group: "row", inner: [] }, "slot 1", (made) => made, LIBRARY);
+  assert.equal(put.at.key, "star");
+  assert.deepEqual((put.definition.arrangements!.row as { each: object }).each, { star: { where: "i == 0", use: "star" }, "slot 2": { slot: "slot 2", where: "i == 1" } });
+  const main = { ...its, arrangements: { bud: { use: "star", main: "bud" }, droste: { use: "droste" } } } as unknown as EntityDefinition;
+  const { definition: next } = putInSlot(main, { key: "bud" }, { group: "droste", inner: [] }, "[it]", (made) => made, LIBRARY);
+  assert.deepEqual(next.arrangements, { bud: { use: "star", main: "bud" }, droste: { use: "droste", fill: { it: { use: "bud" } } } });
+});
+
+test("in the list a slot takes one thing let go of on it, never beside it", () => {
+  const top = { list: "", place: undefined };
+  const one = (id: string, more: object): LayerRow => ({ id, label: id, detail: "", depth: 0, face: undefined as never, hidden: false, go: () => undefined, ...more });
+  const star = one("star", { spot: { ...top, index: 0, free: true } });
+  const nested = one("nested", { within: { list: "slot:droste", place: { group: "droste", inner: [] }, slot: { key: "[it]" } } });
+  assert.equal(landing([nested], [star], 1, 0)?.to.slot?.key, "[it]");
+  assert.equal(landing([nested], [star], 1), undefined);
+  assert.equal(landing([nested], [star, star], 1, 0), undefined, "one at a time");
+});
+
+test("the slots of the layouts that move are called by what they do, their fills kept under the name they had", () => {
+  assert.deepEqual(["orbits", "droste", "scroll", "cascade", "mirror", "strips"].map((name) => slotCalled(name, "it", LIBRARY)), ["orbiting", "nested", "passing", "cell", "mirrored", "sliced"]);
+  assert.equal(slotCalled("mandala", "star", LIBRARY), "star");
 });

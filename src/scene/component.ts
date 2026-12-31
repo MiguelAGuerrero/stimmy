@@ -15,7 +15,7 @@
 // them for itself, as if they were written on the group, so its selectors find
 // the copies beside it: "the nearest is singing" is whoever that is there.
 
-import { controlsOf, heldValues, isArrangement, isEntryUse, isHole, pathName, slotKey, withHeldValue, type Arrangement, type ArrangementRoot, type EntryUse, type LibraryEntry, type Made, type Motion, type Override, type ShapeMade } from "./arrange.ts";
+import { controlsOf, heldValues, isArrangement, isEntryUse, isHole, pathName, slotKey, withHeldValue, type Arrangement, type ArrangementRoot, type EntryUse, type Hole, type LibraryEntry, type Made, type Motion, type Override, type ShapeMade } from "./arrange.ts";
 import { chartRef, readingOf, type Chart } from "./chart.ts";
 import type { BehaviourMove, BehaviourUse, RackDefinition, Registry } from "./entity.ts";
 
@@ -229,10 +229,10 @@ export function slotsOfEntry(name: string, registry: Registry, bare = false): st
   return slotsLeft(entry.makes as Made, bare);
 }
 
-/** What the slot `slot` of the entry `name` holds until it is filled; undefined where that is nothing. */
-export function standsIn(name: string, slot: string, registry: Registry): Made | undefined {
-  const find = (it: Made): Made | undefined => {
-    if (isHole(it)) return it.slot === slot ? it.else : undefined;
+/** The slot `slot` of the entry `name`, as the entry leaves it. */
+function holeOf(name: string, slot: string, registry: Registry): Hole | undefined {
+  const find = (it: Made): Hole | undefined => {
+    if (isHole(it)) return it.slot === slot ? it : undefined;
     for (const held of [...(isArrangement(it) ? Object.values(it.each) : []), ...(isEntryUse(it) || isArrangement(it) ? Object.values(it.fill ?? {}) : [])]) {
       const found = find(held);
       if (found !== undefined) return found;
@@ -242,6 +242,10 @@ export function standsIn(name: string, slot: string, registry: Registry): Made |
   const entry = entryNamed(name, registry);
   return entry === undefined ? undefined : find(entry.makes as Made);
 }
+/** What the slot `slot` of the entry `name` holds until it is filled; undefined where that is nothing. */
+export const standsIn = (name: string, slot: string, registry: Registry): Made | undefined => holeOf(name, slot, registry)?.else;
+/** What the slot `slot` of the entry `name` is called by a person. */
+export const slotCalled = (name: string, slot: string, registry: Registry): string => holeOf(name, slot, registry)?.called ?? slot;
 
 /** Whether what a control is named is in a group of a placed root: held by its copies, or by what they hold, a slot's filler among them. */
 export function belongsTo(name: string, root: Made): (group: string, component: string) => boolean {

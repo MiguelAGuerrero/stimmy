@@ -63,7 +63,7 @@ import { colourAreas, fieldChroma } from "./colour-pad.ts";
 import { oklchToHex, type Oklch } from "../render/colour.ts";
 import { el } from "./dom.ts";
 import { canDuplicate, duplicated } from "./duplicate.ts";
-import { beforeGone, groupable, groupedAll, groupedRound, clippable, componentOf, grouped, hasSlots, holdsLayers, maskable, maskedBy, maskOf, movable, movedAll, onlyLayer, plainGroup, putBeside, withClip, withEntityOpacity, voicedLayer, withMask, withoutMask, type LayerAt, type Place } from "./layer-edits.ts";
+import { beforeGone, groupable, groupedAll, groupedRound, clippable, componentOf, grouped, hasSlots, holdsLayers, maskable, maskedBy, maskOf, movable, movedAll, onlyLayer, plainGroup, putBeside, putInSlot, withClip, withEntityOpacity, voicedLayer, withMask, withoutMask, type LayerAt, type Place } from "./layer-edits.ts";
 import { arrive, layerList, NONE, type LayerList, type LayerOut, type LayerRow, type Pointed } from "./layers-panel.ts";
 import { swipes } from "./swipe.ts";
 import { scrubTabs } from "./tab-scrub.ts";
@@ -85,7 +85,7 @@ import type { StatesAt } from "./states.ts";
 import { copiesOf, PLAYED_MOTIONS, playing, withPlayed, type Heard, type Played } from "./reach.ts";
 import { givenPage, givenTile, LOOK_OF, pictureOf, withGiven, type PlayedHooks } from "./slots.ts";
 import { slotPictures } from "./slot-pictures.ts";
-import { expandRepeats, SENDS, HANDED, handedAt, takenHere, unchosenFor, type Handed, heldValues, withHeldValue, partShapes, withSets, isCurve, linedBy, isBehaviour, type BehaviourUse, ARRANGEMENT_BUDGET, blendOf, layerLook, layout, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, valuesTaken, type Formula, type Scope, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, guideOf, slotKey, slotsOfEntry, standsIn, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step, type Given, type Spot } from "../../src/scene/index.ts";
+import { expandRepeats, SENDS, HANDED, handedAt, takenHere, unchosenFor, type Handed, heldValues, withHeldValue, partShapes, withSets, isCurve, linedBy, isBehaviour, type BehaviourUse, ARRANGEMENT_BUDGET, blendOf, layerLook, layout, withLayerLook, componentKind, componentProperties, controlName, effectProperties, stepKeys, entryOf, withBlend, withProperty, groupsPicking, groupWeights, isShapeMade, slotsOf, valuesTaken, type Formula, type Scope, type EntryUse, type Override, type ShapeMade, isArrangement, isEntryUse, isHole, isMoveStep, pathName, guideOf, slotKey, slotsOfEntry, standsIn, slotCalled, type Fit, type LibraryEntry, type Arrangement, type ArrangementRoot, type EntityDefinition, type Made, type ComponentKind, type ComponentUse, type Registry, type Step, type Given, type Spot } from "../../src/scene/index.ts";
 import { BLENDS, THROUGH } from "../../src/library/index.ts";
 
 export type Focus =
@@ -715,6 +715,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (to.at !== "held") return 1;
     const root = rootOf(to.group);
     if (root === undefined) return 1;
+    // In a template's slot: as many as it has places of that name.
+    if (isEntryUse(levelOf(root, to.inner ?? []) as Made)) {
+      const its = madeInSlot({ group: to.group, inner: to.inner ?? [] }, to.key);
+      return new Set(Object.entries(definition.components ?? {}).flatMap(([name, use]) => (use.made === to.group ? its.exec(name)?.[0] ?? [] : []))).size;
+    }
     // A component is changed as one, whatever it is made of.
     const held = madeAt(root, [...(to.inner ?? []), to.key]);
     if (held !== undefined && partOf(held) !== undefined) return copiesHolding(to.group, [...(to.inner ?? []), to.key]).length;
@@ -1158,9 +1163,20 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const cards = held.map(([key, name, made]): Card => {
       const at = keys.indexOf(key);
       const blend = made === undefined ? undefined : blendLabel(definition, isLevel(made) || shapeOf(made, hooks.registry) === undefined ? controlName.path(group, [...inner, key]) : controlName.each(group, inner, key));
-      return { ...cardFor(key, name, made), ...(blend === undefined ? {} : { blend }), ...(layered ? { layer: { at } } : {}) };
+      const use = isEntryUse(level);
+      const within = made ?? (use ? standsIn(level.use, name, hooks.registry) : undefined);
+      // In a slot: a template's, one left empty, or a room of its own.
+      const slot = use || made === undefined || made.fit !== undefined ? { slot: { at: { group, inner }, key, ...(use && within !== undefined ? { holds: madeKind(within) } : {}) } } : {};
+      return { ...cardFor(key, name, made), ...(use ? { label: slotLabel(level, key), ...(made === undefined && within !== undefined && isEntryUse(within) ? { face: entryFace(within.use, entryOf(within.use, hooks.registry), hooks.registry) } : {}) } : {}), ...slot, ...(blend === undefined ? {} : { blend }), ...(layered ? { layer: { at } } : {}) };
     });
     return layered ? inOrder(cards) : cards;
+  };
+  /** What a slot of `level` is called: a template's by the name it gives it. */
+  const slotLabel = (level: Made | undefined, key: string): string => (level !== undefined && isEntryUse(level) ? slotCalled(level.use, slotName(key) ?? key, hooks.registry) : slotName(key) ?? key);
+  /** What a thing is, in a word: its library entry, or its kind. */
+  const madeKind = (made: Made): string => {
+    if (isEntryUse(made)) return hooks.registry.entries?.[made.use]?.label ?? made.use;
+    return isShapeMade(made) ? SHAPE_NAMES[made.kind] ?? made.kind : heldLabel("group", made, hooks.registry);
   };
   /** How a component blends, in words, where it is not as its kind does. */
   const blendLabel = (definition: EntityDefinition, component: string): string | undefined => {
@@ -3597,6 +3613,33 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     several = { at: treeHere, keys: new Set(moved.ats.map((at) => placeKey(definition, entity, focusOf(definition, at)))) };
     draw();
   };
+  /** What is let go of over a layout's own row: into its one slot, or it opens to show which. */
+  const slotsOver = (at: Place, made: Arrangement | EntryUse): Partial<LayerRow> => {
+    const keys = isEntryUse(made) ? slotsOfEntry(made.use, hooks.registry).map(slotKey) : Object.entries(made.each).flatMap(([key, held]) => (isHole(held) ? [key] : []));
+    if (keys.length === 1) return { within: inSlotAt(at, keys[0]) };
+    if (keys.length > 1) return { slots: true };
+    return isArrangement(made) && Object.keys(made.each).length === 0 && !isCurve(made, hooks.registry) ? { within: inSlotAt(at) } : {};
+  };
+  /** How a thing sits in the slot `key` of the path at `inner`, or on each of its copies. */
+  const fitIn = (root: ArrangementRoot, inner: readonly string[], key: string | undefined): ((made: Made) => Made) => {
+    const level = levelOf(root, inner) as Arrangement | EntryUse;
+    const slotted = !isArrangement(level) || givesRooms(level, hooks.registry) || (key !== undefined && level.each[key]?.fit !== undefined);
+    // What fills it sized to its copies (`fitted`): how far apart they are.
+    const room = roomIn(root, hooks.registry, inner);
+    // In a room of its own it fits that, again as the room changes; so does a component, wherever it goes.
+    return (made) => (made.fit !== undefined && slotted ? made : slotted || partOf(made) !== undefined ? inRoom(made, level, hooks.registry) : fitted(isArrangement(made) ? plainly(made) : made, room, hooks.registry));
+  };
+  /** A layer of the scene let go of over a slot: it fills it. */
+  const slotWith = (at: LayerAt, place: Place, key: string | undefined, label: string) => {
+    const before = hooks.definition();
+    const root = before.arrangements![place.group]!;
+    const was = levelKey(focusOf(before, at));
+    const put = putInSlot(before, at, place, key, fitIn(root, place.inner, key), hooks.registry);
+    const into = key === undefined ? saidOf(place.inner.at(-1) ?? place.group) : slotLabel(levelOf(root, place.inner) as Made, key);
+    if (edit(put.definition, `${label} in ${into}`, before) !== undefined) return;
+    if (desk.matches) return was === levelKey(focus) ? go(focusOf(hooks.definition(), put.at), opened, valued) : draw();
+    landOn([layerId(put.at), layerId(place.inner.length === 0 ? { key: place.group } : { in: { group: place.group, inner: place.inner.slice(0, -1) }, key: place.inner.at(-1)! })], draw);
+  };
   /** Take what a group's copies hold off them, its mask with it. */
   const takeOff = ({ in: place, key }: LayerAt): string | undefined => {
     const now = hooks.definition();
@@ -3685,6 +3728,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const mineOf = (definition: EntityDefinition, { in: place, key }: LayerAt) => {
     const root = definition.arrangements?.[place?.group ?? key];
     const way = place === undefined ? [] : [...place.inner, key];
+    const inTemplate = place === undefined || root === undefined || !isEntryUse(levelOf(root, place.inner) as Made) ? undefined : madeInSlot(place, key);
     return (name: string): boolean => {
       if (root === undefined || (place === undefined && definition.components?.[name]?.made === undefined)) {
         for (let up: string | undefined = name; up !== undefined; up = definition.components?.[up]?.parent) if (up === key) return true;
@@ -3693,6 +3737,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const group = place?.group ?? key;
       if (definition.components?.[name]?.made !== group) return false;
       if (place === undefined) return true;
+      if (inTemplate !== undefined) return inTemplate.test(name);
       const found = located(root, group, name);
       const down = found === undefined ? [] : [...found.inner, ...(found.key === undefined ? [] : [found.key])];
       return way.every((one, k) => down[k] === one);
@@ -3762,7 +3807,12 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         : to.at === "group" ? (to.inner === undefined ? { key: to.group } : { in: { group: to.group, inner: to.inner.slice(0, -1) }, key: to.inner.at(-1)! })
         : to.at === "held" ? { in: { group: to.group, inner: to.inner ?? [] }, key: to.key } : undefined;
       if (card.own === true && to.at === "part") return [{ ...plain, id: `to ${JSON.stringify(to)}`, detail: "", face: pictureOf(`own ${to.component}`, (name) => name === to.component), shows: { only: new Set([to.component]) } }];
-      if (at === undefined || card.empty === true) return [{ ...plain, id: `to ${JSON.stringify(to)}`, detail: "" }];
+      // Its slot filled, first or with something else: by its button, or by what is let go of on it.
+      const fills = (first: boolean): Partial<LayerRow> => (card.slot === undefined || card.core === true ? {} : {
+        fill: { label: first ? "Fill" : "Change", run: () => visit({ ...(card.entity === undefined ? {} : { entity: card.entity }), to: { at: "filling", ...card.slot!.at, replace: card.slot!.key } }) },
+        ...(card.layer === undefined ? { within: inSlotAt(card.slot.at, card.slot.key) } : {}),
+      });
+      if (at === undefined || card.empty === true) return [{ ...plain, id: `to ${JSON.stringify(to)}`, detail: "", ...fills(true) }];
       const component = componentOf(definition, at, hooks.registry);
       const use = definition.components?.[component];
       const filter = filters(component, definition);
@@ -3787,10 +3837,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         id,
         ...(library === undefined ? {} : { library }),
         ...(makes ? { component: () => hooks.parts.make(level!.group) } : {}),
-        // What a template draws in a slot nothing fills has no place of its own in the group: its copies are found by the slot's name.
-        shows: { only: new Set(Object.keys(definition.components ?? {}).filter(card.standing === true && to.at === "held" ? (name) => definition.components![name]!.made === to.group && name.endsWith(` ${card.label}`) : mine)) },
+        shows: { only: new Set(Object.keys(definition.components ?? {}).filter(mine)) },
         // Laid on in some way, that is what there is room for beside the kind of thing it is.
-        detail: said === undefined || filter ? laid : laid === "" ? said : `${said.split(" · ")[0]} · ${laid}`,
+        detail: filter ? laid : [...(card.slot?.holds === undefined ? [] : [card.slot.holds]), ...(said === undefined ? [] : [laid === "" ? said : said.split(" · ")[0]!]), ...(laid === "" ? [] : [laid])].join(" · "),
         // What a template draws in a slot nothing fills is the template's.
         ...(card.standing === true || card.core === true ? {} : { remove: () => {
           if (at.in !== undefined) return void takeOff(at);
@@ -3803,8 +3852,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           draw();
         } }),
         face: filter ? icon("adjust") : card.standing === true || use !== undefined && kindOf(use).heard === true ? card.face : pictureOf(id, mineOf(definition, at), at.in === undefined ? undefined : to),
-        ...(level !== undefined && isLevel(made) ? { holds: true, ...(holdsLayers(definition, level) ? { within: listOf(level) } : {}) } : to.at === "part" && nested > 0 ? { holds: true } : {}),
+        ...(level !== undefined && isLevel(made) ? { holds: true, ...(holdsLayers(definition, level) ? { within: listOf(level) } : slotsOver(level, made)) } : to.at === "part" && nested > 0 ? { holds: true } : {}),
       };
+      const kept = card.slot === undefined ? undefined : madeAt(definition.arrangements![card.slot.at.group]!, [...card.slot.at.inner, card.slot.key]);
+      Object.assign(row, fills(card.slot?.holds !== undefined && (kept === undefined || kept.template === true)));
       if (card.layer === undefined || card.core === true) return [row];
       const parent = at.in !== undefined ? undefined : nestedIn(definition, at.key);
       const spot: LayerList = parent === undefined ? listOf(at.in) : { list: `in:${parent}`, place: undefined };
@@ -3820,7 +3871,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         spot: { ...spot, index, free: movable(definition, at) && !spot.list.startsWith("in:") },
         // A layer clipped goes with the one it is clipped to, not into a group of its own. A group goes in another, as in Figma and Photoshop.
         ...(movable(definition, at) && !spot.list.startsWith("in:") && (clip === undefined || mask !== undefined) && (at.in === undefined || holdsLayers(definition, at.in)) ? { group: () => void putGroup(grouped(hooks.definition(), at, hooks.registry), `${card.label} grouped`) } : {}),
-        move: (place, above) => moveTo([at], place.place, above, `${card.label} moved`),
+        move: (place, above) => (place.slot === undefined ? moveTo([at], place.place, above, `${card.label} moved`) : slotWith(at, place.place!, place.slot.key, card.label)),
         moveWith: (rows, place, above) => moveTo(rows.map((it) => it.at!), place.place, above, `${rows.length} layers moved`),
       };
       if (mask === undefined) return [layer];
@@ -4455,7 +4506,19 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const whichSlots = (at: Focus & { at: "filling" }): HTMLElement[] => {
     const root = rootOf(at.group);
     const level = root === undefined ? undefined : levelOf(root, at.inner ?? []);
-    if (at.replace === undefined || level === undefined || !allAlike(level)) return [];
+    if (at.replace === undefined || level === undefined) return [];
+    // Of a template with several, which.
+    if (isEntryUse(level)) {
+      const keys = slotsOfEntry(level.use, hooks.registry).map(slotKey);
+      return keys.length < 2 ? [] : [el("div", "slot-chips fill-where scroll-x", ...keys.map((key) => {
+        const b = el("button", `focus-chip small${key === at.replace ? " on" : ""}`, slotLabel(level, key));
+        b.type = "button";
+        b.setAttribute("aria-pressed", String(key === at.replace));
+        b.addEventListener("click", () => go({ ...at, replace: key }));
+        return b;
+      }))];
+    }
+    if (!allAlike(level)) return [];
     return [el("div", "slot-chips fill-where", ...([["every slot", true], [at.replace, false]] as const).map(([label, every]) => {
       const b = el("button", `focus-chip small${every === everySlot ? " on" : ""}`, label);
       b.type = "button";
@@ -4516,10 +4579,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const level = levelOf(root, inner) as Arrangement | EntryUse;
     const slotted = !isArrangement(level) || givesRooms(level, hooks.registry) || (replace !== undefined && level.each[replace]?.fit !== undefined);
     const vacant = replace !== undefined && emptySlots(root, inner, hooks.registry).includes(replace);
-    // What fills it sized to its copies (`fitted`): how far apart they are.
     const room = roomIn(root, hooks.registry, inner);
-    // In a room of its own it fits that, again as the room changes; so does a component, wherever it goes.
-    const fit = (made: Made): Made => (made.fit !== undefined && slotted ? made : slotted || partOf(made) !== undefined ? inRoom(made, level, hooks.registry) : fitted(isArrangement(made) ? plainly(made) : made, room, hooks.registry));
+    const fit = fitIn(root, inner, replace);
+    // A template's slot: one thing after another tried in it, the picker open until it is shut.
+    const named = isEntryUse(level) && replace !== undefined;
+    const filler = named ? madeAt(root, [...inner, replace]) : undefined;
     const fill = (picked: Made, said: string, name?: string) => {
       // In a group, or one place alone, there is nothing to fit it between: as large as it is added to the scene.
       const made = slotted || room > 0 ? picked : byItself(picked, hooks.registry);
@@ -4534,6 +4598,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       }
       const next = addedAt(root, inner, fit(made), name, replace);
       if (setRoot(group, next, said) !== undefined) return;
+      if (named) return go(at);
       // The first thing along a path: how many, and how they sit on it, are where it was picked.
       if (isCurve(level, hooks.registry) && !isLevel(made)) {
         go({ at: "group", group, inner }, LAYOUT);
@@ -4551,25 +4616,42 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const section = (label: string, items: HTMLElement[]) => {
       if (items.length > 0) box.push(el("span", "canvas-family", label), ...items);
     };
-    const libChip = (name: string, about: string, then: () => void, face: Element) => {
+    const libChip = (name: string, about: string, then: () => void, face: Element, use?: string) => {
       const b = el("button", "chip lib");
       b.type = "button";
       b.ariaDescription = about;
       b.append(face, name);
+      if (named && use !== undefined) b.setAttribute("aria-pressed", String(filler !== undefined && filler.template !== true && isEntryUse(filler) && filler.use === use));
       b.addEventListener("click", then);
       return b;
     };
     const where = heldLabel(inner.at(-1) ?? group, level, hooks.registry);
     const onIt = isEntryUse(level) ? `in ${groupLabel(definition, group, hooks.registry)}` : `on each of ${where}`;
+    // One's own first: components, then, for a slot, what is in the scene, one more of it, what is there left as it is.
+    section("Yours", [
+      ...hooks.parts.offered().map(([name, entry]) => libChip(entry.label ?? name, entry.about, () => fill({ use: name }, `${entry.label} in ${isEntryUse(level) ? groupLabel(definition, group, hooks.registry) : where}`, partName(entry.label ?? name)), entryFace(name, entry, hooks.registry), name)),
+      ...(!named ? [] : Object.entries(definition.arrangements ?? {}).filter(([name, its]) => name !== group && hooks.registry.entries?.[componentOfGroup(its) ?? ""]?.group !== "component").map(([name, its]) => {
+        const called = groupLabel(definition, name, hooks.registry);
+        return libChip(called, `${called}, as it is in the scene`, () => {
+          const before = hooks.definition();
+          const more = duplicated(before, hooks.racks(), { key: name }, hooks.registry)!;
+          const put = putInSlot(more.definition, more.at, { group, inner }, replace, fit, hooks.registry);
+          const refused = hooks.change(put.definition, more.racks);
+          status.textContent = refused ?? "";
+          if (refused !== undefined) return;
+          hooks.announce(`${called} ${onIt}`, before);
+          go(at);
+        }, entryPicture(JSON.stringify(its), () => its, hooks.registry, icon("arrange")));
+      })),
+    ]);
     // The kinds of Add (`addPanel`).
     section("Shapes", [
-      ...hooks.parts.offered().map(([name, entry]) => libChip(entry.label ?? name, entry.about, () => fill({ use: name }, `${entry.label} in ${isEntryUse(level) ? groupLabel(definition, group, hooks.registry) : where}`, partName(entry.label ?? name)), entryFace(name, entry, hooks.registry))),
-      ...shapesIn(hooks.registry).map(([name, entry]) => libChip(name, entry.about, () => fill({ use: name }, `${name} ${onIt}`), entryFace(name, entry, hooks.registry))),
+      ...shapesIn(hooks.registry).map(([name, entry]) => libChip(name, entry.about, () => fill({ use: name }, `${name} ${onIt}`), entryFace(name, entry, hooks.registry), name)),
     ]);
     section("Layouts", [
       ...entriesIn(hooks.registry, "place").filter(([, entry]) => entry.container !== undefined).map(([name, entry]) => libChip(name, entry.about, () => fill(emptyPath(name, hooks.registry), `a ${name} in ${where}`, name), entryFace(name, entry, hooks.registry))),
       // The designs, each a layout whose slots shape what is put in them (they were Compositions until step 343).
-      ...entriesIn(hooks.registry, "composition").map(([name, entry]) => libChip(name, entry.about, () => fill({ use: name }, `${name} ${onIt}`), entryFace(name, entry, hooks.registry))),
+      ...entriesIn(hooks.registry, "composition").map(([name, entry]) => libChip(name, entry.about, () => fill({ use: name }, `${name} ${onIt}`), entryFace(name, entry, hooks.registry), name)),
       ...spreadsIn(hooks.registry).map(([name, entry]) => libChip(name, entry.about, () => fill(emptyPath(name, hooks.registry), `a ${name} on each of ${where}`, name), entryFace(name, entry, hooks.registry))),
       ...pathsIn(hooks.registry).map(([name, entry]) => {
         const called = entryLabel(name, hooks.registry);
@@ -4578,7 +4660,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     ]);
     section("Images", [
       ...EMITTERS.map(({ label, about, root }) => libChip(label, about, () => fill(root, `${label} ${onIt}`, label), entryPicture(label, () => root, hooks.registry, icon("arrange")))),
-      ...imagesOffered(hooks.registry).map(([name, entry]) => libChip(entry.label!, entry.about, () => fill({ use: name }, `${entry.label} ${onIt}`), entryFace(name, entry, hooks.registry))),
+      ...imagesOffered(hooks.registry).map(([name, entry]) => libChip(entry.label!, entry.about, () => fill({ use: name }, `${entry.label} ${onIt}`), entryFace(name, entry, hooks.registry), name)),
     ]);
     // Groups already in the scene, moved in: each copy then holds that group, one thing edited once.
     if (replace === undefined) {
@@ -4782,15 +4864,20 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (filled?.at === "filling" && over) addPop.show(picker(fillChoices(definition, filled), true, whichSlots(filled)), filled.inner?.at(-1) ?? filled.group);
     else drawAdding(definition);
     if (filled?.at === "filling" && !over) {
-      const close = el("button", "fill-close", icon("x"));
+      const inTemplate = filled.replace !== undefined && isEntryUse(levelOf(rootOf(filled.group)!, filled.inner ?? []) as Made);
+      const close = inTemplate ? el("button", "fill-done", "Done") : el("button", "fill-close", icon("x"));
       close.type = "button";
-      close.title = close.ariaLabel = "Close";
+      close.title = close.ariaLabel = inTemplate ? "Done" : "Close";
       close.addEventListener("click", () => {
         choice = undefined;
+        // Back among the slots, on the one filled.
+        const { group, inner = [], replace } = filled;
+        if (inTemplate) return landOn([layerId({ in: { group, inner }, key: replace! })], () => go({ at: "group", group, inner }));
         draw();
       });
       const it = picker(fillChoices(definition, filled), true, whichSlots(filled));
-      it.firstElementChild?.prepend(close);
+      if (inTemplate) it.firstElementChild?.append(close);
+      else it.firstElementChild?.prepend(close);
       body.replaceChildren(it);
       who.hidden = true;
     }
@@ -5114,7 +5201,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         const stands = filled === undefined || isHole(filled);
         const held = (stands && isEntryUse(level) ? standsIn(level.use, slotName(key) ?? key, hooks.registry) : filled) as EntryUse | ShapeMade;
         const its = partOf(held as Made);
-        const name = madeName(held as Made, hooks.registry, key.replace(/^\[(.*)\]$/, "$1"));
+        const name = isEntryUse(level) ? slotLabel(level, key) : madeName(held as Made, hooks.registry, key);
         const groups = held.over ?? [];
         const chosen = index === undefined ? undefined : groups[index];
         const setHeld = (next: Made, said?: string) => setRoot(group, addedAt(root, inner, { ...placedIn(held as Made), ...next, ...(stands ? { template: true } : {}) } as Made, key, key), said);
@@ -5714,6 +5801,10 @@ function groupLabel(definition: EntityDefinition, group: string, registry: Regis
 
 /** A layout made to fill a room, where there is none to fill: at its own size. */
 /** The slot a name on the way down stands for: what `slotKey` made it from. */
+/** The components made in the slot `key` of a template at `place`, by how they are named: what a template is made of says nothing else of which slot each is in. What it matches of one is the place it is in. */
+const madeInSlot = ({ inner }: Place, key: string): RegExp => new RegExp(`^${[...inner, key].map((one) => `.*?\\d ${(slotName(one) ?? one).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?= |$)`).join("")}`);
+/** Where what is let go of over a slot goes. */
+const inSlotAt = (place: Place, key?: string): LayerList => ({ list: `slot:${JSON.stringify([place.group, ...place.inner, ...(key === undefined ? [] : [key])])}`, place, slot: key === undefined ? {} : { key } });
 const slotName = (key: string): string | undefined => /^\[(.*)\]$/.exec(key)?.[1];
 const plainly = ({ fit: _fit, ...made }: Arrangement): Arrangement => made;
 
@@ -5845,6 +5936,8 @@ interface Card {
   readonly off?: boolean;
   /** A slot nothing fills yet. */
   readonly empty?: true;
+  /** The slot it is in, by its key there: called by the slot's name, with what is in it beside that. */
+  readonly slot?: { readonly at: Place; readonly key: string; readonly holds?: string };
   /** A slot not filled, drawn as what its template holds there until then. */
   readonly standing?: true;
   /** An entity's, to hide it in Edit. */

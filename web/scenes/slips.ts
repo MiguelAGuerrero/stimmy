@@ -28,7 +28,7 @@ const ROOT: Readonly<Record<Exclude<keyof ArrangementRoot, keyof Arrangement | k
 const ARRANGEMENT: Fields<Arrangement> = { count: true, emits: true, steps: true, each: true, gives: true, path: true, open: true, fill: true, takes: true, given: true, alone: true, reach: true, as: true, instances: true, hands: true, where: true, fit: true, share: true, align: true, grow: true, template: true, own: true };
 const ENTRY: Fields<EntryUse> = { use: true, knobs: true, id: true, path: true, over: true, fill: true, motion: true, sets: true, fit: true, share: true, align: true, grow: true, template: true, own: true, gives: true, off: true, where: true };
 const SHAPE: Fields<ShapeMade> = { kind: true, properties: true, starts: true, fits: true, over: true, where: true, fit: true, share: true, align: true, grow: true, template: true, own: true, blend: true, clip: true, mask: true, hidden: true, plays: true, hears: true };
-const HOLE: Fields<Hole> = { slot: true, else: true, where: true, fit: true, share: true, align: true, grow: true, template: true, own: true };
+const HOLE: Fields<Hole> = { slot: true, called: true, else: true, where: true, fit: true, share: true, align: true, grow: true, template: true, own: true };
 
 /** What is wrong with `scene`, a line each, with where; none if nothing is. What stops it being made at all is the first such thing. */
 export function slipsIn(scene: SceneDefinition, registry: Registry): string[] {

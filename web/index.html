@@ -366,6 +366,7 @@
       .fill-kinds { display: flex; align-items: center; gap: 2px; margin-bottom: var(--s2); overflow-x: auto; scrollbar-width: none; }
       .fill-tab { flex: none; min-height: 40px; padding: 0 var(--s2); border: 0; border-bottom: 2px solid transparent; background: none; color: var(--faint); font: inherit; }
       .fill-tab[aria-selected="true"] { color: var(--ink, #e9eaf2); border-color: var(--accent, #7f95ff); }
+      .fill-done { flex: none; position: sticky; right: 0; min-height: 40px; margin-left: auto; padding: 0 var(--s2); border: 0; background: var(--panel); color: var(--accent); font: inherit; font-weight: 600; }
       .fill-close { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 50%; background: none; color: inherit; margin-right: var(--s1); }
       .guide-mark .slot.on { stroke: #7f95ff; stroke-opacity: 1; stroke-width: 2.2; }
       .guide-mark .slot.on + .slot-plus { stroke: #7f95ff; }
@@ -610,6 +611,12 @@
       .several-view { display: none; }
       .layer-row > .layer-group { display: none; width: 40px; }
       .layer-row > .layer-library { display: none; padding: 0 var(--s2); color: var(--accent); font-size: 13px; }
+      /* A slot's button, always there: the way in to it, bright until it holds something of the person's. */
+      .layer-row > .layer-fill { flex: none; padding: 0 var(--s1); color: var(--text); font-size: 13px; }
+      .layer-fill > span { padding: 5px 12px; border: 1px solid var(--line2); border-radius: 16px; }
+      .layer-fill.first > span { border-color: var(--accent); background: var(--accent); color: #0b0c14; font-weight: 600; }
+      .layer-row:has(> .layer-fill.first) .layer-face { border-style: dashed; border-color: #6d78b8; }
+      .fill-grid .chip.lib[aria-pressed="true"] { background: #2b3157; box-shadow: inset 0 0 0 1px var(--accent); }
       .layer-library b { font-weight: inherit; white-space: nowrap; }
       /* An instance is changed here or at its main: edited alone there is nothing more to it, and its way out is needed only once in. */
       .focus-head:has(> .part-go) > #isolate:not(.fill) { display: none; }
