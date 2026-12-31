@@ -21,7 +21,6 @@ import { DEFAULT_INPUTS } from "../vocabulary.ts";
 import { after, chartBy, looks, TAPS } from "./build.ts";
 import { came, crowd } from "./crowd.ts";
 import { BONE, cell, ground, solid, THEIRS, waits, YOURS } from "./grammar.ts";
-import { written } from "./lines.ts";
 import { everywhere } from "./pictured.ts";
 import { scaleOf, set, several, voice } from "./stimulus.ts";
 
@@ -35,12 +34,9 @@ export const bar = (long: string, thick: number, looks: object = {}): Made => ({
 
 /** Where a tap lands and whether it did, for every scene's rules: once, on the step it lands. */
 export const TAP = {
-  isHit: "hit > 0.05",
-  taps: "isHit and not was(isHit)",
-  tapX: `keep(tapAcross * ${FINGER_FAR}, taps)`,
-  tapY: `keep(tapUp * ${-FINGER_FAR}, taps)`,
+  taps: "tap.lands > 0",
   // Higher up, a higher note, all of them of one scale.
-  tapNote: `${scaleOf(`keep(clamp(round(6 - tapY / 45), 0, 12), taps, 5)`)} - 12`,
+  tapNote: `${scaleOf(`keep(clamp(round(6 - tap.y / 45), 0, 12), taps, 5)`)} - 12`,
 } as const;
 /** The two sounds of every one of them: what a touch began, and what one of them did in answer. */
 const YOU = voice("harp", ["you"], 60, { level: 0, bright: 4600, strike: 0.5, ring: 1.4, space: 0.4 });
@@ -67,7 +63,9 @@ function sceneFrom(name: string, { components = {}, arrangements, lines = {}, re
     properties: {},
     racks: {},
     ...more,
-    nodes: { ...more.nodes, ...written({ ...TAP, ...lines }, reads) },
+    rules: { ...TAP, ...lines },
+    // What a line reads that is no word: a state of its copies, by the word it calls it.
+    nodes: { ...more.nodes, ...Object.fromEntries(Object.entries(reads).map(([word, from]) => [word, { op: "add", a: from, b: 0 } as const])) },
     links: [set("tapNote", "you.note"), ...(note === undefined ? [] : [set(note, "them.note")]), ...(more.links ?? [])],
     exposes: { properties: [], events: { you: { when: "taps" }, ...(answers === undefined ? {} : { them: { when: answers } }) } },
   };
@@ -217,7 +215,7 @@ export const ROUNDS = sceneFrom("rounds", {
     top: { count: 1, path: { y: -212 }, each: { mark: { kind: "polygon", properties: { sides: 3, radius: 8, angle: 180, ...solid() } } } },
   },
   lines: {
-    tapFar: "sqrt(tapX * tapX + tapY * tapY)",
+    tapFar: "sqrt(tap.x * tap.x + tap.y * tap.y)",
     all: "note > 0.6",
     ...Object.assign({}, ...several(RINGS, (k) => ({
       [`turned${k}`]: `taps and abs(tapFar - ${ringOf(String(k))}) < ${k === 0 ? 34 : k === RINGS - 1 ? 60 : 7.25}`,
@@ -356,7 +354,7 @@ export const STANDPOINT = sceneFrom("standpoint", {
     whole: "was(whole) + (near - was(whole)) * 0.06",
     isFound: "near and not was(near)",
     // Orange if you brought it there; it may come there by itself.
-    used: "down or isHit or note > 0.05",
+    used: "down or hit > 0.05 or note > 0.05",
     yours: "keep(since(used) < 3 and touched, isFound)",
     touched: "was(touched) or used",
     theirNote: `${scaleOf("foundTimes % 9")}`,
@@ -400,7 +398,7 @@ export const MAZE_SCENE = sceneFrom("maze", {
       return {
         [`lean${k}`]: `45 + 90 * (${scattered} * a${k} + ${(column + row) % 2} * b${k} + ${row % 2} * c${k})`,
         // Halfway between one and the next: blue, or orange where it was touched.
-        [`mine${k}`]: `(since(taps and abs(tapX - ${(column - (MAZE.across - 1) / 2) * MAZE.gap}) < 21 and abs(tapY - ${(row - (MAZE.down - 1) / 2) * MAZE.gap}) < 21) < 0.7) * (since(taps) < 0.7)`,
+        [`mine${k}`]: `(since(taps and abs(tap.x - ${(column - (MAZE.across - 1) / 2) * MAZE.gap}) < 21 and abs(tap.y - ${(row - (MAZE.down - 1) / 2) * MAZE.gap}) < 21) < 0.7) * (since(taps) < 0.7)`,
         [`hue${k}`]: `mix(${BONE.h}, mix(${THEIRS.h}, ${YOURS.h}, mine${k}), going${k} > 0.02)`,
         [`going${k}`]: `4 * (a${k} * b${k} + b${k} * c${k} + c${k} * a${k})`,
         [`thick${k}`]: `0.3 + 0.35 * going${k}`,
@@ -456,8 +454,8 @@ const shut = came({ group: "crystal", count: CROWD }, "shut", 0.12);
 export const CRYSTAL_SCENE = sceneFrom("crystal", {
   arrangements: { crystal: { count: CROWD, each: { disc: { kind: "disc", properties: { radius: 17, ...waits(2.2) } } } } },
   lines: {
-    hereX: `keep(mix(tapX, fingerAcross * ${FINGER_FAR}, finger > 0), taps or finger > 0)`,
-    hereY: `keep(mix(tapY, fingerUp * ${-FINGER_FAR}, finger > 0), taps or finger > 0)`,
+    hereX: `keep(mix(tap.x, fingerAcross * ${FINGER_FAR}, finger > 0), taps or finger > 0)`,
+    hereY: `keep(mix(tap.y, fingerUp * ${-FINGER_FAR}, finger > 0), taps or finger > 0)`,
     struckBy: "max(was(struckBy) * 0.94, taps)",
     pressed: "was(pressed) + ((note > 0.3) - was(pressed)) * 0.06",
     ...shut.lines,

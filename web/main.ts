@@ -4308,6 +4308,8 @@ const stateChart = createStateChart({
     const beat = wordOf(input)?.beat;
     return beat !== undefined && "every" in beat && beat.every === 1;
   }),
+  isInput: (name) => inputNames().includes(name),
+  say,
   formulas: formulaValues,
   now: (name) => {
     const { nodes, values } = world.entities[selected]!.state;

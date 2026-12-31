@@ -6330,6 +6330,17 @@ Checked: type check, tests (`test/choreographed.test.ts`: each comes to its drop
 - **Two ready-made machines for a group**: Fill, a tap lighting the next until all are lit, and Spread, one lighting those closest to it.
 - An arrow says its condition in the same words, *all lit* where it said *least states.s4 over 50%*, and what is asked of copies starts at all of them, not their average.
 
-Not yet: what is behind a rule written in code, and one set of rules for what every choreographed scene works out again.
-
 Checked: type check, tests (`test/chart.test.ts`, `test/chart-edits.test.ts`), build, and in a headless browser as a phone, on a ring of twelve: Fill, a tap at a time to full and back; Toggle, then an arrow to a new state set to 3 on, 3 taps and all on, played. Not tried on a real phone.
+
+### Step 523: rules, seen and written (the same request, its other half)
+
+- **An entity has rules** (`rules` on a definition, `src/scene/rules.ts`): lines of formulas, each a value of its name, data as written and made nodes only as the entity is built. Its arrows, links and groups' formulas read them. The scenes' own lines (`web/scenes/lines.ts`) were turned into nodes before anything could show them; that file is now a few lines over the engine's.
+- **A rule reads the running scene by the words a formula has** (`tap.lands`, `tap.x`, `beat`, `hold`), and three more: `state.drop`, how far on a state of the whole is, `state.beats`, beats since it changed, and `ring.count`, how many a group has, so its number is the layout's alone.
+- **What every scene worked out again is a word**: `each(beat)`, `starts(state.drop)`, `count(tap.lands, state.beats == 0)`, `toward(held, 0.14)`, `ease(x)`.
+- **Rules is a view of an arrow** (`ruleRows`, `web/ui/state-chart.ts`): the rule waited for as it is written, and under it what its line reads, each with what it is now; one that is a rule is gone into. A line is typed over, a rule named, taken away or made there (`web/ui/rule-edits.ts`): a name changed follows wherever it is read, one still read is not taken away, a word there is none of is refused by name.
+- **Carry, Breach and Corps, and the ten made of patterns, are written so.** The three's parts end by beats counted, *2 beats*, *8 beats*, *4 beats*, set in their arrows rather than by rules; so the drop lands on a beat. Shared by the three: 20 lines, from 29.
+- **A layout made of formulas says so** (*formulas*, not *none*) and its tile opens them.
+
+Not yet: what is remembered of each of many (Breach's shots and doors are still 292 rules, one for each), the other scenes written in lines (Bud, Downbeat, those of step 458 and 463), and one formula of a rule's looked up by its name while typing.
+
+Checked: type check, tests (`test/rules.test.ts`, `test/choreographed.test.ts`), build, the thirteen scenes' sheets, and in a headless browser as a phone: Carry, *it is full* gone into down to `run3`, another rule waited for, one made, a word refused. Not heard, and not tried on a real phone.

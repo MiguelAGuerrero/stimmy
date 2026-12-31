@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { createScene, stepScene, type SceneDefinition, type Signal } from "../src/scene/index.ts";
+import { chartRef, createScene, stepScene, type SceneDefinition, type Signal } from "../src/scene/index.ts";
 import { BREACH, CARRY_SCENE, CORPS } from "../web/scenes/choreographed.ts";
 
 const DT = 1 / 120;
@@ -60,7 +60,7 @@ test("corps: a move given is in the phrase from then on, where it was given, and
   const drops = run("corps", CORPS, 20, (t, read) => {
     if (t < 1) before = digits(read("phrase"));
     if (t > 1.2 && t < 3) after = digits(read("phrase"));
-    if (read("part") === 1) behind = read("canon");
+    if (read(chartRef("", "breath")) > 0.9) behind = read("canon");
   }, [1.1], [0, 1]);
   const changed = before.map((move, k) => (move === after[k] ? -1 : k)).filter((k) => k >= 0);
   assert.equal(changed.length, 1);

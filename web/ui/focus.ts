@@ -45,7 +45,7 @@
 
 import type { ComponentStanding } from "../named.ts";
 import { roomIn, curveOf, heldAlone, laidOut, notLaidOut, unplaced, entryLabel, pathsIn, shapesIn, imagesOffered, spreadsIn, addedAt, EMITTERS, allAlike, inEverySlot, inRoom, fixedSize, byItself, emptyPath, emptySlots, entriesIn, filtersIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, wrappedIn, takenOffAt, withPathAt, movedInto, movedStep, partLabel, pathSaid, placesSaid, pathSplit, repeatGroup, rootFor, withArrangement } from "./compose.ts";
-import { asValue, formulaField, type Ui, addPanel, entryFace, partName, applyStrip, layoutTiles, propertyLabel, rowScale, sidesTrack, withLock, groupBody, knobRows, madeBody, pathPreview, placeRows, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
+import { asValue, formulaField, type Ui, addPanel, entryFace, partName, applyStrip, layoutTiles, placedByFormula, propertyLabel, rowScale, sidesTrack, withLock, groupBody, knobRows, madeBody, pathPreview, placeRows, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
 import { switched } from "./compose.ts";
 import type { Placing, Standing } from "./visual-controls.ts";
 import { blendStrip, previewTile, showChosen } from "./blend-section.ts";
@@ -760,7 +760,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         b.addEventListener("click", () => go(card.to));
         return b;
       }
-      const under = card === whole ? (whole.label !== LAYOUT ? undefined : itself ? "none" : use === undefined ? undefined : entryLabel(use.use, hooks.registry)) : one !== undefined ? `copy ${one + 1}` : n > 1 ? `all ${n}` : itself ? "just one" : undefined;
+      const under = card === whole ? (whole.label !== LAYOUT ? undefined : itself ? "none" : use === undefined ? (isArrangement(level) && placedByFormula(level.steps) !== undefined ? "formulas" : undefined) : entryLabel(use.use, hooks.registry)) : one !== undefined ? `copy ${one + 1}` : n > 1 ? `all ${n}` : itself ? "just one" : undefined;
       const b = el("button", "pair-tab", el("span", "", card.label), ...(under === undefined ? [] : [el("small", "", under)]));
       b.type = "button";
       b.prepend(icon(card !== whole ? "polygon" : plain ? "group" : "arrange"));
@@ -3180,6 +3180,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     });
     const now = (level.steps ?? []).find((step) => isEntryUse(step) && entryOf(step.use, hooks.registry).group === "place") as EntryUse | undefined;
     const curve = isCurve(level, hooks.registry);
+    const byHand = now === undefined ? placedByFormula(level.steps) : undefined;
     const wanted = (entry: LibraryEntry) => (curve ? entry.line !== undefined : entry.needs === undefined || (entry.needs === "emits" && level.emits !== undefined));
     const row = layoutTiles(hooks.registry, now?.use, (name) => {
       if (name !== undefined) {
@@ -3193,7 +3194,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       // A shape in a group is a level of another kind than the layout it was in.
       if (inner.length > 0 && !isLevel(only.made)) go({ at: "held", group, inner: inner.slice(0, -1), key: inner.at(-1)! }, LAYOUT);
       else go({ at: "group", group, inner }, LAYOUT);
-    }, { none: heldAlone(level) !== undefined || (!curve && level.emits === undefined && ruleOf(level) === "all"), only: wanted });
+    }, { none: heldAlone(level) !== undefined || (!curve && level.emits === undefined && ruleOf(level) === "all"), only: wanted, ...(byHand === undefined ? {} : { written: () => go({ at: "step", group, inner, step: byHand }) }) });
     requestAnimationFrame(() => {
       const on = row.querySelector<HTMLElement>(".on");
       if (on !== null) revealAcross(row, on);

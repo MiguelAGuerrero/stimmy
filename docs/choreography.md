@@ -9,7 +9,7 @@ All three are in `web/scenes/choreographed.ts`, drawn by `web/scenes/grammar.ts`
 | part | what is seen | what is heard | what ends it |
 | --- | --- | --- | --- |
 | playing | outlines fill, on the beat | a drum on the beat, a harp for you, a glass for them | **the scene's own rule says it is full** |
-| breath | all of it draws in | nothing | two beats |
+| breath | all of it draws in | nothing | two beats, on the second |
 | drop | all of it is turned over, thrown open, and comes by without end | a bell and a deep drum, then the beat | eight beats |
 | settles | it goes, and is turned back | the beat | four beats, and it is begun again |
 
@@ -33,4 +33,4 @@ What each keeps of you: Carry an orange triangle wherever you added one, so the 
 - **Which of many** is a number whose bits are they: 48 triangles, or a ring of twelve doors, are one value each, read by a copy as `floor(mask / 2 ^ i) % 2`. A phrase of moves is the same in digits of eight.
 - **What is in an `orbits` or a `droste` reads which copy it is in** by `i` and `parent.i`, so sixty doors are one shape in two layouts.
 - A layout's `radius` goes no higher than 600, silently: farther out, give the group a scale (`path: { scale }`).
-- What these need and an editor cannot make yet: the rules themselves are lines of formulas made nodes (`web/scenes/lines.ts`), as Bud's and Downbeat's are.
+- What these needed and an editor could not make: the rules themselves. They are `rules` on the entity now (`src/scene/rules.ts`, step 523), seen and changed from the arrow that reads one; the parts end by beats counted in the arrows.

@@ -10,7 +10,7 @@
 // A slider changes the entity as it is dragged for a small group, and when it is
 // let go of for a large one, since every copy is made again.
 
-import { ARRANGEMENT_BUDGET, componentKind, isShapeMade, entryOf, guideOf, isArrangement, isHole, isEntryUse, linedBy, isMoveStep, openShape, parseFormula, withHeldValue, type Arrangement, type LibraryEntry, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
+import { ARRANGEMENT_BUDGET, componentKind, isShapeMade, entryOf, guideOf, isArrangement, isHole, isEntryUse, linedBy, isMoveStep, isSetStep, openShape, parseFormula, withHeldValue, type Arrangement, type LibraryEntry, type ArrangementRoot, type EntityDefinition, type EntryUse, type Formula, type Made, type Registry, type SetStep, type ShapeMade, type Step } from "../../src/scene/index.ts";
 import { entryPicture, imagePicture } from "./add-columns.ts";
 import { el } from "./dom.ts";
 import { componentIcon, icon } from "./icons.ts";
@@ -565,23 +565,32 @@ const BY_SLOTS = ["oval", "grow", "swell", "alternate", "hues", "fade"];
 /** The layouts in the order they are offered: along a line, over a surface, then those that share out a room. */
 const LAYOUTS = ["ring", "coil", "line", "wave", "curve", "rose curve", "grid", "hex", "seeds", "scatter", "row", "column", "cells", "stack"];
 
+/** Which of a group's steps puts its copies where they are by formulas of its own, with no layout from the library. */
+export const placedByFormula = (steps: readonly Step[] | undefined): number | undefined => {
+  const at = (steps ?? []).findIndex((step) => isSetStep(step) && ("x" in step.set || "y" in step.set));
+  return at < 0 ? undefined : at;
+};
+
 /**
  * Every layout there is, a tile each, the one it has lit (`now`); "none" is one thing by itself. The same for one thing,
- * a line with nothing on it and copies of anything (docs/mockups/one-layout-view.html).
+ * a line with nothing on it and copies of anything (docs/mockups/one-layout-view.html). One of formulas of its own is
+ * lit as that, and goes to them (`written`).
  */
-export function layoutTiles(registry: Registry, now: string | undefined, pick: (layout: string | undefined) => void, { none = true, only }: { readonly none?: boolean; readonly only?: (entry: LibraryEntry) => boolean } = {}): HTMLElement {
+export function layoutTiles(registry: Registry, now: string | undefined, pick: (layout: string | undefined) => void, { none = true, only, written }: { readonly none?: boolean; readonly only?: (entry: LibraryEntry) => boolean; readonly written?: () => void } = {}): HTMLElement {
   const box = el("div", "layout-tiles");
   box.setAttribute("role", "group");
   box.setAttribute("aria-label", "Layout");
-  const tile = (name: string | undefined, label: string, face: Element) => {
-    const b = el("button", `layout-tile${name === now ? " on" : ""}`, face, el("span", "", label));
+  const tile = (name: string | undefined, label: string, face: Element, on = name === now, run = () => (on ? undefined : pick(name))) => {
+    const b = el("button", `layout-tile${on ? " on" : ""}`, face, el("span", "", label));
     b.type = "button";
     b.ariaLabel = `Layout: ${label}`;
-    b.setAttribute("aria-pressed", String(name === now));
-    b.addEventListener("click", () => (name === now ? undefined : pick(name)));
+    b.setAttribute("aria-pressed", String(on));
+    b.addEventListener("click", run);
     box.append(b);
   };
-  if (none) tile(undefined, "none", icon("disc"));
+  const its = now === undefined ? written : undefined;
+  if (its !== undefined) tile(undefined, "formulas", icon("expression"), true, its);
+  if (none) tile(undefined, "none", icon("disc"), now === undefined && its === undefined);
   const offered = entriesIn(registry, "place");
   const at = (name: string) => (LAYOUTS.includes(name) ? LAYOUTS.indexOf(name) : LAYOUTS.length);
   for (const [name, entry] of [...offered].sort(([a], [b]) => at(a) - at(b))) {

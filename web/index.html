@@ -1410,6 +1410,22 @@
       .chart-lane { display: block; width: 100%; height: 132px; border-radius: 10px; background: #0a0b12; cursor: ns-resize; touch-action: none; }
       .chart-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
       .chart-row > .what { flex: 1; }
+      /* A rule as it is written, and what its line reads, each as it is now (ui/state-chart.ts). */
+      .rule-rows { display: grid; gap: 4px; min-width: 0; }
+      .rule-row { display: flex; box-sizing: border-box; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 40px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; text-align: left; }
+      button.rule-row { background: var(--raised); }
+      .rule-row.head { padding: 0; }
+      .rule-row.head > .formula-field { flex: 1; width: auto; }
+      .rule-row.head.long { flex-wrap: wrap; }
+      .rule-row.head.long > .formula-field { flex: 1 0 100%; order: 1; }
+      .rule-row.head.long > .rule-now { margin-left: auto; padding-right: 10px; }
+      .rule-row > .chart-bin.back { margin-right: -8px; }
+      .rule-row > b:first-child { flex: none; max-width: 45%; overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+      .rule-row > small { flex: 1; min-width: 0; overflow: hidden; color: var(--dim); font: 12px ui-monospace, monospace; text-overflow: ellipsis; white-space: nowrap; }
+      .rule-row > .rule-now { flex: none; min-width: 34px; color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; }
+      .rule-row.yes > .rule-now { color: #5fd6b0; }
+      .rule-row svg { flex: none; width: 16px; height: 16px; }
+      .rule-rows .formula-field { font-size: 16px; height: 40px; }
       /* A value as a formula (docs/mockups/formula-values.html; web/ui/formula-view.ts). */
       .fx { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; --mine: #e58cff; }
       .fx-line { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) 24px; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 6px 10px 6px 12px; border: 1px solid var(--line2); border-radius: 12px; background: var(--raised); color: var(--text); font: 14px/1.6 ui-monospace, Menlo, monospace; text-align: left; overflow-wrap: anywhere; touch-action: manipulation; }

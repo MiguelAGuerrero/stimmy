@@ -14,12 +14,11 @@
 //   drop > settles       eight beats
 //   settles > playing    four beats, and it is begun again
 
-import { BEATS, chartRef, type ArrangementRoot, type Chart, type ComponentUse, type EntityDefinition, type LibraryEntry, type Made, type SceneDefinition } from "../../src/scene/index.ts";
+import { timesRead, type ArrangementRoot, type Chart, type ComponentUse, type EntityDefinition, type LibraryEntry, type Made, type Rules, type SceneDefinition } from "../../src/scene/index.ts";
 import { FINGER_FAR } from "../../src/library/index.ts";
 import { DEFAULT_INPUTS } from "../vocabulary.ts";
 import { chartBy } from "./build.ts";
 import { BONE, ground, solid, THEIRS, waits, YOURS } from "./grammar.ts";
-import { written } from "./lines.ts";
 import { at, bar, made, PART, TAP } from "./patterned.ts";
 import { everywhere } from "./pictured.ts";
 import { once, scaleOf, set, several, voice } from "./stimulus.ts";
@@ -28,47 +27,41 @@ import { once, scaleOf, set, several, voice } from "./stimulus.ts";
 
 /** How many beats each lasts that lasts so many. */
 const LASTS = { breath: 2, drop: 8, settles: 4 } as const;
-/** What takes a scene from one part to the next, as its States view says it, and the line that says so. */
-const TRIGGERS = { "it is full": "full and into > 0.5", "two beats of nothing": `into > ${LASTS.breath}`, "eight beats of it": `into > ${LASTS.drop}`, "four beats": `into > ${LASTS.settles}` } as const;
-const goes = (to: string, when: keyof typeof TRIGGERS) => [{ to, when: [once(when)] }];
+const beats = (to: string, many: number) => [{ to, when: [{ read: timesRead("onBeat"), test: ">", at: many - 0.5 } as const] }];
 const PARTS: Chart = chartBy({
-  playing: { at: [0, 0], comes: 0.3, goes: goes("breath", "it is full") },
-  breath: { at: [260, 0], comes: 0.1, goes: goes("drop", "two beats of nothing") },
-  drop: { at: [260, 200], comes: 0.05, goes: goes("settles", "eight beats of it") },
-  settles: { at: [0, 200], comes: 0.4, goes: goes("playing", "four beats") },
+  playing: { at: [0, 0], comes: 0.3, goes: [{ to: "breath", when: [once("it is full")] }] },
+  breath: { at: [260, 0], comes: 0.1, goes: beats("drop", LASTS.breath) },
+  drop: { at: [260, 200], comes: 0.05, goes: beats("settles", LASTS.drop) },
+  settles: { at: [0, 200], comes: 0.4, goes: beats("playing", LASTS.settles) },
 });
-const READS = { beats: BEATS, isPlaying: chartRef("", "playing"), isBreath: chartRef("", "breath"), isDrop: chartRef("", "drop"), isSettling: chartRef("", "settles") };
 
-/** `from` gone toward `to`, a share of what is left each step. */
-const toward = (name: string, to: string, share: number, first = 0) => `was(${name}, ${first}) + (${to} - was(${name}, ${first})) * ${share}`;
 /** From 0 to 1, slow at both ends. */
 const ease = (x: string) => `(clamp(${x}, 0, 1) ^ 2 * (3 - 2 * clamp(${x}, 0, 1)))`;
 
 /** What every one of them counts by. `full` is its own to say. */
-const TIME: Readonly<Record<string, string>> = {
+const TIME: Rules = {
   ...TAP,
-  part: "isBreath + 2 * isDrop + 3 * isSettling",
-  into: "beats - keep(beats, part != was(part))",
-  whole: "floor(beats)",
-  ticks: "whole != was(whole, -1)",
-  quarter: "floor(beats * 4)",
-  fourths: "quarter != was(quarter, -1)",
-  begins: "isPlaying and not was(isPlaying, 1)",
-  drops: "isDrop and not was(isDrop)",
+  // A moment after it begins, so that what was full is begun again first.
+  "it is full": "full and state.beats > 0.5",
+  whole: "floor(beat)",
+  ticks: "each(beat)",
+  quarter: "floor(beat * 4)",
+  fourths: "each(beat * 4)",
+  begins: "starts(state.playing)",
+  drops: "starts(state.drop)",
   // A beat, as it is seen: at once, and gone before the next.
   thump: "max(was(thump) * 0.965, ticks)",
   // How far each part has come in: drawn in, thrown open, turned over, gone.
-  tight: toward("tight", "isBreath", 0.05),
-  open: toward("open", "isDrop", 0.035),
-  over: "clamp(was(over) + mix(-0.012, 0.022, isDrop), 0, 1)",
-  gone: "clamp(was(gone) + mix(-0.03, 0.01, isSettling), 0, 1)",
-  pressed: toward("pressed", "(note > 0.3)", 0.06),
+  tight: "toward(state.breath, 0.17)",
+  open: "toward(state.drop, 0.24)",
+  over: "clamp(was(over) + mix(-0.012, 0.022, state.drop), 0, 1)",
+  gone: "clamp(was(gone) + mix(-0.03, 0.01, state.settles), 0, 1)",
   held: "note > 0.3",
-  hereY: `keep(mix(tapY, fingerUp * ${-FINGER_FAR}, finger > 0), taps or finger > 0)`,
-  hereX: `keep(mix(tapX, fingerAcross * ${FINGER_FAR}, finger > 0), taps or finger > 0)`,
-  beats64: "beats + 64",
+  pressed: "toward(held, 0.14)",
+  hereY: `keep(mix(tap.y, fingerUp * ${-FINGER_FAR}, finger > 0), taps or finger > 0)`,
+  hereX: `keep(mix(tap.x, fingerAcross * ${FINGER_FAR}, finger > 0), taps or finger > 0)`,
   // In four, the first the hardest; and in the drop, all of them.
-  beaten: "ticks and not isBreath",
+  beaten: "ticks and not state.breath",
   low: "36 + 5 * (whole % 8 >= 4)",
 };
 /** The last thing drawn: a disc that turns over all it covers, out from the middle as it drops and back as it settles. */
@@ -78,7 +71,7 @@ const coloured = (what: "fill" | "stroke", yours: string, theirs = "0") => Objec
 /** Where it is touched: solid as it lands and for as long as it is held, then a line, thinner until it is gone. */
 const UNDER: Readonly<Record<string, ArrangementRoot>> = {
   landed: { count: 4, emits: { life: 1, on: "tap" }, steps: [{ set: { x: "thrown(tap.x)", y: "thrown(tap.y)" } }], each: { mark: { kind: "disc", properties: { radius: "16 + 22 * (1 - (1 - t) ^ 3)", ...solid(YOURS), fillAmount: "max(0, 1 - 5 * t)", strokeWidth: "9 * (1 - t) ^ 1.5", ...coloured("stroke", "1") } } } },
-  pressing: { count: 1, steps: [{ set: { x: "hereX", y: "hereY" } }], each: { it: { kind: "disc", properties: { radius: "pressed * (24 + 7 * max(0, 1 - 2 * fract(beats64 * 4)))", ...solid(YOURS) } } } },
+  pressing: { count: 1, steps: [{ set: { x: "hereX", y: "hereY" } }], each: { it: { kind: "disc", properties: { radius: "pressed * (24 + 7 * max(0, 1 - 2 * fract((beat + 64) * 4)))", ...solid(YOURS) } } } },
 };
 const LOUD = {
   you: voice("harp", ["you"], 60, { level: 0, bright: 4600, strike: 0.5, ring: 1.4, space: 0.4 }),
@@ -93,10 +86,10 @@ interface Dance {
   readonly arrangements: Readonly<Record<string, ArrangementRoot>>;
   readonly own?: Readonly<Record<string, LibraryEntry>>;
   /** Its rule: `full`, `answers` (one of them did something by itself) and `theirNote` among them. */
-  readonly lines: Readonly<Record<string, string>>;
+  readonly rules: Rules;
   readonly more?: Partial<EntityDefinition>;
 }
-function dance(name: string, { bpm, arrangements, own, lines, more = {} }: Dance): SceneDefinition {
+function dance(name: string, { bpm, arrangements, own, rules, more = {} }: Dance): SceneDefinition {
   const all = { ...arrangements, ...UNDER, "turned over": TURNS_OVER };
   const definition: EntityDefinition = {
     components: { reach: everywhere, ground, ...LOUD },
@@ -105,7 +98,8 @@ function dance(name: string, { bpm, arrangements, own, lines, more = {} }: Dance
     properties: {},
     racks: {},
     ...more,
-    nodes: { ...written({ ...TIME, ...lines, ...TRIGGERS }, READS), ...more.nodes },
+    rules: { ...TIME, ...rules },
+    nodes: more.nodes ?? {},
     charts: { "": PARTS, ...more.charts },
     links: [set("tapNote", "you.note"), set("theirNote", "them.note"), set("low", "beat.note"), ...(more.links ?? [])],
     exposes: { properties: [], events: { you: { when: "taps" }, them: { when: "answers" }, beat: { when: "beaten" }, drop: { when: "drops" } } },
@@ -121,7 +115,6 @@ function dance(name: string, { bpm, arrangements, own, lines, more = {} }: Dance
 // them. Forty-eight, and it is all full. So the outermost is a score of it: an
 // orange one is where you were.
 const [THREE, FOUR] = [3, 4];
-const FULL = THREE * FOUR * FOUR;
 /** How far out each ring is, in the measure of what it is in; and how large what is in it is there. */
 const CARRY = { inner: 20, middle: 57, outer: 127, asOne: 0.76, asOneOf: 0.56 } as const;
 const triangle = (looks: object): Made => ({ kind: "polygon", properties: { sides: 3, rounding: 0.1, ...looks } });
@@ -183,18 +176,22 @@ export const CARRY_SCENE = dance("carry", {
       each: { seed: triangle({ radius: "26 - 10 * t", ...solid(YOURS) }) },
     },
   },
-  lines: {
+  rules: {
     // One a step at most, so each has a bit of its own.
-    byBeat: "isPlaying and ticks",
-    byYou: "isPlaying and (taps or was(owed) > 0.5 or (held and fourths and not ticks))",
+    // How many make one, as the group itself says.
+    inThree: "counted.four.three.count",
+    inFour: "counted.four.count",
+    all: "counted.count * inFour * inThree",
+    byBeat: "state.playing and ticks",
+    byYou: "state.playing and (taps or was(owed) > 0.5 or (held and fourths and not ticks))",
     owed: "taps and byBeat",
-    adds: "(byBeat or byYou) and was(count) < 48",
+    adds: "(byBeat or byYou) and was(count) < all",
     count: "(was(count) + adds) * unless(begins)",
     mine: "(was(mine) + adds * byYou * 2 ^ was(count)) * unless(begins)",
     run1: "min(count, was(run1) + 0.075) * unless(begins)",
-    run2: `min(floor(run1 / ${THREE} + 0.001), was(run2) + 0.026) * unless(begins)`,
-    run3: `min(floor(run2 / ${FOUR} + 0.001), was(run3) + 0.016) * unless(begins)`,
-    turn2: "0 - 90 * (run2 % 4)",
+    run2: `min(floor(run1 / inThree + 0.001), was(run2) + 0.026) * unless(begins)`,
+    run3: `min(floor(run2 / inFour + 0.001), was(run3) + 0.016) * unless(begins)`,
+    turn2: "0 - 90 * (run2 % inFour)",
     turn3: "0 - 45 * run3",
     turned: "turn3",
     wide: "1 - 0.6 * tight + 0.42 * open",
@@ -203,9 +200,9 @@ export const CARRY_SCENE = dance("carry", {
     poured: "was(poured) + 0.0016 * open + 0.00012",
     carried2: "floor(run2 + 0.001)",
     carried3: "floor(run3 + 0.001)",
-    full: "carried3 >= 4",
-    answers: "(carried2 > was(carried2) or carried3 > was(carried3) or (isDrop and fourths and not ticks)) and isPlaying + isDrop > 0",
-    theirNote: `${scaleOf("mix(4 + carried2 % 4 + 3 * carried3, floor(12 * hash(quarter)), isDrop)")}`,
+    full: "carried3 >= counted.count",
+    answers: "(carried2 > was(carried2) or carried3 > was(carried3) or (state.drop and fourths and not ticks)) and state.playing + state.drop > 0",
+    theirNote: `${scaleOf("mix(4 + carried2 % 4 + 3 * carried3, floor(12 * hash(quarter)), state.drop)")}`,
   },
 });
 
@@ -257,22 +254,22 @@ export const BREACH = dance("breach", {
     // Where they come from, turned to where the last one went.
     middle: { count: 1, steps: [{ set: { angle: "360 * eases(aimed, time: 0.05) + 90", scale: "(1 + 0.3 * thump) * (1 - 0.8 * tight) * (1 + open)" } }], each: { it: triangle({ radius: 19, ...waits(2.6), fillAmount: "thump", ...coloured("fill", "aimedByYou") }) } },
   },
-  lines: {
+  rules: {
     hereWay: `atan2(hereY, hereX) / ${2 * Math.PI}`,
     owed: "taps and ticks",
-    byYou: "isPlaying and (taps or (held and fourths and not ticks))",
-    byBeat: "isPlaying and ticks and not byYou",
+    byYou: "state.playing and (taps or (held and fourths and not ticks))",
+    byBeat: "state.playing and ticks and not byYou",
     fires: "byYou or byBeat",
     serial: "was(serial) + fires",
     slot: `serial % ${SHOTS}`,
     aimed: "keep(mix(hash(whole + 3), hereWay, byYou), fires)",
     aimedByYou: "keep(byYou, fires)",
     // As a clock's hand goes: quickly, then it is still.
-    stepped: "whole + clamp((beats - whole) * 3, 0, 1) ^ 2 * (3 - 2 * clamp((beats - whole) * 3, 0, 1))",
+    stepped: "whole + clamp((beat - whole) * 3, 0, 1) ^ 2 * (3 - 2 * clamp((beat - whole) * 3, 0, 1))",
     went: "clamp(stepped - was(stepped), 0, 1)",
     ...Object.assign({}, ...OUT.map((_, k) => ({
       [`full${k}`]: `mask${k} >= ${2 ** DOORS - 1}`,
-      [`goesOff${k}`]: `full${k} and not was(full${k}) and isPlaying`,
+      [`goesOff${k}`]: `full${k} and not was(full${k}) and state.playing`,
       [`spin${k}`]: `was(spin${k}) + went * ${(k % 2 === 0 ? 1 : -1) / DOORS} * (1 - 2 * was(full${k}))`,
     }))),
     ...Object.assign({}, ...several(SHOTS, (s) => ({
@@ -280,7 +277,7 @@ export const BREACH = dance("breach", {
       [`way${s}`]: `keep(aimed, goes${s})`,
       [`yours${s}`]: `keep(byYou, goes${s})`,
       [`far${s}`]: `min(900, was(far${s}, 900) + 3.4) * unless(goes${s})`,
-      [`live${s}`]: `(goes${s} or (was(live${s}) and not stopped${s} and far${s} < 880)) and not isSettling`,
+      [`live${s}`]: `(goes${s} or (was(live${s}) and not stopped${s} and far${s} < 880)) and not state.settles`,
       [`stopped${s}`]: sumOf(OUT.map((_, k) => `stop${s}_${k}`)),
       [`out${s}`]: `was(live${s}) and far${s} > ${EDGE} and was(far${s}) <= ${EDGE}`,
       ...Object.assign({}, ...OUT.map((r, k) => ({
@@ -294,7 +291,7 @@ export const BREACH = dance("breach", {
       [`volleyFar${v}`]: `min(900, was(volleyFar${v}, 900) + 3.4) * unless(goesOff${v}) + ${OUT[v]} * goesOff${v}`,
       [`volleyLive${v}`]: sumOf(several(VOLLEY, (j) => `vLive${v}_${j} * ${2 ** j}`)),
       ...Object.assign({}, ...several(VOLLEY, (j) => ({
-        [`vLive${v}_${j}`]: `(goesOff${v} or (was(vLive${v}_${j}) and not (${sumOf(several(4 - v, (n) => `vStop${v}_${j}_${v + 1 + n}`))}) and volleyFar${v} < 880)) and not isSettling`,
+        [`vLive${v}_${j}`]: `(goesOff${v} or (was(vLive${v}_${j}) and not (${sumOf(several(4 - v, (n) => `vStop${v}_${j}_${v + 1 + n}`))}) and volleyFar${v} < 880)) and not state.settles`,
         ...Object.assign({}, ...several(4 - v, (n) => {
           const k = v + 1 + n;
           return {
@@ -314,11 +311,11 @@ export const BREACH = dance("breach", {
       };
     })),
     outs: sumOf([...several(SHOTS, (s) => `out${s}`), ...several(4, (v) => `(volleyLive${v} > 0 and volleyFar${v} > ${EDGE} and was(volleyFar${v}, 900) <= ${EDGE})`)]),
-    full: "(was(full) or outs > 0) and isPlaying",
+    full: "(was(full) or outs > 0) and state.playing",
     opened: sumOf(OUT.flatMap((_, k) => [`(mask${k} != was(mask${k}))`])),
     openedAt: `keep(${OUT.map((_, k) => `${k} * (mask${k} != was(mask${k}))`).join(" + ")}, opened > 0)`,
-    answers: "(opened > 0 and isPlaying) or (isDrop and fourths and not ticks)",
-    theirNote: scaleOf("mix(3 + 2 * openedAt, floor(12 * hash(quarter)), isDrop)"),
+    answers: "(opened > 0 and state.playing) or (state.drop and fourths and not ticks)",
+    theirNote: scaleOf("mix(3 + 2 * openedAt, floor(12 * hash(quarter)), state.drop)"),
     poured: "was(poured) + 0.0018 * open * (1 + thump)",
   },
 });
@@ -408,7 +405,7 @@ export const CORPS = dance("corps", {
           scale: "(1 + 0.25 * open) * (1 - gone)",
           // How long after the one who leads: a beat for so far.
           behind: `canon * sqrt((fourX + x - leadX) ^ 2 + (fourY + y - leadY) ^ 2) / 105`,
-          when: "beats64 - behind",
+          when: "(beat + 64) - behind",
           at8: "floor(when) % 8",
           move: "mix(floor(phrase / 8 ^ at8) % 8, danced, alone)",
           isYours: "floor(ours / 2 ^ mix(at8, (g + i) % 8, alone)) % 2",
@@ -418,34 +415,34 @@ export const CORPS = dance("corps", {
       } },
     },
   },
-  lines: {
-    went: "clamp(beats - was(beats), 0, 0.1)",
+  rules: {
+    went: "clamp(beat - was(beat), 0, 0.1)",
     danced8: "whole % 8",
     // Which move, by where it lands: up, low, to a side, or wide in the middle.
-    wanted: `mix(mix(mix(mix(${WIDE}, ${LEFT}, tapX < -55), ${RIGHT}, tapX > 55), ${LOW}, tapY > 130), ${UP}, tapY < -130)`,
-    gives: "taps and isPlaying",
+    wanted: `mix(mix(mix(mix(${WIDE}, ${LEFT}, tap.x < -55), ${RIGHT}, tap.x > 55), ${LOW}, tap.y > 130), ${UP}, tap.y < -130)`,
+    gives: "taps and state.playing",
     old: `floor(was(phrase, ${known}) / 8 ^ danced8) % 8`,
     phrase: `mix(was(phrase, ${known}) + gives * (wanted - old) * 8 ^ danced8, ${known}, begins)`,
     ours: "(was(ours) + gives * (floor(was(ours) / 2 ^ danced8) % 2 == 0) * 2 ^ danced8) * unless(begins)",
     leads: "keep(1, taps)",
-    leadX: toward("leadX", "tapX", 0.05),
-    leadY: toward("leadY", "tapY", 0.05),
-    progress: "(was(progress) + isPlaying * (went * (1 + 2 * held) + 0.5 * taps)) * unless(begins)",
+    leadX: "toward(tap.x, 0.17)",
+    leadY: "toward(tap.y, 0.17)",
+    progress: "(was(progress) + state.playing * (went * (1 + 2 * held) + 0.5 * taps)) * unless(begins)",
     full: "progress >= 32",
     figure: "min(3, floor(progress / 8))",
     changes: "figure != was(figure)",
     figureWas: "keep(was(figure), changes)",
     morph: "min(1, was(morph, 1) + 0.0075) * unless(changes)",
     turning: "was(turning) + went * (1 + 2 * open)",
-    canon: toward("canon", "(clamp((30 - progress) / 9, 0, 1) * isPlaying * unless(held))", 0.02, 1),
+    canon: "toward(clamp((30 - progress) / 9, 0, 1) * state.playing * unless(held), 0.42, 1)",
     // All as one: up and down in the drop, low before it, held wide under a finger.
-    alone: "isBreath or isDrop or isSettling or pressed > 0.4",
-    danced: `mix(mix(mix(${UP}, ${LOW}, whole % 2 == 0), ${WIDE}, whole % 4 == 3), mix(${LOW}, ${UP}, held), isBreath or isPlaying)`,
+    alone: "state.breath or state.drop or state.settles or pressed > 0.4",
+    danced: `mix(mix(mix(${UP}, ${LOW}, whole % 2 == 0), ${WIDE}, whole % 4 == 3), mix(${LOW}, ${UP}, held), state.breath or state.playing)`,
     now: "floor(phrase / 8 ^ danced8) % 8",
     // Heard as those a beat behind do it.
     lately: "floor(phrase / 8 ^ ((danced8 + 7) % 8)) % 8",
-    answers: "(isPlaying and ticks and lately > 0) or (isDrop and fourths and quarter % 2 == 0)",
-    theirNote: scaleOf("mix(2 * lately, floor(12 * hash(quarter)), isDrop)"),
+    answers: "(state.playing and ticks and lately > 0) or (state.drop and fourths and quarter % 2 == 0)",
+    theirNote: scaleOf("mix(2 * lately, floor(12 * hash(quarter)), state.drop)"),
     poured: "was(poured) + 0.0012 * open * (1 + thump)",
   },
 });

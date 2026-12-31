@@ -30,6 +30,7 @@
 // without breaking anything that listens.
 
 import type { SensesDefinition } from "./senses.ts";
+import { rulesWritten, type Rules } from "./rules.ts";
 import { rackWords } from "./motions.ts";
 import { arrangeAll, ARRANGEMENT_BUDGET, composeLive, formulaBody, formulaNodes, controlLook, copyCentres, isMadeLink, isMadeNode, pathName, withControl, withControlLook, type ArrangementRoot, type Clip, type LibraryEntry, type Looks } from "./arrange.ts";
 import { heardIn, resolveHeld, withComponents } from "./component.ts";
@@ -510,6 +511,8 @@ export interface EntityDefinition {
   readonly charts?: Readonly<Record<string, Chart>>;
   /** Properties of its own, besides its components'. */
   readonly properties: Readonly<Record<string, Property>>;
+  /** Its rules: values worked out by a line of formula each, by name (rules.ts): what an arrow, a link or a formula of it reads. */
+  readonly rules?: Rules;
   readonly nodes: Readonly<Record<string, NodeDefinition>>;
   readonly links: readonly Link[];
   /** The racks that can be assigned to it, by name. */
@@ -1192,7 +1195,7 @@ export function* instantiating(written: EntityDefinition, assigned: readonly str
   const base: Entity = {
     patch: {
       properties,
-      nodes: buildNodes({ ...definition.nodes, ...charted }, registry),
+      nodes: buildNodes({ ...definition.nodes, ...(definition.rules === undefined ? {} : rulesWritten(definition.rules, charts[""], registry.senses, definition.arrangements)), ...charted }, registry),
       links: reached === undefined ? definition.links : [...definition.links, ...reached.links],
     },
     exposes: { ...definition.exposes, properties: [...Object.keys(fromComponents), ...definition.exposes.properties] },
@@ -1366,7 +1369,7 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
   const offered = { ...definition.racks, ...holding, ...within };
   const driven = drivenBy({ ...definition, links, racks: offered });
   const eachOf = (use: BehaviourUse) => registry.expressions?.[use.behaviour]?.each;
-  const words = rackWords(offered, registry, nodes);
+  const words = rackWords(offered, registry, { ...nodes, ...definition.rules });
   const controls: Record<string, ComponentUse> = {};
   const inputs: Reached[] = [];
   const racks: Record<string, Spread[]> = {};
