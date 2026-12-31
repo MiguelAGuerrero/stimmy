@@ -55,6 +55,7 @@
 // value (live.ts): what is worked out from it runs as nodes, and the copies'
 // properties are set by them.
 
+import type { RackWords } from "./motions.ts";
 import type { Link, Node, Property, Shape } from "../core/index.ts";
 import { CONSTANTS, evaluate, FUNCTIONS, hash, namesIn, withNumbers, withOwn, type Formula, type OwnFunctions, type Scope } from "./formula.ts";
 import { formulaOf, formulaRef, rootWritten } from "./named.ts";
@@ -1857,7 +1858,7 @@ export interface Arranged {
  * of the scene's formulas are worked out for each copy of a group, as nodes
  * (`ownOf` of `formulaRef`): what a link or an arrow there reads.
  */
-export function arrangeAll(name: string, use: ArrangementRoot, registry: Registry, driven: (property: string) => boolean = () => false, each: ReadonlyMap<string, ReadonlySet<string>> = new Map(), racks: ReadonlyMap<string, string> = new Map(), named: ReadonlyMap<string, readonly string[]> = new Map()): Arranged {
+export function arrangeAll(name: string, use: ArrangementRoot, registry: Registry, driven: (property: string) => boolean = () => false, each: ReadonlyMap<string, ReadonlySet<string>> = new Map(), racks: RackWords = new Map(), named: ReadonlyMap<string, readonly string[]> = new Map()): Arranged {
   use = rootWritten(use, registry);
   // The components it uses, put in their places; what of them has controls is only what their own motions are on.
   const written = use;
@@ -1948,7 +1949,7 @@ export function formulaBody(name: string, registry: Pick<Registry, "functions">)
 }
 
 /** The scene's formulas `names` as an entity has them, by nodes named `formulaRef`: what is read outside any group's copies. One that `kept` has for each copy and reads the copy is nothing here. */
-export function formulaNodes(names: Iterable<string>, registry: Registry, kept: ReadonlySet<string>, racks: ReadonlyMap<string, string>): Record<string, Node> {
+export function formulaNodes(names: Iterable<string>, registry: Registry, kept: ReadonlySet<string>, racks: RackWords): Record<string, Node> {
   const bodies = [...names].map((name) => [name, formulaBody(name, registry)] as const);
   if (bodies.length === 0) return {};
   const making = makingFor(registry, "formulas ", { count: 1, each: {} }, FUNCTIONS);
@@ -2476,7 +2477,7 @@ function resolvesToArrangement(made: Made, registry: Registry): boolean {
 }
 
 /** The components an entity's arrangement `name` makes, by name, in order (`arrangeAll` without what moves them); `racks`, the entity's motions its formulas may read (`rackWords`). */
-export function arrange(name: string, use: ArrangementRoot, registry: Registry, racks?: ReadonlyMap<string, string>): Record<string, ComponentUse> {
+export function arrange(name: string, use: ArrangementRoot, registry: Registry, racks?: RackWords): Record<string, ComponentUse> {
   return arrangeAll(name, use, registry, undefined, undefined, racks).components;
 }
 

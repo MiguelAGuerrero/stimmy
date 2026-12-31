@@ -42,7 +42,7 @@ export * from "./component.ts";
 export * from "./flex.ts";
 export * from "./reach.ts";
 export * from "./chart.ts";
-export { countWord, linesWritten, mainChart, readByLine, RULE_FUNCTIONS, ruleWord, rulesWritten, type Rules } from "./rules.ts";
+export { countWord, eachOf, linesWritten, ofEach, mainChart, readByLine, RULE_FUNCTIONS, ruleWord, rulesOfEach, rulesWritten, type Rules } from "./rules.ts";
 export * from "./curves.ts";
 export * from "./given.ts";
 export * from "./touched.ts";
@@ -51,5 +51,5 @@ export { PER_BEAT, remembersBars, stepOf, tellBar, type BarInput, type Bars, typ
 export { copiesNow } from "./where.ts";
 export * from "./layers.ts";
 export type { Live, Val } from "./live.ts";
-export { asWord, motionWords, playedInput, rackWords, wordsOfMotion } from "./motions.ts";
+export { asWord, motionWords, playedInput, rackWords, wordsOfMotion, type RackWords } from "./motions.ts";
 export { FAR_WORDS, NEAR, SENSE_WORDS, SENSES_AT_REST, type Sense, type SensesDefinition } from "./senses.ts";

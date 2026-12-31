@@ -13,6 +13,8 @@ import { CONSTANTS, evaluate, FUNCTIONS, motionsIn, namesIn, parseFormula, reads
 export interface Live {
   readonly ref: string;
   readonly at: number;
+  /** Of a rule each of many has: theirs, first to last, read one at a time. */
+  readonly each?: readonly string[];
 }
 export type Val = number | Live;
 export type Vals = Readonly<Record<string, Val>>;
@@ -173,6 +175,10 @@ function overIn(formula: string): boolean {
 
 function walk(e: Expr, scope: Vals, sums: Sums): Val {
   if ("num" in e) return e.num;
+  if ("name" in e) {
+    const its = scope[e.name];
+    if (its !== undefined && isLive(its) && its.each !== undefined) throw new Error(`each has its own ${e.name}: one(${e.name}, i)`);
+  }
   if ("name" in e) return Object.hasOwn(scope, e.name) ? scope[e.name]! : CONSTANTS[e.name]!;
   if ("neg" in e) return sums.multiply(walk(e.neg, scope, sums), -1);
   if ("not" in e) return sums.subtract(1, sums.truth(walk(e.not, scope, sums)));
@@ -190,6 +196,15 @@ function walk(e: Expr, scope: Vals, sums: Sums): Val {
       case "or": return sums.truth(sums.add(sums.truth(a), sums.truth(b)));
       default: return sums.compare(a, e.op, b);
     }
+  }
+  if ("motion" in e && e.motion === "one") {
+    const [what, which] = e.args;
+    if (what === undefined || which === undefined || !("name" in what)) throw new Error("one takes a rule each of many has, and which of them");
+    const [all, k] = [scope[what.name], walk(which, scope, sums)];
+    if (all === undefined || !isLive(all) || all.each === undefined) return 0;
+    const at = (n: number): Val => (all.each![n] === undefined ? 0 : { ref: all.each![n]!, at: 0 });
+    const near = isLive(k) ? sums.maths("floor", sums.add(k, 0.5)) : k;
+    return isLive(k) ? all.each.reduce<Val>((sum, _, n) => sums.add(sum, sums.multiply(sums.compare(near, "==", n), at(n))), 0) : at(Math.round(k));
   }
   if ("motion" in e) {
     const copy = scope.index;

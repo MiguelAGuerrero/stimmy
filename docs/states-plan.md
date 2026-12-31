@@ -59,4 +59,4 @@ Still not read: a separate entity, and one value against another.
 
 **As built (step 522).** An arrow with nothing set opens on When: what it may wait for as it is said (*all lit*, *3 taps*, *2 beats*), one touch each. `times(hit)` counts an input since the state came on; the fold `total` counts copies; `orNone` is so where a selector finds nobody. A state added has a look at once, its colour in the diagram. What is asked of copies' states starts at *all*. Ready made for a group: Fill and Spread.
 
-**As built (step 524).** An arrow may read a rule: a line of formula on the entity (`rules`, `src/scene/rules.ts`). Its view, Rules, shows the line and what it reads, live, and goes into those that are rules themselves.
+**As built (step 524).** An arrow may read a rule: a line of formula on the entity (`rules`, `src/scene/rules.ts`). Its view, Rules, shows the line and what it reads, live, and goes into those that are rules themselves. A rule each of many has (`shots.far`, step 525) is reached the same way, with how many of them it is so of.

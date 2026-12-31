@@ -30,7 +30,7 @@
 // without breaking anything that listens.
 
 import type { SensesDefinition } from "./senses.ts";
-import { rulesWritten, type Rules } from "./rules.ts";
+import { rulesOfEach, rulesWritten, type Rules } from "./rules.ts";
 import { rackWords } from "./motions.ts";
 import { arrangeAll, ARRANGEMENT_BUDGET, composeLive, formulaBody, formulaNodes, controlLook, copyCentres, isMadeLink, isMadeNode, pathName, withControl, withControlLook, type ArrangementRoot, type Clip, type LibraryEntry, type Looks } from "./arrange.ts";
 import { heardIn, resolveHeld, withComponents } from "./component.ts";
@@ -1369,7 +1369,7 @@ function expandArrangements(definition: EntityDefinition, registry: Registry): E
   const offered = { ...definition.racks, ...holding, ...within };
   const driven = drivenBy({ ...definition, links, racks: offered });
   const eachOf = (use: BehaviourUse) => registry.expressions?.[use.behaviour]?.each;
-  const words = rackWords(offered, registry, { ...nodes, ...definition.rules });
+  const words = rackWords(offered, registry, { ...nodes, ...definition.rules }, rulesOfEach(definition.rules, definition.arrangements));
   const controls: Record<string, ComponentUse> = {};
   const inputs: Reached[] = [];
   const racks: Record<string, Spread[]> = {};

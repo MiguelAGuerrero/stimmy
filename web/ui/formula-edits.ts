@@ -4,7 +4,7 @@
 // functions. Data in and data out: where a value is written, what it gives
 // each copy, what may be read there.
 
-import { isCurve as isPlainCurve, ALONG_SHAPE, namesIn, parseFormula, type Expr, pointOf, arrange, CONSTANTS, controlsOf, evaluate, withOwn, COPY_WORDS, PATH_RESTS, type Made, EMITTED, THROWN_AT_MOST, isBehaviour, type Arrangement, type Emits, PARENT_WORDS, NEAR, NEIGHBOURS, FAR_WORDS, motionWords, playedInput, rackWords, wordsOfMotion, inputShape, SENSE_WORDS, SENSES_AT_REST, FUNCTIONS, OVER_SENT, SENDS, SENT_WORDS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type PathSettings, type Formula, type OwnFunction, type OwnFunctions, type Registry } from "../../src/scene/index.ts";
+import { isCurve as isPlainCurve, ALONG_SHAPE, namesIn, parseFormula, type Expr, pointOf, arrange, CONSTANTS, controlsOf, evaluate, withOwn, COPY_WORDS, PATH_RESTS, type Made, EMITTED, THROWN_AT_MOST, isBehaviour, type Arrangement, type Emits, PARENT_WORDS, NEAR, NEIGHBOURS, FAR_WORDS, motionWords, playedInput, rackWords, rulesOfEach, type RackWords, wordsOfMotion, inputShape, SENSE_WORDS, SENSES_AT_REST, FUNCTIONS, OVER_SENT, SENDS, SENT_WORDS, isArrangement, withControl, type ArrangementRoot, type EntityDefinition, type PathSettings, type Formula, type OwnFunction, type OwnFunctions, type Registry } from "../../src/scene/index.ts";
 import { unitOf, type Unit } from "./formula-units.ts";
 
 /** A value that may be a formula: a property of what a group's copies hold. */
@@ -38,7 +38,7 @@ export interface FormulaAt {
   /** Where it may be a curve along the shape (`ComponentKind.curves`), reading `along`: the properties it is kept as, from end to end. */
   readonly curve?: readonly string[];
   /** The motions linked on the entity, by the words a formula reads them by. */
-  readonly racks: ReadonlyMap<string, string>;
+  readonly racks: RackWords;
   /** The shape's other values a formula may read, by key. */
   readonly others: readonly { readonly key: string; readonly label: string; readonly unit: Unit }[];
   /** What it is measured in. */
@@ -64,7 +64,7 @@ function foundAt(definition: EntityDefinition, property: string, registry: Regis
   const root = definition.arrangements?.[group];
   if (root === undefined) return undefined;
   const key = property.slice(component.length + 1);
-  const racks = rackWords(definition.racks ?? {}, registry, { ...definition.nodes, ...definition.rules });
+  const racks = rackWords(definition.racks ?? {}, registry, { ...definition.nodes, ...definition.rules }, rulesOfEach(definition.rules, definition.arrangements));
   // A layout's knob written as a formula is no property of the group's path (nothing can drive it, for each copy has its own): found as it would be were it a number.
   const control = controlsOf(group, use.kind === "path" ? numbered(root) : root, registry).find((one) => one.component === component);
   const slot = control?.slots.find((one) => one.property === key);
@@ -435,7 +435,7 @@ export function namesAt(at: FormulaAt): Named[] {
     ...(at.context === "copies" && at.words.length > 0 ? NEIGHBOURS.filter((which) => which !== "nearest" || !at.words.includes("parent.index")).flatMap((which) => at.others.filter(({ key }) => !PLACES.includes(key)).map(({ key }) => ({ name: `${which}.${key}`, of: "selector" as const }))) : []),
     // One of a component's, made for it alone, is named by it too ("part-3 early"): no formula can write that.
     ...Object.entries(at.functions).filter(([name]) => /^\w+$/.test(name)).map(([name, fn]) => ({ name, of: "own" as const, takes: fn.params.length })),
-    ...(at.scene.length === 0 ? [] : [...at.racks].filter(([name, ref]) => !name.includes(".") || at.racks.get(name.split(".")[0]!) !== ref).map(([name]) => ({ name, of: "named" as const }))),
+    ...(at.scene.length === 0 ? [] : [...at.racks].filter(([name, ref]) => !name.includes(".") || at.racks.get(name.split(".")[0]!) !== ref).map(([name, ref]) => ({ name, of: "named" as const, ...(typeof ref === "string" ? {} : { text: `one(${name}, ${at.words.length > 0 ? "i" : 0})` }) }))),
     ...(readsWhatIsSent(at) ? [...OVER_SENT, ARRIVES, ...SENT_WORDS].map((name) => ({ name, of: "sent" as const })) : []),
     ...Object.entries(FUNCTIONS).filter(([name]) => !OF_SENT.has(name)).map(([name, fn]) => ({ name, of: "function" as const, takes: fn.arity })),
     ...Object.keys(CONSTANTS).map((name) => ({ name, of: "constant" as const })),

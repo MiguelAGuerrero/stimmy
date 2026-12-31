@@ -15,6 +15,7 @@ export function everyNode(k = 2): Patch {
       k: { op: "constant", value: k },
       near: { op: "among", self: 1, others: [{ x: "press", w: "k" }, { x: 0, w: 0 }, { x: "sum", w: 0.5 }], nodes: { off: { op: "add", a: "@x", b: "product" }, far: { op: "math", fn: "sqrt", a: "off" }, pull: { op: "multiply", a: "far", b: "@w" } }, output: "pull" },
       nearest: { op: "among", others: [{ x: "press" }, { x: 0.4 }, { x: "sum" }], nodes: { off: { op: "add", a: "@x", b: "k" }, some: { op: "compare", a: "@x", test: ">", b: 0.3 }, mixed: { op: "mix", a: "off", b: "product", t: 0.3 }, wavy: { op: "wave", x: "mixed", shape: "sine" } }, output: "wavy", only: "some", fold: "least" },
+      kth: { op: "among", at: "k", others: [{ x: "press" }, { x: 0.4 }, { x: "sum" }], nodes: { off: { op: "add", a: "@x", b: "product" } }, output: "off" },
       sum: { op: "add", a: "press", b: "k" },
       product: { op: "multiply", a: "sum", b: 0.5 },
       ratio: { op: "divide", a: "product", b: "press" },

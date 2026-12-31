@@ -688,7 +688,7 @@ function fieldOf(hooks: ExpressionHooks, value: Value, expression: Expression, l
       // A neighbour's value: one of each as a key, the rest found by typing.
       ...row("Copies", "copy", [...some("copy"), ...["previous.", "next.", "nearest."].flatMap((which) => some("selector", ({ name }) => name.startsWith(which)).slice(0, 1))]),
       ...row("Sent", "sent", some("sent")),
-      ...row("Motions", "motion", [...some("named", ({ name }) => !name.includes(".")), ...some("motion")]),
+      ...row("Motions", "motion", [...some("named", ({ name, text }) => !name.includes(".") || text !== undefined), ...some("motion")]),
       ...row("Maths", "function", [...some("own"), ...KEYS.flatMap((name) => library.get(name) ?? []), ...Object.keys(CONSTANTS).filter((name) => name !== "e").map((name): Named => ({ name, of: "constant" }))]),
     );
   };

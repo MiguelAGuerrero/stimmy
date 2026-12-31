@@ -70,7 +70,7 @@ export function thrownBy({ count, life, clock, step, full }: Emitting, i: number
   const start = full > 0 ? i : i - count;
   // Which throw this copy is: the latest of i, i + count, i + 2 count … the clock has come to.
   const rounds = sums.maths("floor", sums.multiply(sums.add(clock, -i), 1 / count));
-  const which = { ref: (sums.add(sums.multiply(rounds, count), i) as Live).ref, at: i };
+  const which: Live = { ref: (sums.add(sums.multiply(rounds, count), i) as Live).ref, at: i };
   const now = { ref: emit({ op: "compare", a: which.ref, test: "!=", b: emit({ op: "previous", x: which.ref, initial: start }) }), at: 0 };
   // Its age, added up by its own time, from nothing on the step it is thrown.
   const name = `${which.ref}.age ${step.ref}`;

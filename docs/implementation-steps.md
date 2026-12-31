@@ -6355,6 +6355,21 @@ Checked: type check, tests (`test/layers-panel.test.ts`), build, and in a headle
 - **Carry, Breach and Corps, and the ten made of patterns, are written so.** The three's parts end by beats counted, *2 beats*, *8 beats*, *4 beats*, set in their arrows rather than by rules; so the drop lands on a beat. Shared by the three: 20 lines, from 29.
 - **A layout made of formulas says so** (*formulas*, not *none*) and its tile opens them.
 
-Not yet: what is remembered of each of many (Breach's shots and doors are still 292 rules, one for each), the other scenes written in lines (Bud, Downbeat, those of step 458 and 463), and one formula of a rule's looked up by its name while typing.
+Not yet: what is remembered of each of many (built, step 525), the other scenes written in lines (Bud, Downbeat, those of step 458 and 463), and one formula of a rule's looked up by its name while typing.
 
 Checked: type check, tests (`test/rules.test.ts`, `test/choreographed.test.ts`), build, the thirteen scenes' sheets, and in a headless browser as a phone: Carry, *it is full* gone into down to `run3`, another rule waited for, one made, a word refused. Not heard, and not tried on a real phone.
+
+### Step 525: a rule each of many has (what was left of the same request: remembering something about each of many)
+
+- **A rule may be one that each of many has**: `"shots.far"` is written once and every shot has its own. How many is the group's of that name, or a rule's of its own where they are no group (`"doors.count": "60"`). In its line `i` is which one it is, and a plain name is another of its own first: `was(far) + 3.4`. (`eachOf`, `rulesWritten`, `src/scene/rules.ts`.)
+- **All of them are asked at once**: `sum(shots.live)`, `most(…)`, `least(…)`, over a line worked out for each, where `shots.` is theirs and all else, `i` too, that of what asks: `sum(shots.stops and shots.door == i)`. **One of them**: `one(doors.open, k)`, in a rule or in a copy's own formula, `one(triangle.lit, i)`.
+- They are `among` nodes (step 463), which has one thing more: `at`, the one at a place and no other gone through. Without it, 28 shots each looking up one door of 60 cost a quarter more a step.
+- **In the editor** they are rules like the others, reached by what reads them, with what they come to in a few words: *34 of 60*, *700 466 231 900*. One that is read before it is there, of a group that is, is begun at 0, to be gone into and written. The keys of a value's formula offer them. A name changed follows everywhere, in its own set by its last word.
+- **Breach is 67 rules, from 292**, and none is written by a loop: its rings, shots, those flung by a ring and its doors are four sets.
+- A group taken away leaves the rules each of it had with none; the scene runs.
+
+A step of Breach costs what it did (2.1 to 2.4 ms before and after, on this machine).
+
+Not yet: a rule of each given to an arrow of the copies' own states, sets of two at once (a pair), and the other scenes written in lines (Bud, Downbeat, those of steps 458 and 463).
+
+Checked: type check, tests (`test/rules.test.ts`, `test/among.test.ts`, `test/choreographed.test.ts`), build, Breach's sheet, and in a headless browser as a phone: on a ring of twelve, `sum(triangle.lit) >= 3` typed, `triangle.lit` gone into and written, three taps and the arrow is taken; Breach, *it is full* gone into down to a shot's `stops`. Not heard, and not tried on a real phone.

@@ -7,6 +7,7 @@
 // Places are in pixels, in the frame of the group that reads them, so
 // `tap.x - x` is how far a copy is from the tap, across.
 
+import type { RackWords } from "./motions.ts";
 import { type Node } from "../core/index.ts";
 import type { Registry } from "./entity.ts";
 import { CONSTANTS } from "./formula.ts";
@@ -62,7 +63,7 @@ interface Read {
 }
 
 /** The words a group's formulas read, wherever they are written in it. */
-function readIn(thing: unknown, read: Read, racks: ReadonlyMap<string, string>, entries: Entries, seen: Set<string>, sends = false): void {
+function readIn(thing: unknown, read: Read, racks: RackWords, entries: Entries, seen: Set<string>, sends = false): void {
   const { senses: found } = read;
   if (typeof thing === "string") {
     // By its names alone: it may call the group's own functions, which are read where they are written.
@@ -89,14 +90,18 @@ function readIn(thing: unknown, read: Read, racks: ReadonlyMap<string, string>, 
  * The words `use` reads, live, under names of their own among a copy's numbers (`sense.time`). `root` names the group, `frame` is where
  * its path is: a place is brought into it.
  */
-export function sensesOf(use: object, registry: Pick<Registry, "senses" | "entries">, frame: Vals, root: string, sums: Sums, emit: Emit, racks: ReadonlyMap<string, string> = new Map()): Vals {
+export function sensesOf(use: object, registry: Pick<Registry, "senses" | "entries">, frame: Vals, root: string, sums: Sums, emit: Emit, racks: RackWords = new Map()): Vals {
   const { senses, entries = {} } = registry;
   if (senses === undefined) return {};
   const reads: Read = { senses: new Set(), racks: new Set() };
   readIn(use, reads, racks, entries, new Set());
   const read = reads.senses;
   const others: Record<string, Val> = {};
-  for (const word of reads.racks) others[`${RACK}${word}`] = { ref: emit({ op: "previous", x: racks.get(word)! }), at: 0 };
+  for (const word of reads.racks) {
+    const from = racks.get(word)!;
+    const refs = (typeof from === "string" ? [from] : from).map((x) => emit({ op: "previous", x }));
+    others[`${RACK}${word}`] = { ref: refs[0] ?? emit({ op: "constant", value: 0 }), at: 0, ...(typeof from === "string" ? {} : { each: refs }) };
+  }
   if (read.size === 0) return others;
   const made = new Map<string, string>();
   // A node's name is known before it is written: a sum reads itself, a step ago.

@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { arrange, controlsOf, controlWritten, copiesAfter, copyCentres, createScene, evaluate, expandRepeats, exposedInto, guideOf, isArrangement, isEntryUse, rackWords, sizeOfGroup, slotsOf, stepScene, withControl, withNamed, type ArrangementRoot, type EntityDefinition, type Formula, type Made } from "../src/scene/index.ts";
+import { arrange, controlsOf, controlWritten, copiesAfter, copyCentres, createScene, evaluate, expandRepeats, exposedInto, guideOf, isArrangement, isEntryUse, rackWords, rulesOfEach, type RackWords, sizeOfGroup, slotsOf, stepScene, withControl, withNamed, type ArrangementRoot, type EntityDefinition, type Formula, type Made } from "../src/scene/index.ts";
 import { byItself, EMITTERS, filled, rootFor, STARTERS, starterRoot } from "../web/ui/compose.ts";
 import { formulaAt, inserted, motionNames, namesAt, refusal, sentText, withFormula } from "../web/ui/formula-edits.ts";
 import { SCENES } from "../web/scenes/index.ts";
@@ -31,14 +31,14 @@ function failures(): { try: (where: string, work: () => void) => void; none: () 
   };
 }
 /** The group made, every number of it one. */
-function comes(name: string, root: ArrangementRoot, racks?: ReadonlyMap<string, string>, registry = LIBRARY): void {
+function comes(name: string, root: ArrangementRoot, racks?: RackWords, registry = LIBRARY): void {
   for (const [component, use] of Object.entries(arrange(name, root, registry, racks))) for (const [key, value] of Object.entries(use.properties ?? {})) {
     const rest = typeof value === "number" ? value : (value as { rest: number }).rest;
     if (!Number.isFinite(rest)) throw new Error(`${component}.${key} is ${rest}`);
   }
 }
 /** Every value of every control of the group, as it is and at both its ends. */
-function turned(where: string, name: string, root: ArrangementRoot, bad: ReturnType<typeof failures>, only: (property: string) => boolean = () => true, racks?: ReadonlyMap<string, string>, registry = LIBRARY): void {
+function turned(where: string, name: string, root: ArrangementRoot, bad: ReturnType<typeof failures>, only: (property: string) => boolean = () => true, racks?: RackWords, registry = LIBRARY): void {
   for (const { component, slots } of controlsOf(name, root, registry)) for (const { property, kind } of slots) {
     if (!only(property)) continue;
     for (const value of new Set([kind.rest, kind.range?.min ?? kind.rest - 1, kind.range?.max ?? kind.rest + 1])) bad.try(`${where}, ${component}.${property} at ${value}`, () => comes(name, withControl(name, root, component, property, value, registry)!, racks, registry));
@@ -84,7 +84,7 @@ test("every group of the page's scenes takes any size, and any colour, of what i
   const bad = failures();
   const kinds = LIBRARY.components!;
   for (const [scene, { scene: { entities, components = {} } }] of Object.entries(SCENES)) for (const { definition } of Object.values(entities)) for (const [name, root] of Object.entries(definition.arrangements ?? {})) {
-    turned(`${scene}, ${name}`, name, root, bad, (property) => property === "fill.h" || Object.values(kinds).some(({ reach }) => reach === property), rackWords(definition.racks ?? {}, LIBRARY, { ...definition.nodes, ...definition.rules }), withNamed(LIBRARY, components));
+    turned(`${scene}, ${name}`, name, root, bad, (property) => property === "fill.h" || Object.values(kinds).some(({ reach }) => reach === property), rackWords(definition.racks ?? {}, LIBRARY, { ...definition.nodes, ...definition.rules }, rulesOfEach(definition.rules, definition.arrangements)), withNamed(LIBRARY, components));
   }
   bad.none();
 });

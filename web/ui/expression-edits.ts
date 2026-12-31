@@ -154,7 +154,8 @@ export function callOfUse(use: BehaviourUse, registry: Registry): string | undef
 /** A call as a use of the motion it names; undefined where a link cannot say it (a setting that changes from copy to copy, how near a finger is). Throws, saying why, for one that can be nothing. */
 export function useOfCall(text: string, registry: Registry): (Pick<BehaviourUse, "behaviour" | "in" | "knobs"> & { readonly out?: string }) | undefined {
   const call = parseFormula(text);
-  if (!("motion" in call)) return undefined;
+  // One of a rule each of many has is a value read, never a motion.
+  if (!("motion" in call) || call.motion === "one") return undefined;
   const behaviour = motionWords(registry).get(call.motion);
   if (behaviour === undefined) throw new Error(`there is no function "${call.motion}"`);
   const one = registry.expressions![behaviour]!;
@@ -392,7 +393,7 @@ function unsaid(value: Value, left: readonly Term[]): string | undefined {
   if (movesInside(value)) return undefined;
   for (const { factors } of left) {
     const text = factors.join(" * ");
-    const motion = motionsIn(text).find((one) => !callsOwn(value, one));
+    const motion = motionsIn(text).find((one) => one !== "one" && !callsOwn(value, one));
     if (motion !== undefined) return factors.length > 1 ? `${motion} takes only an amount here` : `${motion} cannot be played by that here`;
     if (value.at === undefined) return `${namesIn(text)[0] ?? text} is not known here`;
   }

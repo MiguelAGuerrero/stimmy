@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY } from "../src/library/index.ts";
-import { chartRef, createScene, stepScene, type SceneDefinition, type Signal } from "../src/scene/index.ts";
+import { chartRef, createScene, ofEach, stepScene, type SceneDefinition, type Signal } from "../src/scene/index.ts";
 import { BREACH, CARRY_SCENE, CORPS } from "../web/scenes/choreographed.ts";
 
 const DT = 1 / 120;
@@ -42,10 +42,10 @@ test("carry: 48 are counted, each once, and then it drops; taps bring it sooner,
 
 test("breach: it drops as a shot gets out, and not before; a door is opened once", () => {
   let out: number | undefined;
-  let was = [0, 0, 0, 0, 0];
+  let was = Array.from({ length: 60 }, () => 0);
   const drops = run("breach", BREACH, 24, (t, read) => {
-    const now = was.map((_, k) => read(`mask${k}`));
-    if (out === undefined) now.forEach((mask, k) => assert.ok(mask < 4096 && BigInt(mask) % 4096n === (BigInt(mask) | BigInt(was[k]!)), `ring ${k} at ${t}`));
+    const now = was.map((_, k) => read(ofEach("doors.open", k)));
+    if (out === undefined) now.forEach((open, k) => assert.ok(open >= was[k]!, `door ${k} at ${t}`));
     was = now;
     if (out === undefined && read("outs") > 0) out = t;
   });

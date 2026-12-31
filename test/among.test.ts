@@ -56,3 +56,10 @@ test("the most, the least, and only some: those passed over are none, and with n
   const state = once({ all: over(-9), most: over(-9, "most"), least: over(-9, "least"), some: over(0), someMost: over(0, "most"), none: over(6), noneLeast: over(6, "least") });
   assert.deepEqual(Object.values(state.nodes).map(({ output }) => output), [-3, 3, -5, -6, -1, 0, 0]);
 });
+
+test("the one at a place, and no other: none where there is no such", () => {
+  const kth = (at: number | string): Node => ({ op: "among", others: [{ x: 5 }, { x: -3 }, { x: 8 }], nodes: { more: { op: "add", a: "@x", b: 1 } }, output: "more", at });
+  const state = once({ first: kth(0), last: kth("which"), before: kth(-1), past: kth(3) }, { which: 2.0000001 });
+  assert.deepEqual(Object.values(state.nodes).map(({ output }) => output), [6, 9, 0, 0]);
+  assert.throws(() => compile(patch({ felt: kth("@x") })), /at a place/);
+});

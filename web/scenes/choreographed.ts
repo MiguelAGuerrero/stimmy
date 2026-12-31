@@ -217,103 +217,91 @@ export const CARRY_SCENE = dance("carry", {
 const [DOORS, SHOTS, VOLLEY] = [12, 4, 6];
 const RING = 196;
 const RATIO = 1.36;
-/** How far out each ring is: what a droste has them at. */
-const OUT = several(5, (k) => RING * RATIO ** (k - 4.5));
 const EDGE = 200;
 const door = (long: number, thick: number, looks: object): Made => bar(String(long), thick, { x: 0, ...looks });
-const nth = (name: string, of: string, count: number) => `pick(${of} + 1, ${several(8, (k) => (k < count ? `${name}${k}` : "0")).join(", ")})`;
-const sumOf = (parts: readonly string[]) => (parts.length === 0 ? "0" : parts.join(" + "));
+/** What the door a copy is remembers: the `i`th of the ring its parent is. */
+const its = (what: string, ring = "parent.i") => `one(doors.${what}, ${DOORS} * ${ring} + i)`;
+/** What each of `set` does that is shot: the ring it is at, on the step it gets there, and which door of it; shut, it stops there. */
+const meetsDoors = (set: string): Rules => ({
+  [`${set}.at`]: "sum((was(far, 900) < rings.out and far >= rings.out) * (rings.i + 1)) - 1",
+  [`${set}.door`]: `${DOORS} * at + floor((way - one(rings.spin, at)) * ${DOORS} + 0.5) % ${DOORS}`,
+  [`${set}.stops`]: "was(live) and at >= 0 and one(was(doors.open), door) == 0",
+  [`${set}.live`]: "(goes or (was(live) and not stops and far < 880)) and not state.settles",
+  [`${set}.out`]: `was(live) and far > ${EDGE} and was(far) <= ${EDGE}`,
+});
 export const BREACH = dance("breach", {
   bpm: 104,
   arrangements: {
     // The drop: doors, all of them open, going by.
-    rush: at(made("droste", { many: 5, size: 1500, ratio: 1.75, speed: 0, along: "poured", twist: 60, fade: 3 }, made("orbits", { many: DOORS, radius: 640, size: 200, speed: 0, along: "0.5 * poured * (1 - 2 * (i % 2))" }, door(230, 70, { scale: "open * (1 + 0.3 * thump)", angle: 90, ...coloured("fill", `floor(${nth("mine", "(parent.i % 5)", 5)} / 2 ^ i) % 2`, "i % 3 == 0") })))),
+    rush: at(made("droste", { many: 5, size: 1500, ratio: 1.75, speed: 0, along: "poured", twist: 60, fade: 3 }, made("orbits", { many: DOORS, radius: 640, size: 200, speed: 0, along: "0.5 * poured * (1 - 2 * (i % 2))" }, door(230, 70, { scale: "open * (1 + 0.3 * thump)", angle: 90, ...coloured("fill", its("yours", "(parent.i % 5)"), "i % 3 == 0") })))),
     // The rings go on, past the last that turns, to the edge of any window.
     beyond: {
       ...at(made("droste", { many: 7, size: 1160, ratio: RATIO, speed: 0, along: 0.07, twist: 0, fade: 1000 }, made("orbits", { many: DOORS, radius: "580 * (1 + 0.03 * thump)", size: 270, speed: 0, along: `(stepped / ${2 * DOORS}) * (1 - 2 * (i % 2))` }, door(236, 71, { scale: 1, ...waits(7), "stroke.l": "0.27 + 0.05 * thump" })))),
       path: { scale: (RING * RATIO ** 7) / 580 },
     },
-    rings: at(made("droste", { many: 5, size: 2 * RING, ratio: RATIO, speed: 0, along: 0.1, twist: 0, fade: 1000 }, made("orbits", { many: DOORS, radius: `${RING} * (1 - 0.3 * tight + 2.6 * open) * (1 - gone)`, size: 90, speed: 0, along: nth("spin", "i", 5) }, door(80, 24, {
-      angle: `90 * eases(floor(${nth("mask", "parent.i", 5)} / 2 ^ i) % 2, time: 0.12)`,
-      scale: `(1 - gone) * (1 + 0.1 * thump * ${nth("full", "parent.i", 5)})`,
-      fillAmount: `floor(${nth("mask", "parent.i", 5)} / 2 ^ i) % 2`,
-      ...coloured("fill", `floor(${nth("mine", "parent.i", 5)} / 2 ^ i) % 2`, `floor(${nth("blue", "parent.i", 5)} / 2 ^ i) % 2`),
-      strokeWidth: `4 * (1 - floor(${nth("mask", "parent.i", 5)} / 2 ^ i) % 2)`,
+    rings: at(made("droste", { many: 5, size: 2 * RING, ratio: RATIO, speed: 0, along: 0.1, twist: 0, fade: 1000 }, made("orbits", { many: DOORS, radius: `${RING} * (1 - 0.3 * tight + 2.6 * open) * (1 - gone)`, size: 90, speed: 0, along: "one(rings.spin, i)" }, door(80, 24, {
+      angle: `90 * eases(${its("open")}, time: 0.12)`,
+      scale: `(1 - gone) * (1 + 0.1 * thump * one(rings.full, parent.i))`,
+      fillAmount: its("open"),
+      ...coloured("fill", its("yours"), its("blue")),
+      strokeWidth: `4 * (1 - ${its("open")})`,
       ...coloured("stroke", "0"),
     })))),
-    volleys: {
-      count: 4,
-      steps: [{ set: { v: "i", flying: nth("volleyFar", "i", 4), from: nth("volleyWay", "i", 4) } }],
-      each: { six: { count: VOLLEY, steps: [{ set: { live: "floor(" + nth("volleyLive", "v", 4) + " / 2 ^ i) % 2", way: `tau * (from + i / ${VOLLEY})`, x: "flying * cos(way)", y: "flying * sin(way)", angle: "deg(way) - 180" } }], each: { tail: bar("26", 5, { opacity: "live", ...solid(THEIRS) }), shot: { kind: "disc", properties: { radius: "6 * live", ...solid(THEIRS) } } } } },
+    flung: {
+      count: 4 * VOLLEY,
+      steps: [{ set: { live: "one(flung.live, i)", flying: "one(flung.far, i)", way: "tau * one(flung.way, i)", x: "flying * cos(way)", y: "flying * sin(way)", angle: "deg(way) - 180" } }],
+      each: { tail: bar("26", 5, { opacity: "live", ...solid(THEIRS) }), shot: { kind: "disc", properties: { radius: "6 * live", ...solid(THEIRS) } } },
     },
     shots: {
       count: SHOTS,
-      steps: [{ set: { live: nth("live", "i", SHOTS), flying: nth("far", "i", SHOTS), byYou: nth("yours", "i", SHOTS), way: `tau * ${nth("way", "i", SHOTS)}`, x: "flying * cos(way)", y: "flying * sin(way)", angle: "deg(way) - 180" } }],
+      steps: [{ set: { live: "one(shots.live, i)", flying: "one(shots.far, i)", byYou: "one(shots.yours, i)", way: "tau * one(shots.way, i)", x: "flying * cos(way)", y: "flying * sin(way)", angle: "deg(way) - 180" } }],
       each: { tail: bar("min(flying, 40)", 6, { opacity: "live", ...coloured("fill", "byYou") }), shot: { kind: "disc", properties: { radius: "(7 + 3 * byYou) * live", strokeWidth: 0, ...coloured("fill", "byYou") } } },
     },
     // Where they come from, turned to where the last one went.
     middle: { count: 1, steps: [{ set: { angle: "360 * eases(aimed, time: 0.05) + 90", scale: "(1 + 0.3 * thump) * (1 - 0.8 * tight) * (1 + open)" } }], each: { it: triangle({ radius: 19, ...waits(2.6), fillAmount: "thump", ...coloured("fill", "aimedByYou") }) } },
   },
   rules: {
-    hereWay: `atan2(hereY, hereX) / ${2 * Math.PI}`,
-    owed: "taps and ticks",
+    hereWay: "atan2(hereY, hereX) / tau",
     byYou: "state.playing and (taps or (held and fourths and not ticks))",
     byBeat: "state.playing and ticks and not byYou",
     fires: "byYou or byBeat",
     serial: "was(serial) + fires",
-    slot: `serial % ${SHOTS}`,
     aimed: "keep(mix(hash(whole + 3), hereWay, byYou), fires)",
     aimedByYou: "keep(byYou, fires)",
     // As a clock's hand goes: quickly, then it is still.
-    stepped: "whole + clamp((beat - whole) * 3, 0, 1) ^ 2 * (3 - 2 * clamp((beat - whole) * 3, 0, 1))",
+    stepped: "whole + ease((beat - whole) * 3)",
     went: "clamp(stepped - was(stepped), 0, 1)",
-    ...Object.assign({}, ...OUT.map((_, k) => ({
-      [`full${k}`]: `mask${k} >= ${2 ** DOORS - 1}`,
-      [`goesOff${k}`]: `full${k} and not was(full${k}) and state.playing`,
-      [`spin${k}`]: `was(spin${k}) + went * ${(k % 2 === 0 ? 1 : -1) / DOORS} * (1 - 2 * was(full${k}))`,
-    }))),
-    ...Object.assign({}, ...several(SHOTS, (s) => ({
-      [`goes${s}`]: `fires and slot == ${s}`,
-      [`way${s}`]: `keep(aimed, goes${s})`,
-      [`yours${s}`]: `keep(byYou, goes${s})`,
-      [`far${s}`]: `min(900, was(far${s}, 900) + 3.4) * unless(goes${s})`,
-      [`live${s}`]: `(goes${s} or (was(live${s}) and not stopped${s} and far${s} < 880)) and not state.settles`,
-      [`stopped${s}`]: sumOf(OUT.map((_, k) => `stop${s}_${k}`)),
-      [`out${s}`]: `was(live${s}) and far${s} > ${EDGE} and was(far${s}) <= ${EDGE}`,
-      ...Object.assign({}, ...OUT.map((r, k) => ({
-        [`seg${s}_${k}`]: `floor((way${s} - spin${k}) * ${DOORS} + 0.5) % ${DOORS}`,
-        [`stop${s}_${k}`]: `was(live${s}) and was(far${s}, 900) < ${r} and far${s} >= ${r} and floor(was(mask${k}) / 2 ^ seg${s}_${k}) % 2 == 0`,
-      }))),
-    }))),
+    // Each ring: how far out it is, whether all its doors are open, and how far round, each the other way from the last.
+    "rings.count": "5",
+    "rings.out": `${RING} * ${RATIO} ^ (i - 4.5)`,
+    "rings.full": `sum(was(doors.open) and doors.ring == i) >= ${DOORS}`,
+    "rings.goesOff": "starts(full) and state.playing",
+    "rings.spin": `was(spin) + went * (1 - 2 * (i % 2)) / ${DOORS} * (1 - 2 * was(full))`,
+    // Each shot: when it is let go, which way, and how far it is.
+    "shots.goes": "fires and serial % shots.count == i",
+    "shots.way": "keep(aimed, goes)",
+    "shots.yours": "keep(byYou, goes)",
+    "shots.far": "min(900, was(far, 900) + 3.4) * unless(goes)",
+    ...meetsDoors("shots"),
     // A ring that goes off: six from it, each until a door that is shut.
-    ...Object.assign({}, ...several(4, (v) => ({
-      [`volleyWay${v}`]: `keep(spin${v}, goesOff${v})`,
-      [`volleyFar${v}`]: `min(900, was(volleyFar${v}, 900) + 3.4) * unless(goesOff${v}) + ${OUT[v]} * goesOff${v}`,
-      [`volleyLive${v}`]: sumOf(several(VOLLEY, (j) => `vLive${v}_${j} * ${2 ** j}`)),
-      ...Object.assign({}, ...several(VOLLEY, (j) => ({
-        [`vLive${v}_${j}`]: `(goesOff${v} or (was(vLive${v}_${j}) and not (${sumOf(several(4 - v, (n) => `vStop${v}_${j}_${v + 1 + n}`))}) and volleyFar${v} < 880)) and not state.settles`,
-        ...Object.assign({}, ...several(4 - v, (n) => {
-          const k = v + 1 + n;
-          return {
-            [`vSeg${v}_${j}_${k}`]: `floor((volleyWay${v} + ${j / VOLLEY} - spin${k}) * ${DOORS} + 0.5) % ${DOORS}`,
-            [`vStop${v}_${j}_${k}`]: `was(vLive${v}_${j}) and was(volleyFar${v}, 900) < ${OUT[k]} and volleyFar${v} >= ${OUT[k]} and floor(was(mask${k}) / 2 ^ vSeg${v}_${j}_${k}) % 2 == 0`,
-          };
-        })),
-      }))),
-    }))),
-    ...Object.assign({}, ...OUT.map((_, k) => {
-      const shots = several(SHOTS, (s) => [`stop${s}_${k}`, `2 ^ seg${s}_${k}`, `yours${s}`] as const);
-      const volley = several(Math.min(k, 4), (v) => several(VOLLEY, (j) => `vStop${v}_${j}_${k} * 2 ^ vSeg${v}_${j}_${k}`)).flat();
-      return {
-        [`mask${k}`]: `(was(mask${k}) + ${sumOf([...shots.map(([stop, bit]) => `${stop} * ${bit}`), ...volley])}) * unless(begins)`,
-        [`mine${k}`]: `(was(mine${k}) + ${sumOf(shots.map(([stop, bit, yours]) => `${stop} * ${bit} * ${yours}`))}) * unless(begins)`,
-        [`blue${k}`]: `(was(blue${k}) + ${sumOf(volley)}) * unless(begins)`,
-      };
-    })),
-    outs: sumOf([...several(SHOTS, (s) => `out${s}`), ...several(4, (v) => `(volleyLive${v} > 0 and volleyFar${v} > ${EDGE} and was(volleyFar${v}, 900) <= ${EDGE})`)]),
+    "flung.ring": `floor(i / ${VOLLEY})`,
+    "flung.goes": "one(rings.goesOff, ring)",
+    "flung.way": `keep(one(rings.spin, ring) + i / ${VOLLEY}, goes)`,
+    "flung.far": "min(900, was(far, 900) + 3.4) * unless(goes) + one(rings.out, ring) * goes",
+    ...meetsDoors("flung"),
+    // Each door, ring after ring: whether it is open, by whose shot.
+    "doors.count": String(5 * DOORS),
+    "doors.ring": `floor(i / ${DOORS})`,
+    "doors.shot": "sum(shots.stops and shots.door == i) > 0",
+    "doors.blown": "sum(flung.stops and flung.door == i) > 0",
+    "doors.open": "(was(open) or shot or blown) and not begins",
+    "doors.yours": "(was(yours) or sum((shots.stops and shots.door == i) * shots.yours) > 0) and not begins",
+    "doors.blue": "(was(blue) or blown) and not begins",
+    "doors.opens": "starts(open)",
+    outs: "sum(shots.out) + sum(flung.out)",
     full: "(was(full) or outs > 0) and state.playing",
-    opened: sumOf(OUT.flatMap((_, k) => [`(mask${k} != was(mask${k}))`])),
-    openedAt: `keep(${OUT.map((_, k) => `${k} * (mask${k} != was(mask${k}))`).join(" + ")}, opened > 0)`,
+    opened: "sum(doors.opens)",
+    openedAt: "keep(most(doors.ring * doors.opens), opened > 0)",
     answers: "(opened > 0 and state.playing) or (state.drop and fourths and not ticks)",
     theirNote: scaleOf("mix(3 + 2 * openedAt, floor(12 * hash(quarter)), state.drop)"),
     poured: "was(poured) + 0.0018 * open * (1 + thump)",

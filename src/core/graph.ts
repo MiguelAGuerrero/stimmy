@@ -176,6 +176,8 @@ export interface AmongNode {
   readonly output: Ref;
   /** Only the others for which this is not 0 count; the rest of `nodes` is not worked out for one passed over. */
   readonly only?: Ref;
+  /** Only the one of `others` at this place, from 0, to the nearest whole, and no other gone through: none where there is no such. It is read from outside. */
+  readonly at?: Ref;
   /** The most, or the least, any came to, rather than all of it added up. Of none, 0. */
   readonly fold?: "most" | "least";
 }
@@ -288,6 +290,7 @@ export interface CompiledAmong {
   readonly output: Source;
   readonly fold: AmongNode["fold"];
   readonly only?: Source;
+  readonly at?: Source;
 }
 
 export interface CompiledNode {
@@ -370,7 +373,7 @@ function refsOf(node: Node): Record<string, Ref> {
       node.others.forEach((other, k) => {
         if (k !== node.self) for (const [name, ref] of Object.entries(other)) refs[`${k} ${name}`] = ref;
       });
-      for (const ref of [...Object.values(node.nodes).flatMap((inner) => Object.values(refsOf(inner))), node.output, ...(node.only === undefined ? [] : [node.only])]) {
+      for (const ref of [...Object.values(node.nodes).flatMap((inner) => Object.values(refsOf(inner))), node.output, ...(node.only === undefined ? [] : [node.only]), ...(node.at === undefined ? [] : [node.at])]) {
         if (typeof ref === "string" && !ref.startsWith("@") && !Object.hasOwn(node.nodes, ref)) refs[`of ${ref}`] = ref;
       }
       return refs;
@@ -414,6 +417,7 @@ export function renameRefs(node: Node, rename: (ref: string) => Ref): Node {
       nodes: Object.fromEntries(Object.entries(node.nodes).map(([id, n]) => [id, renameFields(n, inner)])),
       output: inner(node.output),
       ...(node.only === undefined ? {} : { only: inner(node.only) }),
+      ...(node.at === undefined ? {} : { at: one(node.at) }),
     };
   }
   if (node.op === "log") return { ...node, from: node.from.map(({ when, gives }) => ({ when: one(when), gives: Object.fromEntries(Object.entries(gives).map(([name, ref]) => [name, one(ref)])) })) };
@@ -659,6 +663,7 @@ export function* compiling(patch: Patch): Pieces<Compiled> {
     const log = node.log === undefined ? undefined : nodes.get(node.log);
     if (node.log !== undefined && log?.op !== "log") throw new Error(`Among "${id}" reads "${node.log}", which is not a log`);
     if (log !== undefined && node.others.length > 0) throw new Error(`Among "${id}" has both a log and others`);
+    if (node.at !== undefined && (node.self !== undefined || typeof node.at === "string" && (node.at.startsWith("@") || Object.hasOwn(node.nodes, node.at)))) throw new Error(`Among "${id}" asks for the one at a place, which is of all of them and read from outside`);
     const names = log?.op === "log" ? ["ago", ...log.keeps] : Object.keys(node.others[0] ?? {});
     const all = node.others.map((other, k) => {
       if (Object.keys(other).length !== names.length || names.some((name) => !Object.hasOwn(other, name))) throw new Error(`Among "${id}": other ${k} does not give what the first does`);
@@ -682,7 +687,7 @@ export function* compiling(patch: Patch): Pieces<Compiled> {
       const inner = node.nodes[name] as Memoryless;
       return { node: inner, sources: sourcesOf(inner, resolve), slot: index.get(name)! };
     });
-    return { fields: node.others.length === 0 && log === undefined ? 0 : names.length, ...(node.log === undefined ? {} : { log: node.log }), others: all.filter((_, k) => k !== node.self), steps, output: resolve(node.output), fold: node.fold, ...(node.only === undefined ? {} : { only: resolve(node.only) }) };
+    return { fields: node.others.length === 0 && log === undefined ? 0 : names.length, ...(node.log === undefined ? {} : { log: node.log }), others: all.filter((_, k) => k !== node.self), steps, output: resolve(node.output), fold: node.fold, ...(node.only === undefined ? {} : { only: resolve(node.only) }), ...(node.at === undefined ? {} : { at: resolveOuter(node.at) }) };
   };
 
   for (const [id, node] of nodes) {

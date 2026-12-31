@@ -67,6 +67,7 @@ export function amongLoop(among: CompiledAmong): AmongLoop {
   }
   const output = slot(among.output);
   const only = among.only === undefined ? -1 : slot(among.only);
+  const place = among.at === undefined ? -1 : slot(among.at);
   const values = new Float64Array(at + outers.length + 1);
   const work = (rows: Int32Array): void => {
     for (let k = 0; k < rows.length; k += 5) {
@@ -104,9 +105,11 @@ export function amongLoop(among: CompiledAmong): AmongLoop {
     outers, values, at,
     run(count, give) {
       if (count === 0) return 0;
+      const one = place < 0 ? 0 : Math.floor(values[place]! + 0.5);
+      if (!(one >= 0 && one < count)) return 0;
       work(before);
       let [so, many] = [0, 0];
-      for (let k = 0; k < count; k++) {
+      for (let k = one, end = place < 0 ? count : one + 1; k < end; k++) {
         give(k, values);
         if (only >= 0) {
           work(asking);

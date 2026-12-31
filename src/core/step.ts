@@ -283,7 +283,7 @@ function stepNode(entry: CompiledNode, state: State, inputs: Readonly<Record<str
       break;
     }
     case "among": {
-      const { fields, log, steps, output, fold, only } = entry.among!;
+      const { fields, log, steps, output, fold, only, at } = entry.among!;
       const kept = log === undefined ? [] : state.nodes[log]!.kept!;
       // Each of what a log keeps as numbers: how long ago, then what was so.
       const others = log === undefined ? entry.among!.others : Array.from({ length: kept.length / fields }, (_, k) =>
@@ -291,7 +291,8 @@ function stepNode(entry: CompiledNode, state: State, inputs: Readonly<Record<str
       const scratch: number[] = [];
       let sum = 0;
       let many = 0;
-      for (const other of others) {
+      const place = at === undefined ? undefined : Math.floor(read(at, state, inputs) + 0.5);
+      for (const other of place === undefined ? others : others.slice(Math.max(0, place), Math.max(0, place + 1))) {
         const here = (source: Source): number =>
           source.kind === "theirs" ? read(other[source.index]!, state, inputs)
           : source.kind === "local" ? scratch[source.index]!

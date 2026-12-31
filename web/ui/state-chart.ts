@@ -31,7 +31,7 @@
 //
 // It is kept between renders: the panel is drawn afresh, the diagram glides.
 
-import { chartsOf, componentKind, isUnseen, CHART_OVER, chartAt, chartRef, controlsOf, countWord, copyCentres, copyScope, componentProperties, foundFrom, formulaOf, formulaRef, inputOf, isArrangement, isMeeting, machineRef, mainChart, MANY, meetingBy, metBy, MOVING, memoryOf, memoryRead, OFF, ownOf, ownRefs, pathName, readByLine, refOf, ruleWord, SECTIONS, shareRef, statesInside, timesOf, type BehaviourMove, type BehaviourUse, type Chart, type ChartArrow, type ChartState, type Condition, type Meeting, type EntityDefinition, type Fold, type PropertySection, type Reader, type Reading, type Registry, type Scope, type Selector } from "../../src/scene/index.ts";
+import { chartsOf, componentKind, isUnseen, CHART_OVER, chartAt, chartRef, controlsOf, countWord, copyCentres, copyScope, componentProperties, foundFrom, formulaOf, formulaRef, inputOf, isArrangement, isMeeting, machineRef, mainChart, MANY, meetingBy, metBy, MOVING, memoryOf, memoryRead, OFF, ownOf, ownRefs, pathName, refOf, rulesOfEach, ruleWord, SECTIONS, shareRef, statesInside, timesOf, type BehaviourMove, type BehaviourUse, type Chart, type ChartArrow, type ChartState, type Condition, type Meeting, type EntityDefinition, type Fold, type PropertySection, type Reader, type Reading, type Registry, type Scope, type Selector } from "../../src/scene/index.ts";
 import { dropMachine, keepMachine, keptMachines } from "../kept-machines.ts";
 import { amountOf, boundsOf, calledOf, chartOf, countedOf, distinct, fromCounted, joined, portable, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, readingFrom, recipeFits, RECIPES, rectOf, runOf, selectorsFor, sideShown, sourceOf, toCounted, triggersFor, countOf, forGroup, isCount, lineAt, withLooks, type RecipeInputs, type Trigger, withCalled, withCopied, withMoved, withoutArrow, withoutChartState, wordsAt, type Counted, type Points, type Rect } from "./chart-edits.ts";
 import { partLabel } from "./compose.ts";
@@ -46,7 +46,7 @@ import { MEMORIES } from "./history.ts";
 import type { ShownValue } from "./measures.ts";
 import { reveal } from "./shell.ts";
 import { numberControl, type Scale } from "./number.ts";
-import { freshRule, refusedLine, stateCalled, withoutRule, withRule, withRuleCalled } from "./rule-edits.ts";
+import { freshRule, readBy, refusedLine, setOf, stateCalled, withBegun, withoutRule, withRule, withRuleCalled } from "./rule-edits.ts";
 import { heldAt, type Held } from "./state-lens.ts";
 
 /** A state or an arrow gone into, as the States view's level: "chart:s3". */
@@ -1124,9 +1124,16 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   const isRule = (name: string) => Object.hasOwn(definition().rules ?? {}, name);
   /** The rule whose line is shown, where what the arrow reads was gone behind; and the way back from it. */
   let behind: string[] = [];
+  /** Another was just gone into, or back to: it is shown from its top. */
+  let turned = false;
   /** What a word of a rule's line is now. */
   const wordNow = (word: string): number | undefined => countWord(word, definition().arrangements) ?? hooks.now(isRule(word) ? word : ruleWord(word, chartsOf(definition()), hooks.registry.senses) ?? word);
   const numberSaid = (value: number | undefined) => (value === undefined || !Number.isFinite(value) ? "" : String(+value.toFixed(Math.abs(value) >= 10 ? 0 : 2)).replace("-", "\u2212"));
+  /** What each of many has of its own now, in a few words: how many of them it is so of, each where they are few, or from the least to the most. */
+  const eachSaid = (values: readonly number[]): string =>
+    values.every((value) => value === 0 || value === 1) ? `${values.filter((value) => value === 1).length} of ${values.length}`
+      : values.length <= 4 ? values.map(numberSaid).join(" ")
+      : `${numberSaid(Math.min(...values))} to ${numberSaid(Math.max(...values))}`;
   /** The rule `name` as it is written, and under it what its line reads, each with what it is now: a rule among them is gone into. */
   const ruleRows = (name: string, open_: (name: string) => void, taken: () => void): HTMLElement[] => {
     const put = (next: EntityDefinition | string): boolean => {
@@ -1135,13 +1142,21 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     };
     const live_ = (word: string, on_: HTMLElement) => {
       const is = el("b", "rule-now");
+      const nodes = rulesOfEach(definition().rules, definition().arrangements).get(word);
       live.push(() => {
+        if (nodes !== undefined) {
+          const values = nodes.map((node) => hooks.now(node) ?? 0);
+          is.textContent = eachSaid(values);
+          return void on_.classList.toggle("yes", values.some((value) => value !== 0));
+        }
         const value = wordNow(word);
         is.textContent = numberSaid(value);
         on_.classList.toggle("yes", value !== undefined && value !== 0);
       });
       return is;
     };
+    if (turned) requestAnimationFrame(() => reveal(head));
+    turned = false;
     const line = definition().rules![name]!;
     const field = (label: string, value: string, className: string, keep: (typed: string) => boolean) => {
       const it = el("input", className);
@@ -1159,13 +1174,16 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     head.append(
       ...(behind.length === 0 ? [] : [button("chart-bin back", "Back", () => {
         behind = behind.slice(0, -1);
+        turned = true;
         renderPanel();
       }, icon("back"))]),
       el("b", "", name),
       field(`What ${name} is`, line, "formula-field", (typed) => {
-        const refused = refusedLine(definition(), name, typed, hooks.registry, hooks.isInput);
+        // One of each of many it reads that is not there yet is begun, to be gone into and written.
+        const begun = withBegun(definition(), name, typed);
+        const refused = refusedLine(begun, name, typed, hooks.registry, hooks.isInput);
         if (refused !== undefined) return hooks.say(refused), false;
-        return put(withRule(definition(), name, typed));
+        return put(withRule(begun, name, typed));
       }),
       live_(name, head));
     const foot = el("div", "rule-row head", field("Name", name, "chart-name", (typed) => {
@@ -1177,7 +1195,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
       if (typeof next !== "string") taken();
       put(next);
     }));
-    return [head, ...readByLine(line).filter((word) => word !== name).map((word) => {
+    return [head, ...readBy(definition(), name, line).filter((word) => word !== name).map((word) => {
       const its = definition().rules?.[word];
       const row = its === undefined ? el("div", "rule-row") : button("rule-row", undefined, () => open_(word));
       row.append(el("b", "", word), el("small", "", its ?? ""), live_(word, row), ...(its === undefined ? [] : [icon("chev")]));
@@ -1438,7 +1456,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
       }
     } else if (now === "Rules") {
       // Those the arrows read first: each a thing that is so, rather than what it is worked out from.
-      const names = Object.keys(definition().rules ?? {});
+      const names = Object.keys(definition().rules ?? {}).filter((name) => setOf(definition(), name) === undefined);
       // Of the whole, whoever else was read before.
       finds = undefined;
       const read = new Set(Object.values(chartsOf(definition())).flatMap((one) => Object.values(one.arrows).flatMap(({ when }) => when.map((it) => it.read))));
@@ -1532,6 +1550,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
       const at_ = behind.at(-1);
       return [parts[0]!, el("div", "rule-rows", ...ruleRows(at_ !== undefined && isRule(at_) ? at_ : reading, (name) => {
         behind = [...behind, name];
+        turned = true;
         renderPanel();
       }, () => {
         if (at_ !== undefined) behind = behind.slice(0, -1);

@@ -89,12 +89,14 @@ export function playerFor(registry: Registry, root: string, emit: Emit): Play {
   };
 }
 
+/** What a word reads on the entity: a node, or, of a rule each of many has (rules.ts), theirs, first to last. */
+export type RackWords = ReadonlyMap<string, string | readonly string[]>;
 /**
  * The motions linked on an entity, by the words a formula reads them by: each output, the first by the name alone. And
  * `nodes`, the entity's own, by theirs, where one is a word and no motion has it: read a step late, as a motion is.
  */
-export function rackWords(racks: Readonly<Record<string, RackDefinition>>, registry: Registry, nodes: Readonly<Record<string, unknown>> = {}): ReadonlyMap<string, string> {
-  const out = new Map<string, string>();
+export function rackWords(racks: Readonly<Record<string, RackDefinition>>, registry: Registry, nodes: Readonly<Record<string, unknown>> = {}, each: ReadonlyMap<string, readonly string[]> = new Map()): RackWords {
+  const out = new Map<string, string | readonly string[]>();
   for (const [name, rack] of Object.entries(racks)) {
     if (!isBehaviour(rack)) continue;
     Object.keys(registry.expressions?.[rack.behaviour]?.outputs ?? {}).forEach((output, k) => {
@@ -102,5 +104,6 @@ export function rackWords(racks: Readonly<Record<string, RackDefinition>>, regis
     });
   }
   for (const name of Object.keys(nodes)) if (/^[A-Za-z_]\w*$/.test(name) && !out.has(name)) out.set(name, name);
+  for (const [name, all] of each) out.set(name, all);
   return out;
 }

@@ -28,12 +28,24 @@
 //   count(x, again)        how often x has started since `again` was last not 0
 //   toward(x, seconds, first)  x, eased after over about so many seconds
 //
+// A rule may be one that each of many has, "shots.far": as many as the group
+// so called has copies, or as a rule "shots.count" says. Its line is each's
+// own: `i` is which it is, from 0, and a plain name another of its own first
+// (`was(far)`). From anywhere, all of them are read by
+//
+//   sum(shots.live)        added up; most( ) and least( ), the most and least
+//   sum(shots.live and shots.at == i)   worked out for each: `shots.` is theirs,
+//                          anything else, `i` too, that of what asks; shots.i is
+//                          which of them, was(shots.far) theirs a step ago
+//   one(shots.far, k)      that of the kth: what a copy reads too, one(shots.far, i)
+//
 // and unless(x), 1 where x is 0; ease(x), 0 to 1, slow at both ends; and sin,
 // cos, sqrt, atan2 and hash, as a formula does.
 
+import type { AmongNode } from "../core/index.ts";
 import { BEATS } from "./beat.ts";
 import { chartRef, type Chart } from "./chart.ts";
-import { parseFormula, type Expr } from "./formula.ts";
+import { CONSTANTS, parseFormula, partsOf, type Expr } from "./formula.ts";
 import type { NodeDefinition } from "./entity.ts";
 import { asWord } from "./motions.ts";
 import { SENSES, type SensesDefinition } from "./senses.ts";
@@ -44,20 +56,28 @@ type From = string | number;
 type Nodes = Record<string, NodeDefinition>;
 const LONG = 100;
 /** The functions a line may call that remember, with what each takes: what an editor offers. */
-export const RULE_FUNCTIONS = { was: 1, keep: 2, since: 1, starts: 1, each: 1, count: 2, toward: 2, unless: 1, ease: 1 } as const;
+export const RULE_FUNCTIONS = { was: 1, keep: 2, since: 1, starts: 1, each: 1, count: 2, toward: 2, unless: 1, ease: 1, one: 2 } as const;
 
 /** What the nodes a word needs are called, whichever lines read it. */
 const SENSE = "~rule ";
 const STATE = "state.";
 
-/** Nodes from `lines`, each a formula of the others, of inputs, and of what `word` says a name is, if not itself. */
-export function linesWritten(lines: Rules, word: (name: string) => From | undefined): Nodes {
+/** What of a line remembers: worked out once, never for each of many. */
+const REMEMBERS = new Set(["was", "keep", "since", "starts", "each", "count", "toward"]);
+const argsOf = (e: Expr): readonly Expr[] => ("motion" in e ? e.args : partsOf(e));
+/** The value each of many has: the nodes, first to last. */
+type Many = (name: string) => readonly From[] | undefined;
+
+/** Nodes from `lines`, each a formula of the others, of inputs, and of what `word` says a name is, if not itself; `many`, what a name is where each of many has one. */
+export function linesWritten(lines: Rules, word: (name: string) => From | undefined, many: Many = () => undefined): Nodes {
   const nodes: Nodes = {};
   for (const [name, line] of Object.entries(lines)) {
     let parts = 0;
+    /** Where nodes go: among the entity's, or inside what is worked out for each of many. */
+    let sink = nodes;
     const node = (definition: NodeDefinition): string => {
       const id = `${name} part ${++parts}`;
-      nodes[id] = definition;
+      sink[id] = definition;
       return id;
     };
     const both = (op: "add" | "multiply" | "divide", a: From, b: From) => node({ op, a, b });
@@ -112,7 +132,61 @@ export function linesWritten(lines: Rules, word: (name: string) => From | undefi
         return both("multiply", both("multiply", t, t), less(3, both("multiply", 2, t)));
       },
     };
-    const walk = (e: Expr): From => {
+    const isTheirs = (e: Expr): boolean => ("name" in e ? many(e.name) !== undefined : argsOf(e).some(isTheirs));
+    /** `e` for each of many, added up, or the most or least it comes to; of the `which`th alone, where that is said. */
+    const over = (fold: string, e: Expr, which?: Expr): From => {
+      const fields: Record<string, readonly From[]> = {};
+      const inner: Nodes = {};
+      const theirs = (e: Expr): From => {
+        if (!isTheirs(e)) {
+          const was = sink;
+          sink = nodes;
+          const out = walk(e);
+          sink = was;
+          return out;
+        }
+        const [only] = argsOf(e);
+        const before = "motion" in e && e.motion === "was" && only !== undefined && "name" in only;
+        if ("name" in e || before) {
+          const its = "name" in e ? e.name : (only as { readonly name: string }).name;
+          const key = before ? `was ${its}` : its;
+          fields[key] ??= many(its)!.map((ref) => {
+            if (!before || typeof ref === "number") return ref;
+            // One for all that ask.
+            nodes[`${ref} was`] ??= { op: "previous", x: ref, initial: 0 };
+            return `${ref} was`;
+          });
+          return `@${key}`;
+        }
+        const called = "motion" in e ? e.motion : "call" in e ? e.call : "";
+        if (REMEMBERS.has(called)) throw new Error(`"${name}" asks ${called} for each of many: only was, of one of their values, is known there`);
+        return worked(e, theirs);
+      };
+      sink = inner;
+      if (which !== undefined && isTheirs(which)) throw new Error(`"${name}": which of them is not itself of each of many`);
+      sink = nodes;
+      const at = which === undefined ? undefined : walk(which);
+      sink = inner;
+      // Where what is first in it is 0, so is all of it: the rest is not worked out.
+      const gate = which === undefined && fold === "sum" && "op" in e && (e.op === "*" || e.op === "and") ? theirs(e.a) : undefined;
+      const output = theirs(e);
+      const size = Math.max(0, ...Object.values(fields).map((all) => all.length));
+      if (Object.values(fields).some((all) => all.length !== size)) throw new Error(`"${name}" asks two sets at once, which are not as many`);
+      sink = nodes;
+      if (Object.keys(fields).length === 0) throw new Error(`"${name}" asks ${which === undefined ? fold : "one"} of what is not of each of many`);
+      if (size === 0) return 0;
+      return node({
+        op: "among",
+        others: Array.from({ length: size }, (_, k) => Object.fromEntries(Object.entries(fields).map(([key, all]) => [key, all[k]!]))),
+        nodes: inner as AmongNode["nodes"],
+        output,
+        ...(gate === undefined ? {} : { only: gate }),
+        ...(at === undefined ? {} : { at }),
+        ...(fold === "sum" ? {} : { fold: fold as "most" | "least" }),
+      });
+    };
+    /** What `e` comes to, what it is made of worked out by `walk`. */
+    const worked = (e: Expr, walk: (e: Expr) => From): From => {
       if ("num" in e) return e.num;
       if ("name" in e) return word(e.name) ?? e.name;
       if ("neg" in e) return "num" in e.neg ? -e.neg.num : both("multiply", walk(e.neg), -1);
@@ -135,6 +209,18 @@ export function linesWritten(lines: Rules, word: (name: string) => From | undefi
       const call = Object.hasOwn(calls, called) ? calls[called] : undefined;
       if (call === undefined) throw new Error(`"${name}" calls "${called}", which a line cannot`);
       return call(...e.args.map(walk));
+    };
+    const walk = (e: Expr): From => {
+      if ("name" in e && many(e.name) !== undefined) throw new Error(`each has its own ${e.name}: sum(${e.name}), or one(${e.name}, 0)`);
+      const called = "motion" in e ? e.motion : "call" in e ? e.call : "";
+      if (called === "one") {
+        const [what, which] = argsOf(e);
+        if (what === undefined || which === undefined) throw new Error(`"${name}": one takes what, and which of them`);
+        if ("num" in which && "name" in what) return many(what.name)?.[which.num] ?? 0;
+        return over("sum", what, which);
+      }
+      if (called === "sum" || called === "most" || called === "least") return over(called, argsOf(e)[0]!);
+      return worked(e, walk);
     };
     const from = walk(parseFormula(line));
     // The last of its parts is the line itself, unless it reads itself.
@@ -190,6 +276,34 @@ export function ruleWord(name: string, charts: Charts | undefined, senses: Sense
   return id !== undefined ? chartRef(on!, id) : called === "beats" ? `${SENSE}state.beats` : undefined;
 }
 
+/** The node of the `i`th's own of a rule each of many has. */
+export const ofEach = (rule: string, i: number): string => `${rule} ${i}`;
+/** The most there may be of what has rules of its own. */
+const MOST_OF = 200;
+/** The rules each of many has, by the word they are read by: the node of each, first to last. */
+export function rulesOfEach(rules: Rules | undefined, arrangements: Arrangements | undefined): ReadonlyMap<string, readonly string[]> {
+  if (rules === undefined) return new Map();
+  const sizes = eachOf(rules, arrangements);
+  return new Map(Object.keys(rules).flatMap((name): [string, string[]][] => {
+    const [set, its] = name.split(".");
+    const size = its === undefined || its === "count" ? undefined : sizes.get(set!);
+    return size === undefined ? [] : [[name, Array.from({ length: size }, (_, k) => ofEach(name, k))]];
+  }));
+}
+/** What has rules of its own, each of many, and how many it is: as a rule says ("doors.count"), or the group so called; none where that is gone, or was never. */
+export function eachOf(rules: Rules, arrangements: Arrangements | undefined): ReadonlyMap<string, number> {
+  const out = new Map<string, number>();
+  for (const name of Object.keys(rules)) {
+    const [, set, its] = /^(\w+)\.(\w+)$/.exec(name) ?? [];
+    if (set === undefined || its === "count" || out.has(set)) continue;
+    const said = rules[`${set}${COUNT}`];
+    const size = said === undefined ? countWord(`${set}${COUNT}`, arrangements) : Number(said);
+    if (size !== undefined && (!Number.isInteger(size) || size < 1 || size > MOST_OF)) throw new Error(`${set}.count is a whole number, 1 to ${MOST_OF}`);
+    out.set(set, size ?? 0);
+  }
+  return out;
+}
+
 const made = new WeakMap<Rules, { readonly on: string | undefined; readonly chart: Chart | undefined; readonly senses: SensesDefinition | undefined; readonly arrangements: Arrangements | undefined; readonly nodes: Readonly<Nodes> }>();
 /** The nodes an entity's rules are, those its words need among them. */
 export function rulesWritten(rules: Rules, charts: Charts | undefined, senses: SensesDefinition | undefined, arrangements?: Arrangements): Readonly<Nodes> {
@@ -205,17 +319,35 @@ export function rulesWritten(rules: Rules, charts: Charts | undefined, senses: S
     }
     return id;
   };
-  const nodes = linesWritten(rules, (name) => {
+  const word = (name: string): From | undefined => {
     if (Object.hasOwn(rules, name)) return undefined;
-    const many = countWord(name, arrangements);
-    if (many !== undefined) return many;
+    if (Object.hasOwn(CONSTANTS, name)) return CONSTANTS[name];
+    const copies = countWord(name, arrangements);
+    if (copies !== undefined) return copies;
     const ref = ruleWord(name, charts, senses);
     if (ref === `${SENSE}state.beats`) {
       if (!Object.hasOwn(extra, ref)) Object.assign(extra, linesOfState(on ?? "", outermost(chart)));
     } else if (ref?.startsWith(SENSE) === true) sense(ref.slice(SENSE.length));
     else if (ref === undefined && name.startsWith(STATE)) throw new Error(`there is no state "${name.slice(STATE.length)}"`);
     return ref;
-  });
+  };
+  const each = eachOf(rules, arrangements);
+  const many: Many = (name) => {
+    const [, set, its] = /^(\w+)\.(\w+)$/.exec(name) ?? [];
+    const size = set === undefined ? undefined : each.get(set);
+    return size === undefined || its === "count" ? undefined : its === "i" ? Array.from({ length: size }, (_, k) => k) : Object.hasOwn(rules, name) ? Array.from({ length: size }, (_, k) => ofEach(name, k)) : undefined;
+  };
+  const nodes: Nodes = {};
+  const whole: Record<string, string> = {};
+  for (const [name, line] of Object.entries(rules)) {
+    const size = many(name)?.length;
+    if (size === undefined) whole[name] = line;
+    else for (let i = 0; i < size; i++) Object.assign(nodes, linesWritten({ [ofEach(name, i)]: line }, (read) => {
+      const own = `${name.split(".")[0]}.${read}`;
+      return read === "i" ? i : many(own) !== undefined ? ofEach(own, i) : word(read);
+    }, many));
+  }
+  Object.assign(nodes, linesWritten(whole, word, many));
   const all = { ...extra, ...nodes };
   made.set(rules, { on, chart, senses, arrangements, nodes: all });
   return all;
