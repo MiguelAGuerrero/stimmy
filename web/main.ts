@@ -4304,6 +4304,10 @@ const stateChart = createStateChart({
     const word = wordOf(input);
     return word === undefined || word.shape === "direction" ? [] : [{ input, label: word.label, moment: word.shape === "moment" }];
   }),
+  beat: () => inputNames().find((input) => {
+    const beat = wordOf(input)?.beat;
+    return beat !== undefined && "every" in beat && beat.every === 1;
+  }),
   formulas: formulaValues,
   now: (name) => {
     const { nodes, values } = world.entities[selected]!.state;

@@ -11,7 +11,8 @@
 //                 the shapes it moves, a chip each, lit as they do; and last
 //                 the sounds that play in any
 //   an arrow      what it waits for, a chip each. The drawer's views are its
-//                 own while it is open (`views`): Input, then those a thing
+//                 own while it is open (`views`): When, what is waited for most
+//                 as one would say it (`triggersFor`), Input, then those a thing
 //                 has, then States and Time, each with the tiles that view
 //                 has. The one touched is what is waited for, and under them
 //                 its slider sets the line. Under a number, its last ten
@@ -30,13 +31,13 @@
 //
 // It is kept between renders: the panel is drawn afresh, the diagram glides.
 
-import { chartsOf, componentKind, isUnseen, CHART_OVER, chartAt, chartRef, controlsOf, copyCentres, copyScope, componentProperties, foundFrom, formulaOf, formulaRef, inputOf, isArrangement, isMeeting, machineRef, MANY, meetingBy, metBy, MOVING, memoryOf, memoryRead, OFF, ownOf, ownRefs, pathName, refOf, SECTIONS, shareRef, statesInside, type BehaviourMove, type BehaviourUse, type Chart, type ChartArrow, type ChartState, type Condition, type Meeting, type EntityDefinition, type Fold, type PropertySection, type Reader, type Reading, type Registry, type Scope, type Selector } from "../../src/scene/index.ts";
+import { chartsOf, componentKind, isUnseen, CHART_OVER, chartAt, chartRef, controlsOf, copyCentres, copyScope, componentProperties, foundFrom, formulaOf, formulaRef, inputOf, isArrangement, isMeeting, machineRef, MANY, meetingBy, metBy, MOVING, memoryOf, memoryRead, OFF, ownOf, ownRefs, pathName, refOf, SECTIONS, shareRef, statesInside, timesOf, type BehaviourMove, type BehaviourUse, type Chart, type ChartArrow, type ChartState, type Condition, type Meeting, type EntityDefinition, type Fold, type PropertySection, type Reader, type Reading, type Registry, type Scope, type Selector } from "../../src/scene/index.ts";
 import { dropMachine, keepMachine, keptMachines } from "../kept-machines.ts";
-import { amountOf, boundsOf, calledOf, chartOf, countedOf, distinct, fromCounted, joined, portable, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, readingFrom, recipeFits, RECIPES, rectOf, runOf, selectorsFor, sideShown, sourceOf, toCounted, withCalled, withCopied, withMoved, withoutArrow, withoutChartState, wordsAt, type Counted, type Points, type Rect } from "./chart-edits.ts";
+import { amountOf, boundsOf, calledOf, chartOf, countedOf, distinct, fromCounted, joined, portable, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, readingFrom, recipeFits, RECIPES, rectOf, runOf, selectorsFor, sideShown, sourceOf, toCounted, triggersFor, countOf, forGroup, isCount, lineAt, withLooks, type RecipeInputs, type Trigger, withCalled, withCopied, withMoved, withoutArrow, withoutChartState, wordsAt, type Counted, type Points, type Rect } from "./chart-edits.ts";
 import { partLabel } from "./compose.ts";
 import { el } from "./dom.ts";
 import { emptyView } from "./empty-view.ts";
-import { oklchToHex } from "../render/colour.ts";
+import { hexToOklch, oklchToHex } from "../render/colour.ts";
 import type { Knob } from "./entity-graph.ts";
 import { alike, drivenBy } from "./drives.ts";
 import { componentIcon, icon, type IconName } from "./icons.ts";
@@ -97,6 +98,8 @@ export interface ChartHooks {
   /** The inputs of a tap and a hold, and what they are called. */
   readonly tap: () => { readonly input: string; readonly label: string } | undefined;
   readonly hold: () => { readonly input: string; readonly label: string } | undefined;
+  /** The input that comes on every beat of the scene. */
+  readonly beat: () => string | undefined;
   /** What a node, a property or an input of the entity is now. */
   readonly now: (name: string) => number | undefined;
   /** Every input the scene has, those of a tap and a hold first: what it is called, and whether it is a moment. */
@@ -159,6 +162,8 @@ const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(mi
 /** Ten seconds, twenty to a second. */
 const EVERY = 0.05;
 const KEPT = 200;
+/** The most an arrow's number of taps, or beats, is slid to; more can be typed. */
+const MOST_COUNTED = 16;
 /** The most copies drawn as dots; more are only counted. */
 const DOTS = 24;
 /** The most whose past is kept: past it, only the chosen one's. */
@@ -169,9 +174,9 @@ interface Sample {
 }
 
 /** The views an arrow has: what it may wait for, under the names and in the order the drawer has them. */
-const VIEWS = ["Input", "Transform", "Shape", "Appearance", "Voice", "Formulas", "States", "Near", "Time"] as const;
+const VIEWS = ["When", "Input", "Transform", "Shape", "Appearance", "Voice", "Formulas", "States", "Near", "Time"] as const;
 type View = (typeof VIEWS)[number];
-const VIEW_FACES: Readonly<Record<View, IconName>> = { Input: "touch", Transform: "move", Shape: "polygon", Appearance: "colour", Voice: "voice", Formulas: "expression", States: "state", Near: "near", Time: "after" };
+const VIEW_FACES: Readonly<Record<View, IconName>> = { When: "event", Input: "touch", Transform: "move", Shape: "polygon", Appearance: "colour", Voice: "voice", Formulas: "expression", States: "state", Near: "near", Time: "after" };
 const VIEW_OF: Readonly<Record<PropertySection, View>> = { transform: "Transform", shape: "Shape", appearance: "Appearance", sound: "Voice" };
 
 /** What a copy is among the rest, in words, and what an arrow first waits for of it. */
@@ -259,6 +264,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
       return is === undefined ? [] : [is];
     });
     if (found.length === 0) return undefined;
+    if (fold === "total") return found.reduce((a, b) => a + b);
     return fold === "least" ? Math.min(...found) : fold === "average" ? found.reduce((a, b) => a + b) / found.length : Math.max(...found);
   };
   /** The copy, or the whole, that the states inside `box` are of. */
@@ -306,9 +312,12 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   };
   /** How far each of the scene's formulas has been seen to go: nothing says what one comes to but that. */
   const reaching = new Map<string, { readonly min: number; readonly max: number }>();
+  /** So many comings of an input: "3 taps", "1 beat". */
+  const timesSaid = (input: string, n: number): string => `${n} ${called(input).replace(/^every /, "")}${n === 1 ? "" : "s"}`;
   /** What is read, in words. */
   const called = (read: string): string => {
     if (read === "time") return "time";
+    if (timesOf(read) !== undefined) return timesSaid(timesOf(read)!, 2).slice(2);
     if (isMeeting(read)) return MEETS[read].label;
     if (formulaOf(read) !== undefined) return formulaOf(read)!;
     const memory = memoryOf(read);
@@ -341,6 +350,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   /** Where a reading may be, for its lane and its line. */
   const spanOf = (read: string): { readonly min: number; readonly max: number } => {
     if (read === "time") return { min: 0, max: 10 };
+    if (timesOf(read) !== undefined) return { min: 0, max: MOST_COUNTED };
     if (isMeeting(read)) return MEETS[read];
     if (formulaOf(read) !== undefined) return reaching.get(read) ?? { min: 0, max: 1 };
     const knob = knobOf(read);
@@ -359,6 +369,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   };
   const counted = (read: string): Counted => {
     if (read === "time") return { per: 1, unit: "s" };
+    if (timesOf(read) !== undefined) return { per: 1, unit: "" };
     if (isMeeting(read)) return { per: 1, unit: MEETS[read].unit };
     if (formulaOf(read) !== undefined) return { per: 1, unit: "" };
     const knob = knobOf(read);
@@ -376,14 +387,27 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   };
   const whoSays = (of: Selector | undefined) => (of === undefined ? "" : `${WHO[of]} `);
   /** Whether it is read as on or off: a state, or something played, at the usual line. */
-  const onOff = (one: Condition): boolean => one.fold !== "average" && ((isState(one.read) && one.at === 0.5) || (inputOf(one.read) === one.read && one.at <= 0.1));
+  const onOff = (one: Condition): boolean => one.fold !== "average" && one.fold !== "total" && ((isState(one.read) && one.at === 0.5) || (inputOf(one.read) === one.read && one.at <= 0.1));
   const says = (one: Condition): string => {
+    const [times, few] = [timesOf(one.read), one.test === "<" ? "up to " : ""];
+    if (times !== undefined) return `${whoSays(one.of)}${few}${timesSaid(times, countOf(one))}`;
+    // How many of a group's copies are in a state.
+    if (one.of === "copies" && isState(one.read)) {
+      const name = called(one.read);
+      if (one.fold === "total") return `${few}${countOf(one)} ${name}`;
+      if (one.fold === "average") return `${one.test === ">" ? "over" : "under"} ${shown(one.read, one.at)} ${name}`;
+      return one.fold === "least" ? `${one.test === "<" ? "not " : ""}all ${name}` : `${one.test === "<" ? "none" : "any"} ${name}`;
+    }
     const part = partOf(one.read);
     const what = `${whoSays(one.of)}${part === undefined ? "" : `${part} `}${called(one.read)}`;
     if (one.rises === true && one.at <= 0.1) return what;
     return onOff(one) ? `${one.test === "<" ? "not " : ""}${what}` : `${what} ${sideShown(counted(one.read), one.test)} ${shown(one.read, one.at)}`;
   };
-  const saysAll = (arrow: ChartArrow): string => (arrow.when.length === 0 ? "never" : `${says(arrow.when[0]!)}${arrow.when.length > 1 ? ` +${arrow.when.length - 1}` : ""}`);
+  const inputsNow = (): RecipeInputs => ({ tap: hooks.tap()?.input, hold: hooks.hold()?.input, beat: hooks.beat() });
+  const triggers = (arrow: ChartArrow): Trigger[] => triggersFor(subject.on, chart, arrow, inputsNow(), subject.group !== undefined);
+  /** The one of several conditions that `arrow` waits for, if it is just that. */
+  const together = (arrow: ChartArrow): Trigger | undefined => (arrow.when.length < 2 ? undefined : triggers(arrow).find(({ when, all }) => all === arrow.all && JSON.stringify(when) === JSON.stringify(arrow.when)));
+  const saysAll = (arrow: ChartArrow): string => together(arrow)?.name ?? (arrow.when.length === 0 ? "never" : `${says(arrow.when[0]!)}${arrow.when.length > 1 ? ` +${arrow.when.length - 1}` : ""}`);
 
   // ------------------------------------------------------------ changing it
 
@@ -396,6 +420,9 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     draft = undefined;
     return false;
   };
+  /** The states `ids`, new, each looking like one. */
+  const looking = (ids: readonly string[]) => (definition: EntityDefinition, racks: readonly string[]) =>
+    withLooks(definition, racks, subject.on, ids, knobs(), subject.group !== undefined ? partsOf(false) : subject.on === "" ? partsOf(true) : [subject.on], (id) => hexToOklch(stateColour(chartsOf(definition)[subject.on]!, id)));
   const withArrowSet = (id: string, arrow: ChartArrow): Chart => ({ ...chart, arrows: { ...chart.arrows, [id]: arrow } });
   const withStateSet = (id: string, state: ChartState): Chart => ({ ...chart, states: { ...chart.states, [id]: state } });
   const open = (id: string | undefined) => {
@@ -650,7 +677,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
       const had = Object.entries(chart.arrows).find(([, arrow]) => arrow.from === id && arrow.to === to)?.[0];
       if (had !== undefined) return open(had);
       const made = freshId(next);
-      if (changed({ ...next, arrows: { ...next.arrows, [made]: { from: id!, to, when: [] } } }, undefined, to)) open(made);
+      if (changed({ ...next, arrows: { ...next.arrows, [made]: { from: id!, to, when: [] } } }, onto === undefined ? looking([to]) : undefined, to)) open(made);
       return;
     }
     if (kind === "move" && points !== undefined) {
@@ -1053,7 +1080,11 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     const part = partOf(reading.read);
     return [...(reading.of === undefined ? [] : [el("em", "", WHO[reading.of]), " › "]), el("span", "", `${part === undefined ? "" : `${part} `}${called(reading.read)}`), now];
   };
-  const folds = (reading: Reading, pick: (fold: Fold) => void) => (reading.of === undefined || !MANY.has(reading.of) ? [] : [oneOf<Fold>("Of several", [["most", "most"], ["average", "average"], ["least", "least"]], reading.fold ?? "most", pick)]);
+  const folds = (reading: Reading, pick: (fold: Fold) => void) => (reading.of === undefined || !MANY.has(reading.of) ? [] : [oneOf<Fold>("Of several", isState(reading.read) ? [["least", "all"], ["most", "any"], ["total", "how many"], ["average", "share"]] : [["most", "most"], ["average", "average"], ["least", "least"]], reading.fold ?? "most", pick)]);
+  /** What several are made as they are first waited for: of states, all of them. */
+  const foldFor = (read: string): { readonly fold?: Fold } => (finds !== "copies" ? {} : { fold: isState(read) ? "least" : "average" });
+  /** `one` with several made `fold`, its line where that fold's is: a number of them, or half way. */
+  const refolded = (one: Condition, fold: Fold): Condition => (!isState(one.read) || fold === one.fold ? { ...one, fold } : { ...one, fold, at: fold === "total" ? lineAt(one.test, Math.min(3, subject.copies.length)) : 0.5 });
   const amount = (label: string, value: number, scale: Scale, unit: string, done: (value: number) => void, ...end: Node[]) => el("div", "chart-amount", numberControl({
     label, key: `chart:${label}`, value, scale, zero: scale.min < 0, head: [el("span", "what", label), el("span", "unit", unit)],
     set: (next, final) => {
@@ -1092,6 +1123,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   /** The view a reading is in. */
   const viewOf = (read: string): View => {
     if (read === "time") return "Time";
+    if (timesOf(read) !== undefined) return "When";
     if (isMeeting(read)) return "Near";
     if (formulaOf(read) !== undefined) return "Formulas";
     const section = sectionOf(read);
@@ -1182,6 +1214,25 @@ export function createStateChart(hooks: ChartHooks): StateChart {
       swap(test === ">" && moment ? { ...rest, test, rises: true } : { ...rest, test });
     };
     if (onOff(one)) return oneOf<">" | "<">("Goes when it is", [[">", "on"], ["<", "off"]], one.test, turned);
+    if (isCount(one)) {
+      const [n, times] = [countOf(one), timesOf(one.read)];
+      const least = button("chart-side", undefined, () => {
+        const test = one.test === ">" ? "<" : ">";
+        swap({ ...one, test, at: lineAt(test, n) });
+      }, one.test === ">" ? "at least" : "at most");
+      const control = numberControl({
+        label: `${called(one.read)}: ${least.textContent}`, key: `chart:line:${one.read}`,
+        value: n, scale: { min: one.test === ">" ? 1 : 0, max: Math.max(n, times === undefined ? subject.copies.length : MOST_COUNTED), whole: true }, zero: false, head: [least],
+        set: (next, final) => {
+          const at_ = lineAt(one.test, Math.round(next));
+          line = final ? undefined : at_;
+          if (final) swap({ ...one, at: at_ });
+          return undefined;
+        },
+      });
+      live.push(() => control.setNow(worked(one, box, mine(box), hooks.now)));
+      return el("div", "chart-amount chart-over", control.element);
+    }
     const side = button("chart-side", undefined, () => turned(one.test === ">" ? "<" : ">"), sideShown(as, one.test) === ">" ? "over" : "under");
     side.title = "Over or under the line";
     const { min, max } = spanOf(one.read);
@@ -1221,12 +1272,15 @@ export function createStateChart(hooks: ChartHooks): StateChart {
       picking = undefined;
       put(when, more);
     };
-    const wait = (offer: Offer) => place(conditionFor({ ...(finds === undefined || offer.read === "time" ? {} : { of: finds }), read: offer.read, ...(finds === "copies" ? { fold: "average" as const } : {}) }, offer.rises));
+    const wait = (offer: Offer) => place(conditionFor({ ...(finds === undefined || offer.read === "time" ? {} : { of: finds }), read: offer.read, ...foldFor(offer.read) }, offer.rises));
 
     // The views there are, whoever is read: those of anything it could wait for.
-    const has = new Set<View>(["Input", ...(hooks.formulas().length > 0 || (one !== undefined && formulaOf(one.read) !== undefined) ? ["Formulas" as const] : []), "States", ...(inside && subject.group !== undefined ? ["Near" as const] : []), "Time"]);
+    const ready_ = triggers(arrow);
+    /** Whether `one` is what `trigger` waits for, whatever its number. */
+    const isIt = ({ when }: Trigger): boolean => (when.length > 1 ? together(arrow)?.when.length === when.length && together(arrow)!.name === ready_.find((it) => it.when === when)!.name : one !== undefined && together(arrow) === undefined && when[0]!.read === one.read && when[0]!.of === one.of && when[0]!.fold === one.fold && (isCount(one) || one.read === "time" || one.test === when[0]!.test));
+    const has = new Set<View>(["When", "Input", ...(hooks.formulas().length > 0 || (one !== undefined && formulaOf(one.read) !== undefined) ? ["Formulas" as const] : []), "States", ...(inside && subject.group !== undefined ? ["Near" as const] : []), "Time"]);
     for (const of of who) for (const { offers: its } of offered(of, inside, one).things) for (const { read } of its) has.add(viewOf(read));
-    const now: View = view_ !== undefined && has.has(view_) ? view_ : one === undefined ? "Input" : viewOf(one.read);
+    const now: View = view_ !== undefined && has.has(view_) ? view_ : one === undefined || ready_.some(isIt) ? "When" : viewOf(one.read);
     const said = new Set(arrow.when.map((it) => viewOf(it.read)));
     // The same buttons while the same views are there: the drawer keeps them in its row.
     const names = VIEWS.filter((name) => has.has(name));
@@ -1250,7 +1304,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     const tile = (label: string, reads_: readonly string[], pick: () => void, value?: () => string): HTMLElement => {
       const [level, is, first] = [el("i", "value-level"), el("b", ""), reads_[0]!];
       const { min, max } = spanOf(first);
-      const from: Reading = { ...(finds === undefined || first === "time" ? {} : { of: finds }), read: first, ...(finds === "copies" ? { fold: "average" as const } : {}) };
+      const from: Reading = { ...(finds === undefined || first === "time" ? {} : { of: finds }), read: first, ...(finds === "copies" ? { fold: "average" } : {}) };
       live.push(() => {
         const it = worked(from, box, mine(box), hooks.now);
         level.style.width = `${(100 * (it === undefined ? 0 : clamp((it - min) / (max - min), 0, 1))).toFixed(1)}%`;
@@ -1266,12 +1320,33 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     const among = (label: string, all: readonly (readonly [string, Offer])[]) => {
       which = whoseOf(label, all.map(([text, { read }]) => [read, text] as const), reading!, (to) => wait(all.find(([, { read }]) => read === to)![1]));
     };
-    const whose_: HTMLElement[] = who.length < 2 || now === "Time" ? [] : [whoseOf("Whose", who.map((of) => [of ?? "", of === undefined ? (inside ? "this" : "group") : WHO[of]] as const), finds ?? "", (of) => {
+    const whose_: HTMLElement[] = who.length < 2 || now === "Time" || now === "When" ? [] : [whoseOf("Whose", who.map((of) => [of ?? "", of === undefined ? (inside ? "this" : "group") : WHO[of]] as const), finds ?? "", (of) => {
       finds = of === "" ? undefined : of;
       thing = undefined;
       renderPanel();
     }, face(finds, inside))];
-    if (now === "Input") {
+    if (now === "When") {
+      for (const trigger of ready_) {
+        const pressed = isIt(trigger);
+        const it = button("value-tile when", undefined, () => {
+          if (pressed) return;
+          const kept = one === undefined ? arrow.when : together(arrow) !== undefined ? [] : arrow.when.filter((_, k) => k !== on);
+          on = kept.length;
+          picking = undefined;
+          finds = trigger.when[0]!.of;
+          const { all: _all, ...rest } = arrow;
+          changed(withArrowSet(id, { ...rest, ...(trigger.all === true || (kept.length > 0 && arrow.all === true) ? { all: true as const } : {}), when: [...kept, ...trigger.when] }));
+        }, el("b", "", pressed && one !== undefined && trigger.when.length === 1 && isCount(one) ? says(one) : trigger.name));
+        it.setAttribute("aria-pressed", String(pressed));
+        tiles.push(it);
+      }
+      // One counted that is not among them.
+      if (one !== undefined && timesOf(one.read) !== undefined && !ready_.some(isIt)) {
+        const it = button("value-tile when", undefined, () => {}, el("b", "", says(one)));
+        it.setAttribute("aria-pressed", "true");
+        tiles.push(it);
+      }
+    } else if (now === "Input") {
       for (const offer of inputs.filter(({ read }) => memoryOf(read) === undefined)) {
         const its = [offer, ...inputs.filter(({ read }) => memoryOf(read)?.input === offer.read)];
         const pressed = its.some(({ read }) => read === reading);
@@ -1356,13 +1431,14 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     const parts: Node[] = [waits(id, arrow, box, (gone) => put(arrow.when.filter((_, k) => k !== gone))), row];
     if (now === "Time" && crossing) return [...parts, amount("takes", arrow.over ?? CHART_OVER, { min: 0, max: 5 }, "s", (over) => changed(withArrowSet(id, { ...arrow, over: +over.toFixed(2) })))];
     // Under the tiles, what is set of the one touched, where it is among them.
+    if (now === "When") return one !== undefined && together(arrow) === undefined && ready_.concat({ name: "", when: [one] }).some(isIt) && (isCount(one) || one.read === "time") ? [...parts, el("div", "chart-row", lineOf(one, box, swap)), lane] : parts;
     if (one !== undefined && tiles.some((it) => it.getAttribute("aria-pressed") === "true")) {
       const looks = lookingBack(one.read);
       const value = valueOf(one.read);
       lane.setAttribute("aria-label", `${called(one.read)}: its line`);
       lane.setAttribute("aria-valuetext", shown(one.read, one.at));
       parts.push(el("div", "chart-row", ...(which === undefined ? [] : [which]), lineOf(one, box, swap)),
-        ...folds(one, (fold) => swap({ ...one, fold })),
+        ...folds(one, (fold) => swap(refolded(one, fold))),
         ...(looks === undefined ? [] : [amount("looks back", looks.within, { min: looks.min, max: looks.max }, "s", (seconds) => {
           const { within: _within, ...memory } = looks.memory;
           const within = +clamp(seconds, looks.min, looks.max).toFixed(2);
@@ -1536,7 +1612,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   const wayOf = (id: string): HTMLElement => {
     const { from, to, over } = chart.arrows[id]!;
     const near = el("i", "");
-    const words = chart.arrows[id]!.when.map(says).join(chart.arrows[id]!.all === true ? " and " : " or ") || "never";
+    const words = together(chart.arrows[id]!)?.name || chart.arrows[id]!.when.map(says).join(chart.arrows[id]!.all === true ? " and " : " or ") || "never";
     const line = button("chart-line", undefined, () => open(id), el("span", "", words), near);
     line.setAttribute("aria-label", `${chart.states[from]!.name} to ${chart.states[to]!.name}: ${words}`);
     line.style.setProperty("--c", colourOf(to));
@@ -1591,9 +1667,9 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   const joins = (id: string): HTMLElement => {
     const box = chart.states[id]!.in;
     const had = new Set(Object.values(chart.arrows).filter(({ from }) => from === id).map(({ to }) => to));
-    const to = (next: Chart, other: string) => {
+    const to = (next: Chart, other: string, fresh = false) => {
       const made = freshId(next);
-      if (changed({ ...next, arrows: { ...next.arrows, [made]: { from: id, to: other, when: [] } } }, undefined, other)) {
+      if (changed({ ...next, arrows: { ...next.arrows, [made]: { from: id, to: other, when: [] } } }, fresh ? looking([other]) : undefined, other)) {
         joiningFrom = undefined;
         open(made);
       }
@@ -1603,7 +1679,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
       button("focus-chip small", undefined, () => {
         const other = freshId(chart);
         const { x, y } = chart.states[id]!;
-        to({ ...chart, states: { ...chart.states, [other]: { name: freshCalled("state", Object.values(chart.states).map((state) => state.name)), ...(box === undefined ? {} : { in: box }), x: x + 230, y } } }, other);
+        to({ ...chart, states: { ...chart.states, [other]: { name: freshCalled("state", Object.values(chart.states).map((state) => state.name)), ...(box === undefined ? {} : { in: box }), x: x + 230, y } } }, other, true);
       }, "＋ State"));
   };
   /** Whether any chip is still going out, though the scene may have come to rest. */
@@ -1689,9 +1765,10 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     if (opened() !== undefined) return;
     const mine = keptMachines();
     // Machines ready made and one's own: one chosen is put beside what is there, a diagram like any other, to be joined by arrows.
-    const inputs = { tap: hooks.tap()?.input, hold: hooks.hold()?.input };
-    const put = (piece: Chart, from?: string) => {
-      if (!changed(joined(chart, piece, subject.on, from))) renderAll();
+    const inputs = inputsNow();
+    const put = (piece: Chart, from?: string, fresh = false) => {
+      const next = joined(chart, piece, subject.on, from);
+      if (!changed(next, fresh ? looking(Object.keys(next.states).filter((id) => chart.states[id] === undefined)) : undefined)) renderAll();
     };
     const fold = button("chart-more", undefined, () => {
       ready = !ready;
@@ -1701,8 +1778,8 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     if (bare) blank.append(emptyView(at.none, { label: "Add a state", icon: "add", run: () => addState() }, fold));
     pads.append(
       ...(bare ? [] : [button("chart-item", undefined, () => addState(), icon("add"), "State"), fold]),
-      ...(!ready ? [] : [...Object.values(RECIPES).filter((recipe) => recipeFits(recipe, inputs)).map((recipe) =>
-        button("focus-chip small", undefined, () => put(chartOf(recipe, inputs, subject.group === undefined ? undefined : recipe.label.toLowerCase())), recipe.label)),
+      ...(!ready ? [] : [...Object.values(RECIPES).filter((recipe) => recipeFits(recipe, inputs) && (subject.group !== undefined || !forGroup(recipe))).map((recipe) =>
+        button("focus-chip small", undefined, () => put(chartOf(recipe, inputs, subject.group === undefined ? undefined : recipe.label.toLowerCase()), "", true), recipe.label)),
       // One's own, each with its bin.
       ...Object.entries(mine).map(([key, machine]) => el("span", "chart-kept", button("focus-chip small mine", undefined, () => put((machine.on === subject.on ? machine : portable(machine)).chart, machine.on), machine.label), bin(`Forget ${machine.label}`, () => {
         dropMachine(key);
@@ -1724,10 +1801,10 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     if (box !== undefined) {
       const inside = statesInside(chart, box).length;
       const { x, y } = chart.states[box]!;
-      if (changed(withStateSet(id, { name: freshCalled("state", Object.values(chart.states).map((state) => state.name)), in: box, x: x + inside * 150, y }))) open(id);
+      if (changed(withStateSet(id, { name: freshCalled("state", Object.values(chart.states).map((state) => state.name)), in: box, x: x + inside * 150, y }), looking([id]))) open(id);
       return;
     }
-    if (changed(withStateSet(id, { name: freshCalled("state", Object.values(chart.states).map((state) => state.name)), x: rects_.length === 0 ? 0 : Math.max(...rects_.map((r) => r.x + r.w / 2)) + 100, y: 0 }))) {
+    if (changed(withStateSet(id, { name: freshCalled("state", Object.values(chart.states).map((state) => state.name)), x: rects_.length === 0 ? 0 : Math.max(...rects_.map((r) => r.x + r.w / 2)) + 100, y: 0 }), looking([id]))) {
       // The first is opened to be made something of; another is a row among those there, none of them left.
       if (first) open(id);
       else requestAnimationFrame(() => reveal(pads));

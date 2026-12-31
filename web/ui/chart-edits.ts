@@ -6,7 +6,7 @@
 // linked as any. Its move may be by what a selector reads too: "size, by the
 // nearest one's size" is the amount changed by that reading, from its rest.
 
-import { chartsOf, chartAt, chartRef, formulaOf, inputOf, isMeeting, isBehaviour, readingOf, shareRef, sourcesOf, statesInside, written, type BehaviourMove, type BehaviourUse, type BehaviourWire, type Chart, type ChartArrow, type ChartState, type Condition, type EntityDefinition, type RackDefinition, type Reading, type Selector } from "../../src/scene/index.ts";
+import { chartsOf, chartAt, chartRef, formulaOf, inputOf, isMeeting, isBehaviour, readingOf, shareRef, sourcesOf, statesInside, timesOf, timesRead, written, type BehaviourMove, type BehaviourUse, type BehaviourWire, type Chart, type ChartArrow, type ChartState, type Condition, type EntityDefinition, type RackDefinition, type Reading, type Selector } from "../../src/scene/index.ts";
 import type { Knob } from "./entity-graph.ts";
 import { freshRack } from "./links.ts";
 
@@ -40,12 +40,20 @@ export function freshCalled(base: string, names: readonly string[]): string {
 /**
  * Machines ready made (the owner, step 337): chosen on purpose, then changed as any
  * diagram. Each is data: its states in order, the first where it starts, and its
- * arrows, reading `tap` and `hold` for whatever the scene calls those.
+ * arrows, reading `tap`, `hold` and `beat` for whatever the scene calls those, and
+ * `state 2` for the third of its own. One with states inside its states is for a
+ * group: those are its copies'.
  */
 export interface ChartRecipe {
   readonly label: string;
-  readonly states: readonly string[];
-  readonly arrows: readonly { readonly from: number; readonly to: number; readonly when: readonly Condition[] }[];
+  readonly states: readonly (string | { readonly name: string; readonly in: number })[];
+  readonly arrows: readonly { readonly from: number; readonly to: number; readonly all?: true; readonly when: readonly Condition[] }[];
+}
+/** The names an input has in a recipe, and what the scene calls each. */
+export interface RecipeInputs {
+  readonly tap?: string | undefined;
+  readonly hold?: string | undefined;
+  readonly beat?: string | undefined;
 }
 const TAPPED: Condition = { read: "tap", test: ">", at: 0.1, rises: true };
 export const RECIPES: Readonly<Record<string, ChartRecipe>> = {
@@ -63,6 +71,26 @@ export const RECIPES: Readonly<Record<string, ChartRecipe>> = {
   },
   // A sequence: each tap the next, round again.
   cycle: { label: "Cycle", states: ["one", "two", "three"], arrows: [{ from: 0, to: 1, when: [TAPPED] }, { from: 1, to: 2, when: [TAPPED] }, { from: 2, to: 0, when: [TAPPED] }] },
+  // Counting that is seen: each tap on the group turns the next of its copies, and all of them turn the group.
+  fill: {
+    label: "Fill",
+    states: ["filling", "full", { name: "empty", in: 0 }, { name: "lit", in: 0 }],
+    arrows: [
+      { from: 2, to: 3, all: true, when: [{ ...TAPPED, of: "group" }, { of: "previous", read: "state 3", test: ">", at: 0.5, orNone: true }] },
+      { from: 0, to: 1, when: [{ of: "copies", read: "state 3", fold: "least", test: ">", at: 0.5 }] },
+      { from: 1, to: 0, when: [{ read: "times(beat)", test: ">", at: 3.5 }] },
+    ],
+  },
+  // Contagion: one that is touched, or beside one that is lit, is lit; then it is spent for a while.
+  spread: {
+    label: "Spread",
+    states: ["spreading", { name: "quiet", in: 0 }, { name: "lit", in: 0 }, { name: "spent", in: 0 }],
+    arrows: [
+      { from: 1, to: 2, when: [TAPPED, { of: "nearest", read: "state 2", test: ">", at: 0.5, ago: 0.12 }] },
+      { from: 2, to: 3, when: [{ read: "time", test: ">", at: 0.4 }] },
+      { from: 3, to: 1, when: [{ read: "time", test: ">", at: 1.5 }] },
+    ],
+  },
   // Fading over time: awake at a tap, drowsy and then asleep as it is left.
   sleep: {
     label: "Sleep",
@@ -70,19 +98,32 @@ export const RECIPES: Readonly<Record<string, ChartRecipe>> = {
     arrows: [{ from: 0, to: 1, when: [TAPPED] }, { from: 1, to: 2, when: [{ read: "tapRecent(tap)", test: "<", at: 0.6 }] }, { from: 2, to: 0, when: [{ read: "tapRecent(tap)", test: "<", at: 0.2 }] }, { from: 2, to: 1, when: [TAPPED] }],
   },
 };
+const insideOf = (state: ChartRecipe["states"][number]): number | undefined => (typeof state === "string" ? undefined : state.in);
+/** Whether `recipe` is of a group and its copies. */
+export const forGroup = (recipe: ChartRecipe): boolean => recipe.states.some((state) => insideOf(state) !== undefined);
+const RECIPE_INPUT = /(^|\()(tap|hold|beat)(?=\)|$)/;
 /** Whether `recipe` can be made with what the scene has: one that reads a hold needs one. */
-export const recipeFits = (recipe: ChartRecipe, inputs: { readonly tap?: string; readonly hold?: string }): boolean =>
-  recipe.arrows.every(({ when }) => when.every(({ read }) => (/\bhold\b/.test(read) ? inputs.hold !== undefined : inputs.tap !== undefined)));
-/** `recipe` as a chart, for the scene's own tap and hold; `inside`, in one state that holds it, so that a group's copies each have their own. */
-export function chartOf(recipe: ChartRecipe, inputs: { readonly tap?: string; readonly hold?: string }, inside?: string): Chart {
-  const named = (read: string) => read.replace(/(^|\()(tap|hold)(?=\)|$)/, (_, before: string, word: string) => before + ((word === "tap" ? inputs.tap : inputs.hold) ?? word));
+export const recipeFits = (recipe: ChartRecipe, inputs: RecipeInputs): boolean =>
+  recipe.arrows.every(({ when }) => when.every(({ read }) => {
+    const word = RECIPE_INPUT.exec(read)?.[2];
+    return word === undefined || inputs[word as keyof RecipeInputs] !== undefined;
+  }));
+/** `recipe` as a chart of `""`, for the scene's own tap, hold and beat; `inside`, in one state that holds it, so that a group's copies each have their own. */
+export function chartOf(recipe: ChartRecipe, inputs: RecipeInputs, inside?: string): Chart {
+  const named = (read: string) => read.replace(RECIPE_INPUT, (_, before: string, word: string) => before + (inputs[word as keyof RecipeInputs] ?? word)).replace(/^state (\d+)$/, (_, i: string) => chartRef("", `s${Number(i) + 1}`));
   const n = recipe.states.length;
-  // Two side by side; more, round a circle, the first at the left.
-  const at = (i: number) => (n === 2 ? { x: i * 230, y: 0 } : { x: Math.round(-150 * Math.cos((i / n) * 2 * Math.PI)), y: Math.round(-130 * Math.sin((i / n) * 2 * Math.PI)) });
-  const states = Object.fromEntries(recipe.states.map((name, i) => [`s${i + 1}`, { name, ...at(i), ...(inside === undefined ? {} : { in: "s0" }) }]));
+  const nested = forGroup(recipe);
+  const beside = (i: number) => recipe.states.slice(0, i).filter((other) => insideOf(other) === insideOf(recipe.states[i]!)).length;
+  // Two side by side; more, round a circle, the first at the left. With states inside, each level in a row, the rest under it.
+  const at = (i: number) => (nested ? { x: beside(i) * 230, y: insideOf(recipe.states[i]!) === undefined && beside(i) > 0 ? 200 : 0 } : n === 2 ? { x: i * 230, y: 0 } : { x: Math.round(-150 * Math.cos((i / n) * 2 * Math.PI)), y: Math.round(-130 * Math.sin((i / n) * 2 * Math.PI)) });
+  const boxed = inside !== undefined && !nested;
+  const states = Object.fromEntries(recipe.states.map((state, i) => {
+    const box = insideOf(state);
+    return [`s${i + 1}`, { name: typeof state === "string" ? state : state.name, ...at(i), ...(boxed ? { in: "s0" } : box === undefined ? {} : { in: `s${box + 1}` }) }];
+  }));
   return {
-    states: inside === undefined ? states : { s0: { name: inside, x: 0, y: 0 }, ...states },
-    arrows: Object.fromEntries(recipe.arrows.map(({ from, to, when }, i) => [`s${n + 1 + i}`, { from: `s${from + 1}`, to: `s${to + 1}`, when: when.map((one) => ({ ...one, read: named(one.read) })) }])),
+    states: boxed ? { s0: { name: inside, x: 0, y: 0 }, ...states } : states,
+    arrows: Object.fromEntries(recipe.arrows.map(({ from, to, when, all }, i) => [`s${n + 1 + i}`, { from: `s${from + 1}`, to: `s${to + 1}`, ...(all === undefined ? {} : { all }), when: when.map((one) => ({ ...one, read: named(one.read) })) }])),
   };
 }
 
@@ -163,6 +204,46 @@ function readable(on: string, chart: Chart, { of, read }: Reading, inside: boole
 export const selectorsFor = (group: boolean, inside: boolean): readonly (Selector | undefined)[] =>
   !group ? [undefined] : inside ? [undefined, "group", "previous", "next", "nearest", "touching", "near", "others"] : [undefined, "copies"];
 
+/** An arrow's conditions as a person would say them, ready to wait for, with the one number each has. */
+export interface Trigger {
+  readonly name: string;
+  readonly when: readonly Condition[];
+  /** Taken once all of `when` are so. */
+  readonly all?: true;
+}
+/**
+ * What an arrow of the chart on `on` may wait for at one touch: `inside`, an arrow
+ * of a group's copies; `from`, the state it leaves. Of the whole group, its
+ * copies' states; of a copy, the state it would go `to`.
+ */
+export function triggersFor(on: string, chart: Chart, arrow: ChartArrow, inputs: RecipeInputs, group: boolean): Trigger[] {
+  const { from, to } = arrow;
+  const box = chart.states[from]?.in;
+  const tapped = (tap: string): Condition => ({ read: tap, test: ">", at: 0.1, rises: true });
+  const { tap, hold, beat } = inputs;
+  const theirs = group && box === undefined ? statesInside(chart, from).slice(1) : [];
+  return [
+    ...theirs.flatMap((id): Trigger[] => {
+      const [name, read] = [chart.states[id]!.name, chartRef(on, id)];
+      return [
+        { name: `all ${name}`, when: [{ of: "copies", read, fold: "least", test: ">", at: 0.5 }] },
+        { name: `3 ${name}`, when: [{ of: "copies", read, fold: "total", test: ">", at: 2.5 }] },
+      ];
+    }),
+    ...(tap === undefined ? [] : [{ name: "tap", when: [tapped(tap)] }, { name: "3 taps", when: [{ read: timesRead(tap), test: ">", at: 2.5 } as const] }]),
+    ...(tap === undefined || !group || box === undefined ? [] : [{ name: "tap, in turn", all: true as const, when: [{ ...tapped(tap), of: "group" as const }, { of: "previous" as const, read: chartRef(on, to), test: ">" as const, at: 0.5, orNone: true as const }] }]),
+    ...(!group || box === undefined ? [] : [{ name: `beside one ${chart.states[to]!.name}`, when: [{ of: "nearest", read: chartRef(on, to), test: ">", at: 0.5, ago: 0.12 } as const] }]),
+    ...(hold === undefined ? [] : [{ name: "held", when: [{ read: hold, test: ">", at: 0.1 } as const] }, { name: "let go", when: [{ read: hold, test: "<", at: 0.1 } as const] }]),
+    ...(beat === undefined ? [] : [{ name: "2 beats", when: [{ read: timesRead(beat), test: ">", at: 1.5 } as const] }]),
+    { name: "2 seconds", when: [{ read: "time", test: ">", at: 2 }] },
+  ];
+}
+/** Whether `one` waits for so many of something, a whole number: how often an input came, or how many copies are in a state. */
+export const isCount = (one: Condition): boolean => timesOf(one.read) !== undefined || one.fold === "total";
+/** The number `one` is so from, as people count: over 2.5 is 3. Under it, the most there may be. */
+export const countOf = ({ at, test }: Condition): number => (test === ">" ? Math.floor(at) + 1 : Math.ceil(at) - 1);
+export const lineAt = (test: ">" | "<", count: number): number => (test === ">" ? count - 0.5 : count + 0.5);
+
 type Edit = { readonly definition: EntityDefinition; readonly racks: readonly string[] };
 /** The motions that `state` of the chart on `on` plays, by rack: what it moves. */
 export const movedByState = (definition: EntityDefinition, on: string, state: string): [string, BehaviourUse][] =>
@@ -172,6 +253,40 @@ export const movedByState = (definition: EntityDefinition, on: string, state: st
 export function withMoved(definition: EntityDefinition, racks: readonly string[], on: string, state: string, knob: Knob, moves: readonly BehaviourMove[]): Edit & { readonly rack: string } {
   const rack = freshRack(definition, `${chartsOf(definition)[on]!.states[state]!.name} ${knob.label}`);
   return { definition: { ...definition, racks: { ...definition.racks, [rack]: { behaviour: "follows", on: knob.component, in: { value: shareRef(on, state) }, moves } } }, racks: [...racks, rack], rack };
+}
+/** The most shapes a new state colours by itself: in more, it is not plain what it is of. */
+const COLOURED = 4;
+/** Hidden or faint: a colour nobody would see change. */
+const isSeen = (knobs: readonly Knob[], component: string, colour: string): boolean => {
+  const amount = knobs.find((knob) => knob.property === `${component}.${colour === "fill" ? "fillAmount" : `${colour}Width`}`);
+  return amount === undefined ? colour === "fill" : amount.rest > 0.05;
+};
+/**
+ * `definition` with each of `states` looking like one: what it is of goes to the
+ * colour the state has in the diagram (`colourOf`), its fill or, hollow, its
+ * stroke; or, with no colour to see, grows. Changed as anything is in a state.
+ * `parts` are the components it is of; the first state of a level is the thing as it is.
+ */
+export function withLooks(definition: EntityDefinition, racks: readonly string[], on: string, states: readonly string[], knobs: readonly Knob[], parts: readonly string[], colourOf: (state: string) => { readonly l: number; readonly c: number; readonly h: number }): Edit {
+  const chart = chartsOf(definition)[on];
+  if (chart === undefined) return { definition, racks };
+  const ofColour = parts.flatMap((component) => {
+    const its = knobs.filter((knob) => knob.component === component && knob.channels !== undefined);
+    const one = ["fill", "stroke"].flatMap((colour) => (isSeen(knobs, component, colour) ? its.filter((knob) => knob.property === `${component}.${colour}.l`) : []))[0];
+    return one === undefined ? [] : [one];
+  });
+  const sizes = parts.flatMap((component) => knobs.filter((knob) => knob.property === `${component}.scale`)).slice(0, 1);
+  let edit: Edit = { definition, racks };
+  for (const id of states) {
+    if (chart.states[id] === undefined || statesInside(chart, chart.states[id]!.in)[0] === id) continue;
+    if (ofColour.length > 0 && ofColour.length <= COLOURED) for (const knob of ofColour) {
+      const { l, c, h } = colourOf(id);
+      const own = knob.rests![2]!;
+      const near = own + ((((h - own) % 360) + 540) % 360) - 180;
+      edit = withMoved(edit.definition, edit.racks, on, id, knob, [l, c, near].map((toward, k) => ({ to: knob.channels![k]!, blend: "mix", toward: +toward.toFixed(3) })));
+    } else for (const knob of sizes) edit = withMoved(edit.definition, edit.racks, on, id, knob, [{ to: knob.property, scale: +(0.25 * (knob.rest || 1)).toFixed(3) }]);
+  }
+  return { definition: edit.definition, racks: edit.racks };
 }
 /** `move` by `amount`, or by that much of `source` once it has gone `range` from `rest`. */
 export function moveBy(move: BehaviourMove, amount: number, by?: { readonly from: string; readonly rest: number; readonly range: number }): BehaviourMove {

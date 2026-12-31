@@ -238,3 +238,41 @@ test("what is remembered may say how far back it looks, and becomes so only when
   run(world, 0.5, [tapOn(3)]);
   assert.equal(out(world, ref("startled")), 1);
 });
+
+const TAP_ON_GROUP = { of: "group", read: "hit", test: ">", at: 0.1, rises: true } as const;
+const TURNS: Chart = {
+  states: { filling: { name: "filling", ...at }, full: { name: "full", ...at }, empty: { name: "empty", in: "filling", ...at }, lit: { name: "lit", in: "filling", ...at } },
+  arrows: {
+    a: { from: "empty", to: "lit", all: true, when: [TAP_ON_GROUP, { of: "previous", read: ref("lit"), test: ">", at: 0.5, orNone: true }] },
+    b: { from: "filling", to: "full", when: [{ of: "copies", read: ref("lit"), fold: "least", test: ">", at: 0.5 }] },
+    c: { from: "full", to: "filling", when: [{ read: "times(hit)", test: ">", at: 1.5 }] },
+  },
+};
+test("each tap on a group turns the next of its copies, and what comes since a state came on is counted from there", () => {
+  const world = sceneOf(TURNS);
+  run(world, 0.1);
+  for (let k = 1; k < COUNT; k++) {
+    // Wherever it lands.
+    run(world, 0.2, [tapOn(5)]);
+    assert.deepEqual(each(world, "lit"), only(...Array.from({ length: k }, (_, i) => i)), `after ${k}`);
+  }
+  run(world, 0.2, [tapOn(5)]);
+  assert.equal(out(world, ref("full")), 1, "all of them");
+  run(world, 0.2, [tapOn(1)]);
+  assert.equal(out(world, ref("full")), 1, "the tap that filled it is not one of the two");
+  run(world, 0.2, [tapOn(1)]);
+  assert.equal(out(world, ref("filling")), 1);
+  assert.deepEqual(each(world, "lit"), only(), "and begun again");
+});
+test("how many of a group's copies are in a state, however many it has", () => {
+  const world = sceneOf({ ...TURNS, arrows: { a: { from: "empty", to: "lit", when: [{ read: "times(hit)", test: ">", at: 1.5 }] }, b: { from: "filling", to: "full", when: [{ of: "copies", read: ref("lit"), fold: "total", test: ">", at: 1.5 }] } } });
+  run(world, 0.1);
+  run(world, 0.2, [tapOn(5)]);
+  run(world, 0.2, [tapOn(2)]);
+  assert.deepEqual(each(world, "lit"), only(), "one tap each");
+  run(world, 0.2, [tapOn(5)]);
+  assert.deepEqual(each(world, "lit"), only(5), "two of its own");
+  assert.equal(out(world, ref("full")), 0);
+  run(world, 0.2, [tapOn(2)]);
+  assert.equal(out(world, ref("full")), 1);
+});
