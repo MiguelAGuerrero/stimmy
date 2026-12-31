@@ -12,8 +12,9 @@
 //
 //   tap.lands, tap.x, beat, tempo, hold …   what a formula reads of the running
 //                          scene (./senses.ts), places from the entity's middle
-//   state.playing          how far on the state so called of the whole is
-//   state.beats            beats since the whole changed its state
+//   state.playing          how far on the state so called is: the whole's, or
+//                          those of the only thing that has any
+//   state.beats            beats since that changed
 //   ring.count             how many the group ring has, as its layout says; of a
 //                          group in it, the way there: rings.ring.count
 //
@@ -160,6 +161,14 @@ export function readByLine(line: string): string[] {
   return [...out];
 }
 
+type Charts = Readonly<Record<string, Chart>>;
+/** The states a line means by `state.`, and what they are on: the whole's, or, where it has none, those of the one thing that has some. */
+export function mainChart(charts: Charts | undefined): readonly [on: string, chart: Chart] | undefined {
+  const whole = charts?.[""];
+  if (whole !== undefined) return ["", whole];
+  const all = Object.entries(charts ?? {});
+  return all.length === 1 ? all[0] : undefined;
+}
 const outermost = (chart: Chart | undefined): string[] => Object.entries(chart?.states ?? {}).filter(([, state]) => state.in === undefined).map(([id]) => id);
 const COUNT = ".count";
 /** How many copies a word says: "ring.count", or of what a group holds, "rings.ring.count"; undefined where it is no group, or its count no number. */
@@ -172,19 +181,21 @@ export function countWord(name: string, arrangements: Arrangements | undefined):
   return typeof count === "number" ? count : undefined;
 }
 /** The node a word of a line's is, where it is no line, node or input by its own name: undefined for one of those, and for a state there is none of. */
-export function ruleWord(name: string, chart: Chart | undefined, senses: SensesDefinition | undefined): string | undefined {
+export function ruleWord(name: string, charts: Charts | undefined, senses: SensesDefinition | undefined): string | undefined {
   if (senses !== undefined && Object.hasOwn(SENSES, name)) return `${SENSE}${senses.words[name as keyof typeof SENSES]}`;
   if (!name.startsWith(STATE)) return undefined;
   const called = name.slice(STATE.length);
+  const [on, chart] = mainChart(charts) ?? [];
   const id = Object.entries(chart?.states ?? {}).find(([key, state]) => key === called || asWord(state.name) === called)?.[0];
-  return id !== undefined ? chartRef("", id) : called === "beats" ? `${SENSE}state.beats` : undefined;
+  return id !== undefined ? chartRef(on!, id) : called === "beats" ? `${SENSE}state.beats` : undefined;
 }
 
-const made = new WeakMap<Rules, { readonly chart: Chart | undefined; readonly senses: SensesDefinition | undefined; readonly arrangements: Arrangements | undefined; readonly nodes: Readonly<Nodes> }>();
-/** The nodes an entity's rules are, those its words need among them. `chart` is the whole's states. */
-export function rulesWritten(rules: Rules, chart: Chart | undefined, senses: SensesDefinition | undefined, arrangements?: Arrangements): Readonly<Nodes> {
+const made = new WeakMap<Rules, { readonly on: string | undefined; readonly chart: Chart | undefined; readonly senses: SensesDefinition | undefined; readonly arrangements: Arrangements | undefined; readonly nodes: Readonly<Nodes> }>();
+/** The nodes an entity's rules are, those its words need among them. */
+export function rulesWritten(rules: Rules, charts: Charts | undefined, senses: SensesDefinition | undefined, arrangements?: Arrangements): Readonly<Nodes> {
+  const [on, chart] = mainChart(charts) ?? [];
   const had = made.get(rules);
-  if (had !== undefined && had.chart === chart && had.senses === senses && had.arrangements === arrangements) return had.nodes;
+  if (had !== undefined && had.on === on && had.chart === chart && had.senses === senses && had.arrangements === arrangements) return had.nodes;
   const extra: Nodes = {};
   const sense = (name: string): string => {
     const id = `${SENSE}${name}`;
@@ -198,20 +209,20 @@ export function rulesWritten(rules: Rules, chart: Chart | undefined, senses: Sen
     if (Object.hasOwn(rules, name)) return undefined;
     const many = countWord(name, arrangements);
     if (many !== undefined) return many;
-    const ref = ruleWord(name, chart, senses);
+    const ref = ruleWord(name, charts, senses);
     if (ref === `${SENSE}state.beats`) {
-      if (!Object.hasOwn(extra, ref)) Object.assign(extra, linesOfState(outermost(chart)));
+      if (!Object.hasOwn(extra, ref)) Object.assign(extra, linesOfState(on ?? "", outermost(chart)));
     } else if (ref?.startsWith(SENSE) === true) sense(ref.slice(SENSE.length));
     else if (ref === undefined && name.startsWith(STATE)) throw new Error(`there is no state "${name.slice(STATE.length)}"`);
     return ref;
   });
   const all = { ...extra, ...nodes };
-  made.set(rules, { chart, senses, arrangements, nodes: all });
+  made.set(rules, { on, chart, senses, arrangements, nodes: all });
   return all;
 }
 
 /** `state.beats`: beats since one of `states` was last arrived at. */
-function linesOfState(states: readonly string[]): Nodes {
+function linesOfState(on: string, states: readonly string[]): Nodes {
   const at = `${SENSE}state.`;
   const come = states.map((_, k) => `come${k}`);
   const lines: Rules = {
@@ -221,6 +232,6 @@ function linesOfState(states: readonly string[]): Nodes {
   return linesWritten(lines, (name) => {
     if (name === "beats") return BEATS;
     const k = /^s(\d+)$/.exec(name)?.[1];
-    return k !== undefined ? chartRef("", states[Number(k)]!) : `${at}${name}`;
+    return k !== undefined ? chartRef(on, states[Number(k)]!) : `${at}${name}`;
   });
 }

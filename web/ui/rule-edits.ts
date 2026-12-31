@@ -36,7 +36,7 @@ export function refusedLine(definition: EntityDefinition, name: string, line: st
   } catch (error) {
     return (error as Error).message;
   }
-  const known = (read: string) => read === name || Object.hasOwn(definition.rules ?? {}, read) || Object.hasOwn(definition.nodes, read) || Object.hasOwn(definition.properties, read) || isInput(read) || countWord(read, definition.arrangements) !== undefined || ruleWord(read, chartsOf(definition)[""], registry.senses) !== undefined;
+  const known = (read: string) => read === name || Object.hasOwn(definition.rules ?? {}, read) || Object.hasOwn(definition.nodes, read) || Object.hasOwn(definition.properties, read) || isInput(read) || countWord(read, definition.arrangements) !== undefined || ruleWord(read, chartsOf(definition), registry.senses) !== undefined;
   const missing = readByLine(line).find((read) => !known(read));
   return missing === undefined ? undefined : `there is no ${missing}`;
 }

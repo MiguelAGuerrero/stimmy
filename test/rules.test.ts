@@ -84,3 +84,9 @@ test("a rule called something else is so wherever it is read, and one that is re
   assert.deepEqual(withoutRule(withRule(DEFINITION, "rule", "1"), "rule"), DEFINITION);
   assert.equal(stateCalled(DEFINITION, "waits", "at rest").rules!.came, "count(tap.lands, starts(state.atRest))");
 });
+
+test("where only one thing has states, a line means those", () => {
+  let last = 0;
+  run({ ...DEFINITION, charts: { disc: PARTS } } as unknown as EntityDefinition, 3, [0.2, 0.4, 0.6], (_, read) => (last = read("came")));
+  assert.equal(last, 0, "begun again as it waits again");
+});

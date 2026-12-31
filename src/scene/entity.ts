@@ -1195,7 +1195,7 @@ export function* instantiating(written: EntityDefinition, assigned: readonly str
   const base: Entity = {
     patch: {
       properties,
-      nodes: buildNodes({ ...definition.nodes, ...(definition.rules === undefined ? {} : rulesWritten(definition.rules, charts[""], registry.senses, definition.arrangements)), ...charted }, registry),
+      nodes: buildNodes({ ...definition.nodes, ...(definition.rules === undefined ? {} : rulesWritten(definition.rules, charts, registry.senses, definition.arrangements)), ...charted }, registry),
       links: reached === undefined ? definition.links : [...definition.links, ...reached.links],
     },
     exposes: { ...definition.exposes, properties: [...Object.keys(fromComponents), ...definition.exposes.properties] },

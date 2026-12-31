@@ -63,7 +63,7 @@ import { colourAreas, fieldChroma } from "./colour-pad.ts";
 import { oklchToHex, type Oklch } from "../render/colour.ts";
 import { el } from "./dom.ts";
 import { canDuplicate, duplicated } from "./duplicate.ts";
-import { beforeGone, groupable, groupedAll, groupedRound, clippable, componentOf, grouped, hasSlots, holdsLayers, maskable, maskedBy, maskOf, movable, movedLayer, onlyLayer, plainGroup, putBeside, withClip, withEntityOpacity, voicedLayer, withMask, withoutMask, type LayerAt, type Place } from "./layer-edits.ts";
+import { beforeGone, groupable, groupedAll, groupedRound, clippable, componentOf, grouped, hasSlots, holdsLayers, maskable, maskedBy, maskOf, movable, movedAll, onlyLayer, plainGroup, putBeside, withClip, withEntityOpacity, voicedLayer, withMask, withoutMask, type LayerAt, type Place } from "./layer-edits.ts";
 import { arrive, layerList, NONE, type LayerList, type LayerOut, type LayerRow, type Pointed } from "./layers-panel.ts";
 import { swipes } from "./swipe.ts";
 import { scrubTabs } from "./tab-scrub.ts";
@@ -279,6 +279,8 @@ export interface FocusBar {
   out(): void;
   /** Whether several layers are chosen together, on a desktop. */
   readonly several: boolean;
+  /** Whether several are being chosen in the drawer, on a phone: a touch on the scene is one more (`also`). */
+  readonly ticking: boolean;
   /** Touched in the scene with Shift, Ctrl or ⌘: it goes in or out of those chosen, by the names down to it in its group or as a component; whether there is a row for it. */
   also(entity: string, path: readonly string[] | undefined, component: string | undefined): boolean;
   /** What is chosen put in a group; whether that is for here. */
@@ -531,11 +533,17 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   views.setAttribute("aria-label", "Views");
   // Under the trail, over the values they switch (the owner, step 281: "that shows that you're modifying your place in the hierarchy").
   head.after(views);
+  /** What is done to several chosen, in the views' place: a row of its own, as a swipe along the views opens the one it stops on. */
+  const acts = el("div", "canvas-views");
+  acts.setAttribute("role", "toolbar");
+  acts.setAttribute("aria-label", "Selected layers");
+  acts.hidden = true;
+  views.after(acts);
   /** What the views are of, in words, where the list has both a layout and what it holds. */
   const who = el("div", "focus-who");
   who.setAttribute("aria-live", "polite");
   who.hidden = true;
-  views.after(who);
+  acts.after(who);
   /** Each view's icon, by its name: one with none is its name alone. */
   const VIEW_ICONS: Readonly<Record<string, IconName>> = { Transform: "move", Shape: "polygon", Appearance: "colour", Layer: "layers", Layout: "arrange", [SLOTS]: "slots", History: "ago", Motions: "pulse", States: "state", Voice: "voice", Sound: "sound", Effect: "adjust", Slot: "inside", [VALUES]: "adjust", [ALL]: "inspect", Inspector: "inspect" };
   /** A button for each view of the level: on a desktop those of how it looks are one, their values under each other. */
@@ -600,7 +608,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** The names of the views the level at `to` shows, in order: it is drawn as it would be, read, and what is here put back. */
   const peeked = (to: Focus): readonly string[] | undefined => {
     const definition = hooks.definition();
-    const kept = { focus, rows, sections, strips, faces, actions, listed, rowPointed, wholeRow, extras, scope, shown, listLevel, rowCards, layerPart, at: element.dataset.at, head: [...head.childNodes], body: [...body.childNodes], following: new Map(following), top: body.scrollTop };
+    const kept = { focus, rows, sections, strips, faces, actions, listed, rowPointed, wholeRow, extras, scope, shown, listLevel, rowCards, layerPart, ticked, listRows, at: element.dataset.at, head: [...head.childNodes], body: [...body.childNodes], following: new Map(following), top: body.scrollTop };
     try {
       focus = valid(definition, to);
       [rows, sections, strips, faces, actions, extras] = [[], [], [], [], [], []];
@@ -614,7 +622,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       // Not yet, as the page is still being made: asked again when the row comes to the band.
       return undefined;
     } finally {
-      ({ focus, rows, sections, strips, faces, actions, listed, rowPointed, wholeRow, extras, scope, shown, listLevel, rowCards, layerPart } = kept);
+      ({ focus, rows, sections, strips, faces, actions, listed, rowPointed, wholeRow, extras, scope, shown, listLevel, rowCards, layerPart, ticked, listRows } = kept);
       if (kept.at === undefined) delete element.dataset.at;
       else element.dataset.at = kept.at;
       head.replaceChildren(...kept.head);
@@ -3549,6 +3557,46 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }
     return refused;
   };
+  /** A layer's row in the drawer's list, by where it is. */
+  const layerId = ({ in: place, key }: LayerAt): string => JSON.stringify([place?.group ?? "", ...(place?.inner ?? []), key]);
+  /** The row the list drawn next has in its band, where it has it: what was just grouped or moved. */
+  let landed: string | undefined;
+  const landOn = (ids: readonly string[], then: () => void) => {
+    for (const id of ids) {
+      landed = id;
+      then();
+      if (listLevel !== undefined && pointedAt.get(listLevel) === id) break;
+    }
+    queueMicrotask(() => (landed = undefined));
+  };
+  /** Layers put in a group: that is chosen, where they were. In the drawer it is the row in the band, and what it holds is a touch away. */
+  const putGroup = (made: { readonly definition: EntityDefinition; readonly at: LayerAt }, said: string): string | undefined => {
+    if (desk.matches) return put(made, said);
+    const refused = edit(made.definition, said, hooks.definition());
+    if (refused === undefined) landOn([layerId(made.at)], draw);
+    return refused;
+  };
+  /** Layers dragged somewhere, together: what was chosen still is, wherever it went. */
+  const moveTo = (ats: readonly LayerAt[], place: Place | undefined, above: number, said: string) => {
+    const before = hooks.definition();
+    const was = ats.map((at) => levelKey(focusOf(before, at)));
+    const mine = was.indexOf(levelKey(focus));
+    const all = several !== undefined;
+    const moved = movedAll(before, ats, place, above, hooks.registry);
+    if (edit(moved.definition, said, before) !== undefined) return;
+    if (!desk.matches) {
+      // The row that moved, or the group it went in.
+      const into: LayerAt | undefined = place === undefined ? undefined : place.inner.length === 0 ? { key: place.group } : { in: { group: place.group, inner: place.inner.slice(0, -1) }, key: place.inner.at(-1)! };
+      return landOn([layerId(moved.ats[0]!), ...(into === undefined ? [] : [layerId(into)])], draw);
+    }
+    if (mine < 0) return draw();
+    const definition = hooks.definition();
+    go(focusOf(definition, moved.ats[mine]!), opened, valued);
+    if (!all || ats.length < 2) return;
+    const entity = hooks.scene.down(hooks.scene.chosen()).at(-1)?.name ?? hooks.scene.chosen();
+    several = { at: treeHere, keys: new Set(moved.ats.map((at) => placeKey(definition, entity, focusOf(definition, at)))) };
+    draw();
+  };
   /** Take what a group's copies hold off them, its mask with it. */
   const takeOff = ({ in: place, key }: LayerAt): string | undefined => {
     const now = hooks.definition();
@@ -3770,9 +3818,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         ...(mask === undefined ? { tie: clip } : {}),
         ...(opacity === undefined ? {} : eyeOf(component, card.label)),
         spot: { ...spot, index, free: movable(definition, at) && !spot.list.startsWith("in:") },
-        // A layer clipped goes with the one it is clipped to, not into a group of its own; a group is one already.
-        ...(movable(definition, at) && !(level !== undefined && plainGroup(definition, level)) && !spot.list.startsWith("in:") && (clip === undefined || mask !== undefined) && (at.in === undefined || holdsLayers(definition, at.in)) ? { group: () => void put(grouped(hooks.definition(), at, hooks.registry), `${card.label} grouped`) } : {}),
-        move: (place, above) => void edit(movedLayer(hooks.definition(), at, place.place, above, hooks.registry).definition, `${card.label} moved`, hooks.definition()),
+        // A layer clipped goes with the one it is clipped to, not into a group of its own. A group goes in another, as in Figma and Photoshop.
+        ...(movable(definition, at) && !spot.list.startsWith("in:") && (clip === undefined || mask !== undefined) && (at.in === undefined || holdsLayers(definition, at.in)) ? { group: () => void putGroup(grouped(hooks.definition(), at, hooks.registry), `${card.label} grouped`) } : {}),
+        move: (place, above) => moveTo([at], place.place, above, `${card.label} moved`),
+        moveWith: (rows, place, above) => moveTo(rows.map((it) => it.at!), place.place, above, `${rows.length} layers moved`),
       };
       if (mask === undefined) return [layer];
       return [layer, { ...plain, id: `${id} mask`, label: "Mask", detail: clip === "outside" ? "Outside" : "", depth: 1, face: pictureOf(`${id} mask`, mineOf(definition, mask)), tie: "mask", go: () => visit({ entity: chosen, to: focusOf(definition, mask) }), remove: () => void edit(withoutMask(hooks.definition(), at, hooks.registry), "mask taken off", hooks.definition()) }];
@@ -3780,10 +3829,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   };
   /** What a level holds, a row each, front first: gone into by a touch, dragged among the others, into a group, or, in the path at `inside`, out of it. */
   /** `row`, a row of `entity`'s, with what is done from it done to that, whatever is chosen. An entity's own eye and bin (`itself`) choose for themselves. */
-  const actingOn = <Row extends Partial<Pick<LayerRow, "eye" | "remove" | "group" | "component" | "library" | "move" | "spot" | "within">>>(entity: string, row: Row, itself = false): Row => {
-    const { eye, remove, group, component, library, move, spot, within, ...rest } = row;
+  const actingOn = <Row extends Partial<Pick<LayerRow, "eye" | "remove" | "group" | "component" | "library" | "move" | "moveWith" | "spot" | "within">>>(entity: string, row: Row, itself = false): Row => {
+    const { eye, remove, group, component, library, move, moveWith, spot, within, ...rest } = row;
     return {
       ...rest,
+      ...(moveWith === undefined ? {} : { moveWith: (rows: readonly LayerRow[], to: LayerList, above: number) => onEntity(entity, () => moveWith(rows, to, above)) }),
       ...(eye === undefined ? {} : { eye: itself ? eye : () => onEntity(entity, eye) }),
       ...(remove === undefined ? {} : { remove: itself ? remove : () => onEntity(entity, remove) }),
       ...(group === undefined ? {} : { group: () => onEntity(entity, group) }),
@@ -3804,24 +3854,37 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const rowsOf = (card: Card): LayerRow[] => {
       const of = card.to.at === "none" || card.to.at === "effect" ? chosen : card.entity ?? chosen;
       if (!makers.has(of)) makers.set(of, rowsIn(hooks.scene.definition(of), of));
-      const rows = makers.get(of)!(card).map((row) => (of === chosen ? row : actingOn(of, row)));
+      // Done to the entity it is in, whichever is chosen by then: dragged, it may be let go of a level up.
+      const own = card.to.at === "none" || card.to.at === "effect";
+      const rows = makers.get(of)!(card).map((row) => (own ? row : actingOn(of, row)));
       if (rows[0] !== undefined) rowCards.set(rows[0].id, card);
       // Its voice is a row under it, as its mask is.
       return [...rows, ...voicesUnder(of === chosen ? definition : hooks.scene.definition(of), card).flatMap((voice) => rowsOf(voice).map((row) => ({ ...row, depth: row.depth + 1 })))];
     };
-    const list = cards.flatMap(rowsOf);
+    const list = cards.flatMap(rowsOf).map((row): LayerRow => (row.remove === undefined || row.tie === "mask" ? row : { ...row, pick: () => tick(row.id) }));
     const level = `${chosen} ${levelKey(focus)}`;
     listed = true;
     listLevel = level;
     if (bare) return toolbar(list.map((row) => tool(row.label, row.go, el("span", "tool-face loads", row.face), row.hidden ? "off" : "")));
+    if (ticked !== undefined) {
+      const left = new Set(ticked.level !== level ? [] : list.flatMap((row) => (ticked!.keys.has(row.id) ? [row.id] : [])));
+      ticked = left.size === 0 ? undefined : { level, keys: left };
+    }
+    const picking = ticked !== undefined;
+    listRows = picking ? list.map((row) => (ticked!.keys.has(row.id) ? { ...row, chosen: true } : row)) : list;
+    const begun = beginAt(level, whole === undefined && chosen !== hooks.scene.root() && focus.at !== "none");
+    if (landed !== undefined && list.some((row) => row.id === landed)) pointedAt.set(level, landed);
     const said = hooks.said();
     const things = new Set([...said.keys()].map((key) => key.slice(0, key.lastIndexOf("."))));
-    const marked = said.size === 0 ? list : list.map((row): LayerRow => (row.shows !== undefined && "only" in row.shows && [...row.shows.only ?? []].some((name) => things.has(name)) ? { ...row, said: true } : row));
+    const marked = said.size === 0 ? listRows : listRows.map((row): LayerRow => (row.shows !== undefined && "only" in row.shows && [...row.shows.only ?? []].some((name) => things.has(name)) ? { ...row, said: true } : row));
     wholeRow = whole !== undefined;
     return layerList(whole === undefined ? marked : [whole, ...marked.map((row, k) => (under === undefined ? { ...row, depth: row.depth + 1 } : k === 0 ? { ...row, under } : row))], inside === undefined ? undefined : outOf(definition, inside), {
       // A layout gone into has a row for what its title names.
-      at: beginAt(level, whole === undefined && chosen !== hooks.scene.root() && focus.at !== "none"),
+      at: landed === undefined ? begun : pointedAt.get(level),
+      picking,
       point: (row) => {
+        // The boxes in the scene are round all those chosen.
+        if (ticked !== undefined) return void (row !== undefined && pointedAt.set(level, row.id));
         if (row !== undefined) pointedAt.set(level, row.id);
         // The layout's own row is the level itself.
         rowPointed = row !== undefined && row.whole !== true;
@@ -3847,6 +3910,72 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   layers.append(layersHead, layersList, layersFoot);
   /** Several layers chosen together, by their rows; `at` is the one the bar is on, and once it is on another they are let go of. */
   let several: { readonly at: string; readonly keys: ReadonlySet<string> } | undefined;
+  /** On a phone, the rows of the level listed that are chosen together: held to begin with, then touched. */
+  let ticked: { readonly level: string; readonly keys: ReadonlySet<string> } | undefined;
+  /** The rows of that list as last drawn. */
+  let listRows: readonly LayerRow[] = [];
+  const tick = (id: string) => {
+    const keys = new Set(ticked?.keys);
+    if (!keys.delete(id)) keys.add(id);
+    ticked = { level: listLevel!, keys };
+    draw();
+  };
+  const tickedRows = () => (ticked === undefined ? [] : listRows.filter((row) => ticked!.keys.has(row.id)));
+  /** While several are chosen in the drawer: how many, and what is done to them all, in place of the trail and the views. */
+  const drawTicked = () => {
+    if (ticked !== undefined && (desk.matches || !listed || listLevel !== ticked.level)) ticked = undefined;
+    const rows = tickedRows();
+    element.classList.toggle("ticking", rows.length > 0);
+    acts.hidden = rows.length === 0;
+    if (rows.length === 0) return;
+    const done = () => {
+      ticked = undefined;
+      draw();
+    };
+    const all = listRows.filter((row) => row.pick !== undefined);
+    const every = chip("All", "Choose all", () => {
+      ticked = { level: ticked!.level, keys: new Set(all.map((row) => row.id)) };
+      draw();
+    }, "small");
+    every.disabled = rows.length === all.length;
+    const count = el("b", "ticked-count", `${rows.length} selected`);
+    count.setAttribute("aria-live", "polite");
+    head.replaceChildren(count, every, chip("Cancel", "Cancel", done, "small"));
+    const refused = ungroupable(rows);
+    const hides = rows.filter((row) => row.eye !== undefined);
+    const hide = hides.some((row) => !row.hidden);
+    const act = (name: string, face: IconName, run: (() => void) | undefined, title = name) => {
+      const b = el("button", "focus-chip level-action", icon(face), el("small", "", name));
+      b.type = "button";
+      b.title = title;
+      b.disabled = run === undefined;
+      if (run !== undefined) b.addEventListener("click", run);
+      return b;
+    };
+    acts.replaceChildren(
+      act("Group", "groupAdd", refused === undefined ? () => {
+        ticked = undefined;
+        const run = () => void putGroup(groupedAll(hooks.definition(), rows.map((row) => row.at!), hooks.registry), rows.length === 1 ? `${rows[0]!.label} grouped` : `${rows.length} layers grouped`);
+        const { entity } = rows[0]!.spot!;
+        if (entity === undefined) run();
+        else onEntity(entity, run);
+      } : undefined, refused),
+      act(hide ? "Hide" : "Show", hide ? "eyeOff" : "eye", hides.length === 0 ? undefined : () => {
+        for (const row of hides) if (row.hidden !== hide) row.eye!();
+        hooks.announce(`${hides.length} ${hides.length === 1 ? "layer" : "layers"} ${hide ? "hidden" : "shown"}`);
+      }),
+      act("Delete", "trash", () => {
+        ticked = undefined;
+        for (const row of rows) row.remove!();
+        hooks.announce(`${rows.length} ${rows.length === 1 ? "layer" : "layers"} deleted`);
+        draw();
+      }),
+    );
+    views.hidden = true;
+    who.hidden = true;
+    status.textContent = refused ?? "";
+    hooks.point({ each: rows.flatMap(({ shows, spot }) => (shows === undefined ? [] : [{ entity: shows.entity ?? spot?.entity ?? hooks.scene.chosen(), only: shows.only }])) });
+  };
   /** The rows of the tree as last drawn. */
   let treeRows: readonly LayerRow[] = [];
   let treeHere = "";
@@ -4035,7 +4164,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const held = heldBy(entity, card);
       const open = held.length > 0 && spread.has(key);
       const placed = (it: LayerRow, id: string): LayerRow => {
-        const { eye, remove, group, move, spot, within: into, holds: _, ...rest } = it;
+        const { eye, remove, group, move, moveWith, spot, within: into, holds: _, ...rest } = it;
         return {
           ...rest,
           id,
@@ -4047,7 +4176,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
           },
           ...(it.remove === undefined || id.endsWith(" mask") ? {} : { pick: (how: "one" | "to") => picked_(id, how) }),
           // An entity's own eye and bin choose for themselves.
-          ...actingOn(entity, { eye, remove, group, move, spot, within: into }, card.to.at === "none"),
+          ...actingOn(entity, { eye, remove, group, move, moveWith, spot, within: into }, card.to.at === "none"),
         };
       };
       return [
@@ -4232,13 +4361,13 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (inner.length === 0) {
       const around = stacked(definition, hooks.registry).filter((it) => it.depth === 0);
       const above = around.findIndex((it) => it.name === group);
-      return above < 0 ? undefined : { over: head, to: listOf(undefined), above };
+      return above < 0 ? undefined : { over: head, label: `Out of ${saidOf(group)}`, to: { ...listOf(undefined), entity: hooks.scene.chosen() }, above };
     }
     const up = { group, inner: inner.slice(0, -1) };
     if (!holdsLayers(definition, up)) return undefined;
     const around = heldCards(definition, up.group, up.inner);
     const above = around.findIndex((card) => card.to.at === "group" && card.to.inner?.at(-1) === inner.at(-1));
-    return above < 0 ? undefined : { over: head, to: listOf(up), above };
+    return above < 0 ? undefined : { over: head, label: `Out of ${saidOf(inner.at(-1)!)}`, to: { ...listOf(up), entity: hooks.scene.chosen() }, above };
   };
   /** A row's second line: its blend, when it has one, and its opacity, when it is not whole. */
   const laidOnAs = (blend: string | undefined, opacity = 1): string => [blend, opacity < 1 ? `${Math.round(opacity * 100)}%` : undefined].filter((it) => it !== undefined).join(" · ");
@@ -4526,6 +4655,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     which = undefined;
     paint();
     head.append(hooks.isolate);
+    drawTicked();
     float();
     // What it holds may have been shorter until now.
     body.scrollTop = resting;
@@ -4636,7 +4766,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const at = pointedAt.get(listLevel);
       const card = at === NONE ? undefined : (at === undefined ? undefined : rowCards.get(at)) ?? (wholeRow ? undefined : rowCards.values().next().value);
       rowPointed = card !== undefined;
-      if (card !== undefined) showRowViews(card);
+      if (card !== undefined && ticked === undefined) showRowViews(card);
     }
     stepViews();
     showPair(definition);
@@ -5329,8 +5459,20 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     get several() {
       return several !== undefined && desk.matches;
     },
+    get ticking() {
+      return ticked !== undefined && !desk.matches;
+    },
     also(entity, path, component) {
-      if (!desk.matches) return false;
+      if (!desk.matches) {
+        if (ticked === undefined) return false;
+        const { components = {} } = hooks.scene.definition(entity);
+        const ids = [`entity ${entity}`];
+        if (path !== undefined) path.forEach((_, k) => ids.push(layerId(k === 0 ? { key: path[0]! } : { in: { group: path[0]!, inner: path.slice(1, k) }, key: path[k]! })));
+        else for (let at = component; at !== undefined; at = components[at]?.parent) ids.push(layerId({ key: at }));
+        const row = listRows.find(({ id, pick }) => pick !== undefined && ids.includes(id));
+        if (row !== undefined) tick(row.id);
+        return row !== undefined;
+      }
       const chosen = hooks.scene.down(hooks.scene.chosen()).at(-1)?.name ?? hooks.scene.chosen();
       const definition = hooks.definition();
       const ways = entity !== chosen ? [placeKey(hooks.scene.definition(entity), entity, { at: "none" })]
@@ -5372,6 +5514,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     },
     out() {
       if (addPop.shown()) return addPop.close();
+      if (ticked !== undefined) {
+        ticked = undefined;
+        return draw();
+      }
       if (several !== undefined && desk.matches) {
         several = undefined;
         return draw();

@@ -31,7 +31,7 @@
 //
 // It is kept between renders: the panel is drawn afresh, the diagram glides.
 
-import { chartsOf, componentKind, isUnseen, CHART_OVER, chartAt, chartRef, controlsOf, countWord, copyCentres, copyScope, componentProperties, foundFrom, formulaOf, formulaRef, inputOf, isArrangement, isMeeting, machineRef, MANY, meetingBy, metBy, MOVING, memoryOf, memoryRead, OFF, ownOf, ownRefs, pathName, readByLine, refOf, ruleWord, SECTIONS, shareRef, statesInside, timesOf, type BehaviourMove, type BehaviourUse, type Chart, type ChartArrow, type ChartState, type Condition, type Meeting, type EntityDefinition, type Fold, type PropertySection, type Reader, type Reading, type Registry, type Scope, type Selector } from "../../src/scene/index.ts";
+import { chartsOf, componentKind, isUnseen, CHART_OVER, chartAt, chartRef, controlsOf, countWord, copyCentres, copyScope, componentProperties, foundFrom, formulaOf, formulaRef, inputOf, isArrangement, isMeeting, machineRef, mainChart, MANY, meetingBy, metBy, MOVING, memoryOf, memoryRead, OFF, ownOf, ownRefs, pathName, readByLine, refOf, ruleWord, SECTIONS, shareRef, statesInside, timesOf, type BehaviourMove, type BehaviourUse, type Chart, type ChartArrow, type ChartState, type Condition, type Meeting, type EntityDefinition, type Fold, type PropertySection, type Reader, type Reading, type Registry, type Scope, type Selector } from "../../src/scene/index.ts";
 import { dropMachine, keepMachine, keptMachines } from "../kept-machines.ts";
 import { amountOf, boundsOf, calledOf, chartOf, countedOf, distinct, fromCounted, joined, portable, freshCalled, freshId, laid, movedByState, movedInto, moveBy, pointsOf, readingFrom, recipeFits, RECIPES, rectOf, runOf, selectorsFor, sideShown, sourceOf, toCounted, triggersFor, countOf, forGroup, isCount, lineAt, withLooks, type RecipeInputs, type Trigger, withCalled, withCopied, withMoved, withoutArrow, withoutChartState, wordsAt, type Counted, type Points, type Rect } from "./chart-edits.ts";
 import { partLabel } from "./compose.ts";
@@ -1125,7 +1125,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
   /** The rule whose line is shown, where what the arrow reads was gone behind; and the way back from it. */
   let behind: string[] = [];
   /** What a word of a rule's line is now. */
-  const wordNow = (word: string): number | undefined => countWord(word, definition().arrangements) ?? hooks.now(isRule(word) ? word : ruleWord(word, chartsOf(definition())[""], hooks.registry.senses) ?? word);
+  const wordNow = (word: string): number | undefined => countWord(word, definition().arrangements) ?? hooks.now(isRule(word) ? word : ruleWord(word, chartsOf(definition()), hooks.registry.senses) ?? word);
   const numberSaid = (value: number | undefined) => (value === undefined || !Number.isFinite(value) ? "" : String(+value.toFixed(Math.abs(value) >= 10 ? 0 : 2)).replace("-", "\u2212"));
   /** The rule `name` as it is written, and under it what its line reads, each with what it is now: a rule among them is gone into. */
   const ruleRows = (name: string, open_: (name: string) => void, taken: () => void): HTMLElement[] => {
@@ -1390,7 +1390,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     const among = (label: string, all: readonly (readonly [string, Offer])[]) => {
       which = whoseOf(label, all.map(([text, { read }]) => [read, text] as const), reading!, (to) => wait(all.find(([, { read }]) => read === to)![1]));
     };
-    const whose_: HTMLElement[] = who.length < 2 || now === "Time" || now === "When" ? [] : [whoseOf("Whose", who.map((of) => [of ?? "", of === undefined ? (inside ? "this" : "group") : WHO[of]] as const), finds ?? "", (of) => {
+    const whose_: HTMLElement[] = who.length < 2 || now === "Time" || now === "When" || now === "Rules" ? [] : [whoseOf("Whose", who.map((of) => [of ?? "", of === undefined ? (inside ? "this" : "group") : WHO[of]] as const), finds ?? "", (of) => {
       finds = of === "" ? undefined : of;
       thing = undefined;
       renderPanel();
@@ -1439,6 +1439,8 @@ export function createStateChart(hooks: ChartHooks): StateChart {
     } else if (now === "Rules") {
       // Those the arrows read first: each a thing that is so, rather than what it is worked out from.
       const names = Object.keys(definition().rules ?? {});
+      // Of the whole, whoever else was read before.
+      finds = undefined;
       const read = new Set(Object.values(chartsOf(definition())).flatMap((one) => Object.values(one.arrows).flatMap(({ when }) => when.map((it) => it.read))));
       for (const name of [...names.filter((it) => read.has(it)), ...names.filter((it) => !read.has(it))]) {
         const it = tile(name, [name], () => {
@@ -1941,7 +1943,7 @@ export function createStateChart(hooks: ChartHooks): StateChart {
       chart = chartsOf(definition())[subject.on] ?? chart;
       const next = withCalled(chart, id, name);
       const was = chart.states[id]?.name;
-      if (next !== chart) changed(next, (now, racks) => ({ definition: subject.on !== "" || was === undefined ? now : stateCalled(now, was, next.states[id]!.name), racks }));
+      if (next !== chart) changed(next, (now, racks) => ({ definition: mainChart(chartsOf(now))?.[0] !== subject.on || was === undefined ? now : stateCalled(now, was, next.states[id]!.name), racks }));
     },
     render(where) {
       // Gone to something else: nothing of what was open there is.
