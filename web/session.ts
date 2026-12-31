@@ -37,8 +37,8 @@ import { icon } from "./ui/icons.ts";
 
 /** The order they are gone through: a calm one first, and those alike apart. */
 const ORDER: readonly string[] = [
-  "lotus", "ripples", "mandala", "dawn", "comets", "garden", "nest", "resonance", "wells", "shell", "rounds", "rose", "facets", "lens",
-  "seasons", "negative", "leap", "confluence", "bouquet", "iris", "tissue", "maze", "kindling", "orbitals", "epicycle", "lattice", "pebble", "bud", "downbeat", "downbeatSnapped", "current", "sunburst", "particles", "standpoint", "moire", "kaleidoscope",
+  "lotus", "ripples", "mandala", "dawn", "comets", "garden", "nest", "corps", "resonance", "wells", "shell", "rounds", "rose", "facets", "lens",
+  "seasons", "negative", "carry", "leap", "confluence", "bouquet", "iris", "tissue", "maze", "breach", "kindling", "orbitals", "epicycle", "lattice", "pebble", "bud", "downbeat", "downbeatSnapped", "current", "sunburst", "particles", "standpoint", "moire", "kaleidoscope",
   "ribbon", "orchard", "sliced", "loom", "eclipse", "hum", "fur", "lights", "quilt", "tapered", "crystal", "crossing", "bars", "warp",
   "flywheel", "morph", "pursuit", "locket", "pelt", "choir", "tessellation", "saw", "lace", "vigil", "circle", "fault", "heart", "storm", "afternoon", "sigil", "candles", "breath",
   "campfire", "cloud", "blast", "incense", "gilt", "moonrise", "fireflies", "ink", "tide", "whales", "drums", "windbells",

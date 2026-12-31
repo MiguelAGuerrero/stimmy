@@ -6309,3 +6309,14 @@ Checked: type check, tests (`test/singer.test.ts`: singers in an orbit and in an
 What each scene is, and what was found on the way: `docs/patterns.md`.
 
 Checked: type check, tests (`test/patterns.test.ts`: any pattern in any other), build, each scene's sheet, longer runs of six of them with several touches, what a step costs (0.1 to 1.5 ms, as others' do), and Add at a phone's size. Not heard, and not tried on a real phone.
+
+### Step 521: three choreographed scenes, set off by triggers (the owner: "I don't want to reuse the same contour interaction rule set ... just to see how a trigger system works within a choreographed scene")
+
+- **Carry, Breach and Corps** (`web/scenes/choreographed.ts`), each on a trigger of its own that is no outline and no neighbour: a count that is full, a way through that is clear, a move that is imitated.
+- **One dance for the three**: playing, breath, drop, settles, as states of the scene (`PARTS`), so the States view shows them; the first ends when the scene's own rule says so, never by a clock.
+- **One sign added to the grammar**: in the drop everything is turned over, by one disc laid on as a difference.
+- Layouts in layouts throughout: fours of fours of threes, orbits in a droste, fours in fours, and a component with values of its own (the dancer) in both a group and a pattern.
+
+What each is, how it plays and what was found: `docs/choreography.md`.
+
+Checked: type check, tests (`test/choreographed.test.ts`: each comes to its drop by its rule and begins again), build, each scene's sheet, and each played through to its drop and back, alone and touched. Not heard, and not tried on a real phone.

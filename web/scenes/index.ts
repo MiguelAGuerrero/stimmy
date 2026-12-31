@@ -61,6 +61,7 @@ import { VIGIL } from "./vigil.ts";
 import { IRIS, ROSE, SAW, SHELL, SUNBURST, TAPERED } from "./radial.ts";
 import { CURRENT, FAULT_SCENE, LOOM_SCENE, PELT, TISSUE } from "./textures.ts";
 import { FUR, LACE, WARP } from "./simple-textures.ts";
+import { BREACH, CARRY_SCENE, CORPS } from "./choreographed.ts";
 import { BOUQUET, CRYSTAL_SCENE, EPICYCLE, FACETS, MAZE_SCENE, NEGATIVE, NEST, ROUNDS, SLICED, STANDPOINT } from "./patterned.ts";
 import { isMine, mineScenes, rewriteMine, rooted, type MineEntry } from "./mine.ts";
 import { coverAt, uncoverAt } from "../behind.ts";
@@ -140,6 +141,9 @@ export const BUILT_IN: Readonly<Record<string, SceneEntry>> = {
   pursuit: { label: "Pursuit", about: "three kinds that hunt one another round and round, and what is caught changes sides. Tap to change one, hold and they circle", scene: PURSUIT, sounds: ["Kick", "Chime", "Riser", "Bubble"] },
   wells: { label: "Wells", about: "a field of needles bent by wells that draw in or send out; the two sorts seek one another, and touching, both are spent. Tap to turn one over, hold to be one", scene: WELLS_SCENE, sounds: ["Kick", "Chime", "Riser", "Bubble"] },
   crossing: { label: "Crossing", about: "pools sending out rings, and an edge drawn where two are more than either; near they quicken, touching they fall into step, then part. Tap to throw one clear, hold to draw them together", scene: CROSSING, sounds: ["Kick", "Chime", "Riser", "Bubble"] },
+  carry: { label: "Carry", about: "three make one of the next ring out, and four of those one of the next: tap to add one, hold for many, until all of it is full", scene: CARRY_SCENE },
+  breach: { label: "Breach", about: "five rings of doors, turning: a shot opens the first it meets, a ring all open goes off, and the first shot to find a way out is the drop: tap to aim one, hold for a stream", scene: BREACH },
+  corps: { label: "Corps", about: "sixteen dancers in fours, each a while behind the one who leads: tap to lead and to give a move, high, low, a side or the middle; hold to gather them", scene: CORPS },
   nest: { label: "Nest", about: "rings of cells one inside another without end, orbits in a droste: tap one and it sets off those beside it, hold to go in faster", scene: NEST },
   facets: { label: "Facets", about: "a honeycomb with holes in it, seen in a ring of mirrors: tap for a wave that finds its way round them, hold to turn the mirrors", scene: FACETS },
   negative: { label: "Negative", about: "discs that turn over what is under them: drag one about, tap for a ring, hold to gather them", scene: NEGATIVE },

@@ -31,6 +31,12 @@ export const GATHERS: Ceremony = { first: "outside", to: 0, turn: 60, size: 0.1 
 
 /** Each scene's own. */
 export const CEREMONIES: Readonly<Record<string, Ceremony>> = {
+  // Is counted back down to one.
+  carry: { first: "outside", to: 0, turn: 120, size: 0.1 },
+  // Its doors shut, ring in ring.
+  breach: { first: "outside", to: 0, turn: -90, size: 0.1 },
+  // They leave the floor, from the left.
+  corps: { first: "left", to: 1.6, turn: 0, size: 0.2 },
   // Goes back into the middle it came out of.
   nest: { first: "outside", to: 0, turn: 120, size: 0.05 },
   // Its mirrors close.

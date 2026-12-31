@@ -25,16 +25,16 @@ import { written } from "./lines.ts";
 import { everywhere } from "./pictured.ts";
 import { scaleOf, set, several, voice } from "./stimulus.ts";
 
-const made = (use: string, knobs: Readonly<Record<string, number | string>>, it?: Made): Made => ({ use, knobs, ...(it === undefined ? {} : { fill: { it } }) });
-const at = (made: Made): ArrangementRoot => made as ArrangementRoot;
+export const made = (use: string, knobs: Readonly<Record<string, number | string>>, it?: Made): Made => ({ use, knobs, ...(it === undefined ? {} : { fill: { it } }) });
+export const at = (made: Made): ArrangementRoot => made as ArrangementRoot;
 
 /** What a scene calls its one component by: as those made in the editor are, so it is opened there as they are. */
-const PART = "part-1";
+export const PART = "part-1";
 /** A straight stroke from the middle of its copy to its right, with no light round it, as the library's line has. */
-const bar = (long: string, thick: number, looks: object = {}): Made => ({ kind: "free", properties: { corners: 4, radius: `(${long}) / 11.3137`, stretch: 8, tall: `clamp(${8 * thick} / max(1, ${long}), 0.05, 20)`, x: `(${long}) / 2`, ...solid(), ...looks } });
+export const bar = (long: string, thick: number, looks: object = {}): Made => ({ kind: "free", properties: { corners: 4, radius: `(${long}) / 11.3137`, stretch: 8, tall: `clamp(${8 * thick} / max(1, ${long}), 0.05, 20)`, x: `(${long}) / 2`, ...solid(), ...looks } });
 
 /** Where a tap lands and whether it did, for every scene's rules: once, on the step it lands. */
-const TAP = {
+export const TAP = {
   isHit: "hit > 0.05",
   taps: "isHit and not was(isHit)",
   tapX: `keep(tapAcross * ${FINGER_FAR}, taps)`,
