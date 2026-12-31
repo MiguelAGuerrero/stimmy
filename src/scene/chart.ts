@@ -18,8 +18,9 @@
 // them all is a value of each copy's too (`MEETING`): how far the closest is,
 // how many it touches, how many are near, and where it is itself.
 //
-// Where a selector finds several they are made one: the most, the least or the
-// average; where it finds none, nothing is so.
+// Where a selector finds several they are made one: the most, the least, the
+// average or all of them together (of states, how many are on); where it finds
+// none, nothing is so, unless the condition says that is as good (`orNone`).
 //
 // A motion may read through a selector too, wherever it takes a source:
 // "@nearest(petals) most › petals (each).scale" (`written`). It is then played
@@ -37,7 +38,7 @@ import { heardBy, ownOf, thingOf } from "./reach.ts";
 /** Finds components from one: absent, the one that reads. */
 export const SELECTORS = ["group", "previous", "next", "nearest", "touching", "near", "others", "copies"] as const;
 export type Selector = (typeof SELECTORS)[number];
-export const FOLDS = ["most", "average", "least"] as const;
+export const FOLDS = ["most", "average", "least", "total"] as const;
 export type Fold = (typeof FOLDS)[number];
 /** The selectors that may find several. */
 export const MANY: ReadonlySet<Selector> = new Set(["nearest", "touching", "near", "others", "copies"]);
@@ -88,7 +89,8 @@ export function meetingBy(read: Meeting, i: number, bodies: readonly Body[], now
  * A value, and whose. `read` is a property ("disc.radius"), one of the scene's
  * inputs ("hit"), what is remembered of one ("tapRecent(hit)", a motion of
  * one input; "tapCount(hit) in 0.75", looking back so many seconds), a state or a value of a chart (`chartRef`), what a copy
- * is among the rest (`MEETING`), a formula of the scene's ("formula early", named.ts), or "time": seconds since the state it is in came on.
+ * is among the rest (`MEETING`), a formula of the scene's ("formula early", named.ts), "time": seconds since the state it is in came on, or how
+ * often an input has come since then ("times(hit)", so `times(onBeat)` is beats).
  */
 export interface Reading {
   readonly of?: Selector;
@@ -103,6 +105,8 @@ export interface Condition extends Reading {
   readonly at: number;
   /** Only as it becomes so: for an input that is a moment, which one touch gives for several steps. */
   readonly rises?: true;
+  /** So too where the selector finds none: the first of a row has no previous one to wait for. */
+  readonly orNone?: true;
 }
 export interface ChartState {
   readonly name: string;
@@ -189,15 +193,19 @@ export interface Memory {
   readonly input: string;
   readonly within?: number;
 }
+/** The input whose comings since the state came on `read` counts. */
+export const timesOf = (read: string): string | undefined => /^times\((.+)\)$/.exec(read)?.[1];
+export const timesRead = (input: string): string => `times(${input})`;
 export const memoryOf = (read: string): Memory | undefined => {
+  if (timesOf(read) !== undefined) return undefined;
   const match = /^(\w+)\((.+)\)(?: in ([\d.]+))?$/.exec(read);
   return match === null ? undefined : { expression: match[1]!, input: match[2]!, ...(match[3] === undefined ? {} : { within: Number(match[3]) }) };
 };
 /** The same as it is read: "tapCount(hit) in 0.75". */
 export const memoryRead = ({ expression, input, within }: Memory): string => `${expression}(${input})${within === undefined ? "" : ` in ${within}`}`;
-const isInput = (read: string) => read !== "time" && !isMeeting(read) && !read.includes(".") && !read.startsWith("formula ");
-/** The input `read` listens to, if it is one or a memory of one. */
-export const inputOf = (read: string): string | undefined => memoryOf(read)?.input ?? (isInput(read) ? read : undefined);
+const isInput = (read: string) => read !== "time" && !isMeeting(read) && !read.includes(".") && !read.startsWith("formula ") && timesOf(read) === undefined;
+/** The input `read` listens to, if it is one, a memory of one, or how often it came. */
+export const inputOf = (read: string): string | undefined => timesOf(read) ?? memoryOf(read)?.input ?? (isInput(read) ? read : undefined);
 /** What copy `i`'s chart hears `input` as: only a touch of that copy, whoever the group says answers. */
 export const TOUCHED = "touched ";
 
@@ -270,6 +278,7 @@ export function refOf(read: string, reader: Reader): string | undefined {
   const { on, box, arrangement, copy, names, isOwn, hasOwn } = reader;
   const mine = (name: string) => (arrangement === undefined || copy === undefined ? name : ownOf(arrangement, copy, name));
   if (read === "time") return mine(machineRef(on, box));
+  if (timesOf(read) !== undefined) return copy !== undefined && box === undefined ? undefined : `${mine(machineRef(on, box))} ${read}`;
   if (read.startsWith("formula ")) return mine(read);
   if (isMeeting(read)) return copy === undefined ? undefined : mine(`${chartRef(on, "")}${read}`);
   // What a thing of this copy's sounds, or a property of it that is not the group's to say; one that has none reads its first, as a component by itself.
@@ -357,7 +366,16 @@ export function chartNodes(charts: Readonly<Record<string, Chart>>, { properties
       const total = amongAll(its, group, i, "@v", { only: of!, has: refs });
       return { many, value: add(`${id} mean`, { op: "divide", a: total, b: add(`${id} by`, { op: "clamp", x: many, min: 1, max: refs.length }) }) };
     }
+    if (fold === "total") return { many, value: amongAll(its, group, i, "@v", { only: of!, has: refs }) };
     return { many, value: amongAll(its, group, i, "@v", { only: of!, has: refs, fold }) };
+  };
+
+  /** How often `input` has risen since the machine `at` last went from one of `ids` to another; what rises on that very step is the first. */
+  const counts = (ref: string, input: string, at: string, ids: readonly string[]): string => {
+    const came = sum(`${at} new`, ids.map((id) => add(`${at} came ${id}`, { op: "compare", a: `${at}=${id}`, test: ">", b: add(`${at} left ${id}`, { op: "previous", x: `${at}=${id}` }) })));
+    const is = add(`${ref} is`, { op: "compare", a: input, test: ">", b: 0.1 });
+    const rose = add(`${ref} rose`, { op: "compare", a: is, test: ">", b: add(`${ref} before`, { op: "previous", x: is }) });
+    return add(ref, { op: "add", a: add(`${ref} had`, { op: "mix", a: add(`${ref} last`, { op: "previous", x: ref }), b: 0, t: came }), b: rose });
   };
 
   /** Where one value is now: copy `i` of `group`'s, or the whole's; undefined where there is none. `box` is the state the reader's is inside. */
@@ -365,6 +383,8 @@ export function chartNodes(charts: Readonly<Record<string, Chart>>, { properties
     const reader: Reader = { on, ...(box === undefined ? {} : { box }), ...(group === undefined ? {} : { arrangement: group.arrangement, names: group.names }), ...(i === undefined ? {} : { copy: i }), isOwn: (name) => own.has(name), hasOwn: (name) => Object.hasOwn(properties, name) };
     const ref = refOf(read, reader);
     if (isMeeting(read)) return ref === undefined || group === undefined || group.bodies.length === 0 ? undefined : meeting(read, ref, group, i!);
+    const input = timesOf(read);
+    if (input !== undefined && ref !== undefined) counts(ref, refOf(input, reader)!, ref.slice(0, -read.length - 1), statesInside(charts[on]!, box));
     const memory = memoryOf(read);
     if (memory !== undefined) add(ref!.slice(0, -".amount".length), { expression: memory.expression, in: { [memory.expression.startsWith("hold") ? "hold" : "tap"]: refOf(memory.input, reader)! }, ...(memory.within === undefined ? {} : { knobs: { within: memory.within } }) });
     return ref;
@@ -406,11 +426,16 @@ export function chartNodes(charts: Readonly<Record<string, Chart>>, { properties
       if (refs.length < 2) return refs[0];
       const id = ownOf(group.arrangement, i!, written(what, group.arrangement));
       if (fold === "average") return add(`${id} mean`, { op: "multiply", a: sum(id, refs), b: 1 / refs.length });
+      if (fold === "total") return add(`${id} all`, { op: "add", a: sum(id, refs), b: 0 });
       return refs.slice(1).reduce((most, ref, k) => peak(`${id} ${k}`, most, ref, test), refs[0]!);
     }
     const key = `~${group.arrangement}/${written({ ...what, of: "copies" }, group.arrangement)}`;
-    if (fold === "average") {
+    if (fold === "average" || fold === "total") {
       const total = sum(key, refs);
+      if (fold === "total") {
+        if (of === "copies") return add(`${key} all`, { op: "add", a: total, b: 0 });
+        return refs.length < 2 ? undefined : add(`${key} but ${i} all`, { op: "add", a: total, b: add(`${key} less ${i}`, { op: "multiply", a: refs[i!]!, b: -1 }) });
+      }
       if (of === "copies") return add(`${key} mean`, { op: "multiply", a: total, b: 1 / refs.length });
       if (refs.length < 2) return undefined;
       const less = add(`${key} less ${i}`, { op: "multiply", a: refs[i!]!, b: -1 });
@@ -425,7 +450,7 @@ export function chartNodes(charts: Readonly<Record<string, Chart>>, { properties
   /** Where whether a condition is so is. */
   const flag = (condition: Condition, on: string, group: Charted | undefined, i: number | undefined, box: string | undefined): string | undefined => {
     const ref = reading(condition, on, group, i, box);
-    if (ref === undefined) return undefined;
+    if (ref === undefined) return condition.orNone === true ? add("~so", { op: "add", a: 1, b: 0 }) : undefined;
     const id = `${ref} ${condition.test} ${condition.at}`;
     add(`${id} is`, { op: "compare", a: ref, test: condition.test, b: condition.at });
     // Read for the first time, it is not known yet: a chart changed as it runs takes no arrow by mistake.

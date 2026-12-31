@@ -6320,3 +6320,16 @@ Checked: type check, tests (`test/patterns.test.ts`: any pattern in any other), 
 What each is, how it plays and what was found: `docs/choreography.md`.
 
 Checked: type check, tests (`test/choreographed.test.ts`: each comes to its drop by its rule and begins again), build, each scene's sheet, and each played through to its drop and back, alone and touched. Not heard, and not tried on a real phone.
+
+### Step 522: triggers that read as sentences, states that show, and counting (the owner: "Use your best judgment to address the points of friction", of what Carry, Breach and Corps took to set up)
+
+- **When** is the first view of an arrow with nothing set: what it may wait for, as it is said (`triggersFor`, `web/ui/chart-edits.ts`): *all lit*, *3 lit*, *tap*, *3 taps*, *tap, in turn*, *beside one lit*, *held*, *let go*, *2 beats*, *2 seconds*. One touch sets it whole; a count is then a whole number, at least or at most.
+- **A state added looks different from the start**: its colour in the diagram on the fill, or the stroke of a hollow shape; larger where it has no colour (`withLooks`). The first of a level is the thing as it is. However it is added: ＋ State, the end of an arrow, a ready-made machine.
+- **Counting**, in the engine: `times(hit)`, how often an input has come since the state came on, and `total`, how many of a group's copies are in a state, however many it has. *All lit* asks the group, so its number is in one place, its layout.
+- **A condition may hold where there is nobody to ask** (`orNone`): the first of a row lights at a tap with nothing before it.
+- **Two ready-made machines for a group**: Fill, a tap lighting the next until all are lit, and Spread, one lighting those closest to it.
+- An arrow says its condition in the same words, *all lit* where it said *least states.s4 over 50%*, and what is asked of copies starts at all of them, not their average.
+
+Not yet: what is behind a rule written in code, and one set of rules for what every choreographed scene works out again.
+
+Checked: type check, tests (`test/chart.test.ts`, `test/chart-edits.test.ts`), build, and in a headless browser as a phone, on a ring of twelve: Fill, a tap at a time to full and back; Toggle, then an arrow to a new state set to 3 on, 3 taps and all on, played. Not tried on a real phone.

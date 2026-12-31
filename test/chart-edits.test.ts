@@ -94,17 +94,22 @@ test("a component removed takes its states with it, and what others read of it",
 });
 
 test("each ready-made machine runs, alone and in a group, with the scene's own inputs, and none is offered without what it reads", () => {
-  const inputs = { tap: "hit", hold: "note" };
+  const inputs = { tap: "hit", hold: "note", beat: "onBeat" };
   for (const [name, recipe] of Object.entries(RECIPES)) {
     const alone = chartOf(recipe, inputs);
     assert.equal(Object.keys(alone.states).length, recipe.states.length, name);
-    for (const arrow of Object.values(alone.arrows)) for (const { read } of arrow.when) assert.match(read, /^(hit|note|tapRecent\(hit\)|holdRecent\(note\))$/, name);
+    for (const arrow of Object.values(alone.arrows)) for (const { read } of arrow.when) assert.match(read, /^(hit|note|time|times\(onBeat\)|\* states\.s\d|tapRecent\(hit\)|holdRecent\(note\))$/, name);
+    if (edits.forGroup(recipe)) {
+      const whole = edits.joined({ states: {}, arrows: {} }, alone, PATH, "");
+      instantiate(expandRepeats({ ...ROW, charts: { [PATH]: whole } } as unknown as EntityDefinition, LIBRARY), [], LIBRARY);
+      continue;
+    }
     instantiate({ ...base, components: { disc: { kind: "disc" } }, charts: { disc: alone } } as unknown as EntityDefinition, [], LIBRARY);
     const inside = chartOf(recipe, inputs, name);
     assert.deepEqual(Object.values(inside.states).map((state) => state.in), [undefined, ...recipe.states.map(() => "s0")], name);
     instantiate(expandRepeats({ ...ROW, charts: { [PATH]: inside } } as unknown as EntityDefinition, LIBRARY), [], LIBRARY);
   }
-  assert.deepEqual(Object.keys(RECIPES).filter((name) => recipeFits(RECIPES[name]!, { tap: "hit" })), ["excite", "toggle", "cycle", "sleep"]);
+  assert.deepEqual(Object.keys(RECIPES).filter((name) => recipeFits(RECIPES[name]!, { tap: "hit" })), ["excite", "toggle", "cycle", "spread", "sleep"]);
   assert.deepEqual(Object.keys(RECIPES).filter((name) => recipeFits(RECIPES[name]!, {})), []);
 });
 
@@ -184,4 +189,31 @@ test("a width is read in the pixels its view shows, and set back to the property
   const as = { per: 160, base: 8, unit: "" };
   assert.equal(toCounted(as, 1.1), 184);
   assert.ok(Math.abs(fromCounted(as, 184) - 1.1) < 1e-9);
+});
+
+test("a ready-made machine for a group fills it a tap at a time, each state looking like one", () => {
+  const { joined, forGroup, withLooks } = edits;
+  const chart = joined({ states: {}, arrows: {} }, chartOf(RECIPES.fill!, { tap: "hit", beat: "onBeat" }), PATH, "");
+  assert.ok(forGroup(RECIPES.fill!));
+  const reads = Object.values(chart.arrows).flatMap(({ when }) => when.map(({ read }) => read));
+  const lit = Object.entries(chart.states).find(([, { name }]) => name === "lit")![0];
+  assert.deepEqual(reads, ["hit", chartRef(PATH, lit), chartRef(PATH, lit), "times(onBeat)"]);
+  const part = "row (each)";
+  const knob = { property: `${part}.fill.l`, channels: ["l", "c", "h"].map((c) => `${part}.fill.${c}`), component: part, label: "fill", type: "colour" as const, rest: 0.8, rests: [0.8, 0.1, 350] };
+  const amount = { property: `${part}.fillAmount`, component: part, label: "fill", type: "amount" as const, rest: 1 };
+  const scale = { property: `${part}.scale`, component: part, label: "scale", type: "number" as const, rest: 1 };
+  const looked = (knobs: readonly (typeof knob | typeof amount | typeof scale)[]) => withLooks({ ...ROW, charts: { [PATH]: chart } } as unknown as EntityDefinition, [], PATH, Object.keys(chart.states), knobs as never, [part], () => ({ l: 0.7, c: 0.2, h: 40 }));
+  const its = looked([knob, amount, scale]);
+  assert.deepEqual(its.racks, ["full fill", "lit fill"], "not the first of a level: that is the thing as it is");
+  assert.equal((its.definition.racks!["lit fill"] as unknown as { moves: { toward: number }[] }).moves[2]!.toward, 400, "the short way round");
+  assert.deepEqual(looked([knob, { ...amount, rest: 0 }, scale]).racks, ["full scale", "lit scale"], "a colour that is not seen says nothing: it grows");
+});
+
+test("what an arrow may wait for at a touch reads as it is said, and counts as people do", () => {
+  const { triggersFor, countOf, lineAt } = edits;
+  const chart = edits.joined({ states: {}, arrows: {} }, chartOf(RECIPES.fill!, { tap: "hit", beat: "onBeat" }), PATH, "");
+  const names = (inside: boolean, group = true) => triggersFor(PATH, chart, Object.values(chart.arrows)[inside ? 0 : 1]!, { tap: "hit", beat: "onBeat" }, group).map(({ name }) => name);
+  assert.deepEqual(names(false), ["all lit", "3 lit", "tap", "3 taps", "2 beats", "2 seconds"]);
+  assert.deepEqual(names(true), ["tap", "3 taps", "tap, in turn", "beside one lit", "2 beats", "2 seconds"]);
+  for (const test of [">", "<"] as const) for (const n of [1, 2, 9]) assert.equal(countOf({ read: "times(hit)", test, at: lineAt(test, n) }), n);
 });
