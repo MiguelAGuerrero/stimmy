@@ -6385,3 +6385,16 @@ Since step 287 took away the canvas's column of actions, and Change shape with i
 - **Which copies are in a template's slot** is told by their names (`madeInSlot`), so a filled one has its picture and says how many change.
 
 Checked: type check, tests (`test/layers-panel.test.ts`), build; on an emulated iPhone-sized screen all fifteen filled from their buttons, a star dragged into droste, mandala, cells and a row, undone, and one more of the scene's star put in; at 1280 by 800 a star dragged into depth, and Change. Not tried on a real phone.
+
+### Step 527: how a tap ends (the owner: "Look into motion graphics principles and see where we can improve", "I want to ensure we support all motion graphics patterns"; of the two designs in `docs/mockups/tap-endings.html`, "A, Pictures")
+
+Tapped once each, most of the built-in scenes that came back to rest never swung past it, and everything in a shape that moved was at its most at the same moment. Four things motion design does there are now a motion's to have, and none does until it is asked to.
+
+- **Settle and weight are knobs of a pulse.** Settle has it swing past rest before it is home; weight has a harder tap take longer to fall, up to 2.6 times as long, by the square of its strength. At 0, as every scene has them, its nodes are the ones it had: a motion may have another inside for where a knob is not 0 (`more`, `src/scene/expression.ts`), so what is not asked for costs nothing.
+- **Trail and squash are what a motion does with what it moves**, written in what was there: trail is each move's own `ago`, one after another (a colour is one thing, so is a place); squash is a pair of moves, a width up and a height down.
+- **A motion says that it ends** (`ends`): which knobs these are, and the endings ready made, Stop, Soft, Springy, Heavy and Jelly, as data. The editor knows none by name. Stop takes all four away.
+- **In the editor** (`web/ui/endings.ts`) the five are first on a pulse's card, each drawn as the engine plays it; under them a picture each for trail, settle, weight, squash, height, rise and fall, dragged to change, touched to open its number (height's with its links); then a lane for each thing it moves, dragged along to start later. While one is dragged the scene is struck over and over, for weight hard and light in turn. Squash is offered only where there is a shape with a width and a height that nothing of the motion's moves already, and trail only where it moves more than one thing.
+
+Not yet: the same for a hold's letting go (swell springs back already, in one way), for what flies off or goes to a touch, and a trail through a group's copies, which is the group's own order (`reach`).
+
+Checked: type check, tests (`test/endings.test.ts`), build, and on an emulated phone in Lotus: each ending pressed, settle dragged, weight and height opened, a lane dragged, undone. Not tried on a real phone.

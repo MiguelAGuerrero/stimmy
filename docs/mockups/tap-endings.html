@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>How a tap ends, in the editor</title>
+<style>
+:root{color-scheme:dark;--bg:#0c0d15;--raised:#141623;--line:#2f3350;--text:#e4e6f0;--dim:#9aa0b8;--accent:#7f95ff;--deep:#2b3670;--pink:#ff8f99;--blue:#86b6ff;--well:#08090e}
+*{box-sizing:border-box;margin:0}html,body{height:100%;background:#050609;color:var(--text);font:14px/1.3 Inter,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+button,select{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#all{height:100dvh;display:flex;flex-direction:column;align-items:center}
+#which{flex:none;width:100%;max-width:430px;display:flex;gap:4px;padding:6px 10px;background:#050609}
+#which button{flex:1;height:36px;border-radius:8px;color:#b9bdcc}#which button[aria-pressed=true]{background:#e9e4d8;color:#15151a;font-weight:600}
+#app{position:relative;flex:1;min-height:0;width:100%;max-width:430px;display:flex;flex-direction:column;background:var(--bg);overflow:hidden}
+@media(min-width:600px){#all{padding:14px 0}#app{border:1px solid var(--line);border-radius:28px;max-height:860px}}
+#top{flex:none;height:48px;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid #23263d}
+#play{height:34px;padding:0 14px;border-radius:8px;background:var(--accent);color:#0c0d15;font-weight:600}
+#top select{height:36px;font-weight:600;background:var(--bg);padding-right:4px}#top i{flex:1}
+.ic{width:40px;height:40px;display:grid;place-items:center;border-radius:10px;color:var(--text)}.ic:disabled{color:#454a63;cursor:default}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#stage{position:relative;flex:1;min-height:0}#scene{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer}
+#drawer{flex:none;height:340px;display:flex;flex-direction:column;background:var(--bg);border-top:1px solid var(--line);border-radius:18px 18px 0 0;position:relative}
+#app[data-tall=low] #drawer{height:212px}#app[data-tall=high] #drawer{height:min(560px,72%)}
+#app[data-play=true] #drawer{display:none}
+#grip{flex:none;width:100%;height:22px;display:grid;place-items:center;touch-action:none}#grip::before{content:"";width:40px;height:4px;border-radius:2px;background:var(--line)}
+#head{flex:none;display:flex;align-items:center;gap:8px;padding:0 14px 8px;white-space:nowrap}
+#head .c{color:var(--accent)}#head .s{color:var(--dim)}#head b{font-weight:600}#head i{flex:1}
+#sw{width:44px;height:40px;display:grid;place-items:center}#sw::before{content:"";grid-area:1/1;width:34px;height:20px;border-radius:10px;background:var(--pink)}#sw::after{content:"";grid-area:1/1;width:14px;height:14px;border-radius:50%;background:var(--bg);transform:translateX(7px)}
+#sw[aria-checked=false]::before{background:var(--line)}#sw[aria-checked=false]::after{transform:translateX(-7px)}
+#body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 12px 14px;display:flex;flex-direction:column;gap:10px;scrollbar-width:none}
+#body>*{flex:none}
+.chain{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:13px}.chain span{padding:5px 10px;border:1px solid var(--line);border-radius:14px;color:var(--text);white-space:nowrap}.chain .m{border-color:#8a4b57}
+.sets{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.sets button{height:58px;border:1px solid var(--line);border-radius:10px;background:var(--raised);font-size:12px;color:var(--dim);padding:0;display:flex;flex-direction:column;align-items:center}
+.sets button[aria-pressed=true]{border-color:var(--accent);color:var(--text);background:#1b2044}
+.sets canvas{width:100%;height:36px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.tile{position:relative;border:1px solid var(--line);border-radius:10px;background:var(--well);touch-action:none;cursor:ns-resize;user-select:none;-webkit-user-select:none;overflow:hidden;height:104px}
+.tile.on{border-color:var(--accent)}.tile canvas{display:block;width:100%;height:62px;margin-top:2px}
+.tile u{position:absolute;left:0;bottom:0;height:3px;background:var(--accent)}
+.tile div{display:flex;flex-direction:column;align-items:center;font-size:12px;line-height:16px}.tile em{font-style:normal;color:var(--dim);font-variant-numeric:tabular-nums}
+.big{position:relative;height:150px;background:var(--well);border:1px solid var(--line);border-radius:10px;touch-action:none}
+.big canvas{width:100%;height:100%;display:block}
+.h{position:absolute;width:44px;height:44px;margin:-22px;touch-action:none;cursor:grab;display:grid;place-items:center;border-radius:50%}
+.h::before{content:"";width:16px;height:16px;border-radius:50%;background:var(--c);border:3px solid var(--bg);box-shadow:0 0 0 1.5px var(--c)}
+.h.on::before{width:22px;height:22px}
+#say{position:absolute;right:8px;top:6px;font-size:13px;font-variant-numeric:tabular-nums;color:var(--text);pointer-events:none}
+.chips{display:flex;gap:8px}.chip{flex:1;height:42px;position:relative;overflow:hidden;border:1px solid var(--line);border-radius:21px;background:var(--raised);display:flex;align-items:center;justify-content:space-between;padding:0 16px;touch-action:none;cursor:ew-resize;user-select:none;-webkit-user-select:none}
+.chip u{position:absolute;inset:0 auto 0 0;background:#7f95ff38}.chip span,.chip em{position:relative;font-style:normal}.chip em{color:var(--dim);font-variant-numeric:tabular-nums}.chip.on{border-color:var(--accent)}
+.lane{display:flex;align-items:center;gap:8px;height:44px;border-top:1px solid #1d2034}.lane span{width:84px;font-size:13px}.lane div{flex:1;height:100%;touch-action:none;cursor:ew-resize}.lane canvas{width:100%;height:100%;display:block}.lane em{width:46px;text-align:right;font-style:normal;color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}
+.row{display:flex;align-items:center;gap:12px;height:44px}.row span{width:64px}.row input{flex:1;min-width:0;accent-color:var(--accent);height:32px}.row em{width:64px;text-align:center;font-style:normal;background:var(--well);border:1px solid var(--line);border-radius:7px;padding:6px 0;font-variant-numeric:tabular-nums}
+</style></head><body><div id="all">
+<div id="which" role="group" aria-label="Design"><button data-v="today">Today</button><button data-v="tiles">A Pictures</button><button data-v="curve">B Curve</button></div>
+<div id="app" data-tall="mid"><div id="top"><button id="play">Play</button><select id="pick" aria-label="Scene"><option value="lotus">Lotus</option><option value="ball">Ball</option><option value="bars">Bars</option></select><i></i>
+<button class="ic" id="undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button><button class="ic" id="redo" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button></div>
+<div id="stage"><canvas id="scene" aria-label="Scene, tap to play"></canvas></div>
+<div id="drawer"><button id="grip" aria-label="Drawer height"></button><div id="head"><span class="c" id="crumb"></span><span class="s">›</span><span class="c">Motions</span><span class="s">›</span><b>tapped</b><i></i><button id="sw" role="switch" aria-checked="true" aria-label="Motion on"></button></div><div id="body"></div></div></div></div>
+<script>
+const $=s=>document.querySelector(s),cl=(x,a,b)=>Math.min(b,Math.max(a,x)),mix=(a,b,t)=>a+(b-a)*t;
+const K={trail:[0,.15,"s"],settle:[0,1],weight:[0,1],squash:[0,1],height:[0,2],rise:[.02,.5,"s"],fall:[.1,2,"s"]};
+const SETS={Stop:{trail:0,settle:0,weight:0,squash:0},Soft:{trail:.06,settle:.35,weight:.3,squash:.15},Springy:{trail:.04,settle:.9,weight:.2,squash:.3},Heavy:{trail:.09,settle:.15,weight:1,squash:.4},Jelly:{trail:.05,settle:1,weight:.5,squash:.9}};
+const PARTS={lotus:["inner size","middle size","outer size","turn","light"],ball:["size","light","glow"],bars:["height","width","light"]};
+let P={height:1,rise:.06,fall:.45,...SETS.Soft,nudge:{}},view="tiles",scene="lotus",on=true,hits=[],past=[],next=[],pulled=null;
+const q=()=>view==="today"?{...P,...SETS.Stop,nudge:{}}:P;
+// A pulse's shape: t seconds after a tap of strength s. With settle at 0 it is the app's own.
+function shape(t,s,p){if(t<0)return 0;if(t<p.rise){const k=1-t/p.rise;return 1-k*k*k}
+ const u=(t-p.rise)/lasts(s,p),plain=u<1?(1-u)**3:0;if(!p.settle)return plain;
+ const w=u<2.4?Math.exp(-(4.6-2.2*p.settle)*u)*Math.cos(7.6*u)*(1-u/2.4):0;return mix(plain,w,Math.min(1,p.settle*1.6))}
+const lasts=(s,p)=>p.fall*(1+1.6*p.weight*s*s);
+function level(t,p=q()){let i=hits.length-1;while(i>=0&&hits[i].t>t)i--;if(i<0)return 0;const h=hits[i],d=t-h.t,pk=h.s*p.height;
+ return d<p.rise?mix(h.from,pk,shape(d,h.s,p)):pk*shape(d,h.s,p)}
+const late=(i,p=q())=>i*p.trail+(p.nudge[scene+i]||0);
+const now=()=>performance.now()/1000;
+function tap(s,at=0){if(!on)return;const t=now();hits.push({t,s,at,from:level(t)});if(hits.length>12)hits.shift()}
+function fit(c){const r=c.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1),w=Math.round(r.width*d),h=Math.round(r.height*d);if(c.width!==w||c.height!==h){c.width=w;c.height=h}const g=c.getContext("2d");g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,r.width,r.height);return[g,r.width,r.height]}
+const hsl=(h,s,l,a=1)=>`hsl(${h} ${s}% ${cl(l,0,100)}% / ${a})`;
+function draw(){const[g,w,h]=fit($("#scene"));const t=now(),p=q(),v=(i,x=0)=>level(t-late(i,p)-x,p),R=Math.min(w,h)*.36,cx=w/2,cy=h/2;
+ const light=v(scene==="lotus"?4:scene==="ball"?1:2),glow=scene==="ball"?v(2):light;
+ const b=g.createRadialGradient(cx,cy,0,cx,cy,R*2.1);b.addColorStop(0,hsl(scene==="ball"?25:scene==="bars"?215:310,45,24+cl(glow,-.5,2)*13));b.addColorStop(1,"#0c0d1500");g.fillStyle=b;g.fillRect(0,0,w,h);
+ const flat=x=>{const k=p.squash*x*.42;return[1+k,1/(1+cl(k,-.6,3)*1.15)]};
+ if(scene==="lotus"){[[10,1,[262,300],32,2],[8,.69,[325,282],26,1],[6,.44,[335,18],20,0]].forEach(([n,r,hue,wide,i])=>{const z=v(i),[fx,fy]=flat(z),L=R*r*(1+.24*z)*fy,W=R*wide/100*(1+.2*z)*fx;
+   for(let k=0;k<n;k++){g.save();g.translate(cx,cy);g.rotate(k/n*Math.PI*2+i*.2+v(3)*.42*(1-i*.22));g.beginPath();g.moveTo(0,0);g.bezierCurveTo(W*1.1,-L*.35,W*1.05,-L*.72,0,-L);g.bezierCurveTo(-W*1.05,-L*.72,-W*1.1,-L*.35,0,0);g.fillStyle=hsl(hue[k%2],48+(2-i)*14,57+(2-i)*8+light*13,.84);g.fill();g.restore()}});
+   g.beginPath();g.arc(cx,cy,R*.1*(1+.3*v(0)),0,7);g.fillStyle="#fff0c8";g.fill()}
+ if(scene==="ball"){const z=v(0),[fx,fy]=flat(z),r=R*.62*(1+.25*z);g.beginPath();g.ellipse(cx,cy+(r-r*fy)*.6,r*fx,r*fy,0,0,7);g.fillStyle=hsl(25,92,60+light*16);g.fill()}
+ if(scene==="bars"){const n=9,s=w*.82/n;for(let i=0;i<n;i++){const last=hits[hits.length-1],o=last?Math.abs(i-last.at*(n-1))*.045:0,z=v(0,o),y=v(1,o),l=v(2,o),[fx,fy]=flat(y),H=h*.3*(1+.75*z)*(1-.25*(1-fy)),W=s*.5*fx;g.beginPath();g.roundRect(cx+(i-(n-1)/2)*s-W/2,cy+h*.2-H,W,Math.max(4,H),W/2);g.fillStyle=hsl(205+i*9,75,62+l*16);g.fill()}}
+ pictures();heads(t);requestAnimationFrame(draw)}
+// Curves, drawn to one scale of time.
+const SPAN=1.7;
+function line(g,w,h,f,c,{base=.68,amp=.56,span=SPAN,width=2}={}){g.beginPath();for(let x=0;x<=w;x+=1.5){const y=h*base-h*amp*f(x/w*span);x?g.lineTo(x,y):g.moveTo(x,y)}g.strokeStyle=c;g.lineWidth=width;g.lineJoin="round";g.stroke()}
+const PINK="#ff8f99",BLUE="#86b6ff",PALE=["#ff8f99","#ffc07f","#b99bff","#86b6ff","#8fe0c0"];
+let dirty=true;const fresh=()=>{dirty=true};
+function pictures(){if(!dirty)return;dirty=false;const p=q();
+ document.querySelectorAll("[data-pic]").forEach(c=>{const[g,w,h]=fit(c),k=c.dataset.pic,S={...P,...SETS[k]};
+  g.strokeStyle="#2f3350";g.lineWidth=1;
+  if(SETS[k])return line(g,w,h,t=>shape(t,1,S),PINK,{span:1.3,width:1.8});
+  const zero=()=>{g.beginPath();g.moveTo(0,h*.68);g.lineTo(w,h*.68);g.stroke()};
+  if(k==="squash"){const r=h*.3,a=p.squash*.42,x=w/2,y=h*.86;g.setLineDash([3,3]);g.strokeStyle="#6a7090";g.beginPath();g.arc(x,y-r,r,0,7);g.stroke();g.setLineDash([]);const ry=r/(1+a*1.15);g.fillStyle=PINK;g.globalAlpha=.85;g.beginPath();g.ellipse(x,y-ry,r*(1+a),ry,0,0,7);g.fill();g.globalAlpha=1;return}
+  zero();if(k==="trail")[2,1,0].forEach(i=>line(g,w,h,t=>shape(t-i*p.trail,1,{...p,settle:0,weight:0}),PALE[i],{span:.95}));
+  else if(k==="weight"){line(g,w,h,t=>shape(t,1,{...p,settle:0}),PINK,{span:1.5});line(g,w,h,t=>.45*shape(t,.35,{...p,settle:0}),BLUE,{span:1.5})}
+  else if(k==="settle")line(g,w,h,t=>shape(t,1,{...p,weight:0}),PINK,{span:Math.max(1,p.fall*2.2)});
+  else line(g,w,h,t=>p.height*.5*shape(t,1,{...p,settle:0,weight:0}),PINK,{amp:.6,span:1.4})});
+ document.querySelectorAll("[data-lane]").forEach(c=>{const[g,w,h]=fit(c),i=+c.dataset.lane;g.fillStyle="#2f3350";g.fillRect(0,h*.68,w,1);line(g,w,h,t=>shape(t-late(i,p),1,p),PALE[i]);c.closest(".lane").querySelector("em").textContent=late(i,p).toFixed(2)+" s"});
+ document.querySelectorAll("[data-k]").forEach(e=>{const k=e.dataset.k,[a,b,u]=K[k];e.querySelector("em").textContent=P[k].toFixed(2)+(u?" s":"");const bar=e.querySelector("u");if(bar)bar.style.width=(P[k]-a)/(b-a)*100+"%";e.setAttribute("aria-valuenow",P[k].toFixed(2));const r=e.querySelector("input");if(r)r.value=P[k]});
+ document.querySelectorAll(".sets button").forEach(e=>e.setAttribute("aria-pressed",Object.entries(SETS[e.dataset.set]).every(([k,x])=>Math.abs(P[k]-x)<.001)));
+ $("#undo").disabled=!past.length;$("#redo").disabled=!next.length;if($(".big"))place()}
+// Where the tap is now, on the big curve.
+const BIG={span:2.1,base:.68,amp:.5};let bw=0,bh=0;
+const X=t=>12+t/BIG.span*(bw-24),Y=v=>bh*BIG.base-bh*BIG.amp*v;
+const foot=s=>P.rise+lasts(s,P);
+function heads(t){const c=$(".big canvas");if(!c)return;const[g,w,h]=fit(c);bw=w;bh=h;g.fillStyle="#2f3350";g.fillRect(12,h*BIG.base,w-24,1);
+ const go=(s,c2)=>{g.beginPath();for(let x=12;x<=w-12;x+=1.5){const y=Y(s*P.height*shape((x-12)/(w-24)*BIG.span,s,P));x>12?g.lineTo(x,y):g.moveTo(x,y)}g.strokeStyle=c2;g.lineWidth=2.2;g.stroke()};go(.4,BLUE);go(1,PINK);
+ const l=hits[hits.length-1];if(l&&t-l.t<BIG.span){g.beginPath();g.arc(X(t-l.t),Y(level(t,P)),4,0,7);g.fillStyle="#fff";g.fill()}}
+const dipAt=()=>P.rise+lasts(1,P)*.39;
+function place(){if(!bw){const r=$(".big").getBoundingClientRect();bw=r.width-2;bh=r.height-2}
+ const at={crest:[P.rise,P.height],dip:[dipAt(),P.settle?P.height*shape(dipAt(),1,P):0],light:[foot(.4),0],hard:[foot(1),0]};
+ document.querySelectorAll(".h").forEach(e=>{const[a,b]=at[e.dataset.h];e.style.left=cl(X(a),12,bw-12)+"px";e.style.top=cl(Y(b)+({light:24,hard:-18}[e.dataset.h]||0),14,bh-12)+"px"})}
+const keep=()=>{past.push(structuredClone(P));next=[];if(past.length>60)past.shift()};
+const set=(k,x)=>{P[k]=cl(x,K[k][0],K[k][1]);fresh()};
+// While a value is changed the scene taps itself, so the change is felt as it is made.
+function replay(){if(!pulled)return;tap(pulled==="weight"?(replay.n=!replay.n)?1:.4:.85,.5);setTimeout(replay,Math.max(900,(P.rise+lasts(1,P)*1.5+P.trail*4)*1000))}
+function drag(e,k,start,move){e.addEventListener("pointerdown",ev=>{if(pulled)return;ev.preventDefault();e.focus?.({preventScroll:true});e.setPointerCapture(ev.pointerId);const x=ev.clientX,y=ev.clientY,s=start();let moved=false;e.classList.add("on");
+  const m=a=>{if(!moved&&Math.hypot(a.clientX-x,a.clientY-y)<4)return;if(!moved){keep();moved=true;pulled=k;replay()}move(s,a.clientX-x,a.clientY-y)};
+  const up=()=>{e.classList.remove("on");["pointermove","pointerup","pointercancel"].forEach((n,i)=>e.removeEventListener(n,i?up:m));pulled=null;if(!moved)tap(.85,.5);if($("#say"))$("#say").textContent="";fresh()};
+  e.addEventListener("pointermove",m);e.addEventListener("pointerup",up);e.addEventListener("pointercancel",up)})}
+function keys(e,k){e.tabIndex=0;e.setAttribute("role","slider");e.setAttribute("aria-label",k);e.setAttribute("aria-valuemin",K[k][0]);e.setAttribute("aria-valuemax",K[k][1]);e.addEventListener("keydown",v=>{const d={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[v.key];if(!d)return;v.preventDefault();keep();set(k,P[k]+d*(K[k][1]-K[k][0])/20);tap(.85,.5)})}
+const say=k=>{$("#say").textContent=k.map(n=>`${n} ${P[n].toFixed(2)}`).join("  ")};
+const cap=k=>k[0].toUpperCase()+k.slice(1);
+function build(){const b=$("#body"),parts=PARTS[scene];$("#crumb").textContent=scene==="lotus"?"flower":scene==="ball"?"ball":"row";bw=0;
+ const chain=`<div class="chain"><span>tap</span>›<span class="m">pulse</span>›<span>${scene==="lotus"?"size, turn, light":parts.join(", ")}</span></div>`;
+ const lanes=`<div>${parts.map((n,i)=>`<div class="lane"><span>${cap(n)}</span><div data-drag="${i}"><canvas data-lane="${i}"></canvas></div><em></em></div>`).join("")}</div>`;
+ if(view==="today")b.innerHTML=chain+["height","rise","fall"].map(k=>`<label class="row" data-k="${k}"><span>${cap(k)}</span><input type="range" min="${K[k][0]}" max="${K[k][1]}" step="0.01" aria-label="${k}"><em></em></label>`).join("");
+ if(view==="tiles")b.innerHTML=`<div class="sets">${Object.keys(SETS).map(k=>`<button data-set="${k}"><canvas data-pic="${k}"></canvas>${k}</button>`).join("")}</div><div class="tiles">${["trail","settle","weight","squash","height","rise","fall"].map(k=>`<div class="tile" data-k="${k}"><canvas data-pic="${k}"></canvas><div><span>${cap(k)}</span><em></em></div><u></u></div>`).join("")}</div>`+lanes+chain;
+ if(view==="curve")b.innerHTML=`<div class="big"><canvas></canvas><output id="say"></output>${[["crest",PINK],["dip","#ffc07f"],["light",BLUE],["hard",PINK]].map(([k,c])=>`<div class="h" data-h="${k}" style="--c:${c}"></div>`).join("")}</div><div class="chips">${["trail","squash"].map(k=>`<div class="chip" data-k="${k}"><u></u><span>${cap(k)}</span><em></em></div>`).join("")}</div>`+lanes+chain;
+ b.querySelectorAll(".tile,.chip").forEach(e=>{const k=e.dataset.k,[a,z]=K[k],wide=e.className==="chip";keys(e,k);drag(e,k,()=>P[k],(s,x,y)=>set(k,s+(wide?x/160:(x-y)/130)*(z-a)))});
+ b.querySelectorAll("[data-drag]").forEach(e=>{const i=+e.dataset.drag,k=scene+i;drag(e,"lane",()=>P.nudge[k]||0,(s,x)=>{P.nudge[k]=cl(s+x/e.clientWidth*SPAN,-i*P.trail,.6-i*P.trail);fresh()})});
+ b.querySelectorAll("[data-set]").forEach(e=>e.onclick=()=>{keep();Object.assign(P,SETS[e.dataset.set],{nudge:{}});fresh();tap(.9,.5)});
+ b.querySelectorAll("input").forEach(e=>{const k=e.parentNode.dataset.k;e.addEventListener("pointerdown",keep);e.oninput=()=>set(k,+e.value);e.onchange=()=>tap(.85,.5)});
+ const T=x=>x/(bw-24)*BIG.span,H={
+  crest:[()=>[P.rise,P.height],(s,x,y)=>{set("rise",s[0]+T(x));set("height",s[1]-y/(bh*BIG.amp));say(["height","rise"])}],
+  dip:[()=>P.settle,(s,x,y)=>{set("settle",s+y/45);say(["settle"])}],
+  light:[()=>foot(.4),(s,x)=>{const W=P.weight;set("fall",(s+T(x)-P.rise)/(1+1.6*W*.16));say(["fall"])}],
+  hard:[()=>foot(1),(s,x)=>{const all=foot(.4)-P.rise,end=s+T(x)-P.rise;// the light tap's end stays where it is
+    const r=cl(end/all,1,2.05),w=cl((r-1)/(1.6*(1-.16*r)),0,1);set("weight",w);set("fall",all/(1+.256*P.weight));say(["weight"])}]};
+ b.querySelectorAll(".h").forEach(e=>drag(e,e.dataset.h==="hard"?"weight":e.dataset.h,...H[e.dataset.h]));
+ document.querySelectorAll("#which button").forEach(e=>e.setAttribute("aria-pressed",e.dataset.v===view));b.scrollTop=0;fresh()}
+$("#which").onclick=e=>{const v=e.target.dataset.v;if(v){view=v;build();tap(.9,.5)}};
+$("#pick").onchange=e=>{scene=e.target.value;hits=[];build();tap(.9,.5)};
+$("#scene").addEventListener("pointerdown",e=>{const r=e.target.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,d=Math.hypot(e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2)/(Math.min(r.width,r.height)*.45);tap(scene==="bars"?cl(1.15-(e.clientY-r.top)/r.height*.9,.3,1):cl(1.1-d*.75,.3,1),cl((x-.09)/.82,0,1))});
+$("#sw").onclick=()=>{on=!on;$("#sw").setAttribute("aria-checked",on)};
+$("#play").onclick=()=>{const p=$("#app").dataset.play!=="true";$("#app").dataset.play=p;$("#play").textContent=p?"Edit":"Play"};
+const step=(a,b)=>{if(a.length){b.push(structuredClone(P));P=a.pop();fresh();tap(.85,.5)}};$("#undo").onclick=()=>step(past,next);$("#redo").onclick=()=>step(next,past);
+const TALL=["low","mid","high"];{let y=0,went=false;const g=$("#grip"),to=d=>{const a=$("#app").dataset,i=TALL.indexOf(a.tall);a.tall=TALL[d?cl(i+d,0,2):(i+1)%3];setTimeout(fresh,30)};
+ g.onpointerdown=e=>{y=e.clientY;went=false;g.setPointerCapture(e.pointerId)};g.onpointerup=e=>{const d=y-e.clientY;if(Math.abs(d)>20){went=true;to(Math.sign(d))}};g.onclick=()=>{if(!went)to(0);went=false}}
+addEventListener("resize",()=>{bw=0;fresh()});build();draw();setTimeout(()=>tap(.9,.5),600);
+</script></body></html>

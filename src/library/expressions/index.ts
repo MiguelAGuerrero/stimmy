@@ -61,6 +61,16 @@ export const RAMP = {
   },
 } as const satisfies ExpressionDefinition;
 
+/** What a pulse works out either way: how strong the beat that landed was, and its way up. */
+const STRUCK = {
+  landed: { preset: "gate", input: "beat" },
+  last: { op: "previous", x: "beaten" },
+  // How high this beat takes it, held from the moment it lands.
+  strength: { op: "clamp", x: "beat", min: 0, max: 1 },
+  struck: { op: "multiply", a: "strength", b: "height" },
+  peak: { op: "latch", value: "struck", when: "landed.on" },
+  up: { expression: "ramp", in: { start: "landed.on", from: "last", to: "peak" }, knobs: { duration: "$rise", curve: "easeOut" } },
+} as const;
 /**
  * On a beat, rises as high as the beat is strong, then falls back to 0: a ramp
  * up whose done starts a ramp down. A beat while it moves starts it again from where it is;
@@ -68,6 +78,9 @@ export const RAMP = {
  * beats, and the pulse is on top of that: an amount and a beat, as one.
  * The beat's strength, 0 to 1, is taken as it lands, as every motion takes
  * how strong its input is; `height` is how high one at full strength goes.
+ * `settle` has it swing past rest and back before it is home, and `weight`
+ * has a harder beat take longer over its fall, up to 2.6 times as long; at 0,
+ * as they are unless asked for, its inside is without either (`more`).
  */
 export const PULSE = {
   about: "each time it is played, rises, then falls back",
@@ -81,19 +94,62 @@ export const PULSE = {
   knobs: {
     rise: { default: 0.06, min: 0.001, max: 2, about: "seconds to rise", starts: "beat" },
     fall: { default: 0.45, min: 0.001, max: 5, about: "seconds to fall back", starts: "up.done" },
+    settle: { default: 0, min: 0, max: 1, about: "how far past rest it swings before it is home" },
+    weight: { default: 0, min: 0, max: 1, about: "how much longer a harder one takes to fall" },
+  },
+  ends: {
+    struck: "beat", height: "height", rise: "rise", fall: "fall", settle: "settle", weight: "weight",
+    ready: {
+      Stop: { trail: 0, settle: 0, weight: 0, squash: 0 },
+      Soft: { trail: 0.06, settle: 0.35, weight: 0.3, squash: 0.15 },
+      Springy: { trail: 0.04, settle: 0.9, weight: 0.2, squash: 0.3 },
+      Heavy: { trail: 0.09, settle: 0.15, weight: 1, squash: 0.4 },
+      Jelly: { trail: 0.05, settle: 1, weight: 0.5, squash: 0.9 },
+    },
   },
   nodes: {
-    landed: { preset: "gate", input: "beat" },
-    last: { op: "previous", x: "beaten" },
-    // How high this beat takes it, held from the moment it lands.
-    strength: { op: "clamp", x: "beat", min: 0, max: 1 },
-    struck: { op: "multiply", a: "strength", b: "height" },
-    peak: { op: "latch", value: "struck", when: "landed.on" },
-    up: { expression: "ramp", in: { start: "landed.on", from: "last", to: "peak" }, knobs: { duration: "$rise", curve: "easeOut" } },
+    ...STRUCK,
     down: { expression: "ramp", in: { start: "up.done", from: "up.amount", to: 0 }, knobs: { duration: "$fall", curve: "easeOut" } },
     // While rising, the rise; otherwise the fall.
     beaten: { op: "mix", a: "down.amount", b: "up.amount", t: "up.active" },
     amount: { op: "add", a: "beaten", b: "base" },
+  },
+  more: {
+    unless: ["settle", "weight"],
+    nodes: {
+      ...STRUCK,
+      // How long this one's fall takes: longer by the square of how hard it was struck.
+      hard: { op: "latch", value: "strength", when: "landed.on" },
+      heavy: { op: "multiply", a: "hard", b: "hard" },
+      heavier: { op: "multiply", a: "heavy", b: "$weight" },
+      slower: { op: "multiply", a: "heavier", b: 1.6 },
+      times: { op: "add", a: "slower", b: 1 },
+      lasts: { op: "multiply", a: "times", b: "$fall" },
+      top: { op: "latch", value: "up.amount", when: "up.done" },
+      falling: { op: "age", reset: "up.done", limit: 32 },
+      far: { op: "divide", a: "falling", b: "lasts" },
+      // Straight home, as it goes without.
+      straight: { op: "clamp", x: "far", min: 0, max: 1 },
+      eased: { op: "curve", x: "straight", curve: "easeOut" },
+      // Or swinging about it, less each time and still by 2.4 times as long: the more it is to settle, the longer it rings.
+      turn: { op: "multiply", a: "far", b: 7.6 },
+      swing: { op: "math", fn: "cos", a: "turn" },
+      rings: { op: "mix", a: -4.6, b: -2.4, t: "$settle" },
+      faded: { op: "multiply", a: "rings", b: "far" },
+      left: { op: "math", fn: "pow", a: Math.E, b: "faded" },
+      gone: { op: "divide", a: "far", b: 2.4 },
+      over: { op: "clamp", x: "gone", min: 0, max: 1 },
+      still: { op: "mix", a: "left", b: 0, t: "over" },
+      swung: { op: "multiply", a: "swing", b: "still" },
+      back: { op: "mix", a: 1, b: 0, t: "swung" },
+      // A little settling is a little of it; past five eighths it is all swing.
+      asked: { op: "multiply", a: "$settle", b: 1.6 },
+      share: { op: "clamp", x: "asked", min: 0, max: 1 },
+      home: { op: "mix", a: "eased", b: "back", t: "share" },
+      down: { op: "mix", a: "top", b: 0, t: "home" },
+      beaten: { op: "mix", a: "down", b: "up.amount", t: "up.active" },
+      amount: { op: "add", a: "beaten", b: "base" },
+    },
   },
 } as const satisfies ExpressionDefinition;
 

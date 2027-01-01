@@ -1171,6 +1171,8 @@ function chordNow(): { readonly input: string; readonly key: number; readonly ch
   return its === undefined || chord === undefined ? undefined : { input: its.input, key: its.harmony.key, chord };
 }
 
+/** What a motion being set is struck by (web/ui/endings.ts), until the next step hears it. */
+const struck: Signal[] = [];
 /**
  * One engine step of everything: sources, sounds (read at the step's own time,
  * `behind` seconds before this frame; and the hand, as it was `until` then), the scene (struck `at` that time), and what its events did.
@@ -1191,7 +1193,7 @@ function stepOnce(behind: number, until?: number, at?: number): void {
   // frame of 0) is hidden while the other holds it (47.L6), and a direction's
   // larger lean wins.
   soundsNow = sounds?.frame(behind, remembersBars(world)) ?? [];
-  const signals = landed(signalsNow(false, until));
+  const signals = landed([...signalsNow(false, until), ...struck.splice(0)]);
   voiceTouch.step(signals);
   history_?.step(heardNow(signals), dt);
   inputs = gather(world, signals);
@@ -4777,6 +4779,13 @@ focusBar = attachFocus({
       },
       takes: (expression) => ownExpressions()[expression]?.takes,
       announce: (text, before) => sayRemoved(name, text, before),
+      strike: (rack, strength) => {
+        const playing = world.entities[name]?.definition.racks?.[rack];
+        const port = playing === undefined || !isBehaviour(playing) ? undefined : LIBRARY.expressions?.[playing.behaviour]?.ends?.struck;
+        const input = port === undefined ? undefined : (playing as BehaviourUse).in?.[port];
+        // Not an act: a loop never records what is tried in Edit.
+        if (typeof input === "string") struck.push({ input, value: strength, to: [name], by: "edit", place: { x: 0, y: 0 } });
+      },
       beat: { at: () => world.beat.at, bpm: () => 60 / world.beat.period, bar: () => world.beat.bar },
       controls: controlsLinked,
     }));

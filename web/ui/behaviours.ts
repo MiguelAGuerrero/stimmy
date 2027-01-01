@@ -26,6 +26,7 @@ import {
 import { defaultDepth, effectKnobs, knobPages, type Knob } from "./entity-graph.ts";
 import { el } from "./dom.ts";
 import { isCount, isLanding, markWords, wordOf } from "../vocabulary.ts";
+import { endings, isSquash } from "./endings.ts";
 import { beatCurve, type BeatHooks } from "./beat-curve.ts";
 import { voiceLabel } from "./voices.ts";
 import { heardShape, movesOn, suits, swapped } from "./links.ts";
@@ -206,6 +207,8 @@ export interface BehaviourContext {
   readonly keep: (name: string, label: string) => string | undefined;
   /** What the inputs of one of the person's own motions are played by at first; none for the library's. */
   readonly takes: (expression: string) => Readonly<Record<string, Shape | TakenInput>> | undefined;
+  /** Strike the motion as it runs, this strong, by what plays it. */
+  readonly strike: (name: string, strength: number) => void;
   /** The scene's beat, for a motion that lands on it. */
   readonly beat: BeatHooks;
   /** Say what was removed, with what there was before it, to put back. */
@@ -254,9 +257,13 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
     return icon(sources.some((s) => s.ref === from && s.group === "property") ? propertyIcon(from) : played !== undefined && isBehaviour(played) ? expressionIcon(played.behaviour) : word !== undefined ? shapeIcon(word.shape) : voiceLabel(from) !== undefined ? "voice" : "param");
   };
   const title = expression?.label ?? use.behaviour;
-  const moved = targets.filter((knob) => moves(use, knob));
+  // What squashes a shape is one thing, not its width and its height.
+  const squash = isSquash(use);
+  const squashes = use.moves.some(squash);
+  const plainly = squashes ? { ...use, moves: use.moves.filter((move) => !squash(move)) } : use;
+  const moved = targets.filter((knob) => moves(plainly, knob));
   const plays = playedBy(live.definition, name);
-  const ends = [...moved.map((knob) => (knob.component === use.on ? knob.label : `${knob.component} ${knob.label}`)), ...plays.map((p) => `${p.rack} ${p.port ?? `on ${knobPages(live, registry, true).flatMap((page) => page.knobs).find((knob) => (knob.channels ?? [knob.property]).includes(p.to!))?.label ?? p.to}`}`)];
+  const ends = [...moved.map((knob) => (knob.component === use.on ? knob.label : `${knob.component} ${knob.label}`)), ...(squashes ? ["squash"] : []), ...plays.map((p) => `${p.rack} ${p.port ?? `on ${knobPages(live, registry, true).flatMap((page) => page.knobs).find((knob) => (knob.channels ?? [knob.property]).includes(p.to!))?.label ?? p.to}`}`)];
   const clock = expression?.lands === undefined ? "own clock" : "the scene's beat";
   const line1 = el("small", "");
   // Each once, however many of its inputs it plays.
@@ -365,6 +372,8 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
     // Its own numbers.
     const driving = el("div", "behaviour-sec");
     const controls = el("div", "controls");
+    /** How far one that is struck goes: among the pictures of how it ends. */
+    let height: HTMLElement | undefined;
     for (const control of controlsOf(use, registry)) {
       const { port, label, value, range } = control;
       const row = linkedRow(port, `${name} ${port}`, range === undefined ? playedControl(label) : numberControl({
@@ -385,7 +394,8 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
       // What something plays is in the chain, and its row behind its part; the rest are its numbers.
       if (range !== undefined) row.element.classList.add("ranged");
       if (!slots.some((one) => one.port === port)) {
-        if (range !== undefined) controls.append(row.element);
+        if (port === expression?.ends?.height) height = row.element;
+        else if (range !== undefined) controls.append(row.element);
       } else if (opened(picking) === port) behind.append(row.element);
       // What else can feed it: the entity's own parameters and properties, beside the motions offered.
       const fed = use.in?.[port];
@@ -413,7 +423,10 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
     if (controls.childElementCount > 0) driving.append(controls);
     const knobs = el("div", "knobs");
     driving.append(knobs);
+    const { ends: struckEnds } = expression ?? {};
+    const pictured: readonly string[] = struckEnds === undefined ? [] : [struckEnds.rise, struckEnds.fall, struckEnds.settle, struckEnds.weight];
     for (const [key, knob] of Object.entries(expression?.knobs ?? {})) {
+      if (pictured.includes(key)) continue;
       const value = (use.knobs?.[key] ?? knob.default) as Json;
       const label = el("label", "knob-field", el("em", "", key));
       if (typeof value === "string" && Object.hasOwn(CURVES, value)) {
@@ -445,13 +458,15 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
       knobs.append(label);
     }
     if (knobs.childElementCount === 0) knobs.remove();
+    // How one that is struck ends, as pictures: first, so they are in view however low the drawer.
+    if (struckEnds !== undefined) chain.before(endings(use, { name, registry, knobs: targets, set, strike: (strength) => context.strike(name, strength), ...(height === undefined ? {} : { height }) }));
     // One that lands on the beat is a curve over a bar, which shows how it works too.
     if (expression?.lands !== undefined) {
       const curve = beatCurve(name, use, registry, context.beat, (next) => set({ ...use, knobs: next }));
       // First, so it is in view however low the drawer: what it moves is under it.
       chain.before(curve.element);
       goesOn = curve.update;
-    } else if (driving.childElementCount > 0) card.append(driving);
+    } else if (driving.childElementCount > 0 && (struckEnds === undefined || controls.childElementCount > 0 || knobs.parentElement !== null)) card.append(driving);
 
     // How it works: the motion alone, on an example.
     const working = el("div", "behaviour-sec", el("h5", "", "How it works"));

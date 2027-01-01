@@ -90,6 +90,27 @@ export interface TakenInput {
   readonly input: string;
 }
 
+/** See `ends` in `ExpressionDefinition`. */
+export interface Ends {
+  /** The input that strikes it. */
+  readonly struck: string;
+  /** The input that says how far it goes. */
+  readonly height: string;
+  readonly rise: string;
+  readonly fall: string;
+  /** How far past rest it swings on its way home, and how much longer a harder strike takes: 0 to 1 each. */
+  readonly settle: string;
+  readonly weight: string;
+  readonly ready: Readonly<Record<string, Ending>>;
+}
+/** One ending, its numbers by what they are. */
+export interface Ending {
+  readonly trail: number;
+  readonly settle: number;
+  readonly weight: number;
+  readonly squash: number;
+}
+
 export interface ExpressionDefinition {
   /** One line saying what it does, for an editor. */
   readonly about: string;
@@ -128,6 +149,19 @@ export interface ExpressionDefinition {
    * and off (a knob in it as "$lapse").
    */
   readonly state?: { readonly node: string; readonly phase: string; readonly from: string; readonly on: string; readonly off: string };
+  /**
+   * Struck, it goes out and comes home, and how it does may be changed: the
+   * names of its knobs and its input for that, and endings ready made, each what
+   * those knobs are in it and what what it moves does (`trail`, seconds between
+   * one and the next; `squash`, how far a shape flattens), so an editor can show
+   * them as pictures (web/ui/endings.ts).
+   */
+  readonly ends?: Ends;
+  /**
+   * Its inside where any of these knobs is not 0, in place of `nodes`: what a
+   * motion may do besides costs nothing, and changes nothing, until it is asked for.
+   */
+  readonly more?: { readonly unless: readonly string[]; readonly nodes: Readonly<Record<string, Knobbed<NodeDefinition>>> };
   /** Its inside. Any number or named choice may be written as a knob ("$fall", "$easing"). */
   readonly nodes: Readonly<Record<string, Knobbed<NodeDefinition>>>;
 }
@@ -204,7 +238,9 @@ export function buildExpression(
     fed[port] = input.default;
   }
   const knobs = knobValues(name, definition, use.knobs ?? {});
-  const inner = build(substitute(definition.nodes as Json, knobs) as Record<string, NodeDefinition>, registry);
+  const { more } = definition;
+  const nodes = more !== undefined && more.unless.some((knob) => knobs[knob] !== 0) ? more.nodes : definition.nodes;
+  const inner = build(substitute(nodes as Json, knobs) as Record<string, NodeDefinition>, registry);
   for (const output of Object.keys(definition.outputs)) {
     if (!Object.hasOwn(inner, output)) throw new Error(`the output "${output}" of "${name}" is not one of its nodes`);
   }
