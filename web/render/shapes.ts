@@ -157,6 +157,8 @@ export const laidAs = (cover: Cover, opacity: number): number => cover * 2 + opa
  */
 const wrap = (angle: number, turn: number): number => ((angle % turn) + turn) % turn;
 
+const clampTo1 = (v: number): number => Math.min(1, Math.max(0, v));
+
 /** A row's place, its colour as three OKLCH values (`fill.l` ...), and alpha. */
 function head(out: Float32Array, o: number, x: number, y: number, extent: number, values: Values, alpha: number): void {
   out[o] = x;
@@ -253,11 +255,20 @@ const ring: ShapeKind = {
     head(out, o, x, y, values.radius! + 60, values, values.alpha!);
     out[o + 8] = values.radius!;
     out[o + 9] = Math.max(0, values.width!);
+    // What shows of it: from where, in turns from the top, for how much of one, and how thin it is there.
+    const [start, end] = [clampTo1(values.strokeStart ?? 0), clampTo1(values.strokeEnd ?? 1)];
+    out[o + 10] = wrap(start + (values.strokeShift ?? 0), 1);
+    out[o + 11] = Math.max(0, end - start);
+    out[o + 16] = clampTo1(values.strokeTaper ?? 0);
+    if (end - start < 5e-4) out[o + 7] = 0;
   },
-  shade(p, colour, own, stretch) {
-    const half = own.y.mul(0.5);
-    // From the middle of the line, then from as far in from its edge as the middle of one at rest is.
-    const away = abs(apart(length(p).sub(own.x), p, stretch).sub(half.negate().add(RIM)));
+  shade(p, colour, own, stretch, edge) {
+    const along = fract(atan(p.x, p.y.add(1e-6)).div(TWO_PI).sub(own.z));
+    const past = along.greaterThan(own.w).select(min(along.sub(own.w), along.oneMinus()), float(0)).mul(TWO_PI).mul(own.x);
+    const near = along.greaterThan(own.w).select(along.sub(own.w).lessThan(along.oneMinus()).select(float(1), float(0)), along.div(max(own.w, 1e-4)));
+    const half = own.y.mul(0.5).mul(edge.rounding.mul(near.oneMinus()).oneMinus());
+    // From the middle of the line, then from as far in from its edge as the middle of one at rest is; past where it ends, from there.
+    const away = length(vec2(apart(length(p).sub(own.x), p, stretch).sub(half.negate().add(RIM)), past));
     const stroke = smoothstep(softness.mul(0.75).add(half), softness.mul(-0.75).add(half), away).add(exp(max(away.sub(max(half.sub(RIM), 0)), 0).mul(-1 / 10)).mul(0.35));
     return light(colour.rgb.mul(stroke.mul(colour.a)));
   },
@@ -334,17 +345,23 @@ const line: ShapeKind = {
   pack(values, x, y, out, o) {
     const turn = ((values.angle ?? 0) * Math.PI) / 180;
     const [dx, dy] = [Math.cos(turn), Math.sin(turn)];
-    const half = values.length! / 2;
-    head(out, o, x + dx * half, y + dy * half, half + values.width! / 2 + (values.width! * 2 + 4) * 6, values, values.alpha!);
+    // What shows of it, and how thick it is where that starts.
+    const [start, end] = [clampTo1(values.strokeStart ?? 0), clampTo1(values.strokeEnd ?? 1)];
+    const long = Math.max(0, end - start) * values.length!;
+    const half = long / 2;
+    const middle = start * values.length! + half;
+    head(out, o, x + dx * middle, y + dy * middle, half + values.width! / 2 + (values.width! * 2 + 4) * 6, values, end - start < 5e-4 ? 0 : values.alpha!);
     within(out, o, half, 0);
-    out[o + 8] = values.length!;
+    out[o + 8] = long;
     out[o + 9] = values.width!;
+    out[o + 10] = values.width! * (1 - clampTo1(values.strokeTaper ?? 0));
   },
   shade(p, colour, own) {
     // It runs across, half its length either side of the middle.
     const half = own.x.mul(0.5);
-    const away = length(vec2(p.x.sub(clamp(p.x, half.negate(), half)), p.y)).sub(own.y.mul(0.5));
-    const stroke = inside(away).add(exp(max(away, 0).div(own.y.mul(2).add(4)).negate()).mul(0.35));
+    const thick = mix(own.z, own.y, clamp(p.x.div(max(own.x, 1e-3)).add(0.5), 0, 1));
+    const away = length(vec2(p.x.sub(clamp(p.x, half.negate(), half)), p.y)).sub(thick.mul(0.5));
+    const stroke = inside(away).add(exp(max(away, 0).div(thick.mul(2).add(4)).negate()).mul(0.35));
     return light(colour.rgb.mul(stroke.mul(colour.a)));
   },
 };
@@ -359,6 +376,7 @@ const line: ShapeKind = {
  * where the path ends, a stretch has a round end, half its thickness past.
  * Own: its length, its thickness, and how each end is cut (`from`, `to`): the
  * tangent of half the turn there, or `ROUND_END`. Its colour is its stroke's.
+ * One that is thinner at its start (`thins`, by how much) is as its thickness at its end.
  */
 export const ROUND_END = 9;
 const path: ShapeKind = {
@@ -373,16 +391,20 @@ const path: ShapeKind = {
     out[o + 9] = values.strokeWidth!;
     out[o + 10] = values.from ?? ROUND_END;
     out[o + 11] = values.to ?? ROUND_END;
+    out[o + 16] = values.thins ?? 0;
   },
-  shade(p, colour, own) {
+  shade(p, colour, own, _stretch, edge) {
     const half = own.x.mul(0.5);
+    const thick = own.y.sub(edge.rounding.mul(clamp(p.x.div(max(own.x, 1e-3)).add(0.5), 0, 1).oneMinus()));
+    const soft = max(softness, edge.blur);
     // How far past each end it is, and whether that end is round.
     const [before, past] = [half.negate().sub(p.x), p.x.sub(half)];
     const [roundFrom, roundTo] = [step(ROUND_END / 2, own.z), step(ROUND_END / 2, own.w)];
     const over = max(before, 0).mul(roundFrom).add(max(past, 0).mul(roundTo));
     // Cut a hair past the line they share, so no seam shows.
     const cut = max(roundFrom, step(before, p.y.mul(own.z).add(0.02))).mul(max(roundTo, step(past, p.y.mul(own.w).add(0.02))));
-    const cover = inside(length(vec2(over, p.y)).sub(own.y.mul(0.5))).mul(cut).mul(colour.a);
+    // Thinner than a pixel, it is fainter instead.
+    const cover = smoothstep(soft, soft.negate(), length(vec2(over, p.y)).sub(thick.mul(0.5))).mul(cut).mul(clamp(thick, 0, 1)).mul(colour.a);
     return vec4(colour.rgb.mul(cover), cover);
   },
 };

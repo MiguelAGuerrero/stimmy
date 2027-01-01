@@ -282,6 +282,8 @@ export interface PropertyKind extends Property {
   readonly choices?: readonly string[];
   /** A point of a curve (`ComponentKind.curves`): worked out from the property whose curve it is, so an editor shows that one alone. */
   readonly inner?: true;
+  /** Most never use it (where a stroke starts): an entity has it only of a component that says it, or that something linked to it does, so what is never used costs nothing. Without it, it is as it rests. */
+  readonly spare?: true;
 }
 
 /** The Inspector's sections, in its order: where it is, its form, how it looks, how it sounds. */
@@ -913,12 +915,21 @@ export function componentProperties(use: ComponentUse, registry: Registry): Read
 /** Whether a component is a shape, or a control of shapes: what may send (sent.ts). */
 const maySend = (use: ComponentUse, registry: Registry): boolean => use.properties?.[SENDS] !== undefined || use.kind === "each" || componentKind(use, registry).reach !== undefined;
 /** The components that do: one that says when, or that something linked to it does. The rest keep no property for it, so what is never used costs nothing. */
-function sending(definition: Pick<EntityDefinition, "components" | "links" | "racks">): (name: string) => boolean {
+const sending = (definition: Used): ((name: string) => boolean) => {
+  const uses = using(definition);
+  return (name) => uses(name, SENDS);
+};
+type Used = Pick<EntityDefinition, "components" | "links" | "racks">;
+/** Whether a component says one of its properties, or something linked moves or reads it. */
+function using(definition: Used): (name: string, key: string) => boolean {
   let moved: string | undefined;
-  return (name) => {
-    if (definition.components?.[name]?.properties?.[SENDS] !== undefined) return true;
-    moved ??= JSON.stringify([definition.links, definition.racks]);
-    return moved.includes(SENDS) && moved.includes(JSON.stringify(`${name}.${SENDS}`));
+  const known = new Map<string, boolean>();
+  return (name, key) => {
+    if (definition.components?.[name]?.properties?.[key] !== undefined) return true;
+    moved ??= JSON.stringify([definition.links, definition.racks]) ?? "";
+    let any = known.get(key);
+    if (any === undefined) known.set(key, (any = moved.includes(key)));
+    return any && moved.includes(JSON.stringify(`${name}.${key}`));
   };
 }
 
@@ -940,7 +951,7 @@ const propertyKept = new WeakMap<PropertyKind, Property>();
 function propertyOf(kind: PropertyKind): Property {
   let kept = propertyKept.get(kind);
   if (kept === undefined) {
-    const { type: _, about: __, label: ___, section: ____, advanced: _____, with: ________, wraps: ______, choices: _______, ...property } = kind;
+    const { type: _, about: __, label: ___, section: ____, advanced: _____, with: ________, wraps: ______, choices: _______, spare: __________, ...property } = kind;
     // What goes round is not held at its range's end: how far through its film a fire is goes on and on.
     const { range: _________, ...round } = property;
     propertyKept.set(kind, (kept = kind.wraps === true ? round : property));
@@ -963,11 +974,11 @@ function* gatheringProperties(definition: EntityDefinition, registry: Registry):
   if (kept !== undefined) return kept;
   const out: Record<string, Property> = {};
   let gone = 0;
-  const sends = sending(definition);
+  const uses = using(definition);
   for (const [name, use] of Object.entries(definition.components ?? {})) {
     if (++gone % 16 === 0) yield;
     for (const [key, kind] of Object.entries(componentProperties(use, registry))) {
-      if (key === SENDS && kind === registry.sends && !sends(name)) continue;
+      if ((kind.spare === true || (key === SENDS && kind === registry.sends)) && !uses(name, key)) continue;
       const id = `${name}.${key}`;
       if (Object.hasOwn(definition.properties, id)) throw new Error(`the property "${id}" is both its own and its component's`);
       out[id] = propertyOf(kind);

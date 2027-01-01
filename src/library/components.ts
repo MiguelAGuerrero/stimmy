@@ -67,6 +67,20 @@ const colour = (name: string, l: number, c: number, h: number): Record<string, P
 const onlyWith = (other: string, properties: Record<string, PropertyKind>): Record<string, PropertyKind> => Object.fromEntries(Object.entries(properties).map(([name, property]) => [name, { ...property, with: other }]));
 
 /**
+ * How much of a line is drawn: from `strokeStart` to `strokeEnd` of its length,
+ * so a motion draws it on, wipes it away or sends a piece of it along
+ * (docs/mockups/draw-lines.html). A line that is closed starts at the top and
+ * goes clockwise; `strokeShift` takes where it starts round it, and `strokeTaper`
+ * thins it toward its start.
+ */
+const DRAWN: Readonly<Record<string, PropertyKind>> = {
+  strokeStart: { type: "amount", rest: 0, range: { min: 0, max: 1 }, label: "stroke start", section: "appearance", spare: true, about: "how far along its line what shows of it starts: 0 at its start" },
+  strokeEnd: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "stroke end", section: "appearance", spare: true, about: "how far along its line what shows of it ends: 1 at its end" },
+  strokeShift: { type: "number", rest: 0, range: { min: 0, max: 1 }, wraps: true, label: "stroke shift", section: "appearance", spare: true, about: "how far along its line both are moved: 1 is once round" },
+  strokeTaper: { type: "amount", rest: 0, range: { min: 0, max: 1 }, label: "stroke taper", section: "appearance", spare: true, about: "how thin it is where it starts: 1 to nothing" },
+};
+
+/**
  * What every body (a shape that covers what is beneath it) has besides its
  * colour: how much of its fill shows, a stroke just inside its edge, so its
  * size stays (with no fill, a stroke is all there is: a circle is a ring), and a shadow
@@ -77,7 +91,7 @@ const onlyWith = (other: string, properties: Record<string, PropertyKind>): Reco
 const EDGED: Readonly<Record<string, PropertyKind>> = {
   fillAmount: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "fill opacity", section: "appearance", about: "how much of its inside shows: 0 hollow, only its stroke" },
   strokeWidth: { type: "length", rest: 0, range: { min: 0, max: 40 }, label: "stroke width", section: "shape", about: "how thick a line runs just inside its edge: 0 none" },
-  ...onlyWith("strokeWidth", colour("stroke", 0.97, 0.02, 258.2)),
+  ...onlyWith("strokeWidth", { ...colour("stroke", 0.97, 0.02, 258.2), ...DRAWN }),
   shadowAmount: { type: "amount", rest: 0, range: { min: 0, max: 1 }, label: "shadow opacity", section: "appearance", about: "how strong the shadow behind it is: 0 none" },
   ...onlyWith("shadowAmount", {
     ...colour("shadow", 0.3, 0.07, 285),
@@ -230,6 +244,7 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     properties: {
       radius: { type: "length", rest: 80, range: { min: 0, max: 1000 }, label: "size", about: "from its centre to the line" },
       width: { type: "length", rest: 2.5, range: { min: 0.5, max: 200 }, label: "thickness", about: "how thick its line is: it grows inward, so the ring's size stays" },
+      ...DRAWN,
       ...ALONE,
       alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", section: "appearance", about: "how visible it is" },
       ...colour("fill", 0.812, 0.086, 258.2),
@@ -266,6 +281,7 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     properties: {
       length: { type: "length", rest: 80, range: { min: 0, max: 2000 }, about: "from its place to its end, along its turn" },
       width: { type: "length", rest: 2, range: { min: 0.5, max: 200 }, label: "thickness", about: "how thick it is" },
+      ...DRAWN,
       alpha: { type: "amount", rest: 1, range: { min: 0, max: 1 }, label: "shows", section: "appearance", about: "how visible it is" },
       ...colour("fill", 0.812, 0.086, 258.2),
     },
@@ -429,7 +445,7 @@ export const COMPONENTS: Readonly<Record<string, ComponentKind>> = {
     about: "the path an arrangement lays its copies along: unseen but for its guide, unless it has a stroke, a line drawn along it, or a fill; move, turn or scale it and every copy follows",
     properties: {
       strokeWidth: { type: "length", rest: 0, range: { min: 0, max: 40 }, label: "stroke width", section: "appearance", about: "how thick a line is drawn along it: 0 none" },
-      ...onlyWith("strokeWidth", colour("stroke", 0.812, 0.086, 258.2)),
+      ...onlyWith("strokeWidth", { ...colour("stroke", 0.812, 0.086, 258.2), ...DRAWN }),
       fillAmount: { type: "amount", rest: 0, range: { min: 0, max: 1 }, label: "fill opacity", section: "appearance", about: "how much of what it goes round is filled, where its ends meet: 0 none" },
       // Not `fill`, a shape's own colour: what leans a thing's colours leaves a path's, which most have none of, alone.
       ...onlyWith("fillAmount", colour("inside", 0.812, 0.086, 258.2)),

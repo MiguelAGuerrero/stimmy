@@ -39,6 +39,7 @@ import { attribute, clamp, Discard, floor, Fn, If, max, min, positionGeometry, v
 import { baseAt, componentKind, componentProperties, exposedInto, guideOf, isLive, layersOf, layout, pathName, withControl, type ArrangementRoot, type ComponentPlace, type ComponentUse, type Entity, type EntityDefinition, type Layer, type Position, type Registry, type Scene } from "../../src/scene/index.ts";
 import { BLENDS, EFFECTS, THROUGH } from "../../src/library/index.ts";
 import { calmed, stillsOf, type Still } from "./calm.ts";
+import { drawnOf, edgeLine, piecesOf, type Line, type Piece } from "./along.ts";
 import { oklchToLinearNode } from "./colour-node.ts";
 import { ADDS, AS_IT_IS, blurShadow, casts, CORNER_ROW, COVERS, KINDS, laidAs, packFrame, packShadow, packSurface, ROUND_END, ROW, SHAPES, type Cover, type ShapeKind } from "./shapes.ts";
 
@@ -136,9 +137,10 @@ interface Part {
   readonly own: Record<string, number>;
   /** For a path with a stroke: the lines it is drawn along. */
   readonly trace?: Trace;
+  /** For a body of which only part of its stroke may be drawn (along.ts): the same part, a piece of its line. */
+  readonly stretch?: Part;
 }
 
-type Line = readonly { readonly x: number; readonly y: number }[];
 /**
  * The lines a path's stroke is drawn along, in the path's own frame, a row from
  * each point to the next: those its layout makes as written, and made again
@@ -186,6 +188,9 @@ function thinned<P extends { readonly x: number; readonly y: number }>(line: rea
   out.push(line[line.length - 1]!);
   return out;
 }
+
+/** What leaves part of a line undrawn. */
+const ENDS = ["strokeStart", "strokeEnd", "strokeTaper"] as const;
 
 /** The most a path turns at a point, as the tangent of half of it, and still goes smoothly on there: about 30° in all. */
 const SMOOTH = 0.27;
@@ -277,8 +282,8 @@ function shapeOf(exposed: ReadonlySet<string>, name: string, prefix: string, reg
   const shape = Object.hasOwn(SHAPES, name) ? SHAPES[name] : undefined;
   const kind = Object.hasOwn(registry.components ?? {}, name) ? registry.components![name] : undefined;
   if (shape === undefined || kind === undefined) throw new Error(`no component kind is drawn as "${name}"`);
-  for (const property of Object.keys(kind.properties)) {
-    if (!exposed.has(prefix + property)) throw new Error(`a ${name} draws "${prefix + property}", which the entity does not expose`);
+  for (const [property, { spare }] of Object.entries(kind.properties)) {
+    if (spare !== true && !exposed.has(prefix + property)) throw new Error(`a ${name} draws "${prefix + property}", which the entity does not expose`);
   }
   return shape;
 }
@@ -334,7 +339,7 @@ function drawnFrom(entity: Entity, definition: EntityDefinition, registry: Regis
         return { filter: use.kind, component, opacity: `${component}.opacity`, names: Object.keys(EFFECTS[use.kind]!.properties).filter((name) => Object.hasOwn(kind.properties, name)).map((name) => [name, `${component}.${name}`] as const) };
       }
       const shape = shapeOf(exposed, use.kind, `${component}.`, registry);
-      const read = (which: (by: string | undefined) => boolean) => Object.entries(kind.properties).filter(([, property]) => which(property.with));
+      const read = (which: (by: string | undefined) => boolean) => Object.entries(kind.properties).filter(([name, property]) => which(property.with) && (property.spare !== true || exposed.has(`${component}.${name}`)));
       const named = (which: (by: string | undefined) => boolean) => read(which).map(([name]) => [name, `${component}.${name}`] as const);
       const lengths = (which: (by: string | undefined) => boolean) => read(which).filter(([name, p]) => p.type === "length" && name !== kind.reach).map(([name]) => name);
       const plain: Part = {
@@ -353,6 +358,7 @@ function drawnFrom(entity: Entity, definition: EntityDefinition, registry: Regis
       };
       // A path that draws itself: along the line its layout makes.
       const part: Part = use.traces === undefined || use.made === undefined ? plain : { ...plain, trace: traceOf(use.made, component, use, plain) };
+      if (part.trace === undefined && ENDS.some((name) => exposed.has(`${component}.${name}`)) && Object.hasOwn(kind.properties, "strokeWidth")) (part as { stretch?: Part }).stretch = { ...plain, shape: SHAPES.path!, kind: KINDS.indexOf("path") };
       parts.push(part);
       return part;
     };
@@ -757,22 +763,68 @@ export function drawScene(stage: THREE.Scene): SceneDrawing {
       lay("normal", own.fillAmount!, fills);
     } else if (fill) fills();
     if (!stroke) return;
+    const drawn = drawnOf(own);
     for (const line of lines) {
-      const ends = joinsOf(line, own.strokeWidth! / place.scale);
-      for (let k = 1; k < line.length; k++) {
-        const [a, b] = [line[k - 1]!, line[k]!];
-        [own.from, own.to] = [ends[k - 1]!, ends[k]!];
-        const [dx, dy] = [b.x - a.x, b.y - a.y];
-        const [mx, my] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
-        own.length = Math.hypot(dx, dy) * place.scale;
-        own.angle = place.angle + (Math.atan2(dy, dx) * 180) / Math.PI;
-        write(seen, part, own, cover, opacity, false, x + mx * cos - my * sin, y + mx * sin + my * cos);
-      }
+      for (const piece of drawn === undefined ? [{ line, thick: undefined }] : piecesOf(line, drawn)) stretches(seen, part, own, piece, place.scale, cover, opacity, false);
     }
+  };
+  /** Draw a line in a part's own frame, `scale` times as large: a row from each of its points to the next. `own` has its stroke's width as drawn. */
+  const stretches = (seen: Drawn, part: Part, own: Record<string, number>, { line, thick }: Omit<Piece, "thick"> & Partial<Piece>, scale: number, cover: Cover, opacity: number, shadow: boolean) => {
+    const place = seen.places[part.component]!;
+    const turn = (place.angle * Math.PI) / 180;
+    const [cos, sin] = [Math.cos(turn) * scale, Math.sin(turn) * scale];
+    const [x, y] = [seen.at.x + place.x, seen.at.y + place.y];
+    const width = own.strokeWidth!;
+    const ends = joinsOf(line, width / scale);
+    for (let k = 1; k < line.length; k++) {
+      const [a, b] = [line[k - 1]!, line[k]!];
+      [own.from, own.to] = [ends[k - 1]!, ends[k]!];
+      if (thick !== undefined) {
+        own.strokeWidth = width * thick[k]!;
+        own.thins = width * (thick[k]! - thick[k - 1]!);
+      }
+      const [dx, dy] = [b.x - a.x, b.y - a.y];
+      const [mx, my] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+      own.length = Math.hypot(dx, dy) * scale;
+      own.angle = place.angle + (Math.atan2(dy, dx) * 180) / Math.PI;
+      write(seen, part, own, cover, opacity, shadow, x + mx * cos - my * sin, y + mx * sin + my * cos);
+    }
+    own.strokeWidth = width;
+    own.thins = 0;
+  };
+  /** Draw a body of which only part of its stroke shows: its fill as it is, if it has one, and that part over it. */
+  const partly = (seen: Drawn, part: Part, own: Record<string, number>, pieces: readonly Piece[], cover: Cover, opacity: number) => {
+    const casting = casts(own);
+    if (opacity < 1 && faded < MOST_READS) {
+      faded++;
+      return lay(cover === ADDS ? "add" : "normal", opacity, () => put(seen, part, cover, 1));
+    }
+    const { strokeWidth: width, angle, stretch } = own as { strokeWidth: number; angle: number; stretch: number };
+    const filled = own.fillAmount! > 0;
+    const body = (shadow: boolean) => {
+      if (filled) {
+        own.strokeWidth = 0;
+        write(seen, part, own, cover, opacity, shadow);
+        own.strokeWidth = width;
+        if (shadow) return;
+      }
+      // A line's width and height are in it already.
+      own.stretch = 1;
+      for (const piece of pieces) stretches(seen, part.stretch!, own, piece, 1, cover, opacity, shadow);
+      own.angle = angle;
+      own.stretch = stretch;
+    };
+    if (casting && shadows !== "without") body(true);
+    if (shadows !== "alone") body(false);
   };
   const put = (seen: Drawn, part: Part, cover: Cover, opacity: number) => {
     if (part.trace !== undefined) return traced(seen, part, cover, opacity);
     const own = partValues(part, seen.values, seen.places[part.component]!);
+    if (part.stretch !== undefined && own.strokeWidth! > 0) {
+      const drawn = drawnOf(own);
+      const line = drawn === undefined ? undefined : edgeLine(seen.definition.components![part.component]!.kind, own, own.strokeWidth! / 2);
+      if (line !== undefined) return partly(seen, part, own, piecesOf(thinned(line), drawn!), cover, opacity);
+    }
     if (shadows === "without" || !casts(own)) {
       if (shadows !== "alone") write(seen, part, own, cover, opacity, false);
       return;

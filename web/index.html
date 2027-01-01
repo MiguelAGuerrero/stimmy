@@ -1704,6 +1704,9 @@
       .guide-mark .box-body { fill: transparent; pointer-events: all; cursor: move; touch-action: none; }
       .guide-mark circle.box-hit { fill: transparent; stroke: none; pointer-events: all; cursor: grab; touch-action: none; }
       .guide-mark .box-handle { fill: #fff; stroke: var(--accent); stroke-width: 1.8; pointer-events: none; }
+      .guide-mark .box-handle.draw-end { fill: var(--c, #ffc07f); stroke: #fff; stroke-width: 2.5; }
+      .guide-mark .box-handle.draw-end.start { fill: #10121c; stroke: var(--c, #ffc07f); }
+      .guide-mark .draw-guide { fill: none; stroke: #6a7099; stroke-width: 1; pointer-events: none; }
       /* Light, in the little room over the drawer at its highest: corners as dots, the box's edges dragged themselves. */
       .guide-mark circle.box-dot { fill: #fff; stroke: var(--accent); stroke-width: 1.4; }
       .guide-mark .box-grip { fill: #fff; stroke: var(--accent); stroke-width: 1; paint-order: stroke; pointer-events: none; }
@@ -2675,6 +2678,22 @@
       .end-tile small { font-size: 12px; }
       .end-tile b { color: var(--dim); font-weight: 400; font-variant-numeric: tabular-nums; }
       .end-opened:empty { display: none; }
+      .drawing { --c: #ffc07f; }
+      .drawing .end-ready { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+      .drawing .end-ready button { padding: 3px 0 5px; }
+      .drawing-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+      .draw-ends { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+      .draw-end { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; min-width: 0; padding: 2px 8px 6px; border: 1px solid var(--line2); border-radius: 12px; background: var(--well, #090910); font-size: 12px; line-height: 1.25; touch-action: none; user-select: none; -webkit-user-select: none; cursor: ew-resize; }
+      .draw-end.on { border-color: var(--accent); }
+      .draw-end b { font-weight: 400; }
+      .draw-end em { color: var(--dim); font-style: normal; text-align: right; font-variant-numeric: tabular-nums; }
+      .draw-room { position: relative; grid-column: 1 / -1; aspect-ratio: 160 / 44; max-height: 56px; width: 100%; max-width: 204px; margin: 0 auto; }
+      .draw-room svg { display: block; width: 100%; height: 100%; }
+      .draw-handle { position: absolute; top: 50%; width: 18px; height: 18px; margin: -9px; border: 2.5px solid #fff; border-radius: 50%; background: var(--c, #ffc07f); box-shadow: 0 1px 4px #000a; }
+      .draw-handle.start { background: #10121c; border-color: var(--c, #ffc07f); }
+      .draw-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      .draw-choices { display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; }
+      .draw-choices button:disabled { opacity: 0.4; }
       .end-lane { display: grid; grid-template-columns: 96px minmax(0, 1fr) 48px; align-items: center; gap: 8px; min-height: 44px; border-top: 1px solid var(--line2); font-size: 12px; }
       .end-lane-name { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; }
       .end-lane-plot { height: 40px; touch-action: none; cursor: ew-resize; }

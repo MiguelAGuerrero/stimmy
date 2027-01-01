@@ -843,6 +843,179 @@ export const LOOKS_AT_FINGER = {
   },
 } as const satisfies ExpressionDefinition;
 
+/** What `draws` works out either way: what has it drawn, and how far on it is by the clock. */
+const DRAWN_ON = {
+  dt: { op: "age", reset: 1 },
+  by: { op: "divide", a: "dt", b: "$time" },
+  landed: { preset: "gate", input: "tap" },
+  ever: { op: "latch", value: 1, when: "landed.on" },
+  since: { op: "age", reset: "landed.on", limit: 32 },
+} as const satisfies Record<string, NodeDefinition>;
+/**
+ * A line drawn along its own length (docs/mockups/draw-lines.html): `drawn`
+ * goes from 0 to 1 as a tap lands, stays, and goes back; or stays for as long
+ * as it is held. With `on` at 1 it goes on instead: where it starts goes after
+ * where it ends, `gone`, until nothing of it is left, and it begins again as
+ * it is played again. With `drag` it is as far as the finger has gone. `run` goes on and on, faster while
+ * it is drawn, for what a line is moved along by.
+ *
+ * A light tap draws all of it: it says when, not how far.
+ */
+export const DRAWS = {
+  about: "draws a line along its length, then back or on",
+  label: "draws",
+  takes: { tap: "moment" },
+  measured: { across: "x", up: "y", far: FINGER_FAR },
+  inputs: {
+    tap: { shape: "moment", default: 0, label: "tapped by", about: "what draws it once" },
+    hold: { shape: "span", default: 0, label: "held by", about: "what keeps it drawn for as long as it lasts" },
+    finger: { shape: "span", default: 0, label: "dragged by", about: "the finger it goes with" },
+    x: { shape: "direction", default: 0, label: "across", about: "where the finger is, left to right" },
+    y: { shape: "direction", default: 0, label: "up", about: "where the finger is, down to up" },
+  },
+  outputs: { drawn: "level", gone: "level", run: "level" },
+  grows: ["run"],
+  draws: {
+    tap: "tap", hold: "hold", finger: "finger", across: "x", up: "y",
+    drawn: "drawn", gone: "gone", run: "run",
+    time: "time", stay: "stay", on: "on", runs: "runs", drag: "drag", long: "long",
+    ready: {
+      Draw: { rest: [0, 0], touched: [0, 1], on: false, time: 0.8, stay: 0.5, taper: 0, run: 0 },
+      Through: { rest: [0, 0], touched: [0, 1], on: true, time: 0.8, stay: 0.8, taper: 0, run: 0 },
+      Middle: { rest: [0.5, 0.5], touched: [0, 1], on: false, time: 0.7, stay: 0.4, taper: 0, run: 0 },
+      Pass: { rest: [0, 0], touched: [0, 1], on: true, time: 0.9, stay: 0.22, taper: 0.8, run: 0 },
+      Run: { rest: [0, 0.3], touched: [0, 0.75], on: false, time: 0.5, stay: 0.3, taper: 0.7, run: 0.35 },
+      Gaps: { rest: [0.14, 0.86], touched: [0, 1], on: false, time: 0.4, stay: 0.2, taper: 0, run: 0 },
+    },
+  },
+  knobs: {
+    time: { default: 0.8, min: 0.1, max: 2.5, about: "seconds to draw it" },
+    stay: { default: 0.5, min: 0, max: 2, about: "seconds before it goes, back or on" },
+    on: { default: 0, min: 0, max: 1, whole: true, about: "0 it goes back the way it came, 1 on and away" },
+    runs: { default: 0, min: 0, max: 1.5, about: "how fast it goes along, in its lengths a second" },
+    drag: { default: 0, min: 0, max: 3, whole: true, about: "what a finger draws it by: 1 going round it, 2 going out from it, 3 going across it" },
+    long: { default: 160, min: 1, max: 2000, about: "how far out or across a finger goes for all of it, in px" },
+    easing: { default: "easeInOut", about: "how it is drawn", bends: "time" },
+  },
+  nodes: {
+    ...DRAWN_ON,
+    lasts: { op: "add", a: "$time", b: "$stay" },
+    soon: { op: "compare", a: "since", test: "<", b: "lasts" },
+    tapped: { op: "multiply", a: "soon", b: "ever" },
+    held: { op: "compare", a: "hold", test: ">", b: 0 },
+    open: { op: "add", a: "tapped", b: "held" },
+    sure: { op: "clamp", x: "open", min: 0, max: 1 },
+    back: { op: "multiply", a: "by", b: -1 },
+    step: { op: "mix", a: "back", b: "by", t: "sure" },
+    was: { op: "previous", x: "in" },
+    next: { op: "add", a: "was", b: "step" },
+    in: { op: "clamp", x: "next", min: 0, max: 1 },
+    drawn: { op: "curve", x: "in", curve: "$easing" },
+    gone: { op: "constant", value: 0 },
+    run: { op: "constant", value: 0 },
+  },
+  more: {
+    unless: ["on", "runs", "drag"],
+    nodes: {
+      ...DRAWN_ON,
+      // What has it open: a tap for a while, a hold or a finger for as long as it lasts.
+      whole: { op: "add", a: "$time", b: "$stay" },
+      lasts: { op: "mix", a: "whole", b: "$stay", t: "$on" },
+      soon: { op: "compare", a: "since", test: "<", b: "lasts" },
+      tapped: { op: "multiply", a: "soon", b: "ever" },
+      held: { op: "compare", a: "hold", test: ">", b: 0 },
+      led: { op: "compare", a: "finger", test: ">", b: 0 },
+      kept: { op: "add", a: "held", b: "led" },
+      wasKept: { op: "previous", x: "kept" },
+      taken: { op: "compare", a: "kept", test: ">", b: "wasKept" },
+      begins: { op: "add", a: "taken", b: "landed.on" },
+      opens: { op: "add", a: "tapped", b: "kept" },
+      open: { op: "compare", a: "opens", test: ">", b: 0 },
+      shut: { op: "compare", a: "opens", test: "==", b: 0 },
+      dragged: { op: "latch", value: "led", when: "begins" },
+      // Going on, it begins again from nothing once it was all drawn, or was on its way.
+      wasIn: { op: "previous", x: "in" },
+      wasOut: { op: "previous", x: "out" },
+      all: { op: "compare", a: "wasIn", test: ">=", b: 0.999 },
+      left: { op: "compare", a: "wasOut", test: ">", b: 0 },
+      either: { op: "add", a: "all", b: "left" },
+      ready: { op: "multiply", a: "either", b: "begins" },
+      anew: { op: "multiply", a: "ready", b: "$on" },
+      cleared: { op: "clamp", x: "anew", min: 0, max: 1 },
+      from: { op: "mix", a: "wasIn", b: 0, t: "cleared" },
+      went: { op: "mix", a: "wasOut", b: 0, t: "cleared" },
+      // By the clock: there and back; or there to the end, once begun.
+      back: { op: "multiply", a: "by", b: -1 },
+      homes: { op: "mix", a: "back", b: "by", t: "open" },
+      begun: { op: "add", a: "from", b: "open" },
+      goes: { op: "compare", a: "begun", test: ">", b: 0 },
+      onward: { op: "multiply", a: "by", b: "goes" },
+      paced: { op: "mix", a: "homes", b: "onward", t: "$on" },
+      // By a finger: round it, clockwise from the top, as many times as it goes round; out from it; or across it.
+      turned: { op: "math", fn: "atan2", a: "x", b: "y" },
+      turns: { op: "divide", a: "turned", b: 2 * Math.PI },
+      wasAt: { op: "previous", x: "round" },
+      minus: { op: "multiply", a: "wasAt", b: -1 },
+      apart: { op: "add", a: "turns", b: "minus" },
+      offset: { op: "add", a: "apart", b: 0.5 },
+      whole2: { op: "math", fn: "floor", a: "offset" },
+      unwound: { op: "multiply", a: "whole2", b: -1 },
+      near: { op: "add", a: "apart", b: "unwound" },
+      rounded: { op: "add", a: "wasAt", b: "near" },
+      // First touched, it is where it is: just before the top is just before the end, but for the last of it, which is the start.
+      firstly: { op: "math", fn: "floor", a: "turns" },
+      unfirst: { op: "multiply", a: "firstly", b: -1 },
+      fresh: { op: "add", a: "turns", b: "unfirst" },
+      end: { op: "compare", a: "fresh", test: ">", b: 0.94 },
+      start: { op: "mix", a: "fresh", b: 0, t: "end" },
+      round: { op: "mix", a: "rounded", b: "start", t: "taken" },
+      x2: { op: "multiply", a: "x", b: "x" },
+      y2: { op: "multiply", a: "y", b: "y" },
+      sum: { op: "add", a: "x2", b: "y2" },
+      far: { op: "math", fn: "sqrt", a: "sum" },
+      size: { op: "divide", a: FINGER_FAR, b: "$long" },
+      out1: { op: "multiply", a: "far", b: "size" },
+      over: { op: "multiply", a: "x", b: "size" },
+      across: { op: "add", a: "over", b: 0.5 },
+      isOut: { op: "compare", a: "$drag", test: "==", b: 2 },
+      isAcross: { op: "compare", a: "$drag", test: "==", b: 3 },
+      one: { op: "mix", a: "round", b: "out1", t: "isOut" },
+      asked: { op: "mix", a: "one", b: "across", t: "isAcross" },
+      reached: { op: "clamp", x: "asked", min: 0, max: 1 },
+      aim: { op: "multiply", a: "reached", b: "open" },
+      fast: { op: "multiply", a: "by", b: 3 },
+      slow: { op: "multiply", a: "by", b: -3 },
+      under: { op: "multiply", a: "from", b: -1 },
+      gap: { op: "add", a: "aim", b: "under" },
+      chases: { op: "clamp", x: "gap", min: "slow", max: "fast" },
+      // Let go, one that goes on stays as far as it got, and its start comes after.
+      leaving: { op: "multiply", a: "shut", b: "$on" },
+      follows: { op: "mix", a: "chases", b: 0, t: "leaving" },
+      step: { op: "mix", a: "paced", b: "follows", t: "dragged" },
+      next: { op: "add", a: "from", b: "step" },
+      there: { op: "clamp", x: "next", min: 0, max: 1 },
+      shown: { op: "compare", a: "there", test: ">", b: 0 },
+      goesOut: { op: "multiply", a: "leaving", b: "shown" },
+      outBy: { op: "multiply", a: "by", b: "goesOut" },
+      further: { op: "add", a: "went", b: "outBy" },
+      done: { op: "compare", a: "further", test: ">=", b: 1 },
+      in: { op: "mix", a: "there", b: 0, t: "done" },
+      out: { op: "mix", a: "further", b: 0, t: "done" },
+      eased: { op: "curve", x: "in", curve: "$easing" },
+      drawn: { op: "mix", a: "eased", b: "in", t: "dragged" },
+      easedOut: { op: "curve", x: "out", curve: "$easing" },
+      // As much of what is drawn: where it starts comes to where it ends.
+      gone: { op: "multiply", a: "easedOut", b: "drawn" },
+      // Along it, faster while it is drawn.
+      faster: { op: "multiply", a: "drawn", b: 2.4 },
+      times: { op: "add", a: "faster", b: 1 },
+      speed: { op: "multiply", a: "times", b: "$runs" },
+      ran: { expression: "accumulates", in: { by: "speed" } },
+      run: { op: "add", a: "ran.amount", b: 0 },
+    },
+  },
+} as const satisfies ExpressionDefinition;
+
 /** Scattered values joined smoothly: `p`, from -1 to 1, a new one each time `at` passes a whole number. */
 const wandered = (p: string, seed: number): Record<string, NodeDefinition> => ({
   [`${p} from`]: { op: "add", a: "whole", b: seed },

@@ -119,6 +119,39 @@ export interface Ending {
   readonly squash: number;
 }
 
+/** See `draws` in `ExpressionDefinition`. */
+export interface Draws {
+  /** Its inputs: what a tap, a hold and a finger play, and where the finger is. */
+  readonly tap: string;
+  readonly hold: string;
+  readonly finger: string;
+  readonly across: string;
+  readonly up: string;
+  /** Its outputs, each 0 to 1: how far it is drawn, how much of that is gone again from its start; and how far along it has run. */
+  readonly drawn: string;
+  readonly gone: string;
+  readonly run: string;
+  /** Its knobs: seconds to draw it and before it goes, whether it goes on, how fast it runs, what a finger draws it by (1 round, 2 out, 3 across) and how far that is. */
+  readonly time: string;
+  readonly stay: string;
+  readonly on: string;
+  readonly runs: string;
+  readonly drag: string;
+  readonly long: string;
+  readonly ready: Readonly<Record<string, Drawing>>;
+}
+/** One way a line is drawn: from where to where of its length it shows at rest and once drawn, and how it goes between. */
+export interface Drawing {
+  readonly rest: readonly [number, number];
+  readonly touched: readonly [number, number];
+  /** On and away, rather than back; only where nothing shows at rest. */
+  readonly on: boolean;
+  readonly time: number;
+  readonly stay: number;
+  readonly taper: number;
+  readonly run: number;
+}
+
 export interface ExpressionDefinition {
   /** One line saying what it does, for an editor. */
   readonly about: string;
@@ -169,6 +202,8 @@ export interface ExpressionDefinition {
    * them as pictures (web/ui/endings.ts).
    */
   readonly ends?: Ends;
+  /** It draws a line along its length: the names of its inputs, outputs and knobs for that, and ways ready made, so an editor can show them as pictures (web/ui/drawing.ts). */
+  readonly draws?: Draws;
   /**
    * Its inside where any of these knobs is not 0, in place of `nodes`: what a
    * motion may do besides costs nothing, and changes nothing, until it is asked for.

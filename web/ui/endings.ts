@@ -33,7 +33,7 @@ export const MOST_TRAIL = 0.15;
 const WIDER = 0.42;
 const FLATTER = 0.8;
 
-const near = (a: number, b: number) => Math.abs(a - b) < 1e-3;
+export const near = (a: number, b: number) => Math.abs(a - b) < 1e-3;
 const componentOf = (property: string) => property.slice(0, property.indexOf("."));
 const STRETCH = ".stretch";
 const TALL = ".tall";
@@ -151,7 +151,7 @@ export function strikeOf(use: Pick<BehaviourUse, "behaviour" | "knobs">, registr
 // ---------------------------------------------------------------- drawing
 
 const NS = "http://www.w3.org/2000/svg";
-const S = (tag: string, attributes: Record<string, string | number>, ...children: SVGElement[]): SVGElement => {
+export const S = (tag: string, attributes: Record<string, string | number>, ...children: SVGElement[]): SVGElement => {
   const it = document.createElementNS(NS, tag);
   for (const [name, value] of Object.entries(attributes)) it.setAttribute(name, String(value));
   it.append(...children);
@@ -159,7 +159,7 @@ const S = (tag: string, attributes: Record<string, string | number>, ...children
 };
 const W = 100;
 /** A picture `tall` units tall, as wide as its room. */
-const picture = (tall: number, ...inside: SVGElement[]) => S("svg", { class: "end-plot", viewBox: `0 0 ${W} ${tall}`, preserveAspectRatio: "none", "aria-hidden": "true" }, ...inside);
+export const picture = (tall: number, ...inside: SVGElement[]) => S("svg", { class: "end-plot", viewBox: `0 0 ${W} ${tall}`, preserveAspectRatio: "none", "aria-hidden": "true" }, ...inside);
 /** Values as a line over `tall`, rest two thirds down; `late` seconds of `seconds` in. */
 function line(values: readonly number[], tall: number, colour: string, late = 0, seconds = 1, size = 0.56): SVGElement {
   const from = (late / seconds) * values.length;
@@ -377,7 +377,7 @@ export function endings(use: BehaviourUse, { name, registry, knobs, height, set,
 }
 
 /** From `down`, once the finger has gone 6 px: `begin`, then each `move`, and `end`, with what `begin` gave called. One that stays is a `tap`. */
-function dragged(on: HTMLElement, down: PointerEvent, begin: () => () => void, move: (event: PointerEvent) => void, end: () => void, tap = () => {}): void {
+export function dragged(on: HTMLElement, down: PointerEvent, begin: () => () => void, move: (event: PointerEvent) => void, end: () => void, tap = () => {}): void {
   const ended = new AbortController();
   const { signal } = ended;
   let letGo: (() => void) | undefined;
@@ -406,7 +406,7 @@ function dragged(on: HTMLElement, down: PointerEvent, begin: () => () => void, m
 }
 
 /** A drag on `tile`, up or to the right for more, moves `held`; a touch that stays is a `tap`. */
-function pulled(tile: HTMLElement, held: Held, begin: () => () => void, draw: () => void, tap: () => void): void {
+export function pulled(tile: HTMLElement, held: Held, begin: () => () => void, draw: () => void, tap: () => void): void {
   tile.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
     const from = toFraction(held.value, held.scale);
