@@ -103,6 +103,14 @@ export interface Ends {
   readonly weight: string;
   readonly ready: Readonly<Record<string, Ending>>;
 }
+/** What a motion that lands on a sound is told (`Registry.landsOn`): the scene's inputs that say how many seconds into it it is and how much of it there is, 0 to 1, in place of the beat and the tempo; and each time it lands. */
+export interface OnSound {
+  readonly beat: string;
+  readonly tempo: string;
+  readonly landings: readonly SoundLanding[];
+}
+/** One landing: when it leaves, in the sound's seconds, how long each way takes, how far it goes, and the time it is on. */
+export type SoundLanding = Readonly<Record<"from" | "up" | "home" | "by" | "on", number>>;
 /** One ending, its numbers by what they are. */
 export interface Ending {
   readonly trail: number;
@@ -116,6 +124,8 @@ export interface ExpressionDefinition {
   readonly about: string;
   /** What a person calls it, in plain words: the editor shows it rather than its name. */
   readonly label?: string;
+  /** What it was called before: a formula kept with that still calls it. */
+  readonly was?: string;
   readonly inputs: Readonly<Record<string, ExpressionInput>>;
   readonly outputs: Readonly<Record<string, Shape>>;
   /**
@@ -140,7 +150,9 @@ export interface ExpressionDefinition {
    * It is a way up and a way home that land on the scene's beat, its knobs
    * those of `beatCurve` (src/library/expressions), so an editor can show them
    * as one curve over a bar. Each start is what the motion of its name is as
-   * such a curve.
+   * such a curve. Where its knob `sound` names one, it lands on that sound's
+   * hits instead: whoever knows the sound says what feeds it and when it lands
+   * (`Registry.landsOn`), and it goes by its other inside (`more`).
    */
   readonly lands?: { readonly starts: Readonly<Record<string, Readonly<Record<string, Json>>>> };
   /**
@@ -238,9 +250,18 @@ export function buildExpression(
     fed[port] = input.default;
   }
   const knobs = knobValues(name, definition, use.knobs ?? {});
+  let inside = registry;
+  if (definition.lands !== undefined && typeof knobs.sound === "string" && registry.landsOn !== undefined) {
+    const { landings, ...feeds } = registry.landsOn(knobs.sound, knobs);
+    Object.assign(knobs, { landings });
+    Object.assign(fed, feeds);
+    // One inside it, where it is a motion kept as another, is told as it is: once is enough.
+    const { landsOn: _, ...rest } = registry;
+    inside = rest;
+  }
   const { more } = definition;
   const nodes = more !== undefined && more.unless.some((knob) => knobs[knob] !== 0) ? more.nodes : definition.nodes;
-  const inner = build(substitute(nodes as Json, knobs) as Record<string, NodeDefinition>, registry);
+  const inner = build(substitute(nodes as Json, knobs) as Record<string, NodeDefinition>, inside);
   for (const output of Object.keys(definition.outputs)) {
     if (!Object.hasOwn(inner, output)) throw new Error(`the output "${output}" of "${name}" is not one of its nodes`);
   }

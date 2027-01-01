@@ -6411,3 +6411,13 @@ The editor's own animations had a dozen speeds between 0.1 s and 0.35 s and seve
 Not yet: the values of a level, the States diagram's own cards and the loop editor's rows.
 
 Checked: type check, tests (`test/motion.test.ts`), build, and on an emulated phone, with and without Reduce Motion: a layer removed, undone and dragged, a motion removed and undone, a scene removed from the launcher; at 1280 by 800 a layer opened and removed in the tree, Add, and a sound taken out of a scene. Not tried on a real phone.
+
+### Step 530: a curve lands on a sound's hits (the owner, of step 517: "A more complicated example would be something like a sound effect, where there is multiple parts to it"; of fitted and natural curves over sounds, "both work"; then "Yes land on sound hit but mock it up", and, of `docs/mockups/land-on-sound.html`, "Build")
+
+- **On the beat is now lands on**, and the first row of its card is what: Beat, the scene's sounds, and ＋ Sound to bring one. What was made before lands as it did, and a formula that calls `onTheBeat()` still does (`was`, on a motion).
+- **Over the sound's wave** (`web/ui/hit-curve.ts`), its build-ups and tails shaded, are the curve and its moments, to drag; under it the hits, each pressed on or off, with the places halfway between; Every hit, Natural speed and Fit to sound. What is changed is heard at once, with the scene moving to it.
+- **How it works** is in `docs/beat-plan.md`, "On a sound's hits". The engine learnt one thing: that a registry may say when a motion lands (`landsOn`).
+- **Hits found in a sound with none marked** are where it changes sharply or is suddenly louder, so a whoosh that swells has the one it ends in.
+
+Checked: type check, tests (`test/on-sound.test.ts`: every curve by every moment, natural and fitted, on four sounds), build, and on an emulated phone (390 by 844, 320 by 568, and on its side): a whoosh and a bounce brought from files, hits turned off and on, ways lengthened, Beat and back, undone, opened again; in Play the pad's sound had the shape at its largest 0.9 s after the touch, where its hit is; a tapped shape's own voice moved it; and the hit moved in the voice's view moved the curve. Not heard, and not tried on a real phone.
+

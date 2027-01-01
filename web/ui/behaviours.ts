@@ -27,7 +27,8 @@ import { defaultDepth, effectKnobs, knobPages, type Knob } from "./entity-graph.
 import { el } from "./dom.ts";
 import { isCount, isLanding, markWords, wordOf } from "../vocabulary.ts";
 import { endings, isSquash } from "./endings.ts";
-import { beatCurve, type BeatHooks } from "./beat-curve.ts";
+import type { BeatHooks } from "./beat-curve.ts";
+import { landsCurve, type SoundHooks } from "./hit-curve.ts";
 import { voiceLabel } from "./voices.ts";
 import { heardShape, movesOn, suits, swapped } from "./links.ts";
 import { amountOf, linkedRow, playedControl, type Picking, type RowLinks } from "./link-rows.ts";
@@ -211,6 +212,8 @@ export interface BehaviourContext {
   readonly strike: (name: string, strength: number) => void;
   /** The scene's beat, for a motion that lands on it. */
   readonly beat: BeatHooks;
+  /** And its sounds, for one that lands on a sound's hits. */
+  readonly sounds: SoundHooks;
   /** Say what was removed, with what there was before it, to put back. */
   readonly announce?: ((text: string, before: { readonly definition: EntityDefinition; readonly racks: readonly string[] }) => void) | undefined;
 }
@@ -264,7 +267,7 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
   const moved = targets.filter((knob) => moves(plainly, knob));
   const plays = playedBy(live.definition, name);
   const ends = [...moved.map((knob) => (knob.component === use.on ? knob.label : `${knob.component} ${knob.label}`)), ...(squashes ? ["squash"] : []), ...plays.map((p) => `${p.rack} ${p.port ?? `on ${knobPages(live, registry, true).flatMap((page) => page.knobs).find((knob) => (knob.channels ?? [knob.property]).includes(p.to!))?.label ?? p.to}`}`)];
-  const clock = expression?.lands === undefined ? "own clock" : "the scene's beat";
+  const clock = expression?.lands === undefined ? "own clock" : typeof use.knobs?.sound === "string" ? context.sounds.nameOf(use.knobs.sound) ?? "a sound" : "the scene's beat";
   const line1 = el("small", "");
   // Each once, however many of its inputs it plays.
   const by = [...new Set(slots.flatMap(({ from }) => from))];
@@ -460,9 +463,9 @@ export function behaviourCard(name: string, use: BehaviourUse, context: Behaviou
     if (knobs.childElementCount === 0) knobs.remove();
     // How one that is struck ends, as pictures: first, so they are in view however low the drawer.
     if (struckEnds !== undefined) chain.before(endings(use, { name, registry, knobs: targets, set, strike: (strength) => context.strike(name, strength), ...(height === undefined ? {} : { height }) }));
-    // One that lands on the beat is a curve over a bar, which shows how it works too.
+    // One that lands on the beat is a curve over a bar, or on a sound over the sound, which shows how it works too.
     if (expression?.lands !== undefined) {
-      const curve = beatCurve(name, use, registry, context.beat, (next) => set({ ...use, knobs: next }));
+      const curve = landsCurve(name, use, registry, context.beat, context.sounds, (next) => set({ ...use, knobs: next }));
       // First, so it is in view however low the drawer: what it moves is under it.
       chain.before(curve.element);
       goesOn = curve.update;

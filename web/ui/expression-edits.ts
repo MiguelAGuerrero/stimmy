@@ -145,6 +145,8 @@ export function callOfUse(use: BehaviourUse, registry: Registry): string | undef
   }
   for (const [key, value] of Object.entries(use.knobs ?? {})) {
     if (value === one.knobs?.[key]?.default) continue;
+    // The sound one lands on is its own view's to say.
+    if (typeof value !== typeof one.knobs?.[key]?.default) return undefined;
     if (typeof value !== "number" && !(typeof value === "string" && /^[A-Za-z_]\w*$/.test(value))) return undefined;
     named.push(`${key}: ${typeof value === "number" ? numeral(value) : value}`);
   }

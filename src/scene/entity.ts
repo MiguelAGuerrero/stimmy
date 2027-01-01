@@ -39,7 +39,7 @@ import { asHeard, checkReach, copyScope, isThing, ownOf, says, type Reach, type 
 import type { Touching } from "./touched.ts";
 import { chartNodes, ownInputs, ownRefs, readingOf, TOUCHED, type Body, type Chart, type Charted } from "./chart.ts";
 import { checkEvents, type EventRule } from "./events.ts";
-import { buildExpression, checkWires, expressionOf, isExpressionUse, type ExpressionDefinition, type ExpressionUse } from "./expression.ts";
+import { buildExpression, checkWires, expressionOf, isExpressionUse, type ExpressionDefinition, type ExpressionUse, type OnSound } from "./expression.ts";
 import type { LayOut } from "./flex.ts";
 import { evaluate, namesIn, readsSent, type Formula, type OwnFunctions } from "./formula.ts";
 import { formulaIn, formulaRef } from "./named.ts";
@@ -589,6 +589,8 @@ export interface Registry {
   readonly layOut?: LayOut;
   /** How large the scene is, where whoever draws it says: a group that fills it (`fit: "fill"`) is laid out in it, as CSS's root is the viewport. */
   readonly room?: { readonly w: number; readonly h: number };
+  /** When a motion with these knobs lands on the sound `id`, where whoever plays the sounds knows them; without it, such a motion is at rest. */
+  readonly landsOn?: (id: string, knobs: Readonly<Record<string, Json>>) => OnSound;
 }
 
 function lookup<T>(kind: string, entries: Readonly<Record<string, Entry<T>>>, name: string, settings: Settings): T {

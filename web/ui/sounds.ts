@@ -35,6 +35,7 @@ import { createSequencer } from "./sequencer.ts";
 import { findPhases } from "../sources/phases.ts";
 import { findHits } from "../sources/hits.ts";
 import { fitParts, partsFrom, type SoundPart } from "../sources/parts.ts";
+import { timingOf, type Found, type Heard as Playhead, type Timing } from "../sources/on-sound.ts";
 import { checkRecipe, sequenceMarks, type SequenceRecipe } from "../sources/sequence.ts";
 import { channelsToKeep } from "../audio/synth.ts";
 import { phraseMarks, shotMarks, type Made } from "../sources/phrase.ts";
@@ -169,6 +170,8 @@ export function easedLevels(last: Readonly<Record<string, number>>, since: numbe
 }
 
 export interface SoundsHooks {
+  /** A sound's hits are known, or may be others than they were. */
+  timed(id: string): void;
   /** The entities that hear a sound: those that listen to at least one of `words`. A sound is broadcast. */
   heardBy(words: readonly string[]): readonly { name: string; label: string }[];
   /**
@@ -235,6 +238,10 @@ export interface Sounds {
   voice(id: string): { readonly key: object; readonly load: () => Promise<VoiceSound> } | undefined;
   /** The parts marked in a sound; undefined where they are to be found in it, or it is gone. */
   parts(id: string): readonly SoundPart[] | undefined;
+  /** A sound's hits, with what builds up to each and dies away after: as marked, or found. Undefined while it is read (`timed` says when it was), or where it is gone. */
+  timing(id: string): Timing | undefined;
+  /** Where each sound that plays is, as of the last `frame`. */
+  heads(): ReadonlyMap<string, Playhead>;
   /** Mark a sound's parts: every voice and every sequence of it plays them as they are now. */
   mark(id: string, parts: readonly SoundPart[]): void;
   stop(id: string): void;
@@ -626,6 +633,29 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
   });
   /** The parts marked in a sound, or its phases as kept before there were parts; undefined where they are to be found. */
   const keptParts = (record: SoundRecord) => (record.parts !== undefined ? fitParts(record.parts, partOf(record)) : record.phases === undefined ? undefined : partsFrom(record.phases, partOf(record)));
+  /** What is read of a sound's audio to land on its hits: how loud it is, and where it changes. */
+  const listened = new WeakMap<Blob, { readonly length: number; read?: { readonly loud: readonly number[]; readonly hits: Found["hits"] } }>();
+  const timings = new WeakMap<SoundRecord, Timing>();
+  const timingFor = (record: SoundRecord): Timing | undefined => {
+    const known = timings.get(record);
+    if (known !== undefined) return known;
+    let it = listened.get(record.bytes);
+    if (it?.length !== record.length) {
+      const reading: NonNullable<typeof it> = { length: record.length };
+      listened.set(record.bytes, (it = reading));
+      voicedOf(record).then((buffer) => {
+        const samples = monoSamples(buffer, record.length);
+        reading.read = { loud: volumeCurve(samples, buffer.sampleRate), hits: findHits(samples, buffer.sampleRate) };
+        hooks.timed(record.id);
+      }).catch(() => listened.delete(record.bytes));
+    }
+    if (it?.read === undefined) return undefined;
+    const { loud, hits } = it.read;
+    const part = partOf(record);
+    const timing = timingOf(keptParts(record), { hits, phases: findPhases(loud, part, hits) }, loud, part, record.loop ?? false)!;
+    timings.set(record, timing);
+    return timing;
+  };
   /** Open the sequence editor on the sound `id`, as it is heard; or on `made`, a sequence of it, to change it. */
   const sequence = async (id: string, made?: { record: SoundRecord; recipe: SequenceRecipe }) => {
     const record = sounds.find((sound) => sound.id === id);
@@ -726,6 +756,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     writing.set(record.id, window.setTimeout(() => write(record.id), live ? 3000 : 300));
     if (live) editor.showLive(record);
     else show();
+    if (previous !== undefined && (record.parts !== previous.parts || record.phases !== previous.phases || record.part !== previous.part || record.loop !== previous.loop || record.bytes !== previous.bytes)) hooks.timed(record.id);
     if (previous === undefined || record.marks !== previous.marks || record.levels !== previous.levels || record.length !== previous.length) hooks.changed();
   };
 
@@ -1183,6 +1214,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       importButton.disabled = false;
       show();
       hooks.changed();
+      for (const { id } of sounds) hooks.timed(id);
       await library.ready(opened);
       show();
     },
@@ -1215,6 +1247,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
     return out;
   };
   const given = new Map<string, Record<string, number>>();
+  const heads = new Map<string, Playhead>();
   /** What each sound's audio is like, worked out as it plays; and all that play told as one, for a scene that listens (`HEARD`). */
   const ears = new WeakMap<AudioBuffer, Ear>();
   const earOf = (buffer: AudioBuffer): Ear => {
@@ -1234,6 +1267,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       const listening = earInputs();
       const { moment } = markWords();
       const sounding: Sounding[] = [];
+      heads.clear();
       for (const record of sounds) {
         // Each voice follows its own marks; what they give together is the
         // largest of each word (a direction, the larger lean), as two sounds' are.
@@ -1251,6 +1285,8 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
           const travelled = Math.max(playing.from - start, Math.min(playing.loop ? Infinity : length, playing.travelled()) - behind);
           const pass = playing.loop && length > 0 ? Math.floor(travelled / length) : 0;
           const position = start + travelled - pass * length;
+          // The last begun is the one that is followed.
+          heads.set(record.id, { at: position, from: playing.from, to: end });
           let followed = following.get(playing);
           const begins = followed === undefined;
           if (followed === undefined) following.set(playing, (followed = { follow: followClip(), pass }));
@@ -1368,6 +1404,11 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       const record = sounds.find((sound) => sound.id === id);
       return record === undefined ? undefined : keptParts(record);
     },
+    timing(id) {
+      const record = sounds.find((sound) => sound.id === id);
+      return record === undefined ? undefined : timingFor(record);
+    },
+    heads: () => heads,
     mark: markParts,
     stop(id) {
       player.stop(id);

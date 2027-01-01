@@ -5,7 +5,7 @@ import { CURVES } from "../src/core/index.ts";
 import { createScene, stepScene, type BehaviourUse, type EntityDefinition } from "../src/scene/index.ts";
 import { LIBRARY } from "../src/library/index.ts";
 import { comes, draggedBy, fitted, knobsOf, landing, lengths, MOMENTS, momentsOf, natural, onBeatOf, overBar, regridded, saidAt, saidBeats, started, stepped, toggledAt, type OnBeat } from "../web/ui/beat-curve.ts";
-import { callOfUse } from "../web/ui/expression-edits.ts";
+import { callOfUse, useOfCall } from "../web/ui/expression-edits.ts";
 import { chainOf } from "../web/ui/behaviours.ts";
 import { motionsByPlayer, useOf } from "../web/ui/links.ts";
 import { DEFAULT_INPUTS } from "../web/vocabulary.ts";
@@ -114,7 +114,8 @@ test("in a scene it goes by the scene's beat", () => {
 test("it goes by itself, is no call where its beats are its own, and one kept as the person's still lands", () => {
   assert.ok(motionsByPlayer().get("itself")!.includes("beatCurve"));
   assert.deepEqual(chainOf(linked(), LIBRARY), []);
-  assert.equal(callOfUse(linked(), LIBRARY), "onTheBeat()");
+  assert.equal(callOfUse(linked(), LIBRARY), "landsOn()");
+  assert.equal(useOfCall("onTheBeat()", LIBRARY)?.behaviour, "beatCurve", "what it was called before still calls it");
   assert.equal(callOfUse(linked({ knobs: knobsOf(FIRST, 4) }), LIBRARY), undefined);
   const own = ownExpression({ ...DISC, racks: { lands: linked({ knobs: knobsOf({ ...FIRST, on: [3] }, 4) }) } }, "lands", "mine", LIBRARY, () => undefined);
   assert.deepEqual(onBeatOf({}, own.definition, 4).on, [3]);

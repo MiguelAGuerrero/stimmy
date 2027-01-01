@@ -50,7 +50,7 @@ In a scene with a harmony, a tune's notes are drawn to the chord as every step o
 
 ## Curves on the beat
 
-A motion that leaves ahead of a beat so that a moment of it is on it (**on the beat**, `BEAT_CURVE` in `src/library/expressions/index.ts`; mockup `docs/mockups/tempo-curves.html`). A curve is two ways:
+A motion that leaves ahead of a beat so that a moment of it is on it (**lands on**, called *on the beat* until step 530, `BEAT_CURVE` in `src/library/expressions/index.ts`; mockup `docs/mockups/tempo-curves.html`). A curve is two ways:
 
 - **Its way up**: quick, an arc, or a snap, which draws back and is then there at once. **Its way home**: a fade, an arc, or a hold and then a drop. `arc`, `snap` and `drop` are curves of the engine (`CURVES`, `src/core/graph.ts`), so any motion may take them.
 - **What lands**: where it leaves, where it moves fastest, its peak, or home, on any halves or thirds of the bar.
@@ -60,7 +60,19 @@ The motions there were are starts of it, by their own names: many are the same s
 
 **As built** (step 517): it reads the scene's count of its beat and its tempo and remembers nothing, so it follows a tempo tapped or dragged at once. Its landings are told over two bars, so one still on its way home as a bar ends goes on into the next; a way is a bar long at most. Where two are on at once the higher shows, less how far another draws back. A touch cannot play it: to land on a beat it has to leave before it. In the Motions view it is one curve over a bar with its moments as points to drag (`web/ui/beat-curve.ts`), shown for any motion whose definition has `lands`, one saved as the person's own included.
 
+### On a sound's hits
+
+The same curve may land on a sound of the scene instead (mockup `docs/mockups/land-on-sound.html`). Its shape, what lands and its two ways are as they are on the beat; where it lands is the sound's hits, each with a halfway place to the next where there is room, and how far it goes is how hard the hit is.
+
+- **The hits are the sound's own**: those marked as hits in it (`web/sources/parts.ts`), with the build-up before and the tail after; where none are marked, those found in it. One moved in the sound is moved for every curve that lands on it.
+- **Nothing knows of a sound before it is played**, so nothing leaves before it starts. Where the hit comes sooner than the way up is long, the way up is hurried, to a twentieth of a second at the least: a hit at the very start is met that late. What is hummed live has no hits known ahead, and is not landed on.
+- **Fit to sound**: with the peak on the hit, the way up is the build-up and the way home the tail.
+
+**As built** (step 530): the motion keeps only the sound's id, which hits, and each way's seconds. As it is built, the registry says when that is (`landsOn`, `Registry`; `web/sources/on-sound.ts`, `web/on-sound.ts`), so the landings are never kept and never stale, and it goes by two inputs the page gives while the sound plays: how far into it it is, and how much of it there is, which falls to nothing where it is stopped partway. What plays it does not matter: a pad, a key, a loop, or a shape's voice, whose steps count where they play a hit. Played again over itself, the last is followed. In a session, which has none of the person's sounds, such a motion is at rest.
+
 ## Not yet
+
+- A curve on the sounds a voice has of its own (bell, drum), which are not among the scene's sounds.
 
 - The metronome's taps and the loops' clock have the scene's tempo, not its place in the bar.
 - A session does not judge by the delay of a screen, only of sound.

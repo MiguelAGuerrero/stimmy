@@ -12,6 +12,7 @@ import { componentProperties, type ComponentPlace, type EntityDefinition, type L
 import type { PlayedVoices, VoiceNow } from "./audio/played.ts";
 import type { Bindings } from "./bindings.ts";
 import { inPart, type Play, type Slot, type Touch } from "./sources/voice.ts";
+import type { Heard } from "./sources/on-sound.ts";
 import type { Surfaces } from "./surfaces.ts";
 import { playedVoicesOf, VOICE_GIVES, voiceInput, wayTo, type VoiceGives } from "./ui/voices.ts";
 import { wordOf } from "./vocabulary.ts";
@@ -38,6 +39,8 @@ export interface VoiceTouch {
   step(signals: readonly Signal[]): void;
   /** What each voice is sounding, for the links that hear it. */
   signals(): Signal[];
+  /** Where each of the person's sounds a voice plays is. */
+  heads(): Map<string, Heard>;
   /** A voice played from its view, or let go: all of it, or one part alone (at rest, without a touch). */
   press(key: string, touch: Touch | undefined, alone?: Slot): void;
   readonly active: boolean;
@@ -208,6 +211,10 @@ export function createVoiceTouch(hooks: VoiceTouchHooks): VoiceTouch {
       const now = played.given(voiceKey(name, voice));
       return (Object.keys(VOICE_GIVES) as VoiceGives[]).map((gives): Signal => ({ input: voiceInput(voice, gives), value: now[gives], to: [name] }));
     })),
+    heads: () => new Map(Object.entries(world.entities).flatMap(([name, live]) => voicesIn(live.definition).flatMap(({ name: voice, play }) => {
+      const its = play.sound === undefined ? undefined : played.reading(voiceKey(name, voice));
+      return its === undefined ? [] : [[its.sound, its] as const];
+    }))),
     press(key, touch, alone) {
       pad = touch === undefined ? undefined : { key, touch };
       if (alone !== undefined) tried = { key, alone, rests: touch === undefined };

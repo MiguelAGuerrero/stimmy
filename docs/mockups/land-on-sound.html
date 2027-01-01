@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Land on a sound's hit</title>
+<meta name="claude:search" content="A playable phone mockup of an editor card where a motion's curve lands on the hits of a sound. The person picks the beat or a sound, touches the hits under its wave to land on, picks which moment of the curve lands, and fits it to the sound's build-up and tail. Tapping the circle plays the sound and the motion together. Dark interface.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{color-scheme:dark;--panel:#0d0d15;--raised:#141623;--line:#23263a;--line2:#2f3350;--text:#e4e6f0;--dim:#a0a6be;--accent:#8a9aff;--on:#2b3157;--hit:#f1c76a;--c:#c9e265}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:#050508;color:var(--text);font:15px/1.3 Inter,system-ui,sans-serif}
+body{display:flex;justify-content:center}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+svg{display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;overflow:visible}
+#page{width:100%;max-width:430px;height:100%;max-height:860px;display:flex;flex-direction:column;overflow:hidden;padding-top:env(safe-area-inset-top)}
+#scene{flex:1;min-height:120px;width:100%;position:relative;background:#000}
+#ball{position:absolute;left:50%;top:50%;width:84px;height:84px;margin:-42px;border-radius:50%;background:#9ec1f7}
+#scene span{position:absolute;left:0;right:0;bottom:10px;color:var(--dim);font-size:14px}
+#drawer{flex:0 1 auto;overflow-y:auto;background:var(--panel);border-top:1px solid var(--line2);border-radius:20px 20px 0 0;padding:12px 12px calc(12px + env(safe-area-inset-bottom));display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;gap:8px}
+.scroll{display:flex;gap:6px;overflow-x:auto;margin:0 -12px;padding:2px 12px;scrollbar-width:none}.scroll::-webkit-scrollbar{display:none}
+.chip{flex:none;height:44px;padding:0 13px;border:1px solid var(--line2);border-radius:22px;background:var(--raised);color:var(--dim);font-size:14px;display:flex;align-items:center;gap:7px;white-space:nowrap}
+.chip svg{width:18px;height:18px}
+[aria-pressed=true]{border-color:var(--accent)!important;background:var(--on)!important;color:#fff!important}
+#said{display:flex;align-items:center;gap:8px;min-height:44px}#said b{flex:1;font-weight:600;font-size:15px}
+#said .chip{border-radius:10px;padding:0 11px}
+#plot{position:relative;border-radius:10px 10px 0 0;background:#08090f;overflow:hidden}
+#graph{width:100%;height:170px;touch-action:pan-y;cursor:grab}#graph *{pointer-events:none}
+#now{position:absolute;left:0;top:0;bottom:0;width:1px;background:#fff;opacity:.8;transform:translateX(-9px)}
+#ruler{height:44px;margin-top:-8px;border-radius:0 0 10px 10px;background:#08090f;position:relative;touch-action:pan-y;cursor:pointer}
+#ruler button{position:absolute;top:0;height:44px;width:44px;margin-left:-22px;display:grid;place-items:center;pointer-events:none}
+#ruler i{display:grid;place-items:center;font-style:normal;font-size:14px;font-weight:600;min-width:16px;height:30px;border-radius:8px;background:var(--line2);color:var(--text)}
+#ruler .num i{width:34px}#ruler .mid i{min-width:10px;width:10px;height:10px;border-radius:50%}
+#ruler [aria-checked=true] i{background:var(--hit);color:#1a1408}
+#starts button{flex:none;width:70px;height:54px;border:1px solid transparent;border-radius:10px;background:var(--raised);color:var(--dim);font-size:12px;display:grid;justify-items:center;align-content:center;gap:3px}
+#starts svg{width:42px;height:20px;color:var(--k)}
+#lands{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#lands button{height:44px;border:1px solid var(--line2);border-radius:10px;color:var(--dim);font-size:14px;display:flex;align-items:center;justify-content:center;gap:6px}#lands svg{width:14px;height:14px}
+#lands [aria-pressed=true]{background:none!important;border-color:var(--hit)!important;color:var(--hit)!important}
+#ways{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.way{border:1px solid var(--line2);border-radius:10px;background:var(--raised);overflow:hidden}
+.shapes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;padding:2px}.shapes button{height:44px;border:1px solid transparent;border-radius:8px;color:var(--dim);font-size:12px;display:grid;justify-items:center;align-content:center;gap:3px}.shapes svg{width:28px;height:14px}
+.long{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;height:44px;align-items:center;text-align:center;border-top:1px solid var(--line)}.long button{height:44px;font-size:20px}.long small{display:block;color:var(--dim);font-size:12px}.long b{font-weight:600;font-size:14px;white-space:nowrap}
+#acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#acts button{height:46px;border:1px solid var(--line2);border-radius:12px;background:var(--raised);font-size:14px}
+text{stroke:none;font-size:12px}
+@media(max-height:780px){#graph{height:128px}#scene{min-height:116px}#ball{width:64px;height:64px;margin:-40px -32px}#scene span{bottom:5px}#drawer{gap:6px}}
+@media(max-width:350px){.long{grid-template-columns:32px minmax(0,1fr) 32px}#lands button{font-size:13px;gap:4px}#said b{font-size:14px}}
+</style>
+</head>
+<body>
+<main id="page">
+<button id="scene" aria-label="Play"><div id="ball"></div><span id="hint">Tap to play</span></button>
+<section id="drawer">
+<div class="scroll" id="sources" role="group" aria-label="Lands on"></div>
+<div><div id="said"><b id="say" aria-live="polite"></b><button class="chip" id="every">Every hit</button></div>
+<div id="plot"><svg id="graph" role="img"></svg><div id="now"></div></div><div id="ruler" role="group" aria-label="Where it lands"></div></div>
+<div class="scroll" id="starts" role="group" aria-label="Starts as"></div>
+<div id="lands" role="group" aria-label="What lands"></div>
+<div id="ways"></div>
+<div id="acts"><button id="own">Natural speed</button><button id="fit"></button></div>
+</section>
+</main>
+<script>
+{
+const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)],clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),RATE=22050,BEAT=60/90;
+// The curves the app has, as its engine writes them (src/core/graph.ts).
+const ease=t=>{t=clamp(t,0,1);return t<.5?4*t*t*t:1-(-2*t+2)**3/2};
+const CURVE={easeOut:t=>1-(1-t)**3,arc:t=>(1-Math.cos(Math.PI*t))/2,snap:t=>t<.94?-.36*ease(t/.5):-.36+1.36*ease((t-.94)/.06),drop:t=>ease((t-.85)/.15)};
+const WAYS={up:[['easeOut','Quick'],['arc','Arc'],['snap','Snap']],home:[['easeOut','Fade'],['arc','Arc'],['drop','Hold']]};
+// The motions the app's own card starts from, with their natural lengths.
+const STARTS={pulse:['pulse','#ff8d92','easeOut','easeOut',.06,.45],swell:['swell','#6fdca8','easeOut','drop',1.2,.9],breathes:['breathes','#b79bff','arc','arc',2.25,2.25],fliesOff:['flies off','#c9e265','arc','arc',.31,.35],charges:['charges','#ffb86b','snap','easeOut',2,.7],drives:['drives','#6fc6f2','arc','easeOut',2.1,7],tint:['tint','#f5a3d8','arc','drop',.3,2]};
+// Each sound, by its hits: when, how strong, when the build-up before it begins, if it has one, and when its tail is over.
+const SOUNDS={
+ whoosh:{name:'Whoosh, hit',secs:2.9,hits:[{at:1.2,s:1,build:0,end:2.7}]},
+ double:{name:'Two hits, again',secs:3.7,hits:[{at:.8,s:.8,build:0,end:1.1},{at:1.15,s:.65,end:1.5},{at:2.2,s:1,build:1.5,end:3.5}]},
+ bounce:{name:'Bounce',secs:2.7,hits:[.3,1,1.5,1.85,2.09,2.25].map((at,i,a)=>({at,s:[1,.8,.64,.5,.4,.3][i],end:a[i+1]??2.55}))},
+ pickup:{name:'Pickup',secs:1.4,hits:[{at:0,s:.7,end:.12},{at:.12,s:1,end:1.15}]},
+ beat:{name:'Beat',secs:4*BEAT,loop:true,hits:[0,1,2,3].map(i=>({at:i*BEAT,s:1,end:(i+1)*BEAT}))}};
+for(const s of Object.values(SOUNDS)){s.marks=s.hits.map((h,i)=>({...h,n:i+1}));
+  // Between two hits with room between them, a place to land off them.
+  s.hits.forEach((h,i)=>{const next=s.hits[i+1]?.at??(s.loop?s.secs:undefined);if(next-h.at>=.45)s.marks.push({at:(h.at+next)/2,s:h.s,end:next,mid:i+1})});s.marks.sort((a,b)=>a.at-b.at)}
+const hitsOf=s=>SOUNDS[s].marks.flatMap((m,i)=>m.mid?[]:[i]);
+const NAMES={leaves:'Leaves',fastest:'Fastest',peak:'Peak',home:'Home'},SAYS={leaves:'Leaves',fastest:'Fastest',peak:'Peaks',home:'Home'};
+
+// What is set. up and home: seconds each way takes, or null, its natural speed; fit: as long as the sound gives it.
+let src='whoosh',set={of:'fliesOff',up:'arc',home:'arc',upTime:.31,homeTime:.35,upSet:null,homeSet:null,fit:false,lands:'peak',on:hitsOf('whoosh')},held=0,audio,playing,start=-1;
+const S=()=>SOUNDS[src];
+const steep=c=>{let best=0,at=0;for(let i=0;i<=90;i++){const d=Math.abs(CURVE[c](i/100+.1)-CURVE[c](i/100));if(d>best+1e-9){best=d;at=i/100+.05}}return{at,by:best}};
+const natural=()=>({up:set.upSet??set.upTime,home:set.homeSet??set.homeTime});
+function moments(){const w=natural(),u=steep(set.up),h=steep(set.home);return{leaves:0,fastest:u.by/w.up>=.8*h.by/w.home?u.at:1+h.at,peak:1,home:2}}
+const comes=(z,w)=>z<=1?z*w.up:w.up+(z-1)*w.home,far=z=>z<=1?CURVE[set.up](z):1-CURVE[set.home](z-1);
+
+// One journey for each place it lands: when it leaves, peaks and is home.
+function journeys(){const M=S().marks,on=set.on.map(i=>M[i]),z=moments()[set.lands],P=S().loop?S().secs:0,own=natural();
+  return on.map((m,i)=>{const T=m.at,prev=on[i-1]?.at??(P?on.at(-1).at-P:undefined),nextM=on[i+1]??(P?{...on[0],at:on[0].at+P,build:undefined}:undefined),next=nextM?.at;let{up,home}=own;
+    if(set.fit){const total=up+home,part=clamp(up/total,.12,.75);
+      if(set.lands==='leaves'){const L=Math.min(next??1e9,Math.max(m.end,T+.1))-T;up=L*part;home=L-up}
+      else if(set.lands==='home'){const L=T-(m.build??prev??Math.max(0,T-total));up=L*part;home=L-up}
+      else{const from=m.build??Math.max(prev===undefined?(P?-1e9:0):(prev+T)/2,T-up);
+        if(z<=1)up=up<.12||z<.4?up:(T-from)/z;else{up=Math.min(up,(T-from)*.3);home=(T-from-up)/(z-1)}
+        // Home as its tail ends, or in time to leave for the next.
+        if(z<=1){const top=T+(1-z)*up,to=Math.min(Math.max(m.end,T+.1),next===undefined?1e9:nextM.build??Math.max((T+next)/2,next-own.up));home=Math.max(.05,to-top)}}
+      up=Math.max(.03,up);home=Math.max(.05,home)}
+    // A touch starts the sound, so nothing leaves before it: with less time than it takes, it is quicker.
+    let w={up,home},room=P?1e9:T,need=comes(z,w);
+    if(need>room){if(z<=1)w.up=Math.max(.05,room/z);else{const k=Math.max(.05,room)/need;w={up:up*k,home:home*k}}}
+    const from=Math.max(P?-1e9:0,T-comes(z,w));return{...w,from,top:from+w.up,end:from+w.up+w.home,s:m.s,T,lands:from+comes(z,w),z}})}
+let runs=journeys();
+// Where several are on at once the highest shows, less how far another draws back, as in the app.
+function value(t){const P=S().loop?S().secs:0;let hi=0,lo=0;for(const r of runs)for(const k of P?[-2,-1,0,1]:[0]){const u=t-r.from-k*P;if(u<0||u>=r.up+r.home)continue;const v=r.s*far(u<r.up?u/r.up:1+(u-r.up)/r.home);hi=Math.max(hi,v);lo=Math.min(lo,v)}return hi+lo}
+
+// The sounds, made here a sample at a time.
+const made={};
+function wave(name){if(made[name])return made[name];const Z=SOUNDS[name],n=Math.ceil(Z.secs*RATE),out=new Float32Array(n);let seed=7;const noise=()=>(seed=(seed*16807)%2147483647)/1073741823.5-1;
+  Z.hits.forEach((h,i)=>{const from=Math.floor(h.at*RATE);
+    if(name==='beat'){for(let k=0;k<.05*RATE;k++)out[from+k]+=Math.sin(2*Math.PI*(i?1000:1500)*k/RATE)*Math.exp(-k/RATE*90)*.5;return}
+    if(name==='pickup'){const f=i?1174.7:784,T=i?1.05:.2;for(let k=0;k<T*RATE&&from+k<n;k++){const t=k/RATE,a=Math.min(1,t/.003)*Math.exp(-t*(i?4.5:14))*Math.min(1,(T-t)/.03);out[from+k]+=a*h.s*(Math.sin(2*Math.PI*f*t)+.33*Math.sin(6*Math.PI*f*t)+.15*Math.sin(10*Math.PI*f*t))*.5}return}
+    if(h.build!==undefined){let low=0,ph=0;const L=h.at-h.build;for(let k=0;k<L*RATE;k++){const x=k/(L*RATE);low+=(.01+.4*x*x)*(noise()-low);ph+=2*Math.PI*(110+330*x*x)/RATE;out[Math.floor(h.build*RATE)+k]+=x**2*.38*(low*1.6+.22*Math.sin(ph))}}
+    let ph=0;const ring=name==='bounce'?[330,495]:[196,294,392],T=h.end-h.at;for(let k=0;k<T*RATE&&from+k<n;k++){const t=k/RATE;ph+=2*Math.PI*(48+150*Math.exp(-t*28))/RATE;let v=.7*Math.sin(ph)*Math.exp(-t*(name==='bounce'?16:9))+.5*noise()*Math.exp(-t*55)+.3*Math.sin(2*Math.PI*720*t)*Math.exp(-t*40);
+      for(const f of ring)v+=.11*Math.sin(2*Math.PI*f*t)*Math.exp(-t*(name==='bounce'?9:3/T+.6));out[from+k]+=v*h.s*.8*Math.min(1,(T-t)/.03)}});
+  let m=0;for(const v of out)m=Math.max(m,Math.abs(v));for(let k=0;k<n;k++)out[k]*=.85/m;return made[name]=out}
+
+const EDGE=16;let W=0,points=[];
+const shift=()=>S().loop?BEAT/4:0,X=t=>{const Z=S();if(Z.loop)t=((t+shift())%Z.secs+Z.secs)%Z.secs;return EDGE+t/Z.secs*(W-2*EDGE)};
+const mark=(k,x,y,r)=>k==='leaves'?`M${x-r} ${y-r}h${2*r}v${2*r}h${-2*r}Z`:k==='fastest'?`M${x} ${y-1.35*r}L${x+1.35*r} ${y}L${x} ${y+1.35*r}L${x-1.35*r} ${y}Z`:k==='peak'?`M${x-1.1*r} ${y}a${1.1*r} ${1.1*r} 0 1 0 ${2.2*r} 0a${1.1*r} ${1.1*r} 0 1 0 ${-2.2*r} 0Z`:`M${x-1.2*r} ${y+r}V${y-.2*r}L${x} ${y-1.3*r}L${x+1.2*r} ${y-.2*r}V${y+r}Z`;
+function graph(){const svg=$('#graph'),H=svg.clientHeight,Z=S();W=svg.clientWidth;if(!W)return;const base=Z.loop?H*.76:H*.52,Y=v=>base-v*(base-14),mid=H*.78,amp=H*.16;let o='';
+  if(!Z.loop){for(const h of Z.hits){if(h.build!==undefined)o+=`<rect x="${X(h.build)}" y="${H*.6}" width="${X(h.at)-X(h.build)}" height="${H*.36}" fill="#b79bff" stroke="none" opacity=".18"/><text x="${X(h.build)+5}" y="${H*.6+13}" fill="#c9b5ff">build-up</text>`;
+      o+=`<rect x="${X(h.at)}" y="${H*.6}" width="${X(h.end)-X(h.at)}" height="${H*.36}" fill="#6fc6f2" stroke="none" opacity=".1"/>`;if(h.end-h.at>1)o+=`<text x="${X(h.end)-5}" y="${H*.6+13}" text-anchor="end" fill="#8fd3f5">tail</text>`}
+    const w=wave(src),n=Math.floor((W-2*EDGE)/2);let d='';for(let k=0;k<n;k++){let hi=0;for(let j=Math.floor(k/n*w.length);j<(k+1)/n*w.length;j+=3)hi=Math.max(hi,Math.abs(w[j]));d+=`M${EDGE+2*k} ${(mid-hi*amp).toFixed(1)}V${(mid+hi*amp+.6).toFixed(1)}`}o+=`<path d="${d}" stroke="#a0a6be" stroke-width="1.2"/>`}
+  Z.marks.forEach((m,i)=>{const is=set.on.includes(i);o+=`<path d="M${X(m.at)} 4V${H}" stroke="#f1c76a" stroke-width="${is?2:1}" opacity="${is?.85:m.mid?.1:.28}"/>`});
+  let d='',last=-1;const N=900;for(let k=0;k<=N;k++){const t=k/N*Z.secs-shift(),x=EDGE+k/N*(W-2*EDGE);d+=(k?'L':'M')+x.toFixed(1)+' '+Y(value(t)).toFixed(1)}
+  o+=`<path d="${d}" stroke="var(--c)" stroke-width="2.5"/>`;points=[];held=Math.min(held,runs.length-1);const P=moments();
+  const put=(k,r,i,big)=>{const z=P[k],t=r.from+comes(z,r);if(!Z.loop&&t>Z.secs+.01)return;const x=X(t),y=Y(r.s*far(z));points.push({k,i,x,y});const g=big&&Math.abs(r.lands-r.T)<.03;o+=`<path d="${mark(k,x,y,big?6.5:5)}" stroke-width="2" fill="${g?'#f1c76a':'#14151f'}" stroke="${g?'#050508':big?'#f1c76a':'#e4e6f0'}"/>`};
+  for(const k in P)if(k!==set.lands)put(k,runs[held],held,false);runs.forEach((r,i)=>put(set.lands,r,i,true));
+  svg.innerHTML=o;svg.setAttribute('aria-label',$('#say').textContent);
+  $('#ruler').innerHTML=Z.marks.map((m,i)=>`<button role="checkbox" data-i="${i}" class="${m.mid?'mid':Z.loop?'num':'hit'}" style="left:${X(m.at)}px" aria-checked="${set.on.includes(i)}" aria-label="${m.mid?'between '+m.mid+' and '+(m.mid%Z.hits.length+1):(Z.loop?'beat ':'hit ')+m.n}"><i>${Z.loop&&!m.mid?m.n:''}</i></button>`).join('')}
+const PARTS={.25:'¼',.5:'½',.75:'¾'};
+function long(k){if(set.fit)return'Fitted';const v=natural()[k];if(!S().loop||set[k+'Set']===null)return v.toFixed(2)+' s';const b=v/BEAT,n=Math.floor(b+.01),f=Object.keys(PARTS).find(p=>Math.abs(b-n-p)<.02);return Math.abs(b-n)<.02||f?`${n||''}${f?PARTS[f]:''} ${b>1.01?'beats':'beat'}`:v.toFixed(2)+' s'}
+function say(){const Z=S(),M=set.on.map(i=>Z.marks[i]),hits=hitsOf(src),noun=Z.loop?'beat':'hit',every=set.on.length===hits.length&&hits.every(i=>set.on.includes(i));
+  const names=M.map(m=>m.mid?`${m.mid}&`:`${m.n}`);return`${SAYS[set.lands]} on ${every?(hits.length>1?`every ${noun}`:'the hit'):M.length===1&&M[0].mid?`${noun} ${names[0]}`:`${noun}${M.length>1?'s':''} ${names.length>1?names.slice(0,-1).join(', ')+' and '+names.at(-1):names[0]}`}`}
+const little=(f,w,h)=>{let d='';for(let i=0;i<=60;i++)d+=(i?'L':'M')+(i/60*w).toFixed(1)+' '+(h*.72-f(i/60)*(h*.72-1)).toFixed(1);return`<svg viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${d}"/></svg>`};
+const WAVE='<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 8v2M5.500 5v8M9 2v14M12.500 6v6M16 8v2"/></svg>',BEATS='<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 4v10M6.700 7v4M11.300 4v10M16 7v4"/></svg>';
+function show(){runs=journeys();document.documentElement.style.setProperty('--c',STARTS[set.of][1]);$('#say').textContent=say();
+  for(const b of all('[data-src]'))b.setAttribute('aria-pressed',b.dataset.src===src);
+  for(const b of all('[data-of]')){const q=STARTS[b.dataset.of];b.setAttribute('aria-pressed',b.dataset.of===set.of&&q[2]===set.up&&q[3]===set.home)}
+  for(const b of all('[data-l]'))b.setAttribute('aria-pressed',b.dataset.l===set.lands);
+  for(const b of all('[data-shape]'))b.setAttribute('aria-pressed',set[b.dataset.shape]===b.dataset.c);
+  for(const k of ['up','home'])$('#'+k+'Long').textContent=long(k);
+  const hits=hitsOf(src);$('#every').textContent=S().loop?'Every beat':'Every hit';$('#every').hidden=hits.length<2;$('#every').style.display=hits.length<2?'none':'';$('#every').setAttribute('aria-pressed',hits.length===set.on.length&&hits.every(i=>set.on.includes(i)));
+  $('#own').setAttribute('aria-pressed',!set.fit&&set.upSet===null&&set.homeSet===null);$('#fit').setAttribute('aria-pressed',set.fit);$('#fit').textContent=S().loop?'Fit to tempo':'Fit to sound';graph()}
+
+function stop(){try{playing?.stop()}catch{}playing=undefined;start=-1;$('#scene').setAttribute('aria-label','Play')}
+function play(){stop();audio??=new AudioContext();audio.resume().catch(()=>{});const w=wave(src),b=audio.createBuffer(1,w.length,RATE);b.copyToChannel(w,0);playing=audio.createBufferSource();playing.buffer=b;playing.loop=!!S().loop;playing.connect(audio.destination);start=audio.currentTime+.03;playing.start(start);$('#hint').textContent='';if(S().loop)$('#scene').setAttribute('aria-label','Stop')}
+const change=f=>{f();show();play()};
+
+$('#sources').innerHTML=Object.entries(SOUNDS).sort((a,b)=>!!b[1].loop-!!a[1].loop).map(([k,s])=>`<button class="chip" data-src="${k}">${s.loop?BEATS:WAVE}${s.name}</button>`).join('');
+$('#starts').innerHTML=Object.entries(STARTS).map(([k,[name,c,up,home,a,b]])=>`<button data-of="${k}" style="--k:${c}">${little(x=>{const t=x*(a+b);return t<a?CURVE[up](t/a):1-CURVE[home]((t-a)/b)},42,20)}${name}</button>`).join('');
+$('#lands').innerHTML=Object.keys(NAMES).map(k=>`<button data-l="${k}"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="${mark(k,7,7,4.2)}"/></svg>${NAMES[k]}</button>`).join('');
+$('#ways').innerHTML=['up','home'].map(k=>`<div class="way" role="group" aria-label="Way ${k}"><div class="shapes">${WAYS[k].map(([c,n])=>`<button data-shape="${k}" data-c="${c}">${little(x=>k==='up'?CURVE[c](x):1-CURVE[c](x),28,14)}${n}</button>`).join('')}</div><div class="long"><button data-w="${k}" data-d="-1" aria-label="Way ${k}, shorter">−</button><div><small>Way ${k}</small><b id="${k}Long"></b></div><button data-w="${k}" data-d="1" aria-label="Way ${k}, longer">+</button></div></div>`).join('');
+$('#scene').addEventListener('click',()=>start>=0&&S().loop?(stop(),$('#hint').textContent='Tap to play'):play());
+$('#sources').addEventListener('click',e=>{const k=e.target.closest('button')?.dataset.src;if(k)change(()=>{src=k;held=0;set.on=hitsOf(k)})});
+$('#every').addEventListener('click',()=>change(()=>set.on=hitsOf(src)));
+$('#starts').addEventListener('click',e=>{const k=e.target.closest('button')?.dataset.of;if(k){const [,,up,home,upTime,homeTime]=STARTS[k];change(()=>Object.assign(set,{of:k,up,home,upTime,homeTime,upSet:null,homeSet:null}))}});
+$('#lands').addEventListener('click',e=>{const k=e.target.closest('button')?.dataset.l;if(k)change(()=>set.lands=k)});
+const loose=()=>{if(set.fit){const r=runs[held];set.upSet=r.up;set.homeSet=r.home;set.fit=false}};
+$('#ways').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.shape)return change(()=>set[b.dataset.shape]=b.dataset.c);
+  const k=b.dataset.w,d=+b.dataset.d,all=S().loop?[.25,.5,1,1.5,2,3,4].map(v=>v*BEAT):[.06,.1,.15,.25,.4,.6,.8,1,1.5,2,3];loose();const v=natural()[k],next=d>0?all.find(x=>x>v+.01):all.findLast(x=>x<v-.01);change(()=>{if(next)set[k+'Set']=next})});
+$('#own').addEventListener('click',()=>change(()=>Object.assign(set,{fit:false,upSet:null,homeSet:null})));
+$('#fit').addEventListener('click',()=>change(()=>Object.assign(set,{fit:true,upSet:null,homeSet:null})));
+// A place under the wave: the nearest to the finger is landed on, or no longer; always one at least.
+const toggle=i=>{if(!set.on.includes(i))change(()=>{set.on=[...set.on,i].sort((a,b)=>a-b);held=set.on.indexOf(i)});else if(set.on.length>1)change(()=>{set.on=set.on.filter(x=>x!==i);held=0})};
+$('#ruler').addEventListener('click',e=>{if(e.target.dataset?.i!==undefined)return toggle(+e.target.dataset.i);const x=e.clientX-$('#ruler').getBoundingClientRect().left;let best=-1,d=30;S().marks.forEach((m,i)=>{const q=Math.abs(X(m.at)-x);if(q<d){d=q;best=i}});if(best>=0)toggle(best)});
+
+// A point held: what lands goes to another hit; another makes the way between them longer or shorter, catching on the sound's parts. Only touched, it is what lands.
+let drag;const g=$('#graph');
+g.addEventListener('pointerdown',e=>{const r=g.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let best,d=32;for(const p of points){const q=Math.hypot(p.x-x,(p.y-y)*.6);if(q<d-.01){d=q;best=p}}if(!best)return;held=best.i;drag={...best,x0:e.clientX,run:runs[held],mark:set.on[held],others:set.on.filter((_,i)=>i!==held),moved:false};g.setPointerCapture(e.pointerId);graph()});
+g.addEventListener('pointermove',e=>{if(!drag)return;const px=e.clientX-drag.x0;if(!drag.moved&&Math.abs(px)<6)return;const Z=S(),M=Z.marks,per=Z.secs/(W-2*EDGE);
+  if(drag.k===set.lands){drag.moved=true;const t=M[drag.mark].at+px*per;let i=-1,d=1e9;M.forEach((m,k)=>{if(!drag.others.includes(k)&&Math.abs(m.at-t)<d){d=Math.abs(m.at-t);i=k}});set.on=[...drag.others,i].sort((a,b)=>a-b);held=set.on.indexOf(i);return show()}
+  const P=moments(),L=P[set.lands],K=P[drag.k],r=drag.run;let t=r.from+comes(K,r)+px*per;
+  for(const q of Z.loop?[...Array(25)].map((_,i)=>(i-8)*BEAT/2):Z.hits.flatMap(h=>[h.at,h.end,...(h.build===undefined?[]:[h.build])]))if(Math.abs(q-t)<8*per)t=q;
+  const away=t-r.lands;if(Math.sign(away)!==Math.sign(K-L))return;const lo=Math.min(L,K),hi=Math.max(L,K),inUp=Math.min(hi,1)-Math.min(lo,1),inHome=Math.max(hi,1)-Math.max(lo,1),way=inUp>.02&&(!inHome||drag.k==='leaves')?'up':'home';if(way==='home'&&!inHome)return;
+  const v=way==='up'?(Math.abs(away)-inHome*r.home)/inUp:(Math.abs(away)-inUp*r.up)/inHome;if(v<.03||v>8)return;if(!drag.moved){drag.moved=true;loose()}set[way+'Set']=v;show()});
+const drop=()=>{if(!drag)return;const d=drag;drag=undefined;if(!d.moved&&d.k!==set.lands)change(()=>set.lands=d.k);else if(d.moved)play()};
+g.addEventListener('pointerup',drop);g.addEventListener('pointercancel',()=>{drag=undefined});
+
+const ball=$('#ball');
+function frame(){const Z=S();let t=-1;if(start>=0){t=audio.currentTime-start-(audio.outputLatency||0);if(Z.loop)t=t<0?-1:t%Z.secs;else if(t>Math.max(Z.secs,Math.max(...runs.map(r=>r.end)))+.1){stop();$('#hint').textContent='Tap to play';t=-1}}
+  const v=t>=0?value(t):0;ball.style.transform=set.of==='fliesOff'?`translateX(${v*115}px)`:`scale(${Math.max(.2,1+.8*v)})`;ball.style.background=set.of==='tint'?`color-mix(in oklab,#9ec1f7,#ff8fc8 ${Math.round(clamp(v,0,1)*100)}%)`:'';
+  $('#now').style.transform=`translateX(${t>=0&&t<=Z.secs?X(t):-9}px)`;requestAnimationFrame(frame)}
+new ResizeObserver(graph).observe(g);show();requestAnimationFrame(frame);
+window.landState=()=>({src,set,runs,value,playing:start>=0,peak:Math.max(...wave(src))});
+}
+</script>
+</body>
+</html>

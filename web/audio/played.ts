@@ -30,6 +30,7 @@ import { masterOf } from "./master.ts";
 import { sendsFrom, type Sends } from "./space.ts";
 import { playStep, sourceOf, type Source } from "./sequence.ts";
 import { hertz } from "./synth.ts";
+import type { Heard } from "../sources/on-sound.ts";
 import { HELD, isPlain, levelled, PHASES, timbreSoon, withLoop, type Plain } from "./timbres.ts";
 import type { Beat } from "../../src/scene/index.ts";
 import { soundOfNumber, type Sound } from "../../src/library/index.ts";
@@ -100,6 +101,8 @@ export interface PlayedVoices {
   note(key: string, semitones: number): void;
   /** How loud what it sounds now is, 0 to 1, and how high, -1 to 1 for two octaves either way. */
   given(key: string): { readonly level: number; readonly pitch: number };
+  /** Which of the person's sounds it plays now, and where in it: the step last begun. */
+  reading(key: string): (Heard & { readonly sound: string }) | undefined;
   /** The steps of a voice that sounded in the last few seconds, and the time they are told by, for its picture. */
   trace(key: string): { readonly steps: readonly VoiceStep[]; readonly now: number };
   /** What a voice's sound is, once it is ready; a plain wave's at once. */
@@ -786,6 +789,17 @@ export function createPlayedVoices(current: () => AudioContext | undefined, soun
       if (level > 0) voice.pitch = pitch;
       if (voice.level < 0.002) voice.level = voice.pitch = 0;
       return { level: voice.level * (voice.now.own.level ?? 0) ** 0.5, pitch: voice.pitch };
+    },
+    reading(key) {
+      const voice = voices.get(key);
+      const sound = voice?.now.play.sound;
+      if (voice === undefined || sound === undefined) return undefined;
+      const ground = loadedFor(voice)?.ground ?? wanting;
+      const t = clock() - (on?.outputLatency || 0);
+      const step = voice.steps.filter((it) => t >= it.at && t < it.at + it.lasts && !it.leaving).at(-1);
+      if (step === undefined) return undefined;
+      const from = placeOf(ground, step.from);
+      return { sound, from, at: placeOf(ground, step.from + (t - step.at) * step.rate), to: Math.max(from, placeOf(ground, step.from + step.lasts * step.rate)), step: true };
     },
     trace: (key) => ({ steps: voices.get(key)?.steps ?? [], now: clock() }),
     loaded: loadedOf,

@@ -107,6 +107,8 @@ import { BINDINGS } from "./bindings.ts";
 import { attachSounds, type Sounded, type Sounds } from "./ui/sounds.ts";
 import { givenBy, harmonyOf, inputNames, isLanding, lagInput, markWords, SHAPE_COLOURS, useInputs, wordOf, type Word } from "./vocabulary.ts";
 import { chordAt } from "./sources/harmony.ts";
+import { followedSound, forgetSound, readTimings } from "./on-sound.ts";
+import { createSoundClock, secondsInto } from "./sources/on-sound.ts";
 import { createActs, soundSource } from "./acts.ts";
 import { createLandings } from "./landings.ts";
 import { createSceneTouch, followsTouch, GESTURES } from "./scene-touch.ts";
@@ -1099,7 +1101,7 @@ function advance(now: number): void {
   if (JSON.stringify(heard) !== JSON.stringify(inputs)) changed = true;
   inputs = heard;
   // A source that is on changes over time by itself, so never rest while one is.
-  if (sources.some((source) => source.state) || voiceTouch.active || sounds?.active() || looper.active() || history_?.live() || GESTURES.some((input) => handNow[input]! > 0)) changed = true;
+  if (sources.some((source) => source.state) || voiceTouch.active || soundClock.active || sounds?.active() || looper.active() || history_?.live() || GESTURES.some((input) => handNow[input]! > 0)) changed = true;
   if (!changed && (resting || isSceneSettled(world))) {
     resting = true;
     // Trails left by what has stopped go on fading; nothing else is done.
@@ -1172,6 +1174,8 @@ function chordNow(): { readonly input: string; readonly key: number; readonly ch
   return its === undefined || chord === undefined ? undefined : { input: its.input, key: its.harmony.key, chord };
 }
 
+/** How far into each sound that something lands on the scene is (web/sources/on-sound.ts). */
+const soundClock = createSoundClock();
 /** What a motion being set is struck by (web/ui/endings.ts), until the next step hears it. */
 const struck: Signal[] = [];
 /**
@@ -1194,7 +1198,7 @@ function stepOnce(behind: number, until?: number, at?: number): void {
   // frame of 0) is hidden while the other holds it (47.L6), and a direction's
   // larger lean wins.
   soundsNow = sounds?.frame(behind, remembersBars(world)) ?? [];
-  const signals = landed([...signalsNow(false, until), ...struck.splice(0)]);
+  const signals = landed([...signalsNow(false, until), ...struck.splice(0), ...soundClock.step(dt, new Map([...voiceTouch.heads(), ...(sounds?.heads() ?? [])]), followedSound)]);
   voiceTouch.step(signals);
   history_?.step(heardNow(signals), dt);
   inputs = gather(world, signals);
@@ -1704,6 +1708,8 @@ const voiceTouch = createVoiceTouch({
 /** Whether something is to be heard once a first touch lets it. */
 const voicesWait = () => voices.waiting || (player.current()?.state !== "running" && (shell.mode === "play" || triedNow()) && !transport.paused && voiceTouch.any);
 /** The voice a sound is being brought in for (Import, from its view): it plays it once it is in. */
+/** A motion's card that a sound is being brought for, to land on, and the sounds the scene had. */
+let landingFor: { readonly had: readonly string[]; readonly done: (id: string) => void } | undefined;
 let bringingFor: { readonly entity: string; readonly target: string | undefined; readonly voice: string | undefined; readonly had: readonly string[] } | undefined;
 /** An edit of the chosen entity's voices; whether it was taken. */
 function editVoices(edit: { readonly definition: EntityDefinition; readonly racks: readonly string[] }): boolean {
@@ -1821,6 +1827,7 @@ function voiceOfChosen(target: string | undefined, named: string | undefined, at
     },
     own: () => soundOfNumber(tone()),
     bring: (by) => {
+      landingFor = undefined;
       bringingFor = { entity, target, voice, had: own.map(({ id }) => id) };
       shell.open("sounds");
       sounds?.bring(by, "voice");
@@ -1977,6 +1984,17 @@ function showSounds(): void {
 function soundsLinked(): { sound: string }[] {
   return [...new Set([...JSON.stringify(SCENE).matchAll(/ of sound ([0-9a-f-]{36})/g)].map((found) => found[1]!))].map((sound) => ({ sound }));
 }
+/** The sounds whose hits changed, until what lands on them is built again: once, however many did. */
+const retimed = new Set<string>();
+function landAgain(): void {
+  const ids = [...retimed];
+  retimed.clear();
+  for (const id of ids) forgetSound(id);
+  for (const [name, { definition, racks, hears }] of Object.entries(world.entities)) {
+    if (ids.some((id) => hears.includes(secondsInto(id)))) rebuiltAs(name, { definition: structuredClone(unmade(definition)), racks: [...racks] });
+  }
+}
+readTimings((id) => sounds?.timing(id));
 sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch(() => memorySoundStore()), player, {
   heardBy: (words) =>
     Object.entries(world.entities)
@@ -1994,6 +2012,11 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
   },
   period: () => world.beat.period,
   own: { read: () => sceneSounds(sceneName) ?? soundsLinked(), keep: (pad) => saveSceneSounds(sceneName, pad), starts: sceneSounds(sceneName) === undefined ? SCENES[sceneName]?.sounds : undefined },
+  timed: (id) => {
+    if (followedSound(id) === undefined) return;
+    if (retimed.size === 0) setTimeout(landAgain, 60);
+    retimed.add(id);
+  },
   ownChanged: () => {
     needsDraw = true;
     showSounds();
@@ -2001,6 +2024,14 @@ sounds = attachSounds(document.querySelector("#sounds")!, openSoundStore().catch
   toPlay: () => {
     const wanted = bringingFor;
     bringingFor = undefined;
+    const lands = landingFor;
+    landingFor = undefined;
+    if (lands !== undefined) {
+      shell.open(null);
+      const brought = soundsOffered().filter(({ id }) => !lands.had.includes(id)).at(-1)?.id;
+      if (brought !== undefined) lands.done(brought);
+      return;
+    }
     if (wanted === undefined) {
       shell.overPad(false);
       // The keyboard goes back to where it was begun: the row's button, or the empty pad's first card.
@@ -4788,6 +4819,27 @@ focusBar = attachFocus({
         if (typeof input === "string") struck.push({ input, value: strength, to: [name], by: "edit", place: { x: 0, y: 0 } });
       },
       beat: { at: () => world.beat.at, bpm: () => 60 / world.beat.period, bar: () => world.beat.bar },
+      sounds: {
+        offered: () => soundsOffered().map(({ id, name }) => ({ id, name })),
+        nameOf: (id) => sounds?.list().find((sound) => sound.id === id)?.name,
+        timing: (id) => sounds?.timing(id),
+        wave: (id) => sounds?.waveOf(id),
+        at: (id) => soundClock.at(id),
+        bring: (done) => {
+          bringingFor = undefined;
+          landingFor = { had: soundsOffered().map(({ id }) => id), done };
+          shell.open("sounds");
+          sounds?.bring("import", "voice");
+        },
+        play: (id) => {
+          const its = sounds?.list().find((sound) => sound.id === id);
+          if (its === undefined || (its.loop && its.playing)) return;
+          player.unlock();
+          // Heard afresh, not over itself.
+          if (its.playing) sounds!.stop(id);
+          sounds!.restart(id);
+        },
+      },
       controls: controlsLinked,
     }));
     const list = document.createElement("div");

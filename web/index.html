@@ -2707,10 +2707,28 @@
       .beat-ruler button { font-size: 15px; font-weight: 600; border-radius: 8px; background: var(--raised); background-clip: content-box; }
       .beat-ruler button.part { color: var(--dim); font-weight: 400; }
       .beat-ruler button[aria-pressed="true"] { background-color: #f1c76a; color: #14151f; }
+      /* What it lands on, the beat or a sound, and a curve over a sound's wave with its hits under it (ui/hit-curve.ts). */
+      .hit-sources { display: flex; gap: 6px; scrollbar-width: none; }
+      .hit-sources::-webkit-scrollbar { display: none; }
+      .hit-sources .focus-chip { flex: none; min-height: 40px; }
+      .hit-sources .focus-chip span { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+      .beat-curve .focus-chip[aria-pressed="true"] { border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, var(--raised)); }
+      .beat-plot.hit-plot { height: 140px; }
+      .beat-graph .build, .beat-graph .tail { stroke: none; fill: #6fc6f2; opacity: 0.1; }
+      .beat-graph .build { fill: #b79bff; opacity: 0.2; }
+      .beat-graph .wave { stroke: #a0a6be; stroke-width: 1.2; stroke-linecap: butt; }
+      .hit-ruler { position: relative; height: 44px; margin-top: -4px; cursor: pointer; }
+      .hit-ruler button { position: absolute; top: 8px; width: 16px; height: 28px; margin-left: -8px; padding: 0; border: 0; border-radius: 8px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line2); }
+      .hit-ruler button.between { top: 17px; width: 10px; height: 10px; margin-left: -5px; border-radius: 5px; }
+      .hit-ruler button[aria-pressed="true"] { background: #f1c76a; box-shadow: none; }
       /* The drawer at its usual height: the curve and its beats are what is in view, the rest a scroll away. */
       [data-lay="mid"] .beat-curve { gap: 6px; padding-top: 0; }
-      [data-lay="mid"] .beat-curve > :not(.beat-plot, .beat-ruler) { order: 1; }
+      [data-lay="mid"] .beat-curve > :not(.beat-plot, .beat-ruler, .hit-ruler, .hit-sources) { order: 1; }
       [data-lay="mid"] .beat-plot { height: 62px; }
+      [data-lay="mid"] .beat-plot.hit-plot { height: 84px; }
+      [data-lay="mid"] .hit-ruler { height: 36px; }
+      [data-lay="mid"] .hit-ruler button { top: 4px; }
+      [data-lay="mid"] .hit-ruler button.between { top: 13px; }
       [data-lay="mid"] .beat-ruler button { height: 36px; }
       .beat-lands { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
       .beat-lands button { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; height: 40px; padding: 0 2px; border: 1px solid var(--line2); border-radius: 10px; background: none; font-size: 12.5px; }

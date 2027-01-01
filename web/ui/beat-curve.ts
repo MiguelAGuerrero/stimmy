@@ -2,7 +2,7 @@
 // (docs/mockups/tempo-curves.html, docs/beat-plan.md): the motions to start
 // from, the curve with its moments as points to drag, the beats of the bar
 // under it to land on, which moment lands, and the shape and length of its way
-// up and its way home. A length is in beats, or at its natural speed, in
+// up and its way home. On a sound instead of the beat: hit-curve.ts. A length is in beats, or at its natural speed, in
 // seconds, the same whatever the tempo.
 //
 // It writes the knobs of the library's `beatCurve` (src/library/expressions)
@@ -79,7 +79,7 @@ export const comes = (at: number, { up, home }: Record<Way, number>): number => 
 export const farAt = ({ up, home }: Pick<OnBeat, "up" | "home">, at: number): number => (at <= 1 ? CURVES[up](at) : 1 - CURVES[home](at - 1));
 
 /** Where a curve is steepest, in tenths of it, and how steep. */
-function steepest(curve: Curve): { readonly at: number; readonly by: number } {
+export function steepest(curve: Curve): { readonly at: number; readonly by: number } {
   let best = { at: 0, by: 0 };
   for (let k = 0; k <= 90; k++) {
     const by = Math.abs(CURVES[curve](k / 100 + 0.1) - CURVES[curve](k / 100));
@@ -214,17 +214,17 @@ export interface BeatHooks {
 interface Kept { thirds: boolean; fit: boolean; held: number; scroll: number }
 const kept = new Map<string, Kept>();
 
-const LABELS: Readonly<Record<Moment, string>> = { leaves: "Leaves", fastest: "Fastest", peak: "Peak", home: "Home" };
-const SAYS: Readonly<Record<Moment, string>> = { leaves: "Leaves", fastest: "Moves fastest", peak: "Peaks", home: "Home" };
+export const LABELS: Readonly<Record<Moment, string>> = { leaves: "Leaves", fastest: "Fastest", peak: "Peak", home: "Home" };
+export const SAYS: Readonly<Record<Moment, string>> = { leaves: "Leaves", fastest: "Moves fastest", peak: "Peaks", home: "Home" };
 /** A moment's mark: a square, a diamond, a dot, a house. */
-function mark(moment: Moment, x: number, y: number, r: number, className: string): string {
+export function mark(moment: Moment, x: number, y: number, r: number, className: string): string {
   const d = moment === "leaves" ? `M${x - r} ${y - r}h${2 * r}v${2 * r}h${-2 * r}Z`
     : moment === "fastest" ? `M${x} ${y - 1.35 * r}L${x + 1.35 * r} ${y}L${x} ${y + 1.35 * r}L${x - 1.35 * r} ${y}Z`
     : moment === "peak" ? `M${x - 1.1 * r} ${y}a${1.1 * r} ${1.1 * r} 0 1 0 ${2.2 * r} 0a${1.1 * r} ${1.1 * r} 0 1 0 ${-2.2 * r} 0Z`
     : `M${x - 1.2 * r} ${y + r}V${y - 0.2 * r}L${x} ${y - 1.3 * r}L${x + 1.2 * r} ${y - 0.2 * r}V${y + r}Z`;
   return `<path class="${className}" d="${d}"/>`;
 }
-const drawn = (html: string): SVGElement => {
+export const drawn = (html: string): SVGElement => {
   const box = document.createElement("div");
   box.innerHTML = html;
   return box.firstElementChild as SVGElement;
@@ -235,6 +235,67 @@ function picture(far: (x: number) => number, w: number, h: number): SVGElement {
   // Sharp corners are met: a step where a snap jumps.
   for (let i = 0; i <= 60; i++) d += `${i === 0 ? "M" : "L"}${((i / 60) * w).toFixed(1)} ${(h * 0.72 - far(i / 60) * (h * 0.72 - 2)).toFixed(1)}`;
   return drawn(`<svg viewBox="0 -1 ${w} ${h + 2}" aria-hidden="true"><path d="${d}"/></svg>`);
+}
+
+/** A button of an editor called `name`: found again as it is drawn again, so a keyboard keeps its place. */
+export function pressOf(name: string, label: string, className: string, run: () => void, ...inside: (Node | string)[]): HTMLButtonElement {
+  const button = el("button", className, ...inside);
+  button.type = "button";
+  button.setAttribute("aria-label", `${name}: ${label}`);
+  button.dataset.key = `${name}:${label}`;
+  button.addEventListener("click", run);
+  return button;
+}
+export function rowOf(name: string, label: string, className: string, ...inside: HTMLElement[]): HTMLElement {
+  const group = el("div", className, ...inside);
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", `${name}: ${label}`);
+  return group;
+}
+
+/** What a curve is, whatever it lands on. */
+export type Shaped = Pick<OnBeat, "up" | "home" | "upTime" | "homeTime" | "shakes">;
+/** What is done with the rows every curve has. */
+export interface CurveHooks {
+  /** Begun again as another motion is. */
+  readonly start: (start: Readonly<Record<string, Json>>) => void;
+  readonly lands: (moment: Moment) => void;
+  readonly shape: (way: Way, curve: Curve) => void;
+  readonly longer: (way: Way, by: 1 | -1) => void;
+  /** How long a way is, in words. */
+  readonly said: (way: Way) => string;
+}
+/** The rows every curve has: the motions to start from, what lands, and each way's shape and length. */
+export function curveRows(name: string, it: Shaped, moment: Moment, definition: ExpressionDefinition, registry: Registry, scroll: { scroll: number }, hooks: CurveHooks): { readonly starts: HTMLElement; readonly lands: HTMLElement; readonly ways: HTMLElement } {
+  const starts = rowOf(name, "starts as", "beat-starts scroll-x", ...Object.entries(definition.lands!.starts).map(([key, start]) => {
+    const from = start as unknown as Shaped;
+    const label = registry.expressions![key]?.label ?? key;
+    const long = from.upTime + from.homeTime;
+    const at = (x: number) => (x * long <= from.upTime ? (x * long) / from.upTime : 1 + (x * long - from.upTime) / from.homeTime);
+    const button = pressOf(name, label, "beat-start", () => hooks.start(start),
+      picture((x) => farAt(from, at(x)) * (from.shakes > 0 ? Math.cos(2 * Math.PI * 7 * x) : 1), 44, 22), label);
+    const alike = from.up === it.up && from.home === it.home && from.shakes === it.shakes;
+    button.setAttribute("aria-pressed", String(alike && from.upTime === it.upTime && from.homeTime === it.homeTime));
+    return button;
+  }));
+  starts.addEventListener("scroll", () => (scroll.scroll = starts.scrollLeft), { passive: true });
+  const lands = rowOf(name, "lands", "beat-lands", ...MOMENTS.map((one) => {
+    const button = pressOf(name, `lands ${LABELS[one].toLowerCase()}`, "", () => hooks.lands(one), drawn(`<svg viewBox="0 0 14 14" aria-hidden="true">${mark(one, 7, 7, 4.2, "")}</svg>`), LABELS[one]);
+    button.setAttribute("aria-pressed", String(one === moment));
+    return button;
+  }));
+  const ways = el("div", "beat-ways", ...(["up", "home"] as const).map((way) => {
+    const title = way === "up" ? "way up" : "way home";
+    const by = (label: string, sign: string, to: 1 | -1) => pressOf(name, `${title}, ${label}`, "", () => hooks.longer(way, to), sign);
+    return rowOf(name, title, "beat-way",
+      el("div", "shapes", ...WAYS[way].map(([curve, label]) => {
+        const button = pressOf(name, `${title}, ${label}`, "", () => hooks.shape(way, curve), picture((x) => farAt({ up: curve, home: curve }, way === "up" ? x : 1 + x), 28, 16), label);
+        button.setAttribute("aria-pressed", String(it[way] === curve));
+        return button;
+      })),
+      el("div", "long", by("shorter", "−", -1), el("span", "", el("small", "", way === "up" ? "Way up" : "Way home"), el("b", "", hooks.said(way))), by("longer", "+", 1)));
+  }));
+  return { starts, lands, ways };
 }
 
 /** The editor of `use`, called `name`; `set` writes its knobs. */
@@ -251,36 +312,7 @@ export function beatCurve(name: string, use: BehaviourUse, registry: Registry, h
     it = next;
     set({ ...use.knobs, ...knobsOf(next, bar) });
   };
-  const press = (label: string, className: string, run: () => void, ...inside: (Node | string)[]) => {
-    const button = el("button", className, ...inside);
-    button.type = "button";
-    button.setAttribute("aria-label", `${name}: ${label}`);
-    // Found again as it is drawn again, so a keyboard keeps its place.
-    button.dataset.key = `${name}:${label}`;
-    button.addEventListener("click", run);
-    return button;
-  };
-  const row = (label: string, className: string, ...inside: HTMLElement[]) => {
-    const group = el("div", className, ...inside);
-    group.setAttribute("role", "group");
-    group.setAttribute("aria-label", `${name}: ${label}`);
-    return group;
-  };
-
-  // The motions to start from.
-  const starts = row("starts as", "beat-starts scroll-x", ...Object.entries(definition.lands!.starts).map(([key, start]) => {
-    const from = start as unknown as OnBeat;
-    const label = registry.expressions![key]?.label ?? key;
-    const long = from.upTime + from.homeTime;
-    const at = (x: number) => (x * long <= from.upTime ? (x * long) / from.upTime : 1 + (x * long - from.upTime) / from.homeTime);
-    const button = press(label, "beat-start", () => put(started(it, start, own.fit, bpm(), bar)),
-      picture((x) => farAt(from, at(x)) * (from.shakes > 0 ? Math.cos(2 * Math.PI * 7 * x) : 1), 44, 22), label);
-    const alike = from.up === it.up && from.home === it.home && from.shakes === it.shakes;
-    button.setAttribute("aria-pressed", String(alike && from.upTime === it.upTime && from.homeTime === it.homeTime));
-    return button;
-  }));
-  starts.addEventListener("scroll", () => (own.scroll = starts.scrollLeft), { passive: true });
-
+  const press = (label: string, className: string, run: () => void, ...inside: (Node | string)[]) => pressOf(name, label, className, run, ...inside);
   // The curve over a bar.
   const said = el("b", "");
   const grid = press("grid", "focus-chip small", () => {
@@ -386,33 +418,18 @@ export function beatCurve(name: string, use: BehaviourUse, registry: Registry, h
     draw();
   });
 
-  const lands = row("lands", "beat-lands", ...MOMENTS.map((moment) => {
-    const button = press(`lands ${LABELS[moment].toLowerCase()}`, "", () => put({ ...it, lands: momentsOf(it, bpm(), bar)[moment] }), drawn(`<svg viewBox="0 0 14 14" aria-hidden="true">${mark(moment, 7, 7, 4.2, "")}</svg>`), LABELS[moment]);
-    button.setAttribute("aria-pressed", String(moment === landing(it)));
-    return button;
-  }));
-
-  // Each way: its shape, and how long it takes.
-  const long: Record<Way, HTMLElement> = { up: el("b", ""), home: el("b", "") };
-  const sayLong = () => {
-    for (const way of ["up", "home"] as const) long[way].textContent = it[`${way}Beats`] > 0 ? saidBeats(it[`${way}Beats`]) : `${it[`${way}Time`].toFixed(2)} s`;
-  };
-  const ways = el("div", "beat-ways", ...(["up", "home"] as const).map((way) => {
-    const title = way === "up" ? "way up" : "way home";
-    const by = (label: string, sign: string, to: 1 | -1) => press(`${title}, ${label}`, "", () => {
-      const next = stepped(it, way, to, bpm(), bar);
+  const { starts, lands, ways } = curveRows(name, it, landing(it), definition, registry, own, {
+    start: (start) => put(started(it, start, own.fit, bpm(), bar)),
+    lands: (moment) => put({ ...it, lands: momentsOf(it, bpm(), bar)[moment] }),
+    shape: (way, curve) => put(shaped(it, way, curve, bpm(), bar)),
+    longer: (way, by) => {
+      const next = stepped(it, way, by, bpm(), bar);
       if (next !== undefined) put(next);
-    }, sign);
-    return row(title, "beat-way",
-      el("div", "shapes", ...WAYS[way].map(([curve, label]) => {
-        const button = press(`${title}, ${label}`, "", () => put(shaped(it, way, curve, bpm(), bar)), picture((x) => farAt({ up: curve, home: curve }, way === "up" ? x : 1 + x), 28, 16), label);
-        button.setAttribute("aria-pressed", String(it[way] === curve));
-        return button;
-      })),
-      el("div", "long", by("shorter", "−", -1), el("span", "", el("small", "", way === "up" ? "Way up" : "Way home"), long[way]), by("longer", "+", 1)));
-  }));
+    },
+    said: (way) => (it[`${way}Beats`] > 0 ? saidBeats(it[`${way}Beats`]) : `${it[`${way}Time`].toFixed(2)} s`),
+  });
 
-  const speed = row("speed", "beat-speed",
+  const speed = rowOf(name, "speed", "beat-speed",
     press("natural speed", "focus-chip", () => {
       own.fit = false;
       put(natural(it, bpm(), bar));
@@ -423,7 +440,6 @@ export function beatCurve(name: string, use: BehaviourUse, registry: Registry, h
     }, icon("beat"), "Fit to tempo"));
   speed.children[0]!.setAttribute("aria-pressed", String(it.upBeats === 0 && it.homeBeats === 0));
 
-  sayLong();
   const element = el("div", "behaviour-sec beat-curve", el("div", "beat-said", said, grid), plot, ruler, starts, lands, ways, speed);
   let seen = false;
   return {

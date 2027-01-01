@@ -14,6 +14,7 @@ import { buildAdds, inputShape, isBehaviour, type BehaviourAdd, type BehaviourUs
 import { kindOf } from "./ui/links.ts";
 import { fedBy, rackOf } from "./ui/motion-links.ts";
 import { PART_ENTRIES, partFormulas } from "./parts.ts";
+import { landsOn } from "./on-sound.ts";
 import { broughtForward } from "./scenes/mine.ts";
 
 export interface OwnExpression {
@@ -140,7 +141,7 @@ const offered = (): Record<string, ExpressionDefinition> => ({ ...Object.fromEnt
 export const ROOM = { w: 0, h: 0 };
 
 /** The engine's library with the person's own motions and components, and, where a scene is edited, what it names for itself (`editedNames`, parts.ts). */
-export const LIBRARY: Registry = { ...BUILT_IN, expressions: offered(), entries: PART_ENTRIES, room: ROOM, get functions() { return partFormulas(); } };
+export const LIBRARY: Registry = { ...BUILT_IN, expressions: offered(), entries: PART_ENTRIES, room: ROOM, landsOn, get functions() { return partFormulas(); } };
 
 /** The person's own motions, by key, oldest first. */
 export const ownExpressions = (): Readonly<Record<string, OwnExpression>> => own;

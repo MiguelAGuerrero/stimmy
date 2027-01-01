@@ -15,7 +15,7 @@
 //   drifts  moves about by itself, each copy its own way
 //   charges  builds while held, bursts when let go
 //   leads  takes up the pace it is tapped at, and slows it to a calm breath
-//   on the beat  a way up and a way home, one moment of them on chosen beats of the bar
+//   lands on     a way up and a way home, one moment of them on chosen beats of the bar, or on a sound's hits
 //   state  on from what is played lately, off by what comes after
 
 import { BEATS, TEMPO, type ExpressionDefinition, type NodeDefinition } from "../../scene/index.ts";
@@ -377,6 +377,35 @@ const JOURNEY = {
   high: { op: "multiply", a: "risen", b: "left" },
 } as const;
 
+/** The journey each landing on a sound is on: in seconds into the sound, and each as long as it was given, as far as the hit is hard. */
+const HEARD_JOURNEY = {
+  less: { op: "multiply", a: "@from", b: -1 },
+  gone: { op: "add", a: "beat", b: "less" },
+  "of up": { op: "divide", a: "gone", b: "@up" },
+  rising: { op: "clamp", x: "of up", min: 0, max: 1 },
+  risen: { op: "curve", x: "rising", curve: "$up" },
+  "up less": { op: "multiply", a: "@up", b: -1 },
+  past: { op: "add", a: "gone", b: "up less" },
+  "of home": { op: "divide", a: "past", b: "@home" },
+  going: { op: "clamp", x: "of home", min: 0, max: 1 },
+  returned: { op: "curve", x: "going", curve: "$home" },
+  back: { op: "multiply", a: "returned", b: -1 },
+  left: { op: "add", a: 1, b: "back" },
+  high: { op: "multiply", a: "risen", b: "left" },
+  far: { op: "multiply", a: "high", b: "@by" },
+  // Its shakes, a beat's worth in two thirds of a second, one of them full as it lands.
+  "on less": { op: "multiply", a: "@on", b: -1 },
+  "from on": { op: "add", a: "beat", b: "on less" },
+  fast: { op: "multiply", a: "$shakes", b: 1.5 },
+  shaken: { op: "multiply", a: "from on", b: "fast" },
+  "from full": { op: "add", a: "shaken", b: 0.25 },
+  wave: { op: "wave", x: "from full", shape: "sine" },
+  swings: { op: "mix", a: -1, b: 1, t: "wave" },
+  shaking: { op: "compare", a: "$shakes", test: ">", b: 0 },
+  swing: { op: "mix", a: 1, b: "swings", t: "shaking" },
+  at: { op: "multiply", a: "far", b: "swing" },
+} as const;
+
 /**
  * Up and home again, over and over, on the scene's beat: a moment of it
  * (`lands`: 0 as it leaves, 1 its peak, 2 as it is home, and between) falls on
@@ -386,11 +415,18 @@ const JOURNEY = {
  * at any tempo; it is half of `every` at most. Of two at once, the higher
  * shows. `shakes` a beat, it shakes that far instead.
  *
- * It remembers nothing: where it is follows from the beat alone.
+ * Or on a sound's hits (`sound`, its id), as it plays: on each, or those of
+ * `hits` (the second and a half, 1.5, is halfway to the third), as far as each is
+ * hard. Each way then has a length in seconds (`upLong`, 0 its own), or
+ * `fits` the sound's build-up and tail. When that is, is worked out from the
+ * sound as it is now (`landings`, web/sources/on-sound.ts), so it is never kept.
+ *
+ * It remembers nothing: where it is follows from the beat, or the sound, alone.
  */
 export const BEAT_CURVE = {
-  about: "goes up and home again, landing on the beats it is given",
-  label: "on the beat",
+  about: "goes up and home again, landing on the beats or the sound's hits it is given",
+  label: "lands on",
+  was: "on the beat",
   inputs: { beat: "level", tempo: "level" },
   takes: { beat: { input: BEATS }, tempo: { input: TEMPO } },
   outputs: { amount: "level" },
@@ -405,6 +441,12 @@ export const BEAT_CURVE = {
     shakes: { default: 0, min: 0, max: 12, whole: true, about: "shakes in a beat; at 0 it does not" },
     every: { default: 8, min: 1, max: 64, about: "beats before it all comes round again" },
     beats: { default: [{ at: 0 }, { at: 2 }, { at: 4 }, { at: 6 }], about: "the beats it lands on" },
+    sound: { default: 0, about: "the sound it lands on, by its id; at 0, the beat" },
+    hits: { default: 0, about: "which of its hits, from 0; at 0 itself, every one" },
+    upLong: { default: 0, min: 0, max: 20, about: "seconds to go up on a sound; at 0 its own" },
+    homeLong: { default: 0, min: 0, max: 20, about: "seconds to go home on a sound; at 0 its own" },
+    fits: { default: 0, min: 0, max: 1, whole: true, about: "each way as long as the sound's build-up and tail" },
+    landings: { default: [], about: "when that is: told as it is built, never kept" },
   },
   lands: {
     starts: {
@@ -416,6 +458,16 @@ export const BEAT_CURVE = {
       drives: { up: "arc", home: "easeOut", upTime: 2.1, homeTime: 7, shakes: 0 },
       tint: { up: "arc", home: "drop", upTime: 0.3, homeTime: 2, shakes: 0 },
       tremble: { up: "arc", home: "arc", upTime: 0.5, homeTime: 0.7, shakes: 4 },
+    },
+  },
+  more: {
+    unless: ["sound"],
+    nodes: {
+      highest: { op: "among", others: "$landings", nodes: HEARD_JOURNEY, output: "at", fold: "most" },
+      lowest: { op: "among", others: "$landings", nodes: HEARD_JOURNEY, output: "at", fold: "least" },
+      far: { op: "add", a: "highest", b: "lowest" },
+      // All of it while the sound plays; stopped partway, it goes back to rest.
+      amount: { op: "multiply", a: "far", b: "tempo" },
     },
   },
   nodes: {

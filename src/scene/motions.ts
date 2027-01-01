@@ -37,6 +37,7 @@ export function motionWords(registry: Pick<Registry, "expressions">): ReadonlyMa
       const word = wordsOfMotion(name, one)[which];
       if (word !== undefined && !out.has(word)) out.set(word, name);
     }
+    for (const [name, { was }] of Object.entries(expressions)) if (was !== undefined && !out.has(asWord(was))) out.set(asWord(was), name);
     known.set(expressions, (words = out));
   }
   return words;
