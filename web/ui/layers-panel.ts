@@ -9,6 +9,7 @@
 // list, out of the one it is in; held over either, that opens, and it goes on
 // being dragged there. Held and let go of, it is chosen, and touches choose more.
 
+import { calm, comes, EASE, PACE, pictureOf, redrawn, travels, type Spot } from "./motion.ts";
 import { el } from "./dom.ts";
 import { icon } from "./icons.ts";
 import type { LayerAt, Place } from "./layer-edits.ts";
@@ -123,38 +124,24 @@ export interface LayerScrub {
   readonly leaving: (way: 1 | -1, from: number) => void;
 }
 
-/** How long a level takes to go aside and the next to come in, in ms: one move, the two side by side. */
-export const HANDOVER = { duration: 220, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" } as const;
-
 /**
  * What `slide` shows, kept as a picture of itself where the finger left it (`from` px aside) and sent the rest of the
- * way off, while `slide` is drawn again as the next level and comes in beside it (`arrive`).
+ * way off, while `slide` is drawn again as the next level and comes in beside it (`arrive`): one move, the two side by
+ * side. With less motion, one fades into the other.
  */
 export function carriedOff(slide: HTMLElement, from: number, way: 1 | -1): void {
-  const ghost = slide.cloneNode(true) as HTMLElement;
-  // A canvas is copied empty: its picture is drawn over.
-  const [drawn, blank] = [slide.querySelectorAll("canvas"), ghost.querySelectorAll("canvas")];
-  drawn.forEach((canvas, k) => {
-    try {
-      blank[k]?.getContext("2d")?.drawImage(canvas, 0, 0);
-    } catch {
-      // Left empty.
-    }
-  });
-  ghost.removeAttribute("id");
-  ghost.setAttribute("aria-hidden", "true");
+  const ghost = pictureOf(slide);
   Object.assign(ghost.style, { position: "absolute", left: `${slide.offsetLeft}px`, top: `${slide.offsetTop}px`, width: `${slide.offsetWidth}px`, height: `${slide.offsetHeight}px`, margin: "0", pointerEvents: "none", transition: "none", opacity: "", transform: "" });
   slide.after(ghost);
-  const gone = ghost.animate([{ transform: `translateX(${from}px)` }, { transform: `translateX(${-way * slide.offsetWidth}px)` }], { ...HANDOVER, fill: "forwards" });
+  const at = `translateX(${from}px)`;
+  const gone = ghost.animate(calm() ? [{ opacity: 1, transform: at }, { opacity: 0, transform: at }] : [{ transform: at }, { transform: `translateX(${-way * slide.offsetWidth}px)` }], { duration: PACE.steady, easing: EASE, fill: "forwards" });
   const off = () => ghost.remove();
   gone.addEventListener("finish", off);
   gone.addEventListener("cancel", off);
 }
 
 /** The level just drawn in `slide` comes in from the side the last did not leave by, beside it. */
-export function arrive(slide: HTMLElement, from: number, way: 1 | -1): void {
-  slide.animate([{ transform: `translateX(${from + way * slide.offsetWidth}px)` }, { transform: "none" }], HANDOVER);
-}
+export const arrive = (slide: HTMLElement, from: number, way: 1 | -1): void => comes(slide, `translateX(${from + way * slide.offsetWidth}px)`, false);
 
 /** How far aside, in px, goes to another level once let go of. */
 const GO = 24;
@@ -202,10 +189,10 @@ function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[
   const band = () => (none ? 2 : 2 + Math.min(Math.max(pos, 0), 1) * PEEK);
   const frame = box.querySelector<HTMLElement>(".layer-band");
   const place = (smooth: boolean) => {
-    track.style.transition = smooth ? "transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1)" : "none";
+    track.style.transition = travels("transform", smooth);
     track.style.transform = `translateY(${band() - down(pos)}px)`;
     if (frame !== null) {
-      frame.style.transition = smooth ? "top 0.2s cubic-bezier(0.2, 0.8, 0.2, 1)" : "none";
+      frame.style.transition = travels("top", smooth);
       frame.style.top = `${band()}px`;
       frame.style.opacity = none ? "0" : "";
     }
@@ -221,7 +208,7 @@ function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[
   let shift = 0;
   const aside = (x: number, smooth: boolean) => {
     shift = x;
-    scrub.slide.style.transition = smooth ? "transform 0.18s ease-out" : "none";
+    scrub.slide.style.transition = travels("transform", smooth);
     scrub.slide.style.transform = x === 0 ? "" : `translateX(${x}px)`;
   };
   /** To another level, in one move: this one goes on off to the side from where it is, and the other, drawn at once, comes in beside it. */
@@ -368,7 +355,11 @@ function scrubbed(box: HTMLElement, track: HTMLElement, rows: readonly LayerRow[
   return under;
 }
 
-export function layerList(rows: readonly LayerRow[], out?: LayerOut, scrub?: LayerScrub): HTMLElement {
+/** The rows let go of after a drag, each from where the finger had them: for the list drawn by what letting go does. */
+let letGo: ReadonlyMap<string, Spot> | undefined;
+
+/** `place`, which list it is: drawn again with other rows or in another order, they go to their places (`redrawn`). */
+export function layerList(rows: readonly LayerRow[], place: string, out?: LayerOut, scrub?: LayerScrub): HTMLElement {
   const box = el("div", "layer-rows");
   box.setAttribute("role", "group");
   box.setAttribute("aria-label", "Layers");
@@ -413,6 +404,7 @@ export function layerList(rows: readonly LayerRow[], out?: LayerOut, scrub?: Lay
     if (row.spot !== undefined && row.move !== undefined) cell.append(button("layer-grip", `Move ${row.label}`, icon("grip")));
     return cell;
   });
+  redrawn(`layers ${place}`, new Map(rows.map((row, k) => [row.id, cells[k]!])), letGo);
   const grips = (under: Under, keeper: () => Element) => {
     cells.forEach((cell, k) => {
       const grip = cell.querySelector<HTMLElement>(".layer-grip");
@@ -584,18 +576,9 @@ function pickUp(under: Under, from: number, event: { readonly pointerId: number;
     const cell = under.cells[from]!;
     const box = cell.getBoundingClientRect();
     grabbed = start.y - box.top;
-    ghost = cell.cloneNode(true) as HTMLElement;
-    const [drawn, blank] = [cell.querySelectorAll("canvas"), ghost.querySelectorAll("canvas")];
-    drawn.forEach((canvas, k) => {
-      try {
-        blank[k]?.getContext("2d")?.drawImage(canvas, 0, 0);
-      } catch {
-        // Left empty.
-      }
-    });
+    ghost = pictureOf(cell);
     ghost.classList.remove("held", "chosen", "here", "pointed");
     ghost.classList.add("dragged");
-    ghost.setAttribute("aria-hidden", "true");
     if (all.length > 1) ghost.append(el("span", "layer-many", String(all.length)));
     Object.assign(ghost.style, { position: "fixed", left: `${box.left}px`, top: "0", width: `${box.width}px`, zIndex: "60", pointerEvents: "none", transform: `translateY(${box.top}px)` });
     (cell.closest(".layers-tree") ?? document.body).append(ghost);
@@ -700,15 +683,30 @@ function pickUp(under: Under, from: number, event: { readonly pointerId: number;
     over = undefined;
     if (dragged && kept) place();
     carry = undefined;
+    const spot = ghost?.getBoundingClientRect();
     ghost?.remove();
     if (!dragged) return;
     settle();
-    if (!kept || drop === undefined || !under.box.isConnected) return under.rest?.();
+    /** Back where it was: from under the finger. */
+    const back = () => {
+      if (spot === undefined || calm() || all.length > 1) return;
+      const cell = under.cells.find((_, k) => under.rows[k]!.id === held.id);
+      if (cell?.isConnected === true) cell.animate([{ transform: `translateY(${spot.top - cell.getBoundingClientRect().top}px)` }, {}], { duration: PACE.steady, easing: EASE });
+    };
+    if (!kept || drop === undefined || !under.box.isConnected) {
+      under.rest?.();
+      return back();
+    }
     const [{ to: where, above }, one] = [drop, all[0]!];
     // Where it was already.
-    if (all.length === 1 && where.list === one.spot!.list && above === one.spot!.index) return;
-    if (all.length > 1 && one.moveWith !== undefined) one.moveWith(all, where, above);
-    else held.move!(where, above);
+    if (all.length === 1 && where.list === one.spot!.list && above === one.spot!.index) return back();
+    letGo = spot === undefined ? undefined : new Map(all.map(({ id }, k) => [id, { left: under.box.getBoundingClientRect().left, top: spot.top + k * high }]));
+    try {
+      if (all.length > 1 && one.moveWith !== undefined) one.moveWith(all, where, above);
+      else held.move!(where, above);
+    } finally {
+      letGo = undefined;
+    }
   };
   const done = (e: PointerEvent) => {
     if (e.pointerId !== event.pointerId) return;

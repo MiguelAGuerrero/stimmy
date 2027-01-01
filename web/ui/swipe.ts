@@ -10,6 +10,7 @@
 // drag of its own (./layers-panel.ts), which looks the same.
 
 import { carriedOff } from "./layers-panel.ts";
+import { travels } from "./motion.ts";
 
 /** Which way it goes between levels: 1 into one, -1 back out. */
 export type Way = 1 | -1;
@@ -48,7 +49,7 @@ export function swipes(element: HTMLElement, { slide, not, can, go }: Swipes): v
   const aside = (x: number, smooth: boolean) => {
     shift = x;
     const { style } = slide();
-    style.transition = smooth ? "transform 0.18s ease-out" : "none";
+    style.transition = travels("transform", smooth);
     style.transform = x === 0 ? "" : `translateX(${x}px)`;
   };
   /** No longer followed: what it had taken aside goes back. */

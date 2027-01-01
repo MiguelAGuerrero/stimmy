@@ -45,11 +45,11 @@
       #opening::before { content: ""; position: absolute; inset: 0; background: #000; }
       /* Gone: what is behind it first, while its picture eases into the canvas (--eases), then the picture. */
       #opening.done { pointer-events: none; }
-      #opening.done::before, #opening.done .foot { opacity: 0; transition: opacity 0.3s ease-in-out; }
-      #opening.done img { opacity: 0; transition: opacity 0.3s ease-in-out var(--eases, 0ms); }
+      #opening.done::before, #opening.done .foot { opacity: 0; transition: opacity var(--slow) ease-in-out; }
+      #opening.done img { opacity: 0; transition: opacity var(--slow) ease-in-out var(--eases, 0ms); }
       /* Not asked for by a touch (a reload, the app started): only if it takes a while. */
       #opening.unasked::before { background: #07070c; }
-      #opening.unasked .foot { animation: opening-in 0.2s 0.4s both; }
+      #opening.unasked .foot { animation: opening-in var(--steady) 0.4s both; }
       /* As the scene is in Play, cut to what shows of it there, and fading under the pad as the scene does. */
       #opening img { --fade: linear-gradient(to top, #0000 var(--bottom), #000 calc(var(--bottom) + var(--foot))), linear-gradient(to left, #0000 var(--right), #000 calc(var(--right) + var(--side))); position: absolute; max-width: none; clip-path: inset(var(--top) var(--right) var(--bottom) var(--left)); -webkit-mask: var(--fade); -webkit-mask-composite: source-in; mask: var(--fade); mask-composite: intersect; }
       body:has(#noStart) #opening .foot { display: none; }
@@ -86,6 +86,13 @@
       :root { --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px; --row: 44px; --r1: 6px; --r2: 10px;
         --t-label: 11px; --t-body: 13px; --t-title: 15px; --t-head: 20px;
         --raised: #141623; --line2: #2f3350; --text: #e4e6f0; --dim: #8a90a8; --faint: #7c83a3; --accent: #7f95ff; --well: #0b0c13; --param: #7fb0ff; }
+      /* How the app itself moves (ui/motion.ts, which has the same numbers): three speeds and one curve. What travels has
+         `--go-quick` and `--go`, nothing where the device asks for less motion; what only fades, or changes colour, keeps its own. */
+      :root { --quick: 0.12s; --steady: 0.2s; --slow: 0.3s; --ease: cubic-bezier(0.2, 0.8, 0.2, 1); --go-quick: var(--quick); --go: var(--steady); }
+      @media (prefers-reduced-motion: reduce) { :root { --go-quick: 0s; --go: 0s; } }
+      /* A row that is gone, fading where it was. */
+      .row-gone { position: absolute !important; z-index: 0; margin: 0 !important; box-sizing: border-box; pointer-events: none; }
+      :is(.layer-rows, .motion-list, .sound-list, .import-list) { position: relative; }
       /* An icon (ui/icons.ts): a line drawing in the current colour, 16 px unless its place says. */
       svg.icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
 
@@ -106,7 +113,7 @@
       #launcher button { padding: 0; background: none; border: 0; text-align: left; cursor: pointer; }
       /* Pictures on their way (render/arrived.ts): the place of one not drawn yet, a light passing over it; the picture fades in over that. Moved by
          transform alone, so it goes on while the page is busy drawing them. With Reduce Motion the place is only lighter. */
-      .loads { position: relative; overflow: hidden; transition: background-color 0.22s; }
+      .loads { position: relative; overflow: hidden; transition: background-color var(--steady); }
       .loads:has(> canvas:not(.drawn)) { background-color: #171a29; }
       @media (prefers-reduced-motion: no-preference) {
         .loads:has(> canvas:not(.drawn, .missing))::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, #0000 20%, #9aa6e026 50%, #0000 80%); transform: translateX(-100%); animation: on-its-way 1.6s 0.2s ease-in-out infinite; }
@@ -274,9 +281,9 @@
       @media (max-height: 500px) { html[data-at="session"] #session { --strip: calc(48px + env(safe-area-inset-bottom)); } }
       /* The finger that shows what a touch does (ui/first-gesture.ts): light with a dark edge, for scenes of either. */
       #firstGesture { position: absolute; left: 0; top: 0; z-index: 1; width: 0; height: 0; pointer-events: none; opacity: 0; transition: opacity 0.06s; }
-      #firstGesture[data-shown="true"] { opacity: 1; transition-duration: 0.35s; }
+      #firstGesture[data-shown="true"] { opacity: 1; transition-duration: var(--slow); }
       #firstGesture::before, #firstGesture i { content: ""; position: absolute; left: -26px; top: -26px; box-sizing: border-box; width: 52px; height: 52px; border: 1.5px solid #ffffffd9; border-radius: 50%; box-shadow: 0 0 0 1px #0004, inset 0 0 0 1px #0003; }
-      #firstGesture::before { background: #ffffff4d; transition: transform 0.12s, background-color 0.12s; }
+      #firstGesture::before { background: #ffffff4d; transition: transform var(--go-quick), background-color var(--quick); }
       #firstGesture[data-pressed="true"]::before { background: #ffffff94; transform: scale(0.81); }
       #firstGesture i { opacity: calc(1 - var(--ripple, 1)); transform: scale(calc(1 + 0.85 * var(--ripple, 1))); }
       #firstGesture svg { position: absolute; left: -40px; top: -40px; width: 80px; height: 80px; fill: none; stroke: #ffffffd9; stroke-width: 4; stroke-linecap: round; transform: rotate(-90deg); opacity: min(1, var(--held, 0) * 100); filter: drop-shadow(0 0 1px #0008); }
@@ -317,7 +324,10 @@
       .pick-banner.aiming .pick-done { background: #efe8ff; }
       .pick-ring.target { border: 2px dashed #b08cffcc; }
       .link-toast { position: absolute; left: var(--s3); right: var(--s3); top: var(--s3); z-index: 4; display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: var(--s1) var(--s1) var(--s1) var(--s3); box-sizing: border-box; border-radius: var(--r2); background: #171a2af5; border: 1px solid var(--line2); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); color: var(--text); font-size: 12.5px; }
-      .link-toast[hidden] { display: none; }
+      .link-toast { transition: opacity var(--quick), translate var(--go) var(--ease), display var(--quick) allow-discrete; }
+      .link-toast[hidden] { display: none; opacity: 0; translate: 0 -8px; pointer-events: none; }
+      @starting-style { .link-toast:not([hidden]) { opacity: 0; translate: 0 -8px; } }
+      @media (prefers-reduced-motion: reduce) { .link-toast[hidden] { translate: none; } }
       /* Said and gone (main.ts, say): a pill in the corner, not a bar across the scene; touches go through it. */
       .link-toast.quiet { right: auto; min-height: 0; padding: 4px 10px; border-radius: 999px; background: #171a2ab3; box-shadow: none; font-size: 11.5px; color: var(--dim); pointer-events: none; }
       #sceneView:has(> .canvas-actions:not([hidden])) .link-toast.quiet { left: 60px; }
@@ -530,7 +540,7 @@
       .layer-rows.scrub .layer-row { border-bottom: 0; background: none; }
       .layer-rows.scrub .layer-row:not(.pointed) .layer-name { color: var(--dim); }
       .layer-rows.scrub.none .layer-row .layer-name { color: inherit; }
-      .layer-band { transition: opacity 0.15s; }
+      .layer-band { transition: opacity var(--quick); }
       /* A layout and what it holds (docs/mockups/layout-or-component.html): what the views are of, in words; and, over a view's values, both to go between. */
       .focus-who { flex: none; height: 20px; overflow: hidden; color: var(--dim); font-size: 12px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
       .focus-who b { color: var(--text); font-weight: 600; }
@@ -580,7 +590,7 @@
       .focus-head.into[data-out]::after { border-style: solid; background: #3a3220; }
       .layer-row.dragged { z-index: 2; background: #313c78; box-shadow: 0 6px 20px #000; }
       .layer-row.into { box-shadow: inset 0 0 0 2px #ffd27a; }
-      .layer-row:not(.dragged) { transition: transform 0.12s; }
+      .layer-row:not(.dragged) { transition: transform var(--go-quick) var(--ease); }
       .layer-row button { display: grid; place-items: center; flex: none; height: 44px; padding: 0; border: 0; background: none; color: var(--dim); font: inherit; }
       .layer-row > .layer-eye { flex: none; width: 40px; }
       .focus-head.into { box-shadow: inset 0 0 0 2px #ffd27a; border-radius: var(--r2); }
@@ -951,6 +961,11 @@
       .canvas-views > .add-tab { font-size: 13.5px; }
       /* Add by the button that asked for it, with panels beside the scene (ui/add-pop.ts). */
       .add-pop { position: fixed; z-index: 40; box-sizing: border-box; width: 392px; display: flex; flex-direction: column; border: 1px solid var(--line2); border-radius: 14px; background: var(--panel); box-shadow: 0 10px 30px #000a; outline: none; }
+      /* What opens by what was pressed (a card, a menu) comes from there, quickly, and is gone at once. */
+      :is(.add-pop, .launch-menu:not([hidden])) { animation: put-up var(--quick) var(--ease); }
+      @keyframes put-up { from { opacity: 0; transform: translateY(-6px); } }
+      @keyframes put-up-still { from { opacity: 0; } }
+      @media (prefers-reduced-motion: reduce) { :is(.add-pop, .launch-menu:not([hidden])) { animation-name: put-up-still; } }
       body[data-mode="play"] .add-pop { display: none; }
       .add-pop-head { flex: none; display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s2) 0 var(--s4); }
       .add-pop-head h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: var(--t-body); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
@@ -2017,7 +2032,7 @@
       .pad-zones { display: grid; grid-template-columns: repeat(var(--zone-columns, 2), minmax(0, 1fr)); grid-auto-rows: minmax(48px, 1fr); gap: 8px; align-content: stretch; padding-right: 10px; scrollbar-gutter: stable; }
       .fx-pad svg { display: block; width: 100%; height: 100%; fill: currentColor; }
       .pad-zone { position: relative; min-width: 0; border-radius: 16px; background: #12131cd9; border: 1px solid #262a3d; color: #e4e6f0; touch-action: none; outline: none; overflow: hidden;
-        transition: background 0.12s, border-color 0.12s, box-shadow 0.12s; -webkit-touch-callout: none; }
+        transition: background var(--quick), border-color var(--quick), box-shadow var(--quick); -webkit-touch-callout: none; }
       .pad-zone:focus-visible { box-shadow: 0 0 0 2px #8f96ff; }
       .zone-name { position: absolute; left: 12px; top: 9px; right: 12px; font-size: 14px; font-weight: 600; line-height: 1.2; pointer-events: none; }
       /* A group whose copies answer by where a touch lands (src/scene/reach.ts): its zone a small map of them, a touch shown where it lands. */
@@ -2034,7 +2049,7 @@
       /* The loops, over the scene's foot: only they take a touch there, and nothing under them moves as one comes. */
       .pad-rings { position: absolute; left: 0; right: 0; bottom: calc(100% + 2px); display: flex; flex-wrap: wrap-reverse; justify-content: center; align-items: center; gap: 4px 8px; padding: 0 10px; pointer-events: none; }
       @media (max-height: 500px) { .pad-rings { left: auto; right: 100%; top: 0; bottom: 0; flex-flow: column wrap-reverse; justify-content: flex-end; padding: 10px 0; } }
-      .pad-ring { flex: none; width: 56px; height: 56px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: #0b0c12b3; touch-action: none; pointer-events: auto; cursor: grab; transition: scale 0.15s, opacity 0.2s; }
+      .pad-ring { flex: none; width: 56px; height: 56px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: #0b0c12b3; touch-action: none; pointer-events: auto; cursor: grab; transition: scale var(--go-quick) var(--ease), opacity var(--steady); }
       .pad-ring svg { display: block; width: 100%; height: 100%; overflow: visible; pointer-events: none; opacity: calc(0.35 + 0.65 * var(--level, 1)); }
       .pad-ring svg > circle:first-child { stroke: #7cf0c0; fill: #7cf0c00d; }
       .pad-ring:focus-visible { outline: 2px solid #8f96ff; outline-offset: 2px; }
@@ -2044,6 +2059,9 @@
       .pad-ring.resting svg > circle:first-child { stroke: #4a4f6c; }
       .pad-ring.waking { opacity: 1; animation: echoing 0.25s ease-in-out infinite alternate; }
       .pad-ring.echoing { animation: echoing 1s ease-in-out infinite alternate; }
+      @keyframes ring-born-still { from { opacity: 0; } }
+      @keyframes landed-still { from { opacity: 1; } to { opacity: 0; } }
+      @media (prefers-reduced-motion: reduce) { .pad-ring.born { animation-name: ring-born-still; } .zone-map circle { animation-name: landed-still; } }
       .pad-ring.dragged { cursor: grabbing; transition: none; z-index: 1; }
       .pad-ring.leaving { opacity: 0.35; scale: 0.8; }
       .pad-ring.bent { scale: 1.15; box-shadow: 0 0 18px #8f96ff; }
@@ -2056,7 +2074,7 @@
       .stick { flex: none; position: relative; width: 132px; height: 132px; container-type: size; border-radius: 50%; background: #151724; border: 1px solid #343a5c; color: #c3c8ff; touch-action: none; outline: none; cursor: grab; -webkit-touch-callout: none; }
       .stick:focus-visible { box-shadow: 0 0 0 2px #8f96ff; }
       .stick.held { background: #1f2342; border-color: #8f96ff; cursor: grabbing; }
-      .stick-way { position: absolute; display: grid; justify-items: center; gap: 1px; width: 34px; font-size: 12px; line-height: 1; pointer-events: none; transition: opacity 0.12s; }
+      .stick-way { position: absolute; display: grid; justify-items: center; gap: 1px; width: 34px; font-size: 12px; line-height: 1; pointer-events: none; transition: opacity var(--quick); }
       .stick-way svg { display: block; width: 24px; height: 12px; fill: currentColor; }
       .stick-way b { font-weight: 600; color: #e4e6f0; }
       .stick-way.up { top: 7px; left: calc(50% - 17px); }
@@ -2066,7 +2084,7 @@
       .stick-way.right { right: 5px; top: calc(50% - 13px); }
       .stick.held .stick-way:not(.on) { opacity: 0.45; }
       .stick-knob { position: absolute; left: calc(50% - 21px); top: calc(50% - 21px); width: 42px; height: 42px; border-radius: 50%; background: #e4e6f0; box-shadow: 0 2px 10px #0008; pointer-events: none; }
-      .stick:not(.held) .stick-knob { transition: transform 0.15s ease-out; }
+      .stick:not(.held) .stick-knob { transition: transform var(--go-quick) var(--ease); }
       .stick-rim { position: absolute; inset: -14px; border: 2px dashed #8f96ff; border-radius: 50%; opacity: 0; pointer-events: none; }
       .stick-says { position: absolute; z-index: 2; left: 50%; bottom: calc(100% + 20px); transform: translateX(-50%); padding: 6px 12px; border-radius: 16px; background: #0b0c12e6; color: #fff; font-size: 15px; font-weight: 600; white-space: pre; pointer-events: none; }
       .stick-says:empty { display: none; }
@@ -2589,7 +2607,7 @@
       section.folder { border-bottom: 1px solid var(--line); }
       #inspector :is(section.folder, .lane, details.behaviour, details.mapping) { scroll-margin-top: 56px; }
       section.folder[hidden], .sec[hidden], .lane[hidden] { display: none; }
-      .sec-chev { width: 12px; height: 12px; color: var(--faint); transition: transform 0.12s; }
+      .sec-chev { width: 12px; height: 12px; color: var(--faint); transition: transform var(--go-quick) var(--ease); }
       :is(section.folder, .sec, .adv).folded > :is(.folder-head, .sec-head, .adv-head) > .sec-chev { transform: rotate(-90deg); }
       .lane { border-top: 1px solid #171a28; }
       .lane-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -2615,7 +2633,7 @@
       details.behaviour .trace { width: 48px; height: 20px; }
       details.behaviour .trace-line { fill: none; stroke: var(--c); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
       details.behaviour .switch { appearance: none; -webkit-appearance: none; position: relative; width: 32px; height: 18px; margin: 0; border-radius: 9px; background: #2a2e44; cursor: pointer; }
-      details.behaviour .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #6a7090; transition: left 0.15s; }
+      details.behaviour .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #6a7090; transition: left var(--go-quick) var(--ease); }
       details.behaviour .switch:checked { background: var(--c); }
       details.behaviour .switch:checked::after { left: 16px; background: var(--well); }
       details.behaviour[open] > summary { background: #11131e; }
@@ -2784,7 +2802,7 @@
       :is(.arrangement-panel, .focus-bar) .holds-name::-webkit-details-marker { display: none; }
       :is(.arrangement-panel, .focus-bar) .holds-name small { color: var(--faint); font-size: 11.5px; }
       :is(.arrangement-panel, .focus-bar) .holds-name svg.icon:not(.sec-chev) { color: var(--b1, #ffc46b); }
-      :is(.arrangement-panel, .focus-bar) .holds > .holds-name .sec-chev { transition: transform 0.15s; }
+      :is(.arrangement-panel, .focus-bar) .holds > .holds-name .sec-chev { transition: transform var(--go-quick) var(--ease); }
       :is(.arrangement-panel, .focus-bar) .holds:not([open]) > .holds-name .sec-chev { transform: rotate(-90deg); }
       :is(.arrangement-panel, .focus-bar) .formula { display: grid; grid-template-columns: 72px 1fr; align-items: center; gap: var(--s2); min-height: 40px; font-size: 12px; color: var(--dim); }
       :is(.arrangement-panel, .focus-bar) .formula-name { font: 12px ui-monospace, monospace; color: var(--b1, #ffc46b); overflow: hidden; text-overflow: ellipsis; }
@@ -2805,7 +2823,7 @@
       :is(.arrangement-panel, .focus-bar) .step-toggle.on { color: var(--b3, #6bdfb0); border-color: #2f6b55; background: #15241f; }
       :is(.arrangement-panel, .focus-bar) .step-fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0; background: none; color: inherit; border: 0; font: inherit; text-align: left; }
       :is(.arrangement-panel, .focus-bar) .step-fold b { overflow-wrap: anywhere; }
-      :is(.arrangement-panel, .focus-bar) .step-fold .sec-chev { flex: none; transition: transform 0.15s; }
+      :is(.arrangement-panel, .focus-bar) .step-fold .sec-chev { flex: none; transition: transform var(--go-quick) var(--ease); }
       /* A layout's step is a card, its knobs and which copies it is for under each other: never the chain of a link, which has the same class. */
       :is(.arrangement-panel, .focus-bar) .chain-step:has(> .step-head) { display: block; }
       :is(.arrangement-panel, .focus-bar) .chain-step.folded .step-fold .sec-chev { transform: rotate(-90deg); }
@@ -2889,7 +2907,7 @@
       #inspector details.behaviour:not([open]) { display: none; }
       /* A library shape has no lanes, so no tag to open its motions from: their cards stay. */
       .tag.behaviour-tag.draggable { cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; height: 24px; }
-      .tag.behaviour-tag.leaving { position: relative; z-index: 2; transition: opacity 0.1s; }
+      .tag.behaviour-tag.leaving { position: relative; z-index: 2; transition: opacity var(--quick); }
       .tag.behaviour-tag.gone { opacity: 0.5; background: #4a1a24; color: #ffb3bf; box-shadow: 0 0 0 2px #ff5c6c; }
       .tag.behaviour-tag.drag { background: color-mix(in srgb, var(--c) 40%, transparent); color: #fff; box-shadow: 0 0 0 2px var(--c); }
       ol.log { margin: 0; padding: 0; list-style: none; font: 12px ui-monospace, Menlo, Consolas, monospace; }
@@ -3145,7 +3163,7 @@
       .even-overview .line { margin-top: 6px; }
       .even-overview .line-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--faint); }
       .even-out .bar { position: relative; display: block; height: 8px; margin-top: 2px; border-radius: 4px; background: #1a1d2e; }
-      .even-out .bar i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 4px; background: var(--dim); transition: width .15s; }
+      .even-out .bar i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 4px; background: var(--dim); transition: width var(--go) var(--ease); }
       .even-out .after .bar i { background: var(--accent); }
       .even-out .bar .meet { position: absolute; top: -3px; bottom: -3px; width: 0; border-left: 1.5px dashed var(--text); opacity: .7; }
       .even-out .bar .meet[hidden] { display: none; }

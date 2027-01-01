@@ -29,6 +29,7 @@ import { createClipEditor } from "./clip-editor.ts";
 import { PHONE, reveal as revealIn, sheet } from "./shell.ts";
 import { bringCards } from "./bring-cards.ts";
 import { icon } from "./icons.ts";
+import { watched } from "./motion.ts";
 import { createSynth } from "./synth.ts";
 import { createSequencer } from "./sequencer.ts";
 import { findPhases } from "../sources/phases.ts";
@@ -921,6 +922,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
 
   const show = () => {
     kept();
+    const moved = watched(list);
     const pad = library.scene();
     const inView = new Set(pad);
     // What is open is one of the scene's: another takes its place once it is taken out.
@@ -976,6 +978,7 @@ export function attachSounds(container: HTMLElement, opening: Promise<SoundStore
       del.setAttribute("aria-label", `Take ${label} out of this scene`);
       if (list.children[i] !== row) list.insertBefore(row, list.children[i] ?? null);
     });
+    moved();
     editor.show(sounds.find((sound) => sound.id === chosen));
     const at = chosen === undefined ? -1 : pad.indexOf(chosen);
     order.hidden = pad.length < 2;

@@ -6398,3 +6398,16 @@ Tapped once each, most of the built-in scenes that came back to rest never swung
 Not yet: the same for a hold's letting go (swell springs back already, in one way), for what flies off or goes to a touch, and a trail through a group's copies, which is the group's own order (`reach`).
 
 Checked: type check, tests (`test/endings.test.ts`), build, and on an emulated phone in Lotus: each ending pressed, settle dragged, weight and height opened, a lane dragged, undone. Not tried on a real phone.
+
+### Step 528: how the app itself moves (the owner: "Smooth animations", of what was offered after step 527: one set of speeds, motion for rows added or removed, and Reduce Motion respected everywhere)
+
+The editor's own animations had a dozen speeds between 0.1 s and 0.35 s and several curves, a list's rows appeared and vanished, and some of it went on moving where the device asks for less.
+
+- **Three speeds and one curve** (`web/ui/motion.ts`, and the same as `--quick`, `--steady`, `--slow` and `--ease` in `web/index.html`; a test holds the two together): quick, 120 ms, for what answers a touch; steady, 200 ms, for what goes from one place to another; slow, 300 ms, for what comes or goes as a whole. A session's crossings and how a scene opens keep their own, which are deliberate.
+- **A list moves as one.** A row taken away fades where it was and the rest close up; one put back comes in and the rest make room; one dragged goes from the finger to its place, or home where nothing changed. Layers on a phone and in a desktop's tree, motions, a scene's sounds, the library's folders and the launcher's scenes. The focus bar empties itself before it makes its lists again, so it says so first (`note`), and where each row was is read then; the rest is found by the rows' ids (`redrawn`), or by the elements themselves where they stay (`watched`).
+- **Less motion** is asked in one place (`calm`, `travels`, `comes`; `--go` and `--go-quick` in the styles are 0 then): what would travel or grow fades where it is, or is there at once. What a finger drags follows it either way.
+- A note put up, Add's card and a menu come from what was pressed.
+
+Not yet: the values of a level, the States diagram's own cards and the loop editor's rows.
+
+Checked: type check, tests (`test/motion.test.ts`), build, and on an emulated phone, with and without Reduce Motion: a layer removed, undone and dragged, a motion removed and undone, a scene removed from the launcher; at 1280 by 800 a layer opened and removed in the tree, Add, and a sound taken out of a scene. Not tried on a real phone.

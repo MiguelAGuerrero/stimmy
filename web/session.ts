@@ -353,7 +353,7 @@ export async function openSession(container: HTMLElement): Promise<void> {
   const meet = () => {
     waiting = true;
     light.style.opacity = "1";
-    const breathes = light.animate([{ transform: "scale(1)" }, { transform: "scale(1.25)" }], { duration: 700, direction: "alternate", iterations: Infinity, easing: "ease-in-out" });
+    const breathes = light.animate([lessMotion.matches ? { opacity: 1 } : { transform: "scale(1)" }, lessMotion.matches ? { opacity: 0.6 } : { transform: "scale(1.25)" }], { duration: 700, direction: "alternate", iterations: Infinity, easing: "ease-in-out" });
     setTimeout(() => {
       play.end();
       at = placeFrom(at, 1);

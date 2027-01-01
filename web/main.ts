@@ -39,6 +39,7 @@ import { createTimeline, type TimelineProperty } from "./ui/timeline.ts";
 import { effectKnobs, knobPages, type Knob } from "./ui/entity-graph.ts";
 import { createConsole } from "./ui/console.ts";
 import { attachProject } from "./ui/project.ts";
+import { redrawn } from "./ui/motion.ts";
 import { behaviourCard, behavioursOn, ENDS } from "./ui/behaviours.ts";
 import { addMapping, mappingCard, mappingsIn } from "./ui/mappings.ts";
 import { createHistory, MEMORY_COLOURS, remembers, type History, type Remembered } from "./ui/history.ts";
@@ -4792,6 +4793,7 @@ focusBar = attachFocus({
     const list = document.createElement("div");
     list.className = "motion-list";
     list.append(...cards.map((card) => card.element));
+    const inList = new Map(cards.map((card, i) => [all[i]![0], card.element]));
     // The whole entity's mappings too, an input straight to its properties: a kind of motion (docs/mappings-plan.md).
     if (scope === undefined && open === undefined) {
       const context = {
@@ -4811,7 +4813,9 @@ focusBar = attachFocus({
       const mapped = mappingsIn(live.definition).map(([mapping, use]) => mappingCard(mapping, use, context));
       cards.push(...mapped);
       list.append(...mapped.map((card) => card.element), addMapping(context));
+      for (const [i, [mapping]] of mappingsIn(live.definition).entries()) inList.set(`mapping ${mapping}`, mapped[i]!.element);
     }
+    if (open === undefined) redrawn(`motions ${name} ${scope ?? ""}`, inList);
     motionCards = cards;
     return list;
   },

@@ -17,6 +17,7 @@ import { BUILT_IN, lastScene, pickScene, readMine, rooted, SCENES } from "../sce
 import { fileName, keepBrought, readSceneFile, writeSceneFile } from "../scenes/file.ts";
 import { deleteMine, mineScenes, newMine, renameMine, restoreMine, takeDeleted } from "../scenes/mine.ts";
 import { el } from "./dom.ts";
+import { watched } from "./motion.ts";
 import { icon } from "./icons.ts";
 import { reveal } from "./shell.ts";
 
@@ -177,7 +178,9 @@ export function openLauncher(container: HTMLElement): () => void {
       return say(`${label} could not be deleted: ${error instanceof Error ? error.message : String(error)}`);
     }
     const shown = name === last ? [holder, container.querySelector<HTMLElement>(".launch-last")!] : [holder];
+    const moved = watched(holder.parentElement!);
     for (const it of shown) it.hidden = true;
+    moved();
     if (was === undefined) return say(`${label} was already deleted`);
     const entry = was;
     say(`${label} deleted`, button("", () => {
@@ -187,7 +190,9 @@ export function openLauncher(container: HTMLElement): () => void {
       } catch (error) {
         return say(`${label} could not be brought back: ${error instanceof Error ? error.message : String(error)}`);
       }
+      const back = watched(holder.parentElement!);
       for (const it of shown) it.hidden = false;
+      back();
       note.hidden = true;
     }, "Undo"));
   };

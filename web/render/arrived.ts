@@ -3,8 +3,7 @@
 // place, `.loads` round its canvas, shimmers (web/index.html, "Pictures on
 // their way"); then the picture fades in over that, once.
 
-/** How long a picture takes to come in, in ms. */
-const COMES_IN = 220;
+import { PACE } from "../ui/motion.ts";
 
 /** `canvas` has its picture. `late`: its place has been seen without. */
 export function arrived(canvas: HTMLCanvasElement, late = true): void {
@@ -12,7 +11,7 @@ export function arrived(canvas: HTMLCanvasElement, late = true): void {
   if (canvas.classList.contains("drawn")) return;
   canvas.classList.remove("missing");
   canvas.classList.add("drawn");
-  if (late) canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: COMES_IN, easing: "ease-out" });
+  if (late) canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: PACE.steady, easing: "ease-out" });
 }
 
 /** There will be no picture on `canvas`: its place stops waiting. One it had already stays. */

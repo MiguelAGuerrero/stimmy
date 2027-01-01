@@ -45,6 +45,7 @@
 
 import type { ComponentStanding } from "../named.ts";
 import { roomIn, curveOf, heldAlone, laidOut, notLaidOut, unplaced, entryLabel, pathsIn, shapesIn, imagesOffered, spreadsIn, addedAt, EMITTERS, allAlike, inEverySlot, inRoom, fixedSize, byItself, emptyPath, emptySlots, entriesIn, filtersIn, fitted, givesRooms, heldLabel, laidOutBy, madeAt, madeCount, madeName, pathAt, placedIn, ruleOf, rulesFor, withRule, wrappedIn, takenOffAt, withPathAt, movedInto, movedStep, partLabel, pathSaid, placesSaid, pathSplit, repeatGroup, rootFor, withArrangement } from "./compose.ts";
+import { calm, comes, PACE, note } from "./motion.ts";
 import { asValue, formulaField, type Ui, addPanel, entryFace, partName, applyStrip, layoutTiles, placedByFormula, propertyLabel, rowScale, sidesTrack, withLock, groupBody, knobRows, madeBody, pathPreview, placeRows, shapeBody, shapeSections, shapeOf, shapeRowsOf, stepRow, uiFor, verbOf } from "./components.ts";
 import { switched } from "./compose.ts";
 import type { Placing, Standing } from "./visual-controls.ts";
@@ -426,7 +427,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (left && picked !== undefined) valued ??= amountOf(picked)?.property ?? picked;
     draw();
     // What it holds changes into the other, not at a stroke.
-    body.animate([{ opacity: 0, transform: `translateY(${taller ? 10 : -10}px)` }, { opacity: 1, transform: "none" }], { duration: 200, easing: "ease-out" });
+    comes(body, `translateY(${taller ? 10 : -10}px)`);
   };
   /** At rest at `to`; `keep`, and it opens so next time. */
   const settle = (to: Height, from?: number, keep = true) => {
@@ -446,10 +447,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   };
   /** The drawer's edge taken from one height to another, and what follows once it is there. */
   const glide = (from: number, target: number, end: () => void) => {
+    if (calm()) return end();
     const began = performance.now();
     const step = (now: number) => {
       // A frame's time may be a little before it was asked for: never back past where it began.
-      const t = Math.min(1, Math.max(0, (now - began) / 180));
+      const t = Math.min(1, Math.max(0, (now - began) / PACE.steady));
       live(from + (target - from) * (1 - (1 - t) ** 3));
       if (t < 1) requestAnimationFrame(step);
       else end();
@@ -3929,7 +3931,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const things = new Set([...said.keys()].map((key) => key.slice(0, key.lastIndexOf("."))));
     const marked = said.size === 0 ? listRows : listRows.map((row): LayerRow => (row.shows !== undefined && "only" in row.shows && [...row.shows.only ?? []].some((name) => things.has(name)) ? { ...row, said: true } : row));
     wholeRow = whole !== undefined;
-    return layerList(whole === undefined ? marked : [whole, ...marked.map((row, k) => (under === undefined ? { ...row, depth: row.depth + 1 } : k === 0 ? { ...row, under } : row))], inside === undefined ? undefined : outOf(definition, inside), {
+    return layerList(whole === undefined ? marked : [whole, ...marked.map((row, k) => (under === undefined ? { ...row, depth: row.depth + 1 } : k === 0 ? { ...row, under } : row))], level, inside === undefined ? undefined : outOf(definition, inside), {
       // A layout gone into has a row for what its title names.
       at: landed === undefined ? begun : pointedAt.get(level),
       picking,
@@ -4275,7 +4277,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const focused = layers.contains(document.activeElement) ? document.activeElement as HTMLElement : undefined;
     const [row, kind] = [focused?.closest<HTMLElement>("[data-layer]")?.dataset.layer, focused?.classList[0]];
     layersList.replaceChildren(rows.length === 0 ? emptyView("Nothing here yet", { label: "Add a shape", icon: "add", run: () => add.click() })
-      : layerList(rows.map(({ component: _c, library: _l, group: _g, remove: _r, ...row }) => (several?.keys.has(row.id) === true ? { ...row, chosen: true } : row))));
+      : layerList(rows.map(({ component: _c, library: _l, group: _g, remove: _r, ...row }) => (several?.keys.has(row.id) === true ? { ...row, chosen: true } : row)), "tree"));
     drawSeveral();
     // The keyboard stays on the row it was on; and the one chosen is in view, however it was chosen.
     if (row !== undefined) layersList.querySelector<HTMLElement>(`[data-layer="${CSS.escape(row)}"] .${kind}`)?.focus({ preventScroll: true });
@@ -4733,6 +4735,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   /** Sizes the pictures of the view drawn to the room they have. */
   const fit: { row?: (() => void) | undefined } = {};
   const draw = () => {
+    note();
     resting = restingAlong = 0;
     which = undefined;
     paint();

@@ -20,6 +20,7 @@
 import { emptyView } from "./empty-view.ts";
 import { checkFolder, foldersWith, movedAmong, PRESET_FOLDERS, presetSounds, withoutSound, withSounds, yourFolders, type Folder, type PadEntry, type Presets } from "../sources/folders.ts";
 import type { SoundStore } from "../audio/store.ts";
+import { redrawn } from "./motion.ts";
 import { icon } from "./icons.ts";
 import { arrive } from "./layers-panel.ts";
 import { swipes } from "./swipe.ts";
@@ -262,6 +263,7 @@ export function createSoundLibrary(hooks: LibraryHooks): SoundLibrary {
   const drawFolder = (at: Exclude<Level, "folders">): HTMLElement[] => {
     const has = new Set(scene());
     const list = el("ul", "import-list");
+    const made = new Map<string, HTMLElement>();
     rowsOf(at).forEach((it, i) => {
       const row = el("li", "import-row");
       const on = it.id !== undefined && hooks.playing(it.id);
@@ -271,7 +273,9 @@ export function createSoundLibrary(hooks: LibraryHooks): SoundLibrary {
       if (at === "yours") row.append(button("import-delete", "trash", "", `Delete ${it.name}`, () => hooks.remove(it.id!)));
       row.append(importButton(it.id !== undefined && has.has(it.id), it.name, making !== undefined && it.id === undefined, () => void withOne(at, i, (id) => edit(withSounds(own, [id])))));
       list.append(row);
+      made.set(it.id ?? `${i} ${it.name}`, row);
     });
+    redrawn(`sounds ${JSON.stringify(at)}`, made);
     if (list.childElementCount === 0) return [at === "yours"
       ? emptyView("No sounds of your own yet", { label: "Import from a file", icon: "import", run: hooks.file })
       : emptyView("The sounds in this folder were deleted", { label: "Import others", icon: "import", run: () => go("folders") })];
