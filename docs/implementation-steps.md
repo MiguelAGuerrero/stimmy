@@ -6411,3 +6411,19 @@ The editor's own animations had a dozen speeds between 0.1 s and 0.35 s and seve
 Not yet: the values of a level, the States diagram's own cards and the loop editor's rows.
 
 Checked: type check, tests (`test/motion.test.ts`), build, and on an emulated phone, with and without Reduce Motion: a layer removed, undone and dragged, a motion removed and undone, a scene removed from the launcher; at 1280 by 800 a layer opened and removed in the tree, Add, and a sound taken out of a scene. Not tried on a real phone.
+
+### Step 529: lines that draw themselves (the next of what step 527's audit found missing; of the two designs in `docs/mockups/draw-lines.html`, the owner chose "Both, pictures and on the line")
+
+A stroke could be thicker, brighter or gone, never partly there: nothing could be drawn on, wiped away, or sent along an edge, which is most of what motion design does with lines.
+
+- **A line has a start, an end, a shift and a taper** (`DRAWN` in `src/library/components.ts`): on every body's stroke, a ring, a line and a path. It starts at the top of a closed shape and goes clockwise; the shift moves both ends along, going round; the taper thins it toward its start.
+- **What is not used costs nothing.** A property may be `spare` (`src/scene/entity.ts`): an entity has it only of a component that says it, or that something linked moves. A whole stroke is drawn by its shape as before. Only a part of one is drawn as pieces along its edge, worked out on the CPU (`web/render/along.ts`), with the fill under it; a ring's and a line's are in their shaders.
+- **A motion, `draws`** (`src/library/expressions`): drawn by a tap, a hold, or a finger going round it, out along it or across it; then it goes back, or on and away, its start coming after its end; and it runs along, faster while it is drawn. A light tap draws all of it. Its simplest inside is a few nodes; the rest is there when it is asked for (`more`).
+- **In the editor** (`web/ui/drawing.ts`), in Appearance, in place of those four values: Draw, Through, Middle, Pass, Run and Gaps to press; the line at rest and touched, a handle on each end; Tap, Hold or Drag; Goes back or Goes on, which there is only where nothing shows at rest; and a picture each for time, stay, trail, taper and run. At the drawer's usual height they are behind one picture, *drawn*; at its highest and on a desktop, under the stroke's colour.
+- **On the shape in the scene** the same two ends, on its edge, with all of the edge as a thin line: the picture chosen in the drawer, at rest or touched, is how the scene holds it. They go while it plays.
+- **Trail** is between a group's copies, and is the group's own order for what plays it (`reach`), so anything else in the group that hears the same input waits with it. Where the group has an order of another kind already, it is not offered.
+- Every value has its row under All, with its formula and links, and `draws` can be linked like any motion.
+
+Not yet: an image's or a glow's edge, which have no line; the handles for a formula's line; and a playing of Drag made up to show it in Edit, as a tap's and a hold's are (Try does).
+
+Checked: type check, tests (`test/draws.test.ts`), build, the bench before and after, and on an emulated phone: every kind of shape with a whole stroke beside parts of it, a star, a ring of eight and a line, each way pressed, an end dragged on the shape, trail dragged, undone, and a line drawn by a finger in Play; at 1440 wide a path's stroke. Not tried on a real phone.

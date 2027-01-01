@@ -60,6 +60,7 @@ import { dragsPicture, pictureName, PLACED, shapesFace, valuePicture, type Part,
 import { valuesIn, valueTile, valueTrace, type ValueRow } from "./value-tiles.ts";
 import type { ExpressionView } from "./expression-view.ts";
 import { formulaAt, type Shown } from "./formula-edits.ts";
+import { drawing, DRAWN_KEYS, END, START, type DrawingHooks, type Followed, type PlayedBy, type Pose } from "./drawing.ts";
 import { colourAreas, fieldChroma } from "./colour-pad.ts";
 import { oklchToHex, type Oklch } from "../render/colour.ts";
 import { el } from "./dom.ts";
@@ -109,6 +110,8 @@ export interface FocusHooks {
   readonly change: (definition: EntityDefinition, racks?: readonly string[]) => string | undefined;
   /** A value as its one formula: its text for a tile, and its own view with `plain` its number's row; undefined for what is none (ui/expression-view.ts). */
   readonly expression?: { readonly text: (property: string, measure?: Shown) => string | undefined; readonly view: (property: string, plain: HTMLElement, links: RowLinks, picking: Picking, measure?: Shown) => ExpressionView | undefined };
+  /** What draws a line: the inputs that may, playing one, and what a finger draws `component` by (ui/drawing.ts). */
+  readonly drawing?: { readonly played: PlayedBy; readonly play: DrawingHooks["play"]; readonly followed: (component: string) => Followed; readonly posed: () => void };
   /** A component's place taken on its pad, caught on the middles it can meet; undefined where there are none to find. */
   readonly placing?: (component: string) => Placing | undefined;
   /** Where a component's place, or a whole entity's (`entity:name`), is on the canvas, and what it is measured from. */
@@ -326,6 +329,8 @@ export interface FocusBar {
   readonly tall: boolean;
   /** Where the drawer is between its middle height and its highest, 0 to 1, as it is dragged and as it comes to rest; and how many px it is over each. */
   readonly raised: { readonly t: number; readonly overMid: number; readonly overHigh: number };
+  /** While how a line draws itself is shown: whose, and whether the scene holds it at rest or as it is once touched. */
+  readonly line: { readonly component: string; readonly pose: Pose } | undefined;
   /** The view open on what is chosen (Transform, Shape, Appearance ...), if any: the scene shows its handles and no others. */
   readonly view: string | undefined;
   /** Whether the place of the whole entity is what is open: the scene shows it boxed, to be moved. */
@@ -2319,6 +2324,33 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const colourPicking = (prefix: string) => colourAreas(colourOf(prefix), tint(prefix));
     const inColour = (key: string) => colours.has(key.slice(0, -2)) && /\.[lch]$/.test(key);
     const found = all.filter((row) => !inColour(row.key));
+    /** Whether the value at `key` is part of how a line draws itself, set in its pictures here (ui/drawing.ts): not one written as a formula, nor in a state, nor its layout's or its main's. */
+    const isDrawn = (key: string): boolean => {
+      const [component, property] = splitKey(key);
+      return name === "Appearance" && hooks.drawing !== undefined && DRAWN_KEYS.includes(property) && !hooks.inState() && component !== standsFor?.name && hooks.definition().components?.[component] !== undefined
+        && DRAWN_KEYS.every((other) => takenFrom(`${component}.${other}`)?.own !== false && typeof formulaAt(hooks.definition(), `${component}.${other}`, hooks.registry)?.written !== "string");
+    };
+    /** The pictures of how the line of `component` draws itself. */
+    const drawingOf = (component: string): HTMLElement => {
+      const own = hooks.drawing!;
+      lineShown = component;
+      // Another's is held at rest again.
+      if (lineLast !== component) [lineLast, linePose] = [component, "rest"];
+      return drawing({
+        component, registry: hooks.registry, definition: hooks.definition, racks: hooks.racks, played: own.played, play: own.play,
+        followed: () => own.followed(component),
+        change: (definition, racks) => {
+          const refused = hooks.change(definition, racks);
+          status.textContent = refused ?? "";
+          return refused;
+        },
+        pose: () => linePose,
+        setPose: (pose) => {
+          linePose = pose;
+          own.posed();
+        },
+      }).element;
+    };
     const tileOf = (row: ValueRow) => {
       const known = links().has(row.key);
       const armed = known ? links().armed(row.key) : undefined;
@@ -2367,7 +2399,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     /** The rows that are one picture with `row`: a place's two, a size's two; it alone where one of them is a formula, is the layout's or is being linked. */
     const together = (row: ValueRow): ValueRow[] => {
       const name = pictured(row);
-      if (name !== "place" && name !== "size") return [row];
+      if (name === "drawn" && !isDrawn(row.key)) return [row];
+      if (name !== "place" && name !== "size" && name !== "drawn") return [row];
       const [component] = splitKey(row.key);
       const both = found.filter((other) => splitKey(other.key)[0] === component && pictured(other) === name);
       const apart = (it: ValueRow) => takenFrom(it.key)?.own === false || hooks.expression?.text(heldBy(it.key), measures.get(it.key)) !== undefined || (compact && links().has(it.key) && links().armed(it.key) !== undefined);
@@ -2430,7 +2463,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
         placing: () => hooks.placing?.(component),
       }) };
     };
-    const TOGETHER: Partial<Record<PictureName, string>> = { place: "place", size: "size" };
+    const TOGETHER: Partial<Record<PictureName, string>> = { place: "place", size: "size", drawn: "drawn" };
     /** The tile of `its`, its picture over its name and number; as it is anywhere for one that has none. */
     const pictureTile = (its: readonly ValueRow[]): HTMLElement => {
       const picture = pictureFor(its);
@@ -2450,7 +2483,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const armed = known.map((row) => links().armed(row.key)).find((colour) => colour !== undefined);
       const label = its.length > 1 ? TOGETHER[picture.name]! : its[0]!.label;
       const formula = its.length > 1 ? undefined : hooks.expression?.text(heldBy(its[0]!.key), measures.get(its[0]!.key));
-      const say = () => formula ?? its.map((row) => row.element.querySelector<HTMLInputElement>(".num-field")?.value ?? "").join(picture.name === "size" ? " × " : ", ");
+      const say = () => formula ?? its.map((row) => row.element.querySelector<HTMLInputElement>(".num-field")?.value ?? "").join(picture.name === "size" ? " × " : picture.name === "drawn" ? " – " : ", ");
       const number = el("b", "", say());
       const tile = el("button", `value-tile pictured-tile${armed === undefined ? "" : " can"}`, picture.element, el("small", "", label, ...(movers.length === 0 ? [] : [el("span", "", ` ${movers[0]!.label}${movers.length > 1 ? ` +${movers.length - 1}` : ""}`)])), number);
       tile.type = "button";
@@ -2552,7 +2585,8 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const parts = [...colours].map(([prefix, { label, rows }]) => {
         const by = amountFor(prefix);
         const amount = found.find(({ key }) => key === by);
-        const its = by === undefined ? [] : found.filter((row) => row !== amount && row.key.startsWith(prefix.slice(0, prefix.indexOf(".") + 1)) && specOf(row.key)?.with === by.slice(by.indexOf(".") + 1));
+        // How a line that is all there is of it draws itself goes with its colour.
+        const its = by === undefined ? found.filter((row) => prefix === [...colours.keys()][0] && isDrawn(row.key)) : found.filter((row) => row !== amount && row.key.startsWith(prefix.slice(0, prefix.indexOf(".") + 1)) && specOf(row.key)?.with === by.slice(by.indexOf(".") + 1));
         return { key: prefix, label: partOfColour(label), colour: rows, by, amount, its };
       });
       const theirs = new Set(parts.flatMap(({ amount, its }) => [...(amount === undefined ? [] : [amount]), ...its]));
@@ -2599,7 +2633,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
       const open = parts.find(({ key }) => key === partShown);
       if (open === undefined) room.append(...whole.map(lineOf));
       else {
-        const { key: prefix, colour, by, amount, its } = open;
+        const { key: prefix, colour, by, amount } = open;
+        const draws = open.its.find((row) => isDrawn(row.key));
+        const its = open.its.filter((row) => !isDrawn(row.key));
         if (by !== undefined && !isWord(by) && takenFrom(by)?.own !== false) room.append(lookSwitch(by, open.label));
         // Its tab says whose they are.
         for (const row of [...(amount === undefined ? [] : [amount]), ...its]) {
@@ -2629,6 +2665,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
             room.append(el("div", "value-cells", ...[x!, y!, ...its.filter((row) => row !== x && row !== y)].map(lineOf)));
           }
           room.append(...(amount === undefined ? [] : [lineOf(amount)]), ...(falls === undefined ? its.map(lineOf) : []));
+          if (draws !== undefined && (by === undefined || isOn(by))) room.append(drawingOf(splitKey(draws.key)[0]));
         }
       }
       // Only the part open is there: the rest of the view is of the whole.
@@ -2794,10 +2831,11 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     const under = inColour(it.key) ? colours.get(it.key.slice(0, -2)) : undefined;
     // A level named for its one value (a layout's "how many") says it once.
     const same = under === undefined && here.label === it.label;
-    headed(crumbs([...trail.slice(0, -1), here, ...(under === undefined ? [] : [{ label: under.label, to: focus, section: name, value: it.key.slice(0, -2) }]), ...(same ? [] : [{ label: it.label }])]));
-    if (found.length > 1 && under === undefined) {
+    headed(crumbs([...trail.slice(0, -1), here, ...(under === undefined ? [] : [{ label: under.label, to: focus, section: name, value: it.key.slice(0, -2) }]), ...(same ? [] : [{ label: isDrawn(it.key) ? "drawn" : it.label }])]));
+    const stops = found.filter((row) => !isDrawn(row.key) || row === it || (row.key.endsWith(`.${START}`) && !isDrawn(it.key)));
+    if (stops.length > 1 && under === undefined) {
       head.append(...([[-1, "back"], [1, "chev"]] as const).map(([by, face]) => {
-        const to = found[(found.indexOf(it) + by + found.length) % found.length]!;
+        const to = stops[(stops.indexOf(it) + by + stops.length) % stops.length]!;
         const b = el("button", "focus-back", icon(face));
         b.type = "button";
         b.title = b.ariaLabel = to.label;
@@ -2807,6 +2845,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     }
     const taken = takenFrom(it.key);
     if (taken !== undefined && !taken.own) return void body.replaceChildren(whose(taken), ...takenPage(taken));
+    if (isDrawn(it.key) && picked === undefined) return void body.replaceChildren(drawingOf(splitKey(it.key)[0]));
     const [mover] = links().has(it.key) ? links().tags(it.key) : [];
     // Its number, all that is added to it, and the whole as one line (ui/expression-view.ts).
     const spot = el("span", "");
@@ -2940,7 +2979,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     if (use === undefined || by === undefined || !by.every((key) => use.knobs?.[key] !== undefined)) return [];
     const properties = componentProperties(use, hooks.registry);
     const own = linkable(ui, component);
-    return Object.entries(kindOf(use).properties).filter(([key, spec]) => (spec.with === undefined || properties[spec.with]!.rest > 0 || wantsPart(spec.with)) && (closed || !(key === "fillAmount" || spec.with === "fillAmount"))).map(([key, kind]) => {
+    return Object.entries(kindOf(use).properties).filter(([key, spec]) => (spec.spare !== true || key === START || key === END || opened === ALL || wanted(`${component}.${key}`)) && (spec.with === undefined || properties[spec.with]!.rest > 0 || wantsPart(spec.with)) && (closed || !(key === "fillAmount" || spec.with === "fillAmount"))).map(([key, kind]) => {
       const spec = properties[key]!;
       const scale = spec.range ?? (key.endsWith(".h") ? { min: 0, max: 360 } : { min: 0, max: 1 });
       return own.row!(key, numberControl({
@@ -3046,6 +3085,10 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     return kindOf(use).heard === true ? undefined : { on: focus.component };
   };
   let voiceShown: VoiceShown | undefined;
+  /** The component whose line is shown drawing itself, and which of its two pictures the scene holds it in. */
+  let lineShown: string | undefined;
+  let linePose: Pose = "rest";
+  let lineLast: string | undefined;
   /** From this many pixels, a drawer beside the scene has room for all a voice has. */
   const TALL = 350;
   /** A voice's view, at the part of it gone into, a level of its own. */
@@ -3068,7 +3111,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     // What only goes with another (a stroke's colour) shows once that one does something, or may.
     const idle = (other: string | undefined) => other !== undefined && !(properties[other]!.rest > 0) && !wantsPart(other) && !wanted(`${component}.${other}`);
     const still = idleIn(hooks.definition(), component);
-    const shown = Object.entries(properties).filter(([key, spec]) => !Object.hasOwn(hooks.registry.place ?? {}, key) && !still.has(key) && key !== SENDS && spec.inner !== true && ((spec.advanced !== true && !idle(spec.with)) || opened === ALL || wanted(`${component}.${key}`)));
+    const shown = Object.entries(properties).filter(([key, spec]) => !Object.hasOwn(hooks.registry.place ?? {}, key) && !still.has(key) && key !== SENDS && spec.inner !== true && (spec.spare !== true || key === START || key === END || opened === ALL || wanted(`${component}.${key}`)) && ((spec.advanced !== true && !idle(spec.with)) || opened === ALL || wanted(`${component}.${key}`)));
     return measuredRows(shown.map(([key, spec]): MeasuredRow => ({
       key, label: propertyLabel(key, spec, kind.colourLabels ?? {}), base: spec.rest, rest: kind.properties[key]?.rest ?? spec.rest,
       range: spec.range ?? (spec.type === "angle" ? { min: 0, max: 360 } : { min: Math.min(0, spec.rest), max: Math.max(1, 2 * spec.rest) }),
@@ -4736,6 +4779,7 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
   const fit: { row?: (() => void) | undefined } = {};
   const draw = () => {
     note();
+    lineShown = undefined;
     resting = restingAlong = 0;
     which = undefined;
     paint();
@@ -5703,6 +5747,9 @@ export function attachFocus(hooks: FocusHooks): FocusBar {
     },
     get voice() {
       return element.hidden || opened !== VOICE ? undefined : voiceAt(hooks.definition());
+    },
+    get line() {
+      return element.hidden || lineShown === undefined ? undefined : { component: lineShown, pose: linePose };
     },
     get view() {
       return element.hidden || focus.at === "none" ? undefined : opened;

@@ -22,7 +22,7 @@ import { snapped, turned, type Point } from "./shape-box.ts";
 import { TRAVEL } from "./value-tiles.ts";
 import { wrapped, type Placing, type Standing } from "./visual-controls.ts";
 
-export type PictureName = "turn" | "scale" | "place" | "size" | "points" | "shape" | "fill" | "stroke" | "shadow" | "falls" | "opacity" | "image";
+export type PictureName = "turn" | "scale" | "place" | "size" | "points" | "shape" | "fill" | "stroke" | "drawn" | "shadow" | "falls" | "opacity" | "image";
 
 /** The picture of a shape's property, by its name; undefined for one that has none. */
 export function pictureName(key: string, label: string): PictureName | undefined {
@@ -35,7 +35,7 @@ const NAMES: Readonly<Record<string, PictureName>> = {
   angle: "turn", scale: "scale",
   points: "points", sides: "points", corners: "points",
   pinch: "shape", round: "shape", star: "shape", width: "shape", rise: "shape", rounding: "shape",
-  fillAmount: "fill", strokeWidth: "stroke",
+  fillAmount: "fill", strokeWidth: "stroke", strokeStart: "drawn", strokeEnd: "drawn",
   shadowAmount: "shadow", shadowX: "shadow", shadowY: "shadow", shadowBlur: "shadow",
   alpha: "opacity", opacity: "opacity", strength: "opacity",
   dissolve: "image", shine: "image", plays: "image", frame: "image",
@@ -295,6 +295,21 @@ const DRAWN: Readonly<Record<PictureName, (on: Drawing) => SVGElement[]>> = {
     const edge = thick > 0 ? { fill: "none", stroke: coloursOf(subject).stroke ?? "#fff", "stroke-width": clamp(thick, 1.5, size / 2), "stroke-linejoin": "round" } : DASHED;
     return [shapeAt(subject, size, {}, { "fill-opacity": 0.4 * fillAmount, stroke: "none" }), shapeAt(subject, size, {}, edge)];
   },
+  // What shows of its line, over all of it.
+  drawn({ subject, width, height, set, now }) {
+    const size = sizeIn({ width, height });
+    const part = (values: Readonly<Record<string, number>>, look: Record<string, string | number>) => {
+      const { strokeStart: start = 0, strokeEnd: end = 1 } = values;
+      const long = clamp(end, 0, 1) - clamp(start, 0, 1);
+      return long < 0.003 ? [] : [shapeAt(subject, size, {}, { fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round", pathLength: 1, "stroke-dasharray": `${long.toFixed(4)} ${(1 - long + 0.001).toFixed(4)}`, "stroke-dashoffset": (-start).toFixed(4), ...look })];
+    };
+    const colours = coloursOf(subject);
+    return [
+      shapeAt(subject, size, {}, { fill: "none", stroke: "#6a7099", "stroke-width": 1 }),
+      ...part(set, { stroke: colours.stroke ?? colours.fill ?? "#fff", "stroke-width": 4 }),
+      ...(Object.keys(now).length === 0 ? [] : part({ ...set, ...now }, { stroke: "var(--c, #ffab5e)", "stroke-width": 2 })),
+    ];
+  },
   shadow({ subject, width, height, set, now }) {
     const values = { shadowX: 0, shadowY: 8, shadowBlur: 12, shadowAmount: 1, ...subject.shape?.values, ...set, ...now };
     const size = sizeIn({ width, height });
@@ -418,6 +433,10 @@ export function valuePicture({ name, parts, subject, standing, placing }: Pictur
             put(at("width"), from[at("width")]! + dx);
             put(at("height"), from[at("height")]! - dy);
           }
+        } else if (name === "drawn") {
+          // Where it ends, never before it starts.
+          const i = at("strokeEnd");
+          if (i >= 0) put(i, Math.max(from[at("strokeStart")] ?? 0, pulled(from[i]!, dx - dy, parts[i]!.held.scale)));
         } else {
           put(0, pulled(from[0]!, dx - dy, parts[0]!.held.scale));
         }

@@ -68,6 +68,8 @@ import { bringCards } from "./ui/bring-cards.ts";
 import { emptyView } from "./ui/empty-view.ts";
 import { attachColourPad } from "./ui/colour-pad.ts";
 import { canvasValues, dragged, type CanvasValue } from "./ui/canvas-values.ts";
+import { END, lineOf, START, withEnd, withLine, type Followed, type Line as DrawnLine, type PlayedBy as LinePlayedBy, type Pose } from "./ui/drawing.ts";
+import { edgeLine, isClosed, lengths, pointAlong } from "./render/along.ts";
 import { boundsOf, draggedTo, drawnValues, handlesOf, linedBounds, NO_CHANGE, ovalOf, previewed as previewedAs, sidesOf, snapped, turned, written, type Change, type HandleAt, type Oval, type Point, type Shaping, type Sides } from "./ui/shape-box.ts";
 import { attachPick, spotsAt, type Aim, type Pick as PickControl, type Spot } from "./ui/pick.ts";
 import { aloneOf, atFullest, between, framed, inCopy, isWithin, joined, onto, outgrown, wholeOf, within, type Box, type Framing } from "./ui/alone.ts";
@@ -1077,6 +1079,7 @@ function advance(now: number): void {
     carry = 0;
     if (needsDraw) {
       needsDraw = false;
+      applyPose();
       applyDragPreview();
       if (watchAlone() || cameraMoves()) resize();
       drawing.calm = lessMotion.matches && shell.mode === "play";
@@ -1142,6 +1145,7 @@ function advance(now: number): void {
   }
   const t1 = performance.now();
   // Each shape reads only what its entity exposes, where it is placed.
+  applyPose();
   applyDragPreview();
   // Its camera may have moved too: nothing is laid out where the view is the same.
   if (watchAlone() || cameraMoves()) resize();
@@ -2503,7 +2507,7 @@ function drawGuides(): void {
     // With the group itself chosen, its layout's: what its path is reshaped by.
     const top = focus.at === "step" && focus.group === name && chosenInner.length === 0;
     const opened = top ? focus.step : focus.at === "group" && focus.group === name && chosenInner.length === 0 && focusBar?.view !== "Slots" ? layoutStep(root) : undefined;
-    const knobs = typeof opened === "number" ? knobHandles(root, opened).filter((h) => (h.knob.startsWith(POINT) ? focusBar?.view === "Layout" : top || !h.wraps)).map((h) => ({ spot: at(h.at), knob: h.knob, copy: h.copy, label: top ? h.label : "", step: opened })) : [];
+    const knobs = typeof opened === "number" && focusBar?.line === undefined ? knobHandles(root, opened).filter((h) => (h.knob.startsWith(POINT) ? focusBar?.view === "Layout" : top || !h.wraps)).map((h) => ({ spot: at(h.at), knob: h.knob, copy: h.copy, label: top ? h.label : "", step: opened })) : [];
     let count: (typeof drawn)[number]["count"];
     if (top && focus.step === "count" && isArrangement(root) && typeof root.count === "number") {
       let reach = 0;
@@ -2972,6 +2976,127 @@ function boxPoint(boxed: Boxed, p: Point & { readonly own?: boolean }, out = 0, 
   const at = turned({ x: x + aside, y: y + out }, frame.angle);
   return { x: frame.x + at.x, y: frame.y + at.y };
 }
+/** Until when the line whose drawing is shown is being played: nothing holds it, and its handles are out of the way. */
+let linePlayed = 0;
+/** The line shown drawing itself while it may be taken by its ends: whose, as it is written, and held in which of its pictures. */
+function lineNow(): { readonly component: string; readonly pose: Pose; readonly line: DrawnLine } | undefined {
+  const at = focusBar?.line;
+  const definition = world.entities[selected]?.definition;
+  if (at === undefined || definition?.components?.[at.component] === undefined || shell.mode !== "edit" || triedNow() || performance.now() < linePlayed) return undefined;
+  return { ...at, line: lineOf(definition, at.component, LIBRARY) };
+}
+/** The line of what is boxed, in the box's frame, along which its ends are. */
+function lineBoxed({ shape, path }: Boxed): readonly Point[] | undefined {
+  if (shape !== undefined) {
+    const { drawn, shaping } = shape;
+    const kind = world.entities[selected]!.definition.components![shaping.shown]!.kind;
+    if (kind === "line") return [{ x: 0, y: 0 }, { x: drawn.length ?? 0, y: 0 }];
+    const { radius = 0, tall = 1, stretch = 1 } = drawn;
+    return edgeLine(kind, { ...drawn, radius: radius * tall, stretch: stretch / Math.max(tall, 0.01) }, (kind === "ring" ? drawn.width ?? 0 : drawn.strokeWidth ?? 0) / 2);
+  }
+  const root = path === undefined ? undefined : world.entities[selected]!.definition.arrangements?.[path.group];
+  const lines = root === undefined ? [] : guidesFor(root).lines.filter((line) => line.length > 1);
+  return lines[0];
+}
+/** Where the two ends of `line` are taken on `points`, as shares of it: two at one place stand apart. */
+function endsOn(points: readonly Point[], [start, end]: readonly [number, number], scale: number): [number, number] {
+  const aside = Math.min(0.2, 15 / Math.max(1, lengths(points).at(-1)! * scale));
+  const gap = isClosed(points) ? Math.min(end - start, 1 - (end - start)) : end - start;
+  if (gap >= 2 * aside) return [start, end];
+  // Whole, the start of a closed one is after its end.
+  const by = (end - start > 0.5 ? -1 : 1) * (aside - gap / 2);
+  const [a, b] = [start - by, end + by];
+  if (isClosed(points)) return [((a % 1) + 1) % 1, ((b % 1) + 1) % 1];
+  const off = a < 0 ? -a : b > 1 ? 1 - b : 0;
+  return [a + off, b + off];
+}
+/** What a finger draws the line of `component` by: round a closed one, out along a line, or across any other. */
+function followedBy(component: string): Followed {
+  const boxed = boxNow(world.entities[selected]!, aimedNow());
+  const points = boxed?.control === component ? lineBoxed(boxed) : undefined;
+  if (boxed === undefined || points === undefined || isClosed(points)) return { way: 1, long: 160 };
+  const scale = boxed.frame.scale / (onScreen().scale || 1);
+  const xs = points.map(({ x }) => x);
+  return boxed.shape !== undefined ? { way: 2, long: Math.max(...xs) * scale } : { way: 3, long: (Math.max(...xs) - Math.min(...xs)) * scale };
+}
+/** The values of each copy of the line held as it is once touched, over what the scene gives them. */
+function applyPose(): void {
+  const at = lineNow();
+  if (at?.pose !== "touched") return;
+  const live = world.entities[selected]!;
+  const copies = boxNow(live, aimedNow())?.shape?.shaping.copies ?? [at.component];
+  for (const copy of new Set([at.component, ...copies])) {
+    for (const [key, value] of [[START, at.line.touched[0]], [END, at.line.touched[1]]] as const) if (Object.hasOwn(live.state.values, `${copy}.${key}`)) live.state.values[`${copy}.${key}`] = value;
+  }
+}
+/** An end of the line shown, dragged along it on the scene: seen as it goes while it is quick to make, and made once let go. */
+function dragLine(event: PointerEvent, boxed: Boxed, end: 0 | 1): void {
+  const from = lineNow();
+  const points = lineBoxed(boxed);
+  if (from === undefined || points === undefined || from.component !== boxed.control) return;
+  const entity = selected;
+  const { component, pose } = from;
+  const view = guideMark.getBoundingClientRect();
+  const { frame } = boxed;
+  const far = lengths(points);
+  const shares = Array.from({ length: 201 }, (_, k) => ({ share: k / 200, ...pointAlong(points, k / 200, far) }));
+  const within = (e: PointerEvent): Point => turned({ x: e.clientX - view.left - frame.x, y: e.clientY - view.top - frame.y }, -frame.angle, 1 / (frame.scale || 1));
+  const group = world.entities[entity]!.definition.components![component]!.made;
+  const small = group === undefined || madeCount(world.entities[entity]!.definition, group) <= KNOB_LIVE_UP_TO;
+  let [at, line, asked, moved] = [from.line[pose][end], from.line, false, false];
+  const keep = () => {
+    const live = world.entities[entity]!;
+    const made = withLine(live.definition, live.racks, component, line, linePlayedBy(), followedBy(component), LIBRARY);
+    try {
+      rebuildSized(entity, { ...keptOf(entity, made.definition), racks: [...made.racks] });
+    } catch (error) {
+      console.warn(error);
+    }
+    guidesShown = "";
+    needsDraw = true;
+  };
+  const move = (e: PointerEvent) => {
+    if (e.pointerId !== event.pointerId || (!moved && Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) < 5)) return;
+    moved = true;
+    guideDragging = component;
+    const to = within(e);
+    // The nearest of it to the finger, near where it was: a line may cross itself.
+    let least = Infinity;
+    const was = at;
+    const reach = lengths(points).at(-1)!;
+    for (const { share, x, y } of shares) {
+      if (Math.abs(share - was) > 0.35) continue;
+      const off = Math.hypot(x - to.x, y - to.y) + Math.abs(share - was) * reach * 0.08;
+      if (off < least) [least, at] = [off, share];
+    }
+    line = withEnd(line, pose, end, at);
+    if (!small || asked) return;
+    asked = true;
+    requestAnimationFrame(() => {
+      asked = false;
+      if (guideDragging !== undefined) keep();
+    });
+  };
+  const up = (e: PointerEvent) => {
+    if (e.pointerId !== event.pointerId) return;
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
+    if (!moved) return;
+    keep();
+    guideDragging = undefined;
+    focusBar?.refresh();
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
+}
+/** The inputs that may play a line: the scene's first tap and hold, and its finger. */
+function linePlayedBy(): LinePlayedBy {
+  const { moment, span } = markWords();
+  return { moment, span, finger: wordOf("drag")?.finger ?? { on: "finger", across: "fingerAcross", up: "fingerUp" } };
+}
+
 /** What of a box is drawn, as text: the same, and it is not drawn again. */
 function boxKey(boxed: Boxed): string {
   const { frame, sides, handles, control, shape } = boxed;
@@ -2979,7 +3104,8 @@ function boxKey(boxed: Boxed): string {
   const tint = shape?.colour === undefined ? "" : ["l", "c", "h"].map((k) => (shape.drawn[`${shape.colour}.${k}`] ?? 0).toFixed(2)).join();
   const shown = handlesNow();
   const shadow = shadowOf(boxed);
-  return `|box ${shadow === undefined ? "" : `${n(shadow.x)},${n(shadow.y)} `}${compact() ? "compact " : ""}${shown.set} ${shown.opacity.toFixed(2)} ${control} ${n(frame.x)} ${n(frame.y)} ${n(frame.angle)} ${frame.scale.toFixed(3)} ${Object.values(sides).map(n).join()} ${handles.map((h) => `${n(h.x)},${n(h.y)}`).join()} ${tint}`;
+  const line = lineNow();
+  return `|box ${line === undefined || line.component !== control ? "" : `line ${line.pose} ${line.line[line.pose].join()} `}${shadow === undefined ? "" : `${n(shadow.x)},${n(shadow.y)} `}${compact() ? "compact " : ""}${shown.set} ${shown.opacity.toFixed(2)} ${control} ${n(frame.x)} ${n(frame.y)} ${n(frame.angle)} ${frame.scale.toFixed(3)} ${Object.values(sides).map(n).join()} ${handles.map((h) => `${n(h.x)},${n(h.y)}`).join()} ${tint}`;
 }
 /** The colour of what is boxed, as it is drawn. */
 function boxColour(shape: NonNullable<Boxed["shape"]>): Oklch {
@@ -3094,6 +3220,19 @@ function drawBox(boxed: Boxed, svg: (tag: string, attributes: Record<string, str
     const spot = { transform: put(at) };
     tools.append(arm(boxPoint(boxed, { x: mx, y: my, own: true }), at), svg("circle", { ...spot, class: "box-hit", r: "18", "data-box": "shadow" }), svg("circle", { ...spot, class: "box-handle", r: "6", ...linked("shadow") }));
   }
+  // The ends of what shows of its line, on all of it.
+  const line = shows("look") ? lineNow() : undefined;
+  const points = line === undefined || line.component !== boxed.control ? undefined : lineBoxed(boxed);
+  if (line !== undefined && points !== undefined) {
+    const far = lengths(points);
+    const ends = endsOn(points, line.line[line.pose], frame.scale);
+    const spots = points.map((p) => boxPoint(boxed, { ...p, own: true }));
+    tools.append(svg("path", { class: "draw-guide", d: `M${spots.map(({ x, y }) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}` }));
+    for (const end of [1, 0] as const) {
+      const spot = { transform: put(boxPoint(boxed, { ...pointAlong(points, ends[end], far), own: true })) };
+      tools.append(svg("circle", { ...spot, class: "box-hit", r: "22", "data-box": `line ${end}`, "aria-label": end === 0 ? "start" : "end" }), svg("circle", { ...spot, class: `box-handle draw-end${end === 0 ? " start" : ""}`, r: "8" }));
+    }
+  }
   // Its scale: the corners, where it is its place that is shaped.
   if (shape !== undefined && set === "place" && shape.drawn.scale !== undefined) {
     for (const [x, y] of flat ? ([[right, bottom]] as const) : corners) {
@@ -3167,6 +3306,8 @@ function handleProperties(boxed: Boxed, what: string): string[] {
   if (what === "turn") return on("angle");
   if (what === "scale") return on("scale");
   if (what === "shadow") return on("shadowX", "shadowY");
+  if (what === "line 0") return on(START);
+  if (what === "line 1") return on(END);
   if (what.startsWith("value ")) return on(what.slice(6));
   if (what === "colour") return shape?.colour === undefined ? [] : on(`${shape.colour}.h`, `${shape.colour}.l`, `${shape.colour}.c`);
   const name = handles[Number(what)]?.name;
@@ -3775,6 +3916,7 @@ guideMark.addEventListener("pointerdown", (event) => {
       taps.spoil();
       return linkHandle(handleProperties(boxed, boxHandle));
     }
+    if (boxHandle.startsWith("line ")) return dragLine(event, boxed, boxHandle === "line 0" ? 0 : 1);
     return dragBox(event, boxHandle);
   }
   const name = target.getAttribute?.("data-arrangement");
@@ -4573,6 +4715,28 @@ focusBar = attachFocus({
       const word = wordOf(input);
       return word?.shape === undefined || word.shape === "direction" ? [] : [{ input, label: word.label, shape: word.shape }];
     });
+  },
+  drawing: {
+    get played() {
+      return linePlayedBy();
+    },
+    play: (by, input, seconds, whole) => {
+      const entity = selected;
+      // A finger's own going is not made up: its picture on the scene is enough.
+      if (by === "drag") return;
+      if (by === "hold" && GESTURES.includes(input)) {
+        hand.set(entity, input, "edit", true, 1, { x: 0, y: 0 });
+        window.setTimeout(() => hand.set(entity, input, "edit", false), seconds * 1000);
+      } else struck.push({ input, value: 1, to: [entity], by: "edit", place: { x: 0, y: 0 } });
+      linePlayed = performance.now() + whole * 1000 + 150;
+      needsDraw = true;
+      window.setTimeout(() => (needsDraw = true), whole * 1000 + 200);
+    },
+    followed: followedBy,
+    posed: () => {
+      linePlayed = 0;
+      needsDraw = true;
+    },
   },
   play: () => {
     const release = pressGroup(playedAt);
